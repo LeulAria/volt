@@ -1158,6 +1158,43 @@
 	display: none;
 }
 
+/* Providers & Models (providersPage.ts): the list fills the screen; an opened provider, model or the
+ * overview takes it over with a Back row. The list's title is the top bar's already. */
+.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-settings-body.volt-pm-phone-list > .volt-settings-side {
+	flex: 1 1 auto;
+	max-height: none;
+	border-bottom: 0;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-settings-body.volt-pm-phone-list > :not(.volt-settings-side),
+.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-settings-body.volt-pm-phone-page > .volt-settings-side {
+	display: none;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-settings-side-title {
+	display: none;
+}
+
+/* Like Settings' own list screen: a list to tap through, no row lit for the page last opened. */
+.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-settings-body.volt-pm-phone-list .monaco-list-row:is(.selected, .focused) {
+	background: transparent !important;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-pm-phone-back {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 40px;
+	margin: 0 -4px 4px;
+	padding: 0 4px;
+	border: 0;
+	background: transparent;
+	color: var(--vscode-textLink-foreground, var(--vscode-foreground));
+	font: inherit;
+	font-size: 14px;
+	cursor: pointer;
+}
+
 /* ---- Usage (agentUsagePage.ts): one column a phone wide ----------------------------------- */
 
 /* `margin: 0 auto` (agentUsage.css) beats the stretch in a flex column: the page grew to its widest
