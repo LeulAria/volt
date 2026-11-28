@@ -9,6 +9,7 @@ import { AnchorAlignment, AnchorPosition } from '../../../../../base/browser/ui/
 import { InputBox } from '../../../../../base/browser/ui/inputbox/inputBox.js';
 import { KeyCode } from '../../../../../base/common/keyCodes.js';
 import { DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { presentContextViewAsSheet } from '../../../../../base/browser/ui/voltMobile/voltContextSheet.js';
 import { localize } from '../../../../../nls.js';
 import { IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
 import { defaultInputBoxStyles } from '../../../../../platform/theme/browser/defaultStyles.js';
@@ -41,6 +42,7 @@ export function showCitationCommentEditor(contextViewService: IContextViewServic
 		canRelayout: true,
 		render: container => {
 			const store = new DisposableStore();
+			store.add(presentContextViewAsSheet(container, () => contextViewService.hideContextView()));
 			const host = append(container, $('.volt-menu-host'));
 			host.style.marginTop = '0';
 			store.add(toDisposable(() => host.remove()));

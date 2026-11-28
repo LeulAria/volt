@@ -2272,3 +2272,59 @@
 .monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-customize-root {
 	background: var(--volt-agent-window-bg-base, var(--vscode-editor-background));
 }
+
+/* ---- Popovers as sheets (presentContextViewAsSheet): the menu or card itself is the sheet ----
+ * The model picker draws its own sheet (rules above); every other popover gets the same edge,
+ * grabber, height cap and safe area here, and finger-sized rows. */
+.monaco-workbench .context-view.volt-phone-sheet:not(.volt-agent-models-picker-view) > :first-child {
+	position: relative;
+	box-sizing: border-box;
+	width: 100% !important;
+	min-width: 0 !important;
+	max-width: none !important;
+	max-height: min(72vh, calc(100vh - 48px)) !important;
+	margin: 0 !important;
+	padding-top: 22px !important;
+	padding-bottom: calc(8px + var(--volt-safe-bottom, 0px)) !important;
+	overflow: auto;
+	overscroll-behavior: contain;
+	background: var(--vscode-editorWidget-background, var(--vscode-menu-background, #252526)) !important;
+	border: 0 !important;
+	border-top: 1px solid var(--vscode-editorWidget-border, var(--vscode-widget-border, transparent)) !important;
+	border-radius: 14px 14px 0 0 !important;
+	box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.3) !important;
+}
+
+.monaco-workbench .context-view.volt-phone-sheet:not(.volt-agent-models-picker-view) > :first-child::before {
+	content: '';
+	position: absolute;
+	top: 8px;
+	left: 50%;
+	width: 36px;
+	height: 5px;
+	margin-left: -18px;
+	border-radius: 3px;
+	background: var(--vscode-scrollbarSlider-background, rgba(128, 128, 128, 0.4));
+}
+
+.monaco-workbench .context-view.volt-phone-sheet :is(.volt-agent-dropdown-item, .volt-inline-comment-menu-item, .volt-skill-rule-menu-row, .volt-menu-row, .volt-agent-home-filter-row, .volt-agent-home-workspace-row) {
+	min-height: 44px;
+	box-sizing: border-box;
+	border-radius: 0;
+}
+
+.monaco-workbench .context-view.volt-phone-sheet :is(.volt-inline-comment-menu-key, .volt-menu-keybinding, kbd) {
+	display: none;
+}
+
+/* ---- Dialogs as sheets (showVoltModal): keyboard hints mean nothing to a finger ---- */
+
+.monaco-workbench.volt-mobile-phone .volt-modal.in-sheet .volt-folder-foot,
+.monaco-workbench.volt-mobile-phone .volt-modal.in-sheet .volt-folder-kbd {
+	display: none;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-modal.in-sheet .volt-folder-head {
+	padding-left: 12px;
+	padding-right: 12px;
+}

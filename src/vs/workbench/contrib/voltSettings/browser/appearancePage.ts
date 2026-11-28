@@ -12,6 +12,7 @@ import { Codicon } from '../../../../base/common/codicons.js';
 import { Color } from '../../../../base/common/color.js';
 import { KeyCode } from '../../../../base/common/keyCodes.js';
 import { DisposableStore, toDisposable } from '../../../../base/common/lifecycle.js';
+import { presentContextViewAsSheet } from '../../../../base/browser/ui/voltMobile/voltContextSheet.js';
 import { isMacintosh } from '../../../../base/common/platform.js';
 import { localize } from '../../../../nls.js';
 import { ICommandService } from '../../../../platform/commands/common/commands.js';
@@ -407,6 +408,7 @@ export class AppearancePage {
 				anchorPosition: AnchorPosition.BELOW,
 				render: container => {
 					const store = new DisposableStore();
+					store.add(presentContextViewAsSheet(container, () => this.contextView.hideContextView()));
 					const panel = append(container, $('.volt-appearance-backdrop-popover'));
 					gallery = append(panel, $('.volt-appearance-backdrops'));
 					gallery.setAttribute('role', 'radiogroup');

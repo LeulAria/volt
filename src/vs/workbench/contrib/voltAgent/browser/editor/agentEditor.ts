@@ -24,6 +24,7 @@ import { Emitter, Event } from '../../../../../base/common/event.js';
 import { KeyCode } from '../../../../../base/common/keyCodes.js';
 import { disposableTimeout, raceTimeout, RunOnceScheduler, timeout } from '../../../../../base/common/async.js';
 import { DisposableMap, DisposableStore, IDisposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { presentContextViewAsSheet } from '../../../../../base/browser/ui/voltMobile/voltContextSheet.js';
 import { basename, dirname, isAbsolute } from '../../../../../base/common/path.js';
 import { isEqual, joinPath } from '../../../../../base/common/resources.js';
 import { VSBuffer } from '../../../../../base/common/buffer.js';
@@ -3315,6 +3316,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			},
 			render: container => {
 				const store = new DisposableStore();
+				store.add(presentContextViewAsSheet(container, () => this.contextViewService.hideContextView()));
 				anchor.classList.add('open');
 				store.add(toDisposable(() => anchor.classList.remove('open')));
 				const menu = append(container, $('.volt-agent-dropdown.table-copy-menu'));
@@ -3376,6 +3378,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			},
 			render: container => {
 				const store = new DisposableStore();
+				store.add(presentContextViewAsSheet(container, () => this.contextViewService.hideContextView()));
 				anchor.classList.add('open');
 				store.add(toDisposable(() => anchor.classList.remove('open')));
 				const menu = append(container, $('.volt-agent-dropdown.terminal-menu'));

@@ -10,6 +10,7 @@ import { KeybindingLabel } from '../../../../../base/browser/ui/keybindingLabel/
 import { CancellationTokenSource } from '../../../../../base/common/cancellation.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { Disposable, DisposableStore, IDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { presentContextViewAsSheet } from '../../../../../base/browser/ui/voltMobile/voltContextSheet.js';
 import { OS } from '../../../../../base/common/platform.js';
 import { basename, dirname, relativePath } from '../../../../../base/common/resources.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
@@ -167,6 +168,7 @@ export class AgentSurfaceAddMenu extends Disposable {
 
 	private render(container: HTMLElement): IDisposable {
 		const store = new DisposableStore();
+		store.add(presentContextViewAsSheet(container, () => this.hide()));
 		const anchor = this.anchor!;
 		container.classList.add('volt-agent-home-filter-menu-host');
 		const menu = append(container, $('.volt-agent-home-filter-menu.volt-agent-surface-add-menu.show-file-icons'));

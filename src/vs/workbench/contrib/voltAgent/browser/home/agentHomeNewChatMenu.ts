@@ -9,6 +9,7 @@ import { AnchorAlignment } from '../../../../../base/browser/ui/contextview/cont
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { presentContextViewAsSheet } from '../../../../../base/browser/ui/voltMobile/voltContextSheet.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { localize } from '../../../../../nls.js';
 import { IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
@@ -46,6 +47,7 @@ export function showAgentHomeNewChatMenu(
 		render: container => {
 			const close = () => contextViewService.hideContextView();
 			const store = new DisposableStore();
+			store.add(presentContextViewAsSheet(container, close));
 			const pick = (choice: AgentHomeNewChatChoice) => {
 				close();
 				choose(choice);

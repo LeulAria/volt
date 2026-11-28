@@ -15,6 +15,7 @@ import { Codicon } from '../../../../../base/common/codicons.js';
 import { toErrorMessage } from '../../../../../base/common/errorMessage.js';
 import { KeyCode } from '../../../../../base/common/keyCodes.js';
 import { DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { presentContextViewAsSheet } from '../../../../../base/browser/ui/voltMobile/voltContextSheet.js';
 import { FileAccess, Schemas } from '../../../../../base/common/network.js';
 import { isMacintosh, isWindows } from '../../../../../base/common/platform.js';
 import { dirname, joinPath } from '../../../../../base/common/resources.js';
@@ -906,6 +907,7 @@ export class AgentSkillEditor extends EditorPane {
 			anchorAlignment: AnchorAlignment.LEFT,
 			render: container => {
 				const store = new DisposableStore();
+				store.add(presentContextViewAsSheet(container, () => this.contextViewService.hideContextView()));
 				const menu = append(container, $('.volt-skill-rule-menu'));
 				menu.style.minWidth = `${Math.max(anchor.offsetWidth, 220)}px`;
 				const rows: HTMLElement[] = [];
