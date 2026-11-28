@@ -4,12 +4,25 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { randomBytes } from 'crypto';
+import { readFile } from 'fs';
 import type * as http from 'http';
+import { FileAccess } from '../../../base/common/network.js';
+import { dirname, join } from '../../../base/common/path.js';
 import { VOLT_LOCAL_SESSION_PATH, VOLT_PAIR_PATH } from '../../../platform/voltAgentServer/common/protocol.js';
 import { WORKBENCH_BASE_PATH, WORKBENCH_SESSION_PATH } from './serverWorkbench.js';
 
 /** The pages a browser lands on before the workbench: the server's root and pairing links (`/pair#code=…`). */
 const SIGN_IN_PATHS = new Set(['/', '/pair', '/index.html']);
+
+/**
+ * Volt's icon before sign-in, the same files the workbench's tab and home-screen icon use
+ * (resources/server, shipped by the desktop and server builds): nothing secret, so no session needed.
+ */
+const PUBLIC_ICONS: Readonly<Record<string, { readonly file: string; readonly type: string }>> = {
+	'/favicon.ico': { file: 'favicon.ico', type: 'image/x-icon' },
+	'/volt-icon.png': { file: 'code-192.png', type: 'image/png' },
+};
+const ICON_DIR = join(dirname(FileAccess.asFileUri('').fsPath), 'resources', 'server');
 
 export interface ISignInPageOptions {
 	/** The computer's name, shown on the page. */
@@ -32,6 +45,18 @@ export function handleSignIn(req: http.IncomingMessage, res: http.ServerResponse
 		return false;
 	}
 	const url = new URL(req.url ?? '/', 'http://localhost');
+	const icon = Object.prototype.hasOwnProperty.call(PUBLIC_ICONS, url.pathname) ? PUBLIC_ICONS[url.pathname] : undefined;
+	if (icon) {
+		readFile(join(ICON_DIR, icon.file), (error, data) => {
+			if (error) {
+				res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found');
+				return;
+			}
+			res.writeHead(200, { 'Content-Type': icon.type, 'Cache-Control': 'public, max-age=86400' });
+			res.end(req.method === 'HEAD' ? undefined : data);
+		});
+		return true;
+	}
 	const page = SIGN_IN_PATHS.has(url.pathname);
 	// Old links into the web app (`/t/<chat>`, `/settings/…`): the workbench is the app now.
 	const stray = !page && !/\.[a-z0-9]+$/i.test(url.pathname) && /text\/html/.test(req.headers.accept ?? '');
@@ -76,6 +101,8 @@ function page_(options: ISignInPageOptions, next: string, nonce: string): string
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#141414">
+<link rel="icon" href="/favicon.ico" type="image/x-icon">
+<link rel="apple-touch-icon" href="/volt-icon.png">
 <title>Volt</title>
 <style nonce="${nonce}">
 :root { color-scheme: dark; --bg: #141414; --raised: #1c1c1c; --fg: #f0f0f0; --fg2: rgba(240,240,240,.62); --fg3: rgba(240,240,240,.38); --stroke: rgba(255,255,255,.1); --danger: #fc6b83; }
@@ -83,7 +110,7 @@ function page_(options: ISignInPageOptions, next: string, nonce: string): string
 html, body { height: 100%; margin: 0; }
 body { display: grid; place-items: center; background: var(--bg); color: var(--fg); font: 14px/22px -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 main { width: min(360px, calc(100vw - 48px)); display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; }
-.mark { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--fg); color: var(--bg); margin-bottom: 14px; }
+.mark { width: 44px; height: 44px; border-radius: 10px; display: block; margin-bottom: 14px; box-shadow: 0 0 0 1px var(--stroke); }
 h1 { font-size: 17px; line-height: 24px; font-weight: 600; margin: 0; }
 p { margin: 0; color: var(--fg2); font-weight: 300; }
 form { width: 100%; display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
@@ -99,7 +126,7 @@ button:disabled { opacity: .45; cursor: default; }
 </style>
 </head><body>
 <main>
-	<div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" fill="currentColor"/></svg></div>
+	<img class="mark" src="/volt-icon.png" width="44" height="44" alt="">
 	<h1>Volt on ${label}</h1>
 	<p id="lead">Signing in…</p>
 	<div class="busy" id="busy"></div>
