@@ -105,38 +105,48 @@ function page_(options: ISignInPageOptions, next: string, nonce: string): string
 <link rel="apple-touch-icon" href="/volt-icon.png">
 <title>Volt</title>
 <style nonce="${nonce}">
-:root { color-scheme: dark; --bg: #141414; --raised: #1c1c1c; --fg: #f0f0f0; --fg2: rgba(240,240,240,.62); --fg3: rgba(240,240,240,.38); --stroke: rgba(255,255,255,.1); --danger: #fc6b83; }
+/* The phone app's Connect screen (apps/mobile/app/connect.tsx), in its dark palette and type scale. */
+:root { color-scheme: dark; --canvas: #141414; --fg: #f0f0f0; --fg2: rgba(240,240,240,.74); --fg3: rgba(240,240,240,.6); --fg4: rgba(240,240,240,.36); --fill: rgba(240,240,240,.08); --fill-strong: rgba(240,240,240,.14); --accent: #81a1c1; --danger: #e34671; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
-body { display: grid; place-items: center; background: var(--bg); color: var(--fg); font: 14px/22px -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
-main { width: min(360px, calc(100vw - 48px)); display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; }
-.mark { width: 44px; height: 44px; border-radius: 10px; display: block; margin-bottom: 14px; box-shadow: 0 0 0 1px var(--stroke); }
-h1 { font-size: 17px; line-height: 24px; font-weight: 600; margin: 0; }
-p { margin: 0; color: var(--fg2); font-weight: 300; }
-form { width: 100%; display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
-input { width: 100%; height: 44px; border-radius: 12px; border: 1px solid var(--stroke); background: var(--raised); color: var(--fg); font: 500 18px/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .18em; text-align: center; text-transform: uppercase; outline: none; }
-input:focus { border-color: color-mix(in srgb, var(--fg) 28%, transparent); }
-input[aria-invalid="true"] { border-color: color-mix(in srgb, var(--danger) 70%, transparent); }
-button { height: 40px; border-radius: 999px; border: 0; background: var(--fg); color: var(--bg); font: 500 14px/1 inherit; font-family: inherit; cursor: pointer; }
-button:disabled { opacity: .45; cursor: default; }
-.error { color: var(--danger); min-height: 22px; font-weight: 400; }
-.hint { color: var(--fg3); font-size: 12px; line-height: 18px; margin-top: 8px; }
-.busy { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--fg3); border-top-color: var(--fg); animation: spin .8s linear infinite; margin-top: 18px; }
+body { display: flex; align-items: center; justify-content: center; padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom)); background: var(--canvas); color: var(--fg); font: 14px/22px -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+main { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 14px; }
+.mark { width: 56px; height: 56px; border-radius: 13px; display: block; }
+h1 { font-size: 26px; line-height: 32px; font-weight: 800; letter-spacing: -.6px; margin: 0; }
+p { margin: 0; color: var(--fg3); }
+p b { font-weight: 600; color: var(--fg2); }
+form { display: flex; flex-direction: column; gap: 14px; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+label { margin-left: 4px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--fg3); }
+input { width: 100%; height: 58px; padding: 0 16px; border-radius: 14px; border: 1px solid transparent; background: var(--fill); color: var(--fg); caret-color: var(--accent); font: 24px/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 4px; text-align: center; outline: none; transition: border-color .12s, background-color .12s; }
+input::placeholder { color: var(--fg4); }
+input:focus { background: var(--fill-strong); }
+input[aria-invalid="true"] { border-color: color-mix(in srgb, var(--danger) 60%, transparent); }
+button { position: relative; height: 50px; margin-top: 8px; border-radius: 14px; border: 0; background: var(--fg); color: var(--canvas); font-family: inherit; font-size: 16px; line-height: 22px; font-weight: 600; cursor: pointer; transition: opacity .12s; }
+button:active { opacity: .85; }
+button[aria-busy="true"] { color: transparent; cursor: default; }
+button[aria-busy="true"]::after { content: ""; position: absolute; inset: 0; margin: auto; width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(20,20,20,.25); border-top-color: var(--canvas); animation: spin .8s linear infinite; }
+.error { display: flex; gap: 8px; align-items: flex-start; padding: 12px; border-radius: 12px; background: color-mix(in srgb, var(--danger) 8%, transparent); font-size: 13px; line-height: 18px; color: var(--fg); }
+.error svg { flex: none; width: 16px; height: 16px; margin-top: 1px; color: var(--danger); }
+.busy { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--fill-strong); border-top-color: var(--fg); animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 [hidden] { display: none !important; }
 </style>
 </head><body>
 <main>
-	<img class="mark" src="/volt-icon.png" width="44" height="44" alt="">
-	<h1>Volt on ${label}</h1>
-	<p id="lead">Signing in…</p>
+	<img class="mark" src="/volt-icon.png" width="56" height="56" alt="">
+	<h1>Connect to Volt</h1>
+	<p id="lead">Signing in to Volt on <b>${label}</b>…</p>
+	<p id="how" hidden>In Volt on <b>${label}</b>, run <b>Pair a Phone or Browser…</b> and type the code it shows, or open its link here.</p>
 	<div class="busy" id="busy"></div>
 	<form id="form" hidden autocomplete="off" novalidate>
-		<input id="code" name="code" inputmode="text" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="Pairing code" aria-label="Pairing code" aria-describedby="error">
-		<button id="submit" type="submit">Pair this browser</button>
-		<div class="error" id="error" role="alert"></div>
+		<div class="field">
+			<label for="code">Code</label>
+			<input id="code" name="code" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="9" placeholder="ABCD-2345" aria-describedby="error-text">
+		</div>
+		<div class="error" id="error" role="alert" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75v3.75" stroke-linecap="round"/><circle cx="8" cy="11" r=".4" fill="currentColor"/></svg><span id="error-text"></span></div>
+		<button id="submit" type="submit">Connect</button>
 	</form>
-	<p class="hint" id="hint" hidden>On ${label}, run <b>Volt: Pair a Phone or Browser…</b> and type the code it shows, or open its link here.</p>
 </main>
 <script nonce="${nonce}">
 (() => {
@@ -163,16 +173,36 @@ button:disabled { opacity: .45; cursor: default; }
 		await post(BOOT.session, {}, token);
 		location.replace(BOOT.next);
 	};
+	// The code as the computer shows it: ABCD-2345.
+	const normalize = value => value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+	const showError = message => {
+		$('error-text').textContent = message || '';
+		$('error').hidden = !message;
+		if (message) {
+			$('code').setAttribute('aria-invalid', 'true');
+		} else {
+			$('code').removeAttribute('aria-invalid');
+		}
+	};
+	const setBusy = busy => {
+		$('submit').disabled = busy;
+		if (busy) {
+			$('submit').setAttribute('aria-busy', 'true');
+		} else {
+			$('submit').removeAttribute('aria-busy');
+		}
+	};
 	const ask = (message) => {
 		$('busy').hidden = true;
+		$('lead').hidden = true;
+		$('how').hidden = false;
 		$('form').hidden = false;
-		$('hint').hidden = false;
-		$('lead').textContent = 'Pair this browser to open your chats, files and terminals.';
-		$('error').textContent = message || '';
+		setBusy(false);
+		showError(message);
 		$('code').focus();
 	};
 	const pair = async code => {
-		const paired = await post(BOOT.pair, { code: code.trim().toUpperCase(), client: { label, kind: 'web' } });
+		const paired = await post(BOOT.pair, { code: normalize(code), client: { label, kind: 'web' } });
 		await open(paired.token);
 	};
 
@@ -188,20 +218,24 @@ button:disabled { opacity: .45; cursor: default; }
 	}
 	// The page's own error line, not the browser's validation bubble.
 	$('code').addEventListener('input', () => {
-		$('code').removeAttribute('aria-invalid');
-		$('error').textContent = '';
+		const clean = normalize($('code').value).slice(0, 8);
+		const formatted = clean.length > 4 ? clean.slice(0, 4) + '-' + clean.slice(4) : clean;
+		if (formatted !== $('code').value) {
+			$('code').value = formatted;
+		}
+		showError();
 	});
 	$('form').addEventListener('submit', event => {
 		event.preventDefault();
-		if (!$('code').value.trim()) {
-			$('code').setAttribute('aria-invalid', 'true');
-			$('error').textContent = 'Type the pairing code Volt shows on the computer.';
+		const typed = normalize($('code').value);
+		if (typed.length < 8) {
+			showError(typed ? 'The code has 8 characters, like ABCD-2345.' : 'Type the code Volt shows on the computer.');
 			$('code').focus();
 			return;
 		}
-		$('submit').disabled = true;
-		$('error').textContent = '';
-		pair($('code').value).catch(err => ask(err.message)).finally(() => { $('submit').disabled = false; });
+		showError();
+		setBusy(true);
+		pair(typed).catch(err => ask(err.message));
 	});
 	(async () => {
 		if (token) {
