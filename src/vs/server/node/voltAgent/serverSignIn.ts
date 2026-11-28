@@ -116,6 +116,7 @@ p { margin: 0; color: var(--fg2); font-weight: 300; }
 form { width: 100%; display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
 input { width: 100%; height: 44px; border-radius: 12px; border: 1px solid var(--stroke); background: var(--raised); color: var(--fg); font: 500 18px/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .18em; text-align: center; text-transform: uppercase; outline: none; }
 input:focus { border-color: color-mix(in srgb, var(--fg) 28%, transparent); }
+input[aria-invalid="true"] { border-color: color-mix(in srgb, var(--danger) 70%, transparent); }
 button { height: 40px; border-radius: 999px; border: 0; background: var(--fg); color: var(--bg); font: 500 14px/1 inherit; font-family: inherit; cursor: pointer; }
 button:disabled { opacity: .45; cursor: default; }
 .error { color: var(--danger); min-height: 22px; font-weight: 400; }
@@ -130,8 +131,8 @@ button:disabled { opacity: .45; cursor: default; }
 	<h1>Volt on ${label}</h1>
 	<p id="lead">Signing in…</p>
 	<div class="busy" id="busy"></div>
-	<form id="form" hidden autocomplete="off">
-		<input id="code" name="code" inputmode="text" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="Pairing code" aria-label="Pairing code" required>
+	<form id="form" hidden autocomplete="off" novalidate>
+		<input id="code" name="code" inputmode="text" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="Pairing code" aria-label="Pairing code" aria-describedby="error">
 		<button id="submit" type="submit">Pair this browser</button>
 		<div class="error" id="error" role="alert"></div>
 	</form>
@@ -185,8 +186,19 @@ button:disabled { opacity: .45; cursor: default; }
 	if (location.hash) {
 		history.replaceState(null, '', location.pathname + location.search);
 	}
+	// The page's own error line, not the browser's validation bubble.
+	$('code').addEventListener('input', () => {
+		$('code').removeAttribute('aria-invalid');
+		$('error').textContent = '';
+	});
 	$('form').addEventListener('submit', event => {
 		event.preventDefault();
+		if (!$('code').value.trim()) {
+			$('code').setAttribute('aria-invalid', 'true');
+			$('error').textContent = 'Type the pairing code Volt shows on the computer.';
+			$('code').focus();
+			return;
+		}
 		$('submit').disabled = true;
 		$('error').textContent = '';
 		pair($('code').value).catch(err => ask(err.message)).finally(() => { $('submit').disabled = false; });
