@@ -178,7 +178,7 @@ export function foldTranscript(header: IAgentSessionHeader, entries: readonly Ag
 				if (entry.title !== undefined) {
 					title = entry.title || undefined;
 				}
-				if (entry.agentTitle && !isMarkupOnlyTitle(entry.agentTitle)) {
+				if (entry.agentTitle && !isMarkupOnlyTitle(entry.agentTitle) && !isVoltNoteTitle(entry.agentTitle)) {
 					agentTitle = entry.agentTitle;
 				}
 				if (entry.mode !== undefined) {
@@ -264,6 +264,15 @@ export function deriveTitle(text: string): string {
 	}
 	const capitalized = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
 	return truncateAtWord(capitalized, MAX_TITLE_LENGTH);
+}
+
+/**
+ * A title an agent took from the first line of the prompt it got, which is one of Volt's own notes
+ * (`[Volt] If this depends on current or external facts…`): codex-acp names a thread that way. It
+ * names nothing the user asked, so Volt's own title stays.
+ */
+export function isVoltNoteTitle(title: string): boolean {
+	return /^\s*\[Volt\]/.test(title);
 }
 
 /** Only tags, such as `<traced_as_tool_call>` that a title model leaked: it names nothing, so the first-line title stays. */
@@ -447,7 +456,7 @@ export function normalizeIndex(raw: unknown): IAgentHistoryIndex | undefined {
 		}
 		seen.add(item.id);
 		// Saved before such titles were refused: named from the first prompt instead.
-		sessions.push(!item.customTitle && isMarkupOnlyTitle(item.title) ? { ...item, title: deriveTitle(item.preview) } : item);
+		sessions.push(!item.customTitle && (isMarkupOnlyTitle(item.title) || isVoltNoteTitle(item.title)) ? { ...item, title: deriveTitle(item.preview) } : item);
 	}
 	return { version: AGENT_HISTORY_FORMAT_VERSION, sessions };
 }

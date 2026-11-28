@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { CLAUDE_SESSION_OPTIONS, CLAUDE_SESSION_TITLE, claudeLazyToolsPlugin, claudeWorkRulesMeta, isClaudePlaceholderTitle } from '../../common/harness/claudeWorkRules.js';
+import { isVoltNoteTitle } from '../../common/history/agentHistoryLog.js';
 import { joinPath } from '../../../../../base/common/resources.js';
 import { bareTaskToolName } from '../../common/orchestration/agentTasks.js';
 import { raceTimeout, timeout } from '../../../../../base/common/async.js';
@@ -2424,8 +2425,9 @@ export class AcpAgentProvider implements IAgentProvider {
 			}
 		} else if (kind === 'session_info_update') {
 			const title = typeof update.title === 'string' ? update.title.trim() : '';
-			// Volt's own fixed session title (claudeWorkRules) is not a name for the chat.
-			if (title && !isClaudePlaceholderTitle(title)) {
+			// Volt's own fixed session title (claudeWorkRules) is not a name for the chat, nor is one of
+			// Volt's prompt notes an agent took as the first line.
+			if (title && !isClaudePlaceholderTitle(title) && !isVoltNoteTitle(title)) {
 				events.push({ type: 'title', text: title });
 			}
 		} else if (kind === 'usage_update' || kind === 'state_update') {
