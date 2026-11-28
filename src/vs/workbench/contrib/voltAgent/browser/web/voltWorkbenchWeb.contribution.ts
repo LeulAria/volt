@@ -39,6 +39,10 @@ import { IVoltAwakeService } from '../../../../../platform/voltAwake/common/volt
 import { IVoltBrowserService } from '../../../../../platform/voltBrowser/common/voltBrowser.js';
 import { IVoltExternalMcpService } from '../../../../../platform/voltExternalMcp/common/voltExternalMcp.js';
 import { IVoltFsBrowseService, VOLT_FS_BROWSE_CHANNEL_NAME } from '../../../../../platform/voltFsBrowse/common/voltFsBrowse.js';
+import { RequestChannelClient } from '../../../../../platform/request/common/requestIpc.js';
+import { IVoltHttpLoad, VOLT_HTTP_LOAD_CHANNEL_NAME } from '../../../../../platform/voltHttp/common/voltHttpLoad.js';
+import { IVoltHttpStreams, VOLT_HTTP_STREAMS_CHANNEL_NAME } from '../../../../../platform/voltHttp/common/voltHttpStreams.js';
+import { IVoltHttpTransport, VOLT_HTTP_TRANSPORT_CHANNEL_NAME } from '../../../../../platform/voltHttp/common/voltHttpTransport.js';
 import { IVoltGitService, VOLT_GIT_CHANNEL_NAME } from '../../../../../platform/voltGit/common/voltGit.js';
 import { IVoltCodeIndexService, VOLT_CODE_INDEX_CHANNEL_NAME } from '../../../../../platform/voltCodeIndex/common/voltCodeIndex.js';
 import { IVoltEditorImportService, VOLT_EDITOR_IMPORT_CHANNEL_NAME } from '../../../../../platform/voltEditorImport/common/voltEditorImport.js';
@@ -200,6 +204,11 @@ registerServerService(IVoltAccountsService, VOLT_ACCOUNTS_CHANNEL_NAME);
 registerServerService(IVoltSkillsDirectoryService, VOLT_SKILLS_DIRECTORY_CHANNEL_NAME);
 registerServerService(IVoltStorageService, VOLT_STORAGE_CHANNEL_NAME);
 registerServerService(IVoltEditorImportService, VOLT_EDITOR_IMPORT_CHANNEL_NAME);
+// Volt Client: requests, live connections (WebSocket, SSE, Socket.IO, MQTT, gRPC) and load tests run
+// on the computer, like the desktop's main process runs them; OAuth sign-in stays in this browser.
+registerServerService(IVoltHttpTransport, VOLT_HTTP_TRANSPORT_CHANNEL_NAME, channel => new RequestChannelClient(channel) as unknown as IVoltHttpTransport);
+registerServerService(IVoltHttpStreams, VOLT_HTTP_STREAMS_CHANNEL_NAME);
+registerServerService(IVoltHttpLoad, VOLT_HTTP_LOAD_CHANNEL_NAME);
 
 registerSingleton(IVoltCanvasService, VoltCanvasService, InstantiationType.Delayed);
 

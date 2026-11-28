@@ -27,6 +27,14 @@ import { VoltAccountsService } from '../../../platform/voltAccounts/node/voltAcc
 import { IAgentServerAuth } from '../../../platform/voltAgentServer/common/protocolServer.js';
 import { IVoltExtensionHostTicket, VOLT_DESKTOP_EXTENSIONS_DIR_ENV, VOLT_EXTHOST_TICKET_QUERY } from '../../../platform/voltAgentServer/common/protocol.js';
 import type { ISandboxWorkloadInfo } from '../../../platform/voltSandbox/common/sandboxWorkloads.js';
+import { IRequestService } from '../../../platform/request/common/request.js';
+import { RequestChannel } from '../../../platform/request/common/requestIpc.js';
+import { VOLT_HTTP_LOAD_CHANNEL_NAME } from '../../../platform/voltHttp/common/voltHttpLoad.js';
+import { VOLT_HTTP_STREAMS_CHANNEL_NAME } from '../../../platform/voltHttp/common/voltHttpStreams.js';
+import { VOLT_HTTP_TRANSPORT_CHANNEL_NAME } from '../../../platform/voltHttp/common/voltHttpTransport.js';
+import { VoltHttpLoadService } from '../../../platform/voltHttp/node/voltHttpLoadService.js';
+import { VoltHttpNodeTransport } from '../../../platform/voltHttp/node/voltHttpNodeTransport.js';
+import { VoltHttpStreamsService } from '../../../platform/voltHttp/node/voltHttpStreamsService.js';
 import { VOLT_FS_BROWSE_CHANNEL_NAME } from '../../../platform/voltFsBrowse/common/voltFsBrowse.js';
 import { VoltFsBrowseService } from '../../../platform/voltFsBrowse/node/voltFsBrowseService.js';
 import { IVoltGitService, VOLT_GIT_CHANNEL_NAME } from '../../../platform/voltGit/common/voltGit.js';
@@ -547,6 +555,11 @@ export class ServerWorkbench extends Disposable {
 			browserData: desktopClears,
 		}), store));
 		socketServer.registerChannel(VOLT_EDITOR_IMPORT_CHANNEL_NAME, ProxyChannel.fromService(new VoltEditorImportService(this.logService), store));
+		// Volt Client in the browser: requests, live connections and load tests go out from this
+		// computer, as they do from the desktop's main process (no CORS, the computer's network).
+		socketServer.registerChannel(VOLT_HTTP_TRANSPORT_CHANNEL_NAME, new RequestChannel(new VoltHttpNodeTransport() as unknown as IRequestService));
+		socketServer.registerChannel(VOLT_HTTP_STREAMS_CHANNEL_NAME, ProxyChannel.fromService(store.add(new VoltHttpStreamsService()), store));
+		socketServer.registerChannel(VOLT_HTTP_LOAD_CHANNEL_NAME, ProxyChannel.fromService(store.add(new VoltHttpLoadService()), store));
 	}
 
 	/**
