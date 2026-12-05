@@ -14,6 +14,7 @@ import { IFileService } from '../../../../../../platform/files/common/files.js';
 import { IInstantiationService } from '../../../../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../../../../platform/log/common/log.js';
 import { IVoltVisualPreviewService } from '../../../../../../platform/voltVisualPreview/common/voltVisualPreview.js';
+import { IWorkspaceContextService } from '../../../../../../platform/workspace/common/workspace.js';
 import { CANVAS_EXPORT_TOOL_NAME, CANVAS_READ_TOOL_NAME, CANVAS_RENDER_TOOL_NAME, CANVAS_UPDATE_TOOL_NAME, IVoltHostToolCall, IVoltHostToolInfo, IVoltHostToolProvider, IVoltHostToolResult, MOCKUPS_TOOL_NAME, RENDER_CHART_TOOL_NAME } from '../../../../../services/voltRuntime/common/hostTools.js';
 import { IAgentRuntimeService } from '../../../../../services/voltRuntime/common/runtime.js';
 import { imageMime, inlineLocalImages, localImagePaths } from '../agentVisualPage.js';
@@ -143,14 +144,14 @@ Say what frames share once: head (fonts; Tailwind via <script src="https://cdn.t
 		name: CANVAS_EXPORT_TOOL_NAME,
 		title: 'Export canvas',
 		group: 'visuals',
-		description: `Write a design canvas to files when the user wants the file itself (a PDF to send, slides as images): format "pdf" (default) is one PDF with a page per frame at the frame's size, in frame order, backgrounds and fonts as shown; "png" is one image per frame at 2x. frames: ids to export (default all). path: absolute path of the .pdf (or of the .png for one frame), or a folder for several PNGs; default the user's Downloads folder, named after the canvas. canvas defaults to this chat's latest. Returns the paths; the user can also export from the canvas's Export menu.`,
+		description: `Write a design canvas to files when the user wants the file itself (a PDF to send, slides as images): format "pdf" (default) is one PDF with a page per frame at the frame's size, in frame order, backgrounds and fonts as shown; "png" is one image per frame at 2x. frames: ids to export (default all). path: the .pdf (or the .png for one frame), or a folder for several PNGs, absolute or relative to the project; default the project folder (else Downloads), named after the canvas. canvas defaults to this chat's latest. Returns the paths; the user can also export from the canvas's Export menu.`,
 		inputSchema: {
 			type: 'object',
 			properties: {
 				canvas: { type: 'string' },
 				format: { type: 'string', enum: ['pdf', 'png'] },
 				frames: { type: 'array', items: { type: 'string' } },
-				path: { type: 'string', description: 'Absolute file or folder path.' },
+				path: { type: 'string', description: 'File or folder path, absolute or relative to the project.' },
 			},
 		},
 	},
@@ -176,6 +177,7 @@ export class AgentCanvasToolProvider extends Disposable implements IVoltHostTool
 		@ILogService private readonly logService: ILogService,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@ICommandService private readonly commandService: ICommandService,
+		@IWorkspaceContextService private readonly workspace: IWorkspaceContextService,
 	) {
 		super();
 		this.publisher = this._register(instantiationService.createInstance(VisualPagePublisher));
@@ -328,11 +330,16 @@ export class AgentCanvasToolProvider extends Disposable implements IVoltHostTool
 		}
 		const raw = typeof args.path === 'string' ? args.path.trim() : '';
 		const home = await this.exporter.home();
-		const path = raw === '~' ? home.fsPath : raw.startsWith('~/') ? joinPath(home, raw.slice(2)).fsPath : raw;
+		// The chat's folder: relative paths resolve there, and an export with no path lands there (a sandboxed chat may write it).
+		const project = this.projectFolder(call);
+		let path = raw === '~' ? home.fsPath : raw.startsWith('~/') ? joinPath(home, raw.slice(2)).fsPath : raw;
 		if (path && !isAbsolute(path)) {
-			return { error: `"path" must be absolute, e.g. ${joinPath(home, 'Desktop', exportFileName(found.title, format)).fsPath}.` };
+			if (!project) {
+				return { error: `"path" must be absolute, e.g. ${joinPath(home, 'Desktop', exportFileName(found.title, format)).fsPath}.` };
+			}
+			path = joinPath(URI.file(project), path).fsPath;
 		}
-		const folder = await this.exporter.defaultFolder();
+		const folder = project ? URI.file(project) : await this.exporter.defaultFolder();
 		let target: URI;
 		if (path) {
 			target = URI.file(path);
@@ -351,6 +358,10 @@ export class AgentCanvasToolProvider extends Disposable implements IVoltHostTool
 				? `Wrote ${result.files[0].fsPath} (${result.pages} page${result.pages === 1 ? '' : 's'}, ${kb} KB) from canvas ${found.id} v${found.version}. Tell the user where it is in one line.`
 				: `Wrote ${result.files.length} PNG${result.files.length === 1 ? '' : 's'} (${kb} KB) from canvas ${found.id} v${found.version}:\n${result.files.map(file => `- ${file.fsPath}`).join('\n')}`,
 		};
+	}
+
+	private projectFolder(call: IVoltHostToolCall | undefined): string | undefined {
+		return call?.cwd ?? (call?.sessionId ? this.runtime.getOrCreateSession(this.runtime.chatFor(call.sessionId)).worktreePath : undefined) ?? this.workspace.getWorkspace().folders[0]?.uri.fsPath;
 	}
 
 	/** The look a frame opens in when nothing sets it. */
