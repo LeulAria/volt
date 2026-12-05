@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { CANVAS_RENDER_TOOL_NAME, CANVAS_UPDATE_TOOL_NAME, MOCKUPS_TOOL_NAME, RENDER_CHART_TOOL_NAME, RENDER_HTML_TOOL_NAME, SCREENS_TOOL_NAME } from '../hostTools.js';
+import { CANVAS_EXPORT_TOOL_NAME, CANVAS_RENDER_TOOL_NAME, CANVAS_UPDATE_TOOL_NAME, MOCKUPS_TOOL_NAME, RENDER_CHART_TOOL_NAME, RENDER_HTML_TOOL_NAME, SCREENS_TOOL_NAME } from '../hostTools.js';
 import { modePolicy, VoltMode } from '../modes.js';
 import { DOCKER_ENSURE_TOOL_NAME, TERMINAL_OUTPUT_TOOL_NAME, TERMINAL_START_TOOL_NAME, TERMINAL_STOP_TOOL_NAME, TERMINAL_WAIT_TOOL_NAME } from '../terminalTools.js';
 import { WATCH_JOB_TOOL_NAME } from '../jobs/jobWatch.js';
@@ -418,13 +418,16 @@ export const SCREENS_REPLIES = `To show the app's screens, call ${SCREENS_TOOL_N
 
 export const CANVAS_REPLIES = `To design screens or a flow, call ${CANVAS_RENDER_TOOL_NAME} from the volt MCP server once with every screen as a frame (iphone, android, tablet, browser, desktop or component; real copy and styling; shared markup in head, css and components; data-next on the element that leads to the next screen) instead of describing them or writing throwaway files: the user moves, plays and comments on it, and you change it afterwards with ${CANVAS_UPDATE_TOOL_NAME} edits rather than a new canvas.`;
 
+/** Ordinary work made as pages (Claude Design-style documents): the canvas with sheets, exported by the user or the agent. */
+export const DOCUMENT_REPLIES = `To make a document, deck or graphic (a PDF, proposal, report, brochure, one-pager, slides, poster, social post, illustration), call ${CANVAS_RENDER_TOOL_NAME} from the volt MCP server with one frame per page instead of writing HTML or PDF files: kind document (A4 794x1123; "letter" for US Letter), slide (1920x1080) or square (1080x1080; set height for 4:5 or 9:16), named in reading order ("01 Cover", "02 Executive summary"). Make them print quality: the user's real content (read attached files and linked sites first), one type scale and palette in shared css and head (web fonts allowed), running heads and page numbers, figures, tables and illustrations as inline SVG, and every page fitting its sheet without scrolling. For a long document send the first pages, then add the rest with ${CANVAS_UPDATE_TOOL_NAME} frames in a few calls; change it later with edits, never a new canvas. The user pages through it, comments, goes back to earlier versions and exports PDF or PNG; when they ask for the file, call ${CANVAS_EXPORT_TOOL_NAME}.`;
+
 export const SCRATCH_REPLIES = `For a sketch, a diagram, a plan or brainstormed points, call ${SCRATCH_DRAW_TOOL_NAME} from the volt MCP server to draw on the user's Scratch board (a Mermaid flowchart for diagrams, a hand-lettered \`page\` for comparisons and takeaways, your own \`elements\` for anything you can draw better yourself, sticky notes for points, markdown cards for longer text; ${SCRATCH_READ_TOOL_NAME} first to build on what is there; \`replace\` with a frameId to redraw a frame) instead of a diagram in the reply: the user moves and edits it, so answer in a line or two.`;
 
 /** Agents otherwise screenshot the simulator and tap guessed coordinates, one call per tap. */
 export const DEVICE_REPLIES = 'For a native mobile app, use the iOS Simulator or Android Emulator through the volt MCP device tools, so it shows inside Volt beside the chat: device_list, and when none is running and the user has not named one, ask which device to start with ask_question (the simulators and emulators from device_list, plus Volt\'s browser when the app also runs on the web) before device_boot, device_launch_app, then device_snapshot to read the screen\'s accessibility tree and device_act to tap, type, scroll and verify by visible text in one call, instead of guessing coordinates or looping on device_screenshot and device_tap. One device_screenshot at the end shows the user the result.';
 
 /** Which of Volt's surfaces beside the chat fits the request. Sent with any surface hint. */
-export const SURFACES = `Volt has four surfaces beside the chat: the Scratch board (${SCRATCH_DRAW_TOOL_NAME}) for sketches, diagrams and notes the user edits; the design canvas (${CANVAS_RENDER_TOOL_NAME}) for UI screens and flows; the in-app browser (browser_* tools) for web pages and checking web UI; and the device (device_* tools) for native mobile apps. A surface the user attached with @ or has open in the right panel (see <volt_workspace>) is the one to use.`;
+export const SURFACES = `Volt has four surfaces beside the chat: the Scratch board (${SCRATCH_DRAW_TOOL_NAME}) for sketches, diagrams and notes the user edits; the design canvas (${CANVAS_RENDER_TOOL_NAME}) for UI screens and flows and for documents, decks and graphics as pages; the in-app browser (browser_* tools) for web pages and checking web UI; and the device (device_* tools) for native mobile apps. A surface the user attached with @ or has open in the right panel (see <volt_workspace>) is the one to use.`;
 
 /**
  * Device tools come from the same volt MCP server as the visual tools, and the input has no
@@ -439,7 +442,7 @@ function galleryHints(input: IContextPackInput): string[] {
 	return [
 		...(surfaces ? [SURFACES] : []),
 		...(intent.wantsScratch ? [SCRATCH_REPLIES] : []),
-		...(intent.wantsCanvas ? [CANVAS_REPLIES] : []),
+		...(intent.wantsCanvas ? [intent.wantsDocument ? DOCUMENT_REPLIES : CANVAS_REPLIES] : []),
 		...(intent.wantsDevice ? [DEVICE_REPLIES] : []),
 		...(intent.wantsMockups ? [MOCKUP_REPLIES] : []),
 		...(intent.wantsScreens ? [SCREENS_REPLIES] : []),

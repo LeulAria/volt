@@ -411,7 +411,9 @@ export function canvasFrameDocument(shared: ICanvasShared, frame: ICanvasFrame, 
 		+ '})();');
 	const safe = SAFE[frame.kind];
 	const fixed = frame.height > 0;
-	const safeCss = `:root{--safe-top:${safe ? safe[0] : 0}px;--safe-bottom:${safe ? safe[1] : 0}px}`
+	// Printing (Export PDF) keeps the frame's size as the page and its colours and backgrounds as drawn.
+	const printCss = (fixed ? `@page{size:${frame.width}px ${frame.height}px;margin:0}` : '@page{margin:0}') + '*{-webkit-print-color-adjust:exact;print-color-adjust:exact}';
+	const safeCss = `:root{--safe-top:${safe ? safe[0] : 0}px;--safe-bottom:${safe ? safe[1] : 0}px}${printCss}`
 		+ (safe && !frame.fullbleed ? ':where(body){padding-top:var(--safe-top);padding-bottom:var(--safe-bottom)}' : '');
 	const base = `<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>html{color-scheme:${theme};-webkit-text-size-adjust:100%${fixed ? ';height:100%' : ''}}html,body{margin:0}body{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,system-ui,sans-serif;background:Canvas;color:CanvasText;-webkit-font-smoothing:antialiased${fixed ? ';min-height:100%' : ''}}${safeCss}</style>`;
 	const tailwind = scriptTag('if(window.tailwind){try{tailwind.config=Object.assign({},tailwind.config||{},{darkMode:"class"});}catch(e){}}')
@@ -427,7 +429,7 @@ export function canvasFrameDocument(shared: ICanvasShared, frame: ICanvasFrame, 
 		const head = /<head\b[^>]*>/i.exec(page);
 		if (head) {
 			const at = head.index + head[0].length;
-			page = page.slice(0, at) + shim + `<style>:root{--safe-top:${safe ? safe[0] : 0}px;--safe-bottom:${safe ? safe[1] : 0}px}</style>` + page.slice(at);
+			page = page.slice(0, at) + shim + `<style>:root{--safe-top:${safe ? safe[0] : 0}px;--safe-bottom:${safe ? safe[1] : 0}px}${printCss}</style>` + page.slice(at);
 		} else if (/<html\b[^>]*>/i.test(page)) {
 			page = page.replace(/<html\b[^>]*>/i, match => `${match}<head>${shim}</head>`);
 		} else {
@@ -489,6 +491,9 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 		watch: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3.6" y="3.6" width="8.8" height="8.8" rx="2.4"/><path d="M5.6 3.6l.6-2h3.6l.6 2M5.6 12.4l.6 2h3.6l.6-2"/></svg>',
 		component: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="4" width="12" height="8" rx="2" stroke-dasharray="2.2 1.6"/></svg>',
 		frame: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M5 1.8v12.4M11 1.8v12.4M1.8 5h12.4M1.8 11h12.4"/></svg>',
+		document: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M3.6 1.8h6l2.8 2.8v9.6H3.6z"/><path d="M9.4 1.8v3h3M5.8 8h4.4M5.8 10.6h4.4"/></svg>',
+		slide: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="1.6" y="3" width="12.8" height="8" rx="1"/><path d="M8 11v2.6M5.6 13.6h4.8"/></svg>',
+		square: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="2.2" y="2.2" width="11.6" height="11.6" rx="1"/><path d="m2.6 11.4 3.4-3.6 2.6 2.6 1.8-1.8 3 3"/></svg>',
 		flow: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="3.5" cy="4" r="1.6"/><path d="M5.1 4h2.4a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2h1.4M11.3 10.2 13 12l-1.7 1.8"/></svg>',
 		map: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.6"/><rect x="7.6" y="7.4" width="4.6" height="3.6" rx=".8"/></svg>',
 		layers: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="m8 2 6 3.2-6 3.2-6-3.2z"/><path d="m2 8.4 6 3.2 6-3.2"/></svg>',
@@ -523,7 +528,13 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 		desktop: [0, 34, 12, 0, 0],
 		component: [0, 0, 14, 14, 0],
 		frame: [0, 0, 3, 3, 0],
+		document: [0, 0, 0, 0, 0],
+		slide: [0, 0, 0, 0, 0],
+		square: [0, 0, 0, 0, 0],
 	};
+	const paper = (kind: CanvasFrameKind) => kind === 'document' || kind === 'slide' || kind === 'square';
+	/** The look a frame opens in: its own, else the canvas's; pages are paper and open light unless something sets them. */
+	const lookOf = (frame: ICanvasFrame): CanvasTheme => frame.theme ?? (paper(frame.kind) && !model.theme ? 'light' : look);
 
 	const fmt = (template: string, ...args: (string | number)[]): string => template.replace(/\{(\d+)\}/g, (match, index) => String(args[Number(index)] ?? match));
 	const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
@@ -801,7 +812,7 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 		const v: IView = {
 			frame, node, device, bar, barText, screen, skeleton, label, labelName, labelSize, labelBadges, note,
 			content: undefined, leaving: undefined, loaded: false, loading: false, contentHeight: 0, hash: '',
-			theme: frame.theme ?? look, rects: new Map(), triggers: [], seen: 0, observer: undefined,
+			theme: lookOf(frame), rects: new Map(), triggers: [], seen: 0, observer: undefined,
 		};
 		label.addEventListener('pointerdown', event => {
 			if (event.button !== 0 || state.tool === 'hand') {
@@ -3287,7 +3298,7 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 		}
 		look = kind;
 		for (const v of views.values()) {
-			const theme = v.frame.theme ?? look;
+			const theme = lookOf(v.frame);
 			if (theme !== v.theme) {
 				v.theme = theme;
 				v.node.dataset.look = theme;
@@ -3681,7 +3692,7 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 			const moved = v.frame.x !== frame.x || v.frame.y !== frame.y || v.frame.width !== frame.width || v.frame.height !== frame.height;
 			const dragged = (state.dragging || resizing) && state.selected.has(frame.id);
 			v.frame = dragged ? { ...frame, x: v.frame.x, y: v.frame.y, width: v.frame.width, height: v.frame.height } : frame;
-			v.theme = frame.theme ?? look;
+			v.theme = lookOf(frame);
 			const nextHash = contentHash(frame, v.theme);
 			dress(v, moved && !dragged && origin === 'agent');
 			if (nextHash !== v.hash) {

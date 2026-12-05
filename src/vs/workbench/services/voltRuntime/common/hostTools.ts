@@ -120,9 +120,11 @@ export const SCREENS_TOOL_NAME = 'screens_capture';
 export const CANVAS_RENDER_TOOL_NAME = 'canvas_render';
 export const CANVAS_UPDATE_TOOL_NAME = 'canvas_update';
 export const CANVAS_READ_TOOL_NAME = 'canvas_read';
-export const VISUAL_TOOL_NAMES = [RENDER_CHART_TOOL_NAME, RENDER_HTML_TOOL_NAME, PREVIEW_HTML_TOOL_NAME, MOCKUPS_TOOL_NAME, SCREENS_TOOL_NAME, CANVAS_RENDER_TOOL_NAME, CANVAS_UPDATE_TOOL_NAME, CANVAS_READ_TOOL_NAME, 'render_html', 'preview_html'] as const;
+/** Writes a canvas's pages to a PDF (one page per frame) or PNG files the user asked for. */
+export const CANVAS_EXPORT_TOOL_NAME = 'canvas_export';
+export const VISUAL_TOOL_NAMES = [RENDER_CHART_TOOL_NAME, RENDER_HTML_TOOL_NAME, PREVIEW_HTML_TOOL_NAME, MOCKUPS_TOOL_NAME, SCREENS_TOOL_NAME, CANVAS_RENDER_TOOL_NAME, CANVAS_UPDATE_TOOL_NAME, CANVAS_READ_TOOL_NAME, CANVAS_EXPORT_TOOL_NAME, 'render_html', 'preview_html'] as const;
 /** Visual tools that show nothing in the reply (checks and reads). */
-export const SILENT_VISUAL_TOOL_NAMES: readonly string[] = [PREVIEW_HTML_TOOL_NAME, CANVAS_READ_TOOL_NAME, 'preview_html'];
+export const SILENT_VISUAL_TOOL_NAMES: readonly string[] = [PREVIEW_HTML_TOOL_NAME, CANVAS_READ_TOOL_NAME, CANVAS_EXPORT_TOOL_NAME, 'preview_html'];
 
 /** Earlier names of host tools, still accepted from agents and read in stored transcripts. */
 export const LEGACY_TOOL_NAMES: Readonly<Record<string, string>> = {

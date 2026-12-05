@@ -53,6 +53,9 @@ const KIND_ICONS: Record<CanvasFrameKind, ThemeIcon> = {
 	watch: Codicon.watch,
 	component: Codicon.symbolMisc,
 	frame: Codicon.layout,
+	document: Codicon.file,
+	slide: Codicon.preview,
+	square: Codicon.fileMedia,
 };
 
 //#region Frames list

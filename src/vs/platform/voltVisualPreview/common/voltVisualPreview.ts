@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { VSBuffer } from '../../../base/common/buffer.js';
 import { createDecorator } from '../../instantiation/common/instantiation.js';
 
 export const IVoltVisualPreviewService = createDecorator<IVoltVisualPreviewService>('voltVisualPreviewService');
@@ -43,6 +44,34 @@ export interface IVoltVisualPreview {
 	/** Console output and uncaught errors, in order. */
 	readonly console: readonly IVoltVisualConsoleMessage[];
 }
+
+//#region Export (PDF, PNG)
+
+/** One page of an export: a complete document shown at exactly `width` x `height` CSS px. */
+export interface IVoltExportPage {
+	readonly html: string;
+	readonly width: number;
+	readonly height: number;
+}
+
+export interface IVoltPdfRequest {
+	/** In order; each becomes one PDF page of its own size. */
+	readonly pages: readonly IVoltExportPage[];
+	/** Document title in the PDF's metadata. */
+	readonly title?: string;
+}
+
+export interface IVoltImageRequest extends IVoltExportPage {
+	/** Image pixels per CSS pixel (0.5-3). Default 2. */
+	readonly scale?: number;
+}
+
+/** Largest export page side, CSS px. */
+export const VOLT_EXPORT_MAX_SIDE = 4000;
+/** Most pages in one PDF. */
+export const VOLT_EXPORT_MAX_PAGES = 80;
+
+//#endregion
 
 //#region Headless pages
 
@@ -124,6 +153,10 @@ export interface IVoltPageCapture {
 export interface IVoltVisualPreviewService {
 	readonly _serviceBrand: undefined;
 	capture(request: IVoltVisualPreviewRequest): Promise<IVoltVisualPreview>;
+	/** The pages as one PDF, each page its own size, backgrounds printed, no margins. */
+	printPdf(request: IVoltPdfRequest): Promise<VSBuffer>;
+	/** One page as a PNG at its exact size (no width clamp), `scale` image pixels per CSS px. */
+	renderImage(request: IVoltImageRequest): Promise<VSBuffer>;
 
 	openPage(request: IVoltPageOpenRequest): Promise<IVoltPageOpened>;
 	/** Runs an expression (or a promise) in the page and returns its JSON value. */

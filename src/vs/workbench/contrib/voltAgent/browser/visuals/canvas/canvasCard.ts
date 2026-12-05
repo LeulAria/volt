@@ -15,6 +15,11 @@ import type { IVisualBlock } from '../../blocks/agentBlocks.js';
 
 /** `(canvasId: string, frame?: string)`: opens a design canvas beside the chat. */
 export const OPEN_CANVAS_COMMAND_ID = 'volt.canvas.open';
+/**
+ * `(canvasId: string, format: 'pdf' | 'png', frames?: string[])`: asks where to save, then exports
+ * the canvas's pages (all, or `frames`) as one PDF or PNG files. Desktop only (main-process print).
+ */
+export const EXPORT_CANVAS_COMMAND_ID = 'volt.canvas.export';
 
 interface ICardContext {
 	readonly instantiationService: IInstantiationService;
