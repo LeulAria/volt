@@ -167,8 +167,8 @@ export class CanvasExporter {
 		const handle = this.notificationService.notify({
 			severity: Severity.Info,
 			message: format === 'pdf'
-				? localize('voltCanvas.export.pdfWorking', "Exporting {0} as PDF…", doc.title)
-				: localize('voltCanvas.export.pngWorking', "Exporting {0} as PNG…", doc.title),
+				? localize('voltCanvas.export.pdfWorking', "Exporting {0} as PDF\u2026", doc.title)
+				: localize('voltCanvas.export.pngWorking', "Exporting {0} as PNG\u2026", doc.title),
 			progress: { infinite: true },
 		});
 		try {

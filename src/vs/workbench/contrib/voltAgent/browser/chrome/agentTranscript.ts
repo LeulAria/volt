@@ -439,7 +439,7 @@ function pendingVisualBlock(item: IAgentActivityItem, source: readonly AgentSegm
 		ref: '',
 		...(height ? { height } : {}),
 		...(round ? { shape: 'circle' as const } : {}),
-		...(canvas ? { canvas: 'pending', frames: canvas.frames } : {}),
+		...(canvas ? { canvas: 'pending', frames: canvas.frames, ...(canvas.sheet ? { sheet: canvas.sheet } : {}) } : {}),
 		...(kind === 'canvas' ? { canvas: 'pending' } : {}),
 	};
 }

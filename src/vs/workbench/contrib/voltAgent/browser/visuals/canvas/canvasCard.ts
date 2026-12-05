@@ -73,8 +73,12 @@ export function renderCanvasCard(parent: HTMLElement, block: IVisualBlock, ctx: 
  * canvas_render streaming in: a dotted board where each screen the agent has named so far appears
  * as a frame with its name, so the user watches the flow take shape before it renders.
  */
-export function renderCanvasBuilding(parent: HTMLElement, frames: readonly string[]): HTMLElement {
+export function renderCanvasBuilding(parent: HTMLElement, frames: readonly string[], sheet?: 'document' | 'slide' | 'square'): HTMLElement {
 	const root = append(parent, $('.volt-canvas-building'));
+	if (sheet) {
+		// Pages, slides or posts: flat sheets of their shape instead of phones.
+		root.classList.add('sheets', `sheet-${sheet}`);
+	}
 	root.setAttribute('role', 'status');
 	const board = append(root, $('.volt-canvas-building-board'));
 	const names = frames.length ? frames.slice(0, 8) : ['', '', ''];
@@ -92,11 +96,15 @@ export function renderCanvasBuilding(parent: HTMLElement, frames: readonly strin
 	}
 	const caption = append(root, $('.volt-canvas-building-caption'));
 	append(caption, $('span.volt-canvas-building-dot'));
-	append(caption, $('span')).textContent = frames.length === 1
-		? localize('voltCanvas.building.one', "Designing 1 screen")
-		: frames.length
-			? localize('voltCanvas.building.count', "Designing {0} screens", frames.length)
-			: localize('voltCanvas.building.start', "Designing screens");
+	append(caption, $('span')).textContent = sheet === 'slide'
+		? (frames.length ? localize('voltCanvas.building.slides', "Designing {0} slides", frames.length) : localize('voltCanvas.building.slidesStart', "Designing slides"))
+		: sheet
+			? (frames.length === 1 ? localize('voltCanvas.building.page', "Laying out 1 page") : frames.length ? localize('voltCanvas.building.pages', "Laying out {0} pages", frames.length) : localize('voltCanvas.building.pagesStart', "Laying out pages"))
+			: frames.length === 1
+				? localize('voltCanvas.building.one', "Designing 1 screen")
+				: frames.length
+					? localize('voltCanvas.building.count', "Designing {0} screens", frames.length)
+					: localize('voltCanvas.building.start', "Designing screens");
 	root.setAttribute('aria-label', caption.textContent ?? '');
 	return root;
 }

@@ -26,6 +26,8 @@ export type CanvasFrameKind = 'iphone' | 'android' | 'tablet' | 'browser' | 'des
  */
 export const CANVAS_PAPER_KINDS: ReadonlySet<CanvasFrameKind> = new Set<CanvasFrameKind>(['document', 'slide', 'square']);
 
+export type CanvasPaperKind = 'document' | 'slide' | 'square';
+
 export function isPaperKind(kind: CanvasFrameKind): boolean {
 	return CANVAS_PAPER_KINDS.has(kind);
 }
@@ -1001,8 +1003,11 @@ export function describeCanvas(doc: ICanvasDoc, options: { readonly frames?: rea
  * What a canvas_render call has said so far while it streams in (partial JSON): its title and the
  * names of the frames it has started, for the placeholder ("Designing 3 screens: Welcome, ...").
  */
-export function peekCanvasInput(partial: string): { readonly title?: string; readonly frames: readonly string[] } {
+export function peekCanvasInput(partial: string): { readonly title?: string; readonly frames: readonly string[]; readonly sheet?: CanvasPaperKind } {
 	const title = /"title"\s*:\s*"((?:[^"\\]|\\.){1,120})"/.exec(partial)?.[1];
+	// The first kind named (the canvas's default or the first frame's): pages stream in as sheets, not phones.
+	const firstKind = canvasFrameKind(/"(?:kind|device)"\s*:\s*"([^"]{1,30})"/.exec(partial)?.[1]);
+	const sheet = firstKind && isPaperKind(firstKind) ? firstKind as CanvasPaperKind : undefined;
 	const frames: string[] = [];
 	const at = partial.search(/"frames"\s*:\s*\[/);
 	if (at !== -1) {
@@ -1013,7 +1018,7 @@ export function peekCanvasInput(partial: string): { readonly title?: string; rea
 			}
 		}
 	}
-	return { ...(title ? { title: title.replace(/\\(.)/g, '$1') } : {}), frames };
+	return { ...(title ? { title: title.replace(/\\(.)/g, '$1') } : {}), frames, ...(sheet ? { sheet } : {}) };
 }
 
 //#endregion

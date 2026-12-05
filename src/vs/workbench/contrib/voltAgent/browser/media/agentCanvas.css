@@ -198,6 +198,38 @@
 	animation: volt-visual-skeleton-sweep 1.6s linear infinite;
 }
 
+.volt-canvas-building.sheets .volt-canvas-building-board {
+	gap: 22px;
+}
+
+.volt-canvas-building.sheets .volt-canvas-building-screen {
+	border-radius: 2px;
+}
+
+.volt-canvas-building.sheet-document .volt-canvas-building-frame {
+	width: 132px;
+}
+
+.volt-canvas-building.sheet-document .volt-canvas-building-screen {
+	height: 187px;
+}
+
+.volt-canvas-building.sheet-slide .volt-canvas-building-frame {
+	width: 196px;
+}
+
+.volt-canvas-building.sheet-slide .volt-canvas-building-screen {
+	height: 110px;
+}
+
+.volt-canvas-building.sheet-square .volt-canvas-building-frame {
+	width: 150px;
+}
+
+.volt-canvas-building.sheet-square .volt-canvas-building-screen {
+	height: 150px;
+}
+
 .volt-canvas-building-frame.ghost .volt-canvas-building-screen {
 	opacity: .55;
 }

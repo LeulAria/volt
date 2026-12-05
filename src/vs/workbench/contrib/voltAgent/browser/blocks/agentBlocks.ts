@@ -99,6 +99,8 @@ export interface IVisualBlock extends IAgentBaseBlock {
 	detail?: string;
 	/** canvas_render streaming in: the frames it has named so far. */
 	frames?: readonly string[];
+	/** canvas_render streaming pages: the sheet they are drawn as (document, slide, square). */
+	sheet?: 'document' | 'slide' | 'square';
 	/** A Scratch drawing: the board and frame Open shows, and the picture's `[width, height]`. */
 	board?: string;
 	frame?: string;
