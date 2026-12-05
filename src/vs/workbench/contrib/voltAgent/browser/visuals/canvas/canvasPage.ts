@@ -733,6 +733,8 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 	let viewing: { version: number; latest: ICanvasDoc } | undefined;
 	/** A restore was asked for: the next canvas from the store is it, so the view leaves the old version. */
 	let restoring = false;
+	/** Where the Versions menu opens: the version chip, or "more" when a narrow bar folded the title away. */
+	let versionsAnchor: HTMLElement | undefined;
 	/** The page picker exists (selection changes may ask for it while the bars are still being built). */
 	let pagesBuilt = false;
 	const views = new Map<string, IView>();
@@ -3229,6 +3231,7 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 		if (popMenu?.anchor === versionChip) {
 			closePopMenu();
 		} else {
+			versionsAnchor = versionChip;
 			post('versions');
 		}
 	});
@@ -3652,7 +3655,7 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 		const shown = viewing ? viewing.version : model.version;
 		const rows = list.slice(0, 60).map(info => {
 			const label = info.version === latest ? fmt(S.latestVersion, info.version) : fmt(S.version, info.version);
-			const what = info.change ?? (info.restoredFrom ? fmt(S.restoredFrom, info.restoredFrom) : '');
+			const what = info.change ?? (info.restoredFrom ? fmt(S.restoredFrom, info.restoredFrom) : info.frames ? fmt(S.pageCount, info.frames) : '');
 			const detail = [what, when(info.at)].filter(Boolean).join(' \u00b7 ');
 			return menuRow(label, undefined, () => {
 				if (info.version === latest) {
@@ -3662,7 +3665,7 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 				}
 			}, detail || undefined, info.version === shown);
 		});
-		showPopMenu(versionChip, S.versions, rows);
+		showPopMenu(versionsAnchor && versionsAnchor.offsetParent ? versionsAnchor : versionChip, S.versions, rows);
 	}
 
 	// While an older version is on screen: what it is, Restore, and the way back.
@@ -3856,6 +3859,13 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 			off(pagesGroup) && !pagesGroup.hidden && item(single ? S.gridView : S.singleView, single ? 'grid' : 'page', () => setSingle(!single)),
 			off(exportGroup) && !exportGroup.hidden && item(S.export, 'download', () => openExportMenu(moreButton)),
 		].filter((row): row is HTMLButtonElement => !!row);
+		if (root!.classList.contains('cv-fold-title') && !versionChip.disabled) {
+			// The title (and its version chip) folded away: Versions stays one click away.
+			pageItems.push(item(viewing ? fmt(S.viewingVersion, viewing.version) : S.versions, 'undo', () => {
+				versionsAnchor = moreButton;
+				post('versions');
+			}));
+		}
 		if (pageItems.length) {
 			sections.push(pageItems);
 		}
@@ -3930,6 +3940,10 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 				return;
 			}
 			root!.classList.add(step);
+		}
+		if (!versionChip.disabled) {
+			// The title folded away with its version chip: "more" carries Versions.
+			moreSep.hidden = moreButton.hidden = false;
 		}
 		const room = () => width - (12 + titleBox.offsetWidth + 8) - (actions.offsetWidth + 8 + 12);
 		for (let i = 0; !centred() && toolbar.offsetWidth > room() && i < BAR_OVERFLOW.length; i++) {
