@@ -266,7 +266,10 @@ export class VoltVisualPreviewMainService implements IVoltVisualPreviewService {
 				return VSBuffer.wrap(Buffer.from(shot.data, 'base64'));
 			}
 			cdp.detach();
-			const pdf = await Promise.race([contents.printToPDF({ printBackground: true, preferCSSPageSize: true, margins: { top: 0, bottom: 0, left: 0, right: 0 }, generateDocumentOutline: false }), timeout]);
+			// Without an explicit pageSize Electron prints on Letter and ignores the CSS page sizes; with one (the
+			// first page's, in inches) each sheet's named @page size wins, mixed sizes included.
+			const pageSize = { width: sized[0].width / 96, height: sized[0].height / 96 };
+			const pdf = await Promise.race([contents.printToPDF({ printBackground: true, preferCSSPageSize: true, pageSize, margins: { top: 0, bottom: 0, left: 0, right: 0 }, generateDocumentOutline: false }), timeout]);
 			this.logService.info(`[volt] exported a ${sized.length}-page PDF (${Math.round(pdf.length / 1024)} KB) in ${Date.now() - started}ms`);
 			return VSBuffer.wrap(pdf);
 		} catch (err) {
