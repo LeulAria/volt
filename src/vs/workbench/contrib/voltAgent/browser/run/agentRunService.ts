@@ -35,6 +35,7 @@ import { IAgentRuntimeService } from '../../../../services/voltRuntime/common/ru
 import { IVoltSessionContextService, uriFromStoredRoot } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { IDebugService, ILaunch, State } from '../../../debug/common/debug.js';
 import { ITerminalInstance, ITerminalService } from '../../../terminal/browser/terminal.js';
+import { runWhenShellReady } from '../../../terminal/browser/voltRunWhenShellReady.js';
 import { AGENT_RUN_SHOW_IN_VOLT_SETTING } from '../../common/agentRunSettings.js';
 import { agentRunPrompt, AgentRunDeviceKind, detectRunScripts, findLocalUrl, IAgentRunDevice, IAgentRunScript, RUN_DESCRIPTION_SEPARATOR, runCommandFor, RunDevicePlatform, runOpensBrowser } from '../../common/agentRunTargets.js';
 import { IAgentDevicesService, IDeviceTarget, IHostDevices } from '../devices/agentDevicesService.js';
@@ -463,7 +464,8 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 		this.watchRun(state, runOpensBrowser(script, device));
 		this.terminalService.setActiveInstance(terminal);
 		void this.terminalService.revealTerminal(terminal, true);
-		void terminal.sendText(command, true);
+		// A new terminal's shell may still be running its startup files, which would eat the first keys.
+		void runWhenShellReady(terminal, command, this.configurationService);
 		this._onDidChange.fire();
 		this.syncWatchSoon.schedule();
 	}

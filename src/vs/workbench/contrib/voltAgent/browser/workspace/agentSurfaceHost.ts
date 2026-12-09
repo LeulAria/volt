@@ -55,6 +55,7 @@ import { isTerminalLive } from '../../../../services/voltRuntime/common/terminal
 import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { IVoltFeatureService } from '../../../voltCustomize/common/voltFeatures.js';
 import { ITerminalEditorService, ITerminalInstance, ITerminalInstanceService, ITerminalService, TerminalDataTransfers } from '../../../terminal/browser/terminal.js';
+import { runWhenShellReady } from '../../../terminal/browser/voltRunWhenShellReady.js';
 import { TerminalEditorInput } from '../../../terminal/browser/terminalEditorInput.js';
 import { ITerminalProfileService } from '../../../terminal/common/terminal.js';
 import { getTerminalResourcesFromDragEvent } from '../../../terminal/browser/terminalUri.js';
@@ -609,6 +610,7 @@ export class AgentSurfaceHost extends Disposable {
 		@IAgentTerminalsService private readonly agentTerminals: IAgentTerminalsService,
 		@IAgentRuntimeService private readonly runtime: IAgentRuntimeService,
 		@IContextViewService private readonly contextViewService: IContextViewService,
+		@IConfigurationService private readonly configurationService: IConfigurationService,
 	) {
 		super();
 		hosts.add(this);
@@ -2521,8 +2523,7 @@ export class AgentSurfaceHost extends Disposable {
 			return;
 		}
 		await instance.focusWhenReady(true);
-		await instance.processReady;
-		await instance.sendText(command, true);
+		await runWhenShellReady(instance, command, this.configurationService);
 	}
 
 	/** `float`: the agent opened it while the chat has no tools beside it, so it floats over the chat. */
