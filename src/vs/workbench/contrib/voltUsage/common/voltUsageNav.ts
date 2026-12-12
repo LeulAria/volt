@@ -6,49 +6,53 @@
 import { Emitter, Event } from '../../../../base/common/event.js';
 import { VoltUsageProvider } from '../../../../platform/voltUsage/common/voltUsage.js';
 
-/** A model with usage in the page's range, as the agent sidebar's Usage list shows it. */
-export interface IUsageNavModel {
+/** A provider with usage in the page's range, as the agent sidebar's Usage list shows it. */
+export interface IUsageNavProvider {
 	readonly provider: VoltUsageProvider;
-	readonly model: string;
+	/** The agent's name, e.g. "Claude Code". */
+	readonly label: string;
 }
 
-/** What the Usage page shows: everything, one model's figures, or only the accounts. */
+/** The parts of the Usage page the sidebar can show on their own. */
+export type UsageNavSection = 'activity' | 'breakdown' | 'insights' | 'accounts';
+
+/** What the Usage page shows: everything, one provider's usage, or one of its parts. */
 export type UsageNavView =
 	| { readonly kind: 'general' }
-	| { readonly kind: 'accounts' }
-	| ({ readonly kind: 'model' } & IUsageNavModel);
+	| { readonly kind: UsageNavSection }
+	| { readonly kind: 'provider'; readonly provider: VoltUsageProvider };
 
 export function usageNavViewKey(view: UsageNavView): string {
-	return view.kind === 'model' ? `model:${view.provider}:${view.model}` : view.kind;
+	return view.kind === 'provider' ? `provider:${view.provider}` : view.kind;
 }
 
 /**
- * What the Usage page and the agent sidebar's Usage list share: the page publishes its models, the
+ * What the Usage page and the agent sidebar's Usage list share: the page publishes its providers, the
  * list picks the view. Core reaches the lazily loaded Usage feature only through this and its ids.
  */
 class UsageNav {
 
-	private readonly onDidChangeModelsEmitter = new Emitter<void>();
-	readonly onDidChangeModels: Event<void> = this.onDidChangeModelsEmitter.event;
+	private readonly onDidChangeProvidersEmitter = new Emitter<void>();
+	readonly onDidChangeProviders: Event<void> = this.onDidChangeProvidersEmitter.event;
 	private readonly onDidChangeViewEmitter = new Emitter<UsageNavView>();
 	readonly onDidChangeView: Event<UsageNavView> = this.onDidChangeViewEmitter.event;
 
-	private currentModels: readonly IUsageNavModel[] = [];
+	private currentProviders: readonly IUsageNavProvider[] = [];
 	private currentView: UsageNavView = { kind: 'general' };
 
-	get models(): readonly IUsageNavModel[] {
-		return this.currentModels;
+	get providers(): readonly IUsageNavProvider[] {
+		return this.currentProviders;
 	}
 
 	get view(): UsageNavView {
 		return this.currentView;
 	}
 
-	setModels(models: readonly IUsageNavModel[]): void {
-		const key = (list: readonly IUsageNavModel[]) => list.map(model => `${model.provider}:${model.model}`).join('|');
-		if (key(models) !== key(this.currentModels)) {
-			this.currentModels = models;
-			this.onDidChangeModelsEmitter.fire();
+	setProviders(providers: readonly IUsageNavProvider[]): void {
+		const key = (list: readonly IUsageNavProvider[]) => list.map(entry => entry.provider).join('|');
+		if (key(providers) !== key(this.currentProviders)) {
+			this.currentProviders = providers;
+			this.onDidChangeProvidersEmitter.fire();
 		}
 	}
 

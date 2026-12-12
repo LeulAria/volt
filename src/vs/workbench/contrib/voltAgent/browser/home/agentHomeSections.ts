@@ -7,6 +7,7 @@ import { $, append, getWindow } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { Emitter, Event } from '../../../../../base/common/event.js';
+import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { Disposable, DisposableStore, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { localize } from '../../../../../nls.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
@@ -221,14 +222,22 @@ export class AgentHomeSections extends Disposable {
 	}
 
 	/**
-	 * Usage's menu: General (the whole page), each model with usage in the page's range, then
-	 * Accounts. Picking one shows it in the Usage page (voltUsageNav.ts).
+	 * Usage's menu: General (the whole page), each provider with usage in the page's range, then
+	 * the page's parts (Activity, Breakdown, Insights, Accounts). Picking one shows it in the Usage
+	 * page (voltUsageNav.ts).
 	 */
 	private showUsage(): void {
 		const store = this.content.value = new DisposableStore();
-		const label = (view: UsageNavView) => view.kind === 'general'
-			? localize('voltAgent.home.section.usageGeneral', "General")
-			: view.kind === 'accounts' ? localize('voltAgent.home.section.usageAccounts', "Accounts") : view.model;
+		const parts: Record<Exclude<UsageNavView['kind'], 'provider'>, { label: string; icon: ThemeIcon }> = {
+			general: { label: localize('voltAgent.home.section.usageGeneral', "General"), icon: Codicon.graph },
+			activity: { label: localize('voltAgent.home.section.usageActivity', "Activity"), icon: Codicon.calendar },
+			breakdown: { label: localize('voltAgent.home.section.usageBreakdown', "Breakdown"), icon: Codicon.listFlat },
+			insights: { label: localize('voltAgent.home.section.usageInsights', "Insights"), icon: Codicon.lightbulb },
+			accounts: { label: localize('voltAgent.home.section.usageAccounts', "Accounts"), icon: Codicon.account },
+		};
+		const label = (view: UsageNavView) => view.kind === 'provider'
+			? usageNav.providers.find(entry => entry.provider === view.provider)?.label ?? view.provider
+			: parts[view.kind].label;
 		const list = store.add(this.instantiationService.createInstance(WorkbenchList<UsageNavView>, 'VoltAgentHomeUsage', append(this.body, $('.volt-agent-home-section-list')), { getHeight: () => 28, getTemplateId: () => 'usage' }, [{
 			templateId: 'usage',
 			renderTemplate: (row: HTMLElement): IIconRowTemplate => {
@@ -236,7 +245,7 @@ export class AgentHomeSections extends Disposable {
 				return { icon: append(row, $('span.icon')), name: append(row, $('span.name')), state: append(row, $('span.state')) };
 			},
 			renderElement: (view: UsageNavView, _index: number, template: IIconRowTemplate) => {
-				template.icon.replaceChildren(view.kind === 'model' ? createBrandIcon(view.provider, 14) : renderIcon(view.kind === 'general' ? Codicon.graph : Codicon.account));
+				template.icon.replaceChildren(view.kind === 'provider' ? createBrandIcon(view.provider, 14) : renderIcon(parts[view.kind].icon));
 				template.name.textContent = label(view);
 			},
 			disposeTemplate: () => { },
@@ -252,11 +261,15 @@ export class AgentHomeSections extends Disposable {
 			list.setSelection(index >= 0 ? [index] : []);
 		};
 		const refresh = () => {
-			rows = [{ kind: 'general' }, ...usageNav.models.map((model): UsageNavView => ({ kind: 'model', ...model })), { kind: 'accounts' }];
+			rows = [
+				{ kind: 'general' },
+				...usageNav.providers.map((entry): UsageNavView => ({ kind: 'provider', provider: entry.provider })),
+				{ kind: 'activity' }, { kind: 'breakdown' }, { kind: 'insights' }, { kind: 'accounts' },
+			];
 			list.splice(0, list.length, rows);
 			select();
 		};
-		store.add(usageNav.onDidChangeModels(refresh));
+		store.add(usageNav.onDidChangeProviders(refresh));
 		store.add(usageNav.onDidChangeView(select));
 		store.add(list.onDidOpen(e => {
 			if (e.element) {

@@ -94,19 +94,7 @@ export function showUsageModelDialog(host: HTMLElement, options: IUsageModelDial
 	return store;
 }
 
-/**
- * The same model figures drawn in the page itself (no dialog): the Usage page shows this when a
- * model is picked in the sidebar's Usage list. `close` goes back to the whole page.
- */
-export function renderUsageModelView(parent: HTMLElement, options: IUsageModelDialogOptions, close: () => void): IDisposable {
-	const store = new DisposableStore();
-	const view = append(parent, $('.volt-usage-model-view'));
-	store.add(toDisposable(() => view.remove()));
-	renderUsageModelDetail(append(view, $('.volt-usage-dialog-body')), options, store, close);
-	return store;
-}
-
-/** The model's header, stats, trend, splits and price into `body`; shared by the dialog and the page. */
+/** The model's header, stats, trend, splits and price into `body`; apart from the dialog's own frame. */
 function renderUsageModelDetail(body: HTMLElement, options: IUsageModelDialogOptions, store: DisposableStore, dismiss: () => void): { close: HTMLButtonElement; name: HTMLElement } {
 	const window = getWindow(body);
 	const { model } = options;
