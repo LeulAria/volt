@@ -3134,8 +3134,10 @@ html.volt-layout-agent-window body {
 	color: var(--vscode-descriptionForeground);
 }
 
-.volt-agent-home-section-row > .icon > .codicon,
-.volt-agent-home-section-row > .icon > svg {
+.volt-agent-home-section-row > .icon > *,
+.volt-agent-home-section-row > .icon svg {
+	display: flex;
+	flex: none;
 	width: 14px;
 	height: 14px;
 	font-size: 14px;
