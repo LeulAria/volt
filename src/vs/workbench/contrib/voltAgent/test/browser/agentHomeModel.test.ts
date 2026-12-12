@@ -41,7 +41,6 @@ import {
 	sortWorkingSessions,
 	uniqueHomeFolders,
 	unsentDraftForFolder,
-	customGroupIdOf, customGroupOfChat, moveChatToCustomGroup, reviveAgentHomeCustomGroups,
 } from '../../browser/home/agentHomeModel.js';
 import { IAgentRepoInfo } from '../../browser/home/agentRepoInfo.js';
 import { IOrchState, IOrchTask, IOrchThread } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
@@ -341,37 +340,6 @@ suite('Agent home list model', () => {
 			'bucket:done': ['d2', 'd1'],
 			'bucket:settled': ['settled'],
 		});
-	});
-
-	test('the user\'s groups list their chats below Pinned, empty ones too, and take them out of the list', () => {
-		const customGroups = reviveAgentHomeCustomGroups([
-			{ id: 'g1', name: ' Billing ', chats: ['d1', 'p1', 'settled', 'gone'] },
-			{ id: 'g2', name: 'Empty', chats: ['d1'] },
-			{ id: 'g1', name: 'Duplicate id', chats: [] },
-			{ id: 'g3', name: '  ', chats: [] },
-		]);
-		assert.deepStrictEqual(customGroups, [{ id: 'g1', name: 'Billing', chats: ['d1', 'p1', 'settled', 'gone'] }, { id: 'g2', name: 'Empty', chats: [] }]);
-		const tree = buildAgentHomeTree([folder('/tmp/a')], [
-			session('p1', { workspaceFolder: '/tmp/a', pinned: true }),
-			session('d1', { workspaceFolder: '/tmp/a' }),
-			session('d2', { workspaceFolder: '/tmp/a' }),
-			session('settled', { workspaceFolder: '/tmp/a', settled: true }),
-		], view({ grouping: 'status' }), { customGroups });
-		const ids = tree.map(node => node.element.type === 'bucket' ? node.element.id : node.element.type);
-		assert.deepStrictEqual(ids, ['pinned', 'custom:g1', 'custom:g2', 'done', 'settled']);
-		// Pinned and settled chats keep their membership but show on their own shelves.
-		assert.deepStrictEqual(sessionIds(tree[1]), ['d1']);
-		assert.deepStrictEqual(sessionIds(tree[2]), []);
-		assert.deepStrictEqual(sessionIds(tree[3]), ['d2']);
-		assert.strictEqual(customGroupIdOf(tree[1].element), 'g1');
-		assert.strictEqual(customGroupIdOf(tree[0].element), undefined);
-
-		const moved = moveChatToCustomGroup(customGroups, 'd1', 'g2');
-		assert.deepStrictEqual(moved.map(group => group.chats), [['p1', 'settled', 'gone'], ['d1']]);
-		assert.strictEqual(customGroupOfChat(moved, 'd1')?.id, 'g2');
-		assert.strictEqual(moveChatToCustomGroup(moved, 'd1', 'g2'), moved);
-		assert.strictEqual(moveChatToCustomGroup(moved, 'd1', 'missing'), moved);
-		assert.strictEqual(customGroupOfChat(moveChatToCustomGroup(moved, 'd1', undefined), 'd1'), undefined);
 	});
 
 	test('a group notes its rows behind More for dragging too', () => {

@@ -39,6 +39,7 @@ import {
 } from './agentHomeFilter.js';
 import { dominantRepoOwner, IAgentRepoInfo, repoDisplayName } from './agentRepoInfo.js';
 import { isScratchSession, scratchProjectLabel } from './agentHomeWorkspace.js';
+import { chatGroupBucketId, IAgentHomeChatGroup } from './agentHomeChatGroups.js';
 import { ICloudTask } from '../../../../services/voltRuntime/common/cloud/cloudTasks.js';
 
 export interface IAgentHomeFolder {
@@ -141,58 +142,8 @@ export interface IAgentHomeTreeOptions {
 	 * session row's `folderKey`), in the order shown, rows behind "More" included.
 	 */
 	readonly groupMembers?: Map<string, readonly string[]>;
-	/** Groups the user made: each lists its chats under its own header, below Pinned, even while empty. */
-	readonly customGroups?: readonly IAgentHomeCustomGroup[];
-}
-
-/** A group of chats the user made and named. A chat is in one group at most. */
-export interface IAgentHomeCustomGroup {
-	readonly id: string;
-	readonly name: string;
-	readonly chats: readonly string[];
-}
-
-const CUSTOM_GROUP_BUCKET_PREFIX = 'custom:';
-
-/** The user's group a top-level header stands for, if it is one. */
-export function customGroupIdOf(element: AgentHomeElement): string | undefined {
-	return element.type === 'bucket' && element.id.startsWith(CUSTOM_GROUP_BUCKET_PREFIX) ? element.id.slice(CUSTOM_GROUP_BUCKET_PREFIX.length) : undefined;
-}
-
-export function customGroupOfChat(groups: readonly IAgentHomeCustomGroup[], chatId: string): IAgentHomeCustomGroup | undefined {
-	return groups.find(group => group.chats.includes(chatId));
-}
-
-/** Puts the chat in `groupId` (leaving the group it was in), or in no group. The same array when nothing changes. */
-export function moveChatToCustomGroup(groups: readonly IAgentHomeCustomGroup[], chatId: string, groupId: string | undefined): readonly IAgentHomeCustomGroup[] {
-	if (customGroupOfChat(groups, chatId)?.id === groupId || (groupId !== undefined && !groups.some(group => group.id === groupId))) {
-		return groups;
-	}
-	return groups.map(group => {
-		const chats = group.chats.filter(id => id !== chatId);
-		return { ...group, chats: group.id === groupId ? [...chats, chatId] : chats };
-	});
-}
-
-/** Stored groups, read back: anything malformed is dropped, and a chat stays only in the first group listing it. */
-export function reviveAgentHomeCustomGroups(raw: unknown): IAgentHomeCustomGroup[] {
-	if (!Array.isArray(raw)) {
-		return [];
-	}
-	const groups: IAgentHomeCustomGroup[] = [];
-	const ids = new Set<string>();
-	const taken = new Set<string>();
-	for (const entry of raw) {
-		const { id, name, chats } = (entry ?? {}) as { id?: unknown; name?: unknown; chats?: unknown };
-		if (typeof id !== 'string' || !id || ids.has(id) || typeof name !== 'string' || !name.trim()) {
-			continue;
-		}
-		ids.add(id);
-		const own = (Array.isArray(chats) ? chats : []).filter((chat): chat is string => typeof chat === 'string' && !taken.has(chat));
-		own.forEach(chat => taken.add(chat));
-		groups.push({ id, name: name.trim(), chats: [...new Set(own)] });
-	}
-	return groups;
+	/** Groups the user made: each lists its chats under its own header, out of their status groups. */
+	readonly chatGroups?: readonly IAgentHomeChatGroup[];
 }
 
 /** Agent tabs shown in a group before a "Show more" row. */
@@ -605,23 +556,21 @@ function buildHomeTree(
 	const visible = sessions.filter(session => sessionPassesHomeFilters(session, view, workspaceFileIds, options.prTags));
 	const active = visible.filter(session => sessionHomeShelf(session) === 'active');
 	const sort = (list: readonly IAgentSessionMeta[]) => sortSessionsForHome(list, view.chatOrder, options.manualOrder);
-	const pinned = sort(active.filter(session => session.pinned));
+	// A chat in a group the user made stays there, pinned or busy: it was put there by hand.
+	const groupOfChat = new Map<string, string>();
+	for (const group of options.chatGroups ?? []) {
+		for (const id of group.chats) {
+			groupOfChat.set(id, group.id);
+		}
+	}
+	const loose = groupOfChat.size ? active.filter(session => !groupOfChat.has(session.id)) : active;
+	const pinned = sort(loose.filter(session => session.pinned));
 	// Busy chats fold into Working and come back to the inbox when they finish, fail or need the user.
 	const working = options.workingShelf
-		? sortWorkingSessions(active.filter(session => sessionInWorkingShelf(session, options.live?.get(session.id))))
+		? sortWorkingSessions(loose.filter(session => sessionInWorkingShelf(session, options.live?.get(session.id))))
 		: [];
 	const folded = new Set(working);
-	const loose = active.filter(session => !session.pinned && !folded.has(session));
-	// The user's groups take their chats out of the list below; pinned, busy and shelved ones show there instead.
-	const customNodes: IAgentHomeNode[] = [];
-	const grouped = new Set<IAgentSessionMeta>();
-	for (const group of options.customGroups ?? []) {
-		const ids = new Set(group.chats);
-		const members = sort(loose.filter(session => ids.has(session.id) && !grouped.has(session)));
-		members.forEach(session => grouped.add(session));
-		customNodes.push(bucketNode(`${CUSTOM_GROUP_BUCKET_PREFIX}${group.id}`, group.name, members, options, { count: members.length }));
-	}
-	const unpinned = grouped.size ? loose.filter(session => !grouped.has(session)) : loose;
+	const unpinned = loose.filter(session => !session.pinned && !folded.has(session));
 	const filtered = anyHomeFilterActive(view);
 
 	const body: IAgentHomeNode[] = [];
@@ -629,7 +578,11 @@ function buildHomeTree(
 	if (pinned.length) {
 		body.push(bucketNode('pinned', localize('voltAgent.home.pinned', "Pinned"), pinned, options, { add: flat }));
 	}
-	const customAt = body.length;
+	// An empty group keeps its header: chats are dragged onto it.
+	for (const group of options.chatGroups ?? []) {
+		const members = sort(active.filter(session => groupOfChat.get(session.id) === group.id));
+		body.push(bucketNode(chatGroupBucketId(group.id), group.name, members, options, { count: members.length }));
+	}
 	const shelved = (shelf: Exclude<AgentHomeSessionShelf, 'active'>) => sort(visible.filter(session => sessionHomeShelf(session) === shelf));
 	// Status grouping lists Settled and Snooze as status headers after Done; elsewhere they fold at the bottom.
 	const shelvesAsBuckets = view.grouping === 'status';
@@ -672,10 +625,6 @@ function buildHomeTree(
 			children: projects.length ? projects : [{ element: { type: 'empty', key, filtered } }],
 		});
 	}
-
-	// After Pinned (and after Draft, which Status grouping puts first).
-	const draftsFirst = body[0]?.element.type === 'bucket' && body[0].element.id === 'draft' ? 1 : 0;
-	body.splice(customAt + draftsFirst, 0, ...customNodes);
 
 	/* Top nav (New Chat … Customize) lives outside the tree so it can pin while this body scrolls. */
 	const tree: IAgentHomeNode[] = [...body];
@@ -1015,12 +964,6 @@ export function sessionMetaParts(session: IAgentSessionMeta, context: IAgentHome
 /** Agent tabs take more than one line while the Show menu puts anything under the title (summary, branch, PR, model). */
 export function isTwoLineView(view: IAgentHomeViewState): boolean {
 	return view.show.has('branch') || view.show.has('pr') || view.show.has('model') || view.show.has('summary');
-}
-
-/** A project name short enough for a chat row's second line: 8 characters, then an ellipsis. */
-export function shortProjectName(name: string, max = 8): string {
-	const chars = [...name];
-	return chars.length > max ? `${chars.slice(0, max).join('')}\u2026` : name;
 }
 
 export interface IAgentHomeSecondLine {

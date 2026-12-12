@@ -73,6 +73,8 @@ import { AGENT_FOOTER_ACTIONS, AgentFooterAction, wireAgentFooterAction } from '
 import { emptyVoltSlotPlacement, IVoltSlotService, VoltSlotPlacement } from '../../../voltCustomize/common/voltSlots.js';
 import { IVoltPluginUiService } from '../../../voltCustomize/browser/voltPluginUi.js';
 import { SEARCH_AGENT_CHATS_COMMAND_ID } from '../search/agentChatSearchService.js';
+import { addChatGroup, AGENT_HOME_CHAT_GROUPS_STORAGE_KEY, chatGroupIdOfBucket, chatGroupOf, IAgentHomeChatGroup, moveChatToGroup, removeChatGroup, renameChatGroup, reviveChatGroups } from './agentHomeChatGroups.js';
+import { generateUuid } from '../../../../../base/common/uuid.js';
 import { createHomeAutomationsIcon, createHomeFilterIcon, createHomeFolderIcon, createHomeFoldersIcon, createHomeNewChatIcon, createHomeOpenWorkspaceIcon, createHomeSearchIcon, createHomeStatusBadgeIcon, createQueueEditIcon } from './agentHomeIcons.js';
 import { OPEN_SCRATCH_BOARD_COMMAND_ID, ScratchBoardEditorInput } from '../scratchBoard/scratchBoardInput.js';
 import { IScratchSessionLinks } from '../scratchBoard/scratchSessionLinks.js';
@@ -86,7 +88,7 @@ import { ILanguageService } from '../../../../../editor/common/languages/languag
 import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
 import { renderMarkdownInto } from '../blocks/agentBlockRenderers.js';
 import { IAgentWorkspaceService } from '../workspace/agentWorkspace.js';
-import { AgentTooltip, IAgentTooltipRow, setAgentTooltip } from '../chrome/agentTooltip.js';
+import { AgentTooltip, IAgentTooltipRow, setAgentTooltip, setAgentTruncationTooltip } from '../chrome/agentTooltip.js';
 import {
 	AGENT_HOME_VIEW_STORAGE_KEY,
 	AgentHomePrFilter,
@@ -136,11 +138,7 @@ import {
 	sessionInProject,
 	sessionsWithOpenDrafts,
 	sessionsWithSendingChats,
-	shortProjectName,
-	customGroupIdOf, customGroupOfChat, IAgentHomeCustomGroup, moveChatToCustomGroup, reviveAgentHomeCustomGroups,
 } from './agentHomeModel.js';
-import { generateUuid } from '../../../../../base/common/uuid.js';
-import { IQuickInputService } from '../../../../../platform/quickinput/common/quickInput.js';
 import { AgentRepoResolver, dominantRepoOwner, IAgentRepoInfo, repoDisplayName } from './agentRepoInfo.js';
 import { agentSessionHoverRows, agentSessionStatusNote } from './agentSessionHover.js';
 import { IAgentPullRequestService } from '../pullRequests/agentPullRequestService.js';
@@ -195,9 +193,6 @@ const DROP_EXPAND_DELAY_MS = 500;
 /** Chat ids in the order the user dragged them into (Manual chat order). */
 const AGENT_HOME_MANUAL_ORDER_STORAGE_KEY = 'volt.agent.home.manualOrder';
 
-/** The groups the user made, with their chats (see IAgentHomeCustomGroup). */
-const AGENT_HOME_CUSTOM_GROUPS_STORAGE_KEY = 'volt.agent.home.customGroups';
-
 /** A drop between two chats of a group: next to `target`, above it or below. */
 interface IAgentHomeDropPlace {
 	readonly target: IAgentSessionMeta;
@@ -211,7 +206,12 @@ function isReorderableGroup(groupKey: string): boolean {
 }
 
 /** What dropping a chat on a group does: back to the inbox (`inbox` keeps a pin), pin, settle, snooze. */
-type AgentHomeDropAction = 'inbox' | 'active' | 'pin' | 'settled' | 'snooze';
+type AgentHomeDropAction = 'inbox' | 'active' | 'pin' | 'settled' | 'snooze' | 'chatGroup';
+
+/** The group the user made that `group` is the header of; undefined for the built-in groups. */
+function chatGroupIdOf(group: AgentHomeElement): string | undefined {
+	return group.type === 'bucket' ? chatGroupIdOfBucket(group.id) : undefined;
+}
 
 /** The drop action of a top-level group; none for groups that do not hold chats (Cloud). */
 function groupDropAction(group: AgentHomeElement): AgentHomeDropAction | undefined {
@@ -219,6 +219,9 @@ function groupDropAction(group: AgentHomeElement): AgentHomeDropAction | undefin
 		case 'group':
 			return group.id === 'working' ? 'inbox' : group.id;
 		case 'bucket':
+			if (chatGroupIdOfBucket(group.id) !== undefined) {
+				return 'chatGroup';
+			}
 			switch (group.id) {
 				case 'pinned': return 'pin';
 				case 'settled': return 'settled';
@@ -242,6 +245,8 @@ function dropChangesSession(session: IAgentSessionMeta, action: AgentHomeDropAct
 		case 'pin': return !session.archived && (!session.pinned || shelf !== 'active');
 		case 'inbox': return shelf !== 'active';
 		case 'active': return shelf !== 'active' || !!session.pinned;
+		// Which group it is in now is the list's to say (see AgentHomePane.acceptsDrop).
+		case 'chatGroup': return !session.archived;
 	}
 }
 
@@ -298,6 +303,8 @@ interface IHomeTemplate {
 	/** The second line of an agent tab: branch, pull request badge, model. */
 	readonly sub: HTMLElement;
 	readonly subBranch: HTMLElement;
+	/** The chat's git branch, at the right end of the details line, before the model and the age. */
+	readonly subGit: HTMLElement;
 	readonly subPr: HTMLElement;
 	readonly subModel: HTMLElement;
 	/** The tab's age at the end of its details line, so the title line holds only the title and its status. */
@@ -383,6 +390,7 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 		const subPr = append(sub, $('span.sub-pr'));
 		const subLoad = append(sub, $('span.sub-load'));
 		append(sub, $('span.sub-spacer'));
+		const subGit = append(sub, $('span.sub-git'));
 		const subModel = append(sub, $('span.sub-model'));
 		const subAge = append(sub, $('span.sub-age'));
 		const actions = append(container, $('span.actions'));
@@ -408,7 +416,7 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 		const add = append(container, $('button.add')) as HTMLButtonElement;
 		add.appendChild(renderIcon(Codicon.add));
 		add.tabIndex = -1;
-		return { container, checkbox, icon, twist, glyph, modelMark, name, linePr, actions, snooze, settle, wake, pin, archive, more, badge, meta, summary, sub, subBranch, subPr, subLoad, subModel, subAge, keybinding, projectMore, settings, add, elementDisposables: new DisposableStore() };
+		return { container, checkbox, icon, twist, glyph, modelMark, name, linePr, actions, snooze, settle, wake, pin, archive, more, badge, meta, summary, sub, subBranch, subGit, subPr, subLoad, subModel, subAge, keybinding, projectMore, settings, add, elementDisposables: new DisposableStore() };
 	}
 
 	renderElement(node: ITreeNode<AgentHomeElement, void>, _index: number, template: IHomeTemplate): void {
@@ -421,6 +429,7 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 		template.badge.replaceChildren();
 		template.badge.className = 'status-badge';
 		template.subBranch.replaceChildren();
+		template.subGit.replaceChildren();
 		template.subPr.replaceChildren();
 		template.subLoad.replaceChildren();
 		template.summary.textContent = '';
@@ -868,13 +877,13 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 			if (project) {
 				template.subBranch.appendChild(renderIcon(Codicon.folder));
 				const label = append(template.subBranch, $('span.sub-project'));
-				label.textContent = shortProjectName(project);
-				if (label.textContent !== project) {
-					setAgentTooltip(label, project);
-				}
+				// The whole name: CSS cuts it with an ellipsis only when the line runs out of room.
+				label.textContent = project;
+				setAgentTruncationTooltip(label, project);
 			}
-			template.subBranch.appendChild(renderIcon(Codicon.gitBranch));
-			append(template.subBranch, $('span.sub-text')).textContent = line.branch;
+			// The project leads the line; the branch ends it, beside the age.
+			template.subGit.appendChild(renderIcon(Codicon.gitBranch));
+			append(template.subGit, $('span.sub-text')).textContent = line.branch;
 		} else if (line.place) {
 			append(template.subBranch, $('span.sub-text')).textContent = line.place;
 		}
@@ -1157,6 +1166,10 @@ class AgentHomeSectionPane extends Pane {
 	private label: HTMLElement | undefined;
 	private count: HTMLElement | undefined;
 	private add: HTMLButtonElement | undefined;
+	/** The … on a group the user made: Rename, Delete. */
+	private more: HTMLButtonElement | undefined;
+	/** The name as a field while the group is renamed; the header's label is left alone meanwhile. */
+	private readonly renameStore = this._register(new MutableDisposable());
 
 	constructor(
 		readonly id: string,
@@ -1266,10 +1279,25 @@ class AgentHomeSectionPane extends Pane {
 			}
 		}));
 		this._register(addDisposableListener(container, 'drop', e => this.host.onHeaderDrop(this, e)));
+		// A group the user made: right-click for Rename and Delete.
+		this._register(addDisposableListener(container, 'contextmenu', e => {
+			const groupId = chatGroupIdOf(this.groupElement);
+			if (groupId !== undefined) {
+				e.preventDefault();
+				e.stopPropagation();
+				this.host.showChatGroupMenu(groupId, { x: e.clientX, y: e.clientY });
+			}
+		}));
 		const row = append(container, $('.volt-agent-home-row.is-group.is-collapsible'));
 		this.twist = append(append(row, $('span.icon')), $('span.twist'));
+		append(row, $('span.group-mark')).appendChild(renderIcon(Codicon.listTree));
 		this.label = append(row, $('span.name'));
 		this.count = append(row, $('span.meta'));
+		const more = append(row, $('button.group-more.hidden')) as HTMLButtonElement;
+		more.type = 'button';
+		more.tabIndex = -1;
+		more.appendChild(renderIcon(Codicon.ellipsis));
+		this.more = more;
 		const add = append(row, $('button.add.hidden')) as HTMLButtonElement;
 		add.type = 'button';
 		add.tabIndex = -1;
@@ -1296,7 +1324,26 @@ class AgentHomeSectionPane extends Pane {
 		if (group.type === 'group') {
 			row.classList.add(`group-${group.id}`);
 		}
-		this.label.textContent = elementLabel(group);
+		if (!this.renameStore.value) {
+			this.label.textContent = elementLabel(group);
+		}
+		const chatGroupId = chatGroupIdOf(group);
+		this.element.classList.toggle('chat-group', chatGroupId !== undefined);
+		const more = this.more;
+		if (more) {
+			more.classList.toggle('hidden', chatGroupId === undefined);
+			if (chatGroupId !== undefined) {
+				const moreLabel = localize('voltAgent.home.chatGroup.more', "Group Actions");
+				more.setAttribute('aria-label', moreLabel);
+				setAgentTooltip(more, moreLabel);
+				// Handled here, not as a click on the header: the default is prevented so the group does not fold.
+				this.headerStore.add(addDisposableListener(more, 'click', e => {
+					e.preventDefault();
+					e.stopPropagation();
+					this.host.showChatGroupMenu(chatGroupId, more);
+				}));
+			}
+		}
 		const count = group.type === 'bucket' || group.type === 'group' || group.type === 'cloudHeader' ? group.count : undefined;
 		this.count.textContent = count === undefined ? '' : String(count);
 		// Group headers read by their label alone: no icon at the right end.
@@ -1313,6 +1360,54 @@ class AgentHomeSectionPane extends Pane {
 			e.stopPropagation();
 			void this.host.addProject(add);
 		}));
+	}
+
+	/**
+	 * The header's name as a field, in place: Enter or leaving it saves, Escape keeps the old name
+	 * (`done` gets undefined). The header's own keys and clicks (fold, drop) stay out of the field.
+	 */
+	startRename(value: string, done: (name: string | undefined) => void): void {
+		const label = this.label;
+		if (!label) {
+			return;
+		}
+		const store = new DisposableStore();
+		this.renameStore.value = store;
+		this.headerRow?.classList.add('renaming');
+		const input = $('input.rename-input') as HTMLInputElement;
+		input.type = 'text';
+		input.spellcheck = false;
+		input.value = value;
+		input.setAttribute('aria-label', localize('voltAgent.home.chatGroup.nameLabel', "Group name"));
+		label.replaceChildren(input);
+		let finished = false;
+		const finish = (name: string | undefined) => {
+			if (finished) {
+				return;
+			}
+			finished = true;
+			this.renameStore.clear();
+			this.headerRow?.classList.remove('renaming');
+			label.textContent = elementLabel(this.groupElement);
+			done(name);
+		};
+		store.add(addDisposableListener(input, 'keydown', e => {
+			e.stopPropagation();
+			if (e.key === 'Enter' && !e.isComposing) {
+				e.preventDefault();
+				finish(input.value);
+			} else if (e.key === 'Escape') {
+				e.preventDefault();
+				finish(undefined);
+			}
+		}));
+		store.add(addDisposableListener(input, 'blur', () => finish(input.value)));
+		for (const type of ['keyup', 'keypress', 'mousedown', 'click', 'dblclick', 'contextmenu']) {
+			store.add(addDisposableListener(input, type, e => e.stopPropagation()));
+		}
+		input.focus();
+		input.setSelectionRange(0, input.value.length, 'backward');
+		input.scrollLeft = 0;
 	}
 
 	protected renderBody(container: HTMLElement): void {
@@ -1376,8 +1471,17 @@ export class AgentHomePane extends Disposable {
 	private manualOrder: string[];
 	/** Every chat of each reorderable group as last built, in the order shown (see IAgentHomeTreeOptions.groupMembers). */
 	private groupMembers = new Map<string, readonly string[]>();
-	/** Groups the user made; the scoped list (Related Chats) has none. */
-	private customGroups: readonly IAgentHomeCustomGroup[] = [];
+	/** Groups the user made, with the chats dragged into each (the agent list only, not Related Chats). */
+	private chatGroups: IAgentHomeChatGroup[] = [];
+	/** A group just made: its header opens as a name field once the list has drawn it. */
+	private renameGroupAfterBuild: string | undefined;
+	/** Where the dragged chat would land, drawn in a group's list (see showDropGap). */
+	private dropGap: { readonly key: string; readonly list: HTMLElement; readonly slot: HTMLElement } | undefined;
+	private readonly dropGapLeave = this._register(new MutableDisposable());
+	/** The dragged row's height, for the opening it leaves in another group's list. */
+	private draggedHeight: number | undefined;
+	/** The dragged row as drawn when the drag began. */
+	private draggedRowCopy: HTMLElement | undefined;
 	private readonly dragCleanup = this._register(new MutableDisposable());
 	/** The group under a dragged chat that would take it; highlighted with `drop-target`. */
 	private dropPane: AgentHomeSectionPane | undefined;
@@ -1466,7 +1570,6 @@ export class AgentHomePane extends Disposable {
 		@IAgentThreadLifecycleService private readonly lifecycle: IAgentThreadLifecycleService,
 		@IAgentThreadAttentionService private readonly attention: IAgentThreadAttentionService,
 		@IVoltSlotService private readonly slotService: IVoltSlotService,
-		@IQuickInputService private readonly quickInputService: IQuickInputService,
 	) {
 		super();
 		this.scoped = !!options.scoped;
@@ -1516,12 +1619,14 @@ export class AgentHomePane extends Disposable {
 			this.scheduleRefresh();
 		}));
 		if (!this.scoped) {
-			this.customGroups = this.readCustomGroups();
-			this._register(this.storageService.onDidChangeValue(StorageScope.PROFILE, AGENT_HOME_CUSTOM_GROUPS_STORAGE_KEY, this._store)(e => {
-				if (e.external) {
-					this.customGroups = this.readCustomGroups();
-					this.scheduleRefresh();
+			this.chatGroups = this.readChatGroups();
+			// Another window changed the groups: this one follows.
+			this._register(this.storageService.onDidChangeValue(StorageScope.PROFILE, AGENT_HOME_CHAT_GROUPS_STORAGE_KEY, this._store)(e => {
+				if (!e.external) {
+					return;
 				}
+				this.chatGroups = this.readChatGroups();
+				this.scheduleRefresh();
 			}));
 		}
 		this.element = append(parent, $('.volt-agent-home'));
@@ -1542,17 +1647,23 @@ export class AgentHomePane extends Disposable {
 		this.nav = append(this.element, $('.volt-agent-home-nav'));
 		this.installNav();
 		this.treeContainer = append(this.element, $('.volt-agent-home-tree'));
-		// A right-click on the list itself (empty space, a group's header): New Chat, New Group, and a group's own items.
-		// Chat and project rows have shown their own menu by now.
+		// A right-click on the list's empty space or a built-in group's header: New Chat and New Group. Chat rows,
+		// project rows and the user's own groups have shown their menu by now.
 		this._register(addDisposableListener(this.treeContainer, 'contextmenu', e => {
 			if (e.defaultPrevented || this.scoped) {
 				return;
 			}
 			e.preventDefault();
 			e.stopPropagation();
-			const header = isHTMLElement(e.target) ? e.target.closest('.volt-agent-home-pane-header') : null;
-			const pane = header ? this.panes.find(candidate => candidate.element.contains(header)) : undefined;
-			this.showListMenu({ x: e.clientX, y: e.clientY }, pane ? customGroupIdOf(pane.group) : undefined);
+			this.hover.hide();
+			const anchor = { x: e.clientX, y: e.clientY };
+			this.contextMenuService.showContextMenu({
+				getAnchor: () => anchor,
+				getActions: () => [
+					toAction({ id: 'volt.home.list.newChat', label: localize('voltAgent.home.newChat', "New Chat"), run: () => this.commandService.executeCommand(NEW_AGENT_COMMAND_ID) }),
+					toAction({ id: 'volt.home.list.newGroup', label: localize('voltAgent.home.chatGroup.new', "New Group"), run: () => this.newChatGroup() }),
+				],
+			});
 		}));
 		// Pull Requests and Automations take the chats' place when their icon is picked (agentHomeSections.ts).
 		if (!this.scoped) {
@@ -1772,25 +1883,33 @@ export class AgentHomePane extends Disposable {
 				return row ? `volt-agent-chat:${row.session.id}` : null;
 			},
 			getDragLabel: elements => elements[0] ? elementLabel(elements[0]) : undefined,
-			onDragStart: (data: IDragAndDropData) => {
+			onDragStart: (data: IDragAndDropData, originalEvent: DragEvent) => {
 				const elements = data.getData();
-				this.startDrag(Array.isArray(elements) ? dragged(elements[0]) : undefined);
+				const row = Array.isArray(elements) ? dragged(elements[0]) : undefined;
+				this.startDrag(row);
+				if (row) {
+					this.setRowDragImage(originalEvent);
+				}
 			},
 			onDragOver: (_data, target, _index, sector): ITreeDragOverReaction | boolean => {
 				const place = this.dropPlace(pane, target, sector);
-				const line = place && { type: ListDragOverEffectType.Move, position: place.after ? ListDragOverEffectPosition.After : ListDragOverEffectPosition.Before };
+				// The rows part where it would land (showDropGap); the list draws no line of its own.
+				this.showDropGap(pane, place);
+				const quiet = { accept: true, feedback: [], effect: { type: ListDragOverEffectType.Move, position: ListDragOverEffectPosition.Over } };
 				if (!this.acceptsDrop(pane)) {
-					// Its own group: no highlight, only the line where it would land.
+					// Its own group: no highlight, only the slot where it would land.
 					this.setDropPane(undefined);
-					return line ? { accept: true, effect: line } : false;
+					return place ? quiet : false;
 				}
 				this.setDropPane(pane);
-				return line
-					? { accept: true, effect: line }
-					: { accept: true, feedback: [], effect: { type: ListDragOverEffectType.Move, position: ListDragOverEffectPosition.Over } };
+				return quiet;
 			},
 			onDragLeave: () => this.onDropTargetLeave(),
-			drop: (_data, target, _index, sector) => this.dropOn(pane, this.dropPlace(pane, target, sector)),
+			drop: (_data, target, _index, sector) => {
+				const place = this.dropPlace(pane, target, sector);
+				this.showDropGap(undefined, undefined);
+				this.dropOn(pane, place);
+			},
 			onDragEnd: () => this.endDrag(),
 			dispose: () => { },
 		};
@@ -1853,6 +1972,100 @@ export class AgentHomePane extends Disposable {
 		this.draggedFrom = undefined;
 		this.dragCleanup.clear();
 		this.setDropPane(undefined);
+		this.showDropGap(undefined, undefined);
+		this.draggedRowCopy = undefined;
+	}
+
+	/**
+	 * Shows where the dragged chat would land in `pane`: the rows from that place on slide down by
+	 * its height (and, in its own group, the rows after the one it left slide up), a slot is drawn in
+	 * the opening, and its own row is lifted out. Only each row's contents move, by a transform: the
+	 * list's rows keep their places, so what the pointer is over does not change under it.
+	 */
+	private showDropGap(pane: AgentHomeSectionPane | undefined, place: IAgentHomeDropPlace | undefined): void {
+		this.dropGapLeave.clear();
+		const list = place ? pane?.tree?.getHTMLElement().closest<HTMLElement>('.volt-agent-home-pane-list') : undefined;
+		const rowsHost = list?.querySelector<HTMLElement>('.monaco-list-rows');
+		const key = place && list ? `${pane?.id}\n${place.target.id}\n${place.after}` : undefined;
+		if (key !== undefined && key === this.dropGap?.key && this.dropGap.list === list) {
+			return;
+		}
+		const previous = this.dropGap;
+		if (previous && previous.list !== list) {
+			previous.list.classList.remove('reordering');
+			previous.slot.remove();
+			for (const row of previous.list.querySelectorAll<HTMLElement>('.monaco-list-row')) {
+				row.classList.remove('drag-source');
+				const content = row.firstElementChild as HTMLElement | null;
+				content?.style.removeProperty('transform');
+			}
+		}
+		if (!place || !list || !rowsHost || !this.dragged) {
+			this.dropGap = undefined;
+			return;
+		}
+		const rows = [...rowsHost.querySelectorAll<HTMLElement>(':scope > .monaco-list-row')]
+			.map(row => ({ row, index: Number(row.dataset.index), top: parseFloat(row.style.top) || 0, height: row.offsetHeight }))
+			.filter(entry => Number.isFinite(entry.index))
+			.sort((a, b) => a.index - b.index);
+		const chatOf = (row: HTMLElement) => row.querySelector<HTMLElement>('.volt-agent-home-row')?.dataset.chatId;
+		const target = rows.find(entry => chatOf(entry.row) === place.target.id);
+		if (!target) {
+			return;
+		}
+		const source = rows.find(entry => chatOf(entry.row) === this.dragged?.id);
+		const height = source?.height ?? this.draggedHeight ?? target.height;
+		// The chat goes in before the row at `at`.
+		const at = target.index + (place.after ? 1 : 0);
+		const slot = previous?.list === list ? previous.slot : $('.volt-agent-home-drop-gap');
+		if (!slot.firstChild) {
+			// The dragged row as it looked when the drag began, or as it is drawn in a list now.
+			const drawn = this.draggedRowCopy ?? [...this.element.querySelectorAll<HTMLElement>('.volt-agent-home-row.is-session')].find(row => row.dataset.chatId === this.dragged?.id);
+			if (drawn) {
+				const copy = drawn.cloneNode(true) as HTMLElement;
+				copy.classList.remove('active-chat', 'menu-open', 'renaming');
+				slot.appendChild(copy);
+			}
+		}
+		list.classList.add('reordering');
+		for (const entry of rows) {
+			entry.row.classList.toggle('drag-source', entry === source);
+			const shift = entry === source ? 0 : (entry.index >= at ? height : 0) - (source && entry.index > source.index ? height : 0);
+			const content = entry.row.firstElementChild as HTMLElement | null;
+			content?.style.setProperty('transform', shift ? `translateY(${shift}px)` : 'none');
+		}
+		const slotTop = (place.after ? target.top + target.height : target.top) - (source && at > source.index ? height : 0);
+		slot.style.top = `${slotTop + 2}px`;
+		slot.style.height = `${Math.max(0, height - 4)}px`;
+		if (slot.parentElement !== rowsHost) {
+			rowsHost.appendChild(slot);
+		}
+		this.dropGap = { key: key!, list, slot };
+	}
+
+	/**
+	 * The dragged chat's own row under the pointer, not the list's text label: a copy of the row as
+	 * drawn, on the sidebar's plate. It is in the page only for the frame the browser pictures it in.
+	 */
+	private setRowDragImage(e: DragEvent): void {
+		const target = e.target;
+		const row = isHTMLElement(target) ? target.closest<HTMLElement>('.monaco-list-row')?.querySelector<HTMLElement>('.volt-agent-home-row') : undefined;
+		if (!row || !e.dataTransfer) {
+			return;
+		}
+		const bounds = row.getBoundingClientRect();
+		this.draggedHeight = bounds.height;
+		const ghost = $('.volt-agent-home-drag-ghost');
+		const copy = row.cloneNode(true) as HTMLElement;
+		copy.classList.remove('active-chat', 'menu-open', 'renaming');
+		// The same row, faint, marks where it would land (showDropGap).
+		this.draggedRowCopy = copy.cloneNode(true) as HTMLElement;
+		ghost.appendChild(copy);
+		ghost.style.width = `${Math.min(bounds.width, 320)}px`;
+		ghost.style.height = `${bounds.height}px`;
+		this.element.appendChild(ghost);
+		e.dataTransfer.setDragImage(ghost, Math.max(8, Math.min(e.clientX - bounds.left, 300)), Math.max(4, e.clientY - bounds.top));
+		getWindow(this.element).setTimeout(() => ghost.remove(), 0);
 	}
 
 	private acceptsDrop(pane: AgentHomeSectionPane): boolean {
@@ -1861,108 +2074,12 @@ export class AgentHomePane extends Disposable {
 		if (!session || !action) {
 			return false;
 		}
-		const from = customGroupOfChat(this.customGroups, session.id)?.id;
-		const to = customGroupIdOf(pane.group);
-		// Into one of the user's groups, or out of one into the plain list.
-		return dropChangesSession(session, action) || (to !== undefined ? from !== to : action === 'active' && from !== undefined);
-	}
-
-	private readCustomGroups(): IAgentHomeCustomGroup[] {
-		try {
-			const raw = this.storageService.get(AGENT_HOME_CUSTOM_GROUPS_STORAGE_KEY, StorageScope.PROFILE);
-			return raw ? reviveAgentHomeCustomGroups(JSON.parse(raw)) : [];
-		} catch {
-			return [];
+		const current = chatGroupOf(this.chatGroups, session.id)?.id;
+		if (action === 'chatGroup') {
+			return !session.archived && current !== chatGroupIdOf(pane.group);
 		}
-	}
-
-	private setCustomGroups(groups: readonly IAgentHomeCustomGroup[]): void {
-		if (groups === this.customGroups) {
-			return;
-		}
-		this.customGroups = groups;
-		this.storageService.store(AGENT_HOME_CUSTOM_GROUPS_STORAGE_KEY, JSON.stringify(groups), StorageScope.PROFILE, StorageTarget.USER);
-		void this.refresh();
-	}
-
-	/** Asks for a name and makes the group; `session`, when given, goes into it. */
-	private async newCustomGroup(session?: IAgentSessionMeta): Promise<void> {
-		const name = await this.askGroupName(localize('voltAgent.home.newGroupTitle', "New Group"), '');
-		if (!name) {
-			return;
-		}
-		const id = generateUuid();
-		const groups = [...this.customGroups, { id, name, chats: [] }];
-		this.setCustomGroups(session ? moveChatToCustomGroup(groups, session.id, id) : groups);
-		if (session) {
-			void this.intoList(session);
-		}
-	}
-
-	private async renameCustomGroup(groupId: string): Promise<void> {
-		const group = this.customGroups.find(candidate => candidate.id === groupId);
-		const name = group && await this.askGroupName(localize('voltAgent.home.renameGroupTitle', "Rename Group"), group.name);
-		if (name && name !== group.name) {
-			this.setCustomGroups(this.customGroups.map(candidate => candidate.id === groupId ? { ...candidate, name } : candidate));
-		}
-	}
-
-	private async askGroupName(title: string, value: string): Promise<string | undefined> {
-		const taken = (name: string) => this.customGroups.some(group => group.name.toLowerCase() === name.toLowerCase() && group.name !== value);
-		const name = await this.quickInputService.input({
-			title,
-			value,
-			placeHolder: localize('voltAgent.home.groupNamePlaceholder', "Group name"),
-			validateInput: async input => taken(input.trim()) ? localize('voltAgent.home.groupNameTaken', "A group with this name already exists") : undefined,
-		});
-		return name?.trim() || undefined;
-	}
-
-	/** Moves the chat into the group, or out of its group (`undefined`). A pinned, settled or snoozed chat comes back to the list to show there. */
-	private setChatGroup(session: IAgentSessionMeta, groupId: string | undefined): void {
-		this.setCustomGroups(moveChatToCustomGroup(this.customGroups, session.id, groupId));
-		if (groupId !== undefined) {
-			void this.intoList(session);
-		}
-	}
-
-	private async intoList(session: IAgentSessionMeta): Promise<void> {
-		if (session.snoozed) {
-			await this.lifecycle.setSnoozed(session.id, false);
-		}
-		if (session.settled) {
-			await this.lifecycle.setSettled(session.id, false);
-		}
-		if (session.pinned) {
-			await this.lifecycle.setPinned(session.id, false);
-		}
-	}
-
-	/** Right-click on the list or a group's header. `groupId` is the user's group under the pointer. */
-	private showListMenu(anchor: { x: number; y: number }, groupId: string | undefined): void {
-		this.hover.hide();
-		const actions: IAction[] = [
-			toAction({ id: 'volt.home.list.newChat', label: localize('voltAgent.home.newChat', "New Chat"), run: () => this.commandService.executeCommand(NEW_AGENT_COMMAND_ID) }),
-			toAction({ id: 'volt.home.list.newGroup', label: localize('voltAgent.home.newGroup', "New Group…"), run: () => this.newCustomGroup() }),
-			...(groupId !== undefined ? [
-				new Separator(),
-				toAction({ id: 'volt.home.list.renameGroup', label: localize('voltAgent.home.renameGroup', "Rename Group…"), run: () => this.renameCustomGroup(groupId) }),
-				// Its chats go back to the list; none is deleted.
-				toAction({ id: 'volt.home.list.deleteGroup', label: localize('voltAgent.home.deleteGroup', "Delete Group"), run: () => this.setCustomGroups(this.customGroups.filter(group => group.id !== groupId)) }),
-			] : []),
-		];
-		this.contextMenuService.showContextMenu({ getAnchor: () => anchor, getActions: () => actions });
-	}
-
-	/** "Move to Group" on a chat's menu: the user's groups (its own ticked), New Group, and Remove from Group. */
-	private groupMenuAction(session: IAgentSessionMeta): IAction {
-		const own = customGroupOfChat(this.customGroups, session.id)?.id;
-		return new SubmenuAction('volt.home.group', localize('voltAgent.home.moveToGroup', "Move to Group"), [
-			...this.customGroups.map(group => toAction({ id: `volt.home.group.${group.id}`, label: group.name, checked: group.id === own, run: () => this.setChatGroup(session, group.id) })),
-			...(this.customGroups.length ? [new Separator()] : []),
-			toAction({ id: 'volt.home.group.new', label: localize('voltAgent.home.newGroup', "New Group…"), run: () => this.newCustomGroup(session) }),
-			...(own !== undefined ? [toAction({ id: 'volt.home.group.remove', label: localize('voltAgent.home.removeFromGroup', "Remove from Group"), run: () => this.setChatGroup(session, undefined) })] : []),
-		]);
+		// Out of a group the user made is a move too, even when nothing else about the chat changes.
+		return dropChangesSession(session, action) || current !== undefined;
 	}
 
 	/** Lights `pane` up as the drop target; a folded one opens if the drag stays on it. */
@@ -1989,6 +2106,9 @@ export class AgentHomePane extends Disposable {
 
 	/** `dragleave` fires between a group's own rows too: the highlight goes only if no `dragover` follows. */
 	onDropTargetLeave(): void {
+		if (this.dropGap && !this.dropGapLeave.value) {
+			this.dropGapLeave.value = disposableTimeout(() => this.showDropGap(undefined, undefined), 120);
+		}
 		if (this.dropPane && !this.dropPaneLeave.value) {
 			this.dropPaneLeave.value = disposableTimeout(() => this.setDropPane(undefined), 100);
 		}
@@ -2024,10 +2144,11 @@ export class AgentHomePane extends Disposable {
 		if (session && place) {
 			this.placeChat(session, place);
 		}
-		if (session && action && !this.scoped) {
-			const to = customGroupIdOf(pane.group);
-			if (to !== undefined || action === 'active') {
-				this.setCustomGroups(moveChatToCustomGroup(this.customGroups, session.id, to));
+		if (session && action) {
+			// Onto a group the user made: into it. Onto any other group: out of the one it was in.
+			const target = chatGroupIdOf(pane.group);
+			if (chatGroupOf(this.chatGroups, session.id)?.id !== target && !(target !== undefined && session.archived)) {
+				this.setChatGroups(moveChatToGroup(this.chatGroups, session.id, target));
 			}
 		}
 		if (!session || !action || !dropChangesSession(session, action)) {
@@ -2059,6 +2180,7 @@ export class AgentHomePane extends Disposable {
 				void toInbox().then(() => this.lifecycle.setPinned(id, true));
 				return;
 			case 'inbox':
+			case 'chatGroup':
 				void toInbox();
 				return;
 			case 'active':
@@ -3154,6 +3276,97 @@ export class AgentHomePane extends Disposable {
 		return select;
 	}
 
+	private readChatGroups(): IAgentHomeChatGroup[] {
+		try {
+			return reviveChatGroups(JSON.parse(this.storageService.get(AGENT_HOME_CHAT_GROUPS_STORAGE_KEY, StorageScope.PROFILE) ?? '[]'));
+		} catch {
+			return [];
+		}
+	}
+
+	private setChatGroups(groups: IAgentHomeChatGroup[]): void {
+		this.chatGroups = groups;
+		this.storageService.store(AGENT_HOME_CHAT_GROUPS_STORAGE_KEY, JSON.stringify(groups), StorageScope.PROFILE, StorageTarget.USER);
+		this.scheduleRefresh();
+	}
+
+	/** A new group, holding `session` when one is given; its header opens as a name field. */
+	newChatGroup(session?: IAgentSessionMeta): void {
+		const id = generateUuid();
+		let groups = addChatGroup(this.chatGroups, id, localize('voltAgent.home.chatGroup.newName', "New Group"));
+		if (!groups.some(group => group.id === id)) {
+			return;
+		}
+		if (session) {
+			groups = moveChatToGroup(groups, session.id, id);
+		}
+		this.renameGroupAfterBuild = id;
+		this.setChatGroups(groups);
+	}
+
+	private chatGroupPane(groupId: string): AgentHomeSectionPane | undefined {
+		return this.panes.find(pane => chatGroupIdOf(pane.group) === groupId);
+	}
+
+	private startChatGroupRename(groupId: string): void {
+		const group = this.chatGroups.find(candidate => candidate.id === groupId);
+		const pane = this.chatGroupPane(groupId);
+		if (!group || !pane) {
+			return;
+		}
+		this.hover.hide();
+		pane.startRename(group.name, name => {
+			if (name !== undefined && name.trim() && name.trim() !== group.name) {
+				this.setChatGroups(renameChatGroup(this.chatGroups, groupId, name));
+			}
+		});
+	}
+
+	/** Rename and Delete for a group the user made; deleting hands its chats back to the list. */
+	showChatGroupMenu(groupId: string, anchor: HTMLElement | { x: number; y: number }): void {
+		this.hover.hide();
+		const actions: IAction[] = [
+			new Action('volt.home.chatGroup.rename', localize('voltAgent.home.chatGroup.rename', "Rename Group"), undefined, true, () => this.startChatGroupRename(groupId)),
+			new Action('volt.home.chatGroup.new', localize('voltAgent.home.chatGroup.new', "New Group"), undefined, true, () => this.newChatGroup()),
+			new Separator(),
+			new Action('volt.home.chatGroup.delete', localize('voltAgent.home.chatGroup.delete', "Delete Group"), undefined, true, () => this.setChatGroups(removeChatGroup(this.chatGroups, groupId))),
+		];
+		this.contextMenuService.showContextMenu({
+			getAnchor: () => anchor,
+			getActions: () => actions,
+		});
+	}
+
+	/** "Move to Group" in a chat's menu: each group, New Group, and the way back out. */
+	private chatGroupActions(session: IAgentSessionMeta): IAction[] {
+		if (this.scoped) {
+			return [];
+		}
+		const current = chatGroupOf(this.chatGroups, session.id)?.id;
+		const move = (groupId: string | undefined) => {
+			this.setChatGroups(moveChatToGroup(this.chatGroups, session.id, groupId));
+			// A settled or snoozed chat comes back to the list with its group.
+			if (groupId !== undefined) {
+				void (async () => {
+					if (session.snoozed) {
+						await this.lifecycle.setSnoozed(session.id, false);
+					}
+					if (session.settled) {
+						await this.lifecycle.setSettled(session.id, false);
+					}
+				})();
+			}
+		};
+		return [new SubmenuAction('volt.home.chatGroup', localize('voltAgent.home.chatGroup.move', "Move to Group"), [
+			...this.chatGroups.map(group => toAction({ id: `volt.home.chatGroup.to.${group.id}`, label: group.name, checked: group.id === current, run: () => move(group.id === current ? undefined : group.id) })),
+			...(this.chatGroups.length ? [new Separator()] : []),
+			toAction({ id: 'volt.home.chatGroup.newWith', label: localize('voltAgent.home.chatGroup.new', "New Group"), run: () => this.newChatGroup(session) }),
+		]),
+		// Out of its group in one click, without opening the submenu.
+		...(current !== undefined ? [toAction({ id: 'volt.home.chatGroup.leave', label: localize('voltAgent.home.chatGroup.leave', "Move Out of Group"), run: () => move(undefined) })] : []),
+		];
+	}
+
 	/** Turns the chat's title into a field in its row. */
 	startRename(session: IAgentSessionMeta): void {
 		this.hover.hide();
@@ -3231,6 +3444,7 @@ export class AgentHomePane extends Disposable {
 			setWorkingSection: on => void pane.configurationService.updateValue(AGENT_HOME_WORKING_SECTION_SETTING, on),
 			collapseAll: () => pane.collapseAll(),
 			markAllAsRead: () => pane.markAllAsRead(),
+			...(pane.scoped ? {} : { newGroup: () => pane.newChatGroup() }),
 		});
 	}
 
@@ -3271,7 +3485,7 @@ export class AgentHomePane extends Disposable {
 			] : []),
 			this.renameAction(session),
 			new Action('volt.home.pin', session.pinned ? localize('voltAgent.home.unpin', "Unpin") : localize('voltAgent.home.pin', "Pin"), undefined, !session.archived, () => this.lifecycle.setPinned(session.id, !session.pinned)),
-			...(this.scoped || !this.history.get(session.id) ? [] : [this.groupMenuAction(session)]),
+			...(session.archived ? [] : this.chatGroupActions(session)),
 			new Separator(),
 			new Action('volt.home.settle', session.settled ? localize('voltAgent.home.unsettle', "Move Out of Settled") : localize('voltAgent.home.settle', "Move to Settled"), undefined, true, () => this.lifecycle.setSettled(session.id, !session.settled)),
 			new Action('volt.home.snooze', session.snoozed ? localize('voltAgent.home.unsnooze', "Unsnooze") : localize('voltAgent.home.snoozeAction', "Snooze…"), undefined, true, async () => {
@@ -3488,6 +3702,7 @@ export class AgentHomePane extends Disposable {
 				label,
 				separator: true,
 				render: parent => {
+					parent.classList.add('volt-agent-home-hover-summary-block');
 					append(parent, $('.volt-agent-home-hover-message-label')).textContent = label;
 					append(parent, $(`.volt-agent-home-hover-summary.tone-${summary.tone}`)).textContent = summary.text;
 					return Disposable.None;
@@ -3983,11 +4198,16 @@ export class AgentHomePane extends Disposable {
 			.filter(group => !this.scoped || (!!scope && sessionInProject(group.session, scope.root) && matches(group.session)));
 		this.live = agentHomeLiveWork(this.orchestrator.getState());
 		const groupMembers = new Map<string, readonly string[]>();
-		const tree = [...(this.scoped ? [] : buildCloudHomeNodes(this.cloud.tasks)), ...buildAgentHomeTree(folders, sessions, this.viewState, { repos: this.repos, limits: this.limits, keep: shownAgentChat(), prTags, runGroups, workingShelf: this.workingSection, live: this.live, manualOrder: this.manualOrder, groupMembers, customGroups: this.scoped ? undefined : this.customGroups })];
+		const tree = [...(this.scoped ? [] : buildCloudHomeNodes(this.cloud.tasks)), ...buildAgentHomeTree(folders, sessions, this.viewState, { repos: this.repos, limits: this.limits, keep: shownAgentChat(), prTags, runGroups, workingShelf: this.workingSection, live: this.live, manualOrder: this.manualOrder, groupMembers, chatGroups: this.chatGroups })];
 		this.groupMembers = groupMembers;
 		const reinsert = this.builtTwoLine !== undefined && this.builtTwoLine !== this.twoLine;
 		this.builtTwoLine = this.twoLine;
 		this.setPanes(tree, reinsert);
+		const renameGroup = this.renameGroupAfterBuild;
+		if (renameGroup !== undefined) {
+			this.renameGroupAfterBuild = undefined;
+			this.startChatGroupRename(renameGroup);
+		}
 		this.pruneSelection(tree);
 		this.revealActiveNewChat();
 		this.syncFilterButton();
