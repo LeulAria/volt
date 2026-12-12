@@ -273,6 +273,16 @@ export function createHomePullRequestsIcon(): HTMLElement {
 	return createHomeStrokeIcon('pull-requests', AGENT_HOME_PULL_REQUESTS_ICON_PATHS, '1.5');
 }
 
+/** Lucide inbox for the footer's Fleet: what waits on you lands here. */
+export const AGENT_HOME_FLEET_ICON_PATHS = [
+	'M22 12h-6l-2 3h-4l-2-3H2',
+	'M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z',
+] as const;
+
+export function createHomeFleetIcon(): HTMLElement {
+	return createHomeStrokeIcon('fleet', AGENT_HOME_FLEET_ICON_PATHS, '1.5');
+}
+
 /** Lucide rotate-cw for the footer's Check for Updates, stroked like the icons beside it. */
 export const AGENT_HOME_REFRESH_ICON_PATHS = [
 	'M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8',

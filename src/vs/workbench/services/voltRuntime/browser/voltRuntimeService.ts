@@ -83,6 +83,8 @@ import { NullVoltStdioService } from './host/nullStdioService.js';
 import { loadProjectCheckFiles, loadWorkspaceRunPlan } from './host/workspaceRunPlan.js';
 import { classifyIntent, IIntent, mergeGrantedGroups } from '../common/harness/intent.js';
 import { buildAcpLead, IContextPackInput, IEnvironmentFacts } from '../common/harness/contextPack.js';
+import { pinnedRulesKey, pinnedRulesNote } from '../common/audit/pinnedRules.js';
+import { CONFIRM_DESTRUCTIVE_SETTING, destructiveReason } from '../common/audit/sideEffects.js';
 import { formatPrimerFiles, IPreflightPlan, IPrimerEntry, preflightPlan, PRIMER_SKIP_DIRS, primerCandidate, rankPrimerFiles, selectPrimerFiles } from '../common/harness/preflight.js';
 import { IWorkspaceSnapshot, WORKSPACE_SNAPSHOT_COMMAND_ID, workspaceContextKey, workspaceLeadText } from '../common/harness/workspaceContext.js';
 import { misroutedProjects, routeNote } from '../common/orchestration/agentFleet.js';
@@ -495,6 +497,10 @@ interface ISessionState extends IVoltSession {
 	workspaceSent?: { readonly handle: IAgentSessionHandle; readonly key: string };
 	/** The lead's standing notes this agent session has heard (see buildAcpLead); forgotten when it compacts. */
 	leadHeard?: { readonly handle: IAgentSessionHandle; readonly ids: Set<string> };
+	/** The chat's pinned rules as last sent with a prompt (see `IVoltSendRequest.pinnedRules`). */
+	pinnedRules?: readonly string[];
+	/** The pinned rule set Volt's own model last read in a message; cleared when its context compacts. */
+	nativePinsKey?: string;
 }
 
 /** Native-model conversation state that outlives a single run. */
@@ -1335,6 +1341,9 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		session.providerRef = request.providerRef ?? session.providerRef ?? this.defaultRef(request.mode);
 		if (request.subagent) {
 			session.subagent = subagentProfile(request.subagent);
+		}
+		if (request.pinnedRules) {
+			session.pinnedRules = request.pinnedRules;
 		}
 		// A native run reads follow-ups between steps; there is nothing to restart.
 		if (session.run && this.steer(sessionId, request.text)) {
@@ -2673,7 +2682,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			risk: pending.request.risk,
 		};
 		// A flow card's "for this chat" is recorded by the gate as a grant on the chat, never as a saved rule.
-		if (effect === 'allow' && scope === 'always' && pending.request.alwaysScope !== 'chat') {
+		if (effect === 'allow' && scope === 'always' && pending.request.alwaysScope !== 'chat' && !pending.request.destructive) {
 			this.savedRules = [...this.savedRules, {
 				action: pending.request.action,
 				resource: decision.pattern ?? pending.request.resource.value,
@@ -3490,7 +3499,11 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		const laneNote = run.lane === 'fast' && modePolicy(request.mode).allowWrites ? FAST_LANE_NOTE : undefined;
 		// A run held to its proof from the start reads the contract with the request, so it plans the checks.
 		const proofNote = isVoltNote(request.text) ? undefined : observer?.contractNote();
-		const promptText = [request.text, pasted, hookNotes.length ? `<hook_context>\n${hookNotes.join('\n\n')}\n</hook_context>` : undefined, retrieved?.text, laneNote, proofNote].filter(Boolean).join('\n\n');
+		// The chat's pinned rules go with the first message that follows a change to them or a compaction.
+		const pinsKey = session.pinnedRules?.length ? pinnedRulesKey(session.pinnedRules.map(text => ({ text }))) : undefined;
+		const pinsNote = pinsKey && pinsKey !== session.nativePinsKey ? pinnedRulesNote(session.pinnedRules!.map(text => ({ text }))) : undefined;
+		session.nativePinsKey = pinsKey;
+		const promptText = [request.text, pasted, hookNotes.length ? `<hook_context>\n${hookNotes.join('\n\n')}\n</hook_context>` : undefined, retrieved?.text, laneNote, proofNote, pinsNote ? `[Volt] ${pinsNote}` : undefined].filter(Boolean).join('\n\n');
 		// A chat started from another chat's queued message reads that chat condensed, not mirrored whole.
 		const continued = session.continuedFrom && !state.messages.length ? this.contextHandoff(session, item, false) : undefined;
 		this.syncNativeTranscript(session, state, promptText, images, continued?.text);
@@ -4307,6 +4320,8 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		const next = applyCompaction(messages, boundary, summary ?? mechanicalSummary(older, carry), true);
 		messages.splice(0, messages.length, ...next);
 		state.ledger.invalidateReferences();
+		// The summary may have dropped the pinned rules: the next message carries them again.
+		session.nativePinsKey = undefined;
 		state.promptTokens = estimateTokens(input.system) + totalTokens(messages);
 		this.emitEngine(session, run, {
 			type: 'context.compaction',
@@ -5151,6 +5166,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			runPlan: intent.wantsPreview ? await this.workspaceRunPlan(root) : undefined,
 			environment: this.environmentFacts(root),
 			...(intent.shape ? { shape: intent.shape } : {}),
+			...(session.pinnedRules?.length ? { pinnedRules: session.pinnedRules } : {}),
 			...(mode === 'multitask' ? { taskModels: [...new Set(this.listCatalog().filter(item => item.enabled).map(item => item.label))] } : {}),
 			visuals: has('visuals') && this.hostTools.getMcpServers().length > 0 && this.hostTools.listTools().some(tool => tool.group === 'visuals'),
 			...(withMemory && await indexed ? { codeIndexed: true } : {}),
@@ -6676,7 +6692,10 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		}
 		const accessMode = this.getAccessMode(request.sessionId);
 		const key = `${accessMode}\0${mode}\0${memoKey(request.action, request.resource.value)}`;
-		const cached = this.policyMemo.get(key);
+		// A command that destroys what no checkpoint holds is the user's call in every access mode.
+		// Policy can still deny it; an allow (by mode, by a saved rule) becomes an ask.
+		const destructive = this.destructiveReasonFor(request, session);
+		const cached = destructive ? undefined : this.policyMemo.get(key);
 		if (cached && cached.effect !== 'ask') {
 			const decision = { ...cached, requestId: request.id };
 			this.recordReceipt(request, decision, decision.effect === 'allow' ? 'allow' : 'denied');
@@ -6693,7 +6712,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			accessMode,
 			delegateMedium: accessBridgeFor(request.providerId).delegatesMediumReview === true && accessMode === 'auto',
 		});
-		if (decision.effect === 'allow') {
+		if (decision.effect === 'allow' && !destructive) {
 			this.policyMemo.set(key, decision);
 			this.recordReceipt(request, decision, 'allow');
 			return decision;
@@ -6704,10 +6723,20 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			this.emitAccess(request, { type: 'access.blocked', request, policySource: decision.policySource ?? 'policy' });
 			return decision;
 		}
+		const asked: IAccessDecision = destructive ? { ...decision, effect: 'ask', scope: 'once', policySource: destructive } : decision;
 		if (!settleAsk) {
-			return decision;
+			return asked;
 		}
-		return this.askAccess(request, decision);
+		return this.askAccess(destructive ? { ...request, destructive } : request, asked);
+	}
+
+	/** Why a shell or git request is destructive, when the setting to confirm those is on. */
+	private destructiveReasonFor(request: IAccessRequest, session: ISessionState | undefined): string | undefined {
+		if ((request.action !== 'shell' && request.action !== 'git') || this.configurationService.getValue<boolean>(CONFIRM_DESTRUCTIVE_SETTING) === false) {
+			return undefined;
+		}
+		const root = session ? this.executionRoot(session)?.fsPath : undefined;
+		return destructiveReason(request.resource.value, root ? { root } : {});
 	}
 
 	private askAccess(request: IAccessRequest, decision: IAccessDecision): Promise<IAccessDecision> {

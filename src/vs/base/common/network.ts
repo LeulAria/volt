@@ -99,6 +99,9 @@ export namespace Schemas {
 	/** Scheme used for the full-page Pull Requests dashboard. */
 	export const voltPullRequests = 'volt-pull-requests';
 
+	/** Scheme used for the full-page Fleet view (what waits on the user, what every chat is doing). */
+	export const voltFleet = 'volt-fleet';
+
 	/** Scheme used for a repository's Git Graph editor tab. */
 	export const voltGitGraph = 'volt-git-graph';
 

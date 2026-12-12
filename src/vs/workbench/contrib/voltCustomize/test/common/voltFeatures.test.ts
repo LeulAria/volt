@@ -62,7 +62,8 @@ suite('Volt features', () => {
 		const placement = resolveVoltSlotPlacement({ 'sidebar.header': ['volt.usage'], 'activityBar.top': ['volt.extensions', 'volt.search'] }, id => !off.has(id));
 		assert.ok(!placement['sidebar.header'].includes('volt.usage'));
 		assert.ok(!placement['sidebar.footer'].includes('volt.usage'));
-		assert.deepStrictEqual(placement['activityBar.top'], ['volt.search']);
+		assert.deepStrictEqual(placement['activityBar.top'], ['volt.search', 'volt.chats', 'volt.pullRequestsPage', 'volt.fleet', 'volt.automations', 'volt.customize', 'volt.extensionsView']);
+		assert.ok(!placement['activityBar.top'].includes('volt.usage'));
 		assert.ok(!unplacedVoltSlotItems(placement, id => !off.has(id)).includes('volt.extensions'));
 		// With everything on, nothing changes.
 		assert.deepStrictEqual(resolveVoltSlotPlacement(undefined, () => true), resolveVoltSlotPlacement(undefined));

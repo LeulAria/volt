@@ -8275,6 +8275,82 @@ pre.volt-agent-searchable {
 	display: none;
 }
 
+/* Session Usage: the "By agent" and "By tool" lists reuse the models rows. */
+.volt-session-usage-models[hidden] {
+	display: none;
+}
+
+.volt-session-usage-agents,
+.volt-session-usage-tools {
+	margin-bottom: 10px;
+}
+
+.volt-session-usage-agents .model.link {
+	cursor: pointer;
+}
+
+.volt-session-usage-agents .model.link:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-session-usage-agents .meta,
+.volt-session-usage-tools .meta {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* "12.4K chars" needs more than the cost column's width. */
+.volt-session-usage-tools .top {
+	grid-template-columns: minmax(0, auto) 1fr auto auto;
+}
+
+.volt-session-usage-footnote.section-note {
+	margin: -4px 0 10px;
+}
+
+/* Session Usage: the chat's budget under the totals. */
+.volt-session-usage-budget {
+	margin: -4px 0 12px;
+	color: var(--volt-session-muted);
+	font-size: 12px;
+	line-height: 16px;
+}
+
+.volt-session-usage-budget[hidden] {
+	display: none;
+}
+
+.volt-session-usage-budget .track {
+	height: 3px;
+	margin-top: 4px;
+	border-radius: 999px;
+	background: var(--volt-session-line);
+	overflow: hidden;
+}
+
+.volt-session-usage-budget .fill {
+	height: 100%;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+}
+
+.volt-session-usage-budget.near .label {
+	color: var(--vscode-editorWarning-foreground);
+}
+
+.volt-session-usage-budget.near .fill {
+	background: var(--vscode-editorWarning-foreground);
+}
+
+.volt-session-usage-budget.over .label {
+	color: var(--vscode-errorForeground);
+}
+
+.volt-session-usage-budget.over .fill {
+	background: var(--vscode-errorForeground);
+}
+
 .volt-agent-context-session {
 	padding-top: 10px;
 	margin-top: 4px;

@@ -716,6 +716,11 @@ export interface IAutomationRunContext {
 	readonly mcpServers?: readonly string[];
 	/** Runtime actions the `automation` tool offers this run. */
 	readonly actions: readonly string[];
+	/**
+	 * The run goes into an existing chat (`IAutomationDraft.threadId`) as a message of a standing
+	 * order: its schedule in a few words ("every 10 min") and which run of the order this is.
+	 */
+	readonly standing?: { readonly schedule: string; readonly run: number };
 }
 
 /** MEMORIES.md content inlined into a run's prompt, so it needs no tool call to read it. */
@@ -728,7 +733,10 @@ export const MEMORY_IN_PROMPT = 6000;
  */
 export function automationRunPrompt(automation: Pick<IAutomation, 'name' | 'instructions'>, run: IAutomationRunContext): string {
 	const lines = [
-		`[Volt] Automation "${automation.name}" (run ${run.runId}, ${run.manual ? 'started by hand' : `trigger: ${run.triggerLabel}`}) at ${new Date(run.at).toISOString()}. Nobody is watching: do the task, then end with a short report of what you found and changed (with links).`,
+		run.standing
+			// A message into a live conversation, not a job in a chat of its own.
+			? `[Volt] Standing order "${automation.name}" (${run.standing.schedule}), run ${run.standing.run} (${run.runId}${run.manual ? ', started by hand' : ''}) at ${new Date(run.at).toISOString()}. Volt sent this message into this chat for the order; the user did not type it now. The order:`
+			: `[Volt] Automation "${automation.name}" (run ${run.runId}, ${run.manual ? 'started by hand' : `trigger: ${run.triggerLabel}`}) at ${new Date(run.at).toISOString()}. Nobody is watching: do the task, then end with a short report of what you found and changed (with links).`,
 	];
 	if (run.repository) {
 		lines.push(`Repository: ${run.repository.owner ? `${run.repository.owner}/` : ''}${run.repository.name}.`);

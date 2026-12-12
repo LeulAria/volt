@@ -176,17 +176,22 @@ suite('Volt customize: inheritance and overrides', () => {
 suite('Volt customize: slots', () => {
 	ensureNoDisposablesAreLeakedInTestSuite();
 
+	// Volt's pages start in the sidebar's icon column, Settings at its bottom; the footer starts empty.
+	const pages = ['volt.chats', 'volt.usage', 'volt.pullRequestsPage', 'volt.fleet', 'volt.automations', 'volt.customize', 'volt.extensionsView'];
+
 	test('every item starts in its own slot', () => {
 		const placement = defaultVoltSlotPlacement();
 		assert.deepStrictEqual(placement['sidebar.header'], ['volt.filter', 'volt.openWorkspace', 'volt.newChat']);
-		assert.deepStrictEqual(placement['sidebar.footer'], ['volt.settings', 'volt.usage', 'volt.pullRequestsPage', 'volt.automations', 'volt.customize']);
+		assert.deepStrictEqual(placement['activityBar.top'], pages);
+		assert.deepStrictEqual(placement['activityBar.bottom'], ['volt.settings']);
+		assert.deepStrictEqual(placement['sidebar.footer'], []);
 		assert.deepStrictEqual(placement.hidden, []);
 	});
 
 	test('a named item moves; the rest keep their slot and order', () => {
 		const placement = resolveVoltSlotPlacement({ 'sidebar.header': ['volt.settings', 'volt.newChat'], hidden: ['volt.automations'] });
 		assert.deepStrictEqual(placement['sidebar.header'], ['volt.settings', 'volt.newChat', 'volt.filter', 'volt.openWorkspace']);
-		assert.deepStrictEqual(placement['sidebar.footer'], ['volt.usage', 'volt.pullRequestsPage', 'volt.customize']);
+		assert.deepStrictEqual(placement['activityBar.top'], pages.filter(id => id !== 'volt.automations'));
 		assert.deepStrictEqual(placement.hidden, ['volt.automations']);
 	});
 
@@ -207,27 +212,27 @@ suite('Volt customize: slots', () => {
 		assert.match(bad.errors[1], /is not an item/);
 	});
 
-	test('the activity bar is empty until a layout fills it; its views wait unplaced', () => {
+	test('the activity bar starts with Volt\'s pages; the files sidebar\'s views wait unplaced', () => {
 		const placement = defaultVoltSlotPlacement();
-		assert.deepStrictEqual(placement['activityBar.top'], []);
-		assert.deepStrictEqual(placement['activityBar.bottom'], []);
+		assert.deepStrictEqual(placement['activityBar.top'], pages);
+		assert.deepStrictEqual(placement['activityBar.bottom'], ['volt.settings']);
 		assert.deepStrictEqual(unplacedVoltSlotItems(placement), ['volt.explorer', 'volt.search', 'volt.sourceControl', 'volt.runAndDebug', 'volt.pullRequests', 'volt.extensions']);
 	});
 
-	test('volt/vscode puts VS Code\'s activity bar together, Settings moving from the footer to its bottom', () => {
+	test('volt/vscode puts VS Code\'s activity bar together above Volt\'s pages, Settings at its bottom', () => {
 		const vscode = VOLT_BUILTIN_LAYOUTS.find(entry => entry.name === 'vscode')!.value;
 		const placement = resolveVoltSlotPlacement(vscode.slots);
-		assert.deepStrictEqual(placement['activityBar.top'], ['volt.explorer', 'volt.search', 'volt.sourceControl', 'volt.runAndDebug', 'volt.pullRequests', 'volt.extensions']);
+		assert.deepStrictEqual(placement['activityBar.top'], ['volt.explorer', 'volt.search', 'volt.sourceControl', 'volt.runAndDebug', 'volt.pullRequests', 'volt.extensions', ...pages]);
 		assert.deepStrictEqual(placement['activityBar.bottom'], ['volt.settings']);
-		assert.deepStrictEqual(placement['sidebar.footer'], ['volt.usage', 'volt.pullRequestsPage', 'volt.automations', 'volt.customize']);
+		assert.deepStrictEqual(placement['sidebar.footer'], []);
 		assert.deepStrictEqual(unplacedVoltSlotItems(placement), []);
 	});
 
 	test('any button can join the activity bar', () => {
 		const placement = resolveVoltSlotPlacement({ 'activityBar.top': ['volt.newChat', 'volt.explorer'], 'activityBar.bottom': ['volt.usage'] });
-		assert.deepStrictEqual(placement['activityBar.top'], ['volt.newChat', 'volt.explorer']);
+		assert.deepStrictEqual(placement['activityBar.top'], ['volt.newChat', 'volt.explorer', ...pages.filter(id => id !== 'volt.usage')]);
+		assert.deepStrictEqual(placement['activityBar.bottom'], ['volt.usage', 'volt.settings']);
 		assert.deepStrictEqual(placement['sidebar.header'], ['volt.filter', 'volt.openWorkspace']);
-		assert.ok(!placement['sidebar.footer'].includes('volt.usage'));
 	});
 
 	const pluginItems: IVoltSlotItem[] = [
@@ -239,7 +244,7 @@ suite('Volt customize: slots', () => {
 		const placement = resolveVoltSlotPlacement(undefined, () => true, pluginItems);
 		assert.deepStrictEqual(placement['composer.chips'], ['acme.chip']);
 		assert.deepStrictEqual(placement['titlebar.right'], ['acme.button']);
-		assert.deepStrictEqual(placement['sidebar.footer'], ['volt.settings', 'volt.usage', 'volt.pullRequestsPage', 'volt.automations', 'volt.customize']);
+		assert.deepStrictEqual(placement['activityBar.top'], pages);
 	});
 
 	test('the user\'s moves win over the layout\'s', () => {
@@ -255,7 +260,7 @@ suite('Volt customize: slots', () => {
 		const placement = resolveVoltSlotPlacement(undefined, () => true, pluginItems);
 		const next = moveVoltSlotItem(placement, undefined, 'volt.settings', 'titlebar.right', 'acme.button');
 		assert.deepStrictEqual(next['titlebar.right'], ['volt.settings', 'acme.button']);
-		assert.deepStrictEqual(next['sidebar.footer'], ['volt.usage', 'volt.pullRequestsPage', 'volt.automations', 'volt.customize']);
+		assert.deepStrictEqual(next['activityBar.bottom'], []);
 		const placed = resolveVoltSlotPlacement(undefined, () => true, pluginItems, next);
 		assert.deepStrictEqual(placed['titlebar.right'], ['volt.settings', 'acme.button']);
 		// Reordering within a slot, and hiding.

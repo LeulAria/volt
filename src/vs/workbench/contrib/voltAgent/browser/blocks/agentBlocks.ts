@@ -80,8 +80,8 @@ export interface IChartBlock extends IAgentBaseBlock {
  */
 export interface IVisualBlock extends IAgentBaseBlock {
 	readonly type: 'visual';
-	/** `canvas`: a design canvas update, drawn as a card that opens the canvas. `scratch`: a Scratch drawing's picture. */
-	kind: 'chart' | 'html' | 'canvas' | 'scratch';
+	/** `canvas`: a design canvas update, drawn as a card that opens the canvas. `scratch`: a Scratch drawing's picture. `proof`: an attach_proof card. */
+	kind: 'chart' | 'html' | 'canvas' | 'scratch' | 'proof';
 	title: string;
 	/** The stored spec (`volt-attachment:<hash>.json`) or page (`.html`). */
 	ref: string;
@@ -158,6 +158,8 @@ export interface IApprovalBlock extends IAgentBaseBlock {
 	policySource?: string;
 	/** The "always" choice holds for this chat only (a flow card, G.6): labelled "Allow for This Chat". */
 	alwaysForChat?: boolean;
+	/** The command destroys something Volt cannot bring back: it is confirmed each time, with no "always". */
+	destructive?: boolean;
 }
 
 /** The user's answers to an agent's questions, as Cursor's "Answers" card shows them. */
@@ -249,6 +251,7 @@ export function createApprovalBlock(partial: Omit<IApprovalBlock, 'type' | 'stat
 		blocked: partial.blocked,
 		policySource: partial.policySource,
 		...(partial.alwaysForChat ? { alwaysForChat: true } : {}),
+		...(partial.destructive ? { destructive: true } : {}),
 	};
 }
 

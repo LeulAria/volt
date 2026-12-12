@@ -6,8 +6,8 @@
 import { $, append, getWindow } from '../../../../../base/browser/dom.js';
 import { Disposable, DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { localize } from '../../../../../nls.js';
-import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
-import { INativeHostService, IOSStatistics } from '../../../../../platform/native/common/native.js';
+import { IInstantiationService, ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
+import type { IOSStatistics } from '../../../../../platform/native/common/native.js';
 import { formatContextPercent, formatContextTokens } from '../context/agentContextUsage.js';
 import { agentContextReading, onDidChangeAgentContextReading } from '../context/agentContextMeter.js';
 import { onDidChangeShownAgentChat, shownAgentChat } from '../editor/agentShownChat.js';
@@ -15,6 +15,16 @@ import { DockGroup } from './agentDockSections.js';
 
 /** The machine is read this often while the System section shows. */
 const SYSTEM_REFRESH_MS = 5000;
+
+/** Reads this computer's CPU, memory and disk. Only the desktop app has one (it asks the main process). */
+export type SystemStatsReader = (accessor: ServicesAccessor) => Promise<IOSStatistics>;
+
+let systemStatsReader: SystemStatsReader | undefined;
+
+/** The desktop app registers its reader at startup; without one the System section says it is desktop only. */
+export function registerSystemStatsReader(reader: SystemStatsReader): void {
+	systemStatsReader = reader;
+}
 
 interface IMeterLine {
 	readonly line: HTMLElement;
@@ -59,7 +69,7 @@ function formatBytes(bytes: number): string {
 export class AgentDockSystem extends Disposable {
 
 	readonly section: HTMLElement;
-	private readonly nativeHost: INativeHostService | undefined;
+	private readonly readStats: (() => Promise<IOSStatistics>) | undefined;
 	private readonly cpu: IMeterLine;
 	private readonly memory: IMeterLine;
 	private readonly disk: IMeterLine;
@@ -73,7 +83,8 @@ export class AgentDockSystem extends Disposable {
 		@IInstantiationService instantiationService: IInstantiationService,
 	) {
 		super();
-		this.nativeHost = instantiationService.invokeFunction(accessor => accessor.getIfExists(INativeHostService));
+		const reader = systemStatsReader;
+		this.readStats = reader ? () => instantiationService.invokeFunction(reader) : undefined;
 		this.section = append(parent, $('.volt-agent-dock-section.volt-agent-dock-system'));
 		const group = this._register(new DockGroup(this.section, localize('voltAgent.dock.system', "System")));
 		const bars = append(group.body, $('.volt-agent-dock-usage-bars'));
@@ -83,7 +94,7 @@ export class AgentDockSystem extends Disposable {
 		for (const meter of [this.cpu, this.memory, this.disk]) {
 			setMeter(meter, undefined, '');
 		}
-		if (!this.nativeHost) {
+		if (!this.readStats) {
 			bars.replaceChildren();
 			append(bars, $('.volt-agent-dock-usage-empty')).textContent = localize('voltAgent.dock.systemUnavailable', "Only in the desktop app");
 		}
@@ -96,7 +107,7 @@ export class AgentDockSystem extends Disposable {
 		}
 		this.shown = shown;
 		this.visibleStore.clear();
-		if (!shown || !this.nativeHost) {
+		if (!shown || !this.readStats) {
 			return;
 		}
 		const win = getWindow(this.section);
@@ -110,12 +121,12 @@ export class AgentDockSystem extends Disposable {
 	}
 
 	private async read(): Promise<void> {
-		if (this.reading || !this.nativeHost) {
+		if (this.reading || !this.readStats) {
 			return;
 		}
 		this.reading = true;
 		try {
-			const stats = await this.nativeHost.getOSStatistics(true);
+			const stats = await this.readStats();
 			if (this._store.isDisposed) {
 				return;
 			}

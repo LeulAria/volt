@@ -3,10 +3,11 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { CANVAS_RENDER_TOOL_NAME, CANVAS_UPDATE_TOOL_NAME, MOCKUPS_TOOL_NAME, RENDER_CHART_TOOL_NAME, RENDER_HTML_TOOL_NAME, SCREENS_TOOL_NAME } from '../hostTools.js';
+import { AUTOMATION_TOOL_NAMES, CANVAS_RENDER_TOOL_NAME, CANVAS_UPDATE_TOOL_NAME, MOCKUPS_TOOL_NAME, RENDER_CHART_TOOL_NAME, RENDER_HTML_TOOL_NAME, SCREENS_TOOL_NAME } from '../hostTools.js';
 import { modePolicy, VoltMode } from '../modes.js';
 import { DOCKER_ENSURE_TOOL_NAME, TERMINAL_OUTPUT_TOOL_NAME, TERMINAL_START_TOOL_NAME, TERMINAL_STOP_TOOL_NAME, TERMINAL_WAIT_TOOL_NAME } from '../terminalTools.js';
 import { WATCH_JOB_TOOL_NAME } from '../jobs/jobWatch.js';
+import { pinnedRulesKey, pinnedRulesNote } from '../audit/pinnedRules.js';
 import { IRunPlan } from '../runPlan.js';
 import { IdeWork, IIntent } from './intent.js';
 import { laneDefinition } from './lanes.js';
@@ -58,6 +59,8 @@ export interface IContextPackInput {
 	readonly ideTools?: boolean;
 	/** The chat runs in Volt's sandbox: the guide says what runs inside it and what asks the user first. */
 	readonly sandboxed?: boolean;
+	/** Rules the user pinned on this chat, as written (see audit/pinnedRules). */
+	readonly pinnedRules?: readonly string[];
 }
 
 export interface IEnvironmentFacts {
@@ -106,6 +109,11 @@ export function buildContextSections(input: IContextPackInput): IContextSection[
 
 	if (input.projectInstructions?.trim()) {
 		sections.push({ id: 'project', cacheable: true, text: `<project_instructions>\n${input.projectInstructions.trim()}\n</project_instructions>` });
+	}
+
+	const pins = pinnedRulesNote((input.pinnedRules ?? []).map(text => ({ text })));
+	if (pins) {
+		sections.push({ id: 'pins', cacheable: false, text: pins });
 	}
 
 	if (input.taskBrief?.trim()) {
@@ -211,6 +219,12 @@ export function buildAcpLead(input: IContextPackInput, heard?: Set<string>): str
 		}
 	};
 	const allowWrites = modePolicy(input.mode).allowWrites;
+	// The chat's pinned rules come first. Their note id follows the rule set, so a changed set goes
+	// out again, and a compaction (which clears `heard`) sends them again with the other notes.
+	const pins = pinnedRulesNote((input.pinnedRules ?? []).map(text => ({ text })));
+	if (pins) {
+		note(`pins:${pinnedRulesKey((input.pinnedRules ?? []).map(text => ({ text })))}`, pins);
+	}
 	const shaped = framingForShape(input.shape ?? input.intent.shape, input.intent.wantsWeb, { allowWrites });
 	// "hi", "thanks": nothing to frame, chart or keep inside the workspace (~400 tokens otherwise).
 	// The mode's contract still applies ("ok" in Plan mode changes nothing).
@@ -243,6 +257,7 @@ export function buildAcpLead(input: IContextPackInput, heard?: Set<string>): str
 	// work hears how to do one, and that small, clear changes skip it.
 	if (input.intent.uiWork && input.browserTools && input.intent.lane !== 'chat' && (input.intent.wantsPreview || input.intent.lane !== 'fast')) {
 		parts.push(`[Volt] ${input.intent.wantsPreview ? BROWSER_TESTING : BROWSER_TESTING_WHEN_NEEDED}`);
+		parts.push(`[Volt] ${PROOF_ON_REPLY}`);
 	}
 	// A fix checked in the browser is answered in a few lines; a chart of it is one more model call.
 	if (input.visuals && !smallTalk && input.intent.lane !== 'fast' && !(input.intent.uiWork && input.browserTools)) {
@@ -253,6 +268,9 @@ export function buildAcpLead(input: IContextPackInput, heard?: Set<string>): str
 	}
 	if (input.intent.wantsLongJob && modePolicy(input.mode).allowTerminal) {
 		parts.push(`[Volt] ${WATCH_LONG_JOBS}`);
+	}
+	if (input.intent.wantsStandingOrder) {
+		parts.push(`[Volt] ${STANDING_ORDERS}`);
 	}
 	// Agents asked to "commit and push" ran git themselves and renamed the worktree's branch behind Volt's back.
 	if (input.intent.wantsGit && input.commitReview && modePolicy(input.mode).allowTerminal) {
@@ -323,6 +341,9 @@ export const DESIGN_LOOP = 'Building from a reference image: read it with image_
  */
 export const BROWSER_TESTING = 'Check UI work in Volt\'s in-app browser with the volt MCP tools, not ad-hoc Playwright/headless-Chrome scripts. Fix and verify in ONE browser_run call: put the file changes in its `edits` (exact old → new text, applied before the steps; the page reloads), then the steps and waiting assertions (elements by role, label or text; no snapshot needed). Its shape, no need to look the schema up: {"edits":[{"path":"src/app.js","old":"exact text","new":"replacement"}],"steps":[{"action":"fill","target":{"label":"Email"},"text":"a@b.co"},{"action":"click","target":{"role":"button","name":"Save"}},{"action":"assert","target":{"text":"Saved"},"expect":"visible"}]}. Steps can also mock API responses ({"action":"mock","routes":[{"url":"/api/x","status":500}],"reload":true}), emulate ({"action":"emulate","network":"offline"}), resize ({"action":"resize","width":375}) and audit ({"action":"audit","checks":["a11y"]}). For a throwaway draft or mock UI call playground_create with {"html":"…","steps":[…],"keep":false}: built, checked and deleted in one call, nothing written to the project. When the checks pass, stop and answer briefly.';
 
+/** With {@link BROWSER_TESTING}: the user sees no page unless the reply carries one (audit/proofClip.ts). */
+export const PROOF_ON_REPLY = 'attach_proof puts a screenshot of the in-app browser page, or a clip recorded with window_record_start, on your reply with the page\'s console errors; the user can play it there and comment on a frame.';
+
 /** A "make it production ready" run quietly started rejecting requests without a JSON content type. */
 export const CALLER_VISIBLE_CHANGES = 'This is an open-ended change. When you alter behaviour existing callers rely on (status codes, required headers or fields, response shapes, defaults), name each such change in your summary.';
 
@@ -347,6 +368,12 @@ export const MANAGED_TERMINALS = `Start servers, watchers, \`docker compose up\`
  * user its progress, and wake the agent when it ends.
  */
 export const WATCH_LONG_JOBS = `When you end your turn while a job the user waits on still runs (a background or nohup command, a benchmark, a long build, a CI run or deploy), call ${WATCH_JOB_TOOL_NAME} from the volt MCP server first: a short title and a quick check command Volt runs every few seconds (the job is done when the check exits 0, matches done_pattern, or the given pid exits; print progress like "3/8" or "40%"). Volt shows the user its progress and wakes you when it ends, so you can report the result. Do not sleep or poll it yourself.`;
+
+/**
+ * Asked to "send hello to that chat every 10 minutes", agents wrote a sleep loop that died with
+ * the turn, and nothing showed the user that an order existed or how to stop it.
+ */
+export const STANDING_ORDERS = `Something to do repeatedly, later, or on a timer ("every 10 minutes", "each morning", "remind me in an hour") is what ${AUTOMATION_TOOL_NAMES[0]} from the volt MCP server is for: it runs a prompt on a schedule (at most once a minute) and goes on after this turn ends. chat: "this" delivers each run as a message into this chat, a chat id or exact title delivers it into that chat, and without chat each run opens a new chat. The user sees it in the chat as a tracked Standing orders row with its next run, run history, Pause and Stop. A sleep or a loop inside the turn ends when the turn ends.`;
 
 /**
  * CLI agents grep with their own tools, which re-read the whole tree each time; in a large repo

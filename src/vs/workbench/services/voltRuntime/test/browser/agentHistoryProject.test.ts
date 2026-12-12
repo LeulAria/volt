@@ -15,7 +15,7 @@ import { FileService } from '../../../../../platform/files/common/fileService.js
 import { InMemoryFileSystemProvider } from '../../../../../platform/files/common/inMemoryFilesystemProvider.js';
 import { NullLogService } from '../../../../../platform/log/common/log.js';
 import { AgentHistoryService } from '../../browser/history/agentHistoryService.js';
-import { AGENT_HISTORY_FORMAT_VERSION } from '../../common/history/agentHistory.js';
+import { AGENT_HISTORY_FORMAT_VERSION, sessionLifecycle } from '../../common/history/agentHistory.js';
 import { IVoltProjectRecord } from '../../common/sessionContext.js';
 import { VoltWindowScopeService } from '../../../voltWindowScope/common/voltWindowScopeService.js';
 
@@ -112,5 +112,24 @@ suite('Agent history: a chat\'s project', () => {
 		await handle.close();
 		assert.strictEqual(history.get('late-pin')?.workspaceLabel, 'hotel');
 		assert.strictEqual((await readHeader('late-pin')).workspace.label, 'hotel');
+	});
+
+	test('undoing a settle and a pin puts the chat back, also when the state crossed a socket on the way', async () => {
+		const { start } = setup([]);
+		const history = await start();
+		const handle = history.open('undo-me');
+		await handle.load();
+		handle.appendUser('t1', 'hello', { kind: 'user', text: 'hello' });
+		await handle.flush();
+		const before = sessionLifecycle(history.get('undo-me')!);
+		await history.setSettled('undo-me', true, { byUser: true });
+		await history.setPinned('undo-me', true);
+		assert.deepStrictEqual([!!history.get('undo-me')?.settled, !!history.get('undo-me')?.pinned], [true, true]);
+		// A window sends the state to the agent server as JSON: a field that was off has no key there.
+		const overTheWire = JSON.parse(JSON.stringify(before));
+		assert.ok(!('settled' in overTheWire) && !('pinned' in overTheWire) && !('archived' in overTheWire));
+		await history.restoreLifecycle('undo-me', overTheWire);
+		assert.deepStrictEqual([!!history.get('undo-me')?.settled, !!history.get('undo-me')?.pinned, !!history.get('undo-me')?.archived], [false, false, false]);
+		await handle.close();
 	});
 });

@@ -194,10 +194,10 @@
 		{
 			"file": "src/vs/platform/native/electron-main/nativeHostMainService.ts",
 			"kind": "child_process",
-			"count": 3,
+			"count": 4,
 			"owner": "core",
 			"reason": "user-action",
-			"why": "Installs or removes the shell command and reads the computer name, at the user's request."
+			"why": "Installs or removes the shell command and reads the computer name, at the user's request; reads memory use with the fixed /usr/bin/vm_stat (no arguments) while the chat's System meters show."
 		},
 		{
 			"file": "src/vs/platform/remote/node/wsl.ts",
