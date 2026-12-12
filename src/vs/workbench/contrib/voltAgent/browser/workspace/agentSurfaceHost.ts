@@ -226,9 +226,7 @@ function isChatToolsHost(host: AgentSurfaceHost): boolean {
  * (Skills & Plugins keeps its page and shows the file beside it). False when nothing on screen has one.
  */
 export function openFileInToolsOnScreen(resource: URI): boolean {
-	const host = [...hosts].find(candidate => candidate.canOpenTools());
-	host?.openFile(resource);
-	return !!host;
+	return [...hosts].some(host => host.openFileOnScreen(resource));
 }
 
 export function openAgentToolsPanel(byUser = true): void {
@@ -807,6 +805,24 @@ export class AgentSurfaceHost extends Disposable {
 		}
 		this.setPresentation('split');
 		this.closeTabs();
+		return true;
+	}
+
+	/**
+	 * A page's own tools session (Skills & Plugins), which its page binds only once something opens
+	 * in them: set by the page so a file opened from outside it can bind it too.
+	 */
+	lazySession: string | undefined;
+
+	/** Opens a file as a tab here when this host is the one on screen. */
+	openFileOnScreen(resource: URI): boolean {
+		if (!this.sessionId && this.lazySession && !this.disposed && !this.nested() && this.isOnScreen()) {
+			this.present(this.lazySession);
+		}
+		if (!this.canOpenTools()) {
+			return false;
+		}
+		this.openFile(resource);
 		return true;
 	}
 
