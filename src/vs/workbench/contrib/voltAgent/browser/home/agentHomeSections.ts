@@ -15,6 +15,7 @@ import { localize } from '../../../../../nls.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { WorkbenchList, WorkbenchObjectTree } from '../../../../../platform/list/browser/listService.js';
+import { EditorsOrder } from '../../../../common/editor.js';
 import { IViewDescriptorService } from '../../../../common/views.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { ITextEditorService } from '../../../../services/textfile/common/textEditorService.js';
@@ -26,8 +27,7 @@ import { usageNav, UsageNavView, usageNavViewKey } from '../../../voltUsage/comm
 import { NEW_AUTOMATION_COMMAND_ID, OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { createCustomizationKindIcon } from '../chrome/agentModeIcons.js';
-import { OPEN_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
-import { shownAgentChat } from '../editor/agentShownChat.js';
+import { AgentEditorInput } from '../editor/agentEditorInput.js';
 import { AgentCustomizationKind, IAgentCustomization, kindInfo } from '../customize/agentCustomize.js';
 import { IAgentCustomizeService } from '../customize/agentCustomizeService.js';
 import { AGENT_PULL_REQUESTS_CONTAINER_ID } from '../pullRequests/agentPullRequestsViewState.js';
@@ -292,10 +292,11 @@ export class AgentHomeSections extends Disposable {
 		if (openInAgentTools(input, undefined, { pinned: true })) {
 			return;
 		}
-		const chat = shownAgentChat();
+		// The chat last in front, under the page.
+		const chat = this.editorService.getEditors(EditorsOrder.MOST_RECENTLY_ACTIVE).map(entry => entry.editor).find(editor => editor instanceof AgentEditorInput);
 		if (chat) {
-			await this.commandService.executeCommand(OPEN_AGENT_COMMAND_ID, chat);
-			if (openInAgentTools(input, chat, { pinned: true })) {
+			await this.editorService.openEditor(chat, { pinned: true });
+			if (await openInAgentTools(input, chat.sessionId, { pinned: true })) {
 				return;
 			}
 		}
