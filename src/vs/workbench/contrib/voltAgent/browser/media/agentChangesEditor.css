@@ -1179,3 +1179,8 @@
 .volt-agent-tools-files-toggle.active > svg path {
 	stroke-width: 2.4;
 }
+
+/* The header is also the plugins' filesSidebar.header slot; with no plugin buttons it is marked empty, but Volt's own tabs keep it shown. */
+.volt-agent-files-sidebar-header.volt-slot-host.volt-slot-empty {
+	display: flex;
+}

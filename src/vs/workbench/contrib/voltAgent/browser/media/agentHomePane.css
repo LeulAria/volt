@@ -3037,3 +3037,72 @@ html.volt-layout-agent-window body {
 	width: 16px;
 	height: 16px;
 }
+
+/* Pull Requests / Automations in place of the chats (agentHomeSections.ts). */
+.volt-agent-home.in-section > :is(.volt-agent-home-nav, .volt-agent-home-tree, .volt-agent-home-select-bar, .volt-agent-home-plugin-sections) {
+	display: none !important;
+}
+
+.volt-agent-home-section {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+.volt-agent-home-section.hidden {
+	display: none;
+}
+
+.volt-agent-home-section-title {
+	flex: none;
+	padding: 10px 16px 8px;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-home-section-body {
+	position: relative;
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.volt-agent-home-section-list {
+	height: 100%;
+}
+
+.volt-agent-home-section-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 100%;
+	padding: 0 16px;
+	font-size: 13px;
+}
+
+.volt-agent-home-section-row > .name {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-agent-home-section-row > .state {
+	flex: none;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-home-section-empty {
+	position: absolute;
+	inset: 40px 0 auto;
+	text-align: center;
+	color: var(--vscode-descriptionForeground);
+	font-size: 13px;
+}
+
+.volt-agent-home-section-empty.hidden {
+	display: none;
+}

@@ -11,6 +11,7 @@ import { Button } from '../../../../../base/browser/ui/button/button.js';
 import { Checkbox } from '../../../../../base/browser/ui/toggle/toggle.js';
 import { IDragAndDropData } from '../../../../../base/browser/dnd.js';
 import { IIdentityProvider, IListVirtualDelegate, ListDragOverEffectPosition, ListDragOverEffectType } from '../../../../../base/browser/ui/list/list.js';
+import { AgentHomeSections } from './agentHomeSections.js';
 import { IListAccessibilityProvider } from '../../../../../base/browser/ui/list/listWidget.js';
 import { ListViewTargetSector } from '../../../../../base/browser/ui/list/listView.js';
 import { Pane, PaneView } from '../../../../../base/browser/ui/splitview/paneview.js';
@@ -1332,6 +1333,7 @@ export class AgentHomePane extends Disposable {
 	private slotButtons: HTMLButtonElement[] = [];
 	private readonly slotStore = this._register(new DisposableStore());
 	private readonly treeContainer: HTMLElement;
+	private sections: AgentHomeSections | undefined;
 	/** The groups, as Source Control's views: folded headers stack, open groups share the height. */
 	private readonly paneView: PaneView;
 	private readonly spacer: AgentHomeSpacerPane;
@@ -1515,6 +1517,11 @@ export class AgentHomePane extends Disposable {
 		this.nav = append(this.element, $('.volt-agent-home-nav'));
 		this.installNav();
 		this.treeContainer = append(this.element, $('.volt-agent-home-tree'));
+		// Pull Requests and Automations take the chats' place when their icon is picked (agentHomeSections.ts).
+		if (!this.scoped) {
+			this.sections = this._register(this.instantiationService.createInstance(AgentHomeSections, this.element));
+			this._register(this.sections.onDidChange(section => this.element.classList.toggle('in-section', section !== 'chats')));
+		}
 		// Leaving the list ends the cards' quick mode: back in it, the first row waits again. Crossing to
 		// the card itself (to scroll its last message) is not leaving.
 		this._register(addDisposableListener(this.treeContainer, 'mouseleave', e => {
@@ -2108,10 +2115,25 @@ export class AgentHomePane extends Disposable {
 					: this.activate({ type: 'newChat' });
 				return { label, icon: createHomeNewChatIcon, headerClass: 'volt-agent-home-new-chat', wire: (button, store) => run(button, store, b => { void newChat(); b.blur(); }, label) };
 			}
-			case 'volt.settings': return footer('settings');
+			case 'volt.settings': {
+				// Settings has no Back beside the icon column: its icon closes it again.
+				const item = footer('settings');
+				return {
+					...item, wire: (button: HTMLButtonElement, store: DisposableStore) => {
+						store.add(addDisposableListener(button, 'click', e => {
+							if (button.ownerDocument.querySelector('.volt-settings-beside-activity')) {
+								e.preventDefault();
+								e.stopImmediatePropagation();
+								void this.commandService.executeCommand('workbench.action.closeActiveEditor');
+							}
+						}, true));
+						item.wire(button, store);
+					},
+				};
+			}
 			case 'volt.usage': return footer('usage');
-			case 'volt.pullRequestsPage': return footer('pullRequests');
-			case 'volt.automations': return footer('automations');
+			case 'volt.pullRequestsPage': return this.sectionItem(footer('pullRequests'), 'pullRequests');
+			case 'volt.automations': return this.sectionItem(footer('automations'), 'automations');
 			case 'volt.customize': return footer('customize');
 			case 'volt.explorer': return filesView('explorer');
 			case 'volt.search': return filesView('search');
@@ -2121,6 +2143,31 @@ export class AgentHomePane extends Disposable {
 			case 'volt.extensions': return filesView('extensions');
 		}
 		return undefined;
+	}
+
+	/**
+	 * A footer action that also swaps the chats for its section's list, like Linear's sidebar; picking
+	 * it again brings the chats back. The page itself still opens beside it.
+	 */
+	private sectionItem<T extends { wire(button: HTMLButtonElement, store: DisposableStore): void }>(item: T, section: 'pullRequests' | 'automations'): T {
+		const sections = this.sections;
+		if (!sections) {
+			return item;
+		}
+		return {
+			...item,
+			wire: (button: HTMLButtonElement, store: DisposableStore) => {
+				item.wire(button, store);
+				store.add(addDisposableListener(button, 'click', () => sections.toggle(section)));
+				const sync = () => {
+					const active = sections.section === section;
+					button.classList.toggle('active', active);
+					button.setAttribute('aria-pressed', String(active));
+				};
+				store.add(sections.onDidChange(sync));
+				sync();
+			},
+		};
 	}
 
 	/** A files sidebar view as a button (the activity bar's own items): lit while the sidebar shows it. */
