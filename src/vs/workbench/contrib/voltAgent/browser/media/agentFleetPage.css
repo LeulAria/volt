@@ -46,6 +46,11 @@
  * The first and last rows take the card's corners, so their highlight and focus ring follow the
  * card's edge instead of being cut square by it.
  */
+/* The same for the ring around the whole list, drawn while it has focus and no row does. */
+.monaco-workbench .volt-fleet-list .monaco-list:not(.element-focused):focus::before {
+	border-radius: 12px;
+}
+
 .volt-fleet-list .monaco-list-row[data-index='0'] {
 	border-top-left-radius: 12px;
 	border-top-right-radius: 12px;
