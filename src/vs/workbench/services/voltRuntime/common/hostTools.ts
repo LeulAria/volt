@@ -19,6 +19,7 @@ import { CAPTURE_TOOL_NAMES, DEVICE_TOOL_NAMES } from './deviceTools.js';
 import { DESKTOP_TOOL_NAMES } from './desktopTools.js';
 import { isIdeToolName } from './ide/ideTools.js';
 import { isJobWatchToolName } from './jobs/jobWatch.js';
+import { isProofToolName } from './audit/proofClip.js';
 import { isMemoryToolName } from './memory/voltMemory.js';
 import { isOrchestraTool } from './orchestration/orchestra.js';
 import { PLAYGROUND_TOOL_NAMES } from './playgroundTools.js';
@@ -141,8 +142,9 @@ export interface IVoltVisualRef {
 	/**
 	 * `canvas`: a design canvas update, drawn as a card that opens the canvas (its page is the canvas_render visual).
 	 * `scratch`: a picture of a Scratch board drawing, with Open to see it on the board.
+	 * `proof`: a proof card from attach_proof (screenshot or clip, console errors); `ref` is its stored document (audit/proofClip.ts).
 	 */
-	readonly kind: 'chart' | 'html' | 'canvas' | 'scratch';
+	readonly kind: 'chart' | 'html' | 'canvas' | 'scratch' | 'proof';
 	/** `volt-attachment:<hash>.json` (chart spec), `.html` (page) or `.png` (Scratch picture); `volt-canvas:<id>@<version>` for an update. */
 	readonly ref: string;
 	readonly title: string;
@@ -992,7 +994,7 @@ export function voltHostToolName(name?: string, title?: string): string | undefi
 		const tail = value.includes(':') ? value.slice(value.lastIndexOf(':') + 1).trim() : value;
 		for (const candidate of [value.replace(TOOL_PREFIX_RE, '').trim(), tail.replace(TOOL_PREFIX_RE, '').trim()]) {
 			const id = candidate.toLowerCase();
-			if (VOLT_HOST_TOOLS.some(tool => tool.name === id) || (PULL_REQUEST_TOOL_NAMES as readonly string[]).includes(id) || (COMMIT_PLAN_TOOL_NAMES as readonly string[]).includes(id) || (VISUAL_TOOL_NAMES as readonly string[]).includes(id) || (AUTOMATION_TOOL_NAMES as readonly string[]).includes(id) || (DEVICE_TOOL_NAMES as readonly string[]).includes(id) || (CAPTURE_TOOL_NAMES as readonly string[]).includes(id) || (DESKTOP_TOOL_NAMES as readonly string[]).includes(id) || (THREAD_TOOL_NAMES as readonly string[]).includes(id) || (PLAYGROUND_TOOL_NAMES as readonly string[]).includes(id) || isMemoryToolName(id) || TERMINAL_READ_TOOL_NAMES.has(id) || id === WORKSPACE_STATUS_TOOL_NAME || isJobWatchToolName(id) || isIdeToolName(id) || isOrchestraTool(id)) {
+			if (VOLT_HOST_TOOLS.some(tool => tool.name === id) || (PULL_REQUEST_TOOL_NAMES as readonly string[]).includes(id) || (COMMIT_PLAN_TOOL_NAMES as readonly string[]).includes(id) || (VISUAL_TOOL_NAMES as readonly string[]).includes(id) || (AUTOMATION_TOOL_NAMES as readonly string[]).includes(id) || (DEVICE_TOOL_NAMES as readonly string[]).includes(id) || (CAPTURE_TOOL_NAMES as readonly string[]).includes(id) || (DESKTOP_TOOL_NAMES as readonly string[]).includes(id) || (THREAD_TOOL_NAMES as readonly string[]).includes(id) || (PLAYGROUND_TOOL_NAMES as readonly string[]).includes(id) || isMemoryToolName(id) || TERMINAL_READ_TOOL_NAMES.has(id) || id === WORKSPACE_STATUS_TOOL_NAME || isJobWatchToolName(id) || isProofToolName(id) || isIdeToolName(id) || isOrchestraTool(id)) {
 				return canonicalHostToolName(id);
 			}
 		}

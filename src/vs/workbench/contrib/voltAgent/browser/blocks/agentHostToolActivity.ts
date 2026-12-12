@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { isJobWatchToolName, WATCH_JOB_TOOL_NAME } from '../../../../services/voltRuntime/common/jobs/jobWatch.js';
+import { isProofToolName } from '../../../../services/voltRuntime/common/audit/proofClip.js';
 import { isMemoryToolName } from '../../../../services/voltRuntime/common/memory/voltMemory.js';
 import { AGENT_TASK_TOOLS, bareTaskToolName } from '../../../../services/voltRuntime/common/orchestration/agentTasks.js';
 import { describeLocator, parseLocator } from '../../../../services/voltRuntime/common/tools/browserRun.js';
@@ -135,7 +136,7 @@ export function hostToolStepKind(tool: string | undefined): 'wait' | 'tool' | un
 	if ((COMMIT_PLAN_TOOL_NAMES as readonly string[]).includes(tool)) {
 		return tool === 'rename_branch' ? 'tool' : 'wait';
 	}
-	if ((PULL_REQUEST_TOOL_NAMES as readonly string[]).includes(tool) || (THREAD_TOOL_NAMES as readonly string[]).includes(tool) || isMemoryToolName(tool)) {
+	if ((PULL_REQUEST_TOOL_NAMES as readonly string[]).includes(tool) || (THREAD_TOOL_NAMES as readonly string[]).includes(tool) || isMemoryToolName(tool) || isProofToolName(tool)) {
 		return 'tool';
 	}
 	return undefined;
@@ -177,6 +178,9 @@ export function describeHostToolActivity(name: string | undefined, title: string
 			case 'unwatch_pull_request': return { tool, label: 'Stopped watching', detail: which };
 			default: return { tool, label: 'Listed pull requests' };
 		}
+	}
+	if (isProofToolName(tool)) {
+		return { tool, label: 'Attached proof', detail: text(args.title, 80) };
 	}
 	if (isJobWatchToolName(tool)) {
 		return tool === WATCH_JOB_TOOL_NAME

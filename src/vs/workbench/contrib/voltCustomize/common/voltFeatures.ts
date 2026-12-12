@@ -14,6 +14,7 @@ import { ASK_QUESTION_TOOL_NAME, AUTOMATION_TOOL_NAMES, AWAIT_ANSWERS_TOOL_NAME,
 import { IDE_GATEWAY_TOOL_NAME } from '../../../services/voltRuntime/common/ide/ideCapabilities.js';
 import { IDE_TOOL_NAMES } from '../../../services/voltRuntime/common/ide/ideTools.js';
 import { JOB_WATCH_TOOL_NAMES } from '../../../services/voltRuntime/common/jobs/jobWatch.js';
+import { PROOF_TOOL_NAMES } from '../../../services/voltRuntime/common/audit/proofClip.js';
 import { MEMORY_TOOL_NAMES } from '../../../services/voltRuntime/common/memory/voltMemory.js';
 import { AGENT_TASK_TOOL_NAMES } from '../../../services/voltRuntime/common/orchestration/agentTasks.js';
 import { ORCHESTRA_TOOL_NAMES } from '../../../services/voltRuntime/common/orchestration/orchestra.js';
@@ -165,6 +166,11 @@ const CORE = {
 		description: 'Exact colors, block bounds and text bands from an image (building a page from a design).',
 		tools: [IMAGE_INSPECT_TOOL_NAME],
 	},
+	proof: {
+		id: 'proof', label: 'Proof on replies', category: 'tools', icon: 'verified',
+		description: 'Agents attach a screenshot or a recorded clip with the page\'s console errors to a reply; you play it and comment on a frame.',
+		tools: PROOF_TOOL_NAMES,
+	},
 } satisfies Record<string, IVoltFeature>;
 
 export const VOLT_CORE_FEATURES: readonly { readonly feature: IVoltFeature; readonly order: number }[] = [
@@ -177,6 +183,7 @@ export const VOLT_CORE_FEATURES: readonly { readonly feature: IVoltFeature; read
 	{ feature: CORE.terminals, order: 20 },
 	{ feature: CORE.workspaceContext, order: 30 },
 	{ feature: CORE.images, order: 70 },
+	{ feature: CORE.proof, order: 80 },
 ];
 
 /**
@@ -306,6 +313,7 @@ export const VOLT_FEATURES_HAND_WRITTEN: readonly IVoltFeature[] = [
 		settings: ['volt.computerUse.'],
 	},
 	CORE.images,
+	CORE.proof,
 	// --- Automations and usage ---
 	{
 		id: 'automations', label: 'Automations', category: 'productivity', icon: 'calendar', extensionId: 'volt.automations',
