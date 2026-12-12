@@ -251,7 +251,7 @@
 .volt-agent-home-nav-action .volt-agent-svg-icon svg circle,
 .volt-agent-home-nav-action .volt-agent-svg-icon svg rect,
 .volt-agent-home-nav-action .volt-agent-svg-icon svg polyline {
-	stroke-width: 1px;
+	stroke-width: 1.5px;
 	vector-effect: non-scaling-stroke;
 }
 
@@ -2844,14 +2844,14 @@ html.volt-layout-agent-window body {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 32px;
-	height: 32px;
+	width: 28px;
+	height: 28px;
 	margin: 0;
 	padding: 0;
 	border: 0;
 	border-radius: 6px;
 	background: transparent;
-	color: var(--vscode-activityBar-inactiveForeground, var(--vscode-icon-foreground));
+	color: var(--vscode-foreground);
 	cursor: pointer;
 }
 
@@ -2881,8 +2881,8 @@ html.volt-layout-agent-window body {
 /* 16px glyphs on 32px rounded buttons, like Linear, whichever way the item draws its icon. */
 .volt-agent-activity-item :is(svg, .volt-agent-svg-icon, .volt-usage-icon) {
 	flex-shrink: 0;
-	width: 16px;
-	height: 16px;
+	width: 14px;
+	height: 14px;
 }
 
 .volt-agent-activity-item svg :is(path, line, polyline, polygon, rect, circle, ellipse) {
@@ -2891,7 +2891,7 @@ html.volt-layout-agent-window body {
 }
 
 .volt-agent-activity-item .codicon {
-	font-size: 16px !important;
+	font-size: 14px !important;
 }
 
 /* Select Chats: a checkbox before every chat's title (the row's press toggles it, so the box takes no
