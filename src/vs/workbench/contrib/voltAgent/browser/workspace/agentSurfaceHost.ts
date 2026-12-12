@@ -261,8 +261,11 @@ function notifyAgentToolEditors(): void {
 export function shownAgentToolEditors(): EditorInput[] {
 	const editors: EditorInput[] = [];
 	const seen = new Set<EditorInput>();
-	for (const entry of toolParts.values()) {
-		if (entry.element.classList.contains('hidden')) {
+	// With a chat on screen, only that chat's tabs: a page's own tools (Skills & Plugins) stay
+	// unhidden behind it, and the files opened there were not opened from this chat.
+	const chat = agentToolsSessionOnScreen();
+	for (const [sessionId, entry] of toolParts) {
+		if (entry.element.classList.contains('hidden') || (chat && sessionId !== chat)) {
 			continue;
 		}
 		for (const group of entry.part.groups) {
