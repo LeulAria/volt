@@ -81,6 +81,8 @@ export interface IAgentJobWaitsService {
 	readonly onDidChange: Event<string>;
 	/** What the chat shows under its last reply now. */
 	visible(chatId: string): readonly IAgentJobWait[];
+	/** Every job of the chat that still runs, whether or not its agent is busy (the side toolbar's list). */
+	running(chatId: string): readonly IAgentJobWait[];
 	/** Stops waiting on it: no more checks, and the agent is not woken for it. The job itself keeps running. */
 	stop(id: string): void;
 	/** Opens what it printed (an agent's background command). */
@@ -220,7 +222,14 @@ export class AgentJobWaitsService extends Disposable implements IAgentJobWaitsSe
 	//#region What the chat shows
 
 	visible(chatId: string): readonly IAgentJobWait[] {
-		const idle = this.isIdle(chatId);
+		return this.rows(chatId, this.isIdle(chatId));
+	}
+
+	running(chatId: string): readonly IAgentJobWait[] {
+		return this.rows(chatId, true).filter(row => row.state === 'running');
+	}
+
+	private rows(chatId: string, idle: boolean): IAgentJobWait[] {
 		const rows: IAgentJobWait[] = [];
 		for (const watch of this.watchesOf(chatId, true)) {
 			// Live ones under the idle agent's reply; one that ended without the agent hearing of it stays until the next turn.

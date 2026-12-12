@@ -70,7 +70,7 @@ export class DockGroup extends Disposable {
 
 //#region Which sections show
 
-export type DockSectionId = 'agents' | 'tabs' | 'designs' | 'scratch' | 'workspace' | 'run' | 'pullRequests' | 'automations' | 'usage' | 'context' | 'system' | 'previous';
+export type DockSectionId = 'agents' | 'activity' | 'tabs' | 'designs' | 'scratch' | 'workspace' | 'run' | 'pullRequests' | 'automations' | 'usage' | 'context' | 'system' | 'previous';
 
 interface IDockSectionInfo {
 	readonly id: DockSectionId;
@@ -81,6 +81,7 @@ interface IDockSectionInfo {
 /** The toolbar's sections, top to bottom. Automations and Usage are there for those who ask. */
 export const DOCK_SECTIONS: readonly IDockSectionInfo[] = [
 	{ id: 'agents', label: localize('voltAgent.dockSections.agents', "Running agents"), shownByDefault: true },
+	{ id: 'activity', label: localize('voltAgent.dockSections.activity', "Progress and background work"), shownByDefault: true },
 	{ id: 'tabs', label: localize('voltAgent.dockSections.tabs', "Open tabs"), shownByDefault: true },
 	{ id: 'designs', label: localize('voltAgent.dockSections.designs', "Designs"), shownByDefault: true },
 	{ id: 'scratch', label: localize('voltAgent.dockSections.scratch', "Scratch"), shownByDefault: true },

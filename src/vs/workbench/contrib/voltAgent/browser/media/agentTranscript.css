@@ -974,6 +974,33 @@ button.volt-tr-header:hover .volt-tr-chevron,
 	flex: none;
 }
 
+/* "Uploading · 11s": a sent prompt's attachments on their way, before the agent has the prompt. */
+
+.volt-tr-upload-ring {
+	flex: none;
+	box-sizing: border-box;
+	width: 12px;
+	height: 12px;
+	margin-right: 8px;
+	border: 1.5px solid var(--volt-md-fg-quaternary);
+	border-top-color: var(--vscode-foreground);
+	border-radius: 50%;
+	opacity: 0.8;
+	animation: volt-tr-upload-spin 800ms linear infinite;
+}
+
+@keyframes volt-tr-upload-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-tr-upload-ring {
+		animation: none;
+	}
+}
+
 /* The agent's to-dos: open while the turn runs, folded to "3 of 3 To-dos Completed" after. */
 
 .volt-tr-todos-icon {

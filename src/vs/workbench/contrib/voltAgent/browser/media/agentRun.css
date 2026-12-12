@@ -60,6 +60,14 @@
 	outline-offset: -1px;
 }
 
+/* A long runner name (a command the agent ran) ends in an ellipsis; the row's tooltip has all of it. */
+.volt-agent-dock-run-row > .volt-agent-dock-row-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 /* "No Device", like Flutter's status bar item before a device is picked. */
 .volt-agent-dock-device-row.none > .volt-agent-dock-row-label {
 	color: var(--vscode-descriptionForeground);
