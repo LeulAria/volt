@@ -222,10 +222,11 @@ function isChatToolsHost(host: AgentSurfaceHost): boolean {
 }
 
 /**
- * Opens a file as a tab in the right panel of whatever is on screen: a chat's tools, or a page's own
- * (Skills & Plugins keeps its page and shows the file beside it). False when nothing on screen has one.
+ * Opens a file as a tab in the right panel of the page on screen that has tools of its own (Skills &
+ * Plugins keeps its page and shows the file beside it). Never in a chat's tools: a chat's tabs are
+ * the ones opened from that chat. False when no such page is on screen.
  */
-export function openFileInToolsOnScreen(resource: URI): boolean {
+export function openFileInPageToolsOnScreen(resource: URI): boolean {
 	return [...hosts].some(host => host.openFileOnScreen(resource));
 }
 
@@ -814,12 +815,15 @@ export class AgentSurfaceHost extends Disposable {
 	 */
 	lazySession: string | undefined;
 
-	/** Opens a file as a tab here when this host is the one on screen. */
+	/** Opens a file as a tab here when this host is a page's own tools and is the one on screen. */
 	openFileOnScreen(resource: URI): boolean {
-		if (!this.sessionId && this.lazySession && !this.disposed && !this.nested() && this.isOnScreen()) {
+		if (!this.lazySession) {
+			return false;
+		}
+		if (!this.sessionId && !this.disposed && !this.nested() && this.isOnScreen()) {
 			this.present(this.lazySession);
 		}
-		if (!this.canOpenTools()) {
+		if (this.sessionId !== this.lazySession || !this.canOpenTools()) {
 			return false;
 		}
 		this.openFile(resource);

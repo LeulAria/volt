@@ -31,7 +31,8 @@ import { AgentCustomizationKind, IAgentCustomization, kindInfo } from '../custom
 import { IAgentCustomizeService } from '../customize/agentCustomizeService.js';
 import { AGENT_PULL_REQUESTS_CONTAINER_ID } from '../pullRequests/agentPullRequestsViewState.js';
 import { trackLentPanesCollapsed } from '../review/agentChangesEditor.js';
-import { openFileInToolsOnScreen } from '../workspace/agentSurfaceHost.js';
+import { openFileInPageToolsOnScreen } from '../workspace/agentSurfaceHost.js';
+import { OPEN_AGENT_CUSTOMIZE_COMMAND_ID } from '../editor/agentEditorInput.js';
 
 /** What the agent sidebar shows beside its icon column: the chats, or one section's list (like Linear). */
 export type AgentHomeSection = 'chats' | 'pullRequests' | 'automations' | 'usage' | 'extensions' | 'customize';
@@ -283,13 +284,23 @@ export class AgentHomeSections extends Disposable {
 	}
 
 	/**
-	 * Opens a file as a tab in the right panel of what is on screen: beside the Skills & Plugins
-	 * page, which stays, or beside the chat. In the main area where neither has a right panel.
+	 * Opens a file as a tab in the Skills & Plugins page's own right panel, with the page beside it.
+	 * A chat on screen is left alone (its tabs are only the ones opened from it): the page is brought
+	 * up first. In the main area if the page cannot be shown.
 	 */
 	private async openAsTab(resource: URI): Promise<void> {
-		if (!openFileInToolsOnScreen(resource)) {
-			await this.editorService.openEditor(this.textEditorService.createTextEditor({ resource }), { pinned: true }, this.editorGroupsService.mainPart.activeGroup);
+		if (openFileInPageToolsOnScreen(resource)) {
+			return;
 		}
+		await this.commandService.executeCommand(OPEN_AGENT_CUSTOMIZE_COMMAND_ID);
+		// The page has its size only once it is laid out.
+		for (let attempt = 0; attempt < 10; attempt++) {
+			if (openFileInPageToolsOnScreen(resource)) {
+				return;
+			}
+			await new Promise<void>(resolve => getWindow(this.body).setTimeout(resolve, 50));
+		}
+		await this.editorService.openEditor(this.textEditorService.createTextEditor({ resource }), { pinned: true }, this.editorGroupsService.mainPart.activeGroup);
 	}
 
 	/**
