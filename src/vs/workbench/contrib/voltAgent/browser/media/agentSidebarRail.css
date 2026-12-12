@@ -201,3 +201,22 @@
 .monaco-workbench.volt-layout-agent.volt-agent-sidebar-rail-mode:not(.volt-agent-drawer-mode):not(.noauxiliarybar) .part.titlebar > .titlebar-container > .titlebar-left {
 	padding-left: 40px;
 }
+
+/* Folded to the list's own icon column (Cmd+B with the column shown; agentSidebarRail.ts toggleIcons):
+ * the column is the rail. The project rail stays away, and of the list only its icons draw. */
+.monaco-workbench.volt-layout-agent.volt-agent-sidebar-rail-mode.volt-agent-sidebar-icons-mode:not(.volt-agent-drawer-mode) .part.auxiliarybar > .volt-agent-sidebar-rail {
+	display: none;
+}
+
+.monaco-workbench.volt-layout-agent.volt-agent-sidebar-rail-mode.volt-agent-sidebar-icons-mode:not(.volt-agent-drawer-mode) .part.auxiliarybar > .content {
+	visibility: visible;
+}
+
+.monaco-workbench.volt-layout-agent.volt-agent-sidebar-rail-mode.volt-agent-sidebar-icons-mode:not(.volt-agent-drawer-mode) .part.auxiliarybar .volt-agent-home > :not(.volt-agent-activity-bar) {
+	display: none !important;
+}
+
+.monaco-workbench.volt-layout-agent.volt-agent-sidebar-rail-mode.volt-agent-sidebar-icons-mode:not(.volt-agent-drawer-mode) .part.auxiliarybar .volt-agent-home > .volt-agent-activity-bar {
+	width: 100%;
+	border-right-color: transparent;
+}

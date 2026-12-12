@@ -639,7 +639,8 @@
 	position: relative;
 }
 
-.volt-agent-home-tree .monaco-list .monaco-list-row:has(.volt-agent-home-row.active-chat)::before {
+.volt-agent-home-tree .monaco-list .monaco-list-row:has(.volt-agent-home-row.active-chat)::before,
+.volt-agent-home-tree .volt-agent-home-pane-list .monaco-list .monaco-list-row:has(.volt-agent-home-row.active-chat):hover::before {
 	content: '';
 	position: absolute;
 	inset: 2px 6px;
@@ -648,8 +649,8 @@
 	pointer-events: none;
 }
 
-/* Under the pointer: the same plate, a step fainter than the chat on screen (that rule, with its
- * :has(), outranks this one). */
+/* Under the pointer: the same plate, a step fainter than the chat on screen, whose own plate stays
+ * as it is under the pointer (the :hover selector on that rule outranks this one). */
 .volt-agent-home-tree .volt-agent-home-pane-list .monaco-list .monaco-list-row:hover::before {
 	content: '';
 	position: absolute;
@@ -664,6 +665,12 @@
  * move: the rows keep their boxes, so the pointer still reads the list as it was. */
 .volt-agent-home-pane-list.reordering .monaco-list-row {
 	overflow: visible;
+}
+
+/* A chat from another group lands past the list's last row: the rows' box is as tall as its rows
+ * only, and the group has grown by one (setLandingHeight). */
+.volt-agent-home-pane-list.reordering .monaco-list-rows {
+	overflow: visible !important;
 }
 
 .volt-agent-home-pane-list.reordering .monaco-list-row::before {
@@ -2659,9 +2666,11 @@ html.volt-layout-agent-window body {
  * header and rows, is boxed in the accent colour over a faint tint of it. */
 .volt-agent-home-tree .monaco-pane-view .pane.volt-agent-home-pane.drop-target {
 	--volt-home-drop: var(--vscode-charts-blue, #3794ff);
-	background-color: color-mix(in srgb, var(--volt-home-drop) 8%, transparent);
-	outline: 1px solid color-mix(in srgb, var(--volt-home-drop) 75%, transparent);
+	background-color: color-mix(in srgb, var(--volt-home-drop) 5%, transparent);
+	outline: 1px solid color-mix(in srgb, var(--volt-home-drop) 85%, transparent);
 	outline-offset: -1px;
+	/* The halo falls inside: the pane clips anything past its edge. */
+	box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--volt-home-drop) 10%, transparent), inset 0 0 14px color-mix(in srgb, var(--volt-home-drop) 16%, transparent);
 }
 
 /* The group's own bands would cover the tint. */
@@ -2696,6 +2705,82 @@ html.volt-layout-agent-window body {
 
 .volt-agent-home-drag-ghost > .volt-agent-home-row > .actions {
 	display: none;
+}
+
+/* A group dragged to another place (agentHomePane.ts onGroupDragStart): its header and its first
+ * chats as drawn, stacked on the same plate; the chats step in and fade a little, like a deck. */
+.volt-agent-home-drag-ghost.group {
+	flex-direction: column;
+	align-items: stretch;
+	padding: 2px 4px 4px;
+	border-radius: 8px;
+	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.volt-agent-home-drag-ghost.group > .ghost-header,
+.volt-agent-home-drag-ghost.group > .ghost-row {
+	display: flex;
+	flex: none;
+	min-width: 0;
+}
+
+.volt-agent-home-drag-ghost.group > .ghost-header > .volt-agent-home-row,
+.volt-agent-home-drag-ghost.group > .ghost-row > .volt-agent-home-row {
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-agent-home-drag-ghost.group > .ghost-header > .volt-agent-home-row {
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0;
+	text-transform: none;
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-home-drag-ghost.group > .ghost-header > .volt-agent-home-row > .group-mark {
+	display: flex;
+	align-items: center;
+	opacity: 0.8;
+}
+
+.volt-agent-home-drag-ghost.group > .ghost-row {
+	padding-left: 10px;
+	opacity: 0.75;
+}
+
+.volt-agent-home-drag-ghost.group .volt-agent-home-row > .actions,
+.volt-agent-home-drag-ghost.group .volt-agent-home-row > .project-more,
+.volt-agent-home-drag-ghost.group .volt-agent-home-row > .group-more,
+.volt-agent-home-drag-ghost.group .volt-agent-home-row > .add {
+	display: none;
+}
+
+.volt-agent-home-drag-ghost.group .volt-agent-home-row::before,
+.volt-agent-home-drag-ghost.group .volt-agent-home-row::after {
+	content: none;
+}
+
+.volt-agent-home-drag-ghost.group > .ghost-more {
+	padding: 2px 10px 2px 28px;
+	font-size: 11px;
+	color: var(--vscode-descriptionForeground);
+}
+
+/* Where a dragged group would go: a line between two groups, in the accent colour with a faint halo. */
+.volt-agent-home-group-drop-line {
+	--volt-home-drop: var(--vscode-charts-blue, #3794ff);
+	position: fixed;
+	z-index: 30;
+	height: 2px;
+	border-radius: 2px;
+	background: var(--volt-home-drop);
+	box-shadow: 0 0 8px color-mix(in srgb, var(--volt-home-drop) 45%, transparent);
+	pointer-events: none;
+}
+
+.volt-agent-home-pane.chat-group > .pane-header[draggable='true'] {
+	-webkit-user-drag: element;
 }
 
 /* Groups the user made. Their header shows a tree mark, the number of chats and, on hover, the … */
@@ -2779,27 +2864,27 @@ html.volt-layout-agent-window body {
 
 /* A made group's chats hang from its header on a tree line: a rail down the chevron's column, a
  * tick to each title, and an elbow at the last row (the list marks it `data-last-element`). */
-.volt-agent-home-pane.chat-group .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session.is-flat,
-.volt-agent-home-pane.chat-group .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-more {
+.volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session.is-flat,
+.volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-more {
 	padding-left: 17px;
 }
 
 /* Both parts hang on the row itself, which knows where its title line is. */
-.volt-agent-home-pane.chat-group .volt-agent-home-pane-list .volt-agent-home-row.is-session,
-.volt-agent-home-pane.chat-group .volt-agent-home-pane-list .volt-agent-home-row.is-more {
+.volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .volt-agent-home-row.is-session,
+.volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .volt-agent-home-row.is-more {
 	--volt-home-branch-at: 14px;
 	position: relative;
 	overflow: visible;
 }
 
-.volt-agent-home-pane.chat-group .volt-agent-home-pane-list .volt-agent-home-row.is-session.has-summary {
+.volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .volt-agent-home-row.is-session.has-summary {
 	--volt-home-branch-at: 19px;
 }
 
-.volt-agent-home-pane.chat-group .volt-agent-home-pane-list .volt-agent-home-row.is-session::before,
-.volt-agent-home-pane.chat-group .volt-agent-home-pane-list .volt-agent-home-row.is-more::before,
-.volt-agent-home-pane.chat-group .volt-agent-home-pane-list .volt-agent-home-row.is-session::after,
-.volt-agent-home-pane.chat-group .volt-agent-home-pane-list .volt-agent-home-row.is-more::after {
+.volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .volt-agent-home-row.is-session::before,
+.volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .volt-agent-home-row.is-more::before,
+.volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .volt-agent-home-row.is-session::after,
+.volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .volt-agent-home-row.is-more::after {
 	content: '';
 	position: absolute;
 	left: -3px;
@@ -2809,8 +2894,8 @@ html.volt-layout-agent-window body {
 }
 
 /* Down to the title line, then across to it. */
-.volt-agent-home-pane.chat-group .volt-agent-home-pane-list .volt-agent-home-row.is-session::before,
-.volt-agent-home-pane.chat-group .volt-agent-home-pane-list .volt-agent-home-row.is-more::before {
+.volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .volt-agent-home-row.is-session::before,
+.volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .volt-agent-home-row.is-more::before {
 	top: 0;
 	width: 9px;
 	height: var(--volt-home-branch-at);
@@ -2818,17 +2903,19 @@ html.volt-layout-agent-window body {
 }
 
 /* On to the next row. */
-.volt-agent-home-pane.chat-group .volt-agent-home-pane-list .volt-agent-home-row.is-session::after,
-.volt-agent-home-pane.chat-group .volt-agent-home-pane-list .volt-agent-home-row.is-more::after {
+.volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .volt-agent-home-row.is-session::after,
+.volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .volt-agent-home-row.is-more::after {
 	top: var(--volt-home-branch-at);
 	bottom: 0;
 }
 
-.volt-agent-home-pane.chat-group .volt-agent-home-pane-list .monaco-list-row[data-last-element="true"] .volt-agent-home-row::before {
+.volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .volt-agent-home-row.is-tail::before,
+.volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .monaco-list-row[data-last-element="true"] .volt-agent-home-row::before {
 	border-bottom-left-radius: 5px;
 }
 
-.volt-agent-home-pane.chat-group .volt-agent-home-pane-list .monaco-list-row[data-last-element="true"] .volt-agent-home-row::after {
+.volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .volt-agent-home-row.is-tail::after,
+.volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .monaco-list-row[data-last-element="true"] .volt-agent-home-row::after {
 	display: none;
 }
 
@@ -3461,4 +3548,183 @@ html.volt-layout-agent-window body {
  * it), so it keeps just its lower rule: one line above the band, not two stacked. */
 .volt-agent-home-tree .monaco-pane-view .split-view-view:first-child + .split-view-view > .pane > .pane-header.volt-agent-home-pane-header.expanded {
 	box-shadow: inset 0 -1px 0 var(--volt-home-group-rule);
+}
+/* A "then by" header inside a group: a small label and its count over the chats of one status, date
+ * range, environment or user group. It folds on a click; it takes no hover plate. */
+.volt-agent-home-row.is-subgroup {
+	gap: 2px;
+	padding-left: 0;
+	font-size: 10.5px;
+	font-weight: 600;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	/* As bright as an open group's own header above it. */
+	color: color-mix(in srgb, var(--vscode-foreground) 78%, transparent);
+	cursor: pointer;
+}
+
+.volt-agent-home-row.is-subgroup.is-nested {
+	padding-left: 24px;
+}
+
+/* In a group the user made, the header's chevron sits on the tree line (3px left of the rows' box),
+ * so the line to its chats drops out of it. The list row clips at its own left edge otherwise. */
+.volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .volt-agent-home-row.is-subgroup > .icon {
+	margin-left: -9px;
+}
+
+.volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .monaco-list-row:has(.volt-agent-home-row.is-subgroup),
+.volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .monaco-list-row:has(.volt-agent-home-row.is-subgroup) .monaco-tl-contents {
+	overflow: visible;
+}
+
+.volt-agent-home-row.is-subgroup > .icon {
+	flex: none;
+	width: 12px;
+	min-width: 12px;
+	justify-content: center;
+}
+
+.volt-agent-home-row.is-subgroup > .icon .glyph {
+	display: none;
+}
+
+.volt-agent-home-row.is-subgroup > .icon .twist {
+	display: flex;
+	flex: none;
+	justify-content: center;
+	width: 12px;
+	opacity: 1;
+}
+
+.volt-agent-home-row.is-subgroup > .icon .twist .codicon[class*='codicon-'] {
+	font-size: 12px;
+	color: inherit;
+}
+
+/* A group the user made, as a header under a status: the group mark and its name as typed, like its
+ * own header when groups come first; the … (Rename, Move to Top, Delete) shows at the row's end on hover. */
+.volt-agent-home-row.is-subgroup.is-user-group {
+	font-size: 12px;
+	letter-spacing: 0;
+	text-transform: none;
+}
+
+.volt-agent-home-row.is-subgroup.is-user-group > .icon {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	width: auto;
+	min-width: 0;
+	margin-right: 3px;
+}
+
+/* The chevron and the mark side by side, hovered or not: elsewhere the two share one slot and swap
+ * on hover, and that rule (with its :hover and :not) would outrank a plain one here. */
+.volt-agent-home-tree .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group > .icon .twist,
+.volt-agent-home-tree .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group > .icon .glyph,
+.volt-agent-home-tree .monaco-list-row:hover .volt-agent-home-row.is-subgroup.is-user-group.is-collapsible:not(.is-group) > .icon .twist,
+.volt-agent-home-tree .monaco-list-row:hover .volt-agent-home-row.is-subgroup.is-user-group.is-collapsible:not(.is-group) > .icon .glyph {
+	position: static;
+	inset: auto;
+	transform: none;
+	display: flex;
+	flex: none;
+}
+
+.volt-agent-home-tree .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group > .icon {
+	display: flex;
+	flex: none;
+	width: auto;
+}
+
+.volt-agent-home-row.is-subgroup.is-user-group > .icon .glyph {
+	width: 14px;
+	display: flex;
+	align-items: center;
+	color: var(--vscode-icon-foreground);
+	opacity: 0.8;
+}
+
+.volt-agent-home-row.is-subgroup.is-user-group > .icon .glyph .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+.volt-agent-home-row.is-subgroup > .project-more:not(.hidden) {
+	margin-left: auto;
+	opacity: 0;
+}
+
+.monaco-list-row:hover .volt-agent-home-row.is-subgroup > .project-more:not(.hidden),
+.volt-agent-home-row.is-subgroup > .project-more:not(.hidden):focus-visible {
+	opacity: 0.8;
+}
+
+.monaco-list-row:hover .volt-agent-home-row.is-subgroup > .project-more:not(.hidden):hover {
+	background: var(--vscode-toolbar-hoverBackground, color-mix(in srgb, var(--vscode-foreground) 10%, transparent));
+	opacity: 1;
+}
+
+.volt-agent-home-row.is-subgroup > .project-more .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+/* The group a dragged chat would go into (agentHomePane.ts showDropGlow): one hairline around its
+ * header and chats, in the accent colour, with a faint halo. */
+.volt-agent-home-drop-glow {
+	--volt-home-drop: var(--vscode-charts-blue, #3794ff);
+	position: absolute;
+	left: 4px;
+	right: 4px;
+	box-sizing: border-box;
+	border: 1px solid color-mix(in srgb, var(--volt-home-drop) 85%, transparent);
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--volt-home-drop) 5%, transparent);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--volt-home-drop) 12%, transparent), 0 0 12px color-mix(in srgb, var(--volt-home-drop) 22%, transparent);
+	pointer-events: none;
+	z-index: 1;
+}
+
+.volt-agent-home-row.is-subgroup > .name {
+	flex: none;
+}
+
+.volt-agent-home-row.is-subgroup > .meta {
+	display: block;
+	margin-left: 4px;
+	font-weight: 400;
+	letter-spacing: 0;
+	opacity: 0.75;
+}
+
+.volt-agent-home-row.is-subgroup > .actions,
+.volt-agent-home-row.is-subgroup > .sub,
+.volt-agent-home-row.is-subgroup > .summary {
+	display: none;
+}
+
+/* The edges you drag to resize (the list, the tools): under the pointer the hairline only brightens.
+ * It does not grow into a bar. */
+.monaco-workbench.volt-layout-agent .monaco-grid-view .monaco-sash {
+	--vscode-sash-hover-size: 1px !important;
+}
+
+.monaco-workbench.volt-layout-agent .monaco-grid-view .monaco-sash.hover::before,
+.monaco-workbench.volt-layout-agent .monaco-grid-view .monaco-sash.active::before {
+	background: color-mix(in srgb, var(--vscode-foreground) 55%, transparent) !important;
+}
+
+/* A chat in none of the user's groups, in a list that shows those as headers: it lists after them as
+ * any chat does elsewhere, on no header's tree line. */
+.volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-loose.is-session.is-flat {
+	padding-left: 3px;
+}
+
+.volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-loose.is-more {
+	padding-left: 3px;
+}
+
+.volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-loose::before,
+.volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-loose::after {
+	content: none;
 }

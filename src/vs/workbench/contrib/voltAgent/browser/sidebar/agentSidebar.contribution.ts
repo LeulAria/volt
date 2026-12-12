@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { CommandsRegistry } from '../../../../../platform/commands/common/commands.js';
 import { localize, localize2 } from '../../../../../nls.js';
 import { Categories } from '../../../../../platform/action/common/actionCommonCategories.js';
 import { Action2, registerAction2 } from '../../../../../platform/actions/common/actions.js';
@@ -27,7 +28,7 @@ import { AgentChatWidthContribution } from '../chat/agentChatWidth.js';
 import { AGENT_COMPACT_LIST_SETTING } from '../home/agentHomeDensity.js';
 import { showProjectIconPicker } from './agentProjectIconPicker.js';
 import { AgentSidebarDecorationsContribution } from './agentSidebarDecorations.js';
-import { AgentSidebarRailContribution, TOGGLE_AGENT_SIDEBAR_RAIL_COMMAND_ID, toggleAgentSidebarRail } from './agentSidebarRail.js';
+import { AgentSidebarRailContribution, TOGGLE_AGENT_SIDEBAR_ICONS_COMMAND_ID, TOGGLE_AGENT_SIDEBAR_RAIL_COMMAND_ID, toggleAgentSidebarIcons, toggleAgentSidebarRail } from './agentSidebarRail.js';
 import './agentProjectIconService.js';
 
 Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).registerConfiguration({
@@ -129,6 +130,8 @@ registerAction2(class ToggleAgentSidebarRailAction extends Action2 {
 		toggleAgentSidebarRail();
 	}
 });
+
+CommandsRegistry.registerCommand({ id: TOGGLE_AGENT_SIDEBAR_ICONS_COMMAND_ID, handler: () => toggleAgentSidebarIcons(), visibility: 'internal' });
 
 registerAction2(class ToggleAgentCompactListAction extends Action2 {
 	constructor() {

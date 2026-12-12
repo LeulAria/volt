@@ -21,6 +21,10 @@ import {
 	AgentHomeStatusFilter,
 	defaultAgentHomeViewState,
 	groupingLabel,
+	AGENT_HOME_SUB_GROUPINGS,
+	effectiveSubGrouping,
+	subGroupingLabel,
+	withGrouping,
 	IAgentHomeViewState,
 	isArchivedFilterActive,
 	isEnvironmentFilterActive,
@@ -45,7 +49,7 @@ export interface IAgentHomeFilterMenuHost {
 	newGroup?(): void;
 }
 
-type FlyoutKind = 'grouping' | 'ordering' | 'show' | 'status' | 'pr' | 'environment' | 'source';
+type FlyoutKind = 'grouping' | 'thenBy' | 'ordering' | 'show' | 'status' | 'pr' | 'environment' | 'source';
 
 /**
  * Filter / sort popover for the agent home sidebar. Matches the Cursor-style
@@ -220,6 +224,7 @@ function showAgentHomeFilterSheet(anchor: HTMLElement, host: IAgentHomeFilterMen
 function flyoutTitle(kind: FlyoutKind): string {
 	switch (kind) {
 		case 'grouping': return localize('voltAgent.home.filter.grouping', "Grouping");
+		case 'thenBy': return localize('voltAgent.home.filter.thenBy', "Then By");
 		case 'ordering': return localize('voltAgent.home.filter.ordering', "Ordering");
 		case 'show': return localize('voltAgent.home.filter.show', "Show");
 		case 'status': return localize('voltAgent.home.filter.status', "Status");
@@ -253,6 +258,15 @@ function buildMainMenu(
 		submenu: true,
 		flyout: 'grouping',
 		onHover: () => openFlyout('grouping'),
+		store,
+		touch,
+	});
+	appendRow(menu, {
+		label: localize('voltAgent.home.filter.thenBy', "Then By"),
+		value: subGroupingLabel(effectiveSubGrouping(view)),
+		submenu: true,
+		flyout: 'thenBy',
+		onHover: () => openFlyout('thenBy'),
 		store,
 		touch,
 	});
@@ -390,15 +404,36 @@ function renderFlyout(
 	switch (kind) {
 		case 'grouping':
 			for (const option of groupingOptions()) {
+				// Related Chats has no groups of the user's.
+				if (option.id === 'group' && !host.newGroup) {
+					continue;
+				}
 				appendCheckRow(flyout, {
 					label: option.label,
 					icon: option.icon(),
 					checked: view.grouping === option.id,
-					onClick: () => setView({ ...view, grouping: option.id }),
+					onClick: () => setView(withGrouping(view, option.id)),
 					store,
 				});
 			}
 			return;
+		case 'thenBy': {
+			const current = effectiveSubGrouping(view);
+			const icons = new Map(groupingOptions().map(option => [option.id as string, option.icon]));
+			for (const id of AGENT_HOME_SUB_GROUPINGS) {
+				if (id === view.grouping || (id === 'group' && !host.newGroup)) {
+					continue;
+				}
+				appendCheckRow(flyout, {
+					label: subGroupingLabel(id),
+					icon: icons.get(id)?.() ?? Codicon.dash,
+					checked: current === id,
+					onClick: () => setView({ ...view, subGrouping: id }),
+					store,
+				});
+			}
+			return;
+		}
 		case 'ordering':
 			append(flyout, $('.volt-agent-home-filter-heading')).textContent = localize('voltAgent.home.filter.chats', "Chats");
 			appendCheckRow(flyout, {
@@ -659,6 +694,7 @@ function toggleSet<T>(set: ReadonlySet<T>, value: T): Set<T> {
 
 function groupingOptions(): { readonly id: AgentHomeGrouping; readonly label: string; readonly icon: () => ThemeIcon | HTMLElement }[] {
 	return [
+		{ id: 'group', label: groupingLabel('group'), icon: () => Codicon.listTree },
 		{ id: 'repository', label: localize('voltAgent.home.filter.repository', "Repository"), icon: () => Codicon.folderLibrary },
 		{ id: 'workspace', label: localize('voltAgent.home.filter.workspace', "Workspace"), icon: () => createHomeFolderIcon() },
 		{ id: 'updated', label: localize('voltAgent.home.filter.updated', "Updated"), icon: () => Codicon.clock },

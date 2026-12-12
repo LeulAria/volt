@@ -30,8 +30,24 @@ const DAY_MS = 24 * HOUR_MS;
 const SNAPSHOT_TTL_MS = 20_000;
 const LIMITS_TTL_MS = 60_000;
 const CURSOR_TTL_MS = 2 * 60_000;
+/**
+ * How long a scan waits for Cursor's usage events. They come a page at a time from Cursor's site,
+ * minutes of it for a busy account; past this the snapshot goes out with what the last read had,
+ * and is made again once the read ends.
+ */
+const CURSOR_WAIT_MS = 4_000;
+const CURSOR_WAIT_FORCED_MS = 20_000;
 /** The last snapshot and limits, kept in the cache folder across restarts. */
 const SAVED_FILE = 'last-usage.json';
+/**
+ * The parsed transcripts, kept across restarts: without it the first scan after every launch reads
+ * every transcript again (gigabytes on a busy machine, and a minute of the Usage page loading).
+ */
+const TRANSCRIPTS_FILE = 'transcripts.json';
+const TRANSCRIPTS_VERSION = 1;
+/** Written after a scan that parsed this many files, or this long after the last write. */
+const TRANSCRIPTS_SAVE_FILES = 20;
+const TRANSCRIPTS_SAVE_MS = 10 * 60_000;
 const SAVED_VERSION = 1;
 /** Another machine is asked at most this often unless the user refreshes. */
 const MACHINE_TTL_MS = 60_000;
@@ -477,6 +493,37 @@ export class VoltUsageService implements IVoltUsageService {
 		];
 	}
 
+	private transcriptsLoaded: Promise<void> | undefined;
+	private transcriptsSavedAt = 0;
+
+	/** Once per process: what an earlier run parsed. A file changed since is parsed again by the scan. */
+	private loadTranscripts(): Promise<void> {
+		this.transcriptsLoaded ??= fs.readFile(join(this.cacheDir, TRANSCRIPTS_FILE), 'utf8').then(text => {
+			const saved = JSON.parse(text) as { version?: number; files?: [string, ICachedTranscript][] };
+			if (saved?.version !== TRANSCRIPTS_VERSION || !Array.isArray(saved.files)) {
+				return;
+			}
+			for (const entry of saved.files) {
+				const [path, value] = Array.isArray(entry) ? entry : [];
+				if (typeof path === 'string' && value && Array.isArray(value.records) && typeof value.mtimeMs === 'number' && typeof value.size === 'number' && !this.transcripts.has(path)) {
+					this.transcripts.set(path, value);
+				}
+			}
+			this.transcriptsSavedAt = Date.now();
+		}).catch(() => undefined);
+		return this.transcriptsLoaded;
+	}
+
+	private saveTranscripts(): void {
+		this.transcriptsSavedAt = Date.now();
+		const file = join(this.cacheDir, TRANSCRIPTS_FILE);
+		const partial = `${file}.${process.pid}.tmp`;
+		void fs.mkdir(this.cacheDir, { recursive: true })
+			.then(() => fs.writeFile(partial, JSON.stringify({ version: TRANSCRIPTS_VERSION, files: [...this.transcripts] })))
+			.then(() => fs.rename(partial, file))
+			.catch(error => this.logService.trace('[volt-usage] could not save the parsed transcripts', error));
+	}
+
 	private async build(force: boolean): Promise<IVoltUsageSnapshot> {
 		const started = Date.now();
 		const now = Date.now();
@@ -490,6 +537,7 @@ export class VoltUsageService implements IVoltUsageService {
 		for (const { root, provider } of this.transcriptRoots(env)) {
 			await listTranscripts(root, provider, sinceMs, files);
 		}
+		await this.loadTranscripts();
 		const live = new Set(files.map(file => file.path));
 		for (const path of this.transcripts.keys()) {
 			if (!live.has(path)) {
@@ -510,6 +558,9 @@ export class VoltUsageService implements IVoltUsageService {
 				this.logService.trace('[volt-usage] could not read transcript', file.path, error);
 			}
 			await yieldToLoop();
+		}
+		if (parsedFiles >= TRANSCRIPTS_SAVE_FILES || (parsedFiles > 0 && Date.now() - this.transcriptsSavedAt > TRANSCRIPTS_SAVE_MS)) {
+			this.saveTranscripts();
 		}
 
 		const buckets = new Map<string, IMutableBucket>();
@@ -603,7 +654,13 @@ export class VoltUsageService implements IVoltUsageService {
 		this.codexSample = codexSample;
 
 		const notes: IVoltUsageNote[] = [];
-		const cursor = await cursorPromise;
+		let cursorRead = false;
+		void cursorPromise.then(() => cursorRead = true, () => cursorRead = true);
+		const cursor = await Promise.race([
+			cursorPromise,
+			new Promise<ICursorUsage | undefined>(resolve => setTimeout(() => resolve(this.cursor?.value), force ? CURSOR_WAIT_FORCED_MS : CURSOR_WAIT_MS)),
+		]);
+		const cursorLate = !cursorRead;
 		for (const item of cursor?.records ?? []) {
 			add(item);
 		}
@@ -624,8 +681,17 @@ export class VoltUsageService implements IVoltUsageService {
 			notes,
 			pricingSource: this.pricing.description,
 		};
-		this.logService.info(`[volt-usage] ${files.length} transcripts (${parsedFiles} parsed), ${out.length} buckets in ${Date.now() - started}ms`);
+		this.logService.info(`[volt-usage] ${files.length} transcripts (${parsedFiles} parsed), ${out.length} buckets in ${Date.now() - started}ms${cursorLate ? ', Cursor still reading' : ''}`);
 		this.save();
+		if (cursorLate) {
+			// Cursor's numbers arrive later: this snapshot is stale from then on, so the next read builds one with them.
+			const built = this.snapshot;
+			void cursorPromise.finally(() => {
+				if (this.snapshot === built) {
+					this.snapshot = { ...built, generatedAt: 0 };
+				}
+			});
+		}
 		return this.snapshot;
 	}
 
@@ -633,15 +699,21 @@ export class VoltUsageService implements IVoltUsageService {
 		if (!force && this.cursor && Date.now() - this.cursor.at < CURSOR_TTL_MS) {
 			return this.cursor.value;
 		}
-		try {
-			const value = await readCursorUsage(this.home, sinceMs);
-			this.cursor = { at: Date.now(), value };
-			return value;
-		} catch (error) {
-			this.logService.warn('[volt-usage] cursor usage failed', error);
-			return this.cursor?.value;
-		}
+		// One read at a time: scans that start while it runs share it.
+		this.cursorReading ??= (async () => {
+			try {
+				const value = await readCursorUsage(this.home, sinceMs);
+				this.cursor = { at: Date.now(), value };
+				return value;
+			} catch (error) {
+				this.logService.warn('[volt-usage] cursor usage failed', error);
+				return this.cursor?.value;
+			}
+		})().finally(() => this.cursorReading = undefined);
+		return this.cursorReading;
 	}
+
+	private cursorReading: Promise<ICursorUsage | undefined> | undefined;
 
 	//#endregion
 }

@@ -234,10 +234,34 @@ export class AgentUsagePage extends Disposable {
 			this.handles = undefined;
 		}));
 		sync();
+		this.showSaved();
 		void this.loadExtras();
 		if (this.accounts) {
 			this.visibleStore.add(this.accounts.onDidChangeClaudeAccounts(() => void this.loadAccounts(false)));
 			void this.loadAccounts(true);
+		}
+	}
+
+	/**
+	 * Opens on the numbers the last scan left (they survive a restart) while the fresh ones are read:
+	 * a scan reads every transcript changed since, and the page showed a skeleton for all of it.
+	 */
+	private showSaved(): void {
+		if (!this.snapshot) {
+			void this.usageService.peekUsage().then(saved => {
+				if (saved && !this.snapshot && this.visible) {
+					this.snapshot = saved;
+					this.render();
+				}
+			}).catch(() => undefined);
+		}
+		if (!this.limits) {
+			void this.usageService.peekLimits().then(saved => {
+				if (saved && !this.limits && this.visible) {
+					this.limits = saved;
+					this.render();
+				}
+			}).catch(() => undefined);
 		}
 	}
 

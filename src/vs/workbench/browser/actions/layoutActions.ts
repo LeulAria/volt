@@ -330,21 +330,36 @@ export class ToggleSidebarVisibilityAction extends Action2 {
 			const showing = isAgentSidebarShowing(layoutService);
 			// A drawer opens and closes for now; it leaves the saved choice for the column alone.
 			const drawer = isAgentDrawerMode(layoutService);
-			if (showing) {
-				if (!drawer) {
-					storeAgentLeftSidebarHidden(storageService, true);
+			const configurationService = accessor.get(IConfigurationService);
+			const paneCompositeService = accessor.get(IPaneCompositePartService);
+			const toggle = () => {
+				if (showing) {
+					if (!drawer) {
+						storeAgentLeftSidebarHidden(storageService, true);
+					}
+					layoutService.setPartHidden(true, Parts.AUXILIARYBAR_PART);
+					applyAgentStatusbarShift(layoutService.mainContainer, 0, layoutService.getSize(Parts.TITLEBAR_PART).height);
+				} else {
+					if (!drawer) {
+						storeAgentLeftSidebarHidden(storageService, false);
+					}
+					void openAgentSidebar(configurationService, layoutService, paneCompositeService);
 				}
-				layoutService.setPartHidden(true, Parts.AUXILIARYBAR_PART);
-				applyAgentStatusbarShift(layoutService.mainContainer, 0, layoutService.getSize(Parts.TITLEBAR_PART).height);
-			} else {
-				if (!drawer) {
-					storeAgentLeftSidebarHidden(storageService, false);
-				}
-				void openAgentSidebar(accessor.get(IConfigurationService), layoutService, accessor.get(IPaneCompositePartService));
+				alert(showing
+					? localize('sidebarHidden', "Primary Side Bar hidden")
+					: localize('sidebarVisible', "Primary Side Bar shown"));
+			};
+			// With the list's icon column shown, hiding the list keeps the icons: it folds to them, and
+			// opens out again from them (volt.agent.toggleSidebarIcons says whether it did either).
+			if (!drawer && layoutService.isVisible(Parts.AUXILIARYBAR_PART)) {
+				void accessor.get(ICommandService).executeCommand<boolean>('volt.agent.toggleSidebarIcons').then(done => {
+					if (!done) {
+						toggle();
+					}
+				}, () => toggle());
+				return;
 			}
-			alert(showing
-				? localize('sidebarHidden', "Primary Side Bar hidden")
-				: localize('sidebarVisible', "Primary Side Bar shown"));
+			toggle();
 			return;
 		}
 

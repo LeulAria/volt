@@ -37,6 +37,15 @@ import { showProjectIconPicker } from './agentProjectIconPicker.js';
 import { collectSidebarProjects, IAgentSidebarProject } from './agentSidebarProjects.js';
 
 export const TOGGLE_AGENT_SIDEBAR_RAIL_COMMAND_ID = 'volt.agent.toggleSidebarRail';
+/**
+ * Hiding the list with its icon column shown (Cmd+B, the title bar's toggle) folds it to that column
+ * instead: the icons stay. Resolves false when there is nothing of that to do (no icon column, or the
+ * project rail is on), and the caller hides the list as before.
+ */
+export const TOGGLE_AGENT_SIDEBAR_ICONS_COMMAND_ID = 'volt.agent.toggleSidebarIcons';
+/** On the window while the list is folded to its icon column. */
+export const AGENT_SIDEBAR_ICONS_CLASS = 'volt-agent-sidebar-icons-mode';
+const ICONS_KEY = 'volt.agent.sidebar.iconsOnly';
 
 /** Width the full list comes back at; kept apart from the layout's own size, which the rail overwrites. */
 const LIST_WIDTH_KEY = 'volt.agent.sidebar.listWidth';
@@ -48,6 +57,12 @@ const railEmitter = new Emitter<boolean>();
 export const onDidChangeAgentSidebarRail = railEmitter.event;
 
 let railToggle: ((on?: boolean) => void) | undefined;
+let iconsToggle: (() => boolean) | undefined;
+
+/** See {@link TOGGLE_AGENT_SIDEBAR_ICONS_COMMAND_ID}. */
+export function toggleAgentSidebarIcons(): boolean {
+	return iconsToggle?.() ?? false;
+}
 
 /** Turns the rail on, off, or over; a no-op until the agent layout is up. */
 export function toggleAgentSidebarRail(on?: boolean): void {
@@ -68,6 +83,8 @@ export class AgentSidebarRailContribution extends Disposable implements IWorkben
 	private readonly projectStore = this._register(new DisposableStore());
 	private readonly renderFrame = this._register(new MutableDisposable());
 	private on: boolean;
+	/** The rail is the list's own icon column (Cmd+B), not the project rail. */
+	private icons: boolean;
 	/** The footer button that folds the list into the rail, and opens it out again. */
 	private readonly collapseButton: HTMLButtonElement;
 	private readonly footerResize: ResizeObserver;
@@ -89,6 +106,7 @@ export class AgentSidebarRailContribution extends Disposable implements IWorkben
 	) {
 		super();
 		this.on = this.storageService.getBoolean(AGENT_SIDEBAR_RAIL_KEY, StorageScope.PROFILE, false);
+		this.icons = this.on && this.storageService.getBoolean(ICONS_KEY, StorageScope.PROFILE, false);
 
 		this.rail = $('.volt-agent-sidebar-rail');
 		this.rail.setAttribute('role', 'toolbar');
@@ -112,13 +130,22 @@ export class AgentSidebarRailContribution extends Disposable implements IWorkben
 			e.preventDefault();
 			e.stopPropagation();
 			this.collapseButton.blur();
+			if (this.icons) {
+				this.toggleIcons();
+				return;
+			}
 			this.setRail(!this.on);
 		}));
 		this.footerResize = new ResizeObserver(() => this.measureFooter());
 		this._register({ dispose: () => this.footerResize.disconnect() });
 
-		railToggle = on => this.setRail(on ?? !this.on);
+		railToggle = on => {
+			this.setIcons(false);
+			this.setRail(on ?? !this.on);
+		};
 		this._register({ dispose: () => railToggle = undefined });
+		iconsToggle = () => this.toggleIcons();
+		this._register({ dispose: () => iconsToggle = undefined });
 
 		// The list (and its footer) is built after this runs, and again on a workspace switch.
 		void this.layoutService.whenRestored.then(() => this.mount());
@@ -138,6 +165,28 @@ export class AgentSidebarRailContribution extends Disposable implements IWorkben
 
 	private get agentLayout(): boolean {
 		return getLayoutMode(this.layoutService) === 'agent';
+	}
+
+	private setIcons(icons: boolean): void {
+		this.icons = icons;
+		this.storageService.store(ICONS_KEY, icons, StorageScope.PROFILE, StorageTarget.USER);
+	}
+
+	private toggleIcons(): boolean {
+		const part = this.layoutService.getContainer(mainWindow, Parts.AUXILIARYBAR_PART);
+		if (!this.agentLayout || !part?.querySelector('.volt-agent-home.has-activity-bar')) {
+			return false;
+		}
+		if (this.on && !this.icons) {
+			// The project rail is its own fold; hiding from there hides.
+			return false;
+		}
+		const fold = !this.on;
+		this.setIcons(fold);
+		// The class goes on before the width changes, so the project rail never flashes.
+		this.layoutService.mainContainer.classList.toggle(AGENT_SIDEBAR_ICONS_CLASS, fold);
+		this.setRail(fold);
+		return true;
 	}
 
 	private setRail(on: boolean): void {
@@ -167,6 +216,7 @@ export class AgentSidebarRailContribution extends Disposable implements IWorkben
 		const rail = this.on && this.agentLayout;
 		const changed = root.classList.contains(AGENT_SIDEBAR_RAIL_CLASS) !== rail;
 		root.classList.toggle(AGENT_SIDEBAR_RAIL_CLASS, rail);
+		root.classList.toggle(AGENT_SIDEBAR_ICONS_CLASS, rail && this.icons);
 		this.syncToggle(rail);
 		this.mount();
 		if (rail) {
@@ -187,8 +237,15 @@ export class AgentSidebarRailContribution extends Disposable implements IWorkben
 		const footer = part?.querySelector('.volt-agent-home-footer');
 		// Only the rail shows the toggle (as Expand Sidebar); the expanded list's footer slot
 		// belongs to the update button instead.
+		// Folded to the list's icon column, Expand sits in that column, above its last icon.
+		const column = this.icons ? part?.querySelector('.volt-agent-activity-bar-bottom') : undefined;
+		this.collapseButton.classList.toggle('volt-agent-activity-item', !!column);
 		if (!(this.on && this.agentLayout)) {
 			this.collapseButton.remove();
+		} else if (this.icons) {
+			if (isHTMLElement(column) && this.collapseButton.parentElement !== column) {
+				column.insertBefore(this.collapseButton, column.firstChild);
+			}
 		} else if (isHTMLElement(footer) && this.collapseButton.parentElement !== footer) {
 			footer.appendChild(this.collapseButton);
 		}

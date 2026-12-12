@@ -8,7 +8,11 @@ import { localize } from '../../../../../nls.js';
 import { IAgentSessionMeta } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import type { IAgentHomeFolder } from './agentHomeModel.js';
 
-export type AgentHomeGrouping = 'repository' | 'workspace' | 'updated' | 'status' | 'environment';
+/** `group`: the groups the user made, each with its chats, then the chats in none. */
+export type AgentHomeGrouping = 'group' | 'repository' | 'workspace' | 'updated' | 'status' | 'environment';
+/** The second level, inside each group of the first: none, or one of the groupings that list chats under fixed headers. */
+export type AgentHomeSubGrouping = 'none' | 'group' | 'updated' | 'status' | 'environment';
+export const AGENT_HOME_SUB_GROUPINGS: readonly AgentHomeSubGrouping[] = ['none', 'group', 'status', 'updated', 'environment'];
 /** `manual`: the order chats were dragged into (see {@link placeChatInOrder}). */
 export type AgentHomeChatOrder = 'updated' | 'status' | 'manual';
 export type AgentHomeGroupOrder = 'updated' | 'manual';
@@ -21,6 +25,8 @@ export type AgentHomeArchivedFilter = 'hide' | 'show';
 
 export interface IAgentHomeViewState {
 	readonly grouping: AgentHomeGrouping;
+	/** "Then by": how the chats inside each group are split again. The same as `grouping` counts as none. */
+	readonly subGrouping: AgentHomeSubGrouping;
 	readonly chatOrder: AgentHomeChatOrder;
 	readonly groupOrder: AgentHomeGroupOrder;
 	readonly show: ReadonlySet<AgentHomeShowField>;
@@ -33,6 +39,7 @@ export interface IAgentHomeViewState {
 
 export interface IAgentHomeViewStateJson {
 	readonly grouping: AgentHomeGrouping;
+	readonly subGrouping?: AgentHomeSubGrouping;
 	readonly chatOrder: AgentHomeChatOrder;
 	readonly groupOrder: AgentHomeGroupOrder;
 	readonly show: readonly AgentHomeShowField[];
@@ -58,6 +65,7 @@ export const DEFAULT_AGENT_HOME_SOURCE: readonly AgentHomeSourceFilter[] = ['fol
 export function defaultAgentHomeViewState(): IAgentHomeViewState {
 	return {
 		grouping: 'status',
+		subGrouping: 'none',
 		chatOrder: 'updated',
 		groupOrder: 'manual',
 		show: new Set(DEFAULT_AGENT_HOME_SHOW),
@@ -72,6 +80,7 @@ export function defaultAgentHomeViewState(): IAgentHomeViewState {
 export function serializeAgentHomeViewState(state: IAgentHomeViewState): IAgentHomeViewStateJson {
 	return {
 		grouping: state.grouping,
+		subGrouping: state.subGrouping,
 		chatOrder: state.chatOrder,
 		groupOrder: state.groupOrder,
 		show: [...state.show],
@@ -92,6 +101,7 @@ export function reviveAgentHomeViewState(raw: unknown): IAgentHomeViewState {
 	const value = raw as Partial<IAgentHomeViewStateJson>;
 	return {
 		grouping: isGrouping(value.grouping) ? value.grouping : defaults.grouping,
+		subGrouping: isSubGrouping(value.subGrouping) ? value.subGrouping : defaults.subGrouping,
 		chatOrder: isChatOrder(value.chatOrder) ? value.chatOrder : defaults.chatOrder,
 		groupOrder: isGroupOrder(value.groupOrder) ? value.groupOrder : defaults.groupOrder,
 		show: reviveShow(value),
@@ -103,8 +113,25 @@ export function reviveAgentHomeViewState(raw: unknown): IAgentHomeViewState {
 	};
 }
 
+/** The second level in effect: none when it repeats the first. */
+export function effectiveSubGrouping(state: Pick<IAgentHomeViewState, 'grouping' | 'subGrouping'>): AgentHomeSubGrouping {
+	return state.subGrouping === state.grouping ? 'none' : state.subGrouping;
+}
+
+/** `grouping` as the first level; a second level that would repeat it becomes the level it replaced, when that can be one. */
+export function withGrouping(state: IAgentHomeViewState, grouping: AgentHomeGrouping): IAgentHomeViewState {
+	const previous = state.grouping;
+	const subGrouping = state.subGrouping === grouping ? (isSubGrouping(previous) ? previous : 'none') : state.subGrouping;
+	return { ...state, grouping, subGrouping };
+}
+
+export function subGroupingLabel(grouping: AgentHomeSubGrouping): string {
+	return grouping === 'none' ? localize('voltAgent.home.filter.thenByNone', "None") : groupingLabel(grouping);
+}
+
 export function groupingLabel(grouping: AgentHomeGrouping): string {
 	switch (grouping) {
+		case 'group': return localize('voltAgent.home.filter.group', "Group");
 		case 'repository': return 'Repository';
 		case 'workspace': return 'Workspace';
 		case 'updated': return 'Updated';
@@ -149,7 +176,7 @@ export type AgentHomeSessionStatus = Exclude<AgentHomeStatusFilter, 'unread'>;
 
 /** Groupings that list agent tabs directly under fixed headers instead of under their project. */
 export function isFlatGrouping(grouping: AgentHomeGrouping): boolean {
-	return grouping === 'updated' || grouping === 'status' || grouping === 'environment';
+	return grouping === 'group' || grouping === 'updated' || grouping === 'status' || grouping === 'environment';
 }
 
 /**
@@ -418,7 +445,11 @@ function reviveSet<T>(raw: readonly T[] | undefined, guard: (value: unknown) => 
 }
 
 function isGrouping(value: unknown): value is AgentHomeGrouping {
-	return value === 'repository' || value === 'workspace' || value === 'updated' || value === 'status' || value === 'environment';
+	return value === 'group' || value === 'repository' || value === 'workspace' || value === 'updated' || value === 'status' || value === 'environment';
+}
+
+function isSubGrouping(value: unknown): value is AgentHomeSubGrouping {
+	return value === 'none' || value === 'group' || value === 'updated' || value === 'status' || value === 'environment';
 }
 
 function isChatOrder(value: unknown): value is AgentHomeChatOrder {

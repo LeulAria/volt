@@ -22,7 +22,7 @@ import { ITextEditorService } from '../../../../services/textfile/common/textEdi
 import { IPaneCompositePartService } from '../../../../services/panecomposite/browser/panecomposite.js';
 import { IAutomation, IAutomationService } from '../../../../services/voltRuntime/common/automations/automations.js';
 import { createBrandIcon } from '../../../../services/voltRuntime/browser/providers/providerBrands.js';
-import { OPEN_AGENT_USAGE_PAGE_COMMAND_ID } from '../../../voltUsage/common/voltUsage.js';
+import { OPEN_AGENT_USAGE_COMMAND_ID } from '../../../voltUsage/common/voltUsage.js';
 import { usageNav, UsageNavView, usageNavViewKey } from '../../../voltUsage/common/voltUsageNav.js';
 import { NEW_AUTOMATION_COMMAND_ID, OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
@@ -355,7 +355,7 @@ export class AgentHomeSections extends Disposable {
 		store.add(list.onDidOpen(e => {
 			if (e.element) {
 				usageNav.show(e.element);
-				void this.commandService.executeCommand(OPEN_AGENT_USAGE_PAGE_COMMAND_ID);
+				void this.commandService.executeCommand(OPEN_AGENT_USAGE_COMMAND_ID);
 			}
 		}));
 		refresh();

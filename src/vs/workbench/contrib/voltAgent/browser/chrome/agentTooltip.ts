@@ -153,6 +153,31 @@ export class AgentTooltip extends Disposable {
 		}));
 	}
 
+	/** The last place a sliding tooltip was shown at, and its animation while it runs. */
+	private slideTop: number | undefined;
+	private slideMotion: Animation | undefined;
+
+	/**
+	 * A sliding tooltip's entrance: out from the icon, left to right, or, when one was up a moment
+	 * ago, a glide from where that one was. Nothing moves with motion turned off.
+	 */
+	private playSlide(slide: boolean, following: boolean, top: number): void {
+		this.slideMotion?.cancel();
+		this.slideMotion = undefined;
+		const from = this.slideTop;
+		this.slideTop = slide ? top : undefined;
+		if (!slide || !this.domNode.ownerDocument.querySelector('.monaco-workbench.enable-motion') || typeof this.domNode.animate !== 'function') {
+			return;
+		}
+		const start: Keyframe = following && from !== undefined
+			? { transform: `translateY(${from - top}px)` }
+			: { opacity: 0, transform: 'translateX(-10px) scale(0.96)' };
+		if (following && from === top) {
+			return;
+		}
+		this.slideMotion = this.domNode.animate([start, { opacity: 1, transform: 'none' }], { duration: following ? 160 : 200, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
+	}
+
 	private cancelScheduledHide(): void {
 		if (this.hideHandle !== undefined) {
 			this.hideWindow?.clearTimeout(this.hideHandle);
@@ -173,10 +198,15 @@ export class AgentTooltip extends Disposable {
 			this.hide();
 			return;
 		}
+		// A tooltip of an icon column (the anchor or a parent asks with data-volt-tooltip-motion="slide"):
+		// it slides in from the icon, and follows the pointer from icon to icon instead of blinking.
+		const slide = !!anchor.closest(`[${TOOLTIP_MOTION_ATTR}="slide"]`);
+		const following = slide && this.slideTop !== undefined && (!this.domNode.classList.contains('hidden') || Date.now() - this.hiddenAt < 320);
 		this.anchor = anchor;
 		this.shownOptions = options ?? {};
 		this.rendered.clear();
 		this.domNode.replaceChildren();
+		this.domNode.classList.toggle('rail', slide);
 		this.domNode.classList.toggle('pill', options?.variant === 'pill');
 		this.domNode.classList.toggle('files', options?.variant === 'files');
 		this.domNode.classList.toggle('card', options?.variant === 'card');
@@ -254,8 +284,10 @@ export class AgentTooltip extends Disposable {
 			const top = Math.max(8, Math.min(rect.top + (rect.height - height) / 2, win.innerHeight - height - 8));
 			this.domNode.style.left = `${left}px`;
 			this.domNode.style.top = `${top}px`;
+			this.playSlide(slide, following, top);
 			return;
 		}
+		this.playSlide(false, false, 0);
 		let left = options?.variant === 'pill'
 			? rect.left + rect.width / 2 - width / 2
 			: rect.left;
@@ -459,6 +491,8 @@ const TOOLTIP_KB_ATTR = 'data-volt-tooltip-kb';
 const TOOLTIP_EXTRA_ATTR = 'data-volt-tooltip-extra';
 const TOOLTIP_EXTRA_KB_ATTR = 'data-volt-tooltip-extra-kb';
 const TOOLTIP_PLACEMENT_ATTR = 'data-volt-tooltip-placement';
+/** `slide` on an anchor or a parent of it (an icon column): its tooltips slide in and follow the pointer. */
+const TOOLTIP_MOTION_ATTR = 'data-volt-tooltip-motion';
 const TOOLTIP_VARIANT_ATTR = 'data-volt-tooltip-variant';
 const TOOLTIP_TRUNCATED_ATTR = 'data-volt-tooltip-truncated';
 
