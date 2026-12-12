@@ -3111,3 +3111,14 @@ html.volt-layout-agent-window body {
 .volt-agent-home.has-activity-bar > .volt-agent-home-footer.usage-open .volt-agent-home-back {
 	display: none;
 }
+
+/* The lit icon is a filled rounded square, like Linear: no bar on the edge. */
+.volt-agent-activity-item.active::before {
+	display: none;
+}
+
+.volt-agent-activity-item.active {
+	color: var(--vscode-foreground);
+	background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+	border-radius: 8px;
+}
