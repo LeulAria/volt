@@ -21,11 +21,8 @@ import { AgentUsageEditor, AgentUsageEditorInput, AgentUsageEditorInputSerialize
 import { AgentUsageHoverCard } from './agentUsageHoverCard.js';
 import { AgentUsagePage } from './agentUsagePage.js';
 
-/** Volt Settings, which hosts the Usage page (core's command, run by id). */
-const OPEN_VOLT_SETTINGS_COMMAND_ID = 'workbench.action.openVoltSettings';
-
 /**
- * The Usage feature (the `volt.usage` built-in extension): the Usage page of Volt Settings, the
+ * The Usage feature (the `volt.usage` built-in extension): the Usage page, the
  * limits card on the Usage buttons, the side toolbar's Usage section, the old Usage tab and the
  * command that opens the page. Loaded on first use; all of it goes when the extension is disabled.
  */
@@ -75,11 +72,8 @@ export const usageModule: IVoltFeatureModule = {
 			}
 
 			override async run(accessor: ServicesAccessor): Promise<void> {
-				// Usage is a page of Volt Settings; it opens on its last page, so jump to Usage.
-				const editorService = accessor.get(IEditorService);
-				await accessor.get(ICommandService).executeCommand(OPEN_VOLT_SETTINGS_COMMAND_ID);
-				const pane = editorService.activeEditorPane as unknown as { showSection?: (id: string) => void } | undefined;
-				pane?.showSection?.(USAGE_SECTION_ID);
+				// Usage is its own page, no longer a page of Volt Settings.
+				await accessor.get(ICommandService).executeCommand(OPEN_AGENT_USAGE_PAGE_COMMAND_ID);
 			}
 		}));
 	},

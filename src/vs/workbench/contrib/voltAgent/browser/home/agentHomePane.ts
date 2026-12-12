@@ -12,6 +12,7 @@ import { Checkbox } from '../../../../../base/browser/ui/toggle/toggle.js';
 import { IDragAndDropData } from '../../../../../base/browser/dnd.js';
 import { IIdentityProvider, IListVirtualDelegate, ListDragOverEffectPosition, ListDragOverEffectType } from '../../../../../base/browser/ui/list/list.js';
 import { AgentHomeSection, AgentHomeSections } from './agentHomeSections.js';
+import { AGENT_SIDEBAR_RAIL_EVENT } from '../../../../browser/parts/titlebar/layoutModeStartup.js';
 import { IListAccessibilityProvider } from '../../../../../base/browser/ui/list/listWidget.js';
 import { ListViewTargetSector } from '../../../../../base/browser/ui/list/listView.js';
 import { Pane, PaneView } from '../../../../../base/browser/ui/splitview/paneview.js';
@@ -151,6 +152,8 @@ import { AGENT_HOME_WORKING_SECTION_SETTING } from '../../common/agentHomeSettin
 import { lifecycleUndoLabel } from '../../common/agentLifecycleUndo.js';
 import { AGENT_LIFECYCLE_UNDO_COMMAND_ID, IAgentThreadLifecycleService } from './agentThreadLifecycle.js';
 
+/** The sidebar's width while it shows Pull Requests (their search, filter and toolbar in one row). */
+const PULL_REQUESTS_SIDEBAR_WIDTH = 400;
 const ROW_HEIGHT = 28;
 /** An agent tab with a second line (branch, pull request, model). 6 + 16 + 2 + 14 + 6. */
 const TWO_LINE_ROW_HEIGHT = 48;
@@ -1334,6 +1337,8 @@ export class AgentHomePane extends Disposable {
 	private readonly slotStore = this._register(new DisposableStore());
 	private readonly treeContainer: HTMLElement;
 	private sections: AgentHomeSections | undefined;
+	/** The sidebar's width before Pull Requests widened it. */
+	private widthBeforeSection: number | undefined;
 	/** The groups, as Source Control's views: folded headers stack, open groups share the height. */
 	private readonly paneView: PaneView;
 	private readonly spacer: AgentHomeSpacerPane;
@@ -1520,7 +1525,10 @@ export class AgentHomePane extends Disposable {
 		// Pull Requests and Automations take the chats' place when their icon is picked (agentHomeSections.ts).
 		if (!this.scoped) {
 			this.sections = this._register(this.instantiationService.createInstance(AgentHomeSections, this.element));
-			this._register(this.sections.onDidChange(section => this.element.classList.toggle('in-section', section !== 'chats')));
+			this._register(this.sections.onDidChange(section => {
+				this.element.classList.toggle('in-section', section !== 'chats');
+				this.fitSidebarToSection(section);
+			}));
 		}
 		// Leaving the list ends the cards' quick mode: back in it, the first row waits again. Crossing to
 		// the card itself (to scroll its last message) is not leaving.
@@ -2178,7 +2186,7 @@ export class AgentHomePane extends Disposable {
 			}
 			case 'volt.pullRequestsPage': return this.sectionItem(footer('pullRequests'), 'pullRequests');
 			case 'volt.automations': return this.sectionItem(footer('automations'), 'automations');
-			case 'volt.customize': return footer('customize');
+			case 'volt.customize': return this.sectionItem(footer('customize'), 'customize');
 			case 'volt.explorer': return filesView('explorer');
 			case 'volt.search': return filesView('search');
 			case 'volt.sourceControl': return filesView('scm');
@@ -2193,7 +2201,7 @@ export class AgentHomePane extends Disposable {
 	 * A footer action that also swaps the chats for its section's list, like Linear's sidebar; picking
 	 * it again brings the chats back. The page itself still opens beside it.
 	 */
-	private sectionItem<T extends { wire(button: HTMLButtonElement, store: DisposableStore): void }>(item: T, section: 'pullRequests' | 'automations'): T {
+	private sectionItem<T extends { wire(button: HTMLButtonElement, store: DisposableStore): void }>(item: T, section: 'pullRequests' | 'automations' | 'customize'): T {
 		const sections = this.sections;
 		if (!sections) {
 			return item;
@@ -2206,6 +2214,28 @@ export class AgentHomePane extends Disposable {
 				this.syncSectionButton(button, store, sections, section);
 			},
 		};
+	}
+
+	/**
+	 * Pull Requests needs room for its search and filters: the sidebar widens to fit while it shows
+	 * and goes back to the width it had after.
+	 */
+	private fitSidebarToSection(section: AgentHomeSection): void {
+		const resize = (width: number) => this.layoutService.mainContainer.dispatchEvent(new CustomEvent(AGENT_SIDEBAR_RAIL_EVENT, { detail: { width } }));
+		const part = this.element.closest<HTMLElement>('.part');
+		if (section === 'pullRequests') {
+			const width = part?.offsetWidth ?? 0;
+			if (width && width < PULL_REQUESTS_SIDEBAR_WIDTH) {
+				this.widthBeforeSection = width;
+				resize(PULL_REQUESTS_SIDEBAR_WIDTH);
+			}
+		} else if (this.widthBeforeSection !== undefined) {
+			// Only when the user left it alone: a width they dragged to stays.
+			if (part?.offsetWidth === PULL_REQUESTS_SIDEBAR_WIDTH) {
+				resize(this.widthBeforeSection);
+			}
+			this.widthBeforeSection = undefined;
+		}
 	}
 
 	/** Lights an activity bar button while the sidebar shows its section. */

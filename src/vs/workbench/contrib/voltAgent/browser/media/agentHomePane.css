@@ -3122,3 +3122,25 @@ html.volt-layout-agent-window body {
 	background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
 	border-radius: 8px;
 }
+
+/* Section rows with a leading icon (Usage's models, installed skills and plugins). */
+.volt-agent-home-section-row > .icon {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-home-section-row > .icon > .codicon,
+.volt-agent-home-section-row > .icon > svg {
+	width: 14px;
+	height: 14px;
+	font-size: 14px;
+}
+
+.volt-agent-home-section-row > .icon:empty {
+	display: none;
+}

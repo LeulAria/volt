@@ -139,10 +139,8 @@ const VIEWS: readonly { readonly id: AgentFilesSidebarView; readonly container?:
 	{
 		// VIEWLET_ID in extensions/common/extensions.ts.
 		id: 'extensions', container: 'workbench.view.extensions', label: localize('voltAgent.filesSidebar.extensions', "Extensions"), tab: false, icon: [
-			['rect', { x: 3, y: 11, width: 5, height: 5 }],
-			['rect', { x: 8, y: 11, width: 5, height: 5 }],
-			['rect', { x: 3, y: 16, width: 5, height: 5 }],
-			['rect', { x: 14, y: 3, width: 6, height: 6, transform: 'rotate(15 17 6)' }],
+			['rect', { x: 14, y: 3, width: 7, height: 7, rx: 1 }],
+			['path', { d: 'M10 21V8a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H3' }],
 		]
 	},
 ];

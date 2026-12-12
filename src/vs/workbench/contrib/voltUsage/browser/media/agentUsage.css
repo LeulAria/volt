@@ -2304,3 +2304,15 @@
 	justify-content: flex-end;
 	gap: 6px;
 }
+
+/* One model's figures in the page itself (picked in the agent sidebar's Usage list): the model
+ * dialog's content without the card. */
+.volt-usage-model-view > .volt-usage-dialog-body {
+	overflow: visible;
+	padding: 0;
+}
+
+.volt-usage-model-view .volt-usage-shares {
+	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+	gap: 12px;
+}

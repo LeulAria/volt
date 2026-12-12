@@ -46,18 +46,6 @@ export function showUsageModelDialog(host: HTMLElement, options: IUsageModelDial
 	const store = new DisposableStore();
 	const window = getWindow(host);
 	const previousFocus = window.document.activeElement as HTMLElement | null;
-	const { model } = options;
-
-	// Only this model's buckets: the chart, splits and stats all derive from the same narrowing.
-	const narrowed: IVoltUsageSnapshot = {
-		...options.snapshot,
-		buckets: options.snapshot.buckets.filter(bucket => bucket.provider === model.provider && bucket.model === model.model),
-		activity: [],
-	};
-	const unpriced = model.cost === 0 && model.unpricedTokens > 0;
-	const metric: UsageMetric = unpriced ? 'tokens' : options.metric;
-	const summary = summarizeUsage(narrowed, options.range, metric);
-	const totals = summary.total;
 
 	const layer = append(host, $('.volt-usage-dialog-layer'));
 	store.add(toDisposable(() => layer.remove()));
@@ -90,13 +78,56 @@ export function showUsageModelDialog(host: HTMLElement, options: IUsageModelDial
 	dialog.setAttribute('aria-modal', 'true');
 	dialog.tabIndex = -1;
 
+	const dismiss = () => store.dispose();
+	const { close, name } = renderUsageModelDetail(body, options, store, dismiss);
+	dialog.setAttribute('aria-labelledby', name.id);
+	store.add(addDisposableListener(backdrop, EventType.CLICK, dismiss));
+	store.add(addDisposableListener(layer, EventType.KEY_DOWN, e => {
+		if (new StandardKeyboardEvent(e).equals(KeyCode.Escape)) {
+			e.preventDefault();
+			e.stopPropagation();
+			dismiss();
+		}
+	}));
+	store.add(toDisposable(() => previousFocus?.focus?.()));
+	window.requestAnimationFrame(() => close.focus());
+	return store;
+}
+
+/**
+ * The same model figures drawn in the page itself (no dialog): the Usage page shows this when a
+ * model is picked in the sidebar's Usage list. `close` goes back to the whole page.
+ */
+export function renderUsageModelView(parent: HTMLElement, options: IUsageModelDialogOptions, close: () => void): IDisposable {
+	const store = new DisposableStore();
+	const view = append(parent, $('.volt-usage-model-view'));
+	store.add(toDisposable(() => view.remove()));
+	renderUsageModelDetail(append(view, $('.volt-usage-dialog-body')), options, store, close);
+	return store;
+}
+
+/** The model's header, stats, trend, splits and price into `body`; shared by the dialog and the page. */
+function renderUsageModelDetail(body: HTMLElement, options: IUsageModelDialogOptions, store: DisposableStore, dismiss: () => void): { close: HTMLButtonElement; name: HTMLElement } {
+	const window = getWindow(body);
+	const { model } = options;
+
+	// Only this model's buckets: the chart, splits and stats all derive from the same narrowing.
+	const narrowed: IVoltUsageSnapshot = {
+		...options.snapshot,
+		buckets: options.snapshot.buckets.filter(bucket => bucket.provider === model.provider && bucket.model === model.model),
+		activity: [],
+	};
+	const unpriced = model.cost === 0 && model.unpricedTokens > 0;
+	const metric: UsageMetric = unpriced ? 'tokens' : options.metric;
+	const summary = summarizeUsage(narrowed, options.range, metric);
+	const totals = summary.total;
+
 	const header = append(body, $('.volt-usage-dialog-header'));
 	const title = append(header, $('.title'));
 	title.appendChild(createBrandIcon(model.provider, 20));
 	const name = append(title, $('h2'));
 	name.textContent = model.model;
 	name.id = `volt-usage-dialog-${Date.now()}`;
-	dialog.setAttribute('aria-labelledby', name.id);
 	append(header, $('.description')).textContent = unpriced
 		? options.agentLabel
 		: localize('voltUsage.dialogShare', "{0} · {1} of cost", options.agentLabel, formatShare(options.costShare, 1));
@@ -144,19 +175,8 @@ export function showUsageModelDialog(host: HTMLElement, options: IUsageModelDial
 	}
 	renderPriceEditor(body, options, store, unpriced);
 
-	const dismiss = () => store.dispose();
 	store.add(addDisposableListener(close, EventType.CLICK, dismiss));
-	store.add(addDisposableListener(backdrop, EventType.CLICK, dismiss));
-	store.add(addDisposableListener(layer, EventType.KEY_DOWN, e => {
-		if (new StandardKeyboardEvent(e).equals(KeyCode.Escape)) {
-			e.preventDefault();
-			e.stopPropagation();
-			dismiss();
-		}
-	}));
-	store.add(toDisposable(() => previousFocus?.focus?.()));
-	window.requestAnimationFrame(() => close.focus());
-	return store;
+	return { close, name };
 }
 
 const PRICE_FIELDS: { key: keyof IVoltUsageModelPrice; label: string; optional: boolean }[] = [

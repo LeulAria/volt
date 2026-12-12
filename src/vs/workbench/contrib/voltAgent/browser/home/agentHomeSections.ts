@@ -4,6 +4,8 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { $, append, getWindow } from '../../../../../base/browser/dom.js';
+import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
+import { Codicon } from '../../../../../base/common/codicons.js';
 import { Emitter, Event } from '../../../../../base/common/event.js';
 import { Disposable, DisposableStore, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { localize } from '../../../../../nls.js';
@@ -11,14 +13,21 @@ import { ICommandService } from '../../../../../platform/commands/common/command
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { WorkbenchList } from '../../../../../platform/list/browser/listService.js';
 import { IViewDescriptorService } from '../../../../common/views.js';
+import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { IPaneCompositePartService } from '../../../../services/panecomposite/browser/panecomposite.js';
 import { IAutomation, IAutomationService } from '../../../../services/voltRuntime/common/automations/automations.js';
+import { createBrandIcon } from '../../../../services/voltRuntime/browser/providers/providerBrands.js';
+import { OPEN_AGENT_USAGE_PAGE_COMMAND_ID } from '../../../voltUsage/common/voltUsage.js';
+import { usageNav, UsageNavView, usageNavViewKey } from '../../../voltUsage/common/voltUsageNav.js';
 import { OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.js';
+import { createCustomizationKindIcon } from '../chrome/agentModeIcons.js';
+import { IAgentCustomization, kindInfo } from '../customize/agentCustomize.js';
+import { IAgentCustomizeService } from '../customize/agentCustomizeService.js';
 import { AGENT_PULL_REQUESTS_CONTAINER_ID } from '../pullRequests/agentPullRequestsViewState.js';
 import { trackLentPanesCollapsed } from '../review/agentChangesEditor.js';
 
 /** What the agent sidebar shows beside its icon column: the chats, or one section's list (like Linear). */
-export type AgentHomeSection = 'chats' | 'pullRequests' | 'automations' | 'usage' | 'extensions';
+export type AgentHomeSection = 'chats' | 'pullRequests' | 'automations' | 'usage' | 'extensions' | 'customize';
 
 /** VIEWLET_ID in extensions/common/extensions.ts. */
 const EXTENSIONS_CONTAINER_ID = 'workbench.view.extensions';
@@ -26,6 +35,10 @@ const EXTENSIONS_CONTAINER_ID = 'workbench.view.extensions';
 interface IAutomationTemplate {
 	readonly name: HTMLElement;
 	readonly state: HTMLElement;
+}
+
+interface IIconRowTemplate extends IAutomationTemplate {
+	readonly icon: HTMLElement;
 }
 
 /**
@@ -52,6 +65,8 @@ export class AgentHomeSections extends Disposable {
 		@IViewDescriptorService private readonly viewDescriptorService: IViewDescriptorService,
 		@IAutomationService private readonly automations: IAutomationService,
 		@ICommandService private readonly commandService: ICommandService,
+		@IAgentCustomizeService private readonly customize: IAgentCustomizeService,
+		@IEditorService private readonly editorService: IEditorService,
 	) {
 		super();
 		this.element = append(parent, $('.volt-agent-home-section.hidden'));
@@ -94,6 +109,9 @@ export class AgentHomeSections extends Disposable {
 		} else if (section === 'automations') {
 			this.title.textContent = localize('voltAgent.home.section.automations', "Automations");
 			this.showAutomations();
+		} else if (section === 'customize') {
+			this.title.textContent = localize('voltAgent.home.section.customize', "Skills & Plugins");
+			this.showCustomize();
 		}
 		this.onDidChangeEmitter.fire(section);
 	}
@@ -160,43 +178,92 @@ export class AgentHomeSections extends Disposable {
 		this.layoutContent();
 	}
 
-	/**
-	 * The Usage page's sections (Activity, Insights, Limit Resets, Accounts, …), read from the open
-	 * Usage page; picking one scrolls the page to it.
-	 */
-	private showUsage(): void {
+	/** What is installed (skills, plugins, MCP servers, rules, …), or that nothing is; picking one opens its file. */
+	private showCustomize(): void {
 		const store = this.content.value = new DisposableStore();
-		const doc = this.element.ownerDocument;
-		const sections = () => [...doc.querySelectorAll<HTMLElement>('.volt-usage-editor .volt-usage-section')].filter(section => section.querySelector('.volt-usage-head .title'));
-		const list = store.add(this.instantiationService.createInstance(WorkbenchList<HTMLElement>, 'VoltAgentHomeUsage', append(this.body, $('.volt-agent-home-section-list')), { getHeight: () => 28, getTemplateId: () => 'usage' }, [{
-			templateId: 'usage',
-			renderTemplate: (row: HTMLElement): IAutomationTemplate => {
+		const list = store.add(this.instantiationService.createInstance(WorkbenchList<IAgentCustomization>, 'VoltAgentHomeCustomize', append(this.body, $('.volt-agent-home-section-list')), { getHeight: () => 28, getTemplateId: () => 'customization' }, [{
+			templateId: 'customization',
+			renderTemplate: (row: HTMLElement): IIconRowTemplate => {
 				row.classList.add('volt-agent-home-section-row');
-				return { name: append(row, $('span.name')), state: append(row, $('span.state')) };
+				return { icon: append(row, $('span.icon')), name: append(row, $('span.name')), state: append(row, $('span.state')) };
 			},
-			renderElement: (section: HTMLElement, _index: number, template: IAutomationTemplate) => {
-				template.name.textContent = section.querySelector('.volt-usage-head .title')?.textContent ?? '';
+			renderElement: (item: IAgentCustomization, _index: number, template: IIconRowTemplate) => {
+				template.icon.replaceChildren(createCustomizationKindIcon(item.kind));
+				template.name.textContent = item.name;
+				template.state.textContent = kindInfo(item.kind).label;
 			},
 			disposeTemplate: () => { },
 		}], {
 			accessibilityProvider: {
-				getAriaLabel: (section: HTMLElement) => section.querySelector('.volt-usage-head .title')?.textContent ?? '',
-				getWidgetAriaLabel: () => localize('voltAgent.home.section.usageAria', "Usage sections"),
+				getAriaLabel: (item: IAgentCustomization) => `${item.name}, ${kindInfo(item.kind).label}`,
+				getWidgetAriaLabel: () => localize('voltAgent.home.section.customizeAria', "Installed skills and plugins"),
 			},
 		}));
-		store.add(list.onDidOpen(e => e.element?.scrollIntoView({ block: 'start', behavior: 'smooth' })));
-		let shown = '';
-		const refresh = () => {
-			const all = sections();
-			const key = all.map(section => section.querySelector('.volt-usage-head .title')?.textContent).join('|');
-			if (key !== shown) {
-				shown = key;
-				list.splice(0, list.length, all);
+		store.add(list.onDidOpen(e => e.element && void this.editorService.openEditor({ resource: e.element.resource, options: { pinned: true } })));
+		const refresh = (items: readonly IAgentCustomization[]) => {
+			if (store.isDisposed) {
+				return;
+			}
+			// What ships with Volt is not something the user installed.
+			const installed = items.filter(item => item.origin !== 'builtin')
+				.sort((a, b) => kindInfo(a.kind).label.localeCompare(kindInfo(b.kind).label) || a.name.localeCompare(b.name));
+			list.splice(0, list.length, installed);
+			if (installed.length) {
+				this.empty.classList.add('hidden');
+			} else {
+				this.showEmpty(localize('voltAgent.home.section.noCustomizations', "Nothing installed"));
 			}
 		};
-		// The page draws its sections as its data arrives; the list follows.
-		const timer = getWindow(this.element).setInterval(refresh, 1000);
-		store.add(toDisposable(() => getWindow(this.element).clearInterval(timer)));
+		store.add(this.customize.onDidChange(() => refresh(this.customize.items)));
+		void this.customize.getItems().then(refresh, () => refresh([]));
+		this.layoutContent = () => list.layout(this.body.clientHeight, this.body.clientWidth);
+		this.layoutContent();
+	}
+
+	/**
+	 * Usage's menu: General (the whole page), each model with usage in the page's range, then
+	 * Accounts. Picking one shows it in the Usage page (voltUsageNav.ts).
+	 */
+	private showUsage(): void {
+		const store = this.content.value = new DisposableStore();
+		const label = (view: UsageNavView) => view.kind === 'general'
+			? localize('voltAgent.home.section.usageGeneral', "General")
+			: view.kind === 'accounts' ? localize('voltAgent.home.section.usageAccounts', "Accounts") : view.model;
+		const list = store.add(this.instantiationService.createInstance(WorkbenchList<UsageNavView>, 'VoltAgentHomeUsage', append(this.body, $('.volt-agent-home-section-list')), { getHeight: () => 28, getTemplateId: () => 'usage' }, [{
+			templateId: 'usage',
+			renderTemplate: (row: HTMLElement): IIconRowTemplate => {
+				row.classList.add('volt-agent-home-section-row');
+				return { icon: append(row, $('span.icon')), name: append(row, $('span.name')), state: append(row, $('span.state')) };
+			},
+			renderElement: (view: UsageNavView, _index: number, template: IIconRowTemplate) => {
+				template.icon.replaceChildren(view.kind === 'model' ? createBrandIcon(view.provider, 14) : renderIcon(view.kind === 'general' ? Codicon.graph : Codicon.account));
+				template.name.textContent = label(view);
+			},
+			disposeTemplate: () => { },
+		}], {
+			accessibilityProvider: {
+				getAriaLabel: (view: UsageNavView) => label(view),
+				getWidgetAriaLabel: () => localize('voltAgent.home.section.usageAria', "Usage"),
+			},
+		}));
+		let rows: UsageNavView[] = [];
+		const select = () => {
+			const index = rows.findIndex(row => usageNavViewKey(row) === usageNavViewKey(usageNav.view));
+			list.setSelection(index >= 0 ? [index] : []);
+		};
+		const refresh = () => {
+			rows = [{ kind: 'general' }, ...usageNav.models.map((model): UsageNavView => ({ kind: 'model', ...model })), { kind: 'accounts' }];
+			list.splice(0, list.length, rows);
+			select();
+		};
+		store.add(usageNav.onDidChangeModels(refresh));
+		store.add(usageNav.onDidChangeView(select));
+		store.add(list.onDidOpen(e => {
+			if (e.element) {
+				usageNav.show(e.element);
+				void this.commandService.executeCommand(OPEN_AGENT_USAGE_PAGE_COMMAND_ID);
+			}
+		}));
 		refresh();
 		this.layoutContent = () => list.layout(this.body.clientHeight, this.body.clientWidth);
 		this.layoutContent();

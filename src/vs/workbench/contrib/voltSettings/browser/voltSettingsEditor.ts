@@ -675,7 +675,8 @@ export class VoltSettingsEditor extends EditorPane {
 			return shown ? { id: category.id, label: category.label, icon: () => createSettingsIcon(category.id) ?? (CATALOG_ICONS[category.id] ? renderIcon(CATALOG_ICONS[category.id]) : undefined), count: matches ? String(matches) : undefined } : undefined;
 		};
 
-		const nodes: ISettingsNavNode[] = SECTIONS.filter(section => section.group === 0 && !NAV_ABOVE_VOLT.has(section.id)).map(page).filter(pageShown);
+		// Usage is its own page (the sidebar's Usage icon), not a row here.
+		const nodes: ISettingsNavNode[] = SECTIONS.filter(section => section.group === 0 && section.id !== 'usage' && !NAV_ABOVE_VOLT.has(section.id)).map(page).filter(pageShown);
 		const automations: ISettingsNavNode = { id: 'automations', label: localize('voltSettings.automations', "Automations"), icon: () => createHomeAutomationsIcon() };
 		const customize: ISettingsNavNode = { id: 'customize', label: localize('voltSettings.skillsPlugins', "Skills & Plugins"), icon: Codicon.extensions };
 		nodes.push(...[automations, customize].filter(pageShown));
