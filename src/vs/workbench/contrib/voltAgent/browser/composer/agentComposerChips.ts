@@ -178,26 +178,6 @@ const THINKING_DOTS_FRAME_MS = 175;
  * every frame for as long as the chat worked (54 times a second in the A8 trace), and a CSS
  * transform animation on the strip still ticked style once a frame (Chromium did not composite it).
  */
-/** The comments chip's glyph: a round speech bubble with its tail at the bottom left, drawn with a hairline. */
-function createCommentIcon(): HTMLElement {
-	const el = $('span.volt-agent-svg-icon.comment');
-	const doc = el.ownerDocument;
-	const svg = doc.createElementNS(SVG_NS, 'svg');
-	svg.setAttribute('viewBox', '0 0 24 24');
-	svg.setAttribute('fill', 'none');
-	svg.setAttribute('stroke', 'currentColor');
-	svg.setAttribute('stroke-width', '1.5');
-	svg.setAttribute('stroke-linecap', 'round');
-	svg.setAttribute('stroke-linejoin', 'round');
-	svg.setAttribute('aria-hidden', 'true');
-	svg.setAttribute('focusable', 'false');
-	const path = doc.createElementNS(SVG_NS, 'path');
-	path.setAttribute('d', 'M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 14.663 3.04094 17.0829 4.73812 18.875L2.72681 21.1705C2.44361 21.4937 2.67314 22 3.10288 22H12Z');
-	svg.appendChild(path);
-	el.appendChild(svg);
-	return el;
-}
-
 export function createThinkingDots(): HTMLElement {
 	const root = $('span.volt-browser-dock-dots');
 	root.setAttribute('aria-hidden', 'true');

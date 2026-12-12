@@ -7,7 +7,7 @@ import '../media/agentSubagents.css';
 import { $, addDisposableListener, append, getWindow, isHTMLButtonElement } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
-import { Disposable, DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { generateUuid } from '../../../../../base/common/uuid.js';
 import { localize } from '../../../../../nls.js';
 import { createBrandIcon } from '../../../../services/voltRuntime/browser/providers/providerBrands.js';
@@ -16,7 +16,7 @@ import { buildTaskPrompt, modeForTaskRole, newTaskId } from '../../../../service
 import type { IAgentOrchestratorService } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
 import { formatElapsed, IOrchAgentRow, OrchAgentRowState } from '../../../../services/voltRuntime/common/orchestration/orchestratorViews.js';
 import { AGENT_HOME_NEW_CHAT_ICON_PATH, createHomeStatusBadgeIcon } from '../home/agentHomeIcons.js';
-import { AgentTooltip, IAgentTooltipRow, setAgentTooltip } from './agentTooltip.js';
+import { AgentTooltip, IAgentTooltipRow } from './agentTooltip.js';
 
 /**
  * Subagents as Volt draws them everywhere (the card above the composer, the transcript, the dock

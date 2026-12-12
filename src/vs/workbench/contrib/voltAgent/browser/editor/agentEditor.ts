@@ -6391,20 +6391,6 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		await this.openWorkspaceFile(path);
 	}
 
-	/** A row of a turn's "Files Changed" card: that turn's diff, scrolled to the file. No snapshot of it: the file itself. */
-	private async openTurnFileDiff(path: string, turnId: string | undefined): Promise<void> {
-		const resource = await this.resolveWorkspaceFile(path);
-		const sessionId = this.sessionKey;
-		const scope = turnId ? agentTurnScope(turnId) : 'lastTurn';
-		const item = resource && sessionId ? this.sessionChanges.getMultiDiffItems(sessionId, scope)
-			.find(item => isEqual(item.goToFileUri ?? item.modifiedUri ?? item.originalUri, resource)) : undefined;
-		if (item) {
-			this.surfaceHost.openChanges(scope, { original: item.originalUri, modified: item.modifiedUri });
-			return;
-		}
-		await this.openWorkspaceFile(path);
-	}
-
 	private async openWorkspaceFile(path: string, startLine?: number, endLine?: number): Promise<void> {
 		const preview = extractLocalPreviewUrl(path) ?? extractHttpUrl(path);
 		if (preview) {

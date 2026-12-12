@@ -1692,14 +1692,6 @@ export class AgentSurfaceHost extends Disposable {
 	}
 
 	/**
-	 * The grip draws the split line. Where the area is see-through (the files sidebar beside the chat,
-	 * or no tab open) the sash's own line shows under it and doubles it, so the sash hides its line.
-	 */
-	private syncSashUnderGrip(): void {
-		this.sash.classList.toggle('under-grip', this.area.classList.contains('with-files-sidebar') || this.area.classList.contains('tools-empty'));
-	}
-
-	/**
 	 * Lays the files sidebar at the right edge of `available` pixels of tools and narrows the tabs
 	 * beside it. Its icon row lines up with the tabs' first row. Returns the width it takes.
 	 */
