@@ -12,7 +12,16 @@ import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { localize } from '../../../../../nls.js';
 import { formatJobClock, formatJobDuration } from '../../../../services/voltRuntime/common/jobs/jobWatch.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
+import { formatTimerCountdown, timerRunLabel } from '../../../../services/voltRuntime/common/jobs/agentTimers.js';
 import { IAgentJobWait, IAgentJobWaitsService } from './agentJobWaits.js';
+import { IAgentTimer, IAgentTimersService } from './agentTimers.js';
+
+/** A row: a job the chat waits on, or a timer the agent set for itself. */
+type WaitView = IAgentJobWait | IAgentTimer;
+
+function isTimer(view: WaitView): view is IAgentTimer {
+	return view.source === 'timer';
+}
 
 interface IRowParts {
 	readonly root: HTMLElement;
@@ -21,13 +30,14 @@ interface IRowParts {
 	readonly clock: HTMLElement;
 	readonly line: HTMLElement;
 	readonly fill: HTMLElement;
-	view: IAgentJobWait;
+	view: WaitView;
 }
 
 /**
- * The jobs a chat waits on, under the agent's last reply while it is idle: three breathing dots,
- * the job's name, the latest line it printed, a running clock, and a progress bar once it says how
- * far along it is. Kept as the thread's last child (the transcript is redrawn and parked around
+ * What a chat waits on, under the agent's last reply while it is idle. A job: three breathing dots,
+ * its name, the latest line it printed, a running clock, and a progress bar once it says how far
+ * along it is. A timer the agent set: a clock, what it is for, when it repeats, a countdown to its
+ * next fire, and a bar that fills up to it. Kept as the thread's last child (the transcript is redrawn and parked around
  * it), and only there while it has rows. Updates land in place, so the dots never restart.
  */
 export class AgentJobWaitRows extends Disposable {
@@ -45,6 +55,7 @@ export class AgentJobWaitRows extends Disposable {
 		/** The rows appeared, went or changed height: the thread re-measures (and keeps to its end). */
 		private readonly onDidResize: () => void,
 		@IAgentJobWaitsService private readonly service: IAgentJobWaitsService,
+		@IAgentTimersService private readonly timers: IAgentTimersService,
 	) {
 		super();
 		this.element = $('section.volt-agent-job-waits');
@@ -57,6 +68,11 @@ export class AgentJobWaitRows extends Disposable {
 			this.element.remove();
 		}));
 		this._register(service.onDidChange(chatId => {
+			if (chatId === this.chatId) {
+				this.render();
+			}
+		}));
+		this._register(timers.onDidChange(chatId => {
 			if (chatId === this.chatId) {
 				this.render();
 			}
@@ -87,8 +103,8 @@ export class AgentJobWaitRows extends Disposable {
 	}
 
 	private render(): void {
-		const views = this.chatId ? this.service.visible(this.chatId) : [];
-		const shape = views.map(view => `${view.id}:${view.state}:${view.progress !== undefined}`).join('|');
+		const views: WaitView[] = this.chatId ? [...this.service.visible(this.chatId), ...this.timers.visible(this.chatId)] : [];
+		const shape = views.map(view => `${view.id}:${view.state}:${isTimer(view) || view.progress !== undefined}`).join('|');
 		if (shape === this.shape) {
 			for (const view of views) {
 				const parts = this.rows.get(view.id);
@@ -104,7 +120,7 @@ export class AgentJobWaitRows extends Disposable {
 		this.rows = new Map(views.map(view => [view.id, this.renderRow(view)]));
 		reset(this.element, ...[...this.rows.values()].map(parts => parts.root));
 		this.keepLast();
-		if (views.some(view => view.state === 'running')) {
+		if (views.some(view => view.state === 'running' || view.state === 'waiting')) {
 			this.startClock();
 		} else {
 			this.stopClock();
@@ -112,18 +128,22 @@ export class AgentJobWaitRows extends Disposable {
 		this.onDidResize();
 	}
 
-	private renderRow(view: IAgentJobWait): IRowParts {
+	private renderRow(view: WaitView): IRowParts {
 		const running = view.state === 'running';
-		const root = $(`.volt-agent-job-wait.${view.state}`);
+		const root = $(`.volt-agent-job-wait.${view.state}${isTimer(view) ? '.timer' : ''}`);
 		const main = append(root, $('.volt-agent-job-wait-main'));
 		const mark = append(main, $('span.volt-agent-job-wait-mark'));
-		if (running) {
+		if (isTimer(view) && !running) {
+			// Counting down: a clock whose hand turns once a minute; its command running shows the dots.
+			mark.classList.add('clock');
+			mark.appendChild(renderIcon(Codicon.watch));
+		} else if (running) {
 			const dots = append(mark, $('span.volt-agent-job-dots'));
 			dots.setAttribute('aria-hidden', 'true');
 			for (let index = 0; index < 3; index++) {
 				append(dots, $('i'));
 			}
-		} else {
+		} else if (!isTimer(view)) {
 			mark.appendChild(renderIcon(endIcon(view)));
 		}
 		const body = append(main, $('.volt-agent-job-wait-body'));
@@ -132,12 +152,16 @@ export class AgentJobWaitRows extends Disposable {
 		const percent = append(head, $('span.volt-agent-job-wait-percent'));
 		const clock = append(head, $('span.volt-agent-job-wait-clock'));
 		const line = append(body, $('.volt-agent-job-wait-line'));
-		setAgentTooltip(main, rowTooltip(view));
+		setAgentTooltip(main, isTimer(view) ? timerTooltip(view) : rowTooltip(view));
 		const actions = append(main, $('.volt-agent-job-wait-actions'));
 		if (view.source === 'agent-task') {
 			this.action(actions, Codicon.output, localize('voltAgent.jobWait.output', "Show output"), () => this.service.reveal(view.id));
 		}
-		this.action(actions, Codicon.close, running ? localize('voltAgent.jobWait.stop', "Stop waiting (the job keeps running, and the agent is not told when it ends)") : localize('voltAgent.jobWait.dismiss', "Dismiss"), () => this.service.stop(view.id));
+		if (isTimer(view)) {
+			this.action(actions, Codicon.close, localize('voltAgent.timer.cancel', "Cancel timer (it never fires again)"), () => this.timers.cancel(view.id));
+		} else {
+			this.action(actions, Codicon.close, running ? localize('voltAgent.jobWait.stop', "Stop waiting (the job keeps running, and the agent is not told when it ends)") : localize('voltAgent.jobWait.dismiss', "Dismiss"), () => this.service.stop(view.id));
+		}
 		const bar = append(root, $('.volt-agent-job-wait-bar'));
 		const fill = append(bar, $('.volt-agent-job-wait-fill'));
 		const parts: IRowParts = { root, title, percent, clock, line, fill, view };
@@ -160,6 +184,15 @@ export class AgentJobWaitRows extends Disposable {
 
 	private update(parts: IRowParts): void {
 		const view = parts.view;
+		if (isTimer(view)) {
+			parts.title.textContent = view.title;
+			parts.line.textContent = timerLine(view);
+			parts.line.classList.remove('placeholder');
+			parts.root.classList.add('has-progress');
+			parts.percent.textContent = view.fired || (view.maxFires !== undefined && view.maxFires > 1) ? timerRunLabel(view.fired + 1, view.maxFires).replace(/^fired$/, '') : '';
+			this.updateClock(parts, Date.now());
+			return;
+		}
 		parts.title.textContent = rowTitle(view);
 		parts.line.textContent = view.line ?? rowFallbackLine(view);
 		parts.line.classList.toggle('placeholder', !view.line);
@@ -172,6 +205,13 @@ export class AgentJobWaitRows extends Disposable {
 
 	private updateClock(parts: IRowParts, now: number): void {
 		const view = parts.view;
+		if (isTimer(view)) {
+			// Counts down to the fire; the bar fills over the wait.
+			const span = Math.max(1, view.nextAt - view.waitFrom);
+			parts.clock.textContent = view.state === 'running' ? localize('voltAgent.timer.running', "running") : formatTimerCountdown(view.nextAt - now);
+			parts.fill.style.transform = `scaleX(${view.state === 'running' ? 1 : Math.min(1, Math.max(0, (now - view.waitFrom) / span))})`;
+			return;
+		}
 		parts.clock.textContent = view.state === 'running' ? formatJobClock(now - view.startedAt) : formatJobDuration((view.endedAt ?? now) - view.startedAt);
 	}
 
@@ -182,7 +222,7 @@ export class AgentJobWaitRows extends Disposable {
 		this.clock = getWindow(this.element).setInterval(() => {
 			const now = Date.now();
 			for (const parts of this.rows.values()) {
-				if (parts.view.state === 'running') {
+				if (parts.view.state === 'running' || parts.view.state === 'waiting') {
 					this.updateClock(parts, now);
 				}
 			}
@@ -195,6 +235,24 @@ export class AgentJobWaitRows extends Disposable {
 			this.clock = undefined;
 		}
 	}
+}
+
+/** "Every 1h · last: ok · 12 passing" / "Once, in 5m · runs npm test": when it fires and what it last did. */
+function timerLine(view: IAgentTimer): string {
+	const when = view.schedule.charAt(0).toUpperCase() + view.schedule.slice(1);
+	if (view.line) {
+		return localize('voltAgent.timer.lineLast', "{0} \u00b7 last: {1}", when, view.line);
+	}
+	if (view.command) {
+		return localize('voltAgent.timer.lineCommand', "{0} \u00b7 runs {1}", when, view.command);
+	}
+	return view.message ? localize('voltAgent.timer.lineNote', "{0} \u00b7 {1}", when, view.message) : when;
+}
+
+function timerTooltip(view: IAgentTimer): string {
+	return view.wakes
+		? localize('voltAgent.timer.tip', "A timer the agent set for itself. When it fires, Volt calls the agent back in this chat{0}.", view.command ? localize('voltAgent.timer.tipCommand', " with the output of `{0}`", view.command) : '')
+		: localize('voltAgent.timer.tipQuiet', "A timer the agent set. When it fires, Volt runs `{0}` and shows the result here; the agent is not called.", view.command ?? '');
 }
 
 function endIcon(view: IAgentJobWait): ThemeIcon {

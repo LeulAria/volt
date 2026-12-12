@@ -7,6 +7,11 @@ import { AUTOMATION_TOOL_NAMES, CANVAS_RENDER_TOOL_NAME, CANVAS_UPDATE_TOOL_NAME
 import { modePolicy, VoltMode } from '../modes.js';
 import { DOCKER_ENSURE_TOOL_NAME, TERMINAL_OUTPUT_TOOL_NAME, TERMINAL_START_TOOL_NAME, TERMINAL_STOP_TOOL_NAME, TERMINAL_WAIT_TOOL_NAME } from '../terminalTools.js';
 import { WATCH_JOB_TOOL_NAME } from '../jobs/jobWatch.js';
+import { TIMER_SET_TOOL_NAME } from '../jobs/agentTimers.js';
+import { STUDIO_CAPABILITIES_TOOL_NAME } from '../studio/studioTools.js';
+import { MEDIA_INSPECT_TOOL_NAME } from '../tools/mediaInspect.js';
+import { VIDEO_EDIT_APPLY_TOOL_NAME, VIDEO_SUGGEST_CUTS_TOOL_NAME } from '../tools/videoEdit.js';
+import { PROGRESS_TOOL_NAME } from '../jobs/agentProgress.js';
 import { pinnedRulesKey, pinnedRulesNote } from '../audit/pinnedRules.js';
 import { IRunPlan } from '../runPlan.js';
 import { IdeWork, IIntent } from './intent.js';
@@ -269,6 +274,15 @@ export function buildAcpLead(input: IContextPackInput, heard?: Set<string>): str
 	if (input.intent.wantsLongJob && modePolicy(input.mode).allowTerminal) {
 		parts.push(`[Volt] ${WATCH_LONG_JOBS}`);
 	}
+	if (input.intent.wantsLongJob || input.intent.wantsStagedWork) {
+		parts.push(`[Volt] ${SHOW_PROGRESS}`);
+	}
+	if (input.intent.wantsTimer) {
+		parts.push(`[Volt] ${SET_TIMERS}`);
+	}
+	if (input.intent.wantsMedia) {
+		parts.push(`[Volt] ${INSPECT_MEDIA}`);
+	}
 	if (input.intent.wantsStandingOrder) {
 		parts.push(`[Volt] ${STANDING_ORDERS}`);
 	}
@@ -368,6 +382,24 @@ export const MANAGED_TERMINALS = `Start servers, watchers, \`docker compose up\`
  * user its progress, and wake the agent when it ends.
  */
 export const WATCH_LONG_JOBS = `When you end your turn while a job the user waits on still runs (a background or nohup command, a benchmark, a long build, a CI run or deploy), call ${WATCH_JOB_TOOL_NAME} from the volt MCP server first: a short title and a quick check command Volt runs every few seconds (the job is done when the check exits 0, matches done_pattern, or the given pid exits; print progress like "3/8" or "40%"). Volt shows the user its progress and wakes you when it ends, so you can report the result. Do not sleep or poll it yourself.`;
+
+/** Long work with stages (a video, a document, a migration): one cheap call per stage keeps the side toolbar's Progress honest. */
+export const SHOW_PROGRESS = `For work with several real stages, call ${PROGRESS_TOOL_NAME} from the volt MCP server once with \`steps\` (3 to 7 short stages), then with \`current\` each time you move to the next stage and \`done: true\` at the end. The user sees it at the top of the chat's side toolbar.`;
+
+/**
+ * An agent that renders a video or exports a PDF cannot see it: it said "done" on a black clip, a
+ * cut in the wrong place or a page with overflowing text, or it wrote ffmpeg scripts to find out.
+ * media_inspect shows it the frames or pages in one call.
+ */
+export const INSPECT_MEDIA = `To see what is in a video or a PDF (one the user gave you, or one you rendered, cut or exported), call ${MEDIA_INSPECT_TOOL_NAME} from the volt MCP server with its \`path\`: it returns the facts (duration, resolution, fps, audio; pages) and a labelled contact sheet of frames or pages, and takes \`at\` (timestamps or page numbers) or \`from\`/\`to\` to look closer. Check your output with it before saying it is done, instead of guessing or writing ffmpeg or pdftoppm scripts. To propose cuts in a video, call ${VIDEO_SUGGEST_CUTS_TOOL_NAME} so the user accepts or rejects each on the video tab's timeline; to cut, crop or mute one because the user asked, call ${VIDEO_EDIT_APPLY_TOOL_NAME} (with \`export: true\` to write the result). The file itself never goes to you: start with one overview of the whole file, then ask for the range you need with \`from\`/\`to\` (\`audio: true\` reports silences and loudness as text, \`scenes: true\` the shot changes); repeats are answered from a cache. For multi-clip work (several clips, music, titles, effects on one timeline) use the studio_* tools, starting with ${STUDIO_CAPABILITIES_TOOL_NAME}.`;
+
+/**
+ * "Run the tests again in five minutes", "ping me every hour": an agent has no clock of its own. It
+ * slept in a shell (blocking its turn, and cut off by the tool's timeout) or said it would come
+ * back and never did. timer_set is its setTimeout and setInterval: Volt keeps the time, shows the
+ * user the countdown, and sends the agent its own note back when the timer fires.
+ */
+export const SET_TIMERS = `When the request names a time to act at ("in 5 minutes", "after an hour", "every 10 minutes", "hourly", "5 minutes, then 25, then 10", "check back later", "ping me"), call ${TIMER_SET_TOOL_NAME} from the volt MCP server and end your turn: \`after\` for one wait, \`every\` to repeat, \`delays\` for a list of waits, a \`message\` to yourself saying what to do when it fires, and optionally a \`command\` Volt runs then and hands you the output of. Volt shows the user a live countdown and sends you the message when it fires. Never pass the time with sleep, a polling loop or a long-running shell command. A job already running that the user waits on is ${WATCH_JOB_TOOL_NAME}; work on a calendar, or that must run with Volt closed, is an automation.`;
 
 /**
  * Asked to "send hello to that chat every 10 minutes", agents wrote a sleep loop that died with

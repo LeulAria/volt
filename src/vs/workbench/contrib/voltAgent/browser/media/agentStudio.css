@@ -1,0 +1,1570 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * Volt Studio: top bar, live preview, timeline, side lists and inspector. Solid fills and its own
+ * contained layer (see the volt-transparent-window skill): no backdrop-filter, no :has(), no
+ * attribute-substring selectors; only HTML boxes move (clips and the playhead by transform).
+ */
+.volt-studio {
+	--volt-st-blue: var(--vscode-charts-blue, #3794ff);
+	--volt-st-amber: #d6a84f;
+	--volt-st-red: #e5534b;
+	--volt-st-violet: #9b83d6;
+	--volt-wave: #7f86f5;
+	--volt-st-line: var(--vscode-widget-border, rgba(128, 128, 128, 0.22));
+	--volt-st-surface: var(--volt-agent-window-bg-base, var(--vscode-editor-background, #1e1e1e));
+	--volt-st-deep: color-mix(in srgb, var(--volt-st-surface) 80%, #000);
+	--volt-st-header: 136px;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+	background: var(--volt-st-surface);
+	color: var(--vscode-foreground);
+	font-size: 12px;
+	isolation: isolate;
+	contain: paint;
+	outline: none;
+}
+
+.volt-studio [hidden] {
+	display: none !important;
+}
+
+.volt-studio .volt-button {
+	height: 24px;
+	font-size: 12px;
+}
+
+.volt-studio .volt-st-icon.volt-button {
+	width: 24px;
+	padding: 0;
+}
+
+.volt-studio .volt-button.active {
+	color: var(--vscode-foreground);
+	background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+}
+
+.volt-studio .volt-st-group {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+}
+
+.volt-studio .volt-st-group.volt-st-end {
+	margin-left: auto;
+	gap: 4px;
+}
+
+/* Top bar */
+.volt-studio .volt-st-top {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	height: 40px;
+	padding: 0 10px;
+	box-sizing: border-box;
+	border-bottom: 1px solid var(--volt-st-line);
+	overflow: hidden;
+}
+
+.volt-studio .volt-st-top .volt-button {
+	height: 26px;
+	border-radius: 6px;
+}
+
+.volt-studio .volt-st-top .volt-st-icon.volt-button {
+	width: 26px;
+	color: color-mix(in srgb, var(--vscode-foreground) 70%, transparent);
+}
+
+.volt-studio .volt-st-top .volt-st-icon.volt-button:hover,
+.volt-studio .volt-st-top .volt-st-icon.volt-button.active {
+	color: var(--vscode-foreground);
+}
+
+.volt-studio .volt-st-top .volt-button-primary {
+	padding: 0 12px;
+	font-weight: 500;
+}
+
+.volt-studio .volt-st-top .volt-st-agent.volt-button {
+	padding: 0 8px;
+	background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+	font-weight: 500;
+}
+
+.volt-studio .volt-st-top .volt-st-agent.volt-button:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+}
+
+.volt-studio .volt-st-agent .codicon-chevron-down {
+	font-size: 12px;
+	opacity: 0.6;
+}
+
+/* A hairline between groups of the bar. */
+.volt-studio .volt-st-sep {
+	flex: 0 0 1px;
+	height: 16px;
+	background: var(--volt-st-line);
+}
+
+/* The panel toggles sit in one well. */
+.volt-studio .volt-st-panels {
+	display: flex;
+	gap: 1px;
+	padding: 2px;
+	border-radius: 7px;
+	background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
+}
+
+.volt-studio .volt-st-top .volt-st-panels .volt-button {
+	width: 26px;
+	height: 22px;
+	border-radius: 5px;
+}
+
+.volt-studio .volt-st-name {
+	max-width: 180px;
+	padding: 0 6px 0 2px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 600;
+}
+
+.volt-studio .volt-st-frame.volt-button,
+.volt-studio .volt-st-render-text,
+.volt-studio .volt-st-time {
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.volt-studio .volt-st-top .volt-st-frame.volt-button {
+	height: 22px;
+	padding: 0 7px;
+	border-radius: 5px;
+	background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
+	font-size: 11px;
+	color: color-mix(in srgb, var(--vscode-foreground) 70%, transparent);
+}
+
+/* Proposals waiting: a quiet chip with an amber dot, not an outlined box. */
+.volt-studio .volt-st-top .volt-st-proposals.volt-button {
+	gap: 6px;
+	height: 22px;
+	margin-left: 6px;
+	padding: 0 8px 0 7px;
+	border: 0;
+	border-radius: 11px;
+	background: color-mix(in srgb, var(--volt-st-amber) 14%, transparent);
+	font-size: 11px;
+	font-weight: 500;
+	color: color-mix(in srgb, var(--volt-st-amber) 82%, var(--vscode-foreground));
+	white-space: nowrap;
+}
+
+.volt-studio .volt-st-top .volt-st-proposals.volt-button::before {
+	content: '';
+	flex: none;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--volt-st-amber);
+}
+
+.volt-studio .volt-st-top .volt-st-proposals.volt-button:hover {
+	background: color-mix(in srgb, var(--volt-st-amber) 22%, transparent);
+}
+
+.volt-studio .volt-st-render-text {
+	font-size: 11px;
+	color: var(--volt-st-blue);
+}
+
+/*
+ * A narrow tab: the name gives way first (it shrinks to an ellipsis), then the frame chip and the
+ * hairlines go, and the render line is cut short; the buttons never slide under one another.
+ */
+.volt-studio .volt-st-top > .volt-st-group {
+	flex: 0 0 auto;
+}
+
+.volt-studio .volt-st-top > .volt-st-group:first-child {
+	flex: 0 1 auto;
+	min-width: 40px;
+}
+
+.volt-studio .volt-st-name {
+	flex: 0 1 auto;
+	min-width: 0;
+}
+
+.volt-studio .volt-st-top > .volt-st-group.volt-st-render {
+	flex: 0 1 auto;
+	min-width: 0;
+}
+
+.volt-studio .volt-st-render-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-studio:not(.wide) .volt-st-top {
+	gap: 6px;
+}
+
+.volt-studio:not(.wide) .volt-st-top .volt-st-frame.volt-button,
+.volt-studio:not(.wide) .volt-st-top .volt-st-sep {
+	display: none;
+}
+
+.volt-studio.tiny .volt-st-top .volt-st-agent.volt-button .codicon-chevron-down {
+	display: none;
+}
+
+/* Too narrow for words: the labelled buttons keep their icons. */
+.volt-studio.tiny .volt-st-labelled.volt-button {
+	gap: 0;
+	padding: 0 5px;
+	font-size: 0;
+}
+
+.volt-studio.tiny .volt-st-labelled.volt-button .codicon {
+	font-size: 14px;
+}
+
+.volt-studio.tiny .volt-st-name {
+	max-width: 90px;
+}
+
+/* The middle: side lists, preview, inspector */
+.volt-studio .volt-st-main {
+	position: relative;
+	flex: 1 1 auto;
+	display: flex;
+	min-height: 0;
+}
+
+.volt-studio .volt-st-left,
+.volt-studio .volt-st-right,
+.volt-studio .volt-st-drawer {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+	background: var(--volt-st-surface);
+}
+
+.volt-studio .volt-st-left {
+	flex: 0 0 236px;
+	border-right: 1px solid var(--volt-st-line);
+}
+
+.volt-studio .volt-st-right {
+	flex: 0 0 276px;
+	border-left: 1px solid var(--volt-st-line);
+}
+
+.volt-studio .volt-st-drawer {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 20;
+	width: min(320px, 100%);
+	border-left: 1px solid var(--volt-st-line);
+	box-shadow: -8px 0 18px rgba(0, 0, 0, 0.3);
+}
+
+.volt-studio .volt-st-center {
+	flex: 1 1 auto;
+	display: flex;
+	min-width: 0;
+	min-height: 0;
+}
+
+.volt-studio .volt-st-bottom {
+	flex: 0 0 auto;
+	min-height: 0;
+	border-top: 1px solid var(--volt-st-line);
+}
+
+.volt-studio .volt-st-message {
+	position: absolute;
+	inset: 0;
+	z-index: 30;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 24px;
+	text-align: center;
+	line-height: 1.5;
+	background: var(--volt-st-surface);
+	color: var(--vscode-descriptionForeground);
+}
+
+/* Preview */
+.volt-studio .volt-st-preview {
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+}
+
+.volt-studio .volt-st-stage-wrap {
+	position: relative;
+	flex: 1 1 auto;
+	min-height: 60px;
+	overflow: hidden;
+	background: #0b0b0c;
+}
+
+.volt-studio .volt-st-stage {
+	position: absolute;
+	overflow: hidden;
+	background: #000;
+	touch-action: none;
+}
+
+.volt-studio .volt-st-layer {
+	position: absolute;
+	overflow: hidden;
+	cursor: pointer;
+}
+
+.volt-studio .volt-st-layer.text {
+	overflow: visible;
+	width: max-content;
+	max-width: 100%;
+}
+
+.volt-studio .volt-st-layer-text {
+	padding: 0.12em 0.32em;
+	line-height: 1.2;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	border-radius: 0.12em;
+}
+
+.volt-studio .volt-st-layer-crop {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+}
+
+.volt-studio .volt-st-layer-crop > video,
+.volt-studio .volt-st-layer-crop > img {
+	position: absolute;
+	display: block;
+	object-fit: fill;
+	pointer-events: none;
+}
+
+.volt-studio .volt-st-layer-vignette {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.volt-studio .volt-st-rendered {
+	position: absolute;
+	inset: 0;
+	z-index: 900;
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+	background: #000;
+}
+
+.volt-studio .volt-st-preview-empty {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: rgba(255, 255, 255, 0.5);
+	pointer-events: none;
+}
+
+/* The selected clip's box: drag to move, a corner to scale, the knob to turn. */
+.volt-studio .volt-st-xform {
+	position: absolute;
+	z-index: 1000;
+	box-sizing: border-box;
+	border: 1px solid var(--volt-st-blue);
+	cursor: move;
+}
+
+.volt-studio .volt-st-xform-handle,
+.volt-studio .volt-st-xform-rotate {
+	position: absolute;
+	width: 10px;
+	height: 10px;
+	margin: -5px 0 0 -5px;
+	box-sizing: border-box;
+	background: #fff;
+	border: 1px solid var(--volt-st-blue);
+	border-radius: 2px;
+}
+
+.volt-studio .volt-st-xform-handle.nw { left: 0; top: 0; cursor: nwse-resize; }
+.volt-studio .volt-st-xform-handle.ne { left: 100%; top: 0; cursor: nesw-resize; }
+.volt-studio .volt-st-xform-handle.se { left: 100%; top: 100%; cursor: nwse-resize; }
+.volt-studio .volt-st-xform-handle.sw { left: 0; top: 100%; cursor: nesw-resize; }
+
+.volt-studio .volt-st-xform-rotate {
+	left: 50%;
+	top: -18px;
+	border-radius: 50%;
+	cursor: grab;
+}
+
+.volt-studio .volt-st-preview-bar {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 26px;
+	padding: 0 8px;
+	border-top: 1px solid var(--volt-st-line);
+	font-size: 11px;
+}
+
+.volt-studio .volt-st-preview-note {
+	margin-right: auto;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-studio .volt-st-preview-bar .volt-button {
+	height: 20px;
+	padding: 0 7px;
+	font-size: 11px;
+}
+
+/* Crop on the canvas (the video tab's overlay, in Studio). */
+.volt-studio .volt-video-crop {
+	position: absolute;
+	inset: 0;
+	z-index: 1001;
+	touch-action: none;
+}
+
+.volt-studio .volt-video-crop-box {
+	position: absolute;
+	box-sizing: border-box;
+	border: 1px solid #fff;
+	box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.6);
+	cursor: move;
+}
+
+.volt-studio .volt-video-crop-thirds {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.volt-studio .volt-video-crop-handle {
+	position: absolute;
+	width: 11px;
+	height: 11px;
+	margin: -6px 0 0 -6px;
+	box-sizing: border-box;
+	background: #fff;
+	border: 1px solid rgba(0, 0, 0, 0.6);
+	border-radius: 2px;
+}
+
+.volt-studio .volt-video-crop-handle.nw { left: 0; top: 0; cursor: nwse-resize; }
+.volt-studio .volt-video-crop-handle.n { left: 50%; top: 0; cursor: ns-resize; }
+.volt-studio .volt-video-crop-handle.ne { left: 100%; top: 0; cursor: nesw-resize; }
+.volt-studio .volt-video-crop-handle.e { left: 100%; top: 50%; cursor: ew-resize; }
+.volt-studio .volt-video-crop-handle.se { left: 100%; top: 100%; cursor: nwse-resize; }
+.volt-studio .volt-video-crop-handle.s { left: 50%; top: 100%; cursor: ns-resize; }
+.volt-studio .volt-video-crop-handle.sw { left: 0; top: 100%; cursor: nesw-resize; }
+.volt-studio .volt-video-crop-handle.w { left: 0; top: 50%; cursor: ew-resize; }
+
+/* Timeline */
+.volt-studio .volt-st-timeline {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+.volt-studio .volt-st-tl-tools {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 30px;
+	padding: 0 8px;
+	overflow: hidden;
+}
+
+.volt-studio .volt-st-time {
+	padding: 0 6px;
+	font-size: 12px;
+}
+
+.volt-studio .volt-st-timeline.compact .volt-st-zoom {
+	display: none;
+}
+
+.volt-studio .volt-st-tl-body {
+	position: relative;
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+	border-top: 1px solid var(--volt-st-line);
+	background: var(--volt-st-deep);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-studio .volt-st-tl-ruler-row {
+	flex: 0 0 24px;
+	display: flex;
+	border-bottom: 1px solid var(--volt-st-line);
+}
+
+.volt-studio .volt-st-tl-corner {
+	flex: 0 0 var(--volt-st-header);
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	padding: 0 4px;
+	border-right: 1px solid var(--volt-st-line);
+	background: var(--volt-st-surface);
+	overflow: hidden;
+}
+
+.volt-studio .volt-st-add-track.volt-button {
+	height: 20px;
+	padding: 0 5px;
+	font-size: 11px;
+}
+
+.volt-studio .volt-st-tl-ruler {
+	position: relative;
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	cursor: ew-resize;
+	touch-action: none;
+}
+
+.volt-studio .volt-st-tl-ruler > canvas {
+	display: block;
+	width: 100%;
+	height: 24px;
+}
+
+.volt-studio .volt-st-tl-marks {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.volt-studio .volt-st-marker {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 9px;
+	height: 11px;
+	margin-left: -4px;
+	border-radius: 2px 2px 5px 5px;
+	background: var(--volt-st-marker, var(--volt-st-amber));
+	cursor: pointer;
+	pointer-events: auto;
+}
+
+.volt-studio .volt-st-tl-range {
+	position: absolute;
+	left: 0;
+	top: 0;
+	bottom: 0;
+	box-sizing: border-box;
+	border-left: 2px solid var(--volt-st-blue);
+	border-right: 2px solid var(--volt-st-blue);
+	background: color-mix(in srgb, var(--volt-st-blue) 34%, transparent);
+	pointer-events: none;
+}
+
+.volt-studio .volt-st-tl-rows {
+	position: relative;
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-x: hidden;
+	overflow-y: auto;
+	touch-action: none;
+}
+
+.volt-studio .volt-st-tl-empty {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding-left: var(--volt-st-header);
+	color: var(--vscode-descriptionForeground);
+	pointer-events: none;
+}
+
+.volt-studio .volt-st-row {
+	display: flex;
+	box-sizing: border-box;
+	border-bottom: 1px solid var(--volt-st-line);
+}
+
+.volt-studio .volt-st-head {
+	flex: 0 0 var(--volt-st-header);
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	box-sizing: border-box;
+	padding: 0 2px 0 8px;
+	border-right: 1px solid var(--volt-st-line);
+	background: var(--volt-st-surface);
+	overflow: hidden;
+}
+
+.volt-studio .volt-st-head-kind {
+	flex: 0 0 auto;
+	font-size: 13px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-studio .volt-st-row.kind-video .volt-st-head-kind { color: #5b9bd8; }
+.volt-studio .volt-st-row.kind-audio .volt-st-head-kind { color: #4fb8a6; }
+.volt-studio .volt-st-row.kind-text .volt-st-head-kind { color: var(--volt-st-violet); }
+.volt-studio .volt-st-row.kind-overlay .volt-st-head-kind { color: var(--volt-st-amber); }
+
+.volt-studio .volt-st-head-name {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-studio .volt-st-head-toggles {
+	flex: 0 0 auto;
+	display: flex;
+}
+
+.volt-studio .volt-st-head-toggles .volt-st-icon.volt-button {
+	width: 20px;
+	height: 20px;
+}
+
+.volt-studio .volt-st-head-toggles .volt-button .codicon {
+	font-size: 12px;
+}
+
+.volt-studio .volt-st-timeline.compact .volt-st-head {
+	padding: 0 1px;
+	justify-content: center;
+}
+
+.volt-studio .volt-st-timeline.compact .volt-st-head-name,
+.volt-studio .volt-st-timeline.compact .volt-st-head-kind {
+	display: none;
+}
+
+/* A lane clips sideways only: a clip dragged to another lane stays in sight. */
+.volt-studio .volt-st-lane {
+	position: relative;
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow-x: clip;
+	overflow-y: visible;
+}
+
+.volt-studio .volt-st-row.off .volt-st-lane {
+	opacity: 0.45;
+}
+
+/* Clips: a quiet fill per kind, a brighter top edge, 4px corners. */
+.volt-studio .volt-st-clip {
+	--volt-st-clip-fill: #24384f;
+	--volt-st-clip-edge: #5b9bd8;
+	position: absolute;
+	left: 0;
+	top: 3px;
+	bottom: 3px;
+	box-sizing: border-box;
+	overflow: hidden;
+	border-radius: 4px;
+	background: var(--volt-st-clip-fill);
+	box-shadow: inset 0 1px 0 var(--volt-st-clip-edge);
+	cursor: grab;
+	will-change: transform;
+}
+
+.volt-studio .volt-st-clip.kind-audio { --volt-st-clip-fill: #1f423d; --volt-st-clip-edge: #4fb8a6; }
+.volt-studio .volt-st-clip.kind-text { --volt-st-clip-fill: #3a2f55; --volt-st-clip-edge: #9b83d6; }
+.volt-studio .volt-st-clip.kind-overlay { --volt-st-clip-fill: #4a3a1f; --volt-st-clip-edge: #d6a84f; }
+
+.volt-studio .volt-st-row.locked .volt-st-clip {
+	cursor: default;
+}
+
+.volt-studio .volt-st-clip-canvas {
+	position: absolute;
+	top: 0;
+	height: 100%;
+	opacity: 0.82;
+	pointer-events: none;
+}
+
+.volt-studio .volt-st-clip-label {
+	position: absolute;
+	left: 5px;
+	top: 3px;
+	max-width: calc(100% - 10px);
+	padding: 0 4px;
+	box-sizing: border-box;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	border-radius: 3px;
+	background: rgba(0, 0, 0, 0.55);
+	color: #fff;
+	font-size: 11px;
+	line-height: 15px;
+	pointer-events: none;
+}
+
+.volt-studio .volt-st-clip-edge {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 6px;
+	cursor: ew-resize;
+}
+
+.volt-studio .volt-st-clip-edge.start { left: 0; }
+.volt-studio .volt-st-clip-edge.end { right: 0; }
+
+.volt-studio .volt-st-clip.selected {
+	outline: 1px solid #fff;
+	outline-offset: -1px;
+}
+
+.volt-studio .volt-st-clip.dragging {
+	z-index: 8;
+	opacity: 0.85;
+	cursor: grabbing;
+}
+
+/* A waiting proposal: dashed, tinted by what it would do. */
+.volt-studio .volt-st-clip.pending {
+	outline: 1px dashed var(--volt-st-blue);
+	outline-offset: -1px;
+	background: color-mix(in srgb, var(--volt-st-blue) 30%, var(--volt-st-clip-fill));
+}
+
+.volt-studio .volt-st-clip.pending-changed {
+	outline-color: var(--volt-st-amber);
+	background: color-mix(in srgb, var(--volt-st-amber) 30%, var(--volt-st-clip-fill));
+}
+
+.volt-studio .volt-st-clip.pending-removed {
+	outline-color: var(--volt-st-red);
+	background: color-mix(in srgb, var(--volt-st-red) 34%, var(--volt-st-clip-fill));
+}
+
+.volt-studio .volt-st-clip.pending-removed .volt-st-clip-label {
+	text-decoration: line-through;
+}
+
+.volt-studio .volt-st-clip.pending-removed .volt-st-clip-canvas {
+	opacity: 0.3;
+}
+
+.volt-studio .volt-st-clip-actions {
+	position: absolute;
+	right: 8px;
+	top: 2px;
+	display: flex;
+	gap: 2px;
+	opacity: 0;
+}
+
+.volt-studio .volt-st-clip:hover .volt-st-clip-actions,
+.volt-studio .volt-st-clip.selected .volt-st-clip-actions {
+	opacity: 1;
+}
+
+.volt-studio .volt-st-clip-action.volt-st-icon.volt-button {
+	width: 18px;
+	height: 18px;
+	border-radius: 3px;
+	background: var(--vscode-editorWidget-background, #252526);
+	color: var(--vscode-foreground);
+}
+
+.volt-studio .volt-st-clip-action.volt-button .codicon {
+	font-size: 12px;
+}
+
+/* A clip an agent is working on now: a soft pulse and a name tag. */
+@keyframes volt-st-pulse {
+	0% { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--volt-st-violet) 95%, transparent); }
+	50% { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--volt-st-violet) 35%, transparent); }
+	100% { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--volt-st-violet) 95%, transparent); }
+}
+
+.volt-studio .volt-st-clip.busy {
+	animation: volt-st-pulse 1.6s ease-in-out infinite;
+}
+
+.volt-studio .volt-st-clip-tag {
+	position: absolute;
+	left: 5px;
+	bottom: 2px;
+	max-width: calc(100% - 10px);
+	padding: 0 5px;
+	box-sizing: border-box;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	border-radius: 3px;
+	background: var(--volt-st-violet);
+	color: #fff;
+	font-size: 10px;
+	line-height: 13px;
+	pointer-events: none;
+}
+
+.volt-studio .volt-st-tl-playhead,
+.volt-studio .volt-st-tl-guide {
+	position: absolute;
+	left: 0;
+	top: 0;
+	bottom: 0;
+	z-index: 10;
+	width: 1px;
+	pointer-events: none;
+	will-change: transform;
+}
+
+.volt-studio .volt-st-tl-playhead {
+	background: var(--vscode-foreground);
+}
+
+.volt-studio .volt-st-tl-playhead-head {
+	position: absolute;
+	left: -4px;
+	top: 0;
+	width: 9px;
+	height: 9px;
+	border-radius: 2px 2px 5px 5px;
+	background: var(--vscode-foreground);
+}
+
+.volt-studio .volt-st-tl-guide {
+	background: var(--volt-st-amber);
+}
+
+.volt-studio .volt-st-tl-scroll {
+	flex: 0 0 auto;
+	height: 10px;
+	margin-left: var(--volt-st-header);
+	overflow-x: auto;
+	overflow-y: hidden;
+}
+
+.volt-studio .volt-st-tl-scroll-spacer {
+	height: 1px;
+}
+
+/* Side lists */
+.volt-studio .volt-st-sidebar {
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.volt-studio .volt-st-tabs {
+	flex: 0 0 auto;
+	display: flex;
+	gap: 2px;
+	height: 36px;
+	padding: 0 8px;
+	box-sizing: border-box;
+	align-items: center;
+	border-bottom: 1px solid var(--volt-st-line);
+}
+
+/* Plain text tabs: the one shown is brighter and heavier, nothing more. */
+.volt-studio .volt-st-tab.volt-button {
+	flex: 0 0 auto;
+	height: 24px;
+	padding: 0 8px;
+	border-radius: 5px;
+	font-weight: 500;
+	color: color-mix(in srgb, var(--vscode-foreground) 52%, transparent);
+}
+
+.volt-studio .volt-st-tab.volt-button.active {
+	color: var(--vscode-foreground);
+	background: transparent;
+	font-weight: 600;
+}
+
+.volt-studio .volt-st-side-pane {
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.volt-studio .volt-st-side-bar {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	height: 32px;
+	padding: 0 6px 0 12px;
+	box-sizing: border-box;
+}
+
+.volt-studio .volt-st-side-hint {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	color: color-mix(in srgb, var(--vscode-foreground) 52%, transparent);
+}
+
+.volt-studio .volt-st-side-empty {
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	margin: 4px 12px 12px;
+	padding: 16px;
+	border: 1px dashed var(--volt-st-line);
+	border-radius: 8px;
+	text-align: center;
+}
+
+.volt-studio .volt-st-side-empty > .codicon {
+	font-size: 20px;
+	color: color-mix(in srgb, var(--vscode-foreground) 40%, transparent);
+}
+
+.volt-studio .volt-st-side-empty-title {
+	font-weight: 600;
+}
+
+.volt-studio .volt-st-side-empty-text {
+	margin-bottom: 6px;
+	font-size: 11px;
+	line-height: 16px;
+	color: color-mix(in srgb, var(--vscode-foreground) 52%, transparent);
+}
+
+.volt-studio .volt-st-side-list {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.volt-studio .volt-st-asset,
+.volt-studio .volt-st-entry {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 100%;
+	padding: 0 8px;
+	box-sizing: border-box;
+	min-width: 0;
+}
+
+.volt-studio .volt-st-asset {
+	gap: 10px;
+	padding: 0 12px;
+	cursor: grab;
+}
+
+/* The picture, with its length in the corner. */
+.volt-studio .volt-st-asset-frame {
+	position: relative;
+	flex: 0 0 64px;
+	height: 36px;
+	border-radius: 4px;
+	overflow: hidden;
+	background: #000;
+	box-shadow: 0 0 0 1px color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
+}
+
+.volt-studio .volt-st-asset-thumb {
+	display: block;
+	width: 64px;
+	height: 36px;
+}
+
+.volt-studio .volt-st-asset-icon {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, var(--volt-st-surface));
+	color: color-mix(in srgb, var(--vscode-foreground) 60%, transparent);
+}
+
+.volt-studio .volt-st-asset-length {
+	position: absolute;
+	right: 2px;
+	bottom: 2px;
+	padding: 0 3px;
+	border-radius: 2px;
+	background: rgba(0, 0, 0, 0.72);
+	color: #fff;
+	font-size: 9px;
+	font-variant-numeric: tabular-nums;
+	line-height: 13px;
+}
+
+.volt-studio .volt-st-asset-name {
+	font-weight: 500;
+}
+
+.volt-studio .volt-st-asset-detail {
+	font-size: 11px;
+	color: color-mix(in srgb, var(--vscode-foreground) 52%, transparent);
+}
+
+.volt-studio .volt-st-asset-text,
+.volt-studio .volt-st-entry-text {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.volt-studio .volt-st-asset-name,
+.volt-studio .volt-st-entry-title,
+.volt-studio .volt-st-asset-detail,
+.volt-studio .volt-st-entry-detail {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	line-height: 16px;
+}
+
+.volt-studio .volt-st-asset-detail,
+.volt-studio .volt-st-entry-detail {
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	color: var(--vscode-descriptionForeground);
+}
+
+/* An entry: its icon in a small well (violet when an agent made it), what and who, then when. */
+.volt-studio .volt-st-entry {
+	gap: 10px;
+	padding: 0 12px;
+}
+
+.volt-studio .volt-st-entry-icon {
+	flex: 0 0 24px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 24px;
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+	color: color-mix(in srgb, var(--vscode-foreground) 72%, transparent);
+}
+
+.volt-studio .volt-st-entry .volt-st-entry-icon.codicon {
+	font-size: 14px;
+}
+
+.volt-studio .volt-st-entry.agent .volt-st-entry-icon {
+	background: color-mix(in srgb, var(--volt-st-violet) 18%, transparent);
+	color: var(--volt-st-violet);
+}
+
+.volt-studio .volt-st-entry.proposed .volt-st-entry-icon {
+	background: color-mix(in srgb, var(--volt-st-amber) 16%, transparent);
+	color: var(--volt-st-amber);
+}
+
+.volt-studio .volt-st-entry.checkpoint .volt-st-entry-icon {
+	background: color-mix(in srgb, var(--volt-st-blue) 16%, transparent);
+	color: var(--volt-st-blue);
+}
+
+.volt-studio .volt-st-entry-title {
+	font-weight: 500;
+}
+
+.volt-studio .volt-st-entry-side {
+	flex: 0 0 auto;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 2px;
+}
+
+.volt-studio .volt-st-entry-time {
+	font-size: 10px;
+	font-variant-numeric: tabular-nums;
+	line-height: 16px;
+	color: color-mix(in srgb, var(--vscode-foreground) 45%, transparent);
+}
+
+.volt-studio .volt-st-entry-chip {
+	text-transform: capitalize;
+	padding: 0 5px;
+	border-radius: 3px;
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	font-size: 10px;
+	line-height: 14px;
+	color: color-mix(in srgb, var(--vscode-foreground) 62%, transparent);
+}
+
+.volt-studio .volt-st-entry.proposed .volt-st-entry-chip {
+	background: color-mix(in srgb, var(--volt-st-amber) 16%, transparent);
+	color: var(--volt-st-amber);
+}
+
+.volt-studio .volt-st-side-filter .volt-dropdown,
+.volt-studio .volt-st-side-filter > * {
+	height: 24px;
+	font-size: 11px;
+}
+
+.volt-studio .volt-st-entry.undone .volt-st-entry-title,
+.volt-studio .volt-st-entry.rejected .volt-st-entry-title {
+	opacity: 0.55;
+	text-decoration: line-through;
+}
+
+.volt-studio .volt-st-entry-detail-pane {
+	flex: 0 0 auto;
+	max-height: 42%;
+	padding: 6px 8px 8px;
+	overflow: auto;
+	border-top: 1px solid var(--volt-st-line);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-studio .volt-st-entry-buttons {
+	display: flex;
+	gap: 6px;
+	margin-bottom: 6px;
+}
+
+.volt-studio .volt-st-entry-buttons:empty {
+	display: none;
+}
+
+.volt-studio .volt-st-entry-line {
+	line-height: 16px;
+	overflow-wrap: anywhere;
+}
+
+.volt-studio .volt-st-entry-line.note {
+	margin-bottom: 4px;
+	color: var(--vscode-foreground);
+}
+
+.volt-studio .volt-st-entry-what {
+	margin-right: 6px;
+	color: var(--vscode-descriptionForeground);
+}
+
+/* Inspector: quiet filled fields on a 72px label column, in the manner of a design tool's property panel. */
+.volt-studio .volt-st-inspector {
+	--volt-st-field: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
+	--volt-st-field-hover: color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+	--volt-st-quiet: color-mix(in srgb, var(--vscode-foreground) 52%, transparent);
+	flex: 1 1 auto;
+	min-height: 0;
+	padding-bottom: 16px;
+	overflow-x: hidden;
+	overflow-y: auto;
+}
+
+.volt-studio .volt-st-insp-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	height: 32px;
+	margin-top: 10px;
+	padding: 4px 8px 0 12px;
+	box-sizing: border-box;
+	border-top: 1px solid var(--volt-st-line);
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.01em;
+}
+
+.volt-studio .volt-st-insp-head:first-child {
+	margin-top: 0;
+	border-top: 0;
+}
+
+.volt-studio .volt-st-insp-head > span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-studio .volt-st-insp-head .volt-button {
+	flex: 0 0 auto;
+	height: 22px;
+	padding: 0 6px;
+	font-size: 11px;
+	font-weight: 400;
+	color: var(--volt-st-quiet);
+}
+
+.volt-studio .volt-st-insp-head .volt-button:hover {
+	color: var(--vscode-foreground);
+}
+
+.volt-studio .volt-st-insp-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 30px;
+	padding: 0 12px;
+}
+
+.volt-studio .volt-st-insp-label {
+	flex: 0 0 72px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11px;
+	color: var(--volt-st-quiet);
+}
+
+.volt-studio .volt-st-insp-value {
+	flex: 1 1 auto;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.volt-studio .volt-st-insp-note {
+	padding: 2px 12px 4px;
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	line-height: 16px;
+	color: var(--volt-st-quiet);
+	overflow-wrap: anywhere;
+}
+
+/* A field: tag, value, unit. No border until it is pointed at; the accent only while it is edited. */
+.volt-studio .volt-st-field {
+	flex: 1 1 0;
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	height: 24px;
+	box-sizing: border-box;
+	border: 1px solid transparent;
+	border-radius: 5px;
+	background: var(--volt-st-field);
+	transition: background-color 80ms ease, border-color 80ms ease;
+}
+
+.volt-studio .volt-st-field:hover {
+	background: var(--volt-st-field-hover);
+	border-color: var(--volt-st-line);
+}
+
+.volt-studio .volt-st-field:focus-within,
+.volt-studio .volt-st-field.scrubbing {
+	border-color: var(--volt-st-blue);
+	background: var(--volt-st-deep);
+}
+
+.volt-studio .volt-st-field.narrow {
+	flex: 0 0 58px;
+}
+
+.volt-studio .volt-st-field.tall {
+	height: auto;
+	align-items: stretch;
+}
+
+.volt-studio .volt-st-field.readonly {
+	background: transparent;
+	border-color: var(--volt-st-line);
+}
+
+.volt-studio .volt-st-field.readonly .volt-st-input {
+	color: var(--volt-st-quiet);
+}
+
+.volt-studio .volt-st-field-tag,
+.volt-studio .volt-st-field-unit {
+	flex: 0 0 auto;
+	font-size: 10px;
+	line-height: 22px;
+	color: var(--volt-st-quiet);
+	user-select: none;
+}
+
+.volt-studio .volt-st-field-tag {
+	width: 20px;
+	text-align: center;
+	font-weight: 500;
+}
+
+.volt-studio .volt-st-field-tag.scrub {
+	cursor: ew-resize;
+}
+
+.volt-studio .volt-st-field-tag.scrub:hover,
+.volt-studio .volt-st-field.scrubbing .volt-st-field-tag {
+	color: var(--vscode-foreground);
+}
+
+.volt-studio .volt-st-field-unit {
+	padding-right: 6px;
+}
+
+/* Inputs do not inherit the font on their own. */
+.volt-studio .volt-st-input {
+	flex: 1 1 auto;
+	width: 100%;
+	min-width: 0;
+	height: 22px;
+	box-sizing: border-box;
+	margin: 0;
+	padding: 0 6px;
+	border: 0;
+	outline: none;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font-family: inherit;
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-studio .volt-st-field-tag + .volt-st-input {
+	padding-left: 0;
+}
+
+.volt-studio .volt-st-input::placeholder {
+	color: var(--volt-st-quiet);
+}
+
+.volt-studio .volt-st-input::selection {
+	background: color-mix(in srgb, var(--volt-st-blue) 45%, transparent);
+}
+
+.volt-studio .volt-st-textarea {
+	height: auto;
+	min-height: 54px;
+	padding: 5px 6px;
+	line-height: 16px;
+	resize: vertical;
+}
+
+/* A colour: the swatch is the picker. */
+.volt-studio .volt-st-swatch {
+	position: relative;
+	flex: 0 0 auto;
+	width: 16px;
+	height: 16px;
+	margin: 0 0 0 4px;
+	border-radius: 3px;
+	overflow: hidden;
+	cursor: pointer;
+}
+
+.volt-studio .volt-st-swatch-chip {
+	position: absolute;
+	inset: 0;
+	border-radius: 3px;
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vscode-foreground) 22%, transparent);
+}
+
+/* No colour: a diagonal stroke. */
+.volt-studio .volt-st-swatch-chip.empty {
+	background: linear-gradient(to top right, transparent calc(50% - 1px), var(--volt-st-red) calc(50% - 1px), var(--volt-st-red) calc(50% + 1px), transparent calc(50% + 1px));
+}
+
+.volt-studio .volt-st-swatch input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	padding: 0;
+	border: 0;
+	opacity: 0;
+	cursor: pointer;
+}
+
+/* A slider: a 2px rail, the filled part, and a small thumb that grows a ring while held. */
+.volt-studio .volt-st-slider {
+	position: relative;
+	flex: 1 1 auto;
+	min-width: 40px;
+	height: 24px;
+	padding: 0 6px;
+	box-sizing: border-box;
+	outline: none;
+	cursor: pointer;
+	touch-action: none;
+}
+
+.volt-studio .volt-st-slider-rail {
+	position: relative;
+	top: 11px;
+	height: 2px;
+	border-radius: 1px;
+	background: color-mix(in srgb, var(--vscode-foreground) 16%, transparent);
+}
+
+.volt-studio .volt-st-slider-fill {
+	position: absolute;
+	top: 0;
+	height: 2px;
+	border-radius: 1px;
+	background: color-mix(in srgb, var(--vscode-foreground) 62%, transparent);
+}
+
+.volt-studio .volt-st-slider-tick {
+	position: absolute;
+	top: -3px;
+	width: 1px;
+	height: 8px;
+	background: color-mix(in srgb, var(--vscode-foreground) 28%, transparent);
+}
+
+.volt-studio .volt-st-slider-thumb {
+	position: absolute;
+	top: -5px;
+	width: 12px;
+	height: 12px;
+	margin-left: -6px;
+	box-sizing: border-box;
+	border-radius: 50%;
+	background: #fff;
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.28), 0 1px 3px rgba(0, 0, 0, 0.4);
+	transition: box-shadow 100ms ease;
+}
+
+.volt-studio .volt-st-slider:hover .volt-st-slider-fill,
+.volt-studio .volt-st-slider.held .volt-st-slider-fill,
+.volt-studio .volt-st-slider:focus-visible .volt-st-slider-fill {
+	background: var(--volt-st-blue);
+}
+
+.volt-studio .volt-st-slider.held .volt-st-slider-thumb,
+.volt-studio .volt-st-slider:focus-visible .volt-st-slider-thumb {
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.28), 0 0 0 4px color-mix(in srgb, var(--volt-st-blue) 32%, transparent);
+}
+
+/* A pair of choices that sit as one control. */
+.volt-studio .volt-st-seg {
+	flex: 1 1 auto;
+	display: flex;
+	gap: 1px;
+	height: 24px;
+	padding: 2px;
+	box-sizing: border-box;
+	border-radius: 5px;
+	background: var(--volt-st-field);
+}
+
+.volt-studio .volt-st-seg .volt-st-toggle.volt-button {
+	flex: 1 1 0;
+	height: 20px;
+	border: 0;
+	border-radius: 3px;
+}
+
+.volt-studio .volt-st-toggle.volt-button {
+	height: 24px;
+	padding: 0 8px;
+	border-color: transparent;
+	font-size: 11px;
+	color: var(--volt-st-quiet);
+}
+
+.volt-studio .volt-st-toggle.volt-button.active {
+	color: var(--vscode-foreground);
+	background: color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
+}
+
+.volt-studio .volt-st-insp-value > .volt-button {
+	height: 24px;
+	font-size: 11px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-studio .volt-st-field,
+	.volt-studio .volt-st-slider-thumb {
+		transition: none;
+	}
+}
+
+.volt-studio .volt-st-effect {
+	margin: 4px 12px 6px;
+	padding-bottom: 4px;
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--vscode-foreground) 4%, transparent);
+}
+
+.volt-studio .volt-st-effect.off .volt-st-insp-row {
+	opacity: 0.5;
+}
+
+.volt-studio .volt-st-effect-head {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 4px 4px 2px 8px;
+	font-size: 11px;
+	font-weight: 500;
+}
+
+.volt-studio .volt-st-effect-name {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-studio .volt-st-effect .volt-st-insp-row {
+	padding: 0 8px;
+}

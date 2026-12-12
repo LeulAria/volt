@@ -5,7 +5,7 @@
 
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
-import { agentRunPrompt, detectRunScripts, findLocalUrl, IAgentRunProjectFiles, runCommandFor, runDeviceIntent, runOpensBrowser } from '../../common/agentRunTargets.js';
+import { agentCommandScript, agentRunPrompt, detectRunScripts, findLocalUrl, forgetAgentCommand, IAgentRunProjectFiles, rememberAgentCommand, RUN_DESCRIPTION_SEPARATOR, runCommandFor, runDeviceIntent, runOpensBrowser, visibleAgentCommands } from '../../common/agentRunTargets.js';
 
 function files(names: string[], extra: Partial<IAgentRunProjectFiles> = {}): IAgentRunProjectFiles {
 	return { names: new Set(names), platform: 'mac', ...extra };
@@ -108,5 +108,45 @@ suite('agentRunTargets', () => {
 		assert.strictEqual(runDeviceIntent('fix the iOS build error in AppDelegate'), undefined);
 		assert.strictEqual(runDeviceIntent('how does the android emulator work'), undefined);
 		assert.strictEqual(runDeviceIntent('run the tests'), undefined);
+	});
+
+	test('a command the agent ran becomes a runner in its folder', () => {
+		const java = agentCommandScript({ command: 'javac Main.java && java Main', title: 'Java Main', at: 1 });
+		assert.deepStrictEqual(
+			{ id: java.id, label: java.label, description: java.description, devices: java.devices, command: java.command, cwd: java.cwd, run: runCommandFor(java, undefined) },
+			{ id: 'agent::javac Main.java && java Main', label: 'javac Main.java && java Main', description: 'Java Main', devices: [], command: 'javac Main.java && java Main', cwd: undefined, run: 'javac Main.java && java Main' },
+		);
+		const web = agentCommandScript({ command: 'npm run dev', cwd: 'apps/web', title: 'Dev server', web: true });
+		assert.deepStrictEqual([web.description, web.devices, web.cwd], [`Dev server${RUN_DESCRIPTION_SEPARATOR}apps/web`, ['browser'], 'apps/web']);
+		assert.ok(runOpensBrowser(web, undefined));
+		const long = agentCommandScript({ command: `echo ${'x'.repeat(200)}` });
+		assert.strictEqual(long.label.length, 80);
+		assert.ok(long.label.endsWith(String.fromCharCode(0x2026)));
+	});
+
+	test('the agent\'s commands: latest first, once, failed and removed ones left out until started again', () => {
+		let list = rememberAgentCommand([], { command: 'java Main', at: 1 });
+		list = rememberAgentCommand(list, { command: 'npm run dev', at: 2 });
+		assert.deepStrictEqual(visibleAgentCommands(list).map(entry => entry.command), ['npm run dev', 'java Main']);
+		// The same start read again (a status change, a reload) does not move it up...
+		list = rememberAgentCommand(list, { command: 'java Main', at: 1 });
+		assert.deepStrictEqual(visibleAgentCommands(list).map(entry => entry.command), ['npm run dev', 'java Main']);
+		// ...but a later start does, and an address it printed sticks.
+		list = rememberAgentCommand(list, { command: 'java Main', at: 3, web: true });
+		list = rememberAgentCommand(list, { command: 'java Main', at: 4 });
+		assert.deepStrictEqual(visibleAgentCommands(list).map(entry => [entry.command, !!entry.web]), [['java Main', true], ['npm run dev', false]]);
+		// Removed: the start it came from does not bring it back; a newer one does.
+		list = forgetAgentCommand(list, { command: 'npm run dev', at: 10 });
+		list = rememberAgentCommand(list, { command: 'npm run dev', at: 2 });
+		assert.deepStrictEqual(visibleAgentCommands(list).map(entry => entry.command), ['java Main']);
+		list = rememberAgentCommand(list, { command: 'npm run dev', at: 11 });
+		assert.deepStrictEqual(visibleAgentCommands(list).map(entry => entry.command), ['npm run dev', 'java Main']);
+		// The same command in another folder is another entry.
+		list = rememberAgentCommand(list, { command: 'npm run dev', cwd: 'apps/web', at: 12 });
+		assert.strictEqual(visibleAgentCommands(list).length, 3);
+		for (let i = 0; i < 10; i++) {
+			list = rememberAgentCommand(list, { command: `cmd ${i}`, at: 20 + i });
+		}
+		assert.deepStrictEqual(visibleAgentCommands(list).map(entry => entry.command), ['cmd 9', 'cmd 8', 'cmd 7', 'cmd 6', 'cmd 5']);
 	});
 });

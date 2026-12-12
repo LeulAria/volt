@@ -66,6 +66,7 @@ import { fitImageStripToOneRow } from '../editor/agentMessageImageRow.js';
 import { AgentImageViewer, showAgentImageViewer } from './agentImageViewer.js';
 import { citationLabel, IAgentCitation, serializeChatSelection, withCitationComment } from './agentCitation.js';
 import { showCitationCommentEditor } from './agentCitationComment.js';
+import { STUDIO_FILE_EXTENSION } from '../../../../services/voltRuntime/common/studio/studioProject.js';
 import { IAgentTerminalQuote, serializeTerminalSelection, terminalQuoteLabel, terminalQuoteSource } from './agentTerminalQuote.js';
 import { IAgentTerminalCopyService } from '../terminals/agentTerminalCopy.js';
 import { formatDuration, IAgentVideoFrame, ITimeRange, mapRangesToSource, MAX_VIDEO_BYTES, normalizeVideoMime, probeVideo, rangesDuration, videoExtensionForMime, videoMimeForExtension } from './agentVideoAttachments.js';
@@ -95,8 +96,24 @@ import { AgentSkillHoverCard } from './agentSkillHoverCard.js';
 import { decodeVoltContextDrag, REVEAL_VOLT_PART_COMMAND_ID, VOLT_CONTEXT_MIME, voltPartIdFromContext } from '../../../voltCustomize/common/voltCustomizeContext.js';
 import { IVoltFeatureService } from '../../../voltCustomize/common/voltFeatures.js';
 
-/** `action`: a prompt Volt sent for a button (Generate Draft Commits); the chip stands for it and `value` holds the prompt. */
-export type AgentMentionKind = 'file' | 'folder' | 'terminal' | 'chat' | 'branch' | 'browser' | 'image' | 'video' | 'mcp' | 'selection' | 'skill' | 'scratch' | 'canvas' | 'action' | 'device' | 'machine' | 'agent';
+/**
+ * `action`: a prompt Volt sent for a button (Generate Draft Commits); the chip stands for it and `value` holds the prompt.
+ * `media`: a part of a video or of a Studio project the user pointed the chat at; `value` holds the reference the agent reads.
+ */
+export type AgentMentionKind = 'file' | 'folder' | 'terminal' | 'chat' | 'branch' | 'browser' | 'image' | 'video' | 'mcp' | 'selection' | 'skill' | 'scratch' | 'canvas' | 'action' | 'device' | 'machine' | 'agent' | 'media';
+
+/**
+ * What the video tab or the Studio points a chat at: a clip, a range, a frame, a whole file or
+ * project. The composer shows `label` on a chip; the agent reads `value` in its place.
+ */
+export interface IAgentMediaReference {
+	/** Short, for a person: a clip's name and its times, or a file's name. */
+	readonly label: string;
+	/** The reference as the agent reads it: paths, clip ids, times, the tools to look with. */
+	readonly value: string;
+	/** The video or the Studio project; clicking the chip opens it. A Studio project gets the Studio's icon. */
+	readonly resource?: URI;
+}
 
 export interface IAgentImagePayload {
 	id: string;
@@ -422,6 +439,11 @@ export function mentionIconClasses(
 	if (mention.kind === 'selection' || mention.kind === 'skill') {
 		// A quote is drawn by CSS (a chat bubble); a `/skill` token has no icon.
 		return [];
+	}
+	if (mention.kind === 'media') {
+		// A Studio project by the Studio's icon, anything else as a video. `studio` picks the glyph in CSS.
+		const studio = !!mention.resource && URI.revive(mention.resource).path.toLowerCase().endsWith(STUDIO_FILE_EXTENSION);
+		return studio ? ['codicon', `codicon-${Codicon.layers.id}`, 'studio'] : ['codicon', `codicon-${Codicon.deviceCameraVideo.id}`];
 	}
 	const icon = mention.kind === 'image' ? Codicon.fileMedia
 		: mention.kind === 'video' ? Codicon.deviceCameraVideo
@@ -1151,6 +1173,28 @@ export class AgentMentionController extends Disposable {
 		}, insertRange);
 	}
 
+	/**
+	 * A part of a video or of a Studio project, as a chip: the agent reads `value` in the chip's
+	 * place. The cursor ends after the chip, for the user to say what they want done. False when
+	 * there is nowhere to put it.
+	 */
+	addMediaReferenceMention(reference: IAgentMediaReference): boolean {
+		const insertRange = this.cursorRangeAfterSpacer();
+		const label = reference.label.replace(/\s+/g, ' ').trim();
+		const value = reference.value.replace(/\s+/g, ' ').trim();
+		if (!insertRange || !label || !value) {
+			return false;
+		}
+		this.insertMention({
+			id: `media:${generateUuid()}`,
+			kind: 'media',
+			label,
+			value,
+			resource: reference.resource,
+		}, insertRange);
+		return true;
+	}
+
 	/** Opens the comment editor on a quote chip (its pencil). */
 	private editCitationComment(mention: IAgentMention, anchor: HTMLElement): void {
 		const citation = mention.citation;
@@ -1364,7 +1408,7 @@ export class AgentMentionController extends Disposable {
 				}
 			} else if (mention.kind === 'video' && mention.video) {
 				this.openVideoViewer(mention);
-			} else if (mention.kind === 'file' || mention.kind === 'folder' || mention.kind === 'scratch' || mention.kind === 'canvas') {
+			} else if (mention.kind === 'file' || mention.kind === 'folder' || mention.kind === 'scratch' || mention.kind === 'canvas' || mention.kind === 'media') {
 				void this.openMention(mention);
 			} else if (mention.kind === 'browser' && voltPartIdFromContext(mention.value)) {
 				// A part of Volt from the Playground devtools: the devtools open on it.
@@ -3817,6 +3861,10 @@ export class AgentMentionController extends Disposable {
 		}
 		if (mention.terminalQuote) {
 			return terminalQuoteHover(mention.terminalQuote);
+		}
+		if (mention.kind === 'media' && mention.value) {
+			// What the agent reads in the chip's place; as text, its paths are not markdown.
+			return new MarkdownString().appendText(mention.value);
 		}
 		return new MarkdownString(this.tagValueFor(mention));
 	}

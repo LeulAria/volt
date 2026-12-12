@@ -70,6 +70,7 @@ import { USAGE_DOCK_SECTION_ID, USAGE_FEATURE_ID, USAGE_SLOT_ITEM_ID } from '../
 import { IVoltFeatureDockSection, IVoltFeatureModuleService } from '../../../voltCustomize/browser/voltFeatureModules.js';
 import { attachFeatureItemHover } from './agentFeatureHover.js';
 import { AgentDockRun } from '../run/agentDockRun.js';
+import { AgentDockActivity, IDockActivitySummary } from '../jobs/agentDockActivity.js';
 import { AGENT_RUN_START_COMMAND_ID } from '../run/agentRunService.js';
 import { setAgentRunToolbarInline } from '../run/agentRunToolbar.js';
 
@@ -231,6 +232,9 @@ class AgentViewSidebarsContribution extends Disposable {
 	/** Each quick action's row and rail button, by action id; a disabled feature hides its own. */
 	private readonly actionButtons: [string, HTMLElement][] = [];
 	private readonly automations: AgentDockAutomations;
+	/** The agent's progress and what runs in the background, under the agents at the top. */
+	private readonly activity: AgentDockActivity;
+	private readonly syncActivityRail: (summary: IDockActivitySummary) => void;
 	/** Usage's section, while the Usage feature's module is loaded (contrib/voltUsage); it goes where the anchor is. */
 	private readonly usage = this._register(new MutableDisposable<IVoltFeatureDockSection>());
 	private readonly usageAnchor: Comment;
@@ -460,6 +464,23 @@ class AgentViewSidebarsContribution extends Disposable {
 		this.agentsRail.appendChild(createModeIcon('multitask'));
 		this.agentsBadge = append(this.agentsRail, $('span.volt-agent-rail-badge'));
 		this._register(addDisposableListener(this.agentsRail, 'click', () => this.revealInToolbar(this.lineage.element)));
+		// Then, while the agent reports progress or something runs in the background, a pulse that opens it.
+		const activityRail = append(rail, $('button.volt-agent-rail-btn.volt-agent-rail-agents.volt-agent-rail-activity.hidden')) as HTMLButtonElement;
+		activityRail.type = 'button';
+		const activityRailLabel = append(activityRail, $('span.volt-agent-dock-label'));
+		activityRail.appendChild(renderIcon(Codicon.pulse));
+		const activityBadge = append(activityRail, $('span.volt-agent-rail-badge'));
+		this._register(addDisposableListener(activityRail, 'click', () => this.revealInToolbar(this.activity.section)));
+		this.syncActivityRail = summary => {
+			activityRail.classList.toggle('hidden', !summary.progress && summary.background === 0);
+			activityBadge.textContent = summary.background ? String(Math.min(summary.background, 99)) : '';
+			activityBadge.classList.toggle('hidden', !summary.background);
+			const label = summary.background
+				? localize('voltAgent.dock.activityBackground', "Progress and background work: {0} running", summary.background)
+				: localize('voltAgent.dock.activityProgress', "Progress");
+			activityRail.setAttribute('aria-label', label);
+			activityRailLabel.textContent = label;
+		};
 		const body = this.body = append(this.quickOpen, $('.volt-agent-quick-open-body'));
 		// The toolbar sits inside the chat's scrollable, whose wheel listener scrolls the chat and cancels the
 		// event. A body taller than its room keeps the wheel so it scrolls itself.
@@ -660,8 +681,12 @@ class AgentViewSidebarsContribution extends Disposable {
 		// Agents come first, at the top right of the chat: what runs in parallel is what the user checks most.
 		// Finished agents go last, under the tools and git.
 		body.prepend(this.lineage.element);
+		this.activity = this._register(instantiationService.createInstance(AgentDockActivity));
+		this.lineage.element.after(this.activity.section);
+		this._register(this.activity.onDidChangeSummary(summary => this.syncActivityRail(summary)));
 		body.append(this.lineage.previousElement);
 		this.sections.set('agents', this.lineage.element);
+		this.sections.set('activity', this.activity.section);
 		this.sections.set('tabs', this.tabsSection);
 		this.sections.set('designs', this.designsSection);
 		this.sections.set('scratch', this.scratchSection);
@@ -1528,6 +1553,7 @@ class AgentViewSidebarsContribution extends Disposable {
 			element.classList.toggle('volt-agent-dock-user-hidden', !this.features.isOn('dock', id));
 		}
 		this.automations.setShown(this.sectionPrefs.isShown('automations'));
+		this.activity.setShown(this.sectionPrefs.isShown('activity'));
 		this.context.setShown(this.sectionPrefs.isShown('context'));
 		this.system.setShown(this.sectionPrefs.isShown('system'));
 		this.usage.value?.setShown(this.sectionPrefs.isShown('usage'));
@@ -1570,6 +1596,7 @@ class AgentViewSidebarsContribution extends Disposable {
 		this.lineage.setSession(sessionId);
 		this.pullRequestControl.setSession(sessionId);
 		this.run.setSession(sessionId);
+		this.activity.setSession(sessionId);
 		this.automations.setSession(sessionId, sessionId ? this.agentResources.folderForSession(sessionId) : undefined);
 		if (sessionId !== this.designSession) {
 			this.designSession = sessionId;

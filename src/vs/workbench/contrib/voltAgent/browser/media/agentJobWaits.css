@@ -267,3 +267,23 @@
 .volt-agent-job-wait.failed .volt-agent-job-wait-fill {
 	background: var(--vscode-testing-iconFailed, #f14c4c);
 }
+
+/*
+ * A timer the agent set for itself (timer_set): the same row, with a clock for its mark, the
+ * countdown to its next fire where a job shows its elapsed time, and a quiet bar that fills over
+ * the wait.
+ */
+.volt-agent-job-wait.timer .volt-agent-job-wait-mark.clock {
+	color: var(--vscode-charts-blue, #3794ff);
+}
+
+.volt-agent-job-wait.timer .volt-agent-job-wait-clock {
+	font-variant-numeric: tabular-nums;
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-job-wait.timer .volt-agent-job-wait-fill {
+	background: color-mix(in srgb, var(--vscode-charts-blue, #3794ff) 70%, transparent);
+	/* The clock ticks once a second: the bar moves between ticks instead of stepping. */
+	transition: transform 1s linear;
+}

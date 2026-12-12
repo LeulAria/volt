@@ -412,3 +412,14 @@
 	fill: none;
 	stroke: currentColor;
 }
+
+/* An icon column's tooltip (agentTooltip.ts playSlide): it grows out of the icon, so its motion
+ * starts from its left edge; a touch more room and weight than a plain tooltip. */
+.volt-agent-tooltip.rail {
+	transform-origin: left center;
+	padding: 5px 10px;
+	border-radius: 9px;
+	font-weight: 500;
+	box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32), 0 1px 3px rgba(0, 0, 0, 0.24);
+	will-change: transform, opacity;
+}

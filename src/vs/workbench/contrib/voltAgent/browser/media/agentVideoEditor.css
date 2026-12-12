@@ -1,0 +1,581 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * Volt's video tab: the picture over a timeline (ruler, filmstrip, waveform). Solid fills and its
+ * own contained layer (see the volt-transparent-window skill): no backdrop-filter, no :has(), no
+ * attribute-substring selectors; only HTML boxes move (the playhead by transform).
+ */
+.volt-video-editor {
+	--volt-video-blue: var(--vscode-charts-blue, #3794ff);
+	--volt-wave: #7f86f5;
+	--volt-video-red: #e5534b;
+	--volt-video-line: var(--vscode-widget-border, rgba(128, 128, 128, 0.22));
+	--volt-video-surface: var(--volt-agent-window-bg-base, var(--vscode-editor-background, #1e1e1e));
+	--volt-video-track: color-mix(in srgb, var(--volt-video-surface) 82%, #000);
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+	background: var(--volt-video-surface);
+	color: var(--vscode-foreground);
+	isolation: isolate;
+	contain: paint;
+	outline: none;
+}
+
+.volt-video-editor [hidden] {
+	display: none !important;
+}
+
+/* The picture */
+.volt-video-editor .volt-video-stage {
+	position: relative;
+	flex: 1 1 auto;
+	min-height: 80px;
+	overflow: hidden;
+	background: #0b0b0c;
+}
+
+.volt-video-editor .volt-video-frame {
+	position: absolute;
+	overflow: hidden;
+	background: #000;
+}
+
+.volt-video-editor.cropping .volt-video-frame {
+	overflow: visible;
+}
+
+.volt-video-editor .volt-video-player {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: fill;
+	cursor: pointer;
+}
+
+.volt-video-editor .volt-video-message {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 24px;
+	text-align: center;
+	line-height: 1.5;
+	color: rgba(255, 255, 255, 0.7);
+}
+
+/* Crop: the kept rectangle, everything outside it dimmed, eight handles. */
+.volt-video-editor .volt-video-crop {
+	position: absolute;
+	inset: 0;
+	touch-action: none;
+}
+
+.volt-video-editor .volt-video-crop-box {
+	position: absolute;
+	box-sizing: border-box;
+	border: 1px solid #fff;
+	box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.6);
+	cursor: move;
+}
+
+.volt-video-editor .volt-video-crop-thirds {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	background-image:
+		linear-gradient(to right, transparent calc(33.33% - 0.5px), rgba(255, 255, 255, 0.3) calc(33.33% - 0.5px), rgba(255, 255, 255, 0.3) calc(33.33% + 0.5px), transparent calc(33.33% + 0.5px), transparent calc(66.66% - 0.5px), rgba(255, 255, 255, 0.3) calc(66.66% - 0.5px), rgba(255, 255, 255, 0.3) calc(66.66% + 0.5px), transparent calc(66.66% + 0.5px)),
+		linear-gradient(to bottom, transparent calc(33.33% - 0.5px), rgba(255, 255, 255, 0.3) calc(33.33% - 0.5px), rgba(255, 255, 255, 0.3) calc(33.33% + 0.5px), transparent calc(33.33% + 0.5px), transparent calc(66.66% - 0.5px), rgba(255, 255, 255, 0.3) calc(66.66% - 0.5px), rgba(255, 255, 255, 0.3) calc(66.66% + 0.5px), transparent calc(66.66% + 0.5px));
+}
+
+.volt-video-editor .volt-video-crop-handle {
+	position: absolute;
+	width: 11px;
+	height: 11px;
+	margin: -6px 0 0 -6px;
+	box-sizing: border-box;
+	background: #fff;
+	border: 1px solid rgba(0, 0, 0, 0.6);
+	border-radius: 2px;
+}
+
+.volt-video-editor .volt-video-crop-handle.nw { left: 0; top: 0; cursor: nwse-resize; }
+.volt-video-editor .volt-video-crop-handle.n { left: 50%; top: 0; cursor: ns-resize; }
+.volt-video-editor .volt-video-crop-handle.ne { left: 100%; top: 0; cursor: nesw-resize; }
+.volt-video-editor .volt-video-crop-handle.e { left: 100%; top: 50%; cursor: ew-resize; }
+.volt-video-editor .volt-video-crop-handle.se { left: 100%; top: 100%; cursor: nwse-resize; }
+.volt-video-editor .volt-video-crop-handle.s { left: 50%; top: 100%; cursor: ns-resize; }
+.volt-video-editor .volt-video-crop-handle.sw { left: 0; top: 100%; cursor: nesw-resize; }
+.volt-video-editor .volt-video-crop-handle.w { left: 0; top: 50%; cursor: ew-resize; }
+
+.volt-video-editor .volt-video-cropbar {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 5px 12px;
+	border-top: 1px solid var(--volt-video-line);
+	font-size: 12px;
+}
+
+.volt-video-editor .volt-video-cropbar-label,
+.volt-video-editor .volt-video-cropbar-size {
+	color: var(--vscode-descriptionForeground);
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-video-editor .volt-video-cropbar-size {
+	margin-left: auto;
+}
+
+/* The panel under the picture: tools, suggestions, timeline, inspector. */
+.volt-video-editor .volt-video-panel {
+	flex: 0 0 auto;
+	display: flex;
+	flex-direction: column;
+	border-top: 1px solid var(--volt-video-line);
+	background: var(--volt-video-surface);
+}
+
+.volt-video-editor .volt-video-tools {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px 6px;
+	min-width: 0;
+	min-height: 40px;
+	padding: 4px 10px;
+	box-sizing: border-box;
+}
+
+.volt-video-editor .volt-video-group {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+}
+
+.volt-video-editor .volt-video-actions {
+	margin-left: auto;
+	gap: 4px;
+}
+
+/* A hairline between groups of the bar. */
+.volt-video-editor .volt-video-sep {
+	flex: 0 0 1px;
+	height: 16px;
+	margin: 0 2px;
+	background: var(--volt-video-line);
+}
+
+.volt-video-editor .volt-video-tools .volt-button {
+	height: 26px;
+	border-radius: 6px;
+	font-size: 12px;
+}
+
+.volt-video-editor .volt-video-icon-button.volt-button {
+	width: 26px;
+	padding: 0;
+	color: color-mix(in srgb, var(--vscode-foreground) 70%, transparent);
+}
+
+.volt-video-editor .volt-video-icon-button.volt-button:hover {
+	color: var(--vscode-foreground);
+}
+
+/* Play is the one filled control of the transport. */
+.volt-video-editor .volt-video-play.volt-button {
+	width: 28px;
+	height: 28px;
+	margin: 0 2px;
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+	color: var(--vscode-foreground);
+}
+
+.volt-video-editor .volt-video-play.volt-button:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 20%, transparent);
+}
+
+.volt-video-editor .volt-video-mark.volt-button {
+	padding: 0 7px;
+	font-weight: 500;
+	color: color-mix(in srgb, var(--vscode-foreground) 78%, transparent);
+}
+
+.volt-video-editor .volt-video-agent.volt-button {
+	padding: 0 8px;
+	background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+	color: var(--vscode-foreground);
+	font-weight: 500;
+}
+
+.volt-video-editor .volt-video-agent.volt-button:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+}
+
+.volt-video-editor .volt-video-agent.volt-button .codicon-chevron-down {
+	font-size: 12px;
+	opacity: 0.6;
+}
+
+.volt-video-editor .volt-button.active {
+	color: var(--vscode-foreground);
+	background: color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
+}
+
+.volt-video-editor .volt-video-export.volt-button {
+	min-width: 68px;
+	padding: 0 12px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-video-editor .volt-video-time,
+.volt-video-editor .volt-video-result {
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.volt-video-editor .volt-video-time {
+	min-width: 100px;
+	padding: 0 6px;
+}
+
+.volt-video-editor .volt-video-result {
+	padding-right: 6px;
+	color: var(--volt-video-blue);
+}
+
+.volt-video-editor .volt-video-speed {
+	min-width: 60px;
+	height: 26px;
+}
+
+/* A narrow tab: the secondary tools are in the More menu. */
+.volt-video-editor .volt-video-more.volt-button {
+	display: none;
+}
+
+.volt-video-editor.narrow .volt-video-more.volt-button {
+	display: inline-flex;
+}
+
+.volt-video-editor.narrow .volt-video-tools .volt-video-secondary {
+	display: none;
+}
+
+/* "3 suggested cuts - Remove All - Dismiss All" */
+.volt-video-editor .volt-video-suggestions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 2px 10px 4px;
+	font-size: 12px;
+}
+
+.volt-video-editor .volt-video-suggestions-dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 2px;
+	background: var(--volt-video-red);
+}
+
+.volt-video-editor .volt-video-suggestions-text {
+	margin-right: 6px;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-video-editor .volt-video-suggestions .volt-button {
+	height: 22px;
+	padding: 0 8px;
+	font-size: 12px;
+}
+
+/* The timeline */
+.volt-video-editor .volt-vt {
+	position: relative;
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	color: var(--vscode-foreground);
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+.volt-video-editor .volt-vt-view {
+	position: relative;
+	overflow: hidden;
+	border-top: 1px solid var(--volt-video-line);
+	border-bottom: 1px solid var(--volt-video-line);
+	background: var(--volt-video-track);
+	touch-action: none;
+}
+
+.volt-video-editor .volt-vt-ruler {
+	display: block;
+	width: 100%;
+	height: 22px;
+	cursor: ew-resize;
+}
+
+.volt-video-editor .volt-vt-track {
+	position: relative;
+	height: 48px;
+	margin-bottom: 2px;
+}
+
+.volt-video-editor .volt-vt-track.volt-vt-audio {
+	height: 48px;
+}
+
+.volt-video-editor .volt-vt-track > canvas {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+.volt-video-editor .volt-vt-track-label {
+	position: absolute;
+	left: 16px;
+	top: 50%;
+	transform: translateY(-50%);
+	color: var(--vscode-descriptionForeground);
+	pointer-events: none;
+}
+
+.volt-video-editor .volt-vt-overlays {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 22px;
+	bottom: 2px;
+}
+
+.volt-video-editor .volt-vt-overlays > div {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	box-sizing: border-box;
+}
+
+.volt-video-editor .volt-vt-split {
+	min-width: 1px;
+	background: rgba(255, 255, 255, 0.75);
+	pointer-events: none;
+}
+
+.volt-video-editor .volt-vt-selected {
+	box-shadow: inset 0 0 0 1.5px var(--volt-video-blue);
+	border-radius: 2px;
+	pointer-events: none;
+}
+
+/* A removed range: dark and hatched over both tracks, with Restore on hover. */
+.volt-video-editor .volt-vt-removed {
+	background: repeating-linear-gradient(135deg, rgba(12, 12, 14, 0.9) 0, rgba(12, 12, 14, 0.9) 5px, rgba(46, 46, 50, 0.9) 5px, rgba(46, 46, 50, 0.9) 10px);
+	border-left: 1px solid rgba(255, 255, 255, 0.28);
+	border-right: 1px solid rgba(255, 255, 255, 0.28);
+	overflow: hidden;
+}
+
+/* An agent's suggestion: red over both tracks, its reason on it. */
+.volt-video-editor .volt-vt-suggestion {
+	background: color-mix(in srgb, var(--volt-video-red) 34%, transparent);
+	border: 1px solid var(--volt-video-red);
+	border-radius: 2px;
+	overflow: hidden;
+	cursor: pointer;
+}
+
+.volt-video-editor .volt-vt-suggestion:hover,
+.volt-video-editor .volt-vt-suggestion.selected {
+	background: color-mix(in srgb, var(--volt-video-red) 52%, transparent);
+}
+
+.volt-video-editor .volt-vt-suggestion.selected {
+	box-shadow: inset 0 0 0 1px #fff;
+}
+
+.volt-video-editor .volt-vt-suggestion-label {
+	position: absolute;
+	left: 0;
+	bottom: 0;
+	max-width: 100%;
+	padding: 1px 5px;
+	box-sizing: border-box;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	background: var(--volt-video-red);
+	color: #fff;
+	font-size: 11px;
+	line-height: 14px;
+}
+
+.volt-video-editor .volt-vt-overlays > .volt-vt-popover {
+	top: 4px;
+	bottom: auto;
+	z-index: 4;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	max-width: min(340px, calc(100% - 8px));
+	padding: 4px 4px 4px 8px;
+	border: 1px solid var(--volt-video-line);
+	border-radius: 6px;
+	background: var(--vscode-editorWidget-background, #252526);
+	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+	font-size: 12px;
+}
+
+.volt-video-editor .volt-vt-popover-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-video-editor .volt-vt-popover .volt-button {
+	flex: 0 0 auto;
+	height: 22px;
+	padding: 0 8px;
+	font-size: 12px;
+}
+
+/* The In/Out range: blue across both tracks, an edge to drag at each end. */
+.volt-video-editor .volt-vt-range {
+	z-index: 2;
+	border: 1px solid var(--vscode-charts-blue, #3794ff);
+	border-top: 0;
+	border-bottom: 0;
+	border-left-width: 2px;
+	border-right-width: 2px;
+	background: color-mix(in srgb, var(--vscode-charts-blue, #3794ff) 38%, transparent);
+	pointer-events: none;
+}
+
+.volt-video-editor .volt-vt-range-edge {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 10px;
+	cursor: ew-resize;
+	pointer-events: auto;
+}
+
+.volt-video-editor .volt-vt-range-edge.in {
+	left: -6px;
+}
+
+.volt-video-editor .volt-vt-range-edge.out {
+	right: -6px;
+}
+
+/* The playhead: a line through the ruler and both tracks, with a small head. */
+.volt-video-editor .volt-vt-playhead {
+	position: absolute;
+	left: 0;
+	top: 0;
+	bottom: 0;
+	z-index: 3;
+	width: 1px;
+	background: var(--vscode-foreground);
+	pointer-events: none;
+	will-change: transform;
+}
+
+.volt-video-editor .volt-vt-playhead-head {
+	position: absolute;
+	left: -4px;
+	top: 0;
+	width: 9px;
+	height: 9px;
+	border-radius: 2px 2px 5px 5px;
+	background: var(--vscode-foreground);
+}
+
+.volt-video-editor .volt-vt-scrollbar {
+	height: 10px;
+	overflow-x: auto;
+	overflow-y: hidden;
+}
+
+.volt-video-editor .volt-vt-scrollbar.idle {
+	visibility: hidden;
+	height: 4px;
+}
+
+.volt-video-editor .volt-vt-scrollbar-spacer {
+	height: 1px;
+}
+
+/* The inspector: one dense line of facts. */
+.volt-video-editor .volt-video-inspector {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	min-height: 22px;
+	padding: 0 12px 4px;
+	overflow: hidden;
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-video-editor.no-inspector .volt-video-inspector {
+	display: none;
+}
+
+.volt-video-editor .volt-video-facts {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+
+.volt-video-editor .volt-video-facts + .volt-video-facts::before {
+	content: '';
+	width: 1px;
+	height: 11px;
+	background: var(--volt-video-line);
+}
+
+.volt-video-editor .volt-video-fact {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--vscode-foreground);
+}
+
+.volt-video-editor .volt-video-fact-name {
+	margin-right: 5px;
+	color: var(--vscode-descriptionForeground);
+}
+
+/* What the chat's agent has looked at: a thin strip along the bottom of the ruler. */
+.volt-video-editor .volt-vt-seen {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 19px;
+	height: 3px;
+}
+
+.volt-video-editor .volt-vt-seen-range {
+	position: absolute;
+	top: 0;
+	height: 3px;
+	border-radius: 1px;
+	background: #9b83d6;
+}

@@ -6,7 +6,7 @@
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { IAgentSessionMeta } from '../../../../services/voltRuntime/common/history/agentHistory.js';
-import { addChatGroup, chatGroupBucketId, chatGroupIdOfBucket, chatGroupOf, moveChatToGroup, removeChatGroup, renameChatGroup, reviveChatGroups } from '../../browser/home/agentHomeChatGroups.js';
+import { moveChatGroup, addChatGroup, chatGroupBucketId, chatGroupIdOfBucket, chatGroupOf, moveChatToGroup, removeChatGroup, renameChatGroup, reviveChatGroups } from '../../browser/home/agentHomeChatGroups.js';
 import { defaultAgentHomeViewState } from '../../browser/home/agentHomeFilter.js';
 import { buildAgentHomeTree, IAgentHomeNode } from '../../browser/home/agentHomeModel.js';
 
@@ -60,17 +60,30 @@ suite('Agent home chat groups', () => {
 		]), [{ id: 'a', name: 'one', chats: ['c1', 'c2'] }, { id: 'c', name: 'two', chats: ['c3'] }]);
 	});
 
+	test('a group moves next to another, before or after it', () => {
+		const state = [{ id: 'a', name: 'A', chats: ['c1'] }, { id: 'b', name: 'B', chats: [] }, { id: 'c', name: 'C', chats: [] }];
+		const order = (groups: readonly { id: string }[]) => groups.map(group => group.id).join('');
+		assert.strictEqual(order(moveChatGroup(state, 'a', 'c', true)), 'bca');
+		assert.strictEqual(order(moveChatGroup(state, 'c', 'a', false)), 'cab');
+		assert.strictEqual(order(moveChatGroup(state, 'a', 'b', true)), 'bac');
+		assert.strictEqual(order(moveChatGroup(state, 'a', 'a', true)), 'abc');
+		assert.strictEqual(order(moveChatGroup(state, 'x', 'a', true)), 'abc');
+		assert.deepStrictEqual(moveChatGroup(state, 'a', 'c', true)[2].chats, ['c1'], 'its chats go with it');
+	});
+
 	test('a header id names its group', () => {
 		assert.strictEqual(chatGroupIdOfBucket(chatGroupBucketId('a')), 'a');
 		assert.strictEqual(chatGroupIdOfBucket('pinned'), undefined);
 	});
 
-	test('a grouped chat lists under its group, out of Pinned and its status group; an empty group keeps its header', () => {
+	test('grouped by Group, a chat lists under its group, pinned or not; an empty group and No Group keep their headers', () => {
 		const sessions = [session('done1'), session('done2'), session('pin1', { pinned: true }), session('pin2', { pinned: true }), session('settled1', { settled: true })];
 		const chatGroups = [{ id: 'a', name: 'matt work', chats: ['done1', 'pin1', 'settled1', 'gone'] }, { id: 'b', name: 'empty', chats: [] }];
-		const tree = buildAgentHomeTree([], sessions, defaultAgentHomeViewState(), { chatGroups });
-		assert.deepStrictEqual(groups(tree), ['Pinned: pin2', 'matt work: done1,pin1', 'empty: ', 'Done: done2', 'Settled: settled1']);
-		const header = tree[1].element;
+		const tree = buildAgentHomeTree([], sessions, { ...defaultAgentHomeViewState(), grouping: 'group' }, { chatGroups });
+		assert.deepStrictEqual(groups(tree), ['matt work: done1,pin1', 'empty: ', 'No Group: done2,pin2', 'group: settled1']);
+		// Grouped by status alone, the user's groups are not a level: every chat is under its status.
+		assert.deepStrictEqual(groups(buildAgentHomeTree([], sessions, defaultAgentHomeViewState(), { chatGroups })), ['Pinned: pin1,pin2', 'Done: done1,done2', 'Settled: settled1']);
+		const header = tree[0].element;
 		assert.strictEqual(header.type === 'bucket' && header.count, 2);
 	});
 });

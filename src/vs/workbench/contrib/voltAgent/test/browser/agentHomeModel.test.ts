@@ -249,6 +249,41 @@ suite('Agent home list model', () => {
 		assert.deepStrictEqual(groups.map(node => node.collapsed), [true, false], 'Snoozed stays open so its countdowns show');
 	});
 
+	test('Group, then Status: the user\'s groups first, each split by status, and No Group last', () => {
+		const groups = [{ id: 'g1', name: 'Launch', chats: ['a', 'p'] }, { id: 'g2', name: 'Empty', chats: [] }];
+		const tree = buildAgentHomeTree([], [
+			session('a'),
+			session('p', { pinned: true }),
+			session('loose'),
+			session('draft', { turnCount: 0, status: 'idle' }),
+			session('parked', { settled: true }),
+			session('later', { snoozed: true }),
+		], { ...view({ grouping: 'group' }), subGrouping: 'status' }, { chatGroups: [groups[0], { ...groups[1], chats: ['parked'] }] });
+		const shape = tree.map(node => [
+			node.element.type === 'bucket' ? node.element.id : node.element.type,
+			(node.children ?? []).map(child => child.element.type === 'subgroup' ? `${child.element.label}:${(child.children ?? []).map(row => row.element.type === 'session' ? row.element.session.id : '?').join(',')}` : child.element.type),
+		]);
+		assert.deepStrictEqual(shape, [
+			['chatGroup:g1', ['Pinned:p', 'Done:a']],
+			['chatGroup:g2', ['Settled:parked']],
+			['noGroup', ['Draft:draft', 'Done:loose', 'Snoozed:later']],
+		]);
+		assert.ok(!tree.some(node => node.element.type === 'group'), 'no Settled or Snoozed group at the bottom');
+	});
+
+	test('Status, then Group: a status with no grouped chat lists its chats without a No Group header', () => {
+		const groups = [{ id: 'g1', name: 'Launch', chats: ['a'] }];
+		const view2 = { ...view({ grouping: 'status' }), subGrouping: 'group' as const };
+		const tree = buildAgentHomeTree([], [session('a'), session('loose'), session('p', { pinned: true })], view2, { chatGroups: groups });
+		const kids = (id: string) => (tree.find(node => node.element.type === 'bucket' && node.element.id === id)?.children ?? [])
+			.map(child => child.element.type === 'subgroup' ? child.element.label : child.element.type);
+		assert.deepStrictEqual(kids('done'), ['Launch', 'session'], 'a chat in no group lists after the groups, under no header');
+		assert.deepStrictEqual(kids('pinned'), ['session']);
+		// Without a second level the groups are not shown at all.
+		const flat = buildAgentHomeTree([], [session('a'), session('loose')], view({ grouping: 'status' }), { chatGroups: groups });
+		assert.deepStrictEqual(flat.map(node => node.element.type === 'bucket' ? node.element.id : node.element.type), ['done']);
+	});
+
 	test('Status grouping lists Settled and Snooze as headers after Done, only when used', () => {
 		const buckets = (tree: readonly IAgentHomeNode[]) => tree.flatMap(node => node.element.type === 'bucket' ? [node.element.id] : []);
 		const done = session('done', { status: 'done', turnCount: 1 });

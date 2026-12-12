@@ -92,8 +92,9 @@ export class AgentDockRun extends Disposable {
 		const pickLabel = localize('agentRun.pickTitle', "Select and Start Debugging");
 		pick.setAttribute('aria-label', pickLabel);
 		setAgentTooltip(pick, pickLabel);
+		// The click goes on up, so the toolbar's popup or overlay closes under the picker; the row ignores it.
 		this._register(addDisposableListener(pick, 'click', e => {
-			EventHelper.stop(e, true);
+			e.preventDefault();
 			this.pickRunner();
 		}));
 		this._register(addDisposableListener(pick, 'keydown', e => {
@@ -102,7 +103,11 @@ export class AgentDockRun extends Disposable {
 				this.pickRunner();
 			}
 		}));
-		this._register(addDisposableListener(this.runRow, 'click', () => this.onRunClick()));
+		this._register(addDisposableListener(this.runRow, 'click', e => {
+			if (!pick.contains(e.target as Node | null)) {
+				this.onRunClick();
+			}
+		}));
 
 		this.deviceRow = append(this.element, $('button.volt-agent-dock-row.volt-agent-dock-device-row')) as HTMLButtonElement;
 		this.deviceRow.type = 'button';

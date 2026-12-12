@@ -94,6 +94,17 @@ export function addChatGroup(groups: readonly IAgentHomeChatGroup[], id: string,
 	return [...groups, { id, name: chatGroupName(name, name), chats: [] }];
 }
 
+/** `id` moved next to `targetId`: after it, or before. Unknown ids, or the same one twice, change nothing. */
+export function moveChatGroup(groups: readonly IAgentHomeChatGroup[], id: string, targetId: string, after: boolean): IAgentHomeChatGroup[] {
+	const moved = groups.find(group => group.id === id);
+	if (!moved || id === targetId || !groups.some(group => group.id === targetId)) {
+		return [...groups];
+	}
+	const rest = groups.filter(group => group !== moved);
+	const at = rest.findIndex(group => group.id === targetId) + (after ? 1 : 0);
+	return [...rest.slice(0, at), moved, ...rest.slice(at)];
+}
+
 export function renameChatGroup(groups: readonly IAgentHomeChatGroup[], id: string, name: string): IAgentHomeChatGroup[] {
 	return groups.map(group => group.id === id ? { ...group, name: chatGroupName(name, group.name) } : group);
 }

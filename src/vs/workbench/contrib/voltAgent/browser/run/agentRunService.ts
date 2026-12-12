@@ -9,7 +9,7 @@ import { Codicon } from '../../../../../base/common/codicons.js';
 import { Emitter, Event } from '../../../../../base/common/event.js';
 import { Disposable, DisposableStore, MutableDisposable } from '../../../../../base/common/lifecycle.js';
 import { isLinux, isMacintosh, isWindows } from '../../../../../base/common/platform.js';
-import { basename, isEqual, joinPath } from '../../../../../base/common/resources.js';
+import { basename, isEqual, joinPath, relativePath } from '../../../../../base/common/resources.js';
 import { removeAnsiEscapeCodes } from '../../../../../base/common/strings.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { URI } from '../../../../../base/common/uri.js';
@@ -36,9 +36,10 @@ import { IVoltSessionContextService, uriFromStoredRoot } from '../../../../servi
 import { IDebugService, ILaunch, State } from '../../../debug/common/debug.js';
 import { ITerminalInstance, ITerminalService } from '../../../terminal/browser/terminal.js';
 import { AGENT_RUN_SHOW_IN_VOLT_SETTING } from '../../common/agentRunSettings.js';
-import { agentRunPrompt, AgentRunDeviceKind, detectRunScripts, findLocalUrl, IAgentRunDevice, IAgentRunScript, RUN_DESCRIPTION_SEPARATOR, runCommandFor, RunDevicePlatform, runOpensBrowser } from '../../common/agentRunTargets.js';
+import { agentCommandScript, agentRunPrompt, AgentRunDeviceKind, detectRunScripts, findLocalUrl, forgetAgentCommand, IAgentRanCommand, IAgentRunDevice, IAgentRunScript, rememberAgentCommand, RUN_DESCRIPTION_SEPARATOR, runCommandFor, RunDevicePlatform, runOpensBrowser, visibleAgentCommands } from '../../common/agentRunTargets.js';
 import { IAgentDevicesService, IDeviceTarget, IHostDevices } from '../devices/agentDevicesService.js';
 import { OPEN_BROWSER_COMMAND_ID } from '../preview/browserEditorInput.js';
+import { IAgentTerminalsService } from '../terminals/agentTerminals.js';
 import { reviewBuildEntries } from '../review/buildEntryReview.js';
 import { IAgentWorkspaceService } from '../workspace/agentWorkspace.js';
 import { OPEN_DEVICE_PREVIEW_COMMAND_ID } from '../workspace/agentSurfaceMenu.js';
@@ -48,6 +49,10 @@ export const AGENT_RUN_START_COMMAND_ID = 'volt.agent.run.start';
 
 /** The runner and device picked per project, by project folder. */
 const CHOICES_KEY = 'volt.agent.run.choices';
+/** The commands agents started with terminal_start, per project folder, to run again from the Run menu. */
+const AGENT_COMMANDS_KEY = 'volt.agent.run.agentCommands';
+/** A runner key for one of those commands. */
+const AGENT_RUNNER_PREFIX = 'script:agent:';
 /** How often booted devices are read while something may start one. */
 const DEVICE_WATCH_MS = 4000;
 /** A Volt-started simulator or emulator gets this long to boot. */
@@ -150,6 +155,8 @@ interface IRunState {
 	script: IAgentRunScript;
 	device: IAgentRunDevice | undefined;
 	terminal: ITerminalInstance;
+	/** The folder its terminal runs in. */
+	cwd: URI;
 	url: string | undefined;
 	ended: boolean;
 	target: IAgentRunTarget;
@@ -158,6 +165,8 @@ interface IRunState {
 
 type LauncherPick = IQuickPickItem & {
 	run: () => Promise<void> | void;
+	/** One of the agent's commands, which its remove button forgets. */
+	runner?: IAgentRunner;
 };
 
 /** A device, or none: "Let the Agent Choose". */
@@ -186,6 +195,9 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 	/** Projects whose runners show devices, to watch for a simulator an agent starts from its shell. */
 	private readonly mobileProjects = new Set<string>();
 	private readonly syncWatchSoon = this._register(new RunOnceScheduler(() => this.syncDeviceWatch(), 200));
+	private readonly agentTerminals: IAgentTerminalsService | undefined;
+	/** Each agent terminal's status as last recorded: output bursts that change nothing are skipped. */
+	private readonly recordedTerminals = new Map<string, string>();
 
 	constructor(
 		@IFileService private readonly fileService: IFileService,
@@ -209,6 +221,11 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 	) {
 		super();
 		this.devices = instantiationService.invokeFunction(accessor => accessor.getIfExists(IAgentDevicesService));
+		this.agentTerminals = instantiationService.invokeFunction(accessor => accessor.getIfExists(IAgentTerminalsService));
+		if (this.agentTerminals) {
+			// What an agent started to run the project becomes a Run menu entry, to run it again by hand.
+			this._register(this.agentTerminals.onDidChange(chatId => this.recordAgentCommands(chatId)));
+		}
 		this._register(this.fileService.onDidFilesChange(e => {
 			for (const key of [...this.scriptCache.keys()]) {
 				const folder = URI.parse(key);
@@ -293,7 +310,8 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 	}
 
 	private async runners(target: IAgentRunTarget): Promise<IAgentRunner[]> {
-		const scripts = await this.scripts(target.cwd);
+		// The agent's own commands first: they are what it found works, the latest on top.
+		const scripts = [...this.agentCommands(target.project).map(agentCommandScript), ...await this.scripts(target.cwd)];
 		const runners: IAgentRunner[] = scripts.map(script => ({ key: `script:${script.id}`, label: script.label, description: script.description, script }));
 		const configManager = this.debugService.getConfigurationManager();
 		const configs = configManager.getAllConfigurations();
@@ -399,7 +417,7 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 	}
 
 	private async startRunner(target: IAgentRunTarget, runner: IAgentRunner, device: IAgentRunDeviceChoice | undefined): Promise<void> {
-		if (!await this.reviewed(target)) {
+		if (!await this.reviewed(target) || runner.script?.sandboxed && !await this.confirmOutsideSandbox(runner.script)) {
 			return;
 		}
 		this.setChoice(target.project, { runner: runner.key });
@@ -420,6 +438,16 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 				await this.debugService.startDebugging(launch, config, { startedByUser: true });
 			}
 		}
+	}
+
+	/** A command a sandboxed agent wrote would run with the user's full access: show all of it and ask. */
+	private async confirmOutsideSandbox(script: IAgentRunScript): Promise<boolean> {
+		const { confirmed } = await this.dialogService.confirm({
+			message: localize('agentRun.sandboxedCommand', "Run the agent's command outside the sandbox?"),
+			detail: localize('agentRun.sandboxedCommandDetail', "An agent in Volt's sandbox wrote this command. It runs in your terminal with your full access:\n\n{0}", script.command),
+			primaryButton: localize({ key: 'agentRun.runCommand', comment: ['&& denotes a mnemonic'] }, "&&Run"),
+		});
+		return confirmed;
 	}
 
 	private async startScript(target: IAgentRunTarget, script: IAgentRunScript, picked: IAgentRunDeviceChoice | undefined): Promise<void> {
@@ -444,9 +472,10 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 		const key = target.project.toString();
 		const previous = this.runs.get(key);
 		const command = runCommandFor(script, device);
-		// The last run's terminal runs it again once its command is over; a live one is stopped first.
+		const cwd = runFolder(target.cwd, script.cwd);
+		// The last run's terminal runs it again once its command is over (in the same folder); a live one is stopped first.
 		let terminal: ITerminalInstance;
-		if (previous && previous.ended && !previous.terminal.isDisposed) {
+		if (previous && previous.ended && !previous.terminal.isDisposed && isEqual(previous.cwd, cwd)) {
 			previous.store.dispose();
 			terminal = previous.terminal;
 		} else {
@@ -454,11 +483,11 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 				this.stopState(previous);
 			}
 			terminal = await this.terminalService.createTerminal({
-				cwd: target.cwd,
+				cwd,
 				config: { name: localize('agentRun.terminalName', "Run: {0}", script.label), icon: Codicon.play },
 			});
 		}
-		const state: IRunState = { project: target.project, label: script.label, script, device, terminal, url: undefined, ended: false, target, store: new DisposableStore() };
+		const state: IRunState = { project: target.project, label: script.label, script, device, terminal, cwd, url: undefined, ended: false, target, store: new DisposableStore() };
 		this.runs.set(key, state);
 		this.watchRun(state, runOpensBrowser(script, device));
 		this.terminalService.setActiveInstance(terminal);
@@ -566,7 +595,8 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 			description: localize('agentRun.askAgentDesc', "The agent finds how it runs, starts it inside Volt and fixes what stops it"),
 			run: () => this.askAgent(target),
 		});
-		const scripts = view.runners.filter(runner => runner.script);
+		const agentRan = view.runners.filter(runner => runner.key.startsWith(AGENT_RUNNER_PREFIX));
+		const scripts = view.runners.filter(runner => runner.script && !runner.key.startsWith(AGENT_RUNNER_PREFIX));
 		const launches = view.runners.filter(runner => runner.launch);
 		const recent = view.runners.filter(runner => runner.dynamicType);
 		const current = view.runner?.key;
@@ -575,6 +605,20 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 			description: runner.description,
 			run: () => this.startRunner(target, runner, runner.key === current ? view.device : undefined),
 		});
+		if (agentRan.length) {
+			// On top: what the agent ran, to run the same command again without asking it.
+			items.unshift(
+				{ type: 'separator', label: localize('agentRun.ranByAgent', "Run by the Agent") },
+				...agentRan.map(runner => ({
+					...runnerPick(runner, Codicon.terminal),
+					// The label may be cut short: the whole command is one hover away.
+					tooltip: runner.script?.command,
+					runner,
+					buttons: [{ iconClass: ThemeIcon.asClassName(Codicon.close), tooltip: localize('agentRun.forgetCommand', "Remove from This List") }],
+				})),
+				{ type: 'separator' },
+			);
+		}
 		if (scripts.length) {
 			items.push({ type: 'separator', label: localize('agentRun.detected', "Detected") });
 			items.push(...scripts.map(runner => runnerPick(runner, Codicon.play)));
@@ -625,6 +669,13 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 			placeHolder: localize('agentRun.pickRunner', "Select how to run {0}", basename(target.project)),
 			matchOnDescription: true,
 			activeItem,
+			onDidTriggerItemButton: context => {
+				const runner = context.item.runner;
+				if (runner?.script) {
+					this.forgetAgentCommand(target.project, runner.script);
+					context.removeItem();
+				}
+			},
 		});
 		await picked?.run();
 	}
@@ -786,6 +837,77 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 	//#endregion
 
 	//#region Agent
+
+	private agentCommands(project: URI): IAgentRanCommand[] {
+		return visibleAgentCommands(this.readAgentCommands()[project.toString()] ?? []);
+	}
+
+	private readAgentCommands(): Record<string, IAgentRanCommand[]> {
+		try {
+			const parsed: unknown = JSON.parse(this.storageService.get(AGENT_COMMANDS_KEY, StorageScope.PROFILE, '{}'));
+			return parsed && typeof parsed === 'object' ? parsed as Record<string, IAgentRanCommand[]> : {};
+		} catch {
+			return {};
+		}
+	}
+
+	private updateAgentCommands(project: URI, change: (list: readonly IAgentRanCommand[]) => readonly IAgentRanCommand[]): void {
+		const all = this.readAgentCommands();
+		const key = project.toString();
+		const before = all[key] ?? [];
+		const after = change(before);
+		if (after === before) {
+			return;
+		}
+		all[key] = [...after];
+		this.storageService.store(AGENT_COMMANDS_KEY, JSON.stringify(all), StorageScope.PROFILE, StorageTarget.MACHINE);
+		this._onDidChange.fire();
+	}
+
+	/** The commands a chat's agent started in terminals, kept for its project (a failed one is dropped). */
+	private recordAgentCommands(chatId: string): void {
+		const terminals = this.agentTerminals?.list(chatId).filter(info => {
+			const seen = `${info.status}:${info.urls.length > 0}`;
+			if (info.kind !== 'terminal' || this.recordedTerminals.get(info.id) === seen) {
+				return false;
+			}
+			this.recordedTerminals.set(info.id, seen);
+			return true;
+		});
+		if (!terminals?.length) {
+			return;
+		}
+		const target = this.targetFor(chatId);
+		if (!target) {
+			return;
+		}
+		let sandboxed = false;
+		try {
+			sandboxed = !!this.runtime.chatExec(chatId, 'terminal').sandbox;
+		} catch {
+			// A chat the runtime no longer knows: its terminals ran as the user.
+		}
+		const before = this.agentCommands(target.project)[0];
+		this.updateAgentCommands(target.project, list => {
+			for (const info of terminals) {
+				const cwd = checkoutRelative(target.cwd, info.cwd);
+				const entry: IAgentRanCommand = { command: info.command, title: info.label, at: info.startedAt, ...(cwd ? { cwd } : {}), ...(info.urls.length ? { web: true } : {}), ...(sandboxed ? { sandboxed } : {}) };
+				list = info.status === 'failed' ? forgetAgentCommand(list, entry) : rememberAgentCommand(list, entry);
+			}
+			return list;
+		});
+		// A newer command than the Run row's (another of the agent's, or none picked) becomes the Run row's.
+		const latest = this.agentCommands(target.project)[0];
+		const picked = this.choice(target.project).runner;
+		const isNewer = !!latest && (latest.at !== before?.at || latest.command !== before?.command || latest.cwd !== before?.cwd);
+		if (isNewer && (!picked || picked.startsWith(AGENT_RUNNER_PREFIX))) {
+			this.setChoice(target.project, { runner: `script:${agentCommandScript(latest!).id}` });
+		}
+	}
+
+	private forgetAgentCommand(project: URI, script: IAgentRunScript): void {
+		this.updateAgentCommands(project, list => forgetAgentCommand(list, { command: script.command, cwd: script.cwd, at: Date.now() }));
+	}
 
 	async askAgent(target: IAgentRunTarget): Promise<void> {
 		const sessionId = target.sessionId ?? this.workspaceService.active?.sessionId;
@@ -1000,6 +1122,27 @@ function deviceKindLabel(device: IVoltDevice): string {
 		return device.kind === 'physical' ? localize('agentRun.iosDevice', "{0} device", runtime) : localize('agentRun.iosSimulator', "{0} simulator", runtime);
 	}
 	return device.kind === 'physical' ? localize('agentRun.androidDevice', "Android device") : localize('agentRun.androidEmulator', "Android emulator");
+}
+
+/** A terminal's folder as the Run menu keeps it: relative to the chat's checkout, unset for its root, else absolute. */
+function checkoutRelative(checkout: URI, cwd: string | undefined): string | undefined {
+	if (!cwd) {
+		return undefined;
+	}
+	const relative = relativePath(checkout, onSameHost(checkout, cwd));
+	return relative === undefined || relative === '..' || relative.startsWith('../') ? cwd : relative || undefined;
+}
+
+/** The folder a runner runs in: the checkout, a folder inside it, or an absolute path on the checkout's host. */
+function runFolder(checkout: URI, cwd: string | undefined): URI {
+	if (!cwd) {
+		return checkout;
+	}
+	return /^([a-zA-Z]:)?[\\/]/.test(cwd) ? onSameHost(checkout, cwd) : joinPath(checkout, cwd);
+}
+
+function onSameHost(checkout: URI, path: string): URI {
+	return URI.file(path).with({ scheme: checkout.scheme, authority: checkout.authority });
 }
 
 function desktopName(): string {
