@@ -27,6 +27,7 @@ import { markAgentSwitch } from '../editor/agentSwitchTiming.js';
 import { saveFirstScreen } from '../editor/agentFirstScreen.js';
 import { AGENT_USAGE_INPUT_ID } from '../../../voltUsage/common/voltUsage.js';
 import { AgentPullRequestsPageInput } from '../pullRequests/agentPullRequestsPageInput.js';
+import { AgentFleetPageInput } from '../fleet/agentFleetPageInput.js';
 import { AUTOMATIONS_EDITOR_INPUT_TYPE_ID } from '../../../voltAutomations/common/voltAutomations.js';
 import { ScratchBoardEditorInput } from '../scratchBoard/scratchBoardInput.js';
 import { SKILLS_EDITOR_INPUT_TYPE_ID } from '../../../voltSkills/common/voltSkills.js';
@@ -487,7 +488,7 @@ class AgentPanelTabsContribution extends Disposable {
 		let nonAgentEditors = 0;
 		for (const group of this.editorGroupsService.mainPart.groups) {
 			const active = group.activeEditor;
-			if (active && !(active instanceof AgentEditorInput) && active.typeId !== AGENT_USAGE_INPUT_ID && active.typeId !== AUTOMATIONS_EDITOR_INPUT_TYPE_ID && active.typeId !== SKILLS_EDITOR_INPUT_TYPE_ID && !(active instanceof ScratchBoardEditorInput) && !(active instanceof AgentPullRequestsPageInput)) {
+			if (active && !(active instanceof AgentEditorInput) && active.typeId !== AGENT_USAGE_INPUT_ID && active.typeId !== AUTOMATIONS_EDITOR_INPUT_TYPE_ID && active.typeId !== SKILLS_EDITOR_INPUT_TYPE_ID && !(active instanceof ScratchBoardEditorInput) && !(active instanceof AgentPullRequestsPageInput) && !(active instanceof AgentFleetPageInput)) {
 				nonAgentEditors++;
 			}
 		}

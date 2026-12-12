@@ -2111,6 +2111,7 @@ export class AgentHomePane extends Disposable {
 			case 'volt.settings': return footer('settings');
 			case 'volt.usage': return footer('usage');
 			case 'volt.pullRequestsPage': return footer('pullRequests');
+			case 'volt.fleet': return footer('fleet');
 			case 'volt.automations': return footer('automations');
 			case 'volt.customize': return footer('customize');
 			case 'volt.explorer': return filesView('explorer');
