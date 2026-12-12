@@ -39,6 +39,7 @@ import {
 } from './agentHomeFilter.js';
 import { dominantRepoOwner, IAgentRepoInfo, repoDisplayName } from './agentRepoInfo.js';
 import { isScratchSession, scratchProjectLabel } from './agentHomeWorkspace.js';
+import { chatGroupBucketId, IAgentHomeChatGroup } from './agentHomeChatGroups.js';
 import { ICloudTask } from '../../../../services/voltRuntime/common/cloud/cloudTasks.js';
 
 export interface IAgentHomeFolder {
@@ -141,6 +142,8 @@ export interface IAgentHomeTreeOptions {
 	 * session row's `folderKey`), in the order shown, rows behind "More" included.
 	 */
 	readonly groupMembers?: Map<string, readonly string[]>;
+	/** Groups the user made: each lists its chats under its own header, out of their status groups. */
+	readonly chatGroups?: readonly IAgentHomeChatGroup[];
 }
 
 /** Agent tabs shown in a group before a "Show more" row. */
@@ -553,19 +556,32 @@ function buildHomeTree(
 	const visible = sessions.filter(session => sessionPassesHomeFilters(session, view, workspaceFileIds, options.prTags));
 	const active = visible.filter(session => sessionHomeShelf(session) === 'active');
 	const sort = (list: readonly IAgentSessionMeta[]) => sortSessionsForHome(list, view.chatOrder, options.manualOrder);
-	const pinned = sort(active.filter(session => session.pinned));
+	// A chat in a group the user made stays there, pinned or busy: it was put there by hand.
+	const groupOfChat = new Map<string, string>();
+	for (const group of options.chatGroups ?? []) {
+		for (const id of group.chats) {
+			groupOfChat.set(id, group.id);
+		}
+	}
+	const loose = groupOfChat.size ? active.filter(session => !groupOfChat.has(session.id)) : active;
+	const pinned = sort(loose.filter(session => session.pinned));
 	// Busy chats fold into Working and come back to the inbox when they finish, fail or need the user.
 	const working = options.workingShelf
-		? sortWorkingSessions(active.filter(session => sessionInWorkingShelf(session, options.live?.get(session.id))))
+		? sortWorkingSessions(loose.filter(session => sessionInWorkingShelf(session, options.live?.get(session.id))))
 		: [];
 	const folded = new Set(working);
-	const unpinned = active.filter(session => !session.pinned && !folded.has(session));
+	const unpinned = loose.filter(session => !session.pinned && !folded.has(session));
 	const filtered = anyHomeFilterActive(view);
 
 	const body: IAgentHomeNode[] = [];
 	const flat = isFlatGrouping(view.grouping);
 	if (pinned.length) {
 		body.push(bucketNode('pinned', localize('voltAgent.home.pinned', "Pinned"), pinned, options, { add: flat }));
+	}
+	// An empty group keeps its header: chats are dragged onto it.
+	for (const group of options.chatGroups ?? []) {
+		const members = sort(active.filter(session => groupOfChat.get(session.id) === group.id));
+		body.push(bucketNode(chatGroupBucketId(group.id), group.name, members, options, { count: members.length }));
 	}
 	const shelved = (shelf: Exclude<AgentHomeSessionShelf, 'active'>) => sort(visible.filter(session => sessionHomeShelf(session) === shelf));
 	// Status grouping lists Settled and Snooze as status headers after Done; elsewhere they fold at the bottom.
@@ -948,12 +964,6 @@ export function sessionMetaParts(session: IAgentSessionMeta, context: IAgentHome
 /** Agent tabs take more than one line while the Show menu puts anything under the title (summary, branch, PR, model). */
 export function isTwoLineView(view: IAgentHomeViewState): boolean {
 	return view.show.has('branch') || view.show.has('pr') || view.show.has('model') || view.show.has('summary');
-}
-
-/** A project name short enough for a chat row's second line: 8 characters, then an ellipsis. */
-export function shortProjectName(name: string, max = 8): string {
-	const chars = [...name];
-	return chars.length > max ? `${chars.slice(0, max).join('')}\u2026` : name;
 }
 
 export interface IAgentHomeSecondLine {

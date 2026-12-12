@@ -32,7 +32,8 @@ import { createVoltSegmented } from '../../voltAgent/browser/ui/segmented/voltSe
 import { usageInsights } from './agentUsageInsights.js';
 import { voltCharts, voltChartStrings } from '../../voltAgent/browser/visuals/agentVisuals.js';
 import { DotMatrixMeter } from './agentUsageDots.js';
-import { showUsageModelDialog } from './agentUsageModelDialog.js';
+import { IUsageModelDialogOptions, showUsageModelDialog } from './agentUsageModelDialog.js';
+import { usageNav } from '../common/voltUsageNav.js';
 import { renderUsageCalendar, usageCalendar } from './agentUsageCalendar.js';
 import { IRunwayStyle, renderRunway, runwayHighlights } from './agentUsageRunway.js';
 import { costTypeSegments, hasFasterSpeeds, renderShareBar, speedCostSegments } from './agentUsageShareBar.js';
@@ -178,6 +179,13 @@ export class AgentUsagePage extends Disposable {
 		this.pageSize = (PAGE_SIZES as readonly number[]).includes(pageSize) ? pageSize : 10;
 		this.element = $('.volt-usage');
 		this.content = append(this.element, $('.volt-usage-content'));
+		// The agent sidebar's Usage list picks what shows: everything, one model, or the accounts.
+		this._register(usageNav.onDidChangeView(() => {
+			this.content.style.minHeight = '';
+			this.stagger = false;
+			this.render();
+			this.element.scrollIntoView({ block: 'start' });
+		}));
 		this.render();
 	}
 
@@ -370,12 +378,34 @@ export class AgentUsagePage extends Disposable {
 		// everything loads in place.
 		const usagePending = !this.snapshot;
 		const limitsPending = !this.limits && !(this.limitsError && !this.loadingLimits);
-		const snapshot = this.snapshot ?? placeholderUsage();
+		const everything = this.snapshot ?? placeholderUsage();
+		// One provider, or one part of the page, picked in the agent sidebar's Usage list. A provider
+		// narrows the whole page to its usage and limits; a part hides the rest (agentUsage.css).
+		const view = usageNav.view;
+		this.element.dataset.view = view.kind;
+		if (!usagePending) {
+			usageNav.setProviders(summarizeUsage(everything, this.range, METRIC).providers.map(entry => ({ provider: entry.provider, label: PROVIDER_LABELS[entry.provider].agent })));
+		}
+		const only = view.kind === 'provider' && !usagePending ? view.provider : undefined;
+		const snapshot: IVoltUsageSnapshot = only ? {
+			...everything,
+			buckets: everything.buckets.filter(bucket => bucket.provider === only),
+			activity: everything.activity.filter(entry => entry.provider === only),
+			notes: everything.notes.filter(note => note.provider === only),
+		} : everything;
 		const groups = [...this.limits ?? (limitsPending ? placeholderLimits() : [])]
+			.filter(group => !only || group.provider === only)
 			.sort((a, b) => VOLT_USAGE_PROVIDERS.indexOf(a.provider) - VOLT_USAGE_PROVIDERS.indexOf(b.provider));
 		const summary = summarizeUsage(snapshot, this.range, METRIC);
 		const animate = this.animateNext && !usagePending;
 		const now = Date.now();
+		if (view.kind === 'accounts' && !limitsPending) {
+			this.renderAccounts(groups, now);
+			if (!this.content.querySelector('.volt-usage-accounts')) {
+				append(this.content, $('.volt-usage-message')).textContent = localize('voltUsage.noAccounts', "No accounts are signed in.");
+			}
+			return;
+		}
 
 		const hero = this.renderHero(snapshot, summary, groups, now, usagePending);
 		if (usagePending) {
@@ -419,7 +449,7 @@ export class AgentUsagePage extends Disposable {
 				this.renderTopModels(split, summary, animate);
 				this.renderShares(split, summary);
 				fade(split);
-				const activity = append(this.content, $('.volt-usage-section'));
+				const activity = append(this.content, $('.volt-usage-section.volt-usage-activity'));
 				sectionHead(activity, localize('voltUsage.activity', "Activity"));
 				renderUsageCalendar(activity, usageCalendar(snapshot, now), animate);
 				fade(activity);
@@ -600,7 +630,7 @@ export class AgentUsagePage extends Disposable {
 	}
 
 	private renderTotals(summary: IUsageSummary): void {
-		const section = append(this.content, $('.volt-usage-section'));
+		const section = append(this.content, $('.volt-usage-section.volt-usage-totals'));
 		sectionHead(section, localize('voltUsage.totals', "Totals"));
 		const grid = append(section, $('.volt-usage-totals'));
 		const total = summary.total;
@@ -651,9 +681,14 @@ export class AgentUsagePage extends Disposable {
 		if (!this.snapshot) {
 			return;
 		}
-		this.dialog.value = showUsageModelDialog(this.dialogHost(), {
+		this.dialog.value = showUsageModelDialog(this.dialogHost(), this.modelOptions(model, summary, metric));
+	}
+
+	/** What the model dialog and the in-page model view draw from. */
+	private modelOptions(model: IUsageModelRow, summary: IUsageSummary, metric: UsageMetric): IUsageModelDialogOptions {
+		return {
 			model,
-			snapshot: this.snapshot,
+			snapshot: this.snapshot!,
 			range: this.range,
 			metric,
 			costShare: summary.total.cost > 0 ? model.cost / summary.total.cost : 0,
@@ -667,7 +702,7 @@ export class AgentUsagePage extends Disposable {
 				await this.loadExtras();
 				await this.load(true);
 			},
-		});
+		};
 	}
 
 	/** The price the user set for a model, matched the way the service matches it. */
@@ -930,7 +965,7 @@ export class AgentUsagePage extends Disposable {
 	//#endregion
 
 	private renderBreakdown(summary: IUsageSummary, metric: UsageMetric): void {
-		const section = append(this.content, $('.volt-usage-section'));
+		const section = append(this.content, $('.volt-usage-section.volt-usage-breakdown'));
 		const head = sectionHead(section, localize('voltUsage.breakdown', "Breakdown"));
 		const toggle = createVoltSegmented<Breakdown>(head, [
 			{ id: 'model', label: localize('voltUsage.byModel', "Model") },

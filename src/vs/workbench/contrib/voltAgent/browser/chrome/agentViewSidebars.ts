@@ -62,6 +62,7 @@ import { OPEN_AGENT_RESOURCES_COMMAND_ID } from '../resources/agentResourcesPage
 import { IAgentResourcesService } from '../resources/agentResourcesService.js';
 import { IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
 import { ConfigurationTarget, IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
+import { AgentDockContext, AgentDockSystem } from './agentDockMeters.js';
 import { AgentDockAutomations, DockGroup, DockSectionId, DockSectionPrefs, showDockSectionsMenu } from './agentDockSections.js';
 import { createHomeAutomationsIcon } from '../home/agentHomeIcons.js';
 import { createUsageIcon } from '../usage/agentUsageIcons.js';
@@ -233,6 +234,8 @@ class AgentViewSidebarsContribution extends Disposable {
 	/** Usage's section, while the Usage feature's module is loaded (contrib/voltUsage); it goes where the anchor is. */
 	private readonly usage = this._register(new MutableDisposable<IVoltFeatureDockSection>());
 	private readonly usageAnchor: Comment;
+	private readonly context: AgentDockContext;
+	private readonly system: AgentDockSystem;
 	private usageLoading = false;
 	private readonly tabsSection: HTMLElement;
 	/** The rows under the rail; they move into the popup while it is open. */
@@ -604,6 +607,9 @@ class AgentViewSidebarsContribution extends Disposable {
 		// Off until picked in the tune menu: the chat's and its project's automations, then every account's usage.
 		this.automations = this._register(instantiationService.createInstance(AgentDockAutomations, body));
 		this.usageAnchor = body.appendChild(body.ownerDocument.createComment('dock usage'));
+		// The chat's context window, then this computer's CPU, memory and disk.
+		this.context = this._register(new AgentDockContext(body));
+		this.system = this._register(instantiationService.createInstance(AgentDockSystem, body));
 		// Plugins: rows plugins (or the user, by dragging) put in this menu.
 		const pluginsSection = append(body, $('.volt-agent-dock-section.volt-agent-dock-plugins'));
 		const pluginsGroup = this._register(new DockGroup(pluginsSection, localize('voltAgent.dock.plugins', "Plugins")));
@@ -663,6 +669,8 @@ class AgentViewSidebarsContribution extends Disposable {
 		this.sections.set('run', this.run.element);
 		this.sections.set('pullRequests', pullRequestsSection);
 		this.sections.set('automations', this.automations.section);
+		this.sections.set('context', this.context.section);
+		this.sections.set('system', this.system.section);
 		this.sections.set('previous', this.lineage.previousElement);
 		// The Usage module unloaded (its extension disabled): its section goes with it.
 		this._register(this.modules.onDidChange(feature => {
@@ -694,10 +702,15 @@ class AgentViewSidebarsContribution extends Disposable {
 			this.mountRightToggle();
 			this.syncDockToWindow();
 		}));
+		// Once more after the switch has drawn: which chat is on screen (whose tabs these are) is
+		// only known once its editor is laid out.
+		const settle = this._register(new MutableDisposable());
 		const syncDock = () => {
 			this.schedulePlace();
 			this.renderTabs();
 			this.syncLineage();
+			const handle = mainWindow.setTimeout(() => this.renderTabs(), 150);
+			settle.value = toDisposable(() => mainWindow.clearTimeout(handle));
 		};
 		this._register(editorService.onDidEditorsChange(syncDock));
 		this._register(editorService.onDidActiveEditorChange(syncDock));
@@ -1515,6 +1528,8 @@ class AgentViewSidebarsContribution extends Disposable {
 			element.classList.toggle('volt-agent-dock-user-hidden', !this.features.isOn('dock', id));
 		}
 		this.automations.setShown(this.sectionPrefs.isShown('automations'));
+		this.context.setShown(this.sectionPrefs.isShown('context'));
+		this.system.setShown(this.sectionPrefs.isShown('system'));
 		this.usage.value?.setShown(this.sectionPrefs.isShown('usage'));
 		this.syncUsage();
 		this.syncRunInline();

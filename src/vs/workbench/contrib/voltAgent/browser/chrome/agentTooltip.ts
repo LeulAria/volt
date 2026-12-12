@@ -460,6 +460,7 @@ const TOOLTIP_EXTRA_ATTR = 'data-volt-tooltip-extra';
 const TOOLTIP_EXTRA_KB_ATTR = 'data-volt-tooltip-extra-kb';
 const TOOLTIP_PLACEMENT_ATTR = 'data-volt-tooltip-placement';
 const TOOLTIP_VARIANT_ATTR = 'data-volt-tooltip-variant';
+const TOOLTIP_TRUNCATED_ATTR = 'data-volt-tooltip-truncated';
 
 interface ITooltipDelegate {
 	tooltip: AgentTooltip;
@@ -504,7 +505,11 @@ function ensureTooltipDelegate(doc: Document): ITooltipDelegate {
 		}
 	};
 	doc.addEventListener('mouseover', e => {
-		const target = (e.target as Element | null)?.closest?.(`[${TOOLTIP_ATTR}]`) as HTMLElement | null;
+		let target = (e.target as Element | null)?.closest?.(`[${TOOLTIP_ATTR}]`) as HTMLElement | null;
+		// A label that only repeats its own text has nothing to say while the text fits.
+		while (target?.hasAttribute(TOOLTIP_TRUNCATED_ATTR) && target.scrollWidth <= target.clientWidth) {
+			target = target.parentElement?.closest(`[${TOOLTIP_ATTR}]`) as HTMLElement | null ?? null;
+		}
 		if (target === delegate!.current) {
 			return;
 		}
@@ -589,6 +594,15 @@ export function bindTruncatedHoverTooltip(element: HTMLElement, text: string, de
 export function setIconButtonTooltip(button: HTMLElement, text: string): void {
 	setAgentTooltip(button, text);
 	button.setAttribute('aria-label', text);
+}
+
+/**
+ * The element's own text as its tooltip, shown only while the text is cut with an ellipsis (the
+ * element must clip its overflow in CSS).
+ */
+export function setAgentTruncationTooltip(element: HTMLElement, text: string): void {
+	setAgentTooltip(element, text);
+	element.setAttribute(TOOLTIP_TRUNCATED_ATTR, '');
 }
 
 /**

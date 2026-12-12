@@ -202,6 +202,7 @@ import './contrib/voltAgent/electron-browser/agentOpenInNewWindow.contribution.j
 import './contrib/voltAgent/electron-browser/agentServerClient.contribution.js';
 import './contrib/voltAgent/electron-browser/agentComputerName.contribution.js';
 import './contrib/voltAgent/electron-browser/agentMachineCapacity.contribution.js';
+import './contrib/voltAgent/electron-browser/agentSystemStats.contribution.js';
 
 // Volt dev hot reload (VSCODE_DEV only)
 import './contrib/voltAgent/electron-browser/voltDevReload.contribution.js';

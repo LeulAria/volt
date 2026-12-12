@@ -221,6 +221,15 @@ function isChatToolsHost(host: AgentSurfaceHost): boolean {
 	return !isPseudoToolsSession(host.currentSessionId);
 }
 
+/**
+ * Opens a file as a tab in the right panel of the page on screen that has tools of its own (Skills &
+ * Plugins keeps its page and shows the file beside it). Never in a chat's tools: a chat's tabs are
+ * the ones opened from that chat. False when no such page is on screen.
+ */
+export function openFileInPageToolsOnScreen(resource: URI): boolean {
+	return [...hosts].some(host => host.openFileOnScreen(resource));
+}
+
 export function openAgentToolsPanel(byUser = true): void {
 	for (const host of hosts) {
 		if (isChatToolsHost(host) && host.openToolsPanel(byUser)) {
@@ -252,8 +261,11 @@ function notifyAgentToolEditors(): void {
 export function shownAgentToolEditors(): EditorInput[] {
 	const editors: EditorInput[] = [];
 	const seen = new Set<EditorInput>();
-	for (const entry of toolParts.values()) {
-		if (entry.element.classList.contains('hidden')) {
+	// With a chat on screen, only that chat's tabs: a page's own tools (Skills & Plugins) stay
+	// unhidden behind it, and the files opened there were not opened from this chat.
+	const chat = agentToolsSessionOnScreen();
+	for (const [sessionId, entry] of toolParts) {
+		if (entry.element.classList.contains('hidden') || (chat && sessionId !== chat)) {
 			continue;
 		}
 		for (const group of entry.part.groups) {
@@ -797,6 +809,27 @@ export class AgentSurfaceHost extends Disposable {
 		}
 		this.setPresentation('split');
 		this.closeTabs();
+		return true;
+	}
+
+	/**
+	 * A page's own tools session (Skills & Plugins), which its page binds only once something opens
+	 * in them: set by the page so a file opened from outside it can bind it too.
+	 */
+	lazySession: string | undefined;
+
+	/** Opens a file as a tab here when this host is a page's own tools and is the one on screen. */
+	openFileOnScreen(resource: URI): boolean {
+		if (!this.lazySession) {
+			return false;
+		}
+		if (!this.sessionId && !this.disposed && !this.nested() && this.isOnScreen()) {
+			this.present(this.lazySession);
+		}
+		if (this.sessionId !== this.lazySession || !this.canOpenTools()) {
+			return false;
+		}
+		this.openFile(resource);
 		return true;
 	}
 

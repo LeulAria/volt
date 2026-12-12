@@ -374,6 +374,8 @@ export class AgentCustomizeEditor extends EditorPane {
 		this.marketplaceView.setVisible(false);
 
 		this.surfaceHost = this._register(this.instantiationService.createInstance(AgentSurfaceHost, this.rootEl, this.mainEl));
+		// A file picked in the sidebar's Skills & Plugins list opens in these tools too.
+		this.surfaceHost.lazySession = CUSTOMIZE_TOOLS_ID;
 
 		this.resourcesEmbed = this._register(this.instantiationService.createInstance(AgentResourcesEmbed, {
 			openResource: resource => void this.openResource(resource),

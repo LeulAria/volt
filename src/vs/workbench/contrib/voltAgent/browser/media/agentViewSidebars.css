@@ -961,3 +961,70 @@
 .volt-agent-dock-automation-new {
 	color: var(--vscode-descriptionForeground);
 }
+
+/* System and Context meters have no mark before the name: the bar runs the full width. */
+.volt-agent-dock-meter > .volt-agent-dock-usage-bar {
+	margin-left: 0;
+}
+
+/*
+ * The collapse and tune buttons sit outside the card, on its left, as one small island (an opaque
+ * pill: collapse on top, tune under it), so they no longer cover the first rows' text. They still
+ * show only while the toolbar is hovered or the tune menu is open. No backdrop-filter: the window
+ * is transparent.
+ */
+.volt-agent-quick-open-actions.expanded > .volt-agent-quick-open-toggle,
+.volt-agent-quick-open-actions.expanded > .volt-agent-dock-tune {
+	right: calc(100% + 6px);
+	box-sizing: border-box;
+	border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, color-mix(in srgb, var(--vscode-foreground) 12%, transparent)));
+	background: var(--vscode-menu-background, var(--vscode-editorWidget-background));
+}
+
+.volt-agent-quick-open-actions.expanded > .volt-agent-quick-open-toggle {
+	top: 4px;
+	border-bottom: 0;
+	border-radius: 8px 8px 0 0;
+}
+
+.volt-agent-quick-open-actions.expanded > .volt-agent-dock-tune {
+	top: 32px;
+	border-top: 0;
+	border-radius: 0 0 8px 8px;
+}
+
+/* The card is drawn 228px wide from 6px right of the 28px rail slot in overlay mode. */
+.monaco-workbench.volt-layout-agent .volt-agent-thread > .monaco-scrollable-element > .volt-agent-quick-open-actions.expanded.overlay > .volt-agent-quick-open-toggle,
+.monaco-workbench.volt-layout-agent .volt-agent-thread > .monaco-scrollable-element > .volt-agent-quick-open-actions.expanded.overlay > .volt-agent-dock-tune {
+	right: 228px;
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-thread > .monaco-scrollable-element > .volt-agent-quick-open-actions.expanded.overlay > .volt-agent-quick-open-toggle {
+	top: -4px;
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-thread > .monaco-scrollable-element > .volt-agent-quick-open-actions.expanded.overlay > .volt-agent-dock-tune {
+	top: 24px;
+}
+
+/* Keeps the toolbar hovered while the pointer crosses the gap between the card and the island. */
+.volt-agent-quick-open-actions.expanded > .volt-agent-quick-open-toggle::after,
+.volt-agent-quick-open-actions.expanded > .volt-agent-dock-tune::after {
+	content: '';
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 100%;
+	width: 8px;
+}
+
+.volt-agent-quick-open-actions.expanded > .volt-agent-quick-open-toggle:hover,
+.volt-agent-quick-open-actions.expanded > .volt-agent-dock-tune:hover,
+.volt-agent-quick-open-actions.expanded > .volt-agent-dock-tune.open {
+	background: color-mix(in srgb, var(--vscode-foreground) 10%, var(--vscode-menu-background, var(--vscode-editorWidget-background)));
+}
+
+/* Nothing sits over the headings' right edge any more. */
+.volt-agent-quick-open-actions.expanded .volt-agent-dock-heading {
+	padding-right: 12px;
+}

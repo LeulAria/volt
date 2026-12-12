@@ -2304,3 +2304,11 @@
 	justify-content: flex-end;
 	gap: 6px;
 }
+
+/* One part of the page on its own (picked in the agent sidebar's Usage list): the spend row with
+ * its range stays, the other parts hide. */
+.volt-usage[data-view="activity"] > .volt-usage-content > :not(.volt-usage-stats, .volt-usage-activity),
+.volt-usage[data-view="breakdown"] > .volt-usage-content > :not(.volt-usage-stats, .volt-usage-totals, .volt-usage-breakdown),
+.volt-usage[data-view="insights"] > .volt-usage-content > :not(.volt-usage-stats, .volt-usage-insights) {
+	display: none;
+}

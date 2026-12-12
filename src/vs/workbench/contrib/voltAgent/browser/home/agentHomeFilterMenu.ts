@@ -41,6 +41,8 @@ export interface IAgentHomeFilterMenuHost {
 	setWorkingSection(on: boolean): void;
 	collapseAll(): void;
 	markAllAsRead(): void;
+	/** Makes a group for chats to be dragged into. Absent where the list has no such groups (Related Chats). */
+	newGroup?(): void;
 }
 
 type FlyoutKind = 'grouping' | 'ordering' | 'show' | 'status' | 'pr' | 'environment' | 'source';
@@ -123,7 +125,10 @@ export function showAgentHomeFilterMenu(
 				}, () => {
 					host.markAllAsRead();
 					close();
-				});
+				}, false, host.newGroup ? () => {
+					close();
+					host.newGroup?.();
+				} : undefined);
 			};
 
 			paintMain();
@@ -197,7 +202,10 @@ function showAgentHomeFilterSheet(anchor: HTMLElement, host: IAgentHomeFilterMen
 			}, () => {
 				host.markAllAsRead();
 				close();
-			}, true);
+			}, true, host.newGroup ? () => {
+				close();
+				host.newGroup?.();
+			} : undefined);
 		}
 		sheet.layout();
 	};
@@ -236,6 +244,7 @@ function buildMainMenu(
 	onCollapse: () => void,
 	onMarkRead: () => void,
 	touch = false,
+	onNewGroup?: () => void,
 ): void {
 	const view = host.view;
 	appendRow(menu, {
@@ -343,6 +352,15 @@ function buildMainMenu(
 		touch,
 	});
 	append(menu, $('.volt-agent-home-filter-sep'));
+	if (onNewGroup) {
+		appendRow(menu, {
+			label: localize('voltAgent.home.filter.newGroup', "New Group"),
+			onClick: onNewGroup,
+			onHover: () => openFlyout(undefined),
+			store,
+			touch,
+		});
+	}
 	appendRow(menu, {
 		label: localize('voltAgent.home.filter.collapseAll', "Collapse All"),
 		onClick: onCollapse,
@@ -427,7 +445,7 @@ function renderFlyout(
 			});
 			return;
 		case 'show': {
-			const first: AgentHomeShowField[] = ['status', 'summary', 'updated', 'environment', 'pr'];
+			const first: AgentHomeShowField[] = ['status', 'updated', 'environment', 'pr'];
 			const second: AgentHomeShowField[] = ['workspace', 'branch', 'model', 'machine'];
 			for (const field of first) {
 				appendCheckRow(flyout, {

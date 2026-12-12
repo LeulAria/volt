@@ -15,17 +15,14 @@ import { EditorPaneDescriptor, IEditorPaneRegistry } from '../../../browser/edit
 import { EditorExtensions } from '../../../common/editor.js';
 import { IEditorService } from '../../../services/editor/common/editorService.js';
 import { IVoltFeatureModule, IVoltFeatureModuleHost } from '../../voltCustomize/browser/voltFeatureModules.js';
-import { AGENT_USAGE_EDITOR_ID, AGENT_USAGE_INPUT_ID, OPEN_AGENT_USAGE_COMMAND_ID, USAGE_DOCK_SECTION_ID, USAGE_SECTION_ID, USAGE_SLOT_ITEM_ID } from '../common/voltUsage.js';
+import { AGENT_USAGE_EDITOR_ID, AGENT_USAGE_INPUT_ID, OPEN_AGENT_USAGE_COMMAND_ID, OPEN_AGENT_USAGE_PAGE_COMMAND_ID, USAGE_DOCK_SECTION_ID, USAGE_SECTION_ID, USAGE_SLOT_ITEM_ID } from '../common/voltUsage.js';
 import { AgentDockUsage } from './agentDockUsage.js';
 import { AgentUsageEditor, AgentUsageEditorInput, AgentUsageEditorInputSerializer } from './agentUsageEditor.js';
 import { AgentUsageHoverCard } from './agentUsageHoverCard.js';
 import { AgentUsagePage } from './agentUsagePage.js';
 
-/** Volt Settings, which hosts the Usage page (core's command, run by id). */
-const OPEN_VOLT_SETTINGS_COMMAND_ID = 'workbench.action.openVoltSettings';
-
 /**
- * The Usage feature (the `volt.usage` built-in extension): the Usage page of Volt Settings, the
+ * The Usage feature (the `volt.usage` built-in extension): the Usage page, the
  * limits card on the Usage buttons, the side toolbar's Usage section, the old Usage tab and the
  * command that opens the page. Loaded on first use; all of it goes when the extension is disabled.
  */
@@ -50,6 +47,18 @@ export const usageModule: IVoltFeatureModule = {
 		));
 		host.registerEditorSerializer(AGENT_USAGE_INPUT_ID, new AgentUsageEditorInputSerializer());
 
+		subscriptions.add(registerAction2(class OpenAgentUsagePageAction extends Action2 {
+			constructor() {
+				super({ id: OPEN_AGENT_USAGE_PAGE_COMMAND_ID, visibility: 'internal', title: localize2('voltAgent.usagePage', "Open Usage Page") });
+			}
+
+			override async run(accessor: ServicesAccessor): Promise<void> {
+				const editorService = accessor.get(IEditorService);
+				const existing = editorService.editors.find(editor => editor instanceof AgentUsageEditorInput);
+				await editorService.openEditor(existing ?? new AgentUsageEditorInput(), { pinned: true });
+			}
+		}));
+
 		subscriptions.add(registerAction2(class OpenAgentUsageAction extends Action2 {
 			constructor() {
 				super({
@@ -63,11 +72,8 @@ export const usageModule: IVoltFeatureModule = {
 			}
 
 			override async run(accessor: ServicesAccessor): Promise<void> {
-				// Usage is a page of Volt Settings; it opens on its last page, so jump to Usage.
-				const editorService = accessor.get(IEditorService);
-				await accessor.get(ICommandService).executeCommand(OPEN_VOLT_SETTINGS_COMMAND_ID);
-				const pane = editorService.activeEditorPane as unknown as { showSection?: (id: string) => void } | undefined;
-				pane?.showSection?.(USAGE_SECTION_ID);
+				// Usage is its own page, no longer a page of Volt Settings.
+				await accessor.get(ICommandService).executeCommand(OPEN_AGENT_USAGE_PAGE_COMMAND_ID);
 			}
 		}));
 	},
