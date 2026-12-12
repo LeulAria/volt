@@ -50,7 +50,8 @@ import { IAgentOrchestratorService } from '../../../../services/voltRuntime/comm
 import { IAgentRuntimeService } from '../../../../services/voltRuntime/common/runtime.js';
 import { followWorktreeBranch } from './agentWorktreeBranch.js';
 import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
-import { AGENT_BRANCH_PREFIX_SETTING, AGENT_PR_ATTRIBUTION_SETTING, readBranchPrefix, withPullRequestAttribution } from '../../common/agentGitSettings.js';
+import { AGENT_BRANCH_PREFIX_SETTING, AGENT_PR_ATTRIBUTION_SETTING, AGENT_PR_TURN_REASONS_SETTING, readBranchPrefix, withPullRequestAttribution } from '../../common/agentGitSettings.js';
+import { fileEditReasons, filesInBranchSummary, hunkReasonsMarkdown, reasonMessagesFromTurns, withTurnReasons } from '../../../../services/voltRuntime/common/audit/hunkReasons.js';
 import {
 	addLink,
 	branchNamesFrom,
@@ -151,7 +152,11 @@ export interface IAgentPullRequestService {
 	detail(request: IVoltPrRequest, force?: boolean): Promise<IVoltPullRequestDetail>;
 	/** Pushes the branch when needed, opens the pull request, and links it to the chat. */
 	create(sessionId: string | undefined, folder: string, options: IAgentPrCreateOptions): Promise<IVoltPullRequest>;
-	generatePullRequestText(folder: string, base: string, sessionId?: string): Promise<{ title: string; body: string } | undefined>;
+	/**
+	 * `reviewed`: the user reads and can edit the text before it is published (the create view), so the
+	 * "why" section may quote their prompts. Without it only the agent's own reasons are listed.
+	 */
+	generatePullRequestText(folder: string, base: string, sessionId?: string, options?: { readonly reviewed?: boolean }): Promise<{ title: string; body: string } | undefined>;
 	/** The stack a folder's branch (the checked out one by default) is in, bottom first, with each layer's pull request. */
 	stack(folder: string, branch?: string): Promise<IVoltPrStackView | undefined>;
 	/** Makes a layer on the checked out branch of `folder`, named from `title`, and checks it out. */
@@ -1542,20 +1547,39 @@ export class AgentPullRequestService extends Disposable implements IAgentPullReq
 		return pr;
 	}
 
-	async generatePullRequestText(folder: string, base: string, sessionId?: string): Promise<{ title: string; body: string } | undefined> {
+	async generatePullRequestText(folder: string, base: string, sessionId?: string, options?: { readonly reviewed?: boolean }): Promise<{ title: string; body: string } | undefined> {
 		const summary = await this.api.describeBranch({ folder, base });
 		if (!summary.commits.length && !summary.patch.trim()) {
 			return undefined;
 		}
 		const raw = await this.runtime.generateText(buildPullRequestTextPrompt(summary.head, summary.base, summary.commits, summary.stat, summary.patch, summary.template), { sessionId, slot: 'git' });
 		const parsed = parseGeneratedJson(raw, ['title', 'body'] as const);
+		const reasons = await this.turnReasonsSection(sessionId, summary.stat, summary.patch, !!options?.reviewed);
 		if (parsed?.title) {
-			return { title: sanitizeCommitSubject(parsed.title, summary.commits.at(-1)), body: (parsed.body ?? '').trim() };
+			return { title: sanitizeCommitSubject(parsed.title, summary.commits.at(-1)), body: withTurnReasons((parsed.body ?? '').trim(), reasons) };
 		}
 		// No model answered: the commits say it.
 		const title = summary.commits.length === 1 ? summary.commits[0] : summary.head.replace(/[-_/]+/g, ' ');
 		const body = summary.commits.length > 1 ? `## Summary\n${summary.commits.map(commit => `- ${commit}`).join('\n')}` : '';
-		return { title: sanitizeCommitSubject(title), body };
+		return { title: sanitizeCommitSubject(title), body: withTurnReasons(body, reasons) };
+	}
+
+	/**
+	 * "Why (by agent turn)" for a chat's pull request: the chat's edits of the files the branch
+	 * changes. Empty when the setting is off, the chat edited none of them, or it cannot be read
+	 * (a description is never held up by this).
+	 */
+	private async turnReasonsSection(sessionId: string | undefined, stat: string, patch: string, reviewed: boolean): Promise<string> {
+		if (!sessionId || this.configurationService.getValue<boolean>(AGENT_PR_TURN_REASONS_SETTING) === false) {
+			return '';
+		}
+		try {
+			const transcript = await this.history.readTranscript(sessionId);
+			return transcript ? hunkReasonsMarkdown(fileEditReasons(reasonMessagesFromTurns(transcript.turns)), { files: filesInBranchSummary(stat, patch), withoutPrompts: !reviewed }) : '';
+		} catch (err) {
+			this.logService.debug(`[voltPr] turn reasons skipped: ${err instanceof Error ? err.message : String(err)}`);
+			return '';
+		}
 	}
 
 	async generateCommitMessage(folder: string, sessionId?: string, paths?: readonly string[], previous?: string): Promise<string | undefined> {
