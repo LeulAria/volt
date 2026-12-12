@@ -11,7 +11,7 @@ import { Button } from '../../../../../base/browser/ui/button/button.js';
 import { Checkbox } from '../../../../../base/browser/ui/toggle/toggle.js';
 import { IDragAndDropData } from '../../../../../base/browser/dnd.js';
 import { IIdentityProvider, IListVirtualDelegate, ListDragOverEffectPosition, ListDragOverEffectType } from '../../../../../base/browser/ui/list/list.js';
-import { AgentHomeSections } from './agentHomeSections.js';
+import { AgentHomeSection, AgentHomeSections } from './agentHomeSections.js';
 import { IListAccessibilityProvider } from '../../../../../base/browser/ui/list/listWidget.js';
 import { ListViewTargetSector } from '../../../../../base/browser/ui/list/listView.js';
 import { Pane, PaneView } from '../../../../../base/browser/ui/splitview/paneview.js';
@@ -67,7 +67,7 @@ import { AgentEditorInput, NEW_AGENT_COMMAND_ID, OPEN_AGENT_COMMAND_ID, OPEN_AGE
 import { onDidChangeShownAgentChat, shownAgentChat } from '../editor/agentShownChat.js';
 import { onDidChangeSendingAgentChats, sendingAgentChats } from '../editor/agentSendingChats.js';
 import { OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.js';
-import { AGENT_USAGE_INPUT_ID } from '../../../voltUsage/common/voltUsage.js';
+import { AGENT_USAGE_INPUT_ID, OPEN_AGENT_USAGE_PAGE_COMMAND_ID } from '../../../voltUsage/common/voltUsage.js';
 import { AGENT_FOOTER_ACTIONS, AgentFooterAction, wireAgentFooterAction } from './agentHomeFooterActions.js';
 import { emptyVoltSlotPlacement, IVoltSlotService, VoltSlotPlacement } from '../../../voltCustomize/common/voltSlots.js';
 import { IVoltPluginUiService } from '../../../voltCustomize/browser/voltPluginUi.js';
@@ -2131,7 +2131,51 @@ export class AgentHomePane extends Disposable {
 					},
 				};
 			}
-			case 'volt.usage': return footer('usage');
+			case 'volt.usage': {
+				// The Usage stats as their own page, with their sections listed in the sidebar; not Settings' Usage.
+				const item = footer('usage');
+				const sections = this.sections;
+				if (!sections) {
+					return item;
+				}
+				return {
+					...item, wire: (button: HTMLButtonElement, store: DisposableStore) => {
+						store.add(addDisposableListener(button, 'click', e => {
+							e.preventDefault();
+							e.stopImmediatePropagation();
+							sections.show('usage');
+							void this.commandService.executeCommand(OPEN_AGENT_USAGE_PAGE_COMMAND_ID);
+							button.blur();
+						}, true));
+						item.wire(button, store);
+						this.syncSectionButton(button, store, sections, 'usage');
+					},
+				};
+			}
+			case 'volt.chats': {
+				const label = localize('voltAgent.home.chats', "Chats");
+				const sections = this.sections;
+				return {
+					label, icon: createHomeNewChatIcon, wire: (button, store) => {
+						run(button, store, b => { sections?.show('chats'); b.blur(); }, label);
+						if (sections) {
+							this.syncSectionButton(button, store, sections, 'chats');
+						}
+					},
+				};
+			}
+			case 'volt.extensionsView': {
+				const info = filesSidebarViewInfo('extensions');
+				const sections = this.sections;
+				return {
+					label: info.label, icon: () => info.icon(this.element.ownerDocument), wire: (button, store) => {
+						run(button, store, b => { sections?.toggle('extensions'); b.blur(); }, info.label);
+						if (sections) {
+							this.syncSectionButton(button, store, sections, 'extensions');
+						}
+					},
+				};
+			}
 			case 'volt.pullRequestsPage': return this.sectionItem(footer('pullRequests'), 'pullRequests');
 			case 'volt.automations': return this.sectionItem(footer('automations'), 'automations');
 			case 'volt.customize': return footer('customize');
@@ -2159,15 +2203,20 @@ export class AgentHomePane extends Disposable {
 			wire: (button: HTMLButtonElement, store: DisposableStore) => {
 				item.wire(button, store);
 				store.add(addDisposableListener(button, 'click', () => sections.toggle(section)));
-				const sync = () => {
-					const active = sections.section === section;
-					button.classList.toggle('active', active);
-					button.setAttribute('aria-pressed', String(active));
-				};
-				store.add(sections.onDidChange(sync));
-				sync();
+				this.syncSectionButton(button, store, sections, section);
 			},
 		};
+	}
+
+	/** Lights an activity bar button while the sidebar shows its section. */
+	private syncSectionButton(button: HTMLButtonElement, store: DisposableStore, sections: AgentHomeSections, section: AgentHomeSection): void {
+		const sync = () => {
+			const active = sections.section === section;
+			button.classList.toggle('active', active);
+			button.setAttribute('aria-pressed', String(active));
+		};
+		store.add(sections.onDidChange(sync));
+		sync();
 	}
 
 	/** A files sidebar view as a button (the activity bar's own items): lit while the sidebar shows it. */
@@ -2273,6 +2322,41 @@ export class AgentHomePane extends Disposable {
 		const activity = placement['activityBar.top'].length + placement['activityBar.bottom'].length > 0;
 		this.activityBar.classList.toggle('hidden', !activity);
 		this.element.classList.toggle('has-activity-bar', activity);
+		this.placeUpdateButton(activity);
+	}
+
+	private updateButtonWatch: MutationObserver | undefined;
+
+	/**
+	 * With the icon column shown, Check for Updates (agentUpdateButton.ts, which puts it in the footer)
+	 * sits in the column above Settings; without it, it goes back to the footer.
+	 */
+	private placeUpdateButton(activity: boolean): void {
+		const footer = this.footer;
+		if (!footer || this.scoped) {
+			return;
+		}
+		const place = () => {
+			const button = this.element.querySelector<HTMLElement>('.volt-agent-update-button');
+			if (!button) {
+				return;
+			}
+			const bottom = this.activityBottomSlot.parentElement;
+			if (activity && bottom && button.parentElement !== bottom) {
+				button.classList.add('volt-agent-activity-item');
+				bottom.insertBefore(button, bottom.firstChild);
+			} else if (!activity && button.parentElement !== footer) {
+				button.classList.remove('volt-agent-activity-item');
+				footer.appendChild(button);
+			}
+		};
+		if (!this.updateButtonWatch) {
+			// The button arrives (or is made again) after the footer is announced.
+			this.updateButtonWatch = new (getWindow(footer).MutationObserver)(() => place());
+			this.updateButtonWatch.observe(footer, { childList: true });
+			this._register(toDisposable(() => this.updateButtonWatch?.disconnect()));
+		}
+		place();
 	}
 
 	/** The agent list's Search: opens the chat search over every chat. */

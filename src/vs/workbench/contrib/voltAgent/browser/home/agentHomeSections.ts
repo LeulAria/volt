@@ -18,7 +18,10 @@ import { AGENT_PULL_REQUESTS_CONTAINER_ID } from '../pullRequests/agentPullReque
 import { trackLentPanesCollapsed } from '../review/agentChangesEditor.js';
 
 /** What the agent sidebar shows beside its icon column: the chats, or one section's list (like Linear). */
-export type AgentHomeSection = 'chats' | 'pullRequests' | 'automations';
+export type AgentHomeSection = 'chats' | 'pullRequests' | 'automations' | 'usage' | 'extensions';
+
+/** VIEWLET_ID in extensions/common/extensions.ts. */
+const EXTENSIONS_CONTAINER_ID = 'workbench.view.extensions';
 
 interface IAutomationTemplate {
 	readonly name: HTMLElement;
@@ -81,7 +84,13 @@ export class AgentHomeSections extends Disposable {
 		this.element.classList.toggle('hidden', section === 'chats');
 		if (section === 'pullRequests') {
 			this.title.textContent = localize('voltAgent.home.section.pullRequests', "Pull Requests");
-			this.showPullRequests();
+			this.lend(AGENT_PULL_REQUESTS_CONTAINER_ID, localize('voltAgent.home.section.pullRequestsUnavailable', "Pull Requests are open elsewhere."));
+		} else if (section === 'extensions') {
+			this.title.textContent = localize('voltAgent.home.section.extensions', "Extensions");
+			this.lend(EXTENSIONS_CONTAINER_ID, localize('voltAgent.home.section.extensionsUnavailable', "Extensions are open elsewhere."));
+		} else if (section === 'usage') {
+			this.title.textContent = localize('voltAgent.home.section.usage', "Usage");
+			this.showUsage();
 		} else if (section === 'automations') {
 			this.title.textContent = localize('voltAgent.home.section.automations', "Automations");
 			this.showAutomations();
@@ -89,19 +98,21 @@ export class AgentHomeSections extends Disposable {
 		this.onDidChangeEmitter.fire(section);
 	}
 
-	private showPullRequests(): void {
+	/** Lends in the workbench's own view container `id` (the real view, not a copy). */
+	private lend(id: string, unavailable: string): void {
 		const store = this.content.value = new DisposableStore();
-		const container = this.viewDescriptorService.getViewContainerById(AGENT_PULL_REQUESTS_CONTAINER_ID);
+		const section = this.current;
+		const container = this.viewDescriptorService.getViewContainerById(id);
 		const location = container ? this.viewDescriptorService.getViewContainerLocation(container) : null;
-		const lent = location !== null ? this.paneCompositeService.lendPaneComposite(AGENT_PULL_REQUESTS_CONTAINER_ID, location, this.body) : undefined;
+		const lent = location !== null ? this.paneCompositeService.lendPaneComposite(id, location, this.body) : undefined;
 		if (!lent) {
-			this.showEmpty(localize('voltAgent.home.section.pullRequestsUnavailable', "Pull Requests are open elsewhere."));
+			this.showEmpty(unavailable);
 			return;
 		}
 		store.add(lent);
-		store.add(trackLentPanesCollapsed(this.paneCompositeService, this.viewDescriptorService, AGENT_PULL_REQUESTS_CONTAINER_ID, this.body));
+		store.add(trackLentPanesCollapsed(this.paneCompositeService, this.viewDescriptorService, id, this.body));
 		store.add(Event.once(lent.onDidReturn)(() => {
-			if (this.current === 'pullRequests') {
+			if (this.current === section) {
 				this.show('chats');
 			}
 		}));
@@ -144,6 +155,48 @@ export class AgentHomeSections extends Disposable {
 				refresh();
 			}
 		});
+		refresh();
+		this.layoutContent = () => list.layout(this.body.clientHeight, this.body.clientWidth);
+		this.layoutContent();
+	}
+
+	/**
+	 * The Usage page's sections (Activity, Insights, Limit Resets, Accounts, …), read from the open
+	 * Usage page; picking one scrolls the page to it.
+	 */
+	private showUsage(): void {
+		const store = this.content.value = new DisposableStore();
+		const doc = this.element.ownerDocument;
+		const sections = () => [...doc.querySelectorAll<HTMLElement>('.volt-usage-editor .volt-usage-section')].filter(section => section.querySelector('.volt-usage-head .title'));
+		const list = store.add(this.instantiationService.createInstance(WorkbenchList<HTMLElement>, 'VoltAgentHomeUsage', append(this.body, $('.volt-agent-home-section-list')), { getHeight: () => 28, getTemplateId: () => 'usage' }, [{
+			templateId: 'usage',
+			renderTemplate: (row: HTMLElement): IAutomationTemplate => {
+				row.classList.add('volt-agent-home-section-row');
+				return { name: append(row, $('span.name')), state: append(row, $('span.state')) };
+			},
+			renderElement: (section: HTMLElement, _index: number, template: IAutomationTemplate) => {
+				template.name.textContent = section.querySelector('.volt-usage-head .title')?.textContent ?? '';
+			},
+			disposeTemplate: () => { },
+		}], {
+			accessibilityProvider: {
+				getAriaLabel: (section: HTMLElement) => section.querySelector('.volt-usage-head .title')?.textContent ?? '',
+				getWidgetAriaLabel: () => localize('voltAgent.home.section.usageAria', "Usage sections"),
+			},
+		}));
+		store.add(list.onDidOpen(e => e.element?.scrollIntoView({ block: 'start', behavior: 'smooth' })));
+		let shown = '';
+		const refresh = () => {
+			const all = sections();
+			const key = all.map(section => section.querySelector('.volt-usage-head .title')?.textContent).join('|');
+			if (key !== shown) {
+				shown = key;
+				list.splice(0, list.length, all);
+			}
+		};
+		// The page draws its sections as its data arrives; the list follows.
+		const timer = getWindow(this.element).setInterval(refresh, 1000);
+		store.add(toDisposable(() => getWindow(this.element).clearInterval(timer)));
 		refresh();
 		this.layoutContent = () => list.layout(this.body.clientHeight, this.body.clientWidth);
 		this.layoutContent();

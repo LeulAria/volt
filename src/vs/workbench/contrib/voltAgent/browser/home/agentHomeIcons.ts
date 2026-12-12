@@ -251,10 +251,12 @@ export function createHomeSettingsIcon(): HTMLElement {
 	return createHomeStrokeIcon('settings', AGENT_HOME_SETTINGS_ICON_PATHS, '1');
 }
 
-/** Lucide blocks for Customize: the extensions mark as an outline, so it strokes like the footer's other icons. */
+/** Lucide package for Skills & Plugins, so it no longer looks like VS Code's Extensions (blocks) beside it. */
 export const AGENT_HOME_CUSTOMIZE_ICON_PATHS = [
-	'M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2',
-	'M15 2h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z',
+	'M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z',
+	'M12 22V12',
+	'm3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7',
+	'm7.5 4.27 9 5.15',
 ] as const;
 
 export function createHomeCustomizeIcon(): HTMLElement {

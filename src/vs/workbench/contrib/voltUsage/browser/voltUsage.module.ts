@@ -15,7 +15,7 @@ import { EditorPaneDescriptor, IEditorPaneRegistry } from '../../../browser/edit
 import { EditorExtensions } from '../../../common/editor.js';
 import { IEditorService } from '../../../services/editor/common/editorService.js';
 import { IVoltFeatureModule, IVoltFeatureModuleHost } from '../../voltCustomize/browser/voltFeatureModules.js';
-import { AGENT_USAGE_EDITOR_ID, AGENT_USAGE_INPUT_ID, OPEN_AGENT_USAGE_COMMAND_ID, USAGE_DOCK_SECTION_ID, USAGE_SECTION_ID, USAGE_SLOT_ITEM_ID } from '../common/voltUsage.js';
+import { AGENT_USAGE_EDITOR_ID, AGENT_USAGE_INPUT_ID, OPEN_AGENT_USAGE_COMMAND_ID, OPEN_AGENT_USAGE_PAGE_COMMAND_ID, USAGE_DOCK_SECTION_ID, USAGE_SECTION_ID, USAGE_SLOT_ITEM_ID } from '../common/voltUsage.js';
 import { AgentDockUsage } from './agentDockUsage.js';
 import { AgentUsageEditor, AgentUsageEditorInput, AgentUsageEditorInputSerializer } from './agentUsageEditor.js';
 import { AgentUsageHoverCard } from './agentUsageHoverCard.js';
@@ -49,6 +49,18 @@ export const usageModule: IVoltFeatureModule = {
 			[new SyncDescriptor(AgentUsageEditorInput)],
 		));
 		host.registerEditorSerializer(AGENT_USAGE_INPUT_ID, new AgentUsageEditorInputSerializer());
+
+		subscriptions.add(registerAction2(class OpenAgentUsagePageAction extends Action2 {
+			constructor() {
+				super({ id: OPEN_AGENT_USAGE_PAGE_COMMAND_ID, visibility: 'internal', title: localize2('voltAgent.usagePage', "Open Usage Page") });
+			}
+
+			override async run(accessor: ServicesAccessor): Promise<void> {
+				const editorService = accessor.get(IEditorService);
+				const existing = editorService.editors.find(editor => editor instanceof AgentUsageEditorInput);
+				await editorService.openEditor(existing ?? new AgentUsageEditorInput(), { pinned: true });
+			}
+		}));
 
 		subscriptions.add(registerAction2(class OpenAgentUsageAction extends Action2 {
 			constructor() {
