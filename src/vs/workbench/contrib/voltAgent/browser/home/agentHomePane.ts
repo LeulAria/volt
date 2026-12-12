@@ -137,7 +137,10 @@ import {
 	sessionsWithOpenDrafts,
 	sessionsWithSendingChats,
 	shortProjectName,
+	customGroupIdOf, customGroupOfChat, IAgentHomeCustomGroup, moveChatToCustomGroup, reviveAgentHomeCustomGroups,
 } from './agentHomeModel.js';
+import { generateUuid } from '../../../../../base/common/uuid.js';
+import { IQuickInputService } from '../../../../../platform/quickinput/common/quickInput.js';
 import { AgentRepoResolver, dominantRepoOwner, IAgentRepoInfo, repoDisplayName } from './agentRepoInfo.js';
 import { agentSessionHoverRows, agentSessionStatusNote } from './agentSessionHover.js';
 import { IAgentPullRequestService } from '../pullRequests/agentPullRequestService.js';
@@ -191,6 +194,9 @@ const DROP_EXPAND_DELAY_MS = 500;
 
 /** Chat ids in the order the user dragged them into (Manual chat order). */
 const AGENT_HOME_MANUAL_ORDER_STORAGE_KEY = 'volt.agent.home.manualOrder';
+
+/** The groups the user made, with their chats (see IAgentHomeCustomGroup). */
+const AGENT_HOME_CUSTOM_GROUPS_STORAGE_KEY = 'volt.agent.home.customGroups';
 
 /** A drop between two chats of a group: next to `target`, above it or below. */
 interface IAgentHomeDropPlace {
@@ -1370,6 +1376,8 @@ export class AgentHomePane extends Disposable {
 	private manualOrder: string[];
 	/** Every chat of each reorderable group as last built, in the order shown (see IAgentHomeTreeOptions.groupMembers). */
 	private groupMembers = new Map<string, readonly string[]>();
+	/** Groups the user made; the scoped list (Related Chats) has none. */
+	private customGroups: readonly IAgentHomeCustomGroup[] = [];
 	private readonly dragCleanup = this._register(new MutableDisposable());
 	/** The group under a dragged chat that would take it; highlighted with `drop-target`. */
 	private dropPane: AgentHomeSectionPane | undefined;
@@ -1458,6 +1466,7 @@ export class AgentHomePane extends Disposable {
 		@IAgentThreadLifecycleService private readonly lifecycle: IAgentThreadLifecycleService,
 		@IAgentThreadAttentionService private readonly attention: IAgentThreadAttentionService,
 		@IVoltSlotService private readonly slotService: IVoltSlotService,
+		@IQuickInputService private readonly quickInputService: IQuickInputService,
 	) {
 		super();
 		this.scoped = !!options.scoped;
@@ -1506,6 +1515,15 @@ export class AgentHomePane extends Disposable {
 			this.manualOrder = this.readManualOrder();
 			this.scheduleRefresh();
 		}));
+		if (!this.scoped) {
+			this.customGroups = this.readCustomGroups();
+			this._register(this.storageService.onDidChangeValue(StorageScope.PROFILE, AGENT_HOME_CUSTOM_GROUPS_STORAGE_KEY, this._store)(e => {
+				if (e.external) {
+					this.customGroups = this.readCustomGroups();
+					this.scheduleRefresh();
+				}
+			}));
+		}
 		this.element = append(parent, $('.volt-agent-home'));
 		this.element.classList.toggle('scoped', this.scoped);
 		if (!this.scoped) {
@@ -1524,6 +1542,18 @@ export class AgentHomePane extends Disposable {
 		this.nav = append(this.element, $('.volt-agent-home-nav'));
 		this.installNav();
 		this.treeContainer = append(this.element, $('.volt-agent-home-tree'));
+		// A right-click on the list itself (empty space, a group's header): New Chat, New Group, and a group's own items.
+		// Chat and project rows have shown their own menu by now.
+		this._register(addDisposableListener(this.treeContainer, 'contextmenu', e => {
+			if (e.defaultPrevented || this.scoped) {
+				return;
+			}
+			e.preventDefault();
+			e.stopPropagation();
+			const header = isHTMLElement(e.target) ? e.target.closest('.volt-agent-home-pane-header') : null;
+			const pane = header ? this.panes.find(candidate => candidate.element.contains(header)) : undefined;
+			this.showListMenu({ x: e.clientX, y: e.clientY }, pane ? customGroupIdOf(pane.group) : undefined);
+		}));
 		// Pull Requests and Automations take the chats' place when their icon is picked (agentHomeSections.ts).
 		if (!this.scoped) {
 			this.sections = this._register(this.instantiationService.createInstance(AgentHomeSections, this.element));
@@ -1826,8 +1856,113 @@ export class AgentHomePane extends Disposable {
 	}
 
 	private acceptsDrop(pane: AgentHomeSectionPane): boolean {
+		const session = this.dragged;
 		const action = groupDropAction(pane.group);
-		return !!this.dragged && !!action && dropChangesSession(this.dragged, action);
+		if (!session || !action) {
+			return false;
+		}
+		const from = customGroupOfChat(this.customGroups, session.id)?.id;
+		const to = customGroupIdOf(pane.group);
+		// Into one of the user's groups, or out of one into the plain list.
+		return dropChangesSession(session, action) || (to !== undefined ? from !== to : action === 'active' && from !== undefined);
+	}
+
+	private readCustomGroups(): IAgentHomeCustomGroup[] {
+		try {
+			const raw = this.storageService.get(AGENT_HOME_CUSTOM_GROUPS_STORAGE_KEY, StorageScope.PROFILE);
+			return raw ? reviveAgentHomeCustomGroups(JSON.parse(raw)) : [];
+		} catch {
+			return [];
+		}
+	}
+
+	private setCustomGroups(groups: readonly IAgentHomeCustomGroup[]): void {
+		if (groups === this.customGroups) {
+			return;
+		}
+		this.customGroups = groups;
+		this.storageService.store(AGENT_HOME_CUSTOM_GROUPS_STORAGE_KEY, JSON.stringify(groups), StorageScope.PROFILE, StorageTarget.USER);
+		void this.refresh();
+	}
+
+	/** Asks for a name and makes the group; `session`, when given, goes into it. */
+	private async newCustomGroup(session?: IAgentSessionMeta): Promise<void> {
+		const name = await this.askGroupName(localize('voltAgent.home.newGroupTitle', "New Group"), '');
+		if (!name) {
+			return;
+		}
+		const id = generateUuid();
+		const groups = [...this.customGroups, { id, name, chats: [] }];
+		this.setCustomGroups(session ? moveChatToCustomGroup(groups, session.id, id) : groups);
+		if (session) {
+			void this.intoList(session);
+		}
+	}
+
+	private async renameCustomGroup(groupId: string): Promise<void> {
+		const group = this.customGroups.find(candidate => candidate.id === groupId);
+		const name = group && await this.askGroupName(localize('voltAgent.home.renameGroupTitle', "Rename Group"), group.name);
+		if (name && name !== group.name) {
+			this.setCustomGroups(this.customGroups.map(candidate => candidate.id === groupId ? { ...candidate, name } : candidate));
+		}
+	}
+
+	private async askGroupName(title: string, value: string): Promise<string | undefined> {
+		const taken = (name: string) => this.customGroups.some(group => group.name.toLowerCase() === name.toLowerCase() && group.name !== value);
+		const name = await this.quickInputService.input({
+			title,
+			value,
+			placeHolder: localize('voltAgent.home.groupNamePlaceholder', "Group name"),
+			validateInput: async input => taken(input.trim()) ? localize('voltAgent.home.groupNameTaken', "A group with this name already exists") : undefined,
+		});
+		return name?.trim() || undefined;
+	}
+
+	/** Moves the chat into the group, or out of its group (`undefined`). A pinned, settled or snoozed chat comes back to the list to show there. */
+	private setChatGroup(session: IAgentSessionMeta, groupId: string | undefined): void {
+		this.setCustomGroups(moveChatToCustomGroup(this.customGroups, session.id, groupId));
+		if (groupId !== undefined) {
+			void this.intoList(session);
+		}
+	}
+
+	private async intoList(session: IAgentSessionMeta): Promise<void> {
+		if (session.snoozed) {
+			await this.lifecycle.setSnoozed(session.id, false);
+		}
+		if (session.settled) {
+			await this.lifecycle.setSettled(session.id, false);
+		}
+		if (session.pinned) {
+			await this.lifecycle.setPinned(session.id, false);
+		}
+	}
+
+	/** Right-click on the list or a group's header. `groupId` is the user's group under the pointer. */
+	private showListMenu(anchor: { x: number; y: number }, groupId: string | undefined): void {
+		this.hover.hide();
+		const actions: IAction[] = [
+			toAction({ id: 'volt.home.list.newChat', label: localize('voltAgent.home.newChat', "New Chat"), run: () => this.commandService.executeCommand(NEW_AGENT_COMMAND_ID) }),
+			toAction({ id: 'volt.home.list.newGroup', label: localize('voltAgent.home.newGroup', "New Group…"), run: () => this.newCustomGroup() }),
+			...(groupId !== undefined ? [
+				new Separator(),
+				toAction({ id: 'volt.home.list.renameGroup', label: localize('voltAgent.home.renameGroup', "Rename Group…"), run: () => this.renameCustomGroup(groupId) }),
+				// Its chats go back to the list; none is deleted.
+				toAction({ id: 'volt.home.list.deleteGroup', label: localize('voltAgent.home.deleteGroup', "Delete Group"), run: () => this.setCustomGroups(this.customGroups.filter(group => group.id !== groupId)) }),
+			] : []),
+		];
+		this.contextMenuService.showContextMenu({ getAnchor: () => anchor, getActions: () => actions });
+	}
+
+	/** "Move to Group" on a chat's menu: the user's groups (its own ticked), New Group, and Remove from Group. */
+	private groupMenuAction(session: IAgentSessionMeta): IAction {
+		const own = customGroupOfChat(this.customGroups, session.id)?.id;
+		return new SubmenuAction('volt.home.group', localize('voltAgent.home.moveToGroup', "Move to Group"), [
+			...this.customGroups.map(group => toAction({ id: `volt.home.group.${group.id}`, label: group.name, checked: group.id === own, run: () => this.setChatGroup(session, group.id) })),
+			...(this.customGroups.length ? [new Separator()] : []),
+			toAction({ id: 'volt.home.group.new', label: localize('voltAgent.home.newGroup', "New Group…"), run: () => this.newCustomGroup(session) }),
+			...(own !== undefined ? [toAction({ id: 'volt.home.group.remove', label: localize('voltAgent.home.removeFromGroup', "Remove from Group"), run: () => this.setChatGroup(session, undefined) })] : []),
+		]);
 	}
 
 	/** Lights `pane` up as the drop target; a folded one opens if the drag stays on it. */
@@ -1888,6 +2023,12 @@ export class AgentHomePane extends Disposable {
 		this.endDrag();
 		if (session && place) {
 			this.placeChat(session, place);
+		}
+		if (session && action && !this.scoped) {
+			const to = customGroupIdOf(pane.group);
+			if (to !== undefined || action === 'active') {
+				this.setCustomGroups(moveChatToCustomGroup(this.customGroups, session.id, to));
+			}
 		}
 		if (!session || !action || !dropChangesSession(session, action)) {
 			return;
@@ -3130,6 +3271,7 @@ export class AgentHomePane extends Disposable {
 			] : []),
 			this.renameAction(session),
 			new Action('volt.home.pin', session.pinned ? localize('voltAgent.home.unpin', "Unpin") : localize('voltAgent.home.pin', "Pin"), undefined, !session.archived, () => this.lifecycle.setPinned(session.id, !session.pinned)),
+			...(this.scoped || !this.history.get(session.id) ? [] : [this.groupMenuAction(session)]),
 			new Separator(),
 			new Action('volt.home.settle', session.settled ? localize('voltAgent.home.unsettle', "Move Out of Settled") : localize('voltAgent.home.settle', "Move to Settled"), undefined, true, () => this.lifecycle.setSettled(session.id, !session.settled)),
 			new Action('volt.home.snooze', session.snoozed ? localize('voltAgent.home.unsnooze', "Unsnooze") : localize('voltAgent.home.snoozeAction', "Snooze…"), undefined, true, async () => {
@@ -3841,7 +3983,7 @@ export class AgentHomePane extends Disposable {
 			.filter(group => !this.scoped || (!!scope && sessionInProject(group.session, scope.root) && matches(group.session)));
 		this.live = agentHomeLiveWork(this.orchestrator.getState());
 		const groupMembers = new Map<string, readonly string[]>();
-		const tree = [...(this.scoped ? [] : buildCloudHomeNodes(this.cloud.tasks)), ...buildAgentHomeTree(folders, sessions, this.viewState, { repos: this.repos, limits: this.limits, keep: shownAgentChat(), prTags, runGroups, workingShelf: this.workingSection, live: this.live, manualOrder: this.manualOrder, groupMembers })];
+		const tree = [...(this.scoped ? [] : buildCloudHomeNodes(this.cloud.tasks)), ...buildAgentHomeTree(folders, sessions, this.viewState, { repos: this.repos, limits: this.limits, keep: shownAgentChat(), prTags, runGroups, workingShelf: this.workingSection, live: this.live, manualOrder: this.manualOrder, groupMembers, customGroups: this.scoped ? undefined : this.customGroups })];
 		this.groupMembers = groupMembers;
 		const reinsert = this.builtTwoLine !== undefined && this.builtTwoLine !== this.twoLine;
 		this.builtTwoLine = this.twoLine;
