@@ -2831,7 +2831,7 @@ html.volt-layout-agent-window body {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: 4px;
+	gap: 2px;
 	min-height: 0;
 }
 
@@ -2844,12 +2844,12 @@ html.volt-layout-agent-window body {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: var(--volt-activity-width);
-	height: var(--volt-activity-width);
+	width: 32px;
+	height: 32px;
 	margin: 0;
 	padding: 0;
 	border: 0;
-	border-radius: 0;
+	border-radius: 6px;
 	background: transparent;
 	color: var(--vscode-activityBar-inactiveForeground, var(--vscode-icon-foreground));
 	cursor: pointer;
@@ -2859,6 +2859,7 @@ html.volt-layout-agent-window body {
 .volt-agent-activity-item:focus-visible,
 .volt-agent-activity-item.active {
 	color: var(--vscode-activityBar-foreground, var(--vscode-foreground));
+	background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
 }
 
 .volt-agent-activity-item:focus-visible {
@@ -2877,11 +2878,11 @@ html.volt-layout-agent-window body {
 	background: var(--vscode-activityBar-activeBorder, var(--vscode-focusBorder));
 }
 
-/* Half the bar's width, whichever way the item draws its icon. */
+/* 16px glyphs on 32px rounded buttons, like Linear, whichever way the item draws its icon. */
 .volt-agent-activity-item :is(svg, .volt-agent-svg-icon, .volt-usage-icon) {
 	flex-shrink: 0;
-	width: calc(var(--volt-activity-width) / 2);
-	height: calc(var(--volt-activity-width) / 2);
+	width: 16px;
+	height: 16px;
 }
 
 .volt-agent-activity-item svg :is(path, line, polyline, polygon, rect, circle, ellipse) {
@@ -2890,7 +2891,7 @@ html.volt-layout-agent-window body {
 }
 
 .volt-agent-activity-item .codicon {
-	font-size: calc(var(--volt-activity-width) / 2) !important;
+	font-size: 16px !important;
 }
 
 /* Select Chats: a checkbox before every chat's title (the row's press toggles it, so the box takes no
