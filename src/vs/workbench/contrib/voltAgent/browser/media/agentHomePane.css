@@ -3196,10 +3196,15 @@ html.volt-layout-agent-window body {
 	padding-left: 12px !important;
 }
 
-/* The chat list starts right under the search row, behind a hairline like the Settings search: no
- * empty band between them. The -1px lets a group header's own top line (Done) fall on this one. */
+/* The chat list starts right under the search row, behind one hairline like the Settings search:
+ * no empty band between them. */
 .volt-agent-home > .volt-agent-home-nav {
 	padding: 2px 0 3px;
-	margin-bottom: -1px;
-	border-bottom: 1px solid color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	border-bottom: 1px solid color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+}
+
+/* The first group's open header sits right under that line (only the 0-height spacer pane is before
+ * it), so it keeps just its lower rule: one line above the band, not two stacked. */
+.volt-agent-home-tree .monaco-pane-view .split-view-view:first-child + .split-view-view > .pane > .pane-header.volt-agent-home-pane-header.expanded {
+	box-shadow: inset 0 -1px 0 var(--volt-home-group-rule);
 }
