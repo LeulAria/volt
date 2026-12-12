@@ -42,6 +42,20 @@
 	border-radius: 0;
 }
 
+/*
+ * The first and last rows take the card's corners, so their highlight and focus ring follow the
+ * card's edge instead of being cut square by it.
+ */
+.volt-fleet-list .monaco-list-row[data-index='0'] {
+	border-top-left-radius: 12px;
+	border-top-right-radius: 12px;
+}
+
+.volt-fleet-list .monaco-list-row[data-last-element='true'] {
+	border-bottom-left-radius: 12px;
+	border-bottom-right-radius: 12px;
+}
+
 .volt-fleet-list .monaco-list-row:not(:first-child) .volt-fleet-row {
 	border-top: 1px solid var(--volt-customize-line);
 }
