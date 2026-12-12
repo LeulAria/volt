@@ -3195,3 +3195,8 @@ html.volt-layout-agent-window body {
 .volt-agent-home-section-list .monaco-list-row[aria-level="2"] .monaco-tl-row > .monaco-tl-twistie {
 	padding-left: 12px !important;
 }
+
+/* Files open in the agent window's main area show as tabs; the group's chats and pages are not tabs there (agentPanels.ts). */
+.monaco-workbench.volt-agent-main-file-tabs .part.editor:not(.volt-agent-tools-part) .title .tabs-container > .tab.volt-agent-page-tab {
+	display: none !important;
+}

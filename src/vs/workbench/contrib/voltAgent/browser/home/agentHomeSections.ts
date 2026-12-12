@@ -15,8 +15,8 @@ import { localize } from '../../../../../nls.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { WorkbenchList, WorkbenchObjectTree } from '../../../../../platform/list/browser/listService.js';
-import { EditorsOrder } from '../../../../common/editor.js';
 import { IViewDescriptorService } from '../../../../common/views.js';
+import { IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { ITextEditorService } from '../../../../services/textfile/common/textEditorService.js';
 import { IPaneCompositePartService } from '../../../../services/panecomposite/browser/panecomposite.js';
@@ -27,12 +27,10 @@ import { usageNav, UsageNavView, usageNavViewKey } from '../../../voltUsage/comm
 import { NEW_AUTOMATION_COMMAND_ID, OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { createCustomizationKindIcon } from '../chrome/agentModeIcons.js';
-import { AgentEditorInput } from '../editor/agentEditorInput.js';
 import { AgentCustomizationKind, IAgentCustomization, kindInfo } from '../customize/agentCustomize.js';
 import { IAgentCustomizeService } from '../customize/agentCustomizeService.js';
 import { AGENT_PULL_REQUESTS_CONTAINER_ID } from '../pullRequests/agentPullRequestsViewState.js';
 import { trackLentPanesCollapsed } from '../review/agentChangesEditor.js';
-import { openInAgentTools } from '../workspace/agentSurfaceHost.js';
 
 /** What the agent sidebar shows beside its icon column: the chats, or one section's list (like Linear). */
 export type AgentHomeSection = 'chats' | 'pullRequests' | 'automations' | 'usage' | 'extensions' | 'customize';
@@ -86,6 +84,7 @@ export class AgentHomeSections extends Disposable {
 		@IAgentCustomizeService private readonly customize: IAgentCustomizeService,
 		@IEditorService private readonly editorService: IEditorService,
 		@ITextEditorService private readonly textEditorService: ITextEditorService,
+		@IEditorGroupsService private readonly editorGroupsService: IEditorGroupsService,
 	) {
 		super();
 		this.element = append(parent, $('.volt-agent-home-section.hidden'));
@@ -210,7 +209,7 @@ export class AgentHomeSections extends Disposable {
 	/**
 	 * What is installed, as a tree: a group per kind (Plugins, MCPs, Skills, Subagents, Rules, …)
 	 * with its count, folded until opened, and its items under it. Picking an item opens its file
-	 * as a tab beside the chat.
+	 * as a tab in the main area.
 	 */
 	private showCustomize(): void {
 		const store = this.content.value = new DisposableStore();
@@ -283,24 +282,11 @@ export class AgentHomeSections extends Disposable {
 	}
 
 	/**
-	 * Opens a file as a tab in the tools beside the chat. With a page over the chat (Skills &
-	 * Plugins, Usage) the chat comes back first, so the file is a tab and not another page. As a
-	 * normal editor where no chat shows tools (the IDE layout).
+	 * Opens a file in the main area, where the chat is, as a tab of its own: the files opened this
+	 * way line up in a tab row there (agentPanels.ts), and the chat is left as it was underneath.
 	 */
 	private async openAsTab(resource: URI): Promise<void> {
-		const input = this.textEditorService.createTextEditor({ resource });
-		if (openInAgentTools(input, undefined, { pinned: true })) {
-			return;
-		}
-		// The chat last in front, under the page.
-		const chat = this.editorService.getEditors(EditorsOrder.MOST_RECENTLY_ACTIVE).map(entry => entry.editor).find(editor => editor instanceof AgentEditorInput);
-		if (chat) {
-			await this.editorService.openEditor(chat, { pinned: true });
-			if (await openInAgentTools(input, chat.sessionId, { pinned: true })) {
-				return;
-			}
-		}
-		await this.editorService.openEditor(input, { pinned: true });
+		await this.editorService.openEditor(this.textEditorService.createTextEditor({ resource }), { pinned: true }, this.editorGroupsService.mainPart.activeGroup);
 	}
 
 	/**
