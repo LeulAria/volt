@@ -49,6 +49,7 @@ import {
 } from './agentBlocks.js';
 import { IMermaidOptions, isMermaidXyChart, renderMermaidDiagram } from './agentMermaid.js';
 import { mountChart, renderVisualBlock } from '../visuals/agentVisuals.js';
+import { type IProofFrameComment, renderProofCard } from '../proof/agentProofCard.js';
 import { highlight, ICodeCardOptions, isLiveCodeFence, LiveCodeCard, renderCodeCard } from './agentCodeBlock.js';
 import { agentMarkdownRenderOptions, agentMarkedExtensions, decorateAgentMarkdown, fenceChartSpec, normalizeMathDelimiters, renderFenceChart } from './agentMarkdown.js';
 import { FRESH_TEXT_CLASS, type IFreshTextPart } from '../chrome/agentFreshText.js';
@@ -104,6 +105,16 @@ export interface IBlockRenderContext {
 	readonly onPagePrompt?: (text: string, page: string, send: boolean) => void;
 	/** Runs a reply's shell block in the chat's terminal. */
 	readonly onRunInTerminal?: (command: string) => void;
+	/** Comment on Frame (a proof card): the frame and the start of a comment on it go into the chat's composer. */
+	readonly onCommentOnFrame?: (comment: IProofFrameComment) => void;
+}
+
+/** Marks the card a tool call drew with its call id, so the turn audit can point at the call its evidence came from. */
+function tagCall(parent: HTMLElement, callId: string | undefined): void {
+	const card = parent.lastElementChild;
+	if (callId && isHTMLElement(card) && !card.dataset.callId) {
+		card.dataset.callId = callId;
+	}
 }
 
 export function renderAgentBlock(parent: HTMLElement, block: AgentBlock, ctx: IBlockRenderContext): void {
@@ -116,6 +127,7 @@ export function renderAgentBlock(parent: HTMLElement, block: AgentBlock, ctx: IB
 			return;
 		case 'terminal':
 			renderTerminalBlock(parent, block, ctx);
+			tagCall(parent, block.callId);
 			return;
 		case 'table':
 			renderTableBlock(parent, block, ctx);
@@ -139,9 +151,11 @@ export function renderAgentBlock(parent: HTMLElement, block: AgentBlock, ctx: IB
 			return;
 		case 'tool':
 			renderToolBlock(parent, block, ctx);
+			tagCall(parent, block.callId);
 			return;
 		case 'file':
 			renderFileChangeBlock(parent, block, ctx);
+			tagCall(parent, block.callId);
 			return;
 		case 'error':
 			renderErrorBlock(parent, block);
@@ -156,6 +170,10 @@ export function renderAgentBlock(parent: HTMLElement, block: AgentBlock, ctx: IB
 			renderPlanBlock(parent, block, ctx);
 			return;
 		case 'visual':
+			if (block.kind === 'proof') {
+				renderProofCard(parent, block, ctx);
+				return;
+			}
 			renderVisualBlock(parent, block, ctx);
 			return;
 		case 'receipt':
@@ -1381,6 +1399,8 @@ function renderApprovalBlock(parent: HTMLElement, block: IApprovalBlock, ctx: IB
 	const decide = (effect: 'allow' | 'deny', scope: AccessDecisionScope) => {
 		ctx.onAccessDecision?.(block.requestId, effect, scope, block.pattern);
 	};
+	// A destructive command is confirmed each time: there is no "always" to offer.
+	always.hidden = !!block.destructive;
 	ctx.store.add(addDisposableListener(once, 'click', e => {
 		e.preventDefault();
 		decide('allow', 'once');

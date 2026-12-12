@@ -58,6 +58,7 @@ import '../review/agentChangesActions.js';
 import { AgentTurnsViewContribution } from '../review/agentTurnsView.js';
 import '../review/agentEditsEditor.js';
 import '../preview/browserAutomation.js';
+import '../proof/agentProofService.js';
 import './agentSessionCommands.js';
 import { AgentBaselineContentProvider } from '../review/agentEditsService.js';
 import { AgentEditor } from './agentEditor.js';
@@ -111,6 +112,7 @@ import {
 import { InlineCommentController } from '../review/inlineCommentController.js';
 import '../../common/agentWorkflowSettings.js';
 import '../automations/automations.contribution.js';
+import '../audit/agentAudit.contribution.js';
 import '../workflows/workflows.contribution.js';
 import '../profiler/profiler.contribution.js';
 import '../ide/codeIntelHierarchy.js';

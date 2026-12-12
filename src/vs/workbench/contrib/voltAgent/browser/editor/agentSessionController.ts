@@ -1300,9 +1300,11 @@ export class AgentSessionController extends Disposable implements IAgentSessionC
 						action: event.request.action,
 						resource: event.request.resource.value,
 						risk: event.request.risk,
-						reason: event.request.reason,
+						// A destructive command says what it destroys, whatever else the agent gave as its reason.
+						reason: event.request.destructive ?? event.request.reason,
 						pattern: alwaysAllowPattern(event.request.action, event.request.resource.value),
 						...(event.request.alwaysScope === 'chat' ? { alwaysForChat: true } : {}),
+						...(event.request.destructive ? { destructive: true } : {}),
 					}),
 				});
 				activity.status = localize('voltAgent.waitingApproval', "Waiting for approval");

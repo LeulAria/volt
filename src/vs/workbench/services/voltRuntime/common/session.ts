@@ -86,4 +86,9 @@ export interface IVoltSendRequest {
 	worktreeTarget?: AgentWorktreeTarget;
 	/** The chat is a Volt subagent's (a delegated task): its agent starts lean (see `IAgentStartRequest.subagent`). */
 	subagent?: boolean | VoltSubagentProfile;
+	/**
+	 * The rules the user pinned on this chat, as written. Present (even when empty) on prompts sent
+	 * from the chat's window; the runtime keeps the last set for turns that carry none (automations, wakes).
+	 */
+	pinnedRules?: readonly string[];
 }

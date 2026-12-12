@@ -32,6 +32,7 @@ import { takeTurnDisplay } from './agentTurnDisplays.js';
 import { IAgentWorkspaceService } from '../workspace/agentWorkspace.js';
 import { automationRunOf } from '../automations/automationCommands.js';
 import { takePageContext } from '../visuals/agentVisualBridge.js';
+import { MAX_PINNED_RULES } from '../../../../services/voltRuntime/common/audit/pinnedRules.js';
 import { IAgentCheckpointService } from '../review/agentCheckpointService.js';
 
 /** CLI agents whose access bridge makes them ask Volt before every edit and command under Supervised. */
@@ -43,6 +44,8 @@ export { stashTurnDisplay } from './agentTurnDisplays.js';
 export interface IAgentPromptHostOptions {
 	readonly runOn?: AgentRunOn;
 	readonly worktreeTarget?: AgentWorktreeTarget;
+	/** The chat's pinned rules when the prompt was sent (possibly none), as written. */
+	readonly pinnedRules?: readonly string[];
 }
 
 /**
@@ -208,6 +211,7 @@ export class AgentTurnHostContribution extends Disposable implements IWorkbenchC
 			...(turn.prompt.options ? { options: turn.prompt.options } : ref ? { options: this.runtime.getModelOptions(ref) } : {}),
 			...(host.runOn ? { runOn: host.runOn } : {}),
 			...(host.worktreeTarget ? { worktreeTarget: host.worktreeTarget } : {}),
+			...(Array.isArray(host.pinnedRules) ? { pinnedRules: host.pinnedRules.filter((rule): rule is string => typeof rule === 'string').slice(0, MAX_PINNED_RULES) } : {}),
 			...(images.length ? { images } : {}),
 			...(resources.length ? { resources } : {}),
 			...(request.subagent ? { subagent: request.subagent } : {}),
