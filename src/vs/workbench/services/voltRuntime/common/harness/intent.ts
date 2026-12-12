@@ -49,6 +49,12 @@ export interface IIntent {
 	readonly wantsServices?: boolean;
 	/** A job that runs a while and ends with a result (a benchmark, a build, a deploy, training): watch_job keeps the user posted. */
 	readonly wantsLongJob?: boolean;
+	/** The request names a time to act at: "in 5 minutes", "every hour", "ping me later". */
+	readonly wantsTimer?: boolean;
+	/** The request is about a video or a PDF (a clip, a reel, an mp4, a render): media_inspect shows the agent what is in it. */
+	readonly wantsMedia?: boolean;
+	/** Work that goes through stages the user would follow: a video edit, a document or deck, a migration, a redesign. */
+	readonly wantsStagedWork?: boolean;
 	/** Committing, pushing, naming the branch or opening a pull request: Volt's commit review and branch naming. */
 	readonly wantsGit?: boolean;
 	/** IDE tools that fit the request (a failing test, slowness, an .http file, a container, a database): one hint line each. */
@@ -124,6 +130,12 @@ const WORKSPACE_REF = /\b(this|the|our|my) (repo|repository|code ?base|project|a
 /** "commit this", "push it", "raise a PR", "rename the branch": the commit review and branch naming apply. */
 const GIT_INTENT = /\b(?:commit(?:s|ting)?|push(?:ed|ing)?|pull request|(?:raise|open|create|make|send) (?:a |the )?pr|pr to|(?:re)?name (?:the |this |my )?branch|branch name)\b/i;
 const LONG_JOB_INTENT = /\b(?:bench(?:mark)?(?:s|ing)?|perf(?:ormance)? (?:tests?|runs?)|load tests?|stress tests?|train(?:ing)? (?:the |a )?(?:model|run)|fine-?tun(?:e|ing)|backfill|deploy(?:ment|ing)?|ci (?:runs?|pipeline|jobs?)|(?:release|production|prod|ios|android|docker|xcode|gradle) builds?|build (?:the |a )?(?:ios|android|release|docker|image|ipa|apk)|full (?:test )?suite|long[- ]running|in the background|overnight|crawl(?:er|ing)?|scrap(?:e|er|ing)|(?:render|export|encode|transcode) (?:the |a )?video)\b/i;
+/** A time to act at: "in 5 minutes", "after an hour", "every 10 min", "hourly", "remind me", "check back later". */
+const TIMER_INTENT = /\b(?:in|after|every|each|for)\s+(?:\d+(?:\.\d+)?|an?|one|two|three|five|ten|fifteen|twenty|thirty|a few|a couple of)\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|days?)\b|\b(?:hourly|every hour|each hour|every minute|remind me|ping (?:me|this|the)|check (?:back|again|in) (?:in|later|on)|(?:set|start|use) (?:an? |the )?(?:timer|interval|timeout|countdown|reminder)|timer|periodically|at intervals?|keep (?:checking|an eye)|come back (?:in|to (?:it|this)|later))\b/i;
+/** "edit this video", "make a pdf report", "migrate the database": work with stages worth showing. */
+/** A video or a PDF is the subject: "trim this clip", "the reel", "out.mp4", "export the PDF", "the final render". */
+const MEDIA_INTENT = /\b(?:videos?|clips?|reels?|footage|screen recordings?|pdfs?|final render|render(?:ed|s)? (?:output|file|frames?))\b|\.(?:mp4|mov|webm|m4v|mkv|pdf)\b|\b(?:mp4|mov|webm)s?\b/i;
+const STAGED_WORK_INTENT = /\b(?:(?:edit|cut|make|create|produce|render|generate|design|redesign|build|write)\b[^.?!]{0,40}\b(?:video|reel|clip|promo|trailer|animation|pdf|document|report|proposal|deck|slides?|presentation|brochure|magazine|landing page|website)|migrat(?:e|ion|ing)|refactor(?:ing)? (?:the |all |every )|step by step|end to end|whole (?:flow|pipeline|workflow))\b/i;
 const SERVICE_INTENT = /\b(?:docker|compose|container|kubernetes|k8s|dev ?server|web ?server|(?:start|run|launch|boot|restart|spin up)\b[^.?!]{0,30}\b(?:server|service|api|backend|database|db|redis|postgres|mongo|stack|worker|queue|app)|watch mode|watcher|hot reload|localhost:\d+)\b/i;
 const PREVIEW_INTENT = /\b(?:preview|open|show|see|view|look at)\b[^.?!]{0,40}\b(?:app|site|website|page|server|project|frontend|front-end|ui|it|this|the (?:thing|result|game|demo)|in (?:the |a )?browser|locally|on localhost)\b|\b(?:run|start|launch|serve|spin up|boot)\b[^.?!]{0,30}\b(?:app|site|website|page|(?:dev |web |http )?server|frontend|front-end|ui|game|demo|locally|on localhost|in (?:the |a )?browser)\b|\b(?:check|test)\b[^.?!]{0,30}\b(?:in (?:the |a )?browser|on localhost|the (?:ui|page|site|website|frontend))\b|\b(?:dev server|localhost|live preview|hot reload|in the browser|show me (?:the|what|how it looks))\b|\bmake it (?:run|work)\b|\bcan i see\b|\blet'?s see it\b/i;
 
@@ -224,6 +236,12 @@ export function classifyIntent(text: string, mode: VoltMode, context: IIntentCon
 	if (wantsServices) { signals.push('services'); }
 	const wantsLongJob = hasWorkspace && LONG_JOB_INTENT.test(raw);
 	if (wantsLongJob) { signals.push('long-job'); }
+	const wantsTimer = TIMER_INTENT.test(raw);
+	if (wantsTimer) { signals.push('timer'); }
+	const wantsMedia = MEDIA_INTENT.test(raw);
+	if (wantsMedia) { signals.push('media'); }
+	const wantsStagedWork = STAGED_WORK_INTENT.test(raw);
+	if (wantsStagedWork) { signals.push('staged-work'); }
 	const wantsGit = hasWorkspace && GIT_INTENT.test(raw);
 	if (wantsGit) { signals.push('git'); }
 
@@ -348,6 +366,9 @@ export function classifyIntent(text: string, mode: VoltMode, context: IIntentCon
 		...(wantsDevice ? { wantsDevice } : {}),
 		...(wantsServices ? { wantsServices } : {}),
 		...(wantsLongJob ? { wantsLongJob } : {}),
+		...(wantsTimer ? { wantsTimer } : {}),
+		...(wantsMedia ? { wantsMedia } : {}),
+		...(wantsStagedWork ? { wantsStagedWork } : {}),
 		...(wantsGit ? { wantsGit } : {}),
 		...(ideWork.length ? { ideWork } : {}),
 		...(lane === 'chat' && signals.includes('small-talk') ? { smallTalk: true } : {}),

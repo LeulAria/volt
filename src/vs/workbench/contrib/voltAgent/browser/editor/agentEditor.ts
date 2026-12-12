@@ -222,8 +222,9 @@ import { NEW_AUTOMATION_COMMAND_ID, OPEN_AUTOMATIONS_COMMAND_ID } from '../autom
 import { createModeIcon, ModeIconId } from '../chrome/agentModeIcons.js';
 import { showAgentPlusMenu } from '../composer/agentPlusMenu.js';
 import { IVoltMenuHandle, IVoltMenuItem, IVoltMenuSection, showVoltMenu } from '../ui/menu/voltMenu.js';
-import { AgentMentionController, IAgentDisplayMention, IAgentImageAttachment, IAgentImagePayload, IAgentMentionHost, browserMentionColor, cloneDisplayMentions, imageAttachmentsFromMentions, mentionIconClasses, setComposerClipData, videoDetail } from '../composer/agentMentions.js';
+import { AgentMentionController, IAgentDisplayMention, IAgentImageAttachment, IAgentImagePayload, IAgentMediaReference, IAgentMentionHost, browserMentionColor, cloneDisplayMentions, imageAttachmentsFromMentions, mentionIconClasses, setComposerClipData, videoDetail } from '../composer/agentMentions.js';
 import { placeMessageMentions } from '../composer/agentMentionImages.js';
+import { attachmentUploadBytes, IUploadPhase, shouldShowUploading, UPLOAD_HANDED_OVER_MAX_MS, UPLOAD_SLOW_MS, uploadOutlastsHandOff, uploadPhaseEnded } from '../composer/agentUploadPhase.js';
 import { AgentImageStrip, formatImageSize, IAgentImageStripItem, imageThumbClass } from '../composer/agentImageAttachments.js';
 import { AgentImageViewer, showAgentImageViewer } from '../composer/agentImageViewer.js';
 import { VIDEO_EXTENSIONS } from '../composer/agentVideoAttachments.js';
@@ -795,6 +796,11 @@ function acceptGhostText(editor: ICodeEditor): boolean {
 /** Model silence (no tool running) after which the live line says the turn is taking longer than expected, as Cursor does. */
 const SLOW_TURN_MS = 90_000;
 
+/** The live line while a sent prompt's attachments are prepared, before the agent has the prompt. */
+const UPLOADING_PHRASE = localize('voltAgent.uploading', "Uploading");
+/** One turn of the ring beside it (agentTranscript.css). */
+const UPLOAD_RING_MS = 800;
+
 /** Silence after reply text, with the turn still running, before the live line shows again under the text. */
 const TEXT_QUIET_MS = 1_500;
 
@@ -891,6 +897,10 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	/** Turns shown on send, watched until the turn host adopts them (see `showPendingTurn`). */
 	private readonly pendingTurnWatches = this._register(new DisposableMap<string, DisposableStore>());
 	private readonly sendingWatches = this._register(new DisposableMap<string, DisposableStore>());
+	/** Sent prompts whose attachments are still on their way to the agent, by turn id: their live line reads "Uploading". */
+	private readonly uploadPhases = new Map<string, IUploadPhase>();
+	/** Redraws for {@link uploadPhases}: when a slow upload starts to show, and when a silent one gives way. */
+	private readonly uploadTimers = this._register(new DisposableMap<string, IDisposable>());
 	/** Pending turns the user stopped before the orchestrator took them: stopped once it does. */
 	private readonly stoppedPendingTurns = new Set<string>();
 
@@ -3023,6 +3033,20 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			} else if (mention.kind === 'action' && mention.value) {
 				// A button's prompt (Generate Draft Commits): the chip, and on hover what the agent was asked.
 				setAgentTooltip(chip, mention.value);
+			} else if (mention.kind === 'media') {
+				// A part of a video or of a Studio project: on hover what the agent read, on a click the file.
+				if (mention.value) {
+					setAgentTooltip(chip, mention.value);
+				}
+				if (mention.resource) {
+					const resource = URI.revive(mention.resource);
+					chip.setAttribute('data-open', 'true');
+					this.threadListeners.add(addDisposableListener(chip, 'click', e => {
+						e.preventDefault();
+						e.stopPropagation();
+						this.surfaceHost.openFile(resource);
+					}));
+				}
 			} else if (mention.resource && (mention.kind === 'file' || mention.kind === 'image')) {
 				const resource = URI.revive(mention.resource);
 				// An attached PDF or archive opens in its own app; text and project files beside the chat.
@@ -5463,6 +5487,13 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}
 		const anchor = activity?.shimmerStartedAt ?? Date.now();
 		const now = Date.now();
+		if (this.uploadingShown(message, now)) {
+			this.statusRotateTimer?.dispose();
+			this.statusRotateTimer = undefined;
+			this.slowTurnTimer?.dispose();
+			this.slowTurnTimer = undefined;
+			return UPLOADING_PHRASE;
+		}
 		// "Writing" stays the status after the text stops; once it is quiet the model is thinking again.
 		const status = textQuiet && activity?.status === localize('voltAgent.writing', "Writing") ? undefined : activity?.status;
 		const lines = streamingActivityLines('', status, activity?.items ?? [], now, anchor, activity?.statusPinned === true);
@@ -5483,6 +5514,69 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			? disposableTimeout(() => this.scheduleThreadRender(), SLOW_TURN_MS - quietFor + 50)
 			: undefined;
 		return lines.phrase;
+	}
+
+	/**
+	 * A prompt sent with attachments shows as its turn at once, and its live line reads "Uploading"
+	 * (see `agentUploadPhase.ts`) until the agent has it: Volt stores the attachments, hands the
+	 * prompt to the orchestrator and encodes them for the model first.
+	 */
+	private beginUploadPhase(turnId: string, bytes: number): void {
+		const phase: IUploadPhase = { since: Date.now(), bytes };
+		this.uploadPhases.set(turnId, phase);
+		if (!shouldShowUploading(phase, phase.since)) {
+			// Not heavy: "Uploading" shows only if the preparation is still going after a moment.
+			this.uploadTimers.set(turnId, disposableTimeout(() => {
+				if (this.uploadPhases.has(turnId)) {
+					this.scheduleThreadRender();
+				}
+			}, UPLOAD_SLOW_MS + 16));
+		}
+	}
+
+	/** The orchestrator answered for the prompt: the phase ends, or goes on until the run's first event. */
+	private handOverUploadPhase(turnId: string, started: boolean): void {
+		const phase = this.uploadPhases.get(turnId);
+		if (!phase) {
+			return;
+		}
+		if (!started || !uploadOutlastsHandOff(phase)) {
+			this.endUploadPhase(turnId);
+			return;
+		}
+		phase.handedOverAt = Date.now();
+		this.uploadTimers.set(turnId, disposableTimeout(() => {
+			if (this.uploadPhases.has(turnId)) {
+				this.scheduleThreadRender();
+			}
+		}, UPLOAD_HANDED_OVER_MAX_MS + 50));
+	}
+
+	private endUploadPhase(turnId: string): void {
+		const phase = this.uploadPhases.get(turnId);
+		this.uploadTimers.deleteAndDispose(turnId);
+		if (this.uploadPhases.delete(turnId) && phase?.shown) {
+			this.scheduleThreadRender();
+		}
+	}
+
+	/** Whether `message`'s live line reads "Uploading" now. Ends the phase once its run reports anything. */
+	private uploadingShown(message: IAgentAssistantMessage, now: number): boolean {
+		const phase = message.id ? this.uploadPhases.get(message.id) : undefined;
+		if (!message.id || !phase) {
+			return false;
+		}
+		const runStarted = !message.activity?.streaming || message.activity.lastEventAt !== undefined || message.runId !== undefined || message.segments.length > 0;
+		if (uploadPhaseEnded(phase, now, runStarted)) {
+			this.uploadPhases.delete(message.id);
+			this.uploadTimers.deleteAndDispose(message.id);
+			return false;
+		}
+		if (!shouldShowUploading(phase, now)) {
+			return false;
+		}
+		phase.shown = true;
+		return true;
 	}
 
 	private transcriptHost(message: IAgentAssistantMessage, ctx: IBlockRenderContext, store: DisposableStore = this.threadListeners): ITranscriptHost {
@@ -5553,6 +5647,12 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}
 		const anchor = activity?.shimmerStartedAt ?? Date.now();
 		const keyBase = String(message.startedAt ?? message.id ?? 'live');
+		if (text === UPLOADING_PHRASE && message.id && this.uploadPhases.get(message.id)?.shown) {
+			// A ring before "Uploading": a plain box that turns, in step with the page clock so a redraw does not restart it.
+			const ring = append(parent, $('span.volt-tr-upload-ring'));
+			ring.setAttribute('aria-hidden', 'true');
+			ring.style.animationDelay = `${-(Date.now() % UPLOAD_RING_MS)}ms`;
+		}
 		this.renderStatusLine(parent, `${keyBase}:${key}`, text, anchor);
 	}
 
@@ -6792,6 +6892,45 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.inputEditor?.focus();
 	}
 
+	/**
+	 * A frame, a clip or a project picked in the video tab or the Studio: a chip at the cursor that
+	 * stands for the reference the agent reads, then `text` (a request the user can send as it is)
+	 * typed after it, then its pictures as image chips. A plain string is typed as it is.
+	 */
+	async addMediaReference(reference: (IAgentMediaReference & { readonly text?: string }) | string, images: readonly URI[]): Promise<void> {
+		this.ensureInputEditor();
+		const editor = this.inputEditor;
+		const model = editor?.getModel();
+		if (!editor || !model) {
+			return;
+		}
+		// Typed at the cursor, a space apart from what is before it; the cursor ends after it.
+		const type = (text: string) => {
+			const note = text.replace(/\s+/g, ' ').trim();
+			if (!note) {
+				return;
+			}
+			const at = editor.getPosition() ?? model.getFullModelRange().getEndPosition();
+			const before = at.column > 1 ? model.getValueInRange({ startLineNumber: at.lineNumber, startColumn: at.column - 1, endLineNumber: at.lineNumber, endColumn: at.column }) : '';
+			const typed = `${before && !/\s/.test(before) ? ' ' : ''}${note} `;
+			editor.executeEdits('volt-media-reference', [{ range: { startLineNumber: at.lineNumber, startColumn: at.column, endLineNumber: at.lineNumber, endColumn: at.column }, text: typed }]);
+			editor.setPosition({ lineNumber: at.lineNumber, column: at.column + typed.length });
+		};
+		if (typeof reference === 'string') {
+			type(reference);
+		} else {
+			// Without the chip the agent still gets the reference: typed out.
+			if (!this.mentionController?.addMediaReferenceMention(reference)) {
+				type(reference.value);
+			}
+			if (reference.text) {
+				type(reference.text);
+			}
+		}
+		await this.mentionController?.addAttachmentFiles(images);
+		editor.focus();
+	}
+
 	private async addChatSelectionToSideChat(text: string, source: ICitationSource | undefined): Promise<void> {
 		const agentId = this.sessionKey;
 		const pane = await this.surfaceHost.openSideChat();
@@ -7859,7 +7998,15 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			? this.orchestrator.submit(threadId, prompt, delivery, turnId)
 			: undefined;
 		sentAtOnce?.catch(() => undefined);
+		// With attachments, the pending turn's live line reads "Uploading" while they are prepared.
+		const uploadBytes = delivery !== 'queue' ? attachmentUploadBytes(display?.mentions) : 0;
+		if (uploadBytes > 0) {
+			this.beginUploadPhase(turnId, uploadBytes);
+		}
 		const pending = delivery !== 'queue' ? this.showPendingTurn(input, threadId, turnId, value, display, mode) : undefined;
+		if (!pending) {
+			this.endUploadPhase(turnId);
+		}
 		// The Agents list moves the chat to Working now, not after the agent server's answer.
 		const turnsBeforeSend = pending ? this.history.get(threadId)?.turnCount ?? 0 : undefined;
 		if (pending) {
@@ -7873,6 +8020,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			await broughtBack;
 			const result = await (sentAtOnce ?? this.orchestrator.submit(threadId, display ? { ...prompt, display: await frozen } : prompt, delivery, turnId));
 			startedHere = result.outcome === 'started';
+			this.handOverUploadPhase(turnId, startedHere);
 			pending?.settle(startedHere);
 			shown?.(result.outcome);
 			if (result.outcome === 'rejected') {
@@ -7881,6 +8029,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			}
 			return true;
 		}).catch(err => {
+			// A failed send takes its "Uploading" line with it: the pending rows go, as for any send.
+			this.endUploadPhase(turnId);
 			pending?.settle(false);
 			shown?.(undefined);
 			this.logService.warn('[volt agent] sending the prompt failed', err);

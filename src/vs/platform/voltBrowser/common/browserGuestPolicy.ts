@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { isPreviewPartition } from './browserCookies.js';
+import { isSandboxBrowserPartition } from './sandboxBrowser.js';
 
 /**
  * What the in-app browser's pages (`<webview>` guests) may do outside their page, decided in the
@@ -22,9 +23,14 @@ export function isGuestPermissionAllowed(permission: string): boolean {
 	return ALLOWED_GUEST_PERMISSIONS.has(permission);
 }
 
-/** Only the in-app browser's own partitions may host a `<webview>` (the shared one and per-chat ones). */
+/**
+ * Only the in-app browser's own partitions may host a `<webview>`: the shared one, the per-chat
+ * ones, and a sandboxed chat's own in-memory profile (`volt-sandbox-browser-<chat>`, whose every
+ * request is judged by the sandbox's dispatcher). Without the last, a sandboxed chat's browser tab
+ * was refused and stayed blank whatever hosts the user allowed.
+ */
 export function isBrowserGuestPartition(partition: string | undefined): boolean {
-	return !!partition && isPreviewPartition(partition);
+	return !!partition && (isPreviewPartition(partition) || isSandboxBrowserPartition(partition));
 }
 
 /**

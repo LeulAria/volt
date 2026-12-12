@@ -4,7 +4,10 @@
  *--------------------------------------------------------------------------------------------*/
 
 import assert from 'assert';
+import { URI } from '../../../../../base/common/uri.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
+import { placeMessageMentions } from '../../browser/composer/agentMentionImages.js';
+import { mentionIconClasses } from '../../browser/composer/agentMentions.js';
 import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { AgentHistoryCodec, assistantSummary, summaryProse } from '../../browser/history/agentHistoryCodec.js';
 import type { IAgentAssistantMessage, IAgentUserMessage } from '../../browser/editor/agentEditor.js';
@@ -60,6 +63,35 @@ suite('Agent history codec', () => {
 		const stored = viaLog(await codec().freezeUser(user));
 		const thawed = await codec().thawUser(stored);
 		assert.deepStrictEqual(thawed?.mentions?.[0].citation, user.mentions![0].citation);
+	});
+
+	test('a media reference round-trips as a chip: its label in the text, the agent\'s reference and the file behind it', async () => {
+		const label = `03_stamps.mp4 ${String.fromCharCode(0xb7)} 0:07.50${String.fromCharCode(0x2013)}0:11.20`;
+		const user: IAgentUserMessage = {
+			kind: 'user',
+			id: 'turn-4',
+			text: `${label} make this part slower`,
+			mentions: [{
+				kind: 'media',
+				label,
+				value: 'In /tmp/ad.voltstudio, clip clip-e0fdae ("03_stamps.mp4", 0:07.50-0:11.20 on Scenes):',
+				resource: URI.file('/tmp/ad.voltstudio'),
+			}],
+		};
+		const stored = viaLog(await codec().freezeUser(user));
+		const thawed = await codec().thawUser(stored);
+		const mention = thawed?.mentions?.[0];
+		assert.strictEqual(mention?.kind, 'media');
+		assert.strictEqual(mention?.label, label);
+		assert.strictEqual(mention?.value, user.mentions![0].value);
+		assert.strictEqual(mention?.resource?.toString(), URI.file('/tmp/ad.voltstudio').toString());
+		// The sent message shows the chip over its label, never the reference.
+		const { text, placed } = placeMessageMentions(thawed!.text, thawed!.mentions);
+		assert.strictEqual(text, user.text);
+		assert.deepStrictEqual(placed.map(item => [item.index, item.mention.kind]), [[0, 'media']]);
+		// A Studio project by the Studio's icon, a video by the camera.
+		assert.ok(mentionIconClasses(mention!, undefined!, undefined!).includes('studio'));
+		assert.ok(!mentionIconClasses({ kind: 'media', resource: URI.file('/tmp/take.mp4') }, undefined!, undefined!).includes('studio'));
 	});
 
 	test('an image pasted into a steering message is stored by reference and comes back with its bytes', async () => {

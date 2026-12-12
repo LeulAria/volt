@@ -6,6 +6,7 @@
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
 import { guestPopupAction, isBrowserGuestPartition, isGuestPermissionAllowed, sanitizeGuestWebPreferences } from '../../common/browserGuestPolicy.js';
+import { sandboxBrowserPartition } from '../../common/sandboxBrowser.js';
 import { VOLT_BROWSER_PARTITION } from '../../common/voltBrowser.js';
 
 suite('Volt in-app browser guests (B-37)', () => {
@@ -49,6 +50,11 @@ suite('Volt in-app browser guests (B-37)', () => {
 		assert.ok(!isBrowserGuestPartition(''));
 		assert.ok(!isBrowserGuestPartition('persist:vscode'));
 		assert.ok(!isBrowserGuestPartition('persist:volt-browser-../x'));
+		// A sandboxed chat's own browser profile, and nothing that only looks like one.
+		assert.ok(isBrowserGuestPartition(sandboxBrowserPartition('agent-23cb8b02-978c-407e-897a-78a708525a0e')));
+		assert.ok(!isBrowserGuestPartition('volt-sandbox-browser-'));
+		assert.ok(!isBrowserGuestPartition('volt-sandbox-browser-../x'));
+		assert.ok(!isBrowserGuestPartition('persist:volt-sandbox-browser-chat'));
 	});
 
 	test('WEB-2: popups open only http(s) outside Volt; custom schemes and about:blank are refused', () => {

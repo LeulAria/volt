@@ -8715,6 +8715,9 @@ pre.volt-agent-searchable {
 :is(.volt-agent-monaco, .volt-agent-inline-mention) .volt-agent-mention-icon.device:not(.file-icon):not(.folder-icon)::before { content: '\eadb'; }
 :is(.volt-agent-monaco, .volt-agent-inline-mention) .volt-agent-mention-icon.machine:not(.file-icon):not(.folder-icon)::before { content: '\eb50'; }
 :is(.volt-agent-monaco, .volt-agent-inline-mention) .volt-agent-mention-icon.agent:not(.file-icon):not(.folder-icon)::before { content: '\eb08'; }
+/* A part of a video the chat was pointed at: a camera. Of a Studio project: the Studio's layers. */
+:is(.volt-agent-monaco, .volt-agent-inline-mention) .volt-agent-mention-icon.media:not(.file-icon):not(.folder-icon)::before { content: '\ead9'; }
+:is(.volt-agent-monaco, .volt-agent-inline-mention) .volt-agent-mention-icon.media.studio:not(.file-icon):not(.folder-icon)::before { content: '\ebd2'; }
 /* A button's prompt (Generate Draft Commits): the commit icon. */
 :is(.volt-agent-monaco, .volt-agent-inline-mention) .volt-agent-mention-icon.action:not(.file-icon):not(.folder-icon)::before { content: '\eafc'; }
 :is(.volt-agent-monaco, .volt-agent-inline-mention) .volt-agent-mention-icon.browser::before {

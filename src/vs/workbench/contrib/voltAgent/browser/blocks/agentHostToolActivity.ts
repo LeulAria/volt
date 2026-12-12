@@ -4,6 +4,8 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { isJobWatchToolName, WATCH_JOB_TOOL_NAME } from '../../../../services/voltRuntime/common/jobs/jobWatch.js';
+import { isTimerToolName, TIMER_CANCEL_TOOL_NAME, TIMER_SET_TOOL_NAME } from '../../../../services/voltRuntime/common/jobs/agentTimers.js';
+import { isProgressToolName } from '../../../../services/voltRuntime/common/jobs/agentProgress.js';
 import { isMemoryToolName } from '../../../../services/voltRuntime/common/memory/voltMemory.js';
 import { AGENT_TASK_TOOLS, bareTaskToolName } from '../../../../services/voltRuntime/common/orchestration/agentTasks.js';
 import { describeLocator, parseLocator } from '../../../../services/voltRuntime/common/tools/browserRun.js';
@@ -129,13 +131,17 @@ export function hostToolStepKind(tool: string | undefined): 'wait' | 'tool' | un
 	if (!tool) {
 		return undefined;
 	}
-	if (isJobWatchToolName(tool)) {
+	if (isJobWatchToolName(tool) || isTimerToolName(tool)) {
 		return 'wait';
 	}
 	if ((COMMIT_PLAN_TOOL_NAMES as readonly string[]).includes(tool)) {
 		return tool === 'rename_branch' ? 'tool' : 'wait';
 	}
 	if ((PULL_REQUEST_TOOL_NAMES as readonly string[]).includes(tool) || (THREAD_TOOL_NAMES as readonly string[]).includes(tool) || isMemoryToolName(tool)) {
+		return 'tool';
+	}
+	// Progress, and the media and Studio tools, touch no page.
+	if (isProgressToolName(tool) || tool === 'media_inspect' || tool.startsWith('video_') || tool.startsWith('studio_')) {
 		return 'tool';
 	}
 	return undefined;
@@ -178,6 +184,19 @@ export function describeHostToolActivity(name: string | undefined, title: string
 			default: return { tool, label: 'Listed pull requests' };
 		}
 	}
+	if (isProgressToolName(tool)) {
+		// The stage it moved to shows in the side toolbar; the transcript keeps one quiet line.
+		return { tool, label: args.done === true ? 'Finished progress' : 'Updated progress', detail: text(args.note, 60) ?? text(args.title, 60) };
+	}
+	if (isTimerToolName(tool)) {
+		// "Set timer · Check deploy · every 1h": what it is for, then when, as the agent wrote it.
+		const when = text(args.every, 20) ? `every ${text(args.every, 20)}` : text(args.after, 20) ? `in ${text(args.after, 20)}` : Array.isArray(args.delays) ? args.delays.filter(delay => typeof delay === 'string').slice(0, 4).join(', then ') : undefined;
+		return tool === TIMER_SET_TOOL_NAME
+			? { tool, label: 'Set timer', detail: [text(args.title, 60), when].filter(Boolean).join(' \u00b7 ') || undefined }
+			: tool === TIMER_CANCEL_TOOL_NAME
+				? { tool, label: 'Cancelled timer', detail: text(args.id, 20) }
+				: { tool, label: 'Listed timers' };
+	}
 	if (isJobWatchToolName(tool)) {
 		return tool === WATCH_JOB_TOOL_NAME
 			? { tool, label: 'Watching job', detail: text(args.title, 60) ?? text(args.check, 80) }
@@ -211,6 +230,42 @@ export function describeHostToolActivity(name: string | undefined, title: string
 	}
 	if (tool === IMAGE_INSPECT_TOOL_NAME) {
 		return { tool, label: 'Inspected image', detail: text(args.path, 120) };
+	}
+	if (tool === 'video_suggest_cuts') {
+		const count = Array.isArray(args.cuts) ? args.cuts.length : 0;
+		return { tool, label: count ? `Suggested ${count} cut${count === 1 ? '' : 's'}` : 'Suggested cuts', detail: text(args.path, 120) };
+	}
+	if (tool === 'video_edit_read') {
+		return { tool, label: 'Read video edit', detail: text(args.path, 120) };
+	}
+	if (tool === 'video_edit_apply') {
+		return { tool, label: args.export === true ? 'Exported video' : 'Edited video', detail: text(args.path, 120) };
+	}
+	if (tool === 'studio_open') {
+		return { tool, label: Array.isArray(args.media) && args.media.length ? 'Made Studio project' : 'Opened Studio project', detail: text(args.path ?? (Array.isArray(args.media) ? args.media[0] : undefined), 120) };
+	}
+	if (tool === 'studio_read') {
+		return { tool, label: 'Read timeline', detail: text(args.project, 120) };
+	}
+	if (tool === 'studio_capabilities') {
+		return { tool, label: 'Read Studio capabilities' };
+	}
+	if (tool === 'studio_apply') {
+		return { tool, label: args.propose === true ? 'Proposed timeline edit' : 'Edited timeline', detail: text(args.note, 120) ?? text(args.project, 120) };
+	}
+	if (tool === 'studio_history') {
+		const action = text(args.action, 20);
+		return { tool, label: action === 'undo' ? 'Undid timeline edit' : action === 'revert' ? 'Reverted timeline edit' : action === 'checkpoint' ? 'Saved timeline checkpoint' : action === 'restore' ? 'Restored timeline checkpoint' : 'Read timeline history', detail: text(args.name, 80) ?? text(args.project, 120) };
+	}
+	if (tool === 'studio_render') {
+		const kind = text(args.kind, 20);
+		return { tool, label: kind === 'export' ? 'Exported timeline' : kind === 'preview' ? 'Rendered preview' : kind === 'sheet' ? 'Rendered timeline frames' : 'Rendered timeline frame', detail: text(args.project, 120) };
+	}
+	if (tool === 'studio_analyze') {
+		return { tool, label: typeof args.asset === 'string' ? 'Found shot changes' : args.scenes === true ? 'Measured sound and shots' : 'Measured timeline sound', detail: text(args.asset, 80) ?? text(args.project, 120) };
+	}
+	if (tool === 'media_inspect') {
+		return { tool, label: /\.pdf$/i.test(text(args.path, 400) ?? '') ? 'Inspected PDF' : 'Inspected media', detail: text(args.path, 120) };
 	}
 	// The visual itself shows above the reply; the row only records that it was made.
 	if (tool === RENDER_CHART_TOOL_NAME) {

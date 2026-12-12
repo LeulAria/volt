@@ -1,0 +1,1130 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * Volt Studio's timeline (studioTimeline.ts). It owns every class that starts with volt-stl-; the
+ * older .volt-st-tl-*, .volt-st-row, .volt-st-head*, .volt-st-lane, .volt-st-clip* and
+ * .volt-st-marker rules in agentStudio.css no longer match anything. Dense and flat: hairlines,
+ * square corners, one hue per kind of clip (set once, below), no gradients. Solid fills only, no
+ * backdrop-filter, no :has(), no attribute-substring selectors; what moves moves by transform.
+ * Every selector starts at .volt-studio .volt-st-timeline.volt-stl so it outranks the shared
+ * button rules whatever order the style sheets load in.
+ */
+.volt-studio .volt-st-timeline.volt-stl {
+	/* Clip hues: plain hex, read by the canvases too. */
+	--volt-stl-video: #6f8fb3;
+	--volt-stl-audio: #4fa89a;
+	--volt-stl-text: #9b83d6;
+	--volt-stl-overlay: #c79a4b;
+	--volt-stl-red: #e5534b;
+	--volt-stl-amber: var(--volt-st-amber, #d6a84f);
+	--volt-stl-violet: var(--volt-st-violet, #9b83d6);
+	--volt-stl-blue: var(--volt-st-blue, #3794ff);
+	--volt-stl-line: color-mix(in srgb, var(--vscode-foreground) 11%, transparent);
+	--volt-stl-line-strong: color-mix(in srgb, var(--vscode-foreground) 20%, transparent);
+	--volt-stl-bg: var(--volt-st-deep, #181818);
+	--volt-stl-panel: var(--volt-st-surface, #1e1e1e);
+	--volt-stl-mono: var(--volt-code-font, var(--monaco-monospace-font, monospace));
+	--volt-stl-header: 204px;
+	position: relative;
+	outline: none;
+	color: var(--vscode-foreground);
+}
+
+/* Toolbar: one row that never wraps. */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-tools {
+	flex: 0 0 30px;
+	display: flex;
+	flex-wrap: nowrap;
+	align-items: center;
+	gap: 8px;
+	height: 30px;
+	box-sizing: border-box;
+	padding: 0 8px;
+	overflow: hidden;
+	white-space: nowrap;
+	background: var(--volt-stl-panel);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-group {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	gap: 1px;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-group.end {
+	margin-left: auto;
+	gap: 4px;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-button.volt-stl-btn {
+	flex: 0 0 auto;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border-radius: 3px;
+	font-size: 11px;
+	transition: none;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-button.volt-stl-btn .codicon {
+	font-size: 14px;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-button.volt-stl-btn.on {
+	color: var(--vscode-foreground);
+	background: color-mix(in srgb, var(--vscode-foreground) 13%, transparent);
+}
+
+/* The edit tools: one segmented strip, lettered by key. */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-group.volt-stl-seg {
+	gap: 0;
+	height: 22px;
+	box-sizing: border-box;
+	border: 1px solid var(--volt-stl-line-strong);
+	border-radius: 3px;
+	overflow: hidden;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-button.volt-stl-btn.volt-stl-tool {
+	width: 22px;
+	height: 20px;
+	border: 0;
+	border-radius: 0;
+	font-family: var(--volt-stl-mono);
+	font-size: 10.5px;
+	font-weight: 600;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-button.volt-stl-btn.volt-stl-tool + .volt-button.volt-stl-btn.volt-stl-tool {
+	border-left: 1px solid var(--volt-stl-line);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-button.volt-stl-btn.volt-stl-tool.on {
+	color: var(--vscode-foreground);
+	background: color-mix(in srgb, var(--vscode-foreground) 16%, transparent);
+}
+
+/* The timecode: mono, fixed in width so a running clock moves nothing beside it. */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-time {
+	display: flex;
+	align-items: baseline;
+	gap: 5px;
+	padding: 0 4px 0 8px;
+	font-family: var(--volt-stl-mono);
+	font-size: 11.5px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	contain: content;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-time-now {
+	min-width: 7ch;
+	color: var(--vscode-foreground);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-time-total {
+	color: var(--vscode-descriptionForeground);
+	font-size: 10.5px;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-time-total::before {
+	content: '/';
+	margin-right: 5px;
+	opacity: 0.6;
+}
+
+/* Ask About Selection: bright with something selected, dim and off without. */
+.volt-studio .volt-st-timeline.volt-stl .volt-button.volt-stl-ask {
+	flex: 0 0 auto;
+	height: 22px;
+	padding: 0 8px;
+	gap: 5px;
+	border-radius: 3px;
+	font-size: 11.5px;
+	color: var(--vscode-foreground);
+	opacity: 1;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-button.volt-stl-ask.idle,
+.volt-studio .volt-st-timeline.volt-stl .volt-button.volt-stl-ask.disabled {
+	opacity: 0.45;
+	pointer-events: none;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-button.volt-stl-ask .codicon {
+	font-size: 14px;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-button.volt-stl-btn.volt-stl-more {
+	display: none;
+}
+
+/* Narrower: Ask keeps its icon. Narrower still: the secondary groups fold into More. */
+.volt-studio .volt-st-timeline.volt-stl.mid .volt-button.volt-stl-ask {
+	width: 22px;
+	padding: 0;
+	gap: 0;
+	font-size: 0;
+}
+
+.volt-studio .volt-st-timeline.volt-stl.compact .volt-stl-group.secondary,
+.volt-studio .volt-st-timeline.volt-stl.compact .volt-stl-time-total {
+	display: none;
+}
+
+.volt-studio .volt-st-timeline.volt-stl.compact .volt-button.volt-stl-btn.volt-stl-more {
+	display: inline-flex;
+}
+
+.volt-studio .volt-st-timeline.volt-stl.compact .volt-stl-tools {
+	gap: 6px;
+	padding: 0 6px;
+}
+
+/* Body: the ruler row, then the rows. */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-body {
+	position: relative;
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+	border-top: 1px solid var(--volt-stl-line-strong);
+	background: var(--volt-stl-bg);
+	font-size: 11px;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-ruler-row {
+	flex: 0 0 26px;
+	display: flex;
+	border-bottom: 1px solid var(--volt-stl-line-strong);
+	background: var(--volt-stl-panel);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-corner {
+	flex: 0 0 var(--volt-stl-header);
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	padding: 0 6px;
+	border-right: 1px solid var(--volt-stl-line-strong);
+	overflow: hidden;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-button.volt-stl-add-track {
+	height: 20px;
+	padding: 0 6px 0 4px;
+	gap: 3px;
+	border-radius: 3px;
+	font-size: 11px;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-button.volt-stl-add-track .codicon {
+	font-size: 14px;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-ruler {
+	position: relative;
+	flex: 1 1 auto;
+	min-width: 0;
+	height: 26px;
+	overflow: hidden;
+	cursor: default;
+	touch-action: none;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-ruler > canvas {
+	display: block;
+	height: 26px;
+}
+
+/* The In/Out range: a tint with hairline ends in the ruler, a fainter one down the lanes. */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-range {
+	position: absolute;
+	left: 0;
+	top: 0;
+	bottom: 0;
+	box-sizing: border-box;
+	border-left: 1px solid var(--volt-stl-blue);
+	border-right: 1px solid var(--volt-stl-blue);
+	background: color-mix(in srgb, var(--volt-stl-blue) 24%, transparent);
+	pointer-events: none;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-range-lanes {
+	position: absolute;
+	left: 0;
+	top: 27px;
+	bottom: 0;
+	box-sizing: border-box;
+	border-left: 1px solid color-mix(in srgb, var(--volt-stl-blue) 55%, transparent);
+	border-right: 1px solid color-mix(in srgb, var(--volt-stl-blue) 55%, transparent);
+	background: color-mix(in srgb, var(--volt-stl-blue) 7%, transparent);
+}
+
+/* Markers: a small pointed flag; one with a length draws its span; the name shows on hover. */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-marks {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-marker {
+	--volt-stl-marker: var(--volt-stl-amber);
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 0;
+	height: 100%;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-marker-flag {
+	position: absolute;
+	left: -4px;
+	top: 1px;
+	width: 9px;
+	height: 11px;
+	background: var(--volt-stl-marker);
+	clip-path: polygon(0 0, 100% 0, 100% 58%, 50% 100%, 0 58%);
+	cursor: pointer;
+	pointer-events: auto;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-marker-span {
+	position: absolute;
+	left: 0;
+	top: 1px;
+	height: 4px;
+	background: color-mix(in srgb, var(--volt-stl-marker) 50%, transparent);
+	cursor: pointer;
+	pointer-events: auto;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-marker-label {
+	position: absolute;
+	left: 8px;
+	top: 0;
+	height: 13px;
+	padding: 0 4px;
+	border-radius: 2px;
+	background: var(--vscode-editorWidget-background, #252526);
+	color: var(--vscode-foreground);
+	font-size: 10px;
+	line-height: 13px;
+	white-space: nowrap;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-marker:hover .volt-stl-marker-label {
+	opacity: 1;
+}
+
+/* Rows */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-rows {
+	position: relative;
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-x: hidden;
+	overflow-y: auto;
+	touch-action: none;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-empty {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding-left: var(--volt-stl-header);
+	color: var(--vscode-descriptionForeground);
+	pointer-events: none;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-row {
+	display: flex;
+	box-sizing: border-box;
+	border-bottom: 1px solid var(--volt-stl-line);
+}
+
+/* A lane clips sideways only: a clip dragged to another lane stays in sight. */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-lane {
+	position: relative;
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow-x: clip;
+	overflow-y: visible;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-row.off .volt-stl-lane {
+	opacity: 0.4;
+}
+
+/* Track header: a mixer strip on its side. */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-head {
+	position: relative;
+	z-index: 9;
+	flex: 0 0 var(--volt-stl-header);
+	display: flex;
+	box-sizing: border-box;
+	border-right: 1px solid var(--volt-stl-line-strong);
+	background: var(--volt-stl-panel);
+	overflow: hidden;
+}
+
+/* The group column: there only when the project has groups; grouped rows fill it, run into each other. */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-head-group {
+	flex: 0 0 0;
+}
+
+.volt-studio .volt-st-timeline.volt-stl.grouped .volt-stl-head-group {
+	flex-basis: 5px;
+	margin: 0 0 -1px 0;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-head-group.in { background: color-mix(in srgb, var(--volt-stl-video) 75%, var(--volt-stl-panel)); }
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-head-group.in.g1 { background: color-mix(in srgb, var(--volt-stl-audio) 75%, var(--volt-stl-panel)); }
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-head-group.in.g2 { background: color-mix(in srgb, var(--volt-stl-overlay) 75%, var(--volt-stl-panel)); }
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-head-group.in.g3 { background: color-mix(in srgb, var(--volt-stl-text) 75%, var(--volt-stl-panel)); }
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-head-group.in.first { margin-top: 3px; }
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-head-group.in.last { margin-bottom: 3px; }
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-head-main {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: 6px;
+	padding: 0 6px 0 8px;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-head-top {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+	height: 18px;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-head-kind {
+	flex: 0 0 auto;
+	font-size: 14px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-head-name {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11.5px;
+	color: color-mix(in srgb, var(--vscode-foreground) 90%, transparent);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-head-input {
+	flex: 1 1 auto;
+	min-width: 0;
+	height: 18px;
+	box-sizing: border-box;
+	padding: 0 3px;
+	border: 1px solid var(--vscode-focusBorder);
+	border-radius: 2px;
+	outline: none;
+	background: var(--vscode-input-background);
+	color: var(--vscode-input-foreground, var(--vscode-foreground));
+	font: inherit;
+	font-size: 11.5px;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-toggles {
+	flex: 0 0 auto;
+	display: flex;
+	gap: 2px;
+}
+
+/* M, S, lock, eye: small squares, lit when on. */
+.volt-studio .volt-st-timeline.volt-stl .volt-button.volt-stl-toggle {
+	width: 18px;
+	height: 18px;
+	padding: 0;
+	border: 1px solid var(--volt-stl-line-strong);
+	border-radius: 2px;
+	background: transparent;
+	color: var(--vscode-descriptionForeground);
+	font-family: var(--volt-stl-mono);
+	font-size: 10px;
+	font-weight: 600;
+	line-height: 1;
+	transition: none;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-button.volt-stl-toggle:hover {
+	color: var(--vscode-foreground);
+	background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-button.volt-stl-toggle .codicon {
+	font-size: 14px;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-button.volt-stl-toggle.on {
+	border-color: transparent;
+	background: color-mix(in srgb, var(--vscode-foreground) 78%, var(--volt-stl-panel));
+	color: var(--volt-stl-panel);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-button.volt-stl-toggle.solo.on {
+	background: var(--volt-stl-amber);
+	color: #1a1405;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-head-mix {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	height: 12px;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-head.short .volt-stl-head-mix {
+	display: none;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-head.locked .volt-stl-head-mix {
+	opacity: 0.45;
+}
+
+/* The fader: a hairline rail, filled to the level, a tick at unity, a thin thumb. */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-fader,
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-pan {
+	position: relative;
+	height: 12px;
+	cursor: ew-resize;
+	touch-action: none;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-fader {
+	flex: 1 1 auto;
+	min-width: 30px;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-pan {
+	flex: 0 0 34px;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-fader-rail,
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-pan-rail {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 5px;
+	height: 2px;
+	background: color-mix(in srgb, var(--vscode-foreground) 16%, transparent);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-fader-fill {
+	position: absolute;
+	left: 0;
+	top: 5px;
+	height: 2px;
+	background: color-mix(in srgb, var(--vscode-foreground) 58%, transparent);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-fader-unity,
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-pan-centre {
+	position: absolute;
+	left: 50%;
+	top: 2px;
+	width: 1px;
+	height: 8px;
+	background: color-mix(in srgb, var(--vscode-foreground) 28%, transparent);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-fader-thumb,
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-pan-thumb {
+	position: absolute;
+	top: 1px;
+	width: 3px;
+	height: 10px;
+	margin-left: -1px;
+	border-radius: 1px;
+	background: var(--vscode-foreground);
+}
+
+/* The header's bottom edge resizes its lane. */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-head-resize {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	height: 4px;
+	cursor: ns-resize;
+	touch-action: none;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-head-resize:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
+}
+
+/* A narrow tab keeps the toggles and the fader. */
+.volt-studio .volt-st-timeline.volt-stl.compact .volt-stl-head-main {
+	padding: 0 6px;
+}
+
+.volt-studio .volt-st-timeline.volt-stl.compact .volt-stl-head-top {
+	justify-content: center;
+}
+
+.volt-studio .volt-st-timeline.volt-stl.compact .volt-stl-head-name,
+.volt-studio .volt-st-timeline.volt-stl.compact .volt-stl-head-kind,
+.volt-studio .volt-st-timeline.volt-stl.compact .volt-stl-pan {
+	display: none;
+}
+
+.volt-studio .volt-st-timeline.volt-stl.compact .volt-button.volt-stl-add-track {
+	padding: 0 4px;
+}
+
+/*
+ * Clips. A quiet dark body (neutral for pictures until their stills arrive, tinted by the hue for
+ * sound), a thin title strip, a hairline border drawn over the canvas, 2px corners.
+ */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip {
+	--volt-stl-hue: var(--volt-stl-video);
+	position: absolute;
+	left: 0;
+	top: 1px;
+	bottom: 1px;
+	box-sizing: border-box;
+	overflow: hidden;
+	border-radius: 2px;
+	background: color-mix(in srgb, var(--vscode-foreground) 6%, var(--volt-stl-bg));
+	cursor: default;
+	contain: layout paint;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip.kind-audio {
+	--volt-stl-hue: var(--volt-stl-audio);
+	background: color-mix(in srgb, var(--volt-stl-hue) 13%, var(--volt-stl-bg));
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip.kind-text {
+	--volt-stl-hue: var(--volt-stl-text);
+	background: color-mix(in srgb, var(--volt-stl-hue) 20%, var(--volt-stl-bg));
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip.kind-overlay {
+	--volt-stl-hue: var(--volt-stl-overlay);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: 4;
+	box-sizing: border-box;
+	border: 1px solid color-mix(in srgb, var(--volt-stl-hue) 58%, var(--volt-stl-bg));
+	border-radius: 2px;
+	pointer-events: none;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip.selected::after {
+	border-color: color-mix(in srgb, var(--vscode-foreground) 88%, var(--volt-stl-hue));
+	background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip.live {
+	z-index: 8;
+	opacity: 0.92;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip-canvas {
+	position: absolute;
+	left: 0;
+	top: 0;
+	pointer-events: none;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip-title {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 0;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 15px;
+	box-sizing: border-box;
+	padding: 0 8px;
+	overflow: hidden;
+	background: color-mix(in srgb, var(--volt-stl-hue) 36%, var(--volt-stl-bg));
+	color: color-mix(in srgb, var(--vscode-foreground) 94%, transparent);
+	font-size: 10.5px;
+	line-height: 15px;
+	white-space: nowrap;
+	pointer-events: none;
+}
+
+/* A clip too short for a strip (a text lane) carries its name across its body. */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip.short .volt-stl-clip-title {
+	height: 100%;
+	background: transparent;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip-name {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip.by-agent .volt-stl-clip-name::before {
+	content: '\25C6\00a0';
+	color: var(--volt-stl-violet);
+	font-size: 8px;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip-badges {
+	flex: 0 0 auto;
+	margin-left: auto;
+	font-family: var(--volt-stl-mono);
+	font-size: 9px;
+	letter-spacing: 0.02em;
+	white-space: pre;
+	opacity: 0.72;
+}
+
+/* A waiting proposal: an amber dot pill in the title, a dashed amber border. */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-pill {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 11px;
+	padding: 0 5px 0 4px;
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--volt-stl-amber) 22%, var(--volt-stl-bg));
+	color: color-mix(in srgb, var(--volt-stl-amber) 80%, var(--vscode-foreground));
+	font-size: 9.5px;
+	line-height: 11px;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-pill::before {
+	content: '';
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	background: var(--volt-stl-amber);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip.pending::after {
+	border-style: dashed;
+	border-color: var(--volt-stl-amber);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip.pending-removed .volt-stl-clip-name {
+	text-decoration: line-through;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip.pending-removed .volt-stl-clip-canvas {
+	opacity: 0.3;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip-actions {
+	position: absolute;
+	right: 8px;
+	top: 17px;
+	z-index: 7;
+	display: flex;
+	gap: 2px;
+	opacity: 0;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip.short .volt-stl-clip-actions {
+	top: 3px;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip:hover .volt-stl-clip-actions,
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip.selected .volt-stl-clip-actions {
+	opacity: 1;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-button.volt-stl-btn.volt-stl-clip-action {
+	width: 18px;
+	height: 18px;
+	border: 1px solid var(--volt-stl-line-strong);
+	border-radius: 2px;
+	background: var(--vscode-editorWidget-background, #252526);
+	color: var(--vscode-foreground);
+}
+
+/* A clip an agent is working on now: a violet border and a tag whose dot breathes. */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip.busy::after {
+	border-color: var(--volt-stl-violet);
+}
+
+@keyframes volt-stl-breathe {
+	0% { opacity: 1; }
+	50% { opacity: 0.3; }
+	100% { opacity: 1; }
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip-tag {
+	position: absolute;
+	left: 4px;
+	bottom: 3px;
+	z-index: 6;
+	max-width: calc(100% - 8px);
+	height: 13px;
+	padding: 0 6px 0 5px;
+	box-sizing: border-box;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	border-radius: 7px;
+	background: color-mix(in srgb, var(--volt-stl-violet) 32%, var(--volt-stl-bg));
+	color: var(--vscode-foreground);
+	font-size: 9.5px;
+	line-height: 13px;
+	pointer-events: none;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip-tag::before {
+	content: '';
+	display: inline-block;
+	width: 5px;
+	height: 5px;
+	margin-right: 4px;
+	border-radius: 50%;
+	background: var(--volt-stl-violet);
+	vertical-align: 1px;
+	animation: volt-stl-breathe 1.6s ease-in-out infinite;
+}
+
+/* Trim handles: 6px at each end, shown on hover and on a selected clip. */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-trim {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	z-index: 5;
+	width: 6px;
+	cursor: ew-resize;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-trim.start { left: 0; }
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-trim.end { right: 0; }
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip:hover .volt-stl-trim,
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip.selected .volt-stl-trim {
+	background: color-mix(in srgb, var(--vscode-foreground) 62%, transparent);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-row.locked .volt-stl-trim,
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip.pending-added .volt-stl-trim,
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip.pending-removed .volt-stl-trim {
+	display: none;
+}
+
+/* Fade nodes sit in the top corners of the sound and travel along it. */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-fade {
+	position: absolute;
+	left: 0;
+	top: 0;
+	z-index: 6;
+	width: 9px;
+	height: 9px;
+	margin-top: 2px;
+	box-sizing: border-box;
+	border: 1px solid var(--volt-stl-bg);
+	border-radius: 50%;
+	background: var(--vscode-foreground);
+	cursor: ew-resize;
+	opacity: 0;
+}
+
+/* The volume line: a hairline across the sound, with room above and below to catch it. */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-vol {
+	position: absolute;
+	left: 6px;
+	right: 6px;
+	top: 0;
+	z-index: 5;
+	height: 7px;
+	margin-top: -3px;
+	cursor: ns-resize;
+	opacity: 0.4;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-vol::before {
+	content: '';
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 3px;
+	height: 1px;
+	background: var(--vscode-foreground);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip:hover .volt-stl-fade,
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip.selected .volt-stl-fade,
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip:hover .volt-stl-vol,
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-clip.selected .volt-stl-vol {
+	opacity: 0.95;
+}
+
+/* A transition: a ramp over the clip's edge with its length; its inner end is dragged. */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-trans {
+	position: absolute;
+	z-index: 5;
+	display: flex;
+	align-items: center;
+	height: 14px;
+	min-width: 12px;
+	box-sizing: border-box;
+	overflow: hidden;
+	color: var(--vscode-foreground);
+	font-family: var(--volt-stl-mono);
+	font-size: 9px;
+	line-height: 14px;
+	cursor: ew-resize;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-trans.in {
+	left: 0;
+	justify-content: flex-end;
+	padding-right: 3px;
+	border-right: 1px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-trans.out {
+	right: 0;
+	justify-content: flex-start;
+	padding-left: 3px;
+	border-left: 1px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-trans::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	background: color-mix(in srgb, var(--vscode-foreground) 30%, transparent);
+	clip-path: polygon(0 100%, 100% 0, 100% 100%);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-trans.out::before {
+	clip-path: polygon(0 0, 100% 100%, 0 100%);
+}
+
+/* Keyframes: diamonds along a thin lane at the bottom of a selected clip. */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-kf {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 5;
+	height: 11px;
+	border-top: 1px solid var(--volt-stl-line-strong);
+	background: color-mix(in srgb, var(--volt-stl-bg) 82%, transparent);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-key {
+	position: absolute;
+	left: 0;
+	top: 1px;
+	width: 9px;
+	height: 9px;
+	margin-left: -4px;
+	background: var(--vscode-foreground);
+	clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+	cursor: ew-resize;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-key.selected {
+	background: var(--volt-stl-amber);
+}
+
+/* The tools' cursors. */
+.volt-studio .volt-st-timeline.volt-stl.tool-blade .volt-stl-clip { cursor: crosshair; }
+.volt-studio .volt-st-timeline.volt-stl.tool-slip .volt-stl-clip { cursor: ew-resize; }
+.volt-studio .volt-st-timeline.volt-stl.tool-slide .volt-stl-clip { cursor: grab; }
+.volt-studio .volt-st-timeline.volt-stl.tool-ripple .volt-stl-trim.start { cursor: w-resize; }
+.volt-studio .volt-st-timeline.volt-stl.tool-ripple .volt-stl-trim.end { cursor: e-resize; }
+.volt-studio .volt-st-timeline.volt-stl.tool-roll .volt-stl-trim { cursor: col-resize; }
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-row.locked .volt-stl-clip { cursor: default; }
+
+/* Over the lanes: the range, the snap guide and the playhead, in a box the headers are outside of. */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-over {
+	position: absolute;
+	left: var(--volt-stl-header);
+	right: 0;
+	top: 0;
+	bottom: 0;
+	z-index: 10;
+	overflow: hidden;
+	pointer-events: none;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-playhead,
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-guide {
+	position: absolute;
+	left: 0;
+	top: 0;
+	bottom: 0;
+	width: 1px;
+	will-change: transform;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-playhead {
+	background: var(--vscode-foreground);
+}
+
+/* The cap: a small pointed tab in the ruler, its tip on the line. */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-playhead-cap {
+	position: absolute;
+	left: -4px;
+	top: 14px;
+	width: 9px;
+	height: 12px;
+	background: var(--vscode-foreground);
+	clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-guide {
+	top: 27px;
+	background: var(--volt-stl-amber);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-marquee {
+	position: absolute;
+	left: 0;
+	top: 0;
+	z-index: 8;
+	box-sizing: border-box;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	pointer-events: none;
+}
+
+/* The words beside the pointer during a drag. */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-readout {
+	position: absolute;
+	left: 0;
+	top: 0;
+	z-index: 30;
+	padding: 0 6px;
+	border: 1px solid var(--volt-stl-line-strong);
+	border-radius: 3px;
+	background: var(--vscode-editorWidget-background, #252526);
+	color: var(--vscode-foreground);
+	font-family: var(--volt-stl-mono);
+	font-size: 10.5px;
+	line-height: 18px;
+	white-space: pre;
+	pointer-events: none;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-menu-anchor {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 1px;
+	height: 1px;
+	pointer-events: none;
+}
+
+/* The marker card. */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-marker-card {
+	position: absolute;
+	left: 0;
+	top: 0;
+	z-index: 40;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	width: 240px;
+	box-sizing: border-box;
+	padding: 8px;
+	border: 1px solid var(--volt-stl-line-strong);
+	border-radius: 4px;
+	background: var(--vscode-editorWidget-background, #252526);
+	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+	user-select: text;
+	-webkit-user-select: text;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-field {
+	box-sizing: border-box;
+	width: 100%;
+	padding: 3px 6px;
+	border: 1px solid var(--vscode-input-border, var(--volt-stl-line-strong));
+	border-radius: 3px;
+	outline: none;
+	resize: none;
+	background: var(--vscode-input-background);
+	color: var(--vscode-input-foreground, var(--vscode-foreground));
+	font: inherit;
+	font-size: 12px;
+	line-height: 16px;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-field:focus {
+	border-color: var(--vscode-focusBorder);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-marker-foot {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-swatches {
+	flex: 1 1 auto;
+	display: flex;
+	gap: 4px;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-button.volt-stl-swatch {
+	width: 14px;
+	height: 14px;
+	min-width: 14px;
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: 2px;
+	background: var(--volt-stl-swatch);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-button.volt-stl-swatch.on {
+	border-color: var(--vscode-foreground);
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-button.volt-stl-done {
+	height: 22px;
+	padding: 0 10px;
+	border-radius: 3px;
+	font-size: 11.5px;
+}
+
+/* The sideways scrollbar, under the lanes only. */
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-scroll {
+	flex: 0 0 auto;
+	height: 10px;
+	margin-left: var(--volt-stl-header);
+	overflow-x: auto;
+	overflow-y: hidden;
+}
+
+.volt-studio .volt-st-timeline.volt-stl .volt-stl-scroll-spacer {
+	height: 1px;
+}
+
+/* Play and frame stepping live under the monitor; the timeline keeps only its time readout. */
+.volt-studio .volt-st-timeline .volt-stl-group.transport > .volt-button {
+	display: none;
+}

@@ -11,6 +11,8 @@ import { stringList, threadIdArg } from './orchestration/agentThreadTools.js';
 import { parseActScript } from './tools/actScript.js';
 import { fileEditPaths } from './tools/fileEdits.js';
 import { localImagePaths } from './tools/localImages.js';
+import { studioExportPath, studioProjectPathFor } from './studio/studioTools.js';
+import { videoExportPath } from './tools/videoEdit.js';
 
 /**
  * Volt's host tools run in Volt's own processes, outside the OS sandbox a chat's agent runs in.
@@ -93,6 +95,22 @@ export const HOST_TOOL_SANDBOX_CLASSES: Readonly<Record<string, HostToolSandboxC
 	// Reads `reference_path`, then drives the browser (its `url` is judged too).
 	browser_compare_image: 'reads',
 	image_inspect: 'reads',
+	// Reads `path`; ffprobe/ffmpeg/poppler run in the chat's sandbox and write frames to the temp folder.
+	media_inspect: 'reads',
+	// The video tab's edit list (kept by Volt, not a file). video_edit_apply `export` writes `<name>.edit.mp4` beside the source, with ffmpeg in the chat's sandbox.
+	video_suggest_cuts: 'reads',
+	video_edit_read: 'reads',
+	video_edit_apply: 'reads',
+	// Volt Studio: a `.voltstudio` project (`project`) Volt reads and writes itself; media files it names are read by ffmpeg in the chat's sandbox.
+	// Editing writes the project file; an export writes `<project>.mp4` beside it; frames and previews go to the temp folder.
+	studio_open: 'reads',
+	studio_read: 'reads',
+	studio_capabilities: 'safe',
+	studio_apply: 'reads',
+	studio_history: 'reads',
+	studio_render: 'reads',
+	// Measures the mix and the picture with ffmpeg, in the chat's sandbox: it reads the project and its media, and writes nothing.
+	studio_analyze: 'reads',
 
 	// Visuals in the reply. Local images in pages and canvas frames are read and inlined.
 	render_chart: 'safe',
@@ -271,6 +289,11 @@ export const HOST_TOOL_SANDBOX_CLASSES: Readonly<Record<string, HostToolSandboxC
 	// Job waits: the agent's check command runs in the chat's sandbox; Volt's pid probe runs only a number.
 	watch_job: 'sandboxed',
 	unwatch_job: 'safe',
+	// A timer's command runs in the sandbox of the turn that set it (agentTimers.ts); listing, cancelling and the progress list touch nothing.
+	timer_set: 'sandboxed',
+	timer_list: 'safe',
+	timer_cancel: 'safe',
+	progress: 'safe',
 };
 
 /**
@@ -343,7 +366,33 @@ export function hostToolSandboxUse(name: string, args: Readonly<Record<string, u
 		case 'automation':
 			// Own keys only: `constructor` is an action the gate does not know, not Object's (SEC3-4).
 			return { kind: Object.prototype.hasOwnProperty.call(AUTOMATION_ACTIONS, action) ? AUTOMATION_ACTIONS[action] : 'escapes' };
+		case 'video_edit_apply':
+			return { kind, reads: strings([args.path]), ...(args.export === true && strings([args.path]).length ? { writes: [videoExportPath(strings([args.path])[0])] } : {}) };
+		case 'studio_open': {
+			const media = strings(Array.isArray(args.media) ? args.media : []);
+			const target = strings([args.path])[0] ?? (media.length ? studioProjectPathFor(media[0]) : undefined);
+			// It may make the project file (and writes it on every later change).
+			return { kind, reads: [...strings([args.path]), ...media], ...(target ? { writes: [target] } : {}) };
+		}
+		case 'studio_read':
+		case 'studio_analyze':
+			return { kind, reads: strings([args.project]) };
+		case 'studio_apply': {
+			const project = strings([args.project]);
+			// add_asset reads the media files it names.
+			const assets = (Array.isArray(args.ops) ? args.ops : []).map(op => op && typeof op === 'object' && (op as { type?: unknown }).type === 'add_asset' ? (op as { path?: unknown }).path : undefined);
+			return { kind, reads: [...project, ...strings(assets).filter(path => /^(?:[\\/]|[a-zA-Z]:[\\/]|file:)/.test(path))], writes: project };
+		}
+		case 'studio_history':
+			return { kind, reads: strings([args.project]), ...(action && action !== 'list' ? { writes: strings([args.project]) } : {}) };
+		case 'studio_render': {
+			const project = strings([args.project]);
+			return { kind, reads: project, ...(args.kind === 'export' && project.length ? { writes: [studioExportPath(project[0])] } : {}) };
+		}
 		case 'image_inspect':
+		case 'media_inspect':
+		case 'video_suggest_cuts':
+		case 'video_edit_read':
 			return { kind, reads: strings([args.path]) };
 		case 'instant_grep':
 		case 'find_symbol':

@@ -443,6 +443,11 @@ function toolGroupFor(editor: EditorInput): { entry: IToolsPart; group: IEditorG
 }
 
 /** Open the right panel on a tab that already lives there. Same open path as the panel button. */
+/** Whether a tab for `editor` (the same input, or one on the same resource) is open in some chat's tools. */
+export function isAgentToolEditorOpen(editor: EditorInput): boolean {
+	return !!toolGroupFor(editor);
+}
+
 export function revealAgentToolEditor(editor: EditorInput): boolean {
 	const located = toolGroupFor(editor);
 	const host = (located && [...hosts].find(candidate => candidate.showsSession(located.entry.sessionId)))

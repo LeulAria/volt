@@ -210,6 +210,11 @@ import './contrib/voltAgent/browser/editor/agentEditor.contribution.js';
 import './contrib/voltAgent/browser/history/agentHistory.contribution.js';
 import './contrib/voltAgent/browser/search/agentChatSearch.contribution.js';
 import './contrib/voltAgent/browser/customize/agentCustomize.contribution.js';
+// PDF files open in an editor tab (Chromium's PDF viewer; desktop only, a no-op on web)
+import './contrib/voltAgent/browser/pdf/pdfEditor.contribution.js';
+// Video files open in Volt's video tab (frames and clips to the chat); media_inspect lets agents look into video and PDF files
+import './contrib/voltAgent/browser/mediaInspect/agentMedia.contribution.js';
+import './contrib/voltAgent/browser/studio/agentStudio.contribution.js';
 // Agent Resources: the scan service the files sidebar and Customize share (its page is a module: contrib/voltAgentResources)
 import './contrib/voltAgent/browser/resources/agentResourcesService.js';
 import './contrib/voltAgent/browser/home/agentThreadLifecycle.contribution.js';

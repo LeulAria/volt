@@ -288,6 +288,8 @@ export class CodeApplication extends Disposable {
 			...alwaysAllowedPermissions,
 			'media',
 			'local-fonts',
+			// Volt Studio's monitor and the video tab fill the screen with the picture (element.requestFullscreen).
+			'fullscreen',
 			// TODO(deepak1556): Should be removed once migration is complete
 			// https://github.com/microsoft/vscode/issues/239228
 			'deprecated-sync-clipboard-read',

@@ -14,6 +14,8 @@ import { ASK_QUESTION_TOOL_NAME, AUTOMATION_TOOL_NAMES, AWAIT_ANSWERS_TOOL_NAME,
 import { IDE_GATEWAY_TOOL_NAME } from '../../../services/voltRuntime/common/ide/ideCapabilities.js';
 import { IDE_TOOL_NAMES } from '../../../services/voltRuntime/common/ide/ideTools.js';
 import { JOB_WATCH_TOOL_NAMES } from '../../../services/voltRuntime/common/jobs/jobWatch.js';
+import { TIMER_TOOL_NAMES } from '../../../services/voltRuntime/common/jobs/agentTimers.js';
+import { PROGRESS_TOOL_NAMES } from '../../../services/voltRuntime/common/jobs/agentProgress.js';
 import { MEMORY_TOOL_NAMES } from '../../../services/voltRuntime/common/memory/voltMemory.js';
 import { AGENT_TASK_TOOL_NAMES } from '../../../services/voltRuntime/common/orchestration/agentTasks.js';
 import { ORCHESTRA_TOOL_NAMES } from '../../../services/voltRuntime/common/orchestration/orchestra.js';
@@ -151,7 +153,7 @@ const CORE = {
 	terminals: {
 		id: 'terminals', label: 'Terminals and dev servers', category: 'workspace', icon: 'terminal',
 		description: 'Long-running processes the user can watch, background jobs an agent waits on, Docker, and opening apps.',
-		tools: [...TERMINAL_TOOL_NAMES, ...JOB_WATCH_TOOL_NAMES, 'docker_ensure', 'app_open'],
+		tools: [...TERMINAL_TOOL_NAMES, ...JOB_WATCH_TOOL_NAMES, ...TIMER_TOOL_NAMES, ...PROGRESS_TOOL_NAMES, 'docker_ensure', 'app_open'],
 		settings: ['terminal.integrated.'],
 	},
 	workspaceContext: {
@@ -163,7 +165,7 @@ const CORE = {
 	images: {
 		id: 'images', label: 'Image inspection', category: 'tools', icon: 'file-media',
 		description: 'Exact colors, block bounds and text bands from an image (building a page from a design).',
-		tools: [IMAGE_INSPECT_TOOL_NAME],
+		tools: [IMAGE_INSPECT_TOOL_NAME, 'media_inspect', 'video_suggest_cuts', 'video_edit_read', 'video_edit_apply', 'studio_open', 'studio_read', 'studio_capabilities', 'studio_apply', 'studio_history', 'studio_render', 'studio_analyze'],
 	},
 } satisfies Record<string, IVoltFeature>;
 
