@@ -12,7 +12,7 @@ import { Checkbox } from '../../../../../base/browser/ui/toggle/toggle.js';
 import { IDragAndDropData } from '../../../../../base/browser/dnd.js';
 import { IIdentityProvider, IListVirtualDelegate, ListDragOverEffectPosition, ListDragOverEffectType } from '../../../../../base/browser/ui/list/list.js';
 import { AgentHomeSection, AgentHomeSections } from './agentHomeSections.js';
-import { AGENT_SIDEBAR_RAIL_EVENT } from '../../../../browser/parts/titlebar/layoutModeStartup.js';
+import { AGENT_SIDEBAR_RAIL_CLASS, AGENT_SIDEBAR_RAIL_EVENT } from '../../../../browser/parts/titlebar/layoutModeStartup.js';
 import { IListAccessibilityProvider } from '../../../../../base/browser/ui/list/listWidget.js';
 import { ListViewTargetSector } from '../../../../../base/browser/ui/list/listView.js';
 import { Pane, PaneView } from '../../../../../base/browser/ui/splitview/paneview.js';
@@ -154,6 +154,8 @@ import { AGENT_LIFECYCLE_UNDO_COMMAND_ID, IAgentThreadLifecycleService } from '.
 
 /** The sidebar's width while it shows Pull Requests (their search, filter and toolbar in one row). */
 const PULL_REQUESTS_SIDEBAR_WIDTH = 400;
+/** The least the sidebar is wide beside the icon column (chats, Automations, Skills & Plugins, Extensions, Usage). */
+const SECTION_SIDEBAR_WIDTH = 320;
 const ROW_HEIGHT = 28;
 /** An agent tab with a second line (branch, pull request, model). 6 + 16 + 2 + 14 + 6. */
 const TWO_LINE_ROW_HEIGHT = 48;
@@ -1529,6 +1531,9 @@ export class AgentHomePane extends Disposable {
 				this.element.classList.toggle('in-section', section !== 'chats');
 				this.fitSidebarToSection(section);
 			}));
+			// Once the window has laid out, the chats get the same room.
+			const sections = this.sections;
+			this._register(runWhenWindowIdle(getWindow(this.element), () => this.fitSidebarToSection(sections.section)));
 		}
 		// Leaving the list ends the cards' quick mode: back in it, the first row waits again. Crossing to
 		// the card itself (to scroll its last message) is not leaving.
@@ -2217,24 +2222,37 @@ export class AgentHomePane extends Disposable {
 	}
 
 	/**
-	 * Pull Requests needs room for its search and filters: the sidebar widens to fit while it shows
-	 * and goes back to the width it had after.
+	 * Beside the icon column the sidebar is at least `SECTION_SIDEBAR_WIDTH` wide, so its lists have
+	 * room. Pull Requests needs more for its search and filters: the sidebar widens to fit while it
+	 * shows and goes back to the width it had after.
 	 */
 	private fitSidebarToSection(section: AgentHomeSection): void {
-		const resize = (width: number) => this.layoutService.mainContainer.dispatchEvent(new CustomEvent(AGENT_SIDEBAR_RAIL_EVENT, { detail: { width } }));
+		const root = this.layoutService.mainContainer;
 		const part = this.element.closest<HTMLElement>('.part');
+		const width = part?.offsetWidth ?? 0;
+		// Not folded to the rail, hidden, or without the icon column.
+		if (!width || root.classList.contains(AGENT_SIDEBAR_RAIL_CLASS) || !this.element.classList.contains('has-activity-bar')) {
+			return;
+		}
+		const resize = (to: number) => root.dispatchEvent(new CustomEvent(AGENT_SIDEBAR_RAIL_EVENT, { detail: { width: to } }));
 		if (section === 'pullRequests') {
-			const width = part?.offsetWidth ?? 0;
-			if (width && width < PULL_REQUESTS_SIDEBAR_WIDTH) {
+			if (width < PULL_REQUESTS_SIDEBAR_WIDTH) {
 				this.widthBeforeSection = width;
 				resize(PULL_REQUESTS_SIDEBAR_WIDTH);
 			}
-		} else if (this.widthBeforeSection !== undefined) {
+			return;
+		}
+		let wanted = width;
+		if (this.widthBeforeSection !== undefined) {
 			// Only when the user left it alone: a width they dragged to stays.
-			if (part?.offsetWidth === PULL_REQUESTS_SIDEBAR_WIDTH) {
-				resize(this.widthBeforeSection);
+			if (width === PULL_REQUESTS_SIDEBAR_WIDTH) {
+				wanted = this.widthBeforeSection;
 			}
 			this.widthBeforeSection = undefined;
+		}
+		wanted = Math.max(wanted, SECTION_SIDEBAR_WIDTH);
+		if (wanted !== width) {
+			resize(wanted);
 		}
 	}
 
