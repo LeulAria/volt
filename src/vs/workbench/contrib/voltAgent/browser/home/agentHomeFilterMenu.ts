@@ -427,7 +427,7 @@ function renderFlyout(
 			});
 			return;
 		case 'show': {
-			const first: AgentHomeShowField[] = ['status', 'summary', 'updated', 'environment', 'pr'];
+			const first: AgentHomeShowField[] = ['status', 'updated', 'environment', 'pr'];
 			const second: AgentHomeShowField[] = ['workspace', 'branch', 'model', 'machine'];
 			for (const field of first) {
 				appendCheckRow(flyout, {

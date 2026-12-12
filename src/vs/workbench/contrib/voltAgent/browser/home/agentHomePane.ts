@@ -2348,6 +2348,10 @@ export class AgentHomePane extends Disposable {
 				}
 				button.appendChild(item.icon());
 				item.wire(button, this.slotStore);
+				// In the icon column a tooltip opens beside its icon, not over the icon above or below it.
+				if (slot.startsWith('activityBar') && button.hasAttribute('data-volt-tooltip')) {
+					button.setAttribute('data-volt-tooltip-placement', 'end');
+				}
 				if (pluginUi) {
 					pluginUi.makeDraggable(button, id, slot, this.slotStore);
 					this.slotStore.add(addDisposableListener(button, 'contextmenu', e => {
@@ -2560,16 +2564,9 @@ export class AgentHomePane extends Disposable {
 		return this.live.get(sessionId);
 	}
 
-	/** The summary under a chat's title and how many lines it takes; none when the Show menu hides it. */
-	rowSummary(session: IAgentSessionMeta): IAgentHomeSummary | undefined {
-		if (!this.viewState.show.has('summary')) {
-			return undefined;
-		}
-		const summary = sessionSummary(session, this.live.get(session.id), this.replySeen(session));
-		if (!summary) {
-			return undefined;
-		}
-		return summary;
+	/** Rows carry no summary line between the title and the details; the hover card still shows it. */
+	rowSummary(_session: IAgentSessionMeta): IAgentHomeSummary | undefined {
+		return undefined;
 	}
 
 	rowHeight(element: AgentHomeElement): number {

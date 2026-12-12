@@ -2328,14 +2328,15 @@ html.volt-layout-agent-window body {
 	background: transparent !important;
 }
 
-.monaco-workbench .part.auxiliarybar.volt-agent-home .monaco-pane-view:not(.volt-agent-home-tree *),
-.monaco-workbench .part.auxiliarybar.volt-agent-home .split-view-view:not(.volt-agent-home-tree *),
-.monaco-workbench .part.auxiliarybar.volt-agent-home .pane:not(.volt-agent-home-tree *),
-.monaco-workbench .part.auxiliarybar.volt-agent-home .pane-body:not(.volt-agent-home-tree *) {
+/* Extensions has several views (Installed, Popular, Recommended): they keep their headers and the heights the pane view gives them. */
+.monaco-workbench .part.auxiliarybar.volt-agent-home .monaco-pane-view:not(.volt-agent-home-tree *, .extensions-viewlet *),
+.monaco-workbench .part.auxiliarybar.volt-agent-home .split-view-view:not(.volt-agent-home-tree *, .extensions-viewlet *),
+.monaco-workbench .part.auxiliarybar.volt-agent-home .pane:not(.volt-agent-home-tree *, .extensions-viewlet *),
+.monaco-workbench .part.auxiliarybar.volt-agent-home .pane-body:not(.volt-agent-home-tree *, .extensions-viewlet *) {
 	height: 100% !important;
 }
 
-.monaco-workbench .part.auxiliarybar.volt-agent-home .pane-header:not(.volt-agent-home-tree *) {
+.monaco-workbench .part.auxiliarybar.volt-agent-home .pane-header:not(.volt-agent-home-tree *, .extensions-viewlet *) {
 	display: none !important;
 }
 
@@ -3145,4 +3146,34 @@ html.volt-layout-agent-window body {
 
 .volt-agent-home-section-row > .icon:empty {
 	display: none;
+}
+
+/* A section's title row: its name, then its actions (Automations' New) at the right edge. */
+.volt-agent-home-section-title {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.volt-agent-home-section-title > .text {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-agent-home-section-title > .actions {
+	display: flex;
+	flex: none;
+	margin: -4px -6px -4px 0;
+}
+
+.volt-agent-home-section-title > .actions:empty {
+	display: none;
+}
+
+/* Skills & Plugins' groups (Plugins, MCPs, Skills, ...) with how many each holds. */
+.volt-agent-home-section-row.group > .name {
+	font-weight: 600;
 }

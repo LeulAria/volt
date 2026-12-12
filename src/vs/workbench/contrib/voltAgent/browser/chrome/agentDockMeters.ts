@@ -4,10 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { $, append, getWindow } from '../../../../../base/browser/dom.js';
-import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
-import { Codicon } from '../../../../../base/common/codicons.js';
 import { Disposable, DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
-import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { localize } from '../../../../../nls.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { INativeHostService, IOSStatistics } from '../../../../../platform/native/common/native.js';
@@ -26,11 +23,10 @@ interface IMeterLine {
 	readonly fill: HTMLElement;
 }
 
-/** One meter of the side toolbar: an icon, a name, "42% · detail" and a thin bar (Usage's line, agentViewSidebars.css). */
-function createMeterLine(parent: HTMLElement, icon: ThemeIcon, name: string): IMeterLine {
-	const line = append(parent, $('.volt-agent-dock-usage-line.active'));
+/** One meter of the side toolbar: a name, "42% · detail" and a thin bar (Usage's line, agentViewSidebars.css). */
+function createMeterLine(parent: HTMLElement, name: string): IMeterLine {
+	const line = append(parent, $('.volt-agent-dock-usage-line.volt-agent-dock-meter.active'));
 	const head = append(line, $('.volt-agent-dock-usage-head'));
-	append(head, $('span.volt-agent-dock-meter-icon')).appendChild(renderIcon(icon));
 	append(head, $('span.volt-agent-dock-usage-name')).textContent = name;
 	const valueHost = append(head, $('span.volt-agent-dock-usage-value'));
 	const value = append(valueHost, $('span.volt-agent-dock-usage-percent'));
@@ -81,9 +77,9 @@ export class AgentDockSystem extends Disposable {
 		this.section = append(parent, $('.volt-agent-dock-section.volt-agent-dock-system'));
 		const group = this._register(new DockGroup(this.section, localize('voltAgent.dock.system', "System")));
 		const bars = append(group.body, $('.volt-agent-dock-usage-bars'));
-		this.cpu = createMeterLine(bars, Codicon.chip, localize('voltAgent.dock.cpu', "CPU"));
-		this.memory = createMeterLine(bars, Codicon.server, localize('voltAgent.dock.memory', "Memory"));
-		this.disk = createMeterLine(bars, Codicon.database, localize('voltAgent.dock.disk', "Disk"));
+		this.cpu = createMeterLine(bars, localize('voltAgent.dock.cpu', "CPU"));
+		this.memory = createMeterLine(bars, localize('voltAgent.dock.memory', "Memory"));
+		this.disk = createMeterLine(bars, localize('voltAgent.dock.disk', "Disk"));
 		for (const meter of [this.cpu, this.memory, this.disk]) {
 			setMeter(meter, undefined, '');
 		}
@@ -169,7 +165,7 @@ export class AgentDockContext extends Disposable {
 		this.section = append(parent, $('.volt-agent-dock-section.volt-agent-dock-context'));
 		const group = this._register(new DockGroup(this.section, localize('voltAgent.dock.context', "Context")));
 		this.bars = append(group.body, $('.volt-agent-dock-usage-bars'));
-		this.meter = createMeterLine(this.bars, Codicon.pieChart, localize('voltAgent.dock.contextWindow', "Context window"));
+		this.meter = createMeterLine(this.bars, localize('voltAgent.dock.contextWindow', "Context window"));
 		this.empty = append(this.bars, $('.volt-agent-dock-usage-empty'));
 		this.empty.textContent = localize('voltAgent.dock.contextNone', "Nothing in this chat's context yet");
 	}
