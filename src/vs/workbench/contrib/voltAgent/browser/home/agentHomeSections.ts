@@ -26,6 +26,8 @@ import { usageNav, UsageNavView, usageNavViewKey } from '../../../voltUsage/comm
 import { NEW_AUTOMATION_COMMAND_ID, OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { createCustomizationKindIcon } from '../chrome/agentModeIcons.js';
+import { OPEN_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
+import { shownAgentChat } from '../editor/agentShownChat.js';
 import { AgentCustomizationKind, IAgentCustomization, kindInfo } from '../customize/agentCustomize.js';
 import { IAgentCustomizeService } from '../customize/agentCustomizeService.js';
 import { AGENT_PULL_REQUESTS_CONTAINER_ID } from '../pullRequests/agentPullRequestsViewState.js';
@@ -237,7 +239,7 @@ export class AgentHomeSections extends Disposable {
 		}));
 		store.add(tree.onDidOpen(e => {
 			if (e.element?.type === 'item') {
-				this.openAsTab(e.element.item.resource);
+				void this.openAsTab(e.element.item.resource);
 			}
 		}));
 		// A group stays open or folded as the user left it through rescans.
@@ -280,12 +282,24 @@ export class AgentHomeSections extends Disposable {
 		this.layoutContent();
 	}
 
-	/** Opens a file as a tab in the tools beside the chat on screen; as a normal editor where no chat shows tools. */
-	private openAsTab(resource: URI): void {
+	/**
+	 * Opens a file as a tab in the tools beside the chat. With a page over the chat (Skills &
+	 * Plugins, Usage) the chat comes back first, so the file is a tab and not another page. As a
+	 * normal editor where no chat shows tools (the IDE layout).
+	 */
+	private async openAsTab(resource: URI): Promise<void> {
 		const input = this.textEditorService.createTextEditor({ resource });
-		if (!openInAgentTools(input, undefined, { pinned: true })) {
-			void this.editorService.openEditor(input, { pinned: true });
+		if (openInAgentTools(input, undefined, { pinned: true })) {
+			return;
 		}
+		const chat = shownAgentChat();
+		if (chat) {
+			await this.commandService.executeCommand(OPEN_AGENT_COMMAND_ID, chat);
+			if (openInAgentTools(input, chat, { pinned: true })) {
+				return;
+			}
+		}
+		await this.editorService.openEditor(input, { pinned: true });
 	}
 
 	/**
