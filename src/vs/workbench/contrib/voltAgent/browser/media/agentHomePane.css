@@ -3106,3 +3106,8 @@ html.volt-layout-agent-window body {
 .volt-agent-home-section-empty.hidden {
 	display: none;
 }
+
+/* With the icon column, Chats returns to the list: no Back while Usage is open. */
+.volt-agent-home.has-activity-bar > .volt-agent-home-footer.usage-open .volt-agent-home-back {
+	display: none;
+}
