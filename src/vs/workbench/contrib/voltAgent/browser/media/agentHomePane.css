@@ -3059,7 +3059,7 @@ html.volt-layout-agent-window body {
 	flex: none;
 	padding: 10px 16px 8px;
 	font-size: 13px;
-	font-weight: 500;
+	font-weight: 400;
 	color: var(--vscode-foreground);
 }
 
@@ -3175,7 +3175,7 @@ html.volt-layout-agent-window body {
 
 /* Skills & Plugins' groups (Plugins, MCPs, Skills, ...) with how many each holds. */
 .volt-agent-home-section-row.group > .name {
-	font-weight: 500;
+	font-weight: 400;
 }
 
 /* In Skills & Plugins' tree the twistie leads the row: no row padding before the icon, and the
