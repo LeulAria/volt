@@ -31,7 +31,6 @@ import { AUTOMATIONS_EDITOR_INPUT_TYPE_ID } from '../../../voltAutomations/commo
 import { ScratchBoardEditorInput } from '../scratchBoard/scratchBoardInput.js';
 import { SKILLS_EDITOR_INPUT_TYPE_ID } from '../../../voltSkills/common/voltSkills.js';
 import { AGENT_NEW_CHAT_DRAFT_SETTING } from '../../common/agentComposerSettings.js';
-import { FILE_EDITOR_INPUT_ID } from '../../../files/common/files.js';
 import { agentPanelTabsMode, isBlankNewChat, latestSessionForFolder, unsentDraftForFolder } from '../home/agentHomeModel.js';
 import { AgentChatStart, attachSessionToProject, resolveSessionProject } from './agentShell.js';
 import { IAgentWorkspaceService } from './agentWorkspace.js';
@@ -461,8 +460,7 @@ class AgentPanelTabsContribution extends Disposable {
 	static readonly ID = 'workbench.contrib.voltAgentPanelTabs';
 
 	private readonly override = this._register(new MutableDisposable<IDisposable>());
-	private mode: 'none' | 'single' | 'multiple' | undefined;
-	private readonly markTabs = this._register(new MutableDisposable<IDisposable>());
+	private mode: 'none' | 'single' | undefined;
 
 	constructor(
 		@IEditorService private readonly editorService: IEditorService,
@@ -481,50 +479,25 @@ class AgentPanelTabsContribution extends Disposable {
 			this.mode = undefined;
 			this.override.clear();
 			root.classList.remove('volt-single-agent');
-			this.syncFileTabs(false);
 			return;
 		}
 		// Only an editor on screen needs a title. A file left behind in a background group would
 		// otherwise bring the chat's own tab row back under the titlebar, which already names it.
 		// Usage, Automations, Customize and Scratch need none either: the titlebar names them (and their trail).
 		let nonAgentEditors = 0;
-		// A file on screen (opened from Skills & Plugins, say) shows the files open there as tabs,
-		// VS Code's way; the chats and pages of the group stay out of that row.
-		let fileOnScreen = false;
 		for (const group of this.editorGroupsService.mainPart.groups) {
 			const active = group.activeEditor;
-			fileOnScreen ||= active?.typeId === FILE_EDITOR_INPUT_ID;
 			if (active && !(active instanceof AgentEditorInput) && active.typeId !== AGENT_USAGE_INPUT_ID && active.typeId !== AUTOMATIONS_EDITOR_INPUT_TYPE_ID && active.typeId !== SKILLS_EDITOR_INPUT_TYPE_ID && !(active instanceof ScratchBoardEditorInput) && !(active instanceof AgentPullRequestsPageInput)) {
 				nonAgentEditors++;
 			}
 		}
-		const mode = fileOnScreen ? 'multiple' : agentPanelTabsMode(nonAgentEditors);
+		const mode = agentPanelTabsMode(nonAgentEditors);
 		root.classList.toggle('volt-single-agent', mode === 'none');
-		this.syncFileTabs(fileOnScreen);
 		// Re-applying the same option would relayout every editor group for nothing.
 		if (mode !== this.mode) {
 			this.mode = mode;
 			this.override.value = this.editorGroupsService.mainPart.enforcePartOptions({ showTabs: mode });
 		}
-	}
-
-	/**
-	 * With the tab row on, hides the tabs that are not files (the chats, Skills & Plugins, Usage):
-	 * a tab is its group's editor at the same position. After the row has drawn the change.
-	 */
-	private syncFileTabs(on: boolean): void {
-		this.layoutService.mainContainer.classList.toggle('volt-agent-main-file-tabs', on);
-		if (!on) {
-			this.markTabs.clear();
-			return;
-		}
-		const handle = mainWindow.setTimeout(() => {
-			for (const group of this.editorGroupsService.mainPart.groups) {
-				const tabs = (group as unknown as { readonly element?: HTMLElement }).element?.querySelectorAll('.title .tabs-container > .tab');
-				group.editors.forEach((editor, index) => tabs?.[index]?.classList.toggle('volt-agent-page-tab', editor.typeId !== FILE_EDITOR_INPUT_ID));
-			}
-		}, 0);
-		this.markTabs.value = { dispose: () => mainWindow.clearTimeout(handle) };
 	}
 }
 

@@ -31,6 +31,7 @@ import { AgentCustomizationKind, IAgentCustomization, kindInfo } from '../custom
 import { IAgentCustomizeService } from '../customize/agentCustomizeService.js';
 import { AGENT_PULL_REQUESTS_CONTAINER_ID } from '../pullRequests/agentPullRequestsViewState.js';
 import { trackLentPanesCollapsed } from '../review/agentChangesEditor.js';
+import { openFileInToolsOnScreen } from '../workspace/agentSurfaceHost.js';
 
 /** What the agent sidebar shows beside its icon column: the chats, or one section's list (like Linear). */
 export type AgentHomeSection = 'chats' | 'pullRequests' | 'automations' | 'usage' | 'extensions' | 'customize';
@@ -209,7 +210,7 @@ export class AgentHomeSections extends Disposable {
 	/**
 	 * What is installed, as a tree: a group per kind (Plugins, MCPs, Skills, Subagents, Rules, …)
 	 * with its count, folded until opened, and its items under it. Picking an item opens its file
-	 * as a tab in the main area.
+	 * as a tab in the right panel.
 	 */
 	private showCustomize(): void {
 		const store = this.content.value = new DisposableStore();
@@ -282,11 +283,13 @@ export class AgentHomeSections extends Disposable {
 	}
 
 	/**
-	 * Opens a file in the main area, where the chat is, as a tab of its own: the files opened this
-	 * way line up in a tab row there (agentPanels.ts), and the chat is left as it was underneath.
+	 * Opens a file as a tab in the right panel of what is on screen: beside the Skills & Plugins
+	 * page, which stays, or beside the chat. In the main area where neither has a right panel.
 	 */
 	private async openAsTab(resource: URI): Promise<void> {
-		await this.editorService.openEditor(this.textEditorService.createTextEditor({ resource }), { pinned: true }, this.editorGroupsService.mainPart.activeGroup);
+		if (!openFileInToolsOnScreen(resource)) {
+			await this.editorService.openEditor(this.textEditorService.createTextEditor({ resource }), { pinned: true }, this.editorGroupsService.mainPart.activeGroup);
+		}
 	}
 
 	/**

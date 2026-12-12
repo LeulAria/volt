@@ -221,6 +221,16 @@ function isChatToolsHost(host: AgentSurfaceHost): boolean {
 	return !isPseudoToolsSession(host.currentSessionId);
 }
 
+/**
+ * Opens a file as a tab in the right panel of whatever is on screen: a chat's tools, or a page's own
+ * (Skills & Plugins keeps its page and shows the file beside it). False when nothing on screen has one.
+ */
+export function openFileInToolsOnScreen(resource: URI): boolean {
+	const host = [...hosts].find(candidate => candidate.canOpenTools());
+	host?.openFile(resource);
+	return !!host;
+}
+
 export function openAgentToolsPanel(byUser = true): void {
 	for (const host of hosts) {
 		if (isChatToolsHost(host) && host.openToolsPanel(byUser)) {
