@@ -10,7 +10,8 @@ import { Disposable, DisposableStore } from '../../../../../base/common/lifecycl
 import { localize } from '../../../../../nls.js';
 import { formatCost } from '../usage/agentUsageFormat.js';
 import { formatContextTokens } from './agentContextUsage.js';
-import { ISessionUsageSummary, ISessionUsageTurn, SESSION_SPEND_KINDS, SessionSpend, SessionSpendKind } from './agentSessionUsage.js';
+import type { ChatBudgetState } from '../../../../services/voltRuntime/common/audit/chatBudget.js';
+import { ISessionAgentRow, ISessionAgentUsage, ISessionToolRow, ISessionUsageSummary, ISessionUsageTurn, SESSION_SPEND_KINDS, SessionSpend, SessionSpendKind } from './agentSessionUsage.js';
 
 type SessionMetric = 'tokens' | 'cost';
 
@@ -32,6 +33,32 @@ export interface ISessionUsagePanelHost {
 	close(): void;
 	/** Scrolls the transcript to the turn a bar stands for. */
 	revealTurn?(turnId: string): void;
+	/** Opens a subagent row's chat. Absent: the rows are not links. */
+	openAgent?(row: ISessionAgentRow): void;
+}
+
+/** What the panel shows beside the per-turn summary. */
+export interface ISessionUsageExtras {
+	/** The chat's main loop and its subagents. */
+	readonly agents?: ISessionAgentUsage;
+	readonly tools?: readonly ISessionToolRow[];
+	/** The chat's budget (`volt.agent.chatBudgetUsd`), when one is set. */
+	readonly budget?: { readonly budgetUsd: number; readonly spentUsd: number | undefined; readonly state: ChatBudgetState };
+}
+
+/** Tools past this many are summed into one last row. */
+const TOOL_ROWS_MAX = 10;
+
+function taskStateLabel(state: string | undefined): string | undefined {
+	switch (state) {
+		case 'queued': return localize('voltAgent.sessionUsage.agentQueued', "queued");
+		case 'running': return localize('voltAgent.sessionUsage.agentRunning', "running");
+		case 'waiting': return localize('voltAgent.sessionUsage.agentWaiting', "waiting");
+		case 'failed': return localize('voltAgent.sessionUsage.agentFailed', "failed");
+		case 'cancelled': return localize('voltAgent.sessionUsage.agentCancelled', "stopped");
+		case 'interrupted': return localize('voltAgent.sessionUsage.agentInterrupted', "interrupted");
+		default: return undefined;
+	}
 }
 
 /**
@@ -55,8 +82,17 @@ export class AgentSessionUsagePanel extends Disposable {
 	private readonly breakdown: HTMLElement;
 	private readonly modelsSection: HTMLElement;
 	private readonly models: HTMLElement;
+	private readonly budget: HTMLElement;
+	private readonly budgetLabel: HTMLElement;
+	private readonly budgetFill: HTMLElement;
+	private readonly agentsSection: HTMLElement;
+	private readonly agents: HTMLElement;
+	private readonly agentsNote: HTMLElement;
+	private readonly toolsSection: HTMLElement;
+	private readonly tools: HTMLElement;
 	private readonly footnote: HTMLElement;
 
+	private extras: ISessionUsageExtras = {};
 	private summary: ISessionUsageSummary | undefined;
 	private metric: SessionMetric = 'tokens';
 	private hoveredTurn: number | undefined;
@@ -66,6 +102,7 @@ export class AgentSessionUsagePanel extends Disposable {
 	private readonly chartStore = this._register(new DisposableStore());
 	private readonly detailStore = this._register(new DisposableStore());
 	private readonly modelStore = this._register(new DisposableStore());
+	private readonly agentStore = this._register(new DisposableStore());
 
 	constructor(panel: HTMLElement, private readonly host: ISessionUsagePanelHost) {
 		super();
@@ -90,6 +127,11 @@ export class AgentSessionUsagePanel extends Disposable {
 		const sideStat = append(hero, $('.stat.end'));
 		this.heroSide = append(sideStat, $('span.value'));
 		this.heroSideNote = append(sideStat, $('span.note'));
+
+		this.budget = append(panel, $('.volt-session-usage-budget'));
+		this.budget.hidden = true;
+		this.budgetLabel = append(this.budget, $('span.label'));
+		this.budgetFill = append(append(this.budget, $('.track')), $('.fill'));
 
 		const toolbar = append(panel, $('.volt-session-usage-toolbar'));
 		append(toolbar, $('span.caption')).textContent = localize('voltAgent.sessionUsage.perTurn', "Per turn");
@@ -124,11 +166,21 @@ export class AgentSessionUsagePanel extends Disposable {
 		this.modelsSection.textContent = localize('voltAgent.sessionUsage.models', "Models");
 		this.models = append(panel, $('.volt-session-usage-models'));
 
+		this.agentsSection = append(panel, $('.volt-session-usage-section'));
+		this.agentsSection.textContent = localize('voltAgent.sessionUsage.byAgent', "By agent");
+		this.agents = append(panel, $('.volt-session-usage-models.volt-session-usage-agents'));
+		this.agentsNote = append(panel, $('.volt-session-usage-footnote.section-note'));
+
+		this.toolsSection = append(panel, $('.volt-session-usage-section'));
+		this.toolsSection.textContent = localize('voltAgent.sessionUsage.byTool', "By tool (output size, estimated)");
+		this.tools = append(panel, $('.volt-session-usage-models.volt-session-usage-tools'));
+
 		this.footnote = append(panel, $('.volt-session-usage-footnote'));
 	}
 
-	update(summary: ISessionUsageSummary): void {
+	update(summary: ISessionUsageSummary, extras: ISessionUsageExtras = {}): void {
 		this.summary = summary;
+		this.extras = extras;
 		if (this.hoveredTurn !== undefined && this.hoveredTurn >= summary.turns.length) {
 			this.hoveredTurn = undefined;
 		}
@@ -174,6 +226,9 @@ export class AgentSessionUsagePanel extends Disposable {
 		this.renderChart(summary);
 		this.renderDetail();
 		this.renderModels(summary);
+		this.renderBudget();
+		this.renderAgents();
+		this.renderTools();
 
 		const notes: string[] = [];
 		if (summary.reportedTurns > 0 && summary.reportedTurns < summary.turns.length) {
@@ -355,6 +410,135 @@ export class AgentSessionUsagePanel extends Disposable {
 				this.hoveredModel = undefined;
 				this.paintHighlight();
 			}));
+		}
+	}
+
+	/** "$3.20 of $5.00 budget" over a thin bar: warning colour from 80%, error colour past the budget. */
+	private renderBudget(): void {
+		const budget = this.extras.budget;
+		this.budget.hidden = !budget;
+		if (!budget) {
+			return;
+		}
+		const spent = budget.spentUsd;
+		this.budgetLabel.textContent = spent === undefined
+			? localize('voltAgent.sessionUsage.budgetUnknown', "{0} budget \u00b7 no price known yet", formatCost(budget.budgetUsd))
+			: localize('voltAgent.sessionUsage.budgetOf', "{0} of {1} budget", formatCost(spent), formatCost(budget.budgetUsd));
+		this.budget.classList.toggle('near', budget.state === 'near');
+		this.budget.classList.toggle('over', budget.state === 'over');
+		this.budgetFill.style.width = `${Math.min(100, Math.max(0, ((spent ?? 0) / budget.budgetUsd) * 100))}%`;
+	}
+
+	private renderAgents(): void {
+		this.agentStore.clear();
+		this.agents.replaceChildren();
+		const usage = this.extras.agents;
+		// The chat's own row alone says nothing the hero does not.
+		const rows = usage && usage.rows.length > 1 ? usage.rows : [];
+		this.agentsSection.hidden = rows.length === 0;
+		this.agents.hidden = rows.length === 0;
+		this.agentsNote.hidden = rows.length === 0;
+		if (!usage || !rows.length) {
+			return;
+		}
+		const part = (row: ISessionAgentRow) => (this.metric === 'cost' ? row.costUsd : row.tokens) ?? 0;
+		const whole = rows.reduce((sum, row) => sum + part(row), 0);
+		for (const row of rows) {
+			const el = append(this.agents, $('.model'));
+			const top = append(el, $('.top'));
+			const name = append(top, $('span.name'));
+			name.textContent = row.self ? localize('voltAgent.sessionUsage.thisChat', "This chat") : row.title || row.kind || localize('voltAgent.sessionUsage.subagent', "Subagent");
+			if (row.depth > 0) {
+				name.style.paddingLeft = `${Math.min(row.depth, 4) * 12}px`;
+			}
+			const meta: string[] = [];
+			if (row.modelLabel) {
+				meta.push(row.modelLabel);
+			}
+			const state = taskStateLabel(row.state);
+			if (state) {
+				meta.push(state);
+			}
+			if (row.includesUnreported) {
+				meta.push(localize('voltAgent.sessionUsage.includesSubagents', "includes subagents that report no usage"));
+			}
+			if (row.unreported) {
+				meta.push(localize('voltAgent.sessionUsage.agentUnreported', "counted in the chat that ran it"));
+			} else if (row.priced === 'list') {
+				meta.push(localize('voltAgent.sessionUsage.agentListPrice', "list price"));
+			}
+			append(top, $('span.meta')).textContent = meta.join(' \u00b7 ');
+			append(top, $('span.count')).textContent = row.tokens !== undefined && row.tokens > 0 ? formatContextTokens(row.tokens) : '\u2014';
+			append(top, $('span.cost')).textContent = row.costUsd !== undefined ? formatCost(row.costUsd) : '\u2014';
+			const fill = append(append(el, $('.share')), $('.fill'));
+			const value = part(row);
+			fill.style.width = whole > 0 ? `${Math.max(value > 0 ? 2 : 0, (value / whole) * 100)}%` : '0%';
+			if (!row.self && row.taskId && this.host.openAgent) {
+				el.classList.add('link');
+				el.setAttribute('role', 'button');
+				el.tabIndex = 0;
+				const open = (e: Event) => {
+					e.preventDefault();
+					e.stopPropagation();
+					this.host.openAgent?.(row);
+				};
+				this.agentStore.add(addDisposableListener(el, 'click', open));
+				this.agentStore.add(addDisposableListener(el, 'keydown', e => {
+					if (e.key === 'Enter' || e.key === ' ') {
+						open(e);
+					}
+				}));
+			}
+		}
+		const notes: string[] = [];
+		if (usage.voltSubagents > 0) {
+			notes.push(usage.priced
+				? localize('voltAgent.sessionUsage.agentsTotal', "Volt subagents run in their own chats: their spend is not in the turns above. This chat with its subagents: {0}.", formatCost(usage.costUsd))
+				: localize('voltAgent.sessionUsage.agentsTotalTokens', "Volt subagents run in their own chats: their spend is not in the turns above. This chat with its subagents: {0} tokens.", formatContextTokens(usage.tokens)));
+		}
+		if (usage.unreportedSubagents > 0) {
+			notes.push(localize('voltAgent.sessionUsage.agentsUnreported', "The agent's own subagents report no usage: what they spent is inside the turn that ran them."));
+		}
+		this.agentsNote.textContent = notes.join(' ');
+		this.agentsNote.hidden = notes.length === 0;
+	}
+
+	/** Output size per tool. No dollars: what a tool returned is read as input on later calls, not billed by itself. */
+	private renderTools(): void {
+		this.tools.replaceChildren();
+		const all = this.extras.tools ?? [];
+		this.toolsSection.hidden = all.length === 0;
+		this.tools.hidden = all.length === 0;
+		if (!all.length) {
+			return;
+		}
+		const rows: ISessionToolRow[] = all.slice(0, TOOL_ROWS_MAX);
+		const rest = all.slice(TOOL_ROWS_MAX);
+		if (rest.length) {
+			rows.push({
+				key: '',
+				label: localize('voltAgent.sessionUsage.otherTools', "{0} other tools", rest.length),
+				calls: rest.reduce((sum, row) => sum + row.calls, 0),
+				errors: rest.reduce((sum, row) => sum + row.errors, 0),
+				chars: rest.reduce((sum, row) => sum + row.chars, 0),
+				estimatedTokens: rest.reduce((sum, row) => sum + row.estimatedTokens, 0),
+			});
+		}
+		const whole = all.reduce((sum, row) => sum + row.estimatedTokens, 0);
+		for (const row of rows) {
+			const el = append(this.tools, $('.model'));
+			const top = append(el, $('.top'));
+			append(top, $('span.name')).textContent = row.label;
+			const calls = row.calls === 1
+				? localize('voltAgent.sessionUsage.toolOneCall', "1 call")
+				: localize('voltAgent.sessionUsage.toolCalls', "{0} calls", row.calls);
+			append(top, $('span.meta')).textContent = row.errors > 0
+				? localize('voltAgent.sessionUsage.toolFailed', "{0} \u00b7 {1} failed", calls, row.errors)
+				: calls;
+			append(top, $('span.count')).textContent = localize('voltAgent.sessionUsage.toolTokens', "~{0} tokens", formatContextTokens(row.estimatedTokens));
+			append(top, $('span.cost')).textContent = localize('voltAgent.sessionUsage.toolChars', "{0} chars", formatContextTokens(row.chars));
+			const fill = append(append(el, $('.share')), $('.fill'));
+			fill.style.width = whole > 0 ? `${Math.max(row.estimatedTokens > 0 ? 2 : 0, (row.estimatedTokens / whole) * 100)}%` : '0%';
 		}
 	}
 }

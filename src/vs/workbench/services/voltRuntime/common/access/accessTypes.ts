@@ -85,6 +85,11 @@ export interface IAccessRequest {
 	createdAt: number;
 	/** `chat`: the card's "always" choice means "for this chat" and is not saved as a rule (G.6 flow cards). */
 	alwaysScope?: 'chat';
+	/**
+	 * Why the command is destructive (a force push, a delete outside the project): it is asked in
+	 * every access mode and an "always" answer counts once (see audit/sideEffects).
+	 */
+	destructive?: string;
 }
 
 export interface IAccessDecision {

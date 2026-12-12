@@ -10,6 +10,7 @@ import { CODE_INTELLIGENCE_TOOLS, FIND_FILES_TOOL_NAME, FIND_SYMBOL_TOOL_NAME, I
 import { IDE_CAPABILITIES } from '../../common/ide/ideCapabilities.js';
 import { IDE_TOOL_NAMES, IDE_TOOLS } from '../../common/ide/ideTools.js';
 import { JOB_WATCH_TOOL_NAMES, JOB_WATCH_TOOLS } from '../../common/jobs/jobWatch.js';
+import { PROOF_TOOL_NAMES, PROOF_TOOLS } from '../../common/audit/proofClip.js';
 import { CAPTURE_TOOL_NAMES, DEVICE_TOOL_NAMES } from '../../common/deviceTools.js';
 import { DESKTOP_TOOL_NAMES } from '../../common/desktopTools.js';
 import { WORKSPACE_STATUS_TOOL_NAME } from '../../common/harness/workspaceContext.js';
@@ -40,6 +41,7 @@ const SERVED_TOOLS = new Set<string>([
 	'media_inspect', 'video_suggest_cuts', 'video_edit_read', 'video_edit_apply',
 	'studio_open', 'studio_read', 'studio_capabilities', 'studio_apply', 'studio_history', 'studio_render', 'studio_analyze',
 	'timer_set', 'timer_list', 'timer_cancel', 'progress',
+	...PROOF_TOOL_NAMES, ...PROOF_TOOLS.map(tool => tool.name),
 ]);
 
 suite('Volt host tool sandbox classes', () => {
@@ -53,6 +55,16 @@ suite('Volt host tool sandbox classes', () => {
 		assert.deepStrictEqual(unknown, [], 'no stale or misspelled names');
 		assert.strictEqual(hostToolSandboxUse('brand_new_tool', {}), undefined);
 		assert.strictEqual(hostToolSandboxUse('render_html', {}), undefined, 'the gate sees canonical names only');
+	});
+
+	test('attach_proof reads the clip it is given: the path is judged as a read, and a clip outside the chat\'s folders is refused', () => {
+		assert.strictEqual(HOST_TOOL_SANDBOX_CLASSES.attach_proof, 'reads');
+		assert.deepStrictEqual(hostToolSandboxUse('attach_proof', { title: 'Checkout' }), { kind: 'reads', reads: [] });
+		assert.deepStrictEqual(hostToolSandboxUse('attach_proof', { title: 'Checkout', video_path: 'out/checkout.webm' }), { kind: 'reads', reads: ['out/checkout.webm'] });
+		const context: ISandboxPathContext = { roots: ['/Users/me/proj'], home: '/Users/me', tmpdir: '/var/folders/ab/xyz/T/', platform: 'darwin' };
+		assert.strictEqual(sandboxReadRefusal(WRITE, '/Users/me/proj/out/checkout.webm', context), undefined);
+		assert.ok(sandboxReadRefusal(WRITE, '/Users/me/Movies/Volt Recordings/a.webm', context), 'the recordings folder is outside a sandboxed chat\'s folders');
+		assert.strictEqual(isVoltReadOnlyHostTool('mcp__volt__attach_proof'), true);
 	});
 
 	test('the IDE tools reach their provider, which runs programs in the sandbox or asks once; the files they name are reads', () => {

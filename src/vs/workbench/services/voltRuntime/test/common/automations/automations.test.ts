@@ -6,7 +6,7 @@
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../base/test/common/utils.js';
 import {
-	defaultSchedule, describeSchedule, dueSchedules, IAutomation, IAutomationTrigger, nextScheduleAt, parseSchedule, parseScheduleText, planNextRuns, SCHEDULE_MISSED_GRACE_MS,
+	automationRunPrompt, defaultSchedule, describeSchedule, dueSchedules, IAutomation, IAutomationTrigger, nextScheduleAt, parseSchedule, parseScheduleText, planNextRuns, SCHEDULE_MISSED_GRACE_MS,
 	scheduleKindOf, scheduleSaveError, validateSchedule,
 } from '../../../common/automations/automations.js';
 
@@ -89,5 +89,18 @@ suite('Volt automation schedules', () => {
 		assert.ok(parseScheduleText('once at 2026-11-01 09:00', now).error?.includes('already passed'));
 		assert.ok(parseScheduleText('once at 2026-02-30 09:00', now).error?.startsWith('Could not read'));
 		assert.deepStrictEqual(parseScheduleText('*/5 * * * *', now).schedule, { type: 'cron', expr: '*/5 * * * *' });
+	});
+
+	test('run prompt: a job in a new chat, a standing order\'s message in an existing chat', () => {
+		const automation = { name: 'Say hello', instructions: 'Say hello.' };
+		const context = { runId: 'r_1', at: Date.UTC(2026, 10, 4, 9), triggerLabel: 'Every 10 minutes', actions: [] };
+		const job = automationRunPrompt(automation, context);
+		assert.ok(job.startsWith('[Volt] Automation "Say hello" (run r_1, trigger: Every 10 minutes) at 2026-11-04T09:00:00.000Z. Nobody is watching'), job);
+		assert.ok(job.endsWith('\n\nSay hello.'));
+		const order = automationRunPrompt(automation, { ...context, standing: { schedule: 'every 10 min', run: 3 } });
+		assert.strictEqual(order, '[Volt] Standing order "Say hello" (every 10 min), run 3 (r_1) at 2026-11-04T09:00:00.000Z. Volt sent this message into this chat for the order; the user did not type it now. The order:\n\nSay hello.');
+		assert.ok(!order.includes('Nobody is watching'));
+		const byHand = automationRunPrompt(automation, { ...context, manual: true, actions: ['memory_read'], standing: { schedule: 'every 10 min', run: 4 } });
+		assert.ok(byHand.includes('run 4 (r_1, started by hand)') && byHand.includes('Pass run_id "r_1"'), byHand);
 	});
 });

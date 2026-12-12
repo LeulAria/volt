@@ -48,6 +48,25 @@ suite('Agent history codec', () => {
 		assert.deepStrictEqual(thawed?.segments, reply.segments);
 	});
 
+	test('a proof card on a reply comes back as a proof card after a reload', async () => {
+		const reply: IAgentAssistantMessage = {
+			kind: 'agent',
+			id: 'turn-proof',
+			title: '',
+			steps: [],
+			segments: [
+				{ kind: 'block', block: { id: 'visual-aaaaaaaajson', type: 'visual', status: 'complete', kind: 'proof', title: 'Checkout with a code', ref: 'volt-attachment:aaaaaaaa.json' } },
+				{ kind: 'text', text: 'The discount applies.' },
+			],
+			blockState: {},
+			startedAt: 900,
+			endedAt: 6_000,
+		};
+		const stored = viaLog(await codec().freezeAssistant(reply));
+		const thawed = await codec().thawAssistant(stored, true);
+		assert.deepStrictEqual(thawed?.segments, reply.segments);
+	});
+
 	test('a cited quote round-trips with its source and comment', async () => {
 		const user: IAgentUserMessage = {
 			kind: 'user',

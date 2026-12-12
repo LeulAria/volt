@@ -90,6 +90,7 @@ import { AGENT_BADGE_SETTING } from '../../common/agentThreadAttention.js';
 
 // What the desktop also loads (its main file imports these after the agent services).
 import '../pullRequests/agentPullRequests.contribution.js';
+import '../fleet/agentFleet.contribution.js';
 import '../trajectory/agentTrajectory.contribution.js';
 import '../runGroups/agentRunGroups.contribution.js';
 import '../orchestration/agentThreadToolService.js';

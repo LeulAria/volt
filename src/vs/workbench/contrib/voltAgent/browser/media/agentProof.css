@@ -1,0 +1,219 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * A proof card on a reply (agentProofCard.ts): what the agent saw, as a clip or a screenshot, the
+ * page's console errors and Comment on Frame. The card of a watched job (agentJobWaits.css).
+ */
+.volt-agent-block.volt-agent-proof {
+	margin: 10px 0 18px;
+	min-width: 0;
+	overflow: hidden;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--vscode-foreground) 3%, transparent);
+}
+
+.volt-agent-proof-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	padding: 9px 12px;
+	font-size: 12.5px;
+	line-height: 18px;
+}
+
+/* Four classes: `.monaco-workbench .codicon[class*='codicon-']` draws every codicon at 16px. */
+.volt-agent-proof .volt-agent-proof-head > .codicon[class*='codicon-'] {
+	flex: none;
+	font-size: 15px;
+	color: var(--vscode-testing-iconPassed, #73c991);
+}
+
+.volt-agent-proof-title {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 500;
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-proof-time {
+	flex: none;
+	color: var(--vscode-descriptionForeground);
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-agent-proof-body {
+	min-width: 0;
+}
+
+/* The clip or screenshot on an opaque fill (the window is see-through). */
+.volt-agent-proof-media {
+	display: flex;
+	flex-direction: column;
+	border-top: 1px solid color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	background: var(--vscode-editor-background);
+}
+
+.volt-agent-proof-video,
+.volt-agent-proof-image {
+	display: block;
+	width: 100%;
+	max-height: 460px;
+	object-fit: contain;
+	background: var(--vscode-editor-background);
+}
+
+.volt-agent-proof-image {
+	cursor: zoom-in;
+}
+
+.volt-agent-proof-file {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	padding: 8px 12px;
+}
+
+.volt-agent-proof-file-path {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	direction: rtl;
+	text-align: left;
+	font-family: var(--volt-code-font, var(--monaco-monospace-font, monospace));
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-proof-missing {
+	padding: 10px 12px;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-proof-note {
+	padding: 9px 12px 0;
+	font-size: 13px;
+	line-height: 19px;
+	color: color-mix(in srgb, var(--vscode-foreground) 82%, transparent);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.volt-agent-proof-foot {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	flex-wrap: wrap;
+	padding: 8px 12px 9px 8px;
+}
+
+.volt-agent-proof-spacer {
+	flex: 1;
+}
+
+.volt-agent-proof-clean {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding-left: 4px;
+	font-size: 12.5px;
+	color: var(--vscode-descriptionForeground);
+	/* One line in a narrow chat column too; the row wraps the button under it instead. */
+	white-space: nowrap;
+}
+
+.volt-agent-proof .volt-agent-proof-clean > .codicon[class*='codicon-'] {
+	font-size: 14px;
+	color: var(--vscode-testing-iconPassed, #73c991);
+}
+
+.monaco-workbench .volt-button.volt-agent-proof-console-toggle {
+	width: auto;
+	flex: none;
+	gap: 4px;
+	padding: 2px 8px 2px 4px;
+	font-size: 12.5px;
+}
+
+.monaco-workbench .volt-button.volt-agent-proof-console-toggle.errors {
+	color: var(--vscode-errorForeground);
+}
+
+.monaco-workbench .volt-button.volt-agent-proof-comment {
+	width: auto;
+	flex: none;
+}
+
+/* The console lines: a list edge to edge under a hairline, on the card's bottom edge. */
+.volt-agent-proof-console {
+	display: none;
+}
+
+.volt-agent-proof-console.open {
+	display: block;
+	border-top: 1px solid color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+}
+
+.volt-agent-proof-console-list .monaco-list-row {
+	border-radius: 0;
+}
+
+.volt-agent-proof-console-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 24px;
+	padding: 0 12px;
+	min-width: 0;
+	font-size: 12px;
+}
+
+.volt-agent-proof-console-icon {
+	display: flex;
+	flex: none;
+}
+
+.volt-agent-proof-console-list .volt-agent-proof-console-icon .codicon[class*='codicon-'] {
+	font-size: 13px;
+}
+
+.volt-agent-proof-console-list .volt-agent-proof-console-row.error .codicon[class*='codicon-'] {
+	color: var(--vscode-errorForeground);
+}
+
+.volt-agent-proof-console-list .volt-agent-proof-console-row.warning .codicon[class*='codicon-'] {
+	color: var(--vscode-editorWarning-foreground);
+}
+
+.volt-agent-proof-console-text {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: var(--volt-code-font, var(--monaco-monospace-font, monospace));
+}
+
+.volt-agent-proof-console-count {
+	flex: none;
+	color: var(--vscode-descriptionForeground);
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-agent-proof-console-more {
+	padding: 6px 12px 8px;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}

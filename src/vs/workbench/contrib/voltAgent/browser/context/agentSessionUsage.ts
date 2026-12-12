@@ -3,7 +3,9 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { localize } from '../../../../../nls.js';
 import type { IVoltTokenRates } from '../../../../../platform/voltUsage/common/voltUsage.js';
+import { humanizeToolName, splitMcpToolName } from '../../../../services/voltRuntime/common/hostTools.js';
 
 /**
  * What one chat has spent: tokens and cost per turn and per model, for the Session Usage panel
@@ -39,6 +41,35 @@ export interface ISessionUsageMessage {
 	readonly durationMs?: number;
 	/** `streaming` while the reply's run is still going. */
 	readonly activity?: { readonly streaming: boolean };
+	/** The reply's parts, for the per-tool rows ({@link buildToolUsage}). */
+	readonly segments?: readonly ISessionUsageSegment[];
+}
+
+/**
+ * The part of a reply segment (`AgentSegment`) the per-tool rows read: tool cards (`block`) and
+ * activity rows (`item`). Fields are read only when they are strings or numbers.
+ */
+export interface ISessionUsageSegment {
+	readonly kind: string;
+	readonly block?: {
+		/** `terminal`, `file` and `tool` are counted. */
+		readonly type: string;
+		readonly status?: unknown;
+		readonly name?: unknown;
+		readonly title?: unknown;
+		readonly input?: unknown;
+		readonly output?: unknown;
+		readonly modified?: unknown;
+		readonly exitCode?: unknown;
+	};
+	readonly item?: {
+		/** `read`, `search`, `browser`; others count only with a `toolName`. */
+		readonly kind: string;
+		readonly toolName?: unknown;
+		readonly result?: unknown;
+		readonly text?: unknown;
+		readonly error?: unknown;
+	};
 }
 
 export interface ISessionUsageOptions {
@@ -263,3 +294,267 @@ export function sessionModelIds(messages: readonly ISessionUsageMessage[], optio
 	}
 	return [...ids];
 }
+
+//#region By agent
+
+/** The part of an orchestrator task (`IOrchTask`) the "By agent" rows read. */
+export interface ISessionUsageTask {
+	readonly id: string;
+	/** `volt`: it ran in its own child chat and reports its usage. `harness`: the agent's own subagent, billed inside the parent's turn. */
+	readonly source: 'volt' | 'harness';
+	/** The chat that started it. */
+	readonly parentId: string;
+	/** Volt tasks: the child chat, which its own subagents name as their parent. */
+	readonly childId?: string;
+	readonly title: string;
+	readonly kind?: string;
+	readonly modelLabel?: string;
+	readonly state: string;
+	readonly createdAt?: number;
+	readonly usage?: {
+		readonly tokens: number;
+		readonly input: number;
+		readonly output: number;
+		readonly cacheRead: number;
+		readonly cacheWrite: number;
+		readonly costUsd?: number;
+		readonly priced?: 'reported' | 'list';
+	};
+}
+
+export interface ISessionAgentRow {
+	/** `self` for the chat's own row, else the task id. */
+	readonly key: string;
+	/** The chat's own main loop. */
+	readonly self: boolean;
+	readonly taskId?: string;
+	/** The chat that started the task: with `taskId`, what opens its chat. */
+	readonly parentId?: string;
+	readonly childId?: string;
+	readonly source?: 'volt' | 'harness';
+	/** Empty for the chat's own row: the panel names it. */
+	readonly title: string;
+	readonly kind?: string;
+	readonly modelLabel?: string;
+	/** 0 for the chat and the subagents it started, 1 for theirs. */
+	readonly depth: number;
+	/** Undefined when nothing was reported. */
+	readonly tokens?: number;
+	readonly costUsd?: number;
+	readonly priced?: 'reported' | 'list';
+	readonly state?: string;
+	/** A harness subagent without usage: what it spent is inside the row of the chat that ran it. */
+	readonly unreported?: boolean;
+	/** The chat's row: its figures include subagents that report nothing of their own. */
+	readonly includesUnreported?: boolean;
+}
+
+export interface ISessionAgentUsage {
+	readonly rows: readonly ISessionAgentRow[];
+	/** The chat and every subagent that reported: the chat's turns do not hold a Volt subagent's spend. */
+	readonly tokens: number;
+	readonly costUsd: number;
+	/** Some row has a price. */
+	readonly priced: boolean;
+	/** What the Volt subagents reported, on top of the chat's own total. */
+	readonly subagentCostUsd: number;
+	readonly voltSubagents: number;
+	readonly unreportedSubagents: number;
+}
+
+/**
+ * Who spent it: the chat's main loop, then every subagent under it, depth first. A Volt subagent
+ * runs in its own chat, so its spend is added to the chat's; a harness subagent's is already in
+ * the turn that ran it, so without a report of its own it only marks the chat's row as including it.
+ */
+export function buildAgentUsage(summary: Pick<ISessionUsageSummary, 'total' | 'costUsd' | 'turns' | 'unpricedTurns'>, chatId: string, tasks: readonly ISessionUsageTask[]): ISessionAgentUsage {
+	const byParent = new Map<string, ISessionUsageTask[]>();
+	for (const task of tasks) {
+		const list = byParent.get(task.parentId);
+		if (list) {
+			list.push(task);
+		} else {
+			byParent.set(task.parentId, [task]);
+		}
+	}
+	const rows: ISessionAgentRow[] = [];
+	const seen = new Set<string>();
+	let subagentTokens = 0;
+	let subagentCostUsd = 0;
+	let subagentPriced = false;
+	let voltSubagents = 0;
+	let unreportedSubagents = 0;
+	// What harness subagents of this chat reported themselves: taken off the chat's own row.
+	let insideTokens = 0;
+	let insideCostUsd = 0;
+	let ownUnreported = false;
+
+	const walk = (parentId: string, depth: number) => {
+		const children = (byParent.get(parentId) ?? []).slice().sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+		for (const task of children) {
+			if (seen.has(task.id)) {
+				continue;
+			}
+			seen.add(task.id);
+			const usage = task.usage;
+			const tokens = usage ? (count(usage.input) + count(usage.output) + count(usage.cacheRead) + count(usage.cacheWrite) || count(usage.tokens)) : undefined;
+			const costUsd = usage?.costUsd !== undefined && Number.isFinite(usage.costUsd) && usage.costUsd >= 0 ? usage.costUsd : undefined;
+			const unreported = !usage && task.source === 'harness';
+			if (task.source === 'volt') {
+				voltSubagents++;
+				subagentTokens += tokens ?? 0;
+				subagentCostUsd += costUsd ?? 0;
+				subagentPriced ||= costUsd !== undefined;
+			} else if (unreported) {
+				unreportedSubagents++;
+				ownUnreported ||= depth === 0;
+			} else if (depth === 0) {
+				insideTokens += tokens ?? 0;
+				insideCostUsd += costUsd ?? 0;
+			}
+			rows.push({
+				key: task.id,
+				self: false,
+				taskId: task.id,
+				parentId: task.parentId,
+				...(task.childId ? { childId: task.childId } : {}),
+				source: task.source,
+				title: task.title,
+				...(task.kind ? { kind: task.kind } : {}),
+				...(task.modelLabel ? { modelLabel: task.modelLabel } : {}),
+				depth,
+				...(tokens !== undefined ? { tokens } : {}),
+				...(costUsd !== undefined ? { costUsd } : {}),
+				...(costUsd !== undefined && usage?.priced ? { priced: usage.priced } : {}),
+				state: task.state,
+				...(unreported ? { unreported: true } : {}),
+			});
+			if (task.childId && task.childId !== chatId) {
+				walk(task.childId, depth + 1);
+			}
+		}
+	};
+	walk(chatId, 0);
+
+	const chatPriced = summary.turns.length > summary.unpricedTurns;
+	const selfTokens = Math.max(0, summary.total - insideTokens);
+	const selfCostUsd = Math.max(0, summary.costUsd - insideCostUsd);
+	const self: ISessionAgentRow = {
+		key: 'self',
+		self: true,
+		title: '',
+		depth: 0,
+		tokens: selfTokens,
+		...(chatPriced ? { costUsd: selfCostUsd } : {}),
+		...(ownUnreported ? { includesUnreported: true } : {}),
+	};
+	return {
+		rows: [self, ...rows],
+		tokens: summary.total + subagentTokens,
+		costUsd: summary.costUsd + subagentCostUsd,
+		priced: chatPriced || subagentPriced,
+		subagentCostUsd,
+		voltSubagents,
+		unreportedSubagents,
+	};
+}
+
+//#endregion
+
+//#region By tool
+
+export interface ISessionToolRow {
+	readonly key: string;
+	readonly label: string;
+	readonly calls: number;
+	readonly errors: number;
+	/** Characters the tool returned (for edits, the text written). */
+	readonly chars: number;
+	/** `chars / 4`: an estimate of the tokens the model read back, not a billed count. */
+	readonly estimatedTokens: number;
+}
+
+export interface ISessionToolUsageOptions {
+	/** A raw tool name in words ("Waited for tasks"); undefined falls back to the name spelled out. */
+	readonly label?: (rawName: string) => string | undefined;
+}
+
+const TOOL_CHARS_PER_TOKEN = 4;
+
+/** Activity rows that are tool calls even without a tool name. */
+const ACTIVITY_TOOL_KINDS = new Set(['read', 'search', 'browser']);
+
+function fixedToolLabel(key: string): string | undefined {
+	switch (key) {
+		case 'terminal': return localize('voltAgent.sessionUsage.tool.terminal', "Terminal");
+		case 'edit': return localize('voltAgent.sessionUsage.tool.edit', "Edit");
+		case 'read': return localize('voltAgent.sessionUsage.tool.read', "Read");
+		case 'search': return localize('voltAgent.sessionUsage.tool.search', "Search");
+		case 'browser': return localize('voltAgent.sessionUsage.tool.browser', "Browser");
+		default: return undefined;
+	}
+}
+
+/**
+ * What each tool put into the conversation: calls, failures and the size of what came back.
+ * A tool's output is what the model reads as input on every later call, so this is where input
+ * tokens grow; the token figure is characters / 4, an estimate and not a billed amount.
+ */
+export function buildToolUsage(messages: readonly ISessionUsageMessage[], options: ISessionToolUsageOptions = {}): ISessionToolRow[] {
+	const rows = new Map<string, { key: string; label: string; calls: number; errors: number; chars: number }>();
+	const add = (rawName: string, fixedKey: string | undefined, chars: number, failed: boolean) => {
+		const bare = fixedKey ?? (splitMcpToolName(rawName)?.tool ?? rawName).trim();
+		const key = bare.toLowerCase();
+		if (!key) {
+			return;
+		}
+		let row = rows.get(key);
+		if (!row) {
+			row = { key, label: fixedToolLabel(key) ?? options.label?.(rawName) ?? humanizeToolName(bare), calls: 0, errors: 0, chars: 0 };
+			rows.set(key, row);
+		}
+		row.calls++;
+		row.chars += chars;
+		if (failed) {
+			row.errors++;
+		}
+	};
+	for (const message of messages) {
+		if (message.kind !== 'agent' || !message.segments) {
+			continue;
+		}
+		for (const segment of message.segments) {
+			const block = segment.kind === 'block' ? segment.block : undefined;
+			if (block) {
+				const failed = block.status === 'error';
+				if (block.type === 'terminal') {
+					add('terminal', 'terminal', size(block.output), failed || (typeof block.exitCode === 'number' && block.exitCode !== 0));
+				} else if (block.type === 'file') {
+					// The text it wrote stays in the conversation with the call, beside what the tool answered.
+					add('edit', 'edit', size(block.input ?? block.modified) + size(block.output), failed);
+				} else if (block.type === 'tool') {
+					add(typeof block.name === 'string' && block.name.trim() ? block.name : typeof block.title === 'string' ? block.title : '', undefined, size(block.output), failed);
+				}
+				continue;
+			}
+			const item = segment.kind === 'activity' ? segment.item : undefined;
+			if (item) {
+				const named = typeof item.toolName === 'string' && item.toolName.trim() ? item.toolName : undefined;
+				if (!named && !ACTIVITY_TOOL_KINDS.has(item.kind)) {
+					// Thoughts, notes and waits are not tool output.
+					continue;
+				}
+				add(named ?? item.kind, named ? undefined : item.kind, size(item.result ?? item.text), !!item.error);
+			}
+		}
+	}
+	return [...rows.values()]
+		.map(row => ({ ...row, estimatedTokens: Math.ceil(row.chars / TOOL_CHARS_PER_TOKEN) }))
+		.sort((a, b) => b.estimatedTokens - a.estimatedTokens || b.calls - a.calls || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
+}
+
+function size(value: unknown): number {
+	return typeof value === 'string' ? value.length : 0;
+}
+
+//#endregion

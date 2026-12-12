@@ -294,6 +294,10 @@ export const HOST_TOOL_SANDBOX_CLASSES: Readonly<Record<string, HostToolSandboxC
 	timer_list: 'safe',
 	timer_cancel: 'safe',
 	progress: 'safe',
+
+	// Proof on the reply: reads the clip it is given (`video_path`, judged as a read) and the chat's own
+	// browser page; the window's service applies the page rule and judges a recording's path (agentProofService.ts).
+	attach_proof: 'reads',
 };
 
 /**
@@ -394,6 +398,8 @@ export function hostToolSandboxUse(name: string, args: Readonly<Record<string, u
 		case 'video_suggest_cuts':
 		case 'video_edit_read':
 			return { kind, reads: strings([args.path]) };
+		case 'attach_proof':
+			return { kind, reads: strings([args.video_path]) };
 		case 'instant_grep':
 		case 'find_symbol':
 		case 'find_files':

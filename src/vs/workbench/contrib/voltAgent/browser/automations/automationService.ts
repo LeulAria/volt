@@ -22,7 +22,7 @@ import { ILifecycleService } from '../../../../services/lifecycle/common/lifecyc
 import {
 	AUTOMATIONS_STATE_VERSION, AutomationRunToolKind, AutomationToolStatus, automationRunPrompt, describeSchedule, dueSchedules, IAutomation, IAutomationCreateInput, IAutomationDeliveryInput,
 	IAutomationDraft, IAutomationRepository, IAutomationRun, IAutomationService, isActiveRun, MAX_REPOSITORIES_PER_RUN, migrateScheduledTasks, nameFromInstructions,
-	IAutomationsState, isTurnOfRun, mergeAutomations, nextDueAt, parseAutomationsFile, parseDeletedAutomations, parseScheduleText, patchRun, planNextRuns, recordRun, scheduleKindOf, SCHEDULE_LATE_NOTE_MS, withRunTool,
+	IAutomationsState, isTurnOfRun, mergeAutomations, nextDueAt, nextRunOf, parseAutomationsFile, parseDeletedAutomations, parseScheduleText, patchRun, planNextRuns, recordRun, scheduleKindOf, SCHEDULE_LATE_NOTE_MS, withRunTool,
 	IAutomationWorkflowResult, IAutomationWorkflowRun, IAutomationWorkflowRunner,
 } from '../../../../services/voltRuntime/common/automations/automations.js';
 import { isRetryableFailure, retryAllowed, retryDelay, RUN_START_RETRY } from '../../../../services/voltRuntime/common/jobs/retryPolicy.js';
@@ -30,6 +30,8 @@ import { DeadlineTimer } from '../../../../services/voltRuntime/browser/jobs/dea
 import { claimName, DurableClaims } from '../../../../services/voltRuntime/browser/jobs/durableClaims.js';
 import { AutomationProvider } from '../../../../services/voltRuntime/common/automations/automationTriggers.js';
 import { newWebhookTrigger } from '../../../../services/voltRuntime/common/automations/automationWebhooks.js';
+import { agoText, matchChat, nextRunText, shortSchedule } from '../../../../services/voltRuntime/common/audit/standingOrders.js';
+import { isSandboxed } from '../../../../services/voltRuntime/common/hostToolSandbox.js';
 import { IVoltEventEnvelope } from '../../../../services/voltRuntime/common/events.js';
 import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { AUTOMATION_TOOL_NAMES, IVoltHostToolCall, IVoltHostToolInfo, IVoltHostToolResult, IVoltHostToolService } from '../../../../services/voltRuntime/common/hostTools.js';
@@ -821,6 +823,8 @@ export class AutomationService extends Disposable implements IAutomationService 
 			instructions,
 			mcpServers: automation.tools.flatMap(tool => tool.kind === 'mcp' && tool.server ? [tool.server] : []),
 			actions: runActions(automation, !!repository || !!automation.threadId),
+			// Into an existing chat it is a message of a standing order, not a job in a chat of its own.
+			...(automation.threadId ? { standing: { schedule: shortSchedule(automation.triggers), run: Math.max(1, automation.runCount) } } : {}),
 		});
 		const modelRef = automation.modelRef ?? (automation.sourceThreadId ? this.orchestrator.getThread(automation.sourceThreadId)?.modelRef : undefined);
 		const host: IAutomationRunHost = { scheduled: { id: automation.id, title: automation.name, runId: run.id, ...(origin.provider !== 'schedule' && origin.provider !== 'manual' ? { webhook: true } : {}) } };
@@ -1197,12 +1201,36 @@ export class AutomationService extends Disposable implements IAutomationService 
 					patch.repositories = [{ root: project.root.toString(), name: project.displayName }];
 				}
 			}
+			if (typeof args.chat === 'string') {
+				const chat = args.chat.trim();
+				if (!chat || chat.toLowerCase() === 'new') {
+					// `update` drops fields that come in undefined: each run in a new chat again.
+					patch.threadId = undefined;
+				} else if (chat.toLowerCase() === 'this') {
+					if (!threadId) {
+						return { error: 'chat: "this" needs a calling chat; pass a chat id or an exact chat title.' };
+					}
+					patch.threadId = threadId;
+				} else {
+					const match = matchChat(chat, this.history.list().map(meta => ({ id: meta.id, title: meta.title })));
+					if ('error' in match) {
+						return { error: match.error };
+					}
+					const sandbox = isSandboxed(call?.sandbox) ? call.sandbox : threadId ? this.runtime.getSandboxSettings(threadId) : undefined;
+					if (match.id !== threadId && isSandboxed(sandbox)) {
+						// Each run would prompt that chat: what thread_send is refused for, on a timer.
+						return { error: `${MANAGE_TOOL} was not run: this chat runs in Volt's ${sandbox.level === 'read-only' ? 'read-only ' : ''}sandbox, and each run would have "${match.title}" act on the instructions with access this chat does not have. Use chat: "this" to run it in this chat, or ask the user.` };
+					}
+					patch.threadId = match.id;
+				}
+			}
 			return patch;
 		};
+		const describe = (automation: IAutomation) => describeForAgent(automation, Date.now(), threadId, chatId => this.history.get(chatId)?.title ?? this.orchestrator.getThread(chatId)?.title);
 		switch (action) {
 			case 'list': {
 				const list = this.automations;
-				return { text: list.length ? list.map(describeForAgent).join('\n\n') : 'No automations.' };
+				return { text: list.length ? list.map(describe).join('\n\n') : 'No automations.' };
 			}
 			case 'create': {
 				if (typeof args.instructions !== 'string' || !args.instructions.trim()) {
@@ -1213,7 +1241,7 @@ export class AutomationService extends Disposable implements IAutomationService 
 					return { error: patch.error };
 				}
 				const created = await this.create({ ...patch, enabled: args.enabled !== false && !!patch.triggers?.length, createdByAgent: true, ...(threadId ? { sourceThreadId: threadId, sandbox: this.runtime.getSandboxSettings(threadId) } : {}) });
-				return { text: `Created ${created.id}${created.enabled ? '' : ' (inactive: give it a schedule, or add event triggers on the Automations page)'}.\n${describeForAgent(created)}` };
+				return { text: `Created ${created.id}${created.enabled ? '' : ' (inactive: give it a schedule, or add event triggers on the Automations page)'}.\n${describe(created)}` };
 			}
 			case 'update': {
 				if (!target) {
@@ -1230,7 +1258,7 @@ export class AutomationService extends Disposable implements IAutomationService 
 					updated = this.mutate(target.id, automation => ({ ...automation, sandbox: stricterSandboxSettings(automation.sandbox ?? sandbox, sandbox) })) ?? updated;
 					await this.changed(true);
 				}
-				return { text: `Updated ${target.id}.\n${describeForAgent(updated!)}` };
+				return { text: `Updated ${target.id}.\n${describe(updated!)}` };
 			}
 			case 'delete':
 				if (!target) {
@@ -1437,18 +1465,26 @@ export function mcpServerOf(name: string, title: string | undefined, configured:
 	return undefined;
 }
 
-function describeForAgent(automation: IAutomation): string {
+/** One automation as the agent reads it: where its runs go, when the next one is, how the last one went. */
+export function describeForAgent(automation: IAutomation, now = Date.now(), callerChat?: string, titleOf?: (chatId: string) => string | undefined): string {
+	const chat = !automation.threadId ? 'a new chat each run'
+		: automation.threadId === callerChat ? `this chat (${automation.threadId})`
+			: `"${titleOf?.(automation.threadId) ?? 'a chat that no longer exists'}" (${automation.threadId})`;
+	const next = nextRunOf(automation);
 	const lines = [
 		`automation_id: ${automation.id}`,
 		`name: ${automation.name}`,
 		`status: ${automation.enabled ? 'active' : 'inactive'}`,
 		`triggers: ${automation.triggers.map(trigger => trigger.provider === 'schedule' && trigger.schedule ? describeSchedule(trigger.schedule) : `${trigger.provider} ${trigger.event}`).join('; ') || 'none'}`,
 		`repositories: ${automation.repositories.map(repo => repo.name).join(', ') || 'none'}`,
+		`chat: ${chat}`,
+		`next run: ${next !== undefined ? `${new Date(next).toISOString()} (${nextRunText(next, now)})` : automation.enabled ? 'none scheduled' : 'none (inactive)'}`,
 	];
 	const last = automation.runs.filter(run => run.status !== 'skipped').at(-1);
 	if (last) {
-		lines.push(`last run: ${new Date(last.at).toISOString()} ${last.status}${last.error ? ` (${last.error})` : ''}`);
+		lines.push(`last run: ${new Date(last.at).toISOString()} (${agoText(last.at, now)}) ${last.status}${last.error ? ` (${last.error})` : ''}`);
 	}
+	lines.push(`runs: ${automation.runCount}`);
 	lines.push(`instructions: ${automation.instructions.length > 400 ? `${automation.instructions.slice(0, 400)}…` : automation.instructions}`);
 	return lines.join('\n');
 }
@@ -1460,7 +1496,7 @@ export const AUTOMATION_TOOLS: readonly IVoltHostToolInfo[] = [
 		name: MANAGE_TOOL,
 		title: 'Automations',
 		group: 'tasks',
-		description: 'Volt automations: an agent with instructions that runs on a schedule or on events (GitHub, Slack, Teams, Sentry, Linear, PagerDuty, webhooks), each run in a new chat. action: create | list | update | delete | run_now. create/update take name, instructions, schedule ("daily at 09:00", "weekdays at 18:30", "hourly at :15", "every 15 minutes", "every 2 hours", or cron "0 9 * * 1-5"), repository ("this" for this chat\'s project, or "none"), enabled. Event triggers need a URL set up in the sender: point the user to the Automations page for those.',
+		description: 'Volt automations: an agent with instructions that runs on a schedule or on events (GitHub, Slack, Teams, Sentry, Linear, PagerDuty, webhooks). Each run opens a new chat, or with `chat` arrives as a message in an existing chat. It keeps running after the turn that made it ends, and the chat it was made in or runs in shows it as a Standing orders row (next run, last result, Pause, Run Now, Stop). action: create | list | update | delete | run_now. create/update take name, instructions, schedule ("daily at 09:00", "weekdays at 18:30", "hourly at :15", "every 15 minutes", "every 2 hours", "in 30 minutes", "tomorrow at 9:00", or cron "0 9 * * 1-5"; at most once a minute), chat ("this" for this chat, a chat id or a chat\'s exact title, "new" for a new chat each run), repository ("this" for this chat\'s project, or "none"), enabled. list prints each one\'s chat, next run and last run. Event triggers need a URL set up in the sender: point the user to the Automations page for those.',
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -1469,6 +1505,7 @@ export const AUTOMATION_TOOLS: readonly IVoltHostToolInfo[] = [
 				name: { type: 'string' },
 				instructions: { type: 'string', description: 'What the agent does on each run, written so it stands on its own.' },
 				schedule: { type: 'string' },
+				chat: { type: 'string', description: 'Where each run goes: "this" (this chat), a chat id or exact title, or "new" (a new chat each run, the default).' },
 				repository: { type: 'string', enum: ['this', 'none'] },
 				enabled: { type: 'boolean' },
 			},

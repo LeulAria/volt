@@ -179,6 +179,7 @@ import './contrib/voltAgent/electron-browser/voltExternalMcp.contribution.js';
 import './contrib/voltAgent/electron-browser/agentVisuals.contribution.js';
 import './contrib/voltAgent/electron-browser/voltImageClipboard.contribution.js';
 import './contrib/voltAgent/browser/pullRequests/agentPullRequests.contribution.js';
+import './contrib/voltAgent/browser/fleet/agentFleet.contribution.js';
 import './contrib/voltAgent/browser/trajectory/agentTrajectory.contribution.js';
 import './contrib/voltAgent/browser/runGroups/agentRunGroups.contribution.js';
 import './contrib/voltAgent/browser/orchestration/agentThreadToolService.js';
@@ -201,6 +202,7 @@ import './contrib/voltAgent/electron-browser/agentOpenInNewWindow.contribution.j
 import './contrib/voltAgent/electron-browser/agentServerClient.contribution.js';
 import './contrib/voltAgent/electron-browser/agentComputerName.contribution.js';
 import './contrib/voltAgent/electron-browser/agentMachineCapacity.contribution.js';
+import './contrib/voltAgent/electron-browser/agentSystemStats.contribution.js';
 
 // Volt dev hot reload (VSCODE_DEV only)
 import './contrib/voltAgent/electron-browser/voltDevReload.contribution.js';

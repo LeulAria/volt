@@ -6,6 +6,7 @@
 import { isJobWatchToolName, WATCH_JOB_TOOL_NAME } from '../../../../services/voltRuntime/common/jobs/jobWatch.js';
 import { isTimerToolName, TIMER_CANCEL_TOOL_NAME, TIMER_SET_TOOL_NAME } from '../../../../services/voltRuntime/common/jobs/agentTimers.js';
 import { isProgressToolName } from '../../../../services/voltRuntime/common/jobs/agentProgress.js';
+import { isProofToolName } from '../../../../services/voltRuntime/common/audit/proofClip.js';
 import { isMemoryToolName } from '../../../../services/voltRuntime/common/memory/voltMemory.js';
 import { AGENT_TASK_TOOLS, bareTaskToolName } from '../../../../services/voltRuntime/common/orchestration/agentTasks.js';
 import { describeLocator, parseLocator } from '../../../../services/voltRuntime/common/tools/browserRun.js';
@@ -137,7 +138,7 @@ export function hostToolStepKind(tool: string | undefined): 'wait' | 'tool' | un
 	if ((COMMIT_PLAN_TOOL_NAMES as readonly string[]).includes(tool)) {
 		return tool === 'rename_branch' ? 'tool' : 'wait';
 	}
-	if ((PULL_REQUEST_TOOL_NAMES as readonly string[]).includes(tool) || (THREAD_TOOL_NAMES as readonly string[]).includes(tool) || isMemoryToolName(tool)) {
+	if ((PULL_REQUEST_TOOL_NAMES as readonly string[]).includes(tool) || (THREAD_TOOL_NAMES as readonly string[]).includes(tool) || isMemoryToolName(tool) || isProofToolName(tool)) {
 		return 'tool';
 	}
 	// Progress, and the media and Studio tools, touch no page.
@@ -196,6 +197,9 @@ export function describeHostToolActivity(name: string | undefined, title: string
 			: tool === TIMER_CANCEL_TOOL_NAME
 				? { tool, label: 'Cancelled timer', detail: text(args.id, 20) }
 				: { tool, label: 'Listed timers' };
+	}
+	if (isProofToolName(tool)) {
+		return { tool, label: 'Attached proof', detail: text(args.title, 80) };
 	}
 	if (isJobWatchToolName(tool)) {
 		return tool === WATCH_JOB_TOOL_NAME

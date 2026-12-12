@@ -5,7 +5,7 @@
 
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../base/test/common/utils.js';
-import { buildAcpLead, buildSystemPrompt, CALLER_VISIBLE_CHANGES, CODE_QUESTIONS, IDE_TOOLS_GUIDE, IDE_TOOLS_GUIDE_SANDBOXED, IDE_WORK_HINTS, LOAD_DEFERRED, DESIGN_LOOP, DEVICE_REPLIES, MOCKUP_REPLIES, SCRATCH_REPLIES, SCREENS_REPLIES, STANDING_NOTES, SURFACES, TEST_INTEGRITY, VISUAL_REPLIES, WORKSPACE_SCOPE } from '../../../common/harness/contextPack.js';
+import { buildAcpLead, buildSystemPrompt, CALLER_VISIBLE_CHANGES, CODE_QUESTIONS, IDE_TOOLS_GUIDE, IDE_TOOLS_GUIDE_SANDBOXED, IDE_WORK_HINTS, LOAD_DEFERRED, DESIGN_LOOP, DEVICE_REPLIES, MOCKUP_REPLIES, SCRATCH_REPLIES, SCREENS_REPLIES, STANDING_NOTES, STANDING_ORDERS, SURFACES, TEST_INTEGRITY, VISUAL_REPLIES, WORKSPACE_SCOPE } from '../../../common/harness/contextPack.js';
 import { classifyIntent } from '../../../common/harness/intent.js';
 
 suite('Volt context pack', () => {
@@ -268,6 +268,22 @@ suite('Volt context pack', () => {
 		// Without a set (other callers) every note goes out each time, as before.
 		assert.strictEqual(buildAcpLead({ mode: 'agent', intent: code, visuals: true, ideTools: true }), first);
 	});
+	test('pinned rules go out once per agent session, again when they change, and again after a compaction', () => {
+		const intent = classifyIntent('rename the helper in src/cart.ts', 'agent', { hasWorkspace: true });
+		const heard = new Set<string>();
+		const first = buildAcpLead({ mode: 'agent', intent, pinnedRules: ['Never push', 'Always use pnpm'] }, heard) ?? '';
+		assert.ok(first.startsWith('[Volt] Rules the user pinned for this chat.'), first);
+		assert.ok(first.includes('1. Never push\n2. Always use pnpm'));
+		assert.ok(!(buildAcpLead({ mode: 'agent', intent, pinnedRules: ['Never push', 'Always use pnpm'] }, heard) ?? '').includes('pinned'), 'heard once');
+		assert.ok((buildAcpLead({ mode: 'agent', intent, pinnedRules: ['Never push'] }, heard) ?? '').includes('1. Never push'), 'a changed set is sent again');
+		// A compaction forgets what the session heard (the runtime clears `heard`).
+		assert.ok((buildAcpLead({ mode: 'agent', intent, pinnedRules: ['Never push'] }, new Set()) ?? '').includes('1. Never push'));
+		assert.ok(!(buildAcpLead({ mode: 'agent', intent }, new Set()) ?? '').includes('pinned'));
+		// Small talk has no lead of its own, but the rules still hold.
+		assert.ok((buildAcpLead({ mode: 'agent', intent: classifyIntent('thanks', 'agent'), pinnedRules: ['Never push'] }) ?? '').includes('1. Never push'));
+		assert.ok(buildSystemPrompt({ mode: 'agent', intent, pinnedRules: ['Never push'] }).includes('1. Never push'));
+	});
+
 	test('a sandboxed chat is told what of the IDE runs inside its sandbox and what asks first', () => {
 		const intent = classifyIntent('add a retry to the payment webhook handler and run its tests', 'agent');
 		const open = buildAcpLead({ mode: 'agent', intent, ideTools: true }) ?? '';
@@ -303,5 +319,13 @@ suite('Volt context pack', () => {
 		for (const hint of [CODE_QUESTIONS, IDE_TOOLS_GUIDE]) {
 			assert.ok(hint.includes('(op impact)') && hint.includes('(op body)') && hint.includes('(op structural, e.g. setTimeout($F, $MS))'), hint);
 		}
+	});
+
+	test('a recurring request hears what manage_automations does; other requests do not', () => {
+		const lead = buildAcpLead({ mode: 'agent', intent: classifyIntent('send hello to that chat every 10 minutes', 'agent') }) ?? '';
+		assert.ok(lead.includes(`[Volt] ${STANDING_ORDERS}`), lead);
+		assert.ok(STANDING_ORDERS.includes('manage_automations') && STANDING_ORDERS.includes('chat: "this"') && STANDING_ORDERS.includes('at most once a minute'));
+		const plain = buildAcpLead({ mode: 'agent', intent: classifyIntent('add pagination to the users table', 'agent', { hasWorkspace: true }) }) ?? '';
+		assert.ok(!plain.includes(STANDING_ORDERS));
 	});
 });
