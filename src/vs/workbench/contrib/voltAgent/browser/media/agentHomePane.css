@@ -3006,3 +3006,33 @@ html.volt-layout-agent-window body {
 	gap: 6px;
 	padding: 0 10px 0 5px;
 }
+
+/* Sidebar footer icons, Linear style: muted grey 16px line glyphs on a 1.25px stroke that brighten
+ * on hover over a quiet square tint. Scoped to the footer; the window's other toolbar icons keep theirs. */
+.monaco-workbench.volt-layout-agent .volt-agent-home-footer .volt-agent-home-settings {
+	color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+	opacity: 1;
+	transition: color 120ms ease, background-color 120ms ease;
+}
+
+.monaco-workbench.volt-layout-agent:is(.vs-dark, .hc-black) .volt-agent-home-footer .volt-agent-home-settings {
+	color: rgba(255, 255, 255, 0.5);
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-home-footer .volt-agent-home-settings:is(:hover, :focus-visible, .active) {
+	color: var(--vscode-foreground);
+	background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+}
+
+.monaco-workbench.volt-layout-agent:is(.vs-dark, .hc-black) .volt-agent-home-footer .volt-agent-home-settings:is(:hover, :focus-visible, .active) {
+	color: rgba(255, 255, 255, 0.92);
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-home-footer .volt-agent-home-settings svg :is(path, line, polyline, polygon, rect, circle, ellipse) {
+	stroke-width: 1.25px;
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-home-footer .volt-agent-home-settings :is(.volt-agent-svg-icon, .volt-agent-svg-icon svg, .volt-usage-icon, .volt-usage-icon svg, svg) {
+	width: 16px;
+	height: 16px;
+}
