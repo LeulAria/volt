@@ -232,6 +232,8 @@ export class AgentHomeSections extends Disposable {
 			identityProvider: { getId: (node: CustomizeNode) => node.type === 'group' ? `group:${node.kind}` : `item:${node.item.resource.toString()}:${node.item.name}` },
 			multipleSelectionSupport: false,
 			horizontalScrolling: false,
+			// Items sit just inside their group, not a full step in.
+			indent: 4,
 			accessibilityProvider: {
 				getAriaLabel: (node: CustomizeNode) => node.type === 'group' ? `${kindInfo(node.kind).plural}, ${node.count}` : `${node.item.name}, ${kindInfo(node.kind).label}`,
 				getWidgetAriaLabel: () => localize('voltAgent.home.section.customizeAria', "Installed skills and plugins"),

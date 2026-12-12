@@ -1131,12 +1131,12 @@
 	padding-left: 0;
 }
 
-/* The project ahead of the branch on flat rows (folder icon, bold name cut to 8 characters in code):
- * the one strong word on the line, so a tab's project is found at a glance. 8px to the branch. */
+/* The project ahead of the branch on flat rows (folder icon, name cut to 8 characters in code),
+ * in the line's regular weight. 8px to the branch. */
 .volt-agent-home-row.is-session.two-line > .sub > .sub-branch > .sub-project {
 	flex: none;
 	margin-right: 4px;
-	font-weight: 600;
+	font-weight: 400;
 	letter-spacing: 0;
 	white-space: nowrap;
 	color: color-mix(in srgb, var(--vscode-foreground) 62%, transparent);
@@ -1242,7 +1242,7 @@
 }
 
 .volt-agent-home-row.is-session.has-summary.two-line > .sub > .sub-branch > .sub-project {
-	font-weight: 500;
+	font-weight: 400;
 	color: color-mix(in srgb, var(--vscode-foreground) 52%, transparent);
 }
 
@@ -3176,4 +3176,17 @@ html.volt-layout-agent-window body {
 /* Skills & Plugins' groups (Plugins, MCPs, Skills, ...) with how many each holds. */
 .volt-agent-home-section-row.group > .name {
 	font-weight: 600;
+}
+
+/* In Skills & Plugins' tree the twistie leads the row: no row padding before the icon, and the
+ * twistie sits close to it. */
+.volt-agent-home-section-list .monaco-tl-row > .monaco-tl-contents > .volt-agent-home-section-row,
+.volt-agent-home-section-list .monaco-tl-contents.volt-agent-home-section-row {
+	padding-left: 0;
+}
+
+.volt-agent-home-section-list .monaco-tl-row > .monaco-tl-twistie {
+	width: 16px;
+	padding-left: 8px;
+	padding-right: 4px;
 }
