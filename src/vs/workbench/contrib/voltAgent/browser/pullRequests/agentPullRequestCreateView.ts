@@ -171,7 +171,7 @@ export class AgentPullRequestCreateView extends Disposable {
 		this.generating = true;
 		this.render();
 		try {
-			const text = await this.pullRequests.generatePullRequestText(folder, base, this.sessionId);
+			const text = await this.pullRequests.generatePullRequestText(folder, base, this.sessionId, { reviewed: true });
 			if (text && !this.touched) {
 				this.title = text.title;
 				this.body = text.body;

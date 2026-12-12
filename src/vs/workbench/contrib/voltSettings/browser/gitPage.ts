@@ -18,7 +18,7 @@ import { IOpenerService } from '../../../../platform/opener/common/opener.js';
 import { IVoltStdioService } from '../../../../platform/voltStdio/common/voltStdio.js';
 import { hostProductLabel, VOLT_PR_PROVIDERS, VoltPrSupportedProvider } from '../../../../platform/voltPullRequests/common/voltPrHosts.js';
 import { IVoltPrAccount, VoltPrAuthSource } from '../../../../platform/voltPullRequests/common/voltPullRequests.js';
-import { AGENT_BRANCH_PREFIX_SETTING, AGENT_COMMIT_ATTRIBUTION_SETTING, AGENT_PR_ATTRIBUTION_SETTING, AGENT_PR_LINK_DESTINATION_SETTING, DEFAULT_BRANCH_PREFIX, readBranchPrefix, readLinkDestination } from '../../voltAgent/common/agentGitSettings.js';
+import { AGENT_BRANCH_PREFIX_SETTING, AGENT_COMMIT_ATTRIBUTION_SETTING, AGENT_PR_ATTRIBUTION_SETTING, AGENT_PR_LINK_DESTINATION_SETTING, AGENT_PR_TURN_REASONS_SETTING, DEFAULT_BRANCH_PREFIX, readBranchPrefix, readLinkDestination } from '../../voltAgent/common/agentGitSettings.js';
 import { AUTO_REVIEW_MODES, AutoReviewMode } from '../../voltAgent/common/agentPrReview.js';
 import { SIGN_IN_HOST_COMMAND_ID } from '../../voltAgent/browser/pullRequests/agentPullRequestCommands.js';
 import { AGENT_PR_AUTO_REVIEW_SETTING, AGENT_PR_POST_REVIEW_COMMENTS_SETTING } from '../../voltAgent/browser/pullRequests/agentPullRequestReviewService.js';
@@ -119,6 +119,9 @@ export class GitPage {
 		this.switchRow(prs, AGENT_PR_POST_REVIEW_COMMENTS_SETTING,
 			localize('voltGitPage.postComments', "Post Review Comments"),
 			localize('voltGitPage.postCommentsDesc', "Offer to post a review's open findings to the pull request as one review with a comment on each line"));
+		this.switchRow(prs, AGENT_PR_TURN_REASONS_SETTING,
+			localize('voltGitPage.turnReasons', "Why in Descriptions"),
+			localize('voltGitPage.turnReasonsDesc', "End the descriptions Volt writes with why the agent changed each file: the request and what it said before the change"));
 
 		kit.sectionLabel(localize('voltGitPage.attribution', "Attribution"));
 		const attribution = kit.settingsGroup();

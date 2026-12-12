@@ -6,6 +6,7 @@
 import { localize } from '../../../../nls.js';
 import { ConfigurationScope, Extensions, IConfigurationRegistry } from '../../../../platform/configuration/common/configurationRegistry.js';
 import { Registry } from '../../../../platform/registry/common/platform.js';
+import { CHAT_BUDGET_USD_SETTING } from '../../../services/voltRuntime/common/audit/chatBudget.js';
 import { COMPACT_CHIP_THRESHOLD_SETTING, COMPACT_OLD_THREADS_SETTING } from '../../../services/voltRuntime/common/compaction.js';
 import { HANDOFF_BUDGET_PERCENT_SETTING, HANDOFF_DEFAULT_MAX_TOKENS, HANDOFF_DEFAULT_PERCENT, HANDOFF_MAX_TOKENS_SETTING, HANDOFF_MIN_TOKENS } from '../../../services/voltRuntime/common/contextHandoff.js';
 import { DEFAULT_ORCH_LIMITS, ORCH_BUDGET_TOKENS_SETTING, ORCH_BUDGET_USD_SETTING, ORCH_DEFAULT_BUDGET_USD, ORCH_KEEP_WORKING_SETTING, ORCH_LIMIT_MAX, ORCH_MAX_PARALLEL_SETTING, ORCH_MAX_PARALLEL_TOTAL_SETTING, ORCH_MAX_PER_CALL_SETTING, ORCH_MAX_TEAM_AGENTS_SETTING, ORCH_RESUME_AFTER_RESTART_SETTING, ORCH_ROLE_MODELS_SETTING, ORCH_SUBAGENT_SANDBOX_SETTING, ORCH_WARM_SUBAGENTS_SETTING } from '../../../services/voltRuntime/common/orchestration/orchestrator.js';
@@ -120,6 +121,12 @@ Registry.as<IConfigurationRegistry>(Extensions.Configuration).registerConfigurat
 			default: ORCH_DEFAULT_BUDGET_USD,
 			minimum: 0,
 			description: localize('voltAgent.multitaskBudgetUsd', "What the subagents of one request may spend together, in US dollars (the agent's reported cost, else list price). Past it, Volt stops the subagents still working, tells the chat why, and starts no more until your next message. 0 turns the limit off."),
+		},
+		[CHAT_BUDGET_USD_SETTING]: {
+			type: 'number',
+			default: 0,
+			minimum: 0,
+			description: localize('voltAgent.chatBudgetUsd', "A budget for one chat, in US dollars (the agent's reported cost, else list price, with what its Volt subagents reported). When a chat's total cost passes this amount, Volt holds the next message and asks before continuing; messages queued behind a running turn wait too. 0 turns it off."),
 		},
 		[ORCH_SUBAGENT_SANDBOX_SETTING]: {
 			type: 'string',

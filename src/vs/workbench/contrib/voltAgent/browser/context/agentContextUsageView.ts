@@ -36,13 +36,26 @@ import {
 import { WORKTREE_ICON_PATHS } from '../chrome/accessIcons.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { formatCost } from '../usage/agentUsageFormat.js';
-import { buildSessionUsage, ISessionUsageMessage, ISessionUsageModelRef, ISessionUsageOptions, ISessionUsageSummary, sessionModelIds } from './agentSessionUsage.js';
-import { AgentSessionUsagePanel, createSessionUsageIcon } from './agentSessionUsagePanel.js';
+import { chatBudgetGate, IChatBudgetGate } from '../../../../services/voltRuntime/common/audit/chatBudget.js';
+import { friendlyToolTitle } from '../blocks/agentHostToolActivity.js';
+import { buildAgentUsage, buildSessionUsage, buildToolUsage, ISessionAgentUsage, ISessionUsageMessage, ISessionUsageModelRef, ISessionUsageOptions, ISessionUsageSummary, ISessionUsageTask, sessionModelIds } from './agentSessionUsage.js';
+import { AgentSessionUsagePanel, createSessionUsageIcon, ISessionUsageExtras } from './agentSessionUsagePanel.js';
 
 /** A refresh that would count this many messages never counted before waits for the window to be idle. */
 const COUNT_NOW_MAX = 200;
 /** It waits at most this long. */
 const COUNT_LATER_TIMEOUT_MS = 250;
+/** Subagent usage reports repaint the session figures at most this often. */
+const SESSION_TASKS_REFRESH_MS = 1000;
+
+/** What a chat has cost, against its budget (`volt.agent.chatBudgetUsd`). */
+export interface IAgentChatSpend {
+	/** The chat's turns plus what its Volt subagents reported; undefined when nothing has a price. */
+	readonly spentUsd: number | undefined;
+	/** 0: no budget. */
+	readonly budgetUsd: number;
+	readonly gate: IChatBudgetGate;
+}
 
 const RING_RADIUS = 7.25;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
@@ -84,6 +97,14 @@ export interface IAgentContextUsageHost {
 	/** Today's catalog entry for a model ref. */
 	describeModel?(ref: string): { readonly id?: string; readonly label?: string } | undefined;
 	revealTurn?(turnId: string): void;
+	/** The orchestrator's tasks, for the Session Usage panel's "By agent" rows: those under `chatId` are shown. */
+	getSessionTasks?(): { readonly chatId: string; readonly tasks: readonly ISessionUsageTask[] } | undefined;
+	/** Opens a subagent's chat from its "By agent" row. */
+	openSessionAgent?(parentId: string, taskId: string): void;
+	/** The chat's budget in USD (0: none) and the spend the user last chose to continue past. */
+	getChatBudget?(): { readonly budgetUsd: number; readonly acknowledgedUsd?: number } | undefined;
+	/** After the session figures were recounted while a budget is set. */
+	onDidRefreshChatSpend?(spend: IAgentChatSpend): void;
 }
 
 export class AgentContextUsageView extends Disposable {
@@ -126,6 +147,7 @@ export class AgentContextUsageView extends Disposable {
 	private readonly ratesPending = new Set<string>();
 	/** A count of a just-opened chat waiting for the window to be idle (see {@link refreshNow}). */
 	private readonly countLater = this._register(new MutableDisposable());
+	private readonly sessionTasksTimer = this._register(new MutableDisposable());
 
 	constructor(
 		private readonly host: IAgentContextUsageHost,
@@ -474,6 +496,45 @@ export class AgentContextUsageView extends Disposable {
 		};
 	}
 
+	private sessionAgents(summary: ISessionUsageSummary): ISessionAgentUsage | undefined {
+		const source = this.host.getSessionTasks?.();
+		return source ? buildAgentUsage(summary, source.chatId, source.tasks) : undefined;
+	}
+
+	private chatSpendOf(summary: ISessionUsageSummary, agents: ISessionAgentUsage | undefined): IAgentChatSpend {
+		const budget = this.host.getChatBudget?.();
+		const priced = agents ? agents.priced : summary.turns.length > summary.unpricedTurns;
+		const spentUsd = priced ? agents?.costUsd ?? summary.costUsd : undefined;
+		const budgetUsd = budget?.budgetUsd ?? 0;
+		return { spentUsd, budgetUsd, gate: chatBudgetGate({ spentUsd, budgetUsd, acknowledgedUsd: budget?.acknowledgedUsd }) };
+	}
+
+	/** What the chat has cost against its budget, counted now. Undefined without a chat. */
+	chatSpend(): IAgentChatSpend | undefined {
+		const summary = this.sessionSummary();
+		return summary ? this.chatSpendOf(summary, this.sessionAgents(summary)) : undefined;
+	}
+
+	/** A subagent reported usage: the session figures follow, without recounting the context. */
+	refreshSessionSoon(): void {
+		if (this.sessionButton.hidden && !this.host.getChatBudget?.()?.budgetUsd) {
+			return;
+		}
+		this.sessionTasksTimer.value ??= disposableTimeout(() => {
+			this.sessionTasksTimer.clear();
+			this.refreshSession(!!this.host.getSessionMessages?.()?.length);
+		}, SESSION_TASKS_REFRESH_MS);
+	}
+
+	/** The open panel's extra sections: the tool rows walk every reply, so only while it shows. */
+	private sessionExtras(summary: ISessionUsageSummary, agents: ISessionAgentUsage | undefined, spend: IAgentChatSpend): ISessionUsageExtras {
+		return {
+			...(agents ? { agents } : {}),
+			tools: buildToolUsage(this.host.getSessionMessages?.() ?? [], { label: friendlyToolTitle }),
+			...(spend.gate.state !== 'off' ? { budget: { budgetUsd: spend.budgetUsd, spentUsd: spend.spentUsd, state: spend.gate.state } } : {}),
+		};
+	}
+
 	private sessionSummary(): ISessionUsageSummary | undefined {
 		const messages = this.host.getSessionMessages?.();
 		if (!messages) {
@@ -512,10 +573,18 @@ export class AgentContextUsageView extends Disposable {
 
 	/** The chart button beside the meter: the session's cost when it has one. Gone with the Usage feature. */
 	private refreshSession(hasChat: boolean): void {
-		const summary = hasChat && this.features.isEnabled('usage') ? this.sessionSummary() : undefined;
-		const show = !!summary && summary.turns.length > 0;
+		const usageOn = this.features.isEnabled('usage');
+		const budgeted = (this.host.getChatBudget?.()?.budgetUsd ?? 0) > 0;
+		// The budget is counted with the Usage feature off too; only the button goes.
+		const summary = hasChat && (usageOn || budgeted) ? this.sessionSummary() : undefined;
+		const show = usageOn && !!summary && summary.turns.length > 0;
 		this.sessionButton.hidden = !show;
-		if (!summary || !show) {
+		const agents = summary && (budgeted || this.sessionPanel) ? this.sessionAgents(summary) : undefined;
+		const spend = summary ? this.chatSpendOf(summary, agents) : undefined;
+		if (spend && budgeted) {
+			this.host.onDidRefreshChatSpend?.(spend);
+		}
+		if (!summary || !show || !spend) {
 			this.hideSessionPanel();
 			return;
 		}
@@ -530,7 +599,7 @@ export class AgentContextUsageView extends Disposable {
 		this.sessionButton.setAttribute('aria-label', detail);
 		this.sessionButton.setAttribute('aria-expanded', String(!!this.sessionPanel));
 		setAgentTooltip(this.sessionButton, detail);
-		this.sessionPanel?.update(summary);
+		this.sessionPanel?.update(summary, this.sessionExtras(summary, agents, spend));
 	}
 
 	/** Closes whichever card is open: Context Usage or Session Usage. */
@@ -562,10 +631,18 @@ export class AgentContextUsageView extends Disposable {
 		const panel = this.sessionStore.add(new AgentSessionUsagePanel(panelEl, {
 			close: () => this.hideSessionPanel(),
 			revealTurn: turnId => this.host.revealTurn?.(turnId),
+			...(this.host.openSessionAgent ? {
+				openAgent: row => {
+					if (row.taskId && row.parentId) {
+						this.host.openSessionAgent?.(row.parentId, row.taskId);
+					}
+				},
+			} : {}),
 		}));
 		this.sessionPanel = panel;
 		this.sessionPanelEl = panelEl;
-		panel.update(summary);
+		const agents = this.sessionAgents(summary);
+		panel.update(summary, this.sessionExtras(summary, agents, this.chatSpendOf(summary, agents)));
 
 		this.sessionStore.add(addDisposableListener(getWindow(panelEl).document, 'mousedown', e => {
 			if (!(e.target instanceof Node) || panelEl.contains(e.target) || this.sessionButton.contains(e.target)) {

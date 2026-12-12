@@ -31,6 +31,7 @@ import { ModelDecorationOptions } from '../../../../../editor/common/model/textM
 import { InlineDecoration, InlineDecorationType } from '../../../../../editor/common/viewModel/inlineDecorations.js';
 import { localize, localize2 } from '../../../../../nls.js';
 import { Action2, registerAction2 } from '../../../../../platform/actions/common/actions.js';
+import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { ContextKeyExpr, IContextKey, IContextKeyService, RawContextKey } from '../../../../../platform/contextkey/common/contextkey.js';
 import { ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
 import { registerColor } from '../../../../../platform/theme/common/colorUtils.js';
@@ -39,7 +40,11 @@ import { KeybindingWeight } from '../../../../../platform/keybinding/common/keyb
 import { EditorInput } from '../../../../common/editor/editorInput.js';
 import { ACTIVE_GROUP, IEditorService } from '../../../../services/editor/common/editorService.js';
 import { minimapGutterAddedBackground, minimapGutterDeletedBackground, minimapGutterModifiedBackground, overviewRulerAddedForeground, overviewRulerDeletedForeground, overviewRulerModifiedForeground } from '../../../scm/common/quickDiff.js';
+import { setAgentTooltip } from '../chrome/agentTooltip.js';
+import { OPEN_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
+import { requestAgentTurnReveal } from '../search/agentTurnReveal.js';
 import { IAgentEditsService, IAgentPendingFile } from './agentEditsService.js';
+import { IAgentHunkReasonsService, IHunkReason } from './agentHunkReasons.js';
 
 /** The focused editor shows a file with agent edits the user has not kept or undone. */
 export const CTX_AGENT_EDITS_PENDING = new RawContextKey<boolean>('voltAgent.editorHasPendingEdits', false, localize('voltAgent.editorHasPendingEdits', "Whether the editor shows agent edits waiting for Keep or Undo"));
@@ -55,6 +60,9 @@ export const KEEP_ALL_ID = 'voltAgent.edits.keepAll';
 export const UNDO_ALL_ID = 'voltAgent.edits.undoAll';
 export const NEXT_HUNK_ID = 'voltAgent.edits.nextHunk';
 export const PREVIOUS_HUNK_ID = 'voltAgent.edits.previousHunk';
+
+/** Lines of a change compared with the chat's edits to find its turn; more say nothing new. */
+const REASON_LINES_MAX = 200;
 
 const hunkRangeDecoration = ModelDecorationOptions.register({
 	description: 'volt-agent-edit-hunk',
@@ -86,6 +94,8 @@ export class AgentEditsEditorController extends Disposable implements IEditorCon
 	private fileBar: FileBarWidget | undefined;
 	private activeIndex = -1;
 	private hoverIndex = -1;
+	/** The turn behind each change of the file, by index; emptied when the file or the chat's reasons change. */
+	private readonly hunkReasons = new Map<number, IHunkReason | undefined>();
 
 	constructor(
 		private readonly editor: ICodeEditor,
@@ -93,9 +103,17 @@ export class AgentEditsEditorController extends Disposable implements IEditorCon
 		@IContextKeyService contextKeyService: IContextKeyService,
 		@IEditorService private readonly editorService: IEditorService,
 		@IKeybindingService private readonly keybindingService: IKeybindingService,
+		@IAgentHunkReasonsService private readonly reasons: IAgentHunkReasonsService,
+		@ICommandService private readonly commandService: ICommandService,
 	) {
 		super();
 		this.pendingKey = CTX_AGENT_EDITS_PENDING.bindTo(contextKeyService);
+		this._register(this.reasons.onDidChange(sessionId => {
+			if (this.file?.sessionId === sessionId) {
+				this.hunkReasons.clear();
+				this.layoutHunkWidget();
+			}
+		}));
 		this.hunkRanges = editor.createDecorationsCollection();
 		this.visuals = editor.createDecorationsCollection();
 		this._register(editor.onDidChangeModel(() => this.update()));
@@ -205,6 +223,44 @@ export class AgentEditsEditorController extends Disposable implements IEditorCon
 		if (this.file) {
 			await this.edits.undoAll(this.file.sessionId);
 		}
+	}
+
+	/** Opens the chat at the turn that made the change. */
+	openTurn(index = this.currentIndex()): void {
+		const file = this.file;
+		const reason = this.reasonAt(index);
+		if (!file || !reason) {
+			return;
+		}
+		requestAgentTurnReveal(file.sessionId, { turnId: reason.turnId, find: '' });
+		void this.commandService.executeCommand(OPEN_AGENT_COMMAND_ID, file.sessionId);
+	}
+
+	/** The turn that made a change, matched by the lines it added (the baseline's lines for a removal). */
+	private reasonAt(index: number): IHunkReason | undefined {
+		if (this.hunkReasons.has(index)) {
+			return this.hunkReasons.get(index);
+		}
+		const file = this.file;
+		const change = this.changeAt(index);
+		const model = this.editor.getModel();
+		if (!file || !change || !model) {
+			return undefined;
+		}
+		const baseline = this.edits.getBaselineModel(file.uri);
+		const lines = (of: { getLineCount(): number; getLineContent(line: number): string } | undefined, start: number, endExclusive: number) => {
+			const out: string[] = [];
+			const end = of ? Math.min(endExclusive, of.getLineCount() + 1, start + REASON_LINES_MAX) : start;
+			for (let line = Math.max(1, start); line < end; line++) {
+				out.push(of!.getLineContent(line));
+			}
+			return out;
+		};
+		const reason = this.reasons.reasonFor(file.sessionId, file.uri,
+			lines(model, change.modified.startLineNumber, change.modified.endLineNumberExclusive),
+			lines(baseline, change.original.startLineNumber, change.original.endLineNumberExclusive));
+		this.hunkReasons.set(index, reason);
+		return reason;
 	}
 
 	revealHunk(delta: 1 | -1): void {
@@ -367,6 +423,7 @@ export class AgentEditsEditorController extends Disposable implements IEditorCon
 		this.zoneHeights = [];
 		this.hunkRanges.clear();
 		this.visuals.clear();
+		this.hunkReasons.clear();
 		this.hunkWidget = undefined;
 		this.fileBar = undefined;
 		this.activeIndex = -1;
@@ -453,6 +510,7 @@ export class AgentEditsEditorController extends Disposable implements IEditorCon
 		});
 		this.hunkRanges.set(ranges);
 		this.visuals.set(visuals);
+		this.hunkReasons.clear();
 
 		this.renderStore.clear();
 		this.hunkWidget = this.renderStore.add(new HunkWidget(this.editor, this, this.keybindingService));
@@ -484,7 +542,7 @@ export class AgentEditsEditorController extends Disposable implements IEditorCon
 		const top = (this.changeAt(index)?.modified.startLineNumber ?? 0) > lineCount
 			? this.editor.getBottomForLineNumber(lineCount)
 			: this.editor.getTopForLineNumber(range.startLineNumber) - (this.zoneHeights[index] ?? 0) * lineHeight;
-		widget.show(index, this.hunkCount(), top - this.editor.getScrollTop(), this.fileBar?.bounds());
+		widget.show(index, this.hunkCount(), top - this.editor.getScrollTop(), this.fileBar?.bounds(), this.reasonAt(index));
 	}
 }
 
@@ -498,11 +556,22 @@ interface IWidgetBounds {
 	readonly height: number;
 }
 
+/** Narrower than this the "why" line says nothing readable. */
+const WHY_MIN_WIDTH = 96;
+/** The gap between the hunk widget's parts (agentEdits.css). */
+const HUNK_GAP = 6;
+
 class HunkWidget extends Disposable implements IOverlayWidget {
 
 	static readonly ID = 'volt.agentEdits.hunk';
 
 	private readonly domNode: HTMLElement;
+	private readonly whyEl: HTMLButtonElement;
+	private readonly whyTurn: HTMLElement;
+	private readonly whyPrompt: HTMLElement;
+	private readonly whyReason: HTMLElement;
+	/** What the "why" line shows now, so a scroll does not rewrite it. */
+	private whyKey = '';
 	private readonly countEl: HTMLElement;
 	private readonly undoKeys: HTMLElement;
 	private readonly keepKeys: HTMLElement;
@@ -515,6 +584,10 @@ class HunkWidget extends Disposable implements IOverlayWidget {
 	) {
 		super();
 		this.domNode = $('.volt-agent-edit-hunk');
+		this.whyEl = append(this.domNode, $('button.volt-agent-edit-why.hidden')) as HTMLButtonElement;
+		this.whyTurn = append(this.whyEl, $('span.volt-agent-edit-why-turn'));
+		this.whyPrompt = append(this.whyEl, $('span.volt-agent-edit-why-prompt'));
+		this.whyReason = append(this.whyEl, $('span.volt-agent-edit-why-reason'));
 		const nav = append(this.domNode, $('.volt-agent-edit-nav'));
 		const up = append(nav, $('button.volt-agent-edit-icon')) as HTMLButtonElement;
 		up.appendChild(renderIcon(Codicon.chevronUp));
@@ -535,11 +608,35 @@ class HunkWidget extends Disposable implements IOverlayWidget {
 			e.stopPropagation();
 			run();
 		}));
+		click(this.whyEl, () => controller.openTurn());
 		click(up, () => controller.revealHunk(-1));
 		click(down, () => controller.revealHunk(1));
 		click(undo, () => void controller.undoHunk());
 		click(keep, () => void controller.keepHunk());
 		this.editor.addOverlayWidget(this);
+	}
+
+	/** The turn, its prompt and what the agent said, on one line; nothing when the chat does not say. */
+	private renderWhy(reason: IHunkReason | undefined): void {
+		const key = reason ? `${reason.turnId}\n${reason.turnNumber}\n${reason.approximate}\n${reason.prompt}\n${reason.reason ?? ''}` : '';
+		this.whyEl.classList.toggle('hidden', !reason);
+		if (key === this.whyKey) {
+			return;
+		}
+		this.whyKey = key;
+		if (!reason) {
+			setAgentTooltip(this.whyEl, undefined);
+			return;
+		}
+		const turn = reason.approximate
+			? localize('voltAgent.edits.whyLikelyTurn', "Likely Turn {0}", reason.turnNumber)
+			: localize('voltAgent.edits.whyTurn', "Turn {0}", reason.turnNumber);
+		this.whyTurn.textContent = turn;
+		this.whyPrompt.textContent = reason.prompt ? `\u00B7 ${reason.prompt}` : '';
+		this.whyReason.textContent = reason.reason ? `\u00B7 ${reason.reason}` : '';
+		const said = reason.prompt ? `${turn} \u00B7 ${reason.prompt}` : turn;
+		setAgentTooltip(this.whyEl, said, undefined, reason.reason ? { label: reason.reason } : undefined);
+		this.whyEl.setAttribute('aria-label', localize('voltAgent.edits.whyOpen', "Open the chat at {0}", reason.reason ? `${said}. ${reason.reason}` : said));
 	}
 
 	override dispose(): void {
@@ -565,12 +662,27 @@ class HunkWidget extends Disposable implements IOverlayWidget {
 	}
 
 	/** Above the hunk's first line, right-aligned; moved off the file bar when the two would meet. */
-	show(index: number, total: number, top: number, avoid?: IWidgetBounds): void {
+	show(index: number, total: number, top: number, avoid?: IWidgetBounds, reason?: IHunkReason): void {
 		this.countEl.textContent = localize('voltAgent.edits.hunkCount', "{0} of {1}", index + 1, total);
+		this.renderWhy(reason);
+		this.whyEl.style.maxWidth = '';
 		this.domNode.classList.add('visible');
 		const { contentLeft, contentWidth, verticalScrollbarWidth } = this.editor.getLayoutInfo();
 		const lineHeight = this.editor.getOption(EditorOption.lineHeight);
-		const width = getTotalWidth(this.domNode);
+		let width = getTotalWidth(this.domNode);
+		// The "why" line gives way first: it shrinks to the room the editor has, and goes when that is too little to read.
+		const room = contentWidth - verticalScrollbarWidth - 24;
+		if (reason && width > room) {
+			const whyWidth = getTotalWidth(this.whyEl);
+			const allowed = whyWidth - (width - room);
+			if (allowed >= WHY_MIN_WIDTH) {
+				this.whyEl.style.maxWidth = `${allowed}px`;
+				width = room;
+			} else {
+				this.whyEl.classList.add('hidden');
+				width -= whyWidth + HUNK_GAP;
+			}
+		}
 		const height = this.domNode.offsetHeight || lineHeight;
 		const left = Math.max(contentLeft, contentLeft + contentWidth - verticalScrollbarWidth - width - 12);
 		let y = Math.max(0, top - lineHeight - 4);

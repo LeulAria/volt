@@ -271,6 +271,10 @@ export const HOST_TOOL_SANDBOX_CLASSES: Readonly<Record<string, HostToolSandboxC
 	// Job waits: the agent's check command runs in the chat's sandbox; Volt's pid probe runs only a number.
 	watch_job: 'sandboxed',
 	unwatch_job: 'safe',
+
+	// Proof on the reply: reads the clip it is given (`video_path`, judged as a read) and the chat's own
+	// browser page; the window's service applies the page rule and judges a recording's path (agentProofService.ts).
+	attach_proof: 'reads',
 };
 
 /**
@@ -345,6 +349,8 @@ export function hostToolSandboxUse(name: string, args: Readonly<Record<string, u
 			return { kind: Object.prototype.hasOwnProperty.call(AUTOMATION_ACTIONS, action) ? AUTOMATION_ACTIONS[action] : 'escapes' };
 		case 'image_inspect':
 			return { kind, reads: strings([args.path]) };
+		case 'attach_proof':
+			return { kind, reads: strings([args.video_path]) };
 		case 'instant_grep':
 		case 'find_symbol':
 		case 'find_files':

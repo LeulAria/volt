@@ -14,6 +14,7 @@ import { URI } from '../../../../base/common/uri.js';
 import { generateUuid } from '../../../../base/common/uuid.js';
 import { localize, localize2 } from '../../../../nls.js';
 import { Action2, registerAction2 } from '../../../../platform/actions/common/actions.js';
+import { CommandsRegistry } from '../../../../platform/commands/common/commands.js';
 import { IFileService } from '../../../../platform/files/common/files.js';
 import { createDecorator, ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
 import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
@@ -25,6 +26,7 @@ import { IVoltCaptureService, IVoltCaptureSource } from '../../../../platform/vo
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 import { INativeWorkbenchEnvironmentService } from '../../../services/environment/electron-browser/environmentService.js';
 import { scaleScreenshot } from '../../../services/voltRuntime/browser/host/imageCodec.js';
+import { FINISHED_RECORDING_COMMAND_ID, IProofRecording } from '../../../services/voltRuntime/common/audit/proofClip.js';
 import { CAPTURE_TOOLS, VoltCaptureToolName } from '../../../services/voltRuntime/common/deviceTools.js';
 import { IVoltHostToolCall, IVoltHostToolResult, IVoltHostToolService } from '../../../services/voltRuntime/common/hostTools.js';
 import { IVoltRecording, IVoltRecordingStatusService } from '../browser/capture/recordingStatus.js';
@@ -306,13 +308,25 @@ class VoltWindowCaptureContribution extends Disposable implements IWorkbenchCont
 					return { error: 'No recording to stop. Start one with window_record_start.' };
 				}
 				const done = await this.windows.stopRecording(id);
-				return { text: `### Saved recording of ${done.label}\n- Path: ${done.path}\n- Length: ${(done.durationMs / 1000).toFixed(1)}s, ${sizeText(done.bytes)} (WebM)` };
+				return { text: `### Saved recording of ${done.label}\n- Path: ${done.path}\n- Length: ${(done.durationMs / 1000).toFixed(1)}s, ${sizeText(done.bytes)} (WebM)\n- recording_id: ${done.id} (attach_proof takes this id or the path and shows the clip on your reply)` };
 			}
 		}
 	}
 }
 
 registerWorkbenchContribution2(VoltWindowCaptureContribution.ID, VoltWindowCaptureContribution, WorkbenchPhase.AfterRestored);
+
+// attach_proof (browser/proof/agentProofService.ts, which cannot import this layer) asks for a finished recording by id, or the chat's latest.
+CommandsRegistry.registerCommand(FINISHED_RECORDING_COMMAND_ID, async (accessor: ServicesAccessor, recordingId?: string, sessionId?: string): Promise<IProofRecording | undefined> => {
+	const windows = accessor.get(IVoltWindowCaptureService);
+	const id = recordingId || windows.latestRecording(sessionId);
+	if (!id) {
+		return undefined;
+	}
+	// A recording still running is stopped: the agent asked for its clip.
+	const done = await windows.stopRecording(id).catch(() => undefined);
+	return done ? { id: done.id, path: done.path, durationMs: done.durationMs, bytes: done.bytes } : undefined;
+}, 'internal');
 
 interface ISourcePick extends IQuickPickItem {
 	readonly source: IVoltCaptureSource;

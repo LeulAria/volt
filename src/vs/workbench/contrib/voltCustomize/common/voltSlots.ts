@@ -76,6 +76,7 @@ export const VOLT_SLOT_ITEMS: readonly IVoltSlotItem[] = [
 	{ id: 'volt.settings', label: 'Settings', description: 'Opens Volt Settings (the gear).', defaultSlot: 'sidebar.footer' },
 	{ id: 'volt.usage', label: 'Usage', description: 'Opens Usage; hovering it shows every account\'s limits.', defaultSlot: 'sidebar.footer' },
 	{ id: 'volt.pullRequestsPage', label: 'Pull Requests page', description: 'Opens the full-page Pull Requests view.', defaultSlot: 'sidebar.footer' },
+	{ id: 'volt.fleet', label: 'Fleet', description: 'Opens Fleet: the chats waiting on you and what every chat is doing. Its badge counts the ones waiting.', defaultSlot: 'sidebar.footer' },
 	{ id: 'volt.automations', label: 'Automations', description: 'Opens Automations.', defaultSlot: 'sidebar.footer' },
 	{ id: 'volt.customize', label: 'Skills & Plugins', description: 'Opens Skills & Plugins.', defaultSlot: 'sidebar.footer' },
 	// The files sidebar's views, as in VS Code's activity bar: a click opens the view in the files

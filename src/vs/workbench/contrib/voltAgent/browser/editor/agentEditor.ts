@@ -111,6 +111,7 @@ import { IAgentTerminalsService } from '../terminals/agentTerminals.js';
 import { mountAgentQuickOpenActions } from '../chrome/agentViewSidebars.js';
 import { agentMessagePlainText, formatContextTokens, IContextUsageInput, resolveModelContextWindow } from '../context/agentContextUsage.js';
 import { AgentContextUsageView, type IAgentCompactState, type IAgentStatusBranch } from '../context/agentContextUsageView.js';
+import { AgentChatBudget } from '../context/agentChatBudget.js';
 import { AgentModelPicker, type IModelOption } from '../picker/agentModelPicker.js';
 import { cliLoginForNotice } from '../../../../services/voltRuntime/browser/agents/cliAgents.js';
 import { createBrandIcon, providerFamilyLabel } from '../../../../services/voltRuntime/browser/providers/providerBrands.js';
@@ -169,7 +170,15 @@ import { IVoltLocalVoiceService } from '../../../../../platform/voltLocalVoice/c
 import { AGENT_TOOL_DENSITY_SETTING, readToolDensity } from '../../common/agentAppearanceSettings.js';
 import { AgentComposerQueue, IAgentComposerQueueState, IAgentQueueEditContent, IAgentQueueEditSurface, IAgentQueueHost, queueRowActions, QueuePause } from '../composer/agentComposerQueue.js';
 import { AgentTasksCard } from '../composer/agentTasksCard.js';
+import { chatsFromDrop, draggedChats, isChatDrag } from '../home/agentChatSelection.js';
+import { IAgentPinnedRulesService } from '../audit/agentPinnedRules.js';
+import { AgentPinnedRulesCard } from '../audit/agentPinnedRulesCard.js';
+import { renderTurnAuditCard } from '../audit/agentTurnAuditCard.js';
+import { auditTurn, isEmptyAudit, ITurnAudit } from '../../../../services/voltRuntime/common/audit/turnAudit.js';
+import { pinnedRulesKey } from '../../../../services/voltRuntime/common/audit/pinnedRules.js';
+import { AGENT_TURN_AUDIT_SETTING } from '../../common/agentAuditSettings.js';
 import { AgentJobWaitRows } from '../jobs/agentJobWaitRows.js';
+import { AgentStandingOrderRows } from '../automations/agentStandingOrderRows.js';
 import { AgentQuestionTray } from '../composer/agentQuestionTray.js';
 import { AgentComposerTraySlot } from '../composer/agentComposerTraySlot.js';
 import { AgentThreadCards } from '../chrome/agentThreadCards.js';
@@ -232,6 +241,7 @@ import { AgentVideoViewer, showAgentVideoViewer } from '../composer/agentVideoVi
 import { MentionCodePreview } from '../composer/mentionCodePreview.js';
 import { dayjs } from '../chrome/dayjs.js';
 import { createTableCopyIcon, flashCopyIconSuccess, renderAgentBlock, IBlockRenderContext } from '../blocks/agentBlockRenderers.js';
+import type { IProofFrameComment } from '../proof/agentProofCard.js';
 import { adoptVisualFrames, parkVisualFrames } from '../visuals/agentVisuals.js';
 import { OPEN_CANVAS_COMMAND_ID } from '../visuals/canvas/canvasCard.js';
 import { AgentSegment, IAgentActivityItem, IAgentCompaction, IPlanBlock, isCompactCommand, SupervisionKind } from '../blocks/agentBlocks.js';
@@ -854,6 +864,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	private visualParking!: HTMLElement;
 	private turnNav!: AgentTurnNav;
 	private jobWaitRows!: AgentJobWaitRows;
+	private standingOrderRows!: AgentStandingOrderRows;
 	private threadEl!: HTMLElement;
 	private threadInner!: HTMLElement;
 	/** "3 subagents running" at the end of the transcript while this chat's own turn is over (see syncAgentsTail). */
@@ -883,6 +894,11 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	private toolbarEndEl!: HTMLElement;
 	private zoomButton!: HTMLButtonElement;
 	private contextUsageView!: AgentContextUsageView;
+	private chatBudgetValue: AgentChatBudget | undefined;
+	/** The chat budget (`volt.agent.chatBudgetUsd`): asks before a send from a chat over it, holds the queue mid-run. */
+	private get chatBudget(): AgentChatBudget {
+		return this.chatBudgetValue ??= this.instantiationService.createInstance(AgentChatBudget);
+	}
 	private attachButton!: HTMLButtonElement;
 	/** Voice when the send button is not the mic: in follow-ups and while a draft is typed. */
 	private micButton!: HTMLButtonElement;
@@ -903,6 +919,13 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	private multitaskPick: readonly string[] | undefined;
 	/** The agent's to-dos, above the chips like the Context Usage card. */
 	private tasksCard: AgentTasksCard | undefined;
+	/** The chat's pinned rules, a card of the Tasks card's shape above the composer. */
+	private pinsCard: AgentPinnedRulesCard | undefined;
+	private pinnedRulesService: IAgentPinnedRulesService | undefined;
+	/** Each finished reply's audit, kept until the reply or the chat's rules change. */
+	/** Chats whose prompts have carried pinned rules: an emptied set is sent once more, so the agent's copy is dropped. */
+	private readonly sentPinnedRules = new Set<string>();
+	private readonly turnAudits = new WeakMap<IAgentAssistantMessage, { readonly key: string; readonly audit: ITurnAudit }>();
 	private questionTray!: AgentQuestionTray;
 	/**
 	 * Per open question: the composer already held a draft when it first showed. That draft is the
@@ -1311,6 +1334,10 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			onDragEnd: () => this.surfaceHost?.clearDropFeedback(),
 			onDrop: e => {
 				this.blockWorkbenchFileDrop(e);
+				// Chats from the sidebar become mentions (the drop layer in bindAttachDrop takes them).
+				if (isChatDrag(e.dataTransfer)) {
+					return;
+				}
 				// Tabs and terminals dropped beside the chat, or anything dropped on its tools, open as tools.
 				if (this.surfaceHost?.handleDrop(e)) {
 					return;
@@ -1352,6 +1379,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.turnNav = this._register(new AgentTurnNav(this.threadView));
 		// Jobs the idle agent left running, under its last reply.
 		this.jobWaitRows = this._register(this.instantiationService.createInstance(AgentJobWaitRows, this.threadInner, () => this.scheduleScrollSync(this.stickToBottom)));
+		// The chat's standing orders, just before them.
+		this.standingOrderRows = this._register(this.instantiationService.createInstance(AgentStandingOrderRows, this.threadInner, () => this.scheduleScrollSync(this.stickToBottom), () => this.jobWaitRows.element));
 		this.turnNav.setUndrawn({ count: () => this.headUsers, draw: () => this.flushDeferredHead(), drawInFrames: done => this.drawHeadInFrames(done) });
 		this._register(new AgentThreadSelectionActions(this.threadEl, {
 			isVisible: () => this.isVisible(),
@@ -1509,6 +1538,10 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		syncAgentsInDock();
 		this._register(this.orchestrator.onDidChange(change => {
 			const ownTasks = change.tasks.some(taskId => this.orchestrator.getTask(taskId)?.parentId === this.sessionKey);
+			if (ownTasks) {
+				// A subagent's usage report: Session Usage's "By agent" rows and the chat budget follow.
+				this.contextUsageView?.refreshSessionSoon();
+			}
 			// The prompt's Stop follows the turn and this chat's subagents, not only the stream.
 			if (change.threads.includes(this.sessionKey) || ownTasks) {
 				this.syncStreamingClass();
@@ -1584,6 +1617,18 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			? void this.openWorkspaceFile(target.path)
 			: void this.commandService.executeCommand(OPEN_CANVAS_COMMAND_ID, target.id)));
 		append(this.composerEl, this.tasksCard.element);
+		// The chat's pinned rules: the same shape of card, shown while the chat has rules.
+		this.pinsCard = this._register(this.instantiationService.createInstance(AgentPinnedRulesCard, {
+			chatId: () => this.input instanceof AgentEditorInput ? this.input.sessionId : undefined,
+			onDidChangeVisibility: () => this.layoutInputEditor(),
+		}));
+		append(this.composerEl, this.pinsCard.element);
+		// A rule pinned or unpinned changes what earlier turns are checked against.
+		this._register(this.pins.onDidChange(chatId => {
+			if (chatId === this.sessionKey && this.messages.length) {
+				this.renderThread(this.stickToBottom);
+			}
+		}));
 		// Long builds Volt watches for the agent (task_watch): their state and latest output.
 		this.watchedTaskCard = this._register(this.instantiationService.createInstance(AgentWatchedTaskCard, () => this.layoutInputEditor()));
 		append(this.composerEl, this.watchedTaskCard.element);
@@ -1763,6 +1808,15 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 				const index = this.messages.findIndex(message => message.kind === 'user' && message.id === turnId);
 				this.userTurnAt(index)?.scrollIntoView({ block: 'start', inline: 'nearest' });
 			},
+			getSessionTasks: () => ({ chatId: this.sessionKey, tasks: Object.values(this.orchestrator.getState().tasks) }),
+			openSessionAgent: (parentId, taskId) => void this.instantiationService.invokeFunction(accessor => accessor.get(IAgentSubagentChatService)).open(parentId, taskId),
+			getChatBudget: () => this.chatBudget.budgetOf(this.sessionKey),
+			onDidRefreshChatSpend: spend => this.chatBudget.onSpend(this.sessionKey, spend, {
+				hasQueuedBehindRun: () => this.isStreaming() && this.queuedItems.length > 0 && this.orchestrator.getThread(this.sessionKey)?.pause !== 'user',
+				pause: () => this.pauseQueue(),
+				resume: chatId => chatId === this.sessionKey ? this.resumeQueue() : void this.orchestrator.dispatch({ type: 'queue.resume', threadId: chatId }),
+				spentUsd: chatId => chatId === this.sessionKey ? this.contextUsageView?.chatSpend()?.spentUsd : undefined,
+			}),
 			getCompactState: () => this.compactState(),
 			isCompacting: () => this.compactionRunning(),
 			compact: () => this.compactContext(),
@@ -2428,6 +2482,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}
 		this.threadInput = input;
 		this.jobWaitRows.setChat(this.sessionKey);
+		this.standingOrderRows.setChat(this.sessionKey);
 		if (!followTail && chat.scrollTop !== undefined) {
 			this.threadScroll.setScrollPosition({ scrollTop: chat.scrollTop });
 		}
@@ -3251,7 +3306,33 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			},
 			sessionId: this.sessionKey,
 			onPagePrompt: (text, page, send) => this.promptFromPage(text, page, send, chat),
+			...(this.isReadOnlyTaskChat() ? {} : { onCommentOnFrame: (comment: IProofFrameComment) => this.commentOnFrame(comment, chat) }),
 		};
+	}
+
+	/** Comment on Frame (a proof card): the frame joins this chat's composer, then the start of the comment, with the cursor after it. */
+	private commentOnFrame(comment: IProofFrameComment, chat: string): void {
+		if (chat !== this.sessionKey || !(this.input instanceof AgentEditorInput)) {
+			return;
+		}
+		this.ensureInputEditor();
+		const editor = this.inputEditor;
+		const model = this.inputModel;
+		if (!editor || !model || model.isDisposed() || !this.mentionController) {
+			return;
+		}
+		const end = () => model.getFullModelRange().getEndPosition();
+		if (model.getValue().trim()) {
+			editor.executeEdits('volt-agent-proof-comment', [{ range: Range.fromPositions(end()), text: '\n\n' }]);
+		}
+		editor.setPosition(end());
+		this.mentionController.addMediaMentions([{ kind: 'image', label: comment.name, image: { id: `image-${generateUuid()}`, mime: comment.mime, bytes: comment.bytes, name: comment.name } }]);
+		editor.executeEdits('volt-agent-proof-comment', [{ range: Range.fromPositions(end()), text: comment.text }]);
+		editor.setPosition(end());
+		this.syncUnsavedState();
+		this.updateSendButton();
+		this.layoutInputEditor();
+		editor.focus();
 	}
 
 	/**
@@ -5398,6 +5479,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}
 		if (!streaming) {
 			if (!compactionOnly) {
+				this.renderTurnAudit(turn, message);
 				this.renderAgentFooter(turn, message);
 			}
 			if (changedFiles.length) {
@@ -6206,6 +6288,81 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		} catch (err) {
 			this.notificationService.error(err instanceof Error ? err.message : String(err));
 		}
+	}
+
+	private get pins(): IAgentPinnedRulesService {
+		this.pinnedRulesService ??= this.instantiationService.invokeFunction(accessor => accessor.get(IAgentPinnedRulesService));
+		return this.pinnedRulesService;
+	}
+
+	/**
+	 * The turn audit under a finished reply: its claims against what it did, what it did that no
+	 * checkpoint undoes, and the pinned rules it broke. Read from the stored reply, so an old chat
+	 * shows it too. Nothing is drawn for a turn with none of the three.
+	 */
+	private renderTurnAudit(turn: HTMLElement, message: IAgentAssistantMessage): void {
+		if (this.configurationService.getValue<boolean>(AGENT_TURN_AUDIT_SETTING) === false || message.outcome === 'stopped' || message.cancelled) {
+			return;
+		}
+		const rules = this.pins.rules(this.sessionKey);
+		const key = `${message.segments.length}:${message.endedAt ?? 0}:${pinnedRulesKey(rules)}`;
+		let cached = this.turnAudits.get(message);
+		if (cached?.key !== key) {
+			const root = this.surfaceHost.executionRoot()?.fsPath ?? this.sessionContext.rootFor(this.sessionKey)?.fsPath;
+			const home = this.instantiationService.invokeFunction(accessor => accessor.get(IPathService)).resolvedUserHome?.fsPath;
+			cached = {
+				key,
+				audit: auditTurn(message.segments, {
+					rules,
+					...(root ? { root } : {}),
+					...(home ? { home } : {}),
+					hasReceipt: message.segments.some(segment => segment.kind === 'block' && segment.block.type === 'receipt'),
+				}),
+			};
+			this.turnAudits.set(message, cached);
+		}
+		if (isEmptyAudit(cached.audit)) {
+			return;
+		}
+		renderTurnAuditCard(turn, cached.audit, {
+			expanded: !!message.blockState['audit']?.expanded,
+			store: this.threadListeners,
+			onToggle: expanded => {
+				message.blockState['audit'] = { expanded };
+				this.rerenderExchangeOf(message);
+			},
+			onReveal: callId => this.revealToolCall(message, callId),
+		});
+	}
+
+	/** Shows the tool call an audit row rests on: opens the reply's work if it is folded, then scrolls to the call's card. */
+	private revealToolCall(message: IAgentAssistantMessage, callId: string): void {
+		const find = () => {
+			const turns = this.threadEl?.querySelectorAll<HTMLElement>('.volt-agent-turn.agent') ?? [];
+			for (const turn of turns) {
+				if (turn.dataset.messageId === message.id) {
+					for (const card of turn.querySelectorAll<HTMLElement>('[data-call-id]')) {
+						if (card.dataset.callId === callId) {
+							return card;
+						}
+					}
+				}
+			}
+			return undefined;
+		};
+		let card = find();
+		if (!card && !message.blockState['tr:worked']?.expanded) {
+			message.blockState['tr:worked'] = { expanded: true };
+			this.rerenderExchangeOf(message);
+			card = find();
+		}
+		if (!card) {
+			return;
+		}
+		card.scrollIntoView({ block: 'center', inline: 'nearest' });
+		card.classList.add('volt-agent-audit-revealed');
+		const target = card;
+		this.threadListeners.add(disposableTimeout(() => target.classList.remove('volt-agent-audit-revealed'), 1600));
 	}
 
 	private renderAgentFooter(turn: HTMLElement, message: IAgentAssistantMessage): void {
@@ -7359,6 +7516,13 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			}
 			return;
 		}
+		if (agentText) {
+			// Over the chat's budget: the message waits in the composer until the user answers.
+			const chatId = this.sessionKey;
+			if (this.chatBudget.holdSend(chatId, this.contextUsageView?.chatSpend(), () => chatId === this.sessionKey && this.doSend())) {
+				return;
+			}
+		}
 		if (this.editingUserIndex !== undefined && agentText) {
 			this.cancelUserEdit(false);
 		}
@@ -7835,11 +7999,22 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		const request = this.sendRequest(value, display, mode);
 		const source = this.nextPromptSource;
 		this.nextPromptSource = undefined;
+		// Standing rules the prompt states are pinned as it goes out, and the chat's rules go with it.
+		const typed = display?.text ?? value;
+		if (!source && !typed.trimStart().startsWith('/')) {
+			this.pins.pinFromPrompt(threadId, turnId, typed);
+		}
+		const pinned = this.pins.rules(threadId).map(rule => rule.text);
 		const host: IAgentPromptHostOptions & Partial<IAgentThreadSourceHost> = {
+			...(pinned.length || this.sentPinnedRules.has(threadId) ? { pinnedRules: pinned } : {}),
 			...(request.runOn ? { runOn: request.runOn } : {}),
 			...(request.worktreeTarget ? { worktreeTarget: request.worktreeTarget } : {}),
 			...(source ? { fromThread: source } : {}),
 		};
+		if (pinned.length) {
+			// From here on the chat's prompts say so when its last rule is unpinned.
+			this.sentPinnedRules.add(threadId);
+		}
 		const frozen = this.freezeDisplay(display);
 		const prompt: IOrchPrompt = {
 			text: value,
@@ -9440,10 +9615,21 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		const overlay = append(this.container, $('.volt-agent-drop-overlay'));
 		const pill = append(overlay, $('.volt-agent-drop-overlay-pill'));
 		pill.appendChild(createStrokeIcon('paperclip', ['M16 6v9.5a3.5 3.5 0 0 1-7 0V6a2.5 2.5 0 0 1 5 0v9']));
-		append(pill, $('span')).textContent = localize('voltAgent.dropToAttach', "Drop files to attach");
+		const pillLabel = append(pill, $('span'));
+		const attachLabel = localize('voltAgent.dropToAttach', "Drop files to attach");
+		pillLabel.textContent = attachLabel;
 		const show = (on: boolean) => this.container.classList.toggle('drop-target', on);
+		/** Chats dragged out of the sidebar, other than this one: a drop mentions them here. */
+		const chatsOver = (e: DragEvent) => isChatDrag(e.dataTransfer) && !this.isReadOnlyTaskChat();
 		const hover = (e: DragEvent) => {
-			if (!isAttachDrag(e)) {
+			if (chatsOver(e)) {
+				const count = (draggedChats() ?? []).filter(chat => chat.id !== this.sessionKey).length;
+				pillLabel.textContent = count > 1
+					? localize('voltAgent.dropToMentionChats', "Mention {0} chats", count)
+					: localize('voltAgent.dropToMentionChat', "Mention chat");
+			} else if (isAttachDrag(e)) {
+				pillLabel.textContent = attachLabel;
+			} else {
 				return;
 			}
 			e.preventDefault();
@@ -9460,6 +9646,22 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			onDragEnd: () => show(false),
 			onDrop: e => {
 				show(false);
+				if (chatsOver(e)) {
+					e.preventDefault();
+					e.stopPropagation();
+					const chats = (chatsFromDrop(e.dataTransfer) ?? []).filter(chat => chat.id !== this.sessionKey);
+					if (chats.length) {
+						const editing = this.editingUserIndex !== undefined ? this.editMentionController : undefined;
+						if (!editing) {
+							this.ensureInputEditor();
+						}
+						(editing ?? this.mentionController)?.addChatMentions(chats);
+						if (!editing) {
+							this.inputEditor?.focus();
+						}
+					}
+					return;
+				}
 				if (!isAttachDrag(e)) {
 					return;
 				}
@@ -9690,6 +9892,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}
 		// One pane shows every agent tab: the banner follows the tab's project.
 		this.renderCloneBanner();
+		this.pinsCard?.refresh();
 		this.worktreeSetupCard?.setChat(this.sessionKey);
 		this.refreshMcpApprovals();
 		this.limitChip?.render();

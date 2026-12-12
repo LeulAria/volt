@@ -15,6 +15,8 @@ export type AgentPrLinkDestination = 'volt' | 'browser';
 export const AGENT_COMMIT_ATTRIBUTION_SETTING = 'volt.git.commitAttribution';
 /** Pull requests Volt opens end with a "Made with Volt" line. */
 export const AGENT_PR_ATTRIBUTION_SETTING = 'volt.git.pullRequestAttribution';
+/** Descriptions Volt writes for a chat's pull request end with why the agent changed each file, by turn. */
+export const AGENT_PR_TURN_REASONS_SETTING = 'volt.agent.pullRequest.includeTurnReasons';
 /** What branches Volt names for agents' work start with. */
 export const AGENT_BRANCH_PREFIX_SETTING = 'volt.git.branchPrefix';
 export const DEFAULT_BRANCH_PREFIX = 'volt/';
@@ -90,6 +92,11 @@ Registry.as<IConfigurationRegistry>(Extensions.Configuration).registerConfigurat
 			type: 'boolean',
 			default: true,
 			description: localize('voltGit.prAttribution', "Ends the description of pull requests Volt opens with a 'Made with Volt' line."),
+		},
+		[AGENT_PR_TURN_REASONS_SETTING]: {
+			type: 'boolean',
+			default: true,
+			description: localize('voltGit.prTurnReasons', "Adds a 'Why (by agent turn)' section to the pull request descriptions Volt writes from a chat: for each changed file, the request that led to the change and what the agent said before making it."),
 		},
 		[AGENT_BRANCH_PREFIX_SETTING]: {
 			type: 'string',

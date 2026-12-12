@@ -1241,7 +1241,19 @@ export class AgentHistoryService extends Disposable implements IAgentHistoryServ
 		if (!meta) {
 			return;
 		}
-		this.updateMeta({ ...meta, ...lifecycle });
+		// Every field is written, absent ones as absent: a state that was off (not archived, not pinned)
+		// arrives here without its key when the call crossed to the agent server, and spreading
+		// `lifecycle` alone would then leave the chat as it is now.
+		this.updateMeta({
+			...meta,
+			pinned: lifecycle.pinned,
+			archived: lifecycle.archived,
+			settled: lifecycle.settled,
+			unsettledAt: lifecycle.unsettledAt,
+			snoozed: lifecycle.snoozed,
+			snoozedUntil: lifecycle.snoozedUntil,
+			wokeAt: lifecycle.wokeAt,
+		});
 		this.scheduleSnoozeWake();
 	}
 
