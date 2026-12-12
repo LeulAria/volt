@@ -3190,3 +3190,8 @@ html.volt-layout-agent-window body {
 	padding-left: 8px;
 	padding-right: 4px;
 }
+
+/* Items sit 4px inside their group (the tree's own step is the workbench's 8px setting). */
+.volt-agent-home-section-list .monaco-list-row[aria-level="2"] .monaco-tl-row > .monaco-tl-twistie {
+	padding-left: 12px !important;
+}
