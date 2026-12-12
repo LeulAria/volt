@@ -18,6 +18,7 @@ import { RenderIndentGuides } from '../../../../../base/browser/ui/tree/abstract
 import { IObjectTreeElement, ITreeDragAndDrop, ITreeDragOverReaction, ITreeNode, ITreeRenderer, ObjectTreeElementCollapseState } from '../../../../../base/browser/ui/tree/tree.js';
 import { disposableTimeout, RunOnceScheduler } from '../../../../../base/common/async.js';
 import { Action, IAction, Separator, SubmenuAction, toAction } from '../../../../../base/common/actions.js';
+import { isMacintosh } from '../../../../../base/common/platform.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { Disposable, DisposableMap, DisposableStore, dispose, IDisposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { basename } from '../../../../../base/common/resources.js';
@@ -76,7 +77,7 @@ import { OPEN_SCRATCH_BOARD_COMMAND_ID, ScratchBoardEditorInput } from '../scrat
 import { IScratchSessionLinks } from '../scratchBoard/scratchSessionLinks.js';
 import { showAgentSnoozeMenu } from './agentSnoozeMenu.js';
 import { activateAgentProject, findAgentPanelGroup, startAgentChat } from '../workspace/agentPanels.js';
-import { AgentChatStart } from '../workspace/agentShell.js';
+import { AgentChatStart, attachSessionToProject } from '../workspace/agentShell.js';
 import { agentSideChatParents, onDidChangeAgentToolEditors, toggleAgentFilesSidebar } from '../workspace/agentSurfaceHost.js';
 import { AgentFilesSidebar, AgentFilesSidebarView, filesSidebarViewInfo, registerRelatedChatsPane } from '../workspace/agentFilesSidebar.js';
 import { MarkdownRenderer } from '../../../../../editor/browser/widget/markdownRenderer/browser/markdownRenderer.js';
@@ -149,6 +150,9 @@ import { ARCHIVE_RUN_GROUP_COMMAND_ID, OPEN_RUN_GROUP_COMMAND_ID } from '../runG
 import { AGENT_HOME_WORKING_SECTION_SETTING } from '../../common/agentHomeSettings.js';
 import { lifecycleUndoLabel } from '../../common/agentLifecycleUndo.js';
 import { AGENT_LIFECYCLE_UNDO_COMMAND_ID, IAgentThreadLifecycleService } from './agentThreadLifecycle.js';
+import { bulkToggleTarget, CHAT_DRAG_TYPE, chatRange, inListOrder, ISelectedChat, setDraggedChats } from './agentChatSelection.js';
+import { INotificationService } from '../../../../../platform/notification/common/notification.js';
+import { IQuickInputService } from '../../../../../platform/quickinput/common/quickInput.js';
 
 const ROW_HEIGHT = 28;
 /** An agent tab with a second line (branch, pull request, model). 6 + 16 + 2 + 14 + 6. */
@@ -1417,6 +1421,8 @@ export class AgentHomePane extends Disposable {
 	private markdownRenderer: MarkdownRenderer | undefined;
 	/** Selection mode (Select Chats): the chats checked so far, in the order they were checked. None while not selecting. */
 	private selection: Set<string> | undefined;
+	/** The chat a Shift-click's range starts from: the one picked last. */
+	private selectionAnchor: string | undefined;
 	/** "{n} selected", Open in New Window and Cancel, under the list while selecting. */
 	private readonly selectBar: HTMLElement;
 	private readonly selectCount: HTMLElement;
@@ -1695,6 +1701,11 @@ export class AgentHomePane extends Disposable {
 			if (element?.type === 'session') {
 				e.browserEvent.preventDefault();
 				e.browserEvent.stopPropagation();
+				// On one of several selected chats, the menu acts on all of them.
+				if (this.selection?.has(element.session.id) && this.selection.size > 1) {
+					this.showSelectionMenu(anchor);
+					return;
+				}
 				this.showSessionMenu(element.session, anchor);
 				return;
 			}
@@ -1721,10 +1732,21 @@ export class AgentHomePane extends Disposable {
 				const row = dragged(element);
 				return row ? `volt-agent-chat:${row.session.id}` : null;
 			},
-			getDragLabel: elements => elements[0] ? elementLabel(elements[0]) : undefined,
-			onDragStart: (data: IDragAndDropData) => {
+			getDragLabel: elements => {
+				const row = dragged(elements[0]);
+				const together = row ? this.chatsDraggedWith(row.session) : [];
+				return together.length > 1 ? localize('voltAgent.home.dragChats', "{0} chats", together.length) : elements[0] ? elementLabel(elements[0]) : undefined;
+			},
+			onDragStart: (data: IDragAndDropData, originalEvent: DragEvent) => {
 				const elements = data.getData();
-				this.startDrag(Array.isArray(elements) ? dragged(elements[0]) : undefined);
+				const row = Array.isArray(elements) ? dragged(elements[0]) : undefined;
+				// What a composer reads on a drop: this chat, or the whole selection it is part of.
+				const chats = row ? this.chatsDraggedWith(row.session) : [];
+				if (chats.length) {
+					originalEvent.dataTransfer?.setData(CHAT_DRAG_TYPE, JSON.stringify(chats));
+					setDraggedChats(chats);
+				}
+				this.startDrag(row);
 			},
 			onDragOver: (_data, target, _index, sector): ITreeDragOverReaction | boolean => {
 				const place = this.dropPlace(pane, target, sector);
@@ -1798,7 +1820,15 @@ export class AgentHomePane extends Disposable {
 		this.dragCleanup.value = store;
 	}
 
+	/** A drag of a selected chat carries the selection, in the list's order; any other row goes alone. */
+	private chatsDraggedWith(session: IAgentSessionMeta): ISelectedChat[] {
+		const untitled = localize('voltAgent.home.untitledChat', "Untitled");
+		const sessions = this.selection?.has(session.id) && this.selection.size > 1 ? this.selectedSessions() : [session];
+		return sessions.map(item => ({ id: item.id, title: item.title || untitled }));
+	}
+
 	private endDrag(): void {
+		setDraggedChats(undefined);
 		this.dragged = undefined;
 		this.draggedFrom = undefined;
 		this.dragCleanup.clear();
@@ -2642,8 +2672,168 @@ export class AgentHomePane extends Disposable {
 		if (!this.selection.delete(sessionId)) {
 			this.selection.add(sessionId);
 		}
+		this.selectionAnchor = sessionId;
 		this.rerenderSession(sessionId);
 		this.renderSelectBar();
+	}
+
+	/** The chat rows on screen, top to bottom (folded groups and runs of a run group left out). */
+	private visibleChatOrder(): string[] {
+		const order: string[] = [];
+		const seen = new Set<string>();
+		const walk = (node: ITreeNode<AgentHomeElement | null, void>) => {
+			for (const child of node.children) {
+				const element = child.element;
+				if (!element || !child.visible) {
+					continue;
+				}
+				if (element.type === 'session' && !element.runMember && !seen.has(element.session.id)) {
+					seen.add(element.session.id);
+					order.push(element.session.id);
+				}
+				if (!child.collapsed) {
+					walk(child);
+				}
+			}
+		};
+		for (const pane of this.panes) {
+			if (pane.isExpanded() && pane.tree) {
+				walk(pane.tree.getNode());
+			}
+		}
+		return order;
+	}
+
+	/**
+	 * A Shift- or Cmd-click on a chat while nothing is selected starts the selection. The chat on
+	 * screen is where it starts from: Shift takes every row from it to the clicked one, Cmd the two.
+	 */
+	private startSelectingFromPress(session: IAgentSessionMeta, range: boolean): void {
+		this.hover.hide();
+		const order = this.visibleChatOrder();
+		const shown = shownAgentChat();
+		// A new chat nothing was sent in yet is not something to act on with the others.
+		const anchor = shown && shown !== session.id && order.includes(shown) && (this.history.get(shown)?.turnCount ?? 0) > 0 ? shown : undefined;
+		const picked = range ? chatRange(order, anchor, session.id) : [...(anchor ? [anchor] : []), session.id];
+		this.selection = new Set(picked.length ? picked : [session.id]);
+		this.selectionAnchor = anchor ?? session.id;
+		this.rerenderChatRows();
+		this.renderSelectBar();
+	}
+
+	/** Shift-click while selecting: every row from the chat picked last to this one joins the selection. */
+	private selectRangeTo(sessionId: string): void {
+		if (!this.selection) {
+			return;
+		}
+		for (const id of chatRange(this.visibleChatOrder(), this.selectionAnchor, sessionId)) {
+			this.selection.add(id);
+		}
+		this.rerenderChatRows();
+		this.renderSelectBar();
+	}
+
+	/** The selected chats that still exist, in the list's order. */
+	private selectedSessions(): IAgentSessionMeta[] {
+		return inListOrder(this.selection ?? [], this.visibleChatOrder())
+			.map(id => this.history.get(id))
+			.filter((session): session is IAgentSessionMeta => !!session);
+	}
+
+	/** Right-click on the selection: one menu for all of it. */
+	private showSelectionMenu(anchor: HTMLElement | { x: number; y: number }): void {
+		this.hover.hide();
+		const sessions = this.selectedSessions();
+		const count = sessions.length;
+		if (!count) {
+			return;
+		}
+		const pin = bulkToggleTarget(sessions.map(session => !!session.pinned));
+		const settle = bulkToggleTarget(sessions.map(session => !!session.settled));
+		const archive = bulkToggleTarget(sessions.map(session => !!session.archived));
+		const unread = sessions.some(session => session.unread || this.attention.isUnread(session.id));
+		const each = (run: (session: IAgentSessionMeta) => Promise<unknown>) => async () => {
+			// One after the other: the lifecycle's Undo joins actions of one kind made in a row.
+			for (const session of sessions) {
+				await run(session);
+			}
+		};
+		const actions: IAction[] = [
+			new Action('volt.home.selection.count', localize('voltAgent.home.selection.count', "{0} Chats Selected", count), undefined, false),
+			new Separator(),
+			new Action('volt.home.selection.reply', localize('voltAgent.home.selection.reply', "Reply to {0} Chats", count), undefined, true, () => this.replyToSelected(sessions)),
+			...(this.canOpenInNewWindow ? [new Action('volt.home.selection.newWindow', localize('voltAgent.home.selection.newWindow', "Open {0} Chats in New Window", count), undefined, true, () => this.openSelectedInNewWindow())] : []),
+			new Separator(),
+			new Action('volt.home.selection.pin', pin ? localize('voltAgent.home.pin', "Pin") : localize('voltAgent.home.unpin', "Unpin"), undefined, true, each(session => this.lifecycle.setPinned(session.id, pin))),
+			new Action('volt.home.selection.read', localize('voltAgent.home.selection.markRead', "Mark as Read"), undefined, unread, each(session => this.history.setUnread(session.id, false))),
+			new Action('volt.home.selection.settle', settle ? localize('voltAgent.home.settle', "Move to Settled") : localize('voltAgent.home.unsettle', "Move Out of Settled"), undefined, true, each(session => this.lifecycle.setSettled(session.id, settle))),
+			new Separator(),
+			new Action('volt.home.selection.archive', archive ? localize('voltAgent.home.selection.archive', "Archive {0} Chats", count) : localize('voltAgent.home.selection.unarchive', "Unarchive {0} Chats", count), undefined, true, async () => {
+				await each(session => this.lifecycle.setArchived(session.id, archive))();
+				// Archived chats leave the list, and the selection with them.
+				this.stopSelecting();
+			}),
+			new Separator(),
+			new Action('volt.home.selection.clear', localize('voltAgent.home.selection.clear', "Clear Selection"), undefined, true, () => this.stopSelecting()),
+		];
+		this.contextMenuService.showContextMenu({
+			getAnchor: () => anchor,
+			getActions: () => actions,
+		});
+	}
+
+	/**
+	 * One message to every selected chat. Each chat gets it as its own prompt: it starts a turn where
+	 * the chat is idle and queues behind the running turn where it is not. Settled and archived chats
+	 * come back first, as they do when written to one at a time.
+	 */
+	private async replyToSelected(sessions: readonly IAgentSessionMeta[]): Promise<void> {
+		const count = sessions.length;
+		const names = sessions.map(session => session.title || localize('voltAgent.home.untitledChat', "Untitled")).join(', ');
+		const text = await this.instantiationService.invokeFunction(accessor => accessor.get(IQuickInputService)).input({
+			title: localize('voltAgent.home.selection.replyTitle', "Reply to {0} Chats", count),
+			prompt: localize('voltAgent.home.selection.replyPrompt', "To: {0}", names),
+			placeHolder: localize('voltAgent.home.selection.replyPlaceholder', "Write one follow-up for all of them"),
+			ignoreFocusLost: true,
+		});
+		const message = text?.trim();
+		if (!message) {
+			return;
+		}
+		const catalog = this.runtime.listCatalog();
+		const results = await Promise.all(sessions.map(async session => {
+			try {
+				await this.lifecycle.bringBack(session.id);
+				// A chat not opened since the app started is not tied to its project yet; opening it does
+				// that, and so must a message sent without opening it, or its agent has no folder to run in.
+				if (!this.voltSessionContext.bindingFor(session.id)) {
+					const folder = sessionFolders(session)[0];
+					const project = folder ? this.projectFor(uriFromStoredRoot(folder)) : undefined;
+					if (project) {
+						attachSessionToProject(this.voltSessionContext, this.agentWorkspace, this.history, session.id, project);
+					}
+				}
+				// Each chat answers on its own model: one that has not run since the app started would
+				// otherwise take whichever model was used last.
+				// The chat's record names its model by label ("Grok 4.7"); older records hold the ref.
+				const modelRef = this.orchestrator.getThread(session.id)?.modelRef
+					? undefined
+					: catalog.find(item => item.enabled && (item.ref === session.model || item.label === session.model))?.ref;
+				const result = await this.orchestrator.submit(session.id, { text: message, display: { text: message }, ...(modelRef ? { modelRef } : {}) }, 'auto');
+				return result.outcome !== 'rejected';
+			} catch {
+				return false;
+			}
+		}));
+		const sent = results.filter(Boolean).length;
+		const notifications = this.instantiationService.invokeFunction(accessor => accessor.get(INotificationService));
+		if (sent === count) {
+			notifications.info(localize('voltAgent.home.selection.sent', "Sent to {0} chats", sent));
+			this.stopSelecting();
+		} else {
+			const failed = sessions.filter((_session, index) => !results[index]).map(session => session.title).join(', ');
+			notifications.warn(localize('voltAgent.home.selection.sentSome', "Sent to {0} of {1} chats. Not sent to: {2}", sent, count, failed));
+		}
 	}
 
 	stopSelecting(): void {
@@ -2653,6 +2843,7 @@ export class AgentHomePane extends Disposable {
 		// The bar goes away under a keyboard on its buttons; the list takes it back.
 		const hadKeyboard = this.selectBar.contains(getWindow(this.element).document.activeElement);
 		this.selection = undefined;
+		this.selectionAnchor = undefined;
 		this.rerenderChatRows();
 		this.renderSelectBar();
 		if (hadKeyboard) {
@@ -3218,8 +3409,17 @@ export class AgentHomePane extends Disposable {
 		// Selecting, a press on a chat toggles its checkbox (every press, however quick) and opens nothing.
 		if (this.selection) {
 			if (element?.type === 'session' && !element.runMember && event.button === 0 && !this.pressOnRowControl(event)) {
-				this.toggleSelected(element.session.id);
+				if (event.shiftKey) {
+					this.selectRangeTo(element.session.id);
+				} else {
+					this.toggleSelected(element.session.id);
+				}
 			}
+			return;
+		}
+		// Shift-click selects from the chat on screen to this one; Cmd-click (Ctrl elsewhere) adds this one to it.
+		if (element?.type === 'session' && !element.runMember && event.button === 0 && event.detail <= 1 && !event.altKey && (event.shiftKey || (isMacintosh ? event.metaKey && !event.ctrlKey : event.ctrlKey)) && !this.pressOnRowControl(event)) {
+			this.startSelectingFromPress(element.session, event.shiftKey);
 			return;
 		}
 		if (element?.type !== 'session' || event.button !== 0 || event.detail > 1 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {

@@ -170,6 +170,7 @@ import { IVoltLocalVoiceService } from '../../../../../platform/voltLocalVoice/c
 import { AGENT_TOOL_DENSITY_SETTING, readToolDensity } from '../../common/agentAppearanceSettings.js';
 import { AgentComposerQueue, IAgentComposerQueueState, IAgentQueueEditContent, IAgentQueueEditSurface, IAgentQueueHost, queueRowActions, QueuePause } from '../composer/agentComposerQueue.js';
 import { AgentTasksCard } from '../composer/agentTasksCard.js';
+import { chatsFromDrop, draggedChats, isChatDrag } from '../home/agentChatSelection.js';
 import { IAgentPinnedRulesService } from '../audit/agentPinnedRules.js';
 import { AgentPinnedRulesCard } from '../audit/agentPinnedRulesCard.js';
 import { renderTurnAuditCard } from '../audit/agentTurnAuditCard.js';
@@ -1333,6 +1334,10 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			onDragEnd: () => this.surfaceHost?.clearDropFeedback(),
 			onDrop: e => {
 				this.blockWorkbenchFileDrop(e);
+				// Chats from the sidebar become mentions (the drop layer in bindAttachDrop takes them).
+				if (isChatDrag(e.dataTransfer)) {
+					return;
+				}
 				// Tabs and terminals dropped beside the chat, or anything dropped on its tools, open as tools.
 				if (this.surfaceHost?.handleDrop(e)) {
 					return;
@@ -9610,10 +9615,21 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		const overlay = append(this.container, $('.volt-agent-drop-overlay'));
 		const pill = append(overlay, $('.volt-agent-drop-overlay-pill'));
 		pill.appendChild(createStrokeIcon('paperclip', ['M16 6v9.5a3.5 3.5 0 0 1-7 0V6a2.5 2.5 0 0 1 5 0v9']));
-		append(pill, $('span')).textContent = localize('voltAgent.dropToAttach', "Drop files to attach");
+		const pillLabel = append(pill, $('span'));
+		const attachLabel = localize('voltAgent.dropToAttach', "Drop files to attach");
+		pillLabel.textContent = attachLabel;
 		const show = (on: boolean) => this.container.classList.toggle('drop-target', on);
+		/** Chats dragged out of the sidebar, other than this one: a drop mentions them here. */
+		const chatsOver = (e: DragEvent) => isChatDrag(e.dataTransfer) && !this.isReadOnlyTaskChat();
 		const hover = (e: DragEvent) => {
-			if (!isAttachDrag(e)) {
+			if (chatsOver(e)) {
+				const count = (draggedChats() ?? []).filter(chat => chat.id !== this.sessionKey).length;
+				pillLabel.textContent = count > 1
+					? localize('voltAgent.dropToMentionChats', "Mention {0} chats", count)
+					: localize('voltAgent.dropToMentionChat', "Mention chat");
+			} else if (isAttachDrag(e)) {
+				pillLabel.textContent = attachLabel;
+			} else {
 				return;
 			}
 			e.preventDefault();
@@ -9630,6 +9646,22 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			onDragEnd: () => show(false),
 			onDrop: e => {
 				show(false);
+				if (chatsOver(e)) {
+					e.preventDefault();
+					e.stopPropagation();
+					const chats = (chatsFromDrop(e.dataTransfer) ?? []).filter(chat => chat.id !== this.sessionKey);
+					if (chats.length) {
+						const editing = this.editingUserIndex !== undefined ? this.editMentionController : undefined;
+						if (!editing) {
+							this.ensureInputEditor();
+						}
+						(editing ?? this.mentionController)?.addChatMentions(chats);
+						if (!editing) {
+							this.inputEditor?.focus();
+						}
+					}
+					return;
+				}
 				if (!isAttachDrag(e)) {
 					return;
 				}

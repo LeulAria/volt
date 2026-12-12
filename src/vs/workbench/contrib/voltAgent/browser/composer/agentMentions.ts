@@ -1073,6 +1073,24 @@ export class AgentMentionController extends Disposable {
 		this.notifyImages();
 	}
 
+	/** Chats dropped on the composer from the sidebar: one `@chat` mention each, at the cursor, in the order given. */
+	addChatMentions(chats: readonly { readonly id: string; readonly title: string }[]): void {
+		this.insertingMention = true;
+		try {
+			for (const chat of chats) {
+				// The same chat twice says nothing more.
+				if (this.mentions.some(mention => mention.kind === 'chat' && mention.value === chat.id)) {
+					continue;
+				}
+				const range = this.cursorRangeAfterSpacer() ?? this.cursorRange();
+				void this.loadChatContext(chat.id);
+				this.insertMention({ id: generateUuid(), kind: 'chat', label: truncateLabel(chat.title, 40), value: chat.id }, range);
+			}
+		} finally {
+			this.insertingMention = false;
+		}
+	}
+
 	addBrowserMention(label: string, value?: string): IAgentMention | undefined {
 		this.insertingMention = true;
 		try {
