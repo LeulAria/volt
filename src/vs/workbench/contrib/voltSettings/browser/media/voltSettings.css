@@ -1002,3 +1002,8 @@
 		justify-content: flex-start;
 	}
 }
+
+/* Like Linear: the agent sidebar's icon column stays in view beside the Settings overlay (syncSidebarWidth). */
+.monaco-workbench.volt-settings-open.volt-settings-beside-activity .volt-agent-home > .volt-agent-activity-bar {
+	visibility: visible !important;
+}

@@ -597,7 +597,11 @@ export class VoltSettingsEditor extends EditorPane {
 	 */
 	private syncSettingsOpen(): void {
 		const main = this.layoutService.mainContainer;
-		main.classList.toggle('volt-settings-open', !!main.querySelector(':scope > .volt-settings.volt-settings-overlay'));
+		const open = !!main.querySelector(':scope > .volt-settings.volt-settings-overlay');
+		main.classList.toggle('volt-settings-open', open);
+		if (!open) {
+			main.classList.remove('volt-settings-beside-activity');
+		}
 	}
 
 	/**
@@ -615,9 +619,24 @@ export class VoltSettingsEditor extends EditorPane {
 		if (!this.container?.isConnected) {
 			return;
 		}
-		const width = this.agentSidebarWidth() ?? this.ownSidebarWidth;
+		const agentWidth = this.agentSidebarWidth();
+		// Like Linear: the agent sidebar's icon column stays in view, and the nav fills the rest of the sidebar.
+		const offset = this.activityBarOffset(agentWidth !== undefined);
+		const width = agentWidth !== undefined ? Math.max(0, agentWidth - offset) : this.ownSidebarWidth;
+		this.container.style.left = offset ? `${offset}px` : '';
+		this.container.style.width = offset ? `calc(100% - ${offset}px)` : '';
+		this.layoutService.mainContainer.classList.toggle('volt-settings-beside-activity', offset > 0 && this.container.classList.contains('volt-settings-overlay'));
 		this.container.style.setProperty('--volt-settings-sidebar-width', width ? `${width}px` : '');
 		this.sidebarSash.layout();
+	}
+
+	/** The agent sidebar's icon column width while the overlay sits beside it, else 0. */
+	private activityBarOffset(agentSidebar: boolean): number {
+		if (!agentSidebar || !this.container.classList.contains('volt-settings-overlay')) {
+			return 0;
+		}
+		const bar = this.layoutService.mainContainer.querySelector<HTMLElement>('.volt-agent-home > .volt-agent-activity-bar:not(.hidden)');
+		return bar?.offsetWidth ?? 0;
 	}
 
 	private createSidebarSash(): void {
@@ -630,7 +649,7 @@ export class VoltSettingsEditor extends EditorPane {
 			const width = Math.round(Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, start + e.currentX - e.startX)));
 			if (this.agentSidebarWidth() !== undefined) {
 				const { height } = this.layoutService.getSize(Parts.AUXILIARYBAR_PART);
-				this.layoutService.setSize(Parts.AUXILIARYBAR_PART, { width, height });
+				this.layoutService.setSize(Parts.AUXILIARYBAR_PART, { width: width + this.activityBarOffset(true), height });
 			} else {
 				this.ownSidebarWidth = width;
 			}
