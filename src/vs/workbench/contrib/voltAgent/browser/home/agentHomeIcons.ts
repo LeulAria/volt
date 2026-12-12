@@ -251,12 +251,9 @@ export function createHomeSettingsIcon(): HTMLElement {
 	return createHomeStrokeIcon('settings', AGENT_HOME_SETTINGS_ICON_PATHS, '1');
 }
 
-/** Lucide package for Skills & Plugins, so it no longer looks like VS Code's Extensions (blocks) beside it. */
+/** Lucide puzzle for Skills & Plugins: a piece that plugs in, unlike VS Code's Extensions (blocks) beside it and the Plugins group (package) in its list. */
 export const AGENT_HOME_CUSTOMIZE_ICON_PATHS = [
-	'M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z',
-	'M12 22V12',
-	'm3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7',
-	'm7.5 4.27 9 5.15',
+	'M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z',
 ] as const;
 
 export function createHomeCustomizeIcon(): HTMLElement {
