@@ -315,4 +315,17 @@ suite('Volt intent router', () => {
 		assert.deepStrictEqual(work('The tests fail; they run with node --test test/'), []);
 		assert.deepStrictEqual(work('The tests fail: we moved from node --test to vitest.'), ['tests']);
 	});
+
+	test('a recurring or later request is a standing order, with or without a project', () => {
+		const order = classifyIntent('send hello to that chat every 10 minutes', 'agent');
+		assert.strictEqual(order.wantsStandingOrder, true);
+		assert.ok(order.signals.includes('standing-order'));
+		assert.strictEqual(classifyIntent('check the deploy every hour and tell me', 'agent', { hasWorkspace: true }).wantsStandingOrder, true);
+		assert.strictEqual(classifyIntent('remind me in 20 minutes to stretch', 'ask').wantsStandingOrder, true);
+		for (const text of ['How do I run it every time before commit?', 'update every file in src', 'make every test pass', 'thanks!']) {
+			const intent = classifyIntent(text, 'agent', { hasWorkspace: true });
+			assert.strictEqual(intent.wantsStandingOrder, undefined, text);
+			assert.ok(!intent.signals.includes('standing-order'), text);
+		}
+	});
 });

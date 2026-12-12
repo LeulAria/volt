@@ -6,6 +6,7 @@
 import { modePolicy, VoltMode } from '../modes.js';
 import { CapabilityGroup, ILaneBudget, laneDefinition, VoltLane } from './lanes.js';
 import { detectRequestShape, IRequestShape } from './requestShape.js';
+import { wantsStandingOrder as asksStandingOrder } from '../audit/standingOrders.js';
 
 /**
  * Deterministic intent router. Runs on every send() in well under a millisecond and never calls
@@ -49,6 +50,8 @@ export interface IIntent {
 	readonly wantsServices?: boolean;
 	/** A job that runs a while and ends with a result (a benchmark, a build, a deploy, training): watch_job keeps the user posted. */
 	readonly wantsLongJob?: boolean;
+	/** Something to do repeatedly, later, or each time something happens ("every 10 minutes", "remind me at 5"): manage_automations outlives the turn. */
+	readonly wantsStandingOrder?: boolean;
 	/** Committing, pushing, naming the branch or opening a pull request: Volt's commit review and branch naming. */
 	readonly wantsGit?: boolean;
 	/** IDE tools that fit the request (a failing test, slowness, an .http file, a container, a database): one hint line each. */
@@ -224,6 +227,8 @@ export function classifyIntent(text: string, mode: VoltMode, context: IIntentCon
 	if (wantsServices) { signals.push('services'); }
 	const wantsLongJob = hasWorkspace && LONG_JOB_INTENT.test(raw);
 	if (wantsLongJob) { signals.push('long-job'); }
+	const wantsStandingOrder = asksStandingOrder(raw);
+	if (wantsStandingOrder) { signals.push('standing-order'); }
 	const wantsGit = hasWorkspace && GIT_INTENT.test(raw);
 	if (wantsGit) { signals.push('git'); }
 
@@ -348,6 +353,7 @@ export function classifyIntent(text: string, mode: VoltMode, context: IIntentCon
 		...(wantsDevice ? { wantsDevice } : {}),
 		...(wantsServices ? { wantsServices } : {}),
 		...(wantsLongJob ? { wantsLongJob } : {}),
+		...(wantsStandingOrder ? { wantsStandingOrder } : {}),
 		...(wantsGit ? { wantsGit } : {}),
 		...(ideWork.length ? { ideWork } : {}),
 		...(lane === 'chat' && signals.includes('small-talk') ? { smallTalk: true } : {}),
