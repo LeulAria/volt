@@ -702,10 +702,15 @@ class AgentViewSidebarsContribution extends Disposable {
 			this.mountRightToggle();
 			this.syncDockToWindow();
 		}));
+		// Once more after the switch has drawn: which chat is on screen (whose tabs these are) is
+		// only known once its editor is laid out.
+		const settle = this._register(new MutableDisposable());
 		const syncDock = () => {
 			this.schedulePlace();
 			this.renderTabs();
 			this.syncLineage();
+			const handle = mainWindow.setTimeout(() => this.renderTabs(), 150);
+			settle.value = toDisposable(() => mainWindow.clearTimeout(handle));
 		};
 		this._register(editorService.onDidEditorsChange(syncDock));
 		this._register(editorService.onDidActiveEditorChange(syncDock));
