@@ -70,7 +70,7 @@ export class DockGroup extends Disposable {
 
 //#region Which sections show
 
-export type DockSectionId = 'agents' | 'tabs' | 'designs' | 'scratch' | 'workspace' | 'run' | 'pullRequests' | 'automations' | 'usage' | 'previous';
+export type DockSectionId = 'agents' | 'tabs' | 'designs' | 'scratch' | 'workspace' | 'run' | 'pullRequests' | 'automations' | 'usage' | 'context' | 'system' | 'previous';
 
 interface IDockSectionInfo {
 	readonly id: DockSectionId;
@@ -89,6 +89,8 @@ export const DOCK_SECTIONS: readonly IDockSectionInfo[] = [
 	{ id: 'pullRequests', label: localize('voltAgent.dockSections.pullRequests', "Changes and pull requests"), shownByDefault: true },
 	{ id: 'automations', label: localize('voltAgent.dockSections.automations', "Automations"), shownByDefault: false },
 	{ id: 'usage', label: localize('voltAgent.dockSections.usage', "Usage"), shownByDefault: false },
+	{ id: 'context', label: localize('voltAgent.dockSections.context', "Context window"), shownByDefault: true },
+	{ id: 'system', label: localize('voltAgent.dockSections.system', "CPU, memory and disk"), shownByDefault: true },
 	{ id: 'previous', label: localize('voltAgent.dockSections.previous', "Previous agents"), shownByDefault: true },
 ];
 

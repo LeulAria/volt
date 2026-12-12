@@ -111,6 +111,7 @@ import { IAgentTerminalsService } from '../terminals/agentTerminals.js';
 import { mountAgentQuickOpenActions } from '../chrome/agentViewSidebars.js';
 import { agentMessagePlainText, formatContextTokens, IContextUsageInput, resolveModelContextWindow } from '../context/agentContextUsage.js';
 import { AgentContextUsageView, type IAgentCompactState, type IAgentStatusBranch } from '../context/agentContextUsageView.js';
+import { setAgentContextReading } from '../context/agentContextMeter.js';
 import { AgentModelPicker, type IModelOption } from '../picker/agentModelPicker.js';
 import { cliLoginForNotice } from '../../../../services/voltRuntime/browser/agents/cliAgents.js';
 import { createBrandIcon, providerFamilyLabel } from '../../../../services/voltRuntime/browser/providers/providerBrands.js';
@@ -1767,9 +1768,11 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			isCompacting: () => this.compactionRunning(),
 			compact: () => this.compactContext(),
 			// Nearly out of room: offer Compact context as a chip beside Changes.
-			onDidRefresh: (percent, used) => {
+			onDidRefresh: (percent, used, limit) => {
 				this.contextPercent = percent;
 				this.contextUsedTokens = used ?? 0;
+				// The side toolbar's Context section shows the same reading (agentContextMeter.ts).
+				setAgentContextReading(this.sessionKey, limit ? { percent, used: used ?? 0, limit } : undefined);
 				this.syncCompactChip();
 			},
 		}));

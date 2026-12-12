@@ -32,6 +32,12 @@ export interface IOSStatistics {
 	totalmem: number;
 	freemem: number;
 	loadavg: number[];
+	/** With `detailed`: memory in use by apps (on macOS active, wired and compressed pages, not the file cache `freemem` leaves out). */
+	usedmem?: number;
+	/** With `detailed`: CPU time over all cores since boot, in ms; two readings give the load between them. */
+	cpu?: { readonly idle: number; readonly total: number };
+	/** With `detailed`: the home folder's volume, in bytes. */
+	disk?: { readonly total: number; readonly free: number };
 }
 
 export interface INativeHostOptions {
@@ -171,7 +177,8 @@ export interface ICommonNativeHostService {
 	getOSProperties(): Promise<IOSProperties>;
 	/** The computer's display name, e.g. "LeulAria MacBook Pro". May include bidi marks from macOS. */
 	getComputerName(): Promise<string>;
-	getOSStatistics(): Promise<IOSStatistics>;
+	/** `detailed` adds `usedmem`, `cpu` and `disk`. */
+	getOSStatistics(detailed?: boolean): Promise<IOSStatistics>;
 	getOSVirtualMachineHint(): Promise<number>;
 
 	getOSColorScheme(): Promise<IColorScheme>;

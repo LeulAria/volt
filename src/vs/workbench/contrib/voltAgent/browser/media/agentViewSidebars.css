@@ -961,3 +961,18 @@
 .volt-agent-dock-automation-new {
 	color: var(--vscode-descriptionForeground);
 }
+
+/* System and Context meters: a codicon where Usage's lines have the account's mark. */
+.volt-agent-dock-meter-icon {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	height: 14px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-dock-meter-icon > .codicon {
+	font-size: 14px;
+}
