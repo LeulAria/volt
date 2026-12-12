@@ -195,9 +195,21 @@ export function buildSystemPrompt(input: IContextPackInput): string {
 /**
  * ACP agents own their system prompt. Volt prepends at most a short lead to the user's text,
  * and only when the lane or the request calls for it. A plain coding request gets nothing.
+ *
+ * `heard`: the standing notes ({@link STANDING_NOTES}) this agent session has already been sent. A
+ * note in it is not sent again (the agent keeps it in its context), and each note this lead carries
+ * is added to it. Before, every code turn carried the visuals note, the IDE guide and the workspace
+ * scope again: about 700 tokens that stayed in the conversation and were read again by every later
+ * request of the chat. Without `heard`, every note goes out as before.
  */
-export function buildAcpLead(input: IContextPackInput): string | undefined {
+export function buildAcpLead(input: IContextPackInput, heard?: Set<string>): string | undefined {
 	const parts: string[] = [];
+	const note = (id: string, text: string) => {
+		if (!heard?.has(id)) {
+			heard?.add(id);
+			parts.push(`[Volt] ${text}`);
+		}
+	};
 	const allowWrites = modePolicy(input.mode).allowWrites;
 	const shaped = framingForShape(input.shape ?? input.intent.shape, input.intent.wantsWeb, { allowWrites });
 	// "hi", "thanks": nothing to frame, chart or keep inside the workspace (~400 tokens otherwise).
@@ -234,7 +246,7 @@ export function buildAcpLead(input: IContextPackInput): string | undefined {
 	}
 	// A fix checked in the browser is answered in a few lines; a chart of it is one more model call.
 	if (input.visuals && !smallTalk && input.intent.lane !== 'fast' && !(input.intent.uiWork && input.browserTools)) {
-		parts.push(`[Volt] ${VISUAL_REPLIES}`);
+		note('visuals', VISUAL_REPLIES);
 	}
 	if (input.intent.wantsServices && modePolicy(input.mode).allowTerminal) {
 		parts.push(`[Volt] ${MANAGED_TERMINALS}`);
@@ -247,10 +259,11 @@ export function buildAcpLead(input: IContextPackInput): string | undefined {
 		parts.push(`[Volt] ${COMMIT_REVIEW}`);
 	}
 	if (input.codeIndexed && input.intent.lane !== 'chat' && input.intent.lane !== 'fast') {
-		parts.push(`[Volt] ${INDEXED_SEARCH}`);
+		note('indexed', INDEXED_SEARCH);
 	}
 	if (input.ideTools && input.intent.lane !== 'chat') {
-		parts.push(`[Volt] ${input.sandboxed ? IDE_TOOLS_GUIDE_SANDBOXED : IDE_TOOLS_GUIDE}`);
+		// The sandboxed guide adds what runs where: a switch of access is news.
+		note(input.sandboxed ? 'ide:sandboxed' : 'ide', input.sandboxed ? IDE_TOOLS_GUIDE_SANDBOXED : IDE_TOOLS_GUIDE);
 	}
 	const codeQuestions = input.intent.lane === 'chat' && input.intent.referencesWorkspace && (input.codeIndexed || input.ideTools);
 	if (codeQuestions) {
@@ -282,10 +295,17 @@ export function buildAcpLead(input: IContextPackInput): string | undefined {
 	// Benchmarks caught agents running `rg` over the home folder and reading other tools'
 	// transcripts to chase a missing script. Keep them in the project unless asked.
 	if (!smallTalk) {
-		parts.push(`[Volt] ${WORKSPACE_SCOPE}`);
+		note('scope', WORKSPACE_SCOPE);
 	}
 	return parts.length ? parts.join('\n') : undefined;
 }
+
+/**
+ * The lead's notes that say the same thing on every turn they apply to, so an agent session needs
+ * each once ({@link buildAcpLead}'s `heard`). The others depend on the request (its shape, tests,
+ * UI work, a long job, git) and go with each request that calls for them.
+ */
+export const STANDING_NOTES: readonly string[] = ['visuals', 'indexed', 'ide', 'ide:sandboxed', 'scope'];
 
 /**
  * Benchmarks: given a design image, agents spent most of the run decoding the PNG byte by byte
@@ -344,7 +364,7 @@ export const COMMIT_REVIEW = 'To commit, group the changes into commits with Con
  * round2/12-ide-and-code-intel.md). Since round 3 every volt tool is deferred again (each one in
  * the prompt was every request's cost), so the turns that need them say how to load them.
  */
-export const IDE_TOOLS_GUIDE = 'The volt MCP server gives you the editor itself (if your client lists its tools as deferred, load them by name first, e.g. ToolSearch "select:mcp__volt__code_nav"). How code relates is code_nav, type-checked, before grep: which routes, procedures or entry points reach X, directly or through other functions, is one call (op callers, symbol X, depth 3: the chain, with the procedures named); every use of one type\'s method or field without look-alikes (op references); what implements an interface (op implementations); a symbol\'s type, body and uses (op inspect). Pass symbol (and path) and it finds the line. Grep stays right for strings, SQL, config and comments. diagnostics gives type/lint errors right after an edit; code_action op rename renames a symbol in every file. tests runs tests (one by file:line) and returns structured failures; debug sets breakpoints, steps and reads variables; ide reaches the rest by capability: http (send requests from .http files, with environments and chaining), db (SQLite/Postgres tables, schema, read-only queries), docker (ps, logs, inspect), profile (cpu: the hottest functions), notebook, git, coverage, analyze (op help lists arguments). Prefer these to raw shell commands for the same job: the user sees each run in the editor.';
+export const IDE_TOOLS_GUIDE = 'The volt MCP server gives you the editor itself (if your client lists its tools as deferred, load them by name first, e.g. ToolSearch "select:mcp__volt__code_nav"). How code relates is code_nav, type-checked, before grep: which routes, procedures or entry points reach X, directly or through other functions, is one call (op callers, symbol X, depth 3: the chain, with the procedures named); every use of one type\'s method or field without look-alikes (op references); what implements an interface (op implementations); a symbol\'s type, body and uses (op inspect); what changing a symbol or file reaches and the tests to run (op impact); one function\'s source, not its file (op body); code by shape across lines (op structural, e.g. setTimeout($F, $MS)). Pass symbol (and path) and it finds the line. Grep stays right for strings, SQL, config and comments. diagnostics gives type/lint errors right after an edit; code_action op rename renames a symbol in every file. tests runs tests (one by file:line) and returns structured failures; debug sets breakpoints, steps and reads variables; ide reaches the rest by capability: http (send requests from .http files, with environments and chaining), db (SQLite/Postgres tables, schema, read-only queries), docker (ps, logs, inspect), profile (cpu: the hottest functions), notebook, git, coverage, analyze (op help lists arguments). Prefer these to raw shell commands for the same job: the user sees each run in the editor.';
 
 /** IDE_TOOLS_GUIDE for a sandboxed chat (Supervised, the default): what runs inside the sandbox and what asks first. */
 export const IDE_TOOLS_GUIDE_SANDBOXED = `${IDE_TOOLS_GUIDE} This chat runs in Volt's sandbox: programs ide runs (profiler, sqlite3, git, analyzers) run inside it with your access; a test run, debug session, task or notebook kernel runs in the editor, outside it, so the first one in this chat asks the user. Docker's socket is outside the sandbox, so docker answers only after the user switches the chat to Full access.`;
@@ -357,7 +377,7 @@ export const IDE_WORK_HINTS: Readonly<Record<IdeWork, string>> = {
 	tests: 'For the tests: the volt tests tool runs them (op run; targets a file, file:line or name) and returns each failure with expected/actual and the frames; the run shows in the Test Explorer.',
 	debug: 'For runtime values: the volt debug tool (op start with program or command; breakpoints first) pauses and returns the stack and locals; step and evaluate from there.',
 	profile: 'For slowness: measure before changing code with the volt ide tool, capability profile, op cpu (command): it returns the hottest functions with self and total time.',
-	http: 'For HTTP requests: the volt ide tool, capability http (op list, then op send with name and env) sends the requests of .http files with their environment and chained values ({{login.response.body.$.token}}).',
+	http: 'For API and HTTP requests: prefer the volt ide tool, capability http, over curl: op send (method + url, or a saved request by name, or curl: a cURL command) returns status, time, headers, body and test results, and shows in the user\'s Volt Client; the same op speaks GraphQL, MCP (session kept), gRPC, WebSocket, Socket.IO, SSE and MQTT with protocol (a connection listens for wait_ms and returns its messages); op list / get read the project\'s collections (Postman and .http files), save_request / create_collection / set_env build them, run sends a whole collection with its tests, import / export convert Postman, OpenAPI, .http and cURL. Environments fill {{variables}} and responses chain ({{login.response.body.$.token}}). Use curl in the shell only for what this cannot do (unusual flags, downloads).',
 	docker: 'For containers: the volt ide tool, capability docker (ps, logs, inspect: state, restart count, exit code, env with secrets masked) answers in a call each.',
 	db: 'For the database: the volt ide tool, capability db (tables, schema, query with path to a SQLite file or url for Postgres) runs read-only SQL and returns the rows as a table.',
 	notebook: 'For notebooks: the volt ide tool, capability notebook (cells, run, outputs) reads and runs them in their kernel, as the user sees them.',
@@ -369,7 +389,7 @@ export const IDE_WORK_HINTS: Readonly<Record<IdeWork, string>> = {
  * Benchmarks on a 1,000-file NestJS repo: told nothing, Claude never touched the volt tools and
  * answered "who calls / implements / writes X" with Grep-then-Read loops.
  */
-export const CODE_QUESTIONS = 'Answer questions about this code with the volt MCP server\'s code intelligence instead of reading file after file: find_symbol says where a name is declared, instant_grep is an indexed rg (output_mode files or count keeps the answer short), and code_nav answers who uses, calls or implements a symbol in one call (op references, callers, callees, implementations or inspect, with path, line and symbol). Read only the lines you need to confirm or quote.';
+export const CODE_QUESTIONS = 'Answer questions about this code with the volt MCP server\'s code intelligence instead of reading file after file: find_symbol says where a name is declared, instant_grep is an indexed rg (output_mode files or count keeps the answer short), and code_nav answers who uses, calls or implements a symbol in one call (op references, callers, callees, implementations or inspect, with path, line and symbol), what changing it or a file reaches and the tests to run (op impact), one symbol\'s source (op body), and code by shape across lines (op structural, e.g. setTimeout($F, $MS)). Read only the lines you need to confirm or quote.';
 
 /** With {@link CODE_QUESTIONS} or an IDE hint outside the code lanes, which get the IDE guide's own note. */
 export const LOAD_DEFERRED = 'If your client lists the volt tools as deferred, load the ones named here by name first (e.g. ToolSearch "select:mcp__volt__code_nav,mcp__volt__tests").';
@@ -382,9 +402,12 @@ const SCRATCH_DRAW_TOOL_NAME = 'scratch_draw';
 
 /**
  * Tool descriptions say what the visual tools do; this says when to reach for them unasked. Not
- * sent in the fast lane (small edits) or when the agent cannot reach the volt MCP server.
+ * sent in the fast lane (small edits) or when the agent cannot reach the volt MCP server. 372 tokens
+ * until 2026-11-14 (Opus 5.5 count), 291 until 2026-11-15, now 236: the same tools, cases and rules,
+ * fewer words; the fence fallback went (the note is only sent when the tools are reachable, and the
+ * volt MCP instructions say it for Claude Code chats).
  */
-export const VISUAL_REPLIES = `When a visual helps explain the answer, render it proactively: call ${RENDER_CHART_TOOL_NAME} from the volt MCP server for numbers over time, comparisons, distributions, flows or hierarchies, including repo and usage analyses; use ${RENDER_HTML_TOOL_NAME} for diagrams, relationships, processes and custom layouts. When a hand-drawn sketch would read better than a page (a comparison table or scorecard with takeaways, an architecture picture, a flow), draw it with ${SCRATCH_DRAW_TOOL_NAME} instead (\`page\`, \`diagram\`, \`mermaid\`, or your own \`elements\` for anything else: an illustrated explainer, a timeline, a mind map, a hand-drawn chart; be inventive): it shows in the chat as a picture the user can open on their Scratch board. Choose the chart type, variants and style controls to suit the data without asking the user to choose. Use observed data, or clearly label illustrative data. If your provider does not expose the visual tools, a fenced volt-chart block containing the same JSON chart spec renders natively in Volt; use a mermaid fence for diagrams. Render before your final text, then do not restate what it shows. Skip it for short or trivial answers.`;
+export const VISUAL_REPLIES = `When a visual helps explain the answer, render it unasked: ${RENDER_CHART_TOOL_NAME} (volt MCP server) for numbers over time, comparisons, distributions, flows or hierarchies, repo and usage analyses included; ${RENDER_HTML_TOOL_NAME} for diagrams, relationships, processes and custom layouts; ${SCRATCH_DRAW_TOOL_NAME} when a hand-drawn sketch reads better (a comparison table or scorecard with takeaways, an architecture picture, a flow, a timeline, a mind map: \`page\`, \`diagram\`, \`mermaid\` or your own \`elements\`), shown in the chat and on the user's Scratch board. Pick the type and style yourself; use observed data or label it illustrative. Render before your final text, do not restate it, and skip it for short or trivial answers.`;
 
 /**
  * Only when the request asks for them: agents otherwise describe five sidebars in prose, or take

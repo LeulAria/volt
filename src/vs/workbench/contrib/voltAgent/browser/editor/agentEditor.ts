@@ -6,12 +6,12 @@
 import '../media/agentEditor.css';
 import '../media/agentComposerInput.css';
 import { findLast, findLastIdx } from '../../../../../base/common/arraysFind.js';
-import { $, addDisposableListener, append, Dimension, DragAndDropObserver, getWindow, isHTMLElement, isSVGElement, runAtThisOrScheduleAtNextAnimationFrame, scheduleAtNextAnimationFrame } from '../../../../../base/browser/dom.js';
+import { $, addDisposableListener, append, Dimension, DragAndDropObserver, getWindow, isHTMLElement, isSVGElement, runAtThisOrScheduleAtNextAnimationFrame, scheduleAtNextAnimationFrame, scheduleAtNextAnimationFrameLate } from '../../../../../base/browser/dom.js';
 import { isWeb } from '../../../../../base/common/platform.js';
 import type { IMouseWheelEvent } from '../../../../../base/browser/mouseEvent.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { AnchorAlignment, AnchorPosition } from '../../../../../base/browser/ui/contextview/contextview.js';
-import { CancellationToken } from '../../../../../base/common/cancellation.js';
+import { CancellationToken, CancellationTokenSource } from '../../../../../base/common/cancellation.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import type { ISandboxDenial } from '../../../../../platform/voltSandbox/common/sandboxDenials.js';
 import { IVoltSandboxSettings, sandboxWorkspaceRoots, withAllowedDomain, withWritableRoot } from '../../../../../platform/voltSandbox/common/sandboxPolicy.js';
@@ -22,7 +22,7 @@ import { isSandboxRefusedMessage, sandboxRefusedReason } from '../../../../servi
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { Emitter, Event } from '../../../../../base/common/event.js';
 import { KeyCode } from '../../../../../base/common/keyCodes.js';
-import { disposableTimeout, raceTimeout, RunOnceScheduler } from '../../../../../base/common/async.js';
+import { disposableTimeout, raceTimeout, RunOnceScheduler, timeout } from '../../../../../base/common/async.js';
 import { DisposableMap, DisposableStore, IDisposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { basename, dirname, isAbsolute } from '../../../../../base/common/path.js';
 import { isEqual, joinPath } from '../../../../../base/common/resources.js';
@@ -42,10 +42,14 @@ import { IAgentChatForkService } from '../orchestration/agentChatFork.js';
 import { buildTranscriptRows, hasSignInNotice, ITranscriptSteer, TranscriptRow, withoutFailureNotice } from '../chrome/agentTranscript.js';
 import { fallbackSubagentView, ITranscriptHost, LiveTranscript, renderTranscript, tickElapsed } from '../chrome/agentTranscriptView.js';
 import { mainWindow } from '../../../../../base/browser/window.js';
+import { mark } from '../../../../../base/common/performance.js';
+import { Range } from '../../../../../editor/common/core/range.js';
+import { isWindowSnapshotShown, readSnapshotInput, removeWindowSnapshot } from '../../../../../platform/voltWindowSnapshot/browser/windowSnapshotPaint.js';
 import { CodeEditorWidget } from '../../../../../editor/browser/widget/codeEditor/codeEditorWidget.js';
 import { DropIntoEditorController } from '../../../../../editor/contrib/dropOrPasteInto/browser/dropIntoEditorController.js';
 import { InlineCompletionsController } from '../../../../../editor/contrib/inlineCompletions/browser/controller/inlineCompletionsController.js';
 import { IComposerPredictionContext, registerComposerContext } from '../../../../services/voltRuntime/common/prediction/composerContext.js';
+import { IVoltPredictionService } from '../../../../services/voltRuntime/common/prediction.js';
 import { EDITOR_FONT_DEFAULTS, IEditorOptions as ICodeEditorOptions } from '../../../../../editor/common/config/editorOptions.js';
 import { ITextModel } from '../../../../../editor/common/model.js';
 import { ILanguageService } from '../../../../../editor/common/languages/language.js';
@@ -62,6 +66,7 @@ import { IEditorOptions } from '../../../../../platform/editor/common/editor.js'
 import { IClipboardService } from '../../../../../platform/clipboard/common/clipboardService.js';
 import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
 import { CommandsRegistry, ICommandService } from '../../../../../platform/commands/common/commands.js';
+import { IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
 import { WORKSPACE_SNAPSHOT_COMMAND_ID } from '../../../../services/voltRuntime/common/harness/workspaceContext.js';
 import { IDialogService, IFileDialogService } from '../../../../../platform/dialogs/common/dialogs.js';
 import { IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
@@ -79,7 +84,7 @@ import { isLiveTaskState } from '../../../../services/voltRuntime/common/orchest
 import { readableModelLabel } from '../../../../services/voltRuntime/common/models/modelMeta.js';
 import { IAgentOrchestratorService, IOrchPrompt, IOrchQueueItem, IOrchSubmitResult, OrchDelivery, OrchEvent } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
 import { AgentQueueOverlay } from '../../common/agentQueueOverlay.js';
-import { IAgentPromptHostOptions, stashTurnDisplay } from '../orchestration/agentTurnHost.js';
+import { IAgentPromptHostOptions, IAgentThreadSourceHost, stashTurnDisplay } from '../orchestration/agentTurnHost.js';
 import { peekTurnDisplay } from '../orchestration/agentTurnDisplays.js';
 import { IAgentSubagentChatService } from '../orchestration/agentSubagentChats.js';
 import { AgentHistoryCodec, resolveActivityImage } from '../history/agentHistoryCodec.js';
@@ -87,7 +92,7 @@ import { agentRow, dockModel, formatElapsed as formatOrchElapsed, isMultitaskTas
 import { orchTasksOf } from '../../../../services/voltRuntime/common/orchestration/orchestratorQueries.js';
 import { jobWakeEnd } from '../../../../services/voltRuntime/common/jobs/jobWatch.js';
 import { harnessSubagentChatId, harnessTaskOfChat, isHarnessSubagentChatId } from '../../../../services/voltRuntime/common/orchestration/harnessSubagents.js';
-import { AgentPendingWorkRow, createReportStackIcon, isLiveSubagentState, isResumableSubagent, isRetryableSubagentState, ISubagentView, renderCursorSubagentRow, resumeSubagentTask, retryHarnessSubagent, subagentCounts, subagentCountsLabel, subagentStateIcon, subagentView } from '../chrome/agentSubagents.js';
+import { createReportStackIcon, isLiveSubagentState, isResumableSubagent, isRetryableSubagentState, ISubagentCounts, ISubagentView, renderCursorSubagentRow, resumeSubagentTask, retryHarnessSubagent, subagentCounts, subagentCountsLabel, subagentStateIcon, subagentView } from '../chrome/agentSubagents.js';
 import type { IVoltSendRequest } from '../../../../services/voltRuntime/common/session.js';
 import { type IAgentQuestionResponse, questionResponseText } from '../../../../services/voltRuntime/common/questions.js';
 import { AgentSessionStatus, IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
@@ -97,7 +102,7 @@ import { parseWorktreeList } from '../../../../services/voltRuntime/common/orche
 import { showAgentMoveMenu } from '../orchestration/agentMoveMenu.js';
 import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { IVoltProject, IVoltProjectsService, VoltProjectCommands } from '../../../voltProjects/common/projects.js';
-import { createAccessIcon } from '../chrome/accessIcons.js';
+import { createAccessIcon, createVoltGuardIcon } from '../chrome/accessIcons.js';
 import { AgentAccessPicker } from '../context/agentAccessPicker.js';
 import { AgentTerminalChips } from '../terminals/agentTerminalChips.js';
 import { AgentWatchedTaskCard } from '../terminals/agentWatchedTaskCard.js';
@@ -133,6 +138,8 @@ import { searchFilesAndFolders } from '../../../search/browser/searchFilesAndFol
 import { AGENT_EDITOR_LINE_NUMBERS_SETTING, AgentEditorInput, NEW_AGENT_COMMAND_ID, OPEN_AGENT_COMMAND_ID, OPEN_AGENT_SIDE_PANEL_COMMAND_ID } from './agentEditorInput.js';
 import { OPEN_CONNECTED_AGENTS_COMMAND_ID } from '../orchestration/agentExternalCaller.js';
 import { createAgentTitleActionViewItem } from './agentTitleActions.js';
+import { hasUserInput, watchForUserInput } from './agentUserInput.js';
+import { intentWantsPrewarm, openPrewarmDelay, PREWARM_INTENT_GAP_MS, PREWARM_ON_OPEN_MS } from './agentPrewarmIntent.js';
 import { IAction } from '../../../../../base/common/actions.js';
 import { IActionViewItem } from '../../../../../base/browser/ui/actionbar/actionbar.js';
 import { IBaseActionViewItemOptions } from '../../../../../base/browser/ui/actionbar/actionViewItems.js';
@@ -146,20 +153,27 @@ import { nativeScrollerTakesWheel, prefersReducedMotion, ThreadFollow } from './
 import { openAgentPanel } from '../workspace/agentPanels.js';
 import { AgentComposerChips, shouldOfferScrollToBottom } from '../composer/agentComposerChips.js';
 import { AgentPendingChanges, MINI_FILE_DIFF_VIEWER_ENABLED } from '../composer/agentPendingChanges.js';
-import { FRESH_TEXT_CLASS, FreshTextTracker, settleFreshText } from '../chrome/agentFreshText.js';
+import { FRESH_TEXT_CLASS, FRESH_TEXT_STEP_MS, FreshTextTracker, settleFreshText } from '../chrome/agentFreshText.js';
+import { stepAnimationsLate } from '../chrome/agentLateAnimations.js';
 import { reconcileChildren, TranscriptReuse } from '../chrome/agentTranscriptReuse.js';
 import { IAgentPendingFile } from '../review/agentEditsService.js';
+import { AgentCaretRest } from '../composer/agentCaretRest.js';
 import { AgentComposerLists } from '../composer/agentComposerLists.js';
 import { renderInlineMarkdown } from '../composer/agentInlineMarkdown.js';
 import { fillBrandLink, splitTextLinks } from '../blocks/agentLinkLogos.js';
 import { AgentPromptHistoryNavigator, IAgentPromptHistoryEntry, readStoredPrompts, rememberPrompt } from '../composer/agentPromptHistory.js';
 import { AGENT_PROMPT_HISTORY_SETTING } from '../../common/agentComposerSettings.js';
+import { AGENT_READ_ALOUD_SPEED_SETTING, AGENT_READ_ALOUD_VOICE_SETTING, clampReadAloudSpeed, speakableMarkdown } from '../../common/agentReadAloud.js';
+import { agentReadAloud, canReadAloud, readAloudSource, readAloudVoices } from '../chat/agentReadAloud.js';
+import { IVoltLocalVoiceService } from '../../../../../platform/voltLocalVoice/common/voltLocalVoice.js';
 import { AGENT_TOOL_DENSITY_SETTING, readToolDensity } from '../../common/agentAppearanceSettings.js';
 import { AgentComposerQueue, IAgentComposerQueueState, IAgentQueueEditContent, IAgentQueueEditSurface, IAgentQueueHost, queueRowActions, QueuePause } from '../composer/agentComposerQueue.js';
 import { AgentTasksCard } from '../composer/agentTasksCard.js';
 import { AgentJobWaitRows } from '../jobs/agentJobWaitRows.js';
 import { AgentQuestionTray } from '../composer/agentQuestionTray.js';
 import { AgentComposerTraySlot } from '../composer/agentComposerTraySlot.js';
+import { AgentThreadCards } from '../chrome/agentThreadCards.js';
+import { OPEN_VOICE_CALL_TRANSCRIPT_COMMAND_ID, START_VOICE_CHAT_COMMAND_ID, VOICE_CHAT_ENABLED_SETTING, VOICE_CHAT_FEATURE_ID, VoiceChatActiveContext } from '../../../voltVoiceChat/common/voltVoiceChat.js';
 import { COMMIT_REVIEW_FEATURE_ID, ICommitReviewModule } from '../../../voltCommitReview/common/voltCommitReview.js';
 import { IVoltFeatureModule, IVoltFeatureModuleService } from '../../../voltCustomize/browser/voltFeatureModules.js';
 import { AgentWorktreeSetupCard } from '../composer/agentWorktreeSetupCard.js';
@@ -179,11 +193,13 @@ import { AgentLandingChrome } from '../home/agentLandingChrome.js';
 import { AgentLandingRecents } from '../home/agentLandingRecents.js';
 import { IAgentThreadLifecycleService, needsBringBack } from '../home/agentThreadLifecycle.js';
 import { AgentThreadSelectionActions } from './agentThreadSelectionActions.js';
-import { composerDraftShape } from './agentComposerDraft.js';
+import { clipForPrediction, clipPiecesForPrediction, composerDraftShape, lastLines } from './agentComposerDraft.js';
 import { ICitationSource, ICitationTarget, registerCitationTarget, revealCitation, revealCitationInChats } from './agentCitationSource.js';
 import { citationLabel, IAgentCitation } from '../composer/agentCitation.js';
 import { formatAgentSwitch, takeAgentSwitchStart } from './agentSwitchTiming.js';
+import { readFirstScreen } from './agentFirstScreen.js';
 import { setShownAgentChat, shownAgentChat } from './agentShownChat.js';
+import { clearAgentChatSending, markAgentChatSending } from './agentSendingChats.js';
 import { deferredHeadStart, keepExchangeHeights } from './agentThreadWindow.js';
 import { AgentTurnNav, IAgentTurnNavTurn, turnNavPreview } from './agentTurnNav.js';
 import { IAgentSessionChangesService } from '../review/agentSessionChangesService.js';
@@ -197,7 +213,8 @@ import { ILabelService } from '../../../../../platform/label/common/label.js';
 import { AgentFindWidget, CONTEXT_IN_AGENT_INPUT, IAgentFindHost } from './agentFindWidget.js';
 import { IAgentTurnReveal, onDidRequestAgentTurnReveal, takeAgentTurnReveal } from '../search/agentTurnReveal.js';
 import { AgentThreadView } from './agentThreadView.js';
-import { AgentTooltip, formatAgentTooltipShortcut, setAgentTooltip, setIconButtonTooltip } from '../chrome/agentTooltip.js';
+import { InputFirstGate, STREAM_FRAME_RESERVE_MS, TextFrameClock } from './agentInputFirst.js';
+import { AgentTooltip, setAgentTooltip, setIconButtonTooltip } from '../chrome/agentTooltip.js';
 import { renderHandoffDivider } from '../chrome/agentHandoffDivider.js';
 import { OPEN_PULL_REQUEST_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
 import { NEW_AUTOMATION_COMMAND_ID, OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.js';
@@ -282,6 +299,29 @@ function createStopIcon(): HTMLElement {
 	return el;
 }
 
+/** The "Start voice chat" glyph: six rounded bars on a 24px box, tallest third from the left. */
+function createWaveformIcon(): HTMLElement {
+	const el = $('span.volt-agent-svg-icon.waveform');
+	const svg = el.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'svg');
+	svg.setAttribute('viewBox', '0 0 24 24');
+	svg.setAttribute('width', '16');
+	svg.setAttribute('height', '16');
+	svg.setAttribute('aria-hidden', 'true');
+	svg.setAttribute('fill', 'none');
+	for (const d of ['M2 10v3', 'M6 6v11', 'M10 3v18', 'M14 8v7', 'M18 5v13', 'M22 10v3']) {
+		const path = el.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'path');
+		path.setAttribute('d', d);
+		path.setAttribute('stroke', 'currentColor');
+		// 1.8 on the 24px box draws 1.2px at 16px, the weight of the mic and send icons.
+		path.setAttribute('stroke-width', '1.8');
+		path.setAttribute('stroke-linecap', 'round');
+		path.setAttribute('stroke-linejoin', 'round');
+		svg.appendChild(path);
+	}
+	el.appendChild(svg);
+	return el;
+}
+
 function createSendIcon(): HTMLElement {
 	const el = $('span.volt-agent-svg-icon.send');
 	const svg = el.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -349,9 +389,17 @@ const HEAD_JUMP_FRAME_MS = 32;
 const STASHED_DRAWN_EXCHANGES = 12;
 /** Shows the pane even if the first chat's history never finishes loading. */
 const RESTORE_REVEAL_TIMEOUT_MS = 1500;
-/** An "ago" label older than this reads in hours or days, so the clock redoes it only every {@link AGO_OLD_SWEEP_TICKS} ticks. */
+/**
+ * The waits before the shown chat's history is read again after a read failed (the agent server dropped the
+ * connection or was restarting): about half a minute in all, while the chat stays on screen.
+ */
+const HISTORY_RETRY_DELAYS_MS: readonly number[] = [1000, 2000, 4000, 8000, 15_000];
+/** An "ago" label older than this reads in hours or days, so the clock redoes it only every {@link AGO_OLD_SWEEP_MS}. */
 const AGO_OLD_MS = 60 * 60_000;
-const AGO_OLD_SWEEP_TICKS = 60;
+const AGO_OLD_SWEEP_MS = 60_000;
+/** The chat clock's pace while something on screen changes by the second (live counters), and otherwise ("ago" labels, in minutes). */
+const CLOCK_FAST_MS = 1_000;
+const CLOCK_SLOW_MS = 10_000;
 /** How long the background picture's fade on a new chat's first send may run (420ms in agentChatBackground.css). */
 const CHAT_BACKDROP_FADE_MS = 600;
 
@@ -457,14 +505,6 @@ function createForkIcon(): HTMLElement {
 	);
 }
 
-/** The sandbox card's guard: a shield crossed by a bar. */
-function createSandboxGuardIcon(): HTMLElement {
-	return createStrokeIcon('sandbox-guard', [
-		'M11.65 2.88a1 1 0 0 1 .7 0l6.5 2.4a1 1 0 0 1 .65.94v5.28c0 4.75-3.25 8.25-7.5 9.75c-4.25-1.5-7.5-5-7.5-9.75V6.22a1 1 0 0 1 .65-.94Z',
-		'm7.45 12.09l9.35-4.28q.45-.21.45.29v2q0 .5-.45.71l-8.6 3.93q-.45.21-.59-.27l-.47-1.69q-.14-.48.31-.69m2.05 4.96l7.7-3.6',
-	], '1');
-}
-
 function createStrokeIcon(extraClass: string, paths: readonly string[], strokeWidth = '1.5'): HTMLElement {
 	const el = $(`span.volt-agent-svg-icon.${extraClass}`);
 	const svg = el.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -511,7 +551,7 @@ export interface IAgentUserMessage {
 	/** Sent by a scheduled task, not typed now: drawn with a "Scheduled" divider above it. */
 	scheduled?: { id: string; title: string; webhook?: boolean };
 	/** Written by another chat's agent (a message, the task it launched, or a fork's first prompt): drawn with a "From" pill that opens that chat. */
-	fromThread?: { id: string; title: string; kind: 'message' | 'launch' | 'fork' | 'merge' | 'continue'; external?: boolean };
+	fromThread?: { id: string; title: string; kind: 'message' | 'launch' | 'fork' | 'merge' | 'continue' | 'voice'; external?: boolean };
 }
 
 /** A `context.handoff` as the transcript keeps it: the divider's numbers and the text that was sent. */
@@ -665,15 +705,16 @@ const CHECKPOINT_RESTORE_COMMAND = 'voltAgent.checkpoint.restore';
 const CHECKPOINT_HAS_CHANGES_COMMAND = 'voltAgent.checkpoint.hasChangesSince';
 const CHECKPOINT_REVERT_PREVIEW_COMMAND = 'voltAgent.checkpoint.revertPreview';
 
-/**
- * A chat that stays open this long gets its agent started, so the first send skips the cold start.
- * Clicking through chats and projects faster than this starts (and stops) no agent process.
- */
-const PREWARM_ON_OPEN_MS = 300;
 /** A model picked in the composer gets its agent started this soon (stepping through models starts none). */
 const PREWARM_ON_MODEL_MS = 100;
 /** Typing asks the runtime for a warm agent at most this often (it may have been taken or stopped since). */
 const PREWARM_ON_TYPE_MS = 5000;
+/**
+ * The chat a window restores at launch warms its agent, so a message sent right away gets its first word
+ * as fast as in any warm chat; nobody has picked that chat yet, so the agent stops again if no keystroke
+ * comes within this long (the composer's first keystroke keeps it).
+ */
+const UNTOUCHED_WARM_TTL_MS = 30_000;
 
 export type IAgentMessage = IAgentUserMessage | IAgentAssistantMessage;
 
@@ -693,13 +734,18 @@ const SCROLL_SYNC_PRIORITY = -1000;
 
 /** While a reply streams the context meter is redrawn at most this often; the turn's end redraws it at once. */
 const CONTEXT_USAGE_STREAM_MS = 1_000;
+/** How often typing recounts the draft in the context meter. */
+const DRAFT_USAGE_MS = 150;
 
 /** How long the composer's ghost text reuses the prompts it read; a send refreshes them at once. */
 const PREDICTION_PROMPTS_TTL_MS = 10_000;
 
-function clipForPrediction(text: string, max: number): string {
-	const flat = text.replace(/\s+/g, ' ').trim();
-	return flat.length <= max ? flat : `${flat.slice(0, max)}...`;
+function* predictionTextPieces(segments: readonly AgentSegment[]): Iterable<string> {
+	for (const segment of segments) {
+		if (segment.kind === 'text') {
+			yield segment.text;
+		}
+	}
 }
 
 /**
@@ -722,7 +768,7 @@ function predictionActivity(segments: readonly AgentSegment[]): string[] {
 		const block = segment.block;
 		if (block.type === 'terminal') {
 			const status = block.exitCode === undefined ? (block.status === 'streaming' ? ' (running)' : '') : ` (exit ${block.exitCode})`;
-			const tail = block.exitCode ? `: ${clipForPrediction(block.output.trimEnd().split('\n').slice(-2).join(' '), 160)}` : '';
+			const tail = block.exitCode ? `: ${clipForPrediction(lastLines(block.output, 2), 160)}` : '';
 			out.push(`$ ${clipForPrediction(block.command, 100)}${status}${tail}`);
 		} else if (block.type === 'tool' && block.status === 'streaming') {
 			out.push(`Running ${clipForPrediction(block.title || block.name, 80)}`);
@@ -795,15 +841,30 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 
 	static readonly ID = AgentEditorInput.EditorID;
 
+	/** The chat the user last worked in (focus or a click in it). Add to Chat from outside a chat prefers it. */
+	private static lastUsedSession: string | undefined;
+
+	static get lastUsedSessionId(): string | undefined {
+		return AgentEditor.lastUsedSession;
+	}
+
 	private container!: HTMLElement;
 	private editorMainEl!: HTMLElement;
 	private threadView!: AgentThreadView;
 	private visualParking!: HTMLElement;
 	private turnNav!: AgentTurnNav;
 	private jobWaitRows!: AgentJobWaitRows;
-	private pendingWorkRow!: AgentPendingWorkRow;
 	private threadEl!: HTMLElement;
 	private threadInner!: HTMLElement;
+	/** "3 subagents running" at the end of the transcript while this chat's own turn is over (see syncAgentsTail). */
+	private agentsTail: HTMLElement | undefined;
+	private liveAgentCounts: ISubagentCounts | undefined;
+	/** The predicted next message shown in the empty composer, and the chat it was predicted for. */
+	private nextPrompt: { readonly text: string; readonly session: string } | undefined;
+	private nextPromptEl: HTMLElement | undefined;
+	private readonly nextPromptRun = this._register(new MutableDisposable());
+	/** Whether the last streaming check saw a reply streaming: its end asks for the next message. */
+	private sawStreaming = false;
 	/** The latest prompt's turn, whose Stop shows while its run streams. */
 	private latestUserTurn: HTMLElement | undefined;
 	private threadScroll!: DomScrollableElement;
@@ -828,6 +889,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	private sendButton!: HTMLButtonElement;
 	/** Turns shown on send, watched until the turn host adopts them (see `showPendingTurn`). */
 	private readonly pendingTurnWatches = this._register(new DisposableMap<string, DisposableStore>());
+	private readonly sendingWatches = this._register(new DisposableMap<string, DisposableStore>());
 	/** Pending turns the user stopped before the orchestrator took them: stopped once it does. */
 	private readonly stoppedPendingTurns = new Set<string>();
 
@@ -842,14 +904,34 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	/** The agent's to-dos, above the chips like the Context Usage card. */
 	private tasksCard: AgentTasksCard | undefined;
 	private questionTray!: AgentQuestionTray;
+	/**
+	 * Per open question: the composer already held a draft when it first showed. That draft is the
+	 * user's next message, so answering leaves it in place instead of sending it as the answer's note.
+	 */
+	private readonly questionFoundDraft = new Map<string, boolean>();
 	/** The commits the agent proposed (propose_commits), docked above the composer while the user reviews them. */
 	/** The commit review's card and chip, while its module (volt.commit-review) is loaded. */
 	private commitReviewSlot: AgentComposerTraySlot | undefined;
+	/** The voice call's bar above the composer, filled by the voice chat module during a call. */
+	private voiceChatSlot: AgentComposerTraySlot | undefined;
+	/** Feature cards in the thread (a voice call's). */
+	private threadCards: AgentThreadCards | undefined;
+	/** Plugin views the user placed above the composer (voltPluginUi.contribution.ts fills it). */
+	private pluginViewsSlot: AgentComposerTraySlot | undefined;
 	private composerChips!: AgentComposerChips;
 	private pendingChanges!: AgentPendingChanges;
-	private readonly freshText = new FreshTextTracker();
+	// The fade's colour steps of every span share the document timeline's clock (see alignedFadeDelay),
+	// and this editor steps them (scheduleFadeFrame): the spans' animations do not run on their own.
+	private readonly freshText = new FreshTextTracker(document => {
+		const time = document.timeline?.currentTime;
+		return typeof time === 'number' ? time : undefined;
+	}, () => this.scheduleFadeFrame());
+	/** The next frame that steps the fades of streamed text. */
+	private fadeFrame: IDisposable | undefined;
 	private readonly suggestListeners = this._register(new DisposableStore());
-	private sendKind: 'mic' | 'send' = 'mic';
+	private sendKind: 'mic' | 'send' | 'voice' = 'mic';
+	/** Who wrote the prompt `submitPrompt` is sending (a voice call), for the pill above it. */
+	private nextPromptSource: IAgentThreadSourceHost['fromThread'] | undefined;
 	private submitting = false;
 	/** A multi-model send is being started (cost check, worktrees). */
 	private startingRunGroup = false;
@@ -909,6 +991,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	private followedHandoffAt: number | undefined;
 	/** The follow-up draft (and composer width) whose text last wrapped out of the one-line pill. */
 	private wrappedPillDraft: { value: string; width: number } | undefined;
+	/** The draft is taller than the composer lets it grow: only then does its scrollbar show. */
+	private inputOverflows = false;
 	/** The chat and the stored model last followed by the composer. */
 	private followedThreadModel: string | undefined;
 	private displayCodec: AgentHistoryCodec | undefined;
@@ -923,14 +1007,22 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	/** Arrow Up/Down through earlier prompts. */
 	private readonly promptHistory = new AgentPromptHistoryNavigator();
 	private prewarmTimer: IDisposable | undefined;
-	/** When this editor last asked the runtime for a warm agent (see PREWARM_ON_TYPE_MS). */
+	/** When this editor last asked the runtime for a warm agent (see PREWARM_ON_TYPE_MS); 0 after a short-lived warm. */
 	private prewarmedAt = 0;
+	/** When a sign of intent short of a press or key (the pointer on the composer, the window to the front) last warmed the agent. */
+	private intentWarmedAt = 0;
+	/** When the pointer or the wheel in the chat last kept its live agent (see keepAgentForReader). */
+	private readerKeptAt = 0;
+	/** When the last chat this editor showed was opened by a click (see openPrewarmDelay). */
+	private lastClickedOpenAt: number | undefined;
 	/** An edited prompt is waiting on the "Revert files to this message?" dialog. */
 	private committingEdit = false;
 	private readonly _onDidChangeQueue = this._register(new Emitter<void>());
 	readonly onDidChangeQueue: Event<void> = this._onDidChangeQueue.event;
 
 	private inputEditor: ICodeEditor | undefined;
+	/** Holds the composer's caret still once it has been left alone a while (see AgentCaretRest). */
+	private caretRest: AgentCaretRest | undefined;
 	private inputModel: ITextModel | undefined;
 	private mentionController: AgentMentionController | undefined;
 	private composerLists: AgentComposerLists | undefined;
@@ -950,6 +1042,17 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	private eventDisposable: IDisposable | undefined;
 	/** A redraw waiting for the next animation frame. */
 	private renderHandle: IDisposable | undefined;
+	/** A streamed redraw in the frame of a composer key waits one frame (see InputFirstGate). */
+	private readonly inputFirst = this._register(new InputFirstGate((callback, priority) => scheduleAtNextAnimationFrame(getWindow(this.container), callback, priority)));
+	/** A streamed redraw waits for a frame the fade paints text in anyway (see TextFrameClock). */
+	private readonly textFrames = this._register(new TextFrameClock(
+		callback => scheduleAtNextAnimationFrame(getWindow(this.container), callback),
+		() => {
+			const time = this.container.ownerDocument.timeline?.currentTime;
+			return typeof time === 'number' ? time : undefined;
+		},
+		FRESH_TEXT_STEP_MS,
+	));
 	/** The pane width at the last layout; a prompt's clamp is measured once per width. */
 	private layoutWidth = 0;
 	private readonly promptClamps = new WeakMap<IAgentUserMessage, { readonly width: number; readonly text: string; readonly multiline: boolean; readonly clamped: boolean }>();
@@ -1045,7 +1148,9 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	/** setInput is focusing the composer of the chat it shows: not a sign a message is coming. */
 	private focusingForSwitch = false;
 	/** How the last shown chat's thread came back, for the switch timing line. */
-	private threadRestore: 'stashed' | 'stale tail' | 'tail first' | 'full' = 'full';
+	private threadRestore: 'stashed' | 'stale tail' | 'tail first' | 'full' | 'first screen' = 'full';
+	/** The load of the chat shown from its first screen, until its transcript replaced it (sends wait for it). */
+	private firstScreenLoad: Promise<void> | undefined;
 	private readonly headScrollDraw = this._register(new MutableDisposable());
 	/** The messages drawn above the live exchange, so a new turn can tell they are unchanged and keep their DOM. */
 	private settledMessages: readonly IAgentMessage[] = [];
@@ -1055,9 +1160,11 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	private mentionPreview: MentionCodePreview | undefined;
 	/** The card beside a `/skill` token in a sent message; made on first hover. */
 	private skillHoverCard: AgentSkillHoverCard | undefined;
-	private clockTimer: IDisposable | undefined;
-	/** Ticks of the one-second clock, so old "ago" labels are redone only every minute. */
-	private metaTicks = 0;
+	private readonly clockTimer = this._register(new MutableDisposable());
+	/** The clock ticks every second (else every {@link CLOCK_SLOW_MS}). */
+	private clockFast = false;
+	/** When "ago" labels over an hour old were last redone (once a minute). */
+	private agoOldSweptAt = 0;
 	private statusRotateTimer: IDisposable | undefined;
 	private readonly statusMotion = new Map<string, { text: string; from?: string; started?: number }>();
 	/** Replies that streamed in this editor: their "Worked for" fold starts open, as Cursor's does right after a run. */
@@ -1120,6 +1227,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		@IAgentOrchestratorService private readonly orchestrator: IAgentOrchestratorService,
 		@IAgentChatForkService private readonly forkService: IAgentChatForkService,
 		@INotificationService private readonly notificationService: INotificationService,
+		@IVoltLocalVoiceService private readonly localVoices: IVoltLocalVoiceService,
 		@IAgentWorktreeSetupService private readonly worktreeSetup: IAgentWorktreeSetupService,
 		@IEditorService private readonly editorService: IEditorService,
 		@IEditorGroupsService private readonly editorGroupsService: IEditorGroupsService,
@@ -1175,12 +1283,21 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 
 	protected override createEditor(parent: HTMLElement): void {
 		parent.classList.add('volt-agent-editor-instance');
+		watchForUserInput(getWindow(parent));
+		// The window coming to the front is the user coming back to the chat on screen: a short-lived warm.
+		this._register(addDisposableListener(getWindow(parent), 'focus', () => this.prewarmOnIntent()));
 		this.container = append(parent, $('.volt-agent-editor'));
+		// The pointer moving or the wheel turning in the chat is the user reading it: its live agent stays for the follow-up.
+		this._register(addDisposableListener(this.container, 'pointermove', () => this.keepAgentForReader(), { passive: true }));
+		this._register(addDisposableListener(this.container, 'wheel', () => this.keepAgentForReader(), { passive: true }));
 		this.container.dataset.mode = normalizeVoltMode(this.currentMode);
 		// Until the first chat's history is read the thread is empty, which lays out the
 		// new-chat landing for a few frames before the conversation replaces it.
 		this.container.classList.add('restoring');
 		this._register(disposableTimeout(() => this.container.classList.remove('restoring'), RESTORE_REVEAL_TIMEOUT_MS));
+		const markUsed = () => AgentEditor.lastUsedSession = this.sessionKey;
+		this._register(addDisposableListener(parent, 'focusin', markUsed));
+		this._register(addDisposableListener(parent, 'pointerdown', markUsed, true));
 		this._register(new DragAndDropObserver(parent, {
 			onDragEnter: e => {
 				this.blockWorkbenchFileDrop(e);
@@ -1215,7 +1332,10 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}
 		this.threadEl = this.threadView.element;
 		this.threadInner = this.threadView.inner;
+		this.threadCards = this._register(this.instantiationService.createInstance(AgentThreadCards, () => this.threadInner, () => this.messages, () => this.scheduleScrollSync()));
 		this._register(settleFreshText(this.threadInner));
+		// The status line's shimmer (and the to-do card's) is stepped from late frames too.
+		this._register(stepAnimationsLate(getWindow(this.container)));
 		// Live agent pages wait here (still loaded) while the thread is redrawn around them.
 		this.visualParking = append(this.threadEl, $('.volt-agent-visual-parking'));
 		// `has-turns` stands in for `.volt-agent-editor:has(.volt-agent-turn)`: a :has() on the chat restyles
@@ -1232,8 +1352,6 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.turnNav = this._register(new AgentTurnNav(this.threadView));
 		// Jobs the idle agent left running, under its last reply.
 		this.jobWaitRows = this._register(this.instantiationService.createInstance(AgentJobWaitRows, this.threadInner, () => this.scheduleScrollSync(this.stickToBottom)));
-		// "Waiting for 3 subagents" under the idle agent's last reply, above those jobs.
-		this.pendingWorkRow = this._register(new AgentPendingWorkRow(this.threadInner, () => this.scheduleScrollSync(this.stickToBottom)));
 		this.turnNav.setUndrawn({ count: () => this.headUsers, draw: () => this.flushDeferredHead(), drawInFrames: done => this.drawHeadInFrames(done) });
 		this._register(new AgentThreadSelectionActions(this.threadEl, {
 			isVisible: () => this.isVisible(),
@@ -1441,6 +1559,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		// The commit review is opened and closed by its module (desktop only, like pull requests), which
 		// fills this slot while it is loaded; shrunk, it is a chip in the row above the composer.
 		this.commitReviewSlot = this._register(this.instantiationService.createInstance(AgentComposerTraySlot, COMMIT_REVIEW_FEATURE_ID, () => this.layoutInputEditor()));
+		this.voiceChatSlot = this._register(this.instantiationService.createInstance(AgentComposerTraySlot, VOICE_CHAT_FEATURE_ID, () => this.layoutInputEditor()));
+		this.pluginViewsSlot = this._register(this.instantiationService.createInstance(AgentComposerTraySlot, 'volt.pluginViews', () => this.layoutInputEditor()));
 		this.composerChips = this._register(this.instantiationService.createInstance(AgentComposerChips, {
 			commitReview: this.commitReviewSlot.chip,
 			agentRun: { element: subagentChip, get visible() { return !subagentChip.classList.contains('hidden'); }, onDidChange: this.onDidChangeSubagentChip.event },
@@ -1493,6 +1613,9 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}));
 		append(this.composerEl, this.questionTray.element);
 		this.commitReviewSlot?.mount(this.composerEl, this.questionTray.element);
+		// The voice call's tray: above the chip row, which then stays in flow under it.
+		this.voiceChatSlot?.mount(this.composerEl, this.questionTray.element);
+		this.pluginViewsSlot?.mount(this.composerEl, this.questionTray.element);
 		this._register(this.runtime.onDidChangeQuestions(sessionId => {
 			if (sessionId === this.sessionKey) {
 				this.syncQuestionTray();
@@ -1534,6 +1657,17 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.voiceDictation = this._register(this.instantiationService.createInstance(AgentVoiceDictation));
 		this.voiceDictation.textBefore = () => this.dictatedText.textBefore();
 		this._register(this.voiceDictation.onDidChange(() => this.syncDictation()));
+		const voiceContextKeys = this.instantiationService.invokeFunction(accessor => accessor.get(IContextKeyService));
+		this._register(voiceContextKeys.onDidChangeContext(e => {
+			if (e.affectsSome(new Set([VoiceChatActiveContext.key]))) {
+				this.updateSendButton();
+			}
+		}));
+		this._register(this.configurationService.onDidChangeConfiguration(e => {
+			if (e.affectsConfiguration(VOICE_CHAT_ENABLED_SETTING)) {
+				this.updateSendButton();
+			}
+		}));
 		this._register(this.voiceDictation.onDidCommit(text => this.endDictatedText(text)));
 		this._register(this.voiceDictation.onDidFail(message => this.notificationService.warn(message)));
 		this.inputBox = append(this.composerEl, $('.volt-agent-input-box'));
@@ -1561,18 +1695,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.openNewButton.appendChild(createOpenNewAgentIcon());
 		append(this.openNewButton, $('span.volt-agent-open-new-label')).textContent = localize('voltAgent.openInNewAgentShort', "New agent");
 		setAgentTooltip(this.openNewButton, localize('voltAgent.openInNewAgentHint', "Open this prompt in a new agent tab"));
-		this._register(this.tooltip.bind(this.modelButton, () => [
-			...this.modelPicker.triggerHoverRows(),
-			{ label: localize('voltAgent.selectModel', "Select Model"), shortcut: formatAgentTooltipShortcut({ meta: true, key: '/' }), separator: true },
-			{ label: localize('voltAgent.cycleEffort', "Cycle Effort"), shortcut: formatAgentTooltipShortcut({ meta: true, shift: true, key: '/' }) },
-		], {
-			variant: 'card',
-			delay: 500,
-			fontSource: () => (this.monacoHost.querySelector('.view-lines')
-				?? this.monacoHost.querySelector('textarea')
-				?? this.placeholderEl
-				?? this.monacoHost) as HTMLElement | null,
-		}));
+		// The model button opens its picker on click and shows no card on hover: the label already names the model.
 
 		this.updateModeButton();
 		this.updateModelButton();
@@ -1586,6 +1709,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			// The composer can change width without this pane's layout() (a tab beside the chat
 			// closing): lay the editor out again, or text keeps wrapping at the old width.
 			const width = this.inputBox.clientWidth;
+			// Cards above the prompt (the voice call's tray) take its width.
+			this.composerEl.style.setProperty('--volt-agent-input-width', `${this.inputBox.offsetWidth}px`);
 			if (width !== inputBoxWidth) {
 				const first = !inputBoxWidth;
 				inputBoxWidth = width;
@@ -1778,6 +1903,11 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			this.voiceDictation.toggle();
 		}));
 		this._register(addDisposableListener(this.sendButton, 'click', () => {
+			if (this.sendKind === 'voice') {
+				this.tooltip.hide();
+				void this.commandService.executeCommand(START_VOICE_CHAT_COMMAND_ID, { sessionId: this.messages.length ? this.sessionKey : undefined });
+				return;
+			}
 			if (this.sendKind === 'mic') {
 				this.voiceDictation.toggle();
 				return;
@@ -1856,6 +1986,19 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			this.refreshContextUsageNow();
 		}, wait);
 	}
+
+	/**
+	 * The draft counts toward the context meter: recounted at most every {@link DRAFT_USAGE_MS} while
+	 * the user types, not on the keystroke (about 1 ms of every key, reading the model's options).
+	 */
+	private refreshContextUsageForDraft(): void {
+		this.draftUsageTimer ??= disposableTimeout(() => {
+			this.draftUsageTimer = undefined;
+			this.refreshContextUsage();
+		}, DRAFT_USAGE_MS);
+	}
+
+	private draftUsageTimer: IDisposable | undefined;
 
 	private refreshContextUsageNow(): void {
 		this.contextUsageAt = Date.now();
@@ -2163,6 +2306,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			wrappingIndent: 'none',
 			cursorStyle: 'line',
 			cursorWidth: 1,
+			cursorBlinking: forEdit ? editorConfiguration.cursorBlinking : this.caretRest?.override() ?? editorConfiguration.cursorBlinking,
 			renderLineHighlight: 'none',
 			renderLineHighlightOnlyWhenFocus: false,
 			guides: {
@@ -2190,7 +2334,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 				? localize('voltAgent.editAria', "Edit message")
 				: localize('voltAgent.inputAria', "Agent input"),
 			scrollbar: {
-				vertical: 'auto',
+				// A draft that fits shows no scrollbar (a line's few pixels of padding made one flash beside it).
+				vertical: forEdit || this.inputOverflows ? 'auto' : 'hidden',
 				horizontal: 'hidden',
 				verticalScrollbarSize: 10,
 				useShadows: false,
@@ -2243,13 +2388,16 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		input.scheduleDraftSave();
 	}
 
-	private restoreInputState(input: AgentEditorInput): void {
+	/** Shows chat `input` in the pane: its thread (from `firstScreen` while its transcript is still read), mode and draft. */
+	private restoreInputState(input: AgentEditorInput, firstScreen?: IAgentMessage[]): void {
 		this.clearFindHighlights();
 		this.resetCompactChip();
 		this.stashThread();
 		this.thinkingStore.clear();
-		this.messages = input.messages;
+		this.messages = firstScreen ?? input.messages;
 		this.stateInput = input;
+		// A side chat with a conversation shows it; an empty one stays the compact composer.
+		this.syncHostedChrome();
 		this.sessionTokensUsed = input.contextUsed;
 		this.sessionTokensWindow = input.contextWindow;
 		this.editingUserIndex = undefined;
@@ -2260,15 +2408,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		const followTail = chat.followTail !== false;
 		this.stickToBottom = followTail;
 		this.restoringChat = true;
-		// A chat keeps its own mode; a new one starts in Agent, as Cursor's do, not in the last chat's Debug or Plan.
-		const savedMode = input.chosenMode ?? input.restoredMode;
-		const mode = (savedMode && MODE_OPTIONS.find(item => item.id.toLowerCase() === savedMode.toLowerCase())?.id) || MODE_OPTIONS[0].id;
-		if (mode !== this.currentMode) {
-			this.currentMode = mode;
-			this.updateModeButton();
-			this.updateInputPlaceholder();
-			this.composerQueue?.setMode(mode);
-		}
+		this.applyChatMode(input);
 		this.syncComposerPlacement();
 		const stashed = this.adoptStashedThread(input);
 		if (!stashed || (stashed.stale && !this.canRenderTail() && !this.canAppendThread())) {
@@ -2312,6 +2452,18 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.refreshContextUsage();
 	}
 
+	/** A chat keeps its own mode; a new one starts in Agent, as Cursor's do, not in the last chat's Debug or Plan. */
+	private applyChatMode(input: AgentEditorInput): void {
+		const savedMode = input.chosenMode ?? input.restoredMode;
+		const mode = (savedMode && MODE_OPTIONS.find(item => item.id.toLowerCase() === savedMode.toLowerCase())?.id) || MODE_OPTIONS[0].id;
+		if (mode !== this.currentMode) {
+			this.currentMode = mode;
+			this.updateModeButton();
+			this.updateInputPlaceholder();
+			this.composerQueue?.setMode(mode);
+		}
+	}
+
 	private inputPlaceholderText(): string {
 		if (this.questionTray?.active) {
 			return localize('voltAgent.questionDetailsPlaceholder', "Add more optional details...");
@@ -2345,7 +2497,90 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}
 		this.placeholderEl.textContent = this.inputPlaceholderText();
 		const empty = !(this.inputModel?.getValue());
-		this.placeholderEl.classList.toggle('hidden', !empty);
+		// Typing replaces a suggested next message; another chat in this editor never shows this one's.
+		if (this.nextPrompt && (!empty || this.nextPrompt.session !== this.sessionKey)) {
+			this.clearNextPrompt();
+		}
+		this.placeholderEl.classList.toggle('hidden', !empty || !!this.nextPrompt);
+	}
+
+	// --- The next message, suggested when the agent is done -------------------------------------
+
+	/**
+	 * Once the agent's reply is done and nothing is typed, the prediction model guesses the user's
+	 * next message ("nice. commit it and push"); it shows in the empty composer with a Tab chip, even
+	 * before the composer is focused. Tab (or a click) takes it, typing replaces it.
+	 */
+	private requestNextPrompt(): void {
+		this.nextPromptRun.clear();
+		const session = this.sessionKey;
+		const last = this.messages.at(-1);
+		if (!last || last.kind !== 'agent' || this.hasDraft() || this.editingUserIndex !== undefined || this.container.classList.contains('subagent-chat')) {
+			return;
+		}
+		const prediction = this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IVoltPredictionService));
+		if (!prediction) {
+			return;
+		}
+		const lastPrompt = [...this.messages].reverse().find(message => message.kind === 'user')?.text;
+		const context = this.composerPredictionContext();
+		const cts = new CancellationTokenSource();
+		this.nextPromptRun.value = toDisposable(() => cts.dispose(true));
+		void prediction.predictNextPrompt({ transcript: context.transcript, vocabulary: context.vocabulary, activity: context.activity, lastPrompt }, cts.token).then(text => {
+			if (!text || cts.token.isCancellationRequested || this.sessionKey !== session || this.hasDraft() || this.isStreaming() || this.messages.at(-1) !== last) {
+				return;
+			}
+			this.showNextPrompt(text);
+		}, () => undefined);
+	}
+
+	private showNextPrompt(text: string): void {
+		if (!this.monacoHost) {
+			return;
+		}
+		this.nextPrompt = { text, session: this.sessionKey };
+		if (!this.nextPromptEl) {
+			// The placeholder's class too: it sits exactly where the placeholder does in every composer layout.
+			const el = this.nextPromptEl = append(this.monacoHost, $('.volt-agent-placeholder.volt-agent-next-prompt'));
+			// A click on the suggestion or its chip takes it; the composer keeps the focus it gets.
+			this._register(addDisposableListener(el, 'mousedown', e => {
+				e.preventDefault();
+				this.acceptNextPrompt();
+			}));
+			this._register(toDisposable(() => el.remove()));
+		}
+		const el = this.nextPromptEl;
+		el.replaceChildren();
+		append(el, $('span.volt-agent-next-prompt-text')).textContent = text;
+		const chip = append(el, $('span.volt-agent-next-prompt-key'));
+		chip.textContent = localize('voltAgent.nextPrompt.key', "Tab");
+		el.setAttribute('role', 'button');
+		el.setAttribute('aria-label', localize('voltAgent.nextPrompt.aria', "Suggested message: {0}. Press Tab to use it", text));
+		setAgentTooltip(el, localize('voltAgent.nextPrompt.tip', "A guess at your next message. Tab or click to use it; just type to write your own"));
+		el.classList.remove('hidden');
+		this.updateInputPlaceholder();
+	}
+
+	private clearNextPrompt(): void {
+		this.nextPromptRun.clear();
+		if (!this.nextPrompt) {
+			return;
+		}
+		this.nextPrompt = undefined;
+		this.nextPromptEl?.classList.add('hidden');
+		this.updateInputPlaceholder();
+	}
+
+	/** Puts the suggested message in the composer, ready to send or edit. False when none shows. */
+	private acceptNextPrompt(): boolean {
+		const next = this.nextPrompt;
+		if (!next || next.session !== this.sessionKey || this.hasDraft()) {
+			return false;
+		}
+		this.clearNextPrompt();
+		this.setComposerContent(next.text, undefined);
+		this.inputEditor?.focus();
+		return true;
 	}
 
 	private syncUnsavedState(): void {
@@ -2593,6 +2828,11 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		return !this.makingScratchFolder;
 	}
 
+	/** The composer holds text or attachments. */
+	private composerHasDraft(): boolean {
+		return !!this.inputModel?.getValue().trim() || !!this.mentionController?.displayMentions().length;
+	}
+
 	private showAgentCommands(): void {
 		void this.commandService.executeCommand(SHOW_AGENT_COMMANDS_COMMAND_ID, { sessionId: this.sessionKey, running: this.isStreaming() });
 	}
@@ -2620,11 +2860,10 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	 * A chat with no project runs in a folder of its own, made on its first send. True while
 	 * that folder is being made; the send runs again once the chat is bound to it.
 	 */
-	private startInScratchFolder(): boolean {
+	private startInScratchFolder(agentText = this.readComposer().agentText, then: () => void = () => this.send()): boolean {
 		if (this.editingQueueHere || !agentSessionNeedsScratch(this.sessionContext, this.sessionKey, this.history.get(this.sessionKey), this.messages.length > 0)) {
 			return false;
 		}
-		const { agentText } = this.readComposer();
 		if (!agentText) {
 			return false;
 		}
@@ -2634,7 +2873,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			this.makingScratchFolder = false;
 			this.updateSendButton();
 			if (project && !this._store.isDisposed) {
-				this.send();
+				then();
 			}
 		});
 		return true;
@@ -3267,6 +3506,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 
 	/** `deferHead`: a switch to this chat; a long thread draws its last exchanges now and the rest when idle. */
 	private renderThread(scrollToEnd = false, deferHead = false): void {
+		// A side chat hides its transcript until it has one. Show it before the turns are drawn.
+		this.syncHostedChrome();
 		// An open edit survives the redraw: its composer moves into the new slot, keeps its place on
 		// screen (applyEditAnchor, from syncThreadScroll) and keeps the caret.
 		const editing = this.editingUserIndex !== undefined ? this.threadInner.querySelector<HTMLElement>('.volt-agent-turn.user.editing') : null;
@@ -3338,7 +3579,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 						this.renderingTail = true;
 						this.exchangeListeners = undefined;
 					}
-					exchange = append(this.threadInner, $('.volt-agent-exchange'));
+					exchange = this.appendExchange();
 					if (index === tailFrom) {
 						this.tailExchange = exchange;
 						this.tailFrom = tailFrom;
@@ -3566,6 +3807,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.layoutInputEditor();
 		this.publishSessionChanges();
 		this.syncTasksCard();
+		this.threadCards?.placeAll();
 	}
 
 	private renderThreadMessage(exchange: HTMLElement, message: IAgentMessage, index: number): void {
@@ -3603,6 +3845,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			}
 			this.renderAgentTurn(turn, message);
 		}
+		this.threadCards?.afterTurn(turn, message, index);
 	}
 
 	/**
@@ -3670,6 +3913,10 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	 * by"); a click opens that chat.
 	 */
 	private renderFromThreadPill(turn: HTMLElement, from: NonNullable<IAgentUserMessage['fromThread']>): void {
+		if (from.kind === 'voice') {
+			this.renderVoicePill(turn, from.id);
+			return;
+		}
 		const divider = append(turn, $('.volt-agent-subagent-of.from-thread'));
 		const pill = append(divider, $('span.volt-agent-subagent-of-pill'));
 		pill.appendChild(renderIcon(from.kind === 'fork' ? Codicon.repoForked : from.kind === 'merge' ? Codicon.gitMerge : from.kind === 'launch' ? Codicon.rocket : from.kind === 'continue' ? Codicon.export : Codicon.commentDiscussion));
@@ -3695,6 +3942,28 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			e.preventDefault();
 			e.stopPropagation();
 			void this.commandService.executeCommand(from.external ? OPEN_CONNECTED_AGENTS_COMMAND_ID : OPEN_AGENT_COMMAND_ID, from.id);
+		};
+		this.threadListeners.add(addDisposableListener(pill, 'click', open));
+		this.threadListeners.add(addDisposableListener(pill, 'keydown', e => {
+			if (e.key === 'Enter' || e.key === ' ') {
+				open(e);
+			}
+		}));
+	}
+
+	/** Cursor's "Sent by voice call" above a message a voice call's agent sent; it opens the call's transcript. */
+	private renderVoicePill(turn: HTMLElement, callId: string): void {
+		const divider = append(turn, $('.volt-agent-subagent-of.from-thread.from-voice'));
+		const pill = append(divider, $('span.volt-agent-subagent-of-pill'));
+		pill.appendChild(createWaveformIcon());
+		append(pill, $('span.label')).textContent = localize('voltAgent.fromVoice', "Sent by voice call");
+		pill.setAttribute('role', 'button');
+		pill.tabIndex = 0;
+		setAgentTooltip(pill, localize('voltAgent.fromVoiceHint', "Your voice call sent this. Click to see the call's transcript."));
+		const open = (e: UIEvent) => {
+			e.preventDefault();
+			e.stopPropagation();
+			void this.commandService.executeCommand(OPEN_VOICE_CALL_TRANSCRIPT_COMMAND_ID, { callId, sessionId: this.sessionKey });
 		};
 		this.threadListeners.add(addDisposableListener(pill, 'click', open));
 		this.threadListeners.add(addDisposableListener(pill, 'keydown', e => {
@@ -3925,7 +4194,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			this.tailTurns = new Map();
 			for (let k = 1; k < starts.length; k++) {
 				const last = k === starts.length - 1;
-				const element = append(this.threadInner, $('.volt-agent-exchange'));
+				const element = this.appendExchange();
 				this.renderingTail = last;
 				if (!last) {
 					this.exchangeListeners = this.settledListeners.add(new DisposableStore());
@@ -5434,8 +5703,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		tray.setAttribute('role', 'status');
 		const head = append(tray, $('.volt-agent-run-tray-head'));
 		const icon = append(head, $('span.volt-agent-run-tray-icon'));
-		icon.appendChild(createSandboxGuardIcon());
-		this.setSearchableText(append(head, $('span.volt-agent-run-tray-title')), localize('voltAgent.sandbox.title', "Blocked by the sandbox"));
+		icon.appendChild(createVoltGuardIcon());
+		this.setSearchableText(append(head, $('span.volt-agent-run-tray-title')), localize('voltAgent.sandbox.title', "Volt Guard"));
 		const dismiss = append(head, $('button.volt-agent-run-tray-dismiss')) as HTMLButtonElement;
 		dismiss.type = 'button';
 		dismiss.setAttribute('aria-label', localize('voltAgent.tray.dismiss', "Dismiss"));
@@ -5982,6 +6251,40 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			}));
 		}
 
+		// Read Aloud: the picked voice speaks the reply's prose; the same button stops it.
+		const win = getWindow(this.container);
+		const spoken = readAloudSource(message);
+		if (canReadAloud(win) && speakableMarkdown(spoken)) {
+			void readAloudVoices(win);
+			const readLabel = localize('voltAgent.readAloud', "Read Aloud");
+			const stopLabel = localize('voltAgent.stopReading', "Stop Reading");
+			const readButton = append(footer, $('button.volt-agent-footer-btn')) as HTMLButtonElement;
+			// The id outlives a redraw that rebuilds the message objects.
+			const readingKey = message.id ?? message;
+			const show = () => {
+				const reading = agentReadAloud.isReading(readingKey);
+				readButton.replaceChildren(renderIcon(reading ? Codicon.debugStop : Codicon.unmute));
+				readButton.setAttribute('aria-label', reading ? stopLabel : readLabel);
+				readButton.classList.toggle('reading', reading);
+				setAgentTooltip(readButton, reading ? stopLabel : readLabel);
+			};
+			show();
+			this.threadListeners.add(agentReadAloud.onDidChange(show));
+			const readOptions = () => ({
+				voice: this.configurationService.getValue<string>(AGENT_READ_ALOUD_VOICE_SETTING) || undefined,
+				rate: clampReadAloudSpeed(this.configurationService.getValue(AGENT_READ_ALOUD_SPEED_SETTING)),
+				localVoices: this.localVoices,
+				onError: (message: string) => this.notificationService.warn(localize('voltAgent.readAloudLocalFailed', "The downloaded voice could not read this: {0}", message)),
+			});
+			// A downloaded voice's engine loads while the pointer is on its way to the click.
+			this.threadListeners.add(addDisposableListener(readButton, 'pointerenter', () => agentReadAloud.warm(readOptions())));
+			this.threadListeners.add(addDisposableListener(readButton, 'click', e => {
+				e.preventDefault();
+				e.stopPropagation();
+				agentReadAloud.toggle(win, readingKey, spoken, readOptions());
+			}));
+		}
+
 		const rememberLabel = localize('voltAgent.rememberMessage', "Remember");
 		const rememberButton = append(footer, $('button.volt-agent-footer-btn')) as HTMLButtonElement;
 		rememberButton.setAttribute('aria-label', rememberLabel);
@@ -6002,27 +6305,47 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}
 	}
 
+	/**
+	 * Starts the chat clock, or moves it to its one-second pace when it was slow: something just drawn (a live
+	 * counter, a fresh "ago" label) may change within the second.
+	 */
 	private ensureClock(): void {
-		if (this.clockTimer) {
+		if (this.clockTimer.value && this.clockFast) {
 			return;
 		}
-		const win = getWindow(this.container);
-		const id = win.setInterval(() => this.tickMeta(), 1000);
-		this.clockTimer = toDisposable(() => win.clearInterval(id));
-		this._register(this.clockTimer);
+		this.scheduleClock(CLOCK_FAST_MS);
 	}
 
-	private tickMeta(): void {
+	/**
+	 * The clock ticks every second while something drawn changes by the second (a run's counters, "a few seconds
+	 * ago"), and every {@link CLOCK_SLOW_MS} otherwise: a chat left alone showed only labels in minutes and hours,
+	 * yet woke the window every second for them (round 4, A6).
+	 */
+	private scheduleClock(ms: number): void {
+		const win = getWindow(this.container);
+		this.clockFast = ms <= CLOCK_FAST_MS;
+		const id = win.setTimeout(() => {
+			const fast = this.tickMeta();
+			this.scheduleClock(fast ? CLOCK_FAST_MS : CLOCK_SLOW_MS);
+		}, ms);
+		this.clockTimer.value = toDisposable(() => win.clearTimeout(id));
+	}
+
+	/** Redraws the thread's time labels; true while one of them changes by the second. */
+	private tickMeta(): boolean {
 		if (!this.threadInner) {
-			return;
+			return false;
 		}
-		// Runs every second over every drawn exchange. Rewriting each label, even with the same text,
-		// laid a 1,000-turn chat out again every second while it sat idle; now a label is written only
-		// when its text changes, the lookups are live collections (cached until nodes change), and
-		// labels over an hour old, which change by the hour, are redone once a minute.
+		// Rewriting each label, even with the same text, laid a 1,000-turn chat out again every second
+		// while it sat idle; now a label is written only when its text changes, the lookups are live
+		// collections (cached until nodes change), and labels over an hour old, which change by the
+		// hour, are redone once a minute.
 		const now = Date.now();
-		const sweepOld = this.metaTicks++ % AGO_OLD_SWEEP_TICKS === 0;
-		tickElapsed(this.threadInner, now);
+		const sweepOld = now - this.agoOldSweptAt >= AGO_OLD_SWEEP_MS;
+		if (sweepOld) {
+			this.agoOldSweptAt = now;
+		}
+		let fast = tickElapsed(this.threadInner, now) > 0;
 		for (const el of this.threadInner.getElementsByClassName('volt-agent-worked')) {
 			if (!isHTMLElement(el)) {
 				continue;
@@ -6031,6 +6354,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			if (!Number.isFinite(started)) {
 				continue;
 			}
+			fast ||= !el.dataset.endedAt;
 			const ended = el.dataset.endedAt ? Number(el.dataset.endedAt) : now;
 			this.fillWorkedLine(el, ended - started);
 		}
@@ -6042,12 +6366,29 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			if (!Number.isFinite(when) || (!sweepOld && now - when > AGO_OLD_MS)) {
 				continue;
 			}
+			// An "ago" label reads "just now" for its first minute and changes by the minute after (dayjs.ts), so no
+			// label needs the second's pace: only live counters do.
 			const text = el.querySelector('.volt-agent-searchable') ?? el;
 			const label = dayjs(when).fromNow();
 			if (text.textContent !== label) {
 				text.textContent = label;
 			}
 		}
+		return fast;
+	}
+
+	/** A row of a turn's "Files Changed" card: that turn's diff, scrolled to the file. No snapshot of it: the file itself. */
+	private async openTurnFileDiff(path: string, turnId: string | undefined): Promise<void> {
+		const resource = await this.resolveWorkspaceFile(path);
+		const sessionId = this.sessionKey;
+		const scope = turnId ? agentTurnScope(turnId) : 'lastTurn';
+		const item = resource && sessionId ? this.sessionChanges.getMultiDiffItems(sessionId, scope)
+			.find(item => isEqual(item.goToFileUri ?? item.modifiedUri ?? item.originalUri, resource)) : undefined;
+		if (item) {
+			this.surfaceHost.openChanges(scope, { original: item.originalUri, modified: item.modifiedUri });
+			return;
+		}
+		await this.openWorkspaceFile(path);
 	}
 
 	/** A row of a turn's "Files Changed" card: that turn's diff, scrolled to the file. No snapshot of it: the file itself. */
@@ -6197,41 +6538,6 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}
 	}
 
-	/**
-	 * `/scratch` in a chat that already has turns starts a new chat, so the board answer gets a fresh
-	 * tab: the prompt moves there with its tokens and is sent at once. Docked chats (Scratch, canvas) keep it.
-	 */
-	private startScratchInNewChat(): boolean {
-		if (!this.wantsScratchChat()) {
-			return false;
-		}
-		const text = this.inputModel?.getValue() ?? '';
-		void this.sendInNewChat(text, cloneDisplayMentions(this.mentionController?.displayMentions() ?? []));
-		return true;
-	}
-
-	private wantsScratchChat(): boolean {
-		if (!this.messages.length || this.editingQueueHere || this.editingUserIndex !== undefined || this.isSubagentChat()
-			|| this.container.closest('.volt-agent-toolless') || !this.group) {
-			return false;
-		}
-		const mentions = this.mentionController?.displayMentions() ?? [];
-		return mentions.some(mention => mention.kind === 'skill' && (mention.value ?? mention.label.replace(/^\//, '')).toLowerCase() === 'scratch')
-			|| /^\s*\/scratch(?=\s|$)/i.test(this.inputModel?.getValue() ?? '');
-	}
-
-	private async sendInNewChat(text: string, mentions: IAgentDisplayMention[]): Promise<void> {
-		this.hidePlusMenu();
-		this.clearComposer();
-		this.updateSendButton();
-		const next = this.instantiationService.createInstance(AgentEditorInput, AgentEditorInput.getNewEditorUri());
-		const pane = await this.group.openEditor(next, { pinned: true });
-		if (pane instanceof AgentEditor) {
-			pane.prefillDraft(text, mentions);
-			pane.send();
-		}
-	}
-
 	private async openEditInNewAgent(): Promise<void> {
 		if (this.editingUserIndex === undefined) {
 			return;
@@ -6253,14 +6559,21 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}
 	}
 
-	submitPrompt(text: string, display?: IAgentPromptDisplay): void {
+	submitPrompt(text: string, display?: IAgentPromptDisplay, source?: IAgentThreadSourceHost['fromThread']): void {
 		const value = text.trim();
 		if (!value) {
 			return;
 		}
+		this.nextPromptSource = source;
 		this.ensureInputEditor();
 		if (this.isStreaming()) {
 			this.enqueuePrompt(value, display);
+			return;
+		}
+		// A prompt sent from outside the composer (the browser's Message Volt, thread_send) into a chat
+		// with no project gets the chat's own folder first, as the composer's Send does: an agent needs
+		// an absolute working folder (LeulAria/volt#82).
+		if (this.startInScratchFolder(value, () => this.dispatchPrompt(value, display))) {
 			return;
 		}
 		this.dispatchPrompt(value, display);
@@ -6567,6 +6880,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		const modelUri = URI.from({ scheme: 'volt-agent-input', path: `input-${this.sessionKey}-${Date.now()}` });
 		this.inputModel = this.modelService.createModel('', null, modelUri, true);
 		this.inputEditor.setModel(this.inputModel);
+		this.caretRest = this.editorDisposables.add(new AgentCaretRest(this.inputEditor, () => this.getWorkbenchEditorOptions().cursorBlinking));
 		this.editorDisposables.add(registerComposerContext(modelUri, () => this.composerPredictionContext()));
 		this.mentionController = this.editorDisposables.add(this.instantiationService.createInstance(AgentMentionController, this.inputEditor));
 		this.mentionController.setHost(this.mentionHost(this.inputBox));
@@ -6581,12 +6895,20 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			this.inputBox.classList.add('focused');
 			// Focus means a message is coming: start a CLI agent now so the first send skips its cold start.
 			// A switch focuses the composer too; then the open timer decides (see schedulePrewarm).
-			if (!this.focusingForSwitch) {
+			// Not the focus a window gives its restored chat at launch: nobody picked that chat yet.
+			if (!this.focusingForSwitch && hasUserInput(getWindow(this.inputBox))) {
 				this.prewarmAgent();
 			}
 		}));
 		this.editorDisposables.add(this.inputEditor.onDidBlurEditorText(() => this.inputBox.classList.remove('focused')));
-		this.editorDisposables.add(this.inputEditor.onDidChangeModelContent(() => {
+		// The pointer reaching the composer comes before the click into it: a short-lived warm starts here.
+		this.editorDisposables.add(addDisposableListener(this.inputBox, 'pointerenter', () => this.prewarmOnIntent()));
+		this.editorDisposables.add(this.inputEditor.onDidChangeModelContent(e => {
+			// A key typed (or a paste): not a send clearing the composer or a draft put back (setValue),
+			// whose frame should show the thread's change with it.
+			if (!e.isFlush) {
+				this.inputFirst.noteKey();
+			}
 			// Typing is the surest sign a message is coming: make sure an agent is (still) warm. Cheap
 			// when one is: the runtime returns at once for a live or pooled agent.
 			if (Date.now() - this.prewarmedAt > PREWARM_ON_TYPE_MS && !this.isStreaming() && this.inputEditor?.getModel()?.getValueLength()) {
@@ -6601,7 +6923,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			this.updateInputPlaceholder();
 			this.updateSendButton();
 			this.syncUnsavedState();
-			this.refreshContextUsage();
+			this.refreshContextUsageForDraft();
 		}));
 		this.editorDisposables.add(this.inputEditor.onDidContentSizeChange(e => {
 			if (e.contentHeightChanged) {
@@ -6660,8 +6982,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 				}
 				e.preventDefault();
 				e.stopPropagation();
-				// Tab takes a predicted continuation when one shows; otherwise it switches to Plan.
-				if (!e.shiftKey && this.inputEditor && acceptGhostText(this.inputEditor)) {
+				// Tab takes the suggested next message or a predicted continuation when one shows; otherwise it switches to Plan.
+				if (!e.shiftKey && (this.acceptNextPrompt() || (this.inputEditor && acceptGhostText(this.inputEditor)))) {
 					return;
 				}
 				this.togglePlan();
@@ -6686,6 +7008,12 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 					e.stopPropagation();
 					this.setComposerContent(recalled.text, recalled.mentions);
 				}
+				return;
+			}
+			if (e.keyCode === KeyCode.Escape && this.nextPrompt && !this.hasDraft()) {
+				e.preventDefault();
+				e.stopPropagation();
+				this.clearNextPrompt();
 				return;
 			}
 			if (e.keyCode === KeyCode.Escape && this.voiceDictation.active) {
@@ -6777,9 +7105,10 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 				}
 				continue;
 			}
-			const text = message.text || message.segments.map(segment => segment.kind === 'text' ? segment.text : '').join('');
-			if (text.trim()) {
-				transcript.push(`Agent: ${clipForPrediction(text, 600)}`);
+			// A streaming reply has no text yet: its segments are read only as far as the cut needs.
+			const text = message.text ? clipForPrediction(message.text, 600) : clipPiecesForPrediction(predictionTextPieces(message.segments), 600);
+			if (text) {
+				transcript.push(`Agent: ${text}`);
 			}
 			for (const path of message.changes ?? []) {
 				names.add(basename(path));
@@ -6848,7 +7177,12 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		if (this.submitting || !this.composerCanSend() || this.isReadOnlyTaskChat()) {
 			return;
 		}
-		this.endDictationForSend();
+		// A side chat with no project of its own sends in its parent's project, not a new scratch folder.
+		this.surfaceHost.ensureSideChatProject();
+		if (this.voiceDictation?.active) {
+			this.sendAfterDictation();
+			return;
+		}
 		// A video just attached is still being cut into stills; send once they are ready.
 		const media = this.mentionController?.whenMediaReady();
 		if (media) {
@@ -6859,7 +7193,20 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			});
 			return;
 		}
-		if (this.startScratchInNewChat() || this.startInScratchFolder()) {
+		// A chat on its first screen sends once its transcript is read (the send goes after the real last turn).
+		const loading = this.firstScreenLoad;
+		if (loading) {
+			this.submitting = true;
+			void loading.finally(() => {
+				if (this.firstScreenLoad === loading) {
+					this.firstScreenLoad = undefined;
+				}
+				this.submitting = false;
+				this.send();
+			});
+			return;
+		}
+		if (this.startInScratchFolder()) {
 			return;
 		}
 		this.submitting = true;
@@ -6870,15 +7217,21 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}
 	}
 
-	/** Sending ends a dictation: what it wrote so far goes out with the draft, and the mic stops. */
-	private endDictationForSend(): void {
-		if (!this.voiceDictation?.active) {
-			return;
-		}
-		if (this.dictatedText.writing) {
-			this.dictatedText.end(this.voiceDictation.partial);
-		}
-		this.voiceDictation.cancel();
+	/**
+	 * Sending ends a dictation: the mic stops at once, the recognizer's last words land in the draft
+	 * (cancelling the partial instead would drop them, and everything from an engine with no partials),
+	 * and then the draft goes out once. Sends in the meantime are ignored. Escape while it waits, or a
+	 * transcript that failed with nothing heard, keeps the draft unsent; so does switching chats.
+	 */
+	private sendAfterDictation(): void {
+		const sessionKey = this.sessionKey;
+		this.submitting = true;
+		void this.voiceDictation.finishForSend().then(sent => {
+			this.submitting = false;
+			if (sent && this.sessionKey === sessionKey && !this.voiceDictation.active && !this._store.isDisposed) {
+				this.send();
+			}
+		});
 	}
 
 	/** Why this composer cannot send one prompt to several models now; undefined when it can. */
@@ -7101,11 +7454,6 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	private sendAndStartNewChat(): void {
 		const model = this.inputModel;
 		if (!model || !this.composerCanSend() || this.questionTray?.active || this.editingQueueHere || this.editingUserIndex !== undefined) {
-			return;
-		}
-		if (this.wantsScratchChat()) {
-			// `/scratch` already goes to a new chat.
-			this.send();
 			return;
 		}
 		this.send();
@@ -7449,7 +7797,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		const last = findLast(this.messages, message => message.kind === 'agent');
 		const state = this.compactState();
 		return shouldCompactBeforeSend({
-			enabled: this.configurationService.getValue<boolean>(COMPACT_OLD_THREADS_SETTING) !== false,
+			enabled: this.configurationService.getValue<boolean>(COMPACT_OLD_THREADS_SETTING) === true,
 			lastActivityAt: last?.kind === 'agent' ? last.endedAt ?? last.startedAt : undefined,
 			usedTokens: last?.kind === 'agent' ? last.tokensUsed ?? ((last.tokensIn ?? 0) + (last.tokensCache ?? 0)) : undefined,
 			now: Date.now(),
@@ -7499,9 +7847,12 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		// Sending to a settled or archived chat brings it back; until then it does not run.
 		const broughtBack = this.threadLifecycle.bringBack(threadId);
 		const request = this.sendRequest(value, display, mode);
-		const host: IAgentPromptHostOptions = {
+		const source = this.nextPromptSource;
+		this.nextPromptSource = undefined;
+		const host: IAgentPromptHostOptions & Partial<IAgentThreadSourceHost> = {
 			...(request.runOn ? { runOn: request.runOn } : {}),
 			...(request.worktreeTarget ? { worktreeTarget: request.worktreeTarget } : {}),
+			...(source ? { fromThread: source } : {}),
 		};
 		const frozen = this.freezeDisplay(display);
 		const prompt: IOrchPrompt = {
@@ -7520,13 +7871,20 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			: undefined;
 		sentAtOnce?.catch(() => undefined);
 		const pending = delivery !== 'queue' ? this.showPendingTurn(input, threadId, turnId, value, display, mode) : undefined;
+		// The Agents list moves the chat to Working now, not after the agent server's answer.
+		const turnsBeforeSend = pending ? this.history.get(threadId)?.turnCount ?? 0 : undefined;
+		if (pending) {
+			markAgentChatSending(threadId, display?.text ?? value);
+		}
+		let startedHere = false;
 		// Until the orchestrator answers (a round trip to the agent server), the prompt shows where it is going.
 		const shown = pending ? undefined : this.showPendingDelivery(threadId, turnId, display ? { ...prompt, display: { text: display.text } } : prompt, display, delivery);
 		this.submitsInFlight++;
 		const submitted = this.submitChain.then(async () => {
 			await broughtBack;
 			const result = await (sentAtOnce ?? this.orchestrator.submit(threadId, display ? { ...prompt, display: await frozen } : prompt, delivery, turnId));
-			pending?.settle(result.outcome === 'started');
+			startedHere = result.outcome === 'started';
+			pending?.settle(startedHere);
 			shown?.(result.outcome);
 			if (result.outcome === 'rejected') {
 				this.logService.warn(`[volt agent] the orchestrator did not take the prompt: ${result.reason ?? 'rejected'}`);
@@ -7538,9 +7896,36 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			shown?.(undefined);
 			this.logService.warn('[volt agent] sending the prompt failed', err);
 			return false;
-		}).finally(() => this.submitsInFlight--);
+		}).finally(() => {
+			this.submitsInFlight--;
+			if (turnsBeforeSend !== undefined) {
+				this.settleSending(threadId, turnsBeforeSend, startedHere);
+			}
+		});
 		this.submitChain = submitted.then(() => undefined);
 		return submitted;
+	}
+
+	/**
+	 * Ends a send's "sending" mark once the chat's record has the turn (the turn host records it after
+	 * the orchestrator starts it), or at once when the prompt did not start.
+	 */
+	private settleSending(threadId: string, turnsBefore: number, started: boolean): void {
+		const recorded = () => (this.history.get(threadId)?.turnCount ?? 0) > turnsBefore;
+		if (!started || recorded()) {
+			this.sendingWatches.deleteAndDispose(threadId);
+			clearAgentChatSending(threadId);
+			return;
+		}
+		const watch = new DisposableStore();
+		const done = () => {
+			this.sendingWatches.deleteAndDispose(threadId);
+			clearAgentChatSending(threadId);
+		};
+		watch.add(this.history.onDidChange(() => recorded() && done()));
+		watch.add(disposableTimeout(done, 30_000));
+		watch.add(toDisposable(() => clearAgentChatSending(threadId)));
+		this.sendingWatches.set(threadId, watch);
 	}
 
 	/**
@@ -7908,7 +8293,9 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	private syncHostedChrome(): void {
 		// A board's or canvas's own chat dock (toolless) keeps the chat's composer (the follow-up pill), even in a right panel.
 		if (this.container?.closest('.volt-agent-tools-area') && !this.container.closest('.volt-agent-toolless')) {
-			const readable = this.input instanceof AgentEditorInput && this.input.showTranscriptInTools;
+			// Empty side chats are a composer. Once a message is sent, the conversation stays on screen
+			// here: hiding it made Send look like it did nothing.
+			const readable = this.messages.length > 0 || (this.input instanceof AgentEditorInput && this.input.showTranscriptInTools);
 			this.setBrowserHosted(!this.isSubagentChat() && !readable);
 		}
 	}
@@ -7980,11 +8367,62 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	private syncAgentsChip(views: readonly ISubagentView[]): void {
 		const counts = subagentCounts(views);
 		const live = counts.multitask + counts.subagents;
+		this.liveAgentCounts = live ? counts : undefined;
+		this.syncAgentsTail();
 		if (!live) {
 			this.composerChips?.setAgents(undefined);
 			return;
 		}
 		this.composerChips?.setAgents({ label: subagentCountsLabel(counts), live, waiting: counts.waiting });
+	}
+
+	/** A new exchange goes in before the agents line, which stays the transcript's last row. */
+	private appendExchange(): HTMLElement {
+		const exchange = $('.volt-agent-exchange');
+		if (this.agentsTail?.parentElement === this.threadInner) {
+			this.threadInner.insertBefore(exchange, this.agentsTail);
+		} else {
+			this.threadInner.appendChild(exchange);
+		}
+		return exchange;
+	}
+
+	/**
+	 * The chat's own turn is over (stopped, failed or done) but its agents still run: the end of the
+	 * transcript says so, shimmering like a live status, so the chat never looks idle while work goes
+	 * on. A click lists the agents (as the composer's agents chip does).
+	 */
+	private syncAgentsTail(): void {
+		const counts = this.liveAgentCounts;
+		const show = !!counts && !!this.messages.length && !this.isStreaming();
+		if (!show) {
+			this.agentsTail?.remove();
+			return;
+		}
+		if (!this.agentsTail) {
+			const tail = this.agentsTail = $('button.volt-agent-agents-tail');
+			tail.setAttribute('type', 'button');
+			this._register(addDisposableListener(tail, 'click', e => {
+				e.preventDefault();
+				this.showAgentsMenu(tail);
+			}));
+			this._register(toDisposable(() => tail.remove()));
+		}
+		const tail = this.agentsTail;
+		const label = subagentCountsLabel(counts);
+		const waiting = counts.waiting ? localize('voltAgent.agentsTail.waiting', "{0} waiting on you", counts.waiting) : undefined;
+		const text = waiting ? `${label} \u00b7 ${waiting}` : label;
+		if (tail.dataset.text !== text) {
+			tail.dataset.text = text;
+			tail.replaceChildren();
+			tail.classList.toggle('waiting', !!waiting);
+			append(tail, $('span.volt-agent-activity-progress.shimmer')).textContent = text;
+			tail.setAttribute('aria-label', localize('voltAgent.agentsTail.aria', "{0}. Show them", text));
+			setAgentTooltip(tail, localize('voltAgent.agentsTail.tip', "Your agents are still working. Click to see them"));
+		}
+		if (tail.parentElement !== this.threadInner || tail !== this.threadInner.lastElementChild) {
+			this.threadInner.appendChild(tail);
+		}
 	}
 
 	/** The agents chip's list: this chat's multitask agents and subagents; a pick opens one beside the chat. */
@@ -8567,11 +9005,23 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		const comments = this.browserComments().pending({ sessionId: this.sessionId }).length > 0;
 		// Without dictation (a browser that cannot listen) there is no mic: the button stays send.
 		const dictation = this.voiceDictation?.available ?? true;
-		const kind: 'mic' | 'send' = !dictation || this.isFollowUpComposer() || this.hasDraft() || comments || !!this.multitaskPick?.length || this.voiceDictation?.active ? 'send' : 'mic';
+		const quiet = !this.hasDraft() && !comments && !this.multitaskPick?.length && !this.voiceDictation?.active;
+		// Cursor's composer: an empty box offers a voice chat (the waveform), with the mic beside it.
+		// During a call it stays, live: clicking it shows the call.
+		const voice = quiet && canSend && this.voiceChatOffered() && !this.isStreaming();
+		// During a call the voice holds the mic (Cursor hides dictation then): the button is Send.
+		const inCall = this.voiceCallActive();
+		const kind: 'mic' | 'send' | 'voice' = voice ? 'voice' : !dictation || inCall || this.isFollowUpComposer() || !quiet ? 'send' : 'mic';
+		this.sendButton.classList.toggle('live', kind === 'voice' && inCall);
 		this.sendButton.disabled = !canSend;
 		this.sendButton.classList.toggle('disabled', !canSend);
 		const motion = this.sendKind !== kind && this.sendButton.childElementCount ? this.captureMicMotion() : undefined;
 		this.micButton.hidden = kind === 'mic' || !dictation;
+		// The call holds the microphone: dictation waits (Cursor: "Voice chat is using the microphone").
+		this.micButton.disabled = inCall;
+		this.micButton.classList.toggle('disabled', inCall);
+		setIconButtonTooltip(this.micButton, inCall ? localize('voltAgent.voiceHeldByCall', "Voice chat is using the microphone") : this.voiceDictation?.active ? localize('voltAgent.voiceStop', "Stop dictation") : localize('voltAgent.voice', "Voice"));
+		this.sendButton.classList.toggle('voice', kind === 'voice');
 		if (this.sendKind === kind && this.sendButton.childElementCount) {
 			this.sendButton.classList.remove('stop');
 			return;
@@ -8583,8 +9033,11 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			? localize('voltAgent.makingScratchFolder', "Making a folder for this chat...")
 			: kind === 'send'
 				? localize('voltAgent.send', "Send")
-				: localize('voltAgent.voice', "Voice"));
-		this.sendButton.appendChild(kind === 'send' ? createSendIcon() : createMicIcon());
+				: kind === 'voice'
+					? inCall ? localize('voltAgent.voiceChatLive', "Voice chat in progress") : localize('voltAgent.startVoiceChat', "Start voice chat")
+					: localize('voltAgent.voice', "Voice"));
+		this.sendButton.setAttribute('aria-label', kind === 'voice' ? (inCall ? localize('voltAgent.voiceChatLive', "Voice chat in progress") : localize('voltAgent.startVoiceChat', "Start voice chat")) : kind === 'send' ? localize('voltAgent.send', "Send") : localize('voltAgent.voice', "Voice"));
+		this.sendButton.appendChild(kind === 'send' ? createSendIcon() : kind === 'voice' ? createWaveformIcon() : createMicIcon());
 		if (motion) {
 			this.playMicMotion(motion);
 		}
@@ -8675,6 +9128,10 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}
 		const wasActive = this.questionTray.active;
 		this.questionTray.setRequest(this.runtime.getPendingQuestions(this.sessionKey)[0]);
+		const requestId = this.questionTray.requestId;
+		if (requestId && !this.questionFoundDraft.has(requestId)) {
+			this.questionFoundDraft.set(requestId, this.composerHasDraft());
+		}
 		if (wasActive !== this.questionTray.active) {
 			this.updateInputPlaceholder();
 			if (this.questionTray.active) {
@@ -8686,6 +9143,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	private async answerQuestions(requestId: string, response: IAgentQuestionResponse, media: readonly IAgentPreparedAttachment[]): Promise<void> {
 		if (response.outcome === 'cancelled') {
 			// Dismissed: nothing is sent and the composer keeps its draft (T3 dismisses without restarting the agent).
+			this.questionFoundDraft.delete(requestId);
 			this.runtime.respondToQuestions(requestId, response);
 			return;
 		}
@@ -8694,8 +9152,11 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		if (!this.runtime.getPendingQuestions(this.sessionKey).some(item => item.id === requestId)) {
 			return;
 		}
-		const note = (this.mentionController?.serialize() || this.inputModel?.getValue() || '').trim();
-		const composerImages = cloneDisplayMentions(this.mentionController?.displayMentions() ?? []).filter(mention => mention.kind === 'image' || mention.kind === 'video');
+		// Only text written after the question showed is its note; a draft that was already there stays put.
+		const foundDraft = this.questionFoundDraft.get(requestId) ?? false;
+		this.questionFoundDraft.delete(requestId);
+		const note = foundDraft ? '' : (this.mentionController?.serialize() || this.inputModel?.getValue() || '').trim();
+		const composerImages = note ? cloneDisplayMentions(this.mentionController?.displayMentions() ?? []).filter(mention => mention.kind === 'image' || mention.kind === 'video') : [];
 		if (note) {
 			this.clearComposer();
 		}
@@ -8716,6 +9177,9 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	private syncQueueStack(): void {
 		this.syncQuestionTray();
 		this.commitReviewSlot?.setSession(this.sessionKey);
+		this.voiceChatSlot?.setSession(this.sessionKey);
+		this.threadCards?.setSession(this.sessionKey);
+		this.pluginViewsSlot?.setSession(this.sessionKey);
 		this.watchedTaskCard?.setChat(this.sessionKey ? this.runtime.chatFor(this.sessionKey) : undefined);
 		this.ideCard?.setChat(this.sessionKey ? this.runtime.chatFor(this.sessionKey) : undefined);
 		if (!this.composerQueue) {
@@ -8741,16 +9205,6 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	private syncAgentViews(): void {
 		this.renderSubagentBar();
 		this.syncComposerAgents();
-		this.syncPendingWorkRow();
-	}
-
-	/** The waiting row under the last reply: this chat's live agents, hidden while its own reply streams. */
-	private syncPendingWorkRow(): void {
-		if (!this.pendingWorkRow) {
-			return;
-		}
-		const views = this.sessionKey ? dockModel(this.orchestrator.getState(), this.sessionKey).agents.map(row => subagentView(row, ref => this.providerOf(ref))) : [];
-		this.pendingWorkRow.update(views, this.isStreaming());
 	}
 
 	private clearComposer(): void {
@@ -8782,7 +9236,15 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	private syncStreamingClass(): void {
 		const streaming = this.isStreaming();
 		this.threadInner.classList.toggle('streaming', streaming);
-		this.syncPendingWorkRow();
+		this.syncAgentsTail();
+		if (streaming !== this.sawStreaming) {
+			this.sawStreaming = streaming;
+			if (streaming) {
+				this.clearNextPrompt();
+			} else {
+				this.requestNextPrompt();
+			}
+		}
 		// A thread taken back from the stash still holds its own latest prompt.
 		if (!this.latestUserTurn || !this.threadInner.contains(this.latestUserTurn)) {
 			this.latestUserTurn = [...this.threadInner.querySelectorAll<HTMLElement>('.volt-agent-turn.user')].reverse().find(turn => !!turn.querySelector('.volt-agent-user-stop'));
@@ -8854,6 +9316,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 					// A `/compact` turn now shows its own running compaction.
 					this.compactRequested = false;
 					this.compactRequestTimeout.clear();
+					// The first send in a side chat: the transcript was hidden until this turn existed.
+					this.syncHostedChrome();
 					// A turn this panel sent, or one the orchestrator started (queue, subagent report).
 					this._onDidChangeDock.fire();
 					this.stickToBottom = true;
@@ -8917,6 +9381,24 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	}
 
 	/**
+	 * Steps the fades of streamed text frame by frame until the last one is over. The frames are asked
+	 * for late in the refresh interval (see STREAM_FRAME_RESERVE_MS), the ones that change no colour later
+	 * still, so a key typed in the composer does not wait behind them.
+	 */
+	private scheduleFadeFrame(): void {
+		if (this.fadeFrame || this._store.isDisposed) {
+			return;
+		}
+		this.fadeFrame = scheduleAtNextAnimationFrameLate(getWindow(this.container), () => {
+			this.fadeFrame = undefined;
+			const time = this.container.ownerDocument.timeline?.currentTime;
+			if (typeof time === 'number' ? this.freshText.step(time) : this.freshText.hasDrivenFades) {
+				this.scheduleFadeFrame();
+			}
+		}, 0, this.textFrames.nextFrameReserveMs());
+	}
+
+	/**
 	 * Redraws at the next animation frame, at most once per frame however many events arrived. A
 	 * streamed frame only patches the live reply's changed rows (patchLiveTurn) and reads the layout
 	 * once, so the reply can follow the model every frame. The composer state and the dock (status
@@ -8926,7 +9408,22 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		if (this.renderHandle !== undefined) {
 			return;
 		}
-		this.renderHandle = scheduleAtNextAnimationFrame(getWindow(this.threadInner), () => {
+		const win = getWindow(this.threadInner);
+		// While streamed text fades its frames run late in the refresh interval (scheduleFadeFrame) and
+		// the paint joins them; a paint asked for at the refresh would bring the frame forward again.
+		// A reply's first words (nothing fading yet) are asked for at once.
+		const schedule = () => this.isStreaming() && this.freshText.isFading()
+			? scheduleAtNextAnimationFrameLate(win, paint, 0, STREAM_FRAME_RESERVE_MS)
+			: scheduleAtNextAnimationFrame(win, paint);
+		const paint = () => {
+			// The frame that draws a key typed in the composer does not also patch the streaming reply:
+			// the reply is drawn one frame later, so the key's echo waits for the composer's work only.
+			// Nor does a frame between two of the fade's colour steps, while a fade runs: text is painted in
+			// the step frames only. A reply's first words (nothing fading yet) are drawn at once.
+			if (this.isStreaming() && (this.inputFirst.shouldYield() || (this.freshText.isFading() && this.textFrames.shouldWait()))) {
+				this.renderHandle = schedule();
+				return;
+			}
 			this.renderHandle = undefined;
 			// Tool arguments streamed since the last frame are parsed once, here.
 			if (this.input instanceof AgentEditorInput) {
@@ -8944,7 +9441,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			if (syncDock) {
 				this._onDidChangeDock.fire();
 			}
-		});
+		};
+		this.renderHandle = schedule();
 	}
 
 	/**
@@ -9017,6 +9515,16 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.layoutEditEditor();
 	}
 
+	/** The voice chat button shows while the feature is on (live while a call runs). */
+	private voiceChatOffered(): boolean {
+		return !this.container?.classList.contains('browser-hosted') && this.configurationService.getValue<boolean>(VOICE_CHAT_ENABLED_SETTING) !== false;
+	}
+
+	private voiceCallActive(): boolean {
+		const contextKeys = this.instantiationService.invokeFunction(accessor => accessor.get(IContextKeyService));
+		return !!contextKeys.getContextKeyValue<boolean>(VoiceChatActiveContext.key);
+	}
+
 	private isFollowUpComposer(): boolean {
 		if (this.container?.classList.contains('browser-hosted')) {
 			return false;
@@ -9079,6 +9587,11 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			const nextPadY = parseFloat(nextStyles.paddingTop) + parseFloat(nextStyles.paddingBottom);
 			const height = Math.max(this.monacoHost.clientHeight - nextPadY, 48);
 			this.inputEditor.layout({ width: Math.max(this.monacoHost.clientWidth - nextPadX, 0), height });
+			// A zoomed or resized composer is a fixed box: its scrollbar shows whenever the text is longer.
+			if (!this.inputOverflows) {
+				this.inputOverflows = true;
+				this.inputEditor.updateOptions({ scrollbar: { vertical: 'auto' } });
+			}
 			return;
 		}
 		const lineHeight = 22;
@@ -9091,11 +9604,20 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			this.inputEditor!.layout({ width: nextWidth, height: 0 });
 			return { next, nextWidth, rawHeight: this.inputEditor!.getContentHeight() };
 		};
-		const apply = (measured: { next: CSSStyleDeclaration; nextWidth: number; rawHeight: number }, maxHeight: number) => {
+		const apply = (measured: { next: CSSStyleDeclaration; nextWidth: number; rawHeight: number }, maxHeight: number, scrolls = true) => {
 			const contentHeight = Math.min(Math.max(measured.rawHeight, lineHeight), maxHeight);
 			const padBottomTop = parseFloat(measured.next.paddingTop) + parseFloat(measured.next.paddingBottom);
 			this.monacoHost.style.height = `${contentHeight + padBottomTop}px`;
 			this.inputEditor!.layout({ width: measured.nextWidth, height: contentHeight });
+			// The one-line pill clips a line's padding, not text: it never scrolls.
+			const overflows = scrolls && measured.rawHeight > maxHeight + 1;
+			if (overflows !== this.inputOverflows) {
+				this.inputOverflows = overflows;
+				this.inputEditor!.updateOptions({ scrollbar: { vertical: overflows ? 'auto' : 'hidden' } });
+			}
+			if (!overflows && this.inputEditor!.getScrollTop() !== 0) {
+				this.inputEditor!.setScrollTop(0);
+			}
 		};
 		if (!this.isFollowUpComposer()) {
 			this.syncFollowUpComposer(hasNewline);
@@ -9116,7 +9638,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			const compact = measure();
 			if (compact.rawHeight <= lineHeight * 1.5) {
 				this.wrappedPillDraft = undefined;
-				apply(compact, lineHeight);
+				apply(compact, lineHeight, false);
 				return;
 			}
 			this.wrappedPillDraft = { value, width };
@@ -9152,12 +9674,15 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.persistInputState();
 		// The chat's history is read before the pane takes it. Until then the last chat stays whole
 		// (thread, composer, tools, its row in the Agents list), and none of it is written into this one.
-		try {
-			await input.ensureLoaded();
-		} catch (err) {
+		// A chat not read yet whose first screen a window kept (agentFirstScreen.ts) is drawn from that at
+		// once, and from its transcript when that is read. A screen kept before the chat last changed is not used.
+		const firstScreen = input.isLoaded ? undefined : readFirstScreen<IAgentMessage>(this.storageService, input.sessionId, this.history.get(input.sessionId)?.updatedAt);
+		const read = input.ensureLoaded().then(() => true, err => {
 			// A broken history entry must never block opening the editor.
 			this.logService.warn('[volt agent] failed to load session history', err);
-		}
+			return false;
+		});
+		const readNow = firstScreen ? true : await read;
 		if (token.isCancellationRequested) {
 			return;
 		}
@@ -9183,7 +9708,21 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.refreshMcpApprovals();
 		this.limitChip?.render();
 		this.ensureInputEditor();
-		this.restoreInputState(input);
+		this.restoreInputState(input, firstScreen);
+		if (firstScreen) {
+			// A failed read keeps the first screen up while the history is read again, never an empty chat.
+			const loading = read.then(ok => ok || this.retryHistoryLoad(input));
+			this.firstScreenLoad = loading.then(() => undefined);
+			this.threadRestore = 'first screen';
+			void loading.then(ok => ok && this.drawOverFirstScreen(input, firstScreen));
+		} else {
+			this.firstScreenLoad = undefined;
+			if (!readNow) {
+				// Drawn empty for now: the transcript replaces it once a read gets through, unless a message went first.
+				const shown = this.messages;
+				void this.retryHistoryLoad(input).then(ok => ok && !shown.length && this.drawOverFirstScreen(input, shown));
+			}
+		}
 		const drawn = performance.now();
 		this.followThreadModel();
 		this.container.classList.remove('restoring');
@@ -9209,9 +9748,130 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 				this.focusingForSwitch = false;
 			}
 		}
-		this.schedulePrewarm();
+		// A chat clicked open warms its agent at once (a stopped agent's resume takes about a second); a programmatic
+		// open, or clicks stepping through chats, wait out the open timer. A chat drawn from its first screen is not
+		// read yet (its model, mode and folder come with the transcript): its agent is warmed once the transcript
+		// replaces the first screen (drawOverFirstScreen).
+		if (!firstScreen) {
+			this.schedulePrewarm(openPrewarmDelay(clickedAt, this.lastClickedOpenAt));
+		}
+		this.lastClickedOpenAt = clickedAt ?? this.lastClickedOpenAt;
 		this.revealRequestedTurn(input.sessionId);
+		this.takeOverWindowSnapshot();
 		this.logSwitchTiming(input, clickedAt ?? started, clickedAt !== undefined, started, loaded, drawn);
+	}
+
+	/**
+	 * The window started with a picture of the screen it left (see IVoltWindowSnapshot): the chat is
+	 * drawn now, so it takes over. What was typed into the picture's composer moves into this one,
+	 * with its selection, and an Enter pressed there sends.
+	 */
+	private takeOverWindowSnapshot(): void {
+		const window = getWindow(this.container);
+		if (window !== mainWindow || !isWindowSnapshotShown(window.document) || this.shownSessionId === undefined) {
+			return;
+		}
+		const typed = readSnapshotInput(window.document);
+		const model = this.inputModel;
+		if (typed && model && this.inputEditor) {
+			if (typed.changed) {
+				model.setValue(typed.text);
+				const start = model.getPositionAt(typed.selectionStart);
+				const end = model.getPositionAt(typed.selectionEnd);
+				this.inputEditor.setSelection(Range.fromPositions(start, end));
+			}
+			if (typed.focused) {
+				this.inputEditor.focus();
+			}
+		}
+		// Removed in the frame that paints this chat, after the editors' own frame work.
+		scheduleAtNextAnimationFrame(window, () => {
+			if (removeWindowSnapshot(window.document)) {
+				mark('code/voltDidHandOffWindowSnapshot');
+			}
+			if (typed?.send && this.input) {
+				this.send();
+			}
+		});
+	}
+
+	/** The composer as the window's snapshot keeps it: its box, its text lines and its draft. */
+	windowSnapshotComposer(): { readonly editor: HTMLElement; readonly linesElement: HTMLElement | undefined; readonly text: string; readonly placeholder: string; readonly placeholderElement?: HTMLElement } | undefined {
+		const editor = this.inputEditor?.getDomNode();
+		if (!editor || !this.inputModel || !this.monacoHost.isConnected) {
+			return undefined;
+		}
+		return {
+			editor: this.monacoHost,
+			linesElement: editor.querySelector<HTMLElement>('.view-lines') ?? undefined,
+			text: this.inputModel.getValue(),
+			placeholder: this.inputPlaceholderText(),
+			placeholderElement: this.placeholderEl,
+		};
+	}
+
+	/**
+	 * The transcript of a chat drawn from its first screen has been read: it replaces the first screen, in one task,
+	 * with what came with it (mode, draft, context). Nothing happens when the pane moved on in the meantime.
+	 */
+	private drawOverFirstScreen(input: AgentEditorInput, firstScreen: IAgentMessage[]): void {
+		if (this.firstScreenLoad && this.stateInput === input) {
+			this.firstScreenLoad = undefined;
+		}
+		if (this.input !== input || this.stateInput !== input || this.messages !== firstScreen || this._store.isDisposed) {
+			return;
+		}
+		this.messages = input.messages;
+		this.sessionTokensUsed = input.contextUsed;
+		this.sessionTokensWindow = input.contextWindow;
+		this.applyChatMode(input);
+		this.renderThread(this.stickToBottom, this.stickToBottom);
+		if (this.inputModel && !this.inputModel.getValue() && input.draft) {
+			const draft = input.draft;
+			const mentions = input.draftMentions;
+			this.inputModel.setValue(draft);
+			this.mentionController?.restoreMentions(mentions);
+			input.draft = draft;
+			input.draftMentions = this.mentionController?.displayMentions() ?? mentions;
+			// The question tray synced over the still-empty first screen; this draft predates its question.
+			const requestId = this.questionTray?.requestId;
+			if (requestId) {
+				this.questionFoundDraft.set(requestId, true);
+			}
+		}
+		this.migrateDraftQueue(input);
+		this.syncQueueStack();
+		this.composerChips.setNewChat(this.messages.length === 0);
+		this.syncStatusChip();
+		this.publishSessionChanges();
+		this.syncTasksCard();
+		this.renderSuggestChips();
+		this.updateSendButton();
+		this.updateInputPlaceholder();
+		this.refreshContextUsage();
+		this.schedulePrewarm();
+	}
+
+	/**
+	 * The shown chat's history could not be read (the agent server dropped the connection, or was restarting):
+	 * it is read again after each of {@link HISTORY_RETRY_DELAYS_MS} while the chat stays on screen. True once read;
+	 * false when the pane moved on or every read failed (the next open of the chat reads it again).
+	 */
+	private async retryHistoryLoad(input: AgentEditorInput): Promise<boolean> {
+		for (const delay of HISTORY_RETRY_DELAYS_MS) {
+			await timeout(delay);
+			if (this.input !== input || input.isDisposed() || this._store.isDisposed) {
+				return false;
+			}
+			try {
+				await input.ensureLoaded();
+				this.logService.info(`[volt agent] read session history of ${input.sessionId} after a failed read`);
+				return true;
+			} catch (err) {
+				this.logService.warn('[volt agent] failed to load session history again', err);
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -9227,6 +9887,10 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		if (sessionId === undefined && (this.shownSessionId === undefined || shownAgentChat() !== this.shownSessionId)) {
 			this.shownSessionId = undefined;
 			return;
+		}
+		if (sessionId !== undefined && sessionId !== this.shownSessionId) {
+			// A reply being read aloud belongs to the chat that was left: its Stop button is gone from view.
+			agentReadAloud.stop();
 		}
 		this.shownSessionId = sessionId;
 		setShownAgentChat(sessionId);
@@ -9284,17 +9948,48 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.prewarmTimer = disposableTimeout(() => {
 			this.prewarmTimer?.dispose();
 			this.prewarmTimer = undefined;
-			if (this.isVisible() && !this.isStreaming() && this.composerCanSend()) {
-				this.prewarmAgent();
+			if (this.isVisible() && !this.isStreaming() && this.composerCanSend() && this.container) {
+				// A chat only restored with the window (no key or click yet) warms for a short while only (see UNTOUCHED_WARM_TTL_MS).
+				this.prewarmAgent(hasUserInput(getWindow(this.container)) ? undefined : UNTOUCHED_WARM_TTL_MS);
 			}
 		}, delay);
 	}
 
-	private prewarmAgent(): void {
-		this.prewarmedAt = Date.now();
+	/**
+	 * A sign that a message may come that is not a press or a key: the pointer reaching the composer, the window
+	 * coming to the front. A chat whose agent is stopped starts it now, short-lived (UNTOUCHED_WARM_TTL_MS): the
+	 * click and the keys that follow keep it, and nothing stays up if they never come.
+	 */
+	private prewarmOnIntent(): void {
+		const now = Date.now();
+		if (!intentWantsPrewarm(now, this.intentWarmedAt, this.prewarmedAt) || !this.container || !this.isVisible() || this.isStreaming() || !this.composerCanSend()) {
+			return;
+		}
+		this.intentWarmedAt = now;
+		this.prewarmAgent(UNTOUCHED_WARM_TTL_MS);
+	}
+
+	/**
+	 * The user reading the chat (the pointer moving, the wheel turning in it) keeps its live agent: its 20 s idle
+	 * stop counts from now, so a follow-up typed after reading the reply finds it up. Starts nothing for a chat
+	 * whose agent is stopped (reading an old chat costs no agent); asks at most every PREWARM_INTENT_GAP_MS.
+	 */
+	private keepAgentForReader(): void {
+		const now = Date.now();
+		if (now - this.readerKeptAt < PREWARM_INTENT_GAP_MS || !this.isVisible() || this.isStreaming()) {
+			return;
+		}
+		this.readerKeptAt = now;
+		this.runtime.prewarmAgent(this.sessionKey, this.modelAuto ? undefined : (this.currentModel || undefined), normalizeVoltMode(this.currentMode) as VoltMode, { keepOnly: true });
+	}
+
+	/** With `ttlMs`, the warm agent stops after that long unless a later prewarm (the user acting) keeps it. */
+	private prewarmAgent(ttlMs?: number): void {
+		// A short-lived warm is followed by a full one on the first keystroke.
+		this.prewarmedAt = ttlMs === undefined ? Date.now() : 0;
 		// The turn's workspace summary (its git status) is read now too, so the send finds it ready.
 		void this.commandService.executeCommand(WORKSPACE_SNAPSHOT_COMMAND_ID, this.sessionKey).catch(() => undefined);
-		this.runtime.prewarmAgent(this.sessionKey, this.modelAuto ? undefined : (this.currentModel || undefined), normalizeVoltMode(this.currentMode) as VoltMode);
+		this.runtime.prewarmAgent(this.sessionKey, this.modelAuto ? undefined : (this.currentModel || undefined), normalizeVoltMode(this.currentMode) as VoltMode, ttlMs === undefined ? undefined : { ttlMs });
 		this.refreshMcpApprovals();
 	}
 
@@ -9540,6 +10235,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 
 	override dispose(): void {
 		this.publishShownChat(undefined);
+		agentReadAloud.stop();
 		for (const sessionId of [...this.stashedThreads.keys()]) {
 			this.dropStashedThread(sessionId);
 		}
@@ -9547,12 +10243,14 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.tailListeners.dispose();
 		this.reuse.dispose();
 		this.eventDisposable?.dispose();
-		this.clockTimer?.dispose();
+		this.clockTimer.clear();
 		this.statusRotateTimer?.dispose();
 		this.renderHandle?.dispose();
+		this.fadeFrame?.dispose();
 		this.slowTurnTimer?.dispose();
 		this.textQuietTimer?.dispose();
 		this.contextUsageTimer?.dispose();
+		this.draftUsageTimer?.dispose();
 		this.scrollSyncFrame?.dispose();
 		this.prewarmTimer?.dispose();
 		this.dismissSnapshotPreview();
@@ -9694,6 +10392,15 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		} else if (result.outcome === 'queued') {
 			this.notificationService.info(localize('voltAgent.move.queued', "The chat moves when its current turn ends."));
 		}
+	}
+
+	/** The chat this pane shows (a new chat's id before its first message). */
+	get chatSessionKey(): string {
+		return this.sessionKey;
+	}
+
+	chatIsEmpty(): boolean {
+		return this.messages.length === 0;
 	}
 
 	private get sessionKey(): string {

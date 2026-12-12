@@ -14,8 +14,10 @@ import { IVoltAgentServerEndpoint } from '../common/agentServerService.js';
 import { childEnvFromHost } from '../../voltHelpers/common/childEnv.js';
 import { agentServerPaths, IAgentServerPaths, isProcessAlive, readAgentServerRuntime, readAgentServerToken } from './agentServerFiles.js';
 import { installLaunchdJob, restartLaunchdJob, uninstallLaunchdJob } from './launchd.js';
+import { nodeHelperHeapFlags } from '../../../base/node/voltNodeHelperHeap.js';
 
 const START_TIMEOUT_MS = 30_000;
+const START_POLL_MS = 20;
 const STOP_TIMEOUT_MS = 5_000;
 /** How long a server that is alive but does not answer gets before it counts as stuck. */
 const UNRESPONSIVE_GRACE_MS = 20_000;
@@ -37,11 +39,13 @@ export function localNetworkAddress(): string | undefined {
  * The server's command line. `--disable-sigusr1` keeps SIGUSR1 from opening an inspector, which any
  * same-user process could otherwise send to take over the server (B-19, HOST-SIG-1; verified on
  * Electron 37's Node 22.19 under `ELECTRON_RUN_AS_NODE`). A build from sources keeps the signal
- * for debugging when `VOLT_AGENT_SERVER_INSPECT=1` is set.
+ * for debugging when `VOLT_AGENT_SERVER_INSPECT=1` is set. `--expose-gc` lets the server collect its
+ * heap once it goes quiet (see ServerMemoryReducer). The young generation is capped while chats stream
+ * (see nodeHelperHeapFlags).
  */
 export function agentServerProgram(electronPath: string, entry: string, userDataDir: string, network: boolean, env: NodeJS.ProcessEnv = process.env): string[] {
 	const debuggable = !!env['VSCODE_DEV'] && env['VOLT_AGENT_SERVER_INSPECT'] === '1';
-	const program = [electronPath, ...(debuggable ? [] : ['--disable-sigusr1']), entry, '--user-data-dir', userDataDir];
+	const program = [electronPath, ...(debuggable ? [] : ['--disable-sigusr1']), '--expose-gc', ...nodeHelperHeapFlags(), entry, '--user-data-dir', userDataDir];
 	if (network) {
 		program.push('--host', '0.0.0.0');
 	}
@@ -296,7 +300,8 @@ export class AgentServerLauncher {
 			if (info && info.pid !== previousPid && info.appRoot === this.appRoot && (info.commit ?? undefined) === (this.options.commit ?? undefined)) {
 				return info;
 			}
-			await new Promise(resolve => setTimeout(resolve, 150));
+			// A start takes a few hundred ms; a coarse poll added up to its own period to every cold start.
+			await new Promise(resolve => setTimeout(resolve, START_POLL_MS));
 		}
 		throw new Error(`The Volt agent server did not start. See ${this.paths.logFile}.`);
 	}
@@ -323,15 +328,17 @@ export class AgentServerLauncher {
 	 * P6: a one-time ticket the desktop's sandboxed extension host connects to the workbench server
 	 * with, plus where to connect. Made with the server's own token over loopback, like a sign-in link.
 	 */
-	async createExtensionHostTicket(): Promise<IVoltExtensionHostTicket & { readonly port: number }> {
+	async createExtensionHostTicket(extensionsDir?: string): Promise<IVoltExtensionHostTicket & { readonly port: number }> {
 		const info = await this.ensureRunning().then(() => this.healthy());
 		const token = await readAgentServerToken(this.paths);
 		if (!info || !token) {
 			throw new Error('The Volt agent server is not running.');
 		}
 		const host = info.host === 'localhost' ? 'localhost' : '127.0.0.1';
+		// The app's own extension folder: an extension installed the normal way is found there (P6).
+		const body = extensionsDir ? JSON.stringify({ extensionsDir }) : '';
 		const ticket = await new Promise<IVoltExtensionHostTicket>((resolve, reject) => {
-			const req = http.request(`http://${host}:${info.port}${VOLT_EXTHOST_TICKET_PATH}`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Length': '0' }, timeout: 5_000 }, res => {
+			const req = http.request(`http://${host}:${info.port}${VOLT_EXTHOST_TICKET_PATH}`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'Content-Length': String(Buffer.byteLength(body)) }, timeout: 5_000 }, res => {
 				let body = '';
 				res.setEncoding('utf8');
 				res.on('data', chunk => body += chunk);
@@ -350,7 +357,7 @@ export class AgentServerLauncher {
 			});
 			req.on('error', reject);
 			req.on('timeout', () => req.destroy(new Error('The Volt agent server did not answer.')));
-			req.end();
+			req.end(body);
 		});
 		return { ...ticket, port: info.port };
 	}

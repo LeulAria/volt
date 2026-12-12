@@ -139,13 +139,17 @@ const IDE_WORK: readonly (readonly [IdeWork, RegExp])[] = [
 	['tests', /(?<![-\w])(?:tests?|specs?|test suite|vitest|jest|pytest|mocha)\b(?!-)[^.?!]{0,60}\b(?:fail(?:s|ed|ing|ures?)?|break(?:s|ing)?|broken|red|pass(?:es|ed|ing)?|run(?:s|ning)?)\b|\b(?:fail(?:s|ed|ing)?|run|rerun)\b[^.?!]{0,40}(?<![-\w])(?:tests?|specs?|test suite)\b(?!-)/i],
 	['debug', /\b(?:debug(?:ger|ging)?|breakpoints?|step (?:through|into|over)|runtime values?|(?:inspect|watch) (?:the )?(?:values?|variables?|state|locals))\b/i],
 	['profile', /\b(?:slow(?:ness|er|est)?|too long|takes? (?:so |too |very )?long|profil(?:er|ing)|profile (?:it|this|that|the (?:script|app|code|function|server|query|build))|(?:cpu|heap|memory) profiles?|hot ?spots?|bottlenecks?|cpu (?:time|usage)|memory (?:leak|usage)|(?:speed|perf(?:ormance)?) (?:issue|problem)s?)\b/i],
-	['http', /\.(?:http|rest)\b|\bhttp (?:requests?|client)\b|\b(?:call|hit|request|query|send|log ?in to|test)\b[^.?!]{0,40}\b(?:endpoints?|(?:local |the )?api)\b/i],
+	['http', /\.(?:http|rest)\b|\bhttp (?:requests?|client)\b|\bcurl\b|\bpostman\b|\b(?:api|request|postman) collections?\b|\b(?:openapi|swagger)\b|\b(?:get|post|put|patch|delete) (?:request|to|https?:\/\/)|\b(?:call|hit|request|query|send|log ?in to|test)\b[^.?!]{0,40}\b(?:endpoints?|(?:local |the )?api)\b/i],
 	['docker', /\b(?:docker|containers?|docker-compose|compose (?:file|service|stack))\b/i],
 	['db', /\.(?:db|sqlite3?|db3)\b|\b(?:sqlite|postgres(?:ql)?|mysql|database|sql quer(?:y|ies))\b(?!\s+(?:schemas?|migrations?|columns?|models?|types?|layer|code|clients?|drivers?))/i],
 	['notebook', /\.ipynb\b|\b(?:jupyter|notebook)\b/i],
 	// A path's dots ("in src/cart.ts to lineAmount") do not end the sentence.
 	['rename', /\brename\b(?:[^.?!]|\.(?=\w)){0,60}\b(?:to|as|everywhere|across)\b/i],
 ];
+
+/** Node's own test runner, which the volt tests tool does not run (agents tried the tool first, then the shell). */
+const UNCOVERED_TEST_RUNNER = /\bnode(?::test\b| --test\b)/i;
+const COVERED_TEST_RUNNER = /\b(?:vitest|jest|mocha|pytest|go test|cargo test)\b/i;
 
 const CODE_FENCE = /```/;
 
@@ -254,7 +258,10 @@ export function classifyIntent(text: string, mode: VoltMode, context: IIntentCon
 	if (wantsDevice) { signals.push('device'); }
 
 	// Questions (and Ask/Plan mode) do not rename anything, whatever they mention.
-	const ideWork = hasWorkspace ? IDE_WORK.filter(([kind, pattern]) => pattern.test(raw) && !(kind === 'rename' && (questionShape || mode === 'ask' || mode === 'plan'))).map(([kind]) => kind) : [];
+	// Node's own runner (node --test) is not the tests tool's: no hint that sends the agent there first.
+	const ideWork = hasWorkspace ? IDE_WORK.filter(([kind, pattern]) => pattern.test(raw)
+		&& !(kind === 'rename' && (questionShape || mode === 'ask' || mode === 'plan'))
+		&& !(kind === 'tests' && UNCOVERED_TEST_RUNNER.test(raw) && !COVERED_TEST_RUNNER.test(raw))).map(([kind]) => kind) : [];
 	if (ideWork.length) { signals.push(`ide:${ideWork.join(',')}`); }
 
 	let lane: VoltLane;

@@ -13,7 +13,7 @@ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/c
 import { NullLogService } from '../../../log/common/log.js';
 import { IVoltStorageContext } from '../../common/voltStorage.js';
 import { worktreeRepoKey } from '../../common/voltStorageRules.js';
-import { measurePath, VoltStorageService } from '../../node/voltStorageService.js';
+import { checkoutsToMeasure, measurePath, measurePathsWithDu, parseDuOutput, readCheckoutSizes, VoltStorageService, writeCheckoutSizes } from '../../node/voltStorageService.js';
 
 const EMPTY: IVoltStorageContext = { openWorkspaceIds: [], worktrees: [], sessionIds: [], runningSessionIds: [] };
 
@@ -63,6 +63,42 @@ suite('VoltStorageService on real folders', function () {
 		assert.strictEqual(measured.bytes, du);
 		assert.strictEqual(measured.files, 2);
 		assert.deepStrictEqual(await measurePath(join(root, 'missing')), { bytes: 0, files: 0 });
+	});
+
+	(process.platform === 'win32' ? test.skip : test)('measures checkouts in one du process, the same as the walk, and leaves out what it cannot read', async () => {
+		const a = join(root, 'a'), b = join(root, 'b');
+		await mkdir(join(a, 'sub'), { recursive: true });
+		await mkdir(b, { recursive: true });
+		await writeFile(join(a, 'sub', 'x.bin'), Buffer.alloc(70_000));
+		await writeFile(join(b, 'y.bin'), Buffer.alloc(9_000));
+		const sizes = await measurePathsWithDu([a, b, join(root, 'missing')]);
+		assert.ok(sizes);
+		assert.strictEqual(sizes.get(a), (await measurePath(a)).bytes);
+		assert.strictEqual(sizes.get(b), (await measurePath(b)).bytes);
+		assert.strictEqual(sizes.has(join(root, 'missing')), false);
+	});
+
+	test('du output parses to bytes per path, paths with spaces included', () => {
+		assert.deepStrictEqual([...parseDuOutput('12\t/a/b c\n0\t/d\n\nnoise\n')], [['/a/b c', 12 * 1024], ['/d', 0]]);
+	});
+
+	test('checkout sizes survive a relaunch: saved beside the user data, read back, other versions ignored', async () => {
+		const file = join(data, 'sizes', 'volt-checkout-sizes.json');
+		const sizes = new Map([['/w/a', { bytes: 1_024, at: 1_000 }], ['/w/b c', { bytes: 2_048, at: 2_000 }]]);
+		await writeCheckoutSizes(file, sizes);
+		assert.deepStrictEqual([...await readCheckoutSizes(file)], [...sizes]);
+		assert.strictEqual(existsSync(`${file}.${process.pid}.tmp`), false, 'written atomically');
+		await writeFile(file, JSON.stringify({ version: 99, sizes: { '/w/a': { bytes: 1, at: 1 } } }));
+		assert.strictEqual((await readCheckoutSizes(file)).size, 0, 'another version is measured afresh');
+		await writeFile(file, '{not json');
+		assert.strictEqual((await readCheckoutSizes(file)).size, 0, 'a broken file is measured afresh');
+		assert.strictEqual((await readCheckoutSizes(join(data, 'missing.json'))).size, 0, 'no file: first run');
+	});
+
+	test('a checkout is measured again only when new or when its chat ran since', () => {
+		const cache = new Map([['/w/old', { bytes: 1, at: 1_000 }], ['/w/ran', { bytes: 1, at: 1_000 }], ['/w/orphan', { bytes: 1, at: 1_000 }]]);
+		const context = { worktrees: [{ path: '/w/old', sessionId: 's1', archived: false, updatedAt: 500 }, { path: '/w/ran', sessionId: 's2', archived: false, updatedAt: 2_000 }] };
+		assert.deepStrictEqual(checkoutsToMeasure(['/w/old', '/w/ran', '/w/orphan', '/w/new'], cache, context), ['/w/ran', '/w/new']);
 	});
 
 	test('cleans old logs but keeps this session\'s', async () => {

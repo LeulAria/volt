@@ -196,21 +196,27 @@ const MODEL_ARG = {
 	description: 'A model from list_models (id, ref or label), or "auto" (the user\'s model for this role). Default: this chat\'s model.',
 };
 
+const STRING = { type: 'string' };
+const STRINGS = { type: 'array', items: STRING };
+
 /**
- * The optional contract and run options, on the call (and as plain fields on each `tasks` entry).
- * Kept short: the whole schema is in every prompt of a top-level chat (`alwaysLoad: 'top'`), and a
- * long one made models write long payloads (2.5 KB of arguments, 7 s before the first subagent).
+ * The schemas of delegate_task, wait_tasks and message_task are in every request of a top-level
+ * chat (`alwaysLoad: 'top'`; round 3: 5.7 KB, about 2K tokens). So each says a thing once, the
+ * fields carry types only, and the options long or risky work needs are named in the description
+ * instead of typed: models write them as named, and the handler reads them as before (also on a
+ * `tasks` entry).
  */
-const CONTRACT_ARGS = {
-	goal: { type: 'string', description: 'The outcome, in a sentence.' },
-	constraints: { type: 'array', items: { type: 'string' }, description: 'What must not change.' },
-	done_when: { type: 'array', items: { type: 'string' }, description: 'Checks that prove it is done; it reports each as met or not.' },
-	verify: { type: 'array', items: { type: 'string' }, description: 'Shell commands Volt runs in its checkout when it reports done; a failure goes back to it first.' },
-	files: { type: 'array', items: { type: 'string' }, description: 'Files to read first.' },
-	scope: { type: 'array', items: { type: 'string' }, description: 'Files or folders it owns: the only ones it may change.' },
-	context: { type: 'string', enum: ['brief', 'full', 'none'], description: 'What it sees of this chat besides the brief: brief (default: the request, your plan, the other subagents), full, or none.' },
-	budget_usd: { type: 'number', description: 'Stop it past this spend (USD).' },
-	fallback_models: { type: 'array', items: { type: 'string' }, description: 'Models to retry on, in order, when its model fails (provider error, usage limit).' },
+const DELEGATE_ARGS = {
+	task: STRING,
+	title: STRING,
+	role: STRING,
+	after: STRINGS,
+	model: STRING,
+	previous_task_id: STRING,
+	wait: { type: 'boolean' },
+	// Typed, not only named: with isolation in the description alone, Opus leads made their own git
+	// worktrees for parallel edits (4 of 4: two C1 runs, two lead probes) instead of Volt's.
+	isolation: { type: 'string', enum: ['shared', 'worktree'], description: 'worktree: its own branch and checkout, for parallel edits of the same files; merge the branch it names.' },
 };
 
 export interface IAgentTaskToolInfo {
@@ -222,55 +228,31 @@ export interface IAgentTaskToolInfo {
 	readonly alwaysLoad?: 'top';
 }
 
-/** delegate_task, with `tasks` taking at most `maxPerCall` entries (the user's setting). */
-function delegateTaskTool(maxPerCall: number): IAgentTaskToolInfo {
+/**
+ * delegate_task. It starts one subagent per call: Claude Code runs the calls of one message one
+ * after another, each as soon as it is written, so the first subagent starts while the parent still
+ * writes the next brief (a `tasks` list held every part until the whole list was written). The
+ * handler still takes `tasks` (at most `maxPerCall` entries, the user's setting) from callers that
+ * send one.
+ */
+function delegateTaskTool(): IAgentTaskToolInfo {
 	return {
 		name: DELEGATE_TASK_TOOL_NAME,
 		title: 'Delegated task',
 		alwaysLoad: 'top',
 		description: [
-			'Run work on Volt subagents: separate chats, on any model from list_models, whose reports come back to you. Use it for independent parts in parallel, a second opinion from another model (review, research), or self-contained work; not for lookups you can do faster yourself.',
-			'Brief each like a capable colleague, in a few sentences: the files and facts you already found and exactly what to do (for edits: the paths, symbols and change), so it starts at once instead of exploring.',
-			'Several parts: ONE call with `tasks`. A part that needs others\' reports lists them in `after` (1-based positions in `tasks`, or task_ids of this chat\'s earlier tasks) and starts when they finish, with their reports added to its brief.',
-			'wait=true returns the reports in this call (it returns early when they take long, after 45 s to 4 min by agent; then call wait_tasks). Otherwise it returns at once and the reports arrive as a new message: end your turn, or call wait_tasks when you need them now.',
-			'A new round of a review after changes: delegate_task with previous_task_id (a fresh reviewer), not message_task.',
-			'goal, scope, files, constraints, done_when and verify are optional: use them for long or risky work, not for small tasks.',
+			'Run work on a Volt subagent (its own chat; the report comes back to you): parallel parts, a second opinion, self-contained work; not quick lookups.',
+			// The capsule (context brief, the default) carries the user's request in full up to 6,000 characters
+			// (taskContext.ts): a lead that copied each C1 item's spec into its brief wrote 2.7-4.5K characters per
+			// call, 9-14 s each, one after another (round 5).
+			'Brief: the files and facts you found, exactly what to do. It also gets the user\'s request: for a part the request spells out, name it and add only what you found.',
+			'Several parts: one call each, in one message (each starts once written).',
+			'after: task_ids, or 1-based positions of this chat\'s tasks, that must finish first (their reports join the brief).',
+			'Reports arrive as a message: end your turn or call wait_tasks (wait=true: wait here).',
+			'role: research or review (read-only), implementation, test, design, general. previous_task_id: next review round.',
+			'Also: models (2-4, same brief), goal, scope (only files it may change), files, constraints, done_when, verify (commands run on its report), context (brief/full/none), budget_usd, fallback_models.',
 		].join(' '),
-		inputSchema: {
-			type: 'object',
-			properties: {
-				task: { type: 'string', description: 'The brief, for one subagent.' },
-				tasks: {
-					type: 'array',
-					maxItems: maxPerCall,
-					description: `Up to ${maxPerCall} parts, one subagent each, instead of \`task\`. An entry takes the call's fields; fields left out use the call's values.`,
-					items: {
-						type: 'object',
-						properties: {
-							task: { type: 'string' },
-							title: { type: 'string' },
-							model: { type: 'string' },
-							role: { type: 'string', enum: AGENT_TASK_ROLES },
-							scope: { type: 'array', items: { type: 'string' } },
-							files: { type: 'array', items: { type: 'string' } },
-							done_when: { type: 'array', items: { type: 'string' } },
-							after: { type: 'array', items: { type: 'string' }, description: '1-based positions of earlier entries ("1"), or task_ids.' },
-						},
-						required: ['task'],
-					},
-				},
-				...CONTRACT_ARGS,
-				after: { type: 'array', items: { type: 'string' }, description: 'task_ids (or 1-based positions) of this chat\'s earlier tasks that must finish first.' },
-				previous_task_id: { type: 'string', description: 'The previous round\'s task_id: the new subagent gets that round\'s brief and report; your brief adds what changed since.' },
-				title: { type: 'string', description: '3-6 words.' },
-				model: MODEL_ARG,
-				models: { type: 'array', items: { type: 'string' }, description: 'The same brief on 2-4 models, a task each (independent reviews, competing designs). Instead of `model`.' },
-				role: { type: 'string', enum: AGENT_TASK_ROLES, description: 'research and review are read-only; implementation, test and design edit files; general decides from the brief.' },
-				isolation: { type: 'string', enum: ['shared', 'worktree'], description: 'shared (default): this chat\'s checkout. worktree: its own branch and checkout, for parallel edits of the same files; merge the branch it names.' },
-				wait: { type: 'boolean', description: 'Return the reports in this call (it returns early when they take long).' },
-				client_request_id: { type: 'string', description: 'Idempotency key: a retry with it returns the same task.' },
-			},
-		},
+		inputSchema: { type: 'object', properties: DELEGATE_ARGS },
 	};
 }
 
@@ -281,7 +263,7 @@ export const AGENT_TASK_TOOLS: readonly IAgentTaskToolInfo[] = [
 		description: 'List the agents and models Volt can run delegated tasks on (the same list as the user\'s model picker), with the model this chat is on. Use it before delegate_task or handoff when you want a specific model.',
 		inputSchema: { type: 'object', properties: {} },
 	},
-	delegateTaskTool(MAX_BATCH_TASKS),
+	delegateTaskTool(),
 	{
 		name: TASK_STATUS_TOOL_NAME,
 		title: 'Checked task',
@@ -292,14 +274,10 @@ export const AGENT_TASK_TOOLS: readonly IAgentTaskToolInfo[] = [
 		name: WAIT_TASKS_TOOL_NAME,
 		title: 'Waited for tasks',
 		alwaysLoad: 'top',
-		description: 'Wait for delegated tasks to finish and return their reports. Waits for all of task_ids (default: every running task of this chat), or for the first one when any=true. Returns early when they take long (45 s to 4 min, by agent) even if some are still running; call it again to keep waiting, or end your turn and the reports will be delivered as a message.',
-		inputSchema: {
-			type: 'object',
-			properties: {
-				task_ids: { type: 'array', items: { type: 'string' } },
-				any: { type: 'boolean', description: 'Return as soon as one of them finishes.' },
-			},
-		},
+		// any=true is named for what it buys: a lead that waited for all four C1 workers merged nothing for the
+		// 50-70 s between the first report and the last (round 5), then merged all four after the last one.
+		description: 'Wait for delegated tasks and return their reports: default all running; any=true: the first to finish (merge or check it while the rest run). Returns early after 45 s-4 min: call again, or end your turn.',
+		inputSchema: { type: 'object', properties: { task_ids: STRINGS } },
 	},
 	{
 		name: CANCEL_TASK_TOOL_NAME,
@@ -311,16 +289,8 @@ export const AGENT_TASK_TOOLS: readonly IAgentTaskToolInfo[] = [
 		name: MESSAGE_TASK_TOOL_NAME,
 		title: 'Messaged task',
 		alwaysLoad: 'top',
-		description: 'Send a follow-up to a finished delegated task: it continues in the same chat with everything it already learned (answer its question, ask it to fix what review found, ask for more detail). Starts another round; the new report is delivered like the first.',
-		inputSchema: {
-			type: 'object',
-			properties: {
-				task_id: { type: 'string' },
-				message: { type: 'string' },
-				wait: { type: 'boolean', description: 'Wait for the new report in this call (it returns early when it takes long).' },
-			},
-			required: ['task_id', 'message'],
-		},
+		description: 'Send a finished delegated task a follow-up in its own chat, which keeps its context (answer it, ask for fixes). wait=true waits for the new report.',
+		inputSchema: { type: 'object', properties: { task_id: STRING, message: STRING }, required: ['task_id', 'message'] },
 	},
 	{
 		name: HANDOFF_TOOL_NAME,
@@ -338,9 +308,9 @@ export const AGENT_TASK_TOOLS: readonly IAgentTaskToolInfo[] = [
 	},
 ];
 
-/** The task tools, with delegate_task's `tasks` capped at `maxPerCall`. */
-export function agentTaskTools(maxPerCall: number): readonly IAgentTaskToolInfo[] {
-	return maxPerCall === MAX_BATCH_TASKS ? AGENT_TASK_TOOLS : AGENT_TASK_TOOLS.map(tool => tool.name === DELEGATE_TASK_TOOL_NAME ? delegateTaskTool(maxPerCall) : tool);
+/** The task tools. The cap on a `tasks` list (`_maxPerCall`) is the handler's: the schema lists no `tasks`. */
+export function agentTaskTools(_maxPerCall: number): readonly IAgentTaskToolInfo[] {
+	return AGENT_TASK_TOOLS;
 }
 
 //#endregion
@@ -403,6 +373,25 @@ export function subagentSpareKinds(allowWrites: boolean, request: string | undef
 	return { work: total, readonly: 0 };
 }
 
+const COUNT_WORDS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6 };
+/** "four work items", "up to 4 agents", "3 subagents", "two parallel tasks". */
+const NAMED_COUNT = /\b(two|three|four|five|six|[2-6])\s+(?:[a-z-]+\s+){0,2}?(?:sub-?agents?|agents|work\s+items|items|tasks|parts)\b/i;
+
+/**
+ * How many spares a chat about to delegate warms (`prewarmSubagents`): as many as the request
+ * names parts or agents, within `max`, else `fallback`. With three, the fourth worker of a
+ * four-part request started its agent cold, on the critical path (ADEMark C1).
+ */
+export function subagentSpareCount(request: string | undefined, fallback: number, max: number): number {
+	return Math.max(1, Math.min(max, namedSubagentCount(request) ?? fallback));
+}
+
+/** The number of parts or agents a request names ("four work items", "up to 4 agents"), if it names one. */
+export function namedSubagentCount(request: string | undefined): number | undefined {
+	const named = request ? NAMED_COUNT.exec(request)?.[1].toLowerCase() : undefined;
+	return named ? COUNT_WORDS[named] ?? Number(named) : undefined;
+}
+
 /** Words of a request that asks for subagents outright (`requestAsksForSubagents`). */
 const ASKS_FOR_SUBAGENTS = /\b(?:sub-?agents?|delegate_task|delegate\s+(?:it|them|this|these|each(?:\s+\w+)?|the\s+\w+)\s+to|(?:parallel|separate)\s+agents?|agents?\s+in\s+parallel)\b/i;
 
@@ -441,6 +430,24 @@ export function subagentReport(whole: string, final: string): string | undefined
 	return from < 0 ? last : from === 0 ? undefined : text.slice(from);
 }
 
+const DO_IT_YOURSELF = 'If you meant another Volt tool (browser_*, render_chart and the rest), do not delegate: load it with ToolSearch "select:mcp__volt__<name>" and call it yourself.';
+
+/** Briefs that are a placeholder, not work: a stray call, never a task (a short real brief still starts). */
+const PLACEHOLDER_BRIEF = /^(?:no-?op|test|ping|probe|placeholder|dummy|none|null|empty|todo|tbd)[.!]?$/i;
+
+/**
+ * A brief no subagent could work from ("noop"). Haiku main chats sent one on a one-tool request
+ * before loading that tool (round 5, a chart request: a subagent started on "noop" and was
+ * cancelled), so it starts nothing and says what to do instead.
+ */
+export function placeholderBriefRefusal(brief: string): string | undefined {
+	const text = brief.trim();
+	if (!PLACEHOLDER_BRIEF.test(text)) {
+		return undefined;
+	}
+	return `"${text}" is not a brief, so no subagent started: delegate_task runs a whole subagent in its own chat. ${DO_IT_YOURSELF} To delegate, call it again with the complete brief in \`task\`.`;
+}
+
 /**
  * The refusal of a `delegate_task` call without a brief. Claude Code defers MCP tools behind Tool
  * Search, so its first call may come before it loaded the schema, with no arguments at all (5.9 s
@@ -452,7 +459,10 @@ export function delegateTaskMissingBrief(args: Record<string, unknown>): string 
 		return 'delegate_task needs a `task`: the complete brief for the subagent (or `tasks`, one entry per part).';
 	}
 	return [
-		'delegate_task was called without arguments: its parameters were probably not loaded yet. Call it again now with them (no ToolSearch needed):',
+		// Haiku main chats also sent `{}` as their first call for a one-tool request (open a page, draw a
+		// chart), before loading that tool: the way out comes first.
+		`delegate_task was called without arguments. ${DO_IT_YOURSELF}`,
+		'To delegate, call it again now with its arguments (no ToolSearch needed):',
 		'- one subagent: {"task": "<the complete brief>", "title": "<3-6 words>"}',
 		'- several at once: {"tasks": [{"task": "...", "title": "..."}, {"task": "...", "after": ["1"]}]} (`after`: 1-based positions of parts that must finish first; their reports join the brief)',
 		'Optional on the call or on each part: `model` (a name from list_models, e.g. "claude-code:claude-haiku-5-5"), `role` (research and review are read-only; implementation, test, design, general), `context` ("brief" | "full" | "none"), `done_when` (checks), `files`, `scope`, `fallback_models`, `isolation` ("shared" | "worktree"), and on the call `client_request_id` and `wait`.',
@@ -508,7 +518,7 @@ export function buildTaskPrompt(brief: string, context: ITaskBriefContext): stri
 		lines.push(`[Volt subagent] Budget: ${caps.join('; ')}. Volt stops the work at the limit, so work efficiently and report early if the task needs much more.`);
 	}
 	if (context.after?.length) {
-		lines.push(`[Volt subagent] This task waited for ${context.after.join(', ')}; their reports are at the end. Treat their claims as leads to check, not as facts.`);
+		lines.push(`[Volt subagent] This task waited for ${context.after.join(', ')}; their reports are at the end. Use them as your brief says; where it says nothing, treat their claims as leads to check, not as facts.`);
 	}
 	if (context.isolation === 'worktree') {
 		lines.push(`[Volt subagent] You work in your own git worktree${context.worktreeBranch ? ` on branch ${context.worktreeBranch}` : ' (a separate checkout on its own branch)'}. Commit your changes there when done and name the branch in your report, so the other agent can merge it.`);
@@ -568,8 +578,10 @@ function reportFormat(role: AgentTaskRole, checks: boolean): string {
 		: '"## Findings" (what you found, with file paths and line numbers)';
 	// Short on purpose: the parent reads every report in each of its later requests, and a report is
 	// output the subagent writes on the critical path (round-3 bench: reports of 1.3-3.4 KB that
-	// restated the brief and every check took 2-5 s to write).
-	return `[Volt subagent] Your final message is your report to the agent that delegated this task; nothing else you wrote reaches it. Keep it as short as the facts allow: no restating the brief, no narration. Use these headings: "## Outcome" (done, partly done or blocked, in one sentence), ${middle}, ${verification}, and "## Open issues" only when something is left or uncertain.`;
+	// restated the brief and every check took 2-5 s to write). A brief that sets the answer's form ("at
+	// most 3 lines") gets that form: with the headings on top, t1's Q4 subagent (round-4 bench) wrote
+	// 0.6-2.1K output tokens in 4.9-11.5 s (median 8.4 s), against 3.9 s for Claude Code's.
+	return `[Volt subagent] Your final message is your report to the agent that delegated this task; nothing else you wrote reaches it. Keep it as short as the facts allow: no restating the brief, no narration. If the brief says what to report or in what form (a format, a length, "only X"), report exactly that, with no headings. Otherwise use these headings: "## Outcome" (done, partly done or blocked, in one sentence), ${middle}, ${verification}, and "## Open issues" only when something is left or uncertain.`;
 }
 
 /**

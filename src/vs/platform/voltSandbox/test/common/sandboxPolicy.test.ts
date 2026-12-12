@@ -8,7 +8,7 @@ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/c
 import { denialKindForOperation, denialsInOutput, describeDenial, folderToAllow, isNoiseDenial } from '../../common/sandboxDenials.js';
 import { agentApiDomains, agentEndpointLoopbackPorts, codexSandboxValue, domainAllowed, isAgentHousekeepingDenial, ISandboxHostInfo, isPathInside, IVoltSandboxRequest, IVoltSandboxSettings, nativeSandboxOffArgs, normalizeSandboxLevel, planAllowsWrite, resolveSandboxPlan, sandboxLaunchKey, sandboxStrategy, sandboxWorkspaceRoots, withAllowedDomain, withWritableRoot } from '../../common/sandboxPolicy.js';
 import { parseSeatbeltLogLine, sbplRegex, sbplString } from '../../common/seatbelt.js';
-import { protectedEditTarget } from '../../common/sandboxProfiles.js';
+import { HOOK_MANAGER_CONFIGS, PROTECTED_ROOT_NAMES, protectedEditTarget } from '../../common/sandboxProfiles.js';
 import { isUserFacingDenial } from '../../common/sandboxWorkloads.js';
 
 /** Who writes a real refusal to the unified log. */
@@ -259,7 +259,7 @@ suite('Volt sandbox denials', () => {
 
 	test('HOUSEKEEPING-1: the agent CLI\'s own background state, the run\'s canary and the home listing are never offered; real edits still are', () => {
 		const home = '/Users/me';
-		const quiet = (kind: 'read' | 'write' | 'network' | 'launch', target: string, own: { sentinel?: string; realConfig?: string } = {}, providerId = 'claude-code') => isAgentHousekeepingDenial(providerId, home, { kind, target }, own);
+		const quiet = (kind: 'read' | 'write' | 'network' | 'launch', target: string, own: { sentinel?: string; realConfig?: string; overlayConfig?: string } = {}, providerId = 'claude-code') => isAgentHousekeepingDenial(providerId, home, { kind, target }, own);
 		// What Claude Code writes on its own at start (seen as "Blocked by the sandbox" cards in a fresh chat).
 		for (const target of ['/Users/me/.claude/skills/synced/0b1c/manifest.json', '/Users/me/.claude/skills/.trash', '/Users/me/.claude/plugins/store', '/Users/me/.claude/sessions/123.key.tmp', '/Users/me/.claude.json', '/Users/me/.local/state/claude/locks', '/Users/me/.cache/claude/staging/x']) {
 			assert.ok(quiet('write', target), target);
@@ -275,6 +275,15 @@ suite('Volt sandbox denials', () => {
 		assert.ok(quiet('read', '/Users/me/.volt/sandbox/runs/volt-sbx-x/canary', { sentinel: '/Users/me/.volt/sandbox/runs/volt-sbx-x/canary' }), 'the attestation canary');
 		// A moved config folder (CLAUDE_CONFIG_DIR): its housekeeping there too.
 		assert.ok(quiet('write', '/opt/claude-cfg/skills/synced/a/manifest.json', { realConfig: '/opt/claude-cfg' }));
+		// The chat's config overlay (a pooled agent's, 2026-11-15: a Volt Guard card for its plugin sync).
+		const overlayConfig = '/Users/me/.volt/sandbox/agent-state/volt-pool-1/claude-code/config';
+		for (const target of [`${overlayConfig}/plugins`, `${overlayConfig}/plugins/synced/a/manifest.json`, `${overlayConfig}/sessions/1.key.tmp`]) {
+			assert.ok(quiet('write', target, { overlayConfig }), target);
+		}
+		for (const target of [`${overlayConfig}/settings.json`, `${overlayConfig}/CLAUDE.md`, `${overlayConfig}/skills/my-skill/SKILL.md`, `${overlayConfig}/plugins-evil`]) {
+			assert.ok(!quiet('write', target, { overlayConfig }), target);
+		}
+		assert.ok(!quiet('write', `${overlayConfig}/plugins`, { overlayConfig }, 'codex'), 'another CLI has its own links');
 		// Still shown: edits to settings, instructions and skills, anything else in the home folder, other agents, network.
 		for (const target of ['/Users/me/.claude/settings.json', '/Users/me/.claude/CLAUDE.md', '/Users/me/.claude/skills/my-skill/SKILL.md', '/Users/me/.claude/hooks/x.sh', '/Users/me/.zshrc', '/Users/me/notes/a.txt', '/Users/me/.claude.json.evil', '/Users/me/.claude-other/x', '/Users/me/.claude/plugins/known_marketplaces_claudeai.json.evil']) {
 			assert.ok(!quiet('write', target), target);
@@ -355,6 +364,25 @@ suite('Volt sandbox: edits through the window and host warnings (e2e review)', (
 		assert.strictEqual(protectedEditTarget('/repo/.claude/settings.json'), '.claude/settings.json');
 		assert.strictEqual(protectedEditTarget('/repo/.mcp.json'), '.mcp.json');
 		for (const path of ['/repo/src/a.ts', '/repo/lab-notes.md', '/repo/.git/COMMIT_EDITMSG', '/repo/refs/notes.md', '/repo/objects/model.ts', '/repo/HEAD.md', '/repo/.claude/notes.md', '/repo/.vscodeignore', '/repo/docs/.github/x.md']) {
+			assert.strictEqual(protectedEditTarget(path), undefined, path);
+		}
+	});
+
+	test('EXEC-LATER-2: every file name a hook manager reads its commands from is protected, and so are the CLI files that pre-approve commands or load code', () => {
+		// lefthook merges `lefthook-local.*` over the main file and reads five formats in three places; husky 4 reads `.huskyrc*`.
+		for (const name of ['lefthook.yml', '.lefthook.yml', 'lefthook.yaml', 'lefthook.toml', 'lefthook.json', 'lefthook.jsonc', '.lefthook.toml', 'lefthook-local.yml', '.lefthook-local.json', '.config/lefthook.yml', '.config/lefthook-local.toml', '.huskyrc', '.huskyrc.json', '.huskyrc.js', 'husky.config.js']) {
+			assert.ok(HOOK_MANAGER_CONFIGS.includes(name), name);
+			assert.ok(PROTECTED_ROOT_NAMES.includes(name), `${name} is read-only for a sandboxed writer`);
+			assert.strictEqual(protectedEditTarget(`/repo/${name}`), name);
+		}
+		assert.strictEqual(HOOK_MANAGER_CONFIGS.length, 38);
+		for (const name of ['.cursor/cli.json', '.codex/rules', '.pi/extensions', '.pi/settings.json']) {
+			assert.ok(PROTECTED_ROOT_NAMES.includes(name), name);
+		}
+		assert.strictEqual(protectedEditTarget('/repo/.codex/rules/default.rules'), '.codex/rules');
+		assert.strictEqual(protectedEditTarget('/repo/.pi/extensions/x/index.ts'), '.pi/extensions');
+		// Ordinary files with similar names stay editable.
+		for (const path of ['/repo/lefthook.md', '/repo/docs/lefthook-setup.yml.md', '/repo/.cursor/rules/style.mdc', '/repo/.codex/notes.md', '/repo/.pi/notes.md', '/repo/.config/app.yml', '/repo/husky.config.ts.md']) {
 			assert.strictEqual(protectedEditTarget(path), undefined, path);
 		}
 	});

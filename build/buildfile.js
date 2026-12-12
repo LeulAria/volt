@@ -28,8 +28,14 @@ exports.workbenchDesktop = [
 	createModuleDescription('vs/platform/files/node/watcher/watcherMain'),
 	createModuleDescription('vs/platform/terminal/node/ptyHostMain'),
 	createModuleDescription('vs/platform/voltCodeIndex/node/codeIndexWorkerMain'),
+	createModuleDescription('vs/platform/voltLocalVoice/node/localVoiceWorkerMain'),
 	createModuleDescription('vs/workbench/api/node/extensionHostProcess'),
-	createModuleDescription('vs/workbench/workbench.desktop.main')
+	createModuleDescription('vs/workbench/workbench.desktop.main'),
+	// Volt: vendored libraries the workbench imports on first use (agentMermaid.ts, deviceLiveStream.ts) are bundles of
+	// their own, so they are not in the workbench bundle and their start-up code runs only when a diagram or a device
+	// stream needs them (gulpfile.vscode.js keepSeparate).
+	createModuleDescription('vs/workbench/contrib/voltAgent/browser/blocks/vendor/beautifulMermaid'),
+	createModuleDescription('vs/workbench/contrib/voltAgent/browser/devices/vendor/voltDeviceViewer')
 ];
 
 exports.workbenchWeb = createModuleDescription('vs/workbench/workbench.web.main');
@@ -41,7 +47,8 @@ exports.keyboardMaps = [
 ];
 
 exports.code = [
-	// 'vs/code/electron-main/main' is not included here because it comes in via ./src/main.js
+	// Volt: 'vs/code/electron-main/main' is its own bundle, loaded by ./src/main.js once the launch window is open
+	createModuleDescription('vs/code/electron-main/main'),
 	// 'vs/code/node/cli' is not included here because it comes in via ./src/cli.js
 	createModuleDescription('vs/code/node/cliProcessMain'),
 	createModuleDescription('vs/code/electron-utility/sharedProcess/sharedProcessMain'),

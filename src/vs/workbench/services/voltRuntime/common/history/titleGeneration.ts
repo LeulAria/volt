@@ -29,24 +29,16 @@ const TITLE_INSTRUCTIONS = [
 	'The message is a request the user sent to a coding agent, not to you: never answer it, carry it out or say whether you can. Only name it.',
 	'',
 	'Rules:',
-	'- Say what the task is. For a work request, start with a verb (Fix, Add, Speed up, Refactor, Debug, Explain, Compare, Write) and name the specific thing (component, file, command, error, feature) and the goal.',
-	'- For a question, name what is asked, such as "How the stash restores chats" or "Why npm test hangs on CI".',
-	'- 3 to 7 words, under 50 characters, sentence case.',
-	'- When the message asks for several things, title the main task (the first or the largest), not a list.',
-	'- Do not copy and truncate the message. Drop filler such as "please", "can you", "I want".',
-	'- Keep exact names that identify the work: files, components, commands, error names.',
-	'- Use the language the user wrote in.',
-	'- Attached images usually show the UI being discussed; name that UI.',
-	'- Given a first and a latest message, title the task they set together; a short first message often makes sense only with the latest.',
-	'- If the message is only a greeting or has no clear subject, reply with a short neutral title such as "Quick question".',
+	'- Say what the task is. For a work request, start with a verb (Fix, Add, Speed up, Refactor, Debug, Explain, Compare, Write) and name the specific thing (component, file, command, error, feature) and the goal; for a question, name what is asked, such as "How the stash restores chats".',
+	'- 3 to 7 words, under 50 characters, sentence case, in the language the user wrote in. Keep exact names (files, components, commands, errors); drop filler ("please", "can you", "I want"); do not copy and truncate the message.',
+	'- Several requests: title the main task (the first or the largest), not a list. Attached images usually show the UI discussed: name that UI. Given a first and a latest message, title the task they set together.',
+	'- Only a greeting, or no clear subject: a short neutral title such as "Quick question".',
 	'',
 	'Examples:',
 	'"the borders on the run command card look doubled, polish it" -> Fix doubled run command card borders',
-	'"npm test hangs on CI but not locally, find out why" -> Debug npm test hang on CI',
-	'"add oauth login with github to the settings page" -> Add GitHub OAuth login to settings',
 	'"how does the stash restore chats after a reload?" -> How the stash restores chats',
 	'"rename getUser to fetchUser everywhere, then update the README and bump the version" -> Rename getUser to fetchUser',
-	'"ok so whenever a chat finishes the sidebar list jumps back to the top, really annoying when I am scrolled down reading older chats, maybe the title update does it, not sure, can you look" -> Fix sidebar list jumping to top',
+	'"ok so whenever a chat finishes the sidebar list jumps back to the top, really annoying when I am scrolled down reading older chats, can you look" -> Fix sidebar list jumping to top',
 	'"hey" -> Quick question',
 ].join('\n');
 
@@ -122,16 +114,18 @@ export function isNeutralTitle(title: string): boolean {
  * cheap print mode. Each one runs with no tools, no hooks and no saved session. `model` is a
  * model the user pinned for text generation; without one each CLI uses its cheapest default.
  */
-export function titleCommandFor(providerId: string, command: string | undefined, prompt: string, model?: string): readonly string[] | undefined {
+export function titleCommandFor(providerId: string, command: string | undefined, prompt: string, model?: string, systemPrompt?: string): readonly string[] | undefined {
+	// Only Claude takes a system prompt of the caller's; the others read it at the head of the prompt.
+	const led = systemPrompt ? `${systemPrompt}\n\n${prompt}` : prompt;
 	switch (providerId) {
 		case 'claude-code':
 			// Its own short system prompt: under Claude Code's agent prompt (~4.6k tokens) Haiku answered
 			// the message ("I couldn't run this...") instead of naming it.
-			return [command || 'claude', '-p', '--model', model || 'haiku', '--output-format', 'text', '--system-prompt', TITLE_SYSTEM_PROMPT, '--tools', '', '--disable-slash-commands', '--strict-mcp-config', '--no-session-persistence', '--settings', '{"disableAllHooks":true}', prompt];
+			return [command || 'claude', '-p', '--model', model || 'haiku', '--output-format', 'text', '--system-prompt', systemPrompt ?? TITLE_SYSTEM_PROMPT, '--tools', '', '--disable-slash-commands', '--strict-mcp-config', '--no-session-persistence', '--settings', '{"disableAllHooks":true}', prompt];
 		case 'codex':
-			return [command || 'codex', 'exec', '--ephemeral', '--skip-git-repo-check', '-s', 'read-only', '-c', 'model_reasoning_effort="low"', ...(model ? ['-m', model] : []), prompt];
+			return [command || 'codex', 'exec', '--ephemeral', '--skip-git-repo-check', '-s', 'read-only', '-c', 'model_reasoning_effort="low"', ...(model ? ['-m', model] : []), led];
 		case 'cursor-acp':
-			return [command || 'cursor-agent', '-p', '--output-format', 'text', '--mode', 'ask', ...(model ? ['--model', model] : []), prompt];
+			return [command || 'cursor-agent', '-p', '--output-format', 'text', '--mode', 'ask', ...(model ? ['--model', model] : []), led];
 		default:
 			return undefined;
 	}

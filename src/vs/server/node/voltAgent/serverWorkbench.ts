@@ -11,11 +11,11 @@ import type { Socket } from 'net';
 import { cpus, homedir, hostname, totalmem } from 'os';
 import { promisify } from 'util';
 import { CancellationToken } from '../../../base/common/cancellation.js';
-import { Event } from '../../../base/common/event.js';
+import { Emitter, Event } from '../../../base/common/event.js';
 import { parse as parseJsonc } from '../../../base/common/json.js';
 import { Disposable, DisposableStore, toDisposable } from '../../../base/common/lifecycle.js';
 import { FileAccess } from '../../../base/common/network.js';
-import { dirname, extname, join, normalize, sep } from '../../../base/common/path.js';
+import { dirname, extname, isAbsolute, join, normalize, sep } from '../../../base/common/path.js';
 import { IServerChannel, ProxyChannel } from '../../../base/parts/ipc/common/ipc.js';
 import { IConfigurationService } from '../../../platform/configuration/common/configuration.js';
 import { parseArgs } from '../../../platform/environment/node/argv.js';
@@ -45,6 +45,8 @@ import { IVoltStorageLayout } from '../../../platform/voltStorage/common/voltSto
 import { VoltStorageService } from '../../../platform/voltStorage/node/voltStorageService.js';
 import { VOLT_USAGE_CHANNEL_NAME } from '../../../platform/voltUsage/common/voltUsage.js';
 import { VoltUsageService } from '../../../platform/voltUsage/node/voltUsageService.js';
+import { VOLT_VOICE_CHAT_CHANNEL_NAME } from '../../../platform/voltVoiceChat/common/voltVoiceChat.js';
+import { VoltVoiceChatService } from '../../../platform/voltVoiceChat/node/voltVoiceChatService.js';
 import type { IServerAPI, IServerEmbedder } from '../remoteExtensionHostAgentServer.js';
 import { ServerExtensionSandbox } from './serverExtensionSandbox.js';
 import { COMPRESSIBLE } from './serverCompression.js';
@@ -87,6 +89,8 @@ export interface IServerWorkbenchOptions {
 	readonly sendFile: (req: http.IncomingMessage, res: http.ServerResponse, file: string, immutable: boolean) => Promise<boolean>;
 	/** The machine's usage reader, shared with the agent server's `/api/usage` (other machines read it there). */
 	readonly usage?: VoltUsageService;
+	/** Voice chat keys and call transcripts, shared with paired phones' voice calls (`voice.*` over /ws). */
+	readonly voiceChat?: VoltVoiceChatService;
 	/** The agent server's pull request service, shared with paired phones' git screens. */
 	readonly pullRequests?: IVoltPullRequestService;
 	/**
@@ -115,6 +119,14 @@ export class ServerWorkbench extends Disposable {
 	/** The remote connection's sockets, by the device whose cookie opened them. */
 	private readonly sockets = new Map<Socket, string>();
 	private readonly isBuilt = !process.env['VSCODE_DEV'];
+	private readonly _onDidAddDeviceSocket = this._register(new Emitter<void>());
+	/** A paired device opened a workbench connection: the device sweep must run. */
+	readonly onDidAddDeviceSocket: Event<void> = this._onDidAddDeviceSocket.event;
+
+	/** Workbench connections opened by paired devices (the device sweep runs while there are any). */
+	get deviceSockets(): number {
+		return this.sockets.size;
+	}
 
 	constructor(
 		private readonly options: IServerWorkbenchOptions,
@@ -201,7 +213,10 @@ export class ServerWorkbench extends Disposable {
 	 * P6: a single-use ticket (a minute) the desktop app's sandboxed extension hosts connect with,
 	 * in place of a browser's session cookie. Only the server's own token gets one (agentServerMain).
 	 */
-	async issueExtensionHostTicket(): Promise<IVoltExtensionHostTicket> {
+	async issueExtensionHostTicket(extensionsDir?: string): Promise<IVoltExtensionHostTicket> {
+		if (extensionsDir) {
+			await this.addLocalExtensionsDir(extensionsDir);
+		}
 		const now = Date.now();
 		for (const [ticket, expiresAt] of this.tickets) {
 			if (expiresAt <= now) {
@@ -223,6 +238,23 @@ export class ServerWorkbench extends Disposable {
 
 	async stopSandboxWorkload(id: string): Promise<boolean> {
 		return !!id && !!this._stdio && this._stdio.stopSandboxWorkload(id);
+	}
+
+	/**
+	 * P6: extension folders of desktop apps on this computer (their main process names its own when
+	 * it asks for a ticket, with the server's token). Their opted-in extensions are found there: the
+	 * host's policy reads only that one extension's folder. An absolute, existing folder, by its real path.
+	 */
+	private readonly localExtensionsDirs = new Set<string>();
+
+	private async addLocalExtensionsDir(dir: string): Promise<void> {
+		if (!isAbsolute(dir) || this.localExtensionsDirs.size >= 8) {
+			return;
+		}
+		const real = await fs.realpath(dir).catch(() => undefined);
+		if (real && (await fs.stat(real).catch(() => undefined))?.isDirectory()) {
+			this.localExtensionsDirs.add(real);
+		}
 	}
 
 	private consumeTicket(ticket: string): boolean {
@@ -263,6 +295,7 @@ export class ServerWorkbench extends Disposable {
 		if (deviceId) {
 			this.sockets.set(socket, deviceId);
 			socket.once('close', () => this.sockets.delete(socket));
+			this._onDidAddDeviceSocket.fire();
 		}
 		this.ensureServer().then(server => server.handleUpgrade(req, socket), err => {
 			this.logService.error('[volt agent server] the workbench server failed to start', err);
@@ -441,7 +474,7 @@ export class ServerWorkbench extends Disposable {
 			registerChannels: socketServer => this.registerChannels(socketServer),
 			webConfiguration: req => this.webConfiguration(req),
 			// P2/P6: opted-in extensions run alone in sandboxed hosts, under the same supervisor as this server's other hosts.
-			extensionHostSandbox: new ServerExtensionSandbox(() => this.stdio().sandboxedExtensionHosts(), { bootstrapFork: FileAccess.asFileUri('bootstrap-fork').fsPath, home: homedir() }, this.logService),
+			extensionHostSandbox: new ServerExtensionSandbox(() => this.stdio().sandboxedExtensionHosts(), { bootstrapFork: FileAccess.asFileUri('bootstrap-fork').fsPath, home: homedir(), localExtensionDirs: () => [...this.localExtensionsDirs] }, this.logService),
 		};
 		const server = await createServer(null, args, dataDir, embedder);
 		this._register(toDisposable(() => server.dispose()));
@@ -455,6 +488,13 @@ export class ServerWorkbench extends Disposable {
 	}
 
 	private _stdio: WorkbenchStdioService | undefined;
+
+	private get voiceChat(): VoltVoiceChatService {
+		this._voiceChat ??= this.options.voiceChat ?? new VoltVoiceChatService(this.options.resolveEnv, this.logService, join(this.options.userDataDir, 'volt-voice'));
+		return this._voiceChat;
+	}
+
+	private _voiceChat: VoltVoiceChatService | undefined;
 
 	/** Volt's machine-side services, for the workbench windows (the desktop gets them from its main process). */
 	private registerChannels(socketServer: SocketServer<RemoteAgentConnectionContext>): void {
@@ -492,6 +532,8 @@ export class ServerWorkbench extends Disposable {
 		socketServer.registerChannel(VOLT_PULL_REQUEST_CHANNEL_NAME, ProxyChannel.fromService(pullRequests, store));
 		const usage = this.options.usage ?? new VoltUsageService(resolveEnv, this.logService, join(userDataDir, 'volt-usage'));
 		socketServer.registerChannel(VOLT_USAGE_CHANNEL_NAME, ProxyChannel.fromService(usage, store));
+		// Voice chat in the browser: the same keys and call transcripts as the desktop (one folder per machine).
+		socketServer.registerChannel(VOLT_VOICE_CHAT_CHANNEL_NAME, ProxyChannel.fromService(this.voiceChat, store));
 		// The same saved Claude accounts as the desktop (one store per machine). Automatic switching
 		// stays with the desktop's main process, so two processes never switch at once.
 		const accounts = store.add(new VoltAccountsService({ autoSwitch: false }, this.configurationService, this.logService, usage));

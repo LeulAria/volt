@@ -106,6 +106,16 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 						reason: 'An automation run is a chat.',
 					},
 					{
+						id: 'agents.read:any',
+						class: 'medium',
+						reason: 'Lists your automations and their runs\' chats.',
+					},
+					{
+						id: 'agents.send',
+						class: 'medium',
+						reason: 'An automation can run in a chat you already have.',
+					},
+					{
 						id: 'net.connect',
 						class: 'low',
 						reason: 'Slack and Teams actions.',
@@ -243,6 +253,10 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 					name: 'browser_audit',
 					class: 'browser',
 				},
+				{
+					name: 'browser_import_cookies',
+					class: 'browser',
+				},
 			],
 			voltSurfaces: [
 				{
@@ -342,6 +356,18 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 					name: 'find_files',
 					class: 'reads',
 				},
+				{
+					name: 'code_nav',
+					class: 'reads',
+				},
+				{
+					name: 'diagnostics',
+					class: 'reads',
+				},
+				{
+					name: 'code_action',
+					class: 'writes',
+				},
 			],
 			voltSettingsPages: [
 				{
@@ -360,13 +386,18 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 						class: 'low',
 						reason: 'Indexes and searches the chat\'s project.',
 					},
+					{
+						id: 'files.write',
+						class: 'medium',
+						reason: 'code_action applies language-server refactors (rename, format, fixes) to the project.',
+					},
 				],
 			},
 			voltModule: {
 				feature: 'codeIntelligence',
 				entry: 'voltCodeIntelligence',
 				label: 'Code intelligence',
-				description: 'Volt\'s code index: instant grep, symbol and file search for agents.',
+				description: 'Volt\'s code index (instant grep, symbol and file search) and the editor\'s language servers (navigation, diagnostics, refactors) for agents.',
 				category: 'workspace',
 				icon: 'symbol-class',
 				order: 40,
@@ -512,6 +543,112 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 				order: 10,
 				commands: ['volt.customize.open', 'volt.customize.openPlayground', 'volt.customize.selectLayout', 'volt.customize.selectLook'],
 				settings: ['volt.customize.', 'volt.look.'],
+			},
+		},
+	},
+	{
+		publisher: 'volt',
+		name: 'dev-environment',
+		engines: {
+			volt: '^1.0.0',
+		},
+		contributes: {
+			voltTools: [
+				{
+					name: 'tests',
+					class: 'sandboxed',
+				},
+				{
+					name: 'debug',
+					class: 'escapes',
+				},
+				{
+					name: 'tasks',
+					class: 'escapes',
+				},
+				{
+					name: 'ide',
+					class: 'escapes',
+				},
+			],
+			voltCapabilities: {
+				required: [
+					{
+						id: 'tools.register',
+						class: 'low',
+					},
+					{
+						id: 'files.read:workspace',
+						class: 'low',
+						reason: 'Test results, launch configurations and task definitions in the chat\'s project.',
+					},
+					{
+						id: 'files.write',
+						class: 'medium',
+						reason: 'The ide gateway\'s notebook capability edits and inserts cells.',
+					},
+					{
+						id: 'terminals.run',
+						class: 'medium',
+						reason: 'Tasks run in terminals.',
+					},
+					{
+						id: 'terminals.read',
+						class: 'medium',
+						reason: 'The tasks tool returns the output of its task\'s terminal.',
+					},
+					{
+						id: 'files.read:home',
+						class: 'critical',
+						targets: ['~/.ssh/config'],
+						reason: 'The ide gateway\'s remote capability lists the hosts in ~/.ssh/config.',
+					},
+					{
+						id: 'git.read',
+						class: 'medium',
+						reason: 'The ide gateway\'s git capability reads branches, history, blame and conflicts.',
+					},
+					{
+						id: 'git.write',
+						class: 'high',
+						reason: 'The ide gateway\'s git capability stages, commits, switches branches and stashes.',
+					},
+					{
+						id: 'hosting.read',
+						class: 'medium',
+						reason: 'The ide gateway\'s ci capability reads GitHub Actions runs and their logs through gh.',
+					},
+					{
+						id: 'net.connect',
+						class: 'low',
+						reason: 'The ide gateway\'s http capability sends requests through the HTTP client\'s service.',
+					},
+					{
+						id: 'net.loopback.connect:*',
+						class: 'high',
+						reason: 'The ide gateway\'s http capability reaches the user\'s local servers.',
+					},
+					{
+						id: 'commands.execute:*',
+						class: 'critical',
+						reason: 'The ide gateway\'s extensions capability runs a command the user approves.',
+					},
+					{
+						id: 'spawn.unsandboxed',
+						class: 'critical',
+						reason: 'Debug sessions, tasks, notebook kernels and the docker, kubectl and gh programs run on the host; a sandboxed chat\'s run in its sandbox or are refused.',
+					},
+				],
+			},
+			voltModule: {
+				feature: 'devEnvironment',
+				label: 'Tests, debugging and tasks',
+				description: 'Agents run tests, debug programs, run tasks and use the editor\'s other services through the ide gateway.',
+				category: 'workspace',
+				icon: 'debug-alt',
+				order: 45,
+				commands: ['volt.agentIde.openActivityTab'],
+				settings: ['volt.agent.ide.'],
 			},
 		},
 	},
@@ -683,6 +820,55 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 	},
 	{
 		publisher: 'volt',
+		name: 'http-client',
+		engines: {
+			volt: '^1.0.0',
+		},
+		contributes: {
+			voltSurfaces: [
+				{
+					id: 'http',
+					label: 'Volt Client',
+				},
+			],
+			voltCapabilities: {
+				required: [
+					{
+						id: 'net.connect',
+						class: 'low',
+						reason: 'The requests the user sends.',
+					},
+					{
+						id: 'net.loopback.connect:*',
+						class: 'high',
+						reason: 'Requests to the user\'s local servers.',
+					},
+					{
+						id: 'files.read:workspace',
+						class: 'low',
+						reason: 'The project\'s .http files and environments.',
+					},
+					{
+						id: 'files.write',
+						class: 'medium',
+						reason: 'Saves a request the user keeps as an .http file.',
+					},
+				],
+			},
+			voltModule: {
+				feature: 'httpClient',
+				label: 'Volt Client',
+				description: 'Send and save API requests (HTTP, GraphQL, WebSocket, gRPC and more) in .http files and Postman collections, from the right panel\'s + menu.',
+				category: 'tools',
+				icon: 'send',
+				order: 25,
+				commands: ['volt.http.openInTools', 'volt.http.newRequest', 'volt.http.selectEnvironment', 'volt.http.refresh'],
+				toolCapabilities: ['ide.http'],
+			},
+		},
+	},
+	{
+		publisher: 'volt',
 		name: 'memory',
 		engines: {
 			volt: '^1.0.0',
@@ -830,6 +1016,11 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 						reason: 'Notes and skills later chats read.',
 					},
 					{
+						id: 'agents.read:any',
+						class: 'medium',
+						reason: 'memory_list and memory_read read the notes every chat saved.',
+					},
+					{
 						id: 'files.read:workspace',
 						class: 'low',
 						targets: ['*/.volt/memory', '*/.volt/memory/*'],
@@ -850,6 +1041,95 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 				category: 'productivity',
 				icon: 'database',
 				order: 30,
+			},
+		},
+	},
+	{
+		publisher: 'volt',
+		name: 'orchestra',
+		engines: {
+			volt: '^1.0.0',
+		},
+		contributes: {
+			voltTools: [
+				{
+					name: 'orchestra_status',
+					class: 'safe',
+				},
+				{
+					name: 'spawn_team',
+					class: 'spawns',
+				},
+				{
+					name: 'team_send',
+					class: 'delegates',
+				},
+				{
+					name: 'team_board',
+					class: 'reads-other',
+				},
+				{
+					name: 'council',
+					class: 'spawns',
+				},
+				{
+					name: 'machine_run',
+					class: 'escapes',
+				},
+			],
+			voltSettingsPages: [
+				{
+					id: 'orchestration',
+					label: 'Orchestration',
+				},
+			],
+			voltCapabilities: {
+				required: [
+					{
+						id: 'tools.register',
+						class: 'low',
+					},
+					{
+						id: 'agents.create',
+						class: 'high',
+						reason: 'Team members and council seats are chats.',
+					},
+					{
+						id: 'agents.send',
+						class: 'medium',
+						reason: 'team_send and the team board reach teammates.',
+					},
+					{
+						id: 'agents.read:other',
+						class: 'high',
+						reason: 'The team board and orchestra_status show teammates\' posts.',
+					},
+					{
+						id: 'net.connect',
+						class: 'low',
+						reason: 'machine_run sends work to the user\'s other Volt servers.',
+					},
+					{
+						id: 'git.write',
+						class: 'high',
+						reason: 'machine_run apply fetches a run\'s branch into a new worktree.',
+					},
+					{
+						id: 'spawn.unsandboxed',
+						class: 'critical',
+						reason: 'Members in new worktrees run the worktree\'s setup on the host.',
+					},
+				],
+			},
+			voltModule: {
+				feature: 'orchestra',
+				label: 'Teams and councils',
+				description: 'Agent teams with a shared board, councils that weigh a question across models, and runs on your other machines.',
+				category: 'agents',
+				icon: 'organization',
+				order: 35,
+				commands: ['volt.orchestra.measureCapacity'],
+				settings: ['volt.orchestra.'],
 			},
 		},
 	},
@@ -971,6 +1251,9 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 					},
 					env: {
 						CLAUDE_CODE_ENABLE_TODO_TOOLS: '1',
+						MCP_TOOL_TIMEOUT: '300000',
+						CLAUDE_CODE_MCP_STARTUP_WAIT_MS: '0',
+						CLAUDE_CODE_HOOKS_SAME_THREAD: '1',
 					},
 					authProbe: 'claude',
 					login: ['claude', 'auth', 'login'],
@@ -993,12 +1276,16 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 							identity: 'claude',
 						},
 						writable: ['Library/Caches/claude-cli-nodejs', '.cache/claude-cli-nodejs'],
-						readable: ['.local/share/claude'],
+						readable: ['.local/share/claude', '.volt/claude-plugins'],
 						credentials: ['.claude/.credentials.json'],
 						tmpDirs: ['/private/tmp/claude-${uid}', '/tmp/claude-${uid}', '/private/tmp/cc-socks', '/tmp/cc-socks'],
 						env: {
 							DISABLE_AUTOUPDATER: '1',
 							DISABLE_TELEMETRY: '1',
+						},
+						quietPaths: {
+							processes: ['claude'],
+							paths: ['.claude/skills/synced', '.claude/plugins', '.local/state/claude'],
 						},
 						envKeys: ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_MODEL', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX'],
 					},
@@ -1226,6 +1513,11 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 						readable: ['.grok'],
 						credentials: ['.grok/auth.json'],
 						envKeys: ['XAI_API_KEY', 'GROK_API_KEY'],
+						quietPaths: {
+							processes: ['grok'],
+							paths: ['.grok/bundled', '.grok/installed-plugins', '.grok/version.json', '.grok/experiments_remote_opt_out'],
+							readPaths: ['.agents/skills', '.claude/skills', '.claude/plugins', '.claude.json', '.claude/settings.json', '.claude/settings.local.json', '.cursor/skills', '.cursor/mcp.json'],
+						},
 					},
 					models: {
 						source: 'acp',
@@ -1601,6 +1893,11 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 						class: 'high',
 					},
 					{
+						id: 'agents.send',
+						class: 'medium',
+						reason: 'Links a pull request to its chat, and wakes the chat when a watched pull request changes.',
+					},
+					{
 						id: 'spawn.unsandboxed',
 						class: 'critical',
 						reason: 'stack_branch and restack_stack run git checkout, rebase and push on the host.',
@@ -1876,6 +2173,11 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 						class: 'high',
 						reason: 'screens_capture drives a simulator.',
 					},
+					{
+						id: 'agents.send',
+						class: 'medium',
+						reason: 'Draws diagrams on a chat\'s Scratch board.',
+					},
 				],
 			},
 			voltModule: {
@@ -1886,6 +2188,56 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 				icon: 'graph',
 				order: 30,
 				settings: ['volt.canvas.'],
+			},
+		},
+	},
+	{
+		publisher: 'volt',
+		name: 'voice-chat',
+		engines: {
+			volt: '^1.0.0',
+		},
+		contributes: {
+			voltSettingsPages: [
+				{
+					id: 'voice',
+					label: 'Voice',
+				},
+			],
+			voltCapabilities: {
+				required: [
+					{
+						id: 'agents.send',
+						class: 'medium',
+						reason: 'The voice sends the work you ask for to the chat you are on.',
+					},
+					{
+						id: 'agents.create',
+						class: 'high',
+						reason: 'A call started from a new chat starts that chat with your first request.',
+					},
+					{
+						id: 'net.connect',
+						class: 'low',
+						reason: 'Streams the call\'s audio to the realtime voice provider you chose (xAI or OpenAI).',
+					},
+					{
+						id: 'secrets.use:voice',
+						class: 'high',
+						reason: 'Uses the voice provider\'s API key, kept on this computer, to start each call.',
+					},
+				],
+			},
+			voltModule: {
+				feature: 'voiceChat',
+				entry: 'voltVoiceChat',
+				label: 'Voice chat',
+				description: 'A live voice call with your agents from the composer (Start voice chat): it sends work to the chat, steers it while it runs, and speaks the results.',
+				category: 'agents',
+				icon: 'mic',
+				order: 75,
+				settings: ['volt.voiceChat.'],
+				commands: ['volt.voiceChat.start', 'volt.voiceChat.end', 'volt.voiceChat.toggleMute', 'volt.voiceChat.openTranscript', 'volt.voiceChat.setKey'],
 			},
 		},
 	},

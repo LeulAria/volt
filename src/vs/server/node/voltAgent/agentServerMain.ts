@@ -109,6 +109,8 @@ import { IAgentRuntimeService } from '../../../workbench/services/voltRuntime/co
 import { IVoltSessionContextService } from '../../../workbench/services/voltRuntime/common/sessionContext.js';
 import { RunModeTracker } from '../../../workbench/services/voltRuntime/common/hostSessionResolver.js';
 import { AgentServerApi, createCollections } from './serverApi.js';
+import { ServerVoice } from './serverVoice.js';
+import { VoltVoiceChatService } from '../../../platform/voltVoiceChat/node/voltVoiceChatService.js';
 import { ServerFeatureEnablement } from './serverFeatureEnablement.js';
 import { ServerAgentWorkspaceService } from './serverAgentWorkspace.js';
 import { IAgentServerClients } from './serverClients.js';
@@ -129,6 +131,7 @@ import { AutomationHookSync, hookedTriggers } from '../../../workbench/contrib/v
 import { ServerProjectEnv } from './serverProjectEnv.js';
 import { ServerDocuments } from './serverDocuments.js';
 import { ServerAgentCheckpointService } from './serverCheckpoints.js';
+import { ServerMemoryReducer } from './serverMemoryReducer.js';
 import { ProjectEnvVoltStdioService } from '../../../workbench/services/voltRuntime/common/projectEnvStdio.js';
 import { AutomationService } from '../../../workbench/contrib/voltAgent/browser/automations/automationService.js';
 import { AgentCustomizeService, IAgentCustomizeService } from '../../../workbench/contrib/voltAgent/browser/customize/agentCustomizeService.js';
@@ -138,6 +141,7 @@ import { IPairingHttpContext, isLoopbackAddress, machineLabel, ServerPairing } f
 import { handleSignIn } from './serverSignIn.js';
 import { ServerTunnels } from './serverTunnels.js';
 import { ServerWorkbench } from './serverWorkbench.js';
+import { OnDemandSweep } from './onDemandSweep.js';
 import { ServerRender } from './serverRender.js';
 import { COMPRESSIBLE, CompressedCopies, preferredEncoding } from './serverCompression.js';
 import { VOLT_SOURCE_CONTROL_HOSTS_SETTING } from '../../../platform/voltPullRequests/common/voltPrHosts.js';
@@ -418,6 +422,12 @@ export async function main(argv: string[]): Promise<void> {
 	disposables.add(instantiationService.createInstance(VoltHostMcpBridge));
 	// Mode and folder per chat for the host tools (a window's browser automation did this).
 	instantiationService.invokeFunction(accessor => accessor.get(IVoltHostToolService).setSessionResolver(disposables.add(new RunModeTracker(accessor.get(IAgentRuntimeService)))));
+	// Voice chat keys and call records, one folder per machine (the desktop's main process uses it too):
+	// the browser workbench's channel and paired phones' calls (`voice.*`).
+	const voiceChat = new VoltVoiceChatService(resolveEnv, logService, join(args.userDataDir, 'volt-voice'));
+	disposables.add(instantiationService.createInstance(ServerVoice, protocol, voiceChat));
+	// The heap's garbage goes back once the server is quiet (after startup and after the last run).
+	disposables.add(new ServerMemoryReducer(instantiationService.invokeFunction(accessor => accessor.get(IAgentRuntimeService)).onDidEmit));
 	disposables.add(instantiationService.createInstance(AgentServerApi, protocol, collections, sessionHost, editsJournal, async (secrets: Record<string, string>) => {
 		const imported: string[] = [];
 		for (const [key, value] of Object.entries(secrets)) {
@@ -498,6 +508,7 @@ export async function main(argv: string[]): Promise<void> {
 		codeIndex,
 		sendFile,
 		usage,
+		voiceChat,
 		pullRequests,
 		plugins: stdioService,
 	}));
@@ -622,12 +633,15 @@ export async function main(argv: string[]): Promise<void> {
 	await writeAgentServerRuntime(paths, info);
 	logService.info(`[volt agent server] listening on http://${httpContext.network ? '127.0.0.1' : args.host}:${port} (epoch ${epoch})`);
 	// A revoked device, or one whose token expired, is disconnected within 5 s (INV-08): its socket
-	// and the browser workbench's connections opened with its cookie.
-	const sweep = setInterval(() => {
+	// and the browser workbench's connections opened with its cookie. Only while a device is connected:
+	// the desktop's own server, with no device, does not wake for it.
+	const sweep = disposables.add(new OnDemandSweep(DEVICE_SWEEP_MS, () => protocol.listClients().some(client => !!client.deviceId) || workbench.deviceSockets > 0, () => {
 		protocol.closeWhere(client => !!client.deviceId && !pairing.isActive(client.deviceId), AgentServerCloseCode.Unauthorized, 'device removed or expired');
 		workbench.closeInactive(deviceId => pairing.isActive(deviceId));
-	}, DEVICE_SWEEP_MS);
-	disposables.add(toDisposable(() => clearInterval(sweep)));
+	}));
+	disposables.add(protocol.onDidChangeClients(() => sweep.wake()));
+	disposables.add(workbench.onDidAddDeviceSocket(() => sweep.wake()));
+	sweep.wake();
 
 	//#endregion
 
@@ -671,7 +685,7 @@ export async function main(argv: string[]): Promise<void> {
 				: hookedTriggers(automations.list()).some(({ automation }) => automation.enabled)
 					? 'an automation waits for webhooks'
 					: undefined;
-	disposables.add(stopWhenIdle({ clients: () => protocol.listClients().length, runsIdle, orchestrator, network: args.host !== '127.0.0.1' && args.host !== 'localhost', busy, stop: () => void stop(0), logService }));
+	disposables.add(stopWhenIdle({ clients: () => protocol.listClients().map(client => client.kind), onDidChangeClients: protocol.onDidChangeClients, runsIdle, orchestrator, network: args.host !== '127.0.0.1' && args.host !== 'localhost', busy, stop: () => void stop(0), logService }));
 	process.on('uncaughtException', err => logService.error('[volt agent server] uncaught exception', err));
 	process.on('unhandledRejection', err => logService.error('[volt agent server] unhandled rejection', err));
 }
@@ -810,7 +824,15 @@ async function serveHttp(req: http.IncomingMessage, res: http.ServerResponse, to
 		} else if (!workbench.available) {
 			sendJson(res, 404, { error: 'no_workbench' });
 		} else {
-			sendJson(res, 200, await workbench.issueExtensionHostTicket());
+			// The desktop's own extension folder, as its main process names it (the same user, this computer).
+			const body = await readBody(req, 8 * 1024).catch(() => '');
+			let extensionsDir: unknown;
+			try {
+				extensionsDir = body ? (JSON.parse(body) as { extensionsDir?: unknown }).extensionsDir : undefined;
+			} catch {
+				extensionsDir = undefined;
+			}
+			sendJson(res, 200, await workbench.issueExtensionHostTicket(typeof extensionsDir === 'string' ? extensionsDir : undefined));
 		}
 		return;
 	}

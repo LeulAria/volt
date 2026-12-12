@@ -3,15 +3,23 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { IExtensionService } from '../../../services/extensions/common/extensions.js';
+import { IQuickInputService } from '../../../../platform/quickinput/common/quickInput.js';
+import { IVoltIconService } from '../../voltCustomize/browser/voltIconService.js';
+import { IVoltPluginUiService } from '../../voltCustomize/browser/voltPluginUi.js';
+import { IVoltSlotService } from '../../voltCustomize/common/voltSlots.js';
+import { IPluginSettingsKit, IPluginSettingsServices, renderPluginLayoutPage, renderPluginSettingsPage } from './pluginSettingsPages.js';
 import './media/voltSettings.css';
 import '../../voltAgent/browser/media/agentEditor.css';
 import { $, addDisposableListener, append, Dimension, getWindow, scheduleAtNextAnimationFrame } from '../../../../base/browser/dom.js';
 import { InputBox } from '../../../../base/browser/ui/inputbox/inputBox.js';
 import { renderIcon } from '../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { DomScrollableElement } from '../../../../base/browser/ui/scrollbar/scrollableElement.js';
+import { openVoltSurface } from '../../../../base/browser/ui/voltMobile/voltSurfaces.js';
+import { isVoltCompact } from '../../../../base/browser/ui/voltMobile/voltViewport.js';
 import { CancellationToken } from '../../../../base/common/cancellation.js';
 import { Codicon } from '../../../../base/common/codicons.js';
-import { isMacintosh } from '../../../../base/common/platform.js';
+import { isMacintosh, isWeb } from '../../../../base/common/platform.js';
 import { Disposable, DisposableStore, MutableDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
 import { AnchorAlignment, AnchorPosition } from '../../../../base/browser/ui/contextview/contextview.js';
 import { ScrollbarVisibility } from '../../../../base/common/scrollable.js';
@@ -31,11 +39,12 @@ import { ITelemetryService } from '../../../../platform/telemetry/common/telemet
 import { getInputBoxStyle } from '../../../../platform/theme/browser/defaultStyles.js';
 import { IThemeService } from '../../../../platform/theme/common/themeService.js';
 import { EditorPane } from '../../../browser/parts/editor/editorPane.js';
-import { IEditorOpenContext } from '../../../common/editor.js';
-import { IEditorGroup } from '../../../services/editor/common/editorGroupsService.js';
+import { GroupModelChangeKind, IEditorOpenContext } from '../../../common/editor.js';
+import { IEditorGroup, IEditorGroupsService } from '../../../services/editor/common/editorGroupsService.js';
+import { IEditorService } from '../../../services/editor/common/editorService.js';
 import { IWorkbenchLayoutService, Parts } from '../../../services/layout/browser/layoutService.js';
 import { Orientation, Sash } from '../../../../base/browser/ui/sash/sash.js';
-import { getLayoutMode } from '../../../browser/parts/titlebar/layoutModeSwitch.js';
+import { getLayoutMode, onDidChangeLayoutMode } from '../../../browser/parts/titlebar/layoutModeSwitch.js';
 import { settingsTextInputBackground, settingsTextInputBorder, settingsTextInputForeground } from '../../preferences/common/settingsEditorColorRegistry.js';
 import { ACCESS_MODE_OPTIONS, accessModeOption } from '../../../services/voltRuntime/common/access/accessModes.js';
 import { IPermissionRule } from '../../../services/voltRuntime/common/access/accessTypes.js';
@@ -44,6 +53,9 @@ import { IAgentRuntimeService } from '../../../services/voltRuntime/common/runti
 import { IPredictionSettings, IVoltPredictionService } from '../../../services/voltRuntime/common/prediction.js';
 import { IWorkbenchThemeService, ThemeSettings } from '../../../services/themes/common/workbenchThemeService.js';
 import { AGENT_DEFAULT_MODEL_SETTING, AGENT_NEW_CHAT_DRAFT_SETTING, AGENT_PROMPT_HISTORY_SETTING, AGENT_VOICE_DEFAULT_REALTIME_MODEL, AGENT_VOICE_ENDPOINT_SETTING, AGENT_VOICE_ENGINE_SETTING, AGENT_VOICE_MODEL_SETTING, AGENT_VOICE_REALTIME_MODEL_SETTING, AGENT_VOICE_REALTIME_MODELS, AgentVoiceEngine } from '../../voltAgent/common/agentComposerSettings.js';
+import { AGENT_READ_ALOUD_SPEED_SETTING, AGENT_READ_ALOUD_SPEEDS, AGENT_READ_ALOUD_VOICE_SETTING, clampReadAloudSpeed, READ_ALOUD_SYSTEM_VOICE } from '../../voltAgent/common/agentReadAloud.js';
+import { agentReadAloud, canReadAloud, localVoiceDescription, localVoiceModelLabel, readAloudVoices } from '../../voltAgent/browser/chat/agentReadAloud.js';
+import { DEFAULT_LOCAL_VOICES, ILocalVoiceState, IVoltLocalVoiceService, LOCAL_VOICE_MODEL_IDS, LOCAL_VOICES, localVoice, LocalVoiceModelId, pickLocalVoice, readyLocalVoiceModels } from '../../../../platform/voltLocalVoice/common/voltLocalVoice.js';
 import { AGENT_AUTO_RESUME_AFTER_LIMIT_SETTING, AGENT_COMPACT_OLD_THREADS_SETTING, AGENT_KEEP_WORKING_SETTING, AGENT_RESUME_AFTER_RESTART_SETTING } from '../../voltAgent/common/agentWorkflowSettings.js';
 import { AGENT_HOME_AUTO_SETTLE_DAYS_SETTING, AGENT_HOME_WORKING_SECTION_SETTING } from '../../voltAgent/common/agentHomeSettings.js';
 import '../../voltAgent/common/agentAwakeSettings.js';
@@ -54,7 +66,7 @@ const APPEARANCE_PAGE_SETTINGS = [ThemeSettings.DETECT_COLOR_SCHEME, ThemeSettin
 const COMPOSER_PAGE_SETTINGS = [AGENT_PROMPT_HISTORY_SETTING, AGENT_NEW_CHAT_DRAFT_SETTING, AGENT_KEEP_WORKING_SETTING, AGENT_RESUME_AFTER_RESTART_SETTING, AGENT_AUTO_RESUME_AFTER_LIMIT_SETTING, AGENT_COMPACT_OLD_THREADS_SETTING, AGENT_HOME_WORKING_SECTION_SETTING, AGENT_HOME_AUTO_SETTLE_DAYS_SETTING];
 import { AgentModelPicker, type IModelOption, type IProviderGroup } from '../../voltAgent/browser/picker/agentModelPicker.js';
 import { appendSettingsBlock, SettingsStickyHeads } from './settingsStickyHeads.js';
-import { VoltSettingsEditorInput } from './voltSettingsEditorInput.js';
+import { openVoltSettingsEditor, VoltSettingsEditorInput } from './voltSettingsEditorInput.js';
 import { renderProjectsSection, renderStorageSection } from '../../voltSetup/browser/settingsSections.js';
 import { clampWorktreeMaxCount, clampWorktreeMaxSizeGB, WORKTREE_MAX_COUNT_SETTING, WORKTREE_MAX_SIZE_GB_SETTING } from '../../voltSetup/common/worktreeLimits.js';
 import { setAgentTooltip } from '../../voltAgent/browser/chrome/agentTooltip.js';
@@ -78,7 +90,7 @@ import { createAgentHeaderSeparatorIcon } from '../../voltAgent/browser/chrome/a
 import { AgentFooterAction, appendAgentFooterActions } from '../../voltAgent/browser/home/agentHomeFooterActions.js';
 import { AUTOMATIONS_FEATURE_ID, IVoltAutomationsModule } from '../../voltAutomations/common/voltAutomations.js';
 import { IVoltEmbeddedEditorPage, IVoltFeatureModule, IVoltFeatureModuleService, IVoltFeatureSettingsPage } from '../../voltCustomize/browser/voltFeatureModules.js';
-import { IVoltSkillsModule, SKILLS_FEATURE_ID } from '../../voltSkills/common/voltSkills.js';
+import { ISkillsEmbeddedHost, ISkillsEmbeddedPage, ISkillsListState, IVoltSkillsModule, SKILLS_FEATURE_ID } from '../../voltSkills/common/voltSkills.js';
 import { createHomeAutomationsIcon } from '../../voltAgent/browser/home/agentHomeIcons.js';
 import { IVoltFeatureService } from '../../voltCustomize/common/voltFeatures.js';
 import { RunOnceScheduler } from '../../../../base/common/async.js';
@@ -94,8 +106,14 @@ import { SettingsThemeList } from './settingsThemeList.js';
 type TabToggle = 'enabled' | 'partialAccepts' | 'inComments' | 'whitespaceOnly' | 'autoImport' | 'autoImportPython';
 
 /** Volt's own pages, then every registered setting by category (`cat:`), Extensions included. */
-type SettingsSection = 'general' | 'appearance' | 'customizeVolt' | 'usage' | 'providers' | 'modes' | 'composer' | 'tab' | 'codeIntelligence' | 'canvas' | 'beta' | 'security' | 'access' | 'connected' | 'devices' | 'orchestration' | 'projects' | 'git' | 'worktrees' | 'storage' | 'customize' | 'automations' | CatalogSection;
+type SettingsSection = 'general' | 'appearance' | 'customizeVolt' | 'usage' | 'providers' | 'modes' | 'composer' | 'tab' | 'voice' | 'codeIntelligence' | 'canvas' | 'beta' | 'security' | 'access' | 'connected' | 'devices' | 'orchestration' | 'projects' | 'git' | 'worktrees' | 'storage' | 'customize' | 'automations' | 'pluginLayout' | CatalogSection | PluginSection;
 type CatalogSection = `cat:${string}`;
+/** A plugin's page (`voltSettingsPages`, or its settings when it has none): `plugin:<extension id>/<page id>`. */
+type PluginSection = `plugin:${string}`;
+
+function isPluginSection(section: string): section is PluginSection {
+	return section.startsWith('plugin:');
+}
 
 function isCatalogSection(section: string): section is CatalogSection {
 	return section.startsWith('cat:');
@@ -126,6 +144,7 @@ const SECTIONS: { id: SettingsSection; label: string; icon: ThemeIcon; group: nu
 	{ id: 'modes', label: localize('voltSettings.modes', "Modes"), icon: Codicon.sparkle, group: 1 },
 	{ id: 'composer', label: localize('voltSettings.composer', "Composer"), icon: Codicon.commentDiscussion, group: 1 },
 	{ id: 'tab', label: localize('voltSettings.tab', "Tab & Prediction"), icon: Codicon.keyboard, group: 1 },
+	{ id: 'voice', label: localize('voltSettings.voice', "Voice"), icon: Codicon.mic, group: 1 },
 	{ id: 'codeIntelligence', label: localize('voltSettings.codeIntelligence', "Code Intelligence"), icon: Codicon.database, group: 1 },
 	{ id: 'canvas', label: localize('voltSettings.canvasScratch', "Canvas & Scratch"), icon: Codicon.symbolColor, group: 1 },
 	{ id: 'beta', label: localize('voltSettings.betaPage', "Beta"), icon: Codicon.beaker, group: 1 },
@@ -234,7 +253,7 @@ export class VoltSettingsEditor extends EditorPane {
 	 * nav stays. Made on first visit and kept, like Usage.
 	 */
 	private customizeHost!: HTMLElement;
-	private customizePage!: VoltSettingsModulePage<IVoltSkillsModule>;
+	private customizePage!: VoltSettingsModulePage<IVoltSkillsModule, ISkillsEmbeddedPage>;
 	/** Automations: the agent's Automations page, hosted here like Skills & Plugins. */
 	private automationsHost!: HTMLElement;
 	private automationsPage!: VoltSettingsModulePage<IVoltAutomationsModule>;
@@ -261,6 +280,8 @@ export class VoltSettingsEditor extends EditorPane {
 	private ownSidebarWidth: number | undefined;
 	private readonly renderStore = this._register(new DisposableStore());
 	private readonly scrollSync = this._register(new MutableDisposable());
+	/** A phone's Back while a page is open over the list (setPhoneDetail). */
+	private readonly phoneDetail = this._register(new MutableDisposable());
 	/** Lid-Closed Mode lives in the main process; absent in the web build. */
 	private readonly awake: IVoltAwakeService | undefined;
 	private awakeState: IAwakeState | undefined;
@@ -281,6 +302,7 @@ export class VoltSettingsEditor extends EditorPane {
 		@ILogService private readonly logService: ILogService,
 		@IVoltFeatureService private readonly features: IVoltFeatureService,
 		@IVoltFeatureModuleService private readonly modules: IVoltFeatureModuleService,
+		@IVoltLocalVoiceService private readonly localVoices: IVoltLocalVoiceService,
 	) {
 		super(VoltSettingsEditor.ID, group, telemetryService, themeService, storageService);
 		this.voltPages = this.voltPageLinks();
@@ -305,6 +327,14 @@ export class VoltSettingsEditor extends EditorPane {
 				this.renderContent();
 			}
 		}));
+		// Settings is a tab of its group: it shows over the window only while it is that group's active
+		// tab in the agent layout, and moves back into its group when the layout or the active tab changes.
+		this._register(group.onDidModelChange(event => {
+			if (event.kind === GroupModelChangeKind.EDITOR_ACTIVE) {
+				this.syncPresentation();
+			}
+		}));
+		this._register(onDidChangeLayoutMode(() => this.syncPresentation()));
 		this._register(this.configurationService.onDidChangeConfiguration(e => {
 			if (this.section === 'composer' && COMPOSER_PAGE_SETTINGS.some(key => e.affectsConfiguration(key))) {
 				this.renderContent();
@@ -350,20 +380,20 @@ export class VoltSettingsEditor extends EditorPane {
 		this.container = append(parent, $('.volt-settings'));
 		this._register(toDisposable(() => {
 			this.container.remove();
-			this.layoutService.mainContainer.classList.remove('volt-settings-open');
+			this.syncSettingsOpen();
 		}));
 
 		const sidebar = this.sidebar = append(this.container, $('.volt-settings-sidebar'));
 		const commandService = this.instantiationService.invokeFunction(accessor => accessor.get(ICommandService));
 
-		// Back to the chat, above the search.
+		// Back to the chat, above the search. Only the agent layout's overlay shows it; a Settings tab closes like any tab.
 		const head = append(sidebar, $('.volt-settings-sidebar-head'));
 		const back = append(head, $('button.volt-settings-back')) as HTMLButtonElement;
 		back.type = 'button';
 		back.appendChild(renderIcon(Codicon.arrowLeft));
 		append(back, $('span')).textContent = localize('voltSettings.back', "Back");
 		back.setAttribute('aria-label', localize('voltSettings.backToChat', "Close settings"));
-		this._register(addDisposableListener(back, 'click', () => this.close()));
+		this._register(addDisposableListener(back, 'click', () => void this.close()));
 
 		const searchHost = append(sidebar, $('.volt-settings-search'));
 		append(searchHost, $('span.volt-settings-search-icon')).appendChild(createSettingsIcon('search') ?? renderIcon(Codicon.search));
@@ -380,8 +410,17 @@ export class VoltSettingsEditor extends EditorPane {
 
 		// Volt's pages, then every setting VS Code and the extensions register, in one tree.
 		this.nav = this._register(this.instantiationService.createInstance(SettingsNav, sidebar));
-		this._register(this.nav.onDidOpen(id => this.showSection(id)));
+		this._register(this.nav.onDidOpen(id => {
+			this.showSection(id);
+			this.setPhoneDetail(true);
+		}));
 		this.loadCatalog();
+		// Plugins coming and going change the nav's Plugins list and their pages.
+		const pluginUi = this.pluginUi();
+		if (pluginUi) {
+			// Not the page itself: a chip's text changing (vscode.volt.ui.update) would redraw it under the user's typing.
+			this._register(pluginUi.onDidChange(() => this.renderNav()));
+		}
 
 		// The agent list's footer row, so Usage, Automations and Customize are a click away here too.
 		const footer = append(sidebar, $('.volt-settings-footer'));
@@ -394,12 +433,19 @@ export class VoltSettingsEditor extends EditorPane {
 				e.stopImmediatePropagation();
 				this.footerActions[action].blur();
 				this.setSection(action);
+				this.setPhoneDetail(true);
 			}, true));
 		}
 
 		// Where the page is, as the title bar puts it over a chat ("Settings / Usage"); the overlay covers that bar.
 		const main = append(this.container, $('.volt-settings-main'));
 		const topbar = append(main, $('.volt-settings-topbar'));
+		// A phone shows the list or a page: back to the list (voltMobileWorkbench.css shows it there only).
+		const detailBack = append(topbar, $('button.volt-settings-detail-back.volt-touch-icon')) as HTMLButtonElement;
+		detailBack.type = 'button';
+		detailBack.appendChild(renderIcon(Codicon.chevronLeft));
+		detailBack.setAttribute('aria-label', localize('voltSettings.allSettings', "All Settings"));
+		this._register(addDisposableListener(detailBack, 'click', () => this.setPhoneDetail(false)));
 		append(topbar, $('span.volt-settings-crumb.root')).textContent = localize('voltSettings.title', "Settings");
 		createAgentHeaderSeparatorIcon(append(topbar, $('span.volt-settings-crumb-sep')));
 		this.crumb = append(topbar, $('span.volt-settings-crumb'));
@@ -425,8 +471,19 @@ export class VoltSettingsEditor extends EditorPane {
 		customizeResize.observe(this.automationsHost);
 		// Both pages are feature modules' (Skills & Plugins, Automations): they load with the module on first visit.
 		const modules = this.instantiationService.invokeFunction(accessor => accessor.get(IVoltFeatureModuleService));
-		this.customizePage = this._register(new VoltSettingsModulePage<IVoltSkillsModule>(modules, this.logService, SKILLS_FEATURE_ID, this.customizeHost,
-			module => module.createEmbeddedPage(this.customizeHost, this.group), () => this.isVisible() && this.section === 'customize'));
+		// A skill opened from the page in the agent layout closes Settings; its editor's Back to Skills
+		// opens Settings again on the list as it was.
+		const [editorService, editorGroupsService] = this.instantiationService.invokeFunction(accessor => [accessor.get(IEditorService), accessor.get(IEditorGroupsService)] as const);
+		const skillsHost: ISkillsEmbeddedHost = {
+			returnToSkillList: async state => {
+				const settings = await openVoltSettingsEditor(editorService, editorGroupsService);
+				if (!(settings instanceof VoltSettingsEditor) || !await settings.restoreSkillList(state)) {
+					throw new Error(localize('voltSettings.skillsUnavailable', "Couldn't return to Skills in Settings."));
+				}
+			},
+		};
+		this.customizePage = this._register(new VoltSettingsModulePage<IVoltSkillsModule, ISkillsEmbeddedPage>(modules, this.logService, SKILLS_FEATURE_ID, this.customizeHost,
+			module => module.createEmbeddedPage(this.customizeHost, this.group, skillsHost), () => this.isVisible() && this.section === 'customize'));
 		this.automationsPage = this._register(new VoltSettingsModulePage<IVoltAutomationsModule>(modules, this.logService, AUTOMATIONS_FEATURE_ID, this.automationsHost,
 			module => module.createEmbeddedPage(this.automationsHost, this.group), () => this.isVisible() && this.section === 'automations'));
 		this._register(toDisposable(() => customizeResize.disconnect()));
@@ -446,7 +503,11 @@ export class VoltSettingsEditor extends EditorPane {
 			rerender: () => this.renderContent(),
 			isCurrent: () => this.section === 'providers',
 			scrollToTop: () => { this.renderedSection = undefined; },
-			revealWorkbench: () => this.close(),
+			revealWorkbench: () => {
+				if (this.container.classList.contains('volt-settings-overlay')) {
+					void this.close();
+				}
+			},
 			switch: (parent, on, label, onClick) => this.switch(parent, on, label, onClick),
 			inputBoxStyles: () => this.inputBoxStyles(),
 		});
@@ -489,37 +550,54 @@ export class VoltSettingsEditor extends EditorPane {
 		}));
 	}
 
-	private close(): void {
+	private async close(): Promise<boolean> {
 		const input = this.input;
-		if (input) {
-			void this.group.closeEditor(input);
-		}
+		return input && this.group.activeEditor === input ? this.group.closeEditor(input) : false;
 	}
 
-	protected override setEditorVisible(visible: boolean): void {
-		if (!this.container) {
+	protected override setEditorVisible(): void {
+		this.syncPresentation();
+	}
+
+	private syncPresentation(): void {
+		const editorContainer = this.getContainer();
+		if (!this.container || !editorContainer) {
 			return;
 		}
-		if (visible) {
-			this.container.classList.add('volt-settings-overlay');
-			this.layoutService.mainContainer.classList.add('volt-settings-open');
-			this.layoutService.mainContainer.appendChild(this.container);
-			this.syncSidebarWidth();
-			this.usage.value?.setVisible(this.section === 'usage');
-			if (this.section === 'customize') {
-				this.showCustomize();
-			} else if (this.section === 'automations') {
-				this.showAutomations();
-			}
-			this.scheduleScrollSync();
+		// The editor group owns the pane. The agent layout (and a phone, whose Settings is always a
+		// page over the window) presents its content over the workbench while it is the active tab.
+		const visible = this.isVisible() && this.input !== undefined && this.group.activeEditor === this.input;
+		const overlay = visible && (getLayoutMode(this.layoutService) === 'agent' || isVoltCompact());
+		const parent = overlay ? this.layoutService.mainContainer : editorContainer;
+		this.container.classList.toggle('volt-settings-overlay', overlay);
+		if (this.container.parentElement !== parent) {
+			parent.appendChild(this.container);
+		}
+		this.syncSettingsOpen();
+		this.usage.value?.setVisible(visible && this.section === 'usage');
+		if (!visible) {
+			this.customizePage?.hide();
+			this.automationsPage?.hide();
+			this.setPhoneDetail(false);
 			return;
 		}
-		this.usage.value?.setVisible(false);
-		this.customizePage?.hide();
-		this.automationsPage?.hide();
-		this.container.classList.remove('volt-settings-overlay');
-		this.layoutService.mainContainer.classList.remove('volt-settings-open');
-		this.container.remove();
+		this.syncSidebarWidth();
+		if (this.section === 'customize') {
+			this.showCustomize();
+		} else if (this.section === 'automations') {
+			this.showAutomations();
+		}
+		this.scheduleScrollSync();
+	}
+
+	/**
+	 * `volt-settings-open` on the window hides what lies under an overlay (voltSettings.css) and tells
+	 * the phone's navigation that Settings covers the screen. It follows whether any Settings overlay
+	 * is in the window, so a pane that leaves never clears another's.
+	 */
+	private syncSettingsOpen(): void {
+		const main = this.layoutService.mainContainer;
+		main.classList.toggle('volt-settings-open', !!main.querySelector(':scope > .volt-settings.volt-settings-overlay'));
 	}
 
 	/**
@@ -584,6 +662,17 @@ export class VoltSettingsEditor extends EditorPane {
 		nodes.push(...[automations, customize].filter(pageShown));
 		// Providers and Appearance sit in the nav, above Volt, not inside its list.
 		nodes.push(...SECTIONS.filter(section => NAV_ABOVE_VOLT.has(section.id)).map(page).filter(pageShown));
+		// Where plugins' buttons and views sit, then each plugin's own page.
+		const pluginUi = this.pluginUi();
+		if (pluginUi) {
+			const pluginLayout: ISettingsNavNode = { id: 'pluginLayout', label: localize('voltSettings.pluginLayout', "Plugin Layout"), icon: Codicon.layoutPanelLeft };
+			nodes.push(...[pluginLayout].filter(pageShown));
+			const icons = this.instantiationService.invokeFunction(accessor => accessor.get(IVoltIconService));
+			const plugins = pluginUi.settingsPages().map((entry): ISettingsNavNode => ({ id: `plugin:${entry.id}`, label: entry.label, icon: () => icons.render(entry.icon, entry.extensionLocation) })).filter(pageShown);
+			if (plugins.length) {
+				nodes.push({ id: 'heading:plugins', label: localize('voltSettings.plugins', "Plugins"), heading: true }, ...plugins);
+			}
+		}
 
 		const all: ISettingsNavNode[] = [];
 		// Volt's pages are listed beside the nav, in Volt's list; a search for one keeps Volt here.
@@ -631,8 +720,29 @@ export class VoltSettingsEditor extends EditorPane {
 		}
 	}
 
+	/**
+	 * A phone shows the list or one page, never both (voltMobileWorkbench.css): picking a section opens
+	 * its page over the list, and Back (the page's own or the system's) returns to the list. Elsewhere
+	 * the class does nothing.
+	 */
+	private setPhoneDetail(detail: boolean): void {
+		if (!this.container) {
+			return;
+		}
+		this.container.classList.toggle('volt-settings-detail', detail);
+		if (detail && isVoltCompact()) {
+			this.phoneDetail.value ??= openVoltSurface({ dismiss: () => this.setPhoneDetail(false), dismissible: true });
+			this.scheduleScrollSync();
+			this.layoutCustomize();
+		} else {
+			this.phoneDetail.clear();
+		}
+	}
+
 	/** Opens a page by id, e.g. `storage` from Volt: Manage Storage. */
 	showSection(section: string): void {
+		// A page asked for by name is the screen a phone shows, not the list in front of it.
+		this.setPhoneDetail(true);
 		// `devices:add` (or `devices:add:cloudflare`) opens Devices with Add Device on top.
 		const add = /^devices:add(?::(lan|tailscale|cloudflare|ssh))?$/.exec(section);
 		if (add) {
@@ -662,8 +772,8 @@ export class VoltSettingsEditor extends EditorPane {
 			this.setSection(id);
 			return;
 		}
-		if (id === 'customize' || id === 'automations') {
-			this.setSection(id);
+		if (id === 'customize' || id === 'automations' || id === 'pluginLayout' || isPluginSection(id)) {
+			this.setSection(id as SettingsSection);
 			return;
 		}
 		const known = SECTIONS.find(candidate => candidate.id === id);
@@ -680,7 +790,11 @@ export class VoltSettingsEditor extends EditorPane {
 				? localize('voltSettings.automations', "Automations")
 				: isCatalogSection(this.section)
 					? this.catalog.find(entry => entry.id === this.section)?.label ?? ''
-					: SECTIONS.find(entry => entry.id === this.section)?.label ?? '';
+					: this.section === 'pluginLayout'
+						? localize('voltSettings.pluginLayout', "Plugin Layout")
+						: isPluginSection(this.section)
+							? this.pluginUi()?.settingsPages().find(entry => `plugin:${entry.id}` === this.section)?.label ?? ''
+							: SECTIONS.find(entry => entry.id === this.section)?.label ?? '';
 		this.footerActions.settings.classList.toggle('active', this.section !== 'usage' && this.section !== 'customize' && this.section !== 'automations');
 		this.footerActions.usage.classList.toggle('active', this.section === 'usage');
 		this.footerActions.automations.classList.toggle('active', this.section === 'automations');
@@ -762,6 +876,9 @@ export class VoltSettingsEditor extends EditorPane {
 			this.pendingGroup = undefined;
 			this.ensureInspector().show(category, this.search, category.id === 'cat:volt' ? this.voltPages : undefined, voltPage ? this.section : undefined, group);
 		}
+		if (this.section === 'pluginLayout' || isPluginSection(this.section)) {
+			this.renderPluginPage(this.section);
+		}
 		switch (this.section) {
 			case 'customize':
 				this.showCustomize();
@@ -795,6 +912,9 @@ export class VoltSettingsEditor extends EditorPane {
 				break;
 			case 'codeIntelligence':
 				pending = this.renderModulePage(this.section);
+				break;
+			case 'voice':
+				pending = this.renderVoice();
 				break;
 			case 'canvas':
 				this.renderCanvasScratch();
@@ -955,6 +1075,17 @@ export class VoltSettingsEditor extends EditorPane {
 		await this.devices.render(isCurrent);
 	}
 
+	/** Opens Skills & Plugins with its list as `state` had it (Back to Skills); false if the page didn't load. */
+	private async restoreSkillList(state: ISkillsListState): Promise<boolean> {
+		this.setSection('customize');
+		const page = await this.customizePage.load();
+		if (!page || this.section !== 'customize') {
+			return false;
+		}
+		page.restoreSkillList(state);
+		return true;
+	}
+
 	/** Shows the hosted Skills & Plugins page, making it on first visit. */
 	private showCustomize(): void {
 		if (this.isVisible()) {
@@ -1076,7 +1207,10 @@ export class VoltSettingsEditor extends EditorPane {
 			host => this.textGenerationPicker(host, 'git', localize('voltSettings.gitTextModel', "Git text model"), localize('voltSettings.gitTextDefault', "Default"), localize('voltSettings.gitTextDefaultDesc', "Use the text generation model")),
 		);
 		this.renderPower();
-		this.renderUpdates();
+		// The browser runs the server's build: nothing of its own to check for.
+		if (!isWeb) {
+			this.renderUpdates();
+		}
 	}
 
 	/** Lid-Closed Mode, and staying awake while agents work. */
@@ -1154,19 +1288,45 @@ export class VoltSettingsEditor extends EditorPane {
 			this.side.appendChild(this.themeList.element);
 		}
 		const themesReady = this.themeList.refresh(this.search.trim().toLowerCase(), this.workbenchThemeService.getColorTheme().type).catch(() => undefined);
+		// A phone has no room for the list beside the page: the theme is a row of the page, picked from a sheet.
+		const phone = isVoltCompact();
 		this.pageHead(
 			localize('voltSettings.appearance', "Appearance"),
-			localize('voltSettings.appearanceLead2', "Pick a color theme from the list. Every VS Code theme you install shows up there too."),
+			phone
+				? localize('voltSettings.appearanceLeadPhone', "Every VS Code theme you install shows up in Color Theme too.")
+				: localize('voltSettings.appearanceLead2', "Pick a color theme from the list. Every VS Code theme you install shows up there too."),
 		);
 		const kit = this.settingsKit();
 		const themeGroup = this.settingsGroup();
+		const generation = this.renderGeneration;
+		if (phone) {
+			this.settingRow(
+				themeGroup,
+				localize('voltSettings.colorTheme', "Color Theme"),
+				localize('voltSettings.colorThemeDesc', "The colors of the whole window."),
+				host => {
+					void this.appearance.colorThemes().then(themes => {
+						if (generation !== this.renderGeneration) {
+							return;
+						}
+						const sorted = [...themes].sort((a, b) => a.label.localeCompare(b.label));
+						const current = this.workbenchThemeService.getColorTheme().settingsId;
+						this.dropdown(host, sorted.map(theme => ({ id: theme.settingsId, label: theme.label })), current, localize('voltSettings.colorTheme', "Color Theme"), id => {
+							const theme = sorted.find(candidate => candidate.settingsId === id);
+							if (theme) {
+								void this.appearance.pick(theme);
+							}
+						});
+					});
+				},
+			);
+		}
 		this.settingRow(
 			themeGroup,
 			localize('voltSettings.appearanceMode', "Mode"),
 			localize('voltSettings.appearanceModeDesc', "System follows macOS and switches between your dark and light themes."),
 			host => this.appearance.renderModeControl(host),
 		);
-		const generation = this.renderGeneration;
 
 		this.appearance.renderChatBackground(kit);
 		this.appearance.renderAgentConversations(kit);
@@ -1193,6 +1353,58 @@ export class VoltSettingsEditor extends EditorPane {
 			},
 		);
 		return themesReady;
+	}
+
+	private pluginUi(): IVoltPluginUiService | undefined {
+		return this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IVoltPluginUiService));
+	}
+
+	/** Plugin Layout, or a plugin's page (pluginSettingsPages.ts). */
+	private renderPluginPage(section: 'pluginLayout' | PluginSection): void {
+		const pluginUi = this.pluginUi();
+		if (!pluginUi) {
+			return;
+		}
+		const services: IPluginSettingsServices = this.instantiationService.invokeFunction(accessor => ({
+			pluginUi,
+			slots: accessor.get(IVoltSlotService),
+			icons: accessor.get(IVoltIconService),
+			configuration: this.configurationService,
+			extensions: accessor.get(IExtensionService),
+			quickInput: accessor.get(IQuickInputService),
+			theme: accessor.get(IThemeService),
+		}));
+		const kit: IPluginSettingsKit = {
+			store: this.renderStore,
+			pageHead: (title, lead) => void this.pageHead(title, lead),
+			sectionLabel: label => this.sectionLabel(label),
+			settingsGroup: () => this.settingsGroup(),
+			settingRow: (parent, title, desc, renderControl) => this.settingRow(parent, title, desc, renderControl),
+			toggle: (parent, on, label, onClick) => void this.switch(parent, on, label, onClick),
+			dropdown: (host, options, value, ariaLabel, onChange, width) => this.dropdown(host, options, value, ariaLabel, onChange, width),
+			input: (parent, value, placeholder, label, onCommit) => {
+				const box = this.renderStore.add(new InputBox(append(parent, $('.volt-settings-input')), this.contextViewService, { placeholder, ariaLabel: label, inputBoxStyles: this.inputBoxStyles() }));
+				box.value = value;
+				this.renderStore.add(addDisposableListener(box.inputElement, 'change', () => onCommit(box.value)));
+			},
+			button: (parent, label, onClick, kind) => {
+				const button = this.renderStore.add(createVoltButton(parent, kind ?? 'secondary'));
+				button.label = label;
+				this.renderStore.add(button.onDidClick(onClick));
+				return button;
+			},
+			rerender: () => this.renderContent(),
+		};
+		if (section === 'pluginLayout') {
+			renderPluginLayoutPage(kit, services);
+			return;
+		}
+		const page = pluginUi.settingsPages().find(entry => `plugin:${entry.id}` === section);
+		if (page) {
+			renderPluginSettingsPage(kit, services, page);
+		} else {
+			this.pageHead(localize('voltSettings.pluginGone', "This plugin is not installed or is turned off."));
+		}
 	}
 
 	/** The row helpers the Appearance page's sections draw with. */
@@ -1314,7 +1526,7 @@ export class VoltSettingsEditor extends EditorPane {
 			{
 				// A server glyph: the generic brand's sparkle reads as Auto.
 				family: 'generic', label: endpoint, icon: () => renderIcon(Codicon.server), models: [option('endpoint', endpointModel, 'generic', endpoint,
-					localize('voltSettings.voiceEndpointOptionDesc2', "The OpenAI-compatible speech-to-text server set under Tab & Prediction > Voice, such as a local Whisper."))],
+					localize('voltSettings.voiceEndpointOptionDesc2', "The OpenAI-compatible speech-to-text server set under Voice > Dictation, such as a local Whisper."))],
 			},
 		];
 	}
@@ -1668,8 +1880,45 @@ export class VoltSettingsEditor extends EditorPane {
 				return clamped;
 			}, 100),
 		);
+	}
 
-		this.sectionLabel(localize('voltSettings.voice', "Voice"));
+	/**
+	 * Voice: everything Volt says and hears. Voice chat's rows come from its module (when the
+	 * feature is on); Read Aloud, the voices on this computer and dictation are the editor's own.
+	 */
+	private async renderVoice(): Promise<void> {
+		const generation = this.renderGeneration;
+		const store = this.renderStore;
+		this.pageHead(
+			localize('voltSettings.voice', "Voice"),
+			localize('voltSettings.voiceLead', "How Volt speaks and listens: voice chat with your agents, replies read aloud, the voices that run on this computer, and dictation."),
+		);
+		const part = await this.modules.part('settingsKitPage', 'voice').catch(() => undefined);
+		if (generation !== this.renderGeneration || this.section !== 'voice' || store.isDisposed) {
+			return;
+		}
+		part?.render(this.instantiationService, {
+			store,
+			// The page has its head already.
+			pageHead: () => { },
+			sectionLabel: label => this.sectionLabel(label),
+			settingsGroup: () => this.settingsGroup(),
+			settingRow: (parent, title, desc, renderControl) => this.settingRow(parent, title, desc, renderControl),
+			toggle: (parent, on, label, onClick) => void this.switch(parent, on, label, onClick),
+			stepper: (parent, valueText, unit, onCommit, step) => this.stepper(parent, valueText, unit, onCommit, step),
+			rerender: () => this.renderContent(),
+			isCurrent: () => this.section === 'voice',
+		});
+		this.readAloudRows();
+		this.localVoiceRows();
+		this.dictationRows();
+		this.scheduleScrollSync();
+	}
+
+	/** Dictation in the composer: who transcribes, the cleanup pass, a custom endpoint. */
+	private dictationRows(): void {
+		const settings = this.prediction.getSettings();
+		this.sectionLabel(localize('voltSettings.dictation', "Dictation"));
 		const voice = this.settingsGroup();
 		this.voiceModelRow(voice);
 		this.settingRow(
@@ -1683,6 +1932,210 @@ export class VoltSettingsEditor extends EditorPane {
 		);
 		this.textSettingRow(voice, AGENT_VOICE_ENDPOINT_SETTING, localize('voltSettings.voiceEndpoint', "Transcription endpoint"), localize('voltSettings.voiceEndpointDesc', "Base URL of an OpenAI-compatible speech-to-text server for the custom endpoint, such as http://localhost:8000/v1."));
 		this.textSettingRow(voice, AGENT_VOICE_MODEL_SETTING, localize('voltSettings.voiceEndpointModel', "Endpoint model"), localize('voltSettings.voiceEndpointModelDesc', "The model name the custom endpoint takes, such as whisper-1."));
+	}
+
+	private readAloudOptions(): { voice: string | undefined; rate: number; localVoices: IVoltLocalVoiceService } {
+		return {
+			voice: this.configurationService.getValue<string>(AGENT_READ_ALOUD_VOICE_SETTING) || undefined,
+			rate: clampReadAloudSpeed(this.configurationService.getValue(AGENT_READ_ALOUD_SPEED_SETTING)),
+			localVoices: this.localVoices,
+		};
+	}
+
+	private playReadAloudSample(): void {
+		void agentReadAloud.read(getWindow(this.container), 'settings-preview', localize('voltSettings.readAloudSample', "This is how I sound when I read a reply to you."), this.readAloudOptions());
+	}
+
+	/** Read Aloud: which voice reads a reply (a system voice or a downloaded one), how fast, and a button to hear it. */
+	private readAloudRows(): void {
+		const win = getWindow(this.container);
+		if (!canReadAloud(win)) {
+			return;
+		}
+		this.sectionLabel(localize('voltSettings.readAloud', "Read aloud"));
+		const group = this.settingsGroup();
+		const store = this.renderStore;
+		const voiceLabel = localize('voltSettings.readAloudVoice', "Voice");
+		const picked = () => this.configurationService.getValue<string>(AGENT_READ_ALOUD_VOICE_SETTING) || '';
+		const pick = (voice: string) => this.configurationService.updateValue(AGENT_READ_ALOUD_VOICE_SETTING, voice);
+
+		// Drawn again when downloaded voices arrive or go.
+		let voiceHost: HTMLElement | undefined;
+		let ready: LocalVoiceModelId[] = [];
+		const drawVoices = async () => {
+			const host = voiceHost;
+			const voices = await readAloudVoices(win);
+			if (!host || store.isDisposed || !host.isConnected) {
+				return;
+			}
+			host.replaceChildren();
+			// Unset reads with the first downloaded voice (as calls do): show that one, not "System default".
+			const current = picked() || (pickLocalVoice(undefined, ready)?.ref ?? READ_ALOUD_SYSTEM_VOICE);
+			const options: IVoltDropdownOption<string>[] = [{ id: READ_ALOUD_SYSTEM_VOICE, label: localize('voltSettings.readAloudSystemVoice', "System default") }];
+			const seen = new Set<string>([READ_ALOUD_SYSTEM_VOICE]);
+			for (const voice of LOCAL_VOICES) {
+				if (ready.includes(voice.model)) {
+					seen.add(voice.ref);
+					options.push({ id: voice.ref, label: voice.name, description: localVoiceDescription(voice) });
+				}
+			}
+			// The interface language's system voices, plus the picked one whatever it speaks.
+			const language = win.navigator.language.slice(0, 2).toLowerCase();
+			for (const candidate of [...voices].sort((a, b) => a.name.localeCompare(b.name))) {
+				if (seen.has(candidate.name) || (candidate.name !== current && !candidate.lang.toLowerCase().startsWith(language))) {
+					continue;
+				}
+				seen.add(candidate.name);
+				options.push({ id: candidate.name, label: candidate.name, description: candidate.lang });
+			}
+			// A downloaded voice whose model is gone reads with the system's voice, and shows as that.
+			if (current && !seen.has(current) && !localVoice(current)) {
+				seen.add(current);
+				options.push({ id: current, label: current });
+			}
+			this.dropdown(host, options, seen.has(current) ? current : READ_ALOUD_SYSTEM_VOICE, voiceLabel, value => void pick(value).then(() => this.playReadAloudSample()));
+			const listen = append(host, $('button.volt-agent-footer-btn')) as HTMLButtonElement;
+			const listenLabel = localize('voltSettings.readAloudPreview', "Play a sample");
+			listen.setAttribute('aria-label', listenLabel);
+			setAgentTooltip(listen, listenLabel);
+			listen.appendChild(renderIcon(Codicon.unmute));
+			store.add(addDisposableListener(listen, 'click', () => this.playReadAloudSample()));
+		};
+		this.settingRow(
+			group,
+			voiceLabel,
+			localize('voltSettings.readAloudVoiceDesc2', "Reads an agent's reply when you press Read Aloud under it, and speaks in voice chats on this computer. The system's voices need no download; the voices below sound far more like a person."),
+			host => {
+				voiceHost = host;
+				void drawVoices();
+			},
+		);
+		const refresh = () => this.localVoices.getStates().then(states => {
+			const next = readyLocalVoiceModels(states);
+			if (!store.isDisposed && next.join() !== ready.join()) {
+				ready = next;
+				void drawVoices();
+			}
+		}, () => undefined);
+		void refresh();
+		store.add(this.localVoices.onDidChangeState(state => {
+			if (state.status === 'ready' || state.status === 'absent') {
+				void refresh();
+			}
+		}));
+		// Picked elsewhere (the call's menu, the voice chat row): the dropdown follows.
+		store.add(this.configurationService.onDidChangeConfiguration(e => {
+			if (e.affectsConfiguration(AGENT_READ_ALOUD_VOICE_SETTING)) {
+				void drawVoices();
+			}
+		}));
+		const speed = this.readAloudOptions().rate;
+		const speedLabel = localize('voltSettings.readAloudSpeed', "Speed");
+		const speedId = (value: number) => String(value);
+		const speeds = AGENT_READ_ALOUD_SPEEDS.includes(speed) ? AGENT_READ_ALOUD_SPEEDS : [...AGENT_READ_ALOUD_SPEEDS, speed].sort((a, b) => a - b);
+		this.settingRow(
+			group,
+			speedLabel,
+			localize('voltSettings.readAloudSpeedDesc', "How fast replies are read."),
+			host => this.dropdown(host, speeds.map(value => ({ id: speedId(value), label: `${value}×` })), speedId(speed), speedLabel, value => {
+				void this.configurationService.updateValue(AGENT_READ_ALOUD_SPEED_SETTING, Number(value));
+			}),
+		);
+	}
+
+	/** The voices that run on this computer: a download row per speech model, where they can run (the desktop app, a platform with a runtime). */
+	private localVoiceRows(): void {
+		const store = this.renderStore;
+		const megabytes = (bytes: number) => Math.round(bytes / 1_000_000);
+		const picked = () => this.configurationService.getValue<string>(AGENT_READ_ALOUD_VOICE_SETTING) || '';
+		const pick = (voice: string) => this.configurationService.updateValue(AGENT_READ_ALOUD_VOICE_SETTING, voice);
+		this.sectionLabel(localize('voltSettings.localVoicesSection', "Voices on this computer"));
+		const group = this.settingsGroup();
+		// The whole section (its title too) shows only where the voices can run.
+		const section = group.parentElement?.parentElement ?? group;
+		section.style.display = 'none';
+		const states = new Map<LocalVoiceModelId, ILocalVoiceState>();
+		const shows = new Map<LocalVoiceModelId, (state: ILocalVoiceState) => void>();
+		const readyModels = () => LOCAL_VOICE_MODEL_IDS.filter(model => states.get(model)?.status === 'ready');
+
+		for (const model of LOCAL_VOICE_MODEL_IDS) {
+			const count = LOCAL_VOICES.filter(voice => voice.model === model).length;
+			const row = this.settingRow(group, localVoiceModelLabel(model), undefined, host => {
+				host.classList.add('volt-settings-update-control');
+				const status = append(host, $('span.volt-settings-update-status'));
+				const button = store.add(createVoltButton(host));
+				shows.set(model, next => {
+					states.set(model, next);
+					if (next.status !== 'unsupported') {
+						section.style.display = '';
+					}
+					const desc = row.querySelector('.desc');
+					if (desc) {
+						desc.textContent = model === 'supertonic'
+							? localize('voltSettings.supertonicDesc', "Supertonic: {0} English voices that start speaking at once, even on a slow machine. A {1} MB download; what is read never leaves this computer.", count, megabytes(next.totalBytes))
+							: localize('voltSettings.kokoroDesc', "Kokoro: {0} English voices, American and British, with the most natural delivery. Slower: each sentence takes a second or more to prepare. A {1} MB download.", count, megabytes(next.totalBytes));
+					}
+					button.enabled = next.status !== 'installing';
+					switch (next.status) {
+						case 'downloading':
+							status.textContent = localize('voltSettings.localVoicesDownloading', "{0} of {1} MB", megabytes(next.receivedBytes ?? 0), megabytes(next.totalBytes));
+							button.label = localize('voltSettings.localVoicesCancel', "Cancel");
+							break;
+						case 'installing':
+							status.textContent = localize('voltSettings.localVoicesInstalling', "Unpacking");
+							button.label = localize('voltSettings.localVoicesCancel', "Cancel");
+							break;
+						case 'ready':
+							status.textContent = localize('voltSettings.localVoicesReady', "Downloaded");
+							button.label = localize('voltSettings.localVoicesRemove', "Remove");
+							break;
+						default:
+							status.textContent = next.error ?? '';
+							button.label = localize('voltSettings.localVoicesDownload', "Download");
+					}
+				});
+				store.add(button.onDidClick(() => {
+					switch (states.get(model)?.status) {
+						case 'absent':
+							// A download picks one of its voices and lets it speak: that is what was just asked for.
+							void this.localVoices.install(model).then(async () => {
+								if (localVoice(picked())?.model !== model) {
+									await pick(DEFAULT_LOCAL_VOICES[model]);
+								}
+								if (!store.isDisposed) {
+									this.playReadAloudSample();
+								}
+							}, () => undefined /* shown in the row */);
+							break;
+						case 'downloading':
+							void this.localVoices.cancelInstall(model);
+							break;
+						case 'ready':
+							agentReadAloud.stop();
+							void this.localVoices.remove(model).then(() => {
+								if (localVoice(picked())?.model === model) {
+									return pick(pickLocalVoice(undefined, readyModels().filter(id => id !== model))?.ref ?? '');
+								}
+								return undefined;
+							});
+							break;
+					}
+				}));
+			});
+			append(row.querySelector('.volt-settings-row-copy') ?? row, $('.desc'));
+		}
+		store.add(this.localVoices.onDidChangeState(state => shows.get(state.model)?.(state)));
+		void this.localVoices.getStates().then(all => {
+			if (store.isDisposed) {
+				return;
+			}
+			for (const state of all) {
+				if (!states.has(state.model)) {
+					shows.get(state.model)?.(state);
+				}
+			}
+			this.scheduleScrollSync();
+		}, () => undefined);
 	}
 
 	/** A text input bound to a string setting, saved when it changes. */
@@ -1900,7 +2353,17 @@ export class VoltSettingsEditor extends EditorPane {
 
 	override async setInput(input: VoltSettingsEditorInput, options: IEditorOptions | undefined, context: IEditorOpenContext, token: CancellationToken): Promise<void> {
 		await super.setInput(input, options, context, token);
-		this.renderContent();
+		if (!token.isCancellationRequested && this.input === input) {
+			this.syncPresentation();
+			if (this.group.activeEditor === input) {
+				this.renderContent();
+			}
+		}
+	}
+
+	override clearInput(): void {
+		super.clearInput();
+		this.syncPresentation();
 	}
 
 	override layout(_dimension: Dimension): void {
@@ -1967,17 +2430,17 @@ function describeLidClosedMode(state: IAwakeState | undefined): string {
  * module on first visit and kept; it goes when the module unloads (the extension was disabled), and
  * the next visit loads it again.
  */
-class VoltSettingsModulePage<M> extends Disposable {
+class VoltSettingsModulePage<M, P extends IVoltEmbeddedEditorPage = IVoltEmbeddedEditorPage> extends Disposable {
 
-	private page: IVoltEmbeddedEditorPage | undefined;
-	private loading = false;
+	private page: P | undefined;
+	private loading: Promise<P | undefined> | undefined;
 
 	constructor(
 		private readonly modules: IVoltFeatureModuleService,
 		private readonly logService: ILogService,
 		private readonly feature: string,
 		private readonly host: HTMLElement,
-		private readonly create: (module: M) => IVoltEmbeddedEditorPage,
+		private readonly create: (module: M) => P,
 		/** Whether the page is the one showing. */
 		private readonly showing: () => boolean,
 	) {
@@ -1996,22 +2459,31 @@ class VoltSettingsModulePage<M> extends Disposable {
 			this.layout();
 			return;
 		}
-		if (this.loading) {
-			return;
+		void this.load();
+	}
+
+	/** The page, loading its module and making it first if needed; undefined if the module didn't load. */
+	load(): Promise<P | undefined> {
+		if (this.page) {
+			return Promise.resolve(this.page);
 		}
-		this.loading = true;
-		this.modules.activate<IVoltFeatureModule & M>(this.feature).then(module => {
-			this.loading = false;
-			if (!module || this.page || this._store.isDisposed) {
-				return;
+		this.loading ??= this.modules.activate<IVoltFeatureModule & M>(this.feature).then(module => {
+			this.loading = undefined;
+			if (!module || this._store.isDisposed) {
+				return undefined;
 			}
-			this.page = this.create(module);
-			this.page.setVisible(this.showing());
-			this.layout();
+			if (!this.page) {
+				this.page = this.create(module);
+				this.page.setVisible(this.showing());
+				this.layout();
+			}
+			return this.page;
 		}, error => {
-			this.loading = false;
+			this.loading = undefined;
 			this.logService.error(`[volt settings] the ${this.feature} page did not load`, error);
+			return undefined;
 		});
+		return this.loading;
 	}
 
 	hide(): void {

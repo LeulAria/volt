@@ -51,6 +51,10 @@ export interface IVoltMcpServerStatus {
 	readonly scope: 'project' | 'user';
 	/** `idle`: configured but not started yet (servers start with the first run that needs tools). */
 	readonly state: 'idle' | 'connecting' | 'ready' | 'error';
+	/** `error` only: why the last attempt failed, in words for a hover. */
+	readonly error?: string;
+	/** `error` only: the server asks for a sign-in (OAuth) Volt cannot do yet, rather than being broken. */
+	readonly needsAuth?: boolean;
 	/**
 	 * Project servers only: whether Volt may start it. `needed` (never decided), `changed` (decided
 	 * for another command), `untrusted` (approved, but the folder is not trusted), `denied`.
@@ -115,6 +119,20 @@ export interface IVoltAgentBackgroundTask {
 	readonly outputFilePath?: string;
 }
 
+export interface IAgentPrewarmOptions {
+	/**
+	 * Stop the warm agent if no chat takes it within this long (default: minutes). A prewarm without
+	 * it, or with a longer one, before then keeps it that long instead: a chat the window restored
+	 * warms for a short while, and the user's first key or click keeps it.
+	 */
+	readonly ttlMs?: number;
+	/**
+	 * Only keep the chat's live agent: its idle stop counts from now. Starts nothing for a chat whose agent
+	 * is stopped (the user reading the reply keeps the agent a follow-up needs; reading an old chat starts none).
+	 */
+	readonly keepOnly?: boolean;
+}
+
 export interface IAgentRuntimeService extends IVoltModelAccess {
 	readonly _serviceBrand: undefined;
 	readonly onDidChangeCatalog: Event<void>;
@@ -162,9 +180,15 @@ export interface IAgentRuntimeService extends IVoltModelAccess {
 	 * Starts the selected ACP agent ahead of the first message. For a native model, fills what a
 	 * send reads before its request (skills, rules, memory, hooks, the API key) and starts MCP servers.
 	 */
-	prewarmAgent(sessionId: string, providerRef: string | undefined, mode: VoltMode): void;
+	prewarmAgent(sessionId: string, providerRef: string | undefined, mode: VoltMode, options?: IAgentPrewarmOptions): void;
 	/** Restore the checkout a chat already created, so a reload does not fall through to the open folder. */
 	rememberWorktree(sessionId: string, path: string | undefined, branch: string | undefined): void;
+	/**
+	 * A worktree of `repoRoot` made ahead (with a warm agent in it) for a worktree subagent, at the
+	 * repository's HEAD; undefined when there is none. Each worktree task of `parentSessionId` warms
+	 * worktrees for the parts its request names that have not started yet.
+	 */
+	takeWorktreeSpare?(repoRoot: string, parentSessionId?: string): Promise<{ readonly path: string; readonly branch: string } | undefined>;
 	/**
 	 * The chat moved to another checkout (`path` undefined: the project's own). Its next turn runs
 	 * there: an ACP agent resumes its session in the new folder when it can, else a fresh one is
@@ -287,7 +311,18 @@ export interface IAgentRuntimeService extends IVoltModelAccess {
 	/**
 	 * One small tool-less call for generated text (commit messages, pull request descriptions):
 	 * the text generation model when one is set in Settings, else the chat's model, else the first
-	 * enabled one. The `git` slot tries the git text model first. Undefined when no model answered.
+	 * enabled one. The `git` slot tries the git text model first. With `ref`, that model or agent writes it
+	 * (an agent in its print mode, else in one text-only session). Undefined when no model answered.
 	 */
-	generateText(prompt: string, options?: { readonly sessionId?: string; readonly timeoutMs?: number; readonly slot?: 'title' | 'git' }): Promise<string | undefined>;
+	generateText(prompt: string, options?: IVoltGenerateTextOptions): Promise<string | undefined>;
+}
+
+export interface IVoltGenerateTextOptions {
+	readonly sessionId?: string;
+	readonly timeoutMs?: number;
+	readonly slot?: 'title' | 'git';
+	/** The catalog model or agent that writes the text, in place of the text generation model. */
+	readonly ref?: string;
+	/** What the writer is, when it is not naming a chat or writing git text. */
+	readonly systemPrompt?: string;
 }

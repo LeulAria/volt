@@ -6,6 +6,8 @@
 import '../media/agentWorkflowBuilder.css';
 import { $, addDisposableListener, append, clearNode, getWindow, isHTMLElement, isHTMLInputElement, isHTMLTextAreaElement } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
+import { openVoltSurface } from '../../../../../base/browser/ui/voltMobile/voltSurfaces.js';
+import { isVoltCompact } from '../../../../../base/browser/ui/voltMobile/voltViewport.js';
 import { RunOnceScheduler } from '../../../../../base/common/async.js';
 import { VSBuffer } from '../../../../../base/common/buffer.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
@@ -69,6 +71,10 @@ const RUN_MIN = 160;
 const DOCK_STRIP = 28;
 /** The canvas keeps at least this much room when the docks grow. */
 const CANVAS_MIN = 240;
+/** Under this much canvas beside it, the right panel starts hidden until the user opens it. */
+const CANVAS_FIT = 420;
+/** Stage widths under this compact the bar (agentWorkflowBuilder.css `.tight`). */
+const BAR_TIGHT = 720;
 const LAYOUT_KEY = 'volt.workflows.builder.layout';
 
 type SideTab = 'inspector' | 'yaml';
@@ -196,6 +202,15 @@ export class WorkflowBuilderPage extends Disposable implements IAutomationsPage 
 	private readonly shownApprovals = new Set<string>();
 	private failNodes = new Set<string>();
 	private layoutState: ILayoutState;
+	/**
+	 * The right panel was opened, closed or resized on this page (toggle, tabs, close, a node picked,
+	 * the sash): from then on its visibility is the user's. Until then a stage too narrow for both
+	 * hides it (`sideFitHidden`) without touching the stored choice.
+	 */
+	private sideExplicit = false;
+	private sideFitHidden = false;
+	/** A phone's Back while the inspector covers the canvas: it closes the panel. */
+	private readonly phoneSide = this._register(new MutableDisposable());
 	private runOpen = false;
 	private saveState: SaveState = 'saved';
 	private saveFlash: ReturnType<typeof setTimeout> | undefined;
@@ -253,6 +268,10 @@ export class WorkflowBuilderPage extends Disposable implements IAutomationsPage 
 		super();
 		clearNode(host.bar);
 		this.layoutState = this.readLayout();
+		// A phone opens on the canvas: the panel covers it, so it waits for a step to be picked.
+		if (isVoltCompact()) {
+			this.layoutState.sideOpen = false;
+		}
 		this.root = append(host.stage, $('.volt-wfb-builder'));
 		this.root.tabIndex = -1;
 		const loading = append(this.root, $('.volt-wfb-loading'));
@@ -529,7 +548,7 @@ export class WorkflowBuilderPage extends Disposable implements IAutomationsPage 
 		this.pageStore.add(model.onDidChangeDirty(() => this.syncSaveState()));
 		this.pageStore.add(model.onDidChangeSelection(selection => {
 			// A pick opens the closed panel on the node; an open YAML tab stays (the user chose it).
-			if (selection.length && !this.layoutState.sideOpen) {
+			if (selection.length && !this.sideShown) {
 				this.setSideOpen(true, 'inspector', false);
 			}
 			if (selection.length === 1 && this.runOpen) {
@@ -615,6 +634,9 @@ export class WorkflowBuilderPage extends Disposable implements IAutomationsPage 
 					return;
 				}
 				e.preventDefault();
+				if (kind === 'side') {
+					this.sideExplicit = true;
+				}
 				sash.setPointerCapture(e.pointerId);
 				sash.classList.add('active');
 				this.root.classList.add('resizing');
@@ -649,6 +671,7 @@ export class WorkflowBuilderPage extends Disposable implements IAutomationsPage 
 			}));
 			this.pageStore.add(addDisposableListener(sash, 'dblclick', () => {
 				if (kind === 'side') {
+					this.sideExplicit = true;
 					this.layoutState.side = SIDE_DEFAULT;
 					this.storeLayout();
 					this.layout();
@@ -682,10 +705,21 @@ export class WorkflowBuilderPage extends Disposable implements IAutomationsPage 
 		const reported = this.host.stageSize();
 		const width = this.host.stage.clientWidth || reported.width;
 		const height = this.host.stage.clientHeight || reported.height;
-		const bodyHeight = Math.max(0, height - BAR_HEIGHT);
-		const sideOpen = this.layoutState.sideOpen;
-		const sideWidth = sideOpen ? clamp(this.layoutState.side, SIDE_MIN, Math.max(SIDE_MIN, Math.min(SIDE_MAX, width - CANVAS_MIN))) : 0;
-		const centerWidth = Math.max(0, width - sideWidth);
+		// A phone's bar takes two rows: the name, then the tools (voltMobileWorkbench.css).
+		const bodyHeight = Math.max(0, height - (isVoltCompact() ? BAR_HEIGHT * 2 : BAR_HEIGHT));
+		// A phone has no room for both: the panel covers the canvas as a screen of its own (voltMobileWorkbench.css).
+		const phone = isVoltCompact();
+		const fittedSide = clamp(this.layoutState.side, SIDE_MIN, Math.max(SIDE_MIN, Math.min(SIDE_MAX, width - CANVAS_MIN)));
+		// Until the user opens or closes the panel here, a stage that would leave the canvas squeezed
+		// (a narrow tools tab) starts with it hidden, and shows it again when it widens.
+		const fitHidden = !phone && !this.sideExplicit && width - fittedSide < CANVAS_FIT;
+		if (fitHidden !== this.sideFitHidden) {
+			this.sideFitHidden = fitHidden;
+			this.applySide();
+		}
+		const sideOpen = this.sideShown;
+		const sideWidth = !sideOpen ? 0 : phone ? width : fittedSide;
+		const centerWidth = phone ? width : Math.max(0, width - sideWidth);
 		const dockHeight = this.runOpen ? clamp(this.layoutState.run, RUN_MIN, Math.max(RUN_MIN, bodyHeight - CANVAS_MIN)) : DOCK_STRIP;
 		const canvasHeight = Math.max(0, bodyHeight - dockHeight);
 		this.body.style.height = `${bodyHeight}px`;
@@ -705,6 +739,7 @@ export class WorkflowBuilderPage extends Disposable implements IAutomationsPage 
 			placeTabIndicator(this.sideTabIndicator, this.sideTabButtons.get(this.layoutState.tab));
 		}
 		this.root.classList.toggle('narrow', width < 900);
+		this.root.classList.toggle('tight', !phone && width < BAR_TIGHT);
 	}
 
 	//#endregion
@@ -809,7 +844,7 @@ export class WorkflowBuilderPage extends Disposable implements IAutomationsPage 
 		const view = append(right, $('.volt-wfb-bar-group'));
 		this.yamlToggle = this.barButton(view, Codicon.code, localize('voltWorkflows.yaml', "YAML"), localize('voltWorkflows.yamlTip', "Show the workflow as YAML"), () => this.toggleYaml(), this.barStore, undefined, 'ghost.toggle');
 		this.runToggle = this.barIcon(view, Codicon.layoutPanel, localize('voltWorkflows.executionsPanel', "Executions panel"), () => this.setRunOpen(!this.runOpen), this.barStore, undefined, 'toggle');
-		this.sideToggle = this.barIcon(view, Codicon.layoutSidebarRight, localize('voltWorkflows.inspectorPanel', "Inspector panel"), () => this.setSideOpen(!this.layoutState.sideOpen), this.barStore, undefined, 'toggle');
+		this.sideToggle = this.barIcon(view, Codicon.layoutSidebarRight, localize('voltWorkflows.inspectorPanel', "Inspector panel"), () => this.setSideOpen(!this.sideShown), this.barStore, undefined, 'toggle');
 		const more = this.barIcon(view, Codicon.ellipsis, localize('voltWorkflows.more', "More actions"), anchor => this.showMoreMenu(anchor), this.barStore);
 		more.setAttribute('aria-haspopup', 'menu');
 
@@ -1033,8 +1068,16 @@ export class WorkflowBuilderPage extends Disposable implements IAutomationsPage 
 
 	//#region Panels
 
+	/** The right panel as drawn: the stored choice, unless a narrow stage hides it for now. */
+	private get sideShown(): boolean {
+		return this.layoutState.sideOpen && !this.sideFitHidden;
+	}
+
+	/** Every caller is the user's doing (toggle, tabs, close, a node picked or added, an issue, an approval to answer): it wins over the fit. */
 	private setSideOpen(open: boolean, tab?: SideTab, focus = true): void {
-		const changed = open !== this.layoutState.sideOpen || (tab !== undefined && tab !== this.layoutState.tab);
+		const changed = open !== this.sideShown || (tab !== undefined && tab !== this.layoutState.tab);
+		this.sideExplicit = true;
+		this.sideFitHidden = false;
 		this.layoutState.sideOpen = open;
 		if (tab) {
 			this.layoutState.tab = tab;
@@ -1043,7 +1086,10 @@ export class WorkflowBuilderPage extends Disposable implements IAutomationsPage 
 			this.renderSideTabs();
 			return;
 		}
-		this.storeLayout();
+		// A phone opens and closes the panel as a screen; the desktop layout keeps its own choice.
+		if (!isVoltCompact()) {
+			this.storeLayout();
+		}
 		this.applySide();
 		this.layout();
 		if (open && focus && tab === 'yaml') {
@@ -1052,9 +1098,14 @@ export class WorkflowBuilderPage extends Disposable implements IAutomationsPage 
 	}
 
 	private applySide(): void {
-		const open = this.layoutState.sideOpen;
+		const open = this.sideShown;
 		const yaml = this.layoutState.tab === 'yaml';
 		this.side.classList.toggle('hidden', !open);
+		if (open && isVoltCompact()) {
+			this.phoneSide.value ??= openVoltSurface({ dismiss: () => this.setSideOpen(false), dismissible: true });
+		} else {
+			this.phoneSide.clear();
+		}
 		this.inspectorHost.classList.toggle('hidden', yaml);
 		this.yamlHost.classList.toggle('hidden', !yaml);
 		this.yaml?.setVisible(open && yaml);
@@ -1064,7 +1115,7 @@ export class WorkflowBuilderPage extends Disposable implements IAutomationsPage 
 	}
 
 	private toggleYaml(): void {
-		if (this.layoutState.sideOpen && this.layoutState.tab === 'yaml') {
+		if (this.sideShown && this.layoutState.tab === 'yaml') {
 			this.setSideOpen(true, 'inspector');
 		} else {
 			this.setSideOpen(true, 'yaml');

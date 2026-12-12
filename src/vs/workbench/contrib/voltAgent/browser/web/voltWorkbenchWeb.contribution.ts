@@ -46,9 +46,11 @@ import { IVoltSkillsDirectoryService, VOLT_SKILLS_DIRECTORY_CHANNEL_NAME } from 
 import { IVoltPullRequestService, VOLT_PULL_REQUEST_CHANNEL_NAME } from '../../../../../platform/voltPullRequests/common/voltPullRequests.js';
 import { IVoltRelayService } from '../../../../../platform/voltRelay/common/voltRelay.js';
 import { IVoltSpeechService } from '../../../../../platform/voltSpeech/common/voltSpeech.js';
+import { ILocalVoiceState, IVoltLocalVoiceService } from '../../../../../platform/voltLocalVoice/common/voltLocalVoice.js';
 import { IVoltStdioService, VOLT_STDIO_CHANNEL_NAME } from '../../../../../platform/voltStdio/common/voltStdio.js';
 import { IVoltStorageService, VOLT_STORAGE_CHANNEL_NAME } from '../../../../../platform/voltStorage/common/voltStorage.js';
 import { IVoltUsageService, VOLT_USAGE_CHANNEL_NAME } from '../../../../../platform/voltUsage/common/voltUsage.js';
+import { IVoltVoiceChatService, VOLT_VOICE_CHAT_CHANNEL_NAME } from '../../../../../platform/voltVoiceChat/common/voltVoiceChat.js';
 import { mainWindow } from '../../../../../base/browser/window.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../../common/contributions.js';
 import { SIDE_BAR_BACKGROUND, TITLE_BAR_ACTIVE_BACKGROUND } from '../../../../common/theme.js';
@@ -193,6 +195,7 @@ registerServerService(IVoltCodeIndexService, VOLT_CODE_INDEX_CHANNEL_NAME);
 registerServerService(IVoltFsBrowseService, VOLT_FS_BROWSE_CHANNEL_NAME);
 registerServerService(IVoltPullRequestService, VOLT_PULL_REQUEST_CHANNEL_NAME);
 registerServerService(IVoltUsageService, VOLT_USAGE_CHANNEL_NAME);
+registerServerService(IVoltVoiceChatService, VOLT_VOICE_CHAT_CHANNEL_NAME);
 registerServerService(IVoltAccountsService, VOLT_ACCOUNTS_CHANNEL_NAME);
 registerServerService(IVoltSkillsDirectoryService, VOLT_SKILLS_DIRECTORY_CHANNEL_NAME);
 registerServerService(IVoltStorageService, VOLT_STORAGE_CHANNEL_NAME);
@@ -230,6 +233,8 @@ function registerDesktopOnly<T>(id: ServiceIdentifier<T>, what: string, answers:
 registerDesktopOnly(IVoltAwakeService, localize('volt.web.awake', "Lid-Closed Mode"));
 // Dictation listens through the browser's own speech recognition.
 registerSingleton(IVoltSpeechService, WebSpeechService, InstantiationType.Delayed);
+// The downloadable voices run on the desktop app's machine; a browser tab reads with the browser's own.
+registerDesktopOnly(IVoltLocalVoiceService, localize('volt.web.localVoice', "Downloaded voices"), { getStates: (): Promise<ILocalVoiceState[]> => Promise.resolve([]), warm: (): Promise<void> => Promise.resolve() });
 registerDesktopOnly(IVoltBrowserService, localize('volt.web.browser', "The in-app browser"));
 registerDesktopOnly(IVoltExternalMcpService, localize('volt.web.externalMcp', "Connecting other agents"));
 

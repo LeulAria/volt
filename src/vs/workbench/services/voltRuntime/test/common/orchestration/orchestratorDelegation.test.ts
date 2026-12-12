@@ -5,7 +5,7 @@
 
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../base/test/common/utils.js';
-import { AGENT_TASK_TOOLS, buildTaskPrompt, contractFromArgs, delegateArgsWithAliases, describeSpend, describeTask, lintTaskBrief, matchTaskModel, requestAsksForSubagents, resolveChatTaskRefs, subagentReport, subagentSpareKinds, taskWaitMs, titleFromBrief, withUpstreamReports } from '../../../common/orchestration/agentTasks.js';
+import { AGENT_TASK_TOOLS, buildTaskPrompt, contractFromArgs, delegateArgsWithAliases, describeSpend, describeTask, lintTaskBrief, matchTaskModel, namedSubagentCount, placeholderBriefRefusal, requestAsksForSubagents, resolveChatTaskRefs, subagentReport, subagentSpareCount, subagentSpareKinds, taskWaitMs, titleFromBrief, withUpstreamReports } from '../../../common/orchestration/agentTasks.js';
 import { DEFAULT_ORCH_LIMITS, IOrchLimits, IOrchTask, IOrchTaskUsage, readOrchLimits } from '../../../common/orchestration/orchestrator.js';
 import { compactEnvelope, extractRoot, ORCH_EVENT_PROMPT_CHARS, parseRootSnapshot } from '../../../common/orchestration/orchestratorCodec.js';
 import { isDeliverable } from '../../../common/orchestration/orchestratorDecider.js';
@@ -41,6 +41,8 @@ suite('Volt orchestrator: handoff contract and context', () => {
 		assert.ok(text.trimEnd().endsWith('and "## Open issues" only when something is left or uncertain.'), 'the report format is the last thing it reads');
 		assert.ok(text.includes('"## Changes"') && text.includes('each done_when check: met or not met'));
 		assert.ok(text.includes('Keep it as short as the facts allow'), 'reports are short: the parent rereads each in every later request');
+		assert.ok(text.includes('If the brief says what to report or in what form (a format, a length, "only X"), report exactly that, with no headings. Otherwise use these headings'), 'a brief that sets the answer\'s form gets that form, not the headings');
+		assert.ok(text.includes('Use them as your brief says; where it says nothing, treat their claims as leads to check'), 'upstream reports are used as the brief says (a "using only these answers" brief is not told to re-check them)');
 
 		const review = buildTaskPrompt('Review it.', { role: 'review', depth: 1, isolation: 'shared', scope: ['src/header/'] });
 		assert.ok(review.includes('"## Findings"'));
@@ -56,6 +58,15 @@ suite('Volt orchestrator: handoff contract and context', () => {
 		assert.ok(lintTaskBrief('Check it.', 'research', undefined, undefined, 'none')[0].includes('context is none'));
 		// A brief that names its file is specific enough: no push for done_when (it only made the next payload longer).
 		assert.deepStrictEqual(lintTaskBrief('Add formatReceipt to src/money.ts as SPEC.md says.', 'implementation', undefined, undefined, 'brief'), []);
+	});
+
+	test('a placeholder brief (a stray call) is refused with the way to the tool the chat meant; short real briefs start', () => {
+		for (const stray of ['noop', 'No-op', ' test ', 'placeholder.', 'TODO']) {
+			assert.match(placeholderBriefRefusal(stray) ?? '', /is not a brief, so no subagent started.*select:mcp__volt__<name>/, stray);
+		}
+		for (const real of ['Q1', 'Fix a.ts', 'Test the login flow', 'Run the tests', 'x']) {
+			assert.strictEqual(placeholderBriefRefusal(real), undefined, real);
+		}
 	});
 
 	test('a single-task call names this chat\'s earlier tasks by position, as a `tasks` call does', () => {
@@ -79,6 +90,20 @@ suite('Volt orchestrator: handoff contract and context', () => {
 		assert.deepStrictEqual(subagentSpareKinds(true, 'Each subagent fixes only its own file and must not edit the tests or any other file.', 3), { work: 3, readonly: 0 });
 	});
 
+	test('as many spares as the request names parts or agents, within the cap', () => {
+		assert.strictEqual(subagentSpareCount('Use Volt\'s delegate_task to run the four work items in parallel, one subagent per item.', 3, 4), 4);
+		assert.strictEqual(subagentSpareCount('Work on them in parallel with up to 4 agents, one agent per item.', 3, 4), 4);
+		assert.strictEqual(subagentSpareCount('Fix the three bugs with three subagents.', 3, 4), 3);
+		assert.strictEqual(subagentSpareCount('Run two agents in parallel on it.', 3, 4), 2);
+		assert.strictEqual(subagentSpareCount('Split it into six parallel tasks.', 3, 4), 4, 'capped');
+		assert.strictEqual(subagentSpareCount('Answer four questions about src.', 3, 4), 3, 'questions are not parts');
+		assert.strictEqual(subagentSpareCount('Delegate each file to its own agent.', 3, 4), 3);
+		assert.strictEqual(subagentSpareCount(undefined, 3, 4), 3);
+		// Worktree spares are made only for the parts a request names (one worktree task alone warms none).
+		assert.strictEqual(namedSubagentCount('Do it in a worktree with a subagent.'), undefined);
+		assert.strictEqual(namedSubagentCount('Split it into six parallel tasks.'), 6);
+	});
+
 	test('a request that asks for subagents outright warms their agents with the run', () => {
 		for (const text of ['Fix the three bugs with three subagents.', 'Use Volt\'s delegate_task: ONE call with four tasks.', 'Do it with a writer sub-agent and a reviewer.', 'Run two agents in parallel on it.', 'Delegate each file to its own agent.']) {
 			assert.strictEqual(requestAsksForSubagents(text), true, text);
@@ -99,9 +124,21 @@ suite('Volt orchestrator: handoff contract and context', () => {
 			assert.strictEqual(byName.get(name)?.alwaysLoad, 'top', name);
 		}
 		assert.strictEqual(byName.get('task_status')?.alwaysLoad, undefined);
+		// In every request of a top-level chat: 5.7 KB, 2,078 tokens in round 3; 1.9 KB in round 4; 2.1 KB since round 6
+		// (the brief and any=true lines, about 40 tokens, for a shorter lead on multi-part requests).
+		const size = ['delegate_task', 'wait_tasks', 'message_task'].reduce((sum, name) => sum + JSON.stringify({ name: `mcp__volt__${name}`, description: byName.get(name)!.description, input_schema: byName.get(name)!.inputSchema }).length, 0);
+		assert.ok(size < 2_100, `${size} characters`);
+		// The options that are not typed in the schema are still named, so a task that needs one finds it.
 		const delegate = byName.get('delegate_task')!;
-		// In every request of a top-level chat now: about 1.2k tokens (it was 9.6k characters behind the tool search).
-		assert.ok(JSON.stringify({ description: delegate.description, input_schema: delegate.inputSchema }).length < 5_000);
+		const typed = Object.keys((delegate.inputSchema as { properties: object }).properties);
+		// isolation stays typed: named only in the description, leads made their own git worktrees instead.
+		assert.deepStrictEqual((delegate.inputSchema as { properties: Record<string, { enum?: string[] }> }).properties.isolation?.enum, ['shared', 'worktree']);
+		for (const option of ['task', 'title', 'role', 'after', 'model', 'models', 'previous_task_id', 'isolation', 'wait', 'goal', 'scope', 'files', 'constraints', 'done_when', 'verify', 'context', 'budget_usd', 'fallback_models']) {
+			assert.ok(typed.includes(option) || delegate.description.includes(option), option);
+		}
+		assert.match(delegate.description, /one call each, in one message/);
+		// One subagent per call: a `tasks` list held every part back until the whole list was written.
+		assert.ok(!typed.includes('tasks') && !/in one call/.test(delegate.description));
 	});
 
 	test('a subagent\'s report is its final message, unless that message is not the report', () => {
@@ -133,7 +170,10 @@ suite('Volt orchestrator: handoff contract and context', () => {
 		assert.strictEqual(buildParentCapsule({ requests: ['x'], siblings: [] }, 'none'), undefined);
 
 		const huge = buildParentCapsule({ requests: ['x'.repeat(50_000)], siblings: [] }, 'brief')!;
-		assert.ok(huge.length <= 4_500 && huge.endsWith('</parent_context>'), 'a huge paste is clipped and the block still closes');
+		assert.ok(huge.length <= 9_000 && huge.endsWith('</parent_context>'), 'a huge paste is clipped and the block still closes');
+		// A request that spells out every part (ADEMark's C1 is 5.4K characters) reaches the subagent whole.
+		const spec = buildParentCapsule({ requests: [`Ship the four work items below.\n${'W1. '.padEnd(5_300, 'x')}\nRun npm test.`], siblings: [] }, 'brief')!;
+		assert.ok(spec.includes('Run npm test.\n</user_request>'), 'a 5.4K request is not cut');
 	});
 
 	test('the user\'s requests leave out Volt\'s own turns and blocks', () => {

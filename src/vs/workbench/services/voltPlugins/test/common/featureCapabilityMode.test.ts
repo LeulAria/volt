@@ -6,18 +6,21 @@
 // Ceilings enforced (spec M.4 M5, G.10, G.12). M5-MODE-1: a built-in is enforced only when its
 // manifest and its own API namespace show 0 would-be denials under enforcement. M5-ENFORCE-1, 2: an
 // enforced built-in calling beyond its manifest or ceiling is refused before Volt runs anything,
-// while a report-mode one is logged and runs. M5-ZERO-PROMPT-1, 2: in-ceiling first-party calls are
-// allowed with no prompt and without ever consulting the consent store.
+// while a report-mode one is logged and runs. M5-MODE-2: a built-in left in report mode is there only
+// for a critical capability. M5-MODULE-1: a module's check on its direct service use is judged the
+// same way. M5-ZERO-PROMPT-1, 2: in-ceiling first-party calls are allowed with no prompt and without
+// ever consulting the consent store.
 
 import assert from 'assert';
 import { Emitter } from '../../../../../base/common/event.js';
 import { DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
-import { FIRST_PARTY_ENFORCED, firstPartyCapabilityMode, firstPartyCeiling } from '../../../../../platform/voltPlugins/common/firstPartyCeilings.js';
+import { declarationsOutsideCeiling, FIRST_PARTY_ENFORCED, firstPartyCapabilityMode, firstPartyCeiling } from '../../../../../platform/voltPlugins/common/firstPartyCeilings.js';
 import { VOLT_FEATURE_MANIFESTS } from '../../../../contrib/voltCustomize/common/voltFeatureManifests.generated.js';
-import { ICapabilityReporter, ICapabilityRequest, IVoltPluginPrincipal, IWouldBeDenial, VoltCapabilityError } from '../../common/capabilities.js';
+import { HOST_TOOL_SANDBOX_CLASSES } from '../../../voltRuntime/common/hostToolSandbox.js';
+import { capabilityClass, ICapabilityReporter, ICapabilityRequest, IVoltPluginPrincipal, IWouldBeDenial, toolClassCapability, VoltCapabilityError } from '../../common/capabilities.js';
 import { IVoltConsentStore, VoltExtensionCapabilityPolicy } from '../../common/extensionCapabilityPolicy.js';
-import { VoltFeatureCapabilityReporter } from '../../common/featureCapabilityMode.js';
+import { featureModuleCheck, VoltFeatureCapabilityReporter } from '../../common/featureCapabilityMode.js';
 import { createVoltApi, IVoltApi, IVoltApiBackend } from '../../common/voltApi.js';
 import { IVoltCapabilityDeclaration, IVoltPluginManifest } from '../../common/voltContributions.js';
 
@@ -135,6 +138,53 @@ suite('Volt first-party ceilings enforced (M5)', () => {
 		assert.deepStrictEqual(zero.filter(id => !FIRST_PARTY_ENFORCED.has(id)), [], 'a built-in shows 0 would-be denials but is not enforced; add it after its release in report mode');
 	});
 
+	test('M5-MODE-2: a built-in left in report mode is there only for a critical capability its manifest declares, which the API never grants', async () => {
+		const reasons: string[] = [];
+		for (const manifest of VOLT_FEATURE_MANIFESTS.filter(entry => !FIRST_PARTY_ENFORCED.has(idOf(entry)))) {
+			const id = idOf(manifest);
+			const capabilities = manifest.contributes?.voltCapabilities ?? {};
+			const critical = [...capabilities.required ?? [], ...capabilities.optional ?? []].filter(entry => capabilityClass(entry.id) === 'critical').map(entry => entry.id);
+			const denials = await wouldBeDenials(manifest);
+			assert.ok(denials.length, `${id} shows its would-be denials`);
+			assert.deepStrictEqual(denials.filter(denial => denial.deniedBy !== 'critical').map(denial => `${denial.capability}:${denial.deniedBy}`), [], `${id}: every would-be denial is a critical capability`);
+			assert.ok(denials.every(denial => critical.includes(denial.capability)), `${id}: ${denials.map(denial => denial.capability).join(', ')} are the critical capabilities it declares (${critical.join(', ')})`);
+			assert.deepStrictEqual(declarationsOutsideCeiling(id, [...capabilities.required ?? [], ...capabilities.optional ?? []]), [], `${id} declares only what its ceiling holds`);
+			reasons.push(`${id}: ${[...new Set(denials.map(denial => denial.capability))].sort().join(', ')}`);
+		}
+		assert.deepStrictEqual(reasons, [
+			'volt.agent-resources: files.read:home',
+			'volt.automations: spawn.unsandboxed',
+			'volt.claude-accounts: secrets.manage',
+			'volt.commit-review: spawn.unsandboxed',
+			'volt.computer-use: desktop.control, screen.capture, spawn.unsandboxed',
+			'volt.dev-environment: files.read:home, spawn.unsandboxed',
+			'volt.devices: screen.capture, spawn.unsandboxed',
+			'volt.orchestra: spawn.unsandboxed',
+			'volt.pull-requests: spawn.unsandboxed',
+		]);
+	});
+
+	test('M5-MODULE-1: a feature module\'s check on its direct use of Volt\'s services refuses beyond the manifest when enforced, and only logs in report mode', () => {
+		const logs: string[] = [];
+		const reporter = store.add(new VoltFeatureCapabilityReporter(message => logs.push(message)));
+		const graph = principalOf(VOLT_FEATURE_MANIFESTS.find(entry => idOf(entry) === 'volt.git-graph')!);
+		const review = principalOf(VOLT_FEATURE_MANIFESTS.find(entry => idOf(entry) === 'volt.commit-review')!);
+		assert.strictEqual(firstPartyCapabilityMode('volt.git-graph'), 'enforce');
+		assert.strictEqual(firstPartyCapabilityMode('volt.commit-review'), 'report');
+		const graphCheck = featureModuleCheck(reporter, graph);
+		// Declared: allowed, with no prompt and nothing logged.
+		graphCheck({ api: 'gitGraph.toolbar', capability: 'git.push', target: 'git.push' });
+		graphCheck({ api: 'gitGraph.askAgent', capability: 'agents.send' });
+		// Not declared: refused before the use.
+		assert.throws(() => graphCheck({ api: 'gitGraph.test', capability: 'hosting.write' }), (error: VoltCapabilityError) => error.name === VoltCapabilityError.NAME && error.deniedBy === 'manifest' && error.capability === 'hosting.write');
+		// Report mode: the same use goes on and is logged once.
+		const reviewCheck = featureModuleCheck(reporter, review);
+		reviewCheck({ api: 'commitReview.test', capability: 'hosting.write' });
+		reviewCheck({ api: 'commitReview.test', capability: 'hosting.write' });
+		assert.deepStrictEqual(reporter.reports.map(report => `${report.extensionId}:${report.capability}:${report.deniedBy}`), ['volt.commit-review:hosting.write:manifest']);
+		assert.strictEqual(logs.length, 1);
+	});
+
 	test('M5-ENFORCE-1: an enforced built-in calling beyond its manifest or its ceiling is refused before Volt runs anything', async () => {
 		const reporter = store.add(new VoltFeatureCapabilityReporter(() => { }));
 		const calls: string[] = [];
@@ -161,13 +211,13 @@ suite('Volt first-party ceilings enforced (M5)', () => {
 		const reporter = store.add(new VoltFeatureCapabilityReporter(message => logs.push(message)));
 		const calls: string[] = [];
 		const disposables = store.add(new DisposableStore());
-		const manifest = VOLT_FEATURE_MANIFESTS.find(entry => idOf(entry) === 'volt.memory')!;
-		assert.strictEqual(firstPartyCapabilityMode('volt.memory'), 'report');
+		const manifest = VOLT_FEATURE_MANIFESTS.find(entry => idOf(entry) === 'volt.agent-resources')!;
+		assert.strictEqual(firstPartyCapabilityMode('volt.agent-resources'), 'report');
 		const volt = createVoltApi(principalOf(manifest), manifest, fakeBackend(disposables, calls), reporter, disposables);
 		await volt.agents.create({ title: 'x' });
 		await volt.agents.create({ title: 'y' });
 		assert.deepStrictEqual(calls, ['invokeTool:thread_launch', 'invokeTool:thread_launch']);
-		assert.deepStrictEqual(reporter.reports.map(report => `${report.extensionId}:${report.capability}:${report.deniedBy}`), ['volt.memory:agents.create:manifest']);
+		assert.deepStrictEqual(reporter.reports.map(report => `${report.extensionId}:${report.capability}:${report.deniedBy}`), ['volt.agent-resources:agents.create:manifest']);
 		assert.strictEqual(logs.length, 1);
 		// A third party is never enforced through this path, whatever its id says.
 		assert.strictEqual(reporter.modeFor({ extensionId: 'volt.code-intelligence', firstParty: false, capabilities: {} }), 'report');
@@ -188,6 +238,62 @@ suite('Volt first-party ceilings enforced (M5)', () => {
 			}
 		}
 		assert.ok(checked > 20, `checked ${checked} calls`);
+	});
+
+	test('FEAT-R4-2: Orchestra, Dev environment and the HTTP client: a ceiling as narrow as the manifest, enforced or in report mode for a reason', async () => {
+		const declaredIds = (manifest: IVoltPluginManifest) => {
+			const capabilities = manifest.contributes?.voltCapabilities ?? {};
+			return [...capabilities.required ?? [], ...capabilities.optional ?? []];
+		};
+		for (const id of ['volt.orchestra', 'volt.dev-environment', 'volt.http-client', 'volt.code-intelligence']) {
+			const manifest = VOLT_FEATURE_MANIFESTS.find(entry => idOf(entry) === id)!;
+			const ceiling = firstPartyCeiling(id);
+			assert.ok(ceiling, `${id} has a first-party ceiling`);
+			const declared = declaredIds(manifest);
+			assert.deepStrictEqual(declarationsOutsideCeiling(id, declared), [], `${id} declares only what its ceiling holds`);
+			assert.deepStrictEqual(ceiling.filter(entry => !declared.some(declaration => declaration.id === entry.id)).map(entry => entry.id), [], `${id}'s ceiling holds nothing its manifest doesn't declare`);
+			// Every tool it serves: the capability its class implies is declared, so serving it is never refused for that.
+			for (const tool of manifest.contributes?.voltTools ?? []) {
+				const implied = toolClassCapability(HOST_TOOL_SANDBOX_CLASSES[tool.name]);
+				assert.ok(declared.some(declaration => declaration.id === implied), `${id}: ${tool.name} (${HOST_TOOL_SANDBOX_CLASSES[tool.name]}) needs ${implied}`);
+			}
+			// Every declaration says why (the extension page and the consent dialog show it).
+			for (const declaration of declared.filter(entry => entry.id !== 'tools.register')) {
+				assert.ok(declaration.reason?.trim(), `${id}: ${declaration.id} has no reason`);
+			}
+		}
+		// The HTTP client declares nothing critical: 0 would-be denials, so it is enforced.
+		const http = VOLT_FEATURE_MANIFESTS.find(entry => idOf(entry) === 'volt.http-client')!;
+		assert.deepStrictEqual(await wouldBeDenials(http), []);
+		assert.strictEqual(firstPartyCapabilityMode('volt.http-client'), 'enforce');
+		// Orchestra and Dev environment run programs on the host (spawn.unsandboxed; the ide gateway's
+		// extensions capability runs commands, commands.execute:*). The API never grants critical, so
+		// their only would-be denials are those, and they stay in report mode until that changes.
+		for (const id of ['volt.orchestra', 'volt.dev-environment']) {
+			const manifest = VOLT_FEATURE_MANIFESTS.find(entry => idOf(entry) === id)!;
+			const denials = await wouldBeDenials(manifest);
+			assert.ok(denials.length, `${id} shows its would-be denials`);
+			assert.deepStrictEqual(denials.filter(denial => denial.deniedBy !== 'critical').map(denial => `${denial.capability}:${denial.deniedBy}`), [], `${id}: every would-be denial is a critical capability`);
+			const critical = new Set(declaredIds(manifest).filter(entry => entry.class === 'critical').map(entry => entry.id.replace(/:\*$/, '')));
+			assert.ok(denials.every(denial => [...critical].some(capability => denial.capability.startsWith(capability))), `${id}: ${denials.map(denial => denial.capability).join(', ')}`);
+			assert.strictEqual(firstPartyCapabilityMode(id), 'report');
+		}
+	});
+
+	test('FEAT-R4-7: the dev environment declares the task terminal output it returns and the one home file it reads, and no more of the home folder', () => {
+		const manifest = VOLT_FEATURE_MANIFESTS.find(entry => idOf(entry) === 'volt.dev-environment')!;
+		const declared = manifest.contributes?.voltCapabilities?.required ?? [];
+		// The tasks tool returns its terminal's output (ideTasks.ts); ide remote hosts reads ~/.ssh/config (remoteCapability.ts).
+		assert.ok(declared.some(entry => entry.id === 'terminals.read'));
+		assert.deepStrictEqual(declared.filter(entry => entry.id === 'files.read:home').map(entry => entry.targets), [['~/.ssh/config']]);
+		assert.deepStrictEqual(declarationsOutsideCeiling('volt.dev-environment', [{ id: 'files.read:home', targets: ['~/.ssh/config'] }]), []);
+		for (const wider of [{ id: 'files.read:home' }, { id: 'files.read:home', targets: ['~/.ssh/*'] }, { id: 'files.read:home', targets: ['~/.ssh/id_ed25519'] }]) {
+			assert.strictEqual(declarationsOutsideCeiling('volt.dev-environment', [wider]).length, 1, JSON.stringify(wider));
+		}
+		// The HTTP client and Orchestra read nothing in the home folder.
+		for (const id of ['volt.http-client', 'volt.orchestra']) {
+			assert.strictEqual(declarationsOutsideCeiling(id, [{ id: 'files.read:home', targets: ['~/.ssh/config'] }]).length, 1, id);
+		}
 	});
 
 	test('M5-ZERO-PROMPT-2: a built-in never consults consent, so it is never asked (G.12)', () => {

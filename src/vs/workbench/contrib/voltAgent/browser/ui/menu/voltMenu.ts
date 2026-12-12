@@ -21,6 +21,8 @@ import { ThemeIcon } from '../../../../../../base/common/themables.js';
 import { localize } from '../../../../../../nls.js';
 import { IContextViewService } from '../../../../../../platform/contextview/browser/contextView.js';
 import { defaultInputBoxStyles, getListStyles } from '../../../../../../platform/theme/browser/defaultStyles.js';
+import { VoltSheet } from '../../../../../../base/browser/ui/voltMobile/voltSheet.js';
+import { isVoltCompact } from '../../../../../../base/browser/ui/voltMobile/voltViewport.js';
 
 export interface IVoltMenuItem<T> {
 	readonly id: string;
@@ -171,13 +173,15 @@ type Row<T> =
 
 const ROW_HEIGHT = 30;
 const TWO_LINE_ROW_HEIGHT = 46;
-/** What a row grows by under a finger (a touch screen has no pointer precision); see voltMenu.css `.coarse`. */
-const COARSE_ROW_EXTRA = 10;
+/** What a row grows by under a finger (a 44px target; a touch screen has no pointer precision); see voltMenu.css `.coarse`. */
+const COARSE_ROW_EXTRA = 14;
 const HEADER_HEIGHT = 22;
 const SEPARATOR_HEIGHT = 1;
 const MAX_LIST_HEIGHT = 360;
 /** Space kept between a menu and the window's top or bottom edge. */
 const WINDOW_MARGIN = 8;
+/** Space between a menu and its trigger when the caller names none, above or below alike. */
+const DEFAULT_ANCHOR_GAP = 6;
 /** A list squeezed below this many px flips to the roomier side instead (when that side has more). */
 const MIN_FIT_HEIGHT = 160;
 const ASYNC_DEBOUNCE_MS = 80;
@@ -197,6 +201,10 @@ export function showVoltMenu<T>(contextViewService: IContextViewService, options
 		openMenu.hide();
 		return { refresh: () => { }, dispose: () => { } };
 	}
+	// A phone has no room beside the anchor: the same menu rises from the bottom edge instead.
+	if (isVoltCompact()) {
+		return showVoltMenuSheet(options);
+	}
 	let widget: VoltMenuWidget<T> | undefined;
 	let hidden = false;
 	/** Hidden while a dialog it opened is up (the folder picker): presses in that dialog keep it. */
@@ -209,7 +217,7 @@ export function showVoltMenu<T>(contextViewService: IContextViewService, options
 	};
 	const anchorRect = () => {
 		const covered = options.above?.();
-		const gap = options.gap ?? 0;
+		const gap = options.gap ?? DEFAULT_ANCHOR_GAP;
 		const page = getDomNodePagePosition(options.anchor);
 		const top = covered ? Math.min(page.top, getDomNodePagePosition(covered).top) : page.top;
 		return { x: page.left, y: top - gap, width: page.width, height: page.top + page.height - top + gap * 2 };
@@ -227,9 +235,6 @@ export function showVoltMenu<T>(contextViewService: IContextViewService, options
 		getAnchor: () => {
 			// Read on every layout (a resize, the composer moving): refit the list to the room first.
 			widget?.fit();
-			if (options.gap === undefined && !options.above?.()) {
-				return options.anchor;
-			}
 			// Grow the anchor by the gap so the menu keeps its distance whichever side it lands on,
 			// and up over whatever sits on top of it so the menu opens above that too.
 			return anchorRect();
@@ -258,9 +263,8 @@ export function showVoltMenu<T>(contextViewService: IContextViewService, options
 				}
 			}));
 			const host = append(container, $('.volt-menu-host'));
-			if (options.gap !== undefined) {
-				host.style.marginTop = '0';
-			}
+			// The gap is in the anchor rect, on whichever side the menu lands.
+			host.style.marginTop = '0';
 			store.add(toDisposable(() => host.remove()));
 			widget = store.add(new VoltMenuWidget<T>(host, options, {
 				hide,
@@ -294,6 +298,67 @@ export function showVoltMenu<T>(contextViewService: IContextViewService, options
 	};
 }
 
+/**
+ * The menu as a bottom sheet (a phone): the same rows, search, prompts and footer; a submenu slides
+ * over the list with a Back row instead of flying out beside it. No row is highlighted and the
+ * search field waits for a tap, so the keyboard stays down until the user wants to type.
+ */
+function showVoltMenuSheet<T>(options: IVoltMenuOptions<T>): IVoltMenuHandle {
+	const container = options.anchor.closest<HTMLElement>('.monaco-workbench') ?? options.anchor.ownerDocument.body;
+	let widget: VoltMenuWidget<T> | undefined;
+	const sheet = new VoltSheet({
+		container,
+		ariaLabel: options.ariaLabel,
+		className: ['volt-menu-sheet', options.className].filter(Boolean).join(' '),
+		canDragFrom: () => widget?.atTop() ?? true,
+	});
+	const hide = () => sheet.hide();
+	options.anchor.classList.add('open');
+	options.anchor.setAttribute('aria-expanded', 'true');
+	openMenu = { anchor: options.anchor, hide };
+	const host = append(sheet.body, $('.volt-menu-host.in-sheet'));
+	widget = new VoltMenuWidget<T>(host, options, {
+		hide,
+		relayout: () => {
+			widget?.fit();
+			sheet.layout();
+		},
+		room: () => ({ preferred: sheet.maxBodyHeight(), other: 0 }),
+		setAside: async run => {
+			sheet.setAside(true);
+			try {
+				await run();
+			} finally {
+				sheet.setAside(false);
+			}
+		},
+		pick: item => options.onPick(item),
+		className: options.className,
+		ariaLabel: options.ariaLabel,
+		sheet: true,
+	});
+	const sizing = sheet.onDidResize(() => widget?.fit());
+	sheet.onDidHide(() => {
+		sizing.dispose();
+		widget?.dispose();
+		widget = undefined;
+		options.anchor.classList.remove('open');
+		options.anchor.setAttribute('aria-expanded', 'false');
+		if (openMenu?.anchor === options.anchor) {
+			openMenu = undefined;
+		}
+		sheet.dispose();
+		options.onHide?.();
+	});
+	sheet.show();
+	widget.fit();
+	sheet.layout(false);
+	return {
+		refresh: () => widget?.refresh(),
+		dispose: hide,
+	};
+}
+
 /** Height in px a menu may take beside its anchor: on its preferred side and on the other one. */
 interface IVoltMenuRoom {
 	readonly preferred: number;
@@ -316,6 +381,8 @@ interface IWidgetContext<T> {
 	readonly prompt?: (prompt: IVoltMenuPrompt) => void;
 	/** Set on hover-opened flyouts: no row is highlighted until the pointer or keyboard enters. */
 	readonly idle?: boolean;
+	/** In a bottom sheet (a phone): full width, flyouts slide over the list, nothing focused or highlighted at first. */
+	readonly sheet?: boolean;
 }
 
 class VoltMenuWidget<T> extends Disposable {
@@ -353,13 +420,26 @@ class VoltMenuWidget<T> extends Disposable {
 		private readonly context: IWidgetContext<T>,
 	) {
 		super();
-		this.idle = !!context.idle;
+		this.idle = !!context.idle || !!context.sheet;
 		this.root = append(host, $('.volt-menu'));
 		this.root.classList.toggle('coarse', coarsePointer());
+		this.root.classList.toggle('in-sheet', !!context.sheet);
 		if (context.className) {
 			this.root.classList.add(...context.className.split(' '));
 		}
-		this.root.style.width = `${options.width ?? 300}px`;
+		if (!context.sheet) {
+			this.root.style.width = `${options.width ?? 300}px`;
+		}
+		// A submenu in a sheet slides over its parent: a Back row leads it.
+		if (context.sheet && context.back) {
+			const back = append(this.root, $('button.volt-menu-sheet-back')) as HTMLButtonElement;
+			back.type = 'button';
+			back.appendChild(renderIcon(Codicon.chevronLeft));
+			append(back, $('span.label')).textContent = context.ariaLabel;
+			back.setAttribute('aria-label', localize('voltMenu.back', "Back to the previous menu"));
+			const goBack = context.back;
+			this._register(addDisposableListener(back, 'click', () => goBack()));
+		}
 		this.root.tabIndex = -1;
 		this.root.setAttribute('role', 'dialog');
 		this.root.setAttribute('aria-label', context.ariaLabel);
@@ -396,6 +476,10 @@ class VoltMenuWidget<T> extends Disposable {
 					return;
 				}
 				this.closeFlyout();
+				// A sheet highlights nothing until the user types: then Enter picks the best match.
+				if (context.sheet && this.query) {
+					this.idle = false;
+				}
 				if (options.search?.remote) {
 					this.load();
 				} else {
@@ -480,17 +564,16 @@ class VoltMenuWidget<T> extends Disposable {
 				this.hoverFlyout();
 			}
 		}));
-		this._register(this.list.onMouseClick(e => {
-			if (e.index === undefined) {
+		const activate = (index: number | undefined, target: EventTarget | null | undefined) => {
+			if (index === undefined) {
 				return;
 			}
-			const row = this.rows[e.index];
+			const row = this.rows[index];
 			if (row?.kind === 'header' && row.collapsible) {
 				this.toggleSection(row.id);
 			} else if (row?.kind === 'destination') {
 				void this.changeDestination();
 			} else if (row?.kind === 'item') {
-				const target = e.browserEvent.target;
 				const action = row.item.action;
 				if (action && isHTMLElement(target) && target.closest('.volt-menu-action')) {
 					void this.pick({ ...row.item, submenu: undefined, prompt: undefined, data: action.data, keepOpen: action.keepOpen ?? row.item.keepOpen });
@@ -498,7 +581,10 @@ class VoltMenuWidget<T> extends Disposable {
 				}
 				void this.pick(row.item);
 			}
-		}));
+		};
+		this._register(this.list.onMouseClick(e => activate(e.index, e.browserEvent.target)));
+		// A finger's tap: the list's Gesture cancels the click it would send, so a sheet's rows only lit up.
+		this._register(this.list.onTap(e => activate(e.index, e.browserEvent.initialTarget)));
 		// Clicking a row must not pull focus out of the search field.
 		this._register(addDisposableListener(this.listHost, 'mousedown', e => e.preventDefault()));
 
@@ -508,10 +594,21 @@ class VoltMenuWidget<T> extends Disposable {
 		this._register(addDisposableListener(this.root, 'keydown', e => this.onKeyDown(e)));
 
 		this.load(true);
-		scheduleAtNextAnimationFrame(getWindow(this.root), () => this.focus());
+		// In a sheet the search field waits for a tap: focusing it would raise the keyboard over the rows.
+		scheduleAtNextAnimationFrame(getWindow(this.root), () => context.sheet ? this.root.focus({ preventScroll: true }) : this.focus());
+	}
+
+	/** The list is scrolled to its top, so a pull down moves the sheet holding the menu. */
+	atTop(): boolean {
+		return (this.flyoutWidget?.atTop() ?? true) && this.list.scrollTop <= 0;
 	}
 
 	focus(): void {
+		// A sheet keeps the keyboard down: the search field takes focus only from a tap.
+		if (this.context.sheet) {
+			this.root.focus({ preventScroll: true });
+			return;
+		}
 		if (this.idle) {
 			this.idle = false;
 			if (this.active < 0) {
@@ -668,7 +765,9 @@ class VoltMenuWidget<T> extends Disposable {
 	private showRows(rows: Row<T>[]): void {
 		this.rows = rows;
 		this.list.splice(0, this.list.length, rows);
-		this.naturalListHeight = Math.min(this.options.maxListHeight ?? MAX_LIST_HEIGHT, rows.reduce((sum, row) => sum + rowHeight(row), 0));
+		// A sheet is as tall as the screen allows; fit() caps it there.
+		const cap = this.context.sheet ? Number.MAX_SAFE_INTEGER : this.options.maxListHeight ?? MAX_LIST_HEIGHT;
+		this.naturalListHeight = Math.min(cap, rows.reduce((sum, row) => sum + rowHeight(row), 0));
 		this.listHeight = -1;
 		this.fit();
 	}
@@ -966,6 +1065,8 @@ class VoltMenuWidget<T> extends Disposable {
 			className: submenu.className,
 			ariaLabel: item.label,
 			idle: !focus,
+			sheet: this.context.sheet,
+			room: this.context.sheet ? this.context.room : undefined,
 			back: () => {
 				this.closeFlyout();
 				this.focus();
@@ -991,10 +1092,21 @@ class VoltMenuWidget<T> extends Disposable {
 		}
 		this.flyoutItem = undefined;
 		this.flyout.clear();
+		if (this.context.sheet) {
+			this.host.style.minHeight = '';
+		}
 	}
 
 	/** Beside the row, 4px clear of this menu as the agent list's filter menu does; flipped to the left, or over the menu, when the window is too narrow. */
 	private placeFlyout(host: HTMLElement, row: HTMLElement): void {
+		if (this.context.sheet) {
+			// Over the whole sheet (voltMenu.css `.in-sheet > .volt-menu-flyout`), which grows to hold it.
+			this.flyoutWidget?.fit();
+			const menu = host.firstElementChild;
+			this.host.style.minHeight = isHTMLElement(menu) && menu.offsetHeight ? `${menu.offsetHeight}px` : '';
+			this.context.relayout();
+			return;
+		}
 		const hostRect = this.host.getBoundingClientRect();
 		const menuRect = this.root.getBoundingClientRect();
 		const rowRect = row.getBoundingClientRect();
@@ -1115,9 +1227,9 @@ class VoltMenuWidget<T> extends Disposable {
 
 let coarse: boolean | undefined;
 
-/** Whether the primary pointer is a finger (read once: a window does not trade its screen). */
+/** Whether rows are sized for a finger: the primary pointer is one (read once), or the window is phone-sized. */
 function coarsePointer(): boolean {
-	return coarse ??= !!globalThis.matchMedia?.('(pointer: coarse)').matches;
+	return isVoltCompact() || (coarse ??= !!globalThis.matchMedia?.('(pointer: coarse)').matches);
 }
 
 function rowHeight<T>(row: Row<T>): number {
@@ -1222,7 +1334,10 @@ function renderItem<T>(host: HTMLElement, item: IVoltMenuItem<T>, matches: IMatc
 		append(line, $('span.volt-menu-detail')).textContent = item.detail;
 	}
 	if (text) {
-		append(text, $('span.volt-menu-subtitle')).textContent = item.subtitle!;
+		const subtitle = append(text, $('span.volt-menu-subtitle'));
+		subtitle.textContent = item.subtitle!;
+		// Cut short in a narrow menu: the whole line is a hover away.
+		subtitle.title = item.subtitle!;
 	} else {
 		append(host, $('span.volt-menu-spacer'));
 	}
@@ -1232,19 +1347,29 @@ function renderItem<T>(host: HTMLElement, item: IVoltMenuItem<T>, matches: IMatc
 	if (item.badge) {
 		append(host, $('span.volt-menu-badge')).textContent = item.badge;
 	}
-	if (item.action) {
-		// A span, not a button: the row is the list's, and its click handler tells the two apart.
-		const action = append(host, $('span.volt-menu-action'));
-		action.setAttribute('role', 'button');
-		action.setAttribute('aria-label', item.action.tooltip);
-		action.title = item.action.tooltip;
-		action.appendChild(renderIcon(item.action.icon));
+	const renderAction = () => {
+		if (item.action) {
+			// A span, not a button: the row is the list's, and its click handler tells the two apart.
+			const action = append(host, $('span.volt-menu-action'));
+			action.setAttribute('role', 'button');
+			action.setAttribute('aria-label', item.action.tooltip);
+			action.title = item.action.tooltip;
+			action.appendChild(renderIcon(item.action.icon));
+		}
+	};
+	// A row's check sits before its action, so the actions stay in one column down the list.
+	const checkFirst = !!item.action && !!item.checked && !item.submenu;
+	if (!checkFirst) {
+		renderAction();
 	}
 	const trailing = item.submenu ? Codicon.chevronRight : item.checked ? Codicon.check : item.trailingIcon;
 	if (trailing) {
 		const glyph = append(host, $('span.volt-menu-trailing'));
 		glyph.appendChild(typeof trailing === 'function' ? trailing() : renderIcon(trailing));
 		glyph.classList.toggle('on-hover', !!item.trailingOnHover && !item.submenu && !item.checked);
+	}
+	if (checkFirst) {
+		renderAction();
 	}
 	host.title = item.tooltip ?? '';
 }

@@ -8,7 +8,8 @@ import { Event } from '../../../../base/common/event.js';
 import { IServerChannel } from '../../../../base/parts/ipc/common/ipc.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
 import { IpcActivityRecorder } from '../../common/ipcActivity.js';
-import { DriftStallDetector, formatStall, StallRateLimiter, stallTickInterval } from '../../common/stalls.js';
+import { DriftStallDetector, DriftStallMonitor, formatStall, ipcCallWakesStallMonitor, StallRateLimiter, stallTickInterval } from '../../common/stalls.js';
+import { runWithFakedTimers } from '../../../../base/test/common/timeTravelScheduler.js';
 import { readStallThreshold } from '../../common/voltDiagnostics.js';
 
 suite('Volt event-loop stalls', () => {
@@ -64,6 +65,32 @@ suite('Volt event-loop stalls', () => {
 			'Window 2 event loop stalled for 400 ms (350 ms blocking input)',
 		);
 	});
+
+	test('an armed monitor ticks only for a while after work arrives, then rests (no idle wakeups)', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
+		const stalls: number[] = [];
+		const monitor = new DriftStallMonitor(300, stall => stalls.push(stall.durationMs), () => Date.now(), Date.now, 1_000);
+		assert.strictEqual(monitor.armed, true, 'watching from the start');
+		await new Promise(resolve => setTimeout(resolve, 1_500));
+		assert.strictEqual(monitor.armed, false, 'at rest after the arm time');
+		monitor.poke();
+		assert.strictEqual(monitor.armed, true, 'an IPC call wakes it');
+		await new Promise(resolve => setTimeout(resolve, 600));
+		monitor.poke();
+		await new Promise(resolve => setTimeout(resolve, 600));
+		assert.strictEqual(monitor.armed, true, 'a later call keeps it watching');
+		await new Promise(resolve => setTimeout(resolve, 1_000));
+		assert.strictEqual(monitor.armed, false);
+		assert.deepStrictEqual(stalls, []);
+		monitor.dispose();
+	}));
+
+	test('without an arm time the monitor always runs (as before)', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
+		const monitor = new DriftStallMonitor(300, () => undefined, () => Date.now());
+		await new Promise(resolve => setTimeout(resolve, 5_000));
+		assert.strictEqual(monitor.armed, true);
+		monitor.dispose();
+		assert.strictEqual(monitor.armed, false);
+	}));
 });
 
 suite('Volt IPC activity', () => {
@@ -96,14 +123,24 @@ suite('Volt IPC activity', () => {
 		assert.deepStrictEqual(recorder.attribute(5000, 5500), []);
 	});
 
+	test('heartbeat calls do not wake the stall monitor; calls that bring work do', () => {
+		assert.strictEqual(ipcCallWakesStallMonitor('voltCodeIndex', 'reportWorkspaceActivity'), false);
+		assert.strictEqual(ipcCallWakesStallMonitor('voltAwake', 'setLease'), false);
+		assert.strictEqual(ipcCallWakesStallMonitor('voltCodeIndex', 'search'), true);
+		assert.strictEqual(ipcCallWakesStallMonitor('voltPullRequests', 'resolveRepo'), true);
+		assert.strictEqual(ipcCallWakesStallMonitor('storage', 'updateItems'), true);
+	});
+
 	test('instrument wraps channels registered afterwards and can be undone', async () => {
 		const registered = new Map<string, IServerChannel<string>>();
 		const server = { registerChannel: (name: string, ch: IServerChannel<string>) => { registered.set(name, ch); } };
 		const recorder = new IpcActivityRecorder(() => 0);
-		const restore = recorder.instrument(server);
+		const willCall: string[] = [];
+		const restore = recorder.instrument(server, undefined, (name, command) => willCall.push(`${name}.${command}`));
 		server.registerChannel('a', channel(() => { }));
 		await registered.get('a')!.call('ctx', 'x');
 		assert.deepStrictEqual(recorder.recent().map(r => r.name), ['a.x']);
+		assert.deepStrictEqual(willCall, ['a.x'], 'the hook learns which call is coming');
 		restore();
 		const plain = channel(() => { });
 		server.registerChannel('b', plain);

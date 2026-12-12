@@ -9,6 +9,7 @@ import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.
 import { disposableTimeout } from '../../../../../base/common/async.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { createModeIcon } from '../chrome/agentModeIcons.js';
+import { prefersReducedMotion } from '../editor/agentThreadScroll.js';
 import { Event } from '../../../../../base/common/event.js';
 import { Disposable, DisposableStore, IDisposable, MutableDisposable } from '../../../../../base/common/lifecycle.js';
 import { extUriIgnorePathCase } from '../../../../../base/common/resources.js';
@@ -26,6 +27,7 @@ import { isAgentChangesShown, isAgentScmShown, onDidChangeAgentToolEditors } fro
 import { AgentFilesSidebar } from '../workspace/agentFilesSidebar.js';
 import { AGENT_TOOLS_VISIBILITY_EVENT } from '../../../../browser/parts/titlebar/layoutModeStartup.js';
 import { IWorkbenchLayoutService } from '../../../../services/layout/browser/layoutService.js';
+import { IVoltPluginUiService } from '../../../voltCustomize/browser/voltPluginUi.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { createCompactIcon } from '../context/agentContextUsageView.js';
 import { IAgentPullRequestService } from '../pullRequests/agentPullRequestService.js';
@@ -113,11 +115,68 @@ interface IGitShortStat {
 	deletions: number;
 }
 
+/**
+ * Which of the nine dots (row-major, 3x3) are on in each of the eight frames of Cursor's sine_3x3
+ * wave, 175 ms a frame.
+ */
+const THINKING_DOT_FRAMES: readonly string[] = [
+	'00000111', // dot 1 (top left)
+	'11000001',
+	'01110000',
+	'10001111',
+	'11100011',
+	'11111000',
+	'11011000',
+	'00110110',
+	'10001101', // dot 9 (bottom right)
+];
+
+/** The eight frames side by side as one mask (10.5 units a frame, r 1.125 on a 4 pitch), so one strip can step through them. */
+function thinkingDotsMask(): string {
+	let circles = '';
+	for (let frame = 0; frame < 8; frame++) {
+		for (let dot = 0; dot < 9; dot++) {
+			if (THINKING_DOT_FRAMES[dot][frame] === '1') {
+				circles += `<circle cx="${frame * 10.5 + 1.25 + (dot % 3) * 4}" cy="${1.25 + Math.floor(dot / 3) * 4}" r="1.125"/>`;
+			}
+		}
+	}
+	return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 84 10.5" fill="#000">${circles}</svg>`)}")`;
+}
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** The comments chip's glyph: a round speech bubble with its tail at the bottom left, drawn with a hairline. */
+function createCommentIcon(): HTMLElement {
+	const el = $('span.volt-agent-svg-icon.comment');
+	const doc = el.ownerDocument;
+	const svg = doc.createElementNS(SVG_NS, 'svg');
+	svg.setAttribute('viewBox', '0 0 24 24');
+	svg.setAttribute('fill', 'none');
+	svg.setAttribute('stroke', 'currentColor');
+	svg.setAttribute('stroke-width', '1.5');
+	svg.setAttribute('stroke-linecap', 'round');
+	svg.setAttribute('stroke-linejoin', 'round');
+	svg.setAttribute('aria-hidden', 'true');
+	svg.setAttribute('focusable', 'false');
+	const path = doc.createElementNS(SVG_NS, 'path');
+	path.setAttribute('d', 'M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 14.663 3.04094 17.0829 4.73812 18.875L2.72681 21.1705C2.44361 21.4937 2.67314 22 3.10288 22H12Z');
+	svg.appendChild(path);
+	el.appendChild(svg);
+	return el;
+}
+
+/** A frame of the wave lasts this long (Cursor's DotGridLoader). */
+const THINKING_DOTS_FRAME_MS = 175;
 
 /**
  * Cursor's in-progress loader for pills (DotGridLoader, sine_3x3): nine dots on a 3x3 grid, same
- * geometry (r 1.125 on a 4 pitch in a 10.5 box). The wave is CSS keyframes per dot (browserEditor.css).
+ * geometry (r 1.125 on a 4 pitch in a 10.5 box), eight frames that switch, not fade. One strip
+ * carries the eight frames as a mask over the text colour and is moved sideways under a 10 px window
+ * (browserEditor.css) by a timer, 6 times a second, only while the dots are on screen. Nine SVG
+ * circles with an opacity animation each cost the main thread nine style recalcs and a repaint on
+ * every frame for as long as the chat worked (54 times a second in the A8 trace), and a CSS
+ * transform animation on the strip still ticked style once a frame (Chromium did not composite it).
  */
 /** The comments chip's glyph: a round speech bubble with its tail at the bottom left, drawn with a hairline. */
 function createCommentIcon(): HTMLElement {
@@ -142,18 +201,31 @@ function createCommentIcon(): HTMLElement {
 export function createThinkingDots(): HTMLElement {
 	const root = $('span.volt-browser-dock-dots');
 	root.setAttribute('aria-hidden', 'true');
-	const svg = root.ownerDocument.createElementNS(SVG_NS, 'svg');
-	svg.setAttribute('viewBox', '0 0 10.5 10.5');
-	svg.setAttribute('focusable', 'false');
-	for (let index = 0; index < 9; index++) {
-		const dot = root.ownerDocument.createElementNS(SVG_NS, 'circle');
-		dot.setAttribute('cx', String(1.25 + (index % 3) * 4));
-		dot.setAttribute('cy', String(1.25 + Math.floor(index / 3) * 4));
-		dot.setAttribute('r', '1.125');
-		dot.setAttribute('class', `volt-browser-dock-dot d${index + 1}`);
-		svg.appendChild(dot);
+	const strip = append(root, $('span.volt-browser-dock-dot-strip'));
+	const mask = thinkingDotsMask();
+	strip.style.setProperty('-webkit-mask-image', mask);
+	strip.style.setProperty('mask-image', mask);
+	const win = root.ownerDocument.defaultView;
+	if (!win) {
+		return root;
 	}
-	root.appendChild(svg);
+	let frame = 0;
+	let timer: number | undefined;
+	const step = () => {
+		frame = (frame + 1) % 8;
+		strip.style.transform = `translateX(${-frame * 10}px)`;
+	};
+	// Steps only while shown (display: none and a removed element both stop intersecting).
+	const observer = new win.IntersectionObserver(entries => {
+		const shown = entries.some(entry => entry.isIntersecting) && !prefersReducedMotion(root);
+		if (shown && timer === undefined) {
+			timer = win.setInterval(step, THINKING_DOTS_FRAME_MS);
+		} else if (!shown && timer !== undefined) {
+			win.clearInterval(timer);
+			timer = undefined;
+		}
+	});
+	observer.observe(root);
 	return root;
 }
 
@@ -223,6 +295,8 @@ export class AgentComposerChips extends Disposable {
 	private hostOpen = true;
 	private sessionId: string | undefined;
 	private status: IAgentComposerChipStatus = { label: '', working: false };
+	/** The `composer.chips` slot: plugin chips and buttons the user dragged here. */
+	private readonly pluginChips: HTMLElement;
 	private insertions = 0;
 	private deletions = 0;
 	private changedFiles = 0;
@@ -379,6 +453,18 @@ export class AgentComposerChips extends Disposable {
 		this.prHoverCard = this.pullRequests
 			? this._register(this.instantiationService.createInstance(AgentPullRequestHoverCard, this.prChip, () => this.pr?.link, () => this.sessionId))
 			: undefined;
+
+		// Chips plugins (or the user, by dragging) put in this row: after the pull request's.
+		this.pluginChips = append(this.element, $('.volt-agent-composer-plugin-chips'));
+		const pluginUi = options.dock ? undefined : this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IVoltPluginUiService));
+		if (pluginUi) {
+			this._register(pluginUi.mountSlot(this.pluginChips, 'composer.chips', {
+				buttonClass: 'volt-agent-composer-chip volt-browser-dock-chip',
+				look: 'chip',
+				// Not while the row is still being built (the first draw runs inside mountSlot).
+				onDidRender: () => this.moreChip ? this.render() : undefined,
+			}));
+		}
 
 		this.scrollChip = append(this.element, $('button.volt-agent-composer-chip.scroll-bottom.hidden')) as HTMLButtonElement;
 		this.scrollChip.type = 'button';
@@ -837,7 +923,8 @@ export class AgentComposerChips extends Disposable {
 		const showAgentRun = !!this.options.agentRun?.visible;
 		const showCommitReview = !!this.options.commitReview?.visible;
 		// An annotation queued from the browser shows even before the chat's first message.
-		const visible = this.hostOpen && (this.newChat ? showComments : showLimit || showAgentRun || showCommitReview || showStatus || showComments || showMultitaskChip || showAgents || showRuns || showCompact || showChanges || showTerminals || showCommit || showPr || showScroll || !!this.scrollExit.value || !!this.changesExit.value || !!this.commitExit.value || !!this.prExit.value);
+		const showPlugins = this.pluginChips.childElementCount > 0;
+		const visible = this.hostOpen && (this.newChat ? showComments || showPlugins : showPlugins || showLimit || showAgentRun || showCommitReview || showStatus || showComments || showMultitaskChip || showAgents || showRuns || showCompact || showChanges || showTerminals || showCommit || showPr || showScroll || !!this.scrollExit.value || !!this.changesExit.value || !!this.commitExit.value || !!this.prExit.value);
 		this.element.classList.toggle('is-visible', visible);
 		// A chat hosted in another chat's tools hides the row but keeps its terminals (agentEditor.css).
 		this.element.classList.toggle('has-terminal-runs', showRuns);
@@ -894,7 +981,7 @@ export class AgentComposerChips extends Disposable {
 		const commitReview = this.options.commitReview?.element;
 		// A multitask token in the input is not the row's: folding it would move it back into the row.
 		const multitask = this.options.multitaskInInput ? [] : [this.multitaskChip];
-		return [...(limit ? [limit] : []), ...(agentRun ? [agentRun] : []), this.statusChip, this.agentsChip, ...(runs ? [runs] : []), this.commentsChip, ...multitask, this.compactChip, this.changesChip, this.terminalsChip, ...(commitReview ? [commitReview] : []), this.gitControl.element, this.prChip];
+		return [...(limit ? [limit] : []), ...(agentRun ? [agentRun] : []), this.statusChip, this.agentsChip, ...(runs ? [runs] : []), this.commentsChip, ...multitask, this.compactChip, this.changesChip, this.terminalsChip, ...(commitReview ? [commitReview] : []), this.gitControl.element, this.prChip, this.pluginChips];
 	}
 
 	/**

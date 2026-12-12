@@ -3,7 +3,8 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { WORKSPACE_SNAPSHOT_COMMAND_ID, WORKSPACE_STATUS_TOOL_NAME } from './harness/workspaceContext.js';
+import type { IAdminPolicy } from '../../../../platform/voltSandbox/common/authority.js';
+import { WORKSPACE_DETAIL_COMMAND_ID, WORKSPACE_FLEET_COMMAND_ID, WORKSPACE_SNAPSHOT_COMMAND_ID, WORKSPACE_STATUS_TOOL_NAME } from './harness/workspaceContext.js';
 import { CancellationToken } from '../../../../base/common/cancellation.js';
 import { Event } from '../../../../base/common/event.js';
 import { IDisposable } from '../../../../base/common/lifecycle.js';
@@ -11,6 +12,7 @@ import type { URI } from '../../../../base/common/uri.js';
 import { createDecorator } from '../../../../platform/instantiation/common/instantiation.js';
 import type { IGrant } from '../../../../platform/voltSandbox/common/grants.js';
 import type { IVoltSandboxSettings, SandboxStrategy } from '../../../../platform/voltSandbox/common/sandboxPolicy.js';
+import type { ISandboxPathContext } from '../../../../platform/voltFiles/common/filesBroker.js';
 import type { IPolicyShadowDiff, PolicyAuthorityMode } from './hostToolAuthority.js';
 import type { HostToolSandboxClass } from './hostToolSandbox.js';
 import { CAPTURE_TOOL_NAMES, DEVICE_TOOL_NAMES } from './deviceTools.js';
@@ -45,6 +47,24 @@ export const CAPTURE_BROWSER_SNAPSHOT_COMMAND_ID = 'volt.browser.captureSnapshot
 export const AUTOMATE_BROWSER_COMMAND_ID = 'volt.browser.automate';
 /** `(sessionId) => string | undefined`: the URL of the page in the chat's browser tab, if it has one. */
 export const BROWSER_PAGE_URL_COMMAND_ID = 'volt.browser.pageUrl';
+/**
+ * `(sessionId, { screenshot?, maxSide? }) => IVoltBrowserPeek | undefined`: the page in a chat's
+ * browser tab, read without opening, moving or locking the tab (thread_inspect). Undefined when
+ * the chat has no browser tab in this window.
+ */
+export const PEEK_BROWSER_COMMAND_ID = 'volt.browser.peek';
+
+export interface IVoltBrowserPeek {
+	readonly url: string;
+	readonly title?: string;
+	/** Console errors since the page loaded. */
+	readonly consoleErrors?: number;
+	/** An agent is driving the tab now. */
+	readonly agentLocked?: boolean;
+	/** A screenshot (data URL), when asked for and the tab could be captured. */
+	readonly image?: string;
+	readonly imageSize?: string;
+}
 /** `(sessionId, IVoltBrowserPreflightRequest) => IVoltBrowserPreflightResult`: the browser half of the turn primer. */
 export const PREFLIGHT_BROWSER_COMMAND_ID = 'volt.browser.preflight';
 
@@ -54,6 +74,7 @@ export const PREFLIGHT_BROWSER_COMMAND_ID = 'volt.browser.preflight';
  */
 export const AGENT_SERVER_WINDOW_COMMANDS: ReadonlySet<string> = new Set([
 	AUTOMATE_BROWSER_COMMAND_ID, BROWSER_PAGE_URL_COMMAND_ID, CAPTURE_BROWSER_SNAPSHOT_COMMAND_ID, PREFLIGHT_BROWSER_COMMAND_ID, WORKSPACE_SNAPSHOT_COMMAND_ID,
+	PEEK_BROWSER_COMMAND_ID, WORKSPACE_DETAIL_COMMAND_ID, WORKSPACE_FLEET_COMMAND_ID,
 ]);
 
 export interface IVoltBrowserPreflightRequest {
@@ -111,7 +132,8 @@ export const LEGACY_TOOL_NAMES: Readonly<Record<string, string>> = {
 
 /** The current name of a host tool an agent may call by an earlier one. */
 export function canonicalHostToolName(name: string): string {
-	return LEGACY_TOOL_NAMES[name] ?? name;
+	// Own keys only: `constructor` or `toString` is a name the gate refuses, never a prototype member (SEC3-4).
+	return Object.prototype.hasOwnProperty.call(LEGACY_TOOL_NAMES, name) ? LEGACY_TOOL_NAMES[name] : name;
 }
 
 /** A visual a render tool published: where its spec or page is stored, for the transcript to draw. */
@@ -148,6 +170,8 @@ export const BROWSER_STATUS_TOOL_NAME = 'browser_status';
 export const BROWSER_MOCK_TOOL_NAME = 'browser_mock';
 export const BROWSER_EMULATE_TOOL_NAME = 'browser_emulate';
 export const BROWSER_AUDIT_TOOL_NAME = 'browser_audit';
+/** Asks the user to bring their sign-ins (cookies) for some sites from another browser into the in-app browser. */
+export const BROWSER_IMPORT_COOKIES_TOOL_NAME = 'browser_import_cookies';
 export const IMAGE_INSPECT_TOOL_NAME = 'image_inspect';
 
 /**
@@ -250,6 +274,18 @@ export interface IVoltHostToolCall {
 	 * filter them with it (B-15).
 	 */
 	readonly readRefusal?: (path: string) => Promise<string | undefined>;
+	/**
+	 * Set next to `readRefusal`: why the chat may not write an absolute path, by the gate's write rule
+	 * (the one the OS enforces on the agent). Providers that write files the agent did not name (a
+	 * rename's other files, a formatter's output) check every one before writing any.
+	 */
+	readonly writeRefusal?: (path: string) => Promise<string | undefined>;
+	/**
+	 * Set with the rules: the folders and machine facts they judge by. The agent server sends it with
+	 * a call a window serves (functions do not cross the socket), so the window applies the same
+	 * files-broker rules (`sandboxPathRules`) instead of refusing.
+	 */
+	readonly sandboxPaths?: ISandboxPathContext;
 }
 
 /** Each chat's sandbox, for the sandbox gate: the caller's workspace, and other chats a call would prompt (thread_send). */
@@ -260,6 +296,8 @@ export interface IVoltHostSandboxResolver {
 	folder(sessionId: string): string | undefined;
 	/** How the chat's agent is sandboxed (its provider's strategy at its level); unknown: `wrap`. */
 	strategy?(sessionId: string): SandboxStrategy | undefined;
+	/** Whether `chatId` is the calling chat (by any of its session ids) or one of its subagents or side chats, at any depth. */
+	inSubtree?(sessionId: string, chatId: string): boolean;
 }
 
 /** Who an outside agent is, from the grant the user approved. */
@@ -381,7 +419,7 @@ export type VoltBrowserToolName = typeof BROWSER_TOOL_NAMES[number];
  * Browser tools for design, debugging and testing work, added after the activity trail named the
  * ones above: scripted runs with assertions, status, network mocks, emulation and audits.
  */
-export const BROWSER_DESIGN_TOOL_NAMES = [BROWSER_COMPARE_IMAGE_TOOL_NAME, BROWSER_NETWORK_TOOL_NAME, BROWSER_DEVTOOLS_TOOL_NAME, BROWSER_RUN_TOOL_NAME, BROWSER_STATUS_TOOL_NAME, BROWSER_MOCK_TOOL_NAME, BROWSER_EMULATE_TOOL_NAME, BROWSER_AUDIT_TOOL_NAME] as const;
+export const BROWSER_DESIGN_TOOL_NAMES = [BROWSER_COMPARE_IMAGE_TOOL_NAME, BROWSER_NETWORK_TOOL_NAME, BROWSER_DEVTOOLS_TOOL_NAME, BROWSER_RUN_TOOL_NAME, BROWSER_STATUS_TOOL_NAME, BROWSER_MOCK_TOOL_NAME, BROWSER_EMULATE_TOOL_NAME, BROWSER_AUDIT_TOOL_NAME, BROWSER_IMPORT_COOKIES_TOOL_NAME] as const;
 
 /** Every tool the chat's browser tab runs (`AUTOMATE_BROWSER_COMMAND_ID`). */
 export type VoltBrowserAutomationToolName = VoltBrowserToolName | typeof BROWSER_DESIGN_TOOL_NAMES[number];
@@ -758,6 +796,20 @@ If you know the page (you wrote it), skip browser_snapshot. Pass observe: "on_fa
 		inputSchema: { type: 'object', properties: {} },
 	},
 	{
+		name: BROWSER_IMPORT_COOKIES_TOOL_NAME,
+		title: 'Asked to import cookies',
+		group: 'browser',
+		description: 'Ask the user to sign the in-app browser in to some sites by importing their cookies from another browser on this machine (Chrome, Safari, Arc, Firefox, Edge, Brave, …). Use it when a page you need redirects to a sign-in or shows a signed-out state, instead of asking the user for passwords or typing credentials. Volt shows the user a dialog: they pick the browser and profile, and the sites come as checkboxes with the ones in `sites` checked; nothing is imported unless they choose Import (or they allowed agents to import without asking). You never see cookie values, only how many were imported for which sites. Afterwards reload or reopen the page. If the result says the dialog is still open, call it again with the same arguments to keep waiting. Not available in sandboxed chats, whose browser is signed out on purpose.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				sites: { type: 'array', items: { type: 'string' }, description: 'Sites to sign in to, e.g. ["github.com", "vercel.com"]; subdomains are included. Ask only for the sites the task needs.' },
+				reason: { type: 'string', description: 'One sentence the user reads: why you need to be signed in, e.g. "To check the deploy logs on vercel.com".' },
+			},
+			required: ['sites'],
+		},
+	},
+	{
 		name: BROWSER_MOCK_TOOL_NAME,
 		title: 'Mocked network',
 		group: 'browser',
@@ -903,6 +955,10 @@ export const AUTOMATION_TOOL_NAMES = ['manage_automations', 'automation'] as con
  */
 export const THREAD_TOOL_NAMES = [
 	'orchestrator_capabilities',
+	'fleet_status',
+	'fleet_find',
+	'thread_inspect',
+	'thread_group',
 	'thread_list',
 	'thread_search',
 	'thread_read',
@@ -1086,6 +1142,27 @@ export interface IVoltHostToolProvider {
 	 * extension's word): the gate judges a sandboxed chat's call by it (G.6, PERM-FLOW-1).
 	 */
 	readonly owner?: IVoltHostToolOwner;
+	/**
+	 * For the sandbox gate, a call whose arguments name other chats in this provider's own terms
+	 * (`IHostToolSandboxUse.chatsByProvider`: team members by name, "all", a team): the chats it
+	 * would prompt and those whose content it would return. Asked before `invoke`, for sandboxed
+	 * callers only; a provider without it, or one that throws, gets the call refused.
+	 */
+	chatReach?(name: string, args: Record<string, unknown>, call: IVoltHostToolCall): Promise<IVoltHostToolChatReach>;
+}
+
+/** The other chats one call reaches (`IVoltHostToolProvider.chatReach`). */
+export interface IVoltHostToolChatReach {
+	/** Chats it prompts or posts to: each must be confined at least as strictly as the caller (INV-11). */
+	readonly prompts?: readonly IVoltHostToolChatRef[];
+	/** Chats whose transcripts, replies or outputs it returns: the caller's own subtree only (INV-26). */
+	readonly reads?: readonly IVoltHostToolChatRef[];
+}
+
+/** A chat by its id and the name the model knows it by (a team member's name). */
+export interface IVoltHostToolChatRef {
+	readonly id: string;
+	readonly label: string;
 }
 
 /** Who serves an extension's tool, as core recorded it at registration. */
@@ -1101,6 +1178,21 @@ export interface IVoltHostToolOwner {
 	readonly sandboxed?: boolean;
 }
 
+/**
+ * Why a call is refused when its tool, or the gateway capability it names (`ide.http`), belongs
+ * to a feature the user turned off (`setDisabledTools`); undefined when it isn't.
+ */
+export function disabledToolCallRefusal(disabled: ReadonlySet<string>, name: string, args: Readonly<Record<string, unknown>>): string | undefined {
+	if (disabled.has(name)) {
+		return `${name} belongs to a Volt feature the user turned off (Capabilities or Extensions). Do not call it again in this chat.`;
+	}
+	const capability = typeof args.capability === 'string' ? args.capability.trim() : '';
+	if (capability && disabled.has(`${name}.${capability}`)) {
+		return `${name} ${capability} belongs to a Volt feature the user turned off (Capabilities or Extensions), so nothing was run. Do not use ${name} ${capability} again in this chat.`;
+	}
+	return undefined;
+}
+
 /** The features (`VOLT_FEATURES` ids) the user turned off, by where the choice was made. */
 export interface IVoltFeatureEnablementMirror {
 	/** Disabled for every window (the extension is disabled globally). */
@@ -1111,6 +1203,8 @@ export interface IVoltFeatureEnablementMirror {
 
 export interface IVoltHostToolService {
 	readonly _serviceBrand: undefined;
+	/** The execution host's managed (admin) policy: the host-tool gate applies it too. */
+	setManagedPolicy?(policy: IAdminPolicy | undefined): void;
 	readonly onDidChangeMcp: Event<void>;
 	readonly onDidInvokeTool: Event<IVoltHostToolInvocation>;
 	/** The tool list changed (a provider was added or removed); the MCP server re-reads it. */
@@ -1119,7 +1213,9 @@ export interface IVoltHostToolService {
 	registerToolProvider(provider: IVoltHostToolProvider): IDisposable;
 	/**
 	 * Tools of the Volt features the user turned off (their built-in extensions are disabled): left
-	 * out of the list agents get and refused if called anyway.
+	 * out of the list agents get and refused if called anyway. A `tool.capability` entry (`ide.http`)
+	 * is one capability of a gateway tool another feature serves: the tool stays listed and calls of
+	 * that capability are refused. Refused before the sandbox gate, so every chat gets the same answer.
 	 */
 	setDisabledTools(names: Iterable<string>): void;
 	/**
@@ -1131,6 +1227,13 @@ export interface IVoltHostToolService {
 	/** The browser half of an ACP agent's turn primer (the app serving and open in the chat's browser, audits). */
 	preflightBrowser(sessionId: string, request: IVoltBrowserPreflightRequest, token: CancellationToken): Promise<IVoltBrowserPreflightResult>;
 	invokeTool(name: string, input?: unknown, call?: IVoltHostToolCall): Promise<IVoltHostToolResult>;
+	/**
+	 * The gate's file rule for a file Volt itself reads or writes for a sandboxed chat (a native
+	 * model's file tools): why `path` (absolute) may not be accessed for `call`, judged on its real
+	 * path as a host tool's path is, or undefined when it may (or the chat is not sandboxed). A
+	 * service without it cannot judge: callers refuse a sandboxed chat's file access (SEC3-1).
+	 */
+	sandboxFileRefusal?(call: IVoltHostToolCall, path: string, access: 'read' | 'write'): Promise<string | undefined>;
 	/**
 	 * The MCP server to hand a chat's agent; tool calls through it are tied to `sessionId` and carry
 	 * the server's bearer token. `groups` limits the tools it lists (default: all).
@@ -1173,6 +1276,8 @@ export interface IVoltHostToolService {
 	setFlowGrantStore?(store: IVoltFlowGrantStore | undefined): void;
 	/** The grant store's flow approvals (its session grants of chats), after any change to it. */
 	setStoredFlowGrants?(grants: readonly IGrant[]): void;
+	/** The grant store's "Allow host" grants of extensions and plugins (what the network broker lets them reach), after any change. */
+	setStoredHostGrants?(grants: readonly IGrant[]): void;
 }
 
 export interface IVoltFlowGrantStore {

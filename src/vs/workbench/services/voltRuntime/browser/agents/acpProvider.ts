@@ -3,7 +3,8 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { CLAUDE_SESSION_OPTIONS, CLAUDE_SESSION_TITLE, claudeWorkRulesMeta, isClaudePlaceholderTitle } from '../../common/harness/claudeWorkRules.js';
+import { CLAUDE_SESSION_OPTIONS, CLAUDE_SESSION_TITLE, claudeLazyToolsPlugin, claudeWorkRulesMeta, isClaudePlaceholderTitle } from '../../common/harness/claudeWorkRules.js';
+import { joinPath } from '../../../../../base/common/resources.js';
 import { bareTaskToolName } from '../../common/orchestration/agentTasks.js';
 import { raceTimeout, timeout } from '../../../../../base/common/async.js';
 import { VSBuffer } from '../../../../../base/common/buffer.js';
@@ -26,12 +27,13 @@ import { parseTokenUsage } from '../../common/tokenUsage.js';
 import { VoltMode } from '../../common/modes.js';
 import { IProviderProfile } from '../../common/profiles.js';
 import { IAgentMessage, IAgentProvider, IAgentSandboxStart, IAgentSessionHandle, IAgentStartRequest, IDetectResult, IModelImage, IModelInfo, subagentProfile } from '../../common/providers.js';
-import { sandboxPlatformUnavailable, sandboxUnavailableError } from '../../common/access/sandboxRefusal.js';
+import { isSandboxUnavailableError, sandboxPlatformUnavailable, sandboxUnavailableError } from '../../common/access/sandboxRefusal.js';
 import { DEFAULT_ACP_CAPABILITIES } from '../../common/capabilities.js';
 import { IVoltExecContext, IVoltSandboxEvent, IVoltStdioService } from '../../../../../platform/voltStdio/common/voltStdio.js';
 import { voltExec } from '../../common/execContext.js';
 import { codexSandboxValue, IVoltSandboxRequest, loopbackPort, sandboxLaunchKey, sandboxStrategy, SandboxStrategy } from '../../../../../platform/voltSandbox/common/sandboxPolicy.js';
 import { isMacintosh, isWindows } from '../../../../../base/common/platform.js';
+import { isAbsolute } from '../../../../../base/common/path.js';
 import { isVoltHostTool, IVoltHostToolService, IVoltMcpServer, SUBAGENT_HOST_TOOL_GROUPS, VoltHostToolGroup } from '../../common/hostTools.js';
 import { isVoltReadOnlyHostTool } from '../../common/hostToolSandbox.js';
 import { AgentQuestionDraft, cursorAskQuestionResult, elicitationResult, elicitationToQuestions, IAgentQuestionResponse, parseQuestionDraft } from '../../common/questions.js';
@@ -44,8 +46,9 @@ import { turnWriteGate } from '../../common/turnWriteGate.js';
 import { accessBridgeFor } from './bridges/accessBridges.js';
 import { AcpJsonRpcClient, AcpRequestAbandonedError, IAcpIncomingRequest } from './acpJsonRpc.js';
 import { listClaudeModels } from './claudeCatalog.js';
-import { acpLaunchFor, cliAgentDefinition, forgetAcpAdapterBin, listAntigravityModels, listFxModels, listGrokModels, listOpenCodeModels, resolveAcpAdapterBin } from './cliAgents.js';
+import { acpLaunchFor, acpSharedHostEntry, cliAgentDefinition, forgetAcpAdapterBin, listAntigravityModels, listFxModels, listGrokModels, listOpenCodeModels, resolveAcpAdapterBin } from './cliAgents.js';
 import { listCodexModels } from './codexAppServer.js';
+import { sandboxRefusalLikely } from '../../common/sandboxDenialCheck.js';
 import { resolveAntigravityCliModelLabel } from '../../common/models/antigravityModels.js';
 import { IModelOptionDescriptor, MODEL_OPTION_REASONING, unionDescriptors } from '../../common/models/modelOptions.js';
 import { advertisedModelVariant, applyContextWindowSuffix, applyOptionsToParameterizedId, configUpdatesForOptions, descriptorsFromAcpModel, flattenChoices, formatAgentModelLabel, IAcpAvailableModel, IAcpConfigOption, IAcpModelMeta, isModelConfigOption, metadataForAcpModel, parseParameterizedModelId } from './acpModels.js';
@@ -113,6 +116,10 @@ interface IAcpSession {
 	 * with no tools, so Volt's modes and access policy have nothing to switch.
 	 */
 	textOnly?: { readonly ownPrompt: boolean };
+	/** A read of the OS sandbox's refusals is under way (`checkSandboxDenials`); `again`: one more after it, from then; `done`: all of them read. */
+	sandboxCheck?: { again?: number; readonly done: Promise<void> };
+	/** When each running tool call of a sandboxed agent started (a refusal check reads only its time). */
+	toolStarts?: Map<string, number>;
 }
 
 /** States of an AIR async task; the last three are final. */
@@ -159,6 +166,8 @@ interface IAcpSpare {
 	readonly startedAt: number;
 	readonly session: Promise<IAcpSession>;
 	expiry?: ReturnType<typeof setTimeout>;
+	/** When `expiry` stops the spare. */
+	expiresAt?: number;
 }
 
 /** Knobs for supervision; tests swap the clock and shorten the timings. */
@@ -298,6 +307,13 @@ const SPARE_TTL_MS = 10 * 60_000;
 const MAX_SPARES = 2;
 /** Sandbox events kept per session (or spawn) until a turn shows them. */
 const MAX_PENDING_SANDBOX_EVENTS = 20;
+/** A failed call whose start Volt did not see: its refusal check reads this far back. */
+const SANDBOX_CHECK_LOOKBACK_MS = 2 * 60_000;
+/** A background command that failed may have been refused any time since it started. */
+const SANDBOX_BACKGROUND_LOOKBACK_MS = 15 * 60_000;
+/** How long a turn's end waits for a refusal read still under way (`log show` takes 0.8-2.6 s here). */
+const SANDBOX_CHECK_END_WAIT_MS = 4_000;
+const MAX_TRACKED_TOOL_STARTS = 200;
 /** Spawn ids whose sandbox events wait for a session; older ones are dropped first. */
 const MAX_EARLY_SANDBOX_SPAWNS = 16;
 
@@ -344,6 +360,17 @@ function cachedWhich(stdio: IVoltStdioService, command: string): Promise<string 
 }
 
 /** The CLI's link to its backend failed, not the model: `RetriableError: Connection stalled`, `[unavailable] PING timed out`, `ECONNRESET`. */
+/**
+ * A session failure that says the agent process behind the adapter is gone: claude-agent-acp's
+ * `transport_lost` / `worker_shutdown`, category `connection` at severity `error`. The same category
+ * at severity `warning` is a retry in progress ("Reconnecting to Claude, attempt 1 of 10.": the CLI
+ * retrying a dropped API connection itself, ADEMark C5), which must stay a notice: failing the turn
+ * on it threw the retry away and restarted the agent into the same outage (round 6, C5 run 1).
+ */
+export function isLostAgentProcess(notice: { readonly severity: string; readonly failure?: { readonly category: string } }): boolean {
+	return notice.failure?.category === 'connection' && notice.severity === 'error';
+}
+
 export function isAgentTransportError(message: string): boolean {
 	return /RetriableError|Connection stalled|PING timed out|ECONNRESET|ETIMEDOUT|socket hang up|\[(unavailable|aborted|deadline_exceeded)\]/i.test(message);
 }
@@ -395,9 +422,18 @@ export function isTitleFromLead(title: string, lead: string): boolean {
 	return head.length >= 6 && flat(lead).startsWith(head);
 }
 
+/** Dead resumable sessions remembered until their handle is disposed (see `diedResumable`). */
+const MAX_DIED_RESUMABLE = 256;
+
 export class AcpAgentProvider implements IAgentProvider {
 
 	private readonly sessions = new Map<string, IAcpSession>();
+	/**
+	 * Handles of resumable sessions whose process died under them (the adapter crashed or was killed):
+	 * the session is gone from `sessions`, but its transcript is on disk and a new process can continue
+	 * it (see `canResume`). Bounded; an entry goes when its handle is disposed.
+	 */
+	private readonly diedResumable = new Set<string>();
 	private readonly bridge: IProviderAccessBridge;
 	private gate: IAccessGate | undefined;
 	private writeObserver: ((write: IAcpFileWrite) => void) | undefined;
@@ -419,6 +455,8 @@ export class AcpAgentProvider implements IAgentProvider {
 	private readonly unconfinedProcesses = new Set<string>();
 	/** Spawns in flight: only while one is, an unknown spawn id may be one of ours. */
 	private spawning = 0;
+	private claudePluginsRoot: (() => Promise<URI | undefined>) | undefined;
+	private lazyToolsPlugin: Promise<string | undefined> | undefined;
 	private readonly _onDidChangeBackgroundTasks = new Emitter<IAcpBackgroundTask>();
 	/**
 	 * A background task of one of this provider's sessions started, reported progress or ended,
@@ -494,7 +532,9 @@ export class AcpAgentProvider implements IAgentProvider {
 		const sessionId = live.handle.providerSessionId ?? live.handle.id;
 		const config = this.bridge.translate(policy, { configOptions: live.configOptions, modes: live.modes });
 		const strategy = this.sandboxStrategyOf(live);
-		const updates = (config.configOptions ?? []).map(update => ({ id: update.id, value: codexSandboxValue(update.id, update.value, strategy) }));
+		// Codex's own sandbox switches off inside Volt's (its `mode` and `sandbox` values). Other agents'
+		// options of those names mean other things: Claude's `mode` is its permission mode.
+		const updates = (config.configOptions ?? []).map(update => ({ id: update.id, value: this.id === 'codex' ? codexSandboxValue(update.id, update.value, strategy) : update.value }));
 		// Independent settings (permission mode, approval policy, sandbox, session mode) go out together
 		// instead of one round trip after another; values the session already has are not sent at all.
 		const applied = await Promise.all([
@@ -613,9 +653,49 @@ export class AcpAgentProvider implements IAgentProvider {
 		if (adopted) {
 			return adopted.handle;
 		}
-		const live = await this.createSession(req);
+		const live = await this.createOrResume(req);
 		this.sessions.set(live.handle.id, live);
 		return live.handle;
+	}
+
+	/**
+	 * `createSession`, continuing `req.resumeSessionId` when it is set. A session the agent cannot
+	 * resume (its transcript is gone, the agent has no `session/resume`) starts new instead: the
+	 * handle then has no `resumed`, and the runtime briefs it with a recap as before.
+	 */
+	private async createOrResume(req: IAgentStartRequest): Promise<IAcpSession> {
+		if (!req.resumeSessionId) {
+			return this.createSession(req);
+		}
+		try {
+			return await this.createSession(req);
+		} catch (err) {
+			if (isSandboxUnavailableError(err)) {
+				throw err;
+			}
+			this.logService.info(`[ACP] ${this.id} could not resume ${req.resumeSessionId}; starting a new session: ${err instanceof Error ? err.message : String(err)}`);
+			return this.createSession({ ...req, resumeSessionId: undefined, resumeStateKey: undefined });
+		}
+	}
+
+	/**
+	 * The agent can continue this session in a new process (`session/resume`) after it was stopped.
+	 * With `died`, the question is asked about a session whose process is already gone mid-turn: its
+	 * transcript is on disk, so a session that could resume still can, and nothing it ran lives on.
+	 */
+	canResume(session: IAgentSessionHandle, died = false): boolean {
+		const live = this.sessions.get(session.id);
+		if (died && (!live || live.client.isDead)) {
+			return live ? live.resumable === true && !live.textOnly : this.diedResumable.has(session.id);
+		}
+		if (!live || live.resumable !== true || live.textOnly || live.client.isDead) {
+			return false;
+		}
+		// Work the process still does between turns (a `run_in_background` command, a background
+		// subagent) would end with it: such a session is not stopped to be resumed.
+		const background = [...live.backgroundTasks?.values() ?? []].some(task => task.state === 'running')
+			|| [...live.children?.values() ?? []].some(child => !child.ended);
+		return !background;
 	}
 
 	/**
@@ -632,7 +712,8 @@ export class AcpAgentProvider implements IAgentProvider {
 		}
 		let live: IAcpSession;
 		try {
-			live = await this.createSession(req, old.handle.providerSessionId ?? old.handle.id);
+			// Its transcript is in the overlay the old process ran with (a pooled spare's is the pool's).
+			live = await this.createSession(old.handle.stateKey ? { ...req, resumeStateKey: old.handle.stateKey } : req, old.handle.providerSessionId ?? old.handle.id);
 		} catch (err) {
 			this.logService.info(`[ACP] ${this.id} could not resume ${session.id} in ${req.cwd}: ${err instanceof Error ? err.message : String(err)}`);
 			return undefined;
@@ -651,7 +732,8 @@ export class AcpAgentProvider implements IAgentProvider {
 	 * Starts a session for `req` ahead of time (spawn, `initialize`, `session/new`, model and
 	 * options) and parks it. The next {@link start} with the same setup adopts it instantly instead
 	 * of paying the cold start (about 5 s for cursor-agent's `session/new` alone). One spare per
-	 * setup; an unadopted spare is stopped after {@link SPARE_TTL_MS}.
+	 * setup; an unadopted spare is stopped after `ttlMs` ({@link SPARE_TTL_MS} by default). Asking
+	 * again with a longer `ttlMs` (a short-lived spare, then the user acts) extends its life to that.
 	 *
 	 * The setup includes the host MCP servers, whose URL names the chat. A spare made for chat A is
 	 * not handed to chat B, so pass the `sessionId` the spare is meant for. Spares parked for other
@@ -659,33 +741,42 @@ export class AcpAgentProvider implements IAgentProvider {
 	 * adapter and MCP servers) costs several hundred MB, so clicking through old chats must not
 	 * leave one running per chat visited.
 	 */
-	prewarmSpare(req: IAgentStartRequest): Promise<void> {
+	prewarmSpare(req: IAgentStartRequest, ttlMs = SPARE_TTL_MS): Promise<void> {
 		const key = this.setupKey(req);
 		const existing = this.spares.get(key);
-		if (existing && Date.now() - existing.startedAt < SPARE_TTL_MS) {
-			return existing.session.then(() => undefined, () => undefined);
-		}
 		if (existing) {
-			this.dropSpare(key, existing);
+			this.expireSpare(key, existing, ttlMs);
+			return existing.session.then(() => undefined, () => undefined);
 		}
 		this.releaseSpares(req.sessionId);
 		while (this.spares.size >= MAX_SPARES) {
 			const [oldestKey, oldest] = [...this.spares.entries()].sort((x, y) => x[1].startedAt - y[1].startedAt)[0];
 			this.dropSpare(oldestKey, oldest);
 		}
-		const spare: IAcpSpare = { key, sessionId: req.sessionId, startedAt: Date.now(), session: this.createSession(req) };
+		const spare: IAcpSpare = { key, sessionId: req.sessionId, startedAt: Date.now(), session: this.createOrResume(req) };
 		this.spares.set(key, spare);
-		spare.expiry = setTimeout(() => {
-			if (this.spares.get(key) === spare) {
-				this.dropSpare(key, spare);
-			}
-		}, SPARE_TTL_MS);
+		this.expireSpare(key, spare, ttlMs);
 		return spare.session.then(live => {
 			live.client.whenDead(() => this.forgetSpare(key, spare));
 		}, err => {
 			this.forgetSpare(key, spare);
 			this.logService.trace('[ACP] spare session failed', err);
 		});
+	}
+
+	/** Stops the spare `ttlMs` after it started, unless it was already due later. */
+	private expireSpare(key: string, spare: IAcpSpare, ttlMs: number): void {
+		const at = spare.startedAt + ttlMs;
+		if (spare.expiresAt !== undefined && spare.expiresAt >= at) {
+			return;
+		}
+		clearTimeout(spare.expiry);
+		spare.expiresAt = at;
+		spare.expiry = setTimeout(() => {
+			if (this.spares.get(key) === spare) {
+				this.dropSpare(key, spare);
+			}
+		}, Math.max(0, at - Date.now()));
 	}
 
 	/** True when a spare for this setup is parked or starting. */
@@ -765,6 +856,8 @@ export class AcpAgentProvider implements IAgentProvider {
 			req.textOnly ? req.textOnly.systemPrompt : this.hostTools?.getMcpServers(req.sessionId, hostToolOptions(req)) ?? [],
 			sandboxLaunchKey(req.sandbox?.settings),
 			subagentProfile(req.subagent) ?? false,
+			// A spare that continues one chat's conversation serves only that chat's start.
+			req.resumeSessionId ?? '',
 		]);
 	}
 
@@ -809,11 +902,60 @@ export class AcpAgentProvider implements IAgentProvider {
 	 * the main agent and, through a SubagentStart hook, for each subagent it starts. `voltAsks`: the
 	 * session has Volt's ask_question.
 	 */
-	private sessionMeta(req: IAgentStartRequest, voltAsks: boolean): Record<string, unknown> | undefined {
+	private sessionMeta(req: IAgentStartRequest, voltAsks: boolean, lazyToolsPlugin: string | undefined): Record<string, unknown> | undefined {
 		if (req.textOnly) {
 			return this.textOnlyMeta(req);
 		}
-		return this.takesSystemPrompt() ? claudeWorkRulesMeta(this.claudeModel(req), { subagent: subagentProfile(req.subagent), voltAsks }) : undefined;
+		// Edits are checked by the window's language servers through the volt MCP server. Not gated on the
+		// window's tools being listed now: warm sessions start before the window registers them, and a
+		// hook whose tool is missing only fails quietly (the model never sees it).
+		const editChecks = voltAsks;
+		return this.takesSystemPrompt() ? claudeWorkRulesMeta(this.claudeModel(req), { subagent: subagentProfile(req.subagent), voltAsks, lazyToolsPlugin, editChecks }) : undefined;
+	}
+
+	/**
+	 * Where Volt writes the Claude Code plugins it passes to its sessions (`~/.volt/claude-plugins`).
+	 * Set by the runtime; without it, or off the local disk, sessions start without them.
+	 */
+	setClaudePluginsRoot(root: () => Promise<URI | undefined>): void {
+		this.claudePluginsRoot = root;
+		if (this.takesSystemPrompt()) {
+			// Written before the first chat needs it.
+			void this.lazyToolsPluginPath();
+		}
+	}
+
+	/**
+	 * The folder of {@link claudeLazyToolsPlugin} for a main chat's session, written once per
+	 * content (the folder is named after it). Undefined, and the tools stay loaded, when it cannot be written.
+	 */
+	private lazyToolsPluginPath(): Promise<string | undefined> {
+		const rootOf = this.claudePluginsRoot;
+		if (!this.takesSystemPrompt() || !rootOf) {
+			return Promise.resolve(undefined);
+		}
+		this.lazyToolsPlugin ??= (async () => {
+			try {
+				const root = await rootOf();
+				if (root?.scheme !== Schemas.file) {
+					return undefined;
+				}
+				const plugin = claudeLazyToolsPlugin();
+				const dir = joinPath(root, plugin.name);
+				const [last] = plugin.files.at(-1)!;
+				if (!await this.fileService.exists(joinPath(dir, ...last.split('/')))) {
+					for (const [path, text] of plugin.files) {
+						await this.fileService.writeFile(joinPath(dir, ...path.split('/')), VSBuffer.fromString(text));
+					}
+				}
+				return dir.fsPath;
+			} catch (err) {
+				this.logService.warn(`[volt] could not write Claude Code's lazy-tools plugin; its tools stay loaded: ${err instanceof Error ? err.message : String(err)}`);
+				this.lazyToolsPlugin = undefined;
+				return undefined;
+			}
+		})();
+		return this.lazyToolsPlugin;
 	}
 
 	/**
@@ -829,15 +971,20 @@ export class AcpAgentProvider implements IAgentProvider {
 		return applyContextWindowSuffix(applyOptionsToParameterizedId(req.modelId, req.options), req.options);
 	}
 
-	/** Spawns the agent and opens a session; with `resume`, continues that session (in `req.cwd`) instead of a new one. */
-	private async createSession(req: IAgentStartRequest, resume?: string): Promise<IAcpSession> {
+	/** Spawns the agent and opens a session; with `resume` (or `req.resumeSessionId`), continues that session (in `req.cwd`) instead of a new one. */
+	private async createSession(req: IAgentStartRequest, resume = req.resumeSessionId): Promise<IAcpSession> {
 		// Where a cold start's time goes (launch command, spawn with the sandbox, initialize, session/new, setup), for the log line below.
 		const started = Date.now();
 		const steps: number[] = [];
 		const step = () => steps.push(Date.now());
 		const { command, args } = await this.launchFor(req.profile, this.startArgs(req));
 		step();
-		const cwd = req.cwd || req.profile.cwd || this.workspace.getWorkspace().folders[0]?.uri.fsPath;
+		const cwd = acpSessionCwd(req.cwd || req.profile.cwd || this.workspace.getWorkspace().folders[0]?.uri.fsPath, !!req.textOnly);
+		if (!cwd) {
+			// ACP agents refuse a session without an absolute folder ("Invalid params: `cwd` must be an
+			// absolute path"): say what is missing instead (LeulAria/volt#82).
+			throw new Error('This chat has no project folder. Open a folder or start the chat in a project, then send again.');
+		}
 		const env = cliAgentDefinition(this.id)?.acpEnv;
 		const settings = req.sandbox?.settings;
 		if (settings && settings.level !== 'off' && sandboxStrategy(this.id, settings.level, this.sandboxPlatform()) === 'none') {
@@ -851,7 +998,9 @@ export class AcpAgentProvider implements IAgentProvider {
 			// Rejects with a SandboxUnavailableError when the sandbox cannot be enforced; the runtime shows it.
 			// `sandboxed` follows the wrap: an agent whose strategy is its own sandbox gets no Volt wrap here (sandboxStrategy).
 			const context: IVoltExecContext = { principal: req.sessionId ? `chat:${req.sessionId}` : 'volt', reason: 'agent', sandboxed: !!sandbox };
-			processId = await this.stdio.spawn({ command, args, cwd, ...(env ? { env: { ...env } } : {}), ...(sandbox ? { sandbox } : {}), context });
+			// Claude's adapter is served from one process for every chat; this chat's CLI still starts in its own sandbox.
+			const sharedEntry = acpSharedHostEntry(cliAgentDefinition(this.id), { command, args });
+			processId = await this.stdio.spawn({ command, args, cwd, ...(env ? { env: { ...env } } : {}), ...(sandbox ? { sandbox } : {}), context, ...(sharedEntry ? { acpHost: { entry: sharedEntry } } : {}) });
 		} finally {
 			this.spawning--;
 		}
@@ -866,6 +1015,12 @@ export class AcpAgentProvider implements IAgentProvider {
 		client.whenDead(() => {
 			for (const [id, session] of this.sessions) {
 				if (session.client === client) {
+					if (session.resumable === true && !session.textOnly) {
+						this.diedResumable.add(id);
+						if (this.diedResumable.size > MAX_DIED_RESUMABLE) {
+							this.diedResumable.delete(this.diedResumable.values().next().value!);
+						}
+					}
 					this.sessions.delete(id);
 				}
 			}
@@ -905,16 +1060,17 @@ export class AcpAgentProvider implements IAgentProvider {
 			hostMcp = req.textOnly ? undefined : { sessionId: req.sessionId, capabilities, servers: JSON.stringify(mcpServers), ...(groups ? { groups } : {}) };
 			// Volt's ask_question reaches the same question tray as Claude's AskUserQuestion: with it, the built-in goes.
 			const voltAsks = mcpServers.length > 0 && (!groups || groups.includes('core'));
+			const lazyToolsPlugin = req.textOnly || subagentProfile(req.subagent) ? undefined : await this.lazyToolsPluginPath();
 			if (resume) {
 				if (!initialized.agentCapabilities?.sessionCapabilities?.resume) {
 					throw new Error('the agent cannot resume sessions');
 				}
-				const meta = this.sessionMeta(req, voltAsks);
-				const resumed = await client.request<Partial<ISessionNewResponse>>('session/resume', { sessionId: resume, cwd: cwd ?? '', mcpServers, ...(meta ? { _meta: meta } : {}) }, ACP_SESSION_NEW_TIMEOUT_MS);
+				const meta = this.sessionMeta(req, voltAsks, lazyToolsPlugin);
+				const resumed = await client.request<Partial<ISessionNewResponse>>('session/resume', { sessionId: resume, cwd, mcpServers, ...(meta ? { _meta: meta } : {}) }, ACP_SESSION_NEW_TIMEOUT_MS);
 				created = { ...resumed, sessionId: resumed?.sessionId ?? resume };
 			} else {
-				const meta = this.sessionMeta(req, voltAsks);
-				created = await client.request<ISessionNewResponse>('session/new', { cwd: cwd ?? '', mcpServers, ...(meta ? { _meta: meta } : {}) }, ACP_SESSION_NEW_TIMEOUT_MS);
+				const meta = this.sessionMeta(req, voltAsks, lazyToolsPlugin);
+				created = await client.request<ISessionNewResponse>('session/new', { cwd, mcpServers, ...(meta ? { _meta: meta } : {}) }, ACP_SESSION_NEW_TIMEOUT_MS);
 			}
 			step();
 		} catch (err) {
@@ -927,6 +1083,8 @@ export class AcpAgentProvider implements IAgentProvider {
 		const handle: IAgentSessionHandle = {
 			id: created.sessionId,
 			providerSessionId: created.sessionId,
+			...(resume ? { resumed: true } : {}),
+			...(sandbox?.stateKey ? { stateKey: sandbox.stateKey } : {}),
 		};
 		const live: IAcpSession = {
 			handle,
@@ -972,7 +1130,9 @@ export class AcpAgentProvider implements IAgentProvider {
 		step();
 		const [launched, spawned, initDone, sessionDone, ready] = steps.map(at => at - started);
 		const timing = `launch ${launched}ms, spawn ${spawned - launched}ms, initialize ${initDone - spawned}ms, ${resume ? 'session/resume' : 'session/new'} ${sessionDone - initDone}ms, setup ${ready - sessionDone}ms`;
-		this.logService.info(`[ACP] ${this.id} session ${handle.id}: ${command} ${args.join(' ')} | ${config} | ${timing}`);
+		// A `data:` preload (claudeAcpPatch.ts) is kilobytes of base64: logged by its kind only.
+		const shown = args.map(arg => arg.startsWith('data:') ? `${arg.slice(0, arg.indexOf(',') + 1)}...` : arg);
+		this.logService.info(`[ACP] ${this.id} session ${handle.id}: ${command} ${shown.join(' ')} | ${config} | ${timing}`);
 		return live;
 	}
 
@@ -1008,7 +1168,8 @@ export class AcpAgentProvider implements IAgentProvider {
 			...(settings.listenPorts?.length ? { listenPorts: settings.listenPorts } : {}),
 			loopbackPorts: (this.hostTools?.getMcpServers(req.sessionId, hostToolOptions(req)) ?? []).map(server => loopbackPort(server.url)).filter((port): port is number => port !== undefined),
 			// The chat's own copy of the CLI's config (B-05): what the agent changes there stays in this chat.
-			stateKey: req.sessionId ?? 'default',
+			// A resumed session goes on in the copy that holds its transcript (a pooled spare's copy, then adopted by this chat).
+			stateKey: req.resumeStateKey ?? req.sessionId ?? 'default',
 		};
 	}
 
@@ -1151,6 +1312,69 @@ export class AcpAgentProvider implements IAgentProvider {
 		this.deliverSandboxEvent(session, turn, event);
 	}
 
+	/**
+	 * A sandboxed agent's tool call that failed, or whose output reads like a refusal: the OS's
+	 * refusals are read now and arrive as `sandbox.denial` cards (onSandboxEvent). Volt no longer
+	 * watches the kernel log the whole time a sandboxed agent lives (0.9-2.1 % of a core at rest).
+	 * The read covers the call's own time (its start, when seen): its cost grows with the window.
+	 * One read at a time per agent; calls during a read make one more after it.
+	 */
+	private checkSandboxAfterTool(live: IAcpSession, callId: string | undefined, result: unknown, error: string | undefined): void {
+		const started = callId ? live.toolStarts?.get(callId) : undefined;
+		if (callId) {
+			live.toolStarts?.delete(callId);
+		}
+		if (!this.sandboxedProcesses.has(live.processId) || !this.stdio.checkSandboxDenials || !sandboxRefusalLikely(result, error)) {
+			return;
+		}
+		const since = started ?? Date.now() - SANDBOX_CHECK_LOOKBACK_MS;
+		if (live.sandboxCheck) {
+			live.sandboxCheck.again = Math.min(live.sandboxCheck.again ?? Infinity, since);
+			return;
+		}
+		let settle!: () => void;
+		const state: { again?: number; done: Promise<void> } = live.sandboxCheck = { done: new Promise<void>(resolve => settle = resolve) };
+		const read = (from: number): void => {
+			void this.stdio.checkSandboxDenials!(live.processId, from).catch(() => undefined).finally(() => {
+				const again = state.again;
+				if (again !== undefined && this.sandboxedProcesses.has(live.processId)) {
+					state.again = undefined;
+					read(again);
+				} else {
+					if (live.sandboxCheck === state) {
+						live.sandboxCheck = undefined;
+					}
+					settle();
+				}
+			});
+		};
+		read(since);
+	}
+
+	/**
+	 * A turn that ends while its refusals are being read waits for them (at most
+	 * {@link SANDBOX_CHECK_END_WAIT_MS}), so the "Blocked by the sandbox" card lands in the turn whose
+	 * command was refused rather than in the next one. Only turns with a failed command wait.
+	 */
+	private async settleSandboxCheck(live: IAcpSession): Promise<void> {
+		const pending = live.sandboxCheck?.done;
+		if (pending) {
+			await Promise.race([pending, timeout(SANDBOX_CHECK_END_WAIT_MS)]);
+		}
+	}
+
+	/** Records when a sandboxed agent's tool call started, so a refusal check reads only its time. */
+	private noteToolStart(live: IAcpSession, callId: string): void {
+		if (!this.sandboxedProcesses.has(live.processId)) {
+			return;
+		}
+		const starts = live.toolStarts ??= new Map();
+		starts.set(callId, Date.now());
+		if (starts.size > MAX_TRACKED_TOOL_STARTS) {
+			starts.delete(starts.keys().next().value!);
+		}
+	}
+
 	private deliverSandboxEvent(session: IAcpSession, turn: AcpPromptTurn, event: IVoltSandboxEvent): void {
 		if (event.denial) {
 			this.pushActivity(session, turn, { type: 'sandbox.denial', denial: event.denial });
@@ -1165,7 +1389,8 @@ export class AcpAgentProvider implements IAgentProvider {
 		const command = profile.command || this.defaultCommand;
 		const def = cliAgentDefinition(this.id);
 		const adapter = def?.acpAdapter;
-		const adapterOnPath = !!adapter && def.commands.includes(command) && !!await cachedWhich(this.stdio, adapter.command);
+		// The path `which` found (a global install) runs through Volt's preload like npx's copy (see acpLaunchFor).
+		const adapterOnPath: string | false = (!!adapter && def.commands.includes(command) && await cachedWhich(this.stdio, adapter.command)) || false;
 		let adapterBin: string | undefined;
 		if (adapter && def.commands.includes(command) && !adapterOnPath) {
 			// The copy npx installed, run directly instead of through npx on every spawn.
@@ -1337,7 +1562,7 @@ export class AcpAgentProvider implements IAgentProvider {
 			throw new Error(`${command} is not installed`);
 		}
 		const launch = await this.launchFor(profile, profile.args?.length ? [...profile.args] : [...this.defaultArgs]);
-		const cwd = profile.cwd || this.workspace.getWorkspace().folders[0]?.uri.fsPath;
+		const cwd = acpSessionCwd(profile.cwd || this.workspace.getWorkspace().folders[0]?.uri.fsPath, true);
 		// For no chat: Volt asks what the agent offers. What the CLI loads from its own state is the agent state overlay's (B-05).
 		const processId = await this.stdio.spawn({ command: launch.command, args: launch.args, cwd, ...voltExec('probe') });
 		const client = new AcpJsonRpcClient(this.stdio, processId);
@@ -1456,6 +1681,11 @@ export class AcpAgentProvider implements IAgentProvider {
 		if (task) {
 			// Not the turn's: a background command runs on after its turn, and its updates arrive between turns.
 			this.onBackgroundTaskUpdate(live, task.kind, task.update);
+			if (task.kind === 'state' && task.update.state === 'failed') {
+				const id = `background:${String(task.update.asyncTaskId)}`;
+				(live.toolStarts ??= new Map()).set(id, Date.now() - SANDBOX_BACKGROUND_LOOKBACK_MS);
+				this.checkSandboxAfterTool(live, id, undefined, 'failed');
+			}
 			return;
 		}
 		const turn = live.turn;
@@ -1494,7 +1724,22 @@ export class AcpAgentProvider implements IAgentProvider {
 		for (const event of this.mapUpdate(params)) {
 			if (event.type === 'notice') {
 				this.pushNotice(live, turn, event);
+				if (isLostAgentProcess(event)) {
+					// The agent process behind the adapter died (killed, crashed): claude-agent-acp reports
+					// `transport_lost`, then answers the prompt as if the turn had ended, and the chat sat idle on
+					// a half-done task (ADEMark C4, round 6). It is the process death it is: the turn fails as a
+					// dead process does, and the runtime restarts the agent and sends the prompt again
+					// (`isAcpTurnRestartable`).
+					this.logService.info(`[ACP] ${this.id} lost its agent process mid-turn: ${event.title}`);
+					this.endTurn(live, turn, 'fail', { message: `ACP session is not running: ${event.title}`, retryable: true });
+					return;
+				}
 				continue;
+			}
+			if (event.type === 'tool.start') {
+				this.noteToolStart(live, event.callId);
+			} else if (event.type === 'tool.end') {
+				this.checkSandboxAfterTool(live, event.callId, event.result, event.error);
 			}
 			// Claude Code titles a session from its first prompt block, which is Volt's lead when one was sent
 			// ("[Volt] This looks like a question..."): Volt's own title from the user's words stays.
@@ -1607,6 +1852,11 @@ export class AcpAgentProvider implements IAgentProvider {
 			// Claude keeps one task list per session: a subagent's TaskUpdate sends the whole chat's list, so the parent's Tasks card takes it too.
 			const sharedPlan = isChatPlanUpdate(params, root);
 			for (const event of this.mapUpdate(params)) {
+				if (event.type === 'tool.start') {
+					this.noteToolStart(live, event.callId);
+				} else if (event.type === 'tool.end') {
+					this.checkSandboxAfterTool(live, event.callId, event.result, event.error);
+				}
 				if (event.type === 'text.delta' && event.delta && child) {
 					child.text += event.delta;
 				}
@@ -1842,8 +2092,20 @@ export class AcpAgentProvider implements IAgentProvider {
 					}
 				}
 				this.flushHeld(turn);
-				for (const notice of noticesFromAcpPayload(result)) {
+				const notices = noticesFromAcpPayload(result);
+				for (const notice of notices) {
 					this.pushNotice(live, turn, notice);
+				}
+				const lost = notices.find(isLostAgentProcess);
+				if (lost && result?.stopReason !== 'cancelled' && !turn.userCancelled) {
+					// claude-agent-acp attaches a `transport_lost` session failure to the prompt response when its
+					// Claude process died mid-turn (killed, crashed), and the response reads as a normal end of turn.
+					// Left as "done", the chat sat idle on a half-done task (ADEMark C4, round 6). It is the process
+					// death it is: the turn fails as a dead process does, and the runtime restarts the agent and sends
+					// the prompt again (`isAcpTurnRestartable`).
+					this.logService.info(`[ACP] ${this.id} lost its agent process mid-turn: ${lost.title}`);
+					this.endTurn(live, turn, 'fail', { message: `ACP session is not running: ${lost.title}`, retryable: true });
+					return;
 				}
 				const usage = parseTokenUsage(result);
 				if (usage) {
@@ -1851,6 +2113,7 @@ export class AcpAgentProvider implements IAgentProvider {
 				}
 				// Off the turn's path: the run ends now and the next prompt waits for the merge (see `stateSync`).
 				this.syncSandboxStateAfterTurn(live);
+				await this.settleSandboxCheck(live);
 				this.endTurn(live, turn, result?.stopReason === 'cancelled' || turn.userCancelled ? 'abort' : 'done');
 				return;
 			}
@@ -2057,6 +2320,7 @@ export class AcpAgentProvider implements IAgentProvider {
 
 	async dispose(session: IAgentSessionHandle): Promise<void> {
 		const live = this.sessions.get(session.id);
+		this.diedResumable.delete(session.id);
 		if (!live) {
 			return;
 		}
@@ -2182,6 +2446,7 @@ export class AcpAgentProvider implements IAgentProvider {
 				...(notice.description ? { description: notice.description } : {}),
 				...(notice.resetAt !== undefined ? { resetAt: notice.resetAt } : {}),
 				...(notice.rateLimit ? { rateLimit: notice.rateLimit } : {}),
+				...(notice.failure ? { failure: notice.failure } : {}),
 			});
 		}
 		return events;
@@ -2578,4 +2843,16 @@ function formatQuiet(ms: number): string {
 		return `${seconds} s`;
 	}
 	return `${Math.round(seconds / 60)} min`;
+}
+
+/**
+ * The folder an ACP session opens in: ACP requires an absolute path. `neutral` work (a text-only
+ * run, a probe) reads no project, so with no folder it runs in `/tmp`, as Volt's own prompts do;
+ * a chat with no absolute folder gets undefined and is refused with a reason.
+ */
+export function acpSessionCwd(cwd: string | undefined, neutral: boolean): string | undefined {
+	if (cwd && isAbsolute(cwd)) {
+		return cwd;
+	}
+	return neutral && !isWindows ? '/tmp' : undefined;
 }

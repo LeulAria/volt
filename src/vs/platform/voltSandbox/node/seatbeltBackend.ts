@@ -15,19 +15,19 @@ import { allEnforcement, ISandboxBackendCapabilities, ISandboxLayerState, ISandb
 import { denialKindForOperation } from '../common/sandboxDenials.js';
 import { IResolvedSandboxPolicy } from '../common/sandboxResolved.js';
 import { SandboxDimension } from '../common/sandboxSchema.js';
-import { buildSeatbeltProfile, MDNS_SOCKET, parseSeatbeltLogLine, SANDBOX_EXEC_PATH, SEATBELT_FDS, SEATBELT_PROLOGUE, SEATBELT_TAG_PREFIX } from '../common/seatbelt.js';
+import { buildSeatbeltProfile, MDNS_SOCKET, parseSeatbeltLogLine, SANDBOX_EXEC_PATH, SEATBELT_FDS, seatbeltLauncherEnv, SEATBELT_PROLOGUE, SEATBELT_TAG_PREFIX } from '../common/seatbelt.js';
 import { ISandboxBackend, ISandboxEvidence, ISandboxLaunchOptions, ISandboxLaunchSpec, SandboxConfirmation, SandboxFault } from './sandboxBackends.js';
 import { binaryDigest, osBuild, ProbeCache } from './sandboxProbeCache.js';
 
 const execFileAsync = promisify(execFile);
-/** A marker the log stream's predicate (`VOLTSBX-`) lets through, but no denial line ever carries. */
+/** A marker the denial query's predicate (`VOLTSBX-`) lets through, but no denial line ever carries. */
 const FLUSH_MARKER = `${SEATBELT_TAG_PREFIX}flush-`;
 
 /**
  * The kernel's refusals (pid 0, sent by Sandbox.kext) and Volt's own flush markers (written by
- * `logger`). The stream runs while any sandboxed process lives, so it is narrowed by sender and
- * process before any message text is searched: a text search of every line of the unified log cost
- * about 4 % of a core on a busy Mac, this one about 0.6 % (round 3, 2026-11-13).
+ * `logger`). Narrowed by sender and process before any message text is searched: a text search of
+ * every line of the unified log cost about 4 % of a core on a busy Mac as a stream (round 3,
+ * 2026-11-13). Read on demand with `log show` ({@link SeatbeltDenialReader}).
  */
 export const SEATBELT_DENIAL_PREDICATE = `(processID == 0 AND sender == "Sandbox" AND eventMessage CONTAINS "${SEATBELT_TAG_PREFIX}") OR (process == "logger" AND eventMessage CONTAINS "${FLUSH_MARKER}")`;
 
@@ -41,6 +41,24 @@ const WITHHELD_GO_MS = 750;
 export const FOOTPRINT_POLL_MS = 1_000;
 
 export const SANDBOX_HELPER_ID = 'volt-sandbox-helper';
+
+export interface ISeatbeltTreeStats {
+	readonly members: number;
+	readonly footprint: number;
+	readonly exceeded: boolean;
+	readonly peak: number;
+	/** CPU ms of the live members; absent from a helper built before round 5. */
+	readonly cpuMs?: number;
+}
+
+/** The helper's `stats` answer: `<members> <footprint> <exceeded> <peak> [<cpu ms>]`. */
+export function parseStatsAnswer(answer: string): ISeatbeltTreeStats {
+	const fields = answer.split(' ').map(Number);
+	if ((fields.length !== 4 && fields.length !== 5) || !fields.every(Number.isFinite)) {
+		throw new Error('bad stats answer');
+	}
+	return { members: fields[0], footprint: fields[1], exceeded: fields[2] === 1, peak: fields[3], ...(fields.length === 5 ? { cpuMs: fields[4] } : {}) };
+}
 
 /**
  * TCC-protected folders. A disclaimed process is its own responsible process and has no access
@@ -68,9 +86,7 @@ export interface ISeatbeltBackendOptions {
 export class SeatbeltBackend implements ISandboxBackend {
 
 	readonly id = 'seatbelt' as const;
-	private readonly cache = new ProbeCache<ISandboxBackendCapabilities>();
-	private monitor: ChildProcess | undefined;
-	private readonly listeners = new Map<string, ISandboxLaunchOptions['onDenial']>();
+	private readonly cache = new ProbeCache<ISandboxBackendCapabilities>(capabilities => !capabilities.available);
 	private attestor: SeatbeltAttestor | undefined;
 	private macosVersion: Promise<string> | undefined;
 	private helperPath: Promise<string | undefined> | undefined;
@@ -111,31 +127,35 @@ export class SeatbeltBackend implements ISandboxBackend {
 		if (!helper) {
 			return unavailable('The sandbox helper (volt-sandbox-helper) is missing from this build. Developers: node build/volt/sandbox-helper/build.mjs [--install out]');
 		}
+		// Nothing runs the helper before it passed its integrity check.
 		const verified = await verifyHelperBinary(SANDBOX_HELPER_ID, helper);
 		if (!verified.ok) {
 			return unavailable(`The sandbox helper failed its integrity check: ${verified.reason}`);
 		}
-		const spi = await execFileAsync(helper, ['probe'], { timeout: 10_000 }).then(r => r.stdout.trim(), err => String((err as { stdout?: string }).stdout ?? (err as Error).message).trim());
+		// The trials below are independent: they run together, and the first one to fail (in this
+		// order) is the answer, as if they had run one after another.
+		const profile = '(version 1)(deny default)(allow process-exec process-fork)(allow file-read* (literal "/") (subpath "/usr") (subpath "/System") (subpath "/bin"))(allow file-read-metadata)';
+		const [spi, started, escaped, trial, version] = await Promise.all([
+			execFileAsync(helper, ['probe'], { timeout: 10_000 }).then(r => r.stdout.trim(), err => String((err as { stdout?: string }).stdout ?? (err as Error).message).trim()),
+			// A real trial: a deny-default profile must start a process and keep it from writing.
+			execFileAsync(SANDBOX_EXEC_PATH, ['-p', profile, '/usr/bin/true'], { timeout: 10_000 }).then(() => undefined, (err: Error) => err.message),
+			execFileAsync(SANDBOX_EXEC_PATH, ['-p', profile, '/usr/bin/touch', '/private/tmp/.volt-sandbox-probe'], { timeout: 10_000 }).then(() => true, () => false),
+			// And the whole launch protocol once: disclaimed spawn, ready, external attestation, go byte.
+			this.trial(helper),
+			this.version(),
+		]);
 		if (spi !== 'ok') {
 			return unavailable(`This macOS lacks the private interfaces Volt's sandbox needs to verify itself (${spi}).`);
 		}
-		// A real trial: a deny-default profile must start a process and keep it from writing.
-		const profile = '(version 1)(deny default)(allow process-exec process-fork)(allow file-read* (literal "/") (subpath "/usr") (subpath "/System") (subpath "/bin"))(allow file-read-metadata)';
-		try {
-			await execFileAsync(SANDBOX_EXEC_PATH, ['-p', profile, '/usr/bin/true'], { timeout: 10_000 });
-		} catch (err) {
-			return unavailable(`sandbox-exec could not start a sandboxed process: ${(err as Error).message}`);
+		if (started !== undefined) {
+			return unavailable(`sandbox-exec could not start a sandboxed process: ${started}`);
 		}
-		const escaped = await execFileAsync(SANDBOX_EXEC_PATH, ['-p', profile, '/usr/bin/touch', '/private/tmp/.volt-sandbox-probe'], { timeout: 10_000 }).then(() => true, () => false);
 		if (escaped) {
 			return unavailable('A trial sandbox could write outside its policy; Seatbelt is not enforcing.');
 		}
-		// And the whole launch protocol once: disclaimed spawn, ready, external attestation, go byte.
-		const trial = await this.trial(helper);
 		if (!trial.ok) {
 			return unavailable(`The trial sandbox could not be attested: ${trial.error}`);
 		}
-		const version = await this.version();
 		return {
 			backend: 'seatbelt', available: true, enforcement, notes, diagnostics: [],
 			details: [
@@ -239,19 +259,26 @@ export class SeatbeltBackend implements ISandboxBackend {
 		let pgid: number | undefined;
 		let tracked: number | undefined;
 		let poll: ReturnType<typeof setInterval> | undefined;
+		/** The helper checks the limits every second itself and calls back only when one is crossed. */
+		let watching = false;
 		const memoryLimit = policy.limits.memoryMB;
 		const stopPolling = () => {
 			if (poll) {
 				clearInterval(poll);
 				poll = undefined;
 			}
+			if (watching && tracked !== undefined) {
+				attestor.unwatch(tracked);
+			}
+			watching = false;
 		};
 		let reported = false;
-		// F.8 on macOS: the tree's footprint and size, measured from outside every second; the fork
-		// watchdog in the helper kills a run that passes its process limit at once and says so here.
+		// F.8 on macOS: the tree's footprint and size, measured from outside every second (by the helper; by a
+		// poll here with a helper that cannot watch); the fork watchdog in the helper kills a run that passes its
+		// process limit at once and says so here.
 		const measure = async (root: number, final = false) => {
 			const stats = await attestor.stats(root).catch(() => undefined);
-			if (!stats || reported || (!poll && !final)) {
+			if (!stats || reported || (!poll && !watching && !final)) {
 				return;
 			}
 			let violation: ISandboxResourceViolation | undefined;
@@ -272,12 +299,17 @@ export class SeatbeltBackend implements ISandboxBackend {
 			if (result === undefined) {
 				tracked = pid;
 				if (processLimit !== undefined || memoryLimit !== undefined) {
-					poll = setInterval(() => void measure(pid), FOOTPRINT_POLL_MS);
+					// A timer per limited run here woke Volt every second for as long as the run lived (a plugin host:
+					// all session); the helper's own check costs a few syscalls a second and wakes Volt only when needed.
+					watching = await attestor.watch(pid, memoryLimit === undefined ? undefined : memoryLimit * 1024 * 1024, () => void measure(pid)).then(() => true, () => false);
+					if (!watching) {
+						poll = setInterval(() => void measure(pid), FOOTPRINT_POLL_MS);
+					}
 				}
 			}
 			const footprint: ISandboxLayerState = memoryLimit === undefined
 				? { active: false, detail: 'the run has no memory limit' }
-				: result === undefined ? { active: true, detail: `physical footprint polled every ${FOOTPRINT_POLL_MS / 1000} s against ${memoryLimit} MB` } : { active: false, detail: `the run could not be tracked: ${result}` };
+				: result === undefined ? { active: true, detail: `physical footprint ${watching ? 'checked by the sandbox helper' : 'polled'} every ${FOOTPRINT_POLL_MS / 1000} s against ${memoryLimit} MB` } : { active: false, detail: `the run could not be tracked: ${result}` };
 			return {
 				processTracking: result === undefined
 					? { active: true, detail: `kqueue fork/exit tracking from pid ${pid}, responsible-process sweep${processLimit !== undefined ? `, fork watchdog at ${processLimit} processes` : ''}` }
@@ -289,13 +321,14 @@ export class SeatbeltBackend implements ISandboxBackend {
 			// The helper becomes sandbox-exec (same pid, same fds), its own responsible process.
 			command: disclaim ? helper : SANDBOX_EXEC_PATH,
 			args: disclaim ? ['spawn', SANDBOX_EXEC_PATH, ...sandboxArgs] : sandboxArgs,
-			env: { ...policy.env, VOLT_SANDBOX_TAG: options.tag },
+			// Without `DYLD_*`: the launcher is not sandboxed yet, and dyld would act on them in the helper.
+			env: { ...seatbeltLauncherEnv(policy.env), VOLT_SANDBOX_TAG: options.tag },
 			cwd: policy.cwd,
 			// SEATBELT_FDS: fd 3 carries the prologue's ready line out, fd 4 the go byte in.
 			extraStdio: ['pipe', 'pipe'],
 			extraStdioDirections: ['out', 'in'],
 			...(disclaim ? {} : { unenforced: ['platform.tcc'] satisfies SandboxDimension[] }),
-			...(listen ? { flushDenials: (timeoutMs: number) => this.flush(timeoutMs) } : {}),
+			...(listen ? { flushDenials: (timeoutMs: number, from?: number) => this.flush(timeoutMs, from) } : {}),
 			confirm: async child => {
 				pgid = child.pid;
 				if (pgid) {
@@ -309,6 +342,11 @@ export class SeatbeltBackend implements ISandboxBackend {
 				});
 				return result.ok ? result : { ok: false, error: redactSandboxText(result.error, policy.home) };
 			},
+			// The helper's kqueue-tracked tree: CPU, footprint and members in one request, no `ps` spawn.
+			usage: async () => {
+				const stats = tracked !== undefined ? await attestor.stats(tracked).catch(() => undefined) : undefined;
+				return stats?.cpuMs !== undefined ? { cpuMs: stats.cpuMs, memoryBytes: stats.footprint, processes: stats.members } : undefined;
+			},
 			terminate: async child => {
 				stopPolling();
 				const target = child.pid ?? pgid;
@@ -318,7 +356,8 @@ export class SeatbeltBackend implements ISandboxBackend {
 				}
 				if (target) {
 					// The helper's sweep (no `ps` spawn); `ps -E` only if the helper is gone.
-					await killRun(target, options.tag, { table: needle => attestor.sweep(needle).catch(() => processTable(needle)) });
+					const root = tracked;
+					await killRun(target, options.tag, { table: needle => attestor.sweep(needle, root).catch(() => processTable(needle)) });
 				}
 			},
 			dispose: async () => {
@@ -345,89 +384,222 @@ export class SeatbeltBackend implements ISandboxBackend {
 	// --- denials from the kernel log ------------------------------------------------------------
 
 	private listen(tag: string, onDenial: ISandboxLaunchOptions['onDenial']): void {
-		this.listeners.set(tag, onDenial);
-		if (this.monitor) {
-			return;
-		}
-		// Only the kernel's own lines (pid 0, Sandbox.kext): a sandboxed process knows its tag and may
-		// write to the log (`logger`), so a line it forged would otherwise become a "Blocked" card whose
-		// "Allow Folder" widens its own sandbox. Plus Volt's own flush markers, which are never denials.
-		const child = spawn('/usr/bin/log', ['stream', '--style', 'ndjson', '--predicate', SEATBELT_DENIAL_PREDICATE], { stdio: ['ignore', 'pipe', 'ignore'] });
-		this.monitor = child;
-		let buffer = '';
-		child.stdout?.setEncoding('utf8');
-		child.stdout?.on('data', (data: string) => {
-			buffer += data;
-			const lines = buffer.split('\n');
-			buffer = lines.pop() ?? '';
-			for (const line of lines) {
-				if (line.includes(FLUSH_MARKER) && this.flushes.size) {
-					for (const [marker, resolve] of this.flushes) {
-						if (line.includes(marker)) {
-							this.flushes.delete(marker);
-							resolve();
-						}
-					}
-					continue;
-				}
-				const violation = parseSeatbeltLogLine(line);
-				const listener = violation && this.listeners.get(violation.tag);
-				const kind = violation && denialKindForOperation(violation.operation);
-				if (violation && listener && kind) {
-					listener({ kind: kind === 'launch' ? 'launch' : kind, target: violation.target, source: 'os', process: violation.process });
-				}
-			}
-		});
-		child.on('error', () => undefined);
-		child.on('close', () => {
-			if (this.monitor === child) {
-				this.monitor = undefined;
-			}
-		});
+		this.denials.listen(tag, onDenial);
 	}
 
 	/**
-	 * Every denial logged before now has been delivered (or `timeoutMs` passed): a marker goes into
-	 * the unified log through `logger`, and the stream hands lines over in order, so once the marker
-	 * is read the kernel's earlier refusals are too. Under load the stream lags the workload by
-	 * hundreds of milliseconds; a one-shot run that stopped listening at its exit lost its last
-	 * refusals (round 1: one attack in three blocked without being named).
+	 * Every denial logged before now has been delivered (or `timeoutMs` passed). Read on demand
+	 * from the unified log (`log show`), never by a resident `log stream`: that one cost 0.9-2.1 %
+	 * of a core for as long as any sandboxed process lived (rounds 4-5), the largest idle cost.
+	 * Callers ask when a refusal is likely: a one-shot run at its exit, an agent's command that
+	 * failed, a host that crashed.
 	 */
-	private flush(timeoutMs: number): Promise<void> {
-		if (!this.monitor) {
-			return Promise.resolve();
-		}
-		const marker = `${FLUSH_MARKER}${randomBytes(8).toString('hex')}`;
-		return new Promise<void>(resolve => {
-			const timer = setTimeout(() => {
-				this.flushes.delete(marker);
-				resolve();
-			}, timeoutMs);
-			this.flushes.set(marker, () => {
-				clearTimeout(timer);
-				resolve();
-			});
-			execFile('/usr/bin/logger', [marker], () => undefined);
-		});
+	private flush(timeoutMs: number, from?: number): Promise<void> {
+		return this.denials.check(timeoutMs, from);
 	}
 
-	private readonly flushes = new Map<string, () => void>();
+	private readonly denials = new SeatbeltDenialReader();
 
 	private unlisten(tag: string): void {
+		this.denials.unlisten(tag);
+	}
+
+	dispose(): void {
+		this.denials.dispose();
+		this.attestor?.dispose();
+		this.attestor = undefined;
+	}
+}
+
+/** One `log show` (or a fake in tests): the ndjson lines it printed, or undefined when it failed. */
+export type SeatbeltLogQuery = (startLocal: string, predicate: string) => Promise<string | undefined>;
+
+const LOG_SHOW_TIMEOUT_MS = 20_000;
+/** How far back a query reaches before a listener's last checked moment (clock skew, the log's own lag). */
+const QUERY_OVERLAP_MS = 2_000;
+/** Lines already delivered, so overlapping windows never report one refusal twice. */
+const SEEN_LIMIT = 4_000;
+/** Retries while Volt's marker is not in the datastore yet (the log's own flush lags under load). */
+const MARKER_RETRY_MS = 250;
+/** The longest window one query reads (a 10-minute window cost about 3 s of CPU here). */
+const MAX_LOOKBACK_MS = 15 * 60_000;
+
+/** `log show --start` takes local wall-clock time to the second. */
+export function logShowStart(ms: number): string {
+	const d = new Date(ms);
+	const two = (n: number) => String(n).padStart(2, '0');
+	return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
+}
+
+const defaultLogQuery: SeatbeltLogQuery = (startLocal, predicate) => new Promise(resolve => {
+	execFile('/usr/bin/log', ['show', '--style', 'ndjson', '--start', startLocal, '--predicate', predicate], { timeout: LOG_SHOW_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 }, (err, stdout) => resolve(err ? undefined : stdout));
+});
+
+/** A file every Mac has, which the marker's one-line sandbox refuses to read. */
+const MARKER_PROBE_FILE = '/private/etc/hosts';
+
+/**
+ * The marker is a refusal of its own: a throwaway sandbox (about 13 ms) refuses one read and the
+ * kernel logs it with the marker as its message. Sandbox.kext reports refusals asynchronously, so a
+ * `logger` line written after a run exits can reach the datastore before that run's last refusal on
+ * a busy machine (CI: DENIAL-FLUSH-1 and LOG-FORGE-2 read nothing); a refusal queued behind it cannot.
+ * `logger` is the fallback when the throwaway sandbox did not refuse (cat's exit 1 is the refusal).
+ */
+const defaultMarkerWriter = (marker: string) => new Promise<void>(resolve => {
+	const profile = `(version 1)(allow default)(deny file-read-data (literal "${MARKER_PROBE_FILE}") (with message "${marker}"))`;
+	execFile(SANDBOX_EXEC_PATH, ['-p', profile, '/bin/cat', MARKER_PROBE_FILE], { timeout: 5_000 }, err => {
+		if ((err as { code?: unknown } | null)?.code === 1) {
+			resolve();
+			return;
+		}
+		execFile('/usr/bin/logger', [marker], () => resolve());
+	});
+});
+
+/**
+ * The kernel's refusals of Volt's sandboxes, read from the unified log when someone asks. One
+ * query serves every listening run: it covers the earliest moment any of them has not been
+ * checked for. Volt writes a marker first (a refusal of a throwaway sandbox, else `logger`) and the
+ * query must see it, so every refusal logged before the call is in the answer (the kernel reports
+ * refusals asynchronously and the datastore lags it under load).
+ *
+ * Only the kernel's own lines (pid 0, Sandbox.kext) become denials: a sandboxed process knows its
+ * tag and may write to the log (`logger`), so a line it forged would otherwise become a "Blocked"
+ * card whose "Allow Folder" widens its own sandbox (`parseSeatbeltLogLine`).
+ */
+export class SeatbeltDenialReader {
+
+	private readonly listeners = new Map<string, { readonly onDenial: ISandboxLaunchOptions['onDenial']; since: number }>();
+	private readonly seen = new Set<string>();
+	/** The query running now, and the one queued behind it for callers who came while it ran. */
+	private running: Promise<void> | undefined;
+	private queued: Promise<void> | undefined;
+	private disposed = false;
+
+	constructor(
+		private readonly query: SeatbeltLogQuery = defaultLogQuery,
+		private readonly writeMarker: (marker: string) => Promise<void> = defaultMarkerWriter,
+		private readonly now: () => number = Date.now,
+	) { }
+
+	get listening(): number {
+		return this.listeners.size;
+	}
+
+	listen(tag: string, onDenial: ISandboxLaunchOptions['onDenial']): void {
+		// From a little before the launch: the run's first refusal may come within its first second.
+		this.listeners.set(tag, { onDenial, since: this.now() - QUERY_OVERLAP_MS });
+	}
+
+	unlisten(tag: string): void {
 		this.listeners.delete(tag);
-		if (!this.listeners.size && this.monitor) {
-			const monitor = this.monitor;
-			this.monitor = undefined;
-			monitor.kill();
+	}
+
+	/**
+	 * Resolves once every refusal logged before this call (since `from`, else since each run's last
+	 * read) reached its listener, or after `timeoutMs`. The query's cost grows with its window (here
+	 * 10 s of log: 0.5 s CPU; an hour: 12 s), so callers pass when the failed work started, and no
+	 * window reaches back more than {@link MAX_LOOKBACK_MS}.
+	 */
+	check(timeoutMs: number, from?: number): Promise<void> {
+		if (!this.listeners.size || this.disposed) {
+			return Promise.resolve();
+		}
+		const wanted = from ?? -Infinity;
+		let next: Promise<void>;
+		if (this.running) {
+			// A query already under way may have read the log before this call: wait for a fresh one.
+			this.queuedFrom = Math.min(this.queuedFrom ?? Infinity, wanted);
+			next = this.queued ??= this.running.then(() => {
+				const queuedFrom = this.queuedFrom;
+				this.queued = undefined;
+				this.queuedFrom = undefined;
+				return this.run(queuedFrom);
+			});
+		} else {
+			next = this.run(wanted);
+		}
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		return Promise.race([next, new Promise<void>(resolve => { timer = setTimeout(resolve, timeoutMs); })]).finally(() => clearTimeout(timer));
+	}
+
+	private queuedFrom: number | undefined;
+
+	private run(from: number | undefined): Promise<void> {
+		const run = this.read(from ?? -Infinity).catch(() => undefined).finally(() => {
+			if (this.running === run) {
+				this.running = undefined;
+			}
+		});
+		this.running = run;
+		return run;
+	}
+
+	private async read(wanted: number): Promise<void> {
+		if (!this.listeners.size || this.disposed) {
+			return;
+		}
+		const asked = this.now();
+		// No run has refusals from before it started, nor unread ones from before its last read.
+		const from = Math.max(wanted, Math.min(...[...this.listeners.values()].map(l => l.since)), asked - MAX_LOOKBACK_MS);
+		const marker = `${FLUSH_MARKER}${randomBytes(8).toString('hex')}`;
+		await this.writeMarker(marker);
+		let output: string | undefined;
+		for (let attempt = 0; attempt < 8 && !this.disposed; attempt++) {
+			output = await this.query(logShowStart(from - QUERY_OVERLAP_MS), SEATBELT_DENIAL_PREDICATE);
+			if (output === undefined || output.includes(marker)) {
+				break;
+			}
+			await new Promise(resolve => setTimeout(resolve, MARKER_RETRY_MS));
+		}
+		if (output === undefined || this.disposed) {
+			return;
+		}
+		for (const line of output.split('\n')) {
+			if (!line.includes(SEATBELT_TAG_PREFIX) || line.includes(FLUSH_MARKER)) {
+				continue;
+			}
+			const violation = parseSeatbeltLogLine(line);
+			const listener = violation && this.listeners.get(violation.tag);
+			const kind = violation && denialKindForOperation(violation.operation);
+			if (!violation || !listener || !kind) {
+				continue;
+			}
+			const key = seenKey(line);
+			if (this.seen.has(key)) {
+				continue;
+			}
+			this.seen.add(key);
+			if (this.seen.size > SEEN_LIMIT) {
+				this.seen.delete(this.seen.values().next().value!);
+			}
+			listener.onDenial({ kind: kind === 'launch' ? 'launch' : kind, target: violation.target, source: 'os', process: violation.process });
+		}
+		if (output.includes(marker)) {
+			// Everything from `from` up to the marker is read: a run with nothing unread before `from`
+			// starts its next query here (minus the overlap).
+			for (const listener of this.listeners.values()) {
+				if (Math.max(listener.since, asked - MAX_LOOKBACK_MS) >= from) {
+					listener.since = Math.max(listener.since, asked);
+				}
+			}
 		}
 	}
 
 	dispose(): void {
-		this.monitor?.kill();
-		this.monitor = undefined;
+		this.disposed = true;
 		this.listeners.clear();
-		this.attestor?.dispose();
-		this.attestor = undefined;
+		this.seen.clear();
+	}
+}
+
+/** One log line's identity: the kernel's timestamp and its text (two refusals in one microsecond are one line). */
+function seenKey(line: string): string {
+	try {
+		const parsed = JSON.parse(line) as { machTimestamp?: unknown; timestamp?: unknown; eventMessage?: unknown };
+		return `${parsed.machTimestamp ?? parsed.timestamp ?? ''}|${parsed.eventMessage ?? ''}`;
+	} catch {
+		return line;
 	}
 }
 
@@ -542,6 +714,12 @@ function confirmLaunch(child: ChildProcess, context: IConfirmContext): Promise<S
 			exited = true;
 			setTimeout(() => finish({ ok: false, error: `sandbox-exec exited before the workload started (${signal ?? code})${stderr ? `: ${stderr.trim()}` : ''}` }), 50);
 		});
+		// Not spawned at all (a helper that lost its execute bit, a missing binary): no 'exit' ever
+		// comes, so without this the launch would wait out the whole confirmation timeout.
+		child.once('error', err => {
+			exited = true;
+			finish({ ok: false, error: `the sandbox could not be started: ${err.message}` });
+		});
 	});
 }
 
@@ -587,6 +765,8 @@ class SeatbeltAttestor {
 	private buffer = '';
 	private sequence = 0;
 	private readonly pending = new Map<string, (value: string | Error) => void>();
+	/** Watched runs by root pid: called when the helper says one is over a limit. */
+	private readonly watchers = new Map<number, () => void>();
 
 	constructor(private readonly helper: string) { }
 
@@ -600,21 +780,31 @@ class SeatbeltAttestor {
 		}));
 	}
 
-	/** Every process, as `processTable` gives it, from one call into the running helper. */
-	async sweep(needle: string | undefined): Promise<IProcessRow[]> {
-		const value = await this.request(`sweep\t${needle ?? '-'}\t-`);
+	/**
+	 * Every process, as `processTable` gives it, from one call into the running helper. With the
+	 * root of a run the helper tracks, only processes created after that root: none older can be
+	 * in the run's tree, its new session's group, or carry its tag.
+	 */
+	async sweep(needle: string | undefined, trackedRoot?: number): Promise<IProcessRow[]> {
+		const value = await this.request(`sweep\t${needle ?? '-'}\t${trackedRoot ?? '-'}`);
 		if (value.startsWith('-')) {
 			throw new Error(`the sandbox helper could not list processes (${value})`);
 		}
 		const rows: IProcessRow[] = [];
+		let listed = 0;
 		for (const entry of value.split(' ')) {
+			if (entry.startsWith('#')) {
+				listed = Number(entry.slice(1));
+				continue;
+			}
 			// `pid:ppid:pgid:tagged:responsible`; the responsible pid is the helper's own business (its `kill`).
 			const fields = entry.split(':').map(Number);
 			if (fields.length >= 4 && fields.every(Number.isInteger)) {
 				rows.push({ pid: fields[0], ppid: fields[1], pgid: fields[2], tagged: fields[3] === 1 });
 			}
 		}
-		if (!rows.length) {
+		// The count of every process it looked at: rows may be none when nothing is newer than the root.
+		if (!(Number.isInteger(listed) && listed > 0) || (trackedRoot === undefined && !rows.length)) {
 			throw new Error('the sandbox helper listed no processes');
 		}
 		return rows;
@@ -625,13 +815,27 @@ class SeatbeltAttestor {
 		await this.answer(`track\t${pid}\t${cap === undefined ? '-' : Math.max(1, Math.floor(cap))}`);
 	}
 
-	/** Live members, their summed physical footprint in bytes, and whether the fork watchdog fired. */
-	async stats(pid: number): Promise<{ readonly members: number; readonly footprint: number; readonly exceeded: boolean; readonly peak: number }> {
-		const fields = (await this.answer(`stats\t${pid}\t-`)).split(' ').map(Number);
-		if (fields.length !== 4 || !fields.every(Number.isFinite)) {
-			throw new Error('bad stats answer');
+	/** Live members, their summed physical footprint in bytes, whether the fork watchdog fired, and their CPU time. */
+	async stats(pid: number): Promise<ISeatbeltTreeStats> {
+		return parseStatsAnswer(await this.answer(`stats\t${pid}\t-`));
+	}
+
+	/**
+	 * The helper checks the run every second against `memoryBytes` and the process cap given to {@link track},
+	 * and `onOver` runs (each second) while it is over one. Rejects with a helper that cannot watch.
+	 */
+	async watch(pid: number, memoryBytes: number | undefined, onOver: () => void): Promise<void> {
+		this.watchers.set(pid, onOver);
+		try {
+			await this.answer(`watch\t${pid}\t${memoryBytes === undefined ? '-' : Math.max(1, Math.floor(memoryBytes))}`);
+		} catch (err) {
+			this.watchers.delete(pid);
+			throw err;
 		}
-		return { members: fields[0], footprint: fields[1], exceeded: fields[2] === 1, peak: fields[3] };
+	}
+
+	unwatch(pid: number): void {
+		this.watchers.delete(pid);
 	}
 
 	/** SIGKILLs every member of the run until none is left; resolves with how many there were. */
@@ -640,6 +844,7 @@ class SeatbeltAttestor {
 	}
 
 	async untrack(pid: number): Promise<void> {
+		this.watchers.delete(pid);
 		await this.answer(`untrack\t${pid}\t-`);
 	}
 
@@ -698,6 +903,11 @@ class SeatbeltAttestor {
 			const lines = this.buffer.split('\n');
 			this.buffer = lines.pop() ?? '';
 			for (const line of lines) {
+				if (line.startsWith('!\t')) {
+					// A watched run is over a limit (`watch`).
+					this.watchers.get(Number(line.split('\t')[1]))?.();
+					continue;
+				}
 				const tab = line.indexOf('\t');
 				const answer = tab > 0 ? this.pending.get(line.slice(0, tab)) : undefined;
 				if (answer) {

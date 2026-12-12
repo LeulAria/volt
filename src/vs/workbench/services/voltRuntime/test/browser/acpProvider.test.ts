@@ -16,7 +16,9 @@ import { IVoltSandboxEvent, IVoltSandboxFileResult, IVoltStdioService } from '..
 import { isSandboxUnavailableError, sandboxUnavailableError } from '../../common/access/sandboxRefusal.js';
 import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
 import { IAccessDecision } from '../../common/access/accessTypes.js';
-import { AcpAgentProvider, acceptedMcpServers, configValueIsCurrent, isTitleFromLead, isVoltHostToolPermission } from '../../browser/agents/acpProvider.js';
+import { presetRules } from '../../common/access/accessPresets.js';
+import { compilePolicy } from '../../common/access/policyCompiler.js';
+import { AcpAgentProvider, acceptedMcpServers, acpSessionCwd, configValueIsCurrent, isTitleFromLead, isVoltHostToolPermission } from '../../browser/agents/acpProvider.js';
 import { IVoltEvent } from '../../common/events.js';
 import { ACP_IDLE_TIMINGS } from '../../common/harness/acpStall.js';
 import { isAcpTurnRestartable } from '../../common/harness/sessionRetry.js';
@@ -56,6 +58,8 @@ class FakeAgentStdio {
 	steeringOutcome = 'injected';
 	/** What each new session starts with; every process gets its own copy. */
 	configOptions: Json[] = JSON.parse(JSON.stringify(CONFIG_OPTIONS)) as Json[];
+	/** The session modes each new session lists. */
+	availableModes: Json[] = [{ id: 'agent' }, { id: 'plan' }, { id: 'ask' }];
 	private readonly sessionConfig = new Map<string, Json[]>();
 	/** Runs before the agent answers one of Volt's requests (to send a request of its own first). */
 	beforeAnswer: ((process: string, msg: IWire) => void) | undefined;
@@ -126,7 +130,7 @@ class FakeAgentStdio {
 				return reply({ outcome: this.steeringOutcome });
 			case 'session/new':
 				this.sessionConfig.set(process, JSON.parse(JSON.stringify(this.configOptions)) as Json[]);
-				return reply({ sessionId: `acp-${process}`, configOptions: this.sessionConfig.get(process), modes: { currentModeId: 'agent', availableModes: [{ id: 'agent' }, { id: 'plan' }, { id: 'ask' }] } });
+				return reply({ sessionId: `acp-${process}`, configOptions: this.sessionConfig.get(process), modes: { currentModeId: (this.availableModes[0] as { id: string }).id, availableModes: this.availableModes } });
 			case 'session/set_config_option': {
 				const config = this.sessionConfig.get(process) ?? [];
 				const option = config.find(candidate => candidate.id === msg.params?.configId);
@@ -142,6 +146,11 @@ class FakeAgentStdio {
 
 	send(process: string, msg: Json): void {
 		this.onDataEmitter.fire({ id: process, data: `${JSON.stringify(msg)}\n` });
+	}
+
+	/** The process is gone (killed, crashed). */
+	exit(process: string, code: number | null = null): void {
+		this.onExitEmitter.fire({ id: process, code });
 	}
 
 	update(process: string, update: Json): void {
@@ -216,6 +225,27 @@ suite('ACP provider supervision', () => {
 		await env.provider.dispose(handle);
 	}
 
+	test('a resumable session whose process died mid-turn can still be resumed by the restart, and only by it', async () => {
+		const env = setup();
+		env.agent.capabilities = { ...env.agent.capabilities as object, sessionCapabilities: { resume: {} } };
+		const { handle, turn } = await startTurn(env);
+		assert.strictEqual(env.provider.canResume(handle), true, 'alive between turns it could be stopped and resumed');
+		env.agent.exit('p1', 137);
+		await turn.done;
+		assert.ok(kinds(turn.events).includes('error'), 'the turn failed with the process');
+		assert.strictEqual(env.provider.canResume(handle), false, 'a dead process is not something to stop and resume later');
+		assert.strictEqual(env.provider.canResume(handle, true), true, 'but the restart may continue the session it left on disk');
+		await env.provider.dispose(handle);
+		assert.strictEqual(env.provider.canResume(handle, true), false, 'the handle is forgotten once it is disposed');
+
+		// An agent with no session/resume is never offered.
+		const plain = setup();
+		const other = await startTurn(plain);
+		plain.agent.exit('p1', 137);
+		await other.turn.done;
+		assert.strictEqual(plain.provider.canResume(other.handle, true), false);
+	});
+
 	test('setup skips config writes the session already has (each costs cursor-agent ~2 s)', async () => {
 		const env = setup();
 		const handle = await env.provider.start(request());
@@ -286,13 +316,13 @@ suite('ACP provider supervision', () => {
 
 		const work = await env.provider.start(request({ sessionId: 's2', subagent: 'work' }));
 		assert.strictEqual(url(), 'http://127.0.0.1:4000/mcp/s2?groups=core,tasks,image,terminal,ide,browser');
-		assert.deepStrictEqual(sent()?._meta, claudeWorkRulesMeta('grok-4.7', { subagent: 'work' }));
+		assert.deepStrictEqual(sent()?._meta, claudeWorkRulesMeta('grok-4.7', { subagent: 'work', editChecks: true }));
 		await finish(env, work);
 
 		const main = await env.provider.start(request({ sessionId: 's3' }));
 		assert.strictEqual(url(), 'http://127.0.0.1:4000/mcp/s3', 'the user\'s own chat gets every tool');
 		// ask_question is among them, so Claude Code's own AskUserQuestion goes (a session without Volt's server keeps it, above).
-		assert.deepStrictEqual(sent()?._meta, claudeWorkRulesMeta('grok-4.7', { voltAsks: true }));
+		assert.deepStrictEqual(sent()?._meta, claudeWorkRulesMeta('grok-4.7', { voltAsks: true, editChecks: true }));
 		await finish(env, main);
 	});
 
@@ -426,6 +456,58 @@ suite('ACP provider supervision', () => {
 		await finish(env, handle);
 	});
 
+	test('an agent process lost mid-turn (a connection session failure) fails the turn with a restartable error, not "done"', async () => {
+		const env = setup();
+		const { handle, turn } = await startTurn(env);
+		env.agent.update('p1', { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Editing' } });
+		// claude-agent-acp, its Claude process killed: a `transport_lost` session failure, then the prompt answered as a normal end of turn.
+		env.agent.update('p1', { sessionUpdate: 'usage_update', _meta: { jetbrains: { air: { version: 1, sessionFailure: { severity: 'error', title: 'The connection to Claude was lost.', category: 'connection', actions: ['new_session'] } } } } });
+		await settle();
+		env.agent.answerPrompt(0, { stopReason: 'end_turn' });
+		await turn.done;
+		const error = turn.events.find(event => event.type === 'error');
+		assert.ok(error?.type === 'error' && error.retryable, 'the turn carries a retryable error');
+		assert.ok(isAcpTurnRestartable(error.type === 'error' ? error.message : ''), 'the runtime restarts the agent on it');
+		assert.deepStrictEqual(kinds(turn.events), ['text.delta', 'notice:The connection to Claude was lost.', 'error', 'run.end:fail']);
+		await finish(env, handle);
+	});
+
+	test('a connection session failure on the prompt response (the adapter\'s usual place for it) fails the turn the same way', async () => {
+		const env = setup();
+		const { handle, turn } = await startTurn(env);
+		env.agent.update('p1', { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Editing' } });
+		await settle();
+		env.agent.answerPrompt(0, { stopReason: 'end_turn', _meta: { jetbrains: { air: { version: 1, sessionFailure: { severity: 'error', title: 'The connection to Claude was lost.', category: 'connection', actions: ['new_session'] } } } } });
+		await turn.done;
+		const error = turn.events.find(event => event.type === 'error');
+		assert.ok(error?.type === 'error' && isAcpTurnRestartable(error.message), 'restartable');
+		assert.deepStrictEqual(kinds(turn.events), ['text.delta', 'notice:The connection to Claude was lost.', 'error', 'run.end:fail']);
+		await finish(env, handle);
+	});
+
+	test('a connection retry in progress (an api_retry warning) is a notice only: the CLI is retrying itself', async () => {
+		const env = setup();
+		const { handle, turn } = await startTurn(env);
+		// claude-agent-acp's `api_retry` with no status: kind transport_lost, severity warning, the CLI retrying a dropped connection.
+		env.agent.update('p1', { sessionUpdate: 'session_info_update', _meta: { jetbrains: { air: { version: 1, sessionFailure: { severity: 'warning', title: 'Reconnecting to Claude, attempt 1 of 10.', category: 'connection', actions: ['new_session'] } } } } });
+		env.agent.update('p1', { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Back, done.' } });
+		env.agent.answerPrompt(0, { stopReason: 'end_turn' });
+		await turn.done;
+		assert.deepStrictEqual(kinds(turn.events), ['notice:Reconnecting to Claude, attempt 1 of 10.', 'text.delta', 'run.end:done']);
+		await finish(env, handle);
+	});
+
+	test('a service session failure (overloaded) is a notice only; the turn ends as the agent says', async () => {
+		const env = setup();
+		const { handle, turn } = await startTurn(env);
+		env.agent.update('p1', { sessionUpdate: 'usage_update', _meta: { jetbrains: { air: { version: 1, sessionFailure: { severity: 'warning', title: 'Claude is temporarily overloaded.', category: 'service', actions: ['retry'] } } } } });
+		env.agent.update('p1', { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Done.' } });
+		env.agent.answerPrompt(0, { stopReason: 'end_turn' });
+		await turn.done;
+		assert.deepStrictEqual(kinds(turn.events), ['notice:Claude is temporarily overloaded.', 'text.delta', 'run.end:done']);
+		await finish(env, handle);
+	});
+
 	test('a prompt that never produced anything is re-sent, then reported as a restartable stall', async () => {
 		const env = setup();
 		const { handle, turn } = await startTurn(env, 'original ask');
@@ -505,6 +587,19 @@ suite('ACP provider supervision', () => {
 		await env.provider.prewarmSpare(request({ cwd: '/elsewhere' }));
 		await env.provider.disposeSpares();
 		assert.strictEqual(env.provider.hasSpare(request({ cwd: '/elsewhere' })), false);
+	});
+
+	test('a short-lived spare stops on its own unless a later prewarm (the user acting) keeps it', async () => {
+		const env = setup();
+		await env.provider.prewarmSpare(request({ sessionId: 'restored' }), 30);
+		await new Promise(resolve => setTimeout(resolve, 60));
+		assert.strictEqual(env.provider.hasSpare(request({ sessionId: 'restored' })), false, 'nobody touched the window: stopped');
+		await env.provider.prewarmSpare(request({ sessionId: 'restored' }), 30);
+		await env.provider.prewarmSpare(request({ sessionId: 'restored' }));
+		await new Promise(resolve => setTimeout(resolve, 60));
+		assert.strictEqual(env.provider.hasSpare(request({ sessionId: 'restored' })), true, 'the first key kept it');
+		assert.strictEqual(env.agent.spawned.length, 2, 'kept, not restarted');
+		await env.provider.disposeSpares();
 	});
 
 	test('prewarming another chat stops the spare parked for the previous one', async () => {
@@ -765,6 +860,24 @@ suite('ACP provider sandbox', () => {
 
 	const sandboxNotices = (events: readonly IVoltEvent[]) => events.flatMap(event => event.type === 'notice' && event.title === 'Sandbox' ? [event.description] : []);
 
+	test('a sandboxed Claude chat on Full access gets bypassPermissions: Codex\'s sandbox values are not applied to Claude\'s `mode`', async function () {
+		if (isWindows) {
+			this.skip();
+		}
+		const agent = new FakeAgentStdio(store);
+		agent.configOptions = [{ id: 'mode', name: 'Mode', category: 'mode', type: 'select', currentValue: 'auto', options: [{ value: 'auto' }, { value: 'bypassPermissions' }] }];
+		agent.availableModes = [{ id: 'auto' }, { id: 'default' }, { id: 'acceptEdits' }, { id: 'plan' }, { id: 'bypassPermissions' }];
+		const provider = new AcpAgentProvider('claude-code', 'Claude Code', 'claude-agent-acp', [], agent.asService(),
+			{ getWorkspace: () => ({ folders: [] }) } as unknown as IWorkspaceContextService,
+			undefined as unknown as IFileService, new NullLogService());
+		provider.setSupervisionOptions({ clock: new FakeWatchdogClock(), idle: ACP_IDLE_TIMINGS });
+		const handle = await provider.start(request({ ...SANDBOXED, profile: { ...PROFILE, id: 'claude', providerId: 'claude-code' }, modelId: undefined, options: undefined }));
+		await provider.applyAccessPolicy(handle, compilePolicy({ preset: presetRules('full-access') }));
+		const writes = agent.written.filter(entry => entry.msg.method === 'session/set_config_option').map(entry => `${entry.msg.params?.configId}=${entry.msg.params?.value}`);
+		assert.deepStrictEqual(writes, ['mode=bypassPermissions']);
+		await provider.dispose(handle);
+	});
+
 	test('warnings sent while the agent spawns, and between turns, reach its next turn', async function () {
 		if (isWindows) {
 			this.skip();
@@ -952,5 +1065,23 @@ suite('ACP permission prompts for Volt\'s own tools', () => {
 		for (const title of ['mcp__github__code_nav', 'code_nav', 'Bash', 'mcp__volt__code_action', 'mcp__volt__terminal_start', 'mcp__volt__app_open']) {
 			assert.strictEqual(isVoltHostToolPermission(prompt(title)), false, title);
 		}
+	});
+});
+
+suite('ACP session folder (LeulAria/volt#82)', () => {
+
+	ensureNoDisposablesAreLeakedInTestSuite();
+
+	test('a chat never opens a session on an empty or relative folder', () => {
+		const project = isWindows ? 'C:\\work\\app' : '/work/app';
+		assert.strictEqual(acpSessionCwd(project, false), project);
+		assert.strictEqual(acpSessionCwd('', false), undefined);
+		assert.strictEqual(acpSessionCwd(undefined, false), undefined);
+		assert.strictEqual(acpSessionCwd('relative/app', false), undefined);
+	});
+
+	test('neutral work with no folder runs in /tmp, never on an empty folder', () => {
+		assert.strictEqual(acpSessionCwd(undefined, true), isWindows ? undefined : '/tmp');
+		assert.strictEqual(acpSessionCwd('', true), isWindows ? undefined : '/tmp');
 	});
 });

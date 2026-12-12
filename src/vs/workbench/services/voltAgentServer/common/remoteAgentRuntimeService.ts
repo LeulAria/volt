@@ -17,11 +17,12 @@ import { VoltMode } from '../../voltRuntime/common/modes.js';
 import { IProviderProfile, IProviderProfileDraft } from '../../voltRuntime/common/profiles.js';
 import { IAgentDetectResult, IModelMessage, IVoltCatalogItem, IVoltProviderStatus } from '../../voltRuntime/common/providers.js';
 import type { IAgentQuestionRequest, IAgentQuestionResponse } from '../../voltRuntime/common/questions.js';
-import { IAgentRuntimeService, IVoltAgentBackgroundTask, IVoltCompactionPlan, IVoltMcpApprovalRequest, IVoltMcpServerStatus, IVoltSeedMessage, IVoltSeedOptions, IVoltTaskModels } from '../../voltRuntime/common/runtime.js';
+import { IAgentPrewarmOptions, IAgentRuntimeService, IVoltAgentBackgroundTask, IVoltCompactionPlan, IVoltGenerateTextOptions, IVoltMcpApprovalRequest, IVoltMcpServerStatus, IVoltSeedMessage, IVoltSeedOptions, IVoltTaskModels } from '../../voltRuntime/common/runtime.js';
 import type { IVoltMcpApprovalRecord } from '../../voltRuntime/common/harness/mcpApprovals.js';
 import { DEFAULT_SANDBOX_SETTINGS, IVoltSandboxSettings, sandboxWorkspaceRoots } from '../../../../platform/voltSandbox/common/sandboxPolicy.js';
 import type { VoltExecReason } from '../../../../platform/voltStdio/common/voltStdio.js';
 import { chatExec, IChatExec } from '../../voltRuntime/common/execContext.js';
+import { PredictorTask } from '../../voltRuntime/common/prediction/predictorSkill.js';
 import { IVoltImageAttachment, IVoltSendRequest, IVoltSession } from '../../voltRuntime/common/session.js';
 import { IAgentServerClientService } from './agentServerClient.js';
 
@@ -240,8 +241,8 @@ export class RemoteAgentRuntimeService extends Disposable implements IAgentRunti
 		this.client.send('runtime.truncateSession', sessionId, userTurns);
 	}
 
-	prewarmAgent(sessionId: string, providerRef: string | undefined, mode: VoltMode): void {
-		this.client.send('runtime.prewarmAgent', sessionId, providerRef, mode);
+	prewarmAgent(sessionId: string, providerRef: string | undefined, mode: VoltMode, options?: IAgentPrewarmOptions): void {
+		this.client.send('runtime.prewarmAgent', sessionId, providerRef, mode, ...(options ? [options] : []));
 	}
 
 	rememberWorktree(sessionId: string, path: string | undefined, branch: string | undefined): void {
@@ -420,8 +421,9 @@ export class RemoteAgentRuntimeService extends Disposable implements IAgentRunti
 	}
 
 	/** One completion, run by the server; its events are replayed here once it finishes. */
-	async *streamModel(ref: string, messages: IModelMessage[], options: IVoltModelOptions | undefined, token: CancellationToken): AsyncIterable<IVoltEvent> {
-		const events = await this.client.call<IVoltEvent[]>('runtime.streamModel', ref, messages, options);
+	async *streamModel(ref: string, messages: IModelMessage[], options: IVoltModelOptions | undefined, token: CancellationToken, task?: PredictorTask): AsyncIterable<IVoltEvent> {
+		// The task goes along: the server's predictor session reads it as `<task>` (without it every request said `<task>undefined</task>`).
+		const events = await this.client.call<IVoltEvent[]>('runtime.streamModel', ref, messages, options, task);
 		for (const event of events) {
 			if (token.isCancellationRequested) {
 				return;
@@ -535,7 +537,7 @@ export class RemoteAgentRuntimeService extends Disposable implements IAgentRunti
 		return this.client.call('runtime.revokeMcpApproval', realRoot, name);
 	}
 
-	generateText(prompt: string, options?: { readonly sessionId?: string; readonly timeoutMs?: number; readonly slot?: 'title' | 'git' }): Promise<string | undefined> {
+	generateText(prompt: string, options?: IVoltGenerateTextOptions): Promise<string | undefined> {
 		return this.client.call('runtime.generateText', prompt, options);
 	}
 

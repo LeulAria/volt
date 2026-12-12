@@ -19,24 +19,30 @@ import { buildEntryPurposeOf, IBuildEntryChange, IHostGitRequest, IHostGitResult
 import { BuildEntryGuard, buildEntryGuard } from '../../voltGit/node/buildEntryGuard.js';
 import { runHostGit } from '../../voltGit/node/hostGit.js';
 import type { IVoltSandboxRequest } from '../../voltSandbox/common/sandboxPolicy.js';
-import { POLICY_AUTHORITY_MODE_SETTING, readPolicyAuthorityMode } from '../../voltSandbox/common/authority.js';
+import type { ISandboxPolicyFilesInfo } from '../../voltSandbox/common/sandboxPolicyFiles.js';
+import { IAdminPolicy, POLICY_AUTHORITY_MODE_SETTING, readPolicyAuthorityMode } from '../../voltSandbox/common/authority.js';
 import { brokerReadFile, brokerWriteFile, defaultFsdPath } from '../../voltFiles/node/sandboxFileBroker.js';
 import { SafeOpenError } from '../../voltFiles/node/safeOpen.js';
+import { chatFileOp } from '../../voltFiles/node/chatFiles.js';
 import { resolvedPolicyAllows } from '../../voltSandbox/common/sandboxResolved.js';
+import { SandboxUnavailableError } from '../../voltSandbox/common/sandboxBackend.js';
+import type { ISandboxDenial } from '../../voltSandbox/common/sandboxDenials.js';
 import { ISandboxLaunch, VoltSandboxLauncher } from '../../voltSandbox/node/sandboxLauncher.js';
+import { AcpSharedHosts, IAcpSharedHostDelegate } from './acpSharedHosts.js';
 import type { SandboxedExtensionHosts } from '../../voltSandbox/node/extensionHostSandbox.js';
 import { ISandboxWorkloadInfo, SANDBOX_SUPERVISOR_SETTING } from '../../voltSandbox/common/sandboxWorkloads.js';
 import { NETWORK_BROKER_SETTING, readNetworkBrokerMode } from '../../voltSandbox/common/networkBrokerSetting.js';
 import { ChildLedger } from './childLedger.js';
 import type { NetworkRoute } from '../../voltSandbox/node/networkBroker.js';
 import { TrustHost } from '../../voltSandbox/node/trustHost.js';
+import { DecisionLog, decisionLogDirFor } from '../../voltSandbox/node/decisionLog.js';
 import type { SubjectKey } from '../../voltSandbox/common/principals.js';
 import type { ITrustChange, ITrustCommitResult, ITrustHistoryEntry, ITrustState } from '../../voltSandbox/common/trust.js';
 import { BUILTIN_T2_PLUGINS, IVoltPluginAvailability, IVoltPluginFolders, IVoltPluginStatus, IVoltPluginToolRequest, IVoltPluginToolResult, MEMORY_PLUGIN_ID } from '../../voltPlugins/common/pluginHosts.js';
 import { builtinT2Descriptor, VoltPluginHostService } from '../../voltPlugins/node/pluginHost.js';
 import { SandboxedPtySession } from '../../voltSandbox/node/sandboxPty.js';
 import { ISandboxedHost } from '../../voltSandbox/node/supervisor.js';
-import { describeExecContext, execRefusal, IVoltExecContext, IVoltExecFileRequest, IVoltExecFileResult, IVoltExecRefusal, IVoltExecRequest, IVoltExecResult, IVoltJobOutput, IVoltPromptBudget, IVoltSandboxApproval, IVoltSandboxedMcpRequest, IVoltSandboxedTerminalLaunch, IVoltSandboxedTerminalRequest, IVoltSandboxEvent, IVoltSandboxFileResult, IVoltSandboxStateSync, IVoltSandboxSupportInfo, IVoltStdioService, IVoltStdioSpawnOptions, VoltExecRefusedError } from '../common/voltStdio.js';
+import { describeExecContext, execRefusal, IVoltChatFileRequest, IVoltChatFileResult, IVoltExecContext, IVoltExecFileRequest, IVoltExecFileResult, IVoltExecRefusal, IVoltExecRequest, IVoltExecResult, IVoltJobOutput, IVoltPromptBudget, IVoltSandboxApproval, IVoltSandboxedMcpRequest, IVoltSandboxedTerminalLaunch, IVoltSandboxedTerminalRequest, IVoltSandboxEvent, IVoltSandboxFileResult, IVoltSandboxStateSync, IVoltSandboxSupportInfo, IVoltStdioService, IVoltStdioSpawnOptions, VoltExecRefusedError, ACP_SHARED_HOST_SETTING } from '../common/voltStdio.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -53,6 +59,17 @@ const KILL_GRACE_MS = 2_000;
  */
 const EXIT_DRAIN_MS = 250;
 const MAX_WAIT_MS = 10 * 60_000;
+/** How long an on-demand read of a sandboxed agent's refusals may take (`log show` is 0.8-2.6 s here). */
+const SANDBOX_DENIAL_CHECK_MS = 10_000;
+/** After a sandboxed command ends, how long its sandbox (and its denial listener) stays for the kernel log's last reports. */
+const EXEC_DENIAL_GRACE_MS = 750;
+/** A finished sandboxed command whose output reads like a denial, and none arrived yet: how long its result waits for one. */
+const EXEC_DENIAL_WAIT_MS = 400;
+/** Output that reads like the sandbox refused something. */
+const DENIAL_LIKE_OUTPUT = /Operation not permitted|Permission denied|Read-only file system|\bE(?:PERM|ACCES|ROFS)\b|Blocked by Volt sandbox/;
+const MAX_EXEC_DENIALS = 32;
+/** How often the managed (admin) policy is read again while Volt runs (a few stats). */
+const MANAGED_POLICY_REFRESH_MS = 60_000;
 const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b\][^\u0007]*\u0007|\r(?!\n)/g;
 
 /**
@@ -77,6 +94,16 @@ export class VoltStdioService extends Disposable implements IVoltStdioService {
 	/** The sandbox of each sandboxed spawn, and the spawn of each sandbox tag. */
 	private readonly sandboxes = new Map<string, ISandboxLaunch>();
 	private readonly sandboxTags = new Map<string, string>();
+	/** Shared ACP adapter hosts and their chats (virtual process ids); see `acpSharedHosts.ts`. */
+	private readonly acpHosts = new AcpSharedHosts(this.acpHostDelegate());
+	/** The sandbox launch of each CLI a shared host's chat runs. */
+	private readonly acpChildLaunches = new WeakMap<ChildProcess, ISandboxLaunch>();
+	/** The running sandbox launches of each shared-host chat (its CLI, and helpers such as a sign-in probe). */
+	private readonly acpRunning = new Map<string, { readonly launch: ISandboxLaunch; readonly helper: boolean }[]>();
+	/** Sandboxed commands by sandbox tag: their denials go into their result (native models' Volt Guard cards). */
+	private readonly execTags = new Map<string, ExecRun>();
+	/** Sandboxes of ended processes, kept a moment for the kernel log's last denials: disposed at once when the service goes. */
+	private readonly retiring = new Map<ISandboxLaunch, ReturnType<typeof setTimeout>>();
 
 	/** Sandboxed MCP servers (supervisor hosts) by spawn id: written, read and killed like spawns. */
 	private readonly hosts = new Map<string, { readonly host: ISandboxedHost; readonly listeners: DisposableStore }>();
@@ -126,15 +153,26 @@ export class VoltStdioService extends Disposable implements IVoltStdioService {
 			if (id) {
 				this._onSandboxEvent.fire({ id, denial: e.denial });
 			}
+			this.execTags.get(e.tag)?.noteDenial(e.denial);
 		}));
 		this.onDidChangeSandboxWorkloads = Event.any(this.sandbox.supervisor.onDidChange, this.sandbox.supervisor.manager.onDidChangeWorkloads);
 		// Volt's T2 plugins (spec H.1, roadmap P1): registered on first use, each host started on its first call.
+		// The managed policy, read now (a few stats): plugin hosts and the network broker judge by it too.
+		const managedPolicy = this.sandbox.managedPolicy();
 		this.plugins = this._register(new VoltPluginHostService({
 			supervisor: this.sandbox.supervisor,
 			registry: this.sandbox.registry,
 			home: homedir(),
 			logger: { info: message => logService.info(message), warn: message => logService.warn(message) },
+			admin: () => this.sandbox.managedPolicyNow,
+			adminReady: () => managedPolicy,
+			decisionLog: new DecisionLog(decisionLogDirFor(this.trust.storePath)),
 		}));
+		this._register(this.sandbox.onDidChangeManagedPolicy(() => this.plugins.adminChanged()));
+		// The windows' gates (extension API, host tools) follow the managed policy too (05-limitations 25):
+		// re-read every minute, and every change goes out to them with the policy itself.
+		this.onDidChangeManagedPolicy = Event.map(this.sandbox.onDidChangeManagedPolicy, () => this.sandbox.managedPolicyNow ?? {}, this._store);
+		this.sandbox.watchManagedPolicy(MANAGED_POLICY_REFRESH_MS);
 		this.pluginStorageRoot = join(userDataPath, 'User');
 		this._register(this.sandbox.registerNetworkViewProvider(principal => this.plugins.networkView(principal)));
 		this.onDidChangePlugins = Event.signal(this.plugins.onDidChange);
@@ -145,6 +183,7 @@ export class VoltStdioService extends Disposable implements IVoltStdioService {
 	}
 
 	readonly onDidChangeSandboxWorkloads: Event<void>;
+	readonly onDidChangeManagedPolicy: Event<IAdminPolicy>;
 
 	private readonly trust: TrustHost;
 	readonly onDidChangeTrust: Event<{ readonly epoch: number; readonly narrowed: boolean }>;
@@ -152,10 +191,20 @@ export class VoltStdioService extends Disposable implements IVoltStdioService {
 	async approveSandboxDenial(id: string, denialId: string, expectedEpoch: number, scope: 'run' | 'chat'): Promise<IVoltSandboxApproval> {
 		const route = this.routeOfDenial(id, denialId);
 		if (!route) {
-			return { ok: false, epoch: this.sandbox.supervisor.manager.currentBroker?.epoch ?? expectedEpoch, reason: 'this denial is not one of that agent\'s, or its run has ended' };
+			return { ok: false, epoch: this.sandbox.supervisor.manager.currentBroker?.epoch ?? expectedEpoch, reason: 'the run that was blocked has ended. Allow for This Chat lets the chat\'s next runs reach it' };
 		}
 		const result = await route.approve(denialId, expectedEpoch, scope === 'chat' ? 'chat' : 'run');
 		this.logService.info(`[volt-sandbox] ${id} denial ${denialId} ${result.ok ? `approved for this ${scope} at epoch ${result.epoch}` : `not approved: ${result.reason}`}`);
+		return result;
+	}
+
+	async approveChatDenial(chatId: string, denialId: string, deniedEpoch: number): Promise<IVoltSandboxApproval> {
+		const broker = this.sandbox.supervisor.manager.currentBroker;
+		if (!broker) {
+			return { ok: false, epoch: deniedEpoch, reason: 'this host has no network broker' };
+		}
+		const result = await broker.approveForChat(chatId, denialId, deniedEpoch);
+		this.logService.info(`[volt-sandbox] chat ${chatId} denial ${denialId} ${result.ok ? `approved for the chat at epoch ${result.epoch}` : `not approved: ${result.reason}`}`);
 		return result;
 	}
 
@@ -367,55 +416,21 @@ export class VoltStdioService extends Disposable implements IVoltStdioService {
 			this.logService.warn(`[volt-exec] refused spawn of ${basename(options.command)}: ${refusal.reason}`);
 			throw new VoltExecRefusedError(refusal);
 		}
+		if (options.acpHost && this.configurationService.getValue<boolean>(ACP_SHARED_HOST_SETTING) !== false) {
+			// One adapter process for every chat of this launch; the chat's CLI still starts through
+			// `startChild` below, in the chat's own sandbox. Undefined: this adapter cannot be shared.
+			const shared = await this.acpHosts.open(options, options.acpHost.entry);
+			if (shared) {
+				this.logService.trace(`[volt-exec] spawn ${shared} ${basename(options.command)} on the shared host (${describeExecContext(options.context)})`);
+				if (owner) {
+					this.owners.set(shared, owner);
+				}
+				return shared;
+			}
+		}
 		const id = generateUuid();
 		this.logService.trace(`[volt-exec] spawn ${id} ${basename(options.command)} (${describeExecContext(options.context)})`);
-		let command = options.command;
-		let args = options.args ?? [];
-		let cwd = options.cwd;
-		let env: NodeJS.ProcessEnv;
-		if (options.sandbox) {
-			await this.snapshotBuildEntries(options.sandbox);
-		}
-		// Throws SandboxUnavailableError when the sandbox cannot be established: the agent does not start.
-		const launch = options.sandbox ? await this.sandbox.prepare(command, args, options.sandbox, { cwd: options.cwd, hostEnv: await this.env(), env: options.env }) : undefined;
-		if (launch) {
-			command = launch.command;
-			args = launch.args;
-			cwd = launch.cwd;
-			// The profile's environment is complete: the user's minus secrets, plus what Volt set on purpose.
-			env = launch.env;
-			this.sandboxes.set(id, launch);
-			this.sandboxTags.set(launch.tag, id);
-			// Diagnostics for sandboxed spawns: exactly what runs, where, from which parent and with which env names.
-			this.logService.info(`[volt-sandbox-spawn] ${id} ppid=${process.pid} cwd=${cwd ?? ''} ${launch.mechanism} unenforced=${launch.unenforced.join(',') || 'none'}`);
-			this.logService.info(`[volt-sandbox-spawn] ${id} env=${Object.keys(env).sort().join(',')}`);
-		} else {
-			env = { ...await this.env(), ...options.env };
-		}
-		const child = spawn(command, args, {
-			cwd,
-			env,
-			stdio: ['pipe', 'pipe', 'pipe', ...(launch?.extraStdio ?? [])],
-			// Its own process group, so stopping it also stops the workers it starts.
-			detached: process.platform !== 'win32',
-		}) as ChildProcessWithoutNullStreams;
-		if (launch) {
-			void launch.confirm(child).then(confirmation => {
-				if (!confirmation.ok) {
-					// Never left running unconfirmed: the agent exits and the transcript says why.
-					this.logService.warn(`[volt-sandbox-spawn] ${id} not confirmed: ${confirmation.error}`);
-					this._onSandboxEvent.fire({ id, warning: `The sandbox could not be established, so the agent was stopped: ${confirmation.error}` });
-					void launch.terminate(child);
-				} else {
-					const attestation = launch.attestation();
-					if (attestation) {
-						this.logService.info(`[volt-sandbox-spawn] ${id} attested ${attestation.backend} ${JSON.stringify(attestation.evidence)} policy=${attestation.launchPolicyHash.slice(0, 12)}`);
-					}
-					launch.warnings.forEach(warning => this._onSandboxEvent.fire({ id, warning }));
-					launch.notes.forEach(note => this._onSandboxEvent.fire({ id, note }));
-				}
-			});
-		}
+		const { child, command } = await this.startChild(id, options);
 		this.processes.set(id, child);
 		this.track(child, command);
 		if (owner) {
@@ -433,22 +448,185 @@ export class VoltStdioService extends Disposable implements IVoltStdioService {
 			// Output always reaches the window before the exit does.
 			this.flushData(id);
 			const stderr = this.stderr.get(id);
-			const owner = this.owners.get(id);
 			this.disposeSandbox(id);
 			this.processes.delete(id);
-			this.owners.delete(id);
 			this.stderr.delete(id);
-			if (owner) {
-				this.exitOwners.set(id, owner);
-			}
-			try {
-				this._onExit.fire({ id, code, ...(stderr ? { stderr } : {}) });
-			} finally {
-				this.exitOwners.delete(id);
-			}
+			this.fireExit(id, code, stderr);
 		});
 		child.on('error', err => this.logService.error('[volt-stdio]', err));
 		return id;
+	}
+
+	/** The exit of `id`, to the window that owns it. */
+	private fireExit(id: string, code: number | null, stderr?: string): void {
+		const owner = this.owners.get(id);
+		this.owners.delete(id);
+		if (owner) {
+			this.exitOwners.set(id, owner);
+		}
+		try {
+			this._onExit.fire({ id, code, ...(stderr ? { stderr } : {}) });
+		} finally {
+			this.exitOwners.delete(id);
+		}
+	}
+
+	/**
+	 * Starts the process of `id`: through the sandbox launch when `options.sandbox` is set (prepared,
+	 * attested and confirmed before it may run; registered under `id` for the sandbox calls by id), else
+	 * with the login shell's environment. `unset`: variables to leave out of either environment.
+	 */
+	private async startChild(id: string, options: IVoltStdioSpawnOptions, unset?: readonly string[], joinState = false): Promise<{ child: ChildProcessWithoutNullStreams; command: string; launch?: ISandboxLaunch }> {
+		let command = options.command;
+		let args = options.args ?? [];
+		let cwd = options.cwd;
+		let env: NodeJS.ProcessEnv;
+		if (options.sandbox) {
+			await this.snapshotBuildEntries(options.sandbox);
+		}
+		// Throws SandboxUnavailableError when the sandbox cannot be established: the agent does not start.
+		const launch = options.sandbox ? await this.sandbox.prepare(command, args, options.sandbox, { cwd: options.cwd, hostEnv: await this.env(), env: options.env, ...(joinState ? { joinState } : {}) }) : undefined;
+		if (launch) {
+			command = launch.command;
+			args = launch.args;
+			cwd = launch.cwd;
+			// The profile's environment is complete: the user's minus secrets, plus what Volt set on purpose.
+			env = launch.env;
+			this.sandboxes.set(id, launch);
+			this.sandboxTags.set(launch.tag, id);
+			// Diagnostics for sandboxed spawns: exactly what runs, where, from which parent and with which env names.
+			this.logService.info(`[volt-sandbox-spawn] ${id} ppid=${process.pid} cwd=${cwd ?? ''} ${launch.mechanism} unenforced=${launch.unenforced.join(',') || 'none'}`);
+			this.logService.info(`[volt-sandbox-spawn] ${id} env=${Object.keys(env).sort().join(',')}`);
+		} else {
+			env = { ...await this.env(), ...options.env };
+		}
+		if (unset?.length) {
+			env = { ...env };
+			for (const key of unset) {
+				delete env[key];
+			}
+		}
+		let child: ChildProcessWithoutNullStreams;
+		try {
+			child = spawn(command, args, {
+				cwd,
+				env,
+				stdio: ['pipe', 'pipe', 'pipe', ...(launch?.extraStdio ?? [])],
+				// Its own process group, so stopping it also stops the workers it starts.
+				detached: process.platform !== 'win32',
+			}) as ChildProcessWithoutNullStreams;
+		} catch (err) {
+			this.disposeSandbox(id);
+			throw err;
+		}
+		// The confirmation is awaited before the id is handed out (FAIL-TYPED-2): the agent cannot run
+		// before it anyway (it waits for the go byte), and a sandbox that was not established is then a
+		// typed refusal of this spawn, which the chat shows as such and never retries, instead of an
+		// agent that died for no reason it can tell.
+		const confirmation = launch ? await launch.confirm(child).catch((err: Error) => ({ ok: false as const, error: err.message })) : undefined;
+		if (launch && confirmation && !confirmation.ok) {
+			this.logService.warn(`[volt-sandbox-spawn] ${id} not confirmed: ${confirmation.error}`);
+			child.on('error', () => undefined);
+			await launch.terminate(child).catch(() => undefined);
+			for (const stream of child.stdio) {
+				stream?.destroy();
+			}
+			this.disposeSandbox(id);
+			throw new SandboxUnavailableError(`The sandbox could not be established, so the agent was not started: ${confirmation.error}`, 'failed');
+		}
+		if (launch) {
+			const attestation = launch.attestation();
+			if (attestation) {
+				this.logService.info(`[volt-sandbox-spawn] ${id} attested ${attestation.backend} ${JSON.stringify(attestation.evidence)} policy=${attestation.launchPolicyHash.slice(0, 12)}`);
+			}
+			launch.warnings.forEach(warning => this._onSandboxEvent.fire({ id, warning }));
+			launch.notes.forEach(note => this._onSandboxEvent.fire({ id, note }));
+		}
+		return { child, command, ...(launch ? { launch } : {}) };
+	}
+
+	/**
+	 * A shared-host chat runs several processes at a time (its CLI, a sign-in probe, git), each on its own
+	 * launch of the chat's sandbox. The sandbox calls by id (file broker, denials, state sync, allowed
+	 * domains) go to the CLI's launch: the oldest running one that is not a helper, else the oldest.
+	 */
+	private acpLaunchOf(id: string): void {
+		const running = this.acpRunning.get(id) ?? [];
+		const launch = (running.find(entry => !entry.helper) ?? running[0])?.launch;
+		if (launch) {
+			this.sandboxes.set(id, launch);
+		} else {
+			this.sandboxes.delete(id);
+		}
+	}
+
+	/** What the shared adapter hosts need from this service (see `acpSharedHosts.ts`). */
+	private acpHostDelegate(): IAcpSharedHostDelegate {
+		return {
+			hostEnv: () => this.env(),
+			sandboxView: async options => {
+				if (!options.sandbox) {
+					return undefined;
+				}
+				await this.snapshotBuildEntries(options.sandbox);
+				// The chat's launch as its adapter process had it: resolved for the view only, nothing is started on it.
+				const launch = await this.sandbox.prepare(options.command, options.args ?? [], options.sandbox, { cwd: options.cwd, hostEnv: await this.env(), env: options.env });
+				try {
+					return { env: { ...launch.env }, policy: launch.policy };
+				} finally {
+					launch.dispose();
+				}
+			},
+			startChild: async (id, options, unset, helper) => {
+				let started: Awaited<ReturnType<VoltStdioService['startChild']>>;
+				try {
+					// The chat's config overlay was prepared when its connection opened (`sandboxView`): every process joins it.
+					started = await this.startChild(id, options, unset, true);
+				} catch (err) {
+					this.acpLaunchOf(id);
+					throw err;
+				}
+				const { child, command, launch } = started;
+				this.track(child, command);
+				if (launch) {
+					this.acpChildLaunches.set(child, launch);
+					this.acpRunning.set(id, [...this.acpRunning.get(id) ?? [], { launch, helper }]);
+					this.acpLaunchOf(id);
+				}
+				return { child, ...(launch ? { policy: launch.policy } : {}) };
+			},
+			stopChild: (id, child) => {
+				const launch = this.acpChildLaunches.get(child);
+				if (!launch) {
+					killTree(child);
+					return;
+				}
+				// The backend's kill: the whole sandbox, including processes that left the group.
+				void launch.terminate(child);
+				if (child.exitCode !== null || child.signalCode !== null) {
+					this.acpChildLaunches.delete(child);
+					const running = (this.acpRunning.get(id) ?? []).filter(entry => entry.launch !== launch);
+					if (running.length) {
+						this.acpRunning.set(id, running);
+					} else {
+						this.acpRunning.delete(id);
+					}
+					this.acpLaunchOf(id);
+					// A moment for the kernel log to deliver the last denials of a process that just ended.
+					if (!this.retiring.has(launch)) {
+						this.retire(launch, 3_000);
+					}
+				}
+			},
+			data: (id, text) => this.queueData(id, text),
+			exited: (id, code, stderr) => {
+				this.flushData(id);
+				this.fireExit(id, code, stderr);
+			},
+			track: (child, command) => this.track(child, command),
+			stopTree: child => killTree(child),
+			log: (level, message) => level === 'warn' ? this.logService.warn(message) : this.logService.info(message),
+		};
 	}
 
 	/**
@@ -536,6 +714,14 @@ export class VoltStdioService extends Disposable implements IVoltStdioService {
 		return changes.length ? { kind: 'build-entry', reason: `${changes.length} file(s) that run code changed in ${cwd} since a sandboxed agent worked there (${changes.slice(0, 3).map(change => basename(change.path)).join(', ')}). Review them before Volt runs its ${context.reason} outside the sandbox.` } : undefined;
 	}
 
+	managedPolicy(): Promise<IAdminPolicy> {
+		return this.sandbox.managedPolicy();
+	}
+
+	sandboxPolicyFiles(request: IVoltSandboxRequest): Promise<ISandboxPolicyFilesInfo> {
+		return this.sandbox.policyFilesInfo(request);
+	}
+
 	async sandboxSupport(): Promise<IVoltSandboxSupportInfo> {
 		return this.sandbox.getSupport();
 	}
@@ -544,12 +730,18 @@ export class VoltStdioService extends Disposable implements IVoltStdioService {
 		this.sandboxes.get(id)?.allowDomains(domains);
 	}
 
+	async checkSandboxDenials(id: string, since?: number): Promise<void> {
+		// The refusals arrive through onSandboxEvent, as before.
+		await this.sandboxes.get(id)?.flushDenials(SANDBOX_DENIAL_CHECK_MS, since);
+	}
+
 	async sandboxAllows(id: string, path: string, access: 'read' | 'write'): Promise<boolean> {
 		const launch = this.sandboxes.get(id);
 		if (!launch) {
 			// A running spawn without a sandbox is unconfined. An id this service does not know (never
-			// spawned here, or already gone) is refused: it may have been sandboxed (INV-13).
-			return this.processes.has(id);
+			// spawned here, or already gone) is refused: it may have been sandboxed (INV-13). So is a
+			// sandboxed chat of a shared adapter host while its CLI is not running.
+			return this.processes.has(id) || this.acpHosts.isUnconfined(id);
 		}
 		const resolved = await realpathOfNearest(path);
 		// Both spellings must pass, as the OS checks the resolved path and Volt writes the given one.
@@ -580,6 +772,18 @@ export class VoltStdioService extends Disposable implements IVoltStdioService {
 		} catch (err) {
 			return { ok: false, reason: this.fileRefusal(id, path, 'write', err) };
 		}
+	}
+
+	async chatFile(request: IVoltChatFileRequest): Promise<IVoltChatFileResult> {
+		if (request?.op !== 'read' && request?.sandbox?.level === 'workspace-write') {
+			// I.6: what a sandboxed writer changes in a build entry is shown before Volt runs it for the user.
+			await this.snapshotBuildEntries({ level: request.sandbox.level, network: request.sandbox.network, providerId: '', workspaceRoots: [...request.roots ?? []], ...(request.sandbox.extraWritableRoots?.length ? { extraWritableRoots: [...request.sandbox.extraWritableRoots] } : {}) });
+		}
+		const result = await chatFileOp(request, { fsdPath: defaultFsdPath() });
+		if (!result.ok && result.refusal !== 'missing' && result.refusal !== 'changed') {
+			this.logService.info(`[volt-sandbox-files] chat:${request?.chatId} ${request?.op} ${request?.path} refused: ${result.refusal ? `${result.refusal}: ` : ''}${result.reason}`);
+		}
+		return result;
 	}
 
 	private fileRefusal(id: string, path: string, access: 'read' | 'write', err: unknown): string {
@@ -651,15 +855,33 @@ export class VoltStdioService extends Disposable implements IVoltStdioService {
 				void launch.terminate(child);
 			}
 			// A moment for the kernel log to deliver the last denials of a process that just ended.
-			setTimeout(() => {
-				launch.dispose();
-				this.sandboxTags.delete(launch.tag);
-			}, 3_000);
+			this.retire(launch, 3_000);
 			this.sandboxes.delete(id);
 		}
 	}
 
+	/** Disposes `launch` after `ms` (or when the service is disposed, if sooner). */
+	private retire(launch: ISandboxLaunch, ms: number): void {
+		if (this._store.isDisposed) {
+			this.retired(launch);
+			return;
+		}
+		this.retiring.set(launch, setTimeout(() => this.retired(launch), ms));
+	}
+
+	private retired(launch: ISandboxLaunch): void {
+		clearTimeout(this.retiring.get(launch));
+		this.retiring.delete(launch);
+		launch.dispose();
+		this.sandboxTags.delete(launch.tag);
+		this.execTags.delete(launch.tag);
+	}
+
 	async write(id: string, data: string): Promise<void> {
+		if (this.acpHosts.has(id)) {
+			this.acpHosts.write(id, data);
+			return;
+		}
 		const host = this.hosts.get(id)?.host;
 		if (host) {
 			if (!host.write(data)) {
@@ -681,6 +903,11 @@ export class VoltStdioService extends Disposable implements IVoltStdioService {
 		if (host) {
 			// Its whole tree; resolves (and the exit reaches the caller) when it is gone.
 			await host.terminate('stopped');
+			return;
+		}
+		if (this.acpHosts.has(id)) {
+			// A chat of a shared adapter host: its connection and its own processes, not the host.
+			this.acpHosts.kill(id);
 			return;
 		}
 		const child = this.processes.get(id);
@@ -723,7 +950,7 @@ export class VoltStdioService extends Disposable implements IVoltStdioService {
 	}
 
 	killAll(): void {
-		for (const id of [...this.processes.keys()]) {
+		for (const id of [...this.processes.keys(), ...this.acpHosts.ids()]) {
 			void this.kill(id);
 		}
 		for (const id of [...this.terminals.keys()]) {
@@ -884,19 +1111,24 @@ export class VoltStdioService extends Disposable implements IVoltStdioService {
 		this.runs.set(request.id, run);
 		if (launch) {
 			launch.warnings.forEach(warning => run.note(`[volt sandbox] ${warning}`));
-			run.onDone(() => launch.dispose());
 		}
 		this.pruneFinishedJobs();
 		if (launch) {
 			const sandboxed = launch;
+			this.execTags.set(sandboxed.tag, run);
 			void sandboxed.confirm(child).then(confirmation => {
 				if (!confirmation.ok) {
 					run.appendError(`Volt sandbox: ${confirmation.error}\n`);
 					void sandboxed.terminate(child);
 				}
 			});
-			// Nothing a sandboxed command started outlives it; then its sandbox is torn down.
-			run.onDone(() => void sandboxed.terminate(child).finally(() => sandboxed.dispose()));
+			// Nothing a sandboxed command started outlives it; then its sandbox is torn down, a moment
+			// later, so the kernel log's last denials of the command still reach its result. The OS's
+			// refusals are read on demand (no resident log stream): those of a command that failed or
+			// whose output reads like a refusal are read before it is torn down.
+			run.onDone(() => void sandboxed.terminate(child)
+				.then(() => process.platform === 'darwin' && (run.exitCode !== 0 || DENIAL_LIKE_OUTPUT.test(run.combined.shaped(request.inlineChars ?? DEFAULT_INLINE_CHARS).text)) ? run.readDenials(SANDBOX_DENIAL_CHECK_MS) : undefined)
+				.finally(() => this.retire(sandboxed, EXEC_DENIAL_GRACE_MS)));
 		}
 		run.onDone(() => {
 			// A command that handed control back stays readable as a job.
@@ -1007,6 +1239,14 @@ export class VoltStdioService extends Disposable implements IVoltStdioService {
 		if (truncated && !run.running) {
 			logPath = await this.spill(request.spillDir ?? join(tmpdir(), 'volt-exec'), request.id, run.combined.full()).catch(() => undefined);
 		}
+		if (process.platform === 'darwin' && run.sandboxed && !run.running && !run.denials.length && DENIAL_LIKE_OUTPUT.test(combined.text)) {
+			// The kernel log reports a denial a moment after the command saw it (macOS only: Linux reports none,
+			// so no wait there). Refusals are read on demand: read the command's window, then wait a moment.
+			await run.readDenials(SANDBOX_DENIAL_CHECK_MS);
+			if (!run.denials.length) {
+				await run.waitForDenial(EXEC_DENIAL_WAIT_MS);
+			}
+		}
 		return {
 			id: request.id,
 			exitCode: run.exitCode,
@@ -1020,6 +1260,7 @@ export class VoltStdioService extends Disposable implements IVoltStdioService {
 			timedOut: run.timedOut,
 			cancelled: run.cancelled,
 			running: run.running,
+			...(run.denials.length ? { sandboxDenials: [...run.denials] } : {}),
 		};
 	}
 
@@ -1053,6 +1294,7 @@ export class VoltStdioService extends Disposable implements IVoltStdioService {
 	}
 
 	override dispose(): void {
+		this.acpHosts.dispose();
 		for (const [id, child] of this.processes) {
 			killTree(child);
 			this.processes.delete(id);
@@ -1067,6 +1309,9 @@ export class VoltStdioService extends Disposable implements IVoltStdioService {
 			launch.dispose();
 		}
 		this.sandboxes.clear();
+		for (const launch of [...this.retiring.keys()]) {
+			this.retired(launch);
+		}
 		for (const id of [...this.terminals.keys()]) {
 			void this.endSandboxedTerminal(id);
 		}
@@ -1074,6 +1319,7 @@ export class VoltStdioService extends Disposable implements IVoltStdioService {
 			run.stop();
 		}
 		this.runs.clear();
+		this.execTags.clear();
 		this.stderr.clear();
 		if (this.dataFlush) {
 			clearImmediate(this.dataFlush);
@@ -1100,6 +1346,9 @@ class ExecRun {
 	yielded = false;
 	private readonly outputListeners = new Set<() => void>();
 	private readonly doneListeners: (() => void)[] = [];
+	/** What the command's sandbox stopped (see `IVoltExecResult.sandboxDenials`). */
+	readonly denials: ISandboxDenial[] = [];
+	private readonly denialListeners = new Set<() => void>();
 
 	constructor(readonly id: string, readonly command: string, readonly child: ChildProcess, readonly startedAt: number, readonly owner?: string, private readonly sandbox?: ISandboxLaunch) {
 		child.stdout?.setEncoding('utf8');
@@ -1140,6 +1389,40 @@ class ExecRun {
 
 	appendError(text: string): void {
 		this.append(this.stderr, text);
+	}
+
+	get sandboxed(): boolean {
+		return !!this.sandbox;
+	}
+
+	noteDenial(denial: ISandboxDenial): void {
+		if (this.denials.length < MAX_EXEC_DENIALS && !this.denials.some(known => known.kind === denial.kind && known.target === denial.target)) {
+			this.denials.push(denial);
+			for (const listener of [...this.denialListeners]) {
+				listener();
+			}
+		}
+	}
+
+	private denialRead: Promise<void> | undefined;
+
+	/** Reads the OS's refusals of this command since it started, once (they arrive through `noteDenial`). */
+	readDenials(timeoutMs: number): Promise<void> {
+		this.denialRead ??= this.sandbox ? this.sandbox.flushDenials(timeoutMs, this.startedAt).catch(() => undefined) : Promise.resolve();
+		return this.denialRead;
+	}
+
+	/** Resolves at the first denial, or after `ms`. */
+	waitForDenial(ms: number): Promise<void> {
+		return new Promise(resolve => {
+			const done = () => {
+				clearTimeout(timer);
+				this.denialListeners.delete(done);
+				resolve();
+			};
+			const timer = setTimeout(done, ms);
+			this.denialListeners.add(done);
+		});
 	}
 
 	onDone(listener: () => void): void {

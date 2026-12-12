@@ -41,21 +41,23 @@ import { IVoltEvent, IVoltEventEnvelope } from '../common/events.js';
 import { IVoltModelOptions, MODEL_OPTION_REASONING, pickGenerationParams, resolveModelOptions, VOLT_MODEL_OPTIONS_STORAGE_KEY } from '../common/models/modelOptions.js';
 import { modePolicy, VoltMode } from '../common/modes.js';
 import { ORCH_WARM_SUBAGENTS_SETTING } from '../common/orchestration/orchestrator.js';
-import { requestAsksForSubagents, subagentReport, subagentSpareKinds } from '../common/orchestration/agentTasks.js';
+import { namedSubagentCount, requestAsksForSubagents, subagentReport, subagentSpareCount, subagentSpareKinds } from '../common/orchestration/agentTasks.js';
 import { isCatalogModelEnabled, setCatalogModelEnabled } from '../common/models/modelVisibility.js';
 import { displayProviderLabel, IProviderProfile, IProviderProfileDraft, secretKeyForProfile, VOLT_ACTIVE_CATALOG_REF_STORAGE_KEY, VOLT_CATALOG_REVISION, VOLT_CATALOG_REVISION_STORAGE_KEY, VOLT_CATALOG_STORAGE_KEY, VOLT_DEFAULT_HEALTH_INTERVAL, VOLT_DISABLED_MODELS_STORAGE_KEY, VOLT_ENABLED_MODELS_STORAGE_KEY, VOLT_HEALTH_INTERVAL_STORAGE_KEY, VOLT_MODE_PROFILES_STORAGE_KEY, VOLT_PROFILES_STORAGE_KEY, VOLT_SANDBOX_STORAGE_KEY, VOLT_SEED_VERSION_STORAGE_KEY, VOLT_TASK_MODELS_STORAGE_KEY } from '../common/profiles.js';
 import { IAgentDetectResult, IAgentMessage, IAgentProvider, IAgentSandboxStart, IAgentSessionHandle, IAgentStartRequest, IDetectResult, IModelImage, IModelInfo, IModelMessage, IModelProvider, IModelRequest, IVoltCatalogItem, IVoltProviderStatus, subagentProfile, VoltProviderState, VoltSubagentProfile } from '../common/providers.js';
 import { DEFAULT_SANDBOX_SETTINGS, IVoltSandboxSettings, newChatSandboxDefaults, normalizeSandboxSettings, sandboxLaunchKey, sandboxWorkspaceRoots } from '../../../../platform/voltSandbox/common/sandboxPolicy.js';
 import { isSandboxUnavailableError, sandboxRefusedMessage } from '../common/access/sandboxRefusal.js';
 import { cheapestReasoningLevel, resolveTabModel } from '../common/models/modelAccess.js';
-import { IAgentRuntimeService, IVoltAgentBackgroundTask, IVoltCompactionPlan, IVoltMcpApprovalRequest, IVoltMcpServerStatus, IVoltSeedMessage, IVoltSeedOptions, IVoltTaskModels } from '../common/runtime.js';
+import { IAgentPrewarmOptions, IAgentRuntimeService, IVoltAgentBackgroundTask, IVoltCompactionPlan, IVoltGenerateTextOptions, IVoltMcpApprovalRequest, IVoltMcpServerStatus, IVoltSeedMessage, IVoltSeedOptions, IVoltTaskModels } from '../common/runtime.js';
 import { countUserTurns, IVoltImageAttachment, IVoltSendRequest, IVoltSession } from '../common/session.js';
 import { Schemas } from '../../../../base/common/network.js';
 import { IVoltStdioService, runGitThrough, VoltExecReason } from '../../../../platform/voltStdio/common/voltStdio.js';
 import { chatExec, IChatExec, voltExec } from '../common/execContext.js';
 import { IVoltCodeIndexService } from '../../../../platform/voltCodeIndex/common/voltCodeIndex.js';
-import { codeIndexEnabled, INSTANT_GREP_TOOL_NAME, isVoltWorktreePath, lspAllowedFor, readCodeIndexOptions, readFffSettings, readRtkExclusions, retrievalEnabled, rtkEnabled } from '../common/codeIntelligence.js';
+import { codeIndexEnabled, editCheckPhase, INSTANT_GREP_TOOL_NAME, lspPolicy, readCodeIndexOptions, readFffSettings, readRtkExclusions, retrievalEnabled, rtkEnabled } from '../common/codeIntelligence.js';
 import { ContextRetriever, IRetrievedContext, parsePorcelainZ } from './search/contextRetriever.js';
+import { gitTrackedFileCount } from './search/projectSize.js';
+import { retrievalAddsToMessage } from '../common/search/contextRetrieval.js';
 import { ISearchIndex, VoltSearch } from './search/voltSearch.js';
 import { IAgentWorktreeSetupService } from '../common/git/worktreeSetupPlan.js';
 import { agentCompactionPrompt, compactedHistory, compactInstructions, isCompactCommand } from '../common/compaction.js';
@@ -72,7 +74,7 @@ import { AcpAgentProvider, IAcpBackgroundTask, IAcpFileWrite, IAcpSupervisionOpt
 import { AcpLoopDetector } from '../common/harness/acpLoopDetector.js';
 import { LOOP_NOTICE_TITLE } from '../common/harness/supervisor.js';
 import { DeepseekDirective, IDeepseekStep, IDeepseekStreamOptions, PROMPT_CACHE_KEEPALIVE_SETTING, runDeepseekLoop, watchedStream } from '../common/deepseek/loop.js';
-import { EditBaselineTracker } from './editBaselines.js';
+import { EditBaselineTracker, uriInsideRoot } from './editBaselines.js';
 import './host/hostToolService.js';
 import './memory/voltMemoryService.js';
 import { clearClaudeModelCache } from './agents/claudeCatalog.js';
@@ -82,7 +84,8 @@ import { loadProjectCheckFiles, loadWorkspaceRunPlan } from './host/workspaceRun
 import { classifyIntent, IIntent, mergeGrantedGroups } from '../common/harness/intent.js';
 import { buildAcpLead, IContextPackInput, IEnvironmentFacts } from '../common/harness/contextPack.js';
 import { formatPrimerFiles, IPreflightPlan, IPrimerEntry, preflightPlan, PRIMER_SKIP_DIRS, primerCandidate, rankPrimerFiles, selectPrimerFiles } from '../common/harness/preflight.js';
-import { formatWorkspaceContext, IWorkspaceSnapshot, WORKSPACE_SNAPSHOT_COMMAND_ID, workspaceContextKey } from '../common/harness/workspaceContext.js';
+import { IWorkspaceSnapshot, WORKSPACE_SNAPSHOT_COMMAND_ID, workspaceContextKey, workspaceLeadText } from '../common/harness/workspaceContext.js';
+import { misroutedProjects, routeNote } from '../common/orchestration/agentFleet.js';
 import { INativeLoopMessage } from '../common/harness/nativeLoop.js';
 import { nativeToModelMessages } from '../common/harness/providerMessages.js';
 import { PathLocks, runToolBatch } from '../common/harness/toolRuntime.js';
@@ -100,7 +103,7 @@ import { applyCompaction, clearOldToolResults, COMPACTION_SYSTEM, compactionBoun
 import { chooseEffort, EffortLevel, higherEffort } from '../common/deepseek/effort.js';
 import { IToolDocuments, runtimeToolDocuments } from './tools/fileTools.js';
 import { ISubagentRequest, NATIVE_ASK_QUESTION_TOOL_NAME } from './tools/metaTools.js';
-import { createRuntimeCodeIntel, IRuntimeCodeIntel } from './host/codeIntelHost.js';
+import { createRuntimeCodeIntel, DIAGNOSED_EXTENSIONS, IRuntimeCodeIntel } from './host/codeIntelHost.js';
 import { IMcpChat, McpHost } from './host/mcpHost.js';
 import { SANDBOX_SUPERVISOR_SETTING } from '../../../../platform/voltSandbox/common/sandboxWorkloads.js';
 import { isMcpTrustAttestedByApproval, IVoltMcpApprovalRecord, VoltMcpApprovalStore } from '../common/harness/mcpApprovals.js';
@@ -127,9 +130,10 @@ import { IProofReview, IReceiptLine, IRunReceipt, isReceiptWorthShowing, NO_CODE
 import { PROOF_REVIEW_SYSTEM, parseProofReview, proofReviewRequest, reviewDiff } from '../common/harness/proofReview.js';
 import { decideContinuation, detectProjectChecks, ICheckReport, IProjectChecks, isSameCommand, ITodoEntry, mayMutateWorkspace, parseCheckOutput, regressionVerdict } from '../common/harness/verification.js';
 import { AgentPool, ISpareRequest } from './agentPool.js';
+import { IWorktreeSpare, WorktreeSpares } from '../common/orchestration/worktreeSpares.js';
 import { RunTraceJournal } from './history/runTraceJournal.js';
 import { ProofCaseJournal } from './history/proofCases.js';
-import { isAcpTurnRestartable } from '../common/harness/sessionRetry.js';
+import { isAcpTurnRestartable, restartedTurnText } from '../common/harness/sessionRetry.js';
 import { TaskLifecycle } from '../common/harness/lifecycle.js';
 import { IToolCall, IToolContext, IToolResult, IVoltTool, toolSchemas } from '../common/tools/tool.js';
 import { deepseekKnobs, resolveApproval } from '../common/deepseek/approval.js';
@@ -160,6 +164,14 @@ const INDEX_STATUS_WAIT_MS = 250;
 const INDEX_STATUS_TTL_MS = 60_000;
 /** The files a message names (see retrieveContext). CLI agents search for themselves; this is a head start. */
 const AGENT_RETRIEVAL_DEADLINE_MS = 50;
+/**
+ * A project git tracks fewer files in is searched for a send's context with ripgrep, without the code index:
+ * ripgrep answers it inside the deadline, and the index process (35-55 MB, then held 20 minutes) is not started
+ * for it (ADEMark A7/A10, round 7). An agent's own index searches (instant_grep, find_symbol) still use the index.
+ */
+const RETRIEVAL_WITHOUT_INDEX_FILES = 1_000;
+/** A folder's tracked-file count is read again after this long. */
+const PROJECT_SIZE_TTL_MS = 5 * 60_000;
 /** The first turn's primer: the project's likely files, and the app in the chat's browser. */
 const PRIMER_WAIT_MS = 600;
 /** What the user has open beside the chat (see workspaceLead). */
@@ -176,11 +188,20 @@ const TAB_PREDICTION_SESSION_ID = 'volt-tab-prediction';
 /** Bumped whenever the built-in profile list changes so existing installs pick it up. */
 const CLI_SEED_VERSION = 5;
 
-/** Idle chat agents kept warm per window, most recently used first. */
+/** Idle chat agents kept warm per window, most recently used first (agents that cannot resume, see IDLE_AGENT_GRACE_MS). */
 const MAX_IDLE_AGENTS = 3;
 /** An idle chat agent older than this is stopped even within the cap. */
 const IDLE_AGENT_TTL_MS = 15 * 60_000;
 const IDLE_AGENT_CHECK_MS = 60_000;
+/**
+ * An idle agent that can resume its session later (Claude Code, Codex: ACP `session/resume`) and is
+ * has no background work stops this long after its last turn or prewarm, the chat in use's too. Its
+ * process (the ACP adapter and the CLI, a few hundred MB and some CPU at rest) comes back with the
+ * conversation intact when the chat is opened, pointed at, focused, typed in or sent to (see
+ * `releasedAgent`), so a follow-up's first word does not wait for it: the chat in use kept its agent
+ * 15 minutes and every other chat 30 s, which filled ADEMark's A10 window (round 7).
+ */
+const IDLE_AGENT_GRACE_MS = 20_000;
 /** Appended to a native fast-lane request: a small change is edited, checked and answered without a test run or browser. */
 const FAST_LANE_NOTE = '[Volt] Small, well-scoped change: make the edit, check the files you changed for errors, and answer in a line or two. No test runs, builds, servers or browser unless the user asked for them.';
 /** The second opinion's wait: past it the run finishes with its items claimed, not reviewed. */
@@ -195,11 +216,21 @@ const NATIVE_IDLE_TTL_MS = 15 * 60_000;
 const MAX_SPARE_AGENTS = 2;
 const SPARE_AGENT_TTL_MS = 10 * 60_000;
 /**
+ * The spare started when a run ends (the next new chat should not pay a cold start either) lives
+ * this long. A new chat warms its own agent when it opens (300 ms after the open, at once on a
+ * click), about a second before anyone can send, so this spare only helps a new chat started
+ * right after the reply; one that lived 10 minutes was an adapter and a CLI (about 170 MB) at
+ * rest after every chat.
+ */
+const SPARE_AFTER_RUN_TTL_MS = 20_000;
+/**
  * Subagent spares started when a chat is about to call delegate_task (see prewarmSubagents), on
  * top of MAX_SPARE_AGENTS. Three Claude subagents starting together cold took 8-21 s before their
  * first request (harness bench, 2026-11-12), all of it on the run's critical path.
  */
 const SUBAGENT_SPARES = 3;
+/** At most this many, when the request names more parts or agents (see subagentSpareCount). */
+const MAX_SUBAGENT_SPARES = 4;
 /** Unused subagent spares stop sooner: they were started for one delegate_task call. */
 const SUBAGENT_SPARE_TTL_MS = 90_000;
 /** Claude Code's name for Volt's delegate_task (`mcp__<server>__delegate_task`), or the bare name. */
@@ -216,6 +247,14 @@ const STARTUP_DETECT_DELAY_MS = 60_000;
 /** CLI detections (`--version`, auth status for every CLI) this fresh are not repeated by a health tick or a relaunch. */
 const DETECT_TTL_MS = 30 * 60_000;
 const VOLT_DETECTIONS_STORAGE_KEY = 'volt.runtime.detections';
+/**
+ * The agent session of every chat whose turn is running, kept while it runs. When the agent server
+ * dies under a turn (a crash, a kill, a restart while agents work), the session's transcript is on
+ * disk with every step the turn took; the restarted server has forgotten which session that was,
+ * and the turn's continuation started a new one that knew none of them. See `parseRunningAgents`.
+ */
+export const VOLT_RUNNING_AGENTS_STORAGE_KEY = 'volt.runtime.runningAgents';
+const MAX_RUNNING_AGENTS = 100;
 /** Project checks Volt runs itself (the regression gate) are stopped after this. */
 const CHECK_TIMEOUT_MS = 120_000;
 /** A baseline slower than this is not started again for that folder; the gate needs a fast suite. */
@@ -237,6 +276,69 @@ const ACP_SUPERVISION: IAcpSupervisionOptions = {
 };
 /** Paths whose changes do not invalidate a cached check result. */
 const CHECK_NOISE = /\/(?:node_modules|\.git|coverage|\.nyc_output|dist|build|out|target|__pycache__|\.pytest_cache|\.next|\.turbo|\.cache)(?:\/|$)/;
+
+/**
+ * The session to resume for a start of this provider, model and folder, from the chat's stopped agent,
+ * with the sandbox config overlay that holds its transcript (a pooled spare's, when the chat's agent began as one).
+ */
+export function resumeFields(released: { readonly providerId: string; readonly ref: string; readonly cwd: string | undefined; readonly providerSessionId: string; readonly stateKey?: string } | undefined, providerId: string, ref: string, cwd: string | undefined): Pick<IAgentStartRequest, 'resumeSessionId' | 'resumeStateKey'> {
+	if (!released || released.providerId !== providerId || released.ref !== ref || released.cwd !== cwd) {
+		return {};
+	}
+	return { resumeSessionId: released.providerSessionId, ...(released.stateKey ? { resumeStateKey: released.stateKey } : {}) };
+}
+
+/**
+ * The session a turn's restart continues after its agent died mid-turn: the dead agent's own, when
+ * the turn had worked and the agent can resume (it has then seen every message of the chat, this
+ * turn's prompt included). Undefined: the restart starts a new session.
+ */
+export function restartResume(handle: IAgentSessionHandle | undefined, provider: Pick<IAgentProvider, 'id' | 'canResume'> | undefined, ref: string | undefined, cwd: string | undefined, worked: boolean, messages: number): { readonly providerId: string; readonly ref: string; readonly cwd: string | undefined; readonly providerSessionId: string; readonly stateKey?: string; readonly synced: number } | undefined {
+	if (!worked || !handle?.providerSessionId || !provider || !ref || !provider.canResume?.(handle, true)) {
+		return undefined;
+	}
+	return { providerId: provider.id, ref, cwd, providerSessionId: handle.providerSessionId, ...(handle.stateKey ? { stateKey: handle.stateKey } : {}), synced: messages };
+}
+
+/** A chat's agent session as `releasedAgent` remembers it. */
+export interface IResumableAgent {
+	readonly providerId: string;
+	readonly ref: string;
+	readonly cwd: string | undefined;
+	readonly providerSessionId: string;
+	readonly stateKey?: string;
+	readonly synced: number;
+}
+
+/** The stored record of running turns' agent sessions, by chat: entries that do not have the shape are dropped, the newest `MAX_RUNNING_AGENTS` kept. */
+export function parseRunningAgents(raw: string | undefined): Map<string, IResumableAgent> {
+	const out = new Map<string, IResumableAgent>();
+	let parsed: unknown;
+	try {
+		parsed = raw ? JSON.parse(raw) : undefined;
+	} catch {
+		return out;
+	}
+	if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+		return out;
+	}
+	for (const [chat, value] of Object.entries(parsed as Record<string, unknown>)) {
+		const entry = value as Partial<IResumableAgent> | null;
+		if (entry && typeof entry.providerId === 'string' && typeof entry.ref === 'string' && typeof entry.providerSessionId === 'string' && entry.providerSessionId
+			&& typeof entry.synced === 'number' && entry.synced >= 0 && (entry.cwd === undefined || typeof entry.cwd === 'string') && (entry.stateKey === undefined || typeof entry.stateKey === 'string')) {
+			out.set(chat, { providerId: entry.providerId, ref: entry.ref, cwd: entry.cwd, providerSessionId: entry.providerSessionId, ...(entry.stateKey ? { stateKey: entry.stateKey } : {}), synced: Math.floor(entry.synced) });
+		}
+	}
+	while (out.size > MAX_RUNNING_AGENTS) {
+		out.delete(out.keys().next().value!);
+	}
+	return out;
+}
+
+/** How many of the chat's messages a newly bound agent has seen: those its resumed session saw, else none. */
+export function resumedSynced(released: { readonly providerSessionId: string; readonly synced: number } | undefined, handle: IAgentSessionHandle): number {
+	return released && handle.resumed && handle.providerSessionId === released.providerSessionId ? released.synced : 0;
+}
 
 function isRunActive(session: ISessionState): boolean {
 	const status = session.activeRun?.status;
@@ -363,6 +465,12 @@ interface ISessionState extends IVoltSession {
 	agentSandboxKey?: string;
 	/** Last time the live agent started or finished a run; idle agents are let go oldest first. */
 	agentUsedAt?: number;
+	/**
+	 * The agent session the chat had before Volt stopped its idle process: the next start for the
+	 * same model and folder continues it (`IAgentStartRequest.resumeSessionId`), having seen `synced`
+	 * of the chat's messages, instead of a new session briefed with a recap.
+	 */
+	releasedAgent?: { readonly providerId: string; readonly ref: string; readonly cwd: string | undefined; readonly providerSessionId: string; readonly stateKey?: string; readonly synced: number };
 	/** Last time a native run ended (or its transcript was read back); idle transcripts go to disk oldest first. */
 	nativeUsedAt?: number;
 	/** One notice after a checkout is created or restored. */
@@ -385,6 +493,8 @@ interface ISessionState extends IVoltSession {
 	continuedFrom?: IVoltSeedOptions['continuedFrom'];
 	/** What the agent last heard about the window around the chat (see workspaceLead). */
 	workspaceSent?: { readonly handle: IAgentSessionHandle; readonly key: string };
+	/** The lead's standing notes this agent session has heard (see buildAcpLead); forgotten when it compacts. */
+	leadHeard?: { readonly handle: IAgentSessionHandle; readonly ids: Set<string> };
 }
 
 /** Native-model conversation state that outlives a single run. */
@@ -527,8 +637,6 @@ const REPLAY_TIMEOUT_MS = 20_000;
 const INTERRUPTED_BY_RESTART = 'Volt restarted while this call was running, so it was cut off before it returned. It may have taken effect in part or in full: check its effect first (read the file, git status, list the output), then run it again only if it is still needed.';
 const NOT_STARTED_BEFORE_RESTART = 'Volt restarted before this call started, so it did not run. Make it again if it is still needed.';
 
-/** Languages whose editor services report diagnostics worth waiting for. */
-const DIAGNOSED_EXTENSIONS = /\.(?:[cm]?[jt]sx?|py|go|rs|java|kt|kts|cs|c|cc|cpp|h|hpp|php|rb|swift|dart|vue|svelte|css|scss|less|json)$/i;
 const SUBAGENT_TOOLS = ['read_file', 'list_dir', 'grep', 'glob', 'diagnostics', 'code_nav', 'git_status', 'git_diff', 'git_log', 'git_show', 'skill', 'state_read'];
 /** Claude Code tool names in a subagent's `tools:` list, as Volt's tools. */
 const SUBAGENT_TOOL_ALIASES: Record<string, readonly string[]> = {
@@ -570,6 +678,18 @@ const MAX_PARKED_PER_CHAT = 2;
 
 /** v2: the default for new chats is on (macOS, Linux); an `off` saved before it was the old default, not a choice. */
 const SANDBOX_DEFAULTS_VERSION = 2;
+
+/** What a spare for a chat's subagents starts with (`subagentSpareSetup`). */
+interface ISubagentSpareSetup {
+	readonly provider: IAgentProvider;
+	readonly profile: IProviderProfile;
+	readonly item: IVoltCatalogItem;
+	readonly options: IVoltModelOptions | undefined;
+	readonly settings: IVoltSandboxSettings;
+	readonly cwd: string | undefined;
+	readonly sandbox: IAgentSandboxStart | undefined;
+	readonly request: string | undefined;
+}
 
 export class AgentRuntimeService extends Disposable implements IAgentRuntimeService {
 
@@ -634,6 +754,8 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 	/** Every search Volt runs: the agent's tools and the context retriever (index, FFF, ripgrep). */
 	private readonly search: VoltSearch;
 	private readonly retriever: ContextRetriever;
+	/** Whether a folder is small enough for a send's context search without the index (see RETRIEVAL_WITHOUT_INDEX_FILES). */
+	private readonly smallProjects = new Map<string, { readonly at: number; readonly value: Promise<boolean> }>();
 	/** `git status` per root, briefly cached: the retriever ranks changed files up. */
 	private readonly workingTreeChangesByRoot = new Map<string, { readonly at: number; readonly value: Promise<ReadonlySet<string>> }>();
 	/** Whether a folder is a large indexed project, last answer (see largeIndexedProject); and the reads in flight. */
@@ -679,6 +801,10 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 	private readonly toolSearches = new Set<string>();
 	/** When each chat last warmed spares for its subagents (prewarmSubagents). */
 	private readonly subagentsWarmedAt = new Map<string, number>();
+	/** Worktrees made ahead, with a warm agent in each, for the worktree subagents a chat is about to start. */
+	private readonly worktreeSpares: WorktreeSpares;
+	/** Per chat, the worktree tasks its current run started (warmWorktreeSpares). */
+	private readonly worktreeTasksSeen = new Map<string, { readonly runId: string; readonly started: number }>();
 
 	private readonly _onDidChangeCatalog = this._register(new Emitter<void>());
 	readonly onDidChangeCatalog: Event<void> = this._onDidChangeCatalog.event;
@@ -732,8 +858,8 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 	) {
 		super();
 		this.codeIntel = this._register(createRuntimeCodeIntel(markerService, textModelService, languageFeaturesService, fileService));
-		// Volt's worktree checkouts get language servers only when opted in (Settings > Code Intelligence); projects always do.
-		this.codeIntel.setLspPolicy(uri => lspAllowedFor(this.configurationService, !this.workspace.isInsideWorkspace(uri) && isVoltWorktreePath(uri.fsPath)));
+		// A chat's worktree's language servers are opt-in (Settings > Code Intelligence); a project the user opened is not a worktree.
+		this.codeIntel.setLspPolicy(lspPolicy(this.configurationService, uri => this.workspace.isInsideWorkspace(uri)));
 		this.searchIndex = {
 			service: codeIndexService,
 			enabled: () => codeIndexEnabled(this.configurationService),
@@ -741,7 +867,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			fff: () => readFffSettings(this.configurationService),
 		};
 		this.search = this._register(new VoltSearch(searchService, this.searchIndex, fileService.onDidFilesChange));
-		this.retriever = new ContextRetriever(this.search, fileService);
+		this.retriever = new ContextRetriever(this.search, fileService, this._register(new VoltSearch(searchService, undefined, fileService.onDidFilesChange)));
 		this.mcpHost = this._register(new McpHost(fileService, stdio, requestService, logService, {
 			approvals: new VoltMcpApprovalStore(joinPath(environmentService.userRoamingDataHome, 'voltMcpApprovals.json'), fileService, logService),
 			trusted: root => this.mcpFolderTrusted(root),
@@ -755,11 +881,23 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		this.appState = new AgentAppStateStore(joinPath(environmentService.userRoamingDataHome, 'voltState'), fileService, logService);
 		this.agentPool = this._register(new AgentPool({
 			maxSpares: MAX_SPARE_AGENTS,
-			maxBurst: SUBAGENT_SPARES,
+			maxBurst: MAX_SUBAGENT_SPARES,
 			ttlMs: SPARE_AGENT_TTL_MS,
 			newAlias: () => `volt-pool-${generateUuid()}`,
 			onError: err => this.logService.trace('[volt] spare agent failed', err),
 		}));
+		this.worktreeSpares = new WorktreeSpares({
+			create: repoRoot => this.worktrees.create(repoRoot),
+			head: async repoRoot => {
+				const result = await this.worktrees.git(repoRoot, ['rev-parse', 'HEAD']);
+				return result.exitCode === 0 ? result.stdout.trim() || undefined : undefined;
+			},
+			moveTo: async (spare, commit) => (await this.worktrees.git(spare.path, ['reset', '--hard', '-q', commit])).exitCode === 0,
+			remove: async (repoRoot, spare) => {
+				await this.worktrees.remove(repoRoot, spare.path, spare.branch, { deleteBranch: true, force: true, ownsBranch: true });
+			},
+		}, SUBAGENT_SPARE_TTL_MS, err => this.logService.trace('[volt] worktree spare failed', err));
+		this._register({ dispose: () => this.worktreeSpares.clear() });
 		this.editBaselines = new EditBaselineTracker(fileService, (sessionId, path) => this.editableUri(sessionId, path));
 		this.registerProviders();
 		this.hostTools.setApprover({
@@ -825,6 +963,17 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 
 	/** Each chat keeps its agent process warm for follow-ups; this keeps that from growing without bound. */
 	private readonly agentReaper = this._register(new RunOnceScheduler(() => this.releaseIdleAgents(), IDLE_AGENT_CHECK_MS));
+	private agentReaperDue = 0;
+
+	/** Runs the reaper within `delay`; an earlier check already scheduled is kept (finishing runs never postpone it). */
+	private scheduleReaper(delay = IDLE_AGENT_CHECK_MS): void {
+		const due = Date.now() + delay;
+		if (this.agentReaper.isScheduled() && this.agentReaperDue <= due) {
+			return;
+		}
+		this.agentReaperDue = due;
+		this.agentReaper.schedule(delay);
+	}
 
 	private releaseIdleAgents(): void {
 		const now = Date.now();
@@ -841,7 +990,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			this.releaseNative(session);
 		}
 		if (warmKept) {
-			this.agentReaper.schedule();
+			this.scheduleReaper();
 		}
 		// Sessions parked by a model switch: kept while fresh, at most MAX_IDLE_AGENTS over all chats.
 		const parked = [...this.sessions.values()].flatMap(session => (session.parkedAgents ?? []).map(agent => ({ session, agent })))
@@ -855,15 +1004,28 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			.filter(session => session.agentHandle && !isRunActive(session))
 			.sort((a, b) => (b.agentUsedAt ?? 0) - (a.agentUsedAt ?? 0));
 		let kept = 0;
-		for (const session of idle) {
-			if (kept < MAX_IDLE_AGENTS && now - (session.agentUsedAt ?? 0) < IDLE_AGENT_TTL_MS) {
-				kept++;
-				continue;
+		let next = Infinity;
+		idle.forEach(session => {
+			const age = now - (session.agentUsedAt ?? 0);
+			const provider = session.agentProviderId ? this.agentProviders.get(session.agentProviderId) : undefined;
+			if (session.agentHandle && provider?.canResume?.(session.agentHandle)) {
+				// It comes back intact (the chat in use's on the first sign of a message): stop it after a short grace.
+				if (age >= IDLE_AGENT_GRACE_MS) {
+					this.releaseAgent(session, true);
+				} else {
+					next = Math.min(next, IDLE_AGENT_GRACE_MS - age);
+				}
+				return;
 			}
-			this.releaseAgent(session);
-		}
-		if (kept) {
-			this.agentReaper.schedule();
+			if (kept < MAX_IDLE_AGENTS && age < IDLE_AGENT_TTL_MS) {
+				kept++;
+				next = Math.min(next, IDLE_AGENT_TTL_MS - age);
+				return;
+			}
+			this.releaseAgent(session, true);
+		});
+		if (next !== Infinity) {
+			this.scheduleReaper(Math.min(IDLE_AGENT_CHECK_MS, Math.max(1_000, next + 100)));
 		}
 	}
 
@@ -902,7 +1064,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		this.releaseParked(session, agent => agent.ref === parked.ref && agent.cwd === parked.cwd);
 		session.parkedAgents = [parked, ...session.parkedAgents ?? []];
 		this.releaseParked(session, agent => session.parkedAgents!.indexOf(agent) >= MAX_PARKED_PER_CHAT);
-		this.agentReaper.schedule();
+		this.scheduleReaper();
 	}
 
 	/** A parked session of exactly this model, folder and sandbox that is still alive, taken out of the parking. */
@@ -920,10 +1082,17 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		return parked;
 	}
 
-	/** Stops a chat's idle agent. Its next prompt starts a new one and recaps the conversation. */
-	private releaseAgent(session: ISessionState): void {
+	/**
+	 * Stops a chat's idle agent. With `resumable`, an agent that can continue its session later is
+	 * remembered: the chat's next start resumes it (see `releasedAgent`). Otherwise the next prompt
+	 * starts a new one and recaps the conversation.
+	 */
+	private releaseAgent(session: ISessionState, resumable = false): void {
 		const handle = session.agentHandle;
 		const provider = session.agentProviderId ? this.agentProviders.get(session.agentProviderId) : undefined;
+		session.releasedAgent = resumable && handle?.providerSessionId && provider && session.agentRef && provider.canResume?.(handle)
+			? { providerId: provider.id, ref: session.agentRef, cwd: session.agentCwd, providerSessionId: handle.providerSessionId, ...(handle.stateKey ? { stateKey: handle.stateKey } : {}), synced: session.agentSynced ?? 0 }
+			: undefined;
 		session.agentHandle = undefined;
 		session.agentProviderId = undefined;
 		session.agentRef = undefined;
@@ -946,6 +1115,11 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 				messages: [],
 				seq: 0,
 			};
+			// Its turn was running when the agent server last stopped: the next start continues that agent session.
+			const left = this.runningAgentRecords().get(key);
+			if (left) {
+				(session as ISessionState).releasedAgent = left;
+			}
 			this.sessions.set(key, session);
 		}
 		return session;
@@ -1347,18 +1521,22 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 	 * print mode. For a sandboxed chat (`sessionId`) the CLI runs in that chat's sandbox: the prompt
 	 * holds the chat's text, and the CLI reads state the chat's agent could have written.
 	 */
-	private async generateWith(item: IVoltCatalogItem | undefined, pinned: boolean, prompt: string, timeoutMs: number, maxChars: number, sessionId?: string): Promise<string | undefined> {
+	private async generateWith(item: IVoltCatalogItem | undefined, pinned: boolean, prompt: string, timeoutMs: number, maxChars: number, sessionId?: string, systemPrompt?: string): Promise<string | undefined> {
 		const profile = item ? this.profiles.find(p => p.id === item.profileId) : undefined;
 		if (item?.kind === 'model' && profile) {
-			return this.generateTitleWithModel(item, profile, prompt, pinned, timeoutMs, Math.max(400, Math.ceil(maxChars / 2)));
+			return this.generateTitleWithModel(item, profile, prompt, pinned, timeoutMs, Math.max(400, Math.ceil(maxChars / 2)), systemPrompt);
 		}
 		if (!profile) {
 			return undefined;
 		}
 		const definition = cliAgentDefinition(profile.providerId);
 		const command = profile.command && definition?.commands.includes(profile.command) ? profile.command : undefined;
+		if (item && systemPrompt && !titleCommandFor(profile.providerId, command, prompt)) {
+			// No print mode (Grok, OpenCode and the like): one text-only session of the agent writes it.
+			return this.generateWithAgentSession(item, profile, prompt, systemPrompt, timeoutMs);
+		}
 		const run = async (model: string | undefined) => {
-			const argv = titleCommandFor(profile.providerId, command, prompt, model);
+			const argv = titleCommandFor(profile.providerId, command, prompt, model, systemPrompt);
 			if (!argv) {
 				return undefined;
 			}
@@ -1380,22 +1558,72 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		return text === undefined && !pinned && chatModel ? run(chatModel) : text;
 	}
 
-	async generateText(prompt: string, options?: { readonly sessionId?: string; readonly timeoutMs?: number; readonly slot?: 'title' | 'git' }): Promise<string | undefined> {
+	async generateText(prompt: string, options?: IVoltGenerateTextOptions): Promise<string | undefined> {
 		const git = options?.slot === 'git' && this.taskModels.git ? this.catalog.find(item => item.ref === this.taskModels.git && item.enabled) : undefined;
 		const pinned = git ?? (this.taskModels.title ? this.catalog.find(item => item.ref === this.taskModels.title && item.enabled) : undefined);
 		const chatRef = options?.sessionId ? this.sessions.get(options.sessionId)?.providerRef : undefined;
-		const item = pinned
+		const asked = options?.ref ? this.catalog.find(candidate => candidate.ref === options.ref && candidate.enabled) : undefined;
+		if (options?.ref && !asked) {
+			return undefined;
+		}
+		const item = asked
+			?? pinned
 			?? (chatRef ? this.catalog.find(candidate => candidate.ref === chatRef && candidate.enabled) : undefined)
 			?? this.catalog.find(candidate => candidate.enabled);
 		try {
-			return await this.generateWith(item, !!pinned, prompt, options?.timeoutMs ?? GENERATED_TEXT_TIMEOUT_MS, 20_000, options?.sessionId);
+			// A model asked for by name runs as picked, like a pinned one.
+			return await this.generateWith(item, !!(asked ?? pinned), prompt, options?.timeoutMs ?? GENERATED_TEXT_TIMEOUT_MS, 20_000, options?.sessionId, options?.systemPrompt);
 		} catch (err) {
 			this.logService.trace('[volt runtime] text generation failed', err);
 			return undefined;
 		}
 	}
 
-	private async generateTitleWithModel(item: IVoltCatalogItem, profile: IProviderProfile, prompt: string, pinned: boolean, timeoutMs = TITLE_TIMEOUT_MS, maxOutputTokens = 400): Promise<string | undefined> {
+	/**
+	 * One answer from a text-only session of an agent: started for this prompt, read-only where the
+	 * agent keeps its tools, and stopped once it answered. Undefined when it failed or ran out of time.
+	 */
+	private async generateWithAgentSession(item: IVoltCatalogItem, profile: IProviderProfile, prompt: string, systemPrompt: string, timeoutMs: number): Promise<string | undefined> {
+		const provider = this.agentProviders.get(profile.providerId);
+		if (!provider) {
+			return undefined;
+		}
+		const ownPrompt = provider.takesSystemPrompt?.() === true;
+		const reasoning = cheapestReasoningLevel(item);
+		const source = new CancellationTokenSource();
+		const timer = setTimeout(() => source.cancel(), timeoutMs);
+		let handle: IAgentSessionHandle | undefined;
+		let text = '';
+		try {
+			handle = await provider.start({
+				mode: 'ask',
+				profile,
+				cwd: ownPrompt && !isWindows ? '/tmp' : this.workspace.getWorkspace().folders[0]?.uri.fsPath,
+				modelId: item.id === profile.providerId ? undefined : item.id,
+				options: reasoning ? { [MODEL_OPTION_REASONING]: reasoning } : {},
+				textOnly: { systemPrompt },
+			});
+			if (!ownPrompt) {
+				await provider.applyAccessPolicy?.(handle, compilePolicy({ overlay: modeOverlay('ask') }));
+			}
+			for await (const event of provider.send(handle, { text: ownPrompt ? prompt : `${systemPrompt}\n\n${prompt}`, mode: 'ask' }, profile, source.token)) {
+				if (event.type === 'text.delta' && event.delta) {
+					text += event.delta;
+				} else if (event.type === 'error') {
+					return undefined;
+				}
+			}
+			return source.token.isCancellationRequested ? undefined : text;
+		} finally {
+			clearTimeout(timer);
+			source.dispose();
+			if (handle) {
+				void provider.dispose(handle).catch(() => undefined);
+			}
+		}
+	}
+
+	private async generateTitleWithModel(item: IVoltCatalogItem, profile: IProviderProfile, prompt: string, pinned: boolean, timeoutMs = TITLE_TIMEOUT_MS, maxOutputTokens = 400, systemPrompt?: string): Promise<string | undefined> {
 		const provider = this.modelProviders.get(profile.providerId);
 		if (!provider) {
 			return undefined;
@@ -1410,7 +1638,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		const timer = setTimeout(() => source.cancel(), timeoutMs);
 		let text = '';
 		try {
-			for await (const event of provider.stream({ modelId: item.id, profile, apiKey, options, messages: [{ role: 'user', content: prompt }], maxOutputTokens }, source.token)) {
+			for await (const event of provider.stream({ modelId: item.id, profile, apiKey, options, messages: [...(systemPrompt ? [{ role: 'system' as const, content: systemPrompt }] : []), { role: 'user', content: prompt }], maxOutputTokens }, source.token)) {
 				if (event.type === 'text.delta' && event.delta) {
 					text += event.delta;
 				} else if (event.type === 'error') {
@@ -1430,7 +1658,19 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 	 * bound to this chat until a send adopts it. For a native model it fills the caches a send
 	 * reads before its request instead (see prewarmNative).
 	 */
-	prewarmAgent(sessionId: string, providerRef: string | undefined, mode: VoltMode): void {
+	prewarmAgent(sessionId: string, providerRef: string | undefined, mode: VoltMode, options?: IAgentPrewarmOptions): void {
+		if (options?.keepOnly) {
+			// The user is in the chat (reading its reply): its live agent's idle stop counts from now. Starts nothing.
+			const kept = this.sessions.get(sessionId) as ISessionState | undefined;
+			if (kept?.agentHandle && !isRunActive(kept)) {
+				const provider = kept.agentProviderId ? this.agentProviders.get(kept.agentProviderId) : undefined;
+				if (provider?.isLive?.(kept.agentHandle) ?? true) {
+					kept.agentUsedAt = Date.now();
+				}
+			}
+			return;
+		}
+		const ttlMs = options?.ttlMs;
 		const session = this.getOrCreateSession(sessionId) as ISessionState;
 		if (session.run && !session.run.ended) {
 			return;
@@ -1448,6 +1688,10 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		}
 		const cwd = this.executionRoot(session)?.fsPath;
 		if (session.agentHandle && session.agentRef === item.ref && session.agentCwd === cwd && session.agentSandboxKey === this.sandboxKey(session.sessionId) && (provider.isLive?.(session.agentHandle) ?? true)) {
+			// The chat is in use: its agent is the one kept warm (see releaseIdleAgents).
+			if (!isRunActive(session)) {
+				session.agentUsedAt = Date.now();
+			}
 			return;
 		}
 		// A new agent's first prompt says whether the project is indexed and carries the memory notes:
@@ -1456,27 +1700,29 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		void this.memory.context().catch(() => undefined);
 		const sandbox = this.sandboxStart(session.sessionId, cwd);
 		const spare = this.spareRequest(provider, profile, item, cwd, undefined, sandbox, session.subagent);
-		if (this.agentPool.has(spare.key)) {
+		// A chat whose idle agent was stopped gets it back (session/resume): only a spare for this chat can.
+		const resuming = !!this.agentStartRequest(session.sessionId, profile, item, cwd, undefined, mode, sandbox).resumeSessionId;
+		if (!resuming && this.agentPool.has(spare.key)) {
+			// Asked again: a short-lived spare (see IAgentPrewarmOptions.ttlMs) gets this ask's time to live.
+			this.agentPool.ensure(spare, ttlMs ? { ttlMs } : undefined);
 			return;
 		}
 		// A spare under an alias serves whichever chat sends first, but its browser tools reach the
 		// chat only when the host tool service follows aliases. Otherwise park one for this chat in
 		// the provider (its host MCP URL names the chat), which `start` adopts.
 		const perChat = provider as IAgentProvider & Partial<Pick<AcpAgentProvider, 'prewarmSpare' | 'hasSpare'>>;
-		if (!this.aliasHost() && perChat.prewarmSpare && perChat.hasSpare) {
+		if ((resuming || !this.aliasHost()) && perChat.prewarmSpare && perChat.hasSpare) {
 			// One chat in view at a time: stop spares other providers parked for chats left behind.
 			for (const other of this.agentProviders.values()) {
 				if (other !== provider) {
 					(other as Partial<Pick<AcpAgentProvider, 'releaseSpares'>>).releaseSpares?.(session.sessionId);
 				}
 			}
-			const request = this.agentStartRequest(session.sessionId, profile, item, cwd, undefined, mode, sandbox);
-			if (!perChat.hasSpare(request)) {
-				void perChat.prewarmSpare(request);
-			}
+			// Parks a spare, or gives the one parked this ask's time to live.
+			void perChat.prewarmSpare(this.agentStartRequest(session.sessionId, profile, item, cwd, undefined, mode, sandbox), ttlMs);
 			return;
 		}
-		this.agentPool.ensure(spare);
+		this.agentPool.ensure(spare, ttlMs ? { ttlMs } : undefined);
 	}
 
 	/**
@@ -1494,6 +1740,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 	}
 
 	private agentStartRequest(sessionId: string, profile: IProviderProfile, item: IVoltCatalogItem, cwd: string | undefined, options: IVoltModelOptions | undefined, mode: VoltMode, sandbox?: IAgentSandboxStart, subagent = (this.sessions.get(sessionId) as ISessionState | undefined)?.subagent): IAgentStartRequest {
+		const resume = resumeFields((this.sessions.get(sessionId) as ISessionState | undefined)?.releasedAgent, profile.providerId, item.ref, cwd);
 		return {
 			sessionId,
 			mode,
@@ -1503,6 +1750,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			options: this.resolvedOptions(item, options),
 			...(sandbox ? { sandbox } : {}),
 			...(subagent ? { subagent } : {}),
+			...resume,
 		};
 	}
 
@@ -1583,8 +1831,63 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		session.agentCwd = cwd;
 		session.agentSandboxKey = sandboxKey;
 		session.agentUsedAt = Date.now();
-		// A fresh agent process has seen nothing of this conversation yet.
-		session.agentSynced = 0;
+		// A fresh agent process has seen nothing of this conversation yet; a resumed one saw what it had seen before it stopped.
+		session.agentSynced = resumedSynced(session.releasedAgent, handle);
+		// The chat's agent is this one now: an older stopped session is never resumed over it.
+		session.releasedAgent = undefined;
+	}
+
+	/**
+	 * Lets go of an agent that died in the middle of `run`. When the run had already worked and the
+	 * agent can continue its session in a new process, the session is remembered like one Volt
+	 * stopped itself (`releasedAgent`): the restart resumes it, so the turn goes on after its own
+	 * steps instead of starting over from the prompt in an empty session. A turn that had done
+	 * nothing, or an agent that cannot resume, starts new as before.
+	 */
+	private dropDeadAgent(session: ISessionState, run: IRunState): void {
+		const handle = session.agentHandle;
+		const provider = session.agentProviderId ? this.agentProviders.get(session.agentProviderId) : undefined;
+		const released = restartResume(handle, provider, session.agentRef, session.agentCwd, !!this.runActivity(run), session.messages.length);
+		this.disposeSessionAgent(session);
+		session.releasedAgent = released;
+	}
+
+	private runningAgents: Map<string, IResumableAgent> | undefined;
+
+	private runningAgentRecords(): Map<string, IResumableAgent> {
+		return this.runningAgents ??= parseRunningAgents(this.storageService.get(VOLT_RUNNING_AGENTS_STORAGE_KEY, StorageScope.APPLICATION));
+	}
+
+	/**
+	 * The turn's prompt is with the chat's agent: its session is written down until the turn ends, so a
+	 * server that dies meanwhile finds it again (see VOLT_RUNNING_AGENTS_STORAGE_KEY). Only a session a
+	 * new process can continue is kept.
+	 */
+	private noteRunningAgent(session: ISessionState): void {
+		const handle = session.agentHandle;
+		const provider = session.agentProviderId ? this.agentProviders.get(session.agentProviderId) : undefined;
+		const records = this.runningAgentRecords();
+		if (!handle?.providerSessionId || !provider || !session.agentRef || !provider.canResume?.(handle)) {
+			this.forgetRunningAgent(session.sessionId);
+			return;
+		}
+		records.delete(session.sessionId);
+		records.set(session.sessionId, { providerId: provider.id, ref: session.agentRef, cwd: session.agentCwd, providerSessionId: handle.providerSessionId, ...(handle.stateKey ? { stateKey: handle.stateKey } : {}), synced: session.messages.length });
+		while (records.size > MAX_RUNNING_AGENTS) {
+			records.delete(records.keys().next().value!);
+		}
+		this.storeRunningAgents();
+	}
+
+	/** The chat's turn is over: nothing of it is left to continue. */
+	private forgetRunningAgent(sessionId: string): void {
+		if (this.runningAgentRecords().delete(sessionId)) {
+			this.storeRunningAgents();
+		}
+	}
+
+	private storeRunningAgents(): void {
+		this.storageService.store(VOLT_RUNNING_AGENTS_STORAGE_KEY, JSON.stringify(Object.fromEntries(this.runningAgentRecords())), StorageScope.APPLICATION, StorageTarget.MACHINE);
 	}
 
 	/** Lets go of the chat's current agent, if any. */
@@ -1624,6 +1927,9 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		if (session.agentHandle && (session.agentSynced ?? 0) > session.messages.length) {
 			this.disposeSessionAgent(session);
 			session.agentSynced = 0;
+		}
+		if (session.releasedAgent && session.releasedAgent.synced > session.messages.length) {
+			session.releasedAgent = undefined;
 		}
 		this.releaseParked(session, agent => agent.synced > session.messages.length);
 	}
@@ -1899,7 +2205,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 	 * One stateless completion. Chat models go through HTTP with `messages` as they are. Agent refs
 	 * go to the predictor's warm ACP session, which knows `task` from its skill.
 	 */
-	async *streamModel(ref: string, messages: IModelMessage[], options: IVoltModelOptions | undefined, token: CancellationToken, task: PredictorTask): AsyncIterable<IVoltEvent> {
+	async *streamModel(ref: string, messages: IModelMessage[], options: IVoltModelOptions | undefined, token: CancellationToken, task?: PredictorTask): AsyncIterable<IVoltEvent> {
 		const item = this.catalog.find(c => c.ref === ref);
 		if (!item) {
 			throw new Error(`Unknown catalog ref ${ref}`);
@@ -1909,7 +2215,8 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			throw new Error(`Missing profile for catalog ref ${ref}`);
 		}
 		if (item.kind === 'agent') {
-			yield* this.predictor.ask(item.ref, task, predictorRequest(task, messages), token);
+			// Without a task (an older caller) the request names none and queues like a typing task.
+			yield* this.predictor.ask(item.ref, task ?? 'code', predictorRequest(task, messages), token);
 			return;
 		}
 		const provider = this.modelProviders.get(profile.providerId);
@@ -2316,6 +2623,8 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		const next = normalizeSandboxSettings(settings);
 		this.sandboxChats = { ...this.sandboxChats, [sessionId]: next };
 		this.storeSandbox();
+		// The chat's chip and menu show its sandbox, whoever changed it (the menu, a refusal card's "Turn off sandbox").
+		this._onDidChangeAccess.fire();
 		// "Allow host": hosts are not part of the launch key, so the running agent keeps its process
 		// and its proxy lets the new hosts through from its next connection (F.9, B-31).
 		const added = (next.allowedDomains ?? []).filter(domain => !(before.allowedDomains ?? []).includes(domain));
@@ -2587,7 +2896,8 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 
 	private onHostToolResult(call: IVoltHostToolInvocation): void {
 		const session = this.sessions.get(this.chatFor(call.sessionId));
-		if (!session || call.name === ASK_QUESTION_TOOL_NAME || call.name === AWAIT_ANSWERS_TOOL_NAME) {
+		// An edit check from Claude Code's hooks is not a call the agent made.
+		if (!session || call.name === ASK_QUESTION_TOOL_NAME || call.name === AWAIT_ANSWERS_TOOL_NAME || editCheckPhase(call.name, call.args)) {
 			return;
 		}
 		// A page or chart spec can be hundreds of KB; the visual's stored copy is what the transcript keeps.
@@ -3302,7 +3612,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			background.job = job;
 			this.logService.info(`[volt] started a background compaction summary in ${session.sessionId}`);
 		};
-		/** Near the context limit: place the background summary once it is in, or wait for it (or compact) at the limit. */
+		/** Near the context limit: write the summary in the background, and place it (or compact) only once the context is full. */
 		const compactIfDue = async (messages: INativeLoopMessage[], estimate: number): Promise<boolean> => {
 			let job = background.job;
 			if (job && job.compactions !== compactions) {
@@ -3310,7 +3620,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 				job = background.job = undefined;
 			}
 			const due = shouldCompact(estimate, compactionPolicy);
-			if (job && (job.done || due)) {
+			if (job && due) {
 				background.job = undefined;
 				const summary = await job.summary;
 				job.cts.dispose();
@@ -4724,7 +5034,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		if (session.messages.some(message => message.role === 'assistant')) {
 			return undefined;
 		}
-		const plan = preflightPlan(request.text, intent);
+		const plan = preflightPlan(request.text, intent, { delegating: !session.subagent });
 		const root = this.executionRoot(session);
 		if (!plan || !root || root.scheme !== Schemas.file) {
 			return undefined;
@@ -4798,26 +5108,34 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 	 * What the user has open beside the chat (right-panel tabs, the device and its app, terminals,
 	 * git), for agents that cannot see Volt's window. Sent when this agent session has not heard it
 	 * or it changed, so an unchanged window costs nothing; workspace_status has the details. The
-	 * window answers within a bounded time or the turn goes without.
+	 * window is asked when the run starts ({@link askWorkspaceSnapshot}), so its round trip overlaps
+	 * the agent's start; the prompt then waits a bounded time for the answer or goes without.
 	 */
-	private async workspaceLead(session: ISessionState, handle: IAgentSessionHandle, intent: IIntent): Promise<string | undefined> {
-		// A subagent reports to another agent, not to the user looking at the window (and the window's
-		// answer is a round trip on its first prompt's path). "hi" or "thanks" needs no workspace
-		// either (~160 tokens): nothing is marked sent, so the next real request carries it.
-		if (session.subagent || intent.smallTalk) {
+	private async workspaceLead(session: ISessionState, handle: IAgentSessionHandle, asked: Promise<IWorkspaceSnapshot | undefined> | undefined, agentHasGitStatus: boolean, prompt: string): Promise<string | undefined> {
+		if (!asked) {
 			return undefined;
 		}
 		// A busy window answers late: this turn goes without, and the next one sends it (nothing was marked sent).
-		const snapshot = await raceTimeout(this.commandService.executeCommand<IWorkspaceSnapshot | undefined>(WORKSPACE_SNAPSHOT_COMMAND_ID, session.sessionId).catch(() => undefined), WORKSPACE_LEAD_WAIT_MS);
+		const snapshot = await raceTimeout(asked, WORKSPACE_LEAD_WAIT_MS);
 		if (!snapshot) {
 			return undefined;
 		}
-		const key = workspaceContextKey(snapshot);
-		if (session.workspaceSent?.handle === handle && session.workspaceSent.key === key) {
+		const sentKey = session.workspaceSent?.handle === handle ? session.workspaceSent.key : undefined;
+		session.workspaceSent = { handle, key: workspaceContextKey(snapshot) };
+		// A prompt that names another open project and not this chat's own is likely in the wrong chat:
+		// said with that prompt, whether or not the block itself is news.
+		const route = routeNote(snapshot.project, misroutedProjects(prompt, snapshot.project, snapshot.otherProjects ?? []));
+		return [workspaceLeadText(snapshot, sentKey, agentHasGitStatus), route].filter(Boolean).join('\n\n') || undefined;
+	}
+
+	/** Asks the chat's window what the user has open, for {@link workspaceLead}; undefined when the turn goes without. */
+	private askWorkspaceSnapshot(session: ISessionState, request: IVoltSendRequest, intent: IIntent): Promise<IWorkspaceSnapshot | undefined> | undefined {
+		// A subagent reports to another agent, not to the user looking at the window. "hi" or "thanks"
+		// needs no workspace either (~160 tokens): nothing is marked sent, so the next real request carries it.
+		if (session.subagent || intent.smallTalk || isCompactCommand(request.text) || isVoltNote(request.text)) {
 			return undefined;
 		}
-		session.workspaceSent = { handle, key };
-		return formatWorkspaceContext(snapshot);
+		return this.commandService.executeCommand<IWorkspaceSnapshot | undefined>(WORKSPACE_SNAPSHOT_COMMAND_ID, session.sessionId).catch(() => undefined);
 	}
 
 	/** What `buildAcpLead` reads, and nothing else: the lead is built on every turn's critical path. */
@@ -4853,6 +5171,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			return undefined;
 		}
 		try {
+			const small = await this.smallProject(root);
 			const result = await this.retriever.retrieve(root, text, {
 				budgetTokens: forAgent ? 400 : 1_500,
 				// A warm agent is ready within milliseconds and the prompt waits for this: keep it short.
@@ -4861,6 +5180,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 				...(session.retrievalSeen ? { seen: session.retrievalSeen } : {}),
 				changed: () => this.workingTreeChanges(root),
 				indexOnly: this.otherRunsActive(session),
+				...(small ? { noIndex: true } : {}),
 				token: run.cancel.token,
 			});
 			if (result && this.isCurrent(session, run)) {
@@ -4876,6 +5196,18 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			this.logService.trace('[volt] retrieval failed', err);
 			return undefined;
 		}
+	}
+
+	/** Whether git tracks fewer than RETRIEVAL_WITHOUT_INDEX_FILES files in `root`'s repository (no: not a repository). */
+	private smallProject(root: URI): Promise<boolean> {
+		const key = root.toString();
+		const cached = this.smallProjects.get(key);
+		if (cached && Date.now() - cached.at < PROJECT_SIZE_TTL_MS) {
+			return cached.value;
+		}
+		const value = gitTrackedFileCount(this.fileService, root).then(count => count !== undefined && count < RETRIEVAL_WITHOUT_INDEX_FILES, () => false);
+		this.smallProjects.set(key, { at: Date.now(), value });
+		return value;
 	}
 
 	/** Another chat's run is going: background work for this one should not compete with it for every core. */
@@ -4945,6 +5277,8 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		const retrieval = isCompactCommand(request.text) || isVoltNote(request.text) ? undefined : this.retrieveContext(session, run, request.text, true);
 		// Asked now, so its wait overlaps the agent's start instead of following it (only a new agent's lead uses it).
 		const indexed = this.largeIndexedProject(this.executionRoot(session));
+		// The window's round trip too: what it shows at Enter, ready when the agent is.
+		const workspace = this.askWorkspaceSnapshot(session, request, intent);
 		// Another model from the same CLI is another agent session: restart it; the recap carries the thread over.
 		const hasLiveAgent = () => !!session.agentHandle && session.agentProviderId === provider.id && session.agentRef === item.ref
 			&& session.agentCwd === this.executionRoot(session)?.fsPath && session.agentSandboxKey === this.sandboxKey(session.sessionId) && (provider.isLive?.(session.agentHandle) ?? true);
@@ -5018,18 +5352,25 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 					const leadStarted = Date.now();
 					const leadParts: string[] = [];
 					const timed = <T>(name: string, promise: Promise<T>) => promise.finally(() => leadParts.push(`${name} ${Date.now() - leadStarted}ms`));
-					const [primer, pack, workspace, retrieved] = await Promise.all([
+					const [primer, pack, workspaceText, retrieved] = await Promise.all([
 						// The turn primer (first turn only): the relevant files and the app open in the chat's browser.
 						attempt === 0 ? timed('primer', this.turnPrimer(session, run, request, intent)) : undefined,
 						timed('context', this.contextPackInput(session, request.mode, intent, !reusedAgent && !reused, indexed)),
-						timed('workspace', this.workspaceLead(session, handle, intent)),
+						// Claude Code starts each session with its own git status.
+						timed('workspace', this.workspaceLead(session, handle, workspace, profile.providerId === 'claude-code', request.text)),
 						// The retriever's deadline is soft (searches already running finish): cut it here.
 						retrieval ? timed('retrieval', raceTimeout(retrieval, AGENT_RETRIEVAL_DEADLINE_MS)) : undefined,
 					]);
 					if (Date.now() - leadStarted >= SLOW_LEAD_MS) {
 						this.logService.info(`[volt] lead for run ${run.runId} took ${Date.now() - leadStarted}ms (${leadParts.join(', ')})`);
 					}
-					const lead = [handoff?.text, moved, buildAcpLead(pack), retrieved?.text, primer, workspace].filter(Boolean).join('\n\n') || undefined;
+					// Standing notes go to an agent session once (a new or restarted agent hears them again).
+					if (session.leadHeard?.handle !== handle) {
+						session.leadHeard = { handle, ids: new Set() };
+					}
+					// A block that only lists the files the message names by path tells the agent nothing.
+					const context = retrieved && retrievalAddsToMessage(retrieved.files, request.text) ? retrieved.text : undefined;
+					const lead = [handoff?.text, moved, buildAcpLead(pack, session.leadHeard.ids), context, primer, workspaceText].filter(Boolean).join('\n\n') || undefined;
 					if (moved && session.moved?.model === moved) {
 						session.moved = undefined;
 					}
@@ -5042,14 +5383,17 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 					const images = this.modelImages(request.images);
 					// An agent with no /compact of its own writes a hand-off summary that replaces the history.
 					voltCompaction = isCompactCommand(request.text) && !(provider.supportsCommand?.(handle, 'compact') ?? false);
-					const text = voltCompaction ? agentCompactionPrompt(compactInstructions(request.text)) : request.text;
+					// Sent again after the agent died mid-turn: the restarted agent is told what it had done (see dropDeadAgent).
+					const work = attempt > 0 ? this.runActivity(run) : undefined;
+					const asked = work ? restartedTurnText(request.text, handle.resumed === true, { tools: work.tools.length, files: [...new Set(work.files.map(file => file.path))] }) : request.text;
+					const text = voltCompaction ? agentCompactionPrompt(compactInstructions(request.text)) : asked;
 					const first = await this.agentTurn(session, run, provider, handle, profile, item, { text: request.mode === 'plan' ? withPlanModeInstruction(text) : text, mode: request.mode, lead, ...(images ? { images } : {}), ...(request.resources?.length ? { resources: request.resources } : {}) }, attempt === 0);
 					if (first.kind === 'stale') {
 						return;
 					}
 					if (first.kind === 'restart') {
 						this.emit(session, run.runId, { type: 'retry', attempt: 2, delayMs: 0, message: 'Agent process died. Restarting and retrying.' });
-						this.disposeSessionAgent(session);
+						this.dropDeadAgent(session, run);
 						continue;
 					}
 					turns.push(first.assistant);
@@ -5103,7 +5447,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 					// A refused sandbox is never retried: a second spawn would be refused too, and none runs unconfined.
 					if (attempt === 0 && !token.isCancellationRequested && !isSandboxUnavailableError(err) && isAcpTurnRestartable(message) && this.isCurrent(session, run)) {
 						this.emit(session, run.runId, { type: 'retry', attempt: 2, delayMs: 0, message: 'Agent process died. Restarting and retrying.' });
-						this.disposeSessionAgent(session);
+						this.dropDeadAgent(session, run);
 						continue;
 					}
 					throw err;
@@ -5143,6 +5487,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			run.prompted = true;
 			this.emit(session, run.runId, { type: 'lifecycle', phase: 'running' });
 		}
+		this.noteRunningAgent(session);
 		// The agent keeps its own model requests; the Trajectory panel gets each answer as Volt sees it.
 		const trace = new AgentTrajectoryRecorder({
 			begin: input => this.trajectory.begin(input),
@@ -5181,6 +5526,10 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 				}
 				if (event.type === 'tool.start') {
 					finalFrom = undefined;
+				}
+				if (event.type === 'context.compaction' && event.status === 'completed' && session.leadHeard?.handle === handle) {
+					// The summary may have dropped the standing notes: the next turn sends them again.
+					session.leadHeard = undefined;
 				}
 				if (event.type === 'title' && session.agentJoinedLate === handle) {
 					// Codex titled a handed-off chat "<conversation_so_far> This conversation started...".
@@ -5356,10 +5705,12 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		const sandbox = this.sandboxStart(session.sessionId, cwd);
 		const spareRequest = this.spareRequest(provider, profile, item, cwd, request.options, sandbox, session.subagent);
 		run.spare = spareRequest;
-		// A spare's browser tools reach this chat only when the host tool service maps its alias.
-		const usePool = this.aliasHost() || !(intent.wantsPreview || intent.matchesDesign);
+		const startRequest = this.agentStartRequest(session.sessionId, profile, item, cwd, request.options, request.mode, sandbox);
+		// A spare's browser tools reach this chat only when the host tool service maps its alias. A chat
+		// whose idle agent was stopped resumes it instead of taking a pooled stranger.
+		const usePool = !startRequest.resumeSessionId && (this.aliasHost() || !(intent.wantsPreview || intent.matchesDesign));
 		// The provider may hold a spare it parked for this chat (prewarmAgent without alias support).
-		const parked = (provider as IAgentProvider & Partial<Pick<AcpAgentProvider, 'hasSpare'>>).hasSpare?.(this.agentStartRequest(session.sessionId, profile, item, cwd, request.options, request.mode, sandbox));
+		const parked = (provider as IAgentProvider & Partial<Pick<AcpAgentProvider, 'hasSpare'>>).hasSpare?.(startRequest);
 		if (!(usePool && this.agentPool.isReady(spareRequest.key)) && !parked) {
 			// No agent is up for this chat: one starts now, and the chat says so until it has the prompt.
 			this.emitStarting(session, run);
@@ -5403,6 +5754,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			return;
 		}
 		run.ended = true;
+		this.forgetRunningAgent(session.sessionId);
 		run.metrics.end(reason);
 		if (session.activeRun?.runId === run.runId) {
 			session.activeRun = { ...session.activeRun, status: reason === 'done' ? 'completed' : reason === 'abort' ? 'cancelled' : 'failed', endedAt: Date.now() };
@@ -5429,11 +5781,12 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		}
 		if (session.agentHandle) {
 			session.agentUsedAt = Date.now();
-			this.agentReaper.schedule();
+			// Soon: the agents of other chats whose grace is over go now that this one is the most recent.
+			this.scheduleReaper(1_000);
 		}
 		if (run.engine === 'native' && session.deepseek) {
 			session.nativeUsedAt = Date.now();
-			this.agentReaper.schedule();
+			this.scheduleReaper();
 		}
 		this.emit(session, run.runId, { type: 'lifecycle', phase: reason === 'done' ? 'completed' : reason === 'abort' ? 'cancelled' : 'failed' });
 		this.emit(session, run.runId, { type: 'run.end', runId: run.runId, reason, ...(incomplete && reason === 'done' ? { incomplete } : {}) });
@@ -5468,8 +5821,9 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		const metrics = run.metrics.snapshot();
 		if (run.spare && metrics.outcome === 'done' && (metrics.agentSource === 'pool' || metrics.agentSource === 'cold')) {
 			// This chat keeps its agent; the next new chat should not pay a cold start either. Not after
-			// a failure: a provider that is out of quota or signed out would only fail again.
-			this.agentPool.ensure(run.spare);
+			// a failure: a provider that is out of quota or signed out would only fail again. Short-lived
+			// (SPARE_AFTER_RUN_TTL_MS): a new chat opened later warms its own, and the ask then keeps this one.
+			this.agentPool.ensure(run.spare, { ttlMs: SPARE_AFTER_RUN_TTL_MS });
 		}
 		if (this.healthDeferred && !this.anyRunLive() && this.healthAfterRun === undefined) {
 			this.healthAfterRun = setTimeout(() => {
@@ -5509,26 +5863,41 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 	 * Starts spares for the subagents `session` is about to start: the chat's own model, options,
 	 * folder and sandbox (a subagent inherits them unless the call names others), so one
 	 * delegate_task call with several tasks finds them warm instead of starting each cold. Spares a
-	 * call does not use stop after SUBAGENT_SPARE_TTL_MS.
+	 * call does not use stop after SUBAGENT_SPARE_TTL_MS. Worktree subagents get theirs from their
+	 * first task on (see warmWorktreeSpares).
 	 */
 	private prewarmSubagents(session: ISessionState): void {
 		const now = Date.now();
 		// A subagent rarely delegates (depth-limited), and one call's spares serve the whole call.
-		if (session.subagent || now - (this.subagentsWarmedAt.get(session.sessionId) ?? 0) < 30_000 || this.configurationService.getValue<boolean>(ORCH_WARM_SUBAGENTS_SETTING) === false) {
+		if (now - (this.subagentsWarmedAt.get(session.sessionId) ?? 0) < 30_000) {
 			return;
+		}
+		const setup = this.subagentSpareSetup(session);
+		if (!setup) {
+			return;
+		}
+		this.subagentsWarmedAt.set(session.sessionId, now);
+		// The call's roles are still streaming: an Ask or Plan chat's subagents are all read-only (see
+		// `subagentProfileForTask`); elsewhere the request says whether its parts edit, read, or both.
+		const kinds = subagentSpareKinds(modePolicy(session.mode).allowWrites, setup.request, subagentSpareCount(setup.request, SUBAGENT_SPARES, MAX_SUBAGENT_SPARES));
+		for (const kind of ['work', 'readonly'] as const) {
+			if (kinds[kind]) {
+				this.agentPool.ensure(this.subagentSpareRequest(setup, kind), { count: kinds[kind], ttlMs: SUBAGENT_SPARE_TTL_MS, burst: true });
+			}
+		}
+	}
+
+	/** What a spare for `session`'s subagents starts with; undefined when they get none. */
+	private subagentSpareSetup(session: ISessionState): ISubagentSpareSetup | undefined {
+		if (session.subagent || this.configurationService.getValue<boolean>(ORCH_WARM_SUBAGENTS_SETTING) === false) {
+			return undefined;
 		}
 		const item = session.agentRef ? this.catalog.find(candidate => candidate.ref === session.agentRef && candidate.enabled) : undefined;
 		const profile = item ? this.profiles.find(candidate => candidate.id === item.profileId) : undefined;
 		const provider = profile ? this.agentProviders.get(profile.providerId) : undefined;
 		if (!item || item.kind !== 'agent' || !profile || !provider) {
-			return;
+			return undefined;
 		}
-		this.subagentsWarmedAt.set(session.sessionId, now);
-		const cwd = this.executionRoot(session)?.fsPath;
-		const settings = this.getSandboxSettings(session.sessionId);
-		const sandbox: IAgentSandboxStart | undefined = settings.level === 'off' ? undefined : { settings, workspaceRoots: sandboxWorkspaceRoots(cwd, this.projectRoot(session)?.fsPath, !!session.worktreePath) };
-		// The call's roles are still streaming: an Ask or Plan chat's subagents are all read-only (see
-		// `subagentProfileForTask`); elsewhere the request says whether its parts edit, read, or both.
 		let request: string | undefined;
 		for (let i = session.messages.length - 1; i >= 0 && request === undefined; i--) {
 			const message = session.messages[i];
@@ -5536,13 +5905,67 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 				request = message.content;
 			}
 		}
-		const kinds = subagentSpareKinds(modePolicy(session.mode).allowWrites, request, SUBAGENT_SPARES);
-		for (const kind of ['work', 'readonly'] as const) {
-			if (kinds[kind]) {
-				const spare = this.spareRequest(provider, profile, item, cwd, this.getModelOptions(item.ref), sandbox, kind);
-				this.agentPool.ensure(spare, { count: kinds[kind], ttlMs: SUBAGENT_SPARE_TTL_MS, burst: true });
-			}
+		const cwd = this.executionRoot(session)?.fsPath;
+		const settings = this.getSandboxSettings(session.sessionId);
+		const sandbox: IAgentSandboxStart | undefined = settings.level === 'off' ? undefined : { settings, workspaceRoots: sandboxWorkspaceRoots(cwd, this.projectRoot(session)?.fsPath, !!session.worktreePath) };
+		return { provider, profile, item, options: this.getModelOptions(item.ref), settings, cwd, sandbox, request };
+	}
+
+	private subagentSpareRequest(setup: ISubagentSpareSetup, kind: VoltSubagentProfile): ISpareRequest {
+		return this.spareRequest(setup.provider, setup.profile, setup.item, setup.cwd, setup.options, setup.sandbox, kind);
+	}
+
+	/**
+	 * A worktree made ahead for a worktree subagent of `repoRoot` (see WorktreeSpares), at the
+	 * repository's HEAD, with a warm agent in it; undefined when there is none, and the caller makes one.
+	 * Each worktree task of `parentSessionId` also warms worktrees for the parts still to come.
+	 */
+	takeWorktreeSpare(repoRoot: string, parentSessionId?: string): Promise<IWorktreeSpare | undefined> {
+		const taking = this.worktreeSpares.take(repoRoot);
+		if (parentSessionId) {
+			this.warmWorktreeSpares(repoRoot, parentSessionId);
 		}
+		return taking;
+	}
+
+	/**
+	 * A chat's parts run in worktrees of their own: the spares warmed in its folder never fit them (an
+	 * agent's folder is fixed). From its first worktree task on, the parts its request names that have
+	 * not started yet get a worktree made ahead each, with an agent starting in it, and the folder's
+	 * work spares stop. Only for a request that names how many parts it has: one worktree task alone
+	 * warms nothing it would not use. (Guessing worktrees from the request's words warmed four that
+	 * went unused when the lead made its own worktrees and ran its parts shared, ADEMark C1.)
+	 */
+	private warmWorktreeSpares(repoRoot: string, parentSessionId: string): void {
+		const session = this.sessions.get(parentSessionId) as ISessionState | undefined;
+		const setup = session && !session.worktreePath ? this.subagentSpareSetup(session) : undefined;
+		const named = namedSubagentCount(setup?.request);
+		if (!session || !setup || !named) {
+			return;
+		}
+		const runId = session.run?.runId ?? '';
+		const seen = this.worktreeTasksSeen.get(parentSessionId);
+		const started = (seen?.runId === runId ? seen.started : 0) + 1;
+		if (this.worktreeTasksSeen.size > 100) {
+			this.worktreeTasksSeen.clear();
+		}
+		this.worktreeTasksSeen.set(parentSessionId, { runId, started });
+		if (started === 1) {
+			this.agentPool.discard(this.subagentSpareRequest(setup, 'work').key);
+		}
+		const want = Math.min(named, MAX_SUBAGENT_SPARES) - started;
+		if (want > 0) {
+			this.worktreeSpares.fill(repoRoot, want, spare => this.warmWorktreeSpare(setup.provider, setup.profile, setup.item, setup.options, setup.settings, repoRoot, spare));
+		}
+	}
+
+	/** A work subagent's spare agent in a worktree made ahead for it; returns what stops it. */
+	private warmWorktreeSpare(provider: IAgentProvider, profile: IProviderProfile, item: IVoltCatalogItem, options: IVoltModelOptions | undefined, settings: IVoltSandboxSettings, repoRoot: string, spare: IWorktreeSpare): () => void {
+		// As `sandboxStart` gives the subagent once it works there.
+		const sandbox: IAgentSandboxStart | undefined = settings.level === 'off' ? undefined : { settings, workspaceRoots: sandboxWorkspaceRoots(spare.path, repoRoot, true) };
+		const request = this.spareRequest(provider, profile, item, spare.path, options, sandbox, 'work');
+		this.agentPool.ensure(request, { count: 1, ttlMs: SUBAGENT_SPARE_TTL_MS, burst: true });
+		return () => this.agentPool.discard(request.key);
 	}
 
 	private emit(session: ISessionState, runId: string, event: IVoltEvent): void {
@@ -5961,7 +6384,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			: posix.isAbsolute(path) || /^[a-zA-Z]:[\\/]/.test(path)
 				? root.with({ path: URI.file(path).path })
 				: joinPath(root, path.replace(/^\.\//, ''));
-		return isEqualOrParent(uri, root) ? uri : undefined;
+		return uriInsideRoot(uri, root);
 	}
 
 	private onAcpFileWrite(write: IAcpFileWrite): void {
@@ -6003,6 +6426,11 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			provider.setFileWriteObserver(write => this.onAcpFileWrite(write));
 			provider.setQuestionAsker((sessionId, runId, draft) => this.askQuestions(sessionId, runId, draft));
 			provider.setSupervisionOptions(ACP_SUPERVISION);
+			// Claude Code plugins Volt passes to its sessions (claudeLazyToolsPlugin); read-only in the sandbox (AGENT_FOOTPRINTS).
+			provider.setClaudePluginsRoot(async () => {
+				const home = await this.pathService.userHome().catch(() => undefined);
+				return home && joinPath(home, '.volt', 'claude-plugins');
+			});
 			this._register(provider.onDidChangeBackgroundTasks(task => this.onAgentBackgroundTask(provider, task)));
 			this.agentProviders.set(provider.id, provider);
 		}
@@ -6562,6 +6990,10 @@ function closestLevel(level: string, values: readonly string[]): string | undefi
 
 function asToolEvent(event: { type: string;[key: string]: unknown }): IVoltEvent | undefined {
 	if (event.type === 'plan' || event.type === 'file.change' || event.type === 'error') {
+		return event as IVoltEvent;
+	}
+	// A native model's command its chat's sandbox stopped: the same Volt Guard card an agent CLI's gets.
+	if (event.type === 'sandbox.denial' && event.denial && typeof event.denial === 'object') {
 		return event as IVoltEvent;
 	}
 	return undefined;

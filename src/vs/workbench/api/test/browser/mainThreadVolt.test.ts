@@ -121,8 +121,9 @@ suite('Volt extension API (vscode.volt)', () => {
 	});
 
 	/** One extension host running `hosted`, over a renderer that knows `extensions`. */
-	function host(extensions: IExtensionDescription[], hosted: readonly string[]) {
-		const rpc = store.add(new TestRPCProtocol());
+	function host(extensions: IExtensionDescription[], hosted: readonly string[], options: { sandboxed?: boolean } = {}) {
+		// `sandboxed`: the host runs its extension in the OS sandbox (fixed by the host manager from its running location).
+		const rpc = Object.assign(store.add(new TestRPCProtocol()), { voltSandboxed: !!options.sandboxed });
 		rpc.hostsExtension = id => hosted.some(own => ExtensionIdentifier.equals(own, typeof id === 'string' ? id : id.value));
 
 		const providers = new Set<IVoltHostToolProvider>();
@@ -396,6 +397,18 @@ suite('Volt extension API (vscode.volt)', () => {
 		assert.ok(!h.invoked.some(call => call.name === 'rename_branch' || call.name === 'acme_private_tool'));
 	});
 
+	test('PERM-FLOW-2: a tool served from a sandboxed extension host is owned as sandboxed (its declared hosts and grants are its egress); from a normal host it reaches everything', async () => {
+		for (const sandboxed of [true, false]) {
+			const h = host([acme()], ['acme.notes'], { sandboxed });
+			h.grant('acme.notes', 'agents.send');
+			const registration = h.voltFor('acme.notes').tools.registerTool('notes_search', () => ({ text: 'x' }));
+			await h.rpc.sync();
+			const owner = [...h.providers].find(provider => provider.tools.some(tool => tool.name === 'notes_search'))?.owner;
+			assert.deepStrictEqual([owner?.extensionId, owner?.firstParty, !!owner?.sandboxed], ['acme.notes', false, sandboxed]);
+			registration.dispose();
+		}
+	});
+
 	test('EXT-RT-storage+settings: own storage and own settings', async () => {
 		const h = host([acme()], ['acme.notes']);
 		const volt = h.voltFor('acme.notes');
@@ -649,11 +662,12 @@ suite('Volt extension API (vscode.volt)', () => {
 
 	test('EXT-API-CAP-2: a built-in beyond its ceiling is refused', async () => {
 		// A manifest that declares more than the compiled ceiling (tampered or not yet released in core).
-		const memory = description('volt.memory', { builtin: true, contributes: { voltCapabilities: { required: [{ id: 'agents.context', class: 'high' }, { id: 'agents.read:any', class: 'medium' }] } } });
+		// Memory's ceiling reads every chat but never sends to one.
+		const memory = description('volt.memory', { builtin: true, contributes: { voltCapabilities: { required: [{ id: 'agents.context', class: 'high' }, { id: 'agents.send', class: 'high' }] } } });
 		const h = host([memory], ['volt.memory']);
 		const volt = h.voltFor('volt.memory');
-		const err = await refusal(volt.chats.list());
-		assert.deepStrictEqual([err.capability, err.deniedBy], ['agents.read:any', 'ceiling']);
+		const err = await refusal(volt.chats.send('chat-1', 'hi'));
+		assert.deepStrictEqual([err.capability, err.deniedBy], ['agents.send', 'ceiling']);
 		assert.strictEqual(container.querySelector('.volt-extension-consent'), null);
 	});
 

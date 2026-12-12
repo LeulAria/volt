@@ -844,7 +844,9 @@ export default tseslint.config(
 						'undici-types',
 						'url',
 						'util',
+						'v8',
 						'v8-inspect-profiler',
+						'vm',
 						'vscode-regexpp',
 						'vscode-textmate',
 						'worker_threads',
@@ -1285,7 +1287,7 @@ export default tseslint.config(
 					]
 				},
 				{
-					'target': 'src/{bootstrap-cli.ts,bootstrap-esm.ts,bootstrap-fork.ts,bootstrap-import.ts,bootstrap-meta.ts,bootstrap-node.ts,bootstrap-server.ts,cli.ts,main.ts,server-cli.ts,server-main.ts,volt-agent-server-main.ts}',
+					'target': 'src/{bootstrap-cli.ts,bootstrap-esm.ts,bootstrap-fork.ts,bootstrap-import.ts,bootstrap-meta.ts,bootstrap-node.ts,bootstrap-server.ts,bootstrap-window.ts,cli.ts,main.ts,server-cli.ts,server-main.ts,volt-agent-server-main.ts}',
 					'restrictions': [
 						'vs/**/common/*',
 						'vs/**/node/*',

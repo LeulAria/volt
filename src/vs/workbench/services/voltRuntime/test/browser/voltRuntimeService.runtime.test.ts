@@ -20,7 +20,7 @@ import { InMemoryFileSystemProvider } from '../../../../../platform/files/common
 import { NullLogService } from '../../../../../platform/log/common/log.js';
 import { InMemoryStorageService } from '../../../../../platform/storage/common/storage.js';
 import { IVoltExecRequest, IVoltExecResult, IVoltStdioService } from '../../../../../platform/voltStdio/common/voltStdio.js';
-import { AgentRuntimeService } from '../../browser/voltRuntimeService.js';
+import { AgentRuntimeService, parseRunningAgents, VOLT_RUNNING_AGENTS_STORAGE_KEY } from '../../browser/voltRuntimeService.js';
 import { DEFAULT_ACP_CAPABILITIES, DEFAULT_MODEL_CAPABILITIES } from '../../common/capabilities.js';
 import { LSP_ENABLED_SETTING } from '../../common/codeIntelligence.js';
 import { IWorkspaceSnapshot, WORKSPACE_SNAPSHOT_COMMAND_ID } from '../../common/harness/workspaceContext.js';
@@ -73,13 +73,23 @@ class FakeAgent implements IAgentProvider {
 	readonly turns: Turn<IAgentMessage>[] = [];
 	private readonly live = new Map<string, number>();
 	maxConcurrent = 0;
+	/** Sessions continue after a stop (ACP `session/resume`): each gets an agent session id, a start with `resumeSessionId` resumes it. */
+	resumable = false;
 	async detect() { return { available: true, authenticated: true }; }
 	async listModels() { return [{ id: 'm1', label: 'M1', capabilities: DEFAULT_ACP_CAPABILITIES }, { id: 'm2', label: 'M2', capabilities: DEFAULT_ACP_CAPABILITIES }]; }
 	async start(request: IAgentStartRequest): Promise<IAgentSessionHandle> {
 		this.starts.push(request);
-		return { id: `h${this.starts.length}` };
+		if (!this.resumable) {
+			return { id: `h${this.starts.length}` };
+		}
+		// Like the ACP provider: the process runs in the config overlay of the chat (or pool alias) it was started for, a resume in the old one.
+		const stateKey = request.resumeStateKey ?? request.sessionId;
+		return request.resumeSessionId
+			? { id: `h${this.starts.length}`, providerSessionId: request.resumeSessionId, resumed: true, stateKey }
+			: { id: `h${this.starts.length}`, providerSessionId: `p${this.starts.length}`, stateKey };
 	}
 	isLive() { return true; }
+	canResume() { return this.resumable; }
 	async *send(handle: IAgentSessionHandle, message: IAgentMessage, _profile: IProviderProfile, token: CancellationToken): AsyncIterable<IVoltEvent> {
 		this.prompts.push(message);
 		this.promptHandles.push(handle.id);
@@ -270,6 +280,46 @@ suite('Agent runtime orchestration', () => {
 		return { service, internals, model, agent, stdio, history, events, ref, waitEnd, ended, fileService, revokedMcpSessions };
 	}
 
+	test('generateText with a ref: an agent without a print mode answers in one text-only session, stopped afterwards', async () => {
+		const { service, agent, stdio, ref } = await setup('agent');
+		agent.turns.push(async function* () {
+			yield { type: 'text.delta', id: 't', delta: 'pm.test("ok", ' };
+			yield { type: 'text.delta', id: 't', delta: '() => {});' };
+		});
+		const text = await service.generateText('Write tests', { ref, systemPrompt: 'You write tests.' });
+		assert.strictEqual(text, 'pm.test("ok", () => {});');
+		assert.deepStrictEqual(agent.starts.map(start => [start.mode, start.modelId, start.textOnly?.systemPrompt, start.sessionId]), [['ask', 'm1', 'You write tests.', undefined]]);
+		// The fake agent takes no system prompt of the caller's: it leads the prompt instead.
+		assert.deepStrictEqual(agent.prompts.map(prompt => prompt.text), ['You write tests.\n\nWrite tests']);
+		assert.deepStrictEqual(agent.disposed, ['h1']);
+		assert.deepStrictEqual(stdio.execs.filter(exec => exec.id.startsWith('title-')), []);
+	});
+
+	test('generateText with a ref: an agent\'s error, or a ref that is not set up, gives no text', async () => {
+		const { service, agent, ref } = await setup('agent');
+		agent.turns.push(async function* () {
+			yield { type: 'text.delta', id: 't', delta: 'half' };
+			yield { type: 'error', message: 'not signed in' };
+		});
+		assert.strictEqual(await service.generateText('Write tests', { ref, systemPrompt: 'You write tests.' }), undefined);
+		assert.deepStrictEqual(agent.disposed, ['h1']);
+		assert.strictEqual(await service.generateText('Write tests', { ref: 'agent:nobody:m1', systemPrompt: 'You write tests.' }), undefined);
+		assert.strictEqual(agent.starts.length, 1, 'no other model stands in for the one asked for');
+	});
+
+	test('generateText with a ref: a CLI with a print mode runs the picked model on the caller\'s system prompt; a native model gets it as its system message', async () => {
+		const cli = await setup('agent');
+		cli.internals.profiles = cli.internals.profiles.map(profile => ({ ...profile, providerId: 'claude-code' }));
+		await cli.service.generateText('Write tests', { ref: cli.ref, systemPrompt: 'You write tests.' });
+		const [exec] = cli.stdio.execs.filter(candidate => candidate.id.startsWith('title-'));
+		assert.ok(exec.command.includes('You write tests.') && exec.command.includes('--model') && exec.command.includes('m1'), exec.command);
+		assert.deepStrictEqual(cli.agent.starts, []);
+
+		const native = await setup('model');
+		assert.strictEqual(await native.service.generateText('Write tests', { ref: native.ref, systemPrompt: 'You write tests.' }), 'ok');
+		assert.deepStrictEqual(native.model.requests.at(-1)?.messages.map(message => `${message.role}:${message.content}`), ['system:You write tests.', 'user:Write tests']);
+	});
+
 	test('a native run streams, ends done, keeps the reply and records its timings', async () => {
 		const { service, ref, waitEnd } = await setup('model');
 		const runId = await service.send('chat', { text: 'hi', mode: 'agent', providerRef: ref });
@@ -350,6 +400,33 @@ suite('Agent runtime orchestration', () => {
 		await waitEnd(await service.send('chat', { text: 'the add to cart button on the shop page does nothing, fix it', mode: 'agent', providerRef: ref }));
 		await waitEnd(await service.send('chat', { text: 'and make it blue', mode: 'agent', providerRef: ref }));
 		assert.deepStrictEqual(agent.prompts.map(prompt => prompt.lead?.includes('<volt_workspace') ?? false), [false, true, false]);
+	});
+
+	test('the window is asked for the workspace summary while the agent starts, not after it', async () => {
+		const { service, agent, ref, waitEnd } = await setup('agent');
+		const order: string[] = [];
+		// Plain timers: a spare the service starts after the turn may still be waiting when the test ends.
+		const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+		const start = agent.start.bind(agent);
+		agent.start = async request => {
+			order.push('agent start');
+			await wait(30);
+			order.push('agent ready');
+			return start(request);
+		};
+		const snapshot: IWorkspaceSnapshot = { panelOpen: true, tabs: [{ kind: 'browser', title: 'Shop', focused: true, target: 'http://localhost:3000/' }] };
+		(service as unknown as { commandService: { executeCommand: (id: string) => Promise<unknown> } }).commandService.executeCommand = async id => {
+			if (id !== WORKSPACE_SNAPSHOT_COMMAND_ID) {
+				return undefined;
+			}
+			order.push('window asked');
+			// The window answers after the agent is ready, within the prompt's wait: the turn still carries it.
+			await wait(60);
+			return snapshot;
+		};
+		await waitEnd(await service.send('chat', { text: 'the add to cart button on the shop page does nothing, fix it', mode: 'agent', providerRef: ref }));
+		assert.ok(order.indexOf('window asked') >= 0 && order.indexOf('window asked') < order.indexOf('agent ready'), order.join(', '));
+		assert.ok(agent.prompts[0].lead?.includes('<volt_workspace'));
 	});
 
 	test('a chat the user renamed keeps its name when a short first message is titled again', async () => {
@@ -439,6 +516,11 @@ suite('Agent runtime orchestration', () => {
 		assert.strictEqual((await waitEnd(runId)).reason, 'done');
 		assert.strictEqual(service.getRunMetrics('chat')[0].agentSource, 'pool');
 		await waitFor(() => agent.starts.length === 2, 'a replacement spare');
+		// The replacement is short-lived (a new chat warms its own agent when it opens); the asked-for spare was not.
+		const pool = (service as unknown as { agentPool: { entries: Map<string, { ttlMs: number }[]>; options: { ttlMs: number } } }).agentPool;
+		const replacement = [...pool.entries.values()].flat();
+		assert.strictEqual(replacement.length, 1);
+		assert.ok(replacement[0].ttlMs <= 30_000 && replacement[0].ttlMs < pool.options.ttlMs, `replacement spare lives ${replacement[0].ttlMs} ms`);
 		const followUp = await service.send('chat', { text: 'again', mode: 'agent', providerRef: ref });
 		await waitEnd(followUp);
 		assert.strictEqual(agent.starts.length, 2, 'a follow-up reuses the chat\'s own agent');
@@ -601,6 +683,197 @@ suite('Agent runtime orchestration', () => {
 		assert.ok(lead.includes('<conversation_handoff>') && lead.includes('User: one') && lead.includes('Assistant'), 'the fresh agent gets the conversation');
 		assert.deepStrictEqual(service.getOrCreateSession('chat').messages.map(message => message.content), ['one', 'done', 'two', 'done']);
 		assert.strictEqual(await service.restartAgent('never-used'), true, 'a chat with no agent yet has nothing to stop');
+	});
+
+	test('an agent that dies mid-turn after working is restarted on its own session and told to continue, not to start over', async () => {
+		const { service, internals, agent, ref, waitEnd } = await setup('agent');
+		agent.resumable = true;
+		agent.turns.push(async function* () {
+			yield { type: 'tool.start', callId: 'c1', name: 'Read', title: 'Read src/a.ts', kind: 'read' };
+			yield { type: 'tool.end', callId: 'c1', result: 'ok' };
+			// What the ACP provider reports when the process behind the adapter is killed (ADEMark C4).
+			yield { type: 'error', message: 'ACP session is not running: The connection to Claude was lost.', retryable: true };
+			yield { type: 'run.end', runId: 'x', reason: 'fail' };
+		});
+		const before = agent.starts.length;
+		assert.strictEqual((await waitEnd(await service.send('chat', { text: 'fix the bug', mode: 'agent', providerRef: ref }))).reason, 'done');
+		const [died, again] = agent.promptHandles;
+		assert.notStrictEqual(again, died, 'a new agent process took the turn');
+		assert.ok(agent.disposed.includes(died), 'the dead one was let go');
+		const restart = agent.starts.slice(before).find(start => start.resumeSessionId);
+		assert.ok(restart, 'the restart resumed the session that had the turn\'s steps');
+		assert.strictEqual(agent.prompts[0].text, 'fix the bug');
+		assert.ok(agent.prompts[1].text.startsWith('[Volt] Your agent process died') && agent.prompts[1].text.includes('on the same session'), agent.prompts[1].text);
+		assert.ok(agent.prompts[1].text.endsWith('fix the bug'));
+		assert.strictEqual((internals.sessions as Map<string, { releasedAgent?: unknown }>).get('chat')!.releasedAgent, undefined, 'the session is the chat\'s live agent again');
+	});
+
+	test('an agent that dies before doing anything is restarted with the prompt as it was, in a new session', async () => {
+		const { service, agent, ref, waitEnd } = await setup('agent');
+		agent.resumable = true;
+		agent.turns.push(async function* () {
+			yield { type: 'error', message: 'ACP process exited (1)', retryable: true };
+			yield { type: 'run.end', runId: 'x', reason: 'fail' };
+		});
+		const before = agent.starts.length;
+		assert.strictEqual((await waitEnd(await service.send('chat', { text: 'fix the bug', mode: 'agent', providerRef: ref }))).reason, 'done');
+		assert.ok(agent.starts.slice(before).every(start => !start.resumeSessionId), 'nothing to continue: a new session');
+		assert.deepStrictEqual(agent.prompts.map(prompt => prompt.text), ['fix the bug', 'fix the bug']);
+	});
+
+	test('an agent that cannot resume and dies after working is told in its new session what it had done', async () => {
+		const { service, agent, ref, waitEnd } = await setup('agent');
+		agent.turns.push(async function* () {
+			yield { type: 'tool.start', callId: 'c1', name: 'Read', title: 'Read src/a.ts', kind: 'read' };
+			yield { type: 'tool.end', callId: 'c1', result: 'ok' };
+			yield { type: 'error', message: 'ACP process exited (1)', retryable: true };
+			yield { type: 'run.end', runId: 'x', reason: 'fail' };
+		});
+		assert.strictEqual((await waitEnd(await service.send('chat', { text: 'fix the bug', mode: 'agent', providerRef: ref }))).reason, 'done');
+		assert.ok(agent.prompts[1].text.includes('in a new session') && agent.prompts[1].text.includes('finished 1 tool call') && agent.prompts[1].text.endsWith('fix the bug'), agent.prompts[1].text);
+	});
+
+	test('a turn the agent server died under is continued on its own agent session by the restarted server', async () => {
+		const { service, internals, agent, ref, waitEnd } = await setup('agent');
+		agent.resumable = true;
+		const storage = (internals as unknown as { storageService: { get(key: string, scope: number): string | undefined; store(key: string, value: string, scope: number, target: number): void } }).storageService;
+		const stored = () => parseRunningAgents(storage.get(VOLT_RUNNING_AGENTS_STORAGE_KEY, -1 /* StorageScope.APPLICATION */));
+		// While a turn runs, its agent session is on record; when it ends, the record goes.
+		let during: ReturnType<typeof stored> | undefined;
+		agent.turns.push(async function* (_message, _token) {
+			during = stored();
+			yield { type: 'text.delta', id: 't', delta: 'done' };
+			yield { type: 'run.end', runId: 'x', reason: 'done' };
+		});
+		await waitEnd(await service.send('chat', { text: 'one', mode: 'agent', providerRef: ref }));
+		const record = during?.get('chat');
+		assert.ok(record, 'the running turn\'s session was written down');
+		assert.strictEqual(record.synced, 1, 'it had seen the prompt');
+		assert.strictEqual(stored().size, 0, 'a finished turn leaves nothing to continue');
+
+		// The server died mid-turn: the record is still there when the next one starts, and a chat it
+		// names starts its agent again on that session.
+		storage.store(VOLT_RUNNING_AGENTS_STORAGE_KEY, JSON.stringify({ lost: { ...record, providerSessionId: 'p-lost', synced: 1 } }), -1, 1);
+		(internals as unknown as { runningAgents: undefined }).runningAgents = undefined;
+		const lost = service.getOrCreateSession('lost') as unknown as { releasedAgent?: { providerSessionId: string } };
+		assert.strictEqual(lost.releasedAgent?.providerSessionId, 'p-lost');
+		const before = agent.starts.length;
+		// waitEnd hears the 'chat' session only: this run is the lost chat's.
+		const lostEnds: string[] = [];
+		store.add(service.onEvent('lost', envelope => envelope.event.type === 'run.end' && lostEnds.push(envelope.runId)));
+		const lostRun = await service.send('lost', { text: 'go on', mode: 'agent', providerRef: ref });
+		await waitFor(() => lostEnds.includes(lostRun), 'the lost chat\'s continuation to end');
+		assert.strictEqual(agent.starts.slice(before).find(start => start.sessionId === 'lost')?.resumeSessionId, 'p-lost', 'the continuation resumed the session that holds the turn\'s steps');
+		assert.strictEqual(stored().size, 0);
+	});
+
+	test('the record of running turns ignores anything that is not one', () => {
+		assert.strictEqual(parseRunningAgents(undefined).size, 0);
+		assert.strictEqual(parseRunningAgents('not json').size, 0);
+		assert.strictEqual(parseRunningAgents('[1]').size, 0);
+		const parsed = parseRunningAgents(JSON.stringify({ a: { providerId: 'p', ref: 'r', providerSessionId: 's', synced: 2.7, stateKey: 'k' }, b: { providerId: 'p', ref: 'r', providerSessionId: '', synced: 1 }, c: { providerId: 'p', ref: 'r', providerSessionId: 's', synced: -1 }, d: null }));
+		assert.deepStrictEqual([...parsed], [['a', { providerId: 'p', ref: 'r', cwd: undefined, providerSessionId: 's', stateKey: 'k', synced: 2 }]]);
+		const many = parseRunningAgents(JSON.stringify(Object.fromEntries(Array.from({ length: 130 }, (_, i) => [`c${i}`, { providerId: 'p', ref: 'r', providerSessionId: `s${i}`, synced: 0 }]))));
+		assert.strictEqual(many.size, 100);
+		assert.ok(many.has('c129') && !many.has('c29'), 'the newest are kept');
+	});
+
+	test('an idle agent of a chat not in use stops after its grace and comes back with its session, no recap', async () => {
+		const { service, internals, agent, ref, waitEnd } = await setup('agent');
+		agent.resumable = true;
+		const otherEnds: string[] = [];
+		store.add(service.onEvent('other', envelope => envelope.event.type === 'run.end' && otherEnds.push(envelope.runId)));
+		await waitEnd(await service.send('chat', { text: 'remember PELICAN', mode: 'agent', providerRef: ref }));
+		const first = agent.promptHandles[0];
+		const firstStart = agent.starts.find(start => start.sessionId === 'chat')!;
+		const otherRun = await service.send('other', { text: 'hello', mode: 'agent', providerRef: ref });
+		await waitFor(() => otherEnds.includes(otherRun), 'the other chat\'s run');
+		const sessions = internals.sessions as unknown as Map<string, { agentUsedAt?: number; releasedAgent?: unknown }>;
+		const reap = () => (service as unknown as { releaseIdleAgents(): void }).releaseIdleAgents();
+
+		reap();
+		assert.ok(!agent.disposed.includes(first), 'within its grace the agent stays');
+		sessions.get('chat')!.agentUsedAt = Date.now() - 31_000;
+		reap();
+		assert.ok(agent.disposed.includes(first), 'past its grace, an agent that can resume stops');
+		assert.ok(sessions.get('chat')!.releasedAgent, 'and the chat remembers its session');
+		// Round 7: the chat in use (the most recently used agent) has the same grace: within it the agent stays,
+		// past it an agent that can resume stops too (it comes back on the first sign of a message).
+		const otherHandle = agent.promptHandles[1];
+		sessions.get('other')!.agentUsedAt = Date.now() - 10_000;
+		reap();
+		assert.ok(!agent.disposed.includes(otherHandle), 'the chat in use keeps its agent within its grace');
+		// Round 8: the user reading the reply (pointer, wheel) keeps the live agent a follow-up needs, and starts none.
+		sessions.get('other')!.agentUsedAt = Date.now() - 19_000;
+		const startsBeforeKeep = agent.starts.length;
+		service.prewarmAgent('other', ref, 'agent', { keepOnly: true });
+		service.prewarmAgent('chat', ref, 'agent', { keepOnly: true });
+		service.prewarmAgent('never-used', ref, 'agent', { keepOnly: true });
+		assert.ok(Date.now() - sessions.get('other')!.agentUsedAt! < 1_000, 'a keep counts the idle stop from now');
+		assert.strictEqual(agent.starts.length, startsBeforeKeep, 'a keep starts no agent, not even for a chat whose agent stopped');
+		assert.ok(!internals.sessions.has('never-used'), 'nor makes a session for a chat that has none');
+		reap();
+		assert.ok(!agent.disposed.includes(otherHandle), 'the kept agent stays past its first 20 s');
+		sessions.get('other')!.agentUsedAt = Date.now() - 21_000;
+		reap();
+		assert.ok(agent.disposed.includes(otherHandle), 'past its grace the chat in use\'s agent stops as well');
+		assert.ok(sessions.get('other')!.releasedAgent, 'and that chat remembers its session too');
+
+		const before = agent.starts.length;
+		assert.strictEqual((await waitEnd(await service.send('chat', { text: 'what was the word?', mode: 'agent', providerRef: ref }))).reason, 'done');
+		const resumedStart = agent.starts.slice(before).find(start => start.sessionId === 'chat');
+		assert.ok(resumedStart, 'the chat started its agent again');
+		const firstSessionId = `p${agent.starts.indexOf(firstStart) + 1}`;
+		assert.strictEqual(resumedStart.resumeSessionId, firstSessionId, 'it resumed the session it had');
+		assert.strictEqual(resumedStart.resumeStateKey, firstStart.sessionId, 'in the config overlay that holds its transcript');
+		assert.ok(!(agent.prompts.at(-1)!.lead ?? '').includes('<conversation_handoff>'), 'a resumed session needs no recap');
+		assert.strictEqual(sessions.get('chat')!.releasedAgent, undefined);
+	});
+
+	test('a chat whose agent began as a pooled spare resumes it in the pool\'s config overlay, where its transcript is', async () => {
+		const { service, internals, agent, ref, waitEnd } = await setup('agent');
+		agent.resumable = true;
+		service.prewarmAgent('chat', ref, 'agent');
+		await waitFor(() => agent.starts.length === 1, 'the spare to start');
+		const poolKey = agent.starts[0].sessionId!;
+		assert.ok(poolKey.startsWith('volt-pool-'));
+		await waitEnd(await service.send('chat', { text: 'remember PELICAN', mode: 'agent', providerRef: ref }));
+		assert.strictEqual(service.getRunMetrics('chat')[0].agentSource, 'pool');
+		const otherEnds: string[] = [];
+		store.add(service.onEvent('other', envelope => envelope.event.type === 'run.end' && otherEnds.push(envelope.runId)));
+		const otherRun = await service.send('other', { text: 'hello', mode: 'agent', providerRef: ref });
+		await waitFor(() => otherEnds.includes(otherRun), 'the other chat\'s run');
+		const sessions = internals.sessions as unknown as Map<string, { agentUsedAt?: number; releasedAgent?: { stateKey?: string } }>;
+		sessions.get('chat')!.agentUsedAt = Date.now() - 31_000;
+		(service as unknown as { releaseIdleAgents(): void }).releaseIdleAgents();
+		assert.strictEqual(sessions.get('chat')!.releasedAgent?.stateKey, poolKey);
+
+		const before = agent.starts.length;
+		await waitEnd(await service.send('chat', { text: 'what was the word?', mode: 'agent', providerRef: ref }));
+		const resumedStart = agent.starts.slice(before).find(start => start.resumeSessionId);
+		assert.ok(resumedStart, 'the chat resumed its session');
+		assert.strictEqual(resumedStart.sessionId, 'chat');
+		assert.strictEqual(resumedStart.resumeStateKey, poolKey, 'not the chat\'s own overlay, which never saw this session');
+	});
+
+	test('an agent that cannot resume keeps the old cap and wait, and comes back with a recap', async () => {
+		const { service, internals, agent, ref, waitEnd } = await setup('agent');
+		const otherEnds: string[] = [];
+		store.add(service.onEvent('other', envelope => envelope.event.type === 'run.end' && otherEnds.push(envelope.runId)));
+		await waitEnd(await service.send('chat', { text: 'one', mode: 'agent', providerRef: ref }));
+		const first = agent.promptHandles[0];
+		const otherRun = await service.send('other', { text: 'hello', mode: 'agent', providerRef: ref });
+		await waitFor(() => otherEnds.includes(otherRun), 'the other chat\'s run');
+		const sessions = internals.sessions as unknown as Map<string, { agentUsedAt?: number }>;
+		sessions.get('chat')!.agentUsedAt = Date.now() - 5 * 60_000;
+		(service as unknown as { releaseIdleAgents(): void }).releaseIdleAgents();
+		assert.ok(!agent.disposed.includes(first), 'kept within the cap of idle agents');
+		sessions.get('chat')!.agentUsedAt = Date.now() - 16 * 60_000;
+		(service as unknown as { releaseIdleAgents(): void }).releaseIdleAgents();
+		assert.ok(agent.disposed.includes(first), 'stopped after the long wait');
+		await waitEnd(await service.send('chat', { text: 'two', mode: 'agent', providerRef: ref }));
+		assert.ok((agent.prompts.at(-1)!.lead ?? '').includes('<conversation_handoff>'), 'a fresh agent gets the recap');
+		assert.ok(agent.starts.every(start => !start.resumeSessionId));
 	});
 
 	test('switching models: the new session gets a budgeted handoff; switching back resumes the old one with only the missed turns', async () => {

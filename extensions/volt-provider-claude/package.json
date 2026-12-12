@@ -48,7 +48,10 @@
 					"package": "@agentclientprotocol/claude-agent-acp@0.106.0"
 				},
 				"env": {
-					"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"
+					"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1",
+					"MCP_TOOL_TIMEOUT": "300000",
+					"CLAUDE_CODE_MCP_STARTUP_WAIT_MS": "0",
+					"CLAUDE_CODE_HOOKS_SAME_THREAD": "1"
 				},
 				"authProbe": "claude",
 				"login": [
@@ -127,7 +130,8 @@
 						".cache/claude-cli-nodejs"
 					],
 					"readable": [
-						".local/share/claude"
+						".local/share/claude",
+						".volt/claude-plugins"
 					],
 					"credentials": [
 						".claude/.credentials.json"
@@ -141,6 +145,16 @@
 					"env": {
 						"DISABLE_AUTOUPDATER": "1",
 						"DISABLE_TELEMETRY": "1"
+					},
+					"quietPaths": {
+						"processes": [
+							"claude"
+						],
+						"paths": [
+							".claude/skills/synced",
+							".claude/plugins",
+							".local/state/claude"
+						]
 					},
 					"envKeys": [
 						"ANTHROPIC_API_KEY",
