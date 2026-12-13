@@ -1134,6 +1134,28 @@
 	line-height: 1.5;
 }
 
+/* After the rows while the list has more pages: reads the next one as it scrolls into view. */
+.volt-pr-more {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	flex-shrink: 0;
+	padding: 12px;
+	color: var(--volt-pr-muted);
+	font-size: 12px;
+}
+
+.volt-pr-more.loading {
+	flex-direction: row;
+	justify-content: center;
+}
+
+.volt-pr-more-error {
+	text-align: center;
+	line-height: 1.5;
+}
+
 .volt-pr-list-row:hover,
 .volt-pr-list-row:focus-visible {
 	background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);

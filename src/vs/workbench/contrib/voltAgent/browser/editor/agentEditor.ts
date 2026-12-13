@@ -228,6 +228,7 @@ import { InputFirstGate, STREAM_FRAME_RESERVE_MS, TextFrameClock } from './agent
 import { AgentTooltip, setAgentTooltip, setIconButtonTooltip } from '../chrome/agentTooltip.js';
 import { renderHandoffDivider } from '../chrome/agentHandoffDivider.js';
 import { OPEN_PULL_REQUEST_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
+import { pullRequestOpenTarget } from '../composer/agentPullRequestMentions.js';
 import { NEW_AUTOMATION_COMMAND_ID, OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.js';
 import { createModeIcon, ModeIconId } from '../chrome/agentModeIcons.js';
 import { showAgentPlusMenu } from '../composer/agentPlusMenu.js';
@@ -3106,6 +3107,20 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 						e.preventDefault();
 						e.stopPropagation();
 						this.surfaceHost.openFile(resource);
+					}));
+				}
+			} else if (mention.kind === 'pullRequest') {
+				// A `#45302` from the # menu: its title on hover, the pull request as a tab on a click.
+				const target = pullRequestOpenTarget(mention);
+				if (mention.pullRequest?.title) {
+					setAgentTooltip(chip, `${mention.label} ${mention.pullRequest.title}`);
+				}
+				if (target) {
+					chip.setAttribute('data-open', 'true');
+					this.threadListeners.add(addDisposableListener(chip, 'click', e => {
+						e.preventDefault();
+						e.stopPropagation();
+						void this.commandService.executeCommand(OPEN_PULL_REQUEST_COMMAND_ID, target, this.sessionKey);
 					}));
 				}
 			} else if (mention.resource && (mention.kind === 'file' || mention.kind === 'image')) {

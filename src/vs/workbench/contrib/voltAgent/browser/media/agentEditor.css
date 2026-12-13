@@ -8794,6 +8794,8 @@ pre.volt-agent-searchable {
 /* A part of a video the chat was pointed at: a camera. Of a Studio project: the Studio's layers. */
 :is(.volt-agent-monaco, .volt-agent-inline-mention) .volt-agent-mention-icon.media:not(.file-icon):not(.folder-icon)::before { content: '\ead9'; }
 :is(.volt-agent-monaco, .volt-agent-inline-mention) .volt-agent-mention-icon.media.studio:not(.file-icon):not(.folder-icon)::before { content: '\ebd2'; }
+/* A pull request picked from the # menu. */
+:is(.volt-agent-monaco, .volt-agent-inline-mention) .volt-agent-mention-icon.pullRequest:not(.file-icon):not(.folder-icon)::before { content: '\ea64'; }
 /* A button's prompt (Generate Draft Commits): the commit icon. */
 :is(.volt-agent-monaco, .volt-agent-inline-mention) .volt-agent-mention-icon.action:not(.file-icon):not(.folder-icon)::before { content: '\eafc'; }
 :is(.volt-agent-monaco, .volt-agent-inline-mention) .volt-agent-mention-icon.browser::before {
@@ -9011,6 +9013,14 @@ pre.volt-agent-searchable {
 .volt-agent-mention-menu .monaco-list .monaco-list-rows .monaco-list-row.focused:hover {
 	background: var(--vscode-menu-selectionBackground, var(--vscode-list-hoverBackground, color-mix(in srgb, var(--vscode-foreground) 10%, transparent)));
 	color: var(--vscode-menu-selectionForeground, var(--vscode-foreground));
+}
+
+/* A pull request's number in the # menu, before its title. */
+.volt-agent-mention-menu .volt-agent-mention-menu-badge {
+	flex: none;
+	margin-right: -4px;
+	font-weight: 600;
+	color: var(--vscode-textLink-foreground);
 }
 
 .volt-agent-mention-menu .volt-menu-keybinding.error {

@@ -56,7 +56,7 @@ import { groupPullRequests, IPrFilter, matchesPrFilter, parsePrFilter, prFilterC
 import { AgentPullRequestEditorInput } from './agentPullRequestEditorInput.js';
 import { IAgentPullRequestService } from './agentPullRequestService.js';
 import { AGENT_PULL_REQUESTS_PAGE_EDITOR_ID, AgentPullRequestsPageInput } from './agentPullRequestsPageInput.js';
-import { buildPullRequestRow, lineIcon, listQuery, paintMatches, reasonClass, repoQuery } from './agentPullRequestsViewPane.js';
+import { buildPullRequestRow, fullListQuery, lineIcon, paintMatches, reasonClass, repoQuery } from './agentPullRequestsViewPane.js';
 import { ago, avatar, checkIcon, checksLabel, iconSpan, mergePullRequest, openPullRequest, prStateIcon, problemText, signInWithGh } from './agentPullRequestUi.js';
 import { AgentPullRequestView } from './agentPullRequestView.js';
 
@@ -560,8 +560,8 @@ export class AgentPullRequestsPage extends EditorPane {
 			this.openHandle = this.closedHandle = undefined;
 			this.listRepoKey = key;
 			if (repo) {
-				this.openHandle = this.listStore.add(this.cache.watch(listQuery(this.pullRequests, repo, 'open')));
-				this.closedHandle = this.listStore.add(this.cache.watch(listQuery(this.pullRequests, repo, 'closed')));
+				this.openHandle = this.listStore.add(this.cache.watch(fullListQuery(this.pullRequests, repo, 'open')));
+				this.closedHandle = this.listStore.add(this.cache.watch(fullListQuery(this.pullRequests, repo, 'closed')));
 				this.listStore.add(this.openHandle.onDidChange(() => this.repaint.schedule()));
 				this.listStore.add(this.closedHandle.onDidChange(() => this.repaint.schedule()));
 			}

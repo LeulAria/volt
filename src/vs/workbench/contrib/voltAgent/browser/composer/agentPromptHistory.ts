@@ -144,5 +144,16 @@ function reviveMention(raw: unknown): IAgentDisplayMention[] {
 		value: typeof mention.value === 'string' ? mention.value : undefined,
 		resource: mention.resource && typeof mention.resource === 'object' ? URI.revive(mention.resource as URI) : undefined,
 		range: mention.range,
+		pullRequest: revivePullRequest(mention.pullRequest),
 	}];
+}
+
+/** A `#123` chip's pull request, when the stored one is whole. */
+function revivePullRequest(raw: unknown): IAgentDisplayMention['pullRequest'] {
+	const pr = raw as IAgentDisplayMention['pullRequest'] | undefined;
+	const repo = pr?.repo;
+	return pr && typeof pr === 'object' && typeof pr.number === 'number' && typeof pr.url === 'string' && typeof pr.title === 'string'
+		&& repo && typeof repo.host === 'string' && typeof repo.owner === 'string' && typeof repo.name === 'string'
+		? { repo: { host: repo.host, owner: repo.owner, name: repo.name }, number: pr.number, url: pr.url, title: pr.title, state: pr.state }
+		: undefined;
 }
