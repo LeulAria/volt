@@ -65,7 +65,7 @@ import { threadStatus } from '../../../../services/voltRuntime/common/orchestrat
 import { limitBadgeLabel, limitParkedClock } from '../../../../services/voltRuntime/common/orchestration/limitRecovery.js';
 import { IAgentRuntimeService, VOLT_PROJECT_SETTINGS_COMMAND_ID } from '../../../../services/voltRuntime/common/runtime.js';
 import { createBrandIcon } from '../../../../services/voltRuntime/browser/providers/providerBrands.js';
-import { canonicalProjectRoot, IVoltProjectRecord, IVoltSessionContextService, uriFromStoredRoot } from '../../../../services/voltRuntime/common/sessionContext.js';
+import { canonicalProjectRoot, IVoltProjectRecord, IVoltSessionContextService, sessionBelongsToProject, uriFromStoredRoot } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { IRecentFolder, IRecentWorkspace, IWorkspacesService, isRecentFolder, isRecentWorkspace } from '../../../../../platform/workspaces/common/workspaces.js';
 import { registerAgentHomeFooter } from './agentHomeFooter.js';
 import { AgentEditorInput, NEW_AGENT_COMMAND_ID, OPEN_AGENT_COMMAND_ID, OPEN_AGENT_CUSTOMIZE_COMMAND_ID, OPEN_AGENT_IN_NEW_WINDOW_COMMAND_ID, OPEN_PROJECT_IN_NEW_WINDOW_COMMAND_ID } from '../editor/agentEditorInput.js';
@@ -3517,10 +3517,26 @@ export class AgentHomePane extends Disposable {
 		return !!CommandsRegistry.getCommand(OPEN_AGENT_IN_NEW_WINDOW_COMMAND_ID);
 	}
 
-	/** A new window listing the chat's project, open on the chat. */
+	/** A new window with this chat only (and its side chats). The rest of its project stays here. */
 	openInNewWindow(session: IAgentSessionMeta): void {
 		this.hover.hide();
 		void this.commandService.executeCommand(OPEN_AGENT_IN_NEW_WINDOW_COMMAND_ID, session.id);
+	}
+
+	/** The project a chat runs in: its binding, else the project of its saved folder. Scratch chats have none. */
+	projectOfChat(session: IAgentSessionMeta): IVoltProjectRecord | undefined {
+		const bound = this.voltSessionContext.bindingFor(session.id)?.projectId;
+		const project = bound ? this.voltSessionContext.getProject(bound) : this.voltSessionContext.projects.find(candidate => sessionBelongsToProject(session, candidate));
+		return project && !project.scratch ? project : undefined;
+	}
+
+	/** The chat's project and all its chats move to a new window, which opens on this chat. */
+	openProjectChatsInNewWindow(session: IAgentSessionMeta): void {
+		const project = this.projectOfChat(session);
+		if (project) {
+			this.hover.hide();
+			void this.commandService.executeCommand(OPEN_PROJECT_IN_NEW_WINDOW_COMMAND_ID, project.id, session.id);
+		}
 	}
 
 	/** Desktop registers Open Project in New Window, as it does Open in New Window. */
@@ -3895,6 +3911,7 @@ export class AgentHomePane extends Disposable {
 					items: [
 						...(this.canOpenInNewWindow ? [
 							item('openInNewWindow', localize('voltAgent.home.openInNewWindow', "Open in New Window"), Codicon.linkExternal, OPEN_AGENT_CHAT_IN_NEW_WINDOW_FROM_LIST_COMMAND_ID, () => this.openInNewWindow(session)),
+							...(this.canOpenProjectInNewWindow && this.projectOfChat(session) ? [item('openProjectChats', localize('voltAgent.home.openProjectChatsInNewWindow', "Open Project Chats in New Window"), Codicon.folderOpened, undefined, () => this.openProjectChatsInNewWindow(session))] : []),
 							item('select', localize('voltAgent.home.openMultipleInNewWindow', "Open Multiple Chats in New Window…"), Codicon.multipleWindows, undefined, () => this.startSelecting(session)),
 						] : []),
 						// A chat not sent yet has no stored title to rename.
@@ -4187,6 +4204,7 @@ export class AgentHomePane extends Disposable {
 			] : []),
 			...(this.canOpenInNewWindow ? [
 				new Action('volt.home.openInNewWindow', localize('voltAgent.home.openInNewWindow', "Open in New Window"), undefined, true, () => this.openInNewWindow(session)),
+				...(this.canOpenProjectInNewWindow && this.projectOfChat(session) ? [new Action('volt.home.openProjectChats', localize('voltAgent.home.openProjectChatsInNewWindow', "Open Project Chats in New Window"), undefined, true, () => this.openProjectChatsInNewWindow(session))] : []),
 				new Action('volt.home.select', localize('voltAgent.home.openMultipleInNewWindow', "Open Multiple Chats in New Window…"), undefined, true, () => this.startSelecting(session)),
 			] : []),
 			this.renameAction(session),
