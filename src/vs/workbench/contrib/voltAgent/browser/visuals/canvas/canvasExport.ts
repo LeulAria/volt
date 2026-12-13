@@ -7,11 +7,12 @@ import { VSBuffer } from '../../../../../../base/common/buffer.js';
 import { basename, joinPath } from '../../../../../../base/common/resources.js';
 import { URI } from '../../../../../../base/common/uri.js';
 import { localize } from '../../../../../../nls.js';
+import { ICommandService } from '../../../../../../platform/commands/common/commands.js';
 import { IFileDialogService } from '../../../../../../platform/dialogs/common/dialogs.js';
 import { IFileService } from '../../../../../../platform/files/common/files.js';
 import { ILogService } from '../../../../../../platform/log/common/log.js';
-import { INativeHostService } from '../../../../../../platform/native/common/native.js';
 import { INotificationService, Severity } from '../../../../../../platform/notification/common/notification.js';
+import { IOpenerService } from '../../../../../../platform/opener/common/opener.js';
 import { IVoltExportPage, IVoltVisualPreviewService } from '../../../../../../platform/voltVisualPreview/common/voltVisualPreview.js';
 import { IPathService } from '../../../../../services/path/common/pathService.js';
 import { canvasFrameLook, frameSlug, ICanvasDoc, ICanvasFrame } from './canvasModel.js';
@@ -50,7 +51,8 @@ export class CanvasExporter {
 		@IFileService private readonly fileService: IFileService,
 		@IFileDialogService private readonly fileDialogService: IFileDialogService,
 		@INotificationService private readonly notificationService: INotificationService,
-		@INativeHostService private readonly nativeHostService: INativeHostService,
+		@IOpenerService private readonly openerService: IOpenerService,
+		@ICommandService private readonly commandService: ICommandService,
 		@IPathService private readonly pathService: IPathService,
 		@ILogService private readonly logService: ILogService,
 	) { }
@@ -184,8 +186,8 @@ export class CanvasExporter {
 					: localize('voltCanvas.export.pngsDone', "Exported {0} PNGs to {1}", result.files.length, basename(target)));
 			handle.updateActions({
 				primary: [
-					{ id: 'volt.canvas.export.open', label: localize('voltCanvas.export.open', "Open"), tooltip: '', class: undefined, enabled: true, run: () => this.nativeHostService.openExternal(reveal.toString(true)) },
-					{ id: 'volt.canvas.export.reveal', label: localize('voltCanvas.export.reveal', "Show in Folder"), tooltip: '', class: undefined, enabled: true, run: () => this.nativeHostService.showItemInFolder((format === 'png' && result.files.length > 1 ? first : reveal).fsPath) },
+					{ id: 'volt.canvas.export.open', label: localize('voltCanvas.export.open', "Open"), tooltip: '', class: undefined, enabled: true, run: () => this.openerService.open(reveal, { openExternal: true }) },
+					{ id: 'volt.canvas.export.reveal', label: localize('voltCanvas.export.reveal', "Show in Folder"), tooltip: '', class: undefined, enabled: true, run: () => this.commandService.executeCommand('revealFileInOS', format === 'png' && result.files.length > 1 ? first : reveal) },
 				],
 			});
 			return result;
