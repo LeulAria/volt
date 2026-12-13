@@ -46,6 +46,12 @@ suite('Volt HTTP client: Edit with AI', () => {
 		assert.deepStrictEqual(parseHttpAiEditAnswer('{not json'), { reply: '{not json' });
 	});
 
+	test('"call it" asks for the request to be sent; anything but true does not', () => {
+		assert.deepStrictEqual(parseHttpAiEditAnswer('{"reply":"Sending a GET to localhost:4500.","request":{"url":"http://localhost:4500"},"send":true}'), { reply: 'Sending a GET to localhost:4500.', request: { url: 'http://localhost:4500' }, send: true });
+		assert.deepStrictEqual(parseHttpAiEditAnswer('{"reply":"Sending it again.","send":true}'), { reply: 'Sending it again.', send: true });
+		assert.deepStrictEqual(parseHttpAiEditAnswer('{"reply":"Switched to POST.","request":{"method":"post"},"send":false}'), { reply: 'Switched to POST.', request: { method: 'post' } });
+	});
+
 	test('a change is applied field by field; a kept secret stays as it was', () => {
 		const r = request();
 		const changed = applyHttpAiEdit(r, {

@@ -50,10 +50,15 @@ function pickedRef(all: IModelServices): string | undefined {
 	return picked.ref;
 }
 
+/** The model used while none is picked here: the chat's, else the first one set up (a new chat has none yet). */
+function defaultRef(all: IModelServices): string | undefined {
+	return chatModelRef(all) ?? all.runtime.listCatalog().find(item => item.enabled)?.ref;
+}
+
 /** The model a Volt Client AI feature runs on: the one picked here, else the chat's, else the first one set up. */
 export function httpAiModelRef(instantiationService: IInstantiationService): string | undefined {
 	const all = services(instantiationService);
-	return pickedRef(all) ?? chatModelRef(all) ?? all.runtime.listCatalog().find(item => item.enabled)?.ref;
+	return pickedRef(all) ?? defaultRef(all);
 }
 
 /** The button that shows that model and picks another. `title` says what the model does here. */
@@ -71,7 +76,8 @@ export function createHttpAiModelButton(parent: HTMLElement, instantiationServic
 			},
 			autoLabel: localize('voltHttp.aiAuto', "Chat model"),
 			autoDescription: localize('voltHttp.aiAutoDesc', "The model of the chat in front"),
-			autoRef: () => chatModelRef(all),
+			// The button names the model that will run, never just "Chat model".
+			autoRef: () => defaultRef(all),
 		},
 		position: AnchorPosition.BELOW,
 		alignment,
@@ -79,7 +85,7 @@ export function createHttpAiModelButton(parent: HTMLElement, instantiationServic
 	}));
 	let shown: string | undefined;
 	const paint = () => {
-		shown = `${pickedRef(all)}\n${chatModelRef(all)}`;
+		shown = `${pickedRef(all)}\n${defaultRef(all)}`;
 		picker.syncCatalog();
 		button.replaceChildren();
 		picker.renderTrigger(button);
@@ -87,13 +93,15 @@ export function createHttpAiModelButton(parent: HTMLElement, instantiationServic
 	};
 	// The chat in front changed, or its model did: follow it (and nothing else repaints the button).
 	const follow = () => {
-		if (shown !== `${pickedRef(all)}\n${chatModelRef(all)}`) {
+		if (shown !== `${pickedRef(all)}\n${defaultRef(all)}`) {
 			paint();
 		}
 	};
 	paint();
 	store.add(onDidChangeShownAgentChat(follow));
 	store.add(all.orchestrator.onDidChange(follow));
+	// The models arrive after the window: the button names one as soon as there is one.
+	store.add(all.runtime.onDidChangeCatalog(follow));
 	store.add(addDisposableListener(button, EventType.CLICK, () => picker.show(button, () => paint())));
 	return button;
 }

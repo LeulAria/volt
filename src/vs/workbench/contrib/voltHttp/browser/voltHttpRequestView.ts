@@ -28,6 +28,7 @@ import { IFileDialogService } from '../../../../platform/dialogs/common/dialogs.
 import { IFileService } from '../../../../platform/files/common/files.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
 import { IOpenerService } from '../../../../platform/opener/common/opener.js';
+import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
 import { IVoltHttpOAuth } from '../../../../platform/voltHttp/common/voltHttpOAuth.js';
 import { WorkbenchList } from '../../../../platform/list/browser/listService.js';
 import { INotificationService } from '../../../../platform/notification/common/notification.js';
@@ -59,6 +60,9 @@ import { setAgentTooltip } from '../../voltAgent/browser/chrome/agentTooltip.js'
 export type HttpRequestTab = 'params' | 'auth' | 'headers' | 'body' | 'settings' | 'scripts' | 'docs';
 export type HttpResponseTab = 'answer' | 'body' | 'cookies' | 'headers' | 'tests';
 type ResponseLanguage = HttpPrettyLanguage;
+
+/** Set once "Edit with AI" was closed: requests opened after that start with it closed. */
+const AI_EDIT_CLOSED_KEY = 'volt.http.aiEditClosed';
 
 /** What an open request tab keeps while another tab is in front. */
 export interface IHttpRequestTabState {
@@ -93,7 +97,7 @@ export interface IHttpRequestTabState {
 	breaksClosed?: boolean;
 	/** The test whose detail is open under Test Results. */
 	testDetail?: string;
-	/** The "Edit with AI" conversation about this request. */
+	/** The "Edit with AI" conversation about this request. Not set until drawn: open unless the user closed it last. */
 	aiEdit?: IHttpAiEditState & { open: boolean };
 }
 
@@ -198,7 +202,7 @@ export class HttpRequestView extends Disposable {
 	readonly element: HTMLElement;
 	private readonly head: HTMLElement;
 	private readonly bar: HTMLElement;
-	/** Under the URL bar: the "Edit with AI" conversation, while it is open. */
+	/** Above the URL bar: the "Edit with AI" conversation, while it is open. */
 	private readonly aiHost: HTMLElement;
 	private readonly aiPanel = this._register(new MutableDisposable<HttpAiEditPanel>());
 	private readonly requestEl: HTMLElement;
@@ -246,13 +250,14 @@ export class HttpRequestView extends Disposable {
 		@ILanguageFeaturesService private readonly languageFeaturesService: ILanguageFeaturesService,
 		@IOpenerService private readonly openerService: IOpenerService,
 		@IVoltHttpOAuth private readonly oauth: IVoltHttpOAuth,
+		@IStorageService private readonly storageService: IStorageService,
 	) {
 		super();
 		this.key = httpDraftKey(state.collection, state.id);
 		this.element = append(parent, $('.volt-http-request-view'));
 		this.head = append(this.element, $('.volt-http-head'));
-		this.bar = append(this.element, $('.volt-http-bar'));
 		this.aiHost = append(this.element, $('.volt-http-ai-edit-host'));
+		this.bar = append(this.element, $('.volt-http-bar'));
 		this.requestEl = append(this.element, $('.volt-http-request'));
 		this.tabsEl = append(this.requestEl, $('.volt-http-tabs'));
 		this.tabBody = append(this.requestEl, $('.volt-http-tab-body'));
@@ -365,16 +370,27 @@ export class HttpRequestView extends Disposable {
 
 	private renderAll(): void {
 		this.renderHead();
-		this.renderBar();
 		this.renderAiEdit();
+		this.renderBar();
 		this.renderTabs();
 		this.renderResponse();
 		this.layoutSplit();
 	}
 
+	/** Whether "Edit with AI" shows: this tab's own choice, else open unless the user closed it last. */
+	private get aiEditOpen(): boolean {
+		return this.state.aiEdit?.open ?? !this.storageService.getBoolean(AI_EDIT_CLOSED_KEY, StorageScope.PROFILE, false);
+	}
+
 	private toggleAiEdit(): void {
-		const open = !this.state.aiEdit?.open;
+		const open = !this.aiEditOpen;
 		this.state.aiEdit = { turns: this.state.aiEdit?.turns ?? [], draft: this.state.aiEdit?.draft ?? '', open };
+		// The choice is also where the next requests start.
+		if (open) {
+			this.storageService.remove(AI_EDIT_CLOSED_KEY, StorageScope.PROFILE);
+		} else {
+			this.storageService.store(AI_EDIT_CLOSED_KEY, true, StorageScope.PROFILE, StorageTarget.USER);
+		}
 		this.renderHead();
 		this.renderAiEdit();
 		this.layoutSplit();
@@ -382,15 +398,16 @@ export class HttpRequestView extends Disposable {
 	}
 
 	/**
-	 * The "Edit with AI" conversation under the URL bar, made once while it is open (a redraw of the
+	 * The "Edit with AI" conversation above the URL bar, made once while it is open (a redraw of the
 	 * request around it keeps it, its typing and its running call).
 	 */
 	private renderAiEdit(): void {
-		const state = this.state.aiEdit;
-		if (!state?.open || !this.request) {
+		if (!this.aiEditOpen || !this.request) {
 			this.aiPanel.clear();
 			return;
 		}
+		// Open by default: the tab keeps that from here on, whatever another tab's close button stores.
+		const state = this.state.aiEdit ??= { turns: [], draft: '', open: true };
 		if (this.aiPanel.value) {
 			return;
 		}
@@ -406,6 +423,7 @@ export class HttpRequestView extends Disposable {
 				this.layoutSplit();
 			},
 			variables: () => [...(this.host.variables()?.keys() ?? [])],
+			send: () => void this.send(),
 			relayout: () => this.layoutSplit(),
 			close: () => this.toggleAiEdit(),
 		});
@@ -466,8 +484,8 @@ export class HttpRequestView extends Disposable {
 		const agent = append(actions, $('button.volt-http-save.volt-http-ai-edit-toggle')) as HTMLButtonElement;
 		agent.type = 'button';
 		agent.classList.add(...voltButtonClasses('ghost'));
-		agent.classList.toggle('active', !!this.state.aiEdit?.open);
-		agent.setAttribute('aria-pressed', String(!!this.state.aiEdit?.open));
+		agent.classList.toggle('active', this.aiEditOpen);
+		agent.setAttribute('aria-pressed', String(this.aiEditOpen));
 		// Icon only: the head keeps room for the request's name beside Add to Chat and Save.
 		agent.classList.add('icon-only');
 		setAgentTooltip(agent, localize('voltHttp.aiEditToggleTitle', "Edit with AI agent: describe the request or a change, and a model of your choice builds it"));
