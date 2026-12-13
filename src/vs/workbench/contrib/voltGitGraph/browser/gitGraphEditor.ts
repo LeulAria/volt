@@ -18,7 +18,8 @@ import { RunOnceScheduler } from '../../../../base/common/async.js';
 import { CancellationToken } from '../../../../base/common/cancellation.js';
 import { Codicon } from '../../../../base/common/codicons.js';
 import { KeyCode, KeyMod } from '../../../../base/common/keyCodes.js';
-import { DisposableStore, MutableDisposable } from '../../../../base/common/lifecycle.js';
+import { combinedDisposable, DisposableStore, MutableDisposable } from '../../../../base/common/lifecycle.js';
+import { presentContextViewAsSheet } from '../../../../base/browser/ui/voltMobile/voltContextSheet.js';
 import { autorun } from '../../../../base/common/observable.js';
 import { basename } from '../../../../base/common/resources.js';
 import { ThemeIcon } from '../../../../base/common/themables.js';
@@ -866,7 +867,7 @@ export class GitGraphEditor extends EditorPane implements IGitGraphInspectorHost
 			render: container => {
 				container.appendChild(picker.element);
 				getWindow(container).setTimeout(() => picker.focus(), 0);
-				return picker;
+				return combinedDisposable(picker, presentContextViewAsSheet(container, () => this.contextViewService.hideContextView()));
 			},
 			onHide: () => {
 				picker.dispose();

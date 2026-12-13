@@ -701,7 +701,7 @@ export class VoltHttpPerformance extends Disposable implements IVoltHttpPerforma
 	}
 }
 
-/** The web workbench cannot generate load: the desktop app replaces this (electron-browser). */
+/** A page alone cannot generate load: the desktop app (electron-browser) and the agent server's browser workbench replace this. */
 class NoVoltHttpLoad implements IVoltHttpLoad {
 	declare readonly _serviceBrand: undefined;
 	readonly onDidProgress = Event.None as Event<IVoltLoadProgress>;

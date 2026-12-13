@@ -8,7 +8,7 @@ import { StandardKeyboardEvent } from '../../../../../base/browser/keyboardEvent
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { InputBox } from '../../../../../base/browser/ui/inputbox/inputBox.js';
 import { VoltSheet } from '../../../../../base/browser/ui/voltMobile/voltSheet.js';
-import { openVoltSurface } from '../../../../../base/browser/ui/voltMobile/voltSurfaces.js';
+import { presentContextViewAsSheet } from '../../../../../base/browser/ui/voltMobile/voltContextSheet.js';
 import { isVoltCompact } from '../../../../../base/browser/ui/voltMobile/voltViewport.js';
 import { AnchorAlignment, AnchorPosition } from '../../../../../base/browser/ui/contextview/contextview.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
@@ -489,21 +489,7 @@ export class AgentModelPicker extends Disposable {
 				view?.classList.add('volt-agent-models-picker-view');
 				store.add(toDisposable(() => view?.classList.remove('volt-agent-models-picker-view')));
 				// A phone: a bottom sheet over a dimmed page; a tap on the page or the system Back closes it.
-				if (view && isVoltCompact()) {
-					view.classList.add('volt-phone-sheet');
-					const backdrop = view.parentElement?.insertBefore($('.volt-phone-sheet-backdrop'), view);
-					store.add(toDisposable(() => {
-						view.classList.remove('volt-phone-sheet');
-						backdrop?.remove();
-					}));
-					if (backdrop) {
-						store.add(addDisposableListener(backdrop, 'pointerdown', e => {
-							e.preventDefault();
-							this.contextViewService.hideContextView();
-						}));
-					}
-					store.add(openVoltSurface({ dismiss: () => this.contextViewService.hideContextView(), dismissible: true }));
-				}
+				store.add(presentContextViewAsSheet(container, () => this.contextViewService.hideContextView()));
 				menu.setAttribute('role', 'dialog');
 				menu.setAttribute('aria-label', localize('voltAgent.modelPickerAria', "Select a model"));
 				const panel = append(menu, $('.volt-agent-picker-panel'));

@@ -8,7 +8,7 @@ import { DisposableStore } from '../../../../base/common/lifecycle.js';
 import { IChannel, ProxyChannel } from '../../../../base/parts/ipc/common/ipc.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
 import { IVoltHttpStreamEvent, IVoltHttpStreamMessage, IVoltHttpStreams, IVoltHttpStreamSpec } from '../../common/voltHttpStreams.js';
-import { VoltHttpStreamsMainService } from '../../electron-main/voltHttpStreamsMain.js';
+import { VoltHttpStreamsService } from '../../node/voltHttpStreamsService.js';
 import { IVoltStreamConnection, VoltStreamEmit } from '../../node/voltStreamConnection.js';
 import { delay, ITestWsServer, startWsTestServer, waitUntil } from '../node/streamTestUtils.js';
 
@@ -20,7 +20,7 @@ interface IFake {
 }
 
 /** The service with protocol modules a test drives by hand (the URL picks how they behave). */
-class TestStreams extends VoltHttpStreamsMainService {
+class TestStreams extends VoltHttpStreamsService {
 
 	readonly fakes: IFake[] = [];
 

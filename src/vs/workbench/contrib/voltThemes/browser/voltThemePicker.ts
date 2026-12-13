@@ -15,6 +15,7 @@ import { onUnexpectedError } from '../../../../base/common/errors.js';
 import { matchesFuzzy } from '../../../../base/common/filters.js';
 import { KeyCode } from '../../../../base/common/keyCodes.js';
 import { DisposableStore, toDisposable } from '../../../../base/common/lifecycle.js';
+import { presentContextViewAsSheet } from '../../../../base/browser/ui/voltMobile/voltContextSheet.js';
 import { ScrollbarVisibility } from '../../../../base/common/scrollable.js';
 import { localize } from '../../../../nls.js';
 import { ICommandService } from '../../../../platform/commands/common/commands.js';
@@ -440,6 +441,7 @@ export class VoltThemePicker {
 					setActive(currentIndex, true, false);
 				};
 				store.add(toDisposable(() => clearPreviewTimer()));
+				store.add(presentContextViewAsSheet(container, hide));
 				getWindow(root).requestAnimationFrame(() => {
 					if (!store.isDisposed) {
 						sizeList();

@@ -5,6 +5,7 @@
 
 import { $, addDisposableListener, append, isHTMLElement, isHTMLInputElement } from '../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../base/browser/ui/iconLabel/iconLabels.js';
+import { isVoltCompact } from '../../../../base/browser/ui/voltMobile/voltViewport.js';
 import { IListRenderer, IListVirtualDelegate } from '../../../../base/browser/ui/list/list.js';
 import { IInputBoxStyles, InputBox, MessageType } from '../../../../base/browser/ui/inputbox/inputBox.js';
 import { Codicon } from '../../../../base/common/codicons.js';
@@ -347,6 +348,8 @@ export class ProvidersPage {
 	private refreshing = false;
 
 	private selection: Selection = { kind: 'overview' };
+	/** A phone shows one pane at a time: the list until a row is opened, then that page with a Back row. */
+	private phoneShowsList = true;
 	private listFilter = '';
 	/** The model the models list had focus on, given back after a re-render. */
 	private modelsFocusRef: string | undefined;
@@ -499,6 +502,24 @@ export class ProvidersPage {
 		this.host.store.add(addDisposableListener(doc, 'pointerup', () => this.pointerDown = false, true));
 		this.host.store.add(addDisposableListener(doc, 'pointercancel', () => this.pointerDown = false, true));
 		this.renderList(append(listPane, $('.volt-pm-list')), statuses);
+		// A phone: the list fills the screen, or the opened page does (the body's class picks the pane).
+		const phone = isVoltCompact();
+		const body = listPane.parentElement;
+		body?.classList.toggle('volt-pm-phone-list', phone && this.phoneShowsList);
+		body?.classList.toggle('volt-pm-phone-page', phone && !this.phoneShowsList);
+		if (phone) {
+			this.host.store.add(toDisposable(() => body?.classList.remove('volt-pm-phone-list', 'volt-pm-phone-page')));
+			if (!this.phoneShowsList) {
+				const back = append(detailPane, $('button.volt-pm-phone-back')) as HTMLButtonElement;
+				back.type = 'button';
+				back.appendChild(renderIcon(Codicon.chevronLeft));
+				append(back, $('span')).textContent = localize('voltSettings.providers', "Providers & Models");
+				this.host.store.add(addDisposableListener(back, 'click', () => {
+					this.phoneShowsList = true;
+					this.host.rerender();
+				}));
+			}
+		}
 		this.renderDetail(append(detailPane, $('.volt-pm-detail')), all);
 		this.restoreFocus(listPane);
 		this.restoreFocus(detailPane);
@@ -511,6 +532,7 @@ export class ProvidersPage {
 
 	private select(selection: Selection): void {
 		this.selection = selection;
+		this.phoneShowsList = false;
 		this.detailScrollTop = 0;
 		this.host.scrollToTop();
 		this.drafts.clear();
@@ -927,7 +949,9 @@ export class ProvidersPage {
 			tone: attention.length ? 'disabled' : 'authenticated',
 			label: summary,
 		});
-		append(parent, $('.volt-pm-desc')).textContent = localize('voltSettings.overviewLead', "Pick a provider or a model on the left to set it up.");
+		append(parent, $('.volt-pm-desc')).textContent = isVoltCompact()
+			? localize('voltSettings.overviewLeadPhone', "Pick a provider or a model in the list to set it up.")
+			: localize('voltSettings.overviewLead', "Pick a provider or a model on the left to set it up.");
 
 		this.sectionTitle(parent, localize('voltSettings.needsSetup', "Needs setup"));
 		if (!attention.length) {

@@ -6,6 +6,7 @@
 import { $, addDisposableListener, append, EventType, getWindow } from '../../../../../base/browser/dom.js';
 import { AnchorAlignment, AnchorPosition } from '../../../../../base/browser/ui/contextview/contextview.js';
 import { DisposableStore } from '../../../../../base/common/lifecycle.js';
+import { presentContextViewAsSheet } from '../../../../../base/browser/ui/voltMobile/voltContextSheet.js';
 import { IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IAgentSessionMeta } from '../../../../services/voltRuntime/common/history/agentHistory.js';
@@ -53,6 +54,7 @@ export function toggleAgentHistoryDropdown(
 			openAnchor = anchor;
 			anchor.classList.add('volt-agent-history-open');
 			const store = new DisposableStore();
+			store.add(presentContextViewAsSheet(container, () => contextViewService.hideContextView()));
 			const menu = append(container, $('.volt-agent-dropdown.history'));
 			const list = store.add(instantiationService.createInstance(AgentHistoryList, menu, {
 				compact: true,

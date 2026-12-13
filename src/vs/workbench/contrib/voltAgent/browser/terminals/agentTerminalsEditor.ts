@@ -247,19 +247,19 @@ interface ISerializedAgentTerminals {
 export class AgentTerminalsEditorInputSerializer implements IEditorSerializer {
 
 	canSerialize(input: EditorInput): boolean {
-		return input instanceof AgentTerminalsEditorInput && input.instances.some(persists);
+		return input instanceof AgentTerminalsEditorInput && input.instances.some(persistsAgentTerminal);
 	}
 
 	serialize(input: EditorInput): string | undefined {
 		if (!(input instanceof AgentTerminalsEditorInput)) {
 			return undefined;
 		}
-		const kept = input.instances.filter(persists);
+		const kept = input.instances.filter(persistsAgentTerminal);
 		if (!kept.length) {
 			return undefined;
 		}
 		const active = input.activeInstance ? kept.indexOf(input.activeInstance) : -1;
-		const value: ISerializedAgentTerminals = { terminals: kept.map(toSerialized), ...(active >= 0 ? { active } : {}) };
+		const value: ISerializedAgentTerminals = { terminals: kept.map(serializeAgentTerminal), ...(active >= 0 ? { active } : {}) };
 		return JSON.stringify(value);
 	}
 
@@ -276,7 +276,12 @@ export class AgentTerminalsEditorInputSerializer implements IEditorSerializer {
 		const instances = instantiationService.invokeFunction(accessor => accessor.get(ITerminalInstanceService));
 		const input = instantiationService.createInstance(AgentTerminalsEditorInput);
 		value.terminals.forEach((terminal, index) => {
-			const instance = instances.createInstance({ attachPersistentProcess: { ...terminal, findRevivedId: true } }, TerminalLocation.Editor);
+			// `cwd` is where a fresh shell starts when the old process is gone (the app was killed or
+			// crashed, or the window closed): the folder the terminal was in, not the home folder.
+			const instance = instances.createInstance({
+				attachPersistentProcess: { ...terminal, findRevivedId: true },
+				...(terminal.cwd ? { cwd: terminal.cwd } : {}),
+			}, TerminalLocation.Editor);
 			input.add(instance, index === (value.active ?? 0));
 		});
 		if (!input.instances.length) {
@@ -287,18 +292,38 @@ export class AgentTerminalsEditorInputSerializer implements IEditorSerializer {
 	}
 }
 
-function persists(instance: ITerminalInstance): boolean {
-	return !instance.isDisposed && typeof instance.persistentProcessId === 'number' && instance.shouldPersist;
+/**
+ * A terminal still starting has no process to judge yet (right after a restart it may be attaching,
+ * or starting a fresh shell because attaching failed). It is kept: dropping it would save the tab
+ * as empty and lose the chat's tabs on the next restart.
+ */
+export function persistsAgentTerminal(instance: ITerminalInstance): boolean {
+	if (instance.isDisposed) {
+		return false;
+	}
+	if (typeof instance.persistentProcessId === 'number') {
+		return instance.shouldPersist;
+	}
+	const launch = instance.shellLaunchConfig;
+	return !launch.isTransient && !launch.isFeatureTerminal && !launch.customPtyImplementation && !launch.hideFromUser;
 }
 
-/** As `TerminalInputSerializer` writes a terminal tab. */
-function toSerialized(instance: ITerminalInstance): ISerializedTerminalEditorInput {
+/** The folder the terminal is in: what its shell last reported, else where it started or was restored. */
+function lastCwd(instance: ITerminalInstance): string {
+	const launch = instance.shellLaunchConfig;
+	const restored = typeof launch.cwd === 'string' ? launch.cwd : launch.cwd?.fsPath;
+	return instance.cwd || instance.initialCwd || launch.attachPersistentProcess?.cwd || restored || '';
+}
+
+/** As `TerminalInputSerializer` writes a terminal tab, plus the folder it was in. */
+export function serializeAgentTerminal(instance: ITerminalInstance): ISerializedTerminalEditorInput {
 	return {
-		id: instance.persistentProcessId!,
+		// No process yet: no id to attach to, so the next start goes straight to a fresh shell in `cwd`.
+		id: instance.persistentProcessId ?? instance.shellLaunchConfig.attachPersistentProcess?.id ?? -1,
 		pid: instance.processId || 0,
 		title: instance.title,
 		titleSource: instance.titleSource,
-		cwd: '',
+		cwd: lastCwd(instance),
 		icon: instance.icon,
 		color: instance.color,
 		hasChildProcesses: instance.hasChildProcesses,

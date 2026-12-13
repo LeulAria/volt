@@ -8,6 +8,7 @@ import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.
 import { AnchorAlignment, AnchorPosition } from '../../../../../base/browser/ui/contextview/contextview.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { DisposableStore, IDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { presentContextViewAsSheet } from '../../../../../base/browser/ui/voltMobile/voltContextSheet.js';
 import { localize } from '../../../../../nls.js';
 import { IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
 
@@ -52,6 +53,7 @@ export function showBrowserMenu(contextViewService: IContextViewService, anchor:
 		canRelayout: true,
 		render: container => {
 			const store = new DisposableStore();
+			store.add(presentContextViewAsSheet(container, () => hide()));
 			const doc = anchor.ownerDocument;
 			store.add(addDisposableListener(doc, 'mousedown', e => {
 				if (e.target instanceof Node && (contextViewService.getContextViewElement().contains(e.target) || anchor.contains(e.target))) {
