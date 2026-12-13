@@ -555,6 +555,12 @@ function buildHomeTree(
 	options: IAgentHomeTreeOptions,
 ): IAgentHomeNode[] {
 	const now = options.now ?? Date.now();
+	// Grouped by the user's groups with none made: every chat would sit under one "No Group" header.
+	// The list is grouped by its second level instead (by status when there is none).
+	if (view.grouping === 'group' && !options.chatGroups?.length) {
+		const sub = effectiveSubGrouping(view);
+		view = { ...view, grouping: sub === 'none' || sub === 'group' ? 'status' : sub, subGrouping: 'none' };
+	}
 	const unique = uniqueHomeFolders(folders);
 	const workspaceFileIds = new Set(unique.flatMap(folder => folder.workspace && folder.workspaceId ? [folder.workspaceId] : []));
 	const visible = sessions.filter(session => sessionPassesHomeFilters(session, view, workspaceFileIds, options.prTags));

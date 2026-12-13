@@ -86,4 +86,13 @@ suite('Agent home chat groups', () => {
 		const header = tree[0].element;
 		assert.strictEqual(header.type === 'bucket' && header.count, 2);
 	});
+
+	test('grouped by Group with no group made, there is no No Group header: the chats list by status', () => {
+		const sessions = [session('done1'), session('pin1', { pinned: true }), session('settled1', { settled: true })];
+		const byStatus = groups(buildAgentHomeTree([], sessions, defaultAgentHomeViewState(), {}));
+		assert.deepStrictEqual(byStatus, ['Pinned: pin1', 'Done: done1', 'Settled: settled1']);
+		for (const subGrouping of ['none', 'status'] as const) {
+			assert.deepStrictEqual(groups(buildAgentHomeTree([], sessions, { ...defaultAgentHomeViewState(), grouping: 'group', subGrouping }, { chatGroups: [] })), byStatus, subGrouping);
+		}
+	});
 });
