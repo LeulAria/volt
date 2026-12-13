@@ -50,6 +50,7 @@ import {
 import { IMermaidOptions, isMermaidXyChart, renderMermaidDiagram } from './agentMermaid.js';
 import { mountChart, renderVisualBlock } from '../visuals/agentVisuals.js';
 import { type IProofFrameComment, renderProofCard } from '../proof/agentProofCard.js';
+import { renderUiSurface } from '../agentUi/agentUiSurfaceView.js';
 import { highlight, ICodeCardOptions, isLiveCodeFence, LiveCodeCard, renderCodeCard } from './agentCodeBlock.js';
 import { agentMarkdownRenderOptions, agentMarkedExtensions, decorateAgentMarkdown, fenceChartSpec, normalizeMathDelimiters, renderFenceChart } from './agentMarkdown.js';
 import { FRESH_TEXT_CLASS, type IFreshTextPart } from '../chrome/agentFreshText.js';
@@ -174,6 +175,10 @@ export function renderAgentBlock(parent: HTMLElement, block: AgentBlock, ctx: IB
 		case 'visual':
 			if (block.kind === 'proof') {
 				renderProofCard(parent, block, ctx);
+				return;
+			}
+			if (block.kind === 'ui') {
+				renderUiSurface(parent, block, ctx);
 				return;
 			}
 			renderVisualBlock(parent, block, ctx);

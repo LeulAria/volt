@@ -11,6 +11,7 @@ import { IDE_CAPABILITIES } from '../../common/ide/ideCapabilities.js';
 import { IDE_TOOL_NAMES, IDE_TOOLS } from '../../common/ide/ideTools.js';
 import { JOB_WATCH_TOOL_NAMES, JOB_WATCH_TOOLS } from '../../common/jobs/jobWatch.js';
 import { PROOF_TOOL_NAMES, PROOF_TOOLS } from '../../common/audit/proofClip.js';
+import { UI_TOOL_NAMES, UI_TOOLS } from '../../common/ui/agentUiTools.js';
 import { CAPTURE_TOOL_NAMES, DEVICE_TOOL_NAMES } from '../../common/deviceTools.js';
 import { DESKTOP_TOOL_NAMES } from '../../common/desktopTools.js';
 import { WORKSPACE_STATUS_TOOL_NAME } from '../../common/harness/workspaceContext.js';
@@ -42,6 +43,7 @@ const SERVED_TOOLS = new Set<string>([
 	'studio_open', 'studio_read', 'studio_capabilities', 'studio_apply', 'studio_history', 'studio_render', 'studio_analyze',
 	'timer_set', 'timer_list', 'timer_cancel', 'progress',
 	...PROOF_TOOL_NAMES, ...PROOF_TOOLS.map(tool => tool.name),
+	...UI_TOOL_NAMES, ...UI_TOOLS.map(tool => tool.name),
 ]);
 
 suite('Volt host tool sandbox classes', () => {

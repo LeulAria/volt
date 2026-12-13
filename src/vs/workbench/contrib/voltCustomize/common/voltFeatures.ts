@@ -17,6 +17,7 @@ import { JOB_WATCH_TOOL_NAMES } from '../../../services/voltRuntime/common/jobs/
 import { TIMER_TOOL_NAMES } from '../../../services/voltRuntime/common/jobs/agentTimers.js';
 import { PROGRESS_TOOL_NAMES } from '../../../services/voltRuntime/common/jobs/agentProgress.js';
 import { PROOF_TOOL_NAMES } from '../../../services/voltRuntime/common/audit/proofClip.js';
+import { UI_TOOL_NAMES } from '../../../services/voltRuntime/common/ui/agentUiTools.js';
 import { MEMORY_TOOL_NAMES } from '../../../services/voltRuntime/common/memory/voltMemory.js';
 import { AGENT_TASK_TOOL_NAMES } from '../../../services/voltRuntime/common/orchestration/agentTasks.js';
 import { ORCHESTRA_TOOL_NAMES } from '../../../services/voltRuntime/common/orchestration/orchestra.js';
@@ -173,6 +174,11 @@ const CORE = {
 		description: 'Agents attach a screenshot or a recorded clip with the page\'s console errors to a reply; you play it and comment on a frame.',
 		tools: PROOF_TOOL_NAMES,
 	},
+	agentUi: {
+		id: 'agentUi', label: 'Live workspace in replies', category: 'tools', icon: 'layout',
+		description: 'Agents compose native components in a reply (activities with stages and live logs, tables, breakdowns, approvals, forms, buttons), update them as they work and act on what you click.',
+		tools: UI_TOOL_NAMES,
+	},
 } satisfies Record<string, IVoltFeature>;
 
 export const VOLT_CORE_FEATURES: readonly { readonly feature: IVoltFeature; readonly order: number }[] = [
@@ -186,6 +192,7 @@ export const VOLT_CORE_FEATURES: readonly { readonly feature: IVoltFeature; read
 	{ feature: CORE.workspaceContext, order: 30 },
 	{ feature: CORE.images, order: 70 },
 	{ feature: CORE.proof, order: 80 },
+	{ feature: CORE.agentUi, order: 85 },
 ];
 
 /**
@@ -316,6 +323,7 @@ export const VOLT_FEATURES_HAND_WRITTEN: readonly IVoltFeature[] = [
 	},
 	CORE.images,
 	CORE.proof,
+	CORE.agentUi,
 	// --- Automations and usage ---
 	{
 		id: 'automations', label: 'Automations', category: 'productivity', icon: 'calendar', extensionId: 'volt.automations',

@@ -1,0 +1,2019 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * Agent UI: the native components an agent composes in its reply (agentUi/). They sit in the reply
+ * column like its text does: no outer card, hairlines instead of boxes, one border only where a
+ * thing is a container of its own (an activity, an approval, a list). Colours come from the theme.
+ */
+.volt-agent-block.volt-agent-ui {
+	margin: 10px 0 16px;
+	min-width: 0;
+}
+
+.volt-agent-block.volt-agent-ui:empty {
+	display: none;
+}
+
+.volt-ui-surface {
+	--volt-ui-line: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	--volt-ui-well: color-mix(in srgb, var(--vscode-foreground) 4%, transparent);
+	--volt-ui-tone: var(--vscode-descriptionForeground);
+	min-width: 0;
+	font-size: 13px;
+	line-height: 1.45;
+	color: var(--vscode-foreground);
+}
+
+/* Icons take the colour of the thing they mark (the workbench gives every codicon its own). */
+.monaco-workbench .volt-ui-surface .codicon[class*='codicon-'] {
+	color: inherit;
+}
+
+.volt-ui-surface.removed {
+	display: none;
+}
+
+.volt-ui-surface .tone-neutral { --volt-ui-tone: var(--vscode-descriptionForeground); }
+.volt-ui-surface .tone-info { --volt-ui-tone: var(--vscode-charts-blue); }
+.volt-ui-surface .tone-accent { --volt-ui-tone: var(--vscode-textLink-foreground); }
+.volt-ui-surface .tone-success { --volt-ui-tone: var(--vscode-charts-green); }
+.volt-ui-surface .tone-warning { --volt-ui-tone: var(--vscode-editorWarning-foreground); }
+.volt-ui-surface .tone-danger { --volt-ui-tone: var(--vscode-errorForeground); }
+
+.volt-ui-gone,
+.volt-ui-fallback,
+.volt-ui-empty {
+	padding: 6px 0;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-stale {
+	opacity: 0.6;
+}
+
+.volt-ui-refusal {
+	margin-top: 6px;
+	font-size: 12px;
+	color: var(--vscode-errorForeground);
+}
+
+/* A component that arrives after the surface was drawn eases in; nothing else moves. */
+.volt-ui-enter {
+	animation: volt-ui-enter 180ms ease-out both;
+}
+
+@keyframes volt-ui-enter {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+/* --- Layout --- */
+
+.volt-ui-stack {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-width: 0;
+}
+
+.volt-ui-stack[data-gap='tight'] { gap: 6px; }
+.volt-ui-stack[data-gap='loose'] { gap: 20px; }
+
+.volt-ui-stack > * {
+	min-width: 0;
+}
+
+.volt-ui-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.volt-ui-row[data-align='center'] { justify-content: center; }
+.volt-ui-row[data-align='end'] { justify-content: flex-end; }
+.volt-ui-row[data-align='between'] { justify-content: space-between; }
+
+.volt-ui-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(max(120px, calc((100% - (var(--volt-ui-columns, 3) - 1) * 8px) / var(--volt-ui-columns, 3))), 1fr));
+	gap: 8px;
+	min-width: 0;
+}
+
+.volt-ui-divider {
+	height: 1px;
+	background: var(--volt-ui-line);
+}
+
+.volt-ui-spacer {
+	flex: 1;
+}
+
+/* Folding: the body's row goes from nothing to its height, so opening and closing glide. */
+.volt-ui-fold {
+	display: grid;
+	grid-template-rows: 0fr;
+	transition: grid-template-rows 200ms ease;
+}
+
+.open > .volt-ui-fold {
+	grid-template-rows: 1fr;
+}
+
+.volt-ui-fold-inner {
+	min-height: 0;
+	overflow: hidden;
+}
+
+.volt-ui-section-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	height: 26px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--vscode-foreground);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.volt-ui-section-head:focus-visible,
+.volt-ui-activity-head:focus-visible,
+.volt-ui-file:focus-visible,
+.volt-ui-doc:focus-visible,
+.volt-ui-gallery-frame:focus-visible,
+.volt-ui-icon-button:focus-visible,
+.volt-ui-switch:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
+
+.volt-ui-section-chevron,
+.volt-ui-activity-chevron {
+	display: inline-flex;
+	color: var(--vscode-descriptionForeground);
+	transition: transform 160ms ease;
+}
+
+.volt-ui-surface .volt-ui-section-chevron .codicon[class*='codicon-'],
+.volt-ui-surface .volt-ui-activity-chevron .codicon[class*='codicon-'] {
+	font-size: 12px;
+}
+
+.volt-ui-section.open > .volt-ui-section-head .volt-ui-section-chevron,
+.volt-ui-activity.open > .volt-ui-activity-head .volt-ui-activity-chevron {
+	transform: rotate(90deg);
+}
+
+.volt-ui-section-icon {
+	display: inline-flex;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-surface .volt-ui-section-icon .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+.volt-ui-section-title {
+	font-weight: 600;
+}
+
+.volt-ui-section-detail {
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+}
+
+.volt-ui-section > .volt-ui-fold > .volt-ui-fold-inner > :first-child {
+	margin-top: 6px;
+}
+
+/* --- Text and facts --- */
+
+.volt-ui-text {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.volt-ui-text[data-variant='title'] {
+	font-size: 14px;
+	font-weight: 600;
+	letter-spacing: -0.005em;
+}
+
+.volt-ui-text[data-variant='muted'] {
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-text[data-variant='caption'] {
+	font-size: 11.5px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-text[data-variant='code'] {
+	font-family: var(--monaco-monospace-font);
+	font-size: 12px;
+}
+
+.volt-ui-text[class*='tone-'] {
+	color: var(--volt-ui-tone);
+}
+
+.volt-ui-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 20px;
+	padding: 0 7px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--volt-ui-tone) 14%, transparent);
+	color: color-mix(in srgb, var(--volt-ui-tone) 78%, var(--vscode-foreground));
+	font-size: 11.5px;
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+.volt-ui-surface .volt-ui-badge .codicon[class*='codicon-'] {
+	font-size: 12px;
+}
+
+.volt-ui-keyvalue {
+	display: grid;
+	grid-template-columns: 1fr;
+	gap: 0 24px;
+	margin: 0;
+}
+
+.volt-ui-keyvalue[data-columns='2'] {
+	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.volt-ui-keyvalue-item {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+	min-height: 30px;
+	box-sizing: border-box;
+	padding: 4px 0;
+	border-bottom: 1px solid var(--volt-ui-line);
+}
+
+.volt-ui-keyvalue dt {
+	flex: none;
+	width: 108px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+}
+
+.volt-ui-keyvalue dd {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.volt-ui-keyvalue dd[class*='tone-'] {
+	color: var(--volt-ui-tone);
+}
+
+.volt-ui-keyvalue dd.mono {
+	font-family: var(--monaco-monospace-font);
+	font-size: 12px;
+}
+
+.volt-ui-link {
+	color: var(--vscode-textLink-foreground);
+	cursor: pointer;
+	text-decoration: none;
+}
+
+.volt-ui-link:hover {
+	text-decoration: underline;
+}
+
+.volt-ui-icon-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: none;
+	color: var(--vscode-descriptionForeground);
+	cursor: pointer;
+}
+
+.volt-ui-icon-button:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	color: var(--vscode-foreground);
+}
+
+.volt-ui-surface .volt-ui-icon-button .codicon[class*='codicon-'] {
+	font-size: 13px;
+}
+
+.volt-ui-callout {
+	display: flex;
+	gap: 10px;
+	padding: 10px 12px;
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--volt-ui-tone) 8%, transparent);
+}
+
+.volt-ui-callout-icon {
+	display: inline-flex;
+	flex: none;
+	margin-top: 2px;
+	color: var(--volt-ui-tone);
+}
+
+.volt-ui-surface .volt-ui-callout-icon .codicon[class*='codicon-'] {
+	font-size: 15px;
+}
+
+.volt-ui-callout-main {
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-ui-callout-title {
+	font-weight: 600;
+}
+
+.volt-ui-callout-text {
+	color: color-mix(in srgb, var(--vscode-foreground) 82%, transparent);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.volt-ui-callout-children:not(:empty) {
+	margin-top: 8px;
+}
+
+.volt-ui-code,
+.volt-ui-log {
+	overflow: hidden;
+	border: 1px solid var(--volt-ui-line);
+	border-radius: 8px;
+	background: var(--volt-ui-well);
+}
+
+.volt-ui-code-head,
+.volt-ui-log-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 28px;
+	padding: 0 6px 0 10px;
+	border-bottom: 1px solid var(--volt-ui-line);
+	font-size: 11.5px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-code-title,
+.volt-ui-log-title {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: var(--monaco-monospace-font);
+}
+
+.volt-ui-code-body {
+	max-height: 320px;
+	margin: 0;
+	padding: 8px 10px;
+	overflow: auto;
+	font-family: var(--monaco-monospace-font);
+	font-size: 12px;
+	line-height: 18px;
+	white-space: pre;
+	tab-size: 4;
+}
+
+/* --- Progress and execution --- */
+
+.volt-ui-shimmer {
+	--volt-shimmer: -50%;
+	--volt-shimmer-base: color-mix(in srgb, var(--vscode-foreground) 58%, transparent);
+	--volt-shimmer-hi: var(--vscode-foreground);
+	color: var(--volt-shimmer-base);
+	background-image: linear-gradient(
+		90deg,
+		var(--volt-shimmer-base) 0%,
+		var(--volt-shimmer-base) calc(var(--volt-shimmer) - 35%),
+		var(--volt-shimmer-hi) var(--volt-shimmer),
+		var(--volt-shimmer-base) calc(var(--volt-shimmer) + 35%),
+		var(--volt-shimmer-base) 100%
+	);
+	-webkit-background-clip: text;
+	background-clip: text;
+	-webkit-text-fill-color: transparent;
+	animation: volt-agent-shimmer 1.6s linear infinite;
+}
+
+.volt-ui-log-prompt {
+	font-family: var(--monaco-monospace-font);
+	color: var(--vscode-charts-green);
+}
+
+.volt-ui-log-count {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-ui-log[data-variant='terminal'] {
+	background: var(--vscode-terminal-background, var(--volt-ui-well));
+}
+
+.volt-ui-log-empty {
+	padding: 8px 10px;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-rows {
+	min-width: 0;
+}
+
+.volt-ui-rows .monaco-list-row {
+	border-radius: 0;
+}
+
+/*
+ * The first and last row of a card follow the card's corners, so the focus ring and the hover and
+ * selection fill are rounded where the card is and square between rows.
+ */
+.volt-ui-card .volt-ui-rows .monaco-list-row[data-index='0'],
+.volt-ui-list.volt-ui-panel .volt-ui-rows .monaco-list-row[data-index='0'] {
+	border-top-left-radius: 7px;
+	border-top-right-radius: 7px;
+}
+
+.volt-ui-list.volt-ui-panel .volt-ui-rows .monaco-list-row[data-index='0'] {
+	border-top-left-radius: 11px;
+	border-top-right-radius: 11px;
+}
+
+.volt-ui-card .volt-ui-rows .monaco-list-row[data-last-element='true'],
+.volt-ui-table .volt-ui-rows .monaco-list-row[data-last-element='true'],
+.volt-ui-log .volt-ui-rows .monaco-list-row[data-last-element='true'] {
+	border-bottom-left-radius: 7px;
+	border-bottom-right-radius: 7px;
+}
+
+.volt-ui-list.volt-ui-panel:not(.has-foot) .volt-ui-rows .monaco-list-row[data-last-element='true'] {
+	border-bottom-left-radius: 11px;
+	border-bottom-right-radius: 11px;
+}
+
+/* The list gives its rows a line as tall as the row; a row's own text sets its line back. */
+.volt-ui-rows .volt-ui-item,
+.volt-ui-rows .volt-ui-option,
+.volt-ui-rows .volt-ui-step,
+.volt-ui-rows .volt-ui-table-row {
+	line-height: 18px;
+}
+
+.volt-ui-log-line {
+	height: 18px;
+	padding: 0 10px;
+	overflow: hidden;
+	font-family: var(--monaco-monospace-font);
+	font-size: 12px;
+	line-height: 18px;
+	text-overflow: ellipsis;
+	white-space: pre;
+	color: color-mix(in srgb, var(--vscode-foreground) 86%, transparent);
+}
+
+.volt-ui-log-line.error {
+	color: var(--vscode-errorForeground);
+}
+
+.volt-ui-log-line.ok {
+	color: var(--vscode-charts-green);
+}
+
+.volt-ui-step {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 26px;
+	padding: 0 12px;
+	min-width: 0;
+}
+
+.volt-ui-steps .volt-ui-step {
+	padding: 0 2px;
+}
+
+.volt-ui-step-mark {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 16px;
+	color: color-mix(in srgb, var(--vscode-foreground) 34%, transparent);
+}
+
+.volt-ui-surface .volt-ui-step .volt-ui-step-mark .codicon[class*='codicon-'] {
+	font-size: 13px;
+}
+
+.volt-ui-step[data-state='done'] .volt-ui-step-mark { color: var(--vscode-charts-green); }
+.volt-ui-step[data-state='running'] .volt-ui-step-mark { color: var(--vscode-charts-blue); }
+.volt-ui-step[data-state='failed'] .volt-ui-step-mark { color: var(--vscode-errorForeground); }
+
+.volt-ui-step-label {
+	flex: none;
+	max-width: 60%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: color-mix(in srgb, var(--vscode-foreground) 60%, transparent);
+}
+
+.volt-ui-step[data-state='done'] .volt-ui-step-label {
+	color: color-mix(in srgb, var(--vscode-foreground) 78%, transparent);
+}
+
+.volt-ui-step[data-state='running'] .volt-ui-step-label,
+.volt-ui-step[data-state='failed'] .volt-ui-step-label {
+	color: var(--vscode-foreground);
+	font-weight: 500;
+}
+
+.volt-ui-step[data-state='skipped'] .volt-ui-step-label {
+	color: color-mix(in srgb, var(--vscode-foreground) 42%, transparent);
+}
+
+.volt-ui-step-detail {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-step-time {
+	flex: none;
+	margin-left: auto;
+	font-size: 11.5px;
+	font-variant-numeric: tabular-nums;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-progress-head {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	margin-bottom: 6px;
+}
+
+.volt-ui-progress-label {
+	font-weight: 500;
+}
+
+.volt-ui-progress-detail {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-progress-percent {
+	margin-left: auto;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-bar {
+	position: relative;
+	height: 4px;
+	overflow: hidden;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+}
+
+.volt-ui-bar > i {
+	display: block;
+	height: 100%;
+	border-radius: inherit;
+	background: var(--vscode-charts-blue);
+	transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1), background-color 200ms ease;
+}
+
+.volt-ui-progress[class*='tone-'] .volt-ui-bar > i {
+	background: var(--volt-ui-tone);
+}
+
+.volt-ui-progress.full .volt-ui-bar > i {
+	background: var(--vscode-charts-green);
+}
+
+.volt-ui-progress.indeterminate .volt-ui-bar > i {
+	width: 34%;
+	animation: volt-ui-slide 1.4s ease-in-out infinite;
+}
+
+@keyframes volt-ui-slide {
+	from { transform: translateX(-110%); }
+	to { transform: translateX(310%); }
+}
+
+.volt-ui-status {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 24px;
+	min-width: 0;
+}
+
+.volt-ui-status-mark {
+	display: inline-flex;
+	flex: none;
+	color: var(--volt-ui-tone);
+}
+
+.volt-ui-surface .volt-ui-status-mark .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+.volt-ui-status-label {
+	font-weight: 500;
+}
+
+.volt-ui-status-detail {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+/* An activity: a compact row that opens into its stages and log. */
+.volt-ui-activity {
+	overflow: hidden;
+	border: 1px solid var(--volt-ui-line);
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--vscode-foreground) 2.5%, transparent);
+	transition: border-color 240ms ease, background-color 240ms ease;
+}
+
+.volt-ui-activity-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 38px;
+	padding: 0 8px 0 12px;
+	min-width: 0;
+	outline: none;
+}
+
+.volt-ui-activity.has-details > .volt-ui-activity-head {
+	cursor: pointer;
+}
+
+.volt-ui-activity-mark {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 16px;
+	height: 16px;
+	color: var(--volt-ui-tone);
+	transition: color 200ms ease;
+}
+
+.volt-ui-surface .volt-ui-activity-mark .codicon[class*='codicon-'] {
+	font-size: 15px;
+}
+
+.volt-ui-activity-mark.pulse {
+	animation: volt-ui-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes volt-ui-pulse {
+	0%, 100% { opacity: 1; }
+	50% { opacity: 0.45; }
+}
+
+.volt-ui-activity-mark.settle {
+	animation: volt-ui-settle 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes volt-ui-settle {
+	from {
+		opacity: 0;
+		transform: scale(0.6);
+	}
+	to {
+		opacity: 1;
+		transform: scale(1);
+	}
+}
+
+.volt-ui-activity-title {
+	flex: none;
+	max-width: 62%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 500;
+}
+
+.volt-ui-activity-note {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-activity-spacer {
+	flex: 1;
+}
+
+.volt-ui-activity-summary {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-activity[data-state='failed'] .volt-ui-activity-summary {
+	color: var(--vscode-errorForeground);
+}
+
+.volt-ui-activity-time {
+	flex: none;
+	font-size: 11.5px;
+	font-variant-numeric: tabular-nums;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-activity-actions {
+	display: inline-flex;
+	flex: none;
+	gap: 2px;
+}
+
+.volt-ui-activity-actions:empty {
+	display: none;
+}
+
+.monaco-workbench .volt-ui-surface .volt-button.volt-ui-activity-action,
+.monaco-workbench .volt-ui-surface .volt-button.volt-ui-row-button {
+	height: 24px;
+	padding: 0 8px;
+	font-size: 12px;
+}
+
+.volt-ui-activity-chevron {
+	width: 16px;
+	justify-content: center;
+}
+
+.volt-ui-activity:not(.has-details) .volt-ui-activity-chevron {
+	display: none;
+}
+
+.volt-ui-activity-bar {
+	height: 2px;
+	margin-top: -2px;
+	opacity: 0;
+	transition: opacity 240ms ease;
+}
+
+.volt-ui-activity-bar.shown {
+	opacity: 1;
+}
+
+.volt-ui-activity-bar > i {
+	display: block;
+	height: 100%;
+	background: var(--vscode-charts-blue);
+	transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.volt-ui-activity-details > :first-child {
+	border-top: 1px solid var(--volt-ui-line);
+}
+
+.volt-ui-activity-steps {
+	padding: 4px 0;
+}
+
+.volt-ui-activity-log {
+	padding: 6px 0;
+	border-top: 1px solid var(--volt-ui-line);
+	background: var(--volt-ui-well);
+}
+
+.volt-ui-activity-children:not(:empty) {
+	padding: 12px;
+	border-top: 1px solid var(--volt-ui-line);
+}
+
+.volt-ui-activity-children:empty {
+	display: none;
+}
+
+/* --- Data --- */
+
+.volt-ui-stat {
+	min-width: 0;
+	padding: 10px 12px;
+	border-radius: 8px;
+	background: var(--volt-ui-well);
+}
+
+.volt-ui-stat-label {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	font-size: 11.5px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-surface .volt-ui-stat-icon .codicon[class*='codicon-'] {
+	font-size: 12px;
+}
+
+.volt-ui-stat-line {
+	display: flex;
+	align-items: baseline;
+	gap: 4px;
+	margin-top: 2px;
+	min-width: 0;
+}
+
+.volt-ui-stat-value {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 20px;
+	font-weight: 600;
+	line-height: 26px;
+	letter-spacing: -0.01em;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-ui-stat[class*='tone-']:not(.tone-neutral) .volt-ui-stat-value {
+	color: var(--volt-ui-tone);
+}
+
+.volt-ui-stat-unit {
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-stat-delta {
+	margin-left: auto;
+	font-size: 11.5px;
+	font-variant-numeric: tabular-nums;
+	color: var(--vscode-charts-green);
+}
+
+.volt-ui-stat-delta.down {
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-stat-detail {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11.5px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-breakdown-head {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	margin-bottom: 8px;
+}
+
+.volt-ui-breakdown-title {
+	font-weight: 500;
+}
+
+.volt-ui-breakdown-total {
+	margin-left: auto;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-breakdown-bar {
+	display: flex;
+	gap: 2px;
+	height: 8px;
+	overflow: hidden;
+	border-radius: 4px;
+}
+
+.volt-ui-breakdown-bar > i {
+	flex: 0 0 0;
+	min-width: 2px;
+	border-radius: 1px;
+	background: var(--volt-ui-seg, var(--volt-ui-tone));
+	transition: flex-grow 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.volt-ui-breakdown-bar > i.none {
+	min-width: 0;
+	margin-left: -2px;
+}
+
+.volt-ui-breakdown-bar > i.rest,
+.volt-ui-breakdown-item > i.rest {
+	background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+}
+
+.volt-ui-breakdown-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 16px;
+	margin-top: 8px;
+}
+
+.volt-ui-breakdown-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 12px;
+}
+
+.volt-ui-breakdown-item > i {
+	width: 8px;
+	height: 8px;
+	border-radius: 2px;
+	background: var(--volt-ui-seg, var(--volt-ui-tone));
+}
+
+.volt-ui-breakdown-label {
+	color: color-mix(in srgb, var(--vscode-foreground) 82%, transparent);
+}
+
+.volt-ui-breakdown-value {
+	font-variant-numeric: tabular-nums;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-chart-host {
+	min-width: 0;
+}
+
+/* A card whose rows run edge to edge (tables, lists, options). */
+.volt-ui-card,
+.volt-ui-table {
+	overflow: hidden;
+	border: 1px solid var(--volt-ui-line);
+	border-radius: 8px;
+}
+
+.volt-ui-card .volt-ui-empty,
+.volt-ui-table .volt-ui-empty {
+	padding: 8px 12px;
+}
+
+.volt-ui-table-head,
+.volt-ui-table-row {
+	display: grid;
+	align-items: center;
+	gap: 12px;
+	padding: 0 12px;
+	min-width: 0;
+}
+
+.volt-ui-table-head {
+	height: 26px;
+	border-bottom: 1px solid var(--volt-ui-line);
+	font-size: 11px;
+	font-weight: 500;
+	letter-spacing: 0.02em;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-table-row {
+	height: 28px;
+}
+
+.volt-ui-table-cell {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-ui-table-cell.right {
+	text-align: right;
+}
+
+.volt-ui-table-cell.num {
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-ui-table-cell.mono {
+	font-family: var(--monaco-monospace-font);
+	font-size: 12px;
+}
+
+.volt-ui-table-actions,
+.volt-ui-item-actions {
+	display: inline-flex;
+	justify-content: flex-end;
+	gap: 4px;
+}
+
+.volt-ui-item {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	height: 100%;
+	padding: 0 12px;
+	min-width: 0;
+	box-sizing: border-box;
+}
+
+.volt-ui-item-check,
+.volt-ui-option-mark {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 15px;
+	height: 15px;
+	box-sizing: border-box;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 30%, transparent);
+	border-radius: 4px;
+	transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.volt-ui-option:not(.multiple) .volt-ui-option-mark {
+	border-radius: 50%;
+}
+
+.volt-ui-item.picked .volt-ui-item-check,
+.volt-ui-option.picked.multiple .volt-ui-option-mark {
+	border-color: var(--vscode-button-background);
+	background: var(--vscode-button-background);
+	color: var(--vscode-button-foreground);
+}
+
+.volt-ui-option.picked:not(.multiple) .volt-ui-option-mark {
+	border-color: var(--vscode-button-background);
+	color: var(--vscode-button-background);
+}
+
+.volt-ui-surface .volt-ui-item .volt-ui-item-check .codicon[class*='codicon-'],
+.volt-ui-surface .volt-ui-option .volt-ui-option-mark .codicon[class*='codicon-'] {
+	font-size: 11px;
+}
+
+.volt-ui-surface .volt-ui-option:not(.multiple) .volt-ui-option-mark .codicon[class*='codicon-'] {
+	font-size: 9px;
+}
+
+.volt-ui-item.locked .volt-ui-item-check,
+.volt-ui-option.locked .volt-ui-option-mark {
+	opacity: 0.6;
+}
+
+.volt-ui-item-rank {
+	flex: none;
+	width: 16px;
+	font-size: 11.5px;
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-item-icon,
+.volt-ui-option-icon {
+	display: inline-flex;
+	flex: none;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-item[class*='tone-'] .volt-ui-item-icon {
+	color: var(--volt-ui-tone);
+}
+
+.volt-ui-item.done .volt-ui-item-icon {
+	color: var(--vscode-charts-green);
+}
+
+.volt-ui-surface .volt-ui-item .volt-ui-item-icon .codicon[class*='codicon-'],
+.volt-ui-surface .volt-ui-option .volt-ui-option-icon .codicon[class*='codicon-'] {
+	font-size: 15px;
+}
+
+.volt-ui-item-main,
+.volt-ui-option-main {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-ui-item-line {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.volt-ui-item-title,
+.volt-ui-option-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 500;
+}
+
+.volt-ui-item.done .volt-ui-item-title {
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-item-detail,
+.volt-ui-option-detail {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-item-value {
+	flex: none;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	color: color-mix(in srgb, var(--vscode-foreground) 82%, transparent);
+}
+
+.volt-ui-item-actions:empty {
+	display: none;
+}
+
+.volt-ui-item-meter {
+	flex: none;
+	width: 56px;
+	height: 3px;
+	overflow: hidden;
+	border-radius: 2px;
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+}
+
+.volt-ui-item-meter > i {
+	display: block;
+	height: 100%;
+	border-radius: inherit;
+	background: color-mix(in srgb, var(--vscode-foreground) 46%, transparent);
+	transition: width 320ms ease;
+}
+
+.volt-ui-item[class*='tone-'] .volt-ui-item-meter > i {
+	background: var(--volt-ui-tone);
+}
+
+.volt-ui-item-value {
+	min-width: 56px;
+	text-align: right;
+}
+
+/* Row buttons stay quiet until the row is pointed at. */
+.monaco-workbench .volt-ui-surface .volt-button.volt-ui-row-button {
+	border-color: color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
+	background: transparent;
+	color: color-mix(in srgb, var(--vscode-foreground) 82%, transparent);
+}
+
+.monaco-workbench .volt-ui-surface .monaco-list-row:hover .volt-button.volt-ui-row-button,
+.monaco-workbench .volt-ui-surface .monaco-list-row.focused .volt-button.volt-ui-row-button {
+	border-color: color-mix(in srgb, var(--vscode-foreground) 26%, transparent);
+	color: var(--vscode-foreground);
+}
+
+.monaco-workbench .volt-ui-surface .volt-button.volt-ui-row-button:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+}
+
+.monaco-workbench .volt-ui-surface .volt-button.volt-ui-row-button.volt-button-danger {
+	border-color: color-mix(in srgb, var(--vscode-errorForeground) 40%, transparent);
+	color: var(--vscode-errorForeground);
+}
+
+.volt-ui-foot {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 8px;
+}
+
+.volt-ui-outcome {
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-compare {
+	display: grid;
+	grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 16px minmax(0, 1fr) auto;
+	gap: 0 12px;
+}
+
+.volt-ui-compare-row {
+	display: contents;
+}
+
+.volt-ui-compare-row > span {
+	display: flex;
+	align-items: center;
+	min-height: 28px;
+	min-width: 0;
+	border-bottom: 1px solid var(--volt-ui-line);
+}
+
+.volt-ui-compare-row.head > span {
+	min-height: 22px;
+	font-size: 11px;
+	font-weight: 500;
+	letter-spacing: 0.02em;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-compare-before {
+	color: var(--vscode-descriptionForeground);
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-ui-compare-after {
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-ui-compare-arrow {
+	color: color-mix(in srgb, var(--vscode-foreground) 30%, transparent);
+}
+
+.volt-ui-surface .volt-ui-compare-arrow .codicon[class*='codicon-'] {
+	font-size: 12px;
+}
+
+.volt-ui-compare-delta {
+	justify-content: flex-end;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	color: var(--volt-ui-tone);
+}
+
+/* --- Actions --- */
+
+.volt-ui-button {
+	display: inline-flex;
+}
+
+.volt-ui-approval {
+	padding: 12px;
+	border: 1px solid var(--volt-ui-line);
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--vscode-foreground) 2.5%, transparent);
+	transition: opacity 200ms ease;
+}
+
+.volt-ui-approval.destructive:not(.settled) {
+	border-color: color-mix(in srgb, var(--vscode-errorForeground) 34%, transparent);
+}
+
+.volt-ui-approval-head {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+}
+
+.volt-ui-approval-mark {
+	display: inline-flex;
+	flex: none;
+	margin-top: 2px;
+	color: var(--vscode-editorWarning-foreground);
+}
+
+.volt-ui-approval.destructive .volt-ui-approval-mark {
+	color: var(--vscode-errorForeground);
+}
+
+.volt-ui-approval[data-decision='approved'] .volt-ui-approval-mark {
+	color: var(--vscode-charts-green);
+}
+
+.volt-ui-approval[data-decision='declined'] .volt-ui-approval-mark,
+.volt-ui-approval[data-decision='withdrawn'] .volt-ui-approval-mark {
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-surface .volt-ui-approval-mark .codicon[class*='codicon-'] {
+	font-size: 15px;
+}
+
+.volt-ui-approval-title {
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.volt-ui-approval-detail {
+	margin: 4px 0 0 24px;
+	color: color-mix(in srgb, var(--vscode-foreground) 78%, transparent);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.volt-ui-approval-items {
+	max-height: 132px;
+	margin: 8px 0 0 24px;
+	padding: 6px 10px;
+	overflow: auto;
+	border-radius: 6px;
+	background: var(--volt-ui-well);
+	list-style: none;
+	font-family: var(--monaco-monospace-font);
+	font-size: 12px;
+	line-height: 20px;
+}
+
+.volt-ui-approval-items li {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-ui-approval-children:not(:empty) {
+	margin: 10px 0 0 24px;
+}
+
+.volt-ui-approval-children:empty {
+	display: none;
+}
+
+.volt-ui-approval-foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-top: 12px;
+}
+
+.volt-ui-approval.settled .volt-ui-approval-foot {
+	margin-top: 6px;
+	margin-left: 24px;
+}
+
+.volt-ui-approval-typed {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-left: 24px;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-approval-outcome {
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-approval.settled .volt-ui-spacer {
+	display: none;
+}
+
+.volt-ui-input {
+	box-sizing: border-box;
+	width: 150px;
+	height: 26px;
+	padding: 0 8px;
+	border: 1px solid transparent;
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+	color: var(--vscode-foreground);
+	font-family: inherit;
+	font-size: 12.5px;
+	outline: none;
+	color-scheme: light dark;
+}
+
+.volt-ui-input:focus {
+	border-color: var(--vscode-focusBorder);
+}
+
+.volt-ui-input:disabled {
+	opacity: 0.7;
+}
+
+.volt-ui-choice-title,
+.volt-ui-form-title {
+	margin-bottom: 8px;
+	font-weight: 600;
+}
+
+.volt-ui-choice-title:has(+ .volt-ui-choice-detail:not(:empty)) {
+	margin-bottom: 2px;
+}
+
+.volt-ui-choice-detail {
+	margin-bottom: 8px;
+	color: var(--vscode-descriptionForeground);
+	overflow-wrap: anywhere;
+}
+
+.volt-ui-option {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	height: 100%;
+	padding: 0 12px;
+	box-sizing: border-box;
+	min-width: 0;
+	cursor: pointer;
+}
+
+.volt-ui-option.locked {
+	cursor: default;
+}
+
+.volt-ui-toggle {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: 30px;
+}
+
+.volt-ui-toggle-main {
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-ui-toggle-label {
+	font-weight: 500;
+}
+
+.volt-ui-toggle-detail {
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-switch {
+	position: relative;
+	flex: none;
+	width: 32px;
+	height: 18px;
+	padding: 0;
+	border: 0;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--vscode-foreground) 18%, transparent);
+	cursor: pointer;
+	transition: background-color 140ms ease;
+}
+
+.monaco-workbench.vs .volt-ui-switch:not(.on),
+.monaco-workbench.hc-light .volt-ui-switch:not(.on) {
+	background: color-mix(in srgb, var(--vscode-foreground) 26%, transparent);
+}
+
+.volt-ui-switch.on {
+	background: #34c759;
+}
+
+.volt-ui-switch:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
+.volt-ui-switch-thumb {
+	position: absolute;
+	top: 2px;
+	left: 2px;
+	width: 14px;
+	height: 14px;
+	border-radius: 50%;
+	background: #fff;
+	transition: left 140ms ease;
+}
+
+.volt-ui-switch.on .volt-ui-switch-thumb {
+	left: 16px;
+}
+
+.volt-ui-form {
+	margin: 0;
+}
+
+.volt-ui-form-fields {
+	border-top: 1px solid var(--volt-ui-line);
+}
+
+.volt-ui-field {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: 40px;
+	padding: 4px 0;
+	border-bottom: 1px solid var(--volt-ui-line);
+}
+
+.volt-ui-field-label {
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-ui-field-label label {
+	font-weight: 500;
+}
+
+.volt-ui-field-required {
+	color: var(--vscode-errorForeground);
+}
+
+.volt-ui-field-detail {
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-field-control {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 6px;
+	flex: none;
+}
+
+.volt-ui-field-control .volt-ui-input[type='number'] {
+	width: 84px;
+	text-align: right;
+}
+
+.volt-ui-field-control .volt-ui-input[type='time'] {
+	width: 110px;
+}
+
+.volt-ui-field-unit,
+.volt-ui-field-static {
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+/* --- Media and files --- */
+
+.volt-ui-media {
+	margin: 0;
+	min-width: 0;
+}
+
+.volt-ui-media-frame {
+	overflow: hidden;
+	border: 1px solid var(--volt-ui-line);
+	border-radius: 8px;
+	background: var(--volt-ui-well);
+}
+
+.volt-ui-media-frame .volt-ui-empty {
+	padding: 10px 12px;
+}
+
+.volt-ui-media-frame img,
+.volt-ui-media-frame video {
+	display: block;
+	max-width: 100%;
+	max-height: 420px;
+	margin: 0 auto;
+}
+
+.volt-ui-media-frame img {
+	cursor: zoom-in;
+}
+
+.volt-ui-media-frame audio {
+	display: block;
+	width: 100%;
+}
+
+.volt-ui-media-caption,
+.volt-ui-gallery-caption {
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-media-caption {
+	margin-top: 6px;
+}
+
+.volt-ui-gallery {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(max(140px, calc((100% - (var(--volt-ui-columns, 3) - 1) * 10px) / var(--volt-ui-columns, 3))), 1fr));
+	gap: 10px;
+}
+
+.volt-ui-gallery-item {
+	margin: 0;
+	min-width: 0;
+}
+
+.volt-ui-gallery-frame {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	aspect-ratio: 16 / 10;
+	padding: 0;
+	overflow: hidden;
+	border: 1px solid var(--volt-ui-line);
+	border-radius: 8px;
+	background: var(--volt-ui-well);
+	cursor: zoom-in;
+}
+
+.volt-ui-gallery-frame:disabled {
+	cursor: default;
+}
+
+.volt-ui-gallery-frame img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	transition: transform 240ms ease;
+}
+
+.volt-ui-gallery-frame:hover img {
+	transform: scale(1.02);
+}
+
+.volt-ui-gallery-item figcaption {
+	display: flex;
+	flex-direction: column;
+	margin-top: 6px;
+	min-width: 0;
+}
+
+.volt-ui-gallery-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+	font-weight: 500;
+}
+
+.volt-ui-file,
+.volt-ui-doc {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	min-height: 40px;
+	padding: 6px 12px;
+	box-sizing: border-box;
+	border: 1px solid var(--volt-ui-line);
+	border-radius: 8px;
+	background: none;
+	color: var(--vscode-foreground);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	transition: background-color 120ms ease;
+}
+
+.volt-ui-doc {
+	border: 0;
+	border-radius: 0;
+}
+
+.volt-ui-file:hover,
+.volt-ui-doc:hover {
+	background: var(--volt-ui-well);
+}
+
+.volt-ui-file-icon,
+.volt-ui-doc-icon {
+	display: inline-flex;
+	flex: none;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-surface .volt-ui-file-icon .codicon[class*='codicon-'],
+.volt-ui-surface .volt-ui-doc-icon .codicon[class*='codicon-'] {
+	font-size: 16px;
+}
+
+.volt-ui-file-main,
+.volt-ui-doc-main {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-ui-file-name,
+.volt-ui-doc-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 500;
+}
+
+.volt-ui-file-path,
+.volt-ui-doc-path {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	direction: rtl;
+	text-align: left;
+	font-size: 11.5px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-file-detail,
+.volt-ui-doc-open {
+	flex: none;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+/* --- Panels: one decision or one set of rows, composed as a head, a body and an action bar --- */
+
+.volt-ui-panel {
+	overflow: hidden;
+	padding: 0;
+	border: 1px solid var(--volt-ui-line);
+	border-radius: 12px;
+	background: color-mix(in srgb, var(--vscode-foreground) 2.5%, transparent);
+	transition: border-color 200ms ease, opacity 200ms ease;
+}
+
+.volt-ui-panel-head {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	padding: 11px 14px 0;
+}
+
+.volt-ui-panel-title {
+	font-weight: 600;
+	letter-spacing: -0.005em;
+}
+
+.volt-ui-panel-detail {
+	margin-left: auto;
+	font-size: 11.5px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-panel-foot {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 28px;
+	margin: 0;
+	padding: 8px 10px 8px 14px;
+	border-top: 1px solid var(--volt-ui-line);
+	background: color-mix(in srgb, var(--vscode-foreground) 2.5%, transparent);
+}
+
+.monaco-workbench .volt-ui-surface .volt-ui-panel-foot .volt-button {
+	height: 26px;
+	padding: 0 11px;
+	font-size: 12px;
+}
+
+.volt-ui-panel.settled .volt-ui-panel-foot {
+	min-height: 0;
+	padding: 7px 14px;
+}
+
+.volt-ui-panel-foot .volt-ui-outcome {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Forms: label and hint on the left, a field on the right, no ruled lines. */
+.volt-ui-form-fields {
+	padding: 6px 14px 8px;
+	border-top: 0;
+}
+
+.volt-ui-field {
+	min-height: 38px;
+	padding: 3px 0;
+	border-bottom: 0;
+}
+
+.volt-ui-field-label label {
+	font-weight: 400;
+	color: color-mix(in srgb, var(--vscode-foreground) 88%, transparent);
+}
+
+.volt-ui-inputwell {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 28px;
+	padding: 0 9px;
+	box-sizing: border-box;
+	border: 1px solid transparent;
+	border-radius: 7px;
+	background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+	transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.volt-ui-inputwell:focus-within {
+	border-color: var(--vscode-focusBorder);
+	background: color-mix(in srgb, var(--vscode-foreground) 4%, transparent);
+}
+
+.volt-ui-inputwell .volt-ui-input {
+	width: 160px;
+	height: 100%;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-ui-field-control .volt-ui-inputwell .volt-ui-input[type='number'] {
+	width: 52px;
+	text-align: right;
+	appearance: textfield;
+}
+
+.volt-ui-inputwell .volt-ui-input[type='number']::-webkit-inner-spin-button {
+	display: none;
+}
+
+.volt-ui-field-control .volt-ui-inputwell .volt-ui-input[type='time'] {
+	width: 92px;
+}
+
+/* Lists with a selection keep their action bar in the same card. */
+.volt-ui-list.volt-ui-panel .volt-ui-empty {
+	padding: 8px 14px;
+}
+
+.volt-ui-list .volt-ui-item {
+	padding: 0 14px;
+}
+
+/* Approvals. */
+.volt-ui-approval.volt-ui-panel {
+	padding: 0;
+}
+
+.volt-ui-approval-head {
+	padding: 12px 14px 0;
+}
+
+.volt-ui-approval-detail,
+.volt-ui-approval-items,
+.volt-ui-approval-children:not(:empty) {
+	margin-left: 38px;
+	margin-right: 14px;
+}
+
+.volt-ui-approval-foot.volt-ui-panel-foot {
+	flex-wrap: wrap;
+	margin-top: 12px;
+}
+
+.volt-ui-approval.settled .volt-ui-approval-foot.volt-ui-panel-foot {
+	margin: 10px 0 0;
+	padding-left: 38px;
+}
+
+.volt-ui-approval-typed {
+	margin-left: 0;
+}
+
+.volt-ui-approval.destructive:not(.settled) .volt-ui-panel-foot {
+	background: color-mix(in srgb, var(--vscode-errorForeground) 5%, transparent);
+}
+
+/* Facts as cells: a small label over its value, no rules. */
+.volt-ui-keyvalue[data-columns='2'] {
+	grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+	gap: 12px 20px;
+}
+
+.volt-ui-keyvalue[data-columns='2'] .volt-ui-keyvalue-item {
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 1px;
+	min-height: 0;
+	padding: 0;
+	border-bottom: 0;
+}
+
+.volt-ui-keyvalue[data-columns='2'] dt {
+	width: auto;
+	font-size: 11px;
+	letter-spacing: 0.01em;
+}
+
+.volt-ui-keyvalue[data-columns='2'] dd {
+	width: 100%;
+	font-weight: 500;
+}
+
+.volt-ui-keyvalue[data-columns='2'] dd > span,
+.volt-ui-keyvalue[data-columns='2'] dd > a {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-ui-keyvalue[data-columns='1'] .volt-ui-keyvalue-item {
+	border-bottom: 0;
+	min-height: 26px;
+	padding: 2px 0;
+}
+
+/* A switch on its own line sits in a quiet well, so it reads as a setting and not as loose text. */
+.volt-ui-stack > .volt-ui-toggle {
+	padding: 8px 12px 8px 14px;
+	border: 1px solid var(--volt-ui-line);
+	border-radius: 10px;
+}
+
+.volt-ui-stat {
+	border-radius: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-ui-shimmer,
+	.volt-ui-enter,
+	.volt-ui-activity-mark.pulse,
+	.volt-ui-activity-mark.settle,
+	.volt-ui-progress.indeterminate .volt-ui-bar > i {
+		animation: none;
+	}
+
+	.volt-ui-shimmer {
+		background-image: none;
+		-webkit-text-fill-color: unset;
+		color: var(--vscode-foreground);
+	}
+
+	.volt-ui-fold,
+	.volt-ui-bar > i,
+	.volt-ui-breakdown-bar > i {
+		transition: none;
+	}
+}
+
+.monaco-workbench.reduce-motion .volt-ui-shimmer,
+.monaco-workbench.reduce-motion .volt-ui-enter,
+.monaco-workbench.reduce-motion .volt-ui-activity-mark.pulse,
+.monaco-workbench.reduce-motion .volt-ui-activity-mark.settle,
+.monaco-workbench.reduce-motion .volt-ui-progress.indeterminate .volt-ui-bar > i {
+	animation: none;
+}
+
+.monaco-workbench.reduce-motion .volt-ui-shimmer {
+	background-image: none;
+	-webkit-text-fill-color: unset;
+	color: var(--vscode-foreground);
+}

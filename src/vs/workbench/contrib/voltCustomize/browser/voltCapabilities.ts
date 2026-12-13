@@ -45,6 +45,7 @@ import { MEDIA_INSPECT_TOOLS } from '../../../services/voltRuntime/common/tools/
 import { VIDEO_EDIT_TOOLS } from '../../../services/voltRuntime/common/tools/videoEdit.js';
 import { PROGRESS_TOOLS } from '../../../services/voltRuntime/common/jobs/agentProgress.js';
 import { PROOF_TOOLS } from '../../../services/voltRuntime/common/audit/proofClip.js';
+import { UI_TOOLS } from '../../../services/voltRuntime/common/ui/agentUiTools.js';
 import { VOLT_MEMORY_TOOLS } from '../../../services/voltRuntime/common/memory/voltMemory.js';
 import { AGENT_TASK_TOOLS } from '../../../services/voltRuntime/common/orchestration/agentTasks.js';
 import { ORCHESTRA_TOOLS } from '../../../services/voltRuntime/common/orchestration/orchestra.js';
@@ -68,7 +69,7 @@ export function isVoltCapabilityId(id: string): boolean {
 /** What each agent tool does, from the tool lists Volt ships (features register the rest at runtime). */
 const TOOL_DESCRIPTIONS = new Map<string, string>([
 	...VOLT_HOST_TOOLS, ...THREAD_TOOLS, ...AGENT_TASK_TOOLS, ...VOLT_MEMORY_TOOLS, ...TERMINAL_TOOLS, ...PLAYGROUND_TOOLS,
-	...CODE_INTELLIGENCE_TOOLS, ...DESKTOP_TOOLS, ...DEVICE_TOOLS, ...CAPTURE_TOOLS, ...ORCHESTRA_TOOLS, ...IDE_TOOLS, ...JOB_WATCH_TOOLS, ...TIMER_TOOLS, ...MEDIA_INSPECT_TOOLS, ...VIDEO_EDIT_TOOLS, ...PROGRESS_TOOLS, ...PROOF_TOOLS,
+	...CODE_INTELLIGENCE_TOOLS, ...DESKTOP_TOOLS, ...DEVICE_TOOLS, ...CAPTURE_TOOLS, ...ORCHESTRA_TOOLS, ...IDE_TOOLS, ...JOB_WATCH_TOOLS, ...TIMER_TOOLS, ...MEDIA_INSPECT_TOOLS, ...VIDEO_EDIT_TOOLS, ...PROGRESS_TOOLS, ...PROOF_TOOLS, ...UI_TOOLS,
 ].map(tool => [tool.name, tool.description]));
 
 const CUSTOMIZATION_KINDS: readonly { kind: AgentCustomizationKind; label: string; icon: ThemeIcon }[] = [

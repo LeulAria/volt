@@ -300,6 +300,16 @@ export const HOST_TOOL_SANDBOX_CLASSES: Readonly<Record<string, HostToolSandboxC
 	// Proof on the reply: reads the clip it is given (`video_path`, judged as a read) and the chat's own
 	// browser page; the window's service applies the page rule and judges a recording's path (agentProofService.ts).
 	attach_proof: 'reads',
+
+	// Agent UI: components drawn by Volt from checked props; they change only the chat's own surfaces. The files a
+	// `media` or `file` component shows are judged by the chat's read rule in the window's service (agentUiService.ts).
+	ui_components: 'safe',
+	ui_render: 'safe',
+	ui_update: 'safe',
+	ui_activity: 'safe',
+	ui_ask: 'safe',
+	ui_await: 'safe',
+	ui_read: 'safe',
 };
 
 /**
