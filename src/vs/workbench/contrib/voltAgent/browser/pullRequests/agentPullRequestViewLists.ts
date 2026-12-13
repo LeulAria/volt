@@ -22,7 +22,10 @@ import { ago, avatar, checkDuration, checkIcon, iconSpan } from './agentPullRequ
  * the rows, so their icons line up with the sections' titles.
  */
 
-const COMMIT_ROW_HEIGHT = 32;
+/** The rows of Previous agents (agentLineageDock.ts). */
+const COMMIT_ROW_HEIGHT = 26;
+/** A long branch scrolls inside the list (which only draws the rows in view) past this many. */
+const COMMIT_ROWS_VISIBLE = 12;
 const CHECK_ROW_HEIGHT = 30;
 
 class FixedHeightDelegate<T> implements IListVirtualDelegate<T> {
@@ -53,16 +56,16 @@ function rowButton(parent: HTMLElement, icon: ThemeIcon, label: string | undefin
 	return button;
 }
 
-function mountList<T>(instantiationService: IInstantiationService, parent: HTMLElement, className: string, rowHeight: number, items: readonly T[], renderer: IListRenderer<T, unknown>, options: { ariaLabel: string; getId: (item: T) => string; getAriaLabel: (item: T) => string; onOpen: (item: T) => void }): IDisposable {
+function mountList<T>(instantiationService: IInstantiationService, parent: HTMLElement, className: string, rowHeight: number, items: readonly T[], renderer: IListRenderer<T, unknown>, options: { ariaLabel: string; getId: (item: T) => string; getAriaLabel: (item: T) => string; onOpen: (item: T) => void; maxRows?: number }): IDisposable {
 	const store = new DisposableStore();
 	const host = append(parent, $(`.volt-pr-row-list.${className}`));
-	const height = items.length * rowHeight;
+	const height = Math.min(items.length, options.maxRows ?? items.length) * rowHeight;
 	host.style.height = `${height}px`;
 	const list = store.add(instantiationService.createInstance(WorkbenchList<T>, className, host, new FixedHeightDelegate<T>(rowHeight, renderer.templateId), [renderer], {
 		identityProvider: { getId: options.getId },
 		multipleSelectionSupport: false,
 		horizontalScrolling: false,
-		// The view scrolls, not the list: a wheel over the rows scrolls the page.
+		// At either end of the list a wheel over the rows scrolls the page.
 		alwaysConsumeMouseWheel: false,
 		accessibilityProvider: {
 			getWidgetAriaLabel: () => options.ariaLabel,
@@ -120,7 +123,7 @@ class CommitRenderer implements IListRenderer<IVoltPrCommit, ICommitTemplate> {
 		template.elementStore.clear();
 		template.avatar.replaceChildren();
 		// A login gets its avatar; a plain name (no account) keeps the letter.
-		avatar(template.avatar, commit.author, /^[\w-]+$/.test(commit.author) ? `https://${this.options.host}/${commit.author}.png` : undefined, 18);
+		avatar(template.avatar, commit.author, /^[\w-]+$/.test(commit.author) ? `https://${this.options.host}/${commit.author}.png` : undefined, 16);
 		template.headline.textContent = commit.headline;
 		template.checks.replaceChildren();
 		if (commit.checks !== 'none') {
@@ -146,6 +149,7 @@ export function renderPrCommitList(instantiationService: IInstantiationService, 
 		getId: commit => commit.oid,
 		getAriaLabel: commit => localize('voltPr.commitAria', "{0}, {1} by {2}, {3}", commit.headline, commit.oid.slice(0, 7), commit.author, ago(commit.at)),
 		onOpen: options.open,
+		maxRows: COMMIT_ROWS_VISIBLE,
 	});
 }
 
