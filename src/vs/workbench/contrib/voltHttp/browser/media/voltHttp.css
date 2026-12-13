@@ -3499,7 +3499,7 @@
 	margin-top: 8px;
 }
 
-/* --- Edit with AI: a short conversation under the URL bar that builds and changes the request --- */
+/* --- Edit with AI: a short conversation above the URL bar that builds and changes the request --- */
 
 .monaco-workbench .volt-http-head-actions .volt-http-ai-edit-toggle.active {
 	color: var(--vscode-foreground);
@@ -3518,7 +3518,8 @@
 .volt-http-ai-edit {
 	display: flex;
 	flex-direction: column;
-	margin: 5px 0 8px;
+	/* Sits right under the head; the gap below matches the one between the URL bar's own parts. */
+	margin: 0 0 8px;
 	border: 1px solid var(--volt-http-line);
 	border-radius: 6px;
 	overflow: hidden;
@@ -3558,6 +3559,11 @@
 	overflow-y: auto;
 	font-size: 13px;
 	line-height: 19px;
+}
+
+/* Nothing asked yet: only the one-line example, kept tight since the panel shows by default. */
+.volt-http-ai-edit-log.empty {
+	padding: 6px 10px;
 }
 
 .volt-http-ai-edit-hint {

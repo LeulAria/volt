@@ -18,6 +18,7 @@ import { CANVAS_ENABLED_SETTING, SCRATCH_ENABLED_SETTING } from '../../common/ca
 import { OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.js';
 import { NEW_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
 import { OPEN_BROWSER_COMMAND_ID } from '../preview/browserEditorInput.js';
+import { OPEN_NOTES_COMMAND_ID } from '../notes/notesInput.js';
 import { OPEN_SCRATCH_BOARD_COMMAND_ID } from '../scratchBoard/scratchBoardInput.js';
 import { ISurfaceOpenListItem, renderSurfaceOpenList, visibleSurfaceMenuItems } from './agentSurfaceAddMenu.js';
 import { OPEN_CANVAS_IN_TOOLS_COMMAND_ID, OPEN_DEVICE_PREVIEW_COMMAND_ID, OPEN_GIT_GRAPH_IN_TOOLS_COMMAND_ID, OPEN_HTTP_IN_TOOLS_COMMAND_ID, OPEN_WORKFLOWS_IN_TOOLS_COMMAND_ID, SIDE_CHAT_ICON_PATH, type AgentSurfaceMenuActionId } from './agentSurfaceMenu.js';
@@ -37,6 +38,7 @@ const IDE_COMMANDS: Readonly<Record<Exclude<AgentSurfaceMenuActionId, 'sideChat'
 	changes: 'workbench.view.scm',
 	gitGraph: OPEN_GIT_GRAPH_IN_TOOLS_COMMAND_ID,
 	scratch: OPEN_SCRATCH_BOARD_COMMAND_ID,
+	notes: OPEN_NOTES_COMMAND_ID,
 	canvas: OPEN_CANVAS_IN_TOOLS_COMMAND_ID,
 	automations: OPEN_AUTOMATIONS_COMMAND_ID,
 	workflows: OPEN_WORKFLOWS_IN_TOOLS_COMMAND_ID,

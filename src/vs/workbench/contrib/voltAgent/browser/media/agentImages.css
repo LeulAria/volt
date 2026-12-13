@@ -139,6 +139,14 @@
 	content: '\ead9';
 }
 
+/* A picture's icon box is 4px wider than a glyph's: the thumbnail fills its 14px, so it needs the
+ * room a glyph's own whitespace gives before the name. */
+:is(.volt-agent-monaco, .volt-agent-inline-mention) .volt-agent-mention-icon.volt-agent-mention-thumb:is(.image, .video) {
+	width: 22px !important;
+	min-width: 22px !important;
+	max-width: 22px !important;
+}
+
 /* Centered in the 18px chip icon, so its 1px ring and rounded corners stay inside the icon's clip. */
 :is(.volt-agent-monaco, .volt-agent-inline-mention) .volt-agent-mention-icon.volt-agent-mention-thumb:is(.image, .video)::before {
 	content: '' !important;

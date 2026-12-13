@@ -95,12 +95,22 @@ import { AgentSlashMenu, rankSlashItems } from './agentSlashMenu.js';
 import { AgentSkillHoverCard } from './agentSkillHoverCard.js';
 import { decodeVoltContextDrag, REVEAL_VOLT_PART_COMMAND_ID, VOLT_CONTEXT_MIME, voltPartIdFromContext } from '../../../voltCustomize/common/voltCustomizeContext.js';
 import { IVoltFeatureService } from '../../../voltCustomize/common/voltFeatures.js';
+import { IVoltQueryCache } from '../../../../services/voltRuntime/browser/queryCache.js';
+import { IAgentPullRequestService } from '../pullRequests/agentPullRequestService.js';
+import { listQuery, repoQuery } from '../pullRequests/agentPullRequestsViewPane.js';
+import { prStateIcon } from '../pullRequests/agentPullRequestUi.js';
+import { OPEN_PULL_REQUEST_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
+import { visibleLinks } from '../../common/agentPullRequests.js';
+import { filterPullRequests, IAgentMentionPullRequest, mentionTokenBefore, mergePullRequestLists, pullRequestMentionText, pullRequestOpenTarget, pullRequestWebUrl } from './agentPullRequestMentions.js';
+
+export type { IAgentMentionPullRequest } from './agentPullRequestMentions.js';
 
 /**
  * `action`: a prompt Volt sent for a button (Generate Draft Commits); the chip stands for it and `value` holds the prompt.
+ * `pullRequest`: a `#123` picked from the `#` menu; `value` holds its URL.
  * `media`: a part of a video or of a Studio project the user pointed the chat at; `value` holds the reference the agent reads.
  */
-export type AgentMentionKind = 'file' | 'folder' | 'terminal' | 'chat' | 'branch' | 'browser' | 'image' | 'video' | 'mcp' | 'selection' | 'skill' | 'scratch' | 'canvas' | 'action' | 'device' | 'machine' | 'agent' | 'media';
+export type AgentMentionKind = 'file' | 'folder' | 'terminal' | 'chat' | 'branch' | 'browser' | 'image' | 'video' | 'mcp' | 'selection' | 'skill' | 'scratch' | 'canvas' | 'action' | 'device' | 'machine' | 'agent' | 'media' | 'pullRequest';
 
 /**
  * What the video tab or the Studio points a chat at: a clip, a range, a frame, a whole file or
@@ -169,6 +179,8 @@ export interface IAgentMention {
 	slash?: IAgentSlashItem;
 	/** `skill` only: kept on for every message (picked with Alt+Enter). */
 	mode?: boolean;
+	/** `pullRequest` only: the pull request the chip stands for. */
+	pullRequest?: IAgentMentionPullRequest;
 }
 
 export const BROWSER_MENTION_COLORS = ['#89b4fa', '#a6e3a1', '#94e2d5', '#fab387', '#74c7ec', '#cba6f7', '#f9e2af', '#f5c2e7'] as const;
@@ -190,6 +202,7 @@ export interface IAgentDisplayMention {
 	file?: IAgentFilePayload;
 	citation?: IAgentCitation;
 	terminalQuote?: IAgentTerminalQuote;
+	pullRequest?: IAgentMentionPullRequest;
 }
 
 function toDisplayMention(mention: IAgentMention): IAgentDisplayMention {
@@ -205,6 +218,7 @@ function toDisplayMention(mention: IAgentMention): IAgentDisplayMention {
 		file: mention.file,
 		citation: mention.citation,
 		terminalQuote: mention.terminalQuote,
+		pullRequest: mention.pullRequest,
 	};
 }
 
@@ -287,6 +301,7 @@ export function cloneDisplayMentions(mentions: readonly IAgentDisplayMention[]):
 		file: mention.file ? { ...mention.file } : undefined,
 		citation: mention.citation ? { ...mention.citation } : undefined,
 		terminalQuote: mention.terminalQuote ? { ...mention.terminalQuote } : undefined,
+		pullRequest: mention.pullRequest ? { ...mention.pullRequest, repo: { ...mention.pullRequest.repo } } : undefined,
 	}));
 }
 
@@ -308,7 +323,8 @@ export interface IAgentMentionHost {
 	currentModelLabel?(): string | undefined;
 }
 
-type MentionMenuView = 'root' | 'files' | 'computer' | 'terminals' | 'chats' | 'boards' | 'canvases' | 'devices' | 'machines' | 'agents' | DeviceMenuKind;
+/** `pullRequests`: what `#` opens, on its own (no Back, no categories). */
+type MentionMenuView = 'root' | 'files' | 'computer' | 'terminals' | 'chats' | 'boards' | 'canvases' | 'devices' | 'machines' | 'agents' | 'pullRequests' | DeviceMenuKind;
 
 /** The device kinds `/device` and @ Devices open as submenus. */
 type DeviceMenuKind = 'devices:ios' | 'devices:android' | 'devices:physical';
@@ -332,6 +348,8 @@ interface IMentionFile {
 const MAX_FILE_ITEMS = 30;
 const MAX_RECENT_ITEMS = 5;
 const MAX_CHAT_ITEMS = 50;
+/** Pull requests the `#` menu lists at most. */
+const MAX_PULL_REQUEST_ITEMS = 50;
 /** Boards matching what was typed after @, listed above the files. */
 const MAX_ROOT_BOARD_ITEMS = 4;
 /** An agent chat in the @ menu and on its chip: a paper plane drawn by CSS (agentEditor.css), not a codicon glyph. */
@@ -458,7 +476,8 @@ export function mentionIconClasses(
 											: mention.kind === 'device' ? Codicon.deviceMobile
 												: mention.kind === 'machine' ? Codicon.server
 													: mention.kind === 'agent' ? Codicon.hubot
-														: Codicon.globe;
+														: mention.kind === 'pullRequest' ? Codicon.gitPullRequest
+															: Codicon.globe;
 	return ['codicon', `codicon-${icon.id}`];
 }
 
@@ -563,6 +582,9 @@ export class AgentMentionController extends Disposable {
 	private deviceLists: readonly IHostDevices[] | undefined;
 	/** This machine and the remote servers, read when the Machines list opens. */
 	private machines: readonly IOrchestraMachine[] | undefined;
+	/** The `#` menu's pull requests (the chat's linked ones first), read for the `#` token in `pullRequestToken`. */
+	private pullRequestItems: readonly IAgentMentionPullRequest[] = [];
+	private pullRequestToken: string | undefined;
 	private lastDropAt = 0;
 	private hoveredMentionId: string | undefined;
 	private insertingMention = false;
@@ -1010,6 +1032,7 @@ export class AgentMentionController extends Disposable {
 			file: item.file,
 			citation: item.citation,
 			terminalQuote: item.terminalQuote,
+			pullRequest: item.pullRequest,
 		};
 		this.addDecoration(mention, {
 			startLineNumber: start.lineNumber,
@@ -1422,6 +1445,12 @@ export class AgentMentionController extends Disposable {
 				// A skill, command, subagent or rule file opens in its editor; built-ins have no file.
 				this.skillHover.hide();
 				this.openBeside(mention.resource);
+			} else if (mention.kind === 'pullRequest') {
+				// The pull request opens as a tab beside the chat.
+				const target = pullRequestOpenTarget(mention);
+				if (target) {
+					void this.commandService.executeCommand(OPEN_PULL_REQUEST_COMMAND_ID, target, this.host.sessionId?.());
+				}
 			}
 		}));
 
@@ -1554,21 +1583,22 @@ export class AgentMentionController extends Disposable {
 		return { startLineNumber: pos.lineNumber, startColumn: pos.column, endLineNumber: pos.lineNumber, endColumn: pos.column };
 	}
 
-	private getAtQuery(): { query: string; range: IRange } | undefined {
+	/** The `@query` (or `#query`, a pull request) token before the cursor, at the start of a word. */
+	private getAtQuery(): { trigger: '@' | '#'; query: string; range: IRange } | undefined {
 		const model = this.editor.getModel();
 		const pos = this.editor.getPosition();
 		if (!model || !pos) {
 			return undefined;
 		}
 		const before = model.getLineContent(pos.lineNumber).slice(0, pos.column - 1);
-		const match = before.match(/(^|[\s])(@[^\s]*)$/);
-		if (!match) {
+		const token = mentionTokenBefore(before);
+		if (!token) {
 			return undefined;
 		}
-		const token = match[2];
 		const startColumn = pos.column - token.length;
 		return {
-			query: token.slice(1),
+			trigger: token.trigger,
+			query: token.query,
 			range: { startLineNumber: pos.lineNumber, startColumn, endLineNumber: pos.lineNumber, endColumn: pos.column }
 		};
 	}
@@ -1603,6 +1633,7 @@ export class AgentMentionController extends Disposable {
 		if (!at) {
 			this.menuToken = undefined;
 			this.dismissedToken = undefined;
+			this.pullRequestToken = undefined;
 			this.closeMentionMenu();
 			return;
 		}
@@ -1610,18 +1641,21 @@ export class AgentMentionController extends Disposable {
 			this.closeMentionMenu();
 			return;
 		}
-		const token = `${at.range.startLineNumber}:${at.range.startColumn}`;
+		const token = `${at.trigger}${at.range.startLineNumber}:${at.range.startColumn}`;
 		if (token !== this.menuToken) {
 			if (!allowOpen) {
 				this.closeMentionMenu();
 				return;
 			}
 			this.menuToken = token;
-			this.menuView = this.pendingMenuView ?? 'root';
+			this.menuView = at.trigger === '#' ? 'pullRequests' : this.pendingMenuView ?? 'root';
 			this.filesQuery = undefined;
 			this.focusMenuSearch = this.menuView === 'files';
 		}
 		this.pendingMenuView = undefined;
+		if (this.menuView === 'pullRequests' && this.pullRequestToken !== token) {
+			this.loadPullRequests(token);
+		}
 		if (this.dismissedToken === token || (!this.mentionMenu.isVisible && !allowOpen)) {
 			this.closeMentionMenu();
 			return;
@@ -1664,6 +1698,16 @@ export class AgentMentionController extends Disposable {
 		clearTimeout(this.menuSearchTimer);
 		this.searchCts?.dispose(true);
 		this.searchCts = undefined;
+		if (view === 'pullRequests') {
+			// Nothing to pick (no GitHub repository, no pull requests, none matching): no panel, and `#` stays plain text.
+			const rows = this.pullRequestRows(query);
+			if (rows.length) {
+				this.mentionMenu.show({ kind: 'list', rows });
+			} else {
+				this.mentionMenu.hide();
+			}
+			return;
+		}
 		const searches = !!query && (view === 'root' || view === 'files');
 		let found: readonly IMentionFile[] | undefined = searches ? undefined : [];
 		const paint = () => {
@@ -1747,7 +1791,7 @@ export class AgentMentionController extends Disposable {
 				return true;
 			case KeyCode.Escape:
 				consume();
-				if (this.menuView !== 'root') {
+				if (this.menuView !== 'root' && this.menuView !== 'pullRequests') {
 					this.menuBack();
 				} else {
 					this.dismissedToken = this.menuToken;
@@ -1755,7 +1799,8 @@ export class AgentMentionController extends Disposable {
 				}
 				return true;
 			case KeyCode.Backspace:
-				if (this.menuView !== 'root' && !this.menuQuery) {
+				// The `#` list has no level above it: Backspace deletes the `#`.
+				if (this.menuView !== 'root' && this.menuView !== 'pullRequests' && !this.menuQuery) {
 					consume();
 					this.menuBack();
 					return true;
@@ -2166,7 +2211,7 @@ export class AgentMentionController extends Disposable {
 		if (view === 'devices') {
 			void this.loadDevices();
 		}
-		if (this.getAtQuery()) {
+		if (this.getAtQuery()?.trigger === '@') {
 			this.dismissedToken = undefined;
 			this.menuToken = undefined;
 			this.pendingMenuView = view;
@@ -2529,6 +2574,78 @@ export class AgentMentionController extends Disposable {
 		}
 		return rows;
 	}
+
+	//#region # Pull requests
+
+	/**
+	 * Reads the `#` menu's pull requests for `token`: the chat's linked ones at once, then the
+	 * repository's open ones from the query cache the Pull Requests sidebar fills (cached lists show
+	 * at once; a stale one is fetched again behind them).
+	 */
+	private loadPullRequests(token: string): void {
+		this.pullRequestToken = token;
+		const pullRequests = this.surfaceService(IAgentPullRequestService);
+		const sessionId = this.host.sessionId?.();
+		const linked: IAgentMentionPullRequest[] = pullRequests && sessionId
+			? visibleLinks(pullRequests.links(sessionId)).map(link => ({
+				repo: link.repo,
+				number: link.number,
+				url: link.url || pullRequestWebUrl(link.repo, link.number),
+				title: link.snapshot?.title ?? '',
+				state: link.snapshot?.state,
+			}))
+			: [];
+		this.pullRequestItems = linked;
+		void this.readPullRequestList(sessionId).then(listed => {
+			if (this.disposed || this.pullRequestToken !== token || !listed.length) {
+				return;
+			}
+			this.pullRequestItems = mergePullRequestLists(linked, listed);
+			if (this.menuToken === token && this.menuView === 'pullRequests' && this.dismissedToken !== token && this.editor.hasTextFocus()) {
+				this.paintMentionMenu();
+			}
+		});
+	}
+
+	/** The open pull requests of the chat's GitHub repository; none for another host or a folder without one. */
+	private async readPullRequestList(sessionId: string | undefined): Promise<IAgentMentionPullRequest[]> {
+		const pullRequests = this.surfaceService(IAgentPullRequestService);
+		const cache = this.surfaceService(IVoltQueryCache);
+		if (!pullRequests || !cache) {
+			return [];
+		}
+		const root = this.searchRoot();
+		const folder = (sessionId ? pullRequests.folderFor(sessionId) : undefined) ?? (root?.scheme === 'file' ? root.fsPath : undefined);
+		if (!folder) {
+			return [];
+		}
+		try {
+			const repo = await cache.read(repoQuery(pullRequests, folder));
+			if (!repo || repo.provider !== 'github') {
+				return [];
+			}
+			const page = await cache.read(listQuery(pullRequests, repo, 'open'));
+			return page.pullRequests.map(pr => ({ repo: pr.repo, number: pr.number, url: pr.url, title: pr.title, state: pr.state }));
+		} catch {
+			// Signed out, offline, no gh: the menu stays closed and `#` is plain text.
+			return [];
+		}
+	}
+
+	/** `#45302` in bold, then the title; the icon says open, draft, merged or closed. */
+	private pullRequestRows(query: string): AgentMentionRow[] {
+		return filterPullRequests(this.pullRequestItems, query, MAX_PULL_REQUEST_ITEMS).map(({ pr, titleMatches }) => ({
+			kind: 'item',
+			id: `pr:${pr.repo.host}/${pr.repo.owner}/${pr.repo.name}#${pr.number}`,
+			badge: `#${pr.number}`,
+			label: pr.title,
+			labelMatches: titleMatches,
+			icon: prStateIcon(pr.state ?? 'open'),
+			run: () => this.pickMention({ id: generateUuid(), kind: 'pullRequest', label: `#${pr.number}`, value: pr.url, pullRequest: pr }),
+		}));
+	}
+
+	//#endregion
 
 	private terminalRows(query: string): AgentMentionRow[] {
 		const rows: AgentMentionRow[] = [];
@@ -3815,6 +3932,11 @@ export class AgentMentionController extends Disposable {
 		if (mention.terminalQuote) {
 			return mention.value ?? serializeTerminalSelection(mention.terminalQuote);
 		}
+		if (mention.kind === 'pullRequest') {
+			// `#45302 "title" (url)`: the agent can read it with gh or open the link.
+			const number = Number(mention.label.replace(/^#/, ''));
+			return pullRequestMentionText(mention.pullRequest ?? { number, url: mention.value ?? '', title: '' });
+		}
 		// Named references; a chat's or terminal's content follows the prompt (see contextBlocks).
 		if (mention.kind === 'chat' || mention.kind === 'terminal' || mention.kind === 'mcp' || mention.kind === 'scratch' || mention.kind === 'canvas' || mention.kind === 'device' || mention.kind === 'machine' || mention.kind === 'agent') {
 			return `@${mention.kind}/${mention.label}`;
@@ -3865,6 +3987,13 @@ export class AgentMentionController extends Disposable {
 		if (mention.kind === 'media' && mention.value) {
 			// What the agent reads in the chip's place; as text, its paths are not markdown.
 			return new MarkdownString().appendText(mention.value);
+		}
+		if (mention.kind === 'pullRequest') {
+			const hover = new MarkdownString();
+			hover.appendText(mention.pullRequest?.title ? `${mention.label} ${mention.pullRequest.title}` : mention.label);
+			hover.appendMarkdown('\n\n');
+			hover.appendText(localize('voltAgent.pullRequestChipHover', "Click to open the pull request"));
+			return hover;
 		}
 		return new MarkdownString(this.tagValueFor(mention));
 	}

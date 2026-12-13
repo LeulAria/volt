@@ -1134,6 +1134,28 @@
 	line-height: 1.5;
 }
 
+/* After the rows while the list has more pages: reads the next one as it scrolls into view. */
+.volt-pr-more {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	flex-shrink: 0;
+	padding: 12px;
+	color: var(--volt-pr-muted);
+	font-size: 12px;
+}
+
+.volt-pr-more.loading {
+	flex-direction: row;
+	justify-content: center;
+}
+
+.volt-pr-more-error {
+	text-align: center;
+	line-height: 1.5;
+}
+
 .volt-pr-list-row:hover,
 .volt-pr-list-row:focus-visible {
 	background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
@@ -2171,6 +2193,21 @@
 	cursor: pointer;
 }
 
+/* Commits: the rows of Previous agents. */
+.volt-pr-commit-row {
+	gap: 6px;
+	font-size: 13px;
+}
+
+.volt-pr-commit-row .volt-pr-avatar {
+	font-size: 9px;
+}
+
+.volt-pr-commit-list .volt-pr-row-actions > .volt-pr-icon-button {
+	min-width: 20px;
+	height: 20px;
+}
+
 .volt-pr-commit-avatar,
 .volt-pr-check-icon,
 .volt-pr-commit-checks {
@@ -2257,23 +2294,6 @@
 .volt-pr-row-list .volt-pr-icon .codicon[class*='codicon-'],
 .volt-pr-row-list .volt-pr-row-actions .codicon[class*='codicon-'] {
 	font-size: 14px;
-}
-
-.volt-pr-more-rows {
-	display: block;
-	margin: 6px 0 0 -4px;
-	padding: 2px 4px;
-	border: 0;
-	border-radius: 4px;
-	background: transparent;
-	color: var(--vscode-textLink-foreground);
-	font: inherit;
-	font-size: 12px;
-	cursor: pointer;
-}
-
-.volt-pr-more-rows:hover {
-	text-decoration: underline;
 }
 
 .volt-pr-check-state.check-failure { color: var(--volt-pr-closed); }

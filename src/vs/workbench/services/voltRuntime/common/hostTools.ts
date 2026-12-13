@@ -127,9 +127,11 @@ export const SCREENS_TOOL_NAME = 'screens_capture';
 export const CANVAS_RENDER_TOOL_NAME = 'canvas_render';
 export const CANVAS_UPDATE_TOOL_NAME = 'canvas_update';
 export const CANVAS_READ_TOOL_NAME = 'canvas_read';
-export const VISUAL_TOOL_NAMES = [RENDER_CHART_TOOL_NAME, RENDER_HTML_TOOL_NAME, PREVIEW_HTML_TOOL_NAME, MOCKUPS_TOOL_NAME, SCREENS_TOOL_NAME, CANVAS_RENDER_TOOL_NAME, CANVAS_UPDATE_TOOL_NAME, CANVAS_READ_TOOL_NAME, 'render_html', 'preview_html'] as const;
+/** Writes a canvas's pages to a PDF (one page per frame) or PNG files the user asked for. */
+export const CANVAS_EXPORT_TOOL_NAME = 'canvas_export';
+export const VISUAL_TOOL_NAMES = [RENDER_CHART_TOOL_NAME, RENDER_HTML_TOOL_NAME, PREVIEW_HTML_TOOL_NAME, MOCKUPS_TOOL_NAME, SCREENS_TOOL_NAME, CANVAS_RENDER_TOOL_NAME, CANVAS_UPDATE_TOOL_NAME, CANVAS_READ_TOOL_NAME, CANVAS_EXPORT_TOOL_NAME, 'render_html', 'preview_html'] as const;
 /** Visual tools that show nothing in the reply (checks and reads). */
-export const SILENT_VISUAL_TOOL_NAMES: readonly string[] = [PREVIEW_HTML_TOOL_NAME, CANVAS_READ_TOOL_NAME, 'preview_html'];
+export const SILENT_VISUAL_TOOL_NAMES: readonly string[] = [PREVIEW_HTML_TOOL_NAME, CANVAS_READ_TOOL_NAME, CANVAS_EXPORT_TOOL_NAME, 'preview_html'];
 
 /** Earlier names of host tools, still accepted from agents and read in stored transcripts. */
 export const LEGACY_TOOL_NAMES: Readonly<Record<string, string>> = {
@@ -150,8 +152,9 @@ export interface IVoltVisualRef {
 	 * `scratch`: a picture of a Scratch board drawing, with Open to see it on the board.
 	 * `proof`: a proof card from attach_proof (screenshot or clip, console errors); `ref` is its stored document (audit/proofClip.ts).
 	 * `ui`: a surface of native components from ui_render; `ref` is `volt-ui:<surface id>` and its state lives in the window (ui/agentUiState.ts).
+	 * `note`: a document the agent writes in a note (note_write), drawn as a card that opens the note.
 	 */
-	readonly kind: 'chart' | 'html' | 'canvas' | 'scratch' | 'proof' | 'ui';
+	readonly kind: 'chart' | 'html' | 'canvas' | 'scratch' | 'proof' | 'ui' | 'note';
 	/** `volt-attachment:<hash>.json` (chart spec), `.html` (page) or `.png` (Scratch picture); `volt-canvas:<id>@<version>` for an update. */
 	readonly ref: string;
 	readonly title: string;
@@ -169,6 +172,8 @@ export interface IVoltVisualRef {
 	readonly board?: string;
 	readonly frame?: string;
 	readonly size?: readonly [number, number];
+	/** A note the agent writes in: its id, for Open. */
+	readonly note?: string;
 	/** A redraw (`replace`): the frame it took the place of, whose picture it replaces in the reply. */
 	readonly replaces?: string;
 }

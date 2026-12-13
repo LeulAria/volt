@@ -2173,6 +2173,7 @@ html.volt-layout-agent-window body {
 }
 
 .monaco-workbench.volt-layout-agent.volt-primary-sidebar-toggle-in-titlebar .titlebar-left > .volt-agent-brand-logo.in-titlebar,
+.monaco-workbench.volt-layout-agent.volt-agent-sidebar-icons-mode:not(.volt-agent-drawer-mode) .titlebar-left > .volt-agent-brand-logo.in-titlebar,
 .monaco-workbench.volt-layout-agent.noauxiliarybar .titlebar-left > .volt-agent-brand-logo.in-titlebar,
 .monaco-workbench.volt-layout-agent.volt-agent-left-collapsed .titlebar-left > .volt-agent-brand-logo.in-titlebar {
 	display: inline-flex;
@@ -2417,15 +2418,17 @@ html.volt-layout-agent-window body {
 	background: transparent !important;
 }
 
-/* Extensions has several views (Installed, Popular, Recommended): they keep their headers and the heights the pane view gives them. */
-.monaco-workbench .part.auxiliarybar.volt-agent-home .monaco-pane-view:not(.volt-agent-home-tree *, .extensions-viewlet *),
-.monaco-workbench .part.auxiliarybar.volt-agent-home .split-view-view:not(.volt-agent-home-tree *, .extensions-viewlet *),
-.monaco-workbench .part.auxiliarybar.volt-agent-home .pane:not(.volt-agent-home-tree *, .extensions-viewlet *),
-.monaco-workbench .part.auxiliarybar.volt-agent-home .pane-body:not(.volt-agent-home-tree *, .extensions-viewlet *) {
+/* Extensions has several views (Installed, Popular, Recommended), and so does an installed extension's
+ * own side bar (Containers: Containers, Images, Registries, ...; `.multi-view`, agentHomeSections.ts):
+ * they keep their headers and the heights the pane view gives them. */
+.monaco-workbench .part.auxiliarybar.volt-agent-home .monaco-pane-view:not(.volt-agent-home-tree *, .extensions-viewlet *, .volt-agent-home-section-body.multi-view *),
+.monaco-workbench .part.auxiliarybar.volt-agent-home .split-view-view:not(.volt-agent-home-tree *, .extensions-viewlet *, .volt-agent-home-section-body.multi-view *),
+.monaco-workbench .part.auxiliarybar.volt-agent-home .pane:not(.volt-agent-home-tree *, .extensions-viewlet *, .volt-agent-home-section-body.multi-view *),
+.monaco-workbench .part.auxiliarybar.volt-agent-home .pane-body:not(.volt-agent-home-tree *, .extensions-viewlet *, .volt-agent-home-section-body.multi-view *) {
 	height: 100% !important;
 }
 
-.monaco-workbench .part.auxiliarybar.volt-agent-home .pane-header:not(.volt-agent-home-tree *, .extensions-viewlet *) {
+.monaco-workbench .part.auxiliarybar.volt-agent-home .pane-header:not(.volt-agent-home-tree *, .extensions-viewlet *, .volt-agent-home-section-body.multi-view *) {
 	display: none !important;
 }
 
@@ -3234,6 +3237,16 @@ html.volt-layout-agent-window body {
 
 .volt-agent-activity-item .codicon {
 	font-size: 14px !important;
+}
+
+/* An installed extension's side bar (Containers, GitLens, ...): its own image as a mask, so it
+ * takes the column's icon colour like the rest. */
+.volt-agent-activity-container-icon {
+	width: 16px;
+	height: 16px;
+	background-color: currentColor;
+	-webkit-mask: center / contain no-repeat;
+	mask: center / contain no-repeat;
 }
 
 /* Select Chats: a checkbox before every chat's title (the row's press toggles it, so the box takes no

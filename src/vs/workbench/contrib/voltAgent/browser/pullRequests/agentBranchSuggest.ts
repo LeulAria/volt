@@ -10,6 +10,7 @@ import { AnchorAlignment, AnchorPosition } from '../../../../../base/browser/ui/
 import { IListRenderer, IListVirtualDelegate } from '../../../../../base/browser/ui/list/list.js';
 import { KeyCode } from '../../../../../base/common/keyCodes.js';
 import { DisposableStore, IDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { presentContextViewAsSheet } from '../../../../../base/browser/ui/voltMobile/voltContextSheet.js';
 import { localize } from '../../../../../nls.js';
 import { IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
 import { IInstantiationService, ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
@@ -137,6 +138,7 @@ export function showBranchNameSuggestions(accessor: ServicesAccessor, options: I
 		canRelayout: true,
 		render: container => {
 			const store = new DisposableStore();
+			store.add(presentContextViewAsSheet(container, () => contextViewService.hideContextView()));
 			const doc = getWindow(options.anchor).document;
 			// The context view reports only presses inside itself: a press anywhere else closes the card.
 			store.add(addDisposableListener(doc, 'mousedown', e => {

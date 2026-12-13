@@ -124,6 +124,28 @@ export interface ICanvasStrings {
 	readonly close: string;
 	readonly frames: string;
 	readonly custom: string;
+	readonly versions: string;
+	readonly viewingVersion: string;
+	readonly latestVersion: string;
+	readonly restoredFrom: string;
+	readonly restoreVersion: string;
+	readonly backToLatest: string;
+	readonly backToVersion: string;
+	readonly versionMissing: string;
+	readonly pages: string;
+	readonly pageCount: string;
+	readonly pageOf: string;
+	readonly gridView: string;
+	readonly singleView: string;
+	readonly prevPage: string;
+	readonly nextPage: string;
+	readonly fitPage: string;
+	readonly fillPage: string;
+	readonly export: string;
+	readonly exportPdf: string;
+	readonly exportPdfPage: string;
+	readonly exportPng: string;
+	readonly exportPngs: string;
 }
 
 export interface ICanvasPreset {
@@ -280,7 +302,25 @@ html,body{margin:0;padding:0;overflow:hidden;background:transparent}
 .cv-fold-labels .cv-actions .cv-btn.labeled .cv-btn-label,.cv-fold-labels .cv-send-go>span:last-child{display:none}
 .cv-fold-labels .cv-actions .cv-btn.labeled{flex:none;width:23px;min-width:23px;padding:0;gap:0}
 .cv-title b{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cv-ver{flex:none;font:500 11px/16px var(--font-sans);color:var(--muted-foreground)}
+.cv-ver{flex:none;appearance:none;margin:0;border:0;display:inline-flex;align-items:center;gap:1px;height:22px;padding:0 5px 0 6px;border-radius:999px;background:transparent;font:500 11px/16px var(--font-sans);color:var(--muted-foreground);cursor:pointer}
+.cv-ver:disabled{cursor:default;padding:0}
+.cv-ver:not(:disabled):hover,.cv-ver[aria-expanded="true"]{background:var(--cv-hover-fill);color:var(--foreground)}
+.cv-ver svg{width:12px;height:12px}
+.cv-ver.viewing{background:color-mix(in srgb,var(--cv-accent) 18%,transparent);color:var(--foreground)}
+.cv-page-pick .cv-btn-label{max-width:170px;overflow:hidden;text-overflow:ellipsis}
+.cv-page-pick>span:last-child svg{width:12px;height:12px;opacity:.7}
+.cv-menu-head{padding:6px 8px 5px;font:500 11px/1 var(--font-sans);color:var(--muted-foreground)}
+.cv-menu.cv-scroll{max-height:min(440px,70vh);overflow-y:auto}
+.cv-menu-item.two{height:auto;min-height:28px;padding:6px 8px;align-items:center}
+.cv-menu-text{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
+.cv-menu-detail{max-width:300px;font-size:11.5px;color:var(--muted-foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cv-versionbar{position:absolute;left:50%;top:48px;transform:translateX(-50%);z-index:21;display:flex;align-items:center;gap:6px;max-width:calc(100% - 24px);height:32px;box-sizing:border-box;padding:0 4px 0 12px;border-radius:999px;font-size:12px;white-space:nowrap}
+.cv-versionbar-text{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.cv-pagebar{position:absolute;right:12px;top:48px;z-index:21}
+.cv-pagebar-count{min-width:52px;text-align:center;font:500 12px/1 var(--font-sans);font-variant-numeric:tabular-nums;color:var(--muted-foreground)}
+.cv-viewing .cv-pagebar{top:88px}
+.cv-single .cv-off{visibility:hidden!important;pointer-events:none!important}
+.cv-single .cv-links,.cv-single .cv-minimap{display:none}
 .cv-change{min-width:0;color:var(--muted-foreground);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cv-actions{display:flex;align-items:center;gap:6px}
 .cv-group{display:flex;align-items:center;gap:1px;box-sizing:border-box;height:28px;padding:0 2.5px;border-radius:999px}
@@ -411,7 +451,9 @@ export function canvasFrameDocument(shared: ICanvasShared, frame: ICanvasFrame, 
 		+ '})();');
 	const safe = SAFE[frame.kind];
 	const fixed = frame.height > 0;
-	const safeCss = `:root{--safe-top:${safe ? safe[0] : 0}px;--safe-bottom:${safe ? safe[1] : 0}px}`
+	// Printing (Export PDF) keeps the frame's size as the page and its colours and backgrounds as drawn.
+	const printCss = (fixed ? `@page{size:${frame.width}px ${frame.height}px;margin:0}` : '@page{margin:0}') + '*{-webkit-print-color-adjust:exact;print-color-adjust:exact}';
+	const safeCss = `:root{--safe-top:${safe ? safe[0] : 0}px;--safe-bottom:${safe ? safe[1] : 0}px}${printCss}`
 		+ (safe && !frame.fullbleed ? ':where(body){padding-top:var(--safe-top);padding-bottom:var(--safe-bottom)}' : '');
 	const base = `<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>html{color-scheme:${theme};-webkit-text-size-adjust:100%${fixed ? ';height:100%' : ''}}html,body{margin:0}body{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,system-ui,sans-serif;background:Canvas;color:CanvasText;-webkit-font-smoothing:antialiased${fixed ? ';min-height:100%' : ''}}${safeCss}</style>`;
 	const tailwind = scriptTag('if(window.tailwind){try{tailwind.config=Object.assign({},tailwind.config||{},{darkMode:"class"});}catch(e){}}')
@@ -427,7 +469,7 @@ export function canvasFrameDocument(shared: ICanvasShared, frame: ICanvasFrame, 
 		const head = /<head\b[^>]*>/i.exec(page);
 		if (head) {
 			const at = head.index + head[0].length;
-			page = page.slice(0, at) + shim + `<style>:root{--safe-top:${safe ? safe[0] : 0}px;--safe-bottom:${safe ? safe[1] : 0}px}</style>` + page.slice(at);
+			page = page.slice(0, at) + shim + `<style>:root{--safe-top:${safe ? safe[0] : 0}px;--safe-bottom:${safe ? safe[1] : 0}px}${printCss}</style>` + page.slice(at);
 		} else if (/<html\b[^>]*>/i.test(page)) {
 			page = page.replace(/<html\b[^>]*>/i, match => `${match}<head>${shim}</head>`);
 		} else {
@@ -489,6 +531,9 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 		watch: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3.6" y="3.6" width="8.8" height="8.8" rx="2.4"/><path d="M5.6 3.6l.6-2h3.6l.6 2M5.6 12.4l.6 2h3.6l.6-2"/></svg>',
 		component: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="4" width="12" height="8" rx="2" stroke-dasharray="2.2 1.6"/></svg>',
 		frame: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M5 1.8v12.4M11 1.8v12.4M1.8 5h12.4M1.8 11h12.4"/></svg>',
+		document: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M3.6 1.8h6l2.8 2.8v9.6H3.6z"/><path d="M9.4 1.8v3h3M5.8 8h4.4M5.8 10.6h4.4"/></svg>',
+		slide: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="1.6" y="3" width="12.8" height="8" rx="1"/><path d="M8 11v2.6M5.6 13.6h4.8"/></svg>',
+		square: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="2.2" y="2.2" width="11.6" height="11.6" rx="1"/><path d="m2.6 11.4 3.4-3.6 2.6 2.6 1.8-1.8 3 3"/></svg>',
 		flow: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="3.5" cy="4" r="1.6"/><path d="M5.1 4h2.4a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2h1.4M11.3 10.2 13 12l-1.7 1.8"/></svg>',
 		map: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.6"/><rect x="7.6" y="7.4" width="4.6" height="3.6" rx=".8"/></svg>',
 		layers: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="m8 2 6 3.2-6 3.2-6-3.2z"/><path d="m2 8.4 6 3.2 6-3.2"/></svg>',
@@ -509,6 +554,11 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 		chevron: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg>',
 		undo: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3 2.5 6l3 3"/><path d="M2.5 6h7a4 4 0 0 1 0 8H7"/></svg>',
 		more: '<svg viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="3.4" r="1.25"/><circle cx="8" cy="8" r="1.25"/><circle cx="8" cy="12.6" r="1.25"/></svg>',
+		grid: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.2" y="2.2" width="4.8" height="4.8" rx="1"/><rect x="9" y="2.2" width="4.8" height="4.8" rx="1"/><rect x="2.2" y="9" width="4.8" height="4.8" rx="1"/><rect x="9" y="9" width="4.8" height="4.8" rx="1"/></svg>',
+		page: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.6" y="2.6" width="10.8" height="10.8" rx="2"/></svg>',
+		download: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.4v7.8M4.8 7 8 10.2 11.2 7M2.8 13.4h10.4"/></svg>',
+		prev: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg>',
+		'next-page': '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>',
 	};
 	const STATUS_ICONS = '<svg width="17" height="11" viewBox="0 0 17 11"><rect y="7" width="3" height="4" rx="1"/><rect x="4.6" y="5" width="3" height="6" rx="1"/><rect x="9.2" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.8" width="3" height="11" rx="1"/></svg>'
 		+ '<svg width="15" height="11" viewBox="0 0 15 11"><path d="M7.5 2.3c2.1 0 4 .8 5.4 2.1l1.2-1.2A9.4 9.4 0 0 0 7.5.6C5 .6 2.6 1.6.9 3.2l1.2 1.2a7.7 7.7 0 0 1 5.4-2.1Zm0 3.3c1.2 0 2.3.4 3.1 1.2l1.2-1.2a6.4 6.4 0 0 0-8.6 0l1.2 1.2c.8-.8 1.9-1.2 3.1-1.2Zm0 3.2L5.7 10.6 7.5 11l1.8-.4-1.8-1.8Z"/></svg>'
@@ -523,7 +573,13 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 		desktop: [0, 34, 12, 0, 0],
 		component: [0, 0, 14, 14, 0],
 		frame: [0, 0, 3, 3, 0],
+		document: [0, 0, 0, 0, 0],
+		slide: [0, 0, 0, 0, 0],
+		square: [0, 0, 0, 0, 0],
 	};
+	const paper = (kind: CanvasFrameKind) => kind === 'document' || kind === 'slide' || kind === 'square';
+	/** The look a frame opens in: its own, else the canvas's; pages are paper and open light unless something sets them. */
+	const lookOf = (frame: ICanvasFrame): CanvasTheme => frame.theme ?? (paper(frame.kind) && !model.theme ? 'light' : look);
 
 	const fmt = (template: string, ...args: (string | number)[]): string => template.replace(/\{(\d+)\}/g, (match, index) => String(args[Number(index)] ?? match));
 	const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
@@ -668,6 +724,19 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 		dragging: false,
 	};
 	const cam = { x: 0, y: 0, z: 1 };
+	/** One page at a time instead of the whole board (documents and decks read that way). */
+	let single = false;
+	let singlePage: string | undefined;
+	/** Single view fills the width instead of fitting the whole page. */
+	let fillPage = false;
+	/** An older version on screen (the Versions menu); `latest` is the canvas as it is now. */
+	let viewing: { version: number; latest: ICanvasDoc } | undefined;
+	/** A restore was asked for: the next canvas from the store is it, so the view leaves the old version. */
+	let restoring = false;
+	/** Where the Versions menu opens: the version chip, or "more" when a narrow bar folded the title away. */
+	let versionsAnchor: HTMLElement | undefined;
+	/** The page picker exists (selection changes may ask for it while the bars are still being built). */
+	let pagesBuilt = false;
 	const views = new Map<string, IView>();
 	const playHistory: string[] = [];
 	const undoStack: ICanvasLayout[][] = [];
@@ -722,6 +791,9 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 	function hitFrame(p: IPoint): IView | undefined {
 		const list = ordered();
 		for (let i = list.length - 1; i >= 0; i--) {
+			if (single && list[i].frame.id !== singlePage) {
+				continue;
+			}
 			const b = boxOf(list[i]);
 			if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) {
 				return list[i];
@@ -801,7 +873,7 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 		const v: IView = {
 			frame, node, device, bar, barText, screen, skeleton, label, labelName, labelSize, labelBadges, note,
 			content: undefined, leaving: undefined, loaded: false, loading: false, contentHeight: 0, hash: '',
-			theme: frame.theme ?? look, rects: new Map(), triggers: [], seen: 0, observer: undefined,
+			theme: lookOf(frame), rects: new Map(), triggers: [], seen: 0, observer: undefined,
 		};
 		label.addEventListener('pointerdown', event => {
 			if (event.button !== 0 || state.tool === 'hand') {
@@ -1551,6 +1623,7 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 		}
 		syncSelectionBar();
 		post('select', { frames: [...state.selected] });
+		syncPages();
 		requestRender();
 	}
 
@@ -1570,7 +1643,7 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 	let layoutTimer = 0;
 	const pendingLayout = new Set<string>();
 	function sendLayout(ids: Iterable<string>): void {
-		if (boot.pinned) {
+		if (boot.pinned || viewing) {
 			// An old version's frames are not the canvas's frames any more: moves stay in this view.
 			return;
 		}
@@ -3145,7 +3218,23 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 	});
 	backButton.classList.add('cv-back');
 	const titleText = el('b');
-	const versionChip = el('span', 'cv-ver');
+	// The version, and the menu of every kept version (Versions: go back to any turn and return).
+	const versionChip = el('button', 'cv-ver');
+	versionChip.type = 'button';
+	versionChip.title = S.versions;
+	versionChip.disabled = !hosted || !!boot.pinned;
+	versionChip.setAttribute('aria-haspopup', 'menu');
+	versionChip.addEventListener('pointerdown', event => event.stopPropagation());
+	versionChip.addEventListener('click', event => {
+		event.preventDefault();
+		event.stopPropagation();
+		if (popMenu?.anchor === versionChip) {
+			closePopMenu();
+		} else {
+			versionsAnchor = versionChip;
+			post('versions');
+		}
+	});
 	const changeText = el('span', 'cv-change');
 	titleBox.append(backButton, titleText, versionChip, changeText);
 	const actions = el('div', 'cv-actions');
@@ -3249,17 +3338,403 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 		wrap.append(open);
 		actions.append(wrap);
 	}
+	// Pages: which page (a menu of them all, in reading order), and the board or one page at a time.
+	const pagesGroup = el('div', 'cv-group cv-glass cv-pages');
+	const pageButton = button(S.pages, 'document', () => {
+		if (popMenu?.anchor === pageButton) {
+			closePopMenu();
+		} else {
+			openPagesMenu();
+		}
+	}, 'labeled cv-page-pick', true);
+	pageButton.append(icon('chevron'));
+	const gridButton = button(S.gridView, 'grid', () => setSingle(false));
+	const singleButton = button(S.singleView, 'page', () => setSingle(true));
+	pagesGroup.append(pageButton, gridButton, singleButton);
+	actions.prepend(pagesGroup);
+	// Export: a PDF of every page, or PNGs (the main process prints them; the host saves them).
+	const exportGroup = el('div', 'cv-group cv-glass');
+	const exportButton = button(S.export, 'download', () => {
+		if (popMenu?.anchor === exportButton) {
+			closePopMenu();
+		} else {
+			openExportMenu();
+		}
+	}, 'labeled', true);
+	exportGroup.append(exportButton);
+	exportGroup.hidden = !hosted;
+	actions.append(exportGroup);
 	top.append(titleBox, actions);
 	stage.append(top);
 	devicesButton.setAttribute('aria-pressed', 'true');
 	flowsButton.setAttribute('aria-pressed', 'true');
 	minimapButton.setAttribute('aria-pressed', String(state.minimap));
 
+	//#region Pages, export and versions
+
+	/** A menu under a top-bar button (the "more" menu's look); one open at a time. */
+	let popMenu: { readonly node: HTMLElement; readonly anchor: HTMLElement } | undefined;
+	function closePopMenu(): void {
+		if (popMenu) {
+			popMenu.node.remove();
+			popMenu.anchor.setAttribute('aria-expanded', 'false');
+			popMenu = undefined;
+		}
+	}
+	function menuRow(label: string, iconName: string | undefined, run: () => void, detail?: string, checked?: boolean): HTMLButtonElement {
+		const row = el('button', `cv-menu-item${detail ? ' two' : ''}`);
+		row.type = 'button';
+		row.setAttribute('role', checked === undefined ? 'menuitem' : 'menuitemradio');
+		if (checked !== undefined) {
+			row.setAttribute('aria-checked', String(checked));
+		}
+		if (iconName) {
+			row.append(icon(iconName));
+		}
+		const text = el('span', 'cv-menu-text');
+		text.append(el('span', 'cv-menu-label', label));
+		if (detail) {
+			text.append(el('span', 'cv-menu-detail', detail));
+		}
+		const end = el('span', 'cv-menu-key');
+		if (checked) {
+			end.append(icon('check'));
+		}
+		row.append(text, end);
+		row.addEventListener('pointerdown', event => event.stopPropagation());
+		row.addEventListener('click', event => {
+			event.preventDefault();
+			event.stopPropagation();
+			closePopMenu();
+			run();
+		});
+		return row;
+	}
+	function showPopMenu(anchor: HTMLElement, heading: string, rows: readonly (HTMLElement | undefined)[], align: 'left' | 'right' = 'left'): void {
+		closePopMenu();
+		closeMoreMenu();
+		const menu = el('div', 'cv-menu cv-glass cv-scroll');
+		menu.setAttribute('role', 'menu');
+		menu.setAttribute('aria-label', heading);
+		menu.append(el('div', 'cv-menu-head', heading));
+		for (const row of rows) {
+			menu.append(row ?? el('div', 'cv-menu-sep'));
+		}
+		menu.addEventListener('pointerdown', event => event.stopPropagation());
+		menu.addEventListener('wheel', event => event.stopPropagation());
+		stage.append(menu);
+		popMenu = { node: menu, anchor };
+		anchor.setAttribute('aria-expanded', 'true');
+		const a = anchor.getBoundingClientRect();
+		const box = stage.getBoundingClientRect();
+		const left = align === 'left' ? a.left - box.left : a.right - box.left - menu.offsetWidth;
+		menu.style.top = `${a.bottom - box.top + 6}px`;
+		menu.style.left = `${clamp(left, 8, Math.max(8, stage.clientWidth - menu.offsetWidth - 8))}px`;
+		(menu.querySelector('[aria-checked="true"]') as HTMLElement | null)?.scrollIntoView({ block: 'nearest' });
+	}
+	doc.addEventListener('pointerdown', event => {
+		if (popMenu && !popMenu.anchor.contains(event.target as Node) && !popMenu.node.contains(event.target as Node)) {
+			closePopMenu();
+		}
+	}, true);
+	doc.addEventListener('keydown', event => {
+		if (popMenu && event.key === 'Escape') {
+			event.preventDefault();
+			event.stopPropagation();
+			closePopMenu();
+			return;
+		}
+		if (!single || typing(event.target) || event.metaKey || event.ctrlKey || event.altKey) {
+			return;
+		}
+		if (event.key === 'ArrowRight' || event.key === 'PageDown') {
+			event.preventDefault();
+			stepPage(1);
+		} else if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
+			event.preventDefault();
+			stepPage(-1);
+		} else if (event.key === 'Home' || event.key === 'End') {
+			event.preventDefault();
+			const list = ordered();
+			const target = event.key === 'Home' ? list[0] : list[list.length - 1];
+			if (target) {
+				goToPage(target.frame.id);
+			}
+		}
+	}, true);
+
+	/** The page the user is on: the single view's, else the selected frame, else the one nearest the middle of the view. */
+	function currentPage(): string | undefined {
+		if (single && singlePage && views.has(singlePage)) {
+			return singlePage;
+		}
+		const selected = [...state.selected].find(id => views.has(id));
+		if (selected) {
+			return selected;
+		}
+		const r = viewportRect();
+		const centre = toWorld(r.left + r.width / 2, r.top + r.height / 2);
+		let best: string | undefined;
+		let bestDistance = Infinity;
+		for (const v of ordered()) {
+			const b = boxOf(v);
+			const dx = Math.max(b.x - centre.x, 0, centre.x - (b.x + b.w));
+			const dy = Math.max(b.y - centre.y, 0, centre.y - (b.y + b.h));
+			const distance = dx * dx + dy * dy;
+			if (distance < bestDistance) {
+				bestDistance = distance;
+				best = v.frame.id;
+			}
+		}
+		return best;
+	}
+	function goToPage(id: string): void {
+		if (!views.has(id)) {
+			return;
+		}
+		if (single) {
+			singlePage = id;
+			applySingle(true);
+		} else {
+			select(id);
+			zoomToFrame(id);
+		}
+		syncPages();
+	}
+	function stepPage(delta: number): void {
+		const list = ordered();
+		if (!list.length) {
+			return;
+		}
+		const at = list.findIndex(v => v.frame.id === currentPage());
+		const next = list[clamp((at < 0 ? 0 : at) + delta, 0, list.length - 1)];
+		if (next) {
+			goToPage(next.frame.id);
+		}
+	}
+	function setSingle(on: boolean): void {
+		if (on === single && (!on || singlePage)) {
+			return;
+		}
+		const page = currentPage() ?? ordered()[0]?.frame.id;
+		single = on;
+		root!.classList.toggle('cv-single', on);
+		if (on) {
+			singlePage = page;
+		}
+		applySingle(true);
+		if (!on) {
+			if (page) {
+				select(page);
+				zoomToFrame(page);
+			} else {
+				fitAll();
+			}
+		}
+		syncPages();
+	}
+	/** Hides every page but the current one in single view and brings it into view, fitted or filling the width. */
+	function applySingle(move: boolean): void {
+		if (single && (!singlePage || !views.has(singlePage))) {
+			singlePage = ordered()[0]?.frame.id;
+		}
+		for (const v of views.values()) {
+			const off = single && v.frame.id !== singlePage;
+			v.node.classList.toggle('cv-off', off);
+			v.label.classList.toggle('cv-off', off);
+			v.note.classList.toggle('cv-off', off);
+		}
+		if (single && singlePage && move) {
+			showPage(singlePage);
+		}
+		requestRender();
+	}
+	function showPage(id: string): void {
+		const v = views.get(id);
+		if (!v) {
+			return;
+		}
+		const b = boxOf(v);
+		if (fillPage) {
+			const r = viewportRect();
+			const z = clamp((r.width - 64) / Math.max(1, b.w), MIN_Z, MAX_Z);
+			flyTo({ x: r.width / 2 - (b.x + b.w / 2) * z, y: underBars() + 40 - b.y * z, z }, 320);
+		} else {
+			flyTo(fitCamera({ x: b.x, y: b.y - 8, w: b.w, h: b.h + 16 }, inline ? 20 : 40, 4), 320);
+		}
+	}
+
+	// Single view's bar: previous, "2 / 10", next, then Fit and Fill.
+	const pageBar = el('div', 'cv-pagebar cv-group cv-glass');
+	const prevButton = button(S.prevPage, 'prev', () => stepPage(-1));
+	const pageCount = el('span', 'cv-pagebar-count');
+	const nextButton = button(S.nextPage, 'next-page', () => stepPage(1));
+	const fitPageButton = button(S.fitPage, undefined, () => {
+		fillPage = false;
+		applySingle(true);
+		syncPages();
+	}, '', true);
+	const fillPageButton = button(S.fillPage, undefined, () => {
+		fillPage = true;
+		applySingle(true);
+		syncPages();
+	}, '', true);
+	pageBar.append(prevButton, pageCount, nextButton, el('span', 'cv-sep'), fitPageButton, fillPageButton);
+	pageBar.addEventListener('pointerdown', event => event.stopPropagation());
+	pageBar.hidden = true;
+	stage.append(pageBar);
+
+	function syncPages(): void {
+		if (!pagesBuilt) {
+			return;
+		}
+		const list = ordered();
+		pagesGroup.hidden = list.length < 2 && !list.some(v => paper(v.frame.kind));
+		const current = currentPage();
+		const index = list.findIndex(v => v.frame.id === current);
+		const name = index >= 0 ? list[index].frame.name : S.pages;
+		const label = pageButton.querySelector('.cv-btn-label');
+		if (label) {
+			label.textContent = name;
+		}
+		pageButton.title = `${S.pages}: ${name}`;
+		gridButton.setAttribute('aria-pressed', String(!single));
+		singleButton.setAttribute('aria-pressed', String(single));
+		pageBar.hidden = !single;
+		pageCount.textContent = fmt(S.pageOf, index >= 0 ? index + 1 : 0, list.length);
+		prevButton.disabled = index <= 0;
+		nextButton.disabled = index < 0 || index >= list.length - 1;
+		fitPageButton.setAttribute('aria-pressed', String(!fillPage));
+		fillPageButton.setAttribute('aria-pressed', String(fillPage));
+	}
+
+	function openPagesMenu(anchor: HTMLElement = pageButton): void {
+		const current = currentPage();
+		const rows = ordered().map(v => menuRow(v.frame.name, paper(v.frame.kind) ? v.frame.kind : undefined, () => goToPage(v.frame.id), undefined, v.frame.id === current));
+		showPopMenu(anchor, fmt(S.pageCount, rows.length), rows);
+	}
+
+	function openExportMenu(anchor: HTMLElement = exportButton): void {
+		const all = ordered();
+		const current = currentPage();
+		const currentView = current ? views.get(current) : undefined;
+		const version = model.version;
+		const send = (format: 'pdf' | 'png', frames?: string[]) => post('export', { format, version, ...(frames ? { frames } : {}) });
+		const rows: (HTMLElement | undefined)[] = [
+			menuRow(S.exportPdf, 'document', () => send('pdf'), fmt(S.pageCount, all.length)),
+		];
+		if (currentView && all.length > 1) {
+			rows.push(menuRow(S.exportPdfPage, 'document', () => send('pdf', [currentView.frame.id]), currentView.frame.name));
+		}
+		rows.push(undefined);
+		if (currentView) {
+			rows.push(menuRow(S.exportPng, 'square', () => send('png', [currentView.frame.id]), currentView.frame.name));
+		}
+		if (all.length > 1) {
+			rows.push(menuRow(S.exportPngs, 'square', () => send('png'), fmt(S.pageCount, all.length)));
+		}
+		showPopMenu(anchor, S.export, rows, 'right');
+	}
+
+	interface IVersionInfo { readonly version: number; readonly change?: string; readonly at: number; readonly frames: number; readonly restoredFrom?: number }
+	function when(at: number): string {
+		if (!at) {
+			return '';
+		}
+		const date = new Date(at);
+		const today = new Date();
+		const sameDay = date.toDateString() === today.toDateString();
+		try {
+			return sameDay ? date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : date.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+		} catch {
+			return date.toISOString().slice(0, 16).replace('T', ' ');
+		}
+	}
+	function openVersionsMenu(list: readonly IVersionInfo[]): void {
+		const latest = (viewing?.latest ?? model).version;
+		const shown = viewing ? viewing.version : model.version;
+		const rows = list.slice(0, 60).map(info => {
+			const label = info.version === latest ? fmt(S.latestVersion, info.version) : fmt(S.version, info.version);
+			const what = info.change ?? (info.restoredFrom ? fmt(S.restoredFrom, info.restoredFrom) : info.frames ? fmt(S.pageCount, info.frames) : '');
+			const detail = [what, when(info.at)].filter(Boolean).join(' \u00b7 ');
+			return menuRow(label, undefined, () => {
+				if (info.version === latest) {
+					leaveVersion();
+				} else if (info.version !== shown) {
+					post('version-view', { version: info.version });
+				}
+			}, detail || undefined, info.version === shown);
+		});
+		showPopMenu(versionsAnchor && versionsAnchor.offsetParent ? versionsAnchor : versionChip, S.versions, rows);
+	}
+
+	// While an older version is on screen: what it is, Restore, and the way back.
+	const versionBar = el('div', 'cv-versionbar cv-glass');
+	const versionText = el('span', 'cv-versionbar-text');
+	const restoreButton = button(S.restoreVersion, 'undo', () => {
+		if (viewing) {
+			restoring = true;
+			post('version-restore', { version: viewing.version });
+		}
+	}, 'primary', true);
+	const latestButton = button(S.backToLatest, undefined, () => leaveVersion(), 'chip', true);
+	versionBar.append(versionText, restoreButton, latestButton);
+	versionBar.addEventListener('pointerdown', event => event.stopPropagation());
+	versionBar.hidden = true;
+	stage.append(versionBar);
+	function syncVersionBar(): void {
+		versionBar.hidden = !viewing;
+		if (viewing) {
+			versionText.textContent = [fmt(S.viewingVersion, viewing.version), model.change].filter(Boolean).join(' \u00b7 ');
+			versionText.title = versionText.textContent;
+			latestButton.lastChild!.textContent = fmt(S.backToVersion, viewing.latest.version);
+		}
+		root!.classList.toggle('cv-viewing', !!viewing);
+	}
+	pagesBuilt = true;
+	function showVersion(version: number, old: ICanvasDoc): void {
+		if (!viewing) {
+			viewing = { version, latest: model };
+		}
+		viewing.version = version;
+		syncDoc(old, 'user');
+		afterDoc();
+		syncVersionBar();
+		syncTop();
+	}
+	function leaveVersion(): void {
+		if (!viewing) {
+			return;
+		}
+		const latest = viewing.latest;
+		viewing = undefined;
+		restoring = false;
+		syncDoc(latest, 'user');
+		afterDoc();
+		syncVersionBar();
+		syncTop();
+	}
+	/** After the frames changed: pages that came or went in single view, and the page names. */
+	function afterDoc(): void {
+		if (single) {
+			const keep = !!singlePage && views.has(singlePage);
+			applySingle(!keep);
+		}
+		syncPages();
+	}
+
+	//#endregion
+
 	function syncTop(): void {
 		titleText.textContent = model.title;
 		titleText.title = model.subtitle ?? model.title;
-		versionChip.textContent = fmt(S.version, model.version);
+		versionChip.replaceChildren(el('span', undefined, viewing ? fmt(S.viewingVersion, viewing.version) : fmt(S.version, model.version)));
+		if (!versionChip.disabled) {
+			versionChip.append(icon('chevron'));
+		}
+		versionChip.classList.toggle('viewing', !!viewing);
 		changeText.textContent = model.change ? `\u00b7 ${model.change}` : fmt(S.frameCount, model.frames.length);
+		syncPages();
 		changeText.title = model.change ?? '';
 		backButton.hidden = !(state.tool === 'play' && playHistory.length);
 		for (const entry of lookButtons) {
@@ -3287,7 +3762,7 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 		}
 		look = kind;
 		for (const v of views.values()) {
-			const theme = v.frame.theme ?? look;
+			const theme = lookOf(v.frame);
 			if (theme !== v.theme) {
 				v.theme = theme;
 				v.node.dataset.look = theme;
@@ -3379,6 +3854,21 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 		if (zoomItems.length) {
 			sections.push(zoomItems);
 		}
+		const pageItems = [
+			off(pagesGroup) && !pagesGroup.hidden && item(S.pages, 'document', () => openPagesMenu(moreButton)),
+			off(pagesGroup) && !pagesGroup.hidden && item(single ? S.gridView : S.singleView, single ? 'grid' : 'page', () => setSingle(!single)),
+			off(exportGroup) && !exportGroup.hidden && item(S.export, 'download', () => openExportMenu(moreButton)),
+		].filter((row): row is HTMLButtonElement => !!row);
+		if (root!.classList.contains('cv-fold-title') && !versionChip.disabled) {
+			// The title (and its version chip) folded away: Versions stays one click away.
+			pageItems.push(item(viewing ? fmt(S.viewingVersion, viewing.version) : S.versions, 'undo', () => {
+				versionsAnchor = moreButton;
+				post('versions');
+			}));
+		}
+		if (pageItems.length) {
+			sections.push(pageItems);
+		}
 		const menu = el('div', 'cv-menu cv-glass');
 		menu.setAttribute('role', 'menu');
 		menu.setAttribute('aria-label', S.more);
@@ -3420,7 +3910,7 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 	 * Measured, so it holds for any title and width.
 	 */
 	const BAR_FOLDS = ['cv-fold-change', 'cv-fold-labels', 'cv-fold-title'];
-	const BAR_OVERFLOW: readonly (readonly HTMLElement[])[] = [[undoButton, undoSep], [lookGroup], [viewGroup], [zoomOutButton], [zoomInButton], [fitButton]];
+	const BAR_OVERFLOW: readonly (readonly HTMLElement[])[] = [[undoButton, undoSep], [lookGroup], [viewGroup], [zoomOutButton], [zoomInButton], [fitButton], [exportGroup], [pagesGroup]];
 	const overflowKey = () => BAR_OVERFLOW.map(group => group[0].classList.contains('cv-overflowed') ? 1 : 0).join('');
 	function fitBars(): void {
 		const before = overflowKey();
@@ -3450,6 +3940,10 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 				return;
 			}
 			root!.classList.add(step);
+		}
+		if (!versionChip.disabled) {
+			// The title folded away with its version chip: "more" carries Versions.
+			moreSep.hidden = moreButton.hidden = false;
 		}
 		const room = () => width - (12 + titleBox.offsetWidth + 8) - (actions.offsetWidth + 8 + 12);
 		for (let i = 0; !centred() && toolbar.offsetWidth > room() && i < BAR_OVERFLOW.length; i++) {
@@ -3604,6 +4098,7 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 				button(S.nextScreen, 'next', () => post('prompt', { text: fmt(S.nextScreenPrompt, model.title, `"${v.frame.name}" [${v.frame.id}]`) })),
 				button(S.askInChat, 'chat', () => post('prompt', { text: fmt(S.askPrompt, `"${v.frame.name}" [${v.frame.id}]`, model.title) })),
 			);
+			selbar.append(button(S.exportPng, 'download', () => post('export', { format: 'png', frames: [v.frame.id], version: model.version })));
 			if (v.frame.html) {
 				selbar.append(button(S.copyHtml, 'copy', () => {
 					post('copy', { frame: v.frame.id });
@@ -3681,7 +4176,7 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 			const moved = v.frame.x !== frame.x || v.frame.y !== frame.y || v.frame.width !== frame.width || v.frame.height !== frame.height;
 			const dragged = (state.dragging || resizing) && state.selected.has(frame.id);
 			v.frame = dragged ? { ...frame, x: v.frame.x, y: v.frame.y, width: v.frame.width, height: v.frame.height } : frame;
-			v.theme = frame.theme ?? look;
+			v.theme = lookOf(frame);
 			const nextHash = contentHash(frame, v.theme);
 			dress(v, moved && !dragged && origin === 'agent');
 			if (nextHash !== v.hash) {
@@ -3715,10 +4210,45 @@ export function designCanvasRuntime(win: Window & typeof globalThis, frameDocume
 					// History keeps its version; only the comments follow the canvas.
 					model = { ...model, comments: data.doc.comments };
 					syncComments();
+				} else if (data.doc && viewing && !restoring) {
+					// An older version stays on screen; the newer canvas waits behind "Back to".
+					viewing.latest = data.doc;
+					model = { ...model, comments: data.doc.comments };
+					syncComments();
+					syncVersionBar();
 				} else if (data.doc) {
+					if (viewing) {
+						viewing = undefined;
+						restoring = false;
+						syncVersionBar();
+					}
 					syncDoc(data.doc, data.origin ?? 'user', data.frame);
+					afterDoc();
+					syncTop();
 				}
 				return;
+			case 'versions': {
+				const list = (data as { versions?: unknown }).versions;
+				if (Array.isArray(list)) {
+					openVersionsMenu(list as IVersionInfo[]);
+				}
+				return;
+			}
+			case 'version-doc': {
+				const version = (data as { version?: unknown }).version;
+				if (typeof version !== 'number') {
+					return;
+				}
+				if (!data.doc) {
+					restoring = false;
+					toast(fmt(S.versionMissing, version), false);
+				} else if (version === (viewing?.latest ?? model).version) {
+					leaveVersion();
+				} else {
+					showVersion(version, data.doc);
+				}
+				return;
+			}
 			case 'comments':
 				if (Array.isArray(data.comments)) {
 					// The store's list replaces the view's, pending comments included (they are in it now).

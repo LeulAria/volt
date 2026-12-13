@@ -151,9 +151,9 @@ import { IVoltFsBrowseService, VOLT_FS_BROWSE_CHANNEL_NAME } from '../../platfor
 import { VoltFsBrowseService } from '../../platform/voltFsBrowse/node/voltFsBrowseService.js';
 import { IVoltHttpTransport, VOLT_HTTP_TRANSPORT_CHANNEL_NAME } from '../../platform/voltHttp/common/voltHttpTransport.js';
 import { IVoltHttpStreams, VOLT_HTTP_STREAMS_CHANNEL_NAME } from '../../platform/voltHttp/common/voltHttpStreams.js';
-import { VoltHttpStreamsMainService } from '../../platform/voltHttp/electron-main/voltHttpStreamsMain.js';
+import { VoltHttpStreamsService } from '../../platform/voltHttp/node/voltHttpStreamsService.js';
 import { IVoltHttpLoad, VOLT_HTTP_LOAD_CHANNEL_NAME } from '../../platform/voltHttp/common/voltHttpLoad.js';
-import { VoltHttpLoadMainService } from '../../platform/voltHttp/electron-main/voltHttpLoadMain.js';
+import { VoltHttpLoadService } from '../../platform/voltHttp/node/voltHttpLoadService.js';
 import { IVoltHttpOAuth, VOLT_HTTP_OAUTH_CHANNEL_NAME } from '../../platform/voltHttp/common/voltHttpOAuth.js';
 import { VoltHttpOAuthMainService, isVoltHttpOAuthContents } from '../../platform/voltHttp/electron-main/voltHttpOAuthMain.js';
 import { VoltHttpTransportMainService } from '../../platform/voltHttp/electron-main/voltHttpTransportMain.js';
@@ -1245,8 +1245,8 @@ export class CodeApplication extends Disposable {
 
 		// Volt HTTP client: requests leave from here, so no page CORS check applies
 		services.set(IVoltHttpTransport, new SyncDescriptor(VoltHttpTransportMainService, undefined, true));
-		services.set(IVoltHttpStreams, new SyncDescriptor(VoltHttpStreamsMainService, undefined, true));
-		services.set(IVoltHttpLoad, new SyncDescriptor(VoltHttpLoadMainService, undefined, true));
+		services.set(IVoltHttpStreams, new SyncDescriptor(VoltHttpStreamsService, undefined, true));
+		services.set(IVoltHttpLoad, new SyncDescriptor(VoltHttpLoadService, undefined, true));
 		services.set(IVoltHttpOAuth, new SyncDescriptor(VoltHttpOAuthMainService, undefined, true));
 
 		// Volt in-app browser (session data, color scheme emulation)

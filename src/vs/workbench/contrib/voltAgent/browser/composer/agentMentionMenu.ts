@@ -40,6 +40,8 @@ const MAX_HEIGHT = 320;
 export interface IAgentMentionItemRow {
 	readonly kind: 'item';
 	readonly id: string;
+	/** Bold, in the link color, before the label: a pull request's `#45302`. */
+	readonly badge?: string;
 	readonly label: string;
 	readonly labelMatches?: readonly IMatch[];
 	readonly description?: string;
@@ -690,7 +692,7 @@ class MentionMenuView extends Disposable {
 
 function ariaLabelOf(element: TreeElement): string | null {
 	switch (element.kind) {
-		case 'item': return [element.label, element.description, element.trailing].filter(Boolean).join(', ');
+		case 'item': return [element.badge, element.label, element.description, element.trailing].filter(Boolean).join(', ');
 		case 'file': return [basename(element.resource), element.description].filter(Boolean).join(', ');
 		case 'entry': return basename(element.resource);
 		case 'header': return element.title;
@@ -794,6 +796,9 @@ class ItemRenderer implements IListRenderer<TreeElement, HTMLElement> {
 			icon.appendChild(renderIcon(element.icon));
 		} else {
 			icon.classList.add('empty');
+		}
+		if (element.badge) {
+			append(row, $('span.volt-agent-mention-menu-badge')).textContent = element.badge;
 		}
 		new HighlightedLabel(append(row, $('span.volt-menu-label'))).set(element.label, element.labelMatches ? [...element.labelMatches] : undefined);
 		if (element.description) {

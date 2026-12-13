@@ -90,6 +90,8 @@ export interface IBlockRenderContext {
 	readonly onEditPlan?: (plan: IPlanBlock) => void;
 	/** Save a plan under `.volt/plans` and resolve to its path. */
 	readonly onSavePlan?: (plan: IPlanBlock) => Promise<string | undefined>;
+	/** Open a plan as a note beside the chat: a full page to rewrite it on; edits come back to the card. */
+	readonly onOpenPlanInNotes?: (plan: IPlanBlock) => void;
 	/** When false, a still-running command must not keep the streaming shimmer. */
 	readonly streaming?: boolean;
 	/** Highlights code cards. Without it they render as plain text. */
@@ -291,6 +293,9 @@ function renderPlanBlock(parent: HTMLElement, block: IPlanBlock, ctx: IBlockRend
 			renderActions();
 			editor.focus();
 		});
+		if (ctx.onOpenPlanInNotes) {
+			button(localize('voltAgent.plan.editInNotes', "Edit in Notes"), '', () => ctx.onOpenPlanInNotes?.(block));
+		}
 		if (ctx.onSavePlan) {
 			button(localize('voltAgent.plan.save', "Save to .volt/plans"), '', async () => {
 				const path = await ctx.onSavePlan?.(block);

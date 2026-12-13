@@ -9,6 +9,7 @@ import { AnchorAlignment, AnchorPosition } from '../../../../../base/browser/ui/
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { Emitter } from '../../../../../base/common/event.js';
 import { DisposableStore } from '../../../../../base/common/lifecycle.js';
+import { presentContextViewAsSheet } from '../../../../../base/browser/ui/voltMobile/voltContextSheet.js';
 import { ICodeEditor } from '../../../../../editor/browser/editorBrowser.js';
 import { EditorOption } from '../../../../../editor/common/config/editorOptions.js';
 import { MarkdownRenderer } from '../../../../../editor/browser/widget/markdownRenderer/browser/markdownRenderer.js';
@@ -317,6 +318,7 @@ export class InlineCommentZoneWidget extends ZoneWidget {
 			anchorPosition: AnchorPosition.BELOW,
 			render: container => {
 				const store = new DisposableStore();
+				store.add(presentContextViewAsSheet(container, () => this.contextViewService.hideContextView()));
 				const menu = append(container, $('.volt-inline-comment-menu'));
 				for (const mode of ['edit', 'ask', 'chat'] as InlineCommentMode[]) {
 					const item = append(menu, $('button.volt-inline-comment-menu-item'));

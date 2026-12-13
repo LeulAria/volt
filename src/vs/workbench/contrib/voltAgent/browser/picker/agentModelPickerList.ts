@@ -226,7 +226,11 @@ export class ModelPickerListRenderer implements IListRenderer<IModelPickerRow, I
 			: localize('voltAgent.starModel', "Add to favorites"));
 		template.star.setAttribute('aria-pressed', String(favorited));
 		template.star.appendChild(createStarIcon(template.star.ownerDocument, favorited));
-		template.disposables.add(addDisposableListener(template.star, 'mousedown', e => e.stopPropagation()));
+		// No focus move: the keyboard stays in the search box, and no focus ring is left on a reused row.
+		template.disposables.add(addDisposableListener(template.star, 'mousedown', e => {
+			e.preventDefault();
+			e.stopPropagation();
+		}));
 		template.disposables.add(addDisposableListener(template.star, 'click', e => {
 			e.preventDefault();
 			e.stopPropagation();

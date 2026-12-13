@@ -37,7 +37,7 @@ function errorMessage(error: unknown): string {
  * own module under `../node`; this keeps the connections by id and makes sure the window sees every
  * one of them end with exactly one `close`.
  */
-export class VoltHttpStreamsMainService extends Disposable implements IVoltHttpStreams {
+export class VoltHttpStreamsService extends Disposable implements IVoltHttpStreams {
 
 	declare readonly _serviceBrand: undefined;
 

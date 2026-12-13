@@ -336,6 +336,18 @@ export interface IVoltPrListRequest extends IVoltPrAuth {
 	readonly repo: IVoltPrRepoRef;
 	readonly state: 'open' | 'closed' | 'all';
 	readonly limit?: number;
+	/** Where the previous page ended (its {@link IVoltPrListPage.cursor}); absent for the first page. */
+	readonly cursor?: string;
+}
+
+/** Pull requests are listed this many at a time: a page of 25 full summaries already takes GitHub about 9 s of its 10 s budget, 100 times out (HTTP 502/504). */
+export const VOLT_PR_LIST_PAGE_SIZE = 15;
+
+/** One page of a list, newest update first. */
+export interface IVoltPrListPage {
+	readonly pullRequests: readonly IVoltPullRequest[];
+	/** Pass it back as {@link IVoltPrListRequest.cursor} for the next page; absent on the last page. */
+	readonly cursor?: string;
 }
 
 /** Pull requests whose head is `branch`, newest first: the open one, or the last merged or closed. */
@@ -596,6 +608,8 @@ export interface IVoltPullRequestService {
 	/** The folder's remotes; undefined outside a git repository. */
 	repoRemotes(folder: string): Promise<IVoltRepoRemotes | undefined>;
 	list(request: IVoltPrListRequest): Promise<IVoltPullRequest[]>;
+	/** One page of {@link list} (`limit` is the page size, at most {@link VOLT_PR_LIST_PAGE_SIZE} by default). */
+	listPage(request: IVoltPrListRequest): Promise<IVoltPrListPage>;
 	/** Pull requests whose head is the branch, newest first. */
 	forBranch(request: IVoltPrBranchRequest): Promise<IVoltPullRequest[]>;
 	/** {@link forBranch} for several branches of one repository in a couple of round trips. */

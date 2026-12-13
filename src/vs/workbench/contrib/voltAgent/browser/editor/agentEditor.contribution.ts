@@ -93,6 +93,7 @@ import {
 	AgentEditorInput,
 	AgentEditorInputSerializer,
 	NEW_AGENT_COMMAND_ID,
+	OPEN_AGENT_COMMAND_ID,
 	OPEN_AGENT_SIDE_PANEL_COMMAND_ID,
 	AgentSidePanelIcon,
 } from './agentEditorInput.js';
@@ -120,6 +121,8 @@ import '../profiler/profiler.contribution.js';
 import '../ide/codeIntelHierarchy.js';
 import '../workspace/voltAgentWindowService.js';
 import '../scratchBoard/scratchBoard.contribution.js';
+import '../notes/notes.contribution.js';
+import { APPLY_PLAN_NOTE_COMMAND_ID } from '../notes/notesInput.js';
 import './agentWorkflowCommands.js';
 
 Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).registerConfiguration({
@@ -1321,3 +1324,35 @@ registerAction2(class extends Action2 {
 	}
 });
 
+
+registerAction2(class ApplyPlanNoteAction extends Action2 {
+	constructor() {
+		super({ id: APPLY_PLAN_NOTE_COMMAND_ID, visibility: 'internal', title: localize2('voltAgent.applyPlanNote', "Apply Plan Note") });
+	}
+
+	/**
+	 * A plan note's Markdown goes back to its plan card. An edit reaches the chat while it is on
+	 * screen; approving opens the chat first. False when the chat or the plan is gone.
+	 */
+	override async run(accessor: ServicesAccessor, sessionId?: unknown, planId?: unknown, markdown?: unknown, approve?: unknown): Promise<boolean> {
+		if (typeof sessionId !== 'string' || typeof planId !== 'string' || typeof markdown !== 'string') {
+			return false;
+		}
+		const editorService = accessor.get(IEditorService);
+		const commandService = accessor.get(ICommandService);
+		const shown = (): AgentEditor | undefined => {
+			for (const visible of editorService.visibleEditorPanes) {
+				if (visible instanceof AgentEditor && visible.showsSession(sessionId)) {
+					return visible;
+				}
+			}
+			return undefined;
+		};
+		let pane = shown();
+		if (!pane && approve === true) {
+			await commandService.executeCommand(OPEN_AGENT_COMMAND_ID, sessionId);
+			pane = shown();
+		}
+		return pane ? pane.applyPlanNote(planId, markdown, approve === true) : false;
+	}
+});

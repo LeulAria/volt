@@ -909,7 +909,8 @@ const STATUS_TEXT: Readonly<Record<number, string>> = {
 
 /**
  * The web workbench's transport: the window's request service (its fetch, so the server must allow
- * the page's origin). The desktop app replaces it with the main process's (electron-browser).
+ * the page's origin). The desktop app replaces it with the main process's (electron-browser), and the
+ * browser workbench with the agent server's (voltWorkbenchWeb.contribution.ts).
  */
 export class WindowHttpTransport implements IVoltHttpTransport {
 	declare readonly _serviceBrand: undefined;
@@ -921,7 +922,7 @@ export class WindowHttpTransport implements IVoltHttpTransport {
 	}
 }
 
-/** The web workbench has no way to hold these connections open outside the page; the desktop app replaces this. */
+/** A page alone cannot hold these connections open; the desktop app and the agent server's browser workbench replace this. */
 class NoHttpStreams implements IVoltHttpStreams {
 	declare readonly _serviceBrand: undefined;
 	readonly onDidStreamEvent = Event.None as Event<IVoltHttpStreamEvent>;

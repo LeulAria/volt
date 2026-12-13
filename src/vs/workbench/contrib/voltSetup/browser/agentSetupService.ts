@@ -10,7 +10,9 @@ import { IVoltStdioService } from '../../../../platform/voltStdio/common/voltStd
 import { voltExec } from '../../../services/voltRuntime/common/execContext.js';
 import { CLI_AGENTS, detectCliAgent, ICliAgentDefinition } from '../../../services/voltRuntime/browser/agents/cliAgents.js';
 import { IDetectResult } from '../../../services/voltRuntime/common/providers.js';
+import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
 import { ITerminalService } from '../../terminal/browser/terminal.js';
+import { runWhenShellReady } from '../../terminal/browser/voltRunWhenShellReady.js';
 import { AgentSignIn, agentSetupInfo, authCheckCommand, IAgentSetupInfo, installCommand, parseAuthCheck, parseCredentialsFile, SetupPlatform, setupTerminalName } from '../common/agentSetup.js';
 
 const STATUS_TIMEOUT_MS = 10_000;
@@ -38,6 +40,7 @@ export class AgentSetupService {
 	constructor(
 		@IVoltStdioService private readonly stdio: IVoltStdioService,
 		@ITerminalService private readonly terminalService: ITerminalService,
+		@IConfigurationService private readonly configurationService: IConfigurationService,
 	) { }
 
 	definitions(): readonly ICliAgentDefinition[] {
@@ -107,7 +110,9 @@ export class AgentSetupService {
 		const terminal = await this.terminalService.createTerminal({ config: { name: setupTerminalName(action, label) } });
 		this.terminalService.setActiveInstance(terminal);
 		await this.terminalService.revealActiveTerminal();
-		await terminal.sendText(command, true);
+		// Not awaited: the caller watches for the sign-in while the shell finishes starting (and the
+		// user answers anything its startup files ask), then the command is typed at the prompt.
+		void runWhenShellReady(terminal, command, this.configurationService);
 		return Event.map(terminal.onDisposed, () => undefined);
 	}
 }

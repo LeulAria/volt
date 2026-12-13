@@ -58,6 +58,17 @@ export const CANVAS_ICON_SHAPES: SvgIconShapes = [
 /** The Scratch notebook (the + menu, the chat's back-to-board rail). */
 export const SCRATCH_ICON_SHAPES: SvgIconShapes = AGENT_HOME_SCRATCH_ICON_PATHS.map(d => ['path', { d }] as const);
 
+/** Lucide notepad-text: a pad with lines of writing, for Notes (its tab row, the + menu). */
+export const NOTES_ICON_SHAPES: SvgIconShapes = [
+	['path', { d: 'M8 2v4' }],
+	['path', { d: 'M12 2v4' }],
+	['path', { d: 'M16 2v4' }],
+	['rect', { x: 4, y: 4, width: 16, height: 18, rx: 2 }],
+	['path', { d: 'M8 10h6' }],
+	['path', { d: 'M8 14h8' }],
+	['path', { d: 'M8 18h5' }],
+];
+
 /** Speech bubble with two text lines. */
 /** The +/- stroke the agent window uses for Changes (the window's tools list, the + menu). */
 export const CHANGES_ICON_PATH = 'M12 3v14m7-7H5m14 11H5';
@@ -100,7 +111,7 @@ const HTTP_ICON_SHAPES: SvgIconShapes = [
 export const SIDE_CHAT_ICON_PATH = 'M7 7H15M7 11H11M5 3H19C20.1046 3 21 3.89543 21 5V15C21 16.1046 20.1046 17 19 17H16L12.3536 20.6464C12.1583 20.8417 11.8417 20.8417 11.6464 20.6464L8 17H5C3.89543 17 3 16.1046 3 15V5C3 3.89543 3.89543 3 5 3Z';
 
 /** Right-rail / tab-bar + menu rows that open an agent surface. */
-export type AgentSurfaceMenuActionId = 'file' | 'terminal' | 'browser' | 'device' | 'changes' | 'gitGraph' | 'scratch' | 'canvas' | 'automations' | 'workflows' | 'http' | 'sideChat';
+export type AgentSurfaceMenuActionId = 'file' | 'terminal' | 'browser' | 'device' | 'changes' | 'gitGraph' | 'scratch' | 'notes' | 'canvas' | 'automations' | 'workflows' | 'http' | 'sideChat';
 
 /** Each row's own command, registered in agentSurfaceHost.ts: opens it in the right panel of the chat on screen. */
 export function surfaceOpenCommandId(id: AgentSurfaceMenuActionId): string {
@@ -109,7 +120,7 @@ export function surfaceOpenCommandId(id: AgentSurfaceMenuActionId): string {
 
 /**
  * The letter after Ctrl+Option (Ctrl+Alt+Shift off a Mac, where Ctrl+Alt is AltGr) that opens each row in the
- * agent layout: its first letter, Canvas taking V since Changes has C.
+ * agent layout: its first letter, Canvas taking V since Changes has C, Notes taking O since New Side Chat has N.
  */
 export const SURFACE_OPEN_KEYS: Readonly<Record<AgentSurfaceMenuActionId, KeyCode>> = {
 	file: KeyCode.KeyF,
@@ -119,6 +130,7 @@ export const SURFACE_OPEN_KEYS: Readonly<Record<AgentSurfaceMenuActionId, KeyCod
 	changes: KeyCode.KeyC,
 	gitGraph: KeyCode.KeyG,
 	scratch: KeyCode.KeyS,
+	notes: KeyCode.KeyO,
 	canvas: KeyCode.KeyV,
 	automations: KeyCode.KeyA,
 	workflows: KeyCode.KeyW,
@@ -191,6 +203,13 @@ export function agentSurfaceMenuItems(): readonly IAgentSurfaceMenuItem[] {
 			svgPath: SCRATCH_ICON_SHAPES,
 		},
 		{
+			// The note last opened (or a new one): a page to write, plan and draw on.
+			id: 'notes',
+			label: localize('voltAgent.surfaceMenu.notes', "Notes"),
+			icon: Codicon.note,
+			svgPath: NOTES_ICON_SHAPES,
+		},
+		{
 			// The chat's newest design canvas (or an empty one).
 			id: 'canvas',
 			label: localize('voltAgent.surfaceMenu.canvas', "Canvas"),
@@ -228,7 +247,7 @@ export function agentSurfaceMenuItems(): readonly IAgentSurfaceMenuItem[] {
 }
 
 /** Maps a + menu action to the surface kind it opens (file uses the file opener, not a draft alone). */
-export function surfaceKindForMenuAction(id: AgentSurfaceMenuActionId): 'file' | 'terminal' | 'browser' | 'device' | 'changes' | 'gitGraph' | 'scratch' | 'canvas' | 'automations' | 'chat' {
+export function surfaceKindForMenuAction(id: AgentSurfaceMenuActionId): 'file' | 'terminal' | 'browser' | 'device' | 'changes' | 'gitGraph' | 'scratch' | 'notes' | 'canvas' | 'automations' | 'chat' {
 	switch (id) {
 		case 'file':
 			return 'file';
@@ -244,6 +263,8 @@ export function surfaceKindForMenuAction(id: AgentSurfaceMenuActionId): 'file' |
 			return 'gitGraph';
 		case 'scratch':
 			return 'scratch';
+		case 'notes':
+			return 'notes';
 		case 'canvas':
 			return 'canvas';
 		case 'automations':

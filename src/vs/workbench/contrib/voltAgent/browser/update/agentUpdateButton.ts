@@ -11,6 +11,7 @@ import { disposableTimeout } from '../../../../../base/common/async.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { safeIntl } from '../../../../../base/common/date.js';
 import { Disposable, DisposableStore, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { presentContextViewAsSheet } from '../../../../../base/browser/ui/voltMobile/voltContextSheet.js';
 import { isLinux, language } from '../../../../../base/common/platform.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { localize, localize2 } from '../../../../../nls.js';
@@ -480,6 +481,7 @@ export class AgentUpdateButtonContribution extends Disposable implements IWorkbe
 			canRelayout: true,
 			render: container => {
 				const store = new DisposableStore();
+				store.add(presentContextViewAsSheet(container, () => this.contextViewService.hideContextView()));
 				const root = append(container, $(`.volt-menu.volt-update-popover.${side}`));
 				root.setAttribute('role', 'dialog');
 				root.tabIndex = -1;

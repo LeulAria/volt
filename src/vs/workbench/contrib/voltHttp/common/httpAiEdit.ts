@@ -27,8 +27,9 @@ const SECRET_PARAM = /secret|password|token|key|signature|credential/i;
 export const HTTP_AI_EDIT_SYSTEM_PROMPT = [
 	'You edit one API request in Volt Client, a Postman-style API client, for the user, over a short conversation.',
 	'You never use tools and never ask to run anything. You answer with ONE JSON object and nothing else (no Markdown fences, no prose around it):',
-	'{"reply": "<one or two plain sentences for the user: what you changed, or your answer>", "request": { <only the fields you change> }}',
+	'{"reply": "<one or two plain sentences for the user: what you changed, or your answer>", "request": { <only the fields you change> }, "send": true}',
 	'Leave "request" out when the user only asks a question.',
+	'Set "send": true when the user wants the request made now: they say call, send, run, try, hit, test, ping, fetch or check it (for example "call localhost 4500" or "send it"). Volt Client then sends the request itself, right after your changes, and shows the response; say in "reply" that it is being sent, not what came back. Leave "send" out when they only ask to build, change or explain the request.',
 ].join('\n');
 
 export interface IHttpAiEditMessage {
@@ -145,6 +146,8 @@ export interface IHttpAiEditAnswer {
 	readonly reply: string;
 	/** The fields the model changes; absent when it only answered. */
 	readonly request?: Record<string, unknown>;
+	/** The user asked to make the request now ("call ...", "send it"): it is sent after the change. */
+	readonly send?: boolean;
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -159,10 +162,10 @@ export function parseHttpAiEditAnswer(answer: string): IHttpAiEditAnswer {
 	if (start >= 0 && end > start) {
 		try {
 			const parsed = record(JSON.parse(text.slice(start, end + 1)));
-			if (parsed && ('reply' in parsed || 'request' in parsed)) {
+			if (parsed && ('reply' in parsed || 'request' in parsed || 'send' in parsed)) {
 				const request = record(parsed.request);
 				const reply = typeof parsed.reply === 'string' ? parsed.reply.trim() : '';
-				return { reply, ...(request && Object.keys(request).length ? { request } : {}) };
+				return { reply, ...(request && Object.keys(request).length ? { request } : {}), ...(parsed.send === true || parsed.send === 'true' ? { send: true } : {}) };
 			}
 		} catch {
 			// Not JSON: the text itself is the reply.

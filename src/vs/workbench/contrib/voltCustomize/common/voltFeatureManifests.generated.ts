@@ -2145,6 +2145,10 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 					name: 'canvas_read',
 					class: 'safe',
 				},
+				{
+					name: 'canvas_export',
+					class: 'writes',
+				},
 			],
 			voltSurfaces: [
 				{
@@ -2177,6 +2181,11 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 						id: 'agents.send',
 						class: 'medium',
 						reason: 'Draws diagrams on a chat\'s Scratch board.',
+					},
+					{
+						id: 'files.write',
+						class: 'medium',
+						reason: 'canvas_export saves PDF and PNG files.',
 					},
 				],
 			},

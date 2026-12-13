@@ -82,6 +82,8 @@ class AgentReviewRevertContribution extends Disposable implements IDiffEditorCon
 		const lineCount = model.modified.getLineCount();
 		const lineHeight = modified.getOption(EditorOption.lineHeight);
 		const scrollTop = modified.getScrollTop();
+		// In the agent's review the numbers fill their column: the button goes after them, past a line's Add to Chat button.
+		const reviewLeft = this.diffEditor.getContainerDomNode().closest('.volt-agent-review-diff, .volt-agent-changes-editor') ? modified.getLayoutInfo().decorationsLeft + 24 : undefined;
 		const label = localize('voltReviewRevert.undo', "Undo This Change");
 		for (const change of changes) {
 			// The hunk's first row: its deleted lines (a zone above the line) when it has any.
@@ -92,6 +94,9 @@ class AgentReviewRevertContribution extends Disposable implements IDiffEditorCon
 			button.setAttribute('aria-label', label);
 			button.appendChild(renderIcon(Codicon.discard));
 			button.style.top = `${Math.round(top - scrollTop + (lineHeight - BUTTON_SIZE) / 2)}px`;
+			if (reviewLeft !== undefined) {
+				button.style.left = `${reviewLeft}px`;
+			}
 			setAgentTooltip(button, label);
 			// Not a click in the editor: no cursor move, no selection.
 			this.buttons.add(addDisposableListener(button, EventType.MOUSE_DOWN, e => EventHelper.stop(e, true)));

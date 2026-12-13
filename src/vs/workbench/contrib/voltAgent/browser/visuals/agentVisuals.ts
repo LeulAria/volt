@@ -26,6 +26,7 @@ import { WebviewThemeDataProvider } from '../../../webview/browser/themeing.js';
 import { IWebviewElement, IWebviewService, WebviewContentPurpose } from '../../../webview/browser/webview.js';
 import type { IVisualBlock } from '../blocks/agentBlocks.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
+import { OPEN_NOTES_COMMAND_ID, OPEN_NOTES_IN_TOOLS_COMMAND_ID } from '../notes/notesInput.js';
 import { OPEN_SCRATCH_BOARD_BESIDE_COMMAND_ID, OPEN_SCRATCH_BOARD_COMMAND_ID } from '../scratchBoard/scratchBoardInput.js';
 import { DotLoaderShape, renderDotLoader } from './agentDotLoader.js';
 import { themeKind, visualThemeCss } from './visualTheme.js';
@@ -713,6 +714,10 @@ export function renderVisualBlock(parent: HTMLElement, block: IVisualBlock, ctx:
 		renderScratchVisual(parent, block, ctx);
 		return;
 	}
+	if (block.kind === 'note') {
+		renderNoteVisual(parent, block, ctx);
+		return;
+	}
 	// A canvas_update still streaming in: a line saying so. Once applied, the canvas itself as it changed.
 	// In the canvas's own agent chat the canvas is right beside it: a line per change is enough there.
 	const besideCanvas = block.kind === 'canvas' && !!block.canvas && !!ctx.sessionId
@@ -735,7 +740,7 @@ export function renderVisualBlock(parent: HTMLElement, block: IVisualBlock, ctx:
 		// The render_chart / render_html call is still streaming in: hold its place.
 		wrap.classList.add('pending');
 		if (block.canvas) {
-			renderCanvasBuilding(body, block.frames ?? []);
+			renderCanvasBuilding(body, block.frames ?? [], block.sheet);
 		} else {
 			renderVisualSkeleton(body, block.kind === 'chart' ? 'chart' : 'html', block.kind === 'chart' ? undefined : frameHeight(block.height), { shape: block.shape, creating: true });
 		}
@@ -920,6 +925,34 @@ function renderScratchVisual(parent: HTMLElement, block: IVisualBlock, ctx: IVis
 		big.alt = title;
 		ctx.onExpandVisual(title, content, toDisposable(() => content.remove()));
 	}, ctx.store);
+}
+
+/**
+ * A document the agent wrote in a note (note_write): a line with its title that opens the note
+ * beside the chat. The note itself is the visual, so the chat shows no copy of it.
+ */
+function renderNoteVisual(parent: HTMLElement, block: IVisualBlock, ctx: IVisualHostContext & { readonly store: DisposableStore }): void {
+	const wrap = append(parent, $('.volt-agent-block.volt-agent-visual.page.note'));
+	const title = block.title || localize('voltVisual.note', "Note");
+	const caption = append(wrap, $('.volt-agent-visual-caption'));
+	const label = append(caption, $('.volt-agent-visual-caption-label'));
+	label.appendChild(renderIcon(Codicon.note));
+	append(label, $('span.volt-agent-visual-caption-title')).textContent = title;
+	const noteId = block.note;
+	if (!noteId) {
+		return;
+	}
+	const open = () => {
+		const commands = ctx.instantiationService.invokeFunction(accessor => accessor.get(ICommandService));
+		// Beside the chat when it can show tabs, else the Notes page.
+		void commands.executeCommand<boolean>(OPEN_NOTES_IN_TOOLS_COMMAND_ID, ctx.sessionId, noteId)
+			.then(shown => shown ? undefined : commands.executeCommand(OPEN_NOTES_COMMAND_ID, noteId));
+	};
+	label.classList.add('opens');
+	ctx.store.add(addDisposableListener(label, 'click', open));
+	const button = toolbarButton(append(caption, $('.volt-agent-visual-actions')), Codicon.layoutSidebarRight, localize('voltVisual.openNote', "Open the Note Beside the Chat"), open, ctx.store);
+	button.classList.add('labeled');
+	append(button, $('span')).textContent = localize('voltVisual.open', "Open");
 }
 
 function renderPageCaption(wrap: HTMLElement, title: string, pending: boolean, canvas = false): HTMLElement {

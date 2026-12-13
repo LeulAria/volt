@@ -35,7 +35,7 @@ import { getContextMenuActions } from '../../../../platform/actions/browser/menu
 import { IHoverService } from '../../../../platform/hover/browser/hover.js';
 import { applyAgentStatusbarShift, resetAgentStatusbarShift } from '../titlebar/agentLayoutChrome.js';
 import { agentPrimarySidebarToggleInTitlebar, createPrimarySidebarToggleIcon } from '../titlebar/sidebarToggleIcon.js';
-import { AGENT_SIDEBAR_RAIL_CLASS, AGENT_SIDEBAR_RAIL_WIDTH } from '../titlebar/layoutModeStartup.js';
+import { AGENT_SIDEBAR_ICON_COLUMN_CLASS, AGENT_SIDEBAR_ICON_COLUMN_MIN_WIDTH, AGENT_SIDEBAR_RAIL_CLASS, AGENT_SIDEBAR_RAIL_WIDTH } from '../titlebar/layoutModeStartup.js';
 
 interface IAuxiliaryBarPartConfiguration {
 	position: ActivityBarPosition;
@@ -80,7 +80,11 @@ export class AuxiliaryBarPart extends AbstractPaneCompositePart {
 		if (this.isAgentRail) {
 			return AGENT_SIDEBAR_RAIL_WIDTH;
 		}
-		return this.isAgentLayout ? AuxiliaryBarPart.AGENT_MIN_WIDTH : 360;
+		if (!this.isAgentLayout) {
+			return 360;
+		}
+		// Beside its icon column the list keeps room for the chats.
+		return this.layoutService.mainContainer.classList.contains(AGENT_SIDEBAR_ICON_COLUMN_CLASS) ? AGENT_SIDEBAR_ICON_COLUMN_MIN_WIDTH : AuxiliaryBarPart.AGENT_MIN_WIDTH;
 	}
 
 	override get maximumWidth(): number {
@@ -90,7 +94,7 @@ export class AuxiliaryBarPart extends AbstractPaneCompositePart {
 		if (this.isAgentRail) {
 			return AGENT_SIDEBAR_RAIL_WIDTH;
 		}
-		return AuxiliaryBarPart.agentMaxWidth(this.layoutService.mainContainerDimension?.width ?? 0);
+		return Math.max(this.minimumWidth, AuxiliaryBarPart.agentMaxWidth(this.layoutService.mainContainerDimension?.width ?? 0));
 	}
 
 	get preferredHeight(): number | undefined {

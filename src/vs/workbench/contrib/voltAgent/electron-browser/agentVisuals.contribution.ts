@@ -25,7 +25,8 @@ import { disposeLiveVisuals } from '../browser/visuals/agentVisuals.js';
 import { AgentVisualToolProvider } from '../browser/visuals/agentVisualTools.js';
 import { setCanvasChatIslandFactory } from '../browser/visuals/canvas/canvasAgent.js';
 import { CanvasChatIsland } from '../browser/visuals/canvas/canvasAgentChat.js';
-import { OPEN_CANVAS_COMMAND_ID } from '../browser/visuals/canvas/canvasCard.js';
+import { EXPORT_CANVAS_COMMAND_ID, OPEN_CANVAS_COMMAND_ID } from '../browser/visuals/canvas/canvasCard.js';
+import { CanvasExporter } from '../browser/visuals/canvas/canvasExport.js';
 import { CANVAS_EDITOR_ID, CanvasEditor, CanvasEditorInput, CanvasEditorInputSerializer } from '../browser/visuals/canvas/canvasEditor.js';
 import { IVoltCanvasService, setCanvasChatPrompter, VoltCanvasService } from '../browser/visuals/canvas/canvasService.js';
 import { AgentEditor } from '../browser/editor/agentEditor.js';
@@ -172,4 +173,19 @@ CommandsRegistry.registerCommand(OPEN_CANVAS_IN_TOOLS_COMMAND_ID, async (accesso
 	} else {
 		await editorService.openEditor(input, { pinned: true });
 	}
+}, 'internal');
+
+/** The canvas's Export menu: a PDF of its pages or PNGs, saved where the user picks. `version`: an older version on screen. */
+CommandsRegistry.registerCommand(EXPORT_CANVAS_COMMAND_ID, async (accessor, canvasId: unknown, format?: unknown, frames?: unknown, version?: unknown) => {
+	if (typeof canvasId !== 'string' || !canvasId) {
+		return undefined;
+	}
+	const canvases = accessor.get(IVoltCanvasService);
+	const exporter = accessor.get(IInstantiationService).createInstance(CanvasExporter);
+	const doc = typeof version === 'number' ? await canvases.getVersion(canvasId, version) : await canvases.get(canvasId);
+	if (!doc) {
+		return undefined;
+	}
+	const ids = Array.isArray(frames) ? frames.filter((frame): frame is string => typeof frame === 'string') : undefined;
+	return exporter.exportInteractive(doc, format === 'png' ? 'png' : 'pdf', ids);
 }, 'internal');

@@ -597,7 +597,7 @@ export class AgentSessionController extends Disposable implements IAgentSessionC
 				last.segments.splice(i, 1);
 			}
 		}
-		last.segments.push({ kind: 'block', block: { id, type: 'visual', status: 'complete', kind: visual.kind, title: visual.title, ref: visual.ref, ...(visual.height ? { height: visual.height } : {}), ...(visual.heights?.length ? { heights: visual.heights } : {}), ...(visual.cap ? { cap: visual.cap } : {}), ...(visual.canvas ? { canvas: visual.canvas } : {}), ...(visual.detail ? { detail: visual.detail } : {}), ...(visual.board ? { board: visual.board } : {}), ...(visual.frame ? { frame: visual.frame } : {}), ...(visual.size ? { size: visual.size } : {}) } });
+		last.segments.push({ kind: 'block', block: { id, type: 'visual', status: 'complete', kind: visual.kind, title: visual.title, ref: visual.ref, ...(visual.height ? { height: visual.height } : {}), ...(visual.heights?.length ? { heights: visual.heights } : {}), ...(visual.cap ? { cap: visual.cap } : {}), ...(visual.canvas ? { canvas: visual.canvas } : {}), ...(visual.detail ? { detail: visual.detail } : {}), ...(visual.board ? { board: visual.board } : {}), ...(visual.note ? { note: visual.note } : {}), ...(visual.frame ? { frame: visual.frame } : {}), ...(visual.size ? { size: visual.size } : {}) } });
 		for (const segment of last.segments) {
 			if (segment.kind === 'activity' && segment.item.browserTool === tool && segment.item.input && segment.item.input.length > 2000) {
 				segment.item.input = JSON.stringify({ title: visual.title });

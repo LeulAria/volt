@@ -79,6 +79,7 @@ import {
 	IVoltPrStackLayerView,
 	IVoltPrHostInfo,
 	IVoltPrLineComment,
+	IVoltPrListPage,
 	IVoltPrListRequest,
 	IVoltPrMergeRequest,
 	IVoltPrPushResult,
@@ -90,8 +91,10 @@ import {
 	IVoltPullRequestService,
 	IVoltPrSignInRequest,
 	IVoltRepoRemotes,
+	VOLT_PR_LIST_PAGE_SIZE,
 	VoltPrError,
 	voltPrErrorCode,
+	voltPrErrorMessage,
 	VoltPrProvider,
 } from '../common/voltPullRequests.js';
 
@@ -107,6 +110,16 @@ const FINGERPRINT_BATCH_SIZE = 25;
 const REST_CONCURRENCY = 5;
 /** Node ids kept for mutations (they never change); the oldest go first past this. */
 const MAX_NODE_IDS = 2000;
+/** A list page that timed out is read again at half the size, down to this. */
+const MIN_LIST_PAGE_SIZE = 5;
+/** Cursors of lists read over REST (rate-limited GraphQL) are page numbers: `rest:2`. */
+const REST_LIST_CURSOR = 'rest:';
+
+/** GitHub ran out of time on a query (502/504 from its gateway, or the call timed out). */
+export function isGatewayTimeout(err: unknown): boolean {
+	const code = voltPrErrorCode(err);
+	return (code === 'failed' || code === 'network') && /\b50[234]\b|in time|timed? ?out|timeout|while executing your query/i.test(voltPrErrorMessage(err));
+}
 /** Accounts and tokens stay cached this long; `refreshAccounts` drops them early. */
 const ACCOUNT_TTL_MS = 5 * 60_000;
 const MAX_FILES = 3000;
@@ -493,28 +506,76 @@ export class VoltPullRequestService extends Disposable implements IVoltPullReque
 		if (other) {
 			return tagProvider(await other.list(request.repo, request.state, Math.max(1, Math.min(100, request.limit ?? 50))), other.provider);
 		}
+		// Page by page: a hundred full summaries in one query is more than GitHub answers in time (HTTP 502).
 		const limit = Math.max(1, Math.min(100, request.limit ?? 50));
-		return this.graphqlOrRest(() => this.listGraphql(request, limit), () => this.listRest(request, limit));
+		const out: IVoltPullRequest[] = [];
+		let cursor = request.cursor;
+		while (out.length < limit) {
+			const page = await this.listPage({ ...request, limit: Math.min(VOLT_PR_LIST_PAGE_SIZE, limit - out.length), cursor });
+			out.push(...page.pullRequests);
+			if (!page.cursor || !page.pullRequests.length) {
+				break;
+			}
+			cursor = page.cursor;
+		}
+		return out;
 	}
 
-	private async listGraphql(request: IVoltPrListRequest, limit: number): Promise<IVoltPullRequest[]> {
-		const states = request.state === 'open' ? '[OPEN]' : request.state === 'closed' ? '[CLOSED, MERGED]' : '[OPEN, CLOSED, MERGED]';
-		const { data, login } = await this.graphqlAs<IGhViewerData & { readonly repository?: { readonly pullRequests?: IGhConnection<IGhPullRequestJson> | null } | null }>(request.repo.host, request, `query($owner: String!, $name: String!) {
-			viewer { login }
-			repository(owner: $owner, name: $name) {
-				pullRequests(first: ${limit}, states: ${states}, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ...VoltPr } }
-			}
+	async listPage(request: IVoltPrListRequest): Promise<IVoltPrListPage> {
+		const size = Math.max(1, Math.min(100, request.limit ?? VOLT_PR_LIST_PAGE_SIZE));
+		const other = await this.other(request.repo.host);
+		if (other) {
+			// Other hosts read one page of `size`; their clients do not page yet.
+			return { pullRequests: request.cursor ? [] : tagProvider(await other.list(request.repo, request.state, size), other.provider) };
 		}
-		${PR_SUMMARY_FRAGMENT}`, { owner: request.repo.owner, name: request.repo.name });
+		const restPage = request.cursor?.startsWith(REST_LIST_CURSOR) ? Number(request.cursor.slice(REST_LIST_CURSOR.length)) : undefined;
+		if (restPage !== undefined) {
+			return this.listRest(request, size, Number.isInteger(restPage) && restPage > 0 ? restPage : 1);
+		}
+		return this.graphqlOrRest(
+			() => this.listGraphql(request, size),
+			// A GraphQL cursor means nothing to REST: past the first page, the rate limit stands.
+			() => request.cursor ? Promise.reject(new VoltPrError('rateLimited', 'GitHub rate limit reached.')) : this.listRest(request, size, 1),
+		);
+	}
+
+	private async listGraphql(request: IVoltPrListRequest, size: number): Promise<IVoltPrListPage> {
+		const states = request.state === 'open' ? '[OPEN]' : request.state === 'closed' ? '[CLOSED, MERGED]' : '[OPEN, CLOSED, MERGED]';
+		let data: IGhViewerData & { readonly repository?: { readonly pullRequests?: IGhConnection<IGhPullRequestJson> & { readonly pageInfo?: { readonly hasNextPage?: unknown; readonly endCursor?: unknown } | null } | null } | null };
+		let login: string;
+		try {
+			({ data, login } = await this.graphqlAs<typeof data>(request.repo.host, request, `query($owner: String!, $name: String!, $after: String) {
+				viewer { login }
+				repository(owner: $owner, name: $name) {
+					pullRequests(first: ${size}, after: $after, states: ${states}, orderBy: { field: UPDATED_AT, direction: DESC }) {
+						pageInfo { hasNextPage endCursor }
+						nodes { ...VoltPr }
+					}
+				}
+			}
+			${PR_SUMMARY_FRAGMENT}`, { owner: request.repo.owner, name: request.repo.name, after: request.cursor ?? null }));
+		} catch (err) {
+			// GitHub gives a query about ten seconds; pull requests with many checks and threads take
+			// longer, so it answers 502. A smaller page from the same cursor usually gets through.
+			if (size > MIN_LIST_PAGE_SIZE && isGatewayTimeout(err)) {
+				this.logService?.trace(`[volt-pr] list page of ${size} timed out; reading ${Math.ceil(size / 2)}`);
+				return this.listGraphql(request, Math.max(MIN_LIST_PAGE_SIZE, Math.ceil(size / 2)));
+			}
+			throw err;
+		}
 		const viewer = data.viewer?.login ?? login;
-		return this.rememberNodeIds((data.repository?.pullRequests?.nodes ?? []).filter((node): node is IGhPullRequestJson => !!node).map(node => parsePullRequest(node, request.repo, viewer)));
+		const connection = data.repository?.pullRequests;
+		const pullRequests = this.rememberNodeIds((connection?.nodes ?? []).filter((node): node is IGhPullRequestJson => !!node).map(node => parsePullRequest(node, request.repo, viewer)));
+		const end = connection?.pageInfo?.endCursor;
+		return { pullRequests, cursor: connection?.pageInfo?.hasNextPage === true && typeof end === 'string' && end ? end : undefined };
 	}
 
 	/** The list over REST: no checks, reviews or threads, but the pull requests are there. */
-	private async listRest(request: IVoltPrListRequest, limit: number): Promise<IVoltPullRequest[]> {
+	private async listRest(request: IVoltPrListRequest, size: number, page: number): Promise<IVoltPrListPage> {
 		const state = request.state === 'open' ? 'open' : request.state === 'closed' ? 'closed' : 'all';
-		const { data, login } = await this.restAs(request.repo.host, request, 'GET', `repos/${request.repo.owner}/${request.repo.name}/pulls?state=${state}&sort=updated&direction=desc&per_page=${limit}`);
-		return items<IGhRestPullJson>(data).map(raw => parseRestPullRequest(raw, request.repo, login));
+		const { data, login } = await this.restAs(request.repo.host, request, 'GET', `repos/${request.repo.owner}/${request.repo.name}/pulls?state=${state}&sort=updated&direction=desc&per_page=${size}&page=${page}`);
+		const pullRequests = items<IGhRestPullJson>(data).map(raw => parseRestPullRequest(raw, request.repo, login));
+		return { pullRequests, cursor: pullRequests.length >= size ? `${REST_LIST_CURSOR}${page + 1}` : undefined };
 	}
 
 	async forBranch(request: IVoltPrBranchRequest): Promise<IVoltPullRequest[]> {

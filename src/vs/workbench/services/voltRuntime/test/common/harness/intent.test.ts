@@ -213,6 +213,17 @@ suite('Volt intent router', () => {
 		}
 	});
 
+	test('documents to read and keep are note work; project files and code scripts are not', () => {
+		for (const text of ['write me a product spec for the rent ledger', 'draft a proposal for the client', 'write me script spec for the launch video', 'prepare a one-pager on the pricing', 'write a video script about our launch', 'put the plan in a note', 'I need a PRD for offline mode']) {
+			const intent = classifyIntent(text, 'agent');
+			assert.strictEqual(intent.wantsNote, true, text);
+			assert.ok(intent.signals.includes('note'), text);
+		}
+		for (const text of ['write a script to rename the files', 'fix the failing spec file', 'write a spec test for UserService', 'update login.spec.ts', 'note that the build is broken', 'report the bug to the team']) {
+			assert.strictEqual(classifyIntent(text, 'agent').wantsNote, undefined, text);
+		}
+	});
+
 	test('native mobile apps on a simulator are device work; device drivers and other emulators are not', () => {
 		for (const text of ['run the ios app on the simulator', 'open the iOS simulator', 'test the android app', 'the expo app crashes when I open settings', 'try it on my iphone', 'boot the emulator and check the login screen']) {
 			const intent = classifyIntent(text, 'agent');
@@ -221,6 +232,17 @@ suite('Volt intent router', () => {
 		}
 		for (const text of ['fix the device driver for the usb port', 'write a physics simulator in sim.ts', 'the terminal emulator escapes are wrong', 'copy the tensor to the device before the kernel runs', 'run the tests']) {
 			assert.strictEqual(classifyIntent(text, 'agent').wantsDevice, undefined, text);
+		}
+	});
+
+	test('documents, decks and posts to make are canvas pages; reading one is not', () => {
+		for (const text of ['make this document proposal polished and amazing', 'turn my notes into a PDF', 'design a pitch deck for the seed round', 'create an instagram post for the launch', 'redesign the annual report as a magazine', 'polish my resume']) {
+			const intent = classifyIntent(text, 'agent');
+			assert.strictEqual(intent.wantsDocument, true, text);
+			assert.strictEqual(intent.wantsCanvas, true, text);
+		}
+		for (const text of ['read this pdf and summarize it', 'the report says the build failed', 'fix the slide animation in carousel.tsx', 'export the users table as csv']) {
+			assert.strictEqual(classifyIntent(text, 'agent').wantsDocument, undefined, text);
 		}
 	});
 

@@ -16,6 +16,7 @@ import {
 	encodeRecord,
 	encodeRecords,
 	foldTranscript,
+	isVoltNoteTitle,
 	metaAfterEntry,
 	normalizeIndex,
 	parseAttachmentRef,
@@ -161,6 +162,18 @@ suite('Volt agent history log', () => {
 		assert.strictEqual(deriveMeta(kept).title, 'Health Check Endpoint', 'compaction keeps it');
 		const renamed = foldTranscript(header, [user, { type: 'meta', at: 2, agentTitle: 'Health Check Endpoint' }, { type: 'meta', at: 3, title: 'Mine' }]);
 		assert.strictEqual(deriveMeta(renamed).title, 'Mine');
+	});
+
+	test('an agent\'s name taken from one of Volt\'s prompt notes is not shown, also on chats saved with it', () => {
+		const user = { type: 'user' as const, turn: 't1', at: 1, text: 'http://127.0.0.1:47615/volt-probe', message: null };
+		const note = '[Volt] If this depends on current or external facts, look th…';
+		const named = foldTranscript(header, [user, { type: 'meta', at: 2, agentTitle: note }]);
+		assert.strictEqual(deriveMeta(named).title, 'Http://127.0.0.1:47615/volt-probe');
+		assert.ok(isVoltNoteTitle(note));
+		assert.ok(!isVoltNoteTitle('Fix the [Volt] sidebar'));
+
+		const saved = normalizeIndex({ version: AGENT_HISTORY_FORMAT_VERSION, sessions: [{ ...deriveMeta(named), title: note, preview: 'http://127.0.0.1:47615/volt-probe' }] });
+		assert.strictEqual(saved?.sessions[0].title, 'Http://127.0.0.1:47615/volt-probe');
 	});
 
 	test('compaction keeps only effective records', () => {

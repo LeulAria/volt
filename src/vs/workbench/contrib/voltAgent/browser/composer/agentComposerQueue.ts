@@ -7,6 +7,7 @@ import { $, addDisposableListener, append, isHTMLElement } from '../../../../../
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
+import { Emitter, Event } from '../../../../../base/common/event.js';
 import { Disposable, DisposableStore, MutableDisposable } from '../../../../../base/common/lifecycle.js';
 import { localize } from '../../../../../nls.js';
 import { AgentTooltip, bindTruncatedHoverTooltip, setAgentTooltip } from '../chrome/agentTooltip.js';
@@ -206,6 +207,14 @@ export class AgentComposerQueue extends Disposable {
 	/** Cursor: "N subagents running" starts as its header alone; the chevron opens the rows. */
 	private agentsCollapsed = true;
 	private queueCollapsed = false;
+	/**
+	 * The queue minimized (the header's dash): a "Queued 14" chip in the composer's chip row that
+	 * opens it again. The messages stay queued and go out as before.
+	 */
+	private queueMinimized = false;
+	private readonly queueChipEl: HTMLButtonElement;
+	private readonly onDidChangeQueueChip = this._register(new Emitter<void>());
+	readonly queueChip: { readonly element: HTMLElement; readonly visible: boolean; readonly onDidChange: Event<void> };
 	private readonly agentTooltip = this._register(new AgentTooltip());
 	private readonly clockStore = this._register(new DisposableStore());
 	private state: IAgentComposerQueueState = { running: false, steer: false };
@@ -225,6 +234,23 @@ export class AgentComposerQueue extends Disposable {
 		private readonly options: IAgentComposerQueueOptions,
 	) {
 		super();
+		const chipEl = this.queueChipEl = $('button.volt-agent-composer-chip.queued.volt-browser-dock-chip.hidden') as HTMLButtonElement;
+		chipEl.type = 'button';
+		append(chipEl, $('span.volt-agent-composer-chip-label')).textContent = localize('voltAgent.queue.chip', "Queued");
+		append(chipEl, $('span.volt-agent-composer-chip-count'));
+		setAgentTooltip(chipEl, localize('voltAgent.queue.restore', "Show the queued messages"));
+		this._register(addDisposableListener(chipEl, 'click', e => {
+			e.preventDefault();
+			e.stopPropagation();
+			this.queueMinimized = false;
+			this.render();
+		}));
+		const queue = this;
+		this.queueChip = {
+			element: chipEl,
+			get visible() { return queue.queueMinimized && queue.items.length > 0; },
+			onDidChange: this.onDidChangeQueueChip.event,
+		};
 		this.agentsElement = $('.volt-agent-agents-card.hidden');
 		this.element = $('.volt-agent-composer-stack');
 		this.queueEl = append(this.element, $('.volt-agent-queue-card.hidden'));
@@ -373,7 +399,20 @@ export class AgentComposerQueue extends Disposable {
 		// The agents live in the composer's chip (its menu lists them and their file conflicts); the card
 		// keeps them only while their reports wait for Resume.
 		const agents = this.waitsForResume ? this.shownAgents().length : 0;
-		this.queueEl.classList.toggle('hidden', count === 0);
+		// Nothing left to show: the next queue opens as a tray again.
+		if (!count) {
+			this.queueMinimized = false;
+		}
+		const minimized = this.queueMinimized && count > 0;
+		this.queueEl.classList.toggle('hidden', count === 0 || minimized);
+		const count_ = this.queueChipEl.querySelector('.volt-agent-composer-chip-count');
+		if (count_) {
+			count_.textContent = String(count);
+		}
+		if (this.queueChipEl.classList.contains('hidden') === minimized) {
+			this.queueChipEl.classList.toggle('hidden', !minimized);
+			this.onDidChangeQueueChip.fire();
+		}
 		this.agentsElement.classList.toggle('hidden', agents === 0);
 		this.agentsElement.classList.toggle('expanded', !this.agentsCollapsed);
 		this.syncStackClass();
@@ -406,7 +445,7 @@ export class AgentComposerQueue extends Disposable {
 	}
 
 	private syncStackClass(): void {
-		this.element.classList.toggle('has-stack', this.items.length > 0 || this.tasksCard.visible);
+		this.element.classList.toggle('has-stack', (this.items.length > 0 && !this.queueMinimized) || this.tasksCard.visible);
 		this.element.classList.toggle('has-tasks', this.tasksCard.visible);
 	}
 
@@ -565,11 +604,10 @@ export class AgentComposerQueue extends Disposable {
 		title.appendChild(renderIcon(this.queueCollapsed && !editing ? Codicon.chevronRight : Codicon.chevronDown));
 		const picking = this.picking && !editing;
 		this.queueEl.classList.toggle('picking', picking);
-		append(title, $('span')).textContent = editing
-			? localize('voltAgent.queue.editingTitle', "Editing queued message")
-			: picking
-				? localize('voltAgent.queue.pickedOf', "{0} of {1} Selected", this.pickedIds().length, count)
-				: count === 1 ? localize('voltAgent.queuedOne', "1 Queued Message") : localize('voltAgent.queuedCountN', "{0} Queued", count);
+		// The message being edited is marked in its row and by the composer's Editing chip: the header stays the queue's.
+		append(title, $('span')).textContent = picking
+			? localize('voltAgent.queue.pickedOf', "{0} of {1} Selected", this.pickedIds().length, count)
+			: count === 1 ? localize('voltAgent.queuedOne', "1 Queued Message") : localize('voltAgent.queuedCountN', "{0} Queued", count);
 		this.listeners.add(addDisposableListener(title, 'click', e => {
 			e.preventDefault();
 			e.stopPropagation();
@@ -583,16 +621,7 @@ export class AgentComposerQueue extends Disposable {
 		}
 
 		const actions = append(head, $('.volt-agent-queue-head-actions'));
-		if (editing) {
-			const cancel = append(actions, $('button.volt-agent-queue-text-btn')) as HTMLButtonElement;
-			cancel.type = 'button';
-			cancel.textContent = localize('voltAgent.queue.cancelEdit', "Cancel");
-			this.listeners.add(addDisposableListener(cancel, 'click', e => {
-				e.preventDefault();
-				e.stopPropagation();
-				this.options.onCancelEdit?.();
-			}));
-		} else if (this.state.paused && this.options.onResume) {
+		if (!editing && this.state.paused && this.options.onResume) {
 			// The user's pause shows while the agent works too (when that turn ends is when it holds the queue).
 			const resume = append(actions, $('button.volt-agent-queue-text-btn.primary')) as HTMLButtonElement;
 			resume.type = 'button';
@@ -664,6 +693,20 @@ export class AgentComposerQueue extends Disposable {
 					onPause();
 				}));
 			}
+		}
+		// Only where the chip that opens it again is on screen (the chat's chip row; the browser dock has none).
+		if (this.queueChipEl.isConnected) {
+			const minimize = append(actions, $('button.volt-agent-queue-remove.minimize')) as HTMLButtonElement;
+			minimize.type = 'button';
+			minimize.setAttribute('aria-label', localize('voltAgent.queue.minimize', "Minimize queue"));
+			setAgentTooltip(minimize, localize('voltAgent.queue.minimizeShort', "Minimize"));
+			minimize.appendChild(renderIcon(Codicon.dash));
+			this.listeners.add(addDisposableListener(minimize, 'click', e => {
+				e.preventDefault();
+				e.stopPropagation();
+				this.queueMinimized = true;
+				this.render();
+			}));
 		}
 		const clear = append(actions, $('button.volt-agent-queue-remove')) as HTMLButtonElement;
 		clear.type = 'button';

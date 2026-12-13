@@ -7,6 +7,7 @@ import '../media/agentQuestionTray.css';
 import { $, addDisposableListener, append, EventType } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
+import { Emitter, Event } from '../../../../../base/common/event.js';
 import { Disposable, DisposableStore } from '../../../../../base/common/lifecycle.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { URI } from '../../../../../base/common/uri.js';
@@ -68,19 +69,42 @@ export class AgentQuestionTray extends Disposable {
 	/** Attachments still being saved; Continue waits for them. */
 	private readonly pending = new Set<Promise<void>>();
 	private submitting = false;
+	/**
+	 * The tray minimized (the header's dash, or Escape): a "Question" chip in the composer's chip row
+	 * that opens it again. The questions still wait; nothing is answered or dismissed.
+	 */
+	readonly chip: { readonly element: HTMLElement; readonly visible: boolean; readonly onDidChange: Event<void> };
+	private readonly chipEl: HTMLButtonElement;
+	private readonly onDidChangeChip = this._register(new Emitter<void>());
 
 	constructor(private readonly options: IAgentQuestionTrayOptions) {
 		super();
+		const chipEl = this.chipEl = $('button.volt-agent-composer-chip.question.volt-browser-dock-chip.hidden') as HTMLButtonElement;
+		chipEl.type = 'button';
+		append(chipEl, $('span.volt-agent-composer-chip-dot'));
+		append(chipEl, $('span.volt-agent-composer-chip-label'));
+		setAgentTooltip(chipEl, localize('voltAgent.questions.restore', "Show the questions the agent is waiting on"));
+		this._register(addDisposableListener(chipEl, EventType.CLICK, e => {
+			e.preventDefault();
+			e.stopPropagation();
+			this.setMinimized(false);
+		}));
+		const tray = this;
+		this.chip = {
+			element: chipEl,
+			get visible() { return tray.minimized; },
+			onDidChange: this.onDidChangeChip.event,
+		};
 		this.element = $('.volt-question-tray.hidden');
 		this.element.setAttribute('role', 'dialog');
 		this.element.setAttribute('aria-label', localize('voltAgent.questions', "Questions"));
 		this._register({ dispose: () => this.clearAdvance() });
 		this._register(addDisposableListener(this.element, EventType.KEY_DOWN, e => {
-			// The Other input handles its own Escape (it leaves the input); anywhere else in the tray it dismisses.
+			// The Other input handles its own Escape (it leaves the input); anywhere else in the tray it minimizes.
 			if (e.key === 'Escape' && this.request && !e.defaultPrevented) {
 				e.preventDefault();
 				e.stopPropagation();
-				this.dismiss();
+				this.setMinimized(true);
 			}
 		}));
 		this._register(addDisposableListener(this.element, 'paste', (e: ClipboardEvent) => {
@@ -126,6 +150,19 @@ export class AgentQuestionTray extends Disposable {
 
 	get requestId(): string | undefined {
 		return this.request?.id;
+	}
+
+	/** Minimized to its chip: the composer is the user's own again until the chip opens the tray. */
+	get minimized(): boolean {
+		return !!this.request && this.collapsed;
+	}
+
+	setMinimized(minimized: boolean): void {
+		if (!this.request || this.collapsed === minimized) {
+			return;
+		}
+		this.collapsed = minimized;
+		this.render();
 	}
 
 	/** Shows `request`, keeping in-progress answers when it is the one already shown. */
@@ -178,6 +215,11 @@ export class AgentQuestionTray extends Disposable {
 	/** Enter from the composer: Next, or Continue on the last question. */
 	advance(): void {
 		const question = this.currentQuestion();
+		// Minimized: Enter brings the questions back instead of answering what is not on screen.
+		if (question && this.collapsed) {
+			this.setMinimized(false);
+			return;
+		}
 		if (!question || !this.isAnswered(question)) {
 			return;
 		}
@@ -378,9 +420,22 @@ export class AgentQuestionTray extends Disposable {
 		this.element.replaceChildren();
 		const request = this.request;
 		const question = this.currentQuestion();
-		this.element.classList.toggle('hidden', !request || !question);
-		this.element.classList.toggle('collapsed', this.collapsed);
-		if (!request || !question) {
+		const minimized = !!request && !!question && this.collapsed;
+		this.element.classList.toggle('hidden', !request || !question || minimized);
+		const chipWas = !this.chipEl.classList.contains('hidden');
+		this.chipEl.classList.toggle('hidden', !minimized);
+		if (request) {
+			const label = this.chipEl.querySelector('.volt-agent-composer-chip-label');
+			if (label) {
+				label.textContent = request.questions.length > 1
+					? localize('voltAgent.questions.chipMany', "Questions {0}", request.questions.length)
+					: localize('voltAgent.questions.chipOne', "Question");
+			}
+		}
+		if (chipWas !== minimized) {
+			this.onDidChangeChip.fire();
+		}
+		if (!request || !question || minimized) {
 			this.options.onLayout();
 			return;
 		}
@@ -390,34 +445,24 @@ export class AgentQuestionTray extends Disposable {
 		title.textContent = localize('voltAgent.questions', "Questions");
 		const collapse = append(header, $('button.volt-question-tray-icon-btn')) as HTMLButtonElement;
 		collapse.type = 'button';
-		collapse.setAttribute('aria-label', this.collapsed ? localize('voltAgent.questions.expand', "Expand questionnaire") : localize('voltAgent.questions.collapse', "Collapse questionnaire"));
-		setAgentTooltip(collapse, this.collapsed ? localize('voltAgent.questions.expandShort', "Expand") : localize('voltAgent.questions.collapseShort', "Collapse"));
-		collapse.appendChild(renderIcon(this.collapsed ? Codicon.chevronUp : Codicon.dash));
+		collapse.setAttribute('aria-label', localize('voltAgent.questions.minimize', "Minimize questions"));
+		setAgentTooltip(collapse, localize('voltAgent.questions.minimizeShort', "Minimize"), 'Esc');
+		collapse.appendChild(renderIcon(Codicon.dash));
 		this.render_.add(addDisposableListener(collapse, EventType.CLICK, e => {
 			e.preventDefault();
 			e.stopPropagation();
-			this.collapsed = !this.collapsed;
-			this.render();
+			this.setMinimized(true);
 		}));
 		const dismiss = append(header, $('button.volt-question-tray-icon-btn.dismiss')) as HTMLButtonElement;
 		dismiss.type = 'button';
 		dismiss.setAttribute('aria-label', localize('voltAgent.questions.dismiss', "Dismiss questions"));
-		setAgentTooltip(dismiss, localize('voltAgent.questions.dismissTooltip', "Dismiss (Esc). The agent continues without your answers."));
+		setAgentTooltip(dismiss, localize('voltAgent.questions.dismissTooltip2', "Dismiss. The agent continues without your answers."));
 		dismiss.appendChild(renderIcon(Codicon.close));
 		this.render_.add(addDisposableListener(dismiss, EventType.CLICK, e => {
 			e.preventDefault();
 			e.stopPropagation();
 			this.dismiss();
 		}));
-		if (this.collapsed) {
-			this.render_.add(addDisposableListener(header, EventType.CLICK, () => {
-				this.collapsed = false;
-				this.render();
-			}));
-			this.options.onLayout();
-			return;
-		}
-
 		const body = append(this.element, $('.volt-question-tray-body'));
 		const step = append(body, $('.volt-question-step'));
 		step.setAttribute('role', 'group');

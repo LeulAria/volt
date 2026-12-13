@@ -37,6 +37,8 @@ export interface IHttpAiEditTurn extends IHttpAiEditMessage {
 	readonly error?: boolean;
 	/** The change was taken back. */
 	undone?: boolean;
+	/** The request was sent in that turn (the user asked to call it). */
+	readonly sent?: boolean;
 }
 
 export interface IHttpAiEditState {
@@ -52,6 +54,8 @@ export interface IHttpAiEditHost {
 	apply(mutate: (request: IHttpRequest) => void): void;
 	/** The names of the variables in reach. */
 	variables(): readonly string[];
+	/** Sends the request as it is now, like the Send button; the response shows below. */
+	send(): void;
 	/** The panel's height changed. */
 	relayout(): void;
 	close(): void;
@@ -119,7 +123,7 @@ export class HttpAiEditPanel extends Disposable {
 
 		const box = append(root, $('.volt-http-ai-edit-box'));
 		const input = this.input = append(box, $('textarea.volt-http-ai-edit-input')) as HTMLTextAreaElement;
-		input.rows = 2;
+		input.rows = 1;
 		input.spellcheck = false;
 		input.placeholder = localize('voltHttp.aiEditPlaceholder', "Describe a change or paste cURL; @ to mention a request");
 		input.setAttribute('aria-label', localize('voltHttp.aiEditInput', "What the AI should do with this request"));
@@ -218,12 +222,14 @@ export class HttpAiEditPanel extends Disposable {
 			const row = append(this.log, $(`.volt-http-ai-edit-turn.${turn.role}`));
 			row.classList.toggle('error', !!turn.error);
 			append(row, $('.volt-http-ai-edit-text')).textContent = turn.text;
-			if (turn.changed?.length) {
+			if (turn.changed?.length || turn.sent) {
 				const meta = append(row, $('.volt-http-ai-edit-meta'));
-				append(meta, $('span')).textContent = turn.undone
-					? localize('voltHttp.aiEditUndone', "Undone")
-					: localize('voltHttp.aiEditChanged', "Changed {0}", turn.changed.join(', '));
-				if (turn.before && !turn.undone) {
+				const changed = turn.changed?.length
+					? turn.undone ? localize('voltHttp.aiEditUndone', "Undone") : localize('voltHttp.aiEditChanged', "Changed {0}", turn.changed.join(', '))
+					: undefined;
+				const sent = turn.sent ? localize('voltHttp.aiEditSent', "Sent the request") : undefined;
+				append(meta, $('span')).textContent = [changed, sent].filter(Boolean).join(' · ');
+				if (turn.changed?.length && turn.before && !turn.undone) {
 					const undo = append(meta, $('button.volt-http-link')) as HTMLButtonElement;
 					undo.type = 'button';
 					undo.textContent = localize('voltHttp.aiEditUndo', "Undo");
@@ -306,10 +312,15 @@ export class HttpAiEditPanel extends Disposable {
 		if (parsed.request && current) {
 			this.host.apply(next => changed = applyHttpAiEdit(next, parsed.request!));
 		}
-		const reply = parsed.reply || (changed.length ? localize('voltHttp.aiEditDone', "Done.") : localize('voltHttp.aiEditNoChange', "Nothing to change."));
-		this.state.turns.push({ role: 'assistant', text: reply, ...(changed.length ? { changed, ...(before ? { before } : {}) } : {}) });
+		// "Call it": the request goes out once the change is in, like a press on Send. Only with a URL to call.
+		const sent = !!parsed.send && !!this.host.request()?.url.trim();
+		const reply = parsed.reply || (changed.length || sent ? localize('voltHttp.aiEditDone', "Done.") : localize('voltHttp.aiEditNoChange', "Nothing to change."));
+		this.state.turns.push({ role: 'assistant', text: reply, ...(changed.length ? { changed, ...(before ? { before } : {}) } : {}), ...(sent ? { sent } : {}) });
 		this.renderLog();
 		this.input.focus();
+		if (sent) {
+			this.host.send();
+		}
 	}
 
 	/** The model's whole answer: an agent answers in one tool-less call, a chat model streams. Never throws. */

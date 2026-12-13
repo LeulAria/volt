@@ -11,8 +11,10 @@ import { Button } from '../../../../../base/browser/ui/button/button.js';
 import { Checkbox } from '../../../../../base/browser/ui/toggle/toggle.js';
 import { IDragAndDropData } from '../../../../../base/browser/dnd.js';
 import { IIdentityProvider, IListVirtualDelegate, ListDragOverEffectPosition, ListDragOverEffectType } from '../../../../../base/browser/ui/list/list.js';
-import { AgentHomeSection, AgentHomeSections } from './agentHomeSections.js';
-import { AGENT_SIDEBAR_RAIL_CLASS, AGENT_SIDEBAR_RAIL_EVENT } from '../../../../browser/parts/titlebar/layoutModeStartup.js';
+import { asCSSUrl } from '../../../../../base/browser/cssValue.js';
+import { agentHomeContainerSection, AgentHomeSection, AgentHomeSections } from './agentHomeSections.js';
+import { AGENT_SIDEBAR_ICONS_CLASS, setAgentSidebarIconsFolded } from '../sidebar/agentSidebarRail.js';
+import { AGENT_SIDEBAR_ICON_COLUMN_CLASS, AGENT_SIDEBAR_ICON_COLUMN_MIN_WIDTH, AGENT_SIDEBAR_RAIL_CLASS, AGENT_SIDEBAR_RAIL_EVENT } from '../../../../browser/parts/titlebar/layoutModeStartup.js';
 import { IListAccessibilityProvider } from '../../../../../base/browser/ui/list/listWidget.js';
 import { ListViewTargetSector } from '../../../../../base/browser/ui/list/listView.js';
 import { Pane, PaneView } from '../../../../../base/browser/ui/splitview/paneview.js';
@@ -63,7 +65,7 @@ import { threadStatus } from '../../../../services/voltRuntime/common/orchestrat
 import { limitBadgeLabel, limitParkedClock } from '../../../../services/voltRuntime/common/orchestration/limitRecovery.js';
 import { IAgentRuntimeService, VOLT_PROJECT_SETTINGS_COMMAND_ID } from '../../../../services/voltRuntime/common/runtime.js';
 import { createBrandIcon } from '../../../../services/voltRuntime/browser/providers/providerBrands.js';
-import { canonicalProjectRoot, IVoltProjectRecord, IVoltSessionContextService, uriFromStoredRoot } from '../../../../services/voltRuntime/common/sessionContext.js';
+import { canonicalProjectRoot, IVoltProjectRecord, IVoltSessionContextService, sessionBelongsToProject, uriFromStoredRoot } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { IRecentFolder, IRecentWorkspace, IWorkspacesService, isRecentFolder, isRecentWorkspace } from '../../../../../platform/workspaces/common/workspaces.js';
 import { registerAgentHomeFooter } from './agentHomeFooter.js';
 import { AgentEditorInput, NEW_AGENT_COMMAND_ID, OPEN_AGENT_COMMAND_ID, OPEN_AGENT_CUSTOMIZE_COMMAND_ID, OPEN_AGENT_IN_NEW_WINDOW_COMMAND_ID, OPEN_PROJECT_IN_NEW_WINDOW_COMMAND_ID } from '../editor/agentEditorInput.js';
@@ -165,7 +167,7 @@ import { INotificationService } from '../../../../../platform/notification/commo
 /** The sidebar's width while it shows Pull Requests (their search, filter and toolbar in one row). */
 const PULL_REQUESTS_SIDEBAR_WIDTH = 400;
 /** The least the sidebar is wide beside the icon column (chats, Automations, Skills & Plugins, Extensions, Usage). */
-const SECTION_SIDEBAR_WIDTH = 320;
+const SECTION_SIDEBAR_WIDTH = AGENT_SIDEBAR_ICON_COLUMN_MIN_WIDTH;
 const ROW_HEIGHT = 28;
 /** A "then by" header inside a group. */
 const SUBGROUP_ROW_HEIGHT = 24;
@@ -1797,6 +1799,8 @@ export class AgentHomePane extends Disposable {
 				this.element.classList.toggle('in-section', section !== 'chats');
 				this.fitSidebarToSection(section);
 			}));
+			// An extension was installed, removed, or its side bar got its first view: the icon column follows.
+			this._register(this.sections.onDidChangeExtensionContainers(() => this.renderSlots()));
 			// Once the window has laid out, the chats get the same room.
 			const sections = this.sections;
 			this._register(runWhenWindowIdle(getWindow(this.element), () => this.fitSidebarToSection(sections.section)));
@@ -2860,7 +2864,8 @@ export class AgentHomePane extends Disposable {
 				const sections = this.sections;
 				return {
 					label, icon: createHomeNewChatIcon, wire: (button, store) => {
-						run(button, store, b => { sections?.show('chats'); b.blur(); }, label);
+						// Folded to the icons, the list opens out again: there is nothing to show the chats in otherwise.
+						run(button, store, b => { setAgentSidebarIconsFolded(false); sections?.show('chats'); b.blur(); }, label);
 						if (sections) {
 							this.syncSectionButton(button, store, sections, 'chats');
 						}
@@ -2872,7 +2877,15 @@ export class AgentHomePane extends Disposable {
 				const sections = this.sections;
 				return {
 					label: info.label, icon: () => info.icon(this.element.ownerDocument), wire: (button, store) => {
-						run(button, store, b => { sections?.toggle('extensions'); b.blur(); }, info.label);
+						// Extensions has no page of its own: folded to the icons, the list opens out to show it.
+						run(button, store, b => {
+							if (setAgentSidebarIconsFolded(false)) {
+								sections?.show('extensions');
+							} else {
+								sections?.toggle('extensions');
+							}
+							b.blur();
+						}, info.label);
 						if (sections) {
 							this.syncSectionButton(button, store, sections, 'extensions');
 						}
@@ -2906,7 +2919,8 @@ export class AgentHomePane extends Disposable {
 			...item,
 			wire: (button: HTMLButtonElement, store: DisposableStore) => {
 				item.wire(button, store);
-				store.add(addDisposableListener(button, 'click', () => sections.toggle(section)));
+				// Folded to the icons the list is out of sight: the icon opens its page and stays lit, not flipped back to the chats.
+				store.add(addDisposableListener(button, 'click', () => this.layoutService.mainContainer.classList.contains(AGENT_SIDEBAR_ICONS_CLASS) ? sections.show(section) : sections.toggle(section)));
 				this.syncSectionButton(button, store, sections, section);
 			},
 		};
@@ -3072,11 +3086,67 @@ export class AgentHomePane extends Disposable {
 		}
 		place('activityBar.top', this.activityTopSlot);
 		place('activityBar.bottom', this.activityBottomSlot);
+		if (placement['activityBar.top'].length + placement['activityBar.bottom'].length > 0) {
+			this.placeExtensionContainers();
+		}
 		pluginUi?.animateSlotRender(this.slotButtons);
 		const activity = placement['activityBar.top'].length + placement['activityBar.bottom'].length > 0;
 		this.activityBar.classList.toggle('hidden', !activity);
 		this.element.classList.toggle('has-activity-bar', activity);
+		if (!this.scoped) {
+			// The list's part reads this for its least width (auxiliaryBarPart.ts).
+			this.layoutService.mainContainer.classList.toggle(AGENT_SIDEBAR_ICON_COLUMN_CLASS, activity);
+			if (this.sections) {
+				this.fitSidebarToSection(this.sections.section);
+			}
+		}
 		this.placeUpdateButton(activity);
+	}
+
+	/**
+	 * After the layout's own icons, one per side bar an installed extension adds (Containers,
+	 * GitLens, ...), as in the IDE's activity bar: picking it shows that side bar in place of the
+	 * chats, picking it again brings the chats back.
+	 */
+	private placeExtensionContainers(): void {
+		const sections = this.sections;
+		const column = this.activityTopSlot.parentNode;
+		if (!sections || !column) {
+			return;
+		}
+		for (const container of sections.extensionContainers) {
+			const section = agentHomeContainerSection(container.id);
+			const button = $('button.volt-agent-activity-item.volt-agent-activity-container') as HTMLButtonElement;
+			button.type = 'button';
+			button.dataset.voltContainer = container.id;
+			button.setAttribute('aria-label', container.title);
+			setAgentTooltip(button, container.title, undefined, undefined, 'end');
+			if (ThemeIcon.isThemeIcon(container.icon)) {
+				button.appendChild(renderIcon(container.icon));
+			} else {
+				// An extension's own image, drawn in the icons' colour like the IDE's activity bar does.
+				const icon = append(button, $('span.volt-agent-activity-container-icon'));
+				if (container.icon) {
+					const url = asCSSUrl(container.icon);
+					icon.style.maskImage = url;
+					icon.style.webkitMaskImage = url;
+				}
+			}
+			this.slotStore.add(addDisposableListener(button, 'click', e => {
+				e.preventDefault();
+				e.stopPropagation();
+				// Folded to the icons, the list opens out to show it.
+				if (setAgentSidebarIconsFolded(false)) {
+					sections.show(section);
+				} else {
+					sections.toggle(section);
+				}
+				button.blur();
+			}));
+			this.syncSectionButton(button, this.slotStore, sections, section);
+			column.insertBefore(button, this.activityTopSlot);
+			this.slotButtons.push(button);
+		}
 	}
 
 	private updateButtonWatch: MutationObserver | undefined;
@@ -3447,10 +3517,26 @@ export class AgentHomePane extends Disposable {
 		return !!CommandsRegistry.getCommand(OPEN_AGENT_IN_NEW_WINDOW_COMMAND_ID);
 	}
 
-	/** A new window listing the chat's project, open on the chat. */
+	/** A new window with this chat only (and its side chats). The rest of its project stays here. */
 	openInNewWindow(session: IAgentSessionMeta): void {
 		this.hover.hide();
 		void this.commandService.executeCommand(OPEN_AGENT_IN_NEW_WINDOW_COMMAND_ID, session.id);
+	}
+
+	/** The project a chat runs in: its binding, else the project of its saved folder. Scratch chats have none. */
+	projectOfChat(session: IAgentSessionMeta): IVoltProjectRecord | undefined {
+		const bound = this.voltSessionContext.bindingFor(session.id)?.projectId;
+		const project = bound ? this.voltSessionContext.getProject(bound) : this.voltSessionContext.projects.find(candidate => sessionBelongsToProject(session, candidate));
+		return project && !project.scratch ? project : undefined;
+	}
+
+	/** The chat's project and all its chats move to a new window, which opens on this chat. */
+	openProjectChatsInNewWindow(session: IAgentSessionMeta): void {
+		const project = this.projectOfChat(session);
+		if (project) {
+			this.hover.hide();
+			void this.commandService.executeCommand(OPEN_PROJECT_IN_NEW_WINDOW_COMMAND_ID, project.id, session.id);
+		}
 	}
 
 	/** Desktop registers Open Project in New Window, as it does Open in New Window. */
@@ -3825,6 +3911,7 @@ export class AgentHomePane extends Disposable {
 					items: [
 						...(this.canOpenInNewWindow ? [
 							item('openInNewWindow', localize('voltAgent.home.openInNewWindow', "Open in New Window"), Codicon.linkExternal, OPEN_AGENT_CHAT_IN_NEW_WINDOW_FROM_LIST_COMMAND_ID, () => this.openInNewWindow(session)),
+							...(this.canOpenProjectInNewWindow && this.projectOfChat(session) ? [item('openProjectChats', localize('voltAgent.home.openProjectChatsInNewWindow', "Open Project Chats in New Window"), Codicon.folderOpened, undefined, () => this.openProjectChatsInNewWindow(session))] : []),
 							item('select', localize('voltAgent.home.openMultipleInNewWindow', "Open Multiple Chats in New Window…"), Codicon.multipleWindows, undefined, () => this.startSelecting(session)),
 						] : []),
 						// A chat not sent yet has no stored title to rename.
@@ -4117,6 +4204,7 @@ export class AgentHomePane extends Disposable {
 			] : []),
 			...(this.canOpenInNewWindow ? [
 				new Action('volt.home.openInNewWindow', localize('voltAgent.home.openInNewWindow', "Open in New Window"), undefined, true, () => this.openInNewWindow(session)),
+				...(this.canOpenProjectInNewWindow && this.projectOfChat(session) ? [new Action('volt.home.openProjectChats', localize('voltAgent.home.openProjectChatsInNewWindow', "Open Project Chats in New Window"), undefined, true, () => this.openProjectChatsInNewWindow(session))] : []),
 				new Action('volt.home.select', localize('voltAgent.home.openMultipleInNewWindow', "Open Multiple Chats in New Window…"), undefined, true, () => this.startSelecting(session)),
 			] : []),
 			this.renameAction(session),

@@ -33,7 +33,7 @@ import { usageInsights } from './agentUsageInsights.js';
 import { voltCharts, voltChartStrings } from '../../voltAgent/browser/visuals/agentVisuals.js';
 import { DotMatrixMeter } from './agentUsageDots.js';
 import { IUsageModelDialogOptions, showUsageModelDialog } from './agentUsageModelDialog.js';
-import { usageNav } from '../common/voltUsageNav.js';
+import { usageNav, usageNavProviders } from '../common/voltUsageNav.js';
 import { renderUsageCalendar, usageCalendar } from './agentUsageCalendar.js';
 import { IRunwayStyle, renderRunway, runwayHighlights } from './agentUsageRunway.js';
 import { costTypeSegments, hasFasterSpeeds, renderShareBar, speedCostSegments } from './agentUsageShareBar.js';
@@ -408,7 +408,9 @@ export class AgentUsagePage extends Disposable {
 		const view = usageNav.view;
 		this.element.dataset.view = view.kind;
 		if (!usagePending) {
-			usageNav.setProviders(summarizeUsage(everything, this.range, METRIC).providers.map(entry => ({ provider: entry.provider, label: PROVIDER_LABELS[entry.provider].agent })));
+			// Every provider the user has, not only those with usage in the range: a signed-in Cursor
+			// with a quiet month still gets its row. Limits add theirs when they arrive.
+			usageNav.setProviders(usageNavProviders(this.snapshot, this.limits).map(provider => ({ provider, label: PROVIDER_LABELS[provider].agent })));
 		}
 		const only = view.kind === 'provider' && !usagePending ? view.provider : undefined;
 		const snapshot: IVoltUsageSnapshot = only ? {

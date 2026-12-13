@@ -9,7 +9,7 @@ import { RunOnceScheduler } from '../../../../../base/common/async.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { Event } from '../../../../../base/common/event.js';
 import { IMatch } from '../../../../../base/common/filters.js';
-import { DisposableStore } from '../../../../../base/common/lifecycle.js';
+import { DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { isMacintosh } from '../../../../../base/common/platform.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { localize } from '../../../../../nls.js';
@@ -25,7 +25,8 @@ import { INotificationService } from '../../../../../platform/notification/commo
 import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { IThemeService } from '../../../../../platform/theme/common/themeService.js';
-import { IVoltPrRepo, IVoltPullRequest, voltPrErrorCode, voltPrErrorMessage } from '../../../../../platform/voltPullRequests/common/voltPullRequests.js';
+import { IVoltPrListPage, IVoltPrRepo, IVoltPullRequest, voltPrErrorCode, voltPrErrorMessage } from '../../../../../platform/voltPullRequests/common/voltPullRequests.js';
+import { createVoltButton } from '../chrome/voltButton.js';
 import { IViewPaneOptions, ViewPane } from '../../../../browser/parts/views/viewPane.js';
 import { IViewDescriptorService } from '../../../../common/views.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
@@ -56,11 +57,17 @@ export function repoQuery(pullRequests: IAgentPullRequestService, folder: string
 }
 
 function listKey(repo: IVoltPrRepo, state: StateFilter): string {
-	return `pr.list:${repo.host}/${repo.owner}/${repo.name}:${state}`.toLowerCase();
+	return `pr.listpage:${repo.host}/${repo.owner}/${repo.name}:${state}`.toLowerCase();
 }
 
-export function listQuery(pullRequests: IAgentPullRequestService, repo: IVoltPrRepo, state: StateFilter): IVoltQuery<readonly IVoltPullRequest[]> {
-	return { key: listKey(repo, state), fetch: () => pullRequests.api.list({ repo, state, limit: 100 }), staleTime: 30_000 };
+/** The first page of the list (15 pull requests); its cursor reads the next ones. */
+export function listQuery(pullRequests: IAgentPullRequestService, repo: IVoltPrRepo, state: StateFilter): IVoltQuery<IVoltPrListPage> {
+	return { key: listKey(repo, state), fetch: () => pullRequests.api.listPage({ repo, state }), staleTime: 30_000 };
+}
+
+/** Up to a hundred, read page by page in the service: for views that show everything at once. */
+export function fullListQuery(pullRequests: IAgentPullRequestService, repo: IVoltPrRepo, state: StateFilter): IVoltQuery<readonly IVoltPullRequest[]> {
+	return { key: `pr.list:${repo.host}/${repo.owner}/${repo.name}:${state}`.toLowerCase(), fetch: () => pullRequests.api.list({ repo, state, limit: 100 }), staleTime: 30_000 };
 }
 
 export const SORT_ORDER: readonly AgentPrSort[] = ['ready', 'blocked', 'updated', 'newest', 'oldest', 'largest', 'smallest'];
@@ -182,7 +189,13 @@ export class AgentPullRequestsViewPane extends ViewPane {
 	private readonly repoStore = this._register(new DisposableStore());
 	private readonly listStore = this._register(new DisposableStore());
 	private repoHandle: IVoltQueryHandle<IVoltPrRepo | null> | undefined;
-	private listHandle: IVoltQueryHandle<readonly IVoltPullRequest[]> | undefined;
+	private listHandle: IVoltQueryHandle<IVoltPrListPage> | undefined;
+	/** The first page the rows were merged from: a new one (a poll) merges again. */
+	private firstPage: IVoltPrListPage | undefined;
+	/** Pages read past the first, by scrolling down; undefined before the first "more". */
+	private more: { readonly prs: readonly IVoltPullRequest[]; readonly cursor: string | undefined } | undefined;
+	private loadingMore = false;
+	private moreError: unknown;
 	/** The list key watched: a repository or filter change watches another one. */
 	private listKey: string | undefined;
 	private refreshButton: HTMLButtonElement | undefined;
@@ -319,6 +332,8 @@ export class AgentPullRequestsViewPane extends ViewPane {
 		this.listStore.clear();
 		this.listHandle = undefined;
 		this.listKey = key;
+		this.firstPage = this.more = this.moreError = undefined;
+		this.loadingMore = false;
 		if (repo) {
 			const handle = this.listStore.add(this.cache.watch(listQuery(this.pullRequests, repo, this.stateFilter)));
 			this.listHandle = handle;
@@ -335,7 +350,13 @@ export class AgentPullRequestsViewPane extends ViewPane {
 		this.watchList();
 		const listState = this.listHandle?.state;
 		// Another code host's repository has no list to read (yet).
-		this.prs = listState ? listState.data : this.repo ? [] : undefined;
+		if (!listState) {
+			this.firstPage = undefined;
+			this.prs = this.repo ? [] : undefined;
+		} else if (listState.data !== this.firstPage || !this.prs) {
+			this.firstPage = listState.data;
+			this.prs = this.mergePages();
+		}
 		this.error = listState?.error;
 		this.loading = !!repoState?.fetching || !!listState?.fetching;
 		if (before.repo !== this.repo || before.repoResolved !== this.repoResolved || before.prs !== this.prs || before.error !== this.error) {
@@ -348,8 +369,57 @@ export class AgentPullRequestsViewPane extends ViewPane {
 		}
 	}
 
+	/** The first page, then the later pages' pull requests it does not hold (a poll may have moved some up). */
+	private mergePages(): readonly IVoltPullRequest[] | undefined {
+		const first = this.firstPage?.pullRequests;
+		if (!first || !this.more?.prs.length) {
+			return first;
+		}
+		const seen = new Set(first.map(pr => pr.key));
+		return [...first, ...this.more.prs.filter(pr => !seen.has(pr.key))];
+	}
+
+	/** Where the next page starts; undefined once the last page is in. */
+	private nextCursor(): string | undefined {
+		return this.more ? this.more.cursor : this.firstPage?.cursor;
+	}
+
+	/** Reads the page after the last one shown and adds its rows. */
+	private async loadMore(): Promise<void> {
+		const cursor = this.nextCursor();
+		const repo = this.repo;
+		const key = this.listKey;
+		if (!cursor || !repo || this.loadingMore) {
+			return;
+		}
+		this.loadingMore = true;
+		this.moreError = undefined;
+		this.paint();
+		try {
+			const page = await this.pullRequests.api.listPage({ repo, state: this.stateFilter, cursor });
+			if (key === this.listKey) {
+				this.more = { prs: [...this.more?.prs ?? [], ...page.pullRequests], cursor: page.cursor };
+			}
+		} catch (err) {
+			if (key === this.listKey) {
+				this.moreError = err;
+			}
+		}
+		if (key === this.listKey) {
+			this.loadingMore = false;
+			this.prs = this.mergePages();
+			this.paint();
+		}
+	}
+
 	/** Reads the repository and its list again; `force` (the refresh button) skips the service's own caches. */
 	private async load(force: boolean): Promise<void> {
+		if (force && this.more) {
+			// A refresh starts over from the first page.
+			this.more = this.moreError = undefined;
+			this.prs = this.mergePages();
+			this.paint();
+		}
 		await Promise.all([this.repoHandle?.refetch(force), this.listHandle?.refetch(force)]);
 	}
 
@@ -357,6 +427,13 @@ export class AgentPullRequestsViewPane extends ViewPane {
 		if (!this.content) {
 			return;
 		}
+		// Rows are built anew: keep the place, or reading more would jump back to the top.
+		const scrollTop = this.content.scrollTop;
+		this.paintBody();
+		this.content.scrollTop = scrollTop;
+	}
+
+	private paintBody(): void {
 		this.renderStore.clear();
 		clearNode(this.listBody);
 		this.entries = [];
@@ -403,6 +480,7 @@ export class AgentPullRequestsViewPane extends ViewPane {
 					this.entries.push(this.row(pr, undefined, group.id));
 				}
 			}
+			this.trailer = this.moreTrailer();
 		}
 		this.listing = true;
 		this.layoutRows();
@@ -439,7 +517,7 @@ export class AgentPullRequestsViewPane extends ViewPane {
 					this.light(item, hit);
 					this.listBody.appendChild(item.row);
 				}
-			} else if (!this.trailer) {
+			} else if (!this.trailer || this.trailer.classList.contains('volt-pr-more')) {
 				const query = this.searchInput.value.trim();
 				this.empty(this.stateFilter === 'open'
 					? localize('voltPr.list.noOpenMatch', "No open pull requests match \"{0}\".", query)
@@ -634,6 +712,39 @@ export class AgentPullRequestsViewPane extends ViewPane {
 
 	private empty(text: string): void {
 		append(this.listBody, $('.volt-pr-list-empty')).textContent = text;
+	}
+
+	/**
+	 * After the rows while the list goes on: reads the next page when it scrolls into view (with no
+	 * search typed), or on its button. A page that fails says why and offers to try again.
+	 */
+	private moreTrailer(): HTMLElement | undefined {
+		if (!this.nextCursor() && !this.loadingMore) {
+			return undefined;
+		}
+		const more = $('.volt-pr-more');
+		if (this.loadingMore) {
+			more.classList.add('loading');
+			append(more, renderIcon(ThemeIcon.modify(Codicon.loading, 'spin')));
+			append(more, $('span')).textContent = localize('voltPr.list.loadingMore', "Loading more pull requests");
+			return more;
+		}
+		if (this.moreError) {
+			append(more, $('span.volt-pr-more-error')).textContent = problemText(voltPrErrorCode(this.moreError), voltPrErrorMessage(this.moreError)).detail;
+		}
+		const button = this.renderStore.add(createVoltButton(more, 'secondary'));
+		button.label = this.moreError ? localize('voltPr.retry', "Retry") : localize('voltPr.list.loadMore', "Load more");
+		this.renderStore.add(button.onDidClick(() => void this.loadMore()));
+		if (!this.moreError) {
+			const observer = new (getWindow(this.content).IntersectionObserver)(entries => {
+				if (this.search.empty && entries.some(entry => entry.isIntersecting)) {
+					void this.loadMore();
+				}
+			}, { root: this.content, rootMargin: '0px 0px 240px 0px' });
+			observer.observe(more);
+			this.renderStore.add(toDisposable(() => observer.disconnect()));
+		}
+		return more;
 	}
 
 	/** The card for a failed read, not yet placed: it goes after the rows. */

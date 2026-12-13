@@ -12,6 +12,8 @@ import { DisposableStore, IDisposable, toDisposable } from '../../../../../base/
 import { localize } from '../../../../../nls.js';
 import { ILayoutService } from '../../../../../platform/layout/browser/layoutService.js';
 import { frostOverChatBackdrop } from '../../../voltAgent/browser/chat/agentChatBackground.js';
+import { VoltSheet } from '../../../../../base/browser/ui/voltMobile/voltSheet.js';
+import { isVoltCompact } from '../../../../../base/browser/ui/voltMobile/voltViewport.js';
 
 export interface IVoltModalOptions {
 	readonly title: string;
@@ -35,6 +37,10 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), textarea, sele
  * Over a chat's picture the panel is frosted glass, still opaque (frostOverChatBackdrop).
  */
 export function showVoltModal(layoutService: ILayoutService, options: IVoltModalOptions): IDisposable {
+	// A phone has no room for a centred panel: the same body rises from the bottom edge.
+	if (isVoltCompact()) {
+		return showVoltModalSheet(layoutService, options);
+	}
 	const store = new DisposableStore();
 	const container = layoutService.activeContainer;
 	const previousFocus = getActiveElement();
@@ -123,5 +129,50 @@ export function showVoltModal(layoutService: ILayoutService, options: IVoltModal
 	if (!panel.contains(getActiveElement())) {
 		panel.focus();
 	}
+	return toDisposable(close);
+}
+
+/**
+ * The dialog as a bottom sheet (a phone): nearly the whole screen, the title in the sheet's header
+ * and the same `.volt-modal` panel inside, so each dialog's own styles still apply. A drag down,
+ * the backdrop, Escape or Back closes it like the close button.
+ */
+function showVoltModalSheet(layoutService: ILayoutService, options: IVoltModalOptions): IDisposable {
+	const store = new DisposableStore();
+	const sheet = new VoltSheet({
+		container: layoutService.activeContainer,
+		ariaLabel: options.title,
+		title: options.headless ? undefined : options.title,
+		detents: ['large'],
+		className: 'volt-modal-sheet',
+	});
+	const panel = append(sheet.body, $('.volt-modal.in-sheet'));
+	if (options.className) {
+		panel.classList.add(...options.className.split(' '));
+	}
+	if (options.subtitle && !options.headless) {
+		append(panel, $('.volt-modal-subtitle.in-sheet')).textContent = options.subtitle;
+	}
+	const body = append(panel, $('.volt-modal-body'));
+
+	let closed = false;
+	const close = () => {
+		if (!closed) {
+			sheet.hide();
+		}
+	};
+	store.add(sheet.onDidHide(() => {
+		if (closed) {
+			return;
+		}
+		closed = true;
+		store.dispose();
+		sheet.dispose();
+		options.onDidClose?.();
+	}));
+	// Keystrokes stay in the dialog instead of reaching workbench keybindings.
+	store.add(addDisposableListener(panel, 'keydown', e => e.stopPropagation()));
+	store.add(options.render(body, close));
+	sheet.show();
 	return toDisposable(close);
 }

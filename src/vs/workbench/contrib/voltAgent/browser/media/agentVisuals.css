@@ -437,3 +437,18 @@
 	outline: 1px solid var(--vscode-focusBorder);
 	outline-offset: 1px;
 }
+
+/* A note the agent wrote in: one line that opens it, with no body under it. */
+.volt-agent-visual.note > .volt-agent-visual-caption {
+	margin-bottom: 0;
+	padding-bottom: 0;
+	border-bottom: 0;
+}
+
+.volt-agent-visual.note .volt-agent-visual-caption-label.opens {
+	cursor: pointer;
+}
+
+.volt-agent-visual.note .volt-agent-visual-caption-label.opens:hover > .volt-agent-visual-caption-title {
+	color: var(--vscode-foreground);
+}

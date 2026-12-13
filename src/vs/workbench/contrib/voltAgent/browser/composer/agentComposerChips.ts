@@ -875,6 +875,18 @@ export class AgentComposerChips extends Disposable {
 		return true;
 	}
 
+	/** Trays minimized to a chip (the queue, the agent's questions): first in the row, and never folded into "...". */
+	private readonly leadChips: IAgentComposerTerminalRuns[] = [];
+
+	/** Adds a chip its owner shows and hides (a minimized tray), before every other chip of the row. */
+	addLeadChip(chip: IAgentComposerTerminalRuns): void {
+		const before = this.leadChips.length ? this.leadChips[this.leadChips.length - 1].element.nextSibling : this.element.firstChild;
+		this.element.insertBefore(chip.element, before);
+		this.leadChips.push(chip);
+		this._register(chip.onDidChange(() => this.render()));
+		this.render();
+	}
+
 	private render(): void {
 		const readOnly = !!this.options.readOnlyChat?.();
 		const showPr = this.renderPullRequestChip() && !readOnly;
@@ -904,7 +916,8 @@ export class AgentComposerChips extends Disposable {
 		const showCommitReview = !!this.options.commitReview?.visible;
 		// An annotation queued from the browser shows even before the chat's first message.
 		const showPlugins = this.pluginChips.childElementCount > 0;
-		const visible = this.hostOpen && (this.newChat ? showComments || showPlugins : showPlugins || showLimit || showAgentRun || showCommitReview || showStatus || showComments || showMultitaskChip || showAgents || showRuns || showCompact || showChanges || showTerminals || showCommit || showPr || showScroll || !!this.scrollExit.value || !!this.changesExit.value || !!this.commitExit.value || !!this.prExit.value);
+		const showLead = this.leadChips.some(chip => chip.visible);
+		const visible = this.hostOpen && (this.newChat ? showComments || showPlugins || showLead : showLead || showPlugins || showLimit || showAgentRun || showCommitReview || showStatus || showComments || showMultitaskChip || showAgents || showRuns || showCompact || showChanges || showTerminals || showCommit || showPr || showScroll || !!this.scrollExit.value || !!this.changesExit.value || !!this.commitExit.value || !!this.prExit.value);
 		this.element.classList.toggle('is-visible', visible);
 		// A chat hosted in another chat's tools hides the row but keeps its terminals (agentEditor.css).
 		this.element.classList.toggle('has-terminal-runs', showRuns);
@@ -961,7 +974,7 @@ export class AgentComposerChips extends Disposable {
 		const commitReview = this.options.commitReview?.element;
 		// A multitask token in the input is not the row's: folding it would move it back into the row.
 		const multitask = this.options.multitaskInInput ? [] : [this.multitaskChip];
-		return [...(limit ? [limit] : []), ...(agentRun ? [agentRun] : []), this.statusChip, this.agentsChip, ...(runs ? [runs] : []), this.commentsChip, ...multitask, this.compactChip, this.changesChip, this.terminalsChip, ...(commitReview ? [commitReview] : []), this.gitControl.element, this.prChip, this.pluginChips];
+		return [...this.leadChips.map(chip => chip.element), ...(limit ? [limit] : []), ...(agentRun ? [agentRun] : []), this.statusChip, this.agentsChip, ...(runs ? [runs] : []), this.commentsChip, ...multitask, this.compactChip, this.changesChip, this.terminalsChip, ...(commitReview ? [commitReview] : []), this.gitControl.element, this.prChip, this.pluginChips];
 	}
 
 	/**
@@ -969,7 +982,7 @@ export class AgentComposerChips extends Disposable {
 	 * request, a limit and a run or review waiting on the user, which stay while anything else can go.
 	 */
 	private foldOrder(shown: readonly HTMLElement[]): HTMLElement[] {
-		const keep = new Set<HTMLElement | undefined>([this.prChip, this.options.limitRun?.element, this.options.agentRun?.element, this.options.commitReview?.element]);
+		const keep = new Set<HTMLElement | undefined>([...this.leadChips.map(chip => chip.element), this.prChip, this.options.limitRun?.element, this.options.agentRun?.element, this.options.commitReview?.element]);
 		const fromEnd = [...shown].reverse();
 		return [...fromEnd.filter(chip => !keep.has(chip)), ...fromEnd.filter(chip => keep.has(chip))];
 	}

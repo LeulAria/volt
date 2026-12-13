@@ -17,7 +17,25 @@
 
 //#region Document
 
-export type CanvasFrameKind = 'iphone' | 'android' | 'tablet' | 'browser' | 'desktop' | 'watch' | 'component' | 'frame';
+export type CanvasFrameKind = 'iphone' | 'android' | 'tablet' | 'browser' | 'desktop' | 'watch' | 'component' | 'frame' | 'document' | 'slide' | 'square';
+
+/**
+ * Printed and exported work rather than screens: pages of a PDF (A4 at 96 dpi, Letter as a size),
+ * deck slides, square posts and illustrations. They show as flat sheets, open light unless set,
+ * wrap into rows like a spread, and export as one PDF page each.
+ */
+export const CANVAS_PAPER_KINDS: ReadonlySet<CanvasFrameKind> = new Set<CanvasFrameKind>(['document', 'slide', 'square']);
+
+export type CanvasPaperKind = 'document' | 'slide' | 'square';
+
+export function isPaperKind(kind: CanvasFrameKind): boolean {
+	return CANVAS_PAPER_KINDS.has(kind);
+}
+
+/** The look a frame opens in: its own, else the canvas's; pages are paper and open light unless something sets them. */
+export function canvasFrameLook(doc: { readonly theme?: CanvasTheme }, frame: { readonly kind: CanvasFrameKind; readonly theme?: CanvasTheme }, fallback: CanvasTheme): CanvasTheme {
+	return frame.theme ?? doc.theme ?? (isPaperKind(frame.kind) ? 'light' : fallback);
+}
 export type CanvasTheme = 'light' | 'dark';
 
 export interface ICanvasSize {
@@ -36,6 +54,9 @@ export const CANVAS_FRAME_SIZES: Readonly<Record<CanvasFrameKind, ICanvasSize>> 
 	watch: { width: 205, height: 251 },
 	component: { width: 420, height: 0 },
 	frame: { width: 800, height: 600 },
+	document: { width: 794, height: 1123 },
+	slide: { width: 1920, height: 1080 },
+	square: { width: 1080, height: 1080 },
 };
 
 /** Sizes the user can snap a frame to from its size menu. */
@@ -51,6 +72,14 @@ export const CANVAS_SIZE_PRESETS: readonly { readonly label: string; readonly ki
 	{ label: 'Desktop', kind: 'browser', width: 1440, height: 900 },
 	{ label: 'Wide', kind: 'browser', width: 1920, height: 1080 },
 	{ label: 'Apple Watch', kind: 'watch', width: 205, height: 251 },
+	{ label: 'A4', kind: 'document', width: 794, height: 1123 },
+	{ label: 'A4 landscape', kind: 'document', width: 1123, height: 794 },
+	{ label: 'US Letter', kind: 'document', width: 816, height: 1056 },
+	{ label: 'Slide 16:9', kind: 'slide', width: 1920, height: 1080 },
+	{ label: 'Slide 4:3', kind: 'slide', width: 1440, height: 1080 },
+	{ label: 'Square', kind: 'square', width: 1080, height: 1080 },
+	{ label: 'Portrait post 4:5', kind: 'square', width: 1080, height: 1350 },
+	{ label: 'Story 9:16', kind: 'square', width: 1080, height: 1920 },
 ];
 
 /** A prototype arrow: from a frame (or an element in it) to another frame. */
@@ -216,6 +245,9 @@ export function canvasFrameKind(value: unknown): CanvasFrameKind | undefined {
 		case 'watch': case 'applewatch': case 'wear': return 'watch';
 		case 'component': case 'widget': case 'card': case 'element': case 'snippet': return 'component';
 		case 'frame': case 'custom': case 'artboard': case 'board': case 'none': return 'frame';
+		case 'document': case 'doc': case 'a4': case 'pdf': case 'letter': case 'uspage': case 'report': case 'sheet': case 'paper': case 'printpage': case 'a4page': return 'document';
+		case 'slide': case 'deck': case 'presentation': case 'keynote': case 'ppt': case 'slides': return 'slide';
+		case 'square': case 'post': case 'social': case 'instagram': case 'poster': case 'illustration': case 'image': case 'graphic': case 'story': return 'square';
 	}
 	return undefined;
 }
@@ -281,10 +313,12 @@ function parseFrame(raw: unknown, index: number, taken: Set<string>, previous?: 
 	const kindValue = item.kind ?? item.device ?? item.frame ?? item.type;
 	const kind = kindValue !== undefined ? canvasFrameKind(kindValue) : previous?.kind ?? 'iphone';
 	if (!kind) {
-		return { error: `Frame "${name}": unknown kind "${String(kindValue)}". Use iphone, android, tablet, browser, desktop, watch, component or frame.` };
+		return { error: `Frame "${name}": unknown kind "${String(kindValue)}". Use iphone, android, tablet, browser, desktop, watch, component, frame, document, slide or square.` };
 	}
 	const kindChanged = !!previous && kind !== previous.kind;
-	const size = clampSize(kind, finite(item.width) ?? (kindChanged ? undefined : previous?.width), finite(item.height) ?? (kindChanged ? undefined : previous?.height));
+	// "letter" means the US page, not A4: give it its size when the agent left the size out.
+	const letter = typeof kindValue === 'string' && /^\s*(us[\s_-]*)?letter\s*$/i.test(kindValue) && item.width === undefined && item.height === undefined;
+	const size = letter ? { width: 816, height: 1056 } : clampSize(kind, finite(item.width) ?? (kindChanged ? undefined : previous?.width), finite(item.height) ?? (kindChanged ? undefined : previous?.height));
 	const html = item.html !== undefined ? markup(item.html) : previous?.html;
 	const url = item.url !== undefined ? text(item.url, 2000) : previous?.url;
 	const image = item.image !== undefined ? text(item.image, 30_000_000) : previous?.image;
@@ -498,13 +532,19 @@ export function layoutFrames(frames: readonly ICanvasFrame[], force = false): IC
 	}
 	const positions = new Map<string, { x: number; y: number }>();
 	for (const [section, row] of rows) {
-		const y = top + (section ? SECTION_LABEL : 0);
-		let x = 0;
-		for (const frame of row) {
-			positions.set(frame.id, { x, y });
-			x += frame.width + FRAME_GAP;
+		let y = top + (section ? SECTION_LABEL : 0);
+		// Pages read like a spread: a few to a row, then the next row, instead of one endless strip.
+		const perRow = row.every(frame => isPaperKind(frame.kind)) ? (row.some(frame => frame.kind === 'slide') ? 3 : 5) : Infinity;
+		for (let start = 0; start < row.length; start += perRow) {
+			const line = row.slice(start, start + perRow);
+			let x = 0;
+			for (const frame of line) {
+				positions.set(frame.id, { x, y });
+				x += frame.width + FRAME_GAP;
+			}
+			y += Math.max(...line.map(boardHeight)) + (start + perRow < row.length ? FRAME_GAP : 0);
 		}
-		top = y + Math.max(...row.map(boardHeight)) + SECTION_GAP;
+		top = y + SECTION_GAP;
 	}
 	return frames.map(frame => {
 		const at = positions.get(frame.id);
@@ -963,8 +1003,11 @@ export function describeCanvas(doc: ICanvasDoc, options: { readonly frames?: rea
  * What a canvas_render call has said so far while it streams in (partial JSON): its title and the
  * names of the frames it has started, for the placeholder ("Designing 3 screens: Welcome, ...").
  */
-export function peekCanvasInput(partial: string): { readonly title?: string; readonly frames: readonly string[] } {
+export function peekCanvasInput(partial: string): { readonly title?: string; readonly frames: readonly string[]; readonly sheet?: CanvasPaperKind } {
 	const title = /"title"\s*:\s*"((?:[^"\\]|\\.){1,120})"/.exec(partial)?.[1];
+	// The first kind named (the canvas's default or the first frame's): pages stream in as sheets, not phones.
+	const firstKind = canvasFrameKind(/"(?:kind|device)"\s*:\s*"([^"]{1,30})"/.exec(partial)?.[1]);
+	const sheet = firstKind && isPaperKind(firstKind) ? firstKind as CanvasPaperKind : undefined;
 	const frames: string[] = [];
 	const at = partial.search(/"frames"\s*:\s*\[/);
 	if (at !== -1) {
@@ -975,7 +1018,7 @@ export function peekCanvasInput(partial: string): { readonly title?: string; rea
 			}
 		}
 	}
-	return { ...(title ? { title: title.replace(/\\(.)/g, '$1') } : {}), frames };
+	return { ...(title ? { title: title.replace(/\\(.)/g, '$1') } : {}), frames, ...(sheet ? { sheet } : {}) };
 }
 
 //#endregion

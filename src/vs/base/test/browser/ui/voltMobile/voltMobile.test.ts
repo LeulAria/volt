@@ -5,6 +5,7 @@
 
 import assert from 'assert';
 import { mainWindow } from '../../../../browser/window.js';
+import { presentContextViewAsSheet } from '../../../../browser/ui/voltMobile/voltContextSheet.js';
 import { findHorizontalScroller } from '../../../../browser/ui/voltMobile/voltDragScroll.js';
 import { isIconButton } from '../../../../browser/ui/voltMobile/voltTouchFeedback.js';
 import { dismissAllVoltSurfaces, openVoltSurface, openVoltSurfaceCount, resetVoltSurfacesForTesting } from '../../../../browser/ui/voltMobile/voltSurfaces.js';
@@ -23,6 +24,22 @@ suite('Volt mobile primitives', () => {
 			assert.strictEqual(isVoltCompact(), false);
 			assert.deepStrictEqual(getVoltLayoutInsets(), { top: 0, right: 0, bottom: 0, left: 0 });
 			assert.strictEqual(voltTouchRowHeight(22), 22, 'tree rows keep their desktop height off a phone');
+		});
+	});
+
+	suite('context view sheet', () => {
+		test('leaves a popover anchored when the window is not a phone', () => {
+			const parent = mainWindow.document.createElement('div');
+			const view = mainWindow.document.createElement('div');
+			view.className = 'context-view';
+			parent.appendChild(view);
+			let hidden = 0;
+			const sheet = presentContextViewAsSheet(view, () => hidden++);
+			assert.ok(!view.classList.contains('volt-phone-sheet'));
+			assert.strictEqual(parent.querySelector('.volt-phone-sheet-backdrop'), null);
+			assert.strictEqual(openVoltSurfaceCount(), 0);
+			sheet.dispose();
+			assert.strictEqual(hidden, 0);
 		});
 	});
 

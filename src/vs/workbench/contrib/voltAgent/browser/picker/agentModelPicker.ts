@@ -8,7 +8,7 @@ import { StandardKeyboardEvent } from '../../../../../base/browser/keyboardEvent
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { InputBox } from '../../../../../base/browser/ui/inputbox/inputBox.js';
 import { VoltSheet } from '../../../../../base/browser/ui/voltMobile/voltSheet.js';
-import { openVoltSurface } from '../../../../../base/browser/ui/voltMobile/voltSurfaces.js';
+import { presentContextViewAsSheet } from '../../../../../base/browser/ui/voltMobile/voltContextSheet.js';
 import { isVoltCompact } from '../../../../../base/browser/ui/voltMobile/voltViewport.js';
 import { AnchorAlignment, AnchorPosition } from '../../../../../base/browser/ui/contextview/contextview.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
@@ -489,21 +489,7 @@ export class AgentModelPicker extends Disposable {
 				view?.classList.add('volt-agent-models-picker-view');
 				store.add(toDisposable(() => view?.classList.remove('volt-agent-models-picker-view')));
 				// A phone: a bottom sheet over a dimmed page; a tap on the page or the system Back closes it.
-				if (view && isVoltCompact()) {
-					view.classList.add('volt-phone-sheet');
-					const backdrop = view.parentElement?.insertBefore($('.volt-phone-sheet-backdrop'), view);
-					store.add(toDisposable(() => {
-						view.classList.remove('volt-phone-sheet');
-						backdrop?.remove();
-					}));
-					if (backdrop) {
-						store.add(addDisposableListener(backdrop, 'pointerdown', e => {
-							e.preventDefault();
-							this.contextViewService.hideContextView();
-						}));
-					}
-					store.add(openVoltSurface({ dismiss: () => this.contextViewService.hideContextView(), dismissible: true }));
-				}
+				store.add(presentContextViewAsSheet(container, () => this.contextViewService.hideContextView()));
 				menu.setAttribute('role', 'dialog');
 				menu.setAttribute('aria-label', localize('voltAgent.modelPickerAria', "Select a model"));
 				const panel = append(menu, $('.volt-agent-picker-panel'));
@@ -654,7 +640,9 @@ export class AgentModelPicker extends Disposable {
 					canEdit: (model: IModelOption) => modelEditSections(model.optionDescriptors).length > 0,
 					onToggleFavorite: (ref: string) => {
 						this.toggleFavorite(ref);
-						renderList();
+						// Keeps the rows where they are: a starred model moving to the top would put
+						// another model, and its star, under the pointer that just clicked.
+						renderList(true);
 					},
 					onEdit: (model: IModelOption, anchor: HTMLElement) => {
 						// A phone has no room beside the picker: the options rise in a sheet of their own over it.
@@ -749,7 +737,9 @@ export class AgentModelPicker extends Disposable {
 				const tabStore = store.add(new DisposableStore());
 				const optionStore = store.add(new DisposableStore());
 
-				const visibleModels = () => filterPickerModels(this.providerGroups(), this.pickerProviderId, input.value, this.favorites);
+				/** The stars the rows are ordered (and the Favorites tab filtered) by: taken again on every render but a star click's. */
+				let listedFavorites: ReadonlySet<string> = new Set(this.favorites);
+				const visibleModels = () => filterPickerModels(this.providerGroups(), this.pickerProviderId, input.value, listedFavorites);
 				const relayout = () => scheduleAtNextAnimationFrame(getWindow(menu), () => this.contextViewService.layout());
 
 				const syncFlyout = () => {
@@ -816,7 +806,10 @@ export class AgentModelPicker extends Disposable {
 					updateTabScroll();
 				};
 
-				const renderList = () => {
+				const renderList = (keepOrder = false) => {
+					if (!keepOrder) {
+						listedFavorites = new Set(this.favorites);
+					}
 					listContext.selectedRef = this.currentModel;
 					listContext.modelAuto = this.modelAuto;
 					listContext.multi = this.isMulti() ? new Set(this.multiRefs) : undefined;

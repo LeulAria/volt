@@ -79,8 +79,6 @@ type Order = 'newest' | 'oldest';
 
 /** While the view is on screen, it re-reads the pull request this often. */
 const POLL_MS = 20_000;
-/** Summary lists this many commits, newest first, until Show All. */
-const COMMITS_SHOWN = 10;
 /** Viewed ticks are sent together after this pause, like T3 Code. */
 const VIEWED_FLUSH_MS = 400;
 
@@ -163,8 +161,6 @@ export class AgentPullRequestView extends Disposable {
 	private readonly folded = new Set<string>(['checks']);
 	private commentOrder: Order = 'newest';
 	private timelineOrder: Order = 'newest';
-	/** Summary's Commits shows every commit, not only the newest {@link COMMITS_SHOWN}. */
-	private allCommits = false;
 	/** Code tab: the commit shown (undefined: all of them), and the files opened. */
 	private codeCommit: string | undefined;
 	private readonly codeDiffWidget = this._register(new MutableDisposable<AgentPullRequestCodeDiff>());
@@ -321,7 +317,6 @@ export class AgentPullRequestView extends Disposable {
 		this.drafts.clear();
 		this.deleteBranch = undefined;
 		this.codeCommit = undefined;
-		this.allCommits = false;
 		this.composeOpen = false;
 		this.element.classList.remove('scrolled');
 		this.queryStore.clear();
@@ -1309,7 +1304,7 @@ export class AgentPullRequestView extends Disposable {
 		}));
 	}
 
-	/** The commits, newest first like the Code tab's picker; a long branch shows the newest until Show All. */
+	/** The commits, newest first like the Code tab's picker, in one list that scrolls when the branch is long. */
 	private renderCommits(parent: HTMLElement, pr: IVoltPullRequestDetail): void {
 		const count = pr.commits.length;
 		const section = this.foldSection(parent, 'commits', count ? localize('voltPr.commitsCount', "Commits ({0})", count) : localize('voltPr.commitsTitle', "Commits"));
@@ -1320,9 +1315,7 @@ export class AgentPullRequestView extends Disposable {
 			append(section, $('.muted.volt-pr-empty')).textContent = localize('voltPr.noCommits', "No commits.");
 			return;
 		}
-		const newest = [...pr.commits].reverse();
-		const shown = this.allCommits ? newest : newest.slice(0, COMMITS_SHOWN);
-		this.renderStore.add(renderPrCommitList(this.instantiationService, section, shown, {
+		this.renderStore.add(renderPrCommitList(this.instantiationService, section, [...pr.commits].reverse(), {
 			host: pr.repo.host,
 			open: commit => void this.revealCommit(commit.oid),
 			showChanges: commit => {
@@ -1331,15 +1324,6 @@ export class AgentPullRequestView extends Disposable {
 			},
 			copyId: commit => void this.copy(commit.oid, localize('voltPr.copiedSha', "Copied {0}", commit.oid.slice(0, 7))),
 		}));
-		if (shown.length < count) {
-			const more = append(section, $('button.volt-pr-more-rows')) as HTMLButtonElement;
-			more.type = 'button';
-			more.textContent = localize('voltPr.showAllCommits', "Show All {0} Commits", count);
-			this.onClick(more, () => {
-				this.allCommits = true;
-				this.render();
-			});
-		}
 	}
 
 	private renderReviewers(parent: HTMLElement, pr: IVoltPullRequestDetail): void {

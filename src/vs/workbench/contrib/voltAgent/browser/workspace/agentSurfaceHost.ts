@@ -55,6 +55,7 @@ import { isTerminalLive } from '../../../../services/voltRuntime/common/terminal
 import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { IVoltFeatureService } from '../../../voltCustomize/common/voltFeatures.js';
 import { ITerminalEditorService, ITerminalInstance, ITerminalInstanceService, ITerminalService, TerminalDataTransfers } from '../../../terminal/browser/terminal.js';
+import { runWhenShellReady } from '../../../terminal/browser/voltRunWhenShellReady.js';
 import { TerminalEditorInput } from '../../../terminal/browser/terminalEditorInput.js';
 import { ITerminalProfileService } from '../../../terminal/common/terminal.js';
 import { getTerminalResourcesFromDragEvent } from '../../../terminal/browser/terminalUri.js';
@@ -68,6 +69,7 @@ import { AgentChangesScope } from '../review/agentSessionChanges.js';
 import { AgentFilesSidebar, AgentFilesSidebarView, filesSidebarTabs, filesSidebarViewCommandId } from './agentFilesSidebar.js';
 import { AgentSurfaceAddMenu, IAgentSurfaceAddMenuHost, renderSurfaceOpenList, visibleSurfaceMenuItems } from './agentSurfaceAddMenu.js';
 import { agentSurfaceMenuItems, OPEN_AUTOMATIONS_IN_TOOLS_COMMAND_ID, OPEN_CANVAS_IN_TOOLS_COMMAND_ID, OPEN_DEVICE_PREVIEW_COMMAND_ID, OPEN_GIT_GRAPH_IN_TOOLS_COMMAND_ID, OPEN_HTTP_IN_TOOLS_COMMAND_ID, OPEN_SCRATCH_IN_TOOLS_COMMAND_ID, OPEN_WORKFLOWS_IN_TOOLS_COMMAND_ID, SURFACE_OPEN_KEYS, surfaceOpenCommandId, type AgentSurfaceMenuActionId } from './agentSurfaceMenu.js';
+import { OPEN_NOTES_IN_TOOLS_COMMAND_ID } from '../notes/notesInput.js';
 import { AgentToolsEditorPart, AgentToolsPartContext, hasSavedAgentTools } from './agentToolsEditorPart.js';
 import { AGENT_TOOLS_DOCKS, AgentToolsDock, AgentToolsLayoutPick, agentToolsLayoutCommandId, isAgentToolsDock, showAgentToolsLayoutMenu } from './agentToolsLayoutMenu.js';
 import { attachSessionToProject } from './agentShell.js';
@@ -626,6 +628,7 @@ export class AgentSurfaceHost extends Disposable {
 		@IAgentTerminalsService private readonly agentTerminals: IAgentTerminalsService,
 		@IAgentRuntimeService private readonly runtime: IAgentRuntimeService,
 		@IContextViewService private readonly contextViewService: IContextViewService,
+		@IConfigurationService private readonly configurationService: IConfigurationService,
 	) {
 		super();
 		hosts.add(this);
@@ -1281,9 +1284,12 @@ export class AgentSurfaceHost extends Disposable {
 						id => entry.holder?.runMenuAction(id),
 					));
 					// Plugin rows (and buttons the user dragged here) after Volt's: the `rightPanel.launcher` slot.
-					const rows = watermark.querySelector<HTMLElement>(':scope > .volt-agent-tools-open-list');
+					// They get their own container: a slot with no items is hidden (`volt-slot-empty`), and
+					// mounted on Volt's list that hid File, Terminal, Browser and the rest with it.
 					const pluginUi = accessor.getIfExists(IVoltPluginUiService);
-					if (rows && pluginUi) {
+					if (pluginUi) {
+						const rows = append(watermark, $('.volt-agent-tools-open-list.plugins'));
+						list.add(toDisposable(() => rows.remove()));
 						list.add(pluginUi.mountSlot(rows, 'rightPanel.launcher', { buttonClass: 'volt-agent-tools-open-row', look: 'row', vertical: true }));
 					}
 					return list;
@@ -2559,8 +2565,7 @@ export class AgentSurfaceHost extends Disposable {
 			return;
 		}
 		await instance.focusWhenReady(true);
-		await instance.processReady;
-		await instance.sendText(command, true);
+		await runWhenShellReady(instance, command, this.configurationService);
 	}
 
 	/** `float`: the agent opened it while the chat has no tools beside it, so it floats over the chat. */
@@ -2809,6 +2814,9 @@ export class AgentSurfaceHost extends Disposable {
 				return;
 			case 'scratch':
 				void this.instantiationService.invokeFunction(accessor => accessor.get(ICommandService).executeCommand(OPEN_SCRATCH_IN_TOOLS_COMMAND_ID, this.sessionId));
+				return;
+			case 'notes':
+				void this.instantiationService.invokeFunction(accessor => accessor.get(ICommandService).executeCommand(OPEN_NOTES_IN_TOOLS_COMMAND_ID, this.sessionId));
 				return;
 			case 'canvas':
 				void this.instantiationService.invokeFunction(accessor => accessor.get(ICommandService).executeCommand(OPEN_CANVAS_IN_TOOLS_COMMAND_ID, this.sessionId));

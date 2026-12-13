@@ -16,7 +16,7 @@ const MAX_RUNS = 4;
  * The Volt Client's performance tests, run from the main process: each run is a worker thread
  * (`../node/voltLoad.ts`), so the load never competes with the windows for the main thread.
  */
-export class VoltHttpLoadMainService extends Disposable implements IVoltHttpLoad {
+export class VoltHttpLoadService extends Disposable implements IVoltHttpLoad {
 
 	declare readonly _serviceBrand: undefined;
 

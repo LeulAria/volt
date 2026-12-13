@@ -91,8 +91,8 @@ export const FIRST_PARTY_CEILINGS: Readonly<Record<string, readonly IVoltCeiling
 		{ id: 'net.connect', targets: ['skills.sh', '*.skills.sh', 'github.com', '*.githubusercontent.com'] },
 	],
 	'volt.usage': [{ id: 'usage.report' }, { id: 'net.connect' }, { id: 'secrets.use:*' }],
-	// agents.send: drawing on a chat's Scratch board (the API's visuals.drawOnScratch).
-	'volt.visuals': [{ id: 'tools.register' }, { id: 'files.read:workspace' }, { id: 'browser.drive' }, { id: 'devices.drive' }, { id: 'agents.send' }],
+	// agents.send: drawing on a chat's Scratch board (the API's visuals.drawOnScratch). files.write: canvas_export saves PDF and PNG files.
+	'volt.visuals': [{ id: 'tools.register' }, { id: 'files.read:workspace' }, { id: 'files.write' }, { id: 'browser.drive' }, { id: 'devices.drive' }, { id: 'agents.send' }],
 	// The call sends work to chats (or starts one from a new chat's composer) and streams to the voice provider with its key.
 	'volt.voice-chat': [{ id: 'agents.send' }, { id: 'agents.create' }, { id: 'net.connect' }, { id: 'secrets.use:voice' }],
 });

@@ -104,7 +104,8 @@ registerAction2(class OpenAgentInNewWindowAction extends Action2 {
 
 /**
  * Open in New Window on a project: the project and every chat of it this window lists move to a
- * new window, which opens on the latest chat. This window leaves the project out until it closes.
+ * new window, which opens on `openSession` when it is one of them (Open Project Chats in New Window
+ * on a chat), else on the latest chat. This window leaves the project out until it closes.
  */
 registerAction2(class OpenProjectInNewWindowAction extends Action2 {
 	constructor() {
@@ -116,7 +117,7 @@ registerAction2(class OpenProjectInNewWindowAction extends Action2 {
 		});
 	}
 
-	override async run(accessor: ServicesAccessor, projectId?: string): Promise<void> {
+	override async run(accessor: ServicesAccessor, projectId?: string, openSession?: string): Promise<void> {
 		const context = accessor.get(IVoltSessionContextService);
 		const history = accessor.get(IAgentHistoryService);
 		const project = typeof projectId === 'string' ? context.getProject(projectId) : undefined;
@@ -130,7 +131,9 @@ registerAction2(class OpenProjectInNewWindowAction extends Action2 {
 				return bound ? bound === project.id : sessionBelongsToProject(meta, project);
 			})
 			.map(meta => meta.id);
-		const open = history.list({ inWindow: true }).find(meta => sessions.includes(meta.id) && !meta.subagent)?.id;
+		const open = typeof openSession === 'string' && sessions.includes(openSession)
+			? openSession
+			: history.list({ inWindow: true }).find(meta => sessions.includes(meta.id) && !meta.subagent)?.id;
 		await openNewWindowWith(accessor, {
 			openSession: open,
 			sessions: withSideChats(history, sessions),

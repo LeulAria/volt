@@ -220,3 +220,18 @@
 	width: 100%;
 	border-right-color: transparent;
 }
+
+/* Folded to the icon column, the toggle that opens the list out again is the title bar's own, with
+ * the logo after it as when the list is hidden: the column holds no Expand button. */
+.monaco-workbench.volt-layout-agent.volt-agent-sidebar-rail-mode.volt-agent-sidebar-icons-mode:not(.volt-agent-drawer-mode):not(.noauxiliarybar):not(.volt-agent-left-collapsed) .part.titlebar > .titlebar-container > .titlebar-left > .action-toolbar-container.left:not(.has-no-actions) {
+	display: flex !important;
+}
+
+/* The toggle starts past the window controls, which overhang the title bar beyond the 52px column (windowed mac only). */
+.monaco-workbench.volt-layout-agent.mac:not(.web):not(.fullscreen).volt-agent-sidebar-rail-mode.volt-agent-sidebar-icons-mode:not(.volt-agent-drawer-mode):not(.noauxiliarybar):not(.volt-agent-left-collapsed) .part.titlebar > .titlebar-container > .titlebar-left {
+	padding-left: 26px;
+}
+
+.monaco-workbench.volt-layout-agent.volt-agent-sidebar-rail-mode.volt-agent-sidebar-icons-mode:not(.volt-agent-drawer-mode):not(.noauxiliarybar):not(.volt-agent-left-collapsed) .part.auxiliarybar > .volt-agent-brand-logo {
+	display: none;
+}
