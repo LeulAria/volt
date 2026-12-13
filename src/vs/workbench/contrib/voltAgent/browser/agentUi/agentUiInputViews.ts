@@ -554,6 +554,7 @@ const list: UiViewFactory = (node, host) => {
 		rows!.set(items);
 		const isLocked = sent?.event === 'select';
 		foot.style.display = selectable() ? '' : 'none';
+		element.classList.toggle('has-foot', selectable());
 		submit.label = String(current.props.submit_label ?? localize('voltUi.continueLabel', "Continue"));
 		submit.enabled = picked.size > 0;
 		submit.element.style.display = isLocked ? 'none' : '';

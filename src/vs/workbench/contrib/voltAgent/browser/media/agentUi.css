@@ -463,6 +463,33 @@
 	border-radius: 0;
 }
 
+/*
+ * The first and last row of a card follow the card's corners, so the focus ring and the hover and
+ * selection fill are rounded where the card is and square between rows.
+ */
+.volt-ui-card .volt-ui-rows .monaco-list-row[data-index='0'],
+.volt-ui-list.volt-ui-panel .volt-ui-rows .monaco-list-row[data-index='0'] {
+	border-top-left-radius: 7px;
+	border-top-right-radius: 7px;
+}
+
+.volt-ui-list.volt-ui-panel .volt-ui-rows .monaco-list-row[data-index='0'] {
+	border-top-left-radius: 11px;
+	border-top-right-radius: 11px;
+}
+
+.volt-ui-card .volt-ui-rows .monaco-list-row[data-last-element='true'],
+.volt-ui-table .volt-ui-rows .monaco-list-row[data-last-element='true'],
+.volt-ui-log .volt-ui-rows .monaco-list-row[data-last-element='true'] {
+	border-bottom-left-radius: 7px;
+	border-bottom-right-radius: 7px;
+}
+
+.volt-ui-list.volt-ui-panel:not(.has-foot) .volt-ui-rows .monaco-list-row[data-last-element='true'] {
+	border-bottom-left-radius: 11px;
+	border-bottom-right-radius: 11px;
+}
+
 /* The list gives its rows a line as tall as the row; a row's own text sets its line back. */
 .volt-ui-rows .volt-ui-item,
 .volt-ui-rows .volt-ui-option,
