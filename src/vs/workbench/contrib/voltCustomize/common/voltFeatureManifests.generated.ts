@@ -2182,6 +2182,11 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 						class: 'medium',
 						reason: 'Draws diagrams on a chat\'s Scratch board.',
 					},
+					{
+						id: 'files.write',
+						class: 'medium',
+						reason: 'canvas_export saves PDF and PNG files.',
+					},
 				],
 			},
 			voltModule: {
