@@ -1230,6 +1230,8 @@
 		"--volt-auto-blue",
 		"--stroke",
 		"--swatch",
+		"--vn-ink",
+		"--vn-placeholder",
 		"--sx-accent",
 		"--sx-accent-soft",
 		"--sx-bar-button",

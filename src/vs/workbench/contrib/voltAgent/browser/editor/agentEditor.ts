@@ -230,6 +230,7 @@ import { OPEN_PULL_REQUEST_COMMAND_ID } from '../pullRequests/agentPullRequestCo
 import { NEW_AUTOMATION_COMMAND_ID, OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.js';
 import { createModeIcon, ModeIconId } from '../chrome/agentModeIcons.js';
 import { showAgentPlusMenu } from '../composer/agentPlusMenu.js';
+import { OPEN_NOTES_IN_TOOLS_COMMAND_ID, OPEN_PLAN_IN_NOTES_COMMAND_ID } from '../notes/notesInput.js';
 import { IVoltMenuHandle, IVoltMenuItem, IVoltMenuSection, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { AgentMentionController, IAgentDisplayMention, IAgentImageAttachment, IAgentImagePayload, IAgentMediaReference, IAgentMentionHost, browserMentionColor, cloneDisplayMentions, imageAttachmentsFromMentions, mentionIconClasses, setComposerClipData, videoDetail } from '../composer/agentMentions.js';
 import { placeMessageMentions } from '../composer/agentMentionImages.js';
@@ -2762,6 +2763,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			above: () => !edit && this.composerChips.element.classList.contains('is-visible') && this.composerChips.element.offsetHeight ? this.composerChips.element : undefined,
 			modes: MODE_OPTIONS,
 			currentMode: this.currentMode,
+			modeActions: edit ? [] : ['notes'],
 			actions: edit ? ['files', 'attachFile', 'image', 'video', 'openFile', 'terminal', 'browser', 'model', 'mcp'] : ['files', 'attachFile', 'image', 'video', 'openFile', 'terminal', 'browser', 'model', 'mcp', 'schedule'],
 			modelName: this.modelAuto
 				? localize('voltAgent.auto', "Auto")
@@ -2774,6 +2776,9 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			},
 			onAction: action => {
 				switch (action) {
+					case 'notes':
+						void this.commandService.executeCommand(OPEN_NOTES_IN_TOOLS_COMMAND_ID, this.sessionKey);
+						return;
 					case 'files':
 						if (edit) {
 							this.ensureEditComposer();
@@ -3323,6 +3328,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			onEditPlan: () => this.recordReply(message, true, 'done'),
 			onRevisePlan: plan => this.revisePlan(plan),
 			onSavePlan: plan => this.savePlanDocument(plan),
+			onOpenPlanInNotes: plan => void this.commandService.executeCommand(OPEN_PLAN_IN_NOTES_COMMAND_ID, this.sessionKey, plan.callId ?? plan.id, plan.name, plan.markdown),
 			streaming: !!message.activity?.streaming,
 			languageService: this.languageService,
 			onExpandDiagram: (svg, source) => this.showDiagramPreview(svg, source),
@@ -6734,6 +6740,24 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}
 	}
 
+	/** Adds `text` under what the composer holds, keeping its tokens (a note's selection, Add to Chat). */
+	appendToDraft(text: string): void {
+		this.ensureInputEditor();
+		const model = this.inputModel;
+		if (!model || model.isDisposed() || !text.trim()) {
+			return;
+		}
+		const line = model.getLineCount();
+		const column = model.getLineMaxColumn(line);
+		model.applyEdits([{ range: { startLineNumber: line, startColumn: column, endLineNumber: line, endColumn: column }, text: `${model.getValue().trim() ? '\n\n' : ''}${text}` }]);
+		const lastLine = model.getLineCount();
+		this.inputEditor?.setPosition({ lineNumber: lastLine, column: model.getLineMaxColumn(lastLine) });
+		this.syncUnsavedState();
+		this.updateSendButton();
+		this.layoutInputEditor();
+		this.inputEditor?.focus();
+	}
+
 	/** Replaces the composer draft. Used by the prediction one-shot when it escalates to the agent. */
 	prefillDraft(text: string, mentions?: readonly IAgentDisplayMention[]): void {
 		this.ensureInputEditor();
@@ -7827,6 +7851,42 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		const model = selected ? { ref: selected.ref, label: selected.name } : undefined;
 		this.forkService.forkChat(this.sessionKey, { throughTurnId: turnId, workspace: 'worktree', mode: 'Agent', message: prompt.text, open: true, ...(model ? { model } : {}) })
 			.catch(err => this.notificationService.error(localize('voltAgent.planWorktreeFailed', "Could not start the worktree chat: {0}", err instanceof Error ? err.message : String(err))));
+	}
+
+	/** Whether this pane shows chat `sessionId`. */
+	showsSession(sessionId: string): boolean {
+		return this.input instanceof AgentEditorInput && (this.input.sessionId === sessionId || this.sessionKey === sessionId);
+	}
+
+	/**
+	 * A plan edited in Notes: the plan card takes the note's Markdown, and with `approve` the plan is
+	 * built as Approve & implement does. False when this chat has no such plan.
+	 */
+	applyPlanNote(planId: string, markdown: string, approve: boolean): boolean {
+		for (const message of this.messages) {
+			if (message.kind !== 'agent') {
+				continue;
+			}
+			for (const segment of message.segments) {
+				if (segment.kind !== 'block' || segment.block.type !== 'plan' || (segment.block.callId !== planId && segment.block.id !== planId)) {
+					continue;
+				}
+				const plan = segment.block;
+				// The note starts with the plan's name as its title; the card shows the name itself.
+				const heading = /^#\s+(.+)\n+/.exec(markdown);
+				const body = (heading && plan.name && heading[1].trim() === plan.name.trim() ? markdown.slice(heading[0].length) : markdown).trim();
+				if (body && body !== plan.markdown) {
+					plan.markdown = body;
+					this.recordReply(message, true, 'done');
+					this.renderThread();
+				}
+				if (approve) {
+					this.buildCreatedPlan(plan);
+				}
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Plan mode again, with the composer ready for the feedback; the agent answers with a new propose_plan. */

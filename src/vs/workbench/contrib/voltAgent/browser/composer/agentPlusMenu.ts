@@ -8,6 +8,7 @@ import { localize } from '../../../../../nls.js';
 import { IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
 import { createModeIcon, createStrokeIcon, ModeIconId } from '../chrome/agentModeIcons.js';
 import { createHomeAutomationsIcon } from '../home/agentHomeIcons.js';
+import { NOTES_ICON_SHAPES, SvgIconShapes } from '../workspace/agentSurfaceMenu.js';
 import { IVoltMenuHandle, IVoltMenuItem, IVoltMenuSection, showVoltMenu } from '../ui/menu/voltMenu.js';
 
 export interface IAgentPlusMenuMode {
@@ -17,7 +18,7 @@ export interface IAgentPlusMenuMode {
 	readonly description?: string;
 }
 
-export type AgentPlusMenuAction = 'files' | 'attachFile' | 'image' | 'video' | 'openFile' | 'terminal' | 'browser' | 'model' | 'mcp' | 'schedule';
+export type AgentPlusMenuAction = 'notes' | 'files' | 'attachFile' | 'image' | 'video' | 'openFile' | 'terminal' | 'browser' | 'model' | 'mcp' | 'schedule';
 
 export interface IAgentPlusMenuOptions {
 	/** The composer box: the menu spans it and opens above it, like the @ panel. */
@@ -27,6 +28,8 @@ export interface IAgentPlusMenuOptions {
 	readonly modes: readonly IAgentPlusMenuMode[];
 	readonly currentMode: string;
 	readonly actions: readonly AgentPlusMenuAction[];
+	/** Listed with the modes, after them (Notes: a page beside the chat, not a way to send). */
+	readonly modeActions?: readonly AgentPlusMenuAction[];
 	/** Shown after "Model". */
 	readonly modelName?: string;
 	readonly onMode: (id: string) => void;
@@ -52,7 +55,7 @@ export function showAgentPlusMenu(contextViewService: IContextViewService, optio
 	}));
 	const actions = options.actions.map(action => actionItem(action, options.modelName));
 	const sections: IVoltMenuSection<PlusPick>[] = [
-		{ id: 'modes', items: modes },
+		{ id: 'modes', items: [...modes, ...(options.modeActions ?? []).map(action => actionItem(action, options.modelName))] },
 		{ id: 'actions', items: actions },
 	];
 	return showVoltMenu<PlusPick>(contextViewService, {
@@ -79,6 +82,8 @@ export function showAgentPlusMenu(contextViewService: IContextViewService, optio
 function actionItem(action: AgentPlusMenuAction, modelName: string | undefined): IVoltMenuItem<PlusPick> {
 	const data: PlusPick = { kind: 'action', id: action };
 	switch (action) {
+		case 'notes':
+			return { id: action, label: localize('voltAgent.plusNotes', "Notes"), detail: localize('voltAgent.plusNotesDetail', "Write, plan and draw on a page"), keywords: 'note notes write plan draw page document canvas checklist', icon: () => createSurfaceIcon(NOTES_ICON_SHAPES), data };
 		case 'files':
 			return { id: action, label: localize('voltAgent.plusFiles', "Files"), keywords: 'file folder attach', icon: createFolderIcon, data };
 		case 'attachFile':
@@ -143,4 +148,22 @@ function createCubeIcon(): HTMLElement {
 
 function createPlugIcon(): HTMLElement {
 	return createStrokeIcon('plug', ['M9 2v4M15 2v4M7 6h10v5a5 5 0 0 1-10 0V6Z', 'M12 16v6']);
+}
+
+/** A + menu row's icon from 24x24 shapes, drawn as the mode icons are. */
+function createSurfaceIcon(shapes: SvgIconShapes): HTMLElement {
+	const el = createStrokeIcon('notes', []);
+	const svg = el.firstElementChild;
+	for (const [tag, attributes] of shapes) {
+		const node = el.ownerDocument.createElementNS('http://www.w3.org/2000/svg', tag);
+		for (const [name, value] of Object.entries(attributes)) {
+			node.setAttribute(name, String(value));
+		}
+		node.setAttribute('stroke', 'currentColor');
+		node.setAttribute('stroke-width', '1.5');
+		node.setAttribute('stroke-linecap', 'round');
+		node.setAttribute('stroke-linejoin', 'round');
+		svg?.appendChild(node);
+	}
+	return el;
 }

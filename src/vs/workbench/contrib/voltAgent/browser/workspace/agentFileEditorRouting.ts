@@ -28,6 +28,7 @@ const MAIN_PANEL_SCHEMES: ReadonlySet<string> = new Set([
 	Schemas.voltPullRequests,
 	Schemas.voltFleet,
 	Schemas.voltScratchBoard,
+	Schemas.voltNotes,
 	Schemas.voltRunGroup,
 ]);
 

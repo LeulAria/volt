@@ -108,6 +108,9 @@ export namespace Schemas {
 	/** Scheme used for the Scratch whiteboard editor tab. */
 	export const voltScratchBoard = 'volt-scratchboard';
 
+	/** Scheme used for the Notes editor tab. */
+	export const voltNotes = 'volt-notes';
+
 	/** Scheme used for a multi-model run group's compare editor tab. */
 	export const voltRunGroup = 'volt-run-group';
 
