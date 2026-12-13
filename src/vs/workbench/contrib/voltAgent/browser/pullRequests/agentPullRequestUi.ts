@@ -10,6 +10,7 @@ import { fromNow } from '../../../../../base/common/date.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { localize } from '../../../../../nls.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
+import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IDialogService } from '../../../../../platform/dialogs/common/dialogs.js';
 import { IInstantiationService, ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
@@ -17,6 +18,7 @@ import { IVoltPrCheck, IVoltPrRepoRef, IVoltPullRequest, VoltPrCheckState, VoltP
 import { IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { ITerminalService } from '../../../terminal/browser/terminal.js';
+import { runWhenShellReady } from '../../../terminal/browser/voltRunWhenShellReady.js';
 import type { AgentEditor } from '../editor/agentEditor.js';
 import { AgentEditorInput, OPEN_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
 import { openInAgentTools } from '../workspace/agentSurfaceHost.js';
@@ -252,11 +254,12 @@ export async function mergePullRequest(accessor: ServicesAccessor, target: { rea
 /** Runs `gh auth login` for `host` in a terminal, where the CLI walks the user through it. */
 export async function signInWithGh(accessor: ServicesAccessor, host: string): Promise<void> {
 	const terminalService = accessor.get(ITerminalService);
+	const configurationService = accessor.get(IConfigurationService);
 	const terminal = await terminalService.createTerminal({ config: { name: localize('voltPr.signIn', "GitHub Sign In") } });
 	terminalService.setActiveInstance(terminal);
 	await terminalService.revealActiveTerminal();
 	const safeHost = /^[a-z0-9.-]+$/i.test(host) ? host : 'github.com';
-	await terminal.sendText(`gh auth login --hostname ${safeHost} --web --git-protocol https`, true);
+	await runWhenShellReady(terminal, `gh auth login --hostname ${safeHost} --web --git-protocol https`, configurationService);
 }
 
 /** What to tell the user, and offer, when a host cannot be read. */

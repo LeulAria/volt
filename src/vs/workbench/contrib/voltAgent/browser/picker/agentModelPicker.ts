@@ -640,7 +640,9 @@ export class AgentModelPicker extends Disposable {
 					canEdit: (model: IModelOption) => modelEditSections(model.optionDescriptors).length > 0,
 					onToggleFavorite: (ref: string) => {
 						this.toggleFavorite(ref);
-						renderList();
+						// Keeps the rows where they are: a starred model moving to the top would put
+						// another model, and its star, under the pointer that just clicked.
+						renderList(true);
 					},
 					onEdit: (model: IModelOption, anchor: HTMLElement) => {
 						// A phone has no room beside the picker: the options rise in a sheet of their own over it.
@@ -735,7 +737,9 @@ export class AgentModelPicker extends Disposable {
 				const tabStore = store.add(new DisposableStore());
 				const optionStore = store.add(new DisposableStore());
 
-				const visibleModels = () => filterPickerModels(this.providerGroups(), this.pickerProviderId, input.value, this.favorites);
+				/** The stars the rows are ordered (and the Favorites tab filtered) by: taken again on every render but a star click's. */
+				let listedFavorites: ReadonlySet<string> = new Set(this.favorites);
+				const visibleModels = () => filterPickerModels(this.providerGroups(), this.pickerProviderId, input.value, listedFavorites);
 				const relayout = () => scheduleAtNextAnimationFrame(getWindow(menu), () => this.contextViewService.layout());
 
 				const syncFlyout = () => {
@@ -802,7 +806,10 @@ export class AgentModelPicker extends Disposable {
 					updateTabScroll();
 				};
 
-				const renderList = () => {
+				const renderList = (keepOrder = false) => {
+					if (!keepOrder) {
+						listedFavorites = new Set(this.favorites);
+					}
 					listContext.selectedRef = this.currentModel;
 					listContext.modelAuto = this.modelAuto;
 					listContext.multi = this.isMulti() ? new Set(this.multiRefs) : undefined;

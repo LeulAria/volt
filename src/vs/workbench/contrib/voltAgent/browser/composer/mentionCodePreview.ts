@@ -6,6 +6,7 @@
 import { $, addDisposableListener, append } from '../../../../../base/browser/dom.js';
 import { Disposable, DisposableStore, MutableDisposable } from '../../../../../base/common/lifecycle.js';
 import { basename } from '../../../../../base/common/path.js';
+import { localize } from '../../../../../nls.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { generateUuid } from '../../../../../base/common/uuid.js';
 import { CodeEditorWidget } from '../../../../../editor/browser/widget/codeEditor/codeEditorWidget.js';
@@ -144,20 +145,23 @@ export class MentionCodePreview extends Disposable {
 				store.add(addDisposableListener(container, 'mouseenter', () => this.hideTimer.clear()));
 				store.add(addDisposableListener(container, 'mouseleave', () => this.scheduleHide()));
 
-				const head = append(container, $('.volt-mention-code-preview-head'));
-				if (mention.comment?.trim()) {
-					append(head, $('span.volt-mention-code-preview-comment')).textContent = mention.comment.trim();
-				}
-				const fileBtn = append(head, $('button.volt-mention-code-preview-file'));
+				// The header runs the card's full width, like a cited snippet's: icon, name, "Ln a-b".
+				const fileBtn = append(container, $('button.volt-mention-code-preview-file.show-file-icons')) as HTMLButtonElement;
+				fileBtn.type = 'button';
 				const icon = append(fileBtn, $('span.volt-mention-code-preview-file-icon'));
 				icon.classList.add(...getIconClasses(this.modelService, this.languageService, resource, FileKind.FILE));
-				const fileName = mention.label || this.fileLabel(resource, range);
-				append(fileBtn, $('span.volt-mention-code-preview-file-name')).textContent = fileName;
+				append(fileBtn, $('span.volt-mention-code-preview-file-name')).textContent = basename(resource.path) || resource.path;
+				append(fileBtn, $('span.volt-mention-code-preview-file-lines')).textContent = range.startLineNumber === range.endLineNumber
+					? localize('voltAgent.citationLine', "Ln {0}", range.startLineNumber)
+					: localize('voltAgent.citationLines', "Ln {0}\u2013{1}", range.startLineNumber, range.endLineNumber);
 				store.add(addDisposableListener(fileBtn, 'click', e => {
 					e.preventDefault();
 					e.stopPropagation();
 					void this.reveal(mention);
 				}));
+				if (mention.comment?.trim()) {
+					append(container, $('.volt-mention-code-preview-comment')).textContent = mention.comment.trim();
+				}
 
 				const host = append(container, $('.volt-mention-code-preview-editor'));
 				const lineCount = Math.max(1, loaded.text.split(/\r?\n/).length);
@@ -174,7 +178,10 @@ export class MentionCodePreview extends Disposable {
 						readOnly: true,
 						domReadOnly: true,
 						lineNumbers: (n: number) => String(range.startLineNumber + n - 1),
-						lineNumbersMinChars: Math.max(2, String(range.endLineNumber).length),
+						// One spare character ahead of the numbers and 12px after them, so they sit in a
+						// gutter of their own and never touch the code.
+						lineNumbersMinChars: Math.max(3, String(range.endLineNumber).length + 1),
+						lineDecorationsWidth: 12,
 						renderLineHighlight: 'none',
 						scrollbar: { vertical: lineCount > 10 ? 'auto' : 'hidden', horizontal: 'auto', alwaysConsumeMouseWheel: false },
 						wordWrap: 'off',
@@ -193,14 +200,6 @@ export class MentionCodePreview extends Disposable {
 				return store;
 			},
 		});
-	}
-
-	private fileLabel(resource: URI, range: ILineRange): string {
-		const name = basename(resource.path) || resource.path;
-		const lines = range.startLineNumber === range.endLineNumber
-			? `${range.startLineNumber}`
-			: `${range.startLineNumber}-${range.endLineNumber}`;
-		return `${name} (${lines})`;
 	}
 
 	private anchorFor(anchor: IMentionPreviewAnchor) {

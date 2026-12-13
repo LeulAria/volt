@@ -199,7 +199,7 @@ import { COMPACT_CHIP_THRESHOLD_SETTING, COMPACT_OLD_THREADS_SETTING, shouldComp
 import type { IVoltEvent } from '../../../../services/voltRuntime/common/events.js';
 import { showHostToolDetail } from '../chrome/agentHostToolDetail.js';
 import { agentEmptyComposerChips } from '../composer/agentSuggestChips.js';
-import { createHomeAutomationsIcon, createHomeNewChatIcon } from '../home/agentHomeIcons.js';
+import { createHomeAutomationsIcon, createHomeNewChatIcon, createQueueEditIcon } from '../home/agentHomeIcons.js';
 import { AgentLandingChrome } from '../home/agentLandingChrome.js';
 import { AgentLandingRecents } from '../home/agentLandingRecents.js';
 import { IAgentThreadLifecycleService, needsBringBack } from '../home/agentThreadLifecycle.js';
@@ -333,6 +333,26 @@ function createWaveformIcon(): HTMLElement {
 		path.setAttribute('stroke-linejoin', 'round');
 		svg.appendChild(path);
 	}
+	el.appendChild(svg);
+	return el;
+}
+
+/** A check, where Send's arrow sits: saves the queued message being edited. */
+function createSaveEditIcon(): HTMLElement {
+	const el = $('span.volt-agent-svg-icon.send.save-edit');
+	const svg = el.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'svg');
+	svg.setAttribute('viewBox', '0 0 24 24');
+	svg.setAttribute('width', '24');
+	svg.setAttribute('height', '24');
+	svg.setAttribute('aria-hidden', 'true');
+	const path = el.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'path');
+	path.setAttribute('d', 'M5.5 12.5l4.5 4.5l8.5-9.5');
+	path.setAttribute('fill', 'none');
+	path.setAttribute('stroke', 'currentColor');
+	path.setAttribute('stroke-width', '2');
+	path.setAttribute('stroke-linecap', 'round');
+	path.setAttribute('stroke-linejoin', 'round');
+	svg.appendChild(path);
 	el.appendChild(svg);
 	return el;
 }
@@ -966,7 +986,9 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	/** The next frame that steps the fades of streamed text. */
 	private fadeFrame: IDisposable | undefined;
 	private readonly suggestListeners = this._register(new DisposableStore());
-	private sendKind: 'mic' | 'send' | 'voice' = 'mic';
+	private sendKind: 'mic' | 'send' | 'voice' | 'save' = 'mic';
+	/** "Editing" beside the +, while a queued message is open in this composer. */
+	private queueEditChip: HTMLElement | undefined;
 	/** Who wrote the prompt `submitPrompt` is sending (a voice call), for the pill above it. */
 	private nextPromptSource: IAgentThreadSourceHost['fromThread'] | undefined;
 	private submitting = false;
@@ -1671,6 +1693,9 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			},
 		}));
 		append(this.composerEl, this.questionTray.element);
+		// Minimized, the queue and the questions wait as chips at the start of the chip row.
+		this.composerChips?.addLeadChip(this.composerQueue.queueChip);
+		this.composerChips?.addLeadChip(this.questionTray.chip);
 		this.commitReviewSlot?.mount(this.composerEl, this.questionTray.element);
 		// The voice call's tray: above the chip row, which then stays in flow under it.
 		this.voiceChatSlot?.mount(this.composerEl, this.questionTray.element);
@@ -1746,6 +1771,21 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.plusButton = append(this.toolbarStartEl, $('button.volt-agent-plus')) as HTMLButtonElement;
 		setIconButtonTooltip(this.plusButton, localize('voltAgent.add', "Add"));
 		this.plusButton.appendChild(createPlusIcon());
+		// Editing a queued message: said here, beside the +, with an x that puts the composer back.
+		this.queueEditChip = append(this.toolbarStartEl, $('span.volt-agent-editing-chip')) as HTMLElement;
+		this.queueEditChip.hidden = true;
+		this.queueEditChip.appendChild(createQueueEditIcon());
+		append(this.queueEditChip, $('span.volt-agent-editing-chip-label')).textContent = localize('voltAgent.queue.editingChip', "Editing");
+		const cancelQueueEdit = append(this.queueEditChip, $('button.volt-agent-editing-chip-cancel')) as HTMLButtonElement;
+		cancelQueueEdit.type = 'button';
+		cancelQueueEdit.setAttribute('aria-label', localize('voltAgent.queue.cancelEditLabel', "Cancel editing"));
+		cancelQueueEdit.appendChild(renderIcon(Codicon.close));
+		setAgentTooltip(cancelQueueEdit, localize('voltAgent.queue.cancelEditHint', "Cancel editing"), 'Esc');
+		this._register(addDisposableListener(cancelQueueEdit, 'click', e => {
+			e.preventDefault();
+			e.stopPropagation();
+			this.cancelQueueEdit();
+		}));
 		this.modeButton = append(this.toolbarStartEl, $('button.volt-agent-mode')) as HTMLButtonElement;
 		this.modelButton = append(this.toolbarStartEl, $('button.volt-agent-model')) as HTMLButtonElement;
 		this.openNewButton = append(this.toolbarStartEl, $('button.volt-agent-open-new')) as HTMLButtonElement;
@@ -2472,6 +2512,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.sessionTokensWindow = input.contextWindow;
 		this.editingUserIndex = undefined;
 		this.queueEdit = undefined;
+		this.syncQueueEditControls();
 		this.promptHistory.reset();
 		this.clearEditComposer();
 		const chat = this.surfaceHost.chatView(input.sessionId);
@@ -9150,6 +9191,13 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	}
 
 	/** A queued prompt is open for editing in this chat's own composer (not the dock's). */
+	/** The Editing chip and the check on the send button follow the edit; the content it loads or restores may not change. */
+	private syncQueueEditControls(): void {
+		if (this.sendButton) {
+			this.updateSendButton();
+		}
+	}
+
 	private get editingQueueHere(): boolean {
 		return !!this.queueEdit && !this.queueEdit.surface;
 	}
@@ -9244,6 +9292,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		});
 		const previous = this.queueEdit;
 		this.queueEdit = { id, stash, ...(surface ? { surface } : {}) };
+		this.syncQueueEditControls();
 		const threadId = this.sessionKey;
 		if (previous && previous.id !== id) {
 			this.queueCommand(threadId, () => this.orchestrator.dispatch({ type: 'queue.hold', threadId, itemId: previous.id, held: false }));
@@ -9309,6 +9358,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			return;
 		}
 		this.queueEdit = undefined;
+		this.syncQueueEditControls();
 		const threadId = this.sessionKey;
 		const item = this.queuedItems.find(queued => queued.id === edit.id);
 		this.setEditContent(edit.surface, edit.stash.text, edit.stash.mentions);
@@ -9338,6 +9388,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			return;
 		}
 		this.queueEdit = undefined;
+		this.syncQueueEditControls();
 		const threadId = this.sessionKey;
 		this.setEditContent(edit.surface, edit.stash.text, edit.stash.mentions);
 		this.queueCommand(threadId, () => this.orchestrator.dispatch({ type: 'queue.hold', threadId, itemId: edit.id, held: false }));
@@ -9403,7 +9454,12 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		const voice = quiet && canSend && this.voiceChatOffered() && !this.isStreaming();
 		// During a call the voice holds the mic (Cursor hides dictation then): the button is Send.
 		const inCall = this.voiceCallActive();
-		const kind: 'mic' | 'send' | 'voice' = voice ? 'voice' : !dictation || inCall || this.isFollowUpComposer() || !quiet ? 'send' : 'mic';
+		// Editing a queued message: the button saves it back to the queue (a check), it sends nothing.
+		const editing = this.editingQueueHere;
+		if (this.queueEditChip) {
+			this.queueEditChip.hidden = !editing;
+		}
+		const kind: 'mic' | 'send' | 'voice' | 'save' = editing ? 'save' : voice ? 'voice' : !dictation || inCall || this.isFollowUpComposer() || !quiet ? 'send' : 'mic';
 		this.sendButton.classList.toggle('live', kind === 'voice' && inCall);
 		this.sendButton.disabled = !canSend;
 		this.sendButton.classList.toggle('disabled', !canSend);
@@ -9423,13 +9479,15 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.sendButton.classList.remove('stop');
 		setIconButtonTooltip(this.sendButton, !canSend
 			? localize('voltAgent.makingScratchFolder', "Making a folder for this chat...")
-			: kind === 'send'
+			: kind === 'save'
+				? localize('voltAgent.queue.saveEdit', "Save queued message")
+				: kind === 'send'
 				? localize('voltAgent.send', "Send")
 				: kind === 'voice'
 					? inCall ? localize('voltAgent.voiceChatLive', "Voice chat in progress") : localize('voltAgent.startVoiceChat', "Start voice chat")
 					: localize('voltAgent.voice', "Voice"));
-		this.sendButton.setAttribute('aria-label', kind === 'voice' ? (inCall ? localize('voltAgent.voiceChatLive', "Voice chat in progress") : localize('voltAgent.startVoiceChat', "Start voice chat")) : kind === 'send' ? localize('voltAgent.send', "Send") : localize('voltAgent.voice', "Voice"));
-		this.sendButton.appendChild(kind === 'send' ? createSendIcon() : kind === 'voice' ? createWaveformIcon() : createMicIcon());
+		this.sendButton.setAttribute('aria-label', kind === 'save' ? localize('voltAgent.queue.saveEdit', "Save queued message") : kind === 'voice' ? (inCall ? localize('voltAgent.voiceChatLive', "Voice chat in progress") : localize('voltAgent.startVoiceChat', "Start voice chat")) : kind === 'send' ? localize('voltAgent.send', "Send") : localize('voltAgent.voice', "Voice"));
+		this.sendButton.appendChild(kind === 'save' ? createSaveEditIcon() : kind === 'send' ? createSendIcon() : kind === 'voice' ? createWaveformIcon() : createMicIcon());
 		if (motion) {
 			this.playMicMotion(motion);
 		}
