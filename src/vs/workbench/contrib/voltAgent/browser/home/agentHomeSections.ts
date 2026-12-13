@@ -15,7 +15,7 @@ import { localize } from '../../../../../nls.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { WorkbenchList, WorkbenchObjectTree } from '../../../../../platform/list/browser/listService.js';
-import { IViewDescriptorService } from '../../../../common/views.js';
+import { IViewDescriptorService, ViewContainerLocation } from '../../../../common/views.js';
 import { IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { ITextEditorService } from '../../../../services/textfile/common/textEditorService.js';
@@ -35,7 +35,21 @@ import { openFileInPageToolsOnScreen } from '../workspace/agentSurfaceHost.js';
 import { OPEN_AGENT_CUSTOMIZE_COMMAND_ID } from '../editor/agentEditorInput.js';
 
 /** What the agent sidebar shows beside its icon column: the chats, or one section's list (like Linear). */
-export type AgentHomeSection = 'chats' | 'pullRequests' | 'automations' | 'usage' | 'extensions' | 'customize';
+export type AgentHomeSection = 'chats' | 'pullRequests' | 'automations' | 'usage' | 'extensions' | 'customize' | AgentHomeContainerSection;
+
+/** An installed extension's own side bar (Containers, GitLens, ...), by its view container id. */
+export type AgentHomeContainerSection = `container:${string}`;
+
+/** An installed extension's side bar, as the icon column offers it after Extensions. */
+export interface IAgentHomeExtensionContainer {
+	readonly id: string;
+	readonly title: string;
+	readonly icon: ThemeIcon | URI | undefined;
+}
+
+export function agentHomeContainerSection(id: string): AgentHomeContainerSection {
+	return `container:${id}`;
+}
 
 /** VIEWLET_ID in extensions/common/extensions.ts. */
 const EXTENSIONS_CONTAINER_ID = 'workbench.view.extensions';
@@ -98,6 +112,52 @@ export class AgentHomeSections extends Disposable {
 		const observer = new (getWindow(parent).ResizeObserver)(() => this.layoutContent?.());
 		observer.observe(this.body);
 		this._register(toDisposable(() => observer.disconnect()));
+		this.watchExtensionContainers();
+	}
+
+	private readonly onDidChangeExtensionContainersEmitter = this._register(new Emitter<void>());
+	/** An extension's side bar came, went, or got or lost its last view. */
+	readonly onDidChangeExtensionContainers: Event<void> = this.onDidChangeExtensionContainersEmitter.event;
+	private readonly containerWatch = this._register(new DisposableStore());
+
+	/**
+	 * The side bars installed extensions add (Containers, GitLens, ...), in the IDE's order: the ones
+	 * with a view to show. Volt's and VS Code's own (Explorer, Search, Source Control, Run and Debug,
+	 * Testing, Extensions) are not here: the agent window has its own places for those.
+	 */
+	get extensionContainers(): IAgentHomeExtensionContainer[] {
+		return this.viewDescriptorService.getViewContainersByLocation(ViewContainerLocation.Sidebar)
+			.filter(container => !!container.extensionId && this.viewDescriptorService.getViewContainerModel(container).activeViewDescriptors.length > 0)
+			.map(container => {
+				const model = this.viewDescriptorService.getViewContainerModel(container);
+				return { id: container.id, title: model.title || container.title.value, icon: model.icon ?? container.icon };
+			});
+	}
+
+	private watchExtensionContainers(): void {
+		const fire = () => this.onDidChangeExtensionContainersEmitter.fire();
+		const watch = () => {
+			this.containerWatch.clear();
+			for (const container of this.viewDescriptorService.getViewContainersByLocation(ViewContainerLocation.Sidebar)) {
+				if (container.extensionId) {
+					const model = this.viewDescriptorService.getViewContainerModel(container);
+					this.containerWatch.add(model.onDidChangeActiveViewDescriptors(fire));
+					this.containerWatch.add(model.onDidChangeContainerInfo(fire));
+				}
+			}
+		};
+		const changed = () => {
+			watch();
+			fire();
+			// Its extension was removed, or its side bar moved away, while it was showing.
+			const shown = this.current.startsWith('container:') ? this.current.slice('container:'.length) : undefined;
+			if (shown && !this.extensionContainers.some(container => container.id === shown)) {
+				this.show('chats');
+			}
+		};
+		this._register(this.viewDescriptorService.onDidChangeViewContainers(changed));
+		this._register(this.viewDescriptorService.onDidChangeContainerLocation(changed));
+		watch();
 	}
 
 	get section(): AgentHomeSection {
@@ -107,6 +167,10 @@ export class AgentHomeSections extends Disposable {
 	/** Shows `section`; showing the one already shown goes back to the chats. */
 	toggle(section: Exclude<AgentHomeSection, 'chats'>): void {
 		this.show(this.current === section ? 'chats' : section);
+	}
+
+	private isContainerSection(section: AgentHomeSection): section is AgentHomeContainerSection {
+		return section.startsWith('container:');
 	}
 
 	show(section: AgentHomeSection): void {
@@ -120,6 +184,8 @@ export class AgentHomeSections extends Disposable {
 		this.actions.replaceChildren();
 		this.empty.classList.add('hidden');
 		this.element.classList.toggle('hidden', section === 'chats');
+		// An extension's side bar keeps its views' headers (agentHomePane.css).
+		this.body.classList.toggle('multi-view', this.isContainerSection(section));
 		if (section === 'pullRequests') {
 			this.title.textContent = localize('voltAgent.home.section.pullRequests', "Pull Requests");
 			this.lend(AGENT_PULL_REQUESTS_CONTAINER_ID, localize('voltAgent.home.section.pullRequestsUnavailable', "Pull Requests are open elsewhere."));
@@ -135,6 +201,12 @@ export class AgentHomeSections extends Disposable {
 		} else if (section === 'customize') {
 			this.title.textContent = localize('voltAgent.home.section.customize', "Skills & Plugins");
 			this.showCustomize();
+		} else if (this.isContainerSection(section)) {
+			// The extension's own side bar, the same one the IDE layout shows.
+			const id = section.slice('container:'.length);
+			const title = this.extensionContainers.find(container => container.id === id)?.title ?? '';
+			this.title.textContent = title;
+			this.lend(id, localize('voltAgent.home.section.containerUnavailable', "{0} is open elsewhere.", title));
 		}
 		this.onDidChangeEmitter.fire(section);
 	}

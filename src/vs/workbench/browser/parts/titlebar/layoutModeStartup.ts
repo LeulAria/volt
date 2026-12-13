@@ -21,6 +21,10 @@ export const AGENT_SIDEBAR_RAIL_KEY = 'volt.agent.sidebar.rail';
 /** Set on the workbench root while the rail is on; the list column then has the rail's fixed width. */
 export const AGENT_SIDEBAR_RAIL_CLASS = 'volt-agent-sidebar-rail-mode';
 export const AGENT_SIDEBAR_RAIL_WIDTH = 52;
+/** Set on the workbench root while the agent list shows its icon column (a layout's activity bar slots). */
+export const AGENT_SIDEBAR_ICON_COLUMN_CLASS = 'volt-agent-sidebar-has-icon-column';
+/** The least the list is wide beside its icon column, so the chats and the sections' lists have room. */
+export const AGENT_SIDEBAR_ICON_COLUMN_MIN_WIDTH = 340;
 /** Fired on the workbench root when the rail turns on or off, so the layout can size the column again. */
 export const AGENT_SIDEBAR_RAIL_EVENT = 'volt-agent-sidebar-rail';
 

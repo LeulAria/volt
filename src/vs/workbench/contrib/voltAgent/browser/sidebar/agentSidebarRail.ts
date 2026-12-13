@@ -58,10 +58,19 @@ export const onDidChangeAgentSidebarRail = railEmitter.event;
 
 let railToggle: ((on?: boolean) => void) | undefined;
 let iconsToggle: (() => boolean) | undefined;
+let iconsFold: ((fold: boolean) => boolean) | undefined;
 
 /** See {@link TOGGLE_AGENT_SIDEBAR_ICONS_COMMAND_ID}. */
 export function toggleAgentSidebarIcons(): boolean {
 	return iconsToggle?.() ?? false;
+}
+
+/**
+ * Folds the list to its icon column (`fold`) or opens it out again. True when that changed
+ * something: false with no icon column, with the project rail on, or when it is already so.
+ */
+export function setAgentSidebarIconsFolded(fold: boolean): boolean {
+	return iconsFold?.(fold) ?? false;
 }
 
 /** Turns the rail on, off, or over; a no-op until the agent layout is up. */
@@ -146,6 +155,8 @@ export class AgentSidebarRailContribution extends Disposable implements IWorkben
 		this._register({ dispose: () => railToggle = undefined });
 		iconsToggle = () => this.toggleIcons();
 		this._register({ dispose: () => iconsToggle = undefined });
+		iconsFold = fold => (this.on && this.icons) !== fold && this.toggleIcons();
+		this._register({ dispose: () => iconsFold = undefined });
 
 		// The list (and its footer) is built after this runs, and again on a workspace switch.
 		void this.layoutService.whenRestored.then(() => this.mount());
@@ -237,15 +248,10 @@ export class AgentSidebarRailContribution extends Disposable implements IWorkben
 		const footer = part?.querySelector('.volt-agent-home-footer');
 		// Only the rail shows the toggle (as Expand Sidebar); the expanded list's footer slot
 		// belongs to the update button instead.
-		// Folded to the list's icon column, Expand sits in that column, above its last icon.
-		const column = this.icons ? part?.querySelector('.volt-agent-activity-bar-bottom') : undefined;
-		this.collapseButton.classList.toggle('volt-agent-activity-item', !!column);
-		if (!(this.on && this.agentLayout)) {
+		// Folded to the list's icon column, the title bar's own toggle opens it out again
+		// (agentSidebarRail.css): the column holds only the layout's icons.
+		if (!(this.on && this.agentLayout) || this.icons) {
 			this.collapseButton.remove();
-		} else if (this.icons) {
-			if (isHTMLElement(column) && this.collapseButton.parentElement !== column) {
-				column.insertBefore(this.collapseButton, column.firstChild);
-			}
 		} else if (isHTMLElement(footer) && this.collapseButton.parentElement !== footer) {
 			footer.appendChild(this.collapseButton);
 		}
