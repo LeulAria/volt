@@ -14,6 +14,7 @@ import { IAgentRuntimeService } from '../../../../services/voltRuntime/common/ru
 import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { ITerminalService } from '../../../terminal/browser/terminal.js';
 import { AgentEditorInput } from '../editor/agentEditorInput.js';
+import { IAgentWorkspaceService } from './agentWorkspace.js';
 
 /**
  * In agent layout a new terminal (panel or editor) starts where the open chat works:
@@ -30,6 +31,7 @@ class AgentTerminalCwdContribution extends Disposable {
 		@IEditorGroupsService private readonly editorGroupsService: IEditorGroupsService,
 		@IAgentRuntimeService private readonly runtime: IAgentRuntimeService,
 		@IVoltSessionContextService private readonly sessionContext: IVoltSessionContextService,
+		@IAgentWorkspaceService private readonly workspaceService: IAgentWorkspaceService,
 	) {
 		super();
 		terminalService.setDefaultCwdProvider(() => this.chatFolder());
@@ -41,13 +43,27 @@ class AgentTerminalCwdContribution extends Disposable {
 			return undefined;
 		}
 		const editor = this.editorGroupsService.mainPart.activeGroup?.activeEditor;
+		// Right after a restart the chat on screen may not be the active editor yet, and its project
+		// binding may still be loading: the chat's saved workspace remembers its folder meanwhile.
+		const sessionId = editor instanceof AgentEditorInput ? editor.sessionId : this.workspaceService.active?.sessionId;
 		let folder: URI | undefined;
-		if (editor instanceof AgentEditorInput) {
-			const worktree = this.runtime.getOrCreateSession(editor.sessionId).worktreePath;
-			folder = worktree ? URI.file(worktree) : this.sessionContext.rootFor(editor.sessionId);
+		if (sessionId) {
+			const worktree = this.runtime.getOrCreateSession(sessionId).worktreePath;
+			folder = worktree ? URI.file(worktree) : this.sessionContext.rootFor(sessionId) ?? savedRoot(this.workspaceService.get(sessionId)?.root);
 		}
 		folder ??= this.sessionContext.activeProject?.root;
 		return folder?.scheme === Schemas.file ? folder : undefined;
+	}
+}
+
+function savedRoot(root: string | undefined): URI | undefined {
+	if (!root) {
+		return undefined;
+	}
+	try {
+		return URI.parse(root);
+	} catch {
+		return undefined;
 	}
 }
 

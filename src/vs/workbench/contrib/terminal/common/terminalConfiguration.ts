@@ -557,7 +557,8 @@ const terminalConfiguration: IStringDictionary<IConfigurationPropertySchema> = {
 			localize('terminal.integrated.persistentSessionReviveProcess.onExitAndWindowClose', "Revive the processes after the last window is closed on Windows/Linux or when the `workbench.action.quit` command is triggered (command palette, keybinding, menu), or when the window is closed."),
 			localize('terminal.integrated.persistentSessionReviveProcess.never', "Never restore the terminal buffers or recreate the process.")
 		],
-		default: 'onExit'
+		// Volt: closing the window (the usual way to leave on macOS) keeps the terminals as quitting does.
+		default: 'onExitAndWindowClose'
 	},
 	[TerminalSettingId.HideOnStartup]: {
 		description: localize('terminal.integrated.hideOnStartup', "Whether to hide the terminal view on startup, avoiding creating a terminal when there are no persistent sessions."),

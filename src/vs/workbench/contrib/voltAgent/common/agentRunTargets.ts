@@ -13,7 +13,7 @@
 /** Where a run shows: a simulator or emulator in the device panel, Volt's browser, or this computer. */
 export type AgentRunDeviceKind = 'ios' | 'android' | 'browser' | 'desktop';
 
-export type AgentRunStack = 'flutter' | 'expo' | 'react-native' | 'web' | 'node' | 'python' | 'go' | 'rust' | 'dart';
+export type AgentRunStack = 'flutter' | 'expo' | 'react-native' | 'web' | 'node' | 'python' | 'go' | 'rust' | 'dart' | 'shell';
 
 /** The picked device as a runner needs it. */
 export interface IAgentRunDevice {
@@ -36,6 +36,87 @@ export interface IAgentRunScript {
 	readonly devices: readonly AgentRunDeviceKind[];
 	/** The command with no device picked. */
 	readonly command: string;
+	/** The folder it runs in, relative to the chat's checkout (or absolute when outside it); the checkout when unset. */
+	readonly cwd?: string;
+	/** An agent in Volt's sandbox wrote it: Volt asks before running it outside the sandbox. */
+	readonly sandboxed?: boolean;
+}
+
+/** A command an agent started with terminal_start in one of the project's chats, kept so the Run menu can run it again. */
+export interface IAgentRanCommand {
+	readonly command: string;
+	/** Relative to the checkout it ran in ('' or unset: its root), else absolute. */
+	readonly cwd?: string;
+	/** The agent's name for it ("Java Main", "Dev server"). */
+	readonly title?: string;
+	/** It printed a local web address: a run again opens it in Volt's browser. */
+	readonly web?: boolean;
+	/** The chat ran in Volt's sandbox. */
+	readonly sandboxed?: boolean;
+	/** When the agent started it (ms). */
+	readonly at?: number;
+	/** Removed from the menu, or it failed: kept so the same start is not added again. */
+	readonly hidden?: boolean;
+}
+
+/** At most this many of the agent's commands are kept per project, latest first. */
+export const MAX_AGENT_RAN_COMMANDS = 5;
+
+/** The longest a command shows in the Run menu before it is cut with an ellipsis. */
+const AGENT_COMMAND_LABEL_CHARS = 80;
+
+/** The runner for a command the agent ran: the same command, in the same folder, in a Run terminal. */
+export function agentCommandScript(entry: IAgentRanCommand): IAgentRunScript {
+	const oneLine = entry.command.replace(/\s*\n\s*/g, ' ');
+	const label = oneLine.length > AGENT_COMMAND_LABEL_CHARS ? `${oneLine.slice(0, AGENT_COMMAND_LABEL_CHARS - 1)}${String.fromCharCode(0x2026)}` : oneLine;
+	return {
+		id: `agent:${entry.cwd ?? ''}:${entry.command}`,
+		label,
+		description: [entry.title, entry.cwd].filter(Boolean).join(DOT),
+		stack: 'shell',
+		devices: entry.web ? ['browser'] : [],
+		command: entry.command,
+		...(entry.cwd ? { cwd: entry.cwd } : {}),
+		...(entry.sandboxed ? { sandboxed: true } : {}),
+	};
+}
+
+function sameAgentCommand(a: IAgentRanCommand, b: IAgentRanCommand): boolean {
+	return a.command === b.command && (a.cwd ?? '') === (b.cwd ?? '');
+}
+
+/** The commands the Run menu lists: the latest first, removed and failed ones left out. */
+export function visibleAgentCommands(list: readonly IAgentRanCommand[]): IAgentRanCommand[] {
+	return list.filter(entry => !entry.hidden).slice(0, MAX_AGENT_RAN_COMMANDS);
+}
+
+/**
+ * Adds a command the agent started to a project's list, first and once. A start the list has
+ * already seen (a terminal restored after a reload, its status changing) only adds that it printed
+ * a web address: it neither moves up nor brings back a command the user removed.
+ */
+export function rememberAgentCommand(list: readonly IAgentRanCommand[], entry: IAgentRanCommand): readonly IAgentRanCommand[] {
+	const previous = list.find(other => sameAgentCommand(other, entry));
+	if (previous && (previous.at ?? 0) >= (entry.at ?? 0)) {
+		if (previous.hidden || previous.web || !entry.web) {
+			return list;
+		}
+		return list.map(other => other === previous ? { ...previous, web: true } : other);
+	}
+	const latest: IAgentRanCommand = { ...entry, ...(entry.web || previous?.web ? { web: true } : {}) };
+	delete (latest as { hidden?: boolean }).hidden;
+	return [latest, ...list.filter(other => !sameAgentCommand(other, entry))].slice(0, MAX_AGENT_RAN_COMMANDS * 2);
+}
+
+/** Leaves a command out of the menu (removed by the user, or it failed) until the agent starts it again later. */
+export function forgetAgentCommand(list: readonly IAgentRanCommand[], entry: IAgentRanCommand): readonly IAgentRanCommand[] {
+	const previous = list.find(other => sameAgentCommand(other, entry));
+	if (previous?.hidden && (previous.at ?? 0) >= (entry.at ?? 0)) {
+		return list;
+	}
+	// Kept, hidden, so the same start read again does not bring it back.
+	const hidden: IAgentRanCommand = { ...(previous ?? entry), at: Math.max(previous?.at ?? 0, entry.at ?? 0), hidden: true };
+	return [...list.filter(other => !sameAgentCommand(other, entry)), hidden].slice(-MAX_AGENT_RAN_COMMANDS * 2);
 }
 
 /** Top-level names and the few files whose contents say what the project is. */
