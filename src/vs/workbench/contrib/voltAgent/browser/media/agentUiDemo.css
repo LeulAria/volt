@@ -1,0 +1,80 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* The Interactive UI demo page (agentUi/agentUiDemoPage.ts): a chat-like column on a solid surface. */
+.volt-ui-demo {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	background: var(--vscode-editor-background);
+	color: var(--vscode-foreground);
+	font-size: 13px;
+}
+
+.volt-ui-demo-bar {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	flex: none;
+	padding: 14px 24px;
+	border-bottom: 1px solid color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+}
+
+.volt-ui-demo-heading {
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-ui-demo-heading h2 {
+	margin: 0;
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.volt-ui-demo-heading span {
+	display: block;
+	margin-top: 2px;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-demo-controls {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex: none;
+}
+
+.volt-ui-demo-scroll {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	outline: none;
+}
+
+.volt-ui-demo-thread {
+	box-sizing: border-box;
+	max-width: 780px;
+	margin: 0 auto;
+	padding: 24px 24px 96px;
+}
+
+.volt-ui-demo-prompt {
+	width: fit-content;
+	max-width: 80%;
+	margin: 0 0 18px auto;
+	padding: 8px 12px;
+	border-radius: 12px;
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+}
+
+.volt-ui-demo-say {
+	margin: 12px 0;
+	line-height: 1.55;
+}
+
+.volt-ui-demo-say.error {
+	color: var(--vscode-errorForeground);
+}

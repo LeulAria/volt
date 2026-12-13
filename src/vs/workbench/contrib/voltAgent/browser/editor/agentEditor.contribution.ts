@@ -59,6 +59,8 @@ import { AgentTurnsViewContribution } from '../review/agentTurnsView.js';
 import '../review/agentEditsEditor.js';
 import '../preview/browserAutomation.js';
 import '../proof/agentProofService.js';
+import '../agentUi/agentUiService.js';
+import '../agentUi/agentUiDemoPage.js';
 import './agentSessionCommands.js';
 import { AgentBaselineContentProvider } from '../review/agentEditsService.js';
 import { AgentEditor } from './agentEditor.js';

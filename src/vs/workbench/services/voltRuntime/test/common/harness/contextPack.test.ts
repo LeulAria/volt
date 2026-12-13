@@ -5,7 +5,7 @@
 
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../base/test/common/utils.js';
-import { buildAcpLead, buildSystemPrompt, CALLER_VISIBLE_CHANGES, CODE_QUESTIONS, IDE_TOOLS_GUIDE, IDE_TOOLS_GUIDE_SANDBOXED, IDE_WORK_HINTS, LOAD_DEFERRED, DESIGN_LOOP, DEVICE_REPLIES, MOCKUP_REPLIES, SCRATCH_REPLIES, SCREENS_REPLIES, STANDING_NOTES, STANDING_ORDERS, SURFACES, TEST_INTEGRITY, VISUAL_REPLIES, WORKSPACE_SCOPE } from '../../../common/harness/contextPack.js';
+import { buildAcpLead, buildSystemPrompt, CALLER_VISIBLE_CHANGES, CODE_QUESTIONS, IDE_TOOLS_GUIDE, IDE_TOOLS_GUIDE_SANDBOXED, IDE_WORK_HINTS, LOAD_DEFERRED, DESIGN_LOOP, DEVICE_REPLIES, MOCKUP_REPLIES, SCRATCH_REPLIES, SCREENS_REPLIES, STANDING_NOTES, STANDING_ORDERS, SURFACES, TEST_INTEGRITY, VISUAL_REPLIES, WORKSPACE_SCOPE, INTERACTIVE_UI } from '../../../common/harness/contextPack.js';
 import { classifyIntent } from '../../../common/harness/intent.js';
 
 suite('Volt context pack', () => {
@@ -251,11 +251,13 @@ suite('Volt context pack', () => {
 		const code = classifyIntent('Read src/paginate.ts and src/dates.ts. Explain what each function does and list every bug you find with the line number.', 'agent');
 		const first = buildAcpLead({ mode: 'agent', intent: code, visuals: true, ideTools: true }, heard) ?? '';
 		assert.ok(first.includes(VISUAL_REPLIES) && first.includes(IDE_TOOLS_GUIDE) && first.includes(WORKSPACE_SCOPE), first);
-		assert.deepStrictEqual([...heard].sort(), ['ide', 'scope', 'visuals']);
+		// What the ui_* tools can show (images, files, processes, decisions) is a standing note too.
+		assert.ok(first.includes(INTERACTIVE_UI), first);
+		assert.deepStrictEqual([...heard].sort(), ['ide', 'scope', 'ui', 'visuals']);
 		assert.ok([...heard].every(id => STANDING_NOTES.includes(id)));
 		// The next turn of the same agent session: none of them again.
 		const second = buildAcpLead({ mode: 'agent', intent: code, visuals: true, ideTools: true }, heard) ?? '';
-		assert.ok(!second.includes(VISUAL_REPLIES) && !second.includes(IDE_TOOLS_GUIDE) && !second.includes(WORKSPACE_SCOPE), second);
+		assert.ok(!second.includes(VISUAL_REPLIES) && !second.includes(IDE_TOOLS_GUIDE) && !second.includes(WORKSPACE_SCOPE) && !second.includes(INTERACTIVE_UI), second);
 		// Switching to a sandboxed chat is news; a test request still gets its own note every time.
 		const tests = classifyIntent("npm test is failing. Make every test pass. Don't edit anything under test/.", 'agent');
 		const third = buildAcpLead({ mode: 'agent', intent: tests, visuals: true, ideTools: true, sandboxed: true }, heard) ?? '';
