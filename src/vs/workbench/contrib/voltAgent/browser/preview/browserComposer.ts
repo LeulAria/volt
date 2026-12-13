@@ -133,6 +133,26 @@ function createComposerSendIcon(): HTMLElement {
 	return el;
 }
 
+/** A check, where Send's arrow sits: saves the queued message being edited. */
+function createComposerSaveEditIcon(): HTMLElement {
+	const el = $('span.volt-agent-svg-icon.send.save-edit');
+	const svg = el.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'svg');
+	svg.setAttribute('viewBox', '0 0 24 24');
+	svg.setAttribute('width', '24');
+	svg.setAttribute('height', '24');
+	svg.setAttribute('aria-hidden', 'true');
+	const path = el.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'path');
+	path.setAttribute('d', 'M5.5 12.5l4.5 4.5l8.5-9.5');
+	path.setAttribute('fill', 'none');
+	path.setAttribute('stroke', 'currentColor');
+	path.setAttribute('stroke-width', '2');
+	path.setAttribute('stroke-linecap', 'round');
+	path.setAttribute('stroke-linejoin', 'round');
+	svg.appendChild(path);
+	el.appendChild(svg);
+	return el;
+}
+
 /** Send while "Batch edits" is on: the annotation is added to the batch, not sent. Same weight as the arrow. */
 function createComposerAddIcon(): HTMLElement {
 	const el = $('span.volt-agent-svg-icon.send.add');
@@ -216,13 +236,15 @@ export class BrowserAgentComposer extends Disposable {
 	private mentionController: AgentMentionController | undefined;
 	private composerLists: AgentComposerLists | undefined;
 	private readonly modelPicker: AgentModelPicker;
-	private sendKind: 'mic' | 'send' | 'stop' | undefined = 'mic';
+	private sendKind: 'mic' | 'send' | 'stop' | 'save' | undefined = 'mic';
 	private syncBatch: (() => void) | undefined;
 	private working = false;
 	/** Something rides along without text (the browser tab's comments): Send works on an empty box. */
 	private extraContent = false;
 	/** Something waits on Send even while the agent works (the queue's picked multitasks): Send, not Stop. */
 	private pendingSend = false;
+	/** Send saves a queued message being edited: it shows a check, not the arrow. */
+	private savesEdit = false;
 	/**
 	 * The dock's text wrapped past its one-line bar: it stays open in rows until the box is emptied,
 	 * since the open box is wider and the same text could fit one line again and flip back and forth.
@@ -565,9 +587,11 @@ export class BrowserAgentComposer extends Disposable {
 	}
 
 	/** On, Send is ready with an empty box and wins over Stop while the agent works. */
-	setPendingSend(on: boolean): void {
-		if (this.pendingSend !== on) {
+	setPendingSend(on: boolean, savesEdit = false): void {
+		savesEdit = on && savesEdit;
+		if (this.pendingSend !== on || this.savesEdit !== savesEdit) {
 			this.pendingSend = on;
+			this.savesEdit = savesEdit;
 			this.syncSend();
 		}
 	}
@@ -896,23 +920,27 @@ export class BrowserAgentComposer extends Disposable {
 		const hasContent = this.hasContent() || this.extraContent || this.pendingSend || this.dictation?.active || !!this.mentionController?.hasMedia;
 		this.element.classList.toggle('empty', !hasContent && !this.working);
 		this.element.classList.toggle('has-content', hasContent || this.working);
-		const kind: 'mic' | 'send' | 'stop' = this.pendingSend ? 'send' : this.working ? 'stop' : hasContent ? 'send' : 'mic';
+		const kind: 'mic' | 'send' | 'stop' | 'save' = this.savesEdit ? 'save' : this.pendingSend ? 'send' : this.working ? 'stop' : hasContent ? 'send' : 'mic';
 		if (this.sendKind === kind && this.sendButton.childElementCount) {
 			return;
 		}
 		this.sendKind = kind;
 		this.sendButton.replaceChildren();
 		this.sendButton.classList.toggle('stop', kind === 'stop');
-		setAgentTooltip(this.sendButton, kind === 'stop'
-			? localize('voltBrowser.stop', "Stop")
-			: kind === 'send'
-				? (this.callbacks.batch?.get() ? localize('voltBrowser.addToBatch', "Add to batch") : localize('voltBrowser.send', "Send to chat"))
-				: localize('voltBrowser.voice', "Voice"));
-		this.sendButton.appendChild(kind === 'stop'
-			? createComposerStopIcon()
-			: kind === 'send'
-				? (this.callbacks.batch?.get() ? createComposerAddIcon() : createComposerSendIcon())
-				: createComposerMicIcon());
+		setAgentTooltip(this.sendButton, kind === 'save'
+			? localize('voltBrowser.saveQueuedEdit', "Save queued message")
+			: kind === 'stop'
+				? localize('voltBrowser.stop', "Stop")
+				: kind === 'send'
+					? (this.callbacks.batch?.get() ? localize('voltBrowser.addToBatch', "Add to batch") : localize('voltBrowser.send', "Send to chat"))
+					: localize('voltBrowser.voice', "Voice"));
+		this.sendButton.appendChild(kind === 'save'
+			? createComposerSaveEditIcon()
+			: kind === 'stop'
+				? createComposerStopIcon()
+				: kind === 'send'
+					? (this.callbacks.batch?.get() ? createComposerAddIcon() : createComposerSendIcon())
+					: createComposerMicIcon());
 	}
 
 	private updateModelButton(): void {

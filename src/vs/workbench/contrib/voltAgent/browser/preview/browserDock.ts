@@ -533,7 +533,8 @@ export class BrowserAgentDock extends Disposable {
 
 	/** Send (over Stop while the agent works) starts the picked multitasks or saves the queued message being edited. */
 	private syncPendingSend(): void {
-		this.composer.setPendingSend(!!this.multitaskPick?.length || !!this.editingQueued());
+		const editing = !!this.editingQueued();
+		this.composer.setPendingSend(!!this.multitaskPick?.length || editing, editing);
 	}
 
 	private async submit(text: string, display?: IAgentPromptDisplay, openFloat = true, withComments = true): Promise<void> {
