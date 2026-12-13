@@ -3143,6 +3143,87 @@ pre.volt-agent-searchable {
 	display: none;
 }
 
+/* A tray minimized to its chip (the queue, the agent's questions): its count, and an amber dot on
+ * the one that waits on the user. */
+.volt-agent-composer-chip.queued,
+.volt-agent-composer-chip.question {
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-composer-chip.queued:hover,
+.volt-agent-composer-chip.question:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, var(--volt-composer-bg, #222222));
+}
+
+.volt-agent-composer-chip-count {
+	color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-agent-composer-chip-dot {
+	flex: none;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--vscode-charts-yellow, #e2b93d);
+}
+
+/* Editing a queued message: a chip beside the +, in the accent, with an x that cancels the edit. */
+.volt-agent-editing-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	flex: none;
+	height: 26px;
+	padding: 0 6px 0 9px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--vscode-charts-blue, #3794ff) 16%, transparent);
+	color: var(--vscode-charts-blue, #3794ff);
+	font-size: 13px;
+	white-space: nowrap;
+	box-sizing: border-box;
+}
+
+.volt-agent-editing-chip[hidden] {
+	display: none;
+}
+
+.volt-agent-editing-chip > .volt-agent-svg-icon {
+	display: flex;
+	width: 14px;
+	height: 14px;
+}
+
+.volt-agent-editing-chip > .volt-agent-svg-icon > svg {
+	width: 14px;
+	height: 14px;
+}
+
+.volt-agent-editing-chip-cancel {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+	opacity: 0.75;
+}
+
+.volt-agent-editing-chip-cancel:hover {
+	background: color-mix(in srgb, var(--vscode-charts-blue, #3794ff) 22%, transparent);
+	opacity: 1;
+}
+
+.volt-agent-editing-chip-cancel > .codicon.codicon-close {
+	font-size: 12px;
+}
+
 .volt-agent-composer-chip.status {
 	padding-left: 10px;
 }
@@ -8575,7 +8656,7 @@ pre.volt-agent-searchable {
 	cursor: pointer;
 }
 
-/* A mention reads as a link: file icon + tinted text, no chip. Hover underlines it and the icon turns into an X. */
+/* A mention reads as a link: file icon + tinted text, no chip. Hover puts a faint plate behind it and the icon turns into an X. */
 :is(.volt-agent-monaco, .volt-agent-inline-mention) {
 	--volt-mention-fg: color-mix(in srgb, var(--vscode-textLink-foreground, #4daafc) 70%, var(--vscode-foreground, #cccccc));
 }
@@ -8591,8 +8672,19 @@ pre.volt-agent-searchable {
 .volt-agent-monaco .volt-agent-mention-pill.hovered,
 .volt-agent-inline-mention[data-open]:hover .volt-agent-mention-pill,
 .volt-agent-inline-mention[data-preview]:hover .volt-agent-mention-pill {
-	text-decoration: underline;
-	text-underline-offset: 3px;
+	/* A faint plate behind the words, no underline. The spread pads it without moving the text. */
+	--volt-mention-hover-bg: color-mix(in srgb, var(--volt-mention-fg) 16%, transparent);
+	background-color: var(--volt-mention-hover-bg);
+	/* 3px past the last letter, without moving the text. */
+	box-shadow: 3px 0 0 var(--volt-mention-hover-bg);
+	border-radius: 0 4px 4px 0;
+}
+
+/* The icon (the X while hovered) sits on the same plate: one rounded box around icon and name. */
+.volt-agent-monaco .volt-agent-mention-icon.hovered,
+.volt-agent-inline-mention:is([data-open], [data-preview]):hover .volt-agent-mention-icon {
+	background-color: color-mix(in srgb, var(--volt-mention-fg) 16%, transparent) !important;
+	border-radius: 4px 0 0 4px !important;
 }
 
 .volt-agent-inline-mention[data-open] {
@@ -8605,7 +8697,7 @@ pre.volt-agent-searchable {
 	color: var(--volt-mention-accent) !important;
 }
 
-:is(.volt-agent-monaco, .volt-agent-inline-mention) .volt-agent-mention-icon.browser {
+:is(.volt-agent-monaco, .volt-agent-inline-mention) .volt-agent-mention-icon.browser:not(.hovered) {
 	background-color: transparent !important;
 }
 

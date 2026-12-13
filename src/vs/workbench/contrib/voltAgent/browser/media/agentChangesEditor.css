@@ -88,11 +88,6 @@
 	display: none;
 }
 
-/* Rows under a parent sat flush against its indent guide: a few pixels between the line and the icon. */
-.monaco-workbench .volt-agent-changes-scm > .part.volt-lent-part .monaco-list-row:not([aria-level="1"]) .monaco-tl-twistie:not(.collapsible) + .monaco-tl-contents {
-	padding-left: 6px;
-}
-
 .volt-agent-changes-scm-unavailable {
 	display: none;
 	padding: 24px;
@@ -535,13 +530,13 @@
  */
 .volt-agent-changes-editor,
 .volt-agent-review-diff {
-	--volt-changes-insert-bg: color-mix(in srgb, var(--volt-changes-add) 9%, transparent);
-	--volt-changes-delete-bg: color-mix(in srgb, var(--volt-changes-del) 11%, transparent);
+	--volt-changes-insert-bg: color-mix(in srgb, var(--volt-changes-add) 14%, transparent);
+	--volt-changes-delete-bg: color-mix(in srgb, var(--volt-changes-del) 14%, transparent);
 	--volt-changes-insert-word: color-mix(in srgb, var(--volt-changes-add) 20%, transparent);
 	--volt-changes-delete-word: color-mix(in srgb, var(--volt-changes-del) 20%, transparent);
-	/* 1px stripes: full color, then a faint one. */
-	--volt-changes-insert-bar: repeating-linear-gradient(to bottom, var(--volt-changes-add) 0 1px, color-mix(in srgb, var(--volt-changes-add) 18%, transparent) 1px 2px);
-	--volt-changes-delete-bar: repeating-linear-gradient(to bottom, var(--volt-changes-del) 0 1px, color-mix(in srgb, var(--volt-changes-del) 18%, transparent) 1px 2px);
+	/* A solid bar on the changed lines' left edge. */
+	--volt-changes-insert-bar: linear-gradient(color-mix(in srgb, var(--volt-changes-add) 75%, transparent), color-mix(in srgb, var(--volt-changes-add) 75%, transparent));
+	--volt-changes-delete-bar: linear-gradient(color-mix(in srgb, var(--volt-changes-del) 75%, transparent), color-mix(in srgb, var(--volt-changes-del) 75%, transparent));
 	--volt-changes-hunk: var(--vscode-textLink-foreground, #58a6ff);
 }
 
@@ -563,7 +558,7 @@
 .volt-agent-changes-widget .monaco-editor .margin-view-overlays .line-numbers {
 	box-sizing: border-box;
 	padding-right: 8px;
-	font-size: 11px;
+	font-size: 12px;
 	color: color-mix(in srgb, var(--vscode-editorLineNumber-foreground, #6e7681) 70%, var(--vscode-editor-foreground, #cccccc));
 }
 
@@ -587,7 +582,8 @@
 	bottom: 0;
 	left: var(--volt-changes-gutter-width, 43px);
 	z-index: 11;
-	width: 1px;
+	/* No rule between the numbers and the code: the column reads by its alignment alone. */
+	width: 0;
 	background: var(--volt-changes-border);
 	pointer-events: none;
 }
@@ -708,6 +704,13 @@
 	content: '-';
 }
 
+/* No sign column: the tint, the bar and the number's color say which lines changed, and the
+ * column after the numbers is where a line's Add to Chat button shows. */
+.volt-agent-changes-widget .monaco-editor .insert-sign,
+.volt-agent-changes-widget .monaco-editor .delete-sign {
+	visibility: hidden;
+}
+
 /* Undo This Change (agentReviewRevert.ts): left of the line numbers, on each hunk's first row, in every diff. */
 .monaco-editor .volt-review-reverts {
 	position: absolute;
@@ -752,34 +755,84 @@
 	font-size: 12px;
 }
 
-/* Folded unchanged lines: Better Hub's blue hunk bar, the unfold button in the number column. */
+/* Folded unchanged lines: a rounded band with room around it. Two steps lead it (more lines from
+ * the hunk above, more from the one below), then "223 unmodified lines"; a click on the band shows
+ * them all. The band's 44px row is set in hideUnchangedRegionsFeature.ts. */
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines {
+	transform: none;
+}
+
+/* Monaco's drag strips above and below: the steps do their job. */
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .top,
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .bottom {
+	display: none;
+}
+
 .volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center {
 	display: flex;
 	align-items: stretch;
-	height: 24px;
-	background: color-mix(in srgb, var(--volt-changes-hunk) 6%, var(--volt-changes-bg));
-	color: color-mix(in srgb, var(--volt-changes-hunk) 60%, transparent);
+	box-sizing: border-box;
+	height: 32px;
+	margin: 6px 8px;
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--vscode-foreground) 5%, var(--volt-changes-bg));
+	color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
 	box-shadow: none;
+	cursor: pointer;
 	/* The workbench's UI font, not the editor's monospace one. */
 	font-family: var(--volt-font);
 	font-size: 12px;
+	transition: background-color 90ms ease-out;
 }
 
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, var(--volt-changes-bg));
+	color: color-mix(in srgb, var(--vscode-foreground) 80%, transparent);
+}
+
+/* The steps: a narrow column, one over the other, ruled off from the label. */
 .volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center > div:first-child {
-	width: var(--volt-changes-gutter-width, 43px) !important;
-	box-shadow: inset -1px 0 0 var(--volt-changes-border);
+	flex-direction: column;
+	justify-content: stretch !important;
+	width: 28px !important;
+	box-shadow: inset -1px 0 0 var(--volt-changes-bg);
 }
 
-.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center > div:first-child .codicon {
-	font-size: 14px;
-	color: color-mix(in srgb, var(--volt-changes-hunk) 45%, transparent);
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center a.show-all {
+	display: none;
 }
 
-.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center > div:first-child a:hover .codicon {
-	color: var(--volt-changes-hunk) !important;
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center a.show-more {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: 1;
+	width: 100%;
+	color: inherit;
+	cursor: pointer;
+}
+
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center a.show-more-above {
+	border-top-left-radius: 6px;
+	box-shadow: inset 0 -1px 0 var(--volt-changes-bg);
+}
+
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center a.show-more-below {
+	border-bottom-left-radius: 6px;
+}
+
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center a.show-more:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+}
+
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center a.show-more .codicon.codicon-chevron-down,
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center a.show-more .codicon.codicon-chevron-up {
+	font-size: 12px;
+	color: inherit !important;
 }
 
 .volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center > div:nth-child(2) {
+	flex: 1;
 	justify-content: flex-start !important;
 	gap: 8px;
 	min-width: 0;
@@ -790,6 +843,68 @@
 .volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center .breadcrumb-item {
 	color: var(--vscode-descriptionForeground);
 	opacity: 0.7;
+}
+
+/* ---- Add lines to the chat (agentReviewLineAdd.ts) ----------------------------------------
+ * The line under the pointer is tinted and gets a button after its number; a drag from the
+ * button marks the lines it covers. */
+.volt-agent-changes-widget .monaco-editor .volt-review-hover-line {
+	background-color: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+}
+
+.volt-agent-changes-widget .monaco-editor .volt-review-pick-line {
+	background-color: color-mix(in srgb, var(--vscode-charts-blue, #3794ff) 32%, transparent);
+}
+
+.monaco-editor .volt-review-line-add {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 0;
+	height: 0;
+	overflow: visible;
+}
+
+.monaco-editor .volt-review-line-add-button {
+	position: absolute;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 18px;
+	height: 18px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 5px;
+	background: color-mix(in srgb, var(--vscode-foreground) 88%, var(--vscode-editor-background));
+	color: var(--vscode-editor-background);
+	cursor: pointer;
+}
+
+.monaco-editor .volt-review-line-add-button:hover {
+	background: var(--vscode-foreground);
+}
+
+.monaco-editor .volt-review-line-add.picking .volt-review-line-add-button {
+	cursor: ns-resize;
+}
+
+.monaco-editor .volt-review-line-add-button.end,
+.monaco-editor .volt-review-line-add-rail {
+	display: none;
+	pointer-events: none;
+}
+
+.monaco-editor .volt-review-line-add-button.end.shown {
+	display: flex;
+}
+
+.monaco-editor .volt-review-line-add-rail.shown {
+	display: block;
+	position: absolute;
+	width: 1px;
+	background: color-mix(in srgb, var(--vscode-foreground) 88%, var(--vscode-editor-background));
 }
 
 /*

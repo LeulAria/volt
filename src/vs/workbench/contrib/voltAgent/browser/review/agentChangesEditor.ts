@@ -5,6 +5,7 @@
 
 import '../media/agentChangesEditor.css';
 import './agentReviewRevert.js';
+import './agentReviewLineAdd.js';
 import { $, append, Dimension, getWindow } from '../../../../../base/browser/dom.js';
 import { PixelRatio } from '../../../../../base/browser/pixelRatio.js';
 import { CancellationToken } from '../../../../../base/common/cancellation.js';
@@ -78,7 +79,8 @@ function reviewDiffOptions(split: boolean): IDiffEditorOptions {
 		glyphMargin: false,
 		folding: false,
 		lineNumbersMinChars: LINE_NUMBER_CHARS,
-		lineDecorationsWidth: 24,
+		// Room after the numbers for a line's Add to Chat button and a hunk's Undo.
+		lineDecorationsWidth: 46,
 		renderLineHighlight: 'none',
 		renderLineHighlightOnlyWhenFocus: false,
 		overviewRulerLanes: 0,

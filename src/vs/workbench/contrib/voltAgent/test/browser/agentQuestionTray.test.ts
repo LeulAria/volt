@@ -55,12 +55,32 @@ suite('Agent question tray', () => {
 		assert.deepStrictEqual(submitted.map(item => [item.requestId, item.response]), [['r1', { outcome: 'cancelled', dismissed: true, answers: [] }]]);
 	});
 
-	test('Escape inside the tray dismisses', () => {
+	test('Escape and the dash minimize the tray to its chip; the chip and Enter bring it back, nothing is answered', () => {
 		const { tray, submitted } = createTray();
+		let chipChanges = 0;
+		const listener = tray.chip.onDidChange(() => chipChanges++);
 		const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
 		tray.element.querySelector('.volt-question-option')!.dispatchEvent(event);
-		assert.strictEqual(submitted[0]?.response.dismissed, true);
 		assert.ok(event.defaultPrevented);
+		assert.deepStrictEqual(submitted, []);
+		assert.strictEqual(tray.active, true, 'the questions still wait');
+		assert.strictEqual(tray.minimized, true);
+		assert.strictEqual(tray.chip.visible, true);
+		assert.ok(tray.element.classList.contains('hidden'));
+		assert.ok(!tray.chip.element.classList.contains('hidden'));
+
+		(tray.chip.element as HTMLElement).click();
+		assert.strictEqual(tray.minimized, false);
+		assert.ok(!tray.element.classList.contains('hidden'));
+		assert.ok(tray.chip.element.classList.contains('hidden'));
+
+		click(tray, '.volt-question-tray-icon-btn:not(.dismiss)');
+		assert.strictEqual(tray.minimized, true);
+		tray.advance();
+		assert.strictEqual(tray.minimized, false, 'Enter opens it instead of answering what is not on screen');
+		assert.deepStrictEqual(submitted, []);
+		assert.strictEqual(chipChanges, 4);
+		listener.dispose();
 	});
 
 	test('only questions with a custom answer offer Attach files', () => {

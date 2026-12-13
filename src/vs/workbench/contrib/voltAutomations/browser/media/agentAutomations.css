@@ -132,6 +132,27 @@
 	cursor: default;
 }
 
+/* Nothing to save yet: the button is there, at rest. */
+.volt-auto-save:disabled:not(.saved) {
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	color: var(--volt-auto-muted);
+}
+
+/* Run Now beside Save: outlined, its triangle before the words. */
+.volt-auto-bar-actions .volt-auto-outline-button.run-now {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 26px;
+	padding: 0 10px;
+	border-radius: 7px;
+	font-size: 13px;
+}
+
+.volt-automations .volt-auto-outline-button.run-now .codicon.codicon-play {
+	font-size: 13px;
+}
+
 /* Saved: everything is on disk. A check and the word, quieter than Save. */
 .volt-auto-save .codicon {
 	display: none;
@@ -774,11 +795,22 @@
 	background: transparent;
 	color: var(--volt-auto-fg);
 	font: inherit;
-	font-size: 2rem;
-	line-height: 1.25;
-	font-weight: 600;
-	letter-spacing: -0.015em;
+	font-size: 20px;
+	line-height: 28px;
+	font-weight: 500;
+	letter-spacing: -0.01em;
 	text-overflow: ellipsis;
+}
+
+/* The bolt over the name: what kind of page this is, quietly. */
+.volt-auto-detail-mark {
+	display: flex;
+	margin: 0 0 14px 1px;
+	color: var(--volt-auto-muted);
+}
+
+.volt-automations .volt-auto-detail-mark .codicon.codicon-zap {
+	font-size: 22px;
 }
 
 .volt-automations .volt-auto-detail-title::placeholder {
@@ -910,10 +942,10 @@
 
 .volt-auto-section-title {
 	margin: 0;
-	color: var(--volt-auto-fg);
-	font-size: 13.5px;
-	line-height: 20px;
-	font-weight: 600;
+	color: var(--volt-auto-soft);
+	font-size: 12.5px;
+	line-height: 18px;
+	font-weight: 400;
 }
 
 .volt-auto-section-desc {

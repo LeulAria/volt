@@ -426,6 +426,7 @@ export class AutomationDetailView extends Disposable implements IAutomationsPage
 	private render(): void {
 		this.renderBar();
 		const head = append(this.page, $('.volt-auto-detail-head'));
+		append(head, $('span.volt-auto-detail-mark')).appendChild(renderIcon(Codicon.zap));
 		this.titleInput = append(head, $('input.volt-auto-detail-title')) as HTMLInputElement;
 		this.titleInput.value = this.draft.name;
 		this.titleInput.placeholder = localize('voltAutomations.untitled', "Untitled");
@@ -447,6 +448,8 @@ export class AutomationDetailView extends Disposable implements IAutomationsPage
 		this.statusLabel = append(meta, $('span.volt-auto-meta-status'));
 		append(meta, $('span.volt-auto-meta-divider'));
 		this.repoButton = button(meta, 'volt-auto-meta-button.repo', '', this.headStore, () => this.showRepositories());
+		// The helper makes no label for an empty text; syncMeta fills this one in.
+		append(this.repoButton, $('span.label'));
 		this.repoButton.appendChild(renderIcon(Codicon.chevronDown));
 		append(meta, $('span.volt-auto-meta-divider.repo'));
 		append(meta, $('span.volt-auto-meta-by')).textContent = localize('voltAutomations.by', "By {0}", this.saved?.createdBy ?? this.automations.creator());
@@ -498,7 +501,8 @@ export class AutomationDetailView extends Disposable implements IAutomationsPage
 		}
 		this.saveButton = button(actions, 'volt-auto-save', localize('voltAutomations.save', "Save"), this.barStore, () => void this.save(), Codicon.check);
 		this.changed();
-		iconButton(actions, Codicon.play, localize('voltAutomations.runNow', "Run Now"), this.barStore, () => void this.runNow());
+		const run = button(actions, 'volt-auto-outline-button.run-now', localize('voltAutomations.runNow', "Run Now"), this.barStore, () => void this.runNow(), Codicon.play);
+		setAgentTooltip(run, localize('voltAutomations.runNowTip', "Run this automation once now"));
 		const more = iconButton(actions, Codicon.ellipsis, localize('voltAutomations.more', "More actions"), this.barStore, () => this.showMore(more));
 	}
 
@@ -558,7 +562,8 @@ export class AutomationDetailView extends Disposable implements IAutomationsPage
 		const heading = append(head, $('h3.volt-auto-section-title'));
 		heading.textContent = title;
 		heading.id = `volt-auto-section-${id}-${generateUuid().slice(0, 8)}`;
-		append(head, $('p.volt-auto-section-desc')).textContent = description;
+		// One quiet label over each card; what the part is for is read out, not shown.
+		section.setAttribute('aria-description', description);
 		section.setAttribute('aria-labelledby', heading.id);
 		return section;
 	}

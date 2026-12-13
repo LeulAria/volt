@@ -47,9 +47,13 @@ export interface IAgentHomeViewStateJson {
 
 export const AGENT_HOME_VIEW_STORAGE_KEY = 'volt.agent.home.view';
 
-export const DEFAULT_AGENT_HOME_SHOW: readonly AgentHomeShowField[] = ['status', 'updated', 'environment', 'pr', 'branch', 'model', 'summary'];
-/** Bumped when a Show field is added. Revision 2 added the status line; 3 the second line (branch, model); 4 the summary. */
-const AGENT_HOME_SHOW_REVISION = 4;
+export const DEFAULT_AGENT_HOME_SHOW: readonly AgentHomeShowField[] = ['status', 'updated', 'environment', 'pr', 'branch', 'model'];
+/**
+ * Bumped when a Show field is added or its default changes. Revision 2 added the status line; 3 the
+ * second line (branch, model); 4 the summary; 5 turned the summary off by default (rows are a title
+ * and a details line; Show still offers it).
+ */
+const AGENT_HOME_SHOW_REVISION = 5;
 export const DEFAULT_AGENT_HOME_STATUS: readonly AgentHomeStatusFilter[] = ['needsAttention', 'working', 'draft', 'done'];
 export const DEFAULT_AGENT_HOME_PR: readonly AgentHomePrFilter[] = ['draft', 'open', 'merged', 'closed', 'none'];
 export const DEFAULT_AGENT_HOME_ENVIRONMENT: readonly AgentHomeEnvironmentFilter[] = ['cloud', 'local'];
@@ -403,8 +407,9 @@ function reviveShow(value: Partial<IAgentHomeViewStateJson>): Set<AgentHomeShowF
 		show.add('branch');
 		show.add('model');
 	}
-	if (revision < 4) {
-		show.add('summary');
+	if (revision < 5) {
+		// Once: the summary line went from on to off by default. Turned on again after, it stays.
+		show.delete('summary');
 	}
 	return show;
 }
