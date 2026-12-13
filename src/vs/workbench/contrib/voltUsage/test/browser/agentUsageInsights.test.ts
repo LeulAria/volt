@@ -9,6 +9,7 @@ import { IVoltUsageBucket, IVoltUsageSnapshot } from '../../../../../platform/vo
 import { usageChartSpec, usageInsights } from '../../browser/agentUsageInsights.js';
 import { summarizeUsage } from '../../../voltAgent/browser/usage/agentUsageModel.js';
 import { usageCalendar } from '../../browser/agentUsageCalendar.js';
+import { usageNavProviders } from '../../common/voltUsageNav.js';
 
 function bucket(hour: number, model: string, cached: number, uncached: number, costUsd: number): IVoltUsageBucket {
 	return {
@@ -30,6 +31,15 @@ suite('Usage insights', () => {
 		buckets: [bucket(tuesday3pm, 'claude-opus-5-5', 9000, 1000, 6), bucket(monday9am, 'claude-sonnet-5-5', 3000, 1000, 2)],
 		activity: [{ provider: 'claude', hour: tuesday3pm, sessions: [0] }, { provider: 'claude', hour: monday9am, sessions: [1] }],
 	};
+
+	test('the sidebar lists every provider the user has, in a fixed order', () => {
+		// Cursor is signed in with no usage; Codex only has usage outside any short range.
+		const old = { ...bucket(now - 80 * 86_400_000, 'gpt-5', 0, 10, 1), provider: 'codex' as const };
+		const limits = [{ provider: 'cursor' as const, windows: [], checkedAt: now }];
+		assert.deepStrictEqual(usageNavProviders({ ...snapshot, buckets: [old, ...snapshot.buckets] }, limits), ['claude', 'codex', 'cursor']);
+		assert.deepStrictEqual(usageNavProviders(snapshot, undefined), ['claude']);
+		assert.deepStrictEqual(usageNavProviders(undefined, undefined), []);
+	});
 
 	test('titles each insight with its finding', () => {
 		const summary = summarizeUsage(snapshot, '7d', 'cost', now);

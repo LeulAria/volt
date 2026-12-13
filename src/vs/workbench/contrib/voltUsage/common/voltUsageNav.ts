@@ -4,9 +4,24 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { Emitter, Event } from '../../../../base/common/event.js';
-import { VoltUsageProvider } from '../../../../platform/voltUsage/common/voltUsage.js';
+import { IVoltUsageLimitGroup, IVoltUsageSnapshot, VOLT_USAGE_PROVIDERS, VoltUsageProvider } from '../../../../platform/voltUsage/common/voltUsage.js';
 
-/** A provider with usage in the page's range, as the agent sidebar's Usage list shows it. */
+/**
+ * The providers the user has: any usage in the whole history (not only the page's range), a note
+ * about reading it, or a signed-in account. In the fixed provider order, so the list does not
+ * reshuffle with the range.
+ */
+export function usageNavProviders(snapshot: IVoltUsageSnapshot | undefined, limits: readonly IVoltUsageLimitGroup[] | undefined): VoltUsageProvider[] {
+	const known = new Set<VoltUsageProvider>();
+	for (const list of [snapshot?.buckets, snapshot?.activity, snapshot?.notes, limits]) {
+		for (const entry of list ?? []) {
+			known.add(entry.provider);
+		}
+	}
+	return VOLT_USAGE_PROVIDERS.filter(provider => known.has(provider));
+}
+
+/** A provider the user has, as the agent sidebar's Usage list shows it. */
 export interface IUsageNavProvider {
 	readonly provider: VoltUsageProvider;
 	/** The agent's name, e.g. "Claude Code". */
