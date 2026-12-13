@@ -305,6 +305,7 @@ export const HOST_TOOL_SANDBOX_CLASSES: Readonly<Record<string, HostToolSandboxC
 	ui_render: 'safe',
 	ui_update: 'safe',
 	ui_activity: 'safe',
+	ui_ask: 'safe',
 	ui_await: 'safe',
 	ui_read: 'safe',
 };

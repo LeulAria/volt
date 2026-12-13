@@ -1450,6 +1450,16 @@
 	font-weight: 600;
 }
 
+.volt-ui-choice-title:has(+ .volt-ui-choice-detail:not(:empty)) {
+	margin-bottom: 2px;
+}
+
+.volt-ui-choice-detail {
+	margin-bottom: 8px;
+	color: var(--vscode-descriptionForeground);
+	overflow-wrap: anywhere;
+}
+
 .volt-ui-option {
 	display: flex;
 	align-items: center;

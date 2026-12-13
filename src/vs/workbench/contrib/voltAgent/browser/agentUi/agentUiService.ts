@@ -13,6 +13,7 @@ import { createDecorator } from '../../../../../platform/instantiation/common/in
 import { ILogService } from '../../../../../platform/log/common/log.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../../common/contributions.js';
+import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { IVoltHostToolCall, IVoltHostToolResult, IVoltHostToolService } from '../../../../services/voltRuntime/common/hostTools.js';
 import { IAgentOrchestratorService } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
 import { IAgentRuntimeService } from '../../../../services/voltRuntime/common/runtime.js';
@@ -22,7 +23,7 @@ import {
 	replaceUiSurface, stallUiActivities, storedUiSurface, takeUiEvents, uiStepViews,
 } from '../../../../services/voltRuntime/common/ui/agentUiState.js';
 import {
-	readActivityCall, UI_ACTIVITY_TOOL_NAME, UI_AWAIT_MS, UI_AWAIT_TOOL_NAME, UI_COMPONENTS_TOOL_NAME, UI_READ_TOOL_NAME, UI_RENDER_TOOL_NAME, UI_SURFACE_REF_PREFIX, UI_TOOLS, UI_UPDATE_TOOL_NAME,
+	readActivityCall, readAskCall, UI_ACTIVITY_TOOL_NAME, UI_ASK_TOOL_NAME, UI_AWAIT_MS, UI_AWAIT_TOOL_NAME, UI_COMPONENTS_TOOL_NAME, UI_READ_TOOL_NAME, UI_RENDER_TOOL_NAME, UI_SURFACE_REF_PREFIX, UI_TOOLS, UI_UPDATE_TOOL_NAME,
 	uiComponentsReply,
 } from '../../../../services/voltRuntime/common/ui/agentUiTools.js';
 import { IAgentWorkspaceService } from '../workspace/agentWorkspace.js';
@@ -88,6 +89,8 @@ export class AgentUiService extends Disposable implements IAgentUiService {
 	/** Chats with a turn running, to notice when one ends. */
 	private readonly active = new Set<string>();
 	private readonly wakes = new Map<string, ReturnType<typeof setTimeout>>();
+	/** Chats this service marked as waiting on the user, so it clears only its own mark. */
+	private readonly flagged = new Map<string, 'question' | 'approval'>();
 	private readonly saver: RunOnceScheduler;
 
 	constructor(
@@ -97,6 +100,7 @@ export class AgentUiService extends Disposable implements IAgentUiService {
 		@IAgentWorkspaceService workspace: IAgentWorkspaceService,
 		@IStorageService private readonly storage: IStorageService,
 		@ILogService private readonly logService: ILogService,
+		@IAgentHistoryService private readonly history: IAgentHistoryService,
 	) {
 		super();
 		this.restore();
@@ -184,8 +188,45 @@ export class AgentUiService extends Disposable implements IAgentUiService {
 			}
 		}
 		this._onDidChange.fire({ ...change, chatId: surface.chatId });
-		if (!this.local.has(surface.chatId) && !this.saver.isScheduled()) {
-			this.saver.schedule();
+		if (!this.local.has(surface.chatId)) {
+			this.syncAttention(surface.chatId);
+			if (!this.saver.isScheduled()) {
+				this.saver.schedule();
+			}
+		}
+	}
+
+	/**
+	 * A chat with a question or an approval open in one of its surfaces waits on the user: it says so
+	 * in the sidebar and the Fleet inbox, like a question in the tray does, until it is answered.
+	 */
+	private syncAttention(chatId: string): void {
+		let want: 'question' | 'approval' | undefined;
+		for (const surface of this.list(chatId)) {
+			if (surface.removed) {
+				continue;
+			}
+			for (const node of Object.values(surface.nodes)) {
+				if (node.type === 'approval' && !surface.values[node.id] && node.props.state !== 'withdrawn') {
+					want = 'approval';
+				} else if ((node.type === 'choice' || node.type === 'form') && !surface.values[node.id]) {
+					want ??= 'question';
+				}
+			}
+		}
+		const had = this.flagged.get(chatId);
+		if (want === had) {
+			return;
+		}
+		if (want) {
+			this.flagged.set(chatId, want);
+			void this.history.setAttention(chatId, want);
+		} else {
+			this.flagged.delete(chatId);
+			// Only the mark this service set: a question in the tray keeps its own.
+			if (this.history.get(chatId)?.attention === had) {
+				void this.history.setAttention(chatId, undefined);
+			}
 		}
 	}
 
@@ -342,6 +383,7 @@ export class AgentUiService extends Disposable implements IAgentUiService {
 				case UI_RENDER_TOOL_NAME: return await this.render(args, caller);
 				case UI_UPDATE_TOOL_NAME: return await this.update(args, caller);
 				case UI_ACTIVITY_TOOL_NAME: return await this.activity(args, caller);
+				case UI_ASK_TOOL_NAME: return await this.ask(args, caller);
 				case UI_AWAIT_TOOL_NAME: return await this.await(args, caller);
 				case UI_READ_TOOL_NAME: return this.read(args, caller);
 				default: return { error: `Unknown tool ${name}` };
@@ -612,6 +654,30 @@ export class AgentUiService extends Disposable implements IAgentUiService {
 		}
 		const rendered = await this.render({ tree: node, id: call.id, title: call.props.title }, caller);
 		return rendered.error ? rendered : { ...rendered, text: `${this.activityLine(caller.chatId, call.id)} Shown as surface "${this.surfaceOf(caller.chatId, call.id)?.id}".${this.pendingNote(caller.chatId)}` };
+	}
+
+	/** One question in the reply: its context, then a choice, a form or an approval. Shown at once; the answer comes through ui_await. */
+	private async ask(args: Readonly<Record<string, unknown>>, caller: IAgentUiCaller): Promise<IVoltHostToolResult> {
+		const call = readAskCall(args);
+		if ('error' in call) {
+			return call;
+		}
+		if (this.surfaceOf(caller.chatId, call.id)) {
+			return { error: `"${call.id}" is already shown in this chat: give the question another \`id\`, or change it with ${UI_UPDATE_TOOL_NAME}.` };
+		}
+		const waiting = ` The user has not answered; the answer arrives through ${UI_AWAIT_TOOL_NAME} under id "${call.id}".`;
+		if (call.parent) {
+			const applied = await this.applyOps([{ op: 'append', id: call.parent, children: call.nodes }], undefined, caller);
+			if ('error' in applied) {
+				return applied;
+			}
+			return { text: `Asked "${call.title}" inside "${call.parent}".${waiting}${this.ignoredNote(applied.ignored)}` };
+		}
+		const rendered = await this.render({ title: call.title, id: call.id, tree: call.nodes.length === 1 ? call.nodes[0] : { type: 'stack', children: call.nodes } }, caller);
+		if (rendered.error) {
+			return rendered;
+		}
+		return { ...rendered, text: `Asked "${call.title}" in the reply (surface "${this.surfaceOf(caller.chatId, call.id)?.id}").${waiting}` };
 	}
 
 	private openQuestions(chatId: string, surfaceId?: string): string {

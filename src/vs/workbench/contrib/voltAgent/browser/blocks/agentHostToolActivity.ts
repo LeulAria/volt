@@ -7,7 +7,7 @@ import { isJobWatchToolName, WATCH_JOB_TOOL_NAME } from '../../../../services/vo
 import { isTimerToolName, TIMER_CANCEL_TOOL_NAME, TIMER_SET_TOOL_NAME } from '../../../../services/voltRuntime/common/jobs/agentTimers.js';
 import { isProgressToolName } from '../../../../services/voltRuntime/common/jobs/agentProgress.js';
 import { isProofToolName } from '../../../../services/voltRuntime/common/audit/proofClip.js';
-import { isUiToolName, UI_AWAIT_TOOL_NAME, UI_COMPONENTS_TOOL_NAME, UI_READ_TOOL_NAME, UI_RENDER_TOOL_NAME } from '../../../../services/voltRuntime/common/ui/agentUiTools.js';
+import { isUiToolName, UI_ASK_TOOL_NAME, UI_AWAIT_TOOL_NAME, UI_COMPONENTS_TOOL_NAME, UI_READ_TOOL_NAME, UI_RENDER_TOOL_NAME } from '../../../../services/voltRuntime/common/ui/agentUiTools.js';
 import { isMemoryToolName } from '../../../../services/voltRuntime/common/memory/voltMemory.js';
 import { AGENT_TASK_TOOLS, bareTaskToolName } from '../../../../services/voltRuntime/common/orchestration/agentTasks.js';
 import { describeLocator, parseLocator } from '../../../../services/voltRuntime/common/tools/browserRun.js';
@@ -212,6 +212,7 @@ export function describeHostToolActivity(name: string | undefined, title: string
 			case UI_RENDER_TOOL_NAME: return { tool, label: 'Showed interface', detail: text(args.title, 80) ?? text(args.id, 40) };
 			case UI_COMPONENTS_TOOL_NAME: return { tool, label: 'Read UI components', detail: text(args.component, 60) ?? text(args.recipe, 40) };
 			case UI_READ_TOOL_NAME: return { tool, label: 'Read interface', detail: text(args.surface, 40) };
+			case UI_ASK_TOOL_NAME: return { tool, label: 'Asked you', detail: text(args.question, 80) };
 			default: return { tool, label: tool === UI_AWAIT_TOOL_NAME ? 'Waited for you' : 'Updated interface', detail: text(args.title, 60), hidden: true };
 		}
 	}

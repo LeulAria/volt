@@ -10,6 +10,7 @@ import { runWithFakedTimers } from '../../../../../base/test/common/timeTravelSc
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { NullLogService } from '../../../../../platform/log/common/log.js';
 import { InMemoryStorageService, IStorageService } from '../../../../../platform/storage/common/storage.js';
+import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { IVoltHostToolCall, IVoltHostToolInfo, IVoltHostToolResult, IVoltHostToolService } from '../../../../services/voltRuntime/common/hostTools.js';
 import { IAgentOrchestratorService, IOrchChange, IOrchPrompt } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
 import { IAgentRuntimeService } from '../../../../services/voltRuntime/common/runtime.js';
@@ -23,6 +24,8 @@ interface IRig {
 	readonly storage: IStorageService;
 	readonly changes: IAgentUiChange[];
 	readonly notified: { chatId: string; text: string; turnId: string }[];
+	/** What each chat is marked as waiting on. */
+	readonly attention: Map<string, string | undefined>;
 	/** Calls a tool as the chat's agent, through the provider the service registered. */
 	tool(name: string, args: Record<string, unknown>, call?: Partial<IVoltHostToolCall>): Promise<IVoltHostToolResult>;
 	turn(chatId: string, running: boolean): void;
@@ -45,11 +48,13 @@ function rig(store: Pick<DisposableStore, 'add'>, storage: IStorageService = sto
 		},
 	} as unknown as IAgentOrchestratorService;
 	const workspace = { onDidChange: Event.None, get: () => undefined } as unknown as IAgentWorkspaceService;
-	const service = store.add(new AgentUiService(hostTools, runtime, orchestrator, workspace, storage, new NullLogService()));
+	const attention = new Map<string, string | undefined>();
+	const history = { get: (id: string) => ({ attention: attention.get(id) }), setAttention: async (id: string, value: string | undefined) => { attention.set(id, value); } } as unknown as IAgentHistoryService;
+	const service = store.add(new AgentUiService(hostTools, runtime, orchestrator, workspace, storage, new NullLogService(), history));
 	const changes: IAgentUiChange[] = [];
 	store.add(service.onDidChange(change => changes.push(change)));
 	return {
-		service, storage, changes, notified,
+		service, storage, changes, notified, attention,
 		tool: (name, args, call) => provider!.invoke(name, args, { sessionId: 'chat', ...call }),
 		turn: (chatId, on) => {
 			if (on) {
@@ -209,6 +214,52 @@ suite('Volt agent UI service', () => {
 		assert.match(refused.error!, /id_rsa is outside this chat's folders/);
 		assert.strictEqual(r.service.get('chat', 'm')!.nodes.r.children!.length, 2);
 		assert.match((await r.tool('ui_render', { tree: { type: 'media', path: 'a.png' } })).error!, /relative and this chat has no folder/);
+	});
+
+	test('ui_ask shows one question with its context beside it and returns at once; the answer comes through ui_await', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
+		const r = rig(store);
+		const call = { cwd: '/proj' };
+		const asked = await r.tool('ui_ask', {
+			id: 'heroes', question: 'Use these two photos on the landing pages?', detail: 'They replace the shared backdrop.',
+			options: ['Use both', { id: 'redo', label: 'Make them again' }], value: ['Use both'], submit_label: 'Confirm',
+			context: [{ type: 'gallery', id: 'shots', items: ['public/a.webp', 'public/b.webp'] }],
+		}, call);
+		assert.strictEqual(asked.visual!.ref, 'volt-ui:heroes');
+		assert.match(asked.text!, /^Asked "Use these two photos on the landing pages\?" in the reply \(surface "heroes"\)\. The user has not answered; the answer arrives through ui_await under id "heroes"\./);
+		const surface = r.service.get('chat', 'heroes')!;
+		assert.deepStrictEqual(surface.nodes[surface.root].children, ['shots', 'heroes']);
+		assert.deepStrictEqual(surface.nodes.heroes.props.options, [{ id: 'Use both', label: 'Use both' }, { id: 'redo', label: 'Make them again' }]);
+		assert.strictEqual(surface.nodes.heroes.props.detail, 'They replace the shared backdrop.');
+		assert.strictEqual(r.attention.get('chat'), 'question', 'the chat says it waits on the user');
+		r.service.act('chat', 'heroes', 'heroes', 'select', ['redo']);
+		assert.strictEqual(r.attention.get('chat'), undefined);
+		assert.match((await r.tool('ui_await', { wait: false })).text!, /picked "Make them again" for "Use these two photos on the landing pages\?"\. surface=heroes id=heroes component=choice event=select value=\["redo"\]/);
+	}));
+
+	test('ui_ask takes a form or a confirmation too, inside a surface already shown, and refuses a question with no way to answer', async () => {
+		const r = rig(store);
+		await r.tool('ui_render', { id: 'setup', tree: { type: 'stack', id: 'setup-root' } });
+		const form = await r.tool('ui_ask', { question: 'Values for .env.local', fields: [{ id: 'KEY', label: 'Stripe test key', kind: 'text', required: true }], parent: 'setup-root' });
+		assert.strictEqual(form.visual, undefined);
+		assert.match(form.text!, /^Asked "Values for \.env\.local" inside "setup-root"\./);
+		const confirm = await r.tool('ui_ask', { id: 'drop', question: 'Drop the staging database?', confirm: { destructive: true, require_text: 'staging', items: ['postgres://staging/app'] }, submit_label: 'Drop' });
+		const node = r.service.get('chat', 'drop')!.nodes.drop;
+		assert.deepStrictEqual([node.type, node.props.destructive, node.props.require_text, node.props.approve_label], ['approval', true, 'staging', 'Drop']);
+		assert.strictEqual(r.service.get('chat', 'drop')!.values.drop, undefined, 'asking decided nothing');
+		assert.strictEqual(r.attention.get('chat'), 'approval');
+		assert.strictEqual(confirm.error, undefined);
+		assert.match((await r.tool('ui_ask', { question: 'Which one?' })).error!, /Give one of `options`/);
+		assert.match((await r.tool('ui_ask', { question: 'Both?', options: ['a'], confirm: true })).error!, /Give one of `options`/);
+		assert.match((await r.tool('ui_ask', { id: 'drop', question: 'Again?', confirm: true })).error!, /already shown/);
+	});
+
+	test('a question in the tray keeps its own mark: only the mark this service set is cleared', async () => {
+		const r = rig(store);
+		await r.tool('ui_ask', { id: 'q', question: 'Ship it?', confirm: true });
+		assert.strictEqual(r.attention.get('chat'), 'approval');
+		r.attention.set('chat', 'question');
+		r.service.act('chat', 'q', 'q', 'approve');
+		assert.strictEqual(r.attention.get('chat'), 'question');
 	});
 
 	test('ui_read and ui_components answer without drawing anything', async () => {

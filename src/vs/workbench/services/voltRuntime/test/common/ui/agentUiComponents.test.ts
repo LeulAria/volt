@@ -125,7 +125,7 @@ suite('Volt agent UI components', () => {
 	});
 
 	test('the tools say what they are without telling the agent how to work', () => {
-		assert.deepStrictEqual(UI_TOOLS.map(tool => tool.name), ['ui_components', 'ui_render', 'ui_update', 'ui_activity', 'ui_await', 'ui_read']);
+		assert.deepStrictEqual(UI_TOOLS.map(tool => tool.name), ['ui_components', 'ui_render', 'ui_update', 'ui_activity', 'ui_ask', 'ui_await', 'ui_read']);
 		for (const tool of UI_TOOLS) {
 			assert.ok(!/\b(must|always|never use|you should)\b/i.test(tool.description), tool.name);
 		}

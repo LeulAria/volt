@@ -10,6 +10,7 @@ import { Disposable, DisposableStore, toDisposable } from '../../../../../base/c
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { NullLogService } from '../../../../../platform/log/common/log.js';
 import { InMemoryStorageService } from '../../../../../platform/storage/common/storage.js';
+import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { IVoltHostToolService } from '../../../../services/voltRuntime/common/hostTools.js';
 import { IAgentOrchestratorService } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
 import { IAgentRuntimeService } from '../../../../services/voltRuntime/common/runtime.js';
@@ -34,6 +35,7 @@ suite('Volt agent UI rendering', () => {
 			{ onDidChange: Event.None, get: () => undefined } as unknown as IAgentWorkspaceService,
 			store.add(new InMemoryStorageService()),
 			new NullLogService(),
+			{ get: () => undefined, setAttention: async () => { } } as unknown as IAgentHistoryService,
 		));
 		instantiationService.stub(IAgentUiService, service);
 		const opened: string[] = [];

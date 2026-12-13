@@ -12,7 +12,7 @@ import { STUDIO_CAPABILITIES_TOOL_NAME } from '../studio/studioTools.js';
 import { MEDIA_INSPECT_TOOL_NAME } from '../tools/mediaInspect.js';
 import { VIDEO_EDIT_APPLY_TOOL_NAME, VIDEO_SUGGEST_CUTS_TOOL_NAME } from '../tools/videoEdit.js';
 import { PROGRESS_TOOL_NAME } from '../jobs/agentProgress.js';
-import { UI_ACTIVITY_TOOL_NAME, UI_AWAIT_TOOL_NAME, UI_COMPONENTS_TOOL_NAME, UI_RENDER_TOOL_NAME, UI_UPDATE_TOOL_NAME } from '../ui/agentUiTools.js';
+import { UI_ACTIVITY_TOOL_NAME, UI_ASK_TOOL_NAME, UI_AWAIT_TOOL_NAME, UI_COMPONENTS_TOOL_NAME, UI_RENDER_TOOL_NAME, UI_UPDATE_TOOL_NAME } from '../ui/agentUiTools.js';
 import { pinnedRulesKey, pinnedRulesNote } from '../audit/pinnedRules.js';
 import { IRunPlan } from '../runPlan.js';
 import { IdeWork, IIntent } from './intent.js';
@@ -468,7 +468,7 @@ const SCRATCH_DRAW_TOOL_NAME = 'scratch_draw';
  * What the ui_* tools are, for a turn whose work has stages, a long job or a decision in it. Facts
  * only: when to use them is the agent's call.
  */
-export const INTERACTIVE_UI = `${UI_RENDER_TOOL_NAME} (volt MCP server) shows native Volt components in the reply, so the user sees the work and not only a sentence about it: images you made or edited (\`gallery\`, \`media\`), videos, audio and PDFs (\`media\`), output files (\`file\`), running processes as activity rows with stages, progress and a live log, stats, breakdowns, tables, lists with per-row actions, forms, choices, buttons and approvals. ${UI_ACTIVITY_TOOL_NAME} and ${UI_UPDATE_TOOL_NAME} change them in place by id as the work moves, several at once; what the user clicks, picks or approves comes back through ${UI_AWAIT_TOOL_NAME}, and showing an approval performs nothing. ${UI_COMPONENTS_TOOL_NAME} lists the components and whole recipes.`;
+export const INTERACTIVE_UI = `${UI_RENDER_TOOL_NAME} (volt MCP server) shows native Volt components in the reply, so the user sees the work and not only a sentence about it: images you made or edited (\`gallery\`, \`media\`), videos, audio and PDFs (\`media\`), output files (\`file\`), running processes as activity rows with stages, progress and a live log, stats, breakdowns, tables, lists with per-row actions, forms, choices, buttons and approvals. ${UI_ACTIVITY_TOOL_NAME} and ${UI_UPDATE_TOOL_NAME} change them in place by id as the work moves, several at once; ${UI_ASK_TOOL_NAME} asks one question in the reply with what it is about shown beside it (the images to choose between, what would change), where ask_question is a tray above the composer; what the user clicks, picks or approves comes back through ${UI_AWAIT_TOOL_NAME}, and showing an approval performs nothing. ${UI_COMPONENTS_TOOL_NAME} lists the components and whole recipes.`;
 
 /**
  * Tool descriptions say what the visual tools do; this says when to reach for them unasked. Not

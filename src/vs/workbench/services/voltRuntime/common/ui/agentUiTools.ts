@@ -14,6 +14,7 @@ import { logLines } from './agentUiState.js';
  * - `ui_render`: shows a tree of components as a surface in the reply.
  * - `ui_update`: changes components by id (props, log lines, children), a few at a time.
  * - `ui_activity`: one call to start or move a piece of work (state, stage, progress, log).
+ * - `ui_ask`: one question to the user in the reply, with what they need to see beside it.
  * - `ui_await`: what the user did with the components (pressed, picked, approved, submitted).
  * - `ui_read`: a surface as it stands, with what the user set.
  *
@@ -23,10 +24,11 @@ export const UI_COMPONENTS_TOOL_NAME = 'ui_components';
 export const UI_RENDER_TOOL_NAME = 'ui_render';
 export const UI_UPDATE_TOOL_NAME = 'ui_update';
 export const UI_ACTIVITY_TOOL_NAME = 'ui_activity';
+export const UI_ASK_TOOL_NAME = 'ui_ask';
 export const UI_AWAIT_TOOL_NAME = 'ui_await';
 export const UI_READ_TOOL_NAME = 'ui_read';
 
-export const UI_TOOL_NAMES = [UI_COMPONENTS_TOOL_NAME, UI_RENDER_TOOL_NAME, UI_UPDATE_TOOL_NAME, UI_ACTIVITY_TOOL_NAME, UI_AWAIT_TOOL_NAME, UI_READ_TOOL_NAME] as const;
+export const UI_TOOL_NAMES = [UI_COMPONENTS_TOOL_NAME, UI_RENDER_TOOL_NAME, UI_UPDATE_TOOL_NAME, UI_ACTIVITY_TOOL_NAME, UI_ASK_TOOL_NAME, UI_AWAIT_TOOL_NAME, UI_READ_TOOL_NAME] as const;
 
 export function isUiToolName(name: string): boolean {
 	return (UI_TOOL_NAMES as readonly string[]).includes(name);
@@ -51,7 +53,7 @@ export const UI_TOOLS: readonly IVoltHostToolInfo[] = [
 			properties: {
 				component: { type: 'string', description: 'A component name: its schema, events and example. Several separated by commas.' },
 				category: { type: 'string', enum: ['layout', 'content', 'progress', 'data', 'actions', 'media'], description: 'Only the catalog of one category.' },
-				recipe: { type: 'string', enum: ['disk_cleanup', 'deployment', 'test_run', 'media_export', 'automation'], description: 'A complete example tree for a kind of task, with the calls that update it.' },
+				recipe: { type: 'string', enum: ['disk_cleanup', 'deployment', 'test_run', 'media_export', 'automation', 'asset_review', 'code_review', 'service_health', 'package_install'], description: 'A complete example tree for a kind of task, with the calls that update it.' },
 			},
 		},
 	},
@@ -111,6 +113,29 @@ export const UI_TOOLS: readonly IVoltHostToolInfo[] = [
 				surface: { type: 'string', description: 'The surface, when ids repeat across surfaces.' },
 			},
 			required: ['id'],
+		},
+	},
+	{
+		name: UI_ASK_TOOL_NAME,
+		title: 'Asking in the reply',
+		group: 'visuals',
+		description: 'Asks the user one question inside the reply, where what the question is about can be shown with it: `context` takes components drawn above the question (a gallery of the images to choose between, a table of what would change, a compare, a code block). Give `options` for a pick (one, or several with `multiple`), `fields` for values to fill in, or `confirm` for a yes or no (with `destructive`, `items`, `require_text` as on an approval). It returns as soon as the question is shown; the answer arrives through ui_await. ask_question is the other way to ask: a tray above the composer, for quick questions with nothing to look at.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				question: { type: 'string', description: 'The question, one line.' },
+				detail: { type: 'string', description: 'What the answer decides, a sentence.' },
+				options: { type: 'array', items: { type: 'object' }, description: 'What can be picked: { id, label, detail, icon } each, or plain strings.' },
+				multiple: { type: 'boolean', description: 'Several options can be picked.' },
+				value: { type: 'array', items: { type: 'string' }, description: 'Option ids picked to begin with (a recommendation).' },
+				fields: { type: 'array', items: { type: 'object' }, description: 'Values to fill in: { id, label, kind: text|number|select|toggle|time, value, options, unit, min, max, required } each.' },
+				confirm: { description: 'true for a yes or no, or { destructive, items, require_text, approve_label, deny_label }.' },
+				submit_label: { type: 'string', description: 'The button, e.g. "Use This One".' },
+				context: { type: 'array', items: { type: 'object' }, description: 'Components shown above the question, as in ui_render.' },
+				id: { type: 'string', description: 'A name for the question; its answer comes back under this id. Unset: made from the question.' },
+				parent: { type: 'string', description: 'The id of a container already shown to put the question in, instead of a new surface.' },
+			},
+			required: ['question'],
 		},
 	},
 	{
@@ -185,6 +210,50 @@ export function readActivityCall(args: Readonly<Record<string, unknown>>): IUiAc
 		props,
 		...(lines?.length ? { lines } : {}),
 		...(Array.isArray(args.children) ? { children: args.children } : {}),
+	};
+}
+
+//#endregion
+
+//#region ui_ask
+
+export interface IUiAskCall {
+	/** The id of the component that takes the answer. */
+	readonly id: string;
+	readonly title: string;
+	readonly parent?: string;
+	/** The components to show: the context, then the question. */
+	readonly nodes: readonly Record<string, unknown>[];
+}
+
+/** A ui_ask call as the components it shows: its context, then a choice, a form or an approval. */
+export function readAskCall(args: Readonly<Record<string, unknown>>): IUiAskCall | { readonly error: string } {
+	const question = typeof args.question === 'string' && args.question.trim() ? args.question.trim() : typeof args.title === 'string' ? args.title.trim() : '';
+	if (!question) {
+		return { error: '`question` is required: what you are asking, one line.' };
+	}
+	const id = typeof args.id === 'string' && args.id.trim() ? args.id.trim() : `ask-${question.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 28) || 'question'}`;
+	const detail = typeof args.detail === 'string' && args.detail.trim() ? { detail: args.detail } : {};
+	const label = typeof args.submit_label === 'string' && args.submit_label.trim() ? args.submit_label : undefined;
+	const context = args.context === undefined || args.context === null ? [] : Array.isArray(args.context) ? args.context : [args.context];
+	const kinds = [Array.isArray(args.options) && args.options.length > 0, Array.isArray(args.fields) && args.fields.length > 0, args.confirm !== undefined && args.confirm !== null && args.confirm !== false].filter(Boolean).length;
+	if (kinds !== 1) {
+		return { error: 'Give one of `options` (a pick), `fields` (values to fill in) or `confirm` (a yes or no).' };
+	}
+	let node: Record<string, unknown>;
+	if (Array.isArray(args.options) && args.options.length) {
+		node = { type: 'choice', id, title: question, ...detail, options: args.options, ...(args.multiple === true ? { multiple: true } : {}), ...(Array.isArray(args.value) ? { value: args.value } : typeof args.value === 'string' ? { value: [args.value] } : {}), ...(label ? { submit_label: label } : {}) };
+	} else if (Array.isArray(args.fields) && args.fields.length) {
+		node = { type: 'form', id, title: question, fields: args.fields, ...(label ? { submit_label: label } : {}) };
+	} else {
+		const confirm = args.confirm && typeof args.confirm === 'object' && !Array.isArray(args.confirm) ? args.confirm as Record<string, unknown> : {};
+		node = { type: 'approval', id, title: question, ...detail, ...confirm, ...(label && confirm.approve_label === undefined ? { approve_label: label } : {}) };
+	}
+	return {
+		id,
+		title: question.slice(0, 80),
+		...(typeof args.parent === 'string' && args.parent ? { parent: args.parent } : {}),
+		nodes: [...context as Record<string, unknown>[], node],
 	};
 }
 
@@ -293,6 +362,76 @@ export const UI_RECIPES: readonly IUiRecipe[] = [
 			'ui_update { ops: [{ op: "append", id: "automation-ui", children: [{ type: "approval", id: "create", title: "Create \\"Morning project check\\"?", detail: "Runs weekdays at 08:30 with read access to this project and the terminal.", items: ["Read files in this project", "Run npm test and npm run lint"], approve_label: "Create" }] }] }',
 			'ui_await -> { id: "create", event: "approve" }  (only now create it, e.g. with manage_automations)',
 			'ui_update { ops: [{ op: "replace", id: "create", node: { type: "callout", tone: "success", icon: "check", title: "Automation created", text: "Next run: tomorrow at 08:30." } }] }',
+		],
+	},
+	{
+		id: 'asset_review', title: 'Generated assets to pick from', prompt: 'Make two hero photos for the landing pages.',
+		tree: {
+			type: 'stack', id: 'assets-ui', children: [
+				{ type: 'gallery', id: 'heroes', columns: 2, items: [{ path: 'public/hero-customer.webp', caption: 'Customer page, 1600 x 900, 184 KB' }, { path: 'public/hero-owner.webp', caption: 'Owner page, 1600 x 900, 201 KB' }] },
+				{ type: 'choice', id: 'keep', title: 'Use these on the two landing pages?', detail: 'They replace the shared backdrop on those two pages only.', options: [{ id: 'both', label: 'Use both' }, { id: 'redo', label: 'Make them again', detail: 'Tell me what to change' }], value: ['both'] },
+			],
+		},
+		then: [
+			'The same in one call: ui_ask { question: "Use these on the two landing pages?", options: [...], context: [{ type: "gallery", items: [...] }] }',
+			'ui_await -> { id: "keep", event: "select", value: ["both"] }',
+			'ui_update { ops: [{ op: "append", id: "assets-ui", children: [{ type: "file", path: "src/pages/index.astro", detail: "Hero image and framing changed" }] }] }',
+		],
+	},
+	{
+		id: 'code_review', title: 'Review findings', prompt: 'Review this pull request.',
+		tree: {
+			type: 'stack', id: 'review-ui', children: [
+				{ type: 'keyvalue', items: [{ label: 'Pull request', value: '#214 Add discount codes', href: 'https://github.com/acme/shop/pull/214' }, { label: 'Changed', value: '9 files, +312 -48' }, { label: 'Checks', value: '5 passed, 1 failed', tone: 'danger' }] },
+				{ type: 'breakdown', id: 'severity', unit: 'findings', segments: [{ label: 'Must fix', value: 2, tone: 'danger' }, { label: 'Should fix', value: 3, tone: 'warning' }, { label: 'Notes', value: 4, tone: 'neutral' }] },
+				{
+					type: 'list', id: 'findings', items: [
+						{ id: 'f1', title: 'Discount applied after tax', detail: 'src/cart.ts:88, the total is wrong for every taxed order', badge: 'Must fix', tone: 'danger', icon: 'error', actions: [{ id: 'fix', label: 'Fix' }, { id: 'show', label: 'Show' }] },
+						{ id: 'f2', title: 'Code lookup is case sensitive', detail: 'src/codes.ts:21', badge: 'Should fix', tone: 'warning', icon: 'warning', actions: [{ id: 'fix', label: 'Fix' }] },
+					]
+				},
+			],
+		},
+		then: [
+			'ui_await -> { id: "findings", event: "action", value: { item: "f1", action: "fix" } }',
+			'ui_activity { id: "fix-f1", parent: "review-ui", title: "Fixing: discount applied after tax", icon: "wrench" }',
+			'ui_update { ops: [{ id: "findings", items: [{ id: "f1", title: "Discount applied after tax", detail: "Fixed in src/cart.ts", done: true }, ...] }] }',
+		],
+	},
+	{
+		id: 'service_health', title: 'Services and environment', prompt: 'Is staging healthy?',
+		tree: {
+			type: 'stack', id: 'health-ui', children: [
+				{ type: 'grid', columns: 3, children: [{ type: 'stat', label: 'Uptime, 7 days', value: '99.94', unit: '%', tone: 'success' }, { type: 'stat', label: 'p95 latency', value: '212', unit: 'ms' }, { type: 'stat', label: 'Error rate', value: '0.8', unit: '%', tone: 'warning', delta: '+0.5%' }] },
+				{
+					type: 'section', title: 'Services', detail: '4 of 5 healthy', children: [
+						{ type: 'status', id: 'api', label: 'api', state: 'completed', detail: '200 in 84 ms' },
+						{ type: 'status', id: 'worker', label: 'worker', state: 'failed', detail: 'restarting, 3 crashes in 10 min' },
+						{ type: 'status', id: 'db', label: 'postgres', state: 'completed', detail: '41 of 100 connections' },
+					]
+				},
+				{ type: 'section', title: 'worker logs', collapsed: true, children: [{ type: 'log', id: 'worker-log', variant: 'terminal', title: 'kubectl logs deploy/worker --tail 50' }] },
+				{ type: 'row', children: [{ type: 'button', id: 'restart', label: 'Restart worker', action: 'restart-worker' }, { type: 'button', label: 'Open Dashboard', href: 'https://grafana.acme.dev/d/staging', variant: 'ghost' }] },
+			],
+		},
+		then: [
+			'ui_update { ops: [{ op: "log", id: "worker-log", lines: ["Error: connect ECONNREFUSED redis:6379"] }] }',
+			'ui_await -> { id: "restart", event: "press", value: "restart-worker" }',
+			'ui_update { ops: [{ id: "worker", state: "running", detail: "restarting" }, { id: "restart", state: "busy" }] }',
+		],
+	},
+	{
+		id: 'package_install', title: 'Several things at once', prompt: 'Set up the project.',
+		tree: {
+			type: 'stack', id: 'setup-ui', gap: 'tight', children: [
+				{ type: 'activity', id: 'deps', title: 'Installing 412 packages', icon: 'package', percent: 30, note: 'pnpm install' },
+				{ type: 'activity', id: 'db', title: 'Starting Postgres', icon: 'database', state: 'preparing', note: 'docker compose up db' },
+				{ type: 'activity', id: 'env', title: 'Environment', icon: 'key', state: 'waiting_input', note: '2 values missing' },
+			],
+		},
+		then: [
+			'Each activity moves on its own: ui_activity { id: "deps", percent: 80 }, ui_activity { id: "db", state: "completed", summary: "localhost:5432" }',
+			'ui_ask { question: "Values for .env.local", fields: [{ id: "STRIPE_KEY", label: "Stripe test key", kind: "text", required: true }], parent: "setup-ui" }',
 		],
 	},
 ];

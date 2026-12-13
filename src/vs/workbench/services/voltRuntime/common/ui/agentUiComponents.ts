@@ -425,6 +425,7 @@ const COMPONENTS: readonly IUiComponentSpec[] = [
 		summary: 'Options the user picks from: an environment, which tests to run, a trigger. One or several.',
 		props: {
 			title: str('The question.', 140),
+			detail: str('What the answer decides, a sentence under the question.', 400),
 			options: list('What can be picked.', obj('An option.', {
 				id: req('Comes back in the event.', 60),
 				label: req('Its name.', 80),

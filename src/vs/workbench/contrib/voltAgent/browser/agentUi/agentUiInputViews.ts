@@ -184,6 +184,7 @@ const choice: UiViewFactory = (node, host) => {
 	const element = $('.volt-ui-choice');
 	element.setAttribute('role', 'group');
 	const title = append(element, $('.volt-ui-choice-title'));
+	const about = append(element, $('.volt-ui-choice-detail'));
 	const card = append(element, $('.volt-ui-card'));
 	const foot = append(element, $('.volt-ui-foot'));
 	const outcome = append(foot, $('span.volt-ui-outcome'));
@@ -252,6 +253,7 @@ const choice: UiViewFactory = (node, host) => {
 		}
 		element.classList.toggle('settled', !!decided);
 		setText(title, current.props.title);
+		setText(about, current.props.detail);
 		element.setAttribute('aria-label', String(current.props.title ?? localize('voltUi.options', "Options")));
 		rows.set(optionsOf());
 		submit.label = String(current.props.submit_label ?? localize('voltUi.continueLabel', "Continue"));
