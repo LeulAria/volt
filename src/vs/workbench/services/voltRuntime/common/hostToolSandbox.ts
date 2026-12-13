@@ -120,6 +120,8 @@ export const HOST_TOOL_SANDBOX_CLASSES: Readonly<Record<string, HostToolSandboxC
 	canvas_render: 'reads',
 	canvas_update: 'reads',
 	canvas_read: 'safe',
+	// Writes the PDF or PNGs to its `path`, else into the chat's folder.
+	canvas_export: 'writes',
 	// Files are read; web pages open signed in like the browser; windows go through desktop_act and window_capture (judged when called).
 	screens_capture: 'reads',
 	scratch_draw: 'safe',
@@ -466,6 +468,8 @@ export function hostToolSandboxUse(name: string, args: Readonly<Record<string, u
 		case 'tasks':
 		case 'ide':
 			return ideToolSandboxUse(name, args) ?? { kind };
+		case 'canvas_export':
+			return { kind, writes: strings([args.path]).length ? strings([args.path]) : ['.'] };
 		case 'code_nav':
 			// workspace_symbols names no file: it searches the chat's folder.
 			return { kind, reads: strings([args.path, args.file]).length ? strings([args.path, args.file]) : ['.'] };

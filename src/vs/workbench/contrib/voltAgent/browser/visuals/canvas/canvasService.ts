@@ -23,7 +23,7 @@ import { ILifecycleService } from '../../../../../services/lifecycle/common/life
 import { IPageChannelPort, registerPageChannel, setPageContext } from '../agentVisualBridge.js';
 import { CANVAS_FRAME_THEME_SETTING, readCanvasFrameTheme } from '../../../common/canvasScratchSettings.js';
 import { themeKind } from '../visualTheme.js';
-import { OPEN_CANVAS_COMMAND_ID } from './canvasCard.js';
+import { EXPORT_CANVAS_COMMAND_ID, OPEN_CANVAS_COMMAND_ID } from './canvasCard.js';
 import { applyCanvasLayout, applyCanvasUpdate, CANVAS_SIZE_PRESETS, canvasFromMockups, CanvasCommentStatus, CanvasTheme, formatCanvasChoice, formatCanvasFeedback, ICanvasAnchor, ICanvasCreate, ICanvasDoc, ICanvasLayout, ICanvasTweak, ICanvasUpdateResult, archiveResolvedCanvasComments, removeCanvasComment, upsertCanvasComment } from './canvasModel.js';
 import { ICanvasPageData, ICanvasStrings } from './canvasPage.js';
 
@@ -59,6 +59,13 @@ export interface IVoltCanvasService {
 	update(id: string, args: Record<string, unknown>): Promise<ICanvasUpdateResult | { readonly error: string }>;
 	/** The canvas as the agent left it at `version` (the chat's history shows each one); the current one when that is it. */
 	getVersion(id: string, version: number): Promise<ICanvasDoc | undefined>;
+	/** Every kept version of a canvas (each agent change and each restore), newest first. */
+	listVersions(id: string): Promise<readonly ICanvasVersionInfo[]>;
+	/**
+	 * Makes version `version` the canvas again, as a new version on top (so the newer ones stay one
+	 * step away): its pages, shared markup and links come back; comments and frame positions stay.
+	 */
+	restoreVersion(id: string, version: number): Promise<ICanvasDoc | undefined>;
 	/** The canvases a chat made, newest first. */
 	listFor(chat: string): Promise<readonly ICanvasDoc[]>;
 	/** Every stored canvas, newest first (the composer's @ menu). */
@@ -80,6 +87,17 @@ export interface IVoltCanvasService {
 	defaultLook(): CanvasTheme;
 	/** Handles a message a canvas view posted. */
 	handle(port: IPageChannelPort, payload: unknown): void;
+}
+
+/** One kept version of a canvas, for the Versions menu. */
+export interface ICanvasVersionInfo {
+	readonly version: number;
+	/** What that change did (the agent's line, or "Restored v3"). */
+	readonly change?: string;
+	readonly at: number;
+	readonly frames: number;
+	/** A restore: the version it brought back. */
+	readonly restoredFrom?: number;
 }
 
 export interface ICanvasAgentPort {
@@ -105,6 +123,7 @@ interface ICanvasPayload {
 	readonly anchor?: unknown;
 	readonly frame?: unknown;
 	readonly mockups?: unknown;
+	readonly format?: unknown;
 }
 
 const MAX_MEMORY = 24;
@@ -210,6 +229,28 @@ export function canvasStrings(): ICanvasStrings {
 		close: localize('voltCanvas.close', "Close"),
 		frames: localize('voltCanvas.frames', "Frames"),
 		custom: localize('voltCanvas.custom', "Custom"),
+		versions: localize('voltCanvas.versions', "Versions"),
+		viewingVersion: localize('voltCanvas.viewingVersion', "Viewing v{0}"),
+		latestVersion: localize('voltCanvas.latestVersion', "v{0} \u00b7 Latest"),
+		restoredFrom: localize('voltCanvas.restoredFrom', "Restored v{0}"),
+		restoreVersion: localize('voltCanvas.restoreVersion', "Restore"),
+		backToLatest: localize('voltCanvas.backToLatest', "Back to Latest"),
+		backToVersion: localize('voltCanvas.backToVersion', "Back to v{0}"),
+		versionMissing: localize('voltCanvas.versionMissing', "v{0} is no longer kept."),
+		pages: localize('voltCanvas.pages', "Pages"),
+		pageCount: localize('voltCanvas.pageCount', "{0} pages"),
+		pageOf: localize('voltCanvas.pageOf', "{0} / {1}"),
+		gridView: localize('voltCanvas.gridView', "All Pages"),
+		singleView: localize('voltCanvas.singleView', "One Page"),
+		prevPage: localize('voltCanvas.prevPage', "Previous Page (\u2190)"),
+		nextPage: localize('voltCanvas.nextPage', "Next Page (\u2192)"),
+		fitPage: localize('voltCanvas.fitPage', "Fit"),
+		fillPage: localize('voltCanvas.fillPage', "Fill"),
+		export: localize('voltCanvas.export', "Export"),
+		exportPdf: localize('voltCanvas.exportPdf', "PDF"),
+		exportPdfPage: localize('voltCanvas.exportPdfPage', "PDF of This Page"),
+		exportPng: localize('voltCanvas.exportPng', "PNG of This Page"),
+		exportPngs: localize('voltCanvas.exportPngs', "PNG of Every Page"),
 	};
 }
 
@@ -240,6 +281,8 @@ export class VoltCanvasService extends Disposable implements IVoltCanvasService 
 	/** Each canvas's writes run one after another, so an older copy never lands last. */
 	private readonly writes = new Map<string, Promise<void>>();
 	private readonly versionWrites = new Set<Promise<void>>();
+	/** Each canvas's version log, written one change after another. */
+	private readonly logWrites = new Map<string, Promise<void>>();
 	/** What this window last wrote per canvas: a change on disk that differs came from another window. */
 	private readonly lastWritten = new Map<string, string>();
 	private readonly atomic: boolean;
@@ -370,6 +413,87 @@ export class VoltCanvasService extends Disposable implements IVoltCanvasService 
 			return doc?.id === id && Array.isArray(doc.frames) ? { ...doc, comments: current.comments } : undefined;
 		} catch {
 			return undefined;
+		}
+	}
+
+	async listVersions(id: string): Promise<readonly ICanvasVersionInfo[]> {
+		const current = await this.get(id);
+		if (!current) {
+			return [];
+		}
+		const byVersion = new Map((await this.readLog(id)).map(entry => [entry.version, entry]));
+		if (byVersion.size < current.version) {
+			// Versions kept before the log existed: their files, dated by when they were written.
+			try {
+				const folder = await this.fileService.resolve(joinPath(this.folder, 'versions'), { resolveMetadata: true });
+				const prefix = `${id}@`;
+				for (const child of folder.children ?? []) {
+					const match = child.name.startsWith(prefix) ? /@(\d+)\.json$/.exec(child.name) : null;
+					const version = match ? Number(match[1]) : NaN;
+					if (Number.isInteger(version) && !byVersion.has(version)) {
+						byVersion.set(version, { version, at: child.mtime ?? 0, frames: 0 });
+					}
+				}
+			} catch {
+				// No versions folder yet.
+			}
+		}
+		if (!byVersion.has(current.version)) {
+			byVersion.set(current.version, { version: current.version, at: current.updatedAt, frames: current.frames.length, ...(current.change ? { change: current.change } : {}) });
+		}
+		return [...byVersion.values()].sort((a, b) => b.version - a.version);
+	}
+
+	async restoreVersion(id: string, version: number): Promise<ICanvasDoc | undefined> {
+		const current = await this.get(id);
+		if (!current || version === current.version) {
+			return current;
+		}
+		const old = await this.getVersion(id, version);
+		if (!old) {
+			return undefined;
+		}
+		// Pages come back where the user has them now; pages only the old version had keep their old place.
+		const placed = new Map(current.frames.map(frame => [frame.id, frame]));
+		const frames = old.frames.map(frame => {
+			const now = placed.get(frame.id);
+			return now && now.x !== undefined && now.y !== undefined ? { ...frame, x: now.x, y: now.y } : frame;
+		});
+		const next: ICanvasDoc = {
+			id: current.id,
+			title: old.title,
+			...(old.subtitle ? { subtitle: old.subtitle } : {}),
+			...(old.theme ? { theme: old.theme } : {}),
+			...(old.head ? { head: old.head } : {}),
+			...(old.css ? { css: old.css } : {}),
+			...(old.components ? { components: old.components } : {}),
+			frames,
+			links: old.links,
+			comments: current.comments,
+			...(old.pick ? { pick: old.pick } : {}),
+			...(current.chat ? { chat: current.chat } : {}),
+			...(current.agentChat ? { agentChat: current.agentChat } : {}),
+			createdAt: current.createdAt,
+			updatedAt: Date.now(),
+			version: current.version + 1,
+			change: localize('voltCanvas.restoredChange', "Restored v{0}", version),
+		};
+		this.commit(next, 'doc', 'user');
+		void this.writeVersion(next, version);
+		return next;
+	}
+
+	private logOf(id: string): URI {
+		return joinPath(this.folder, 'versions', `${id}.log.json`);
+	}
+
+	private async readLog(id: string): Promise<ICanvasVersionInfo[]> {
+		try {
+			const content = await this.fileService.readFile(this.logOf(id));
+			const parsed = JSON.parse(content.value.toString()) as unknown;
+			return Array.isArray(parsed) ? parsed.filter((entry): entry is ICanvasVersionInfo => isRecord(entry) && typeof entry.version === 'number' && typeof entry.at === 'number') : [];
+		} catch {
+			return [];
 		}
 	}
 
@@ -561,14 +685,32 @@ export class VoltCanvasService extends Disposable implements IVoltCanvasService 
 	}
 
 	/** Keeps the canvas as this agent change left it, for the chat's history (comments are not kept). */
-	private writeVersion(doc: ICanvasDoc): Promise<void> {
+	private writeVersion(doc: ICanvasDoc, restoredFrom?: number): Promise<void> {
+		const entry: ICanvasVersionInfo = { version: doc.version, at: doc.updatedAt, frames: doc.frames.length, ...(doc.change ? { change: doc.change } : {}), ...(restoredFrom !== undefined ? { restoredFrom } : {}) };
+		// The log (one line per version, for the Versions menu) is written after the one before it.
+		const before = this.logWrites.get(doc.id) ?? Promise.resolve();
 		const run = (async () => {
 			try {
 				await this.fileService.writeFile(this.versionOf(doc.id, doc.version), VSBuffer.fromString(JSON.stringify({ ...doc, comments: [] })), this.writeOptions());
 			} catch (err) {
 				this.logService.warn(`[volt canvas] could not keep ${doc.id} v${doc.version}`, err);
 			}
+			await before;
+			try {
+				const log = (await this.readLog(doc.id)).filter(other => other.version !== entry.version);
+				log.push(entry);
+				log.sort((a, b) => a.version - b.version);
+				await this.fileService.writeFile(this.logOf(doc.id), VSBuffer.fromString(JSON.stringify(log.slice(-400))), this.writeOptions());
+			} catch (err) {
+				this.logService.warn(`[volt canvas] could not log ${doc.id} v${doc.version}`, err);
+			}
 		})();
+		this.logWrites.set(doc.id, run);
+		void run.finally(() => {
+			if (this.logWrites.get(doc.id) === run) {
+				this.logWrites.delete(doc.id);
+			}
+		});
 		this.versionWrites.add(run);
 		void run.finally(() => this.versionWrites.delete(run));
 		return run;
@@ -749,6 +891,37 @@ export class VoltCanvasService extends Disposable implements IVoltCanvasService 
 			case 'open': {
 				const frame = asText(payload.frame, 60);
 				void this.commandService.executeCommand(OPEN_CANVAS_COMMAND_ID, doc.id, frame);
+				return;
+			}
+			case 'export': {
+				const format = payload.format === 'png' ? 'png' : 'pdf';
+				const frames = Array.isArray(payload.frames) ? payload.frames.filter((frame): frame is string => typeof frame === 'string') : undefined;
+				const version = typeof payload.version === 'number' && payload.version !== doc.version ? payload.version : undefined;
+				this.commandService.executeCommand(EXPORT_CANVAS_COMMAND_ID, doc.id, format, frames, version).catch(err => {
+					this.logService.warn('[volt canvas] export is not available here', err);
+					this.notificationService.info(localize('voltCanvas.exportDesktopOnly', "Export works in the Volt desktop app."));
+				});
+				return;
+			}
+			case 'versions':
+				void this.listVersions(doc.id).then(versions => port.post({ type: 'volt-canvas', op: 'versions', id: doc.id, versions }));
+				return;
+			case 'version-view': {
+				const version = typeof payload.version === 'number' ? payload.version : NaN;
+				if (Number.isInteger(version)) {
+					void this.getVersion(doc.id, version).then(found => port.post({ type: 'volt-canvas', op: 'version-doc', id: doc.id, version, doc: found ?? null }));
+				}
+				return;
+			}
+			case 'version-restore': {
+				const version = typeof payload.version === 'number' ? payload.version : NaN;
+				if (Number.isInteger(version)) {
+					void this.restoreVersion(doc.id, version).then(next => {
+						if (!next) {
+							port.post({ type: 'volt-canvas', op: 'version-doc', id: doc.id, version, doc: null });
+						}
+					});
+				}
 				return;
 			}
 			case 'copy': {

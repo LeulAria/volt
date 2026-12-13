@@ -224,6 +224,17 @@ suite('Volt intent router', () => {
 		}
 	});
 
+	test('documents, decks and posts to make are canvas pages; reading one is not', () => {
+		for (const text of ['make this document proposal polished and amazing', 'turn my notes into a PDF', 'design a pitch deck for the seed round', 'create an instagram post for the launch', 'redesign the annual report as a magazine', 'polish my resume']) {
+			const intent = classifyIntent(text, 'agent');
+			assert.strictEqual(intent.wantsDocument, true, text);
+			assert.strictEqual(intent.wantsCanvas, true, text);
+		}
+		for (const text of ['read this pdf and summarize it', 'the report says the build failed', 'fix the slide animation in carousel.tsx', 'export the users table as csv']) {
+			assert.strictEqual(classifyIntent(text, 'agent').wantsDocument, undefined, text);
+		}
+	});
+
 	test('a picked surface skill sets that surface whatever the words say', () => {
 		const scratch = classifyIntent('[/scratch skill] how does the auth flow work', 'agent');
 		assert.strictEqual(scratch.wantsScratch, true);

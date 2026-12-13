@@ -5,6 +5,8 @@
 
 import { encodeBase64 } from '../../../../../../base/common/buffer.js';
 import { Disposable } from '../../../../../../base/common/lifecycle.js';
+import { isAbsolute } from '../../../../../../base/common/path.js';
+import { joinPath } from '../../../../../../base/common/resources.js';
 import { URI } from '../../../../../../base/common/uri.js';
 import { ICommandService } from '../../../../../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
@@ -12,12 +14,14 @@ import { IFileService } from '../../../../../../platform/files/common/files.js';
 import { IInstantiationService } from '../../../../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../../../../platform/log/common/log.js';
 import { IVoltVisualPreviewService } from '../../../../../../platform/voltVisualPreview/common/voltVisualPreview.js';
-import { CANVAS_READ_TOOL_NAME, CANVAS_RENDER_TOOL_NAME, CANVAS_UPDATE_TOOL_NAME, IVoltHostToolCall, IVoltHostToolInfo, IVoltHostToolProvider, IVoltHostToolResult, MOCKUPS_TOOL_NAME, RENDER_CHART_TOOL_NAME } from '../../../../../services/voltRuntime/common/hostTools.js';
+import { IWorkspaceContextService } from '../../../../../../platform/workspace/common/workspace.js';
+import { CANVAS_EXPORT_TOOL_NAME, CANVAS_READ_TOOL_NAME, CANVAS_RENDER_TOOL_NAME, CANVAS_UPDATE_TOOL_NAME, IVoltHostToolCall, IVoltHostToolInfo, IVoltHostToolProvider, IVoltHostToolResult, MOCKUPS_TOOL_NAME, RENDER_CHART_TOOL_NAME } from '../../../../../services/voltRuntime/common/hostTools.js';
 import { IAgentRuntimeService } from '../../../../../services/voltRuntime/common/runtime.js';
 import { imageMime, inlineLocalImages, localImagePaths } from '../agentVisualPage.js';
 import { VisualPagePublisher } from '../visualPublisher.js';
-import { CanvasTheme, describeCanvas, findFrame, ICanvasDoc, ICanvasFrame, parseCanvasArgs } from './canvasModel.js';
+import { canvasFrameLook, CanvasTheme, describeCanvas, findFrame, ICanvasDoc, ICanvasFrame, parseCanvasArgs } from './canvasModel.js';
 import { buildCanvasPage, canvasFrameDocument } from './canvasPage.js';
+import { CanvasExporter, exportFileName } from './canvasExport.js';
 import { IVoltCanvasService } from './canvasService.js';
 import { OPEN_CANVAS_COMMAND_ID } from './canvasCard.js';
 import { CANVAS_OPEN_BESIDE_SETTING } from '../../../common/canvasScratchSettings.js';
@@ -33,7 +37,7 @@ const FRAME_SCHEMA = {
 	properties: {
 		id: { type: 'string', description: 'Stable id, e.g. "welcome"; comments, links and edits refer to it.' },
 		name: { type: 'string', description: 'Shown above the frame.' },
-		kind: { type: 'string', enum: ['iphone', 'android', 'tablet', 'browser', 'desktop', 'watch', 'component', 'frame'], description: 'Device and default size: iphone 393x852, android 412x915, tablet 820x1180, browser/desktop 1280x800 (with a URL bar / window title), watch 205x251, component 420 wide x content height, frame 800x600 bare.' },
+		kind: { type: 'string', enum: ['iphone', 'android', 'tablet', 'browser', 'desktop', 'watch', 'component', 'frame', 'document', 'slide', 'square'], description: 'Device or sheet, and its default size: iphone 393x852, android 412x915, tablet 820x1180, browser/desktop 1280x800 (with a URL bar / window title), watch 205x251, component 420 wide x content height, frame 800x600 bare; document = one PDF page, A4 794x1123 (pass "letter" for US Letter 816x1056, or width/height for landscape); slide = 1920x1080 deck slide; square = 1080x1080 post, poster or illustration (set height for 4:5 or 9:16).' },
 		html: { type: 'string', description: 'The screen\'s body markup (or a whole document). Real UI and real copy.' },
 		css: { type: 'string' },
 		url: { type: 'string', description: 'A live page instead of html, e.g. http://localhost:3000/pricing.' },
@@ -136,6 +140,21 @@ Say what frames share once: head (fonts; Tailwind via <script src="https://cdn.t
 			},
 		},
 	},
+	{
+		name: CANVAS_EXPORT_TOOL_NAME,
+		title: 'Export canvas',
+		group: 'visuals',
+		description: `Write a design canvas to files when the user wants the file itself (a PDF to send, slides as images): format "pdf" (default) is one PDF with a page per frame at the frame's size, in frame order, backgrounds and fonts as shown; "png" is one image per frame at 2x. frames: ids to export (default all). path: the .pdf (or the .png for one frame), or a folder for several PNGs, absolute or relative to the project; default the project folder (else Downloads), named after the canvas. canvas defaults to this chat's latest. Returns the paths; the user can also export from the canvas's Export menu.`,
+		inputSchema: {
+			type: 'object',
+			properties: {
+				canvas: { type: 'string' },
+				format: { type: 'string', enum: ['pdf', 'png'] },
+				frames: { type: 'array', items: { type: 'string' } },
+				path: { type: 'string', description: 'File or folder path, absolute or relative to the project.' },
+			},
+		},
+	},
 ];
 
 function formatMib(bytes: number): string {
@@ -147,6 +166,7 @@ export class AgentCanvasToolProvider extends Disposable implements IVoltHostTool
 
 	readonly tools = CANVAS_TOOLS;
 	private readonly publisher: VisualPagePublisher;
+	private readonly exporter: CanvasExporter;
 
 	constructor(
 		@IVoltCanvasService private readonly canvas: IVoltCanvasService,
@@ -157,9 +177,11 @@ export class AgentCanvasToolProvider extends Disposable implements IVoltHostTool
 		@ILogService private readonly logService: ILogService,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@ICommandService private readonly commandService: ICommandService,
+		@IWorkspaceContextService private readonly workspace: IWorkspaceContextService,
 	) {
 		super();
 		this.publisher = this._register(instantiationService.createInstance(VisualPagePublisher));
+		this.exporter = instantiationService.createInstance(CanvasExporter);
 	}
 
 	async invoke(name: string, args: Record<string, unknown>, call: IVoltHostToolCall | undefined): Promise<IVoltHostToolResult> {
@@ -168,6 +190,7 @@ export class AgentCanvasToolProvider extends Disposable implements IVoltHostTool
 				case CANVAS_RENDER_TOOL_NAME: return await this.render(args, call);
 				case CANVAS_UPDATE_TOOL_NAME: return await this.update(args, call);
 				case CANVAS_READ_TOOL_NAME: return await this.read(args, call);
+				case CANVAS_EXPORT_TOOL_NAME: return await this.export(args, call);
 			}
 			return { error: `Unknown tool ${name}` };
 		} catch (err) {
@@ -294,9 +317,56 @@ export class AgentCanvasToolProvider extends Disposable implements IVoltHostTool
 		return { text, ...(image ? { image } : {}) };
 	}
 
+	private async export(args: Record<string, unknown>, call: IVoltHostToolCall | undefined): Promise<IVoltHostToolResult> {
+		const found = await this.resolve(args, call);
+		if ('error' in found) {
+			return { error: found.error };
+		}
+		const format = args.format === 'png' ? 'png' : 'pdf';
+		const ids = Array.isArray(args.frames) ? args.frames.filter((frame): frame is string => typeof frame === 'string') : typeof args.frames === 'string' && args.frames !== 'all' ? [args.frames] : undefined;
+		const frames = this.exporter.framesOf(found, ids);
+		if (!frames.length) {
+			return { error: ids?.length ? `No frames ${ids.join(', ')} on canvas ${found.id}. Its frames: ${found.frames.map(frame => frame.id).join(', ')}.` : `Canvas ${found.id} has no frames yet.` };
+		}
+		const raw = typeof args.path === 'string' ? args.path.trim() : '';
+		const home = await this.exporter.home();
+		// The chat's folder: relative paths resolve there, and an export with no path lands there (a sandboxed chat may write it).
+		const project = this.projectFolder(call);
+		let path = raw === '~' ? home.fsPath : raw.startsWith('~/') ? joinPath(home, raw.slice(2)).fsPath : raw;
+		if (path && !isAbsolute(path)) {
+			if (!project) {
+				return { error: `"path" must be absolute, e.g. ${joinPath(home, 'Desktop', exportFileName(found.title, format)).fsPath}.` };
+			}
+			path = joinPath(URI.file(project), path).fsPath;
+		}
+		const folder = project ? URI.file(project) : await this.exporter.defaultFolder();
+		let target: URI;
+		if (path) {
+			target = URI.file(path);
+		} else if (format === 'pdf' || frames.length === 1) {
+			target = joinPath(folder, exportFileName(format === 'png' && found.frames.length > 1 ? `${found.title} - ${frames[0].name}` : found.title, format));
+		} else {
+			target = joinPath(folder, exportFileName(found.title, 'png').replace(/\.png$/, ''));
+		}
+		if (format === 'pdf' && !/\.pdf$/i.test(target.path)) {
+			target = target.with({ path: `${target.path}.pdf` });
+		}
+		const result = await this.exporter.write(found, format, target, ids);
+		const kb = Math.max(1, Math.round(result.bytes / 1024));
+		return {
+			text: format === 'pdf'
+				? `Wrote ${result.files[0].fsPath} (${result.pages} page${result.pages === 1 ? '' : 's'}, ${kb} KB) from canvas ${found.id} v${found.version}. Tell the user where it is in one line.`
+				: `Wrote ${result.files.length} PNG${result.files.length === 1 ? '' : 's'} (${kb} KB) from canvas ${found.id} v${found.version}:\n${result.files.map(file => `- ${file.fsPath}`).join('\n')}`,
+		};
+	}
+
+	private projectFolder(call: IVoltHostToolCall | undefined): string | undefined {
+		return call?.cwd ?? (call?.sessionId ? this.runtime.getOrCreateSession(this.runtime.chatFor(call.sessionId)).worktreePath : undefined) ?? this.workspace.getWorkspace().folders[0]?.uri.fsPath;
+	}
+
 	/** The look a frame opens in when nothing sets it. */
 	private lookOf(doc: ICanvasDoc, frame: ICanvasFrame): CanvasTheme {
-		return frame.theme ?? doc.theme ?? this.canvas.defaultLook();
+		return canvasFrameLook(doc, frame, this.canvas.defaultLook());
 	}
 
 	/** Loads each touched frame offscreen and returns the errors it logged. */
@@ -320,6 +390,15 @@ export class AgentCanvasToolProvider extends Disposable implements IVoltHostTool
 			return frame?.image;
 		}
 		const look = this.lookOf(doc, frame);
+		if (frame.height > 0) {
+			// Pages and screens at their exact size (a 1920 slide would be squeezed to the preview width).
+			try {
+				const png = await this.exporter.png(doc, frame, frame.width > 1600 ? 0.75 : 1);
+				return `data:image/png;base64,${encodeBase64(png)}`;
+			} catch (err) {
+				this.logService.trace('[volt canvas] could not render a frame at its size', err);
+			}
+		}
 		try {
 			const shot = await this.preview.capture({ html: canvasFrameDocument(doc, frame, look), width: frame.width, background: look === 'dark' ? { r: 0, g: 0, b: 0 } : { r: 255, g: 255, b: 255 } });
 			return shot.png ? `data:image/png;base64,${shot.png}` : undefined;

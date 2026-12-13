@@ -7,9 +7,10 @@ import { BrowserWindow, Debugger } from 'electron';
 import { promises as fs } from 'fs';
 import { tmpdir } from 'os';
 import { join } from '../../../base/common/path.js';
+import { VSBuffer } from '../../../base/common/buffer.js';
 import { generateUuid } from '../../../base/common/uuid.js';
 import { ILogService } from '../../log/common/log.js';
-import { IVoltPageCapture, IVoltPageCaptureRequest, IVoltPageEvaluation, IVoltPageOpened, IVoltPageOpenRequest, IVoltPageState, IVoltVisualConsoleMessage, IVoltVisualPreview, IVoltVisualPreviewRequest, IVoltVisualPreviewService, VOLT_VISUAL_MAX_CAPTURE, VOLT_VISUAL_MAX_WIDTH, VOLT_VISUAL_MIN_WIDTH, VoltPageInput, VoltPageScheme } from '../common/voltVisualPreview.js';
+import { IVoltExportPage, IVoltImageRequest, IVoltPdfRequest, VOLT_EXPORT_MAX_PAGES, VOLT_EXPORT_MAX_SIDE, IVoltPageCapture, IVoltPageCaptureRequest, IVoltPageEvaluation, IVoltPageOpened, IVoltPageOpenRequest, IVoltPageState, IVoltVisualConsoleMessage, IVoltVisualPreview, IVoltVisualPreviewRequest, IVoltVisualPreviewService, VOLT_VISUAL_MAX_CAPTURE, VOLT_VISUAL_MAX_WIDTH, VOLT_VISUAL_MIN_WIDTH, VoltPageInput, VoltPageScheme } from '../common/voltVisualPreview.js';
 import { consoleMessageOf, ICdpConsoleParams } from './cdpConsole.js';
 import { VoltHeadlessPages } from './voltHeadlessPages.js';
 
@@ -20,6 +21,9 @@ const STEP_TIMEOUT_MS = 3_000;
 /** Pages animate in; give them a moment before measuring and capturing. */
 const SETTLE_MS = 350;
 const MAX_MESSAGES = 60;
+/** A long document with web fonts and images: more room than one preview. */
+const EXPORT_TIMEOUT_MS = 90_000;
+const EXPORT_SETTLE_MS = 500;
 
 function clampWidth(width: number): number {
 	return Math.round(Math.min(VOLT_VISUAL_MAX_WIDTH, Math.max(VOLT_VISUAL_MIN_WIDTH, Number.isFinite(width) ? width : 728)));
@@ -41,8 +45,19 @@ export class VoltVisualPreviewMainService implements IVoltVisualPreviewService {
 	}
 
 	capture(request: IVoltVisualPreviewRequest): Promise<IVoltVisualPreview> {
-		const once = () => this.run(request);
-		const run = this.queue.then(once, once);
+		return this.enqueue(() => this.run(request));
+	}
+
+	printPdf(request: IVoltPdfRequest): Promise<VSBuffer> {
+		return this.enqueue(() => this.exportPages(request.pages, request.title, 'pdf'));
+	}
+
+	renderImage(request: IVoltImageRequest): Promise<VSBuffer> {
+		return this.enqueue(() => this.exportPages([request], undefined, 'png', request.scale));
+	}
+
+	private enqueue<T>(work: () => Promise<T>): Promise<T> {
+		const run = this.queue.then(work, work);
 		this.queue = run.catch(() => undefined);
 		return run;
 	}
@@ -184,6 +199,90 @@ export class VoltVisualPreviewMainService implements IVoltVisualPreviewService {
 			fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
 		}
 	}
+
+	//#region Export
+
+	/**
+	 * Every page in its own same-origin iframe of exactly its size, stacked in one document whose
+	 * named CSS pages carry each size: Chromium then prints one PDF page per frame (mixed sizes
+	 * included), and a frame's styles never leak into the next one. PNG: the single page, clipped.
+	 */
+	private async exportPages(pages: readonly IVoltExportPage[], title: string | undefined, format: 'pdf' | 'png', scale = 2): Promise<VSBuffer> {
+		if (!pages.length) {
+			throw new Error('Nothing to export.');
+		}
+		if (pages.length > VOLT_EXPORT_MAX_PAGES) {
+			throw new Error(`That is ${pages.length} pages; an export holds up to ${VOLT_EXPORT_MAX_PAGES}.`);
+		}
+		const side = (value: number) => Math.round(Math.min(VOLT_EXPORT_MAX_SIDE, Math.max(16, Number.isFinite(value) ? value : 800)));
+		const sized = pages.map(page => ({ html: page.html, width: side(page.width), height: side(page.height) }));
+		const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+		const named = sized.map((page, index) => `@page p${index}{size:${page.width}px ${page.height}px;margin:0}.p${index}{page:p${index};width:${page.width}px;height:${page.height}px}`).join('');
+		const sheets = sized.map((page, index) => `<div class="sheet p${index}"><iframe srcdoc="${escape(page.html)}" width="${page.width}" height="${page.height}" scrolling="no"></iframe></div>`).join('');
+		const shell = `<!doctype html><html><head><meta charset="utf-8"><title>${escape(title ?? 'Export')}</title><style>${named}html,body{margin:0;padding:0;background:transparent}.sheet{position:relative;overflow:hidden;break-after:page;break-inside:avoid}.sheet:last-child{break-after:auto}iframe{display:block;border:0;margin:0;padding:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>${sheets}</body></html>`;
+		const width = Math.max(...sized.map(page => page.width));
+		const dir = join(tmpdir(), `volt-export-${generateUuid()}`);
+		const file = join(dir, 'export.html');
+		await fs.mkdir(dir, { recursive: true });
+		await fs.writeFile(file, shell, 'utf8');
+		const win = new BrowserWindow({
+			width,
+			height: sized[0].height,
+			show: false,
+			webPreferences: {
+				javascript: true,
+				offscreen: true,
+				sandbox: true,
+				contextIsolation: true,
+				nodeIntegration: false,
+				backgroundThrottling: false,
+				spellcheck: false,
+				partition: 'volt-visual-preview',
+			},
+		});
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const started = Date.now();
+		try {
+			const contents = win.webContents;
+			contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+			const timeout = new Promise<never>((_, reject) => {
+				timer = setTimeout(() => reject(new Error(`The pages did not finish rendering in ${EXPORT_TIMEOUT_MS / 1000}s.`)), EXPORT_TIMEOUT_MS);
+			});
+			await win.loadURL('about:blank');
+			contents.on('will-navigate', event => event.preventDefault());
+			const cdp = contents.debugger;
+			cdp.attach('1.3');
+			await Promise.race([cdp.sendCommand('Emulation.setDeviceMetricsOverride', { width, height: sized[0].height, deviceScaleFactor: format === 'png' ? Math.min(3, Math.max(0.5, scale)) : 1, mobile: false }), timeout]);
+			await Promise.race([win.loadFile(file), timeout]);
+			// Each frame loaded, its fonts ready and a moment for entry animations and chart scripts.
+			await Promise.race([cdp.sendCommand('Runtime.evaluate', {
+				expression: `Promise.all([...document.querySelectorAll('iframe')].map(f => new Promise(resolve => { const done = () => { const d = f.contentDocument; Promise.race([(d && d.fonts ? d.fonts.ready : Promise.resolve()), new Promise(r => setTimeout(r, ${STEP_TIMEOUT_MS * 2}))]).then(resolve); }; const d = f.contentDocument; if (d && d.readyState === 'complete' && d.body && d.body.childNodes.length) { done(); } else { f.addEventListener('load', done, { once: true }); setTimeout(done, ${STEP_TIMEOUT_MS * 3}); } }))).then(() => new Promise(r => setTimeout(r, ${EXPORT_SETTLE_MS})))`,
+				awaitPromise: true,
+			}).catch(() => undefined), timeout]);
+			if (format === 'png') {
+				const page = sized[0];
+				const shot = await Promise.race([cdp.sendCommand('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: page.width, height: page.height, scale: 1 } }), timeout]) as { data: string };
+				this.logService.info(`[volt] exported a ${page.width}x${page.height} PNG in ${Date.now() - started}ms`);
+				return VSBuffer.wrap(Buffer.from(shot.data, 'base64'));
+			}
+			cdp.detach();
+			// Without an explicit pageSize Electron prints on Letter and ignores the CSS page sizes; with one (the
+			// first page's, in inches) each sheet's named @page size wins, mixed sizes included.
+			const pageSize = { width: sized[0].width / 96, height: sized[0].height / 96 };
+			const pdf = await Promise.race([contents.printToPDF({ printBackground: true, preferCSSPageSize: true, pageSize, margins: { top: 0, bottom: 0, left: 0, right: 0 }, generateDocumentOutline: false }), timeout]);
+			this.logService.info(`[volt] exported a ${sized.length}-page PDF (${Math.round(pdf.length / 1024)} KB) in ${Date.now() - started}ms`);
+			return VSBuffer.wrap(pdf);
+		} catch (err) {
+			this.logService.warn('[volt] export failed', err);
+			throw err;
+		} finally {
+			clearTimeout(timer);
+			win.destroy();
+			fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+		}
+	}
+
+	//#endregion
 
 	private async settle(cdp: Debugger, ms: number): Promise<void> {
 		await cdp.sendCommand('Runtime.evaluate', {

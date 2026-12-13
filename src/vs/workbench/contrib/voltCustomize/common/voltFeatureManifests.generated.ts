@@ -2145,6 +2145,10 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 					name: 'canvas_read',
 					class: 'safe',
 				},
+				{
+					name: 'canvas_export',
+					class: 'writes',
+				},
 			],
 			voltSurfaces: [
 				{

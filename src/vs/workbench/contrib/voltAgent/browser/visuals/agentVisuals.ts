@@ -735,7 +735,7 @@ export function renderVisualBlock(parent: HTMLElement, block: IVisualBlock, ctx:
 		// The render_chart / render_html call is still streaming in: hold its place.
 		wrap.classList.add('pending');
 		if (block.canvas) {
-			renderCanvasBuilding(body, block.frames ?? []);
+			renderCanvasBuilding(body, block.frames ?? [], block.sheet);
 		} else {
 			renderVisualSkeleton(body, block.kind === 'chart' ? 'chart' : 'html', block.kind === 'chart' ? undefined : frameHeight(block.height), { shape: block.shape, creating: true });
 		}
