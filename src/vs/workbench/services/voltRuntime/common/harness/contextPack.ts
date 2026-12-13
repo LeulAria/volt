@@ -12,6 +12,7 @@ import { STUDIO_CAPABILITIES_TOOL_NAME } from '../studio/studioTools.js';
 import { MEDIA_INSPECT_TOOL_NAME } from '../tools/mediaInspect.js';
 import { VIDEO_EDIT_APPLY_TOOL_NAME, VIDEO_SUGGEST_CUTS_TOOL_NAME } from '../tools/videoEdit.js';
 import { PROGRESS_TOOL_NAME } from '../jobs/agentProgress.js';
+import { UI_ACTIVITY_TOOL_NAME, UI_AWAIT_TOOL_NAME, UI_COMPONENTS_TOOL_NAME, UI_RENDER_TOOL_NAME, UI_UPDATE_TOOL_NAME } from '../ui/agentUiTools.js';
 import { pinnedRulesKey, pinnedRulesNote } from '../audit/pinnedRules.js';
 import { IRunPlan } from '../runPlan.js';
 import { IdeWork, IIntent } from './intent.js';
@@ -277,6 +278,10 @@ export function buildAcpLead(input: IContextPackInput, heard?: Set<string>): str
 	if (input.intent.wantsLongJob || input.intent.wantsStagedWork) {
 		parts.push(`[Volt] ${SHOW_PROGRESS}`);
 	}
+	// Files worth seeing turn up in any work (a generated photo, an exported PDF), so each chat hears this once.
+	if (input.visuals && !smallTalk && input.intent.lane !== 'fast' && input.intent.lane !== 'chat') {
+		note('ui', INTERACTIVE_UI);
+	}
 	if (input.intent.wantsTimer) {
 		parts.push(`[Volt] ${SET_TIMERS}`);
 	}
@@ -337,7 +342,7 @@ export function buildAcpLead(input: IContextPackInput, heard?: Set<string>): str
  * each once ({@link buildAcpLead}'s `heard`). The others depend on the request (its shape, tests,
  * UI work, a long job, git) and go with each request that calls for them.
  */
-export const STANDING_NOTES: readonly string[] = ['visuals', 'indexed', 'ide', 'ide:sandboxed', 'scope'];
+export const STANDING_NOTES: readonly string[] = ['visuals', 'ui', 'indexed', 'ide', 'ide:sandboxed', 'scope'];
 
 /**
  * Benchmarks: given a design image, agents spent most of the run decoding the PNG byte by byte
@@ -458,6 +463,12 @@ export const INDEXED_SEARCH = 'This project is indexed: search code with instant
 /** The Scratch board's tools are registered in contrib/, which services/ cannot import. */
 const SCRATCH_READ_TOOL_NAME = 'scratch_read';
 const SCRATCH_DRAW_TOOL_NAME = 'scratch_draw';
+
+/**
+ * What the ui_* tools are, for a turn whose work has stages, a long job or a decision in it. Facts
+ * only: when to use them is the agent's call.
+ */
+export const INTERACTIVE_UI = `${UI_RENDER_TOOL_NAME} (volt MCP server) shows native Volt components in the reply, so the user sees the work and not only a sentence about it: images you made or edited (\`gallery\`, \`media\`), videos, audio and PDFs (\`media\`), output files (\`file\`), running processes as activity rows with stages, progress and a live log, stats, breakdowns, tables, lists with per-row actions, forms, choices, buttons and approvals. ${UI_ACTIVITY_TOOL_NAME} and ${UI_UPDATE_TOOL_NAME} change them in place by id as the work moves, several at once; what the user clicks, picks or approves comes back through ${UI_AWAIT_TOOL_NAME}, and showing an approval performs nothing. ${UI_COMPONENTS_TOOL_NAME} lists the components and whole recipes.`;
 
 /**
  * Tool descriptions say what the visual tools do; this says when to reach for them unasked. Not
