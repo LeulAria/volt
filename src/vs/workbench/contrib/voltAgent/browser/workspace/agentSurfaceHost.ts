@@ -1281,9 +1281,12 @@ export class AgentSurfaceHost extends Disposable {
 						id => entry.holder?.runMenuAction(id),
 					));
 					// Plugin rows (and buttons the user dragged here) after Volt's: the `rightPanel.launcher` slot.
-					const rows = watermark.querySelector<HTMLElement>(':scope > .volt-agent-tools-open-list');
+					// They get their own container: a slot with no items is hidden (`volt-slot-empty`), and
+					// mounted on Volt's list that hid File, Terminal, Browser and the rest with it.
 					const pluginUi = accessor.getIfExists(IVoltPluginUiService);
-					if (rows && pluginUi) {
+					if (pluginUi) {
+						const rows = append(watermark, $('.volt-agent-tools-open-list.plugins'));
+						list.add(toDisposable(() => rows.remove()));
 						list.add(pluginUi.mountSlot(rows, 'rightPanel.launcher', { buttonClass: 'volt-agent-tools-open-row', look: 'row', vertical: true }));
 					}
 					return list;

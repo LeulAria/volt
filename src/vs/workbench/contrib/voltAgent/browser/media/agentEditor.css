@@ -9702,7 +9702,14 @@ pre.volt-agent-searchable {
 	display: flex;
 	flex-direction: column;
 	align-self: stretch;
-	min-width: 220px;
+	flex: none;
+	/* A narrow panel shrinks the rows (the name ellipsizes) instead of pushing them out of it. */
+	min-width: min(220px, 100%);
+}
+
+/* A short panel drops the bolt, so the rows are not pushed up under the tab row. */
+.monaco-workbench .part.editor.volt-agent-tools-part > .content .editor-group-container.max-height-478px > .editor-group-watermark > .letterpress {
+	display: none;
 }
 
 .volt-agent-tools-open-row {
@@ -9750,6 +9757,10 @@ pre.volt-agent-searchable {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.volt-agent-tools-open-row > .keys {
+	flex: none;
 }
 
 .volt-agent-tools-open-row > .keys .monaco-keybinding-key {
