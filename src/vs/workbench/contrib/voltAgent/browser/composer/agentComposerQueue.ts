@@ -606,8 +606,8 @@ export class AgentComposerQueue extends Disposable {
 		this.queueEl.classList.toggle('picking', picking);
 		// The message being edited is marked in its row and by the composer's Editing chip: the header stays the queue's.
 		append(title, $('span')).textContent = picking
-				? localize('voltAgent.queue.pickedOf', "{0} of {1} Selected", this.pickedIds().length, count)
-				: count === 1 ? localize('voltAgent.queuedOne', "1 Queued Message") : localize('voltAgent.queuedCountN', "{0} Queued", count);
+			? localize('voltAgent.queue.pickedOf', "{0} of {1} Selected", this.pickedIds().length, count)
+			: count === 1 ? localize('voltAgent.queuedOne', "1 Queued Message") : localize('voltAgent.queuedCountN', "{0} Queued", count);
 		this.listeners.add(addDisposableListener(title, 'click', e => {
 			e.preventDefault();
 			e.stopPropagation();

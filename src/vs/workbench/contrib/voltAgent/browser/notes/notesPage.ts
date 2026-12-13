@@ -382,7 +382,7 @@ export class NotesPage extends Disposable {
 
 	private syncBlank(): void {
 		const first = this.doc.firstElementChild;
-		this.doc.classList.toggle('vn-blank', this.doc.children.length === 1 && !!first && !(first.textContent ?? '').replace(/​/g, '').trim() && !first.querySelector('img, figure'));
+		this.doc.classList.toggle('vn-blank', this.doc.children.length === 1 && !!first && !(first.textContent ?? '').replace(/\u200B/g, '').trim() && !first.querySelector('img, figure'));
 	}
 
 	/** A plan note's text goes back to the plan card it was opened from. */

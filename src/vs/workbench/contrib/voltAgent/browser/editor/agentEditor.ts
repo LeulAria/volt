@@ -9482,10 +9482,10 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			: kind === 'save'
 				? localize('voltAgent.queue.saveEdit', "Save queued message")
 				: kind === 'send'
-				? localize('voltAgent.send', "Send")
-				: kind === 'voice'
-					? inCall ? localize('voltAgent.voiceChatLive', "Voice chat in progress") : localize('voltAgent.startVoiceChat', "Start voice chat")
-					: localize('voltAgent.voice', "Voice"));
+					? localize('voltAgent.send', "Send")
+					: kind === 'voice'
+						? inCall ? localize('voltAgent.voiceChatLive', "Voice chat in progress") : localize('voltAgent.startVoiceChat', "Start voice chat")
+						: localize('voltAgent.voice', "Voice"));
 		this.sendButton.setAttribute('aria-label', kind === 'save' ? localize('voltAgent.queue.saveEdit', "Save queued message") : kind === 'voice' ? (inCall ? localize('voltAgent.voiceChatLive', "Voice chat in progress") : localize('voltAgent.startVoiceChat', "Start voice chat")) : kind === 'send' ? localize('voltAgent.send', "Send") : localize('voltAgent.voice', "Voice"));
 		this.sendButton.appendChild(kind === 'save' ? createSaveEditIcon() : kind === 'send' ? createSendIcon() : kind === 'voice' ? createWaveformIcon() : createMicIcon());
 		if (motion) {

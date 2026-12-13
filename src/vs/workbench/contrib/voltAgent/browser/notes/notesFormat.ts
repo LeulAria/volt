@@ -322,7 +322,7 @@ export class NoteFormatter {
 		let lastEnd = 0;
 		for (const part of parts) {
 			const before = part.node.data.slice(part.start, part.end);
-			// Case mapping that changes a text's length (ß to SS) is done piece by piece.
+			// Case mapping that changes a text's length (sharp s to SS) is done piece by piece.
 			const after = cased.length === whole.length ? cased.slice(offset, offset + before.length) : applyTextCase(before, mode);
 			offset += before.length;
 			part.node.replaceData(part.start, before.length, after);
@@ -426,7 +426,7 @@ export class NoteFormatter {
 		const before = this.doc.createRange();
 		before.selectNodeContents(block);
 		before.setEnd(range.startContainer, range.startOffset);
-		const typed = before.toString().replace(/ /g, ' ');
+		const typed = before.toString().replace(/\u00A0/g, ' ');
 		const match = /^(#{1,3}|[-*]|1\.|\[\s?\]|\[x\]|>) $/i.exec(typed);
 		if (!match || (block.tagName === 'LI' && !/^\[/.test(match[1]))) {
 			return false;

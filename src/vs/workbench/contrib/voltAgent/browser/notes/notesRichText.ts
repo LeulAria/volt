@@ -139,7 +139,7 @@ export function serializeNoteDom(page: HTMLElement): string {
 
 /** Nothing but empty lines. */
 export function isBlankNoteHtml(html: string): boolean {
-	return !/<(figure|hr|img|table)\b/i.test(html) && !html.replace(/<[^>]*>/g, '').replace(/&nbsp;|​/g, '').trim();
+	return !/<(figure|hr|img|table)\b/i.test(html) && !html.replace(/<[^>]*>/g, '').replace(/&nbsp;|\u200B/g, '').trim();
 }
 
 export function escapeNoteText(text: string): string {

@@ -476,8 +476,8 @@ export function mentionIconClasses(
 											: mention.kind === 'device' ? Codicon.deviceMobile
 												: mention.kind === 'machine' ? Codicon.server
 													: mention.kind === 'agent' ? Codicon.hubot
-																: mention.kind === 'pullRequest' ? Codicon.gitPullRequest
-														: Codicon.globe;
+														: mention.kind === 'pullRequest' ? Codicon.gitPullRequest
+															: Codicon.globe;
 	return ['codicon', `codicon-${icon.id}`];
 }
 

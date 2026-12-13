@@ -217,7 +217,7 @@ export function applyTextCase(text: string, mode: NoteTextCase): string {
 		case 'lower':
 			return text.toLocaleLowerCase();
 		case 'title':
-			return text.toLocaleLowerCase().replace(/(^|[\s\-/([{"'“‘])(\p{L})/gu, (_all, lead: string, letter: string) => lead + letter.toLocaleUpperCase());
+			return text.toLocaleLowerCase().replace(/(^|[\s\-/([{"'\u201C\u2018])(\p{L})/gu, (_all, lead: string, letter: string) => lead + letter.toLocaleUpperCase());
 		case 'sentence':
 			return text.toLocaleLowerCase().replace(/(^\s*|[.!?]\s+)(\p{L})/gu, (_all, lead: string, letter: string) => lead + letter.toLocaleUpperCase());
 	}
