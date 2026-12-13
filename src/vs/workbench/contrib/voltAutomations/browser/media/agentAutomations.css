@@ -322,12 +322,17 @@
 .volt-auto-page {
 	max-width: 880px;
 	margin: 0 auto;
-	padding: 44px 48px 96px;
+	padding: 48px 48px 96px;
 	box-sizing: border-box;
 }
 
 .volt-auto-page.detail {
 	padding-top: 76px;
+}
+
+/* The list's title sits where Fleet's does: its host already leaves 38px above the page. */
+.volt-auto-page.list {
+	padding-top: 10px;
 }
 
 /* A calendar needs the room: the page widens while one is on. */
@@ -342,11 +347,13 @@
 	gap: 24px;
 }
 
+/* The page's name, as Fleet writes its own (.volt-fleet-title): the same size, weight and top edge. */
 .volt-auto-title {
-	margin: 0 0 9px;
-	font-size: 16px;
-	font-weight: 400;
-	line-height: 22px;
+	margin: 0 0 2px;
+	font-size: 18px;
+	font-weight: 600;
+	line-height: 37px;
+	color: var(--volt-auto-fg);
 }
 
 .volt-auto-subtitle {
