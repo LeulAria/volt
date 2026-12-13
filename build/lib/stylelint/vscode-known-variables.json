@@ -1231,6 +1231,7 @@
 		"--volt-auto-blue",
 		"--stroke",
 		"--swatch",
+		"--vn-arrive-delay",
 		"--vn-ink",
 		"--vn-placeholder",
 		"--sx-accent",

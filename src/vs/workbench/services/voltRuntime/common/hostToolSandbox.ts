@@ -126,6 +126,9 @@ export const HOST_TOOL_SANDBOX_CLASSES: Readonly<Record<string, HostToolSandboxC
 	screens_capture: 'reads',
 	scratch_draw: 'safe',
 	scratch_read: 'safe',
+	// The user's notes in their profile, never a path.
+	note_write: 'safe',
+	note_read: 'safe',
 	// Temp folders Volt serves over loopback.
 	playground_create: 'safe',
 	playground_update: 'safe',

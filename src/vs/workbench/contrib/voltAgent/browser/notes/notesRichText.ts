@@ -29,6 +29,10 @@ export const NOTE_SPAN_ATTRIBUTES: Readonly<Record<string, readonly string[]>> =
 };
 
 const ALIGNABLE = new Set(['P', 'H1', 'H2', 'H3', 'LI', 'BLOCKQUOTE']);
+/** The blocks an agent's section can start with. */
+const SECTION_STARTS = new Set(['P', 'H1', 'H2', 'H3', 'UL', 'OL', 'BLOCKQUOTE', 'PRE', 'TABLE', 'HR', 'FIGURE']);
+/** A section an agent outlined: `s1`, `s2`, ... */
+export const NOTE_SECTION_ID = /^s\d{1,4}$/;
 const ID = /^[A-Za-z0-9._-]{1,120}$/;
 
 const NOTE_CONFIG: DomSanitizerConfig = {
@@ -44,6 +48,9 @@ const NOTE_CONFIG: DomSanitizerConfig = {
 				shouldKeep: (el: Element, data: { readonly attrValue: string }) => el.tagName === 'SPAN' && values.includes(data.attrValue),
 			})),
 			{ attributeName: 'data-align', shouldKeep: (el, data) => ALIGNABLE.has(el.tagName) && (NOTE_ALIGNS as readonly string[]).includes(data.attrValue) },
+			// An agent's document: a section still to be written (its hint in grey brackets), and where a written one starts.
+			{ attributeName: 'data-pending', shouldKeep: (el, data) => el.tagName === 'P' && NOTE_SECTION_ID.test(data.attrValue) },
+			{ attributeName: 'data-section', shouldKeep: (el, data) => SECTION_STARTS.has(el.tagName) && NOTE_SECTION_ID.test(data.attrValue) },
 			{ attributeName: 'data-asset', shouldKeep: (el, data) => el.tagName === 'FIGURE' && ID.test(data.attrValue) },
 			{ attributeName: 'data-mime', shouldKeep: (el, data) => el.tagName === 'FIGURE' && /^image\/[a-z0-9.+-]{1,40}$/.test(data.attrValue) },
 			{ attributeName: 'data-board', shouldKeep: (el, data) => el.tagName === 'FIGURE' && ID.test(data.attrValue) },
@@ -117,6 +124,18 @@ export function serializeNoteDom(page: HTMLElement): string {
 	for (const figure of Array.from(root.querySelectorAll('p figure, h1 figure, h2 figure, h3 figure'))) {
 		const block = figure.closest('p, h1, h2, h3');
 		block?.parentNode?.insertBefore(figure, block.nextSibling);
+	}
+	// Splitting a line (Enter) copies its attributes: a section starts once, at its first block.
+	const seen = new Set<string>();
+	for (const el of Array.from(root.querySelectorAll('[data-pending], [data-section]'))) {
+		const name = el.hasAttribute('data-pending') ? 'data-pending' : 'data-section';
+		const id = el.getAttribute(name) ?? '';
+		if (el.parentElement !== root || seen.has(id)) {
+			el.removeAttribute('data-pending');
+			el.removeAttribute('data-section');
+		} else {
+			seen.add(id);
+		}
 	}
 	const doc = root.ownerDocument;
 	let run: HTMLElement | undefined;

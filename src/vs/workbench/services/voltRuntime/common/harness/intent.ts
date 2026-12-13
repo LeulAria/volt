@@ -44,6 +44,8 @@ export interface IIntent {
 	readonly wantsDocument?: boolean;
 	/** A sketch, diagram, brainstorm or notes on the whiteboard ("sketch out the architecture", "mind map"): scratch_draw. */
 	readonly wantsScratch?: boolean;
+	/** A document to read and keep that is not a project file ("write me a product spec", "draft a proposal"): note_write. */
+	readonly wantsNote?: boolean;
 	/** A native mobile app on the iOS Simulator or Android Emulator ("run the ios app", "on the simulator"): device_* tools. */
 	readonly wantsDevice?: boolean;
 	/** How they asked to be answered - form, completeness, lookup. Every lane reads this. */
@@ -186,6 +188,12 @@ const DOCUMENT_INTENT = /\b(?:make|create|design|generate|build|draft|produce|tu
  */
 const SCRATCH_INTENT = /\b(?:white ?boards?|scratch ?boards?|on(?:to)? (?:my|our) board|sketch (?:out|up)\b|sketch(?: (?:me|us))?(?: (?:a|an|the|our|my))?(?: quick| rough| simple)? (?:diagram|flow ?chart|flow|architecture|plan|system design|map|overview)s?|mind ?maps?|sticky notes?|post-?it notes?|brainstorm(?:ing)?\b[^.?!]{0,40}\b(?:board|visually|sticky|notes|map|diagram))\b/i;
 /**
+ * A document for the user to read and keep ("write me a product spec", "draft a proposal for the
+ * client", "put it in a note"). Not a file of the project: "the spec file", "spec.ts", "a spec test"
+ * and "write a script" (code) are left alone.
+ */
+const NOTE_INTENT = /\b(?:write|draft|prepare|compose|put together|create|make|give me|need)\b[^.?!\n]{0,60}?\b(?:(?:product|tech(?:nical)?|design|feature|script|project|business|marketing|research)\s+)?(?:specs?|specification|prd|proposal|(?:product |creative |project )brief|one[- ]pager|memo|essay|article|blog post|white ?paper|business plan|pitch|cover letter|speech|(?:video|talk|podcast|youtube|demo|sales|call) script|script for (?:a|the|my|our) (?:video|talk|podcast|demo|call|presentation)|case study|press release|newsletter|design doc|rfc|report|write-?up)\b(?![./_-]\w|\s+(?:files?|tests?|suites?|helpers?)\b)|\b(?:in|into|to|as) (?:a|my|the|our) notes?\b|\bnotes? (?:page|doc|document)\b/i;
+/**
  * A native mobile app on a simulator or emulator. Bare "simulator", "emulator" and "device" are
  * ordinary code words (a physics simulator, a terminal emulator, a device driver), so each needs
  * mobile or app context.
@@ -286,6 +294,8 @@ export function classifyIntent(text: string, mode: VoltMode, context: IIntentCon
 	if (wantsCanvas) { signals.push('canvas'); }
 	const wantsScratch = surfaceSkills.has('scratch') || SCRATCH_INTENT.test(raw);
 	if (wantsScratch) { signals.push('scratch'); }
+	const wantsNote = NOTE_INTENT.test(raw);
+	if (wantsNote) { signals.push('note'); }
 	const wantsDevice = surfaceSkills.has('device') || DEVICE_INTENT.test(raw);
 	if (wantsDevice) { signals.push('device'); }
 
@@ -337,7 +347,7 @@ export function classifyIntent(text: string, mode: VoltMode, context: IIntentCon
 
 	// "5 sidebar alternatives" has no coding verb, but it is work on the project shown as a gallery,
 	// not a question to answer in prose. The same holds for a board, a device or a picked /browser.
-	if (lane === 'chat' && (wantsMockups || wantsScreens || wantsCanvas || wantsScratch || wantsDevice || browserSkill) && hasWorkspace && mode !== 'ask' && !slashChat) {
+	if (lane === 'chat' && (wantsMockups || wantsScreens || wantsCanvas || wantsScratch || wantsNote || wantsDevice || browserSkill) && hasWorkspace && mode !== 'ask' && !slashChat) {
 		lane = 'agent';
 		signals.push('gallery');
 	}
@@ -378,6 +388,7 @@ export function classifyIntent(text: string, mode: VoltMode, context: IIntentCon
 		...(wantsCanvas ? { wantsCanvas } : {}),
 		...(wantsDocument ? { wantsDocument } : {}),
 		...(wantsScratch ? { wantsScratch } : {}),
+		...(wantsNote ? { wantsNote } : {}),
 		...(wantsDevice ? { wantsDevice } : {}),
 		...(wantsServices ? { wantsServices } : {}),
 		...(wantsLongJob ? { wantsLongJob } : {}),

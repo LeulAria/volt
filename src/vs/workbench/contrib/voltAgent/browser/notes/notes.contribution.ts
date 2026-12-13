@@ -4,17 +4,21 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { mainWindow } from '../../../../../base/browser/window.js';
+import { Disposable } from '../../../../../base/common/lifecycle.js';
 import { localize, localize2 } from '../../../../../nls.js';
 import { Action2, registerAction2 } from '../../../../../platform/actions/common/actions.js';
 import { SyncDescriptor } from '../../../../../platform/instantiation/common/descriptors.js';
 import { IInstantiationService, ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
 import { Registry } from '../../../../../platform/registry/common/platform.js';
 import { EditorPaneDescriptor, IEditorPaneRegistry } from '../../../../browser/editor.js';
+import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../../common/contributions.js';
 import { EditorExtensions, IEditorFactoryRegistry } from '../../../../common/editor.js';
 import { IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
+import { IVoltHostToolService } from '../../../../services/voltRuntime/common/hostTools.js';
 import { markdownToRichHtml } from '../scratchBoard/scratchRichText.js';
 import { openInAgentTools } from '../workspace/agentSurfaceHost.js';
+import { NotesToolProvider } from './notesAgentTools.js';
 import { NotesEditor } from './notesEditor.js';
 import { NEW_NOTE_COMMAND_ID, NOTES_EDITOR_ID, NotesEditorInput, NotesEditorInputSerializer, OPEN_NOTES_COMMAND_ID, OPEN_NOTES_IN_TOOLS_COMMAND_ID, OPEN_PLAN_IN_NOTES_COMMAND_ID } from './notesInput.js';
 import { IVoltNotesService } from './notesService.js';
@@ -118,3 +122,20 @@ registerAction2(class OpenPlanInNotesAction extends Action2 {
 		return !!await instantiationService.invokeFunction(openNotesInTools, sessionId, noteId);
 	}
 });
+
+/** Puts note_write and note_read on Volt's MCP server, so agents write documents in a note beside the chat. */
+class NotesToolsContribution extends Disposable implements IWorkbenchContribution {
+
+	static readonly ID = 'workbench.contrib.voltNotesTools';
+
+	constructor(
+		@IVoltHostToolService hostTools: IVoltHostToolService,
+		@IInstantiationService instantiationService: IInstantiationService,
+	) {
+		super();
+		this._register(hostTools.registerToolProvider(this._register(instantiationService.createInstance(NotesToolProvider))));
+	}
+}
+
+// Before any agent connects, like the visual tools.
+registerWorkbenchContribution2(NotesToolsContribution.ID, NotesToolsContribution, WorkbenchPhase.BlockRestore);

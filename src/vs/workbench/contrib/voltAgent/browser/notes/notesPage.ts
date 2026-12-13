@@ -20,6 +20,7 @@ import { ILogService } from '../../../../../platform/log/common/log.js';
 import { INotificationService, Severity } from '../../../../../platform/notification/common/notification.js';
 import { IQuickInputService } from '../../../../../platform/quickinput/common/quickInput.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
+import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { INoteMeta, NoteFont, noteHtmlToMarkdown, NoteTextCase } from '../../common/notes/notesModel.js';
 import { looksLikeMarkdown } from '../../common/scratchBoard/scratchHtml.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
@@ -31,12 +32,13 @@ import { registerScratchFonts } from '../scratchBoard/scratchExport.js';
 import { scratchIcon } from '../scratchBoard/scratchIcons.js';
 import { liftNestedBlocks, markdownToRichHtml, pastedHtmlToRich } from '../scratchBoard/scratchRichText.js';
 import { IVoltMenuItem, showVoltMenu } from '../ui/menu/voltMenu.js';
+import { NoteAgentWriter } from './notesAgentWriter.js';
 import { addNoteToChat, chatBesideNote, INoteChatPayload, openNoteInNewChat, sendNoteToNewChat } from './notesChat.js';
 import { NoteDrawingOverlay, NoteDrawings } from './notesDrawing.js';
 import { INoteFormatState, NoteBlockStyle, NoteFormatter, NoteList, NoteMark } from './notesFormat.js';
 import { APPLY_PLAN_NOTE_COMMAND_ID, OPEN_NOTES_COMMAND_ID } from './notesInput.js';
 import { drawingFigureHtml, imageFigureHtml, NOTE_COLORS, NoteAlign, NoteColor, NoteSize, serializeNoteDom, setNoteHtml, trustedNoteHtml } from './notesRichText.js';
-import { IVoltNotesService } from './notesService.js';
+import { INoteAgentEdit, IVoltNotesService } from './notesService.js';
 import { noteDisplayTitle, NotesSidebar } from './notesSidebar.js';
 
 const SIDEBAR_KEY = 'volt.notes.sidebar';
@@ -45,6 +47,8 @@ const SIDEBAR_WIDTH = 248;
 const SIDEBAR_AUTO_MIN_WIDTH = 620;
 const SAVE_DELAY_MS = 200;
 const PLAN_SYNC_DELAY_MS = 700;
+/** After a write, the agent counts as still writing for this long even when its chat's state is unknown. */
+const AGENT_LINGER_MS = 20_000;
 const MIN_IMAGE_WIDTH = 80;
 const IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/svg+xml', 'image/avif']);
 const IMAGE_EXTENSION_MIMES: Readonly<Record<string, string>> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', avif: 'image/avif' };
@@ -109,6 +113,8 @@ export class NotesPage extends Disposable {
 	private readonly selectionAddToChat: HTMLElement;
 	private readonly formatter: NoteFormatter;
 	private readonly drawings: NoteDrawings;
+	private readonly agentWriter: NoteAgentWriter;
+	private readonly agentPresenceScheduler: RunOnceScheduler;
 	private readonly refs: IToolbarRefs;
 	private readonly saveScheduler: RunOnceScheduler;
 	private readonly planScheduler: RunOnceScheduler;
@@ -143,6 +149,7 @@ export class NotesPage extends Disposable {
 		@IClipboardService private readonly clipboardService: IClipboardService,
 		@IStorageService private readonly storageService: IStorageService,
 		@ILogService private readonly logService: ILogService,
+		@IAgentHistoryService private readonly history: IAgentHistoryService,
 	) {
 		super();
 		const stored = storageService.get(SIDEBAR_KEY, StorageScope.PROFILE);
@@ -172,6 +179,8 @@ export class NotesPage extends Disposable {
 		this.selectionBar.setAttribute('role', 'toolbar');
 
 		this.formatter = new NoteFormatter(this.doc);
+		this.agentWriter = this._register(new NoteAgentWriter(this.scroller, this.doc));
+		this.agentPresenceScheduler = this._register(new RunOnceScheduler(() => this.syncAgentPresence(), AGENT_LINGER_MS + 500));
 		this.drawings = this._register(instantiationService.createInstance(NoteDrawings));
 		this.refs = this.buildToolbar(toolbar);
 		this.selectionAddToChat = this.buildSelectionBar();
@@ -184,6 +193,19 @@ export class NotesPage extends Disposable {
 		this._register(this.notes.onDidChangeNoteOnDisk(id => {
 			if (id === this.noteId && !this.dirty) {
 				void this.reloadFromDisk();
+			}
+		}));
+		this._register(this.notes.onWillAgentEdit(id => {
+			if (id === this.noteId) {
+				// What the user typed goes in first, so the agent writes on top of it.
+				this.agentWriter.finish();
+				this.saveNow();
+			}
+		}));
+		this._register(this.notes.onDidAgentEdit(e => void this.onAgentEdit(e)));
+		this._register(this.history.onDidChange(() => {
+			if (this.noteId && this.notes.agentActivity(this.noteId)) {
+				this.syncAgentPresence();
 			}
 		}));
 		try {
@@ -282,11 +304,14 @@ export class NotesPage extends Disposable {
 			this.sidebar.syncSelection();
 			this.refreshChrome();
 			this.refreshToolbar();
+			this.syncAgentPresence();
 		});
 		return this.opening;
 	}
 
 	private render(html: string): void {
+		this.agentWriter.finish();
+		this.agentWriter.stopWaiting();
 		setNoteHtml(this.doc, html);
 		if (!this.doc.firstChild) {
 			// A new note starts on its title line.
@@ -308,6 +333,58 @@ export class NotesPage extends Disposable {
 		this.lastSaved = html;
 		this.render(html);
 		this.scroller.scrollTop = top;
+	}
+
+	// ---- An agent writing ------------------------------------------------------------------
+
+	/** The page's HTML with every word in it: a section still being typed out is completed first. */
+	private currentHtml(): string {
+		this.agentWriter.finish();
+		return serializeNoteDom(this.doc);
+	}
+
+	/** An agent changed the note on the page: the change is drawn as it is written. */
+	private async onAgentEdit(e: INoteAgentEdit): Promise<void> {
+		if (e.noteId !== this.noteId) {
+			return;
+		}
+		const html = await this.notes.readNote(e.noteId);
+		if (html === undefined || e.noteId !== this.noteId || this._store.isDisposed) {
+			return;
+		}
+		if (html !== this.lastSaved || this.dirty) {
+			const top = this.scroller.scrollTop;
+			this.lastSaved = html;
+			this.dirty = false;
+			this.saveScheduler.cancel();
+			this.render(html);
+			this.scroller.scrollTop = top;
+		}
+		if (e.sectionId && this.visible) {
+			this.agentWriter.play(e.sectionId, e.author, () => this.syncAgentPresence());
+			return;
+		}
+		if (!e.sectionId) {
+			this.agentWriter.revealOutline();
+		}
+		this.syncAgentPresence();
+	}
+
+	/** While the agent's chat is still working, its caret waits on the next section to write. */
+	private syncAgentPresence(): void {
+		if (this.agentWriter.playing) {
+			return;
+		}
+		const activity = this.noteId && this.visible ? this.notes.agentActivity(this.noteId) : undefined;
+		const fresh = !!activity && Date.now() - activity.at < AGENT_LINGER_MS;
+		const running = !!activity?.sessionId && this.history.get(activity.sessionId)?.status === 'running';
+		const writing = !!activity && (fresh || running);
+		this.agentWriter.wait(writing ? activity.author : undefined);
+		if (writing) {
+			this.agentPresenceScheduler.schedule();
+		} else {
+			this.agentPresenceScheduler.cancel();
+		}
 	}
 
 	private onIndexChanged(): void {
@@ -357,6 +434,7 @@ export class NotesPage extends Disposable {
 	// ---- Saving ----------------------------------------------------------------------------
 
 	private markEdited(): void {
+		this.agentWriter.finish();
 		this.dirty = true;
 		this.saveScheduler.schedule();
 		this.syncBlank();
@@ -369,7 +447,7 @@ export class NotesPage extends Disposable {
 			return;
 		}
 		this.dirty = false;
-		const html = serializeNoteDom(this.doc);
+		const html = this.currentHtml();
 		if (html === this.lastSaved) {
 			return;
 		}
@@ -392,7 +470,7 @@ export class NotesPage extends Disposable {
 			return;
 		}
 		this.planScheduler.cancel();
-		const markdown = noteHtmlToMarkdown(serializeNoteDom(this.doc));
+		const markdown = noteHtmlToMarkdown(this.currentHtml());
 		void this.commandService.executeCommand(APPLY_PLAN_NOTE_COMMAND_ID, meta.plan.sessionId, meta.plan.blockId, markdown, approve).then(applied => {
 			if (approve && applied === false) {
 				this.notificationService.warn(localize('voltNotes.planGone', "The chat this plan came from is no longer open. Use Send to start a new chat with it."));
@@ -690,7 +768,7 @@ export class NotesPage extends Disposable {
 		], action => {
 			switch (action) {
 				case 'copy':
-					void this.clipboardService.writeText(noteHtmlToMarkdown(serializeNoteDom(this.doc)));
+					void this.clipboardService.writeText(noteHtmlToMarkdown(this.currentHtml()));
 					return;
 				case 'export':
 					void this.exportMarkdown();
@@ -717,7 +795,7 @@ export class NotesPage extends Disposable {
 			return;
 		}
 		try {
-			await this.fileService.writeFile(target, VSBuffer.fromString(`${noteHtmlToMarkdown(serializeNoteDom(this.doc))}\n`));
+			await this.fileService.writeFile(target, VSBuffer.fromString(`${noteHtmlToMarkdown(this.currentHtml())}\n`));
 		} catch (err) {
 			this.notificationService.error(localize('voltNotes.exportFailed', "Could not export the note: {0}", err instanceof Error ? err.message : String(err)));
 		}
@@ -1014,6 +1092,13 @@ export class NotesPage extends Disposable {
 			if (item && !(item.textContent ?? '').trim()) {
 				item.setAttribute('data-checked', 'false');
 			}
+		}
+		// Typing in a placeholder makes the line the user's: the agent no longer writes over it.
+		const at = this.formatter.range()?.startContainer;
+		const placeholder = (at?.nodeType === Node.ELEMENT_NODE ? at as Element : at?.parentElement)?.closest('[data-pending]');
+		if (placeholder) {
+			placeholder.removeAttribute('data-pending');
+			this.syncAgentPresence();
 		}
 		this.afterEdit();
 	}
@@ -1472,18 +1557,21 @@ export class NotesPage extends Disposable {
 		if (this.selectionBar.classList.contains('visible')) {
 			this.scheduleSelectionBar();
 		}
+		this.agentWriter.relayout();
 	}
 
 	setVisible(visible: boolean): void {
 		this.visible = visible;
 		if (!visible) {
+			this.agentWriter.finish();
+			this.agentWriter.stopWaiting();
 			this.saveNow();
 			this.selectionBar.classList.remove('visible');
 		} else {
 			this.sidebar.refresh();
 			this.refreshChrome();
 			// The note may have been edited in another Notes tab while this one was hidden.
-			void this.reloadFromDisk();
+			void this.reloadFromDisk().then(() => this.syncAgentPresence());
 		}
 	}
 

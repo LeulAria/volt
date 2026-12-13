@@ -33,6 +33,8 @@ export interface INoteMeta {
 	/** The page's typeface; sans when unset. */
 	readonly font?: NoteFont;
 	readonly plan?: INotePlanLink;
+	/** The chat whose agent wrote it (note_write): that chat's later writes go to this note. */
+	readonly sessionId?: string;
 	/** When it was moved to the trash; kept as a tombstone so other windows drop it too. */
 	readonly deleted?: number;
 }
@@ -87,6 +89,7 @@ function parseMeta(value: unknown): INoteMeta | undefined {
 		...(value.pinned === true ? { pinned: true } : {}),
 		...(font && font !== 'sans' ? { font } : {}),
 		...(plan ? { plan } : {}),
+		...(typeof value.sessionId === 'string' && value.sessionId ? { sessionId: value.sessionId.slice(0, 200) } : {}),
 		...(typeof value.deleted === 'number' && isFinite(value.deleted) ? { deleted: value.deleted } : {}),
 	};
 }

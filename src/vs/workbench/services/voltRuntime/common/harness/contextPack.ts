@@ -493,6 +493,13 @@ export const DOCUMENT_REPLIES = `To make a document, deck or graphic (a PDF, pro
 
 export const SCRATCH_REPLIES = `For a sketch, a diagram, a plan or brainstormed points, call ${SCRATCH_DRAW_TOOL_NAME} from the volt MCP server to draw on the user's Scratch board (a Mermaid flowchart for diagrams, a hand-lettered \`page\` for comparisons and takeaways, your own \`elements\` for anything you can draw better yourself, sticky notes for points, markdown cards for longer text; ${SCRATCH_READ_TOOL_NAME} first to build on what is there; \`replace\` with a frameId to redraw a frame) instead of a diagram in the reply: the user moves and edits it, so answer in a line or two.`;
 
+/** The Notes tools are registered in contrib/, which services/ cannot import. */
+const NOTE_WRITE_TOOL_NAME = 'note_write';
+const NOTE_READ_TOOL_NAME = 'note_read';
+
+/** A document asked for in the chat: written in a note beside it, where the user watches it take shape. */
+export const NOTE_REPLIES = `For a document the user will read and keep that is not a file of the project (a spec, PRD, proposal, brief, report, essay, a script for a talk or video, a letter), write it in a note beside the chat with ${NOTE_WRITE_TOOL_NAME} from the volt MCP server instead of in your reply (if your client lists the volt tools as deferred, load it by name first): call it once with \`title\` and \`outline\` (one line per section) so the user sees the plan, then once per section with \`section\` and \`markdown\`, researching each section before you write it; the user watches each section being written. ${NOTE_READ_TOOL_NAME} first when you revise a note the user may have edited. Then reply in a line or two; never repeat the document in the reply. A README, docs or any file that belongs in the repo is still a file.`;
+
 /** Agents otherwise screenshot the simulator and tap guessed coordinates, one call per tap. */
 export const DEVICE_REPLIES = 'For a native mobile app, use the iOS Simulator or Android Emulator through the volt MCP device tools, so it shows inside Volt beside the chat: device_list, and when none is running and the user has not named one, ask which device to start with ask_question (the simulators and emulators from device_list, plus Volt\'s browser when the app also runs on the web) before device_boot, device_launch_app, then device_snapshot to read the screen\'s accessibility tree and device_act to tap, type, scroll and verify by visible text in one call, instead of guessing coordinates or looping on device_screenshot and device_tap. One device_screenshot at the end shows the user the result.';
 
@@ -512,6 +519,7 @@ function galleryHints(input: IContextPackInput): string[] {
 	return [
 		...(surfaces ? [SURFACES] : []),
 		...(intent.wantsScratch ? [SCRATCH_REPLIES] : []),
+		...(intent.wantsNote ? [NOTE_REPLIES] : []),
 		...(intent.wantsCanvas ? [intent.wantsDocument ? DOCUMENT_REPLIES : CANVAS_REPLIES] : []),
 		...(intent.wantsDevice ? [DEVICE_REPLIES] : []),
 		...(intent.wantsMockups ? [MOCKUP_REPLIES] : []),

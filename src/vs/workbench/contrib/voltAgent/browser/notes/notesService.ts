@@ -25,7 +25,23 @@ export interface INoteCreateOptions {
 	readonly html?: string;
 	readonly plan?: INotePlanLink;
 	readonly font?: NoteFont;
+	/** The chat whose agent is writing it. */
+	readonly sessionId?: string;
 }
+
+/** An agent changed a note (note_write): the page showing it draws the change as it is written. */
+export interface INoteAgentEdit {
+	readonly noteId: string;
+	/** The section written; unset when only the outline was laid down. */
+	readonly sectionId?: string;
+	/** Who writes, for the cursor's label ("Claude"). */
+	readonly author: string;
+	readonly sessionId?: string;
+	readonly at: number;
+}
+
+/** How long after its last write an agent still counts as writing a note (while its chat runs). */
+export const NOTE_AGENT_ACTIVE_MS = 240_000;
 
 /**
  * The user's notes: `User/voltNotes/` holds `index.json`, one `notes/<id>.json` per note, pasted
@@ -39,7 +55,19 @@ export interface IVoltNotesService {
 	readonly onDidChangeIndex: Event<void>;
 	/** Another window saved this note. */
 	readonly onDidChangeNoteOnDisk: Event<string>;
+	/** An agent is about to change this note: a page showing it hands over what the user typed. */
+	readonly onWillAgentEdit: Event<string>;
+	readonly onDidAgentEdit: Event<INoteAgentEdit>;
 	getNote(id: string): INoteMeta | undefined;
+	/** The note an agent's chat last wrote in. */
+	findSessionNote(sessionId: string): INoteMeta | undefined;
+	/**
+	 * An agent's change: `edit` gets the note's HTML as it is now (what the user typed included) and
+	 * returns the new one, with the section it wrote. Resolves false when the note cannot be read.
+	 */
+	agentEdit(id: string, edit: (html: string) => { readonly html: string; readonly sectionId?: string }, info: { readonly author: string; readonly sessionId?: string }): Promise<boolean>;
+	/** The agent's latest write in this note, if it was moments ago. */
+	agentActivity(id: string): INoteAgentEdit | undefined;
 	createNote(options?: INoteCreateOptions): Promise<string>;
 	/** The note's HTML: what was last given to `saveNote`, else what is on disk. Undefined when it cannot be read. */
 	readNote(id: string): Promise<string | undefined>;
@@ -104,12 +132,17 @@ class VoltNotesService extends Disposable implements IVoltNotesService {
 	private readonly saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
 	private readonly writes = new Map<string, Promise<void>>();
 	private readonly assetUrls = new Map<string, Promise<string | undefined>>();
+	private readonly agentEdits = new Map<string, INoteAgentEdit>();
 	readonly whenReady: Promise<void>;
 
 	private readonly _onDidChangeIndex = this._register(new Emitter<void>());
 	readonly onDidChangeIndex = this._onDidChangeIndex.event;
 	private readonly _onDidChangeNoteOnDisk = this._register(new Emitter<string>());
 	readonly onDidChangeNoteOnDisk = this._onDidChangeNoteOnDisk.event;
+	private readonly _onWillAgentEdit = this._register(new Emitter<string>());
+	readonly onWillAgentEdit = this._onWillAgentEdit.event;
+	private readonly _onDidAgentEdit = this._register(new Emitter<INoteAgentEdit>());
+	readonly onDidAgentEdit = this._onDidAgentEdit.event;
 
 	constructor(
 		@IFileService private readonly fileService: IFileService,
@@ -173,6 +206,37 @@ class VoltNotesService extends Disposable implements IVoltNotesService {
 
 	findPlanNote(sessionId: string, blockId: string): INoteMeta | undefined {
 		return this._index.notes.find(meta => !meta.deleted && meta.plan?.sessionId === sessionId && meta.plan.blockId === blockId);
+	}
+
+	findSessionNote(sessionId: string): INoteMeta | undefined {
+		return this._index.notes.filter(meta => !meta.deleted && meta.sessionId === sessionId).sort((a, b) => b.edited - a.edited)[0];
+	}
+
+	agentActivity(id: string): INoteAgentEdit | undefined {
+		const last = this.agentEdits.get(id);
+		return last && Date.now() - last.at < NOTE_AGENT_ACTIVE_MS ? last : undefined;
+	}
+
+	async agentEdit(id: string, edit: (html: string) => { readonly html: string; readonly sectionId?: string }, info: { readonly author: string; readonly sessionId?: string }): Promise<boolean> {
+		await this.whenReady;
+		if (!this.getNote(id)) {
+			return false;
+		}
+		this._onWillAgentEdit.fire(id);
+		const html = await this.readNote(id);
+		if (html === undefined) {
+			return false;
+		}
+		const next = edit(html);
+		this.saveNote(id, next.html);
+		if (info.sessionId && this.getNote(id)?.sessionId !== info.sessionId) {
+			const sessionId = info.sessionId;
+			this.updateMeta(id, meta => ({ ...meta, sessionId }));
+		}
+		const event: INoteAgentEdit = { noteId: id, author: info.author, at: Date.now(), ...(info.sessionId ? { sessionId: info.sessionId } : {}), ...(next.sectionId ? { sectionId: next.sectionId } : {}) };
+		this.agentEdits.set(id, event);
+		this._onDidAgentEdit.fire(event);
+		return true;
 	}
 
 	private setIndex(next: INotesIndex): void {
@@ -259,6 +323,7 @@ class VoltNotesService extends Disposable implements IVoltNotesService {
 			id, title, excerpt, created: now, edited: now,
 			...(options.font && options.font !== 'sans' ? { font: options.font } : {}),
 			...(options.plan ? { plan: options.plan } : {}),
+			...(options.sessionId ? { sessionId: options.sessionId } : {}),
 		};
 		this.known.set(id, html);
 		this.setIndex({ ...this._index, notes: [...this._index.notes, meta] });

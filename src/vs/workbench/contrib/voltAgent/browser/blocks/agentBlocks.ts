@@ -80,8 +80,8 @@ export interface IChartBlock extends IAgentBaseBlock {
  */
 export interface IVisualBlock extends IAgentBaseBlock {
 	readonly type: 'visual';
-	/** `canvas`: a design canvas update, drawn as a card that opens the canvas. `scratch`: a Scratch drawing's picture. `proof`: an attach_proof card. `ui`: a ui_render surface of native components. */
-	kind: 'chart' | 'html' | 'canvas' | 'scratch' | 'proof' | 'ui';
+	/** `canvas`: a design canvas update, drawn as a card that opens the canvas. `scratch`: a Scratch drawing's picture. `proof`: an attach_proof card. `ui`: a ui_render surface of native components. `note`: a note the agent writes in. */
+	kind: 'chart' | 'html' | 'canvas' | 'scratch' | 'proof' | 'ui' | 'note';
 	title: string;
 	/** The stored spec (`volt-attachment:<hash>.json`) or page (`.html`). */
 	ref: string;
@@ -105,6 +105,8 @@ export interface IVisualBlock extends IAgentBaseBlock {
 	board?: string;
 	frame?: string;
 	size?: readonly [number, number];
+	/** A note the agent writes in (note_write): its id, for Open. */
+	note?: string;
 }
 
 export interface IMermaidBlock extends IAgentBaseBlock {

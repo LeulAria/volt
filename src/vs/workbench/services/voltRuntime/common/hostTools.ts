@@ -152,8 +152,9 @@ export interface IVoltVisualRef {
 	 * `scratch`: a picture of a Scratch board drawing, with Open to see it on the board.
 	 * `proof`: a proof card from attach_proof (screenshot or clip, console errors); `ref` is its stored document (audit/proofClip.ts).
 	 * `ui`: a surface of native components from ui_render; `ref` is `volt-ui:<surface id>` and its state lives in the window (ui/agentUiState.ts).
+	 * `note`: a document the agent writes in a note (note_write), drawn as a card that opens the note.
 	 */
-	readonly kind: 'chart' | 'html' | 'canvas' | 'scratch' | 'proof' | 'ui';
+	readonly kind: 'chart' | 'html' | 'canvas' | 'scratch' | 'proof' | 'ui' | 'note';
 	/** `volt-attachment:<hash>.json` (chart spec), `.html` (page) or `.png` (Scratch picture); `volt-canvas:<id>@<version>` for an update. */
 	readonly ref: string;
 	readonly title: string;
@@ -171,6 +172,8 @@ export interface IVoltVisualRef {
 	readonly board?: string;
 	readonly frame?: string;
 	readonly size?: readonly [number, number];
+	/** A note the agent writes in: its id, for Open. */
+	readonly note?: string;
 	/** A redraw (`replace`): the frame it took the place of, whose picture it replaces in the reply. */
 	readonly replaces?: string;
 }

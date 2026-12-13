@@ -777,3 +777,96 @@
 	font-size: 11px;
 	line-height: 18px;
 }
+
+/* ---- An agent writing in the note ---- */
+
+.vn-scroll {
+	position: relative;
+}
+
+/* A section the agent outlined and has not written yet: its hint, in grey brackets. */
+.vn-doc > p[data-pending] {
+	color: color-mix(in srgb, var(--vscode-foreground) 42%, transparent);
+}
+
+.vn-doc > p[data-pending]::before {
+	content: '[';
+}
+
+.vn-doc > p[data-pending]::after {
+	content: ']';
+}
+
+/* The one the agent writes next. */
+.vn-doc > p[data-pending].vn-agent-next {
+	animation: vn-agent-pulse 1.6s ease-in-out infinite;
+}
+
+/* A block of the section being typed out that the caret has not reached. */
+.vn-doc > .vn-agent-unwritten {
+	display: none;
+}
+
+.vn-doc > .vn-agent-arrived {
+	animation: vn-agent-arrive 0.45s ease-out both;
+	animation-delay: var(--vn-arrive-delay, 0ms);
+}
+
+.vn-agent-caret {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 2px;
+	height: 22px;
+	border-radius: 1px;
+	background: var(--vscode-button-background);
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity 0.15s ease-out;
+	will-change: transform;
+}
+
+.vn-agent-caret.visible {
+	opacity: 1;
+}
+
+.vn-agent-caret.visible:not(.typing) {
+	animation: vn-agent-blink 1.1s steps(1, end) infinite;
+}
+
+.vn-agent-caret-label {
+	position: absolute;
+	left: 0;
+	bottom: 100%;
+	padding: 0 6px;
+	border-radius: 4px 4px 4px 0;
+	background: var(--vscode-button-background);
+	color: var(--vscode-button-foreground);
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 17px;
+	white-space: nowrap;
+}
+
+@keyframes vn-agent-pulse {
+	0%, 100% { opacity: 1; }
+	50% { opacity: 0.45; }
+}
+
+@keyframes vn-agent-arrive {
+	from { opacity: 0; }
+	to { opacity: 1; }
+}
+
+@keyframes vn-agent-blink {
+	0%, 60% { opacity: 1; }
+	61%, 100% { opacity: 0.25; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.vn-doc > p[data-pending].vn-agent-next,
+	.vn-doc > .vn-agent-arrived,
+	.vn-agent-caret.visible:not(.typing) {
+		animation: none;
+	}
+}
