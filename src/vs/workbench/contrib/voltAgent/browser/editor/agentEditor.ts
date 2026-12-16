@@ -88,6 +88,9 @@ import { AgentQueueOverlay } from '../../common/agentQueueOverlay.js';
 import { IAgentPromptHostOptions, IAgentThreadSourceHost, stashTurnDisplay } from '../orchestration/agentTurnHost.js';
 import { peekTurnDisplay } from '../orchestration/agentTurnDisplays.js';
 import { IAgentSubagentChatService } from '../orchestration/agentSubagentChats.js';
+import { IAgentTaskMetaService } from '../jobs/agentTaskMeta.js';
+import { IAgentTaskDelegationService } from '../jobs/agentTaskDelegation.js';
+import { layerTasksCard } from '../composer/agentTasksModel.js';
 import { AgentHistoryCodec, resolveActivityImage } from '../history/agentHistoryCodec.js';
 import { agentRow, dockModel, formatElapsed as formatOrchElapsed, isMultitaskTask } from '../../../../services/voltRuntime/common/orchestration/orchestratorViews.js';
 import { orchTasksOf } from '../../../../services/voltRuntime/common/orchestration/orchestratorQueries.js';
@@ -250,7 +253,7 @@ import type { IProofFrameComment } from '../proof/agentProofCard.js';
 import { adoptVisualFrames, parkVisualFrames } from '../visuals/agentVisuals.js';
 import { OPEN_CANVAS_COMMAND_ID } from '../visuals/canvas/canvasCard.js';
 import { AgentSegment, IAgentActivityItem, IAgentCompaction, IPlanBlock, isCompactCommand, SupervisionKind } from '../blocks/agentBlocks.js';
-import { composerTasks, createdPlanPrompt, IAgentTodoStep, IRunEndTray, ITasksCard, ITurnFileChange, PLANNING_PHRASE, runEndTray, STATUS_ROTATE_MS, STATUS_SWAP_MS, streamingActivityLines, SupervisionAction, supervisionActions, supervisionTitle, todoChecklist, turnFileChanges } from '../chrome/agentTimeline.js';
+import { composerTasks, createdPlanPrompt, IAgentTodoStep, IRunEndTray, ITasksCard, ITasksCardItem, ITasksUpdatePending, ITurnFileChange, PLANNING_PHRASE, runEndTray, STATUS_ROTATE_MS, STATUS_SWAP_MS, streamingActivityLines, SupervisionAction, supervisionActions, supervisionTitle, TASKS_UPDATE_TIMEOUT_MS, todoChecklist, turnFileChanges } from '../chrome/agentTimeline.js';
 import { AgentTurnFilesTree } from './agentTurnFilesTree.js';
 import { fitImageStripToOneRow } from './agentMessageImageRow.js';
 import { DEFAULT_LABELS_CONTAINER, ResourceLabels } from '../../../../browser/labels.js';
@@ -269,6 +272,8 @@ import { IAgentRunService } from '../run/agentRunService.js';
 const COMPACT_CHIP_PERCENT = 80;
 /** How long the chip reads "Context compacted" before it goes. */
 const COMPACT_DONE_MS = 2_500;
+/** How long the Tasks card waits after the user's last move before it tells the agent the new order. */
+const TASK_ORDER_NOTE_MS = 1_500;
 
 /** A prompt the user sent opens an exchange (its card pins); a subagent report stays in the one above. */
 function startsExchange(message: IAgentMessage): boolean {
@@ -671,6 +676,8 @@ export interface IAgentAssistantMessage {
 	id?: string;
 	title: string;
 	steps: IAgentTodoStep[];
+	/** When the agent last updated `steps` (a `plan` event, even an unchanged list): ends the Tasks card's "Updating tasks…" after a steer. */
+	planAt?: number;
 	changes?: string[];
 	text?: string;
 	segments: AgentSegment[];
@@ -953,6 +960,16 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	private multitaskPick: readonly string[] | undefined;
 	/** The agent's to-dos, above the chips like the Context Usage card. */
 	private tasksCard: AgentTasksCard | undefined;
+	/** A steer went into the running reply while the Tasks card showed a list: it reads "Updating tasks…" until the agent updates it. */
+	private tasksUpdate: (ITasksUpdatePending & { readonly threadId: string; readonly steerId: string }) | undefined;
+	/** Redraws the Tasks card when {@link tasksUpdate} times out. */
+	private readonly tasksUpdateTimer = this._register(new MutableDisposable());
+	private taskMeta: IAgentTaskMetaService | undefined;
+	private taskDelegation: IAgentTaskDelegationService | undefined;
+	/** Per chat: the open tasks' labels in the order the user dragged them into. */
+	private readonly taskOrders = new Map<string, readonly string[]>();
+	/** Sends the agent the new order once the user stops moving tasks. */
+	private readonly taskOrderNote = this._register(new MutableDisposable());
 	/** The chat's pinned rules, a card of the Tasks card's shape above the composer. */
 	private pinsCard: AgentPinnedRulesCard | undefined;
 	private pinnedRulesService: IAgentPinnedRulesService | undefined;
@@ -1649,10 +1666,24 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			readOnlyChat: () => !!this.container?.classList.contains('subagent-chat'),
 		}));
 		// Two cards of one look: the agent's to-dos, then its subagents.
+		const [taskMeta, taskDelegation] = this.instantiationService.invokeFunction(accessor => [accessor.get(IAgentTaskMetaService), accessor.get(IAgentTaskDelegationService)] as const);
+		this.taskMeta = taskMeta;
+		this.taskDelegation = taskDelegation;
 		this.tasksCard = this._register(new AgentTasksCard(() => this.layoutInputEditor(), target => target.kind === 'file'
 			? void this.openWorkspaceFile(target.path)
-			: void this.commandService.executeCommand(OPEN_CANVAS_COMMAND_ID, target.id)));
+			: void this.commandService.executeCommand(OPEN_CANVAS_COMMAND_ID, target.id), {
+			delegate: (item, kind, card) => this.delegateTask(item, kind, card),
+			openDelegate: taskId => taskDelegation.open(this.sessionKey, taskId),
+			reorder: labels => this.reorderTasks(labels),
+		}));
 		append(this.composerEl, this.tasksCard.element);
+		// What the agent said about its list (which tasks stand alone, the order) and the tasks handed to other agents.
+		this._register(Event.any(taskMeta.onDidChange, taskDelegation.onDidChange)(chatId => {
+			if (chatId === this.sessionKey) {
+				this.syncTasksCard();
+				this._onDidChangeDock.fire();
+			}
+		}));
 		// The chat's pinned rules: the same shape of card, shown while the chat has rules.
 		this.pinsCard = this._register(this.instantiationService.createInstance(AgentPinnedRulesCard, {
 			chatId: () => this.input instanceof AgentEditorInput ? this.input.sessionId : undefined,
@@ -6910,11 +6941,88 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 
 	/** The to-dos the composer's Tasks card shows, if any. */
 	getTasksCard(): ITasksCard | undefined {
-		return composerTasks(this.messages);
+		const pending = this.tasksUpdate?.threadId === this.sessionKey ? this.tasksUpdate : undefined;
+		const card = composerTasks(this.messages, pending);
+		if (pending && !card?.updating) {
+			// The agent updated its list (or the run ended, or the wait timed out): back to the list.
+			this.endTasksUpdate();
+		}
+		if (!card) {
+			return undefined;
+		}
+		const chatId = this.sessionKey;
+		const meta = this.taskMeta?.get(chatId);
+		const delegations = this.taskDelegation?.get(chatId);
+		const order = this.taskOrders.get(chatId);
+		return meta || delegations?.length || order?.length ? layerTasksCard(card, { meta, delegations, order }) : card;
+	}
+
+	/** Run in subagent / Run in new chat on a Tasks card row. */
+	private async delegateTask(item: ITasksCardItem, kind: 'subagent' | 'chat', card: ITasksCard): Promise<boolean> {
+		const service = this.taskDelegation;
+		if (!service) {
+			return false;
+		}
+		const lastReply = findLast(this.messages, (message): message is IAgentAssistantMessage => message.kind === 'agent' && !!message.text?.trim())?.text;
+		const delegation = await service.delegate({
+			parentId: this.sessionKey,
+			item,
+			kind,
+			items: card.items.map(other => ({ label: other.label, state: other.state })),
+			requests: this.messages.flatMap(message => message.kind === 'user' && message.text.trim() ? [message.text] : []),
+			...(lastReply ? { lastReply } : {}),
+		});
+		if (!delegation) {
+			this.notificationService.warn(localize('voltAgent.tasks.delegateFailed', "Could not hand \"{0}\" to another agent.", item.label));
+		}
+		return !!delegation;
+	}
+
+	/** The user dragged the open tasks into another order: the card shows it now, and the running agent hears it. */
+	private reorderTasks(labels: readonly string[]): void {
+		const chatId = this.sessionKey;
+		this.taskOrders.set(chatId, labels);
+		this.syncTasksCard();
+		this._onDidChangeDock.fire();
+		// One note for a run of moves (Alt+Down three times), once the user settles.
+		this.taskOrderNote.value = disposableTimeout(() => void this.taskDelegation?.sendOrder(chatId, this.taskOrders.get(chatId) ?? labels), TASK_ORDER_NOTE_MS);
 	}
 
 	private syncTasksCard(): void {
 		this.tasksCard?.set(this.getTasksCard());
+	}
+
+	/**
+	 * A steer (`steerId`) is on its way into the running reply: while the card shows a list, it reads
+	 * "Updating tasks…" until the agent's next to-do update, the run ending, or a minute.
+	 */
+	private beginTasksUpdate(threadId: string, steerId: string): void {
+		const reply = threadId === this.sessionKey ? this.messages.at(-1) : undefined;
+		if (reply?.kind !== 'agent' || !reply.activity?.streaming || !composerTasks(this.messages)) {
+			return;
+		}
+		const until = Date.now() + TASKS_UPDATE_TIMEOUT_MS;
+		this.tasksUpdate = { threadId, steerId, replyId: reply.id, planAt: reply.planAt, until };
+		// A little past `until`: a timer may fire a hair before the clock reaches it.
+		this.tasksUpdateTimer.value = disposableTimeout(() => {
+			this.syncTasksCard();
+			this._onDidChangeDock.fire();
+		}, TASKS_UPDATE_TIMEOUT_MS + 100);
+		this.syncTasksCard();
+		this._onDidChangeDock.fire();
+	}
+
+	/** Ends "Updating tasks…"; with `steerId`, only when it is that steer's (the agent refused it). */
+	private endTasksUpdate(steerId?: string): void {
+		if (!this.tasksUpdate || (steerId !== undefined && this.tasksUpdate.steerId !== steerId)) {
+			return;
+		}
+		this.tasksUpdate = undefined;
+		this.tasksUpdateTimer.clear();
+		if (steerId !== undefined) {
+			this.syncTasksCard();
+			this._onDidChangeDock.fire();
+		}
 	}
 
 	/** The queue's Start Multitasking: Multitask mode, and the queued messages (all, or `ids`) start now, each as its own agent. */
@@ -8395,10 +8503,14 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 				at: reply.segments.length,
 			});
 			this.scheduleThreadRender();
+			this.beginTasksUpdate(threadId, turnId);
 			// Steered: the line stays until the reply lists it (or the queue takes it back).
 			return outcome => {
-				if (outcome !== 'steered' && this.pendingSteers.delete(turnId)) {
-					this.scheduleThreadRender();
+				if (outcome !== 'steered') {
+					this.endTasksUpdate(turnId);
+					if (this.pendingSteers.delete(turnId)) {
+						this.scheduleThreadRender();
+					}
 				}
 			};
 		}
@@ -9231,6 +9343,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 				at: reply.segments.length,
 			});
 			this.scheduleThreadRender();
+			this.beginTasksUpdate(threadId, id);
 			shown = overlay.remove(id);
 		} else if (this.isStreaming()) {
 			// The agent stops for it: it waits first in the queue until the stop lands.
@@ -9250,8 +9363,11 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 				started = events.some(event => event.type === 'turn.dispatched' && event.turn.id === id);
 			} finally {
 				pending?.settle(started);
-				if (!steered && this.pendingSteers.delete(id)) {
-					this.scheduleThreadRender();
+				if (!steered) {
+					this.endTasksUpdate(id);
+					if (this.pendingSteers.delete(id)) {
+						this.scheduleThreadRender();
+					}
 				}
 			}
 		}, shown);

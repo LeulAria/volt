@@ -6,7 +6,7 @@
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { AgentSegment, createFileChangeBlock, createTerminalBlock } from '../../browser/blocks/agentBlocks.js';
-import { buildThreadParts, carryTodoSteps, classifySupervisionNotice, composerTasks, createdPlanPrompt, failureTitle, fileChangeGroupTitle, formatElapsed, isProcessNarration, looksLikeAnswerForm, partitionAssistantText, rememberedParagraphKinds, runEndTray, STATUS_ROTATE_MS, stampTodoSteps, streamingActivityLines, supervisionActions, tasksCard, todoChecklist, todoOutcome, visibleReplyParts } from '../../browser/chrome/agentTimeline.js';
+import { buildThreadParts, carryTodoSteps, classifySupervisionNotice, composerTasks, createdPlanPrompt, failureTitle, fileChangeGroupTitle, formatElapsed, isProcessNarration, looksLikeAnswerForm, partitionAssistantText, rememberedParagraphKinds, runEndTray, STATUS_ROTATE_MS, stampTodoSteps, streamingActivityLines, supervisionActions, tasksCard, TASKS_UPDATE_TIMEOUT_MS, todoChecklist, todoOutcome, visibleReplyParts } from '../../browser/chrome/agentTimeline.js';
 
 suite('Agent timeline', () => {
 
@@ -509,6 +509,21 @@ suite('Agent run state', () => {
 		assert.strictEqual(composerTasks([user, agent(open), user, agent(open, true)])?.current, 'B', 'a later run that updates the list shows it');
 		assert.strictEqual(composerTasks([user, agent(open), user, agent([])]), undefined, 'an older list stays in its turn');
 		assert.strictEqual(composerTasks([user, agent([], true)]), undefined);
+	});
+
+	test('after a steer the Tasks card reads as updating until the reply updates its list', () => {
+		const user = { kind: 'user' };
+		const open = [{ label: 'Merge open PRs', state: 'current' as const }, { label: 'Tag', state: 'pending' as const }];
+		const reply = (planAt: number | undefined, streaming = true) => ({ kind: 'agent', id: 'r1', steps: open, planAt, activity: { streaming } });
+		const pending = { replyId: 'r1', planAt: 5, until: 1_000 };
+		assert.strictEqual(composerTasks([user, reply(5)], pending, 10)?.updating, true, 'no update since the steer');
+		assert.strictEqual(composerTasks([user, reply(6)], pending, 10)?.updating, undefined, 'a plan update after the steer shows at once');
+		assert.strictEqual(composerTasks([user, reply(5, false)], pending, 10)?.updating, undefined, 'the run ended');
+		assert.strictEqual(composerTasks([user, reply(5)], pending, 1_000)?.updating, undefined, 'timed out');
+		assert.strictEqual(composerTasks([user, reply(5)], { ...pending, replyId: 'r0' }, 10)?.updating, undefined, 'another reply');
+		assert.strictEqual(composerTasks([user, reply(undefined)], { ...pending, planAt: undefined }, 10)?.updating, true, 'a list carried in without an update of its own');
+		assert.strictEqual(composerTasks([user, reply(5)], undefined, 10)?.updating, undefined);
+		assert.strictEqual(TASKS_UPDATE_TIMEOUT_MS, 60_000);
 	});
 
 	test('elapsed time keeps a steady width', () => {

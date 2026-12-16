@@ -25,6 +25,8 @@ export const CLAUDE_MAIN_RULES = [
 	'- Wait for a long command by running it in the background and reading its output later, not with sleep or until loops.',
 	'- Subagents: brief each one with the files and what to change in them (paths, symbols, facts you found) so it edits at once instead of exploring again; start independent ones together.',
 	'- Tasks (TaskCreate/TaskUpdate) show in the user\'s Tasks card: in_progress when you start one, completed as soon as it is done. End a turn with every task completed, deleted (status "deleted") if it no longer applies, or open only because it waits on the user; when the user moves on to other work, delete leftovers first.',
+	'- When the user steers or sends a follow-up while you work, update the task list before anything else: TaskCreate for the new request, TaskUpdate to re-scope or delete what it changes. The user sees "Updating tasks" until you do.',
+	'- With 3 or more tasks, call tasks_meta (volt MCP) once: whether they can run in any order or must go in sequence, and which are independent. A task Volt says the user handed to another agent is not yours: leave it, and mark it completed when its report arrives.',
 ].join('\n');
 
 /** Why the Stop hook keeps a turn going: sent to Claude as the reason. No single quotes (see {@link stopHookCommand}). */

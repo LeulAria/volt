@@ -16,6 +16,7 @@ import { IDE_TOOL_NAMES } from '../../../services/voltRuntime/common/ide/ideTool
 import { JOB_WATCH_TOOL_NAMES } from '../../../services/voltRuntime/common/jobs/jobWatch.js';
 import { TIMER_TOOL_NAMES } from '../../../services/voltRuntime/common/jobs/agentTimers.js';
 import { PROGRESS_TOOL_NAMES } from '../../../services/voltRuntime/common/jobs/agentProgress.js';
+import { TASKS_META_TOOL_NAMES } from '../../../services/voltRuntime/common/jobs/agentTaskMeta.js';
 import { PROOF_TOOL_NAMES } from '../../../services/voltRuntime/common/audit/proofClip.js';
 import { UI_TOOL_NAMES } from '../../../services/voltRuntime/common/ui/agentUiTools.js';
 import { MEMORY_TOOL_NAMES } from '../../../services/voltRuntime/common/memory/voltMemory.js';
@@ -155,7 +156,7 @@ const CORE = {
 	terminals: {
 		id: 'terminals', label: 'Terminals and dev servers', category: 'workspace', icon: 'terminal',
 		description: 'Long-running processes the user can watch, background jobs an agent waits on, Docker, and opening apps.',
-		tools: [...TERMINAL_TOOL_NAMES, ...JOB_WATCH_TOOL_NAMES, ...TIMER_TOOL_NAMES, ...PROGRESS_TOOL_NAMES, 'docker_ensure', 'app_open'],
+		tools: [...TERMINAL_TOOL_NAMES, ...JOB_WATCH_TOOL_NAMES, ...TIMER_TOOL_NAMES, ...PROGRESS_TOOL_NAMES, ...TASKS_META_TOOL_NAMES, 'docker_ensure', 'app_open'],
 		settings: ['terminal.integrated.'],
 	},
 	workspaceContext: {

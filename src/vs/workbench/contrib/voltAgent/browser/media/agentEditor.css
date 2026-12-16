@@ -4234,6 +4234,27 @@ pre.volt-agent-searchable {
 .volt-agent-tasks-seg.done { background: var(--volt-tasks-done); }
 .volt-agent-tasks-seg.current { background: var(--volt-tasks-current); }
 
+/* A steer went in and the agent has not updated its list yet ("Updating tasks…"): the dashes pulse, the count dims. */
+.volt-agent-tasks-card.updating .volt-agent-tasks-bar {
+	animation: volt-agent-tasks-updating 1.2s ease-in-out infinite;
+}
+
+.volt-agent-tasks-card.updating .volt-agent-tasks-count {
+	opacity: 0.6;
+}
+
+@keyframes volt-agent-tasks-updating {
+	0%, 100% { opacity: 1; }
+	50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-agent-tasks-card.updating .volt-agent-tasks-bar {
+		animation: none;
+		opacity: 0.5;
+	}
+}
+
 .volt-agent-tasks-list {
 	display: flex;
 	flex-direction: column;
@@ -4327,6 +4348,85 @@ pre.volt-agent-searchable {
 .volt-agent-tasks-outcome-del {
 	flex: none;
 }
+
+/* "Sequential", or the grip that says the open tasks can be dragged, quiet before the count. */
+.volt-agent-tasks-order {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	font-size: 12px;
+	color: color-mix(in srgb, var(--vscode-foreground) 45%, transparent);
+}
+
+.volt-agent-tasks-card .volt-agent-tasks-head .volt-agent-tasks-order .codicon {
+	font-size: 12px;
+}
+
+/* A task another agent does: "Running in …", "Done by …", "Stopped in …". */
+.volt-agent-tasks-delegate {
+	flex: 0 1 auto;
+	min-width: 5ch;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+	color: color-mix(in srgb, var(--vscode-foreground) 50%, transparent);
+}
+
+.volt-agent-tasks-delegate.running { color: var(--volt-tasks-current); }
+.volt-agent-tasks-delegate.failed { color: var(--vscode-errorForeground); }
+
+.volt-agent-tasks-delegate > .volt-agent-tasks-outcome-link {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-agent-tasks-seg.delegated { background: color-mix(in srgb, var(--volt-tasks-current) 45%, transparent); }
+
+/* Run in subagent / Run in new chat: on the row's hover or keyboard focus. */
+.volt-agent-tasks-actions {
+	flex: none;
+	display: inline-flex;
+	gap: 2px;
+	margin-left: auto;
+	opacity: 0;
+}
+
+.volt-agent-tasks-item:hover > .volt-agent-tasks-actions,
+.volt-agent-tasks-item:focus-within > .volt-agent-tasks-actions {
+	opacity: 1;
+}
+
+.monaco-workbench .volt-agent-tasks-actions .volt-button.volt-agent-tasks-action {
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border-radius: 4px;
+}
+
+.volt-agent-tasks-card .volt-agent-tasks-actions .volt-agent-tasks-action .codicon {
+	font-size: 14px;
+}
+
+/* An open task the user can drag (or move with Alt+Up / Alt+Down). */
+.volt-agent-tasks-item.movable {
+	cursor: grab;
+	outline: none;
+}
+
+.volt-agent-tasks-item.movable:focus-visible {
+	background: var(--vscode-list-focusBackground, color-mix(in srgb, var(--vscode-foreground) 8%, transparent));
+	box-shadow: inset 0 0 0 1px var(--vscode-focusBorder);
+}
+
+.volt-agent-tasks-item.dragging {
+	opacity: 0.5;
+}
+
+.volt-agent-tasks-item.drop-before { box-shadow: inset 0 2px 0 var(--vscode-focusBorder); }
+.volt-agent-tasks-item.drop-after { box-shadow: inset 0 -2px 0 var(--vscode-focusBorder); }
 
 .volt-agent-tasks-outcome-add { color: var(--vscode-gitDecoration-addedResourceForeground, #3fb950); }
 .volt-agent-tasks-outcome-del { color: var(--vscode-gitDecoration-deletedResourceForeground, #f85149); }

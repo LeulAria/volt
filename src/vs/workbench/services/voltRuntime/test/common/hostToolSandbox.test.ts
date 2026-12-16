@@ -41,7 +41,7 @@ const SERVED_TOOLS = new Set<string>([
 	...JOB_WATCH_TOOL_NAMES, ...JOB_WATCH_TOOLS.map(tool => tool.name),
 	'media_inspect', 'video_suggest_cuts', 'video_edit_read', 'video_edit_apply',
 	'studio_open', 'studio_read', 'studio_capabilities', 'studio_apply', 'studio_history', 'studio_render', 'studio_analyze',
-	'timer_set', 'timer_list', 'timer_cancel', 'progress',
+	'timer_set', 'timer_list', 'timer_cancel', 'progress', 'tasks_meta',
 	...PROOF_TOOL_NAMES, ...PROOF_TOOLS.map(tool => tool.name),
 	...UI_TOOL_NAMES, ...UI_TOOLS.map(tool => tool.name),
 ]);

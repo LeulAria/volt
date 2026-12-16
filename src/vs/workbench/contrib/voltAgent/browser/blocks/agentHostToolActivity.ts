@@ -6,6 +6,7 @@
 import { isJobWatchToolName, WATCH_JOB_TOOL_NAME } from '../../../../services/voltRuntime/common/jobs/jobWatch.js';
 import { isTimerToolName, TIMER_CANCEL_TOOL_NAME, TIMER_SET_TOOL_NAME } from '../../../../services/voltRuntime/common/jobs/agentTimers.js';
 import { isProgressToolName } from '../../../../services/voltRuntime/common/jobs/agentProgress.js';
+import { isTasksMetaToolName } from '../../../../services/voltRuntime/common/jobs/agentTaskMeta.js';
 import { isProofToolName } from '../../../../services/voltRuntime/common/audit/proofClip.js';
 import { isUiToolName, UI_ASK_TOOL_NAME, UI_AWAIT_TOOL_NAME, UI_COMPONENTS_TOOL_NAME, UI_READ_TOOL_NAME, UI_RENDER_TOOL_NAME } from '../../../../services/voltRuntime/common/ui/agentUiTools.js';
 import { isMemoryToolName } from '../../../../services/voltRuntime/common/memory/voltMemory.js';
@@ -147,7 +148,7 @@ export function hostToolStepKind(tool: string | undefined): 'wait' | 'tool' | un
 		return tool === UI_AWAIT_TOOL_NAME ? 'wait' : 'tool';
 	}
 	// Progress, and the media and Studio tools, touch no page.
-	if (isProgressToolName(tool) || tool === 'media_inspect' || tool.startsWith('video_') || tool.startsWith('studio_')) {
+	if (isProgressToolName(tool) || isTasksMetaToolName(tool) || tool === 'media_inspect' || tool.startsWith('video_') || tool.startsWith('studio_')) {
 		return 'tool';
 	}
 	return undefined;
@@ -189,6 +190,10 @@ export function describeHostToolActivity(name: string | undefined, title: string
 			case 'unwatch_pull_request': return { tool, label: 'Stopped watching', detail: which };
 			default: return { tool, label: 'Listed pull requests' };
 		}
+	}
+	if (isTasksMetaToolName(tool)) {
+		// The Tasks card shows what it changed (which tasks can go to another agent, the order).
+		return { tool, label: 'Described tasks', detail: args.order === 'sequential' ? 'in order' : args.order === 'free' ? 'any order' : undefined };
 	}
 	if (isProgressToolName(tool)) {
 		// The stage it moved to shows in the side toolbar; the transcript keeps one quiet line.

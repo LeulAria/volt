@@ -957,6 +957,23 @@ export interface ITasksCardItem {
 	readonly time?: string;
 	/** What a finished to-do produced, shown under its label. */
 	readonly outcome?: ITodoOutcome;
+	/** 1-based position in the agent's own list (before the user's reorder). */
+	readonly index?: number;
+	/** The agent said no other task must finish first (`tasks_meta`): it can go to another agent. */
+	readonly independent?: boolean;
+	/** Another agent the user handed it to. */
+	readonly delegate?: ITasksCardDelegate;
+}
+
+/** A to-do the user handed to a subagent or a new chat, as its row shows it. */
+export interface ITasksCardDelegate {
+	readonly taskId: string;
+	readonly kind: 'subagent' | 'chat';
+	/** The agent's or chat's name. */
+	readonly title: string;
+	readonly state: 'running' | 'done' | 'failed';
+	/** Its report's first line, once it ended. */
+	readonly result?: string;
 }
 
 /** The "Tasks" card docked on the composer while the agent works through its to-dos. */
@@ -967,6 +984,27 @@ export interface ITasksCard {
 	/** The to-do in progress, else the next open one; undefined once all are done. */
 	readonly current?: string;
 	readonly live: boolean;
+	/** The user steered the run and the agent has not updated its list since: "Updating tasks…". */
+	readonly updating?: boolean;
+	/** How the agent said the open tasks may run (`tasks_meta`); undefined when it did not say. */
+	readonly order?: 'free' | 'sequential';
+	/** The user may drag the open tasks into another order. */
+	readonly reorderable?: boolean;
+}
+
+/** How long the Tasks card waits for the agent to update its list after a steer before it reads normally again. */
+export const TASKS_UPDATE_TIMEOUT_MS = 60_000;
+
+/**
+ * A message the user steered the running reply with while the Tasks card showed a list: the card
+ * reads "Updating tasks…" until that reply's next to-do update (a new `planAt`), the run ends, or
+ * {@link TASKS_UPDATE_TIMEOUT_MS} passes.
+ */
+export interface ITasksUpdatePending {
+	readonly replyId: string | undefined;
+	/** The reply's `planAt` when the steer went: any later update ends the wait. */
+	readonly planAt: number | undefined;
+	readonly until: number;
 }
 
 export function tasksCard(steps: readonly IAgentTodoStep[], live: boolean): ITasksCard | undefined {
@@ -993,8 +1031,10 @@ export function tasksCard(steps: readonly IAgentTodoStep[], live: boolean): ITas
  * Which to-dos the composer's Tasks card shows: the latest reply's list while it runs, or after it if
  * some are still open. A finished list leaves the card, and an older reply's list stays in its turn:
  * a new run brings it back only by updating it (its first update carries the list over).
+ * With `pending` (a steer went into the running reply) the card reads as updating until the reply's
+ * next to-do update.
  */
-export function composerTasks(messages: readonly { readonly kind: string; readonly steps?: readonly IAgentTodoStep[]; readonly activity?: { readonly streaming?: boolean } }[]): ITasksCard | undefined {
+export function composerTasks(messages: readonly IComposerTasksMessage[], pending?: ITasksUpdatePending, now = Date.now()): ITasksCard | undefined {
 	const last = findLast(messages, message => message.kind === 'agent');
 	if (!last?.steps?.length) {
 		return undefined;
@@ -1003,7 +1043,22 @@ export function composerTasks(messages: readonly { readonly kind: string; readon
 	if (!live && last.steps.every(step => step.state === 'done')) {
 		return undefined;
 	}
-	return tasksCard(last.steps, live);
+	const card = tasksCard(last.steps, live);
+	return card && pending && isTasksUpdatePending(last, pending, now) ? { ...card, updating: true } : card;
+}
+
+interface IComposerTasksMessage {
+	readonly kind: string;
+	readonly id?: string;
+	readonly steps?: readonly IAgentTodoStep[];
+	/** When the reply's to-dos last updated (a `plan` event). */
+	readonly planAt?: number;
+	readonly activity?: { readonly streaming?: boolean };
+}
+
+/** The steered reply still runs, has not updated its to-dos since the steer, and the wait has not timed out. */
+function isTasksUpdatePending(reply: IComposerTasksMessage, pending: ITasksUpdatePending, now: number): boolean {
+	return !!reply.activity?.streaming && reply.id === pending.replyId && reply.planAt === pending.planAt && now < pending.until;
 }
 
 /** "42s", "3m 05s", "1h 02m": a live turn's elapsed time, steady width so it does not jitter. */
