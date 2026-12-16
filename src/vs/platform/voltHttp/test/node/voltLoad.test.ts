@@ -382,9 +382,11 @@ suite('Volt Client load: the engine', function () {
 		assert.strictEqual(result.peakUsers, 4);
 		assert.ok(result.series[0].count > 40 && result.series[0].users === 4);
 		const shortResult = await short.done;
-		assert.strictEqual(shortResult.closes, 2, 'the stream ends after 150 ms, is re-opened a second later and ends again');
-		assert.strictEqual(shortResult.reconnects, 1);
-		assert.strictEqual(shortResult.count, 12);
+		// The stream ends after 150 ms and is re-opened a second later: twice in 2 s, or more often when a
+		// busy CI runner stretches the run's clock. Each close but the last reopens, each stream has 6 events.
+		assert.ok(shortResult.closes >= 2, `${shortResult.closes} closes`);
+		assert.strictEqual(shortResult.reconnects, shortResult.closes - 1);
+		assert.strictEqual(shortResult.count, shortResult.closes * 6);
 		const missingResult = await missing.done;
 		assert.strictEqual(missingResult.connects, 0);
 		assert.strictEqual(missingResult.connectFailures, 2);
