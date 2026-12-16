@@ -15,7 +15,7 @@ import { WorkbenchList } from '../../../../../platform/list/browser/listService.
 import { IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
 import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { IAgentOrchestratorService } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
-import { formatElapsed, lineage, OrchThreadStatusKind } from '../../../../services/voltRuntime/common/orchestration/orchestratorViews.js';
+import { formatElapsed, lineage, lineageChangeAffects, OrchThreadStatusKind } from '../../../../services/voltRuntime/common/orchestration/orchestratorViews.js';
 import { IAgentRuntimeService } from '../../../../services/voltRuntime/common/runtime.js';
 import { createBrandIcon } from '../../../../services/voltRuntime/browser/providers/providerBrands.js';
 import { IAgentSubagentChatService } from '../orchestration/agentSubagentChats.js';
@@ -344,16 +344,9 @@ export class AgentLineageDock extends Disposable {
 			if (!this.sessionId) {
 				return;
 			}
-			const rootId = orchestrator.getThread(this.sessionId)?.rootId;
-			const inTree = (id: string | undefined) => !!id && (id === this.sessionId || orchestrator.getThread(id)?.rootId === rootId);
-			// Task changes too: a task that settles names no thread (the agent server's task changes), and
-			// it ends before its chat's thread settles, so the "N running" heading kept a finished subagent
-			// for up to 2 s after the transcript showed it done.
-			const taskInTree = (taskId: string) => {
-				const task = orchestrator.getTask(taskId);
-				return (rootId !== undefined && task?.rootId === rootId) || inTree(task?.parentId);
-			};
-			if (change.threads.some(inTree) || change.tasks.some(taskInTree)) {
+			// Task changes too: the agent server sends a harness subagent's start and end as task changes
+			// alone (Volt 0.0.6 listened to threads only and never listed Claude's running Agent calls).
+			if (lineageChangeAffects(orchestrator, this.sessionId, change)) {
 				this.render(false);
 			}
 		}));

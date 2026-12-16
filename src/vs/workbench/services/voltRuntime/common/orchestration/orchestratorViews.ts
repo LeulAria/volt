@@ -299,6 +299,21 @@ export function lineage(state: IOrchState, threadId: string): IOrchLineage {
 	};
 }
 
+/**
+ * Whether an orchestrator change can change {@link lineage} of the chat on screen: a thread of its
+ * tree, or a task of its tree. Task changes alone count: the agent server sends a harness subagent's
+ * start, progress and end as task changes that name no thread, and the parent's thread does not
+ * move while its turn runs, so a list that waited for thread changes showed none of them.
+ */
+export function lineageChangeAffects(lookup: { getThread(id: string): IOrchThread | undefined; getTask(id: string): IOrchTask | undefined }, threadId: string, change: { readonly threads: readonly string[]; readonly tasks: readonly string[] }): boolean {
+	const rootId = lookup.getThread(threadId)?.rootId;
+	const inTree = (id: string | undefined) => !!id && (id === threadId || (rootId !== undefined && lookup.getThread(id)?.rootId === rootId));
+	return change.threads.some(inTree) || change.tasks.some(taskId => {
+		const task = lookup.getTask(taskId);
+		return (rootId !== undefined && task?.rootId === rootId) || inTree(task?.parentId);
+	});
+}
+
 //#endregion
 
 /** "40s", "1m 14s", "6m 07s", "1h 02m": the clock T3 and Cursor show beside a subagent. */
