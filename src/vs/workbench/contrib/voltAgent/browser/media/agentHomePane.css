@@ -3576,8 +3576,10 @@ html.volt-layout-agent-window body {
 	cursor: pointer;
 }
 
+/* Under a project: the chevron centres on the chats' model marks below it (7px less than before,
+ * when it hung a step further in than the chats it folds). */
 .volt-agent-home-row.is-subgroup.is-nested {
-	padding-left: 24px;
+	padding-left: 17px;
 }
 
 /* In a group the user made, the header's chevron sits on the tree line (3px left of the rows' box),
