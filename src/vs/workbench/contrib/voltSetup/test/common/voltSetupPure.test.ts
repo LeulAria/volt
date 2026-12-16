@@ -21,7 +21,13 @@ suite('Volt setup: agent CLIs', () => {
 		}
 		assert.strictEqual(new Set(AGENT_SETUP.map(info => info.id)).size, AGENT_SETUP.length);
 		assert.strictEqual(installCommand(agentSetupInfo('claude-code')!, 'mac'), 'curl -fsSL https://claude.ai/install.sh | bash');
-		assert.strictEqual(installCommand(agentSetupInfo('claude-code')!, 'windows'), 'irm https://claude.ai/install.ps1 | iex');
+		// PowerShell one-liners go through powershell: background installs run in cmd.exe (#110).
+		assert.strictEqual(installCommand(agentSetupInfo('claude-code')!, 'windows'), 'powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"');
+		assert.strictEqual(installCommand(agentSetupInfo('antigravity')!, 'windows'), 'powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://antigravity.google/cli/install.ps1 | iex"');
+		for (const info of AGENT_SETUP) {
+			const windows = installCommand(info, 'windows');
+			assert.ok(!windows || !/^irm\b/.test(windows), `${info.id}: a bare irm fails in cmd.exe`);
+		}
 		// No verified script for Grok: the wizard links the guide.
 		assert.strictEqual(installCommand(agentSetupInfo('grok')!, 'mac'), undefined);
 	});

@@ -66,6 +66,9 @@ export class AgentSetupService {
 			return { kind: 'unknown' };
 		}
 		if (check.kind === 'file') {
+			if (isWindows && check.windows === false) {
+				return { kind: 'unknown' };
+			}
 			const line = isWindows
 				? `if exist "%USERPROFILE%\\${check.path.replace(/\//g, '\\')}" (exit 0) else (exit 1)`
 				: `test -f "$HOME/${check.path}"`;
