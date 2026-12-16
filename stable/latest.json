@@ -1,14 +1,13 @@
 {
 	"channel": "stable",
-	"version": "0.0.6",
-	"commit": "de2ea41bdd7f55a3dde7dfb34f6918436e311a48",
-	"tag": "v0.0.6",
-	"releaseUrl": "https://github.com/LeulAria/volt/releases/tag/v0.0.6",
-	"publishedAt": "2026-11-04T00:42:37Z",
+	"version": "0.0.7",
+	"commit": "aec98f0bda354bb36f476af1dea7072543f327b7",
+	"tag": "v0.0.7",
+	"releaseUrl": "https://github.com/LeulAria/volt/releases/tag/v0.0.7",
+	"publishedAt": "2026-12-16T02:33:23Z",
 	"platforms": [
 		"darwin",
 		"darwin-arm64",
-		"darwin-universal",
 		"win32-x64",
 		"win32-x64-user",
 		"win32-x64-archive",
@@ -21,148 +20,124 @@
 	],
 	"assets": [
 		{
-			"name": "volt-stable-0.0.6-android-arm64.aab",
-			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.6/volt-stable-0.0.6-android-arm64.aab",
-			"size": 41229344,
-			"sha256": "df81bef3694221826b5883fb1c84002e046df25e2c47e971eb5d2bc393942cbd"
+			"name": "volt-stable-0.0.7-darwin-arm64.dmg",
+			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.7/volt-stable-0.0.7-darwin-arm64.dmg",
+			"size": 120399856,
+			"sha256": "df4ef5edadceb6197dbb83e2a1c7e01a0847be2fc925d98558bfe31d0af126f6"
 		},
 		{
-			"name": "volt-stable-0.0.6-android-arm64.apk",
-			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.6/volt-stable-0.0.6-android-arm64.apk",
-			"size": 64695108,
-			"sha256": "b7bc1c1a7cc1b5e02633c837996dc40616fa792dddf63c2793fcbafcfac55b3e"
+			"name": "volt-stable-0.0.7-darwin-arm64.zip",
+			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.7/volt-stable-0.0.7-darwin-arm64.zip",
+			"size": 161092686,
+			"sha256": "3813875da358d0b9b0fdb8f437a214dba0c1e3b408236bc3dcb2e592237adfb9"
 		},
 		{
-			"name": "volt-stable-0.0.6-darwin-arm64.dmg",
-			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.6/volt-stable-0.0.6-darwin-arm64.dmg",
-			"size": 116439098,
-			"sha256": "1744b765c1c542dc67bb5234085882d3718e752d1c84fe3b91f6fb28f44b8ca3"
+			"name": "volt-stable-0.0.7-darwin-x64.dmg",
+			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.7/volt-stable-0.0.7-darwin-x64.dmg",
+			"size": 131214128,
+			"sha256": "6c4163eaff8b3931ed03f50b614824808bab53df62fc64d72265dd6c8f5b398c"
 		},
 		{
-			"name": "volt-stable-0.0.6-darwin-arm64.zip",
-			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.6/volt-stable-0.0.6-darwin-arm64.zip",
-			"size": 155946800,
-			"sha256": "dc130397cc863768088689339ce5ec018b6296b5d8fc5cdb1db3e1977e65159a"
+			"name": "volt-stable-0.0.7-darwin-x64.zip",
+			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.7/volt-stable-0.0.7-darwin-x64.zip",
+			"size": 167958486,
+			"sha256": "61cbee5d610d87f534a708e7a5ab02535f22a96777c42779510dc937d86290cf"
 		},
 		{
-			"name": "volt-stable-0.0.6-darwin-universal.dmg",
-			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.6/volt-stable-0.0.6-darwin-universal.dmg",
-			"size": 192201062,
-			"sha256": "2bd7f6bacb6e15c9fa1e6dfd75fe728cb76cfa468fe205d52d0f9efead4d4809"
+			"name": "volt-stable-0.0.7-ios-arm64-simulator.zip",
+			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.7/volt-stable-0.0.7-ios-arm64-simulator.zip",
+			"size": 16831544,
+			"sha256": "cf8e968e67e4a3d1f0458cc355c8f5e70dac1361b0d4c30140fa7e3d7eeb0d73"
 		},
 		{
-			"name": "volt-stable-0.0.6-darwin-universal.zip",
-			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.6/volt-stable-0.0.6-darwin-universal.zip",
-			"size": 251629781,
-			"sha256": "7943aa9066ca1cfc6ccbbed6a4f26c026a62fb21882ac56bccab7097fb91c2fe"
+			"name": "volt-stable-0.0.7-linux-arm64.deb",
+			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.7/volt-stable-0.0.7-linux-arm64.deb",
+			"size": 108403096,
+			"sha256": "1d81f88eea1b7ee13a267d93256609793dfb0c8b7510e2d796da2e396e410a68"
 		},
 		{
-			"name": "volt-stable-0.0.6-darwin-x64.dmg",
-			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.6/volt-stable-0.0.6-darwin-x64.dmg",
-			"size": 127259644,
-			"sha256": "8971c42e6b5d846f6ac623afa12e43e6341ea8f3a69ff3609673e2189638742d"
+			"name": "volt-stable-0.0.7-linux-arm64.rpm",
+			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.7/volt-stable-0.0.7-linux-arm64.rpm",
+			"size": 109068161,
+			"sha256": "db258ab4c33b0cfa13b5f2def66a5650d76c4d81f27d30dc2f0ff8e1c3912bde"
 		},
 		{
-			"name": "volt-stable-0.0.6-darwin-x64.zip",
-			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.6/volt-stable-0.0.6-darwin-x64.zip",
-			"size": 162807071,
-			"sha256": "26319e2730ac294b5b0a3c277201cd0f43d2f6d952c153c847c31a7c74ff2e96"
+			"name": "volt-stable-0.0.7-linux-arm64.tar.gz",
+			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.7/volt-stable-0.0.7-linux-arm64.tar.gz",
+			"size": 159143634,
+			"sha256": "a2b523af36714c155930e62847a117e3914ce638ae034904b5512dec86c42e28"
 		},
 		{
-			"name": "volt-stable-0.0.6-ios-arm64-simulator.zip",
-			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.6/volt-stable-0.0.6-ios-arm64-simulator.zip",
-			"size": 16768009,
-			"sha256": "545d3e9963d996f36a9b54bd665dd4c9562537ddca85b58400e64ebeb67c0389"
+			"name": "volt-stable-0.0.7-linux-armhf.deb",
+			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.7/volt-stable-0.0.7-linux-armhf.deb",
+			"size": 106871160,
+			"sha256": "efb230a085b4c0ccae8932d20f345af48c8020b134abad312469989c18904752"
 		},
 		{
-			"name": "volt-stable-0.0.6-linux-arm64.deb",
-			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.6/volt-stable-0.0.6-linux-arm64.deb",
-			"size": 104552800,
-			"sha256": "8335d9e07777e62ca3062378aed37d97721db2f2f4b508e4749bb5c4f15fd950"
+			"name": "volt-stable-0.0.7-linux-armhf.rpm",
+			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.7/volt-stable-0.0.7-linux-armhf.rpm",
+			"size": 107758869,
+			"sha256": "c02634336e8babf34885ebf3db7e96e264f327d4497b07571a7825e20a5288d5"
 		},
 		{
-			"name": "volt-stable-0.0.6-linux-arm64.rpm",
-			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.6/volt-stable-0.0.6-linux-arm64.rpm",
-			"size": 105438957,
-			"sha256": "299ef57a6daf4f7fc2b7cb932f6b6512fd6b545fad30d029d0a946aa8710c0c5"
+			"name": "volt-stable-0.0.7-linux-armhf.tar.gz",
+			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.7/volt-stable-0.0.7-linux-armhf.tar.gz",
+			"size": 148059084,
+			"sha256": "22964ef8759c60fb71356dc46e9f130c59d2626c2777234b4fc63cb92d16475e"
 		},
 		{
-			"name": "volt-stable-0.0.6-linux-arm64.tar.gz",
-			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.6/volt-stable-0.0.6-linux-arm64.tar.gz",
-			"size": 153937810,
-			"sha256": "57ae8cef3fd224ae84edf5eabc1112646484ead4a6b924093b1b4cc05d700b60"
+			"name": "volt-stable-0.0.7-linux-x64.deb",
+			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.7/volt-stable-0.0.7-linux-x64.deb",
+			"size": 115547048,
+			"sha256": "b17ae7dd6de25ca964207af4b7bfed10304c710513cc8c527e4dfb3ca3622f5e"
 		},
 		{
-			"name": "volt-stable-0.0.6-linux-armhf.deb",
-			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.6/volt-stable-0.0.6-linux-armhf.deb",
-			"size": 103380500,
-			"sha256": "809b3ade0e046f4c6eeaca034b15db0698f6f4893f9623d709720ac66b9c7abc"
+			"name": "volt-stable-0.0.7-linux-x64.rpm",
+			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.7/volt-stable-0.0.7-linux-x64.rpm",
+			"size": 115948029,
+			"sha256": "397f2bafda2b0e355b0d514d1fc7987e7f54702fec40ec1b2c344cc325f2fb88"
 		},
 		{
-			"name": "volt-stable-0.0.6-linux-armhf.rpm",
-			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.6/volt-stable-0.0.6-linux-armhf.rpm",
-			"size": 104119709,
-			"sha256": "d4184412d2929301eea987c5370d9ad157c5b8b0036571bfdc7318d8ddfa23fb"
+			"name": "volt-stable-0.0.7-linux-x64.tar.gz",
+			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.7/volt-stable-0.0.7-linux-x64.tar.gz",
+			"size": 161322622,
+			"sha256": "31039189a764848b0fe75799d4585c93dff9f8f86a883e963fe0c3fdcaa556b3"
 		},
 		{
-			"name": "volt-stable-0.0.6-linux-armhf.tar.gz",
-			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.6/volt-stable-0.0.6-linux-armhf.tar.gz",
-			"size": 142846902,
-			"sha256": "81cd82edf501660e384ccba7b7ef981cedc0e61a58f10b6b4054c406e437b1a3"
+			"name": "volt-stable-0.0.7-win32-arm64-system-setup.exe",
+			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.7/volt-stable-0.0.7-win32-arm64-system-setup.exe",
+			"size": 116948530,
+			"sha256": "e699747a1c36f9fc6076885337a85a90523c5043b947a08fb0859c97b11170aa"
 		},
 		{
-			"name": "volt-stable-0.0.6-linux-x64.deb",
-			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.6/volt-stable-0.0.6-linux-x64.deb",
-			"size": 111903432,
-			"sha256": "46287cf40484b311e59d24b11ca90e7caac6ec75e05f8ccf836bab44b08fa240"
+			"name": "volt-stable-0.0.7-win32-arm64-user-setup.exe",
+			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.7/volt-stable-0.0.7-win32-arm64-user-setup.exe",
+			"size": 116948914,
+			"sha256": "9bc618fb4046a4849b70d566d7624bcd2b5b0242cd110cd54fa3cd1ce19f02f5"
 		},
 		{
-			"name": "volt-stable-0.0.6-linux-x64.rpm",
-			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.6/volt-stable-0.0.6-linux-x64.rpm",
-			"size": 112352757,
-			"sha256": "e85ce9cfa232cc28b9a2587790e113f379779924073872419c7379c7aac5a8d6"
+			"name": "volt-stable-0.0.7-win32-arm64.zip",
+			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.7/volt-stable-0.0.7-win32-arm64.zip",
+			"size": 166941311,
+			"sha256": "ad32af2aab0ad1ecbb8814afadb4f72e076caff1ee43ec19041f10e5624374e2"
 		},
 		{
-			"name": "volt-stable-0.0.6-linux-x64.tar.gz",
-			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.6/volt-stable-0.0.6-linux-x64.tar.gz",
-			"size": 156129087,
-			"sha256": "f6526fcc0dc136fb2c8dd358642ecb9ba042f0722e245d7bbb8de9a4931b65f5"
+			"name": "volt-stable-0.0.7-win32-x64-system-setup.exe",
+			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.7/volt-stable-0.0.7-win32-x64-system-setup.exe",
+			"size": 122085237,
+			"sha256": "c5b760d91553b75652dee36905d58a0073a6640188f637fef47ad4736c1d03e4"
 		},
 		{
-			"name": "volt-stable-0.0.6-win32-arm64-system-setup.exe",
-			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.6/volt-stable-0.0.6-win32-arm64-system-setup.exe",
-			"size": 113606679,
-			"sha256": "eaaa2c9044a57a698920ff180350196e57584dc377a4d9dcb6e8436d2346c801"
+			"name": "volt-stable-0.0.7-win32-x64-user-setup.exe",
+			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.7/volt-stable-0.0.7-win32-x64-user-setup.exe",
+			"size": 122085656,
+			"sha256": "f71b2fc7e826878006508da4faece6e30e97706e8d5ed11eb9056f7019dea2b0"
 		},
 		{
-			"name": "volt-stable-0.0.6-win32-arm64-user-setup.exe",
-			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.6/volt-stable-0.0.6-win32-arm64-user-setup.exe",
-			"size": 113607110,
-			"sha256": "3afcd0070d5445cee6082c34c4c944d4e81672a1a1309a6c81c08643b51cedd5"
-		},
-		{
-			"name": "volt-stable-0.0.6-win32-arm64.zip",
-			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.6/volt-stable-0.0.6-win32-arm64.zip",
-			"size": 162132694,
-			"sha256": "37dccd30f9886656151c8bc9522f8e859f9f2f52a9053f80a801ce61327f31c1"
-		},
-		{
-			"name": "volt-stable-0.0.6-win32-x64-system-setup.exe",
-			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.6/volt-stable-0.0.6-win32-x64-system-setup.exe",
-			"size": 118730364,
-			"sha256": "f2b490cc8985f7d056dde3c7c0b1bbea630c442222e6c89c646a85d2920f6c96"
-		},
-		{
-			"name": "volt-stable-0.0.6-win32-x64-user-setup.exe",
-			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.6/volt-stable-0.0.6-win32-x64-user-setup.exe",
-			"size": 118730797,
-			"sha256": "e8ea5523040badfd1b715b913d8a404c82f5fffb9d1f21311a501f883ae95819"
-		},
-		{
-			"name": "volt-stable-0.0.6-win32-x64.zip",
-			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.6/volt-stable-0.0.6-win32-x64.zip",
-			"size": 163488381,
-			"sha256": "2f4adbe05e92ea1a37c30e785aa8da77044125424dac3330ca7a5a75508d0c91"
+			"name": "volt-stable-0.0.7-win32-x64.zip",
+			"url": "https://github.com/LeulAria/volt/releases/download/v0.0.7/volt-stable-0.0.7-win32-x64.zip",
+			"size": 168297787,
+			"sha256": "bf3bd69296a6f0c514ea5dcd4324c7c2fa1a9355acd918a002aaf911b39ad737"
 		}
 	]
 }
