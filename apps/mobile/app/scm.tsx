@@ -6,7 +6,7 @@
 import { basename, dirname, errorMessage, type IGitChange, type IGitStatus } from '@volt/client-core';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, RefreshControl, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,7 +16,7 @@ import { useTheme } from '../src/theme/theme';
 import { Button, EmptyState, haptic, T } from '../src/ui/core';
 import { GitActions } from '../src/git/GitActions';
 import { useHeaderScroll } from '../src/ui/header';
-import { ListItem } from '../src/ui/list';
+import { ListItem, Segment, SectionTitle } from '../src/ui/list';
 
 export default function ScmScreen() {
 	const { root, name } = useLocalSearchParams<{ root: string; name?: string }>();
@@ -28,7 +28,7 @@ const STATUS_LABEL: Record<IGitChange['status'], string> = { M: 'Modified', A: '
 /** A project's uncommitted changes (VS Code's Source Control): diffs against HEAD and a commit box. */
 function SourceControl({ root, name }: { readonly root: string; readonly name?: string }) {
 	const onHeaderScroll = useHeaderScroll();
-	const { p } = useTheme();
+	const { p, s } = useTheme();
 	const insets = useSafeAreaInsets();
 	const client = useClient();
 	const [status, setStatus] = useState<IGitStatus | undefined>();
@@ -65,7 +65,7 @@ function SourceControl({ root, name }: { readonly root: string; readonly name?: 
 		}
 	};
 
-	const statusColor = (s: IGitChange['status']) => s === 'A' || s === '?' ? p.success : s === 'D' ? p.danger : s === 'U' ? p.violet : p.warning;
+	const statusColor = (st: IGitChange['status']) => st === 'A' || st === '?' ? p.success : st === 'D' ? p.danger : st === 'U' ? p.violet : p.warning;
 	const changes = status?.changes ?? [];
 
 	return (
@@ -77,14 +77,17 @@ function SourceControl({ root, name }: { readonly root: string; readonly name?: 
 				refreshControl={<RefreshControl refreshing={loading && !!status} onRefresh={load} tintColor={p.fgTertiary} />}
 				contentContainerStyle={{ paddingBottom: 16 }}
 				ListHeaderComponent={
-					<View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 6, gap: 12 }}>
-						<GitActions root={root} onChanged={load} />
-						{changes.length ? <T variant="small" weight="700" color={p.fgSecondary}>{changes.length} {changes.length === 1 ? 'change' : 'changes'}</T> : null}
+					<View>
+						<View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
+							<GitActions root={root} onChanged={load} />
+						</View>
+						{changes.length ? <SectionTitle title={changes.length === 1 ? 'Change' : 'Changes'} count={changes.length} /> : null}
 					</View>
 				}
-				renderItem={({ item: change }) => (
+				renderItem={({ item: change, index }) => (
 					// VS Code's Source Control row: icon, name with its folder dimmed beside it, counts, status letter.
-					<ListItem onPress={() => router.push({ pathname: '/diff', params: { file: change.path, title: change.rel, mode: 'git' } })} accessibilityLabel={`${basename(change.rel)}, ${STATUS_LABEL[change.status]}`} style={{ minHeight: 42, gap: 10, paddingVertical: 6 }}>
+					<Segment margin first={index === 0} last={index === changes.length - 1}>
+					<ListItem onPress={() => router.push({ pathname: '/diff', params: { file: change.path, title: change.rel, mode: 'git' } })} accessibilityLabel={`${basename(change.rel)}, ${STATUS_LABEL[change.status]}`} style={{ minHeight: 52, gap: 12, paddingVertical: 10 }}>
 						<FileIcon path={change.rel} size={18} />
 						<View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline', gap: 7 }}>
 							<T variant="body" numberOfLines={1} style={{ flexShrink: 1, maxWidth: '75%', textDecorationLine: change.status === 'D' ? 'line-through' : 'none' }}>{basename(change.rel)}</T>
@@ -94,17 +97,18 @@ function SourceControl({ root, name }: { readonly root: string; readonly name?: 
 						{change.deletions ? <T variant="footnote" mono color={p.diffRemovedFg}>{'−'}{change.deletions}</T> : null}
 						<T variant="footnote" weight="700" mono color={statusColor(change.status)} style={{ width: 12, textAlign: 'center' }}>{change.status === '?' ? 'U' : change.status}</T>
 					</ListItem>
+					</Segment>
 				)}
 				ListEmptyComponent={loading && !status
 					? <ActivityIndicator style={{ marginTop: 40 }} color={p.fgTertiary} />
 					: <EmptyState icon={error ? 'alertCircle' : 'checkCircle'} title={error ? 'Couldn\'t read git' : 'Nothing to commit'} body={error ?? 'The working tree matches the last commit.'} />}
 			/>
 			{changes.length ? (
-				<View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingHorizontal: 12, paddingTop: 10, paddingBottom: Math.max(insets.bottom, 12), borderTopWidth: StyleSheet.hairlineWidth, borderColor: p.stroke, backgroundColor: p.sidebar }}>
-					<View style={{ flex: 1, minHeight: 42, maxHeight: 120, borderRadius: 12, backgroundColor: p.fill, paddingHorizontal: 12, justifyContent: 'center' }}>
+				<View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingHorizontal: 12, paddingTop: 10, paddingBottom: Math.max(insets.bottom, 12), backgroundColor: s.bar }}>
+					<View style={{ flex: 1, minHeight: 44, maxHeight: 120, borderRadius: 22, backgroundColor: s.segment, paddingHorizontal: 16, justifyContent: 'center' }}>
 						<TextInput value={message} onChangeText={setMessage} multiline placeholder="Commit message" placeholderTextColor={p.fgQuaternary} selectionColor={p.accent} style={{ color: p.fg, fontSize: 16, paddingVertical: 10 }} />
 					</View>
-					<Button label="Commit" icon="check" variant="primary" busy={committing} disabled={!message.trim()} onPress={() => void commit()} />
+					<Button label="Commit" icon="check" variant="primary" size="lg" busy={committing} disabled={!message.trim()} onPress={() => void commit()} />
 				</View>
 			) : null}
 		</KeyboardAvoidingView>

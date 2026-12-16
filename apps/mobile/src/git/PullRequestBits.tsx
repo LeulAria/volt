@@ -51,8 +51,8 @@ export function ChecksBadge({ checks }: { readonly checks: IPullRequestChecks })
 export const PullRequestRow = memo(function PullRequestRow({ pr, onPress }: { readonly pr: IPullRequestSummary; readonly onPress: (pr: IPullRequestSummary) => void }) {
 	const { p } = useTheme();
 	return (
-		<Ripple haptics="selection" onPress={() => onPress(pr)} style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingVertical: 12 }}>
-			<View style={{ width: 22, alignItems: 'center', paddingTop: 2 }}><PullRequestStateIcon state={pr.state} /></View>
+		<Ripple haptics="selection" onPress={() => onPress(pr)} style={{ flexDirection: 'row', gap: 14, paddingHorizontal: 18, paddingVertical: 14 }}>
+			<View style={{ width: 24, alignItems: 'center', paddingTop: 2 }}><PullRequestStateIcon state={pr.state} size={18} /></View>
 			<View style={{ flex: 1, minWidth: 0, gap: 2 }}>
 				<View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
 					<T variant="footnote" color={p.fgTertiary} numberOfLines={1} style={{ flexShrink: 1 }}>{pr.repo.owner}/{pr.repo.name} #{pr.number}</T>

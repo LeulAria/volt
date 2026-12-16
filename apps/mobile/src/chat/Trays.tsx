@@ -33,7 +33,7 @@ function ApprovalButton({ label, kind, busy, onPress }: { readonly label: string
 	const fg = kind === 'primary' ? p.onApprove : kind === 'secondary' ? p.fg : p.fgTertiary;
 	return (
 		<Tap haptics={kind === 'primary' ? 'success' : 'light'} hitSlop={6} disabled={busy} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
-			style={{ height: 30, paddingHorizontal: kind === 'text' ? 8 : 14, borderRadius: kind === 'text' ? 6 : 999, backgroundColor: bg, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 4 }}>
+			style={{ height: 30, paddingHorizontal: kind === 'text' ? 8 : 14, borderRadius: 15, backgroundColor: bg, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 4 }}>
 			<Text style={{ fontSize: 13, lineHeight: 18, letterSpacing: -0.08, fontWeight: kind === 'primary' ? '500' : '400', color: fg, opacity: busy ? 0.5 : 1 }}>{label}</Text>
 		</Tap>
 	);
@@ -199,9 +199,9 @@ export function QuestionCard({ request }: { readonly request: IQuestionRequest }
 }
 
 export function Banner({ icon, color, title, body, action, onAction }: { readonly icon: Parameters<typeof Icon>[0]['name']; readonly color: string; readonly title: string; readonly body?: string; readonly action: string; readonly onAction: () => void }) {
-	const { p } = useTheme();
+	const { p, s } = useTheme();
 	return (
-		<Animated.View entering={FadeInDown.duration(220)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 16, backgroundColor: p.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: p.stroke }}>
+		<Animated.View entering={FadeInDown.duration(220)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingLeft: 16, paddingRight: 12, borderRadius: 24, backgroundColor: s.segment }}>
 			<Icon name={icon} size={18} color={color} />
 			<View style={{ flex: 1 }}>
 				<T variant="small" weight="600">{title}</T>

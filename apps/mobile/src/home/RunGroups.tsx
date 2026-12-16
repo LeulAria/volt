@@ -46,9 +46,9 @@ export function groupTone(group: IRunGroup): 'question' | 'working' | 'failed' |
 export const RunGroupRow = memo(function RunGroupRow({ group, projectName }: { readonly group: IRunGroup; readonly projectName?: string }) {
 	const { p } = useTheme();
 	return (
-		<Ripple haptics="selection" onPress={() => openRunGroup(group.id)} style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingVertical: 12 }}>
-			<View style={{ width: 22, alignItems: 'center', paddingTop: 2 }}>
-				<StatusIcon status={groupTone(group)} size={17} />
+		<Ripple haptics="selection" onPress={() => openRunGroup(group.id)} style={{ flexDirection: 'row', gap: 14, paddingHorizontal: 18, paddingVertical: 14 }}>
+			<View style={{ width: 24, alignItems: 'center', paddingTop: 2 }}>
+				<StatusIcon status={groupTone(group)} size={18} />
 			</View>
 			<View style={{ flex: 1, minWidth: 0, gap: 2 }}>
 				<View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>

@@ -22,7 +22,7 @@ export function Loading() {
 
 /** Before any computer is paired: what the app is for, and the way to pair. */
 export function Welcome() {
-	const { p } = useTheme();
+	const { p, s } = useTheme();
 	const insets = useSafeAreaInsets();
 	return (
 		<View style={{ flex: 1, paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24, paddingHorizontal: 24 }}>
@@ -38,10 +38,10 @@ export function Welcome() {
 						['zap', 'Chats keep running on your computer'],
 					] as const).map(([icon, text]) => (
 						<View key={text} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-							<View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: p.fill, alignItems: 'center', justifyContent: 'center' }}>
-								<Icon name={icon} size={18} color={p.fgSecondary} />
+							<View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: s.tonal, alignItems: 'center', justifyContent: 'center' }}>
+								<Icon name={icon} size={20} color={s.onTonal} />
 							</View>
-							<T variant="body" color={p.fgSecondary} style={{ flex: 1 }}>{text}</T>
+							<T color={p.fgSecondary} style={{ flex: 1, fontSize: 15, lineHeight: 21 }}>{text}</T>
 						</View>
 					))}
 				</View>

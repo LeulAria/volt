@@ -5,10 +5,11 @@
 
 import { errorMessage, type IMcpServerStatus } from '@volt/client-core';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { useClient } from '../state/client';
 import { useTheme } from '../theme/theme';
-import { Icon, T, Tap } from '../ui/core';
+import { Button, T } from '../ui/core';
+import { Avatar, Group, ListRow } from '../ui/list';
 import { Sheet } from '../ui/sheets';
 
 const STATE: Record<IMcpServerStatus['state'], string> = { idle: 'Starts with the next run', connecting: 'Connecting…', ready: 'Connected', error: 'Failed to start' };
@@ -48,35 +49,25 @@ export function McpSheet({ visible, onClose, folder, onMention }: {
 			{error ? <T variant="small" color={p.danger} style={{ padding: 12 }}>{error}</T> : null}
 			{servers?.length === 0 ? <T variant="small" color={p.fgTertiary} style={{ padding: 12 }}>No MCP servers are set up. Add them in Volt on your computer (Settings › MCP), or in the project's .cursor/mcp.json.</T> : null}
 			{groups.map(group => (
-				<View key={group.scope}>
-					<T variant="caption" weight="700" color={p.fgTertiary} style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 6, letterSpacing: 0.6, textTransform: 'uppercase' }}>{group.scope === 'project' ? 'This project' : 'Yours'}</T>
-					<View style={{ borderRadius: 14, backgroundColor: p.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: p.strokeFaint, overflow: 'hidden' }}>
-						{group.items.map((server, i) => (
-							<Tap key={server.name} haptics="selection" onPress={() => {
+				<Group key={group.scope} title={group.scope === 'project' ? 'This project' : 'Yours'}>
+					{group.items.map(server => (
+						<ListRow key={server.name}
+							avatar={<Avatar icon="server" />}
+							label={server.name}
+							detail={STATE[server.state]}
+							right={<View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: tone(server.state) }} />}
+							onPress={() => {
 								onMention(server);
 								onClose();
-							}} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 12, borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderColor: p.strokeFaint }}>
-								<View style={{ width: 30, height: 30, borderRadius: 8, backgroundColor: p.fill, alignItems: 'center', justifyContent: 'center' }}>
-									<Icon name="server" size={16} color={p.fgSecondary} />
-								</View>
-								<View style={{ flex: 1, minWidth: 0 }}>
-									<T variant="callout" weight="500" numberOfLines={1}>{server.name}</T>
-									<View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-										<View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: tone(server.state) }} />
-										<T variant="footnote" color={p.fgTertiary}>{STATE[server.state]}</T>
-									</View>
-								</View>
-								<Icon name="plus" size={16} color={p.fgQuaternary} />
-							</Tap>
-						))}
-					</View>
-				</View>
+							}}
+						/>
+					))}
+				</Group>
 			))}
 			{servers?.length ? (
-				<Tap haptics="selection" onPress={load} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 44, marginTop: 6 }}>
-					<Icon name="refresh" size={14} color={p.fgTertiary} />
-					<T variant="small" color={p.fgTertiary}>Refresh</T>
-				</Tap>
+				<View style={{ alignItems: 'center', paddingTop: 16 }}>
+					<Button label="Refresh" icon="refresh" variant="outlined" size="sm" onPress={load} />
+				</View>
 			) : null}
 		</Sheet>
 	);

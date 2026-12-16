@@ -14,8 +14,9 @@ import { useClient, useOptionalClient, useRuntime, useStatus } from '../state/cl
 import { activate, forget, useEnvironments } from '../state/environments';
 import { conversationPrefs, useConversationPrefs } from '../state/prefs';
 import { type ThemePreference, useTheme } from '../theme/theme';
-import { haptic, Icon, Switch, T, Tabs, Tap } from '../ui/core';
+import { Icon, T, Tap } from '../ui/core';
 import { Group, ListRow } from '../ui/list';
+import { Chip } from '../ui/rows';
 import { ActionSheet, ConfirmSheet, type ISheetAction } from '../ui/sheets';
 
 export default function SettingsScreen() {
@@ -60,12 +61,12 @@ function Appearance() {
 	];
 	return (
 		<Group title="Theme" footer="System follows the phone: Volt Dark at night, Volt Light by day. The same themes as Volt on your computer.">
-			<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ padding: 12, gap: 10 }}>
+			<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ padding: 14, gap: 8 }}>
 				{options.map(option => {
 					const on = option.id === preference;
 					return (
-						<Tap key={option.id} haptics="selection" onPress={() => setPreference(option.id)} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={option.label} style={{ width: 104, gap: 6 }}>
-							<View style={{ height: 76, borderRadius: 12, overflow: 'hidden', borderWidth: on ? 2 : StyleSheet.hairlineWidth, borderColor: on ? p.accent : p.stroke, flexDirection: 'row' }}>
+						<Tap key={option.id} haptics="selection" onPress={() => setPreference(option.id)} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={option.label} style={{ width: 104, gap: 6, borderRadius: 16, padding: 2 }}>
+							<View style={{ height: 76, borderRadius: 16, overflow: 'hidden', borderWidth: on ? 2 : StyleSheet.hairlineWidth, borderColor: on ? p.accent : p.stroke, flexDirection: 'row' }}>
 								{option.palette ? <ThemeSwatch palette={option.palette} /> : <><ThemeSwatch palette={VOLT_THEMES[3]!.palette} /><ThemeSwatch palette={VOLT_THEMES[0]!.palette} /></>}
 							</View>
 							<View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -163,24 +164,20 @@ function Connected() {
 function AgentConversations() {
 	const { p } = useTheme();
 	const prefs = useConversationPrefs();
-	const toggle = (value: boolean, set: (next: boolean) => void) => (
-		<Switch value={value} onValueChange={next => {
-			haptic.selection();
-			set(next);
-		}} />
-	);
 	return (
 		<Group title="Agent conversations" footer="These apply to chats on this phone.">
-			<View style={{ padding: 14, gap: 10 }}>
-				<View>
-					<T variant="body">Tool call density</T>
-					<T variant="footnote" color={p.fgTertiary}>Adjust how much detail is shown for tool calls</T>
+			<View style={{ paddingHorizontal: 18, paddingVertical: 16, gap: 12 }}>
+				<View style={{ gap: 1 }}>
+					<T weight="600" style={{ fontSize: 16, lineHeight: 21 }}>Tool call density</T>
+					<T variant="small" color={p.fgTertiary} style={{ fontSize: 14, lineHeight: 19 }}>Adjust how much detail is shown for tool calls</T>
 				</View>
-				<Tabs value={prefs.toolDensity} onChange={toolDensity => conversationPrefs.set({ toolDensity })} options={TOOL_DENSITIES.map(id => ({ id, label: TOOL_DENSITY_LABELS[id] }))} />
+				<View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+					{TOOL_DENSITIES.map(id => <Chip key={id} label={TOOL_DENSITY_LABELS[id]} selected={prefs.toolDensity === id} onPress={() => conversationPrefs.set({ toolDensity: id })} />)}
+				</View>
 				<DensityPreview density={prefs.toolDensity} />
 			</View>
-			<ListRow label="Wrap long lines" detail="Code blocks, diffs, files and the editor; also the wrap button above a file" right={toggle(prefs.codeWrap, codeWrap => conversationPrefs.set({ codeWrap }))} />
-			<ListRow label="Themed diff backgrounds" detail="Use themed background colors for inline code diffs" right={toggle(prefs.themedDiffs, themedDiffs => conversationPrefs.set({ themedDiffs }))} />
+			<ListRow icon="wrapText" label="Wrap long lines" detail="Code blocks, diffs, files and the editor; also the wrap button above a file" switchValue={prefs.codeWrap} onSwitch={codeWrap => conversationPrefs.set({ codeWrap })} />
+			<ListRow icon="palette" label="Themed diff backgrounds" detail="Use themed background colors for inline code diffs" switchValue={prefs.themedDiffs} onSwitch={themedDiffs => conversationPrefs.set({ themedDiffs })} />
 		</Group>
 	);
 }
@@ -188,7 +185,7 @@ function AgentConversations() {
 /** What a chat shows at each density, drawn small with made-up work. */
 function DensityPreview({ density }: { readonly density: ToolDensity }) {
 	const { p } = useTheme();
-	const frame = { borderRadius: RADIUS.md, borderWidth: StyleSheet.hairlineWidth, borderColor: p.stroke, backgroundColor: p.codeBg, padding: 10, gap: 8 };
+	const frame = { borderRadius: RADIUS.xl, backgroundColor: p.fillFaint, padding: 12, gap: 8 };
 	const bar = (color: string, short?: boolean) => <View style={{ height: 6, borderRadius: 2, width: short ? '75%' : '100%', backgroundColor: color }} />;
 	if (density === 'compact') {
 		return <View style={frame}><T variant="small" color={p.fgTertiary}><T variant="small" color={p.fgSecondary}>{DENSITY_PREVIEW_SUMMARY.verb}</T> {DENSITY_PREVIEW_SUMMARY.detail}</T></View>;

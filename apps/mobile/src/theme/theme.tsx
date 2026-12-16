@@ -29,8 +29,76 @@ export async function loadFonts(): Promise<void> {
 	}
 }
 
+/**
+ * Material 3 Expressive surfaces, derived from the palette so every Volt theme gets them: the page,
+ * the grouped-list segments a step lighter (dark) or white (light), the bottom sheet and the
+ * segments on it, the nav bar, and the tonal fill (the accent's tint) for active indicators,
+ * picked chips and the main pill button.
+ */
+export interface ISurfaces {
+	readonly page: string;
+	readonly segment: string;
+	readonly sheet: string;
+	readonly sheetSegment: string;
+	readonly bar: string;
+	readonly tonal: string;
+	readonly onTonal: string;
+}
+
+function rgb(color: string): readonly [number, number, number] | undefined {
+	const m = /^#([0-9a-f]{6})$/i.exec(color);
+	if (!m) {
+		return undefined;
+	}
+	const n = parseInt(m[1]!, 16);
+	return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+/** `a` moved `t` of the way to `b` (both #rrggbb; anything else returns `a`). */
+export function mix(a: string, b: string, t: number): string {
+	const x = rgb(a);
+	const y = rgb(b);
+	if (!x || !y) {
+		return a;
+	}
+	return `#${x.map((v, i) => Math.round(v + (y[i]! - v) * t).toString(16).padStart(2, '0')).join('')}`;
+}
+
+const surfaceCache = new WeakMap<IVoltPalette, ISurfaces>();
+
+export function surfacesOf(p: IVoltPalette): ISurfaces {
+	let s = surfaceCache.get(p);
+	if (!s) {
+		const dark = p.scheme === 'dark';
+		const segment = dark ? mix(p.canvas, p.fg, 0.07) : p.surface;
+		s = {
+			page: p.canvas,
+			segment,
+			sheet: dark ? mix(p.canvas, p.fg, 0.04) : p.canvas,
+			sheetSegment: dark ? mix(p.canvas, p.fg, 0.105) : p.surface,
+			bar: dark ? mix(p.canvas, p.fg, 0.045) : mix(p.canvas, '#000000', 0.035),
+			tonal: dark ? mix(segment, p.accent, 0.3) : mix(p.surface, p.accent, 0.17),
+			onTonal: dark ? mix(p.accent, p.fg, 0.55) : mix(p.accent, '#000000', 0.35),
+		};
+		surfaceCache.set(p, s);
+	}
+	return s;
+}
+
+/** Where a grouped list sits: on the page, or on a bottom sheet (whose segments are a step lighter). */
+export type SurfaceLevel = 'page' | 'sheet';
+export const SurfaceLevelContext = createContext<SurfaceLevel>('page');
+
+/** The fill a grouped-list segment takes here (page or sheet), and the surface behind it. */
+export function useSurface(): { readonly level: SurfaceLevel; readonly segment: string; readonly behind: string } {
+	const { s } = useTheme();
+	const level = useContext(SurfaceLevelContext);
+	return level === 'sheet' ? { level, segment: s.sheetSegment, behind: s.sheet } : { level, segment: s.segment, behind: s.page };
+}
+
 export interface ITheme {
 	readonly p: IVoltPalette;
+	readonly s: ISurfaces;
 	readonly dark: boolean;
 	readonly preference: ThemePreference;
 	readonly setPreference: (preference: ThemePreference) => void;
@@ -58,6 +126,7 @@ export function ThemeProvider({ children }: { readonly children: ReactNode }) {
 	const value = useMemo<ITheme>(() => {
 		return {
 			p,
+			s: surfacesOf(p),
 			dark,
 			preference,
 			setPreference,

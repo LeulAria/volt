@@ -6,7 +6,7 @@
 import { buildChatSections, type IChatListItem, type IChatSection, selectProjects } from '@volt/client-core';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { SectionList, StyleSheet, View } from 'react-native';
+import { SectionList, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChatRow } from '../src/home/ChatRow';
@@ -15,8 +15,9 @@ import { openChat, useChatMenu } from '../src/home/useChatMenu';
 import { useChatItems, useCollections, useOptionalClient } from '../src/state/client';
 import { useTheme } from '../src/theme/theme';
 import { useReadableInset } from '../src/ui/adaptive';
-import { EmptyState, Icon, IconButton, T, Tap } from '../src/ui/core';
+import { EmptyState, Icon, IconButton, Tap } from '../src/ui/core';
 import { useHeaderScroll } from '../src/ui/header';
+import { Segment, SectionTitle } from '../src/ui/list';
 import { Chips } from '../src/ui/rows';
 import { SearchField } from '../src/ui/SearchField';
 import { ActionSheet, type ISheetAction } from '../src/ui/sheets';
@@ -99,14 +100,17 @@ function Chats() {
 				keyboardDismissMode="on-drag"
 				contentContainerStyle={{ paddingBottom: insets.bottom + 32, paddingHorizontal: inset }}
 				ListHeaderComponent={
-					<View style={{ gap: 6 }}>
+					<View style={{ gap: 6, paddingTop: 6 }}>
 						<SearchField value={query} onChange={setQuery} autoFocus={params.search === '1'} placeholder="Search chats" />
 						<Chips value={filter} options={FILTERS} onChange={setFilter} />
 					</View>
 				}
-				ItemSeparatorComponent={() => <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: p.strokeFaint, marginLeft: 50 }} />}
 				renderSectionHeader={({ section }) => <SectionHeader section={section} open={!!openShelves[section.key] || !!query} onToggle={() => setOpenShelves(s => ({ ...s, [section.key]: !s[section.key] }))} />}
-				renderItem={({ item }) => <ChatRow item={item} onPress={openChat} onLongPress={menu.show} />}
+				renderItem={({ item, index, section }) => (
+					<Segment margin first={index === 0} last={index === section.data.length - 1}>
+						<ChatRow item={item} onPress={openChat} onLongPress={menu.show} />
+					</Segment>
+				)}
 				ListEmptyComponent={<EmptyState icon={query ? 'search' : 'message'} title={query ? 'No chats match' : 'No chats here'} />}
 			/>
 			<ActionSheet visible={projectSheet} onClose={() => setProjectSheet(false)} title="Show chats from" actions={projectActions} />
@@ -115,13 +119,16 @@ function Chats() {
 	);
 }
 
+/** A section's title over its group; a shelf (Settled, Snoozed) folds open and shut from it. */
 function SectionHeader({ section, open, onToggle }: { readonly section: IChatSection; readonly open: boolean; readonly onToggle: () => void }) {
 	const { p } = useTheme();
+	const title = <SectionTitle title={section.title} count={section.items.length} right={section.shelf ? <View style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }}><Icon name="chevronRight" size={16} color={p.fgTertiary} /></View> : undefined} />;
+	if (!section.shelf) {
+		return title;
+	}
 	return (
-		<Tap disabled={!section.shelf} haptics="selection" onPress={onToggle} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingTop: 20, paddingBottom: 6, backgroundColor: p.canvas }}>
-			<T variant="small" weight="700" color={p.fgSecondary}>{section.title}</T>
-			<T variant="small" color={p.fgQuaternary}>{section.items.length}</T>
-			{section.shelf ? <View style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }}><Icon name="chevronRight" size={12} color={p.fgQuaternary} /></View> : null}
+		<Tap haptics="selection" onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={section.title} style={{ marginHorizontal: 4, borderRadius: 16 }}>
+			<View style={{ marginHorizontal: -4 }}>{title}</View>
 		</Tap>
 	);
 }

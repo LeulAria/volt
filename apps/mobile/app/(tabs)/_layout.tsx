@@ -5,9 +5,9 @@
 
 import type { BottomTabBarProps } from 'expo-router/tabs';
 import { Tabs } from 'expo-router';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { useOpenPulls } from '../../src/git/openPulls';
@@ -29,8 +29,6 @@ const TAB_ICONS: Record<string, readonly string[]> = {
 };
 const ICON_SIZE = 24;
 const STROKE = 1;
-/** Wider than the bar is tall, so the circle spills past its top edge. */
-const RIPPLE_SIZE = 92;
 
 /**
  * Home, Inbox, Pull requests, Projects and You, as the GitHub app's bottom tabs; on a wide window
@@ -59,7 +57,7 @@ export default function TabsLayout() {
 }
 
 function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
-	const { p } = useTheme();
+	const { s } = useTheme();
 	const insets = useSafeAreaInsets();
 	const items = useChatItems();
 	const badge = useMemo(() => inboxItems(items, 'all').filter(item => item.unread || item.status === 'approval' || item.status === 'question').length, [items]);
@@ -67,8 +65,8 @@ function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
 	const { expanded } = useAdaptive();
 	return (
 		<View style={expanded
-			? { width: RAIL_WIDTH, backgroundColor: p.sidebar, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: p.stroke, paddingTop: insets.top + 14, paddingBottom: Math.max(insets.bottom, 12), paddingLeft: insets.left, gap: 6 }
-			: { flexDirection: 'row', backgroundColor: p.sidebar, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.stroke, paddingBottom: Math.max(insets.bottom, 8), paddingTop: 6 }}>
+			? { width: RAIL_WIDTH, backgroundColor: s.bar, paddingTop: insets.top + 14, paddingBottom: Math.max(insets.bottom, 12), paddingLeft: insets.left, gap: 10 }
+			: { flexDirection: 'row', backgroundColor: s.bar, paddingBottom: Math.max(insets.bottom - 6, 10), paddingTop: 10 }}>
 			{state.routes.map((route, index) => {
 				const focused = state.index === index;
 				return (
@@ -93,46 +91,51 @@ function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
 }
 
 /**
- * One tab with the YouTube app's touch feedback: an ink ripple spreads from the finger across the
- * tab and fades once released, while the icon dips and springs back.
+ * One tab in Material 3's navigation bar: the icon in a pill-shaped indicator that fills with the
+ * accent's tint when the tab is picked (it grows out from the middle), the label under it. A press
+ * ripples inside the pill from the middle; it all runs on the UI thread.
  */
 function TabButton({ title, icon, focused, badge, rail, onPress }: {
 	readonly title: string;
 	readonly icon: readonly string[];
 	readonly focused: boolean;
 	readonly badge: number;
-	/** In the side rail: a fixed-height stop; like the bottom tabs, a press ripples and nothing stays highlighted. */
+	/** In the side rail: a fixed-height stop with the same pill. */
 	readonly rail?: boolean;
 	readonly onPress: () => void;
 }) {
-	const { p } = useTheme();
-	const color = focused ? p.fg : p.fgTertiary;
+	const { p, s } = useTheme();
+	const color = focused ? s.onTonal : p.fgSecondary;
 	const spread = useSharedValue(0);
 	const ink = useSharedValue(0);
-	const pressed = useSharedValue(0);
+	const active = useSharedValue(focused ? 1 : 0);
+	useEffect(() => {
+		active.value = withTiming(focused ? 1 : 0, { duration: focused ? 260 : 160, easing: Easing.out(Easing.cubic) });
+	}, [focused, active]);
 
 	const onPressIn = () => {
 		spread.value = 0;
-		spread.value = withTiming(1, { duration: 520, easing: Easing.out(Easing.cubic) });
-		ink.value = withTiming(1, { duration: 90 });
-		pressed.value = withTiming(1, { duration: 110 });
+		spread.value = withTiming(1, { duration: 450, easing: Easing.out(Easing.cubic) });
+		ink.value = withTiming(1, { duration: 80 });
 	};
 	const onPressOut = () => {
-		ink.value = withTiming(0, { duration: 420, easing: Easing.in(Easing.quad) });
-		pressed.value = withSpring(0, { damping: 11, stiffness: 260, mass: 0.6 });
+		ink.value = withTiming(0, { duration: 380, easing: Easing.out(Easing.quad) });
 	};
 
 	const rippleStyle = useAnimatedStyle(() => ({
-		opacity: ink.value * 0.14,
-		transform: [{ scale: 0.15 + 0.85 * spread.value }],
+		opacity: ink.value,
+		transform: [{ scale: 0.1 + 0.9 * spread.value }],
 	}));
-	const iconStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 - 0.12 * pressed.value }] }));
+	const indicatorStyle = useAnimatedStyle(() => ({
+		opacity: active.value,
+		transform: [{ scaleX: 0.5 + 0.5 * active.value }],
+	}));
 
 	return (
 		<Pressable
 			accessibilityRole="tab"
 			accessibilityState={{ selected: focused }}
-			accessibilityLabel={title}
+			accessibilityLabel={badge ? `${title}, ${badge}` : title}
 			onPressIn={onPressIn}
 			onPressOut={onPressOut}
 			onPress={() => {
@@ -141,33 +144,35 @@ function TabButton({ title, icon, focused, badge, rail, onPress }: {
 			}}
 			style={rail ? styles.railTab : styles.tab}
 		>
-			<View pointerEvents="none" style={styles.rippleFrame}>
-				<Animated.View style={[rail ? styles.railRipple : styles.ripple, { backgroundColor: p.fg }, rippleStyle]} />
-			</View>
 			<View pointerEvents="none" style={styles.content}>
-				<Animated.View style={[iconStyle, rail ? styles.railPill : null]}>
-					<Svg width={ICON_SIZE} height={ICON_SIZE} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={STROKE} strokeLinecap="round" strokeLinejoin="round">
-						{icon.map((d, i) => <Path key={i} d={d} />)}
-					</Svg>
+				<View style={styles.pillFrame}>
+					<View style={styles.pill}>
+						<Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: s.tonal, borderRadius: PILL.height / 2 }, indicatorStyle]} />
+						<Animated.View style={[styles.ripple, { backgroundColor: p.fillStrong }, rippleStyle]} />
+						<Svg width={ICON_SIZE} height={ICON_SIZE} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={focused ? STROKE + 0.6 : STROKE} strokeLinecap="round" strokeLinejoin="round">
+							{icon.map((d, i) => <Path key={i} d={d} />)}
+						</Svg>
+					</View>
 					{badge ? (
-						<View style={{ position: 'absolute', top: rail ? -3 : -4, right: rail ? 2 : -10, minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9, backgroundColor: p.accent, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: p.sidebar }}>
-							<T variant="caption" weight="700" color={p.onPrimary} style={{ fontSize: 10, lineHeight: 12 }}>{badge > 99 ? '99+' : badge}</T>
+						<View style={[styles.badge, { backgroundColor: p.danger, borderColor: s.bar }]}>
+							<T variant="caption" weight="700" color="#fff" style={{ fontSize: 10, lineHeight: 12 }}>{badge > 99 ? '99+' : badge}</T>
 						</View>
 					) : null}
-				</Animated.View>
-				<T variant="caption" weight={focused ? '600' : '500'} color={color}>{title}</T>
+				</View>
+				<T variant="footnote" weight={focused ? '700' : '500'} color={focused ? p.fg : p.fgSecondary} style={{ fontSize: 12, lineHeight: 16 }}>{title}</T>
 			</View>
 		</Pressable>
 	);
 }
 
+const PILL = { width: 64, height: 32 } as const;
+
 const styles = StyleSheet.create({
-	tab: { flex: 1, minHeight: 50 },
-	// Centred on the tab and free to spill past it, like the YouTube app's bottom bar.
-	rippleFrame: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },
-	ripple: { width: RIPPLE_SIZE, height: RIPPLE_SIZE, borderRadius: RIPPLE_SIZE / 2 },
+	tab: { flex: 1, minHeight: 56 },
 	railTab: { height: 64 },
-	railRipple: { width: 60, height: 60, borderRadius: 30 },
-	railPill: { width: 52, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-	content: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 },
+	content: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4 },
+	pillFrame: { width: PILL.width, height: PILL.height },
+	pill: { width: PILL.width, height: PILL.height, borderRadius: PILL.height / 2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+	ripple: { position: 'absolute', width: PILL.width + 8, height: PILL.width + 8, borderRadius: (PILL.width + 8) / 2, left: -4, top: (PILL.height - PILL.width - 8) / 2 },
+	badge: { position: 'absolute', top: -2, left: PILL.width / 2 + 4, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, alignItems: 'center', justifyContent: 'center', borderWidth: 2 },
 });

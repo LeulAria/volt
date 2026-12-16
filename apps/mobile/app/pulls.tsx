@@ -6,7 +6,7 @@
 import { errorMessage, type IPullRequestSummary } from '@volt/client-core';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, RefreshControl, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GitActions } from '../src/git/GitActions';
@@ -15,6 +15,7 @@ import { useClient, useOptionalClient } from '../src/state/client';
 import { useTheme } from '../src/theme/theme';
 import { EmptyState } from '../src/ui/core';
 import { useHeaderScroll } from '../src/ui/header';
+import { Segment } from '../src/ui/list';
 import { Chips } from '../src/ui/rows';
 
 type StateFilter = 'open' | 'closed' | 'all';
@@ -58,13 +59,16 @@ function Pulls({ root, name }: { readonly root: string; readonly name?: string }
 				refreshControl={<RefreshControl refreshing={loading && !!list} onRefresh={load} tintColor={p.fgTertiary} />}
 				contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
 				ListHeaderComponent={
-					<View style={{ gap: 8, paddingTop: 8 }}>
+					<View style={{ gap: 8, paddingTop: 8, paddingBottom: 8 }}>
 						<View style={{ paddingHorizontal: 16 }}><GitActions root={root} onChanged={load} /></View>
 						<Chips value={state} onChange={setState} options={[{ id: 'open', label: 'Open' }, { id: 'closed', label: 'Closed' }, { id: 'all', label: 'All' }]} />
 					</View>
 				}
-				ItemSeparatorComponent={() => <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: p.strokeFaint, marginLeft: 50 }} />}
-				renderItem={({ item }) => <PullRequestRow pr={item} onPress={open} />}
+				renderItem={({ item, index }) => (
+					<Segment margin first={index === 0} last={index === (list?.length ?? 0) - 1}>
+						<PullRequestRow pr={item} onPress={open} />
+					</Segment>
+				)}
 				ListEmptyComponent={!list
 					? <ActivityIndicator style={{ marginTop: 40 }} color={p.fgTertiary} />
 					: <EmptyState icon={error ? 'alertCircle' : 'pullRequest'} title={error ? 'Couldn\'t load pull requests' : `No ${state === 'all' ? '' : `${state} `}pull requests`} body={error} />}

@@ -7,7 +7,7 @@ import { errorMessage, type IPullRequestDetail, type IPullRequestFilePatch, type
 import * as Linking from 'expo-linking';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { InlineDiff } from '../src/chat/Diff';
 import { Markdown } from '../src/chat/Markdown';
@@ -15,6 +15,7 @@ import { ChecksBadge, PullRequestStatePill } from '../src/git/PullRequestBits';
 import { useClient, useOptionalClient } from '../src/state/client';
 import { useTheme } from '../src/theme/theme';
 import { Button, EmptyState, haptic, Icon, IconButton, Tabs, T, Tap } from '../src/ui/core';
+import { ListRow, Segments } from '../src/ui/list';
 import { ActionSheet, ConfirmSheet, InputSheet, type ISheetAction } from '../src/ui/sheets';
 
 type Tab = 'conversation' | 'checks' | 'files';
@@ -28,7 +29,7 @@ const MERGE_LABEL: Record<PullRequestMergeMethod, string> = { squash: 'Squash an
 
 /** One pull request: its state, conversation, checks and files, with Merge, Ready and comments. */
 function Pull({ root, number }: { readonly root: string; readonly number: number }) {
-	const { p } = useTheme();
+	const { p, s } = useTheme();
 	const insets = useSafeAreaInsets();
 	const client = useClient();
 	const [pr, setPr] = useState<IPullRequestDetail | undefined>();
@@ -108,40 +109,45 @@ function Pull({ root, number }: { readonly root: string; readonly number: number
 						<Button label="Comment" icon="message" onPress={() => setCommenting(true)} />
 					</View>
 				) : tab === 'checks' ? (
-					<View style={{ paddingTop: 10 }}>
-						{pr.checkRuns.length ? pr.checkRuns.map(run => (
-							<Tap key={`${run.workflow}:${run.name}`} haptics="selection" disabled={!run.url} onPress={() => run.url && void Linking.openURL(run.url)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: p.strokeFaint }}>
-								<Icon name={run.state === 'success' ? 'checkCircle' : run.state === 'failure' || run.state === 'cancelled' ? 'xCircle' : run.state === 'pending' ? 'circleDashed' : 'circle'} size={17} color={run.state === 'success' ? p.success : run.state === 'failure' || run.state === 'cancelled' ? p.danger : run.state === 'pending' ? p.warning : p.fgTertiary} />
-								<View style={{ flex: 1, minWidth: 0 }}>
-									<T variant="body" numberOfLines={1}>{run.name}</T>
-									{run.workflow || run.summary ? <T variant="footnote" color={p.fgTertiary} numberOfLines={1}>{[run.workflow, run.summary].filter(Boolean).join(' · ')}</T> : null}
-								</View>
-								{run.required ? <T variant="caption" color={p.fgQuaternary}>Required</T> : null}
-							</Tap>
-						)) : <EmptyState icon="checkCircle" title="No checks" />}
+					<View style={{ paddingTop: 14 }}>
+						{pr.checkRuns.length ? (
+							<Segments>
+								{pr.checkRuns.map(run => (
+									<ListRow key={`${run.workflow}:${run.name}`}
+										icon={run.state === 'success' ? 'checkCircle' : run.state === 'failure' || run.state === 'cancelled' ? 'xCircle' : run.state === 'pending' ? 'circleDashed' : 'circle'}
+										iconColor={run.state === 'success' ? p.success : run.state === 'failure' || run.state === 'cancelled' ? p.danger : run.state === 'pending' ? p.warning : p.fgTertiary}
+										label={run.name}
+										detail={run.workflow || run.summary ? [run.workflow, run.summary].filter(Boolean).join(' · ') : undefined}
+										detailLines={1}
+										value={run.required ? 'Required' : undefined}
+										external={!!run.url}
+										onPress={run.url ? () => void Linking.openURL(run.url!) : undefined} />
+								))}
+							</Segments>
+						) : <EmptyState icon="checkCircle" title="No checks" />}
 						{pr.checks.failed ? <View style={{ padding: 16 }}><Button label="Re-run failed checks" icon="refresh" busy={busy} onPress={() => void act(() => client.rerunFailedChecks(root, pr.number), 'Checks restarted')} /></View> : null}
 					</View>
 				) : (
-					<View style={{ paddingTop: 10 }}>
-						{!files ? <ActivityIndicator style={{ marginTop: 24 }} color={p.fgTertiary} /> : files.map(file => (
-							<View key={file.path} style={{ borderBottomWidth: StyleSheet.hairlineWidth, borderColor: p.strokeFaint }}>
-								<Tap haptics="selection" onPress={() => setOpenFile(openFile === file.path ? undefined : file.path)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 11 }}>
-									<Icon name={openFile === file.path ? 'chevronDown' : 'chevronRight'} size={13} color={p.fgTertiary} />
+					<View style={{ paddingTop: 14 }}>
+						{!files ? <ActivityIndicator style={{ marginTop: 24 }} color={p.fgTertiary} /> : <Segments>{files.map(file => (
+							<View key={file.path}>
+								<Tap haptics="selection" onPress={() => setOpenFile(openFile === file.path ? undefined : file.path)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingVertical: 14, minHeight: 52 }}>
+									<Icon name={openFile === file.path ? 'chevronDown' : 'chevronRight'} size={16} color={p.fgTertiary} />
 									<T variant="small" mono numberOfLines={1} ellipsizeMode="head" style={{ flex: 1 }}>{file.path}</T>
 									<T variant="footnote" color={p.diffAddedFg}>+{file.additions}</T>
 									<T variant="footnote" color={p.diffRemovedFg}>-{file.deletions}</T>
 								</Tap>
 								{openFile === file.path ? (file.patch ? <InlineDiff diff={`--- a/${file.previousPath ?? file.path}\n+++ b/${file.path}\n${file.patch}`} /> : <T variant="footnote" color={p.fgTertiary} style={{ padding: 16 }}>No text diff (binary or too large).</T>) : null}
 							</View>
-						))}
+						))}</Segments>}
 					</View>
 				)}
 			</ScrollView>
 			{open && pr.viewerCanMerge ? (
-				<View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: Math.max(insets.bottom, 12), backgroundColor: p.sidebar, borderTopWidth: StyleSheet.hairlineWidth, borderColor: p.stroke }}>
+				<View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: Math.max(insets.bottom, 12), backgroundColor: s.bar }}>
 					{pr.state === 'draft'
-						? <Button label="Ready for review" icon="check" variant="primary" flex busy={busy} onPress={() => void act(() => client.markPullRequestReady(root, pr.number), 'Ready for review')} />
-						: <Button label={pr.readyToMerge ? 'Merge' : pr.mergeable === 'conflicting' ? 'Conflicts' : 'Merge…'} icon="branch" variant={pr.readyToMerge ? 'primary' : 'secondary'} flex busy={busy} disabled={pr.mergeable === 'conflicting' || !methods.length} onPress={() => setMergeSheet(true)} />}
+						? <Button label="Ready for review" icon="check" variant="primary" size="lg" flex busy={busy} onPress={() => void act(() => client.markPullRequestReady(root, pr.number), 'Ready for review')} />
+						: <Button label={pr.readyToMerge ? 'Merge' : pr.mergeable === 'conflicting' ? 'Conflicts' : 'Merge…'} icon="branch" variant={pr.readyToMerge ? 'primary' : 'outlined'} size="lg" flex busy={busy} disabled={pr.mergeable === 'conflicting' || !methods.length} onPress={() => setMergeSheet(true)} />}
 				</View>
 			) : null}
 			<ActionSheet visible={mergeSheet} onClose={() => setMergeSheet(false)} title="Merge pull request" subtitle={pr.readyToMerge ? undefined : 'Checks or reviews are not all green yet.'} actions={mergeActions} />
@@ -171,30 +177,30 @@ function MergeBox({ pr }: { readonly pr: IPullRequestDetail }) {
 	}
 	lines.push(pr.mergeable === 'conflicting' ? { icon: 'xCircle', color: p.danger, text: 'This branch has conflicts' } : pr.readyToMerge ? { icon: 'checkCircle', color: p.success, text: 'Ready to merge' } : { icon: 'alertCircle', color: p.fgTertiary, text: pr.mergeState === 'behind' ? 'Behind the base branch' : pr.mergeState === 'blocked' ? 'Merging is blocked' : 'Not ready to merge yet' });
 	return (
-		<View style={{ marginHorizontal: 16, marginTop: 14, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: p.stroke, backgroundColor: p.surface, overflow: 'hidden' }}>
+		<Segments style={{ marginTop: 16 }}>
 			{lines.map((line, i) => (
-				<View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 11, borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderColor: p.strokeFaint }}>
-					<Icon name={line.icon} size={17} color={line.color} />
-					<T variant="body" weight="500">{line.text}</T>
+				<View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 18, minHeight: 56 }}>
+					<Icon name={line.icon} size={22} color={line.color} />
+					<T weight="500" style={{ fontSize: 16 }}>{line.text}</T>
 				</View>
 			))}
-			{pr.checks.failing.length ? <View style={{ paddingHorizontal: 14, paddingBottom: 10 }}><ChecksBadge checks={pr.checks} /><T variant="footnote" color={p.fgTertiary} numberOfLines={2}>{pr.checks.failing.join(', ')}</T></View> : null}
-		</View>
+			{pr.checks.failing.length ? <View style={{ paddingHorizontal: 18, paddingVertical: 12, gap: 4 }}><ChecksBadge checks={pr.checks} /><T variant="small" color={p.fgTertiary} numberOfLines={2}>{pr.checks.failing.join(', ')}</T></View> : null}
+		</Segments>
 	);
 }
 
 function Comment({ author, at, body, state }: { readonly author: string; readonly at: number; readonly body: string; readonly state?: string }) {
-	const { p } = useTheme();
+	const { p, s } = useTheme();
 	return (
-		<View style={{ borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: p.stroke, overflow: 'hidden' }}>
-			<View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 9, backgroundColor: p.surface, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: p.strokeFaint }}>
-				<View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: p.fillStrong, alignItems: 'center', justifyContent: 'center' }}><T variant="caption" weight="700">{author.slice(0, 1).toUpperCase()}</T></View>
+		<View style={{ borderRadius: 24, backgroundColor: s.segment, overflow: 'hidden' }}>
+			<View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 4 }}>
+				<View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: s.tonal, alignItems: 'center', justifyContent: 'center' }}><T variant="small" weight="700" color={s.onTonal}>{author.slice(0, 1).toUpperCase()}</T></View>
 				<T variant="small" weight="600">{author}</T>
 				{state && state !== 'COMMENTED' ? <T variant="footnote" weight="600" color={state === 'APPROVED' ? p.success : state === 'CHANGES_REQUESTED' ? p.danger : p.fgTertiary}>{state === 'APPROVED' ? 'approved' : state === 'CHANGES_REQUESTED' ? 'requested changes' : state.toLowerCase()}</T> : null}
 				<View style={{ flex: 1 }} />
 				<T variant="footnote" color={p.fgQuaternary}>{relativeTime(at)}</T>
 			</View>
-			<View style={{ padding: 12 }}><Markdown text={body} compact /></View>
+			<View style={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 14 }}><Markdown text={body} compact /></View>
 		</View>
 	);
 }

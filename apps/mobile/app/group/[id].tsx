@@ -10,12 +10,13 @@ import {
 } from '@volt/client-core';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRunGroup } from '../../src/home/RunGroups';
 import { useClient, useCollections, useNow, useOptionalClient } from '../../src/state/client';
 import { useTheme } from '../../src/theme/theme';
-import { Button, EmptyState, haptic, Icon, IconButton, StatusIcon, Switch, T, Tap } from '../../src/ui/core';
+import { Button, EmptyState, haptic, Icon, IconButton, StatusIcon, T } from '../../src/ui/core';
+import { ListRow, Segments } from '../../src/ui/list';
 import { ConfirmSheet, Sheet } from '../../src/ui/sheets';
 
 export default function RunGroupScreen() {
@@ -101,7 +102,7 @@ function RunGroupView({ groupId }: { readonly groupId: string }) {
 				</View>
 
 				{winnerRun && group.winner ? (
-					<View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: `${p.success}1A`, borderWidth: StyleSheet.hairlineWidth, borderColor: `${p.success}55` }}>
+					<View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingVertical: 14, borderRadius: 24, backgroundColor: `${p.success}1A` }}>
 						<Icon name="checkCircle" size={18} color={p.success} />
 						<T variant="small" weight="600" color={p.success} style={{ flex: 1 }}>{`${winnerRun.model.label} won · ${winnerActionLabel(group.winner.action, group.base.ref)}`}</T>
 					</View>
@@ -135,7 +136,7 @@ function RunGroupView({ groupId }: { readonly groupId: string }) {
 }
 
 function RunCard({ group, run, now, onPick }: { readonly group: IRunGroup; readonly run: IRunGroupRun; readonly now: number; readonly onPick: () => void }) {
-	const { p } = useTheme();
+	const { p, s } = useTheme();
 	const client = useClient();
 	const status = runStatusOf(group, run.id);
 	const tone = runStatusTone(status);
@@ -152,8 +153,8 @@ function RunCard({ group, run, now, onPick }: { readonly group: IRunGroup; reado
 		{ label: 'Cost', value: formatRunCost(run) },
 	];
 	return (
-		<View style={{ borderRadius: 16, backgroundColor: p.surface, borderWidth: isWinner ? 1.5 : StyleSheet.hairlineWidth, borderColor: isWinner ? p.success : p.stroke, overflow: 'hidden' }}>
-			<View style={{ padding: 14, gap: 10 }}>
+		<View style={{ borderRadius: 24, backgroundColor: s.segment, borderWidth: isWinner ? 1.5 : 0, borderColor: p.success, overflow: 'hidden' }}>
+			<View style={{ padding: 16, gap: 10 }}>
 				<View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
 					<View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: familyColor(run.model.family) }} />
 					<T variant="callout" weight="700" numberOfLines={1} style={{ flex: 1, letterSpacing: -0.2 }}>{run.model.label}</T>
@@ -172,7 +173,7 @@ function RunCard({ group, run, now, onPick }: { readonly group: IRunGroup; reado
 					<T variant="caption" mono color={p.fgTertiary} numberOfLines={1} style={{ flex: 1 }}>{run.branch}</T>
 				</View>
 
-				<View style={{ flexDirection: 'row', borderRadius: 12, backgroundColor: p.fillFaint, paddingVertical: 8 }}>
+				<View style={{ flexDirection: 'row', borderRadius: 16, backgroundColor: p.fillFaint, paddingVertical: 10 }}>
 					{metrics.map(metric => (
 						<View key={metric.label} style={{ flex: 1, alignItems: 'center', gap: 2 }}>
 							<T variant="caption" color={p.fgQuaternary}>{metric.label}</T>
@@ -195,7 +196,7 @@ function RunCard({ group, run, now, onPick }: { readonly group: IRunGroup; reado
 				)}
 			</View>
 
-			<View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 14, paddingBottom: 14 }}>
+			<View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 16 }}>
 				<Button size="sm" label="Open chat" icon="message" onPress={() => router.push({ pathname: '/chat/[id]', params: { id: run.id } })} flex />
 				{live ? (
 					<Button size="sm" label="Stop" icon="stop" variant="danger" busy={busy === 'stop'} onPress={() => {
@@ -255,22 +256,20 @@ function WinnerSheet({ group, run, onClose }: { readonly group: IRunGroup; reado
 	};
 	return (
 		<Sheet visible={!!run} onClose={onClose} title={run ? `Pick ${run.model.label} as the winner?` : 'Pick winner'} subtitle={run?.branch}>
-			{actions.map(id => (
-				<Tap key={id} haptics="selection" onPress={() => setAction(id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: action === id ? p.fill : 'transparent' }}>
-					<Icon name={id === 'merge' ? 'branch' : id === 'checkout' ? 'folder' : 'pullRequest'} size={19} color={action === id ? p.fg : p.fgSecondary} />
-					<T variant="callout" weight={action === id ? '600' : '400'} style={{ flex: 1 }}>{winnerActionLabel(id, group.base.ref)}</T>
-					{action === id ? <Icon name="check" size={18} color={p.accent} strokeWidth={2.2} /> : null}
-				</Tap>
-			))}
-			{run ? <T variant="footnote" color={p.fgTertiary} style={{ paddingHorizontal: 12, paddingTop: 8 }}>{winnerActionDetail(action, group, run)}</T> : null}
+			<Segments>
+				{actions.map(id => (
+					<ListRow key={id} icon={id === 'merge' ? 'branch' : id === 'checkout' ? 'folder' : 'pullRequest'} iconColor={action === id ? p.accent : p.fgSecondary}
+						label={winnerActionLabel(id, group.base.ref)} checked={action === id} onPress={() => setAction(id)} />
+				))}
+			</Segments>
+			{run ? <T variant="small" color={p.fgTertiary} style={{ paddingHorizontal: 8, paddingTop: 10, fontSize: 14, lineHeight: 19 }}>{winnerActionDetail(action, group, run)}</T> : null}
 			{others ? (
-				<View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingTop: 12 }}>
-					<T variant="small" color={p.fgSecondary} style={{ flex: 1 }}>{`Also delete their worktrees and branches (${others})`}</T>
-					<Switch value={removeOthers} onValueChange={setRemoveOthers} tone="danger" />
-				</View>
+				<Segments style={{ marginTop: 12 }}>
+					<ListRow icon="trash" iconColor={p.danger} label={`Delete the other worktrees (${others})`} detail="And their branches" switchValue={removeOthers} onSwitch={setRemoveOthers} />
+				</Segments>
 			) : null}
 			<View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 8, paddingTop: 16 }}>
-				<Button label="Cancel" variant="secondary" onPress={onClose} flex />
+				<Button label="Cancel" variant="outlined" onPress={onClose} flex />
 				<Button label="Pick winner" variant="primary" busy={busy} onPress={() => void confirm()} flex />
 			</View>
 		</Sheet>

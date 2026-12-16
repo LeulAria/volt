@@ -30,9 +30,9 @@ function RunGroups() {
 	return (
 		<View style={{ flex: 1, backgroundColor: p.canvas }}>
 			<Chips value={filter} onChange={setFilter} options={[{ id: 'active', label: 'Active' }, { id: 'archived', label: 'Archived', count: groups.filter(group => group.archived).length }]} />
-			<Animated.ScrollView onScroll={onHeaderScroll} scrollEventThrottle={16} contentContainerStyle={{ paddingBottom: 32 }}>
+			<Animated.ScrollView onScroll={onHeaderScroll} scrollEventThrottle={16} contentContainerStyle={{ paddingBottom: 32, paddingTop: 8 }}>
 				{shown.length ? (
-					<RowList inset={50}>
+					<RowList>
 						{shown.map(group => <RunGroupRow key={group.id} group={group} projectName={projects.find(pr => pr.id === group.projectId)?.name} />)}
 					</RowList>
 				) : (

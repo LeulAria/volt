@@ -74,7 +74,7 @@ export const ChatListPane = memo(function ChatListPane({ chatId, width }: { read
 				keyboardDismissMode="on-drag"
 				keyboardShouldPersistTaps="handled"
 				contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}
-				renderSectionHeader={({ section }) => <View style={{ paddingTop: 8 }}><SectionHeader title={section.title} /></View>}
+				renderSectionHeader={({ section }) => <SectionHeader title={section.title} />}
 				renderItem={({ item }) => <PaneRow item={item} active={item.id === chatId} onPress={pick} />}
 				ListEmptyComponent={<T variant="small" color={p.fgTertiary} align="center" style={{ paddingTop: 32 }}>{query.trim() ? 'No chats match.' : 'No chats yet.'}</T>}
 			/>
