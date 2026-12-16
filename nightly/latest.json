@@ -1,10 +1,10 @@
 {
 	"channel": "nightly",
-	"version": "0.0.7-nightly.202612131657",
-	"commit": "9f6f10818716cf97efbafc091bcc23edd4f6c66d",
+	"version": "0.0.7-nightly.202612161354",
+	"commit": "aec98f0bda354bb36f476af1dea7072543f327b7",
 	"tag": "nightly",
 	"releaseUrl": "https://github.com/LeulAria/volt/releases/tag/nightly",
-	"publishedAt": "2026-12-13T17:26:50Z",
+	"publishedAt": "2026-12-16T14:36:44Z",
 	"platforms": [
 		"darwin",
 		"darwin-arm64",
@@ -20,136 +20,136 @@
 	],
 	"assets": [
 		{
-			"name": "volt-nightly-0.0.7-nightly.202612131657-android-arm64.aab",
-			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612131657-android-arm64.aab",
-			"size": 41263988,
-			"sha256": "ec813eacde99e6141b40c2a6e41a5b58450daf39bfdd52beab7d8ad15544784c"
+			"name": "volt-nightly-0.0.7-nightly.202612161354-android-arm64.aab",
+			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612161354-android-arm64.aab",
+			"size": 41270892,
+			"sha256": "1887c7c755f484ef9ae3f228910b9e2e5cae15ddad064d916658a6f864b2ef97"
 		},
 		{
-			"name": "volt-nightly-0.0.7-nightly.202612131657-android-arm64.apk",
-			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612131657-android-arm64.apk",
-			"size": 64762948,
-			"sha256": "8f51cbd615d5816200fb96c8980a4ae811c5f60c5d02c66602c2a81fab410f43"
+			"name": "volt-nightly-0.0.7-nightly.202612161354-android-arm64.apk",
+			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612161354-android-arm64.apk",
+			"size": 64772940,
+			"sha256": "2f867a091fe283dd76c67638bee3bfac22d4dfee680a059a17a2656a8ad9dfd8"
 		},
 		{
-			"name": "volt-nightly-0.0.7-nightly.202612131657-darwin-arm64.dmg",
-			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612131657-darwin-arm64.dmg",
-			"size": 121437807,
-			"sha256": "9424d2e681ced030a9aa2346b44714d1adc6a320206cbb04b737be1939527ee3"
+			"name": "volt-nightly-0.0.7-nightly.202612161354-darwin-arm64.dmg",
+			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612161354-darwin-arm64.dmg",
+			"size": 121404283,
+			"sha256": "f9ef3e8229c3ace9a2551103cfa9b9b1c2affacd3211e60350db70b6b2eadd99"
 		},
 		{
-			"name": "volt-nightly-0.0.7-nightly.202612131657-darwin-arm64.zip",
-			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612131657-darwin-arm64.zip",
-			"size": 162376972,
-			"sha256": "73a69f1db244928c8c27d43ca904021df57914bd1996f9031fe980a3366b8d6b"
+			"name": "volt-nightly-0.0.7-nightly.202612161354-darwin-arm64.zip",
+			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612161354-darwin-arm64.zip",
+			"size": 162390791,
+			"sha256": "191e8b762621fdc245562d4767445078b2040e401eb82515d4d7b73e91d1a74f"
 		},
 		{
-			"name": "volt-nightly-0.0.7-nightly.202612131657-darwin-x64.dmg",
-			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612131657-darwin-x64.dmg",
-			"size": 132364747,
-			"sha256": "272725e7e77061f8f3fbd4e5f03e63c03c8d81d839979b71b7403fa509b5b393"
+			"name": "volt-nightly-0.0.7-nightly.202612161354-darwin-x64.dmg",
+			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612161354-darwin-x64.dmg",
+			"size": 132419431,
+			"sha256": "5fdabfd4564a4a9968f291e10a4ed1cead477e442e41005516561526f2bd978a"
 		},
 		{
-			"name": "volt-nightly-0.0.7-nightly.202612131657-darwin-x64.zip",
-			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612131657-darwin-x64.zip",
-			"size": 169243925,
-			"sha256": "515f5e7da8854609a2735de6c549e0b3edcd0adf64e0ed597216019b6a7f4ccd"
+			"name": "volt-nightly-0.0.7-nightly.202612161354-darwin-x64.zip",
+			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612161354-darwin-x64.zip",
+			"size": 169257210,
+			"sha256": "c45c5266cc914408c00d35891f553af4b09e22db58586af2b78935fb1b0cd665"
 		},
 		{
-			"name": "volt-nightly-0.0.7-nightly.202612131657-ios-arm64-simulator.zip",
-			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612131657-ios-arm64-simulator.zip",
-			"size": 16822615,
-			"sha256": "84cdf4e46bcd633e2b59da2c8d97590a20fb96aec30e48bb61519324605b625a"
+			"name": "volt-nightly-0.0.7-nightly.202612161354-ios-arm64-simulator.zip",
+			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612161354-ios-arm64-simulator.zip",
+			"size": 16831536,
+			"sha256": "d0e52ab2e5eb07d97635a19c0067f0f46a0459d401752636eedbffdf72587385"
 		},
 		{
-			"name": "volt-nightly-0.0.7-nightly.202612131657-linux-arm64.deb",
-			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612131657-linux-arm64.deb",
-			"size": 109432112,
-			"sha256": "5eaf379b3dadbd0db78019a9e83f2b8dacc6e746ecd2da2b4dc5f8850c610410"
+			"name": "volt-nightly-0.0.7-nightly.202612161354-linux-arm64.deb",
+			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612161354-linux-arm64.deb",
+			"size": 109438176,
+			"sha256": "cfc997100188344e6d110d0918d449320e7d73d58ae84a7bd9a43d1f8619666d"
 		},
 		{
-			"name": "volt-nightly-0.0.7-nightly.202612131657-linux-arm64.rpm",
-			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612131657-linux-arm64.rpm",
-			"size": 110106189,
-			"sha256": "eb8881b3152acf51579e807741c93ef26ca3086420b5fca948ba072f2a1bf181"
+			"name": "volt-nightly-0.0.7-nightly.202612161354-linux-arm64.rpm",
+			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612161354-linux-arm64.rpm",
+			"size": 110107629,
+			"sha256": "80f0a64fa299d91e967ac26b14b83bfea08e21e478f3b9753f5890703015df08"
 		},
 		{
-			"name": "volt-nightly-0.0.7-nightly.202612131657-linux-arm64.tar.gz",
-			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612131657-linux-arm64.tar.gz",
-			"size": 159677994,
-			"sha256": "d0f7a92a6533f0e92ad89574fae47d4038afa53663a7c72a5fadb0902c3ef339"
+			"name": "volt-nightly-0.0.7-nightly.202612161354-linux-arm64.tar.gz",
+			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612161354-linux-arm64.tar.gz",
+			"size": 159687656,
+			"sha256": "4fd66f0ab1515a69b38ac2e2cb8a3a268b5979533bcf03eb734ed3d814e48354"
 		},
 		{
-			"name": "volt-nightly-0.0.7-nightly.202612131657-linux-armhf.deb",
-			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612131657-linux-armhf.deb",
-			"size": 107891488,
-			"sha256": "75b00e5396405e5d8c9494309c6e04df00eaf389becd187fb98d23327e2af28e"
+			"name": "volt-nightly-0.0.7-nightly.202612161354-linux-armhf.deb",
+			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612161354-linux-armhf.deb",
+			"size": 107897512,
+			"sha256": "ee92fec352e8581a8b81838f59e97ae47152be8a4a6e6166f142e48d3dc7ade1"
 		},
 		{
-			"name": "volt-nightly-0.0.7-nightly.202612131657-linux-armhf.rpm",
-			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612131657-linux-armhf.rpm",
-			"size": 108772333,
-			"sha256": "cacb576d1d37a54c4eea4e2de0852343005178a2b1ec6775ad11930087f72f83"
+			"name": "volt-nightly-0.0.7-nightly.202612161354-linux-armhf.rpm",
+			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612161354-linux-armhf.rpm",
+			"size": 108800241,
+			"sha256": "7dff02189b287e77d0ed9a9045bc83b4441bd5e7a112f3048e6dbeb1974069e9"
 		},
 		{
-			"name": "volt-nightly-0.0.7-nightly.202612131657-linux-armhf.tar.gz",
-			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612131657-linux-armhf.tar.gz",
-			"size": 148579121,
-			"sha256": "5471e8b9f946ee64b982b3009268d9c3421f82c77cee803e0998fe0ad660696c"
+			"name": "volt-nightly-0.0.7-nightly.202612161354-linux-armhf.tar.gz",
+			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612161354-linux-armhf.tar.gz",
+			"size": 148610024,
+			"sha256": "9d267b9e8a0626e7f110f19090ea2b5f56d380e4667c0366c02d8b944bc7f798"
 		},
 		{
-			"name": "volt-nightly-0.0.7-nightly.202612131657-linux-x64.deb",
-			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612131657-linux-x64.deb",
-			"size": 116511328,
-			"sha256": "740eca3a26761dc88399330e41be2f0b26050cebadf4e88ff1c956a461b54c03"
+			"name": "volt-nightly-0.0.7-nightly.202612161354-linux-x64.deb",
+			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612161354-linux-x64.deb",
+			"size": 116523752,
+			"sha256": "3d8d80cb8a41cf6d04a127f257c6319fe593438daee5ca8f4932c9c9fc12b6a4"
 		},
 		{
-			"name": "volt-nightly-0.0.7-nightly.202612131657-linux-x64.rpm",
-			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612131657-linux-x64.rpm",
-			"size": 116980457,
-			"sha256": "ab96b1cb7655325ee480ab935c874d98abe4f80a924aa7c2140094a6983d3c22"
+			"name": "volt-nightly-0.0.7-nightly.202612161354-linux-x64.rpm",
+			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612161354-linux-x64.rpm",
+			"size": 116988881,
+			"sha256": "174cdbda7f7658bca894926396b39ee5f80bf361a54e2e78422267b7f0d55067"
 		},
 		{
-			"name": "volt-nightly-0.0.7-nightly.202612131657-linux-x64.tar.gz",
-			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612131657-linux-x64.tar.gz",
-			"size": 161840020,
-			"sha256": "77af3a8b4038efe62fa0d1ddfa9de39468ab794715e3b2fb03a14cf033cd1c36"
+			"name": "volt-nightly-0.0.7-nightly.202612161354-linux-x64.tar.gz",
+			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612161354-linux-x64.tar.gz",
+			"size": 161865789,
+			"sha256": "59ec112fb0e3a346ebdcac23c48e4a170757ed7f950a9f7e1f409ebf77468ddd"
 		},
 		{
-			"name": "volt-nightly-0.0.7-nightly.202612131657-win32-arm64-system-setup.exe",
-			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612131657-win32-arm64-system-setup.exe",
-			"size": 117194248,
-			"sha256": "c8d1992238348379ab28303e62546309f6218ab82715b2ad4d28e58549f7d268"
+			"name": "volt-nightly-0.0.7-nightly.202612161354-win32-arm64-system-setup.exe",
+			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612161354-win32-arm64-system-setup.exe",
+			"size": 117201656,
+			"sha256": "b2eaca46611b4da595cca31db4cfa9dae345c2ccf463baceeb3addf7d22c7115"
 		},
 		{
-			"name": "volt-nightly-0.0.7-nightly.202612131657-win32-arm64-user-setup.exe",
-			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612131657-win32-arm64-user-setup.exe",
-			"size": 117194662,
-			"sha256": "ef91679e62f8e5e706a5c6d078571983eee71089c3f43ab167758ebaacf7b7a5"
+			"name": "volt-nightly-0.0.7-nightly.202612161354-win32-arm64-user-setup.exe",
+			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612161354-win32-arm64-user-setup.exe",
+			"size": 117202111,
+			"sha256": "03de926bf4ca14cd748034239551bc3328dcf4cf215fb306f6c57c074539d8f9"
 		},
 		{
-			"name": "volt-nightly-0.0.7-nightly.202612131657-win32-arm64.zip",
-			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612131657-win32-arm64.zip",
-			"size": 167052480,
-			"sha256": "51c78fa9d387a71e460bf3dda2b88b206097f8117e8d070bb4f38b3640b26339"
+			"name": "volt-nightly-0.0.7-nightly.202612161354-win32-arm64.zip",
+			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612161354-win32-arm64.zip",
+			"size": 167066421,
+			"sha256": "643216111ca054a59eb7a4d523c27bd81441332e68170775fd66762194add18f"
 		},
 		{
-			"name": "volt-nightly-0.0.7-nightly.202612131657-win32-x64-system-setup.exe",
-			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612131657-win32-x64-system-setup.exe",
-			"size": 122318143,
-			"sha256": "a2f6d0d9c38668edd7c906370ac741ae2eb39eee969dda056f225cccc11a74f3"
+			"name": "volt-nightly-0.0.7-nightly.202612161354-win32-x64-system-setup.exe",
+			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612161354-win32-x64-system-setup.exe",
+			"size": 122326566,
+			"sha256": "ab46c91a8b1867efb2a26ef3325efecb19f09e3b18912b7b52015bf0f77b05fe"
 		},
 		{
-			"name": "volt-nightly-0.0.7-nightly.202612131657-win32-x64-user-setup.exe",
-			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612131657-win32-x64-user-setup.exe",
-			"size": 122318660,
-			"sha256": "07008ed2cec6442fc5ac0751dfa41358f5969aff4dd0e6e2e5afc8aaf3b0194f"
+			"name": "volt-nightly-0.0.7-nightly.202612161354-win32-x64-user-setup.exe",
+			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612161354-win32-x64-user-setup.exe",
+			"size": 122327073,
+			"sha256": "9afd99c565bdaa4db90df498aff3e0cb0f6d4c53bd95c18486543d343e67f88c"
 		},
 		{
-			"name": "volt-nightly-0.0.7-nightly.202612131657-win32-x64.zip",
-			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612131657-win32-x64.zip",
-			"size": 168408869,
-			"sha256": "64231221d11a99a58212864fe4942a9490fef96573e165ba3f83a5e4fcc9a9d7"
+			"name": "volt-nightly-0.0.7-nightly.202612161354-win32-x64.zip",
+			"url": "https://github.com/LeulAria/volt/releases/download/nightly/volt-nightly-0.0.7-nightly.202612161354-win32-x64.zip",
+			"size": 168422827,
+			"sha256": "4e6125645971acf90e018666db798fa63cd23c3578290adb181541c1182f363f"
 		}
 	]
 }
