@@ -10,7 +10,7 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useClient, useOptionalClient, useRuntime } from '../../src/state/client';
 import { useTheme } from '../../src/theme/theme';
-import { haptic, Switch, T } from '../../src/ui/core';
+import { T } from '../../src/ui/core';
 import { useHeaderScroll } from '../../src/ui/header';
 import { Group, ListRow } from '../../src/ui/list';
 
@@ -51,26 +51,23 @@ function Models() {
 				return (
 					<Group key={provider.profileId} title={provider.label} footer={[provider.account, provider.plan].filter(Boolean).join(' · ') || undefined}
 						right={<View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-							<View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: stateColor(provider.state) }} />
-							<T variant="caption" color={p.fgTertiary}>{STATE_LABEL[provider.state] ?? provider.state}</T>
+							<View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: stateColor(provider.state) }} />
+							<T variant="small" color={p.fgTertiary} style={{ fontSize: 14 }}>{STATE_LABEL[provider.state] ?? provider.state}</T>
 						</View>}>
 						<ListRow
+							icon="cpu"
 							label={provider.enabled ? 'On' : 'Off'}
 							detail={provider.enabled ? `${models.length} ${models.length === 1 ? 'model' : 'models'}` : 'Its models are hidden from the picker'}
-							right={<Switch value={provider.enabled} accessibilityLabel={`${provider.label} on`} onValueChange={next => {
-								haptic.selection();
-								void client.setProfileEnabled(provider.profileId, next);
-							}} />}
+							switchValue={provider.enabled}
+							onSwitch={next => void client.setProfileEnabled(provider.profileId, next)}
 						/>
 						{provider.enabled ? models.map(model => (
 							<ListRow
 								key={model.ref}
 								label={model.qualifier ? `${model.label} ${model.qualifier}` : model.label}
 								detail={model.contextLabel}
-								right={<Switch value={runtime.enabledModels?.[model.ref] ?? model.enabled} accessibilityLabel={model.label} onValueChange={next => {
-									haptic.selection();
-									void client.setModelEnabled(model.ref, next);
-								}} />}
+								switchValue={runtime.enabledModels?.[model.ref] ?? model.enabled}
+								onSwitch={next => void client.setModelEnabled(model.ref, next)}
 							/>
 						)) : null}
 					</Group>

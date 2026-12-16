@@ -11,7 +11,7 @@ import { harnessTaskId, RESTART_RESUME_TEXT, scheduleOrch } from '../../../commo
 import { applyOrchEvents } from '../../../common/orchestration/orchestratorProjector.js';
 import { rescueDueAt } from '../../../common/orchestration/rescue.js';
 import { harnessSubagentChatId, harnessTaskOfChat, isHarnessSubagentChatId } from '../../../common/orchestration/harnessSubagents.js';
-import { agentRow, dockModel, formatElapsed, lineage, threadStatus } from '../../../common/orchestration/orchestratorViews.js';
+import { agentRow, dockModel, formatElapsed, lineage, lineageChangeAffects, threadStatus } from '../../../common/orchestration/orchestratorViews.js';
 import { OrchSim, prompt } from './orchestratorSim.js';
 
 suite('Volt orchestrator: turns and queue', () => {
@@ -931,6 +931,40 @@ suite('Volt orchestrator: views', () => {
 		const done = lineage(sim.state, 'parent');
 		assert.deepStrictEqual(done.running, []);
 		assert.deepStrictEqual(done.previous.map(row => [row.title, row.state, row.openable]), [['Map front-office ops', 'completed', true]]);
+	});
+
+	test('the side toolbar redraws on a harness subagent\'s task changes alone, and lists it running, then previous with Volt\'s own', () => {
+		const sim = new OrchSim();
+		sim.submit('parent', 'go');
+		sim.start('parent');
+		sim.submit('other', 'go');
+		sim.start('other');
+		const lookup = { getThread: (id: string) => sim.state.threads[id], getTask: (id: string) => sim.state.tasks[id] };
+		const volt = sim.spawn('parent', 'one', { title: 'Fetch install docs' }).taskId!;
+		sim.complete(sim.childOf(volt));
+		// Claude's Agent tool with run_in_background: five children, as the agent server reports them (task changes only).
+		const calls = ['a1', 'a2', 'a3', 'a4', 'a5'];
+		for (const call of calls) {
+			sim.run({ type: 'harness.started', threadId: 'parent', toolCallId: call, title: `Job ${call}`, modelLabel: 'claude-opus-5-5' });
+		}
+		const ids = calls.map(harnessTaskId);
+		assert.ok(ids.every(id => lineageChangeAffects(lookup, 'parent', { threads: [], tasks: [id] })), 'a task change alone redraws the parent\'s list');
+		sim.run({ type: 'harness.started', threadId: 'other', toolCallId: 'b1', title: 'Elsewhere' });
+		assert.ok(!lineageChangeAffects(lookup, 'parent', { threads: [], tasks: [harnessTaskId('b1')] }), 'another chat\'s subagent does not');
+		assert.ok(!lineageChangeAffects(lookup, 'parent', { threads: ['other'], tasks: [] }));
+		assert.ok(lineageChangeAffects(lookup, 'parent', { threads: ['parent'], tasks: [] }));
+		assert.ok(lineageChangeAffects(lookup, sim.childOf(volt), { threads: [], tasks: [ids[0]] }), 'a subagent chat redraws for its siblings too');
+
+		const running = lineage(sim.state, 'parent');
+		assert.deepStrictEqual(running.running.map(row => [row.title, row.state, row.source, row.modelLabel]), calls.map(call => [`Job ${call}`, 'running', 'harness', 'Opus 5.5']));
+		assert.deepStrictEqual(running.previous.map(row => row.title), ['Fetch install docs']);
+
+		sim.run({ type: 'harness.ended', threadId: 'parent', toolCallId: 'a2', ok: true, result: 'done' });
+		sim.run({ type: 'harness.ended', threadId: 'parent', toolCallId: 'a4', ok: false, error: 'boom' });
+		const later = lineage(sim.state, 'parent');
+		assert.deepStrictEqual(later.running.map(row => row.title), ['Job a1', 'Job a3', 'Job a5']);
+		assert.deepStrictEqual(later.previous.map(row => row.state).sort(), ['completed', 'completed', 'failed'], 'Previous agents counts harness and Volt subagents alike');
+		assert.ok(later.previous.every(row => row.endedAt !== undefined && row.startedAt !== undefined), 'each finished row has its duration');
 	});
 
 	test('harness subagent chat ids stay safe for odd call ids', () => {

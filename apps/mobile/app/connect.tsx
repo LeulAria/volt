@@ -21,7 +21,7 @@ import { Button, haptic, Icon, IconButton, T, Tap, VoltMark } from '../src/ui/co
  * first: a link from elsewhere must not pair with a machine the user didn't choose.
  */
 export default function Connect() {
-	const { p } = useTheme();
+	const { p, s } = useTheme();
 	const insets = useSafeAreaInsets();
 	const params = useLocalSearchParams<{ manual?: string; link?: string }>();
 	const [permission, requestPermission] = useCameraPermissions();
@@ -110,7 +110,7 @@ export default function Connect() {
 					<Tap haptics="selection" onPress={() => {
 						setManual(m => !m);
 						setError(undefined);
-					}} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: manual ? p.fill : 'rgba(255,255,255,0.15)' }}>
+					}} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: manual ? p.fill : 'rgba(255,255,255,0.15)' }}>
 						<Icon name={manual ? 'camera' : 'pencil'} size={15} color={manual ? p.fg : '#fff'} />
 						<T variant="small" weight="600" color={manual ? p.fg : '#fff'}>{manual ? 'Scan instead' : 'Enter code'}</T>
 					</Tap>
@@ -125,7 +125,7 @@ export default function Connect() {
 					<T variant="title1" weight="800" style={{ letterSpacing: -0.6 }}>Pair with this computer?</T>
 					<T variant="callout" color={p.fgTertiary}>A link asked to pair this phone with Volt at <T variant="callout" mono color={p.fg}>{host(pending)}</T>. Only continue if you opened it from your own computer.</T>
 					{pending.kind === 'code' && pending.pin ? (
-						<View style={{ gap: 4, padding: 12, borderRadius: 12, backgroundColor: p.fill }}>
+						<View style={{ gap: 4, paddingHorizontal: 16, paddingVertical: 14, borderRadius: 20, backgroundColor: s.segment }}>
 							<T variant="footnote" weight="600" color={p.fgTertiary}>Certificate SHA-256, as Volt's Add Device window shows it</T>
 							<T variant="small" mono color={p.fgSecondary} selectable>{pinFingerprint(pending.pin)}</T>
 						</View>
@@ -146,10 +146,10 @@ export default function Connect() {
 						<T variant="title1" weight="800" style={{ letterSpacing: -0.6 }}>Connect to Volt</T>
 						<T variant="body" color={p.fgTertiary}>In Volt on your computer, run <T variant="body" weight="600" color={p.fgSecondary}>Pair a Phone or Browser…</T>. Paste the pairing link it shows: it carries your computer's certificate.</T>
 						{!manual && permission && !permission.granted ? (
-							<Tap haptics="light" onPress={() => void requestPermission()} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: p.fill }}>
-								<Icon name="camera" size={18} color={p.fgSecondary} />
-								<T variant="small" color={p.fgSecondary} style={{ flex: 1 }}>Allow the camera to scan the code instead</T>
-								<Icon name="chevronRight" size={14} color={p.fgQuaternary} />
+							<Tap haptics="light" onPress={() => void requestPermission()} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 18, paddingVertical: 14, borderRadius: 24, backgroundColor: s.segment }}>
+								<Icon name="camera" size={22} color={p.fgSecondary} />
+								<T weight="500" color={p.fg} style={{ flex: 1, fontSize: 15 }}>Allow the camera to scan the code instead</T>
+								<Icon name="chevronRight" size={18} color={p.fgTertiary} />
 							</Tap>
 						) : null}
 						<Field label="Pairing link or address" value={address} onChangeText={setAddress} placeholder="https://192.168.1.20:47823/pair#code=…" keyboardType="url" />
@@ -193,10 +193,10 @@ function Field({ label, value, onChangeText, placeholder, mono, large, keyboardT
 	readonly keyboardType?: 'url' | 'default';
 	readonly onSubmit?: () => void;
 }) {
-	const { p } = useTheme();
+	const { p, s } = useTheme();
 	return (
 		<View style={{ gap: 6 }}>
-			<T variant="footnote" weight="600" color={p.fgTertiary} style={{ marginLeft: 4 }}>{label}</T>
+			<T variant="small" weight="600" color={p.fgSecondary} style={{ marginLeft: 8 }}>{label}</T>
 			<TextInput
 				value={value}
 				onChangeText={onChangeText}
@@ -208,7 +208,7 @@ function Field({ label, value, onChangeText, placeholder, mono, large, keyboardT
 				returnKeyType={onSubmit ? 'go' : 'next'}
 				onSubmitEditing={onSubmit}
 				selectionColor={p.accent}
-				style={{ height: large ? 58 : 50, borderRadius: 14, paddingHorizontal: 16, backgroundColor: p.fill, color: p.fg, fontSize: large ? 24 : 17, letterSpacing: large ? 4 : 0, fontFamily: mono ? 'Menlo' : undefined, textAlign: large ? 'center' : 'left' }}
+				style={{ height: large ? 60 : 54, borderRadius: large ? 20 : 27, paddingHorizontal: 20, backgroundColor: s.segment, color: p.fg, fontSize: large ? 24 : 17, letterSpacing: large ? 4 : 0, fontFamily: mono ? 'Menlo' : undefined, textAlign: large ? 'center' : 'left' }}
 			/>
 		</View>
 	);
@@ -217,7 +217,7 @@ function Field({ label, value, onChangeText, placeholder, mono, large, keyboardT
 function ErrorLine({ text, light }: { readonly text: string; readonly light?: boolean }) {
 	const { p } = useTheme();
 	return (
-		<View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start', padding: 12, borderRadius: 12, backgroundColor: light ? 'rgba(0,0,0,0.55)' : `${p.danger}14` }}>
+		<View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start', paddingHorizontal: 16, paddingVertical: 12, borderRadius: 20, backgroundColor: light ? 'rgba(0,0,0,0.55)' : `${p.danger}1A` }}>
 			<Icon name="alertCircle" size={16} color={p.danger} />
 			<T variant="small" color={light ? '#fff' : p.fg} style={{ flex: 1 }}>{text}</T>
 		</View>

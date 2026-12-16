@@ -29,8 +29,11 @@ export type AgentAuthCheck =
 	| { readonly kind: 'opencodeStatus' }
 	/** `fx status --json`: `auth` names the login method, `missing` when signed out. */
 	| { readonly kind: 'fxStatus' }
-	/** A credentials file below the home folder; present means signed in, absent means signed out. */
-	| { readonly kind: 'file'; readonly path: string }
+	/**
+	 * A credentials file below the home folder; present means signed in, absent means signed out.
+	 * `windows: false` when the CLI keeps its token in Windows Credential Manager there instead.
+	 */
+	| { readonly kind: 'file'; readonly path: string; readonly windows?: false }
 	/** Nothing to ask: the CLI signs in inside its own UI and keeps the token where Volt cannot see it. */
 	| { readonly kind: 'none' };
 
@@ -50,10 +53,19 @@ export interface IAgentSetupInfo {
 
 const CURL_CLAUDE = 'curl -fsSL https://claude.ai/install.sh | bash';
 
+/**
+ * A vendor's PowerShell one-liner (`irm <url> | iex`), started through `powershell` so it also runs
+ * where Volt's commands go through cmd.exe (background installs) and in a cmd or Git Bash terminal:
+ * typed into cmd, `irm` is "not recognized as an internal or external command" (#110).
+ */
+export function powershellCommand(script: string): string {
+	return `powershell -NoProfile -ExecutionPolicy Bypass -Command "${script}"`;
+}
+
 export const AGENT_SETUP: readonly IAgentSetupInfo[] = [
 	{
 		id: 'claude-code',
-		install: { mac: CURL_CLAUDE, linux: CURL_CLAUDE, windows: 'irm https://claude.ai/install.ps1 | iex' },
+		install: { mac: CURL_CLAUDE, linux: CURL_CLAUDE, windows: powershellCommand('irm https://claude.ai/install.ps1 | iex') },
 		docsUrl: 'https://code.claude.com/docs/en/setup',
 		login: 'claude auth login',
 		authCheck: { kind: 'claudeStatus' },
@@ -67,7 +79,7 @@ export const AGENT_SETUP: readonly IAgentSetupInfo[] = [
 	},
 	{
 		id: 'cursor-acp',
-		install: { mac: 'curl https://cursor.com/install -fsS | bash', linux: 'curl https://cursor.com/install -fsS | bash', windows: `irm 'https://cursor.com/install?win32=true' | iex` },
+		install: { mac: 'curl https://cursor.com/install -fsS | bash', linux: 'curl https://cursor.com/install -fsS | bash', windows: powershellCommand(`irm 'https://cursor.com/install?win32=true' | iex`) },
 		docsUrl: 'https://cursor.com/docs/cli/installation',
 		login: 'cursor-agent login',
 		authCheck: { kind: 'cursorStatus' },
@@ -91,15 +103,16 @@ export const AGENT_SETUP: readonly IAgentSetupInfo[] = [
 	},
 	{
 		id: 'antigravity',
-		install: { mac: 'curl -fsSL https://antigravity.google/cli/install.sh | bash', linux: 'curl -fsSL https://antigravity.google/cli/install.sh | bash', windows: 'irm https://antigravity.google/cli/install.ps1 | iex' },
+		install: { mac: 'curl -fsSL https://antigravity.google/cli/install.sh | bash', linux: 'curl -fsSL https://antigravity.google/cli/install.sh | bash', windows: powershellCommand('irm https://antigravity.google/cli/install.ps1 | iex') },
 		docsUrl: 'https://antigravity.google/docs/cli/install',
-		// The first `agy` run signs in through the browser.
+		// The first `agy` run signs in through the browser. On Windows the installer puts agy.exe in
+		// %LOCALAPPDATA%\agy\bin and the token goes to Credential Manager, not to this file.
 		login: 'agy',
-		authCheck: { kind: 'file', path: '.gemini/antigravity-cli/antigravity-oauth-token' },
+		authCheck: { kind: 'file', path: '.gemini/antigravity-cli/antigravity-oauth-token', windows: false },
 	},
 	{
 		id: 'kimi',
-		install: { mac: 'curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash', linux: 'curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash', windows: 'irm https://code.kimi.com/kimi-code/install.ps1 | iex' },
+		install: { mac: 'curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash', linux: 'curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash', windows: powershellCommand('irm https://code.kimi.com/kimi-code/install.ps1 | iex') },
 		docsUrl: 'https://www.kimi.com/code/docs/en/kimi-code-cli/guides/getting-started',
 		login: 'kimi',
 		loginHint: '/login',

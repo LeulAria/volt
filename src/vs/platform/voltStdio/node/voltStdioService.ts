@@ -1595,8 +1595,15 @@ function delay(ms: number): Promise<void> {
 /** GUI launches omit shell paths such as ~/.local/bin, where Claude Code is installed. */
 function commandEnv(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 	const home = homedir();
+	const localAppData = base.LOCALAPPDATA || join(home, 'AppData', 'Local');
 	const extra = process.platform === 'win32'
-		? [join(home, 'AppData', 'Local', 'Microsoft', 'WindowsApps')]
+		? [
+			join(localAppData, 'Microsoft', 'WindowsApps'),
+			// Where the vendors' Windows installers put their CLIs: Claude Code and Kimi in
+			// ~\.local\bin, Antigravity in %LOCALAPPDATA%\agy\bin (added to the user PATH, which a
+			// running Volt does not see until it restarts), npm's global packages in %APPDATA%\npm.
+			join(home, '.local', 'bin'), join(localAppData, 'agy', 'bin'), join(base.APPDATA || join(home, 'AppData', 'Roaming'), 'npm'),
+		]
 		: [
 			join(home, '.local', 'bin'), join(home, 'bin'), '/opt/homebrew/bin', '/usr/local/bin',
 			// Docker Desktop and OrbStack put the docker CLI here; a GUI launch's PATH often lacks them.

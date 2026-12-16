@@ -14,7 +14,7 @@ import { useClient, useCollections, useOptionalClient } from '../../src/state/cl
 import { useTheme } from '../../src/theme/theme';
 import { Button, EmptyState, haptic, Icon, IconButton, T, Tap } from '../../src/ui/core';
 import { useHeaderScroll } from '../../src/ui/header';
-import { Group, ListItem } from '../../src/ui/list';
+import { Group, ListItem, Segment } from '../../src/ui/list';
 import { SearchField } from '../../src/ui/SearchField';
 
 export default function AddProjectScreen() {
@@ -28,7 +28,7 @@ export default function AddProjectScreen() {
  * Volt servers allow.
  */
 function AddProject() {
-	const { p } = useTheme();
+	const { p, s } = useTheme();
 	const insets = useSafeAreaInsets();
 	const client = useClient();
 	const projects = selectProjects(useCollections(['projects']));
@@ -99,8 +99,8 @@ function AddProject() {
 			<View style={{ flex: 1, backgroundColor: p.canvas }}>
 				<Stack.Screen options={{ title: 'Add a project', headerRight: undefined }} />
 				<View style={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 8, gap: 10 }}>
-					<View style={[styles.field, { backgroundColor: p.fill }]}>
-						<Icon name="folder" size={16} color={p.fgTertiary} />
+					<View style={[styles.field, { backgroundColor: s.segment }]}>
+						<Icon name="folder" size={20} color={p.fgSecondary} />
 						<TextInput ref={field} value={typed} onChangeText={setTyped} placeholder="~/code/my-app" placeholderTextColor={p.fgQuaternary} autoCapitalize="none" autoCorrect={false} keyboardAppearance={p.scheme} selectionColor={p.accent} returnKeyType="done"
 							onSubmitEditing={() => typed.trim() && add(expandHome(typed, projects))} style={[styles.input, { color: p.fg }]} />
 					</View>
@@ -113,13 +113,13 @@ function AddProject() {
 							{section.folders.map(folder => {
 								const isAdded = added.has(folder.path);
 								return (
-									<ListItem key={folder.path} onPress={() => start(folder.path)} accessibilityLabel={folder.label} style={{ minHeight: 48 }}>
-										<View style={styles.glyph}><Icon name={folder.icon} size={19} color={p.fgSecondary} /></View>
-										<View style={{ flex: 1, minWidth: 0 }}>
-											<T variant="body" numberOfLines={1} style={{ fontSize: 15 }}>{folder.label}</T>
-											<T variant="footnote" color={isAdded ? p.success : p.fgTertiary} numberOfLines={1} ellipsizeMode="head">{isAdded ? 'Added' : folder.path.replace(/^\/(Users|home)\/[^/]+/, '~')}</T>
+									<ListItem key={folder.path} onPress={() => start(folder.path)} accessibilityLabel={folder.label} style={{ paddingVertical: 10, paddingRight: 10 }}>
+										<View style={styles.glyph}><Icon name={folder.icon} size={22} color={p.fgSecondary} /></View>
+										<View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+											<T weight="600" numberOfLines={1} style={{ fontSize: 16, lineHeight: 21 }}>{folder.label}</T>
+											<T variant="small" color={isAdded ? p.success : p.fgTertiary} numberOfLines={1} ellipsizeMode="head" style={{ fontSize: 14 }}>{isAdded ? 'Added' : folder.path.replace(/^\/(Users|home)\/[^/]+/, '~')}</T>
 										</View>
-										{!isAdded ? <IconButton icon="plus" size={18} label={`Add ${folder.label}`} color={p.fgSecondary} disabled={!!adding} onPress={() => add(folder.path)} /> : null}
+										{!isAdded ? <IconButton icon="plus" size={20} label={`Add ${folder.label}`} color={p.fgSecondary} disabled={!!adding} onPress={() => add(folder.path)} /> : null}
 									</ListItem>
 								);
 							})}
@@ -141,8 +141,8 @@ function AddProject() {
 			}} />
 			{typing ? (
 				<Animated.View entering={FadeIn.duration(160)} style={{ paddingHorizontal: 16, paddingTop: 8, gap: 10 }}>
-					<View style={[styles.field, { backgroundColor: p.fill }]}>
-						<Icon name="folder" size={16} color={p.fgTertiary} />
+					<View style={[styles.field, { backgroundColor: s.segment }]}>
+						<Icon name="folder" size={20} color={p.fgSecondary} />
 						<TextInput value={typed} onChangeText={setTyped} autoFocus placeholder="~/code/my-app" placeholderTextColor={p.fgQuaternary} autoCapitalize="none" autoCorrect={false} keyboardAppearance={p.scheme} selectionColor={p.accent} returnKeyType="done"
 							onSubmitEditing={() => typed.trim() && add(expandHome(typed, projects))} style={[styles.input, { color: p.fg }]} />
 					</View>
@@ -152,11 +152,11 @@ function AddProject() {
 			) : (
 				<>
 					<ScrollView ref={crumbs} horizontal showsHorizontalScrollIndicator={false} onContentSizeChange={() => crumbs.current?.scrollToEnd({ animated: false })}
-						style={{ flexGrow: 0 }} contentContainerStyle={{ alignItems: 'center', paddingHorizontal: 12, height: 34 }}>
+						style={{ flexGrow: 0 }} contentContainerStyle={{ alignItems: 'center', paddingHorizontal: 12, height: 40 }}>
 						{parts.map((part, i) => (
 							<View key={part.path} style={{ flexDirection: 'row', alignItems: 'center' }}>
 								{i ? <Icon name="chevronRight" size={12} color={p.fgQuaternary} /> : null}
-								<Tap haptics="selection" onPress={() => part.path !== here && open(part.path)} style={{ paddingHorizontal: 6, height: 30, justifyContent: 'center', borderRadius: 7 }}>
+								<Tap haptics="selection" onPress={() => part.path !== here && open(part.path)} style={{ paddingHorizontal: 8, height: 32, justifyContent: 'center', borderRadius: 16 }}>
 									<T variant="small" weight={i === parts.length - 1 ? '600' : '400'} color={i === parts.length - 1 ? p.fg : p.fgTertiary}>{part.label}</T>
 								</Tap>
 							</View>
@@ -170,27 +170,31 @@ function AddProject() {
 						scrollEventThrottle={16}
 						keyboardDismissMode="on-drag"
 						keyboardShouldPersistTaps="handled"
-						contentContainerStyle={{ paddingBottom: 24 }}
+						contentContainerStyle={{ paddingBottom: 24, paddingTop: 12 }}
 						ListHeaderComponent={listing?.parent && !q ? (
-							<ListItem onPress={() => open(listing.parent)} accessibilityLabel="Up one folder" style={{ minHeight: 44 }}>
-								<View style={styles.glyph}><Icon name="arrowUp" size={17} color={p.fgTertiary} /></View>
-								<T variant="body" color={p.fgSecondary} style={{ flex: 1 }}>Up to {listing.parent === listing.home ? 'Home' : listing.parent.split('/').filter(Boolean).pop() ?? '/'}</T>
-							</ListItem>
+							<Segment margin style={{ marginBottom: 12 }}>
+								<ListItem onPress={() => open(listing.parent)} accessibilityLabel="Up one folder" style={{ minHeight: 52, paddingVertical: 10 }}>
+									<View style={styles.glyph}><Icon name="arrowUp" size={20} color={p.fgSecondary} /></View>
+									<T weight="500" color={p.fgSecondary} style={{ flex: 1, fontSize: 16 }}>Up to {listing.parent === listing.home ? 'Home' : listing.parent.split('/').filter(Boolean).pop() ?? '/'}</T>
+								</ListItem>
+							</Segment>
 						) : null}
-						renderItem={({ item: folder }) => {
+						renderItem={({ item: folder, index }) => {
 							const isAdded = added.has(folder.path);
 							return (
-								<ListItem onPress={() => open(folder.path)} accessibilityLabel={folder.name} style={{ minHeight: 48 }}>
-									<View style={styles.glyph}><Icon name={folder.git ? 'folderGit' : 'folder'} size={19} color={folder.git ? p.fg : p.fgSecondary} /></View>
-									<View style={{ flex: 1, minWidth: 0 }}>
-										<T variant="body" numberOfLines={1} style={{ fontSize: 15 }}>{folder.name}</T>
-										{folder.git || isAdded ? <T variant="footnote" color={isAdded ? p.success : p.fgTertiary}>{isAdded ? 'Added' : 'Git repository'}</T> : null}
-									</View>
-									{!isAdded ? (
-										<IconButton icon="plus" size={18} label={`Add ${folder.name}`} color={p.fgSecondary} disabled={!!adding} onPress={() => add(folder.path)} />
-									) : null}
-									<Icon name="chevronRight" size={15} color={p.fgQuaternary} />
-								</ListItem>
+								<Segment margin first={index === 0} last={index === folders.length - 1}>
+									<ListItem onPress={() => open(folder.path)} accessibilityLabel={folder.name} style={{ minHeight: 56, paddingVertical: 8, paddingRight: 10 }}>
+										<View style={styles.glyph}><Icon name={folder.git ? 'folderGit' : 'folder'} size={22} color={folder.git ? p.fg : p.fgSecondary} /></View>
+										<View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+											<T weight={folder.git || isAdded ? '600' : '500'} numberOfLines={1} style={{ fontSize: 16, lineHeight: 21 }}>{folder.name}</T>
+											{folder.git || isAdded ? <T variant="small" color={isAdded ? p.success : p.fgTertiary} style={{ fontSize: 14 }}>{isAdded ? 'Added' : 'Git repository'}</T> : null}
+										</View>
+										{!isAdded ? (
+											<IconButton icon="plus" size={20} label={`Add ${folder.name}`} color={p.fgSecondary} disabled={!!adding} onPress={() => add(folder.path)} />
+										) : null}
+										<Icon name="chevronRight" size={18} color={p.fgTertiary} />
+									</ListItem>
+								</Segment>
 							);
 						}}
 						ListEmptyComponent={loading ? <View style={{ paddingTop: 40 }}><ActivityIndicator color={p.fgTertiary} /></View>
@@ -198,7 +202,7 @@ function AddProject() {
 								: <T variant="small" color={p.fgTertiary} align="center" style={{ paddingTop: 32 }}>{q ? `No folders match "${filter.trim()}"` : 'No folders in here.'}</T>}
 					/>
 					{here ? (
-						<View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: Math.max(insets.bottom, 12), borderTopWidth: StyleSheet.hairlineWidth, borderColor: p.strokeFaint, backgroundColor: p.canvas }}>
+						<View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12), backgroundColor: p.canvas }}>
 							<Button
 								label={added.has(here) ? `${hereName} is already a project` : `Add ${hereName}`}
 								icon="folderPlus"
@@ -268,7 +272,7 @@ function crumbsOf(listing: IFolderListing | undefined): { readonly label: string
 }
 
 const styles = StyleSheet.create({
-	field: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 38, paddingHorizontal: 12, borderRadius: 11 },
-	input: { flex: 1, fontSize: 15 },
-	glyph: { width: 22, alignItems: 'center' },
+	field: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 52, paddingHorizontal: 18, borderRadius: 26 },
+	input: { flex: 1, fontSize: 16 },
+	glyph: { width: 24, alignItems: 'center' },
 });

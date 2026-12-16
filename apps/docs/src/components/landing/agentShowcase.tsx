@@ -19,12 +19,86 @@ type Shot = {
   position: CSSProperties["objectPosition"];
 };
 
-const CARDS: {
+type Card = {
   title: string;
   badge?: string;
+  /** Not in Cursor, T3 Code or the other agent apps: these lead the row. */
+  only?: boolean;
   body: string;
   shot: Shot;
-}[] = [
+};
+
+const CARDS: Card[] = [
+  {
+    title: "Race models",
+    only: true,
+    body: "Send one prompt to two, three or four models at once. Each works in its own worktree; compare what they did side by side and keep the winner.",
+    shot: {
+      src: "/showcase/run-group.png",
+      alt: "A Volt run group: one prompt running on several models, each in its own worktree, with their results side by side",
+      position: "left top",
+    },
+  },
+  {
+    title: "Sandboxed",
+    only: true,
+    body: "New chats run in an OS sandbox on macOS and Linux. Their terminals, checks and MCP servers stay inside the project, and a refused action shows up as a card.",
+    shot: {
+      src: "/showcase/sandbox.png",
+      alt: "Volt's sandbox: a chat's sandbox settings and what it may read, write and reach",
+      position: "left top",
+    },
+  },
+  {
+    title: "Oversight",
+    only: true,
+    body: 'A turn audit checks an agent\'s "done" against what it really ran. Pin rules, give standing orders and a budget per chat, and answer every agent from one inbox.',
+    shot: {
+      src: "/showcase/oversight.png",
+      alt: "Volt's agent oversight: the Fleet inbox of agents that need you, with a turn audit",
+      position: "left top",
+    },
+  },
+  {
+    title: "Voice",
+    only: true,
+    body: "Talk to your agents in a realtime call, with an API key or none at all. The voice hands work to the chat's agent, steers a running turn and tells you the result.",
+    shot: {
+      src: "/showcase/voice.png",
+      alt: "Volt's voice chat with the chat's agent",
+      position: "center",
+    },
+  },
+  {
+    title: "Studio",
+    only: true,
+    body: "A video and audio editor you share with your agents. They cut, trim and mix on the same timeline you edit, and you see every change.",
+    shot: {
+      src: "/showcase/studio.png",
+      alt: "Volt Studio: a video timeline with clips and audio tracks, a preview and its inspector",
+      position: "center",
+    },
+  },
+  {
+    title: "Scratch",
+    only: true,
+    body: "A whiteboard before the chat. Sketch the idea and let the agent draw its diagrams on the same board.",
+    shot: {
+      src: "/showcase/scratch.png",
+      alt: "A Volt Scratch board with a sketch and a diagram the agent drew",
+      position: "center",
+    },
+  },
+  {
+    title: "Anywhere",
+    only: true,
+    body: "Pair your phone or any browser over your network or Tailscale. Follow every chat live, answer questions, approve commands and start new runs.",
+    shot: {
+      src: "/showcase/devices.png",
+      alt: "Volt's Devices settings: pair a phone or a browser with this computer",
+      position: "right top",
+    },
+  },
   {
     title: "Visible",
     body: "Each change, each turn, each subagent. Every file sits under the turn that changed it, with the lines it added and removed.",
@@ -91,7 +165,36 @@ const CARDS: {
     },
   },
   {
+    title: "Workflows",
+    body: "Draw a workflow on a canvas: a trigger, agent steps, checks and notifications. Simulate it, run it, or edit it as YAML.",
+    shot: {
+      src: "/showcase/workflow.png",
+      alt: "Volt's workflow builder: a canvas of connected steps, with Simulate, Run and YAML in the toolbar and the inspector beside it",
+      position: "left center",
+    },
+  },
+  {
+    title: "Volt Client",
+    badge: "HTTP",
+    body: "An API client in the editor. Collections, environments, tests and load runs, and an agent that writes the request from one sentence.",
+    shot: {
+      src: "/showcase/volt-client.png",
+      alt: "Volt Client: a collection of requests, a request with its params, headers and body, and Edit with AI",
+      position: "left top",
+    },
+  },
+  {
+    title: "Notes",
+    body: "Notes with rich text, tables and drawings. Send a selection to a chat, and agents read and write notes too.",
+    shot: {
+      src: "/showcase/notes.png",
+      alt: "Volt Notes: a list of notes beside the editor, with a selection's Add to Chat bar",
+      position: "left top",
+    },
+  },
+  {
     title: "Accounts",
+    only: true,
     badge: "Auto switch",
     body: "Sign in to several Claude accounts and see each one's session and weekly usage. Near a limit, Volt switches to the one with the most left.",
     shot: {
@@ -100,6 +203,12 @@ const CARDS: {
       position: "left top",
     },
   },
+];
+
+/** What only Volt does first, then what every agent app does, each in its written order. */
+const ORDERED = [
+  ...CARDS.filter((card) => card.only),
+  ...CARDS.filter((card) => !card.only),
 ];
 
 /** Product screenshot in a square frame, cropped to the part that tells the story. */
@@ -237,7 +346,7 @@ export function AgentShowcase() {
             tabIndex={0}
             className="flex snap-x snap-mandatory gap-[21px] overflow-x-auto overscroll-x-contain rounded-[30px] outline-none [scrollbar-width:none] focus-visible:ring-1 focus-visible:ring-white/30 [&::-webkit-scrollbar]:hidden"
           >
-            {CARDS.map((card) => (
+            {ORDERED.map((card) => (
               <article
                 key={card.title}
                 className={cn(
@@ -255,7 +364,7 @@ export function AgentShowcase() {
                   <h3
                     className={cn(
                       CARD_TITLE,
-                      "flex min-h-7 items-center gap-[16px] md:min-h-[34px]",
+                      "flex min-h-7 flex-wrap items-center gap-x-[14px] gap-y-2 md:min-h-[34px]",
                     )}
                   >
                     {card.title}

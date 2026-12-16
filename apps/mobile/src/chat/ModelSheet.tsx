@@ -11,10 +11,10 @@ import { Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } f
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useClient, useRuntime } from '../state/client';
-import { useTheme } from '../theme/theme';
+import { SurfaceLevelContext, useTheme } from '../theme/theme';
 import { ProviderIcon } from '../ui/BrandIcon';
-import { Button, haptic, Icon, IconButton, Ripple, Switch, T, Tap } from '../ui/core';
-import { ListItem, SectionHeader } from '../ui/list';
+import { Button, haptic, Icon, IconCircleButton, Ripple, T, Tap } from '../ui/core';
+import { Group, ListItem, ListRow, Segments } from '../ui/list';
 import { SearchField } from '../ui/SearchField';
 import { Sheet } from '../ui/sheets';
 
@@ -150,7 +150,7 @@ export function ModelSheet({ visible, onClose, modelRef, onPick, multi, onMultiC
 
 	const header = (
 		<View>
-			<SearchField value={query} onChange={setQuery} placeholder="Search models" inset={8} bleed={12} />
+			<SearchField value={query} onChange={setQuery} placeholder="Search models" inset={4} />
 			<View style={{ flexDirection: 'row', alignItems: 'center', height: 46 }}>
 				<ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ alignItems: 'center' }} style={{ flex: 1 }}>
 					<ProviderTab label="Favorites" active={!q && tab === FAVORITES} onPress={() => setTab(FAVORITES)}>
@@ -169,7 +169,6 @@ export function ModelSheet({ visible, onClose, modelRef, onPick, multi, onMultiC
 					<Icon name="gear" size={20} color={p.fgTertiary} />
 				</Tap>
 			</View>
-			<View style={[styles.rule, { backgroundColor: p.strokeFaint }]} />
 		</View>
 	);
 
@@ -193,15 +192,16 @@ export function ModelSheet({ visible, onClose, modelRef, onPick, multi, onMultiC
 			footer={footer}
 		>
 			<View style={{ paddingTop: 4 }}>
-				{!q && tab === FAVORITES && !comparing ? (
-					<ModelRow label="Auto" detail="Volt picks the model for each turn" checked={!modelRef} onPress={() => pick(undefined)} />
-				) : null}
-				{rows.map(item => {
-					const checked = comparing ? multi.includes(item.ref) : item.ref === modelRef;
-					const editable = !comparing && checked && !!item.optionDescriptors?.length;
-					return (
-						<View key={item.ref}>
+				<Segments>
+					{!q && tab === FAVORITES && !comparing ? (
+						<ModelRow label="Auto" detail="Volt picks the model for each turn" checked={!modelRef} onPress={() => pick(undefined)} />
+					) : null}
+					{rows.map(item => {
+						const checked = comparing ? multi.includes(item.ref) : item.ref === modelRef;
+						const editable = !comparing && checked && !!item.optionDescriptors?.length;
+						return (
 							<ModelRow
+								key={item.ref}
 								label={rowLabel(item, optionsOf(item.ref))}
 								detail={q || tab === FAVORITES ? providerOf.get(item.ref) : undefined}
 								checked={checked}
@@ -213,9 +213,9 @@ export function ModelSheet({ visible, onClose, modelRef, onPick, multi, onMultiC
 								editing={editing === item.ref}
 								onPress={() => pick(item.ref)}
 							/>
-						</View>
-					);
-				})}
+						);
+					})}
+				</Segments>
 				{!rows.length && !(tab === FAVORITES && !q && !comparing) ? (
 					<T variant="small" color={p.fgTertiary} align="center" style={{ paddingVertical: 28 }}>{q ? `No models match "${query.trim()}"` : tab === FAVORITES ? 'No starred models.' : 'No models.'}</T>
 				) : null}
@@ -223,21 +223,12 @@ export function ModelSheet({ visible, onClose, modelRef, onPick, multi, onMultiC
 					<T variant="footnote" color={p.fgQuaternary} style={{ paddingHorizontal: 8, paddingTop: 10 }}>Star a model to keep it here.</T>
 				) : null}
 				{onMultiChange && !q ? (
-					<>
-						<View style={[styles.rule, { backgroundColor: p.strokeFaint, marginTop: 8 }]} />
-						<View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 8 }}>
-							<Icon name="layers" size={18} color={comparing ? p.accent : p.fgSecondary} />
-							<View style={{ flex: 1 }}>
-								<T variant="callout">Compare models</T>
-								<T variant="footnote" color={p.fgTertiary}>Each model runs in its own worktree and chat.</T>
-							</View>
-							<Switch value={comparing} onValueChange={on => {
-								haptic.selection();
-								// Comparing starts from the model already chosen, as the desktop's picker does.
-								onMultiChange(on ? (modelRef ? [modelRef] : []) : undefined);
-							}} accessibilityLabel="Compare models" />
-						</View>
-					</>
+					<Segments style={{ marginTop: 12 }}>
+						<ListRow icon="layers" iconColor={comparing ? p.accent : p.fgSecondary} label="Compare models" detail="Each model runs in its own worktree and chat."
+							switchValue={comparing}
+							// Comparing starts from the model already chosen, as the desktop's picker does.
+							onSwitch={on => onMultiChange(on ? (modelRef ? [modelRef] : []) : undefined)} />
+					</Segments>
 				) : null}
 			</View>
 			{/* Inside the sheet's own modal, so it opens over the picker rather than behind it. */}
@@ -278,22 +269,22 @@ function ModelRow({ label, detail, checked, multi, disabled, starred, onStar, on
 	const { p } = useTheme();
 	return (
 		<Ripple haptics="selection" onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityState={{ selected: !!checked }} accessibilityLabel={label}
-			style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 50, paddingLeft: 8, opacity: disabled ? 0.45 : 1 }}>
+			style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 56, paddingLeft: 18, paddingRight: 6, opacity: disabled ? 0.45 : 1 }}>
 			{multi ? (
 				<View style={{ width: 20, height: 20, borderRadius: 6, marginRight: 6, alignItems: 'center', justifyContent: 'center', borderWidth: checked ? 0 : 1.5, borderColor: p.fgQuaternary, backgroundColor: checked ? p.accent : 'transparent' }}>
 					{checked ? <Icon name="check" size={13} color="#fff" strokeWidth={2.6} /> : null}
 				</View>
 			) : null}
-			<View style={{ flex: 1, minWidth: 0, paddingVertical: 6 }}>
-				<T variant="callout" numberOfLines={1}>{label}</T>
-				{detail ? <T variant="footnote" color={p.fgTertiary} numberOfLines={1}>{detail}</T> : null}
+			<View style={{ flex: 1, minWidth: 0, paddingVertical: 8, gap: 1 }}>
+				<T weight={checked ? '600' : '500'} numberOfLines={1} style={{ fontSize: 16, lineHeight: 21 }}>{label}</T>
+				{detail ? <T variant="small" color={p.fgTertiary} numberOfLines={1} style={{ fontSize: 14, lineHeight: 19 }}>{detail}</T> : null}
 			</View>
 			{onEdit ? (
 				<Ripple centered onPress={onEdit} accessibilityRole="button" accessibilityLabel="Model options" hitSlop={6} style={styles.trailing}>
 					<Icon name="settings" size={18} color={editing ? p.fg : p.fgTertiary} />
 				</Ripple>
 			) : null}
-			{checked && !multi ? <View style={styles.trailing}><Icon name="check" size={20} color={p.fg} /></View> : null}
+			{checked && !multi ? <View style={styles.trailing}><Icon name="check" size={20} color={p.accent} strokeWidth={2} /></View> : null}
 			{onStar ? (
 				<Ripple centered onPress={onStar} accessibilityRole="button" accessibilityLabel={starred ? 'Remove from favorites' : 'Add to favorites'} hitSlop={6} style={styles.trailing}>
 					<Icon name={starred ? 'starFilled' : 'star'} size={19} color={starred ? p.warning : p.fgQuaternary} />
@@ -314,7 +305,7 @@ function ModelOptionsPopup({ item, options, onChange, onClose }: {
 	readonly onChange: (descriptor: IModelOptionDescriptor, value: string | boolean) => void;
 	readonly onClose: () => void;
 }) {
-	const { p } = useTheme();
+	const { p, s } = useTheme();
 	const insets = useSafeAreaInsets();
 	const { width, height } = useWindowDimensions();
 	// Keeps the last model while the sheet slides away.
@@ -326,47 +317,45 @@ function ModelOptionsPopup({ item, options, onChange, onClose }: {
 	return (
 		<Modal visible={!!item} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
 			{item && model ? (
+				<SurfaceLevelContext.Provider value="sheet">
 				<View style={{ flex: 1, justifyContent: 'flex-end' }}>
 					<Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(160)} style={[StyleSheet.absoluteFill, { backgroundColor: p.overlay }]}>
 						<Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
 					</Animated.View>
 					<Animated.View entering={SlideInDown.springify().damping(22).stiffness(240).mass(0.8)} exiting={SlideOutDown.duration(200)}
-						style={[styles.floating, { width: Math.min(width - 16, 560), backgroundColor: p.raised, borderColor: p.stroke, marginBottom: Math.max(insets.bottom, 10), maxHeight: height * 0.78 }]}>
-						<View style={{ alignItems: 'center', paddingTop: 8 }}>
-							<View style={{ width: 36, height: 5, borderRadius: 3, backgroundColor: p.fillStrong }} />
+						style={[styles.floating, { width: Math.min(width - 16, 560), backgroundColor: s.sheet, marginBottom: Math.max(insets.bottom, 10), maxHeight: height * 0.78 }]}>
+						<View style={{ alignItems: 'center', paddingTop: 10 }}>
+							<View style={{ width: 32, height: 4, borderRadius: 2, backgroundColor: p.fgQuaternary }} />
 						</View>
-						<View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 8, paddingTop: 6, paddingBottom: 2 }}>
+						<View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 14, paddingTop: 8, paddingBottom: 4 }}>
 							<View style={{ flex: 1, minWidth: 0 }}>
-								<T variant="title3" weight="600" numberOfLines={1}>{rowLabel(model, options)}</T>
-								<T variant="footnote" color={p.fgTertiary}>Model options</T>
+								<T weight="600" numberOfLines={1} style={{ fontSize: 20, lineHeight: 26 }}>{rowLabel(model, options)}</T>
+								<T variant="small" color={p.fgTertiary} style={{ fontSize: 14 }}>Model options</T>
 							</View>
-							<IconButton icon="close" size={18} label="Close" color={p.fgSecondary} onPress={onClose} />
+							<IconCircleButton icon="close" label="Close" color={p.fgSecondary} fill={s.sheetSegment} onPress={onClose} />
 						</View>
-						<ScrollView bounces={false} contentContainerStyle={{ paddingBottom: 14 }}>
+						<ScrollView bounces={false} contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 16 }}>
 							{(model.optionDescriptors ?? []).map(descriptor => descriptor.type === 'boolean' ? (
-								<View key={descriptor.id} style={{ marginTop: 10 }}>
-									<ListItem onPress={() => onChange(descriptor, !optionValue(descriptor, options))} accessibilityLabel={descriptor.label} style={styles.optionRow}>
-										<T variant="body" style={{ flex: 1, fontSize: 15 }}>{descriptor.label}</T>
-										<Switch value={Boolean(optionValue(descriptor, options))} onValueChange={value => onChange(descriptor, value)} accessibilityLabel={descriptor.label} />
-									</ListItem>
-								</View>
+								<Group key={descriptor.id}>
+									<ListRow label={descriptor.label} switchValue={Boolean(optionValue(descriptor, options))} onSwitch={value => onChange(descriptor, value)} />
+								</Group>
 							) : (
-								<View key={descriptor.id} style={{ marginTop: 10 }}>
-									<SectionHeader title={descriptor.label} />
+								<Group key={descriptor.id} title={descriptor.label}>
 									{(descriptor.options ?? []).map(option => {
 										const on = String(optionValue(descriptor, options) ?? '') === option.value;
 										return (
-											<ListItem key={option.value} onPress={() => !on && onChange(descriptor, option.value)} accessibilityLabel={`${descriptor.label}: ${option.label}`} style={styles.optionRow}>
-												<T variant="body" weight={on ? '600' : '400'} color={on ? p.fg : p.fgSecondary} style={{ flex: 1, fontSize: 15 }}>{option.label}</T>
+											<ListItem key={option.value} onPress={() => !on && onChange(descriptor, option.value)} accessibilityLabel={`${descriptor.label}: ${option.label}`}>
+												<T weight={on ? '600' : '500'} color={on ? p.fg : p.fgSecondary} style={{ flex: 1, fontSize: 16 }}>{option.label}</T>
 												<Radio on={on} />
 											</ListItem>
 										);
 									})}
-								</View>
+								</Group>
 							))}
 						</ScrollView>
 					</Animated.View>
 				</View>
+				</SurfaceLevelContext.Provider>
 			) : null}
 		</Modal>
 	);
@@ -381,18 +370,16 @@ function Radio({ on }: { readonly on: boolean }) {
 	}, [on, fill]);
 	const dot = useAnimatedStyle(() => ({ transform: [{ scale: fill.value }], opacity: fill.value }));
 	return (
-		<View accessibilityRole="radio" accessibilityState={{ checked: on }} style={[styles.radio, { borderColor: on ? p.fg : p.fgQuaternary }]}>
-			<Animated.View style={[styles.radioDot, { backgroundColor: p.fg }, dot]} />
+		<View accessibilityRole="radio" accessibilityState={{ checked: on }} style={[styles.radio, { borderColor: on ? p.accent : p.fgTertiary }]}>
+			<Animated.View style={[styles.radioDot, { backgroundColor: p.accent }, dot]} />
 		</View>
 	);
 }
 
 const styles = StyleSheet.create({
-	rule: { height: StyleSheet.hairlineWidth, marginHorizontal: -12 },
 	trailing: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
 	raised: { shadowColor: '#000', shadowOpacity: 0.22, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
-	floating: { alignSelf: 'center', borderRadius: 30, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 30, shadowOffset: { width: 0, height: 10 }, elevation: 14 },
-	optionRow: { minHeight: 48, paddingHorizontal: 20 },
-	radio: { width: 21, height: 21, borderRadius: 11, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-	radioDot: { width: 11, height: 11, borderRadius: 6 },
+	floating: { alignSelf: 'center', borderRadius: 28, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 30, shadowOffset: { width: 0, height: 10 }, elevation: 14 },
+	radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+	radioDot: { width: 10, height: 10, borderRadius: 5 },
 });

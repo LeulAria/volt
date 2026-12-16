@@ -6,7 +6,7 @@
 import { basename, dirname, type IChatListItem, type IFileContent, type IGitStatus, relativeTime, selectProjects, shortPath, statusColor } from '@volt/client-core';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Markdown } from '../../src/chat/Markdown';
@@ -18,7 +18,7 @@ import { useTheme } from '../../src/theme/theme';
 import { useReadableInset } from '../../src/ui/adaptive';
 import { Button, EmptyState, Icon, Ripple, StatusIcon, T } from '../../src/ui/core';
 import { useHeaderScroll } from '../../src/ui/header';
-import { ListItem, ListRow } from '../../src/ui/list';
+import { ListItem, ListRow, Segments } from '../../src/ui/list';
 import { CardGroup, CardRow, ProjectAvatar, RowList, SectionTitle } from '../../src/ui/rows';
 import { Sheet } from '../../src/ui/sheets';
 
@@ -89,7 +89,7 @@ function Project({ projectId }: { readonly projectId: string }) {
 			<Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ paddingBottom: insets.bottom + 32, paddingHorizontal: inset }}>
 				<Animated.View entering={FadeIn.duration(220)} style={{ paddingHorizontal: 16, paddingTop: 4, gap: 12 }}>
 					<View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-						<ProjectAvatar name={project.name} size={42} git={!!git?.branch} />
+						<ProjectAvatar name={project.name} size={48} git={!!git?.branch} />
 						<View style={{ flex: 1, minWidth: 0, gap: 1 }}>
 							<T variant="title2" weight="700" numberOfLines={1} style={{ letterSpacing: -0.4 }}>{project.name}</T>
 							<T variant="footnote" mono color={p.fgTertiary} numberOfLines={1} ellipsizeMode="head">{shortPath(project.path, 60)}</T>
@@ -105,11 +105,11 @@ function Project({ projectId }: { readonly projectId: string }) {
 					{git?.changes.length ? <Fact icon="fileDiff" text={`${git.changes.length} changed`} color={p.warning} onPress={() => setDetail('changed')} /> : null}
 				</ScrollView>
 				<View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 16 }}>
-					<Button label="New chat" icon="messagePlus" variant="primary" size="lg" flex onPress={() => router.push({ pathname: '/new', params: { project: project.id } })} />
-					<Button label="Files" icon="folderTree" size="lg" flex onPress={files} />
+					<Button label="New chat" icon="messagePlus" variant="tonal" size="lg" flex onPress={() => router.push({ pathname: '/new', params: { project: project.id } })} />
+					<Button label="Files" icon="folderTree" variant="outlined" size="lg" flex onPress={files} />
 				</View>
 
-				<CardGroup style={{ marginTop: 18 }}>
+				<CardGroup style={{ marginTop: 20 }}>
 					<CardRow icon="message" label="Chats" count={chats.length} onPress={() => router.push({ pathname: '/chats', params: { filter: 'all', project: project.id } })} />
 					<CardRow icon="branch" label="Source control" detail={git ? git.changes.length ? `${git.changes.length} uncommitted ${git.changes.length === 1 ? 'change' : 'changes'}` : 'No uncommitted changes' : undefined} count={git?.changes.length} onPress={scm} />
 					<CardRow icon="pullRequest" label="Pull requests" onPress={() => router.push({ pathname: '/pulls', params: { root: project.path, name: project.name } })} />
@@ -118,22 +118,23 @@ function Project({ projectId }: { readonly projectId: string }) {
 
 				<SectionTitle title="Chats" action={chats.length > RECENT ? 'See all' : undefined} onAction={() => router.push({ pathname: '/chats', params: { filter: 'all', project: project.id } })} />
 				{chats.length ? (
-					<RowList inset={50}>
+					<RowList>
 						{chats.slice(0, RECENT).map(item => <ChatRow key={item.id} item={item} onPress={openChat} onLongPress={menu.show} />)}
 					</RowList>
 				) : (
-					<T variant="small" color={p.fgTertiary} style={{ paddingHorizontal: 16 }}>No chats in this project yet.</T>
+					<Segments>
+						<ListRow icon="message" label="No chats in this project yet" detail="Start one with New chat." />
+					</Segments>
 				)}
 
 				{readme ? (
-					<View style={{ marginTop: 28 }}>
-						<View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 20, paddingBottom: 10 }}>
-							<Icon name="book" size={15} color={p.fgTertiary} />
-							<T variant="small" weight="600" color={p.fgSecondary}>{readme.name}</T>
-						</View>
-						<View style={{ paddingHorizontal: 20 }}>
-							<Markdown text={readme.text.slice(0, 20_000)} docKey={`readme:${project.id}`} baseDir={project.path} />
-						</View>
+					<View>
+						<SectionTitle title={readme.name} />
+						<Segments>
+							<View style={{ paddingHorizontal: 18, paddingVertical: 14 }}>
+								<Markdown text={readme.text.slice(0, 20_000)} docKey={`readme:${project.id}`} baseDir={project.path} />
+							</View>
+						</Segments>
 					</View>
 				) : null}
 			</Animated.ScrollView>
@@ -150,9 +151,9 @@ function Fact({ icon, text, color, onPress }: { readonly icon: 'branch' | 'messa
 	const { p } = useTheme();
 	return (
 		<Ripple onPress={onPress} accessibilityRole="button" accessibilityLabel={text}
-			style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 13, borderRadius: 17, backgroundColor: color ? `${color}14` : p.fillFaint, borderWidth: StyleSheet.hairlineWidth, borderColor: color ? `${color}40` : p.strokeFaint }}>
-			<Icon name={icon} size={14} color={color ?? p.fgSecondary} />
-			<T variant="small" color={color ?? p.fg} weight="500" numberOfLines={1}>{text}</T>
+			style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: color ? `${color}1A` : 'transparent', borderWidth: 1, borderColor: color ? `${color}40` : p.stroke }}>
+			<Icon name={icon} size={16} color={color ?? p.fgSecondary} />
+			<T variant="small" color={color ?? p.fg} weight="500" numberOfLines={1} style={{ fontSize: 14 }}>{text}</T>
 		</Ripple>
 	);
 }
@@ -179,15 +180,15 @@ function DetailSheet({ detail, onClose, project, chats, git }: {
 	return (
 		<Sheet visible={!!detail} onClose={onClose} title={title} subtitle={project.name}>
 			{detail === 'branch' ? (
-				<View>
+				<Segments>
 					<ListRow icon="fileDiff" label="Source control" value={git?.changes.length ? `${git.changes.length} changed` : 'Clean'} chevron onPress={() => go(() => router.push({ pathname: '/scm', params: { root: project.path, name: project.name } }))} />
 					<ListRow icon="pullRequest" label="Pull requests" chevron onPress={() => go(() => router.push({ pathname: '/pulls', params: { root: project.path, name: project.name } }))} />
 					<ListRow icon="folder" label="Repository" value={shortPath(git?.repoRoot ?? project.path, 40)} />
-				</View>
+				</Segments>
 			) : detail === 'changed' ? (
-				<View>
+				<Segments>
 					{(git?.changes ?? []).map(change => (
-						<ListItem key={`${change.staged ? 's' : 'w'}:${change.path}`} onPress={() => go(() => router.push({ pathname: '/diff', params: { file: change.path, title: change.rel, mode: 'git' } }))} accessibilityLabel={change.rel} style={{ minHeight: 42, gap: 10 }}>
+						<ListItem key={`${change.staged ? 's' : 'w'}:${change.path}`} onPress={() => go(() => router.push({ pathname: '/diff', params: { file: change.path, title: change.rel, mode: 'git' } }))} accessibilityLabel={change.rel} style={{ minHeight: 52, paddingVertical: 10, gap: 12 }}>
 							<FileIcon path={change.rel} size={18} />
 							<View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline', gap: 7 }}>
 								<T variant="body" numberOfLines={1} style={{ flexShrink: 1, maxWidth: '75%' }}>{basename(change.rel)}</T>
@@ -196,20 +197,20 @@ function DetailSheet({ detail, onClose, project, chats, git }: {
 							<T variant="footnote" weight="700" mono color={change.status === 'D' ? p.danger : change.status === 'A' || change.status === '?' ? p.success : p.warning}>{change.status === '?' ? 'U' : change.status}</T>
 						</ListItem>
 					))}
-				</View>
+				</Segments>
 			) : (
-				<View>
+				<Segments>
 					{list.map(item => (
-						<ListItem key={item.id} onPress={() => go(() => openChat(item))} accessibilityLabel={item.title} style={{ minHeight: 54, gap: 10, alignItems: 'flex-start', paddingVertical: 8 }}>
-							<View style={{ width: 16, alignItems: 'center', paddingTop: 3 }}><StatusIcon status={item.status} size={14} /></View>
+						<ListItem key={item.id} onPress={() => go(() => openChat(item))} accessibilityLabel={item.title} style={{ alignItems: 'flex-start' }}>
+							<View style={{ width: 24, alignItems: 'center', paddingTop: 2 }}><StatusIcon status={item.status} size={18} /></View>
 							<View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-								<T variant="body" weight={item.unread ? '600' : '500'} numberOfLines={1} style={{ fontSize: 15 }}>{item.title}</T>
-								<T variant="footnote" color={p.fgTertiary} numberOfLines={1}>{item.branch ?? item.preview ?? ' '}</T>
+								<T weight={item.unread ? '700' : '600'} numberOfLines={1} style={{ fontSize: 16, lineHeight: 21 }}>{item.title}</T>
+								<T variant="small" color={p.fgTertiary} numberOfLines={1} style={{ fontSize: 14, lineHeight: 19 }}>{item.branch ?? item.preview ?? ' '}</T>
 							</View>
 							<T variant="footnote" color={item.status !== 'idle' && item.status !== 'unread' ? statusColor(item.status, p) : p.fgQuaternary}>{item.status !== 'idle' && item.status !== 'unread' ? item.statusLabel : relativeTime(item.updatedAt)}</T>
 						</ListItem>
 					))}
-				</View>
+				</Segments>
 			)}
 		</Sheet>
 	);

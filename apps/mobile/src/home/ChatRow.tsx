@@ -12,6 +12,7 @@ import { useClient } from '../state/client';
 import { useRunGroupOfChat } from './RunGroups';
 import { useTheme } from '../theme/theme';
 import { haptic, Icon, LiveTimer, Ripple, StatusIcon, T, Tap } from '../ui/core';
+import { useInSegment, useRowFill } from '../ui/list';
 
 function SwipeAction({ icon, label, color, progress, onPress, align }: { readonly icon: IconName; readonly label: string; readonly color: string; readonly progress: SharedValue<number>; readonly onPress: () => void; readonly align: 'left' | 'right' }) {
 	const { p } = useTheme();
@@ -41,6 +42,9 @@ export const ChatRow = memo(function ChatRow({ item, onPress, onLongPress }: { r
 	const close = () => swipe.current?.close();
 	const dim = item.settled || item.snoozed;
 	const runGroup = useRunGroupOfChat(item.id);
+	// Opaque, so the swipe actions behind it stay hidden: its segment's fill in a group, the page's otherwise.
+	const fill = useRowFill();
+	const inSegment = useInSegment();
 	return (
 		<ReanimatedSwipeable
 			ref={swipe}
@@ -78,12 +82,12 @@ export const ChatRow = memo(function ChatRow({ item, onPress, onLongPress }: { r
 					onLongPress(item);
 				}}
 				delayLongPress={320}
-				style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: p.canvas, opacity: dim ? 0.62 : 1 }}
+				style={{ flexDirection: 'row', gap: 14, paddingHorizontal: inSegment ? 18 : 16, paddingVertical: 14, backgroundColor: fill }}
 			>
-				<View style={{ width: 22, alignItems: 'center', paddingTop: 2 }}>
-					<StatusIcon status={item.status} size={17} />
+				<View style={{ width: 24, alignItems: 'center', paddingTop: 2, opacity: dim ? 0.62 : 1 }}>
+					<StatusIcon status={item.status} size={18} />
 				</View>
-				<View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+				<View style={{ flex: 1, minWidth: 0, gap: 2, opacity: dim ? 0.62 : 1 }}>
 					<View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
 						<T variant="footnote" color={p.fgTertiary} numberOfLines={1} style={{ flexShrink: 1 }}>
 							{item.projectName ?? 'No project'}{item.branch ? <T variant="footnote" color={p.fgQuaternary}>{`  ${item.branch}`}</T> : null}

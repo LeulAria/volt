@@ -12,6 +12,7 @@ import { DownloadButtons, InstallCommand } from "@/components/landing/install";
 import { Models } from "@/components/landing/models";
 import { PagePlace, PhotoPlace, PLACES } from "@/components/landing/photoPlace";
 import { SiteHeader } from "@/components/landing/siteHeader";
+import { VoltReveal } from "@/components/landing/voltReveal";
 import { WorkspaceScale } from "@/components/landing/workspaceScale";
 import { WaveField } from "@/components/waveField";
 import { gsap, REDUCED, SplitText, useGSAP } from "@/lib/gsap";
@@ -198,6 +199,8 @@ function Home() {
           className="max-md:hidden lg:bottom-[120px]"
         />
       </section>
+
+      <VoltReveal />
 
       <main className="relative">
         <Guides />

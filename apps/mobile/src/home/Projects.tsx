@@ -13,7 +13,7 @@ import { useTheme } from '../theme/theme';
 import { useReadableInset } from '../ui/adaptive';
 import { Button, EmptyState, Icon, IconButton, T } from '../ui/core';
 import { LargeHeader, LargeTitle, useHeaderScroll, useLargeTitleScroll } from '../ui/header';
-import { ListItem } from '../ui/list';
+import { ListItem, Segment } from '../ui/list';
 import { ProjectAvatar } from '../ui/rows';
 import { SearchField } from '../ui/SearchField';
 
@@ -58,25 +58,27 @@ export function ProjectsList({ pushed }: { readonly pushed?: boolean }) {
 				ListHeaderComponent={
 					<View>
 						{pushed ? null : <LargeTitle title="Projects" scroll={scroll} />}
-						<View style={{ marginBottom: 6 }}><SearchField value={query} onChange={setQuery} placeholder="Find a project" /></View>
+						<View style={{ marginBottom: 14, marginTop: pushed ? 6 : 0 }}><SearchField value={query} onChange={setQuery} placeholder="Find a project" /></View>
 					</View>
 				}
-				renderItem={({ item: project }) => {
+				renderItem={({ item: project, index }) => {
 					const live = working.get(project.id) ?? 0;
 					return (
-						<ListItem onPress={() => router.push({ pathname: '/project/[id]', params: { id: project.id } })} accessibilityLabel={project.name} style={{ minHeight: 58, gap: 13 }}>
-							<ProjectAvatar name={project.name} size={36} />
-							<View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-								<T variant="body" weight="500" numberOfLines={1} style={{ fontSize: 15 }}>{project.name}</T>
-								<T variant="footnote" color={p.fgTertiary} numberOfLines={1} ellipsizeMode="middle">{shortPath(project.path)}{project.lastActiveAt ? `  ·  ${relativeTime(project.lastActiveAt)}` : ''}</T>
-							</View>
-							{live ? <T variant="footnote" weight="600" color={p.info}>{live} working</T> : <T variant="footnote" color={p.fgTertiary} style={{ fontVariant: ['tabular-nums'] }}>{project.chats || ''}</T>}
-							<Icon name="chevronRight" size={15} color={p.fgQuaternary} />
-						</ListItem>
+						<Segment margin first={index === 0} last={index === list.length - 1}>
+							<ListItem onPress={() => router.push({ pathname: '/project/[id]', params: { id: project.id } })} accessibilityLabel={project.name} style={{ paddingVertical: 12 }}>
+								<ProjectAvatar name={project.name} size={40} />
+								<View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+									<T weight="600" numberOfLines={1} style={{ fontSize: 16, lineHeight: 21 }}>{project.name}</T>
+									<T variant="small" color={p.fgTertiary} numberOfLines={1} ellipsizeMode="middle" style={{ fontSize: 14, lineHeight: 19 }}>{shortPath(project.path)}{project.lastActiveAt ? `  ·  ${relativeTime(project.lastActiveAt)}` : ''}</T>
+								</View>
+								{live ? <T variant="small" weight="600" color={p.info} style={{ fontSize: 14 }}>{live} working</T> : <T variant="small" color={p.fgTertiary} style={{ fontSize: 14, fontVariant: ['tabular-nums'] }}>{project.chats || ''}</T>}
+								<Icon name="chevronRight" size={18} color={p.fgTertiary} />
+							</ListItem>
+						</Segment>
 					);
 				}}
 				ListEmptyComponent={<EmptyState icon="folder" title={q ? 'No projects match' : 'No projects yet'} body={q ? undefined : 'Add a folder on your computer to start chats in it.'}
-					action={q ? undefined : <Button label="Add a project" icon="folderPlus" variant="primary" onPress={() => router.push('/project/add')} />} />}
+					action={q ? undefined : <Button label="Add a project" icon="folderPlus" variant="tonal" onPress={() => router.push('/project/add')} />} />}
 			/>
 		</View>
 	);

@@ -41,6 +41,11 @@ suite('Volt Claude work rules', () => {
 		assert.strictEqual(JSON.parse(shellArgument(subagentStartHookCommand(context))).hookSpecificOutput.additionalContext, context);
 	});
 
+	test('the main rules ask for a task list update right after a steer', () => {
+		assert.ok(CLAUDE_MAIN_RULES.includes('steers or sends a follow-up while you work, update the task list before anything else'));
+		assert.ok(CLAUDE_MAIN_RULES.includes('call tasks_meta'), 'the agent says which tasks are independent and whether the order is free');
+	});
+
 	test('the Stop hook keeps the turn going once while the task list has open tasks', () => {
 		const stop = stopHookCommand();
 		assert.ok(stop.includes('stop_hook_active'), 'the second stop always ends the turn');

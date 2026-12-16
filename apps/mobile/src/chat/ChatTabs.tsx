@@ -10,6 +10,7 @@ import { ScrollView, View } from 'react-native';
 import { useChatItems, useClient } from '../state/client';
 import { useTheme } from '../theme/theme';
 import { haptic, Icon, LiveTimer, Ripple, StatusIcon, T, Tap } from '../ui/core';
+import { Segments, SectionTitle } from '../ui/list';
 import { Sheet } from '../ui/sheets';
 import { closeRecentChat, useRecentChats } from './recentChats';
 import { SearchField } from '../ui/SearchField';
@@ -34,7 +35,7 @@ const KEEP_LIVE = 3;
  * desktop: status, title, a close button. The last few stay open so switching back is instant.
  */
 export const ChatTabs = memo(function ChatTabs({ chatId }: { readonly chatId: string }) {
-	const { p } = useTheme();
+	const { p, s } = useTheme();
 	const client = useClient();
 	const recent = useRecentChats();
 	const items = useChatItems();
@@ -65,12 +66,12 @@ export const ChatTabs = memo(function ChatTabs({ chatId }: { readonly chatId: st
 							closeRecentChat(id);
 						}}
 						accessibilityLabel={`${item?.title ?? 'Chat'}${item?.statusLabel ? `, ${item.statusLabel}` : ''}`}
-						style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, maxWidth: 180, paddingLeft: 10, paddingRight: active ? 11 : 3, borderRadius: 8, backgroundColor: active ? p.fill : 'transparent' }}
+						style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, maxWidth: 180, paddingLeft: 10, paddingRight: active ? 12 : 3, borderRadius: 15, backgroundColor: active ? s.tonal : 'transparent' }}
 					>
 						<StatusIcon status={item?.status ?? 'idle'} size={12} />
-						<T variant="footnote" weight={active ? '600' : '500'} color={active ? p.fg : p.fgTertiary} numberOfLines={1} style={{ flexShrink: 1 }}>{item?.title ?? 'New chat'}</T>
+						<T variant="footnote" weight={active ? '600' : '500'} color={active ? s.onTonal : p.fgTertiary} numberOfLines={1} style={{ flexShrink: 1 }}>{item?.title ?? 'New chat'}</T>
 						{!active ? (
-							<Tap haptics="light" hitSlop={8} onPress={() => closeRecentChat(id)} accessibilityLabel="Close tab" style={{ width: 22, height: 22, alignItems: 'center', justifyContent: 'center' }}>
+							<Tap haptics="light" hitSlop={8} onPress={() => closeRecentChat(id)} accessibilityLabel="Close tab" style={{ width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' }}>
 								<Icon name="close" size={12} color={p.fgQuaternary} />
 							</Tap>
 						) : null}
@@ -89,7 +90,7 @@ interface ISwitcherSection {
 
 /** Every chat to jump to: search, Pinned, what needs you or is running, then each project's. */
 export function ChatSwitcher({ visible, onClose, chatId }: { readonly visible: boolean; readonly onClose: () => void; readonly chatId: string }) {
-	const { p } = useTheme();
+	const { p, s } = useTheme();
 	const items = useChatItems();
 	const [query, setQuery] = useState('');
 	useEffect(() => {
@@ -123,28 +124,31 @@ export function ChatSwitcher({ visible, onClose, chatId }: { readonly visible: b
 
 	return (
 		<Sheet visible={visible} onClose={onClose} title="Switch chat">
-			<SearchField value={query} onChange={setQuery} placeholder="Search chats" inset={8} bleed={12} />
+			<SearchField value={query} onChange={setQuery} placeholder="Search chats" inset={4} />
 			{!sections.length ? <T variant="small" color={p.fgTertiary} style={{ padding: 14 }}>No chats match.</T> : null}
 			{sections.map(section => (
 				<View key={section.key}>
-					<T variant="caption" weight="700" color={p.fgTertiary} numberOfLines={1} style={{ paddingHorizontal: 12, paddingTop: 14, paddingBottom: 4, letterSpacing: 0.6, textTransform: 'uppercase' }}>{section.title}</T>
-					{section.items.map(item => (
-						<Ripple key={item.id} haptics="selection" onPress={() => {
-							onClose();
-							if (item.id !== chatId) {
-								setTimeout(() => switchToChat(item.id), 120);
-							}
-						}} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12, backgroundColor: item.id === chatId ? p.fill : 'transparent' }}>
-							<View style={{ width: 18, alignItems: 'center' }}><StatusIcon status={item.status} size={15} /></View>
-							<View style={{ flex: 1, minWidth: 0 }}>
-								<T variant="callout" weight={item.unread ? '700' : '500'} numberOfLines={1}>{item.title}</T>
-								<T variant="footnote" color={p.fgTertiary} numberOfLines={1}>{[query.trim() || section.key === 'pinned' || section.key === 'now' ? item.projectName : undefined, item.branch].filter(Boolean).join(' · ') || item.preview || ' '}</T>
-							</View>
-							{item.status === 'working' && item.workingSince
-								? <LiveTimer since={item.workingSince} color={p.info} />
-								: <T variant="footnote" color={item.status !== 'idle' && item.status !== 'unread' ? statusColor(item.status, p) : p.fgQuaternary}>{item.status !== 'idle' && item.status !== 'unread' ? item.statusLabel : relativeTime(item.updatedAt)}</T>}
-						</Ripple>
-					))}
+					<SectionTitle title={section.title} count={section.items.length} />
+					<Segments>
+						{section.items.map(item => (
+							<Ripple key={item.id} haptics="selection" onPress={() => {
+								onClose();
+								if (item.id !== chatId) {
+									setTimeout(() => switchToChat(item.id), 120);
+								}
+							}} selected={item.id === chatId} selectedColor={s.tonal} accessibilityRole="button" accessibilityLabel={item.title}
+								style={{ flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 60, paddingHorizontal: 18, paddingVertical: 10 }}>
+								<View style={{ width: 24, alignItems: 'center' }}><StatusIcon status={item.status} size={18} /></View>
+								<View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+									<T weight={item.unread ? '700' : '600'} numberOfLines={1} style={{ fontSize: 16, lineHeight: 21 }}>{item.title}</T>
+									<T variant="small" color={p.fgTertiary} numberOfLines={1} style={{ fontSize: 14, lineHeight: 19 }}>{[query.trim() || section.key === 'pinned' || section.key === 'now' ? item.projectName : undefined, item.branch].filter(Boolean).join(' · ') || item.preview || ' '}</T>
+								</View>
+								{item.status === 'working' && item.workingSince
+									? <LiveTimer since={item.workingSince} color={p.info} />
+									: <T variant="footnote" color={item.status !== 'idle' && item.status !== 'unread' ? statusColor(item.status, p) : p.fgTertiary}>{item.status !== 'idle' && item.status !== 'unread' ? item.statusLabel : relativeTime(item.updatedAt)}</T>}
+							</Ripple>
+						))}
+					</Segments>
 				</View>
 			))}
 		</Sheet>

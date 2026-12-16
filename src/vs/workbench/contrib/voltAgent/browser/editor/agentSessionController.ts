@@ -1261,6 +1261,8 @@ export class AgentSessionController extends Disposable implements IAgentSessionC
 				// A turn's first update continues the chat's list: Claude's task tools and Cursor's to-dos outlive a turn.
 				const previous = last.steps.length ? last.steps : carryTodoSteps(findLast(this.host.messages, (message): message is IAgentAssistantMessage => message !== last && message.kind === 'agent' && message.steps.length > 0)?.steps ?? []);
 				last.title = localize('voltAgent.planTitle', "Plan");
+				// Strictly increasing: the Tasks card's "Updating tasks…" after a steer ends at the next value.
+				last.planAt = Math.max(Date.now(), (last.planAt ?? 0) + 1);
 				// Each to-do done keeps what this reply produced while it was in progress (the Tasks card's outcome line).
 				last.steps = stampTodoSteps(previous, event.entries.map(entry => ({
 					label: entry.content,

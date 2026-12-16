@@ -16,8 +16,9 @@ import { openChat, useChatMenu } from '../../src/home/useChatMenu';
 import { useChatItems, useClient, useCollections } from '../../src/state/client';
 import { useTheme } from '../../src/theme/theme';
 import { leadingPaneWidth, RAIL_WIDTH, useAdaptive } from '../../src/ui/adaptive';
-import { Button, EmptyState, haptic, Icon, IconButton, Ripple, Spin, T, Tap } from '../../src/ui/core';
+import { Button, EmptyState, haptic, Icon, IconButton, Ripple, Spin, T } from '../../src/ui/core';
 import { LargeHeader, LargeTitle, useLargeTitleScroll } from '../../src/ui/header';
+import { GROUP, SectionTitle } from '../../src/ui/list';
 import { CardGroup, CardRow, RowList } from '../../src/ui/rows';
 
 const RECENT = 6;
@@ -52,18 +53,20 @@ export default function Home() {
 
 	const overview = (
 		<>
+			{/* The four "my work" cards as one segmented group, two by two: big corners outside, small between. */}
 			<View style={styles.grid}>
 				<View style={styles.gridRow}>
-					<WorkCard icon="shieldAlert" color={p.warning} label="Needs you" count={needs} alert onPress={() => chats('needs')} />
-					<WorkCard icon="circleDashed" color={p.info} label="Working" count={working} spin={working > 0} onPress={() => chats('working')} />
+					<WorkCard icon="shieldAlert" color={p.warning} label="Needs you" count={needs} alert corner="tl" onPress={() => chats('needs')} />
+					<WorkCard icon="circleDashed" color={p.info} label="Working" count={working} spin={working > 0} corner="tr" onPress={() => chats('working')} />
 				</View>
 				<View style={styles.gridRow}>
-					<WorkCard icon="checkCircle" color={p.success} label="Unread" count={count(item => item.unread)} onPress={() => chats('unread')} />
-					<WorkCard icon="pin" color={p.violet} label="Pinned" count={count(item => item.pinned)} onPress={() => chats('pinned')} />
+					<WorkCard icon="checkCircle" color={p.success} label="Unread" count={count(item => item.unread)} corner="bl" onPress={() => chats('unread')} />
+					<WorkCard icon="pin" color={p.violet} label="Pinned" count={count(item => item.pinned)} corner="br" onPress={() => chats('pinned')} />
 				</View>
 			</View>
 
-			<CardGroup>
+			<SectionTitle title="My work" />
+			<CardGroup style={{ marginTop: 0 }}>
 				<CardRow icon="message" label="All chats" count={active.length} onPress={() => chats('all')} />
 				<CardRow icon="folder" label="Projects" count={projects.length} onPress={() => router.push('/project')} />
 				<CardRow icon="inbox" label="Settled" count={count(item => item.settled && !item.snoozed)} onPress={() => chats('settled')} />
@@ -72,8 +75,8 @@ export default function Home() {
 
 			{groups.length ? (
 				<>
-					<Section title="Compare models" action={groups.length > COMPARISONS ? 'See all' : undefined} onAction={() => router.push('/groups')} />
-					<RowList inset={50}>
+					<SectionTitle title="Compare models" action={groups.length > COMPARISONS ? 'See all' : undefined} onAction={() => router.push('/groups')} />
+					<RowList>
 						{groups.slice(0, COMPARISONS).map(group => <RunGroupRow key={group.id} group={group} projectName={projects.find(pr => pr.id === group.projectId)?.name} />)}
 					</RowList>
 				</>
@@ -82,14 +85,14 @@ export default function Home() {
 	);
 	const recentList = (
 		<>
-			<Section title="Recent" action={active.length > recent.length ? 'See all' : undefined} onAction={() => chats('all')} />
+			<SectionTitle title="Recent" action={active.length > recent.length ? 'See all' : undefined} onAction={() => chats('all')} />
 			{recent.length ? (
-				<RowList inset={50}>
+				<RowList>
 					{recent.map(item => <ChatRow key={item.id} item={item} onPress={openChat} onLongPress={menu.show} />)}
 				</RowList>
 			) : (
 				<EmptyState icon="message" title="No chats yet" body={`Start one here, or in Volt on ${client.environment.label}.`}
-					action={<Button label="New chat" icon="compose" variant="primary" onPress={() => router.push('/new')} />} />
+					action={<Button label="New chat" icon="compose" variant="tonal" onPress={() => router.push('/new')} />} />
 			)}
 		</>
 	);
@@ -134,10 +137,11 @@ export default function Home() {
 }
 
 /**
- * One of the four "my work" cards, one line high: the bare glyph in its colour, the label, the
- * count at the right. Every card shares the list's surface; an empty one dims its glyph and count.
+ * One of the four "my work" cards: the glyph in its colour on a tinted round, the count large and
+ * the label under it. The four make one segmented group, so each takes its big corner from
+ * `corner`; an empty one dims.
  */
-function WorkCard({ icon, color, label, count, alert, spin, onPress }: {
+function WorkCard({ icon, color, label, count, alert, spin, corner, onPress }: {
 	readonly icon: IconName;
 	readonly color: string;
 	readonly label: string;
@@ -145,36 +149,34 @@ function WorkCard({ icon, color, label, count, alert, spin, onPress }: {
 	/** Shows the count in the card's colour while it is above zero (Needs you). */
 	readonly alert?: boolean;
 	readonly spin?: boolean;
+	readonly corner: 'tl' | 'tr' | 'bl' | 'br';
 	readonly onPress: () => void;
 }) {
-	const { p } = useTheme();
-	const glyph = <Icon name={icon} size={18} color={count ? color : p.fgQuaternary} />;
+	const { p, s } = useTheme();
+	const glyph = <Icon name={icon} size={20} color={count ? color : p.fgQuaternary} />;
+	const big = GROUP.outer;
+	const small = GROUP.inner;
 	return (
 		<Ripple haptics="selection" onPress={onPress} accessibilityRole="button" accessibilityLabel={`${label}, ${count}`}
-			style={[styles.card, { backgroundColor: p.surface, borderColor: p.strokeFaint }]}>
-			{spin ? <Spin>{glyph}</Spin> : glyph}
-			<T variant="body" weight="500" color={count ? p.fg : p.fgTertiary} numberOfLines={1} style={{ flex: 1 }}>{label}</T>
-			<T variant="title3" weight="600" color={alert && count ? color : count ? p.fg : p.fgQuaternary} style={{ fontVariant: ['tabular-nums'] }}>{count}</T>
+			style={[styles.card, {
+				backgroundColor: s.segment,
+				borderTopLeftRadius: corner === 'tl' ? big : small,
+				borderTopRightRadius: corner === 'tr' ? big : small,
+				borderBottomLeftRadius: corner === 'bl' ? big : small,
+				borderBottomRightRadius: corner === 'br' ? big : small,
+			}]}>
+			<View style={[styles.cardGlyph, { backgroundColor: count ? `${color}26` : p.fillFaint }]}>{spin ? <Spin>{glyph}</Spin> : glyph}</View>
+			<View style={{ flex: 1, minWidth: 0 }}>
+				<T weight="700" color={alert && count ? color : count ? p.fg : p.fgQuaternary} style={{ fontSize: 22, lineHeight: 27, fontVariant: ['tabular-nums'] }}>{count}</T>
+				<T variant="small" weight="500" color={count ? p.fgSecondary : p.fgTertiary} numberOfLines={1} style={{ fontSize: 14 }}>{label}</T>
+			</View>
 		</Ripple>
 	);
 }
 
-function Section({ title, action, onAction }: { readonly title: string; readonly action?: string; readonly onAction?: () => void }) {
-	const { p } = useTheme();
-	return (
-		<View style={{ flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 20, paddingTop: 28, paddingBottom: 10 }}>
-			<T variant="title3" weight="700" style={{ flex: 1, letterSpacing: -0.2 }}>{title}</T>
-			{action ? (
-				<Tap haptics="selection" onPress={onAction} hitSlop={10} accessibilityRole="button" accessibilityLabel={action}>
-					<T variant="small" weight="600" color={p.accent}>{action}</T>
-				</Tap>
-			) : null}
-		</View>
-	);
-}
-
 const styles = StyleSheet.create({
-	grid: { paddingHorizontal: 16, paddingTop: 8, gap: 8 },
-	gridRow: { flexDirection: 'row', gap: 8 },
-	card: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, height: 50, paddingHorizontal: 14, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth },
+	grid: { paddingHorizontal: GROUP.margin, paddingTop: 8, gap: GROUP.gap },
+	gridRow: { flexDirection: 'row', gap: GROUP.gap },
+	card: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 76, paddingHorizontal: 16, paddingVertical: 14 },
+	cardGlyph: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
 });

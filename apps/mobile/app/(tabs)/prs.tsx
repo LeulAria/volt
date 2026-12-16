@@ -13,7 +13,7 @@ import { useTheme } from '../../src/theme/theme';
 import { useReadableInset } from '../../src/ui/adaptive';
 import { EmptyState, IconButton } from '../../src/ui/core';
 import { LargeHeader, LargeTitle, useLargeTitleScroll } from '../../src/ui/header';
-import { SectionHeader } from '../../src/ui/list';
+import { Segment, SectionTitle } from '../../src/ui/list';
 
 interface IRepoSection {
 	readonly key: string;
@@ -41,7 +41,7 @@ export default function PullRequestsTab() {
 			const repo = `${pull.pr.repo.owner}/${pull.pr.repo.name}`;
 			byRepo.set(repo, [...(byRepo.get(repo) ?? []), pull]);
 		}
-		return [...byRepo.entries()].map(([repo, data]) => ({ key: repo, title: `${repo}  ·  ${data.length}`, data }));
+		return [...byRepo.entries()].map(([repo, data]) => ({ key: repo, title: repo, data }));
 	}, [pulls]);
 	const open = useCallback((pull: IOpenPull) => router.push({ pathname: '/pull', params: { root: pull.root, number: String(pull.pr.number) } }), []);
 
@@ -57,8 +57,12 @@ export default function PullRequestsTab() {
 				contentContainerStyle={{ paddingBottom: 32, paddingHorizontal: inset }}
 				refreshControl={<RefreshControl refreshing={loading && !!loadedAt} onRefresh={refresh} tintColor={p.fgTertiary} />}
 				ListHeaderComponent={<LargeTitle title="Pull requests" scroll={scroll} />}
-				renderSectionHeader={({ section }) => <View style={{ paddingTop: 10, backgroundColor: p.canvas }}><SectionHeader title={section.title} /></View>}
-				renderItem={({ item }) => <PullRequestRow pr={item.pr} onPress={() => open(item)} />}
+				renderSectionHeader={({ section }) => <SectionTitle title={section.title} count={section.data.length} />}
+				renderItem={({ item, index, section }) => (
+					<Segment margin first={index === 0} last={index === section.data.length - 1}>
+						<PullRequestRow pr={item.pr} onPress={() => open(item)} />
+					</Segment>
+				)}
 				ListEmptyComponent={!loadedAt
 					? <ActivityIndicator style={{ marginTop: 40 }} color={p.fgTertiary} />
 					: <EmptyState icon="pullRequest" title="No open pull requests" body="Pull requests opened from your projects show up here." />}

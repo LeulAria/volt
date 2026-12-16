@@ -15,7 +15,8 @@ import { useAttachment, useClient, useRuntime } from '../state/client';
 import { useTheme } from '../theme/theme';
 import { ModelIcon } from '../ui/BrandIcon';
 import { haptic, Icon, Pill, T, Tap } from '../ui/core';
-import { ActionSheet, type ISheetAction, Sheet, SheetRow } from '../ui/sheets';
+import { ListRow, SectionTitle, Segments } from '../ui/list';
+import { ActionSheet, type ISheetAction, Sheet, SheetActions } from '../ui/sheets';
 import Svg, { Circle } from 'react-native-svg';
 import { type IComposerImage, imageKey, imageOnlyPrompt, pickImages, uploadImage } from './attachments';
 import { fileFacts, fileKey, type IComposerFile, type IComposerMention, isSendableImage, MAX_FILES, pickFiles, promptParts, uploadFile } from './composerFiles';
@@ -516,25 +517,24 @@ function AttachSheet({ visible, onClose, mode, onModeChange, actions }: {
 	const picked = COMPOSER_MODES.find(m => m.id === mode);
 	return (
 		<Sheet visible={visible} onClose={onClose}>
-			<T variant="footnote" weight="700" color={p.fgTertiary} style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 8 }}>Mode</T>
-			<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 8 }}>
+			<SectionTitle title="Mode" first />
+			<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 4 }}>
 				{COMPOSER_MODES.map(m => {
 					const on = m.id === mode;
 					const tint = modeColors(m.id);
 					const dot = m.id === 'Agent' ? p.fgSecondary : tint.fg;
 					return (
 						<Tap key={m.id} haptics="selection" onPress={() => onModeChange(m.id)} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${m.id} mode`}
-							style={{ flexDirection: 'row', alignItems: 'center', gap: 7, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: on ? tint.bg : 'transparent', borderWidth: 1, borderColor: on ? `${dot}88` : p.strokeFaint }}>
+							style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: on ? tint.bg : 'transparent', borderWidth: 1, borderColor: on ? `${dot}88` : p.stroke }}>
 							<View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} />
 							<T variant="small" weight={on ? '600' : '500'} color={on ? p.fg : p.fgSecondary}>{m.id}</T>
 						</Tap>
 					);
 				})}
 			</ScrollView>
-			{picked ? <T variant="footnote" color={p.fgTertiary} style={{ paddingHorizontal: 12, paddingTop: 8 }}>{picked.description}</T> : null}
-			<View style={{ height: StyleSheet.hairlineWidth, backgroundColor: p.strokeFaint, marginHorizontal: 12, marginTop: 14, marginBottom: 4 }} />
-			<T variant="footnote" weight="700" color={p.fgTertiary} style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: 2 }}>Add to the message</T>
-			{actions.map(action => <SheetRow key={action.label} action={action} onDone={onClose} />)}
+			{picked ? <T variant="small" color={p.fgTertiary} style={{ paddingHorizontal: 8, paddingTop: 10, fontSize: 14, lineHeight: 19 }}>{picked.description}</T> : null}
+			<SectionTitle title="Add to the message" />
+			<SheetActions actions={actions} onDone={onClose} />
 		</Sheet>
 	);
 }
@@ -595,14 +595,9 @@ function ContextSheet({ visible, onClose, used, size, model }: { readonly visibl
 					<T variant="footnote" color={p.fgTertiary}>{state}</T>
 				</View>
 			</View>
-			<View style={{ marginHorizontal: 8, borderRadius: 14, backgroundColor: p.fillFaint, borderWidth: StyleSheet.hairlineWidth, borderColor: p.strokeFaint, overflow: 'hidden' }}>
-				{rows.map(([label, value], i) => (
-					<View key={label} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: 14, borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderTopColor: p.strokeFaint }}>
-						<T variant="callout" color={p.fgSecondary} style={{ flex: 1 }}>{label}</T>
-						<T variant="callout" weight="500" numberOfLines={1} style={{ fontVariant: ['tabular-nums'], maxWidth: '65%' }}>{value}</T>
-					</View>
-				))}
-			</View>
+			<Segments>
+				{rows.map(([label, value]) => <ListRow key={label} label={label} value={value} />)}
+			</Segments>
 		</Sheet>
 	);
 }
