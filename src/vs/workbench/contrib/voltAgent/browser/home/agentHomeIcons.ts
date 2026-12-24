@@ -139,6 +139,30 @@ export function createQueueSendIcon(): HTMLElement {
 	return createHomeSvgIcon('queue-send', AGENT_HOME_NEW_CHAT_ICON_PATH, { strokeWidth: '1.4' });
 }
 
+/**
+ * A chat's … menu, drawn as one set: the same 24px grid, every mark spanning 4 to 20 both ways
+ * (no icon reads larger than its neighbours), 1px strokes at 16px, rounded joins.
+ */
+const AGENT_HOME_MENU_ICON_PATHS = {
+	openInNewWindow: 'M14 4h6v6M10.5 13.5L20 4M18 13.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4.5',
+	openProjectChats: 'M4 17.5V6a2 2 0 0 1 2-2h3.2l2 2.5H16a2 2 0 0 1 2 2V11M4 17.5l1.9-5.1A2 2 0 0 1 7.8 11H19a1 1 0 0 1 .95 1.32l-1.8 6.3A2 2 0 0 1 16.2 20H6a2 2 0 0 1-2-2z',
+	openMultiple: 'M11 9h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM6 15a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2',
+	rename: 'M16 4.6a2.12 2.12 0 0 1 3 3L8 18.6L4 20l1.4-4zM14 6.6l3 3',
+	leaveGroup: 'M4 18V6a2 2 0 0 1 2-2h3.2l2 2.5H18a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM9.5 13.5h5',
+	archive: 'M5 4h14a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5.5 9v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V9M10 13h4',
+} as const;
+
+export type AgentHomeMenuIcon = keyof typeof AGENT_HOME_MENU_ICON_PATHS;
+
+export function createHomeMenuIcon(kind: AgentHomeMenuIcon): HTMLElement {
+	return createHomeSvgIcon(`menu-${kind}`, AGENT_HOME_MENU_ICON_PATHS[kind], { strokeWidth: '1.5' });
+}
+
+/** A count of chats (a ticket's second line): the rail's Chats paper plane, at the line's size. */
+export function createHomeChatsIcon(): HTMLElement {
+	return createHomeSvgIcon('chats', AGENT_HOME_NEW_CHAT_ICON_PATH, { strokeWidth: '1.5' });
+}
+
 export function createHomeFilterIcon(): HTMLElement {
 	return createHomeSvgIcon('filter', AGENT_HOME_FILTER_ICON_PATH, { strokeWidth: '1.5' });
 }
@@ -221,6 +245,17 @@ export function createHomeFoldersIcon(): HTMLElement {
 
 export function createHomeEnvironmentIcon(): HTMLElement {
 	return createHomeStrokeIcon('environment', [AGENT_HOME_ENVIRONMENT_ICON_PATH], '1.25', [[15, 12], [18, 12]]);
+}
+
+/** Two stacked squares with a minus, for Collapse All in the sidebar header (the Explorer's collapse glyph, in outline). */
+export const AGENT_HOME_COLLAPSE_ALL_ICON_PATHS = [
+	'M5 8h11a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z',
+	'M7 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2',
+	'M7.5 14.5h6',
+] as const;
+
+export function createHomeCollapseAllIcon(): HTMLElement {
+	return createHomeStrokeIcon('collapse-all', AGENT_HOME_COLLAPSE_ALL_ICON_PATHS, '1');
 }
 
 /** Folder with a centered plus for the Open Workspace header control. */
@@ -333,6 +368,11 @@ export function createHomeBitbucketIcon(): HTMLElement {
 }
 
 const STATUS_RING = 'M21 12a9 9 0 1 1 -18 0a9 9 0 0 1 18 0';
+
+/** An issue ring with a plus in it, for New Issue. */
+export function createHomeNewIssueIcon(): HTMLElement {
+	return createHomeStrokeIcon('new-issue', [STATUS_RING, 'M12 8.5v7', 'M8.5 12h7'], '1.5');
+}
 
 /** Alarm clock: face, hands, the two bells on top and the feet. */
 const STATUS_ALARM_PATHS = [

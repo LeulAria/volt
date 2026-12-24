@@ -10,7 +10,7 @@ import { createDecorator } from '../../../../platform/instantiation/common/insta
 import { CODE_INTELLIGENCE_TOOLS } from '../../../services/voltRuntime/common/codeIntelligence.js';
 import { CAPTURE_TOOL_NAMES, DEVICE_TOOL_NAMES } from '../../../services/voltRuntime/common/deviceTools.js';
 import { DESKTOP_TOOL_NAMES } from '../../../services/voltRuntime/common/desktopTools.js';
-import { ASK_QUESTION_TOOL_NAME, AUTOMATION_TOOL_NAMES, AWAIT_ANSWERS_TOOL_NAME, BROWSER_DESIGN_TOOL_NAMES, BROWSER_TOOL_NAMES, COMMIT_PLAN_TOOL_NAMES, IMAGE_INSPECT_TOOL_NAME, PULL_REQUEST_TOOL_NAMES, THREAD_TOOL_NAMES, VISUAL_TOOL_NAMES } from '../../../services/voltRuntime/common/hostTools.js';
+import { ASK_QUESTION_TOOL_NAME, AUTOMATION_TOOL_NAMES, AWAIT_ANSWERS_TOOL_NAME, BROWSER_DESIGN_TOOL_NAMES, BROWSER_TOOL_NAMES, COMMIT_PLAN_TOOL_NAMES, TICKET_TOOL_NAMES, IMAGE_INSPECT_TOOL_NAME, PULL_REQUEST_TOOL_NAMES, THREAD_TOOL_NAMES, VISUAL_TOOL_NAMES } from '../../../services/voltRuntime/common/hostTools.js';
 import { IDE_GATEWAY_TOOL_NAME } from '../../../services/voltRuntime/common/ide/ideCapabilities.js';
 import { IDE_TOOL_NAMES } from '../../../services/voltRuntime/common/ide/ideTools.js';
 import { JOB_WATCH_TOOL_NAMES } from '../../../services/voltRuntime/common/jobs/jobWatch.js';
@@ -251,7 +251,7 @@ export const VOLT_FEATURES_HAND_WRITTEN: readonly IVoltFeature[] = [
 	{
 		id: 'pullRequests', label: 'Pull requests', category: 'workspace', icon: 'git-pull-request', extensionId: 'volt.pull-requests',
 		description: 'Pull request links, watching, stacks and the Pull Requests page.',
-		tools: PULL_REQUEST_TOOL_NAMES,
+		tools: [...PULL_REQUEST_TOOL_NAMES, ...TICKET_TOOL_NAMES],
 		commands: ['volt.pullRequest.openPage', 'volt.pullRequest.showList'],
 		settings: ['volt.pullRequests.', 'volt.sourceControl.hosts'],
 		// Not the side toolbar's `pullRequests` section: it also holds Changes and the branch.

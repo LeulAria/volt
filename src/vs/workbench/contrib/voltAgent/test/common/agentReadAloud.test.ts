@@ -5,7 +5,7 @@
 
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
-import { clampReadAloudSpeed, speakableMarkdown, splitSpeech, splitSpeechQuickStart } from '../../common/agentReadAloud.js';
+import { clampReadAloudSpeed, localSpeechPieces, speakableMarkdown, splitSpeech, splitSpeechQuickStart } from '../../common/agentReadAloud.js';
 
 suite('Agent read aloud', () => {
 	ensureNoDisposablesAreLeakedInTestSuite();
@@ -81,6 +81,23 @@ suite('Agent read aloud', () => {
 		// A dot inside a name ends nothing, and a word longer than the limit is still said.
 		assert.deepStrictEqual(splitSpeechQuickStart('See agentReadAloud.ts for it now', [20]), ['See', 'agentReadAloud.ts', 'for it now']);
 		assert.deepStrictEqual(splitSpeechQuickStart('abcdefghij', [4]), ['abcd', 'efgh', 'ij']);
+	});
+
+	test('a fast voice reads the first sentence alone, keeps lines apart and pauses by what ends', () => {
+		const text = 'I found it. The host waited for the watcher. Every window sat idle.\nWhat I changed.\nMoved the start.';
+		assert.deepStrictEqual(localSpeechPieces(text, true), [
+			{ text: 'I found it.', pause: 0.14 },
+			{ text: 'The host waited for the watcher. Every window sat idle.', pause: 0.3 },
+			{ text: 'What I changed.', pause: 0.3 },
+			{ text: 'Moved the start.', pause: 0.3 },
+		]);
+		// A sentence longer than a piece is cut at a clause mark, with hardly a pause.
+		const long = `${'word '.repeat(30)}here, ${'word '.repeat(20)}end.`;
+		const pieces = localSpeechPieces(long, true);
+		assert.ok(pieces[0].text.endsWith('here,'));
+		assert.strictEqual(pieces[0].pause, 0.03);
+		assert.strictEqual(pieces.map(piece => piece.text).join(' '), long);
+		assert.deepStrictEqual(localSpeechPieces('', true), []);
 	});
 
 	test('clamps the speed', () => {

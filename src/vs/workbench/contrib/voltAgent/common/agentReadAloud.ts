@@ -96,24 +96,32 @@ export function splitSpeech(text: string, max = 240): string[] {
 		current = current ? `${current} ${piece}` : piece;
 	};
 	for (const line of text.split('\n')) {
-		// A sentence ends at a mark before a space; the dots inside `agentEditor.ts`, `3.5` or `e.g.` end nothing.
-		for (const sentence of line.match(/.+?(?:[.!?]+(?<!\b\w\.\w\.)(?=\s|$)|$)/g) ?? []) {
-			let piece = sentence.trim();
-			while (piece.length > max) {
-				const cut = piece.lastIndexOf(' ', max);
-				const at = cut > max / 2 ? cut : max;
-				push(piece.slice(0, at).trim());
-				piece = piece.slice(at).trim();
-			}
-			if (piece) {
-				push(piece);
-			}
-		}
+		splitSentences(line, max).forEach(push);
 	}
 	if (current) {
 		chunks.push(current);
 	}
 	return chunks;
+}
+
+/** A line's sentences; one longer than `max` is cut after a clause mark in its second half, else between two words. */
+function splitSentences(line: string, max: number): string[] {
+	const sentences: string[] = [];
+	// A sentence ends at a mark before a space; the dots inside `agentEditor.ts`, `3.5` or `e.g.` end nothing.
+	for (const sentence of line.match(/.+?(?:[.!?]+(?<!\b\w\.\w\.)(?=\s|$)|$)/g) ?? []) {
+		let piece = sentence.trim();
+		while (piece.length > max) {
+			const clause = Math.max(...[...piece.slice(0, max + 1).matchAll(/[,;:\u2014](?=\s)/g)].map(match => match.index + 1), -1);
+			const space = piece.lastIndexOf(' ', max);
+			const at = clause > max / 2 ? clause : space > max / 2 ? space : max;
+			sentences.push(piece.slice(0, at).trim());
+			piece = piece.slice(at).trim();
+		}
+		if (piece) {
+			sentences.push(piece);
+		}
+	}
+	return sentences;
 }
 
 /**
@@ -123,13 +131,53 @@ export function splitSpeech(text: string, max = 240): string[] {
  */
 export const QUICK_START_SIZES: readonly number[] = [48, 70, 100, 140];
 
+/** A piece of speech and the silence after it, in seconds. */
+export interface ISpeechPiece {
+	readonly text: string;
+	readonly pause: number;
+}
+
+/** The pauses after a line (a paragraph, a heading, a list item), a sentence, and a cut inside a sentence. */
+const LINE_PAUSE = 0.3;
+const SENTENCE_PAUSE = 0.14;
+const CUT_PAUSE = 0.03;
+
+/** A fast voice's sizes: the first sentence alone, then short ones joined, each ready well before the one before ends. */
+const FAST_SIZES: readonly number[] = [1, 120];
+/** A sentence longer than this is cut: the engine's memory and the wait for it grow with a piece's length. */
+const FAST_CUT = 200;
+
 /**
  * The pieces a downloaded voice is asked for. A voice that is made faster than it plays reads
- * whole sentences, which keeps a sentence's melody and puts the pauses where they belong; a slow
+ * whole sentences, which keeps a sentence's melody, and starts with the first one alone; a slow
  * one starts with a short piece so the first words do not wait for a long sentence.
  */
-export function localSpeechPieces(text: string, fast: boolean): string[] {
-	return fast ? splitSpeech(text, 200) : splitSpeechQuickStart(text);
+export function localSpeechPieces(text: string, fast: boolean): ISpeechPiece[] {
+	if (!fast) {
+		return splitSpeechQuickStart(text).map(piece => ({ text: piece, pause: pauseAfter(piece) }));
+	}
+	const pieces: ISpeechPiece[] = [];
+	for (const line of text.split('\n')) {
+		// Sentence by sentence (a very long one is cut), then joined up to each piece's size.
+		let current = '';
+		for (const sentence of splitSentences(line, FAST_CUT)) {
+			const max = FAST_SIZES[Math.min(pieces.length, FAST_SIZES.length - 1)];
+			if (current && current.length + sentence.length + 1 > max) {
+				pieces.push({ text: current, pause: pauseAfter(current) });
+				current = sentence;
+			} else {
+				current = current ? `${current} ${sentence}` : sentence;
+			}
+		}
+		if (current) {
+			pieces.push({ text: current, pause: LINE_PAUSE });
+		}
+	}
+	return pieces;
+}
+
+function pauseAfter(piece: string): number {
+	return /[.!?]["')\]]*$/.test(piece) ? SENTENCE_PAUSE : CUT_PAUSE;
 }
 
 /**

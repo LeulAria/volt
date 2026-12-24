@@ -16,6 +16,9 @@ import { reviveCitation } from '../composer/agentCitation.js';
 import { reviveTerminalQuote } from '../composer/agentTerminalQuote.js';
 import { AgentSegment, IAgentActivityItem } from '../blocks/agentBlocks.js';
 
+/** The bytes of stored images in use, by attachment reference (see `thawImage`). */
+const storedImageBytes = new Map<string, WeakRef<Uint8Array>>();
+
 /**
  * Translates the editor's in-memory message model to and from the JSON that
  * lives in the history log. Two things are not JSON-safe or too large to
@@ -206,13 +209,25 @@ export class AgentHistoryCodec {
 
 	private async thawImage(image: { id: string; mime: string; ref?: string; name?: string; bytes?: unknown }): Promise<IAgentImagePayload | undefined> {
 		if (image.ref) {
-			const attachment = await this.history.getAttachment(image.ref);
-			return attachment ? {
+			// A stored attachment never changes (its name is its hash): every copy of the image in the
+			// loaded chats shares one read. A prompt recorded again by each restart held 24 images of
+			// 4 MB nine times over.
+			let bytes = storedImageBytes.get(image.ref)?.deref();
+			if (!bytes) {
+				bytes = (await this.history.getAttachment(image.ref))?.bytes;
+				if (bytes) {
+					storedImageBytes.set(image.ref, new WeakRef(bytes));
+				} else {
+					storedImageBytes.delete(image.ref);
+				}
+			}
+			return bytes ? {
 				id: image.id,
 				mime: image.mime,
-				bytes: attachment.bytes,
+				bytes,
 				name: typeof image.name === 'string' ? image.name : undefined,
 				path: this.history.attachmentResource(image.ref)?.fsPath,
+				ref: image.ref,
 			} : undefined;
 		}
 		return undefined;

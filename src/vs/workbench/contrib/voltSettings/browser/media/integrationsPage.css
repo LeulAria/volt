@@ -1,0 +1,96 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* Settings > Integrations: issue trackers, on the Git page's host rows. */
+
+.volt-integrations .volt-git-host-icon svg {
+	width: 16px;
+	height: 16px;
+}
+
+.volt-integrations-account {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: 10px;
+	row-gap: 2px;
+}
+
+.volt-integrations-dot {
+	width: 6px;
+	height: 6px;
+	margin-right: -4px;
+	border-radius: 50%;
+	flex-shrink: 0;
+	background: var(--vscode-descriptionForeground);
+}
+
+.volt-integrations-dot.health-ok {
+	background: var(--vscode-testing-iconPassed, #3fb950);
+}
+
+.volt-integrations-dot.health-expired,
+.volt-integrations-dot.health-error,
+.volt-integrations-dot.health-unreachable {
+	background: var(--vscode-editorError-foreground);
+}
+
+.volt-integrations-dot.health-rateLimited {
+	background: var(--vscode-editorWarning-foreground);
+}
+
+.volt-integrations-problem {
+	color: var(--vscode-editorWarning-foreground);
+}
+
+.volt-integrations-recent {
+	display: flex;
+	flex-direction: column;
+}
+
+.volt-integrations-recent-empty {
+	padding: 12px 16px;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-integrations-change {
+	display: grid;
+	grid-template-columns: 96px minmax(0, 1fr) 84px 64px;
+	align-items: center;
+	gap: 12px;
+	min-height: 30px;
+	padding: 0 16px;
+	font-size: 12px;
+	border-top: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.15));
+}
+
+.volt-integrations-change:first-child {
+	border-top: none;
+}
+
+.volt-integrations-change .label {
+	font-family: var(--monaco-monospace-font);
+	color: var(--vscode-descriptionForeground);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-integrations-change .what {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-integrations-change.failed .what {
+	color: var(--vscode-editorError-foreground);
+}
+
+.volt-integrations-change .who,
+.volt-integrations-change .when {
+	color: var(--vscode-descriptionForeground);
+	text-align: right;
+}

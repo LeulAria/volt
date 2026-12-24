@@ -1,0 +1,1653 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * The pull request view's Tests tab (agentPullRequestTests.ts), in VS Code's own idiom: a
+ * toolbar of checkboxes, a split view (lanes list | lane), pane headers with count badges,
+ * breadcrumb stages, panel tabs, Settings-style booleans and the Testing view's colours.
+ * Lists run edge to edge; their gutter lives in the rows.
+ */
+
+.volt-pr-body.tests-tab {
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	padding: 0;
+}
+
+.volt-pr-verify {
+	--volt-pr-verify-gutter: 20px;
+	--volt-pr-verify-mono: var(--monaco-monospace-font, "Geist Mono", ui-monospace, Menlo, monospace);
+	--volt-pr-verify-border: var(--vscode-panel-border, var(--volt-pr-border));
+	--volt-pr-verify-muted: var(--vscode-descriptionForeground, var(--volt-pr-muted));
+	--volt-pr-verify-pass: var(--vscode-testing-iconPassed, #73c991);
+	--volt-pr-verify-fail: var(--vscode-testing-iconFailed, #f14c4c);
+	--volt-pr-verify-skip: var(--vscode-testing-iconSkipped, #848484);
+	--volt-pr-verify-run: var(--vscode-testing-iconQueued, #cca700);
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-height: 0;
+	font-size: 13px;
+}
+
+/* ---- Toolbar ---- */
+
+/* One row of 24px controls; a narrow tab wraps the pickers and actions under it, right-aligned. */
+.volt-pr-verify-head {
+	display: flex;
+	align-items: center;
+	column-gap: 10px;
+	flex: none;
+	flex-wrap: wrap;
+	row-gap: 4px;
+	min-height: 36px;
+	padding: 6px 12px 6px var(--volt-pr-verify-gutter);
+	border-bottom: 1px solid var(--volt-pr-verify-border);
+	box-sizing: border-box;
+}
+
+.volt-pr-verify-head > * {
+	flex: none;
+	min-height: 24px;
+}
+
+.volt-pr-verify-head > .volt-pr-spacer {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+.volt-pr-verify-head > .volt-pr-verify-head-sep {
+	min-height: 0;
+}
+
+.volt-pr-verify-kinds-button > .value {
+	max-width: 180px;
+}
+
+.volt-pr-verify-kinds {
+	display: flex;
+	align-items: center;
+	flex: 0 1 auto;
+	min-width: 0;
+	margin-left: -6px;
+}
+
+.volt-pr-verify-head-actions {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+	margin-left: auto;
+}
+
+.volt-pr-verify-kinds-button {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	height: 24px;
+	padding: 0 6px;
+	border: 0;
+	border-radius: 5px;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font: inherit;
+	font-size: 12.5px;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.volt-pr-verify-kinds-button:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+}
+
+.volt-pr-verify-kinds-button > .value {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-pr-verify-head .volt-pr-verify-kinds-button .codicon[class*='codicon-'] {
+	font-size: 12px;
+	color: var(--volt-pr-verify-muted);
+}
+
+/* A quiet lead-in to a picker's value ("Project", "Run with"), not a section title. */
+.volt-pr-verify-head-label {
+	white-space: nowrap;
+	font-size: 12px;
+	font-weight: 400;
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-verify-head-sep {
+	width: 1px;
+	height: 16px;
+	background: var(--volt-pr-verify-border);
+}
+
+.volt-pr-verify-check {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 24px;
+	white-space: nowrap;
+	font-size: 12.5px;
+	color: var(--vscode-foreground);
+	cursor: pointer;
+	user-select: none;
+}
+
+.volt-pr-verify-check > .monaco-checkbox {
+	flex: none;
+	margin: 0;
+}
+
+/* As tall as the toolbar's other controls (the Volt button's own is 28px). */
+.monaco-workbench .volt-button.volt-pr-verify-button {
+	flex: none;
+	width: auto !important;
+	min-height: 0;
+	height: 24px;
+	padding: 0 10px;
+	font-size: 12px;
+	line-height: 1;
+	box-sizing: border-box;
+}
+
+/* A spinner keeps a square box the size of its glyph: never shrunk by the text beside it, so it turns whole. */
+.volt-pr-verify .codicon.volt-pr-verify-spin {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 1em;
+	height: 1em;
+	overflow: visible;
+	line-height: 1;
+	transform-origin: 50% 50%;
+}
+
+/* The composer's model picker and the skill picker, borderless as toolbar items. */
+.volt-pr-verify-pickers {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+}
+
+.volt-pr-verify-pickers > .volt-pr-verify-head-label {
+	margin-right: 4px;
+}
+
+.volt-pr-verify-pickers .volt-pr-ai-model {
+	height: 24px;
+	max-width: 220px;
+	padding: 0 6px;
+	border-radius: 5px;
+	background: transparent;
+	font-size: 12.5px;
+}
+
+.volt-pr-verify-pickers .volt-pr-ai-model:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+}
+
+.volt-pr-verify-pickers .volt-pr-tests-skill {
+	display: inline-flex;
+	min-width: 0;
+	max-width: 220px;
+}
+
+.volt-pr-verify-pickers .volt-pr-ai-pick {
+	min-width: 0;
+	max-width: 220px;
+}
+
+.volt-pr-verify-when {
+	flex: none;
+	margin-left: auto;
+	padding-left: 6px;
+	font-size: 11.5px;
+	color: var(--volt-pr-verify-muted);
+}
+
+/* ---- Split view ---- */
+
+.volt-pr-verify-split {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+}
+
+.volt-pr-verify-split > .monaco-split-view2 {
+	height: 100%;
+}
+
+.volt-pr-verify-lanes {
+	height: 100%;
+}
+
+.volt-pr-verify-detail-pane {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	border-left: 1px solid var(--volt-pr-verify-border);
+	box-sizing: border-box;
+}
+
+.volt-pr-verify-progress {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	z-index: 2;
+	height: 2px;
+}
+
+.volt-pr-verify-detail {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	padding: 0 var(--volt-pr-verify-gutter) 72px;
+}
+
+/* ---- Rows (every list) ---- */
+
+.volt-pr-verify-lanes .monaco-list-row,
+.volt-pr-verify-list .monaco-list-row {
+	border-radius: 0;
+}
+
+.volt-pr-verify-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 100%;
+	min-width: 0;
+	padding: 0 var(--volt-pr-verify-gutter);
+	box-sizing: border-box;
+	font-size: 13px;
+	line-height: 18px;
+}
+
+.volt-pr-verify-row.lane {
+	gap: 10px;
+	padding: 0 12px 0 16px;
+}
+
+.volt-pr-verify-lane-icon {
+	display: flex;
+	flex: none;
+	color: var(--vscode-icon-foreground, var(--vscode-foreground));
+}
+
+.volt-pr-verify-lane-main {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-pr-verify-lane-title {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-pr-verify-lane-status {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	font-size: 12px;
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-verify-lane-status > span.text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-pr-verify-lane-status.pass .codicon { color: var(--volt-pr-verify-pass); }
+.volt-pr-verify-lane-status.fail .codicon { color: var(--volt-pr-verify-fail); }
+.volt-pr-verify-lane-status.warn .codicon { color: var(--vscode-editorWarning-foreground); }
+.volt-pr-verify-lane-status.running .codicon { color: var(--volt-pr-verify-run); }
+
+.volt-pr-verify-lanes .volt-pr-verify-lane-status .codicon[class*='codicon-'] {
+	font-size: 12px;
+}
+
+.volt-pr-verify-lanes .volt-pr-verify-lane-icon .codicon[class*='codicon-'],
+.volt-pr-verify-lanes .volt-pr-verify-lane-actions .codicon[class*='codicon-'] {
+	font-size: 16px;
+}
+
+.volt-pr-verify-lane-actions,
+.volt-pr-verify-row-actions {
+	display: none;
+	align-items: center;
+	gap: 2px;
+	flex: none;
+}
+
+.monaco-list-row:hover .volt-pr-verify-lane-actions,
+.monaco-list-row.focused .volt-pr-verify-lane-actions,
+.monaco-list-row:hover .volt-pr-verify-row-actions,
+.monaco-list-row.focused .volt-pr-verify-row-actions {
+	display: flex;
+}
+
+/* Row actions: 24px squares like the view's other icon buttons, centred on the row. */
+.volt-pr-verify-row-actions > .volt-pr-icon-button,
+.volt-pr-verify-lane-actions > .volt-pr-icon-button {
+	width: 24px;
+	min-width: 24px;
+	height: 24px;
+	padding: 0;
+	border-radius: 5px;
+}
+
+/* ---- Cases: the name has the row; where it is and what it said sit under it, the time on the right ---- */
+
+.volt-pr-verify-sub.case-sub {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+}
+
+.volt-pr-verify-sub.case-sub > .where {
+	flex: 0 1 auto;
+	max-width: 45%;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: var(--volt-pr-verify-mono);
+	font-size: 11.5px;
+}
+
+.volt-pr-verify-sub.case-sub > .detail {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-pr-verify-case-list .volt-pr-verify-ms {
+	justify-content: flex-end;
+	min-width: 40px;
+}
+
+.volt-pr-verify-main {
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-pr-verify-line {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	min-width: 0;
+}
+
+.volt-pr-verify-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-pr-verify-desc,
+.volt-pr-verify-sub,
+.volt-pr-verify-muted {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-verify-desc,
+.volt-pr-verify-muted {
+	flex: 0 1 auto;
+}
+
+.volt-pr-verify-muted.wrap {
+	white-space: normal;
+}
+
+.volt-pr-verify-path {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+.volt-pr-verify-path.trailing {
+	flex: 0 1 auto;
+	max-width: 40%;
+}
+
+.volt-pr-verify-path > .name { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.volt-pr-verify-path > .dir { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--volt-pr-verify-muted); }
+
+.volt-pr-verify-counts,
+.volt-pr-verify-ms,
+.volt-pr-verify-at {
+	display: inline-flex;
+	gap: 6px;
+	flex: none;
+	font-family: var(--volt-pr-verify-mono);
+	font-size: 12px;
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-verify-at {
+	width: 44px;
+}
+
+.volt-pr-verify-counts > .add { color: var(--vscode-gitDecoration-addedResourceForeground, var(--volt-pr-add)); }
+.volt-pr-verify-counts > .del { color: var(--vscode-gitDecoration-deletedResourceForeground, var(--volt-pr-del)); }
+
+.volt-pr-verify-code {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: var(--volt-pr-verify-mono);
+	font-size: 12px;
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-verify-code.full {
+	flex: 1;
+	color: var(--vscode-foreground);
+}
+
+.volt-pr-verify-time {
+	position: relative;
+	display: inline-flex;
+	justify-content: flex-end;
+	flex: none;
+	width: 64px;
+	font-family: var(--volt-pr-verify-mono);
+	font-size: 12px;
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-verify-time > .bar {
+	position: absolute;
+	right: 0;
+	bottom: -2px;
+	height: 2px;
+	background: var(--vscode-progressBar-background, var(--vscode-focusBorder));
+	opacity: 0.5;
+}
+
+.volt-pr-verify-list .volt-pr-icon .codicon[class*='codicon-'],
+.volt-pr-verify-list .volt-pr-verify-row-actions .codicon[class*='codicon-'] {
+	font-size: 16px;
+}
+
+.volt-pr-verify-list .check-success,
+.volt-pr-verify .volt-pr-icon.check-success { color: var(--volt-pr-verify-pass); }
+.volt-pr-verify-list .check-failure,
+.volt-pr-verify .volt-pr-icon.check-failure { color: var(--volt-pr-verify-fail); }
+
+/* ---- Lane header ---- */
+
+.volt-pr-verify-detail-head {
+	display: flex;
+	align-items: flex-start;
+	flex-wrap: wrap;
+	gap: 10px 16px;
+	padding: 16px 0 10px;
+}
+
+.volt-pr-verify-detail-titles {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	flex: 1 1 260px;
+	min-width: 0;
+}
+
+.volt-pr-verify-detail-title {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.volt-pr-verify-detail-title > .volt-pr-verify-desc {
+	font-size: 12px;
+	font-weight: 400;
+}
+
+.volt-pr-verify-detail .volt-pr-verify-detail-title .codicon[class*='codicon-'] {
+	font-size: 16px;
+}
+
+.volt-pr-verify-detail-desc {
+	max-width: 760px;
+	font-size: 12.5px;
+	line-height: 1.5;
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-verify-detail-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	justify-content: flex-start;
+	gap: 6px;
+	flex: 0 1 auto;
+	max-width: 100%;
+}
+
+.volt-pr-verify-detail-title > * {
+	flex: none;
+}
+
+.volt-pr-verify-detail-title > .volt-pr-verify-desc {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* ---- Stages as a breadcrumb ---- */
+
+.volt-pr-verify-pipeline {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 2px 4px;
+	min-height: 22px;
+	padding-bottom: 6px;
+	font-size: 12px;
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-verify-crumb {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	white-space: nowrap;
+}
+
+.volt-pr-verify-crumb.done { color: var(--vscode-foreground); }
+.volt-pr-verify-crumb.done .codicon { color: var(--volt-pr-verify-pass); }
+.volt-pr-verify-crumb.active { color: var(--vscode-foreground); font-weight: 600; }
+.volt-pr-verify-crumb.active .codicon { color: var(--volt-pr-verify-run); }
+.volt-pr-verify-crumb.skipped { opacity: 0.6; }
+.volt-pr-verify-pipeline.failed .volt-pr-verify-crumb .codicon { color: var(--volt-pr-verify-fail); }
+
+.volt-pr-verify-detail .volt-pr-verify-crumb .codicon[class*='codicon-'],
+.volt-pr-verify-detail .volt-pr-verify-crumb-sep .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+.volt-pr-verify-crumb-sep {
+	display: inline-flex;
+	opacity: 0.6;
+}
+
+.volt-pr-verify-note {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 2px 0 6px;
+	font-size: 12.5px;
+	color: var(--vscode-foreground);
+}
+
+.volt-pr-verify-note.fail {
+	color: var(--vscode-errorForeground);
+}
+
+.volt-pr-verify-detail .volt-pr-verify-note .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+/* ---- Sections as pane headers ---- */
+
+.volt-pr-verify-section {
+	display: flex;
+	flex-direction: column;
+	margin: 10px calc(-1 * var(--volt-pr-verify-gutter)) 0;
+	border-top: 1px solid var(--volt-pr-verify-border);
+}
+
+.volt-pr-verify-section-head {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	height: 22px;
+	padding: 0 8px 0 calc(var(--volt-pr-verify-gutter) - 6px);
+	cursor: pointer;
+	user-select: none;
+	outline: none;
+}
+
+.volt-pr-verify-section-head:hover {
+	background: var(--vscode-list-hoverBackground);
+}
+
+.volt-pr-verify-section-head:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-pr-verify-section-title {
+	font-size: 11px;
+	font-weight: 700;
+	text-transform: uppercase;
+	color: var(--vscode-sideBarSectionHeader-foreground, var(--vscode-foreground));
+}
+
+.volt-pr-verify-badge {
+	display: inline-flex;
+	margin-left: 4px;
+}
+
+.volt-pr-verify-section-head > .codicon[class*='codicon-'] {
+	font-size: 16px;
+}
+
+.volt-pr-verify-section-aside {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.volt-pr-verify-section-aside > .volt-pr-icon-button {
+	min-width: 22px;
+	height: 20px;
+	padding: 0 3px;
+	border-radius: 5px;
+}
+
+.volt-pr-verify-section-aside > .volt-pr-icon-button.attention {
+	color: var(--vscode-editorWarning-foreground);
+}
+
+.volt-pr-verify .volt-pr-verify-section-aside .codicon[class*='codicon-'] {
+	font-size: 16px;
+}
+
+.volt-pr-verify-section-body {
+	padding: 6px var(--volt-pr-verify-gutter) 10px;
+}
+
+.volt-pr-verify-section.folded > .volt-pr-verify-section-body {
+	display: none;
+}
+
+.volt-pr-verify-section-body > .volt-pr-verify-list {
+	margin: -6px calc(-1 * var(--volt-pr-verify-gutter)) 0;
+}
+
+.volt-pr-verify-section-body > .volt-pr-verify-list:last-child {
+	margin-bottom: -10px;
+}
+
+.volt-pr-verify-empty {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 0;
+	font-size: 12.5px;
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-verify-empty.warn { color: var(--vscode-editorWarning-foreground); }
+.volt-pr-verify-empty.fail { color: var(--vscode-errorForeground); }
+
+.volt-pr-verify-steps {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.volt-pr-verify-steps > li {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	font-size: 13px;
+	line-height: 1.5;
+}
+
+.volt-pr-verify-step-n {
+	flex: none;
+	font-family: var(--volt-pr-verify-mono);
+	font-size: 12px;
+	color: var(--volt-pr-verify-muted);
+}
+
+/* ---- Result line ---- */
+
+.volt-pr-verify-stats {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px 16px;
+	padding: 2px 0 8px;
+	font-size: 12.5px;
+}
+
+.volt-pr-verify-stat {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-verify-stat > .value {
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	color: var(--vscode-foreground);
+}
+
+.volt-pr-verify-stat.pass .codicon { color: var(--volt-pr-verify-pass); }
+.volt-pr-verify-stat.fail .codicon { color: var(--volt-pr-verify-fail); }
+.volt-pr-verify-stat.running .codicon { color: var(--volt-pr-verify-run); }
+.volt-pr-verify-stat.muted .codicon { color: var(--volt-pr-verify-skip); }
+
+.volt-pr-verify-detail .volt-pr-verify-stat .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+.volt-pr-verify-summary {
+	flex-basis: 100%;
+	font-size: 13px;
+	line-height: 1.55;
+	color: var(--vscode-foreground);
+}
+
+/* ---- Fixes ---- */
+
+.volt-pr-verify-sev {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--volt-pr-verify-skip);
+}
+
+.volt-pr-verify-sev.high { background: var(--vscode-editorError-foreground); }
+.volt-pr-verify-sev.medium { background: var(--vscode-editorWarning-foreground); }
+.volt-pr-verify-sev.low { background: var(--vscode-editorInfo-foreground); }
+
+.volt-pr-verify-fix-n {
+	flex: none;
+	width: 40px;
+	font-family: var(--volt-pr-verify-mono);
+	font-size: 12px;
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-verify-row.status-fixed .volt-pr-verify-name,
+.volt-pr-verify-row.status-wontfix .volt-pr-verify-name {
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-verify-state {
+	display: inline-flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 4px;
+	flex: none;
+	min-width: 60px;
+	font-size: 12px;
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-verify-state.fixed { color: var(--volt-pr-verify-pass); }
+.volt-pr-verify-state.fixing { color: var(--vscode-foreground); }
+
+.volt-pr-verify .volt-pr-verify-state .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+/* ---- Panel tabs ---- */
+
+.volt-pr-verify-tabs {
+	display: flex;
+	align-items: stretch;
+	gap: 12px;
+	height: 22px;
+}
+
+.volt-pr-verify-tab {
+	padding: 0 2px;
+	border: 0;
+	border-bottom: 1px solid transparent;
+	background: transparent;
+	color: var(--vscode-panelTitle-inactiveForeground, var(--volt-pr-verify-muted));
+	font: inherit;
+	font-size: 11px;
+	text-transform: uppercase;
+	cursor: pointer;
+}
+
+.volt-pr-verify-tab:hover {
+	color: var(--vscode-panelTitle-activeForeground, var(--vscode-foreground));
+}
+
+.volt-pr-verify-tab.on {
+	border-bottom-color: var(--vscode-panelTitle-activeBorder, var(--vscode-focusBorder));
+	color: var(--vscode-panelTitle-activeForeground, var(--vscode-foreground));
+}
+
+/* ---- Screens ---- */
+
+.volt-pr-verify-screens {
+	display: grid;
+	grid-template-columns: 0.55fr 0.95fr 1.6fr;
+	align-items: start;
+	gap: 16px;
+	padding-top: 4px;
+}
+
+.volt-pr-verify-screen {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+}
+
+.volt-pr-verify-screen-label {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: 2px 6px;
+	min-width: 0;
+	font-size: 12px;
+}
+
+.volt-pr-verify-screen-label > .size { font-family: var(--volt-pr-verify-mono); font-size: 11px; color: var(--volt-pr-verify-muted); }
+
+.volt-pr-verify-screen-label > .critic {
+	display: flex;
+	align-items: center;
+	flex-basis: 100%;
+	gap: 4px;
+	min-height: 16px;
+	font-size: 12px;
+	white-space: nowrap;
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-verify-screen-label > .critic.warn { color: var(--vscode-editorWarning-foreground); }
+.volt-pr-verify-screen-label > .critic.pass { color: var(--volt-pr-verify-pass); }
+.volt-pr-verify-screen-label > .critic.running { color: var(--vscode-foreground); }
+
+.volt-pr-verify-detail .volt-pr-verify-screen-label .codicon[class*='codicon-'] {
+	font-size: 12px;
+}
+
+.volt-pr-verify-frame {
+	position: relative;
+	container-type: inline-size;
+	width: 100%;
+	overflow: hidden;
+	border: 1px solid var(--volt-pr-verify-border);
+	background: var(--vscode-editorWidget-background, var(--volt-pr-surface));
+}
+
+.volt-pr-verify-frame.loading::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--vscode-foreground) 6%, transparent) 50%, transparent 100%);
+	background-size: 200% 100%;
+	animation: volt-pr-shimmer 1.4s ease-in-out infinite;
+}
+
+.monaco-workbench.reduce-motion .volt-pr-verify-frame.loading::after {
+	animation: none;
+}
+
+.volt-pr-verify-shot {
+	display: block;
+	width: 100%;
+	height: auto;
+	user-select: none;
+}
+
+.volt-pr-verify-frame-empty {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	padding: 12px;
+	text-align: center;
+	font-size: 12px;
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-verify-detail .volt-pr-verify-frame-empty .codicon[class*='codicon-'] {
+	font-size: 20px;
+}
+
+.volt-pr-verify-box {
+	position: absolute;
+	box-sizing: border-box;
+	border: 2px solid var(--vscode-editorError-foreground);
+	background: color-mix(in srgb, var(--vscode-editorError-foreground) 10%, transparent);
+	pointer-events: none;
+}
+
+.volt-pr-verify-box.medium { border-color: var(--vscode-editorWarning-foreground); background: color-mix(in srgb, var(--vscode-editorWarning-foreground) 10%, transparent); }
+.volt-pr-verify-box.low { border-color: var(--vscode-editorInfo-foreground); background: color-mix(in srgb, var(--vscode-editorInfo-foreground) 10%, transparent); }
+.volt-pr-verify-box.clickable { pointer-events: auto; cursor: pointer; }
+
+.volt-pr-verify-box-tag {
+	position: absolute;
+	left: -2px;
+	bottom: 100%;
+	max-width: 260px;
+	padding: 1px 6px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	background: var(--vscode-editorError-foreground);
+	color: var(--vscode-editor-background);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.volt-pr-verify-box.medium .volt-pr-verify-box-tag { background: var(--vscode-editorWarning-foreground); }
+.volt-pr-verify-box.low .volt-pr-verify-box-tag { background: var(--vscode-editorInfo-foreground); }
+
+.volt-pr-verify-fixed-tag {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 8px;
+	background: var(--volt-pr-verify-pass);
+	color: var(--vscode-editor-background);
+	font-size: 11.5px;
+	font-weight: 600;
+}
+
+.volt-pr-verify-fixed-tag > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* ---- Before and after ---- */
+
+.volt-pr-verify-compare {
+	margin: 10px calc(-1 * var(--volt-pr-verify-gutter)) -10px;
+	padding: 10px var(--volt-pr-verify-gutter) 14px;
+	border-top: 1px solid var(--volt-pr-verify-border);
+}
+
+.volt-pr-verify-compare-head {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+}
+
+.volt-pr-verify-compare-title {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 600;
+}
+
+.volt-pr-verify-compare-detail {
+	margin-top: 2px;
+	font-size: 12.5px;
+	line-height: 1.5;
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-verify-pair {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 16px;
+	margin-top: 10px;
+}
+
+.volt-pr-verify-pair.phone {
+	grid-template-columns: minmax(0, 300px) minmax(0, 300px);
+}
+
+.volt-pr-verify-side {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+
+.volt-pr-verify-side-label {
+	font-size: 11px;
+	font-weight: 700;
+	text-transform: uppercase;
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-verify-side.before .volt-pr-verify-side-label,
+.volt-pr-verify-side-label.before { color: var(--vscode-gitDecoration-deletedResourceForeground, var(--volt-pr-verify-fail)); }
+.volt-pr-verify-side.after .volt-pr-verify-side-label,
+.volt-pr-verify-side-label.after { color: var(--vscode-gitDecoration-addedResourceForeground, var(--volt-pr-verify-pass)); }
+
+/* ---- Proofs ---- */
+
+.volt-pr-verify-proof-request {
+	display: flex;
+	flex-direction: column;
+	max-width: 760px;
+}
+
+/* A boolean as a compact VS Code checkbox row: the box, the label, its description muted on the same line. */
+.volt-pr-verify-setting {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 24px;
+}
+
+.volt-pr-verify-setting > .monaco-checkbox {
+	flex: none;
+	margin: 0;
+}
+
+.volt-pr-verify-setting-text {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	flex: 1;
+	min-width: 0;
+	white-space: nowrap;
+	cursor: pointer;
+	user-select: none;
+}
+
+.volt-pr-verify-setting-title {
+	flex: none;
+	font-size: 13px;
+	font-weight: 400;
+}
+
+.volt-pr-verify-setting-desc {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground, var(--volt-pr-verify-muted));
+}
+
+/* A field's label, as the Settings editor's: normal weight, above the input. */
+.volt-pr-verify-field-label {
+	margin-top: 10px;
+	font-size: 12px;
+	color: var(--vscode-foreground);
+}
+
+.volt-pr-verify-hint {
+	margin-top: 6px;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground, var(--volt-pr-verify-muted));
+}
+
+.volt-pr-verify-input {
+	min-width: 0;
+	margin-top: 4px;
+}
+
+.volt-pr-verify-input.grow {
+	flex: 1;
+	margin-top: 0;
+}
+
+.volt-pr-verify-input .monaco-inputbox {
+	width: 100%;
+}
+
+.volt-pr-verify-proof-request-footer {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 8px;
+}
+
+.volt-pr-verify-proof-intro {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 4px 0 6px;
+}
+
+.volt-pr-verify-proof-intro > .summary { font-size: 13px; line-height: 1.55; }
+.volt-pr-verify-proof-intro > .request { font-size: 12px; color: var(--volt-pr-verify-muted); }
+
+.volt-pr-verify-proof-stage {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 6px 0 4px;
+}
+
+.volt-pr-verify-proof-stage > .volt-pr-verify-list {
+	margin: 0 calc(-1 * var(--volt-pr-verify-gutter));
+	border-top: 1px solid var(--volt-pr-verify-border);
+	border-bottom: 1px solid var(--volt-pr-verify-border);
+}
+
+.volt-pr-verify-proof-head {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+}
+
+.volt-pr-verify-proof-head > .titles {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-pr-verify-proof-head > .titles > .title { font-weight: 600; }
+.volt-pr-verify-proof-head > .titles > .caption { font-size: 12.5px; line-height: 1.5; color: var(--volt-pr-verify-muted); }
+
+.volt-pr-verify-proof-head > .tools {
+	display: flex;
+	gap: 2px;
+}
+
+.volt-pr-verify-proof-media {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 16px;
+}
+
+.volt-pr-verify-proof-media.pair {
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.volt-pr-verify-proof-media > .cell {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+
+.volt-pr-verify-frame.proof {
+	max-height: 62vh;
+	min-height: 160px;
+	background: #000;
+}
+
+.volt-pr-verify-frame.proof.image {
+	background: var(--vscode-editorWidget-background, var(--volt-pr-surface));
+	cursor: zoom-in;
+}
+
+.volt-pr-verify-frame.proof > video {
+	display: block;
+	width: 100%;
+	max-height: 62vh;
+	background: #000;
+}
+
+.volt-pr-verify-frame.proof > .volt-pr-verify-shot {
+	max-height: 62vh;
+	object-fit: contain;
+	object-position: top center;
+}
+
+.volt-pr-verify-verdict {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding-top: 2px;
+}
+
+.volt-pr-verify-thumb {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 52px;
+	height: 32px;
+	overflow: hidden;
+	border: 1px solid var(--volt-pr-verify-border);
+	background: var(--vscode-editorWidget-background, var(--volt-pr-surface));
+	color: var(--vscode-foreground);
+}
+
+.volt-pr-verify-thumb.video {
+	background: #000;
+	color: #fff;
+}
+
+.volt-pr-verify-thumb.pending {
+	opacity: 0.5;
+}
+
+.volt-pr-verify-thumb > img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: top center;
+}
+
+.volt-pr-verify-verdict-tag {
+	display: flex;
+	flex: none;
+	width: 16px;
+}
+
+.volt-pr-verify-verdict-tag.approved { color: var(--volt-pr-verify-pass); }
+.volt-pr-verify-verdict-tag.flagged { color: var(--vscode-editorWarning-foreground); }
+
+.volt-pr-verify-list .volt-pr-verify-verdict-tag .codicon[class*='codicon-'],
+.volt-pr-verify-list .volt-pr-verify-thumb .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+/* ---- Lightbox: an opaque layer, never a blur (the window is see-through) ---- */
+
+.volt-pr-verify-lightbox {
+	position: absolute;
+	inset: 0;
+	z-index: 20;
+	display: flex;
+	flex-direction: column;
+	background: var(--vscode-editor-background);
+	outline: none;
+}
+
+.volt-pr-verify-lightbox-bar {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex: none;
+	height: 35px;
+	padding: 0 8px 0 var(--volt-pr-verify-gutter);
+	border-bottom: 1px solid var(--volt-pr-verify-border);
+	font-size: 11px;
+	font-weight: 700;
+	text-transform: uppercase;
+}
+
+.volt-pr-verify-lightbox > img {
+	flex: 1;
+	min-height: 0;
+	width: 100%;
+	object-fit: contain;
+	padding: 16px;
+	box-sizing: border-box;
+}
+
+@container volt-pr-view (max-width: 760px) {
+	.volt-pr-verify-head { column-gap: 10px; padding-left: 12px; }
+	.volt-pr-verify-head > .volt-pr-verify-head-sep { display: none; }
+	.volt-pr-verify-detail { --volt-pr-verify-gutter: 14px; }
+	.volt-pr-verify-screens { grid-template-columns: 1fr 1fr; }
+	.volt-pr-verify-screen.desktop { grid-column: 1 / -1; }
+	.volt-pr-verify-proof-media.pair,
+	.volt-pr-verify-pair { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---- Multi-select menu rows: a checkbox, then the kind's icon ---- */
+
+.volt-pr-verify-menu-check {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.volt-pr-verify-menu-check > .square {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	box-sizing: border-box;
+	border: 1px solid var(--vscode-checkbox-border, var(--volt-pr-verify-border));
+	border-radius: 3px;
+	background: var(--vscode-checkbox-background, transparent);
+	color: var(--vscode-checkbox-foreground, var(--vscode-foreground));
+}
+
+.volt-pr-verify-menu-check > .square.on {
+	border-color: var(--vscode-checkbox-selectBorder, var(--vscode-focusBorder));
+	background: var(--vscode-checkbox-selectBackground, var(--vscode-checkbox-background));
+}
+
+.volt-pr-verify-menu-check .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+.volt-pr-verify-menu-check > .square .codicon[class*='codicon-'] {
+	font-size: 12px;
+}
+
+/* ---- Test Plan ---- */
+
+.volt-pr-verify-facts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 18px;
+	padding: 2px 0 8px;
+	font-size: 12.5px;
+}
+
+.volt-pr-verify-fact {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.volt-pr-verify-fact > .label {
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-verify-detail .volt-pr-verify-fact .codicon[class*='codicon-'] {
+	font-size: 14px;
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-verify-plan-summary {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	padding: 4px 0 8px;
+	font-size: 13px;
+	line-height: 1.55;
+}
+
+.volt-pr-verify-risk {
+	flex: none;
+	font-size: 11px;
+	font-weight: 700;
+	text-transform: uppercase;
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-verify-risk.high { color: var(--vscode-editorError-foreground); }
+.volt-pr-verify-risk.medium { color: var(--vscode-editorWarning-foreground); }
+.volt-pr-verify-risk.low { color: var(--volt-pr-verify-pass); }
+
+.volt-pr-verify-plan-run {
+	display: flex;
+	padding-top: 10px;
+}
+
+.volt-pr-verify-row > .monaco-checkbox {
+	flex: none;
+	margin: 0;
+}
+
+.volt-pr-verify-row-actions.pinned {
+	display: flex;
+}
+
+.volt-pr-verify-section-aside > .volt-pr-verify-desc.warn {
+	color: var(--vscode-editorWarning-foreground);
+}
+
+/* ---- API lane ---- */
+
+.volt-pr-verify-api-bar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 4px 0 2px;
+	padding: 6px 8px 6px 10px;
+	border: 1px solid var(--volt-pr-verify-border);
+	background: var(--vscode-editorWidget-background, var(--volt-pr-surface));
+}
+
+.volt-pr-verify-detail .volt-pr-verify-api-bar > .codicon[class*='codicon-'] {
+	font-size: 16px;
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-verify-code.env {
+	color: var(--vscode-symbolIcon-variableForeground, var(--vscode-foreground));
+}
+
+.volt-pr-verify-env-value {
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 30%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: var(--volt-pr-verify-mono);
+	font-size: 12px;
+	color: var(--vscode-editorWarning-foreground);
+}
+
+.volt-pr-verify-env-value.set {
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-verify-list .check-pending,
+.volt-pr-verify .volt-pr-icon.check-pending { color: var(--vscode-editorWarning-foreground); }
+
+/* ---- Test Agent: the review chat in the lane's place, the whole width right of the lanes ---- */
+
+.volt-pr-verify-detail[hidden],
+.volt-pr-verify-agent-chat[hidden] {
+	display: none;
+}
+
+.volt-pr-verify-agent-chat {
+	position: relative;
+	display: flex;
+	flex: 1;
+	min-height: 0;
+	/* Solid: the chat's transcript scrolls here (transparent window). */
+	background: var(--vscode-editor-background);
+}
+
+.volt-pr-verify-agent-chat > .volt-pr-dive.docked {
+	flex: 1;
+	width: auto;
+	min-width: 0;
+	height: 100%;
+}
+
+.volt-pr-verify-agent-chat > .volt-pr-dive.docked > .volt-pr-dive-head {
+	height: 26px;
+	padding-left: 14px;
+}
+
+/*
+ * The Test Agent's suggestions: a card in the chat composer's stack, over the chips and the text
+ * area (AgentEditor.setComposerAccessory). It sits outside .volt-pr-verify, so it brings the
+ * variables its rows read. Rows run edge to edge; the header's hairline crosses the whole card.
+ */
+.volt-agent-composer > .volt-pr-suggest {
+	--volt-pr-verify-gutter: 12px;
+	--volt-pr-verify-mono: var(--monaco-monospace-font, "Geist Mono", ui-monospace, Menlo, monospace);
+	--volt-pr-verify-border: var(--vscode-widget-border, color-mix(in srgb, var(--vscode-foreground) 10%, transparent));
+	--volt-pr-verify-muted: var(--vscode-descriptionForeground, var(--volt-pr-muted));
+	/* Its width and edges are the text area's: the composer's accessory slot sets them (agentEditor.css). */
+	border: 1px solid var(--volt-pr-verify-border);
+	border-radius: 10px;
+	overflow: hidden;
+	/* Solid: the list scrolls inside it (transparent window). */
+	background: var(--vscode-editor-background);
+	color: var(--vscode-foreground);
+	font-size: 13px;
+}
+
+.volt-agent-composer > .volt-pr-suggest.dismissed {
+	display: none;
+}
+
+.volt-pr-suggest-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 28px;
+	padding: 0 2px 0 10px;
+	cursor: pointer;
+	user-select: none;
+	outline: none;
+}
+
+.volt-pr-suggest:not(.folded) > .volt-pr-suggest-head {
+	border-bottom: 1px solid var(--volt-pr-verify-border);
+}
+
+.volt-pr-suggest-head:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-pr-suggest .volt-pr-suggest-head > .codicon[class*='codicon-'] {
+	font-size: 14px;
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-suggest-title {
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.volt-pr-suggest-count {
+	font-size: 12px;
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-suggest-head > .volt-pr-spacer {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+.volt-pr-suggest-actions {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.volt-pr-suggest-actions > .volt-pr-icon-button {
+	width: 24px;
+	min-width: 24px;
+	height: 24px;
+	padding: 0;
+	border-radius: 5px;
+}
+
+.volt-pr-suggest .volt-pr-suggest-actions .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+.volt-pr-suggest-list .volt-pr-verify-row {
+	gap: 10px;
+	padding: 0 6px 0 var(--volt-pr-verify-gutter);
+	cursor: pointer;
+}
+
+.volt-pr-suggest-main {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	flex: 1;
+	min-width: 0;
+	white-space: nowrap;
+}
+
+.volt-pr-suggest-label {
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 60%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-size: 13px;
+}
+
+.volt-pr-suggest-desc {
+	flex: 1 1 0;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-size: 12px;
+	color: var(--volt-pr-verify-muted);
+}
+
+.volt-pr-suggest-list .volt-pr-verify-lane-icon .codicon[class*='codicon-'],
+.volt-pr-suggest-list .volt-pr-verify-lane-actions .codicon[class*='codicon-'] {
+	font-size: 16px;
+}
+
+.volt-pr-suggest-list .volt-pr-verify-lane-actions.sample-actions {
+	align-self: center;
+	gap: 2px;
+}
+
+.volt-pr-suggest-skeleton {
+	display: flex;
+	flex-direction: column;
+}
+
+.volt-pr-suggest-skeleton-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	height: 32px;
+	padding: 0 var(--volt-pr-verify-gutter);
+	box-sizing: border-box;
+}
+
+.volt-pr-suggest-skeleton-row > .volt-pr-skeleton-line.icon {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	border-radius: 4px;
+}
+
+.volt-pr-suggest-skeleton-row .volt-pr-skeleton-line {
+	display: block;
+	height: 9px;
+}
+
+.volt-pr-suggest-skeleton-row .volt-pr-skeleton-line.thin {
+	height: 7px;
+	opacity: 0.7;
+}

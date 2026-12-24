@@ -2804,6 +2804,16 @@ html.volt-layout-agent-window body {
 	font-size: 14px;
 }
 
+/* A ticket's group: the open ticket's green circle, as on the ticket page. */
+.volt-agent-home-pane.chat-group > .pane-header .volt-agent-home-row.is-group > .group-mark.ticket-mark {
+	opacity: 1;
+}
+
+.volt-agent-home-pane.chat-group > .pane-header .volt-agent-home-row.is-group > .group-mark.ticket-mark > .codicon.codicon-circle-large {
+	font-size: 13px;
+	color: var(--vscode-charts-green);
+}
+
 /* The name as typed, not the built-in groups' small capitals. */
 .volt-agent-home-pane.chat-group > .pane-header .volt-agent-home-row.is-group {
 	font-size: 12px;
@@ -3742,4 +3752,1241 @@ html.volt-layout-agent-window body {
 .volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-loose::before,
 .volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-loose::after {
 	content: none;
+}
+
+/* A ticket's group as a "then by" header: the same green circle. */
+.volt-agent-home-row.is-subgroup .ticket-mark .codicon.codicon-circle-large {
+	font-size: 13px;
+	color: var(--vscode-charts-green);
+}
+
+/*
+ * Grouped chats as VS Code's Explorer draws a tree. A group the user made, or a ticket's group, is
+ * a folder row: a 16px chevron, its mark, its name in normal weight and case, its count, the theme's
+ * list hover, no header plate or rule lines. Its "then by" groups ("Done") are folder rows one
+ * level in, and its chats hang on the tree's own indent guides: one straight line per level
+ * (tree.indentGuidesStroke), no ticks, no elbows. The built-in status groups keep their section
+ * headers, as OUTLINE and TIMELINE do in VS Code.
+ */
+.volt-agent-home-tree .monaco-pane-view .pane.volt-agent-home-pane.chat-group > .pane-header.volt-agent-home-pane-header,
+.volt-agent-home-tree .monaco-pane-view .pane.volt-agent-home-pane.chat-group > .pane-header.volt-agent-home-pane-header.expanded {
+	/* !important: the pane view sets the theme's header background inline. */
+	background: transparent !important;
+	box-shadow: none !important;
+}
+
+.volt-agent-home-tree .monaco-pane-view .pane.volt-agent-home-pane.chat-group > .pane-header.volt-agent-home-pane-header:hover {
+	background: var(--vscode-list-hoverBackground) !important;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.chat-group > .pane-header .volt-agent-home-row.is-group {
+	gap: 6px;
+	font-size: 13px;
+	font-weight: 400;
+	letter-spacing: 0;
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.chat-group > .pane-header .volt-agent-home-row.is-group > .icon .twist .codicon[class*='codicon-'] {
+	font-size: 16px;
+	color: var(--vscode-icon-foreground);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.chat-group > .pane-header .volt-agent-home-row.is-group > .group-mark {
+	opacity: 1;
+}
+
+/* A "then by" group inside: a folder row, its name as written ("Done", not DONE). */
+.volt-agent-home-tree .volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .volt-agent-home-row.is-subgroup {
+	gap: 6px;
+	font-size: 13px;
+	font-weight: 400;
+	letter-spacing: 0;
+	text-transform: none;
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .volt-agent-home-row.is-subgroup > .meta {
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .volt-agent-home-row.is-subgroup > .icon,
+.volt-agent-home-tree .volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .volt-agent-home-row.is-subgroup > .icon .twist {
+	width: 16px;
+	min-width: 16px;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .volt-agent-home-row.is-subgroup > .icon .twist .codicon[class*='codicon-'] {
+	font-size: 16px;
+	color: var(--vscode-icon-foreground);
+}
+
+/* The indent guide: one straight line down the level's column, through the last row as well. */
+.volt-agent-home-tree .volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session::before,
+.volt-agent-home-tree .volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-more::before,
+.volt-agent-home-tree .volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .monaco-list-row[data-last-element="true"] .volt-agent-home-row::before {
+	top: 0;
+	bottom: 0;
+	width: 0;
+	height: auto;
+	border-bottom-width: 0;
+	border-radius: 0;
+	border-left-color: var(--vscode-tree-indentGuidesStroke, color-mix(in srgb, var(--vscode-foreground) 20%, transparent));
+}
+
+.volt-agent-home-tree .volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session::after,
+.volt-agent-home-tree .volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-more::after {
+	display: none;
+}
+
+/* Every group leads with a mark, as each row of VS Code's tree does: a built-in group its status. */
+.volt-agent-home-row.is-group > .group-mark.status-mark {
+	display: flex;
+	align-items: center;
+	flex: none;
+	color: var(--vscode-icon-foreground);
+	opacity: 0.85;
+}
+
+.volt-agent-home-row.is-group > .group-mark.status-mark > .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+/* A "then by" group (a status, a date range, an environment): chevron, then its icon, as a folder row. */
+.volt-agent-home-tree .volt-agent-home-pane .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.has-mark > .icon {
+	display: flex;
+	align-items: center;
+	flex: none;
+	gap: 5px;
+	width: auto;
+	min-width: 0;
+	margin-right: 3px;
+}
+
+.volt-agent-home-tree .monaco-list-row .volt-agent-home-row.is-subgroup.has-mark > .icon .twist,
+.volt-agent-home-tree .monaco-list-row .volt-agent-home-row.is-subgroup.has-mark > .icon .glyph,
+.volt-agent-home-tree .monaco-list-row:hover .volt-agent-home-row.is-subgroup.has-mark.is-collapsible:not(.is-group) > .icon .twist,
+.volt-agent-home-tree .monaco-list-row:hover .volt-agent-home-row.is-subgroup.has-mark.is-collapsible:not(.is-group) > .icon .glyph {
+	position: static;
+	inset: auto;
+	transform: none;
+	display: flex;
+	flex: none;
+}
+
+.volt-agent-home-tree .monaco-list-row .volt-agent-home-row.is-subgroup.has-mark > .icon .glyph {
+	width: 14px;
+	align-items: center;
+	color: var(--vscode-icon-foreground);
+	opacity: 0.85;
+}
+
+.volt-agent-home-tree .monaco-list-row .volt-agent-home-row.is-subgroup.has-mark > .icon .glyph .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+/* A chat's leading icon when its model is not known: the theme's icon colour, the brand marks' size. */
+.volt-agent-home-row.is-session > .model-mark > .codicon[class*='codicon-'] {
+	font-size: 14px;
+	color: var(--vscode-icon-foreground);
+	opacity: 0.85;
+}
+
+/* A draft or a new agent: New Chat's paper plane, at the brand marks' size. */
+.volt-agent-home-row.is-session > .model-mark > .volt-agent-svg-icon.new-chat {
+	display: flex;
+	color: var(--vscode-icon-foreground);
+	opacity: 0.85;
+}
+
+.volt-agent-home-row.is-session > .model-mark > .volt-agent-svg-icon.new-chat > svg {
+	width: 14px;
+	height: 14px;
+}
+
+/*
+ * One grid for every row, as VS Code's tree lays out the Explorer: a "then by" group lines up with a
+ * group header exactly (chevron at 4px, icon at 26px, label at 46px, the count at the row's end).
+ */
+.volt-agent-home-tree .volt-agent-home-pane .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.has-mark > .icon {
+	gap: 6px;
+	margin-left: -11px;
+	margin-right: 0;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup > .meta {
+	margin-left: auto;
+	/* As far in as a header's count, which keeps room for its … */
+	margin-right: 30px;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Every mark in one 14px box, so labels start on one line whatever the glyph's own width. */
+.volt-agent-home-pane > .pane-header .volt-agent-home-row.is-group > .group-mark {
+	width: 14px;
+	justify-content: center;
+}
+
+/* A chat under a group: one indent step (8px) in, its agent's mark where a child file's icon sits. */
+.volt-agent-home-tree .volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session.is-flat,
+.volt-agent-home-tree .volt-agent-home-pane:is(.chat-group, .has-subgroups) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-more {
+	padding-left: 19px;
+}
+
+/*
+ * Inside a group with a header (one the user made, a ticket's), its rows are its children: a "then
+ * by" group one indent step (8px) in, its chats a step further, each level's guide on its parent's
+ * chevron column, as the Explorer nests a folder's folders and files. The headerless bucket's
+ * groups (Done, Settled) stay at the top level.
+ */
+.volt-agent-home-tree .volt-agent-home-pane.chat-group .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.has-mark > .icon {
+	margin-left: -3px;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.chat-group.has-subgroups .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session.is-flat,
+.volt-agent-home-tree .volt-agent-home-pane.chat-group.has-subgroups .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-more {
+	padding-left: 27px;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.chat-group.has-subgroups .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session::before,
+.volt-agent-home-tree .volt-agent-home-pane.chat-group.has-subgroups .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-more::before,
+.volt-agent-home-tree .volt-agent-home-pane.chat-group.has-subgroups .volt-agent-home-pane-list .monaco-list-row[data-last-element="true"] .volt-agent-home-row::before {
+	left: 5px;
+}
+
+/*
+ * Rows marked as VS Code's tree marks them, edge to edge and square: the chat on screen in the
+ * theme's selection colour (list.inactiveSelectionBackground; with the tree focused, the active one
+ * and its focus outline, as the Explorer's selected row), the row under the pointer in list.hoverBackground.
+ */
+.volt-agent-home-tree .volt-agent-home-pane-list .monaco-list .monaco-list-row:hover::before {
+	inset: 0;
+	border-radius: 0;
+	background: var(--vscode-list-hoverBackground);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane-list .monaco-list .monaco-list-row:has(.volt-agent-home-row.active-chat)::before,
+.volt-agent-home-tree .volt-agent-home-pane-list .monaco-list .monaco-list-row:has(.volt-agent-home-row.active-chat):hover::before {
+	inset: 0;
+	border-radius: 0;
+	background: var(--vscode-list-inactiveSelectionBackground);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane-list .monaco-list:focus .monaco-list-row:has(.volt-agent-home-row.active-chat)::before {
+	background: var(--vscode-list-activeSelectionBackground);
+	outline: 1px solid var(--vscode-list-focusOutline);
+	outline-offset: -1px;
+}
+
+/*
+ * The top-level status groups (the headerless bucket's Done, Settled...): VS Code's view section
+ * headers, as OUTLINE and TIMELINE under the Explorer: the chevron, then the title in bold small
+ * capitals, no icon. Groups nested in a group stay folder rows.
+ */
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup {
+	gap: 2px;
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--vscode-sideBarSectionHeader-foreground, var(--vscode-foreground));
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.has-mark > .icon {
+	gap: 0;
+	margin-right: 4px;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.has-mark > .icon .glyph {
+	display: none;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup > .meta {
+	font-weight: 400;
+	letter-spacing: 0;
+}
+
+/*
+ * Counts at the row's right end, as VS Code's tree ends a row with its badge: 12px in on every
+ * group and "then by" group. A group's … floats over that end and shows on hover in the count's place.
+ */
+.volt-agent-home-tree .volt-agent-home-pane > .pane-header .volt-agent-home-row.is-group {
+	position: relative;
+	padding-right: 12px;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane > .pane-header .volt-agent-home-row.is-group > .meta {
+	margin-left: auto;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane > .pane-header .volt-agent-home-row.is-group > .group-more {
+	position: absolute;
+	top: 50%;
+	right: 6px;
+	margin: 0;
+	transform: translateY(-50%);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.chat-group > .pane-header:hover .volt-agent-home-row.is-group > .meta,
+.volt-agent-home-tree .volt-agent-home-pane.chat-group > .pane-header .volt-agent-home-row.is-group:focus-within > .meta {
+	visibility: hidden;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup {
+	position: relative;
+	padding-right: 12px;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup > .meta {
+	margin-right: 0;
+}
+
+/* Every "then by" group, nested ones too: VS Code's section header (DONE), as at the top level. */
+.volt-agent-home-tree .volt-agent-home-pane.chat-group .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup {
+	gap: 2px;
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--vscode-sideBarSectionHeader-foreground, var(--vscode-foreground));
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.chat-group .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.has-mark > .icon {
+	gap: 0;
+	margin-right: 4px;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.chat-group .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.has-mark > .icon .glyph {
+	display: none;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.chat-group .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup > .meta {
+	font-weight: 400;
+	letter-spacing: 0;
+}
+
+/*
+ * Indent guides at every level, as the Explorer draws them: a group's guide runs down its children
+ * on its chevron's column (12px), through a nested group's row and on beside that group's chats,
+ * which also hang on their own group's guide (20px).
+ */
+.volt-agent-home-tree .volt-agent-home-pane.chat-group .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: -3px;
+	border-left: 1px solid var(--vscode-tree-indentGuidesStroke, color-mix(in srgb, var(--vscode-foreground) 20%, transparent));
+	pointer-events: none;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.chat-group.has-subgroups .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session::after,
+.volt-agent-home-tree .volt-agent-home-pane.chat-group.has-subgroups .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-more::after,
+.volt-agent-home-tree .volt-agent-home-pane.chat-group.has-subgroups .volt-agent-home-pane-list .monaco-list-row[data-last-element="true"] .volt-agent-home-row.is-session::after {
+	content: '';
+	display: block;
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: -3px;
+	width: 0;
+	border: 0 solid var(--vscode-tree-indentGuidesStroke, color-mix(in srgb, var(--vscode-foreground) 20%, transparent));
+	border-left-width: 1px;
+	pointer-events: none;
+}
+
+/*
+ * Chats under a status header (DONE, SETTLED) start where the header's title starts, as root files
+ * sit under a VS Code section header: no extra indent step. Top level: icon at 26px; inside a
+ * group's nested DONE: icon at 34px. The indent guides stay on the chevron columns.
+ */
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session.is-flat,
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-more {
+	padding-left: 11px;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.chat-group.has-subgroups .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session.is-flat,
+.volt-agent-home-tree .volt-agent-home-pane.chat-group.has-subgroups .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-more {
+	padding-left: 19px;
+}
+
+/*
+ * A group header with focus (clicked, or reached by keyboard) is marked as the Explorer marks its
+ * focused row: the active selection colour and the 1px focus outline, square, edge to edge.
+ * The pane view drops .focused on blur, so the mark leaves with the focus.
+ */
+.volt-agent-home-tree .monaco-pane-view .pane.volt-agent-home-pane > .pane-header.volt-agent-home-pane-header.focused,
+.volt-agent-home-tree .monaco-pane-view .pane.volt-agent-home-pane > .pane-header.volt-agent-home-pane-header.focused:hover {
+	/* !important: the pane view sets the theme's header background inline. */
+	background: var(--vscode-list-activeSelectionBackground) !important;
+	outline: 1px solid var(--vscode-list-focusOutline) !important;
+	outline-offset: -1px;
+}
+
+/*
+ * A ticket's group lists the ticket first: the issue mark (a circle with a dot, the ticket's open
+ * green) where a chat's agent mark sits, its name in the row's normal weight, on the group's
+ * indent guide like its other children. It opens the ticket page.
+ */
+.volt-agent-home-row.is-ticket > .icon {
+	display: none;
+}
+
+.volt-agent-home-row.is-ticket > .model-mark {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	height: 18px;
+	margin-right: -2px;
+	color: var(--vscode-charts-green);
+}
+
+.volt-agent-home-row.is-ticket > .model-mark > .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.chat-group .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-ticket {
+	position: relative;
+	padding-left: 19px;
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.chat-group .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-ticket::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: -3px;
+	border-left: 1px solid var(--vscode-tree-indentGuidesStroke, color-mix(in srgb, var(--vscode-foreground) 20%, transparent));
+	pointer-events: none;
+}
+
+/* Its guide sits 3px left of the row, so the row lets it show; the issue mark keeps the open green. */
+.volt-agent-home-tree .volt-agent-home-pane.chat-group .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-ticket {
+	overflow: visible;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-ticket > .model-mark > .codicon[class*='codicon-'] {
+	color: var(--vscode-charts-green);
+}
+
+/* The ticket row at its sibling DONE's indent: its mark in the 16px box where DONE's chevron sits (12px), its name where DONE's starts. */
+.volt-agent-home-tree .volt-agent-home-pane.chat-group .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-ticket {
+	padding-left: 0;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.chat-group .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-ticket > .model-mark {
+	width: 16px;
+	margin-left: -3px;
+}
+
+/* One straight guide under a group's chevron (12px) beside every row of its own level, its last "then by" group too. */
+.volt-agent-home-tree .volt-agent-home-pane.chat-group.has-subgroups .volt-agent-home-pane-list .monaco-list-row[data-last-element] .volt-agent-home-row.is-subgroup::before,
+.volt-agent-home-tree .volt-agent-home-pane.chat-group.has-subgroups .volt-agent-home-pane-list .monaco-list-row[data-last-element] .volt-agent-home-row.is-ticket::before {
+	left: -3px;
+}
+
+/* The issue circle fills its box: it sits at the box's right, 2px clear of the guide. */
+.volt-agent-home-tree .volt-agent-home-pane.chat-group .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-ticket > .model-mark {
+	justify-content: flex-end;
+}
+
+/*
+ * Groups read as the Explorer's folders. A folder's name is as bright as the chats in it (the parent
+ * is never quieter than its children), its mark a folder in the theme's icon colour, open while it
+ * is. Folders inside a folder are folder rows, not DONE-style headers: the same chevron, folder and
+ * 13px name, one 8px step in per level (--volt-home-shift, set per row from the model).
+ */
+.volt-agent-home-tree .volt-agent-home-pane.chat-group > .pane-header > .volt-agent-home-row.is-group,
+.volt-agent-home-tree .volt-agent-home-pane.chat-group > .pane-header > .volt-agent-home-row.is-group > .name,
+.volt-agent-home-tree .volt-agent-home-pane.chat-group > .pane-header.expanded > .volt-agent-home-row.is-group > .name {
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-home-row > .group-mark.folder-mark,
+.volt-agent-home-row .glyph.folder-mark {
+	color: var(--vscode-icon-foreground);
+	opacity: 1;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row {
+	margin-left: calc(var(--volt-home-shift, 0) * 8px);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.chat-group .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group {
+	gap: 6px;
+	font-size: 13px;
+	font-weight: 400;
+	letter-spacing: 0;
+	text-transform: none;
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.chat-group .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group > .icon {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-left: -3px;
+	margin-right: 0;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.chat-group .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group > .icon .glyph {
+	display: flex;
+	width: 14px;
+	justify-content: center;
+}
+
+/* A folder inside a group on the group's grid: chevron at 12px (as DONE beside it), folder at 34px, name at 54px. */
+.volt-agent-home-tree .volt-agent-home-pane.chat-group .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group > .icon {
+	margin-left: 7px;
+	margin-right: 10px;
+	gap: 6px;
+}
+
+/* A folder's count at the row's right end, as a group's; its … floats there on hover in the count's place. An empty folder shows none. */
+.volt-agent-home-tree .volt-agent-home-pane.chat-group .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group > .meta {
+	margin-left: auto;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.chat-group .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group > .project-more:not(.hidden) {
+	position: absolute;
+	top: 50%;
+	right: 6px;
+	margin: 0;
+	transform: translateY(-50%);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.chat-group .volt-agent-home-pane-list .monaco-list-row:hover .volt-agent-home-row.is-subgroup.is-user-group > .meta {
+	visibility: hidden;
+}
+
+/*
+ * The details line: the branch follows the project when the line has room, the age alone at the
+ * right end. Short of room, project and branch both give way (the branch faster) and fill the line
+ * between the row's start and the age, so the line still reads end to end.
+ */
+.volt-agent-home-row.is-session.two-line > .sub > .sub-spacer {
+	flex: 0 0 0;
+	min-width: 0;
+	margin-left: -8px;
+}
+
+.volt-agent-home-row.is-session.two-line > .sub > .sub-age {
+	margin-left: auto;
+	padding-left: 4px;
+}
+
+/* A folder's name as a field in its row (New Folder..., Rename): the Explorer's inline box, the row's own height and font. */
+.volt-agent-home-row.is-subgroup.is-user-group > .name {
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-agent-home-row.is-subgroup.is-user-group > .name > .rename-input {
+	width: 100%;
+	height: 20px;
+	margin: 0;
+	padding: 0 4px;
+	box-sizing: border-box;
+	border: 0;
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+	background: var(--vscode-input-background);
+	color: var(--vscode-input-foreground, var(--vscode-foreground));
+	font: inherit;
+	text-transform: none;
+}
+
+.volt-agent-home-row.is-subgroup.is-user-group.renaming > .meta,
+.volt-agent-home-row.is-subgroup.is-user-group.renaming > .project-more {
+	display: none;
+}
+
+/*
+ * A ticket (or folder) row among a status group's chats (Done › #23 Add GET…): a folder row of the
+ * tree, not a DONE-style header, on its group's grid: its chevron in the group's chevron column
+ * (4px), its mark on the chats' icon column (26px), its name on their titles' (46px). Its chats are
+ * one step in (34px).
+ */
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group {
+	gap: 6px;
+	font-size: 13px;
+	font-weight: 400;
+	letter-spacing: 0;
+	text-transform: none;
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group > .icon {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-left: 7px;
+	margin-right: 10px;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group > .icon .glyph {
+	display: flex;
+	width: 14px;
+	justify-content: center;
+}
+
+/* Its count at the row's right end, its … over it on hover, as on a group's own folder rows. */
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group > .meta {
+	margin-left: auto;
+	font-weight: 400;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group > .project-more:not(.hidden) {
+	position: absolute;
+	top: 50%;
+	right: 6px;
+	margin: 0;
+	transform: translateY(-50%);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row:hover .volt-agent-home-row.is-subgroup.is-user-group > .meta {
+	visibility: hidden;
+}
+
+/* The group's guide runs on beside its ticket rows, as beside its chats. */
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: -3px;
+	border-left: 1px solid var(--vscode-tree-indentGuidesStroke, color-mix(in srgb, var(--vscode-foreground) 20%, transparent));
+	pointer-events: none;
+}
+
+/*
+ * One guide down a status group (12px, under its chevron), beside its chats and its tickets' chats
+ * alike: a row stepped in keeps the line where it is. A ticket's row leaves the line for its chevron.
+ */
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session::before {
+	left: calc(-3px - var(--volt-home-shift, 0) * 8px);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group::before {
+	content: none;
+}
+
+/*
+ * A status group's rows one step in from its header, as the Explorer indents a folder's contents:
+ * its chats' icons at 34px, titles at 54px; a ticket's row with its chevron at 12px, its circle at
+ * 34px, its name at 54px; that ticket's chats a step further (42px). The group's guide runs at 12px
+ * beside all of them, and a ticket's own guide at 20px (under its chevron) beside its chats.
+ */
+.volt-agent-home-tree .volt-agent-home-pane.vertical:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session.is-flat,
+.volt-agent-home-tree .volt-agent-home-pane.vertical:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-more {
+	padding-left: 19px;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group::before {
+	content: '';
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session.is-shifted::after {
+	content: '';
+	display: block;
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: -3px;
+	width: 0;
+	height: auto;
+	border: 0 solid var(--vscode-tree-indentGuidesStroke, color-mix(in srgb, var(--vscode-foreground) 20%, transparent));
+	border-left-width: 1px;
+	border-radius: 0;
+	pointer-events: none;
+}
+
+/* The drawn status marks (Done, Draft, Settled) sit where a codicon would, in its colour. */
+.volt-agent-home-row .volt-home-status-mark {
+	display: block;
+	flex: none;
+	width: 14px;
+	height: 14px;
+}
+
+/*
+ * A status group's rows under its header's mark: a chat's icon, and a ticket's circle, in the
+ * column of DONE's own icon (28px), names at 48px; a ticket's chevron just before its circle (12px).
+ * That ticket's chats are one step in (36px).
+ */
+.volt-agent-home-tree .volt-agent-home-pane.vertical:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session.is-flat,
+.volt-agent-home-tree .volt-agent-home-pane.vertical:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-more {
+	padding-left: 13px;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group > .icon {
+	gap: 0;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group > .icon {
+	margin-left: 4px;
+	margin-right: 7px;
+}
+
+/*
+ * A ticket's row among a status group's chats, indented like them: its chevron in the chats' icon
+ * column (22px), then its circle (38px) and its name (58px). Its chats sit under that
+ * circle and name (38px, 58px), their guide under the ticket's chevron (30px); the group's own guide
+ * stays at 12px beside every row.
+ */
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group > .icon {
+	gap: 4px;
+	margin-left: 16px;
+	margin-right: 9px;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session.is-shifted {
+	margin-left: calc(var(--volt-home-shift, 0) * 14px);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session.is-shifted::before {
+	left: calc(-3px - var(--volt-home-shift, 0) * 14px);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session.is-shifted::after {
+	left: 1px;
+}
+
+/* A ticket's drawn mark (a softly filled ring with a dot in its middle), in the text's own colour. */
+.volt-agent-home-row .ticket-mark,
+.volt-agent-home-row.is-ticket > .model-mark {
+	color: var(--vscode-foreground);
+	opacity: 1;
+}
+
+.volt-agent-home-row .ticket-mark > .volt-home-status-mark,
+.volt-agent-home-row.is-ticket > .model-mark > .volt-home-status-mark {
+	width: 15px;
+	height: 15px;
+	color: var(--vscode-foreground);
+}
+
+/*
+ * A chat's second line (project, branch) steps back from its title: the names and their marks in
+ * one quiet grey, the project a shade above the branch. The drawn folder sits where the codicon did.
+ */
+.volt-agent-home-row.is-session.two-line > .sub,
+.volt-agent-home-row.is-session.two-line.active-chat > .sub {
+	color: color-mix(in srgb, var(--vscode-foreground) 40%, transparent);
+}
+
+.volt-agent-home-row.is-session.two-line > .sub > .sub-branch > .sub-project {
+	color: color-mix(in srgb, var(--vscode-foreground) 46%, transparent);
+}
+
+.volt-agent-home-row.is-session.two-line > .sub .codicon,
+.volt-agent-home-row.is-session.two-line > .sub .volt-home-status-mark {
+	color: inherit;
+	opacity: 1;
+}
+
+.volt-agent-home-row.is-session.two-line > .sub .volt-home-status-mark {
+	width: 13px;
+	height: 13px;
+}
+
+/*
+ * A ticket's row among a status group's chats, on two lines like them: its name over its project,
+ * its chats and its last change. The second line starts under the ticket's chevron.
+ */
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group.is-ticket-fold.two-line {
+	flex-wrap: wrap;
+	align-content: center;
+	row-gap: 2px;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group.is-ticket-fold.two-line > .icon,
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group.is-ticket-fold.two-line > .name {
+	height: 18px;
+	line-height: 18px;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group.is-ticket-fold.two-line > .name {
+	flex: 1 1 0;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group.is-ticket-fold.two-line > .meta {
+	display: none;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group.is-ticket-fold.two-line > .sub {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	order: 99;
+	flex-basis: 100%;
+	min-width: 0;
+	height: 16px;
+	/* Under the row's chevron, on the column of the chats' own second lines. */
+	padding-left: 13px;
+	box-sizing: border-box;
+	font-size: 12px;
+	line-height: 16px;
+	color: color-mix(in srgb, var(--vscode-foreground) 40%, transparent);
+	overflow: hidden;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group.is-ticket-fold.two-line > .sub > .sub-branch,
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group.is-ticket-fold.two-line > .sub > .sub-git {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group.is-ticket-fold.two-line > .sub > .sub-git {
+	flex-shrink: 0;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group.is-ticket-fold.two-line > .sub .sub-project {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: color-mix(in srgb, var(--vscode-foreground) 46%, transparent);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group.is-ticket-fold.two-line > .sub .codicon {
+	flex: none;
+	width: 12px;
+	height: 12px;
+	font-size: 12px;
+	line-height: 12px;
+	color: inherit;
+	opacity: 1;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group.is-ticket-fold.two-line > .sub .volt-home-status-mark {
+	width: 13px;
+	height: 13px;
+	color: inherit;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group.is-ticket-fold.two-line > .sub > :empty {
+	display: none;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group.is-ticket-fold.two-line > .sub > .sub-age {
+	flex: none;
+	margin-left: auto;
+	padding-left: 4px;
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Its … on the name's line, not across both. */
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-subgroup.is-user-group.is-ticket-fold.two-line > .project-more:not(.hidden) {
+	top: 15px;
+}
+
+/* The ticket's chat count leads with the rail's Chats paper plane, at the line's 12px. */
+.volt-agent-home-row.is-ticket-fold.two-line > .sub .volt-agent-svg-icon.chats {
+	display: inline-flex;
+	flex: none;
+	width: 12px;
+	height: 12px;
+}
+
+.volt-agent-home-row.is-ticket-fold.two-line > .sub .volt-agent-svg-icon.chats svg {
+	width: 12px;
+	height: 12px;
+}
+
+/* With its … showing (hover, keyboard, menu open), a ticket's name ends before it instead of under it. */
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row:hover .volt-agent-home-row.is-ticket-fold.two-line > .name,
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row.focused .volt-agent-home-row.is-ticket-fold.two-line > .name,
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-ticket-fold.two-line.menu-open > .name {
+	margin-right: 22px;
+}
+
+/* A ticket's card: its mark in the icon column, its description on three lines, its chats as rows. */
+.volt-agent-home-hover-ticket-mark {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+}
+
+.volt-agent-home-hover-ticket-mark > .volt-home-status-mark {
+	width: 15px;
+	height: 15px;
+}
+
+.volt-agent-home-hover-summary.ticket-summary {
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
+}
+
+.volt-agent-home-hover-chats-label {
+	margin-bottom: 0;
+}
+
+/* Nothing in the footer: it takes no height, and the list runs to the sidebar's bottom. Its undo toast still rises from there. */
+.volt-agent-home-footer.empty {
+	height: 0;
+	padding: 0;
+}
+
+/*
+ * A ticket's detail row ("Issue #23") leading its chats in a status group: on their columns (mark 42px,
+ * name 62px), on the ticket's guide under its chevron, and on the group's guide at 12px.
+ */
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-ticket.is-shifted {
+	position: relative;
+	margin-left: calc(var(--volt-home-shift, 0) * 14px);
+	padding-left: 13px;
+	overflow: visible;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-ticket.is-shifted::before,
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-ticket.is-shifted::after {
+	content: '';
+	display: block;
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 0;
+	border-left: 1px solid var(--vscode-tree-indentGuidesStroke, color-mix(in srgb, var(--vscode-foreground) 20%, transparent));
+	pointer-events: none;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-ticket.is-shifted::before {
+	left: calc(-3px - var(--volt-home-shift, 0) * 14px);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-ticket.is-shifted::after {
+	left: 1px;
+}
+
+/* A ticket's details row: its dashed mark and title in the text's colour, its state quiet at the end. */
+.volt-agent-home-row.is-ticket > .model-mark > .volt-home-status-mark {
+	width: 15px;
+	height: 15px;
+	color: color-mix(in srgb, var(--vscode-foreground) 72%, transparent);
+}
+
+.volt-agent-home-row.is-ticket > .name {
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-ticket > .meta {
+	display: inline-flex;
+	margin-left: auto;
+	margin-right: -9px;
+	padding-right: 0;
+	font-size: 12px;
+	font-weight: 400;
+	color: color-mix(in srgb, var(--vscode-foreground) 45%, transparent);
+}
+
+/*
+ * A chat with pull requests or changes to review: a chevron just before its mark folds them open
+ * under it (a press on the row still opens the chat).
+ */
+.volt-agent-home-row > .row-items-toggle.hidden {
+	display: none;
+}
+
+.volt-agent-home-row.has-items > .row-items-toggle {
+	position: absolute;
+	top: 50%;
+	left: -5px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 3px;
+	background: transparent;
+	color: var(--vscode-icon-foreground);
+	opacity: 0.8;
+	transform: translateY(-50%);
+	cursor: pointer;
+}
+
+.volt-agent-home-row.has-items.two-line > .row-items-toggle {
+	top: 6px;
+	transform: none;
+}
+
+.volt-agent-home-row.has-items > .row-items-toggle:hover {
+	opacity: 1;
+	background: var(--vscode-toolbar-hoverBackground);
+}
+
+.volt-agent-home-row.has-items > .row-items-toggle .codicon {
+	font-size: 14px;
+}
+
+/*
+ * What a chat has to open, under its row: a pull request (state icon in its colour, number and title,
+ * state) or its changes to review (+/- lines). One step in from the chat, on the chat's chevron guide.
+ */
+.volt-agent-home-tree .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session-item {
+	position: relative;
+	gap: 0;
+	overflow: visible;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.vertical:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session-item {
+	margin-left: calc(var(--volt-home-shift, 0) * 14px);
+	padding-left: 13px;
+}
+
+.volt-agent-home-row.is-session-item > .model-mark {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 14px;
+	height: 14px;
+	margin-right: 6px;
+}
+
+.volt-agent-home-row.is-session-item > .model-mark .codicon {
+	font-size: 14px;
+	color: var(--vscode-icon-foreground);
+}
+
+.volt-agent-home-row.is-session-item.state-open > .model-mark .codicon { color: #3fb950; }
+.volt-agent-home-row.is-session-item.state-draft > .model-mark .codicon { color: var(--vscode-descriptionForeground); }
+.volt-agent-home-row.is-session-item.state-merged > .model-mark .codicon { color: #a371f7; }
+.volt-agent-home-row.is-session-item.state-closed > .model-mark .codicon { color: #f85149; }
+
+.volt-agent-home-row.is-session-item > .name {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+	color: color-mix(in srgb, var(--vscode-foreground) 85%, transparent);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session-item > .meta {
+	display: inline-flex;
+	flex: none;
+	margin-left: 8px;
+	margin-right: -9px;
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	color: color-mix(in srgb, var(--vscode-foreground) 45%, transparent);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session-item.has-lines > .meta {
+	/* The row's meta sits back at half opacity; the line counts read in full color, as the review shows them. */
+	opacity: 1;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session-item > .meta > .lines-added {
+	color: var(--vscode-gitDecoration-addedResourceForeground, #3fb950);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session-item > .meta > .lines-removed {
+	margin-left: 4px;
+	color: var(--vscode-gitDecoration-deletedResourceForeground, #f85149);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.vertical:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session-item::before,
+.volt-agent-home-tree .volt-agent-home-pane.vertical:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session-item::after {
+	content: '';
+	display: block;
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 0;
+	border-left: 1px solid var(--vscode-tree-indentGuidesStroke, color-mix(in srgb, var(--vscode-foreground) 20%, transparent));
+	pointer-events: none;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.vertical:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session-item::before {
+	left: calc(-3px - var(--volt-home-shift, 0) * 14px);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.vertical:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session-item::after {
+	left: -11px;
+}
+
+.volt-agent-home-row.is-session-item > .icon {
+	display: none;
+}
+
+/* A click leaves no box on the chevron; the keyboard still gets its ring. */
+.monaco-workbench .volt-agent-home-row.has-items > .row-items-toggle:focus:not(:focus-visible) {
+	outline: none !important;
+}
+
+/*
+ * A chat under a ticket, with pull requests or changes under it: indented as the ticket's row is under
+ * its group, its chevron just past the ticket's guide (30px) and its icon after it (mark 60px, name 80px).
+ * Its own rows put their icon on its icon column (60px), beside the group's, the ticket's and its own guides.
+ */
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session.is-shifted.has-items {
+	padding-left: 31px;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.has-subgroups:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session.is-shifted.has-items > .row-items-toggle {
+	left: 11px;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.vertical:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session-item.is-deep-item {
+	/* Its icon on the chat's icon column (60px), as Ticket details sits on the ticket's. */
+	padding-left: 17px;
+}
+
+/* The group's guide, with the ticket's (18px on) drawn as its shadow. */
+.volt-agent-home-tree .volt-agent-home-pane.vertical:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session-item.is-deep-item::before {
+	box-shadow: 18px 0 0 0 var(--vscode-tree-indentGuidesStroke, color-mix(in srgb, var(--vscode-foreground) 20%, transparent));
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.vertical:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session-item.is-deep-item::after {
+	left: 5px;
+}
+
+/*
+ * As the Explorer: every row's name at the list's resting tone (chats, tickets, Ticket details, a chat's
+ * pull requests and changes), and the chat on screen bright, in the selection's own foreground, on its fill.
+ */
+.volt-agent-home-tree .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row:is(.is-ticket, .is-session-item, .is-subgroup.is-user-group) > .name {
+	color: color-mix(in srgb, var(--vscode-foreground) 82%, transparent);
+}
+
+.volt-agent-home-tree .monaco-list-row .volt-agent-home-row.active-chat > .name {
+	color: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground)) !important;
+}
+
+.volt-agent-home-tree .monaco-list-row .volt-agent-home-row.active-chat > .meta,
+.volt-agent-home-tree .monaco-list-row .volt-agent-home-row.active-chat > .sub {
+	color: color-mix(in srgb, var(--vscode-list-activeSelectionForeground, var(--vscode-foreground)) 62%, transparent);
+}
+
+/*
+ * A chat with pull requests or changes under it, directly in its status group: indented as a ticket's row
+ * is, its chevron just past the group's guide (centred on 30px) and its icon after it (42px, name 62px).
+ * Its rows put their icon on its icon column (42px), on a guide under its chevron, as Ticket details does.
+ */
+.volt-agent-home-tree .volt-agent-home-pane.vertical:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session.is-flat.has-items:not(.is-shifted) {
+	padding-left: 27px;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.vertical:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session.is-flat.has-items:not(.is-shifted) > .row-items-toggle {
+	left: 7px;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.vertical:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session-item:not(.is-deep-item)::after {
+	left: 1px;
+}
+
+/*
+ * Subagents and Side Chats fold like an Explorer folder: the chevron leads on the chat's icon column,
+ * then their chats' models as stacked avatars (Claude over Codex over Grok), the label, and the count
+ * as a chip. Their chats hang one step in, on a guide under the chevron, beside the chat's own guides.
+ */
+.volt-agent-home-tree .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session-item.is-chat-fold > .icon {
+	display: flex;
+	margin-right: 4px;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session-item.is-chat-fold > .icon .twist {
+	display: flex;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session-item.is-chat-fold > .icon .glyph {
+	display: none;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session-item.is-chat-fold > .icon .twist .codicon[class*='codicon-'] {
+	font-size: 14px;
+	color: var(--vscode-icon-foreground);
+	opacity: 0.8;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session-item.is-chat-fold > .model-mark.avatar-stack {
+	width: auto;
+	height: 16px;
+	margin-right: 6px;
+}
+
+.volt-agent-home-row.is-chat-fold > .model-mark.avatar-stack > .avatar {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--vscode-foreground) 10%, var(--vscode-sideBar-background));
+	box-shadow: 0 0 0 1.5px var(--vscode-sideBar-background);
+}
+
+/* Each avatar tucks under the one before it, so the first (newest) model reads on top. */
+.volt-agent-home-row.is-chat-fold > .model-mark.avatar-stack > .avatar + .avatar {
+	margin-left: -5px;
+}
+
+.volt-agent-home-row.is-chat-fold > .model-mark.avatar-stack > .avatar:nth-child(1) { z-index: 3; }
+.volt-agent-home-row.is-chat-fold > .model-mark.avatar-stack > .avatar:nth-child(2) { z-index: 2; }
+.volt-agent-home-row.is-chat-fold > .model-mark.avatar-stack > .avatar:nth-child(3) { z-index: 1; }
+
+/* The count: a quiet chip at the row's end. */
+.volt-agent-home-tree .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session-item.is-chat-fold > .meta {
+	align-items: center;
+	justify-content: center;
+	min-width: 16px;
+	height: 16px;
+	padding: 0 5px;
+	box-sizing: border-box;
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	color: color-mix(in srgb, var(--vscode-foreground) 70%, transparent);
+	font-size: 10px;
+	line-height: 16px;
+	margin-right: -4px;
+}
+
+/*
+ * A chat under Subagents or Side Chats: on the fold row's own indent, its model a step past the fold's
+ * chevron (padding = the fold's 13px + 20px), with the group's and the chat's guides running on and
+ * the fold's guide under its chevron (21px in: the chat's guide at 1px plus 20px, drawn as its shadow).
+ */
+.volt-agent-home-tree .volt-agent-home-pane.vertical:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session.is-shifted.in-fold {
+	position: relative;
+	overflow: visible;
+	margin-left: calc((var(--volt-home-shift, 1) - 1) * 14px);
+	padding-left: 33px;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.vertical:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session.is-shifted.in-fold::before,
+.volt-agent-home-tree .volt-agent-home-pane.vertical:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session.is-shifted.in-fold::after {
+	content: '';
+	display: block;
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 0;
+	border-left: 1px solid var(--vscode-tree-indentGuidesStroke, color-mix(in srgb, var(--vscode-foreground) 20%, transparent));
+	pointer-events: none;
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.vertical:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session.is-shifted.in-fold::before {
+	left: calc(-3px - (var(--volt-home-shift, 1) - 1) * 14px);
+}
+
+.volt-agent-home-tree .volt-agent-home-pane.vertical:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session.is-shifted.in-fold::after {
+	left: 1px;
+	box-shadow: 20px 0 0 0 var(--vscode-tree-indentGuidesStroke, color-mix(in srgb, var(--vscode-foreground) 20%, transparent));
 }

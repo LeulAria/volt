@@ -420,12 +420,34 @@
 	display: flex;
 	flex-direction: column;
 	align-items: stretch;
-	/* Room between one turn and the next sent message; user card vertical bleed cancels itself. */
-	gap: var(--volt-look-chat-turn-gap, 20px);
 	overflow: hidden;
 }
 
-.volt-agent-thread-inner > .volt-agent-exchange:first-child {
+/*
+ * One per chat (AgentThreadView.content): the shown chat's exchanges. A chat the pane left stays here,
+ * parked: `content-visibility: hidden` keeps its layout while it skips style, layout and paint, and its
+ * size containment makes it take no room, so showing it again is a flip, not a re-layout.
+ */
+.volt-agent-thread-chat {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	flex: none;
+	min-width: 0;
+	/* Room between one turn and the next sent message; user card vertical bleed cancels itself. */
+	gap: var(--volt-look-chat-turn-gap, 20px);
+}
+
+/* The room the gap left between the last exchange and the space under it (::after on the scroller). */
+.volt-agent-thread-chat:not(.parked) {
+	padding-bottom: var(--volt-look-chat-turn-gap, 20px);
+}
+
+.volt-agent-thread-chat.parked {
+	content-visibility: hidden;
+}
+
+.volt-agent-thread-chat > .volt-agent-exchange:first-child {
 	margin-top: 8px;
 }
 
@@ -480,7 +502,7 @@
  * that streams) is always laid out. Sticky sent cards still pin: containment clips like overflow:
  * clip, which is not a scroll container. Find and scrollIntoView work on skipped content.
  */
-.volt-agent-thread-inner > .volt-agent-exchange:not(:last-child) {
+.volt-agent-thread-chat > .volt-agent-exchange:not(:last-child) {
 	content-visibility: auto;
 	contain-intrinsic-size: auto 600px;
 }
@@ -3210,18 +3232,18 @@ pre.volt-agent-searchable {
 	border: 0;
 	border-radius: 50%;
 	background: transparent;
-	color: inherit;
+	color: var(--vscode-charts-blue, #3794ff);
 	cursor: pointer;
-	opacity: 0.75;
 }
 
 .volt-agent-editing-chip-cancel:hover {
 	background: color-mix(in srgb, var(--vscode-charts-blue, #3794ff) 22%, transparent);
-	opacity: 1;
 }
 
-.volt-agent-editing-chip-cancel > .codicon.codicon-close {
+/* The x in the chip's blue, like its label (four classes: beats the toolbar's codicon color). */
+.volt-agent-editing-chip > .volt-agent-editing-chip-cancel > .codicon.codicon-close {
 	font-size: 12px;
+	color: var(--vscode-charts-blue, #3794ff);
 }
 
 .volt-agent-composer-chip.status {
@@ -3658,8 +3680,48 @@ pre.volt-agent-searchable {
 .volt-agent-editor:not(.has-turns):not(.zoomed):not(.resized):not(.browser-hosted) .volt-agent-composer-chips,
 .volt-agent-editor:not(.has-turns):not(.zoomed):not(.resized):not(.browser-hosted) .volt-agent-composer-stack,
 .volt-agent-editor:not(.has-turns):not(.zoomed):not(.resized):not(.browser-hosted) .volt-agent-landing-chrome,
-.volt-agent-editor:not(.has-turns):not(.zoomed):not(.resized):not(.browser-hosted) .volt-agent-clone-banner {
+.volt-agent-editor:not(.has-turns):not(.zoomed):not(.resized):not(.browser-hosted) .volt-agent-clone-banner,
+.volt-agent-editor:not(.has-turns):not(.zoomed):not(.resized):not(.browser-hosted) .volt-agent-composer > .volt-agent-composer-accessory {
 	max-width: 560px;
+}
+
+/*
+ * A host's element over the chips (setComposerAccessory): the text area's column, edge for edge
+ * (728px, the landing's 560px above, the custom chat width in agentChatWidth.css).
+ */
+.volt-agent-composer > .volt-agent-composer-accessory {
+	position: relative;
+	z-index: 6;
+	flex: 0 0 auto;
+	width: 100%;
+	max-width: 728px;
+	margin: 0 auto 6px;
+	box-sizing: border-box;
+}
+
+/*
+ * A chat embedded in a pull request (setEmbeddedLayout): the new chat's picker row sits in the
+ * footer under the bottom composer, inline with the footer's other pills, without the pickers its
+ * host decides. (Overrides the has-turns, layout and auxiliary-bar rules that hide the row.)
+ */
+.monaco-workbench .volt-agent-editor.embed-bottom-composer .volt-agent-status-start > .volt-agent-landing-chrome {
+	display: inline-flex !important;
+	flex-wrap: nowrap;
+	width: auto;
+	max-width: none;
+	margin: 0;
+	padding: 0;
+}
+
+.monaco-workbench .volt-agent-editor.embed-no-project .volt-agent-landing-chrome > .volt-agent-landing-pick.project,
+.monaco-workbench .volt-agent-editor.embed-no-branch .volt-agent-landing-chrome > .volt-agent-landing-pick.branch,
+.monaco-workbench .volt-agent-editor.embed-no-branch .volt-agent-status-start > .volt-agent-status-branch {
+	display: none !important;
+}
+
+/* An embed without tools: the Quick Open Actions strip never mounts in it (agentQuickOpenActionsHost); never show one that did. */
+.monaco-workbench .volt-agent-editor.embed-no-tools .volt-agent-quick-open-actions {
+	display: none !important;
 }
 
 .volt-agent-editor:not(.has-turns):not(.zoomed):not(.resized):not(.browser-hosted) .volt-agent-input-box:not(.follow-up) .volt-agent-monaco {
@@ -4153,6 +4215,7 @@ pre.volt-agent-searchable {
 
 /* The chips float up over the transcript; under the cards (Tasks, subagents) they stay in flow, as under Context Usage. */
 .volt-agent-editor.has-turns:not(.zoomed):not(.resized) .volt-agent-composer > .volt-agent-tasks-card:not(.hidden) ~ .volt-agent-composer-chips.is-visible,
+.volt-agent-editor.has-turns:not(.zoomed):not(.resized) .volt-agent-composer > .volt-agent-budget-card:not(.hidden) ~ .volt-agent-composer-chips.is-visible,
 .volt-agent-editor.has-turns:not(.zoomed):not(.resized) .volt-agent-composer > .volt-agent-agents-card:not(.hidden) ~ .volt-agent-composer-chips.is-visible {
 	margin-top: 0;
 }
@@ -4753,14 +4816,14 @@ pre.volt-agent-searchable {
 
 /*
  * The suggested next message (agentEditor.ts requestNextPrompt): where the placeholder sits, in its
- * grey, then a soft Tab key chip. Clickable, unlike the placeholder; typing replaces it.
+ * grey, then a soft Tab key chip. Clicks on the text fall through to the composer like the placeholder's;
+ * only the chip (or Tab) takes it, and typing replaces it.
  */
 .volt-agent-placeholder.volt-agent-next-prompt {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	pointer-events: auto;
-	cursor: pointer;
+	pointer-events: none;
 	animation: volt-agent-next-prompt-in 160ms ease-out;
 }
 
@@ -4789,13 +4852,11 @@ pre.volt-agent-searchable {
 	font-weight: 500;
 	line-height: 20px;
 	letter-spacing: 0.01em;
+	pointer-events: auto;
+	cursor: pointer;
 }
 
-.volt-agent-placeholder.volt-agent-next-prompt:hover .volt-agent-next-prompt-text {
-	color: color-mix(in srgb, var(--vscode-foreground) 62%, transparent);
-}
-
-.volt-agent-placeholder.volt-agent-next-prompt:hover .volt-agent-next-prompt-key {
+.volt-agent-placeholder.volt-agent-next-prompt .volt-agent-next-prompt-key:hover {
 	background: color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
 }
 
@@ -5492,6 +5553,23 @@ pre.volt-agent-searchable {
 	stroke-width: 1.3px;
 	stroke-linecap: round;
 	stroke-linejoin: round;
+}
+
+/* Saving an edited message: a stroked check, not the arrow's filled shape (filled, it reads as a wedge). */
+.volt-agent-send .volt-agent-svg-icon.send.save-edit path,
+.volt-agent-edit-slot .volt-agent-send .volt-agent-svg-icon.send.save-edit path,
+.volt-agent-input-box.editing .volt-agent-send .volt-agent-svg-icon.send.save-edit path {
+	fill: none !important;
+	stroke: currentColor !important;
+	stroke-width: 2.6px !important;
+	stroke-linecap: round !important;
+	stroke-linejoin: round !important;
+}
+
+.volt-agent-send .volt-agent-svg-icon.send.save-edit,
+.volt-agent-send .volt-agent-svg-icon.send.save-edit svg {
+	width: 15px;
+	height: 15px;
 }
 
 .volt-agent-send .volt-agent-svg-icon.stop,
@@ -6439,10 +6517,6 @@ pre.volt-agent-searchable {
 
 .volt-agent-session-usage:not([hidden]) + .volt-agent-context-meter {
 	margin-left: 0;
-}
-
-.volt-agent-composer.follow-up-single-line .volt-agent-session-usage .label {
-	display: none;
 }
 
 @media (max-width: 420px) {
@@ -7719,7 +7793,8 @@ pre.volt-agent-searchable {
 .volt-agent-editor.has-turns:not(.zoomed):not(.resized) .volt-agent-composer > .volt-voice-tray-slot:not(.hidden) ~ .volt-agent-composer-chips.is-visible,
 .volt-agent-editor.has-turns:not(.zoomed):not(.resized) .volt-agent-composer > .volt-commit-plan:not(.hidden) ~ .volt-agent-composer-chips.is-visible,
 .volt-agent-editor.has-turns:not(.zoomed):not(.resized) .volt-agent-composer > .volt-agent-clone-banner:not(.hidden) ~ .volt-agent-composer-chips.is-visible,
-.volt-agent-editor.has-turns:not(.zoomed):not(.resized) .volt-agent-composer > .volt-worktree-setup:not(.hidden) ~ .volt-agent-composer-chips.is-visible {
+.volt-agent-editor.has-turns:not(.zoomed):not(.resized) .volt-agent-composer > .volt-worktree-setup:not(.hidden) ~ .volt-agent-composer-chips.is-visible,
+.volt-agent-editor.has-turns:not(.zoomed):not(.resized) .volt-agent-composer > .volt-agent-composer-accessory ~ .volt-agent-composer-chips.is-visible {
 	margin-top: 0;
 }
 
@@ -10128,6 +10203,42 @@ pre.volt-agent-searchable {
 	outline: none;
 }
 
+/* Minimized floating preview: hidden but kept loaded (no display:none, the page stays alive), and a chip in its corner. */
+.volt-agent-tools-area.floating.float-minimized {
+	visibility: hidden;
+	pointer-events: none;
+}
+
+.volt-agent-float-pill {
+	position: absolute;
+	z-index: 61;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 30px;
+	padding: 0 12px 0 10px;
+	border: 1px solid rgba(255, 255, 255, 0.1);
+	border-radius: 15px;
+	background: #1f1f1f;
+	color: var(--vscode-foreground);
+	font: inherit;
+	font-size: 12px;
+	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+	transform: translate(-100%, -100%);
+	cursor: pointer;
+}
+
+.volt-agent-float-pill.hidden {
+	display: none;
+}
+
+.monaco-workbench.vs .volt-agent-float-pill,
+.monaco-workbench.hc-light .volt-agent-float-pill {
+	border-color: rgba(0, 0, 0, 0.1);
+	background: #ffffff;
+	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+}
+
 .volt-agent-float-action .codicon {
 	font-size: 15px;
 }
@@ -10909,7 +11020,8 @@ pre.volt-agent-searchable {
 	border: 1px solid transparent;
 	border-radius: 999px;
 	box-sizing: border-box;
-	background: rgba(240, 240, 241, 0.05);
+	/* No fill at rest: the pill only shows on hover. */
+	background: transparent;
 	color: var(--vscode-descriptionForeground);
 	opacity: 0.85;
 	font: inherit;
@@ -10939,11 +11051,6 @@ pre.volt-agent-searchable {
 
 .monaco-workbench .volt-agent-turn-files-review:focus-visible {
 	border-color: var(--vscode-focusBorder);
-}
-
-.monaco-workbench.vs .volt-agent-turn-files-review,
-.monaco-workbench.hc-light .volt-agent-turn-files-review {
-	background: rgba(0, 0, 0, 0.04);
 }
 
 .monaco-workbench.vs .volt-agent-turn-files-review:hover,
@@ -11349,4 +11456,96 @@ pre.volt-agent-searchable {
 	width: 12px;
 	height: 12px;
 	display: block;
+}
+
+/*
+ * Files Changed card: a hairline under its header over the rows, a fold chevron leading the header
+ * (folded, the card is its header alone), Review's dashed arrow.
+ */
+.volt-agent-turn-files-header {
+	padding: 6px 12px 6px 6px;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.monaco-workbench.vs .volt-agent-turn-files-header,
+.monaco-workbench.hc-light .volt-agent-turn-files-header {
+	border-bottom-color: rgba(0, 0, 0, 0.1);
+}
+
+.volt-agent-turn-files.folded > .volt-agent-turn-files-header {
+	border-bottom-color: transparent;
+}
+
+.volt-agent-turn-files.folded > .volt-agent-turn-files-rows {
+	display: none;
+}
+
+.volt-agent-turn-files-rows {
+	padding: 2px 0;
+}
+
+.volt-agent-turn-files-fold {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 20px;
+	height: 20px;
+	margin-right: -2px;
+	padding: 0;
+	border: 0;
+	border-radius: 5px;
+	background: transparent;
+	color: var(--vscode-descriptionForeground);
+	opacity: 0.85;
+	cursor: pointer;
+}
+
+.volt-agent-turn-files-fold .codicon {
+	font-size: 14px;
+}
+
+.volt-agent-turn-files-fold:hover {
+	opacity: 1;
+	color: var(--vscode-foreground);
+	background: rgba(240, 240, 241, 0.06);
+}
+
+.monaco-workbench.vs .volt-agent-turn-files-fold:hover,
+.monaco-workbench.hc-light .volt-agent-turn-files-fold:hover {
+	background: rgba(0, 0, 0, 0.05);
+}
+
+.volt-agent-turn-files-review-arrow {
+	display: block;
+	flex: none;
+}
+
+/* A click leaves no box on the chevron; the keyboard still shows its focus ring. */
+.monaco-workbench .volt-agent-turn-files-fold:focus:not(:focus-visible) {
+	outline: none !important;
+}
+
+/* The header folds the card on a click anywhere outside its two buttons. */
+.volt-agent-turn-files-header {
+	cursor: pointer;
+	user-select: none;
+}
+
+/* Review Changes as an icon button beside the view toggle: same 20px box, same quiet colour, hover fill. */
+.volt-agent-turn-files-review.icon-only {
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	border-radius: 5px;
+}
+
+.volt-agent-turn-files-review.icon-only:hover {
+	background: rgba(240, 240, 241, 0.06);
+}
+
+.volt-agent-turn-files-review-icon {
+	display: block;
+	flex: none;
 }

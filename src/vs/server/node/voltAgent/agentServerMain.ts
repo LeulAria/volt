@@ -83,6 +83,7 @@ import { AgentWorktreeService } from '../../../workbench/services/voltRuntime/br
 import { AgentWorktreeSetupService } from '../../../workbench/services/voltRuntime/browser/git/agentWorktreeSetupService.js';
 import { VoltBrowserAccessService } from '../../../workbench/services/voltRuntime/browser/browserAccessService.js';
 import { VoltMemoryService } from '../../../workbench/services/voltRuntime/browser/memory/voltMemoryService.js';
+import { isAgentProgress, openProgressEntries, PROGRESS_SET_METHOD, restoreOpenProgress, setOpenProgress } from '../../../workbench/services/voltRuntime/common/jobs/agentProgress.js';
 import { IVoltBrowserAccessService } from '../../../workbench/services/voltRuntime/common/browserAccess.js';
 import { IVoltMemoryService } from '../../../workbench/services/voltRuntime/common/memory/voltMemory.js';
 import { VoltTrajectoryService } from '../../../workbench/services/voltRuntime/browser/trajectoryService.js';
@@ -388,6 +389,23 @@ export async function main(argv: string[]): Promise<void> {
 	}));
 	holdersOf = sessionId => sessionHost.holders(sessionId);
 	const [history, orchestrator] = instantiationService.invokeFunction(accessor => [accessor.get(IAgentHistoryService), accessor.get(IAgentOrchestratorService)] as const);
+	// A chat's Progress list lives in the windows; the turns started here tell the agent about one left open.
+	// Saved here too: a turn this server resumes after a restart starts before any window reconnects.
+	const progressFile = join(args.userDataDir, 'volt-open-progress.json');
+	try {
+		restoreOpenProgress(JSON.parse(await fs.readFile(progressFile, 'utf8')));
+	} catch {
+		// None saved yet, or unreadable: the windows send theirs as they connect.
+	}
+	let progressWrite = Promise.resolve();
+	disposables.add(protocol.registerMethod(PROGRESS_SET_METHOD, (_ctx, chatId, progress) => {
+		if (typeof chatId === 'string') {
+			setOpenProgress(chatId, isAgentProgress(progress) ? progress : undefined);
+			const data = JSON.stringify(openProgressEntries());
+			progressWrite = progressWrite.then(() => fs.writeFile(progressFile, data)).catch(err => logService.warn('[volt agent server] could not save the open Progress lists', err));
+		}
+		return true;
+	}));
 	await history.whenReady;
 	await orchestrator.whenReady;
 	disposables.add(instantiationService.createInstance(AgentTurnHostContribution));

@@ -88,6 +88,8 @@ import { CONFIRM_DESTRUCTIVE_SETTING, destructiveReason } from '../common/audit/
 import { formatPrimerFiles, IPreflightPlan, IPrimerEntry, preflightPlan, PRIMER_SKIP_DIRS, primerCandidate, rankPrimerFiles, selectPrimerFiles } from '../common/harness/preflight.js';
 import { IWorkspaceSnapshot, WORKSPACE_SNAPSHOT_COMMAND_ID, workspaceContextKey, workspaceLeadText } from '../common/harness/workspaceContext.js';
 import { misroutedProjects, routeNote } from '../common/orchestration/agentFleet.js';
+import { taskModelGuide } from '../common/orchestration/modelRouting.js';
+import { providerFamily } from './providers/providerFamily.js';
 import { INativeLoopMessage } from '../common/harness/nativeLoop.js';
 import { nativeToModelMessages } from '../common/harness/providerMessages.js';
 import { PathLocks, runToolBatch } from '../common/harness/toolRuntime.js';
@@ -1014,6 +1016,12 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		idle.forEach(session => {
 			const age = now - (session.agentUsedAt ?? 0);
 			const provider = session.agentProviderId ? this.agentProviders.get(session.agentProviderId) : undefined;
+			if (session.agentHandle && this.runsBackgroundTasks(session.agentHandle)) {
+				// Its background commands live in its process: stopping it would kill them, and their end
+				// would never be reported (the chat would show them running for hours). Kept until they end.
+				next = Math.min(next, IDLE_AGENT_CHECK_MS);
+				return;
+			}
 			if (session.agentHandle && provider?.canResume?.(session.agentHandle)) {
 				// It comes back intact (the chat in use's on the first sign of a message): stop it after a short grace.
 				if (age >= IDLE_AGENT_GRACE_MS) {
@@ -2556,6 +2564,17 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		});
 	}
 
+	/** Whether the agent behind `handle` still runs a background command it started. */
+	private runsBackgroundTasks(handle: { readonly id: string; readonly providerSessionId?: string }): boolean {
+		const providerSessionId = handle.providerSessionId ?? handle.id;
+		for (const owner of this.backgroundTaskOwners.values()) {
+			if (owner.providerSessionId === providerSessionId) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	async stopAgentBackgroundTask(chatId: string, taskId: string): Promise<void> {
 		const owner = this.backgroundTaskOwners.get(`${chatId}\0${taskId}`);
 		await owner?.provider.stopBackgroundTask(owner.providerSessionId, taskId);
@@ -2582,6 +2601,23 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			this._onDidChangeAccess.fire();
 			await this.pushPolicyToAgent(sessionId);
 			return;
+		}
+		if (this.accessMode === next) {
+			return;
+		}
+		// The default is for new chats: a chat that already ran and never picked keeps the mode it ran
+		// with, so a pick in one tab (which becomes the default) never widens another tab's agent.
+		const pinned = { ...this.accessChats };
+		let pinnedAny = false;
+		for (const session of this.sessions.values()) {
+			if (!pinned[session.sessionId] && session.messages.some(message => message.role === 'assistant')) {
+				pinned[session.sessionId] = this.accessMode;
+				pinnedAny = true;
+			}
+		}
+		if (pinnedAny) {
+			this.accessChats = pinned;
+			this.storageService.store(VOLT_ACCESS_CHATS_STORAGE_KEY, JSON.stringify(this.accessChats), StorageScope.APPLICATION, StorageTarget.USER);
 		}
 		this.accessMode = next;
 		this.storageService.store(VOLT_ACCESS_MODE_STORAGE_KEY, this.accessMode, StorageScope.APPLICATION, StorageTarget.USER);
@@ -5153,6 +5189,13 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		return this.commandService.executeCommand<IWorkspaceSnapshot | undefined>(WORKSPACE_SNAPSHOT_COMMAND_ID, session.sessionId).catch(() => undefined);
 	}
 
+	/** Multitask: the models a subagent can run on, and how to choose among them (modelRouting.ts). */
+	private taskModelNames(session: ISessionState): Pick<IContextPackInput, 'taskModels' | 'taskModelGuide'> {
+		const items = this.listCatalog().filter(item => item.enabled);
+		const guide = taskModelGuide(items, items.find(item => item.ref === session.providerRef), { family: providerFamily });
+		return { taskModels: [...new Set(items.map(item => item.label))], ...(guide ? { taskModelGuide: guide } : {}) };
+	}
+
 	/** What `buildAcpLead` reads, and nothing else: the lead is built on every turn's critical path. */
 	private async contextPackInput(session: ISessionState, mode: VoltMode, intent: IIntent, withMemory: boolean, indexed: Promise<boolean>): Promise<IContextPackInput> {
 		const root = this.executionRoot(session);
@@ -5167,7 +5210,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			environment: this.environmentFacts(root),
 			...(intent.shape ? { shape: intent.shape } : {}),
 			...(session.pinnedRules?.length ? { pinnedRules: session.pinnedRules } : {}),
-			...(mode === 'multitask' ? { taskModels: [...new Set(this.listCatalog().filter(item => item.enabled).map(item => item.label))] } : {}),
+			...(mode === 'multitask' ? this.taskModelNames(session) : {}),
 			visuals: has('visuals') && this.hostTools.getMcpServers().length > 0 && this.hostTools.listTools().some(tool => tool.group === 'visuals'),
 			...(withMemory && await indexed ? { codeIndexed: true } : {}),
 			...(this.hostTools.getMcpServers().length > 0 && this.hostTools.listTools().some(tool => tool.name === 'code_nav') ? { ideTools: true, ...(!has('ide') || this.getSandboxSettings(session.sessionId).level !== 'off' ? { sandboxed: true } : {}) } : {}),

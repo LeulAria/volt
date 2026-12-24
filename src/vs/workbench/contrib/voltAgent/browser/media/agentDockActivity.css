@@ -129,8 +129,12 @@
 	cursor: default;
 }
 
-/* The mark sits on a line that runs from the first stage to the last, broken around each mark. */
+/*
+ * The mark sits on a line that runs from the first stage to the last, unbroken: it meets each mark at
+ * its edge. --volt-step-mark-r is the mark's radius (a stage's dot, the current dot, a finished check).
+ */
 .volt-agent-dock-step-mark {
+	--volt-step-mark-r: 3.5px;
 	position: relative;
 	display: flex;
 	align-items: center;
@@ -152,12 +156,20 @@
 
 .volt-agent-dock-step-mark::before {
 	top: 0;
-	height: 4px;
+	height: calc(13px - var(--volt-step-mark-r));
 }
 
 .volt-agent-dock-step-mark::after {
-	top: 22px;
+	top: calc(13px + var(--volt-step-mark-r));
 	bottom: 0;
+}
+
+.volt-agent-dock-step.current .volt-agent-dock-step-mark {
+	--volt-step-mark-r: 4px;
+}
+
+.volt-agent-dock-step.done .volt-agent-dock-step-mark {
+	--volt-step-mark-r: 8px;
 }
 
 .volt-agent-dock-step.first .volt-agent-dock-step-mark::before,
@@ -174,6 +186,7 @@
 
 .volt-agent-dock-step-mark > * {
 	position: absolute;
+	z-index: 1;
 	top: 13px;
 	left: 50%;
 	transform: translate(-50%, -50%);
@@ -211,6 +224,27 @@
 /* The stage the agent is on: a faint band across the row. */
 .volt-agent-dock-step.current {
 	background: color-mix(in srgb, var(--vscode-foreground) 4%, transparent);
+}
+
+/*
+ * Stopped: the chat's turn ended with the list unfinished. A plain grey dot, no band, a grey bar:
+ * nothing is being worked on until the agent picks it up again.
+ */
+.volt-agent-dock-step.current.stopped {
+	background: transparent;
+}
+
+.volt-agent-dock-step.current.stopped .volt-agent-dock-step-mark > i {
+	background: color-mix(in srgb, var(--vscode-foreground) 45%, transparent);
+	box-shadow: none;
+}
+
+.volt-agent-dock-step.current.stopped .volt-agent-dock-step-label {
+	color: color-mix(in srgb, var(--vscode-foreground) 82%, transparent);
+}
+
+.volt-agent-dock-progress-head.stopped + .volt-agent-dock-progress-bar > i {
+	background: color-mix(in srgb, var(--vscode-foreground) 40%, transparent);
 }
 
 /* While its agent works, the dot breathes: a ring that grows out of it and fades. */

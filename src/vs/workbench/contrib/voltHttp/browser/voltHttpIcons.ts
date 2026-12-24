@@ -65,13 +65,11 @@ export function createHttpCheckIcon(size = 14): SVGElement {
 	return strokeIcon([['path', { d: 'M4 12.5l5 5L20 6.5' }]], 24, 2, size);
 }
 
-/** A security scan: a shield with a radar sweep, wherever a scan is offered or listed. */
+/** A security scan: a shield, wherever a scan is offered or listed. */
+const SECURITY_ICON_PATH = 'M8.80049 20.85C5.12549 18.725 3.00049 15.975 3.00049 12.4V4.275L12.0005 1L21.0005 4.275V12.4C21.0005 15.975 18.8755 18.725 15.2005 20.85L12.0005 22.7L8.80049 20.85ZM14.7005 20.025C18.1255 18.05 20.0005 15.625 20.0005 12.4V4.95L12.0005 2.025L4.00049 4.95V12.4C4.00049 15.625 5.87549 18.05 9.30049 20.025L12.0005 21.575L14.7005 20.025Z';
+
 export function createHttpSecurityIcon(size = 16): SVGElement {
-	return strokeIcon([
-		['path', { d: 'M116.785 152a24.003 24.003 0 0 0-41.57 0m35.279-42.092a56 56 0 0 0-57.267 17.946' }],
-		['path', { d: 'm104 140 19.277-59.666a88 88 0 0 0-89.503 21.441' }],
-		['path', { d: 'M96 170S22 136 22 40c0 0 18-18 74-18s74 18 74 18c0 96-74 130-74 130' }],
-	], 192, 8, size);
+	return fillIcon(SECURITY_ICON_PATH, '0 0 24 24', size);
 }
 
 /** An automation: three steps joined one after the other, wherever an automation is offered or listed. */

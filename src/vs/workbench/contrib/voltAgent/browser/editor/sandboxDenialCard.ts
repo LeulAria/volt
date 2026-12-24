@@ -9,7 +9,7 @@ import { Button } from '../../../../../base/browser/ui/button/button.js';
 import { DisposableStore } from '../../../../../base/common/lifecycle.js';
 import { localize } from '../../../../../nls.js';
 import { chatSubject, IUserGestureToken } from '../../../../../platform/voltSandbox/common/principals.js';
-import { ISandboxDenial } from '../../../../../platform/voltSandbox/common/sandboxDenials.js';
+import { describeSystemService, ISandboxDenial } from '../../../../../platform/voltSandbox/common/sandboxDenials.js';
 import { bindGestureButton } from '../../../../services/voltTrust/browser/gestureTokens.js';
 import { IVoltTrustService } from '../../../../services/voltTrust/common/voltTrust.js';
 import { createVoltButton, VoltButtonKind } from '../chrome/voltButton.js';
@@ -167,7 +167,9 @@ function whyText(denial: ISandboxDenial, offered: boolean): string {
 				: localize('voltSandboxCard.whyNetworkPlain', "This chat's network only reaches the hosts it was allowed.");
 		case 'write': return localize('voltSandboxCard.whyWrite', "This chat's sandbox writes only in its project and the folders it was allowed.");
 		case 'read': return localize('voltSandboxCard.whyRead', "This chat's sandbox reads its project, the system's tools and its own state, and never your credentials.");
-		default: return localize('voltSandboxCard.whyLaunch', "This chat's sandbox does not let its agent start that program.");
+		default: return describeSystemService(denial.target)
+			? localize('voltSandboxCard.whyService', "This chat's sandbox keeps its agent away from macOS services that act outside the sandbox. Usually nothing breaks: the command carries on without it. If the step needs it, run it outside the sandbox.")
+			: localize('voltSandboxCard.whyLaunch', "This chat's sandbox does not let its agent start that program.");
 	}
 }
 

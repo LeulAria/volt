@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { $, addDisposableListener, append, Dimension } from '../../../../../base/browser/dom.js';
+import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { CancellationToken } from '../../../../../base/common/cancellation.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { Emitter } from '../../../../../base/common/event.js';
@@ -254,6 +255,9 @@ export class DeviceFloat extends Disposable {
 	private shownInput: DevicePreviewEditorInput | undefined;
 	/** Closed with its X: it stays away until the panel opens again. */
 	private dismissed = false;
+	/** Folded to a chip with its minus: stays so until expanded, or the panel opens. */
+	private minimized = false;
+	private pillLabel: HTMLElement | undefined;
 	private scheduled = false;
 
 	constructor(
@@ -286,6 +290,7 @@ export class DeviceFloat extends Disposable {
 		const tabs = session ? agentSessionToolTabs(session) : undefined;
 		if (!tabs || tabs.open) {
 			this.dismissed = false;
+			this.setMinimized(false);
 		}
 		let input: DevicePreviewEditorInput | undefined;
 		let preview: DevicePreview | undefined;
@@ -315,6 +320,18 @@ export class DeviceFloat extends Disposable {
 			preview.setFloat(body);
 		}
 		this.element!.setAttribute('aria-label', input.getName());
+		if (this.pillLabel) {
+			this.pillLabel.textContent = input.getName();
+		}
+	}
+
+	/** Minimized: a small chip in the corner (the device keeps running); a click brings the screen back. */
+	private setMinimized(minimized: boolean): void {
+		if (this.minimized === minimized) {
+			return;
+		}
+		this.minimized = minimized;
+		this.element?.classList.toggle('minimized', minimized);
 	}
 
 	private ensure(): HTMLElement {
@@ -325,12 +342,24 @@ export class DeviceFloat extends Disposable {
 		const element = append(this.layoutService.mainContainer, $('.volt-device-float'));
 		element.tabIndex = 0;
 		element.setAttribute('role', 'application');
+		element.classList.toggle('minimized', this.minimized);
 		const body = append(element, $('.volt-device-float-body'));
+		// Shown while minimized: the device's name; a click brings its screen back.
+		const pill = append(element, $('button.volt-device-float-pill')) as HTMLButtonElement;
+		pill.type = 'button';
+		pill.appendChild(renderIcon(Codicon.deviceMobile));
+		this.pillLabel = append(pill, $('span.volt-device-float-pill-label'));
+		const restoreLabel = localize('voltDevices.floatRestore', "Show Mini Device");
+		pill.setAttribute('aria-label', restoreLabel);
+		pill.addEventListener('click', event => {
+			event.stopPropagation();
+			this.setMinimized(false);
+		});
 		const actions = append(element, $('.volt-device-float-actions'));
-		const action = (icon: 'expand' | 'close', label: string, run: () => void) => {
+		const action = (icon: 'expand' | 'close' | 'minimize', label: string, run: () => void) => {
 			const button = append(actions, $('button.volt-device-float-action')) as HTMLButtonElement;
 			button.type = 'button';
-			button.appendChild(deviceIcon(doc, icon));
+			button.appendChild(icon === 'minimize' ? renderIcon(Codicon.chromeMinimize) : deviceIcon(doc, icon));
 			button.setAttribute('aria-label', label);
 			setAgentTooltip(button, label, undefined, undefined, 'above');
 			button.addEventListener('click', event => {
@@ -338,6 +367,7 @@ export class DeviceFloat extends Disposable {
 				run();
 			});
 		};
+		action('minimize', localize('voltDevices.floatMinimize', "Minimize Mini Device"), () => this.setMinimized(true));
 		action('expand', localize('voltDevices.floatExpand', "Show in Right Panel"), () => {
 			const input = this.shownInput;
 			if (input) {
@@ -362,5 +392,6 @@ export class DeviceFloat extends Disposable {
 		this.element?.remove();
 		this.element = undefined;
 		this.body = undefined;
+		this.pillLabel = undefined;
 	}
 }

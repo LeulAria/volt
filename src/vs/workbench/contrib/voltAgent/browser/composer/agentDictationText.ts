@@ -5,7 +5,7 @@
 
 import { ICodeEditor } from '../../../../../editor/browser/editorBrowser.js';
 import { IRange } from '../../../../../editor/common/core/range.js';
-import { IEditorDecorationsCollection } from '../../../../../editor/common/editorCommon.js';
+import { IEditorDecorationsCollection, ScrollType } from '../../../../../editor/common/editorCommon.js';
 import { TrackedRangeStickiness } from '../../../../../editor/common/model.js';
 
 /**
@@ -59,6 +59,9 @@ export class AgentDictationText {
 		}]);
 		if (follow) {
 			editor.setPosition(end);
+			// The edit above already grew the composer (its content size event lays it out), so past the
+			// height cap this scrolls to the new words; setPosition alone never scrolls.
+			editor.revealPosition(end, ScrollType.Immediate);
 		}
 		this.shown = text;
 	}

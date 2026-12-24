@@ -23,6 +23,7 @@ import { ILifecycleService, LifecyclePhase } from '../../../services/lifecycle/c
 import { IAgentHistoryService, IAgentSessionMeta } from '../../../services/voltRuntime/common/history/agentHistory.js';
 import { IVoltProjectRecord, IVoltSessionContextService, sessionBelongsToProject } from '../../../services/voltRuntime/common/sessionContext.js';
 import { IVoltWindowScopeService } from '../../../services/voltWindowScope/common/voltWindowScope.js';
+import { VoltChatWindowOwnership } from '../../../services/voltWindowScope/common/voltChatWindowOwnership.js';
 import { AgentEditorInput, OPEN_AGENT_COMMAND_ID, OPEN_AGENT_IN_NEW_WINDOW_COMMAND_ID, OPEN_PROJECT_IN_NEW_WINDOW_COMMAND_ID } from '../browser/editor/agentEditorInput.js';
 import { IEditorService } from '../../../services/editor/common/editorService.js';
 import { IStorageService } from '../../../../platform/storage/common/storage.js';
@@ -155,21 +156,27 @@ async function openNewWindowWith(accessor: ServicesAccessor, start: IVoltWindowS
 /**
  * A chat is open in one window only. Chats another window took (Open in New Window, or opened
  * there) close here; a chat another window owns that is opened here goes to that window instead.
+ * A chat already showing here is never sent away when it is activated again (a click in it, an
+ * approval answered), and a chat started here is this window's once it is saved.
  */
 class AgentWindowOwnershipContribution extends Disposable implements IWorkbenchContribution {
 
 	static readonly ID = 'workbench.contrib.voltAgentWindowOwnership';
 
+	private readonly ownership: VoltChatWindowOwnership;
+
 	constructor(
 		@IVoltWindowScopeService private readonly windowScope: IVoltWindowScopeService,
 		@IEditorGroupsService private readonly editorGroupsService: IEditorGroupsService,
 		@IEditorService editorService: IEditorService,
-		@IAgentHistoryService private readonly history: IAgentHistoryService,
+		@IAgentHistoryService history: IAgentHistoryService,
 		@ICommandService commandService: ICommandService,
 		@ILogService private readonly logService: ILogService,
 	) {
 		super();
+		this.ownership = new VoltChatWindowOwnership(windowScope, sessionId => !!history.get(sessionId));
 		this._register(windowScope.onDidChange(() => this.closeHeldElsewhere()));
+		this._register(history.onDidChange(() => this.ownership.claimStarted()));
 		this._register(editorService.onDidActiveEditorChange(() => {
 			const active = editorService.activeEditor;
 			if (active instanceof AgentEditorInput) {
@@ -195,8 +202,8 @@ class AgentWindowOwnershipContribution extends Disposable implements IWorkbenchC
 	/** An existing chat this window does not list was opened here: it goes to the window that owns it. */
 	private async sendAway(editor: AgentEditorInput): Promise<void> {
 		const sessionId = editor.sessionId;
-		if (this.windowScope.showsSession(sessionId) || !this.history.get(sessionId)) {
-			return; // ours, or a new chat not saved yet (claimed when it is)
+		if (!this.ownership.shouldSendAway(editor, sessionId)) {
+			return; // ours, already showing here, or a new chat not saved yet (claimed when it is)
 		}
 		if (!await this.windowScope.revealElsewhere(sessionId)) {
 			return;

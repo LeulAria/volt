@@ -28,8 +28,8 @@ const LEVEL_SLICE_FRAMES = 512;
  * transcript is already on screen; past it the message goes with that partial.
  */
 const SEND_FLUSH_MS = 4_000;
-/** Blocks kept from before the voice starts (about a quarter second), so soft first syllables go through. */
-const PREROLL_BLOCKS = 2;
+/** Blocks kept from before the voice starts (about half a second), so soft first syllables go through. */
+const PREROLL_BLOCKS = 4;
 
 interface IDictationAudio {
 	readonly stream: MediaStream;
@@ -252,7 +252,7 @@ export class AgentVoiceDictation extends Disposable {
 			if (generation !== this.generation) {
 				return;
 			}
-			const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+			const stream = await openMicrophone();
 			if (generation !== this.generation) {
 				stream.getTracks().forEach(track => track.stop());
 				return;
@@ -278,9 +278,35 @@ export class AgentVoiceDictation extends Disposable {
 		processor.connect(mute);
 		mute.connect(context.destination);
 		session.audio = { stream, context, source, processor, mute };
+		for (const track of stream.getTracks()) {
+			// Only the system ends a track this way (closeAudio's own stop does not fire it).
+			track.onended = () => void this.reopenAudio(session, stream);
+		}
 		this.setState('listening');
 		if (this.pendingStop) {
 			this.stop();
+		}
+	}
+
+	/** The microphone went away mid-dictation (headphones off, another input chosen): go on with the one there is now. */
+	private async reopenAudio(session: IDictationSession, ended: MediaStream): Promise<void> {
+		if (session.audio?.stream !== ended) {
+			return;
+		}
+		this.closeAudio(session);
+		const listening = () => this.session === session && this._state === 'listening';
+		try {
+			const stream = await openMicrophone();
+			if (listening()) {
+				this.openAudio(session, stream);
+			} else {
+				stream.getTracks().forEach(track => track.stop());
+			}
+		} catch (err) {
+			if (listening()) {
+				this.logService.warn('[voice] the microphone went away', err);
+				this.fail(session.id, describeError(err));
+			}
 		}
 	}
 
@@ -394,12 +420,18 @@ export class AgentVoiceDictation extends Disposable {
 		if (!session || session.id !== sessionId) {
 			return;
 		}
-		if (session.sending && this._partial.trim()) {
-			// A send keeps the words already on screen: they go out instead of being taken back.
-			this.logService.warn('[voice] the final transcript failed: sending the partial', message);
+		const heard = this._partial.trim();
+		if (heard) {
+			// The words already on screen stay (and go out with a send waiting on them) instead of being taken back.
+			this.logService.warn('[voice] the final transcript failed: keeping the partial', message);
+			const sending = !!session.sending;
 			void this.speech.cancel(sessionId).catch(err => this.logService.trace('[voice] cancel failed', err));
 			this.clearTranscribeTimer();
-			this.settle(session, this._partial.trim());
+			this.closeAudio(session);
+			this.settle(session, heard);
+			if (!sending) {
+				this._onDidFail.fire(message);
+			}
 			return;
 		}
 		this.generation++;
@@ -457,6 +489,10 @@ export class AgentVoiceDictation extends Disposable {
 		this._message = message;
 		this._onDidChange.fire();
 	}
+}
+
+function openMicrophone(): Promise<MediaStream> {
+	return navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
 }
 
 function describeError(err: unknown): string {

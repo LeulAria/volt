@@ -24,7 +24,7 @@ import { compactionEventsFromAcpUpdate } from '../../common/acpCompaction.js';
 import { IAcpNotice, noticesFromAcpPayload, noticesFromAcpUpdate } from '../../common/acpNotices.js';
 import { acpModeForVoltMode, collectAcpToolDiffs, collectAcpToolInput, collectAcpToolLocations, IAcpSessionMode } from '../../common/acpToolInput.js';
 import { IVoltEvent } from '../../common/events.js';
-import { parseTokenUsage } from '../../common/tokenUsage.js';
+import { parseTokenUsage, withoutPlaceholderWindow } from '../../common/tokenUsage.js';
 import { VoltMode } from '../../common/modes.js';
 import { IProviderProfile } from '../../common/profiles.js';
 import { IAgentMessage, IAgentProvider, IAgentSandboxStart, IAgentSessionHandle, IAgentStartRequest, IDetectResult, IModelImage, IModelInfo, subagentProfile } from '../../common/providers.js';
@@ -90,6 +90,8 @@ interface IAcpSession {
 	pendingPlan?: Extract<IVoltEvent, { type: 'plan' }>;
 	/** Volt's lead sent with the last prompt: an agent title cut from it is not the chat's title. */
 	lastLead?: string;
+	/** Claude's adapter has reported the model's real context window (see `withoutPlaceholderWindow`). */
+	windowKnown?: boolean;
 	/** Sandbox warnings and denials from before a turn ran (a spawn's `partial` warning): the next turn shows them. */
 	pendingSandbox?: IVoltSandboxEvent[];
 	/** The config overlay merge of the last turn (`syncSandboxStateAfterTurn`); the next prompt waits for it. */
@@ -831,6 +833,7 @@ export class AcpAgentProvider implements IAgentProvider {
 	}
 
 	private async stopSession(live: IAcpSession): Promise<void> {
+		this.endBackgroundTasks(live, 'Ended when its agent stopped');
 		live.client.dispose();
 		this.forgetProcess(live.processId);
 		await this.stdio.kill(live.processId).catch(() => undefined);
@@ -1016,6 +1019,7 @@ export class AcpAgentProvider implements IAgentProvider {
 		client.whenDead(() => {
 			for (const [id, session] of this.sessions) {
 				if (session.client === client) {
+					this.endBackgroundTasks(session, 'Ended when its agent exited');
 					if (session.resumable === true && !session.textOnly) {
 						this.diedResumable.add(id);
 						if (this.diedResumable.size > MAX_DIED_RESUMABLE) {
@@ -1493,6 +1497,8 @@ export class AcpAgentProvider implements IAgentProvider {
 			}
 			if (typeof value === 'string' && isModel) {
 				session.currentModel = value;
+				// The adapter seeds the new model's window with its placeholder again.
+				session.windowKnown = false;
 			}
 			return true;
 		} catch (err) {
@@ -1722,7 +1728,12 @@ export class AcpAgentProvider implements IAgentProvider {
 		if (this.routeSubagentUpdate(live, turn, params)) {
 			return;
 		}
-		for (const event of this.mapUpdate(params)) {
+		for (let event of this.mapUpdate(params)) {
+			if (event.type === 'usage' && this.id === 'claude-code') {
+				const checked = withoutPlaceholderWindow(event, !!live.windowKnown);
+				live.windowKnown = checked.known;
+				event = checked.event;
+			}
 			if (event.type === 'notice') {
 				this.pushNotice(live, turn, event);
 				if (isLostAgentProcess(event)) {
@@ -1777,6 +1788,22 @@ export class AcpAgentProvider implements IAgentProvider {
 
 	getBackgroundTasks(session: IAgentSessionHandle): readonly IAcpBackgroundTask[] {
 		return [...this.sessions.get(session.id)?.backgroundTasks?.values() ?? []];
+	}
+
+	/**
+	 * The agent process is going away, and its background commands with it (Claude kills its
+	 * background shells on exit): it will never report their end, so Volt does. Without this a chat
+	 * shows a command "running in the background" for hours after it is gone.
+	 */
+	private endBackgroundTasks(live: IAcpSession, summary: string): void {
+		for (const task of live.backgroundTasks?.values() ?? []) {
+			if (task.state !== 'running') {
+				continue;
+			}
+			const ended: IAcpBackgroundTask = { ...task, state: 'stopped', summary: task.summary ?? summary };
+			live.backgroundTasks!.set(task.taskId, ended);
+			this._onDidChangeBackgroundTasks.fire(ended);
+		}
 	}
 
 	/** Folds one `async_task_*` update into the session's task and announces the result. */

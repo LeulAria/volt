@@ -48,6 +48,7 @@ suite('Agent home filter model', () => {
 		assert.strictEqual(state.chatOrder, 'updated');
 		assert.strictEqual(state.groupOrder, 'manual');
 		assert.deepStrictEqual([...state.show], ['status', 'updated', 'environment', 'pr', 'branch', 'model', 'summary']);
+		assert.ok(!state.show.has('details'), 'Show Details starts off: rows are one line until the user asks for more');
 		assert.deepStrictEqual([...state.status].sort(), ['done', 'draft', 'needsAttention', 'working'].sort());
 		assert.ok(state.pr.has('none'));
 		assert.ok(state.environment.has('cloud') && state.environment.has('local'));
@@ -141,6 +142,15 @@ suite('Agent home filter model', () => {
 		const off = reviveAgentHomeViewState(serializeAgentHomeViewState({ ...defaultAgentHomeViewState(), show: new Set(['status' as const]) }));
 		assert.deepStrictEqual([...off.show], ['status'], 'turning the second line off sticks');
 		assert.ok(reviveAgentHomeViewState({ show: ['model', 'bogus'] }).show.has('model'));
+	});
+
+	test('Show Details is off unless the user turns it on; on, it stays on', () => {
+		const before = reviveAgentHomeViewState({ ...serializeAgentHomeViewState(defaultAgentHomeViewState()), show: ['status', 'branch', 'summary'], showRevision: 4 });
+		assert.ok(!before.show.has('details'));
+		const dayOne = reviveAgentHomeViewState({ ...serializeAgentHomeViewState(defaultAgentHomeViewState()), show: ['status', 'branch', 'details'], showRevision: 5 });
+		assert.deepStrictEqual([...dayOne.show], ['status', 'branch'], 'the day it started on, it is turned off once');
+		const on = reviveAgentHomeViewState(serializeAgentHomeViewState({ ...defaultAgentHomeViewState(), show: new Set(['status' as const, 'details' as const]) }));
+		assert.deepStrictEqual([...on.show], ['status', 'details']);
 	});
 
 	test('a stored view from before the summary gets it once', () => {

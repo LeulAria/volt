@@ -71,7 +71,8 @@ import { renderProjectsSection, renderStorageSection } from '../../voltSetup/bro
 import { clampWorktreeMaxCount, clampWorktreeMaxSizeGB, WORKTREE_MAX_COUNT_SETTING, WORKTREE_MAX_SIZE_GB_SETTING } from '../../voltSetup/common/worktreeLimits.js';
 import { setAgentTooltip } from '../../voltAgent/browser/chrome/agentTooltip.js';
 import { AppearancePage, ISettingsPageKit } from './appearancePage.js';
-import { GitPage } from './gitPage.js';
+import { GitPage, IGitPageKit } from './gitPage.js';
+import { IntegrationsPage } from './integrationsPage.js';
 import { CustomizeVoltPage } from './customizeVoltPage.js';
 import { CanvasScratchPage } from './canvasScratchPage.js';
 import { ProvidersPage } from './providersPage.js';
@@ -106,7 +107,7 @@ import { SettingsThemeList } from './settingsThemeList.js';
 type TabToggle = 'enabled' | 'partialAccepts' | 'inComments' | 'whitespaceOnly' | 'autoImport' | 'autoImportPython';
 
 /** Volt's own pages, then every registered setting by category (`cat:`), Extensions included. */
-type SettingsSection = 'general' | 'appearance' | 'customizeVolt' | 'usage' | 'providers' | 'modes' | 'composer' | 'tab' | 'voice' | 'codeIntelligence' | 'canvas' | 'beta' | 'security' | 'access' | 'connected' | 'devices' | 'orchestration' | 'projects' | 'git' | 'worktrees' | 'storage' | 'customize' | 'automations' | 'pluginLayout' | CatalogSection | PluginSection;
+type SettingsSection = 'general' | 'appearance' | 'customizeVolt' | 'usage' | 'providers' | 'modes' | 'composer' | 'tab' | 'voice' | 'codeIntelligence' | 'canvas' | 'beta' | 'security' | 'access' | 'connected' | 'devices' | 'orchestration' | 'projects' | 'git' | 'integrations' | 'worktrees' | 'storage' | 'customize' | 'automations' | 'pluginLayout' | CatalogSection | PluginSection;
 type CatalogSection = `cat:${string}`;
 /** A plugin's page (`voltSettingsPages`, or its settings when it has none): `plugin:<extension id>/<page id>`. */
 type PluginSection = `plugin:${string}`;
@@ -155,6 +156,7 @@ const SECTIONS: { id: SettingsSection; label: string; icon: ThemeIcon; group: nu
 	{ id: 'orchestration', label: localize('voltSettings.orchestration', "Orchestration"), icon: Codicon.organization, group: 2 },
 	{ id: 'projects', label: localize('voltSettings.projects', "Projects"), icon: Codicon.repo, group: 2 },
 	{ id: 'git', label: localize('voltSettings.git', "Git & PRs"), icon: Codicon.gitPullRequest, group: 2 },
+	{ id: 'integrations', label: localize('voltSettings.integrations', "Integrations"), icon: Codicon.plug, group: 2 },
 	{ id: 'worktrees', label: localize('voltSettings.worktrees', "Worktrees"), icon: Codicon.repoForked, group: 2 },
 	{ id: 'storage', label: localize('voltSettings.storage', "Storage"), icon: Codicon.database, group: 2 },
 ];
@@ -184,7 +186,8 @@ const SECTION_ALIASES: Record<string, SettingsSection> = {
 	acp: 'providers',
 	theme: 'appearance',
 	pullRequests: 'git',
-	integrations: 'git',
+	trackers: 'integrations',
+	tickets: 'integrations',
 	scratch: 'canvas',
 	canvasScratch: 'canvas',
 };
@@ -278,6 +281,10 @@ export class VoltSettingsEditor extends EditorPane {
 	private sidebarSash!: Sash;
 	/** The nav's width when there is no agent sidebar to follow (IDE layout). */
 	private ownSidebarWidth: number | undefined;
+	/** Settings is on screen over the agent layout. */
+	private settingsShownInAgent = false;
+	/** Settings showed the hidden left sidebar, so closing Settings hides it again. */
+	private revealedAgentSidebar = false;
 	private readonly renderStore = this._register(new DisposableStore());
 	private readonly scrollSync = this._register(new MutableDisposable());
 	/** A phone's Back while a page is open over the list (setPhoneDetail). */
@@ -573,6 +580,7 @@ export class VoltSettingsEditor extends EditorPane {
 		if (this.container.parentElement !== parent) {
 			parent.appendChild(this.container);
 		}
+		this.syncAgentSidebar(overlay && getLayoutMode(this.layoutService) === 'agent' && !isVoltCompact());
 		this.syncSettingsOpen();
 		this.usage.value?.setVisible(visible && this.section === 'usage');
 		if (!visible) {
@@ -588,6 +596,31 @@ export class VoltSettingsEditor extends EditorPane {
 			this.showAutomations();
 		}
 		this.scheduleScrollSync();
+	}
+
+	/**
+	 * Settings in the agent layout sits beside the left sidebar (its icons and the nav share its
+	 * width). Hidden when Settings opens, the sidebar shows for it; closing Settings hides it again
+	 * (already hidden by the user meanwhile, it stays so).
+	 */
+	private syncAgentSidebar(shown: boolean): void {
+		if (shown === this.settingsShownInAgent) {
+			return;
+		}
+		this.settingsShownInAgent = shown;
+		if (shown) {
+			if (!this.layoutService.isVisible(Parts.AUXILIARYBAR_PART)) {
+				this.revealedAgentSidebar = true;
+				this.layoutService.setPartHidden(false, Parts.AUXILIARYBAR_PART);
+			}
+			return;
+		}
+		if (this.revealedAgentSidebar) {
+			this.revealedAgentSidebar = false;
+			if (getLayoutMode(this.layoutService) === 'agent' && this.layoutService.isVisible(Parts.AUXILIARYBAR_PART)) {
+				this.layoutService.setPartHidden(true, Parts.AUXILIARYBAR_PART);
+			}
+		}
 	}
 
 	/**
@@ -990,6 +1023,9 @@ export class VoltSettingsEditor extends EditorPane {
 				break;
 			case 'git':
 				this.renderGit();
+				break;
+			case 'integrations':
+				this.instantiationService.createInstance(IntegrationsPage, this.gitPageKit('integrations')).render();
 				break;
 			case 'worktrees':
 				this.renderWorktrees();
@@ -1770,7 +1806,12 @@ export class VoltSettingsEditor extends EditorPane {
 
 	/** Pull request links and reviews, attribution, branch names and code hosts (gitPage.ts). */
 	private renderGit(): void {
-		this.instantiationService.createInstance(GitPage, {
+		this.instantiationService.createInstance(GitPage, this.gitPageKit('git')).render();
+	}
+
+	/** The blocks the Git and Integrations pages are drawn with. */
+	private gitPageKit(section: SettingsSection): IGitPageKit {
+		return {
 			store: this.renderStore,
 			pageHead: (title, lead) => void this.pageHead(title, lead),
 			sectionLabel: label => this.sectionLabel(label),
@@ -1793,8 +1834,8 @@ export class VoltSettingsEditor extends EditorPane {
 				this.renderStore.add(addDisposableListener(box.inputElement, 'change', () => onCommit(box.value)));
 			},
 			rerender: () => this.renderContent(),
-			isCurrent: () => this.section === 'git',
-		}).render();
+			isCurrent: () => this.section === section,
+		};
 	}
 
 	/** An (i) after a row's title with more about it on hover. */

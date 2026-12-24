@@ -448,7 +448,11 @@ export class AgentVideoEditService extends Disposable implements IAgentVideoEdit
 		try {
 			const chatId = call?.sessionId ? this.runtime.chatFor(call.sessionId) : undefined;
 			// Beside the chat whose agent asked, never over it.
-			const pane = await openMediaTab(this.editorService, this.instantiationService.createInstance(VideoEditorInput, uri), VIDEO_EDITOR_ID, chatId, { preserveFocus: true });
+			const pane = await openMediaTab(this.editorService, this.instantiationService.createInstance(VideoEditorInput, uri, 'edit'), VIDEO_EDITOR_ID, chatId, { preserveFocus: true });
+			// A tab already open as a player shows the timeline the agent's edit lands on.
+			if (pane?.input instanceof VideoEditorInput) {
+				pane.input.mode = 'edit';
+			}
 			return !!pane;
 		} catch (err) {
 			this.logService.warn('[volt video] could not open the video tab', err);

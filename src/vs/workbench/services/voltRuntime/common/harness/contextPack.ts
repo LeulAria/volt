@@ -53,6 +53,8 @@ export interface IContextPackInput {
 	readonly shape?: IRequestShape;
 	/** Multitask: names of the connected models a subagent can run on (`delegate_task`'s `model`). */
 	readonly taskModels?: readonly string[];
+	/** Multitask: which of those models suit which part (`taskModelGuide`). */
+	readonly taskModelGuide?: string;
 	/** The agent gets Volt's visual tools (render_chart, render_html) through the volt MCP server. */
 	readonly visuals?: boolean;
 	/** A large project with a ready code index, and instant_grep on the volt MCP server. */
@@ -327,7 +329,7 @@ export function buildAcpLead(input: IContextPackInput, heard?: Set<string>): str
 	if (input.mode === 'multitask' && input.taskModels?.length) {
 		// Haiku found list_models behind Claude Code's tool search, ran it as a shell command, and
 		// then told the user only Claude models were available.
-		parts.push(`[Volt] Models a subagent can run on (pass one as delegate_task's \`model\`; any of them, not only your own family): ${input.taskModels.join(', ')}.`);
+		parts.push(`[Volt] Models a subagent can run on (pass one as delegate_task's \`model\`; any of them, not only your own family): ${input.taskModels.join(', ')}.${input.taskModelGuide ? ` ${input.taskModelGuide}` : ''}`);
 	}
 	// Benchmarks caught agents running `rg` over the home folder and reading other tools'
 	// transcripts to chase a missing script. Keep them in the project unless asked.

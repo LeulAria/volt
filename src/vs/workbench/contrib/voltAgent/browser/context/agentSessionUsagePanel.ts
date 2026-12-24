@@ -10,7 +10,7 @@ import { Disposable, DisposableStore } from '../../../../../base/common/lifecycl
 import { localize } from '../../../../../nls.js';
 import { formatCost } from '../usage/agentUsageFormat.js';
 import { formatContextTokens } from './agentContextUsage.js';
-import type { ChatBudgetState } from '../../../../services/voltRuntime/common/audit/chatBudget.js';
+import { CHAT_BUDGET_NEAR } from '../../../../services/voltRuntime/common/audit/chatBudget.js';
 import { ISessionAgentRow, ISessionAgentUsage, ISessionToolRow, ISessionUsageSummary, ISessionUsageTurn, SESSION_SPEND_KINDS, SessionSpend, SessionSpendKind } from './agentSessionUsage.js';
 
 type SessionMetric = 'tokens' | 'cost';
@@ -43,7 +43,20 @@ export interface ISessionUsageExtras {
 	readonly agents?: ISessionAgentUsage;
 	readonly tools?: readonly ISessionToolRow[];
 	/** The chat's budget (`volt.agent.chatBudgetUsd`), when one is set. */
-	readonly budget?: { readonly budgetUsd: number; readonly spentUsd: number | undefined; readonly state: ChatBudgetState };
+	readonly budget?: { readonly budgetUsd: number; readonly spentUsd: number | undefined };
+	/** What this request's subagents spent of theirs (`volt.agent.multitask.budgetUsd`), when one is set. */
+	readonly subagentBudget?: ISubagentBudget;
+}
+
+export interface ISubagentBudget {
+	readonly budgetUsd: number;
+	readonly spentUsd: number;
+}
+
+interface IBudgetRow {
+	readonly element: HTMLElement;
+	readonly label: HTMLElement;
+	readonly fill: HTMLElement;
 }
 
 /** Tools past this many are summed into one last row. */
@@ -82,9 +95,8 @@ export class AgentSessionUsagePanel extends Disposable {
 	private readonly breakdown: HTMLElement;
 	private readonly modelsSection: HTMLElement;
 	private readonly models: HTMLElement;
-	private readonly budget: HTMLElement;
-	private readonly budgetLabel: HTMLElement;
-	private readonly budgetFill: HTMLElement;
+	private readonly budget: IBudgetRow;
+	private readonly subagentBudget: IBudgetRow;
 	private readonly agentsSection: HTMLElement;
 	private readonly agents: HTMLElement;
 	private readonly agentsNote: HTMLElement;
@@ -128,10 +140,8 @@ export class AgentSessionUsagePanel extends Disposable {
 		this.heroSide = append(sideStat, $('span.value'));
 		this.heroSideNote = append(sideStat, $('span.note'));
 
-		this.budget = append(panel, $('.volt-session-usage-budget'));
-		this.budget.hidden = true;
-		this.budgetLabel = append(this.budget, $('span.label'));
-		this.budgetFill = append(append(this.budget, $('.track')), $('.fill'));
+		this.budget = this.createBudgetRow(panel);
+		this.subagentBudget = this.createBudgetRow(panel);
 
 		const toolbar = append(panel, $('.volt-session-usage-toolbar'));
 		append(toolbar, $('span.caption')).textContent = localize('voltAgent.sessionUsage.perTurn', "Per turn");
@@ -413,20 +423,38 @@ export class AgentSessionUsagePanel extends Disposable {
 		}
 	}
 
-	/** "$3.20 of $5.00 budget" over a thin bar: warning colour from 80%, error colour past the budget. */
+	private createBudgetRow(panel: HTMLElement): IBudgetRow {
+		const element = append(panel, $('.volt-session-usage-budget'));
+		element.hidden = true;
+		const label = append(element, $('span.label'));
+		return { element, label, fill: append(append(element, $('.track')), $('.fill')) };
+	}
+
+	/** "$3.20 of $5.00 budget" over a thin bar: warning colour from 80%, error colour past the budget. The subagents' budget, when set, gets the same line. */
 	private renderBudget(): void {
-		const budget = this.extras.budget;
-		this.budget.hidden = !budget;
-		if (!budget) {
+		const { budget, subagentBudget } = this.extras;
+		const spent = budget?.spentUsd;
+		this.paintBudget(this.budget, budget && {
+			label: spent === undefined
+				? localize('voltAgent.sessionUsage.budgetUnknown', "{0} budget \u00b7 no price known yet", formatCost(budget.budgetUsd))
+				: localize('voltAgent.sessionUsage.budgetOf', "{0} of {1} budget", formatCost(spent), formatCost(budget.budgetUsd)),
+			share: (spent ?? 0) / budget.budgetUsd,
+		});
+		this.paintBudget(this.subagentBudget, subagentBudget && {
+			label: localize('voltAgent.sessionUsage.subagentBudgetOf', "Subagents, this request: {0} of {1} budget", formatCost(subagentBudget.spentUsd), formatCost(subagentBudget.budgetUsd)),
+			share: subagentBudget.spentUsd / subagentBudget.budgetUsd,
+		});
+	}
+
+	private paintBudget(row: IBudgetRow, value: { readonly label: string; readonly share: number } | undefined): void {
+		row.element.hidden = !value;
+		if (!value) {
 			return;
 		}
-		const spent = budget.spentUsd;
-		this.budgetLabel.textContent = spent === undefined
-			? localize('voltAgent.sessionUsage.budgetUnknown', "{0} budget \u00b7 no price known yet", formatCost(budget.budgetUsd))
-			: localize('voltAgent.sessionUsage.budgetOf', "{0} of {1} budget", formatCost(spent), formatCost(budget.budgetUsd));
-		this.budget.classList.toggle('near', budget.state === 'near');
-		this.budget.classList.toggle('over', budget.state === 'over');
-		this.budgetFill.style.width = `${Math.min(100, Math.max(0, ((spent ?? 0) / budget.budgetUsd) * 100))}%`;
+		row.label.textContent = value.label;
+		row.element.classList.toggle('near', value.share >= CHAT_BUDGET_NEAR && value.share < 1);
+		row.element.classList.toggle('over', value.share >= 1);
+		row.fill.style.width = `${Math.min(100, Math.max(0, value.share * 100))}%`;
 	}
 
 	private renderAgents(): void {

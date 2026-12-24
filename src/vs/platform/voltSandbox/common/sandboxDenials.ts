@@ -203,6 +203,47 @@ export function folderToAllow(target: string, isDirectory: boolean): string {
 	return slash > 0 ? target.slice(0, slash) : '/';
 }
 
+/** What a blocked macOS system service (a Mach service name) lets a program do, in plain words. */
+export interface ISystemServiceDescription {
+	/** "Clipboard access": the card's title line. */
+	readonly title: string;
+	/** "read or change your clipboard": finishes "The agent tried to …". */
+	readonly action: string;
+}
+
+const SYSTEM_SERVICES: readonly { readonly name: RegExp; readonly description: ISystemServiceDescription }[] = [
+	{ name: /^com\.apple\.(?:pasteboard|pboard)\b/i, description: { title: 'Clipboard access', action: 'read or change your clipboard' } },
+	{ name: /^com\.apple\.windowserver\b/i, description: { title: 'Control of the screen and other apps', action: 'reach the window server, which draws windows and can send keystrokes and clicks to other apps' } },
+	{ name: /^com\.apple\.coreservices\.appleevents\b/i, description: { title: 'Control of other apps', action: 'send commands to other apps (AppleScript)' } },
+	{ name: /^com\.apple\.(?:coreservices\.launchservicesd|lsd\.open|CoreServices\.coreservicesd)\b/i, description: { title: 'Opening apps, files and links', action: 'open an app, a file or a link outside the sandbox' } },
+	{ name: /^com\.apple\.lsd\.modifydb\b/i, description: { title: 'Changing default apps', action: 'register an app or change which app opens a kind of file or link' } },
+	{ name: /^com\.apple\.coreservices\.sharedfilelistd\b|^com\.apple\.xpc\.(?:smd|loginitemregisterd)\b|^com\.apple\.backgroundtaskmanagement/i, description: { title: 'Adding login items', action: 'add something that runs every time you log in' } },
+	{ name: /^com\.apple\.cfprefsd\b/i, description: { title: 'Changing app settings', action: 'change the settings of other apps' } },
+	{ name: /^com\.apple\.(?:siri\.VoiceShortcuts|shortcuts|WorkflowKit)\b/i, description: { title: 'Running Shortcuts', action: 'run one of your Shortcuts' } },
+	{ name: /^com\.apple\.metadata\.mds\b|^com\.apple\.spotlight/i, description: { title: 'Spotlight search', action: 'search your whole disk with Spotlight' } },
+	{ name: /^com\.apple\.(?:securityd|SecurityServer)\b|^com\.apple\.security\.(?:keychain|agent)/i, description: { title: 'Keychain access', action: 'read your Keychain (saved passwords and keys)' } },
+	{ name: /^com\.apple\.tccd\b/i, description: { title: 'Privacy permissions', action: 'ask for a privacy permission (camera, microphone, files)' } },
+	{ name: /^com\.apple\.(?:usernoted|notificationcenter)\b/i, description: { title: 'Showing notifications', action: 'show a macOS notification' } },
+	{ name: /^com\.apple\.audio\b|^com\.apple\.coreaudiod\b/i, description: { title: 'Audio', action: 'play or record sound' } },
+	{ name: /^com\.apple\.dock\b/i, description: { title: 'The Dock', action: 'change the Dock or Mission Control' } },
+];
+
+/**
+ * A blocked system service in plain words ("Clipboard access" for `com.apple.pasteboard.1`), or
+ * undefined when the target is not one (a path, a host, an app). Unknown Apple services get a
+ * generic description that still names them.
+ */
+export function describeSystemService(target: string): ISystemServiceDescription | undefined {
+	if (!/^(?:com|org|io|net)\.[\w-]+\.[\w.-]+$/i.test(target) || target.includes('/')) {
+		return undefined;
+	}
+	const known = SYSTEM_SERVICES.find(entry => entry.name.test(target));
+	if (known) {
+		return known.description;
+	}
+	return { title: 'A macOS system service', action: `use a macOS system service outside the sandbox (${target})` };
+}
+
 /** One short line for a denial row: "Blocked a write to ~/notes.txt". */
 export function describeDenial(denial: ISandboxDenial, home?: string): string {
 	const shown = home && denial.target.startsWith(`${home}/`) ? `~${denial.target.slice(home.length)}` : denial.target;
@@ -210,6 +251,11 @@ export function describeDenial(denial: ISandboxDenial, home?: string): string {
 		case 'write': return `Sandbox blocked a write to ${shown}`;
 		case 'read': return `Sandbox blocked reading ${shown}`;
 		case 'network': return `Sandbox blocked network access to ${shown}`;
-		case 'launch': return `Sandbox blocked launching outside the sandbox${denial.process ? ` (${denial.process})` : ''}`;
+		case 'launch': {
+			const service = describeSystemService(denial.target);
+			return service
+				? `Sandbox blocked ${service.title.charAt(0).toLowerCase()}${service.title.slice(1)}${denial.process ? ` (${denial.process})` : ''}`
+				: `Sandbox blocked launching outside the sandbox${denial.process ? ` (${denial.process})` : ''}`;
+		}
 	}
 }

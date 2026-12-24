@@ -48,6 +48,7 @@ import { IVoltCodeIndexService, VOLT_CODE_INDEX_CHANNEL_NAME } from '../../../..
 import { IVoltEditorImportService, VOLT_EDITOR_IMPORT_CHANNEL_NAME } from '../../../../../platform/voltEditorImport/common/voltEditorImport.js';
 import { IVoltSkillsDirectoryService, VOLT_SKILLS_DIRECTORY_CHANNEL_NAME } from '../../../../../platform/voltMarketplace/common/voltMarketplace.js';
 import { IVoltPullRequestService, VOLT_PULL_REQUEST_CHANNEL_NAME } from '../../../../../platform/voltPullRequests/common/voltPullRequests.js';
+import { IVoltTicketService, VOLT_TICKET_CHANNEL_NAME } from '../../../../../platform/voltTickets/common/voltTickets.js';
 import { IVoltRelayService } from '../../../../../platform/voltRelay/common/voltRelay.js';
 import { IVoltSpeechService } from '../../../../../platform/voltSpeech/common/voltSpeech.js';
 import { ILocalVoiceState, IVoltLocalVoiceService } from '../../../../../platform/voltLocalVoice/common/voltLocalVoice.js';
@@ -94,6 +95,7 @@ import { AGENT_BADGE_SETTING } from '../../common/agentThreadAttention.js';
 
 // What the desktop also loads (its main file imports these after the agent services).
 import '../pullRequests/agentPullRequests.contribution.js';
+import '../tickets/agentTickets.contribution.js';
 import '../fleet/agentFleet.contribution.js';
 import '../trajectory/agentTrajectory.contribution.js';
 import '../runGroups/agentRunGroups.contribution.js';
@@ -199,6 +201,7 @@ registerServerService(IVoltGitService, VOLT_GIT_CHANNEL_NAME);
 registerServerService(IVoltCodeIndexService, VOLT_CODE_INDEX_CHANNEL_NAME);
 registerServerService(IVoltFsBrowseService, VOLT_FS_BROWSE_CHANNEL_NAME);
 registerServerService(IVoltPullRequestService, VOLT_PULL_REQUEST_CHANNEL_NAME);
+registerServerService(IVoltTicketService, VOLT_TICKET_CHANNEL_NAME);
 registerServerService(IVoltUsageService, VOLT_USAGE_CHANNEL_NAME);
 registerServerService(IVoltVoiceChatService, VOLT_VOICE_CHAT_CHANNEL_NAME);
 registerServerService(IVoltAccountsService, VOLT_ACCOUNTS_CHANNEL_NAME);

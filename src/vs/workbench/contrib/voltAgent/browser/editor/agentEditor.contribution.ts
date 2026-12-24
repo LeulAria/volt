@@ -39,6 +39,7 @@ import { IEditorResolverService, RegisteredEditorPriority } from '../../../../se
 import { VoltProjectCommands } from '../../../voltProjects/common/projects.js';
 import { CommandsRegistry, ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { FIX_PR_SELECTION_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
+import { addPrCodeSelectionToChat } from '../pullRequests/agentPullRequestsViewState.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { IWorkbenchLayoutService, Parts } from '../../../../services/layout/browser/layoutService.js';
 import { getLayoutMode, LayoutModeContext, revealAgentSidePanel } from '../../../../browser/parts/titlebar/layoutModeSwitch.js';
@@ -65,6 +66,7 @@ import './agentSessionCommands.js';
 import { AgentBaselineContentProvider } from '../review/agentEditsService.js';
 import { AgentEditor } from './agentEditor.js';
 import { AgentChangesMultiDiffSourceResolver, AgentSnapshotContentProvider, parseAgentChangesSourceUri } from '../review/agentSessionChangesService.js';
+import { AgentChangesScope } from '../review/agentSessionChanges.js';
 import { IMultiDiffSourceResolverService } from '../../../multiDiffEditor/browser/multiDiffSourceResolverService.js';
 import { ITextModelService } from '../../../../../editor/common/services/resolverService.js';
 import { normalizeBrowserUrl, VoltBrowserEditor } from '../preview/browserEditor.js';
@@ -124,6 +126,15 @@ import '../scratchBoard/scratchBoard.contribution.js';
 import '../notes/notes.contribution.js';
 import { APPLY_PLAN_NOTE_COMMAND_ID } from '../notes/notesInput.js';
 import './agentWorkflowCommands.js';
+import { ATTACH_IMAGES_TO_CHAT_COMMAND_ID } from './agentEditorInput.js';
+import { chatPaneForTab } from '../mediaInspect/mediaTabChat.js';
+
+// Markdown opens as its preview; Open Source (or a line reference) shows the text.
+Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).registerDefaultConfigurations([{
+	overrides: {
+		'workbench.editorAssociations': { '*.md': 'vscode.markdown.preview.editor', '*.markdown': 'vscode.markdown.preview.editor' },
+	},
+}]);
 
 Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).registerConfiguration({
 	id: 'volt.agent',
@@ -329,7 +340,8 @@ registerAction2(class OpenAgentChangesAction extends Action2 {
 		});
 	}
 
-	override async run(accessor: ServicesAccessor, sessionId?: string): Promise<void> {
+	/** `scope`: the review's view to open on, Uncommitted unless given (the sidebar's changes row asks for Pending). */
+	override async run(accessor: ServicesAccessor, sessionId?: string, scope?: AgentChangesScope): Promise<void> {
 		const editor = getActiveAgentEditor(accessor);
 		const id = typeof sessionId === 'string' && sessionId
 			? sessionId
@@ -338,7 +350,7 @@ registerAction2(class OpenAgentChangesAction extends Action2 {
 			return;
 		}
 		if (editor && editor.sessionId === id) {
-			editor.openSessionChanges();
+			editor.openSessionChanges(scope);
 			return;
 		}
 		await openAgentChanges(
@@ -346,6 +358,7 @@ registerAction2(class OpenAgentChangesAction extends Action2 {
 			accessor.get(IEditorService),
 			accessor.get(IEditorGroupsService),
 			id,
+			scope,
 		);
 	}
 });
@@ -640,6 +653,16 @@ async function addEditorSelectionToAgent(accessor: ServicesAccessor, editor?: IC
 	if (model.uri.scheme === 'volt-agent-pr-blob' && CommandsRegistry.getCommand(FIX_PR_SELECTION_COMMAND_ID)) {
 		await accessor.get(ICommandService).executeCommand(FIX_PR_SELECTION_COMMAND_ID, model.uri, { startLineNumber: selection.startLineNumber, endLineNumber: selection.endLineNumber, endColumn: selection.endColumn });
 		return true;
+	}
+
+	// Lines of a pull request's Code tab go to the review chat on its right, not to a new chat.
+	if (model.uri.scheme === 'volt-agent-pr-code') {
+		const node = control.getDomNode();
+		const endLine = selection.endColumn === 1 && selection.endLineNumber > selection.startLineNumber ? selection.endLineNumber - 1 : selection.endLineNumber;
+		const code = model.getValueInRange({ startLineNumber: selection.startLineNumber, startColumn: 1, endLineNumber: endLine, endColumn: model.getLineMaxColumn(endLine) });
+		if (node && addPrCodeSelectionToChat(node, { path: model.uri.path.replace(/^\//, ''), startLine: selection.startLineNumber, endLine, code })) {
+			return true;
+		}
 	}
 
 	const layoutService = accessor.get(IWorkbenchLayoutService);
@@ -1354,5 +1377,22 @@ registerAction2(class ApplyPlanNoteAction extends Action2 {
 			pane = shown();
 		}
 		return pane ? pane.applyPlanNote(planId, markdown, approve === true) : false;
+	}
+});
+
+registerAction2(class AttachImagesToChatAction extends Action2 {
+	constructor() {
+		super({ id: ATTACH_IMAGES_TO_CHAT_COMMAND_ID, visibility: 'internal', title: localize2('voltAgent.attachImages', "Attach Images to Chat") });
+	}
+
+	/** A device screenshot (or any image file) goes into the composer of the chat on screen. False with no chat open. */
+	override async run(accessor: ServicesAccessor, images?: unknown): Promise<boolean> {
+		const uris = Array.isArray(images) ? images.flatMap(image => URI.isUri(image) ? [image] : []) : [];
+		const pane = uris.length ? chatPaneForTab(undefined, accessor.get(IEditorService)) : undefined;
+		if (!pane) {
+			return false;
+		}
+		await pane.addImageAttachments(uris);
+		return true;
 	}
 });

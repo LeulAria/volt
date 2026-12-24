@@ -188,8 +188,8 @@ export interface IVoltLocalVoiceService {
 	remove(model: LocalVoiceModelId): Promise<void>;
 	/**
 	 * The text spoken: mono 32-bit float samples, little-endian, at the voice's model's sample
-	 * rate. Empty when the text had nothing to say. (A bare buffer: one inside an object would
-	 * cross the process boundary as JSON.)
+	 * rate (see {@link speechSamples}). Empty when the text had nothing to say. (A bare buffer:
+	 * one inside an object would cross the process boundary as JSON.)
 	 */
 	synthesize(request: ILocalVoiceRequest): Promise<VSBuffer>;
 	/**
@@ -210,19 +210,34 @@ export interface ILocalVoiceWorker {
 /** Speech this short is kept on disk once made, so a call's stock lines ("On it.") play at once. */
 export const LOCAL_VOICE_KEPT_TEXT = 64;
 
-/** Samples quieter than this at a clip's end are silence. */
+/** Samples quieter than this at a clip's ends are silence. */
 const SILENCE = 0.004;
+/** Silence kept before the first sound, in seconds: room for a soft consonant that starts below {@link SILENCE}. */
+const HEAD = 0.05;
 /** Silence kept after the last sound, in seconds. */
 const TAIL = 0.12;
 
-/** `samples` without the long silence some models leave at the end, which would delay whatever comes next. */
-export function trimTail(samples: Float32Array, sampleRate: number): Float32Array {
+/**
+ * `samples` without the silence models leave around the words. Supertonic opens a clip with
+ * anything from nothing to a second of it, heard as a slow start or a hole between sentences.
+ */
+export function trimSilence(samples: Float32Array, sampleRate: number): Float32Array {
 	let last = samples.length - 1;
 	while (last >= 0 && Math.abs(samples[last]) < SILENCE) {
 		last--;
 	}
-	const keep = Math.min(samples.length, last + 1 + Math.round(TAIL * sampleRate));
-	return keep < samples.length ? samples.subarray(0, keep) : samples;
+	let first = 0;
+	while (first < last && Math.abs(samples[first]) < SILENCE) {
+		first++;
+	}
+	return samples.subarray(last < 0 ? 0 : Math.max(0, first - Math.round(HEAD * sampleRate)), last + 1 + Math.round(TAIL * sampleRate));
+}
+
+/** The samples in what {@link IVoltLocalVoiceService.synthesize} answers. Copied: the bytes may sit at an odd offset in a larger message. */
+export function speechSamples(bytes: VSBuffer): Float32Array<ArrayBuffer> {
+	const samples = new Float32Array(bytes.byteLength >> 2);
+	new Uint8Array(samples.buffer).set(bytes.buffer.subarray(0, samples.byteLength));
+	return samples;
 }
 
 export const LOCAL_VOICE_WORKER_CHANNEL = 'localVoiceWorker';

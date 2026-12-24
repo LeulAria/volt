@@ -155,7 +155,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 16px;
+	/* At least an icon's 16px; a wider custom icon (a checkbox and an icon) takes its room instead of overlapping the label. */
+	min-width: 16px;
 	height: 16px;
 	flex-shrink: 0;
 	opacity: 0.85;

@@ -13,7 +13,7 @@ import { IDetectResult } from '../../../services/voltRuntime/common/providers.js
 import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
 import { ITerminalService } from '../../terminal/browser/terminal.js';
 import { runWhenShellReady } from '../../terminal/browser/voltRunWhenShellReady.js';
-import { AgentSignIn, agentSetupInfo, authCheckCommand, IAgentSetupInfo, installCommand, parseAuthCheck, parseCredentialsFile, SetupPlatform, setupTerminalName } from '../common/agentSetup.js';
+import { AgentSignIn, agentSetupInfo, authCheckCommand, IAgentSetupInfo, installCommand, parseAuthCheck, parseCredentialsFile, SetupPlatform, setupTerminalName, updateCommand } from '../common/agentSetup.js';
 
 const STATUS_TIMEOUT_MS = 10_000;
 
@@ -98,18 +98,24 @@ export class AgentSetupService {
 	}
 
 	loginCommand(state: IAgentSetupState): string | undefined {
-		const login = state.info?.login;
-		if (!login) {
-			return undefined;
-		}
-		// `cursor-agent login` when only `agent` is installed, and so on.
+		return state.info?.login ? this.withFoundCommand(state, state.info.login) : undefined;
+	}
+
+	/** What brings an installed CLI to its latest version; undefined when Volt knows no way. */
+	updateCommand(state: IAgentSetupState): string | undefined {
+		const update = state.info ? updateCommand(state.info, setupPlatform()) : undefined;
+		return update ? this.withFoundCommand(state, update) : undefined;
+	}
+
+	/** `cursor-agent login` when only `agent` is installed, and so on. */
+	private withFoundCommand(state: IAgentSetupState, line: string): string {
 		const def = CLI_AGENTS.find(candidate => candidate.id === state.id);
-		const [first, ...rest] = login.split(' ');
-		return state.command && def?.commands.includes(first) ? [state.command, ...rest].join(' ') : login;
+		const [first, ...rest] = line.split(' ');
+		return state.command && def?.commands.includes(first) ? [state.command, ...rest].join(' ') : line;
 	}
 
 	/** Opens a terminal the user can see and runs `command` in it. Fires when that terminal closes. */
-	async runInTerminal(action: 'install' | 'login', label: string, command: string): Promise<Event<unknown>> {
+	async runInTerminal(action: 'install' | 'login' | 'update', label: string, command: string): Promise<Event<unknown>> {
 		const terminal = await this.terminalService.createTerminal({ config: { name: setupTerminalName(action, label) } });
 		this.terminalService.setActiveInstance(terminal);
 		await this.terminalService.revealActiveTerminal();

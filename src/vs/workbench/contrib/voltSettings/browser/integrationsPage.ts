@@ -1,0 +1,223 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+import './media/gitPage.css';
+import './media/integrationsPage.css';
+import { $, append, clearNode } from '../../../../base/browser/dom.js';
+import { RunOnceScheduler } from '../../../../base/common/async.js';
+import { fromNow } from '../../../../base/common/date.js';
+import { localize } from '../../../../nls.js';
+import { ICommandService } from '../../../../platform/commands/common/commands.js';
+import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
+import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
+import { VOLT_TICKET_PROVIDER_LABELS, VOLT_TICKET_PROVIDERS, VoltTicketProvider } from '../../../../platform/voltTickets/common/voltTickets.js';
+import { IVoltTrackerConnection, VOLT_TRACKER_SHAPES } from '../../../../platform/voltTickets/common/voltTrackers.js';
+import { createVoltButton, VoltButtonKind } from '../../voltAgent/browser/chrome/voltButton.js';
+import { connectTracker, disconnectTracker, trackerAccountLabel, trackerSignInHint } from '../../voltAgent/browser/tickets/agentTrackerConnect.js';
+import { trackerIcon } from '../../voltAgent/browser/tickets/agentTrackerIcons.js';
+import {
+	IAgentTrackerService, PICK_TRACKER_CONTAINERS_COMMAND_ID, TRACKER_AGENT_WRITES_SETTING, TRACKER_AUTOMATION_FAILURE_SETTING, TRACKER_AUTOMATION_MERGE_SETTING,
+	TRACKER_AUTOMATION_PR_LINK_SETTING, TRACKER_AUTOMATION_START_SETTING, TRACKER_BRANCH_TEMPLATE_SETTING,
+} from '../../voltAgent/browser/tickets/agentTrackers.js';
+import { DEFAULT_TICKET_BRANCH_TEMPLATE, ticketBranchFromTemplate } from '../../voltAgent/common/agentTrackerRules.js';
+import { IGitPageKit } from './gitPage.js';
+
+/** Trackers that can be connected more than once: one connection per server or site. */
+const MANY_SERVERS: ReadonlySet<VoltTicketProvider> = new Set<VoltTicketProvider>(['jira', 'gitlab', 'github', 'merge']);
+
+function healthText(connection: IVoltTrackerConnection): string {
+	switch (connection.health) {
+		case 'ok': return localize('voltIntegrations.ok', "Connected");
+		case 'expired': return localize('voltIntegrations.expired', "Sign-in expired");
+		case 'rateLimited': return connection.rateLimit?.resetAt
+			? localize('voltIntegrations.rateLimitedUntil', "Rate limited until {0}", new Date(connection.rateLimit.resetAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))
+			: localize('voltIntegrations.rateLimited', "Rate limited");
+		case 'unreachable': return localize('voltIntegrations.unreachable', "Unreachable");
+		case 'error': return connection.problem || localize('voltIntegrations.error', "Not working");
+		default: return localize('voltIntegrations.unknown', "Not checked yet");
+	}
+}
+
+function authText(connection: IVoltTrackerConnection): string {
+	return connection.auth === 'oauth' ? localize('voltIntegrations.viaBrowser', "browser sign-in")
+		: connection.auth === 'cli' ? localize('voltIntegrations.viaCli', "{0} CLI login", connection.provider === 'gitlab' ? 'GitLab' : 'GitHub')
+			: localize('voltIntegrations.viaToken', "API token");
+}
+
+/**
+ * Settings > Integrations: the issue trackers Volt is connected to, what is shown from each, what
+ * Volt may change on them on its own, and what it changed lately. The page never holds a token:
+ * connecting hands it to the tracker service and only the account comes back.
+ */
+export class IntegrationsPage {
+
+	constructor(
+		private readonly kit: IGitPageKit,
+		@IAgentTrackerService private readonly trackers: IAgentTrackerService,
+		@IConfigurationService private readonly configurationService: IConfigurationService,
+		@ICommandService private readonly commandService: ICommandService,
+		@IInstantiationService private readonly instantiationService: IInstantiationService,
+	) { }
+
+	private update(key: string, value: unknown): void {
+		void this.configurationService.updateValue(key, value).then(() => this.kit.rerender());
+	}
+
+	render(): void {
+		const kit = this.kit;
+		kit.pageHead(
+			localize('voltIntegrations.title', "Integrations"),
+			localize('voltIntegrations.lead', "Connect the issue trackers your team uses. Volt lists their issues under Issues, starts agents on them, and keeps each ticket in step with the work."),
+		);
+
+		kit.sectionLabel(localize('voltIntegrations.trackers', "Issue Trackers"));
+		kit.sectionHint(localize('voltIntegrations.trackersHint', "Sign-in details are kept in the system keychain by Volt's background process. This window only ever sees who is connected."));
+		const list = append(kit.settingsGroup(), $('.volt-git-hosts.volt-integrations'));
+		// Painted in place when a connection, its health or the sync state changes: no page rebuild, no flicker.
+		const paint = new RunOnceScheduler(() => kit.isCurrent() && this.paintTrackers(list), 60);
+		kit.store.add(paint);
+		kit.store.add(this.trackers.onDidChangeConnections(() => paint.schedule()));
+		kit.store.add(this.trackers.onDidChangePinned(() => paint.schedule()));
+		kit.store.add(this.trackers.onDidChangeSyncing(() => !this.trackers.syncing && paint.schedule()));
+		this.paintTrackers(list);
+		void this.trackers.whenReady.then(() => paint.schedule());
+
+		kit.sectionLabel(localize('voltIntegrations.automation', "Automation"));
+		kit.sectionHint(localize('voltIntegrations.automationHint', "What Volt changes on a ticket by itself. Each change follows the tracker's own workflow, shows as a notification, and is listed under Recent Changes."));
+		const rules = kit.settingsGroup();
+		const rule = (key: string, title: string, desc: string) => {
+			const on = !!this.configurationService.getValue<boolean>(key);
+			kit.settingRow(rules, title, desc, host => kit.toggle(host, on, title, () => this.update(key, !on)));
+		};
+		rule(TRACKER_AUTOMATION_START_SETTING, localize('voltIntegrations.ruleStart', "Move to In Progress When an Agent Starts"),
+			localize('voltIntegrations.ruleStartDesc', "Starting an agent on a ticket moves it to the tracker's first in-progress status. A ticket already in progress or done stays where it is."));
+		rule(TRACKER_AUTOMATION_PR_LINK_SETTING, localize('voltIntegrations.rulePr', "Link Pull Requests to Their Ticket"),
+			localize('voltIntegrations.rulePrDesc', "A pull request opened by a ticket's chat is recorded on the ticket: a Linear attachment, a Jira link, a GitHub or GitLab reference, a Trello attachment."));
+		rule(TRACKER_AUTOMATION_MERGE_SETTING, localize('voltIntegrations.ruleMerge', "Move to Done When the Pull Request Merges"),
+			localize('voltIntegrations.ruleMergeDesc', "Merging that pull request moves the ticket to the tracker's first done status, where its workflow allows the move."));
+		rule(TRACKER_AUTOMATION_FAILURE_SETTING, localize('voltIntegrations.ruleFail', "Comment When an Agent Run Fails"),
+			localize('voltIntegrations.ruleFailDesc', "A failed run leaves the ticket open and unchanged, and adds one comment saying the run failed."));
+
+		const writes = [
+			{ id: 'ask', text: localize('voltIntegrations.writesAsk', "Ask First") },
+			{ id: 'allow', text: localize('voltIntegrations.writesAllow', "Allow") },
+			{ id: 'never', text: localize('voltIntegrations.writesNever', "Read Only") },
+		];
+		const mode = this.configurationService.getValue<string>(TRACKER_AGENT_WRITES_SETTING) ?? 'ask';
+		const writesTitle = localize('voltIntegrations.agentWrites', "Agent Changes");
+		kit.settingRow(rules, writesTitle,
+			localize('voltIntegrations.agentWritesDesc', "Whether an agent may change a ticket: status, comments, labels, assignee, priority, pull request links. Replacing a description always asks."),
+			host => kit.select(host, writes.map(option => option.text), Math.max(0, writes.findIndex(option => option.id === mode)), writesTitle, index => this.update(TRACKER_AGENT_WRITES_SETTING, writes[index].id)));
+
+		const template = this.configurationService.getValue<string>(TRACKER_BRANCH_TEMPLATE_SETTING) || DEFAULT_TICKET_BRANCH_TEMPLATE;
+		const preview = ticketBranchFromTemplate(template, { ref: { provider: 'linear', host: 'linear.app', id: 'VOLT-142' }, title: 'Add session management', labels: [] });
+		const branchTitle = localize('voltIntegrations.branch', "Branch Name");
+		kit.settingRow(rules, branchTitle,
+			localize('voltIntegrations.branchDesc', "The branch made from a ticket. {type} is feature, or fix for a bug; {id} and {title} come from the ticket. Now: {0}", preview),
+			host => kit.input(host, template, DEFAULT_TICKET_BRANCH_TEMPLATE, branchTitle, value => {
+				const next = value.trim() || DEFAULT_TICKET_BRANCH_TEMPLATE;
+				if (next !== template) {
+					this.update(TRACKER_BRANCH_TEMPLATE_SETTING, next);
+				}
+			}));
+
+		kit.sectionLabel(localize('voltIntegrations.recent', "Recent Changes"));
+		const recent = append(kit.settingsGroup(), $('.volt-integrations-recent'));
+		const paintRecent = () => this.paintRecent(recent);
+		kit.store.add(this.trackers.onDidRecordChange(() => kit.isCurrent() && paintRecent()));
+		paintRecent();
+	}
+
+	private paintTrackers(list: HTMLElement): void {
+		clearNode(list);
+		const store = this.kit.store;
+		for (const provider of VOLT_TICKET_PROVIDERS) {
+			const connections = this.trackers.connections.filter(connection => connection.provider === provider);
+			const row = append(list, $('.volt-git-host'));
+			append(row, $('.volt-git-host-icon')).appendChild(trackerIcon(provider));
+			const copy = append(row, $('.volt-git-host-copy'));
+			const name = append(copy, $('.volt-git-host-name'));
+			append(name, $('span')).textContent = VOLT_TICKET_PROVIDER_LABELS[provider];
+			const healthy = connections.some(connection => connection.health === 'ok' || connection.health === 'unknown');
+			append(name, $(`span.volt-git-host-status${healthy ? '.on' : ''}`)).textContent = !connections.length
+				? localize('voltIntegrations.notConnected', "Not connected")
+				: healthy ? localize('voltIntegrations.connected', "Connected") : localize('voltIntegrations.needsAttention', "Needs attention");
+			const actions = append(row, $('.volt-git-host-actions'));
+			const button = (label: string, kind: VoltButtonKind, run: () => Promise<unknown>) => {
+				const b = store.add(createVoltButton(actions, kind));
+				b.label = label;
+				store.add(b.onDidClick(() => {
+					b.enabled = false;
+					void run().finally(() => b.enabled = true);
+				}));
+			};
+			if (!connections.length) {
+				append(copy, $('.volt-git-host-desc')).textContent = trackerSignInHint(provider);
+				button(localize('voltIntegrations.connect', "Connect"), 'secondary', () => this.instantiationService.invokeFunction(connectTracker, provider));
+				continue;
+			}
+			const plural = VOLT_TRACKER_SHAPES[provider].container.plural;
+			for (const connection of connections) {
+				const line = append(copy, $('.volt-git-host-account.volt-integrations-account'));
+				append(line, $(`span.volt-integrations-dot.health-${connection.health}`));
+				const synced = this.trackers.lastSyncedAt(connection.id);
+				const left = connection.rateLimit && connection.rateLimit.remaining < 500 ? localize('voltIntegrations.requestsLeft', "{0} requests left", connection.rateLimit.remaining.toLocaleString()) : '';
+				append(line, $('span')).textContent = [
+					trackerAccountLabel(connection),
+					authText(connection),
+					connection.health === 'ok' && synced ? localize('voltIntegrations.synced', "synced {0}", fromNow(synced, true)) : healthText(connection),
+					left,
+				].filter(Boolean).join(' \u00b7 ');
+				const link = (label: string, run: () => unknown) => {
+					const a = append(line, $('a.volt-git-host-link')) as HTMLAnchorElement;
+					a.textContent = label;
+					a.tabIndex = 0;
+					a.role = 'button';
+					a.addEventListener('click', () => void run());
+					a.addEventListener('keydown', e => {
+						if (e.key === 'Enter' || e.key === ' ') {
+							e.preventDefault();
+							void run();
+						}
+					});
+				};
+				const pinned = this.trackers.pinned(connection.id).length;
+				link(pinned ? localize('voltIntegrations.pinnedCount', "{0} ({1})", plural, pinned) : localize('voltIntegrations.choose', "Choose {0}", plural),
+					() => this.commandService.executeCommand(PICK_TRACKER_CONTAINERS_COMMAND_ID, connection.id));
+				if (connection.health === 'expired' && connection.auth !== 'cli') {
+					link(localize('voltIntegrations.reconnect', "Reconnect"), () => this.instantiationService.invokeFunction(connectTracker, provider));
+				}
+				link(localize('voltIntegrations.check', "Check"), () => this.trackers.check(connection.id).catch(() => undefined));
+				// The GitHub CLI's own login is not Volt's to remove.
+				if (!(connection.auth === 'cli' && connection.provider === 'github' && connection.host === 'github.com')) {
+					link(localize('voltIntegrations.disconnect', "Disconnect"), () => this.instantiationService.invokeFunction(disconnectTracker, connection.id));
+				}
+				if (connection.problem && connection.health !== 'ok') {
+					append(copy, $('.volt-git-host-desc.volt-integrations-problem')).textContent = connection.problem;
+				}
+			}
+			if (MANY_SERVERS.has(provider)) {
+				button(provider === 'jira' ? localize('voltIntegrations.addSite', "Add Site") : provider === 'merge' ? localize('voltIntegrations.addAccount', "Add Linked Account") : localize('voltIntegrations.addServer', "Add Server"), 'secondary', () => this.instantiationService.invokeFunction(connectTracker, provider));
+			}
+		}
+	}
+
+	private paintRecent(host: HTMLElement): void {
+		clearNode(host);
+		const changes = this.trackers.recentChanges.slice(0, 8);
+		if (!changes.length) {
+			append(host, $('.volt-integrations-recent-empty')).textContent = localize('voltIntegrations.noChanges', "Volt has not changed any ticket in this session.");
+			return;
+		}
+		const who = { user: localize('voltIntegrations.byYou', "You"), agent: localize('voltIntegrations.byAgent', "Agent"), automation: localize('voltIntegrations.byRule', "Automation") };
+		for (const change of changes) {
+			const row = append(host, $(`.volt-integrations-change${change.failed ? '.failed' : ''}`));
+			append(row, $('span.label')).textContent = change.label;
+			append(row, $('span.what')).textContent = change.failed ? localize('voltIntegrations.changeFailed', "{0}: {1}", change.what, change.failed) : change.what;
+			append(row, $('span.who')).textContent = who[change.source];
+			append(row, $('span.when')).textContent = fromNow(change.at, true);
+		}
+	}
+}

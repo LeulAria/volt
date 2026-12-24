@@ -64,12 +64,12 @@ import { IAgentOrchestratorService } from '../../../../services/voltRuntime/comm
 import { threadStatus } from '../../../../services/voltRuntime/common/orchestration/orchestratorViews.js';
 import { limitBadgeLabel, limitParkedClock } from '../../../../services/voltRuntime/common/orchestration/limitRecovery.js';
 import { IAgentRuntimeService, VOLT_PROJECT_SETTINGS_COMMAND_ID } from '../../../../services/voltRuntime/common/runtime.js';
-import { createBrandIcon } from '../../../../services/voltRuntime/browser/providers/providerBrands.js';
+import { createBrandIcon, providerFamilyLabel } from '../../../../services/voltRuntime/browser/providers/providerBrands.js';
 import { canonicalProjectRoot, IVoltProjectRecord, IVoltSessionContextService, sessionBelongsToProject, uriFromStoredRoot } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { IRecentFolder, IRecentWorkspace, IWorkspacesService, isRecentFolder, isRecentWorkspace } from '../../../../../platform/workspaces/common/workspaces.js';
 import { registerAgentHomeFooter } from './agentHomeFooter.js';
 import { AgentEditorInput, NEW_AGENT_COMMAND_ID, OPEN_AGENT_COMMAND_ID, OPEN_AGENT_CUSTOMIZE_COMMAND_ID, OPEN_AGENT_IN_NEW_WINDOW_COMMAND_ID, OPEN_PROJECT_IN_NEW_WINDOW_COMMAND_ID } from '../editor/agentEditorInput.js';
-import { onDidChangeShownAgentChat, shownAgentChat } from '../editor/agentShownChat.js';
+import { lastShownAgentChat, onDidChangeShownAgentChat, shownAgentChat } from '../editor/agentShownChat.js';
 import { onDidChangeSendingAgentChats, sendingAgentChats } from '../editor/agentSendingChats.js';
 import { OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.js';
 import { AGENT_USAGE_INPUT_ID, OPEN_AGENT_USAGE_COMMAND_ID } from '../../../voltUsage/common/voltUsage.js';
@@ -77,9 +77,9 @@ import { AGENT_FOOTER_ACTIONS, AgentFooterAction, wireAgentFooterAction } from '
 import { emptyVoltSlotPlacement, IVoltSlotService, VoltSlotPlacement } from '../../../voltCustomize/common/voltSlots.js';
 import { IVoltPluginUiService } from '../../../voltCustomize/browser/voltPluginUi.js';
 import { SEARCH_AGENT_CHATS_COMMAND_ID } from '../search/agentChatSearchService.js';
-import { moveChatGroup, addChatGroup, AGENT_HOME_CHAT_GROUPS_STORAGE_KEY, chatGroupIdOfBucket, chatGroupOf, IAgentHomeChatGroup, moveChatToGroup, removeChatGroup, renameChatGroup, reviveChatGroups } from './agentHomeChatGroups.js';
+import { moveChatGroup, addChatGroup, AGENT_HOME_CHAT_GROUPS_STORAGE_KEY, chatGroupIdOfBucket, chatGroupOf, chatGroupPath, IAgentHomeChatGroup, moveChatToGroup, removeChatGroup, renameChatGroup, reviveChatGroups } from './agentHomeChatGroups.js';
 import { generateUuid } from '../../../../../base/common/uuid.js';
-import { createHomeAutomationsIcon, createHomeFilterIcon, createHomeFolderIcon, createHomeFoldersIcon, createHomeNewChatIcon, createHomeOpenWorkspaceIcon, createHomeSearchIcon, createHomeStatusBadgeIcon, createQueueEditIcon } from './agentHomeIcons.js';
+import { createHomeAutomationsIcon, createHomeCollapseAllIcon, createHomeFilterIcon, createHomeFolderIcon, createHomeFoldersIcon, createHomeNewChatIcon, createHomeOpenWorkspaceIcon, createHomeSearchIcon, createHomeStatusBadgeIcon, createHomeChatsIcon, createHomeMenuIcon } from './agentHomeIcons.js';
 import { OPEN_SCRATCH_BOARD_COMMAND_ID, ScratchBoardEditorInput } from '../scratchBoard/scratchBoardInput.js';
 import { IScratchSessionLinks } from '../scratchBoard/scratchSessionLinks.js';
 import { showAgentSnoozeMenu } from './agentSnoozeMenu.js';
@@ -93,6 +93,8 @@ import { IOpenerService } from '../../../../../platform/opener/common/opener.js'
 import { renderMarkdownInto } from '../blocks/agentBlockRenderers.js';
 import { IAgentWorkspaceService } from '../workspace/agentWorkspace.js';
 import { AgentTooltip, IAgentTooltipRow, setAgentTooltip, setAgentTruncationTooltip } from '../chrome/agentTooltip.js';
+import { IAgentTicketService } from '../tickets/agentTicketService.js';
+import { SPIN_OFF_CHAT_COMMAND_ID } from '../tickets/agentTicketActions.js';
 import {
 	AGENT_HOME_VIEW_STORAGE_KEY,
 	AgentHomePrFilter,
@@ -137,6 +139,7 @@ import {
 	IAgentOpenDraft,
 	isTwoLineView,
 	sessionHomeShelf,
+	compactSessionAge,
 	sessionSecondLine,
 	sessionMetaParts,
 	sessionShowsStatusBadge,
@@ -144,6 +147,8 @@ import {
 	sessionSummary,
 	sessionInProject,
 	sessionsWithOpenDrafts,
+	splitChildChats,
+	IAgentChildChats,
 	sessionsWithSendingChats,
 	AGENT_HOME_NO_GROUP_ID,
 	subGroupIdOf,
@@ -154,23 +159,30 @@ import { IAgentPullRequestService } from '../pullRequests/agentPullRequestServic
 import { IAgentThreadAttentionService } from '../attention/agentThreadAttention.js';
 import { OPEN_PULL_REQUEST_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
 import { IAgentPrBadge, prBadge, sessionPrFilterTag, visibleLinks } from '../../common/agentPullRequests.js';
+import { VoltPrState } from '../../../../../platform/voltPullRequests/common/voltPullRequests.js';
+import { prStateIcon } from '../pullRequests/agentPullRequestUi.js';
+import { OPEN_AGENT_CHANGES_COMMAND_ID } from '../review/agentChangesEditor.js';
+import { IAgentEditsService } from '../review/agentEditsService.js';
+import { ISCMRepository, ISCMService } from '../../../scm/common/scm.js';
+import { extUriIgnorePathCase } from '../../../../../base/common/resources.js';
+import { Iterable } from '../../../../../base/common/iterator.js';
 import { orderPullRequestLinks, renderPullRequestList } from '../pullRequests/agentPullRequestList.js';
 import { IAgentRunGroupService } from '../../../../services/voltRuntime/common/runGroups/runGroups.js';
 import { runBadgeKind, runGroupBadge, runGroupSummary, runStatusLabel } from '../runGroups/agentRunGroupLabels.js';
 import { ARCHIVE_RUN_GROUP_COMMAND_ID, OPEN_RUN_GROUP_COMMAND_ID } from '../runGroups/agentRunGroupCommands.js';
+import { OPEN_CHAT_TICKET_PAGE_COMMAND_ID } from '../tickets/agentTicketPageInput.js';
 import { AGENT_HOME_WORKING_SECTION_SETTING } from '../../common/agentHomeSettings.js';
 import { lifecycleUndoLabel } from '../../common/agentLifecycleUndo.js';
 import { AGENT_LIFECYCLE_UNDO_COMMAND_ID, IAgentThreadLifecycleService } from './agentThreadLifecycle.js';
 import { bulkToggleTarget, CHAT_DRAG_TYPE, chatRange, inListOrder, ISelectedChat, setDraggedChats } from './agentChatSelection.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
 
-/** The sidebar's width while it shows Pull Requests (their search, filter and toolbar in one row). */
-const PULL_REQUESTS_SIDEBAR_WIDTH = 400;
-/** The least the sidebar is wide beside the icon column (chats, Automations, Skills & Plugins, Extensions, Usage). */
+/** The least the sidebar is wide beside the icon column (every section: chats, Pull Requests, Automations, Skills & Plugins, Extensions, Usage). */
 const SECTION_SIDEBAR_WIDTH = AGENT_SIDEBAR_ICON_COLUMN_MIN_WIDTH;
 const ROW_HEIGHT = 28;
 /** A "then by" header inside a group. */
-const SUBGROUP_ROW_HEIGHT = 24;
+/** A "then by" group's row: the height of a group header above it (22px), as every row of VS Code's tree is one height. */
+const SUBGROUP_ROW_HEIGHT = 22;
 /** Chats drawn under a dragged group's header in what follows the pointer; the rest are counted. */
 const GROUP_GHOST_ROWS = 3;
 /** An agent tab with a second line (branch, pull request, model). 6 + 16 + 2 + 14 + 6. */
@@ -238,6 +250,31 @@ function chatGroupIdOf(group: AgentHomeElement): string | undefined {
 	return group.type === 'bucket' ? chatGroupIdOfBucket(group.id) : undefined;
 }
 
+/** A chat anywhere under `nodes`, depth first. */
+function firstSessionId(nodes: readonly IAgentHomeNode[]): string | undefined {
+	for (const node of nodes) {
+		const id = node.element.type === 'session' ? node.element.session.id : firstSessionId(node.children ?? []);
+		if (id) {
+			return id;
+		}
+	}
+	return undefined;
+}
+
+/** A ticket's group lists the ticket itself first, above its chats and "then by" groups; it opens the ticket page. */
+function withTicketRow(group: AgentHomeElement, children: readonly IAgentHomeNode[]): readonly IAgentHomeNode[] {
+	const groupId = chatGroupIdOf(group);
+	const sessionId = groupId?.startsWith('ticket:') ? firstSessionId(children) : undefined;
+	if (!groupId || !sessionId) {
+		return children;
+	}
+	// The header above already names the ticket in full: the row says what it opens, "Issue #21".
+	const name = elementLabel(group);
+	const ref = /^(#\d+|[A-Za-z][\w]*-\d+)\b/.exec(name)?.[1];
+	const label = ref ? localize('voltAgent.home.ticketDetails', "Ticket details") : name;
+	return [{ element: { type: 'ticket', groupId, sessionId, label } }, ...children];
+}
+
 /** The group of the chats in none of the user's groups, when the list is grouped by them. */
 function isNoGroup(group: AgentHomeElement): boolean {
 	return group.type === 'bucket' && group.id === AGENT_HOME_NO_GROUP_ID;
@@ -298,6 +335,8 @@ const identityProvider: IIdentityProvider<AgentHomeElement> = {
 			case 'empty': return `empty:${element.key}`;
 			case 'cloudHeader': return 'cloudHeader';
 			case 'cloud': return `cloud:${element.task.id}`;
+			case 'ticket': return `ticket:${element.groupId}`;
+			case 'sessionItem': return `sessionItem:${element.key}`;
 			default: {
 				const unexpected: never = element;
 				return unexpected;
@@ -348,6 +387,8 @@ interface IHomeTemplate {
 	/** Project Settings, beside the + on a project row. */
 	readonly settings: HTMLButtonElement;
 	readonly add: HTMLButtonElement;
+	/** On a chat with pull requests or changes to review: the chevron that shows them under it. */
+	readonly itemsToggle: HTMLButtonElement;
 	readonly elementDisposables: DisposableStore;
 }
 
@@ -366,13 +407,122 @@ const SELECT_CHECKBOX_STYLES = {
 const GROUP_ROWS_GAP = 4;
 
 const ROW_STATE_CLASSES = [
-	'is-tail', 'is-loose', 'is-user-group', 'is-new', 'is-action', 'is-section', 'is-folder', 'is-bucket', 'is-group', 'is-subgroup', 'is-session', 'is-more', 'is-empty',
-	'is-nested', 'is-flat', 'is-collapsible', 'current', 'unread', 'archived', 'pinned',
+	'is-tail', 'is-loose', 'is-user-group', 'is-ticket', 'is-new', 'is-action', 'is-section', 'is-folder', 'is-bucket', 'is-group', 'is-subgroup', 'is-session', 'is-more', 'is-empty',
+	'is-nested', 'is-flat', 'has-lines', 'is-collapsible', 'current', 'unread', 'archived', 'pinned',
 	'status-needsAttention', 'status-working', 'status-draft', 'status-done',
-	'actions-cover-name', 'menu-open', 'renaming', 'active-chat', 'shelf-active', 'shelf-settled', 'shelf-snooze', 'group-working', 'group-settled', 'group-snooze', 'two-line',
+	'actions-cover-name', 'menu-open', 'renaming', 'active-chat', 'shelf-active', 'shelf-settled', 'shelf-snooze', 'group-working', 'group-settled', 'group-snooze', 'two-line', 'is-ticket-fold', 'has-items', 'is-deep-item', 'is-session-item', 'item-pr', 'item-changes', 'item-subagents', 'item-sideChats', 'is-chat-fold', 'in-fold', 'state-open', 'state-draft', 'state-merged', 'state-closed',
 	'is-run-group', 'is-run-member', 'run-winner', 'run-discarded', 'no-glyph', 'selecting',
-	'has-summary', 'summary-swap', 'run-ended',
+	'has-summary', 'summary-swap', 'run-ended', 'has-mark',
 ];
+
+/**
+ * The icon a built-in group or a "then by" group leads with, as each row of VS Code's tree leads
+ * with one: its status, else what it groups by (a date range, an environment), else a folder.
+ */
+function homeGroupIcon(id: string, by?: string): ThemeIcon {
+	switch (id) {
+		case 'working': return Codicon.pulse;
+		case 'done': return Codicon.check;
+		case 'settled': return Codicon.archive;
+		case 'snooze': return Codicon.clock;
+		case 'pinned': return Codicon.pinned;
+		case 'draft': return Codicon.edit;
+	}
+	switch (by) {
+		case 'updated': return Codicon.calendar;
+		case 'environment': return Codicon.vm;
+		case 'status': return Codicon.circleLargeOutline;
+	}
+	return Codicon.folder;
+}
+
+type HomeSvgPart = readonly [tag: 'path' | 'polyline' | 'line' | 'circle', attributes: Readonly<Record<string, string>>];
+
+/**
+ * Drawn marks for Needs Attention, Done, Draft and Settled (the user's own icons), in the text colour at 14px; the
+ * other groups keep their codicon (homeGroupIcon). Undefined for a group without one.
+ */
+const HOME_STATUS_MARKS: Readonly<Record<string, { readonly viewBox: string; readonly stroke: string; readonly parts: readonly HomeSvgPart[] }>> = {
+	// A circle with a double check.
+	done: {
+		viewBox: '36 36 440 440', stroke: '30', parts: [
+			['path', { d: 'M448,256c0-106-86-192-192-192S64,150,64,256s86,192,192,192S448,362,448,256Z' }],
+			['polyline', { points: '368 192 256.13 320 208.18 272' }],
+			['line', { x1: '191.95', y1: '320', x2: '144', y2: '272' }],
+			['line', { x1: '305.71', y1: '192', x2: '254.16', y2: '251' }],
+		],
+	},
+	// Waiting on you (an approval, a question): Lucide circle-alert, a ring like Done's with a mark in it.
+	needsAttention: {
+		viewBox: '0 0 24 24', stroke: '1.6', parts: [
+			['circle', { cx: '12', cy: '12', r: '9' }],
+			['line', { x1: '12', y1: '7.75', x2: '12', y2: '12.5' }],
+			['line', { x1: '12', y1: '16.25', x2: '12.01', y2: '16.25' }],
+		],
+	},
+	// A drafting compass.
+	draft: {
+		viewBox: '1 1 22 22', stroke: '1.5', parts: [
+			['path', { d: 'M12.99 6.74L14.92 10.18M21 21L18.84 17.16M3 21L11.02 6.74M14 5C14 6.10457 13.1046 7 12 7C10.8954 7 10 6.10457 10 5C10 3.89543 10.8954 3 12 3C13.1046 3 14 3.89543 14 5Z' }],
+			['path', { d: 'M19.136 12C18.2051 12.948 17.0947 13.7011 15.8696 14.2151C14.6444 14.7292 13.3291 14.994 12.0005 14.994C10.6719 14.994 9.35656 14.7292 8.13141 14.2151C6.90626 13.7011 5.79583 12.948 4.86499 12' }],
+		],
+	},
+	// A ticket's details row: a dashed ring around a small dot.
+	ticketDetails: {
+		viewBox: '0 0 16 16', stroke: '1.1', parts: [
+			['circle', { cx: '8', cy: '8', r: '6.4', 'stroke-dasharray': '2.2 1.8' }],
+			['circle', { cx: '8', cy: '8', r: '1.7', fill: 'currentColor', stroke: 'none' }],
+		],
+	},
+	// A ticket: a ring, softly filled, with a dot in its middle.
+	ticket: {
+		viewBox: '0 0 16 16', stroke: '1.07', parts: [
+			['circle', { cx: '8', cy: '8', r: '6.5', fill: 'currentColor', 'fill-opacity': '0.12' }],
+			['circle', { cx: '8', cy: '8', r: '1.8', fill: 'currentColor', stroke: 'none' }],
+		],
+	},
+	// A chat's project, on its second line: a plain folder.
+	project: {
+		viewBox: '0 0 24 24', stroke: '1.5', parts: [
+			['path', { d: 'M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2' }],
+		],
+	},
+	// A folder holding an archive's zip line.
+	settled: {
+		viewBox: '0 0 24 24', stroke: '1.6', parts: [
+			['circle', { cx: '15', cy: '19', r: '2' }],
+			['path', { d: 'M20.9 19.8A2 2 0 0 0 22 18V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h5.1' }],
+			['path', { d: 'M15 11v-1' }],
+			['path', { d: 'M15 17v-2' }],
+		],
+	},
+};
+
+function createHomeStatusMark(doc: Document, id: string): SVGSVGElement | undefined {
+	const mark = HOME_STATUS_MARKS[id];
+	if (!mark) {
+		return undefined;
+	}
+	const ns = 'http://www.w3.org/2000/svg';
+	const svg = doc.createElementNS(ns, 'svg');
+	svg.classList.add('volt-home-status-mark');
+	for (const [name, value] of Object.entries({ width: '14', height: '14', viewBox: mark.viewBox, fill: 'none', stroke: 'currentColor', 'stroke-width': mark.stroke, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) {
+		svg.setAttribute(name, value);
+	}
+	for (const [tag, attributes] of mark.parts) {
+		const part = doc.createElementNS(ns, tag);
+		for (const [name, value] of Object.entries(attributes)) {
+			part.setAttribute(name, value);
+		}
+		svg.appendChild(part);
+	}
+	return svg;
+}
+
+/** A group's mark: the drawn one for Needs Attention, Done, Draft and Settled, else its codicon. */
+function renderHomeGroupMark(doc: Document, id: string, by?: string): Element {
+	return createHomeStatusMark(doc, id) ?? renderIcon(homeGroupIcon(id, by));
+}
 
 /** Settled chats are done with: one line each, their pull request at its end. */
 function isOneLineSession(session: IAgentSessionMeta): boolean {
@@ -449,14 +599,19 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 		const add = append(container, $('button.add')) as HTMLButtonElement;
 		add.appendChild(renderIcon(Codicon.add));
 		add.tabIndex = -1;
-		return { container, checkbox, icon, twist, glyph, modelMark, name, linePr, actions, snooze, settle, wake, pin, archive, more, badge, meta, summary, sub, subBranch, subGit, subPr, subLoad, subModel, subAge, keybinding, projectMore, settings, add, elementDisposables: new DisposableStore() };
+		const itemsToggle = append(container, $('button.row-items-toggle.hidden')) as HTMLButtonElement;
+		itemsToggle.type = 'button';
+		itemsToggle.tabIndex = -1;
+		return { container, checkbox, icon, twist, glyph, modelMark, name, linePr, actions, snooze, settle, wake, pin, archive, more, badge, meta, summary, sub, subBranch, subGit, subPr, subLoad, subModel, subAge, keybinding, projectMore, settings, add, itemsToggle, elementDisposables: new DisposableStore() };
 	}
 
 	renderElement(node: ITreeNode<AgentHomeElement, void>, _index: number, template: IHomeTemplate): void {
 		template.elementDisposables.clear();
 		template.glyph.replaceChildren();
+		template.glyph.classList.remove('ticket-mark', 'folder-mark');
 		template.modelMark.replaceChildren();
 		template.modelMark.removeAttribute('title');
+		template.modelMark.classList.remove('avatar-stack');
 		template.name.textContent = '';
 		template.meta.textContent = '';
 		template.badge.replaceChildren();
@@ -474,10 +629,16 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 		template.projectMore.classList.add('hidden');
 		template.settings.classList.add('hidden');
 		template.add.classList.add('hidden');
+		template.itemsToggle.classList.add('hidden');
+		template.itemsToggle.replaceChildren();
 		template.container.classList.remove(...ROW_STATE_CLASSES);
 		delete template.container.dataset.chatId;
 		delete template.container.dataset.groupKey;
 		template.container.style.setProperty('--volt-home-level', String(rowLevel(node.element)));
+		// Inside folders in folders: 8px further in per level (agentHomePane.css).
+		const shift = 'shift' in node.element ? node.element.shift ?? 0 : 0;
+		template.container.style.setProperty('--volt-home-shift', String(shift));
+		template.container.classList.toggle('is-shifted', shift > 0);
 		template.container.classList.toggle('collapsed', !!node.collapsed);
 
 		const element = node.element;
@@ -511,6 +672,9 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 					this.renderRunMember(element, element.runMember, template);
 				} else {
 					this.renderSession(element, template);
+					if (node.collapsible) {
+						this.renderItemsToggle(element, node.collapsed, template);
+					}
 				}
 				break;
 			case 'runGroup':
@@ -522,12 +686,41 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 				template.container.classList.toggle('is-nested', element.nested);
 				template.container.dataset.groupKey = element.key;
 				template.name.textContent = element.label;
-				template.meta.textContent = String(element.count);
+				// An empty folder the user made reads as a folder, without a 0.
+				template.meta.textContent = element.count || element.by !== 'group' ? String(element.count) : '';
 				// A group the user made: its mark, its name as typed, and its … (Rename, Move to Top, Delete).
 				if (element.by === 'group' && element.id !== AGENT_HOME_NO_GROUP_ID) {
 					const groupId = element.id;
 					template.container.classList.add('is-user-group');
-					template.glyph.appendChild(renderIcon(Codicon.listTree));
+					// A folder being made or renamed: its name as a field in its row, as the Explorer's New Folder.
+					if (this.host.folderRenameId === groupId) {
+						template.name.textContent = '';
+						this.renderFolderRename(template);
+					}
+					// A ticket's group wears the ticket's circle, as its header does.
+					const ticketGroup = groupId.startsWith('ticket:');
+					template.glyph.classList.toggle('ticket-mark', ticketGroup);
+					template.glyph.classList.toggle('folder-mark', !ticketGroup);
+					// A folder the user made, open while it is, as the Explorer draws a folder.
+					template.glyph.appendChild(ticketGroup ? createHomeStatusMark(template.glyph.ownerDocument, 'ticket')! : renderIcon(node.collapsed ? Codicon.folder : Codicon.folderOpened));
+					// Among a status group's chats the ticket has their second line: its project, its chats, its last change.
+					if (element.ticket && this.host.twoLine) {
+						template.container.classList.add('two-line', 'is-ticket-fold');
+						template.meta.textContent = '';
+						if (element.ticket.project) {
+							template.subBranch.appendChild(createHomeStatusMark(template.subBranch.ownerDocument, 'project')!);
+							append(template.subBranch, $('span.sub-project')).textContent = element.ticket.project;
+						}
+						template.subGit.appendChild(createHomeChatsIcon());
+						append(template.subGit, $('span.sub-text')).textContent = element.count === 1
+							? localize('voltAgent.home.ticket.oneChat', "1 chat")
+							: localize('voltAgent.home.ticket.chats', "{0} chats", element.count);
+						template.subAge.textContent = element.ticket.updatedAt ? compactSessionAge(element.ticket.updatedAt, Date.now()) : '';
+					}
+					// A ticket among a status group's chats: its card on hover, as a chat's row has.
+					if (element.ticket) {
+						template.elementDisposables.add(this.host.bindTicketHover(template.container, groupId));
+					}
 					const more = template.projectMore;
 					more.classList.remove('hidden');
 					const label = localize('voltAgent.home.chatGroup.more', "Group Actions");
@@ -539,6 +732,10 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 						this.host.showChatGroupMenu(groupId, more);
 					}));
 					template.elementDisposables.add(addDisposableListener(more, 'mousedown', e => e.stopPropagation()));
+				} else {
+					// A status, a date range, an environment: its icon after the chevron, as a folder's.
+					template.container.classList.add('has-mark');
+					template.glyph.appendChild(renderHomeGroupMark(template.glyph.ownerDocument, element.id, element.by));
 				}
 				break;
 			case 'more':
@@ -555,6 +752,17 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 				break;
 			case 'cloud':
 				this.renderCloudRow(element.task, template);
+				break;
+			case 'ticket':
+				// The ticket itself, first in its group: the issue mark and its name; opens the ticket page.
+				template.container.classList.add('is-ticket');
+				template.modelMark.appendChild(createHomeStatusMark(template.modelMark.ownerDocument, 'ticketDetails')!);
+				template.name.textContent = element.label;
+				// Where the ticket stands, quiet at the row's end (Open, In Progress, Done).
+				template.meta.textContent = this.host.ticketStateLabel(element.sessionId) ?? '';
+				break;
+			case 'sessionItem':
+				this.renderSessionItem(element, template);
 				break;
 			case 'empty':
 				template.container.classList.add('is-empty');
@@ -707,6 +915,74 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 		}
 	}
 
+	/**
+	 * A chat with pull requests or changes to review: a chevron before its mark shows them under it,
+	 * without opening the chat (a press on the row still opens it).
+	 */
+	private renderItemsToggle(element: Extract<AgentHomeElement, { type: 'session' }>, collapsed: boolean, template: IHomeTemplate): void {
+		template.container.classList.add('has-items');
+		const toggle = template.itemsToggle;
+		toggle.classList.remove('hidden');
+		toggle.appendChild(renderIcon(collapsed ? Codicon.chevronRight : Codicon.chevronDown));
+		const label = collapsed ? localize('voltAgent.home.showItems', "Show Pull Requests and Changes") : localize('voltAgent.home.hideItems', "Hide Pull Requests and Changes");
+		toggle.setAttribute('aria-label', label);
+		toggle.setAttribute('aria-expanded', String(!collapsed));
+		template.elementDisposables.add(addDisposableListener(toggle, 'click', e => {
+			e.preventDefault();
+			e.stopPropagation();
+			this.host.toggleRow(element);
+		}));
+	}
+
+	/** Under a chat: one of its pull requests (state icon, number and title, state) or its changes to review (+/- lines). */
+	private renderSessionItem(element: Extract<AgentHomeElement, { type: 'sessionItem' }>, template: IHomeTemplate): void {
+		template.container.classList.add('is-session-item', `item-${element.kind}`);
+		// Under a chat that sits under a ticket: that chat's chevron and icon are a step further in (agentHomePane.css).
+		template.container.classList.toggle('is-deep-item', (element.shift ?? 0) >= 2);
+		if (element.state) {
+			template.container.classList.add(`state-${element.state}`);
+		}
+		const mark = template.modelMark;
+		const fold = element.kind === 'subagents' || element.kind === 'sideChats';
+		// Subagents and Side Chats fold like a tree node: the chevron leads (in the row's icon slot, set by
+		// renderElement), then their chats' models as stacked avatars, the label, and the count as a chip.
+		template.container.classList.toggle('is-chat-fold', fold);
+		mark.classList.toggle('avatar-stack', fold && !!element.providers?.length);
+		switch (element.kind) {
+			case 'pr': mark.appendChild(renderIcon(element.state ? prStateIcon(element.state as VoltPrState) : Codicon.gitPullRequest)); break;
+			case 'subagents':
+			case 'sideChats': {
+				const providers = element.providers ?? [];
+				if (providers.length) {
+					for (const provider of providers.slice(0, 3)) {
+						append(mark, $('span.avatar')).appendChild(createBrandIcon(provider, 12));
+					}
+					mark.title = providers.map(providerFamilyLabel).join(', ');
+				} else {
+					mark.appendChild(renderIcon(element.kind === 'subagents' ? Codicon.typeHierarchySub : Codicon.commentDiscussion));
+				}
+				break;
+			}
+			default: mark.appendChild(renderIcon(Codicon.diffMultiple));
+		}
+		template.name.textContent = element.label;
+		template.container.classList.toggle('has-lines', !!element.lines);
+		if (element.lines) {
+			// Added in git's added color, removed in its deleted color, as the review shows them.
+			const added = template.meta.ownerDocument.createElement('span');
+			added.className = 'lines-added';
+			added.textContent = `+${element.lines.added}`;
+			const removed = template.meta.ownerDocument.createElement('span');
+			removed.className = 'lines-removed';
+			// allow-any-unicode-next-line
+			removed.textContent = `−${element.lines.removed}`;
+			template.meta.replaceChildren(added, removed);
+		} else {
+			template.meta.textContent = element.detail ?? '';
+		}
+		setAgentTruncationTooltip(template.name, element.label);
+	}
+
 	private renderSession(element: Extract<AgentHomeElement, { type: 'session' }>, template: IHomeTemplate): void {
 		const session = element.session;
 		const status = sessionPrimaryStatus(session);
@@ -714,6 +990,7 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 		const shelf = sessionHomeShelf(session);
 		const now = Date.now();
 		template.container.classList.add('is-session', `status-${status}`, element.nested ? 'is-nested' : 'is-flat', `shelf-${shelf}`);
+		template.container.classList.toggle('in-fold', !!element.inFold);
 		template.container.classList.toggle('is-tail', !!element.tail);
 		template.container.classList.toggle('is-loose', !!element.loose);
 		template.container.dataset.groupKey = element.folderKey;
@@ -741,6 +1018,19 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 		const oneLine = isOneLineSession(session);
 		const twoLine = this.host.twoLine && !oneLine;
 		template.container.classList.toggle('two-line', twoLine);
+		// On one line the row still leads with its model's mark (two lines draw it with the second line),
+		// or a chat's icon when the model is not known: every row of the tree starts with one.
+		if (!twoLine && !renaming) {
+			const model = this.host.modelLabel(session);
+			const provider = model ? this.host.modelProvider(session, model) : undefined;
+			if (provider && model) {
+				template.modelMark.appendChild(createBrandIcon(provider, 14));
+				template.modelMark.title = model;
+			} else {
+				// A draft or a new agent with no model yet: New Chat's paper plane, the mark for starting one.
+				template.modelMark.appendChild(createHomeNewChatIcon());
+			}
+		}
 		// On two lines the branch moves to the second line, beside the pull request and the model.
 		// With a details line the age ends that line: the title keeps the first line to itself and its status.
 		(twoLine ? template.subAge : template.meta).textContent = sessionMetaParts(session, twoLine || oneLine ? { workspace: context.workspace } : context, this.host.view, now).join(' · ');
@@ -773,18 +1063,20 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 		}
 
 		// Hover: snooze and Settle on the inbox, snooze and Move Out on Settled, wake on Snoozed.
+		// A subagent goes with its parent chat: no Settle and no Archive on its row.
+		const subagent = this.host.isSubagentSession(session);
 		template.snooze.classList.toggle('hidden', shelf === 'snooze');
-		template.settle.classList.toggle('hidden', shelf !== 'active' && shelf !== 'settled');
+		template.settle.classList.toggle('hidden', subagent || (shelf !== 'active' && shelf !== 'settled'));
 		template.wake.classList.toggle('hidden', shelf !== 'snooze');
 		if (shelf !== 'snooze') {
 			this.renderRowAction(template, template.snooze, localize('voltAgent.home.snoozeThread', "Snooze thread"),
 				button => this.host.openSnoozeMenu(button, session), renderIcon(Codicon.clock));
 		}
-		if (shelf === 'active') {
+		if (!subagent && shelf === 'active') {
 			const label = localize('voltAgent.home.settleThread', "Settle");
 			this.renderRowAction(template, template.settle, localize('voltAgent.home.settleThreadTooltip', "Move to Settled"),
 				() => this.host.settle(session), renderIcon(Codicon.check), $('span.label', undefined, label));
-		} else if (shelf === 'settled') {
+		} else if (!subagent && shelf === 'settled') {
 			this.renderRowAction(template, template.settle, localize('voltAgent.home.unsettle', "Move Out of Settled"),
 				() => this.host.unsettle(session), renderIcon(Codicon.discard));
 		}
@@ -794,7 +1086,12 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 		}
 		// Run rows hide these; a recycled template must show them again.
 		template.pin.classList.remove('hidden');
-		template.archive.classList.add('hidden');
+		// Settled chats are done with: archiving them is one click on the row.
+		template.archive.classList.toggle('hidden', subagent || shelf !== 'settled');
+		if (shelf === 'settled' && !subagent) {
+			this.renderRowAction(template, template.archive, session.archived ? localize('voltAgent.home.unarchive', "Unarchive") : localize('voltAgent.home.archive', "Archive"),
+				() => this.host.toggleArchive(session), renderIcon(Codicon.archive));
+		}
 		template.more.classList.remove('hidden');
 		this.renderRowAction(template, template.pin, session.pinned ? localize('voltAgent.home.unpin', "Unpin") : localize('voltAgent.home.pin', "Pin"),
 			() => this.host.togglePin(session), renderIcon(session.pinned ? Codicon.pinned : Codicon.pin));
@@ -864,6 +1161,45 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 			input.setSelectionRange(0, input.value.length, 'backward');
 			input.scrollLeft = 0;
 		}
+	}
+
+	/**
+	 * A folder's name as a field in its row: Enter or leaving it saves ("a/b" makes a folder in a
+	 * folder), Escape cancels (a folder just made goes away again, as in the Explorer).
+	 */
+	private renderFolderRename(template: IHomeTemplate): void {
+		template.container.classList.add('renaming');
+		const input = append(template.name, $('input.rename-input')) as HTMLInputElement;
+		input.type = 'text';
+		input.spellcheck = false;
+		input.value = this.host.folderRenameValue;
+		input.setAttribute('aria-label', localize('voltAgent.home.folderNameLabel', "Folder name"));
+		const store = template.elementDisposables;
+		let done = false;
+		const finish = (value: string | undefined) => {
+			if (!done) {
+				done = true;
+				this.host.finishFolderRename(value);
+			}
+		};
+		store.add(addDisposableListener(input, 'input', () => this.host.folderRenameValue = input.value));
+		store.add(addDisposableListener(input, 'keydown', e => {
+			e.stopPropagation();
+			if (e.key === 'Enter' && !e.isComposing) {
+				e.preventDefault();
+				finish(input.value);
+			} else if (e.key === 'Escape') {
+				e.preventDefault();
+				finish(undefined);
+			}
+		}));
+		store.add(addDisposableListener(input, 'blur', () => finish(input.value)));
+		for (const type of ['mousedown', 'click', 'dblclick', 'contextmenu']) {
+			store.add(addDisposableListener(input, type, e => e.stopPropagation()));
+		}
+		input.focus();
+		input.setSelectionRange(0, input.value.length, 'backward');
+		input.scrollLeft = 0;
 	}
 
 	/** One prompt, several models: their icons stacked, the prompt, and how far the runs are. */
@@ -940,7 +1276,7 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 		const line = sessionSecondLine(session, context, this.host.view, this.host.modelLabel(session));
 		if (line.branch) {
 			if (project) {
-				template.subBranch.appendChild(renderIcon(Codicon.folder));
+				template.subBranch.appendChild(createHomeStatusMark(template.subBranch.ownerDocument, 'project')!);
 				const label = append(template.subBranch, $('span.sub-project'));
 				// The whole name: CSS cuts it with an ellipsis only when the line runs out of room.
 				label.textContent = project;
@@ -1089,6 +1425,8 @@ function rowLevel(element: AgentHomeElement): number {
 			return 1 + 3 * (element.sideDepth ?? 0);
 		case 'subgroup':
 		case 'more':
+		case 'ticket':
+		case 'sessionItem':
 			return 1;
 		case 'newChat':
 		case 'action':
@@ -1129,6 +1467,8 @@ function elementLabel(element: AgentHomeElement): string {
 		case 'more': return localize('voltAgent.home.showMore', "Show more");
 		case 'cloudHeader': return localize('voltAgent.home.cloud', "Cloud");
 		case 'cloud': return element.task.title;
+		case 'ticket': return element.label;
+		case 'sessionItem': return element.detail ? localize('voltAgent.home.sessionItemRow', "{0}, {1}", element.label, element.detail) : element.label;
 		case 'empty': return element.filtered
 			? localize('voltAgent.home.noMatches', "No agents match these filters")
 			: localize('voltAgent.home.noAgents', "No agents yet");
@@ -1231,6 +1571,8 @@ class AgentHomeSectionPane extends Pane {
 	private headerRow: HTMLElement | undefined;
 	private twist: HTMLElement | undefined;
 	private label: HTMLElement | undefined;
+	/** The header's mark: the tree for a group the user made, a ticket's circle for a ticket's group. */
+	private mark: HTMLElement | undefined;
 	private count: HTMLElement | undefined;
 	private add: HTMLButtonElement | undefined;
 	/** The … on a group the user made: Rename, Delete. */
@@ -1245,11 +1587,19 @@ class AgentHomeSectionPane extends Pane {
 		expanded: boolean,
 		private readonly host: AgentHomePane,
 	) {
-		super({ title: elementLabel(groupElement), expanded, minimumBodySize: 0 });
+		super({ title: elementLabel(groupElement), expanded: expanded || isNoGroup(groupElement), minimumBodySize: 0 });
 		this.element.classList.add('volt-agent-home-pane');
 		this.syncSubgroups();
 		this.render();
-		this._register(this.onDidChangeExpansionState(open => host.onPaneExpansion(this, open)));
+		this.syncHeader();
+		this._register(this.onDidChangeExpansionState(open => {
+			// A folder's mark opens and closes with it.
+			if (this.mark?.classList.contains('folder-mark')) {
+				this.mark.dataset.kind = open ? 'folder-open' : 'folder';
+				this.mark.replaceChildren(renderIcon(open ? Codicon.folderOpened : Codicon.folder));
+			}
+			host.onPaneExpansion(this, open);
+		}));
 	}
 
 	/** The group's own element: the header row of the single list this replaced. */
@@ -1287,7 +1637,7 @@ class AgentHomeSectionPane extends Pane {
 		for (const node of this.nodes) {
 			if (node.element.type === 'session' && !node.element.runMember) {
 				sessions.push(node.element.session);
-			} else if (node.element.type !== 'more' && node.element.type !== 'empty') {
+			} else if (node.element.type !== 'more' && node.element.type !== 'empty' && node.element.type !== 'ticket') {
 				return undefined;
 			}
 		}
@@ -1298,6 +1648,7 @@ class AgentHomeSectionPane extends Pane {
 		this.groupElement = group;
 		this.nodes = nodes;
 		this.syncSubgroups();
+		this.syncHeader();
 		this.renderHeaderContent();
 		if (!this.tree) {
 			return;
@@ -1309,6 +1660,19 @@ class AgentHomeSectionPane extends Pane {
 		this.tree.setChildren(null, nodes.map(toTreeElement));
 		this.syncRowHeights();
 		this.tree.rerender();
+	}
+
+	/**
+	 * Chats in none of the user's groups list without a "No Group" header, always open, after the
+	 * groups. The pane stays so a chat dropped on its rows still leaves its group.
+	 */
+	private syncHeader(): void {
+		const headerless = isNoGroup(this.groupElement);
+		if (headerless) {
+			this.setExpanded(true);
+		}
+		this.collapsible = !headerless;
+		this.headerVisible = !headerless;
 	}
 
 	/** With "then by" headers in the list, each header's chats hang on a tree line under it (agentHomePane.css). */
@@ -1402,7 +1766,8 @@ class AgentHomeSectionPane extends Pane {
 		}));
 		const row = append(container, $('.volt-agent-home-row.is-group.is-collapsible'));
 		this.twist = append(append(row, $('span.icon')), $('span.twist'));
-		append(row, $('span.group-mark')).appendChild(renderIcon(Codicon.listTree));
+		this.mark = append(row, $('span.group-mark'));
+		this.mark.appendChild(renderIcon(Codicon.listTree));
 		this.label = append(row, $('span.name'));
 		this.count = append(row, $('span.meta'));
 		const more = append(row, $('button.group-more.hidden')) as HTMLButtonElement;
@@ -1441,6 +1806,20 @@ class AgentHomeSectionPane extends Pane {
 		}
 		const chatGroupId = chatGroupIdOf(group);
 		this.element.classList.toggle('chat-group', chatGroupId !== undefined);
+		// Every group leads with a mark: a ticket's group its open circle, a group the user made the tree
+		// mark, a built-in group its status (Working, Done, Settled...) or a folder.
+		const ticketGroup = chatGroupId?.startsWith('ticket:') ?? false;
+		const groupKey = 'id' in group && typeof group.id === 'string' ? group.id : group.type;
+		// A group the user made is a folder, open while the group is.
+		const open = this.isExpanded();
+		const markKind = chatGroupId === undefined ? `status:${groupKey}` : ticketGroup ? 'ticket' : open ? 'folder-open' : 'folder';
+		if (this.mark && this.mark.dataset.kind !== markKind) {
+			this.mark.dataset.kind = markKind;
+			this.mark.classList.toggle('ticket-mark', ticketGroup);
+			this.mark.classList.toggle('status-mark', chatGroupId === undefined);
+			this.mark.classList.toggle('folder-mark', chatGroupId !== undefined && !ticketGroup);
+			this.mark.replaceChildren(chatGroupId === undefined ? renderHomeGroupMark(this.mark.ownerDocument, groupKey) : ticketGroup ? createHomeStatusMark(this.mark.ownerDocument, 'ticket')! : renderIcon(open ? Codicon.folderOpened : Codicon.folder));
+		}
 		const paneHeader = this.headerRow?.closest<HTMLElement>('.pane-header');
 		if (chatGroupId !== undefined) {
 			paneHeader?.setAttribute('draggable', 'true');
@@ -1558,8 +1937,6 @@ export class AgentHomePane extends Disposable {
 	private readonly slotStore = this._register(new DisposableStore());
 	private readonly treeContainer: HTMLElement;
 	private sections: AgentHomeSections | undefined;
-	/** The sidebar's width before Pull Requests widened it. */
-	private widthBeforeSection: number | undefined;
 	/** The groups, as Source Control's views: folded headers stack, open groups share the height. */
 	private readonly paneView: PaneView;
 	private readonly spacer: AgentHomeSpacerPane;
@@ -1623,6 +2000,8 @@ export class AgentHomePane extends Disposable {
 	private viewState: IAgentHomeViewState;
 	/** Chats with a parent whose orchestration was asked for, to learn if they are subagents. */
 	private readonly checkedSubagents = new Set<string>();
+	/** Each chat's subagents and side chats, listed under it (see splitChildChats). */
+	private childChats: ReadonlyMap<string, IAgentChildChats> = new Map();
 	/** Desktop only: pull requests linked to chats. */
 	private readonly pullRequests: IAgentPullRequestService | undefined;
 	/** Desktop only: prompts sent to several models at once. */
@@ -1630,6 +2009,8 @@ export class AgentHomePane extends Disposable {
 	private readonly scratchLinks: IScratchSessionLinks | undefined;
 	/** Whether the tree was last built with two-line agent tabs; their height changes with it. */
 	private builtTwoLine: boolean | undefined;
+	/** {@link homeTreeSignature} of the tree last set (undefined: set it again next time). */
+	private builtSignature: string | undefined;
 	/** Chats the orchestrator sees busy: a turn starting or running, or subagents still at work. */
 	private live = new Map<string, AgentHomeWorkState>();
 	/**
@@ -1723,6 +2104,27 @@ export class AgentHomePane extends Disposable {
 		this.pullRequests = this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IAgentPullRequestService));
 		if (this.pullRequests) {
 			this._register(this.pullRequests.onDidChange(() => this.scheduleRefresh()));
+		}
+		// A chat's changes waiting for review list under its row: the list follows Keep and Undo.
+		const edits = this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IAgentEditsService));
+		if (edits) {
+			this._register(edits.onDidChange(() => this.scheduleRefresh()));
+		}
+		// A commit (or a revert in git) ends a file's change: the chat's changes row follows Source Control.
+		const scm = this.instantiationService.invokeFunction(accessor => accessor.getIfExists(ISCMService));
+		if (scm) {
+			const watched = this._register(new DisposableMap<object>());
+			const watch = (repository: ISCMRepository) => {
+				watched.set(repository, repository.provider.onDidChangeResources(() => this.scheduleRefresh()));
+			};
+			for (const repository of scm.repositories) {
+				watch(repository);
+			}
+			this._register(scm.onDidAddRepository(repository => watch(repository)));
+			this._register(scm.onDidRemoveRepository(repository => {
+				watched.deleteAndDispose(repository);
+				this.scheduleRefresh();
+			}));
 		}
 		this.scratchLinks = this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IScratchSessionLinks));
 		this.runGroups = this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IAgentRunGroupService));
@@ -1991,6 +2393,13 @@ export class AgentHomePane extends Disposable {
 					return;
 				}
 				this.showSessionMenu(element.session, anchor);
+				return;
+			}
+			// A folder the user made, inside a group: the same items as its … button (New Folder..., Rename, Delete).
+			if (element?.type === 'subgroup' && element.by === 'group' && element.id !== AGENT_HOME_NO_GROUP_ID && !this.scoped) {
+				e.browserEvent.preventDefault();
+				e.browserEvent.stopPropagation();
+				this.showChatGroupMenu(element.id, anchor);
 				return;
 			}
 			// A project row: the same items as its … button.
@@ -2664,7 +3073,21 @@ export class AgentHomePane extends Disposable {
 			footer.classList.toggle('usage-open', open);
 			back.tabIndex = open ? 0 : -1;
 			back.setAttribute('aria-hidden', String(!open));
+			syncEmpty();
 		};
+		// With nothing in it (its buttons in the icon column, no update, Usage not open) the footer folds
+		// away and the list takes its height: the last group's header (Settled) sits at the very bottom.
+		const syncEmpty = () => {
+			const notice = footer.querySelector('.volt-agent-home-undo');
+			const empty = !footer.classList.contains('usage-open') && ![...footer.children].some(child => child !== back && child !== notice);
+			if (footer.classList.contains('empty') !== empty) {
+				footer.classList.toggle('empty', empty);
+				this.layout();
+			}
+		};
+		const watch = new (getWindow(footer).MutationObserver)(syncEmpty);
+		watch.observe(footer, { childList: true });
+		this._register(toDisposable(() => watch.disconnect()));
 		this._register(this.editorService.onDidActiveEditorChange(sync));
 		sync();
 		this.installUndoNotice(footer, keybindingService);
@@ -2713,7 +3136,7 @@ export class AgentHomePane extends Disposable {
 
 	/**
 	 * Header bar outside the virtualized tree so it pins while chats scroll: Search on the left,
-	 * then Filter, Open Workspace and New Chat. Padding lives on `.volt-agent-home-nav`.
+	 * then Filter, Collapse All, Open Workspace and New Chat. Padding lives on `.volt-agent-home-nav`.
 	 */
 	private installNav(): void {
 		const bar = append(this.nav, $('.volt-agent-home-nav-bar'));
@@ -2723,7 +3146,7 @@ export class AgentHomePane extends Disposable {
 			this.installSearchButton(bar);
 		}
 
-		// Filter, Open Workspace and New Chat go here by slot (renderSlots, once the footer is built).
+		// Filter, Collapse All, Open Workspace and New Chat go here by slot (renderSlots, once the footer is built).
 		this.headerSlot = bar.appendChild(bar.ownerDocument.createComment('slot sidebar.header'));
 	}
 
@@ -2805,6 +3228,10 @@ export class AgentHomePane extends Disposable {
 					},
 				};
 			}
+			case 'volt.collapseAll': {
+				const label = localize('voltAgent.home.collapseAll', "Collapse All");
+				return { label, icon: createHomeCollapseAllIcon, headerClass: 'volt-agent-home-collapse-all', wire: (button, store) => run(button, store, b => { this.collapseAll(); b.blur(); }, label) };
+			}
 			case 'volt.openWorkspace': {
 				const label = localize('voltAgent.home.openWorkspace', "Open Workspace");
 				return { label, icon: createHomeOpenWorkspaceIcon, headerClass: 'volt-agent-home-open-workspace', wire: (button, store) => run(button, store, b => this.openWorkspaceMenu(b), label) };
@@ -2865,7 +3292,7 @@ export class AgentHomePane extends Disposable {
 				return {
 					label, icon: createHomeNewChatIcon, wire: (button, store) => {
 						// Folded to the icons, the list opens out again: there is nothing to show the chats in otherwise.
-						run(button, store, b => { setAgentSidebarIconsFolded(false); sections?.show('chats'); b.blur(); }, label);
+						run(button, store, b => { setAgentSidebarIconsFolded(false); sections?.show('chats'); this.returnToChat(); b.blur(); }, label);
 						if (sections) {
 							this.syncSectionButton(button, store, sections, 'chats');
 						}
@@ -2928,8 +3355,7 @@ export class AgentHomePane extends Disposable {
 
 	/**
 	 * Beside the icon column the sidebar is at least `SECTION_SIDEBAR_WIDTH` wide, so its lists have
-	 * room. Pull Requests needs more for its search and filters: the sidebar widens to fit while it
-	 * shows and goes back to the width it had after.
+	 * room. Every section, Pull Requests too, keeps the width the sidebar has.
 	 */
 	private fitSidebarToSection(section: AgentHomeSection): void {
 		const root = this.layoutService.mainContainer;
@@ -2939,25 +3365,8 @@ export class AgentHomePane extends Disposable {
 		if (!width || root.classList.contains(AGENT_SIDEBAR_RAIL_CLASS) || !this.element.classList.contains('has-activity-bar')) {
 			return;
 		}
-		const resize = (to: number) => root.dispatchEvent(new CustomEvent(AGENT_SIDEBAR_RAIL_EVENT, { detail: { width: to } }));
-		if (section === 'pullRequests') {
-			if (width < PULL_REQUESTS_SIDEBAR_WIDTH) {
-				this.widthBeforeSection = width;
-				resize(PULL_REQUESTS_SIDEBAR_WIDTH);
-			}
-			return;
-		}
-		let wanted = width;
-		if (this.widthBeforeSection !== undefined) {
-			// Only when the user left it alone: a width they dragged to stays.
-			if (width === PULL_REQUESTS_SIDEBAR_WIDTH) {
-				wanted = this.widthBeforeSection;
-			}
-			this.widthBeforeSection = undefined;
-		}
-		wanted = Math.max(wanted, SECTION_SIDEBAR_WIDTH);
-		if (wanted !== width) {
-			resize(wanted);
+		if (width < SECTION_SIDEBAR_WIDTH) {
+			root.dispatchEvent(new CustomEvent(AGENT_SIDEBAR_RAIL_EVENT, { detail: { width: SECTION_SIDEBAR_WIDTH } }));
 		}
 	}
 
@@ -3013,10 +3422,10 @@ export class AgentHomePane extends Disposable {
 		}
 		this.slotButtons = [];
 		this.navFilter = undefined;
-		// Related Chats keeps its own header (Filter, New Chat in this project) and no footer or
+		// Related Chats keeps its own header (Filter, Collapse All, New Chat in this project) and no footer or
 		// activity bar; layouts place only the agent list's buttons.
 		const placement: VoltSlotPlacement = this.scoped
-			? { ...emptyVoltSlotPlacement(), 'sidebar.header': ['volt.filter', 'volt.newChat'] }
+			? { ...emptyVoltSlotPlacement(), 'sidebar.header': ['volt.filter', 'volt.collapseAll', 'volt.newChat'] }
 			: this.slotService.placement;
 		const pluginUi = this.scoped ? undefined : this.pluginUi;
 		const place = (slot: 'sidebar.header' | 'sidebar.footer' | 'activityBar.top' | 'activityBar.bottom', marker: Comment) => {
@@ -3344,8 +3753,12 @@ export class AgentHomePane extends Disposable {
 	}
 
 	rowHeight(element: AgentHomeElement): number {
-		if (element.type === 'subgroup') {
+		if (element.type === 'sessionItem') {
 			return SUBGROUP_ROW_HEIGHT;
+		}
+		if (element.type === 'subgroup' || element.type === 'ticket') {
+			// A ticket among a status group's chats has their second line (project, chats, age).
+			return element.type === 'subgroup' && element.ticket && this.twoLine ? TWO_LINE_ROW_HEIGHT : SUBGROUP_ROW_HEIGHT;
 		}
 		if (element.type === 'runGroup') {
 			return this.twoLine ? TWO_LINE_ROW_HEIGHT : ROW_HEIGHT;
@@ -3483,18 +3896,20 @@ export class AgentHomePane extends Disposable {
 	}
 
 
-	/** Folds every group; the Repositories / Workspaces header stays open so its rows remain. */
+	/**
+	 * Folds every group and every expanded row inside it, so a group opened again starts folded;
+	 * the Repositories / Workspaces header stays open so its rows remain.
+	 */
 	collapseAll(): void {
 		for (const pane of this.panes) {
-			if (pane.group.type !== 'section') {
-				pane.setExpanded(false);
-				continue;
-			}
 			const tree = pane.tree;
 			if (tree) {
 				for (const node of tree.getNode(null).children) {
 					this.collapseRecursive(tree, node);
 				}
+			}
+			if (pane.group.type !== 'section') {
+				pane.setExpanded(false);
 			}
 		}
 	}
@@ -3508,6 +3923,10 @@ export class AgentHomePane extends Disposable {
 	}
 
 	toggleArchive(session: IAgentSessionMeta): void {
+		// A subagent belongs to its parent chat: it is not archived on its own (Delete/⌘⌫ on its row does nothing).
+		if (!session.archived && this.isSubagentSession(session)) {
+			return;
+		}
 		this.hover.hide();
 		void this.lifecycle.setArchived(session.id, !session.archived);
 	}
@@ -3877,6 +4296,9 @@ export class AgentHomePane extends Disposable {
 	}
 
 	settle(session: IAgentSessionMeta): void {
+		if (this.isSubagentSession(session)) {
+			return;
+		}
 		this.hover.hide();
 		void this.lifecycle.setSettled(session.id, true);
 	}
@@ -3910,23 +4332,24 @@ export class AgentHomePane extends Disposable {
 					id: 'open',
 					items: [
 						...(this.canOpenInNewWindow ? [
-							item('openInNewWindow', localize('voltAgent.home.openInNewWindow', "Open in New Window"), Codicon.linkExternal, OPEN_AGENT_CHAT_IN_NEW_WINDOW_FROM_LIST_COMMAND_ID, () => this.openInNewWindow(session)),
-							...(this.canOpenProjectInNewWindow && this.projectOfChat(session) ? [item('openProjectChats', localize('voltAgent.home.openProjectChatsInNewWindow', "Open Project Chats in New Window"), Codicon.folderOpened, undefined, () => this.openProjectChatsInNewWindow(session))] : []),
-							item('select', localize('voltAgent.home.openMultipleInNewWindow', "Open Multiple Chats in New Window…"), Codicon.multipleWindows, undefined, () => this.startSelecting(session)),
+							item('openInNewWindow', localize('voltAgent.home.openInNewWindow', "Open in New Window"), () => createHomeMenuIcon('openInNewWindow'), OPEN_AGENT_CHAT_IN_NEW_WINDOW_FROM_LIST_COMMAND_ID, () => this.openInNewWindow(session)),
+							...(this.canOpenProjectInNewWindow && this.projectOfChat(session) ? [item('openProjectChats', localize('voltAgent.home.openProjectChatsInNewWindow', "Open Project Chats in New Window"), () => createHomeMenuIcon('openProjectChats'), undefined, () => this.openProjectChatsInNewWindow(session))] : []),
+							item('select', localize('voltAgent.home.openMultipleInNewWindow', "Open Multiple Chats in New Window…"), () => createHomeMenuIcon('openMultiple'), undefined, () => this.startSelecting(session)),
 						] : []),
 						// A chat not sent yet has no stored title to rename.
-						item('rename', localize('voltAgent.home.rename', "Rename"), createQueueEditIcon, RENAME_AGENT_CHAT_COMMAND_ID, () => this.startRename(session), !this.history.get(session.id)),
+						item('rename', localize('voltAgent.home.rename', "Rename"), () => createHomeMenuIcon('rename'), RENAME_AGENT_CHAT_COMMAND_ID, () => this.startRename(session), !this.history.get(session.id)),
 					],
 				},
 				// A chat in a group the user made: back out to the list, as Remove from Group on its right-click menu.
 				...(grouped ? [{
 					id: 'group',
-					items: [item('leaveGroup', localize('voltAgent.home.chatGroup.leave', "Remove from Group"), Codicon.ungroupByRefType, undefined, () => this.setChatGroups(moveChatToGroup(this.chatGroups, session.id, undefined)))],
+					items: [item('leaveGroup', localize('voltAgent.home.chatGroup.leave', "Remove from Group"), () => createHomeMenuIcon('leaveGroup'), undefined, () => this.setChatGroups(moveChatToGroup(this.chatGroups, session.id, undefined)))],
 				}] : []),
-				{
+				// A subagent is not archived on its own: it goes with its parent chat.
+				...(this.isSubagentSession(session) && !session.archived ? [] : [{
 					id: 'archive',
-					items: [item('archive', session.archived ? localize('voltAgent.home.unarchive', "Unarchive") : localize('voltAgent.home.archive', "Archive"), Codicon.archive, ARCHIVE_AGENT_CHAT_COMMAND_ID, () => this.toggleArchive(session))],
-				},
+					items: [item('archive', session.archived ? localize('voltAgent.home.unarchive', "Unarchive") : localize('voltAgent.home.archive', "Archive"), () => createHomeMenuIcon('archive'), ARCHIVE_AGENT_CHAT_COMMAND_ID, () => this.toggleArchive(session))],
+				}]),
 			],
 			onPick: picked => picked.data(),
 			onHide: () => row.classList.remove('menu-open'),
@@ -3944,6 +4367,23 @@ export class AgentHomePane extends Disposable {
 			}
 		}
 		return undefined;
+	}
+
+	/** A folder the user made, inside a group, with the keyboard on its row: F2 names it there. */
+	renameFocusedFolder(): boolean {
+		const active = getWindow(this.element).document.activeElement;
+		for (const pane of this.panes) {
+			const tree = pane.tree;
+			if (tree && active && tree.getHTMLElement().contains(active)) {
+				const focused = tree.getFocus()[0];
+				if (focused?.type === 'subgroup' && focused.by === 'group' && focused.id !== AGENT_HOME_NO_GROUP_ID && !this.scoped) {
+					this.startChatGroupRename(focused.id);
+					return true;
+				}
+				return false;
+			}
+		}
+		return false;
 	}
 
 	/** A chat not sent yet has no stored title to rename. */
@@ -3993,21 +4433,79 @@ export class AgentHomePane extends Disposable {
 		this.scheduleRefresh();
 	}
 
-	/** A new group, holding `session` when one is given; its header opens as a name field. */
-	newChatGroup(session?: IAgentSessionMeta): void {
+	/**
+	 * A new group, holding `session` when one is given, inside the folder `parentId` when one is
+	 * given; its header (or, nested, a name box) opens to name it.
+	 */
+	newChatGroup(session?: IAgentSessionMeta, parentId?: string): void {
 		const id = generateUuid();
-		let groups = addChatGroup(this.chatGroups, id, localize('voltAgent.home.chatGroup.newName', "New Group"));
+		const folderName = localize('voltAgent.home.chatGroup.newFolderName', "New Folder");
+		let groups = addChatGroup(this.chatGroups, id, parentId !== undefined ? folderName : localize('voltAgent.home.chatGroup.newName', "New Group"), parentId);
 		if (!groups.some(group => group.id === id)) {
 			return;
 		}
 		if (session) {
 			groups = moveChatToGroup(groups, session.id, id);
 		}
-		this.renameGroupAfterBuild = id;
+		if (parentId !== undefined) {
+			// A folder in a folder is named in its own row (the list draws the field); its group opens to show it.
+			this.folderRename = { id, value: folderName, fresh: true };
+			const root = chatGroupPath(groups, parentId)[0];
+			if (root) {
+				this.chatGroupPane(root.id)?.setExpanded(true);
+			}
+		} else {
+			this.renameGroupAfterBuild = id;
+		}
 		// A new group has to be seen to be named and filled: groups become the first level, what was first the second.
 		if (this.viewState.grouping !== 'group') {
 			this.viewState = withGrouping({ ...this.viewState, subGrouping: 'group' }, 'group');
 			this.storeView();
+		}
+		this.setChatGroups(groups);
+	}
+
+	/** The folder whose name is a field in its row: made just now (`fresh`, Escape removes it) or being renamed. */
+	private folderRename: { readonly id: string; value: string; readonly fresh: boolean } | undefined;
+
+	get folderRenameId(): string | undefined {
+		return this.folderRename?.id;
+	}
+
+	get folderRenameValue(): string {
+		return this.folderRename?.value ?? '';
+	}
+
+	set folderRenameValue(value: string) {
+		if (this.folderRename) {
+			this.folderRename.value = value;
+		}
+	}
+
+	/**
+	 * Saves the folder's name (`undefined` cancels). "a/b" names it a and makes b inside it, as the
+	 * Explorer's New Folder takes a path. A folder just made goes away when cancelled or left empty.
+	 */
+	finishFolderRename(value: string | undefined): void {
+		const rename = this.folderRename;
+		if (!rename) {
+			return;
+		}
+		this.folderRename = undefined;
+		const parts = (value ?? '').split('/').map(part => part.trim()).filter(Boolean);
+		let groups = this.chatGroups;
+		if (!parts.length) {
+			if (rename.fresh) {
+				groups = removeChatGroup(groups, rename.id);
+			}
+		} else {
+			groups = renameChatGroup(groups, rename.id, parts[0]);
+			let parent = rename.id;
+			for (const part of parts.slice(1)) {
+				const child = generateUuid();
+				groups = addChatGroup(groups, child, part, parent);
+				parent = child;
+			}
 		}
 		this.setChatGroups(groups);
 	}
@@ -4023,9 +4521,16 @@ export class AgentHomePane extends Disposable {
 			return;
 		}
 		this.hover.hide();
+		if (!pane && group.parentId !== undefined) {
+			// A folder in a folder: its name turns into a field in its own row.
+			this.folderRename = { id: groupId, value: group.name, fresh: false };
+			this.scheduleRefresh();
+			return;
+		}
 		if (!pane) {
 			// Listed as a header under a status, not as a group of its own: there is no header field to type in.
-			void this.quickInputService.input({ value: group.name, prompt: localize('voltAgent.home.chatGroup.renamePrompt', "Rename group") }).then(name => {
+			// Kept open through focus coming back from the menu that made the folder.
+			void this.quickInputService.input({ value: group.name, prompt: group.parentId !== undefined ? localize('voltAgent.home.chatGroup.renameFolderPrompt', "Name the folder") : localize('voltAgent.home.chatGroup.renamePrompt', "Rename group"), ignoreFocusLost: true }).then(name => {
 				if (name?.trim() && name.trim() !== group.name) {
 					this.setChatGroups(renameChatGroup(this.chatGroups, groupId, name));
 				}
@@ -4042,7 +4547,12 @@ export class AgentHomePane extends Disposable {
 	/** Rename and Delete for a group the user made; deleting hands its chats back to the list. */
 	showChatGroupMenu(groupId: string, anchor: HTMLElement | { x: number; y: number }): void {
 		this.hover.hide();
+		// As the Explorer's folder menu opens with New File... and New Folder...: what goes in it first.
+		const newChat = new Action('volt.home.chatGroup.newChat', localize('voltAgent.home.chatGroup.newChat', "New Chat"), undefined, true, () => this.newChatInGroup(groupId));
 		const actions: IAction[] = [
+			newChat,
+			new Action('volt.home.chatGroup.newFolder', localize('voltAgent.home.chatGroup.newFolder', "New Folder..."), undefined, true, () => this.newChatGroup(undefined, groupId)),
+			new Separator(),
 			new Action('volt.home.chatGroup.rename', localize('voltAgent.home.chatGroup.rename', "Rename Group"), undefined, true, () => this.startChatGroupRename(groupId)),
 			new Action('volt.home.chatGroup.top', localize('voltAgent.home.chatGroup.top', "Move to Top"), undefined, this.chatGroups[0]?.id !== groupId, () => {
 				const group = this.chatGroups.find(candidate => candidate.id === groupId);
@@ -4057,7 +4567,28 @@ export class AgentHomePane extends Disposable {
 		this.contextMenuService.showContextMenu({
 			getAnchor: () => anchor,
 			getActions: () => actions,
+			// New Chat shows the shortcut that starts one anywhere, as New File... does in the Explorer.
+			getKeyBinding: action => action === newChat ? this.keybindingService.lookupKeybinding(NEW_AGENT_COMMAND_ID) : undefined,
 		});
+	}
+
+	/**
+	 * New Chat from a folder's menu: a new chat in the project in use (the unsent draft there, as New
+	 * Chat reuses it), opened, and filed in the folder so it lists there from its first line.
+	 */
+	private async newChatInGroup(groupId: string): Promise<void> {
+		// A ticket's group: the new chat is spun off the ticket (linked to it, on its branch, told what was done),
+		// as the side toolbar's Spin off does, and so lists inside the ticket.
+		const parent = groupId.startsWith('ticket:') ? this.chatGroups.find(group => group.id === groupId)?.chats.find(id => !!this.history.get(id)) : undefined;
+		if (parent) {
+			await this.commandService.executeCommand(SPIN_OFF_CHAT_COMMAND_ID, parent);
+			return;
+		}
+		await this.startChat({ kind: 'active' });
+		const opened = findAgentPanelGroup(this.editorGroupsService.mainPart).activeEditor;
+		if (opened instanceof AgentEditorInput && this.chatGroups.some(group => group.id === groupId)) {
+			this.setChatGroups(moveChatToGroup(this.chatGroups, opened.sessionId, groupId));
+		}
 	}
 
 	/** "Move to Group" in a chat's menu: each group, New Group, and the way back out. */
@@ -4081,7 +4612,7 @@ export class AgentHomePane extends Disposable {
 			}
 		};
 		return [new SubmenuAction('volt.home.chatGroup', localize('voltAgent.home.chatGroup.move', "Move to Group"), [
-			...this.chatGroups.map(group => toAction({ id: `volt.home.chatGroup.to.${group.id}`, label: group.name, checked: group.id === current, run: () => move(group.id === current ? undefined : group.id) })),
+			...this.chatGroups.map(group => toAction({ id: `volt.home.chatGroup.to.${group.id}`, label: chatGroupPath(this.chatGroups, group.id).map(folder => folder.name).join(' / '), checked: group.id === current, run: () => move(group.id === current ? undefined : group.id) })),
 			...(this.chatGroups.length ? [new Separator()] : []),
 			toAction({ id: 'volt.home.chatGroup.newWith', label: localize('voltAgent.home.chatGroup.new', "New Group"), run: () => this.newChatGroup(session) }),
 		]),
@@ -4197,6 +4728,8 @@ export class AgentHomePane extends Disposable {
 		// Work in the background (the chat need not be open): its turn, subagents, a restart or resume Volt has lined up.
 		const working = session.status === 'running' || !!thread?.active || !!thread?.rescue || (!!thread?.limit && thread.limit.auto !== false)
 			|| this.orchestrator.tasksOf(session.id).some(task => task.source === 'volt' && isLiveTaskState(task.state));
+		// A subagent lives under its parent chat: no Settled shelf, no Auto-settle and no archiving of its own.
+		const subagent = this.isSubagentSession(session);
 		const actions: IAction[] = [
 			...(working ? [
 				new Action('volt.home.stop', localize('voltAgent.home.stop', "Stop"), undefined, true, () => this.orchestrator.cancel(session.id, { cascade: 'all' })),
@@ -4211,7 +4744,7 @@ export class AgentHomePane extends Disposable {
 			new Action('volt.home.pin', session.pinned ? localize('voltAgent.home.unpin', "Unpin") : localize('voltAgent.home.pin', "Pin"), undefined, !session.archived, () => this.lifecycle.setPinned(session.id, !session.pinned)),
 			...(session.archived ? [] : this.chatGroupActions(session)),
 			new Separator(),
-			new Action('volt.home.settle', session.settled ? localize('voltAgent.home.unsettle', "Move Out of Settled") : localize('voltAgent.home.settle', "Move to Settled"), undefined, true, () => this.lifecycle.setSettled(session.id, !session.settled)),
+			...(subagent ? [] : [new Action('volt.home.settle', session.settled ? localize('voltAgent.home.unsettle', "Move Out of Settled") : localize('voltAgent.home.settle', "Move to Settled"), undefined, true, () => this.lifecycle.setSettled(session.id, !session.settled))]),
 			new Action('volt.home.snooze', session.snoozed ? localize('voltAgent.home.unsnooze', "Unsnooze") : localize('voltAgent.home.snoozeAction', "Snooze…"), undefined, true, async () => {
 				if (session.snoozed) {
 					await this.lifecycle.setSnoozed(session.id, false);
@@ -4221,12 +4754,14 @@ export class AgentHomePane extends Disposable {
 				}
 			}),
 			// Off keeps the chat out of Settled however long it sits idle; settling by hand still works.
-			new SubmenuAction('volt.home.autoSettle', localize('voltAgent.home.autoSettle', "Auto-settle"), [
+			...(subagent ? [] : [new SubmenuAction('volt.home.autoSettle', localize('voltAgent.home.autoSettle', "Auto-settle"), [
 				toAction({ id: 'volt.home.autoSettle.on', label: localize('voltAgent.home.autoSettleOn', "Enabled"), checked: session.autoSettle !== false, run: () => this.history.setAutoSettle(session.id, true) }),
 				toAction({ id: 'volt.home.autoSettle.off', label: localize('voltAgent.home.autoSettleOff', "Disabled"), checked: session.autoSettle === false, run: () => this.history.setAutoSettle(session.id, false) }),
+			])]),
+			...(subagent && !session.archived ? [] : [
+				new Separator(),
+				new Action('volt.home.archive', session.archived ? localize('voltAgent.home.unarchive', "Unarchive") : localize('voltAgent.home.archive', "Archive"), undefined, true, () => this.lifecycle.setArchived(session.id, !session.archived)),
 			]),
-			new Separator(),
-			new Action('volt.home.archive', session.archived ? localize('voltAgent.home.unarchive', "Unarchive") : localize('voltAgent.home.archive', "Archive"), undefined, true, () => this.lifecycle.setArchived(session.id, !session.archived)),
 		];
 		this.contextMenuService.showContextMenu({
 			getAnchor: () => anchor,
@@ -4237,6 +4772,22 @@ export class AgentHomePane extends Disposable {
 	/** Open Workspace on the project header: recents, folders on this Mac, clone, new folder. A second click closes it. */
 	openWorkspaceMenu(anchor: HTMLElement): void {
 		void showAgentProjectMenu(this.instantiationService, anchor, this.voltSessionContext.activeProject?.root);
+	}
+
+	/**
+	 * Chats, picked while a page (Tickets, Fleet, Pull Requests...) holds the panel: back to the chat
+	 * that was on screen before it, or an empty new chat when there was none (or it is gone).
+	 */
+	private returnToChat(): void {
+		if (findAgentPanelGroup(this.editorGroupsService.mainPart).activeEditor instanceof AgentEditorInput) {
+			return;
+		}
+		const last = lastShownAgentChat();
+		if (last && this.history.get(last)) {
+			void this.openChat(last);
+		} else {
+			void this.startChat({ kind: 'active' });
+		}
 	}
 
 	/** The chat picked last: a press on it does not open it again. It may still be loading (see isShownChat). */
@@ -4337,6 +4888,109 @@ export class AgentHomePane extends Disposable {
 		// The first card waits for a pointer that has settled on a row, so crossing the list opens nothing;
 		// once one is up, each row the pointer moves to shows its card at once.
 		return this.hover.bind(anchor, () => this.sessionHoverRows(session, anchor), { placement: this.scoped ? 'start' : 'end', variant: 'card', interactive, delay: SESSION_HOVER_DELAY_MS, warm: true });
+	}
+
+	/** Details card beside a ticket's row: the ticket, where it lives, its description and its chats. */
+	bindTicketHover(anchor: HTMLElement, groupId: string): IDisposable {
+		// Its chats open from the card, so the pointer can cross to it.
+		return this.hover.bind(anchor, () => this.ticketHoverRows(groupId), { placement: this.scoped ? 'start' : 'end', variant: 'card', interactive: () => true, delay: SESSION_HOVER_DELAY_MS, warm: true });
+	}
+
+	/** The chat's ticket's state as a word for its details row; undefined until the ticket has been read. */
+	ticketStateLabel(sessionId: string): string | undefined {
+		let tickets: IAgentTicketService | undefined;
+		try {
+			tickets = this.instantiationService.invokeFunction(accessor => accessor.get(IAgentTicketService));
+		} catch {
+			return undefined;
+		}
+		const ticket = tickets.ticketOf(sessionId)?.snapshot;
+		if (!ticket) {
+			return undefined;
+		}
+		return ticket.state === 'started' ? localize('voltAgent.home.ticket.started', "In Progress")
+			: ticket.state === 'done' ? localize('voltAgent.home.ticket.done', "Done")
+				: ticket.state === 'canceled' ? localize('voltAgent.home.ticket.canceled', "Canceled")
+					: localize('voltAgent.home.ticket.open', "Open");
+	}
+
+	private ticketHoverRows(groupId: string): IAgentTooltipRow[] {
+		const group = this.chatGroups.find(candidate => candidate.id === groupId);
+		const sessions = (group?.chats ?? []).flatMap(id => this.history.get(id) ?? []);
+		let tickets: IAgentTicketService | undefined;
+		try {
+			tickets = this.instantiationService.invokeFunction(accessor => accessor.get(IAgentTicketService));
+		} catch {
+			// A workbench without tickets: the card names the group and its chats.
+		}
+		const link = sessions.map(session => tickets?.ticketOf(session.id)).find(found => !!found);
+		const ticket = link?.snapshot;
+		const rows: IAgentTooltipRow[] = [{ label: ticket ? `${ticket.label} ${ticket.title}` : group?.name ?? '' }];
+		if (ticket) {
+			const linkedChat = sessions.find(session => tickets?.ticketOf(session.id));
+			const word = (linkedChat && this.ticketStateLabel(linkedChat.id)) ?? localize('voltAgent.home.ticket.open', "Open");
+			const state = ticket.stateName && ticket.stateName.toLowerCase() !== word.toLowerCase() ? `${word} · ${ticket.stateName}` : word;
+			rows.push({
+				label: state,
+				detail: ticket.updatedAt ? localize('voltAgent.home.ticket.updated', "Updated {0} ago", compactSessionAge(ticket.updatedAt, Date.now())) : undefined,
+				icon: () => {
+					const box = $('span.volt-agent-home-hover-ticket-mark');
+					box.appendChild(createHomeStatusMark(box.ownerDocument, 'ticket')!);
+					return box;
+				},
+			});
+		}
+		if (link?.ref.scope) {
+			rows.push({ label: link.ref.scope, detail: ticket?.branchName, icon: ticket?.branchName ? Codicon.gitBranch : Codicon.repo });
+		}
+		if (ticket?.labels.length) {
+			rows.push({ label: ticket.labels.join(', '), icon: Codicon.tag, muted: true });
+		}
+		if (ticket?.assignees.length) {
+			rows.push({ label: ticket.assignees.join(', '), icon: Codicon.person, muted: true });
+		}
+		// The ticket's description, in the chat card's Summary block: three lines, plain text.
+		const excerpt = ticket?.excerpt.replace(/[#*_`>]+/g, ' ').replace(/\s+/g, ' ').trim();
+		if (excerpt) {
+			const label = localize('voltAgent.home.summaryLabel', "Summary");
+			rows.push({
+				label,
+				separator: true,
+				render: parent => {
+					parent.classList.add('volt-agent-home-hover-summary-block');
+					append(parent, $('.volt-agent-home-hover-message-label')).textContent = label;
+					append(parent, $('.volt-agent-home-hover-summary.ticket-summary')).textContent = excerpt;
+					return Disposable.None;
+				},
+			});
+		}
+		// Its chats, newest first; each opens on a click.
+		if (sessions.length) {
+			const label = sessions.length === 1 ? localize('voltAgent.home.ticket.chatsOne', "1 chat") : localize('voltAgent.home.ticket.chatsMany', "{0} chats", sessions.length);
+			rows.push({
+				label,
+				separator: true,
+				render: parent => {
+					parent.classList.add('volt-agent-home-hover-summary-block', 'volt-agent-home-hover-chats-label');
+					append(parent, $('.volt-agent-home-hover-message-label')).textContent = label;
+					return Disposable.None;
+				},
+			});
+			const now = Date.now();
+			for (const session of [...sessions].sort((a, b) => b.updatedAt - a.updatedAt)) {
+				const summary = sessionSummary(session, this.live.get(session.id), this.replySeen(session));
+				rows.push({
+					label: this.titleOf(session) || localize('voltAgent.home.untitled', "New Agent"),
+					detail: [compactSessionAge(session.updatedAt, now), summary?.text].filter(Boolean).join(' · '),
+					icon: createHomeChatsIcon,
+					onClick: () => {
+						this.hover.hide();
+						void this.openChat(session.id);
+					},
+				});
+			}
+		}
+		return rows;
 	}
 
 	/**
@@ -4644,6 +5298,9 @@ export class AgentHomePane extends Disposable {
 			case 'subgroup':
 			case 'cloudHeader':
 				return tree.getNode(element).collapsible;
+			// Subagents and Side Chats fold their chats; a pull request or the changes open.
+			case 'sessionItem':
+				return (element.kind === 'subagents' || element.kind === 'sideChats') && tree.getNode(element).collapsible;
 			case 'newChat':
 			case 'action':
 			case 'session':
@@ -4651,6 +5308,7 @@ export class AgentHomePane extends Disposable {
 			case 'more':
 			case 'empty':
 			case 'cloud':
+			case 'ticket':
 				return false;
 			default: {
 				const unexpected: never = element;
@@ -4689,6 +5347,24 @@ export class AgentHomePane extends Disposable {
 				return;
 			case 'more':
 				this.showMore(element.groupKey);
+				return;
+			case 'ticket':
+				// The ticket page: the ticket in full, its chats and pull requests.
+				await this.commandService.executeCommand(OPEN_CHAT_TICKET_PAGE_COMMAND_ID, element.sessionId);
+				return;
+			case 'sessionItem':
+				// Subagents and Side Chats fold and unfold (Enter on the row as a click does).
+				if (element.kind === 'subagents' || element.kind === 'sideChats') {
+					this.toggleRow(element);
+					return;
+				}
+				// A pull request on its page; the chat's changes in the review.
+				if (element.kind === 'pr' && element.pr) {
+					await this.commandService.executeCommand(OPEN_PULL_REQUEST_COMMAND_ID, element.pr, element.sessionId);
+				} else {
+					// On the edits it counts: Pending, with Keep and Undo.
+					await this.commandService.executeCommand(OPEN_AGENT_CHANGES_COMMAND_ID, element.sessionId, 'pending');
+				}
 				return;
 			default: {
 				const unexpected: never = element;
@@ -4916,8 +5592,11 @@ export class AgentHomePane extends Disposable {
 			this.history.list({ includeArchived: this.viewState.archived === 'show', inWindow: true }),
 			this.openDrafts(),
 		);
-		const sessions = sessionsWithSendingChats(listed, sendingAgentChats()).map(session => !session.parentId && toolsParents.has(session.id) ? { ...session, parentId: toolsParents.get(session.id) } : session)
-			.filter(session => !this.isSubagentSession(session))
+		const withParents = sessionsWithSendingChats(listed, sendingAgentChats()).map(session => !session.parentId && toolsParents.has(session.id) ? { ...session, parentId: toolsParents.get(session.id) } : session);
+		// Subagents and side chats are listed under the chat they belong to, not beside it.
+		const split = splitChildChats(withParents, session => this.isSubagentSession(session), session => session.parentId ?? this.orchestrator.getThread(session.id)?.parentId);
+		this.childChats = split.children;
+		const sessions = split.top
 			.filter(session => !this.scoped || (!!scope && sessionInProject(session, scope.root) && matches(session)));
 		this.resolveRepos(folders, sessions);
 		const prTags = new Map<string, AgentHomePrFilter>();
@@ -4933,10 +5612,20 @@ export class AgentHomePane extends Disposable {
 			.filter(group => !this.scoped || (!!scope && sessionInProject(group.session, scope.root) && matches(group.session)));
 		this.live = agentHomeLiveWork(this.orchestrator.getState());
 		const groupMembers = new Map<string, readonly string[]>();
-		const tree = [...(this.scoped ? [] : buildCloudHomeNodes(this.cloud.tasks)), ...buildAgentHomeTree(folders, sessions, this.viewState, { repos: this.repos, limits: this.limits, keep: shownAgentChat(), prTags, runGroups, workingShelf: this.workingSection, live: this.live, manualOrder: this.manualOrder, groupMembers, chatGroups: this.chatGroups })];
+		const tree = this.withSessionItems([...(this.scoped ? [] : buildCloudHomeNodes(this.cloud.tasks)), ...buildAgentHomeTree(folders, sessions, this.viewState, { repos: this.repos, limits: this.limits, keep: shownAgentChat(), prTags, runGroups, workingShelf: this.workingSection, live: this.live, manualOrder: this.manualOrder, groupMembers, chatGroups: this.chatGroups })]);
 		this.groupMembers = groupMembers;
 		const reinsert = this.builtTwoLine !== undefined && this.builtTwoLine !== this.twoLine;
 		this.builtTwoLine = this.twoLine;
+		// The list is rebuilt on editor events (every chat switch): a tree equal to the one on screen is not set
+		// again, which re-spliced every row (10-20 ms per switch with a few hundred chats). The shown chat's
+		// highlight is not part of the tree (syncShownRows moves it).
+		const signature = reinsert || this.revealAfterBuild !== undefined || this.renameGroupAfterBuild !== undefined ? undefined : homeTreeSignature(tree);
+		if (signature !== undefined && signature === this.builtSignature) {
+			this.revealActiveNewChat();
+			this.syncFilterButton();
+			return;
+		}
+		this.builtSignature = signature;
 		this.setPanes(tree, reinsert);
 		const renameGroup = this.renameGroupAfterBuild;
 		if (renameGroup !== undefined) {
@@ -5058,7 +5747,7 @@ export class AgentHomePane extends Disposable {
 		void this.commandService.executeCommand(ARCHIVE_RUN_GROUP_COMMAND_ID, groupId);
 	}
 
-	private isSubagentSession(session: IAgentSessionMeta): boolean {
+	isSubagentSession(session: IAgentSessionMeta): boolean {
 		if (session.subagent || this.orchestrator.getThread(session.id)?.taskId) {
 			return true;
 		}
@@ -5148,6 +5837,151 @@ export class AgentHomePane extends Disposable {
 	}
 
 	/** The open group whose list holds `element`. */
+	/**
+	 * Under each chat's row, what it has to open: its pull requests (newest first) and its changes waiting for
+	 * review. Folded until opened; a chat with neither stays a plain row.
+	 */
+	private withSessionItems(nodes: readonly IAgentHomeNode[]): IAgentHomeNode[] {
+		const edits = this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IAgentEditsService));
+		const stillChanged = this.uncommittedFilter();
+		const itemsOf = (sessionId: string, shift: number, folderKey: string): IAgentHomeNode[] => {
+			const items: IAgentHomeNode[] = [];
+			// Its subagents, then its side chats: one folded row each, opening on the chats themselves.
+			const own = this.childChats.get(sessionId);
+			const chatsRow = (kind: 'subagents' | 'sideChats', chats: readonly IAgentSessionMeta[]) => {
+				if (!chats.length) {
+					return;
+				}
+				// Each provider once, newest chat first: Claude and Codex subagents show both avatars.
+				const providers: string[] = [];
+				for (const chat of chats) {
+					const model = this.modelLabel(chat);
+					const provider = model ? this.modelProvider(chat, model) : undefined;
+					if (provider && !providers.includes(provider)) {
+						providers.push(provider);
+					}
+				}
+				items.push({
+					element: {
+						type: 'sessionItem',
+						key: `${sessionId}:${kind}`,
+						sessionId,
+						kind,
+						label: kind === 'subagents' ? localize('voltAgent.home.subagents', "Subagents") : localize('voltAgent.home.sideChats', "Side Chats"),
+						detail: String(chats.length),
+						shift,
+						providers,
+					},
+					collapsed: true,
+					children: chats.map((session, index) => ({
+						element: { type: 'session' as const, session, folderKey, nested: true, shift: shift + 1, tail: index === chats.length - 1, inFold: true },
+					})),
+				});
+			};
+			chatsRow('subagents', own?.subagents ?? []);
+			chatsRow('sideChats', own?.sideChats ?? []);
+			const links = this.pullRequests ? orderPullRequestLinks(visibleLinks(this.pullRequests.links(sessionId))) : [];
+			for (const link of links) {
+				const state = link.snapshot?.state;
+				const title = link.snapshot?.title;
+				items.push({
+					element: {
+						type: 'sessionItem',
+						key: `${sessionId}:pr:${link.key}`,
+						sessionId,
+						kind: 'pr',
+						label: title ? `#${link.number} ${title}` : `#${link.number}`,
+						detail: state ? prStateLabel(state) : undefined,
+						state,
+						pr: { host: link.repo.host, owner: link.repo.owner, name: link.repo.name, number: link.number },
+						shift,
+					},
+				});
+			}
+			// Waiting for Keep or Undo, and still a change in git: a committed file has nothing left to review.
+			const pending = (edits?.getPendingFiles(sessionId) ?? []).filter(file => stillChanged(sessionId, file.uri));
+			if (pending.length) {
+				const additions = pending.reduce((sum, file) => sum + file.additions, 0);
+				const deletions = pending.reduce((sum, file) => sum + file.deletions, 0);
+				items.push({
+					element: {
+						type: 'sessionItem',
+						key: `${sessionId}:changes`,
+						sessionId,
+						kind: 'changes',
+						label: pending.length === 1 ? localize('voltAgent.home.oneChange', "1 file to review") : localize('voltAgent.home.changes', "{0} files to review", pending.length),
+						// The line counts once the diff has been worked out; none before.
+						// allow-any-unicode-next-line
+						detail: additions || deletions ? `+${additions} −${deletions}` : undefined,
+						lines: additions || deletions ? { added: additions, removed: deletions } : undefined,
+						shift,
+					},
+				});
+			}
+			return items;
+		};
+		const walk = (list: readonly IAgentHomeNode[]): IAgentHomeNode[] => list.map(node => {
+			const element = node.element;
+			if (element.type === 'session' && !element.runMember && !node.children?.length) {
+				const items = itemsOf(element.session.id, (element.shift ?? 0) + 1, element.folderKey);
+				return items.length ? { ...node, collapsed: true, children: items } : node;
+			}
+			return node.children?.length ? { ...node, children: walk(node.children) } : node;
+		});
+		return walk(nodes);
+	}
+
+	/**
+	 * Whether a chat's file is still a change in the chat's own repository (modified, staged or untracked), as
+	 * the review counts it (agentSessionChangesService's stillUncommitted): a committed file, or one outside
+	 * the chat's checkout, has nothing left to review. Before Git has the chat's repository open, every file counts.
+	 */
+	private uncommittedFilter(): (sessionId: string, uri: URI) => boolean {
+		const scm = this.instantiationService.invokeFunction(accessor => accessor.getIfExists(ISCMService));
+		if (!scm || !Iterable.some(scm.repositories, () => true)) {
+			return () => true;
+		}
+		const key = (uri: URI) => extUriIgnorePathCase.getComparisonKey(uri);
+		const changedIn = new Map<ISCMRepository, Set<string>>();
+		const changes = (repository: ISCMRepository) => {
+			let set = changedIn.get(repository);
+			if (!set) {
+				set = new Set();
+				for (const group of repository.provider.groups) {
+					for (const resource of group.resources) {
+						set.add(key(resource.sourceUri));
+					}
+				}
+				changedIn.set(repository, set);
+			}
+			return set;
+		};
+		const repositoryOf = (sessionId: string): ISCMRepository | undefined => {
+			const root = this.voltSessionContext.rootFor(sessionId);
+			if (!root) {
+				return undefined;
+			}
+			for (const repository of scm.repositories) {
+				if (repository.provider.rootUri && extUriIgnorePathCase.isEqual(repository.provider.rootUri, root)) {
+					return repository;
+				}
+			}
+			return scm.getRepository(root) ?? undefined;
+		};
+		return (sessionId, uri) => {
+			const repository = repositoryOf(sessionId);
+			return !repository || changes(repository).has(key(uri));
+		};
+	}
+
+	/** Folds or opens a row in whichever group's list holds it (a chat's pull requests and changes). */
+	toggleRow(element: AgentHomeElement): void {
+		const tree = this.treeOf(element);
+		if (tree?.hasElement(element)) {
+			tree.toggleCollapsed(element);
+		}
+	}
+
 	private treeOf(element: AgentHomeElement): WorkbenchObjectTree<AgentHomeElement> | undefined {
 		return this.panes.find(pane => pane.tree?.hasElement(element))?.tree;
 	}
@@ -5169,14 +6003,15 @@ export class AgentHomePane extends Disposable {
 		const existing = new Map(this.panes.map(pane => [pane.id, pane]));
 		const next = nodes.map(node => {
 			const id = String(identityProvider.getId(node.element));
+			const children = withTicketRow(node.element, node.children ?? []);
 			const pane = existing.get(id);
 			if (pane) {
 				existing.delete(id);
-				pane.update(node.element, node.children ?? [], reinsert);
+				pane.update(node.element, children, reinsert);
 				return pane;
 			}
 			const expanded = this.paneExpanded.get(id) ?? !node.collapsed;
-			return new AgentHomeSectionPane(id, node.element, node.children ?? [], expanded, this);
+			return new AgentHomeSectionPane(id, node.element, children, expanded, this);
 		});
 		for (const stale of existing.values()) {
 			this.paneView.removePane(stale);
@@ -5240,7 +6075,7 @@ export class AgentHomePane extends Disposable {
 		if (!open.length) {
 			return;
 		}
-		const { sizes, left } = fairPaneShares(content, height - this.panes.length * PANE_HEADER_HEIGHT);
+		const { sizes, left } = fairPaneShares(content, height - this.panes.filter(pane => pane.headerVisible).length * PANE_HEADER_HEIGHT);
 		const last = open.length - 1;
 		sizes[last] += left;
 		// Pinned at their sizes first, then loosened to their real range: the split view keeps the sizes.
@@ -5380,6 +6215,13 @@ registerAction2(class RenameAgentChatAction extends Action2 {
 		const row = focusedAgentRow();
 		if (row) {
 			row.pane.startRename(row.session);
+			return;
+		}
+		// A folder's row: its name, as F2 renames a folder in the Explorer.
+		for (const pane of livePanes) {
+			if (pane.renameFocusedFolder()) {
+				return;
+			}
 		}
 	}
 });
@@ -5436,12 +6278,18 @@ function toTreeElement(node: IAgentHomeNode): IObjectTreeElement<AgentHomeElemen
 		case 'cloudHeader':
 			collapsible = hasChildren;
 			break;
+		// A chat with pull requests, changes to review, subagents or side chats folds them under it;
+		// Subagents and Side Chats fold their chats.
+		case 'session':
+		case 'sessionItem':
+			collapsible = hasChildren;
+			break;
 		case 'newChat':
 		case 'action':
-		case 'session':
 		case 'more':
 		case 'empty':
 		case 'cloud':
+		case 'ticket':
 			collapsible = false;
 			break;
 		default: {
@@ -5459,4 +6307,22 @@ function toTreeElement(node: IAgentHomeNode): IObjectTreeElement<AgentHomeElemen
 		collapsed,
 		children,
 	};
+}
+
+function prStateLabel(state: VoltPrState): string {
+	switch (state) {
+		case 'open': return localize('voltAgent.home.prOpen', "Open");
+		case 'draft': return localize('voltAgent.home.prDraft', "Draft");
+		case 'merged': return localize('voltAgent.home.prMerged', "Merged");
+		case 'closed': return localize('voltAgent.home.prClosed', "Closed");
+	}
+}
+
+/** The tree as text, to tell an unchanged rebuild apart; undefined when it cannot be written out (then it is set again). */
+function homeTreeSignature(tree: readonly IAgentHomeNode[]): string | undefined {
+	try {
+		return JSON.stringify(tree);
+	} catch {
+		return undefined;
+	}
 }

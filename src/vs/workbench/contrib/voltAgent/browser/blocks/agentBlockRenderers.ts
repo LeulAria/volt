@@ -73,6 +73,8 @@ export interface IBlockRenderContext {
 	readonly instantiationService: IInstantiationService;
 	readonly diffStyle?: FileChangeDiffStyle;
 	readonly onOpenPath?: (path: string, startLine?: number, endLine?: number) => void;
+	/** A file path's chip or link was clicked: the ways to open it, under it. */
+	readonly onPathMenu?: (anchor: HTMLElement, path: string, startLine?: number, endLine?: number) => void;
 	readonly onOpenUrl?: (url: string) => void;
 	readonly onTerminalMenu?: (anchor: HTMLElement, command: string) => void;
 	readonly onTableCopyMenu?: (anchor: HTMLElement, plain: string, markdown: string) => void;
@@ -1775,7 +1777,8 @@ function balanceTableColumns(table: HTMLTableElement): void {
 
 function decorateMarkdownPills(root: HTMLElement, ctx: IBlockRenderContext): void {
 	for (const code of root.querySelectorAll('code')) {
-		if (code.closest('pre, .code')) {
+		// A fenced block's code (the code card) is highlighted line by line already: as inline code it lost its line breaks.
+		if (code.closest('pre, .code, .volt-md-code-host')) {
 			continue;
 		}
 		const text = code.textContent ?? '';
@@ -1893,11 +1896,18 @@ function bindPathOpen(el: HTMLElement, target: ReturnType<typeof parseFileTarget
 	if (!(el.textContent ?? '').includes(target.path)) {
 		setAgentTooltip(el, target.path);
 	}
-	ctx.store.add(addDisposableListener(el, 'click', e => {
+	// Where a chat offers it, a path opens a menu (open here, in the editor, in Finder); else it opens.
+	const open = (e: MouseEvent) => {
 		e.preventDefault();
 		e.stopPropagation();
-		ctx.onOpenPath?.(target.path, target.startLine, target.endLine);
-	}));
+		if (ctx.onPathMenu) {
+			ctx.onPathMenu(el, target.path, target.startLine, target.endLine);
+		} else {
+			ctx.onOpenPath?.(target.path, target.startLine, target.endLine);
+		}
+	};
+	ctx.store.add(addDisposableListener(el, 'click', open));
+	ctx.store.add(addDisposableListener(el, 'contextmenu', open));
 }
 
 const SHELL_BUILTINS = new Set([

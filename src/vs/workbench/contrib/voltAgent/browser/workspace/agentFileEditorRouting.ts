@@ -27,6 +27,7 @@ const MAIN_PANEL_SCHEMES: ReadonlySet<string> = new Set([
 	Schemas.voltAutomations,
 	Schemas.voltPullRequests,
 	Schemas.voltFleet,
+	Schemas.voltTicket,
 	Schemas.voltScratchBoard,
 	Schemas.voltNotes,
 	Schemas.voltRunGroup,
