@@ -1,0 +1,224 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* Fleet: what waits on the user and what every chat is doing. Customize's page skeleton
+ * (agentCustomize.css) with two cards of list rows, like the Pull Requests page. */
+
+.volt-fleet-page {
+	outline: none;
+}
+
+.volt-fleet-top {
+	min-height: 37px;
+}
+
+.volt-fleet-title {
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+	font-size: 18px;
+	font-weight: 600;
+	color: var(--volt-customize-fg);
+}
+
+.volt-fleet-synced {
+	flex: none;
+	color: var(--volt-customize-muted);
+	font-size: 12.5px;
+}
+
+.volt-fleet-page .volt-customize-card {
+	padding: 0;
+}
+
+.volt-fleet-empty {
+	padding: 2px 8px 0;
+}
+
+/* The list owns hover and focus; rows run edge to edge and are split by Customize's hairline. */
+.volt-fleet-list .monaco-list-row {
+	border-radius: 0;
+}
+
+/*
+ * The first and last rows take the card's corners, so their highlight and focus ring follow the
+ * card's edge instead of being cut square by it.
+ */
+/* The same for the ring around the whole list, drawn while it has focus and no row does. */
+.monaco-workbench .volt-fleet-list .monaco-list:not(.element-focused):focus::before {
+	border-radius: 12px;
+}
+
+.volt-fleet-list .monaco-list-row[data-index='0'] {
+	border-top-left-radius: 12px;
+	border-top-right-radius: 12px;
+}
+
+.volt-fleet-list .monaco-list-row[data-last-element='true'] {
+	border-bottom-left-radius: 12px;
+	border-bottom-right-radius: 12px;
+}
+
+.volt-fleet-list .monaco-list-row:not(:first-child) .volt-fleet-row {
+	border-top: 1px solid var(--volt-customize-line);
+}
+
+/* The list sets each row's line-height to the row height; Customize's rows read at 1.4. */
+.volt-fleet-row {
+	height: 50px;
+	line-height: 1.4;
+	cursor: pointer;
+}
+
+.volt-fleet-row .volt-customize-row-copy .name {
+	flex: 0 1 auto;
+}
+
+.volt-fleet-trailing {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	max-width: 60%;
+	min-width: 0;
+	color: var(--volt-customize-muted);
+	font-size: 12.5px;
+	white-space: nowrap;
+}
+
+.volt-fleet-wait,
+.volt-fleet-when,
+.volt-fleet-changed {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-fleet-actions {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.monaco-workbench .volt-fleet-actions .volt-button.volt-fleet-button {
+	height: 26px;
+	max-width: 160px;
+	padding: 0 10px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-fleet-project,
+.volt-fleet-branch {
+	min-width: 0;
+	max-width: 160px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* A branch is a name someone types: the one place this page uses the code font. */
+.volt-fleet-branch {
+	font-family: var(--monaco-monospace-font);
+	font-size: 12px;
+}
+
+/* State and kind colours on the tile's icon; 4 classes to outrank the workbench's codicon rule. */
+.volt-fleet-row .volt-customize-tile.volt-fleet-kind-approval .codicon[class*='codicon-'],
+.volt-fleet-row .volt-customize-tile.volt-fleet-kind-question .codicon[class*='codicon-'],
+.volt-fleet-row .volt-customize-tile.volt-fleet-state-needsInput .codicon[class*='codicon-'],
+.volt-fleet-row .volt-customize-tile.volt-fleet-state-limited .codicon[class*='codicon-'] {
+	color: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.volt-fleet-row .volt-customize-tile.volt-fleet-kind-failed .codicon[class*='codicon-'],
+.volt-fleet-row .volt-customize-tile.volt-fleet-state-failed .codicon[class*='codicon-'] {
+	color: var(--vscode-errorForeground, #f14c4c);
+}
+
+.volt-fleet-row .volt-customize-tile.volt-fleet-state-idle .codicon[class*='codicon-'] {
+	color: var(--volt-customize-muted);
+}
+
+.volt-fleet-warning-icon {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+}
+
+.volt-fleet-row .volt-customize-row-line .volt-fleet-warning-icon .codicon[class*='codicon-'],
+.volt-fleet-warnings .volt-fleet-warning > .codicon[class*='codicon-'] {
+	font-size: 14px;
+	color: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+/* Overlap warnings: quiet lines above the Agents card. */
+.volt-fleet-warnings {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 0 8px;
+	margin-bottom: 10px;
+}
+
+.volt-fleet-warning {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	color: var(--volt-customize-fg);
+	font-size: 12.5px;
+	line-height: 1.45;
+}
+
+.volt-fleet-warning > .codicon {
+	flex: none;
+	margin-top: 2px;
+}
+
+.volt-fleet-warning.more {
+	padding-left: 22px;
+	color: var(--volt-customize-muted);
+}
+
+/* On a narrow page the task keeps the room: where the chat works gives way first. */
+@container volt-customize (max-width: 620px) {
+	.volt-fleet-where .volt-fleet-project,
+	.volt-fleet-where .volt-fleet-changed {
+		display: none;
+	}
+
+	.volt-fleet-trailing {
+		max-width: 50%;
+	}
+}
+
+/* The sidebar button's count of chats waiting on you; hidden at zero (agentHomeFooterActions.ts). */
+.volt-agent-home-settings.volt-agent-home-fleet,
+.volt-agent-activity-item.volt-agent-home-fleet {
+	position: relative;
+}
+
+.volt-agent-footer-badge {
+	position: absolute;
+	top: 0;
+	right: -1px;
+	box-sizing: border-box;
+	min-width: 14px;
+	height: 14px;
+	padding: 0 3.5px;
+	border-radius: 7px;
+	background: var(--vscode-editorWarning-foreground, #cca700);
+	color: var(--vscode-editor-background, #181818);
+	font-size: 9.5px;
+	font-weight: 700;
+	line-height: 14px;
+	text-align: center;
+	font-variant-numeric: tabular-nums;
+	pointer-events: none;
+}
+
+.volt-agent-footer-badge.hidden {
+	display: none;
+}

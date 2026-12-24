@@ -11,20 +11,20 @@ import { CancellationToken } from '../../../base/common/cancellation.js';
 import { memoize } from '../../../base/common/decorators.js';
 import { hash } from '../../../base/common/hash.js';
 import * as path from '../../../base/common/path.js';
-import { URI } from '../../../base/common/uri.js';
-import { checksum } from '../../../base/node/crypto.js';
 import * as pfs from '../../../base/node/pfs.js';
 import { IConfigurationService } from '../../configuration/common/configuration.js';
 import { IEnvironmentMainService } from '../../environment/electron-main/environmentMainService.js';
-import { IFileService } from '../../files/common/files.js';
 import { ILifecycleMainService, IRelaunchHandler, IRelaunchOptions } from '../../lifecycle/electron-main/lifecycleMainService.js';
 import { ILogService } from '../../log/common/log.js';
 import { INativeHostMainService } from '../../native/electron-main/nativeHostMainService.js';
 import { IProductService } from '../../product/common/productService.js';
-import { asJson, IRequestService } from '../../request/common/request.js';
+import { IRequestService } from '../../request/common/request.js';
 import { ITelemetryService } from '../../telemetry/common/telemetry.js';
 import { AvailableForDownload, DisablementReason, IUpdate, State, StateType, UpdateType } from '../common/update.js';
 import { AbstractUpdateService, createUpdateURL, UpdateErrorClassification } from './abstractUpdateService.js';
+import { IVoltUpdate, VOLT_CHANNEL_APP_NAMES, VoltReleaseChannel } from '../common/voltUpdateFeed.js';
+import { downloadVoltUpdate } from './voltUpdateDownload.js';
+import { verifyVoltInstaller } from '../node/voltInstallerSignature.js';
 
 async function pollUntil(fn: () => boolean, millis = 1000): Promise<void> {
 	while (!fn()) {
@@ -65,7 +65,6 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
 		@IEnvironmentMainService environmentMainService: IEnvironmentMainService,
 		@IRequestService requestService: IRequestService,
 		@ILogService logService: ILogService,
-		@IFileService private readonly fileService: IFileService,
 		@INativeHostMainService private readonly nativeHostMainService: INativeHostMainService,
 		@IProductService productService: IProductService
 	) {
@@ -120,7 +119,7 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
 		this.setState(State.CheckingForUpdates(explicit));
 
 		this.requestService.request({ url }, CancellationToken.None)
-			.then<IUpdate | null>(asJson)
+			.then(context => this.parseUpdateResponse(context))
 			.then(update => {
 				const updateType = getUpdateType();
 
@@ -129,12 +128,13 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
 					return Promise.resolve(null);
 				}
 
-				if (updateType === UpdateType.Archive) {
+				// Archive installs can't update themselves; another Volt channel is a separate app.
+				if (updateType === UpdateType.Archive || (update as IVoltUpdate).voltChannel) {
 					this.setState(State.AvailableForDownload(update));
 					return Promise.resolve(null);
 				}
 
-				this.setState(State.Downloading);
+				this.setState(this.productService.voltRelease ? State.DownloadingUpdate(update, 0) : State.Downloading);
 
 				return this.cleanup(update.version).then(() => {
 					return this.getUpdatePackagePath(update.version).then(updatePackagePath => {
@@ -143,15 +143,15 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
 								return Promise.resolve(updatePackagePath);
 							}
 
-							const downloadPath = `${updatePackagePath}.tmp`;
-
-							return this.requestService.request({ url: update.url }, CancellationToken.None)
-								.then(context => this.fileService.writeFile(URI.file(downloadPath), context.stream))
-								.then(update.sha256hash ? () => checksum(downloadPath, update.sha256hash) : () => undefined)
-								.then(() => pfs.Promises.rename(downloadPath, updatePackagePath, false /* no retry */))
-								.then(() => updatePackagePath);
+							return downloadVoltUpdate(this.requestService, update.url!, updatePackagePath, {
+								sha256hash: update.sha256hash,
+								requireSha256: this.voltFeedKeysPinned,
+								size: (update as IVoltUpdate).size,
+								onProgress: this.productService.voltRelease ? progress => this.reportDownloadProgress(update, progress) : undefined,
+							}).then(() => updatePackagePath);
 						});
-					}).then(packagePath => {
+					}).then(async packagePath => {
+						await this.verifyInstaller(packagePath);
 						this.availableUpdate = { packagePath };
 						this.setState(State.Downloaded(update));
 
@@ -176,11 +176,86 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
 			});
 	}
 
+	/** Volt: download progress, so the update popover can show it. */
+	private reportDownloadProgress(update: IUpdate, progress: number): void {
+		if (this.state.type === StateType.Downloading) {
+			this.setState(State.DownloadingUpdate(update, progress));
+		}
+	}
+
 	protected override async doDownloadUpdate(state: AvailableForDownload): Promise<void> {
-		if (state.update.url) {
-			this.nativeHostMainService.openExternal(undefined, state.update.url);
+		const update = state.update as IVoltUpdate;
+		// Volt: a user setup installs another channel's app next to this one, without admin rights.
+		if (update.voltChannel && update.url && getUpdateType() === UpdateType.Setup && this.productService.target === 'user') {
+			return this.installVoltChannel(update, update.voltChannel);
+		}
+		const url = update.voltChannel ? update.downloadUrl ?? update.url : update.url;
+		if (url) {
+			this.nativeHostMainService.openExternal(undefined, url);
 		}
 		this.setState(State.Idle(getUpdateType()));
+	}
+
+	/** Volt: downloads another channel's user setup and runs it quietly; it installs into its own folder. */
+	private async installVoltChannel(update: IVoltUpdate, channel: VoltReleaseChannel): Promise<void> {
+		this.setState(State.DownloadingUpdate(update, 0));
+		try {
+			const setup = path.join(await this.cachePath, `VoltSetup-${channel}-${update.version}.exe`);
+			if (!await pfs.Promises.exists(setup)) {
+				await downloadVoltUpdate(this.requestService, update.url!, setup, {
+					sha256hash: update.sha256hash,
+					requireSha256: this.voltFeedKeysPinned,
+					size: update.size,
+					onProgress: progress => this.reportDownloadProgress(update, progress),
+				});
+			}
+			await this.verifyInstaller(setup);
+			this.setState(State.Updating(update));
+			const code = await new Promise<number | null>((resolve, reject) => {
+				const child = spawn(setup, ['/verysilent', '/log', '/mergetasks=!runcode,!desktopicon,!quicklaunchicon'], { stdio: 'ignore' });
+				child.once('error', reject);
+				child.once('exit', resolve);
+			});
+			await fs.promises.rm(setup, { force: true });
+			if (code !== 0 || !this.isVoltChannelInstalled(channel)) {
+				throw new Error(`The ${VOLT_CHANNEL_APP_NAMES[channel]} installer exited with code ${code}`);
+			}
+			this.setState(State.Ready(update));
+		} catch (err) {
+			this.logService.error(`update#win32 - installing ${VOLT_CHANNEL_APP_NAMES[channel]} failed`, err);
+			this.setState(State.Idle(getUpdateType(), err instanceof Error ? err.message : String(err)));
+		}
+	}
+
+	/**
+	 * Volt (INV-28): an installer runs only with a valid Authenticode signature by the pinned publisher.
+	 * A refused file is deleted, so a cached copy isn't run later.
+	 */
+	private async verifyInstaller(file: string): Promise<void> {
+		try {
+			await verifyVoltInstaller('win32', file, this.productService.voltRelease, message => this.logService.info(message));
+		} catch (err) {
+			await fs.promises.rm(file, { force: true });
+			throw err;
+		}
+	}
+
+	/** Volt: a channel app's exe, in the user or the machine-wide install folder (build/win32/code.iss). */
+	private voltChannelExe(channel: VoltReleaseChannel): string | undefined {
+		const name = VOLT_CHANNEL_APP_NAMES[channel];
+		const roots = [process.env['LOCALAPPDATA'] && path.join(process.env['LOCALAPPDATA'], 'Programs'), process.env['ProgramFiles']];
+		return roots.filter((root): root is string => !!root).map(root => path.join(root, name, `${name}.exe`)).find(exe => fs.existsSync(exe));
+	}
+
+	protected override isVoltChannelInstalled(channel: VoltReleaseChannel): boolean {
+		return !!this.voltChannelExe(channel);
+	}
+
+	protected override openVoltChannel(channel: VoltReleaseChannel): void {
+		const exe = this.voltChannelExe(channel);
+		if (exe) {
+			spawn(exe, [], { detached: true, stdio: 'ignore' }).unref();
+		}
 	}
 
 	private async getUpdatePackagePath(version: string): Promise<string> {
@@ -269,6 +344,13 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
 
 		const fastUpdatesEnabled = this.configurationService.getValue('update.enableWindowsBackgroundUpdates');
 		const update: IUpdate = { version: 'unknown', productVersion: 'unknown' };
+
+		try {
+			await verifyVoltInstaller('win32', packagePath, this.productService.voltRelease, message => this.logService.info(message));
+		} catch (err) {
+			this.logService.error('update#win32 - refused to apply', err);
+			return;
+		}
 
 		this.setState(State.Downloading);
 		this.availableUpdate = { packagePath };

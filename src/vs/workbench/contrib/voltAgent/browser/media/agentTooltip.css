@@ -1,0 +1,425 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+.volt-agent-tooltip {
+	position: fixed;
+	/* Above context-view menus (2575), which were covering tooltips opened from inside them. */
+	z-index: 2700;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	width: max-content;
+	max-width: min(320px, calc(100vw - 16px));
+	padding: 4px 7px;
+	border-radius: 8px;
+	background: #1c1c1c;
+	color: #f5f5f5;
+	border: 1px solid rgba(255, 255, 255, 0.08);
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+	box-sizing: border-box;
+	pointer-events: auto;
+	font-family: inherit;
+	font-size: 13px;
+	font-weight: 400;
+	line-height: 18px;
+	letter-spacing: 0;
+	white-space: nowrap;
+	-webkit-font-smoothing: antialiased;
+}
+
+.volt-agent-tooltip.beside {
+	white-space: normal;
+	max-width: min(280px, 42vw);
+}
+
+.volt-agent-tooltip.beside.compact {
+	max-width: min(240px, 42vw);
+}
+
+.volt-agent-tooltip.files {
+	max-width: min(420px, calc(100vw - 16px));
+	max-height: min(360px, 50vh);
+	overflow-y: auto;
+	padding: 6px 8px;
+	gap: 1px;
+}
+
+.volt-agent-tooltip-row.file {
+	align-items: center;
+	justify-content: flex-start;
+	gap: 8px;
+	min-width: 0;
+	padding: 3px 4px;
+	border-radius: 6px;
+}
+
+.volt-agent-tooltip-row.file.clickable {
+	cursor: pointer;
+}
+
+.volt-agent-tooltip-row.file.clickable:hover {
+	background: rgba(255, 255, 255, 0.06);
+}
+
+.monaco-workbench.vs .volt-agent-tooltip-row.file.clickable:hover,
+.monaco-workbench.hc-light .volt-agent-tooltip-row.file.clickable:hover {
+	background: rgba(0, 0, 0, 0.06);
+}
+
+.volt-agent-tooltip-file-icon {
+	flex-shrink: 0;
+	font-size: 16px;
+	opacity: 0.85;
+}
+
+.volt-agent-tooltip-file-text {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	min-width: 0;
+	overflow: hidden;
+}
+
+.volt-agent-tooltip-file-path {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: color-mix(in srgb, currentColor 55%, transparent);
+}
+
+.volt-agent-tooltip.beside .volt-agent-tooltip-label {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.monaco-workbench.vs .volt-agent-tooltip,
+.monaco-workbench.hc-light .volt-agent-tooltip {
+	background: #ececec;
+	color: #1a1a1a;
+	border-color: rgba(0, 0, 0, 0.1);
+	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.volt-agent-tooltip.hidden {
+	display: none;
+}
+
+.volt-agent-tooltip-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 22px;
+	min-height: 18px;
+}
+
+.volt-agent-tooltip-label {
+	color: inherit;
+}
+
+/* Long hints wrap inside the box's max-width; a long URL breaks anywhere. The shortcut keeps its line. */
+/* A hint written as lines (a sandboxed process's details, a run's log) keeps them. */
+.volt-agent-tooltip:not(.files):not(.pill):not(.card):not(.beside) .volt-agent-tooltip-row:not(.file) > .volt-agent-tooltip-label {
+	flex: 0 1 auto;
+	min-width: 0;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+
+/* The full text of a truncated row (a long queued prompt): 300px at most (16 lines of 18px), ending in an ellipsis. */
+.volt-agent-tooltip.clamped {
+	max-height: 300px;
+	overflow: hidden;
+}
+
+.volt-agent-tooltip.clamped .volt-agent-tooltip-row:not(.file) > .volt-agent-tooltip-label {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 16;
+	overflow: hidden;
+}
+
+.volt-agent-tooltip-kb {
+	flex: none;
+	white-space: nowrap;
+}
+
+.volt-agent-tooltip-kb {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	color: inherit;
+	font-family: inherit;
+	font-size: 11px;
+	font-weight: 400;
+	line-height: 16px;
+}
+
+.volt-agent-tooltip-kb .key {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 16px;
+	height: 17px;
+	padding: 0 3px;
+	border-radius: 4px;
+	background: #2c2c2c;
+	color: #d0d0d0;
+	border: none;
+	box-shadow: none;
+	box-sizing: border-box;
+	font-weight: 400;
+}
+
+.monaco-workbench.vs .volt-agent-tooltip-kb .key,
+.monaco-workbench.hc-light .volt-agent-tooltip-kb .key {
+	background: #dcdcdc;
+	color: #333;
+	box-shadow: none;
+}
+
+.volt-agent-tooltip.pill {
+	padding: 4px 7px;
+	border-radius: 8px;
+	background: #1c1c1c;
+	border: 1px solid rgba(255, 255, 255, 0.08);
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+	font-size: 13px;
+	font-weight: 400;
+	line-height: 18px;
+}
+
+.monaco-workbench.vs .volt-agent-tooltip.pill,
+.monaco-workbench.hc-light .volt-agent-tooltip.pill {
+	background: #ececec;
+	border-color: rgba(0, 0, 0, 0.1);
+	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.volt-agent-tooltip.pill .volt-agent-tooltip-row {
+	gap: 14px;
+}
+
+.volt-agent-tooltip.pill .volt-agent-tooltip-kb {
+	gap: 8px;
+	font-size: 13px;
+	color: #c8c8c8;
+}
+
+.monaco-workbench.vs .volt-agent-tooltip.pill .volt-agent-tooltip-kb,
+.monaco-workbench.hc-light .volt-agent-tooltip.pill .volt-agent-tooltip-kb {
+	color: #555;
+}
+
+.volt-agent-tooltip.pill .volt-agent-tooltip-kb .symbol {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 12px;
+}
+
+/* Card: hover details for a sidebar row (title, then icon rows with a muted detail line).
+ * It sits under plain tooltips: a row button's label must not hide behind the row's card. */
+.volt-agent-tooltip.card {
+	z-index: 2650;
+	gap: 6px;
+	min-width: 220px;
+	max-width: min(300px, calc(100vw - 16px));
+	/* A long command (a heredoc) scrolls inside instead of running down the window. */
+	max-height: 450px;
+	overflow-y: auto;
+	padding: 10px 12px;
+	border-radius: 10px;
+	white-space: normal;
+}
+
+/* A card holding a list (a chat's pull requests): list rows are absolutely placed and give the
+ * card no width, so it takes its widest size (the max-width above still caps it). */
+.volt-agent-tooltip.card.has-block {
+	width: 300px;
+}
+
+/* A card that opens something (a subagent's chat): the whole card is the target. */
+.volt-agent-tooltip.card.clickable {
+	cursor: pointer;
+}
+
+.volt-agent-tooltip.card.clickable:hover {
+	border-color: rgba(255, 255, 255, 0.18);
+}
+
+.monaco-workbench.vs .volt-agent-tooltip.card.clickable:hover,
+.monaco-workbench.hc-light .volt-agent-tooltip.card.clickable:hover {
+	border-color: rgba(0, 0, 0, 0.2);
+}
+
+/* The card is where a title its row cuts short is read whole ("Ping loopback for a while and report
+ * the su…" was cut here too): it wraps, up to three lines. */
+.volt-agent-tooltip-card-title {
+	margin-bottom: 2px;
+	overflow: hidden;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+/* A hint at the card's foot (what a click does): muted like a detail line, wrapped rather than cut. */
+.volt-agent-tooltip-card-note {
+	font-size: 12px;
+	line-height: 16px;
+	color: color-mix(in srgb, currentColor 55%, transparent);
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+/* A block of text with its own line breaks (a commit message's body); the card scrolls past 450px. */
+.volt-agent-tooltip-card-body {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	opacity: 0.8;
+	user-select: text;
+	-webkit-user-select: text;
+}
+
+/* The first block is the heading (a commit's subject). */
+.volt-agent-tooltip-card-body:first-child {
+	font-weight: 600;
+	opacity: 1;
+}
+
+.volt-agent-tooltip-card-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	min-width: 0;
+}
+
+/* One slot for every leading glyph so clock, git, and folder share a column
+ * and the labels start on the same x. Codicon's own rule is 16px; this wins it. */
+.volt-agent-tooltip-card-icon,
+.volt-agent-tooltip-card-icon.codicon[class*='codicon-'],
+.volt-agent-tooltip-card-icon.volt-agent-svg-icon {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 14px;
+	height: 14px;
+	margin-top: 2px;
+	font-size: 12px;
+	line-height: 12px;
+	text-align: center;
+	opacity: 0.7;
+}
+
+.volt-agent-tooltip-card-icon.volt-agent-svg-icon svg {
+	display: block;
+	width: 12px;
+	height: 12px;
+}
+
+.volt-agent-tooltip-card-text {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.volt-agent-tooltip-card-text > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-agent-tooltip-card-text > .volt-agent-tooltip-label.muted,
+.volt-agent-tooltip-card-detail {
+	font-size: 12px;
+	color: color-mix(in srgb, currentColor 55%, transparent);
+}
+
+/* A muted line (a subagent's step or outcome, a chat's folder) is read whole here, like the title:
+ * the row it hovers already cut it. Up to three lines. */
+.volt-agent-tooltip-card-text > .volt-agent-tooltip-label.muted {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	line-height: 16px;
+}
+
+.volt-agent-tooltip-card-detail {
+	line-height: 16px;
+}
+
+/* A "label … value" line under a card's icon rows (the model button: Effort, Speed, Context, then its shortcuts). */
+.volt-agent-tooltip-card-line {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	min-width: 0;
+	font-size: 12px;
+	line-height: 16px;
+}
+
+.volt-agent-tooltip-card-line > .volt-agent-tooltip-label {
+	color: color-mix(in srgb, currentColor 55%, transparent);
+}
+
+.volt-agent-tooltip-card-value {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+
+/* The hairline runs the card's full width, through its 12px side padding. */
+.volt-agent-tooltip-card-sep {
+	flex: none;
+	height: 1px;
+	margin: 2px -12px;
+	background: rgba(255, 255, 255, 0.08);
+}
+
+/* A drawn block (a list, agentPullRequestList.ts) sits right under its hairline and, last, on the
+ * card's bottom edge: its rows run edge to edge with no space above or below. */
+.volt-agent-tooltip-card-block {
+	flex: none;
+	min-width: 0;
+}
+
+.volt-agent-tooltip-card-sep + .volt-agent-tooltip-card-block {
+	margin-top: -8px;
+}
+
+.volt-agent-tooltip.card > .volt-agent-tooltip-card-block:last-child {
+	margin-bottom: -10px;
+}
+
+.monaco-workbench.vs .volt-agent-tooltip-card-sep,
+.monaco-workbench.hc-light .volt-agent-tooltip-card-sep {
+	background: rgba(0, 0, 0, 0.08);
+}
+
+/* A brand mark keeps its own colour at full strength. */
+.volt-agent-tooltip-card-icon.volt-brand-icon {
+	opacity: 1;
+}
+
+.volt-agent-tooltip-card-icon.volt-auto-spark path {
+	fill: none;
+	stroke: currentColor;
+}
+
+/* An icon column's tooltip (agentTooltip.ts playSlide): it grows out of the icon, so its motion
+ * starts from its left edge; a touch more room and weight than a plain tooltip. */
+.volt-agent-tooltip.rail {
+	transform-origin: left center;
+	padding: 5px 10px;
+	border-radius: 9px;
+	font-weight: 500;
+	box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32), 0 1px 3px rgba(0, 0, 0, 0.24);
+	will-change: transform, opacity;
+}

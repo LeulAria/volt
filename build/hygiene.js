@@ -4,6 +4,54 @@
  *--------------------------------------------------------------------------------------------*/
 // @ts-check
 
+/**
+ * A linked worktree (Volt's .volt/worktrees/*) has no node_modules of its own, so the pre-commit hook
+ * could not load its tools and every commit there failed. Link the main checkout's in for the run.
+ * @returns {number | undefined} the exit code of the run with them linked, or undefined to run as is
+ */
+function runWithMainCheckoutModules() {
+	const cp = require('child_process');
+	const fs = require('fs');
+	const path = require('path');
+	const top = path.join(__dirname, '..');
+	const linkable = ['node_modules', path.join('build', 'node_modules')];
+	if (linkable.every(dir => fs.existsSync(path.join(top, dir)))) {
+		return undefined;
+	}
+	let common;
+	try {
+		common = cp.execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: top, encoding: 'utf8' }).trim();
+	} catch {
+		return undefined;
+	}
+	const main = path.dirname(common);
+	if (main === top || !fs.existsSync(path.join(main, 'node_modules'))) {
+		return undefined;
+	}
+	const linked = [];
+	try {
+		for (const dir of linkable) {
+			if (!fs.existsSync(path.join(top, dir)) && fs.existsSync(path.join(main, dir))) {
+				fs.symlinkSync(path.join(main, dir), path.join(top, dir), 'dir');
+				linked.push(path.join(top, dir));
+			}
+		}
+		console.log(`Using the node_modules of ${main}`);
+		return cp.spawnSync(process.execPath, [__filename, ...process.argv.slice(2)], { stdio: 'inherit' }).status ?? 1;
+	} finally {
+		for (const link of linked) {
+			fs.unlinkSync(link);
+		}
+	}
+}
+
+if (require.main === module) {
+	const code = runWithMainCheckoutModules();
+	if (code !== undefined) {
+		process.exit(code);
+	}
+}
+
 const filter = require('gulp-filter');
 const es = require('event-stream');
 const VinylFile = require('vinyl');
@@ -14,12 +62,15 @@ const pall = require('p-all');
 
 const { all, copyrightFilter, unicodeFilter, indentationFilter, tsFormattingFilter, eslintFilter, stylelintFilter } = require('./filters');
 
-const copyrightHeaderLines = [
-	'/*---------------------------------------------------------------------------------------------',
-	' *  Copyright (c) Microsoft Corporation. All rights reserved.',
+const copyrightHeaderStart = '/*---------------------------------------------------------------------------------------------';
+const copyrightHeaderEnd = [
 	' *  Licensed under the MIT License. See License.txt in the project root for license information.',
 	' *--------------------------------------------------------------------------------------------*/',
 ];
+const microsoftCopyright = ' *  Copyright (c) Microsoft Corporation. All rights reserved.';
+const voltCopyright = ' *  Copyright (c) Volt ADK. All rights reserved.';
+// Volt's own files: anything under a volt* folder, or a volt* file next to upstream code.
+const voltPathRe = /(?:^|[\\/])[^\\/]*volt[^\\/]*(?:[\\/]|$)/i;
 
 /**
  * @param {string[] | NodeJS.ReadWriteStream} some
@@ -35,8 +86,8 @@ function hygiene(some, linting = true) {
 	const productJson = es.through(function (file) {
 		const product = JSON.parse(file.contents.toString('utf8'));
 
-		if (product.extensionsGallery) {
-			console.error(`product.json: Contains 'extensionsGallery'`);
+		if (product.extensionsGallery?.serviceUrl && /marketplace\.visualstudio\.com/i.test(product.extensionsGallery.serviceUrl)) {
+			console.error(`product.json: Contains Microsoft Marketplace 'extensionsGallery'`);
 			errorCount++;
 		}
 
@@ -106,13 +157,15 @@ function hygiene(some, linting = true) {
 
 	const copyrights = es.through(function (file) {
 		const lines = file.__lines;
+		const expectedOwner = voltPathRe.test(file.relative) ? voltCopyright : microsoftCopyright;
+		const headerOk = lines[0] === copyrightHeaderStart
+			&& lines[1] === expectedOwner
+			&& lines[2] === copyrightHeaderEnd[0]
+			&& lines[3] === copyrightHeaderEnd[1];
 
-		for (let i = 0; i < copyrightHeaderLines.length; i++) {
-			if (lines[i] !== copyrightHeaderLines[i]) {
-				console.error(file.relative + ': Missing or bad copyright statement');
-				errorCount++;
-				break;
-			}
+		if (!headerOk) {
+			console.error(file.relative + ': Missing or bad copyright statement');
+			errorCount++;
 		}
 
 		this.emit('data', file);

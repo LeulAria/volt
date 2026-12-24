@@ -1,0 +1,1410 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * Agent replies, measured against Cursor 3.20's transcript (dark theme, 1280x800):
+ * 600-weight headings, the editor mono font (Geist Mono by default), 12px-radius cards. Body text is lighter and a size smaller
+ * than Cursor's 15/24 at 418, by the user's choice: 14/22 at 300.
+ * Alpha steps follow Cursor's text tokens: secondary 74%, tertiary 60%, quaternary 36%.
+ */
+
+.monaco-workbench {
+	--volt-md-fg: var(--vscode-foreground);
+	--volt-md-fg-secondary: color-mix(in srgb, var(--vscode-foreground) 74%, transparent);
+	--volt-md-fg-tertiary: color-mix(in srgb, var(--vscode-foreground) 60%, transparent);
+	--volt-md-fg-quaternary: color-mix(in srgb, var(--vscode-foreground) 36%, transparent);
+	--volt-md-icon-tertiary: color-mix(in srgb, var(--vscode-foreground) 52%, transparent);
+	--volt-md-stroke: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+	--volt-md-stroke-faint: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	--volt-md-fill: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	--volt-md-fill-faint: color-mix(in srgb, var(--vscode-foreground) 4%, transparent);
+	--volt-md-card-bg: var(--vscode-editor-background);
+	/* Cursor's link blue (--cursor-blue). */
+	--volt-md-link: #7BAFE9;
+	--volt-md-mono: var(--monaco-monospace-font, "Geist Mono", Menlo, Monaco, monospace);
+	--volt-md-weight: 418;
+	--volt-md-diff-added: oklch(0.638 0.129 153.739 / 0.2);
+	--volt-md-diff-removed: oklch(0.5 0.2 9.842 / 0.2);
+	--volt-md-diff-added-fg: oklch(0.713 0.094 155.438);
+	--volt-md-diff-removed-fg: oklch(0.712 0.177 12.651);
+	--volt-md-mermaid-bg: var(--volt-md-card-bg);
+	--volt-md-mermaid-fg: var(--volt-md-fg);
+	--volt-md-mermaid-accent: var(--volt-chart-accent, #88c0d0);
+	/* Nodes take a breath of the theme's accent, so a diagram reads as one drawing, not grey boxes. */
+	--volt-md-mermaid-line: color-mix(in srgb, var(--vscode-foreground) 36%, var(--volt-md-card-bg));
+	--volt-md-mermaid-muted: var(--volt-md-fg-secondary);
+	/*
+	 * Glass cards: a flat fill a shade off the canvas and a 1px edge that catches light at the top.
+	 * Both are mixed into the card colour rather than see-through, so the dot grid never beads the edge.
+	 */
+	--volt-md-mermaid-surface: color-mix(in srgb, var(--vscode-foreground) 4.5%, var(--volt-md-card-bg));
+	--volt-md-mermaid-border: color-mix(in srgb, var(--vscode-foreground) 16%, var(--volt-md-card-bg));
+	--volt-md-glass-hi: color-mix(in srgb, var(--vscode-foreground) 24%, var(--volt-md-card-bg));
+	--volt-md-glass-mid: color-mix(in srgb, var(--vscode-foreground) 13%, var(--volt-md-card-bg));
+	--volt-md-glass-lo: color-mix(in srgb, var(--vscode-foreground) 15%, var(--volt-md-card-bg));
+	--volt-md-mermaid-grid: color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+}
+
+.monaco-workbench.vs,
+.monaco-workbench.hc-light {
+	--volt-md-link: var(--vscode-textLink-foreground);
+	--volt-md-mermaid-accent: var(--vscode-textLink-foreground);
+	--volt-md-diff-added-fg: var(--vscode-gitDecoration-addedResourceForeground, #2e7d32);
+	--volt-md-diff-removed-fg: var(--vscode-gitDecoration-deletedResourceForeground, #c62828);
+}
+
+/* Body */
+
+.volt-agent-reply .volt-agent-block.markdown {
+	font-size: inherit;
+	line-height: inherit;
+	font-weight: inherit;
+}
+
+.volt-agent-reply {
+	font-size: 14px;
+	line-height: 22px;
+	font-weight: 300;
+	color: var(--volt-md-fg);
+}
+
+.volt-agent-markdown {
+	overflow-wrap: anywhere;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.volt-agent-markdown > :first-child {
+	margin-top: 0;
+}
+
+.volt-agent-markdown > :last-child {
+	margin-bottom: 0;
+}
+
+/* A streamed reply renders in pieces (StreamingMarkdownView); each piece is a contents box, so the reply lays out like one block. */
+.volt-md-chunk {
+	display: contents;
+}
+
+.volt-md-chunked > .volt-md-chunk:first-child > :first-child {
+	margin-top: 0;
+}
+
+.volt-md-chunked > .volt-md-chunk:last-child > :last-child {
+	margin-bottom: 0;
+}
+
+.volt-agent-markdown p {
+	margin: 4px 0 8px;
+}
+
+.volt-agent-markdown strong,
+.volt-agent-markdown b {
+	font-weight: 500;
+}
+
+.volt-agent-markdown em {
+	font-style: italic;
+}
+
+.volt-agent-markdown del,
+.volt-agent-markdown s {
+	color: var(--volt-md-fg-tertiary);
+	text-decoration: line-through;
+}
+
+/* Headings: a step above the 14px body, not a display size. */
+
+.volt-agent-markdown h1,
+.volt-agent-markdown h2,
+.volt-agent-markdown h3,
+.volt-agent-markdown h4,
+.volt-agent-markdown h5,
+.volt-agent-markdown h6 {
+	font-weight: 500;
+	color: var(--volt-md-fg);
+	margin: 22px 0 4px;
+}
+
+.volt-agent-markdown h1 { font-size: 18px; line-height: 26px; }
+.volt-agent-markdown h2 { font-size: 16.5px; line-height: 24px; }
+.volt-agent-markdown h3 { font-size: 15.5px; line-height: 22px; }
+.volt-agent-markdown h4 { font-size: 15px; line-height: 22px; }
+.volt-agent-markdown h5,
+.volt-agent-markdown h6 { font-size: 14px; line-height: 22px; }
+
+/* Lists: 30px indent, 8px between items, disc / circle / square by depth. */
+
+.volt-agent-markdown ul,
+.volt-agent-markdown ol {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin: 8px 0 18px;
+	padding: 0 0 0 30px;
+}
+
+.volt-agent-markdown li ul,
+.volt-agent-markdown li ol {
+	margin: 8px 0 0;
+}
+
+.volt-agent-markdown ul { list-style-type: disc; }
+.volt-agent-markdown ul ul { list-style-type: circle; }
+.volt-agent-markdown ul ul ul { list-style-type: square; }
+.volt-agent-markdown ol { list-style-type: decimal; }
+
+.volt-agent-markdown li {
+	display: list-item;
+	margin: 0;
+}
+
+.volt-agent-markdown li > p {
+	margin: 0;
+}
+
+.volt-agent-markdown ul.volt-md-task-list {
+	padding-left: 0;
+	list-style: none;
+}
+
+.volt-agent-markdown li.volt-md-task-item {
+	position: relative;
+	padding-left: 22px;
+	list-style: none;
+}
+
+.volt-md-task-marker {
+	position: absolute;
+	left: 0;
+	top: 4px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	color: var(--volt-md-fg-tertiary);
+}
+
+.volt-md-task-marker .codicon {
+	font-size: 14px;
+}
+
+/* Emoji drawn as line icons (agentEmojiIcons.ts) */
+
+.volt-agent-markdown .volt-emoji-icon {
+	/* Text-sized, so it scales with headings and sits on the baseline like a glyph */
+	display: inline-block;
+	width: 1em;
+	height: 1em;
+	vertical-align: -0.14em;
+	color: var(--volt-md-icon-tertiary);
+	overflow: visible;
+}
+
+.volt-agent-markdown .volt-emoji-icon[data-tone="success"] {
+	color: var(--vscode-charts-green, #3fb950);
+}
+
+.volt-agent-markdown .volt-emoji-icon[data-tone="error"] {
+	color: var(--vscode-errorForeground, #f14c4c);
+}
+
+.volt-agent-markdown .volt-emoji-icon[data-tone="warning"] {
+	color: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.volt-agent-markdown .volt-emoji-icon[data-tone="progress"] {
+	color: var(--vscode-testing-iconQueued, #cca700);
+}
+
+.volt-agent-markdown .volt-emoji-icon[data-tone="info"] {
+	color: var(--vscode-charts-blue, #3794ff);
+}
+
+/* Blockquote, rule */
+
+.volt-agent-markdown blockquote {
+	position: relative;
+	margin: 8px 0;
+	padding: 2px 0 2px 16px;
+	border: 0;
+	color: var(--volt-md-fg-secondary);
+}
+
+.volt-agent-markdown blockquote::before {
+	content: '';
+	position: absolute;
+	left: 0;
+	top: 0;
+	bottom: 0;
+	width: 3px;
+	border-radius: 2px;
+	background: var(--volt-md-stroke);
+}
+
+.volt-agent-markdown blockquote p {
+	margin: 0;
+}
+
+.volt-agent-markdown hr {
+	display: block;
+	height: 1px;
+	margin: 16px 0;
+	border: 0;
+	background: var(--volt-md-stroke);
+}
+
+/* Inline code: 12.5px mono (it reads larger than the 14px body at the same size) on an 8% fill. File paths look the same and open on click. */
+
+/* Inline code is in the editor's font (VS Code's monospace); highlighted when it reads as code. */
+.volt-agent-markdown code {
+	font-family: var(--vscode-editor-font-family, var(--monaco-monospace-font, var(--volt-md-mono)));
+	font-size: var(--volt-look-chat-inline-code-font-size, 12.5px);
+	font-weight: 400;
+	color: var(--volt-md-fg);
+	background: var(--volt-md-fill);
+	padding: 1.5px 2px;
+	border-radius: var(--volt-look-chat-inline-code-radius, 5px);
+	white-space: pre-wrap;
+}
+
+.volt-agent-markdown code.volt-agent-path-pill,
+.volt-agent-markdown table code.volt-agent-path-pill {
+	display: inline;
+	font-size: 12.5px;
+	line-height: inherit;
+	padding: 1.5px 2px;
+	border-radius: 5px;
+	background: var(--volt-md-fill);
+	color: var(--volt-md-fg);
+	font-weight: 400;
+	white-space: pre-wrap;
+	vertical-align: baseline;
+}
+
+.volt-agent-markdown code.volt-agent-path-pill.clickable {
+	cursor: pointer;
+}
+
+/* A file that opens on click: sky-blue text on a light-blue chip, as in Cursor. No underline. */
+.volt-agent-markdown code.volt-agent-path-pill.clickable,
+.volt-agent-markdown table code.volt-agent-path-pill.clickable {
+	color: var(--volt-md-link);
+	background: color-mix(in srgb, var(--volt-md-link) 14%, transparent);
+	text-decoration: none;
+}
+
+.volt-agent-markdown code.volt-agent-path-pill.clickable:hover {
+	color: var(--volt-md-link);
+	background: color-mix(in srgb, var(--volt-md-link) 22%, transparent);
+	text-decoration: none;
+}
+
+/* Links: medium weight in the link colour, with the site's favicon. */
+
+.volt-agent-markdown a {
+	color: var(--volt-md-link);
+	font-weight: 500;
+	text-decoration: none;
+	padding: 2px;
+	margin: 0 -2px;
+	border-radius: 4px;
+	cursor: pointer;
+}
+
+.volt-agent-markdown a:hover {
+	color: var(--volt-md-link);
+	text-decoration: none;
+	background: color-mix(in srgb, var(--volt-md-link) 12%, transparent);
+}
+
+.volt-md-link-favicon {
+	display: inline-block;
+	width: 15px;
+	height: 15px;
+	margin: 0 4px 0 0;
+	border-radius: 3px;
+	vertical-align: -2px;
+	object-fit: contain;
+}
+
+/* Footnote references */
+
+.volt-agent-markdown sup {
+	font-size: 11.25px;
+	line-height: 0;
+}
+
+.volt-agent-markdown sup a {
+	padding: 0;
+	margin: 0;
+}
+
+/* Tables: a 12px-radius bordered frame, 6/10 cell padding, 600-weight header (Cursor). */
+
+.volt-agent-markdown .volt-agent-table-shell {
+	position: relative;
+	margin: 12px 0;
+}
+
+.volt-agent-markdown .volt-agent-table-wrap {
+	margin: 12px 0;
+	border: 1px solid var(--volt-md-stroke);
+	border-radius: var(--volt-look-chat-table-radius, 12px);
+	overflow-x: auto;
+	overflow-y: hidden;
+}
+
+.volt-agent-markdown .volt-agent-table-shell > .volt-agent-table-wrap {
+	margin: 0;
+}
+
+.volt-agent-markdown .volt-agent-table-wrap table {
+	font-size: inherit;
+	line-height: inherit;
+	width: 100%;
+}
+
+.volt-agent-markdown .volt-agent-table-wrap th,
+.volt-agent-markdown .volt-agent-table-wrap td {
+	padding: 6px 10px;
+	border-right: 1px solid var(--volt-md-stroke);
+	border-bottom: 1px solid var(--volt-md-stroke);
+	overflow-wrap: normal;
+	word-break: normal;
+}
+
+.volt-agent-markdown .volt-agent-table-wrap tr > *:last-child {
+	border-right: none;
+}
+
+.volt-agent-markdown .volt-agent-table-wrap tbody tr:last-child td {
+	border-bottom: none;
+}
+
+.volt-agent-markdown .volt-agent-table-wrap thead th,
+.volt-agent-markdown .volt-agent-table-wrap thead th .volt-agent-searchable {
+	font-weight: 600 !important;
+	white-space: nowrap;
+	color: var(--volt-md-fg);
+}
+
+.volt-agent-markdown .volt-agent-table-wrap th[align='center'],
+.volt-agent-markdown .volt-agent-table-wrap td[align='center'] {
+	text-align: center;
+}
+
+.volt-agent-markdown .volt-agent-table-wrap th[align='right'],
+.volt-agent-markdown .volt-agent-table-wrap td[align='right'] {
+	text-align: right;
+}
+
+.volt-agent-markdown .volt-agent-table-wrap code {
+	white-space: normal;
+}
+
+/* A short column (an id, a status, `setup ok`) stays on one line, code included. */
+.volt-agent-markdown .volt-agent-table-wrap td.fit code {
+	white-space: nowrap;
+}
+
+/* Copy Table sits under the table at its right edge, shown on hover. Its row keeps its height so nothing moves. */
+.volt-agent-markdown .volt-agent-table-actions {
+	display: flex;
+	justify-content: flex-end;
+	margin: 4px 0 0;
+	padding: 0 2px;
+	background: transparent;
+	opacity: 0;
+	transition: opacity 0.1s;
+	pointer-events: none;
+}
+
+.volt-agent-markdown .volt-agent-table-shell:hover .volt-agent-table-actions,
+.volt-agent-markdown .volt-agent-table-actions:focus-within {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+.volt-agent-markdown .volt-agent-table-copy-trigger {
+	font-size: 12px;
+	line-height: 18px;
+}
+
+/* Math: KaTeX at its own size; wide display math scrolls instead of overflowing. */
+
+.volt-agent-markdown .katex {
+	font-size: 1.21em;
+}
+
+.volt-agent-markdown .katex-display {
+	margin: 15px 0;
+	overflow-x: auto;
+	overflow-y: hidden;
+}
+
+/* Code cards */
+
+.volt-md-code-host {
+	display: block;
+}
+
+.volt-agent-markdown .volt-md-code-host,
+.volt-agent-block.code,
+.volt-agent-block.mermaid {
+	margin: 12px 0;
+}
+
+.volt-agent-blocks > .volt-agent-block.code,
+.volt-agent-blocks > .volt-agent-block.mermaid {
+	margin: 0;
+}
+
+.volt-md-code-block {
+	position: relative;
+	background: var(--volt-md-card-bg);
+	border: 1px solid var(--volt-md-stroke);
+	border-radius: var(--volt-look-chat-code-block-radius, 12px);
+	overflow: hidden;
+	font-size: 15px;
+	line-height: 24px;
+}
+
+.volt-md-code-block-content {
+	position: relative;
+}
+
+/* Cursor's header on a cited snippet (```12:40:src/app.ts): 31px, 6px 10px, icon + name + "Ln a-b". */
+.volt-md-code-citation {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	height: 31px;
+	padding: 6px 10px;
+	box-sizing: border-box;
+	border: 0;
+	border-bottom: 1px solid var(--volt-md-stroke-faint);
+	background: transparent;
+	color: var(--volt-md-fg);
+	font: inherit;
+	font-size: 14px;
+	line-height: 22px;
+	text-align: left;
+	cursor: pointer;
+}
+
+.volt-md-code-citation:disabled {
+	cursor: default;
+}
+
+.volt-md-code-citation:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-md-code-citation-icon {
+	position: relative;
+	flex: 0 0 16px;
+	width: 16px;
+	height: 16px;
+	overflow: hidden;
+}
+
+.volt-md-code-citation.show-file-icons .volt-md-code-citation-icon::before {
+	position: absolute;
+	inset: 0;
+	display: block;
+	width: 16px;
+	height: 16px;
+	margin: 0;
+	padding: 0;
+	background-size: 16px 16px;
+	background-repeat: no-repeat;
+	background-position: center;
+	font-size: 16px;
+	line-height: 16px;
+	text-align: center;
+}
+
+.volt-md-code-citation-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 13px;
+	line-height: 18px;
+	color: var(--volt-md-fg-secondary);
+}
+
+.volt-md-code-citation:not(:disabled):hover .volt-md-code-citation-name {
+	color: var(--volt-md-fg);
+}
+
+.volt-md-code-citation-lines {
+	flex: none;
+	font-size: 12px;
+	line-height: 16px;
+	color: var(--volt-md-fg-tertiary);
+}
+
+.volt-md-code-block-overlay {
+	position: absolute;
+	top: 6px;
+	right: 6px;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.1s;
+}
+
+.volt-md-code-block:hover .volt-md-code-block-overlay,
+.volt-md-code-block-overlay:focus-within {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+.volt-md-icon-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	border: 1px solid var(--volt-md-stroke);
+	border-radius: 4px;
+	background: var(--volt-md-card-bg);
+	color: var(--volt-md-fg);
+	cursor: pointer;
+	transition: color 0.1s, background-color 0.1s, transform 0.05s;
+}
+
+.volt-md-icon-button:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 6%, var(--volt-md-card-bg));
+}
+
+.volt-md-icon-button:active {
+	transform: scale(0.96);
+}
+
+.volt-md-icon-button .codicon {
+	font-size: 12px;
+}
+
+.volt-md-icon-button.copy {
+	width: 22px;
+	height: 22px;
+	border: none;
+	appearance: none;
+	background: transparent;
+	color: var(--volt-md-fg-secondary);
+}
+
+.volt-md-icon-button.copy:hover,
+.volt-md-icon-button.copy:focus-visible {
+	background: transparent;
+	color: var(--volt-md-fg);
+}
+
+.volt-md-icon-button.copy:focus {
+	outline: none;
+}
+
+.volt-md-icon-button.copy .volt-agent-svg-icon,
+.volt-md-icon-button.copy .volt-agent-svg-icon svg {
+	display: block;
+	width: 16px;
+	height: 16px;
+}
+
+.volt-md-code-scroll {
+	overflow-x: auto;
+	overflow-y: hidden;
+	scrollbar-width: thin;
+}
+
+.volt-md-code-scroll::-webkit-scrollbar {
+	height: 6px;
+}
+
+.volt-md-code-scroll::-webkit-scrollbar-thumb {
+	background: transparent;
+	border-radius: 9999px;
+}
+
+.volt-md-code-block:hover .volt-md-code-scroll::-webkit-scrollbar-thumb {
+	background: var(--volt-md-fill);
+}
+
+/* Monaco body: the card paints the fill; the editor is see-through so indent and tokens match the workbench. */
+.volt-md-code-block.has-editor .volt-md-code-scroll {
+	overflow: hidden;
+}
+
+.volt-md-code-block.has-editor .volt-md-code-block-overlay {
+	z-index: 2;
+}
+
+.volt-md-code-editor {
+	box-sizing: border-box;
+	width: 100%;
+	padding: 0 10px;
+}
+
+.volt-md-code-editor .monaco-scrollable-element > .shadow,
+.volt-md-code-editor .monaco-scrollable-element > .shadow.top,
+.volt-md-code-editor .monaco-scrollable-element > .shadow.top-left-corner {
+	display: none !important;
+}
+
+.volt-md-code-editor .monaco-editor,
+.volt-md-code-editor .monaco-editor .overflow-guard,
+.volt-md-code-editor .monaco-editor-background,
+.volt-md-code-editor .monaco-editor .margin,
+.volt-md-code-editor .monaco-editor .monaco-editor-background,
+.volt-md-code-editor .monaco-editor .inputarea,
+.volt-md-code-editor .monaco-editor .lines-content {
+	background: transparent !important;
+	background-color: transparent !important;
+}
+
+.volt-md-code-editor .monaco-editor,
+.volt-md-code-editor .monaco-editor.focused {
+	outline: none !important;
+}
+
+.volt-md-code-editor .monaco-editor .cursors-layer,
+.volt-md-code-editor .monaco-editor .cursors-layer .cursor,
+.volt-md-code-editor .monaco-editor .cursor {
+	display: none !important;
+}
+
+.volt-md-code-editor .monaco-editor .inputarea,
+.volt-md-code-editor .monaco-editor .native-edit-context,
+.volt-md-code-editor .monaco-editor .native-edit-context:focus {
+	caret-color: transparent !important;
+	outline: none !important;
+	box-shadow: none !important;
+}
+
+.volt-md-code-editor .monaco-editor .view-overlays .current-line,
+.volt-md-code-editor .monaco-editor .margin-view-overlays .current-line-margin,
+.volt-md-code-editor .monaco-editor .current-line,
+.volt-md-code-editor .monaco-editor .focused .current-line {
+	display: none !important;
+	border: none !important;
+	box-shadow: none !important;
+	background: transparent !important;
+}
+
+.volt-agent-markdown code.volt-md-code,
+code.volt-md-code {
+	display: block;
+	width: max-content;
+	min-width: 100%;
+	box-sizing: border-box;
+	padding: 6px 0;
+	margin: 0;
+	background: none;
+	border-radius: 0;
+	font-family: var(--volt-code-font, var(--volt-md-mono));
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 400;
+	color: var(--volt-md-fg);
+	white-space: pre;
+}
+
+.volt-md-code-line {
+	padding: 0 10px;
+	white-space: pre;
+	/* The editor's line height when the card set it (agentCodeBlock.ts). */
+	min-height: var(--volt-md-code-line-height, 18px);
+}
+
+/* ```diff: 20px rows, green/red tint and a 3px strip, no +/- column. */
+
+code.volt-md-code.volt-md-diff {
+	padding: 0;
+	line-height: 20px;
+}
+
+.volt-md-diff-line {
+	padding: 0 10px;
+	white-space: pre;
+	min-height: 20px;
+}
+
+.volt-md-diff-line.added {
+	background: var(--volt-md-diff-added);
+	box-shadow: inset 3px 0 0 var(--volt-md-diff-added-fg);
+}
+
+.volt-md-diff-line.removed {
+	background: var(--volt-md-diff-removed);
+	box-shadow: inset 3px 0 0 var(--volt-md-diff-removed-fg);
+}
+
+.volt-md-diff-line.meta {
+	color: var(--volt-md-fg-quaternary);
+}
+
+/*
+ * Diagrams (```mermaid): a head saying what it is ("Flowchart · 10 nodes · 9 links") with a
+ * Diagram / Code switch, Copy and Expand; the drawing centred on a quiet dot grid.
+ */
+
+.volt-md-code-block.volt-diagram {
+	font-size: 13px;
+	line-height: 18px;
+}
+
+.volt-diagram-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 36px;
+	/* 5px on the right: the 26px controls sit as far from the edge as from the head's top and bottom. */
+	padding: 0 5px 0 12px;
+	box-sizing: border-box;
+	border-bottom: 1px solid var(--volt-md-stroke-faint);
+}
+
+.volt-diagram-title {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	overflow: hidden;
+	white-space: nowrap;
+	color: var(--volt-md-fg-secondary);
+	font-size: 12.5px;
+}
+
+/* Symbol icons (class) carry their own theme colour; the diagram glyph is always the accent. */
+.monaco-workbench .volt-diagram .volt-diagram-title > .codicon {
+	flex: none;
+	font-size: 14px;
+	color: var(--volt-md-mermaid-accent);
+}
+
+.volt-diagram-kind {
+	flex: none;
+	font-weight: 500;
+	color: var(--volt-md-fg);
+}
+
+.volt-diagram-summary {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--volt-md-fg-tertiary);
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-diagram-summary:not(:empty)::before {
+	content: '\00b7';
+	margin-right: 7px;
+	color: var(--volt-md-fg-quaternary);
+}
+
+.volt-diagram-tools {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+
+/* Copy and Expand show on hover (or keyboard focus); the switch always shows which view is on. */
+.volt-diagram-tools > .volt-diagram-button {
+	opacity: 0;
+	transition: opacity 120ms ease, background-color 100ms ease, color 100ms ease;
+}
+
+.volt-diagram:hover .volt-diagram-tools > .volt-diagram-button,
+.volt-diagram-tools:focus-within > .volt-diagram-button {
+	opacity: 1;
+}
+
+/* No track of its own: two text tabs the size of the head's buttons, the chosen one on the buttons' hover fill. */
+.volt-diagram-views {
+	position: relative;
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+}
+
+/* The selected side: slides (with a touch of overshoot) and stretches as it goes. */
+.volt-diagram-views-thumb {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	width: 50%;
+	border-radius: 6px;
+	background: var(--volt-md-fill);
+	transition: transform 320ms cubic-bezier(0.34, 1.3, 0.64, 1);
+	pointer-events: none;
+}
+
+.volt-diagram-views[data-view="code"] > .volt-diagram-views-thumb {
+	transform: translateX(100%);
+}
+
+.volt-diagram-views[data-view] > .volt-diagram-views-thumb {
+	animation: volt-diagram-thumb-stretch 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.volt-diagram-views[data-view="code"] > .volt-diagram-views-thumb {
+	animation-name: volt-diagram-thumb-stretch-right;
+}
+
+@keyframes volt-diagram-thumb-stretch {
+	40% { scale: 1.14 0.92; }
+}
+
+@keyframes volt-diagram-thumb-stretch-right {
+	40% { scale: 1.14 0.92; }
+}
+
+.volt-diagram-view {
+	position: relative;
+	z-index: 1;
+	appearance: none;
+	height: 26px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--volt-md-fg-tertiary);
+	font: inherit;
+	font-size: 12px;
+	line-height: 26px;
+	cursor: pointer;
+	transition: color 220ms ease;
+}
+
+.volt-diagram-view:hover {
+	color: var(--volt-md-fg-secondary);
+}
+
+.volt-diagram-view[aria-selected="true"] {
+	color: var(--volt-md-fg);
+}
+
+/* The workbench outlines any focused button; a click is not keyboard focus, so no ring for it. */
+.volt-diagram :is(.volt-diagram-view, .volt-diagram-button, .volt-md-mermaid-content):focus:not(:focus-visible) {
+	outline: none;
+}
+
+.volt-diagram-view:focus-visible,
+.volt-diagram-button:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-diagram-button {
+	appearance: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--volt-md-fg-secondary);
+	cursor: pointer;
+}
+
+.volt-diagram-button:hover {
+	background: var(--volt-md-fill);
+	color: var(--volt-md-fg);
+}
+
+.volt-diagram-button.done {
+	color: var(--volt-chart-green, var(--volt-md-fg));
+}
+
+.volt-diagram-button .codicon {
+	font-size: 14px;
+}
+
+/* Copy: the reply footer's glyph, at the footer's size and weight. */
+.volt-diagram-button.copy .volt-agent-svg-icon,
+.volt-diagram-button.copy .volt-agent-svg-icon svg {
+	display: block;
+	width: 13px;
+	height: 13px;
+}
+
+.volt-diagram-button.copy .volt-agent-svg-icon :is(rect, path) {
+	stroke-width: 1.5;
+}
+
+.volt-md-code-block.mermaid .volt-md-code-scroll {
+	overflow-y: hidden;
+}
+
+.volt-md-mermaid-content {
+	display: flex;
+	justify-content: center;
+	min-width: min-content;
+	padding: 20px 16px;
+	background-image: radial-gradient(circle at 1px 1px, var(--volt-md-mermaid-grid) 1px, transparent 1.4px);
+	background-size: 18px 18px;
+	background-position: center;
+}
+
+/* While its fence streams, a diagram is one fixed-size card (MermaidDiagramView); partial drawings changed shape every frame. */
+.volt-md-code-block.mermaid.volt-md-mermaid-pending {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 140px;
+}
+
+/*
+ * The diagram's card while its fence streams (renderDiagramLoader): the finished card's frame and
+ * head with a shimmering "Drawing…", the dot loader inside on the card's own fill, dissolving
+ * toward the edges instead of stopping at a box of its own.
+ */
+.volt-diagram-pending > .volt-dot-loader {
+	justify-content: center;
+	padding: 14px 16px;
+}
+
+.volt-diagram-pending .volt-dot-loader-field {
+	background: none;
+	box-shadow: none;
+	-webkit-mask-image: radial-gradient(ellipse closest-side at center, #000 55%, transparent 100%);
+	mask-image: radial-gradient(ellipse closest-side at center, #000 55%, transparent 100%);
+}
+
+.volt-diagram-pending .volt-diagram-drawing {
+	color: var(--volt-md-fg-tertiary);
+	background-image: linear-gradient(90deg, var(--volt-md-fg-tertiary) 0%, var(--volt-md-fg-tertiary) 35%, var(--volt-md-fg) 50%, var(--volt-md-fg-tertiary) 65%, var(--volt-md-fg-tertiary) 100%);
+	background-size: 300% 100%;
+	-webkit-background-clip: text;
+	background-clip: text;
+	-webkit-text-fill-color: transparent;
+	animation: volt-dot-caption-sweep 2.2s linear infinite;
+}
+
+/* The "·" before it stays a quiet separator, outside the shimmer. */
+.volt-diagram-pending .volt-diagram-drawing::before {
+	-webkit-text-fill-color: var(--volt-md-fg-quaternary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-diagram-pending .volt-diagram-drawing {
+		animation: none;
+		-webkit-text-fill-color: currentColor;
+	}
+}
+
+.monaco-workbench.reduce-motion .volt-diagram-pending .volt-diagram-drawing {
+	animation: none;
+	-webkit-text-fill-color: currentColor;
+}
+
+/* Wide diagrams shrink to the column down to 55% (text stays readable), then scroll sideways. */
+.volt-md-mermaid-content > .volt-md-mermaid-svg {
+	display: block;
+	flex: none;
+	max-width: none;
+	width: min(100%, var(--volt-md-mermaid-width, 100%));
+	min-width: calc(var(--volt-md-mermaid-width, 0px) * 0.55);
+	height: auto;
+}
+
+.volt-md-code-block.mermaid .volt-md-code-scroll.volt-md-scroll-more-right {
+	mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
+}
+
+.volt-md-code-block.mermaid .volt-md-code-scroll.volt-md-scroll-more-left {
+	mask-image: linear-gradient(to left, #000 calc(100% - 48px), transparent);
+}
+
+.volt-md-code-block.mermaid .volt-md-code-scroll.volt-md-scroll-more-left.volt-md-scroll-more-right {
+	mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent);
+}
+
+/* Code view: the mermaid source in the workbench editor (Mermaid grammar, theme colours). */
+.volt-diagram-source {
+	display: none;
+}
+
+.volt-diagram.showing-source .volt-diagram-source {
+	display: block;
+}
+
+/* Switching views: the card glides between heights (HeightGlide) and the new view fades up. */
+.volt-md-code-block.volt-diagram.volt-diagram-gliding {
+	box-sizing: border-box;
+	transition: height 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.volt-diagram-view-enter {
+	animation: volt-diagram-view-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes volt-diagram-view-enter {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+}
+
+/*
+ * Line numbers with room on the left, then a hairline divider that runs the full height of the
+ * code (the editor's own padding, not the card's, is the gap above and below, so it reaches both
+ * edges), then the code.
+ */
+.volt-diagram-source .volt-md-code-editor {
+	padding-left: 10px;
+}
+
+.volt-diagram-source .monaco-editor .line-numbers {
+	color: var(--volt-md-fg-quaternary);
+}
+
+.volt-diagram-source .monaco-editor .margin::after {
+	content: '';
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	right: 6px;
+	width: 1px;
+	background: var(--volt-md-stroke-faint);
+	pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-diagram-views-thumb,
+	.volt-diagram-view-enter {
+		animation: none;
+		transition: none;
+	}
+}
+
+.volt-diagram-source-plain {
+	margin: 0;
+	padding: 6px 12px;
+	overflow-x: auto;
+	font-family: var(--volt-md-mono);
+	font-size: 12.5px;
+	line-height: 20px;
+	color: var(--volt-md-fg-secondary);
+	white-space: pre;
+}
+
+.volt-diagram.showing-source .volt-md-code-scroll {
+	display: none;
+}
+
+/*
+ * The drawing itself. beautiful-mermaid paints with presentation attributes, so plain CSS
+ * overrides them. Every card is flat glass: a see-through fill, a 1px edge brighter at the top
+ * (the diagram's own gradient, see polishDiagram), 6px corners on every shape, no shadow.
+ */
+.volt-md-mermaid-svg {
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+/* Over the drawing the pointer is a hand (it opens the zoomable view), never a text cursor. */
+.volt-md-mermaid-content.expandable {
+	cursor: pointer;
+}
+
+.volt-md-mermaid-content.expandable:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -2px;
+}
+
+.volt-md-mermaid-svg .volt-glass-hi { stop-color: var(--volt-md-glass-hi); }
+.volt-md-mermaid-svg .volt-glass-mid { stop-color: var(--volt-md-glass-mid); }
+.volt-md-mermaid-svg .volt-glass-lo { stop-color: var(--volt-md-glass-lo); }
+
+.volt-md-mermaid-svg :is(g.node, g.class-node, g.entity, g.actor) > :is(rect, path, ellipse) {
+	fill: var(--volt-md-mermaid-surface);
+	stroke: var(--volt-glass-stroke, var(--volt-md-mermaid-border));
+	stroke-width: 1px;
+	vector-effect: non-scaling-stroke;
+}
+
+.volt-md-mermaid-svg :is(g.node, g.class-node, g.entity, g.actor) > rect {
+	rx: 6px;
+	ry: 6px;
+}
+
+/* Class and entity title bars: a touch more glass, and their bottom edge is the divider. */
+.volt-md-mermaid-svg path.volt-diagram-title-bar {
+	fill: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
+}
+
+.volt-md-mermaid-svg :is(g.class-node, g.entity) > line {
+	stroke: var(--volt-md-mermaid-border);
+	vector-effect: non-scaling-stroke;
+}
+
+/* Groups: the same glass, a size up, so the cards inside nest in it. */
+.volt-md-mermaid-svg g.subgraph > rect:first-of-type {
+	rx: 10px;
+	ry: 10px;
+	fill: color-mix(in srgb, var(--vscode-foreground) 2.5%, transparent);
+	stroke: var(--volt-glass-stroke, var(--volt-md-mermaid-border));
+	stroke-width: 1px;
+	vector-effect: non-scaling-stroke;
+}
+
+.volt-md-mermaid-svg g.subgraph > rect:nth-of-type(2) {
+	fill: transparent;
+	stroke: none;
+}
+
+.volt-md-mermaid-svg g.subgraph > text {
+	fill: var(--volt-md-mermaid-accent);
+	letter-spacing: 0.02em;
+}
+
+/* Edge labels: small glass chips, opaque so the line stops at them. */
+.volt-md-mermaid-svg g.edge-label > rect {
+	rx: 6px;
+	ry: 6px;
+	fill: var(--volt-md-card-bg);
+	stroke: var(--volt-glass-stroke, var(--volt-md-mermaid-border));
+	stroke-width: 1px;
+	vector-effect: non-scaling-stroke;
+}
+
+/* Connectors: hairlines that bend on a curve (polishDiagram rounds the elbows). */
+.volt-md-mermaid-svg :is(.edge, .class-relationship, .er-relationship),
+.volt-md-mermaid-svg g.message > line,
+.volt-md-mermaid-svg line.lifeline {
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	vector-effect: non-scaling-stroke;
+}
+
+.volt-md-mermaid-svg g.node[data-shape="state-start"] > circle {
+	fill: var(--volt-md-mermaid-accent);
+}
+
+/*
+ * Hover tracing: the node or link under the pointer and what it connects light up, the rest dims.
+ * Everything cross-fades: dimming, card tint, edge colour and weight, and an accent ring that
+ * fades in over the card's glass edge (a gradient cannot animate to a colour, a ring's opacity can).
+ */
+.volt-md-mermaid-svg :is(g[data-id]:not(.subgraph), [data-from][data-to], [data-actor]) {
+	transition: opacity 220ms ease;
+}
+
+.volt-md-mermaid-svg :is(g.node, g.class-node, g.entity, g.actor) > :is(rect, path, ellipse) {
+	transition: fill 220ms ease;
+}
+
+.volt-md-mermaid-svg :is(.edge, .class-relationship, .er-relationship),
+.volt-md-mermaid-svg g.message > line {
+	transition: stroke 220ms ease, stroke-width 220ms ease, opacity 220ms ease;
+}
+
+.volt-md-mermaid-svg :is(g.node, g.class-node, g.entity, g.actor) > .volt-diagram-ring {
+	fill: none;
+	stroke: var(--volt-md-mermaid-accent);
+	stroke-width: 1px;
+	vector-effect: non-scaling-stroke;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 220ms ease;
+}
+
+.volt-md-mermaid-svg.tracing :is(g[data-id]:not(.subgraph), [data-from][data-to], [data-actor]):not(.lit) {
+	opacity: 0.22;
+}
+
+.volt-md-mermaid-svg.tracing g.lit[data-id]:not(.subgraph) > .volt-diagram-ring {
+	opacity: 1;
+}
+
+.volt-md-mermaid-svg.tracing g.lit[data-id]:not(.subgraph) > :is(rect, path, ellipse):not(.volt-diagram-ring, .volt-diagram-title-bar) {
+	fill: color-mix(in srgb, var(--volt-md-mermaid-accent) 12%, var(--volt-md-card-bg));
+}
+
+.volt-md-mermaid-svg.tracing :is(.edge, .class-relationship, .er-relationship).lit,
+.volt-md-mermaid-svg.tracing g.message.lit > line {
+	stroke: var(--volt-md-mermaid-accent);
+	stroke-width: 1.5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-md-mermaid-svg :is(g[data-id], [data-from][data-to], [data-actor]),
+	.volt-md-mermaid-svg :is(g[data-id], [data-from][data-to], [data-actor]) > *,
+	.volt-md-mermaid-svg :is(.edge, .class-relationship, .er-relationship) {
+		transition: none;
+	}
+}
+
+/*
+ * Expanded diagram: the drawing on a canvas that zooms and pans. The zoom pill is opaque
+ * (volt-transparent-window: no backdrop-filter).
+ */
+.volt-diagram-viewer {
+	position: relative;
+	height: calc(100vh - 150px);
+	min-height: 320px;
+	overflow: hidden;
+	outline: none;
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+	background-color: var(--volt-md-card-bg);
+	background-image: radial-gradient(circle at 1px 1px, var(--volt-md-mermaid-grid) 1px, transparent 1.4px);
+	background-size: 20px 20px;
+	border-top: 1px solid var(--volt-md-stroke-faint);
+}
+
+.volt-diagram-viewer.dragging {
+	cursor: grabbing;
+}
+
+.volt-diagram-viewer-stage {
+	position: absolute;
+	top: 0;
+	left: 0;
+	transform-origin: 0 0;
+	will-change: transform;
+}
+
+.volt-diagram-viewer-stage.animate {
+	transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.volt-diagram-viewer-stage > svg {
+	display: block;
+	overflow: visible;
+}
+
+.volt-diagram-viewer-bar {
+	position: absolute;
+	left: 50%;
+	bottom: 16px;
+	transform: translateX(-50%);
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	padding: 3px;
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--vscode-foreground) 7%, var(--volt-md-card-bg));
+	box-shadow: 0 0 0 1px var(--volt-md-stroke), 0 8px 24px color-mix(in srgb, #000 30%, transparent);
+	cursor: default;
+}
+
+.volt-diagram-viewer-level {
+	appearance: none;
+	min-width: 52px;
+	height: 26px;
+	padding: 0 6px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--volt-md-fg-secondary);
+	font: inherit;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+}
+
+.volt-diagram-viewer-level:hover {
+	background: var(--volt-md-fill);
+	color: var(--volt-md-fg);
+}
+
+.volt-diagram-viewer-sep {
+	width: 1px;
+	height: 16px;
+	margin: 0 3px;
+	background: var(--volt-md-stroke);
+}
+
+/* Thinking text keeps its own quieter scale. */
+.volt-agent-thinking-text .volt-agent-markdown,
+.volt-agent-thinking-text .volt-agent-markdown p {
+	font-size: inherit;
+	line-height: inherit;
+}
+
+/* Footnotes: superscript link-coloured numbers, notes as a numbered list with a back arrow. */
+.volt-agent-markdown sup.volt-md-footnote-ref {
+	color: var(--volt-md-link);
+	margin-left: 1px;
+}
+
+.volt-agent-markdown ol.volt-md-footnotes {
+	margin: 8px 0;
+}
+
+.volt-agent-markdown ol.volt-md-footnotes + ol.volt-md-footnotes {
+	margin-top: -4px;
+}
+
+.volt-md-footnote-back {
+	color: var(--volt-md-link);
+	font-size: 13px;
+}
+
+.volt-agent-markdown sup.volt-md-footnote-ref,
+.volt-md-footnote-back {
+	cursor: pointer;
+	border-radius: 3px;
+}
+
+.volt-agent-markdown sup.volt-md-footnote-ref:hover,
+.volt-md-footnote-back:hover {
+	text-decoration: underline;
+}
+
+/* Where a footnote jump landed. */
+.volt-md-footnote-flash {
+	border-radius: 3px;
+	background: color-mix(in srgb, var(--vscode-textLink-foreground) 18%, transparent);
+	transition: background-color 0.3s ease;
+}
+
+/*
+ * Settings > Appearance > Agent Conversations. Themed Diff Backgrounds takes line tints from the
+ * color theme's diff colors (Volt's own when it has none); off, lines stay untinted and only the
+ * markers, strip and line numbers carry the color. Code Block Word Wrap wraps static code cards
+ * (Monaco cards turn on wordWrap themselves, agentCodeBlock.ts).
+ */
+.monaco-workbench.volt-themed-diffs {
+	--volt-md-diff-added: var(--vscode-diffEditor-insertedLineBackground, oklch(0.638 0.129 153.739 / 0.2));
+	--volt-md-diff-removed: var(--vscode-diffEditor-removedLineBackground, oklch(0.5 0.2 9.842 / 0.2));
+}
+
+.monaco-workbench.volt-plain-diffs {
+	--volt-md-diff-added: transparent;
+	--volt-md-diff-removed: transparent;
+}
+
+.monaco-workbench.volt-code-wrap .volt-agent-markdown code.volt-md-code,
+.monaco-workbench.volt-code-wrap code.volt-md-code {
+	width: auto;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.monaco-workbench.volt-code-wrap .volt-md-code-line,
+.monaco-workbench.volt-code-wrap .volt-md-diff-line {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}

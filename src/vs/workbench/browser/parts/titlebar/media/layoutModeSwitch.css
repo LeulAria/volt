@@ -1,0 +1,9 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* A class on <html>, not body:has(): a :has() on the root restyles the window whenever a list adds a row. */
+html.volt-layout-agent-window body {
+	background: transparent !important;
+}

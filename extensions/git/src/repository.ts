@@ -9,12 +9,13 @@ import * as path from 'path';
 import picomatch from 'picomatch';
 import { CancellationError, CancellationToken, CancellationTokenSource, Command, commands, Disposable, Event, EventEmitter, FileDecoration, FileType, l10n, LogLevel, LogOutputChannel, Memento, ProgressLocation, ProgressOptions, QuickDiffProvider, RelativePattern, scm, SourceControl, SourceControlInputBox, SourceControlInputBoxValidation, SourceControlInputBoxValidationType, SourceControlResourceDecorations, SourceControlResourceGroup, SourceControlResourceState, TabInputNotebookDiff, TabInputTextDiff, TabInputTextMultiDiff, ThemeColor, ThemeIcon, Uri, window, workspace, WorkspaceEdit } from 'vscode';
 import { ActionButton } from './actionButton';
+import { CommitActivityDay, commitActivityArgs, parseCommitActivity } from './commitActivity';
 import { ApiRepository } from './api/api1';
-import { Branch, BranchQuery, Change, CommitOptions, FetchOptions, ForcePushMode, GitErrorCodes, LogOptions, Ref, RefType, Remote, Status } from './api/git';
+import { Branch, BranchQuery, Change, CommitOptions, FetchOptions, ForcePushMode, GitErrorCodes, Ref, RefType, Remote, Status } from './api/git';
 import { AutoFetcher } from './autofetch';
 import { GitBranchProtectionProvider, IBranchProtectionProviderRegistry } from './branchProtection';
 import { debounce, memoize, sequentialize, throttle } from './decorators';
-import { Repository as BaseRepository, BlameInformation, Commit, GitError, LogFileOptions, LsTreeElement, PullOptions, RefQuery, Stash, Submodule, Worktree } from './git';
+import { Repository as BaseRepository, BlameInformation, Commit, getLockFilePath, GitError, GitLogOptions, LogFileOptions, LsTreeElement, PullOptions, RefQuery, Stash, Submodule, Worktree } from './git';
 import { GitHistoryProvider } from './historyProvider';
 import { Operation, OperationKind, OperationManager, OperationResult } from './operation';
 import { CommitCommandsCenter, IPostCommitCommandsProviderRegistry } from './postCommitCommands';
@@ -1166,7 +1167,17 @@ export class Repository implements Disposable {
 		return this.run(Operation.Config(false), () => this.repository.config('unset', 'local', key));
 	}
 
-	log(options?: LogOptions & { silent?: boolean }, cancellationToken?: CancellationToken): Promise<Commit[]> {
+	/** The value of a config key across all scopes (local, global, system). */
+	getEffectiveConfig(key: string): Promise<string> {
+		return this.run(Operation.Config(true), () => this.repository.config('get', '', key));
+	}
+
+	/** The local branch a commit is on, without running a repository operation. */
+	getBranchNameOfCommit(hash: string, cancellationToken?: CancellationToken): Promise<string | undefined> {
+		return this.repository.getBranchNameOfCommit(hash, cancellationToken);
+	}
+
+	log(options?: GitLogOptions & { silent?: boolean }, cancellationToken?: CancellationToken): Promise<Commit[]> {
 		const showProgress = !options || options.silent !== true;
 		return this.run(Operation.Log(showProgress), () => this.repository.log(options, cancellationToken));
 	}
@@ -1233,6 +1244,10 @@ export class Repository implements Disposable {
 		return this.run(Operation.Diff, () => this.repository.diffBetweenShortStat(ref1, ref2));
 	}
 
+	diffHEADShortStat(): Promise<{ files: number; insertions: number; deletions: number }> {
+		return this.run(Operation.Diff, () => this.repository.diffHEADShortStat());
+	}
+
 	diffTrees(treeish1: string, treeish2?: string): Promise<Change[]> {
 		const scopedConfig = workspace.getConfiguration('git', Uri.file(this.root));
 		const similarityThreshold = scopedConfig.get<number>('similarityThreshold', 50);
@@ -1248,24 +1263,28 @@ export class Repository implements Disposable {
 		return this.run(Operation.HashObject, () => this.repository.hashObject(data));
 	}
 
-	async add(resources: Uri[], opts?: { update?: boolean }): Promise<void> {
+	/**
+	 * `wholeTree` means `resources` is every change in the working tree, so git can take
+	 * a single `.` pathspec instead of thousands of paths spread over many invocations.
+	 */
+	async add(resources: Uri[], opts?: { update?: boolean; wholeTree?: boolean }): Promise<void> {
 		await this.run(
 			Operation.Add(!this.optimisticUpdateEnabled()),
 			async () => {
-				await this.repository.add(resources.map(r => r.fsPath), opts);
+				await this.repository.add(opts?.wholeTree ? [] : resources.map(r => r.fsPath), { update: opts?.update });
 				this.closeDiffEditors([], [...resources.map(r => r.fsPath)]);
 
 				// Accept working set changes across all chat sessions
 				commands.executeCommand('_chat.editSessions.accept', resources);
 			},
 			() => {
-				const resourcePaths = resources.map(r => r.fsPath);
-				const indexGroupResourcePaths = this.indexGroup.resourceStates.map(r => r.resourceUri.fsPath);
+				const resourcePaths = new Set(resources.map(r => r.fsPath));
+				const indexGroupResourcePaths = new Set(this.indexGroup.resourceStates.map(r => r.resourceUri.fsPath));
 
 				// Collect added resources
 				const addedResourceStates: Resource[] = [];
 				for (const resource of [...this.mergeGroup.resourceStates, ...this.untrackedGroup.resourceStates, ...this.workingTreeGroup.resourceStates]) {
-					if (resourcePaths.includes(resource.resourceUri.fsPath) && !indexGroupResourcePaths.includes(resource.resourceUri.fsPath)) {
+					if (resourcePaths.has(resource.resourceUri.fsPath) && !indexGroupResourcePaths.has(resource.resourceUri.fsPath)) {
 						addedResourceStates.push(resource.clone(ResourceGroupType.Index));
 					}
 				}
@@ -1275,15 +1294,15 @@ export class Repository implements Disposable {
 
 				// Remove resource(s) from merge group
 				const mergeGroup = this.mergeGroup.resourceStates
-					.filter(r => !resourcePaths.includes(r.resourceUri.fsPath));
+					.filter(r => !resourcePaths.has(r.resourceUri.fsPath));
 
 				// Remove resource(s) from working group
 				const workingTreeGroup = this.workingTreeGroup.resourceStates
-					.filter(r => !resourcePaths.includes(r.resourceUri.fsPath));
+					.filter(r => !resourcePaths.has(r.resourceUri.fsPath));
 
 				// Remove resource(s) from untracked group
 				const untrackedGroup = this.untrackedGroup.resourceStates
-					.filter(r => !resourcePaths.includes(r.resourceUri.fsPath));
+					.filter(r => !resourcePaths.has(r.resourceUri.fsPath));
 
 				return { indexGroup, mergeGroup, workingTreeGroup, untrackedGroup };
 			});
@@ -1606,8 +1625,23 @@ export class Repository implements Disposable {
 		await this.run(Operation.CherryPick, () => this.repository.cherryPickAbort());
 	}
 
+	async revertCommit(commitHash: string, mainline?: number): Promise<void> {
+		await this.run(Operation.RevertCommit, () => this.repository.revertCommit(commitHash, mainline));
+	}
+
 	async move(from: string, to: string): Promise<void> {
 		await this.run(Operation.Move, () => this.repository.move(from, to));
+	}
+
+	/**
+	 * Commits per local day across the refs given (every branch, remote and tag when none), for the
+	 * Git Graph's activity strip. One read-only `git log` of times and trailers, outside the
+	 * operation queue so it never waits behind (or holds up) status and blame.
+	 */
+	async getCommitActivity(refNames: string[] | undefined, cancellationToken?: CancellationToken): Promise<CommitActivityDay[]> {
+		const walkStdin = !!refNames?.length;
+		const result = await this.repository.exec(commitActivityArgs(walkStdin), { input: walkStdin ? refNames!.join('\n') : undefined, cancellationToken });
+		return parseCommitActivity(result.stdout);
 	}
 
 	async getBranch(name: string): Promise<Branch> {
@@ -1740,6 +1774,11 @@ export class Repository implements Disposable {
 
 	async getWorktrees(): Promise<Worktree[]> {
 		return await this.run(Operation.GetWorktrees, () => this.repository.getWorktrees());
+	}
+
+	/** Volt: `git worktree list --porcelain`, the main worktree too (getWorktrees reads only linked ones, behind git.detectWorktrees). */
+	async listWorktreesPorcelain(): Promise<string> {
+		return (await this.repository.exec(['worktree', 'list', '--porcelain'])).stdout;
 	}
 
 	async getRemoteRefs(remote: string, opts?: { heads?: boolean; tags?: boolean }): Promise<Ref[]> {
@@ -2162,6 +2201,19 @@ export class Repository implements Disposable {
 		return await this.run(Operation.Stash, () => this.repository.showStash(index));
 	}
 
+	/**
+	 * Volt: the stash list as a read-only operation. `getStashes` runs as a Stash operation,
+	 * which is what views listen to for stash changes, so a view reading with it refreshes forever.
+	 */
+	async readStashes(): Promise<Stash[]> {
+		return this.run(Operation.Show, () => this.repository.getStashes());
+	}
+
+	/** Volt: a stash's files as a read-only operation, for the same reason as `readStashes`. */
+	async readStashFiles(index: number): Promise<Change[] | undefined> {
+		return this.run(Operation.Show, () => this.repository.showStash(index));
+	}
+
 	async getCommitTemplate(): Promise<string> {
 		return await this.run(Operation.GetCommitTemplate, async () => this.repository.getCommitTemplate());
 	}
@@ -2327,15 +2379,21 @@ export class Repository implements Disposable {
 
 	private async retryRun<T>(operation: Operation, runOperation: () => Promise<T> = () => Promise.resolve<any>(null)): Promise<T> {
 		let attempt = 0;
+		const lockDeadline = Date.now() + Repository.LockWaitTimeout;
 
 		while (true) {
 			try {
 				attempt++;
 				return await runOperation();
 			} catch (err) {
+				// Another git process (a terminal, an agent, another editor) holds a lock:
+				// wait for it to let go rather than failing a long-running operation of theirs
+				if (err.gitErrorCode === GitErrorCodes.RepositoryIsLocked && await Repository.waitForLockRelease(getLockFilePath(err.stderr), attempt, lockDeadline)) {
+					continue;
+				}
+
 				const shouldRetry = attempt <= 10 && (
-					(err.gitErrorCode === GitErrorCodes.RepositoryIsLocked)
-					|| (operation.retry && (err.gitErrorCode === GitErrorCodes.CantLockRef || err.gitErrorCode === GitErrorCodes.CantRebaseMultipleBranches))
+					operation.retry && (err.gitErrorCode === GitErrorCodes.CantLockRef || err.gitErrorCode === GitErrorCodes.CantRebaseMultipleBranches)
 				);
 
 				if (shouldRetry) {
@@ -2346,6 +2404,31 @@ export class Repository implements Disposable {
 				}
 			}
 		}
+	}
+
+	private static readonly LockWaitTimeout = 120_000;
+
+	/**
+	 * Resolves `true` once the lock is gone and the operation is worth retrying, `false`
+	 * when it is still held at the deadline (likely a stale lock left by a killed process).
+	 */
+	private static async waitForLockRelease(lockPath: string | undefined, attempt: number, deadline: number): Promise<boolean> {
+		if (!lockPath) {
+			// Unknown lock file: fall back to quadratic backoff
+			if (attempt > 10) {
+				return false;
+			}
+			await timeout(Math.pow(attempt, 2) * 50);
+			return true;
+		}
+
+		while (Date.now() < deadline) {
+			if (!await new Promise<boolean>(c => fs.exists(lockPath, c))) {
+				return true;
+			}
+			await timeout(100);
+		}
+		return false;
 	}
 
 	private static KnownHugeFolderNames = ['node_modules'];

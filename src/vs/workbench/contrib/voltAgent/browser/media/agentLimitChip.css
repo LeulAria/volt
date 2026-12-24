@@ -1,0 +1,104 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * The usage-limit chip, first in the composer's row (agentLimitChip.ts). It is the terminals chip in
+ * shape (agentTerminals.css, `.terminal-runs`) with its own tones: amber while the chat waits for the
+ * user, blue while Volt waits for the provider on its own, a spinner while a resume is out, red when
+ * the resume could not reach the provider.
+ */
+
+.volt-agent-composer-chip.volt-agent-limit-chip.waiting { --volt-terminal-tone: var(--vscode-editorWarning-foreground, #cca700); }
+.volt-agent-composer-chip.volt-agent-limit-chip.armed { --volt-terminal-tone: var(--vscode-charts-blue, #3794ff); }
+.volt-agent-composer-chip.volt-agent-limit-chip.checking { --volt-terminal-tone: var(--vscode-charts-blue, #3794ff); }
+.volt-agent-composer-chip.volt-agent-limit-chip.error { --volt-terminal-tone: var(--vscode-errorForeground, #f14c4c); }
+
+/* The chip keeps the row's own fill and edge, like its neighbours: the tone is in the icon alone. */
+
+.volt-agent-limit-chip-label {
+	white-space: nowrap;
+}
+
+/* Compact beside the row's other chips: smaller text, tighter padding. */
+.volt-agent-composer-chip.volt-agent-limit-chip > .volt-agent-terminal-runs-main {
+	gap: 5px;
+	padding: 0 6px 0 9px;
+	font-size: 12px;
+}
+
+/* The arrow is the Changes chip's (.volt-agent-composer-chip-menu): a 26px end past a hairline, the
+ * chip's own fill at rest and a light one under the pointer, a 14px chevron. */
+.volt-agent-composer-chip.volt-agent-limit-chip > .volt-agent-terminal-runs-more {
+	width: 26px;
+	margin-left: 0;
+	border-left: 1px solid color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+	background: transparent;
+	color: color-mix(in srgb, var(--vscode-foreground) 80%, transparent);
+}
+
+.volt-agent-composer-chip.volt-agent-limit-chip > .volt-agent-terminal-runs-more:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	color: var(--vscode-foreground);
+}
+
+.monaco-workbench .volt-agent-composer-chip.volt-agent-limit-chip > .volt-agent-terminal-runs-more .codicon[class*='codicon-'] {
+	font-size: 14px;
+	color: inherit;
+}
+
+/* The label ends 8px before the hairline, as the Changes chip's file count does. */
+.volt-agent-composer-chip.volt-agent-limit-chip > .volt-agent-terminal-runs-main {
+	padding-right: 8px;
+}
+
+/* The limit chip's arrow always shows (other chips reveal theirs on hover): it is the only sign
+ * that the chip has options, and a chip that grows under the pointer moves its neighbours. */
+.volt-agent-composer-chip.terminal-runs.volt-agent-limit-chip:not(:hover):not(:focus-within) > .volt-agent-terminal-runs-more:not([aria-expanded='true']) {
+	display: inline-flex;
+}
+
+.volt-agent-limit-chip-icon {
+	display: inline-flex;
+	color: var(--volt-terminal-tone);
+}
+
+.volt-agent-limit-chip-icon .codicon {
+	font-size: 12px;
+}
+
+/* "Resume when Claude is back": the call to action inside a waiting chip. */
+.volt-agent-limit-chip-arm {
+	flex: none;
+	margin-left: 1px;
+	padding: 0 6px;
+	height: 16px;
+	line-height: 16px;
+	border-radius: 999px;
+	background: var(--vscode-button-background);
+	color: var(--vscode-button-foreground);
+	font-size: 10.5px;
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+.volt-agent-limit-chip button:hover .volt-agent-limit-chip-arm {
+	background: var(--vscode-button-hoverBackground);
+}
+
+/* Armed: the chip breathes slowly so a chat that will continue by itself reads as alive. */
+.volt-agent-limit-chip.armed .volt-agent-limit-chip-icon {
+	animation: volt-agent-limit-breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes volt-agent-limit-breathe {
+	0%, 100% { opacity: 1; }
+	50% { opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-agent-limit-chip.armed .volt-agent-limit-chip-icon {
+		animation: none;
+	}
+}

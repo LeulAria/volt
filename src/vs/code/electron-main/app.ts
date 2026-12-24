@@ -5,6 +5,7 @@
 
 import { app, protocol, session, Session, systemPreferences, WebFrameMain } from 'electron';
 import { addUNCHostToAllowlist, disableUNCAccessRestrictions } from '../../base/node/unc.js';
+import { startQuietHeapReducer } from '../../base/node/voltQuietHeapReducer.js';
 import { validatedIpcMain } from '../../base/parts/ipc/electron-main/ipcMain.js';
 import { hostname, release } from 'os';
 import { VSBuffer } from '../../base/common/buffer.js';
@@ -12,6 +13,7 @@ import { toErrorMessage } from '../../base/common/errorMessage.js';
 import { Event } from '../../base/common/event.js';
 import { parse } from '../../base/common/jsonc.js';
 import { getPathLabel } from '../../base/common/labels.js';
+import { mark } from '../../base/common/performance.js';
 import { Disposable, DisposableStore } from '../../base/common/lifecycle.js';
 import { Schemas, VSCODE_AUTHORITY } from '../../base/common/network.js';
 import { join, posix } from '../../base/common/path.js';
@@ -35,7 +37,6 @@ import { DiagnosticsMainService, IDiagnosticsMainService } from '../../platform/
 import { DialogMainService, IDialogMainService } from '../../platform/dialogs/electron-main/dialogMainService.js';
 import { IEncryptionMainService } from '../../platform/encryption/common/encryptionService.js';
 import { EncryptionMainService } from '../../platform/encryption/electron-main/encryptionMainService.js';
-import { NativeBrowserElementsMainService, INativeBrowserElementsMainService } from '../../platform/browserElements/electron-main/nativeBrowserElementsMainService.js';
 import { NativeParsedArgs } from '../../platform/environment/common/argv.js';
 import { IEnvironmentMainService } from '../../platform/environment/electron-main/environmentMainService.js';
 import { isLaunchedFromCli } from '../../platform/environment/node/argvHelper.js';
@@ -82,6 +83,7 @@ import { NativeURLService } from '../../platform/url/common/urlService.js';
 import { ElectronURLListener } from '../../platform/url/electron-main/electronUrlListener.js';
 import { IWebviewManagerService } from '../../platform/webview/common/webviewManagerService.js';
 import { WebviewMainService } from '../../platform/webview/electron-main/webviewMainService.js';
+import { WebviewEgressRegistry } from '../../platform/webview/common/voltWebviewEgress.js';
 import { isFolderToOpen, isWorkspaceToOpen, IWindowOpenable } from '../../platform/window/common/window.js';
 import { getAllWindowsExcludingOffscreen, IWindowsMainService, OpenContext } from '../../platform/windows/electron-main/windows.js';
 import { ICodeWindow } from '../../platform/window/electron-main/window.js';
@@ -117,11 +119,111 @@ import { IAuxiliaryWindowsMainService } from '../../platform/auxiliaryWindow/ele
 import { AuxiliaryWindowsMainService } from '../../platform/auxiliaryWindow/electron-main/auxiliaryWindowsMainService.js';
 import { normalizeNFC } from '../../base/common/normalization.js';
 import { ICSSDevelopmentService, CSSDevelopmentService } from '../../platform/cssDev/node/cssDevService.js';
-import { INativeMcpDiscoveryHelperService, NativeMcpDiscoveryHelperChannelName } from '../../platform/mcp/common/nativeMcpDiscoveryHelper.js';
-import { NativeMcpDiscoveryHelperService } from '../../platform/mcp/node/nativeMcpDiscoveryHelperService.js';
-import { IWebContentExtractorService } from '../../platform/webContentExtractor/common/webContentExtractor.js';
-import { NativeWebContentExtractorService } from '../../platform/webContentExtractor/electron-main/webContentExtractorService.js';
+import { IVoltStdioService, VOLT_STDIO_CHANNEL_NAME } from '../../platform/voltStdio/common/voltStdio.js';
+import { createVoltStdioChannel, VoltStdioMainService } from '../../platform/voltStdio/electron-main/voltStdioMainService.js';
+import { IVoltHostMcpService, VOLT_HOST_MCP_CHANNEL_NAME } from '../../platform/voltHostMcp/common/voltHostMcp.js';
+import { IVoltAgentServerMainService, VOLT_AGENT_SERVER_CHANNEL_NAME, VOLT_AGENT_SERVER_ENABLED_SETTING } from '../../platform/voltAgentServer/common/agentServerService.js';
+import { VoltAgentServerMainService } from '../../platform/voltAgentServer/electron-main/agentServerMainService.js';
+import { disposeUnusedEarlyWindow, isEarlyWindowProcess } from '../../platform/windows/electron-main/earlyWindow.js';
+import { CODE_CACHE_PATH_APPLIED_KEY } from '../../platform/windows/common/earlyWindow.js';
+import { VoltHostMcpMainService } from '../../platform/voltHostMcp/electron-main/voltHostMcpMainService.js';
+import { IVoltExternalMcpService, VOLT_EXTERNAL_MCP_CHANNEL_NAME } from '../../platform/voltExternalMcp/common/voltExternalMcp.js';
+import { VoltExternalMcpMainService } from '../../platform/voltExternalMcp/electron-main/voltExternalMcpMainService.js';
+import { IVoltGitService, VOLT_GIT_CHANNEL_NAME } from '../../platform/voltGit/common/voltGit.js';
+import { VoltGitMainService } from '../../platform/voltGit/electron-main/voltGitMainService.js';
+import { IVoltCodeIndexService, VOLT_CODE_INDEX_CHANNEL_NAME } from '../../platform/voltCodeIndex/common/voltCodeIndex.js';
+import { VoltCodeIndexMainService } from '../../platform/voltCodeIndex/electron-main/voltCodeIndexMainService.js';
+import { IVoltPullRequestService, VOLT_PULL_REQUEST_CHANNEL_NAME } from '../../platform/voltPullRequests/common/voltPullRequests.js';
+import { VoltPullRequestMainService } from '../../platform/voltPullRequests/electron-main/voltPullRequestMainService.js';
+import { IVoltRelayService, VOLT_RELAY_CHANNEL_NAME } from '../../platform/voltRelay/common/voltRelay.js';
+import { VoltRelayMainService } from '../../platform/voltRelay/electron-main/voltRelayMainService.js';
+import { IVoltUsageService, VOLT_USAGE_CHANNEL_NAME } from '../../platform/voltUsage/common/voltUsage.js';
+import { IVoltVisualPreviewService, VOLT_VISUAL_PREVIEW_CHANNEL_NAME } from '../../platform/voltVisualPreview/common/voltVisualPreview.js';
+import { VoltVisualPreviewMainService } from '../../platform/voltVisualPreview/electron-main/voltVisualPreviewMainService.js';
+import { VoltUsageMainService } from '../../platform/voltUsage/electron-main/voltUsageMainService.js';
+import { IVoltVoiceChatService, VOLT_VOICE_CHAT_CHANNEL_NAME } from '../../platform/voltVoiceChat/common/voltVoiceChat.js';
+import { VoltVoiceChatMainService } from '../../platform/voltVoiceChat/electron-main/voltVoiceChatMainService.js';
+import { IVoltAccountsService, VOLT_ACCOUNTS_CHANNEL_NAME } from '../../platform/voltAccounts/common/voltAccounts.js';
+import { VoltAccountsMainService } from '../../platform/voltAccounts/electron-main/voltAccountsMainService.js';
+import { IVoltSkillsDirectoryService, VOLT_SKILLS_DIRECTORY_CHANNEL_NAME } from '../../platform/voltMarketplace/common/voltMarketplace.js';
+import { VoltSkillsDirectoryMainService } from '../../platform/voltMarketplace/electron-main/voltSkillsDirectoryMainService.js';
+import { IVoltFsBrowseService, VOLT_FS_BROWSE_CHANNEL_NAME } from '../../platform/voltFsBrowse/common/voltFsBrowse.js';
+import { VoltFsBrowseService } from '../../platform/voltFsBrowse/node/voltFsBrowseService.js';
+import { IVoltHttpTransport, VOLT_HTTP_TRANSPORT_CHANNEL_NAME } from '../../platform/voltHttp/common/voltHttpTransport.js';
+import { IVoltHttpStreams, VOLT_HTTP_STREAMS_CHANNEL_NAME } from '../../platform/voltHttp/common/voltHttpStreams.js';
+import { VoltHttpStreamsService } from '../../platform/voltHttp/node/voltHttpStreamsService.js';
+import { IVoltHttpLoad, VOLT_HTTP_LOAD_CHANNEL_NAME } from '../../platform/voltHttp/common/voltHttpLoad.js';
+import { VoltHttpLoadService } from '../../platform/voltHttp/node/voltHttpLoadService.js';
+import { IVoltHttpOAuth, VOLT_HTTP_OAUTH_CHANNEL_NAME } from '../../platform/voltHttp/common/voltHttpOAuth.js';
+import { VoltHttpOAuthMainService, isVoltHttpOAuthContents } from '../../platform/voltHttp/electron-main/voltHttpOAuthMain.js';
+import { VoltHttpTransportMainService } from '../../platform/voltHttp/electron-main/voltHttpTransportMain.js';
+import { RequestChannel } from '../../platform/request/common/requestIpc.js';
+import { IVoltBrowserService, VOLT_BROWSER_CHANNEL_NAME, VOLT_BROWSER_PARTITION } from '../../platform/voltBrowser/common/voltBrowser.js';
+import { guardBrowserPartition, onGuestWindowOpen, onWillAttachWebview } from '../../platform/voltBrowser/electron-main/browserGuestGuard.js';
+import { VoltBrowserMainService } from '../../platform/voltBrowser/electron-main/voltBrowserMainService.js';
+import { IVoltBadgeService, VOLT_BADGE_CHANNEL_NAME } from '../../platform/voltBadge/common/voltBadge.js';
+import { VoltBadgeMainService } from '../../platform/voltBadge/electron-main/voltBadgeMainService.js';
+import { IVoltAwakeService, VOLT_AWAKE_CHANNEL_NAME } from '../../platform/voltAwake/common/voltAwake.js';
+import { VoltAwakeMainService } from '../../platform/voltAwake/electron-main/voltAwakeMainService.js';
+import { VOLT_WINDOW_SCOPES_CHANNEL_NAME } from '../../platform/voltWindowScope/common/voltWindowScope.js';
+import { IVoltWindowScopesMainService, VoltWindowScopesMainService } from '../../platform/voltWindowScope/electron-main/voltWindowScopesMainService.js';
+import { VOLT_WINDOW_SNAPSHOT_CHANNEL_NAME } from '../../platform/voltWindowSnapshot/common/windowSnapshotService.js';
+import { IVoltWindowSnapshotMainService, VoltWindowSnapshotMainService } from '../../platform/voltWindowSnapshot/electron-main/windowSnapshotMainService.js';
+import { IVoltDiagnosticsService } from '../../platform/voltDiagnostics/common/voltDiagnostics.js';
+import { registerVoltDiagnosticsMain, VoltDiagnosticsMainService } from '../../platform/voltDiagnostics/electron-main/voltDiagnosticsMainService.js';
+import { IVoltStorageService, VOLT_STORAGE_CHANNEL_NAME } from '../../platform/voltStorage/common/voltStorage.js';
+import { VoltStorageMainService } from '../../platform/voltStorage/electron-main/voltStorageMainService.js';
+import { IVoltEditorImportService, VOLT_EDITOR_IMPORT_CHANNEL_NAME } from '../../platform/voltEditorImport/common/voltEditorImport.js';
+import { VoltEditorImportService } from '../../platform/voltEditorImport/node/voltEditorImportService.js';
+import { IVoltDevicesService, VOLT_DEVICES_CHANNEL_NAME } from '../../platform/voltDevices/common/voltDevices.js';
+import { VoltDevicesMainService } from '../../platform/voltDevices/electron-main/voltDevicesMainService.js';
+import { IVoltDesktopService, VOLT_DESKTOP_CHANNEL_NAME } from '../../platform/voltDesktop/common/voltDesktop.js';
+import { VoltDesktopMainService } from '../../platform/voltDesktop/electron-main/voltDesktopMainService.js';
+import { IVoltCaptureService, VOLT_CAPTURE_CHANNEL_NAME } from '../../platform/voltCapture/common/voltCapture.js';
+import { VoltCaptureMainService } from '../../platform/voltCapture/electron-main/voltCaptureMainService.js';
+import { IVoltSpeechService, VOLT_SPEECH_CHANNEL_NAME } from '../../platform/voltSpeech/common/voltSpeech.js';
+import { VoltSpeechMainService } from '../../platform/voltSpeech/electron-main/voltSpeechMainService.js';
+import { IVoltLocalVoiceService, VOLT_LOCAL_VOICE_CHANNEL_NAME } from '../../platform/voltLocalVoice/common/voltLocalVoice.js';
+import { VoltLocalVoiceMainService } from '../../platform/voltLocalVoice/electron-main/voltLocalVoiceMainService.js';
 import ErrorTelemetry from '../../platform/telemetry/electron-main/errorTelemetry.js';
+
+/**
+ * Registered (lowest-priority) macOS defaults that Chromium reads for its text caret's blink period: a period of
+ * about eleven days, so the native caret is shown and does not blink. A blink period the user set wins.
+ */
+const NATIVE_CARET_DEFAULTS = { NSTextInsertionPointBlinkPeriodOn: 1e9, NSTextInsertionPointBlinkPeriodOff: 1e9 };
+
+/** The URLs of a request's frame and its ancestors, innermost first; undefined without a frame. */
+function frameUrls(frame: WebFrameMain | null | undefined): string[] | undefined {
+	if (!frame) {
+		return undefined;
+	}
+	const urls: string[] = [];
+	try {
+		for (let current: WebFrameMain | null = frame; current; current = current.parent) {
+			urls.push(current.url);
+		}
+	} catch {
+		// A frame disposed mid-walk: what was read still ties the request to its webview.
+	}
+	return urls;
+}
+
+/** A request URL for the log: origin and whether there was a path, never the path or query. */
+function redactedRequestUrl(url: string): string {
+	try {
+		const parsed = new URL(url);
+		return `${parsed.protocol}//${parsed.host}${parsed.pathname.length > 1 ? '/...' : '/'}`;
+	} catch {
+		return '(not a URL)';
+	}
+}
+
+/** The windows a request may come from: the ones open and the one loading for the next New Window. */
+function withSpareWindow(windowsMainService: IWindowsMainService): ICodeWindow[] {
+	const spare = windowsMainService.getSpareWindow();
+	return spare ? [...windowsMainService.getWindows(), spare] : windowsMainService.getWindows();
+}
 
 /**
  * The main VS Code application. There will only ever be one instance,
@@ -137,6 +239,9 @@ export class CodeApplication extends Disposable {
 	private windowsMainService: IWindowsMainService | undefined;
 	private auxiliaryWindowsMainService: IAuxiliaryWindowsMainService | undefined;
 	private nativeHostMainService: INativeHostMainService | undefined;
+
+	/** Volt: sandboxed extensions' webviews and the hosts they may reach (spec I.10), judged by the session dispatcher below. */
+	private readonly webviewEgress = new WebviewEgressRegistry();
 
 	constructor(
 		private readonly mainProcessNodeIpcServer: NodeIPCServer,
@@ -183,6 +288,8 @@ export class CodeApplication extends Disposable {
 			...alwaysAllowedPermissions,
 			'media',
 			'local-fonts',
+			// Volt Studio's monitor and the video tab fill the screen with the picture (element.requestFullscreen).
+			'fullscreen',
 			// TODO(deepak1556): Should be removed once migration is complete
 			// https://github.com/microsoft/vscode/issues/239228
 			'deprecated-sync-clipboard-read',
@@ -208,6 +315,9 @@ export class CodeApplication extends Disposable {
 			return false;
 		});
 
+		// Volt: the in-app browser's shared partition; per-chat ones get the same on first attach (B-37)
+		guardBrowserPartition(VOLT_BROWSER_PARTITION);
+
 		//#endregion
 
 		//#region Request filtering
@@ -231,7 +341,16 @@ export class CodeApplication extends Disposable {
 
 		const isAllowedVsCodeFileRequest = (details: Electron.OnBeforeRequestListenerDetails) => {
 			const frame = details.frame;
-			if (!frame || !this.windowsMainService) {
+			if (!frame) {
+				return false;
+			}
+
+			// Volt: the launch window's page preloads the workbench code before the windows service exists
+			if (isEarlyWindowProcess(frame.processId)) {
+				return true;
+			}
+
+			if (!this.windowsMainService) {
 				return false;
 			}
 
@@ -239,6 +358,13 @@ export class CodeApplication extends Disposable {
 			const windows = getAllWindowsExcludingOffscreen();
 			for (const window of windows) {
 				if (frame.processId === window.webContents.mainFrame.processId) {
+					return true;
+				}
+			}
+
+			// Project sessions (and the window kept for the next New Window) render into views of their own inside a browser window
+			for (const window of withSpareWindow(this.windowsMainService)) {
+				if (!window.webContents.isDestroyed() && frame.processId === window.webContents.mainFrame.processId) {
 					return true;
 				}
 			}
@@ -257,18 +383,27 @@ export class CodeApplication extends Disposable {
 			}
 
 			// Check to see if the request comes from one of the main editor windows.
-			for (const window of this.windowsMainService.getWindows()) {
-				if (window.win) {
-					if (frame.processId === window.win.webContents.mainFrame.processId) {
-						return true;
-					}
+			for (const window of withSpareWindow(this.windowsMainService)) {
+				if (!window.webContents.isDestroyed() && frame.processId === window.webContents.mainFrame.processId) {
+					return true;
 				}
 			}
 
 			return false;
 		};
 
+		// The one onBeforeRequest listener of the windows' session (Electron keeps one per event):
+		// besides VS Code's checks it ties every request to the webview it came from (Volt, I.10)
 		session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
+			// The frame chain is walked only while a sandboxed extension's webview is shown.
+			if (this.webviewEgress.hasSandboxedWebviews) {
+				const egress = this.webviewEgress.verdict(details.webContentsId, { url: details.url, frames: frameUrls(details.frame), referrer: details.referrer });
+				if (!egress.allow) {
+					this.logService.warn(`[volt webview] blocked ${details.method} ${redactedRequestUrl(details.url)}${egress.origin ? ` from webview ${egress.origin}` : ''}: ${egress.reason}`);
+					return callback({ cancel: true });
+				}
+			}
+
 			const uri = URI.parse(details.url);
 			if (uri.scheme === Schemas.vscodeWebview) {
 				if (!isAllowedWebviewRequest(uri, details)) {
@@ -352,7 +487,10 @@ export class CodeApplication extends Disposable {
 		};
 
 		const defaultSession = session.defaultSession as unknown as SessionWithCodeCachePathSupport;
-		if (typeof defaultSession.setCodeCachePath === 'function' && this.environmentMainService.codeCachePath) {
+		// Volt: the main entry sets the path at `ready`, before the launch window's renderer starts (src/main.ts); setting
+		// it again here would recreate the cache under that renderer.
+		const codeCachePathApplied = (globalThis as Record<string, unknown>)[CODE_CACHE_PATH_APPLIED_KEY] === true;
+		if (!codeCachePathApplied && typeof defaultSession.setCodeCachePath === 'function' && this.environmentMainService.codeCachePath) {
 			// Make sure to partition Chrome's code cache folder
 			// in the same way as our code cache path to help
 			// invalidate caches that we know are invalid
@@ -411,12 +549,32 @@ export class CodeApplication extends Disposable {
 				this.auxiliaryWindowsMainService?.registerWindow(contents);
 			}
 
-			// Block any in-page navigation
+			// Block in-page navigation of workbench windows. Guest <webview>
+			// browsers must be allowed to navigate or every page load aborts.
 			contents.on('will-navigate', event => {
+				if (contents.getType() === 'webview') {
+					return;
+				}
+
+				// Volt: the HTTP client's OAuth sign-in window (sandboxed, no preload, its own session) moves through the provider's pages
+				if (isVoltHttpOAuthContents(contents.id)) {
+					return;
+				}
+
 				this.logService.error('webContents#will-navigate: Prevented webcontent navigation');
 
 				event.preventDefault();
 			});
+
+			// Volt: a <webview> attaches only in an in-app browser partition, without preload or Node (B-37)
+			contents.on('will-attach-webview', (event, webPreferences, params) => onWillAttachWebview(event, webPreferences, params, this.logService));
+
+			// Volt: in-app browser pages open web links in the user's browser and nothing else:
+			// no OS protocol handlers, and no about:blank window with the workbench's preload (B-37)
+			if (contents.getType() === 'webview') {
+				contents.setWindowOpenHandler(details => onGuestWindowOpen(contents, details.url, url => this.nativeHostMainService?.openExternal(undefined, url), this.logService));
+				return;
+			}
 
 			// All Windows: only allow about:blank auxiliary windows to open
 			// For all other URLs, delegate to the OS.
@@ -551,6 +709,19 @@ export class CodeApplication extends Disposable {
 			this.logService.error(error);
 		}
 
+		// Volt: Chromium's own text caret does not blink (the look of macOS's "prefer non-blinking cursor") unless the
+		// user set a blink period, which wins over registered defaults. Every code editor (the agent composer too)
+		// keeps a focused, transparent <textarea> whose native caret blinked twice a second for good: a frame each
+		// time and a display link that never stopped, with nothing visible changing. Monaco draws the caret people
+		// see and blinks it as `editor.cursorBlinking` says. Round 4, A6.
+		try {
+			if (isMacintosh) {
+				systemPreferences.registerDefaults(NATIVE_CARET_DEFAULTS);
+			}
+		} catch (error) {
+			this.logService.error(error);
+		}
+
 		// Main process server (electron IPC based)
 		const mainProcessElectronServer = new ElectronIPCServer();
 		Event.once(this.lifecycleMainService.onWillShutdown)(e => {
@@ -572,10 +743,12 @@ export class CodeApplication extends Disposable {
 		]);
 
 		// Shared process
+		mark('code/voltWillStartApp');
 		const { sharedProcessReady, sharedProcessClient } = this.setupSharedProcess(machineId, sqmId, devDeviceId);
 
 		// Services
 		const appInstantiationService = await this.initServices(machineId, sqmId, devDeviceId, sharedProcessReady);
+		mark('code/voltDidInitAppServices');
 
 		// Error telemetry
 		appInstantiationService.invokeFunction(accessor => this._register(new ErrorTelemetry(accessor.get(ILogService), accessor.get(ITelemetryService))));
@@ -589,6 +762,9 @@ export class CodeApplication extends Disposable {
 		// Init Channels
 		appInstantiationService.invokeFunction(accessor => this.initChannels(accessor, mainProcessElectronServer, sharedProcessClient));
 
+		// Volt: start the agent server now, beside the window loading, instead of when the window asks for it
+		appInstantiationService.invokeFunction(accessor => this.startAgentServerEarly(accessor));
+
 		// Setup Protocol URL Handlers
 		const initialProtocolUrls = await appInstantiationService.invokeFunction(accessor => this.setupProtocolUrlHandlers(accessor, mainProcessElectronServer));
 
@@ -597,9 +773,13 @@ export class CodeApplication extends Disposable {
 
 		// Signal phase: ready - before opening first window
 		this.lifecycleMainService.phase = LifecycleMainPhase.Ready;
+		mark('code/voltWillOpenFirstWindow');
 
 		// Open Windows
 		await appInstantiationService.invokeFunction(accessor => this.openFirstWindow(accessor, initialProtocolUrls));
+
+		// Volt: the launch window is closed if no window took it
+		disposeUnusedEarlyWindow();
 
 		// Signal phase: after window open
 		this.lifecycleMainService.phase = LifecycleMainPhase.AfterWindowOpen;
@@ -616,6 +796,9 @@ export class CodeApplication extends Disposable {
 
 				// Eventually Post Open Window Tasks
 				this.eventuallyAfterWindowOpen();
+
+				// Volt: startup's heap garbage goes back once the main process is quiet
+				startQuietHeapReducer();
 			}, 2500));
 		}, 2500));
 		eventuallyPhaseScheduler.schedule();
@@ -1019,7 +1202,6 @@ export class CodeApplication extends Disposable {
 		services.set(IEncryptionMainService, new SyncDescriptor(EncryptionMainService));
 
 		// Browser Elements
-		services.set(INativeBrowserElementsMainService, new SyncDescriptor(NativeBrowserElementsMainService, undefined, false /* proxied to other processes */));
 
 		// Keyboard Layout
 		services.set(IKeyboardLayoutMainService, new SyncDescriptor(KeyboardLayoutMainService));
@@ -1028,10 +1210,72 @@ export class CodeApplication extends Disposable {
 		services.set(INativeHostMainService, new SyncDescriptor(NativeHostMainService, undefined, false /* proxied to other processes */));
 
 		// Web Contents Extractor
-		services.set(IWebContentExtractorService, new SyncDescriptor(NativeWebContentExtractorService, undefined, false /* proxied to other processes */));
+
+		// Volt ACP stdio
+		services.set(IVoltStdioService, new SyncDescriptor(VoltStdioMainService, undefined, false /* proxied to other processes */));
+
+		// Volt host MCP (questions and in-app browser tools for launched agents)
+		services.set(IVoltHostMcpService, new SyncDescriptor(VoltHostMcpMainService, undefined, false /* proxied to other processes */));
+
+		// Volt agent server (keeps the profile's agents running outside the windows)
+		services.set(IVoltAgentServerMainService, new SyncDescriptor(VoltAgentServerMainService, undefined, true));
+
+		// Volt orchestrator as an OAuth MCP server for outside agents
+		services.set(IVoltExternalMcpService, new SyncDescriptor(VoltExternalMcpMainService, undefined, false /* proxied to other processes */));
+
+		// Volt agent change capture
+		services.set(IVoltGitService, new SyncDescriptor(VoltGitMainService, undefined, false /* proxied to other processes */));
+		services.set(IVoltPullRequestService, new SyncDescriptor(VoltPullRequestMainService, undefined, false /* proxied to other processes */));
+
+		// Volt code index (instant grep) and the language server budget
+		services.set(IVoltCodeIndexService, new SyncDescriptor(VoltCodeIndexMainService, undefined, true));
+
+		// Volt usage and limits
+		services.set(IVoltUsageService, new SyncDescriptor(VoltUsageMainService, undefined, true));
+		// Volt voice chat: the realtime provider's key and call transcripts
+		services.set(IVoltVoiceChatService, new SyncDescriptor(VoltVoiceChatMainService, undefined, true));
+		// Not delayed: automatic account switching runs from startup when it is on.
+		services.set(IVoltAccountsService, new SyncDescriptor(VoltAccountsMainService, undefined, false));
+		services.set(IVoltSkillsDirectoryService, new SyncDescriptor(VoltSkillsDirectoryMainService, undefined, false /* proxied to other processes */));
+		services.set(IVoltRelayService, new SyncDescriptor(VoltRelayMainService, undefined, true));
+		services.set(IVoltVisualPreviewService, new SyncDescriptor(VoltVisualPreviewMainService, undefined, true));
+
+		// Volt in-app folder picker
+		services.set(IVoltFsBrowseService, new SyncDescriptor(VoltFsBrowseService, undefined, false /* proxied to other processes */));
+
+		// Volt HTTP client: requests leave from here, so no page CORS check applies
+		services.set(IVoltHttpTransport, new SyncDescriptor(VoltHttpTransportMainService, undefined, true));
+		services.set(IVoltHttpStreams, new SyncDescriptor(VoltHttpStreamsService, undefined, true));
+		services.set(IVoltHttpLoad, new SyncDescriptor(VoltHttpLoadService, undefined, true));
+		services.set(IVoltHttpOAuth, new SyncDescriptor(VoltHttpOAuthMainService, undefined, true));
+
+		// Volt in-app browser (session data, color scheme emulation)
+		services.set(IVoltBrowserService, new SyncDescriptor(VoltBrowserMainService, undefined, false /* proxied to other processes */));
+		services.set(IVoltDevicesService, new SyncDescriptor(VoltDevicesMainService, undefined, false /* proxied to other processes */));
+		services.set(IVoltDesktopService, new SyncDescriptor(VoltDesktopMainService, undefined, false /* proxied to other processes */));
+		services.set(IVoltCaptureService, new SyncDescriptor(VoltCaptureMainService, undefined, false /* proxied to other processes */));
+		services.set(IVoltSpeechService, new SyncDescriptor(VoltSpeechMainService, undefined, false /* proxied to other processes */));
+		services.set(IVoltLocalVoiceService, new SyncDescriptor(VoltLocalVoiceMainService, undefined, false /* proxied to other processes */));
+
+		// Volt app badge (chats that finished in the background)
+		services.set(IVoltBadgeService, new SyncDescriptor(VoltBadgeMainService, undefined, false /* proxied to other processes */));
+
+		// Volt Lid-Closed Mode (keeps the computer awake while agents work)
+		services.set(IVoltAwakeService, new SyncDescriptor(VoltAwakeMainService, undefined, false /* proxied to other processes */));
+
+		// Volt window scopes (a New Window keeps its chats and projects until it closes)
+		services.set(IVoltWindowScopesMainService, new SyncDescriptor(VoltWindowScopesMainService, undefined, false /* proxied to other processes */));
+		services.set(IVoltWindowSnapshotMainService, new SyncDescriptor(VoltWindowSnapshotMainService, undefined, true));
+
+		// Volt diagnostics (tracing export, stall log, heap snapshots)
+		services.set(IVoltDiagnosticsService, new SyncDescriptor(VoltDiagnosticsMainService, undefined, false /* proxied to other processes */));
+
+		// Volt storage cleanup and first-run import
+		services.set(IVoltStorageService, new SyncDescriptor(VoltStorageMainService, undefined, true));
+		services.set(IVoltEditorImportService, new SyncDescriptor(VoltEditorImportService, undefined, true));
 
 		// Webview Manager
-		services.set(IWebviewManagerService, new SyncDescriptor(WebviewMainService));
+		services.set(IWebviewManagerService, new SyncDescriptor(WebviewMainService, [this.webviewEgress]));
 
 		// Menubar
 		services.set(IMenubarMainService, new SyncDescriptor(MenubarMainService));
@@ -1103,8 +1347,6 @@ export class CodeApplication extends Disposable {
 		// Proxy Auth
 		services.set(IProxyAuthService, new SyncDescriptor(ProxyAuthService));
 
-		// MCP
-		services.set(INativeMcpDiscoveryHelperService, new SyncDescriptor(NativeMcpDiscoveryHelperService));
 
 
 		// Dev Only: CSS service (for ESM)
@@ -1127,6 +1369,9 @@ export class CodeApplication extends Disposable {
 		// across apps until `requestSingleInstance` APIs are adopted.
 
 		const disposables = this._register(new DisposableStore());
+
+		// Volt diagnostics: times every main IPC channel registered below (stall attribution, git spans)
+		disposables.add(registerVoltDiagnosticsMain(accessor, mainProcessElectronServer));
 
 		const launchChannel = ProxyChannel.fromService(accessor.get(ILaunchMainService), disposables, { disableMarshalling: true });
 		this.mainProcessNodeIpcServer.registerChannel('launch', launchChannel);
@@ -1164,9 +1409,6 @@ export class CodeApplication extends Disposable {
 		mainProcessElectronServer.registerChannel('encryption', encryptionChannel);
 
 		// Browser Elements
-		const browserElementsChannel = ProxyChannel.fromService(accessor.get(INativeBrowserElementsMainService), disposables);
-		mainProcessElectronServer.registerChannel('browserElements', browserElementsChannel);
-		sharedProcessClient.then(client => client.registerChannel('browserElements', browserElementsChannel));
 
 		// Signing
 		const signChannel = ProxyChannel.fromService(accessor.get(ISignService), disposables);
@@ -1183,8 +1425,76 @@ export class CodeApplication extends Disposable {
 		sharedProcessClient.then(client => client.registerChannel('nativeHost', nativeHostChannel));
 
 		// Web Content Extractor
-		const webContentExtractorChannel = ProxyChannel.fromService(accessor.get(IWebContentExtractorService), disposables);
-		mainProcessElectronServer.registerChannel('webContentExtractor', webContentExtractorChannel);
+
+		// Volt ACP stdio
+		const voltStdioChannel = createVoltStdioChannel(accessor.get(IVoltStdioService) as VoltStdioMainService, disposables);
+		mainProcessElectronServer.registerChannel(VOLT_STDIO_CHANNEL_NAME, voltStdioChannel);
+
+		// Volt agent server
+		mainProcessElectronServer.registerChannel(VOLT_AGENT_SERVER_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltAgentServerMainService), disposables));
+
+		// Volt host MCP
+		const voltHostMcpChannel = ProxyChannel.fromService(accessor.get(IVoltHostMcpService), disposables);
+		mainProcessElectronServer.registerChannel(VOLT_HOST_MCP_CHANNEL_NAME, voltHostMcpChannel);
+		const voltExternalMcpChannel = ProxyChannel.fromService(accessor.get(IVoltExternalMcpService), disposables);
+		mainProcessElectronServer.registerChannel(VOLT_EXTERNAL_MCP_CHANNEL_NAME, voltExternalMcpChannel);
+
+		// Volt agent change capture
+		const voltGitChannel = ProxyChannel.fromService(accessor.get(IVoltGitService), disposables);
+		mainProcessElectronServer.registerChannel(VOLT_GIT_CHANNEL_NAME, voltGitChannel);
+		const voltPullRequestChannel = ProxyChannel.fromService(accessor.get(IVoltPullRequestService), disposables);
+		mainProcessElectronServer.registerChannel(VOLT_PULL_REQUEST_CHANNEL_NAME, voltPullRequestChannel);
+
+		// Volt code index (instant grep) and the language server budget
+		mainProcessElectronServer.registerChannel(VOLT_CODE_INDEX_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltCodeIndexService), disposables));
+
+		// Volt usage and limits
+		const voltUsageChannel = ProxyChannel.fromService(accessor.get(IVoltUsageService), disposables);
+		mainProcessElectronServer.registerChannel(VOLT_USAGE_CHANNEL_NAME, voltUsageChannel);
+		mainProcessElectronServer.registerChannel(VOLT_VOICE_CHAT_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltVoiceChatService), disposables));
+		const voltAccountsChannel = ProxyChannel.fromService(accessor.get(IVoltAccountsService), disposables);
+		mainProcessElectronServer.registerChannel(VOLT_ACCOUNTS_CHANNEL_NAME, voltAccountsChannel);
+		const voltSkillsDirectoryChannel = ProxyChannel.fromService(accessor.get(IVoltSkillsDirectoryService), disposables);
+		mainProcessElectronServer.registerChannel(VOLT_SKILLS_DIRECTORY_CHANNEL_NAME, voltSkillsDirectoryChannel);
+		const voltRelayChannel = ProxyChannel.fromService(accessor.get(IVoltRelayService), disposables);
+		mainProcessElectronServer.registerChannel(VOLT_RELAY_CHANNEL_NAME, voltRelayChannel);
+		const voltVisualPreviewChannel = ProxyChannel.fromService(accessor.get(IVoltVisualPreviewService), disposables);
+		mainProcessElectronServer.registerChannel(VOLT_VISUAL_PREVIEW_CHANNEL_NAME, voltVisualPreviewChannel);
+
+		// Volt in-app folder picker
+		const voltFsBrowseChannel = ProxyChannel.fromService(accessor.get(IVoltFsBrowseService), disposables);
+		mainProcessElectronServer.registerChannel(VOLT_FS_BROWSE_CHANNEL_NAME, voltFsBrowseChannel);
+
+		// Volt HTTP client (the request editor's and agents' `ide http` sends)
+		mainProcessElectronServer.registerChannel(VOLT_HTTP_TRANSPORT_CHANNEL_NAME, new RequestChannel(accessor.get(IVoltHttpTransport) as VoltHttpTransportMainService));
+		mainProcessElectronServer.registerChannel(VOLT_HTTP_STREAMS_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltHttpStreams), disposables));
+		mainProcessElectronServer.registerChannel(VOLT_HTTP_LOAD_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltHttpLoad), disposables));
+		mainProcessElectronServer.registerChannel(VOLT_HTTP_OAUTH_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltHttpOAuth), disposables));
+
+		// Volt in-app browser
+		const voltBrowserChannel = ProxyChannel.fromService(accessor.get(IVoltBrowserService), disposables);
+		mainProcessElectronServer.registerChannel(VOLT_BROWSER_CHANNEL_NAME, voltBrowserChannel);
+		mainProcessElectronServer.registerChannel(VOLT_DEVICES_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltDevicesService), disposables));
+		mainProcessElectronServer.registerChannel(VOLT_DESKTOP_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltDesktopService), disposables));
+		mainProcessElectronServer.registerChannel(VOLT_CAPTURE_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltCaptureService), disposables));
+		mainProcessElectronServer.registerChannel(VOLT_SPEECH_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltSpeechService), disposables));
+		mainProcessElectronServer.registerChannel(VOLT_LOCAL_VOICE_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltLocalVoiceService), disposables));
+
+		// Volt app badge
+		mainProcessElectronServer.registerChannel(VOLT_BADGE_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltBadgeService), disposables));
+
+		// Volt Lid-Closed Mode (created here, at startup, so it undoes what a crashed run left before any window asks)
+		mainProcessElectronServer.registerChannel(VOLT_AWAKE_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltAwakeService), disposables));
+
+		// Volt window scopes
+		mainProcessElectronServer.registerChannel(VOLT_WINDOW_SCOPES_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltWindowScopesMainService), disposables));
+
+		// Volt window snapshots: the screen a window left, painted in its next first frame
+		mainProcessElectronServer.registerChannel(VOLT_WINDOW_SNAPSHOT_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltWindowSnapshotMainService), disposables));
+
+		// Volt storage cleanup and first-run import
+		mainProcessElectronServer.registerChannel(VOLT_STORAGE_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltStorageService), disposables));
+		mainProcessElectronServer.registerChannel(VOLT_EDITOR_IMPORT_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltEditorImportService), disposables));
 
 		// Workspaces
 		const workspacesChannel = ProxyChannel.fromService(accessor.get(IWorkspacesService), disposables);
@@ -1219,9 +1529,6 @@ export class CodeApplication extends Disposable {
 		const externalTerminalChannel = ProxyChannel.fromService(accessor.get(IExternalTerminalMainService), disposables);
 		mainProcessElectronServer.registerChannel('externalTerminal', externalTerminalChannel);
 
-		// MCP
-		const mcpDiscoveryChannel = ProxyChannel.fromService(accessor.get(INativeMcpDiscoveryHelperService), disposables);
-		mainProcessElectronServer.registerChannel(NativeMcpDiscoveryHelperChannelName, mcpDiscoveryChannel);
 
 		// Logger
 		const loggerChannel = new LoggerChannel(accessor.get(ILoggerMainService),);
@@ -1359,6 +1666,19 @@ export class CodeApplication extends Disposable {
 			forceProfile,
 			forceTempProfile
 		});
+	}
+
+	/**
+	 * Every desktop window connects to the agent server before it can show its chats; a cold start
+	 * spent the window's whole load (the workbench code, its services, the restore) before asking
+	 * for it. Started here, the server boots while the window loads; the window's own request
+	 * then finds it up (or starting) and shares the start.
+	 */
+	private startAgentServerEarly(accessor: ServicesAccessor): void {
+		if (this.configurationService.getValue<boolean>(VOLT_AGENT_SERVER_ENABLED_SETTING) === false) {
+			return;
+		}
+		accessor.get(IVoltAgentServerMainService).ensureRunning().catch(err => this.logService.warn('[volt agent server] could not start the agent server at launch; the window will retry', err));
 	}
 
 	private afterWindowOpen(): void {

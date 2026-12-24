@@ -1,0 +1,6 @@
+# https://www.robotstxt.org/robotstxt.html
+User-agent: *
+Allow: /
+
+# Every public page, with its last-modified date
+Sitemap: https://getvolt.dev/sitemap.xml

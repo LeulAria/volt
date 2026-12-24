@@ -28,8 +28,6 @@ import { NativeWindow } from './window.js';
 import { ModifierKeyEmitter } from '../../base/browser/dom.js';
 import { applicationConfigurationNodeBase, securityConfigurationNodeBase } from '../common/configuration.js';
 import { MAX_ZOOM_LEVEL, MIN_ZOOM_LEVEL } from '../../platform/window/electron-browser/window.js';
-import { DefaultAccountManagementContribution } from '../services/accounts/common/defaultAccount.js';
-import { registerWorkbenchContribution2, WorkbenchPhase } from '../common/contributions.js';
 
 // Actions
 (function registerActions(): void {
@@ -161,7 +159,7 @@ import { registerWorkbenchContribution2, WorkbenchPhase } from '../common/contri
 		'properties': {
 			'window.confirmSaveUntitledWorkspace': {
 				'type': 'boolean',
-				'default': true,
+				'default': false,
 				'description': localize('confirmSaveUntitledWorkspace', "Controls whether a confirmation dialog shows asking to save or discard an opened untitled workspace in the window when switching to another workspace. Disabling the confirmation dialog will always discard the untitled workspace."),
 			},
 			'window.openWithoutArgumentsInNewWindow': {
@@ -185,7 +183,7 @@ import { registerWorkbenchContribution2, WorkbenchPhase } from '../common/contri
 					localize('window.reopenFolders.one', "Reopen the last active window unless a folder, workspace or file is opened (e.g. from the command line). If a file is opened, it will replace any of the editors that were previously opened in a window."),
 					localize('window.reopenFolders.none', "Never reopen a window. Unless a folder or workspace is opened (e.g. from the command line), an empty window will appear.")
 				],
-				'default': 'all',
+				'default': 'one',
 				'scope': ConfigurationScope.APPLICATION,
 				'description': localize('restoreWindows', "Controls how windows and editors within are being restored when opening.")
 			},
@@ -475,8 +473,4 @@ import { registerWorkbenchContribution2, WorkbenchPhase } from '../common/contri
 	}
 
 	jsonRegistry.registerSchema(argvDefinitionFileSchemaId, schema);
-})();
-
-(function registerWorkbenchContributions(): void {
-	registerWorkbenchContribution2('workbench.contributions.defaultAccountManagement', DefaultAccountManagementContribution, WorkbenchPhase.AfterRestored);
 })();

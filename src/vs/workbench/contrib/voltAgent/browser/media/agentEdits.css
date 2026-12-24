@@ -1,0 +1,581 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* Removed lines of a pending agent edit, drawn above the lines that replaced them. */
+.monaco-editor .volt-agent-edit-removed {
+	opacity: 0.85;
+}
+
+/* Hunk and file bars. Opaque on purpose: the agent window is transparent. */
+.monaco-editor .volt-agent-edit-hunk,
+.monaco-editor .volt-agent-edit-filebar {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 26px;
+	font-family: var(--volt-font);
+	font-size: 12px;
+	line-height: 18px;
+	color: var(--vscode-foreground);
+	user-select: none;
+	z-index: 10;
+}
+
+.monaco-editor .volt-agent-edit-hunk {
+	visibility: hidden;
+}
+
+.monaco-editor .volt-agent-edit-hunk.visible {
+	visibility: visible;
+}
+
+.monaco-editor .volt-agent-edit-filebar {
+	padding: 2px 4px;
+	border-radius: 7px;
+	background-color: var(--vscode-editorWidget-background);
+	border: 1px solid var(--vscode-editorWidget-border, var(--vscode-widget-border, transparent));
+	box-shadow: 0 2px 8px var(--vscode-widget-shadow);
+}
+
+.monaco-editor .volt-agent-edit-nav {
+	display: flex;
+	align-items: center;
+	height: 24px;
+	padding: 0 2px;
+	border-radius: 6px;
+	background-color: var(--vscode-editorWidget-background);
+	color: var(--vscode-descriptionForeground);
+}
+
+.monaco-editor .volt-agent-edit-hunk .volt-agent-edit-nav {
+	border: 1px solid var(--vscode-editorWidget-border, var(--vscode-widget-border, transparent));
+	box-shadow: 0 2px 8px var(--vscode-widget-shadow);
+}
+
+.monaco-editor .volt-agent-edit-filebar .volt-agent-edit-nav {
+	background-color: transparent;
+}
+
+.monaco-editor .volt-agent-edit-nav.hidden {
+	display: none;
+}
+
+/* Why the change was made: the turn, its prompt and what the agent said, on one line. Opens the chat there. */
+.monaco-editor .volt-agent-edit-why {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	max-width: 360px;
+	height: 24px;
+	padding: 0 8px;
+	border-radius: 6px;
+	border: 1px solid var(--vscode-editorWidget-border, var(--vscode-widget-border, transparent));
+	background-color: var(--vscode-editorWidget-background);
+	color: var(--vscode-descriptionForeground);
+	font: inherit;
+	white-space: nowrap;
+	overflow: hidden;
+	cursor: pointer;
+	box-shadow: 0 2px 8px var(--vscode-widget-shadow);
+}
+
+.monaco-editor .volt-agent-edit-why.hidden {
+	display: none;
+}
+
+.monaco-editor .volt-agent-edit-why:hover {
+	background-image: linear-gradient(var(--vscode-toolbar-hoverBackground), var(--vscode-toolbar-hoverBackground));
+	color: var(--vscode-foreground);
+}
+
+.monaco-editor .volt-agent-edit-why-turn {
+	flex: none;
+	color: var(--vscode-foreground);
+	font-variant-numeric: tabular-nums;
+}
+
+.monaco-editor .volt-agent-edit-why-prompt,
+.monaco-editor .volt-agent-edit-why-reason {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* The prompt gives way to what the agent said. */
+.monaco-editor .volt-agent-edit-why-prompt {
+	flex: 0 4 auto;
+}
+
+.monaco-editor .volt-agent-edit-why-reason {
+	flex: 0 1 auto;
+}
+
+.monaco-editor .volt-agent-edit-why-prompt:empty,
+.monaco-editor .volt-agent-edit-why-reason:empty {
+	display: none;
+}
+
+/* A narrow editor: the file bar drops the change counter, then the file counter, before Undo and Keep. */
+.monaco-editor .volt-agent-edit-filebar.compact > .volt-agent-edit-nav:not(.files),
+.monaco-editor .volt-agent-edit-filebar.compact > .volt-agent-edit-divider,
+.monaco-editor .volt-agent-edit-filebar.compact .volt-agent-edit-keys,
+.monaco-editor .volt-agent-edit-filebar.tight > .volt-agent-edit-nav.files {
+	display: none;
+}
+
+.monaco-editor .volt-agent-edit-count {
+	padding: 0 4px;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+
+.monaco-editor .volt-agent-edit-divider {
+	width: 1px;
+	height: 14px;
+	background-color: var(--vscode-widget-border, var(--vscode-editorWidget-border));
+}
+
+.monaco-editor .volt-agent-edit-icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	border: none;
+	border-radius: 4px;
+	background: none;
+	color: inherit;
+	cursor: pointer;
+}
+
+.monaco-editor .volt-agent-edit-icon:hover {
+	background-color: var(--vscode-toolbar-hoverBackground);
+	color: var(--vscode-foreground);
+}
+
+.monaco-editor .volt-agent-edit-button {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 24px;
+	padding: 0 8px;
+	border-radius: 6px;
+	border: 1px solid var(--vscode-editorWidget-border, var(--vscode-widget-border, transparent));
+	background-color: var(--vscode-editorWidget-background);
+	color: var(--vscode-foreground);
+	font: inherit;
+	white-space: nowrap;
+	cursor: pointer;
+	box-shadow: 0 2px 8px var(--vscode-widget-shadow);
+}
+
+.monaco-editor .volt-agent-edit-filebar .volt-agent-edit-button {
+	box-shadow: none;
+}
+
+/* The hover colour is translucent: tint over the opaque background instead of replacing it. */
+.monaco-editor .volt-agent-edit-button:not(.keep):hover {
+	background-image: linear-gradient(var(--vscode-toolbar-hoverBackground), var(--vscode-toolbar-hoverBackground));
+}
+
+.monaco-editor .volt-agent-edit-hunk .volt-agent-edit-button.keep {
+	border-color: transparent;
+	background-color: var(--vscode-voltAgentEdits-keepBackground, #3f7d4a);
+	color: #ffffff;
+}
+
+.monaco-editor .volt-agent-edit-hunk .volt-agent-edit-button.keep:hover {
+	background-color: var(--vscode-voltAgentEdits-keepHoverBackground, #4a8f56);
+}
+
+.monaco-editor .volt-agent-edit-filebar .volt-agent-edit-button.keep {
+	border-color: transparent;
+	background-color: var(--vscode-button-background);
+	color: var(--vscode-button-foreground);
+}
+
+.monaco-editor .volt-agent-edit-filebar .volt-agent-edit-button.keep:hover {
+	background-color: var(--vscode-button-hoverBackground);
+}
+
+.monaco-editor .volt-agent-edit-keys {
+	opacity: 0.7;
+}
+
+.monaco-editor .volt-agent-edit-keys:empty {
+	display: none;
+}
+
+/* Pending changes above the composer: "2 Files · Undo All · Keep All · Review". */
+.volt-agent-pending-card {
+	width: 100%;
+	max-width: 728px;
+	margin: 0 auto 6px;
+	box-sizing: border-box;
+	padding: 4px 6px 6px;
+	border-radius: 12px;
+	background: rgba(34, 34, 34, 0.8);
+	border: 1px solid rgba(255, 255, 255, 0.1);
+	color: var(--vscode-foreground);
+	font-size: 13px;
+}
+
+.monaco-workbench.vs .volt-agent-pending-card,
+.monaco-workbench.hc-light .volt-agent-pending-card {
+	background: rgba(236, 236, 236, 0.8);
+	border-color: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+}
+
+.volt-agent-pending-card.hidden {
+	display: none;
+}
+
+.volt-agent-pending-card.collapsed {
+	padding-bottom: 4px;
+}
+
+.volt-agent-pending-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 28px;
+}
+
+.volt-agent-pending-toggle {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 6px 2px 2px;
+	border: none;
+	border-radius: 6px;
+	background: none;
+	color: color-mix(in srgb, var(--vscode-foreground) 78%, transparent);
+	font: inherit;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+}
+
+.volt-agent-pending-toggle:hover {
+	color: var(--vscode-foreground);
+}
+
+/* Same button as the agent header's search: 22px square, hover fill, 16px icon. */
+.volt-agent-pending-view-toggle {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	width: 22px;
+	height: 22px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 5px;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+}
+
+.volt-agent-pending-view-toggle:hover {
+	background: var(--vscode-toolbar-hoverBackground, color-mix(in srgb, var(--vscode-foreground) 10%, transparent));
+}
+
+.volt-agent-pending-view-toggle:focus {
+	outline: none;
+}
+
+.volt-agent-pending-view-toggle:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-agent-pending-view-toggle .codicon {
+	font-size: 16px;
+}
+
+.volt-agent-pending-actions {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	margin-left: auto;
+}
+
+.volt-agent-pending-action {
+	height: 24px;
+	padding: 0 8px;
+	border: none;
+	border-radius: 6px;
+	background: none;
+	color: color-mix(in srgb, var(--vscode-foreground) 78%, transparent);
+	font: inherit;
+	font-weight: 300;
+	cursor: pointer;
+}
+
+.volt-agent-pending-action:hover:not(:disabled) {
+	background-color: var(--vscode-toolbar-hoverBackground);
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-pending-action.review {
+	background-color: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-pending-action.review:hover:not(:disabled) {
+	background-color: color-mix(in srgb, var(--vscode-foreground) 18%, transparent);
+}
+
+.volt-agent-pending-action:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.volt-agent-pending-list {
+	display: block;
+}
+
+.volt-agent-pending-list[hidden],
+.volt-agent-pending-widget[hidden] {
+	display: none;
+}
+
+.volt-agent-pending-widget .monaco-list-row {
+	border-radius: 6px;
+	cursor: pointer;
+}
+
+.volt-agent-pending-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 100%;
+	padding: 0 6px;
+	box-sizing: border-box;
+	min-width: 0;
+}
+
+.volt-agent-pending-widget.tree .volt-agent-pending-row {
+	padding-left: 0;
+}
+
+.volt-agent-pending-row > .monaco-icon-label {
+	display: flex;
+	align-items: center;
+	flex: 0 1 auto;
+	min-width: 0;
+	height: 100%;
+	line-height: 26px;
+}
+
+.volt-agent-pending-row > .monaco-icon-label::before {
+	height: 26px;
+	background-position: center;
+}
+
+.volt-agent-pending-row [hidden] {
+	display: none !important;
+}
+
+.volt-agent-pending-kind {
+	font-size: 11px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-pending-stats {
+	display: flex;
+	gap: 4px;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-agent-pending-stats .add {
+	color: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
+}
+
+.volt-agent-pending-stats .del {
+	color: var(--vscode-gitDecoration-deletedResourceForeground, #c74e39);
+}
+
+.volt-agent-pending-row-actions {
+	display: none;
+	gap: 2px;
+	margin-left: auto;
+}
+
+.monaco-list-row:hover .volt-agent-pending-row-actions,
+.monaco-list-row.focused .volt-agent-pending-row-actions {
+	display: flex;
+}
+
+.volt-agent-pending-row-action {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border: none;
+	border-radius: 4px;
+	background: none;
+	color: var(--vscode-descriptionForeground);
+	cursor: pointer;
+}
+
+.volt-agent-pending-row-action:hover {
+	background-color: var(--vscode-toolbar-hoverBackground);
+	color: var(--vscode-foreground);
+}
+
+/* An agent's plan waiting for Build, drawn as the plan itself. */
+.volt-agent-block.approval.question {
+	padding: 12px 16px 14px;
+}
+
+.volt-agent-block.approval.question.deny {
+	box-shadow: inset 0 0 0 1px var(--vscode-widget-border, color-mix(in srgb, var(--vscode-foreground) 8%, transparent));
+}
+
+/* Title, then Open at the right: the whole plan in the preview dialog. */
+.volt-agent-plan-head {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+}
+
+.volt-agent-plan-head .volt-agent-approval-title {
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-agent-plan-open {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex-shrink: 0;
+	margin: -2px -6px 0 0;
+	padding: 2px 8px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: color-mix(in srgb, var(--vscode-foreground) 62%, transparent);
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.volt-agent-plan-open:hover {
+	color: var(--vscode-foreground);
+	background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+}
+
+.volt-agent-plan-open .codicon {
+	font-size: 12px;
+}
+
+/* The whole plan in the preview dialog: a reading width, scrolling inside the dialog. */
+.volt-agent-plan-expanded {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 880px;
+	max-height: calc(100vh - 140px);
+	margin: 0 auto;
+	overflow: auto;
+	padding: 4px 32px 28px;
+}
+
+.volt-agent-plan-expanded > .volt-agent-markdown > :first-child {
+	margin-top: 0;
+}
+
+.volt-agent-plan-expanded .volt-agent-plan-questions {
+	margin-top: 16px;
+	padding-top: 10px;
+	border-top: 1px solid var(--vscode-widget-border, color-mix(in srgb, var(--vscode-foreground) 8%, transparent));
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-plan-expanded .volt-agent-plan-questions-title {
+	font-weight: 600;
+	margin-bottom: 4px;
+}
+
+.volt-agent-approval-plan {
+	max-height: 420px;
+	overflow-y: auto;
+	margin: 6px 0 12px;
+}
+
+.volt-agent-approval-plan > .volt-agent-markdown > :first-child {
+	margin-top: 0;
+}
+
+.volt-agent-approval-plan .volt-agent-plan-questions {
+	margin-top: 12px;
+	padding-top: 8px;
+	border-top: 1px solid var(--vscode-widget-border, color-mix(in srgb, var(--vscode-foreground) 8%, transparent));
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+}
+
+.volt-agent-approval-plan .volt-agent-plan-questions-title {
+	font-weight: 600;
+	margin-bottom: 4px;
+}
+
+.volt-agent-approval-plan .volt-agent-plan-questions ul {
+	margin: 0;
+	padding-left: 18px;
+}
+
+.volt-agent-approval-plan .volt-agent-plan-editor {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 160px;
+	max-height: 420px;
+	resize: vertical;
+	padding: 8px;
+	border: 1px solid var(--vscode-input-border, var(--vscode-widget-border));
+	border-radius: 4px;
+	background: var(--vscode-input-background);
+	color: var(--vscode-input-foreground);
+	font-family: var(--monaco-monospace-font);
+	font-size: 12px;
+	line-height: 1.5;
+}
+
+.volt-agent-plan-saved {
+	margin: -4px 0 10px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+}
+
+.volt-agent-plan-saved.hidden {
+	display: none;
+}
+
+.volt-agent-plan-saved-link {
+	color: var(--vscode-textLink-foreground);
+	text-decoration: none;
+}
+
+.volt-agent-plan-saved-link:hover {
+	text-decoration: underline;
+}
+
+.volt-agent-approval-btn.primary {
+	background: var(--vscode-button-background);
+	color: var(--vscode-button-foreground);
+}
+
+.volt-agent-approval-btn.primary:hover {
+	background: var(--vscode-button-hoverBackground);
+}
+
+.volt-agent-block.approval.question .volt-agent-approval-btn.deny {
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+}

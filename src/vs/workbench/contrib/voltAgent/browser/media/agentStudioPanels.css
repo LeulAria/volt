@@ -1,0 +1,1392 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * Volt Studio's side panels: the Media library and the Activity log (left), the Inspector (right).
+ * Loaded after agentStudio.css, whose inspector and side-list rules it takes over where the two
+ * meet. Same rules as there (see the volt-transparent-window skill): solid fills, no
+ * backdrop-filter, no :has(), no attribute-substring selectors. Everything sits on a 4px grid.
+ */
+.volt-studio {
+	--volt-st-mono: var(--monaco-monospace-font, "Geist Mono", ui-monospace, Menlo, monospace);
+	--volt-st-quiet: color-mix(in srgb, var(--vscode-foreground) 52%, transparent);
+	--volt-st-faint: color-mix(in srgb, var(--vscode-foreground) 34%, transparent);
+	--volt-st-field: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
+	--volt-st-field-hover: color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+}
+
+/* ===== Media library and Activity (studioSidebar.ts, studioLibrary.ts) ===== */
+
+/* The Media tab: two toolbar rows, what is missing, what is coming in, the files, and a fixed footer of facts. */
+.volt-studio .volt-st-sidebar .volt-st-lib {
+	position: relative;
+}
+
+.volt-studio .volt-st-lib-bar {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	height: 32px;
+	padding: 4px 8px 0;
+	box-sizing: border-box;
+}
+
+.volt-studio .volt-st-lib-bar.second {
+	height: 32px;
+	padding: 0 8px 4px;
+}
+
+/* The search field: filled, no border until it is pointed at, the accent only while typed in. */
+.volt-studio .volt-st-lib-search {
+	flex: 1 1 auto;
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	height: 24px;
+	box-sizing: border-box;
+	border: 1px solid transparent;
+	border-radius: 5px;
+	background: var(--volt-st-field);
+	transition: background-color 80ms ease, border-color 80ms ease;
+}
+
+.volt-studio .volt-st-lib-search:hover {
+	background: var(--volt-st-field-hover);
+	border-color: var(--volt-st-line);
+}
+
+.volt-studio .volt-st-lib-search:focus-within {
+	border-color: var(--volt-st-blue);
+	background: var(--volt-st-deep);
+}
+
+.volt-studio .volt-st-lib .volt-st-lib-search .volt-st-lib-search-icon.codicon {
+	flex: 0 0 auto;
+	margin-left: 6px;
+	font-size: 14px;
+	color: var(--volt-st-quiet);
+}
+
+.volt-studio .volt-st-lib-input {
+	flex: 1 1 auto;
+	width: 100%;
+	min-width: 0;
+	height: 22px;
+	box-sizing: border-box;
+	margin: 0;
+	padding: 0 6px;
+	border: 0;
+	outline: none;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font-family: inherit;
+	font-size: 11px;
+}
+
+.volt-studio .volt-st-lib-input::placeholder {
+	color: var(--volt-st-quiet);
+}
+
+.volt-studio .volt-st-lib-input::selection {
+	background: color-mix(in srgb, var(--volt-st-blue) 45%, transparent);
+}
+
+.volt-studio .volt-st-lib .volt-st-icon.volt-button {
+	flex: 0 0 auto;
+	color: color-mix(in srgb, var(--vscode-foreground) 70%, transparent);
+}
+
+.volt-studio .volt-st-lib .volt-st-icon.volt-button:hover {
+	color: var(--vscode-foreground);
+}
+
+.volt-studio .volt-st-lib .volt-st-icon.volt-button .codicon {
+	font-size: 14px;
+}
+
+/* Type and sort: fields like the rest, not pills. */
+.volt-studio .volt-st-lib-bar .volt-dropdown,
+.volt-studio .volt-st-side-filter .volt-dropdown.volt-dropdown {
+	height: 24px;
+	gap: 2px;
+	padding: 0 4px 0 8px;
+	border-radius: 5px;
+	font-size: 11px;
+}
+
+.volt-studio .volt-st-lib-bar .volt-dropdown {
+	flex: 1 1 0;
+	justify-content: space-between;
+}
+
+/* Thumbnails or list: two glyphs in one well. */
+.volt-studio .volt-st-lib-well {
+	flex: 0 0 auto;
+	display: flex;
+	gap: 1px;
+	height: 24px;
+	padding: 2px;
+	box-sizing: border-box;
+	border-radius: 5px;
+	background: var(--volt-st-field);
+}
+
+.volt-studio .volt-st-lib .volt-st-lib-well .volt-st-lib-view.volt-button {
+	width: 22px;
+	height: 20px;
+	border: 0;
+	border-radius: 3px;
+	color: var(--volt-st-quiet);
+}
+
+.volt-studio .volt-st-lib .volt-st-lib-well .volt-st-lib-view.volt-button.active {
+	color: var(--vscode-foreground);
+	background: color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
+}
+
+/* Files that are gone. */
+.volt-studio .volt-st-lib-missing {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 28px;
+	padding: 0 8px 0 12px;
+	box-sizing: border-box;
+	border-top: 1px solid var(--volt-st-line);
+	font-size: 11px;
+}
+
+.volt-studio .volt-st-lib .volt-st-lib-missing .volt-st-lib-missing-icon.codicon {
+	flex: 0 0 auto;
+	font-size: 14px;
+	color: var(--volt-st-amber);
+}
+
+.volt-studio .volt-st-lib-missing-text {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-studio .volt-st-lib-missing .volt-button {
+	flex: 0 0 auto;
+	height: 20px;
+	padding: 0 6px;
+	font-size: 11px;
+	color: var(--volt-st-amber);
+}
+
+/* Files on their way in: a row each. */
+.volt-studio .volt-st-lib-imports {
+	flex: 0 0 auto;
+	overflow: hidden;
+	border-top: 1px solid var(--volt-st-line);
+}
+
+/* Rows of every side list run edge to edge, square. */
+.volt-studio .volt-st-lib-imports .monaco-list-row,
+.volt-studio .volt-st-side-list .monaco-list-row {
+	border-radius: 0;
+}
+
+.volt-studio .volt-st-lib-import {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 100%;
+	padding: 0 12px;
+	box-sizing: border-box;
+	min-width: 0;
+	font-size: 11px;
+}
+
+.volt-studio .volt-st-lib-import-icon {
+	flex: 0 0 14px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	height: 14px;
+	color: var(--volt-st-quiet);
+}
+
+.volt-studio .volt-st-lib .volt-st-lib-import .volt-st-lib-import-glyph.codicon {
+	font-size: 14px;
+}
+
+/* The box turns; the glyph inside it is still. */
+.volt-studio .volt-st-lib-import.importing .volt-st-lib-import-icon {
+	color: var(--volt-st-blue);
+	animation: codicon-spin 1.5s steps(30) infinite;
+}
+
+.volt-studio .volt-st-lib-import.failed .volt-st-lib-import-icon,
+.volt-studio .volt-st-lib-import.failed .volt-st-lib-import-status {
+	color: var(--volt-st-red);
+}
+
+.volt-studio .volt-st-lib-import-name {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-studio .volt-st-lib-import-status {
+	flex: 0 1 auto;
+	max-width: 55%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--volt-st-quiet);
+}
+
+.volt-studio .volt-st-lib-none,
+.volt-studio .volt-st-activity-empty {
+	flex: 1 1 auto;
+	padding: 16px 12px;
+	font-size: 11px;
+	line-height: 16px;
+	color: var(--volt-st-quiet);
+}
+
+/* Thumbnails. */
+.volt-studio .volt-st-lib-grid {
+	flex: 1 1 auto;
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+	align-content: start;
+	gap: 4px;
+	min-height: 0;
+	padding: 4px 8px 8px;
+	box-sizing: border-box;
+	overflow-x: hidden;
+	overflow-y: auto;
+}
+
+.volt-studio .volt-st-lib-tile {
+	min-width: 0;
+	padding: 4px;
+	border-radius: 6px;
+	outline: none;
+	cursor: grab;
+}
+
+.volt-studio .volt-st-lib-tile:hover {
+	background: var(--volt-st-field);
+}
+
+.volt-studio .volt-st-lib-tile.selected {
+	background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+}
+
+.volt-studio .volt-st-lib-frame {
+	position: relative;
+	aspect-ratio: 16 / 9;
+	border-radius: 4px;
+	overflow: hidden;
+	background: #000;
+	box-shadow: 0 0 0 1px color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
+}
+
+.volt-studio .volt-st-lib-tile.selected .volt-st-lib-frame,
+.volt-studio .volt-st-lib-tile:focus-visible .volt-st-lib-frame {
+	box-shadow: 0 0 0 1px var(--volt-st-surface), 0 0 0 2px var(--volt-st-blue);
+}
+
+.volt-studio .volt-st-lib-tile.missing .volt-st-lib-frame {
+	box-shadow: 0 0 0 1px color-mix(in srgb, var(--volt-st-amber) 60%, transparent);
+}
+
+.volt-studio .volt-st-lib-thumb {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+.volt-studio .volt-st-lib-glyph {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, var(--volt-st-surface));
+	color: color-mix(in srgb, var(--vscode-foreground) 56%, transparent);
+}
+
+.volt-studio .volt-st-lib .volt-st-lib-glyph .volt-st-lib-glyph-icon.codicon {
+	font-size: 16px;
+}
+
+.volt-studio .volt-st-lib-length {
+	position: absolute;
+	right: 2px;
+	bottom: 2px;
+	padding: 0 3px;
+	border-radius: 2px;
+	background: rgba(0, 0, 0, 0.72);
+	color: #fff;
+	font-family: var(--volt-st-mono);
+	font-size: 9px;
+	font-variant-numeric: tabular-nums;
+	line-height: 13px;
+}
+
+.volt-studio .volt-st-lib-warn {
+	position: absolute;
+	top: 2px;
+	left: 2px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	border-radius: 3px;
+	background: rgba(0, 0, 0, 0.72);
+	color: var(--volt-st-amber);
+}
+
+.volt-studio .volt-st-lib .volt-st-lib-warn .volt-st-lib-warn-icon.codicon {
+	font-size: 12px;
+}
+
+.volt-studio .volt-st-lib-caption {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	height: 16px;
+	margin-top: 4px;
+	font-size: 11px;
+	line-height: 16px;
+}
+
+/* On the timeline somewhere. */
+.volt-studio .volt-st-lib-used {
+	flex: 0 0 auto;
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	background: var(--volt-st-blue);
+}
+
+.volt-studio .volt-st-lib-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-studio .volt-st-lib-tile.unused .volt-st-lib-name {
+	color: color-mix(in srgb, var(--vscode-foreground) 72%, transparent);
+}
+
+/* The same files as rows: glyph, name over facts, then length over use. */
+.volt-studio .volt-st-sidebar .volt-st-lib-list .volt-st-lib-row {
+	gap: 8px;
+	padding: 0 12px;
+}
+
+.volt-studio .volt-st-lib-row-icon {
+	flex: 0 0 16px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 16px;
+	color: color-mix(in srgb, var(--vscode-foreground) 62%, transparent);
+}
+
+.volt-studio .volt-st-lib .volt-st-lib-row .volt-st-lib-row-glyph.codicon {
+	font-size: 14px;
+}
+
+.volt-studio .volt-st-sidebar .volt-st-lib-row .volt-st-asset-detail.num {
+	font-family: var(--volt-st-mono);
+	font-size: 10px;
+}
+
+.volt-studio .volt-st-lib-row.missing .volt-st-lib-row-icon,
+.volt-studio .volt-st-sidebar .volt-st-lib-row.missing .volt-st-asset-detail {
+	color: var(--volt-st-amber);
+}
+
+.volt-studio .volt-st-lib-row-side {
+	flex: 0 0 auto;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	line-height: 16px;
+}
+
+.volt-studio .volt-st-lib-row-length {
+	min-height: 16px;
+	font-family: var(--volt-st-mono);
+	font-size: 10px;
+	font-variant-numeric: tabular-nums;
+	color: color-mix(in srgb, var(--vscode-foreground) 72%, transparent);
+}
+
+.volt-studio .volt-st-lib-row-use {
+	font-size: 10px;
+	color: var(--volt-st-faint);
+}
+
+/* What is known of the file pointed at or picked. A fixed height: pointing at files never moves them. */
+.volt-studio .volt-st-lib-foot {
+	flex: 0 0 auto;
+	height: 100px;
+	padding: 4px 8px 8px 12px;
+	box-sizing: border-box;
+	overflow: hidden;
+	border-top: 1px solid var(--volt-st-line);
+}
+
+.volt-studio .volt-st-lib-foot-head {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	height: 24px;
+}
+
+.volt-studio .volt-st-lib-foot-name {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.volt-studio .volt-st-lib .volt-st-lib-foot-head .volt-st-icon.volt-button {
+	width: 20px;
+	height: 20px;
+}
+
+.volt-studio .volt-st-lib .volt-st-lib-foot-head .volt-st-icon.volt-button.warn {
+	color: var(--volt-st-amber);
+}
+
+.volt-studio .volt-st-lib-foot-line {
+	height: 16px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11px;
+	line-height: 16px;
+	color: var(--volt-st-quiet);
+}
+
+.volt-studio .volt-st-lib-fact {
+	margin-right: 8px;
+}
+
+.volt-studio .volt-st-lib-fact.num {
+	font-family: var(--volt-st-mono);
+	font-size: 10px;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-studio .volt-st-lib-fact.warn {
+	color: var(--volt-st-amber);
+}
+
+/* Files held over the pane from outside. A solid fill: nothing behind it shows through. */
+.volt-studio .volt-st-lib-drop {
+	position: absolute;
+	inset: 4px;
+	z-index: 5;
+	display: none;
+	align-items: center;
+	justify-content: center;
+	border: 1px dashed var(--volt-st-blue);
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--volt-st-blue) 10%, var(--volt-st-surface));
+	font-weight: 500;
+	pointer-events: none;
+}
+
+.volt-studio .volt-st-lib.dropping .volt-st-lib-drop {
+	display: flex;
+}
+
+/* Activity: times in the mono font; the picked entry written out as a record under the list. */
+.volt-studio .volt-st-sidebar .volt-st-entry-time {
+	font-family: var(--volt-st-mono);
+}
+
+.volt-studio .volt-st-sidebar .volt-st-audit {
+	max-height: 50%;
+	padding: 8px 12px 12px;
+	font-size: 11px;
+	line-height: 16px;
+}
+
+.volt-studio .volt-st-audit .volt-st-entry-buttons {
+	gap: 4px;
+	margin-bottom: 8px;
+}
+
+.volt-studio .volt-st-audit .volt-st-entry-buttons .volt-button {
+	height: 24px;
+	font-size: 11px;
+}
+
+.volt-studio .volt-st-audit .volt-st-entry-line.note {
+	margin-bottom: 8px;
+}
+
+.volt-studio .volt-st-audit-facts {
+	display: grid;
+	grid-template-columns: 64px minmax(0, 1fr);
+	column-gap: 8px;
+}
+
+.volt-studio .volt-st-audit-key {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--volt-st-quiet);
+}
+
+.volt-studio .volt-st-audit-value {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.volt-studio .volt-st-audit-value.num {
+	font-family: var(--volt-st-mono);
+	font-size: 10px;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-studio .volt-st-audit-value.status {
+	text-transform: capitalize;
+}
+
+.volt-studio .volt-st-audit-value.status.proposed {
+	color: var(--volt-st-amber);
+}
+
+.volt-studio .volt-st-audit-value.status.undone,
+.volt-studio .volt-st-audit-value.status.rejected {
+	color: var(--volt-st-quiet);
+}
+
+/* A section of the record: its hairline runs the pane's full width. */
+.volt-studio .volt-st-audit-head {
+	margin: 8px -12px 0;
+	padding: 8px 12px 0;
+	border-top: 1px solid var(--volt-st-line);
+	font-weight: 600;
+}
+
+.volt-studio .volt-st-audit-op {
+	padding-top: 4px;
+}
+
+.volt-studio .volt-st-audit-op-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.volt-studio .volt-st-audit-op-title {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 500;
+}
+
+.volt-studio .volt-st-audit-op-type {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: var(--volt-st-mono);
+	font-size: 10px;
+	color: var(--volt-st-faint);
+}
+
+.volt-studio .volt-st-audit-before {
+	color: var(--volt-st-quiet);
+}
+
+.volt-studio .volt-st-audit-arrow {
+	color: var(--volt-st-faint);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-studio .volt-st-lib-search {
+		transition: none;
+	}
+
+	.volt-studio .volt-st-lib-import.importing .volt-st-lib-import-icon {
+		animation: none;
+	}
+}
+
+/* ===== end of Media library and Activity ===== */
+
+/* ===== Inspector (studioInspector*.ts, studioColorWheels.ts, studioEffectStack.ts) ===== */
+
+/*
+ * A property panel in the manner of a grading or design tool: a header for what is selected, then
+ * sections that fold, each a column of 28px rows on a 64px label column. Rows start 12px in, in
+ * line with the section titles. Numbers are in the mono font; everything else in the UI font.
+ */
+.volt-studio .volt-st-inspector {
+	padding-bottom: 24px;
+	font-size: 11px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-mono {
+	font-family: var(--volt-st-mono);
+	font-variant-numeric: tabular-nums;
+}
+
+/* Small drawn glyphs sit like codicons. */
+.volt-studio .volt-st-inspector .volt-st-glyph {
+	display: block;
+	flex: 0 0 auto;
+}
+
+/* What is selected: kind, name, facts. Stays in view while the sections scroll under it. */
+.volt-studio .volt-st-inspector .volt-st-insp-top {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 48px;
+	padding: 0 8px 0 12px;
+	box-sizing: border-box;
+	border-bottom: 1px solid var(--volt-st-line);
+	background: var(--volt-st-surface);
+}
+
+.volt-studio .volt-st-inspector .volt-st-insp-top .volt-st-insp-kind.codicon {
+	flex: 0 0 24px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 24px;
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+	color: color-mix(in srgb, var(--vscode-foreground) 72%, transparent);
+	font-size: 14px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-insp-id {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.volt-studio .volt-st-inspector .volt-st-insp-name {
+	display: block;
+	width: 100%;
+	height: 20px;
+	box-sizing: border-box;
+	margin: 0 0 0 -5px;
+	padding: 0 4px;
+	border: 1px solid transparent;
+	border-radius: 4px;
+	outline: none;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font-family: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 18px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-studio .volt-st-inspector input.volt-st-insp-name:hover {
+	background: var(--volt-st-field);
+}
+
+.volt-studio .volt-st-inspector input.volt-st-insp-name:focus {
+	border-color: var(--volt-st-blue);
+	background: var(--volt-st-deep);
+}
+
+.volt-studio .volt-st-inspector .volt-st-insp-meta {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	line-height: 16px;
+	color: var(--volt-st-quiet);
+}
+
+.volt-studio .volt-st-inspector .volt-st-insp-top-actions {
+	flex: 0 0 auto;
+	display: flex;
+}
+
+/* Small icon buttons: section actions, keyframe arrows, effect row actions. */
+.volt-studio .volt-st-inspector .volt-st-mini.volt-button {
+	flex: 0 0 auto;
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	border-radius: 4px;
+	color: var(--volt-st-quiet);
+}
+
+.volt-studio .volt-st-inspector .volt-st-mini.volt-button:hover,
+.volt-studio .volt-st-inspector .volt-st-mini.volt-button.active {
+	color: var(--vscode-foreground);
+}
+
+.volt-studio .volt-st-inspector .volt-st-mini.volt-button.disabled {
+	opacity: 0.3;
+	pointer-events: none;
+}
+
+.volt-studio .volt-st-inspector .volt-st-mini.volt-button .codicon {
+	font-size: 14px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-insp-top-actions .volt-st-mini.volt-button {
+	width: 24px;
+	height: 24px;
+}
+
+/* A section: a 32px header that folds its rows away, a hairline under it. */
+.volt-studio .volt-st-inspector .volt-st-sec {
+	border-bottom: 1px solid var(--volt-st-line);
+}
+
+.volt-studio .volt-st-inspector .volt-st-sec-head {
+	display: flex;
+	align-items: center;
+	height: 32px;
+	padding: 0 8px 0 0;
+	box-sizing: border-box;
+	outline: none;
+	cursor: pointer;
+	user-select: none;
+}
+
+.volt-studio .volt-st-inspector .volt-st-sec-head:focus-visible {
+	box-shadow: inset 0 0 0 1px var(--volt-st-blue);
+}
+
+/* The fold mark sits in the 12px gutter, so titles line up with the rows' labels. */
+.volt-studio .volt-st-inspector .volt-st-sec-head .volt-st-sec-twistie.codicon {
+	flex: 0 0 12px;
+	width: 12px;
+	font-size: 12px;
+	color: var(--volt-st-faint);
+	opacity: 0;
+	transition: transform 100ms ease, opacity 100ms ease;
+}
+
+.volt-studio .volt-st-inspector .volt-st-sec-head:hover .volt-st-sec-twistie.codicon,
+.volt-studio .volt-st-inspector .volt-st-sec-head:focus-visible .volt-st-sec-twistie.codicon,
+.volt-studio .volt-st-inspector .volt-st-sec.collapsed .volt-st-sec-twistie.codicon {
+	opacity: 1;
+}
+
+.volt-studio .volt-st-inspector .volt-st-sec.collapsed .volt-st-sec-twistie.codicon {
+	transform: rotate(-90deg);
+}
+
+.volt-studio .volt-st-inspector .volt-st-sec-title {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.01em;
+}
+
+.volt-studio .volt-st-inspector .volt-st-sec.collapsed .volt-st-sec-title {
+	color: color-mix(in srgb, var(--vscode-foreground) 72%, transparent);
+}
+
+/* Something in the section is off its default: a dot after its title. */
+.volt-studio .volt-st-inspector .volt-st-sec.changed .volt-st-sec-title::after {
+	content: '';
+	display: inline-block;
+	width: 4px;
+	height: 4px;
+	margin-left: 6px;
+	border-radius: 50%;
+	background: var(--volt-st-blue);
+	vertical-align: middle;
+}
+
+.volt-studio .volt-st-inspector .volt-st-sec.bypassed .volt-st-sec-title::after {
+	background: var(--volt-st-faint);
+}
+
+.volt-studio .volt-st-inspector .volt-st-sec.bypassed .volt-st-sec-body {
+	opacity: 0.55;
+}
+
+.volt-studio .volt-st-inspector .volt-st-sec-actions {
+	flex: 0 0 auto;
+	display: flex;
+	gap: 2px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-sec-body {
+	padding-bottom: 8px;
+}
+
+/* A quiet label over a group of rows inside a section. */
+.volt-studio .volt-st-inspector .volt-st-insp-sub {
+	height: 24px;
+	padding: 8px 12px 0;
+	box-sizing: border-box;
+	font-size: 11px;
+	line-height: 16px;
+	color: var(--volt-st-faint);
+}
+
+/* Rows. */
+.volt-studio .volt-st-inspector .volt-st-insp-row {
+	gap: 6px;
+	min-height: 28px;
+	padding: 0 12px;
+	box-sizing: border-box;
+}
+
+.volt-studio .volt-st-inspector .volt-st-insp-label {
+	flex: 0 0 76px;
+	font-size: 11px;
+	color: var(--volt-st-quiet);
+}
+
+.volt-studio .volt-st-inspector .volt-st-insp-value {
+	gap: 6px;
+}
+
+/* The row under an animated property (its key and easing), or under a transition (its easing). */
+.volt-studio .volt-st-inspector .volt-st-insp-row.sub {
+	min-height: 28px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-insp-row.sub .volt-st-insp-label {
+	font-size: 10px;
+	text-align: right;
+	padding-right: 2px;
+	box-sizing: border-box;
+	color: var(--volt-st-amber);
+}
+
+.volt-studio .volt-st-inspector .volt-st-insp-row.block {
+	display: block;
+	padding: 2px 12px 4px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-insp-row.buttons {
+	min-height: 40px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-insp-row.buttons .volt-st-insp-label {
+	display: none;
+}
+
+.volt-studio .volt-st-inspector .volt-st-insp-note {
+	padding: 4px 12px;
+	font-size: 11px;
+	line-height: 16px;
+	color: var(--volt-st-quiet);
+}
+
+.volt-studio .volt-st-inspector .volt-st-insp-note.hint {
+	padding: 12px;
+	color: var(--volt-st-faint);
+}
+
+.volt-studio .volt-st-inspector .volt-st-insp-inline {
+	font-size: 10px;
+	color: var(--volt-st-quiet);
+}
+
+/* Fields: numbers in mono, the unit inside, a tag that scrubs. */
+.volt-studio .volt-st-inspector .volt-st-field {
+	border-radius: 4px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-field.narrow {
+	flex: 0 0 68px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-field .volt-st-input {
+	padding: 0 4px 0 6px;
+	font-family: var(--volt-st-mono);
+	font-size: 11px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-field.wide .volt-st-input {
+	font-family: inherit;
+}
+
+.volt-studio .volt-st-inspector .volt-st-field.wide .volt-st-input.volt-st-mono {
+	font-family: var(--volt-st-mono);
+}
+
+.volt-studio .volt-st-inspector .volt-st-field.tall .volt-st-textarea {
+	padding: 5px 6px;
+	font-size: 12px;
+	line-height: 16px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-field.mixed .volt-st-input {
+	color: var(--volt-st-quiet);
+}
+
+.volt-studio .volt-st-inspector .volt-st-field-tag {
+	width: auto;
+	min-width: 20px;
+	padding: 0 2px 0 6px;
+	box-sizing: border-box;
+	text-align: left;
+	font-size: 10px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-field-tag + .volt-st-input {
+	padding-left: 2px;
+	text-align: right;
+}
+
+.volt-studio .volt-st-inspector .volt-st-field-unit {
+	padding: 0 5px 0 0;
+	font-size: 10px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-field-tag + .volt-st-input + .volt-st-field-unit {
+	padding-left: 1px;
+}
+
+/* Sliders: the rail and tick as before, a slightly smaller thumb. */
+.volt-studio .volt-st-inspector .volt-st-slider {
+	padding: 0 5px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-slider-thumb {
+	top: -4px;
+	width: 10px;
+	height: 10px;
+	margin-left: -5px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-slider.mixed .volt-st-slider-thumb,
+.volt-studio .volt-st-inspector .volt-st-slider.mixed .volt-st-slider-fill {
+	display: none;
+}
+
+/* The keyframe cluster at a row's end: previous, the diamond, next. Its room is kept on rows without one, so sliders line up. */
+.volt-studio .volt-st-inspector .volt-st-key {
+	flex: 0 0 44px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	margin-left: -2px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-key .volt-st-mini.volt-button {
+	width: 12px;
+	visibility: hidden;
+}
+
+.volt-studio .volt-st-inspector .volt-st-key .volt-st-mini.volt-button .codicon {
+	font-size: 12px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-key.animated .volt-st-mini.volt-button,
+.volt-studio .volt-st-inspector .volt-st-key .volt-st-mini.volt-button.volt-st-key-diamond {
+	visibility: visible;
+}
+
+.volt-studio .volt-st-inspector .volt-st-key .volt-st-mini.volt-button.volt-st-key-diamond {
+	width: 20px;
+	color: var(--volt-st-faint);
+}
+
+.volt-studio .volt-st-inspector .volt-st-key .volt-st-key-diamond:hover {
+	color: var(--vscode-foreground);
+}
+
+.volt-studio .volt-st-inspector .volt-st-key.animated .volt-st-mini.volt-button.volt-st-key-diamond {
+	color: var(--volt-st-amber);
+}
+
+/* Hollow between keys, solid on one. */
+.volt-studio .volt-st-inspector .volt-st-key-diamond .volt-st-glyph + .volt-st-glyph,
+.volt-studio .volt-st-inspector .volt-st-key.on .volt-st-key-diamond .volt-st-glyph {
+	display: none;
+}
+
+.volt-studio .volt-st-inspector .volt-st-key.on .volt-st-key-diamond .volt-st-glyph + .volt-st-glyph {
+	display: block;
+}
+
+/* Icon toggles in one well. */
+.volt-studio .volt-st-inspector .volt-st-seg {
+	border-radius: 4px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-seg.fit {
+	flex: 0 0 auto;
+}
+
+.volt-studio .volt-st-inspector .volt-st-seg .volt-st-toggle.volt-button {
+	width: auto;
+	min-width: 28px;
+	padding: 0 4px;
+	font-size: 11px;
+	color: var(--volt-st-quiet);
+}
+
+.volt-studio .volt-st-inspector .volt-st-seg .volt-st-toggle.volt-button:hover,
+.volt-studio .volt-st-inspector .volt-st-seg .volt-st-toggle.volt-button.active {
+	color: var(--vscode-foreground);
+}
+
+/* On or off. */
+.volt-studio .volt-st-inspector .volt-st-switch {
+	position: relative;
+	flex: 0 0 26px;
+	width: 26px;
+	height: 14px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 7px;
+	outline: none;
+	background: color-mix(in srgb, var(--vscode-foreground) 18%, transparent);
+	cursor: pointer;
+	transition: background-color 100ms ease;
+}
+
+.volt-studio .volt-st-inspector .volt-st-switch:focus-visible {
+	box-shadow: 0 0 0 1px var(--volt-st-surface), 0 0 0 2px var(--volt-st-blue);
+}
+
+.volt-studio .volt-st-inspector .volt-st-switch-knob {
+	position: absolute;
+	top: 2px;
+	left: 2px;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--vscode-foreground) 70%, var(--volt-st-surface));
+	transition: transform 100ms ease, background-color 100ms ease;
+}
+
+.volt-studio .volt-st-inspector .volt-st-switch.on {
+	background: color-mix(in srgb, var(--vscode-foreground) 82%, transparent);
+}
+
+.volt-studio .volt-st-inspector .volt-st-switch.on .volt-st-switch-knob {
+	transform: translateX(12px);
+	background: var(--volt-st-surface);
+}
+
+/* A choice, drawn as a field. */
+.volt-studio .volt-st-inspector .volt-st-drop.volt-dropdown {
+	flex: 1 1 0;
+	justify-content: space-between;
+	gap: 2px;
+	height: 24px;
+	min-width: 0;
+	padding: 0 4px 0 8px;
+	border: 1px solid transparent;
+	border-radius: 4px;
+	background: var(--volt-st-field);
+	color: var(--vscode-foreground);
+	font-size: 11px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-drop.volt-dropdown:hover {
+	background: var(--volt-st-field-hover);
+	border-color: var(--volt-st-line);
+}
+
+.volt-studio .volt-st-inspector .volt-st-drop.volt-dropdown.open {
+	border-color: var(--volt-st-blue);
+	background: var(--volt-st-deep);
+}
+
+/* A file picked for the clip (a LUT): its name, cut at the end. */
+.volt-studio .volt-st-inspector .volt-st-insp-value > .volt-st-file.volt-button {
+	flex: 1 1 0;
+	display: block;
+	min-width: 0;
+	height: 24px;
+	padding: 0 8px;
+	border-radius: 4px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	text-align: left;
+	font-size: 11px;
+	line-height: 22px;
+}
+
+/* Colour wheels: lift, gamma, gain, side by side. */
+.volt-studio .volt-st-inspector .volt-st-wheels {
+	display: flex;
+	justify-content: space-between;
+	padding: 4px 12px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-wheel {
+	flex: 0 0 72px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-wheel-canvas {
+	display: block;
+	width: 72px;
+	height: 72px;
+	border-radius: 50%;
+	outline: none;
+	color: var(--vscode-foreground);
+	cursor: grab;
+	touch-action: none;
+}
+
+.volt-studio .volt-st-inspector .volt-st-wheel.held .volt-st-wheel-canvas {
+	cursor: grabbing;
+}
+
+.volt-studio .volt-st-inspector .volt-st-wheel-canvas:focus-visible {
+	box-shadow: 0 0 0 1px var(--volt-st-surface), 0 0 0 2px var(--volt-st-blue);
+}
+
+.volt-studio .volt-st-inspector .volt-st-wheel-master {
+	position: relative;
+	width: 64px;
+	height: 12px;
+	outline: none;
+	cursor: ew-resize;
+	touch-action: none;
+}
+
+.volt-studio .volt-st-inspector .volt-st-wheel-master .volt-st-slider-rail {
+	top: 5px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-wheel-master .volt-st-slider-tick {
+	top: -2px;
+	height: 6px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-wheel-master .volt-st-slider-thumb {
+	top: -3px;
+	width: 8px;
+	height: 8px;
+	margin-left: -4px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-wheel-master:focus-visible .volt-st-slider-thumb,
+.volt-studio .volt-st-inspector .volt-st-wheel.held .volt-st-wheel-master .volt-st-slider-fill {
+	background: var(--volt-st-blue);
+}
+
+.volt-studio .volt-st-inspector .volt-st-wheel-foot {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 4px;
+	width: 72px;
+	line-height: 16px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-wheel-name {
+	font-size: 11px;
+	color: var(--volt-st-quiet);
+}
+
+.volt-studio .volt-st-inspector .volt-st-wheel.changed .volt-st-wheel-name {
+	color: var(--vscode-foreground);
+}
+
+.volt-studio .volt-st-inspector .volt-st-wheel-read {
+	font-family: var(--volt-st-mono);
+	font-size: 10px;
+	font-variant-numeric: tabular-nums;
+	color: var(--volt-st-faint);
+}
+
+/* The effect stack: a list, edge to edge, square rows; an open row holds its controls. */
+.volt-studio .volt-st-inspector .volt-st-fx-list {
+	position: relative;
+}
+
+.volt-studio .volt-st-inspector .volt-st-fx-host {
+	height: 100%;
+}
+
+.volt-studio .volt-st-inspector .volt-st-fx-host .monaco-list-row {
+	border-radius: 0;
+}
+
+.volt-studio .volt-st-inspector .volt-st-fx {
+	height: 100%;
+	min-width: 0;
+	line-height: normal;
+}
+
+.volt-studio .volt-st-inspector .volt-st-fx-head {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	height: 28px;
+	padding: 0 8px 0 0;
+	box-sizing: border-box;
+	cursor: pointer;
+}
+
+.volt-studio .volt-st-inspector .volt-st-fx-head .volt-st-fx-grip.codicon {
+	flex: 0 0 12px;
+	width: 12px;
+	font-size: 12px;
+	color: var(--volt-st-faint);
+	opacity: 0;
+	cursor: grab;
+	touch-action: none;
+}
+
+.volt-studio .volt-st-inspector .volt-st-fx:hover .volt-st-fx-grip.codicon,
+.volt-studio .volt-st-inspector .volt-st-fx-list.reordering .volt-st-fx-grip.codicon {
+	opacity: 1;
+}
+
+.volt-studio .volt-st-inspector .volt-st-fx-eye {
+	flex: 0 0 auto;
+	display: flex;
+}
+
+.volt-studio .volt-st-inspector .volt-st-fx-head .volt-st-fx-twistie.codicon {
+	flex: 0 0 14px;
+	font-size: 12px;
+	color: var(--volt-st-quiet);
+	transition: transform 100ms ease;
+}
+
+.volt-studio .volt-st-inspector .volt-st-fx.open .volt-st-fx-twistie.codicon {
+	transform: rotate(90deg);
+}
+
+.volt-studio .volt-st-inspector .volt-st-fx.leaf .volt-st-fx-twistie.codicon {
+	visibility: hidden;
+}
+
+.volt-studio .volt-st-inspector .volt-st-fx-name {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11px;
+	font-weight: 500;
+}
+
+.volt-studio .volt-st-inspector .volt-st-fx.off .volt-st-fx-name {
+	color: var(--volt-st-quiet);
+}
+
+.volt-studio .volt-st-inspector .volt-st-fx-detail {
+	flex: 0 1 auto;
+	max-width: 40%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: var(--volt-st-mono);
+	font-size: 10px;
+	color: var(--volt-st-quiet);
+}
+
+.volt-studio .volt-st-inspector .volt-st-fx-actions {
+	flex: 0 0 auto;
+	display: flex;
+	gap: 2px;
+	opacity: 0;
+}
+
+.volt-studio .volt-st-inspector .volt-st-fx:hover .volt-st-fx-actions,
+.volt-studio .volt-st-inspector .volt-st-fx.open .volt-st-fx-actions,
+.volt-studio .volt-st-inspector .volt-st-fx-head:focus-within .volt-st-fx-actions {
+	opacity: 1;
+}
+
+.volt-studio .volt-st-inspector .volt-st-fx-body {
+	display: none;
+	padding-bottom: 8px;
+}
+
+.volt-studio .volt-st-inspector .volt-st-fx.open .volt-st-fx-body {
+	display: block;
+}
+
+.volt-studio .volt-st-inspector .volt-st-fx.off .volt-st-fx-body {
+	opacity: 0.5;
+}
+
+/* The row heights the list was told (studioEffectStack.ts: PARAM_ROW). */
+.volt-studio .volt-st-inspector .volt-st-fx-body .volt-st-insp-row {
+	height: 28px;
+	min-height: 28px;
+}
+
+/* An equalizer's response, a compressor's curve. The canvas draws in the text colour. */
+.volt-studio .volt-st-inspector .volt-st-graph {
+	display: block;
+	width: calc(100% - 24px);
+	margin: 0 12px 4px;
+	border-radius: 4px;
+	background: var(--volt-st-deep);
+	color: var(--vscode-foreground);
+	touch-action: none;
+}
+
+.volt-studio .volt-st-inspector .volt-st-graph.eq.over {
+	cursor: grab;
+}
+
+/* Where a dragged effect would land. */
+.volt-studio .volt-st-inspector .volt-st-fx-line {
+	position: absolute;
+	top: 0;
+	right: 0;
+	left: 0;
+	height: 2px;
+	background: var(--volt-st-blue);
+	pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-studio .volt-st-inspector .volt-st-sec-head .volt-st-sec-twistie.codicon,
+	.volt-studio .volt-st-inspector .volt-st-fx-head .volt-st-fx-twistie.codicon,
+	.volt-studio .volt-st-inspector .volt-st-switch,
+	.volt-studio .volt-st-inspector .volt-st-switch-knob {
+		transition: none;
+	}
+}
+
+/* ===== end of Inspector ===== */

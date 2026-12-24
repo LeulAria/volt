@@ -1,0 +1,1507 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* Subagents: avatar, row, group card. Shared by the composer card, the transcript and the dock. */
+
+.volt-subagent-avatar {
+	--volt-subagent-avatar: 28px;
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	width: var(--volt-subagent-avatar);
+	height: var(--volt-subagent-avatar);
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--vscode-foreground) 7%, var(--volt-agent-window-bg-base, #161616));
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	box-sizing: border-box;
+	color: color-mix(in srgb, var(--vscode-foreground) 80%, transparent);
+}
+
+.volt-subagent-avatar > .codicon {
+	font-size: calc(var(--volt-subagent-avatar) * 0.5);
+}
+
+.volt-subagent-dot {
+	position: absolute;
+	right: -2px;
+	bottom: -2px;
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+	border: 2px solid var(--volt-agent-window-bg-base, #161616);
+	background: color-mix(in srgb, var(--vscode-foreground) 35%, transparent);
+	box-sizing: content-box;
+}
+
+.volt-subagent-avatar.state-running .volt-subagent-dot { background: #4c8dff; }
+.volt-subagent-avatar.state-waiting .volt-subagent-dot { background: #e5a33a; }
+.volt-subagent-avatar.state-queued .volt-subagent-dot { background: transparent; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--vscode-foreground) 45%, transparent); }
+.volt-subagent-avatar.state-completed .volt-subagent-dot { background: #3fb950; }
+.volt-subagent-avatar.state-failed .volt-subagent-dot { background: #e5534b; }
+.volt-subagent-avatar.state-cancelled .volt-subagent-dot,
+.volt-subagent-avatar.state-interrupted .volt-subagent-dot { background: color-mix(in srgb, var(--vscode-foreground) 40%, transparent); }
+
+/* A row */
+
+.volt-subagent-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	min-width: 0;
+	padding: 8px 12px;
+	border: 0;
+	border-radius: 10px;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font: inherit;
+	text-align: left;
+	box-sizing: border-box;
+}
+
+button.volt-subagent-row {
+	cursor: pointer;
+}
+
+button.volt-subagent-row:hover,
+button.volt-subagent-row:focus-visible {
+	background: color-mix(in srgb, var(--vscode-foreground) 5%, transparent);
+	outline: none;
+}
+
+.volt-subagent-row.compact {
+	gap: 8px;
+	padding: 4px 8px;
+}
+
+.volt-subagent-text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-subagent-head {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	min-width: 0;
+}
+
+.volt-subagent-title {
+	font-size: 13px;
+	line-height: 18px;
+	color: color-mix(in srgb, var(--vscode-foreground) 94%, transparent);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	min-width: 0;
+}
+
+.volt-subagent-kind,
+.volt-subagent-state {
+	font-size: 12px;
+	color: color-mix(in srgb, var(--vscode-foreground) 48%, transparent);
+	white-space: nowrap;
+	flex-shrink: 0;
+}
+
+.volt-subagent-row.state-waiting .volt-subagent-state { color: #e5a33a; }
+.volt-subagent-row.state-failed .volt-subagent-state { color: #e5534b; }
+
+.volt-subagent-detail {
+	font-size: 12px;
+	line-height: 16px;
+	color: color-mix(in srgb, var(--vscode-foreground) 52%, transparent);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-subagent-row.state-failed .volt-subagent-detail { color: color-mix(in srgb, #e5534b 80%, var(--vscode-foreground)); }
+
+.volt-subagent-detail.shimmer {
+	background: linear-gradient(90deg, color-mix(in srgb, var(--vscode-foreground) 45%, transparent) 0%, color-mix(in srgb, var(--vscode-foreground) 85%, transparent) 50%, color-mix(in srgb, var(--vscode-foreground) 45%, transparent) 100%);
+	background-size: 200% 100%;
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+	animation: volt-subagent-shimmer 2.2s linear infinite;
+}
+
+@keyframes volt-subagent-shimmer {
+	from { background-position: 100% 0; }
+	to { background-position: -100% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-subagent-detail.shimmer { animation: none; color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent); background: none; }
+}
+
+.volt-subagent-tail {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	flex-shrink: 0;
+	margin-left: auto;
+}
+
+.volt-subagent-clock {
+	font-family: var(--monaco-monospace-font, ui-monospace, monospace);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	color: color-mix(in srgb, var(--vscode-foreground) 45%, transparent);
+}
+
+.volt-subagent-chevron,
+.volt-subagent-group-chevron {
+	display: inline-flex;
+	color: color-mix(in srgb, var(--vscode-foreground) 40%, transparent);
+}
+
+button.volt-subagent-row:hover .volt-subagent-chevron { color: var(--vscode-foreground); }
+
+.volt-subagent-stop {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	border-radius: 5px;
+	color: color-mix(in srgb, var(--vscode-foreground) 50%, transparent);
+	opacity: 0;
+	cursor: pointer;
+}
+
+.volt-subagent-row:hover .volt-subagent-stop,
+.volt-subagent-row:focus-within .volt-subagent-stop { opacity: 1; }
+.volt-subagent-stop:hover { color: var(--vscode-foreground); background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent); }
+.volt-subagent-stop .codicon { font-size: 12px; }
+
+/* A group (transcript) */
+
+.volt-subagent-group {
+	margin: 6px 0 10px;
+}
+
+.volt-subagent-group-head {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	width: 100%;
+	padding: 4px 4px;
+	border: 0;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	border-radius: 8px;
+}
+
+.volt-subagent-group-head:hover .volt-subagent-group-chevron { color: var(--vscode-foreground); }
+
+.volt-subagent-stack {
+	display: inline-flex;
+	flex-shrink: 0;
+}
+
+.volt-subagent-stack > .volt-subagent-avatar + .volt-subagent-avatar {
+	margin-left: -8px;
+}
+
+.volt-subagent-more {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	width: 28px;
+	height: 28px;
+	margin-left: -8px;
+	border-radius: 50%;
+	box-sizing: border-box;
+	background: color-mix(in srgb, var(--vscode-foreground) 7%, var(--volt-agent-window-bg-base, #161616));
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	color: color-mix(in srgb, var(--vscode-foreground) 60%, transparent);
+}
+
+.volt-subagent-stack > .volt-subagent-avatar .volt-subagent-dot { display: none; }
+.volt-subagent-stack > .volt-subagent-avatar.state-running::after { display: none; }
+
+.volt-subagent-group-text {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+}
+
+.volt-subagent-group-title {
+	font-size: 13px;
+	font-weight: 600;
+	color: color-mix(in srgb, var(--vscode-foreground) 94%, transparent);
+}
+
+.volt-subagent-group-summary {
+	font-size: 12px;
+	color: color-mix(in srgb, var(--vscode-foreground) 50%, transparent);
+}
+
+.volt-subagent-group-summary.live { color: #4c8dff; }
+
+.volt-subagent-card {
+	margin-top: 8px;
+	padding: 4px;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+	border-radius: 12px;
+	background: color-mix(in srgb, var(--vscode-foreground) 2%, transparent);
+	display: flex;
+	flex-direction: column;
+}
+
+.monaco-workbench.vs .volt-subagent-avatar,
+.monaco-workbench.hc-light .volt-subagent-avatar {
+	background: #f3f3f3;
+}
+
+.monaco-workbench.vs .volt-subagent-dot,
+.monaco-workbench.hc-light .volt-subagent-dot {
+	border-color: #ffffff;
+}
+
+/*
+ * "N subagents running" over the chip row, under the Tasks card and drawn like it (agentEditor.css
+ * .volt-agent-tasks-card): the same edge and corners with no fill, a 30px header line that opens
+ * into the rows. The card is the only surface: no wrapper paints around it.
+ */
+.volt-agent-agents-card {
+	position: relative;
+	z-index: 6;
+	flex: 0 0 auto;
+	width: 100%;
+	max-width: 728px;
+	margin: 0 auto 6px;
+	box-sizing: border-box;
+	color: var(--vscode-foreground);
+	font-size: 13px;
+}
+
+/* The card's surface; above the composer it opens upward over the chat (agentEditor.css, by .volt-agent-tasks-panel). */
+.volt-agent-agents-card > .volt-agent-work-section {
+	padding: 0 12px;
+	box-sizing: border-box;
+	border-radius: 10px;
+	background: transparent;
+	border: 1px solid var(--vscode-widget-border, rgba(255, 255, 255, 0.1));
+	overflow: hidden;
+}
+
+.monaco-workbench.vs .volt-agent-agents-card > .volt-agent-work-section,
+.monaco-workbench.hc-light .volt-agent-agents-card > .volt-agent-work-section {
+	border-color: var(--vscode-widget-border, rgba(0, 0, 0, 0.1));
+}
+
+.volt-agent-agents-card.hidden {
+	display: none;
+}
+
+.volt-agent-agents-card .volt-agent-work-head {
+	min-height: 30px;
+}
+
+.volt-agent-agents-card .volt-agent-work-head:not(:last-child) {
+	margin-bottom: 0;
+}
+
+.volt-agent-agents-card .volt-agent-work-toggle {
+	gap: 6px;
+	font-size: 13px;
+	color: color-mix(in srgb, var(--vscode-foreground) 50%, transparent);
+}
+
+.volt-agent-agents-card .volt-agent-work-toggle:hover {
+	color: color-mix(in srgb, var(--vscode-foreground) 85%, transparent);
+}
+
+.volt-agent-agents-card .volt-agent-work-agents,
+.volt-agent-agents-card .volt-agent-work-conflict:last-child {
+	margin-bottom: 8px;
+}
+
+/* The queue card above the input: its sections share one card. */
+
+.volt-agent-work-section + .volt-agent-work-section {
+	margin-top: 6px;
+	padding-top: 6px;
+	border-top: 1px solid color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+}
+
+.volt-agent-work-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 20px;
+}
+
+.volt-agent-work-head:not(:last-child) {
+	margin-bottom: 2px;
+}
+
+/* Cursor: "4 subagents running" in the muted tone, a small chevron first. */
+.volt-agent-work-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	border: 0;
+	padding: 0;
+	background: transparent;
+	color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 400;
+	cursor: pointer;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-agent-work-toggle:hover { color: color-mix(in srgb, var(--vscode-foreground) 85%, transparent); }
+.volt-agent-work-toggle .codicon { font-size: 12px; }
+
+/* One line however narrow: the heading and the buttons keep their words, the summary between them ellipsizes. */
+.volt-agent-work-head,
+.volt-agent-queue-head { min-width: 0; }
+.volt-agent-work-head .volt-agent-work-toggle,
+.volt-agent-work-head .volt-agent-queue-paused,
+.volt-agent-work-head .volt-agent-queue-head-actions,
+.volt-agent-work-head .volt-agent-queue-text-btn,
+.volt-agent-queue-head .volt-agent-queue-paused,
+.volt-agent-queue-head .volt-agent-queue-head-actions,
+.volt-agent-queue-head .volt-agent-queue-text-btn,
+.volt-agent-queue-head .volt-agent-queue-multitask {
+	flex-shrink: 0;
+	white-space: nowrap;
+}
+
+.volt-agent-work-summary {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+	color: color-mix(in srgb, var(--vscode-foreground) 45%, transparent);
+}
+
+.volt-agent-work-agents {
+	display: flex;
+	flex-direction: column;
+	margin: 0 -6px;
+	max-height: 196px;
+	overflow-y: auto;
+}
+
+.volt-agent-work-agents .volt-subagent-row {
+	padding: 4px 6px;
+	gap: 10px;
+}
+
+.volt-agent-work-conflict {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+	font-size: 12px;
+	white-space: nowrap;
+	color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+	padding: 2px 6px;
+}
+
+.volt-agent-work-conflict .codicon {
+	flex: none;
+	font-size: 12px;
+	color: #e5a33a;
+}
+
+.volt-agent-work-conflict-text { flex: none; }
+
+.volt-agent-work-conflict-agents {
+	display: flex;
+	gap: 6px;
+	min-width: 0;
+	overflow: hidden;
+}
+
+.volt-agent-work-conflict-file,
+.volt-agent-work-conflict-agent {
+	min-width: 0;
+	max-width: 180px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	padding: 0;
+	border: none;
+	background: none;
+	font: inherit;
+	color: color-mix(in srgb, var(--vscode-foreground) 80%, transparent);
+}
+
+.volt-agent-work-conflict-file {
+	flex: none;
+	color: #e5a33a;
+}
+
+button.volt-agent-work-conflict-file,
+button.volt-agent-work-conflict-agent {
+	cursor: pointer;
+}
+
+button.volt-agent-work-conflict-file:hover,
+button.volt-agent-work-conflict-agent:hover {
+	text-decoration: underline;
+	color: var(--vscode-foreground);
+}
+
+/* A notification turn: subagent reports Volt sent to this chat. */
+
+.volt-agent-turn.user.notification {
+	/* Not the user's prompt: it scrolls with the transcript instead of pinning to the top. */
+	position: static;
+	margin: 0;
+	/* Indented like the agent's reply (.volt-agent-turn.agent), not the full width of the sent card. */
+	padding: 0 13px;
+	box-sizing: border-box;
+	background: transparent;
+}
+
+.volt-agent-notification-row {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	width: 100%;
+	max-width: calc(728px - 26px);
+	margin: 10px auto 4px;
+	box-sizing: border-box;
+	/* No card: the head and rows sit in the transcript like the agent's own rows. */
+	padding: 0;
+	border: 0;
+	background: transparent;
+}
+
+.volt-agent-notification-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 12px;
+	color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+}
+
+.volt-agent-notification-head .codicon { font-size: 13px; }
+
+.volt-agent-notification-list {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+}
+
+.volt-agent-notification-text {
+	font-size: 13px;
+	color: color-mix(in srgb, var(--vscode-foreground) 80%, transparent);
+}
+
+/* "Subagent of · <parent>" at the top of a subagent's chat. */
+
+.volt-agent-subagent-of {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	max-width: 728px;
+	margin: 4px auto 14px;
+	gap: 12px;
+}
+
+.volt-agent-subagent-of::before,
+.volt-agent-subagent-of::after {
+	content: '';
+	flex: 1;
+	height: 1px;
+	background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+}
+
+.volt-agent-subagent-of-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 70%;
+	padding: 4px 12px;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--vscode-foreground) 3%, var(--volt-agent-window-bg-base, #161616));
+	color: color-mix(in srgb, var(--vscode-foreground) 75%, transparent);
+	font: inherit;
+	font-size: 12px;
+	white-space: nowrap;
+	overflow: hidden;
+}
+
+.volt-agent-subagent-of-pill .label { font-weight: 500; }
+.volt-agent-subagent-of-pill .parent { color: color-mix(in srgb, var(--vscode-foreground) 50%, transparent); overflow: hidden; text-overflow: ellipsis; }
+
+/* "From · <chat>" above a message another chat's agent wrote, and the scheduled-run pill: both open what sent them. */
+.volt-agent-subagent-of.from-thread .volt-agent-subagent-of-pill,
+.volt-agent-subagent-of.scheduled .volt-agent-subagent-of-pill {
+	cursor: pointer;
+}
+
+.volt-agent-subagent-of.from-thread .volt-agent-subagent-of-pill:hover,
+.volt-agent-subagent-of.from-thread .volt-agent-subagent-of-pill:focus-visible {
+	border-color: color-mix(in srgb, var(--vscode-foreground) 18%, transparent);
+	color: var(--vscode-foreground);
+	outline: none;
+}
+
+/* The dock beside the chat: one card, its sections (Workspace, Changes, Agents) split by full-width rules. */
+
+.monaco-workbench.volt-layout-agent .volt-agent-quick-open-actions.expanded .volt-agent-quick-open-body {
+	position: relative;
+	margin-top: 4px;
+	padding: 0;
+	/* The same edge as the other Volt menus (filter, workspace, + menu). */
+	border: 1px solid var(--vscode-widget-border, rgba(255, 255, 255, 0.1));
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--vscode-foreground) 2.5%, transparent);
+	box-shadow: none;
+	overflow: hidden;
+}
+
+.monaco-workbench.volt-layout-agent.vs .volt-agent-quick-open-actions.expanded .volt-agent-quick-open-body,
+.monaco-workbench.volt-layout-agent.hc-light .volt-agent-quick-open-actions.expanded .volt-agent-quick-open-body {
+	border-color: var(--vscode-widget-border, rgba(0, 0, 0, 0.1));
+}
+
+/* The agents group sits flush against the rule above it, with a little room under its last row. */
+.monaco-workbench.volt-layout-agent .volt-agent-quick-open-actions.expanded .volt-agent-quick-open-body > .volt-agent-dock-section.volt-agent-lineage {
+	padding-top: 0;
+	padding-bottom: 4px;
+}
+
+/* Previous agents end the card; an open list pads its own last row (LAST_ROW_PADDING), so the hover reaches the card edge. */
+.monaco-workbench.volt-layout-agent .volt-agent-quick-open-actions.expanded .volt-agent-quick-open-body > .volt-agent-dock-section.volt-agent-lineage-previous {
+	padding: 0;
+}
+
+/* Rows run flush to the rules between sections. */
+.monaco-workbench.volt-layout-agent .volt-agent-quick-open-actions.expanded .volt-agent-quick-open-body > .volt-agent-dock-section {
+	padding: 0;
+}
+
+/* Only between sections on screen: a hidden first section leaves no rule along the top. */
+.monaco-workbench.volt-layout-agent .volt-agent-quick-open-actions.expanded .volt-agent-quick-open-body > .volt-agent-dock-section:not(.hidden) ~ .volt-agent-dock-section:not(.hidden) {
+	border-top: 1px solid color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+}
+
+.volt-agent-lineage.hidden,
+.volt-agent-lineage-previous.hidden {
+	display: none;
+}
+
+.volt-agent-lineage-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.volt-agent-lineage-list .monaco-list-row {
+	border-radius: 0;
+}
+
+.volt-agent-lineage-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 26px;
+	padding: 0 12px;
+	font-size: 13px;
+	cursor: pointer;
+	min-width: 0;
+}
+
+/* Cursor's small state mark, not an avatar. */
+.volt-agent-lineage-avatar {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 15px;
+	height: 15px;
+	flex-shrink: 0;
+	color: color-mix(in srgb, var(--vscode-foreground) 62%, transparent);
+}
+
+.volt-agent-lineage-avatar > .codicon {
+	font-size: 14px;
+}
+
+
+.volt-agent-lineage-avatar.state-running { color: #4c8dff; }
+.volt-agent-lineage-avatar.state-waiting { color: #e5a33a; }
+.volt-agent-lineage-avatar.state-failed { color: #e5534b; }
+
+.volt-agent-lineage-avatar.parent .codicon {
+	font-size: 14px;
+	transform: rotate(-45deg);
+}
+
+.volt-agent-lineage-dot {
+	position: absolute;
+	right: -2px;
+	bottom: -1px;
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	/* A ring in the card's color separates the dot from the mark under it. */
+	box-shadow: 0 0 0 1.5px var(--volt-agent-window-bg-base, #161616);
+	background: color-mix(in srgb, var(--vscode-foreground) 40%, transparent);
+}
+
+.volt-agent-lineage-dot.state-running {
+	animation: volt-agent-lineage-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes volt-agent-lineage-pulse {
+	0%, 100% { opacity: 0.4; }
+	50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-agent-lineage-dot.state-running { animation: none; }
+}
+
+.volt-agent-lineage-dot.state-running { background: #4c8dff; }
+.volt-agent-lineage-dot.state-waiting { background: #e5a33a; }
+.volt-agent-lineage-dot.state-failed { background: #e5534b; }
+.volt-agent-lineage-dot.state-completed { background: #3fb950; }
+
+.volt-agent-lineage-title {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: color-mix(in srgb, var(--vscode-foreground) 90%, transparent);
+}
+
+.volt-agent-lineage-row .volt-subagent-clock {
+	font-size: 11px;
+}
+
+.volt-agent-lineage-state {
+	flex-shrink: 0;
+	font-size: 11px;
+	color: color-mix(in srgb, var(--vscode-foreground) 50%, transparent);
+}
+
+.volt-agent-lineage-state.state-waiting { color: #e5a33a; }
+.volt-agent-lineage-state.state-failed { color: #e5534b; }
+
+.volt-agent-quick-open-actions .volt-agent-dock-row.volt-agent-lineage-more {
+	color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+}
+
+/* "Previous agents (N)": a VS Code pane header, full width, chevron first. */
+.volt-agent-lineage-divider {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	box-sizing: border-box;
+	width: 100%;
+	height: 26px;
+	margin: 0;
+	padding: 0 12px 0 8px;
+	border: 0;
+	border-radius: 0;
+	outline: none;
+	background: transparent;
+	color: var(--vscode-sideBarSectionHeader-foreground, color-mix(in srgb, var(--vscode-foreground) 70%, transparent));
+	font: inherit;
+	font-size: 11px;
+	font-weight: 700;
+	text-transform: uppercase;
+	cursor: pointer;
+}
+
+.volt-agent-lineage-divider .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.volt-agent-lineage-divider .codicon { font-size: 16px; }
+.volt-agent-lineage-divider:hover { background: var(--vscode-list-hoverBackground); }
+
+.monaco-workbench .volt-agent-lineage-divider:focus { outline: none; }
+
+.monaco-workbench .volt-agent-lineage-divider:focus-visible {
+	outline: 1px solid var(--vscode-list-focusOutline, var(--vscode-focusBorder));
+	outline-offset: -1px;
+}
+
+/* "Context handoff · Claude Opus 5.5 → GPT-6" above the first turn on the new model. */
+
+.volt-agent-handoff {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	max-width: 728px;
+	margin: 6px auto 12px;
+}
+
+.volt-agent-handoff::before,
+.volt-agent-handoff::after {
+	content: '';
+	flex: 1;
+	height: 1px;
+	background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+}
+
+.volt-agent-handoff-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 12px;
+	color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+	white-space: nowrap;
+}
+
+.volt-agent-handoff-pill .codicon { font-size: 12px; }
+.volt-agent-handoff-pill .from { color: color-mix(in srgb, var(--vscode-foreground) 72%, transparent); }
+.volt-agent-handoff-pill .to { color: color-mix(in srgb, var(--vscode-foreground) 82%, transparent); }
+
+/* A subagent's chat: "Multitasking" in blue, the first chip of the row above the composer. A click opens Stop / Resume / Restart / Open parent. */
+
+.volt-agent-composer-chip.volt-agent-subagent-bar {
+	flex-shrink: 0;
+	cursor: default;
+}
+
+/* On the label, so the light themes' chip colour does not win over it. */
+.volt-agent-subagent-bar > .label {
+	color: #4c8dff;
+	white-space: nowrap;
+}
+
+.volt-agent-composer-chip.volt-agent-subagent-bar.has-menu {
+	cursor: pointer;
+}
+
+/* The model it runs on, after the word: brand mark and name, in the chip's own muted color. */
+.volt-agent-subagent-bar > .model {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+}
+
+.volt-agent-subagent-bar > .label + .model {
+	margin-left: 6px;
+}
+
+.volt-agent-subagent-bar > .model > .model-name {
+	max-width: 180px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-agent-subagent-bar.has-menu:hover > .label {
+	color: #6ea2ff;
+}
+
+.volt-agent-subagent-bar.hidden { display: none; }
+
+/* Not started yet: what it waits for, shimmering (the transcript's activity shimmer), after the model. */
+.volt-agent-subagent-bar > .state.waiting {
+	display: inline-block;
+	margin-left: 8px;
+	min-width: 0;
+	flex-shrink: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 400;
+}
+
+/* Stop while it runs, Resume once stopped: on the bar itself, after a hairline. */
+.volt-agent-subagent-bar > .volt-agent-subagent-bar-action {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	margin-left: 8px;
+	padding-left: 8px;
+	border-left: 1px solid color-mix(in srgb, var(--vscode-foreground) 16%, transparent);
+	color: color-mix(in srgb, var(--vscode-foreground) 78%, transparent);
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.volt-agent-subagent-bar > .volt-agent-subagent-bar-action:hover,
+.volt-agent-subagent-bar > .volt-agent-subagent-bar-action:focus-visible {
+	color: var(--vscode-foreground);
+	outline: none;
+}
+
+.volt-agent-subagent-bar > .volt-agent-subagent-bar-action.stop .codicon { color: #e5534b; }
+.volt-agent-subagent-bar > .volt-agent-subagent-bar-action .codicon { font-size: 12px; }
+
+/* A subagent's chat is read only: the parent sends its rounds. `subagent-chat` is set by agentEditor.ts. */
+/* !important: the follow-up composer's own `display: flex` rules load later at the same specificity. */
+.monaco-workbench .volt-agent-editor.subagent-chat .volt-agent-composer .volt-agent-input-box { display: none !important; }
+
+/* Its access and branch pickers change nothing there: dimmed, no hover, no menu (aria-disabled from agentEditor.ts). */
+.monaco-workbench .volt-agent-editor.subagent-chat .volt-agent-composer .volt-agent-status-start > * {
+	opacity: 0.45;
+	pointer-events: none;
+	cursor: default;
+}
+
+.volt-agent-subagent-bar .model { color: color-mix(in srgb, var(--vscode-foreground) 92%, transparent); white-space: nowrap; }
+.volt-agent-subagent-bar .state { color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent); white-space: nowrap; }
+
+/* One line however narrow the panel: state, clock and buttons keep their size; the model and the note truncate. */
+.volt-agent-subagent-bar > * { flex-shrink: 0; }
+.volt-agent-subagent-bar .volt-subagent-clock { white-space: nowrap; }
+.volt-agent-subagent-bar .model,
+.volt-agent-subagent-bar .note {
+	flex-shrink: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.volt-agent-subagent-bar .spacer { flex-shrink: 1; min-width: 0; }
+.volt-agent-subagent-bar .state.state-running { color: #4c8dff; }
+.volt-agent-subagent-bar .state.state-waiting { color: #e5a33a; }
+.volt-agent-subagent-bar .state.state-failed { color: #e5534b; }
+.volt-agent-subagent-bar .spacer { flex: 1; }
+.volt-agent-subagent-bar .note { color: color-mix(in srgb, var(--vscode-foreground) 45%, transparent); white-space: nowrap; }
+
+.volt-agent-subagent-bar .open-parent {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	border: 0;
+	padding: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font: inherit;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.volt-agent-subagent-bar .open-parent .codicon { transform: rotate(-45deg); font-size: 13px; }
+.volt-agent-subagent-bar .open-parent:hover { background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent); }
+
+/* A multitask agent's chat takes follow-ups; a subagent's is read only. The bar says which, and offers Stop while it works. */
+.volt-agent-subagent-bar .kind {
+	padding: 1px 7px;
+	border-radius: 999px;
+	font-size: 11px;
+	line-height: 16px;
+	white-space: nowrap;
+	color: color-mix(in srgb, var(--vscode-foreground) 70%, transparent);
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+}
+
+.volt-agent-subagent-bar .kind.multitask {
+	color: #4c8dff;
+	background: color-mix(in srgb, #4c8dff 14%, transparent);
+}
+
+.volt-agent-subagent-bar .model:empty { display: none; }
+
+.volt-agent-subagent-bar .stop-agent,
+.volt-agent-subagent-bar .resume-agent,
+.volt-agent-subagent-bar .restart-agent {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	border: 0;
+	padding: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font: inherit;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.volt-agent-subagent-bar .stop-agent .codicon { font-size: 12px; color: #e5534b; }
+.volt-agent-subagent-bar .stop-agent:hover { background: color-mix(in srgb, #e5534b 14%, transparent); }
+.volt-agent-subagent-bar .restart-agent .codicon,
+.volt-agent-subagent-bar .resume-agent .codicon { font-size: 12px; }
+.volt-agent-subagent-bar .resume-agent:hover { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
+.volt-agent-subagent-bar .restart-agent:hover { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
+
+/* The side toolbar's agents: Stop takes the clock's place while the row is hovered. */
+.volt-agent-lineage-stop {
+	display: none;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	width: 18px;
+	height: 18px;
+	border-radius: 4px;
+	cursor: pointer;
+	color: color-mix(in srgb, var(--vscode-foreground) 70%, transparent);
+}
+
+.volt-agent-lineage-stop .codicon { font-size: 12px; }
+.volt-agent-lineage-row.stoppable:hover .volt-agent-lineage-stop { display: inline-flex; }
+.volt-agent-lineage-row.stoppable:hover .volt-subagent-clock { display: none; }
+.volt-agent-lineage-row.resumable:hover .volt-agent-lineage-resume { display: inline-flex; }
+.volt-agent-lineage-row.resumable:hover .volt-subagent-clock { display: none; }
+.volt-agent-lineage-stop:hover { color: #e5534b; background: color-mix(in srgb, #e5534b 14%, transparent); }
+.volt-agent-lineage-resume:hover { color: var(--vscode-foreground); background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent); }
+
+.volt-agent-lineage-state:empty { display: none; }
+
+/* A multitask agent's mark is tinted, so the two groups read apart at a glance. */
+.volt-agent-lineage-row.multitask .volt-agent-lineage-title { color: var(--vscode-foreground); }
+
+/* The collapsed toolbar's agents button: their count in a corner badge, amber when one waits on the user. */
+.volt-agent-rail-btn.volt-agent-rail-agents.hidden { display: none; }
+
+.volt-agent-rail-agents .volt-agent-svg-icon,
+.volt-agent-rail-agents .volt-agent-svg-icon svg {
+	display: block;
+	width: 16px;
+	height: 16px;
+	color: color-mix(in srgb, var(--vscode-foreground) 75%, transparent);
+}
+
+.volt-agent-rail-badge {
+	position: absolute;
+	top: 1px;
+	right: 0;
+	min-width: 13px;
+	height: 13px;
+	padding: 0 3px;
+	box-sizing: border-box;
+	border-radius: 7px;
+	background: #4c8dff;
+	color: #fff;
+	font-size: 9px;
+	font-weight: 600;
+	line-height: 13px;
+	text-align: center;
+	font-variant-numeric: tabular-nums;
+	pointer-events: none;
+}
+
+.volt-agent-rail-agents.waiting .volt-agent-rail-badge { background: #e5a33a; color: #1e1e1e; }
+
+/* "3 multitasks running" above the text area: the dots while any works, an amber note when one needs the user. */
+.volt-agent-composer-chip.agents {
+	padding-left: 10px;
+	gap: 6px;
+}
+
+.volt-agent-composer-chip.agents .volt-agent-composer-chip-waiting {
+	color: #e5a33a;
+	white-space: nowrap;
+}
+
+.volt-agent-composer-chip.agents .volt-agent-composer-chip-waiting:empty { display: none; }
+
+.volt-agent-composer-chip.agents.waiting:not(.working)::before {
+	content: '';
+	flex-shrink: 0;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: #e5a33a;
+}
+
+/* Cursor's look for subagents: transcript rows, the card above the composer, queued messages. */
+
+
+button.volt-tr-subagent.volt-subagent-cursor {
+	width: 100%;
+	padding: 2px 0;
+	border: 0;
+	background: transparent;
+	font: inherit;
+	font-size: 14px;
+	line-height: 22px;
+	text-align: left;
+	cursor: pointer;
+	border-radius: 6px;
+}
+
+/* Hover brightens the title; no underline. */
+button.volt-tr-subagent.volt-subagent-cursor:hover .volt-tr-subagent-title {
+	color: var(--vscode-foreground);
+}
+
+/* The row opens the subagent's chat: a hover fill that reaches past the text, so it reads as one target. */
+.volt-tr-subagent.volt-subagent-cursor {
+	box-sizing: border-box;
+	width: calc(100% + 20px);
+	margin: 0 -10px;
+	padding: 5px 10px;
+	border-radius: 8px;
+}
+
+button.volt-tr-subagent.volt-subagent-cursor:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 5%, transparent);
+}
+
+/* A click opens the chat and leaves no box behind; the keyboard still gets a ring. */
+.monaco-workbench button.volt-tr-subagent.volt-subagent-cursor:focus,
+.monaco-workbench button.volt-agent-work-agent:focus {
+	outline: none;
+}
+
+.monaco-workbench button.volt-tr-subagent.volt-subagent-cursor:focus-visible,
+.monaco-workbench button.volt-agent-work-agent:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+button.volt-tr-subagent.volt-subagent-cursor:hover .volt-tr-subagent-status:not(.shimmer) {
+	color: var(--volt-md-fg-tertiary);
+}
+
+.volt-subagent-cursor.state-failed .volt-tr-subagent-icon { color: #e5534b; }
+.volt-subagent-cursor.state-waiting .volt-tr-subagent-icon,
+.volt-subagent-cursor.state-waiting .volt-tr-subagent-status { color: #e5a33a; }
+
+.volt-tr-subagents {
+	display: flex;
+	flex-direction: column;
+	/* The rows' own padding spaces them. */
+	gap: 2px;
+	margin: 4px 0;
+}
+
+.volt-agent-work-agents {
+	gap: 0;
+}
+
+/* One row per subagent (Cursor): the plane, its title, tight rows; the whole row opens its chat. */
+.volt-agent-work-agent {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	min-width: 0;
+	min-height: 26px;
+	padding: 0 6px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font: inherit;
+	font-size: 12px;
+	line-height: 16px;
+	text-align: left;
+	box-sizing: border-box;
+}
+
+button.volt-agent-work-agent { cursor: pointer; }
+button.volt-agent-work-agent:hover { background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent); }
+button.volt-agent-work-agent:hover .volt-agent-work-agent-title { color: var(--vscode-foreground); }
+
+.volt-agent-work-agent-icon {
+	display: inline-flex;
+	flex-shrink: 0;
+	color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+}
+
+.volt-agent-work-agent-icon .volt-subagent-plane {
+	width: 14px;
+	height: 14px;
+}
+
+.volt-agent-work-agent.state-failed .volt-agent-work-agent-icon { color: #e5534b; }
+.volt-agent-work-agent.state-waiting .volt-agent-work-agent-icon { color: #e5a33a; }
+
+.volt-agent-work-agent-title {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: color-mix(in srgb, var(--vscode-foreground) 82%, transparent);
+}
+
+.volt-agent-work-agent-state {
+	flex-shrink: 0;
+	font-size: 11px;
+	color: color-mix(in srgb, var(--vscode-foreground) 48%, transparent);
+}
+
+.volt-agent-work-agent.state-waiting .volt-agent-work-agent-state { color: #e5a33a; }
+.volt-agent-work-agent.state-failed .volt-agent-work-agent-state { color: #e5534b; }
+
+.volt-agent-work-agent-stop {
+	display: inline-flex;
+	opacity: 0;
+	padding: 2px;
+	border-radius: 4px;
+	color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+	cursor: pointer;
+}
+
+.volt-agent-work-agent:hover .volt-agent-work-agent-stop { opacity: 1; }
+.volt-agent-work-agent-stop:hover { color: var(--vscode-foreground); background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent); }
+.volt-agent-work-agent-stop .codicon { font-size: 12px; }
+
+/* Resume on a failed, stopped or cut-off agent: always there, it is the next step. */
+.volt-agent-work-agent-resume {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	flex-shrink: 0;
+	padding: 1px 6px;
+	border-radius: 999px;
+	font-size: 11px;
+	color: color-mix(in srgb, var(--vscode-foreground) 78%, transparent);
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	cursor: pointer;
+}
+.volt-agent-work-agent-resume:hover { color: var(--vscode-foreground); background: color-mix(in srgb, var(--vscode-foreground) 14%, transparent); }
+.volt-agent-work-agent-resume .codicon { font-size: 10px; }
+
+/* Queued messages: a circle, the drag grip on hover. */
+.volt-agent-queue-circle {
+	width: 12px;
+	height: 12px;
+	margin: 0 1px;
+	flex-shrink: 0;
+	border-radius: 50%;
+	border: 1.3px solid color-mix(in srgb, var(--vscode-foreground) 48%, transparent);
+	box-sizing: border-box;
+}
+
+.volt-agent-queue-item .volt-agent-svg-icon.grip { display: none; }
+.volt-agent-queue-item:hover .volt-agent-queue-circle,
+.volt-agent-queue-list.reordering .volt-agent-queue-circle { display: none; }
+.volt-agent-queue-item:hover .volt-agent-svg-icon.grip,
+.volt-agent-queue-list.reordering .volt-agent-svg-icon.grip { display: inline-flex; }
+
+/* Start Multitasking on: each circle is a checkbox, ticked by default; Send starts the ticked ones. */
+.volt-agent-queue-check {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	height: 14px;
+	flex-shrink: 0;
+	border-radius: 50%;
+	border: 1.3px solid color-mix(in srgb, var(--vscode-foreground) 48%, transparent);
+	box-sizing: border-box;
+}
+.volt-agent-queue-item:not(.picked) .volt-agent-queue-check .codicon { visibility: hidden; }
+.volt-agent-queue-item.picked .volt-agent-queue-check {
+	border-color: #4c8dff;
+	background: #4c8dff;
+	color: #ffffff;
+}
+.monaco-workbench .volt-agent-queue-item .volt-agent-queue-check .codicon.codicon-check { font-size: 10px; color: inherit; }
+.volt-agent-queue-item.pickable { cursor: pointer; }
+.volt-agent-queue-item.pickable:not(.picked) .volt-agent-queue-text { opacity: 0.5; }
+.volt-agent-queue-item.pickable:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.volt-agent-queue-head .volt-agent-queue-multitask.active,
+.volt-agent-queue-head .volt-agent-queue-multitask.active:hover { color: #4c8dff; }
+.volt-agent-queue-head .volt-agent-queue-text-btn.active { color: #4c8dff; }
+
+.volt-agent-queue-model {
+	flex-shrink: 0;
+	max-width: 45%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	border: 0;
+	background: transparent;
+	color: color-mix(in srgb, var(--vscode-foreground) 60%, transparent);
+	font: inherit;
+	font-size: 12px;
+	padding: 1px 6px;
+	border-radius: 4px;
+	cursor: pointer;
+}
+.volt-agent-queue-model:hover {
+	color: var(--vscode-foreground);
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+}
+
+/* The composer's model trigger in a queued row: brand icon, name, effort and chevron, in the row's size. */
+.volt-agent-model.volt-agent-queue-model {
+	height: 20px;
+	max-width: 50%;
+	padding: 0 4px 0 6px;
+	gap: 4px;
+	border-radius: 4px;
+	font-size: 12px;
+}
+.volt-agent-model.volt-agent-queue-model .volt-agent-model-label,
+.volt-agent-model.volt-agent-queue-model .volt-agent-model-effort { font-size: 12px; }
+.monaco-workbench .volt-agent-model.volt-agent-queue-model > .codicon.codicon-chevron-down[class*='codicon-'] { font-size: 12px; }
+/* Without Configure, a picked row shows its model only while hovered. */
+.volt-agent-queue-model.on-hover { display: none; }
+.volt-agent-queue-item:hover .volt-agent-queue-model.on-hover,
+.volt-agent-queue-item:focus-within .volt-agent-queue-model.on-hover { display: inline-flex; }
+
+/* The row's gear (model settings), drawn at the size of the icons beside it. */
+.volt-agent-queue-remove .volt-agent-settings-icon,
+.volt-agent-queue-remove .volt-agent-settings-icon svg {
+	display: block;
+	width: 14px;
+	height: 14px;
+}
+
+.volt-agent-notification-list { gap: 2px; margin: 2px 0 0; }
+
+/* The row clips (long titles), so report rows keep their fill inside it instead of reaching past the text. */
+.volt-agent-notification-list .volt-tr-subagent.volt-subagent-cursor {
+	width: 100%;
+	margin: 0;
+}
+
+.volt-subagent-cursor,
+.volt-subagent-cursor .volt-tr-subagent-text {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.volt-subagent-cursor .volt-tr-subagent-head,
+.volt-subagent-cursor .volt-tr-subagent-status {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-subagent-cursor .volt-tr-subagent-type { flex-shrink: 0; }
+.volt-subagent-cursor .volt-tr-subagent-title { min-width: 0; }
+.volt-agent-notification-row { overflow: hidden; }
+
+/*
+ * Cursor's running-subagent loader (its DotGridLoader, shape "sine_3x3", size xs): a 3x3 grid of
+ * dots, eight frames of 175ms, unlit dots hidden. Frames and geometry copied from Cursor; each dot
+ * gets its own keyframes with hard steps between frames (createDotGridLoader in agentSubagents.ts).
+ */
+.volt-dot-grid {
+	display: inline-flex;
+	flex: none;
+	width: 10px;
+	height: 10px;
+	color: var(--volt-md-fg-tertiary, color-mix(in srgb, var(--vscode-foreground) 55%, transparent));
+}
+
+.volt-dot-grid > svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+.volt-dot-grid circle {
+	fill: currentColor;
+	animation-duration: 1400ms;
+	animation-timing-function: linear;
+	animation-iteration-count: infinite;
+}
+
+.volt-dot-grid circle:nth-child(1) { opacity: 0; animation-name: volt-dot-grid-1; }
+.volt-dot-grid circle:nth-child(2) { opacity: 1; animation-name: volt-dot-grid-2; }
+.volt-dot-grid circle:nth-child(3) { opacity: 0; animation-name: volt-dot-grid-3; }
+.volt-dot-grid circle:nth-child(4) { opacity: 1; animation-name: volt-dot-grid-4; }
+.volt-dot-grid circle:nth-child(5) { opacity: 1; animation-name: volt-dot-grid-5; }
+.volt-dot-grid circle:nth-child(6) { opacity: 1; animation-name: volt-dot-grid-6; }
+.volt-dot-grid circle:nth-child(7) { opacity: 1; animation-name: volt-dot-grid-7; }
+.volt-dot-grid circle:nth-child(8) { opacity: 0; animation-name: volt-dot-grid-8; }
+.volt-dot-grid circle:nth-child(9) { opacity: 1; animation-name: volt-dot-grid-9; }
+@keyframes volt-dot-grid-1 {
+	0.0%, 12.499% { opacity: 0; }
+	12.5%, 24.999% { opacity: 0; }
+	25.0%, 37.499% { opacity: 0; }
+	37.5%, 49.999% { opacity: 0; }
+	50.0%, 62.499% { opacity: 0; }
+	62.5%, 74.999% { opacity: 1; }
+	75.0%, 87.499% { opacity: 1; }
+	87.5%, 100% { opacity: 1; }
+}
+@keyframes volt-dot-grid-2 {
+	0.0%, 12.499% { opacity: 1; }
+	12.5%, 24.999% { opacity: 1; }
+	25.0%, 37.499% { opacity: 0; }
+	37.5%, 49.999% { opacity: 0; }
+	50.0%, 62.499% { opacity: 0; }
+	62.5%, 74.999% { opacity: 0; }
+	75.0%, 87.499% { opacity: 0; }
+	87.5%, 100% { opacity: 1; }
+}
+@keyframes volt-dot-grid-3 {
+	0.0%, 12.499% { opacity: 0; }
+	12.5%, 24.999% { opacity: 1; }
+	25.0%, 37.499% { opacity: 1; }
+	37.5%, 49.999% { opacity: 1; }
+	50.0%, 62.499% { opacity: 0; }
+	62.5%, 74.999% { opacity: 0; }
+	75.0%, 87.499% { opacity: 0; }
+	87.5%, 100% { opacity: 0; }
+}
+@keyframes volt-dot-grid-4 {
+	0.0%, 12.499% { opacity: 1; }
+	12.5%, 24.999% { opacity: 0; }
+	25.0%, 37.499% { opacity: 0; }
+	37.5%, 49.999% { opacity: 0; }
+	50.0%, 62.499% { opacity: 1; }
+	62.5%, 74.999% { opacity: 1; }
+	75.0%, 87.499% { opacity: 1; }
+	87.5%, 100% { opacity: 1; }
+}
+@keyframes volt-dot-grid-5 {
+	0.0%, 12.499% { opacity: 1; }
+	12.5%, 24.999% { opacity: 1; }
+	25.0%, 37.499% { opacity: 1; }
+	37.5%, 49.999% { opacity: 0; }
+	50.0%, 62.499% { opacity: 0; }
+	62.5%, 74.999% { opacity: 0; }
+	75.0%, 87.499% { opacity: 1; }
+	87.5%, 100% { opacity: 1; }
+}
+@keyframes volt-dot-grid-6 {
+	0.0%, 12.499% { opacity: 1; }
+	12.5%, 24.999% { opacity: 1; }
+	25.0%, 37.499% { opacity: 1; }
+	37.5%, 49.999% { opacity: 1; }
+	50.0%, 62.499% { opacity: 1; }
+	62.5%, 74.999% { opacity: 0; }
+	75.0%, 87.499% { opacity: 0; }
+	87.5%, 100% { opacity: 0; }
+}
+@keyframes volt-dot-grid-7 {
+	0.0%, 12.499% { opacity: 1; }
+	12.5%, 24.999% { opacity: 1; }
+	25.0%, 37.499% { opacity: 0; }
+	37.5%, 49.999% { opacity: 1; }
+	50.0%, 62.499% { opacity: 1; }
+	62.5%, 74.999% { opacity: 0; }
+	75.0%, 87.499% { opacity: 0; }
+	87.5%, 100% { opacity: 0; }
+}
+@keyframes volt-dot-grid-8 {
+	0.0%, 12.499% { opacity: 0; }
+	12.5%, 24.999% { opacity: 0; }
+	25.0%, 37.499% { opacity: 1; }
+	37.5%, 49.999% { opacity: 1; }
+	50.0%, 62.499% { opacity: 0; }
+	62.5%, 74.999% { opacity: 1; }
+	75.0%, 87.499% { opacity: 1; }
+	87.5%, 100% { opacity: 0; }
+}
+@keyframes volt-dot-grid-9 {
+	0.0%, 12.499% { opacity: 1; }
+	12.5%, 24.999% { opacity: 0; }
+	25.0%, 37.499% { opacity: 0; }
+	37.5%, 49.999% { opacity: 0; }
+	50.0%, 62.499% { opacity: 1; }
+	62.5%, 74.999% { opacity: 1; }
+	75.0%, 87.499% { opacity: 0; }
+	87.5%, 100% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-dot-grid circle { animation: none; }
+}
+
+/* Cursor's mark once a subagent stops: a 6px dot in a 10px box (done grey, needs you yellow, failed red). */
+.volt-subagent-state-dot {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 10px;
+	height: 10px;
+}
+
+.volt-subagent-state-dot::before {
+	content: '';
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--volt-md-fg-quaternary, color-mix(in srgb, var(--vscode-foreground) 35%, transparent));
+}
+
+.volt-subagent-state-dot.state-waiting::before { background: #e5a33a; }
+.volt-subagent-state-dot.state-failed::before { background: #e5534b; }
+
+/* Running: the title and its step line shimmer, as in Cursor. */
+.volt-tr-subagent-title.shimmer {
+	background: linear-gradient(90deg,
+		var(--volt-md-fg-secondary) 0%,
+		var(--volt-md-fg-secondary) calc(var(--volt-shimmer, 0%) - 18%),
+		var(--volt-md-fg) var(--volt-shimmer, 0%),
+		var(--volt-md-fg-secondary) calc(var(--volt-shimmer, 0%) + 18%),
+		var(--volt-md-fg-secondary) 100%);
+	background-size: 200% 100%;
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+	animation: volt-tr-shimmer 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-tr-subagent-title.shimmer { animation: none; background: none; color: var(--volt-md-fg); }
+}
+
+/* Cursor's "Stop" pill at the end of a running subagent's row, on hover. */
+
+.volt-tr-subagent-stop {
+	display: none;
+	flex: none;
+	align-self: center;
+	margin-left: auto;
+	padding: 2px 10px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	color: var(--volt-md-fg, var(--vscode-foreground));
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 18px;
+	cursor: pointer;
+}
+
+.volt-subagent-cursor:hover .volt-tr-subagent-stop,
+.volt-subagent-cursor:focus-within .volt-tr-subagent-stop {
+	display: inline-flex;
+}
+
+.volt-tr-subagent-stop:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 16%, transparent);
+}
+
+/* Resume stays shown on a failed or stopped agent: it is the next step, not a hover extra. */
+.volt-tr-subagent-stop.volt-tr-subagent-resume {
+	display: inline-flex;
+}
+
+/* "Started by · Claude Code  external": a prompt an agent outside Volt sent over the OAuth MCP server. */
+.volt-agent-subagent-of.from-thread.external .volt-agent-subagent-of-pill .volt-agent-external-tag {
+	padding: 0 6px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	color: color-mix(in srgb, var(--vscode-foreground) 62%, transparent);
+	font-size: 11px;
+	line-height: 16px;
+}
+
+/* The agents chip's menu: a row's model and clock say what it is, so the title gives way first (the
+ * menu's detail shrinks before its label; a long title left its row with no model and no clock). */
+.volt-agent-agents-menu .volt-menu-detail {
+	flex: none;
+}

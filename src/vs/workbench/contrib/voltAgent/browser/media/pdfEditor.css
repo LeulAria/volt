@@ -1,0 +1,39 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* Solid fill and its own contained layer under the webview (see the volt-transparent-window skill). */
+.volt-pdf-editor {
+	position: relative;
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+	background: var(--volt-agent-window-bg-base, var(--vscode-editor-background, #1e1e1e));
+	isolation: isolate;
+	contain: paint;
+}
+
+.volt-pdf-editor > webview {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	border: 0;
+}
+
+.volt-pdf-editor > .volt-pdf-message {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 24px;
+	text-align: center;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-pdf-editor > .volt-pdf-message[hidden],
+.volt-pdf-editor > webview[hidden] {
+	display: none;
+}

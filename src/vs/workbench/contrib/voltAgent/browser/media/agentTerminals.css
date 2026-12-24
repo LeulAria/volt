@@ -1,0 +1,291 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* Status: the row's dot loader while a terminal is live (createThinkingDots), an icon once it ends. */
+.volt-agent-terminal-status {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 12px;
+	height: 12px;
+	flex: none;
+	color: var(--volt-terminal-tone);
+}
+
+.volt-agent-terminal-status .codicon {
+	font-size: 12px;
+}
+
+.volt-agent-terminal-status > .volt-browser-dock-dots {
+	display: inline-flex;
+}
+
+/* The live loader is the row's own (chip text colour, like "2 subagents running"); only end icons take the tone. */
+.volt-agent-terminal-status.starting,
+.volt-agent-terminal-status.running,
+.volt-agent-terminal-status.ready,
+.volt-agent-terminal-status.attention,
+.volt-agent-terminal-status.stopping {
+	color: inherit;
+}
+
+/*
+ * The chat's managed terminals as one chip in the composer's row (agentComposerChips.ts): the row's
+ * pill, split like Commit, Push & PR. The main part opens the terminal(s), the chevron the menu.
+ */
+.volt-agent-composer-chip.terminal-runs {
+	--volt-terminal-tone: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+	align-items: stretch;
+	gap: 0;
+	padding: 0;
+	/* A div, not a button: the border counts inside the row's 30px like the other chips. */
+	box-sizing: border-box;
+	overflow: hidden;
+	cursor: default;
+}
+
+.volt-agent-composer-chip.terminal-runs.running { --volt-terminal-tone: var(--vscode-charts-blue, #3794ff); }
+.volt-agent-composer-chip.terminal-runs.ready,
+.volt-agent-composer-chip.terminal-runs.completed { --volt-terminal-tone: var(--vscode-testing-iconPassed, #3fb950); }
+.volt-agent-composer-chip.terminal-runs.attention { --volt-terminal-tone: var(--vscode-editorWarning-foreground, #cca700); }
+.volt-agent-composer-chip.terminal-runs.failed { --volt-terminal-tone: var(--vscode-errorForeground, #f14c4c); }
+
+.volt-agent-composer-chip.terminal-runs.failed,
+.volt-agent-composer-chip.terminal-runs.attention {
+	border-color: color-mix(in srgb, var(--volt-terminal-tone) 45%, transparent);
+}
+
+.volt-agent-composer-chip.terminal-runs > button {
+	display: inline-flex;
+	align-items: center;
+	min-width: 0;
+	border: 0;
+	padding: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.volt-agent-composer-chip.terminal-runs > button:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-agent-composer-chip.terminal-runs > .volt-agent-terminal-runs-main {
+	gap: 6px;
+	padding: 0 11px;
+}
+
+.volt-agent-composer-chip.terminal-runs > .volt-agent-terminal-runs-main:hover {
+	color: var(--vscode-foreground);
+}
+
+/* A long terminal title ("Serve test screenshots on localhost") stops short; the hover has it all. */
+.volt-agent-terminal-runs-label {
+	max-width: 220px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-agent-terminal-runs-detail {
+	max-width: 160px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	opacity: 0.72;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-agent-composer-chip.terminal-runs > .volt-agent-terminal-runs-more,
+.volt-agent-composer-chip.terminal-runs > .volt-agent-terminal-runs-close {
+	justify-content: center;
+	flex: none;
+	width: 22px;
+	color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+}
+
+/* No divider: the chevron's half is a lighter grey than the chip. */
+.volt-agent-composer-chip.terminal-runs > .volt-agent-terminal-runs-more {
+	width: 24px;
+	background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
+}
+
+.volt-agent-composer-chip.terminal-runs > .volt-agent-terminal-runs-more:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 11%, transparent);
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-composer-chip.terminal-runs > .volt-agent-terminal-runs-close:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-composer-chip.terminal-runs > .volt-agent-terminal-runs-more .codicon,
+.volt-agent-composer-chip.terminal-runs > .volt-agent-terminal-runs-close .codicon {
+	font-size: 12px;
+}
+
+/* The menu's chevron shows on hover, on keyboard focus, and while its menu is open (aria-expanded). */
+.volt-agent-composer-chip.terminal-runs:not(:hover):not(:focus-within) > .volt-agent-terminal-runs-more:not([aria-expanded='true']) {
+	display: none;
+}
+
+/* Shown, it sits close to the label: the label keeps even padding for when it is hidden. */
+.volt-agent-composer-chip.terminal-runs > .volt-agent-terminal-runs-more {
+	margin-left: -5px;
+}
+
+/*
+ * A chat's Terminals tab (agentTerminalsEditor.ts): the terminal in front fills the tab, and from two
+ * terminals on, a list on the right switches between them, as the terminal panel's tabs list does.
+ */
+.volt-agent-terminals {
+	position: relative;
+	display: flex;
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+}
+
+.volt-agent-terminals-view {
+	position: relative;
+	flex: 1 1 auto;
+	min-width: 0;
+	height: 100%;
+}
+
+.volt-agent-terminals-view > .terminal-overflow-guard {
+	width: 100%;
+}
+
+.volt-agent-terminals-list {
+	display: none;
+	flex: none;
+	box-sizing: border-box;
+	width: var(--volt-agent-terminals-list-width, 160px);
+	height: 100%;
+	padding: 4px 0;
+	overflow-x: hidden;
+	overflow-y: auto;
+	border-left: 1px solid var(--vscode-panel-border, color-mix(in srgb, var(--vscode-foreground) 12%, transparent));
+}
+
+.volt-agent-terminals.has-list .volt-agent-terminals-list {
+	display: block;
+}
+
+/* The grab strip on the list's edge; the line itself is the list's border. */
+.volt-agent-terminals-sash {
+	display: none;
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	right: calc(var(--volt-agent-terminals-list-width, 160px) - 2px);
+	width: 4px;
+	z-index: 5;
+	cursor: ew-resize;
+}
+
+.volt-agent-terminals.has-list .volt-agent-terminals-sash {
+	display: block;
+}
+
+.volt-agent-terminals-sash:hover,
+.volt-agent-terminals-sash.active {
+	background: var(--vscode-sash-hoverBorder, var(--vscode-focusBorder));
+}
+
+.volt-agent-terminals-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 24px;
+	padding: 0 4px 0 10px;
+	color: var(--vscode-foreground);
+	font-size: 13px;
+	cursor: pointer;
+	user-select: none;
+}
+
+.volt-agent-terminals-row:hover {
+	background: var(--vscode-list-hoverBackground);
+}
+
+.volt-agent-terminals-row.active {
+	background: var(--vscode-list-inactiveSelectionBackground);
+	color: var(--vscode-list-inactiveSelectionForeground, var(--vscode-foreground));
+}
+
+.volt-agent-terminals-row.dragging {
+	opacity: 0.5;
+}
+
+.volt-agent-terminals-row-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 16px;
+	height: 16px;
+	color: var(--vscode-icon-foreground, currentColor);
+}
+
+.volt-agent-terminals-row-label {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-agent-terminals-row.exited .volt-agent-terminals-row-label {
+	opacity: 0.6;
+}
+
+/* An agent terminal's state, as on its chip: a dot only while it needs a look or is up. */
+.volt-agent-terminals-row-dot {
+	display: none;
+	flex: none;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+}
+
+.volt-agent-terminals-row[data-status="running"] .volt-agent-terminals-row-dot,
+.volt-agent-terminals-row[data-status="starting"] .volt-agent-terminals-row-dot { display: block; background: var(--vscode-charts-blue, #3794ff); }
+.volt-agent-terminals-row[data-status="ready"] .volt-agent-terminals-row-dot { display: block; background: var(--vscode-testing-iconPassed, #3fb950); }
+.volt-agent-terminals-row[data-status="attention"] .volt-agent-terminals-row-dot { display: block; background: var(--vscode-editorWarning-foreground, #cca700); }
+.volt-agent-terminals-row[data-status="failed"] .volt-agent-terminals-row-dot { display: block; background: var(--vscode-errorForeground, #f14c4c); }
+
+.volt-agent-terminals-row-action {
+	display: none;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+}
+
+.volt-agent-terminals-row:hover .volt-agent-terminals-row-action,
+.volt-agent-terminals-row.active .volt-agent-terminals-row-action {
+	display: inline-flex;
+}
+
+.volt-agent-terminals-row-action:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+}
+
+.volt-agent-terminals-row-action .codicon {
+	font-size: 14px;
+}

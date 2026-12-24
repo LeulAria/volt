@@ -1,0 +1,108 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * Volt's button (voltButton.ts), on monaco Buttons and plain <button>s alike. It is VS Code's button:
+ * every colour comes from the theme's button tokens (button.background, button.secondaryBackground,
+ * …), flat, so it matches the workbench's own buttons in every theme. Selectors carry
+ * .monaco-workbench to win over the generic .monaco-button and page rules.
+ */
+.monaco-workbench .volt-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	box-sizing: border-box;
+	width: auto;
+	min-width: 0;
+	height: 28px;
+	padding: 0 12px;
+	margin: 0;
+	border: 1px solid var(--vscode-button-border, transparent);
+	border-radius: 6px;
+	background: var(--vscode-button-secondaryBackground);
+	box-shadow: none;
+	color: var(--vscode-button-secondaryForeground);
+	font-family: inherit;
+	font-size: 12.5px;
+	font-weight: 500;
+	line-height: 1;
+	text-decoration: none;
+	white-space: nowrap;
+	cursor: pointer;
+	user-select: none;
+	outline: none;
+	-webkit-app-region: no-drag;
+	transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.monaco-workbench .volt-button:hover {
+	color: var(--vscode-button-secondaryForeground);
+	background: var(--vscode-button-secondaryHoverBackground);
+}
+
+.monaco-workbench .volt-button:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 2px;
+}
+
+/* Primary: the theme's button.background, the one thing a surface wants you to do. */
+.monaco-workbench .volt-button.volt-button-primary {
+	color: var(--vscode-button-foreground);
+	background: var(--vscode-button-background);
+}
+
+.monaco-workbench .volt-button.volt-button-primary:hover {
+	color: var(--vscode-button-foreground);
+	background: var(--vscode-button-hoverBackground);
+}
+
+/* Ghost: text until hovered. */
+.monaco-workbench .volt-button.volt-button-ghost {
+	border-color: transparent;
+	background: transparent;
+	color: var(--vscode-descriptionForeground);
+}
+
+.monaco-workbench .volt-button.volt-button-ghost:hover {
+	color: var(--vscode-foreground);
+	background: var(--vscode-toolbar-hoverBackground);
+}
+
+/*
+ * Danger: the error colour over a faint tint of itself, on whatever surface holds it. Red text on the
+ * theme's secondary grey lost its contrast wherever that grey is light.
+ */
+.monaco-workbench .volt-button.volt-button-danger {
+	color: var(--vscode-errorForeground);
+	border-color: color-mix(in srgb, var(--vscode-errorForeground) 30%, transparent);
+	background: color-mix(in srgb, var(--vscode-errorForeground) 10%, transparent);
+}
+
+.monaco-workbench .volt-button.volt-button-danger:hover {
+	color: var(--vscode-errorForeground);
+	border-color: color-mix(in srgb, var(--vscode-errorForeground) 45%, transparent);
+	background: color-mix(in srgb, var(--vscode-errorForeground) 18%, transparent);
+}
+
+.monaco-workbench .volt-button.disabled,
+.monaco-workbench .volt-button:disabled {
+	opacity: 0.45;
+	cursor: default;
+	pointer-events: none;
+}
+
+.monaco-workbench .volt-button .codicon {
+	font-size: 14px;
+	color: inherit;
+}
+
+/* Small: dense rows (provider actions). */
+.monaco-workbench .volt-button.volt-button-small {
+	height: 26px;
+	padding: 0 10px;
+	border-radius: 7px;
+	font-size: 12px;
+}

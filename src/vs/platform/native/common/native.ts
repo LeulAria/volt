@@ -32,6 +32,12 @@ export interface IOSStatistics {
 	totalmem: number;
 	freemem: number;
 	loadavg: number[];
+	/** With `detailed`: memory in use by apps (on macOS active, wired and compressed pages, not the file cache `freemem` leaves out). */
+	usedmem?: number;
+	/** With `detailed`: CPU time over all cores since boot, in ms; two readings give the load between them. */
+	cpu?: { readonly idle: number; readonly total: number };
+	/** With `detailed`: the home folder's volume, in bytes. */
+	disk?: { readonly total: number; readonly free: number };
 }
 
 export interface INativeHostOptions {
@@ -135,6 +141,12 @@ export interface ICommonNativeHostService {
 	setBackgroundThrottling(allowed: boolean): Promise<void>;
 
 	/**
+	 * Frosted, translucent chrome used by Agent layout. Restores the opaque
+	 * workbench background when `enabled` is false.
+	 */
+	setWindowTransparentChrome(enabled: boolean, options?: INativeHostOptions): Promise<void>;
+
+	/**
 	 * Make the window focused.
 	 * @param options specify the specific window to focus and the focus mode.
 	 * Defaults to {@link FocusMode.Transfer}.
@@ -163,7 +175,10 @@ export interface ICommonNativeHostService {
 	isRunningUnderARM64Translation(): Promise<boolean>;
 
 	getOSProperties(): Promise<IOSProperties>;
-	getOSStatistics(): Promise<IOSStatistics>;
+	/** The computer's display name, e.g. "LeulAria MacBook Pro". May include bidi marks from macOS. */
+	getComputerName(): Promise<string>;
+	/** `detailed` adds `usedmem`, `cpu` and `disk`. */
+	getOSStatistics(detailed?: boolean): Promise<IOSStatistics>;
 	getOSVirtualMachineHint(): Promise<number>;
 
 	getOSColorScheme(): Promise<IColorScheme>;
@@ -203,6 +218,7 @@ export interface ICommonNativeHostService {
 
 	// Lifecycle
 	notifyReady(): Promise<void>;
+	notifyWorkbenchRestored(): Promise<void>;
 	relaunch(options?: { addArgs?: string[]; removeArgs?: string[] }): Promise<void>;
 	reload(options?: { disableExtensions?: boolean }): Promise<void>;
 	closeWindow(options?: INativeHostOptions): Promise<void>;

@@ -1,0 +1,132 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+import { RunOnceScheduler } from '../../../../../base/common/async.js';
+import { Emitter, Event } from '../../../../../base/common/event.js';
+import { Disposable } from '../../../../../base/common/lifecycle.js';
+import { InstantiationType, registerSingleton } from '../../../../../platform/instantiation/common/extensions.js';
+import { createDecorator } from '../../../../../platform/instantiation/common/instantiation.js';
+import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
+import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../../common/contributions.js';
+import { IVoltHostToolCall, IVoltHostToolResult, IVoltHostToolService } from '../../../../services/voltRuntime/common/hostTools.js';
+import { applyProgress, IAgentProgress, isAgentProgress, PROGRESS_TOOLS, progressReply } from '../../../../services/voltRuntime/common/jobs/agentProgress.js';
+import { IAgentRuntimeService } from '../../../../services/voltRuntime/common/runtime.js';
+import { IAgentWorkspaceService } from '../workspace/agentWorkspace.js';
+
+const STORAGE_KEY = 'volt.agent.progress';
+const SAVE_MS = 1_000;
+/** Chats whose progress is kept across a reload. */
+const MAX_SAVED = 40;
+
+export const IAgentProgressService = createDecorator<IAgentProgressService>('agentProgressService');
+
+/**
+ * Where each chat's long work stands, as its agent last said with the `progress` tool. The side
+ * toolbar draws it at its top.
+ */
+export interface IAgentProgressService {
+	readonly _serviceBrand: undefined;
+	/** A chat's progress changed (fires with the chat id). */
+	readonly onDidChange: Event<string>;
+	get(chatId: string): IAgentProgress | undefined;
+	/** The user closed it. */
+	clear(chatId: string): void;
+}
+
+export class AgentProgressService extends Disposable implements IAgentProgressService {
+
+	declare readonly _serviceBrand: undefined;
+
+	private readonly _onDidChange = this._register(new Emitter<string>());
+	readonly onDidChange: Event<string> = this._onDidChange.event;
+	private readonly byChat = new Map<string, IAgentProgress>();
+	private readonly saver: RunOnceScheduler;
+
+	constructor(
+		@IVoltHostToolService hostTools: IVoltHostToolService,
+		@IAgentRuntimeService private readonly runtime: IAgentRuntimeService,
+		@IAgentWorkspaceService workspace: IAgentWorkspaceService,
+		@IStorageService private readonly storage: IStorageService,
+	) {
+		super();
+		this.restore();
+		this._register(hostTools.registerToolProvider({
+			tools: PROGRESS_TOOLS,
+			invoke: async (_name, args, call) => this.invoke(args, call),
+		}));
+		this.saver = this._register(new RunOnceScheduler(() => this.save(), SAVE_MS));
+		this._register(this.onDidChange(() => {
+			if (!this.saver.isScheduled()) {
+				this.saver.schedule();
+			}
+		}));
+		this._register(storage.onWillSaveState(() => this.save()));
+		// A deleted chat takes its progress with it.
+		this._register(workspace.onDidChange(e => {
+			if (e.slot === undefined && !workspace.get(e.sessionId) && this.byChat.delete(e.sessionId)) {
+				this._onDidChange.fire(e.sessionId);
+			}
+		}));
+	}
+
+	get(chatId: string): IAgentProgress | undefined {
+		return this.byChat.get(chatId);
+	}
+
+	clear(chatId: string): void {
+		if (this.byChat.delete(chatId)) {
+			this._onDidChange.fire(chatId);
+		}
+	}
+
+	private invoke(args: Record<string, unknown>, call: IVoltHostToolCall | undefined): IVoltHostToolResult {
+		const chatId = call?.sessionId ? this.runtime.chatFor(call.sessionId) : undefined;
+		if (!chatId) {
+			return { error: 'progress only works from a Volt chat.' };
+		}
+		const next = applyProgress(this.byChat.get(chatId), args, Date.now());
+		if ('error' in next) {
+			return { error: next.error };
+		}
+		// Re-inserted so the chats saved are the ones updated last.
+		this.byChat.delete(chatId);
+		this.byChat.set(chatId, next);
+		this._onDidChange.fire(chatId);
+		return { text: progressReply(next) };
+	}
+
+	private save(): void {
+		this.saver.cancel();
+		const entries = [...this.byChat].slice(-MAX_SAVED);
+		if (entries.length) {
+			this.storage.store(STORAGE_KEY, JSON.stringify(entries), StorageScope.WORKSPACE, StorageTarget.MACHINE);
+		} else {
+			this.storage.remove(STORAGE_KEY, StorageScope.WORKSPACE);
+		}
+	}
+
+	private restore(): void {
+		try {
+			const stored: unknown = JSON.parse(this.storage.get(STORAGE_KEY, StorageScope.WORKSPACE, '[]'));
+			for (const entry of Array.isArray(stored) ? stored : []) {
+				if (Array.isArray(entry) && typeof entry[0] === 'string' && isAgentProgress(entry[1])) {
+					this.byChat.set(entry[0], entry[1]);
+				}
+			}
+		} catch {
+			// Unreadable: start without.
+		}
+	}
+}
+
+registerSingleton(IAgentProgressService, AgentProgressService, InstantiationType.Delayed);
+
+/** Serves the progress tool from the start, before any chat's toolbar asks for it. */
+class AgentProgressContribution implements IWorkbenchContribution {
+	static readonly ID = 'workbench.contrib.voltAgentProgress';
+	constructor(@IAgentProgressService _service: IAgentProgressService) { }
+}
+
+registerWorkbenchContribution2(AgentProgressContribution.ID, AgentProgressContribution, WorkbenchPhase.AfterRestored);

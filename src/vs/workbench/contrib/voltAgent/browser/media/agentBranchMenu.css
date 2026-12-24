@@ -1,0 +1,34 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * The branch dropdown (agentBranchMenu.ts): a search field over the list, names only, and a check
+ * at the end of the current branch. Its rows are the menu's VS Code list rows, edge to edge with
+ * no padding around the list and no rounded corners, in the theme's selection color (volt-lists).
+ * Its flyouts (Create new branch from, Checkout detached) match.
+ */
+.volt-menu.volt-agent-branch-menu {
+	border-radius: 10px;
+}
+
+.volt-menu.volt-agent-branch-menu .volt-menu-search {
+	height: 38px;
+}
+
+/* The names line up with the search field's text. */
+.volt-menu.volt-agent-branch-menu .volt-menu-row,
+.volt-menu.volt-agent-branch-menu .volt-menu-header,
+.volt-menu.volt-agent-branch-menu .volt-menu-message {
+	padding-left: 12px;
+	padding-right: 12px;
+}
+
+.volt-menu.volt-agent-branch-menu .volt-menu-row {
+	font-weight: 400;
+}
+
+.volt-menu.volt-agent-branch-menu .volt-menu-row.checked .volt-menu-trailing {
+	opacity: 0.8;
+}

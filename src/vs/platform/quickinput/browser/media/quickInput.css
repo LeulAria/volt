@@ -9,15 +9,34 @@
 	z-index: 2550;
 	left: 50%;
 	-webkit-app-region: no-drag;
+	box-sizing: border-box;
 	border-radius: 6px;
+	overflow: hidden;
+	background-color: var(--vscode-sideBar-background) !important;
+}
+
+/*
+ * Glass rim without `backdrop-filter` (it breaks the see-through window): a 1px see-through rim,
+ * a top highlight, and the usual drop shadow. !important beats the inline widget border and shadow.
+ * High contrast themes keep their contrast border.
+ */
+.monaco-workbench.vs-dark .quick-input-widget {
+	border: 1px solid rgba(255, 255, 255, 0.14) !important;
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0 8px 2px var(--vscode-widget-shadow) !important;
+}
+
+.monaco-workbench.vs .quick-input-widget {
+	border: 1px solid rgba(0, 0, 0, 0.12) !important;
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 0 8px 2px var(--vscode-widget-shadow) !important;
 }
 
 .quick-input-titlebar {
 	cursor: grab;
 	display: flex;
 	align-items: center;
-	border-top-right-radius: 5px;
-	border-top-left-radius: 5px;
+	border-top-right-radius: 6px;
+	border-top-left-radius: 6px;
+	background-color: transparent !important;
 }
 
 .quick-input-left-action-bar {
@@ -76,7 +95,11 @@
 .quick-input-header {
 	cursor: grab;
 	display: flex;
-	padding: 6px 6px 2px 6px;
+	padding: 4px 0 0;
+	border-bottom: 1px solid color-mix(in srgb, var(--vscode-foreground) 18%, transparent);
+	border-top-left-radius: 6px;
+	border-top-right-radius: 6px;
+	background-color: transparent !important;
 }
 
 .quick-input-widget.hidden-input .quick-input-header {
@@ -102,6 +125,29 @@
 	margin-top: 6px;
 }
 
+/*
+ * Volt: a multi-select's header lines up with its rows. The toggle-all box sits over the rows' boxes
+ * (12px in, centred on the filter line), the filter text starts where the rows' labels start (no
+ * magnifier, no inset), and the count and OK are one height, centred on the same line, 12px from the edge.
+ */
+.quick-input-widget .quick-input-header > .monaco-checkbox {
+	align-self: center;
+	/* The filter line has 4px under it (the box's padding): the same here keeps the box on its centre. */
+	margin: 0 0 4px 12px;
+}
+
+.quick-input-widget.show-checkboxes .quick-input-search-icon {
+	display: none;
+}
+
+.quick-input-widget.show-checkboxes .quick-input-box {
+	padding-left: 0;
+}
+
+.quick-input-widget.show-checkboxes .quick-input-box .monaco-inputbox > .ibwrapper > .input {
+	padding-left: 0;
+}
+
 .quick-input-filter {
 	flex-grow: 1;
 	display: flex;
@@ -110,6 +156,46 @@
 
 .quick-input-box {
 	flex-grow: 1;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 0 12px 4px;
+	background: transparent !important;
+}
+
+.quick-input-search-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	height: 14px;
+	flex-shrink: 0;
+	color: var(--vscode-foreground);
+	opacity: 0.75;
+}
+
+.quick-input-search-icon svg {
+	display: block;
+	width: 14px;
+	height: 14px;
+}
+
+.quick-input-box .monaco-findInput,
+.quick-input-box .monaco-inputbox,
+.quick-input-box .monaco-inputbox.idle,
+.quick-input-box .monaco-inputbox.synthetic-focus,
+.quick-input-box .monaco-inputbox > .ibwrapper > .input {
+	background: transparent !important;
+	background-color: transparent !important;
+	border: none !important;
+	outline: none !important;
+	box-shadow: none !important;
+	border-radius: 0 !important;
+}
+
+.quick-input-box .monaco-findInput {
+	flex: 1;
+	min-width: 0;
 }
 
 .quick-input-widget.show-checkboxes .quick-input-box,
@@ -123,31 +209,37 @@
 }
 
 .quick-input-count {
-	align-self: center;
 	position: absolute;
+	top: 0;
+	bottom: 4px;
 	right: 4px;
 	display: flex;
 	align-items: center;
 }
 
 .quick-input-count .monaco-count-badge {
-	vertical-align: middle;
-	padding: 2px 4px;
-	border-radius: 2px;
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	height: 23px;
+	padding: 0 8px;
+	border-radius: 3px;
 	min-height: auto;
 	line-height: normal;
 }
 
 .quick-input-action {
-	margin-left: 6px;
+	align-self: flex-start;
+	margin: 0 12px 0 4px;
 }
 
 .quick-input-action .monaco-text-button {
 	font-size: 11px;
-	padding: 0 6px;
+	padding: 0 10px;
 	display: flex;
-	height: 25px;
+	height: 23px;
 	align-items: center;
+	border-radius: 3px;
 }
 
 .quick-input-message {
@@ -168,33 +260,50 @@
 
 .quick-input-progress.monaco-progress-container {
 	position: relative;
+	/* Volt: drawn over the first row, not as a 2px strip between the header's hairline and the list. */
+	z-index: 1;
+	margin-bottom: -2px;
 }
 
 .quick-input-list {
 	line-height: 22px;
+	background-color: transparent !important;
 }
 
+.quick-input-list .monaco-list,
+.quick-input-list .monaco-list-rows,
+.quick-input-list .monaco-scrollable-element,
+.quick-input-list .monaco-list-row:not(.focused):not(.selected):not(:hover) {
+	background: transparent !important;
+	background-color: transparent !important;
+}
+
+/*
+ * Volt: the list is a plain VS Code list, edge to edge. No padding around it (sides, top or bottom: the
+ * first row sits under the header's hairline, the last on the widget's bottom edge), square 26px rows,
+ * and group dividers across the full width. The 12px inside each row lines its icon up with the search icon.
+ */
 .quick-input-widget.hidden-input .quick-input-list {
-	margin-top: 4px;
-	/* reduce margins when input box hidden */
-	padding-bottom: 4px;
+	margin-top: 0;
+	padding-bottom: 0;
 }
 
 .quick-input-list .monaco-list {
 	overflow: hidden;
-	max-height: calc(20 * 22px);
-	padding-bottom: 5px;
+	max-height: calc(20 * 26px);
+	padding-bottom: 0;
 }
 
 .quick-input-list .monaco-scrollable-element {
-	padding: 0px 6px;
+	padding: 0;
 }
 
 .quick-input-list .quick-input-list-entry {
 	box-sizing: border-box;
 	overflow: hidden;
 	display: flex;
-	padding: 0 6px;
+	align-items: center;
+	padding: 0 12px;
 }
 
 .quick-input-list .quick-input-list-entry.quick-input-list-separator-border {
@@ -203,7 +312,7 @@
 }
 
 .quick-input-list .monaco-list-row {
-	border-radius: 3px;
+	border-radius: 0;
 }
 
 .quick-input-list .monaco-list-row[data-index="0"] .quick-input-list-entry.quick-input-list-separator-border {
@@ -213,6 +322,7 @@
 .quick-input-list .quick-input-list-label {
 	overflow: hidden;
 	display: flex;
+	align-items: center;
 	height: 100%;
 	flex: 1;
 }
@@ -221,9 +331,11 @@
 	margin-right: 0;
 }
 
+/* Centered in the row, which is taller than a line. */
 .quick-input-widget .quick-input-list .monaco-checkbox,
 .quick-input-widget .quick-input-tree .monaco-checkbox {
-	margin-top: 4px;
+	margin-top: 0;
+	align-self: center;
 }
 
 .quick-input-list .quick-input-list-icon {
@@ -243,6 +355,7 @@
 	text-overflow: ellipsis;
 	display: flex;
 	flex-direction: column;
+	justify-content: center;
 	height: 100%;
 	flex: 1;
 	margin-left: 5px;
@@ -294,6 +407,18 @@
 .quick-input-list .quick-input-list-entry .quick-input-list-separator {
 	margin-right: 4px;
 	/* separate from keybindings or actions */
+}
+
+/* Volt: a group's name ("recently opened", "Detected") is a quiet caption, not a second label. */
+.quick-input-list .monaco-list-row .quick-input-list-entry .quick-input-list-separator {
+	flex: none;
+	margin-right: 0;
+	font-size: 11px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.quick-input-list .monaco-list-row .quick-input-list-entry.has-actions .quick-input-list-separator {
+	margin-right: 4px;
 }
 
 .quick-input-list .quick-input-list-entry-action-bar {
@@ -352,7 +477,7 @@
 }
 
 .quick-input-list .quick-input-list-separator-as-item {
-	padding: 4px 6px;
+	padding: 4px 12px;
 	font-size: 12px;
 }
 
@@ -371,9 +496,9 @@
 	border-top-style: none;
 }
 
-/* Give sticky row the same padding as the scrollable list */
+/* Give sticky row the same padding as the scrollable list (none: rows run edge to edge) */
 .quick-input-list .monaco-tree-sticky-row {
-	padding: 0 5px;
+	padding: 0;
 }
 
 /* Hide the twistie containers so that there isn't blank indent */
@@ -385,20 +510,26 @@
 
 .quick-input-tree .monaco-list {
 	overflow: hidden;
-	max-height: calc(20 * 22px);
-	padding-bottom: 5px;
+	max-height: calc(20 * 26px);
+	padding-bottom: 0;
+}
+
+.quick-input-tree .monaco-list-row {
+	border-radius: 0;
 }
 
 .quick-input-tree .quick-input-tree-entry {
 	box-sizing: border-box;
 	overflow: hidden;
 	display: flex;
-	padding: 0 6px;
+	align-items: center;
+	padding: 0 12px;
 }
 
 .quick-input-tree .quick-input-tree-label {
 	overflow: hidden;
 	display: flex;
+	align-items: center;
 	height: 100%;
 	flex: 1;
 }
@@ -420,6 +551,7 @@
 	text-overflow: ellipsis;
 	display: flex;
 	flex-direction: column;
+	justify-content: center;
 	height: 100%;
 	flex: 1;
 	margin-left: 5px;

@@ -10,7 +10,7 @@ import { LinkedList } from '../../../base/common/linkedList.js';
 import { ThemeIcon } from '../../../base/common/themables.js';
 import { ICommandAction, ICommandActionTitle, Icon, ILocalizedString } from '../../action/common/action.js';
 import { Categories } from '../../action/common/actionCommonCategories.js';
-import { CommandsRegistry, ICommandService } from '../../commands/common/commands.js';
+import { CommandsRegistry, CommandVisibility, ICommandService } from '../../commands/common/commands.js';
 import { ContextKeyExpr, ContextKeyExpression, IContextKeyService } from '../../contextkey/common/contextkey.js';
 import { createDecorator, ServicesAccessor } from '../../instantiation/common/instantiation.js';
 import { IKeybindingRule, KeybindingsRegistry } from '../../keybinding/common/keybindingsRegistry.js';
@@ -226,39 +226,6 @@ export class MenuId {
 	static readonly MergeInputResultToolbar = new MenuId('MergeToolbarResultToolbar');
 	static readonly InlineSuggestionToolbar = new MenuId('InlineSuggestionToolbar');
 	static readonly InlineEditToolbar = new MenuId('InlineEditToolbar');
-	static readonly ChatContext = new MenuId('ChatContext');
-	static readonly ChatCodeBlock = new MenuId('ChatCodeblock');
-	static readonly ChatCompareBlock = new MenuId('ChatCompareBlock');
-	static readonly ChatMessageTitle = new MenuId('ChatMessageTitle');
-	static readonly ChatHistory = new MenuId('ChatHistory');
-	static readonly ChatWelcomeHistoryContext = new MenuId('ChatWelcomeHistoryContext');
-	static readonly ChatMessageFooter = new MenuId('ChatMessageFooter');
-	static readonly ChatExecute = new MenuId('ChatExecute');
-	static readonly ChatExecuteSecondary = new MenuId('ChatExecuteSecondary');
-	static readonly ChatInput = new MenuId('ChatInput');
-	static readonly ChatInputSide = new MenuId('ChatInputSide');
-	static readonly ChatModePicker = new MenuId('ChatModePicker');
-	static readonly ChatEditingWidgetToolbar = new MenuId('ChatEditingWidgetToolbar');
-	static readonly ChatEditingEditorContent = new MenuId('ChatEditingEditorContent');
-	static readonly ChatEditingEditorHunk = new MenuId('ChatEditingEditorHunk');
-	static readonly ChatEditingDeletedNotebookCell = new MenuId('ChatEditingDeletedNotebookCell');
-	static readonly ChatInputAttachmentToolbar = new MenuId('ChatInputAttachmentToolbar');
-	static readonly ChatEditingWidgetModifiedFilesToolbar = new MenuId('ChatEditingWidgetModifiedFilesToolbar');
-	static readonly ChatInputResourceAttachmentContext = new MenuId('ChatInputResourceAttachmentContext');
-	static readonly ChatInputSymbolAttachmentContext = new MenuId('ChatInputSymbolAttachmentContext');
-	static readonly ChatInlineResourceAnchorContext = new MenuId('ChatInlineResourceAnchorContext');
-	static readonly ChatInlineSymbolAnchorContext = new MenuId('ChatInlineSymbolAnchorContext');
-	static readonly ChatMessageCheckpoint: MenuId = new MenuId('ChatMessageCheckpoint');
-	static readonly ChatMessageRestoreCheckpoint: MenuId = new MenuId('ChatMessageRestoreCheckpoint');
-	static readonly ChatEditingCodeBlockContext = new MenuId('ChatEditingCodeBlockContext');
-	static readonly ChatTitleBarMenu = new MenuId('ChatTitleBarMenu');
-	static readonly ChatAttachmentsContext = new MenuId('ChatAttachmentsContext');
-	static readonly ChatToolOutputResourceToolbar = new MenuId('ChatToolOutputResourceToolbar');
-	static readonly ChatTextEditorMenu = new MenuId('ChatTextEditorMenu');
-	static readonly ChatToolOutputResourceContext = new MenuId('ChatToolOutputResourceContext');
-	static readonly ChatMultiDiffContext = new MenuId('ChatMultiDiffContext');
-	static readonly ChatSessionsMenu = new MenuId('ChatSessionsMenu');
-	static readonly ChatConfirmationMenu = new MenuId('ChatConfirmationMenu');
 	static readonly AccessibleView = new MenuId('AccessibleView');
 	static readonly MultiDiffEditorFileToolbar = new MenuId('MultiDiffEditorFileToolbar');
 	static readonly DiffEditorHunkToolbar = new MenuId('DiffEditorHunkToolbar');
@@ -605,6 +572,11 @@ interface IAction2CommonOptions extends ICommandAction {
 	 * One keybinding.
 	 */
 	keybinding?: OneOrN<Omit<IKeybindingRule, 'id'>>;
+
+	/**
+	 * Who may run the command; see {@link CommandVisibility}. Volt's commands must say.
+	 */
+	visibility?: CommandVisibility;
 }
 
 interface IBaseAction2Options extends IAction2CommonOptions {
@@ -656,7 +628,7 @@ export function registerAction2(ctor: { new(): Action2 }): IDisposable {
 	const disposables: IDisposable[] = []; // not using `DisposableStore` to reduce startup perf cost
 	const action = new ctor();
 
-	const { f1, menu, keybinding, ...command } = action.desc;
+	const { f1, menu, keybinding, visibility, ...command } = action.desc;
 
 	if (CommandsRegistry.getCommand(command.id)) {
 		throw new Error(`Cannot register two commands with the same id: ${command.id}`);
@@ -666,7 +638,8 @@ export function registerAction2(ctor: { new(): Action2 }): IDisposable {
 	disposables.push(CommandsRegistry.registerCommand({
 		id: command.id,
 		handler: (accessor, ...args) => action.run(accessor, ...args),
-		metadata: command.metadata ?? { description: action.desc.title }
+		metadata: command.metadata ?? { description: action.desc.title },
+		...(visibility ? { visibility } : {})
 	}));
 
 	// menu

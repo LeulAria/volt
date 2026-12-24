@@ -1,0 +1,3752 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * Browser tabs keep their page across group moves: each tab's view lives in one layer per editor
+ * part (browserViewLayer in browserEditor.ts) and is laid over the pane showing it. No z-index on
+ * the layer, so sashes (35) and the editor drop overlay (10000) still paint above the page.
+ */
+.part.editor.volt-browser-view-host {
+	position: relative;
+}
+
+.volt-browser-view-layer {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+/* Solid fill and its own contained layer under the webview (see the volt-transparent-window skill). */
+.volt-browser-view {
+	position: absolute;
+	pointer-events: auto;
+	background: var(--volt-agent-window-bg-base, var(--vscode-editor-background, #1e1e1e));
+	isolation: isolate;
+	contain: paint;
+}
+
+.volt-browser-view.parked {
+	visibility: hidden;
+	pointer-events: none;
+}
+
+/*
+ * A tab an agent drives out of sight (runUnder in browserEditor.ts): laid under the user's tab at the
+ * same size, still visible to Chromium so its page keeps painting, but covered and out of the pointer's way.
+ */
+.volt-browser-view.underneath {
+	z-index: -1;
+	pointer-events: none;
+}
+
+.volt-browser-slot {
+	width: 100%;
+	height: 100%;
+}
+
+.volt-browser-editor {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	width: 100%;
+	background: var(--vscode-editor-background);
+	color: var(--vscode-foreground);
+	overflow: hidden;
+	position: relative;
+}
+
+/*
+ * The tab favicon is a URI image (`.monaco-icon-label-iconpath`): a 16px box with the
+ * tree-row `margin-top: 2px`, so it sits on the top of the 35px tab. The title and the
+ * close button are centered in that tab. Center the image with them. The globe fallback
+ * is a `::before` icon already stretched to the tab height, so leave it alone. That
+ * fallback also keeps a 6px gap (`padding-right` on `::before`); the URI image has none,
+ * so a loaded favicon sits flush against the title.
+ */
+.monaco-workbench .part.editor > .content .editor-group-container > .title .tabs-container > .tab .monaco-icon-label-iconpath {
+	align-self: center;
+	margin-top: 0;
+	margin-right: 6px;
+}
+
+.volt-browser-toolbar {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: 0 0 auto;
+	padding: 8px 10px;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+	box-sizing: border-box;
+}
+
+.monaco-workbench.vs .volt-browser-toolbar,
+.monaco-workbench.hc-light .volt-browser-toolbar {
+	border-bottom-color: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+}
+
+.volt-browser-nav,
+.volt-browser-action {
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: #c2c2c2;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+}
+
+.monaco-workbench.vs .volt-browser-nav,
+.monaco-workbench.hc-light .volt-browser-nav,
+.monaco-workbench.vs .volt-browser-action,
+.monaco-workbench.hc-light .volt-browser-action {
+	color: #4a4a4a;
+}
+
+.volt-browser-nav:hover:not(:disabled),
+.volt-browser-action:hover {
+	background: rgba(255, 255, 255, 0.08);
+	color: #fff;
+}
+
+.monaco-workbench.vs .volt-browser-nav:hover:not(:disabled),
+.monaco-workbench.hc-light .volt-browser-nav:hover:not(:disabled),
+.monaco-workbench.vs .volt-browser-action:hover,
+.monaco-workbench.hc-light .volt-browser-action:hover {
+	background: rgba(0, 0, 0, 0.06);
+	color: #000;
+}
+
+.volt-browser-nav:disabled {
+	opacity: 0.35;
+	cursor: default;
+}
+
+.volt-browser-nav .codicon,
+.volt-browser-action .codicon {
+	font-size: 14px;
+}
+
+.volt-browser-icon,
+.volt-browser-icon svg {
+	width: 16px;
+	height: 16px;
+	display: block;
+	color: inherit;
+}
+
+.volt-browser-url {
+	flex: 1 1 auto;
+	width: 100%;
+	min-width: 0;
+	height: 28px;
+	padding: 0 12px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	font-size: 13px;
+	outline: none;
+	box-shadow: none;
+	box-sizing: border-box;
+	transition: background-color 120ms ease;
+}
+
+.volt-browser-url:hover:not(:focus) {
+	background: #2a2a2a;
+}
+
+.monaco-workbench.vs .volt-browser-url:hover:not(:focus),
+.monaco-workbench.hc-light .volt-browser-url:hover:not(:focus) {
+	background: rgba(0, 0, 0, 0.08);
+}
+
+.monaco-workbench input.volt-browser-url:focus,
+.monaco-workbench input.volt-browser-url:focus-visible {
+	outline: none !important;
+	border: 0 !important;
+	box-shadow: none !important;
+	background: transparent;
+}
+
+.volt-browser-actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	flex: 0 0 auto;
+	height: 24px;
+	padding: 0;
+	gap: 1px;
+	background: transparent;
+}
+
+.volt-browser-actions .volt-browser-action {
+	width: 24px;
+	height: 24px;
+	border-radius: 6px;
+	background: transparent;
+	color: #c2c2c2;
+	transition: background-color 120ms ease, color 120ms ease;
+}
+
+.monaco-workbench.vs .volt-browser-actions .volt-browser-action,
+.monaco-workbench.hc-light .volt-browser-actions .volt-browser-action {
+	color: #4a4a4a;
+}
+
+.volt-browser-actions .volt-browser-action:hover {
+	background: rgba(255, 255, 255, 0.08);
+	color: #fff;
+}
+
+.monaco-workbench.vs .volt-browser-actions .volt-browser-action:hover,
+.monaco-workbench.hc-light .volt-browser-actions .volt-browser-action:hover {
+	background: rgba(0, 0, 0, 0.06);
+	color: #000;
+}
+
+.volt-browser-actions .volt-browser-action.design.active {
+	width: auto;
+	min-width: 24px;
+	height: 24px;
+	padding: 0 5px 0 8px;
+	border-radius: 999px;
+	gap: 6px;
+	background: rgba(59, 130, 246, 0.16);
+	color: #60a5fa;
+}
+
+.monaco-workbench.vs .volt-browser-actions .volt-browser-action.design.active,
+.monaco-workbench.hc-light .volt-browser-actions .volt-browser-action.design.active {
+	background: rgba(37, 99, 235, 0.12);
+	color: #2563eb;
+}
+
+.volt-browser-design-label {
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1;
+	white-space: nowrap;
+	color: inherit;
+}
+
+.volt-browser-design-close {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	padding: 0;
+	border-radius: 50%;
+	background: transparent;
+	color: inherit;
+	line-height: 1;
+	transition: background-color 120ms ease;
+}
+
+.volt-browser-design-close:hover {
+	background: rgba(96, 165, 250, 0.28);
+}
+
+.monaco-workbench.vs .volt-browser-design-close:hover,
+.monaco-workbench.hc-light .volt-browser-design-close:hover {
+	background: rgba(37, 99, 235, 0.2);
+}
+
+.volt-browser-design-close .volt-browser-icon,
+.volt-browser-design-close .volt-browser-icon svg {
+	width: 10px;
+	height: 10px;
+}
+
+.volt-browser-stage {
+	position: relative;
+	flex: 1 1 auto;
+	min-height: 0;
+	width: 100%;
+	overflow: hidden;
+	background: #111;
+}
+
+/* What shows before a page paints: the theme's surface, not a black slab. */
+.monaco-workbench.vs .volt-browser-stage,
+.monaco-workbench.hc-light .volt-browser-stage {
+	background: var(--vscode-editor-background);
+}
+
+/*
+ * Opacity just under 1 keeps the page in its own compositor pass instead of being merged into
+ * the window's root pass. A page's `backdrop-filter` (frosted headers) then blurs inside that
+ * pass only; merged into the root pass it breaks the see-through window (black sidebar, trails).
+ */
+.volt-browser-frame,
+webview.volt-browser-frame {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	border: 0;
+	background: #fff;
+	display: flex;
+	opacity: 0.999;
+}
+
+.volt-browser-error {
+	position: absolute;
+	inset: 0;
+	z-index: 4;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 24px;
+	text-align: center;
+	color: var(--vscode-descriptionForeground);
+	background: var(--vscode-editor-background);
+}
+
+.volt-browser-overlay {
+	position: absolute;
+	inset: 0;
+	z-index: 5;
+	pointer-events: none;
+}
+
+.volt-browser-overlay.active {
+	pointer-events: auto;
+	cursor: crosshair;
+}
+
+/* Fn held: the page is used as a page (its clicks go through), so the picker's crosshair goes. */
+.volt-browser-overlay.active.page-pointer {
+	cursor: pointer;
+}
+
+.volt-browser-box {
+	position: absolute;
+	box-sizing: border-box;
+	pointer-events: none;
+	border-radius: 0;
+}
+
+.volt-browser-box.hover {
+	border: 1.5px solid rgba(96, 165, 250, 0.7);
+	background: rgba(96, 165, 250, 0.06);
+}
+
+.volt-browser-box.select,
+.volt-browser-box.mark {
+	border: 2px solid var(--volt-mark-color, #89b4fa);
+	background: color-mix(in srgb, var(--volt-mark-color, #89b4fa) 8%, transparent);
+	transition: box-shadow 120ms ease, background-color 120ms ease;
+}
+
+.volt-browser-box.mark.glow {
+	z-index: 6;
+	background: color-mix(in srgb, var(--volt-mark-color, #89b4fa) 16%, transparent);
+	box-shadow: 0 0 0 1px color-mix(in srgb, var(--volt-mark-color, #89b4fa) 55%, transparent);
+}
+
+.volt-browser-box.draw {
+	border: 1.5px dashed #60a5fa;
+	background: rgba(59, 130, 246, 0.12);
+}
+
+.volt-browser-hint {
+	position: absolute;
+	top: 18px;
+	right: 18px;
+	z-index: 6;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 2px;
+	padding: 7px 14px;
+	/*
+	 * Dashed like the drawn area, the old light blue at 40%. No blur behind it: backdrop-filter over the
+	 * page turns the see-through window's sidebar black. The text shadow keeps the words readable instead.
+	 */
+	border: 1px dashed rgba(191, 219, 254, 0.8);
+	border-radius: 7px;
+	background: rgba(147, 197, 253, 0.4);
+	color: #fff;
+	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+	font-size: 15px;
+	line-height: 1.25;
+	pointer-events: none;
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+	white-space: nowrap;
+}
+
+.volt-browser-hint-path {
+	font-weight: 500;
+}
+
+.volt-browser-hint-text {
+	font-weight: 400;
+}
+
+.volt-browser-prompt {
+	position: absolute;
+	z-index: 7;
+	width: 350px;
+	box-sizing: border-box;
+	pointer-events: auto;
+	cursor: default;
+	overflow: visible;
+	/* No frame of its own: the composer is the whole box, like the chat's. */
+	background: transparent;
+	border: 0;
+	border-radius: 12px;
+	box-shadow: none;
+}
+
+.volt-browser-prompt:has(.volt-browser-agent-composer.empty:not(.has-content)) {
+	border-radius: 999px;
+}
+
+/* Dragged by its blank parts (voltDraggableBox.ts), like the screenshot thumbnail on macOS. */
+.volt-box-dragging,
+.volt-box-dragging * {
+	cursor: grabbing !important;
+	user-select: none;
+}
+
+.volt-browser-prompt > .volt-browser-agent-composer {
+	position: relative;
+	z-index: 1;
+	opacity: 1;
+	border: 1px solid var(--vscode-widget-border, rgba(255, 255, 255, 0.18)) !important;
+	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28) !important;
+	--volt-mode-send-bg: #f4f4f5;
+	--volt-mode-send-fg: #111;
+}
+
+.volt-browser-comment {
+	position: absolute;
+	z-index: 8;
+	box-sizing: border-box;
+	max-width: 280px;
+	pointer-events: auto;
+	overflow: visible;
+}
+
+.volt-browser-comment:not(.expanded) {
+	width: 28px;
+	height: 28px;
+	max-width: none;
+}
+
+/* Comment pins: round, with the sharp top-left corner on the element's corner. Matches BROWSER_COMMENT_PIN_SIZE. */
+.volt-browser-comment-badge,
+.volt-browser-draft-pin {
+	position: relative;
+	top: auto;
+	left: auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	box-sizing: border-box;
+	border: 1.5px solid color-mix(in srgb, var(--vscode-foreground, #cccccc) 85%, transparent);
+	border-radius: 0 50% 50% 50%;
+	background: var(--vscode-editor-background, #1e1e1e);
+	color: var(--vscode-foreground, #cccccc);
+	font: 600 12px/1 var(--volt-font);
+	letter-spacing: -0.02em;
+	cursor: pointer;
+	user-select: none;
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+/* The pin for the comment being written. It marks the element; the draft box beside it takes the input. */
+.volt-browser-draft-pin {
+	position: absolute;
+	z-index: 8;
+	cursor: default;
+	pointer-events: none;
+}
+
+.volt-browser-draft-pin.hidden {
+	display: none;
+}
+
+.volt-browser-draft-pin .codicon {
+	font-size: 14px;
+}
+
+.volt-browser-comment-body {
+	display: none;
+}
+
+.monaco-workbench.vs .volt-browser-comment-badge,
+.monaco-workbench.hc-light .volt-browser-comment-badge,
+.monaco-workbench.vs .volt-browser-draft-pin,
+.monaco-workbench.hc-light .volt-browser-draft-pin {
+	background: var(--vscode-editor-background, #ffffff);
+	border-color: color-mix(in srgb, var(--vscode-foreground, #1a1a1a) 70%, transparent);
+	color: var(--vscode-foreground, #1a1a1a);
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+}
+
+.monaco-workbench.vs .volt-browser-comment.expanded,
+.monaco-workbench.hc-light .volt-browser-comment.expanded,
+.monaco-workbench.vs .volt-browser-prompt,
+.monaco-workbench.hc-light .volt-browser-prompt {
+	color: var(--vscode-foreground, #1a1a1a);
+}
+
+.monaco-workbench.vs .volt-browser-prompt > .volt-browser-agent-composer,
+.monaco-workbench.hc-light .volt-browser-prompt > .volt-browser-agent-composer,
+.monaco-workbench.vs .volt-browser-comment.expanded > .volt-browser-agent-composer,
+.monaco-workbench.hc-light .volt-browser-comment.expanded > .volt-browser-agent-composer {
+	border-color: var(--vscode-widget-border, rgba(0, 0, 0, 0.14)) !important;
+	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) !important;
+}
+
+.volt-browser-comment.expanded {
+	z-index: 9;
+	width: 350px;
+	max-width: calc(100% - 16px);
+	background: transparent;
+	border: 0;
+	border-radius: 12px;
+	box-shadow: none;
+}
+
+.volt-browser-comment.expanded .volt-browser-comment-badge,
+.volt-browser-comment.expanded .volt-browser-comment-body {
+	display: none;
+}
+
+/* The content grid sets display:grid !important. This has to outrank it, or closing
+	a comment leaves the composer painted in the 30px pin (the mic / send pill). */
+.volt-browser-comment:not(.expanded) > .volt-agent-input-box.follow-up.volt-browser-agent-composer:not(.dock):not(.multiline),
+.volt-browser-comment:not(.expanded) > .volt-agent-input-box.follow-up.volt-browser-agent-composer:not(.dock).multiline {
+	display: none !important;
+}
+
+.volt-browser-comment.expanded > .volt-browser-agent-composer {
+	width: 100%;
+	border: 1px solid var(--vscode-widget-border, rgba(255, 255, 255, 0.18)) !important;
+	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28) !important;
+	border-radius: 12px;
+	--volt-mode-send-bg: #f4f4f5;
+	--volt-mode-send-fg: #111;
+}
+
+/* Compact follow-up composer: same pill as the agent window, no + / toolbar. */
+.volt-agent-input-box.follow-up.volt-browser-agent-composer,
+.volt-agent-input-box.follow-up:not(.multiline).volt-browser-agent-composer {
+	--volt-composer-bg: var(--volt-surface-raised);
+	--vscode-editor-background: transparent;
+	--vscode-editorGutter-background: transparent;
+	--volt-mode-send-bg: #f4f4f5;
+	--volt-mode-send-fg: #111;
+	width: 100%;
+	max-width: none;
+	margin: 0;
+	background: var(--volt-surface-raised);
+}
+
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock,
+.volt-agent-input-box.follow-up:not(.multiline).volt-browser-agent-composer.dock {
+	--volt-composer-bg: var(--volt-surface-raised) !important;
+	--vscode-editor-background: transparent !important;
+	--vscode-editorGutter-background: transparent !important;
+	background: var(--volt-surface-raised) !important;
+	border: 0;
+	box-shadow: none;
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+}
+
+.monaco-workbench.vs .volt-agent-input-box.follow-up.volt-browser-agent-composer,
+.monaco-workbench.hc-light .volt-agent-input-box.follow-up.volt-browser-agent-composer {
+	--volt-composer-bg: rgba(236, 236, 236, 0.82);
+	/* Send as in the chat composer: foreground fill, editor-colour icon. The composer blanks
+		--vscode-editor-background, so the icon reads the copy taken on .volt-browser-editor. */
+	--volt-mode-send-bg: var(--vscode-foreground);
+	--volt-mode-send-fg: var(--volt-browser-editor-bg, #fff);
+	background: rgba(236, 236, 236, 0.82);
+}
+
+.monaco-workbench.vs .volt-agent-input-box.follow-up.volt-browser-agent-composer.dock,
+.monaco-workbench.hc-light .volt-agent-input-box.follow-up.volt-browser-agent-composer.dock {
+	--volt-composer-bg: rgba(236, 236, 236, 0.82) !important;
+	--vscode-editor-background: transparent !important;
+	--vscode-editorGutter-background: transparent !important;
+	background: rgba(236, 236, 236, 0.82) !important;
+}
+
+.volt-browser-agent-composer .volt-agent-monaco {
+	order: 1;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.volt-browser-composer-actions {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex: 0 0 auto;
+}
+
+/* Selection prompt: empty stays a single-line pill. */
+.volt-agent-input-box.follow-up.volt-browser-agent-composer:not(.dock).empty {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	height: 38px;
+	min-height: 38px;
+	max-height: 38px;
+	border-radius: 999px;
+	padding: 0 6px 0 10px;
+}
+
+.volt-browser-agent-composer:not(.dock).empty:not(.has-content) .volt-agent-model,
+.volt-browser-agent-composer:not(.dock).empty:not(.has-content) .volt-browser-composer-plus,
+.volt-browser-agent-composer:not(.dock).empty:not(.has-content) .volt-browser-composer-mic,
+.volt-browser-agent-composer:not(.dock).empty:not(.has-content) .volt-browser-composer-batch {
+	display: none !important;
+}
+
+.volt-browser-agent-composer:not(.dock).empty .volt-browser-composer-actions {
+	order: 2;
+	align-self: center;
+	margin-left: 6px;
+}
+
+/* Selection prompt: a mention or typed text uses a stacked model/send row. */
+.volt-agent-input-box.follow-up.volt-browser-agent-composer:not(.dock):not(.empty),
+.volt-agent-input-box.follow-up.volt-browser-agent-composer:not(.dock).has-content,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer:not(.dock):not(.empty).multiline,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer:not(.dock).has-content.multiline {
+	display: grid !important;
+	grid-template-columns: auto minmax(0, 1fr) auto auto;
+	grid-template-areas:
+		"input input input input"
+		"plus model batch actions";
+	align-items: center;
+	row-gap: 4px;
+	column-gap: 2px;
+	height: auto !important;
+	min-height: 0;
+	max-height: none !important;
+	border-radius: 18px;
+	padding: 8px 6px 6px 8px;
+	overflow: hidden;
+	flex-direction: unset;
+}
+
+.volt-agent-input-box.follow-up.volt-browser-agent-composer:not(.dock):not(.empty) .volt-agent-monaco,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer:not(.dock).has-content .volt-agent-monaco,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer:not(.dock):not(.empty).multiline .volt-agent-monaco,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer:not(.dock).has-content.multiline .volt-agent-monaco {
+	grid-area: input;
+	grid-column: 1 / -1;
+	width: 100% !important;
+	max-width: none !important;
+	height: auto !important;
+	min-height: 22px;
+	padding: 0 4px !important;
+	align-items: flex-start;
+	align-self: stretch;
+	flex: none;
+	/* Up to five lines (the composer caps the editor), then it scrolls; a long wrapped line is not `.multiline`. */
+	max-height: none !important;
+}
+
+/* Attached images: small thumbnails above the text. */
+.volt-agent-input-box.follow-up.volt-browser-agent-composer:not(.dock).has-content.has-media {
+	grid-template-areas:
+		"media media media media"
+		"input input input input"
+		"plus model batch actions";
+}
+
+/* "+" before the model, as in the chat's composer. */
+.volt-agent-input-box.follow-up.volt-browser-agent-composer:not(.dock):not(.empty) .volt-browser-composer-plus,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer:not(.dock).has-content .volt-browser-composer-plus {
+	display: inline-flex !important;
+	grid-area: plus;
+	width: 24px;
+	height: 24px;
+}
+
+.volt-browser-agent-composer:not(.dock) > .volt-agent-image-strip {
+	grid-area: media;
+	gap: 6px;
+	padding: 0 4px 2px;
+}
+
+.volt-browser-agent-composer:not(.dock).empty:not(.has-content) > .volt-agent-image-strip {
+	display: none;
+}
+
+.volt-browser-agent-composer:not(.dock) > .volt-agent-image-strip .volt-agent-image-tile {
+	width: 40px;
+	height: 40px;
+	border-radius: 8px;
+}
+
+.volt-agent-input-box.follow-up.volt-browser-agent-composer:not(.dock):not(.empty) .volt-agent-monaco .monaco-editor,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer:not(.dock).has-content .volt-agent-monaco .monaco-editor {
+	width: 100% !important;
+	max-width: 100% !important;
+}
+
+.volt-browser-agent-composer:not(.dock):not(.empty) .volt-agent-placeholder,
+.volt-browser-agent-composer:not(.dock).has-content .volt-agent-placeholder {
+	left: 4px;
+	right: 4px;
+}
+
+.volt-agent-input-box.follow-up.volt-browser-agent-composer:not(.dock):not(.empty) .volt-agent-model,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer:not(.dock).has-content .volt-agent-model {
+	display: inline-flex !important;
+	grid-area: model;
+	justify-self: start;
+	max-width: 100%;
+}
+
+.volt-agent-input-box.follow-up.volt-browser-agent-composer:not(.dock):not(.empty) .volt-browser-composer-actions,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer:not(.dock).has-content .volt-browser-composer-actions {
+	display: flex !important;
+	grid-area: actions;
+	justify-self: end;
+	align-self: center;
+}
+
+.volt-browser-agent-composer:not(.dock):not(.empty) .volt-agent-send,
+.volt-browser-agent-composer:not(.dock).has-content .volt-agent-send,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer:not(.dock):not(.empty) .volt-browser-composer-batch,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer:not(.dock).has-content .volt-browser-composer-batch {
+	display: inline-flex !important;
+	grid-area: batch;
+}
+
+/* "Batch edits" and its switch: on, Send collects the annotation for the toolbar's Send. */
+.volt-browser-composer-batch {
+	display: none;
+	align-items: center;
+	gap: 7px;
+	height: 26px;
+	padding: 0 6px 0 8px;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: color-mix(in srgb, var(--vscode-foreground) 62%, transparent);
+	font: 400 12.5px/1 var(--volt-font);
+	white-space: nowrap;
+	cursor: pointer;
+	flex-shrink: 0;
+}
+
+.volt-browser-composer-batch:hover {
+	color: var(--vscode-foreground);
+}
+
+.volt-browser-composer-batch > .switch {
+	position: relative;
+	width: 28px;
+	height: 16px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--vscode-foreground) 22%, transparent);
+	transition: background-color 160ms ease;
+}
+
+.volt-browser-composer-batch > .switch > .thumb {
+	position: absolute;
+	top: 2px;
+	left: 2px;
+	width: 12px;
+	height: 12px;
+	border-radius: 50%;
+	background: #fff;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+	transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.volt-browser-composer-batch.on {
+	color: var(--vscode-foreground);
+}
+
+.volt-browser-composer-batch.on > .switch {
+	background: var(--vscode-button-background, #3b82f6);
+}
+
+.volt-browser-composer-batch.on > .switch > .thumb {
+	transform: translateX(12px);
+}
+
+.volt-browser-composer-mic {
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	color: #b0b0b0;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+}
+
+.volt-browser-composer-mic:hover {
+	color: #e6e6e6;
+}
+
+.monaco-workbench.vs .volt-browser-composer-mic,
+.monaco-workbench.hc-light .volt-browser-composer-mic {
+	color: color-mix(in srgb, var(--vscode-foreground) 62%, transparent);
+}
+
+.monaco-workbench.vs .volt-browser-composer-mic:hover,
+.monaco-workbench.hc-light .volt-browser-composer-mic:hover,
+.monaco-workbench.vs .volt-browser-composer-mic.recording,
+.monaco-workbench.hc-light .volt-browser-composer-mic.recording {
+	color: var(--vscode-foreground);
+}
+
+/* Dictating: the mic is the waveform pill with its stop square, as in the chat's composer. */
+.volt-browser-composer-mic.recording {
+	width: auto;
+	gap: 7px;
+	padding: 0 9px;
+	border-radius: 13px;
+	color: var(--vscode-foreground);
+}
+
+.volt-browser-agent-composer:not(.dock).voice-active .volt-browser-composer-mic {
+	display: inline-flex !important;
+}
+
+.volt-browser-agent-composer .volt-agent-send {
+	background: var(--volt-mode-send-bg) !important;
+	color: var(--volt-mode-send-fg) !important;
+}
+
+.volt-browser-agent-composer .volt-agent-send:hover {
+	background: color-mix(in srgb, var(--volt-mode-send-bg) 78%, #000) !important;
+}
+
+.volt-browser-agent-composer .volt-agent-send.stop {
+	background: #f4f4f5 !important;
+	color: #111 !important;
+}
+
+.volt-browser-agent-composer .volt-agent-send.stop:hover {
+	background: #d8d8da !important;
+}
+
+.monaco-workbench.vs .volt-browser-agent-composer .volt-agent-send.stop,
+.monaco-workbench.hc-light .volt-browser-agent-composer .volt-agent-send.stop {
+	background: var(--vscode-foreground) !important;
+	color: var(--volt-browser-editor-bg, #fff) !important;
+}
+
+.monaco-workbench.vs .volt-browser-agent-composer .volt-agent-send.stop:hover,
+.monaco-workbench.hc-light .volt-browser-agent-composer .volt-agent-send.stop:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 82%, var(--volt-browser-editor-bg, #fff)) !important;
+}
+
+.monaco-workbench.vs .volt-browser-agent-composer .volt-agent-send.stop .volt-agent-svg-icon,
+.monaco-workbench.vs .volt-browser-agent-composer .volt-agent-send.stop .volt-agent-svg-icon svg,
+.monaco-workbench.hc-light .volt-browser-agent-composer .volt-agent-send.stop .volt-agent-svg-icon,
+.monaco-workbench.hc-light .volt-browser-agent-composer .volt-agent-send.stop .volt-agent-svg-icon svg {
+	color: var(--volt-browser-editor-bg, #fff) !important;
+}
+
+.volt-browser-agent-composer .volt-agent-send .volt-agent-svg-icon.send,
+.volt-browser-agent-composer .volt-agent-send .volt-agent-svg-icon.send svg,
+.volt-browser-agent-composer .volt-agent-send .volt-agent-svg-icon.send path {
+	color: var(--volt-mode-send-fg) !important;
+	fill: currentColor !important;
+	stroke: currentColor !important;
+	stroke-width: 1.3px !important;
+	stroke-linecap: round !important;
+	stroke-linejoin: round !important;
+}
+
+.volt-browser-composer-mic .volt-agent-svg-icon,
+.volt-browser-composer-mic .volt-agent-svg-icon svg {
+	width: 14px;
+	height: 14px;
+	color: inherit;
+}
+
+.volt-agent-input-box.follow-up.volt-browser-agent-composer .volt-agent-placeholder,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock .volt-agent-placeholder {
+	background: transparent !important;
+	background-color: transparent !important;
+}
+
+.volt-agent-input-box.follow-up.volt-browser-agent-composer .volt-agent-monaco,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer .volt-agent-monaco .monaco-editor,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer .volt-agent-monaco .monaco-editor .overflow-guard,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer .volt-agent-monaco .monaco-editor-background,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer .volt-agent-monaco .monaco-editor .monaco-editor-background,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer .volt-agent-monaco .monaco-editor .margin,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer .volt-agent-monaco .monaco-editor .margin-view-overlays,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer .volt-agent-monaco .monaco-editor .monaco-scrollable-element,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer .volt-agent-monaco .monaco-editor .lines-content,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer .volt-agent-monaco .monaco-editor .view-overlays,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer .volt-agent-monaco .monaco-editor .view-lines,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer .volt-agent-monaco .monaco-editor .view-line,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer .volt-agent-monaco .monaco-editor .inputarea,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer .volt-agent-monaco .monaco-editor .inputarea.ime-input,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer .volt-agent-monaco .monaco-editor .view-zones,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock .volt-agent-monaco {
+	background: transparent !important;
+	background-color: transparent !important;
+}
+
+.monaco-workbench.vs .volt-agent-input-box.follow-up.volt-browser-agent-composer .volt-agent-monaco,
+.monaco-workbench.vs .volt-agent-input-box.follow-up.volt-browser-agent-composer .volt-agent-monaco .monaco-editor,
+.monaco-workbench.vs .volt-agent-input-box.follow-up.volt-browser-agent-composer .volt-agent-monaco .monaco-editor-background,
+.monaco-workbench.vs .volt-agent-input-box.follow-up.volt-browser-agent-composer .volt-agent-monaco .monaco-editor .monaco-editor-background,
+.monaco-workbench.hc-light .volt-agent-input-box.follow-up.volt-browser-agent-composer .volt-agent-monaco,
+.monaco-workbench.hc-light .volt-agent-input-box.follow-up.volt-browser-agent-composer .volt-agent-monaco .monaco-editor,
+.monaco-workbench.hc-light .volt-agent-input-box.follow-up.volt-browser-agent-composer .volt-agent-monaco .monaco-editor-background,
+.monaco-workbench.hc-light .volt-agent-input-box.follow-up.volt-browser-agent-composer .volt-agent-monaco .monaco-editor .monaco-editor-background {
+	background: transparent !important;
+	background-color: transparent !important;
+}
+
+.volt-agent-input-box.follow-up.volt-browser-agent-composer .monaco-editor .focused .selected-text {
+	background-color: var(--vscode-editor-selectionBackground, rgba(91, 146, 230, 0.55)) !important;
+}
+
+.volt-agent-input-box.follow-up.volt-browser-agent-composer .monaco-editor .selected-text {
+	background-color: var(--vscode-editor-inactiveSelectionBackground, rgba(91, 146, 230, 0.32)) !important;
+}
+
+/* Browser selection mention: no pill bg, icon + text share the accent. */
+.volt-browser-agent-composer .volt-agent-mention-pill.browser {
+	background-color: transparent !important;
+	color: var(--volt-mention-accent, #89b4fa) !important;
+	padding: 0 2px !important;
+	border-radius: 0 !important;
+}
+
+.volt-browser-agent-composer .volt-agent-mention-icon.browser {
+	background-color: transparent !important;
+	color: var(--volt-mention-accent, #89b4fa) !important;
+	border-radius: 0 !important;
+}
+
+.volt-browser-agent-composer .volt-agent-mention-icon.browser::before {
+	background-color: var(--volt-mention-accent, #89b4fa) !important;
+	color: var(--volt-mention-accent, #89b4fa) !important;
+}
+
+/* On hover the mention system swaps in a codicon X, so drop the mask (otherwise
+the background paints a solid square) and keep the glyph in the accent. */
+.volt-browser-agent-composer .volt-agent-mention-icon.browser.hovered::before {
+	-webkit-mask-image: none !important;
+	mask-image: none !important;
+	background-color: transparent !important;
+	color: var(--volt-mention-accent, #89b4fa) !important;
+}
+
+.volt-browser-editor .hidden {
+	display: none !important;
+}
+
+.volt-browser-dock {
+	--volt-composer-bg: var(--volt-surface-raised);
+	--volt-dock-ease: cubic-bezier(0.22, 1, 0.36, 1);
+	--volt-dock-max: 650px;
+	/* The collapsed bar over a dark page: a lighter tint. */
+	--volt-dock-bar-bg: rgba(255, 255, 255, 0.26);
+	--volt-dock-bar-border: rgba(255, 255, 255, 0.08);
+	--volt-dock-bar-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+	--volt-dock-pill-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+	position: absolute;
+	inset: 0;
+	z-index: 9;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	padding: 0 16px 14px;
+	pointer-events: none;
+}
+
+.monaco-workbench.vs .volt-browser-dock,
+.monaco-workbench.hc-light .volt-browser-dock {
+	--volt-composer-bg: rgba(236, 236, 236, 0.82);
+}
+
+/*
+ * The bar follows the page under it (BrowserEditor.sampleDockTone), not the theme: darker with a
+ * drop shadow over a light page so it still shows on white, lighter over a dark one.
+ */
+.monaco-workbench.vs .volt-browser-dock,
+.monaco-workbench.hc-light .volt-browser-dock,
+.monaco-workbench .volt-browser-dock.backdrop-light {
+	--volt-dock-bar-bg: rgba(0, 0, 0, 0.2);
+	--volt-dock-bar-border: rgba(0, 0, 0, 0.06);
+	--volt-dock-bar-shadow: 0 1px 5px rgba(0, 0, 0, 0.22);
+	--volt-dock-pill-shadow: 0 6px 18px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.monaco-workbench .volt-browser-dock.backdrop-dark {
+	--volt-dock-bar-bg: rgba(255, 255, 255, 0.26);
+	--volt-dock-bar-border: rgba(255, 255, 255, 0.08);
+	--volt-dock-bar-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+	--volt-dock-pill-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+}
+
+.volt-browser-dock.blocked {
+	display: none !important;
+}
+
+.volt-browser-dock-hit {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 228px;
+	min-height: 36px;
+	overflow: visible;
+	pointer-events: auto;
+}
+
+.volt-browser-dock.mode-expanded .volt-browser-dock-hit {
+	width: min(var(--volt-dock-max), 90%);
+	min-width: 0;
+	min-height: 0;
+	flex-direction: column;
+	align-items: stretch;
+	justify-content: flex-end;
+	gap: 8px;
+}
+
+.volt-browser-dock.mode-chip .volt-browser-dock-hit {
+	display: none;
+}
+
+.volt-browser-dock-cluster {
+	position: relative;
+	display: flex;
+	justify-content: center;
+	width: auto;
+	max-width: 100%;
+	overflow: visible;
+}
+
+.volt-browser-dock.mode-expanded .volt-browser-dock-cluster {
+	width: 100%;
+}
+
+/* A tint over the page without `backdrop-filter` (it breaks the see-through window). */
+.volt-browser-dock-shell {
+	position: relative;
+	width: 156px;
+	height: 8px;
+	border: 1px solid var(--volt-dock-bar-border);
+	border-radius: 999px;
+	background: var(--volt-dock-bar-bg);
+	/*
+	 * Clip, not hidden: a hidden box still scrolls, and focusing the wider composer inside the
+	 * narrow bar scrolled it sideways, so "Message Volt" showed as "Volt" with ⌘L mid-bar.
+	 */
+	overflow: clip;
+	cursor: pointer;
+	transform-origin: bottom center;
+	box-shadow: var(--volt-dock-bar-shadow);
+	transition:
+		width 480ms var(--volt-dock-ease),
+		height 480ms var(--volt-dock-ease),
+		border-radius 480ms var(--volt-dock-ease),
+		background 360ms var(--volt-dock-ease),
+		box-shadow 480ms var(--volt-dock-ease),
+		border-color 360ms var(--volt-dock-ease),
+		padding 480ms var(--volt-dock-ease);
+}
+
+.volt-browser-dock.mode-hover .volt-browser-dock-shell,
+.volt-browser-dock.mode-activity .volt-browser-dock-shell {
+	background: rgba(30, 30, 30, 0.92);
+	border-color: rgba(255, 255, 255, 0.12);
+	box-shadow: var(--volt-dock-pill-shadow);
+	cursor: pointer;
+}
+
+.monaco-workbench.vs .volt-browser-dock.mode-hover .volt-browser-dock-shell,
+.monaco-workbench.hc-light .volt-browser-dock.mode-hover .volt-browser-dock-shell,
+.monaco-workbench.vs .volt-browser-dock.mode-activity .volt-browser-dock-shell,
+.monaco-workbench.hc-light .volt-browser-dock.mode-activity .volt-browser-dock-shell {
+	background: rgba(255, 255, 255, 0.94);
+	border-color: rgba(0, 0, 0, 0.1);
+	box-shadow: var(--volt-dock-pill-shadow);
+}
+
+.volt-browser-dock.mode-expanded .volt-browser-dock-shell {
+	position: relative;
+	z-index: 1;
+	background: #222222;
+	border-color: rgba(255, 255, 255, 0.1);
+	border-radius: 22px;
+	box-shadow: 0 18px 48px rgba(0, 0, 0, 0.38);
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+	cursor: default;
+	overflow: visible;
+}
+
+.volt-browser-dock.mode-expanded .volt-browser-dock-composer,
+.volt-browser-dock.mode-expanded .volt-browser-dock-composer .volt-browser-agent-composer {
+	overflow: visible;
+}
+
+.monaco-workbench.vs .volt-browser-dock.mode-expanded .volt-browser-dock-shell,
+.monaco-workbench.hc-light .volt-browser-dock.mode-expanded .volt-browser-dock-shell {
+	background: #ececec;
+	border-color: rgba(0, 0, 0, 0.1);
+	box-shadow: 0 18px 48px rgba(0, 0, 0, 0.16);
+}
+
+.volt-browser-dock.mode-chip .volt-browser-dock-shell {
+	opacity: 0;
+	pointer-events: none;
+	box-shadow: none;
+}
+
+.volt-browser-dock-label {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 0 12px;
+	border: 0;
+	background: transparent;
+	color: #c8c8c8;
+	font: inherit;
+	font-size: 14px;
+	font-weight: 300;
+	line-height: 1;
+	text-align: left;
+	opacity: 0;
+	pointer-events: none;
+	white-space: nowrap;
+	transition: opacity 220ms var(--volt-dock-ease);
+}
+
+.monaco-workbench.vs .volt-browser-dock-label,
+.monaco-workbench.hc-light .volt-browser-dock-label {
+	color: #8a8a8a;
+}
+
+.volt-browser-dock.mode-hover .volt-browser-dock-label {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+.volt-browser-dock-activity {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 0 14px 0 12px;
+	color: #a8a8a8;
+	font-size: 13px;
+	font-weight: 300;
+	line-height: 1;
+	white-space: nowrap;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 220ms var(--volt-dock-ease);
+}
+
+.monaco-workbench.vs .volt-browser-dock-activity,
+.monaco-workbench.hc-light .volt-browser-dock-activity {
+	color: #6f6f6f;
+}
+
+.volt-browser-dock.mode-activity .volt-browser-dock-activity {
+	opacity: 1;
+	transition-delay: 120ms;
+}
+
+.volt-browser-dock-activity .volt-browser-dock-dots {
+	display: inline-flex;
+}
+
+.volt-browser-dock-activity-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-browser-dock-activity-more {
+	flex: 0 0 auto;
+	margin-left: -2px;
+	color: #7a7a7a;
+}
+
+.volt-browser-dock-activity-more.hidden {
+	display: none;
+}
+
+.volt-browser-dock-label-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-weight: 300;
+}
+
+.volt-browser-dock-label-kb {
+	flex: 0 0 auto;
+	opacity: 0.75;
+	font-size: 12px;
+	font-weight: 300;
+	color: #b0b0b0;
+	letter-spacing: 0.04em;
+}
+
+.volt-browser-dock-chips {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	flex-wrap: wrap;
+	width: min(var(--volt-dock-max), 90%);
+	gap: 8px;
+	opacity: 0;
+	transform: translateY(8px) scale(0.92);
+	pointer-events: none;
+	transition:
+		opacity 280ms var(--volt-dock-ease),
+		transform 420ms var(--volt-dock-ease);
+}
+
+.volt-browser-dock .volt-agent-composer-chips {
+	display: flex;
+	max-width: none;
+	margin: 0;
+}
+
+.volt-browser-dock .volt-agent-composer-chip {
+	transform: none;
+}
+
+.volt-browser-dock.mode-expanded .volt-browser-dock-chips {
+	margin-bottom: 2px;
+}
+
+.volt-browser-dock-chips:not(.is-visible) {
+	height: 0;
+	margin: 0;
+	overflow: hidden;
+}
+
+.volt-browser-dock-chips.is-visible {
+	opacity: 1;
+	transform: none;
+	pointer-events: auto;
+}
+
+.volt-browser-dock .volt-browser-dock-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	height: 32px;
+	padding: 0 12px 0 10px;
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	border-radius: 999px;
+	/* Solid: the page under the dock never reads through the chip text. */
+	background: #222222;
+	color: #ffffff;
+	font: inherit;
+	font-size: 13px;
+	font-weight: 300;
+	line-height: 32px;
+	cursor: pointer;
+	box-shadow: none;
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+	transform: none;
+}
+
+.monaco-workbench.vs .volt-browser-dock .volt-browser-dock-chip,
+.monaco-workbench.hc-light .volt-browser-dock .volt-browser-dock-chip {
+	background: #ececec;
+	color: #1f1f1f;
+	border: 1px solid rgba(0, 0, 0, 0.12);
+	box-shadow: none;
+}
+
+.volt-browser-dock-chip-label {
+	font-weight: 300;
+	color: inherit;
+}
+
+/*
+ * Cursor's in-progress loader (DotGridLoader, shape sine_3x3, size xs): a 3x3 grid of dots where a
+ * sine wave runs across, eight frames of 175ms that switch, not fade. Dots that are off are hidden.
+ * Pure CSS, so it costs nothing while the chip is hidden.
+ */
+.volt-browser-dock-dots {
+	display: none;
+	flex-shrink: 0;
+	width: 10px;
+	height: 10px;
+	color: inherit;
+}
+
+.volt-browser-dock-chip.working .volt-browser-dock-dots {
+	display: inline-flex;
+}
+
+/*
+ * One strip carries the eight frames (createThinkingDots draws them as its mask, 10 px a frame) and
+ * is moved sideways under the 10 px window by createThinkingDots's timer while it is on screen. No
+ * CSS animation: per-dot opacity animations cost the main thread a style recalc per dot on every
+ * frame, and a transform animation on the strip still ticked style once a frame.
+ */
+.volt-browser-dock-dots {
+	position: relative;
+	overflow: hidden;
+}
+
+.volt-browser-dock-dot-strip {
+	position: absolute;
+	top: 0;
+	left: 0;
+	display: block;
+	width: 80px;
+	height: 10px;
+	background: currentColor;
+	-webkit-mask-repeat: no-repeat;
+	mask-repeat: no-repeat;
+	-webkit-mask-size: 80px 10px;
+	mask-size: 80px 10px;
+}
+
+.volt-browser-dock-composer {
+	width: 100%;
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 6px;
+	opacity: 0;
+	pointer-events: none;
+	transform: translateY(6px) scale(0.98);
+	transform-origin: bottom center;
+	transition:
+		opacity 260ms var(--volt-dock-ease),
+		transform 480ms var(--volt-dock-ease);
+}
+
+.volt-browser-dock.mode-expanded .volt-browser-dock-composer {
+	opacity: 1;
+	pointer-events: auto;
+	transform: none;
+}
+
+.volt-browser-dock-hit > .volt-agent-composer-chips,
+.volt-browser-dock-hit > .volt-browser-dock-chips,
+.volt-browser-dock-hit > .volt-agent-composer-stack {
+	width: 100%;
+	max-width: none;
+	margin: 0;
+	opacity: 1;
+	transform: none;
+	pointer-events: auto;
+}
+
+/* Solid, as the chips: over the page a see-through card loses its text (white page, light text). */
+.volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-queue-card {
+	background: #222222;
+	border-color: rgba(255, 255, 255, 0.12);
+	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+}
+
+.monaco-workbench.vs .volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-queue-card,
+.monaco-workbench.hc-light .volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-queue-card {
+	background: #ececec;
+	border-color: rgba(0, 0, 0, 0.12);
+	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.1);
+}
+
+.volt-browser-dock:not(.mode-expanded) .volt-browser-dock-hit > .volt-agent-composer-stack {
+	display: none;
+}
+
+.volt-browser-dock-hit > .volt-browser-dock-chips:not(.is-visible) {
+	display: none;
+	height: 0;
+	margin: 0;
+	overflow: hidden;
+}
+
+.volt-browser-dock.mode-expanded .volt-browser-dock-label {
+	opacity: 0 !important;
+	pointer-events: none !important;
+}
+
+/*
+ * See-through glass without `backdrop-filter` (it breaks the see-through window, and the page is a
+ * webview in another process, so there is no copy to blur): a 60% fill with a light top sheen and edge.
+ */
+.volt-browser-dock-float {
+	width: min(var(--volt-dock-max), 90%);
+	max-height: 0;
+	display: flex;
+	flex-direction: column;
+	border-radius: 14px;
+	background:
+		linear-gradient(to bottom, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 120px),
+		rgba(34, 34, 34, 0.6);
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+	overflow: hidden;
+	opacity: 0;
+	visibility: hidden;
+	transform: translateY(10px) scale(0.98);
+	transform-origin: bottom center;
+	pointer-events: none;
+	contain: layout paint;
+	transition:
+		opacity 160ms var(--volt-dock-ease),
+		transform 200ms var(--volt-dock-ease),
+		visibility 0s linear 160ms;
+}
+
+.volt-browser-dock.float-open .volt-browser-dock-float {
+	height: min(520px, 62vh);
+	max-height: min(520px, 62vh);
+	opacity: 1;
+	visibility: visible;
+	transform: none;
+	pointer-events: auto;
+	transition:
+		opacity 160ms var(--volt-dock-ease),
+		transform 200ms var(--volt-dock-ease),
+		visibility 0s;
+}
+
+.monaco-workbench.vs .volt-browser-dock-float,
+.monaco-workbench.hc-light .volt-browser-dock-float {
+	background:
+		linear-gradient(to bottom, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 120px),
+		rgba(246, 246, 246, 0.6);
+	border-color: rgba(0, 0, 0, 0.1);
+	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.volt-browser-dock-float-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 10px 8px 14px;
+}
+
+.volt-browser-dock-float-title {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-size: 13px;
+	font-weight: 500;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-browser-dock-float-actions {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.volt-browser-dock-icon {
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.volt-browser-dock-icon:hover {
+	background: rgba(255, 255, 255, 0.08);
+}
+
+.monaco-workbench.vs .volt-browser-dock-icon:hover,
+.monaco-workbench.hc-light .volt-browser-dock-icon:hover {
+	background: rgba(0, 0, 0, 0.06);
+}
+
+.volt-browser-dock-float-body {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: hidden;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 0;
+}
+
+.volt-browser-dock-float-body .volt-agent-thread {
+	flex: 1 1 auto;
+	min-height: 0;
+	height: 100%;
+}
+
+.volt-browser-dock-float-body .volt-agent-thread-inner {
+	padding: 0 16px 16px;
+}
+
+.volt-browser-dock-float-body .volt-agent-turn.user {
+	background: transparent;
+	margin: 0;
+	padding: 0;
+}
+
+.volt-browser-dock-float-body .volt-agent-turn.user::before,
+.volt-browser-dock-float-body .volt-agent-turn.user::after {
+	display: none;
+}
+
+.monaco-workbench.vs .volt-browser-dock-float-body .volt-agent-turn.user,
+.monaco-workbench.hc-light .volt-browser-dock-float-body .volt-agent-turn.user {
+	background: transparent;
+}
+
+.volt-browser-dock-user {
+	align-self: stretch;
+	padding: 8px 12px;
+	border-radius: 10px;
+	background: rgba(255, 255, 255, 0.08);
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.monaco-workbench.vs .volt-browser-dock-user,
+.monaco-workbench.hc-light .volt-browser-dock-user {
+	background: rgba(0, 0, 0, 0.06);
+}
+
+.volt-browser-dock-meta {
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-browser-dock-agent {
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.volt-browser-dock-empty {
+	color: var(--vscode-descriptionForeground);
+	padding: 12px 0;
+}
+
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock.empty,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock:not(.empty),
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock:not(.empty):not(.multiline) {
+	display: flex !important;
+	flex-direction: row;
+	flex-wrap: nowrap;
+	align-items: center;
+	/* 6px around the 26px plus and send buttons. */
+	height: 38px;
+	min-height: 38px;
+	max-height: 38px;
+	border-radius: 19px;
+	padding: 0 6px;
+	overflow: visible !important;
+	grid-template-columns: unset;
+	grid-template-areas: unset;
+}
+
+.volt-browser-agent-composer.dock .volt-browser-composer-plus,
+.volt-browser-agent-composer.dock .volt-agent-model,
+.volt-browser-agent-composer.dock.empty .volt-agent-model,
+.volt-browser-agent-composer.dock:not(.multiline) .volt-agent-model {
+	display: inline-flex !important;
+}
+
+.volt-browser-agent-composer.dock:not(.multiline) .volt-browser-composer-plus {
+	order: 0;
+	flex: 0 0 auto;
+}
+
+.volt-browser-agent-composer.dock .volt-agent-mode {
+	order: 0;
+	flex: 0 0 auto;
+	margin-left: 2px;
+}
+
+.volt-browser-agent-composer[data-mode="plan"] {
+	--volt-mode-fg: #c9924a;
+	--volt-mode-bg: #3D2E24;
+	--volt-mode-border: color-mix(in srgb, #c9924a 22%, #3D2E24);
+	--volt-mode-send-bg: #c9924a;
+	--volt-mode-send-fg: #111;
+}
+
+.volt-browser-agent-composer[data-mode="ask"] {
+	--volt-mode-fg: #2f8b57;
+	--volt-mode-bg: #1a2b20;
+	--volt-mode-border: color-mix(in srgb, #2f8b57 28%, #1a2b20);
+	--volt-mode-send-bg: #2f8b57;
+	--volt-mode-send-fg: #111;
+}
+
+.volt-browser-agent-composer[data-mode="debug"] {
+	--volt-mode-fg: #c44b68;
+	--volt-mode-bg: #3d1f26;
+	--volt-mode-border: color-mix(in srgb, #c44b68 22%, #3d1f26);
+	--volt-mode-send-bg: #c44b68;
+	--volt-mode-send-fg: #fff;
+}
+
+.volt-browser-agent-composer[data-mode="multitask"] {
+	--volt-mode-fg: #8e68d6;
+	--volt-mode-bg: #2d2438;
+	--volt-mode-border: color-mix(in srgb, #8e68d6 22%, #2d2438);
+	--volt-mode-send-bg: #8e68d6;
+	--volt-mode-send-fg: #fff;
+}
+
+/* Light themes: the mode chip tints from its own hue (as in the chat composer), not the dark fills. */
+.monaco-workbench.vs .volt-browser-agent-composer[data-mode="plan"],
+.monaco-workbench.hc-light .volt-browser-agent-composer[data-mode="plan"] {
+	--volt-mode-fg: #9a6315;
+}
+
+.monaco-workbench.vs .volt-browser-agent-composer[data-mode="ask"],
+.monaco-workbench.hc-light .volt-browser-agent-composer[data-mode="ask"] {
+	--volt-mode-fg: #1f7a47;
+}
+
+.monaco-workbench.vs .volt-browser-agent-composer[data-mode="debug"],
+.monaco-workbench.hc-light .volt-browser-agent-composer[data-mode="debug"] {
+	--volt-mode-fg: #b23a58;
+}
+
+.monaco-workbench.vs .volt-browser-agent-composer[data-mode="multitask"],
+.monaco-workbench.hc-light .volt-browser-agent-composer[data-mode="multitask"] {
+	--volt-mode-fg: #7650c4;
+}
+
+.monaco-workbench.vs .volt-browser-agent-composer:is([data-mode="plan"], [data-mode="ask"], [data-mode="debug"], [data-mode="multitask"]),
+.monaco-workbench.hc-light .volt-browser-agent-composer:is([data-mode="plan"], [data-mode="ask"], [data-mode="debug"], [data-mode="multitask"]) {
+	--volt-mode-bg: color-mix(in srgb, var(--volt-mode-fg) 11%, var(--volt-browser-editor-bg, #fff));
+	--volt-mode-border: color-mix(in srgb, var(--volt-mode-fg) 26%, var(--volt-browser-editor-bg, #fff));
+}
+
+.volt-browser-agent-composer.dock .volt-agent-mode .volt-agent-svg-icon,
+.volt-browser-agent-composer.dock .volt-agent-mode .volt-agent-svg-icon svg {
+	width: 14px;
+	height: 14px;
+	color: inherit;
+}
+
+.volt-browser-agent-composer.dock .volt-agent-mode-close,
+.volt-browser-agent-composer.dock .volt-agent-mode-close .codicon {
+	color: var(--volt-mode-fg);
+}
+
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock:not(.multiline) .volt-agent-monaco,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock:not(.empty):not(.multiline) .volt-agent-monaco {
+	order: 1;
+	flex: 1 1 auto;
+	width: auto !important;
+	min-width: 0;
+	max-width: none !important;
+	height: 22px !important;
+	min-height: 22px !important;
+	padding: 0 8px !important;
+	display: flex !important;
+	align-items: center !important;
+	align-self: center !important;
+	grid-area: unset;
+	grid-column: unset;
+}
+
+.volt-browser-agent-composer.dock:not(.multiline) .volt-agent-placeholder {
+	top: 50%;
+	transform: translateY(-50%);
+	left: 8px;
+	right: 8px;
+	font-size: 14px;
+	font-weight: 300;
+	line-height: 22px;
+	background: transparent !important;
+	background-color: transparent !important;
+	box-shadow: none !important;
+}
+
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock:not(.multiline) .volt-agent-monaco .monaco-editor,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock:not(.multiline) .volt-agent-monaco .monaco-editor .overflow-guard {
+	width: 100% !important;
+	height: 22px !important;
+}
+
+.volt-browser-agent-composer.dock .monaco-editor .view-line,
+.volt-browser-agent-composer.dock .monaco-editor .view-line span {
+	font-weight: 300 !important;
+	font-size: 14px !important;
+}
+
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock:not(.multiline) .monaco-editor .lines-content,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock:not(.multiline) .monaco-editor .view-lines {
+	top: 0 !important;
+}
+
+.volt-browser-agent-composer.dock:not(.multiline) .volt-agent-model {
+	order: 2;
+	flex: 0 0 auto;
+	margin-left: 4px;
+	padding-left: 8px;
+	padding-right: 8px;
+	justify-self: unset;
+	max-width: 160px;
+}
+
+.volt-browser-agent-composer.dock:not(.multiline) .volt-browser-composer-actions {
+	order: 3;
+	margin-left: 2px;
+	flex: 0 0 auto;
+	display: flex !important;
+	position: relative;
+	z-index: 2;
+}
+
+.volt-browser-agent-composer.dock .volt-browser-composer-mic {
+	display: none !important;
+}
+
+.volt-browser-agent-composer.dock.working .volt-browser-composer-mic {
+	display: inline-flex !important;
+}
+
+.volt-browser-agent-composer.dock .volt-agent-send {
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	margin: 0;
+	border: 0;
+	line-height: 0;
+	display: inline-flex !important;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	background: var(--volt-mode-send-bg) !important;
+	color: var(--volt-mode-send-fg) !important;
+}
+
+.volt-browser-agent-composer.dock .volt-agent-send .volt-agent-svg-icon,
+.volt-browser-agent-composer.dock .volt-agent-send .volt-agent-svg-icon svg {
+	display: block;
+	flex: none;
+	line-height: 0;
+	overflow: hidden;
+	color: var(--volt-mode-send-fg) !important;
+}
+
+.volt-browser-agent-composer.dock .volt-agent-send .volt-agent-svg-icon.mic,
+.volt-browser-agent-composer.dock .volt-agent-send .volt-agent-svg-icon.mic svg {
+	width: 14px;
+	height: 14px;
+}
+
+.volt-browser-agent-composer.dock .volt-agent-send .volt-agent-svg-icon.mic rect {
+	fill: currentColor !important;
+	stroke: none !important;
+}
+
+.volt-browser-agent-composer.dock .volt-agent-send .volt-agent-svg-icon.mic path {
+	fill: none !important;
+	stroke: currentColor !important;
+}
+
+.volt-browser-agent-composer.dock .volt-agent-send .volt-agent-svg-icon.send,
+.volt-browser-agent-composer.dock .volt-agent-send .volt-agent-svg-icon.send svg {
+	width: 13px;
+	height: 13px;
+	overflow: visible;
+}
+
+.volt-browser-agent-composer.dock .volt-agent-send .volt-agent-svg-icon.send path {
+	fill: currentColor !important;
+	stroke: currentColor !important;
+	stroke-width: 1.3px !important;
+	stroke-linecap: round !important;
+	stroke-linejoin: round !important;
+}
+
+.volt-browser-agent-composer.dock .volt-agent-send:hover {
+	background: color-mix(in srgb, var(--volt-mode-send-bg) 78%, #000) !important;
+}
+
+.volt-browser-agent-composer.dock .volt-agent-send.stop {
+	background: #f4f4f5 !important;
+	color: #111 !important;
+}
+
+.volt-browser-agent-composer.dock .volt-agent-send.stop:hover {
+	background: #d8d8da !important;
+}
+
+.volt-browser-agent-composer.dock .volt-agent-send.stop .volt-agent-svg-icon,
+.volt-browser-agent-composer.dock .volt-agent-send.stop .volt-agent-svg-icon svg {
+	color: #111 !important;
+}
+
+.volt-browser-agent-composer.dock .volt-agent-send.stop .volt-agent-svg-icon.stop,
+.volt-browser-agent-composer.dock .volt-agent-send.stop .volt-agent-svg-icon.stop svg {
+	width: 12px;
+	height: 12px;
+}
+
+.volt-browser-agent-composer.dock .volt-agent-send.stop .volt-agent-svg-icon.stop path {
+	fill: currentColor !important;
+	stroke: none !important;
+}
+
+.volt-browser-composer-plus {
+	position: relative;
+	z-index: 3;
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: rgba(255, 255, 255, 0.12);
+	color: #e8e8e8;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	order: 0;
+}
+
+.monaco-workbench.vs .volt-browser-composer-plus,
+.monaco-workbench.hc-light .volt-browser-composer-plus {
+	background: rgba(0, 0, 0, 0.08);
+	color: #333;
+}
+
+.volt-browser-composer-plus:hover {
+	background: rgba(255, 255, 255, 0.18);
+	color: #fff;
+}
+
+.monaco-workbench.vs .volt-browser-composer-plus:hover,
+.monaco-workbench.hc-light .volt-browser-composer-plus:hover {
+	background: rgba(0, 0, 0, 0.12);
+	color: #111;
+}
+
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock.multiline,
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock:not(.empty).multiline {
+	display: grid !important;
+	/* The mode chip has its own column: auto-placed into the 1fr gap it stretched across the row. */
+	grid-template-columns: auto auto auto 1fr auto;
+	grid-template-areas:
+		"input input input input input"
+		"plus model mode . actions";
+	align-items: center;
+	row-gap: 6px;
+	height: auto !important;
+	min-height: 0;
+	max-height: none !important;
+	border-radius: 18px;
+	padding: 8px 10px;
+}
+
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock.multiline.has-media {
+	grid-template-areas:
+		"media media media media media"
+		"input input input input input"
+		"plus model mode . actions";
+}
+
+.volt-browser-agent-composer.dock > .volt-agent-image-strip {
+	grid-area: media;
+	gap: 6px;
+	padding: 0 2px 2px;
+}
+
+.volt-browser-agent-composer.dock:not(.has-media) > .volt-agent-image-strip {
+	display: none;
+}
+
+.volt-browser-agent-composer.dock > .volt-agent-image-strip .volt-agent-image-tile {
+	width: 40px;
+	height: 40px;
+	border-radius: 8px;
+}
+
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock.multiline .volt-agent-monaco {
+	grid-area: input;
+	grid-column: 1 / -1;
+	order: unset;
+}
+
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock.multiline .volt-browser-composer-plus {
+	grid-area: plus;
+	order: unset;
+	align-self: center;
+}
+
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock.multiline .volt-agent-model {
+	grid-area: model;
+	order: unset;
+	justify-self: start;
+	margin-left: 2px;
+}
+
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock.multiline .volt-agent-mode {
+	grid-area: mode;
+	order: unset;
+	justify-self: start;
+	margin-left: 4px;
+}
+
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock.multiline .volt-browser-composer-actions {
+	grid-area: actions;
+	order: unset;
+	justify-self: end;
+}
+
+/*
+ * Start Multitasking's "N to multitask" (agentComposerChips' token), placed as in the chat's
+ * composer: right after the + (and mode chip) on one line, a line of its own above a multiline prompt.
+ */
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock:not(.multiline) > .volt-agent-multitask-token {
+	order: 0;
+	align-self: center;
+	margin: 0 0 0 8px;
+}
+
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock.multiline.has-input-token {
+	grid-template-areas:
+		"token token token token token"
+		"input input input input input"
+		"plus model mode . actions";
+}
+
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock.multiline.has-media.has-input-token {
+	grid-template-areas:
+		"media media media media media"
+		"token token token token token"
+		"input input input input input"
+		"plus model mode . actions";
+}
+
+.volt-agent-input-box.follow-up.volt-browser-agent-composer.dock.multiline > .volt-agent-multitask-token {
+	grid-area: token;
+	order: unset;
+	margin: 0 2px -2px;
+}
+
+.volt-browser-dock-session {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	pointer-events: none;
+}
+
+/* While a tab or file is dragged, the page lets the pointer through to the editor drop zones. */
+.volt-browser-editor.drag-passthrough webview.volt-browser-frame {
+	pointer-events: none !important;
+}
+
+/* DevTools docked under the page, in the tab: a solid pane of its own (the window is see-through). */
+.volt-browser-devtools {
+	position: relative;
+	flex: none;
+	min-height: 120px;
+	border-top: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, rgba(128, 128, 128, 0.35)));
+	background: var(--vscode-editor-background);
+	isolation: isolate;
+	contain: paint;
+}
+
+webview.volt-browser-devtools-frame {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	border: 0;
+	display: flex;
+}
+
+/* The top edge drags the height; it reaches over the border so it is easy to catch. */
+.volt-browser-devtools-sash {
+	position: absolute;
+	top: -3px;
+	left: 0;
+	right: 0;
+	height: 6px;
+	z-index: 2;
+	cursor: ns-resize;
+}
+
+.volt-browser-devtools-sash:hover,
+.volt-browser-editor.devtools-resizing .volt-browser-devtools-sash {
+	background: var(--vscode-sash-hoverBorder, var(--vscode-focusBorder));
+}
+
+/* While dragging, neither webview takes the pointer, or the drag stops at the first one it crosses. */
+.volt-browser-editor.devtools-resizing webview {
+	pointer-events: none !important;
+}
+
+.volt-browser-editor.devtools-resizing {
+	cursor: ns-resize;
+}
+
+/*
+ * The agent drives the page: a clear layer takes the pointer (inside the opaque stage, so the
+ * see-through window is safe) and Cursor's white "Take control" pill sits in the middle of it.
+ */
+.volt-browser-agent-lock {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	z-index: 6;
+	display: flex;
+	justify-content: center;
+	align-items: center;
+	cursor: default;
+}
+
+.volt-browser-take-control {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 36px;
+	padding: 8px 14px;
+	box-sizing: border-box;
+	/* A thin dark ring so the pill still reads over a light page. */
+	border: 1px solid rgba(0, 0, 0, 0.25);
+	border-radius: 9999px;
+	background: rgb(244, 244, 245);
+	color: rgb(36, 36, 36);
+	font-family: var(--volt-font);
+	font-size: 13px;
+	line-height: 18px;
+	white-space: nowrap;
+	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1), 0 8px 20px rgba(0, 0, 0, 0.1);
+	cursor: pointer;
+}
+
+.volt-browser-take-control:hover {
+	background: #ffffff;
+}
+
+.volt-browser-take-control-icon {
+	display: inline-flex;
+}
+
+/* An agent working in a tab of its own says so at the top of the user's page; it never takes focus. */
+.volt-browser-agent-notice {
+	position: absolute;
+	top: 10px;
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 6;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	max-width: calc(100% - 24px);
+	padding: 5px 6px 5px 14px;
+	box-sizing: border-box;
+	border: 1px solid var(--vscode-widget-border, rgba(255, 255, 255, 0.1));
+	border-radius: 9999px;
+	background: var(--vscode-editorWidget-background, #252526);
+	color: var(--vscode-foreground);
+	font-family: var(--volt-font);
+	font-size: 12px;
+	line-height: 18px;
+	white-space: nowrap;
+	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12), 0 8px 20px rgba(0, 0, 0, 0.14);
+}
+
+.volt-browser-agent-notice-text {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-browser-agent-notice .monaco-button {
+	width: auto;
+	flex: none;
+	padding: 2px 10px;
+	border-radius: 9999px;
+}
+
+/* Refresh / View Agent Tab stand as tall as the × beside them. */
+.monaco-workbench .volt-browser-agent-notice .volt-button {
+	height: 22px;
+	padding: 0 10px;
+	font-size: 12px;
+}
+
+/* View Agent Tab: the theme's secondary grey at 40%, so it sits quietly on the pill. */
+.monaco-workbench .volt-browser-agent-notice .volt-button.volt-button-secondary {
+	background: color-mix(in srgb, var(--vscode-button-secondaryBackground) 40%, transparent);
+}
+
+.monaco-workbench .volt-browser-agent-notice .volt-button.volt-button-secondary:hover {
+	background: color-mix(in srgb, var(--vscode-button-secondaryHoverBackground) 60%, transparent);
+}
+
+.volt-browser-agent-notice-close {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border: none;
+	border-radius: 50%;
+	background: none;
+	color: var(--vscode-descriptionForeground);
+	cursor: pointer;
+}
+
+.volt-browser-agent-notice-close:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+	color: var(--vscode-foreground);
+}
+
+/* Where the agent just clicked. */
+.volt-browser-agent-click {
+	position: absolute;
+	z-index: 7;
+	width: 28px;
+	height: 28px;
+	margin: -14px 0 0 -14px;
+	border-radius: 50%;
+	border: 2px solid rgba(64, 156, 255, 0.95);
+	background: rgba(64, 156, 255, 0.18);
+	pointer-events: none;
+	animation: volt-browser-agent-click 560ms ease-out forwards;
+}
+
+@keyframes volt-browser-agent-click {
+	from {
+		transform: scale(0.4);
+		opacity: 1;
+	}
+	to {
+		transform: scale(1.5);
+		opacity: 0;
+	}
+}
+
+
+/*
+ * Cursor's browser chrome: a dimmed scheme in the address bar, a star, a spinner in place of
+ * reload while loading, Responsive / DevTools / More / Float actions, and an optional bookmark bar.
+ */
+.volt-browser-nav .volt-browser-icon svg,
+.volt-browser-action.responsive svg,
+.volt-browser-action.devtools svg,
+.volt-browser-action.float svg {
+	/* 1.5 in the 24 grid: the codicon line (1px at 16px) of Back / Forward / Reload beside them. */
+	stroke-width: 1.5;
+}
+
+.volt-browser-nav.star.active {
+	color: #f5c451;
+}
+
+.volt-browser-nav.star.active svg {
+	fill: currentColor;
+}
+
+.volt-browser-spinner {
+	display: none;
+	width: 12px;
+	height: 12px;
+	box-sizing: border-box;
+	border: 1.5px solid currentColor;
+	border-right-color: transparent;
+	border-radius: 50%;
+	animation: volt-browser-spin 800ms linear infinite;
+}
+
+.volt-browser-editor.loading .volt-browser-nav.reload .codicon {
+	display: none;
+}
+
+.volt-browser-editor.loading .volt-browser-nav.reload .volt-browser-spinner {
+	display: block;
+}
+
+@keyframes volt-browser-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+.volt-browser-url-wrap {
+	position: relative;
+	flex: 1 1 auto;
+	min-width: 0;
+	height: 28px;
+	display: flex;
+}
+
+/* Not editing: the field's own text hides under a copy with the scheme dimmed. */
+.volt-browser-url-wrap.formatted input.volt-browser-url {
+	color: transparent;
+}
+
+.volt-browser-url-display {
+	display: none;
+	position: absolute;
+	inset: 0;
+	padding: 0 12px;
+	align-items: center;
+	overflow: hidden;
+	white-space: pre;
+	text-overflow: ellipsis;
+	font-size: 13px;
+	pointer-events: none;
+	color: var(--vscode-foreground);
+}
+
+.volt-browser-url-wrap.formatted .volt-browser-url-display {
+	display: flex;
+}
+
+.volt-browser-url-scheme {
+	color: color-mix(in srgb, var(--vscode-foreground) 45%, transparent);
+}
+
+.volt-browser-url-rest {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-browser-actions .volt-browser-action.active {
+	background: rgba(255, 255, 255, 0.1);
+	color: #fff;
+}
+
+.monaco-workbench.vs .volt-browser-actions .volt-browser-action.active,
+.monaco-workbench.hc-light .volt-browser-actions .volt-browser-action.active {
+	background: rgba(0, 0, 0, 0.08);
+	color: #000;
+}
+
+.volt-browser-action.more.open {
+	background: rgba(255, 255, 255, 0.1);
+}
+
+.monaco-workbench.vs .volt-browser-action.more.open,
+.monaco-workbench.hc-light .volt-browser-action.more.open {
+	background: rgba(0, 0, 0, 0.08);
+}
+
+/* Float over the chat only makes sense beside a chat. */
+.volt-browser-action.float {
+	display: none;
+}
+
+.volt-agent-tools-area .volt-browser-action.float {
+	display: inline-flex;
+}
+
+.volt-browser-editor.start-page .volt-browser-action.design,
+.volt-browser-editor.start-page .volt-browser-action.devtools {
+	opacity: 0.4;
+	pointer-events: none;
+}
+
+.volt-browser-bookmarks {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	flex: 0 0 auto;
+	height: 30px;
+	padding: 0 8px;
+	overflow: hidden;
+	box-sizing: border-box;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.monaco-workbench.vs .volt-browser-bookmarks,
+.monaco-workbench.hc-light .volt-browser-bookmarks {
+	border-bottom-color: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+}
+
+.volt-browser-bookmark {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 180px;
+	height: 24px;
+	padding: 0 8px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+	flex-shrink: 0;
+}
+
+.volt-browser-bookmark:hover {
+	background: rgba(255, 255, 255, 0.08);
+}
+
+.monaco-workbench.vs .volt-browser-bookmark:hover,
+.monaco-workbench.hc-light .volt-browser-bookmark:hover {
+	background: rgba(0, 0, 0, 0.06);
+}
+
+.volt-browser-bookmark-title {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.volt-browser-bookmarks-empty {
+	padding: 0 6px;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+	white-space: nowrap;
+}
+
+.volt-browser-icon.favicon {
+	flex-shrink: 0;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-browser-icon.favicon img {
+	display: block;
+	width: 16px;
+	height: 16px;
+	object-fit: contain;
+	border-radius: 3px;
+}
+
+.volt-browser-icon.favicon svg {
+	stroke-width: 1.5;
+}
+
+/* Address suggestions: history matches with their title and address, under the field. */
+.volt-browser-suggest {
+	position: absolute;
+	z-index: 20;
+	display: flex;
+	flex-direction: column;
+	padding: 4px;
+	box-sizing: border-box;
+	border: 1px solid rgba(255, 255, 255, 0.1);
+	border-radius: 10px;
+	background: var(--vscode-editor-background, #1e1e1e);
+	box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+
+.monaco-workbench.vs .volt-browser-suggest,
+.monaco-workbench.hc-light .volt-browser-suggest {
+	border-color: rgba(0, 0, 0, 0.1);
+	box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+}
+
+.volt-browser-suggest-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: 44px;
+	padding: 4px 12px;
+	border-radius: 7px;
+	cursor: pointer;
+}
+
+.volt-browser-suggest-row:hover,
+.volt-browser-suggest-row.active {
+	background: rgba(255, 255, 255, 0.07);
+}
+
+.monaco-workbench.vs .volt-browser-suggest-row:hover,
+.monaco-workbench.vs .volt-browser-suggest-row.active,
+.monaco-workbench.hc-light .volt-browser-suggest-row:hover,
+.monaco-workbench.hc-light .volt-browser-suggest-row.active {
+	background: rgba(0, 0, 0, 0.05);
+}
+
+.volt-browser-suggest-row .volt-browser-icon.suggest-icon {
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-browser-suggest-text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.volt-browser-suggest-title,
+.volt-browser-suggest-detail {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.volt-browser-suggest-title {
+	font-size: 13px;
+	color: var(--vscode-foreground);
+}
+
+.volt-browser-suggest-detail {
+	font-size: 12px;
+	color: #4f9dff;
+}
+
+.volt-browser-suggest-detail.search {
+	color: var(--vscode-descriptionForeground);
+}
+
+/* A new tab: search or type an address, or pick a recent page. */
+.volt-browser-start {
+	position: absolute;
+	inset: 0;
+	z-index: 4;
+	display: flex;
+	justify-content: center;
+	overflow-y: auto;
+	background: var(--vscode-editor-background);
+}
+
+.volt-browser-start-column {
+	width: min(560px, calc(100% - 48px));
+	padding: 76px 0 40px;
+}
+
+.volt-browser-start-field {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 38px;
+	padding: 0 16px;
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	border-radius: 999px;
+	background: transparent;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-browser-start-field:focus-within {
+	border-color: rgba(255, 255, 255, 0.22);
+}
+
+.monaco-workbench.vs .volt-browser-start-field,
+.monaco-workbench.hc-light .volt-browser-start-field {
+	border-color: rgba(0, 0, 0, 0.12);
+}
+
+.monaco-workbench.vs .volt-browser-start-field:focus-within,
+.monaco-workbench.hc-light .volt-browser-start-field:focus-within {
+	border-color: rgba(0, 0, 0, 0.24);
+}
+
+.volt-browser-start-field svg {
+	stroke-width: 1.5;
+}
+
+.monaco-workbench input.volt-browser-start-input,
+.monaco-workbench input.volt-browser-start-input:focus {
+	flex: 1;
+	min-width: 0;
+	height: 100%;
+	padding: 0;
+	border: 0 !important;
+	outline: none !important;
+	box-shadow: none !important;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font: inherit;
+	font-size: 13px;
+}
+
+.volt-browser-start-input::placeholder {
+	color: var(--vscode-input-placeholderForeground, var(--vscode-descriptionForeground));
+}
+
+.volt-browser-start-heading {
+	margin: 34px 0 10px 6px;
+	font-size: 13px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-browser-start-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	height: 32px;
+	padding: 0 6px;
+	border: 0;
+	border-radius: 7px;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font: inherit;
+	font-size: 13px;
+	text-align: left;
+	cursor: pointer;
+}
+
+.volt-browser-start-row:hover {
+	background: rgba(255, 255, 255, 0.06);
+}
+
+.monaco-workbench.vs .volt-browser-start-row:hover,
+.monaco-workbench.hc-light .volt-browser-start-row:hover {
+	background: rgba(0, 0, 0, 0.05);
+}
+
+.volt-browser-start-url {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.volt-browser-toast {
+	position: absolute;
+	left: 50%;
+	top: 14px;
+	z-index: 12;
+	transform: translateX(-50%);
+	padding: 6px 12px;
+	border-radius: 999px;
+	background: #2a2a2a;
+	color: #f2f2f2;
+	font-size: 12px;
+	white-space: nowrap;
+	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+	pointer-events: none;
+}
+
+.monaco-workbench.vs .volt-browser-toast,
+.monaco-workbench.hc-light .volt-browser-toast {
+	background: var(--vscode-editorWidget-background, #fff);
+	color: var(--vscode-foreground);
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08), 0 0 0 1px color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+}
+
+/* The ⋯ menu (browserMenu.ts): opaque, rounded, with switches, a flyout and a zoom stepper. */
+.volt-browser-menu-host {
+	position: relative;
+	margin-top: 6px;
+}
+
+.volt-browser-menu {
+	display: flex;
+	flex-direction: column;
+	min-width: 248px;
+	padding: 5px;
+	box-sizing: border-box;
+	border: 1px solid rgba(255, 255, 255, 0.1);
+	border-radius: 12px;
+	background: var(--vscode-editor-background, #1e1e1e);
+	color: var(--vscode-foreground);
+	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+	font-size: 13px;
+}
+
+.monaco-workbench.vs .volt-browser-menu,
+.monaco-workbench.hc-light .volt-browser-menu {
+	border-color: rgba(0, 0, 0, 0.1);
+	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+}
+
+.volt-browser-menu-flyout {
+	position: absolute;
+	min-width: 150px;
+}
+
+.volt-browser-menu-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	min-height: 30px;
+	padding: 0 10px;
+	box-sizing: border-box;
+	border: 0;
+	border-radius: 7px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	outline: none;
+}
+
+.volt-browser-menu-row:hover:not(:disabled):not(.zoom),
+.volt-browser-menu-row:focus-visible,
+.volt-browser-menu-row.open {
+	background: rgba(255, 255, 255, 0.08);
+}
+
+.monaco-workbench.vs .volt-browser-menu-row:hover:not(:disabled):not(.zoom),
+.monaco-workbench.vs .volt-browser-menu-row:focus-visible,
+.monaco-workbench.vs .volt-browser-menu-row.open,
+.monaco-workbench.hc-light .volt-browser-menu-row:hover:not(:disabled):not(.zoom),
+.monaco-workbench.hc-light .volt-browser-menu-row:focus-visible,
+.monaco-workbench.hc-light .volt-browser-menu-row.open {
+	background: rgba(0, 0, 0, 0.06);
+}
+
+.volt-browser-menu-row:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.volt-browser-menu-row.zoom {
+	cursor: default;
+}
+
+.volt-browser-menu-label {
+	flex: 1;
+	white-space: nowrap;
+}
+
+.volt-browser-menu-keybinding {
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+	white-space: nowrap;
+}
+
+.volt-browser-menu-trailing {
+	display: inline-flex;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-browser-menu-separator {
+	height: 1px;
+	margin: 5px 6px;
+	background: rgba(255, 255, 255, 0.08);
+}
+
+.monaco-workbench.vs .volt-browser-menu-separator,
+.monaco-workbench.hc-light .volt-browser-menu-separator {
+	background: rgba(0, 0, 0, 0.08);
+}
+
+.volt-browser-menu-header {
+	padding: 6px 10px 4px;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-browser-menu-switch {
+	position: relative;
+	flex-shrink: 0;
+	width: 32px;
+	height: 18px;
+	border-radius: 9px;
+	background: rgba(255, 255, 255, 0.18);
+	transition: background-color 140ms ease;
+}
+
+.monaco-workbench.vs .volt-browser-menu-switch,
+.monaco-workbench.hc-light .volt-browser-menu-switch {
+	background: rgba(0, 0, 0, 0.15);
+}
+
+.volt-browser-menu-switch::after {
+	content: '';
+	position: absolute;
+	top: 2px;
+	left: 2px;
+	width: 14px;
+	height: 14px;
+	border-radius: 50%;
+	background: #fff;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+	transition: transform 140ms ease;
+}
+
+.volt-browser-menu-switch.on {
+	background: #0a84ff;
+}
+
+.volt-browser-menu-switch.on::after {
+	transform: translateX(14px);
+}
+
+.volt-browser-menu-zoom {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.volt-browser-menu-zoom-value {
+	min-width: 42px;
+	text-align: center;
+	color: var(--vscode-descriptionForeground);
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-browser-menu-zoom-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 24px;
+	padding: 0;
+	border: 1px solid rgba(255, 255, 255, 0.14);
+	border-radius: 7px;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+}
+
+.volt-browser-menu-zoom-button.reset {
+	border-color: transparent;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-browser-menu-zoom-button:hover,
+.volt-browser-menu-zoom-button:focus-visible {
+	background: rgba(255, 255, 255, 0.08);
+	outline: none;
+}
+
+.monaco-workbench.vs .volt-browser-menu-zoom-button,
+.monaco-workbench.hc-light .volt-browser-menu-zoom-button {
+	border-color: rgba(0, 0, 0, 0.14);
+}
+
+.monaco-workbench.vs .volt-browser-menu-zoom-button:hover,
+.monaco-workbench.vs .volt-browser-menu-zoom-button:focus-visible,
+.monaco-workbench.hc-light .volt-browser-menu-zoom-button:hover,
+.monaco-workbench.hc-light .volt-browser-menu-zoom-button:focus-visible {
+	background: rgba(0, 0, 0, 0.06);
+}
+
+/* In the agent window the composer dock appears only across the window; beside a chat it would repeat it. */
+.volt-agent-tools-area .volt-browser-editor:not(.presentation-fullscreen) .volt-browser-dock {
+	display: none;
+}
+
+/* Floating over the chat: just the page. */
+.volt-browser-editor.presentation-floating .volt-browser-toolbar,
+.volt-browser-editor.presentation-floating .volt-browser-bookmarks,
+.volt-browser-editor.presentation-floating .volt-browser-suggest {
+	display: none;
+}
+
+/* ...at a desktop width, scaled down from the top-left corner (browserEditor.ts sets the size and scale). */
+.volt-browser-stage.desktop-preview webview.volt-browser-frame {
+	right: auto;
+	bottom: auto;
+	transform-origin: 0 0;
+}
+
+/* Responsive design mode (browserDevices.ts): the page at a viewport size, centered and scaled to fit. */
+.volt-browser-stage.device-mode {
+	background: #101010;
+}
+
+.monaco-workbench.vs .volt-browser-stage.device-mode,
+.monaco-workbench.hc-light .volt-browser-stage.device-mode {
+	background: #e9e9eb;
+}
+
+.volt-browser-stage.device-mode webview.volt-browser-frame {
+	inset: auto;
+	transform-origin: 0 0;
+}
+
+.volt-browser-device-outline {
+	position: absolute;
+	z-index: 2;
+	box-sizing: border-box;
+	pointer-events: none;
+	box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14), 0 10px 40px rgba(0, 0, 0, 0.45);
+}
+
+.monaco-workbench.vs .volt-browser-device-outline,
+.monaco-workbench.hc-light .volt-browser-device-outline {
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.14), 0 10px 40px rgba(0, 0, 0, 0.12);
+}
+
+.volt-browser-device-handle {
+	position: absolute;
+	z-index: 8;
+	box-sizing: border-box;
+	touch-action: none;
+}
+
+.volt-browser-device-handle::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	margin: auto;
+	opacity: 0.55;
+	transition: opacity 120ms ease;
+}
+
+.volt-browser-device-handle:hover::before {
+	opacity: 1;
+}
+
+.volt-browser-device-handle.e,
+.volt-browser-device-handle.w {
+	width: 12px;
+	height: 48px;
+	margin-top: -24px;
+	cursor: ew-resize;
+}
+
+.volt-browser-device-handle.e {
+	margin-left: 3px;
+}
+
+.volt-browser-device-handle.w {
+	margin-left: -15px;
+}
+
+.volt-browser-device-handle.e::before,
+.volt-browser-device-handle.w::before {
+	width: 5px;
+	height: 26px;
+	border-left: 1.5px solid #9a9a9a;
+	border-right: 1.5px solid #9a9a9a;
+	box-sizing: border-box;
+}
+
+.volt-browser-device-handle.n,
+.volt-browser-device-handle.s {
+	width: 48px;
+	height: 12px;
+	margin-left: -24px;
+	cursor: ns-resize;
+}
+
+.volt-browser-device-handle.s {
+	margin-top: 3px;
+}
+
+.volt-browser-device-handle.n {
+	margin-top: -15px;
+}
+
+.volt-browser-device-handle.n::before,
+.volt-browser-device-handle.s::before {
+	width: 26px;
+	height: 5px;
+	border-top: 1.5px solid #9a9a9a;
+	border-bottom: 1.5px solid #9a9a9a;
+	box-sizing: border-box;
+}
+
+.volt-browser-device-handle.ne,
+.volt-browser-device-handle.nw,
+.volt-browser-device-handle.se,
+.volt-browser-device-handle.sw {
+	width: 14px;
+	height: 14px;
+}
+
+.volt-browser-device-handle.se {
+	margin: 2px 0 0 2px;
+	cursor: nwse-resize;
+}
+
+.volt-browser-device-handle.nw {
+	margin: -16px 0 0 -16px;
+	cursor: nwse-resize;
+}
+
+.volt-browser-device-handle.ne {
+	margin: -16px 0 0 2px;
+	cursor: nesw-resize;
+}
+
+.volt-browser-device-handle.sw {
+	margin: 2px 0 0 -16px;
+	cursor: nesw-resize;
+}
+
+.volt-browser-device-handle.se::before,
+.volt-browser-device-handle.nw::before,
+.volt-browser-device-handle.ne::before,
+.volt-browser-device-handle.sw::before {
+	width: 9px;
+	height: 9px;
+	border-color: #9a9a9a;
+	border-style: solid;
+	border-width: 0;
+}
+
+.volt-browser-device-handle.se::before {
+	border-right-width: 2px;
+	border-bottom-width: 2px;
+	border-bottom-right-radius: 3px;
+}
+
+.volt-browser-device-handle.sw::before {
+	border-left-width: 2px;
+	border-bottom-width: 2px;
+	border-bottom-left-radius: 3px;
+}
+
+.volt-browser-device-handle.ne::before {
+	border-right-width: 2px;
+	border-top-width: 2px;
+	border-top-right-radius: 3px;
+}
+
+.volt-browser-device-handle.nw::before {
+	border-left-width: 2px;
+	border-top-width: 2px;
+	border-top-left-radius: 3px;
+}
+
+/* The page takes the pointer as it passes over it; while a handle is dragged it must not. */
+.volt-browser-editor.device-resizing webview.volt-browser-frame,
+.volt-agent-tools-area.float-dragging webview.volt-browser-frame {
+	pointer-events: none !important;
+}
+
+.volt-browser-editor.device-resizing {
+	user-select: none;
+}
+
+/* Cursor's device toolbar: Responsive | 412 x 915 | Fit, under the viewport. */
+.volt-browser-devicebar {
+	position: absolute;
+	left: 50%;
+	bottom: 34px;
+	z-index: 8;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	height: 34px;
+	padding: 0 5px;
+	box-sizing: border-box;
+	transform: translateX(-50%);
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	border-radius: 999px;
+	background: #1d1d1d;
+	color: #dcdcdc;
+	font-size: 13px;
+	white-space: nowrap;
+	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+.volt-agent-tools-area .volt-browser-editor:not(.presentation-fullscreen) .volt-browser-devicebar {
+	bottom: 16px;
+}
+
+.volt-browser-editor.presentation-fullscreen .volt-browser-devicebar {
+	bottom: 104px;
+}
+
+.monaco-workbench.vs .volt-browser-devicebar,
+.monaco-workbench.hc-light .volt-browser-devicebar {
+	border-color: rgba(0, 0, 0, 0.12);
+	background: #fff;
+	color: #222;
+	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.volt-browser-devicebar-button {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 26px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.volt-browser-devicebar-button.icon {
+	width: 28px;
+	padding: 0;
+	justify-content: center;
+}
+
+.volt-browser-devicebar-button:hover,
+.volt-browser-devicebar-button.open {
+	background: rgba(255, 255, 255, 0.08);
+}
+
+.monaco-workbench.vs .volt-browser-devicebar-button:hover,
+.monaco-workbench.vs .volt-browser-devicebar-button.open,
+.monaco-workbench.hc-light .volt-browser-devicebar-button:hover,
+.monaco-workbench.hc-light .volt-browser-devicebar-button.open {
+	background: rgba(0, 0, 0, 0.06);
+}
+
+.volt-browser-devicebar-button .codicon {
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-browser-devicebar-sep {
+	width: 1px;
+	height: 16px;
+	margin: 0 4px;
+	background: rgba(255, 255, 255, 0.12);
+}
+
+.monaco-workbench.vs .volt-browser-devicebar-sep,
+.monaco-workbench.hc-light .volt-browser-devicebar-sep {
+	background: rgba(0, 0, 0, 0.12);
+}
+
+.volt-browser-devicebar-times {
+	color: var(--vscode-descriptionForeground);
+	padding: 0 1px;
+}
+
+.monaco-workbench input.volt-browser-devicebar-dimension,
+.monaco-workbench input.volt-browser-devicebar-dimension:focus {
+	width: 46px;
+	height: 26px;
+	padding: 0;
+	border: 0 !important;
+	border-radius: 6px;
+	outline: none !important;
+	box-shadow: none !important;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: center;
+	font-variant-numeric: tabular-nums;
+}
+
+.monaco-workbench input.volt-browser-devicebar-dimension:hover,
+.monaco-workbench input.volt-browser-devicebar-dimension:focus {
+	background: rgba(255, 255, 255, 0.08);
+}
+
+.monaco-workbench.vs input.volt-browser-devicebar-dimension:hover,
+.monaco-workbench.vs input.volt-browser-devicebar-dimension:focus,
+.monaco-workbench.hc-light input.volt-browser-devicebar-dimension:hover,
+.monaco-workbench.hc-light input.volt-browser-devicebar-dimension:focus {
+	background: rgba(0, 0, 0, 0.06);
+}
+
+/*
+ * Device frames: drawn portrait at 1:1 CSS px and scaled with the page (landscape turns the whole
+ * frame). The page is the screen: the frame lies under it, its status bar above the page and its
+ * home bar below, both in the page's own top color.
+ */
+.volt-device-frame {
+	--volt-device-finish: #2c2c2e;
+	--volt-device-screen: #ffffff;
+	--volt-device-ink: #000000;
+	position: absolute;
+	left: 0;
+	top: 0;
+	z-index: 0;
+	transform-origin: 0 0;
+	pointer-events: none;
+	font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+}
+
+.volt-device-body {
+	position: absolute;
+	inset: 0;
+	border-radius: var(--volt-device-radius);
+	background: #060606;
+	box-shadow:
+		inset 0 0 0 1px rgba(255, 255, 255, 0.07),
+		0 0 0 2px var(--volt-device-finish),
+		0 0 0 3px color-mix(in srgb, var(--volt-device-finish) 60%, #000),
+		0 0 0 3.5px rgba(255, 255, 255, 0.1),
+		0 30px 80px rgba(0, 0, 0, 0.55),
+		0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
+.volt-device-display {
+	position: absolute;
+	overflow: hidden;
+	border-radius: var(--volt-device-display-radius);
+	background: var(--volt-device-screen);
+}
+
+.volt-device-status {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 0;
+	display: flex;
+	align-items: center;
+	padding: 4px 22px 0 28px;
+	box-sizing: border-box;
+	color: var(--volt-device-ink);
+	font-size: 16px;
+	font-weight: 600;
+	letter-spacing: -0.2px;
+}
+
+.volt-device-status-lead,
+.volt-device-status-icons {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+}
+
+.volt-device-status-gap {
+	flex: 0 0 132px;
+}
+
+.shape-notch .volt-device-status-gap {
+	flex-basis: 168px;
+}
+
+.volt-device-status svg {
+	display: block;
+	flex-shrink: 0;
+}
+
+.volt-device-date,
+.volt-device-battery-text {
+	font-weight: 500;
+}
+
+/* iPhone SE: a thin status bar, time in the middle. */
+.shape-home .volt-device-status {
+	padding: 0 6px;
+	font-size: 12px;
+}
+
+.shape-home .volt-device-status-lead {
+	order: 2;
+	flex: 1;
+}
+
+.shape-home .volt-device-status-gap {
+	display: none;
+}
+
+.shape-home .volt-device-status-icons {
+	order: 3;
+	flex: 0 0 auto;
+	transform: scale(0.8);
+	transform-origin: right center;
+}
+
+/* Android: time at the left, icons at the right, the camera hole between. */
+.os-android .volt-device-status {
+	padding: 2px 20px 0;
+	font-family: Roboto, 'Google Sans', system-ui, sans-serif;
+	font-size: 14px;
+	font-weight: 500;
+}
+
+.os-android .volt-device-status-lead {
+	flex: 0 0 auto;
+}
+
+.os-android .volt-device-status-gap {
+	flex: 1;
+}
+
+.os-android .volt-device-status-icons {
+	flex: 0 0 auto;
+	gap: 5px;
+}
+
+/* Tablets: a slim bar with the date beside the clock. */
+.shape-tablet .volt-device-status,
+.shape-tabletHome .volt-device-status {
+	padding: 0 18px;
+	font-size: 12px;
+}
+
+.shape-tablet .volt-device-status-lead,
+.shape-tabletHome .volt-device-status-lead {
+	flex: 0 0 auto;
+	gap: 6px;
+}
+
+.shape-tablet .volt-device-status-gap,
+.shape-tabletHome .volt-device-status-gap {
+	flex: 1;
+}
+
+.shape-tablet .volt-device-status-icons,
+.shape-tabletHome .volt-device-status-icons {
+	flex: 0 0 auto;
+}
+
+.volt-device-home {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	background: var(--volt-device-home-screen, var(--volt-device-screen));
+	display: flex;
+	align-items: flex-end;
+	justify-content: center;
+	padding-bottom: 8px;
+	box-sizing: border-box;
+}
+
+.volt-device-home-indicator {
+	width: 36%;
+	max-width: 140px;
+	height: 5px;
+	border-radius: 3px;
+	background: var(--volt-device-home-ink, var(--volt-device-ink));
+	opacity: 0.85;
+}
+
+.os-android .volt-device-home {
+	padding-bottom: 9px;
+}
+
+.os-android .volt-device-home-indicator {
+	width: 26%;
+	height: 4px;
+	opacity: 0.6;
+}
+
+.shape-tablet .volt-device-home-indicator {
+	width: 30%;
+	max-width: 320px;
+}
+
+.volt-device-island {
+	position: absolute;
+	top: 11px;
+	left: 50%;
+	width: 124px;
+	height: 36px;
+	margin-left: -62px;
+	border-radius: 20px;
+	background: #000;
+}
+
+.volt-device-island::after {
+	content: '';
+	position: absolute;
+	top: 12px;
+	right: 22px;
+	width: 12px;
+	height: 12px;
+	border-radius: 50%;
+	background: radial-gradient(circle at 35% 35%, #2b3448 0, #0d1018 55%, #000 70%);
+}
+
+.volt-device-notch {
+	position: absolute;
+	top: 0;
+	left: 50%;
+	width: 162px;
+	height: 31px;
+	margin-left: -81px;
+	border-radius: 0 0 20px 20px;
+	background: #000;
+}
+
+.volt-device-notch::before,
+.volt-device-notch::after {
+	content: '';
+	position: absolute;
+	top: 0;
+	width: 8px;
+	height: 8px;
+}
+
+.volt-device-notch::before {
+	left: -8px;
+	background: radial-gradient(circle at 0 100%, transparent 7.5px, #000 8px);
+}
+
+.volt-device-notch::after {
+	right: -8px;
+	background: radial-gradient(circle at 100% 100%, transparent 7.5px, #000 8px);
+}
+
+.volt-device-punch {
+	position: absolute;
+	top: 9px;
+	left: 50%;
+	width: 13px;
+	height: 13px;
+	margin-left: -6.5px;
+	border-radius: 50%;
+	background: radial-gradient(circle at 38% 38%, #2c3340 0, #07090c 60%);
+	box-shadow: 0 0 0 1.5px #000;
+}
+
+.volt-device-earpiece-row,
+.volt-device-chin {
+	position: absolute;
+	left: 0;
+	right: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 14px;
+}
+
+.volt-device-earpiece-row {
+	top: 0;
+}
+
+.volt-device-chin {
+	bottom: 0;
+}
+
+.volt-device-speaker {
+	width: 46px;
+	height: 5px;
+	border-radius: 3px;
+	background: #1a1a1a;
+	box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.volt-device-camera {
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+	background: radial-gradient(circle at 38% 38%, #2a3242 0, #07090c 65%);
+	box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+.shape-tablet .volt-device-camera,
+.shape-slate .volt-device-camera {
+	width: 7px;
+	height: 7px;
+}
+
+.volt-device-home-button {
+	width: 50px;
+	height: 50px;
+	box-sizing: border-box;
+	border-radius: 50%;
+	border: 2px solid rgba(255, 255, 255, 0.13);
+	background: radial-gradient(circle, #0c0c0c 0, #050505 70%);
+}
+
+.shape-tabletHome .volt-device-home-button {
+	width: 46px;
+	height: 46px;
+}
+
+.volt-device-button {
+	position: absolute;
+	background: var(--volt-device-finish);
+	box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+.volt-device-button.left {
+	left: -6px;
+	width: 3px;
+	border-radius: 2px 0 0 2px;
+}
+
+.volt-device-button.right {
+	right: -6px;
+	width: 3px;
+	border-radius: 0 2px 2px 0;
+}
+
+.volt-device-button.top {
+	top: -6px;
+	height: 3px;
+	border-radius: 2px 2px 0 0;
+}
+
+/* Nest Hub: a light fabric speaker base under a white-framed screen. */
+.shape-display .volt-device-body {
+	background: #f4f2ee;
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 30px 70px rgba(0, 0, 0, 0.45);
+}
+
+.shape-display .volt-device-display {
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+
+.volt-device-stand {
+	position: absolute;
+	left: 14%;
+	right: 14%;
+	bottom: -56px;
+	height: 56px;
+	border-radius: 0 0 26px 26px;
+	background: linear-gradient(#dcd9d2, #c8c3ba);
+	clip-path: polygon(5% 0, 95% 0, 100% 100%, 0 100%);
+	z-index: -1;
+}
+
+/* On its side the status bar and home bar have nothing to show; the cameras stay where they are. */
+.volt-device-frame.landscape .volt-device-status > *,
+.volt-device-frame.landscape .volt-device-home {
+	visibility: hidden;
+}
+
+/*
+ * The inspect composer (a draft on the page) and an open comment are solid: the page under them
+ * must not read through what is being typed.
+ */
+.volt-browser-prompt > .volt-agent-input-box.follow-up.volt-browser-agent-composer,
+.volt-browser-comment.expanded > .volt-agent-input-box.follow-up.volt-browser-agent-composer {
+	--volt-composer-bg: #222222;
+	background: #222222;
+}
+
+.monaco-workbench.vs .volt-browser-prompt > .volt-agent-input-box.follow-up.volt-browser-agent-composer,
+.monaco-workbench.hc-light .volt-browser-prompt > .volt-agent-input-box.follow-up.volt-browser-agent-composer,
+.monaco-workbench.vs .volt-browser-comment.expanded > .volt-agent-input-box.follow-up.volt-browser-agent-composer,
+.monaco-workbench.hc-light .volt-browser-comment.expanded > .volt-agent-input-box.follow-up.volt-browser-agent-composer {
+	--volt-composer-bg: #ececec;
+	background: #ececec;
+}
+
+/* A sent comment keeps its numbered pin (no outline) to show the element was annotated; a resolved one gets the passed colour. */
+.volt-browser-comment.sent:not(.expanded) .volt-browser-comment-badge {
+	opacity: 0.9;
+}
+
+.volt-browser-comment.resolved:not(.expanded) .volt-browser-comment-badge {
+	border-color: var(--vscode-testing-iconPassed, #3fb950);
+	color: var(--vscode-testing-iconPassed, #3fb950);
+	opacity: 0.75;
+}
+
+.volt-browser-box.mark.settled {
+	border-style: dashed;
+	background: transparent;
+}
+
+/* The comments chip: with the composer open the row shows for it even when no other chip does. */
+.volt-browser-dock.mode-expanded .volt-browser-dock-hit > .volt-browser-dock-chips.has-comments {
+	display: flex;
+	height: auto;
+	opacity: 1;
+	overflow: visible;
+	transform: none;
+	pointer-events: auto;
+}
+
+.volt-browser-dock .volt-browser-dock-chip.comments .codicon {
+	font-size: 14px;
+}
+
+/* "Send 3 comments" on the hovered bar, with the comment icon in front. */
+.volt-browser-dock-label-icon {
+	display: flex;
+	margin-right: -4px;
+}
+
+.volt-browser-dock-label-icon .codicon {
+	font-size: 14px;
+}
+
+.volt-browser-dock-label-icon:not(.hidden) + .volt-browser-dock-label-text {
+	flex: 1;
+}
+
+/* "Send 3 comments to chat" in blue above the expanded composer's text; it opens the list. */
+.volt-browser-dock-comments-line {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	align-self: flex-start;
+	margin: 10px 14px 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--vscode-textLink-foreground, #3b82f6);
+	font: inherit;
+	font-size: 12.5px;
+	cursor: pointer;
+}
+
+.volt-browser-dock-comments-line:hover {
+	color: var(--vscode-textLink-activeForeground, #60a5fa);
+	text-decoration: underline;
+}
+
+.volt-browser-dock-comments-line .codicon {
+	font-size: 13px;
+}
+
+/*
+ * Design mode: a blue frame around the whole browser that glows in, a tinted toolbar, and the
+ * design bar ("Click to select or drag to create an area") in place of the address.
+ */
+.volt-browser-editor {
+	--volt-design-accent: #60a5fa;
+	/* The drawing line's bright head. */
+	--volt-design-head: #e0e7ff;
+}
+
+.monaco-workbench.vs .volt-browser-editor,
+.monaco-workbench.hc-light .volt-browser-editor {
+	--volt-browser-editor-bg: var(--vscode-editor-background, #fff);
+	--volt-design-accent: #2563eb;
+	--volt-design-head: #7c3aed;
+}
+
+.volt-browser-editor::before,
+.volt-browser-editor::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: 40;
+	border-radius: 8px;
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity 180ms ease;
+}
+
+/*
+ * The line, drawn on entering: a bright head races from the top's middle out to the corners and down
+ * both sides to the bottom, in shifting blue and violet that settle into the plain accent.
+ * A gradient border (padding + mask) so the stroke can carry the colors; the sweep mask draws it.
+ */
+@property --volt-design-sweep {
+	syntax: '<angle>';
+	inherits: false;
+	initial-value: 180deg;
+}
+
+@property --volt-design-mix {
+	syntax: '<percentage>';
+	inherits: false;
+	initial-value: 0%;
+}
+
+.volt-browser-editor::before {
+	--volt-design-sweep: 180deg;
+	--volt-design-mix: 0%;
+	--volt-design-a: color-mix(in oklab, var(--volt-design-accent), #a78bfa var(--volt-design-mix));
+	--volt-design-b: color-mix(in oklab, var(--volt-design-accent), #22d3ee var(--volt-design-mix));
+	--volt-design-tip: color-mix(in oklab, var(--volt-design-accent), var(--volt-design-head) var(--volt-design-mix));
+	box-sizing: border-box;
+	padding: 1.5px;
+	background: conic-gradient(from 0deg,
+		var(--volt-design-b) 0deg,
+		var(--volt-design-a) calc(var(--volt-design-sweep) - 40deg),
+		var(--volt-design-tip) var(--volt-design-sweep),
+		var(--volt-design-tip) calc(360deg - var(--volt-design-sweep)),
+		var(--volt-design-a) calc(400deg - var(--volt-design-sweep)),
+		var(--volt-design-b) 360deg);
+	mask-image:
+		conic-gradient(from 0deg, #000 var(--volt-design-sweep), transparent var(--volt-design-sweep) calc(360deg - var(--volt-design-sweep)), #000 calc(360deg - var(--volt-design-sweep))),
+		linear-gradient(#000 0 0),
+		linear-gradient(#000 0 0);
+	mask-clip: border-box, content-box, border-box;
+	mask-composite: intersect, exclude, add;
+}
+
+/* The glow inside the line: it blooms as the line closes, then settles. */
+.volt-browser-editor::after {
+	box-shadow: inset 0 0 18px color-mix(in srgb, var(--volt-design-accent) 22%, transparent);
+}
+
+.volt-browser-editor.design-mode::before {
+	opacity: 1;
+	animation:
+		volt-design-frame-draw 560ms cubic-bezier(0.45, 0, 0.15, 1),
+		volt-design-frame-tint 1050ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.volt-browser-editor.design-mode::after {
+	opacity: 1;
+	animation: volt-design-frame-glow 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes volt-design-frame-draw {
+	from { --volt-design-sweep: 0deg; }
+	to { --volt-design-sweep: 180deg; }
+}
+
+/* Thicker and brighter while it draws, then the plain 1.5px line. */
+@keyframes volt-design-frame-tint {
+	0%, 50% { --volt-design-mix: 90%; padding: 2.5px; }
+	100% { --volt-design-mix: 0%; padding: 1.5px; }
+}
+
+@keyframes volt-design-frame-glow {
+	0%, 15% { opacity: 0; box-shadow: inset 0 0 0 color-mix(in srgb, #a78bfa 0%, transparent); }
+	50% { opacity: 1; box-shadow: inset 0 0 52px color-mix(in srgb, #8b9cfa 45%, transparent); }
+	100% { opacity: 1; box-shadow: inset 0 0 18px color-mix(in srgb, var(--volt-design-accent) 22%, transparent); }
+}
+
+.volt-browser-editor.design-mode > .volt-browser-toolbar {
+	background: color-mix(in srgb, var(--volt-design-accent) 9%, var(--vscode-editor-background));
+	border-bottom-color: color-mix(in srgb, var(--volt-design-accent) 26%, transparent);
+}
+
+.volt-browser-design-bar {
+	display: none;
+	flex: 1;
+	min-width: 0;
+	align-items: center;
+	gap: 6px;
+	height: 26px;
+	color: var(--volt-design-accent);
+	font-size: 13px;
+	white-space: nowrap;
+	overflow: hidden;
+	animation: volt-design-bar-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.volt-browser-editor.design-mode .volt-browser-design-bar {
+	display: flex;
+}
+
+.volt-browser-editor.design-mode .volt-browser-toolbar > .volt-browser-nav,
+.volt-browser-editor.design-mode .volt-browser-toolbar > .volt-browser-url-wrap {
+	display: none;
+}
+
+.volt-browser-design-exit {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+}
+
+.volt-browser-design-exit:hover {
+	background: color-mix(in srgb, var(--volt-design-accent) 16%, transparent);
+}
+
+.volt-browser-design-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: color-mix(in srgb, var(--volt-design-accent) 82%, var(--vscode-foreground));
+}
+
+.volt-browser-design-text > b {
+	font-weight: 600;
+	color: var(--volt-design-accent);
+}
+
+@keyframes volt-design-bar-in {
+	from { opacity: 0; transform: translateY(-4px); }
+	to { opacity: 1; transform: none; }
+}
+
+.volt-browser-hint-text.hidden {
+	display: none;
+}
+
+/* The batch's Send button sits first among the toolbar's actions. */
+.volt-browser-actions > .volt-annotations-send {
+	margin-right: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-browser-editor.design-mode::before,
+	.volt-browser-editor.design-mode::after,
+	.volt-browser-design-bar {
+		animation: none;
+	}
+}
+
+/* The design bar has the way out: the toolbar's Design chip steps aside for the batch's Send. */
+.volt-browser-editor.design-mode .volt-browser-actions .volt-browser-action.design {
+	display: none;
+}
+
+/* The toolbar's Comments button: the drawer of this tab's comments, with how many are not resolved. */
+.volt-browser-action.comments {
+	position: relative;
+}
+
+.volt-browser-action.comments svg {
+	stroke-width: 1.5;
+}
+
+.volt-browser-comments-count:empty {
+	display: none;
+}
+
+.volt-browser-comments-count {
+	position: absolute;
+	top: 1px;
+	right: 0;
+	min-width: 12px;
+	height: 12px;
+	padding: 0 3px;
+	box-sizing: border-box;
+	border-radius: 6px;
+	background: var(--vscode-badge-background, #4d4d4d);
+	color: var(--vscode-badge-foreground, #fff);
+	font: 600 9px/12px var(--volt-font);
+	text-align: center;
+	pointer-events: none;
+}
+
+/* The comments drawer: open, sent and resolved comments of this tab, over the page's right edge. Solid, no blur. */
+.volt-browser-comments-drawer {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 7;
+	width: 300px;
+	max-width: 85%;
+	display: flex;
+	flex-direction: column;
+	border-left: 1px solid var(--vscode-widget-border, rgba(255, 255, 255, 0.12));
+	background: var(--vscode-editor-background);
+	box-shadow: -8px 0 24px rgba(0, 0, 0, 0.18);
+}
+
+.volt-browser-comments-drawer > .volt-comments-pane {
+	flex: 1;
+}
+
+/* Fn held in design mode: everything drawn over the page steps aside (kept, just not shown) so the page can be used. */
+.volt-browser-overlay.page-pointer > * {
+	opacity: 0 !important;
+	pointer-events: none !important;
+}
+
+.volt-browser-editor.design-mode.fn-peek::before,
+.volt-browser-editor.design-mode.fn-peek::after {
+	opacity: 0 !important;
+}

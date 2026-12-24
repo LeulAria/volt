@@ -105,6 +105,8 @@ export class HideUnchangedRegionsFeature extends Disposable {
 			const sideBySide = this._options.renderSideBySide.read(reader);
 
 			const compactMode = this._options.compactMode.read(reader);
+			// Volt: the agent review draws the bar as a rounded band with room around it (agentChangesEditor.css).
+			const barHeight = this._editors.modified.getContainerDomNode().closest('.volt-agent-review-diff') ? 44 : 24;
 
 			const curUnchangedRegions = unchangedRegions.read(reader);
 			for (let i = 0; i < curUnchangedRegions.length; i++) {
@@ -142,7 +144,7 @@ export class HideUnchangedRegionsFeature extends Disposable {
 				} else {
 					{
 						const d = derived(this, reader => /** @description hiddenOriginalRangeStart */ r.getHiddenOriginalRange(reader).startLineNumber - 1);
-						const origVz = new PlaceholderViewZone(d, 24);
+						const origVz = new PlaceholderViewZone(d, barHeight);
 						origViewZones.push(origVz);
 						reader.store.add(new CollapsedCodeOverlayWidget(
 							this._editors.original,
@@ -157,7 +159,7 @@ export class HideUnchangedRegionsFeature extends Disposable {
 					}
 					{
 						const d = derived(this, reader => /** @description hiddenModifiedRangeStart */ r.getHiddenModifiedRange(reader).startLineNumber - 1);
-						const modViewZone = new PlaceholderViewZone(d, 24);
+						const modViewZone = new PlaceholderViewZone(d, barHeight);
 						modViewZones.push(modViewZone);
 						reader.store.add(new CollapsedCodeOverlayWidget(
 							this._editors.modified,
@@ -304,8 +306,13 @@ class CollapsedCodeOverlayWidget extends ViewZoneOverlayWidget {
 		h('div.top@top', { title: localize('diff.hiddenLines.top', 'Click or drag to show more above') }),
 		h('div.center@content', { style: { display: 'flex' } }, [
 			h('div@first', { style: { display: 'flex', justifyContent: 'center', alignItems: 'center', flexShrink: '0' } },
-				[$('a', { title: localize('showUnchangedRegion', 'Show Unchanged Region'), role: 'button', onclick: () => { this._unchangedRegion.showAll(undefined); } },
-					...renderLabelWithIcons('$(unfold)'))]
+				[$('a.show-all', { title: localize('showUnchangedRegion', 'Show Unchanged Region'), role: 'button', onclick: () => { this._unchangedRegion.showAll(undefined); } },
+					...renderLabelWithIcons('$(unfold)')),
+				// Volt: a step at a time from either end, shown by the agent review in place of the one above (hidden elsewhere, style.css).
+				$('a.show-more.show-more-above', { title: localize('diff.hiddenLines.showMoreAbove', 'Show More Lines Above'), role: 'button', onclick: () => { this._unchangedRegion.showMoreAbove(this._options.hideUnchangedRegionsRevealLineCount.get(), undefined); } },
+					...renderLabelWithIcons('$(chevron-down)')),
+				$('a.show-more.show-more-below', { title: localize('diff.hiddenLines.showMoreBelow', 'Show More Lines Below'), role: 'button', onclick: () => { this._unchangedRegion.showMoreBelow(this._options.hideUnchangedRegionsRevealLineCount.get(), undefined); } },
+					...renderLabelWithIcons('$(chevron-up)'))]
 			),
 			h('div@others', { style: { display: 'flex', justifyContent: 'center', alignItems: 'center' } }),
 		]),
@@ -328,6 +335,14 @@ class CollapsedCodeOverlayWidget extends ViewZoneOverlayWidget {
 
 		if (!this._hide) {
 			this._register(applyStyle(this._nodes.first, { width: observableCodeEditor(this._editor).layoutInfoContentLeft }));
+			// Volt: in the agent review a click anywhere on the band shows the lines (a breadcrumb still jumps to its symbol).
+			this._register(addDisposableListener(this._nodes.others, 'click', e => {
+				const target = e.target as HTMLElement;
+				if (e.button === 0 && !target.closest('.breadcrumb-item') && this._editor.getContainerDomNode().closest('.volt-agent-review-diff')) {
+					e.preventDefault();
+					this._unchangedRegion.showAll(undefined);
+				}
+			}));
 		} else {
 			reset(this._nodes.first);
 		}
@@ -447,8 +462,8 @@ class CollapsedCodeOverlayWidget extends ViewZoneOverlayWidget {
 			const children: HTMLElement[] = [];
 			if (!this._hide) {
 				const lineCount = _unchangedRegion.getHiddenModifiedRange(reader).length;
-				const linesHiddenText = localize('hiddenLines', '{0} hidden lines', lineCount);
-				const span = $('span', { title: localize('diff.hiddenLines.expandAll', 'Double click to unfold') }, linesHiddenText);
+				const linesHiddenText = lineCount === 1 ? localize('unmodifiedLine', '1 unmodified line') : localize('unmodifiedLines', '{0} unmodified lines', lineCount);
+				const span = $('span.hidden-lines-count', { title: localize('diff.hiddenLines.expandAll', 'Double click to unfold') }, linesHiddenText);
 				span.addEventListener('dblclick', e => {
 					if (e.button !== 0) { return; }
 					e.preventDefault();

@@ -1159,6 +1159,7 @@ function workbenchTreeDataPreamble<T, TFilterData, TOptions extends IAbstractTre
 			findWidgetStyles: defaultFindWidgetStyles,
 			enableStickyScroll: Boolean(configurationService.getValue(treeStickyScroll)),
 			stickyScrollMaxItemCount: Number(configurationService.getValue(treeStickyScrollMaxElements)),
+			stickyScrollBackdrop: options.stickyScrollBackdrop,
 		} as TOptions
 	};
 }
@@ -1403,7 +1404,8 @@ configurationRegistry.registerConfiguration({
 		},
 		[treeIndentKey]: {
 			type: 'number',
-			default: 8,
+			// Volt: a tighter step than VS Code's 8, so nested rows sit closer to their parent.
+			default: 6,
 			minimum: 4,
 			maximum: 40,
 			description: localize('tree indent setting', "Controls tree indentation in pixels.")

@@ -40,7 +40,7 @@ module.exports.unicodeFilter = [
 	'!LICENSES.chromium.html',
 	'!**/LICENSE',
 
-	'!**/*.{dll,exe,png,bmp,jpg,scpt,cur,ttf,woff,eot,template,ico,icns,opus,wasm}',
+	'!**/*.{dll,exe,png,bmp,jpg,webp,scpt,cur,ttf,woff,woff2,eot,template,ico,icns,opus,wasm,jar}',
 	'!**/test/**',
 	'!**/*.test.ts',
 	'!**/*.{d.ts,json,md}',
@@ -57,12 +57,18 @@ module.exports.unicodeFilter = [
 	'!extensions/vscode-api-tests/testWorkspace/**',
 	'!extensions/vscode-api-tests/testWorkspace2/**',
 	'!extensions/**/dist/**',
+	// Generated T2 plugin bundles (scripts/volt-bundle-t2-plugins.mjs).
+	'!extensions/volt-*/plugin/**',
 	'!extensions/**/out/**',
 	'!extensions/**/snippets/**',
 	'!extensions/**/colorize-fixtures/**',
 	'!extensions/terminal-suggest/src/shell/fishBuiltinsCache.ts',
 
 	'!src/vs/base/browser/dompurify/**',
+	'!src/vs/workbench/contrib/voltAgent/browser/blocks/vendor/**',
+	'!src/vs/workbench/contrib/voltAgent/browser/ui/vendor/**',
+	'!src/vs/workbench/contrib/voltAgent/browser/devices/vendor/**',
+	'!src/vs/workbench/contrib/voltSettings/browser/vendor/**',
 	'!src/vs/workbench/services/keybinding/browser/keyboardLayouts/**',
 	'!src/vs/workbench/contrib/terminal/common/scripts/psreadline/**',
 ];
@@ -81,6 +87,11 @@ module.exports.indentationFilter = [
 	'!src/vs/base/browser/dompurify/*',
 	'!src/vs/base/common/marked/marked.js',
 	'!src/vs/base/common/semver/semver.js',
+	'!src/vs/workbench/contrib/voltAgent/browser/blocks/vendor/beautifulMermaid.{js,license.txt}',
+	'!src/vs/workbench/contrib/voltAgent/browser/ui/vendor/dayjs.js',
+	'!src/vs/workbench/contrib/voltAgent/browser/devices/vendor/voltDeviceViewer.{js,license.txt}',
+	'!src/vs/workbench/contrib/voltSettings/browser/vendor/qrcode.js',
+	'!build/volt/deviceViewer/src/**',
 	'!src/vs/base/node/terminateProcess.sh',
 	'!src/vs/base/node/cpuUsage.sh',
 	'!src/vs/editor/common/languages/highlights/*.scm',
@@ -119,6 +130,8 @@ module.exports.indentationFilter = [
 	'!**/fixtures/**',
 	'!**/lib/**',
 	'!extensions/**/dist/**',
+	// Generated T2 plugin bundles (scripts/volt-bundle-t2-plugins.mjs).
+	'!extensions/volt-*/plugin/**',
 	'!extensions/**/out/**',
 	'!extensions/**/snippets/**',
 	'!extensions/**/syntaxes/**',
@@ -129,7 +142,7 @@ module.exports.indentationFilter = [
 	'!src/vs/*/**/*.d.ts',
 	'!src/typings/**/*.d.ts',
 	'!extensions/**/*.d.ts',
-	'!**/*.{svg,exe,png,bmp,jpg,scpt,bat,cmd,cur,ttf,woff,eot,md,ps1,psm1,template,yaml,yml,d.ts.recipe,ico,icns,plist,opus,admx,adml,wasm}',
+	'!**/*.{svg,exe,png,bmp,jpg,webp,scpt,bat,cmd,cur,ttf,woff,woff2,eot,md,ps1,psm1,template,yaml,yml,d.ts.recipe,ico,icns,plist,opus,admx,adml,wasm,jar}',
 	'!build/{lib,download,linux,darwin}/**/*.js',
 	'!build/**/*.sh',
 	'!build/azure-pipelines/**/*.js',
@@ -165,6 +178,7 @@ module.exports.copyrightFilter = [
 	'!**/*.sh',
 	'!**/*.zsh',
 	'!**/*.fish',
+	'!Makefile',
 	'!**/*.txt',
 	'!**/*.xpm',
 	'!**/*.opts',
@@ -172,6 +186,8 @@ module.exports.copyrightFilter = [
 	'!**/*.code-workspace',
 	'!**/*.js.map',
 	'!**/*.wasm',
+	'!**/*.woff2',
+	'!**/*.jar',
 	'!build/**/*.init',
 	'!build/linux/libcxx-fetcher.*',
 	'!resources/linux/snap/snapcraft.yaml',
@@ -187,6 +203,13 @@ module.exports.copyrightFilter = [
 	'!extensions/html-language-features/server/src/modes/typescript/*',
 	'!extensions/*/server/bin/*',
 	'!src/vs/workbench/contrib/terminal/common/scripts/psreadline/**',
+	'!src/vs/workbench/contrib/voltAgent/browser/blocks/vendor/beautifulMermaid.js',
+	'!src/vs/workbench/contrib/voltAgent/browser/ui/vendor/dayjs.js',
+	'!src/vs/workbench/contrib/voltAgent/browser/devices/vendor/voltDeviceViewer.js',
+	'!src/vs/workbench/contrib/voltSettings/browser/vendor/qrcode.js',
+	'!build/volt/deviceViewer/src/**',
+	// Script helpers: their comment syntax cannot hold the /* */ header (they carry it as # lines).
+	'!src/vs/platform/voltDesktop/node/helper/*.{py,ps1}',
 ];
 
 module.exports.tsFormattingFilter = [

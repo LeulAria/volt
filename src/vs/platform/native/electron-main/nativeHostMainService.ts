@@ -4,9 +4,9 @@
  *--------------------------------------------------------------------------------------------*/
 
 import * as fs from 'fs';
-import { exec } from 'child_process';
+import { exec, execFile } from 'child_process';
 import { app, BrowserWindow, clipboard, contentTracing, Display, Menu, MessageBoxOptions, MessageBoxReturnValue, OpenDevToolsOptions, OpenDialogOptions, OpenDialogReturnValue, powerMonitor, SaveDialogOptions, SaveDialogReturnValue, screen, shell, webContents } from 'electron';
-import { arch, cpus, freemem, loadavg, platform, release, totalmem, type } from 'os';
+import { arch, cpus, freemem, homedir, hostname, loadavg, platform, release, totalmem, type } from 'os';
 import { promisify } from 'util';
 import { memoize } from '../../../base/common/decorators.js';
 import { Emitter, Event } from '../../../base/common/event.js';
@@ -101,10 +101,10 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 				Event.map(this.auxiliaryWindowsMainService.onDidChangeAlwaysOnTop, e => ({ windowId: e.window.id, alwaysOnTop: e.alwaysOnTop }))
 			);
 
-			this.onDidBlurMainWindow = Event.filter(Event.fromNodeEventEmitter(app, 'browser-window-blur', (event, window: BrowserWindow) => window.id), windowId => !!this.windowsMainService.getWindowById(windowId));
+			this.onDidBlurMainWindow = this.frontWindowIdEvent('browser-window-blur');
 			this.onDidFocusMainWindow = Event.any(
 				Event.map(Event.filter(Event.map(this.windowsMainService.onDidChangeWindowsCount, () => this.windowsMainService.getLastActiveWindow()), window => !!window), window => window!.id),
-				Event.filter(Event.fromNodeEventEmitter(app, 'browser-window-focus', (event, window: BrowserWindow) => window.id), windowId => !!this.windowsMainService.getWindowById(windowId))
+				this.frontWindowIdEvent('browser-window-focus')
 			);
 
 			this.onDidBlurMainOrAuxiliaryWindow = Event.any(
@@ -246,6 +246,7 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 				cli: this.environmentMainService.args,
 				forceNewWindow: options.forceNewWindow,
 				forceReuseWindow: options.forceReuseWindow,
+				parkAndSwitch: options.parkAndSwitch,
 				preferNewWindow: options.preferNewWindow,
 				diffMode: options.diffMode,
 				mergeMode: options.mergeMode,
@@ -405,7 +406,9 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 	async saveWindowSplash(windowId: number | undefined, splash: IPartsSplash): Promise<void> {
 		const window = this.codeWindowById(windowId);
 
-		this.themeMainService.saveWindowSplash(windowId, window?.openedWorkspace, splash);
+		// The background color belongs to the browser window, which the
+		// session shares with others and which has an id of its own.
+		this.themeMainService.saveWindowSplash(window?.win?.id ?? windowId, window?.openedWorkspace, splash);
 	}
 
 	async setBackgroundThrottling(windowId: number | undefined, allowed: boolean): Promise<void> {
@@ -413,7 +416,12 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 
 		this.logService.trace(`Setting background throttling for window ${windowId} to '${allowed}'`);
 
-		window?.win?.webContents?.setBackgroundThrottling(allowed);
+		window?.webContents.setBackgroundThrottling(allowed);
+	}
+
+	async setWindowTransparentChrome(windowId: number | undefined, enabled: boolean, options?: INativeHostOptions): Promise<void> {
+		const window = this.windowById(options?.targetWindowId, windowId);
+		window?.setTransparentChrome(enabled);
 	}
 
 	//#endregion
@@ -777,12 +785,60 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 		return join(this.environmentMainService.appRoot, 'scripts', 'code-cli.sh');
 	}
 
-	async getOSStatistics(): Promise<IOSStatistics> {
-		return {
+	async getOSStatistics(windowId?: number, detailed?: boolean): Promise<IOSStatistics> {
+		const statistics: IOSStatistics = {
 			totalmem: totalmem(),
 			freemem: freemem(),
 			loadavg: loadavg()
 		};
+		if (!detailed) {
+			return statistics;
+		}
+		let idle = 0;
+		let total = 0;
+		for (const cpu of cpus()) {
+			idle += cpu.times.idle;
+			total += cpu.times.user + cpu.times.nice + cpu.times.sys + cpu.times.irq + cpu.times.idle;
+		}
+		statistics.cpu = { idle, total };
+		statistics.usedmem = statistics.totalmem - statistics.freemem;
+		if (isMacintosh) {
+			// macOS counts the file cache as used in `freemem`; what apps hold is active + wired + compressed.
+			try {
+				const { stdout } = await promisify(execFile)('/usr/bin/vm_stat', [], { timeout: 2000 });
+				const text = stdout.toString();
+				const pageSize = Number(/page size of (\d+) bytes/.exec(text)?.[1] ?? 16384);
+				const pages = (name: string) => Number(new RegExp(`${name}:\\s+(\\d+)`).exec(text)?.[1] ?? 0);
+				const used = (pages('Pages active') + pages('Pages wired down') + pages('Pages occupied by compressor')) * pageSize;
+				if (used > 0) {
+					statistics.usedmem = Math.min(used, statistics.totalmem);
+				}
+			} catch {
+				// keep total - free
+			}
+		}
+		try {
+			const volume = await fs.promises.statfs(homedir());
+			statistics.disk = { total: volume.blocks * volume.bsize, free: volume.bavail * volume.bsize };
+		} catch {
+			// no disk reading
+		}
+		return statistics;
+	}
+
+	async getComputerName(): Promise<string> {
+		if (isMacintosh) {
+			try {
+				const { stdout } = await promisify(execFile)('/usr/sbin/scutil', ['--get', 'ComputerName'], { timeout: 2000 });
+				const name = stdout.toString().trim();
+				if (name) {
+					return name;
+				}
+			} catch (error) {
+				this.logService.trace('Computer name unavailable', error);
+			}
+		}
+		return (process.env.COMPUTERNAME || hostname()).trim();
 	}
 
 	async getOSProperties(): Promise<IOSProperties> {
@@ -815,7 +871,7 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 
 	async getScreenshot(windowId: number | undefined, rect?: IRectangle, options?: INativeHostOptions): Promise<VSBuffer | undefined> {
 		const window = this.windowById(options?.targetWindowId, windowId);
-		const captured = await window?.win?.webContents.capturePage(rect);
+		const captured = await window?.webContents.capturePage(rect);
 
 		const buf = captured?.toJPEG(95);
 		return buf && VSBuffer.wrap(buf);
@@ -828,7 +884,7 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 
 	async getProcessId(windowId: number | undefined): Promise<number | undefined> {
 		const window = this.windowById(undefined, windowId);
-		return window?.win?.webContents.getOSProcessId();
+		return window?.webContents.getOSProcessId();
 	}
 
 	async killProcess(windowId: number | undefined, pid: number, code: string): Promise<void> {
@@ -850,7 +906,7 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 	async triggerPaste(windowId: number | undefined, options?: INativeHostOptions): Promise<void> {
 		this.logService.trace(`Triggering paste in window ${windowId} with options:`, options);
 		const window = this.windowById(options?.targetWindowId, windowId);
-		return window?.win?.webContents.paste() ?? Promise.resolve();
+		return window?.webContents.paste() ?? Promise.resolve();
 	}
 
 	async readImage(): Promise<Uint8Array> {
@@ -931,6 +987,11 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 		window?.setReady();
 	}
 
+	async notifyWorkbenchRestored(windowId: number | undefined): Promise<void> {
+		const window = this.codeWindowById(windowId);
+		window?.setRestored();
+	}
+
 	async relaunch(windowId: number | undefined, options?: IRelaunchOptions): Promise<void> {
 		return this.lifecycleMainService.relaunch(options);
 	}
@@ -990,7 +1051,7 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 
 	async resolveProxy(windowId: number | undefined, url: string): Promise<string | undefined> {
 		const window = this.codeWindowById(windowId);
-		const session = window?.win?.webContents?.session;
+		const session = window?.webContents.session;
 
 		return session?.resolveProxy(url);
 	}
@@ -1024,12 +1085,12 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 
 	async openDevTools(windowId: number | undefined, options?: Partial<OpenDevToolsOptions> & INativeHostOptions): Promise<void> {
 		const window = this.windowById(options?.targetWindowId, windowId);
-		window?.win?.webContents.openDevTools(options?.mode ? { mode: options.mode, activate: options.activate } : undefined);
+		window?.webContents.openDevTools(options?.mode ? { mode: options.mode, activate: options.activate } : undefined);
 	}
 
 	async toggleDevTools(windowId: number | undefined, options?: INativeHostOptions): Promise<void> {
 		const window = this.windowById(options?.targetWindowId, windowId);
-		window?.win?.webContents.toggleDevTools();
+		window?.webContents.toggleDevTools();
 	}
 
 	async openDevToolsWindow(windowId: number | undefined, url: string): Promise<void> {
@@ -1128,6 +1189,16 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 	}
 
 	//#endregion
+
+	/**
+	 * Browser window focus events, reported for the session that is
+	 * currently shown in the browser window (several sessions share one).
+	 */
+	private frontWindowIdEvent(eventName: 'browser-window-focus' | 'browser-window-blur'): Event<number> {
+		const onBrowserWindow = Event.fromNodeEventEmitter<number | undefined>(app, eventName, (event, window: BrowserWindow) => this.windowsMainService.getFrontWindowOf(window.id)?.id);
+
+		return Event.map(Event.filter(onBrowserWindow, windowId => typeof windowId === 'number'), windowId => windowId as number);
+	}
 
 	private windowById(windowId: number | undefined, fallbackCodeWindowId?: number): ICodeWindow | IAuxiliaryWindow | undefined {
 		return this.codeWindowById(windowId) ?? this.auxiliaryWindowById(windowId) ?? this.codeWindowById(fallbackCodeWindowId);

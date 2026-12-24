@@ -53,11 +53,8 @@ import './services/keybinding/electron-browser/nativeKeyboardLayout.js';
 import './services/path/electron-browser/pathService.js';
 import './services/themes/electron-browser/nativeHostColorSchemeService.js';
 import './services/extensionManagement/electron-browser/extensionManagementService.js';
-import './services/mcp/electron-browser/mcpGalleryManifestService.js';
-import './services/mcp/electron-browser/mcpWorkbenchManagementService.js';
 import './services/encryption/electron-browser/encryptionService.js';
 import './services/imageResize/electron-browser/imageResizeService.js';
-import './services/browserElements/electron-browser/browserElementsService.js';
 import './services/secrets/electron-browser/secretStorageService.js';
 import './services/localization/electron-browser/languagePackService.js';
 import './services/telemetry/electron-browser/telemetryService.js';
@@ -89,7 +86,6 @@ import './services/extensions/electron-browser/nativeExtensionService.js';
 import '../platform/userDataProfile/electron-browser/userDataProfileStorageService.js';
 import './services/auxiliaryWindow/electron-browser/auxiliaryWindowService.js';
 import '../platform/extensionManagement/electron-browser/extensionsProfileScannerService.js';
-import '../platform/webContentExtractor/electron-browser/webContentExtractorService.js';
 import './services/process/electron-browser/processService.js';
 
 import { registerSingleton } from '../platform/instantiation/common/extensions.js';
@@ -170,17 +166,47 @@ import './contrib/multiDiffEditor/browser/multiDiffEditor.contribution.js';
 // Remote Tunnel
 import './contrib/remoteTunnel/electron-browser/remoteTunnel.contribution.js';
 
-// Chat
-import './contrib/chat/electron-browser/chat.contribution.js';
-import './contrib/inlineChat/electron-browser/inlineChat.contribution.js';
 // Encryption
 import './contrib/encryption/electron-browser/encryption.contribution.js';
 
 // Emergency Alert
 import './contrib/emergencyAlert/electron-browser/emergencyAlert.contribution.js';
 
-// MCP
-import './contrib/mcp/electron-browser/mcp.contribution.js';
+// Volt ACP stdio
+import './services/voltRuntime/electron-browser/voltStdio.contribution.js';
+import './contrib/voltAgent/electron-browser/voltHostMcp.contribution.js';
+import './contrib/voltAgent/electron-browser/voltExternalMcp.contribution.js';
+import './contrib/voltAgent/electron-browser/agentVisuals.contribution.js';
+import './contrib/voltAgent/electron-browser/voltImageClipboard.contribution.js';
+import './contrib/voltAgent/browser/pullRequests/agentPullRequests.contribution.js';
+import './contrib/voltAgent/browser/fleet/agentFleet.contribution.js';
+import './contrib/voltAgent/browser/trajectory/agentTrajectory.contribution.js';
+import './contrib/voltAgent/browser/runGroups/agentRunGroups.contribution.js';
+import './contrib/voltAgent/browser/orchestration/agentThreadToolService.js';
+import './services/voltRuntime/browser/orchestration/agentOrchestraService.js';
+import './contrib/voltAgent/browser/orchestration/agentWorkspaceMover.js';
+import './contrib/voltAgent/browser/orchestration/agentMoveChat.contribution.js';
+import './services/voltRuntime/electron-browser/voltGit.contribution.js';
+import './services/voltRuntime/electron-browser/codeIntelligence.contribution.js';
+import './services/voltRuntime/electron-browser/voltUsage.contribution.js';
+import './services/voltRuntime/electron-browser/voltAccounts.contribution.js';
+import './services/voltRuntime/electron-browser/voltSkillsDirectory.contribution.js';
+import './services/voltRuntime/electron-browser/voltRelay.contribution.js';
+import './contrib/voltProjects/electron-browser/voltProjects.contribution.js';
+// Volt HTTP client sends from the main process (replaces the window's transport)
+import './contrib/voltHttp/electron-browser/voltHttpTransport.contribution.js';
+// Volt window scopes (a New Window keeps its chats and projects until it closes)
+import './services/voltWindowScope/electron-browser/voltWindowScopeService.js';
+import './contrib/voltAgent/electron-browser/agentOpenInNewWindow.contribution.js';
+// Volt agent server client (after the agent services it can replace)
+import './contrib/voltAgent/electron-browser/agentServerClient.contribution.js';
+import './contrib/voltAgent/electron-browser/agentComputerName.contribution.js';
+import './contrib/voltAgent/electron-browser/agentMachineCapacity.contribution.js';
+import './contrib/voltAgent/electron-browser/agentSystemStats.contribution.js';
+
+// Volt dev hot reload (VSCODE_DEV only)
+import './contrib/voltAgent/electron-browser/voltDevReload.contribution.js';
+import './contrib/voltAgent/electron-browser/voltAgentWindowChrome.contribution.js';
 
 //#endregion
 

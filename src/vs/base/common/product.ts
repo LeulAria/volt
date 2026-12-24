@@ -37,14 +37,6 @@ export interface IFeaturedExtension {
 	readonly imagePath: string;
 }
 
-export interface IChatSessionRecommendation {
-	readonly extensionId: string;
-	readonly extensionName: string;
-	readonly displayName: string;
-	readonly name: string;
-	readonly description: string;
-}
-
 export type ConfigurationSyncStore = {
 	url: string;
 	insidersUrl: string;
@@ -58,13 +50,58 @@ export type ExtensionUntrustedWorkspaceSupport = {
 	readonly override?: boolean | 'limited';
 };
 
+export interface IVoltReleaseConfiguration {
+	/** GitHub `owner/repo` that publishes releases. */
+	readonly repository: string;
+	/** Base URL of the static update feed: `<feedUrl>/<channel>/<platform>.json`. */
+	readonly feedUrl: string;
+	/** Download page that offers every platform, arch and channel. */
+	readonly downloadPage: string;
+	/**
+	 * Ed25519 public keys (base64 SPKI DER, see build/volt/release/generateFeedKey.mjs) that sign each
+	 * channel's feed. When set, the updater refuses unsigned, expired, rolled-back and other-channel
+	 * feeds; without it the feed is read unverified, as before.
+	 */
+	readonly feedPublicKeys?: { readonly [channel: string]: string | readonly string[] | undefined };
+	/** Apple team id that another channel's app must be signed by before it is moved into place. */
+	readonly darwinTeamIdentifier?: string;
+	/** Authenticode signer subject (e.g. `CN=Example Ltd`) a Windows installer must carry before it runs. */
+	readonly win32Publisher?: string;
+}
+
+export interface IVoltHelperSigningConfiguration {
+	/** Apple Developer team id (10 characters) every macOS helper must be signed by. */
+	readonly darwinTeamId?: string;
+	/** Subject of the Authenticode certificate every Windows helper must be signed with (`CN=...`). */
+	readonly win32Publisher?: string;
+}
+
 export type ExtensionVirtualWorkspaceSupport = {
 	readonly default?: boolean;
 	readonly override?: boolean;
 };
 
 export interface IProductConfiguration {
+	/** VS Code engine version. Extension compatibility and `vscode.version` use it. */
 	readonly version: string;
+	/** Volt's own release version (e.g. 0.0.1, 0.0.1-beta.1). Shown to users and used for updates. */
+	readonly voltVersion?: string;
+	/** Upstream VS Code version this build is based on; becomes `version` at build time. */
+	readonly vscodeVersion?: string;
+	/** Where Volt releases and the update feed live. */
+	readonly voltRelease?: IVoltReleaseConfiguration;
+	/** SHA-256 (hex) of the app's builtin-manifest.json, written at build time (build/volt/release/builtinManifest.mjs). */
+	readonly voltBuiltinManifestSha256?: string;
+	/**
+	 * Who must have signed Volt's native helpers (speech, desktop control, ...). Absent, a signed
+	 * build requires the signer of the running app, and an unsigned one the build's helper manifest.
+	 */
+	readonly voltHelperSigning?: IVoltHelperSigningConfiguration;
+	/**
+	 * The Electron fuses flipped in this packaged build (build/lib/fuses.ts), by fuse name. Absent in
+	 * development, where every fuse keeps Electron's default.
+	 */
+	readonly electronFuses?: { readonly [fuse: string]: boolean };
 	readonly date?: string;
 	readonly quality?: string;
 	readonly commit?: string;
@@ -104,21 +141,18 @@ export interface IProductConfiguration {
 
 	readonly extensionsGallery?: {
 		readonly serviceUrl: string;
+		readonly itemUrl?: string;
+		readonly publisherUrl?: string;
 		readonly controlUrl: string;
 		readonly extensionUrlTemplate: string;
 		readonly resourceUrlTemplate: string;
 		readonly nlsBaseUrl: string;
-		readonly accessSKUs?: string[];
-	};
-
-	readonly mcpGallery?: {
-		readonly serviceUrl: string;
-		readonly itemWebUrl: string;
-		readonly publisherUrl: string;
-		readonly supportUrl: string;
-		readonly privacyPolicyUrl: string;
-		readonly termsOfServiceUrl: string;
-		readonly reportUrl: string;
+		/**
+		 * Volt: the registry's Ed25519 signing keys (base64 SPKI DER; Open VSX publishes its key at
+		 * `/api/-/public-key/<id>`). When set, `.sigzip` signatures are verified against them and an
+		 * unsigned or unverifiable extension installs only after the user's consent.
+		 */
+		readonly voltRegistryPublicKeys?: readonly string[];
 	};
 
 	readonly extensionPublisherOrgs?: readonly string[];
@@ -135,7 +169,6 @@ export interface IProductConfiguration {
 	readonly languageExtensionTips?: readonly string[];
 	readonly trustedExtensionUrlPublicKeys?: IStringDictionary<string[]>;
 	readonly trustedExtensionAuthAccess?: string[] | IStringDictionary<string[]>;
-	readonly trustedMcpAuthAccess?: string[] | IStringDictionary<string[]>;
 	readonly inheritAuthAccountPreference?: IStringDictionary<string[]>;
 	readonly trustedExtensionProtocolHandlers?: readonly string[];
 
@@ -207,18 +240,6 @@ export interface IProductConfiguration {
 	readonly msftInternalDomains?: string[];
 	readonly linkProtectionTrustedDomains?: readonly string[];
 
-	readonly defaultAccount?: {
-		readonly authenticationProvider: {
-			readonly id: string;
-			readonly enterpriseProviderId: string;
-			readonly enterpriseProviderConfig: string;
-			readonly scopes: string[];
-		};
-		readonly tokenEntitlementUrl: string;
-		readonly chatEntitlementUrl: string;
-		readonly mcpRegistryDataUrl: string;
-	};
-
 	readonly 'configurationSync.store'?: ConfigurationSyncStore;
 
 	readonly 'editSessions.store'?: Omit<ConfigurationSyncStore, 'insidersUrl' | 'stableUrl'>;
@@ -227,11 +248,7 @@ export interface IProductConfiguration {
 	readonly profileTemplatesUrl?: string;
 
 	readonly commonlyUsedSettings?: string[];
-	readonly aiGeneratedWorkspaceTrust?: IAiGeneratedWorkspaceTrust;
 
-	readonly defaultChatAgent?: IDefaultChatAgent;
-	readonly chatParticipantRegistry?: string;
-	readonly chatSessionRecommendations?: IChatSessionRecommendation[];
 	readonly emergencyAlertUrl?: string;
 
 	readonly remoteDefaultExtensionsIfInstalledLocally?: string[];
@@ -334,53 +351,11 @@ export interface ISurveyData {
 	userProbability: number;
 }
 
-export interface IAiGeneratedWorkspaceTrust {
-	readonly title: string;
-	readonly checkboxText: string;
-	readonly trustOption: string;
-	readonly dontTrustOption: string;
-	readonly startupTrustRequestLearnMore: string;
-}
-
-export interface IDefaultChatAgent {
-	readonly extensionId: string;
-	readonly chatExtensionId: string;
-
-	readonly documentationUrl: string;
-	readonly skusDocumentationUrl: string;
-	readonly publicCodeMatchesUrl: string;
-	readonly manageSettingsUrl: string;
-	readonly managePlanUrl: string;
-	readonly manageOverageUrl: string;
-	readonly upgradePlanUrl: string;
-	readonly signUpUrl: string;
-	readonly termsStatementUrl: string;
-	readonly privacyStatementUrl: string;
-
-	readonly provider: {
-		default: { id: string; name: string };
-		enterprise: { id: string; name: string };
-		google: { id: string; name: string };
-		apple: { id: string; name: string };
-	};
-
-	readonly providerUriSetting: string;
-	readonly providerScopes: string[][];
-
-	readonly entitlementUrl: string;
-	readonly entitlementSignupLimitedUrl: string;
-
-	readonly chatQuotaExceededContext: string;
-	readonly completionsQuotaExceededContext: string;
-
-	readonly walkthroughCommand: string;
-	readonly completionsMenuCommand: string;
-	readonly completionsRefreshTokenCommand: string;
-	readonly chatRefreshTokenCommand: string;
-	readonly generateCommitMessageCommand: string;
-	readonly resolveMergeConflictsCommand: string;
-
-	readonly completionsAdvancedSetting: string;
-	readonly completionsEnablementSetting: string;
-	readonly nextEditSuggestionsSetting: string;
+/**
+ * Whether this packaged build turned Electron's EnableNodeCliInspectArguments fuse off. Then `--inspect*`
+ * flags start no inspector, and SIGUSR1 terminates a utility process (an extension host) instead of
+ * opening one (spec B-19, INV-30).
+ */
+export function isInspectorFusedOff(product: Pick<IProductConfiguration, 'electronFuses'>): boolean {
+	return product.electronFuses?.EnableNodeCliInspectArguments === false;
 }

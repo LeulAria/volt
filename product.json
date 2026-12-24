@@ -1,6 +1,7 @@
 {
-	"nameShort": "Code - OSS",
-	"nameLong": "Code - OSS",
+	"vscodeVersion": "1.105.1",
+	"nameShort": "VOLT",
+	"nameLong": "VOLT",
 	"applicationName": "code-oss",
 	"dataFolderName": ".vscode-oss",
 	"win32MutexName": "vscodeoss",
@@ -21,7 +22,7 @@
 	"win32x64UserAppId": "{{CC6B787D-37A0-49E8-AE24-8559A032BE0C}",
 	"win32arm64UserAppId": "{{3AEBF0C8-F733-4AD4-BADE-FDB816D53D7B}",
 	"win32AppUserModelId": "Microsoft.CodeOSS",
-	"win32ShellNameShort": "C&ode - OSS",
+	"win32ShellNameShort": "&VOLT",
 	"win32TunnelServiceMutex": "vscodeoss-tunnelservice",
 	"win32TunnelMutex": "vscodeoss-tunnel",
 	"darwinBundleIdentifier": "com.visualstudio.code.oss",
@@ -33,7 +34,42 @@
 	"nodejsRepository": "https://nodejs.org",
 	"urlProtocol": "code-oss",
 	"webviewContentExternalBaseUrlTemplate": "https://{{uuid}}.vscode-cdn.net/insider/ef65ac1ba57f57f2a3961bfe94aa20481caca4c6/out/vs/workbench/contrib/webview/browser/pre/",
+	"voltRelease": {
+		"repository": "LeulAria/VOLT",
+		"feedUrl": "https://raw.githubusercontent.com/LeulAria/VOLT/volt-update-feed",
+		"downloadPage": "https://volt.leularia.com/download"
+	},
+	"releaseNotesUrl": "https://github.com/LeulAria/VOLT/releases",
+	"downloadUrl": "https://volt.leularia.com/download",
+	"linkProtectionTrustedDomains": [
+		"https://open-vsx.org"
+	],
+	"extensionsGallery": {
+		"serviceUrl": "https://open-vsx.org/vscode/gallery",
+		"itemUrl": "https://open-vsx.org/vscode/item",
+		"publisherUrl": "https://open-vsx.org/namespace",
+		"resourceUrlTemplate": "https://open-vsx.org/vscode/unpkg/{publisher}/{name}/{version}/{path}",
+		"extensionUrlTemplate": "https://open-vsx.org/vscode/gallery/{publisher}/{name}/latest",
+		"controlUrl": "https://raw.githubusercontent.com/EclipseFdn/publish-extensions/refs/heads/master/extension-control/extensions.json",
+		"nlsBaseUrl": ""
+	},
 	"builtInExtensions": [
+		{
+			"name": "ms-azuretools.vscode-containers",
+			"version": "2.4.5",
+			"sha256": "2682ba725c8017867f8e90d7b7737946fa0bb6a897f9011db690917d7bc449f2",
+			"repo": "",
+			"metadata": {
+				"id": "2cd1d691-3d69-4d2d-ae39-fda4bc4cfd3d",
+				"publisherId": {
+					"publisherId": "52b787f2-79a9-4f32-99b4-393afe3005d3",
+					"publisherName": "ms-azuretools",
+					"displayName": "Microsoft",
+					"flags": "verified"
+				},
+				"publisherDisplayName": "Microsoft"
+			}
+		},
 		{
 			"name": "ms-vscode.js-debug-companion",
 			"version": "1.1.3",
@@ -80,6 +116,22 @@
 					"flags": "verified"
 				},
 				"publisherDisplayName": "Microsoft"
+			}
+		},
+		{
+			"name": "PKief.material-icon-theme",
+			"version": "5.38.1",
+			"sha256": "fa7515831a2d68b1f78bd02de40f96260bfe74efb03a238c2bde70265e04b696",
+			"repo": "https://github.com/material-extensions/vscode-material-icon-theme",
+			"metadata": {
+				"id": "455d84ae-3bc8-487a-821c-a1db31e1b26a",
+				"publisherId": {
+					"publisherId": "77dac191-be6e-4a39-af30-c54f10f49989",
+					"publisherName": "PKief",
+					"displayName": "PKief",
+					"flags": "verified"
+				},
+				"publisherDisplayName": "PKief"
 			}
 		}
 	]

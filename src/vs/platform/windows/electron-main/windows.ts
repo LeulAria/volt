@@ -49,11 +49,20 @@ export interface IWindowsMainService {
 	getWindows(): ICodeWindow[];
 	getWindowCount(): number;
 
+	/** Volt: the window loaded out of sight for the next New Window. It is not one of `getWindows()`. */
+	getSpareWindow(): ICodeWindow | undefined;
+
 	getFocusedWindow(): ICodeWindow | undefined;
 	getLastActiveWindow(): ICodeWindow | undefined;
 
 	getWindowById(windowId: number): ICodeWindow | undefined;
 	getWindowByWebContents(webContents: electron.WebContents): ICodeWindow | undefined;
+
+	/**
+	 * Several project sessions can share one browser window. This returns
+	 * the session currently shown in the given browser window, if any.
+	 */
+	getFrontWindowOf(browserWindowId: number): ICodeWindow | undefined;
 }
 
 export interface IWindowsCountChangedEvent {
@@ -99,6 +108,7 @@ export interface IOpenConfiguration extends IBaseOpenConfiguration {
 	readonly forceNewWindow?: boolean;
 	readonly forceNewTabbedWindow?: boolean;
 	readonly forceReuseWindow?: boolean;
+	readonly parkAndSwitch?: boolean;
 	readonly forceEmpty?: boolean;
 	readonly diffMode?: boolean;
 	readonly mergeMode?: boolean;
@@ -153,6 +163,7 @@ export function defaultBrowserWindowOptions(accessor: ServicesAccessor, windowSt
 			// Refs https://github.com/microsoft/vscode/issues/140098
 			enableBlinkFeatures: 'HighlightAPI',
 			sandbox: true,
+			webviewTag: true,
 			// TODO(deepak1556): Should be removed once migration is complete
 			// https://github.com/microsoft/vscode/issues/239228
 			enableDeprecatedPaste: true,

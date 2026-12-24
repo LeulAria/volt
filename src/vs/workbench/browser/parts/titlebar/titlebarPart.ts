@@ -18,18 +18,22 @@ import { IThemeService } from '../../../../platform/theme/common/themeService.js
 import { TITLE_BAR_ACTIVE_BACKGROUND, TITLE_BAR_ACTIVE_FOREGROUND, TITLE_BAR_INACTIVE_FOREGROUND, TITLE_BAR_INACTIVE_BACKGROUND, TITLE_BAR_BORDER, WORKBENCH_BACKGROUND } from '../../../common/theme.js';
 import { isMacintosh, isWindows, isLinux, isWeb, isNative, platformLocale } from '../../../../base/common/platform.js';
 import { Color } from '../../../../base/common/color.js';
-import { EventType, EventHelper, Dimension, append, $, addDisposableListener, prepend, reset, getWindow, getWindowId, isAncestor, getActiveDocument, isHTMLElement } from '../../../../base/browser/dom.js';
+import { EventType, EventHelper, EventLike, Dimension, append, $, addDisposableListener, prepend, reset, getWindow, getWindowId, isAncestor, getActiveDocument, isHTMLElement } from '../../../../base/browser/dom.js';
 import { CustomMenubarControl } from './menubarControl.js';
 import { IInstantiationService, ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
 import { Emitter, Event } from '../../../../base/common/event.js';
 import { IStorageService, StorageScope } from '../../../../platform/storage/common/storage.js';
 import { Parts, IWorkbenchLayoutService, ActivityBarPosition, LayoutSettings, EditorActionsLocation, EditorTabsMode } from '../../../services/layout/browser/layoutService.js';
+import { ToggleSidebarVisibilityAction } from '../../actions/layoutActions.js';
+import { createPrimarySidebarToggleIcon } from './sidebarToggleIcon.js';
 import { createActionViewItem, fillInActionBarActions as fillInActionBarActions } from '../../../../platform/actions/browser/menuEntryActionViewItem.js';
-import { Action2, IMenu, IMenuService, MenuId, registerAction2 } from '../../../../platform/actions/common/actions.js';
+import { ActionViewItem, IActionViewItemOptions, IBaseActionViewItemOptions } from '../../../../base/browser/ui/actionbar/actionViewItems.js';
+import { Action2, IMenu, IMenuService, MenuId, MenuItemAction, SubmenuItemAction, registerAction2 } from '../../../../platform/actions/common/actions.js';
 import { IContextKey, IContextKeyService } from '../../../../platform/contextkey/common/contextkey.js';
 import { IHostService } from '../../../services/host/browser/host.js';
 import { WindowTitle } from './windowTitle.js';
 import { CommandCenterControl } from './commandCenterControl.js';
+import './layoutModeSwitch.js';
 import { Categories } from '../../../../platform/action/common/actionCommonCategories.js';
 import { WorkbenchToolBar } from '../../../../platform/actions/browser/toolbar.js';
 import { ACCOUNTS_ACTIVITY_ID, GLOBAL_ACTIVITY_ID } from '../../../common/activity.js';
@@ -50,7 +54,6 @@ import { CodeWindow, mainWindow } from '../../../../base/browser/window.js';
 import { ACCOUNTS_ACTIVITY_TILE_ACTION, GLOBAL_ACTIVITY_TITLE_ACTION } from './titlebarActions.js';
 import { IView } from '../../../../base/browser/ui/grid/grid.js';
 import { createInstantHoverDelegate } from '../../../../base/browser/ui/hover/hoverDelegateFactory.js';
-import { IBaseActionViewItemOptions } from '../../../../base/browser/ui/actionbar/actionViewItems.js';
 import { IHoverDelegate } from '../../../../base/browser/ui/hover/hoverDelegate.js';
 import { CommandsRegistry } from '../../../../platform/commands/common/commands.js';
 import { safeIntl } from '../../../../base/common/date.js';
@@ -151,7 +154,8 @@ export class BrowserTitleService extends MultiWindowParts<BrowserTitlebarPart> i
 	//#region Auxiliary Titlebar Parts
 
 	createAuxiliaryTitlebarPart(container: HTMLElement, editorGroupsContainer: IEditorGroupsContainer, instantiationService: IInstantiationService): IAuxiliaryTitlebarPart {
-		const titlebarPartContainer = $('.part.titlebar', { role: 'none' });
+		// The class keeps the agent window's own title bar rules (no drag layer, no title) off this window's bar.
+		const titlebarPartContainer = $('.part.titlebar.volt-auxiliary-titlebar', { role: 'none' });
 		titlebarPartContainer.style.position = 'relative';
 		container.insertBefore(titlebarPartContainer, container.firstChild); // ensure we are first element
 
@@ -217,6 +221,101 @@ export class BrowserTitleService extends MultiWindowParts<BrowserTitlebarPart> i
 	//#endregion
 }
 
+/**
+ * The stock titlebar action is an anchor with role=button. On macOS that
+ * becomes a window-toolbar capsule and the click never reaches the workbench.
+ * A plain element keeps the same icon and still runs the toggle.
+ */
+class SidebarToggleActionViewItem extends ActionViewItem {
+	private suppressClick = false;
+
+	constructor(action: IAction, options: IActionViewItemOptions) {
+		super(undefined, action, { ...options, icon: true, label: false });
+	}
+
+	override render(container: HTMLElement): void {
+		super.render(container);
+		const anchor = this.label;
+		if (anchor?.tagName === 'A') {
+			const face = document.createElement('div');
+			face.className = anchor.className;
+			face.classList.add('volt-sidebar-toggle');
+			const icon = anchor.querySelector('svg.volt-primary-sidebar-toggle-icon');
+			if (icon) {
+				face.appendChild(icon);
+			}
+			for (const attribute of ['aria-label', 'aria-checked']) {
+				const value = anchor.getAttribute(attribute);
+				if (value !== null) {
+					face.setAttribute(attribute, value);
+				}
+			}
+			anchor.replaceWith(face);
+			this.label = face;
+			// macOS eats the click on a titlebar control next to the traffic lights.
+			// The press still arrives, so run the toggle from that.
+			this._register(addDisposableListener(face, EventType.MOUSE_DOWN, e => {
+				if (e.button !== 0) {
+					return;
+				}
+				this.suppressClick = true;
+				this.onClick(e);
+			}));
+		}
+		this.ensureIcon();
+	}
+
+	protected override updateClass(): void {
+		super.updateClass();
+		this.ensureIcon();
+	}
+
+	private ensureIcon(): void {
+		const label = this.label;
+		if (!isHTMLElement(label)) {
+			return;
+		}
+		label.classList.add('volt-sidebar-toggle');
+		for (const className of [...label.classList]) {
+			if (className === 'codicon' || className.startsWith('codicon-')) {
+				label.classList.remove(className);
+			}
+		}
+		label.querySelector(':scope > svg.volt-primary-sidebar-toggle-icon')?.remove();
+		label.appendChild(createPrimarySidebarToggleIcon(label, 'closed'));
+	}
+
+	override onClick(event: EventLike, preserveFocus = false): void {
+		const type = 'type' in event ? (event as { type?: string }).type : undefined;
+		if (this.suppressClick && type === EventType.CLICK) {
+			this.suppressClick = false;
+			EventHelper.stop(event, true);
+			return;
+		}
+		super.onClick(event, preserveFocus);
+	}
+
+	protected override updateChecked(): void {
+		super.updateChecked();
+		this.label?.setAttribute('role', 'presentation');
+	}
+}
+
+function isTitlebarControl(node: HTMLElement): HTMLElement | undefined {
+	if (node.closest('.window-controls-container, .titlebar-drag-region')) {
+		return undefined;
+	}
+	// `.volt-titlebar-control` lets custom buttons placed in the title bar opt into the same fix.
+	const item = node.closest('.volt-titlebar-control, .action-item, .command-center-quick-pick, .command-center-center, .volt-sidebar-toggle');
+	if (!isHTMLElement(item) || item.classList.contains('disabled')) {
+		return undefined;
+	}
+	if (item.classList.contains('volt-sidebar-toggle') || item.querySelector(':scope > .volt-sidebar-toggle')) {
+		return undefined;
+	}
+	return item;
+}
+
 export class BrowserTitlebarPart extends Part implements ITitlebarPart {
 
 	//#region IView
@@ -265,9 +364,12 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
 	private lastLayoutDimensions: Dimension | undefined;
 
 	private actionToolBar!: WorkbenchToolBar;
+	private leftActionToolBar: WorkbenchToolBar | undefined;
 	private readonly actionToolBarDisposable = this._register(new DisposableStore());
+	private readonly leftActionToolBarDisposable = this._register(new DisposableStore());
 	private readonly editorActionsChangeDisposable = this._register(new DisposableStore());
 	private actionToolBarElement!: HTMLElement;
+	private leftActionToolBarElement: HTMLElement | undefined;
 
 	private globalToolbarMenu: IMenu | undefined;
 	private layoutToolbarMenu: IMenu | undefined;
@@ -472,16 +574,17 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
 			this.installMenubar();
 		}
 
-		// Title
-		this.title = append(this.centerContent, $('div.window-title'));
-		this.createTitle();
-
 		// Create Toolbar Actions
 		if (hasCustomTitlebar(this.configurationService, this.titleBarStyle)) {
+			this.leftActionToolBarElement = append(this.leftContent, $('div.action-toolbar-container.left'));
 			this.actionToolBarElement = append(this.rightContent, $('div.action-toolbar-container'));
 			this.createActionToolBar();
 			this.createActionToolBarMenus();
 		}
+
+		// Title / command center (centered nav + search)
+		this.title = append(this.centerContent, $('div.window-title'));
+		this.createTitle();
 
 		// Window Controls Container
 		if (!hasNativeTitlebar(this.configurationService, this.titleBarStyle)) {
@@ -548,9 +651,39 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
 			}
 		}
 
+		if (isMacintosh && isNative && !this.isAuxiliary) {
+			this.installMacTitlebarClickFix();
+		}
+
 		this.updateStyles();
 
 		return this.element;
+	}
+
+	private installMacTitlebarClickFix(): void {
+		let suppressClick = false;
+		this._register(addDisposableListener(this.rootContainer, EventType.MOUSE_DOWN, e => {
+			if (e.button !== 0) {
+				return;
+			}
+			const node = e.target;
+			if (!isHTMLElement(node)) {
+				return;
+			}
+			const item = isTitlebarControl(node);
+			if (!item) {
+				return;
+			}
+			suppressClick = true;
+			item.click();
+		}, true));
+		this._register(addDisposableListener(this.rootContainer, EventType.CLICK, e => {
+			if (!suppressClick) {
+				return;
+			}
+			suppressClick = false;
+			EventHelper.stop(e, true);
+		}, true));
 	}
 
 	private createTitle(): void {
@@ -603,6 +736,10 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
 			}
 		}
 
+		if (action.id === ToggleSidebarVisibilityAction.ID) {
+			return new SidebarToggleActionViewItem(action, options);
+		}
+
 		// Check extensions
 		return createActionViewItem(this.instantiationService, action, { ...options, menuAsChild: false });
 	}
@@ -619,6 +756,7 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
 		// Requires to be recreated whenever editor actions enablement changes
 
 		this.actionToolBarDisposable.clear();
+		this.leftActionToolBarDisposable.clear();
 
 		this.actionToolBar = this.actionToolBarDisposable.add(this.instantiationService.createInstance(WorkbenchToolBar, this.actionToolBarElement, {
 			contextMenu: MenuId.TitleBarContext,
@@ -632,6 +770,19 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
 			actionViewItemProvider: (action, options) => this.actionViewItemProvider(action, options),
 			hoverDelegate: this.hoverDelegate
 		}));
+
+		if (this.leftActionToolBarElement) {
+			this.leftActionToolBar = this.leftActionToolBarDisposable.add(this.instantiationService.createInstance(WorkbenchToolBar, this.leftActionToolBarElement, {
+				contextMenu: MenuId.TitleBarContext,
+				orientation: ActionsOrientation.HORIZONTAL,
+				ariaLabel: localize('ariaLabelTitleLeftActions', "Title left actions"),
+				getKeyBinding: action => this.getKeybinding(action),
+				anchorAlignmentProvider: () => AnchorAlignment.LEFT,
+				telemetrySource: 'titlePartLeft',
+				actionViewItemProvider: (action, options) => this.actionViewItemProvider(action, options),
+				hoverDelegate: this.hoverDelegate
+			}));
+		}
 
 		if (this.editorActionsEnabled) {
 			this.actionToolBarDisposable.add(this.editorGroupsContainer.onDidChangeActiveGroup(() => this.createActionToolBarMenus({ editorActions: true })));
@@ -671,11 +822,26 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
 
 			// --- Layout Actions
 			if (this.layoutToolbarMenu) {
+				const sidebarActions: IAction[] = [];
+				const remainingLayoutActions: [string, Array<MenuItemAction | SubmenuItemAction>][] = [];
+				for (const [group, groupActions] of this.layoutToolbarMenu.getActions()) {
+					const sidebar = groupActions.filter(action => action.id === ToggleSidebarVisibilityAction.ID);
+					const rest = groupActions.filter(action => action.id !== ToggleSidebarVisibilityAction.ID);
+					sidebarActions.push(...sidebar);
+					if (rest.length) {
+						remainingLayoutActions.push([group, rest]);
+					}
+				}
+
+				this.leftActionToolBar?.setActions(prepareActions(sidebarActions));
+
 				fillInActionBarActions(
-					this.layoutToolbarMenu.getActions(),
+					remainingLayoutActions,
 					actions,
 					() => !this.editorActionsEnabled || this.isCompact // layout actions move to "..." if editor actions are enabled unless compact
 				);
+			} else {
+				this.leftActionToolBar?.setActions([]);
 			}
 
 			// --- Activity Actions (always at the end)
@@ -755,14 +921,16 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
 				this.element.classList.remove('inactive');
 			}
 
-			const titleBackground = this.getColor(this.isInactive ? TITLE_BAR_INACTIVE_BACKGROUND : TITLE_BAR_ACTIVE_BACKGROUND, (color, theme) => {
+			const agentLayout = this.element.closest('.monaco-workbench')?.classList.contains('volt-layout-agent') === true;
+			const titleBackground = agentLayout ? '' : (this.getColor(this.isInactive ? TITLE_BAR_INACTIVE_BACKGROUND : TITLE_BAR_ACTIVE_BACKGROUND, (color, theme) => {
 				// LCD Rendering Support: the title bar part is a defining its own GPU layer.
 				// To benefit from LCD font rendering, we must ensure that we always set an
 				// opaque background color. As such, we compute an opaque color given we know
 				// the background color is the workbench background.
 				return color.isOpaque() ? color : color.makeOpaque(WORKBENCH_BACKGROUND(theme));
-			}) || '';
+			}) || '');
 			this.element.style.backgroundColor = titleBackground;
+			this.element.style.boxShadow = agentLayout ? 'none' : '';
 
 			if (this.appIconBadge) {
 				this.appIconBadge.style.backgroundColor = titleBackground;
@@ -777,7 +945,7 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
 			const titleForeground = this.getColor(this.isInactive ? TITLE_BAR_INACTIVE_FOREGROUND : TITLE_BAR_ACTIVE_FOREGROUND);
 			this.element.style.color = titleForeground || '';
 
-			const titleBorder = this.getColor(TITLE_BAR_BORDER);
+			const titleBorder = agentLayout ? undefined : this.getColor(TITLE_BAR_BORDER);
 			this.element.style.borderBottom = titleBorder ? `1px solid ${titleBorder}` : '';
 		}
 	}
@@ -865,8 +1033,7 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
 			this.customMenubar.value.layout(menubarDimension);
 		}
 
-		const hasCenter = this.isCommandCenterVisible || this.title.textContent !== '';
-		this.rootContainer.classList.toggle('has-center', hasCenter);
+		this.rootContainer.classList.toggle('has-center', this.isCommandCenterVisible || isMacintosh);
 	}
 
 	focus(): void {

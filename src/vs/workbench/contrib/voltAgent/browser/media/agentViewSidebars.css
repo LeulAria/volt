@@ -1,0 +1,1030 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+.volt-agent-quick-open-actions {
+	display: none;
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+.volt-agent-titlebar-toggles {
+	display: none;
+}
+
+/* Quick Open Actions, bottom panel and right panel, left to right. */
+.monaco-workbench.volt-layout-agent .volt-agent-titlebar-toggles {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	margin: 0 8px;
+	-webkit-app-region: no-drag;
+}
+
+/* "IDE" and an arrow, muted until hovered. */
+.monaco-workbench.volt-layout-agent .volt-agent-switch-to-ide {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	height: 20px;
+	margin: 0 4px 0 0;
+	padding: 0 4px;
+	border: 0 !important;
+	box-shadow: none !important;
+	outline: none !important;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+	cursor: pointer;
+	pointer-events: auto;
+	-webkit-app-region: no-drag;
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-switch-to-ide > svg {
+	width: 12px;
+	height: 12px;
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-switch-to-ide:hover,
+.monaco-workbench.volt-layout-agent .volt-agent-switch-to-ide:focus-visible {
+	color: var(--vscode-foreground);
+}
+
+.monaco-workbench.volt-layout-agent.vs-dark .volt-agent-switch-to-ide:hover,
+.monaco-workbench.volt-layout-agent.vs-dark .volt-agent-switch-to-ide:focus-visible,
+.monaco-workbench.volt-layout-agent.hc-black .volt-agent-switch-to-ide:hover,
+.monaco-workbench.volt-layout-agent.hc-black .volt-agent-switch-to-ide:focus-visible {
+	color: #ffffff;
+}
+
+/* The same box, icon size and muted colour as the files sidebar's tabs beside them. */
+.monaco-workbench.volt-layout-agent .volt-agent-titlebar-toggle {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 22px;
+	height: 22px;
+	margin: 0;
+	padding: 0;
+	border: 0 !important;
+	box-shadow: none !important;
+	outline: none !important;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--vscode-descriptionForeground);
+	cursor: pointer;
+	pointer-events: auto;
+	-webkit-app-region: no-drag;
+}
+
+.volt-agent-tools-close-panel > svg {
+	width: 14px;
+	height: 14px;
+}
+
+/* The files sidebar's tab row (agentChangesEditor.css) draws the same glyphs at 16px. */
+.volt-agent-titlebar-toggle > svg {
+	flex: none;
+	width: 16px;
+	height: 16px;
+}
+
+.volt-agent-quick-open-visibility > svg {
+	width: 16px;
+	height: 16px;
+}
+
+.monaco-workbench .volt-agent-quick-open-actions.user-hidden {
+	display: none !important;
+}
+
+/* `available` and `tools-open` are set by agentViewSidebars.ts; a :has() on the workbench restyled the window on every scroll. */
+.monaco-workbench.volt-layout-agent .volt-agent-quick-open-visibility:not(.available) {
+	display: none;
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-right-panel-toggle.tools-open,
+.monaco-workbench.volt-layout-agent .volt-agent-files-panel-toggle.tools-open {
+	display: none;
+}
+
+/* A phone's Editor button (voltMobileWorkbench.css shows it). As specific as the toggles' own `display: flex`
+ * above, which otherwise wins and shows it on the desktop too. */
+.monaco-workbench.volt-layout-agent .volt-agent-titlebar-toggle.volt-agent-mobile-editor-toggle {
+	display: none;
+}
+
+.volt-agent-tools-area .editor-actions .action-item:has(.codicon-split-horizontal, .codicon-split-vertical, .codicon-close, .codicon-close-all, .codicon-close-dirty) {
+	display: none !important;
+}
+
+.monaco-workbench .volt-agent-tools-area .editor-actions:not(.hidden) {
+	display: flex;
+	align-items: center;
+}
+
+.monaco-workbench .volt-agent-tools-close-panel {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	align-self: center;
+	box-sizing: border-box;
+	flex: 0 0 20px;
+	width: 20px;
+	height: 20px;
+	margin: 0 4px 0 2px;
+	padding: 3px;
+	border: 0 !important;
+	outline: none !important;
+	box-shadow: none !important;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--vscode-foreground);
+	cursor: pointer;
+	-webkit-app-region: no-drag;
+}
+
+.volt-agent-tools-close-panel > svg {
+	transform: scaleX(-1);
+}
+
+.monaco-workbench .volt-agent-tools-close-panel:hover,
+.monaco-workbench .volt-agent-tools-close-panel:focus-visible {
+	background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-titlebar-toggle:hover,
+.monaco-workbench.volt-layout-agent .volt-agent-titlebar-toggle:focus-visible {
+	color: var(--vscode-foreground);
+	background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+}
+
+.volt-agent-quick-open-toggle,
+.volt-agent-rail-btn {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--volt-look-toolbar-button-size, 28px);
+	height: var(--volt-look-toolbar-button-size, 28px);
+	padding: 0;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--vscode-foreground);
+	cursor: pointer;
+}
+
+.volt-agent-quick-open-toggle {
+	width: var(--volt-look-toolbar-button-size, 28px);
+	height: var(--volt-look-toolbar-button-size, 28px);
+}
+
+.volt-agent-sidebar-toggle.right {
+	cursor: default;
+}
+
+.volt-agent-quick-open-toggle svg {
+	width: 16px;
+	height: 16px;
+	transform: none;
+}
+
+.volt-agent-quick-open-actions.collapsed .volt-agent-quick-open-toggle svg {
+	transform: rotate(180deg);
+}
+
+.volt-agent-sidebar-toggle:hover,
+.volt-agent-quick-open-toggle:hover,
+.volt-agent-rail-btn:hover,
+.monaco-workbench .volt-agent-sidebar-toggle:focus-visible,
+.monaco-workbench .volt-agent-quick-open-toggle:focus-visible,
+.monaco-workbench .volt-agent-rail-btn:focus-visible {
+	background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	outline: none;
+}
+
+.monaco-workbench .volt-agent-sidebar-toggle:focus,
+.monaco-workbench .volt-agent-quick-open-toggle:focus,
+.monaco-workbench .volt-agent-rail-btn:focus,
+.monaco-workbench .volt-agent-dock-row:focus {
+	outline: none;
+}
+
+.volt-agent-dock-label {
+	display: none;
+	position: absolute;
+	top: 50%;
+	right: calc(100% + 8px);
+	transform: translateY(-50%);
+	padding: 3px 8px;
+	border: 1px solid var(--vscode-editorHoverWidget-border, transparent);
+	border-radius: 6px;
+	background: var(--vscode-editorHoverWidget-background, var(--vscode-editorWidget-background));
+	color: var(--vscode-editorHoverWidget-foreground, var(--vscode-foreground));
+	font-size: 12px;
+	line-height: 16px;
+	white-space: nowrap;
+	pointer-events: none;
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+
+.volt-agent-quick-open-toggle:hover .volt-agent-dock-label,
+.volt-agent-rail-btn:hover .volt-agent-dock-label,
+.volt-agent-quick-open-toggle:focus-visible .volt-agent-dock-label,
+.volt-agent-rail-btn:focus-visible .volt-agent-dock-label {
+	display: block;
+}
+
+/* The usage card opens beside this icon on hover; a label would sit under it. */
+.volt-agent-rail-btn.volt-agent-dock-usage-rail .volt-agent-dock-label {
+	display: none !important;
+}
+
+/* Same scroller as the chat scrollbar. In-flow width pushes the transcript. */
+.monaco-workbench.volt-layout-agent .volt-agent-editor.quick-open-expanded {
+	--volt-agent-quick-open-reserve: 243px;
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-editor.quick-open-collapsed {
+	--volt-agent-quick-open-reserve: 41px;
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-editor.quick-open-user-hidden,
+.monaco-workbench.volt-layout-agent .volt-agent-editor:not(.follow-up).has-quick-open {
+	--volt-agent-quick-open-reserve: 0px;
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-thread > .monaco-scrollable-element {
+	display: flex;
+	flex-direction: row;
+	align-items: stretch;
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-thread > .monaco-scrollable-element > .volt-agent-thread-inner {
+	flex: 1 1 0;
+	width: 0;
+	min-width: 0;
+	height: 100%;
+	align-self: stretch;
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-thread > .monaco-scrollable-element > .volt-agent-quick-open-actions {
+	position: relative;
+	top: auto;
+	right: auto;
+	bottom: auto;
+	left: auto;
+	z-index: 6;
+	display: flex;
+	flex: 0 0 auto;
+	flex-direction: column;
+	align-items: stretch;
+	align-self: flex-start;
+	width: auto;
+	height: auto;
+	max-height: none;
+	margin: 8px 15px 0 0;
+	box-sizing: border-box;
+	background: transparent;
+	color: var(--vscode-sideBar-foreground, var(--vscode-foreground));
+	-webkit-app-region: no-drag;
+	pointer-events: auto;
+	overflow: visible;
+	filter: none;
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+	transition: none;
+	animation: none;
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-thread > .monaco-scrollable-element > .volt-agent-quick-open-actions.expanded {
+	flex: 0 0 228px;
+	width: 228px;
+	background: transparent;
+	border: 0;
+	border-radius: 0;
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+}
+
+/* A tall card (many agents, tabs, pull requests) stays inside the transcript's height and scrolls in itself
+ * instead of running out of view under the composer. */
+.monaco-workbench.volt-layout-agent .volt-agent-thread > .monaco-scrollable-element > .volt-agent-quick-open-actions.expanded {
+	max-height: calc(100% - 16px);
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-thread > .monaco-scrollable-element > .volt-agent-quick-open-actions.expanded > .volt-agent-quick-open-body {
+	flex: 0 1 auto;
+	min-height: 0;
+	overflow-x: hidden;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-thread > .monaco-scrollable-element > .volt-agent-quick-open-actions.collapsed {
+	flex: 0 0 auto;
+	width: auto;
+	margin-top: 12px;
+	margin-right: 18px;
+	align-items: center;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	background-clip: padding-box;
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+}
+
+/* Expanded where the chat has no room for its column (agentViewSidebars.ts syncOverlay): the toolbar keeps the rail's
+ * place and its rows open as a card over the transcript, so the chat keeps its width. Opaque, no backdrop-filter: it
+ * sits over the transparent window. */
+.monaco-workbench.volt-layout-agent .volt-agent-thread > .monaco-scrollable-element > .volt-agent-quick-open-actions.expanded.overlay {
+	flex: 0 0 28px;
+	width: 28px;
+	height: 28px;
+	max-height: none;
+	margin-top: 12px;
+	margin-right: 18px;
+	overflow: visible;
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-thread > .monaco-scrollable-element > .volt-agent-quick-open-actions.expanded.overlay > .volt-agent-quick-open-body {
+	position: absolute;
+	top: -4px;
+	right: -6px;
+	z-index: 1;
+	width: 228px;
+	margin-top: 0;
+	box-sizing: border-box;
+	overflow-x: hidden;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+	border-color: var(--vscode-menu-border, var(--vscode-widget-border, color-mix(in srgb, var(--vscode-foreground) 10%, transparent)));
+	border-radius: 10px;
+	background: var(--vscode-menu-background, var(--vscode-editorWidget-background));
+	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+}
+
+.monaco-workbench.vs.volt-layout-agent .volt-agent-thread > .monaco-scrollable-element > .volt-agent-quick-open-actions.expanded.overlay > .volt-agent-quick-open-body,
+.monaco-workbench.hc-light.volt-layout-agent .volt-agent-thread > .monaco-scrollable-element > .volt-agent-quick-open-actions.expanded.overlay > .volt-agent-quick-open-body {
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+}
+
+/* The collapse chevron stays on top of the card, at the corner where the rail's chevron was. */
+.monaco-workbench.volt-layout-agent .volt-agent-thread > .monaco-scrollable-element > .volt-agent-quick-open-actions.expanded.overlay > .volt-agent-quick-open-toggle {
+	top: 0;
+	right: 0;
+}
+
+/* A new chat has no session yet, so there is nothing for the actions to act on: they appear beside the transcript
+ * once the first prompt is sent (agentQuickOpenActionsHost moves them there). */
+.monaco-workbench.volt-layout-agent .volt-agent-editor-main > .volt-agent-quick-open-actions {
+	position: absolute;
+	top: 8px;
+	right: 15px;
+	z-index: 6;
+	display: none;
+	flex-direction: column;
+	align-items: stretch;
+	width: 228px;
+	color: var(--vscode-sideBar-foreground, var(--vscode-foreground));
+	-webkit-app-region: no-drag;
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-editor-main > .volt-agent-quick-open-actions.collapsed {
+	top: 12px;
+	right: 18px;
+	width: auto;
+	align-items: center;
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-editor.has-turns:not(.zoomed):not(.resized) .volt-agent-composer {
+	width: auto;
+	margin-right: var(--volt-agent-quick-open-reserve, 0px);
+}
+
+.volt-agent-quick-open-actions.expanded .volt-agent-quick-open-toggle {
+	position: absolute;
+	top: 4px;
+	right: 2px;
+	z-index: 2;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.volt-agent-quick-open-actions.expanded:hover .volt-agent-quick-open-toggle,
+.volt-agent-quick-open-actions.expanded .volt-agent-quick-open-toggle:focus-visible {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+.volt-agent-quick-open-actions.collapsed .volt-agent-quick-open-body {
+	display: none;
+}
+
+.volt-agent-quick-open-actions.expanded .volt-agent-quick-open-rail {
+	display: none;
+}
+
+.volt-agent-quick-open-actions.collapsed .volt-agent-quick-open-toggle {
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-quick-open-actions.collapsed .volt-agent-quick-open-toggle:hover,
+.volt-agent-quick-open-actions.collapsed .volt-agent-quick-open-toggle:focus-visible {
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-quick-open-body {
+	flex: none;
+	height: auto;
+	overflow: visible;
+	padding: 4px 0 6px;
+	background: transparent;
+}
+
+.volt-agent-dock-heading {
+	padding: 4px 12px;
+	font-size: 12px;
+	font-weight: 300;
+	line-height: 16px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-dock-section.hidden {
+	display: none;
+}
+
+/* A folded group (Open Tabs, Designs, Pull requests) keeps only its header. */
+.volt-agent-dock-group-body.hidden {
+	display: none;
+}
+
+.volt-agent-quick-open-actions.expanded .volt-agent-dock-heading {
+	padding-right: 36px;
+}
+
+.volt-agent-quick-open-actions.expanded .volt-agent-quick-open-body > .volt-agent-dock-section:first-child > .volt-agent-dock-heading {
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	min-height: 28px;
+}
+
+/* Rows are VS Code list rows: full width, square, the list hover color. */
+.volt-agent-quick-open-actions .volt-agent-dock-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	height: 26px;
+	margin: 0;
+	padding: 0 12px;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	font-size: 13px;
+	text-align: left;
+	cursor: pointer;
+}
+
+.volt-agent-dock-row > span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-agent-dock-row:hover {
+	background: var(--vscode-list-hoverBackground);
+}
+
+.monaco-workbench .volt-agent-dock-row:focus-visible {
+	background: var(--vscode-list-hoverBackground);
+	outline: 1px solid var(--vscode-list-focusOutline, var(--vscode-focusBorder));
+	outline-offset: -1px;
+}
+
+/* Six tabs show; more scroll. 26px rows. */
+.volt-agent-dock-tab-list {
+	max-height: 156px;
+	overflow-x: hidden;
+	overflow-y: auto;
+	scrollbar-width: thin;
+}
+
+.volt-agent-dock-tab-list > .volt-agent-dock-row > .volt-agent-dock-row-label {
+	flex: 1;
+}
+
+/* Close on hover, at the row's end. */
+.volt-agent-dock-row > .volt-agent-dock-tab-close {
+	display: none;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	margin-right: -3px;
+	border-radius: 4px;
+}
+
+.volt-agent-dock-row:hover > .volt-agent-dock-tab-close,
+.monaco-workbench .volt-agent-dock-row:focus-visible > .volt-agent-dock-tab-close {
+	display: inline-flex;
+}
+
+.volt-agent-dock-row > .volt-agent-dock-tab-close:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+}
+
+.volt-agent-quick-open-actions .volt-agent-dock-row > .volt-agent-dock-tab-close .codicon {
+	font-size: 14px;
+	width: 14px;
+	height: 14px;
+}
+
+/* "+12 -3" at the end of the Changes row. */
+.volt-agent-dock-row > .volt-agent-dock-row-label {
+	flex: 1;
+}
+
+.volt-agent-dock-row > .volt-agent-dock-stat {
+	flex: none;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-agent-dock-row > .volt-agent-dock-stat:empty {
+	display: none;
+}
+
+.volt-agent-dock-row > .volt-agent-dock-stat.add {
+	color: var(--vscode-gitDecoration-addedResourceForeground, #3fb950);
+}
+
+.volt-agent-dock-row > .volt-agent-dock-stat.del {
+	color: var(--vscode-gitDecoration-deletedResourceForeground, #e5534b);
+}
+
+.volt-agent-quick-open-actions .volt-agent-dock-row .codicon,
+.volt-agent-quick-open-actions .volt-agent-rail-btn .codicon {
+	font-size: 15px;
+	width: 15px;
+	height: 15px;
+	color: color-mix(in srgb, var(--vscode-foreground) 62%, transparent);
+}
+
+/* Row icons are 14px, quieter than the labels beside them. Four classes: `.monaco-workbench .codicon[class*='codicon-']`
+ * sets 16px. The checks chevron keeps its own 12px. */
+.monaco-workbench .volt-agent-quick-open-actions .volt-agent-dock-row .codicon:not(.volt-pr-dock-chevron) {
+	font-size: 14px;
+	width: 14px;
+	height: 14px;
+}
+
+/*
+ * Every row icon is drawn 12px tall, centered in the same 14px box. The glyphs fill their em square
+ * by different amounts (measured ink height over font size: branch 1.005, pull request 0.94,
+ * terminal and history 0.88, extensions 0.875, globe and add 0.815, play 0.81), so each gets the
+ * font size that brings its ink to 12px: 12 / ratio.
+ */
+.monaco-workbench .volt-agent-quick-open-actions .volt-agent-dock-row .codicon:not(.volt-pr-dock-chevron) {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	line-height: 14px;
+}
+
+.monaco-workbench .volt-agent-quick-open-actions .volt-agent-dock-row .codicon.codicon-git-branch {
+	font-size: 11.9px;
+}
+
+.monaco-workbench .volt-agent-quick-open-actions .volt-agent-dock-row .codicon:is(.codicon-git-pull-request, .codicon-git-pull-request-draft, .codicon-git-pull-request-closed, .codicon-git-merge) {
+	font-size: 12.8px;
+}
+
+.monaco-workbench .volt-agent-quick-open-actions .volt-agent-dock-row .codicon:is(.codicon-terminal, .codicon-history) {
+	font-size: 13.6px;
+}
+
+.monaco-workbench .volt-agent-quick-open-actions .volt-agent-dock-row .codicon.codicon-extensions {
+	font-size: 13.7px;
+}
+
+.monaco-workbench .volt-agent-quick-open-actions .volt-agent-dock-row .codicon:is(.codicon-globe, .codicon-add) {
+	font-size: 14.7px;
+}
+
+.monaco-workbench .volt-agent-quick-open-actions .volt-agent-dock-row .codicon.codicon-play {
+	font-size: 14.8px;
+}
+
+.volt-agent-quick-open-actions .volt-agent-stroke-icon {
+	width: 15px;
+	height: 15px;
+	color: color-mix(in srgb, var(--vscode-foreground) 62%, transparent);
+}
+
+.volt-agent-quick-open-actions .volt-agent-dock-row .volt-agent-stroke-icon {
+	width: 14px;
+	height: 14px;
+}
+
+/* The drawn icons, on a 24 grid with a 1.5 stroke: ink height = (shape height + 1.5) x size / 24.
+ * Related Chats (20 tall) and Changes (18 tall) are sized to 12px of ink. The folder (17 tall, 20
+ * wide) stops at 11.5px: a landscape shape at the full 12 would be the widest icon in the column.
+ * The margins keep each in the rows' 14px box, so the labels stay on one line. */
+.volt-agent-quick-open-actions .volt-agent-dock-row .volt-agent-stroke-icon.volt-agent-dock-icon-files {
+	--volt-dock-icon-size: 14.9px;
+}
+
+.volt-agent-quick-open-actions .volt-agent-dock-row .volt-agent-stroke-icon.volt-agent-dock-icon-relatedChats {
+	--volt-dock-icon-size: 13.4px;
+}
+
+.volt-agent-quick-open-actions .volt-agent-dock-row .volt-agent-stroke-icon.volt-agent-dock-icon-changes {
+	--volt-dock-icon-size: 14.8px;
+}
+
+.volt-agent-quick-open-actions .volt-agent-dock-row .volt-agent-stroke-icon:is(.volt-agent-dock-icon-files, .volt-agent-dock-icon-relatedChats, .volt-agent-dock-icon-changes) {
+	flex: none;
+	width: var(--volt-dock-icon-size, 14px);
+	height: var(--volt-dock-icon-size, 14px);
+	margin: calc((14px - var(--volt-dock-icon-size, 14px)) / 2);
+}
+
+.volt-agent-quick-open-actions .volt-agent-stroke-icon :is(path, circle) {
+	stroke: currentColor;
+	stroke-width: 1.5;
+}
+
+.volt-agent-quick-open-actions .volt-agent-dock-row:hover .codicon,
+.volt-agent-quick-open-actions .volt-agent-rail-btn:hover .codicon,
+.monaco-workbench .volt-agent-quick-open-actions .volt-agent-dock-row:focus-visible .codicon,
+.monaco-workbench .volt-agent-quick-open-actions .volt-agent-rail-btn:focus-visible .codicon,
+.volt-agent-quick-open-actions .volt-agent-dock-row:hover .volt-agent-stroke-icon,
+.volt-agent-quick-open-actions .volt-agent-rail-btn:hover .volt-agent-stroke-icon,
+.monaco-workbench .volt-agent-quick-open-actions .volt-agent-dock-row:focus-visible .volt-agent-stroke-icon,
+.monaco-workbench .volt-agent-quick-open-actions .volt-agent-rail-btn:focus-visible .volt-agent-stroke-icon {
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-quick-open-rail {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0;
+}
+
+.volt-agent-dock-actions {
+	display: flex;
+	flex-direction: column;
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-editor.browser-hosted .volt-agent-quick-open-actions {
+	display: none;
+}
+
+/* No room beside the chat: the toolbar opens under its title bar button (agentViewSidebars.ts setPopupOpen). Opaque, no
+ * backdrop-filter: it sits over the transparent window. */
+.monaco-workbench .volt-agent-quick-open-actions.volt-agent-quick-open-popup {
+	position: absolute;
+	z-index: 2550;
+	display: flex;
+	flex-direction: column;
+	width: 228px;
+	max-height: calc(100% - 60px);
+	overflow-y: auto;
+	box-sizing: border-box;
+	border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, color-mix(in srgb, var(--vscode-foreground) 10%, transparent)));
+	border-radius: 10px;
+	background: var(--vscode-menu-background, var(--vscode-editorWidget-background));
+	color: var(--vscode-menu-foreground, var(--vscode-foreground));
+	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+	-webkit-app-region: no-drag;
+}
+
+.monaco-workbench.vs .volt-agent-quick-open-actions.volt-agent-quick-open-popup,
+.monaco-workbench.hc-light .volt-agent-quick-open-actions.volt-agent-quick-open-popup {
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+}
+
+.monaco-workbench .volt-agent-quick-open-actions.volt-agent-quick-open-popup.hidden {
+	display: none;
+}
+
+.volt-agent-quick-open-popup .volt-agent-quick-open-body > .volt-agent-dock-section:first-child > .volt-agent-dock-heading {
+	padding-right: 12px;
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-titlebar-toggle.popup-open {
+	background: var(--vscode-toolbar-hoverBackground, color-mix(in srgb, var(--vscode-foreground) 10%, transparent));
+}
+
+/* Settings > Canvas & Scratch turned Scratch off: no way into a chat's board either. */
+.volt-scratch-disabled .volt-agent-dock-section.volt-agent-dock-scratch {
+	display: none;
+}
+
+/* Unticked in the tune menu. Wins over the display the lineage sets on its own sections. */
+.volt-agent-quick-open-actions .volt-agent-dock-user-hidden {
+	display: none !important;
+}
+
+/* The tune button: the chevron's look, under it, shown with it while the toolbar is hovered
+ * (or its menu is open, tune-shown). */
+.volt-agent-quick-open-actions > .volt-agent-dock-tune {
+	position: absolute;
+	top: 36px;
+	right: 2px;
+	z-index: 2;
+	display: none;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--vscode-foreground);
+	cursor: pointer;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.volt-agent-quick-open-actions.expanded > .volt-agent-dock-tune {
+	display: inline-flex;
+}
+
+.volt-agent-quick-open-actions.expanded:hover > .volt-agent-dock-tune,
+.volt-agent-quick-open-actions.expanded.tune-shown > .volt-agent-dock-tune,
+.volt-agent-quick-open-actions.expanded > .volt-agent-dock-tune:focus-visible,
+.volt-agent-quick-open-actions.expanded.tune-shown > .volt-agent-quick-open-toggle {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-thread > .monaco-scrollable-element > .volt-agent-quick-open-actions.expanded.overlay > .volt-agent-dock-tune {
+	top: 32px;
+	right: 0;
+}
+
+/* The same fill at rest as under the pointer: whenever the button shows, it reads as a button. The
+ * collapse button above it carries the same fill, so the two read as one pair. */
+.volt-agent-quick-open-actions.expanded > .volt-agent-quick-open-toggle,
+.volt-agent-quick-open-actions > .volt-agent-dock-tune,
+.volt-agent-quick-open-actions > .volt-agent-dock-tune:hover,
+.volt-agent-quick-open-actions > .volt-agent-dock-tune.open,
+.monaco-workbench .volt-agent-quick-open-actions > .volt-agent-dock-tune:focus-visible {
+	background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	outline: none;
+}
+
+.monaco-workbench .volt-agent-quick-open-actions > .volt-agent-dock-tune:focus {
+	outline: none;
+}
+
+.monaco-workbench .volt-agent-quick-open-actions > .volt-agent-dock-tune .codicon[class*='codicon-'] {
+	font-size: 14px;
+	color: inherit;
+}
+
+/*
+ * Usage: per account a line with its mark, name, and how much is used and when it resets, over a thin
+ * bar that starts under the name. The account in use reads bright; the full card opens on hover.
+ */
+.volt-agent-dock-usage-bars {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 2px 12px 12px;
+	cursor: default;
+}
+
+.volt-agent-dock-usage-line {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	min-width: 0;
+}
+
+.volt-agent-dock-usage-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	height: 16px;
+	font-size: 12px;
+	line-height: 16px;
+}
+
+.volt-agent-dock-usage-head > .volt-brand-icon {
+	flex: none;
+	opacity: 0.7;
+}
+
+.volt-agent-dock-usage-line.active .volt-agent-dock-usage-head > .volt-brand-icon {
+	opacity: 1;
+}
+
+.volt-agent-dock-usage-name {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-dock-usage-line.active .volt-agent-dock-usage-name {
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-dock-usage-value {
+	flex: none;
+	display: inline-flex;
+	align-items: baseline;
+	gap: 6px;
+	font-variant-numeric: tabular-nums;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-dock-usage-percent {
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-dock-usage-reset {
+	font-size: 11px;
+	opacity: 0.8;
+}
+
+.volt-agent-dock-usage-line.high .volt-agent-dock-usage-percent {
+	color: var(--vscode-editorWarning-foreground, #e5a50a);
+}
+
+.volt-agent-dock-usage-line.full .volt-agent-dock-usage-percent {
+	color: var(--vscode-errorForeground, #f14c4c);
+}
+
+/* The bar starts under the name: the mark (14px) and the gap (8px). */
+.volt-agent-dock-usage-bar {
+	display: block;
+	height: 4px;
+	margin-left: 22px;
+	overflow: hidden;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+}
+
+.volt-agent-dock-usage-fill {
+	display: block;
+	height: 100%;
+	min-width: 0;
+	border-radius: inherit;
+	background: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+}
+
+.volt-agent-dock-usage-line.active .volt-agent-dock-usage-fill {
+	background: var(--vscode-textLink-foreground, #4c8dff);
+}
+
+.volt-agent-dock-usage-line.high .volt-agent-dock-usage-fill {
+	background: var(--vscode-editorWarning-foreground, #e5a50a);
+}
+
+.volt-agent-dock-usage-line.full .volt-agent-dock-usage-fill {
+	background: var(--vscode-errorForeground, #f14c4c);
+}
+
+/* Muted like the section's own header: the dock's row color would otherwise win. */
+.monaco-workbench .volt-agent-dock-usage-empty.volt-agent-dock-usage-empty {
+	font-size: 12px;
+	color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+}
+
+/* Automations: VS Code list rows, edge to edge and square, like Previous agents. */
+.volt-agent-dock-automation-list .monaco-list-row {
+	border-radius: 0;
+}
+
+.volt-agent-dock-automation-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 26px;
+	padding: 0 12px;
+	font-size: 13px;
+	cursor: pointer;
+	min-width: 0;
+}
+
+.volt-agent-dock-automation-icon {
+	display: inline-flex;
+	flex: none;
+	color: color-mix(in srgb, var(--vscode-foreground) 62%, transparent);
+}
+
+.monaco-workbench .volt-agent-dock-automation-row .volt-agent-dock-automation-icon .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+.volt-agent-dock-automation-title {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-agent-dock-automation-when {
+	flex: none;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-agent-dock-automation-row.off .volt-agent-dock-automation-title {
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-dock-automation-new {
+	color: var(--vscode-descriptionForeground);
+}
+
+/* System and Context meters have no mark before the name: the bar runs the full width. */
+.volt-agent-dock-meter > .volt-agent-dock-usage-bar {
+	margin-left: 0;
+}
+
+/*
+ * The collapse and tune buttons sit outside the card, on its left, as one small island (an opaque
+ * pill: collapse on top, tune under it), so they no longer cover the first rows' text. They still
+ * show only while the toolbar is hovered or the tune menu is open. No backdrop-filter: the window
+ * is transparent.
+ */
+.volt-agent-quick-open-actions.expanded > .volt-agent-quick-open-toggle,
+.volt-agent-quick-open-actions.expanded > .volt-agent-dock-tune {
+	right: calc(100% + 6px);
+	box-sizing: border-box;
+	border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, color-mix(in srgb, var(--vscode-foreground) 12%, transparent)));
+	background: var(--vscode-menu-background, var(--vscode-editorWidget-background));
+}
+
+.volt-agent-quick-open-actions.expanded > .volt-agent-quick-open-toggle {
+	top: 4px;
+	border-bottom: 0;
+	border-radius: 8px 8px 0 0;
+}
+
+.volt-agent-quick-open-actions.expanded > .volt-agent-dock-tune {
+	top: 32px;
+	border-top: 0;
+	border-radius: 0 0 8px 8px;
+}
+
+/* The card is drawn 228px wide from 6px right of the 28px rail slot in overlay mode. */
+.monaco-workbench.volt-layout-agent .volt-agent-thread > .monaco-scrollable-element > .volt-agent-quick-open-actions.expanded.overlay > .volt-agent-quick-open-toggle,
+.monaco-workbench.volt-layout-agent .volt-agent-thread > .monaco-scrollable-element > .volt-agent-quick-open-actions.expanded.overlay > .volt-agent-dock-tune {
+	right: 228px;
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-thread > .monaco-scrollable-element > .volt-agent-quick-open-actions.expanded.overlay > .volt-agent-quick-open-toggle {
+	top: -4px;
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-thread > .monaco-scrollable-element > .volt-agent-quick-open-actions.expanded.overlay > .volt-agent-dock-tune {
+	top: 24px;
+}
+
+/* Keeps the toolbar hovered while the pointer crosses the gap between the card and the island. */
+.volt-agent-quick-open-actions.expanded > .volt-agent-quick-open-toggle::after,
+.volt-agent-quick-open-actions.expanded > .volt-agent-dock-tune::after {
+	content: '';
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 100%;
+	width: 8px;
+}
+
+.volt-agent-quick-open-actions.expanded > .volt-agent-quick-open-toggle:hover,
+.volt-agent-quick-open-actions.expanded > .volt-agent-dock-tune:hover,
+.volt-agent-quick-open-actions.expanded > .volt-agent-dock-tune.open {
+	background: color-mix(in srgb, var(--vscode-foreground) 10%, var(--vscode-menu-background, var(--vscode-editorWidget-background)));
+}
+
+/* Nothing sits over the headings' right edge any more. */
+.volt-agent-quick-open-actions.expanded .volt-agent-dock-heading {
+	padding-right: 12px;
+}

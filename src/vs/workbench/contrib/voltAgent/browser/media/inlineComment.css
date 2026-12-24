@@ -1,0 +1,614 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+.monaco-editor .volt-agent-selection-actions {
+	position: absolute;
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	height: 30px;
+	padding: 3px;
+	box-sizing: border-box;
+	border: 1px solid rgba(255, 255, 255, 0.08);
+	border-radius: 5px;
+	background: rgba(28, 28, 28, 0.96);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 10px rgba(0, 0, 0, 0.28);
+	z-index: 10;
+	pointer-events: auto;
+}
+
+.monaco-workbench.vs .monaco-editor .volt-agent-selection-actions,
+.monaco-workbench.hc-light .monaco-editor .volt-agent-selection-actions {
+	background: rgba(236, 236, 236, 0.9);
+	border-color: rgba(0, 0, 0, 0.1);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.monaco-editor .volt-agent-selection-action {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 22px;
+	padding: 0 8px;
+	box-sizing: border-box;
+	border: 0;
+	border-radius: 5px;
+	background: transparent;
+	color: #f5f5f5;
+	font-size: 11px;
+	line-height: 16px;
+	box-shadow: none;
+	cursor: pointer;
+	white-space: nowrap;
+	user-select: none;
+}
+
+.monaco-workbench.vs .monaco-editor .volt-agent-selection-action,
+.monaco-workbench.hc-light .monaco-editor .volt-agent-selection-action {
+	color: #1a1a1a;
+}
+
+.monaco-editor .volt-agent-selection-action-label,
+.monaco-editor .volt-agent-selection-action-key {
+	position: relative;
+	z-index: 1;
+}
+
+.monaco-editor .volt-agent-selection-action-key {
+	padding: 0 4px;
+	border-radius: 5px;
+	background: rgba(255, 255, 255, 0.08);
+	color: #c8c8c8;
+	font-size: 10px;
+	line-height: 14px;
+}
+
+.monaco-workbench.vs .monaco-editor .volt-agent-selection-action-key,
+.monaco-workbench.hc-light .monaco-editor .volt-agent-selection-action-key {
+	background: rgba(0, 0, 0, 0.08);
+	color: #555;
+}
+
+.monaco-editor .volt-agent-selection-action:hover::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: 5px;
+	background: rgba(255, 255, 255, 0.08);
+	pointer-events: none;
+	z-index: 0;
+}
+
+.monaco-workbench.vs .monaco-editor .volt-agent-selection-action:hover::before,
+.monaco-workbench.hc-light .monaco-editor .volt-agent-selection-action:hover::before {
+	background: rgba(0, 0, 0, 0.06);
+}
+
+.zone-widget.volt-inline-comment-zone,
+.zone-widget.volt-inline-comment-zone .zone-widget-container {
+	background: transparent;
+	border: none;
+	overflow: visible;
+}
+
+.volt-inline-comment {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	width: 100%;
+	max-width: 420px;
+	margin: 8px 12px;
+	padding: 10px 8px 8px 14px;
+	box-sizing: border-box;
+	/* Same surface as the browser comment composer; opaque, it sits over the editor. */
+	border: 1px solid rgba(255, 255, 255, 0.1);
+	border-radius: 5px;
+	background: #222;
+	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+	color: var(--vscode-foreground);
+	font-family: var(--volt-font);
+}
+
+.monaco-workbench.vs .volt-inline-comment,
+.monaco-workbench.hc-light .volt-inline-comment {
+	background: #ececec;
+	border-color: rgba(0, 0, 0, 0.1);
+	box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+}
+
+.volt-inline-comment-thread {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding-bottom: 8px;
+	border-bottom: 1px solid var(--vscode-widget-border, color-mix(in srgb, var(--vscode-foreground) 10%, transparent));
+}
+
+.volt-inline-comment-question {
+	font-size: 13px;
+	line-height: 18px;
+	color: var(--vscode-foreground);
+}
+
+.volt-inline-comment-answer {
+	font-size: 13px;
+	line-height: 19px;
+	color: color-mix(in srgb, var(--vscode-foreground) 88%, transparent);
+}
+
+.volt-inline-comment-answer .volt-agent-markdown {
+	margin: 0;
+}
+
+.volt-inline-comment-answer .volt-agent-markdown > :first-child {
+	margin-top: 0;
+}
+
+.volt-inline-comment-answer .volt-agent-markdown > :last-child {
+	margin-bottom: 0;
+}
+
+.volt-inline-comment-prompt-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 22px;
+}
+
+.volt-inline-comment-prompt-text {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 13px;
+	color: var(--vscode-foreground);
+}
+
+.volt-inline-comment-review-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex-shrink: 0;
+}
+
+.volt-inline-comment-reject {
+	height: 24px;
+	padding: 0 8px;
+	border: none;
+	border-radius: 999px;
+	background: transparent;
+	color: color-mix(in srgb, var(--vscode-foreground) 72%, transparent);
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.volt-inline-comment-reject:hover {
+	color: var(--vscode-foreground);
+}
+
+.volt-inline-comment-accept {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 24px;
+	padding: 0 10px;
+	border: none;
+	border-radius: 999px;
+	background: #ececec;
+	color: #1a1a1a;
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.volt-inline-comment-accept-key {
+	opacity: 0.55;
+	font-size: 11px;
+}
+
+.monaco-workbench.vs .volt-inline-comment-accept,
+.monaco-workbench.hc-light .volt-inline-comment-accept {
+	background: #1a1a1a;
+	color: #f5f5f5;
+}
+
+.volt-inline-comment-input-wrap {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+}
+
+.volt-inline-comment .volt-inline-comment-input {
+	flex: 1;
+	min-height: 22px;
+	max-height: 120px;
+	margin: 0;
+	resize: none;
+	border: 0 !important;
+	border-radius: 0;
+	outline: none !important;
+	box-shadow: none !important;
+	appearance: none;
+	-webkit-appearance: none;
+	background: transparent !important;
+	color: var(--vscode-input-foreground, var(--vscode-foreground));
+	font-family: inherit;
+	font-size: 13px;
+	font-weight: 300;
+	line-height: 22px;
+	padding: 2px 0;
+}
+
+.volt-inline-comment-input::placeholder {
+	color: var(--vscode-input-placeholderForeground, #8b8b8b);
+}
+
+.volt-inline-comment-close {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	margin-top: 0;
+	border: none;
+	border-radius: 5px;
+	background: transparent;
+	color: var(--vscode-icon-foreground, #ccc);
+	cursor: pointer;
+	z-index: 2;
+}
+
+.volt-inline-comment-input-wrap,
+.volt-inline-comment-prompt-row {
+	padding-right: 28px;
+}
+
+.volt-inline-comment-close .codicon {
+	font-size: 14px;
+}
+
+.volt-inline-comment-close:hover {
+	background: rgba(255, 255, 255, 0.08);
+}
+
+.monaco-workbench.vs .volt-inline-comment-close:hover,
+.monaco-workbench.hc-light .volt-inline-comment-close:hover {
+	background: rgba(0, 0, 0, 0.06);
+}
+
+.volt-inline-comment-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	/* Mode picker lines up with the text above, like the model picker in the browser composer. */
+	margin-left: -8px;
+}
+
+.volt-inline-comment-mode {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 26px;
+	padding: 0 8px;
+	border: none;
+	border-radius: 5px;
+	background: transparent;
+	color: #c8c8c8;
+	font-family: inherit;
+	font-size: 13px;
+	font-weight: 300;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.volt-inline-comment-mode .codicon {
+	font-size: 12px;
+}
+
+.volt-inline-comment-mode:hover {
+	background: rgba(255, 255, 255, 0.08);
+}
+
+.monaco-workbench.vs .volt-inline-comment-mode,
+.monaco-workbench.hc-light .volt-inline-comment-mode {
+	color: #444;
+}
+
+.monaco-workbench.vs .volt-inline-comment-mode:hover,
+.monaco-workbench.hc-light .volt-inline-comment-mode:hover {
+	background: rgba(0, 0, 0, 0.06);
+}
+
+.volt-inline-comment-submit {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	width: 28px;
+	height: 28px;
+	border: none;
+	border-radius: 50%;
+	background: #f4f4f5;
+	color: #111;
+	cursor: pointer;
+}
+
+.volt-inline-comment-submit .volt-inline-comment-send-icon,
+.volt-inline-comment-submit .volt-inline-comment-send-icon svg {
+	display: block;
+	width: 13px;
+	height: 13px;
+}
+
+.volt-inline-comment-submit:hover:not(:disabled) {
+	background: #d8d8da;
+}
+
+.monaco-workbench.vs .volt-inline-comment-submit,
+.monaco-workbench.hc-light .volt-inline-comment-submit {
+	background: #1a1a1a;
+	color: #f5f5f5;
+}
+
+.monaco-workbench.vs .volt-inline-comment-submit:hover:not(:disabled),
+.monaco-workbench.hc-light .volt-inline-comment-submit:hover:not(:disabled) {
+	background: #333;
+}
+
+.volt-inline-comment-submit:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.volt-inline-comment-busy .volt-inline-comment-submit {
+	opacity: 0.55;
+}
+
+.volt-inline-comment-menu {
+	min-width: 168px;
+	padding: 3px;
+	border: 1px solid rgba(255, 255, 255, 0.1);
+	border-radius: 8px;
+	background: #2a2a2a;
+	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+}
+
+.monaco-workbench.vs .volt-inline-comment-menu,
+.monaco-workbench.hc-light .volt-inline-comment-menu {
+	background: #f4f4f4;
+	border-color: rgba(0, 0, 0, 0.1);
+	box-shadow: 0 6px 16px rgba(0, 0, 0, 0.1);
+}
+
+.volt-inline-comment-menu-item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	width: 100%;
+	height: 24px;
+	padding: 0 8px;
+	border: none;
+	border-radius: 5px;
+	background: transparent;
+	color: #f5f5f5;
+	font-size: 12px;
+	line-height: 24px;
+	cursor: pointer;
+}
+
+.monaco-workbench.vs .volt-inline-comment-menu-item,
+.monaco-workbench.hc-light .volt-inline-comment-menu-item {
+	color: #1a1a1a;
+}
+
+.volt-inline-comment-menu-item:hover {
+	background: rgba(255, 255, 255, 0.1);
+}
+
+.monaco-workbench.vs .volt-inline-comment-menu-item:hover,
+.monaco-workbench.hc-light .volt-inline-comment-menu-item:hover {
+	background: rgba(0, 0, 0, 0.06);
+}
+
+.volt-inline-comment-menu-item.active {
+	background: transparent;
+}
+
+.volt-inline-comment-menu-trailing {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	flex-shrink: 0;
+	color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+}
+
+.volt-inline-comment-menu-trailing .codicon {
+	font-size: 12px;
+	color: var(--vscode-foreground);
+}
+
+.volt-inline-comment-menu-key {
+	color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+	font-size: 11px;
+}
+
+.monaco-editor .volt-inline-comment-insert {
+	background: var(--vscode-diffEditor-insertedLineBackground, color-mix(in srgb, #3fb950 18%, transparent));
+}
+
+.monaco-editor .volt-inline-comment-insert-margin {
+	background: var(--vscode-gitDecoration-addedResourceForeground, #3fb950);
+	width: 3px !important;
+	margin-left: 3px;
+}
+
+.monaco-editor .volt-inline-comment-selection {
+	background: color-mix(in srgb, var(--vscode-editor-selectionBackground, #264f78) 35%, transparent);
+}
+
+.volt-inline-comment-deleted {
+	box-sizing: border-box;
+	padding: 0 0 0 0;
+	overflow: hidden;
+	background: var(--vscode-diffEditor-removedLineBackground, color-mix(in srgb, #f85149 16%, transparent));
+	opacity: 0.62;
+	pointer-events: none;
+}
+
+.volt-inline-comment-deleted-line {
+	white-space: pre;
+	padding: 0 12px 0 16px;
+	box-sizing: border-box;
+	border-left: 3px solid var(--vscode-gitDecoration-deletedResourceForeground, #f85149);
+}
+
+.monaco-editor .volt-inline-comment-review {
+	position: absolute;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	z-index: 11;
+	pointer-events: auto;
+}
+
+.monaco-editor .volt-inline-comment-review-btn {
+	height: 24px;
+	padding: 0 8px;
+	border: 1px solid rgba(255, 255, 255, 0.1);
+	border-radius: 6px;
+	background: rgba(28, 28, 28, 0.88);
+	color: #f5f5f5;
+	font-size: 11px;
+	line-height: 22px;
+	cursor: pointer;
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+}
+
+.monaco-editor .volt-inline-comment-review-btn.keep {
+	background: #f3f3f3;
+	color: #1a1a1a;
+	border-color: transparent;
+}
+
+.monaco-workbench.vs .monaco-editor .volt-inline-comment-review-btn,
+.monaco-workbench.hc-light .monaco-editor .volt-inline-comment-review-btn {
+	background: rgba(236, 236, 236, 0.92);
+	color: #1a1a1a;
+	border-color: rgba(0, 0, 0, 0.1);
+}
+
+.monaco-workbench.vs .monaco-editor .volt-inline-comment-review-btn.keep,
+.monaco-workbench.hc-light .monaco-editor .volt-inline-comment-review-btn.keep {
+	background: #1a1a1a;
+	color: #f5f5f5;
+}
+
+.volt-mention-code-preview {
+	padding: 0;
+	border: 1px solid rgba(255, 255, 255, 0.1);
+	border-radius: 14px;
+	overflow: hidden;
+	background: #141414;
+	box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+}
+
+.monaco-workbench.vs .volt-mention-code-preview,
+.monaco-workbench.hc-light .volt-mention-code-preview {
+	background: #f6f6f6;
+	border-color: rgba(0, 0, 0, 0.1);
+	box-shadow: 0 14px 32px rgba(0, 0, 0, 0.12);
+}
+
+.volt-mention-code-preview-file {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	height: 32px;
+	padding: 0 12px;
+	box-sizing: border-box;
+	border: 0;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+	background: transparent;
+	color: var(--vscode-foreground);
+	font: inherit;
+	font-size: 13px;
+	line-height: 18px;
+	text-align: left;
+	cursor: pointer;
+}
+
+.volt-mention-code-preview-file:hover {
+	background: rgba(255, 255, 255, 0.04);
+}
+
+.monaco-workbench.vs .volt-mention-code-preview-file,
+.monaco-workbench.hc-light .volt-mention-code-preview-file {
+	border-bottom-color: rgba(0, 0, 0, 0.08);
+}
+
+.monaco-workbench.vs .volt-mention-code-preview-file:hover,
+.monaco-workbench.hc-light .volt-mention-code-preview-file:hover {
+	background: rgba(0, 0, 0, 0.04);
+}
+
+.volt-mention-code-preview-file-icon {
+	position: relative;
+	flex: 0 0 16px;
+	width: 16px;
+	height: 16px;
+	overflow: hidden;
+}
+
+.volt-mention-code-preview-file.show-file-icons .volt-mention-code-preview-file-icon::before {
+	position: absolute;
+	inset: 0;
+	display: block;
+	width: 16px;
+	height: 16px;
+	margin: 0;
+	padding: 0;
+	background-size: 16px 16px;
+	background-repeat: no-repeat;
+	background-position: center;
+	font-size: 16px;
+	line-height: 16px;
+	text-align: center;
+}
+
+.volt-mention-code-preview-file-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-mention-code-preview-file-lines {
+	flex: none;
+	font-size: 12px;
+	color: color-mix(in srgb, var(--vscode-foreground) 50%, transparent);
+}
+
+/* The note left on the lines, under the header. */
+.volt-mention-code-preview-comment {
+	padding: 8px 12px;
+	border-bottom: 1px solid color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	font-size: 12px;
+	line-height: 16px;
+	color: color-mix(in srgb, var(--vscode-foreground) 72%, transparent);
+	overflow-wrap: anywhere;
+}
+
+.volt-mention-code-preview-editor {
+	width: 520px;
+	max-width: 72vw;
+}

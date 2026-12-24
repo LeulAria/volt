@@ -4445,7 +4445,8 @@ class InlineEditorSuggest extends BaseEditorOption<EditorOption.inlineSuggest, I
 				renderSideBySide: 'auto',
 				allowCodeShifting: 'always',
 			},
-			triggerCommandOnProviderChange: true,
+			// Volt: a provider's change event refetches that provider (ghost text that lands after a pause).
+			triggerCommandOnProviderChange: false,
 			experimental: {
 				suppressInlineSuggestions: '',
 				showOnSuggestConflict: 'never',
@@ -5625,9 +5626,9 @@ class EditorPasteAs extends BaseEditorOption<EditorOption.pasteAs, IPasteAsOptio
 
 //#endregion
 
-const DEFAULT_WINDOWS_FONT_FAMILY = 'Consolas, \'Courier New\', monospace';
-const DEFAULT_MAC_FONT_FAMILY = 'Menlo, Monaco, \'Courier New\', monospace';
-const DEFAULT_LINUX_FONT_FAMILY = '\'Droid Sans Mono\', \'monospace\', monospace';
+const DEFAULT_WINDOWS_FONT_FAMILY = '\'Geist Mono\', Consolas, \'Courier New\', monospace';
+const DEFAULT_MAC_FONT_FAMILY = '\'Geist Mono\', Menlo, Monaco, \'Courier New\', monospace';
+const DEFAULT_LINUX_FONT_FAMILY = '\'Geist Mono\', \'Droid Sans Mono\', \'monospace\', monospace';
 
 /**
  * @internal

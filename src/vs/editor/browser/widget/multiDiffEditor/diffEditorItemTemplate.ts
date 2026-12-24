@@ -13,7 +13,7 @@ import { MenuId } from '../../../../platform/actions/common/actions.js';
 import { IContextKeyService, type IScopedContextKeyService } from '../../../../platform/contextkey/common/contextkey.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
 import { ServiceCollection } from '../../../../platform/instantiation/common/serviceCollection.js';
-import { IDiffEditorOptions } from '../../../common/config/editorOptions.js';
+import { EditorOption, IDiffEditorOptions } from '../../../common/config/editorOptions.js';
 import { OffsetRange } from '../../../common/core/ranges/offsetRange.js';
 import { observableCodeEditor } from '../../observableCodeEditor.js';
 import { DiffEditorWidget } from '../diffEditor/diffEditorWidget.js';
@@ -101,6 +101,7 @@ export class DiffEditorItemTemplate extends Disposable implements IPooledObject<
 						h('div.status.deleted@status', ['R']),
 						h('div.title.original.show-file-icons@secondaryPath', [] as any),
 					]),
+					h('div.volt-header-extras@extras'),
 					h('div.actions@actions'),
 				]),
 			]),
@@ -150,9 +151,14 @@ export class DiffEditorItemTemplate extends Disposable implements IPooledObject<
 			this._originalWidth.set(width, undefined);
 		}));
 
+		// The trailing blank line depends on the diff, which can land after the last size change.
+		this._register(this.editor.onDidUpdateDiff(() => {
+			this._editorContentHeight.set(this.editor.getContentHeight() - this._trailingBlankLineHeight(), undefined);
+		}));
+
 		this._register(this.editor.onDidContentSizeChange(e => {
 			globalTransaction(tx => {
-				this._editorContentHeight.set(e.contentHeight, tx);
+				this._editorContentHeight.set(e.contentHeight - this._trailingBlankLineHeight(), tx);
 				this._modifiedContentWidth.set(this.editor.getModifiedEditor().getContentWidth(), tx);
 				this._originalContentWidth.set(this.editor.getOriginalEditor().getContentWidth(), tx);
 			});
@@ -200,13 +206,33 @@ export class DiffEditorItemTemplate extends Disposable implements IPooledObject<
 
 	private readonly _dataStore;
 
+	/**
+	 * A file that ends in a newline has an empty last line. Unchanged, it is only a blank row under the
+	 * last change, so the item stops above it (the editor is clipped to the item's height).
+	 */
+	private _trailingBlankLineHeight(): number {
+		const modified = this.editor.getModifiedEditor();
+		const model = modified.getModel();
+		const diff = this.editor.getDiffComputationResult();
+		if (!model || !diff) {
+			return 0;
+		}
+		const last = model.getLineCount();
+		if (last < 2 || model.getLineLength(last) !== 0 || diff.changes2.some(change => change.modified.endLineNumberExclusive > last)) {
+			return 0;
+		}
+		return modified.getOption(EditorOption.lineHeight);
+	}
+
 	private _data: TemplateData | undefined;
 
 	public setData(data: TemplateData | undefined): void {
 		this._data = data;
+		const hostOptions = this._workbenchUIElementFactory.diffEditorOptions;
 		function updateOptions(options: IDiffEditorOptions): IDiffEditorOptions {
 			return {
 				...options,
+				...hostOptions?.get(),
 				scrollBeyondLastLine: false,
 				hideUnchangedRegions: {
 					enabled: true,
@@ -229,6 +255,7 @@ export class DiffEditorItemTemplate extends Disposable implements IPooledObject<
 				this.editor.setDiffModel(null, tx);
 				this._dataStore.clear();
 			});
+			this._elements.extras.replaceChildren();
 			return;
 		}
 
@@ -255,6 +282,10 @@ export class DiffEditorItemTemplate extends Disposable implements IPooledObject<
 			this._elements.status.classList.toggle('deleted', isDeleted);
 			this._elements.status.classList.toggle('added', isAdded);
 			this._elements.status.innerText = flag;
+			// Volt: the entry carries its status too, so styles need no `.multiDiffEntry:has(.status…)`,
+			// which restyled the whole diff editor whenever it scrolled.
+			this._elements.root.classList.toggle('status-added', isAdded);
+			this._elements.root.classList.toggle('status-deleted', isDeleted);
 
 			this._resourceLabel2?.setUri(isRenamed ? data.viewModel.originalUri : undefined, { strikethrough: true });
 
@@ -268,11 +299,27 @@ export class DiffEditorItemTemplate extends Disposable implements IPooledObject<
 				this.editor.updateOptions(updateOptions(value.options ?? {}));
 			}));
 		}
+		if (hostOptions) {
+			let first = true;
+			this._dataStore.add(autorun(reader => {
+				hostOptions.read(reader);
+				if (!first) {
+					this.editor.updateOptions(updateOptions(value.options ?? {}));
+				}
+				first = false;
+			}));
+		}
 		data.viewModel.isAlive.recomputeInitiallyAndOnChange(this._dataStore, value => {
 			if (!value) {
 				this.setData(undefined);
 			}
 		});
+
+		// Volt: the host's part of the header, redrawn with each file this template shows.
+		this._elements.extras.replaceChildren();
+		if (value.renderHeaderExtras) {
+			this._dataStore.add(value.renderHeaderExtras(this._elements.extras));
+		}
 
 		if (data.viewModel.documentDiffItem.contextKeys) {
 			for (const [key, value] of Object.entries(data.viewModel.documentDiffItem.contextKeys)) {

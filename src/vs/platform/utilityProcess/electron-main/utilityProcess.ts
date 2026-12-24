@@ -18,6 +18,8 @@ import { removeDangerousEnvVariables } from '../../../base/common/processes.js';
 import { deepClone } from '../../../base/common/objects.js';
 import { isWindows } from '../../../base/common/platform.js';
 import { isUNCAccessRestrictionsDisabled, getUNCHostAllowlist } from '../../../base/node/unc.js';
+import { isInspectorFusedOff } from '../../../base/common/product.js';
+import product from '../../product/common/product.js';
 
 export interface IUtilityProcessConfiguration {
 
@@ -434,6 +436,12 @@ export class UtilityProcess extends Disposable {
 			return false;
 		}
 
+		// Release builds turn the inspector fuse off: SIGUSR1 would terminate the process instead.
+		if (isInspectorFusedOff(product)) {
+			this.log('not enabling inspect port: the Node inspector is fused off in this build', Severity.Info);
+			return false;
+		}
+
 		this.log('enabling inspect port', Severity.Info);
 
 		interface ProcessExt {
@@ -503,7 +511,7 @@ export class WindowUtilityProcess extends UtilityProcess {
 
 	override start(configuration: IWindowUtilityProcessConfiguration): boolean {
 		const responseWindow = this.windowsMainService.getWindowById(configuration.responseWindowId);
-		if (!responseWindow?.win || responseWindow.win.isDestroyed() || responseWindow.win.webContents.isDestroyed()) {
+		if (!responseWindow?.win || responseWindow.win.isDestroyed() || responseWindow.webContents.isDestroyed()) {
 			this.log('Refusing to start utility process because requesting window cannot be found or is destroyed...', Severity.Error);
 
 			return true;
@@ -520,7 +528,7 @@ export class WindowUtilityProcess extends UtilityProcess {
 
 		// Establish & exchange message ports
 		const windowPort = this.connect(configuration.payload);
-		responseWindow.win.webContents.postMessage(configuration.responseChannel, configuration.responseNonce, [windowPort]);
+		responseWindow.webContents.postMessage(configuration.responseChannel, configuration.responseNonce, [windowPort]);
 
 		return true;
 	}

@@ -75,20 +75,53 @@ export namespace Schemas {
 
 	export const vscodeTerminal = 'vscode-terminal';
 
-	/** Scheme used for code blocks in chat. */
-	export const vscodeChatCodeBlock = 'vscode-chat-code-block';
+	/** Scheme used for VOLT New Agent editor tabs. */
+	export const voltAgent = 'volt-agent';
 
-	/** Scheme used for LHS of code compare (aka diff) blocks in chat. */
-	export const vscodeChatCodeCompareBlock = 'vscode-chat-code-compare-block';
+	/** Scheme used for VOLT built-in browser tabs. */
+	export const voltBrowser = 'volt-browser';
 
-	/** Scheme used for the chat input editor. */
-	export const vscodeChatEditor = 'vscode-chat-editor';
+	/** Scheme used for the Volt Settings editor tab. */
+	export const voltSettings = 'volt-settings';
 
-	/** Scheme used for the chat input part */
-	export const vscodeChatInput = 'chatSessionInput';
+	/** Scheme used for the agent Customize (rules, skills, MCP) editor tab. */
+	export const voltCustomize = 'volt-customize';
 
-	/** Scheme for chat session content */
-	export const vscodeChatSession = 'vscode-chat-session';
+	/** Scheme used for the Agent Resources editor tab (instructions, skills, MCP, harness, by scope). */
+	export const voltAgentResources = 'volt-agent-resources';
+
+	/** Scheme used for the agent Usage (cost, tokens, limits) editor tab. */
+	export const voltUsage = 'volt-usage';
+
+	/** Scheme used for the agent Automations editor tab. */
+	export const voltAutomations = 'volt-automations';
+
+	/** Scheme used for the full-page Pull Requests dashboard. */
+	export const voltPullRequests = 'volt-pull-requests';
+
+	/** Scheme used for the full-page Fleet view (what waits on the user, what every chat is doing). */
+	export const voltFleet = 'volt-fleet';
+
+	/** Scheme used for a repository's Git Graph editor tab. */
+	export const voltGitGraph = 'volt-git-graph';
+
+	/** Scheme used for the Scratch whiteboard editor tab. */
+	export const voltScratchBoard = 'volt-scratchboard';
+
+	/** Scheme used for the Notes editor tab. */
+	export const voltNotes = 'volt-notes';
+
+	/** Scheme used for a multi-model run group's compare editor tab. */
+	export const voltRunGroup = 'volt-run-group';
+
+	/** Scheme used for a per-agent-window multi-file changes review tab. */
+	export const voltAgentChanges = 'volt-agent-changes';
+
+	/** Scheme used for in-memory snapshots of files an agent edited. */
+	export const voltAgentSnapshot = 'volt-agent-snapshot';
+
+	/** Scheme used for the kept text of a file with pending agent edits (the left side of Keep/Undo). */
+	export const voltAgentBaseline = 'volt-agent-baseline';
 
 	/**
 	 * Scheme used internally for webviews that aren't linked to a resource (i.e. not custom editors)
@@ -145,12 +178,6 @@ export namespace Schemas {
 	 * Scheme used for the accessible view
 	 */
 	export const accessibleView = 'accessible-view';
-
-	/**
-	 * Used for snapshots of chat edits
-	 */
-	export const chatEditingSnapshotScheme = 'chat-editing-snapshot-text-model';
-	export const chatEditingModel = 'chat-editing-text-model';
 }
 
 export function matchesScheme(target: URI | string, scheme: string): boolean {
@@ -175,6 +202,7 @@ class RemoteAuthoritiesImpl {
 	private _preferredWebSchema: 'http' | 'https' = 'http';
 	private _delegate: ((uri: URI) => URI) | null = null;
 	private _serverRootPath: string = '/';
+	private _fileAuthority: string | undefined;
 
 	setPreferredWebSchema(schema: 'http' | 'https') {
 		this._preferredWebSchema = schema;
@@ -182,6 +210,18 @@ class RemoteAuthoritiesImpl {
 
 	setDelegate(delegate: (uri: URI) => URI): void {
 		this._delegate = delegate;
+	}
+
+	/**
+	 * Volt's workbench in a browser: `file:` is the disk of the server at `authority`, so the
+	 * browser loads `file:` resources (images, fonts) from there.
+	 */
+	setFileAuthority(authority: string): void {
+		this._fileAuthority = authority;
+	}
+
+	getFileAuthority(): string | undefined {
+		return this._fileAuthority;
 	}
 
 	setServerRootPath(product: { quality?: string; commit?: string }, serverBasePath: string | undefined): void {
@@ -287,6 +327,12 @@ class FileAccessImpl {
 		// Handle remote URIs via `RemoteAuthorities`
 		if (uri.scheme === Schemas.vscodeRemote) {
 			return RemoteAuthorities.rewrite(uri);
+		}
+
+		// Volt's workbench in a browser: `file:` resources are the server's
+		const fileAuthority = RemoteAuthorities.getFileAuthority();
+		if (uri.scheme === Schemas.file && fileAuthority && !platform.isNative) {
+			return RemoteAuthorities.rewrite(uri.with({ scheme: Schemas.vscodeRemote, authority: fileAuthority }));
 		}
 
 		// Convert to `vscode-file` resource..

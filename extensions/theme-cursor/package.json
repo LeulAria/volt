@@ -1,0 +1,48 @@
+{
+	"name": "theme-cursor",
+	"displayName": "Volt Themes",
+	"description": "Default Volt color themes",
+	"version": "0.0.2",
+	"publisher": "volt",
+	"license": "MIT",
+	"engines": {
+		"vscode": "*"
+	},
+	"categories": [
+		"Themes"
+	],
+	"contributes": {
+		"themes": [
+			{
+				"id": "Volt Dark",
+				"label": "Volt Dark",
+				"uiTheme": "vs-dark",
+				"path": "./themes/cursor-dark-color-theme.json"
+			},
+			{
+				"id": "Volt Dark Midnight",
+				"label": "Volt Dark Midnight",
+				"uiTheme": "vs-dark",
+				"path": "./themes/cursor-dark-midnight-color-theme.json"
+			},
+			{
+				"id": "Volt Dark High Contrast",
+				"label": "Volt Dark High Contrast",
+				"uiTheme": "hc-black",
+				"path": "./themes/cursor-dark-hc-color-theme.json"
+			},
+			{
+				"id": "Volt Light",
+				"label": "Volt Light",
+				"uiTheme": "vs",
+				"path": "./themes/cursor-light-color-theme.json"
+			},
+			{
+				"id": "Volt Light Colorblind (Beta)",
+				"label": "Volt Light Colorblind (Beta)",
+				"uiTheme": "vs",
+				"path": "./themes/cursor-light-colorblind-color-theme.json"
+			}
+		]
+	}
+}

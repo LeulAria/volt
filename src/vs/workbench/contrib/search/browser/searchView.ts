@@ -14,6 +14,7 @@ import * as errors from '../../../../base/common/errors.js';
 import { Event } from '../../../../base/common/event.js';
 import { KeyCode, KeyMod } from '../../../../base/common/keyCodes.js';
 import { Disposable, DisposableStore, IDisposable } from '../../../../base/common/lifecycle.js';
+import { isEqualOrParent } from '../../../../base/common/resources.js';
 import * as strings from '../../../../base/common/strings.js';
 import { URI } from '../../../../base/common/uri.js';
 import * as network from '../../../../base/common/network.js';
@@ -70,8 +71,8 @@ import { createEditorFromSearchResult } from '../../searchEditor/browser/searchE
 import { ACTIVE_GROUP, IEditorService, SIDE_GROUP } from '../../../services/editor/common/editorService.js';
 import { IPreferencesService, ISettingsEditorOptions } from '../../../services/preferences/common/preferences.js';
 import { ITextQueryBuilderOptions, QueryBuilder } from '../../../services/search/common/queryBuilder.js';
-import { SemanticSearchBehavior, IPatternInfo, ISearchComplete, ISearchConfiguration, ISearchConfigurationProperties, ITextQuery, SearchCompletionExitCode, SearchSortOrder, TextSearchCompleteMessageType, ViewMode, isAIKeyword } from '../../../services/search/common/search.js';
-import { AISearchKeyword, TextSearchCompleteMessage } from '../../../services/search/common/searchExtTypes.js';
+import { IPatternInfo, ISearchComplete, ISearchConfiguration, ISearchConfigurationProperties, ITextQuery, SearchCompletionExitCode, SearchSortOrder, TextSearchCompleteMessageType, ViewMode } from '../../../services/search/common/search.js';
+import { TextSearchCompleteMessage } from '../../../services/search/common/searchExtTypes.js';
 import { ITextFileService } from '../../../services/textfile/common/textfiles.js';
 import { INotebookService } from '../../notebook/common/notebookService.js';
 import { ILogService } from '../../../../platform/log/common/log.js';
@@ -82,9 +83,6 @@ import { ISearchViewModelWorkbenchService } from './searchTreeModel/searchViewMo
 import { ISearchTreeMatch, isSearchTreeMatch, RenderableMatch, SearchModelLocation, IChangeEvent, FileMatchOrMatch, ISearchTreeFileMatch, ISearchTreeFolderMatch, ISearchModel, ISearchResult, isSearchTreeFileMatch, isSearchTreeFolderMatch, isSearchTreeFolderMatchNoRoot, isSearchTreeFolderMatchWithResource, isSearchTreeFolderMatchWorkspaceRoot, isSearchResult, isTextSearchHeading, ITextSearchHeading, isSearchHeader } from './searchTreeModel/searchTreeCommon.js';
 import { INotebookFileInstanceMatch, isIMatchInNotebook } from './notebookSearch/notebookSearchModelBase.js';
 import { searchMatchComparer } from './searchCompare.js';
-import { AIFolderMatchWorkspaceRootImpl } from './AISearch/aiSearchModel.js';
-import { ITelemetryService } from '../../../../platform/telemetry/common/telemetry.js';
-import { forcedExpandRecursively } from './searchActionsTopBar.js';
 
 const $ = dom.$;
 
@@ -167,15 +165,11 @@ export class SearchView extends ViewPane {
 	private _refreshResultsScheduler: RunOnceScheduler;
 
 	private _onSearchResultChangedDisposable: IDisposable | undefined;
-	private _onAIResultChangedDisposable: IDisposable | undefined;
 
 	private searchDataSource: SearchViewDataSource | undefined;
 
 	private refreshTreeController: RefreshTreeController;
 
-	private _cachedResults: ISearchComplete | undefined;
-	private _cachedKeywords: string[] = [];
-	public _pendingSemanticSearchPromise: Promise<ISearchComplete> | undefined;
 	constructor(
 		options: IViewPaneOptions,
 		@IFileService private readonly fileService: IFileService,
@@ -206,7 +200,6 @@ export class SearchView extends ViewPane {
 		@INotebookService private readonly notebookService: INotebookService,
 		@ILogService private readonly logService: ILogService,
 		@IAccessibilitySignalService private readonly accessibilitySignalService: IAccessibilitySignalService,
-		@ITelemetryService private readonly telemetryService: ITelemetryService,
 	) {
 
 		super(options, keybindingService, contextMenuService, configurationService, contextKeyService, viewDescriptorService, instantiationService, openerService, themeService, hoverService);
@@ -232,13 +225,6 @@ export class SearchView extends ViewPane {
 		this.hasSomeCollapsibleResultKey = Constants.SearchContext.ViewHasSomeCollapsibleKey.bindTo(this.contextKeyService);
 		this.treeViewKey = Constants.SearchContext.InTreeViewKey.bindTo(this.contextKeyService);
 		this.refreshTreeController = this._register(this.instantiationService.createInstance(RefreshTreeController, this, () => this.searchConfig));
-
-		this._register(this.contextKeyService.onDidChangeContext(e => {
-			const keys = Constants.SearchContext.hasAIResultProvider.keys();
-			if (e.affectsSome(new Set(keys))) {
-				this.refreshHasAISetting();
-			}
-		}));
 
 		// scoped
 		this.contextKeyService = this._register(this.contextKeyService.createScoped(this.container));
@@ -270,6 +256,7 @@ export class SearchView extends ViewPane {
 		this._register(this.fileService.onDidFilesChange(e => this.onFilesChanged(e)));
 		this._register(this.textFileService.untitled.onWillDispose(model => this.onUntitledDidDispose(model.resource)));
 		this._register(this.contextService.onDidChangeWorkbenchState(() => this.onDidChangeWorkbenchState()));
+		this._register(this.searchViewModelWorkbenchService.onDidChangeScopedFolder(() => this.onDidChangeScopedFolder()));
 		this._register(this.searchHistoryService.onDidClearHistory(() => this.clearHistory()));
 		this._register(this.configurationService.onDidChangeConfiguration(e => this.onConfigurationUpdated(e)));
 
@@ -307,10 +294,6 @@ export class SearchView extends ViewPane {
 		}));
 
 		this.changedWhileHidden = this.hasSearchResults();
-	}
-
-	public get cachedResults() {
-		return this._cachedResults;
 	}
 
 	async queueRefreshTree(): Promise<void> {
@@ -353,23 +336,22 @@ export class SearchView extends ViewPane {
 		return this.viewModel;
 	}
 
-	private async refreshHasAISetting(): Promise<void> {
-		const shouldShowAI = this.shouldShowAIResults();
-		if (!this.tree || !this.tree.hasNode(this.searchResult)) {
-			return;
-		}
-		if (shouldShowAI && !this.tree.hasNode(this.searchResult.aiTextSearchResult)) {
-			if (this.model.searchResult.getCachedSearchComplete(false)) {
-				return this.refreshAndUpdateCount();
-			}
-		} else if (!shouldShowAI && this.tree.hasNode(this.searchResult.aiTextSearchResult)) {
-			return this.refreshAndUpdateCount();
+	private onDidChangeWorkbenchState(): void {
+		if (this.hasSearchFolder() && this.searchWithoutFolderMessageElement) {
+			dom.hide(this.searchWithoutFolderMessageElement);
 		}
 	}
 
-	private onDidChangeWorkbenchState(): void {
-		if (this.contextService.getWorkbenchState() !== WorkbenchState.EMPTY && this.searchWithoutFolderMessageElement) {
-			dom.hide(this.searchWithoutFolderMessageElement);
+	/** A workspace folder or a scoped folder (a chat's project) to search. */
+	private hasSearchFolder(): boolean {
+		return !!this.searchViewModelWorkbenchService.scopedFolder || this.contextService.getWorkbenchState() !== WorkbenchState.EMPTY;
+	}
+
+	/** The view now searches another folder: the results on screen were for the last one. */
+	private onDidChangeScopedFolder(): void {
+		this.onDidChangeWorkbenchState();
+		if (this.searchWidget?.searchInput?.getValue()) {
+			this.triggerQueryChange({ preserveFocus: true });
 		}
 	}
 
@@ -527,7 +509,7 @@ export class SearchView extends ViewPane {
 		this._register(this.inputPatternExcludes.onSubmit(onFilePatternSubmit));
 
 		this.messagesElement = dom.append(this.container, $('.messages.text-search-provider-messages'));
-		if (this.contextService.getWorkbenchState() === WorkbenchState.EMPTY) {
+		if (!this.hasSearchFolder()) {
 			this.showSearchWithoutFolderMessage();
 		}
 
@@ -538,17 +520,6 @@ export class SearchView extends ViewPane {
 		}
 
 		this._onSearchResultChangedDisposable = this._register(this.viewModel.onSearchResultChanged(async (event) => await this.onSearchResultsChanged(event)));
-
-		// Subscribe to AI search result changes and update the tree when new AI results are reported
-		this._onAIResultChangedDisposable?.dispose();
-		this._onAIResultChangedDisposable = this._register(
-			this.viewModel.searchResult.aiTextSearchResult.onChange((e) => {
-				// Only refresh the AI node, not the whole tree
-				if (this.tree && this.tree.hasNode(this.searchResult.aiTextSearchResult) && !e.removed) {
-					this.tree.updateChildren(this.searchResult.aiTextSearchResult);
-				}
-			})
-		);
 
 		this._register(this.onDidChangeBodyVisibility(visible => this.onVisibilityChanged(visible)));
 
@@ -635,23 +606,13 @@ export class SearchView extends ViewPane {
 			this.searchWidget.toggleReplace(true);
 		}
 
-		this._register(this.searchWidget.onSearchSubmit(options => {
-			const shouldRenderAIResults = this.configurationService.getValue<ISearchConfigurationProperties>('search').searchView.semanticSearchBehavior;
-			if (shouldRenderAIResults === SemanticSearchBehavior.Auto) {
-				this.logService.info(`SearchView: Automatically rendering AI results`);
-			}
-			this.triggerQueryChange({
-				...options,
-				shouldKeepAIResults: false,
-				shouldUpdateAISearch: shouldRenderAIResults === SemanticSearchBehavior.Auto,
-			});
-		}));
+		this._register(this.searchWidget.onSearchSubmit(options => this.triggerQueryChange(options)));
 		this._register(this.searchWidget.onSearchCancel(({ focus }) => this.cancelSearch(focus)));
 		this._register(this.searchWidget.searchInput.onDidOptionChange(() => {
-			this.triggerQueryChange({ shouldKeepAIResults: true });
+			this.triggerQueryChange();
 		}));
 
-		this._register(this.searchWidget.getNotebookFilters().onDidChange(() => this.triggerQueryChange({ shouldKeepAIResults: true })));
+		this._register(this.searchWidget.getNotebookFilters().onDidChange(() => this.triggerQueryChange()));
 
 		const updateHasPatternKey = () => this.hasSearchPatternKey.set(this.searchWidget.searchInput ? (this.searchWidget.searchInput.getValue().length > 0) : false);
 		updateHasPatternKey();
@@ -689,10 +650,6 @@ export class SearchView extends ViewPane {
 		this.trackInputBox(this.searchWidget.replaceInputFocusTracker);
 	}
 
-	public shouldShowAIResults(): boolean {
-		const hasProvider = Constants.SearchContext.hasAIResultProvider.getValue(this.contextKeyService);
-		return !!hasProvider;
-	}
 	private async onConfigurationUpdated(event?: IConfigurationChangeEvent): Promise<void> {
 		if (event && (event.affectsConfiguration('search.decorations.colors') || event.affectsConfiguration('search.decorations.badges'))) {
 			return this.refreshTreeController.queue();
@@ -935,8 +892,8 @@ export class SearchView extends ViewPane {
 				paddingBottom: SearchDelegate.ITEM_HEIGHT,
 				collapseByDefault: (e: RenderableMatch) => {
 					if (isTextSearchHeading(e)) {
-						// always collapse the ai text search result, but always expand the text result
-						return e.isAIContributed;
+						// always expand the text result
+						return false;
 					}
 
 					// always expand compressed nodes
@@ -1044,10 +1001,8 @@ export class SearchView extends ViewPane {
 		const viewer = this.getControl();
 		const navigator = viewer.navigate();
 		let node = navigator.first();
-		const shouldShowAI = this.shouldShowAIResults();
 		do {
-			if (node && !viewer.isCollapsed(node) && (!shouldShowAI || !(isTextSearchHeading(node)))) {
-				// ignore the ai text search result id
+			if (node && !viewer.isCollapsed(node)) {
 				return true;
 			}
 		} while (node = navigator.next());
@@ -1338,7 +1293,7 @@ export class SearchView extends ViewPane {
 	clearSearchResults(clearInput = true): void {
 		this.viewModel.searchResult.clear();
 		this.showEmptyStage(true);
-		if (this.contextService.getWorkbenchState() === WorkbenchState.EMPTY) {
+		if (!this.hasSearchFolder()) {
 			this.showSearchWithoutFolderMessage();
 		}
 		if (clearInput) {
@@ -1348,7 +1303,6 @@ export class SearchView extends ViewPane {
 			this.searchWidget.clear();
 		}
 		this.viewModel.cancelSearch();
-		this.viewModel.cancelAISearch();
 		this.tree.ariaLabel = nls.localize('emptySearch', "Empty Search");
 
 		this.accessibilitySignalService.playSignal(AccessibilitySignal.clear);
@@ -1361,7 +1315,7 @@ export class SearchView extends ViewPane {
 	}
 
 	cancelSearch(focus: boolean = true): boolean {
-		if (this.viewModel.cancelSearch() && this.viewModel.cancelAISearch()) {
+		if (this.viewModel.cancelSearch()) {
 			if (focus) { this.searchWidget.focus(); }
 			return true;
 		}
@@ -1401,22 +1355,22 @@ export class SearchView extends ViewPane {
 
 	toggleCaseSensitive(): void {
 		this.searchWidget.searchInput?.setCaseSensitive(!this.searchWidget.searchInput.getCaseSensitive());
-		this.triggerQueryChange({ shouldKeepAIResults: true });
+		this.triggerQueryChange();
 	}
 
 	toggleWholeWords(): void {
 		this.searchWidget.searchInput?.setWholeWords(!this.searchWidget.searchInput.getWholeWords());
-		this.triggerQueryChange({ shouldKeepAIResults: true });
+		this.triggerQueryChange();
 	}
 
 	toggleRegex(): void {
 		this.searchWidget.searchInput?.setRegex(!this.searchWidget.searchInput.getRegex());
-		this.triggerQueryChange({ shouldKeepAIResults: true });
+		this.triggerQueryChange();
 	}
 
 	togglePreserveCase(): void {
 		this.searchWidget.replaceInput?.setPreserveCase(!this.searchWidget.replaceInput.getPreserveCase());
-		this.triggerQueryChange({ shouldKeepAIResults: true });
+		this.triggerQueryChange();
 	}
 
 	setSearchParameters(args: IFindInFilesArgs = {}): void {
@@ -1514,7 +1468,7 @@ export class SearchView extends ViewPane {
 		this.searchWidget.focus(false);
 	}
 
-	triggerQueryChange(_options?: { preserveFocus?: boolean; triggeredOnType?: boolean; delay?: number; shouldKeepAIResults?: boolean; shouldUpdateAISearch?: boolean }): void {
+	triggerQueryChange(_options?: { preserveFocus?: boolean; triggeredOnType?: boolean; delay?: number }): void {
 		const options = { preserveFocus: true, triggeredOnType: false, delay: 0, ..._options };
 
 		if (options.triggeredOnType && !this.searchConfig.searchOnType) { return; }
@@ -1523,7 +1477,7 @@ export class SearchView extends ViewPane {
 
 			const delay = options.triggeredOnType ? options.delay : 0;
 			this.triggerQueryDelayer.trigger(() => {
-				this._onQueryChanged(options.preserveFocus, options.triggeredOnType, options.shouldKeepAIResults, options.shouldUpdateAISearch);
+				this._onQueryChanged(options.preserveFocus, options.triggeredOnType);
 			}, delay);
 		}
 	}
@@ -1536,7 +1490,7 @@ export class SearchView extends ViewPane {
 		return this.inputPatternIncludes.getValue().trim();
 	}
 
-	private _onQueryChanged(preserveFocus: boolean, triggeredOnType = false, shouldKeepAIResults = false, shouldUpdateAISearch = false): void {
+	private _onQueryChanged(preserveFocus: boolean, triggeredOnType = false): void {
 		if (!(this.searchWidget.searchInput?.inputBox.isInputValid())) {
 			return;
 		}
@@ -1558,7 +1512,6 @@ export class SearchView extends ViewPane {
 		if (contentPattern.length === 0) {
 			this.clearSearchResults(false);
 			this.clearMessage();
-			this.clearAIResults();
 			return;
 		}
 
@@ -1583,9 +1536,13 @@ export class SearchView extends ViewPane {
 		// https://github.com/microsoft/vscode/issues/58374
 		const charsPerLine = content.isRegExp ? 10000 : 1000;
 
+		// A chat's project need not be a workspace folder: the agent layout scopes the view to it in place.
+		// Then every open editor is outside the workspace; only the ones in that folder are searched too.
+		const scopedFolder = this.searchViewModelWorkbenchService.scopedFolder;
+		const outOfWorkspaceEditors = this.instantiationService.invokeFunction(getOutOfWorkspaceEditorResources);
 		const options: ITextQueryBuilderOptions = {
 			_reason: 'searchView',
-			extraFileResources: this.instantiationService.invokeFunction(getOutOfWorkspaceEditorResources),
+			extraFileResources: scopedFolder ? outOfWorkspaceEditors.filter(resource => isEqualOrParent(resource, scopedFolder)) : outOfWorkspaceEditors,
 			maxResults: this.searchConfig.maxResults ?? undefined,
 			disregardIgnoreFiles: !useExcludesAndIgnoreFiles || undefined,
 			disregardExcludeSettings: !useExcludesAndIgnoreFiles || undefined,
@@ -1599,7 +1556,7 @@ export class SearchView extends ViewPane {
 			isSmartCase: this.searchConfig.smartCase,
 			expandPatterns: true
 		};
-		const folderResources = this.contextService.getWorkspace().folders;
+		const folderResources = scopedFolder ? [scopedFolder] : this.contextService.getWorkspace().folders.map(folder => folder.uri);
 
 		const onQueryValidationError = (err: Error) => {
 			this.searchWidget.searchInput?.showMessage({ content: err.message, type: MessageType.ERROR });
@@ -1608,18 +1565,14 @@ export class SearchView extends ViewPane {
 
 		let query: ITextQuery;
 		try {
-			query = this.queryBuilder.text(content, folderResources.map(folder => folder.uri), options);
+			query = this.queryBuilder.text(content, folderResources, options);
 		} catch (err) {
 			onQueryValidationError(err);
 			return;
 		}
 
 		this.validateQuery(query).then(() => {
-			if (!shouldKeepAIResults && shouldUpdateAISearch && this.tree.hasNode(this.searchResult.aiTextSearchResult)) {
-				this.tree.collapse(this.searchResult.aiTextSearchResult);
-			}
-
-			this.onQueryTriggered(query, options, excludePatternText, includePatternText, triggeredOnType, shouldKeepAIResults, shouldUpdateAISearch);
+			this.onQueryTriggered(query, options, excludePatternText, includePatternText, triggeredOnType);
 
 			if (!preserveFocus) {
 				this.searchWidget.focus(false, undefined, true); // focus back to input field
@@ -1649,7 +1602,7 @@ export class SearchView extends ViewPane {
 		});
 	}
 
-	private onQueryTriggered(query: ITextQuery, options: ITextQueryBuilderOptions, excludePatternText: string, includePatternText: string, triggeredOnType: boolean, shouldKeepAIResults: boolean, shouldUpdateAISearch: boolean): void {
+	private onQueryTriggered(query: ITextQuery, options: ITextQueryBuilderOptions, excludePatternText: string, includePatternText: string, triggeredOnType: boolean): void {
 		this.addToSearchHistoryDelayer.trigger(() => {
 			this.searchWidget.searchInput?.onSearchSubmit();
 			this.inputPatternExcludes.onSearchSubmit();
@@ -1657,12 +1610,9 @@ export class SearchView extends ViewPane {
 		});
 
 		this.viewModel.cancelSearch(true);
-		if (!shouldKeepAIResults) {
-			this.clearAIResults();
-		}
 
 		this.currentSearchQ = this.currentSearchQ
-			.then(() => this.doSearch(query, excludePatternText, includePatternText, triggeredOnType, shouldKeepAIResults, shouldUpdateAISearch))
+			.then(() => this.doSearch(query, excludePatternText, includePatternText, triggeredOnType))
 			.then(() => undefined, () => undefined);
 	}
 
@@ -1703,7 +1653,6 @@ export class SearchView extends ViewPane {
 		includePatternText?: string,
 		completed?: ISearchComplete,
 		shouldDoFinalRefresh = true,
-		keywords?: AISearchKeyword[],
 	) {
 
 		this.state = SearchUIState.Idle;
@@ -1717,42 +1666,8 @@ export class SearchView extends ViewPane {
 		}
 
 		const allResults = !this.viewModel.searchResult.isEmpty();
-		const aiResults = this.searchResult.getCachedSearchComplete(true);
 		if (completed?.exit === SearchCompletionExitCode.NewSearchStarted) {
 			return;
-		}
-
-		// Special case for when we have an AI provider registered
-		Constants.SearchContext.AIResultsRequested.bindTo(this.contextKeyService).set(this.shouldShowAIResults() && !!aiResults);
-
-		// Expand AI results if the node is collapsed
-		if (completed && this.tree.hasNode(this.searchResult.aiTextSearchResult) && this.tree.isCollapsed(this.searchResult.aiTextSearchResult)) {
-			this.tree.expand(this.searchResult.aiTextSearchResult);
-			return;
-		}
-
-
-		if (this.shouldShowAIResults() && !allResults) {
-			const messageEl = this.clearMessage();
-			const noResultsMessage = nls.localize('noResultsFallback', "No results found. ");
-			dom.append(messageEl, noResultsMessage);
-
-
-			const searchWithAIButtonTooltip = appendKeyBindingLabel(
-				nls.localize('triggerAISearch.tooltip', "Search with AI."),
-				this.keybindingService.lookupKeybinding(Constants.SearchCommandIds.SearchWithAIActionId)
-			);
-			const searchWithAIButtonText = nls.localize('searchWithAIButtonTooltip', "Search with AI.");
-			const searchWithAIButton = this.messageDisposables.add(new SearchLinkButton(
-				searchWithAIButtonText,
-				() => {
-					this.commandService.executeCommand(Constants.SearchCommandIds.SearchWithAIActionId);
-				}, this.hoverService, searchWithAIButtonTooltip));
-			dom.append(messageEl, searchWithAIButton.element);
-
-			if (!aiResults) {
-				return;
-			}
 		}
 
 		if (!allResults) {
@@ -1810,7 +1725,7 @@ export class SearchView extends ViewPane {
 				dom.append(messageEl, learnMoreButton.element);
 			}
 
-			if (this.contextService.getWorkbenchState() === WorkbenchState.EMPTY) {
+			if (!this.hasSearchFolder()) {
 				this.showSearchWithoutFolderMessage();
 			}
 			this.reLayout();
@@ -1848,58 +1763,7 @@ export class SearchView extends ViewPane {
 		}
 	}
 
-	public clearAIResults() {
-		this.model.searchResult.aiTextSearchResult.hidden = true;
-		this.refreshTreeController.clearAllPending();
-		this._pendingSemanticSearchPromise = undefined;
-		this._cachedResults = undefined;
-		this._cachedKeywords = [];
-		this.model.cancelAISearch(true);
-		this.model.clearAiSearchResults();
-	}
-
-	public async requestAIResults() {
-		this.logService.info(`SearchView: Requesting semantic results from keybinding. Cached: ${!!this.cachedResults}`);
-		if ((!this.cachedResults || this.cachedResults.results.length === 0) && !this._pendingSemanticSearchPromise) {
-			this.clearAIResults();
-		}
-		this.model.searchResult.aiTextSearchResult.hidden = false;
-		await this.queueRefreshTree();
-		await forcedExpandRecursively(this.getControl(), this.model.searchResult.aiTextSearchResult);
-	}
-
-	public async addAIResults() {
-		const excludePatternText = this._getExcludePattern();
-		const includePatternText = this._getIncludePattern();
-
-		this.searchWidget.searchInput?.clearMessage();
-		this.showEmptyStage();
-		this._visibleMatches = 0;
-		this.tree.setSelection([]);
-		this.tree.setFocus([]);
-
-		this.viewModel.replaceString = this.searchWidget.getReplaceValue();
-		// Reuse pending aiSearch if available
-		let aiSearchPromise = this._pendingSemanticSearchPromise;
-		if (!aiSearchPromise) {
-			this.viewModel.searchResult.setAIQueryUsingTextQuery();
-			aiSearchPromise = this._pendingSemanticSearchPromise = this.viewModel.aiSearch(() => {
-				// Clear pending promise when first result comes in
-				if (this._pendingSemanticSearchPromise === aiSearchPromise) {
-					this._pendingSemanticSearchPromise = undefined;
-				}
-			});
-		}
-
-		aiSearchPromise.then((complete) => {
-			this.updateSearchResultCount(this.viewModel.searchResult.query?.userDisabledExcludesAndIgnoreFiles, this.viewModel.searchResult.query?.onlyOpenEditors, false);
-			return this.onSearchComplete(() => { }, excludePatternText, includePatternText, complete, false, complete.aiKeywords);
-		}, (e) => {
-			return this.onSearchError(e, () => { }, excludePatternText, includePatternText, undefined, false);
-		});
-	}
-
-	private doSearch(query: ITextQuery, excludePatternText: string, includePatternText: string, triggeredOnType: boolean, shouldKeepAIResults: boolean, shouldUpdateAISearch: boolean): Thenable<void> {
+	private doSearch(query: ITextQuery, excludePatternText: string, includePatternText: string, triggeredOnType: boolean): Thenable<void> {
 		let progressComplete: () => void;
 		this.progressService.withProgress({ location: this.getProgressLocation(), delay: triggeredOnType ? 300 : 0 }, _progress => {
 			return new Promise<void>(resolve => progressComplete = resolve);
@@ -1908,10 +1772,6 @@ export class SearchView extends ViewPane {
 		this.searchWidget.searchInput?.clearMessage();
 		this.state = SearchUIState.Searching;
 		this.showEmptyStage();
-		if (this.model.searchResult.aiTextSearchResult.hidden && shouldUpdateAISearch) {
-			this.logService.info(`SearchView: Semantic search visible. Keep semantic results: ${shouldKeepAIResults}. Update semantic search: ${shouldUpdateAISearch}`);
-			this.model.searchResult.aiTextSearchResult.hidden = false;
-		}
 
 		const slowTimer = setTimeout(() => {
 			this.state = SearchUIState.SlowSearch;
@@ -1929,21 +1789,8 @@ export class SearchView extends ViewPane {
 		this.viewModel.replaceString = this.searchWidget.getReplaceValue();
 		const result = this.viewModel.search(query);
 
-		if (!shouldKeepAIResults || shouldUpdateAISearch) {
-			this.viewModel.searchResult.setAIQueryUsingTextQuery(query);
-		}
-
-		if (this.configurationService.getValue<ISearchConfigurationProperties>('search').searchView.keywordSuggestions) {
-			this.getKeywordSuggestions();
-		}
-
 		return result.asyncResults.then((complete) => {
 			clearTimeout(slowTimer);
-			const config = this.configurationService.getValue<ISearchConfigurationProperties>('search').searchView.semanticSearchBehavior;
-			if (complete.results.length === 0 && config === SemanticSearchBehavior.RunOnEmpty) {
-				this.logService.info(`SearchView: Requesting semantic results on empty search.`);
-				this.model.searchResult.aiTextSearchResult.hidden = false;
-			}
 			return this.onSearchComplete(progressComplete, excludePatternText, includePatternText, complete);
 		}, (e) => {
 			clearTimeout(slowTimer);
@@ -1986,11 +1833,8 @@ export class SearchView extends ViewPane {
 	}
 
 	private updateSearchResultCount(disregardExcludesAndIgnores?: boolean, onlyOpenEditors?: boolean, clear: boolean = false): void {
-		if (this._cachedKeywords.length > 0) {
-			return;
-		}
-		const fileCount = this.viewModel.searchResult.fileCount(this.viewModel.searchResult.aiTextSearchResult.hidden);
-		const resultCount = this.viewModel.searchResult.count(this.viewModel.searchResult.aiTextSearchResult.hidden);
+		const fileCount = this.viewModel.searchResult.fileCount();
+		const resultCount = this.viewModel.searchResult.count();
 		this.hasSearchResultsKey.set(fileCount > 0);
 
 		const msgWasHidden = this.messagesElement.style.display === 'none';
@@ -2028,77 +1872,6 @@ export class SearchView extends ViewPane {
 		} else if (!msgWasHidden) {
 			dom.hide(this.messagesElement);
 		}
-	}
-
-	private handleKeywordClick(keyword: string, index: number) {
-		this.searchWidget.searchInput?.setValue(keyword);
-		this.triggerQueryChange({ preserveFocus: false, triggeredOnType: false, shouldKeepAIResults: false });
-		type KeywordClickClassification = {
-			owner: 'osortega';
-			comment: 'Fired when the user clicks on a keyword suggestion';
-			index: { classification: 'SystemMetaData'; purpose: 'PerformanceAndHealth'; isMeasurement: true; comment: 'The index of the keyword clicked' };
-			maxKeywords: { classification: 'SystemMetaData'; purpose: 'PerformanceAndHealth'; isMeasurement: true; comment: 'The total number of suggested keywords' };
-		};
-		type KeywordClickEvent = {
-			index: number;
-			maxKeywords: number;
-		};
-		this.telemetryService.publicLog2<KeywordClickEvent, KeywordClickClassification>('searchKeywordClick', {
-			index,
-			maxKeywords: this._cachedKeywords.length
-		});
-	}
-
-	private updateKeywordSuggestionUI(keyword: AISearchKeyword) {
-		const element = this.messagesElement.firstChild as HTMLDivElement;
-		if (this._cachedKeywords.length > 0) {
-			if (this._cachedKeywords.length >= 3) {
-				// If we already have 3 keywords, just return
-				return;
-			}
-			dom.append(element, ', ');
-			const index = this._cachedKeywords.length;
-			const button = this.messageDisposables.add(new SearchLinkButton(
-				keyword.keyword,
-				() => this.handleKeywordClick(keyword.keyword, index),
-				this.hoverService
-			));
-			dom.append(element, button.element);
-		} else {
-			const messageEl = this.clearMessage();
-			messageEl.classList.add('ai-keywords');
-
-			// Add unclickable message
-			const resultMsg = nls.localize('keywordSuggestion.message', "Search instead for: ");
-			dom.append(messageEl, resultMsg);
-
-			const button = this.messageDisposables.add(new SearchLinkButton(
-				keyword.keyword,
-				() => this.handleKeywordClick(keyword.keyword, 0),
-				this.hoverService
-			));
-			dom.append(messageEl, button.element);
-		}
-		this._cachedKeywords.push(keyword.keyword);
-	}
-
-	private async getKeywordSuggestions() {
-		// Reuse pending aiSearch if available
-		let aiSearchPromise = this._pendingSemanticSearchPromise;
-		if (!aiSearchPromise) {
-			this.viewModel.searchResult.setAIQueryUsingTextQuery();
-			aiSearchPromise = this._pendingSemanticSearchPromise = this.viewModel.aiSearch(result => {
-				if (result && isAIKeyword(result)) {
-					this.updateKeywordSuggestionUI(result);
-					return;
-				}
-				// Clear pending promise when first result comes in
-				if (this._pendingSemanticSearchPromise === aiSearchPromise) {
-					this._pendingSemanticSearchPromise = undefined;
-				}
-			});
-		}
-		this._cachedResults = await aiSearchPromise;
 	}
 
 	private addMessage(message: TextSearchCompleteMessage) {
@@ -2263,13 +2036,7 @@ export class SearchView extends ViewPane {
 		}
 
 		// remove search results from this resource as it got disposed
-		let matches = this.viewModel.searchResult.matches();
-		for (let i = 0, len = matches.length; i < len; i++) {
-			if (resource.toString() === matches[i].resource.toString()) {
-				this.viewModel.searchResult.remove(matches[i]);
-			}
-		}
-		matches = this.viewModel.searchResult.matches(true);
+		const matches = this.viewModel.searchResult.matches();
 		for (let i = 0, len = matches.length; i < len; i++) {
 			if (resource.toString() === matches[i].resource.toString()) {
 				this.viewModel.searchResult.remove(matches[i]);
@@ -2399,9 +2166,6 @@ export class SearchView extends ViewPane {
 		for (const fileMatch of this.searchResult.matches()) {
 			fileMatch.fileStat = undefined;
 		}
-		for (const fileMatch of this.searchResult.matches(true)) {
-			fileMatch.fileStat = undefined;
-		}
 	}
 
 	override dispose(): void {
@@ -2528,25 +2292,11 @@ class SearchViewDataSource implements IAsyncDataSource<ISearchResult, Renderable
 	}
 
 	private createSearchResultIterator(searchResult: ISearchResult): Iterable<RenderableMatch> {
-
-		const ret: ITextSearchHeading[] = [];
-
-		if (this.searchView.shouldShowAIResults() && searchResult.searchModel.hasPlainResults && !searchResult.aiTextSearchResult.hidden) {
-			// as long as there is a query present, we can load AI results
-			ret.push(searchResult.aiTextSearchResult);
+		if (searchResult.plainTextSearchResult.isEmpty()) {
+			return [];
 		}
-
-		if (!searchResult.plainTextSearchResult.isEmpty()) {
-			if (!this.searchView.shouldShowAIResults() || searchResult.aiTextSearchResult.hidden) {
-				// only one root, so just return the children
-				return this.createTextSearchResultIterator(searchResult.plainTextSearchResult);
-			}
-			ret.push(searchResult.plainTextSearchResult);
-
-		}
-
-		return ret;
-
+		// only one root, so just return the children
+		return this.createTextSearchResultIterator(searchResult.plainTextSearchResult);
 	}
 
 	private createTextSearchResultIterator(textSearchResult: ITextSearchHeading): Iterable<ISearchTreeFolderMatch | ISearchTreeFileMatch> {
@@ -2562,12 +2312,7 @@ class SearchViewDataSource implements IAsyncDataSource<ISearchResult, Renderable
 
 	private createFolderIterator(folderMatch: ISearchTreeFolderMatch): Iterable<ISearchTreeFolderMatch | ISearchTreeFileMatch> {
 		const matchArray = this.searchView.isTreeLayoutViewVisible ? folderMatch.matches() : folderMatch.allDownstreamFileMatches();
-		let matches = matchArray;
-		if (!(folderMatch instanceof AIFolderMatchWorkspaceRootImpl)) {
-			matches = matchArray.sort((a, b) => searchMatchComparer(a, b, this.searchConfig.sortOrder));
-		}
-
-		return matches;
+		return matchArray.sort((a, b) => searchMatchComparer(a, b, this.searchConfig.sortOrder));
 	}
 
 	private createFileIterator(fileMatch: ISearchTreeFileMatch): Iterable<ISearchTreeMatch> {
@@ -2580,10 +2325,6 @@ class SearchViewDataSource implements IAsyncDataSource<ISearchResult, Renderable
 			return false;
 		}
 
-		if (isTextSearchHeading(element) && element.isAIContributed) {
-			return true;
-		}
-
 		const hasChildren = element.hasChildren;
 		return hasChildren;
 	}
@@ -2592,18 +2333,6 @@ class SearchViewDataSource implements IAsyncDataSource<ISearchResult, Renderable
 		if (isSearchResult(element)) {
 			return this.createSearchResultIterator(element);
 		} else if (isTextSearchHeading(element)) {
-			if (element.isAIContributed && (!this.searchView.model.hasAIResults || !!this.searchView._pendingSemanticSearchPromise)) {
-				if (this.searchView.cachedResults) {
-					return this.createTextSearchResultIterator(element);
-				}
-				this.searchView.addAIResults();
-				return new Promise<Iterable<RenderableMatch>>(resolve => {
-					const disposable = element.onChange(() => {
-						disposable.dispose(); // Clean up listener after first result
-						resolve(this.createTextSearchResultIterator(element));
-					});
-				});
-			}
 			return this.createTextSearchResultIterator(element);
 		} else if (isSearchTreeFolderMatch(element)) {
 			return this.createFolderIterator(element);
@@ -2637,10 +2366,6 @@ class RefreshTreeController extends Disposable {
 	}
 
 	private queuedIChangeEvents: IChangeEvent[] = [];
-
-	public clearAllPending(): void {
-		this.searchView.getControl().cancelAllRefreshPromises(true);
-	}
 
 	public async queue(e?: IChangeEvent): Promise<void> {
 		if (e) {

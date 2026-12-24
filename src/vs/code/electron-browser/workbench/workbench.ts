@@ -5,6 +5,10 @@
 
 /* eslint-disable no-restricted-globals */
 
+import { canPaintVoltWindowSnapshot, IVoltWindowSnapshot, voltWindowSnapshotKey } from '../../../platform/voltWindowSnapshot/common/windowSnapshot.js';
+import { paintWindowSnapshot, removeWindowSnapshot } from '../../../platform/voltWindowSnapshot/browser/windowSnapshotPaint.js';
+import { EARLY_PAGE_FRAGMENT, EARLY_SNAPSHOT_CHANNEL } from '../../../platform/windows/common/earlyWindow.js';
+
 (async function () {
 
 	// Add a perf entry right from the top
@@ -20,7 +24,98 @@
 	const preloadGlobals: IMainWindowSandboxGlobals = (window as any).vscode; // defined by preload.ts
 	const safeProcess = preloadGlobals.process;
 
+	//#region Volt: keys typed before the first screen
+
+	// What was typed since this document started, before it had a text box (the preload script keeps the characters):
+	// the composer's stand-in text area of the window's last screen takes them, so nothing typed while the window
+	// appears is lost and its first frame shows it.
+	const takeEarlyKeys = (): string => preloadGlobals.context.takeEarlyKeys?.() ?? '';
+
+	//#endregion
+
+	//#region Volt: launch window
+
+	// The launch window's page (src/bootstrap-window.ts) loads while the main process is still starting. In the built
+	// product (whose stylesheet is the page's own) it paints the window's last screen at once, before its configuration
+	// arrives, and fetches the workbench code meanwhile. The configuration then confirms the picture or takes it away.
+	let configurationArrived = false;
+	let launchSnapshot: { readonly snapshot: IVoltWindowSnapshot; readonly htmlClasses: readonly string[] } | undefined;
+	if (window.location.hash === `#${EARLY_PAGE_FRAGMENT}`) {
+		const doc = window.document;
+		const builtProduct = !!doc.querySelector('link[rel="stylesheet"][href$="workbench.desktop.main.css"]');
+		// The workbench code is fetched and compiled ahead of the configuration, but after the picture's first frame:
+		// compiling it (tens of ms on this thread) before that frame kept the picture, and keys typed into it, waiting.
+		let preloading = false;
+		const preloadWorkbench = () => {
+			if (builtProduct && !preloading) {
+				preloading = true;
+				const preload = doc.createElement('link');
+				preload.rel = 'modulepreload';
+				preload.href = new URL('../../../workbench/workbench.desktop.main.js', window.location.href).href;
+				doc.head.appendChild(preload);
+			}
+		};
+		setTimeout(preloadWorkbench, 100); // at the latest (no picture yet, or no frames: a covered window)
+		preloadGlobals.ipcRenderer.invoke(EARLY_SNAPSHOT_CHANNEL).then((raw: unknown) => {
+			if (!builtProduct || configurationArrived || typeof raw !== 'string') {
+				preloadWorkbench();
+				return;
+			}
+			try {
+				const snapshot = JSON.parse(raw) as IVoltWindowSnapshot;
+				const before = new Set(doc.documentElement.classList);
+				if (canPaintVoltWindowSnapshot(snapshot, snapshot.key, window, undefined) && paintWindowSnapshot(doc, snapshot, takeEarlyKeys)) {
+					launchSnapshot = { snapshot, htmlClasses: [...doc.documentElement.classList].filter(name => !before.has(name)) };
+					performance.mark('code/voltDidPaintWindowSnapshot');
+				}
+			} catch (error) {
+				console.error('[volt] could not paint the window snapshot', error);
+			}
+			if (launchSnapshot) {
+				requestAnimationFrame(() => setTimeout(preloadWorkbench, 0));
+			} else {
+				preloadWorkbench();
+			}
+		}, () => preloadWorkbench() /* the main process no longer serves it: the configuration's picture is used */);
+	}
+
+	/** Whether the picture the launch window painted is the one this configuration would paint; if not, it goes. */
+	function confirmLaunchSnapshot(configuration: INativeWindowConfiguration): boolean {
+		if (!launchSnapshot) {
+			return false;
+		}
+		const { snapshot, htmlClasses } = launchSnapshot;
+		launchSnapshot = undefined;
+		const layoutInfo = configuration.partsSplash?.layoutInfo;
+		const baseTheme = configuration.partsSplash?.baseTheme;
+		if (!configuration.cssModules?.length && layoutInfo && isAgentSplash(layoutInfo) && canPaintVoltWindowSnapshot(snapshot, voltWindowSnapshotKey(configuration), window, baseTheme)) {
+			return true;
+		}
+		const doc = window.document;
+		removeWindowSnapshot(doc);
+		for (const name of htmlClasses) {
+			doc.documentElement.classList.remove(name);
+		}
+		return false;
+	}
+
+	//#endregion
+
 	//#region Splash Screen Helpers
+
+	function isAgentSplash(layoutInfo: { agentLayout?: boolean; sideBarSide: string; activityBarWidth: number; sideBarWidth: number; statusBarHeight: number }): boolean {
+		if (layoutInfo.agentLayout === true) {
+			return true;
+		}
+		if (layoutInfo.agentLayout === false) {
+			return false;
+		}
+		// Saved before the flag existed: agent windows keep the primary sidebar on the right and hide the IDE chrome.
+		return layoutInfo.sideBarSide === 'right'
+			&& layoutInfo.activityBarWidth === 0
+			&& layoutInfo.sideBarWidth === 0
+			&& layoutInfo.statusBarHeight === 0;
+	}
 
 	function showSplash(configuration: INativeWindowConfiguration) {
 		performance.mark('code/willShowPartsSplash');
@@ -73,10 +168,13 @@
 			}
 		}
 
+		const agentLayout = !!data?.layoutInfo && isAgentSplash(data.layoutInfo);
 		const style = document.createElement('style');
 		style.className = 'initialShellColors';
 		window.document.head.appendChild(style);
-		style.textContent = `body {	background-color: ${shellBackground}; color: ${shellForeground}; margin: 0; padding: 0; }`;
+		style.textContent = agentLayout
+			? `body { background-color: transparent; color: ${shellForeground}; margin: 0; padding: 0; }`
+			: `body { background-color: ${shellBackground}; color: ${shellForeground}; margin: 0; padding: 0; }`;
 
 		// set zoom level as soon as possible
 		if (typeof data?.zoomLevel === 'number' && typeof preloadGlobals?.webFrame?.setZoomLevel === 'function') {
@@ -105,6 +203,50 @@
 				}
 
 				splash.appendChild(borderElement);
+			}
+
+			if (agentLayout) {
+				let auxWidth = layoutInfo.auxiliaryBarWidth;
+				if (!Number.isFinite(auxWidth) || auxWidth === Number.MAX_SAFE_INTEGER || auxWidth < 0) {
+					auxWidth = 0;
+				}
+				auxWidth = Math.min(auxWidth, Math.max(0, window.innerWidth - layoutInfo.editorPartMinWidth));
+				const titleHeight = Math.max(0, layoutInfo.titleBarHeight);
+
+				if (auxWidth > 0) {
+					const auxSideDiv = document.createElement('div');
+					auxSideDiv.style.position = 'absolute';
+					auxSideDiv.style.left = '0';
+					auxSideDiv.style.top = '0';
+					auxSideDiv.style.width = `${auxWidth}px`;
+					auxSideDiv.style.height = '100%';
+					auxSideDiv.style.backgroundColor = `${colorInfo.sideBarBackground ?? colorInfo.titleBarBackground ?? ''}`;
+					splash.appendChild(auxSideDiv);
+				}
+
+				if (titleHeight > 0) {
+					const titleDiv = document.createElement('div');
+					titleDiv.style.position = 'absolute';
+					titleDiv.style.left = `${auxWidth}px`;
+					titleDiv.style.top = '0';
+					titleDiv.style.width = `calc(100% - ${auxWidth}px)`;
+					titleDiv.style.height = `${titleHeight}px`;
+					titleDiv.style.backgroundColor = `${colorInfo.titleBarBackground ?? ''}`;
+					(titleDiv.style as any)['-webkit-app-region'] = 'drag';
+					splash.appendChild(titleDiv);
+				}
+
+				const editorDiv = document.createElement('div');
+				editorDiv.style.position = 'absolute';
+				editorDiv.style.left = `${auxWidth}px`;
+				editorDiv.style.top = `${titleHeight}px`;
+				editorDiv.style.right = '0';
+				editorDiv.style.bottom = '0';
+				editorDiv.style.backgroundColor = `${colorInfo.titleBarBackground ?? colorInfo.editorBackground ?? ''}`;
+				splash.appendChild(editorDiv);
+				window.document.body.appendChild(splash);
+				performance.mark('code/didShowPartsSplash');
+				return;
 			}
 
 			if (layoutInfo.auxiliaryBarWidth === Number.MAX_SAFE_INTEGER) {
@@ -269,6 +411,23 @@
 		performance.mark('code/didShowPartsSplash');
 	}
 
+	/** Paints the window's last screen (see IVoltWindowSnapshot); the workbench takes over once it has drawn the restored chat. */
+	function showVoltWindowSnapshot(configuration: INativeWindowConfiguration, baseTheme: string | undefined): boolean {
+		if (!configuration.voltWindowSnapshot) {
+			return false;
+		}
+		try {
+			const snapshot = JSON.parse(configuration.voltWindowSnapshot) as IVoltWindowSnapshot;
+			if (canPaintVoltWindowSnapshot(snapshot, voltWindowSnapshotKey(configuration), window, baseTheme) && paintWindowSnapshot(document, snapshot, takeEarlyKeys)) {
+				performance.mark('code/voltDidPaintWindowSnapshot');
+				return true;
+			}
+		} catch (error) {
+			console.error('[volt] could not paint the window snapshot', error);
+		}
+		return false;
+	}
+
 	//#endregion
 
 	//#region Window Helpers
@@ -315,6 +474,7 @@
 		performance.mark('code/willWaitForWindowConfig');
 
 		const configuration = await preloadGlobals.context.resolveConfiguration() as T;
+		configurationArrived = true;
 		performance.mark('code/didWaitForWindowConfig');
 
 		clearTimeout(timeout);
@@ -501,6 +661,14 @@
 				// Show our splash as early as possible
 				showSplash(windowConfig);
 
+				// Volt, built product: the workbench CSS is the page's own stylesheet (loaded before this script
+				// runs), so the window's last screen is painted in the splash frame, before the workbench code loads.
+				// Dev builds get their CSS with the workbench code and paint it after the import (below).
+				// The launch window may have painted it already (above), before this configuration arrived.
+				if (!confirmLaunchSnapshot(windowConfig) && !windowConfig.cssModules?.length && windowConfig.partsSplash?.layoutInfo && isAgentSplash(windowConfig.partsSplash.layoutInfo)) {
+					showVoltWindowSnapshot(windowConfig, windowConfig.partsSplash.baseTheme);
+				}
+
 				// Code windows have a `vscodeWindowId` property to identify them
 				Object.defineProperty(window, 'vscodeWindowId', {
 					get: () => windowConfig.windowId
@@ -512,12 +680,14 @@
 				// locations, we try to help the browser to
 				// initialize canvas when it is idle, right
 				// before we wait for the scripts to be loaded.
+				// Volt: when idle, not forced after 50 ms: the workbench bundle comes from the code cache and starts at
+				// once, so the forced callback (a 2D context costs tens of ms) landed in the middle of the start-up.
 				window.requestIdleCallback(() => {
 					const canvas = document.createElement('canvas');
 					const context = canvas.getContext('2d');
 					context?.clearRect(0, 0, canvas.width, canvas.height);
 					canvas.remove();
-				}, { timeout: 50 });
+				}, { timeout: 5000 });
 
 				// Track import() perf
 				performance.mark('code/willLoadWorkbenchMain');
@@ -527,6 +697,16 @@
 
 	// Mark start of workbench
 	performance.mark('code/didLoadWorkbenchMain');
+
+	// Volt, dev builds: the CSS came with the workbench code, so the window's last screen is painted now.
+	if (configuration.cssModules?.length && configuration.partsSplash?.layoutInfo && isAgentSplash(configuration.partsSplash.layoutInfo) && showVoltWindowSnapshot(configuration, configuration.partsSplash.baseTheme)) {
+		// Let it be drawn before the workbench's own start takes the thread. A window that gets no frames (covered, or not
+		// yet shown by the OS) would never fire the animation frame: the start goes on after 50 ms regardless.
+		await new Promise(resolve => {
+			const fallback = setTimeout(resolve, 50);
+			requestAnimationFrame(() => { clearTimeout(fallback); setTimeout(resolve, 0); });
+		});
+	}
 
 	// Load workbench
 	result.main(configuration);

@@ -1,0 +1,101 @@
+{
+	"expo": {
+		"name": "Volt",
+		"slug": "volt",
+		"scheme": "volt",
+		"version": "0.1.0",
+		"orientation": "default",
+		"userInterfaceStyle": "automatic",
+		"icon": "./assets/icon.png",
+		"backgroundColor": "#141414",
+		"primaryColor": "#81A1C1",
+		"ios": {
+			"bundleIdentifier": "com.voltadk.volt",
+			"supportsTablet": true,
+			"infoPlist": {
+				"NSCameraUsageDescription": "Volt scans the pairing code your computer shows, and takes photos you send to your agents.",
+				"NSPhotoLibraryUsageDescription": "Volt sends the photos and screenshots you pick to your agents.",
+				"NSLocalNetworkUsageDescription": "Volt connects to the agent server on your computer over your local network.",
+				"NSAppTransportSecurity": {
+					"NSAllowsLocalNetworking": true,
+					"NSAllowsArbitraryLoads": true
+				},
+				"ITSAppUsesNonExemptEncryption": false
+			}
+		},
+		"android": {
+			"package": "com.voltadk.volt",
+			"adaptiveIcon": {
+				"foregroundImage": "./assets/adaptive-icon.png",
+				"monochromeImage": "./assets/adaptive-icon-mono.png",
+				"backgroundColor": "#141414"
+			},
+			"edgeToEdgeEnabled": true,
+			"predictiveBackGestureEnabled": true,
+			"permissions": [
+				"android.permission.CAMERA"
+			]
+		},
+		"plugins": [
+			"expo-router",
+			"expo-secure-store",
+			[
+				"expo-camera",
+				{
+					"cameraPermission": "Volt scans the pairing code your computer shows.",
+					"recordAudioAndroid": false
+				}
+			],
+			[
+				"expo-splash-screen",
+				{
+					"image": "./assets/splash-icon.png",
+					"imageWidth": 96,
+					"resizeMode": "contain",
+					"backgroundColor": "#FCFCFC",
+					"dark": {
+						"image": "./assets/splash-icon.png",
+						"backgroundColor": "#141414"
+					}
+				}
+			],
+			[
+				"expo-build-properties",
+				{
+					"android": {
+						"usesCleartextTraffic": true,
+						"buildArchs": ["arm64-v8a"]
+					}
+				}
+			],
+			"./plugins/withFastBuilds",
+			[
+				"expo-image-picker",
+				{
+					"photosPermission": "Volt sends the photos and screenshots you pick to your agents.",
+					"cameraPermission": "Volt takes photos you send to your agents.",
+					"microphonePermission": false
+				}
+			],
+			"volt-mobile-widgets",
+			[
+				"expo-speech-recognition",
+				{
+					"microphonePermission": "Volt listens while you dictate a message to your agents.",
+					"speechRecognitionPermission": "Volt turns what you dictate into the text of your message.",
+					"androidSpeechServicePackages": [
+						"com.google.android.googlequicksearchbox"
+					]
+				}
+			],
+			"expo-document-picker",
+			"./plugins/withSceneLifecycle"
+		],
+		"buildCacheProvider": {
+			"plugin": "./scripts/buildCache.js"
+		},
+		"experiments": {
+			"typedRoutes": true
+		}
+	}
+}

@@ -1,0 +1,1301 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * The changes review, drawn like Cursor's: a header with the scope, branch and commit button,
+ * then one block per file (icon, name, line counts) over an inline diff with a single column of
+ * line numbers and a thin bar on each changed line. Colors come from the theme, as in the
+ * transcript's file previews (fileChangePreview.css).
+ */
+.volt-agent-changes-editor,
+.volt-agent-review-diff {
+	--volt-changes-add: var(--vscode-gitDecoration-addedResourceForeground, #3fb950);
+	--volt-changes-del: var(--vscode-gitDecoration-deletedResourceForeground, #f85149);
+	--volt-changes-border: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	--volt-changes-bg: var(--vscode-editor-background);
+}
+
+/* .volt-agent-review-diff: another multi-diff editor in the review's style (git's "Open Changes" in the agent window's tools). */
+.volt-agent-changes-editor {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+	background: var(--volt-changes-bg);
+}
+
+.monaco-workbench.vs .volt-agent-changes-editor,
+.monaco-workbench.hc-light .volt-agent-changes-editor,
+.monaco-workbench.vs .volt-agent-review-diff,
+.monaco-workbench.hc-light .volt-agent-review-diff {
+	--volt-changes-border: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+}
+
+.volt-agent-changes-widget {
+	height: 100%;
+	min-height: 0;
+}
+
+/* The workbench's Source Control side bar, moved into the Changes tab. */
+.volt-agent-changes-scm {
+	position: relative;
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: hidden;
+}
+
+/* The side bar part itself: it fills the tab, without the border it has beside the editor. */
+.monaco-workbench .volt-agent-changes-scm > .part.volt-lent-part {
+	width: 100%;
+	height: 100%;
+	border: none !important;
+	/* One solid fill, the tab's own: the side bar's fills (title row, list rows) would layer over it. */
+	background: var(--volt-changes-bg) !important;
+}
+
+.monaco-workbench .volt-agent-changes-scm > .part.volt-lent-part > .title,
+.monaco-workbench .volt-agent-changes-scm > .part.volt-lent-part .pane-header,
+.monaco-workbench .volt-agent-changes-scm > .part.volt-lent-part .monaco-list .monaco-list-rows {
+	background: transparent !important;
+}
+
+/* Sticky rows cover the rows scrolling under them, so they keep a fill: the same one. */
+.monaco-workbench .volt-agent-changes-scm > .part.volt-lent-part .monaco-tree-sticky-container,
+.monaco-workbench .volt-agent-changes-scm > .part.volt-lent-part .monaco-tree-sticky-row {
+	background: var(--volt-changes-bg) !important;
+}
+
+.monaco-workbench .volt-agent-changes-scm > .part.volt-lent-part > .title > .title-label h2 {
+	font-weight: 600;
+}
+
+/* Every view collapsed: their headers sit at the bottom, where collapsed views sit under an open one. */
+.monaco-workbench .volt-agent-changes-scm.all-panes-collapsed > .part.volt-lent-part .monaco-pane-view > .monaco-split-view2 > .monaco-scrollable-element > .split-view-container {
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+}
+
+.monaco-workbench .volt-agent-changes-scm.all-panes-collapsed > .part.volt-lent-part .monaco-pane-view > .monaco-split-view2 > .monaco-scrollable-element > .split-view-container > .split-view-view {
+	position: relative;
+	top: auto !important;
+	flex: none;
+}
+
+.monaco-workbench .volt-agent-changes-scm.all-panes-collapsed > .part.volt-lent-part .monaco-pane-view > .monaco-split-view2 > .sash-container {
+	display: none;
+}
+
+.volt-agent-changes-scm-unavailable {
+	display: none;
+	padding: 24px;
+	text-align: center;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-changes-scm.unavailable > .volt-agent-changes-scm-unavailable {
+	display: block;
+}
+
+.volt-agent-files-repository-status {
+	display: none;
+	padding: 16px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-files-sidebar-body.repository-pending > :not(.volt-agent-files-repository-status) {
+	display: none !important;
+}
+
+.volt-agent-files-sidebar-body.repository-pending > .volt-agent-files-repository-status {
+	display: block;
+}
+
+/* Source Control's empty state: Initialize Repository, with the Source Control icon first. */
+.volt-agent-files-repository-init {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	width: 100%;
+	height: 28px;
+	margin-top: 12px;
+	padding: 0 12px;
+	border: 0;
+	border-radius: 4px;
+	box-sizing: border-box;
+	background: var(--vscode-button-background);
+	color: var(--vscode-button-foreground);
+	font: inherit;
+	cursor: pointer;
+}
+
+.volt-agent-files-repository-init.hidden {
+	display: none;
+}
+
+.volt-agent-files-repository-init:hover:not(:disabled) {
+	background: var(--vscode-button-hoverBackground);
+}
+
+.volt-agent-files-repository-init:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 2px;
+}
+
+.volt-agent-files-repository-init:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
+.volt-agent-files-repository-init > svg {
+	flex: none;
+	width: 16px;
+	height: 16px;
+}
+
+/* Fixes other than Initialize Repository (Relaunch, Restart Extension Host…) go without the icon. */
+.volt-agent-files-repository-init.plain > svg {
+	display: none;
+}
+
+.volt-agent-files-repository-message {
+	overflow-wrap: anywhere;
+}
+
+
+/* ---- Header (agentChangesHeader.ts): scope menu, branch, Commit & Push ------------------- */
+
+.volt-agent-changes-header {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	box-sizing: border-box;
+	height: 40px;
+	padding: 0 10px 0 6px;
+	border-bottom: 1px solid var(--volt-changes-border);
+	background: var(--volt-changes-bg);
+	font-size: 13px;
+	color: var(--vscode-foreground);
+	/* Nothing spills into the next pane; the fit steps below keep the row inside the tab. */
+	min-width: 0;
+	overflow: hidden;
+}
+
+/* The controls keep their own width: the row gives things up in steps instead of squeezing them. */
+.volt-agent-changes-header > .volt-agent-changes-scope,
+.volt-agent-changes-header > .volt-agent-changes-branch {
+	flex: none;
+}
+
+.volt-agent-changes-branch-label {
+	max-width: 200px;
+}
+
+.volt-agent-changes-find-icon {
+	display: none !important;
+	font-size: 13px !important;
+}
+
+/*
+ * Fit steps, set by AgentChangesHeader.fit() one after the other while the row is too wide:
+ * shorter names, no branch, no scope name, Find Issues as an icon, the git action as an icon,
+ * no line counts, no Find Issues.
+ */
+.volt-agent-changes-header.fit-1 .volt-agent-changes-scope-label {
+	max-width: 120px;
+}
+
+.volt-agent-changes-header.fit-1 .volt-agent-changes-branch-label {
+	max-width: 80px;
+}
+
+.volt-agent-changes-header.fit-2 > .volt-agent-changes-branch,
+.volt-agent-changes-header.fit-3 .volt-agent-changes-scope-label,
+.volt-agent-changes-header.fit-4 .volt-agent-changes-find-label,
+.volt-agent-changes-header.fit-5 .volt-git-control.header .volt-git-control-label,
+.volt-agent-changes-header.fit-5 .volt-git-control.header .volt-git-control-elapsed,
+.volt-agent-changes-header.fit-5 .volt-agent-changes-commit-label,
+.volt-agent-changes-header.fit-6 .volt-agent-changes-scope-stats,
+.volt-agent-changes-header.fit-7 > .volt-agent-changes-find {
+	display: none;
+}
+
+.volt-agent-changes-header.fit-4 .volt-agent-changes-find-icon {
+	display: inline-flex !important;
+}
+
+.volt-agent-changes-header.fit-4 .volt-agent-changes-find-main {
+	padding: 0 6px;
+}
+
+.volt-agent-changes-header.fit-5 .volt-agent-changes-commit {
+	padding: 0 8px;
+}
+
+.volt-agent-changes-scope,
+.volt-agent-changes-branch,
+.volt-agent-changes-commit {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	height: 26px;
+	padding: 0 8px;
+	border: none;
+	border-radius: 6px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.volt-agent-changes-scope:hover,
+.volt-agent-changes-branch:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+}
+
+.volt-agent-changes-scope-icon,
+.volt-agent-changes-scope-icon .codicon {
+	display: inline-flex;
+	flex: none;
+	font-size: 14px;
+}
+
+.volt-agent-changes-scope-label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	max-width: 280px;
+}
+
+.volt-agent-changes-scope-stats {
+	display: inline-flex;
+	gap: 6px;
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-agent-changes-scope-stats .add {
+	color: var(--volt-changes-add);
+}
+
+.volt-agent-changes-scope-stats .del {
+	color: var(--volt-changes-del);
+}
+
+.volt-agent-changes-branch {
+	flex: 0 1 auto;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-changes-branch-label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-agent-changes-header .volt-agent-changes-chevron {
+	flex: none;
+	font-size: 12px !important;
+	opacity: 0.7;
+}
+
+.volt-agent-changes-scope-stats.hidden,
+.volt-agent-changes-branch.hidden {
+	display: none;
+}
+
+.volt-agent-changes-header-spacer {
+	flex: 1 1 auto;
+}
+
+/* Undo All / Keep All: ghost Volt buttons, the Commit & Push chip's height. */
+.monaco-workbench .volt-agent-changes-header .volt-agent-changes-resolve {
+	flex: none;
+	height: 24px;
+	padding: 0 8px;
+	font-size: 12px;
+	font-weight: 400;
+}
+
+.monaco-workbench .volt-agent-changes-header .volt-agent-changes-resolve.hidden {
+	display: none;
+}
+
+/* Find Issues with a chevron: an outlined split button, Cursor's, before the git action. */
+.volt-agent-changes-find {
+	display: inline-flex;
+	align-items: stretch;
+	flex: none;
+	height: 24px;
+	margin: 0 4px;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 16%, transparent);
+	border-radius: 6px;
+	overflow: hidden;
+}
+
+.volt-agent-changes-find-main,
+.volt-agent-changes-find-chevron {
+	display: inline-flex;
+	align-items: center;
+	border: 0;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 400;
+	cursor: pointer;
+}
+
+.volt-agent-changes-find-main {
+	padding: 0 8px;
+	white-space: nowrap;
+}
+
+.volt-agent-changes-find-chevron {
+	justify-content: center;
+	width: 22px;
+	border-left: 1px solid color-mix(in srgb, var(--vscode-foreground) 16%, transparent);
+}
+
+.volt-agent-changes-find-chevron .codicon {
+	font-size: 12px;
+	color: inherit !important;
+}
+
+.volt-agent-changes-find-main:hover,
+.volt-agent-changes-find-chevron:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+}
+
+.volt-agent-changes-find-main:focus-visible,
+.volt-agent-changes-find-chevron:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+/* Commit & Push to Source Control, where the chat's git action control has nothing to show. */
+.volt-agent-changes-commit.hidden {
+	display: none;
+}
+
+.volt-agent-changes-commit {
+	flex: none;
+	gap: 5px;
+	height: 24px;
+	padding: 0 10px 0 8px;
+	border-radius: 8px;
+	font-size: 12px;
+	/* White, like the login chip; the theme's foreground can be tinted (blue-grey). */
+	background: #f3f3f3;
+	color: #171717;
+	font-weight: 400;
+}
+
+.volt-agent-changes-commit-icon {
+	flex: none;
+	width: 11px;
+	height: 11px;
+	/* The label's color, over any rule that dims icons. */
+	color: inherit;
+	stroke: currentColor;
+	opacity: 1;
+}
+
+.volt-agent-changes-commit:hover {
+	background: #ffffff;
+}
+
+.volt-agent-changes-commit:active {
+	background: #e8e8e8;
+}
+
+.monaco-workbench.vs .volt-agent-changes-commit,
+.monaco-workbench.hc-light .volt-agent-changes-commit {
+	background: #1a1a1a;
+	color: #f5f5f5;
+}
+
+.monaco-workbench.vs .volt-agent-changes-commit:hover,
+.monaco-workbench.hc-light .volt-agent-changes-commit:hover {
+	background: #2a2a2a;
+}
+
+.monaco-workbench.vs .volt-agent-changes-commit:active,
+.monaco-workbench.hc-light .volt-agent-changes-commit:active {
+	background: #000000;
+}
+
+/* ---- File blocks ----------------------------------------------------------------------- */
+
+.volt-agent-changes-widget .monaco-component.multiDiffEditor,
+.volt-agent-changes-widget .monaco-component.multiDiffEditor .active {
+	--vscode-multiDiffEditor-background: var(--volt-changes-bg);
+	--vscode-multiDiffEditor-headerBackground: var(--volt-changes-bg);
+	--vscode-multiDiffEditor-border: var(--volt-changes-border);
+}
+
+/*
+ * The widget lays files out with a 40px header; this one is 40px too, border included. Its own
+ * rules are nested, hence the long selectors.
+ */
+.volt-agent-changes-editor .volt-agent-changes-widget .monaco-component.multiDiffEditor .multiDiffEntry .header .header-content,
+.volt-agent-review-diff.volt-agent-changes-widget .monaco-component.multiDiffEditor .multiDiffEntry .header .header-content {
+	box-sizing: border-box;
+	height: 40px;
+	margin: 0;
+	padding: 0 6px 0 12px;
+	gap: 4px;
+	border-top: none;
+	border-bottom: 1px solid var(--volt-changes-border);
+	background: var(--volt-changes-bg);
+}
+
+.volt-agent-changes-widget .monaco-component.multiDiffEditor .multiDiffEntry .header .header-content .file-path {
+	flex: 0 1 auto;
+	align-items: center;
+}
+
+.volt-agent-changes-widget .monaco-component.multiDiffEditor .multiDiffEntry .header .header-content .file-path .title {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	font-size: 13px;
+	line-height: 22px;
+}
+
+.volt-agent-changes-widget .monaco-component.multiDiffEditor .multiDiffEntry .header .header-content .file-path .title:empty {
+	display: none;
+}
+
+.volt-agent-changes-widget .monaco-component.multiDiffEditor .multiDiffEntry .header .header-content .file-path .title .monaco-icon-label {
+	min-width: 0;
+}
+
+.volt-agent-changes-widget .monaco-component.multiDiffEditor .multiDiffEntry .header .header-content .file-path .title.original {
+	flex: 0 1 auto;
+	margin-left: 8px;
+	opacity: 0.6;
+}
+
+/* Cursor marks no status letter: the colors and the strikethrough say it. */
+.volt-agent-changes-widget .monaco-component.multiDiffEditor .multiDiffEntry .header .header-content .file-path .status {
+	display: none;
+}
+
+/* Clicking collapse leaves focus on it; no outline for a mouse click. */
+.volt-agent-changes-widget .monaco-component.multiDiffEditor .multiDiffEntry .header .header-content .collapse-button :focus:not(:focus-visible),
+.volt-agent-changes-widget .monaco-component.multiDiffEditor .multiDiffEntry .header .header-content .collapse-button:focus:not(:focus-visible) {
+	outline: none !important;
+}
+
+/* Collapse leads the row, before the file icon; the file's actions show on hover. */
+.volt-agent-changes-widget .monaco-component.multiDiffEditor .multiDiffEntry .header .header-content .collapse-button {
+	order: -1;
+	margin: 0 2px 0 -4px;
+}
+
+.volt-agent-changes-widget .monaco-component.multiDiffEditor .multiDiffEntry .header .header-content .collapse-button .codicon {
+	font-size: 14px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-changes-widget .monaco-component.multiDiffEditor .multiDiffEntry .header .header-content .actions {
+	order: 2;
+	margin-left: auto;
+	padding: 0;
+	opacity: 0;
+	transition: opacity 0.1s;
+}
+
+.volt-agent-changes-widget .monaco-component.multiDiffEditor .multiDiffEntry .header .header-content:hover .actions,
+.volt-agent-changes-widget .monaco-component.multiDiffEditor .multiDiffEntry .header .header-content:focus-within .actions {
+	opacity: 1;
+}
+
+.volt-agent-changes-widget .monaco-component.multiDiffEditor .multiDiffEntry .header .header-content .actions .action-item:has(> .action-label[aria-label="New"]) {
+	display: none;
+}
+
+/* ---- Diff, drawn like Better Hub's ---------------------------------------------------------
+ *
+ * Per line: a striped 4px bar, the line number column (old numbers on deleted lines) with a
+ * divider, a column of +/- signs, then the code. Changed lines get a faint tint of the theme's
+ * add and remove colors and numbers in that color, changed words a stronger tint with rounded
+ * corners. Unchanged stretches fold into blue hunk bars. --volt-changes-gutter-width and
+ * --volt-changes-line-height come from JS.
+ */
+.volt-agent-changes-editor,
+.volt-agent-review-diff {
+	--volt-changes-insert-bg: color-mix(in srgb, var(--volt-changes-add) 14%, transparent);
+	--volt-changes-delete-bg: color-mix(in srgb, var(--volt-changes-del) 14%, transparent);
+	--volt-changes-insert-word: color-mix(in srgb, var(--volt-changes-add) 20%, transparent);
+	--volt-changes-delete-word: color-mix(in srgb, var(--volt-changes-del) 20%, transparent);
+	/* A solid bar on the changed lines' left edge. */
+	--volt-changes-insert-bar: linear-gradient(color-mix(in srgb, var(--volt-changes-add) 75%, transparent), color-mix(in srgb, var(--volt-changes-add) 75%, transparent));
+	--volt-changes-delete-bar: linear-gradient(color-mix(in srgb, var(--volt-changes-del) 75%, transparent), color-mix(in srgb, var(--volt-changes-del) 75%, transparent));
+	--volt-changes-hunk: var(--vscode-textLink-foreground, #58a6ff);
+}
+
+.volt-agent-changes-widget .monaco-editor,
+.volt-agent-changes-widget .monaco-editor .margin,
+.volt-agent-changes-widget .monaco-editor .monaco-editor-background {
+	background-color: var(--volt-changes-bg);
+}
+
+.volt-agent-changes-widget .monaco-editor .view-overlays .current-line,
+.volt-agent-changes-widget .monaco-editor .view-overlays .current-line-exact,
+.volt-agent-changes-widget .monaco-editor .margin-view-overlays .current-line,
+.volt-agent-changes-widget .monaco-editor .margin-view-overlays .current-line-margin {
+	border: none;
+	background: transparent;
+}
+
+/* Line numbers: small and secondary, tinted on changed lines. Brighter than the theme's own gutter color, moved toward the editor text (in light and dark themes alike). */
+.volt-agent-changes-widget .monaco-editor .margin-view-overlays .line-numbers {
+	box-sizing: border-box;
+	padding-right: 8px;
+	font-size: 12px;
+	color: color-mix(in srgb, var(--vscode-editorLineNumber-foreground, #6e7681) 70%, var(--vscode-editor-foreground, #cccccc));
+}
+
+.volt-agent-changes-widget .monaco-editor .margin-view-overlays .line-numbers.active-line-number {
+	color: var(--vscode-editorLineNumber-foreground);
+}
+
+.volt-agent-changes-widget .monaco-editor .margin-view-overlays > div:has(> .gutter-insert) > .line-numbers {
+	color: var(--volt-changes-add);
+}
+
+.volt-agent-changes-widget .monaco-editor .margin-view-overlays > div:has(> .gutter-delete) > .line-numbers {
+	color: var(--volt-changes-del);
+}
+
+/* The column's divider, through every line and the deleted lines between them. */
+.volt-agent-changes-widget .monaco-editor .margin::after {
+	content: '';
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: var(--volt-changes-gutter-width, 43px);
+	z-index: 11;
+	/* No rule between the numbers and the code: the column reads by its alignment alone. */
+	width: 0;
+	background: var(--volt-changes-border);
+	pointer-events: none;
+}
+
+/* Tints. Monaco's own gutter colors fall back through a list of var()s, which leaves them transparent when the theme sets none. */
+.volt-agent-changes-widget .monaco-editor .line-insert,
+.volt-agent-changes-widget .monaco-editor .margin-view-overlays .gutter-insert,
+.volt-agent-changes-widget .monaco-editor .inline-added-margin-view-zone {
+	border: none;
+	background-color: var(--volt-changes-insert-bg);
+}
+
+.volt-agent-changes-widget .monaco-editor .line-delete,
+.volt-agent-changes-widget .monaco-editor .margin-view-overlays .gutter-delete,
+.volt-agent-changes-widget .monaco-editor .inline-deleted-margin-view-zone {
+	border: none;
+	background-color: var(--volt-changes-delete-bg);
+}
+
+.volt-agent-changes-widget .monaco-editor .char-insert,
+.volt-agent-changes-widget .monaco-editor .char-delete {
+	border: none;
+	border-radius: 2px;
+}
+
+.volt-agent-changes-widget .monaco-editor .char-insert {
+	background-color: var(--volt-changes-insert-word);
+}
+
+.volt-agent-changes-widget .monaco-editor .char-delete {
+	background-color: var(--volt-changes-delete-word);
+}
+
+/* A wholly added or deleted line also gets a whole-line word highlight (drawn full width): one tint is enough. */
+.volt-agent-changes-widget .monaco-editor .view-overlays .cdr.char-insert[style*="width:100%"],
+.volt-agent-changes-widget .monaco-editor .view-overlays .cdr.char-delete[style*="width:100%"] {
+	background: transparent;
+}
+
+/*
+ * Inline, deleted lines are drawn as text with the word highlight on each syntax token. Round
+ * only the ends of a highlighted run, and drop it where the whole line is highlighted.
+ */
+.volt-agent-changes-widget .monaco-editor .view-zones .char-delete {
+	border-radius: 0;
+}
+
+.volt-agent-changes-widget .monaco-editor .view-zones .char-delete:first-child,
+.volt-agent-changes-widget .monaco-editor .view-zones span:not(.char-delete) + .char-delete {
+	border-top-left-radius: 2px;
+	border-bottom-left-radius: 2px;
+}
+
+.volt-agent-changes-widget .monaco-editor .view-zones .char-delete:last-child,
+.volt-agent-changes-widget .monaco-editor .view-zones .char-delete:has(+ span:not(.char-delete)) {
+	border-top-right-radius: 2px;
+	border-bottom-right-radius: 2px;
+}
+
+.volt-agent-changes-widget .monaco-editor .view-zones .view-line:not(:has(span[class*="mtk"]:not(.char-delete))) .char-delete {
+	background: transparent;
+}
+
+/* The striped bar on the gutter's edge, over the tint. */
+.volt-agent-changes-widget .monaco-editor .margin-view-overlays .gutter-insert,
+.volt-agent-changes-widget .monaco-editor .margin-view-overlays .gutter-delete,
+.volt-agent-changes-widget .monaco-editor .inline-deleted-margin-view-zone {
+	background-size: 4px 100%;
+	background-repeat: no-repeat;
+}
+
+.volt-agent-changes-widget .monaco-editor .margin-view-overlays .gutter-insert {
+	background-image: var(--volt-changes-insert-bar);
+}
+
+.volt-agent-changes-widget .monaco-editor .margin-view-overlays .gutter-delete,
+.volt-agent-changes-widget .monaco-editor .inline-deleted-margin-view-zone {
+	background-image: var(--volt-changes-delete-bar);
+}
+
+.volt-agent-changes-widget .monaco-editor .inline-deleted-margin-view-zone {
+	box-sizing: border-box;
+	width: 100%;
+}
+
+.volt-agent-changes-widget .inline-deleted-margin-view-zone .lightbulb-glyph {
+	display: none;
+}
+
+/* The sign column: + and - in the code font, right after the divider. */
+.volt-agent-changes-widget .monaco-editor .insert-sign,
+.volt-agent-changes-widget .monaco-editor .delete-sign {
+	justify-content: center;
+	width: 20px !important;
+	font-family: var(--monaco-monospace-font) !important;
+	font-size: 12px !important;
+	opacity: 1 !important;
+}
+
+.volt-agent-changes-widget .monaco-editor .inline-deleted-margin-view-zone .delete-sign {
+	right: auto !important;
+	left: var(--volt-changes-gutter-width, 43px);
+}
+
+.volt-agent-changes-widget .monaco-editor .insert-sign {
+	color: color-mix(in srgb, var(--volt-changes-add) 50%, transparent);
+}
+
+.volt-agent-changes-widget .monaco-editor .delete-sign {
+	color: color-mix(in srgb, var(--volt-changes-del) 50%, transparent);
+}
+
+.volt-agent-changes-widget .monaco-editor .insert-sign::before {
+	content: '+';
+}
+
+.volt-agent-changes-widget .monaco-editor .delete-sign::before {
+	content: '-';
+}
+
+/* No sign column: the tint, the bar and the number's color say which lines changed, and the
+ * column after the numbers is where a line's Add to Chat button shows. */
+.volt-agent-changes-widget .monaco-editor .insert-sign,
+.volt-agent-changes-widget .monaco-editor .delete-sign {
+	visibility: hidden;
+}
+
+/* Undo This Change (agentReviewRevert.ts): left of the line numbers, on each hunk's first row, in every diff. */
+.monaco-editor .volt-review-reverts {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 0;
+	height: 0;
+	overflow: visible;
+}
+
+.monaco-editor .volt-review-revert {
+	position: absolute;
+	left: 6px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 16px;
+	height: 16px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--vscode-icon-foreground, #c5c5c5);
+	opacity: 0.6;
+	cursor: pointer;
+}
+
+.monaco-editor .volt-review-revert:hover {
+	opacity: 1;
+	background: var(--vscode-toolbar-hoverBackground, rgba(255, 255, 255, 0.1));
+}
+
+.monaco-editor .volt-review-revert:focus-visible {
+	opacity: 1;
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 0;
+}
+
+.monaco-editor .volt-review-revert .codicon[class*='codicon-'] {
+	font-size: 12px;
+}
+
+/* Folded unchanged lines: a rounded band with room around it. Two steps lead it (more lines from
+ * the hunk above, more from the one below), then "223 unmodified lines"; a click on the band shows
+ * them all. The band's 44px row is set in hideUnchangedRegionsFeature.ts. */
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines {
+	transform: none;
+}
+
+/* Monaco's drag strips above and below: the steps do their job. */
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .top,
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .bottom {
+	display: none;
+}
+
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center {
+	display: flex;
+	align-items: stretch;
+	box-sizing: border-box;
+	height: 32px;
+	margin: 6px 8px;
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--vscode-foreground) 5%, var(--volt-changes-bg));
+	color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+	box-shadow: none;
+	cursor: pointer;
+	/* The workbench's UI font, not the editor's monospace one. */
+	font-family: var(--volt-font);
+	font-size: 12px;
+	transition: background-color 90ms ease-out;
+}
+
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, var(--volt-changes-bg));
+	color: color-mix(in srgb, var(--vscode-foreground) 80%, transparent);
+}
+
+/* The steps: a narrow column, one over the other, ruled off from the label. */
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center > div:first-child {
+	flex-direction: column;
+	justify-content: stretch !important;
+	width: 28px !important;
+	box-shadow: inset -1px 0 0 var(--volt-changes-bg);
+}
+
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center a.show-all {
+	display: none;
+}
+
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center a.show-more {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: 1;
+	width: 100%;
+	color: inherit;
+	cursor: pointer;
+}
+
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center a.show-more-above {
+	border-top-left-radius: 6px;
+	box-shadow: inset 0 -1px 0 var(--volt-changes-bg);
+}
+
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center a.show-more-below {
+	border-bottom-left-radius: 6px;
+}
+
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center a.show-more:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+}
+
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center a.show-more .codicon.codicon-chevron-down,
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center a.show-more .codicon.codicon-chevron-up {
+	font-size: 12px;
+	color: inherit !important;
+}
+
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center > div:nth-child(2) {
+	flex: 1;
+	justify-content: flex-start !important;
+	gap: 8px;
+	min-width: 0;
+	padding-left: 12px;
+	overflow: hidden;
+}
+
+.volt-agent-changes-widget .monaco-editor .diff-hidden-lines .center .breadcrumb-item {
+	color: var(--vscode-descriptionForeground);
+	opacity: 0.7;
+}
+
+/* ---- Add lines to the chat (agentReviewLineAdd.ts) ----------------------------------------
+ * The line under the pointer is tinted and gets a button after its number; a drag from the
+ * button marks the lines it covers. */
+.volt-agent-changes-widget .monaco-editor .volt-review-hover-line {
+	background-color: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+}
+
+.volt-agent-changes-widget .monaco-editor .volt-review-pick-line {
+	background-color: color-mix(in srgb, var(--vscode-charts-blue, #3794ff) 32%, transparent);
+}
+
+.monaco-editor .volt-review-line-add {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 0;
+	height: 0;
+	overflow: visible;
+}
+
+.monaco-editor .volt-review-line-add-button {
+	position: absolute;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 18px;
+	height: 18px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 5px;
+	background: color-mix(in srgb, var(--vscode-foreground) 88%, var(--vscode-editor-background));
+	color: var(--vscode-editor-background);
+	cursor: pointer;
+}
+
+.monaco-editor .volt-review-line-add-button:hover {
+	background: var(--vscode-foreground);
+}
+
+.monaco-editor .volt-review-line-add.picking .volt-review-line-add-button {
+	cursor: ns-resize;
+}
+
+.monaco-editor .volt-review-line-add-button.end,
+.monaco-editor .volt-review-line-add-rail {
+	display: none;
+	pointer-events: none;
+}
+
+.monaco-editor .volt-review-line-add-button.end.shown {
+	display: flex;
+}
+
+.monaco-editor .volt-review-line-add-rail.shown {
+	display: block;
+	position: absolute;
+	width: 1px;
+	background: color-mix(in srgb, var(--vscode-foreground) 88%, var(--vscode-editor-background));
+}
+
+/*
+ * Inline, Monaco puts the original editor's line numbers in a column of their own. Lay that
+ * column over the modified editor's numbers instead, see-through, showing only the numbers of
+ * deleted lines: those sit beside the modified editor's deleted-lines zones, which have none.
+ */
+.volt-agent-changes-widget .monaco-diff-editor:not(.side-by-side) .editor.modified {
+	left: 0 !important;
+}
+
+/* Monaco sizes the modified editor to leave room for that column: take it back, so changed lines run to the edge. */
+.volt-agent-changes-widget .monaco-diff-editor:not(.side-by-side) .editor.modified,
+.volt-agent-changes-widget .monaco-diff-editor:not(.side-by-side) .modified-in-monaco-diff-editor,
+.volt-agent-changes-widget .monaco-diff-editor:not(.side-by-side) .modified-in-monaco-diff-editor > .overflow-guard {
+	width: 100% !important;
+}
+
+.volt-agent-changes-widget .monaco-diff-editor:not(.side-by-side) .modified-in-monaco-diff-editor > .overflow-guard > .editor-scrollable {
+	right: 0;
+	width: auto !important;
+}
+
+/* Line tints and deleted lines are as wide as the longest line; short files need them to reach the edge too. */
+.volt-agent-changes-widget .monaco-diff-editor:not(.side-by-side) .modified-in-monaco-diff-editor .view-overlays,
+.volt-agent-changes-widget .monaco-diff-editor:not(.side-by-side) .modified-in-monaco-diff-editor .view-zones {
+	min-width: 100vw;
+}
+
+/* The hunk bars are overlay widgets, sized like the editor. */
+.volt-agent-changes-widget .monaco-diff-editor:not(.side-by-side) .modified-in-monaco-diff-editor > .overflow-guard > .overlayWidgets {
+	width: 100% !important;
+}
+
+.volt-agent-changes-widget .monaco-diff-editor:not(.side-by-side) .editor.original {
+	z-index: 20;
+	pointer-events: none;
+}
+
+.volt-agent-changes-widget .monaco-diff-editor:not(.side-by-side) .original-in-monaco-diff-editor,
+.volt-agent-changes-widget .monaco-diff-editor:not(.side-by-side) .original-in-monaco-diff-editor .margin,
+.volt-agent-changes-widget .monaco-diff-editor:not(.side-by-side) .original-in-monaco-diff-editor .monaco-editor-background,
+.volt-agent-changes-widget .monaco-diff-editor:not(.side-by-side) .original-in-monaco-diff-editor .gutter-delete {
+	background: transparent;
+	background-color: transparent;
+	box-shadow: none;
+}
+
+.volt-agent-changes-widget .monaco-diff-editor:not(.side-by-side) .original-in-monaco-diff-editor .margin-view-overlays .line-numbers,
+.volt-agent-changes-widget .monaco-diff-editor:not(.side-by-side) .original-in-monaco-diff-editor .diff-hidden-lines-widget {
+	visibility: hidden;
+}
+
+.volt-agent-changes-widget .monaco-diff-editor:not(.side-by-side) .original-in-monaco-diff-editor .margin-view-overlays > div:has(> .gutter-delete) > .line-numbers {
+	visibility: visible;
+}
+
+/*
+ * A created file is diffed against an empty one, whose single empty line shows as deleted above
+ * the file: scroll that row up under the header. A deleted file likewise gains an empty added
+ * line at its end: leave that row blank.
+ */
+.volt-agent-changes-widget .multiDiffEntry.status-added .editorContainer {
+	margin-top: calc(-1 * var(--volt-changes-line-height, 0px));
+}
+
+.volt-agent-changes-widget .multiDiffEntry.status-added .editor.original {
+	opacity: 0;
+}
+
+.volt-agent-changes-widget .multiDiffEntry.status-deleted .modified-in-monaco-diff-editor .margin-view-overlays .line-numbers,
+.volt-agent-changes-widget .multiDiffEntry.status-deleted .modified-in-monaco-diff-editor .insert-sign {
+	visibility: hidden;
+}
+
+.volt-agent-changes-widget .multiDiffEntry.status-deleted .modified-in-monaco-diff-editor .line-insert,
+.volt-agent-changes-widget .multiDiffEntry.status-deleted .modified-in-monaco-diff-editor .gutter-insert {
+	background: transparent;
+	box-shadow: none;
+}
+
+/* ---- Agent Turns (a Source Control view while the Changes tab shows a chat) --------------- */
+
+.volt-agent-turns-row,
+.volt-agent-turns-file {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 100%;
+	min-width: 0;
+	padding-right: 12px;
+}
+
+.volt-agent-turns-icon {
+	flex-shrink: 0;
+	width: 16px;
+	height: 16px;
+	/* Branch-and-merge glyph, masked so it takes the theme's icon color. */
+	background-color: var(--vscode-icon-foreground);
+	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='5' cy='6' r='3'/%3E%3Cpath d='M5 9v6'/%3E%3Ccircle cx='5' cy='18' r='3'/%3E%3Cpath d='M12 3v18'/%3E%3Ccircle cx='19' cy='6' r='3'/%3E%3Cpath d='M16 15.7A9 9 0 0 0 19 9'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
+}
+
+/* A subagent's row: its model's brand mark where a turn has the branch glyph. */
+.volt-agent-turns-agent-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	width: 16px;
+	height: 16px;
+}
+
+.volt-agent-turns-label {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* "Turn 3" after the prompt, like a stash's branch and time. */
+.volt-agent-turns-description {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 0.9em;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-turns-file-label {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+/* Open Changes and Undo show on hover, as a stash's apply, pop and drop do. */
+.volt-agent-turns-actions {
+	display: none;
+	flex-shrink: 0;
+}
+
+.monaco-list-row:hover .volt-agent-turns-actions,
+.monaco-list-row.focused .volt-agent-turns-actions,
+.monaco-list-row.selected .volt-agent-turns-actions {
+	display: block;
+}
+
+.volt-agent-turns-stats {
+	display: inline-flex;
+	flex-shrink: 0;
+	gap: 4px;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-agent-turns-stats .add {
+	color: var(--volt-changes-add, var(--vscode-gitDecoration-addedResourceForeground));
+}
+
+.volt-agent-turns-stats .del {
+	color: var(--volt-changes-del, var(--vscode-gitDecoration-deletedResourceForeground));
+}
+
+
+/* ---- Explorer sidebar ------------------------------------------------------------------- */
+
+/*
+ * The files sidebar at the right edge of a chat's tools (agentFilesSidebar.ts): icons for Files,
+ * Source Control and Search on top, the workbench's own side bar part lent in below. It paints no
+ * fill of its own: beside the chat the window's translucent fill shows through, as in the chat; in
+ * full screen the tools area's solid fill does (agentEditor.css). The lent part's own styles are above.
+ */
+.volt-agent-files-sidebar {
+	--volt-changes-bg: transparent;
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 15;
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	border-left: 1px solid var(--vscode-sideBar-border, rgba(128, 128, 128, 0.35));
+	background: transparent;
+}
+
+/* Sticky rows cover the rows scrolling under them, so they need a fill: the window's solid base is the closest. */
+.monaco-workbench .volt-agent-files-sidebar .volt-agent-changes-scm > .part.volt-lent-part .monaco-tree-sticky-container,
+.monaco-workbench .volt-agent-files-sidebar .volt-agent-changes-scm > .part.volt-lent-part .monaco-tree-sticky-row {
+	background: var(--volt-agent-window-bg-base, var(--vscode-editor-background)) !important;
+}
+
+.volt-agent-files-sidebar.hidden,
+.volt-agent-tools-parts.hidden {
+	display: none;
+}
+
+/* The whole tools area: the split line is its edge, and its own resize edge is not needed. */
+.volt-agent-files-sidebar.fills {
+	border-left: none;
+}
+
+.volt-agent-files-sidebar.fills > .volt-agent-files-sidebar-sash {
+	display: none;
+}
+
+/* The tabs' first row is in the title bar; the icons line up with it. Its empty space drags the
+ * window, as the title bar does; the buttons opt out. */
+.volt-agent-files-sidebar-header {
+	flex: 0 0 var(--volt-files-sidebar-header, 35px);
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 0 8px;
+	box-sizing: border-box;
+	border-bottom: 1px solid var(--vscode-sideBar-border, rgba(128, 128, 128, 0.35));
+	-webkit-app-region: drag;
+}
+
+.monaco-workbench .volt-agent-files-sidebar-tab {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	/* No focus ring or border: the workbench's button focus outline would frame the chosen icon. */
+	border: 0 !important;
+	outline: none !important;
+	box-shadow: none !important;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--vscode-descriptionForeground);
+	cursor: pointer;
+	-webkit-app-region: no-drag;
+}
+
+.monaco-workbench .volt-agent-files-sidebar-tab:hover,
+.monaco-workbench .volt-agent-files-sidebar-tab:focus-visible {
+	color: var(--vscode-foreground);
+	background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+}
+
+.monaco-workbench .volt-agent-files-sidebar-tab.active {
+	color: var(--vscode-foreground);
+	background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+}
+
+/* Sized by eye against the editor actions beside it. */
+.volt-agent-files-sidebar-tab > svg {
+	width: 16px;
+	height: 16px;
+}
+
+/* Open Right Panel (only while the sidebar fills the area) and Hide sit at the far end of the row. */
+.monaco-workbench .volt-agent-files-sidebar-tab.show-tabs {
+	margin-left: auto;
+}
+
+.monaco-workbench .volt-agent-files-sidebar:not(.fills) .volt-agent-files-sidebar-tab.show-tabs {
+	display: none;
+}
+
+.monaco-workbench .volt-agent-files-sidebar:not(.fills) .volt-agent-files-sidebar-tab.hide {
+	margin-left: auto;
+}
+
+.volt-agent-files-sidebar-tab.show-tabs > svg {
+	width: 16px;
+	height: 16px;
+}
+
+.volt-agent-files-sidebar-tab.hide > svg {
+	width: 16px;
+	height: 16px;
+	transform: scaleX(-1);
+}
+
+.volt-agent-files-sidebar-tab.hide > .volt-agent-files-sidebar-close-glyph {
+	display: none;
+}
+
+.volt-agent-files-sidebar-body {
+	position: relative;
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: hidden;
+}
+
+/* Related Chats: the agent list scoped to the chat's project, in place of a lent view. Nothing is
+ * lent while it shows, so it paints no fill of its own, like the lent views. */
+.volt-agent-files-chats {
+	display: none;
+}
+
+.volt-agent-files-sidebar-body.chats > :not(.volt-agent-files-chats) {
+	display: none !important;
+}
+
+.volt-agent-files-sidebar-body.chats > .volt-agent-files-chats {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+/* The lent views' title row ("PULL REQUESTS"). */
+.volt-agent-files-chats-title {
+	flex: none;
+	height: 35px;
+	line-height: 35px;
+	padding: 0 8px 0 20px;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	font-size: 11px;
+	font-weight: 600;
+	text-transform: uppercase;
+	color: var(--vscode-sideBarTitle-foreground, var(--vscode-foreground));
+}
+
+/* The left edge drags to resize, like the split line between the chat and the tools. */
+.volt-agent-files-sidebar-sash {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: -4px;
+	width: 7px;
+	z-index: 20;
+	cursor: col-resize;
+	-webkit-app-region: no-drag;
+}
+
+.volt-agent-files-sidebar-sash:hover::before,
+.volt-agent-files-sidebar-sash.active::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 2px;
+	width: 3px;
+	background: var(--vscode-sash-hoverBorder, var(--vscode-focusBorder));
+}
+
+/* While resizing, a page or terminal under the pointer would take it. */
+.volt-agent-tools-area.files-sidebar-resizing .volt-agent-tools-parts {
+	pointer-events: none;
+}
+
+/* Show or hide the sidebar: at the end of the tools' first tab row, before Full Screen. */
+.monaco-workbench .volt-agent-tools-files-toggle {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	align-self: center;
+	box-sizing: border-box;
+	flex: 0 0 22px;
+	width: 22px;
+	height: 22px;
+	margin: 0 2px;
+	padding: 3px;
+	border: 0 !important;
+	outline: none !important;
+	box-shadow: none !important;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--vscode-foreground);
+	cursor: pointer;
+	-webkit-app-region: no-drag;
+}
+
+.monaco-workbench .volt-agent-tools-files-toggle:hover,
+.monaco-workbench .volt-agent-tools-files-toggle:focus-visible {
+	background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+}
+
+.monaco-workbench .volt-agent-tools-files-toggle.hidden {
+	display: none;
+}
+
+.volt-agent-tools-files-toggle > svg {
+	width: 15px;
+	height: 15px;
+}
+
+.volt-agent-tools-files-toggle.active > svg path {
+	stroke-width: 2.4;
+}
+
+/* The header is also the plugins' filesSidebar.header slot; with no plugin buttons it is marked empty, but Volt's own tabs keep it shown. */
+.volt-agent-files-sidebar-header.volt-slot-host.volt-slot-empty {
+	display: flex;
+}

@@ -1,0 +1,1371 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+import { basename } from '../../../../../base/common/resources.js';
+import { URI } from '../../../../../base/common/uri.js';
+import { localize } from '../../../../../nls.js';
+import { IAgentSessionMeta } from '../../../../services/voltRuntime/common/history/agentHistory.js';
+import { derivePromptLine, deriveTitle } from '../../../../services/voltRuntime/common/history/agentHistoryLog.js';
+import { isLiveTaskState } from '../../../../services/voltRuntime/common/orchestration/agentTasks.js';
+import type { IOrchState } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
+import { canonicalProjectRoot, uriFromStoredRoot } from '../../../../services/voltRuntime/common/sessionContext.js';
+import { isUsageLimitText } from '../../../../services/voltRuntime/common/acpNotices.js';
+import { combineDayAndTime, MINUTES_PER_DAY } from '../ui/dateTime/voltDateTime.js';
+import dayjs from '../ui/vendor/dayjs.js';
+import {
+	AgentHomeEnvironmentFilter,
+	AgentHomeGrouping,
+	AgentHomePrFilter,
+	AgentHomeSessionStatus,
+	AgentHomeSubGrouping,
+	AgentHomeUpdatedBucket,
+	anyHomeFilterActive,
+	environmentLabel,
+	folderSourceTag,
+	IAgentHomeViewState,
+	isFlatGrouping,
+	sessionEnvironmentTag,
+	sessionFolders,
+	effectiveSubGrouping,
+	sessionPassesHomeFilters,
+	sessionPrimaryStatus,
+	sessionStamp,
+	sortSessionsForHome,
+	STATUS_BUCKET_ORDER,
+	statusBucketLabel,
+	UPDATED_BUCKET_ORDER,
+	updatedBucketId,
+	updatedBucketLabel,
+} from './agentHomeFilter.js';
+import { dominantRepoOwner, IAgentRepoInfo, repoDisplayName } from './agentRepoInfo.js';
+import { isScratchSession, scratchProjectLabel } from './agentHomeWorkspace.js';
+import { chatGroupBucketId, IAgentHomeChatGroup } from './agentHomeChatGroups.js';
+import { ICloudTask } from '../../../../services/voltRuntime/common/cloud/cloudTasks.js';
+
+export interface IAgentHomeFolder {
+	readonly uri: URI;
+	readonly name: string;
+	readonly current: boolean;
+	readonly workspace: boolean;
+	/** Workspace identity of a `.code-workspace` entry; sessions created in it carry the same id. */
+	readonly workspaceId?: string;
+}
+
+/** A project row in Repository or Workspace grouping. It holds agent tabs, never other projects. */
+export interface IAgentHomeProject {
+	readonly key: string;
+	readonly label: string;
+	readonly kind: 'repository' | 'workspace';
+	/** Two or more folders (or repositories) in one agent tab. */
+	readonly multi: boolean;
+	/** Folder a click or a new chat opens. Absent when the row spans several folders or none was recorded. */
+	readonly folder?: IAgentHomeFolder;
+	readonly current: boolean;
+}
+
+export type AgentHomeSectionKey = 'repositories' | 'workspaces' | 'agents';
+export type AgentHomeGroupId = 'working' | 'settled' | 'snooze';
+export type AgentHomeActionId = 'search' | 'automations' | 'customize';
+
+export type AgentHomeElement =
+	| { readonly type: 'newChat' }
+	| { readonly type: 'action'; readonly id: AgentHomeActionId }
+	| { readonly type: 'section'; readonly key: AgentHomeSectionKey; readonly add?: boolean }
+	| { readonly type: 'folder'; readonly project: IAgentHomeProject }
+	/** `count` is shown on headers that fold busy rows away (Working). */
+	| { readonly type: 'bucket'; readonly id: string; readonly label: string; readonly add?: boolean; readonly count?: number }
+	| { readonly type: 'group'; readonly id: AgentHomeGroupId; readonly count?: number }
+	/**
+	 * `nested` sessions sit under their project; the others name it on their second line.
+	 * `sideDepth` is set on a run listed under its run group. Side chats are rows like any other chat.
+	 */
+	| { readonly type: 'session'; readonly session: IAgentSessionMeta; readonly folderKey: string; readonly nested: boolean; readonly sideDepth?: number; readonly runMember?: IAgentHomeRunMember; /** The last row of its group or "then by" header: its tree line ends there. */ readonly tail?: boolean; /** In none of the user's groups, in a list that shows those as headers: it hangs on no header's line. */ readonly loose?: boolean }
+	/** One prompt sent to several models: a row that opens the compare view and folds out into its runs. */
+	| { readonly type: 'runGroup'; readonly group: IAgentHomeRunGroup; readonly folderKey: string; readonly nested: boolean }
+	/** A "then by" header inside a group: the chats of one status, date range, environment or user group there. `key` is its rows' group key. */
+	| { readonly type: 'subgroup'; readonly key: string; readonly label: string; readonly count: number; readonly nested: boolean; /** Its id in the level (`done`, a user group's id, {@link AGENT_HOME_NO_GROUP_ID}), and the level. */ readonly id: string; readonly by: Exclude<AgentHomeSubGrouping, 'none'> }
+	| { readonly type: 'more'; readonly groupKey: string; readonly hidden: number; readonly nested: boolean; readonly tail?: boolean; readonly loose?: boolean }
+	| { readonly type: 'empty'; readonly key: string; readonly filtered: boolean }
+	/** Cloud tasks this Volt sent: a header with the tasks under it (see {@link buildCloudHomeNodes}). */
+	| { readonly type: 'cloudHeader'; readonly count: number }
+	| { readonly type: 'cloud'; readonly task: ICloudTask };
+
+/** A run of a group as its row shows it: the model instead of the chat's title. */
+export interface IAgentHomeRunMember {
+	readonly sessionId: string;
+	readonly label: string;
+	readonly family: string;
+	readonly branch: string;
+	readonly statusLabel: string;
+	readonly badge?: IAgentHomeStatusBadge;
+	readonly winner?: boolean;
+	readonly discarded?: boolean;
+}
+
+export interface IAgentHomeRunGroup {
+	readonly id: string;
+	/** Stands in for the group wherever the list sorts, filters and groups chats: dates, project, status. */
+	readonly session: IAgentSessionMeta;
+	readonly families: readonly string[];
+	/** "3 models · 2 working". */
+	readonly summary: string;
+	readonly badge?: IAgentHomeStatusBadge;
+	readonly members: readonly IAgentHomeRunMember[];
+	/** The runs' own history entries, for those that have one yet. */
+	readonly metas: ReadonlyMap<string, IAgentSessionMeta>;
+}
+
+export interface IAgentHomeNode {
+	readonly element: AgentHomeElement;
+	readonly children?: readonly IAgentHomeNode[];
+	readonly collapsed?: boolean;
+}
+
+export interface IAgentHomeTreeOptions {
+	readonly now?: number;
+	/** Repository facts by folder path, as sessions store it (see {@link folderPath}). */
+	readonly repos?: ReadonlyMap<string, IAgentRepoInfo>;
+	/** Rows shown per group, by group key; groups start at {@link AGENT_HOME_GROUP_LIMIT}. */
+	readonly limits?: ReadonlyMap<string, number>;
+	/** The chat on screen: its row shows even past its group's Show more, so its highlight is always there. */
+	readonly keep?: string;
+	/** What each session's linked pull requests add up to, for the PR filter. Absent: "No PR". */
+	readonly prTags?: ReadonlyMap<string, AgentHomePrFilter>;
+	/** Run groups: each replaces its runs' rows with one row that folds out into them. */
+	readonly runGroups?: readonly IAgentHomeRunGroup[];
+	/** Fold busy chats into a collapsed Working shelf below the active list (`volt.agent.home.workingSection`). */
+	readonly workingShelf?: boolean;
+	/** What the orchestrator knows that history does not: a turn starting, or subagents still running. See {@link agentHomeLiveWork}. */
+	readonly live?: ReadonlyMap<string, AgentHomeWorkState>;
+	/** Chat ids in the order they were dragged into, for Manual chat order. */
+	readonly manualOrder?: readonly string[];
+	/**
+	 * Filled while building: every chat id of each group whose rows can be dragged into order, by group key (a
+	 * session row's `folderKey`), in the order shown, rows behind "More" included.
+	 */
+	readonly groupMembers?: Map<string, readonly string[]>;
+	/** Groups the user made: each lists its chats under its own header, out of their status groups. */
+	readonly chatGroups?: readonly IAgentHomeChatGroup[];
+}
+
+/** Agent tabs shown in a group before a "Show more" row. */
+export const AGENT_HOME_GROUP_LIMIT = 20;
+/** Initial tabs in the Updated "Last 7 Days" bucket before Show more. */
+export const AGENT_HOME_WEEK_LIMIT = 7;
+/** Sentinel limit after Show more: reveal every remaining tab in that group. */
+export const AGENT_HOME_GROUP_EXPAND_ALL = Number.MAX_SAFE_INTEGER;
+
+export type AgentHomeSessionShelf = 'active' | 'settled' | 'snooze';
+
+/** Parking shelves below the active list (and below Working), in display order. */
+export const AGENT_HOME_SHELVES: readonly Exclude<AgentHomeSessionShelf, 'active'>[] = ['settled', 'snooze'];
+
+/**
+ * Why a chat is busy without needing the user: its own turn runs (`working`), or it stopped while
+ * the subagents it started still run and will wake it with their reports (`delegating`).
+ */
+export type AgentHomeWorkState = 'working' | 'delegating';
+
+/**
+ * Busy chats as the orchestrator sees them. A chat waiting on an approval or answer is not busy, and
+ * neither is one whose subagent waits on the user: both need the user, so they stay in the inbox.
+ */
+export function agentHomeLiveWork(state: Pick<IOrchState, 'threads' | 'tasks'>): Map<string, AgentHomeWorkState> {
+	const delegating = new Set<string>();
+	const blocked = new Set<string>();
+	for (const task of Object.values(state.tasks)) {
+		if (task.source !== 'volt' || !isLiveTaskState(task.state)) {
+			continue;
+		}
+		(task.state === 'waiting' ? blocked : delegating).add(task.parentId);
+	}
+	const live = new Map<string, AgentHomeWorkState>();
+	for (const thread of Object.values(state.threads)) {
+		if (thread.inputs.length) {
+			continue;
+		}
+		if (thread.active) {
+			live.set(thread.id, 'working');
+		} else if (delegating.has(thread.id) && !blocked.has(thread.id)) {
+			live.set(thread.id, 'delegating');
+		}
+	}
+	return live;
+}
+
+/**
+ * Whether a chat is busy with work that does not need the user, from its history and the
+ * orchestrator's view (`live`). Pending approvals and questions, failures and interruptions need the
+ * user; a turn the orchestrator is starting again (a retry, a queued prompt) is work.
+ */
+export function sessionWorkState(session: IAgentSessionMeta, live?: AgentHomeWorkState): AgentHomeWorkState | undefined {
+	if (session.attention) {
+		return undefined;
+	}
+	if (session.status === 'running' || live === 'working') {
+		return 'working';
+	}
+	if (session.status === 'error' || session.status === 'interrupted') {
+		return undefined;
+	}
+	return live;
+}
+
+/** Working shelf: busy inbox chats. Pinned chats stay pinned; Settled and Snoozed keep their own shelves. */
+export function sessionInWorkingShelf(session: IAgentSessionMeta, live?: AgentHomeWorkState): boolean {
+	return !session.pinned && sessionHomeShelf(session) === 'active' && sessionWorkState(session, live) !== undefined;
+}
+
+/**
+ * The Working shelf lists the chat the user last sent work to first. Runs ending and Volt's own
+ * wake-ups (subagent reports, pull request news) do not move a row, so the order holds while agents work.
+ */
+export function sortWorkingSessions(sessions: readonly IAgentSessionMeta[]): IAgentSessionMeta[] {
+	const sent = (session: IAgentSessionMeta) => Math.max(session.createdAt, session.lastUserPromptAt ?? session.lastPromptAt ?? 0);
+	return [...sessions].sort((a, b) => sent(b) - sent(a) || a.id.localeCompare(b.id));
+}
+
+/** Where a session lives in the agent home list. Snooze wins over settled. */
+export function sessionHomeShelf(session: IAgentSessionMeta): AgentHomeSessionShelf {
+	if (session.snoozed) {
+		return 'snooze';
+	}
+	if (session.settled) {
+		return 'settled';
+	}
+	return 'active';
+}
+
+export function compactSessionAge(updatedAt: number, now: number): string {
+	return compactDuration(now - updatedAt);
+}
+
+/**
+ * Time left on a snooze: whole minutes rounded up, then the nearest hour, day or week, so a
+ * fresh 2 hour snooze reads "2h" rather than "1h" a second after it starts.
+ */
+export function compactCountdown(ms: number): string {
+	const minutes = Math.max(1, Math.ceil(ms / 60_000));
+	if (minutes < 60) {
+		return `${minutes}m`;
+	}
+	const hours = Math.round(minutes / 60);
+	if (hours < 24) {
+		return `${hours}h`;
+	}
+	const days = Math.round(hours / 24);
+	if (days < 7) {
+		return `${days}d`;
+	}
+	return `${Math.round(days / 7)}w`;
+}
+
+/** "45s", "12m", "3h", "2d", "1w": the age slot of a row. */
+export function compactDuration(ms: number): string {
+	const seconds = Math.max(0, Math.round(ms / 1000));
+	if (seconds < 60) {
+		return `${Math.max(1, seconds)}s`;
+	}
+	const minutes = Math.floor(seconds / 60);
+	if (minutes < 60) {
+		return `${minutes}m`;
+	}
+	const hours = Math.floor(minutes / 60);
+	if (hours < 24) {
+		return `${hours}h`;
+	}
+	const days = Math.floor(hours / 24);
+	if (days < 7) {
+		return `${days}d`;
+	}
+	return `${Math.floor(days / 7)}w`;
+}
+
+/**
+ * Agent layout has no tab strip: one agent fills the main panel and the left
+ * menu switches between them. A non-agent editor (file, browser, changes)
+ * gets a single title bar so it can still be told apart and closed.
+ */
+export function agentPanelTabsMode(nonAgentEditors: number): 'none' | 'single' {
+	return nonAgentEditors > 0 ? 'single' : 'none';
+}
+
+export function sessionsForFolder(folder: IAgentHomeFolder, sessions: readonly IAgentSessionMeta[]): IAgentSessionMeta[] {
+	const folderUri = folder.uri.toString();
+	const folderPathValue = folder.uri.fsPath;
+	return sessions
+		.filter(session => sessionMatchesFolder(session, folderUri, folderPathValue, folder.name))
+		.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+/** A chat of `root`'s project: one of its folders is the project's (a chat in a worktree records its project's folder). */
+export function sessionInProject(session: IAgentSessionMeta, root: URI): boolean {
+	const key = canonicalProjectRoot(root).toString();
+	return sessionFolders(session).some(path => {
+		try {
+			return canonicalProjectRoot(uriFromStoredRoot(path)).toString() === key;
+		} catch {
+			return false;
+		}
+	});
+}
+
+export function latestSessionForFolder(folder: IAgentHomeFolder, sessions: readonly IAgentSessionMeta[]): IAgentSessionMeta | undefined {
+	return sessionsForFolder(folder, sessions)[0];
+}
+
+/**
+ * The folder's newest chat that holds only text never sent. A new chat reopens it rather than
+ * starting another empty one; `exceptId` (the chat on screen) never counts, so New still gives a blank chat there.
+ */
+export function unsentDraftForFolder(folder: IAgentHomeFolder, sessions: readonly IAgentSessionMeta[], exceptId?: string): IAgentSessionMeta | undefined {
+	return sessionsForFolder(folder, sessions).find(session => session.turnCount === 0 && session.hasDraft && !session.archived && session.id !== exceptId);
+}
+
+/**
+ * A new chat open in the window that history does not list yet.
+ * Nothing has been sent, and there is no saved unsent text, so the row lives
+ * only as long as that editor does.
+ */
+export interface IAgentOpenDraft {
+	readonly id: string;
+	/** Newest open chat first when several new chats are open. */
+	readonly createdAt: number;
+	readonly title?: string;
+	readonly workspaceId: string;
+	readonly workspaceLabel: string;
+	readonly workspaceFolder?: string;
+	readonly workspaceFolders?: readonly string[];
+	/** Set when the new chat is a side chat in another chat's tools. */
+	readonly parentId?: string;
+}
+
+/**
+ * Adds open new chats to the sidebar list. A session history already lists
+ * (saved unsent text, or the chat after its first send) keeps that record,
+ * so the draft row becomes the real chat instead of sitting beside it.
+ */
+export function sessionsWithOpenDrafts(sessions: readonly IAgentSessionMeta[], openDrafts: readonly IAgentOpenDraft[]): IAgentSessionMeta[] {
+	if (!openDrafts.length) {
+		return sessions as IAgentSessionMeta[];
+	}
+	const listed = new Set(sessions.map(session => session.id));
+	const extras: IAgentSessionMeta[] = [];
+	for (const draft of openDrafts) {
+		if (!draft.id || listed.has(draft.id)) {
+			continue;
+		}
+		listed.add(draft.id);
+		const folders = draft.workspaceFolders?.filter(folder => folder.length > 0);
+		extras.push({
+			id: draft.id,
+			title: draft.title?.trim() ?? '',
+			createdAt: draft.createdAt,
+			updatedAt: draft.createdAt,
+			workspaceId: draft.workspaceId,
+			workspaceLabel: draft.workspaceLabel,
+			workspaceFolder: draft.workspaceFolder || folders?.[0],
+			workspaceFolders: folders && folders.length > 1 ? folders : undefined,
+			turnCount: 0,
+			preview: '',
+			status: 'idle',
+			parentId: draft.parentId,
+		});
+	}
+	return extras.length ? [...extras, ...sessions] : sessions as IAgentSessionMeta[];
+}
+
+/**
+ * Chats whose prompt is on its way to the orchestrator (`sending`: id → prompt) read as they will once
+ * the turn is recorded: running, attention and unread cleared, and a draft named by its prompt. So the
+ * row moves to Working on the keypress instead of after the agent server's answer.
+ */
+export function sessionsWithSendingChats(sessions: readonly IAgentSessionMeta[], sending: ReadonlyMap<string, string>, now = Date.now()): IAgentSessionMeta[] {
+	if (!sending.size) {
+		return sessions as IAgentSessionMeta[];
+	}
+	return sessions.map(session => {
+		const prompt = sending.get(session.id);
+		if (prompt === undefined) {
+			return session;
+		}
+		const draft = session.turnCount === 0;
+		const title = draft && !session.customTitle ? deriveTitle(prompt) || session.title : session.title;
+		return {
+			...session,
+			title,
+			status: 'running',
+			unread: undefined,
+			attention: undefined,
+			wokeAt: undefined,
+			hasDraft: false,
+			// The reply before this prompt is old news: the row says what was just asked.
+			summary: undefined,
+			lastPrompt: derivePromptLine(prompt) || session.lastPrompt,
+			turnCount: draft ? 1 : session.turnCount,
+			updatedAt: Math.max(session.updatedAt, now),
+		};
+	});
+}
+
+/**
+ * A new chat with nothing sent and nothing typed. Leaving it throws the row
+ * away. Typed text, a mention, or a queued prompt keeps it as a draft.
+ */
+export function isBlankNewChat(
+	chat: { readonly messages: number; readonly draft: string; readonly mentions: number; readonly queued: number },
+	saved: { readonly turnCount: number; readonly hasDraft?: boolean } | undefined,
+): boolean {
+	if (chat.messages > 0 || chat.mentions > 0 || chat.queued > 0 || chat.draft.trim().length > 0) {
+		return false;
+	}
+	if (saved && (saved.turnCount > 0 || saved.hasDraft)) {
+		return false;
+	}
+	return true;
+}
+
+export function homeFolderKey(folder: IAgentHomeFolder): string {
+	return folder.uri.toString();
+}
+
+/** A folder in the form sessions record it: a file system path, or the URI for remote folders. */
+export function folderPath(uri: URI): string {
+	return uri.scheme === 'file' ? uri.fsPath : uri.toString();
+}
+
+/**
+ * Recents and the current workspace can name the same folder twice after a
+ * park-and-switch. One row per URI keeps the sidebar from stacking copies.
+ */
+export function uniqueHomeFolders(folders: readonly IAgentHomeFolder[]): IAgentHomeFolder[] {
+	const byKey = new Map<string, IAgentHomeFolder>();
+	for (const folder of folders) {
+		const key = homeFolderKey(folder);
+		const existing = byKey.get(key);
+		if (!existing) {
+			byKey.set(key, folder);
+			continue;
+		}
+		if (folder.current && !existing.current) {
+			byKey.set(key, { ...existing, current: true, name: folder.name || existing.name });
+		}
+	}
+	return [...byKey.values()];
+}
+
+/**
+ * Heights for the open groups: each gets its rows if they fit its fair share of `space`; the rest
+ * split what is left evenly. What no group needs is returned as `left`.
+ */
+export function fairPaneShares(content: readonly number[], space: number): { readonly sizes: number[]; readonly left: number } {
+	const sizes = content.map(() => 0);
+	const order = content.map((_, index) => index).sort((a, b) => content[a] - content[b]);
+	let left = Math.max(0, space);
+	order.forEach((index, n) => {
+		sizes[index] = Math.min(content[index], Math.floor(left / (order.length - n)));
+		left -= sizes[index];
+	});
+	return { sizes, left };
+}
+
+/** Section title for the project groupings. */
+export function agentHomeSectionLabel(key: AgentHomeSectionKey): string {
+	switch (key) {
+		case 'repositories': return localize('voltAgent.home.repositories', "Repositories");
+		case 'workspaces': return localize('voltAgent.home.workspaces', "Workspaces");
+		case 'agents': return localize('voltAgent.home.agents', "Agents");
+		default: {
+			const unexpected: never = key;
+			return unexpected;
+		}
+	}
+}
+
+/** Cloud tasks, newest first, under a Cloud header above the chats. None: no header. */
+export function buildCloudHomeNodes(tasks: readonly ICloudTask[]): IAgentHomeNode[] {
+	if (!tasks.length) {
+		return [];
+	}
+	return [{
+		element: { type: 'cloudHeader', count: tasks.length },
+		children: tasks.map(task => ({ element: { type: 'cloud' as const, task } })),
+	}];
+}
+
+export function buildAgentHomeTree(
+	folders: readonly IAgentHomeFolder[],
+	allSessions: readonly IAgentSessionMeta[],
+	view: IAgentHomeViewState,
+	options: IAgentHomeTreeOptions = {},
+): IAgentHomeNode[] {
+	const runGroups = new Map((options.runGroups ?? []).map(group => [group.id, group]));
+	const sessions = runGroups.size ? withRunGroupRows(allSessions, [...runGroups.values()]) : allSessions;
+	const built = buildHomeTree(folders, sessions, view, options);
+	return runGroups.size ? foldRunGroups(built, runGroups) : built;
+}
+
+/** The runs leave the list; their group stands in for them. */
+function withRunGroupRows(sessions: readonly IAgentSessionMeta[], groups: readonly IAgentHomeRunGroup[]): IAgentSessionMeta[] {
+	const members = new Set(groups.flatMap(group => group.members.map(member => member.sessionId)));
+	return [...sessions.filter(session => !members.has(session.id)), ...groups.map(group => group.session)];
+}
+
+/** Turns each group's stand-in row into the group row with its runs under it (folded until opened). */
+function foldRunGroups(nodes: readonly IAgentHomeNode[], groups: ReadonlyMap<string, IAgentHomeRunGroup>): IAgentHomeNode[] {
+	return nodes.map(node => {
+		const element = node.element;
+		if (element.type === 'session') {
+			const group = groups.get(element.session.id);
+			if (group) {
+				return {
+					element: { type: 'runGroup', group, folderKey: element.folderKey, nested: element.nested },
+					collapsed: true,
+					children: group.members.map(member => ({
+						element: { type: 'session' as const, session: group.metas.get(member.sessionId) ?? runMemberMeta(group, member), folderKey: element.folderKey, nested: element.nested, sideDepth: 1, runMember: member },
+					})),
+				};
+			}
+		}
+		return node.children ? { ...node, children: foldRunGroups(node.children, groups) } : node;
+	});
+}
+
+/** A run whose chat has no history yet (its worktree is still being made). */
+function runMemberMeta(group: IAgentHomeRunGroup, member: IAgentHomeRunMember): IAgentSessionMeta {
+	return {
+		...group.session,
+		id: member.sessionId,
+		title: member.label,
+		turnCount: 0,
+		preview: '',
+		summary: undefined,
+		model: member.label,
+		worktreeBranch: member.branch,
+		pinned: false,
+	};
+}
+
+function buildHomeTree(
+	folders: readonly IAgentHomeFolder[],
+	sessions: readonly IAgentSessionMeta[],
+	view: IAgentHomeViewState,
+	options: IAgentHomeTreeOptions,
+): IAgentHomeNode[] {
+	const now = options.now ?? Date.now();
+	// Grouped by the user's groups with none made: every chat would sit under one "No Group" header.
+	// The list is grouped by its second level instead (by status when there is none).
+	if (view.grouping === 'group' && !options.chatGroups?.length) {
+		const sub = effectiveSubGrouping(view);
+		view = { ...view, grouping: sub === 'none' || sub === 'group' ? 'status' : sub, subGrouping: 'none' };
+	}
+	const unique = uniqueHomeFolders(folders);
+	const workspaceFileIds = new Set(unique.flatMap(folder => folder.workspace && folder.workspaceId ? [folder.workspaceId] : []));
+	const visible = sessions.filter(session => sessionPassesHomeFilters(session, view, workspaceFileIds, options.prTags));
+	const active = visible.filter(session => sessionHomeShelf(session) === 'active');
+	const sort = (list: readonly IAgentSessionMeta[]) => sortSessionsForHome(list, view.chatOrder, options.manualOrder);
+	const chatGroups = options.chatGroups ?? [];
+	const groupOfChat = new Map<string, string>();
+	for (const group of chatGroups) {
+		for (const id of group.chats) {
+			groupOfChat.set(id, group.id);
+		}
+	}
+	// The groups the user made are one more way to group: the first level, the second ("then by"), or not shown.
+	const byGroup = view.grouping === 'group';
+	const subGrouping = effectiveSubGrouping(view);
+	const sub: IAgentHomeSubLevel | undefined = subGrouping === 'none' ? undefined : { grouping: subGrouping, now, chatGroups, groupOfChat };
+	const unsplit: IAgentHomeTreeOptions = options;
+	const split: IAgentHomeTreeOptions & AgentHomePaging = { ...options, sub };
+	options = split;
+	// Grouped by the user's groups, a chat stays in its group pinned or busy: it was put there by hand.
+	const pinned = byGroup ? [] : sort(active.filter(session => session.pinned));
+	// Busy chats fold into Working and come back to the inbox when they finish, fail or need the user.
+	const working = options.workingShelf && !byGroup
+		? sortWorkingSessions(active.filter(session => sessionInWorkingShelf(session, options.live?.get(session.id))))
+		: [];
+	const folded = new Set(working);
+	// Group, then Status: each group keeps its settled and snoozed chats, under those headers.
+	const shelvesInGroups = byGroup && subGrouping === 'status';
+	const unpinned = shelvesInGroups ? visible : byGroup ? active : active.filter(session => !session.pinned && !folded.has(session));
+	const filtered = anyHomeFilterActive(view);
+
+	const body: IAgentHomeNode[] = [];
+	const flat = isFlatGrouping(view.grouping);
+	if (pinned.length) {
+		// Split by status, every chat here would sit under one "Pinned" header again.
+		body.push(bucketNode('pinned', localize('voltAgent.home.pinned', "Pinned"), pinned, subGrouping === 'status' ? unsplit : options, { add: flat }));
+	}
+	if (byGroup) {
+		// An empty group keeps its header: chats are dragged onto it. So does No Group, to drag them back out.
+		for (const group of chatGroups) {
+			const members = sort(unpinned.filter(session => groupOfChat.get(session.id) === group.id));
+			body.push(bucketNode(chatGroupBucketId(group.id), group.name, members, options, { count: members.length }));
+		}
+		const rest = sort(unpinned.filter(session => !groupOfChat.has(session.id)));
+		body.push(bucketNode(AGENT_HOME_NO_GROUP_ID, localize('voltAgent.home.noGroup', "No Group"), rest, options, { add: true, count: rest.length }));
+	}
+	const shelved = (shelf: Exclude<AgentHomeSessionShelf, 'active'>) => sort(visible.filter(session => sessionHomeShelf(session) === shelf));
+	// Status grouping lists Settled and Snooze as status headers after Done; elsewhere they fold at the bottom.
+	const shelvesAsBuckets = view.grouping === 'status';
+	if (byGroup) {
+		// Its groups are listed above.
+	} else if (flat) {
+		const buckets = flatBucketNodes(view.grouping, sort(unpinned), now, options);
+		// Status order: Draft, Pinned, Needs Attention, Working, Done, then Settled and Snooze. Unsent drafts lead,
+		// above Pinned: they are what the user is in the middle of writing.
+		const bucketWithId = (id: string) => shelvesAsBuckets ? buckets.filter(node => node.element.type === 'bucket' && node.element.id === id) : [];
+		const drafts = bucketWithId('draft');
+		const done = bucketWithId('done');
+		body.unshift(...drafts);
+		body.push(...buckets.filter(node => !done.includes(node) && !drafts.includes(node)));
+		if (shelvesAsBuckets) {
+			if (working.length) {
+				// Working keeps the order work was sent in; its rows do not drag into another order.
+				body.push(bucketNode('working', statusBucketLabel('working'), working, { limits: options.limits, keep: options.keep }, { add: true, collapsed: true, count: working.length }));
+			}
+			body.push(...done);
+			for (const shelf of AGENT_HOME_SHELVES) {
+				const members = shelved(shelf);
+				if (members.length) {
+					body.push(bucketNode(shelf, agentHomeGroupLabel(shelf), members, options, { add: true }));
+				}
+			}
+		}
+		if (!body.length) {
+			// Every chat busy: an Agents header, without "No agents yet" over the Working shelf.
+			body.push({
+				element: { type: 'section', key: 'agents' },
+				collapsed: false,
+				children: working.length ? [] : [{ element: { type: 'empty', key: 'agents', filtered } }],
+			});
+		}
+	} else {
+		const key: AgentHomeSectionKey = view.grouping === 'repository' ? 'repositories' : 'workspaces';
+		const projects = projectNodes(unique, unpinned, view, workspaceFileIds, options);
+		body.push({
+			element: { type: 'section', key },
+			collapsed: false,
+			children: projects.length ? projects : [{ element: { type: 'empty', key, filtered } }],
+		});
+	}
+
+	/* Top nav (New Chat … Customize) lives outside the tree so it can pin while this body scrolls. */
+	const tree: IAgentHomeNode[] = [...body];
+
+	if (!shelvesAsBuckets && !shelvesInGroups) {
+		if (working.length) {
+			tree.push({
+				element: { type: 'group', id: 'working', count: working.length },
+				collapsed: true,
+				children: working.map(session => ({ element: { type: 'session' as const, session, folderKey: 'group:working', nested: false } })),
+			});
+		}
+		for (const shelf of AGENT_HOME_SHELVES) {
+			const members = shelved(shelf);
+			if (members.length) {
+				options.groupMembers?.set(`group:${shelf}`, members.map(session => session.id));
+				tree.push({
+					element: { type: 'group', id: shelf },
+					// Snoozed tabs come back on their own, so the countdown stays in view.
+					collapsed: shelf !== 'snooze',
+					children: members.map(session => ({ element: { type: 'session' as const, session, folderKey: `group:${shelf}`, nested: false } })),
+				});
+			}
+		}
+	}
+
+	return tree;
+}
+
+interface IBucketNodeOptions {
+	readonly collapsed?: boolean;
+	readonly add?: boolean;
+	readonly defaultLimit?: number;
+	readonly count?: number;
+}
+
+/** How a group pages its rows, the row that shows regardless, and where it notes its whole list for dragging (see {@link IAgentHomeTreeOptions}). */
+type AgentHomePaging = Pick<IAgentHomeTreeOptions, 'limits' | 'keep' | 'groupMembers'> & { readonly sub?: IAgentHomeSubLevel };
+
+/** The "then by" level: what splits the chats inside each group, and what that needs to know. */
+interface IAgentHomeSubLevel {
+	readonly grouping: Exclude<AgentHomeSubGrouping, 'none'>;
+	readonly now: number;
+	readonly chatGroups: readonly IAgentHomeChatGroup[];
+	readonly groupOfChat: ReadonlyMap<string, string>;
+}
+
+/** The bucket id of the chats in no group the user made, as a first level (`bucket:noGroup`) and a second. */
+export const AGENT_HOME_NO_GROUP_ID = 'noGroup';
+
+/** Where the "then by" level puts a chat: the id of its header inside a group. */
+export function subGroupIdOf(session: IAgentSessionMeta, grouping: Exclude<AgentHomeSubGrouping, 'none'>, groupOfChat: ReadonlyMap<string, string>, now = Date.now()): string {
+	switch (grouping) {
+		case 'group': return groupOfChat.get(session.id) ?? AGENT_HOME_NO_GROUP_ID;
+		// Settled and snoozed chats are statuses of their own, after Done. Pinned leads: as a second
+		// level there is no Pinned group above the list.
+		case 'status': {
+			const shelf = sessionHomeShelf(session);
+			return shelf !== 'active' ? shelf : session.pinned ? 'pinned' : sessionPrimaryStatus(session);
+		}
+		case 'updated': return updatedBucketId(sessionStamp(session), now);
+		case 'environment': return sessionEnvironmentTag(session);
+	}
+}
+
+/**
+ * `sessions` split by the "then by" level, in that level's fixed order, input order kept inside each.
+ * Undefined when the split says nothing: by user group, with no chat here in one.
+ */
+function subGroups(sessions: readonly IAgentSessionMeta[], sub: IAgentHomeSubLevel): { readonly id: string; readonly label: string; readonly members: IAgentSessionMeta[] }[] | undefined {
+	const idOf = (session: IAgentSessionMeta) => subGroupIdOf(session, sub.grouping, sub.groupOfChat, sub.now);
+	let order: { readonly id: string; readonly label: string }[];
+	switch (sub.grouping) {
+		case 'group':
+			// Chats in no group need no "No Group" header of their own: it shows only beside a real group, to set them apart.
+			if (!sessions.some(session => sub.groupOfChat.has(session.id))) {
+				return undefined;
+			}
+			order = [...sub.chatGroups.map(group => ({ id: group.id, label: group.name })), { id: AGENT_HOME_NO_GROUP_ID, label: localize('voltAgent.home.noGroup', "No Group") }];
+			break;
+		case 'status':
+			order = [
+				{ id: 'pinned', label: localize('voltAgent.home.pinned', "Pinned") },
+				...STATUS_BUCKET_ORDER.map(id => ({ id, label: statusBucketLabel(id) })),
+				...AGENT_HOME_SHELVES.map(id => ({ id, label: agentHomeGroupLabel(id) })),
+			];
+			break;
+		case 'updated':
+			order = UPDATED_BUCKET_ORDER.map(id => ({ id, label: updatedBucketLabel(id) }));
+			break;
+		case 'environment':
+			order = (['cloud', 'local'] as const).map(id => ({ id, label: environmentLabel(id) }));
+			break;
+	}
+	const members = new Map<string, IAgentSessionMeta[]>();
+	for (const session of sessions) {
+		const id = idOf(session);
+		const list = members.get(id) ?? [];
+		list.push(session);
+		members.set(id, list);
+	}
+	return order.filter(entry => members.has(entry.id)).map(entry => ({ ...entry, members: members.get(entry.id)! }));
+}
+
+function bucketNode(
+	id: string,
+	label: string,
+	sessions: readonly IAgentSessionMeta[],
+	paging: AgentHomePaging,
+	options: IBucketNodeOptions = {},
+): IAgentHomeNode {
+	const groupKey = `bucket:${id}`;
+	return {
+		element: { type: 'bucket', id, label, add: options.add, ...(options.count !== undefined ? { count: options.count } : {}) },
+		collapsed: options.collapsed ?? false,
+		children: pagedSessionNodes(groupKey, sessions, false, paging, options.defaultLimit),
+	};
+}
+
+/** Updated buckets past Last 7 Days start folded; Today / Yesterday / Last 7 Days stay open. */
+function updatedBucketCollapsed(id: AgentHomeUpdatedBucket): boolean {
+	switch (id) {
+		case 'today':
+		case 'yesterday':
+		case 'week':
+			return false;
+		case 'month':
+		case 'older':
+			return true;
+		default: {
+			const unexpected: never = id;
+			return unexpected;
+		}
+	}
+}
+
+function flatBucketNodes(
+	grouping: AgentHomeGrouping,
+	sessions: readonly IAgentSessionMeta[],
+	now: number,
+	paging: AgentHomePaging,
+): IAgentHomeNode[] {
+	switch (grouping) {
+		case 'updated':
+			return orderedBuckets<AgentHomeUpdatedBucket>(UPDATED_BUCKET_ORDER, sessions, session => updatedBucketId(sessionStamp(session), now))
+				.map(([id, members]) => bucketNode(id, updatedBucketLabel(id), members, paging, {
+					collapsed: updatedBucketCollapsed(id),
+					add: true,
+					defaultLimit: id === 'week' ? AGENT_HOME_WEEK_LIMIT : undefined,
+				}));
+		case 'status':
+			return orderedBuckets<AgentHomeSessionStatus>(STATUS_BUCKET_ORDER, sessions, sessionPrimaryStatus)
+				.map(([id, members]) => bucketNode(id, statusBucketLabel(id), members, paging, { add: true }));
+		case 'environment':
+			return orderedBuckets<AgentHomeEnvironmentFilter>(['cloud', 'local'], sessions, sessionEnvironmentTag)
+				.map(([id, members]) => bucketNode(id, environmentLabel(id), members, paging, { add: true }));
+		case 'group':
+		case 'repository':
+		case 'workspace':
+			return [];
+		default: {
+			const unexpected: never = grouping;
+			return unexpected;
+		}
+	}
+}
+
+/** Non-empty buckets in their fixed order; input order is kept inside each. */
+function orderedBuckets<T extends string>(order: readonly T[], sessions: readonly IAgentSessionMeta[], bucketOf: (session: IAgentSessionMeta) => T): [T, IAgentSessionMeta[]][] {
+	const buckets = new Map<T, IAgentSessionMeta[]>();
+	for (const session of sessions) {
+		const id = bucketOf(session);
+		const members = buckets.get(id) ?? [];
+		members.push(session);
+		buckets.set(id, members);
+	}
+	return order.filter(id => buckets.has(id)).map(id => [id, buckets.get(id)!]);
+}
+
+/** A group's rows: its chats, paged, or with a "then by" level the headers of that level with the chats under each. */
+function pagedSessionNodes(
+	groupKey: string,
+	sessions: readonly IAgentSessionMeta[],
+	nested: boolean,
+	paging: AgentHomePaging,
+	defaultLimit: number = AGENT_HOME_GROUP_LIMIT,
+): IAgentHomeNode[] {
+	const split = paging.sub ? subGroups(sessions, paging.sub) : undefined;
+	if (!split) {
+		return pagedRows(groupKey, sessions, nested, paging, defaultLimit);
+	}
+	return split.flatMap(group => {
+		const key = `${groupKey}/${group.id}`;
+		// Chats in none of the user's groups get no header: they list plainly after the groups.
+		if (paging.sub?.grouping === 'group' && group.id === AGENT_HOME_NO_GROUP_ID) {
+			return pagedRows(key, group.members, nested, paging, defaultLimit, true);
+		}
+		return {
+			element: { type: 'subgroup' as const, key, label: group.label, count: group.members.length, nested, id: group.id, by: paging.sub!.grouping },
+			// Settled chats are out of the way, as in their own group at the bottom of the list.
+			collapsed: paging.sub?.grouping === 'status' && group.id === 'settled',
+			children: pagedRows(key, group.members, nested, paging, defaultLimit),
+		};
+	});
+}
+
+function pagedRows(
+	groupKey: string,
+	sessions: readonly IAgentSessionMeta[],
+	nested: boolean,
+	paging: AgentHomePaging,
+	defaultLimit: number = AGENT_HOME_GROUP_LIMIT,
+	loose = false,
+): IAgentHomeNode[] {
+	paging.groupMembers?.set(groupKey, sessions.map(session => session.id));
+	const max = paging.limits?.get(groupKey) ?? defaultLimit;
+	const shown = sessions.slice(0, max);
+	// The chat on screen keeps its row past Show more: it goes last, above the Show more row.
+	const kept = paging.keep !== undefined && sessions.length > max ? sessions.slice(max).find(session => session.id === paging.keep) : undefined;
+	if (kept) {
+		shown.push(kept);
+	}
+	const more = sessions.length > shown.length;
+	const nodes: IAgentHomeNode[] = shown.map((session, index) => ({ element: { type: 'session' as const, session, folderKey: groupKey, nested, ...(!more && index === shown.length - 1 ? { tail: true } : {}), ...(loose ? { loose: true } : {}) } }));
+	if (more) {
+		nodes.push({ element: { type: 'more', groupKey, hidden: sessions.length - shown.length, nested, tail: true, ...(loose ? { loose: true } : {}) } });
+	}
+	return nodes;
+}
+
+interface IProjectDraft {
+	readonly key: string;
+	readonly label: string;
+	readonly multi: boolean;
+	folder?: IAgentHomeFolder;
+	current: boolean;
+	/** Position of the project's first registered folder, for Manual order. */
+	rank: number;
+	readonly sessions: IAgentSessionMeta[];
+}
+
+interface IProjectIdentity {
+	readonly key: string;
+	readonly label: string;
+	readonly multi: boolean;
+	readonly folder?: IAgentHomeFolder;
+}
+
+/**
+ * Repository and Workspace rows. A multi-folder agent tab gets one row for
+ * its whole set of folders. Repository grouping also merges clones and
+ * worktrees of one repository, using the folders' git remotes.
+ */
+function projectNodes(
+	folders: readonly IAgentHomeFolder[],
+	sessions: readonly IAgentSessionMeta[],
+	view: IAgentHomeViewState,
+	workspaceFileIds: ReadonlySet<string>,
+	options: IAgentHomeTreeOptions,
+): IAgentHomeNode[] {
+	const kind = view.grouping === 'repository' ? 'repository' : 'workspace';
+	const repos = options.repos ?? new Map<string, IAgentRepoInfo>();
+	const selfOwner = dominantRepoOwner(repos.values());
+	const identify = (paths: readonly string[], fallback: IAgentHomeFolder | undefined): IProjectIdentity | undefined => {
+		if (!paths.length) {
+			return fallback ? { key: homeFolderKey(fallback), label: fallback.name, multi: false, folder: fallback } : undefined;
+		}
+		const parts = paths.map(path => {
+			const folder = knownFolder(folders, path) ?? syntheticFolder(path);
+			const repo = kind === 'repository' ? repos.get(path) : undefined;
+			return {
+				key: repo ? `repo:${repo.id}` : homeFolderKey(folder),
+				label: repo ? repoDisplayName(repo, selfOwner) : folder.name,
+				folder,
+			};
+		});
+		const distinct = [...new Map(parts.map(part => [part.key, part])).values()];
+		if (distinct.length === 1) {
+			return { key: distinct[0].key, label: distinct[0].label, multi: false, folder: distinct[0].folder };
+		}
+		return {
+			key: `multi:${distinct.map(part => part.key).sort().join('|')}`,
+			label: distinct.map(part => part.label).join(', '),
+			multi: true,
+		};
+	};
+
+	const drafts = new Map<string, IProjectDraft>();
+	const draftFor = (identity: IProjectIdentity): IProjectDraft => {
+		let draft = drafts.get(identity.key);
+		if (!draft) {
+			draft = { ...identity, current: false, rank: Number.MAX_SAFE_INTEGER, sessions: [] };
+			drafts.set(identity.key, draft);
+		}
+		return draft;
+	};
+
+	for (const session of sessions) {
+		const workspaceFile = workspaceFileIds.has(session.workspaceId)
+			? folders.find(folder => folder.workspace && folder.workspaceId === session.workspaceId)
+			: undefined;
+		// Chats without a project share one group; each has a scratch folder no one picks as a project.
+		if (isScratchSession(session)) {
+			draftFor({ key: 'scratch', label: scratchProjectLabel(), multi: false }).sessions.push(session);
+			continue;
+		}
+		const identity = workspaceFile && kind === 'workspace'
+			? { key: homeFolderKey(workspaceFile), label: workspaceFile.name, multi: true, folder: workspaceFile }
+			: identify(sessionFolders(session), folders.find(folder => !folder.workspace && folder.name === session.workspaceLabel)) ?? {
+				key: `label:${session.workspaceLabel}`,
+				label: session.workspaceLabel || localize('voltAgent.home.noFolder', "No Folder"),
+				multi: false,
+			};
+		draftFor(identity).sessions.push(session);
+	}
+
+	// Registered folders give Manual order, and the open project always has a row.
+	folders.forEach((folder, index) => {
+		if (!view.source.has(folderSourceTag(folder))) {
+			return;
+		}
+		const identity = folder.workspace
+			? { key: homeFolderKey(folder), label: folder.name, multi: true, folder }
+			: identify([folderPath(folder.uri)], folder);
+		if (!identity) {
+			return;
+		}
+		const existing = drafts.get(identity.key);
+		if (!existing && !folder.current) {
+			return;
+		}
+		const draft = existing ?? draftFor(identity);
+		draft.rank = Math.min(draft.rank, index);
+		draft.current = draft.current || folder.current;
+		// New chats land in the open folder, else a registered one rather than a clone only a session named.
+		if (!draft.multi && (folder.current || !draft.folder || !folders.includes(draft.folder))) {
+			draft.folder = folder;
+		}
+	});
+
+	const ordered = [...drafts.values()].map(draft => ({ draft, latest: draft.sessions.reduce((max, session) => Math.max(max, sessionStamp(session)), 0) }));
+	switch (view.groupOrder) {
+		case 'updated':
+			ordered.sort((a, b) => b.latest - a.latest || a.draft.rank - b.draft.rank);
+			break;
+		case 'manual':
+			ordered.sort((a, b) => a.draft.rank - b.draft.rank || b.latest - a.latest);
+			break;
+		default: {
+			const unexpected: never = view.groupOrder;
+			return unexpected;
+		}
+	}
+
+	return ordered.map(({ draft }) => {
+		const project: IAgentHomeProject = {
+			key: draft.key,
+			label: draft.label,
+			kind,
+			multi: draft.multi,
+			folder: draft.folder,
+			current: draft.current,
+		};
+		const children = pagedSessionNodes(`folder:${draft.key}`, sortSessionsForHome(draft.sessions, view.chatOrder, options.manualOrder), true, options);
+		return {
+			element: { type: 'folder' as const, project },
+			collapsed: !project.current,
+			children: children.length ? children : undefined,
+		};
+	});
+}
+
+function knownFolder(folders: readonly IAgentHomeFolder[], path: string): IAgentHomeFolder | undefined {
+	return folders.find(folder => !folder.workspace && (folderPath(folder.uri) === path || folder.uri.toString() === path));
+}
+
+/** A session can name a folder the sidebar does not list (not registered, dropped from recents). */
+function syntheticFolder(path: string): IAgentHomeFolder {
+	const uri = uriFromStoredRoot(path);
+	return { uri, name: basename(uri) || path, current: false, workspace: false };
+}
+
+function sessionMatchesFolder(session: IAgentSessionMeta, folderUri: string, folderPathValue: string, name: string): boolean {
+	if (session.workspaceFolder && (session.workspaceFolder === folderPathValue || session.workspaceFolder === folderUri)) {
+		return true;
+	}
+	return !session.workspaceFolder && session.workspaceLabel === name;
+}
+
+/** What the session row shows after its title, per the Show menu. */
+export interface IAgentHomeSessionContext {
+	/** Project the session belongs to: repository or folder name. */
+	readonly workspace?: string;
+	readonly branch?: string;
+}
+
+export function sessionMetaParts(session: IAgentSessionMeta, context: IAgentHomeSessionContext, view: IAgentHomeViewState, now: number): string[] {
+	const parts: string[] = [];
+	if (view.show.has('workspace') && context.workspace) {
+		parts.push(context.workspace);
+	}
+	if (view.show.has('branch') && context.branch) {
+		parts.push(context.branch);
+	}
+	const environment = sessionEnvironmentTag(session);
+	if (view.show.has('machine')) {
+		parts.push(environmentLabel(environment));
+	}
+	// Local is the default; only an agent running elsewhere is called out.
+	if (view.show.has('environment') && environment !== 'local' && !view.show.has('machine')) {
+		parts.push(environmentLabel(environment));
+	}
+	// PR metadata is not recorded yet, so there is never a PR to show.
+	// A snoozed tab counts down to its return instead of up from its last change.
+	if (session.snoozed) {
+		if (session.snoozedUntil !== undefined) {
+			parts.push(compactCountdown(session.snoozedUntil - now));
+		}
+		return parts;
+	}
+	// Nothing sent yet: the age slot says Draft, unless the badge already does. The first message drops it for the usual age.
+	if (session.turnCount === 0) {
+		if (!sessionShowsStatusBadge(session, view)) {
+			parts.push(localize('voltAgent.home.draft', "Draft"));
+		}
+	} else if (view.show.has('updated')) {
+		parts.push(compactSessionAge(sessionStamp(session), now));
+	}
+	return parts;
+}
+
+/** Agent tabs take more than one line while the Show menu puts anything under the title (summary, branch, PR, model). */
+export function isTwoLineView(view: IAgentHomeViewState): boolean {
+	return view.show.has('branch') || view.show.has('pr') || view.show.has('model') || view.show.has('summary');
+}
+
+export interface IAgentHomeSecondLine {
+	/** The chat's branch: its worktree's, else the checkout's. */
+	readonly branch?: string;
+	/** Where it lives when there is no branch to show (a folder outside git). */
+	readonly place?: string;
+	readonly model?: string;
+}
+
+/**
+ * The second line of an agent tab: the branch on the left (the PR badge follows it), the model it
+ * last ran on at the right. A chat with no branch names its project instead, so the line still
+ * says where the chat works.
+ */
+export function sessionSecondLine(session: IAgentSessionMeta, context: IAgentHomeSessionContext, view: IAgentHomeViewState, modelLabel?: string): IAgentHomeSecondLine {
+	const branch = view.show.has('branch') ? (session.worktreeBranch || context.branch) : undefined;
+	const model = view.show.has('model') ? (modelLabel || session.model) : undefined;
+	return {
+		...(branch ? { branch } : {}),
+		...(!branch && context.workspace ? { place: context.workspace } : {}),
+		...(model ? { model } : {}),
+	};
+}
+
+/**
+ * How a chat's summary reads:
+ * - `ask`: the prompt just sent, until the agent says anything.
+ * - `live`: what the agent says it is doing now.
+ * - `input`: it waits on the user (an approval, a question).
+ * - `done`: how its last reply starts, not looked at yet. `seen` once it was.
+ * - `failed`: why the run failed.
+ * - `paused`: stopped or interrupted; what it last said.
+ */
+export type AgentHomeSummaryTone = 'ask' | 'live' | 'input' | 'done' | 'seen' | 'failed' | 'paused';
+
+export interface IAgentHomeSummary {
+	readonly text: string;
+	readonly tone: AgentHomeSummaryTone;
+}
+
+/**
+ * The lines under an agent tab's title: one summary that follows the chat. Sending a prompt shows the
+ * prompt; the agent's own words replace it while it works; its final message replaces those when it
+ * ends. A chat with nothing sent has none.
+ */
+export function sessionSummary(session: IAgentSessionMeta, live?: AgentHomeWorkState, seen = false): IAgentHomeSummary | undefined {
+	if (session.turnCount === 0) {
+		return undefined;
+	}
+	const said = session.summary?.trim();
+	switch (session.attention) {
+		case 'approval':
+			return { tone: 'input', text: said ? localize('voltAgent.home.summary.approvalAfter', "Needs your approval \u00b7 {0}", said) : localize('voltAgent.home.summary.approval', "Needs your approval to continue") };
+		case 'question':
+			return { tone: 'input', text: said ? localize('voltAgent.home.summary.questionAfter', "Has a question for you \u00b7 {0}", said) : localize('voltAgent.home.summary.question', "Has a question for you") };
+		case undefined: break;
+		default: {
+			const unexpected: never = session.attention;
+			return unexpected;
+		}
+	}
+	const work = sessionWorkState(session, live);
+	if (work === 'delegating') {
+		return { tone: 'live', text: said ? localize('voltAgent.home.summary.delegatingAfter', "Waiting on its subagents \u00b7 {0}", said) : localize('voltAgent.home.summary.delegating', "Waiting on its subagents") };
+	}
+	if (work === 'working') {
+		// History still holds the last reply while a new turn starts: only a running record speaks for this turn.
+		if (said && session.status === 'running') {
+			return { tone: 'live', text: said };
+		}
+		return session.lastPrompt ? { tone: 'ask', text: session.lastPrompt } : said ? { tone: 'live', text: said } : undefined;
+	}
+	switch (session.status) {
+		case 'error':
+			return { tone: 'failed', text: said || localize('voltAgent.home.summary.failed', "The run failed before it replied") };
+		case 'interrupted':
+		case 'cancelled': {
+			const text = said || session.lastPrompt;
+			return text ? { tone: 'paused', text } : undefined;
+		}
+		case 'running':
+		case 'done':
+		case 'idle':
+			return said ? { tone: seen ? 'seen' : 'done', text: said } : undefined;
+		default: {
+			const unexpected: never = session.status;
+			return unexpected;
+		}
+	}
+}
+
+export function agentHomeGroupLabel(id: AgentHomeGroupId): string {
+	switch (id) {
+		case 'working':
+			return localize('voltAgent.home.working', "Working");
+		case 'settled':
+			return localize('voltAgent.home.settled', "Settled");
+		case 'snooze':
+			return localize('voltAgent.home.snoozed', "Snoozed");
+		default: {
+			const unexpected: never = id;
+			return unexpected;
+		}
+	}
+}
+
+/**
+ * What the row's + control starts: a folder/project for repository/workspace
+ * rows, or an empty (no-project) chat for flat group headers.
+ */
+export function agentHomeAddStart(element: AgentHomeElement):
+	| { readonly kind: 'folder'; readonly root: URI; readonly name: string }
+	| { readonly kind: 'none' }
+	| undefined {
+	switch (element.type) {
+		case 'folder': {
+			const folder = element.project.folder;
+			if (!folder || folder.workspace) {
+				return undefined;
+			}
+			return { kind: 'folder', root: folder.uri, name: folder.name };
+		}
+		case 'bucket':
+			return element.add ? { kind: 'none' } : undefined;
+		case 'newChat':
+		case 'action':
+		case 'section':
+		case 'group':
+		case 'session':
+		case 'runGroup':
+		case 'subgroup':
+		case 'more':
+		case 'empty':
+		case 'cloudHeader':
+		case 'cloud':
+			return undefined;
+		default: {
+			const unexpected: never = element;
+			return unexpected;
+		}
+	}
+}
+
+export type AgentHomeStatusBadgeKind = 'input' | 'working' | 'woke' | 'done' | 'draft' | 'limited' | 'failed' | 'interrupted' | 'stopped';
+
+export interface IAgentHomeStatusBadge {
+	readonly kind: AgentHomeStatusBadgeKind;
+	readonly label: string;
+}
+
+/** Active tabs carry a status badge after their age; Settled and Snoozed tabs do not. */
+export function sessionShowsStatusBadge(session: IAgentSessionMeta, view: IAgentHomeViewState): boolean {
+	return view.show.has('status') && sessionHomeShelf(session) === 'active';
+}
+
+/**
+ * The badge after an agent tab's age: "Input", "Working 2m", "Waiting", "Woke", "Done", "Draft", "Limit reached",
+ * "Failed", "Interrupted", "Stopped". Idle tabs have none. `live` is the orchestrator's view (see {@link agentHomeLiveWork}).
+ * Read from the persisted session meta (status, summary), so it survives a reload. `seen`: the reply was looked at,
+ * so "Done" is no longer news and the tab reads like an idle one.
+ */
+export function sessionStatusBadge(session: IAgentSessionMeta, now: number, live?: AgentHomeWorkState, seen = false): IAgentHomeStatusBadge | undefined {
+	switch (session.attention) {
+		case 'approval':
+		case 'question':
+			return { kind: 'input', label: localize('voltAgent.home.badge.input', "Input") };
+		case undefined: break;
+		default: {
+			const unexpected: never = session.attention;
+			return unexpected;
+		}
+	}
+	if (session.status !== 'running') {
+		// History has not caught up with a turn that is starting, or the chat waits on its subagents.
+		switch (sessionWorkState(session, live)) {
+			case 'working': return { kind: 'working', label: localize('voltAgent.home.badge.working', "Working") };
+			case 'delegating': return { kind: 'working', label: localize('voltAgent.home.badge.waiting', "Waiting") };
+			case undefined: break;
+		}
+	}
+	// Back from a timed snooze and not opened yet. A run that started since says Working instead.
+	if (session.wokeAt !== undefined && session.status !== 'running') {
+		return { kind: 'woke', label: localize('voltAgent.home.badge.woke', "Woke") };
+	}
+	switch (session.status) {
+		case 'running':
+			return {
+				kind: 'working',
+				label: session.lastPromptAt
+					? localize('voltAgent.home.badge.workingFor', "Working {0}", compactDuration(now - session.lastPromptAt))
+					: localize('voltAgent.home.badge.working', "Working"),
+			};
+		case 'error':
+			// A failed run's summary is its error (assistantSummary), so a usage limit reads apart from other failures.
+			return isUsageLimitText(session.summary)
+				? limitReachedBadge()
+				: { kind: 'failed', label: localize('voltAgent.home.badge.failed', "Failed") };
+		case 'interrupted':
+			return { kind: 'interrupted', label: localize('voltAgent.home.badge.interrupted', "Interrupted") };
+		case 'done':
+			// Some CLIs end the turn normally with the limit message as the whole reply.
+			if (LIMIT_REPLY.test(session.summary ?? '')) {
+				return limitReachedBadge();
+			}
+			return seen ? undefined : { kind: 'done', label: localize('voltAgent.home.badge.done', "Done") };
+		case 'idle':
+			return session.turnCount === 0 ? { kind: 'draft', label: localize('voltAgent.home.badge.draft', "Draft") } : undefined;
+		case 'cancelled':
+			// The transcript ends such a turn with "Stopped · Resume · Try again".
+			return { kind: 'stopped', label: localize('voltAgent.home.badge.stopped', "Stopped") };
+		default: {
+			const unexpected: never = session.status;
+			return unexpected;
+		}
+	}
+}
+
+/** A reply that is only a provider's limit notice ("You've hit your limit · resets 3pm"), not prose about limits. */
+const LIMIT_REPLY = /^(?:you(?:'|\u2019)ve hit your|you have hit your|(?:claude ai )?usage limit reached)\b/i;
+
+function limitReachedBadge(): IAgentHomeStatusBadge {
+	return { kind: 'limited', label: localize('voltAgent.home.badge.limitReached', "Limit reached") };
+}
+
+export type AgentSnoozePresetId = 'hour' | 'threeHours' | 'evening' | 'tomorrow';
+
+export interface IAgentSnoozePreset {
+	readonly id: AgentSnoozePresetId;
+	readonly label: string;
+	/** When the tab comes back, ms since epoch. */
+	readonly until: number;
+}
+
+/** Hour this evening starts; "This evening" is offered until an hour before it. */
+const SNOOZE_EVENING_HOUR = 18;
+const SNOOZE_MORNING_HOUR = 9;
+
+/** The snooze menu's quick picks, in local time. */
+export function agentSnoozePresets(now: number): IAgentSnoozePreset[] {
+	const hour = 3_600_000;
+	const presets: IAgentSnoozePreset[] = [
+		{ id: 'hour', label: localize('voltAgent.snooze.hour', "In 1 hour"), until: now + hour },
+		{ id: 'threeHours', label: localize('voltAgent.snooze.threeHours', "In 3 hours"), until: now + 3 * hour },
+	];
+	const evening = new Date(now);
+	evening.setHours(SNOOZE_EVENING_HOUR, 0, 0, 0);
+	if (evening.getTime() - now >= hour) {
+		presets.push({ id: 'evening', label: localize('voltAgent.snooze.evening', "This evening"), until: evening.getTime() });
+	}
+	const tomorrow = new Date(now);
+	tomorrow.setDate(tomorrow.getDate() + 1);
+	tomorrow.setHours(SNOOZE_MORNING_HOUR, 0, 0, 0);
+	presets.push({ id: 'tomorrow', label: localize('voltAgent.snooze.tomorrow', "Tomorrow"), until: tomorrow.getTime() });
+	return presets;
+}
+
+export type AgentSnoozeUnit = 'minutes' | 'hours' | 'days' | 'weeks';
+
+export const AGENT_SNOOZE_UNITS: readonly AgentSnoozeUnit[] = ['minutes', 'hours', 'days', 'weeks'];
+
+const SNOOZE_UNIT: Record<AgentSnoozeUnit, 'minute' | 'hour' | 'day' | 'week'> = {
+	minutes: 'minute',
+	hours: 'hour',
+	days: 'day',
+	weeks: 'week',
+};
+
+/**
+ * End of a "Snooze for N units" pick; undefined unless N is a whole number from 1 up. Days and weeks
+ * are calendar days, so "1 day" at 9:00 comes back at 9:00 across a DST change.
+ */
+export function agentSnoozeAfter(now: number, amount: number, unit: AgentSnoozeUnit): number | undefined {
+	return Number.isInteger(amount) && amount > 0 ? dayjs(now).add(amount, SNOOZE_UNIT[unit]).valueOf() : undefined;
+}
+
+/** End of a "Date and time" pick: `minutes` after midnight on `day`, local time. Undefined once that moment has passed. */
+export function agentSnoozeAt(now: number, day: number, minutes: number): number | undefined {
+	if (!Number.isFinite(day) || !Number.isInteger(minutes) || minutes < 0 || minutes >= MINUTES_PER_DAY) {
+		return undefined;
+	}
+	const at = combineDayAndTime(day, minutes);
+	return at > now ? at : undefined;
+}

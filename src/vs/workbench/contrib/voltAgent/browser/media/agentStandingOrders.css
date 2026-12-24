@@ -1,0 +1,190 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * A chat's standing orders (agentStandingOrderRows.ts): a card at the end of the thread, just
+ * before the jobs the agent waits on, lined up with the agent's reply text like them
+ * (.volt-agent-job-waits). Its rows are a list that runs edge to edge inside the card.
+ */
+.volt-agent-standing-orders {
+	display: flex;
+	flex-direction: column;
+	flex-shrink: 0;
+	width: 100%;
+	max-width: 728px;
+	margin: -6px auto 0;
+	padding: 0 13px;
+	box-sizing: border-box;
+	container: volt-standing-orders / inline-size;
+}
+
+/* A narrow chat column keeps the name and the next run; the counts go first, then the schedule. */
+@container volt-standing-orders (max-width: 560px) {
+	.volt-agent-standing-order-runs,
+	.volt-agent-standing-order-target {
+		display: none;
+	}
+}
+
+@container volt-standing-orders (max-width: 440px) {
+	.volt-agent-standing-order-last,
+	.volt-agent-standing-order-schedule {
+		display: none;
+	}
+}
+
+.volt-agent-standing-orders-head {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	padding: 7px 12px 6px;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	border-bottom: 0;
+	border-radius: 10px 10px 0 0;
+	background: color-mix(in srgb, var(--vscode-foreground) 3%, transparent);
+	font-size: 12px;
+	line-height: 16px;
+	color: color-mix(in srgb, var(--vscode-foreground) 62%, transparent);
+}
+
+.volt-agent-standing-orders-title {
+	font-weight: 500;
+}
+
+.volt-agent-standing-orders-count {
+	font-variant-numeric: tabular-nums;
+	color: color-mix(in srgb, var(--vscode-foreground) 45%, transparent);
+}
+
+/* The list sits on the card's bottom edge; the card's corners clip the last row's highlight. */
+.volt-agent-standing-orders-list {
+	overflow: hidden;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	border-top: 0;
+	border-radius: 0 0 10px 10px;
+	background: color-mix(in srgb, var(--vscode-foreground) 3%, transparent);
+}
+
+.volt-agent-standing-orders-list .monaco-list-row {
+	border-radius: 0;
+}
+
+.volt-agent-standing-order {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 28px;
+	min-width: 0;
+	padding: 0 6px 0 12px;
+	box-sizing: border-box;
+	font-size: 13px;
+	cursor: pointer;
+}
+
+.volt-agent-standing-order-icon {
+	display: inline-flex;
+	flex: none;
+	color: color-mix(in srgb, var(--vscode-foreground) 62%, transparent);
+}
+
+.monaco-workbench .volt-agent-standing-order .volt-agent-standing-order-icon .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+.volt-agent-standing-order-name {
+	flex: 0 1 auto;
+	min-width: 40px;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.volt-agent-standing-order.paused .volt-agent-standing-order-name {
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-standing-order-schedule,
+.volt-agent-standing-order-target,
+.volt-agent-standing-order-next,
+.volt-agent-standing-order-last,
+.volt-agent-standing-order-runs {
+	flex: none;
+	font-size: 12px;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-standing-order-target {
+	flex: 0 2 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-agent-standing-order-target:empty,
+.volt-agent-standing-order-next:empty {
+	display: none;
+}
+
+.volt-agent-standing-order-space {
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-agent-standing-order-last.failed {
+	color: var(--vscode-testing-iconFailed, #f14c4c);
+}
+
+.volt-agent-standing-order-last.running {
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-standing-order-actions {
+	display: inline-flex;
+	flex: none;
+	gap: 2px;
+	opacity: 0;
+	transition: opacity 120ms ease;
+}
+
+.volt-agent-standing-orders-list .monaco-list-row:hover .volt-agent-standing-order-actions,
+.volt-agent-standing-orders-list .monaco-list-row.focused .volt-agent-standing-order-actions,
+.volt-agent-standing-order-actions:focus-within {
+	opacity: 1;
+}
+
+.volt-agent-standing-order-action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border: 0;
+	border-radius: 5px;
+	background: transparent;
+	color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+	cursor: pointer;
+}
+
+.volt-agent-standing-order-action:hover {
+	color: var(--vscode-foreground);
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+}
+
+.volt-agent-standing-order-action:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-agent-standing-order-action-icon {
+	display: inline-flex;
+}
+
+.monaco-workbench .volt-agent-standing-order .volt-agent-standing-order-action .codicon[class*='codicon-'] {
+	font-size: 13px;
+}

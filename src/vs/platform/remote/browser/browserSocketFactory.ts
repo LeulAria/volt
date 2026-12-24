@@ -187,7 +187,8 @@ class BrowserWebSocket extends Disposable implements IWebSocket {
 			return;
 		}
 		this.traceSocketEvent(SocketDiagnosticsEventType.Write, data);
-		this._socket.send(data);
+		// The bytes never live in a SharedArrayBuffer; TypeScript 6 only narrows WebSocket.send to ArrayBuffer-backed views.
+		this._socket.send(data as ArrayBuffer | ArrayBufferView<ArrayBuffer>);
 	}
 
 	close(): void {
@@ -278,7 +279,11 @@ export class BrowserSocketFactory implements ISocketFactory<RemoteConnectionType
 		return true;
 	}
 
-	connect({ host, port }: WebSocketRemoteConnection, path: string, query: string, debugLabel: string): Promise<ISocket> {
+	connect({ host, port, volt }: WebSocketRemoteConnection, path: string, query: string, debugLabel: string): Promise<ISocket> {
+		if (volt) {
+			path = `${volt.pathPrefix}${path}`;
+			query = `${query}&${volt.query}`;
+		}
 		return new Promise<ISocket>((resolve, reject) => {
 			const webSocketSchema = (/^https:/.test(mainWindow.location.href) ? 'wss' : 'ws');
 			const socket = this._webSocketFactory.create(`${webSocketSchema}://${(/:/.test(host) && !/\[/.test(host)) ? `[${host}]` : host}:${port}${path}?${query}&skipWebSocketFrames=false`, debugLabel);

@@ -14,16 +14,17 @@ import { IStorageService } from '../../../../platform/storage/common/storage.js'
 import { contrastBorder } from '../../../../platform/theme/common/colorRegistry.js';
 import { IThemeService } from '../../../../platform/theme/common/themeService.js';
 import { ActiveAuxiliaryContext, AuxiliaryBarFocusContext } from '../../../common/contextkeys.js';
-import { ACTIVITY_BAR_BADGE_BACKGROUND, ACTIVITY_BAR_BADGE_FOREGROUND, ACTIVITY_BAR_TOP_ACTIVE_BORDER, ACTIVITY_BAR_TOP_DRAG_AND_DROP_BORDER, ACTIVITY_BAR_TOP_FOREGROUND, ACTIVITY_BAR_TOP_INACTIVE_FOREGROUND, PANEL_ACTIVE_TITLE_BORDER, PANEL_ACTIVE_TITLE_FOREGROUND, PANEL_DRAG_AND_DROP_BORDER, PANEL_INACTIVE_TITLE_FOREGROUND, SIDE_BAR_BACKGROUND, SIDE_BAR_BORDER, SIDE_BAR_TITLE_BORDER, SIDE_BAR_FOREGROUND } from '../../../common/theme.js';
+import { ACTIVITY_BAR_BADGE_BACKGROUND, ACTIVITY_BAR_BADGE_FOREGROUND, ACTIVITY_BAR_TOP_ACTIVE_BORDER, ACTIVITY_BAR_TOP_DRAG_AND_DROP_BORDER, ACTIVITY_BAR_TOP_FOREGROUND, ACTIVITY_BAR_TOP_INACTIVE_FOREGROUND, PANEL_ACTIVE_TITLE_BORDER, PANEL_ACTIVE_TITLE_FOREGROUND, PANEL_DRAG_AND_DROP_BORDER, PANEL_INACTIVE_TITLE_FOREGROUND, SIDE_BAR_BACKGROUND, SIDE_BAR_BORDER, SIDE_BAR_TITLE_BORDER, SIDE_BAR_FOREGROUND, TITLE_BAR_ACTIVE_BACKGROUND } from '../../../common/theme.js';
 import { IViewDescriptorService } from '../../../common/views.js';
 import { IExtensionService } from '../../../services/extensions/common/extensions.js';
 import { ActivityBarPosition, IWorkbenchLayoutService, LayoutSettings, Parts, Position } from '../../../services/layout/browser/layoutService.js';
+import { $, addDisposableListener, append } from '../../../../base/browser/dom.js';
 import { HoverPosition } from '../../../../base/browser/ui/hover/hoverWidget.js';
 import { IAction, Separator, SubmenuAction, toAction } from '../../../../base/common/actions.js';
 import { ToggleAuxiliaryBarAction } from './auxiliaryBarActions.js';
 import { assertReturnsDefined } from '../../../../base/common/types.js';
 import { LayoutPriority } from '../../../../base/browser/ui/splitview/splitview.js';
-import { ToggleSidebarPositionAction } from '../../actions/layoutActions.js';
+import { ToggleSidebarPositionAction, ToggleSidebarVisibilityAction } from '../../actions/layoutActions.js';
 import { ICommandService } from '../../../../platform/commands/common/commands.js';
 import { AbstractPaneCompositePart, CompositeBarPosition } from '../paneCompositePart.js';
 import { ActionsOrientation } from '../../../../base/browser/ui/actionbar/actionbar.js';
@@ -32,6 +33,9 @@ import { IMenuService, MenuId } from '../../../../platform/actions/common/action
 import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
 import { getContextMenuActions } from '../../../../platform/actions/browser/menuEntryActionViewItem.js';
 import { IHoverService } from '../../../../platform/hover/browser/hover.js';
+import { applyAgentStatusbarShift, resetAgentStatusbarShift } from '../titlebar/agentLayoutChrome.js';
+import { agentPrimarySidebarToggleInTitlebar, createPrimarySidebarToggleIcon } from '../titlebar/sidebarToggleIcon.js';
+import { AGENT_SIDEBAR_ICON_COLUMN_CLASS, AGENT_SIDEBAR_ICON_COLUMN_MIN_WIDTH, AGENT_SIDEBAR_RAIL_CLASS, AGENT_SIDEBAR_RAIL_WIDTH } from '../titlebar/layoutModeStartup.js';
 
 interface IAuxiliaryBarPartConfiguration {
 	position: ActivityBarPosition;
@@ -47,11 +51,51 @@ export class AuxiliaryBarPart extends AbstractPaneCompositePart {
 	static readonly placeholdeViewContainersKey = 'workbench.auxiliarybar.placeholderPanels';
 	static readonly viewContainersWorkspaceStateKey = 'workbench.auxiliarybar.viewContainersWorkspaceState';
 
-	// Use the side bar dimensions
-	override readonly minimumWidth: number = 170;
-	override readonly maximumWidth: number = Number.POSITIVE_INFINITY;
+	static readonly AGENT_MIN_WIDTH = 180;
+	static readonly AGENT_DEFAULT_WIDTH = 230;
+	/** The agent list's width in a window that never had it dragged. */
+	static readonly AGENT_OPEN_WIDTH = 260;
+	/** What AGENT_OPEN_WIDTH used to be: a list saved at one of them was never dragged, so it takes the new one. */
+	static readonly AGENT_PREVIOUS_OPEN_WIDTHS: readonly number[] = [300, 240];
+	static readonly AGENT_MAX_RATIO = 0.35;
+
+	/** Widest the agent list may be dragged in a window this wide: 35% of it. */
+	static agentMaxWidth(containerWidth: number): number {
+		return Math.max(AuxiliaryBarPart.AGENT_MIN_WIDTH, Math.floor(containerWidth * AuxiliaryBarPart.AGENT_MAX_RATIO));
+	}
+
 	override readonly minimumHeight: number = 0;
 	override readonly maximumHeight: number = Number.POSITIVE_INFINITY;
+
+	private get isAgentLayout(): boolean {
+		return this.layoutService.mainContainer.classList.contains('volt-layout-agent');
+	}
+
+	/** The agent list folded to its icon rail: one fixed width, no sash. */
+	private get isAgentRail(): boolean {
+		return this.isAgentLayout && this.layoutService.mainContainer.classList.contains(AGENT_SIDEBAR_RAIL_CLASS);
+	}
+
+	override get minimumWidth(): number {
+		if (this.isAgentRail) {
+			return AGENT_SIDEBAR_RAIL_WIDTH;
+		}
+		if (!this.isAgentLayout) {
+			return 360;
+		}
+		// Beside its icon column the list keeps room for the chats.
+		return this.layoutService.mainContainer.classList.contains(AGENT_SIDEBAR_ICON_COLUMN_CLASS) ? AGENT_SIDEBAR_ICON_COLUMN_MIN_WIDTH : AuxiliaryBarPart.AGENT_MIN_WIDTH;
+	}
+
+	override get maximumWidth(): number {
+		if (!this.isAgentLayout) {
+			return Number.POSITIVE_INFINITY;
+		}
+		if (this.isAgentRail) {
+			return AGENT_SIDEBAR_RAIL_WIDTH;
+		}
+		return Math.max(this.minimumWidth, AuxiliaryBarPart.agentMaxWidth(this.layoutService.mainContainerDimension?.width ?? 0));
+	}
 
 	get preferredHeight(): number | undefined {
 		// Don't worry about titlebar or statusbar visibility
@@ -60,6 +104,12 @@ export class AuxiliaryBarPart extends AbstractPaneCompositePart {
 	}
 
 	get preferredWidth(): number | undefined {
+		if (this.isAgentRail) {
+			return AGENT_SIDEBAR_RAIL_WIDTH;
+		}
+		if (this.isAgentLayout) {
+			return AuxiliaryBarPart.AGENT_DEFAULT_WIDTH;
+		}
 		const activeComposite = this.getActivePaneComposite();
 
 		if (!activeComposite) {
@@ -71,12 +121,13 @@ export class AuxiliaryBarPart extends AbstractPaneCompositePart {
 			return;
 		}
 
-		return Math.max(width, 300);
+		return Math.max(width, this.minimumWidth);
 	}
 
 	readonly priority = LayoutPriority.Low;
 
 	private configuration: IAuxiliaryBarPartConfiguration;
+	private primarySidebarToggle: HTMLButtonElement | undefined;
 
 	constructor(
 		@INotificationService notificationService: INotificationService,
@@ -123,6 +174,8 @@ export class AuxiliaryBarPart extends AbstractPaneCompositePart {
 
 		this.configuration = this.resolveConfiguration();
 
+		this._register(this.layoutService.onDidChangePartVisibility(() => this.syncAgentSidebarChromeFromVisibility()));
+
 		this._register(configurationService.onDidChangeConfiguration(e => {
 			if (e.affectsConfiguration(LayoutSettings.ACTIVITY_BAR_LOCATION)) {
 				this.configuration = this.resolveConfiguration();
@@ -130,6 +183,9 @@ export class AuxiliaryBarPart extends AbstractPaneCompositePart {
 			} else if (e.affectsConfiguration('workbench.secondarySideBar.showLabels')) {
 				this.configuration = this.resolveConfiguration();
 				this.updateCompositeBar(true);
+			} else if (e.affectsConfiguration('workbench.sideBar.location')) {
+				this.updateStyles();
+				this._onDidChange.fire(undefined);
 			}
 		}));
 	}
@@ -141,6 +197,42 @@ export class AuxiliaryBarPart extends AbstractPaneCompositePart {
 		const showLabels = canShowLabels && this.configurationService.getValue('workbench.secondarySideBar.showLabels') !== false;
 
 		return { position, canShowLabels, showLabels };
+	}
+
+	override create(parent: HTMLElement): void {
+		super.create(parent);
+		this.installPrimarySidebarToggle(parent);
+	}
+
+	private installPrimarySidebarToggle(parent: HTMLElement): void {
+		const button = append(parent, $('button.volt-primary-sidebar-toggle')) as HTMLButtonElement;
+		button.type = 'button';
+		// The solid glyph, the same as the right panel's toggle (mirrored there).
+		button.appendChild(createPrimarySidebarToggleIcon(button, 'closed'));
+		this.primarySidebarToggle = button;
+		this.updatePrimarySidebarToggleLabel();
+
+		this._register(addDisposableListener(button, 'click', event => {
+			event.preventDefault();
+			event.stopPropagation();
+			void this.commandService.executeCommand(ToggleSidebarVisibilityAction.ID);
+		}));
+		this._register(this.hoverService.setupDelayedHover(button, () => ({
+			content: this.primarySidebarToggleLabel(),
+			position: { hoverPosition: HoverPosition.BELOW },
+			appearance: { compact: true, showHoverHint: false },
+		})));
+		this._register(this.keybindingService.onDidUpdateKeybindings(() => this.updatePrimarySidebarToggleLabel()));
+	}
+
+	private primarySidebarToggleLabel(): string {
+		const label = localize('togglePrimarySideBar', "Toggle Primary Side Bar");
+		const keybinding = this.keybindingService.lookupKeybinding(ToggleSidebarVisibilityAction.ID)?.getLabel();
+		return keybinding ? localize('togglePrimarySideBarKb', "{0} ({1})", label, keybinding) : label;
+	}
+
+	private updatePrimarySidebarToggleLabel(): void {
+		this.primarySidebarToggle?.setAttribute('aria-label', this.primarySidebarToggleLabel());
 	}
 
 	private onDidChangeActivityBarLocation(): void {
@@ -156,7 +248,11 @@ export class AuxiliaryBarPart extends AbstractPaneCompositePart {
 		super.updateStyles();
 
 		const container = assertReturnsDefined(this.getContainer());
-		container.style.backgroundColor = this.getColor(SIDE_BAR_BACKGROUND) || '';
+		const agentSurface = this.layoutService.getSideBarPosition() === Position.RIGHT
+			|| container.classList.contains('volt-agent-home')
+			|| container.classList.contains('volt-agent-editor-tabs');
+		const agentLayout = this.layoutService.mainContainer.classList.contains('volt-layout-agent');
+		container.style.backgroundColor = agentLayout ? '' : (this.getColor(agentSurface ? TITLE_BAR_ACTIVE_BACKGROUND : SIDE_BAR_BACKGROUND) || '');
 		const borderColor = this.getColor(SIDE_BAR_BORDER) || this.getColor(contrastBorder);
 		const isPositionLeft = this.layoutService.getSideBarPosition() === Position.RIGHT;
 
@@ -232,6 +328,34 @@ export class AuxiliaryBarPart extends AbstractPaneCompositePart {
 			toggleShowLabelsAction,
 			toAction({ id: ToggleAuxiliaryBarAction.ID, label: localize('hide second side bar', "Hide Secondary Side Bar"), run: () => this.commandService.executeCommand(ToggleAuxiliaryBarAction.ID) })
 		]);
+	}
+
+	override layout(width: number, height: number, top: number, left: number): void {
+		super.layout(width, height, top, left);
+		const visible = this.layoutService.isVisible(Parts.AUXILIARYBAR_PART);
+		this.syncAgentSidebarChrome(this.isAgentLayout, visible ? width : 0);
+	}
+
+	private syncAgentSidebarChromeFromVisibility(): void {
+		if (!this.isAgentLayout) {
+			return;
+		}
+		const visible = this.layoutService.isVisible(Parts.AUXILIARYBAR_PART);
+		// An open drawer has no column of its own in the grid.
+		const drawerOpen = this.layoutService.mainContainer.classList.contains('volt-agent-drawer-open');
+		const width = visible ? (drawerOpen ? AuxiliaryBarPart.AGENT_DEFAULT_WIDTH : this.layoutService.getSize(Parts.AUXILIARYBAR_PART).width) : 0;
+		this.syncAgentSidebarChrome(true, width);
+	}
+
+	private syncAgentSidebarChrome(agent: boolean, sidebarWidth: number): void {
+		const root = this.layoutService.mainContainer;
+		if (agent) {
+			applyAgentStatusbarShift(root, sidebarWidth, this.layoutService.getSize(Parts.TITLEBAR_PART).height);
+		} else {
+			resetAgentStatusbarShift(root);
+		}
+		const sidebarOpen = agent && sidebarWidth > 0;
+		root.classList.toggle('volt-primary-sidebar-toggle-in-titlebar', agentPrimarySidebarToggleInTitlebar(agent, sidebarOpen));
 	}
 
 	protected shouldShowCompositeBar(): boolean {

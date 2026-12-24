@@ -92,6 +92,9 @@ export async function serveFile(filePath: string, cacheControl: CacheControl, lo
 
 const APP_ROOT = dirname(FileAccess.asFileUri('').fsPath);
 
+/** More workbench construction options for a page, from the process that embeds the server. */
+export type WebConfigurationProvider = (req: http.IncomingMessage) => Promise<Record<string, unknown> | undefined>;
+
 const STATIC_PATH = `/static`;
 const CALLBACK_PATH = `/callback`;
 const WEB_EXTENSION_PATH = `/web-extension-resource`;
@@ -104,6 +107,7 @@ export class WebClientServer {
 		private readonly _connectionToken: ServerConnectionToken,
 		private readonly _basePath: string,
 		private readonly _productPath: string,
+		private readonly _webConfiguration: WebConfigurationProvider | undefined,
 		@IServerEnvironmentService private readonly _environmentService: IServerEnvironmentService,
 		@ILogService private readonly _logService: ILogService,
 		@IRequestService private readonly _requestService: IRequestService,
@@ -369,6 +373,12 @@ export class WebClientServer {
 			productConfiguration,
 			callbackRoute: callbackRoute
 		};
+		const embedded = await this._webConfiguration?.(req);
+		if (embedded) {
+			const { productConfiguration: embeddedProduct, ...rest } = embedded as { productConfiguration?: Partial<IProductConfiguration> };
+			Object.assign(workbenchWebConfiguration, rest);
+			Object.assign(productConfiguration, embeddedProduct);
+		}
 
 		const cookies = cookie.parse(req.headers.cookie || '');
 		const locale = cookies['vscode.nls.locale'] || req.headers['accept-language']?.split(',')[0]?.toLowerCase() || 'en';
@@ -421,14 +431,15 @@ export class WebClientServer {
 
 		const cspDirectives = [
 			'default-src \'self\';',
-			'img-src \'self\' https: data: blob:;',
-			'media-src \'self\';',
+			`img-src 'self' https: data: blob:${this._webConfiguration ? ' http:' : ''};`,
+			`media-src 'self'${this._webConfiguration ? ' blob:' : ''};`,
 			`script-src 'self' 'unsafe-eval' ${WORKBENCH_NLS_BASE_URL ?? ''} blob: 'nonce-1nline-m4p' ${this._getScriptCspHashes(data).join(' ')} '${webWorkerExtensionHostIframeScriptSHA}' 'sha256-/r7rqQ+yrxt57sxLuQ6AMYcy/lUpvAIzHjIJt/OeLWU=' ${useTestResolver ? '' : `http://${remoteAuthority}`};`,  // the sha is the same as in src/vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html
 			'child-src \'self\';',
-			`frame-src 'self' https://*.vscode-cdn.net data:;`,
+			// Volt's workbench shows the agents' pages (a dev server's preview) in frames.
+			`frame-src 'self' https://*.vscode-cdn.net data:${this._webConfiguration ? ' http: https:' : ''};`,
 			'worker-src \'self\' data: blob:;',
 			'style-src \'self\' \'unsafe-inline\';',
-			'connect-src \'self\' ws: wss: https:;',
+			`connect-src 'self' ws: wss: https:${this._webConfiguration ? ' http:' : ''};`,
 			'font-src \'self\' blob:;',
 			'manifest-src \'self\';'
 		].join(' ');
@@ -437,7 +448,8 @@ export class WebClientServer {
 			'Content-Type': 'text/html',
 			'Content-Security-Policy': cspDirectives
 		};
-		if (this._connectionToken.type !== ServerConnectionTokenType.None) {
+		// An embedder (Volt's agent server) signs pages in itself and puts the token in their configuration.
+		if (this._connectionToken.type !== ServerConnectionTokenType.None && !this._webConfiguration) {
 			// At this point we know the client has a valid cookie
 			// and we want to set it prolong it to ensure that this
 			// client is valid for another 1 week at least

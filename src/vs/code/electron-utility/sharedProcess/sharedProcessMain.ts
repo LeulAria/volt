@@ -13,6 +13,7 @@ import { URI } from '../../../base/common/uri.js';
 import { Emitter } from '../../../base/common/event.js';
 import { ProxyChannel, StaticRouter } from '../../../base/parts/ipc/common/ipc.js';
 import { IClientConnectionFilter, Server as UtilityProcessMessagePortServer, once } from '../../../base/parts/ipc/node/ipc.mp.js';
+import { PerWindowWatcherChannel } from '../../../platform/files/node/watcher/watcherChannel.js';
 import { CodeCacheCleaner } from './contrib/codeCacheCleaner.js';
 import { LanguagePackCachedDataCleaner } from './contrib/languagePackCachedDataCleaner.js';
 import { LocalizationsUpdater } from './contrib/localizationsUpdater.js';
@@ -33,6 +34,8 @@ import { IAllowedExtensionsService, IExtensionGalleryService, IExtensionManageme
 import { ExtensionSignatureVerificationService, IExtensionSignatureVerificationService } from '../../../platform/extensionManagement/node/extensionSignatureVerificationService.js';
 import { ExtensionManagementChannel, ExtensionTipsChannel } from '../../../platform/extensionManagement/common/extensionManagementIpc.js';
 import { ExtensionManagementService, INativeServerExtensionManagementService } from '../../../platform/extensionManagement/node/extensionManagementService.js';
+import { IVoltExtensionIntegrityService, VOLT_EXTENSION_INTEGRITY_CHANNEL } from '../../../platform/extensionManagement/common/voltExtensionLock.js';
+import { extensionLockPath, voltExtensionIntegrity } from '../../../platform/extensionManagement/node/voltExtensionIntegrity.js';
 import { IExtensionRecommendationNotificationService } from '../../../platform/extensionRecommendations/common/extensionRecommendations.js';
 import { IFileService } from '../../../platform/files/common/files.js';
 import { FileService } from '../../../platform/files/common/fileService.js';
@@ -115,6 +118,7 @@ import { nodeSocketFactory } from '../../../platform/remote/node/nodeSocketFacto
 import { NativeEnvironmentService } from '../../../platform/environment/node/environmentService.js';
 import { SharedProcessRawConnection, SharedProcessLifecycle } from '../../../platform/sharedProcess/common/sharedProcess.js';
 import { getOSReleaseInfo } from '../../../base/node/osReleaseInfo.js';
+import { startQuietHeapReducer } from '../../../base/node/voltQuietHeapReducer.js';
 import { getDesktopEnvironment } from '../../../base/common/desktopEnvironmentInfo.js';
 import { getCodeDisplayProtocol, getDisplayProtocol } from '../../../base/node/osDisplayProtocolInfo.js';
 import { RequestService } from '../../../platform/request/electron-utility/requestService.js';
@@ -122,16 +126,6 @@ import { DefaultExtensionsInitializer } from './contrib/defaultExtensionsInitial
 import { AllowedExtensionsService } from '../../../platform/extensionManagement/common/allowedExtensionsService.js';
 import { IExtensionGalleryManifestService } from '../../../platform/extensionManagement/common/extensionGalleryManifest.js';
 import { ExtensionGalleryManifestIPCService } from '../../../platform/extensionManagement/common/extensionGalleryManifestServiceIpc.js';
-import { ISharedWebContentExtractorService } from '../../../platform/webContentExtractor/common/webContentExtractor.js';
-import { SharedWebContentExtractorService } from '../../../platform/webContentExtractor/node/sharedWebContentExtractorService.js';
-import { McpManagementService } from '../../../platform/mcp/node/mcpManagementService.js';
-import { IAllowedMcpServersService, IMcpGalleryService, IMcpManagementService } from '../../../platform/mcp/common/mcpManagement.js';
-import { IMcpResourceScannerService, McpResourceScannerService } from '../../../platform/mcp/common/mcpResourceScannerService.js';
-import { McpGalleryService } from '../../../platform/mcp/common/mcpGalleryService.js';
-import { McpManagementChannel } from '../../../platform/mcp/common/mcpManagementIpc.js';
-import { AllowedMcpServersService } from '../../../platform/mcp/common/allowedMcpServersService.js';
-import { IMcpGalleryManifestService } from '../../../platform/mcp/common/mcpGalleryManifest.js';
-import { McpGalleryManifestIPCService } from '../../../platform/mcp/common/mcpGalleryManifestServiceIpc.js';
 
 class SharedProcessMain extends Disposable implements IClientConnectionFilter {
 
@@ -199,6 +193,9 @@ class SharedProcessMain extends Disposable implements IClientConnectionFilter {
 			instantiationService.createInstance(UserDataProfilesCleaner),
 			instantiationService.createInstance(DefaultExtensionsInitializer)
 		));
+
+		// Volt: startup's heap garbage goes back once the shared process is quiet
+		this._register(startQuietHeapReducer());
 	}
 
 	private async initServices(): Promise<IInstantiationService> {
@@ -342,12 +339,6 @@ class SharedProcessMain extends Disposable implements IClientConnectionFilter {
 		services.set(IAllowedExtensionsService, new SyncDescriptor(AllowedExtensionsService, undefined, true));
 		services.set(INativeServerExtensionManagementService, new SyncDescriptor(ExtensionManagementService, undefined, true));
 
-		// MCP Management
-		services.set(IAllowedMcpServersService, new SyncDescriptor(AllowedMcpServersService, undefined, true));
-		services.set(IMcpGalleryManifestService, new McpGalleryManifestIPCService(this.server));
-		services.set(IMcpGalleryService, new SyncDescriptor(McpGalleryService, undefined, true));
-		services.set(IMcpResourceScannerService, new SyncDescriptor(McpResourceScannerService, undefined, true));
-		services.set(IMcpManagementService, new SyncDescriptor(McpManagementService, undefined, true));
 
 		// Extension Gallery
 		services.set(IExtensionGalleryManifestService, new ExtensionGalleryManifestIPCService(this.server, productService));
@@ -392,7 +383,6 @@ class SharedProcessMain extends Disposable implements IClientConnectionFilter {
 		services.set(IRemoteTunnelService, new SyncDescriptor(RemoteTunnelService));
 
 		// Web Content Extractor
-		services.set(ISharedWebContentExtractorService, new SyncDescriptor(SharedWebContentExtractorService));
 
 		return new InstantiationService(services);
 	}
@@ -403,9 +393,11 @@ class SharedProcessMain extends Disposable implements IClientConnectionFilter {
 		const channel = new ExtensionManagementChannel(accessor.get(IExtensionManagementService), () => null);
 		this.server.registerChannel('extensions', channel);
 
-		// Mcp Management
-		const mcpManagementChannel = new McpManagementChannel(accessor.get(IMcpManagementService), () => null);
-		this.server.registerChannel('mcpManagement', mcpManagementChannel);
+		// Volt (H.10): the integrity lock of installed extensions, checked by each window before it starts them
+		const voltIntegrity = voltExtensionIntegrity(accessor.get(ILogService), extensionLockPath(accessor.get(INativeEnvironmentService).userHome.fsPath));
+		const voltIntegrityCalls: Omit<IVoltExtensionIntegrityService, '_serviceBrand'> = { verify: locations => voltIntegrity.verify(locations), trust: location => voltIntegrity.trust(location) };
+		this.server.registerChannel(VOLT_EXTENSION_INTEGRITY_CHANNEL, ProxyChannel.fromService(voltIntegrityCalls, this._store));
+
 
 		// Language Packs
 		const languagePacksChannel = ProxyChannel.fromService(accessor.get(ILanguagePackService), this._store);
@@ -458,8 +450,9 @@ class SharedProcessMain extends Disposable implements IClientConnectionFilter {
 		this.server.registerChannel('remoteTunnel', remoteTunnelChannel);
 
 		// Web Content Extractor
-		const webContentExtractorChannel = ProxyChannel.fromService(accessor.get(ISharedWebContentExtractorService), this._store);
-		this.server.registerChannel('sharedWebContentExtractor', webContentExtractorChannel);
+
+		// File Watcher (one per window, instead of a utility process per window)
+		this.server.registerChannel('watcher', this._register(new PerWindowWatcherChannel(this.server)));
 	}
 
 	private registerErrorHandler(logService: ILogService): void {

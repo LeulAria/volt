@@ -26,7 +26,7 @@ import { EditorPane } from './editorPane.js';
 import { IEditorGroupsView, IEditorGroupView, IEditorPartsView, IInternalEditorOpenOptions } from './editor.js';
 import { IEditorCommandsContext, EditorResourceAccessor, IEditorPartOptions, SideBySideEditor, EditorsOrder, EditorInputCapabilities, IToolbarActions, GroupIdentifier, Verbosity } from '../../../common/editor.js';
 import { EditorInput } from '../../../common/editor/editorInput.js';
-import { ResourceContextKey, ActiveEditorPinnedContext, ActiveEditorStickyContext, ActiveEditorGroupLockedContext, ActiveEditorCanSplitInGroupContext, SideBySideEditorActiveContext, ActiveEditorFirstInGroupContext, ActiveEditorAvailableEditorIdsContext, applyAvailableEditorIds, ActiveEditorLastInGroupContext } from '../../../common/contextkeys.js';
+import { ResourceContextKey, ActiveEditorPinnedContext, ActiveEditorStickyContext, ActiveEditorGroupLockedContext, ActiveEditorCanSplitInGroupContext, SideBySideEditorActiveContext, ActiveEditorFirstInGroupContext, ActiveEditorAvailableEditorIdsContext, applyAvailableEditorIds, ActiveEditorLastInGroupContext, EditorTabsVisibleContext } from '../../../common/contextkeys.js';
 import { AnchorAlignment } from '../../../../base/browser/ui/contextview/contextview.js';
 import { assertReturnsDefined } from '../../../../base/common/types.js';
 import { isFirefox } from '../../../../base/browser/browser.js';
@@ -47,6 +47,7 @@ import { IBaseActionViewItemOptions } from '../../../../base/browser/ui/actionba
 import { MarkdownString } from '../../../../base/common/htmlContent.js';
 import { IManagedHoverTooltipMarkdownString } from '../../../../base/browser/ui/hover/hover.js';
 import { applyDragImage } from '../../../../base/browser/ui/dnd/dnd.js';
+import { Ellipsis, isHighSurrogate } from '../../../../base/common/strings.js';
 
 export class EditorCommandsContextActionRunner extends ActionRunner {
 
@@ -72,6 +73,25 @@ export class EditorCommandsContextActionRunner extends ActionRunner {
 
 		return super.run(action, mergedContext);
 	}
+}
+
+/** Volt: the most characters a tab's text shows. The tab's hover has the full title. */
+export const MAX_TAB_LABEL_LENGTH = 40;
+
+/** Volt: cuts `value` to `max` characters, the last of them an ellipsis. */
+export function limitTabLabel(value: string, max = MAX_TAB_LABEL_LENGTH): string {
+	if (value.length <= max) {
+		return value;
+	}
+	if (max < 2) {
+		return '';
+	}
+	let end = max - 1;
+	// Keep a surrogate pair (an emoji) whole.
+	if (isHighSurrogate(value.charCodeAt(end - 1))) {
+		end--;
+	}
+	return `${value.slice(0, end).trimEnd()}${Ellipsis}`;
 }
 
 export interface IEditorTabsControl extends IDisposable {
@@ -115,6 +135,8 @@ export abstract class EditorTabsControl extends Themable implements IEditorTabsC
 	private editorPinnedContext: IContextKey<boolean>;
 	private editorIsFirstContext: IContextKey<boolean>;
 	private editorIsLastContext: IContextKey<boolean>;
+	/** This part's own tabs: the window-wide key follows the main part, which hides its tabs in the agent layout. */
+	private editorTabsVisibleContext: IContextKey<boolean>;
 	private editorStickyContext: IContextKey<boolean>;
 	private editorAvailableEditorIds: IContextKey<string>;
 
@@ -158,6 +180,7 @@ export abstract class EditorTabsControl extends Themable implements IEditorTabsC
 		this.editorPinnedContext = ActiveEditorPinnedContext.bindTo(this.contextMenuContextKeyService);
 		this.editorIsFirstContext = ActiveEditorFirstInGroupContext.bindTo(this.contextMenuContextKeyService);
 		this.editorIsLastContext = ActiveEditorLastInGroupContext.bindTo(this.contextMenuContextKeyService);
+		this.editorTabsVisibleContext = EditorTabsVisibleContext.bindTo(this.contextMenuContextKeyService);
 		this.editorStickyContext = ActiveEditorStickyContext.bindTo(this.contextMenuContextKeyService);
 		this.editorAvailableEditorIds = ActiveEditorAvailableEditorIdsContext.bindTo(this.contextMenuContextKeyService);
 
@@ -412,6 +435,7 @@ export abstract class EditorTabsControl extends Themable implements IEditorTabsC
 		this.editorPinnedContext.set(this.tabsModel.isPinned(editor));
 		this.editorIsFirstContext.set(this.tabsModel.isFirst(editor));
 		this.editorIsLastContext.set(this.tabsModel.isLast(editor));
+		this.editorTabsVisibleContext.set(this.groupsView.partOptions.showTabs === 'multiple');
 		this.editorStickyContext.set(this.tabsModel.isSticky(editor));
 		this.groupLockedContext.set(this.tabsModel.isLocked);
 		this.editorCanSplitInGroupContext.set(editor.hasCapability(EditorInputCapabilities.CanSplitInGroup));

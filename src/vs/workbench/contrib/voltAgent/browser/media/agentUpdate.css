@@ -1,0 +1,405 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * Updates: the title bar entry ("Downloading…" over its progress), the update button in the agent
+ * sidebar footer (beside Settings and Usage), and the popover both open.
+ * The popover is an opaque .volt-menu surface: it floats over the see-through agent window.
+ */
+
+/* Title bar entry, as VS Code's: words over a thin line that fills as the download goes. */
+.monaco-workbench .part.titlebar .volt-update-titlebar-entry {
+	position: relative;
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	height: 24px;
+	margin: 0 6px;
+	padding: 0 6px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--vscode-titleBar-activeForeground, var(--vscode-foreground));
+	font: inherit;
+	font-size: 12px;
+	white-space: nowrap;
+	cursor: pointer;
+	-webkit-app-region: no-drag;
+}
+
+.monaco-workbench .part.titlebar .volt-update-titlebar-entry[hidden] {
+	display: none !important;
+}
+
+.monaco-workbench .part.titlebar .volt-update-titlebar-entry:hover,
+.monaco-workbench .part.titlebar .volt-update-titlebar-entry.open {
+	background: var(--vscode-toolbar-hoverBackground);
+}
+
+.monaco-workbench .part.titlebar .volt-update-titlebar-entry:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+/* A step to take (Restart to Update, Update Available): the accent color, no line. */
+.volt-update-titlebar-entry.ready .volt-update-titlebar-label {
+	color: var(--vscode-textLink-foreground);
+}
+
+.volt-update-titlebar-line {
+	display: none;
+	position: absolute;
+	left: 6px;
+	right: 6px;
+	bottom: 1px;
+	height: 2px;
+	border-radius: 1px;
+	overflow: hidden;
+	background: color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
+}
+
+.volt-update-titlebar-entry.busy .volt-update-titlebar-line {
+	display: block;
+}
+
+.volt-update-titlebar-fill {
+	display: block;
+	height: 100%;
+	width: 0;
+	border-radius: 1px;
+	background: var(--vscode-progressBar-background, var(--vscode-button-background, #0078d4));
+	transition: width 240ms ease;
+}
+
+/* No size known: a light that runs along the line. */
+.volt-update-titlebar-entry.indeterminate .volt-update-titlebar-fill {
+	width: 40%;
+	background: linear-gradient(90deg, transparent, var(--vscode-progressBar-background, var(--vscode-button-background, #0078d4)));
+	animation: volt-update-titlebar-run 1.4s ease-in-out infinite;
+}
+
+@keyframes volt-update-titlebar-run {
+	from { transform: translateX(-100%); }
+	to { transform: translateX(250%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-update-titlebar-entry.indeterminate .volt-update-titlebar-fill {
+		width: 100%;
+		opacity: 0.6;
+		animation: none;
+	}
+}
+
+.monaco-workbench.reduce-motion .volt-update-titlebar-entry.indeterminate .volt-update-titlebar-fill {
+	width: 100%;
+	opacity: 0.6;
+	animation: none;
+}
+.volt-agent-update-button {
+	position: relative;
+}
+
+/* Drawn on the whole 28px button, so its arrow comes out the size of the footer's 15px icons;
+ * outranks the footer's 15px svg rule in agentHomePane.css. */
+.volt-agent-update-glyph,
+.monaco-workbench.volt-layout-agent .volt-agent-home-footer .volt-agent-home-settings.volt-agent-update-button svg.volt-agent-update-glyph {
+	display: block;
+	width: 28px;
+	height: 28px;
+	overflow: visible;
+}
+
+.volt-agent-update-track,
+.volt-agent-update-progress {
+	fill: none;
+	stroke-width: 1.5;
+}
+
+.volt-agent-update-track {
+	stroke: color-mix(in srgb, var(--vscode-foreground) 22%, transparent);
+	opacity: 0;
+	transition: opacity 160ms ease;
+}
+
+.volt-agent-update-progress {
+	stroke: var(--vscode-button-background, #0078d4);
+	stroke-linecap: round;
+	transform: rotate(-90deg);
+	transform-origin: 14px 14px;
+	opacity: 0;
+	transition: stroke-dashoffset 240ms ease, opacity 160ms ease;
+}
+
+.volt-agent-update-arrow {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.4;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+/* No ring at rest: the track only shows behind the progress arc while downloading. */
+.volt-agent-update-button.downloading .volt-agent-update-track,
+.volt-agent-update-button.downloading .volt-agent-update-progress {
+	opacity: 1;
+}
+
+.volt-agent-update-button.indeterminate .volt-agent-update-progress {
+	animation: volt-agent-update-spin 1.1s linear infinite;
+}
+
+.volt-agent-update-button.ready .volt-agent-update-arrow {
+	stroke: var(--vscode-button-background, #0078d4);
+}
+
+.volt-agent-update-button.ready::after {
+	content: '';
+	position: absolute;
+	top: 3px;
+	right: 3px;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--vscode-button-background, #0078d4);
+	box-shadow: 0 0 0 2px var(--vscode-sideBar-background, var(--vscode-editor-background));
+}
+
+.volt-agent-update-button.open {
+	background: var(--vscode-list-hoverBackground, color-mix(in srgb, var(--vscode-foreground) 8%, transparent));
+}
+
+@keyframes volt-agent-update-spin {
+	to { transform: rotate(270deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-agent-update-button.indeterminate .volt-agent-update-progress {
+		animation: none;
+	}
+}
+
+/* Popover: above the footer button, below the title bar entry. */
+.volt-update-popover {
+	width: 340px;
+	margin-bottom: 8px;
+	font-weight: 400;
+}
+
+.volt-update-popover.below {
+	margin: 6px 0 0;
+}
+
+.volt-update-popover-head {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 14px 16px 12px;
+}
+
+.volt-update-popover-title {
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--vscode-foreground);
+}
+
+/* The product, as VS Code's card: its icon, name, this build's version and the day it was built. */
+.volt-update-popover-product {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	margin: 10px 0 8px;
+}
+
+.volt-update-popover-icon {
+	flex: none;
+	width: 52px;
+	height: 52px;
+	background: url('../../../../browser/media/code-icon.svg') center / contain no-repeat;
+}
+
+.volt-update-popover-about {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+
+.volt-update-popover-name {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--vscode-foreground);
+}
+
+.volt-update-popover-meta {
+	font-size: 12px;
+	line-height: 1.4;
+	color: var(--vscode-descriptionForeground);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	user-select: text;
+}
+
+.volt-update-popover-detail {
+	font-size: 12px;
+	line-height: 1.4;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-update-popover-bar {
+	position: relative;
+	height: 4px;
+	margin-top: 8px;
+	border-radius: 2px;
+	overflow: hidden;
+	background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+}
+
+.volt-update-popover-bar-fill {
+	height: 100%;
+	width: 0;
+	border-radius: 2px;
+	background: var(--vscode-button-background, #0078d4);
+	transition: width 240ms ease;
+}
+
+.volt-update-popover-bar.indeterminate .volt-update-popover-bar-fill {
+	width: 30%;
+	animation: volt-update-popover-slide 1.3s ease-in-out infinite;
+}
+
+@keyframes volt-update-popover-slide {
+	from { transform: translateX(-100%); }
+	to { transform: translateX(340%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-update-popover-bar.indeterminate .volt-update-popover-bar-fill {
+		animation: none;
+		width: 100%;
+		opacity: 0.5;
+	}
+}
+
+.volt-update-popover-body {
+	padding: 2px 16px 10px;
+	max-height: 300px;
+	overflow-y: auto;
+}
+
+.volt-update-popover-heading {
+	margin: 0 0 6px;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--vscode-foreground);
+}
+
+.volt-update-popover-list {
+	margin: 0;
+	padding: 0 0 0 18px;
+	font-size: 13px;
+	line-height: 1.45;
+	color: color-mix(in srgb, var(--vscode-foreground) 88%, transparent);
+}
+
+.volt-update-popover-list li + li {
+	margin-top: 6px;
+}
+
+.volt-update-popover-footer {
+	padding: 2px 16px 12px;
+}
+
+.volt-update-popover-more {
+	display: inline-flex;
+	font-size: 13px;
+	color: var(--vscode-foreground);
+	text-decoration: underline dotted;
+	text-underline-offset: 3px;
+	cursor: pointer;
+}
+
+.volt-update-popover-more::after {
+	content: '\2197';
+	margin-left: 4px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-update-popover-more:hover {
+	color: var(--vscode-textLink-foreground);
+}
+
+/* Release Notes and the next step, under the text as in VS Code's card. */
+.volt-update-popover-actions {
+	display: flex;
+	gap: 8px;
+	padding: 4px 16px 14px;
+}
+
+.volt-update-popover-actions .monaco-button {
+	width: auto;
+	padding: 4px 12px;
+	border-radius: 6px;
+	white-space: nowrap;
+}
+
+/* A click should not leave a ring behind; the keyboard still gets one. */
+.monaco-workbench .volt-agent-update-button:focus:not(:focus-visible) {
+	outline: none;
+}
+
+.volt-agent-update-button:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+/* Nothing pending: a plain refresh button that checks GitHub for the latest release. */
+/* Same colour and dimming as the other sidebar footer icons, in every state. */
+.volt-agent-home-settings.volt-agent-update-button {
+	color: inherit;
+	opacity: 0.8;
+}
+
+.volt-agent-home-settings.volt-agent-update-button:hover,
+.volt-agent-home-settings.volt-agent-update-button:focus-visible,
+.volt-agent-home-settings.volt-agent-update-button.open {
+	opacity: 1;
+}
+
+.volt-agent-update-button.idle .volt-agent-update-done {
+	font-size: 14px;
+}
+
+/* Checking: the Usage page's spinner alone, on the refresh glyph's spot. It stays mounted so its SMIL clock keeps running. */
+.volt-agent-update-button.idle .volt-usage-spinner,
+.volt-agent-update-button.idle .volt-agent-update-done {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	transform: translate(-50%, -50%);
+	opacity: 0;
+	pointer-events: none;
+}
+
+.volt-agent-update-button.idle .volt-usage-spinner {
+	width: 13px;
+	height: 13px;
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-update-button.checking .volt-agent-svg-icon.refresh,
+.volt-agent-update-button.up-to-date .volt-agent-svg-icon.refresh {
+	visibility: hidden;
+}
+
+.volt-agent-update-button.checking .volt-usage-spinner,
+.volt-agent-update-button.up-to-date .volt-agent-update-done {
+	opacity: 1;
+}
+
+.volt-agent-update-button.checking {
+	cursor: default;
+}

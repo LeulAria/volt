@@ -1,0 +1,270 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* Folded paste preview: the pasted text above its chip, with Paste as Text / Open / Remove. */
+
+.volt-paste-preview {
+	padding: 0;
+	border: 1px solid rgba(255, 255, 255, 0.1);
+	border-radius: 12px;
+	overflow: hidden;
+	background: #141414;
+	box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+	font-size: 12px;
+}
+
+.monaco-workbench.vs .volt-paste-preview,
+.monaco-workbench.hc-light .volt-paste-preview {
+	background: #f6f6f6;
+	border-color: rgba(0, 0, 0, 0.12);
+	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+}
+
+.volt-paste-preview-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 9px 12px 7px;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.monaco-workbench.vs .volt-paste-preview-head,
+.monaco-workbench.hc-light .volt-paste-preview-head {
+	border-bottom-color: rgba(0, 0, 0, 0.08);
+}
+
+.volt-paste-preview-icon {
+	display: inline-flex;
+	opacity: 0.7;
+}
+
+.volt-paste-preview-title {
+	font-weight: 600;
+	color: var(--vscode-foreground);
+}
+
+.volt-paste-preview-facts {
+	color: var(--vscode-descriptionForeground);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-paste-preview-editor {
+	max-width: 72vw;
+}
+
+.volt-paste-preview-actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 8px 10px;
+	border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.monaco-workbench.vs .volt-paste-preview-actions,
+.monaco-workbench.hc-light .volt-paste-preview-actions {
+	border-top-color: rgba(0, 0, 0, 0.08);
+}
+
+.volt-paste-preview-spacer {
+	flex: 1;
+}
+
+.volt-paste-preview-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 24px;
+	padding: 0 9px;
+	border: 1px solid rgba(255, 255, 255, 0.08);
+	border-radius: 6px;
+	background: rgba(255, 255, 255, 0.05);
+	color: var(--vscode-foreground);
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.volt-paste-preview-btn:hover {
+	background: rgba(255, 255, 255, 0.1);
+}
+
+.volt-paste-preview-btn.primary {
+	background: var(--vscode-button-background);
+	color: var(--vscode-button-foreground);
+	border-color: transparent;
+}
+
+.volt-paste-preview-btn.primary:hover {
+	background: var(--vscode-button-hoverBackground);
+}
+
+.monaco-workbench.vs .volt-paste-preview-btn:not(.primary),
+.monaco-workbench.hc-light .volt-paste-preview-btn:not(.primary) {
+	background: rgba(0, 0, 0, 0.04);
+	border-color: rgba(0, 0, 0, 0.1);
+}
+
+.monaco-workbench.vs .volt-paste-preview-btn:not(.primary):hover,
+.monaco-workbench.hc-light .volt-paste-preview-btn:not(.primary):hover {
+	background: rgba(0, 0, 0, 0.08);
+}
+
+/* The button's own color: `.monaco-workbench .codicon` paints icons with icon.foreground, grey on the blue Paste as Text. */
+.volt-paste-preview .volt-paste-preview-btn .codicon {
+	font-size: 13px;
+	color: inherit;
+}
+
+/*
+ * Dictation. A colored glow rises from the bottom of the input box and swells with the voice, and
+ * the mic button turns into a scrolling waveform. The glow is its own blurred layer (filter, never
+ * backdrop-filter: the window is transparent) clipped by the input box.
+ */
+.volt-agent-input-box {
+	position: relative;
+	isolation: isolate;
+}
+
+.volt-agent-voice-glow {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	pointer-events: none;
+	opacity: 0;
+	transform: scaleY(calc(0.75 + var(--volt-voice-level, 0) * 0.45));
+	transform-origin: 50% 100%;
+	transition: opacity 360ms ease, transform 180ms ease-out;
+	-webkit-mask-image: radial-gradient(70% 140% at 50% 100%, #000 15%, transparent 72%);
+	mask-image: radial-gradient(70% 140% at 50% 100%, #000 15%, transparent 72%);
+}
+
+/* No dictation and faded out (agentVoiceVisuals.ts): not composited at rest. */
+.volt-agent-voice-glow.resting {
+	display: none;
+}
+
+.volt-agent-input-box.voice-active .volt-agent-voice-glow {
+	opacity: calc(0.6 + var(--volt-voice-level, 0) * 0.4);
+}
+
+.volt-agent-input-box.voice-transcribing .volt-agent-voice-glow {
+	opacity: 0.5;
+}
+
+.monaco-workbench.vs .volt-agent-input-box.voice-active .volt-agent-voice-glow,
+.monaco-workbench.hc-light .volt-agent-input-box.voice-active .volt-agent-voice-glow {
+	opacity: calc(0.4 + var(--volt-voice-level, 0) * 0.3);
+}
+
+/* Twice as wide with the colors repeated, so sliding it by half loops without a seam. */
+.volt-agent-voice-aurora {
+	position: absolute;
+	left: 0;
+	bottom: -40%;
+	width: 200%;
+	height: 100%;
+	background: linear-gradient(90deg,
+		#2dd4bf 0%, #6366f1 7%, #ec4899 14%, #f97316 21%, #facc15 28%, #a855f7 36%, #22d3ee 43%, #2dd4bf 50%,
+		#6366f1 57%, #ec4899 64%, #f97316 71%, #facc15 78%, #a855f7 86%, #22d3ee 93%, #2dd4bf 100%);
+	filter: blur(16px);
+	animation: volt-agent-voice-aurora 9s linear infinite;
+	animation-play-state: paused;
+}
+
+.volt-agent-input-box.voice-active .volt-agent-voice-aurora {
+	will-change: transform;
+	animation-play-state: running;
+}
+
+@keyframes volt-agent-voice-aurora {
+	from { transform: translateX(0); }
+	to { transform: translateX(-50%); }
+}
+
+.volt-agent-voice-wave {
+	display: none;
+	align-items: center;
+	gap: 2px;
+	height: 16px;
+}
+
+/* Stop square at the end of the pill, after the waveform. */
+.volt-agent-voice-stop {
+	display: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 2px;
+	background: currentColor;
+	flex-shrink: 0;
+}
+
+.volt-agent-mic-btn.recording {
+	width: auto;
+	gap: 7px;
+	padding: 0 9px;
+	border-radius: 13px;
+	background: rgba(255, 255, 255, 0.08);
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-mic-btn.recording:hover {
+	background: rgba(255, 255, 255, 0.14);
+	color: var(--vscode-foreground);
+}
+
+.monaco-workbench.vs .volt-agent-mic-btn.recording,
+.monaco-workbench.hc-light .volt-agent-mic-btn.recording {
+	background: rgba(0, 0, 0, 0.06);
+}
+
+.monaco-workbench.vs .volt-agent-mic-btn.recording:hover,
+.monaco-workbench.hc-light .volt-agent-mic-btn.recording:hover {
+	background: rgba(0, 0, 0, 0.1);
+}
+
+.volt-agent-mic-btn.recording .volt-agent-svg-icon {
+	display: none;
+}
+
+.volt-agent-mic-btn.recording .volt-agent-voice-stop {
+	display: block;
+}
+
+.volt-agent-mic-btn.recording .volt-agent-voice-wave {
+	display: flex;
+}
+
+/* Height and brightness come from the voice (set per bar in TS). */
+.volt-agent-voice-wave-bar {
+	width: 1.5px;
+	height: 100%;
+	border-radius: 1px;
+	background: currentColor;
+	transform: scaleY(0.3);
+	opacity: 0.35;
+	transition: transform 90ms linear, opacity 90ms linear;
+}
+
+.volt-agent-input-box.voice-transcribing .volt-agent-voice-wave-bar {
+	animation: volt-agent-voice-pulse 1.2s ease-in-out infinite;
+}
+
+.volt-agent-input-box.voice-transcribing .volt-agent-voice-wave-bar:nth-child(even) {
+	animation-delay: 0.3s;
+}
+
+@keyframes volt-agent-voice-pulse {
+	0%, 100% { transform: scaleY(0.3); opacity: 0.3; }
+	50% { transform: scaleY(0.55); opacity: 0.8; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-agent-voice-aurora,
+	.volt-agent-input-box.voice-transcribing .volt-agent-voice-wave-bar {
+		animation: none;
+	}
+}

@@ -11,10 +11,17 @@ import { IEnvironmentMainService } from '../../environment/electron-main/environ
 import { ILifecycleMainService, LifecycleMainPhase } from '../../lifecycle/electron-main/lifecycleMainService.js';
 import { ILogService } from '../../log/common/log.js';
 import { IProductService } from '../../product/common/productService.js';
-import { IRequestService } from '../../request/common/request.js';
-import { AvailableForDownload, DisablementReason, IUpdateService, State, StateType, UpdateType } from '../common/update.js';
+import { IRequestContext } from '../../../base/parts/request/common/request.js';
+import { asJson, IRequestService } from '../../request/common/request.js';
+import { AvailableForDownload, DisablementReason, IUpdate, IUpdateService, State, StateType, UpdateType } from '../common/update.js';
+import { checkVoltFeedTrust, decideVoltUpdate, hasVoltFeedPublicKeys, isVoltReleaseChannel, IVoltUpdate, resolveVoltReleaseChannel, VOLT_RELEASE_CHANNEL_SETTING, VoltReleaseChannel, voltFeedUrl } from '../common/voltUpdateFeed.js';
+import { verifyEd25519 } from '../../../base/node/voltEd25519.js';
 
 export function createUpdateURL(platform: string, quality: string, productService: IProductService): string {
+	if (productService.voltRelease) {
+		// Static feed; `quality` is the release channel to follow.
+		return voltFeedUrl(productService.updateUrl || productService.voltRelease.feedUrl, quality as VoltReleaseChannel, platform);
+	}
 	return `${productService.updateUrl}/api/update/${platform}/${quality}/${productService.commit}`;
 }
 
@@ -29,6 +36,9 @@ export abstract class AbstractUpdateService implements IUpdateService {
 	declare readonly _serviceBrand: undefined;
 
 	protected url: string | undefined;
+
+	/** Volt: the release channel the feed URL points at. */
+	protected channel: VoltReleaseChannel | undefined;
 
 	private _state: State = State.Uninitialized;
 
@@ -55,6 +65,60 @@ export abstract class AbstractUpdateService implements IUpdateService {
 	) {
 		lifecycleMainService.when(LifecycleMainPhase.AfterWindowOpen)
 			.finally(() => this.initialize());
+
+		configurationService.onDidChangeConfiguration(e => {
+			if (e.affectsConfiguration(VOLT_RELEASE_CHANNEL_SETTING)) {
+				this.onDidChangeReleaseChannel();
+			}
+		});
+	}
+
+	/**
+	 * Volt: act on a newly picked release channel right away. Another channel is its own app:
+	 * when it is already installed, offer to open it; otherwise check its feed, which offers to
+	 * install it next to this one. An update of this app that is under way is left alone.
+	 */
+	private onDidChangeReleaseChannel(): void {
+		if (!this.productService.voltRelease || !this.url) {
+			return;
+		}
+		if (this.state.type === StateType.AvailableForDownload || (this.state.type === StateType.Ready && (this.state.update as IVoltUpdate).voltChannel)) {
+			this.setState(State.Idle(this.getUpdateType()));
+		}
+		const picked = this.pickedVoltChannel(this.configurationService.getValue<string>('update.mode'));
+		if (picked && picked !== this.productService.quality && this.state.type === StateType.Idle && this.isVoltChannelInstalled(picked)) {
+			const installed: IVoltUpdate = { version: picked, productVersion: '', voltChannel: picked };
+			this.setState(State.Ready(installed));
+		}
+		if (this.syncVoltChannel()) {
+			this.checkForUpdates(false);
+		}
+	}
+
+	/** Volt: points the feed at the channel to follow now. True when that changed. */
+	private syncVoltChannel(): boolean {
+		const channel = this.getProductQuality(this.configurationService.getValue<string>('update.mode'));
+		if (!channel || channel === this.channel) {
+			return false;
+		}
+		const url = this.buildUpdateFeedUrl(channel);
+		if (!url) {
+			return false;
+		}
+		this.logService.info(`update#releaseChannel - following ${channel}`);
+		this.channel = channel as VoltReleaseChannel;
+		this.url = url;
+		return true;
+	}
+
+	/** Volt: whether another channel's app is installed on this machine. */
+	protected isVoltChannelInstalled(channel: VoltReleaseChannel): boolean {
+		return false;
+	}
+
+	/** Volt: opens another channel's installed app. */
+	protected openVoltChannel(channel: VoltReleaseChannel): void {
+		// noop
 	}
 
 	/**
@@ -89,6 +153,7 @@ export abstract class AbstractUpdateService implements IUpdateService {
 			return;
 		}
 
+		this.channel = this.productService.voltRelease ? quality as VoltReleaseChannel : undefined;
 		this.url = this.buildUpdateFeedUrl(quality);
 		if (!this.url) {
 			this.setState(State.Disabled(DisablementReason.InvalidConfiguration));
@@ -122,7 +187,77 @@ export abstract class AbstractUpdateService implements IUpdateService {
 	}
 
 	private getProductQuality(updateMode: string): string | undefined {
-		return updateMode === 'none' ? undefined : this.productService.quality;
+		if (updateMode === 'none') {
+			return undefined;
+		}
+		if (this.productService.voltRelease) {
+			// Once another channel's app is installed it updates itself; this app follows its own channel.
+			const picked = this.pickedVoltChannel(updateMode);
+			const own = this.productService.quality;
+			return picked && picked !== own && isVoltReleaseChannel(own) && this.isVoltChannelInstalled(picked) ? own : picked;
+		}
+		return this.productService.quality;
+	}
+
+	/** Volt: the channel the setting asks for (`default` is this build's own). */
+	private pickedVoltChannel(updateMode: string): VoltReleaseChannel | undefined {
+		return updateMode === 'none' ? undefined : resolveVoltReleaseChannel(this.configurationService.getValue(VOLT_RELEASE_CHANNEL_SETTING), this.productService.quality);
+	}
+
+	/**
+	 * Turns an update feed response into an update, or null when there is none.
+	 * VS Code's server answers 204 or an IUpdate; Volt's static feed always answers with the
+	 * channel's latest build, which is compared with this one here.
+	 */
+	protected async parseUpdateResponse(context: IRequestContext): Promise<IUpdate | null> {
+		if (!this.productService.voltRelease || !this.channel) {
+			return asJson<IUpdate>(context);
+		}
+		if (context.res.statusCode === 404) {
+			return null; // nothing published for this platform yet
+		}
+		const entry = await asJson<unknown>(context);
+		this.checkVoltFeedTrust(entry, this.channel);
+		return this.decideVoltUpdate(entry) ?? null;
+	}
+
+	/** Volt: the highest signed feed version accepted per feed URL, so an older signed feed is refused. */
+	private readonly voltFeedVersions = new Map<string, number>();
+	private loggedUnverifiedFeed = false;
+
+	/** Volt: whether product.json pins feed keys, which turns on feed and installer verification (INV-28). */
+	protected get voltFeedKeysPinned(): boolean {
+		return hasVoltFeedPublicKeys(this.productService.voltRelease?.feedPublicKeys);
+	}
+
+	/** Volt: throws when the feed entry fails its signature, channel, expiry or rollback check. */
+	private checkVoltFeedTrust(entry: unknown, channel: VoltReleaseChannel): void {
+		const key = this.url ?? channel;
+		const result = checkVoltFeedTrust(entry, channel, {
+			publicKeys: this.productService.voltRelease?.feedPublicKeys,
+			verify: (message, signature, publicKey) => verifyEd25519(message, Buffer.from(signature, 'base64'), publicKey),
+			now: Date.now(),
+			installed: { version: this.productService.voltVersion, channel: this.productService.quality },
+			lastFeedVersion: this.voltFeedVersions.get(key),
+		});
+		if (!result.trusted) {
+			this.logService.error(`update#feed - refused: ${result.reason}`);
+			throw new Error(result.reason);
+		}
+		if (result.verified) {
+			this.voltFeedVersions.set(key, result.feedVersion);
+		} else if (!this.loggedUnverifiedFeed) {
+			this.loggedUnverifiedFeed = true;
+			this.logService.info('update#feed - product.json pins no feed keys (voltRelease.feedPublicKeys); the update feed is not signature-checked');
+		}
+	}
+
+	protected decideVoltUpdate(entry: unknown): IVoltUpdate | undefined {
+		return this.channel && decideVoltUpdate(entry, {
+			commit: this.productService.commit,
+			date: this.productService.date,
+			quality: this.productService.quality
+		}, this.channel, this.productService.voltRelease?.downloadPage);
 	}
 
 	private scheduleCheckForUpdates(delay = 60 * 60 * 1000): Promise<void> {
@@ -139,6 +274,11 @@ export abstract class AbstractUpdateService implements IUpdateService {
 
 		if (this.state.type !== StateType.Idle) {
 			return;
+		}
+
+		// Volt: another channel's app may have been installed or removed since the last check.
+		if (this.productService.voltRelease) {
+			this.syncVoltChannel();
 		}
 
 		this.doCheckForUpdates(explicit);
@@ -179,6 +319,14 @@ export abstract class AbstractUpdateService implements IUpdateService {
 			return Promise.resolve(undefined);
 		}
 
+		// Volt: another channel's app was installed next to this one. Open it; nothing restarts.
+		const channel = (this.state.update as IVoltUpdate).voltChannel;
+		if (channel) {
+			this.openVoltChannel(channel);
+			this.setState(State.Idle(this.getUpdateType()));
+			return Promise.resolve(undefined);
+		}
+
 		this.logService.trace('update#quitAndInstall(): before lifecycle quit()');
 
 		this.lifecycleMainService.quit(true /* will restart */).then(vetod => {
@@ -207,6 +355,9 @@ export abstract class AbstractUpdateService implements IUpdateService {
 
 		try {
 			const context = await this.requestService.request({ url: this.url }, CancellationToken.None);
+			if (this.productService.voltRelease) {
+				return !(await this.parseUpdateResponse(context));
+			}
 			// The update server replies with 204 (No Content) when no
 			// update is available - that's all we want to know.
 			return context.res.statusCode === 204;

@@ -54,10 +54,10 @@ import './browser/parts/statusbar/statusbarPart.js';
 
 import '../platform/actions/common/actions.contribution.js';
 import '../platform/undoRedo/common/undoRedoService.js';
-import '../platform/mcp/common/mcpResourceScannerService.js';
 import './services/workspaces/common/editSessionIdentityService.js';
 import './services/workspaces/common/canonicalUriService.js';
 import './services/extensions/browser/extensionUrlHandler.js';
+import './services/extensions/browser/voltExtensionSandboxService.js';
 import './services/keybinding/common/keybindingEditing.js';
 import './services/decorations/browser/decorationsService.js';
 import './services/dialogs/common/dialogService.js';
@@ -68,9 +68,6 @@ import './services/configuration/common/jsonEditingService.js';
 import './services/textmodelResolver/common/textModelResolverService.js';
 import './services/editor/browser/editorService.js';
 import './services/editor/browser/editorResolverService.js';
-import './services/aiEmbeddingVector/common/aiEmbeddingVectorService.js';
-import './services/aiRelatedInformation/common/aiRelatedInformationService.js';
-import './services/aiSettingsSearch/common/aiSettingsSearchService.js';
 import './services/history/browser/historyService.js';
 import './services/activity/browser/activityService.js';
 import './services/keybinding/browser/keybindingService.js';
@@ -110,12 +107,8 @@ import './services/authentication/browser/authenticationService.js';
 import './services/authentication/browser/authenticationExtensionsService.js';
 import './services/authentication/browser/authenticationUsageService.js';
 import './services/authentication/browser/authenticationAccessService.js';
-import './services/authentication/browser/authenticationMcpUsageService.js';
-import './services/authentication/browser/authenticationMcpAccessService.js';
-import './services/authentication/browser/authenticationMcpService.js';
 import './services/authentication/browser/dynamicAuthenticationProviderStorageService.js';
 import './services/authentication/browser/authenticationQueryService.js';
-import './services/accounts/common/defaultAccount.js';
 import '../editor/browser/services/hoverService/hoverService.js';
 import './services/assignment/common/assignmentService.js';
 import './services/outline/browser/outlineService.js';
@@ -131,7 +124,6 @@ import './services/editor/browser/editorPaneService.js';
 import './services/editor/common/customEditorLabelService.js';
 import './services/dataChannel/browser/dataChannelService.js';
 import './services/inlineCompletions/common/inlineCompletionsUnification.js';
-import './services/chat/common/chatEntitlementService.js';
 
 import { InstantiationType, registerSingleton } from '../platform/instantiation/common/extensions.js';
 import { GlobalExtensionEnablementService } from '../platform/extensionManagement/common/extensionEnablementService.js';
@@ -158,9 +150,6 @@ import { ExtensionStorageService, IExtensionStorageService } from '../platform/e
 import { IUserDataSyncLogService } from '../platform/userDataSync/common/userDataSync.js';
 import { UserDataSyncLogService } from '../platform/userDataSync/common/userDataSyncLog.js';
 import { AllowedExtensionsService } from '../platform/extensionManagement/common/allowedExtensionsService.js';
-import { IAllowedMcpServersService, IMcpGalleryService } from '../platform/mcp/common/mcpManagement.js';
-import { McpGalleryService } from '../platform/mcp/common/mcpGalleryService.js';
-import { AllowedMcpServersService } from '../platform/mcp/common/allowedMcpServersService.js';
 
 registerSingleton(IUserDataSyncLogService, UserDataSyncLogService, InstantiationType.Delayed);
 registerSingleton(IAllowedExtensionsService, AllowedExtensionsService, InstantiationType.Delayed);
@@ -176,8 +165,6 @@ registerSingleton(IContextKeyService, ContextKeyService, InstantiationType.Delay
 registerSingleton(ITextResourceConfigurationService, TextResourceConfigurationService, InstantiationType.Delayed);
 registerSingleton(IDownloadService, DownloadService, InstantiationType.Delayed);
 registerSingleton(IOpenerService, OpenerService, InstantiationType.Delayed);
-registerSingleton(IMcpGalleryService, McpGalleryService, InstantiationType.Delayed);
-registerSingleton(IAllowedMcpServersService, AllowedMcpServersService, InstantiationType.Delayed);
 
 //#endregion
 
@@ -204,10 +191,56 @@ import './contrib/notebook/browser/notebook.contribution.js';
 // Speech
 import './contrib/speech/browser/speech.contribution.js';
 
-// Chat
-import './contrib/chat/browser/chat.contribution.js';
-import './contrib/inlineChat/browser/inlineChat.contribution.js';
-import './contrib/mcp/browser/mcp.contribution.js';
+// Volt runtime + settings
+import './services/voltWindowScope/browser/voltWindowScopeService.js';
+import './services/voltRuntime/browser/voltRuntimeService.js';
+import './services/voltRuntime/browser/history/agentHistoryService.js';
+import './services/voltRuntime/browser/git/agentWorktreeService.js';
+import './services/voltRuntime/browser/queryCache.js';
+// The grant store as windows see it: prompts, the Access page, gesture tokens (sandbox P4)
+import './services/voltTrust/browser/voltTrustService.js';
+import './contrib/voltSettings/browser/voltSettings.contribution.js';
+// Security page: sandboxed processes, the sandbox supervisor's flag
+import './contrib/voltSecurity/browser/voltSecurity.contribution.js';
+// The code index service and its settings (the feature's own parts: contrib/voltCodeIntelligence, a module)
+import './services/voltRuntime/browser/codeIntelligence.contribution.js';
+
+// New Agent editor
+import './contrib/voltAgent/browser/editor/agentEditor.contribution.js';
+import './contrib/voltAgent/browser/history/agentHistory.contribution.js';
+import './contrib/voltAgent/browser/search/agentChatSearch.contribution.js';
+import './contrib/voltAgent/browser/customize/agentCustomize.contribution.js';
+// PDF files open in an editor tab (Chromium's PDF viewer; desktop only, a no-op on web)
+import './contrib/voltAgent/browser/pdf/pdfEditor.contribution.js';
+// Video files open in Volt's video tab (frames and clips to the chat); media_inspect lets agents look into video and PDF files
+import './contrib/voltAgent/browser/mediaInspect/agentMedia.contribution.js';
+import './contrib/voltAgent/browser/studio/agentStudio.contribution.js';
+// Agent Resources: the scan service the files sidebar and Customize share (its page is a module: contrib/voltAgentResources)
+import './contrib/voltAgent/browser/resources/agentResourcesService.js';
+import './contrib/voltAgent/browser/home/agentThreadLifecycle.contribution.js';
+// Per-project tokens, cost and agent time, for Project Settings
+import './contrib/voltAgent/browser/usage/agentProjectUsage.js';
+import './contrib/voltProjects/browser/voltProjects.contribution.js';
+// Volt agent sidebar rail, compact list, project icons, chat width, chat notifications
+import './contrib/voltAgent/browser/sidebar/agentSidebar.contribution.js';
+import './contrib/voltAgent/browser/ide/agentIdeService.js';
+import './contrib/voltAgent/browser/ide/agentIdeSessionsView.js';
+import './contrib/voltAgent/browser/ide/agentIdeActivityEditor.js';
+import './contrib/voltHttp/browser/voltHttp.contribution.js';
+
+// Volt first-run setup, project settings, storage cleanup
+import './contrib/voltSetup/browser/voltSetup.contribution.js';
+
+// Volt themes (picker, import from VS Code / Cursor, contrast)
+import './contrib/voltThemes/browser/voltThemes.contribution.js';
+
+// Volt Customize: look tokens, layouts, ~/.volt/customize, the Playground
+import './contrib/voltCustomize/browser/voltCustomize.contribution.js';
+// Voice chat's settings (the feature itself is a module: contrib/voltVoiceChat, loaded on first use)
+import './contrib/voltVoiceChat/common/voltVoiceChatSettings.js';
+
+// Volt Prediction (Tab / NES / cross-file edits)
+import './contrib/voltPrediction/browser/voltPrediction.contribution.js';
 
 // Interactive
 import './contrib/interactive/browser/interactive.contribution.js';
@@ -376,12 +409,6 @@ import './contrib/userDataProfile/browser/userDataProfile.contribution.js';
 // Continue Edit Session
 import './contrib/editSessions/browser/editSessions.contribution.js';
 
-// Remote Coding Agents
-import './contrib/remoteCodingAgents/browser/remoteCodingAgents.contribution.js';
-
-// Chat Sessions
-import './contrib/chat/browser/chatSessions.contribution.js';
-
 // Code Actions
 import './contrib/codeActions/browser/codeActions.contribution.js';
 
@@ -422,7 +449,6 @@ import './contrib/inlineCompletions/browser/inlineCompletions.contribution.js';
 import './contrib/dropOrPasteInto/browser/dropOrPasteInto.contribution.js';
 
 // Edit Telemetry
-import './contrib/editTelemetry/browser/editTelemetry.contribution.js';
 
 
 //#endregion

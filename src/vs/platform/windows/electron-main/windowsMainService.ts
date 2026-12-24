@@ -8,6 +8,7 @@ import { app, BrowserWindow, WebContents, shell } from 'electron';
 import { addUNCHostToAllowlist } from '../../../base/node/unc.js';
 import { hostname, release, arch } from 'os';
 import { coalesce, distinct } from '../../../base/common/arrays.js';
+import { raceTimeout, RunOnceScheduler, timeout } from '../../../base/common/async.js';
 import { CancellationToken } from '../../../base/common/cancellation.js';
 import { CharCode } from '../../../base/common/charCode.js';
 import { Emitter, Event } from '../../../base/common/event.js';
@@ -20,7 +21,6 @@ import { getMarks, mark } from '../../../base/common/performance.js';
 import { IProcessEnvironment, isMacintosh, isWindows, OS } from '../../../base/common/platform.js';
 import { cwd } from '../../../base/common/process.js';
 import { extUriBiasedIgnorePathCase, isEqualAuthority, normalizePath, originalFSPath, removeTrailingPathSeparator } from '../../../base/common/resources.js';
-import { assertReturnsDefined } from '../../../base/common/types.js';
 import { URI } from '../../../base/common/uri.js';
 import { getNLSLanguage, getNLSMessages, localize } from '../../../nls.js';
 import { IBackupMainService } from '../../backup/electron-main/backup.js';
@@ -43,11 +43,12 @@ import { IOpenConfiguration, IOpenEmptyConfiguration, IWindowsCountChangedEvent,
 import { findWindowOnExtensionDevelopmentPath, findWindowOnFile, findWindowOnWorkspaceOrFolder } from './windowsFinder.js';
 import { IWindowState, WindowsStateHandler } from './windowsStateHandler.js';
 import { IRecent } from '../../workspaces/common/workspaces.js';
-import { hasWorkspaceFileExtension, IAnyWorkspaceIdentifier, ISingleFolderWorkspaceIdentifier, isSingleFolderWorkspaceIdentifier, isWorkspaceIdentifier, IWorkspaceIdentifier, toWorkspaceIdentifier } from '../../workspace/common/workspace.js';
+import { hasWorkspaceFileExtension, IAnyWorkspaceIdentifier, ISingleFolderWorkspaceIdentifier, isSingleFolderWorkspaceIdentifier, isWorkspaceIdentifier, IWorkspaceIdentifier, shouldParkWorkspaceSession, toWorkspaceIdentifier } from '../../workspace/common/workspace.js';
 import { createEmptyWorkspaceIdentifier, getSingleFolderWorkspaceIdentifier, getWorkspaceIdentifier } from '../../workspaces/node/workspaces.js';
 import { IWorkspacesHistoryMainService } from '../../workspaces/electron-main/workspacesHistoryMainService.js';
 import { IWorkspacesManagementMainService } from '../../workspaces/electron-main/workspacesManagementMainService.js';
 import { ICodeWindow, UnloadReason } from '../../window/electron-main/window.js';
+import { FocusMode } from '../../native/common/native.js';
 import { IThemeMainService } from '../../theme/electron-main/themeMainService.js';
 import { IEditorOptions, ITextEditorOptions } from '../../editor/common/editor.js';
 import { IUserDataProfile } from '../../userDataProfile/common/userDataProfile.js';
@@ -58,10 +59,37 @@ import { IAuxiliaryWindowsMainService } from '../../auxiliaryWindow/electron-mai
 import { IAuxiliaryWindow } from '../../auxiliaryWindow/electron-main/auxiliaryWindow.js';
 import { ICSSDevelopmentService } from '../../cssDev/node/cssDevService.js';
 import { ResourceSet } from '../../../base/common/map.js';
+import { KEEP_NEXT_WINDOW_READY_SETTING } from '../../voltWindowScope/common/voltWindowScope.js';
+import { IVoltWindowScopesMainService } from '../../voltWindowScope/electron-main/voltWindowScopesMainService.js';
 
 //#region Helper Interfaces
 
 type RestoreWindowsSetting = 'preserve' | 'all' | 'folders' | 'one' | 'none';
+
+/**
+ * How long a project switch waits for the new workbench to paint before
+ * showing it anyway, so a stuck renderer cannot leave the window invisible.
+ */
+const WORKSPACE_SWITCH_TIMEOUT = 10000;
+const WORKSPACE_SWITCH_PAINT_TIMEOUT = 300;
+
+/**
+ * Resolves once the session's renderer has produced two frames, so that
+ * bringing it to the front shows a finished workbench and not the last
+ * state of its startup.
+ */
+function whenPainted(window: ICodeWindow): Promise<void> {
+	if (window.webContents.isDestroyed()) {
+		return Promise.resolve();
+	}
+
+	const painted = window.webContents.executeJavaScript(
+		'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
+		false
+	).then(() => undefined, () => undefined);
+
+	return raceTimeout(painted, WORKSPACE_SWITCH_PAINT_TIMEOUT).then(() => undefined);
+}
 
 interface IOpenBrowserWindowOptions {
 	readonly userEnv?: IProcessEnvironment;
@@ -82,7 +110,28 @@ interface IOpenBrowserWindowOptions {
 	readonly emptyWindowBackupInfo?: IEmptyWindowBackupInfo;
 	readonly forceProfile?: string;
 	readonly forceTempProfile?: boolean;
+
+	/**
+	 * Boot this window behind the given one and swap them once it has
+	 * painted, so switching projects never shows an empty workbench and
+	 * never loses the session it switches away from.
+	 */
+	readonly switchFrom?: ICodeWindow;
+
+	/** Volt: a New Window, which gets a scope of its own when a main window is open. */
+	readonly ownScope?: boolean;
+
+	/** Volt: boot an empty window out of sight for the next New Window (see `takeSpareWindow`). */
+	readonly spare?: boolean;
 }
+
+/** How long after a window finished restoring the next New Window starts loading, so it does not slow that window. */
+const SPARE_WINDOW_DELAY = 3000;
+/** Set once the user opened a New Window; from then on one is kept ready (see keepsSpareWindow). */
+const USED_NEW_WINDOW_STATE_KEY = 'volt.window.usedNewWindow';
+
+/** How long the next New Window may take to show its chat before it comes to the front anyway. */
+const SPARE_WINDOW_SHOW_TIMEOUT = 500;
 
 interface IPathResolveOptions {
 
@@ -209,6 +258,16 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
 	readonly onDidTriggerSystemContextMenu = this._onDidTriggerSystemContextMenu.event;
 
 	private readonly windows = new Map<number, ICodeWindow>();
+	private readonly pendingWorkspaceSwitch = new Map<number /* window switched away from */, number /* window switched to */>();
+	private readonly voltScopes = new Map<number /* window */, string /* its scope */>();
+
+	/**
+	 * Volt: an empty window loaded out of sight, so New Window and Open in New Window show at once
+	 * instead of booting a workbench. It is not one of `windows` until it is shown.
+	 */
+	private spareWindow: ICodeWindow | undefined;
+	private spareRestored = false;
+	private readonly spareScheduler = this._register(new RunOnceScheduler(() => this.prepareSpareWindow(), SPARE_WINDOW_DELAY));
 
 	private readonly windowsStateHandler: WindowsStateHandler;
 
@@ -219,7 +278,7 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
 		private readonly initialUserEnv: IProcessEnvironment,
 		@ILogService private readonly logService: ILogService,
 		@ILoggerMainService private readonly loggerService: ILoggerMainService,
-		@IStateService stateService: IStateService,
+		@IStateService private readonly stateService: IStateService,
 		@IPolicyService private readonly policyService: IPolicyService,
 		@IEnvironmentMainService private readonly environmentMainService: IEnvironmentMainService,
 		@IUserDataProfilesMainService private readonly userDataProfilesMainService: IUserDataProfilesMainService,
@@ -234,16 +293,28 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
 		@IProtocolMainService private readonly protocolMainService: IProtocolMainService,
 		@IThemeMainService private readonly themeMainService: IThemeMainService,
 		@IAuxiliaryWindowsMainService private readonly auxiliaryWindowsMainService: IAuxiliaryWindowsMainService,
-		@ICSSDevelopmentService private readonly cssDevelopmentService: ICSSDevelopmentService
+		@ICSSDevelopmentService private readonly cssDevelopmentService: ICSSDevelopmentService,
+		@IVoltWindowScopesMainService private readonly voltWindowScopes: IVoltWindowScopesMainService
 	) {
 		super();
 
 		this.windowsStateHandler = this._register(new WindowsStateHandler(this, stateService, this.lifecycleMainService, this.logService, this.configurationService));
+		this.voltWindowScopes.setWindowShower(scope => this.showVoltScopeWindow(scope));
 
 		this.registerListeners();
 	}
 
 	private registerListeners(): void {
+
+		this._register(this.configurationService.onDidChangeConfiguration(e => {
+			if (e.affectsConfiguration(KEEP_NEXT_WINDOW_READY_SETTING)) {
+				if (this.keepsSpareWindow()) {
+					this.scheduleSpareWindow();
+				} else {
+					this.discardSpareWindow();
+				}
+			}
+		}));
 
 		// Signal a window is ready after having entered a workspace
 		this._register(this.workspacesManagementMainService.onDidEnterWorkspace(event => this._onDidSignalReadyWindow.fire(event.window)));
@@ -287,8 +358,6 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
 		// Handle `<app> --wait`
 		this.handleWaitMarkerFile(openConfig, [window]);
 
-		// Handle `<app> chat`
-		this.handleChatRequest(openConfig, [window]);
 	}
 
 	async open(openConfig: IOpenConfiguration): Promise<ICodeWindow[]> {
@@ -449,8 +518,6 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
 		// Handle `<app> --wait`
 		this.handleWaitMarkerFile(openConfig, usedWindows);
 
-		// Handle `<app> chat`
-		this.handleChatRequest(openConfig, usedWindows);
 
 		return usedWindows;
 	}
@@ -471,27 +538,6 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
 					// ignore - could have been deleted from the window already
 				}
 			})();
-		}
-	}
-
-	private handleChatRequest(openConfig: IOpenConfiguration, usedWindows: ICodeWindow[]): void {
-		if (openConfig.context !== OpenContext.CLI || !openConfig.cli.chat || usedWindows.length === 0) {
-			return;
-		}
-
-		let windowHandlingChatRequest: ICodeWindow | undefined;
-		if (usedWindows.length === 1) {
-			windowHandlingChatRequest = usedWindows[0];
-		} else {
-			const chatRequestFolder = openConfig.cli._[0]; // chat request gets cwd() as folder to open
-			if (chatRequestFolder) {
-				windowHandlingChatRequest = findWindowOnWorkspaceOrFolder(usedWindows, URI.file(chatRequestFolder));
-			}
-		}
-
-		if (windowHandlingChatRequest) {
-			windowHandlingChatRequest.sendWhenReady('vscode:handleChatRequest', CancellationToken.None, openConfig.cli.chat);
-			windowHandlingChatRequest.focus();
 		}
 	}
 
@@ -686,7 +732,16 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
 	private doOpenFilesInExistingWindow(configuration: IOpenConfiguration, window: ICodeWindow, filesToOpen?: IFilesToOpen): ICodeWindow {
 		this.logService.trace('windowsManager#doOpenFilesInExistingWindow', { filesToOpen });
 
-		this.focusMainOrChildWindow(window); // make sure window or any of the children has focus
+		// A project switch into a session we already have running is just a
+		// swap of which session owns the screen, so it happens immediately.
+		// A newer switch always wins over one that is still booting.
+		const sourceWindow = configuration.parkAndSwitch ? this.getOpenContextWindow(configuration) : undefined;
+		if (sourceWindow && sourceWindow.id !== window.id) {
+			this.pendingWorkspaceSwitch.delete(sourceWindow.id);
+			this.switchWorkspaceSession(sourceWindow, window);
+		} else {
+			this.focusMainOrChildWindow(window); // make sure window or any of the children has focus
+		}
 
 		const params: INativeOpenFileRequest = {
 			filesToOpenOrCreate: filesToOpen?.filesToOpenOrCreate,
@@ -744,7 +799,8 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
 			windowToUse,
 			emptyWindowBackupInfo,
 			forceProfile: openConfig.forceProfile,
-			forceTempProfile: openConfig.forceTempProfile
+			forceTempProfile: openConfig.forceTempProfile,
+			ownScope: !!openConfig.forceEmpty && !emptyWindowBackupInfo && !openConfig.initialStartup
 		});
 	}
 
@@ -755,18 +811,26 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
 			windowToUse = this.getWindowById(openConfig.contextWindowId); // fix for https://github.com/microsoft/vscode/issues/49587
 		}
 
+		const sourceWindow = windowToUse
+			?? (typeof openConfig.contextWindowId === 'number' ? this.getWindowById(openConfig.contextWindowId) : undefined)
+			?? (!forceNewWindow ? this.getLastActiveWindow() : undefined);
+		const switchFrom = openConfig.parkAndSwitch && shouldParkWorkspaceSession(sourceWindow, folderOrWorkspace.workspace)
+			? sourceWindow
+			: undefined;
+
 		return this.openInBrowserWindow({
 			workspace: folderOrWorkspace.workspace,
 			userEnv: openConfig.userEnv,
 			cli: openConfig.cli,
 			initialStartup: openConfig.initialStartup,
 			remoteAuthority: folderOrWorkspace.remoteAuthority,
-			forceNewWindow,
+			forceNewWindow: forceNewWindow || !!switchFrom,
 			forceNewTabbedWindow: openConfig.forceNewTabbedWindow,
 			filesToOpen,
-			windowToUse,
+			windowToUse: switchFrom ? undefined : windowToUse,
 			forceProfile: openConfig.forceProfile,
-			forceTempProfile: openConfig.forceTempProfile
+			forceTempProfile: openConfig.forceTempProfile,
+			switchFrom
 		});
 	}
 
@@ -1010,19 +1074,18 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
 	}
 
 	private getRestoreWindowsSetting(): RestoreWindowsSetting {
-		let restoreWindows: RestoreWindowsSetting;
-		if (this.lifecycleMainService.wasRestarted) {
-			restoreWindows = 'all'; // always reopen all windows when an update was applied
-		} else {
-			const windowConfig = this.configurationService.getValue<IWindowSettings | undefined>('window');
-			restoreWindows = windowConfig?.restoreWindows || 'all'; // by default restore all windows
 
-			if (!['preserve', 'all', 'folders', 'one', 'none'].includes(restoreWindows)) {
-				restoreWindows = 'all'; // by default restore all windows
-			}
+		// Projects live side by side in one window and are switched between,
+		// so a restart brings back the project that was last on screen rather
+		// than tiling every project that was open into its own window.
+		if (this.lifecycleMainService.wasRestarted) {
+			return 'one';
 		}
 
-		return restoreWindows;
+		const windowConfig = this.configurationService.getValue<IWindowSettings | undefined>('window');
+		const restoreWindows = windowConfig?.restoreWindows ?? 'one';
+
+		return ['preserve', 'all', 'folders', 'one', 'none'].includes(restoreWindows) ? restoreWindows : 'one';
 	}
 
 	private async doGetWorkspaceMatchingFoldersFromLastSession(remoteAuthority: string | undefined, folders: ISingleFolderWorkspacePathToOpen[]): Promise<IWorkspaceIdentifier | undefined> {
@@ -1464,6 +1527,11 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
 			? this.userDataProfilesMainService.profiles.find(profile => profile.name === windowConfig.newWindowProfile) : undefined;
 		const defaultProfile = newWindowProfile ?? lastActiveWindow?.profile ?? this.userDataProfilesMainService.defaultProfile;
 
+		const spare = this.takeSpareWindow(options, defaultProfile);
+		if (spare) {
+			return spare;
+		}
+
 		let window: ICodeWindow | undefined;
 		if (!options.forceNewWindow && !options.forceNewTabbedWindow) {
 			window = options.windowToUse || lastActiveWindow;
@@ -1543,16 +1611,32 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
 			cssModules: this.cssDevelopmentService.isEnabled ? await this.cssDevelopmentService.getCssModules() : undefined
 		};
 
+		// Volt: a New Window opened beside a main window keeps its chats, projects and layout to
+		// itself until it closes. A window keeps its scope through reloads, workspace changes and
+		// the project sessions that share its browser window.
+		const scope = window
+			? this.voltScopes.get(window.id)
+			: options.switchFrom
+				? this.voltScopes.get(options.switchFrom.id)
+				: options.spare
+					? this.voltWindowScopes.createScope(true)
+					: options.ownScope && !configuration.extensionDevelopmentPath && (this.voltWindowScopes.hasPreparedStart || this.hasVoltMainWindow())
+						? this.voltWindowScopes.createScope()
+						: undefined;
+
 		// New window
 		if (!window) {
 			const state = this.windowsStateHandler.getNewWindowState(configuration);
 
-			// Create the window
+			// Create the window. A project switch joins the browser window of
+			// the session we switch away from as a new session instead.
 			mark('code/willCreateCodeWindow');
 			const createdWindow = window = this.instantiationService.createInstance(CodeWindow, {
 				state,
 				extensionDevelopmentPath: configuration.extensionDevelopmentPath,
-				isExtensionTestHost: !!configuration.extensionTestsPath
+				isExtensionTestHost: !!configuration.extensionTestsPath,
+				hostWindow: options.switchFrom,
+				hidden: options.spare
 			});
 			mark('code/didCreateCodeWindow');
 
@@ -1562,18 +1646,41 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
 				activeWindow?.addTabbedWindow(createdWindow);
 			}
 
-			// Add to our list of windows
-			this.windows.set(createdWindow.id, createdWindow);
+			// Add to our list of windows (the next New Window joins it once it shows)
+			if (options.spare) {
+				this.spareWindow = createdWindow;
+				this.spareRestored = false;
+			} else {
+				this.windows.set(createdWindow.id, createdWindow);
+			}
 
-			// Indicate new window via event
-			this._onDidOpenWindow.fire(createdWindow);
+			if (options.switchFrom) {
+				this.beginWorkspaceSwitch(options.switchFrom, createdWindow);
+			}
 
-			// Indicate number change via event
-			this._onDidChangeWindowsCount.fire({ oldCount: this.getWindowCount() - 1, newCount: this.getWindowCount() });
+			if (!options.spare) {
+
+				// Indicate new window via event
+				this._onDidOpenWindow.fire(createdWindow);
+
+				// Indicate number change via event
+				this._onDidChangeWindowsCount.fire({ oldCount: this.getWindowCount() - 1, newCount: this.getWindowCount() });
+			}
 
 			// Window Events
 			const disposables = new DisposableStore();
-			disposables.add(createdWindow.onDidSignalReady(() => this._onDidSignalReadyWindow.fire(createdWindow)));
+			disposables.add(createdWindow.onDidSignalReady(() => {
+				if (createdWindow !== this.spareWindow) {
+					this._onDidSignalReadyWindow.fire(createdWindow);
+				}
+			}));
+			disposables.add(createdWindow.onDidSignalRestored(() => {
+				if (createdWindow === this.spareWindow) {
+					this.spareRestored = true;
+				} else {
+					this.scheduleSpareWindow();
+				}
+			}));
 			disposables.add(Event.once(createdWindow.onDidClose)(() => this.onWindowClosed(createdWindow, disposables)));
 			disposables.add(Event.once(createdWindow.onDidDestroy)(() => this.onWindowDestroyed(createdWindow)));
 			disposables.add(createdWindow.onDidMaximize(() => this._onDidMaximizeWindow.fire(createdWindow)));
@@ -1582,7 +1689,7 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
 			disposables.add(createdWindow.onDidLeaveFullScreen(() => this._onDidChangeFullScreen.fire({ window: createdWindow, fullscreen: false })));
 			disposables.add(createdWindow.onDidTriggerSystemContextMenu(({ x, y }) => this._onDidTriggerSystemContextMenu.fire({ window: createdWindow, x, y })));
 
-			const webContents = assertReturnsDefined(createdWindow.win?.webContents);
+			const webContents = createdWindow.webContents;
 			webContents.removeAllListeners('devtools-reload-page'); // remove built in listener so we can handle this on our own
 			disposables.add(Event.fromNodeEventEmitter(webContents, 'devtools-reload-page')(() => this.lifecycleMainService.reload(createdWindow)));
 
@@ -1615,6 +1722,10 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
 		// Update window identifier and session now
 		// that we have the window object in hand.
 		configuration.windowId = window.id;
+		if (scope) {
+			this.voltScopes.set(window.id, scope);
+			configuration.voltWindowScope = scope;
+		}
 
 		// If the window was already loaded, make sure to unload it
 		// first and only load the new configuration if that was
@@ -1693,34 +1804,242 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
 		return this.userDataProfilesMainService.getProfileForWorkspace(workspace) ?? defaultProfile;
 	}
 
+	private getOpenContextWindow(openConfig: IOpenConfiguration): ICodeWindow | undefined {
+		if (typeof openConfig.contextWindowId === 'number') {
+			return this.getWindowById(openConfig.contextWindowId);
+		}
+
+		return this.getLastActiveWindow();
+	}
+
+	/**
+	 * Start a project switch into a session that still has to boot. The new
+	 * session renders underneath the current project, which stays usable,
+	 * and is brought to the front once its workbench has painted.
+	 */
+	private beginWorkspaceSwitch(from: ICodeWindow, to: ICodeWindow): void {
+		this.logService.trace('windowsManager#beginWorkspaceSwitch', { from: from.id, to: to.id });
+
+		this.pendingWorkspaceSwitch.set(from.id, to.id);
+
+		Promise.race([
+			to.whenRestored().then(() => whenPainted(to)),
+			timeout(WORKSPACE_SWITCH_TIMEOUT)
+		]).then(() => {
+			if (this.pendingWorkspaceSwitch.get(from.id) !== to.id) {
+				return; // a newer switch took over while this one was booting; it stays a parked session
+			}
+
+			this.pendingWorkspaceSwitch.delete(from.id);
+
+			this.switchWorkspaceSession(from, to);
+		}, error => this.logService.error('windowsManager#beginWorkspaceSwitch failed', error));
+	}
+
+	/**
+	 * Bring `to` to the front of the browser window and park `from` beneath
+	 * it without painting. The parked session keeps its editors, terminals
+	 * and extension host alive so switching back is just another reorder.
+	 */
+	private switchWorkspaceSession(from: ICodeWindow, to: ICodeWindow): void {
+		this.logService.trace('windowsManager#switchWorkspaceSession', { from: from.id, to: to.id });
+
+		if (!to.win || to.win.isDestroyed()) {
+			return;
+		}
+
+		if (from.win === to.win) {
+			for (const session of this.getWindows()) {
+				if (session.win === to.win && session !== to) {
+					session.setBackgrounded(true);
+				}
+			}
+		}
+
+		to.setBackgrounded(false);
+		to.bringToFront();
+		to.focus();
+	}
+
 	private onWindowClosed(window: ICodeWindow, disposables: IDisposable): void {
+		if (window === this.spareWindow) {
+			this.spareWindow = undefined;
+			this.releaseVoltScope(window);
+			disposables.dispose();
+			return;
+		}
 
 		// Remove from our list so that Electron can clean it up
 		this.windows.delete(window.id);
+		this.pendingWorkspaceSwitch.delete(window.id);
+		this.releaseVoltScope(window);
+
+		// A session that went away while on screen hands the window to the
+		// most recently used session that shares it
+		const browserWindow = window.win;
+		if (!window.isBackgrounded && browserWindow && !browserWindow.isDestroyed()) {
+			const sibling = getLastFocused(this.getWindows().filter(candidate => candidate.win === browserWindow));
+			if (sibling) {
+				this.switchWorkspaceSession(window, sibling);
+			}
+		}
 
 		// Emit
 		this._onDidChangeWindowsCount.fire({ oldCount: this.getWindowCount() + 1, newCount: this.getWindowCount() });
 
 		// Clean up
 		disposables.dispose();
+
+		// The window kept for the next New Window must not keep Volt running with no window open
+		if (this.getWindowCount() === 0) {
+			this.discardSpareWindow();
+		}
 	}
 
 	private onWindowDestroyed(window: ICodeWindow): void {
+		if (window === this.spareWindow) {
+			this.spareWindow = undefined;
+		}
 
 		// Remove from our list so that Electron can clean it up
 		this.windows.delete(window.id);
+		this.pendingWorkspaceSwitch.delete(window.id);
+		this.releaseVoltScope(window);
 
 		// Emit
 		this._onDidDestroyWindow.fire(window);
 	}
 
+	/**
+	 * A spare is a whole hidden workbench (renderer, extension host, file watcher), so it is kept
+	 * only for people who open New Windows: from the first one on, and after restarts.
+	 */
+	private keepsSpareWindow(): boolean {
+		return this.configurationService.getValue<boolean>(KEEP_NEXT_WINDOW_READY_SETTING) !== false
+			&& this.stateService.getItem<boolean>(USED_NEW_WINDOW_STATE_KEY, false)
+			&& !this.environmentMainService.args.extensionDevelopmentPath
+			&& !this.environmentMainService.extensionTestsLocationURI;
+	}
+
+	/** Loads the next New Window shortly after a window finished restoring. */
+	private scheduleSpareWindow(): void {
+		if (!this.spareWindow && this.keepsSpareWindow()) {
+			this.spareScheduler.schedule();
+		}
+	}
+
+	private prepareSpareWindow(): void {
+		if (this.spareWindow || !this.keepsSpareWindow() || this.getWindowCount() === 0 || this.lifecycleMainService.quitRequested) {
+			return;
+		}
+		this.logService.trace('windowsManager#prepareSpareWindow');
+		void this.openInBrowserWindow({ cli: this.environmentMainService.args, forceNewWindow: true, spare: true });
+	}
+
+	/** Closes the window kept for the next New Window; it is let go once it has closed. */
+	private discardSpareWindow(): void {
+		this.spareScheduler.cancel();
+		this.spareRestored = false;
+		this.spareWindow?.close();
+	}
+
+	/**
+	 * A plain New Window shows the window kept ready instead of booting one: it takes the chat
+	 * Open in New Window asked for (if any), moves where a new window opens and comes to the front,
+	 * see-through until it shows that chat so the empty composer never flashes first.
+	 * Anything a loaded empty window cannot become (files, a remote, another profile) boots as before.
+	 */
+	private takeSpareWindow(options: IOpenBrowserWindowOptions, profile: IUserDataProfile): ICodeWindow | undefined {
+		const plainNewWindow = options.ownScope && !options.spare && !options.windowToUse && !options.userEnv && !options.remoteAuthority && !options.filesToOpen
+			&& !options.emptyWindowBackupInfo && !options.forceNewTabbedWindow && !options.forceProfile && !options.forceTempProfile;
+		if (plainNewWindow && !this.stateService.getItem<boolean>(USED_NEW_WINDOW_STATE_KEY, false)) {
+			// The first New Window boots as usual; once it has restored, the next one is kept ready.
+			this.stateService.setItem(USED_NEW_WINDOW_STATE_KEY, true);
+		}
+		const spare = this.spareWindow;
+		if (!plainNewWindow || !spare || !this.spareRestored || !spare.config || spare.profile?.id !== profile.id) {
+			return undefined;
+		}
+
+		// With no main window open the new window is the main window, which has no scope
+		const scope = this.voltScopes.get(spare.id);
+		if (!scope || (!this.voltWindowScopes.hasPreparedStart && !this.hasVoltMainWindow())) {
+			return undefined;
+		}
+
+		this.spareWindow = undefined;
+		this.spareRestored = false;
+		this.windows.set(spare.id, spare);
+		const shown = this.voltWindowScopes.startScope(scope);
+		spare.reveal(this.windowsStateHandler.getNewWindowState(spare.config), shown && raceTimeout(shown, SPARE_WINDOW_SHOW_TIMEOUT));
+
+		this._onDidOpenWindow.fire(spare);
+		this._onDidChangeWindowsCount.fire({ oldCount: this.getWindowCount() - 1, newCount: this.getWindowCount() });
+
+		this.scheduleSpareWindow();
+
+		return spare;
+	}
+
+	/**
+	 * A scope ends with the last window in it; its chats and projects then show in the main window.
+	 * When the main window closes, the oldest window left becomes the main window, so no chat is
+	 * ever without a window that lists it.
+	 */
+	private releaseVoltScope(window: ICodeWindow): void {
+		this.voltScopes.delete(window.id);
+		const live = [...this.voltScopes.entries()].sort(([a], [b]) => a - b).map(([, scope]) => scope);
+		const shown = this.getWindows();
+		this.voltWindowScopes.retainScopes([...new Set(live)], shown.some(other => !this.voltScopes.has(other.id)));
+	}
+
+	/** A window without a scope, or the scoped window that is the main window, is open. */
+	private hasVoltMainWindow(): boolean {
+		const scopes = this.voltWindowScopes.scopes;
+		return this.getWindows().some(other => {
+			const scope = this.voltScopes.get(other.id);
+			return !scope || !!scopes[scope]?.main;
+		});
+	}
+
+	/** Brings the window showing `scope` (undefined: the main window) to the front; its id. */
+	private showVoltScopeWindow(scope: string | undefined): number | undefined {
+		const scopes = this.voltWindowScopes.scopes;
+		const candidates = this.getWindows().filter(other => {
+			const own = this.voltScopes.get(other.id);
+			return scope !== undefined ? own === scope : !own || !!scopes[own]?.main;
+		});
+		// A project session parked in a browser window is switched to, not shown on its own.
+		const window = candidates.find(candidate => !candidate.isBackgrounded) ?? candidates[0];
+		if (!window) {
+			return undefined;
+		}
+		if (window.isBackgrounded) {
+			const front = this.getWindows().find(other => other.win === window.win && !other.isBackgrounded);
+			if (front) {
+				this.switchWorkspaceSession(front, window);
+			}
+		}
+		if (window.win?.isMinimized()) {
+			window.win.restore();
+		}
+		window.focus({ mode: FocusMode.Force });
+		return window.id;
+	}
+
 	getFocusedWindow(): ICodeWindow | undefined {
 		const window = BrowserWindow.getFocusedWindow();
 		if (window) {
-			return this.getWindowById(window.id);
+			return this.getFrontWindowOf(window.id);
 		}
 
 		return undefined;
+	}
+
+	getFrontWindowOf(browserWindowId: number): ICodeWindow | undefined {
+		const sessions = this.getWindows().filter(window => window.win?.id === browserWindowId);
+
+		return sessions.find(window => !window.isBackgrounded) ?? getLastFocused(sessions);
 	}
 
 	getLastActiveWindow(): ICodeWindow | undefined {
@@ -1732,7 +2051,9 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
 	}
 
 	private doGetLastActiveWindow(windows: ICodeWindow[]): ICodeWindow | undefined {
-		return getLastFocused(windows);
+		const onScreen = windows.filter(window => !window.isBackgrounded);
+
+		return getLastFocused(onScreen.length ? onScreen : windows);
 	}
 
 	sendToFocused(channel: string, ...args: any[]): void {
@@ -1748,7 +2069,7 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
 	}
 
 	sendToAll(channel: string, payload?: any, windowIdsToIgnore?: number[]): void {
-		for (const window of this.getWindows()) {
+		for (const window of this.spareWindow ? [...this.getWindows(), this.spareWindow] : this.getWindows()) {
 			if (windowIdsToIgnore && windowIdsToIgnore.indexOf(window.id) >= 0) {
 				continue; // do not send if we are instructed to ignore it
 			}
@@ -1765,18 +2086,15 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
 		return this.windows.size;
 	}
 
+	getSpareWindow(): ICodeWindow | undefined {
+		return this.spareWindow;
+	}
+
 	getWindowById(windowId: number): ICodeWindow | undefined {
-		return this.windows.get(windowId);
+		return this.windows.get(windowId) ?? (this.spareWindow?.id === windowId ? this.spareWindow : undefined);
 	}
 
 	getWindowByWebContents(webContents: WebContents): ICodeWindow | undefined {
-		const browserWindow = BrowserWindow.fromWebContents(webContents);
-		if (!browserWindow) {
-			return undefined;
-		}
-
-		const window = this.getWindowById(browserWindow.id);
-
-		return window?.matches(webContents) ? window : undefined;
+		return this.getWindows().find(window => window.matches(webContents)) ?? (this.spareWindow?.matches(webContents) ? this.spareWindow : undefined);
 	}
 }

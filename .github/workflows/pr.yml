@@ -18,13 +18,14 @@ env:
 jobs:
   compile:
     name: Compile & Hygiene
+    if: github.repository == 'microsoft/vscode' # needs Microsoft's runners
     runs-on: [ self-hosted, 1ES.Pool=1es-vscode-oss-ubuntu-22.04-x64 ]
     steps:
       - name: Checkout microsoft/vscode
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
 
@@ -33,7 +34,7 @@ jobs:
 
       - name: Restore node_modules cache
         id: cache-node-modules
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .build/node_modules_cache
           key: "node_modules-compile-${{ hashFiles('.build/packagelockhash') }}"
@@ -86,6 +87,7 @@ jobs:
 
   linux-cli-tests:
     name: Linux
+    if: github.repository == 'microsoft/vscode' # needs Microsoft's runners
     uses: ./.github/workflows/pr-linux-cli-test.yml
     with:
       job_name: CLI
@@ -93,6 +95,7 @@ jobs:
 
   linux-electron-tests:
     name: Linux
+    if: github.repository == 'microsoft/vscode' # needs Microsoft's runners
     uses: ./.github/workflows/pr-linux-test.yml
     with:
       job_name: Electron
@@ -100,6 +103,7 @@ jobs:
 
   linux-browser-tests:
     name: Linux
+    if: github.repository == 'microsoft/vscode' # needs Microsoft's runners
     uses: ./.github/workflows/pr-linux-test.yml
     with:
       job_name: Browser
@@ -107,6 +111,7 @@ jobs:
 
   linux-remote-tests:
     name: Linux
+    if: github.repository == 'microsoft/vscode' # needs Microsoft's runners
     uses: ./.github/workflows/pr-linux-test.yml
     with:
       job_name: Remote
@@ -114,6 +119,7 @@ jobs:
 
   macos-electron-tests:
     name: macOS
+    if: github.repository == 'microsoft/vscode' # needs Microsoft's runners
     uses: ./.github/workflows/pr-darwin-test.yml
     with:
       job_name: Electron
@@ -121,6 +127,7 @@ jobs:
 
   macos-browser-tests:
     name: macOS
+    if: github.repository == 'microsoft/vscode' # needs Microsoft's runners
     uses: ./.github/workflows/pr-darwin-test.yml
     with:
       job_name: Browser
@@ -128,6 +135,7 @@ jobs:
 
   macos-remote-tests:
     name: macOS
+    if: github.repository == 'microsoft/vscode' # needs Microsoft's runners
     uses: ./.github/workflows/pr-darwin-test.yml
     with:
       job_name: Remote
@@ -135,6 +143,7 @@ jobs:
 
   windows-electron-tests:
     name: Windows
+    if: github.repository == 'microsoft/vscode' # needs Microsoft's runners
     uses: ./.github/workflows/pr-win32-test.yml
     with:
       job_name: Electron
@@ -142,6 +151,7 @@ jobs:
 
   windows-browser-tests:
     name: Windows
+    if: github.repository == 'microsoft/vscode' # needs Microsoft's runners
     uses: ./.github/workflows/pr-win32-test.yml
     with:
       job_name: Browser
@@ -149,6 +159,7 @@ jobs:
 
   windows-remote-tests:
     name: Windows
+    if: github.repository == 'microsoft/vscode' # needs Microsoft's runners
     uses: ./.github/workflows/pr-win32-test.yml
     with:
       job_name: Remote

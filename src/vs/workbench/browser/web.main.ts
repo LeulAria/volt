@@ -13,6 +13,7 @@ import { Disposable, DisposableStore, toDisposable } from '../../base/common/lif
 import { BrowserWorkbenchEnvironmentService, IBrowserWorkbenchEnvironmentService } from '../services/environment/browser/environmentService.js';
 import { Workbench } from './workbench.js';
 import { RemoteFileSystemProviderClient } from '../services/remote/common/remoteFileSystemProviderClient.js';
+import { RemoteDiskFileSystemProvider } from '../services/remote/browser/voltServerDiskFileSystemProvider.js';
 import { IWorkbenchEnvironmentService } from '../services/environment/common/environmentService.js';
 import { IProductService } from '../../platform/product/common/productService.js';
 import product from '../../platform/product/common/product.js';
@@ -22,7 +23,7 @@ import { IRemoteAuthorityResolverService, RemoteConnectionType } from '../../pla
 import { IRemoteAgentService } from '../services/remote/common/remoteAgentService.js';
 import { IFileService } from '../../platform/files/common/files.js';
 import { FileService } from '../../platform/files/common/fileService.js';
-import { Schemas, connectionTokenCookieName } from '../../base/common/network.js';
+import { RemoteAuthorities, Schemas, connectionTokenCookieName } from '../../base/common/network.js';
 import { IAnyWorkspaceIdentifier, IWorkspaceContextService, UNKNOWN_EMPTY_WINDOW_WORKSPACE, isTemporaryWorkspace, isWorkspaceIdentifier } from '../../platform/workspace/common/workspace.js';
 import { IWorkbenchConfigurationService } from '../services/configuration/common/configuration.js';
 import { onUnexpectedError } from '../../base/common/errors.js';
@@ -344,6 +345,11 @@ export class BrowserMain extends Disposable {
 		const remoteAgentService = this._register(new RemoteAgentService(remoteSocketFactoryService, userDataProfileService, environmentService, productService, remoteAuthorityResolverService, signService, logService));
 		serviceCollection.set(IRemoteAgentService, remoteAgentService);
 		this._register(RemoteFileSystemProviderClient.register(remoteAgentService, fileService, logService));
+		if (this.servesVoltDisk(environmentService) && environmentService.remoteAuthority) {
+			// Volt names files with `file:` URIs; in its browser workbench they are the server's.
+			this._register(RemoteDiskFileSystemProvider.register(remoteAgentService, fileService, logService));
+			RemoteAuthorities.setFileAuthority(environmentService.remoteAuthority);
+		}
 
 		// Long running services (workspace, config, storage)
 		const [configurationService, storageService] = await Promise.all([
@@ -448,6 +454,11 @@ export class BrowserMain extends Disposable {
 		}
 	}
 
+	/** Volt's agent server served this page: `file:` is the server's disk, as on the desktop. */
+	private servesVoltDisk(environmentService: IWorkbenchEnvironmentService): boolean {
+		return !!environmentService.remoteAuthority && !!(this.configuration as { voltAgentServer?: unknown }).voltAgentServer;
+	}
+
 	private async registerIndexedDBFileSystemProviders(environmentService: IWorkbenchEnvironmentService, fileService: IFileService, logService: ILogService, loggerService: ILoggerService, logsPath: URI): Promise<void> {
 
 		// IndexedDB is used for logging and user data
@@ -485,8 +496,8 @@ export class BrowserMain extends Disposable {
 		}
 		fileService.registerProvider(Schemas.vscodeUserData, userDataProvider);
 
-		// Local file access (if supported by browser)
-		if (WebFileSystemAccess.supported(mainWindow)) {
+		// Local file access (if supported by browser). Volt's workbench uses the server's disk instead.
+		if (WebFileSystemAccess.supported(mainWindow) && !this.servesVoltDisk(environmentService)) {
 			fileService.registerProvider(Schemas.file, new HTMLFileSystemProvider(indexedDB, handlesStore, logService));
 		}
 

@@ -1,0 +1,3727 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* Pull requests: the PR view (a tab in the chat's tools), the Pull Requests list, sidebar badges
+ * and the composer chip. Solid surfaces only, no backdrop-filter (volt-transparent-window). */
+
+.volt-pr-editor,
+.volt-pr-list-view,
+.volt-pr-hover-card,
+.volt-pr-dock,
+.volt-pr-dock-links,
+.volt-pr-link-list,
+.volt-pr-checks-menu,
+.volt-prs-page {
+	--volt-pr-border: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	--volt-pr-surface: color-mix(in srgb, var(--vscode-foreground) 3%, transparent);
+	--volt-pr-surface-strong: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
+	--volt-pr-muted: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+	--volt-pr-open: #3fb950;
+	--volt-pr-draft: #8b949e;
+	--volt-pr-merged: #a371f7;
+	--volt-pr-closed: #f85149;
+	--volt-pr-pending: #d29922;
+	--volt-pr-add: var(--vscode-gitDecoration-addedResourceForeground, #3fb950);
+	--volt-pr-del: var(--vscode-gitDecoration-deletedResourceForeground, #f85149);
+}
+
+.monaco-workbench.vs .volt-pr-editor,
+.monaco-workbench.hc-light .volt-pr-editor,
+.monaco-workbench.vs .volt-pr-list-view,
+.monaco-workbench.hc-light .volt-pr-list-view,
+.monaco-workbench.vs .volt-pr-hover-card,
+.monaco-workbench.hc-light .volt-pr-hover-card,
+.monaco-workbench.vs .volt-pr-dock,
+.monaco-workbench.hc-light .volt-pr-dock,
+.monaco-workbench.vs .volt-pr-dock-links,
+.monaco-workbench.hc-light .volt-pr-dock-links,
+.monaco-workbench.vs .volt-pr-link-list,
+.monaco-workbench.hc-light .volt-pr-link-list,
+.monaco-workbench.vs .volt-pr-checks-menu,
+.monaco-workbench.hc-light .volt-pr-checks-menu,
+.monaco-workbench.vs .volt-prs-page,
+.monaco-workbench.hc-light .volt-prs-page {
+	--volt-pr-border: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+	--volt-pr-surface: color-mix(in srgb, var(--vscode-foreground) 3%, transparent);
+	--volt-pr-surface-strong: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
+	--volt-pr-open: #1a7f37;
+	--volt-pr-draft: #6e7781;
+	--volt-pr-merged: #8250df;
+	--volt-pr-closed: #cf222e;
+	--volt-pr-pending: #9a6700;
+}
+
+.volt-pr-editor {
+	position: relative;
+	overflow: hidden;
+	background: var(--vscode-editor-background);
+	color: var(--vscode-foreground);
+	font-size: 13px;
+}
+
+.volt-pr-view {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+	outline: none;
+}
+
+.volt-pr-view.busy .volt-pr-button,
+.volt-pr-view.busy .volt-pr-icon-button {
+	pointer-events: none;
+}
+
+/* Header: repository and number, actions, title, the merge sentence, tabs. */
+
+.volt-pr-header {
+	position: relative;
+	flex: none;
+	padding: 10px 16px 0;
+	border-bottom: 1px solid var(--volt-pr-border);
+	background: var(--vscode-editor-background);
+}
+
+.volt-pr-header-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 26px;
+}
+
+.volt-pr-spacer {
+	flex: 1;
+	min-width: 4px;
+}
+
+.volt-pr-repo,
+.volt-pr-number {
+	color: var(--volt-pr-muted);
+	text-decoration: none;
+	font-size: 12px;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.volt-pr-number {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+}
+
+.volt-pr-number .codicon {
+	font-size: 11px;
+}
+
+.volt-pr-repo:hover,
+.volt-pr-number:hover {
+	color: var(--vscode-textLink-foreground);
+}
+
+.volt-pr-title {
+	margin: 8px 0 6px;
+	font-size: 17px;
+	font-weight: 600;
+	line-height: 1.3;
+	letter-spacing: -0.01em;
+	overflow-wrap: anywhere;
+}
+
+.volt-pr-branch {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	max-width: 260px;
+	height: 20px;
+	padding: 0 6px;
+	border: 0;
+	border-radius: 5px;
+	background: color-mix(in srgb, var(--vscode-textLink-foreground) 14%, transparent);
+	color: var(--vscode-textLink-foreground);
+	font-family: var(--monaco-monospace-font);
+	font-size: 11.5px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	vertical-align: middle;
+	cursor: pointer;
+}
+
+.volt-pr-branch.behind {
+	background: color-mix(in srgb, var(--volt-pr-pending) 18%, transparent);
+	color: var(--volt-pr-pending);
+}
+
+.volt-pr-branch.picker {
+	height: 26px;
+	padding: 0 8px;
+	color: var(--vscode-foreground);
+	background: var(--volt-pr-surface-strong);
+}
+
+.volt-pr-count {
+	min-width: 18px;
+	height: 18px;
+	padding: 0 5px;
+	border-radius: 999px;
+	background: var(--volt-pr-surface-strong);
+	color: var(--volt-pr-muted);
+	font-size: 11px;
+	line-height: 18px;
+	text-align: center;
+	box-sizing: border-box;
+	font-weight: 400;
+}
+
+.volt-pr-stats {
+	display: inline-flex;
+	gap: 6px;
+	font-size: 12px;
+	font-family: var(--monaco-monospace-font);
+	white-space: nowrap;
+}
+
+.volt-pr-stats .add { color: var(--volt-pr-add); }
+.volt-pr-stats .del { color: var(--volt-pr-del); }
+
+.volt-pr-busy {
+	position: absolute;
+	z-index: 3;
+	right: 16px;
+	top: 44px;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 10px;
+	border-radius: 999px;
+	background: var(--vscode-editorWidget-background, #252526);
+	border: 1px solid var(--volt-pr-border);
+	font-size: 12px;
+	color: var(--vscode-foreground);
+	box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.3));
+}
+
+/* Body */
+
+.volt-pr-body {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	padding: 16px 20px 40px;
+}
+
+.volt-pr-section {
+	margin-top: 22px;
+}
+
+.volt-pr-section-title {
+	margin-bottom: 8px;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--volt-pr-muted);
+}
+
+.volt-pr-card {
+	border: 1px solid var(--volt-pr-border);
+	border-radius: 10px;
+	background: var(--volt-pr-surface);
+	overflow: hidden;
+}
+
+.volt-pr-status-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 48px;
+	padding: 8px 12px;
+	box-sizing: border-box;
+}
+
+.volt-pr-status-row + .volt-pr-status-row {
+	border-top: 1px solid var(--volt-pr-border);
+}
+
+.volt-pr-status-text {
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-pr-status-title {
+	font-weight: 500;
+}
+
+.volt-pr-status-detail {
+	margin-top: 2px;
+	font-size: 12px;
+	color: var(--volt-pr-muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-pr-banner {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 12px;
+	padding: 8px 12px;
+	border-radius: 8px;
+	font-size: 12px;
+	background: color-mix(in srgb, var(--volt-pr-pending) 12%, transparent);
+	color: var(--vscode-foreground);
+}
+
+.volt-pr-banner .codicon {
+	color: var(--volt-pr-pending);
+}
+
+/* Icons by state */
+
+.volt-pr-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+}
+
+.volt-pr-icon .codicon {
+	font-size: 14px;
+}
+
+.volt-pr-status-row > .volt-pr-icon .codicon {
+	font-size: 16px;
+}
+
+.volt-pr-icon.state-open,
+.volt-pr-icon.check-success,
+.volt-pr-icon.review-approved,
+.volt-pr-icon.merge-clean,
+.volt-pr-icon.thread-resolved { color: var(--volt-pr-open); }
+.volt-pr-icon.state-draft,
+.volt-pr-icon.check-skipped,
+.volt-pr-icon.check-neutral,
+.volt-pr-icon.check-none,
+.volt-pr-icon.check-cancelled,
+.volt-pr-icon.review-none,
+.volt-pr-icon.review-commented,
+.volt-pr-icon.review-dismissed,
+.volt-pr-icon.merge-unknown,
+.volt-pr-icon.muted { color: var(--volt-pr-draft); }
+.volt-pr-icon.state-merged { color: var(--volt-pr-merged); }
+.volt-pr-icon.state-closed,
+.volt-pr-icon.check-failure,
+.volt-pr-icon.review-changes,
+.volt-pr-icon.review-changesRequested,
+.volt-pr-icon.merge-conflict { color: var(--volt-pr-closed); }
+.volt-pr-icon.check-pending,
+.volt-pr-icon.review-pending,
+.volt-pr-icon.merge-behind,
+.volt-pr-icon.merge-auto,
+.volt-pr-icon.thread-open { color: var(--volt-pr-pending); }
+.volt-pr-icon.watching { color: var(--vscode-textLink-foreground); }
+
+.volt-pr-icon.check-pending .codicon-circle-large-filled {
+	font-size: 9px;
+}
+
+/* Buttons */
+
+.volt-pr-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
+	flex: none;
+	height: 26px;
+	padding: 0 11px;
+	border: 1px solid transparent;
+	border-radius: 7px;
+	font: inherit;
+	font-size: 12px;
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.volt-pr-button .codicon {
+	font-size: 13px;
+	color: inherit;
+}
+
+.volt-pr-button:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+/* Running its action (Merging…): it keeps its look, with the spinner in place of its icon. */
+.volt-pr-button.busy:disabled {
+	opacity: 1;
+	cursor: progress;
+}
+
+/* White like Commit & Push in the Changes header; dark on light themes. */
+.volt-pr-button.primary {
+	background: #f3f3f3;
+	color: #171717;
+}
+
+.volt-pr-button.primary:hover:not(:disabled) {
+	background: #ffffff;
+}
+
+.monaco-workbench.vs .volt-pr-button.primary,
+.monaco-workbench.hc-light .volt-pr-button.primary {
+	background: #1a1a1a;
+	color: #f5f5f5;
+}
+
+.monaco-workbench.vs .volt-pr-button.primary:hover:not(:disabled),
+.monaco-workbench.hc-light .volt-pr-button.primary:hover:not(:disabled) {
+	background: #3a3a3a;
+}
+
+.volt-pr-button.secondary {
+	border-color: var(--volt-pr-border);
+	background: var(--volt-pr-surface-strong);
+	color: var(--vscode-foreground);
+}
+
+.volt-pr-button.secondary:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+}
+
+.volt-pr-button.ghost {
+	height: 22px;
+	padding: 0 7px;
+	background: transparent;
+	color: var(--volt-pr-muted);
+	font-weight: 400;
+}
+
+.volt-pr-button.ghost:hover:not(:disabled) {
+	background: var(--volt-pr-surface-strong);
+	color: var(--vscode-foreground);
+}
+
+.volt-pr-split {
+	display: inline-flex;
+	align-items: stretch;
+}
+
+.volt-pr-split > .volt-pr-button {
+	border-top-right-radius: 0;
+	border-bottom-right-radius: 0;
+}
+
+.volt-pr-split > .volt-pr-icon-button.primary {
+	width: 24px;
+	height: 26px;
+	border-radius: 0 7px 7px 0;
+	border-left: 1px solid rgba(0, 0, 0, 0.18);
+	background: #f3f3f3;
+	color: #171717;
+}
+
+.volt-pr-split > .volt-pr-icon-button.primary:hover {
+	background: #ffffff;
+}
+
+.monaco-workbench.vs .volt-pr-split > .volt-pr-icon-button.primary,
+.monaco-workbench.hc-light .volt-pr-split > .volt-pr-icon-button.primary {
+	background: #1a1a1a;
+	color: #f5f5f5;
+	border-left-color: rgba(255, 255, 255, 0.2);
+}
+
+.monaco-workbench.vs .volt-pr-split > .volt-pr-icon-button.primary:hover,
+.monaco-workbench.hc-light .volt-pr-split > .volt-pr-icon-button.primary:hover {
+	background: #3a3a3a;
+}
+
+.volt-pr-icon-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	flex: none;
+	min-width: 24px;
+	height: 24px;
+	padding: 0 4px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--volt-pr-muted);
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.volt-pr-icon-button:hover:not(:disabled) {
+	background: var(--vscode-toolbar-hoverBackground);
+	color: var(--vscode-foreground);
+}
+
+.volt-pr-icon-button:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+.volt-pr-icon-button .codicon {
+	font-size: 14px;
+	color: inherit;
+}
+
+.volt-pr-icon-button .chevron {
+	font-size: 11px;
+}
+
+.volt-pr-icon-button.text {
+	padding: 0 6px;
+}
+
+.volt-pr-link-button {
+	flex: none;
+	padding: 0 4px;
+	border: 0;
+	background: transparent;
+	color: var(--vscode-textLink-foreground);
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.volt-pr-link-button:hover {
+	text-decoration: underline;
+}
+
+.volt-pr-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 24px;
+	padding: 0 9px;
+	border: 1px solid var(--volt-pr-border);
+	border-radius: 999px;
+	background: transparent;
+	color: var(--volt-pr-muted);
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.volt-pr-pill:hover {
+	color: var(--vscode-foreground);
+	background: var(--volt-pr-surface-strong);
+}
+
+.volt-pr-pill .codicon {
+	font-size: 13px;
+	color: inherit;
+}
+
+.volt-pr-pill .chevron {
+	font-size: 11px;
+}
+
+.volt-pr-pill.watch.active {
+	border-color: color-mix(in srgb, var(--vscode-textLink-foreground) 45%, transparent);
+	color: var(--vscode-textLink-foreground);
+	background: color-mix(in srgb, var(--vscode-textLink-foreground) 10%, transparent);
+}
+/* People and labels */
+
+.volt-pr-person {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 24px;
+	padding: 0 8px 0 3px;
+	border-radius: 999px;
+	background: var(--volt-pr-surface-strong);
+	font-size: 12px;
+	box-shadow: inset 0 0 0 1px transparent;
+}
+
+.volt-pr-person .codicon {
+	font-size: 13px;
+	margin-left: 3px;
+}
+
+.volt-pr-person.review-approved { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--volt-pr-open) 70%, transparent); }
+.volt-pr-person.review-changesRequested { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--volt-pr-closed) 70%, transparent); }
+.volt-pr-person.review-requested { color: var(--volt-pr-muted); }
+
+.volt-pr-avatar {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	border-radius: 50%;
+	overflow: hidden;
+	background: color-mix(in srgb, var(--vscode-foreground) 16%, transparent);
+	color: var(--vscode-foreground);
+	font-size: 10px;
+	font-weight: 600;
+}
+
+.volt-pr-avatar img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.volt-pr-label {
+	--volt-pr-label: #888888;
+	display: inline-flex;
+	align-items: center;
+	height: 22px;
+	padding: 0 9px;
+	border-radius: 999px;
+	border: 1px solid color-mix(in srgb, var(--volt-pr-label) 55%, transparent);
+	background: color-mix(in srgb, var(--volt-pr-label) 20%, transparent);
+	color: color-mix(in srgb, var(--volt-pr-label) 55%, var(--vscode-foreground));
+	font-size: 12px;
+	font-weight: 500;
+}
+
+.volt-pr-color-dot {
+	display: inline-block;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+}
+
+.volt-pr-add .codicon {
+	font-size: 13px;
+}
+
+.muted,
+.volt-pr-view .muted {
+	color: var(--volt-pr-muted);
+}
+
+/* Markdown, comments, reviews, threads */
+
+.volt-pr-markdown {
+	font-size: 13px;
+	line-height: 1.55;
+	overflow-wrap: anywhere;
+}
+
+.volt-pr-markdown.muted {
+	font-style: italic;
+}
+
+.volt-pr-markdown img {
+	max-width: 100%;
+}
+
+.volt-pr-comment,
+.volt-pr-review,
+.volt-pr-thread {
+	border: 1px solid var(--volt-pr-border);
+	border-radius: 10px;
+	background: var(--volt-pr-surface);
+	overflow: hidden;
+}
+
+.volt-pr-comment {
+	padding: 10px 12px;
+}
+
+.volt-pr-thread .volt-pr-comment {
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	padding: 10px 12px 4px;
+}
+
+.volt-pr-comment.folded > .volt-pr-markdown {
+	display: none;
+}
+
+.volt-pr-comment-head {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	margin-bottom: 6px;
+	font-size: 12px;
+}
+
+.volt-pr-comment.folded > .volt-pr-comment-head {
+	margin-bottom: 0;
+}
+
+.volt-pr-comment-head strong {
+	font-weight: 600;
+}
+
+.volt-pr-time {
+	color: var(--volt-pr-muted);
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.volt-pr-time:hover {
+	text-decoration: underline;
+}
+
+.volt-pr-review {
+	padding: 10px 12px;
+}
+
+.volt-pr-review.review-approved { border-color: color-mix(in srgb, var(--volt-pr-open) 40%, var(--volt-pr-border)); }
+.volt-pr-review.review-changesRequested { border-color: color-mix(in srgb, var(--volt-pr-closed) 40%, var(--volt-pr-border)); }
+
+.volt-pr-review .volt-pr-comment-head {
+	margin-bottom: 0;
+}
+
+.volt-pr-review .volt-pr-markdown {
+	margin-top: 8px;
+}
+
+.volt-pr-tag {
+	display: inline-flex;
+	align-items: center;
+	height: 18px;
+	padding: 0 6px;
+	border-radius: 999px;
+	border: 1px solid var(--volt-pr-border);
+	color: var(--volt-pr-muted);
+	font-size: 11px;
+	white-space: nowrap;
+}
+
+.volt-pr-tag.changed {
+	color: var(--volt-pr-pending);
+	border-color: color-mix(in srgb, var(--volt-pr-pending) 40%, transparent);
+}
+
+.volt-pr-thread-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 36px;
+	padding: 4px 8px 4px 12px;
+	border-bottom: 1px solid var(--volt-pr-border);
+	background: var(--volt-pr-surface-strong);
+}
+
+.volt-pr-thread.folded .volt-pr-thread-head {
+	border-bottom: 0;
+	cursor: pointer;
+}
+
+.volt-pr-thread.folded .volt-pr-thread-body {
+	display: none;
+}
+
+.volt-pr-thread-file {
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--vscode-textLink-foreground);
+	font-family: var(--monaco-monospace-font);
+	font-size: 12px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.volt-pr-thread-file:hover {
+	text-decoration: underline;
+}
+
+.volt-pr-hunk {
+	margin: 0;
+	padding: 6px 0;
+	border-bottom: 1px solid var(--volt-pr-border);
+	font-family: var(--monaco-monospace-font);
+	font-size: 12px;
+	line-height: 18px;
+	overflow-x: auto;
+	background: var(--vscode-editor-background);
+}
+
+.volt-pr-hunk-line {
+	display: block;
+	padding: 0 12px;
+	white-space: pre;
+}
+
+.volt-pr-hunk-line.add {
+	background: color-mix(in srgb, var(--volt-pr-add) 14%, transparent);
+}
+
+.volt-pr-hunk-line.del {
+	background: color-mix(in srgb, var(--volt-pr-del) 14%, transparent);
+}
+
+.volt-pr-reply {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 8px 12px 12px;
+}
+
+.volt-pr-reply-actions {
+	display: none;
+	justify-content: flex-end;
+}
+
+.volt-pr-reply.active .volt-pr-reply-actions {
+	display: flex;
+}
+
+.volt-pr-textarea,
+.volt-pr-input {
+	width: 100%;
+	box-sizing: border-box;
+	padding: 7px 10px;
+	border: 1px solid var(--volt-pr-border);
+	border-radius: 8px;
+	background: var(--vscode-input-background, color-mix(in srgb, var(--vscode-foreground) 4%, transparent));
+	color: var(--vscode-input-foreground, var(--vscode-foreground));
+	font: inherit;
+	font-size: 13px;
+	line-height: 1.45;
+	outline: none;
+	resize: none;
+}
+
+.volt-pr-textarea:focus,
+.volt-pr-input:focus {
+	border-color: var(--vscode-focusBorder);
+}
+
+.volt-pr-textarea.tall {
+	min-height: 220px;
+	resize: vertical;
+	font-family: var(--monaco-monospace-font);
+	font-size: 12.5px;
+}
+
+.volt-pr-textarea.shimmer {
+	background-image: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--vscode-foreground) 6%, transparent) 50%, transparent 100%);
+	background-size: 200% 100%;
+	animation: volt-pr-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes volt-pr-shimmer {
+	from { background-position: 100% 0; }
+	to { background-position: -100% 0; }
+}
+/* Files, commits, checks */
+
+.volt-pr-files,
+.volt-pr-list {
+	border: 1px solid var(--volt-pr-border);
+	border-radius: 10px;
+	overflow: hidden;
+}
+
+.volt-pr-sha {
+	flex: none;
+	height: 20px;
+	padding: 0 6px;
+	border: 0;
+	border-radius: 5px;
+	background: var(--volt-pr-surface-strong);
+	color: var(--volt-pr-muted);
+	font-family: var(--monaco-monospace-font);
+	font-size: 11.5px;
+	cursor: pointer;
+}
+
+.volt-pr-sha:hover {
+	color: var(--vscode-foreground);
+}
+
+/* Loading and problems */
+
+.volt-pr-skeleton {
+	display: grid;
+	gap: 12px;
+	padding: 24px 20px;
+}
+
+.volt-pr-skeleton.compact {
+	padding: 12px;
+	gap: 9px;
+}
+
+.volt-pr-skeleton-line {
+	height: 12px;
+	border-radius: 6px;
+	background: linear-gradient(90deg, var(--volt-pr-surface-strong) 0%, color-mix(in srgb, var(--vscode-foreground) 10%, transparent) 50%, var(--volt-pr-surface-strong) 100%);
+	background-size: 200% 100%;
+	animation: volt-pr-shimmer 1.4s ease-in-out infinite;
+}
+
+.monaco-workbench.reduce-motion .volt-pr-skeleton-line,
+.monaco-workbench.reduce-motion .volt-pr-textarea.shimmer {
+	animation: none;
+}
+
+.volt-pr-problem {
+	margin: 24px 20px;
+	padding: 16px;
+	border: 1px solid var(--volt-pr-border);
+	border-radius: 10px;
+	background: var(--volt-pr-surface);
+}
+
+.volt-pr-body > .volt-pr-problem {
+	margin: 16px 0 0;
+}
+
+.volt-pr-problem.compact {
+	margin: 10px 12px;
+	padding: 12px;
+}
+
+.volt-pr-problem-title {
+	font-weight: 600;
+}
+
+.volt-pr-problem-detail {
+	margin-top: 4px;
+	font-size: 12px;
+	color: var(--volt-pr-muted);
+	overflow-wrap: anywhere;
+}
+
+.volt-pr-problem-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 12px;
+}
+
+.volt-pr-problem-actions:empty {
+	display: none;
+}
+
+/* New pull request form */
+
+.volt-pr-create .volt-pr-header {
+	padding-bottom: 12px;
+}
+
+.volt-pr-create-branches {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.volt-pr-create-branches > .volt-pr-branch:not(.picker) {
+	height: 26px;
+	padding: 0 8px;
+	color: var(--vscode-foreground);
+	background: var(--volt-pr-surface-strong);
+	cursor: default;
+}
+
+.volt-pr-create-note {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: 12px;
+	font-size: 12px;
+	color: var(--volt-pr-muted);
+}
+
+.volt-pr-create-note.warning,
+.volt-pr-create-note.warning .codicon {
+	color: var(--volt-pr-pending);
+}
+
+.volt-pr-field {
+	margin-top: 16px;
+}
+
+.volt-pr-field-label {
+	display: block;
+	margin-bottom: 6px;
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--volt-pr-muted);
+}
+
+.volt-pr-input-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.volt-pr-input-row .generate {
+	width: 32px;
+	height: 32px;
+	border: 1px solid var(--volt-pr-border);
+	border-radius: 8px;
+}
+
+.volt-pr-input-row .generate .codicon {
+	color: var(--vscode-textLink-foreground);
+}
+
+.volt-pr-create-actions {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-top: 14px;
+}
+
+.volt-pr-create-actions .volt-pr-button {
+	height: 30px;
+	padding: 0 14px;
+}
+
+.volt-pr-checkbox {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 12.5px;
+	cursor: pointer;
+}
+
+/* The Pull Requests list (files sidebar tab) */
+
+.volt-pr-list-view {
+	display: flex;
+	flex-direction: column;
+	overflow: auto;
+	font-size: 13px;
+}
+
+.volt-pr-list-toolbar {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	min-height: 32px;
+	padding: 0 6px 0 12px;
+	background: var(--vscode-sideBar-background, var(--vscode-editor-background));
+	border-bottom: 1px solid var(--volt-pr-border);
+}
+
+/* The search where the repository's name was: the sidebar's magnifier and a bare field, with the regex toggle and clear button at its end. */
+.volt-pr-search {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 6px;
+	min-width: 72px;
+	height: 24px;
+	margin: 0 4px 0 -6px;
+	padding: 0 2px 0 6px;
+	border-radius: 6px;
+	color: var(--volt-pr-muted);
+}
+
+.volt-pr-search:focus-within {
+	background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
+	color: var(--vscode-foreground);
+}
+
+.volt-pr-search.invalid {
+	box-shadow: inset 0 0 0 1px var(--vscode-inputValidation-errorBorder, #be1100);
+}
+
+.volt-pr-search-icon {
+	display: inline-flex;
+	flex: none;
+}
+
+.volt-pr-search-input {
+	flex: 1;
+	min-width: 0;
+	height: 100%;
+	padding: 0;
+	border: 0;
+	outline: none;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font: inherit;
+	font-size: 12.5px;
+}
+
+.volt-pr-search-input::placeholder {
+	color: var(--volt-pr-muted);
+	opacity: 1;
+}
+
+.volt-pr-search-button {
+	display: none;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--volt-pr-muted);
+	cursor: pointer;
+}
+
+.volt-pr-search-button .codicon {
+	font-size: 14px;
+	color: inherit;
+}
+
+.volt-pr-search-button:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+	color: var(--vscode-foreground);
+}
+
+.volt-pr-search.has-value .volt-pr-search-clear,
+.volt-pr-search:hover .volt-pr-search-regex,
+.volt-pr-search:focus-within .volt-pr-search-regex,
+.volt-pr-search-regex.on {
+	display: inline-flex;
+}
+
+.volt-pr-search-regex.on,
+.volt-pr-search-regex.on:hover {
+	border-color: var(--vscode-inputOption-activeBorder);
+	background: var(--vscode-inputOption-activeBackground);
+	color: var(--vscode-inputOption-activeForeground);
+}
+
+/* Rows stay direct flex items of the view, as before the search. */
+.volt-pr-list-body {
+	display: contents;
+}
+
+/* The letters a search matched, as VS Code's lists light them. */
+.volt-pr-hit {
+	color: var(--vscode-list-highlightForeground);
+	font-weight: 600;
+}
+
+.volt-pr-list-section {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 26px;
+	margin-top: 6px;
+	padding: 0 12px;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--volt-pr-muted);
+}
+
+.volt-pr-list-empty {
+	padding: 16px 12px;
+	color: var(--volt-pr-muted);
+	font-size: 12.5px;
+	line-height: 1.5;
+}
+
+/* After the rows while the list has more pages: reads the next one as it scrolls into view. */
+.volt-pr-more {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	flex-shrink: 0;
+	padding: 12px;
+	color: var(--volt-pr-muted);
+	font-size: 12px;
+}
+
+.volt-pr-more.loading {
+	flex-direction: row;
+	justify-content: center;
+}
+
+.volt-pr-more-error {
+	text-align: center;
+	line-height: 1.5;
+}
+
+.volt-pr-list-row:hover,
+.volt-pr-list-row:focus-visible {
+	background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+}
+
+.volt-pr-list-row:focus-visible {
+	box-shadow: inset 0 0 0 1px var(--vscode-focusBorder);
+}
+
+.volt-pr-list-row.busy {
+	opacity: 0.55;
+	pointer-events: none;
+}
+
+.volt-pr-list-line {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.volt-pr-list-title {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-pr-list-age {
+	flex: none;
+	font-size: 11px;
+	color: var(--volt-pr-muted);
+}
+
+.volt-pr-list-number {
+	flex: none;
+	font-family: var(--monaco-monospace-font);
+}
+
+.volt-pr-list-branch {
+	min-width: 0;
+	max-width: 45%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: var(--monaco-monospace-font);
+}
+
+.volt-pr-list-line.sub .codicon {
+	font-size: 12px;
+}
+
+.volt-pr-list-threads {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	flex: none;
+}
+
+.volt-pr-list-reason.reason-bad { color: var(--volt-pr-closed); }
+.volt-pr-list-reason.reason-good { color: var(--volt-pr-open); }
+
+/* Shift held: quick actions float over the row's end. */
+.volt-pr-quick {
+	position: absolute;
+	right: 6px;
+	top: 50%;
+	transform: translateY(-50%);
+	display: none;
+	gap: 4px;
+	padding-left: 12px;
+	background: linear-gradient(90deg, transparent, var(--vscode-sideBar-background, var(--vscode-editor-background)) 12px);
+}
+
+.volt-pr-list-view.shift-held .volt-pr-list-row:hover .volt-pr-quick,
+.volt-pr-list-view.shift-held .volt-pr-list-row:focus-within .volt-pr-quick {
+	display: flex;
+}
+
+.volt-pr-quick-button {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 24px;
+	padding: 0 8px;
+	border: 1px solid var(--volt-pr-border);
+	border-radius: 6px;
+	background: var(--vscode-editorWidget-background, #252526);
+	color: var(--vscode-foreground);
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.volt-pr-quick-button:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 14%, var(--vscode-editorWidget-background, #252526));
+}
+
+/* Plain hover on an open pull request: Merge, or Fix Conflicts when it has them, centered at the row's right end over the size and age. */
+.volt-pr-hover {
+	position: absolute;
+	right: 8px;
+	top: 50%;
+	transform: translateY(-50%);
+	display: none;
+}
+
+.volt-pr-list-view:not(.shift-held) .volt-pr-list-row.has-hover-action:hover .volt-pr-hover,
+.volt-pr-list-view:not(.shift-held) .volt-pr-list-row.has-hover-action:focus-within .volt-pr-hover {
+	display: flex;
+}
+
+/* The sidebar is see-through, so the button has nothing solid to cover with: the size and age step
+ * out, and the lines stop short of the button, the title and status ending in an ellipsis there. */
+.volt-pr-list-row.hover-merge {
+	--volt-pr-hover-room: 88px;
+}
+
+.volt-pr-list-row.hover-conflicts {
+	--volt-pr-hover-room: 122px;
+}
+
+.volt-pr-list-view:not(.shift-held) .volt-pr-list-row.has-hover-action:is(:hover, :focus-within) :is(.volt-pr-stats, .volt-pr-list-age) {
+	display: none;
+}
+
+.volt-pr-list-view:not(.shift-held) .volt-pr-list-row.has-hover-action:is(:hover, :focus-within) > .volt-pr-list-lines {
+	padding-right: var(--volt-pr-hover-room);
+}
+
+.volt-pr-hover-button {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 26px;
+	padding: 0 10px 0 8px;
+	border: 0;
+	border-radius: 6px;
+	background: var(--vscode-toolbar-hoverBackground, color-mix(in srgb, var(--vscode-foreground) 10%, transparent));
+	color: var(--vscode-foreground);
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.volt-pr-hover-button:hover {
+	background: var(--vscode-toolbar-activeBackground, color-mix(in srgb, var(--vscode-foreground) 16%, transparent));
+}
+
+.volt-pr-hover-button .codicon {
+	font-size: 14px;
+}
+
+.volt-pr-hover-button.merge .codicon {
+	color: var(--volt-pr-merged, inherit);
+}
+
+/* Conflicts: the warning in the closed red, as on the pull request's own Resolve Conflicts. */
+.volt-pr-hover-button.conflicts .codicon {
+	color: var(--volt-pr-closed, inherit);
+}
+
+.volt-pr-quick-button .codicon {
+	font-size: 13px;
+	color: inherit;
+}
+
+/* Sidebar badge on an agent tab: state glyph and #number. */
+.volt-agent-home-pr {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	flex: none;
+	height: 16px;
+	padding: 0 5px 0 3px;
+	border-radius: 999px;
+	font-size: 10.5px;
+	font-family: var(--monaco-monospace-font);
+	line-height: 16px;
+	cursor: pointer;
+	background: color-mix(in srgb, currentColor 13%, transparent);
+}
+
+.volt-agent-home-pr .codicon {
+	font-size: 11px !important;
+	opacity: 1 !important;
+	color: inherit !important;
+}
+
+.volt-agent-home-pr.state-open { color: #3fb950; }
+.volt-agent-home-pr.state-draft { color: #8b949e; }
+.volt-agent-home-pr.state-merged { color: #a371f7; }
+.volt-agent-home-pr.state-closed { color: #f85149; }
+
+.monaco-workbench.vs .volt-agent-home-pr.state-open,
+.monaco-workbench.hc-light .volt-agent-home-pr.state-open { color: #1a7f37; }
+.monaco-workbench.vs .volt-agent-home-pr.state-merged,
+.monaco-workbench.hc-light .volt-agent-home-pr.state-merged { color: #8250df; }
+.monaco-workbench.vs .volt-agent-home-pr.state-closed,
+.monaco-workbench.hc-light .volt-agent-home-pr.state-closed { color: #cf222e; }
+
+.volt-agent-home-pr .checks {
+	width: 5px;
+	height: 5px;
+	margin-left: 1px;
+	border-radius: 50%;
+}
+
+.volt-agent-home-pr .checks.check-success { background: #3fb950; }
+.volt-agent-home-pr .checks.check-failure { background: #f85149; }
+.volt-agent-home-pr .checks.check-pending { background: #d29922; }
+
+.volt-agent-home-pr .watch {
+	font-size: 10px !important;
+}
+
+/* Composer chip: the chat's pull request, or Create PR. */
+.volt-agent-composer-chip.pr .volt-agent-composer-chip-pr-icon {
+	display: inline-flex;
+	align-items: center;
+}
+
+.volt-agent-composer-chip.pr .volt-agent-composer-chip-pr-icon .codicon {
+	font-size: 14px;
+	color: inherit;
+}
+
+.volt-agent-composer-chip.pr.state-open .volt-agent-composer-chip-pr-icon { color: #3fb950; }
+.volt-agent-composer-chip.pr.state-draft .volt-agent-composer-chip-pr-icon { color: #8b949e; }
+.volt-agent-composer-chip.pr.state-merged .volt-agent-composer-chip-pr-icon { color: #a371f7; }
+.volt-agent-composer-chip.pr.state-closed .volt-agent-composer-chip-pr-icon { color: #f85149; }
+
+.volt-agent-composer-chip-pr-checks {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+}
+
+.volt-agent-composer-chip-pr-checks.hidden {
+	display: none;
+}
+
+/* "+2": the chat's other pull requests (the hover card lists them all). */
+.volt-agent-composer-chip-pr-more {
+	color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-agent-composer-chip-pr-more.hidden {
+	display: none;
+}
+
+.volt-agent-composer-chip-pr-checks.check-success { background: #3fb950; }
+.volt-agent-composer-chip-pr-checks.check-failure { background: #f85149; }
+.volt-agent-composer-chip-pr-checks.check-pending { background: #d29922; animation: volt-pr-pulse 1.4s ease-in-out infinite; }
+
+@keyframes volt-pr-pulse {
+	0%, 100% { opacity: 1; }
+	50% { opacity: 0.35; }
+}
+
+.monaco-workbench.reduce-motion .volt-agent-composer-chip-pr-checks.check-pending {
+	animation: none;
+}
+
+/* A watched pull request woke the chat: the notification row opens it. */
+.volt-agent-notification-head.pull-request {
+	cursor: pointer;
+}
+
+.volt-agent-notification-head.pull-request:hover .volt-agent-notification-text {
+	color: var(--vscode-foreground);
+	text-decoration: underline;
+}
+
+/* Codicons in the tools are tinted grey by a broader rule; state icons keep their state's color. */
+.volt-pr-icon .codicon,
+.volt-pr-state-pill .codicon,
+.volt-pr-check .codicon,
+.volt-pr-button .codicon,
+.volt-pr-pill .codicon,
+.volt-pr-quick-button .codicon,
+.volt-pr-icon-button .codicon {
+	color: inherit !important;
+}
+
+/* ------------------------------------------------------------------------------------------
+ * The pull request panel, laid out like T3 Code's: crumbs and actions, title, byline, base ←
+ * head, then Summary | Timeline | Code. Solid fills only (volt-transparent-window).
+ * ---------------------------------------------------------------------------------------- */
+
+.volt-pr-view {
+	position: relative;
+	/* The view is often a narrow tab beside the chat: the header drops labels before it wraps. */
+	container: volt-pr-view / inline-size;
+	/* Sticky section headers (z-index 1) stay inside: they cut the side panel's resize line otherwise. */
+	isolation: isolate;
+}
+
+.volt-pr-crumbs {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+	height: 24px;
+}
+
+.volt-pr-crumbs-full,
+.volt-pr-crumbs-condensed {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	overflow: hidden;
+	transition: opacity 120ms ease, transform 120ms ease;
+}
+
+/* Short of room, the repository name gives way; the number stays whole beside it. */
+.volt-pr-crumbs-full > .volt-pr-repo {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-pr-crumbs-full > .volt-pr-number {
+	flex: none;
+}
+
+.volt-pr-crumbs-condensed {
+	opacity: 0;
+	transform: translateY(4px);
+	pointer-events: none;
+	font-size: 12.5px;
+}
+
+.volt-pr-view.scrolled .volt-pr-crumbs-full {
+	opacity: 0;
+	transform: translateY(-4px);
+	pointer-events: none;
+}
+
+.volt-pr-view.scrolled .volt-pr-crumbs-condensed {
+	opacity: 1;
+	transform: none;
+	pointer-events: auto;
+}
+
+.volt-pr-condensed-title {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 500;
+}
+
+.volt-pr-number.state-open { color: var(--volt-pr-open); }
+.volt-pr-number.state-draft { color: var(--volt-pr-draft); }
+.volt-pr-number.state-merged { color: var(--volt-pr-merged); }
+.volt-pr-number.state-closed { color: var(--volt-pr-closed); }
+.volt-pr-number:hover { text-decoration: underline; }
+
+.volt-pr-header-actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+}
+
+/*
+ * The header's controls share one box: 26px tall, 7px corners, no outline. Merge, Resolve
+ * Conflicts, the Merged badge, Watch and Stack line up, and the ⋯ glyph ends on the 16px gutter
+ * the text rows below end on.
+ */
+.volt-pr-header-actions > .volt-pr-pill {
+	height: 26px;
+	padding: 0 9px;
+	border: 0;
+	border-radius: 7px;
+}
+
+.volt-pr-header-actions > .volt-pr-pill.watch.active {
+	background: color-mix(in srgb, var(--vscode-textLink-foreground) 12%, transparent);
+}
+
+.volt-pr-header-actions > .volt-pr-more {
+	width: 26px;
+	height: 26px;
+	margin-right: -5px;
+}
+
+.volt-pr-header-actions .volt-pr-button {
+	height: 26px;
+	padding: 0 10px 0 9px;
+	border: 0;
+	gap: 6px;
+}
+
+.volt-pr-header-actions .volt-pr-button.danger,
+.volt-pr-header-actions .volt-pr-button.armed {
+	background: color-mix(in srgb, currentColor 13%, transparent);
+}
+
+.volt-pr-header-actions .volt-pr-button.danger:hover:not(:disabled),
+.volt-pr-header-actions .volt-pr-button.armed:hover:not(:disabled) {
+	background: color-mix(in srgb, currentColor 20%, transparent);
+}
+
+/* Merge | chevron: one white button split by a hairline; each half lights on its own. */
+.volt-pr-header-actions .volt-pr-split {
+	border-radius: 7px;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
+}
+
+.volt-pr-header-actions .volt-pr-split > .volt-pr-icon-button.primary {
+	width: 26px;
+	height: 26px;
+	border-left-color: rgba(0, 0, 0, 0.14);
+}
+
+.monaco-workbench.vs .volt-pr-header-actions .volt-pr-split,
+.monaco-workbench.hc-light .volt-pr-header-actions .volt-pr-split {
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+/*
+ * Icon sizes in the header and Summary. Four classes each: `.monaco-workbench
+ * .codicon[class*='codicon-']` draws every codicon at 16px and beat the softer rules above.
+ */
+.volt-pr-crumbs .volt-pr-number .codicon[class*='codicon-'] {
+	font-size: 12px;
+}
+
+.volt-pr-header-actions .volt-pr-button .codicon[class*='codicon-'],
+.volt-pr-header-actions .volt-pr-pill .codicon[class*='codicon-'],
+.volt-pr-header-actions .volt-pr-state-badge .codicon[class*='codicon-'],
+.volt-pr-header-actions .volt-pr-split .codicon[class*='codicon-'],
+.volt-pr-branches .volt-pr-filestat .codicon[class*='codicon-'],
+.volt-pr-tabbar-aside .volt-pr-checks-summary .codicon[class*='codicon-'],
+.volt-pr-meta-row .volt-pr-meta-label .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+.volt-pr-header-actions .volt-pr-pill .codicon.chevron[class*='codicon-'],
+.volt-pr-branches .volt-pr-arrow .codicon[class*='codicon-'],
+.volt-pr-fold-header .volt-pr-fold-toggle .codicon[class*='codicon-'] {
+	font-size: 12px;
+}
+
+@container volt-pr-view (max-width: 520px) {
+	/* Watch and Stack keep their icon (the tooltip says the rest); the checkout command goes. */
+	.volt-pr-header-actions > .volt-pr-pill {
+		width: 26px;
+		padding: 0;
+		justify-content: center;
+	}
+
+	.volt-pr-header-actions > .volt-pr-pill > span,
+	.volt-pr-header-actions > .volt-pr-pill > .chevron,
+	.volt-pr-filestat.commits {
+		display: none;
+	}
+}
+
+@container volt-pr-view (max-width: 420px) {
+	.volt-pr-byline > .volt-pr-checkout {
+		display: none;
+	}
+}
+
+@container volt-pr-view (max-width: 400px) {
+	.volt-pr-tabbar-aside .volt-pr-checks-summary > .volt-pr-checks-full {
+		display: none;
+	}
+
+	.volt-pr-tabbar-aside .volt-pr-checks-summary > .volt-pr-checks-short {
+		display: inline;
+	}
+}
+
+.volt-pr-fold {
+	overflow: hidden;
+	transition: max-height 160ms ease, opacity 160ms ease;
+	max-height: 240px;
+}
+
+.volt-pr-view.scrolled .volt-pr-fold {
+	max-height: 0;
+	opacity: 0;
+}
+
+.monaco-workbench.reduce-motion .volt-pr-fold,
+.monaco-workbench.reduce-motion .volt-pr-crumbs-full,
+.monaco-workbench.reduce-motion .volt-pr-crumbs-condensed {
+	transition: none;
+}
+
+.volt-pr-byline,
+.volt-pr-branches {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	font-size: 12px;
+}
+
+.volt-pr-byline {
+	white-space: nowrap;
+}
+
+.volt-pr-byline strong {
+	flex: none;
+	font-weight: 500;
+}
+
+.volt-pr-byline > span.muted {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-pr-dot {
+	color: var(--volt-pr-muted);
+}
+
+.volt-pr-checkout {
+	flex: none;
+	border: 0;
+	background: transparent;
+	color: var(--volt-pr-muted);
+	font-family: var(--monaco-monospace-font);
+	font-size: 12px;
+	cursor: pointer;
+	padding: 2px 4px;
+	/* The text, not the hover box, ends on the gutter. */
+	margin-right: -4px;
+	border-radius: 4px;
+}
+
+.volt-pr-checkout:hover {
+	color: var(--vscode-foreground);
+	background: var(--volt-pr-surface-strong);
+}
+
+.volt-pr-branches {
+	margin: 10px 0 12px;
+}
+
+.volt-pr-branches .volt-pr-branch {
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: none;
+	background: transparent;
+	color: var(--volt-pr-muted);
+	padding: 0 2px;
+	font-size: 12px;
+}
+
+/* The base starts on the gutter and stays readable; the (longer) head shortens first. */
+.volt-pr-branches > .volt-pr-branch:first-child {
+	flex-shrink: 0;
+	max-width: 40%;
+	margin-left: -2px;
+}
+
+.volt-pr-branch > span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-pr-branches .volt-pr-branch:hover {
+	color: var(--vscode-foreground);
+}
+
+.volt-pr-branches .volt-pr-branch.behind {
+	color: var(--volt-pr-pending);
+}
+
+.volt-pr-behind {
+	display: inline-flex;
+	align-items: center;
+	border: 0;
+	padding: 0 2px;
+	margin-left: -4px;
+	background: transparent;
+	color: var(--volt-pr-pending);
+	cursor: pointer;
+}
+
+.volt-pr-behind .codicon {
+	font-size: 13px;
+	color: inherit !important;
+}
+
+.volt-pr-arrow {
+	display: inline-flex;
+	color: var(--volt-pr-muted);
+}
+
+.volt-pr-arrow .codicon {
+	font-size: 12px;
+}
+
+.volt-pr-filestat {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+	border: 0;
+	background: transparent;
+	color: var(--volt-pr-muted);
+	font: inherit;
+	font-size: 12px;
+	white-space: nowrap;
+	padding: 2px 4px;
+	border-radius: 4px;
+	cursor: pointer;
+}
+
+.volt-pr-filestat:last-child {
+	margin-right: -4px;
+}
+
+.volt-pr-filestat:hover {
+	background: var(--volt-pr-surface-strong);
+	color: var(--vscode-foreground);
+}
+
+.volt-pr-filestat .codicon {
+	font-size: 13px;
+	color: inherit;
+}
+
+.volt-pr-filestat .add,
+.volt-pr-filestat .del {
+	font-family: var(--monaco-monospace-font);
+}
+
+.volt-pr-filestat .add { color: var(--volt-pr-add); }
+.volt-pr-filestat .del { color: var(--volt-pr-del); }
+
+.volt-pr-tabbar {
+	display: flex;
+	align-items: stretch;
+	gap: 8px;
+	min-height: 36px;
+	margin: 0 -16px;
+	padding: 0 16px;
+	border-top: 1px solid var(--volt-pr-border);
+}
+
+.volt-pr-tabbar > .volt-pr-tabbar-aside {
+	align-self: center;
+	/* Its buttons' 6px hover padding: their text ends on the gutter. */
+	margin-right: -6px;
+}
+
+/* Plain text tabs; the open one is underlined on the bar's bottom edge. */
+.volt-pr-tabs {
+	display: flex;
+	align-items: stretch;
+	gap: 18px;
+}
+
+.volt-pr-tab {
+	display: inline-flex;
+	align-items: center;
+	padding: 0 1px;
+	margin-bottom: -1px;
+	border: 0;
+	border-bottom: 1.5px solid transparent;
+	background: transparent;
+	color: var(--volt-pr-muted);
+	font: inherit;
+	font-size: 13px;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.volt-pr-tab:hover {
+	color: var(--vscode-foreground);
+}
+
+.volt-pr-tab.active {
+	color: var(--vscode-foreground);
+	border-bottom-color: var(--vscode-foreground);
+}
+
+.volt-pr-tab:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-pr-tabbar-aside {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	color: var(--volt-pr-muted);
+	font-size: 12px;
+}
+
+.volt-pr-tabbar-stat {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.volt-pr-tabbar-stat .codicon {
+	font-size: 13px;
+	color: inherit;
+}
+
+.volt-pr-checks-summary {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	border: 0;
+	background: transparent;
+	color: var(--volt-pr-muted);
+	font: inherit;
+	font-size: 12px;
+	white-space: nowrap;
+	padding: 2px 6px;
+	border-radius: 6px;
+	cursor: pointer;
+}
+
+.volt-pr-checks-summary > .volt-pr-checks-short {
+	display: none;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-pr-checks-summary:hover:not(:disabled) {
+	background: var(--volt-pr-surface-strong);
+	color: var(--vscode-foreground);
+}
+
+.volt-pr-checks-summary:disabled {
+	cursor: default;
+}
+
+.volt-pr-order {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	border: 0;
+	background: transparent;
+	color: var(--volt-pr-muted);
+	font: inherit;
+	font-size: 12px;
+	padding: 2px 6px;
+	border-radius: 6px;
+	cursor: pointer;
+}
+
+.volt-pr-order:hover {
+	color: var(--vscode-foreground);
+	background: var(--volt-pr-surface-strong);
+}
+
+.volt-pr-order .codicon {
+	font-size: 12px;
+	color: inherit;
+	transform: rotate(90deg);
+}
+
+/* Merged / Closed: the state's colour on a soft fill of it, the same box as Merge. */
+.volt-pr-state-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 26px;
+	padding: 0 10px 0 9px;
+	border-radius: 7px;
+	background: color-mix(in srgb, currentColor 13%, transparent);
+	font-size: 12px;
+	font-weight: 500;
+}
+
+.volt-pr-state-badge .codicon {
+	font-size: 13px;
+	color: inherit !important;
+}
+
+.volt-pr-state-badge.state-merged { color: var(--volt-pr-merged); }
+.volt-pr-state-badge.state-closed { color: var(--volt-pr-closed); }
+
+.volt-pr-button.danger {
+	border-color: color-mix(in srgb, var(--volt-pr-closed) 55%, transparent);
+	background: color-mix(in srgb, var(--volt-pr-closed) 10%, transparent);
+	color: var(--volt-pr-closed);
+}
+
+.volt-pr-button.danger:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--volt-pr-closed) 18%, transparent);
+}
+
+.volt-pr-button.armed {
+	border-color: color-mix(in srgb, var(--volt-pr-open) 50%, transparent);
+	background: color-mix(in srgb, var(--volt-pr-open) 10%, transparent);
+	color: var(--volt-pr-open);
+}
+
+.volt-pr-icon-button.subtle {
+	opacity: 0.75;
+}
+
+.volt-pr-icon-button.subtle:hover {
+	opacity: 1;
+}
+
+/* Summary */
+
+.volt-pr-body {
+	padding: 14px 16px 72px;
+}
+
+.volt-pr-meta-rows {
+	display: grid;
+	gap: 8px;
+	margin-bottom: 14px;
+}
+
+.volt-pr-meta-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: 26px;
+}
+
+.volt-pr-meta-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+	width: 104px;
+	font-size: 12.5px;
+	color: var(--volt-pr-muted);
+}
+
+.volt-pr-meta-label .codicon {
+	font-size: 14px;
+	color: inherit;
+}
+
+.volt-pr-meta-list {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	font-size: 12.5px;
+}
+
+.volt-pr-notice {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	margin: 0 0 12px;
+	padding: 8px 10px;
+	border-radius: 8px;
+	border: 1px solid var(--volt-pr-border);
+	background: var(--volt-pr-surface);
+	font-size: 12.5px;
+	line-height: 1.45;
+}
+
+.volt-pr-notice .codicon {
+	font-size: 14px;
+	margin-top: 1px;
+	color: var(--volt-pr-pending) !important;
+}
+
+.volt-pr-notice.danger {
+	border-color: color-mix(in srgb, var(--volt-pr-closed) 35%, transparent);
+	background: color-mix(in srgb, var(--volt-pr-closed) 7%, transparent);
+}
+
+.volt-pr-notice.danger .codicon { color: var(--volt-pr-closed) !important; }
+.volt-pr-notice.armed .codicon { color: var(--volt-pr-open) !important; }
+
+.volt-pr-notice > span:not(.codicon) {
+	flex: 1;
+}
+
+.volt-pr-notice > .codicon {
+	flex: none;
+}
+
+.volt-pr-fold-section {
+	margin-top: 4px;
+}
+
+.volt-pr-fold-header {
+	position: sticky;
+	top: -14px;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 32px;
+	margin: 0 -16px;
+	padding: 0 16px;
+	background: var(--vscode-editor-background);
+}
+
+/* A section's last control (Review Now, Newest first) ends its text, not its hover box, on the gutter. */
+.volt-pr-fold-header > .volt-pr-button.ghost:last-child {
+	margin-right: -7px;
+}
+
+.volt-pr-fold-header > .volt-pr-order:last-child {
+	margin-right: -6px;
+}
+
+.volt-pr-fold-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	border: 0;
+	padding: 2px 0;
+	background: transparent;
+	color: var(--volt-pr-muted);
+	font: inherit;
+	font-size: 12.5px;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.volt-pr-fold-toggle:hover {
+	color: var(--vscode-foreground);
+}
+
+.volt-pr-fold-toggle .codicon {
+	font-size: 12px;
+	color: inherit;
+}
+
+.volt-pr-fold-body {
+	padding: 4px 0 14px;
+}
+
+.volt-pr-stack {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.volt-pr-stack-layer {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+	min-height: 28px;
+	padding: 4px 8px;
+	border-radius: 6px;
+	font-size: 12.5px;
+}
+
+.volt-pr-stack-layer:not(.current):hover {
+	cursor: pointer;
+	background: var(--volt-pr-surface-strong);
+}
+
+.volt-pr-stack-layer.current {
+	background: var(--volt-pr-surface-strong);
+	font-weight: 600;
+}
+
+.volt-pr-stack-layer .codicon {
+	font-size: 13px;
+}
+
+.volt-pr-stack-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-pr-stack-chips {
+	display: inline-flex;
+	gap: 4px;
+	margin-left: auto;
+}
+
+.volt-pr-stack-chip {
+	padding: 0 6px;
+	border: 1px solid var(--volt-pr-border);
+	border-radius: 999px;
+	font-size: 11px;
+	color: var(--volt-pr-muted);
+	white-space: nowrap;
+}
+
+.volt-pr-stack-chip.warning {
+	color: var(--volt-pr-pending);
+	border-color: color-mix(in srgb, var(--volt-pr-pending) 45%, transparent);
+}
+
+.volt-pr-empty {
+	font-size: 12.5px;
+	padding: 2px 0 6px;
+}
+
+/*
+ * Summary's Commits and Checks (agentPullRequestViewLists.ts): VS Code lists edge to edge of the
+ * view, square rows, the body's 16px gutter inside each row. The theme's list colours, untouched.
+ */
+.volt-pr-row-list {
+	margin: 0 -16px;
+}
+
+.volt-pr-row-list .monaco-list-row {
+	border-radius: 0;
+}
+
+.volt-pr-commit-row,
+.volt-pr-check-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 100%;
+	padding: 0 16px;
+	box-sizing: border-box;
+	min-width: 0;
+	font-size: 12.5px;
+	line-height: 18px;
+	cursor: pointer;
+}
+
+/* Commits: the rows of Previous agents. */
+.volt-pr-commit-row {
+	gap: 6px;
+	font-size: 13px;
+}
+
+.volt-pr-commit-row .volt-pr-avatar {
+	font-size: 9px;
+}
+
+.volt-pr-commit-list .volt-pr-row-actions > .volt-pr-icon-button {
+	min-width: 20px;
+	height: 20px;
+}
+
+.volt-pr-commit-avatar,
+.volt-pr-check-icon,
+.volt-pr-commit-checks {
+	display: flex;
+	flex: none;
+}
+
+.volt-pr-commit-checks:empty {
+	display: none;
+}
+
+.volt-pr-commit-headline,
+.volt-pr-check-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-pr-commit-headline {
+	flex: 1;
+}
+
+.volt-pr-commit-sha,
+.volt-pr-check-time {
+	flex: none;
+	color: var(--volt-pr-muted);
+	font-family: var(--monaco-monospace-font);
+	font-size: 11.5px;
+}
+
+/* One width for "1 day ago" and "22 hrs ago", so the ids above and below line up. */
+.volt-pr-commit-time {
+	flex: none;
+	width: 66px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	text-align: right;
+	color: var(--volt-pr-muted);
+	font-size: 12px;
+	white-space: nowrap;
+}
+
+.volt-pr-check-state {
+	flex: none;
+	font-size: 12px;
+	color: var(--volt-pr-muted);
+}
+
+.volt-pr-check-row > .volt-pr-tag.hidden {
+	display: none;
+}
+
+/* Row actions show on hover or focus; a commit's time gives them its place. A failing check's Fix stays. */
+.volt-pr-row-actions {
+	display: none;
+	flex: none;
+	align-items: center;
+	gap: 2px;
+	margin-right: -4px;
+}
+
+.volt-pr-row-actions:empty {
+	display: none !important;
+}
+
+.volt-pr-row-actions.pinned,
+.volt-pr-row-list .monaco-list-row:hover .volt-pr-row-actions,
+.volt-pr-row-list .monaco-list-row.focused .volt-pr-row-actions {
+	display: flex;
+}
+
+.volt-pr-row-list .monaco-list-row:hover .volt-pr-commit-time,
+.volt-pr-row-list .monaco-list-row.focused .volt-pr-commit-time {
+	display: none;
+}
+
+.volt-pr-row-actions > .volt-pr-icon-button {
+	min-width: 22px;
+	height: 22px;
+}
+
+/* Four classes: `.monaco-workbench .codicon[class*='codicon-']` draws every codicon at 16px. */
+.volt-pr-row-list .volt-pr-icon .codicon[class*='codicon-'],
+.volt-pr-row-list .volt-pr-row-actions .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+.volt-pr-check-state.check-failure { color: var(--volt-pr-closed); }
+.volt-pr-check-state.check-pending { color: var(--volt-pr-pending); }
+
+.volt-pr-comment,
+.volt-pr-review,
+.volt-pr-thread {
+	margin-bottom: 10px;
+}
+
+/* Timeline: a rail with a marker per event. */
+
+.volt-pr-rail {
+	position: relative;
+	padding-left: 2px;
+}
+
+.volt-pr-rail-item {
+	position: relative;
+	display: flex;
+	gap: 12px;
+	padding-bottom: 18px;
+}
+
+.volt-pr-rail-item:not(:last-child)::before {
+	content: '';
+	position: absolute;
+	left: 12px;
+	top: 28px;
+	bottom: 2px;
+	width: 1px;
+	background: var(--volt-pr-border);
+}
+
+.volt-pr-rail-marker {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 25px;
+	height: 25px;
+}
+
+.volt-pr-rail-marker > .volt-pr-icon .codicon {
+	font-size: 16px;
+}
+
+.volt-pr-rail-content {
+	flex: 1;
+	min-width: 0;
+	padding-top: 2px;
+}
+
+.volt-pr-rail-line {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+	font-size: 13px;
+}
+
+/* A commit opens in Source Control's Commits; its headline underlines on hover. */
+.volt-pr-rail-item.clickable {
+	cursor: pointer;
+}
+
+.volt-pr-rail-item.clickable:hover .volt-pr-rail-line strong {
+	text-decoration: underline;
+}
+
+.volt-pr-rail-line strong {
+	font-weight: 600;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.volt-pr-rail-line > span {
+	color: var(--volt-pr-muted);
+}
+
+.volt-pr-rail-sub {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: 2px;
+	font-size: 11.5px;
+	color: var(--volt-pr-muted);
+}
+
+.volt-pr-rail-body {
+	margin-top: 6px;
+	padding: 8px 10px;
+	border-radius: 8px;
+	border: 1px solid var(--volt-pr-border);
+	background: var(--volt-pr-surface);
+}
+
+.volt-pr-sha {
+	border: 0;
+	padding: 0;
+	background: transparent;
+	color: var(--volt-pr-muted);
+	font-family: var(--monaco-monospace-font);
+	font-size: 11.5px;
+	cursor: pointer;
+}
+
+.volt-pr-sha:hover {
+	color: var(--vscode-textLink-foreground);
+}
+
+/* Code: the commit picker, viewed count and every file's diff inline. */
+
+.volt-pr-code-toolbar {
+	position: sticky;
+	top: -14px;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 38px;
+	margin: -14px -16px 8px;
+	padding: 0 16px;
+	border-bottom: 1px solid var(--volt-pr-border);
+	background: var(--vscode-editor-background);
+}
+
+.volt-pr-commit-picker {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 50%;
+	height: 26px;
+	padding: 0 8px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font: inherit;
+	font-size: 12.5px;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.volt-pr-commit-picker > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-pr-commit-picker:hover {
+	background: var(--volt-pr-surface-strong);
+}
+
+.volt-pr-commit-picker .codicon {
+	font-size: 12px;
+	color: inherit;
+}
+
+.volt-pr-code-counts {
+	color: var(--volt-pr-muted);
+	font-size: 12px;
+	white-space: nowrap;
+}
+
+/*
+ * The diff is the workbench's multi-file diff in the review's look (agentChangesEditor.css); here
+ * only its place in the tab and what the pull request adds to each file's header.
+ */
+.volt-pr-body.code-tab {
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	padding: 0;
+}
+
+.volt-pr-body.code-tab > .volt-pr-code-toolbar {
+	position: static;
+	flex: none;
+	margin: 0;
+}
+
+.volt-pr-body.code-tab > .volt-pr-notice,
+.volt-pr-body.code-tab > .volt-pr-empty,
+.volt-pr-body.code-tab > .volt-pr-code-note {
+	flex: none;
+	margin: 8px 16px 0;
+}
+
+.volt-pr-code-note {
+	font-size: 12px;
+}
+
+.volt-pr-code-note.hidden,
+.volt-pr-code-loading.hidden {
+	display: none;
+}
+
+.volt-pr-code-host {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+}
+
+.volt-pr-code-diff {
+	position: absolute;
+	inset: 0;
+}
+
+.volt-pr-code-loading {
+	position: absolute;
+	top: 12px;
+	left: 16px;
+	z-index: 1;
+	font-size: 12.5px;
+}
+
+.volt-pr-code-diff .monaco-component.multiDiffEditor .multiDiffEntry .header .header-content .volt-header-extras {
+	order: 1;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex: none;
+	margin-left: auto;
+	padding-left: 8px;
+}
+
+.volt-pr-code-diff .monaco-component.multiDiffEditor .multiDiffEntry .header .header-content .actions {
+	margin-left: 0;
+}
+
+.volt-pr-code-stats {
+	display: inline-flex;
+	gap: 6px;
+	font-family: var(--monaco-monospace-font);
+	font-size: 12px;
+}
+
+.volt-pr-code-stats .add { color: var(--volt-pr-add); }
+.volt-pr-code-stats .del { color: var(--volt-pr-del); }
+
+.volt-pr-code-ask {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border: 0;
+	border-radius: 5px;
+	background: transparent;
+	color: var(--volt-pr-muted);
+	cursor: pointer;
+}
+
+.volt-pr-code-ask:hover {
+	background: var(--volt-pr-surface-strong);
+	color: var(--vscode-foreground);
+}
+
+.volt-pr-code-ask .codicon {
+	font-size: 14px;
+	color: inherit;
+}
+
+.volt-pr-viewed {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	flex: none;
+	height: 22px;
+	padding: 0 7px 0 4px;
+	border: 1px solid var(--volt-pr-border);
+	border-radius: 6px;
+	background: transparent;
+	color: var(--volt-pr-muted);
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.volt-pr-viewed-box {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	height: 14px;
+	border-radius: 3px;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 35%, transparent);
+}
+
+.volt-pr-viewed-box .codicon {
+	font-size: 12px;
+	color: inherit;
+}
+
+.volt-pr-viewed.checked {
+	color: var(--vscode-foreground);
+	background: var(--volt-pr-surface-strong);
+}
+
+.volt-pr-viewed.checked .volt-pr-viewed-box {
+	background: var(--vscode-textLink-foreground);
+	border-color: var(--vscode-textLink-foreground);
+	color: var(--vscode-editor-background);
+}
+
+/*
+ * The floating composer: "(2) Send | v" for the agent's waiting comments beside a round button
+ * (the comment box for the agent), or the GitHub card with Comment | Review.
+ */
+
+.volt-pr-compose-host {
+	position: absolute;
+	right: 16px;
+	bottom: 12px;
+	z-index: 5;
+	display: flex;
+	align-items: flex-end;
+	gap: 8px;
+	pointer-events: none;
+}
+
+.volt-pr-compose-host > * {
+	pointer-events: auto;
+}
+
+.volt-pr-compose-slot {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+}
+
+/* Centred on the 34px round button. */
+.volt-pr-comments-send-slot {
+	display: flex;
+	margin-bottom: 4px;
+}
+
+.volt-pr-compose-fab {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 34px;
+	height: 34px;
+	border-radius: 50%;
+	border: 1px solid var(--volt-pr-border);
+	background: var(--vscode-editorWidget-background, #252526);
+	color: var(--vscode-foreground);
+	box-shadow: 0 4px 14px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.35));
+	cursor: pointer;
+}
+
+.volt-pr-compose-fab:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 10%, var(--vscode-editorWidget-background, #252526));
+}
+
+.volt-pr-compose-fab .codicon {
+	font-size: 15px;
+	color: inherit !important;
+}
+
+.volt-pr-compose-card {
+	display: grid;
+	gap: 8px;
+	width: min(420px, calc(100vw - 48px));
+	padding: 10px;
+	border-radius: 12px;
+	border: 1px solid var(--volt-pr-border);
+	background: var(--vscode-editorWidget-background, #252526);
+	box-shadow: 0 8px 28px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.4));
+}
+
+.volt-pr-compose-top,
+.volt-pr-compose-footer {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.volt-pr-compose-card .volt-pr-textarea {
+	min-height: 84px;
+	resize: vertical;
+}
+
+.volt-pr-compose-verdicts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.volt-pr-verdict {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 26px;
+	padding: 0 9px;
+	border: 1px solid var(--volt-pr-border);
+	border-radius: 7px;
+	background: transparent;
+	color: var(--volt-pr-muted);
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.volt-pr-verdict .codicon {
+	font-size: 13px;
+	color: inherit !important;
+}
+
+.volt-pr-verdict.checked {
+	color: var(--vscode-foreground);
+	border-color: color-mix(in srgb, var(--vscode-foreground) 40%, transparent);
+	background: var(--volt-pr-surface-strong);
+}
+
+.volt-pr-verdict:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+/* The Pull Requests list: T3 Code's two-line rows. */
+
+.volt-pr-list-row {
+	position: relative;
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	min-height: 48px;
+	margin: 0 6px;
+	padding: 6px 8px;
+	border-radius: 6px;
+	box-sizing: border-box;
+	cursor: pointer;
+	outline: none;
+}
+
+.volt-pr-list-glyph {
+	position: relative;
+	flex: none;
+	width: 16px;
+	padding-top: 2px;
+}
+
+.volt-pr-list-glyph > .volt-pr-icon.conflict {
+	position: absolute;
+	right: -5px;
+	bottom: -6px;
+}
+
+.volt-pr-list-glyph > .volt-pr-icon.conflict .codicon {
+	font-size: 10px;
+	color: var(--volt-pr-closed) !important;
+}
+
+.volt-pr-list-lines {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-pr-list-line.sub {
+	font-size: 11.5px;
+	color: var(--volt-pr-muted);
+}
+
+.volt-pr-list-line .volt-pr-stats {
+	font-size: 11px;
+}
+
+.volt-pr-list-number {
+	color: var(--volt-pr-muted);
+}
+
+.volt-pr-list-title {
+	flex: 0 1 auto;
+}
+
+.volt-pr-list-author {
+	flex: none;
+	color: var(--vscode-foreground);
+	opacity: 0.8;
+}
+
+.volt-pr-list-line.sub .volt-pr-avatar {
+	font-size: 8px;
+}
+
+.volt-pr-label.small {
+	height: 16px;
+	padding: 0 6px;
+	font-size: 10.5px;
+}
+
+/* A row's labels: a dot in the label's color and its name in the line's muted text, no pill. */
+.volt-pr-list-labels {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+}
+
+.volt-pr-list-label {
+	--volt-pr-label: #888888;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	white-space: nowrap;
+}
+
+.volt-pr-list-label > .dot {
+	flex: none;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--volt-pr-label);
+}
+
+/* The second label gives way first; the first keeps a few letters beside its dot. */
+.volt-pr-list-label:first-child {
+	min-width: 4em;
+}
+
+.volt-pr-list-label + .volt-pr-list-label {
+	flex-shrink: 10;
+}
+
+.volt-pr-list-label > .name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-pr-list-age {
+	white-space: nowrap;
+}
+
+.volt-pr-list-reason {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Dock rows: the git control and the chat's pull request. */
+
+.volt-git-control.dock {
+	display: flex;
+	align-items: stretch;
+	min-width: 0;
+}
+
+.volt-git-control.dock > .volt-git-control-main {
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-git-control.dock.hidden {
+	display: none;
+}
+
+.volt-git-control-icon {
+	display: inline-flex;
+	align-items: center;
+	flex: none;
+}
+
+.volt-git-control-icon .codicon {
+	color: inherit;
+}
+
+.volt-git-control-main.disabled {
+	opacity: 0.6;
+}
+
+.volt-git-control-elapsed {
+	flex: none;
+	margin-left: auto;
+	font-size: 11px;
+	font-family: var(--monaco-monospace-font);
+	color: var(--volt-pr-muted, color-mix(in srgb, var(--vscode-foreground) 55%, transparent));
+}
+
+.volt-git-control-elapsed:empty {
+	display: none;
+}
+
+.volt-git-control-chevron {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 24px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+	cursor: pointer;
+}
+
+.volt-git-control-chevron:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	color: var(--vscode-foreground);
+}
+
+.volt-git-control-chevron:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+.volt-git-control-chevron .codicon {
+	font-size: 12px;
+	color: inherit !important;
+}
+
+/* The composer chip: one pill, the action and a chevron. */
+.volt-git-control.chip {
+	display: inline-flex;
+	align-items: stretch;
+	padding: 0;
+	gap: 0;
+	overflow: hidden;
+}
+
+.volt-git-control.chip.hidden {
+	display: none;
+}
+
+.volt-git-control.chip > .volt-git-control-main {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	border: 0;
+	padding: 0 6px 0 12px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+/* The pill's round end takes room of its own: the chevron sits clear of it. */
+.volt-git-control.chip > .volt-git-control-chevron {
+	width: 30px;
+	padding: 0 10px 0 4px;
+	box-sizing: border-box;
+	border-radius: 0;
+}
+
+.volt-git-control.chip .volt-git-control-icon .codicon {
+	font-size: 13px;
+}
+
+.volt-git-control.chip.busy > .volt-git-control-main {
+	cursor: default;
+}
+
+/* The Changes tab's bar: a white split pill, the action and a chevron (Cursor's Commit & Push with its chevron). */
+.volt-git-control.header {
+	display: inline-flex;
+	align-items: stretch;
+	flex: none;
+	height: 24px;
+	border-radius: 8px;
+	overflow: hidden;
+	/* White, like the login chip; the theme's foreground can be tinted (blue-grey). */
+	background: #f3f3f3;
+	color: #171717;
+	font-size: 12px;
+}
+
+.volt-git-control.header.hidden {
+	display: none;
+}
+
+.volt-git-control.header > .volt-git-control-main {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+	padding: 0 8px 0 8px;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	font-weight: 400;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.volt-git-control.header > .volt-git-control-main:hover:not(.disabled),
+.volt-git-control.header > .volt-git-control-chevron:hover:not(:disabled) {
+	background: #ffffff;
+	color: inherit;
+}
+
+.volt-git-control.header > .volt-git-control-chevron {
+	width: 22px;
+	border-radius: 0;
+	border-left: 1px solid rgba(0, 0, 0, 0.12);
+	color: inherit;
+}
+
+.volt-git-control.header .volt-git-control-icon .codicon {
+	font-size: 12px;
+}
+
+.volt-git-control.header .volt-git-control-elapsed {
+	color: rgba(0, 0, 0, 0.55);
+}
+
+.monaco-workbench.vs .volt-git-control.header,
+.monaco-workbench.hc-light .volt-git-control.header {
+	background: #1a1a1a;
+	color: #f5f5f5;
+}
+
+.monaco-workbench.vs .volt-git-control.header > .volt-git-control-main:hover:not(.disabled),
+.monaco-workbench.vs .volt-git-control.header > .volt-git-control-chevron:hover:not(:disabled),
+.monaco-workbench.hc-light .volt-git-control.header > .volt-git-control-main:hover:not(.disabled),
+.monaco-workbench.hc-light .volt-git-control.header > .volt-git-control-chevron:hover:not(:disabled) {
+	background: #000000;
+}
+
+.monaco-workbench.vs .volt-git-control.header > .volt-git-control-chevron,
+.monaco-workbench.hc-light .volt-git-control.header > .volt-git-control-chevron {
+	border-left-color: rgba(255, 255, 255, 0.16);
+}
+
+/* The commit dialog: a solid card over a dimmed layer. */
+
+.volt-git-dialog-layer {
+	position: absolute;
+	inset: 0;
+	z-index: 2600;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.volt-git-dialog-backdrop {
+	position: absolute;
+	inset: 0;
+	background: rgba(0, 0, 0, 0.45);
+}
+
+.volt-git-dialog {
+	--volt-pr-border: color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+	--volt-pr-surface: color-mix(in srgb, var(--vscode-foreground) 3%, transparent);
+	--volt-pr-surface-strong: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+	--volt-pr-muted: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+	--volt-pr-add: var(--vscode-gitDecoration-addedResourceForeground, #3fb950);
+	--volt-pr-del: var(--vscode-gitDecoration-deletedResourceForeground, #f85149);
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	width: min(520px, calc(100% - 48px));
+	max-height: calc(100% - 80px);
+	padding: 18px;
+	border-radius: 14px;
+	border: 1px solid var(--volt-pr-border);
+	background: var(--vscode-editorWidget-background, #1f1f1f);
+	color: var(--vscode-foreground);
+	box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+	font-size: 13px;
+	outline: none;
+	animation: volt-git-dialog-in 140ms ease-out;
+}
+
+.monaco-workbench.vs .volt-git-dialog,
+.monaco-workbench.hc-light .volt-git-dialog {
+	--volt-pr-border: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+	--volt-pr-surface: color-mix(in srgb, var(--vscode-foreground) 3%, transparent);
+	--volt-pr-surface-strong: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
+	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+.monaco-workbench.vs .volt-git-dialog-backdrop,
+.monaco-workbench.hc-light .volt-git-dialog-backdrop {
+	background: rgba(0, 0, 0, 0.2);
+}
+
+@keyframes volt-git-dialog-in {
+	from { opacity: 0; transform: translateY(6px) scale(0.99); }
+	to { opacity: 1; transform: none; }
+}
+
+.monaco-workbench.reduce-motion .volt-git-dialog {
+	animation: none;
+}
+
+.volt-git-dialog-head h2 {
+	margin: 0;
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.volt-git-dialog-head p {
+	margin: 4px 0 0;
+	color: var(--volt-pr-muted);
+	font-size: 12.5px;
+	line-height: 1.45;
+}
+
+.volt-git-dialog-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	font-size: 12.5px;
+}
+
+.volt-git-dialog-row .label {
+	color: var(--volt-pr-muted);
+	min-width: 56px;
+}
+
+.volt-git-dialog-row .mono {
+	font-family: var(--monaco-monospace-font);
+	font-size: 12px;
+}
+
+.volt-git-dialog-row .warning {
+	margin-left: auto;
+	color: var(--volt-pr-pending, #d29922);
+	font-size: 12px;
+}
+
+.volt-git-dialog-row.files-head .totals {
+	display: inline-flex;
+	gap: 6px;
+	margin-left: auto;
+	font-family: var(--monaco-monospace-font);
+	font-size: 12px;
+}
+
+.volt-git-dialog .add { color: var(--volt-pr-add); }
+.volt-git-dialog .del { color: var(--volt-pr-del); }
+
+.volt-git-dialog-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	border: 0;
+	padding: 2px 4px;
+	background: transparent;
+	color: var(--vscode-textLink-foreground);
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+	border-radius: 4px;
+}
+
+.volt-git-dialog-link:hover:not(:disabled) {
+	background: var(--volt-pr-surface-strong);
+}
+
+.volt-git-dialog-link .codicon {
+	font-size: 12px;
+	color: inherit !important;
+}
+
+.volt-git-dialog-files {
+	display: grid;
+	gap: 1px;
+	max-height: 220px;
+	overflow: auto;
+	padding: 4px;
+	border-radius: 8px;
+	border: 1px solid var(--volt-pr-border);
+	background: var(--volt-pr-surface);
+}
+
+.volt-git-dialog-file {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 24px;
+	padding: 0 6px;
+	border-radius: 5px;
+	font-size: 12px;
+}
+
+.volt-git-dialog-file:hover {
+	background: var(--volt-pr-surface-strong);
+}
+
+.volt-git-dialog-file .status {
+	flex: none;
+	width: 12px;
+	font-family: var(--monaco-monospace-font);
+	font-size: 11px;
+	font-weight: 600;
+	text-align: center;
+	color: var(--vscode-textLink-foreground);
+}
+
+.volt-git-dialog-file .status-added,
+.volt-git-dialog-file .status-untracked { color: var(--volt-pr-add); }
+.volt-git-dialog-file .status-deleted { color: var(--volt-pr-del); }
+.volt-git-dialog-file .status-conflicted { color: var(--volt-pr-pending, #d29922); }
+
+.volt-git-dialog-file .path {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: var(--monaco-monospace-font);
+}
+
+.volt-git-dialog-file .stats {
+	display: inline-flex;
+	gap: 6px;
+	flex: none;
+	font-family: var(--monaco-monospace-font);
+	font-size: 11.5px;
+}
+
+.volt-git-dialog-file.excluded .path {
+	color: var(--volt-pr-muted);
+	text-decoration: line-through;
+}
+
+.volt-git-dialog-file .excluded-tag {
+	flex: none;
+	font-size: 11px;
+	color: var(--volt-pr-muted);
+}
+
+.volt-git-dialog-check {
+	display: inline-flex;
+	align-items: center;
+	border: 0;
+	padding: 0;
+	background: transparent;
+	color: var(--vscode-textLink-foreground);
+	cursor: pointer;
+}
+
+.volt-git-dialog-file.excluded .volt-git-dialog-check {
+	color: var(--volt-pr-muted);
+}
+
+.volt-git-dialog-check .codicon {
+	font-size: 14px;
+	color: inherit !important;
+}
+
+.volt-git-dialog-message-label {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	font-size: 12.5px;
+	color: var(--volt-pr-muted);
+	margin-bottom: -6px;
+}
+
+.volt-git-dialog-message {
+	width: 100%;
+	box-sizing: border-box;
+	min-height: 72px;
+	padding: 8px 10px;
+	border-radius: 8px;
+	border: 1px solid var(--volt-pr-border);
+	background: var(--vscode-input-background);
+	color: var(--vscode-input-foreground);
+	font: inherit;
+	font-size: 13px;
+	resize: vertical;
+	outline: none;
+}
+
+.volt-git-dialog-message:focus {
+	border-color: var(--vscode-focusBorder);
+}
+
+.volt-git-dialog-footer {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.volt-git-dialog-footer .spacer {
+	flex: 1;
+}
+
+.volt-git-dialog .volt-pr-button {
+	height: 28px;
+}
+
+/* ---- Hover card over the chat's pull request chip ---------------------------------------- */
+
+/* Fixed over the see-through window, so it paints an opaque surface (volt-transparent-window). */
+.volt-pr-hover-card {
+	position: fixed;
+	/* Over context-view menus (2575), under the agent tooltip (2700) its Merge hint uses. */
+	z-index: 2600;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	width: 300px;
+	max-width: calc(100vw - 16px);
+	box-sizing: border-box;
+	padding: 12px;
+	border-radius: 10px;
+	/* The sidebar row's hover card surface (agentTooltip.css), not the darker editor background. */
+	background: #1c1c1c;
+	color: var(--vscode-foreground);
+	box-shadow:
+		0 0 0 1px rgba(255, 255, 255, 0.08),
+		0 4px 16px rgba(0, 0, 0, 0.3);
+	font-size: 12px;
+	font-weight: 400;
+	line-height: 18px;
+	cursor: default;
+}
+
+.monaco-workbench.vs .volt-pr-hover-card,
+.monaco-workbench.hc-light .volt-pr-hover-card {
+	background: var(--vscode-editor-background, #ffffff);
+	box-shadow:
+		0 0 0 1px rgba(0, 0, 0, 0.1),
+		0 4px 16px rgba(0, 0, 0, 0.1);
+}
+
+/* Several pull requests: only the list (below), edge to edge on all four sides; the rounded
+ * corners clip the first and last row's highlight. */
+.volt-pr-hover-card.list {
+	padding: 0 12px;
+	overflow: hidden;
+}
+
+/* A chat's pull requests in a hover card (agentPullRequestList.ts): a VS Code list whose rows run
+ * to the card's edges with square corners, like Previous agents. The card's 12px side padding
+ * moves into the rows so the icons line up with the card's other rows. */
+.volt-pr-link-list {
+	margin: 0 -12px;
+}
+
+.volt-pr-link-list .monaco-list-row {
+	border-radius: 0;
+}
+
+.volt-pr-link-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 26px;
+	padding: 0 12px;
+	min-width: 0;
+	font-size: 13px;
+	cursor: pointer;
+}
+
+/* Four classes: `.monaco-workbench .codicon[class*='codicon-']` draws every codicon at 16px. */
+.volt-pr-link-list .volt-pr-link-icon .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+.volt-pr-link-icon {
+	display: flex;
+	flex: none;
+}
+
+.volt-pr-link-number {
+	flex: none;
+	color: var(--volt-pr-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-pr-link-title {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-pr-hover-head {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	min-width: 0;
+}
+
+.volt-pr-hover-head > .volt-pr-icon {
+	height: 18px;
+}
+
+.volt-pr-hover-title {
+	flex: 1;
+	min-width: 0;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	font-size: 13px;
+	font-weight: 500;
+}
+
+.volt-pr-hover-number {
+	color: var(--volt-pr-muted);
+	font-weight: 400;
+}
+
+.volt-pr-hover-flow {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	padding-left: 22px;
+}
+
+.volt-pr-hover-branch {
+	min-width: 0;
+	height: 20px;
+	padding: 0 6px;
+	border-radius: 5px;
+	background: var(--volt-pr-surface-strong);
+	font-family: var(--monaco-monospace-font);
+	font-size: 11px;
+	line-height: 20px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The base is short ("main"): the head gives way first. */
+.volt-pr-hover-flow > .volt-pr-hover-branch:first-child {
+	flex: none;
+	max-width: 45%;
+}
+
+.volt-pr-hover-arrow {
+	display: inline-flex;
+	flex: none;
+	color: var(--volt-pr-muted);
+}
+
+.volt-pr-hover-arrow .codicon[class*='codicon-'] {
+	font-size: 12px;
+}
+
+/* The workbench draws every codicon at 16px; the card's glyphs sit on 18px lines. */
+.volt-pr-hover-card .volt-pr-icon .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+.volt-pr-hover-rows {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding-top: 10px;
+	border-top: 1px solid var(--volt-pr-border);
+}
+
+.volt-pr-hover-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.volt-pr-hover-label {
+	white-space: nowrap;
+}
+
+.volt-pr-hover-label.muted {
+	color: var(--volt-pr-muted);
+}
+
+.volt-pr-hover-detail {
+	min-width: 0;
+	margin-left: auto;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--volt-pr-muted);
+}
+
+.volt-pr-hover-detail.ready {
+	color: var(--volt-pr-open);
+}
+
+.volt-pr-hover-stats {
+	display: inline-flex;
+	gap: 6px;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-pr-hover-stats .add { color: var(--volt-pr-add); }
+.volt-pr-hover-stats .del { color: var(--volt-pr-del); }
+
+/* A footer under its own hairline, the action at the trailing edge. */
+.volt-pr-hover-actions {
+	display: flex;
+	justify-content: flex-end;
+	margin: 0 -12px -6px;
+	padding: 6px 6px 0;
+	border-top: 1px solid var(--volt-pr-border);
+}
+
+/* Ready to merge: an outlined button in the "ready" green, tinted on hover (voltButton.css ghost). */
+.monaco-workbench .volt-pr-hover-actions .volt-button.volt-pr-hover-merge {
+	height: 26px;
+	padding: 0 12px;
+	border: 1px solid color-mix(in srgb, var(--volt-pr-open) 55%, transparent);
+	color: var(--volt-pr-open);
+	background: transparent;
+	font-size: 12.5px;
+	font-weight: 500;
+}
+
+.monaco-workbench .volt-pr-hover-actions .volt-button.volt-pr-hover-merge:hover {
+	color: var(--volt-pr-open);
+	border-color: var(--volt-pr-open);
+	background: color-mix(in srgb, var(--volt-pr-open) 12%, transparent);
+}
+
+/* ---- The chat's pull request in the side panel (Quick Open Actions) ------------------------ */
+
+/* One list row in two parts: #8: title | checks menu. Merging is on the pull request's page. */
+.volt-agent-quick-open-actions .volt-agent-dock-row.volt-pr-dock {
+	gap: 0;
+	padding: 0;
+	cursor: default;
+}
+
+.volt-pr-dock > button {
+	display: flex;
+	align-items: center;
+	height: 100%;
+	margin: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.volt-pr-dock > button.hidden,
+.volt-pr-dock > .volt-pr-dock-sep.hidden {
+	display: none;
+}
+
+.volt-pr-dock > .volt-pr-dock-main {
+	flex: 1;
+	min-width: 0;
+	gap: 6px;
+	padding: 0 8px 0 12px;
+	text-align: left;
+}
+
+.volt-pr-dock:not(.linked) > .volt-pr-dock-main {
+	padding-right: 12px;
+}
+
+.volt-pr-dock-icon {
+	display: inline-flex;
+	flex: none;
+}
+
+.volt-pr-dock-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-pr-dock-sep {
+	flex: none;
+	width: 1px;
+	height: 14px;
+	background: var(--volt-pr-border);
+}
+
+.volt-pr-dock > .volt-pr-dock-checks {
+	flex: none;
+	gap: 2px;
+	padding: 0 12px 0 8px;
+}
+
+.volt-pr-dock-checks-icon {
+	display: inline-flex;
+}
+
+.volt-agent-quick-open-actions .volt-pr-dock .codicon.volt-pr-dock-chevron {
+	font-size: 12px;
+	width: 12px;
+	height: 12px;
+}
+
+.volt-pr-dock-main:hover .volt-pr-dock-label,
+.volt-pr-dock-checks:hover .volt-pr-dock-chevron {
+	color: var(--vscode-foreground);
+}
+
+/* The chat's other pull requests under its row: list rows of the same shape, without checks or Merge. */
+.volt-pr-dock-links .monaco-list-row {
+	border-radius: 0;
+}
+
+.volt-pr-dock-link {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 26px;
+	padding: 0 12px;
+	min-width: 0;
+	cursor: pointer;
+}
+
+/* The same 14px as the toolbar's other row icons, in the state's color. */
+.volt-agent-quick-open-actions .volt-pr-dock-link .volt-pr-icon .codicon {
+	font-size: 14px;
+	width: 14px;
+	height: 14px;
+	color: inherit;
+}
+
+/* "Show more" after the first two rows: muted text, lined up with the titles above it. */
+.volt-pr-dock-link.volt-pr-dock-more {
+	padding-left: 32px;
+	color: var(--volt-pr-muted);
+}
+
+.volt-pr-dock-links .monaco-list-row:hover .volt-pr-dock-more {
+	color: var(--vscode-foreground);
+}
+
+
+/* Automatic review findings (Review section of the pull request summary). */
+.volt-pr-review-findings {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.volt-pr-review-finding {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 8px 10px;
+	border: 1px solid var(--vscode-widget-border, transparent);
+	border-left-width: 3px;
+	border-radius: 6px;
+}
+
+.volt-pr-review-finding.severity-high {
+	border-left-color: var(--vscode-errorForeground);
+}
+
+.volt-pr-review-finding.severity-medium {
+	border-left-color: var(--vscode-editorWarning-foreground);
+}
+
+.volt-pr-review-finding.severity-low {
+	border-left-color: var(--vscode-descriptionForeground);
+}
+
+.volt-pr-review-top {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.volt-pr-review-severity {
+	font-size: 11px;
+	text-transform: uppercase;
+	color: var(--vscode-descriptionForeground);
+}
+
+/* A review finding's line in the Code diff: a bar in the line-number gutter. */
+.volt-pr-review-marker {
+	width: 3px !important;
+	margin-left: 4px;
+	border-radius: 2px;
+	background: var(--vscode-editorWarning-foreground);
+}
+
+.volt-pr-review-marker.high {
+	background: var(--vscode-editorError-foreground);
+}
+
+.volt-pr-review-marker.low {
+	background: var(--vscode-descriptionForeground);
+}
+
+.volt-pr-review-location {
+	background: none;
+	border: none;
+	padding: 0;
+	cursor: pointer;
+	font-family: var(--monaco-monospace-font);
+	font-size: 12px;
+	color: var(--vscode-textLink-foreground);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-pr-review-title {
+	font-weight: 600;
+}
+
+.volt-pr-review-explanation {
+	color: var(--vscode-descriptionForeground);
+	white-space: pre-wrap;
+}
+
+.volt-pr-review-actions {
+	display: flex;
+	gap: 6px;
+}
+
+.volt-pr-review-error {
+	color: var(--vscode-errorForeground);
+}

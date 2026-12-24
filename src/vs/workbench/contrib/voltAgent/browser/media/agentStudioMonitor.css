@@ -1,0 +1,538 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * Volt Studio's programme monitor and its meters: a head (timecode, view controls), the picture
+ * with the meter strip beside it, and a transport. Flat, hairlines, small type. It supersedes the
+ * preview rules of agentStudio.css where the monitor looks different.
+ */
+
+.volt-studio .volt-st-mon {
+	--volt-st-mon-mono: var(--volt-st-mono, var(--monaco-monospace-font, "Geist Mono", ui-monospace, Menlo, monospace));
+	--volt-st-mon-ink: color-mix(in srgb, var(--vscode-foreground) 62%, transparent);
+	--volt-st-mon-well: #0a0a0b;
+	font-size: 11px;
+}
+
+/* Head and foot: one row each, 26px. */
+.volt-studio .volt-st-mon .volt-st-mon-head,
+.volt-studio .volt-st-mon .volt-st-mon-foot {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 26px;
+	min-width: 0;
+	padding: 0 6px;
+	box-sizing: border-box;
+	overflow: hidden;
+}
+
+.volt-studio .volt-st-mon .volt-st-mon-head {
+	border-bottom: 1px solid var(--volt-st-line);
+}
+
+.volt-studio .volt-st-mon .volt-st-mon-foot {
+	border-top: 1px solid var(--volt-st-line);
+}
+
+.volt-studio .volt-st-mon .volt-st-mon-group {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.volt-studio .volt-st-mon .volt-st-mon-side {
+	flex: 1 1 0;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+}
+
+.volt-studio .volt-st-mon .volt-st-mon-side.right {
+	justify-content: flex-end;
+}
+
+/* Timecode: the one number that is read all the time. */
+.volt-studio .volt-st-mon .volt-st-mon-clock {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	font-family: var(--volt-st-mon-mono);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.volt-studio .volt-st-mon .volt-st-mon-tc.volt-button {
+	height: 20px;
+	padding: 0 4px;
+	border-radius: 3px;
+	font-family: var(--volt-st-mon-mono);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	letter-spacing: 0.02em;
+	color: var(--vscode-foreground);
+}
+
+.volt-studio .volt-st-mon .volt-st-mon-dur {
+	font-size: 11px;
+	color: var(--volt-st-mon-ink);
+}
+
+.volt-studio .volt-st-mon .volt-st-mon-note {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--volt-st-mon-ink);
+}
+
+/* Some of the sound is heard only in the export: said quietly, in amber. */
+.volt-studio .volt-st-mon .volt-st-mon-note.partial {
+	color: color-mix(in srgb, var(--volt-st-amber) 78%, var(--vscode-foreground));
+}
+
+/* Controls: 20px, square corners nearly, icons at 14px. */
+.volt-studio .volt-st-mon .volt-st-mon-icon.volt-button {
+	width: 22px;
+	height: 20px;
+	padding: 0;
+	border-radius: 3px;
+	color: var(--volt-st-mon-ink);
+}
+
+.volt-studio .volt-st-mon .volt-st-mon-icon.volt-button:hover,
+.volt-studio .volt-st-mon .volt-st-mon-icon.volt-button.active {
+	color: var(--vscode-foreground);
+}
+
+.volt-studio .volt-st-mon .volt-st-mon-icon.volt-button.active {
+	background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+}
+
+.volt-studio .volt-st-mon .volt-st-mon-icon .codicon {
+	font-size: 14px;
+}
+
+.volt-studio .volt-st-mon .volt-st-mon-icon.play .codicon {
+	font-size: 16px;
+}
+
+.volt-studio .volt-st-mon .volt-st-mon-icon.play.volt-button {
+	width: 28px;
+	color: var(--vscode-foreground);
+}
+
+.volt-studio .volt-st-mon .volt-st-mon-text.volt-button {
+	height: 20px;
+	padding: 0 6px;
+	border-radius: 3px;
+	font-size: 11px;
+	color: var(--volt-st-mon-ink);
+}
+
+.volt-studio .volt-st-mon .volt-st-mon-text.volt-button:hover {
+	color: var(--vscode-foreground);
+}
+
+.volt-studio .volt-st-mon .volt-dropdown {
+	height: 20px;
+	gap: 2px;
+	padding: 0 3px 0 6px;
+	border-radius: 3px;
+	background: transparent;
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	color: var(--volt-st-mon-ink);
+}
+
+.volt-studio .volt-st-mon .volt-dropdown:hover,
+.volt-studio .volt-st-mon .volt-dropdown.open {
+	background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+	color: var(--vscode-foreground);
+}
+
+.volt-studio .volt-st-mon .volt-dropdown .volt-dropdown-chevron.codicon {
+	font-size: 12px;
+}
+
+/* Body: the picture's surround, and the meters at its right edge. */
+.volt-studio .volt-st-mon .volt-st-mon-body {
+	flex: 1 1 auto;
+	display: flex;
+	min-width: 0;
+	min-height: 60px;
+}
+
+.volt-studio .volt-st-mon .volt-st-stage-wrap {
+	flex: 1 1 auto;
+	min-width: 0;
+	background: var(--volt-st-mon-well);
+}
+
+.volt-studio .volt-st-mon .volt-st-stage-wrap.pannable {
+	cursor: grab;
+}
+
+.volt-studio .volt-st-mon .volt-st-stage-wrap.fullscreen {
+	background: #000;
+}
+
+/* The scene holds the layers; at reduced quality it is laid out small and scaled up, and kept at the size it was drawn. */
+.volt-studio .volt-st-mon .volt-st-scene {
+	position: absolute;
+	left: 0;
+	top: 0;
+	overflow: hidden;
+	transform-origin: 0 0;
+	isolation: isolate;
+}
+
+.volt-studio .volt-st-mon .volt-st-scene.reduced {
+	will-change: transform;
+}
+
+/* A layer is placed from the frame's centre by its transform alone: moving or scaling it lays nothing out. */
+.volt-studio .volt-st-mon .volt-st-layer {
+	left: 50%;
+	top: 50%;
+}
+
+.volt-studio .volt-st-mon .volt-st-layer-vignette[hidden] {
+	display: none;
+}
+
+/* Guides over the picture: hairlines, no fills but the social zone's. */
+.volt-studio .volt-st-mon .volt-st-guides {
+	position: absolute;
+	inset: 0;
+	z-index: 950;
+	pointer-events: none;
+}
+
+.volt-studio .volt-st-mon .volt-st-guide {
+	position: absolute;
+	display: none;
+	box-sizing: border-box;
+}
+
+.volt-studio .volt-st-mon .volt-st-guides.show-action .volt-st-guide.action {
+	display: block;
+	inset: 5%;
+	border: 1px solid rgba(255, 255, 255, 0.34);
+}
+
+.volt-studio .volt-st-mon .volt-st-guides.show-title .volt-st-guide.title {
+	display: block;
+	inset: 10%;
+	border: 1px solid rgba(255, 255, 255, 0.5);
+}
+
+.volt-studio .volt-st-mon .volt-st-guides.show-thirds .volt-st-guide.third-v1,
+.volt-studio .volt-st-mon .volt-st-guides.show-thirds .volt-st-guide.third-v2,
+.volt-studio .volt-st-mon .volt-st-guides.show-cross .volt-st-guide.cross-v {
+	display: block;
+	top: 0;
+	bottom: 0;
+	width: 1px;
+	background: rgba(255, 255, 255, 0.32);
+}
+
+.volt-studio .volt-st-mon .volt-st-guides.show-thirds .volt-st-guide.third-h1,
+.volt-studio .volt-st-mon .volt-st-guides.show-thirds .volt-st-guide.third-h2,
+.volt-studio .volt-st-mon .volt-st-guides.show-cross .volt-st-guide.cross-h {
+	display: block;
+	left: 0;
+	right: 0;
+	height: 1px;
+	background: rgba(255, 255, 255, 0.32);
+}
+
+.volt-studio .volt-st-mon .volt-st-guide.third-v1 { left: 33.333%; }
+.volt-studio .volt-st-mon .volt-st-guide.third-v2 { left: 66.667%; }
+.volt-studio .volt-st-mon .volt-st-guide.third-h1 { top: 33.333%; }
+.volt-studio .volt-st-mon .volt-st-guide.third-h2 { top: 66.667%; }
+
+.volt-studio .volt-st-mon .volt-st-guides.show-cross .volt-st-guide.cross-v {
+	left: 50%;
+	top: calc(50% - 12px);
+	bottom: calc(50% - 12px);
+	background: rgba(255, 255, 255, 0.7);
+}
+
+.volt-studio .volt-st-mon .volt-st-guides.show-cross .volt-st-guide.cross-h {
+	top: 50%;
+	left: calc(50% - 12px);
+	right: calc(50% - 12px);
+	background: rgba(255, 255, 255, 0.7);
+}
+
+/* Where TikTok's and Reels' own interface sits over a vertical frame. */
+.volt-studio .volt-st-mon .volt-st-guides.vertical.show-social .volt-st-guide.social-top,
+.volt-studio .volt-st-mon .volt-st-guides.vertical.show-social .volt-st-guide.social-bottom,
+.volt-studio .volt-st-mon .volt-st-guides.vertical.show-social .volt-st-guide.social-right {
+	display: block;
+	background: rgba(229, 83, 75, 0.16);
+}
+
+.volt-studio .volt-st-mon .volt-st-guide.social-top {
+	left: 0;
+	right: 0;
+	top: 0;
+	height: var(--volt-st-social-top);
+	border-bottom: 1px solid rgba(229, 83, 75, 0.7);
+}
+
+.volt-studio .volt-st-mon .volt-st-guide.social-bottom {
+	left: 0;
+	right: 0;
+	bottom: 0;
+	height: var(--volt-st-social-bottom);
+	border-top: 1px solid rgba(229, 83, 75, 0.7);
+}
+
+.volt-studio .volt-st-mon .volt-st-guide.social-right {
+	right: 0;
+	top: var(--volt-st-social-top);
+	bottom: var(--volt-st-social-bottom);
+	width: var(--volt-st-social-right);
+	border-left: 1px solid rgba(229, 83, 75, 0.7);
+}
+
+/* Snap guides, while a layer is dragged on to the centre or an edge. */
+.volt-studio .volt-st-mon .volt-st-snapline {
+	position: absolute;
+	background: var(--volt-st-violet, #9b83d6);
+}
+
+.volt-studio .volt-st-mon .volt-st-snapline[hidden] {
+	display: none;
+}
+
+.volt-studio .volt-st-mon .volt-st-snapline.v {
+	top: 0;
+	bottom: 0;
+	width: 1px;
+	margin-left: -0.5px;
+}
+
+.volt-studio .volt-st-mon .volt-st-snapline.h {
+	left: 0;
+	right: 0;
+	height: 1px;
+	margin-top: -0.5px;
+}
+
+/* The selected clip's box: a hairline, small square handles. */
+.volt-studio .volt-st-mon .volt-st-xform {
+	left: 50%;
+	top: 50%;
+	border: 1px solid var(--volt-st-blue);
+}
+
+.volt-studio .volt-st-mon .volt-st-xform-handle,
+.volt-studio .volt-st-mon .volt-st-xform-rotate {
+	width: 7px;
+	height: 7px;
+	margin: -4px 0 0 -4px;
+	border-radius: 0;
+	background: #fff;
+	border: 1px solid var(--volt-st-blue);
+}
+
+.volt-studio .volt-st-mon .volt-st-xform-rotate {
+	top: -16px;
+	border-radius: 50%;
+}
+
+/* Meters: a strip of two bars and their numbers. */
+.volt-studio .volt-st-meters {
+	--volt-st-mon-mono: var(--volt-st-mono, var(--monaco-monospace-font, "Geist Mono", ui-monospace, Menlo, monospace));
+	flex: 0 0 64px;
+	display: flex;
+	flex-direction: column;
+	width: 64px;
+	min-height: 0;
+	box-sizing: border-box;
+	border-left: 1px solid var(--volt-st-line);
+	background: var(--volt-st-surface);
+	font-size: 10px;
+	overflow: hidden;
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-clip.volt-button {
+	flex: 0 0 auto;
+	height: 14px;
+	margin: 4px 6px 0;
+	padding: 0;
+	border-radius: 2px;
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	font-size: 8px;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	color: color-mix(in srgb, var(--vscode-foreground) 38%, transparent);
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-clip.volt-button.lit {
+	background: #cf5a50;
+	color: #fff;
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-bars {
+	flex: 1 1 auto;
+	position: relative;
+	min-height: 0;
+	/* The scale's ink and its ticks, read by the canvas. */
+	color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+	border-top: 0 solid color-mix(in srgb, var(--vscode-foreground) 30%, transparent);
+	font-family: var(--volt-st-mon-mono);
+	cursor: pointer;
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-bars > canvas {
+	position: absolute;
+	left: 0;
+	top: 0;
+	display: block;
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-bars.active {
+	background: color-mix(in srgb, var(--vscode-foreground) 5%, transparent);
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-read {
+	flex: 0 0 auto;
+	padding: 3px 6px 2px;
+	border-top: 1px solid var(--volt-st-line);
+	font-family: var(--volt-st-mon-mono);
+	font-variant-numeric: tabular-nums;
+	line-height: 13px;
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-row {
+	display: flex;
+	justify-content: space-between;
+	gap: 4px;
+	white-space: nowrap;
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-row[hidden],
+.volt-studio .volt-st-meters .volt-st-meters-delta[hidden] {
+	display: none;
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-key {
+	color: color-mix(in srgb, var(--vscode-foreground) 45%, transparent);
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-value {
+	color: var(--vscode-foreground);
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-row.target .volt-st-meters-value {
+	color: color-mix(in srgb, var(--volt-st-amber) 85%, var(--vscode-foreground));
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-delta {
+	min-height: 13px;
+	text-align: right;
+	white-space: nowrap;
+	color: color-mix(in srgb, var(--vscode-foreground) 60%, transparent);
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-delta.on {
+	color: #5b9f73;
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-delta.over {
+	color: #cf5a50;
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-reset.volt-button {
+	flex: 0 0 auto;
+	align-self: flex-end;
+	width: 20px;
+	height: 18px;
+	margin: 0 4px 3px;
+	padding: 0;
+	border-radius: 3px;
+	color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-reset.volt-button:hover {
+	color: var(--vscode-foreground);
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-reset .codicon {
+	font-size: 14px;
+}
+
+/* The larger view: spectrum and a minute of loudness, beside the strip. Opaque: it lies over the picture. */
+.volt-studio .volt-st-meters .volt-st-meters-pop {
+	position: fixed;
+	z-index: 2500;
+	width: 328px;
+	box-sizing: border-box;
+	padding: 4px 8px 8px;
+	border: 1px solid var(--volt-st-line);
+	border-radius: 4px;
+	background: var(--volt-st-surface);
+	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+	color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+	font-size: 11px;
+	cursor: default;
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-pop[hidden] {
+	display: none;
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-pop-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 22px;
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-pop-title {
+	font-weight: 600;
+	color: var(--vscode-foreground);
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-pop-path {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-pop-close.volt-button {
+	flex: 0 0 auto;
+	width: 20px;
+	height: 18px;
+	padding: 0;
+	border-radius: 3px;
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-pop-close .codicon {
+	font-size: 14px;
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-pop-label {
+	margin: 4px 0 2px;
+	font-size: 10px;
+}
+
+.volt-studio .volt-st-meters .volt-st-meters-pop > canvas {
+	display: block;
+	border: 1px solid var(--volt-st-line);
+	box-sizing: content-box;
+	background: var(--volt-st-mon-well, #0a0a0b);
+}

@@ -7,6 +7,7 @@
 require('events').EventEmitter.defaultMaxListeners = 100;
 
 const gulp = require('gulp');
+const fs = require('fs');
 const path = require('path');
 const nodeUtil = require('util');
 const es = require('event-stream');
@@ -51,7 +52,6 @@ const compilations = [
 	'extensions/markdown-math/tsconfig.json',
 	'extensions/media-preview/tsconfig.json',
 	'extensions/merge-conflict/tsconfig.json',
-	'extensions/mermaid-chat-features/tsconfig.json',
 	'extensions/terminal-suggest/tsconfig.json',
 	'extensions/microsoft-authentication/tsconfig.json',
 	'extensions/notebook-renderers/tsconfig.json',
@@ -100,7 +100,7 @@ const tasks = compilations.map(function (tsconfigFile) {
 		overrideOptions.inlineSources = Boolean(build);
 		overrideOptions.base = path.dirname(absolutePath);
 
-		const compilation = tsb.create(absolutePath, overrideOptions, { verbose: false, transpileOnly, transpileOnlyIncludesDts: transpileOnly, transpileWithEsbuild: true }, err => reporter(err.toString()));
+		const compilation = tsb.create(absolutePath, overrideOptions, { verbose: false, transpileOnly, transpileOnlyIncludesDts: transpileOnly, transpileEngine: 'oxc', transpileWithEsbuild: false }, err => reporter(err.toString()));
 
 		const pipeline = function () {
 			const input = es.through();
@@ -185,7 +185,7 @@ const tasks = compilations.map(function (tsconfigFile) {
 	gulp.task(compileTask);
 	gulp.task(watchTask);
 
-	return { transpileTask, compileTask, watchTask, compileBuildTask };
+	return { name, out, transpileTask, compileTask, watchTask, compileBuildTask };
 });
 
 const transpileExtensionsTask = task.define('transpile-extensions', task.parallel(...tasks.map(t => t.transpileTask)));
@@ -218,6 +218,23 @@ exports.compileExtensionMediaBuildTask = compileExtensionMediaBuildTask;
 
 //#endregion
 
+//#region Volt dev launch
+
+// `make start` only runs watch-client, which never compiles built-in extensions. Without
+// their out/, TypeScript, JSON, CSS, git... are skipped at activation and the editor loses
+// Go to References, Format Document and the other language features. Compile the missing ones.
+const testOnlyExtensions = /^(vscode-api-tests|vscode-colorize-tests|vscode-colorize-perf-tests|vscode-test-resolver|vscode-selfhost-.*)$/;
+const compileMissingExtensionsTask = task.define('compile-missing-extensions', () => {
+	const missing = tasks.filter(t => !testOnlyExtensions.test(t.name) && !fs.existsSync(path.join(root, t.out)));
+	if (missing.length === 0) {
+		return Promise.resolve();
+	}
+	return task.parallel(compileExtensionMediaTask, ...missing.map(t => t.compileTask))();
+});
+gulp.task(compileMissingExtensionsTask);
+
+//#endregion
+
 //#region Azure Pipelines
 
 /**
@@ -235,9 +252,14 @@ const bundleMarketplaceExtensionsBuildTask = task.define('bundle-marketplace-ext
  * Compiles the non-native extensions for the build
  * @note this does not clean the directory ahead of it. See {@link cleanExtensionsBuildTask} for that.
  */
+const bundleNonNativeExtensionsBuildTask = task.define('bundle-non-native-extensions-build', () => ext.packageNonNativeLocalExtensionsStream(false, false).pipe(gulp.dest('.build')));
+gulp.task(bundleMarketplaceExtensionsBuildTask);
+gulp.task(bundleNonNativeExtensionsBuildTask);
+exports.bundleMarketplaceExtensionsBuildTask = bundleMarketplaceExtensionsBuildTask;
+
 const compileNonNativeExtensionsBuildTask = task.define('compile-non-native-extensions-build', task.series(
 	bundleMarketplaceExtensionsBuildTask,
-	task.define('bundle-non-native-extensions-build', () => ext.packageNonNativeLocalExtensionsStream(false, false).pipe(gulp.dest('.build')))
+	bundleNonNativeExtensionsBuildTask
 ));
 gulp.task(compileNonNativeExtensionsBuildTask);
 exports.compileNonNativeExtensionsBuildTask = compileNonNativeExtensionsBuildTask;

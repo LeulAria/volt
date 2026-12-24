@@ -119,7 +119,7 @@ export default tseslint.config(
 				'block',
 				[
 					'---------------------------------------------------------------------------------------------',
-					' *  Copyright (c) Microsoft Corporation. All rights reserved.',
+					{ pattern: ' \\*  Copyright \\(c\\) (Microsoft Corporation|Volt ADK)\\. All rights reserved\\.' },
 					' *  Licensed under the MIT License. See License.txt in the project root for license information.',
 					' *--------------------------------------------------------------------------------------------'
 				]
@@ -174,6 +174,19 @@ export default tseslint.config(
 					]
 				}
 			]
+		}
+	},
+	// Device studio and device viewer: standalone three.js bundles with no localized strings
+	{
+		files: [
+			'build/volt/deviceStudio/**/*.{ts,mjs}',
+			'build/volt/deviceViewer/**/*.{ts,mjs}'
+		],
+		plugins: {
+			'local': pluginLocal,
+		},
+		rules: {
+			'local/code-no-unexternalized-strings': 'off',
 		}
 	},
 	// Tests
@@ -831,7 +844,9 @@ export default tseslint.config(
 						'undici-types',
 						'url',
 						'util',
+						'v8',
 						'v8-inspect-profiler',
+						'vm',
 						'vscode-regexpp',
 						'vscode-textmate',
 						'worker_threads',
@@ -1129,6 +1144,26 @@ export default tseslint.config(
 					]
 				},
 				{
+					// The Volt agent server hosts the agent runtime and the chat session controller in Node.
+					// They live in browser folders (the window ran them first) but touch no DOM; the server
+					// loads exactly these modules, nothing else from browser layers.
+					'target': 'src/vs/server/node/voltAgent/**',
+					'layer': 'node',
+					'restrictions': [
+						'vs/base/~',
+						'vs/base/parts/*/~',
+						'vs/platform/*/~',
+						'vs/editor/common/**',
+						'vs/workbench/~',
+						'vs/workbench/services/*/~',
+						'vs/workbench/contrib/*/~',
+						'vs/server/~',
+						'vs/workbench/services/voltRuntime/browser/**',
+						'vs/workbench/contrib/voltAgent/browser/**',
+						'minimist',
+					]
+				},
+				{
 					'target': 'src/vs/server/~',
 					'restrictions': [
 						'vs/base/~',
@@ -1252,7 +1287,7 @@ export default tseslint.config(
 					]
 				},
 				{
-					'target': 'src/{bootstrap-cli.ts,bootstrap-esm.ts,bootstrap-fork.ts,bootstrap-import.ts,bootstrap-meta.ts,bootstrap-node.ts,bootstrap-server.ts,cli.ts,main.ts,server-cli.ts,server-main.ts}',
+					'target': 'src/{bootstrap-cli.ts,bootstrap-esm.ts,bootstrap-fork.ts,bootstrap-import.ts,bootstrap-meta.ts,bootstrap-node.ts,bootstrap-server.ts,bootstrap-window.ts,cli.ts,main.ts,server-cli.ts,server-main.ts,volt-agent-server-main.ts}',
 					'restrictions': [
 						'vs/**/common/*',
 						'vs/**/node/*',
@@ -1425,7 +1460,6 @@ export default tseslint.config(
 	{
 		files: [
 			'extensions/markdown-language-features/**/*.ts',
-			'extensions/mermaid-chat-features/**/*.ts',
 			'extensions/media-preview/**/*.ts',
 			'extensions/simple-browser/**/*.ts',
 			'extensions/typescript-language-features/**/*.ts',
@@ -1446,10 +1480,6 @@ export default tseslint.config(
 					'extensions/simple-browser/tsconfig.json',
 					'extensions/simple-browser/preview-src/tsconfig.json',
 
-					// Mermaid chat features
-					'extensions/mermaid-chat-features/tsconfig.json',
-					'extensions/mermaid-chat-features/chat-webview-src/tsconfig.json',
-
 					// TypeScript
 					'extensions/typescript-language-features/tsconfig.json',
 					'extensions/typescript-language-features/web/tsconfig.json',
@@ -1463,6 +1493,14 @@ export default tseslint.config(
 			'@typescript-eslint/prefer-optional-chain': 'warn',
 			'@typescript-eslint/prefer-readonly': 'warn',
 			'@typescript-eslint/consistent-generic-constructors': ['warn', 'constructor'],
+		}
+	},
+	// The Volt agent server runs DOM-free browser-layer modules in Node; its import patterns above
+	// list exactly which ones.
+	{
+		files: ['src/vs/server/node/voltAgent/**/*.ts'],
+		rules: {
+			'local/code-layering': 'off',
 		}
 	},
 );

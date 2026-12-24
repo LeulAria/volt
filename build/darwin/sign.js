@@ -24,6 +24,11 @@ function getElectronVersion() {
     return target;
 }
 function getEntitlementsForFile(filePath) {
+    // Volt: the sandbox helper only spawns sandbox-exec and asks about other processes: no entitlements.
+    // It is signed with the rest (hardened runtime); signed builds check that signature before every launch.
+    if (filePath.endsWith('/out/volt-helpers/volt-sandbox-helper')) {
+        return [];
+    }
     if (filePath.includes(gpuHelperAppName)) {
         return path_1.default.join(baseDir, 'azure-pipelines', 'darwin', 'helper-gpu-entitlements.plist');
     }
@@ -76,6 +81,13 @@ async function main(buildDir) {
             'NSMicrophoneUsageDescription',
             '-string',
             'An application in Visual Studio Code wants to use the Microphone.',
+            `${infoPlistPath}`
+        ]);
+        await (0, cross_spawn_promise_1.spawn)('plutil', [
+            '-replace',
+            'NSSpeechRecognitionUsageDescription',
+            '-string',
+            'Volt turns your dictation into text for the agent composer.',
             `${infoPlistPath}`
         ]);
         await (0, cross_spawn_promise_1.spawn)('plutil', [

@@ -1,0 +1,318 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * Volt in a browser tab, made to look like the desktop app. The desktop's agent window is
+ * see-through (the macOS material shows behind it); a tab has nothing behind the page, so the
+ * window paints solid, exactly as the desktop does in full screen. There are no traffic lights
+ * either, so nothing makes room for them.
+ */
+
+.monaco-workbench.web {
+	-webkit-tap-highlight-color: transparent;
+}
+
+.monaco-workbench.web.volt-layout-agent {
+	--volt-agent-window-bg: var(--volt-agent-window-bg-base);
+	--volt-agent-sidebar-bg: color-mix(in srgb, var(--volt-agent-window-bg-base) 78%, #000);
+	background: var(--volt-agent-window-bg-base) !important;
+	background-color: var(--volt-agent-window-bg-base) !important;
+}
+
+/* The brand bolt sits where full screen puts it: 5px past the sidebar toggle's edge. */
+.monaco-workbench.web.volt-layout-agent:not(.volt-primary-sidebar-toggle-in-titlebar):not(.noauxiliarybar):not(.volt-agent-left-collapsed) .part.auxiliarybar > .volt-agent-brand-logo {
+	left: 13px;
+}
+
+.monaco-workbench.web.volt-layout-agent .titlebar-left > .volt-agent-brand-logo.in-titlebar {
+	margin-left: 5px;
+}
+
+/* Full-screen tools: the chat's tab leads the row from the edge (no traffic lights before it). */
+.monaco-workbench.web .volt-agent-tools-lead-lights {
+	width: 6px;
+}
+
+/* Touches scroll the transcript (agentThreadView.ts); the page itself must not pan or bounce. */
+.monaco-workbench.web .volt-agent-thread-scroll.touch-scrolling {
+	touch-action: pan-x;
+}
+
+/*
+ * Touch screens have no hover: what the desktop reveals under the pointer stays in reach.
+ */
+@media (hover: none) {
+	.volt-agent-home-row.is-folder > .add:not(.hidden),
+	.volt-agent-home-row.is-folder > .settings:not(.hidden) {
+		opacity: 0.7;
+	}
+
+	/* A tapped (selected) chat shows its Snooze and Settle, over its badge and age as hover does. */
+	.monaco-list-row.selected .volt-agent-home-row.is-session > .actions,
+	.monaco-list-row.focused .volt-agent-home-row.is-session > .actions {
+		display: flex;
+	}
+
+	.monaco-list-row.selected .volt-agent-home-row.is-session > .status-badge,
+	.monaco-list-row.selected .volt-agent-home-row.is-session > .meta,
+	.monaco-list-row.focused .volt-agent-home-row.is-session > .status-badge,
+	.monaco-list-row.focused .volt-agent-home-row.is-session > .meta {
+		visibility: hidden;
+	}
+
+	/* No hover measured where the buttons land: the title fades under a fixed width instead. */
+	.monaco-list-row.selected .volt-agent-home-row.is-session > .name,
+	.monaco-list-row.focused .volt-agent-home-row.is-session > .name {
+		mask-image: linear-gradient(to right, #000 calc(100% - var(--volt-home-name-cover, 96px) - 16px), transparent calc(100% - var(--volt-home-name-cover, 96px)));
+	}
+
+	.volt-agent-turn.user .volt-agent-user-restore {
+		visibility: visible;
+	}
+
+	.volt-agent-turn.user.running .volt-agent-user-stop {
+		display: inline-flex;
+	}
+
+	/* A tablet keeps each cell's copy at rest; a phone's cells are too narrow to share (Copy Table stays). */
+	.monaco-workbench:not(.volt-web-phone) .volt-agent-table-cell .volt-agent-table-cell-copy {
+		opacity: 1;
+		pointer-events: auto;
+	}
+
+	/* Copy on code blocks, tables and diagrams; a terminal's menu; a subagent's and a queued prompt's stop. */
+	.volt-md-code-block .volt-md-code-block-overlay,
+	.volt-agent-markdown .volt-agent-table-shell .volt-agent-table-actions {
+		opacity: 1;
+		pointer-events: auto;
+	}
+
+	.volt-diagram .volt-diagram-tools > .volt-diagram-button,
+	.volt-agent-block.terminal .volt-agent-term-menu,
+	.volt-agent-surface-tab .close,
+	.volt-agent-queue-item .volt-agent-queue-remove,
+	.volt-subagent-row .volt-subagent-stop,
+	.volt-agent-work-agent .volt-agent-work-agent-stop,
+	.volt-agent-changes-widget .monaco-component.multiDiffEditor .multiDiffEntry .header .header-content .actions {
+		opacity: 1;
+	}
+
+	.volt-agent-picker-list .monaco-list-row .volt-agent-picker-edit:not(.hidden) {
+		opacity: 1;
+		pointer-events: auto;
+	}
+
+	.volt-subagent-cursor .volt-tr-subagent-stop,
+	.volt-agent-lineage-row.stoppable .volt-agent-lineage-stop,
+	.volt-agent-lineage-row.resumable .volt-agent-lineage-resume {
+		display: inline-flex;
+	}
+
+	.volt-agent-lineage-row.stoppable .volt-subagent-clock,
+	.volt-agent-lineage-row.resumable .volt-subagent-clock {
+		display: none;
+	}
+
+	/* Keyboard hints (Alt+Enter to Use as Mode) mean nothing without a keyboard at hand. */
+	.volt-slash-row .volt-slash-hint {
+		display: none !important;
+	}
+
+	/* Rows a tap selected keep their actions in reach (Keep / Undo, a turn's review, a chat's pin). */
+	.monaco-list-row.selected .volt-agent-pending-row-actions {
+		display: flex;
+	}
+}
+
+/* A narrow / and @ menu: the name keeps its room and the description gives way. */
+.monaco-workbench.web.volt-web-phone .volt-slash-name {
+	flex-shrink: 0;
+}
+
+/*
+ * A finger, not a pointer: controls get room to be hit (the title bar's, the chat footer's, the files
+ * sidebar's tabs). The rows of lists and menus are sized in TypeScript (voltMenu.ts).
+ */
+@media (pointer: coarse) {
+	.monaco-workbench.web .part.titlebar .volt-titlebar-control {
+		min-width: 32px;
+		min-height: 32px;
+	}
+
+	.monaco-workbench.web .volt-agent-footer-btn {
+		width: 32px;
+		height: 32px;
+	}
+
+	.monaco-workbench.web .volt-agent-files-sidebar-tab {
+		min-width: 32px;
+		min-height: 32px;
+	}
+
+	/* The composer's own buttons: add, mic, send, and the chips under it. */
+	.monaco-workbench.web .volt-agent-plus,
+	.monaco-workbench.web .volt-agent-send {
+		min-width: 32px;
+		min-height: 32px;
+	}
+
+	.monaco-workbench.web .volt-agent-mic-btn:not(.recording) {
+		min-width: 32px;
+		min-height: 32px;
+	}
+
+	.monaco-workbench.web .volt-agent-status-access,
+	.monaco-workbench.web .volt-agent-status-branch,
+	.monaco-workbench.web .volt-agent-context-meter {
+		min-height: 30px;
+	}
+
+	.monaco-workbench.web .volt-agent-term-menu,
+	.monaco-workbench.web .volt-agent-surface-tab .close {
+		min-width: 28px;
+		min-height: 28px;
+	}
+}
+
+/*
+ * Phone-wide windows (narrower than the desktop's smallest window): the title bar keeps the chat's
+ * title and its own controls, and drops what does not fit.
+ */
+@media (max-width: 480px) {
+	.monaco-workbench.web .part.titlebar .command-center .search-label {
+		display: none;
+	}
+
+	.monaco-workbench.web.volt-layout-agent .part.titlebar > .titlebar-container > .titlebar-center {
+		min-width: 0;
+		overflow: hidden;
+	}
+}
+
+/*
+ * Phone-wide windows (voltWebTouch.ts sets `volt-web-phone`): the title bar keeps the agents list's
+ * toggle, Back and Forward, New Agent, the chat's title, the side toolbar, Files and the right panel.
+ * Search, the terminal and Switch to IDE move into its "…" menu; the brand and the laptop mark go.
+ */
+.monaco-workbench .volt-agent-titlebar-toggles > .volt-agent-titlebar-toggle.volt-web-titlebar-more {
+	display: none;
+}
+
+.monaco-workbench.web.volt-web-phone .volt-agent-titlebar-toggles > .volt-agent-titlebar-toggle.volt-web-titlebar-more {
+	display: inline-flex;
+}
+
+/* As specific as the agent layout's own rules that show them while the agents list is closed. */
+.monaco-workbench.web.volt-web-phone.volt-layout-agent .titlebar-left > .volt-agent-brand-logo.in-titlebar,
+.monaco-workbench.web.volt-web-phone.volt-layout-agent .volt-agent-primary-header > .volt-agent-primary-header-search,
+.monaco-workbench.web.volt-web-phone.volt-layout-agent .volt-agent-primary-header-title > .volt-agent-primary-header-laptop,
+.monaco-workbench.web.volt-web-phone.volt-layout-agent .volt-agent-titlebar-toggles > .volt-agent-switch-to-ide,
+.monaco-workbench.web.volt-web-phone.volt-layout-agent .volt-agent-titlebar-toggles > .volt-agent-bottom-panel-toggle {
+	display: none !important;
+}
+
+.monaco-workbench.web.volt-web-phone .volt-agent-primary-header,
+.monaco-workbench.web.volt-web-phone .volt-agent-primary-header-title {
+	min-width: 0;
+}
+
+.monaco-workbench.web.volt-web-phone .titlebar-left {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.monaco-workbench.web.volt-web-phone .titlebar-right {
+	flex: 0 0 auto;
+}
+
+/*
+ * Phone-wide windows: the tools (files, changes, pull requests, tabs) lie over the chat below its
+ * title bar (agentSurfaceHost.ts placeOverChat), solid so the chat does not show through.
+ */
+.volt-agent-tools-area.over-chat {
+	background: var(--volt-agent-window-bg-base);
+}
+
+/* Empty, the desktop's tools are see-through (agentEditor.css `tools-empty`, important); over the chat they cannot be. */
+.monaco-workbench .volt-agent-tools-area.over-chat.tools-empty:not(.floating):not(.fullscreen) {
+	background-color: var(--volt-agent-window-bg-base) !important;
+}
+
+.volt-agent-tools-area.over-chat .volt-agent-files-sidebar {
+	background: var(--volt-agent-window-bg-base);
+}
+
+.volt-agent-tools-area.over-chat .volt-agent-tools-grip {
+	display: none;
+}
+
+/* The preview's page is an iframe here (no `<webview>`): the same rules as the desktop's frame. */
+.volt-browser-editor.drag-passthrough iframe.volt-browser-frame,
+.volt-browser-editor.device-resizing iframe.volt-browser-frame,
+.volt-agent-tools-area.float-dragging iframe.volt-browser-frame {
+	pointer-events: none !important;
+}
+
+.volt-browser-stage.device-mode iframe.volt-browser-frame {
+	inset: auto;
+	transform-origin: 0 0;
+}
+
+/*
+ * Phone-wide windows: the chat column takes 14px gutters instead of the desktop's 20px, as the Volt
+ * phone app does. The sent prompt's sticky surround bleeds by the same amount (agentEditor.css).
+ */
+.monaco-workbench.web.volt-web-phone .volt-agent-thread-inner {
+	padding: 0 14px;
+}
+
+.monaco-workbench.web.volt-web-phone .volt-agent-turn.user {
+	margin: 0 -14px -8px;
+	padding: 10px 14px 8px;
+}
+
+.monaco-workbench.web.volt-web-phone .volt-agent-turn.user.stuck {
+	margin-bottom: 0;
+	padding-bottom: 0;
+}
+
+.monaco-workbench.web.volt-web-phone .volt-agent-composer {
+	padding: 8px 14px max(8px, env(safe-area-inset-bottom));
+}
+
+/*
+ * Phone-wide tables keep their columns at reading width and scroll sideways in their frame, instead of
+ * squeezing every column until `(a: number, b: number)` stands one word per line.
+ */
+.monaco-workbench.web.volt-web-phone .volt-agent-markdown .volt-agent-table-wrap table {
+	width: max-content;
+	min-width: 100%;
+}
+
+.monaco-workbench.web.volt-web-phone .volt-agent-markdown .volt-agent-table-wrap :is(th, td) {
+	max-width: 260px;
+}
+
+.monaco-workbench.web.volt-web-phone .volt-agent-table-cell .volt-agent-table-cell-copy {
+	display: none;
+}
+
+/*
+ * Approving from a phone is the job the phone is for: Skip, Always Run and Run are finger-sized (36px)
+ * and the ⏎ hint, a key the phone has no use for here, goes.
+ */
+.monaco-workbench.web.volt-web-phone .volt-approval-footer {
+	gap: 8px;
+}
+
+.monaco-workbench.web.volt-web-phone .volt-approval-btn {
+	height: 36px;
+	padding: 0 16px;
+	font-size: 14px;
+}
+
+.monaco-workbench.web.volt-web-phone .volt-approval-btn .volt-approval-kbd {
+	display: none;
+}

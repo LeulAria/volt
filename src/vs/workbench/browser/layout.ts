@@ -6,6 +6,11 @@
 import { Disposable, DisposableMap, DisposableStore, IDisposable, toDisposable } from '../../base/common/lifecycle.js';
 import { Event, Emitter } from '../../base/common/event.js';
 import { EventType, addDisposableListener, getClientArea, size, IDimension, isAncestorUsingFlowTo, computeScreenAwareSize, getActiveDocument, getWindows, getActiveWindow, isActiveDocument, getWindow, getWindowId, getActiveElement, Dimension } from '../../base/browser/dom.js';
+import { getVoltLayoutInsets, isVoltCompact } from '../../base/browser/ui/voltMobile/voltViewport.js';
+import { openVoltSurface } from '../../base/browser/ui/voltMobile/voltSurfaces.js';
+import { renderIcon } from '../../base/browser/ui/iconLabel/iconLabels.js';
+import { Codicon } from '../../base/common/codicons.js';
+import { localize } from '../../nls.js';
 import { onDidChangeFullscreen, isFullscreen, isWCOEnabled } from '../../base/browser/browser.js';
 import { isWindows, isLinux, isMacintosh, isWeb, isIOS } from '../../base/common/platform.js';
 import { EditorInputCapabilities, GroupIdentifier, isResourceEditorInput, IUntypedEditorInput, pathsToEditors } from '../common/editor.js';
@@ -14,11 +19,11 @@ import { PanelPart } from './parts/panel/panelPart.js';
 import { Position, Parts, PartOpensMaximizedOptions, IWorkbenchLayoutService, positionFromString, positionToString, partOpensMaximizedFromString, PanelAlignment, ActivityBarPosition, LayoutSettings, MULTI_WINDOW_PARTS, SINGLE_WINDOW_PARTS, ZenModeSettings, EditorTabsMode, EditorActionsLocation, shouldShowCustomTitleBar, isHorizontal, isMultiWindowPart } from '../services/layout/browser/layoutService.js';
 import { isTemporaryWorkspace, IWorkspaceContextService, WorkbenchState } from '../../platform/workspace/common/workspace.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../platform/storage/common/storage.js';
-import { IConfigurationChangeEvent, IConfigurationService, isConfigured } from '../../platform/configuration/common/configuration.js';
+import { IConfigurationChangeEvent, IConfigurationService } from '../../platform/configuration/common/configuration.js';
 import { ITitleService } from '../services/title/browser/titleService.js';
 import { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
 import { StartupKind, ILifecycleService } from '../services/lifecycle/common/lifecycle.js';
-import { getMenuBarVisibility, IPath, hasNativeTitlebar, hasCustomTitlebar, TitleBarSetting, CustomTitleBarVisibility, useWindowControlsOverlay, DEFAULT_EMPTY_WINDOW_SIZE, DEFAULT_WORKSPACE_WINDOW_SIZE, hasNativeMenu, MenuSettings } from '../../platform/window/common/window.js';
+import { getMenuBarVisibility, IPath, hasNativeTitlebar, hasCustomTitlebar, TitleBarSetting, CustomTitleBarVisibility, useWindowControlsOverlay, DEFAULT_EMPTY_WINDOW_SIZE, DEFAULT_WORKSPACE_WINDOW_SIZE, DEFAULT_CUSTOM_TITLEBAR_HEIGHT, hasNativeMenu, MenuSettings } from '../../platform/window/common/window.js';
 import { IHostService } from '../services/host/browser/host.js';
 import { IBrowserWorkbenchEnvironmentService } from '../services/environment/browser/environmentService.js';
 import { IEditorService } from '../services/editor/common/editorService.js';
@@ -44,8 +49,11 @@ import { DeferredPromise, Promises } from '../../base/common/async.js';
 import { IBannerService } from '../services/banner/browser/bannerService.js';
 import { IPaneCompositePartService } from '../services/panecomposite/browser/panecomposite.js';
 import { AuxiliaryBarPart } from './parts/auxiliarybar/auxiliaryBarPart.js';
+import { LAYOUT_MODE_CHROME_EVENT, stampLayoutModeChrome } from './parts/titlebar/agentLayoutChrome.js';
+import { AGENT_SIDEBAR_RAIL_CLASS, AGENT_SIDEBAR_RAIL_EVENT, AGENT_SIDEBAR_RAIL_KEY, AGENT_SIDEBAR_RAIL_WIDTH, AGENT_STATUS_BAR_VISIBLE_KEY, AGENT_TOOLS_VISIBILITY_EVENT, agentNeedsSidebarDrawer, agentStartupSidebarWidth, isNewEmptyWindow, LAYOUT_MODE_STORAGE_KEY, markNewEmptyWindowSidebarHidden, readAgentLeftSidebarHidden, readStoredLayoutModeValue } from './parts/titlebar/layoutModeStartup.js';
 import { ITelemetryService } from '../../platform/telemetry/common/telemetry.js';
 import { IAuxiliaryWindowService } from '../services/auxiliaryWindow/browser/auxiliaryWindowService.js';
+import { IVoltWindowScopeService } from '../services/voltWindowScope/common/voltWindowScope.js';
 import { CodeWindow, mainWindow } from '../../base/browser/window.js';
 
 //#region Layout Implementation
@@ -116,7 +124,6 @@ interface IInitialEditorsState {
 }
 
 const COMMAND_CENTER_SETTINGS = [
-	'chat.commandCenter.enabled',
 	'workbench.navigationControl.enabled',
 	'workbench.experimental.share.enabled',
 ];
@@ -131,6 +138,9 @@ export const TITLE_BAR_SETTINGS = [
 	TitleBarSetting.TITLE_BAR_STYLE,
 	TitleBarSetting.CUSTOM_TITLE_BAR_VISIBILITY,
 ];
+
+/** Set once the agent list's saved width gave way to the narrower default (see primeLayoutMode). */
+const AGENT_SIDEBAR_NARROW_DEFAULT_KEY = 'volt.agent.sidebar.narrowDefault';
 
 const DEFAULT_EMPTY_WINDOW_DIMENSIONS = new Dimension(DEFAULT_EMPTY_WINDOW_SIZE.width, DEFAULT_EMPTY_WINDOW_SIZE.height);
 const DEFAULT_WORKSPACE_WINDOW_DIMENSIONS = new Dimension(DEFAULT_WORKSPACE_WINDOW_SIZE.width, DEFAULT_WORKSPACE_WINDOW_SIZE.height);
@@ -269,6 +279,17 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 	private sideBarPartView!: ISerializableView;
 	private panelPartView!: ISerializableView;
 	private auxiliaryBarPartView!: ISerializableView;
+
+	/** Agent layout in a window too narrow for the list beside the chat: the list is a drawer. */
+	private agentDrawerMode = false;
+	private agentDrawerScrim: HTMLElement | undefined;
+	/** The list's width as a column, kept while it is a drawer so it comes back as it was. */
+	private agentColumnWidth: number | undefined;
+	private agentColumnRestore: number | undefined;
+	private readonly agentDrawerOpenStore = this._register(new DisposableStore());
+	/** Volt: on a phone the primary side bar is a full-screen page over the window, not a column of the grid. */
+	private sideBarPageMode = false;
+	private readonly sideBarPageStore = this._register(new DisposableStore());
 	private editorPartView!: ISerializableView;
 	private statusBarPartView!: ISerializableView;
 
@@ -276,6 +297,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 	private extensionService!: IExtensionService;
 	private configurationService!: IConfigurationService;
 	private storageService!: IStorageService;
+	private voltWindowScope: IVoltWindowScopeService | undefined;
 	private hostService!: IHostService;
 	private editorService!: IEditorService;
 	private mainPartEditorService!: IEditorService;
@@ -311,6 +333,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 		this.hostService = accessor.get(IHostService);
 		this.contextService = accessor.get(IWorkspaceContextService);
 		this.storageService = accessor.get(IStorageService);
+		this.voltWindowScope = accessor.getIfExists(IVoltWindowScopeService);
 		this.themeService = accessor.get(IThemeService);
 		this.extensionService = accessor.get(IExtensionService);
 		this.logService = accessor.get(ILogService);
@@ -336,6 +359,34 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 	}
 
 	private registerLayoutListeners(): void {
+		// Agent / IDE switch: the title bar, status bar and the rest drop their own background in the agent
+		// layout and take the theme's back in the IDE, but only restyle on a theme change otherwise.
+		this._register(addDisposableListener(this.mainContainer, LAYOUT_MODE_CHROME_EVENT, () => {
+			if (!this.initialized) {
+				return;
+			}
+			for (const part of this.parts.values()) {
+				part.updateStyles();
+			}
+		}));
+		this._register(addDisposableListener(this.mainContainer, AGENT_TOOLS_VISIBILITY_EVENT, () => {
+			if (this.initialized && this.updateAgentDrawerMode()) {
+				this.layout();
+			}
+		}));
+		// The rail turned on or off: its class already changed the column's limits; size it to `detail.width`.
+		this._register(addDisposableListener(this.mainContainer, AGENT_SIDEBAR_RAIL_EVENT, e => {
+			if (!this.initialized) {
+				return;
+			}
+			this.updateAgentDrawerMode();
+			const width = (e as CustomEvent<{ readonly width?: number } | undefined>).detail?.width;
+			if (!this.agentDrawerMode && typeof width === 'number' && this.isVisible(Parts.AUXILIARYBAR_PART)) {
+				this.workbenchGrid.resizeView(this.auxiliaryBarPartView, { width, height: this.workbenchGrid.getViewSize(this.auxiliaryBarPartView).height });
+			}
+			this.layout();
+		}));
+
 
 		// Restore editor if hidden and an editor is to show
 		const showEditorIfHidden = () => {
@@ -371,10 +422,6 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 				// Show Command Center if command center actions enabled
 				const shareEnabled = e.affectsConfiguration('workbench.experimental.share.enabled') && this.configurationService.getValue<boolean>('workbench.experimental.share.enabled');
 				const navigationControlEnabled = e.affectsConfiguration('workbench.navigationControl.enabled') && this.configurationService.getValue<boolean>('workbench.navigationControl.enabled');
-
-				// Currently not supported for "chat.commandCenter.enabled" as we
-				// programatically set this during setup and could lead to unwanted titlebar appearing
-				// const chatControlsEnabled = e.affectsConfiguration('chat.commandCenter.enabled') && this.configurationService.getValue<boolean>('chat.commandCenter.enabled');
 
 				if (shareEnabled || navigationControlEnabled) {
 					if (this.configurationService.getValue<boolean>(LayoutSettings.COMMAND_CENTER) === false) {
@@ -451,12 +498,12 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 
 			// The menu bar toggles the title bar in web because it does not need to be shown for window controls only
 			if (isWeb && menuBarVisibility === 'toggle') {
-				this.workbenchGrid.setViewVisible(this.titleBarPartView, shouldShowCustomTitleBar(this.configurationService, mainWindow, this.state.runtime.menuBar.toggled));
+				this.workbenchGrid.setViewVisible(this.titleBarPartView, this.shouldShowTitleBar());
 			}
 
 			// The menu bar toggles the title bar in full screen for toggle and classic settings
 			else if (this.state.runtime.mainWindowFullscreen && (menuBarVisibility === 'toggle' || menuBarVisibility === 'classic')) {
-				this.workbenchGrid.setViewVisible(this.titleBarPartView, shouldShowCustomTitleBar(this.configurationService, mainWindow, this.state.runtime.menuBar.toggled));
+				this.workbenchGrid.setViewVisible(this.titleBarPartView, this.shouldShowTitleBar());
 			}
 
 			// Move layout call to any time the menubar
@@ -468,6 +515,11 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 
 	private handleContainerDidLayout(container: HTMLElement, dimension: IDimension): void {
 		if (container === this.mainContainer) {
+			// The layout mode or the tools can change without a resize, e.g. while a window restores.
+			if (this.initialized && this.updateAgentDrawerMode()) {
+				this.layout();
+				return;
+			}
 			this._onDidLayoutMainContainer.fire(dimension);
 		}
 
@@ -505,7 +557,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 		if (hasCustomTitlebar(this.configurationService)) {
 
 			// Propagate to grid
-			this.workbenchGrid.setViewVisible(this.titleBarPartView, shouldShowCustomTitleBar(this.configurationService, mainWindow, this.state.runtime.menuBar.toggled));
+			this.workbenchGrid.setViewVisible(this.titleBarPartView, this.shouldShowTitleBar());
 
 			// Indicate active window border
 			this.updateWindowBorder(true);
@@ -557,6 +609,15 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 		const auxiliaryBar = this.getPart(Parts.AUXILIARYBAR_PART);
 		const newPositionValue = (position === Position.LEFT) ? 'left' : 'right';
 		const oldPositionValue = (position === Position.RIGHT) ? 'left' : 'right';
+		const currentSideBar = sideBar.getContainer();
+		const currentAuxiliaryBar = auxiliaryBar.getContainer();
+		if (
+			this.stateModel.getRuntimeValue(LayoutStateKeys.SIDEBAR_POSITON) === position &&
+			currentSideBar?.classList.contains(newPositionValue) &&
+			currentAuxiliaryBar?.classList.contains(oldPositionValue)
+		) {
+			return;
+		}
 		const panelAlignment = this.getPanelAlignment();
 		const panelPosition = this.getPanelPosition();
 
@@ -637,6 +698,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 			mainContainerDimension: this._mainContainerDimension,
 			resetLayout: Boolean(this.layoutOptions?.resetLayout)
 		});
+		this.primeLayoutMode();
 
 		this._register(this.stateModel.onDidChangeState(change => {
 			if (change.key === LayoutStateKeys.ACTIVITYBAR_HIDDEN) {
@@ -741,13 +803,112 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 			const viewContainerToRestore = this.storageService.get(AuxiliaryBarPart.activeViewSettingsKey, StorageScope.WORKSPACE, this.viewDescriptorService.getDefaultViewContainer(ViewContainerLocation.AuxiliaryBar)?.id);
 			if (viewContainerToRestore) {
 				this.state.initialization.views.containerToRestore.auxiliaryBar = viewContainerToRestore;
-			} else {
+			} else if (this.mainContainer.dataset.voltLayoutMode !== 'agent') {
 				this.stateModel.setRuntimeValue(LayoutStateKeys.AUXILIARYBAR_HIDDEN, true);
 			}
 		}
 
 		// Window border
 		this.updateWindowBorder(true);
+	}
+
+	/**
+	 * Resolve agent vs IDE before the first grid layout. The opening frame then
+	 * already has the final sidebars, title bar, and status bar.
+	 */
+	private primeLayoutMode(): void {
+		// A New Window with a scope of its own comes back in the mode it was left in.
+		const own = this.voltWindowScope?.scope ? this.voltWindowScope.layoutMode : undefined;
+		const stored = own ?? this.storageService.get(LAYOUT_MODE_STORAGE_KEY, StorageScope.PROFILE, '');
+		const location = this.configurationService.getValue<string>(LegacyWorkbenchLayoutSettings.SIDEBAR_POSITION);
+		const mode = readStoredLayoutModeValue(stored, location !== 'left');
+		if (mode === 'ide') {
+			this.stateModel.setRuntimeValue(LayoutStateKeys.SIDEBAR_POSITON, Position.LEFT);
+			this.mainContainer.classList.remove(AGENT_SIDEBAR_RAIL_CLASS);
+			stampLayoutModeChrome(this.mainContainer, false, 0);
+			return;
+		}
+
+		if (this.stateModel.getRuntimeValue(LayoutStateKeys.AUXILIARYBAR_WAS_LAST_MAXIMIZED)) {
+			const visibility = this.stateModel.getRuntimeValue(LayoutStateKeys.AUXILIARYBAR_LAST_NON_MAXIMIZED_VISIBILITY);
+			this.stateModel.setRuntimeValue(LayoutStateKeys.EDITOR_HIDDEN, !visibility.editorVisible);
+			this.stateModel.setRuntimeValue(LayoutStateKeys.PANEL_HIDDEN, !visibility.panelVisible);
+			this.stateModel.setRuntimeValue(LayoutStateKeys.AUXILIARYBAR_WAS_LAST_MAXIMIZED, false);
+			if (this.stateModel.getRuntimeValue(LayoutStateKeys.EDITOR_HIDDEN) && this.stateModel.getRuntimeValue(LayoutStateKeys.PANEL_HIDDEN)) {
+				this.stateModel.setRuntimeValue(LayoutStateKeys.EDITOR_HIDDEN, false);
+			}
+		}
+
+		if (isNewEmptyWindow(this.storageService, this.contextService.getWorkbenchState() === WorkbenchState.EMPTY)) {
+			markNewEmptyWindowSidebarHidden(this.storageService);
+		}
+		const hideLeftSidebar = readAgentLeftSidebarHidden(this.storageService);
+		const windowWidth = this._mainContainerDimension?.width ?? 0;
+		// The rail has one width; the list's own width stays saved for when it opens again.
+		const rail = this.storageService.getBoolean(AGENT_SIDEBAR_RAIL_KEY, StorageScope.PROFILE, false);
+		this.mainContainer.classList.toggle(AGENT_SIDEBAR_RAIL_CLASS, rail);
+		// 400 is the stock secondary side bar default nobody chose, and 300 and 240 the agent list's
+		// old defaults: the agent list opens at its own. Widths saved before the narrower default (mostly the
+		// old one, capped to the window) give way to it once; a width dragged after that is kept.
+		const storedWidth = this.stateModel.getInitializationValue(LayoutStateKeys.AUXILIARYBAR_SIZE);
+		const narrowed = this.storageService.getBoolean(AGENT_SIDEBAR_NARROW_DEFAULT_KEY, StorageScope.PROFILE, false);
+		if (!narrowed) {
+			this.storageService.store(AGENT_SIDEBAR_NARROW_DEFAULT_KEY, true, StorageScope.PROFILE, StorageTarget.MACHINE);
+		}
+		const openWidth = rail ? AGENT_SIDEBAR_RAIL_WIDTH : agentStartupSidebarWidth(
+			storedWidth === 400 || AuxiliaryBarPart.AGENT_PREVIOUS_OPEN_WIDTHS.includes(storedWidth) || (!narrowed && storedWidth > AuxiliaryBarPart.AGENT_OPEN_WIDTH) ? AuxiliaryBarPart.AGENT_OPEN_WIDTH : storedWidth,
+			false,
+			{
+				min: AuxiliaryBarPart.AGENT_MIN_WIDTH,
+				max: windowWidth > 0 ? AuxiliaryBarPart.agentMaxWidth(windowWidth) : undefined,
+				fallback: AuxiliaryBarPart.AGENT_DEFAULT_WIDTH,
+			},
+		);
+		this.stateModel.setRuntimeValue(LayoutStateKeys.ACTIVITYBAR_HIDDEN, true);
+		this.stateModel.setRuntimeValue(LayoutStateKeys.SIDEBAR_HIDDEN, true);
+		this.stateModel.setRuntimeValue(LayoutStateKeys.STATUSBAR_HIDDEN, true);
+		this.stateModel.setRuntimeValue(LayoutStateKeys.SIDEBAR_POSITON, Position.RIGHT);
+		this.stateModel.setRuntimeValue(LayoutStateKeys.AUXILIARYBAR_HIDDEN, hideLeftSidebar);
+		// Also while hidden: it is the width the list opens at.
+		this.stateModel.setInitializationValue(LayoutStateKeys.AUXILIARYBAR_SIZE, openWidth);
+		const commandCenterVisible = this.configurationService.getValue<boolean>(LayoutSettings.COMMAND_CENTER) !== false;
+		stampLayoutModeChrome(
+			this.mainContainer,
+			true,
+			hideLeftSidebar ? 0 : openWidth,
+			commandCenterVisible ? DEFAULT_CUSTOM_TITLEBAR_HEIGHT : 30,
+		);
+	}
+
+	private syncPrimedAgentTitlebar(): void {
+		if (!this.titleBarPartView || !this.mainContainer.classList.contains('volt-layout-agent')) {
+			return;
+		}
+		const height = Math.round(this.titleBarPartView.minimumHeight);
+		if (height <= 0) {
+			return;
+		}
+		const next = `${height}px`;
+		if (this.mainContainer.style.getPropertyValue('--volt-agent-titlebar-height') !== next) {
+			this.mainContainer.style.setProperty('--volt-agent-titlebar-height', next);
+		}
+	}
+
+	/**
+	 * The agent layout runs its left list up over the title bar. A banner below the title bar
+	 * (restricted mode, updates) sits in between, so the list rises by its height too and the
+	 * banner's text starts after the list.
+	 */
+	private syncAgentBannerInset(): void {
+		if (!this.bannerPartView || !this.mainContainer.classList.contains('volt-layout-agent')) {
+			this.mainContainer.style.removeProperty('--volt-agent-banner-height');
+			return;
+		}
+		const visible = this.initialized && this.workbenchGrid.isViewVisible(this.bannerPartView) && !this.shouldShowBannerFirst();
+		const next = `${visible ? Math.round(this.bannerPartView.minimumHeight) : 0}px`;
+		if (this.mainContainer.style.getPropertyValue('--volt-agent-banner-height') !== next) {
+			this.mainContainer.style.setProperty('--volt-agent-banner-height', next);
+		}
 	}
 
 	private getDefaultLayoutViews(environmentService: IBrowserWorkbenchEnvironmentService, storageService: IStorageService): string[] | undefined {
@@ -1256,7 +1417,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 			case Parts.TITLEBAR_PART:
 				return this.initialized ?
 					this.workbenchGrid.isViewVisible(this.titleBarPartView) :
-					shouldShowCustomTitleBar(this.configurationService, mainWindow, this.state.runtime.menuBar.toggled);
+					this.shouldShowTitleBar();
 			case Parts.SIDEBAR_PART:
 				return !this.stateModel.getRuntimeValue(LayoutStateKeys.SIDEBAR_HIDDEN);
 			case Parts.PANEL_PART:
@@ -1513,17 +1674,21 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 	}
 
 	private setStatusBarHidden(hidden: boolean): void {
-		this.stateModel.setRuntimeValue(LayoutStateKeys.STATUSBAR_HIDDEN, hidden);
+		// Agent layout shows the status bar only when its own setting asks for it. The visibility
+		// setting is left alone so IDE layout can restore whatever the user had configured.
+		const agentHides = this.mainContainer.classList.contains('volt-layout-agent') && this.configurationService.getValue<boolean>(AGENT_STATUS_BAR_VISIBLE_KEY) !== true;
+		const effectiveHidden = hidden || agentHides;
+		this.stateModel.setRuntimeValue(LayoutStateKeys.STATUSBAR_HIDDEN, effectiveHidden);
 
 		// Adjust CSS
-		if (hidden) {
+		if (effectiveHidden) {
 			this.mainContainer.classList.add(LayoutClasses.STATUSBAR_HIDDEN);
 		} else {
 			this.mainContainer.classList.remove(LayoutClasses.STATUSBAR_HIDDEN);
 		}
 
 		// Propagate to grid
-		this.workbenchGrid.setViewVisible(this.statusBarPartView, !hidden);
+		this.workbenchGrid.setViewVisible(this.statusBarPartView, !effectiveHidden);
 	}
 
 	protected createWorkbenchLayout(): void {
@@ -1612,9 +1777,12 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 			this.stateModel.setInitializationValue(LayoutStateKeys.PANEL_SIZE, panelSize as number);
 
 			// Auxiliary Bar Size
-			const auxiliaryBarSize = this.stateModel.getRuntimeValue(LayoutStateKeys.AUXILIARYBAR_HIDDEN)
-				? this.workbenchGrid.getViewCachedVisibleSize(this.auxiliaryBarPartView)
-				: this.workbenchGrid.getViewSize(this.auxiliaryBarPartView).width;
+			// A drawer has no column, so its width is the one kept from the column, not the grid's empty view.
+			const auxiliaryBarSize = this.agentDrawerMode
+				? this.agentColumnWidth ?? this.stateModel.getInitializationValue(LayoutStateKeys.AUXILIARYBAR_SIZE)
+				: this.stateModel.getRuntimeValue(LayoutStateKeys.AUXILIARYBAR_HIDDEN)
+					? this.workbenchGrid.getViewCachedVisibleSize(this.auxiliaryBarPartView)
+					: this.workbenchGrid.getViewSize(this.auxiliaryBarPartView).width;
 			this.stateModel.setInitializationValue(LayoutStateKeys.AUXILIARYBAR_SIZE, auxiliaryBarSize as number);
 
 			this.stateModel.save(true, true);
@@ -1629,6 +1797,8 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 
 	layout(): void {
 		if (!this.disposed) {
+			this.syncPrimedAgentTitlebar();
+			this.syncAgentBannerInset();
 			this._mainContainerDimension = getClientArea(this.state.runtime.mainWindowFullscreen ?
 				mainWindow.document.body : 	// in fullscreen mode, make sure to use <body> element because
 				this.parent,				// in that case the workbench will span the entire site
@@ -1636,15 +1806,71 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 			);
 			this.logService.trace(`Layout#layout, height: ${this._mainContainerDimension.height}, width: ${this._mainContainerDimension.width}`);
 
+			this.updateAgentDrawerMode();
+			this.updateSideBarPageMode();
+
 			size(this.mainContainer, this._mainContainerDimension.width, this._mainContainerDimension.height);
 
-			// Layout the grid widget
-			this.workbenchGrid.layout(this._mainContainerDimension.width, this._mainContainerDimension.height);
+			// Layout the grid widget. Volt: on a phone it stays clear of the safe areas and the bottom
+			// navigation (voltViewport.ts); the main container keeps the whole window for overlays.
+			const insets = getVoltLayoutInsets();
+			this.workbenchGrid.layout(
+				Math.max(0, this._mainContainerDimension.width - insets.left - insets.right),
+				Math.max(0, this._mainContainerDimension.height - insets.top - insets.bottom)
+			);
+			this.stampAgentGridWrappers();
+			this.layoutSideBarPage();
+			if (isVoltCompact()) {
+				this.layoutAgentDrawer();
+			}
+			if (this.agentColumnRestore !== undefined) {
+				const width = this.agentColumnRestore;
+				this.agentColumnRestore = undefined;
+				if (!this.agentDrawerMode && this.isVisible(Parts.AUXILIARYBAR_PART)) {
+					this.workbenchGrid.resizeView(this.auxiliaryBarPartView, { width, height: this.workbenchGrid.getViewSize(this.auxiliaryBarPartView).height });
+				}
+			}
 			this.initialized = true;
 
 			// Emit as event
 			this.handleContainerDidLayout(this.mainContainer, this._mainContainerDimension);
 		}
+	}
+
+	/**
+	 * Volt: marks the grid's wrapper around the title bar (`volt-grid-titlebar`), around the agent list
+	 * (`volt-grid-auxiliarybar`), and every wrapper holding the agent list (`volt-grid-has-auxiliarybar`),
+	 * for the agent layout's CSS. Classes instead of `.split-view-view:has(> .part.titlebar)`: a :has()
+	 * on the grid restyled the window whenever a list anywhere added a row. Views can move to new
+	 * wrappers, so stale marks are cleared.
+	 */
+	private stampAgentGridWrappers(): void {
+		const mark = (part: HTMLElement | undefined, own: string, holds?: string) => {
+			const wrapper = part?.parentElement?.classList.contains('split-view-view') ? part.parentElement : undefined;
+			for (const stale of this.mainContainer.querySelectorAll<HTMLElement>(`.split-view-view.${own}`)) {
+				if (stale !== wrapper) {
+					stale.classList.remove(own);
+				}
+			}
+			// toggle(…, true): add() rewrites the attribute (and restyles) even when the class is there.
+			wrapper?.classList.toggle(own, true);
+			if (!holds) {
+				return;
+			}
+			for (const stale of this.mainContainer.querySelectorAll<HTMLElement>(`.split-view-view.${holds}`)) {
+				if (!part || !stale.contains(part)) {
+					stale.classList.remove(holds);
+				}
+			}
+			for (let node: HTMLElement | null | undefined = wrapper; node && node !== this.mainContainer; node = node.parentElement) {
+				if (node.classList.contains('split-view-view')) {
+					node.classList.toggle(holds, true);
+				}
+			}
+		};
+		mark(this.titleBarPartView?.element, 'volt-grid-titlebar');
+		mark(this.auxiliaryBarPartView?.element, 'volt-grid-auxiliarybar', 'volt-grid-has-auxiliarybar');
+		mark(this.sideBarPartView?.element, 'volt-grid-sidebar');
 	}
 
 	isMainEditorLayoutCentered(): boolean {
@@ -1773,6 +1999,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 
 	private setBannerHidden(hidden: boolean): void {
 		this.workbenchGrid.setViewVisible(this.bannerPartView, !hidden);
+		this.syncAgentBannerInset();
 	}
 
 	private setEditorHidden(hidden: boolean): void {
@@ -1811,6 +2038,13 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 	}
 
 	private setSideBarHidden(hidden: boolean): void {
+		// Agent layout docks the primary side bar on the right, where Source Control, Explorer and
+		// the like open as an empty column: it stays closed until the window is back in IDE layout.
+		// On a phone it is a page over the window instead (voltWorkbenchMobile.css), in either layout.
+		if (!hidden && this.getSideBarPosition() === Position.RIGHT && !this.sideBarPageMode) {
+			return;
+		}
+
 		if (!hidden && this.setAuxiliaryBarMaximized(false) && this.isVisible(Parts.SIDEBAR_PART)) {
 			return; // return: leaving maximised auxiliary bar made this part visible
 		}
@@ -1841,9 +2075,64 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 			}
 		}
 
-		// Propagate to grid
-		this.workbenchGrid.setViewVisible(this.sideBarPartView, !hidden);
+		// Propagate to grid. A page floats over the window, so it never takes room from the editor.
+		this.workbenchGrid.setViewVisible(this.sideBarPartView, !hidden && !this.sideBarPageMode);
+		if (this.sideBarPageMode) {
+			this.setSideBarPageOpen(!hidden);
+		}
 	}
+
+	//#region Volt: the primary side bar as a page on a phone
+
+	private updateSideBarPageMode(): void {
+		const page = isVoltCompact();
+		if (page === this.sideBarPageMode) {
+			return;
+		}
+		this.sideBarPageMode = page;
+		this.mainContainer.classList.toggle('volt-sidebar-page-mode', page);
+		const visible = this.isVisible(Parts.SIDEBAR_PART);
+		this.workbenchGrid.setViewVisible(this.sideBarPartView, visible && !page);
+		this.setSideBarPageOpen(visible && page);
+	}
+
+	private setSideBarPageOpen(open: boolean): void {
+		const root = this.mainContainer;
+		if (open === root.classList.contains('volt-sidebar-page-open')) {
+			this.layoutSideBarPage();
+			return;
+		}
+		this.sideBarPageStore.clear();
+		root.classList.toggle('volt-sidebar-page-open', open);
+		if (!open) {
+			return;
+		}
+		// The system Back, Escape and the page's own Back close the side bar.
+		this.sideBarPageStore.add(openVoltSurface({ dismiss: () => this.setSideBarHidden(true), dismissible: true }));
+		const part = this.sideBarPartView.element;
+		const back = part.ownerDocument.createElement('button');
+		back.type = 'button';
+		back.className = 'volt-sidebar-page-back volt-touch-icon';
+		back.setAttribute('aria-label', localize('voltSidebarPageBack', "Close Side Bar"));
+		back.appendChild(renderIcon(Codicon.chevronLeft));
+		part.appendChild(back);
+		this.sideBarPageStore.add(toDisposable(() => back.remove()));
+		this.sideBarPageStore.add(addDisposableListener(back, EventType.CLICK, () => this.setSideBarHidden(true)));
+		this.stampAgentGridWrappers();
+		this.layoutSideBarPage();
+	}
+
+	private layoutSideBarPage(): void {
+		if (!this.sideBarPageMode || !this.mainContainer.classList.contains('volt-sidebar-page-open')) {
+			return;
+		}
+		const insets = getVoltLayoutInsets();
+		const width = Math.max(0, this._mainContainerDimension.width - insets.left - insets.right);
+		const height = Math.max(0, this._mainContainerDimension.height - insets.top - insets.bottom);
+		this.sideBarPartView.layout(width, height, insets.top, insets.left);
+	}
+
+	//#endregion
 
 	private hasViews(id: string): boolean {
 		const viewContainer = this.viewDescriptorService.getViewContainerById(id);
@@ -2180,9 +2469,102 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 			}
 		}
 
-		// Propagate to grid
-		this.workbenchGrid.setViewVisible(this.auxiliaryBarPartView, !hidden);
+		// Propagate to grid. A drawer floats over the window, so it never takes room from the chat.
+		this.workbenchGrid.setViewVisible(this.auxiliaryBarPartView, !hidden && !this.agentDrawerMode);
+		if (this.agentDrawerMode) {
+			this.setAgentDrawerOpen(!hidden);
+		}
 	}
+
+	//#region Agent sidebar drawer
+
+	private updateAgentDrawerMode(): boolean {
+		const root = this.mainContainer;
+		const agent = root.classList.contains('volt-layout-agent');
+		const toolsOpen = !!root.querySelector(':scope > .volt-agent-tools-area:not(.hidden):not(.floating)');
+		// The right-edge sidebar (Files / Source Control / Pull Requests) inside the tools area
+		// takes a column of its own beside the tabs; count it so the list folds away when it opens in a
+		// tight window. With no tabs it fills the tools area and is already counted as the tools.
+		const edge = toolsOpen ? root.querySelector<HTMLElement>(':scope > .volt-agent-tools-area:not(.hidden):not(.floating) .volt-agent-files-sidebar:not(.hidden):not(.fills)') : null;
+		const edgeWidth = edge ? (edge.offsetWidth || 300) : 0;
+		// The rail is narrow enough to stay a column in any window.
+		const rail = root.classList.contains(AGENT_SIDEBAR_RAIL_CLASS);
+		const drawer = agent && !rail && agentNeedsSidebarDrawer(this._mainContainerDimension.width, AuxiliaryBarPart.AGENT_DEFAULT_WIDTH, toolsOpen, edgeWidth);
+		if (drawer === this.agentDrawerMode) {
+			return false;
+		}
+		this.agentDrawerMode = drawer;
+		root.classList.toggle('volt-agent-drawer-mode', drawer);
+		if (drawer) {
+			// Closed until asked for. The saved choice comes back when there is room again.
+			if (this.isVisible(Parts.AUXILIARYBAR_PART)) {
+				// Before the first layout the grid has not sized the view; the saved width is the one to keep.
+				const width = this.initialized
+					? this.workbenchGrid.getViewSize(this.auxiliaryBarPartView).width
+					: this.stateModel.getInitializationValue(LayoutStateKeys.AUXILIARYBAR_SIZE);
+				this.agentColumnWidth = width >= AuxiliaryBarPart.AGENT_MIN_WIDTH ? width : undefined;
+			}
+			this.setAuxiliaryBarHidden(true, true);
+		} else {
+			this.setAgentDrawerOpen(false);
+			if (agent) {
+				const hidden = readAgentLeftSidebarHidden(this.storageService);
+				this.setAuxiliaryBarHidden(hidden, true);
+				// A view hidden from the start has only its minimum to come back to; the grid takes the
+				// width once it has been laid out at the new window size.
+				this.agentColumnRestore = hidden ? undefined : this.agentColumnWidth ?? AuxiliaryBarPart.AGENT_DEFAULT_WIDTH;
+			}
+		}
+		return true;
+	}
+
+	private setAgentDrawerOpen(open: boolean): void {
+		const root = this.mainContainer;
+		if (root.classList.contains('volt-agent-drawer-open') === open) {
+			return;
+		}
+		root.classList.toggle('volt-agent-drawer-open', open);
+		this.agentDrawerOpenStore.clear();
+		if (open) {
+			const scrim = this.agentDrawerScrim ??= root.appendChild(root.ownerDocument.createElement('div'));
+			scrim.className = 'volt-agent-drawer-scrim';
+			const close = () => this.setAuxiliaryBarHidden(true);
+			this.agentDrawerOpenStore.add(addDisposableListener(scrim, EventType.MOUSE_DOWN, close));
+			this.agentDrawerOpenStore.add(addDisposableListener(root, EventType.KEY_DOWN, e => {
+				if (e.key === 'Escape') {
+					close();
+				}
+			}));
+			// Picking a chat, or a folder, is the way out.
+			this.agentDrawerOpenStore.add(this.mainPartEditorService.onDidActiveEditorChange(close));
+			this.layoutAgentDrawer();
+		} else {
+			this.agentDrawerScrim?.remove();
+			this.agentDrawerScrim = undefined;
+		}
+		this._onDidChangePartVisibility.fire();
+	}
+
+	/**
+	 * Sizes the open drawer. Volt: on a phone it is the Projects screen, the whole width between the
+	 * safe areas and above the bottom navigation (voltMobileWorkbench.css), so it follows every layout.
+	 */
+	private layoutAgentDrawer(): void {
+		if (!this.mainContainer.classList.contains('volt-agent-drawer-open')) {
+			return;
+		}
+		if (isVoltCompact()) {
+			const insets = getVoltLayoutInsets();
+			this.auxiliaryBarPartView.layout(
+				Math.max(0, this._mainContainerDimension.width - insets.left - insets.right),
+				Math.max(0, this._mainContainerDimension.height - insets.top - insets.bottom), 0, 0);
+			return;
+		}
+		const height = this._mainContainerDimension.height - Math.max(0, this.getSize(Parts.TITLEBAR_PART).height);
+		this.auxiliaryBarPartView.layout(AuxiliaryBarPart.AGENT_DEFAULT_WIDTH, Math.max(0, height), 0, 0);
+	}
+
+	//#endregion
 
 	setPartHidden(hidden: boolean, part: Parts): void {
 		switch (part) {
@@ -2198,6 +2580,8 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 				return this.setAuxiliaryBarHidden(hidden);
 			case Parts.PANEL_PART:
 				return this.setPanelHidden(hidden);
+			case Parts.STATUSBAR_PART:
+				return this.setStatusBarHidden(hidden);
 		}
 	}
 
@@ -2218,18 +2602,25 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 	}
 
 	updateMenubarVisibility(skipLayout: boolean): void {
-		const shouldShowTitleBar = shouldShowCustomTitleBar(this.configurationService, mainWindow, this.state.runtime.menuBar.toggled);
+		const shouldShowTitleBar = this.shouldShowTitleBar();
 		if (!skipLayout && this.workbenchGrid && shouldShowTitleBar !== this.isVisible(Parts.TITLEBAR_PART, mainWindow)) {
 			this.workbenchGrid.setViewVisible(this.titleBarPartView, shouldShowTitleBar);
 		}
 	}
 
 	updateCustomTitleBarVisibility(): void {
-		const shouldShowTitleBar = shouldShowCustomTitleBar(this.configurationService, mainWindow, this.state.runtime.menuBar.toggled);
+		if (!this.workbenchGrid) {
+			return;
+		}
+		const shouldShowTitleBar = this.shouldShowTitleBar();
 		const titlebarVisible = this.isVisible(Parts.TITLEBAR_PART);
 		if (shouldShowTitleBar !== titlebarVisible) {
 			this.workbenchGrid.setViewVisible(this.titleBarPartView, shouldShowTitleBar);
 		}
+	}
+
+	private shouldShowTitleBar(): boolean {
+		return shouldShowCustomTitleBar(this.configurationService, mainWindow, this.state.runtime.menuBar.toggled);
 	}
 
 	toggleMenuBar(): void {
@@ -2391,7 +2782,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 			this.workbenchGrid.moveView(this.bannerPartView, Sizing.Distribute, this.titleBarPartView, shouldBannerBeFirst ? Direction.Up : Direction.Down);
 		}
 
-		this.workbenchGrid.setViewVisible(this.titleBarPartView, shouldShowCustomTitleBar(this.configurationService, mainWindow, this.state.runtime.menuBar.toggled));
+		this.workbenchGrid.setViewVisible(this.titleBarPartView, this.shouldShowTitleBar());
 	}
 
 	private arrangeEditorNodes(nodes: { editor: ISerializedNode; sideBar?: ISerializedNode; auxiliaryBar?: ISerializedNode }, availableHeight: number, availableWidth: number): ISerializedNode {
@@ -2713,7 +3104,7 @@ const LayoutStateKeys = {
 
 	// Part Sizing
 	SIDEBAR_SIZE: new InitializationStateKey<number>('sideBar.size', StorageScope.PROFILE, StorageTarget.MACHINE, 300),
-	AUXILIARYBAR_SIZE: new InitializationStateKey<number>('auxiliaryBar.size', StorageScope.PROFILE, StorageTarget.MACHINE, 300),
+	AUXILIARYBAR_SIZE: new InitializationStateKey<number>('auxiliaryBar.size', StorageScope.PROFILE, StorageTarget.MACHINE, 400),
 	PANEL_SIZE: new InitializationStateKey<number>('panel.size', StorageScope.PROFILE, StorageTarget.MACHINE, 300),
 
 	// Part State
@@ -2722,7 +3113,7 @@ const LayoutStateKeys = {
 	PANEL_WAS_LAST_MAXIMIZED: new RuntimeStateKey<boolean>('panel.wasLastMaximized', StorageScope.WORKSPACE, StorageTarget.MACHINE, false),
 
 	AUXILIARYBAR_WAS_LAST_MAXIMIZED: new RuntimeStateKey<boolean>('auxiliaryBar.wasLastMaximized', StorageScope.WORKSPACE, StorageTarget.MACHINE, false),
-	AUXILIARYBAR_LAST_NON_MAXIMIZED_SIZE: new RuntimeStateKey<number>('auxiliaryBar.lastNonMaximizedSize', StorageScope.PROFILE, StorageTarget.MACHINE, 300),
+	AUXILIARYBAR_LAST_NON_MAXIMIZED_SIZE: new RuntimeStateKey<number>('auxiliaryBar.lastNonMaximizedSize', StorageScope.PROFILE, StorageTarget.MACHINE, 290),
 	AUXILIARYBAR_LAST_NON_MAXIMIZED_VISIBILITY: new RuntimeStateKey('auxiliaryBar.lastNonMaximizedVisibility', StorageScope.WORKSPACE, StorageTarget.MACHINE, {
 		sideBarVisible: false,
 		editorVisible: false,
@@ -2732,7 +3123,7 @@ const LayoutStateKeys = {
 	AUXILIARYBAR_EMPTY: new InitializationStateKey<boolean>('auxiliaryBar.empty', StorageScope.PROFILE, StorageTarget.MACHINE, false),
 
 	// Part Positions
-	SIDEBAR_POSITON: new RuntimeStateKey<Position>('sideBar.position', StorageScope.WORKSPACE, StorageTarget.MACHINE, Position.LEFT),
+	SIDEBAR_POSITON: new RuntimeStateKey<Position>('sideBar.position', StorageScope.WORKSPACE, StorageTarget.MACHINE, Position.RIGHT),
 	PANEL_POSITION: new RuntimeStateKey<Position>('panel.position', StorageScope.WORKSPACE, StorageTarget.MACHINE, Position.BOTTOM),
 	PANEL_ALIGNMENT: new RuntimeStateKey<PanelAlignment>('panel.alignment', StorageScope.PROFILE, StorageTarget.USER, 'center'),
 
@@ -2812,7 +3203,7 @@ class LayoutStateModel extends Disposable {
 		}
 
 		if (configurationChangeEvent.affectsConfiguration(LegacyWorkbenchLayoutSettings.SIDEBAR_POSITION)) {
-			this.setRuntimeValueAndFire(LayoutStateKeys.SIDEBAR_POSITON, positionFromString(this.configurationService.getValue(LegacyWorkbenchLayoutSettings.SIDEBAR_POSITION) ?? 'left'));
+			this.setRuntimeValueAndFire(LayoutStateKeys.SIDEBAR_POSITON, positionFromString(this.configurationService.getValue(LegacyWorkbenchLayoutSettings.SIDEBAR_POSITION) ?? 'right'));
 		}
 	}
 
@@ -2849,35 +3240,20 @@ class LayoutStateModel extends Disposable {
 		// Apply legacy settings
 		this.stateCache.set(LayoutStateKeys.ACTIVITYBAR_HIDDEN.name, this.isActivityBarHidden());
 		this.stateCache.set(LayoutStateKeys.STATUSBAR_HIDDEN.name, !this.configurationService.getValue(LegacyWorkbenchLayoutSettings.STATUSBAR_VISIBLE));
-		this.stateCache.set(LayoutStateKeys.SIDEBAR_POSITON.name, positionFromString(this.configurationService.getValue(LegacyWorkbenchLayoutSettings.SIDEBAR_POSITION) ?? 'left'));
+		this.stateCache.set(LayoutStateKeys.SIDEBAR_POSITON.name, positionFromString(this.configurationService.getValue(LegacyWorkbenchLayoutSettings.SIDEBAR_POSITION) ?? 'right'));
 
 		// Set dynamic defaults: part sizing and side bar visibility
 		const workbenchState = this.contextService.getWorkbenchState();
 		const mainContainerDimension = configuration.mainContainerDimension;
 		LayoutStateKeys.SIDEBAR_SIZE.defaultValue = Math.min(300, mainContainerDimension.width / 4);
 		LayoutStateKeys.SIDEBAR_HIDDEN.defaultValue = workbenchState === WorkbenchState.EMPTY;
-		LayoutStateKeys.AUXILIARYBAR_SIZE.defaultValue = Math.min(300, mainContainerDimension.width / 4);
+		LayoutStateKeys.AUXILIARYBAR_SIZE.defaultValue = Math.min(400, mainContainerDimension.width / 3);
 		LayoutStateKeys.AUXILIARYBAR_HIDDEN.defaultValue = (() => {
 			if (isWeb && !this.environmentService.remoteAuthority) {
 				return true; // TODO@bpasero remove this condition once Chat web support lands
 			}
 
 			const configuration = this.configurationService.inspect(WorkbenchLayoutSettings.AUXILIARYBAR_DEFAULT_VISIBILITY);
-
-			// Unless auxiliary bar visibility is explicitly configured, make
-			// sure to not force open it in case we know it was empty before.
-			if (configuration.defaultValue !== 'hidden' && !isConfigured(configuration) && this.stateCache.get(LayoutStateKeys.AUXILIARYBAR_EMPTY.name)) {
-				return true;
-			}
-
-			// New users: Show auxiliary bar even in empty workspaces
-			// but not if the user explicitly hides it
-			if (
-				this.isNew[StorageScope.APPLICATION] &&
-				configuration.value !== 'hidden'
-			) {
-				return false;
-			}
 
 			// Existing users: respect visibility setting
 			switch (configuration.value) {
@@ -2947,7 +3323,7 @@ class LayoutStateModel extends Disposable {
 		// Restrict auxiliary bar size in case of small window dimensions
 		if (this.isNew[StorageScope.WORKSPACE] && configuration.mainContainerDimension.width <= DEFAULT_WORKSPACE_WINDOW_DIMENSIONS.width) {
 			this.setInitializationValue(LayoutStateKeys.SIDEBAR_SIZE, Math.min(300, configuration.mainContainerDimension.width / 4));
-			this.setInitializationValue(LayoutStateKeys.AUXILIARYBAR_SIZE, Math.min(300, configuration.mainContainerDimension.width / 4));
+			this.setInitializationValue(LayoutStateKeys.AUXILIARYBAR_SIZE, Math.min(400, configuration.mainContainerDimension.width / 3));
 		}
 	}
 
@@ -3004,7 +3380,7 @@ class LayoutStateModel extends Disposable {
 					this.stateCache.set(key.name, !this.configurationService.getValue(LegacyWorkbenchLayoutSettings.STATUSBAR_VISIBLE));
 					break;
 				case LayoutStateKeys.SIDEBAR_POSITON:
-					this.stateCache.set(key.name, this.configurationService.getValue(LegacyWorkbenchLayoutSettings.SIDEBAR_POSITION) ?? 'left');
+					this.stateCache.set(key.name, this.configurationService.getValue(LegacyWorkbenchLayoutSettings.SIDEBAR_POSITION) ?? 'right');
 					break;
 			}
 		}

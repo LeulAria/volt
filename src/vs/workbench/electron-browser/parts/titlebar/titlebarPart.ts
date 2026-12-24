@@ -278,7 +278,8 @@ export class NativeTitlebarPart extends BrowserTitlebarPart {
 			// so that they can have the traffic lights rendered at the proper offset.
 			// Ref https://github.com/microsoft/vscode/issues/159862
 
-			const newHeight = (height > 0 || this.bigSurOrNewer) ? Math.round(height * getZoomFactor(getWindow(this.element))) : this.macTitlebarSize;
+			const zoomed = Math.round(height * getZoomFactor(getWindow(this.element)));
+			const newHeight = (height > 0 || this.bigSurOrNewer) ? zoomed : this.macTitlebarSize;
 			if (newHeight !== this.cachedWindowControlHeight) {
 				this.cachedWindowControlHeight = newHeight;
 				this.nativeHostService.updateWindowControls({

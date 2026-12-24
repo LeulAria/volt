@@ -83,7 +83,7 @@ export abstract class CompositePart<T extends Composite> extends Part {
 		protected readonly contextMenuService: IContextMenuService,
 		layoutService: IWorkbenchLayoutService,
 		protected readonly keybindingService: IKeybindingService,
-		private readonly hoverService: IHoverService,
+		protected readonly hoverService: IHoverService,
 		protected readonly instantiationService: IInstantiationService,
 		themeService: IThemeService,
 		protected readonly registry: CompositeRegistry<T>,
@@ -360,6 +360,16 @@ export abstract class CompositePart<T extends Composite> extends Part {
 
 	protected getLastActiveCompositeId(): string {
 		return this.lastActiveCompositeId;
+	}
+
+	/** Volt: points "last active" back at a composite after another was open only for a while. */
+	protected setLastActiveCompositeId(id: string): void {
+		this.lastActiveCompositeId = id;
+		if (id !== this.defaultCompositeId) {
+			this.storageService.store(this.activeCompositeSettingsKey, id, StorageScope.WORKSPACE, StorageTarget.MACHINE);
+		} else {
+			this.storageService.remove(this.activeCompositeSettingsKey, StorageScope.WORKSPACE);
+		}
 	}
 
 	protected hideActiveComposite(): Composite | undefined {

@@ -64,7 +64,7 @@ export async function getResolvedShellEnv(configurationService: IConfigurationSe
 		// subsequent calls since this operation can be
 		// expensive (spawns a process).
 		if (!unixShellEnvPromise) {
-			unixShellEnvPromise = Promises.withAsyncBody<NodeJS.ProcessEnv>(async (resolve, reject) => {
+			const promise = unixShellEnvPromise = Promises.withAsyncBody<NodeJS.ProcessEnv>(async (resolve, reject) => {
 				const cts = new CancellationTokenSource();
 
 				let timeoutValue = 10000; // default to 10 seconds
@@ -93,11 +93,21 @@ export async function getResolvedShellEnv(configurationService: IConfigurationSe
 					cts.dispose();
 				}
 			});
+			// Volt: only a result is kept. A failure (a slow shell during a busy launch) is tried
+			// again next time instead of failing every later caller (agents, terminals) until restart.
+			promise.catch(() => {
+				if (unixShellEnvPromise === promise) {
+					unixShellEnvPromise = undefined;
+				}
+			});
 		}
 
 		return unixShellEnvPromise;
 	}
 }
+
+/** Carries the shell's NODE_OPTIONS past an Electron that removes it (see doResolveUnixShellEnv). */
+const SHELL_NODE_OPTIONS = 'VOLT_SHELL_NODE_OPTIONS';
 
 async function doResolveUnixShellEnv(logService: ILogService, token: CancellationToken): Promise<typeof process.env> {
 	const runAsNode = process.env['ELECTRON_RUN_AS_NODE'];
@@ -141,7 +151,10 @@ async function doResolveUnixShellEnv(logService: ILogService, token: Cancellatio
 			command = `import os, json; print("${mark}", json.dumps(dict(os.environ)), "${mark}")`;
 			shellArgs = ['-i', '-l', '-c'];
 		} else {
-			command = `'${process.execPath}' ${extraArgs} -p '"${mark}" + JSON.stringify(process.env) + "${mark}"'`;
+			// Packaged builds turn Electron's NODE_OPTIONS fuse off, which drops NODE_OPTIONS from the
+			// environment this probe prints: the shell hands its value over under another name.
+			const keepNodeOptions = name === 'tcsh' || name === 'csh' ? '' : `${SHELL_NODE_OPTIONS}="$NODE_OPTIONS" `;
+			command = `${keepNodeOptions}'${process.execPath}' ${extraArgs} -p '"${mark}" + JSON.stringify(process.env) + "${mark}"'`;
 
 			if (name === 'tcsh' || name === 'csh') {
 				shellArgs = ['-ic'];
@@ -207,6 +220,12 @@ async function doResolveUnixShellEnv(logService: ILogService, token: Cancellatio
 				}
 
 				delete env['VSCODE_RESOLVING_ENVIRONMENT'];
+
+				const shellNodeOptions = env[SHELL_NODE_OPTIONS];
+				delete env[SHELL_NODE_OPTIONS];
+				if (shellNodeOptions && env['NODE_OPTIONS'] === undefined) {
+					env['NODE_OPTIONS'] = shellNodeOptions;
+				}
 
 				// https://github.com/microsoft/vscode/issues/22593#issuecomment-336050758
 				delete env['XDG_RUNTIME_DIR'];

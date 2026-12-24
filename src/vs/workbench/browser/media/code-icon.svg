@@ -1,1 +1,20 @@
-<svg id="Layer_1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><style>.st0{fill:#f6f6f6;fill-opacity:0}.st1{fill:#fff}.st2{fill:#167abf}</style><path class="st0" d="M1024 1024H0V0h1024v1024z"/><path class="st1" d="M1024 85.333v853.333H0V85.333h1024z"/><path class="st2" d="M0 85.333h298.667v853.333H0V85.333zm1024 0v853.333H384V85.333h640zm-554.667 160h341.333v-64H469.333v64zm341.334 533.334H469.333v64h341.333l.001-64zm128-149.334H597.333v64h341.333l.001-64zm0-149.333H597.333v64h341.333l.001-64zm0-149.333H597.333v64h341.333l.001-64z"/></svg>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="100%" height="100%" viewBox="192 192 640 640" fill="none" xmlns="http://www.w3.org/2000/svg">
+	<!-- The Volt bolt from brand/volt-icon.svg, without its squircle: the glyph with its two folded faces. -->
+	<defs>
+		<linearGradient id="voltIconShadow" x1="0" y1="0" x2="1" y2="0">
+			<stop offset="0" stop-color="#6E6E73"/>
+			<stop offset="1" stop-color="#606065"/>
+		</linearGradient>
+		<linearGradient id="voltIconLight" x1="0.2" y1="0" x2="0.5" y2="1">
+			<stop offset="0" stop-color="#7E7E83"/>
+			<stop offset="1" stop-color="#727277"/>
+		</linearGradient>
+		<clipPath id="voltIconClip"><path d="M561.9,243.1 L336.4,525.2 A13,13 0 0 0 345.0,546.2 L476.0,561.9 A8,8 0 0 1 482.9,571.6 L439.2,770.0 A13,13 0 0 0 462.1,780.9 L687.6,498.8 A13,13 0 0 0 679.0,477.8 L548.0,462.1 A8,8 0 0 1 541.1,452.4 L584.8,254.0 A13,13 0 0 0 561.9,243.1 Z"/></clipPath>
+	</defs>
+	<path d="M561.9,243.1 L336.4,525.2 A13,13 0 0 0 345.0,546.2 L476.0,561.9 A8,8 0 0 1 482.9,571.6 L439.2,770.0 A13,13 0 0 0 462.1,780.9 L687.6,498.8 A13,13 0 0 0 679.0,477.8 L548.0,462.1 A8,8 0 0 1 541.1,452.4 L584.8,254.0 A13,13 0 0 0 561.9,243.1 Z" fill="#8E8E93"/>
+	<g clip-path="url(#voltIconClip)">
+		<path d="M321.8,543.4 L539.2,461.0 L500.6,563.0 L484.8,563.0 Z" fill="url(#voltIconShadow)"/>
+		<path d="M539.2,461.0 L702.2,480.6 L462.9,662.4 Z" fill="url(#voltIconLight)"/>
+	</g>
+</svg>

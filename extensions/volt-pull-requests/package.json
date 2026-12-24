@@ -1,0 +1,125 @@
+{
+	"name": "pull-requests",
+	"displayName": "Volt: Pull Requests",
+	"description": "Pull request links, watching and stacks, the Pull Requests page and buttons, and the agent tools for them. Disable this extension to turn the feature off.",
+	"version": "0.0.1",
+	"publisher": "volt",
+	"license": "MIT",
+	"engines": {
+		"vscode": "*",
+		"volt": "^1.0.0"
+	},
+	"categories": [
+		"Other"
+	],
+	"keywords": [
+		"volt",
+		"feature"
+	],
+	"capabilities": {
+		"virtualWorkspaces": true,
+		"untrustedWorkspaces": {
+			"supported": true
+		}
+	},
+	"contributes": {
+		"voltModule": {
+			"feature": "pullRequests",
+			"label": "Pull requests",
+			"description": "Pull request links, watching, stacks and the Pull Requests page.",
+			"category": "workspace",
+			"icon": "git-pull-request",
+			"order": 60,
+			"commands": [
+				"volt.pullRequest.openPage",
+				"volt.pullRequest.showList"
+			],
+			"settings": [
+				"volt.pullRequests.",
+				"volt.sourceControl.hosts"
+			]
+		},
+		"voltTools": [
+			{
+				"name": "link_pull_request",
+				"class": "safe"
+			},
+			{
+				"name": "unlink_pull_request",
+				"class": "safe"
+			},
+			{
+				"name": "list_thread_pull_requests",
+				"class": "safe"
+			},
+			{
+				"name": "watch_pull_request",
+				"class": "safe"
+			},
+			{
+				"name": "unwatch_pull_request",
+				"class": "safe"
+			},
+			{
+				"name": "stack_status",
+				"class": "safe"
+			},
+			{
+				"name": "stack_branch",
+				"class": "escapes"
+			},
+			{
+				"name": "restack_stack",
+				"class": "escapes"
+			}
+		],
+		"voltSlotItems": [
+			{
+				"id": "volt.pullRequestsPage",
+				"label": "Pull Requests page"
+			},
+			{
+				"id": "volt.pullRequests",
+				"label": "Pull Requests"
+			}
+		],
+		"voltCapabilities": {
+			"required": [
+				{
+					"id": "tools.register",
+					"class": "low"
+				},
+				{
+					"id": "git.read",
+					"class": "medium"
+				},
+				{
+					"id": "hosting.read",
+					"class": "medium"
+				},
+				{
+					"id": "hosting.write",
+					"class": "high"
+				},
+				{
+					"id": "git.write",
+					"class": "high"
+				},
+				{
+					"id": "git.push",
+					"class": "high"
+				},
+				{
+					"id": "agents.send",
+					"class": "medium",
+					"reason": "Links a pull request to its chat, and wakes the chat when a watched pull request changes."
+				},
+				{
+					"id": "spawn.unsandboxed",
+					"class": "critical",
+					"reason": "stack_branch and restack_stack run git checkout, rebase and push on the host."
+				}
+			]
+		}
+	}
+}

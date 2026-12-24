@@ -6,6 +6,8 @@
 'use strict';
 
 const gulp = require('gulp');
+const cp = require('child_process');
+const os = require('os');
 const fs = require('fs');
 const path = require('path');
 const es = require('event-stream');
@@ -29,9 +31,11 @@ const i18n = require('./lib/i18n');
 const { getProductionDependencies } = require('./lib/dependencies');
 const { config } = require('./lib/electron');
 const createAsar = require('./lib/asar').createAsar;
+/** Loaded by the packaging tasks only: @electron/fuses is a build dependency other gulp tasks (watch, transpile) don't need. */
+const electronFuses = () => require('./lib/fuses');
 const minimist = require('minimist');
 const { compileBuildWithoutManglingTask, compileBuildWithManglingTask } = require('./gulpfile.compile');
-const { compileNonNativeExtensionsBuildTask, compileNativeExtensionsBuildTask, compileAllExtensionsBuildTask, compileExtensionMediaBuildTask, cleanExtensionsBuildTask } = require('./gulpfile.extensions');
+const { bundleMarketplaceExtensionsBuildTask, compileNonNativeExtensionsBuildTask, compileNativeExtensionsBuildTask, compileAllExtensionsBuildTask, compileExtensionMediaBuildTask, cleanExtensionsBuildTask } = require('./gulpfile.extensions');
 const { promisify } = require('util');
 const glob = promisify(require('glob'));
 const rcedit = promisify(require('rcedit'));
@@ -47,7 +51,10 @@ const vscodeEntryPoints = [
 	buildfile.workerOutputLinks,
 	buildfile.workerBackgroundTokenization,
 	buildfile.workbenchDesktop,
-	buildfile.code
+	buildfile.code,
+	// Volt's workbench for browsers, served by the agent server under /code/ (see serverWorkbench.ts).
+	buildfile.keyboardMaps,
+	buildfile.codeWeb
 ].flat();
 
 const vscodeResourceIncludes = [
@@ -59,12 +66,27 @@ const vscodeResourceIncludes = [
 	// Workbench
 	'out-build/vs/code/electron-browser/workbench/workbench.html',
 
+	// Workbench for browsers (the agent server's /code/)
+	'out-build/vs/code/browser/workbench/workbench.html',
+	'out-build/vs/code/browser/workbench/callback.html',
+	'out-build/nls.messages.js',
+
 	// Electron Preload
 	'out-build/vs/base/parts/sandbox/electron-browser/preload.js',
 	'out-build/vs/base/parts/sandbox/electron-browser/preload-aux.js',
 
 	// Node Scripts
 	'out-build/vs/base/node/{terminateProcess.sh,cpuUsage.sh,ps.sh}',
+
+	// Volt: the desktop helpers' sources (macOS and Windows compile theirs on first use) and the Android UI reader
+	'out-build/vs/platform/voltDesktop/node/helper/{VoltDesktop.swift,VoltDesktop.windows.cs,VoltDesktop.windows.ps1,volt_desktop_linux.py}',
+	'out-build/vs/platform/voltDevices/node/android/volt-ui.jar',
+
+	// Scratch board hand-drawn font (loaded at runtime with FontFace)
+	'out-build/vs/workbench/contrib/voltAgent/browser/media/fonts/excalifont/*.woff2',
+
+	// Chat background pictures (loaded at runtime by agentChatBackground.ts)
+	'out-build/vs/workbench/contrib/voltAgent/browser/media/chatBackgrounds/*.webp',
 
 	// Touchbar
 	'out-build/vs/workbench/browser/parts/editor/media/*.png',
@@ -109,7 +131,6 @@ const vscodeResources = [
 	...vscodeResourceIncludes,
 
 	// Excludes
-	'!out-build/vs/code/browser/**',
 	'!out-build/vs/editor/standalone/**',
 	'!out-build/vs/code/**/*-dev.html',
 	'!out-build/vs/workbench/contrib/issue/**/*-dev.html',
@@ -119,7 +140,9 @@ const vscodeResources = [
 const bootstrapEntryPoints = [
 	'out-build/main.js',
 	'out-build/cli.js',
-	'out-build/bootstrap-fork.js'
+	'out-build/bootstrap-fork.js',
+	// Volt's agent server: inlines vs/server/node/voltAgent like server-main inlines server.main.
+	'out-build/volt-agent-server-main.js'
 ];
 
 const bundleVSCodeTask = task.define('bundle-vscode', task.series(
@@ -138,7 +161,19 @@ const bundleVSCodeTask = task.define('bundle-vscode', task.series(
 					...bootstrapEntryPoints
 				],
 				resources: vscodeResources,
-				skipTSBoilerplateRemoval: entryPoint => entryPoint === 'vs/code/electron-browser/workbench/workbench'
+				skipTSBoilerplateRemoval: entryPoint => entryPoint === 'vs/code/electron-browser/workbench/workbench',
+				// Volt: the main entry stays small and opens the launch window before the main process bundle loads
+				// (src/bootstrap-window.ts), so `vs/code/electron-main/main` is an entry point of its own. The desktop
+				// workbench loads its vendored diagram and device viewer libraries on first use (buildfile.workbenchDesktop).
+				keepSeparate: entryPoint => {
+					if (entryPoint === 'main') {
+						return /^\.\/vs\/code\/electron-main\/main\.js$/;
+					}
+					if (entryPoint === 'vs/workbench/workbench.desktop.main') {
+						return /\/vendor\/(beautifulMermaid|voltDeviceViewer)\.js$/;
+					}
+					return undefined;
+				}
 			}
 		}
 	)
@@ -243,13 +278,23 @@ function packageTask(platform, arch, sourceFolderName, destinationFolderName, op
 
 		const extensions = gulp.src(['.build/extensions/**', ...platformSpecificBuiltInExtensionsExclusions], { base: '.build', dot: true });
 
-		const sources = es.merge(src, extensions)
-			.pipe(filter(['**', '!**/*.{js,css}.map'], { dot: true }));
+		// The browser workbench's icon and manifest.
+		const serverResources = gulp.src('resources/server/*.{png,ico,json}', { base: '.' });
+
+		// Volt's native helpers and their manifest (buildVoltHelpersTask), into the app's `out/`.
+		const voltHelpersDir = `.build/volt-helpers/${platform}-${arch}`;
+		const voltHelpers = gulp.src(`${voltHelpersDir}/**`, { base: voltHelpersDir })
+			.pipe(rename(function (file) { file.dirname = path.join('out', file.dirname); }))
+			.pipe(util.setExecutableBit(['**/volt-helpers/volt-speech', '**/volt-helpers/volt-desktop', '**/volt-helpers/volt-sandbox-helper']));
+
+		const sources = es.merge(src, extensions, serverResources, voltHelpers)
+			.pipe(filter(['**', '!**/*.{js,mjs,cjs,css}.map'], { dot: true }));
 
 		let version = packageJson.version;
 		const quality = product.quality;
 
-		if (quality && quality !== 'stable') {
+		// Volt release builds already carry a prerelease tag (0.0.1-beta.1, 0.0.1-nightly.<stamp>).
+		if (quality && quality !== 'stable' && !version.includes('-')) {
 			version += '-' + quality;
 		}
 
@@ -268,9 +313,19 @@ function packageTask(platform, arch, sourceFolderName, destinationFolderName, op
 				this.emit('data', file);
 			}));
 
+		// Volt (H.10): builtin-manifest.json hashes the volt-* built-ins as packaged; the app checks it when it
+		// scans built-in extensions, and product.json carries the manifest's own hash.
+		const builtinManifestDir = path.join(path.dirname(__dirname), '.build', 'volt-builtin-manifest');
+		const builtinManifestText = cp.execFileSync(process.execPath, [path.join(__dirname, 'volt', 'release', 'builtinManifest.mjs'), path.join(path.dirname(__dirname), '.build', 'extensions')], { encoding: 'utf8' });
+		fs.mkdirSync(builtinManifestDir, { recursive: true });
+		fs.writeFileSync(path.join(builtinManifestDir, 'builtin-manifest.json'), builtinManifestText);
+		const voltBuiltinManifestSha256 = crypto.createHash('sha256').update(builtinManifestText, 'utf8').digest('hex');
+		const builtinManifest = gulp.src(path.join(builtinManifestDir, 'builtin-manifest.json'), { base: builtinManifestDir });
+
 		let productJsonContents;
 		const productJsonStream = gulp.src(['product.json'], { base: '.' })
-			.pipe(json({ commit, date: readISODate('out-build'), checksums, version }))
+			// `version` stays the VS Code engine version (extension compatibility); `voltVersion` is Volt's release.
+			.pipe(json({ commit, date: readISODate('out-build'), checksums, version: product.vscodeVersion || version, voltVersion: version, voltBuiltinManifestSha256, electronFuses: electronFuses().voltElectronFuses }))
 			.pipe(es.through(function (file) {
 				productJsonContents = file.contents.toString();
 				this.emit('data', file);
@@ -289,7 +344,8 @@ function packageTask(platform, arch, sourceFolderName, destinationFolderName, op
 		const dependenciesSrc = productionDependencies.map(d => path.relative(root, d)).map(d => [`${d}/**`, `!${d}/**/{test,tests}/**`]).flat().concat('!**/*.mk');
 
 		const deps = gulp.src(dependenciesSrc, { base: '.', dot: true })
-			.pipe(filter(['**', `!**/${config.version}/**`, '!**/bin/darwin-arm64-87/**', '!**/package-lock.json', '!**/yarn.lock', '!**/*.{js,css}.map']))
+			// Source maps (xterm's .mjs.map alone is ~4.7MB) are never read at runtime.
+			.pipe(filter(['**', `!**/${config.version}/**`, '!**/bin/darwin-arm64-87/**', '!**/package-lock.json', '!**/yarn.lock', '!**/*.map']))
 			.pipe(util.cleanNodeModules(path.join(__dirname, '.moduleignore')))
 			.pipe(util.cleanNodeModules(path.join(__dirname, `.moduleignore.${process.platform}`)))
 			.pipe(jsFilter)
@@ -314,6 +370,7 @@ function packageTask(platform, arch, sourceFolderName, destinationFolderName, op
 		let all = es.merge(
 			packageJsonStream,
 			productJsonStream,
+			builtinManifest,
 			license,
 			api,
 			telemetry,
@@ -404,7 +461,8 @@ function packageTask(platform, arch, sourceFolderName, destinationFolderName, op
 			result = es.merge(result, gulp.src('.build/policies/win32/**', { base: '.build/policies/win32' })
 				.pipe(rename(f => f.dirname = `policies/${f.dirname}`)));
 
-			if (quality === 'stable' || quality === 'insider') {
+			// The Windows 11 context menu appx needs Microsoft's signed explorer-command DLLs.
+			if ((quality === 'stable' || quality === 'insider') && product.win32ContextMenu) {
 				result = es.merge(result, gulp.src('.build/win32/appx/**', { base: '.build/win32' }));
 				const rawVersion = version.replace(/-\w+$/, '').split('.');
 				const appxVersion = `${rawVersion[0]}.0.${rawVersion[1]}.${rawVersion[2]}`;
@@ -468,7 +526,49 @@ function patchWin32DependenciesTask(destinationFolderName) {
 	};
 }
 
+/**
+ * Flips Volt's Electron fuses (build/lib/fuses.ts) in the packaged build, before anything signs it.
+ */
+function flipFusesTask(platform, arch, destinationFolderName) {
+	const fn = () => electronFuses().flipVoltFuses(electronFuses().packagedElectronPath(path.join(path.dirname(root), destinationFolderName), platform, product), platform, arch);
+	fn.taskName = `flip-fuses-${platform}-${arch}`;
+	return fn;
+}
+
+/**
+ * Bundles the non-native built-in extensions in several gulp processes at once, each taking a
+ * share of them (VOLT_EXTENSIONS_SHARD). VOLT_EXTENSIONS_SHARDS sets the count (default: half the cores, at most 4).
+ */
+function bundleNonNativeExtensionsInChildProcesses() {
+	const count = Math.max(1, Number(process.env.VOLT_EXTENSIONS_SHARDS) || Math.min(4, Math.floor(os.availableParallelism() / 2)));
+	const runShard = (/** @type {number} */ index) => new Promise((resolve, reject) => {
+		const child = cp.spawn(process.execPath, [...process.execArgv, require.resolve('gulp/bin/gulp.js'), 'bundle-non-native-extensions-build'], {
+			cwd: root,
+			stdio: 'inherit',
+			env: { ...process.env, VOLT_EXTENSIONS_SHARD: `${index}/${count}` }
+		});
+		child.on('error', reject);
+		child.on('exit', code => code === 0 ? resolve(undefined) : reject(new Error(`extension bundle shard ${index}/${count} exited with ${code}`)));
+	});
+	const fn = () => Promise.all(Array.from({ length: count }, (_, index) => runShard(index)));
+	fn.taskName = `bundle-non-native-extensions-build (${count} processes)`;
+	return fn;
+}
+
 const buildRoot = path.dirname(root);
+
+/**
+ * Builds Volt's native helpers for the target and the manifest Volt verifies them against before
+ * every launch (build/volt/helpers/buildHelpers.mjs). Packaged builds never compile them at runtime.
+ */
+function buildVoltHelpersTask(platform, arch, sourceFolderName) {
+	const fn = () => {
+		cp.execFileSync(process.execPath, [path.join(root, 'build', 'volt', 'helpers', 'buildHelpers.mjs'), '--platform', platform, '--arch', arch, '--source', sourceFolderName, '--out', path.join('.build', 'volt-helpers', `${platform}-${arch}`)], { cwd: root, stdio: 'inherit' });
+		return Promise.resolve();
+	};
+	fn.taskName = `build-volt-helpers-${platform}-${arch}`;
+	return fn;
+}
 
 const BUILD_TARGETS = [
 	{ platform: 'win32', arch: 'x64' },
@@ -489,26 +589,35 @@ BUILD_TARGETS.forEach(buildTarget => {
 		const sourceFolderName = `out-vscode${dashed(minified)}`;
 		const destinationFolderName = `VSCode${dashed(platform)}${dashed(arch)}`;
 
-		const tasks = [
-			compileNativeExtensionsBuildTask,
+		const packageTasks = [
 			util.rimraf(path.join(buildRoot, destinationFolderName)),
+			buildVoltHelpersTask(platform, arch, sourceFolderName),
 			packageTask(platform, arch, sourceFolderName, destinationFolderName, opts)
 		];
 
 		if (platform === 'win32') {
-			tasks.push(patchWin32DependenciesTask(destinationFolderName));
+			packageTasks.push(patchWin32DependenciesTask(destinationFolderName));
 		}
 
-		const vscodeTaskCI = task.define(`vscode${dashed(platform)}${dashed(arch)}${dashed(minified)}-ci`, task.series(...tasks));
+		packageTasks.push(flipFusesTask(platform, arch === 'armhf' ? 'arm' : arch, destinationFolderName));
+
+		const vscodeTaskCI = task.define(`vscode${dashed(platform)}${dashed(arch)}${dashed(minified)}-ci`, task.series(compileNativeExtensionsBuildTask, ...packageTasks));
 		gulp.task(vscodeTaskCI);
 
+		// The core (compile, then bundle/minify) and the built-in extensions share no inputs or
+		// outputs, so they build side by side. Webpack runs in separate gulp processes so both use
+		// their own CPUs instead of taking turns on one event loop. VOLT_BUILD_SERIAL=1 builds in one process.
 		const vscodeTask = task.define(`vscode${dashed(platform)}${dashed(arch)}${dashed(minified)}`, task.series(
-			minified ? compileBuildWithManglingTask : compileBuildWithoutManglingTask,
-			cleanExtensionsBuildTask,
-			compileNonNativeExtensionsBuildTask,
-			compileExtensionMediaBuildTask,
-			minified ? minifyVSCodeTask : bundleVSCodeTask,
-			vscodeTaskCI
+			task.parallel(
+				task.series(
+					minified ? compileBuildWithManglingTask : compileBuildWithoutManglingTask,
+					minified ? minifyVSCodeTask : bundleVSCodeTask
+				),
+				process.env.VOLT_BUILD_SERIAL
+					? task.series(cleanExtensionsBuildTask, compileNonNativeExtensionsBuildTask, compileExtensionMediaBuildTask, compileNativeExtensionsBuildTask)
+					: task.series(cleanExtensionsBuildTask, bundleMarketplaceExtensionsBuildTask, bundleNonNativeExtensionsInChildProcesses(), compileExtensionMediaBuildTask, compileNativeExtensionsBuildTask)
+			),
+			...packageTasks
 		));
 		gulp.task(vscodeTask);
 
