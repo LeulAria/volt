@@ -245,7 +245,7 @@ export class WorkbenchAssignmentService extends Disposable implements IAssignmen
 
 	declare readonly _serviceBrand: undefined;
 
-	private readonly tasClient: Promise<TASClient> | undefined;
+	private tasClient: Promise<TASClient> | undefined;
 	private readonly refetchScheduler = this._register(new RunOnceScheduler(() => this.refetchAssignments(), ASSIGNMENT_REFETCH_INTERVAL));
 	private refetchPromise: Promise<void> | undefined;
 

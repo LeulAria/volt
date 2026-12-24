@@ -3,25 +3,17 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { addDisposableListener } from '../../../../base/browser/dom.js';
-import { Disposable } from '../../../../base/common/lifecycle.js';
 import { mainWindow } from '../../../../base/browser/window.js';
 import { isRemoteDiagnosticError, SystemInfo } from '../../../../platform/diagnostics/common/diagnostics.js';
-import { ISettingSearchResult, IssueReporterExtensionData, IssueSource, IssueType } from '../common/issue.js';
-
-interface VersionInfo {
-	vscodeVersion: string;
-	os: string;
-}
+import { ISettingSearchResult, IssueReporterExtensionData, IssueType } from '../common/issue.js';
 
 export interface IssueReporterData {
 	issueType: IssueType;
-	issueSource?: IssueSource;
 	issueDescription?: string;
 	issueTitle?: string;
 	extensionData?: string;
 
-	versionInfo?: VersionInfo;
+	versionInfo?: any;
 	systemInfo?: SystemInfo;
 	systemInfoWeb?: string;
 	processInfo?: string;
@@ -47,15 +39,13 @@ export interface IssueReporterData {
 	filterResultCount?: number;
 	experimentInfo?: string;
 	restrictedMode?: boolean;
-	isInstallationPure?: boolean;
-	isSessionsWindow?: boolean;
+	isUnsupported?: boolean;
 }
 
-export class IssueReporterModel extends Disposable {
+export class IssueReporterModel {
 	private readonly _data: IssueReporterData;
 
 	constructor(initialData?: Partial<IssueReporterData>) {
-		super();
 		const defaultData = {
 			issueType: IssueType.Bug,
 			includeSystemInfo: true,
@@ -69,14 +59,14 @@ export class IssueReporterModel extends Disposable {
 
 		this._data = initialData ? Object.assign(defaultData, initialData) : defaultData;
 
-		this._register(addDisposableListener(mainWindow, 'message', event => {
+		mainWindow.addEventListener('message', async (event) => {
 			if (event.data && event.data.sendChannel === 'vscode:triggerIssueData') {
 				mainWindow.postMessage({
 					data: { issueBody: this._data.issueDescription, issueTitle: this._data.issueTitle },
 					replyChannel: 'vscode:triggerIssueDataResponse'
 				}, '*');
 			}
-		}));
+		});
 	}
 
 	getData(): IssueReporterData {
@@ -92,12 +82,12 @@ export class IssueReporterModel extends Disposable {
 		if (this._data.restrictedMode) {
 			modes.push('Restricted');
 		}
-		if (this._data.isInstallationPure === false) {
+		if (this._data.isUnsupported) {
 			modes.push('Unsupported');
 		}
 		return `
 Type: <b>${this.getIssueTypeTitle()}</b>
-${this._data.isSessionsWindow ? '\nWindow: Agents\n' : ''}
+
 ${this._data.issueDescription}
 ${this.getExtensionVersion()}
 VS Code version: ${this._data.versionInfo && this._data.versionInfo.vscodeVersion}
@@ -150,12 +140,20 @@ ${this.getInfos()}
 			return info;
 		}
 
-		if (this._data.includeExtensionData && this._data.extensionData) {
-			info += this.getExtensionData();
-		}
+		const isBugOrPerformanceIssue = this._data.issueType === IssueType.Bug || this._data.issueType === IssueType.PerformanceIssue;
 
-		if (this._data.includeSystemInfo && this._data.systemInfo) {
-			info += this.generateSystemInfoMd();
+		if (isBugOrPerformanceIssue) {
+			if (this._data.includeExtensionData && this._data.extensionData) {
+				info += this.getExtensionData();
+			}
+
+			if (this._data.includeSystemInfo && this._data.systemInfo) {
+				info += this.generateSystemInfoMd();
+			}
+
+			if (this._data.includeSystemInfo && this._data.systemInfoWeb) {
+				info += 'System Info: ' + this._data.systemInfoWeb;
+			}
 		}
 
 		if (this._data.issueType === IssueType.PerformanceIssue) {
@@ -168,12 +166,14 @@ ${this.getInfos()}
 			}
 		}
 
-		if (!this._data.fileOnExtension && this._data.includeExtensions) {
-			info += this.generateExtensionsMd();
-		}
+		if (isBugOrPerformanceIssue) {
+			if (!this._data.fileOnExtension && this._data.includeExtensions) {
+				info += this.generateExtensionsMd();
+			}
 
-		if (this._data.includeExperiments && this._data.experimentInfo) {
-			info += this.generateExperimentsInfoMd();
+			if (this._data.includeExperiments && this._data.experimentInfo) {
+				info += this.generateExperimentsInfoMd();
+			}
 		}
 
 		return info;
@@ -200,10 +200,6 @@ ${this.getInfos()}
 |Process Argv|${this._data.systemInfo.processArgs.replace(/\\/g, '\\\\')}|
 |Screen Reader|${this._data.systemInfo.screenReader}|
 |VM|${this._data.systemInfo.vmHint}|`;
-
-			if (this._data.systemInfoWeb) {
-				md += `\n|User Agent|${this._data.systemInfoWeb}|`;
-			}
 
 			if (this._data.systemInfo.linuxEnv) {
 				md += `\n|DESKTOP_SESSION|${this._data.systemInfo.linuxEnv.desktopSession}|
@@ -275,29 +271,24 @@ ${this._data.experimentInfo}
 			return 'Extensions disabled';
 		}
 
-		if (!this._data.enabledNonThemeExtesions || this._data.enabledNonThemeExtesions.length === 0) {
-			if (!this._data.numberOfThemeExtesions) {
-				return 'Extensions: none';
-			}
+		const themeExclusionStr = this._data.numberOfThemeExtesions ? `\n(${this._data.numberOfThemeExtesions} theme extensions excluded)` : '';
+
+		if (!this._data.enabledNonThemeExtesions) {
+			return 'Extensions: none' + themeExclusionStr;
 		}
 
-		let md = '';
-		const tableHeader = `Name|Identifier|Author|Version
----|---|---|---`;
+		const tableHeader = `Extension|Author (truncated)|Version
+---|---|---`;
+		const table = this._data.enabledNonThemeExtesions.map(e => {
+			return `${e.name}|${e.publisher?.substr(0, 3) ?? 'N/A'}|${e.version}`;
+		}).join('\n');
 
-		if (this._data.enabledNonThemeExtesions && this._data.enabledNonThemeExtesions.length > 0) {
-			const table = this._data.enabledNonThemeExtesions.map(e => {
-				return `${e.displayName || e.name}|${e.id}|${e.publisher ?? 'N/A'}|${e.version}`;
-			}).join('\n');
-
-			md += `<details><summary>Extensions (${this._data.enabledNonThemeExtesions.length})</summary>
+		return `<details><summary>Extensions (${this._data.enabledNonThemeExtesions.length})</summary>
 
 ${tableHeader}
 ${table}
+${themeExclusionStr}
 
 </details>`;
-		}
-
-		return md;
 	}
 }

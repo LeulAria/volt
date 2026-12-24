@@ -151,7 +151,7 @@ configurationRegistry.registerConfiguration({
 		},
 		'update.titleBar': {
 			type: 'boolean',
-			default: true,
+			default: false, // Volt draws its own update button
 			scope: ConfigurationScope.APPLICATION,
 			description: localize('updateTitleBar', "Show the update indicator in the title bar."),
 			included: !isWeb

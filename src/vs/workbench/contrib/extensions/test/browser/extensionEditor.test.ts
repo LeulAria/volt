@@ -33,6 +33,7 @@ import { workbenchInstantiationService } from '../../../../test/browser/workbenc
 import { IOverlayWebview, IWebviewService } from '../../../webview/browser/webview.js';
 import { ExtensionEditor } from '../../browser/extensionEditor.js';
 import { ExtensionEditorTab, ExtensionState, IExtension, IExtensionsWorkbenchService } from '../../common/extensions.js';
+import { IVoltExtensionSandboxService } from '../../../../services/extensions/common/voltExtensionSandbox.js';
 import { ExtensionsInput } from '../../common/extensionsInput.js';
 
 suite('ExtensionEditor', () => {
@@ -60,6 +61,7 @@ suite('ExtensionEditor', () => {
 			override isAutoUpdateEnabledFor() { return false; }
 			override getAutoUpdateValue() { return 'off' as const; }
 		});
+		instantiationService.stub(IVoltExtensionSandboxService, { onDidChange: Event.None, isOptedIn: () => false, state: () => ({ kind: 'shared' }) });
 		instantiationService.stub(IExtensionRecommendationsService, new class extends mock<IExtensionRecommendationsService>() {
 			override readonly onDidChangeRecommendations = Event.None;
 			override getAllRecommendationsWithReason() { return {}; }

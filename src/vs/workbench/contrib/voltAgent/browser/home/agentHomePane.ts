@@ -87,7 +87,7 @@ import { activateAgentProject, findAgentPanelGroup, startAgentChat } from '../wo
 import { AgentChatStart, attachSessionToProject } from '../workspace/agentShell.js';
 import { agentSideChatParents, onDidChangeAgentToolEditors, toggleAgentFilesSidebar } from '../workspace/agentSurfaceHost.js';
 import { AgentFilesSidebar, AgentFilesSidebarView, filesSidebarViewInfo, registerRelatedChatsPane } from '../workspace/agentFilesSidebar.js';
-import { MarkdownRenderer } from '../../../../../editor/browser/widget/markdownRenderer/browser/markdownRenderer.js';
+import { MarkdownRenderer } from '../blocks/voltMarkdownRenderer.js';
 import { ILanguageService } from '../../../../../editor/common/languages/language.js';
 import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
 import { renderMarkdownInto } from '../blocks/agentBlockRenderers.js';

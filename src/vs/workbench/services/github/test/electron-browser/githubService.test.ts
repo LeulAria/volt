@@ -6,12 +6,10 @@
 import { CancellationToken, CancellationTokenSource } from '../../../../../base/common/cancellation.js';
 import assert from 'assert';
 import { DeferredPromise } from '../../../../../base/common/async.js';
-import { IDefaultAccount } from '../../../../../base/common/defaultAccount.js';
-import { Emitter, Event } from '../../../../../base/common/event.js';
+import { Event } from '../../../../../base/common/event.js';
 import { mock } from '../../../../../base/test/common/mock.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { TestConfigurationService } from '../../../../../platform/configuration/test/common/testConfigurationService.js';
-import { IDefaultAccountService } from '../../../../../platform/defaultAccount/common/defaultAccount.js';
 import { IGitHubAccountClient } from '../../../../../platform/github/common/account/account.js';
 import { IGitHubAnonymousClient } from '../../../../../platform/github/common/anonymous/anonymous.js';
 import { GitHubAuthorizationContext } from '../../../../../platform/github/common/githubTypes.js';
@@ -19,7 +17,7 @@ import { ISharedProcessGitHubService } from '../../../../../platform/github/comm
 import { NullLogService } from '../../../../../platform/log/common/log.js';
 import { IProductService } from '../../../../../platform/product/common/productService.js';
 import { NullTelemetryService } from '../../../../../platform/telemetry/common/telemetryUtils.js';
-import { IAuthenticationExtensionsService, IAuthenticationService } from '../../../authentication/common/authentication.js';
+import { IAuthenticationService } from '../../../authentication/common/authentication.js';
 import { NativeWorkbenchGitHubService } from '../../electron-browser/githubService.js';
 
 suite('Native workbench GitHub API clients', () => {
@@ -27,16 +25,6 @@ suite('Native workbench GitHub API clients', () => {
 	const cancellationToken = () => CancellationToken.None;
 
 	function setup() {
-		const accountChanged = store.add(new Emitter<IDefaultAccount | null>());
-		const account: IDefaultAccount = {
-			accountName: 'account', sessionId: 'default', enterprise: false,
-			authenticationProvider: { id: 'github', name: 'GitHub', enterprise: false },
-		};
-		const accounts = new class extends mock<IDefaultAccountService>() {
-			override currentDefaultAccount: IDefaultAccount | null = account;
-			override readonly onDidChangeDefaultAccount = accountChanged.event;
-			override getDefaultAccountAuthenticationProvider() { return account.authenticationProvider; }
-		}();
 		const requests: GitHubAuthorizationContext[] = [];
 		const anonymousSignals: CancellationToken[] = [];
 		let authenticationLookups = 0;
@@ -65,10 +53,9 @@ suite('Native workbench GitHub API clients', () => {
 					];
 				}
 			}(),
-			accounts, new NullLogService(), NullTelemetryService,
+			new NullLogService(), NullTelemetryService,
 			new class extends mock<IProductService>() { override readonly applicationName = 'test'; override readonly version = '1'; }(),
 			configuration,
-			new class extends mock<IAuthenticationExtensionsService>() { override readonly onDidChangeAccountPreference = Event.None; }(),
 			new class extends mock<ISharedProcessGitHubService>() {
 				override async acquireAnonymousClient(cancellationToken: CancellationToken) {
 					CancellationToken.throwIfCanceled(cancellationToken);
@@ -83,14 +70,13 @@ suite('Native workbench GitHub API clients', () => {
 			}(),
 		));
 		return {
-			service, client, requests, accountChanged, accounts, pending, started, anonymousClient, anonymousSignals,
+			service, client, requests, pending, started, anonymousClient, anonymousSignals,
 			delay: () => { delayed = true; }, disposed: () => disposed, authenticationLookups: () => authenticationLookups,
 		};
 	}
 
 	test('forwards anonymous acquisition to IPC without resolving an account', async () => {
-		const { service, accounts, anonymousClient, anonymousSignals, requests, authenticationLookups, disposed } = setup();
-		accounts.currentDefaultAccount = null;
+		const { service, anonymousClient, anonymousSignals, requests, authenticationLookups, disposed } = setup();
 		const acquisitionSignal = cancellationToken();
 		const client = await service.acquireAnonymousApiClient(acquisitionSignal);
 		client.dispose();
@@ -100,18 +86,8 @@ suite('Native workbench GitHub API clients', () => {
 		}, { remoteClient: true, cancellationToken: true, acquisitions: 1, requests: [], authenticationLookups: 0, disposed: 1 });
 	});
 
-	test('selects the repository grant in the renderer and acquires the actual client through IPC', async () => {
-		const { service, requests, client } = setup();
-		const result = await service.acquireDefaultAccountApiClient(cancellationToken());
-		assert.deepStrictEqual({ sameClient: result === client, requests }, {
-			sameClient: true, requests: [{ providerId: 'github', sessionId: 'repo', accountId: 'account', scopes: ['repo'] }],
-		});
-		result.dispose();
-	});
-
 	test('forwards an explicitly selected session through IPC without choosing the default account', async () => {
-		const { service, requests, client, accounts } = setup();
-		accounts.currentDefaultAccount = null;
+		const { service, requests, client } = setup();
 		const result = await service.acquireAccountApiClient('github', {
 			id: 'other', account: { id: 'other', label: 'Other' }, scopes: ['repo'], accessToken: 'never-forwarded',
 		}, cancellationToken());
@@ -135,27 +111,4 @@ suite('Native workbench GitHub API clients', () => {
 		assert.strictEqual(disposed(), 1);
 	});
 
-	test('disposes a late shared-process lease after cancellation', async () => {
-		const { service, client, delay, pending, started, disposed } = setup();
-		delay();
-		const controller = store.add(new CancellationTokenSource());
-		const rejected = assert.rejects(service.acquireDefaultAccountApiClient(controller.token));
-		await started.p;
-		controller.cancel();
-		await pending.complete(client);
-		await rejected;
-		assert.strictEqual(disposed(), 1);
-	});
-
-	test('disposes a shared-process lease that arrives after the selected default account changes', async () => {
-		const { service, client, delay, pending, started, accounts, accountChanged, disposed } = setup();
-		delay();
-		const rejected = assert.rejects(service.acquireDefaultAccountApiClient(cancellationToken()), { kind: 'authentication' });
-		await started.p;
-		accounts.currentDefaultAccount = null;
-		accountChanged.fire(null);
-		await pending.complete(client);
-		await rejected;
-		assert.strictEqual(disposed(), 1);
-	});
 });

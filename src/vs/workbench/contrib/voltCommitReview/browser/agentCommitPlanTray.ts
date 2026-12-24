@@ -73,9 +73,9 @@ interface IFileNode {
 
 type CommitPlanNode = ICommitNode | IFolderNode | IFileNode;
 
-function included(commit: IAgentPlannedCommit, paths: readonly string[]): boolean | 'partial' {
+function included(commit: IAgentPlannedCommit, paths: readonly string[]): boolean | 'mixed' {
 	const left = paths.filter(path => !commit.excluded.has(path)).length;
-	return left === paths.length ? true : left === 0 ? false : 'partial';
+	return left === paths.length ? true : left === 0 ? false : 'mixed';
 }
 
 function stats(plan: IAgentCommitPlan, paths: readonly string[]): { additions: number; deletions: number } {
@@ -305,7 +305,7 @@ class CommitRenderer implements ITreeRenderer<CommitPlanNode, void, ICommitTempl
 		const { subject, body } = splitCommitMessage(commit.message);
 		const state = included(commit, commit.paths);
 		template.checkbox.checked = state;
-		template.checkbox.domNode.classList.toggle('partial', state === 'partial');
+		template.checkbox.domNode.classList.toggle('mixed', state === 'mixed');
 		template.checkbox.setTitle(commit.leftover ? localize('voltCommitPlan.includeLeftover', "Commit these files too") : localize('voltCommitPlan.include', "Include this commit"));
 		template.row.classList.toggle('leftover', commit.leftover);
 		template.row.classList.toggle('excluded', included(commit, commit.paths) === false);
@@ -387,7 +387,7 @@ class FileRenderer implements ITreeRenderer<CommitPlanNode, void, IFileTemplate>
 		const paths = element.kind === 'folder' ? element.files : [element.path];
 		const state = included(element.commit, paths);
 		template.checkbox.checked = state;
-		template.checkbox.domNode.classList.toggle('partial', state === 'partial');
+		template.checkbox.domNode.classList.toggle('mixed', state === 'mixed');
 		template.checkbox.setTitle(element.kind === 'folder' ? localize('voltCommitPlan.includeFolder', "Include this folder") : localize('voltCommitPlan.includeFile', "Include this file"));
 		template.row.classList.toggle('excluded', state === false);
 		if (element.kind === 'folder') {

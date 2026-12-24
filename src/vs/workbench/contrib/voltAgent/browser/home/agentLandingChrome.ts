@@ -286,7 +286,7 @@ export class AgentLandingChrome extends Disposable {
 				}
 			}
 		}
-		return this.sessionContext.activeProject ? undefined : this.scmViewService.activeRepository.get();
+		return this.sessionContext.activeProject ? undefined : this.scmViewService.activeRepository.get()?.repository;
 	}
 
 	private bindRepository(): void {

@@ -163,7 +163,7 @@ export class WorkbenchExtensionGalleryManifestService extends ExtensionGalleryMa
 			this.update(await this.getExtensionGalleryManifestFromServiceUrl(configuredServiceUrl, undefined, CancellationToken.None), undefined, undefined, configuredServiceUrl);
 		} catch (error) {
 			this.logService.error('[Marketplace] Error retrieving configured gallery manifest', error);
-			this.update(null, error instanceof MarketplaceAuthRequiredError ? ExtensionGalleryManifestStatus.RequiresSignIn : undefined);
+			this.update(null);
 		}
 	}
 

@@ -38,6 +38,9 @@ suite('Files - FilesFilter', () => {
 		const identity = new Lazy(() => ds.add(new UriIdentityService(fileService)));
 		instantiationService.stub(IUriIdentityService, { get extUri() { return identity.value.extUri; } });
 		instantiationService.stub(IExplorerService, {
+			onDidChangeRoots: Event.None,
+			// Volt filters by the explorer's own roots, which a chat can scope to one folder.
+			get roots() { return [root]; },
 			getEditableData: () => undefined,
 			findClosest: () => null,
 			findClosestRoot: () => null,

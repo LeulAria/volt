@@ -14,6 +14,7 @@ import { IInstantiationService } from '../../../instantiation/common/instantiati
 import { NullLogService } from '../../../log/common/log.js';
 import { ICodeWindow } from '../../../window/electron-main/window.js';
 import { IWindowsMainService } from '../../../windows/electron-main/windows.js';
+import { WebviewEgressRegistry } from '../../common/voltWebviewEgress.js';
 import { isFocusInFrameNestedInWebview } from '../../electron-main/webviewFrames.js';
 import { WebviewMainService } from '../../electron-main/webviewMainService.js';
 
@@ -34,6 +35,7 @@ suite('WebviewMainService', () => {
 		const trace = sinon.spy(logService, 'trace');
 		const warn = sinon.spy(logService, 'warn');
 		const service = store.add(new WebviewMainService(
+			new WebviewEgressRegistry(),
 			upcastPartial<IInstantiationService>({ createInstance: sinon.stub().returns(Disposable.None) }),
 			upcastPartial<IWindowsMainService>({
 				getWindowById: () => window ? upcastPartial<ICodeWindow>({ win: window }) : undefined,

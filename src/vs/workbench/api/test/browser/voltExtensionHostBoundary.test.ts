@@ -50,6 +50,8 @@ import { MainThreadStorage } from '../../browser/mainThreadStorage.js';
 import { MainThreadWebviewPanels } from '../../browser/mainThreadWebviewPanels.js';
 import { MainThreadWebviews } from '../../browser/mainThreadWebviews.js';
 import { ExtHostContext, ExtHostSecretStateShape } from '../../common/extHost.protocol.js';
+import { extUri } from '../../../../base/common/resources.js';
+import { IUriIdentityService } from '../../../../platform/uriIdentity/common/uriIdentity.js';
 import { SingleProxyRPCProtocol, TestRPCProtocol } from '../common/testRPCProtocol.js';
 
 /** The checkpoint commands Volt's turn rows run (agentCheckpointService.ts). */
@@ -287,6 +289,7 @@ suite('Volt: extension host boundary (P0-3)', () => {
 					throw new Error('stop after the origin was chosen');
 				}
 			},
+			new class extends mock<IUriIdentityService>() { override readonly extUri = extUri; },
 		));
 		const create = (id: unknown) => () => panels.$createWebviewPanel({ id: id as ExtensionIdentifier, location: { scheme: 'file', path: '/ext' } }, 'h', 'view', { title: 't', panelOptions: {}, webviewOptions: {}, serializeBuffersForPostMessage: false }, {});
 		assert.throws(create(new ExtensionIdentifier('vscode.git')), (err: unknown) => err instanceof ExtensionNotInHostError);

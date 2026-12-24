@@ -689,7 +689,7 @@ class HunkWidget extends Disposable implements IOverlayWidget {
 		if (avoid && left < avoid.left + avoid.width && left + width > avoid.left && y < avoid.top + avoid.height + 4 && y + height > avoid.top - 4) {
 			y = Math.max(0, avoid.top - height - 6);
 		}
-		this.position = { preference: { top: y, left }, stackOridinal: 1 };
+		this.position = { preference: { top: y, left }, stackOrdinal: 1 };
 		this.editor.layoutOverlayWidget(this);
 	}
 
@@ -808,7 +808,7 @@ class FileBarWidget extends Disposable implements IOverlayWidget {
 		const centred = contentLeft + (contentWidth - verticalScrollbarWidth - width) / 2;
 		const left = Math.max(8, Math.min(centred, editorWidth - verticalScrollbarWidth - width - 8));
 		const top = Math.max(0, height - horizontalScrollbarHeight - barHeight - 16);
-		this.position = { preference: { top, left }, stackOridinal: 2 };
+		this.position = { preference: { top, left }, stackOrdinal: 2 };
 		this.editor.layoutOverlayWidget(this);
 	}
 

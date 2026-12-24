@@ -325,7 +325,7 @@ export function showCookieImportDialog(accessor: ServicesAccessor, options: ICoo
 				const host = append(stage, $('.volt-cookie-import-list'));
 				const update = () => {
 					const shownChecked = shown.filter(entry => checked.has(entry.site)).length;
-					all.checked = !shown.length || !shownChecked ? false : shownChecked === shown.length ? true : 'partial';
+					all.checked = !shown.length || !shownChecked ? false : shownChecked === shown.length ? true : 'mixed';
 					importButton.enabled = checked.size > 0;
 					const cookies = sites.filter(entry => checked.has(entry.site)).reduce((sum, entry) => sum + entry.cookies, 0);
 					status.textContent = checked.size

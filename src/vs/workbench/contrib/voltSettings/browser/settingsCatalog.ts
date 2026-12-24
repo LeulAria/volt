@@ -61,10 +61,10 @@ export function buildSettingsCatalog(groups: readonly ISettingsGroup[], logServi
 	const core = all.filter(group => !group.extensionInfo);
 	const categories: ISettingsCatalogCategory[] = [];
 
-	const commonly = resolveSettingsTree(getCommonlyUsedData(), core, logService).tree;
+	const commonly = getCommonlyUsedData(core);
 	categories.push(category(`cat:${commonly.id}`, commonly.label, 'settings', tocNodes(commonly, [])));
 
-	const { tree, leftoverSettings } = resolveSettingsTree(tocData, core, logService);
+	const { tree, leftoverSettings } = resolveSettingsTree(tocData, core, undefined, logService);
 	// Volt lists only its own pages; the `volt.*` keys those pages set are not listed again.
 	const other = [...leftoverSettings].filter(setting => !setting.key.startsWith('volt.'));
 	categories.push(category('cat:volt', localize('voltSettings.catalog.volt', "Volt"), 'settings', []));

@@ -3960,7 +3960,7 @@ class EditorQuickSuggestions extends BaseEditorOption<EditorOption.quickSuggesti
 
 	constructor() {
 		const defaults: InternalQuickSuggestionsOptions = {
-			other: 'offWhenInlineCompletions',
+			other: 'on', // Volt: the list shows beside inline completions
 			comments: 'off',
 			strings: 'off'
 		};

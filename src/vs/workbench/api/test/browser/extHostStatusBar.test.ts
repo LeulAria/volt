@@ -15,7 +15,7 @@ import { NullLogService } from '../../../../platform/log/common/log.js';
 import { nullExtensionDescription } from '../../../services/extensions/common/extensions.js';
 import { ExtHostContext, ExtHostStatusBarShape, ICommandDto, MainThreadCommandsShape, MainThreadStatusBarShape } from '../../common/extHost.protocol.js';
 import { MainThreadStatusBar } from '../../browser/mainThreadStatusBar.js';
-import { IExtensionStatusBarItemService, StatusBarUpdateKind } from '../../browser/statusBarExtensionPoint.js';
+import { IExtensionStatusBarItemService, StatusBarUpdateKind } from '../../../services/statusbar/browser/extensionStatusBarItems.js';
 import { ExtHostCommands } from '../../common/extHostCommands.js';
 import { ExtHostStatusBarEntry } from '../../common/extHostStatusBar.js';
 import { IExtHostTelemetry } from '../../common/extHostTelemetry.js';

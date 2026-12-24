@@ -3,7 +3,6 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { Toggle } from '../../../../../base/browser/ui/toggle/toggle.js';
 import { RunOnceScheduler } from '../../../../../base/common/async.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { fromNow } from '../../../../../base/common/date.js';
@@ -18,9 +17,8 @@ import { Action2, registerAction2 } from '../../../../../platform/actions/common
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IFileService } from '../../../../../platform/files/common/files.js';
 import { IInstantiationService, ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
-import { IQuickInputButton, IQuickInputService, IQuickPick, IQuickPickItem, IQuickPickSeparator } from '../../../../../platform/quickinput/common/quickInput.js';
+import { IQuickInputButton, IQuickInputButtonWithToggle, IQuickInputService, IQuickPick, IQuickPickItem, IQuickPickSeparator, QuickInputButtonLocation } from '../../../../../platform/quickinput/common/quickInput.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
-import { defaultToggleStyles } from '../../../../../platform/theme/browser/defaultStyles.js';
 import { IAgentHistoryService, IAgentSessionMeta } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { IVoltSessionContextService, uriFromStoredRoot } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { IChatContentHit, IChatTitleCandidate, IChatTitleHit, searchChatTitles } from '../../common/agentChatSearch.js';
@@ -69,7 +67,7 @@ function chatLabel(meta: IAgentSessionMeta): string {
 class AgentChatSearchPicker extends Disposable {
 
 	private readonly picker: IQuickPick<IChatPick, { useSeparators: true }>;
-	private readonly groupToggle: Toggle;
+	private readonly groupToggle: IQuickInputButtonWithToggle;
 	private readonly contentSearch = this._register(new RunOnceScheduler(() => this.runContentSearch(), CONTENT_DELAY_MS));
 	private readonly historyChanged = this._register(new RunOnceScheduler(() => this.onHistoryChanged(), 200));
 	private sessions = new Map<string, IAgentSessionMeta>();
@@ -106,15 +104,18 @@ class AgentChatSearchPicker extends Disposable {
 		picker.matchOnDetail = false;
 		picker.sortByLabel = false;
 
-		this.groupToggle = this._register(new Toggle({
-			title: localize('voltAgent.chatSearch.groupByProject', "Group by Project"),
-			icon: Codicon.listTree,
-			isChecked: storageService.getBoolean(GROUP_BY_PROJECT_KEY, StorageScope.PROFILE, false),
-			...defaultToggleStyles,
-		}));
-		picker.toggles = [this.groupToggle];
-		this._register(this.groupToggle.onChange(() => {
-			this.storageService.store(GROUP_BY_PROJECT_KEY, this.groupToggle.checked, StorageScope.PROFILE, StorageTarget.USER);
+		this.groupToggle = {
+			tooltip: localize('voltAgent.chatSearch.groupByProject', "Group by Project"),
+			iconClass: ThemeIcon.asClassName(Codicon.listTree),
+			location: QuickInputButtonLocation.Input,
+			toggle: { checked: storageService.getBoolean(GROUP_BY_PROJECT_KEY, StorageScope.PROFILE, false) },
+		};
+		picker.buttons = [this.groupToggle];
+		this._register(picker.onDidTriggerButton(button => {
+			if (button !== this.groupToggle) {
+				return;
+			}
+			this.storageService.store(GROUP_BY_PROJECT_KEY, this.groupToggle.toggle.checked, StorageScope.PROFILE, StorageTarget.USER);
 			this.render(true);
 		}));
 
@@ -218,7 +219,7 @@ class AgentChatSearchPicker extends Disposable {
 		const searching = !!query && (progress.building || this.contentSearch.isScheduled() || this.searchService.loadingTexts);
 		const items: (IChatPick | IQuickPickSeparator)[] = [];
 
-		if (this.groupToggle.checked) {
+		if (this.groupToggle.toggle.checked) {
 			const groups = new Map<string, { name: string; rows: IChatRow[] }>();
 			for (const row of rows) {
 				const key = sessionFolders(row.meta)[0] ?? row.meta.workspaceId;

@@ -12,7 +12,7 @@ import { DisposableStore } from '../../../../../base/common/lifecycle.js';
 import { presentContextViewAsSheet } from '../../../../../base/browser/ui/voltMobile/voltContextSheet.js';
 import { ICodeEditor } from '../../../../../editor/browser/editorBrowser.js';
 import { EditorOption } from '../../../../../editor/common/config/editorOptions.js';
-import { MarkdownRenderer } from '../../../../../editor/browser/widget/markdownRenderer/browser/markdownRenderer.js';
+import { MarkdownRenderer } from '../blocks/voltMarkdownRenderer.js';
 import { MarkdownString } from '../../../../../base/common/htmlContent.js';
 import { Position } from '../../../../../editor/common/core/position.js';
 import { ZoneWidget } from '../../../../../editor/contrib/zoneWidget/browser/zoneWidget.js';

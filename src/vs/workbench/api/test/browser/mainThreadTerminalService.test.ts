@@ -127,6 +127,7 @@ suite('MainThreadTerminalService', () => {
 		});
 		const extHostContext = new class extends mock<IExtHostContext>() {
 			override readonly remoteAuthority = remoteAuthority;
+			override hostsExtension() { return true; }
 			override readonly remoteOS = remoteOS;
 			override getProxy<T>(identifier: ProxyIdentifier<T>) {
 				return rpc.getProxy(identifier);

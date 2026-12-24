@@ -39,12 +39,10 @@ suite('WorkspaceWatcher', () => {
 			onDidChangeWorkbenchState: onDidChangeWorkbenchState.event,
 			getWorkspace: () => workspace
 		});
-		instantiationService.stub(IFileService, {
-			onDidWatchError: Event.None,
-			watch: (resource: URI) => {
-				watched.push(resource.path);
-				return toDisposable(() => watched.splice(watched.indexOf(resource.path), 1));
-			}
+		instantiationService.stub(IFileService, { onDidWatchError: Event.None });
+		instantiationService.stub(IFileService, instantiationService.get(IFileService), 'watch', (resource: URI) => {
+			watched.push(resource.path);
+			return toDisposable(() => watched.splice(watched.indexOf(resource.path), 1));
 		});
 		instantiationService.stub(IConfigurationService, new TestConfigurationService());
 		instantiationService.stub(IUriIdentityService, { extUri });

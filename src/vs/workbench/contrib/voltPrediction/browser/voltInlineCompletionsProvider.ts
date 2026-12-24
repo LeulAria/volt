@@ -16,7 +16,7 @@ import { Range } from '../../../../editor/common/core/range.js';
 import {
 	InlineCompletion,
 	InlineCompletionContext,
-	InlineCompletionDisplayLocationKind,
+	InlineCompletionHintStyle,
 	InlineCompletionEndOfLifeReasonKind,
 	InlineCompletionEndOfLifeReason,
 	InlineCompletions,
@@ -495,10 +495,10 @@ export class VoltInlineCompletionsProvider extends Disposable implements InlineC
 			range: collapsed,
 			isInlineEdit: true,
 			command: { id: 'vscode.open', title: 'Jump to next edit', arguments: [target] },
-			displayLocation: {
+			hint: {
 				range: collapsed,
-				kind: InlineCompletionDisplayLocationKind.Label,
-				label: `Jump to ${basename(target)}`,
+				style: InlineCompletionHintStyle.Label,
+				content: `Jump to ${basename(target)}`,
 			},
 		};
 	}

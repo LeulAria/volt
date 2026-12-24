@@ -21,11 +21,6 @@ import { extUri, extUriIgnorePathCase, IExtUri } from '../../../../../base/commo
 import { ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IFolderLocation, IResolvedFolderLocation, IWorkspaceFolderLocationProvider, IWorkspaceFolderLocationService } from '../../../../../platform/workspace/common/folderLocations.js';
 import { IWorkspaceContextService, Workspace, WorkspaceFolder } from '../../../../../platform/workspace/common/workspace.js';
-import { resolveOnboardingTarget } from '../../../onboarding/browser/spotlight/onboardingTarget.js';
-import { ISpotlightPayload } from '../../../onboarding/browser/spotlight/spotlightTypes.js';
-import { onboardingScenarioRegistry } from '../../../onboarding/common/onboardingRegistry.js';
-import { IOnboardingScenarioService } from '../../../onboarding/common/onboardingScenarioService.js';
-import { IWorkbenchLayoutService, Parts } from '../../../../services/layout/browser/layoutService.js';
 import { IStatusbarEntry, IStatusbarService, StatusbarAlignment } from '../../../../services/statusbar/browser/statusbar.js';
 import { ILabelService } from '../../../../../platform/label/common/label.js';
 import { IWorkspaceEditingService } from '../../../../services/workspaces/common/workspaceEditing.js';
@@ -53,17 +48,13 @@ suite('FolderLocationStatusBarContribution', () => {
 	const alternate = URI.file('/work/project-alt');
 	const location: IResolvedFolderLocation = { uri: alternate, label: 'Alternate', description: 'feature/x', icon: Codicon.gitBranch, providerId: 'test', builtIn: true };
 
-	function createFixture(shown = { value: false }, options: { alternates?: IFolderLocation[]; primary?: URI; extUri?: IExtUri } = {}) {
+	function createFixture(options: { alternates?: IFolderLocation[]; primary?: URI; extUri?: IExtUri } = {}) {
 		const primary = options.primary ?? defaultPrimary;
 		const entries: IStatusbarEntry[] = [];
 		const added: { alignment: unknown; priority: unknown }[] = [];
 		let visible = false;
 		const onDidChangeCurrentLocation = ds.add(new Emitter<void>());
 		const onDidChangeWorkspaceFolders = ds.add(new Emitter<void>());
-		const onDidChangeEntryVisibility = ds.add(new Emitter<{ id: string; visible: boolean }>());
-		const onDidChangePartVisibility = ds.add(new Emitter<{ partId: string; visible: boolean }>());
-		const statusbarContainer = mainWindow.document.body.appendChild(mainWindow.document.createElement('div'));
-		ds.add({ dispose: () => statusbarContainer.remove() });
 
 		let currentLocation: IResolvedFolderLocation | undefined;
 		let workspace = new Workspace('id', [new WorkspaceFolder({ uri: primary, name: 'project', index: 0 })], false, null, () => false, undefined, primary);
@@ -78,7 +69,6 @@ suite('FolderLocationStatusBarContribution', () => {
 			{ getWorkspace: () => workspace, onDidChangeWorkspaceFolders: onDidChangeWorkspaceFolders.event } as unknown as IWorkspaceContextService,
 			{ getFolderLocationLabel: () => currentLocation?.label } as unknown as ILabelService,
 			{
-				onDidChangeEntryVisibility: onDidChangeEntryVisibility.event,
 				addEntry(entry: IStatusbarEntry, _id: string, alignment: unknown, priority: unknown) {
 					added.push({ alignment, priority });
 					entries.push(entry);
@@ -86,15 +76,11 @@ suite('FolderLocationStatusBarContribution', () => {
 					return { update: (e: IStatusbarEntry) => { entries.push(e); }, dispose: () => { visible = false; } };
 				}
 			} as unknown as IStatusbarService,
-			{ getContainer: () => statusbarContainer, onDidChangePartVisibility: onDidChangePartVisibility.event } as unknown as IWorkbenchLayoutService,
-			{ hasBeenShown: () => shown.value } as unknown as IOnboardingScenarioService,
 			{ extUri: options.extUri ?? extUri } as unknown as IUriIdentityService
 		));
 
 		return {
-			contribution, entries, added, statusbarContainer,
-			entryVisibilityChanged: () => onDidChangeEntryVisibility.fire({ id: 'status.workspace.folderLocation', visible: true }),
-			partVisibilityChanged: () => onDidChangePartVisibility.fire({ partId: Parts.STATUSBAR_PART, visible: true }),
+			contribution, entries, added,
 			isVisible: () => visible,
 			setAlternates(value: IFolderLocation[]) {
 				alternates.splice(0, alternates.length, ...value);
@@ -133,10 +119,8 @@ suite('FolderLocationStatusBarContribution', () => {
 		assert.strictEqual(fixture.isVisible(), false);
 	});
 
-	test('at its own location, the folder shows while it has worktrees, looked up once the window is idle and again as they change; it does not introduce itself there', async () => {
-		const fixture = createFixture(undefined, { alternates: [location] });
-		const trigger = onboardingScenarioRegistry.getScenario('workbench.folderLocation.introduction')!.trigger;
-		const introduces = () => trigger.kind === 'observable' && trigger.signal.get();
+	test('at its own location, the folder shows while it has worktrees, looked up once the window is idle and again as they change', async () => {
+		const fixture = createFixture({ alternates: [location] });
 		const element = mainWindow.document.body.appendChild(mainWindow.document.createElement('div'));
 		element.id = 'status.workspace.folderLocation';
 		element.style.cssText = 'width: 10px; height: 10px; display: block';
@@ -149,8 +133,7 @@ suite('FolderLocationStatusBarContribution', () => {
 
 		const steps: unknown[] = [state()];
 		await settle();
-		await new Promise<void>(resolve => mainWindow.requestAnimationFrame(() => resolve()));
-		steps.push(state(), { introduces: introduces() });
+		steps.push(state());
 		fixture.setAlternates([]);
 		await timeout(0);
 		steps.push(state());
@@ -164,7 +147,6 @@ suite('FolderLocationStatusBarContribution', () => {
 		assert.deepStrictEqual(steps, [
 			'none',
 			atPrimary,
-			{ introduces: false },
 			'none',
 			atPrimary,
 			{ text: '$(git-branch) Alternate', kind: 'prominent', ariaLabel: 'Folder Location, Alternate', tooltip: `Alternate (alternate location of 'project')` },
@@ -176,8 +158,7 @@ suite('FolderLocationStatusBarContribution', () => {
 			await new Promise<void>(resolve => runWhenWindowIdle(mainWindow, () => resolve()));
 			await timeout(0);
 		};
-		const windowsFixture = (folder: URI) => createFixture(undefined, { alternates: [location], primary: folder, extUri: extUriIgnorePathCase });
-		// One at a time: each registers the entry's onboarding target
+		const windowsFixture = (folder: URI) => createFixture({ alternates: [location], primary: folder, extUri: extUriIgnorePathCase });
 		const shownText = async (folder: URI, recasedIdentity?: URI) => {
 			const fixture = windowsFixture(folder);
 			await settle();
@@ -197,135 +178,6 @@ suite('FolderLocationStatusBarContribution', () => {
 			uncShareRoot: await shownText(URI.from({ scheme: 'file', authority: 'server', path: '/share/' })),
 			recased: await shownText(drive, URI.from({ scheme: 'file', path: '/C:/users/ME/repo' })),
 		}, { drive: '$(folder) Repo', driveRoot: '$(folder) c:', uncShareRoot: '$(folder) share', recased: '$(folder) repo' });
-	});
-
-	test('the introduction is a spotlight on the entry with only Got It', async () => {
-		const fixture = createFixture();
-		const scenario = () => onboardingScenarioRegistry.getScenario('workbench.folderLocation.introduction')!;
-		const signal = () => {
-			const trigger = scenario().trigger;
-			return trigger.kind === 'observable' && trigger.signal.get();
-		};
-		assert.strictEqual(signal(), false);
-
-		const element = mainWindow.document.body.appendChild(mainWindow.document.createElement('div'));
-		element.id = 'status.workspace.folderLocation';
-		element.style.cssText = 'width: 10px; height: 10px; display: none';
-		ds.add({ dispose: () => element.remove() });
-		const nextFrame = () => new Promise<void>(resolve => mainWindow.requestAnimationFrame(() => resolve()));
-
-		fixture.switchTo();
-		await nextFrame();
-		const whileHidden = signal();
-
-		element.style.display = 'block';
-		fixture.entryVisibilityChanged();
-		for (let i = 0; i < 20 && !signal(); i++) {
-			await nextFrame();
-		}
-		const [step] = await (scenario().presentation.payload as ISpotlightPayload).resolveSteps!();
-		assert.deepStrictEqual(
-			{ whileHidden, signal: signal(), target: resolveOnboardingTarget(mainWindow, step.targetId)?.element === element, primaryAction: step.primaryAction, endTour: step.endTourLabel, focusEndTour: step.focusEndTour, hideNext: step.hideNext },
-			{ whileHidden: false, signal: true, target: true, primaryAction: undefined, endTour: 'Got It', focusEndTour: true, hideNext: true });
-
-		fixture.returnToPrimary();
-		assert.strictEqual(signal(), false);
-	});
-
-	suite('introduction observation', () => {
-
-		function setup(shown: { value: boolean }) {
-			const fixture = createFixture(shown);
-			const trigger = onboardingScenarioRegistry.getScenario('workbench.folderLocation.introduction')!.trigger;
-			const signal = () => trigger.kind === 'observable' && trigger.signal.get();
-			const element = mainWindow.document.body.appendChild(mainWindow.document.createElement('div'));
-			element.id = 'status.workspace.folderLocation';
-			element.style.cssText = 'width: 10px; height: 10px; display: block';
-			ds.add({ dispose: () => element.remove() });
-			const frames = async (count: number) => {
-				for (let i = 0; i < count; i++) {
-					await new Promise<void>(resolve => mainWindow.requestAnimationFrame(() => resolve()));
-				}
-			};
-			return { fixture, signal, element, frames };
-		}
-
-		test('no observer when the introduction was already shown', async () => {
-			const { fixture, signal, frames } = setup({ value: true });
-			fixture.switchTo();
-			await frames(5);
-			assert.strictEqual(signal(), false);
-		});
-
-		test('readiness follows visibility changes at an unchanged size, and observation ends once it was shown', async () => {
-			const shown = { value: false };
-			const { fixture, signal, element, frames } = setup(shown);
-			fixture.switchTo();
-			await frames(3);
-			assert.strictEqual(signal(), true);
-
-			element.style.visibility = 'hidden';
-			fixture.entryVisibilityChanged();
-			await frames(3);
-			assert.strictEqual(signal(), false);
-
-			element.style.visibility = 'visible';
-			fixture.partVisibilityChanged();
-			await frames(3);
-			assert.strictEqual(signal(), true);
-
-			// marked as shown while hidden, at an unchanged size: the next event ends the observation
-			element.style.visibility = 'hidden';
-			shown.value = true;
-			fixture.entryVisibilityChanged();
-			await frames(3);
-			element.style.visibility = 'visible';
-			fixture.entryVisibilityChanged();
-			await frames(3);
-			assert.strictEqual(signal(), true);
-		});
-
-		test('a re-created entry is found when the status bar resizes', async () => {
-			const { fixture, signal, element, frames } = setup({ value: false });
-			element.remove();
-			fixture.switchTo();
-			await frames(3);
-			assert.strictEqual(signal(), false);
-
-			mainWindow.document.body.appendChild(element);
-			fixture.statusbarContainer.style.width = '40px';
-			fixture.statusbarContainer.style.height = '10px';
-			await frames(5);
-			assert.strictEqual(signal(), true);
-		});
-
-		test('no frame is requested while idle', async () => {
-			const { fixture, frames } = setup({ value: false });
-			fixture.switchTo();
-			await frames(5);
-
-			const original = mainWindow.requestAnimationFrame;
-			let requested = 0;
-			mainWindow.requestAnimationFrame = callback => { requested++; return original.call(mainWindow, callback); };
-			try {
-				await new Promise<void>(resolve => setTimeout(resolve, 300));
-			} finally {
-				mainWindow.requestAnimationFrame = original;
-			}
-			assert.strictEqual(requested, 0);
-		});
-
-		test('no observer when switching again after it was shown', async () => {
-			const shown = { value: false };
-			const { fixture, signal, frames } = setup(shown);
-			fixture.switchTo();
-			await frames(5);
-			shown.value = true;
-			fixture.returnToPrimary();
-			fixture.switchTo();
-			await frames(5);
-			assert.strictEqual(signal(), false);
-		});
 	});
 
 	test('return command switches back to the primary location', async () => {

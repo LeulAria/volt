@@ -5,9 +5,9 @@
   "distro": "8e96b2056098bb7c3010b900aca1ddcb614d5029",
   "nativeBuild": {
     "runtime": "electron",
-    "target": "43.8.13",
+    "target": "45.8.2",
     "disturl": "https://electronjs.org/headers",
-    "msBuildId": "16141353",
+    "msBuildId": "16369607",
     "buildFromSource": true
   },
   "author": {

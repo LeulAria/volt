@@ -54,7 +54,7 @@ suite('Volt HTTP client: requests sent through Node (TLS and protocol settings)'
 	}
 
 	async function send(url: string, node: IVoltHttpNodeOptions, extra: { method?: string; data?: string; timeout?: number } = {}) {
-		const context = await voltHttpNodeRequest({ type: extra.method ?? 'GET', url, headers: { 'x-test': '1' }, ...(extra.data !== undefined ? { data: extra.data } : {}), ...(extra.timeout ? { timeout: extra.timeout } : {}), node }, CancellationToken.None);
+		const context = await voltHttpNodeRequest({ callSite: 'volt.voltHttpNode', type: extra.method ?? 'GET', url, headers: { 'x-test': '1' }, ...(extra.data !== undefined ? { data: extra.data } : {}), ...(extra.timeout ? { timeout: extra.timeout } : {}), node }, CancellationToken.None);
 		return { status: context.res.statusCode, headers: context.res.headers, body: (await streamToBuffer(context.stream)).toString() };
 	}
 

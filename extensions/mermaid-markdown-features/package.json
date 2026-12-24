@@ -13,10 +13,6 @@
   "engines": {
     "vscode": "^1.104.0"
   },
-  "enabledApiProposals": [
-    "chatOutputRenderer",
-    "chatParticipantPrivate"
-  ],
   "capabilities": {
     "virtualWorkspaces": true,
     "untrustedWorkspaces": {
@@ -209,45 +205,7 @@
         }
       }
     ],
-    "markdown.markdownItPlugins": true,
-    "chatOutputRenderers": [
-      {
-        "viewType": "vscode.mermaid-markdown-features.chatOutputItem",
-        "mimeTypes": [
-          "text/vnd.mermaid"
-        ],
-        "codeBlockLanguageIdentifiers": [
-          "mermaid"
-        ]
-      }
-    ],
-    "languageModelTools": [
-      {
-        "name": "renderMermaidDiagram",
-        "displayName": "Mermaid Renderer",
-        "toolReferenceName": "renderMermaidDiagram",
-        "legacyToolReferenceFullNames": [
-          "vscode.mermaid-chat-features/renderMermaidDiagram"
-        ],
-        "canBeReferencedInPrompt": true,
-        "modelDescription": "Renders a Mermaid diagram from Mermaid.js markup.",
-        "userDescription": "Render a Mermaid.js diagram from markup.",
-        "when": "chatSessionType == local",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "markup": {
-              "type": "string",
-              "description": "The mermaid diagram markup to render as a Mermaid diagram. This should only be the markup of the diagram. Do not include a wrapping code block."
-            },
-            "title": {
-              "type": "string",
-              "description": "A short title that describes the diagram."
-            }
-          }
-        }
-      }
-    ]
+    "markdown.markdownItPlugins": true
   },
   "scripts": {
     "compile": "gulp compile-extension:mermaid-markdown-features && pnpm run build-webview",

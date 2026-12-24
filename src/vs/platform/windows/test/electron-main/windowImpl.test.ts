@@ -32,6 +32,11 @@ const workArea = { x: 0, y: 25, width: 1440, height: 875 };
 class TestWindow extends BaseWindow {
 	readonly id = 1;
 
+	get webContents(): WebContents {
+		assert.ok(this.win, 'The window is not set');
+		return this.win.webContents;
+	}
+
 	override setWin(win: BrowserWindow, options?: BrowserWindowConstructorOptions): void {
 		super.setWin(win, options);
 	}

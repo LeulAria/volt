@@ -38,6 +38,7 @@ import { SandboxSupervisor } from '../../../../platform/voltSandbox/node/supervi
 import { realSandboxAvailable } from '../../../../platform/voltSandbox/test/node/sandboxSuiteGate.js';
 import { IExtensionHostInitData, isMessageOfType, MessageType, UIKind } from '../../../services/extensions/common/extensionHostProtocol.js';
 import { RPCProtocol } from '../../../services/extensions/common/rpcProtocol.js';
+import { WorkbenchMode } from '../../../../platform/workspace/common/workspace.js';
 import { ExtHostContext, MainContext } from '../../common/extHost.protocol.js';
 
 const SMOKE_DIR = process.env.VOLT_T3_SMOKE_DIR;
@@ -261,7 +262,7 @@ suite('Volt T3 smoke: Open VSX extensions in the sandbox (P2)', function () {
 			rpc.getProxy(ExtHostContext.ExtHostConfiguration).$initializeConfiguration({
 				defaults: emptyModel(), policy: emptyModel(), application: emptyModel(), userLocal: emptyModel(), userRemote: emptyModel(), workspace: emptyModel(), folders: [], configurationScopes: [],
 			});
-			rpc.getProxy(ExtHostContext.ExtHostWorkspace).$initializeWorkspace({ id: 'ws', name: 'ws', folders: [{ uri: URI.file(ws), name: 'ws', index: 0 }], configuration: null, isUntitled: false, transient: false }, true);
+			rpc.getProxy(ExtHostContext.ExtHostWorkspace).$initializeWorkspace({ id: 'ws', name: 'ws', folders: [{ uri: URI.file(ws), name: 'ws', index: 0 }], configuration: null, isUntitled: false, transient: false }, WorkbenchMode.Editor, true);
 			const activated = await Promise.race([
 				rpc.getProxy(ExtHostContext.ExtHostExtensionService).$activate(extensionDescription.identifier, { startup: true, extensionId: extensionDescription.identifier, activationEvent: '*' }).catch(err => { errors.push(`activate: ${errorText(err)}`); return false; }),
 				new Promise<'timeout'>(resolve => setTimeout(() => resolve('timeout'), ACTIVATION_MS)),

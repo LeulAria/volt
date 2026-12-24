@@ -143,7 +143,7 @@ suite('Volt: openExternal gate (WEB-5)', () => {
 		assert.strictEqual(await window.$openUri(URI.parse(url), url, { extensionId: 'pub.webfivecustom' }), false);
 		assert.deepStrictEqual(opened, []);
 		assert.strictEqual(asked.length, 1);
-		assert.ok(asked[0].detail?.includes(url), 'the full URL is shown');
+		assert.ok(asked[0].detail?.toString().includes(url), 'the full URL is shown');
 		assert.ok(asked[0].message.toString().includes('pub.webfivecustom') && asked[0].message.toString().includes('zoommtg'));
 		assert.ok(!asked[0].message.toString().includes('\u202E'), 'the extension\'s name is stripped of bidi characters');
 	});

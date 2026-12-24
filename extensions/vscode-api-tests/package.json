@@ -7,7 +7,6 @@
   "enabledApiProposals": [
     "activeComment",
     "authSession",
-    "browser",
     "environmentPower",
     "contribStatusBarItems",
     "contribViewsRemote",
@@ -25,7 +24,6 @@
     "findTextInFiles",
     "fsChunks",
     "languageStatusText",
-    "mcpServerDefinitions",
     "nativeWindowHandle",
     "notebookDeprecated",
     "notebookLiveShare",
@@ -51,7 +49,6 @@
     "workspaceTrust",
     "inlineCompletionsAdditions",
     "devDeviceId",
-    "languageModelProxy",
     "linkPresentation",
     "workbenchMode"
   ],

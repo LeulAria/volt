@@ -13,7 +13,6 @@ import { IDialogService } from '../../../../platform/dialogs/common/dialogs.js';
 import { IInstantiationService, ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
 import { Severity } from '../../../../platform/notification/common/notification.js';
 import { Registry } from '../../../../platform/registry/common/platform.js';
-import { AGENT_HOST_SCHEME } from '../../../../platform/agentHost/common/agentHostUri.js';
 import { IWorkspaceTrustEnablementService, IWorkspaceTrustManagementService, IWorkspaceTrustRequestService, WorkspaceTrustUriResponse } from '../../../../platform/workspace/common/workspaceTrust.js';
 import { IWorkbenchContribution, WorkbenchPhase, registerWorkbenchContribution2 } from '../../../common/contributions.js';
 import { Codicon } from '../../../../base/common/codicons.js';
@@ -203,16 +202,6 @@ export class WorkspaceTrustRequestHandler extends Disposable implements IWorkben
 					localize('resourcesTrustRemoteScope', "Your decision is saved in {0} on this computer and lets agent sessions read, modify, and run commands in this folder on {1}. It does not change any trust settings on the remote environment.", this.productService.nameLong, remoteHostLabel),
 					localize('resourcesTrustFoldersRemoteScope', "Your decision is saved in {0} on this computer and lets agent sessions read, modify, and run commands in these folders on {1}. It does not change any trust settings on the remote environment.", this.productService.nameLong, remoteHostLabel),
 					localize('resourcesTrustWorkspaceRemoteScope', "Your decision is saved in {0} on this computer and lets agent sessions read, modify, and run commands in this workspace on {1}. It does not change any trust settings on the remote environment.", this.productService.nameLong, remoteHostLabel)
-				));
-			} else if (options.uri.scheme === AGENT_HOST_SCHEME) {
-				markdownDetails.push(choose(
-					localize('resourcesTrustUnnamedRemoteEnvironment', "This folder is hosted on a remote agent environment."),
-					localize('resourcesTrustFoldersUnnamedRemoteEnvironment', "These folders are hosted on a remote agent environment."),
-					localize('resourcesTrustWorkspaceUnnamedRemoteEnvironment', "This workspace is hosted on a remote agent environment.")
-				), choose(
-					localize('resourcesTrustUnnamedRemoteScope', "Your decision is saved in {0} on this computer and lets agent sessions read, modify, and run commands in this folder. It does not change any trust settings on the remote environment.", this.productService.nameLong),
-					localize('resourcesTrustFoldersUnnamedRemoteScope', "Your decision is saved in {0} on this computer and lets agent sessions read, modify, and run commands in these folders. It does not change any trust settings on the remote environment.", this.productService.nameLong),
-					localize('resourcesTrustWorkspaceUnnamedRemoteScope', "Your decision is saved in {0} on this computer and lets agent sessions read, modify, and run commands in this workspace. It does not change any trust settings on the remote environment.", this.productService.nameLong)
 				));
 			} else {
 				const sessionsTrustNote = getSessionsWindowTrustNote(this.environmentService, this.productService, isWorkspace, isFolders);
@@ -877,7 +866,7 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration)
 			},
 			[WORKSPACE_TRUST_STARTUP_PROMPT]: {
 				type: 'string',
-				default: 'never',
+				default: 'once',
 				description: localize('workspace.trust.startupPrompt.description', "Controls when the startup prompt to trust a workspace is shown."),
 				tags: [WORKSPACE_TRUST_SETTING_TAG],
 				scope: ConfigurationScope.APPLICATION,

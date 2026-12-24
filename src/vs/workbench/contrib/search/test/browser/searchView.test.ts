@@ -9,65 +9,8 @@ import { DeferredPromise, timeout } from '../../../../../base/common/async.js';
 import { extUri } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
-import { ISearchComplete, ISearchProgressItem, ITextQuery, SemanticSearchBehavior } from '../../../../services/search/common/search.js';
+import { ISearchComplete } from '../../../../services/search/common/search.js';
 import { SearchView } from '../../browser/searchView.js';
-
-suite('Search View - keyword suggestions', () => {
-	ensureNoDisposablesAreLeakedInTestSuite();
-
-	test('preserves existing AI results when no pending promise is stored', async () => {
-		const setAIQuery = sinon.spy();
-		const aiSearch = sinon.spy();
-		const cachedResults: ISearchComplete = { results: [], messages: [] };
-		const view: { getKeywordSuggestions(): Promise<void>; _cachedResults: ISearchComplete } = Object.assign(Object.create(SearchView.prototype), {
-			viewModel: { hasAIResults: true, searchResult: { setAIQueryUsingTextQuery: setAIQuery }, aiSearch },
-			_cachedResults: cachedResults
-		});
-
-		await view.getKeywordSuggestions();
-		await view.getKeywordSuggestions();
-
-		assert.deepStrictEqual({ resets: setAIQuery.callCount, requests: aiSearch.callCount, cache: view._cachedResults }, {
-			resets: 0, requests: 0, cache: cachedResults
-		});
-	});
-
-	test('reuses an AI request before and after its first streamed match', async () => {
-		const pending = new DeferredPromise<ISearchComplete>();
-		const setAIQuery = sinon.spy();
-		let onResult: ((result: ISearchProgressItem | undefined) => void) | undefined;
-		let hasAIResults = false;
-		const aiSearch = sinon.spy((callback: (result: ISearchProgressItem | undefined) => void) => {
-			onResult = callback;
-			hasAIResults = true;
-			return pending.p;
-		});
-		const view: {
-			getKeywordSuggestions(): Promise<void>;
-			_pendingSemanticSearchPromise: Promise<ISearchComplete> | undefined;
-			_cachedResults: ISearchComplete | undefined;
-		} = Object.assign(Object.create(SearchView.prototype), {
-			viewModel: {
-				get hasAIResults() { return hasAIResults; },
-				searchResult: { setAIQueryUsingTextQuery: setAIQuery },
-				aiSearch
-			}
-		});
-
-		const first = view.getKeywordSuggestions();
-		const second = view.getKeywordSuggestions();
-		onResult!({ resource: URI.file('/sample'), results: [] });
-		const pendingAfterMatch = view._pendingSemanticSearchPromise;
-		await view.getKeywordSuggestions();
-		const complete: ISearchComplete = { results: [], messages: [] };
-		await pending.complete(complete);
-		await Promise.all([first, second]);
-
-		assert.deepStrictEqual({ resets: setAIQuery.callCount, requests: aiSearch.callCount, pendingAfterMatch, cache: view._cachedResults }, {
-			resets: 1, requests: 1, pendingAfterMatch: undefined, cache: complete
-		});
-	});
-});
 
 suite('Search View - folder location change', () => {
 	ensureNoDisposablesAreLeakedInTestSuite();
@@ -100,14 +43,15 @@ suite('Search View - folder location change', () => {
 			inputPatternExcludes: { getValue: () => '', useExcludesAndIgnoreFiles: () => true },
 			inputPatternIncludes: { getValue: () => '', onlySearchInOpenEditors: () => false, onlySearchInChangedFiles: () => false },
 			instantiationService: { invokeFunction: () => [] },
+			searchViewModelWorkbenchService: {},
 			queryBuilder: { text: () => ({ folderQueries: [] }), ignoreGlobCaseForResources: () => false },
 			validateQuery: () => options.validation ?? Promise.resolve(),
 			viewletVisible: { set: () => { } },
-			viewModel: { searchResult: { toggleHighlights: () => { } }, cancelSearch, cancelAISearch: () => { }, isReplaceActive: () => false },
+			viewModel: { searchResult: { toggleHighlights: () => { } }, cancelSearch, isReplaceActive: () => false },
 			contextService: { getWorkspace: () => ({ folders: [{ uri: state.currentFolder }] }) },
 			uriIdentityService: { extUri },
 			isVisible: () => state.visible,
-			configurationService: { getValue: () => ({ searchView: { semanticSearchBehavior: SemanticSearchBehavior.Auto } }) },
+			configurationService: { getValue: () => ({ searchView: {} }) },
 			logService: { info: () => { } },
 			triggerQueryChange,
 			refreshAndUpdateCount,
@@ -139,7 +83,7 @@ suite('Search View - folder location change', () => {
 			neverSearched: reruns({ neverSearched: true }),
 			emptyQuery: reruns({ query: '' }),
 		}, {
-			moved: [[{ shouldKeepAIResults: false, shouldUpdateAISearch: false, skipAISearch: true }]],
+			moved: [[]],
 			sameFolder: [],
 			neverSearched: [],
 			emptyQuery: [],
@@ -159,7 +103,7 @@ suite('Search View - folder location change', () => {
 		assert.deepStrictEqual({ cancelled: cancelSearch.args, rerunsWhileHidden, reruns: triggerQueryChange.args, redraws: refreshAndUpdateCount.callCount }, {
 			cancelled: [[true]],
 			rerunsWhileHidden: 0,
-			reruns: [[{ shouldKeepAIResults: false, shouldUpdateAISearch: false, skipAISearch: true }]],
+			reruns: [[]],
 			redraws: 0
 		});
 	});
@@ -178,7 +122,7 @@ suite('Search View - folder location change', () => {
 		}
 
 		assert.deepStrictEqual({ moved: await run(true), notMoved: await run(false) }, {
-			moved: { reruns: [[{ shouldKeepAIResults: false, shouldUpdateAISearch: false, skipAISearch: true }]], searches: 0 },
+			moved: { reruns: [[]], searches: 0 },
 			notMoved: { reruns: [], searches: 1 }
 		});
 	});
@@ -202,40 +146,7 @@ suite('Search View - folder location change', () => {
 		await view.replaceSearchModel(quickSearchModel, Promise.resolve({ results: [], messages: [] }));
 		moveTo(folder);
 
-		assert.deepStrictEqual(triggerQueryChange.args, [[{ shouldKeepAIResults: false, shouldUpdateAISearch: false, skipAISearch: true }]]);
+		assert.deepStrictEqual(triggerQueryChange.args, [[]]);
 	});
 
-	test('the rerun neither runs AI search on empty results nor requests keyword suggestions', async () => {
-		async function runSearch(skipAISearch: boolean) {
-			const aiTextSearchResult = { hidden: true };
-			const getKeywordSuggestions = sinon.spy();
-			const view: {
-				doSearch(query: ITextQuery, excludePatternText: string, includePatternText: string, triggeredOnType: boolean, shouldKeepAIResults: boolean, shouldUpdateAISearch: boolean, skipAISearch: boolean): Thenable<void>;
-			} = Object.assign(Object.create(SearchView.prototype), {
-				progressService: { withProgress: (_options: object, task: () => Promise<void>) => { task(); } },
-				getProgressLocation: () => 'workbench.view.search',
-				searchWidget: { searchInput: { clearMessage: () => { } }, setReplaceAllActionState: () => { }, getReplaceValue: () => '' },
-				searchStateKey: { set: () => { } },
-				showEmptyStage: () => { },
-				_refreshResultsScheduler: { schedule: () => { } },
-				tree: { setSelection: () => { }, setFocus: () => { } },
-				viewModel: {
-					searchResult: { aiTextSearchResult, setAIQueryUsingTextQuery: () => { } },
-					search: () => ({ asyncResults: Promise.resolve<ISearchComplete>({ results: [], messages: [] }) })
-				},
-				configurationService: { getValue: () => ({ searchView: { semanticSearchBehavior: SemanticSearchBehavior.RunOnEmpty, keywordSuggestions: true } }) },
-				logService: { info: () => { } },
-				getKeywordSuggestions,
-				onSearchComplete: async () => { },
-			});
-
-			await view.doSearch({} as ITextQuery, '', '', false, false, false, skipAISearch);
-			return { aiResultsShown: !aiTextSearchResult.hidden, keywordRequests: getKeywordSuggestions.callCount };
-		}
-
-		assert.deepStrictEqual({ rerun: await runSearch(true), search: await runSearch(false) }, {
-			rerun: { aiResultsShown: false, keywordRequests: 0 },
-			search: { aiResultsShown: true, keywordRequests: 1 }
-		});
-	});
 });

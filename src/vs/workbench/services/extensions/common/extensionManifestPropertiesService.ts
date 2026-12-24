@@ -44,7 +44,8 @@ const SESSIONS_WINDOW_ALLOWED_CONTRIBUTION_POINTS: ReadonlySet<keyof IExtensionC
  * Contribution points that make an extension worth enabling in the sessions window, in a stable order.
  */
 const SESSIONS_WINDOW_LLM_CONTRIBUTION_POINTS = [
-	// Agent capabilities and customizations, which the sessions window forwards to its agents.
+	// Agent capabilities and customizations, which the sessions window forwards to its agents. Volt registers none of
+	// these points, so they are names in third-party manifests, not keys of `IExtensionContributions`.
 	'languageModelTools',
 	'languageModelToolSets',
 	'mcpServerDefinitionProviders',
@@ -53,7 +54,7 @@ const SESSIONS_WINDOW_LLM_CONTRIBUTION_POINTS = [
 	'chatInstructions',
 	'chatPromptFiles',
 	'chatPlugins',
-] as const satisfies readonly (keyof IExtensionContributions)[];
+] as const;
 
 /**
  * A contribution point that makes an extension worth enabling in the sessions window.
@@ -102,7 +103,8 @@ function getContributedPoints(manifest: IExtensionManifest, points: { has(point:
  * Returns the contribution points of an extension that make it worth enabling in the sessions window, in a stable order.
  */
 export function getSessionsWindowSuggestedContributions(manifest: IExtensionManifest): SessionsWindowLLMContributionPoint[] {
-	return SESSIONS_WINDOW_LLM_CONTRIBUTION_POINTS.filter(point => isContributed(manifest.contributes?.[point]));
+	const contributes: { readonly [point: string]: unknown } = { ...manifest.contributes };
+	return SESSIONS_WINDOW_LLM_CONTRIBUTION_POINTS.filter(point => isContributed(contributes[point]));
 }
 
 /**

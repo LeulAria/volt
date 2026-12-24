@@ -192,7 +192,7 @@ suite('Volt: a sandboxed extension host can\'t act outside its sandbox through t
 					return { dispose() { } };
 				}
 			},
-			new class extends mock<IWorkspaceContextService>() { override getWorkspace() { return { id: 'w', folders: [] }; } },
+			new class extends mock<IWorkspaceContextService>() { override getWorkspace() { return { id: 'w', uri: undefined, folders: [] }; } },
 			new class extends mock<IConfigurationResolverService>() { },
 		));
 		const userTask = new ConfiguringTask('id', { kind: TaskSourceKind.Workspace, label: 'Workspace', config: { file: '.vscode/tasks.json', index: 0, element: {} } }, 'build', 'pub', { type: 'pub', _key: 'k' }, {}, { name: 'build' });

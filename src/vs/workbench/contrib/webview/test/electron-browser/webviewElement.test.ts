@@ -36,6 +36,7 @@ suite('ElectronWebviewElement', () => {
 			_serviceBrand: undefined,
 			onFoundInFrame: Event.None,
 			setIgnoreMenuShortcuts: async () => { },
+			setWebviewEgress: async () => { },
 			findInFrame: async (...args) => { calls.push({ command: 'findInFrame', args }); },
 			stopFindInFrame: async (...args) => { calls.push({ command: 'stopFindInFrame', args }); },
 		};

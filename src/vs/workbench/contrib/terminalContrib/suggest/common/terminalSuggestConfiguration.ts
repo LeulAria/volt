@@ -115,9 +115,9 @@ export const terminalSuggestConfiguration: IStringDictionary<IConfigurationPrope
 			},
 		},
 		additionalProperties: false,
-		default: {
-			commands: 'off',
-			arguments: 'off',
+		default: { // Volt: suggestions show while typing, as they always have here
+			commands: 'on',
+			arguments: 'on',
 			unknown: 'off',
 		},
 	},
@@ -125,7 +125,7 @@ export const terminalSuggestConfiguration: IStringDictionary<IConfigurationPrope
 		restricted: true,
 		markdownDescription: localize('suggest.suggestOnTriggerCharacters', "Controls whether suggestions should automatically show up when typing trigger characters."),
 		type: 'boolean',
-		default: false,
+		default: true,
 	},
 	[TerminalSuggestSettingId.RunOnEnter]: {
 		restricted: true,
@@ -225,7 +225,7 @@ export function registerTerminalSuggestProvidersConfiguration(providers?: Map<st
 	for (const id of Array.from(providers.keys()).sort()) {
 		providersProperties[id] = {
 			type: 'boolean',
-			default: id === 'lsp' ? false : true,
+			default: true,
 			description:
 				providers.get(id)?.description ??
 				localize('suggest.provider.title', "Show suggestions from {0}.", id)

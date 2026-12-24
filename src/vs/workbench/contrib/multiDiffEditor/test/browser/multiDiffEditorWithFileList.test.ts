@@ -58,7 +58,7 @@ import { AccessibilityCommandId } from '../../../accessibility/common/accessibil
 import { ISCMViewService } from '../../../scm/common/scm.js';
 import { MultiDiffEditor } from '../../browser/multiDiffEditor.js';
 import { MultiDiffEditorInput, MultiDiffEditorSerializer } from '../../browser/multiDiffEditorInput.js';
-import { IMultiDiffSourceResolverService, MultiDiffEditorItem } from '../../browser/multiDiffSourceResolverService.js';
+import { IMultiDiffSourceResolverService } from '../../browser/multiDiffSourceResolverService.js';
 import { MultiDiffEditorWithFileListWidget } from '../../browser/multiDiffEditorWithFileListWidget.js';
 import { isMultiDiffEditorFileListHost, MultiDiffEditorFileListAvailableContext, MultiDiffEditorFileListEnabledContext, observableMultiDiffEditorFileListHidden, toggleMultiDiffEditorFileList, MultiDiffEditorFileListPosition, MultiDiffEditorFileListViewMode, setMultiDiffEditorFileListViewMode } from '../../common/multiDiffEditor.js';
 import { FocusFileListAction } from '../../browser/actions.js';
@@ -134,7 +134,7 @@ suite('MultiDiffEditorWithFileListWidget', () => {
 	}
 
 	/** Creates an input like `openEditor` does, which can opt out of the file list. */
-	function createInput(name: string, paths: readonly string[], showFileList?: boolean) {
+	function createInput(name: string, paths: readonly string[], showFileList = true) {
 		return disposables.add(MultiDiffEditorInput.fromResourceMultiDiffEditorInput({
 			multiDiffSource: URI.parse(`multi-diff-editor:${name}`),
 			label: 'Test',
@@ -218,7 +218,7 @@ suite('MultiDiffEditorWithFileListWidget', () => {
 		};
 	}
 
-	test('offers the file list unless the input opts out', async () => {
+	test('offers the file list when the input asks for it', async () => {
 		stubBinaryDocuments();
 		const { editor } = createEditor(300);
 		editor.setVisible(true);
@@ -282,7 +282,7 @@ suite('MultiDiffEditorWithFileListWidget', () => {
 		}
 	});
 
-	test('keeps whether the input offers the file list when it is restored, which it does unless it opts out', () => {
+	test('keeps whether the input offers the file list when it is restored, which it does only when asked to', () => {
 		instantiationService.stub(IMultiDiffSourceResolverService, new class extends mock<IMultiDiffSourceResolverService>() { }());
 		const serializer = new MultiDiffEditorSerializer();
 		const roundTrip = (showFileList: boolean | undefined) => {
@@ -293,7 +293,7 @@ suite('MultiDiffEditorWithFileListWidget', () => {
 		};
 
 		assert.deepStrictEqual({ omitted: roundTrip(undefined), shown: roundTrip(true), optedOut: roundTrip(false) }, {
-			omitted: { opened: true, serializedFlag: true, restored: true },
+			omitted: { opened: false, serializedFlag: false, restored: false },
 			shown: { opened: true, serializedFlag: true, restored: true },
 			optedOut: { opened: false, serializedFlag: false, restored: false },
 		});
@@ -303,7 +303,7 @@ suite('MultiDiffEditorWithFileListWidget', () => {
 		stubBinaryDocuments();
 		const { container, editor } = createEditor(100);
 		editor.setVisible(true);
-		const input = disposables.add(instantiationService.createInstance(MultiDiffEditorInput, URI.parse('multi-diff-editor:focus'), 'Test', [new MultiDiffEditorItem(undefined, URI.file('/repo/a.png'), undefined)], false));
+		const input = createInput('focus', ['/repo/a.png']);
 		await editor.setInput(input, undefined, {}, CancellationToken.None);
 		const contextKeyService = instantiationService.get(IContextKeyService);
 		const precondition = new FocusFileListAction().desc.precondition;
@@ -381,11 +381,11 @@ suite('MultiDiffEditorWithFileListWidget', () => {
 		setMultiDiffEditorFileListViewMode(instantiationService.get(IStorageService), 'tree');
 		const { container, editor } = createEditor(300);
 		const resources = [
-			new MultiDiffEditorItem(undefined, URI.file('/repo/config'), undefined),
-			new MultiDiffEditorItem(URI.from({ scheme: 'git', path: '/repo/config/missing.png' }), undefined, undefined),
-			new MultiDiffEditorItem(undefined, URI.file('/repo/docs/readme.png'), undefined),
+			{ original: { resource: undefined }, modified: { resource: URI.file('/repo/config') } },
+			{ original: { resource: URI.from({ scheme: 'git', path: '/repo/config/missing.png' }) }, modified: { resource: undefined } },
+			{ original: { resource: undefined }, modified: { resource: URI.file('/repo/docs/readme.png') } },
 		];
-		const input = disposables.add(instantiationService.createInstance(MultiDiffEditorInput, URI.parse('multi-diff-editor:missing'), 'Test', resources, false));
+		const input = disposables.add(MultiDiffEditorInput.fromResourceMultiDiffEditorInput({ multiDiffSource: URI.parse('multi-diff-editor:missing'), label: 'Test', resources, showFileList: true }, instantiationService));
 		const previousErrorHandler = errorHandler.getUnexpectedErrorHandler();
 		const reportedErrors: Error[] = [];
 		setUnexpectedErrorHandler(error => reportedErrors.push(error));

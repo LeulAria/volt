@@ -417,7 +417,8 @@ export const watchApiProposalNamesTask = task.define('watch-api-proposal-names',
 
 // Codicons
 const root = path.dirname(path.dirname(import.meta.dirname));
-const codiconSource = path.join(root, 'node_modules', '@vscode', 'codicons', 'dist', 'codicon.ttf');
+// Volt's own font: its icons as they always looked, plus the ones upstream added (build/volt/codicons/merge.py)
+const codiconSource = path.join(root, 'build', 'volt', 'codicons', 'codicon.ttf');
 const codiconDest = path.join(root, 'src', 'vs', 'base', 'browser', 'ui', 'codicons', 'codicon', 'codicon.ttf');
 
 function copyCodiconsImpl() {
@@ -441,7 +442,7 @@ task.task(copyCodiconsTask);
 
 export const watchCodiconsTask = task.define('watch-codicons', () => {
 	copyCodiconsImpl();
-	return watch('node_modules/@vscode/codicons/dist/**', { readDelay: 200 })
+	return watch('build/volt/codicons/codicon.ttf', { readDelay: 200 })
 		.on('data', () => copyCodiconsImpl());
 });
 task.task(watchCodiconsTask);

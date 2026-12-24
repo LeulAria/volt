@@ -48,9 +48,7 @@ import { KeyCode } from '../../../base/common/keyCodes.js';
 import { ACTIVITY_BAR_BADGE_BACKGROUND, ACTIVITY_BAR_BADGE_FOREGROUND } from '../../common/theme.js';
 import { IBaseActionViewItemOptions } from '../../../base/browser/ui/actionbar/actionViewItems.js';
 import { ICommandService } from '../../../platform/commands/common/commands.js';
-import { IDefaultAccountService } from '../../../platform/defaultAccount/common/defaultAccount.js';
 import { WORKBENCH_MENU_MOTION_CLASS, workbenchMenuCloseAnimation } from '../actions/menuMotion.js';
-import { createCodexAccountMenuActions, ICodexAccountService, shouldShowCodexAccount } from '../../services/agentHost/browser/codexAccountService.js';
 
 export class GlobalCompositeBar extends Disposable {
 
@@ -303,9 +301,7 @@ export class AccountsActivityActionViewItem extends AbstractGlobalActivityAction
 		@ILogService private readonly logService: ILogService,
 		@IActivityService activityService: IActivityService,
 		@IInstantiationService instantiationService: IInstantiationService,
-		@ICommandService private readonly commandService: ICommandService,
-		@ICodexAccountService private readonly codexAccountService: ICodexAccountService,
-		@IDefaultAccountService private readonly defaultAccountService: IDefaultAccountService,
+		@ICommandService private readonly commandService: ICommandService
 	) {
 		const action = instantiationService.createInstance(CompositeBarAction, {
 			id: ACCOUNTS_ACTIVITY_ID,
@@ -351,10 +347,6 @@ export class AccountsActivityActionViewItem extends AbstractGlobalActivityAction
 				this.updateAvatar();
 			}
 		}));
-
-		this._register(this.defaultAccountService.onDidChangeDefaultAccount(() => {
-			this.updateAvatar();
-		}));
 	}
 
 	// This function exists to ensure that the accounts are added for auth providers that had already been registered
@@ -373,11 +365,6 @@ export class AccountsActivityActionViewItem extends AbstractGlobalActivityAction
 	}
 
 	private async doInitialize(): Promise<void> {
-		// Resolve extension-host-backed GitHub state before exposing agent-specific accounts.
-		await this.defaultAccountService.getDefaultAccount();
-		if (this._store.isDisposed) {
-			return;
-		}
 		const providerIds = this.authenticationService.getProviderIds();
 		const results = await Promise.allSettled(providerIds.map(providerId => this.addAccountsFromProvider(providerId)));
 
@@ -417,18 +404,10 @@ export class AccountsActivityActionViewItem extends AbstractGlobalActivityAction
 
 		let avatarIcon: URI | undefined;
 		if (this.configurationService.getValue<boolean>(ACCOUNTS_AVATAR_SETTING)) {
-			avatarIcon = this.getDefaultAccountAvatarIcon();
-			if (!avatarIcon) {
-				for (const accounts of this.groupedAccounts.values()) {
-					for (const account of accounts) {
-						if (account.icon) {
-							avatarIcon = account.icon;
-							break;
-						}
-					}
-					if (avatarIcon) {
-						break;
-					}
+			for (const accounts of this.groupedAccounts.values()) {
+				avatarIcon = accounts.find(account => account.icon)?.icon;
+				if (avatarIcon) {
+					break;
 				}
 			}
 		}
@@ -442,16 +421,6 @@ export class AccountsActivityActionViewItem extends AbstractGlobalActivityAction
 			this.avatarImg.style.display = 'none';
 			this.label.classList.remove('has-avatar');
 		}
-	}
-
-	private getDefaultAccountAvatarIcon(): URI | undefined {
-		const currentDefaultAccount = this.defaultAccountService.currentDefaultAccount;
-		if (!currentDefaultAccount) {
-			return undefined;
-		}
-
-		const accounts = this.groupedAccounts.get(currentDefaultAccount.authenticationProvider.id);
-		return accounts?.find(account => account.label === currentDefaultAccount.accountName)?.icon;
 	}
 
 	//#region overrides
@@ -579,18 +548,6 @@ export class AccountsActivityActionViewItem extends AbstractGlobalActivityAction
 			}
 		};
 		appendCommandGroups(sharedAccountCommandGroups);
-
-		const codexAccountActions = this.initialized
-			? createCodexAccountMenuActions(this.codexAccountService, shouldShowCodexAccount(this.configurationService, false))
-			: [];
-		if (codexAccountActions.length) {
-			if (menus.length) {
-				menus.push(new Separator());
-			}
-			for (const action of codexAccountActions) {
-				menus.push(action instanceof Action ? disposables.add(action) : action);
-			}
-		}
 
 		appendCommandGroups(remainingCommandGroups);
 
@@ -779,9 +736,7 @@ export class SimpleAccountActivityActionViewItem extends AccountsActivityActionV
 		@ILogService logService: ILogService,
 		@IActivityService activityService: IActivityService,
 		@IInstantiationService instantiationService: IInstantiationService,
-		@ICommandService commandService: ICommandService,
-		@ICodexAccountService codexAccountService: ICodexAccountService,
-		@IDefaultAccountService defaultAccountService: IDefaultAccountService,
+		@ICommandService commandService: ICommandService
 	) {
 		super(() => simpleActivityContextMenuActions(storageService, true),
 			{
@@ -792,7 +747,7 @@ export class SimpleAccountActivityActionViewItem extends AccountsActivityActionV
 				}),
 				hoverOptions,
 				compact: true,
-			}, () => undefined, actions => actions, themeService, lifecycleService, hoverService, contextMenuService, menuService, contextKeyService, authenticationService, environmentService, productService, configurationService, keybindingService, secretStorageService, logService, activityService, instantiationService, commandService, codexAccountService, defaultAccountService);
+			}, () => undefined, actions => actions, themeService, lifecycleService, hoverService, contextMenuService, menuService, contextKeyService, authenticationService, environmentService, productService, configurationService, keybindingService, secretStorageService, logService, activityService, instantiationService, commandService);
 	}
 }
 

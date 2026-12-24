@@ -9,7 +9,7 @@
  * `detectHttpImport` tells which one a text is and returns it in the client's model.
  */
 
-import { parse as parseYaml, YamlNode } from '../../../../base/common/yaml.js';
+import { parse as parseYaml, YamlNode, YamlScalarNode } from '../../../../base/common/yaml.js';
 import { IHttpRequestSpec } from '../../../services/voltRuntime/common/ide/httpFile.js';
 import { emptyHttpAuth, emptyHttpCollection, emptyHttpFolder, emptyHttpRequest, httpPathVariablesFor, httpRequestFromSpec, httpRequestsOf, httpUrlWithQuery, IHttpCollection, IHttpEnvironment, IHttpFolder, IHttpKeyValue, IHttpRequest } from './httpCollection.js';
 import { httpFileToCollection } from './httpDotHttp.js';
@@ -582,17 +582,31 @@ export type IHttpImport =
 	| { kind: 'request'; request: IHttpRequest; source: 'curl' }
 	| { kind: 'unknown'; reason: string };
 
+/** The parser hands every scalar over as text; an unquoted one is a null, a boolean or a number when it reads as one. */
+function yamlScalar(node: YamlScalarNode): unknown {
+	if (node.format !== 'none') {
+		return node.value;
+	}
+	switch (node.value) {
+		case '': return '';
+		case '~': case 'null': return null;
+		case 'true': return true;
+		case 'false': return false;
+	}
+	return /^[-+]?(\.\d+|\d+(\.\d*)?)([eE][-+]?\d+)?$/.test(node.value) ? Number(node.value) : node.value;
+}
+
 function yamlValue(node: YamlNode): unknown {
 	switch (node.type) {
-		case 'object': {
+		case 'map': {
 			const out: Json = {};
 			for (const property of node.properties) {
 				out[property.key.value] = yamlValue(property.value);
 			}
 			return out;
 		}
-		case 'array': return node.items.map(yamlValue);
-		default: return node.value;
+		case 'sequence': return node.items.map(yamlValue);
+		default: return yamlScalar(node);
 	}
 }
 

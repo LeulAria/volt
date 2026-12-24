@@ -12,7 +12,7 @@ import { Disposable, DisposableStore, IDisposable, toDisposable } from '../../..
 import * as marked from '../../../../../base/common/marked/marked.js';
 import { IMouseWheelEvent } from '../../../../../base/browser/mouseEvent.js';
 import { CodeWindow } from '../../../../../base/browser/window.js';
-import { MarkdownRenderer } from '../../../../../editor/browser/widget/markdownRenderer/browser/markdownRenderer.js';
+import { MarkdownRenderer } from './voltMarkdownRenderer.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { localize } from '../../../../../nls.js';

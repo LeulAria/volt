@@ -11,9 +11,6 @@ import { ITerminalProfileResolverService } from '../common/terminal.js';
 import { TerminalNativeContribution } from './terminalNativeContribution.js';
 import { ElectronTerminalProfileResolverService } from './terminalProfileResolverService.js';
 import { LocalTerminalBackendContribution } from './localTerminalBackend.js';
-import { registerAction2 } from '../../../../platform/actions/common/actions.js';
-import { isMacintosh } from '../../../../base/common/platform.js';
-import { InstallShellScriptWithCopilotAction, registerInstallShellScriptWithCopilotMenu } from './terminalInstallActions.js';
 
 // Register services
 registerMainProcessRemoteService(ILocalPtyService, TerminalIpcChannels.LocalPty);
@@ -25,8 +22,3 @@ registerSingleton(ITerminalProfileResolverService, ElectronTerminalProfileResolv
 // terminal while connecting to the remote.
 registerWorkbenchContribution2(LocalTerminalBackendContribution.ID, LocalTerminalBackendContribution, WorkbenchPhase.BlockStartup);
 registerWorkbenchContribution2(TerminalNativeContribution.ID, TerminalNativeContribution, WorkbenchPhase.AfterRestored);
-
-if (isMacintosh) {
-	registerAction2(InstallShellScriptWithCopilotAction);
-	registerInstallShellScriptWithCopilotMenu();
-}

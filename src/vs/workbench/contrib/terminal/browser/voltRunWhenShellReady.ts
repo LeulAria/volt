@@ -83,11 +83,7 @@ function waitForPrompt(instance: ITerminalInstance, integration: boolean): Promi
 			}
 			timer = setTimeout(check, QUIET_MS);
 		};
-		store.add(instance.capabilities.onDidAddCapabilityType(type => {
-			if (type === TerminalCapability.CommandDetection) {
-				done();
-			}
-		}));
+		store.add(instance.capabilities.onDidAddCommandDetectionCapability(() => done()));
 		store.add(instance.onData(data => {
 			tail = (tail + data).slice(-400);
 			arm();

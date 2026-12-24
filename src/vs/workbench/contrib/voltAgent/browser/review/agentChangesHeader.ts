@@ -554,7 +554,7 @@ export class AgentChangesHeader extends Disposable implements IMultiDiffEditorHe
 				return;
 			}
 			next = MultiDiffEditorInput.fromResourceMultiDiffEditorInput({
-				multiDiffSource: ScmHistoryItemResolver.getMultiDiffSourceUri(this.repository.provider, pick.commit),
+				multiDiffSource: ScmHistoryItemResolver.getMultiDiffSourceUri(this.repository.provider, pick.commit.id, pick.commit.parentIds[0], pick.commit.displayId),
 				label: getHistoryItemEditorTitle(pick.commit),
 			}, this.instantiationService);
 			commitInputs.set(next, { kind: 'commit', sessionId: this.target.sessionId, commit: pick.commit });

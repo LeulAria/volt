@@ -113,7 +113,7 @@ export class VoltHttpTransportMainService extends NodeRequestService {
 			}) as unknown as IRawRequestFunction;
 			data = undefined;
 		}
-		return super.request({ type, url, user, password, headers, timeout, data, followRedirects, disableCache, getRawRequest: () => raw, isChromiumNetwork: true }, token).then(context => {
+		return super.request({ callSite: 'volt.voltHttpTransportMain', type, url, user, password, headers, timeout, data, followRedirects, disableCache, getRawRequest: () => raw, isChromiumNetwork: true }, token).then(context => {
 			// Electron's response tells the version it came over; only headers and status cross to the window.
 			const version = (context.res as { readonly httpVersion?: unknown }).httpVersion;
 			return typeof version === 'string' && version ? { res: { statusCode: context.res.statusCode, headers: { ...context.res.headers, [VOLT_HTTP_VERSION_HEADER]: version.replace(/\.0$/, '') } }, stream: context.stream } : context;

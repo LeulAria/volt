@@ -643,8 +643,8 @@ export class AgentUpdateButtonContribution extends Disposable implements IWorkbe
 		switch (state.type) {
 			case StateType.AvailableForDownload:
 				return channel && !isLinux
-					? { label: localize('voltUpdate.installOther', "Install {0}", channelName(channel)), run: () => this.updateService.downloadUpdate() }
-					: { label: localize('voltUpdate.download', "Download"), run: () => this.updateService.downloadUpdate() };
+					? { label: localize('voltUpdate.installOther', "Install {0}", channelName(channel)), run: () => this.updateService.downloadUpdate(true) }
+					: { label: localize('voltUpdate.download', "Download"), run: () => this.updateService.downloadUpdate(true) };
 			case StateType.Downloaded:
 				return { label: localize('voltUpdate.install', "Install Update"), run: () => this.updateService.applyUpdate() };
 			case StateType.Ready:

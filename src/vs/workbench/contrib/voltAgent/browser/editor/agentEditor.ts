@@ -34,7 +34,7 @@ import { generateUuid } from '../../../../../base/common/uuid.js';
 import { IKeyboardEvent } from '../../../../../base/browser/keyboardEvent.js';
 import { ICodeEditor } from '../../../../../editor/browser/editorBrowser.js';
 import { EditorExtensionsRegistry } from '../../../../../editor/browser/editorExtensions.js';
-import { MarkdownRenderer } from '../../../../../editor/browser/widget/markdownRenderer/browser/markdownRenderer.js';
+import { MarkdownRenderer } from '../blocks/voltMarkdownRenderer.js';
 import { preloadMarkdownExtras } from '../blocks/agentMarkdown.js';
 import { createDiagramViewer, diagramKind } from '../blocks/agentMermaid.js';
 import { createMessageCopyIcon } from '../blocks/agentCodeBlock.js';
@@ -51,7 +51,8 @@ import { DropIntoEditorController } from '../../../../../editor/contrib/dropOrPa
 import { InlineCompletionsController } from '../../../../../editor/contrib/inlineCompletions/browser/controller/inlineCompletionsController.js';
 import { IComposerPredictionContext, registerComposerContext } from '../../../../services/voltRuntime/common/prediction/composerContext.js';
 import { IVoltPredictionService } from '../../../../services/voltRuntime/common/prediction.js';
-import { EDITOR_FONT_DEFAULTS, IEditorOptions as ICodeEditorOptions } from '../../../../../editor/common/config/editorOptions.js';
+import { IEditorOptions as ICodeEditorOptions } from '../../../../../editor/common/config/editorOptions.js';
+import { EDITOR_FONT_DEFAULTS } from '../../../../../editor/common/config/fontInfo.js';
 import { ITextModel } from '../../../../../editor/common/model.js';
 import { ILanguageService } from '../../../../../editor/common/languages/language.js';
 import { IModelService } from '../../../../../editor/common/services/model.js';

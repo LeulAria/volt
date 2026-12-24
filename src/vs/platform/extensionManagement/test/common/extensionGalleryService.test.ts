@@ -246,12 +246,10 @@ suite('Extension Gallery Service', () => {
 		const report = await service.getExtensionsControlManifest();
 		assert.deepStrictEqual({
 			ordinary: report.deprecated['publisher.extension'],
-			migration: report.deprecated['publisher.old'],
-			copilotMigration: report.deprecated[productService.defaultChatAgent.extensionId.toLowerCase()]?.extension?.autoMigrate
+			migration: report.deprecated['publisher.old']
 		}, {
 			ordinary: {},
-			migration: { disallowInstall: true, extension: { id: 'publisher.new', displayName: 'New', autoMigrate: { storage: true }, preRelease: true } },
-			copilotMigration: { storage: false, donotDisable: true }
+			migration: { disallowInstall: true, extension: { id: 'publisher.new', displayName: 'New', autoMigrate: { storage: true }, preRelease: true } }
 		});
 	});
 

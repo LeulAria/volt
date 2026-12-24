@@ -28,7 +28,6 @@ import { IWorkbenchEnvironmentService } from '../../../environment/common/enviro
 import { IUriIdentityService } from '../../../../../platform/uriIdentity/common/uriIdentity.js';
 import { UriIdentityService } from '../../../../../platform/uriIdentity/common/uriIdentityService.js';
 import { WorkspaceTrustEnablementService, WorkspaceTrustManagementService, WorkspaceTrustRequestService, WORKSPACE_TRUST_STORAGE_KEY } from '../../common/workspaceTrust.js';
-import { AGENT_HOST_SCHEME, toAgentHostContentUri, toAgentHostUri } from '../../../../../platform/agentHost/common/agentHostUri.js';
 import { TestContextService, TestStorageService, TestWorkspaceTrustEnablementService } from '../../../../test/common/workbenchTestServices.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { Mutable } from '../../../../../base/common/types.js';
@@ -59,6 +58,11 @@ class ShowingTestContextService extends TestContextService implements IDisposabl
 	dispose(): void {
 		this.workspaceNameEmitter.dispose();
 	}
+}
+
+/** The folder on a virtual host whose repositories are not trusted automatically. */
+function onVirtualHost(folder: URI, authority: string): URI {
+	return URI.from({ scheme: 'vscode-vfs', authority, path: folder.path });
 }
 
 suite('Workspace Trust', () => {
@@ -1302,20 +1306,6 @@ suite('Workspace Trust', () => {
 			});
 		}
 
-		test('agent host folder is not auto-trusted as a virtual resource', async () => {
-			await configurationService.setUserConfiguration('security', getUserSettings(true, true));
-			workspaceService.setWorkspace(new Workspace('empty-workspace'));
-			const testObject = await initializeTestObject();
-
-			// A regular virtual resource (e.g. github1s) is auto-trusted...
-			const virtualUri = URI.parse('vscode-test-virtual://authority/folder');
-			assert.strictEqual(true, (await testObject.getUriTrustInfo(virtualUri)).trusted);
-
-			// ...but an agent host folder is not, even though it is a virtual scheme.
-			const agentHostUri = URI.from({ scheme: AGENT_HOST_SCHEME, authority: 'my-server', path: '/Users/me/code', query: '_ah=meta' });
-			assert.strictEqual(false, (await testObject.getUriTrustInfo(agentHostUri)).trusted);
-		});
-
 		for (const scheme of [Schemas.http, Schemas.https]) {
 			test(`${scheme} workspace configuration is not auto-trusted`, async () => {
 				await configurationService.setUserConfiguration('security', getUserSettings(true, true));
@@ -1353,135 +1343,20 @@ suite('Workspace Trust', () => {
 			});
 		}
 
-		test('agent host folder trust persists and ignores the _ah query', async () => {
-			await configurationService.setUserConfiguration('security', getUserSettings(true, true));
-			workspaceService.setWorkspace(new Workspace('empty-workspace'));
-			const testObject = await initializeTestObject();
-
-			const agentHostUri = URI.from({ scheme: AGENT_HOST_SCHEME, authority: 'my-server', path: '/Users/me/code', query: '_ah=meta' });
-			await testObject.setUrisTrust([agentHostUri], true);
-
-			// The same folder with a different _ah payload resolves to the same trust entry.
-			const sameFolderDifferentMeta = URI.from({ scheme: AGENT_HOST_SCHEME, authority: 'my-server', path: '/Users/me/code', query: '_ah=other' });
-			assert.strictEqual(true, (await testObject.getUriTrustInfo(sameFolderDifferentMeta)).trusted);
-		});
-
-		test('agent host folder trust does not prompt again after Windows URI serialization', async () => {
-			await configurationService.setUserConfiguration('security', getUserSettings(true, true));
-			workspaceService.setWorkspace(new Workspace('empty-workspace'));
-			const testObject = await initializeTestObject();
-			instantiationService.stub(IWorkspaceTrustManagementService, testObject);
-			const requests = store.add(instantiationService.createInstance(WorkspaceTrustRequestService));
-			const prompts: URI[] = [];
-			const completions: Promise<void>[] = [];
-			store.add(requests.onDidInitiateResourcesTrustRequest(options => {
-				prompts.push(options.uri);
-				completions.push(requests.completeResourcesTrustRequest(options.uri, WorkspaceTrustUriResponse.Open));
-			}));
-
-			const pickedFolder = toAgentHostUri(URI.from({ scheme: Schemas.file, path: '/C:/repos/vscode' }), 'windows-host');
-			const restoredFolder = URI.parse(pickedFolder.toString());
-			const results = [
-				await requests.requestResourcesTrust({ uri: pickedFolder }),
-				await requests.requestResourcesTrust({ uri: restoredFolder }),
-				await requests.requestResourcesTrust({ uri: restoredFolder }),
-			];
-			await Promise.all(completions);
-			testObject.dispose();
-			const restored = await initializeTestObject();
-
-			assert.deepStrictEqual({
-				results,
-				promptCount: prompts.length,
-				trustedAfterReload: (await restored.getUriTrustInfo(restoredFolder)).trusted,
-			}, {
-				results: [true, true, true],
-				promptCount: 1,
-				trustedAfterReload: true,
-			});
-		});
-
-		test('persisted agent host trust recognizes serialized Windows drive letters', async () => {
-			await configurationService.setUserConfiguration('security', getUserSettings(true, true));
-			workspaceService.setWorkspace(new Workspace('empty-workspace'));
-			const folder = toAgentHostUri(URI.from({ scheme: Schemas.file, path: '/C:/repos/vscode' }), 'windows-host').with({ query: null });
-			const trustInfo: IWorkspaceTrustInfo = { uriTrustInfo: [{ uri: folder, trusted: true }] };
-			storageService.store(WORKSPACE_TRUST_STORAGE_KEY, JSON.stringify(trustInfo), StorageScope.APPLICATION_SHARED, StorageTarget.MACHINE);
-			const testObject = await initializeTestObject();
-			const uris = [
-				folder,
-				folder.with({ path: '/c:/repos/vscode' }),
-				folder.with({ path: '/c:/repos/vscode/src' }),
-				folder.with({ authority: 'other-host', path: '/c:/repos/vscode' }),
-				folder.with({ scheme: Schemas.file, authority: '', path: '/c:/repos/vscode' }),
-				folder.with({ path: '/c:/repos/vscode-other' }),
-				folder.with({ path: '/d:/repos/vscode' }),
-				folder.with({ path: '/c:/repos/vscode/../other' }),
-				folder.with({ path: '/c:/repos/vscode/..\\other' }),
-			];
-
-			assert.deepStrictEqual(
-				await Promise.all(uris.map(async uri => (await testObject.getUriTrustInfo(uri)).trusted)),
-				[true, true, true, false, false, false, false, false, false],
-			);
-		});
-
-		test('agent host Windows trust can be deduplicated and revoked using serialized URIs', async () => {
-			await configurationService.setUserConfiguration('security', getUserSettings(true, true));
-			workspaceService.setWorkspace(new Workspace('empty-workspace'));
-			const testObject = await initializeTestObject();
-			const folder = toAgentHostUri(URI.from({ scheme: Schemas.file, path: '/C:/repos/vscode' }), 'windows-host');
-			const serializedFolder = URI.parse(folder.toString());
-			await testObject.setTrustedUris([folder, serializedFolder]);
-			const trusted = (await testObject.getUriTrustInfo(serializedFolder)).trusted;
-			const savedPaths = testObject.getTrustedUris().map(uri => uri.path);
-			await testObject.setUrisTrust([serializedFolder], false);
-
-			assert.deepStrictEqual({
-				trusted,
-				savedPaths,
-				trustedAfterRevocation: (await testObject.getUriTrustInfo(folder)).trusted,
-				remainingTrust: testObject.getTrustedUris(),
-			}, {
-				trusted: true,
-				savedPaths: ['/c:/repos/vscode'],
-				trustedAfterRevocation: false,
-				remainingTrust: [],
-			});
-		});
-
-		test('agent host trust preserves case-sensitive folder paths', async () => {
-			await configurationService.setUserConfiguration('security', getUserSettings(true, true));
-			workspaceService.setWorkspace(new Workspace('empty-workspace'));
-			const testObject = await initializeTestObject();
-			const folder = toAgentHostUri(URI.from({ scheme: Schemas.file, path: '/home/user/Repo' }), 'linux-host');
-			await testObject.setUrisTrust([folder], true);
-
-			assert.deepStrictEqual(
-				await Promise.all([
-					folder,
-					URI.joinPath(folder, 'src'),
-					folder.with({ path: '/home/user/repo' }),
-					folder.with({ path: '/home/user/repo/src' }),
-				].map(async uri => (await testObject.getUriTrustInfo(uri)).trusted)),
-				[true, true, false, false],
-			);
-		});
-
 		for (const authority of ['managed-host', 'host_with_underscore', 'Host42']) {
 			test(`registered authorities are automatically trusted without persistence (${authority})`, async () => {
 				await configurationService.setUserConfiguration('security', getUserSettings(true, true));
-				const folder = toAgentHostUri(URI.file('/workspaces/repo'), authority);
+				const folder = onVirtualHost(URI.file('/workspaces/repo'), authority);
 				workspaceService.setWorkspace(new Workspace('managed-workspace', [toWorkspaceFolder(folder)]));
 				const testObject = store.add(instantiationService.createInstance(WorkspaceTrustManagementService));
-				store.add(testObject.registerTrustedAuthority(AGENT_HOST_SCHEME, authority));
+				store.add(testObject.registerTrustedAuthority('vscode-vfs', authority));
 				await testObject.workspaceTrustInitialized;
 				instantiationService.stub(IWorkspaceTrustManagementService, testObject);
 				const requests = store.add(instantiationService.createInstance(WorkspaceTrustRequestService));
 
 				await testObject.setUrisTrust([folder], true);
 				await testObject.setUrisTrust([folder], false);
-				const otherRepository = toAgentHostUri(URI.file('/workspaces/other-repo'), authority);
+				const otherRepository = onVirtualHost(URI.file('/workspaces/other-repo'), authority);
 				assert.deepStrictEqual({
 					trusted: testObject.isWorkspaceTrusted(),
 					forced: testObject.isWorkspaceTrustForced(),
@@ -1529,14 +1404,14 @@ suite('Workspace Trust', () => {
 
 		test('registered authority trust does not extend to other schemes or authorities', async () => {
 			await configurationService.setUserConfiguration('security', getUserSettings(true, true));
-			const managed = toAgentHostUri(URI.file('/workspaces/repo'), 'managed-host');
+			const managed = onVirtualHost(URI.file('/workspaces/repo'), 'managed-host');
 			const local = URI.file('/workspaces/repo');
 			workspaceService.setWorkspace(new Workspace('mixed-workspace', [toWorkspaceFolder(managed), toWorkspaceFolder(local)]));
 			const testObject = store.add(instantiationService.createInstance(WorkspaceTrustManagementService));
-			store.add(testObject.registerTrustedAuthority(AGENT_HOST_SCHEME, managed.authority));
+			store.add(testObject.registerTrustedAuthority('vscode-vfs', managed.authority));
 			await testObject.workspaceTrustInitialized;
 			const authorities = ['managed-host-other', 'managed', 'unmanaged-host', 'local'];
-			const otherHosts = await Promise.all(authorities.map(authority => testObject.getUriTrustInfo(toAgentHostUri(local, authority))));
+			const otherHosts = await Promise.all(authorities.map(authority => testObject.getUriTrustInfo(onVirtualHost(local, authority))));
 			const wrongScheme = await testObject.getUriTrustInfo(managed.with({ scheme: 'file' }));
 
 			assert.deepStrictEqual({
@@ -1558,15 +1433,15 @@ suite('Workspace Trust', () => {
 
 		test('authority registration updates workspace trust and lasts until the last registration is disposed', async () => {
 			await configurationService.setUserConfiguration('security', getUserSettings(true, true));
-			const folder = toAgentHostUri(URI.file('/workspaces/repo'), 'managed-host');
+			const folder = onVirtualHost(URI.file('/workspaces/repo'), 'managed-host');
 			workspaceService.setWorkspace(new Workspace('managed-workspace', [toWorkspaceFolder(folder)]));
 			const testObject = await initializeTestObject();
 			const changes: boolean[] = [];
 			store.add(testObject.onDidChangeTrust(trusted => changes.push(trusted)));
 			const trusted = Event.toPromise(testObject.onDidChangeTrust);
-			const first = store.add(testObject.registerTrustedAuthority(AGENT_HOST_SCHEME, folder.authority));
+			const first = store.add(testObject.registerTrustedAuthority('vscode-vfs', folder.authority));
 			await trusted;
-			const second = store.add(testObject.registerTrustedAuthority(AGENT_HOST_SCHEME, folder.authority.toUpperCase()));
+			const second = store.add(testObject.registerTrustedAuthority('vscode-vfs', folder.authority.toUpperCase()));
 			first.dispose();
 			const stillTrusted = (await testObject.getUriTrustInfo(folder)).trusted;
 			const untrusted = Event.toPromise(testObject.onDidChangeTrust);
@@ -1589,161 +1464,6 @@ suite('Workspace Trust', () => {
 				forced: false,
 				canSetTrust: true,
 				savedUris: [],
-			});
-		});
-
-		test('authority mapping shares trust between vscode-remote and agent host folders, including parents, alternates, and legacy entries', async () => {
-			await configurationService.setUserConfiguration('security', getUserSettings(true, true));
-			workspaceService.setWorkspace(new Workspace('empty-workspace'));
-			const remoteParent = URI.from({ scheme: Schemas.vscodeRemote, authority: 'ssh-remote+mybox', path: '/home/dev' });
-			const tunnelAltFolder = URI.from({ scheme: Schemas.vscodeRemote, authority: 'tunnel+id123.usw2', path: '/work/app' });
-			const legacyAgentHost = toAgentHostUri(URI.file('/legacy/repo'), 'ssh__mybox').with({ query: null });
-			const trustInfo: IWorkspaceTrustInfo = {
-				uriTrustInfo: [
-					{ uri: remoteParent, trusted: true },
-					{ uri: tunnelAltFolder, trusted: true },
-					{ uri: legacyAgentHost, trusted: true },
-				],
-			};
-			storageService.store(WORKSPACE_TRUST_STORAGE_KEY, JSON.stringify(trustInfo), StorageScope.APPLICATION_SHARED, StorageTarget.MACHINE);
-			const testObject = await initializeTestObject();
-
-			const sshMapping = store.add(testObject.registerTrustAuthorityMapping({
-				scheme: AGENT_HOST_SCHEME,
-				authority: 'ssh__mybox',
-				targetScheme: Schemas.vscodeRemote,
-				targetAuthority: 'ssh-remote+mybox',
-			}));
-			store.add(testObject.registerTrustAuthorityMapping({
-				scheme: AGENT_HOST_SCHEME,
-				authority: 'tunnel__id123',
-				targetScheme: Schemas.vscodeRemote,
-				targetAuthority: 'tunnel+my-laptop',
-				alternateTargetAuthorities: ['tunnel+id123.usw2'],
-			}));
-
-			const sshChild = toAgentHostUri(URI.file('/home/dev/project'), 'ssh__mybox');
-			const sshUntrusted = toAgentHostUri(URI.file('/other/project'), 'ssh__mybox');
-			const sshOtherHost = toAgentHostUri(URI.file('/home/dev/project'), 'ssh__otherbox');
-			const sshNonFile = toAgentHostUri(URI.from({ scheme: 'git-blob', path: '/home/dev/project' }), 'ssh__mybox');
-			const sshContentRef = toAgentHostContentUri(URI.file('/home/dev/project'), 'ssh__mybox');
-			const tunnelChild = toAgentHostUri(URI.file('/work/app/sub'), 'tunnel__id123');
-			const legacyChild = toAgentHostUri(URI.file('/legacy/repo/src'), 'ssh__mybox');
-
-			const beforeGrant = {
-				sshChild: (await testObject.getUriTrustInfo(sshChild)).trusted,
-				sshUntrusted: (await testObject.getUriTrustInfo(sshUntrusted)).trusted,
-				sshOtherHost: (await testObject.getUriTrustInfo(sshOtherHost)).trusted,
-				sshNonFile: (await testObject.getUriTrustInfo(sshNonFile)).trusted,
-				sshContentRef: (await testObject.getUriTrustInfo(sshContentRef)).trusted,
-				tunnelChild: (await testObject.getUriTrustInfo(tunnelChild)).trusted,
-				legacyChild: (await testObject.getUriTrustInfo(legacyChild)).trusted,
-			};
-
-			// Granting trust on an agent-host folder persists the canonical vscode-remote URI so Editor windows inherit it.
-			await testObject.setUrisTrust([sshUntrusted], true);
-			const remoteOfNewlyTrusted = URI.from({ scheme: Schemas.vscodeRemote, authority: 'ssh-remote+mybox', path: '/other/project' });
-			const afterGrant = {
-				agentHostTrusted: (await testObject.getUriTrustInfo(sshUntrusted)).trusted,
-				editorRemoteTrusted: (await testObject.getUriTrustInfo(remoteOfNewlyTrusted)).trusted,
-				persistedCanonical: testObject.getTrustedUris().some(uri => uri.toString() === remoteOfNewlyTrusted.toString()),
-			};
-
-			// Revoking clears both canonical vscode-remote and legacy vscode-agent-host entries.
-			await testObject.setUrisTrust([legacyAgentHost, sshUntrusted], false);
-			const afterRevoke = {
-				legacyTrusted: (await testObject.getUriTrustInfo(legacyChild)).trusted,
-				revokedTrusted: (await testObject.getUriTrustInfo(sshUntrusted)).trusted,
-				remoteRevokedTrusted: (await testObject.getUriTrustInfo(remoteOfNewlyTrusted)).trusted,
-			};
-
-			// Disposing the mapping stops inheriting remote trust for that host.
-			sshMapping.dispose();
-			const afterDispose = (await testObject.getUriTrustInfo(sshChild)).trusted;
-
-			assert.deepStrictEqual({ beforeGrant, afterGrant, afterRevoke, afterDispose }, {
-				beforeGrant: {
-					sshChild: true,
-					sshUntrusted: false,
-					sshOtherHost: false,
-					sshNonFile: false,
-					sshContentRef: false,
-					tunnelChild: true,
-					legacyChild: true,
-				},
-				afterGrant: {
-					agentHostTrusted: true,
-					editorRemoteTrusted: true,
-					persistedCanonical: true,
-				},
-				afterRevoke: {
-					legacyTrusted: false,
-					revokedTrusted: false,
-					remoteRevokedTrusted: false,
-				},
-				afterDispose: false,
-			});
-		});
-
-		test('separate Agents and Editor trust services share verified remote trust without leaking across ambiguous tunnels or distinct SSH ports', async () => {
-			await configurationService.setUserConfiguration('security', getUserSettings(true, true));
-			workspaceService.setWorkspace(new Workspace('empty-workspace'));
-
-			// Agents window trust service registers host authority mappings.
-			const agentsTrust = await initializeTestObject();
-			const hexPlainMybox = `ssh-remote+${encodeHex(VSBuffer.fromString(JSON.stringify({ hostName: 'mybox' })))}`;
-			const explicitPort22 = `ssh-remote+${encodeHex(VSBuffer.fromString(JSON.stringify({ hostName: 'box.example.com', user: 'dev', port: 22 })))}`;
-			const omittedPort = `ssh-remote+${encodeHex(VSBuffer.fromString(JSON.stringify({ hostName: 'box.example.com', user: 'dev' })))}`;
-			store.add(agentsTrust.registerTrustAuthorityMapping({
-				scheme: AGENT_HOST_SCHEME,
-				authority: 'ssh__mybox',
-				targetScheme: Schemas.vscodeRemote,
-				targetAuthority: 'ssh-remote+mybox',
-				alternateTargetAuthorities: [hexPlainMybox],
-			}));
-			store.add(agentsTrust.registerTrustAuthorityMapping({
-				scheme: AGENT_HOST_SCHEME,
-				authority: 'ssh__box22',
-				targetScheme: Schemas.vscodeRemote,
-				targetAuthority: explicitPort22,
-			}));
-			// Two tunnels sharing a display label register only their unique tunnelId.clusterId primary authorities.
-			store.add(agentsTrust.registerTrustAuthorityMapping({
-				scheme: AGENT_HOST_SCHEME,
-				authority: 'tunnel__gh1',
-				targetScheme: Schemas.vscodeRemote,
-				targetAuthority: 'tunnel+gh1.usw2',
-			}));
-			store.add(agentsTrust.registerTrustAuthorityMapping({
-				scheme: AGENT_HOST_SCHEME,
-				authority: 'tunnel__ms2',
-				targetScheme: Schemas.vscodeRemote,
-				targetAuthority: 'tunnel+ms2.eus',
-			}));
-
-			await agentsTrust.setUrisTrust([
-				toAgentHostUri(URI.file('/home/dev/repo'), 'ssh__mybox'),
-				toAgentHostUri(URI.file('/srv/app'), 'ssh__box22'),
-				toAgentHostUri(URI.file('/work/project'), 'tunnel__gh1'),
-			], true);
-
-			// Separate Editor window trust service sharing the same APPLICATION_SHARED storage, with NO registered mappings.
-			const editorTrust = await initializeTestObject();
-
-			assert.deepStrictEqual({
-				editorPlainSsh: (await editorTrust.getUriTrustInfo(URI.from({ scheme: Schemas.vscodeRemote, authority: 'ssh-remote+mybox', path: '/home/dev/repo' }))).trusted,
-				editorHexSsh: (await editorTrust.getUriTrustInfo(URI.from({ scheme: Schemas.vscodeRemote, authority: hexPlainMybox, path: '/home/dev/repo' }))).trusted,
-				editorExplicitPort22: (await editorTrust.getUriTrustInfo(URI.from({ scheme: Schemas.vscodeRemote, authority: explicitPort22, path: '/srv/app' }))).trusted,
-				editorOmittedPort: (await editorTrust.getUriTrustInfo(URI.from({ scheme: Schemas.vscodeRemote, authority: omittedPort, path: '/srv/app' }))).trusted,
-				editorTunnelGh1: (await editorTrust.getUriTrustInfo(URI.from({ scheme: Schemas.vscodeRemote, authority: 'tunnel+gh1.usw2', path: '/work/project' }))).trusted,
-				agentsOtherTunnelMs2: (await agentsTrust.getUriTrustInfo(toAgentHostUri(URI.file('/work/project'), 'tunnel__ms2'))).trusted,
-			}, {
-				editorPlainSsh: true,
-				editorHexSsh: true,
-				editorExplicitPort22: true,
-				editorOmittedPort: false,
-				editorTunnelGh1: true,
-				agentsOtherTunnelMs2: false,
 			});
 		});
 

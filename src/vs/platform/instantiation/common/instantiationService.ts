@@ -104,6 +104,12 @@ export class InstantiationService implements IInstantiationService {
 						this._throwIfStrict(`[invokeFunction] unknown service '${id}'`, false);
 					}
 					return result;
+				},
+				getIfExists: <T>(id: ServiceIdentifier<T>) => {
+					if (_done) {
+						throw illegalState('service accessor is only valid during the invocation of its target method');
+					}
+					return this._getOrCreateServiceInstance(id, _trace);
 				}
 			};
 			return fn(accessor, ...args);

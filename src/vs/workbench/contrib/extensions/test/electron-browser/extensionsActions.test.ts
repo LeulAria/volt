@@ -79,6 +79,7 @@ import { HoverPosition } from '../../../../../base/browser/ui/hover/hoverWidget.
 import { IMarkdownString, MarkdownString } from '../../../../../base/common/htmlContent.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { ExtensionsInput } from '../../common/extensionsInput.js';
+import { IVoltExtensionSandboxService } from '../../../../services/extensions/common/voltExtensionSandbox.js';
 import { Renderer as ExtensionListRenderer } from '../../browser/extensionsList.js';
 
 let instantiationService: TestInstantiationService;
@@ -97,6 +98,7 @@ function setupTest(disposables: Pick<DisposableStore, 'add'>) {
 	instantiationService = disposables.add(new TestInstantiationService());
 
 	instantiationService.stub(IEnvironmentService, TestEnvironmentService);
+	instantiationService.stub(IVoltExtensionSandboxService, { onDidChange: Event.None, isOptedIn: () => false, state: () => ({ kind: 'shared' }) });
 	instantiationService.stub(IWorkbenchEnvironmentService, TestEnvironmentService);
 
 	instantiationService.stub(ITelemetryService, NullTelemetryService);

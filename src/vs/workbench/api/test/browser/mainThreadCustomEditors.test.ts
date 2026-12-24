@@ -138,6 +138,12 @@ suite('MainThreadCustomEditors', () => {
 		};
 
 		const mainThreadWebviews = new class extends mock<MainThreadWebviews>() {
+			override setOwner() { }
+			// Core's description of the extension; the real one is tested in voltWebviewOwnership.test.ts.
+			override readonly ownership = new class extends mock<MainThreadWebviews['ownership']>() {
+				override extension(data: { readonly id: ExtensionIdentifier | string }) { return { id: new ExtensionIdentifier(typeof data.id === 'string' ? data.id : data.id.value) }; }
+			};
+
 			override getWebviewResolvedFailedContent(viewType: string) {
 				return `failed to load ${viewType}`;
 			}

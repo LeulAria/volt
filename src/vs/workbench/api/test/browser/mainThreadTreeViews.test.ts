@@ -205,6 +205,7 @@ suite('MainThreadHostTreeView', function () {
 					return mockExtHostWithDrag;
 				}
 				drain(): any { return null; }
+				hostsExtension() { return true; }
 			}, new TestViewsService(), new TestNotificationService(), dragTestExtensionService, new NullLogService(), NullTelemetryService));
 		dragTestMainThreadTreeViews.$registerTreeViewDataProvider(testTreeViewIdWithDrag, {
 			showCollapseAll: false,

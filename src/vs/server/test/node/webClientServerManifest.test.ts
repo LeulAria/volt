@@ -35,7 +35,7 @@ suite('WebClientServer manifest', () => {
 		instantiationService.stub(IProductService, { _serviceBrand: undefined, ...product });
 		instantiationService.stub(ICSSDevelopmentService, { isEnabled: false });
 
-		return instantiationService.createInstance(WebClientServer, new NoneServerConnectionToken(), basePath, '/oss-dev');
+		return instantiationService.createInstance(WebClientServer, new NoneServerConnectionToken(), basePath, '/oss-dev', undefined);
 	}
 
 	function createResponse(): TestResponse {

@@ -289,6 +289,6 @@ suite('Shared IconPicker', () => {
 		const open = radius();
 		harness.hidden.fire({ reason: QuickInputHideReason.Gesture });
 		await result;
-		assert.deepStrictEqual({ open, closed: radius() }, { open: '8px', closed: '12px' });
+		assert.deepStrictEqual({ open, closed: radius() }, { open: '8px', closed: '6px' /* Volt's quick input radius */ });
 	});
 });

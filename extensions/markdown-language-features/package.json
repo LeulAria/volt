@@ -2029,7 +2029,7 @@
           },
           "markdown.preview.markEditorSelection": {
             "type": "boolean",
-            "default": false,
+            "default": true,
             "description": "%markdown.preview.markEditorSelection.desc%",
             "scope": "resource"
           },
@@ -2041,7 +2041,7 @@
           },
           "markdown.preview.doubleClickToSwitchToEditor": {
             "type": "boolean",
-            "default": false,
+            "default": true,
             "description": "%markdown.preview.doubleClickToSwitchToEditor.desc%",
             "scope": "resource"
           },

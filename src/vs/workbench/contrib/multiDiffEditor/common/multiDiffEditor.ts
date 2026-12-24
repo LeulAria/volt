@@ -25,9 +25,9 @@ export const MULTI_DIFF_EDITOR_ID = 'multiDiffEditor';
 export const TOGGLE_MULTI_DIFF_EDITOR_FILE_LIST_COMMAND_ID = 'multiDiffEditor.toggleFileList';
 
 export const multiDiffEditorExperimentalVariantSetting = 'multiDiffEditor.experimental.variant';
-export const defaultMultiDiffEditorExperimentalVariant = 'cards';
+export const defaultMultiDiffEditorExperimentalVariant = 'noCardsNonCompact'; // Volt keeps the look its diffs have always had
 
-export type MultiDiffEditorExperimentalVariant = 'cards' | 'noCards';
+export type MultiDiffEditorExperimentalVariant = 'cards' | 'noCards' | 'noCardsNonCompact';
 
 export function getWorkbenchMultiDiffEditorVariant(variant: MultiDiffEditorExperimentalVariant): MultiDiffEditorVariant {
 	return variant;
@@ -190,8 +190,9 @@ Registry.as<IConfigurationRegistry>(Extensions.Configuration).registerConfigurat
 	properties: {
 		[multiDiffEditorExperimentalVariantSetting]: {
 			type: 'string',
-			enum: ['cards', 'noCards'],
+			enum: ['noCardsNonCompact', 'cards', 'noCards'],
 			enumDescriptions: [
+				localize('multiDiffEditor.experimental.variant.noCardsNonCompact', "Use the standard variant."),
 				localize('multiDiffEditor.experimental.variant.cards', "Use the compact card-based variant."),
 				localize('multiDiffEditor.experimental.variant.noCards', "Use the compact variant without cards."),
 			],

@@ -23,7 +23,7 @@ import { IVoltPrRepoRef, voltPrErrorMessage } from '../../../../../platform/volt
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { IMultiDiffSourceResolver, IResolvedMultiDiffSource, MultiDiffEditorItem } from '../../../multiDiffEditor/browser/multiDiffSourceResolverService.js';
 import { MultiDiffEditorInput } from '../../../multiDiffEditor/browser/multiDiffEditorInput.js';
-import { IMultiDiffEditorOptions } from '../../../../../editor/browser/widget/multiDiffEditor/multiDiffEditorWidgetImpl.js';
+import { IMultiDiffEditorOptions } from '../../../../../editor/common/multiDiffEditor.js';
 import { openInAgentTools } from '../workspace/agentSurfaceHost.js';
 import { IAgentPullRequestService } from './agentPullRequestService.js';
 

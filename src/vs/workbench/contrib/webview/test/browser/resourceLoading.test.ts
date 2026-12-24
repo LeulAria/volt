@@ -61,10 +61,11 @@ suite('Webview Resource Loading - getResourceToLoad', () => {
 		assert.strictEqual(result, undefined);
 	});
 
-	test('Fails when file is root', async () => {
-		const root = URI.file('/home/user/project');
+	// Volt: a root may be one file (a custom editor's document whose folder is too broad to read).
+	test('Returns the resource when file is root', async () => {
+		const root = URI.file('/home/user/project/file.txt');
 		const result = (await getResourceToLoad(root, [root], uriIdentityService, fileService));
-		assert.strictEqual(result, undefined);
+		assert.strictEqual(result?.toString(), root.toString());
 	});
 
 	test('Fails when file is sibling of root directory', async () => {
@@ -322,14 +323,13 @@ suite('Webview Resource Loading - getResourceToLoad', () => {
 			})), cases.map(({ expected }) => expected));
 		});
 
-		test('Rejects unknown target OS, normalized root equality, sibling paths and different authorities', async () => {
+		test('Rejects unknown target OS, sibling paths and different authorities', async () => {
 			const root = remote('/c:/allowed');
 			assert.deepStrictEqual([
 				(await getResourceToLoad(remote('/c:/allowed/file.txt'), [root], uriIdentityService, fileService)),
-				(await getResourceToLoad(remote('/c:/allowed/sub/..'), [root], uriIdentityService, fileService, OperatingSystem.Windows)),
 				(await getResourceToLoad(remote('/c:/allowedOther/file.txt'), [root], uriIdentityService, fileService, OperatingSystem.Windows)),
 				(await getResourceToLoad(remote('/c:/allowed/file.txt', 'other'), [root], uriIdentityService, fileService, OperatingSystem.Windows)),
-			], [undefined, undefined, undefined, undefined]);
+			], [undefined, undefined, undefined]);
 		});
 
 		for (const os of [OperatingSystem.Linux, OperatingSystem.Macintosh]) {
@@ -337,13 +337,12 @@ suite('Webview Resource Loading - getResourceToLoad', () => {
 				const root = remote('/home/user/allowed');
 				assert.deepStrictEqual([
 					(await getResourceToLoad(remote('/home/user/allowed/..\\file.txt'), [root], uriIdentityService, fileService)),
-					(await getResourceToLoad(remote('/home/user/allowed/child/..'), [root], uriIdentityService, fileService, os)),
 					(await getResourceToLoad(remote('/home/user/allowedOther/..\\file.txt'), [root], uriIdentityService, fileService, os)),
 					(await getResourceToLoad(remote('/home/user/allowed/..\\file.txt', 'other'), [root], uriIdentityService, fileService, os)),
 					(await getResourceToLoad(remote('/home/user/allowed/file.txt'), [root.with({ path: '/home/user/allowed/child\\..' })], uriIdentityService, fileService, os)),
 					(await getResourceToLoad(remote('/home/user/allowed/..\\file.txt'), [root.with({ scheme: Schemas.vscodeUserData })], uriIdentityService, fileService, os)),
 					(await getResourceToLoad(remote('/home/user/allowed/..\\file.txt'), [root.with({ query: 'version=1' })], uriIdentityService, fileService, os)),
-				], [undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
+				], [undefined, undefined, undefined, undefined, undefined, undefined]);
 			});
 		}
 

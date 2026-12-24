@@ -54,7 +54,7 @@ suite('Volt HTTP client: the agent server\'s transport for the browser workbench
 	test('a request is answered with every header and its body', async () => {
 		const server = await serve({ '/hello': ok('hi') });
 		try {
-			const context = await transport.request({ type: 'GET', url: `${server.base}/hello` }, CancellationToken.None);
+			const context = await transport.request({ callSite: 'volt.voltHttpNodeTransport', type: 'GET', url: `${server.base}/hello` }, CancellationToken.None);
 			assert.strictEqual(context.res.statusCode, 200);
 			assert.strictEqual(context.res.headers['x-only-outside-a-page'], 'yes');
 			assert.strictEqual((await streamToBuffer(context.stream)).toString(), 'hi');
@@ -66,11 +66,11 @@ suite('Volt HTTP client: the agent server\'s transport for the browser workbench
 	test('redirects are followed hop by hop, up to the request\'s maximum', async () => {
 		const server = await serve({ '/a': redirect(302, '/b'), '/b': redirect(301, '/c'), '/c': ok('end') });
 		try {
-			const followed = await transport.request({ type: 'GET', url: `${server.base}/a` }, CancellationToken.None);
+			const followed = await transport.request({ callSite: 'volt.voltHttpNodeTransport', type: 'GET', url: `${server.base}/a` }, CancellationToken.None);
 			assert.strictEqual(followed.res.statusCode, 200);
 			assert.deepStrictEqual(server.seen.map(s => s.url), ['/a', '/b', '/c']);
 
-			const capped = await transport.request({ type: 'GET', url: `${server.base}/a`, followRedirects: 1 }, CancellationToken.None);
+			const capped = await transport.request({ callSite: 'volt.voltHttpNodeTransport', type: 'GET', url: `${server.base}/a`, followRedirects: 1 }, CancellationToken.None);
 			assert.strictEqual(capped.res.statusCode, 301, 'the second redirect is the answer');
 		} finally {
 			await server.close();
@@ -81,7 +81,7 @@ suite('Volt HTTP client: the agent server\'s transport for the browser workbench
 		const server = await serve({ '/a': redirect(307, '/b'), '/b': ok('no') });
 		try {
 			for (const options of [{ followRedirects: 0 }, { manualRedirects: true }]) {
-				const context = await transport.request({ type: 'GET', url: `${server.base}/a`, ...options }, CancellationToken.None);
+				const context = await transport.request({ callSite: 'volt.voltHttpNodeTransport', type: 'GET', url: `${server.base}/a`, ...options }, CancellationToken.None);
 				assert.strictEqual(context.res.statusCode, 307);
 				assert.strictEqual(context.res.headers['location'], '/b');
 			}
@@ -94,8 +94,8 @@ suite('Volt HTTP client: the agent server\'s transport for the browser workbench
 	test('a 303 after a POST is fetched with GET and no body; a 307 keeps the method and body', async () => {
 		const server = await serve({ '/see-other': redirect(303, '/done'), '/temporary': redirect(307, '/done'), '/done': ok('done') });
 		try {
-			await transport.request({ type: 'POST', url: `${server.base}/see-other`, data: 'payload' }, CancellationToken.None);
-			await transport.request({ type: 'POST', url: `${server.base}/temporary`, data: 'payload' }, CancellationToken.None);
+			await transport.request({ callSite: 'volt.voltHttpNodeTransport', type: 'POST', url: `${server.base}/see-other`, data: 'payload' }, CancellationToken.None);
+			await transport.request({ callSite: 'volt.voltHttpNodeTransport', type: 'POST', url: `${server.base}/temporary`, data: 'payload' }, CancellationToken.None);
 			const done = server.seen.filter(s => s.url === '/done');
 			assert.deepStrictEqual(done.map(s => [s.method, s.body]), [['GET', ''], ['POST', 'payload']]);
 		} finally {
@@ -107,7 +107,7 @@ suite('Volt HTTP client: the agent server\'s transport for the browser workbench
 		const other = await serve({ '/elsewhere': ok('other') });
 		const server = await serve({ '/start': redirect(302, `${other.base}/elsewhere`) });
 		try {
-			await transport.request({ type: 'GET', url: `${server.base}/start`, user: 'ada', password: 'secret' }, CancellationToken.None);
+			await transport.request({ callSite: 'volt.voltHttpNodeTransport', type: 'GET', url: `${server.base}/start`, user: 'ada', password: 'secret' }, CancellationToken.None);
 			assert.strictEqual(server.seen[0].authorization, `Basic ${Buffer.from('ada:secret').toString('base64')}`);
 			assert.strictEqual(other.seen[0].authorization, undefined);
 		} finally {

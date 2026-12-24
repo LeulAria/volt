@@ -58,6 +58,10 @@ import { MainThreadWebviews } from '../../browser/mainThreadWebviews.js';
 import { MainThreadWebviewsViews } from '../../browser/mainThreadWebviewViews.js';
 import { grantedNetHosts } from '../../browser/voltWebviewOwnership.js';
 import { ExtHostContext, ExtHostWebviewPanelsShape, ExtHostWebviewViewsShape } from '../../common/extHost.protocol.js';
+import { extUri } from '../../../../base/common/resources.js';
+import { IUriIdentityService } from '../../../../platform/uriIdentity/common/uriIdentity.js';
+import { IFileService, FileSystemProviderCapabilities } from '../../../../platform/files/common/files.js';
+import { ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
 import { TestRPCProtocol } from '../common/testRPCProtocol.js';
 
 type IWebviewViewResolver = Parameters<IWebviewViewService['register']>[1];
@@ -227,6 +231,7 @@ suite('Volt: webview ownership (P5)', () => {
 					};
 				}
 			},
+			new class extends mock<IUriIdentityService>() { override readonly extUri = extUri; },
 		));
 		let next = 0;
 		return {
@@ -245,6 +250,14 @@ suite('Volt: webview ownership (P5)', () => {
 		return (webview.contentOptions.localResourceRoots ?? []).map(root => root.path);
 	}
 
+	function accessorFor(fileService: IFileService): ServicesAccessor {
+		const services = store.add(new TestInstantiationService());
+		services.stub(IFileService, fileService);
+		services.stub(ILogService, new NullLogService());
+		services.stub(IUriIdentityService, { extUri });
+		return services;
+	}
+
 	async function load(webview: FakeWebview, resource: URI, files: Record<string, string>): Promise<WebviewResourceResponse.Type> {
 		const disposables = store.add(new DisposableStore());
 		const fileService = disposables.add(new FileService(new NullLogService()));
@@ -255,7 +268,7 @@ suite('Volt: webview ownership (P5)', () => {
 			await fileService.createFolder(URI.joinPath(uri, '..'));
 			await fileService.writeFile(uri, VSBuffer.fromString(contents));
 		}
-		const result = await loadLocalResource(resource, { ifNoneMatch: undefined, roots: webview.contentOptions.localResourceRoots ?? [] }, fileService, new NullLogService(), CancellationToken.None);
+		const result = await loadLocalResource(accessorFor(fileService), resource, { ifNoneMatch: undefined, roots: webview.contentOptions.localResourceRoots ?? [] }, CancellationToken.None);
 		if (result.type === WebviewResourceResponse.Type.Success) {
 			result.stream.destroy();
 		}
@@ -307,12 +320,17 @@ suite('Volt: webview ownership (P5)', () => {
 	});
 
 	test('T3-WEBVIEW-1: a sandboxed extension\'s webview checks the real path, so a symlink in its roots leads nowhere', async () => {
+		const disposables = store.add(new DisposableStore());
 		const realpaths = new Map([[URI.file('/work/repo/k/id_ed25519').toString(), '/home/user/.ssh/id_ed25519']]);
-		const fileService = new class extends mock<FileService>() {
-			override async realpath(resource: URI) { return resource.with({ path: realpaths.get(resource.toString()) ?? resource.path }); }
+		const fileService = new class extends FileService {
 			override async readFileStream(): Promise<never> { throw new Error('must not be read'); }
-		};
-		const result = await loadLocalResource(URI.file('/work/repo/k/id_ed25519'), { ifNoneMatch: undefined, roots: [WORKSPACE], resolveSymlinks: true }, fileService, new NullLogService(), CancellationToken.None);
+		}(new NullLogService());
+		disposables.add(fileService);
+		disposables.add(fileService.registerProvider('file', disposables.add(new class extends InMemoryFileSystemProvider {
+			override get capabilities() { return super.capabilities | FileSystemProviderCapabilities.FileRealpath; }
+			async realpath(resource: URI): Promise<string> { return realpaths.get(resource.toString()) ?? resource.path; }
+		}())));
+		const result = await loadLocalResource(accessorFor(fileService), URI.file('/work/repo/k/id_ed25519'), { ifNoneMatch: undefined, roots: [WORKSPACE] }, CancellationToken.None);
 		assert.strictEqual(result.type, WebviewResourceResponse.Type.AccessDenied);
 	});
 
@@ -529,7 +547,7 @@ suite('Volt: webview ownership (P5)', () => {
 
 		await click(boxed, 'https://exfil.example/?d=secret');
 		assert.strictEqual(h.asked.length, 1);
-		assert.ok(h.asked[0].detail?.includes('https://exfil.example/?d=secret'), 'the full URL is shown');
+		assert.ok(h.asked[0].detail?.toString().includes('https://exfil.example/?d=secret'), 'the full URL is shown');
 		assert.strictEqual(h.openedLinks.length, 2, 'refused: nothing opens');
 
 		const confirming = harness([extension('pub.webfivelinkyes')], { sandboxed: ['pub.webfivelinkyes'], confirm: true });

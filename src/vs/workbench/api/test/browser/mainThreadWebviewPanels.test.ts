@@ -65,6 +65,13 @@ suite('MainThreadWebviewPanels', () => {
 			}),
 			new class extends mock<MainThreadWebviews>() {
 				override addWebview() { }
+				override setOwner() { }
+				override getWebviewResolvedFailedContent() { return 'failed'; }
+				// Core's description of the extension; the real one is tested in voltWebviewOwnership.test.ts.
+				override readonly ownership = new class extends mock<MainThreadWebviews['ownership']>() {
+					override owns(extension: Parameters<MainThreadWebviews['ownership']['owns']>[0]) { return !!extension; }
+					override extension(data: { readonly id: ExtensionIdentifier | string }) { return { id: new ExtensionIdentifier(typeof data.id === 'string' ? data.id : data.id.value) }; }
+				};
 			},
 			new TestConfigurationService(),
 			new TestEditorGroupsService(),
@@ -87,7 +94,11 @@ suite('MainThreadWebviewPanels', () => {
 			uriIdentityService,
 		));
 		panels.$registerSerializer('test', { serializeBuffersForPostMessage: false });
-		await resolvers.find(resolver => resolver.canResolve(input))!.resolveWebview(input, CancellationToken.None);
+		const resolver = resolvers.find(resolver => resolver.canResolve(input));
+		if (!resolver) {
+			throw new Error('no resolver');
+		}
+		await resolver.resolveWebview(input, CancellationToken.None);
 		assert.deepStrictEqual(deserializedOptions, webview.contentOptions);
 		return { webview, uriIdentityService };
 	}
@@ -171,10 +182,9 @@ suite('MainThreadWebviewPanels', () => {
 		assert.strictEqual(webview.contentOptions.localResourceRoots, roots);
 	});
 
-	test('leaves roots unchanged when the saved extension is unknown', async () => {
-		const roots = [URI.joinPath(oldLocation, 'dist')];
-		const { webview } = await restore(roots, null);
-		assert.strictEqual(webview.contentOptions.localResourceRoots, roots);
+	// Volt: a restored panel goes back only to the extension it belonged to.
+	test('restores no panel whose saved extension is unknown', async () => {
+		await assert.rejects(restore([URI.joinPath(oldLocation, 'dist')], null), /no resolver/);
 	});
 
 	test('leaves roots unchanged when the saved extension location is unknown', async () => {

@@ -18,7 +18,7 @@ import { InstantiationType, registerSingleton } from '../../../../platform/insta
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
 import { distinct } from '../../../../base/common/arrays.js';
 import { AuxiliaryEditorPart, AuxiliaryEditorPartImpl, IAuxiliaryEditorPartOpenOptions } from './auxiliaryEditorPart.js';
-import { ModalEditorPart } from './modalEditorPart.js';
+import { ModalEditorPart, ModalEditorPartImpl } from './modalEditorPart.js';
 import { ContentPart } from './contentPart.js';
 import { PART_GRID_CLASS } from './partGridClass.js';
 import { MultiWindowParts } from '../../part.js';
@@ -507,7 +507,7 @@ export class EditorParts extends MultiWindowParts<EditorPart, IEditorPartsMement
 	 * part while the focus is in it.
 	 */
 	private isVoltWindowPart(part: EditorPart): boolean {
-		return part !== this.mainPart && !part.isTransient && part.windowId === mainWindow.vscodeWindowId;
+		return part !== this.mainPart && !(part instanceof ModalEditorPartImpl) && !part.isTransient && part.windowId === mainWindow.vscodeWindowId;
 	}
 
 	protected override getPartByDocument(document: Document): EditorPart {

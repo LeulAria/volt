@@ -398,7 +398,7 @@ export class GitGraphEditor extends EditorPane implements IGitGraphInspectorHost
 				return holding[0];
 			}
 		}
-		return this.scmViewService.activeRepository.get() ?? repositories.find(repository => repository.provider.providerId === 'git') ?? repositories[0];
+		return this.scmViewService.activeRepository.get()?.repository ?? repositories.find(repository => repository.provider.providerId === 'git') ?? repositories[0];
 	}
 
 	private onRepositoriesChanged(): void {

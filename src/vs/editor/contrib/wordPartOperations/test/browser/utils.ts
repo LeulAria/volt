@@ -20,4 +20,8 @@ export class StaticServiceAccessor implements ServicesAccessor {
 		}
 		return value as T;
 	}
+
+	public getIfExists<T>(id: ServiceIdentifier<T>): T | undefined {
+		return this.services.get(id) as T | undefined;
+	}
 }

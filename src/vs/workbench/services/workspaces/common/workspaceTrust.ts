@@ -15,8 +15,6 @@ import { InstantiationType, registerSingleton } from '../../../../platform/insta
 import { IRemoteAuthorityResolverService, ResolverResult } from '../../../../platform/remote/common/remoteAuthorityResolver.js';
 import { getRemoteAuthority } from '../../../../platform/remote/common/remoteHosts.js';
 import { isVirtualResource } from '../../../../platform/workspace/common/virtualWorkspace.js';
-import { AGENT_HOST_SCHEME, isAgentHostFileUri } from '../../../../platform/agentHost/common/agentHostUri.js';
-import { canonicalizeSSHRemoteAuthority, getAlternateSSHRemoteAuthority } from '../../../../platform/agentHost/common/remoteAgentHostAuthority.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
 import { ISingleFolderWorkspaceIdentifier, isSavedWorkspace, isSingleFolderWorkspaceIdentifier, isTemporaryWorkspace, IWorkspace, IWorkspaceContextService, IWorkspaceFolder, toWorkspaceIdentifier, WorkbenchState } from '../../../../platform/workspace/common/workspace.js';
 import { WorkspaceTrustRequestOptions, IWorkspaceTrustAuthorityMapping, IWorkspaceTrustManagementService, IWorkspaceTrustInfo, IWorkspaceTrustUriInfo, IWorkspaceTrustRequestService, IWorkspaceTrustTransitionParticipant, WorkspaceTrustUriResponse, IWorkspaceTrustEnablementService, ResourceTrustRequestOptions } from '../../../../platform/workspace/common/workspaceTrust.js';
@@ -239,7 +237,7 @@ export class WorkspaceTrustManagementService extends Disposable implements IWork
 
 	private normalizeTrustUri(uri: URI): URI {
 		// Match the drive-letter casing used by serialized remote resource URIs.
-		return uri.scheme === AGENT_HOST_SCHEME || uri.scheme === Schemas.vscodeRemote ? URI.parse(uri.toString()) : uri;
+		return uri.scheme === Schemas.vscodeRemote ? URI.parse(uri.toString()) : uri;
 	}
 
 	private async getCanonicalUri(uri: URI): Promise<URI> {
@@ -289,14 +287,8 @@ export class WorkspaceTrustManagementService extends Disposable implements IWork
 		}
 
 		const authorityMapping = this.findAuthorityMapping(canonicalUri);
-		if (authorityMapping && (canonicalUri.scheme !== AGENT_HOST_SCHEME || isAgentHostFileUri(canonicalUri))) {
+		if (authorityMapping) {
 			canonicalUri = canonicalUri.with({ scheme: authorityMapping.targetScheme, authority: authorityMapping.targetAuthority });
-		}
-		if (canonicalUri.scheme === Schemas.vscodeRemote) {
-			const canonicalSSH = canonicalizeSSHRemoteAuthority(canonicalUri.authority);
-			if (canonicalSSH) {
-				canonicalUri = canonicalUri.with({ authority: canonicalSSH });
-			}
 		}
 
 		// Ignore query and fragment sections of URIs.
@@ -321,17 +313,6 @@ export class WorkspaceTrustManagementService extends Disposable implements IWork
 				candidates.push(normalized);
 			}
 		};
-
-		if (uri.scheme === Schemas.vscodeRemote) {
-			const canonicalSSH = canonicalizeSSHRemoteAuthority(uri.authority);
-			if (canonicalSSH) {
-				addCandidate(uri.with({ authority: canonicalSSH }));
-			}
-			const alternateSSH = getAlternateSSHRemoteAuthority(uri.authority);
-			if (alternateSSH) {
-				addCandidate(uri.with({ authority: alternateSSH }));
-			}
-		}
 
 		for (const mapping of this._authorityMappings) {
 			const matchesTarget = uri.scheme === mapping.targetScheme && (
@@ -631,8 +612,8 @@ export class WorkspaceTrustManagementService extends Disposable implements IWork
 	}
 
 	private isTrustedVirtualResource(uri: URI): boolean {
-		// Network, repository, and agent host resources can carry executable workspace configuration.
-		return isVirtualResource(uri) && !matchesSomeScheme(uri, Schemas.http, Schemas.https, 'vscode-vfs', AGENT_HOST_SCHEME);
+		// Network and repository resources can carry executable workspace configuration.
+		return isVirtualResource(uri) && !matchesSomeScheme(uri, Schemas.http, Schemas.https, 'vscode-vfs');
 	}
 
 	private isTrustedByRemote(uri: URI): boolean {

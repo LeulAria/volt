@@ -16,7 +16,6 @@ import { IConfigurationService } from '../../../../../platform/configuration/com
 import { ConfigurationScope, Extensions as ConfigurationExtensions, IConfigurationNode, IConfigurationRegistry } from '../../../../../platform/configuration/common/configurationRegistry.js';
 import { IConfirmation, IDialogService } from '../../../../../platform/dialogs/common/dialogs.js';
 import { FileService } from '../../../../../platform/files/common/fileService.js';
-import { IFileService } from '../../../../../platform/files/common/files.js';
 import { InMemoryFileSystemProvider } from '../../../../../platform/files/common/inMemoryFilesystemProvider.js';
 import { ILabelService } from '../../../../../platform/label/common/label.js';
 import { NullLogService } from '../../../../../platform/log/common/log.js';
@@ -39,6 +38,8 @@ import { IRemoteAgentService } from '../../../../services/remote/common/remoteAg
 import { IStatusbarService } from '../../../../services/statusbar/browser/statusbar.js';
 import { UserDataProfileService } from '../../../../services/userDataProfile/common/userDataProfileService.js';
 import { TestEnvironmentService, workbenchInstantiationService } from '../../../../test/browser/workbenchTestServices.js';
+import { ILayoutService } from '../../../../../platform/layout/browser/layoutService.js';
+import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
 import { WorkspaceTrustUXHandler } from '../../browser/workspace.contribution.js';
 
 const ROOT = URI.file('tests').with({ scheme: 'vscode-tests' });
@@ -123,8 +124,9 @@ suite('Workspace trust prompt in Agents mode', () => {
 			new class extends mock<IHostService>() { override readonly hasFocus = false; override readonly onDidChangeFocus = Event.None; },
 			new class extends mock<IProductService>() { override readonly nameShort = 'Code'; },
 			new class extends mock<IRemoteAgentService>() { },
+			new class extends mock<ILayoutService>() { },
+			new class extends mock<IOpenerService>() { },
 			new class extends mock<IWorkbenchEnvironmentService>() { },
-			new class extends mock<IFileService>() { },
 		));
 		return { fileService, workspaceService, workspaceTrust, agentsModeService, prompts, trustChanges, windowFolder };
 	}

@@ -219,6 +219,7 @@ export class GitHubReposService extends Disposable implements IGitHubReposServic
 			throw new Error(describeGithubRefusal(refusal, HOST));
 		}
 		const context = await this.requestService.request({
+			callSite: 'volt.githubRepos',
 			type: 'GET',
 			url: `${API}${path}`,
 			headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Volt', ...headers },

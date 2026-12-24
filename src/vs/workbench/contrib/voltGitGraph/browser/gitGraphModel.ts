@@ -119,7 +119,7 @@ export class GitGraphLaneBuilder {
 
 			result.push({
 				historyItem: { ...item, references },
-				isCurrent: item.id === this.current?.revision,
+				kind: item.id === this.current?.revision ? 'HEAD' : 'node',
 				inputSwimlanes: inputSwimlanes as ISCMHistoryItemGraphNode[],
 				outputSwimlanes,
 			});

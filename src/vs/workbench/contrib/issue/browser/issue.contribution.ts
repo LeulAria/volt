@@ -16,8 +16,6 @@ import { BrowserIssueService } from './issueService.js';
 import './issueTroubleshoot.js';
 import { IIssueFormService, IWorkbenchIssueService } from '../common/issue.js';
 import { BaseIssueContribution } from '../common/issue.contribution.js';
-import { BrowserRecordingService, IRecordingService } from './recordingService.js';
-import { BrowserGitHubUploadService, IGitHubUploadService } from './githubUploadService.js';
 
 
 class WebIssueContribution extends BaseIssueContribution {
@@ -42,8 +40,6 @@ registerWorkbenchContribution2(WebIssueContribution.ID, WebIssueContribution, Wo
 
 registerSingleton(IWorkbenchIssueService, BrowserIssueService, InstantiationType.Delayed);
 registerSingleton(IIssueFormService, IssueFormService, InstantiationType.Delayed);
-registerSingleton(IRecordingService, BrowserRecordingService, InstantiationType.Delayed);
-registerSingleton(IGitHubUploadService, BrowserGitHubUploadService, InstantiationType.Delayed);
 
 CommandsRegistry.registerCommand('_issues.getSystemStatus', (accessor) => {
 	return nls.localize('statusUnsupported', "The --status argument is not yet supported in browsers.");

@@ -22,6 +22,8 @@ function createExtension(id: string, deps?: string[], extensionAffinity?: string
 		name: id,
 		publisher: 'test',
 		version: '1.0.0',
+		// Volt: a third-party extension gets a sandboxed host of its own, so affinity is for the ones in the shared hosts.
+		isBuiltin: true,
 		engines: { vscode: '*' },
 		main: 'main.js',
 		extensionDependencies: deps,

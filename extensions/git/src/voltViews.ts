@@ -189,7 +189,7 @@ abstract class RepositoryTree implements TreeDataProvider<Node>, IDisposable {
 	}
 
 	private watch(repository: Repository): void {
-		const disposables = [repository.sourceControl.onDidChangeSelection(() => this.refresh())];
+		const disposables = [repository.sourceControl.sourceControl.onDidChangeSelection(() => this.refresh())];
 		disposables.push(...this.watchRepository(repository));
 		this.repositoryDisposables.set(repository, disposables);
 	}
@@ -200,7 +200,7 @@ abstract class RepositoryTree implements TreeDataProvider<Node>, IDisposable {
 	protected abstract getItem(node: Node): TreeItem;
 
 	protected repositories(): Repository[] {
-		const selected = this.model.repositories.filter(repository => repository.sourceControl.selected);
+		const selected = this.model.repositories.filter(repository => repository.sourceControl.sourceControl.selected);
 		return selected.length > 0 ? selected : this.model.repositories.slice(0, 1);
 	}
 
@@ -724,7 +724,7 @@ export class VoltGitViews implements IDisposable {
 
 	/** The repository the views list: the one selected in Source Control, else the first. */
 	private repository(): Repository | undefined {
-		return this.model.repositories.find(repository => repository.sourceControl.selected) ?? this.model.repositories[0];
+		return this.model.repositories.find(repository => repository.sourceControl.sourceControl.selected) ?? this.model.repositories[0];
 	}
 
 	private async deleteBranch(node: BranchNode): Promise<void> {

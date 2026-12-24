@@ -18,7 +18,7 @@ import { isEqual } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { IDiffEditorOptions, IEditorOptions as ICodeEditorOptions } from '../../../../../editor/common/config/editorOptions.js';
 import { EditorZoom } from '../../../../../editor/common/config/editorZoom.js';
-import { BareFontInfo } from '../../../../../editor/common/config/fontInfo.js';
+import { createBareFontInfoFromRawSettings } from '../../../../../editor/common/config/fontInfoFromSettings.js';
 import { FontMeasurements } from '../../../../../editor/browser/config/fontMeasurements.js';
 import { localize } from '../../../../../nls.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
@@ -38,7 +38,7 @@ import { IViewDescriptorService } from '../../../../common/views.js';
 import { IWorkbenchLayoutService } from '../../../../services/layout/browser/layoutService.js';
 import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { IAgentRuntimeService } from '../../../../services/voltRuntime/common/runtime.js';
-import { IMultiDiffEditorOptions } from '../../../../../editor/browser/widget/multiDiffEditor/multiDiffEditorWidgetImpl.js';
+import { IMultiDiffEditorOptions } from '../../../../../editor/common/multiDiffEditor.js';
 import { IMultiDiffEditorHeader, IMultiDiffEditorLook, setMultiDiffEditorLookProvider } from '../../../multiDiffEditor/browser/multiDiffEditor.js';
 import { MultiDiffEditorInput } from '../../../multiDiffEditor/browser/multiDiffEditorInput.js';
 import { VIEWLET_ID as SCM_VIEWLET_ID } from '../../../scm/common/scm.js';
@@ -97,7 +97,7 @@ function reviewDiffOptions(split: boolean): IDiffEditorOptions {
 function applyReviewDiffMetrics(element: HTMLElement, configurationService: IConfigurationService): void {
 	const settings = configurationService.getValue<ICodeEditorOptions>('editor');
 	const targetWindow = getWindow(element);
-	const fontInfo = FontMeasurements.readFontInfo(targetWindow, BareFontInfo.createFromRawSettings(settings ?? {}, PixelRatio.getInstance(targetWindow).value));
+	const fontInfo = FontMeasurements.readFontInfo(targetWindow, createBareFontInfoFromRawSettings(settings ?? {}, PixelRatio.getInstance(targetWindow).value));
 	element.style.setProperty('--volt-changes-line-height', `${fontInfo.lineHeight}px`);
 	element.style.setProperty('--volt-changes-gutter-width', `${Math.round(LINE_NUMBER_CHARS * fontInfo.maxDigitWidth)}px`);
 }

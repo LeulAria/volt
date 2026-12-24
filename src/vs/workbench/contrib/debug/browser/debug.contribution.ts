@@ -61,7 +61,6 @@ import { StatusBarColorProvider } from './statusbarColorProvider.js';
 import { SET_VARIABLE_ID, VIEW_MEMORY_ID, VariablesView } from './variablesView.js';
 import { ADD_WATCH_ID, ADD_WATCH_LABEL, REMOVE_WATCH_EXPRESSIONS_COMMAND_ID, REMOVE_WATCH_EXPRESSIONS_LABEL, WatchExpressionsView } from './watchExpressionsView.js';
 import { WelcomeView } from './welcomeView.js';
-import { DebugChatContextContribution } from './debugChatIntegration.js';
 
 // Register services
 import './debug.service.contribution.js';
@@ -82,7 +81,6 @@ registerWorkbenchContribution2(StatusBarColorProvider.ID, StatusBarColorProvider
 registerWorkbenchContribution2(DisassemblyViewContribution.ID, DisassemblyViewContribution, WorkbenchPhase.Eventually);
 registerWorkbenchContribution2(DebugLifecycle.ID, DebugLifecycle, WorkbenchPhase.Eventually);
 registerWorkbenchContribution2(DebugUnattendedRestartParticipant.ID, DebugUnattendedRestartParticipant, WorkbenchPhase.AfterRestored);
-registerWorkbenchContribution2(DebugChatContextContribution.ID, DebugChatContextContribution, WorkbenchPhase.AfterRestored);
 
 // Register Quick Access
 Registry.as<IQuickAccessRegistry>(QuickAccessExtensions.Quickaccess).registerQuickAccessProvider({

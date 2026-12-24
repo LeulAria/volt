@@ -1169,7 +1169,7 @@ interface IPosition {
 	top: number;
 }
 
-class ModalEditorPartImpl extends EditorPart implements IModalEditorPart {
+export class ModalEditorPartImpl extends EditorPart implements IModalEditorPart {
 
 	private readonly _onWillClose = this._register(new Emitter<void>());
 	readonly onWillClose = this._onWillClose.event;

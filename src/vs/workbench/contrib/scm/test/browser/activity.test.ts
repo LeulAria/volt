@@ -61,7 +61,7 @@ suite('SCMActiveRepositoryController', () => {
 		assert.deepStrictEqual(names, ['worktree', 'repository', 'worktree']);
 	});
 
-	test('count badge "all" sums the repositories that are not selected in the Repositories view', () => {
+	test('count badge "all" sums only the repositories the view shows', () => {
 		const createRepository = (name: string, resourceCount: number) => {
 			const provider = new class extends mock<ISCMProvider>() {
 				override readonly name = name;
@@ -106,6 +106,7 @@ suite('SCMActiveRepositoryController', () => {
 			titleService
 		));
 
-		assert.deepStrictEqual(badges, [3]);
+		// Volt: a chat's view shows its own repository alone, and the badge counts what it lists.
+		assert.deepStrictEqual(badges, [1]);
 	});
 });

@@ -5,7 +5,7 @@
 
 import * as fs from 'fs';
 import { exec, execFile } from 'child_process';
-import { app, BrowserWindow, clipboard, contentTracing, desktopCapturer, Display, Menu, MessageBoxOptions, MessageBoxReturnValue, nativeImage, Notification, OpenDevToolsOptions, OpenDialogOptions, OpenDialogReturnValue, powerMonitor, SaveDialogOptions, SaveDialogReturnValue, screen, shell, systemPreferences, webContents } from 'electron';
+import { app, BrowserWindow, clipboard, ClipboardItem, contentTracing, desktopCapturer, Display, Menu, MessageBoxOptions, MessageBoxReturnValue, Notification, OpenDevToolsOptions, OpenDialogOptions, OpenDialogReturnValue, powerMonitor, SaveDialogOptions, SaveDialogReturnValue, screen, shell, systemPreferences, webContents } from 'electron';
 import { arch, cpus, freemem, homedir, hostname, loadavg, platform, release, totalmem, type } from 'os';
 import { promisify } from 'util';
 import { memoize } from '../../../base/common/decorators.js';
@@ -15,7 +15,7 @@ import { matchesSomeScheme, Schemas } from '../../../base/common/network.js';
 import { dirname, isAbsolute, join, posix, resolve, win32 } from '../../../base/common/path.js';
 import { isLinux, isMacintosh, isWindows } from '../../../base/common/platform.js';
 import { AddFirstParameterToFunctions, hasKey } from '../../../base/common/types.js';
-import { URI, UriComponents } from '../../../base/common/uri.js';
+import { URI } from '../../../base/common/uri.js';
 import { virtualMachineHint } from '../../../base/node/id.js';
 import { Promises, SymlinkSupport } from '../../../base/node/pfs.js';
 import { findFreePort, isPortFree } from '../../../base/node/ports.js';
@@ -27,7 +27,7 @@ import { IEnvironmentMainService } from '../../environment/electron-main/environ
 import { createDecorator, IInstantiationService } from '../../instantiation/common/instantiation.js';
 import { ILifecycleMainService, IRelaunchOptions } from '../../lifecycle/electron-main/lifecycleMainService.js';
 import { ILogService } from '../../log/common/log.js';
-import { FocusMode, IApplicationBadge, ICommonNativeHostService, INativeAppWindow, INativeAppWindows, INativeHostOptions, INativeSystemWideKeybinding, INativeSystemWideKeybindingResult, INativeZipFile, INativeZipOptions, INativeZipProgress, INativeZipResult, IOpenAgentsWindowOptions, IOSProperties, IOSProxy, IOSProxyConfig, IOSStatistics, IStartTracingOptions, IToastOptions, IToastResult, PowerSaveBlockerType, SystemIdleState, ThermalState } from '../common/native.js';
+import { FocusMode, IApplicationBadge, ICommonNativeHostService, INativeAppWindow, INativeAppWindows, INativeHostOptions, INativeSystemWideKeybinding, INativeSystemWideKeybindingResult, INativeZipFile, INativeZipOptions, INativeZipProgress, INativeZipResult, IOSProperties, IOSProxy, IOSProxyConfig, IOSStatistics, IStartTracingOptions, IToastOptions, IToastResult, PowerSaveBlockerType, SystemIdleState, ThermalState } from '../common/native.js';
 import { excludeOwnWindowSources, getScreenWindowId, getWindowSourceId, OrderedAppWindow, orderAppWindows } from '../common/appWindows.js';
 import { AppWindowCaptureFeedback, IAppWindowCaptureFeedbackOptions, IAppWindowCaptureOverlay } from './appWindowCaptureFeedback.js';
 import { captureMacWindow, getMacScreenWindows } from './macScreenWindows.js';
@@ -36,8 +36,8 @@ import { IGPUProcessMainService } from '../../gpu/electron-main/gpuProcessMainSe
 import { IProductService } from '../../product/common/productService.js';
 import { IPartsSplash } from '../../theme/common/themeService.js';
 import { IThemeMainService } from '../../theme/electron-main/themeMainService.js';
-import { defaultWindowState, ICodeWindow, LoadReason } from '../../window/electron-main/window.js';
-import { AGENTS_LAUNCHER_IPC_CHANNEL, AgentsWindowOpenSource, IAgentsLauncherOptions, IColorScheme, IOpenedAuxiliaryWindow, IOpenedMainWindow, IOpenEmptyWindowOptions, IOpenWindowOptions, IPoint, IRectangle, IWindowFolderLocation, IWindowOpenable } from '../../window/common/window.js';
+import { defaultWindowState, ICodeWindow } from '../../window/electron-main/window.js';
+import { IColorScheme, IOpenedAuxiliaryWindow, IOpenedMainWindow, IOpenEmptyWindowOptions, IOpenWindowOptions, IPoint, IRectangle, IWindowFolderLocation, IWindowOpenable } from '../../window/common/window.js';
 import { IFolderLocationsMainService } from '../../windows/electron-main/folderLocationsMainService.js';
 import { defaultBrowserWindowOptions, isBackgroundThrottlingAllowed, isHiddenWindowMode, IWindowsMainService, OpenContext } from '../../windows/electron-main/windows.js';
 import { isSingleFolderWorkspaceIdentifier, isWorkspaceIdentifier, toWorkspaceIdentifier } from '../../workspace/common/workspace.js';
@@ -54,18 +54,9 @@ import { IConfigurationService } from '../../configuration/common/configuration.
 import { IProxyAuthService } from './auth.js';
 import { AuthInfo, Credentials, IRequestService } from '../../request/common/request.js';
 import { randomPath } from '../../../base/common/extpath.js';
-import { CancellationToken, CancellationTokenSource } from '../../../base/common/cancellation.js';
+import { CancellationTokenSource } from '../../../base/common/cancellation.js';
 import { GPUCompositingState } from './gpuCompositingState.js';
-import { AgentHostEditorUpdate, AgentsWindowInvitationState, IAgentHostEditorState, IAgentsWindowInvitation } from '../../chat/common/agentsWindowInvitation.js';
-import { IApplicationStorageMainService } from '../../storage/electron-main/storageMainService.js';
 import { isOnBatteryPower, isPowerSaveBlockerStarted, onDidChangeOnBatteryPower, startPowerSaveBlocker, stopPowerSaveBlocker } from './power.js';
-import { MouseMoveForwarder } from './mouseMoveForwarder.js';
-
-/**
- * Whether a window that ignores mouse events needs a {@link MouseMoveForwarder} to receive mouse moves: on Windows, Electron 43
- * forwards none to a window opened with `window.open`, such as an auxiliary window (electron/electron#55098, fixed in Electron 44).
- */
-const needsMouseMoveForwarder = isWindows && parseInt(process.versions.electron, 10) < 44;
 
 export interface INativeHostMainService extends AddFirstParameterToFunctions<ICommonNativeHostService, Promise<unknown> /* only methods, not events */, number | undefined /* window ID */> { }
 
@@ -75,9 +66,6 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 	declare readonly _serviceBrand: undefined;
 
 	private readonly gpuCompositingState: GPUCompositingState;
-	private readonly agentsWindowInvitations: AgentsWindowInvitationState;
-	/** The mouse move forwarders of windows that ignore mouse events, by window ID, see {@link needsMouseMoveForwarder}. */
-	private readonly mouseMoveForwarders = this._register(new DisposableMap<number>());
 
 	constructor(
 		@IWindowsMainService private readonly windowsMainService: IWindowsMainService,
@@ -96,15 +84,10 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
 		@IGlobalKeybindingsMainService private readonly globalKeybindingsMainService: IGlobalKeybindingsMainService,
 		@IGPUProcessMainService gpuProcessMainService: IGPUProcessMainService,
-		@IApplicationStorageMainService private readonly applicationStorageService: IApplicationStorageMainService,
 	) {
 		super();
 
 		this.gpuCompositingState = this._register(new GPUCompositingState(gpuProcessMainService));
-		this.agentsWindowInvitations = this._register(new AgentsWindowInvitationState(Date.now, applicationStorageService));
-		this.onDidChangeAgentHostEditorState = this.agentsWindowInvitations.onDidChange;
-		this._register(windowsMainService.onDidDestroyWindow(window => this.agentsWindowInvitations.resetWindow(window.id, false)));
-		this._register(lifecycleMainService.onWillLoadWindow(event => this.agentsWindowInvitations.resetWindow(event.window.id, event.reason === LoadReason.RELOAD)));
 
 		// Events
 		{
@@ -234,50 +217,11 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 
 	readonly onDidChangeDisplay: Event<void>;
 	readonly onDidChangeGPUCompositing: Event<boolean>;
-	readonly onDidChangeAgentHostEditorState: Event<IAgentHostEditorState>;
 
 	//#endregion
 
 
 	//#region Window
-
-	async getAgentHostEditorState(windowId: number | undefined, legacyEditorSessionCount: number): Promise<IAgentHostEditorState> {
-		await this.applicationStorageService.whenReady;
-		return this.agentsWindowInvitations.initialize(legacyEditorSessionCount);
-	}
-
-	async updateAgentHostEditorState(windowId: number | undefined, update: AgentHostEditorUpdate): Promise<void> {
-		await this.applicationStorageService.whenReady;
-		const window = typeof windowId === 'number' ? this.windowsMainService.getWindowById(windowId) : undefined;
-		if (window?.config?.isSessionsWindow && update.kind === 'request') {
-			this.agentsWindowInvitations.update(undefined, update);
-			return;
-		}
-		this.agentsWindowInvitations.update(this.getEditorWindowId(windowId), update);
-	}
-
-	async claimAgentsWindowInvitation(windowId: number | undefined, resource: UriComponents, developerMode: boolean): Promise<IAgentsWindowInvitation | undefined> {
-		await this.applicationStorageService.whenReady;
-		return this.agentsWindowInvitations.claim(this.getEditorWindowId(windowId), URI.revive(resource), developerMode);
-	}
-
-	async markAgentsWindowInvitationShown(windowId: number | undefined, id: string): Promise<void> {
-		await this.applicationStorageService.whenReady;
-		this.agentsWindowInvitations.markShown(this.getEditorWindowId(windowId), id);
-	}
-
-	async releaseAgentsWindowInvitation(windowId: number | undefined, id: string): Promise<void> {
-		await this.applicationStorageService.whenReady;
-		this.agentsWindowInvitations.release(this.getEditorWindowId(windowId), id);
-	}
-
-	private getEditorWindowId(windowId: number | undefined): number {
-		const window = typeof windowId === 'number' ? this.windowsMainService.getWindowById(windowId) : undefined;
-		if (!window || window.config?.isSessionsWindow) {
-			throw new Error('Agent Host editor activity requires an editor window.');
-		}
-		return window.id;
-	}
 
 	getWindows(windowId: number | undefined, options: { includeAuxiliaryWindows: true }): Promise<Array<IOpenedMainWindow | IOpenedAuxiliaryWindow>>;
 	getWindows(windowId: number | undefined, options: { includeAuxiliaryWindows: false }): Promise<Array<IOpenedMainWindow>>;
@@ -345,7 +289,7 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 
 	private async doOpenWindow(windowId: number | undefined, toOpen: IWindowOpenable[], options: IOpenWindowOptions = Object.create(null)): Promise<void> {
 		if (toOpen.length > 0) {
-			const windows = await this.windowsMainService.open({
+			await this.windowsMainService.open({
 				context: OpenContext.API,
 				contextWindowId: windowId,
 				urisToOpen: toOpen,
@@ -365,15 +309,6 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 				forceProfile: options.forceProfile,
 				forceTempProfile: options.forceTempProfile,
 			});
-
-			// Hand off a chat session to the opened window so it restores both the
-			// folder and the session (e.g. the Agents window "Open in VS Code" flow).
-			// Only meaningful when exactly one window is opened so the session is
-			// not sent to an ambiguous target.
-			const chatSessionToOpen = options.chatSessionToOpen;
-			if (chatSessionToOpen && windows.length === 1) {
-				windows[0].sendWhenReady('vscode:openChatSession', CancellationToken.None, URI.revive(chatSessionToOpen).toString());
-			}
 		}
 	}
 
@@ -382,39 +317,6 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 			context: OpenContext.API,
 			contextWindowId: windowId
 		}, options);
-	}
-
-	async openAgentsWindow(windowId: number | undefined, options?: IOpenAgentsWindowOptions): Promise<void> {
-		const windows = await this.windowsMainService.openAgentsWindow({
-			context: OpenContext.API,
-			contextWindowId: windowId,
-			cli: this.environmentMainService.args,
-		}, options?.folderUri ? URI.revive(options.folderUri) : undefined, options?.reveal === 'new' ? 'new' : URI.revive(options?.reveal), options?.source, options?.folderUriIsDefault, options?.draft, options?.onboardingSessionResource ? URI.revive(options.onboardingSessionResource) : undefined, options?.revealRemoteAuthority, options?.workspace);
-		if (windows.length > 0) {
-			// Transfer focus is a no-op on macOS while VS Code is hidden, e.g. when run from a system-wide keybinding
-			windows[0].focus({ mode: FocusMode.Force });
-		}
-	}
-
-	async showAgentsLauncher(windowId: number | undefined, options?: IAgentsLauncherOptions): Promise<void> {
-		this.logService.trace('nativeHostMainService#showAgentsLauncher');
-
-		const agentsWindow = this.windowsMainService.getWindows().find(window => window.config?.isSessionsWindow);
-		if (agentsWindow) {
-			this.logService.trace('nativeHostMainService#showAgentsLauncher: reusing open Agents window');
-			agentsWindow.sendWhenReady(AGENTS_LAUNCHER_IPC_CHANNEL, CancellationToken.None, options);
-			return;
-		}
-
-		this.logService.trace('nativeHostMainService#showAgentsLauncher: opening Agents window');
-		const windows = await this.windowsMainService.openAgentsWindow({
-			context: OpenContext.API,
-			contextWindowId: windowId,
-			cli: this.environmentMainService.args,
-		}, undefined, undefined, AgentsWindowOpenSource.AgentsLauncher);
-		if (windows.length > 0) {
-			windows[0].sendWhenReady(AGENTS_LAUNCHER_IPC_CHANNEL, CancellationToken.None, options);
-		}
 	}
 
 	async syncSystemWideKeybindings(windowId: number | undefined, keybindings: INativeSystemWideKeybinding[]): Promise<INativeSystemWideKeybindingResult> {
@@ -539,29 +441,7 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 	}
 
 	async setWindowIgnoreMouseEvents(windowId: number | undefined, ignore: boolean, options?: INativeHostOptions): Promise<void> {
-		const win = this.exactWindowById(windowId, options)?.win;
-		if (!win) {
-			return;
-		}
-		win.setIgnoreMouseEvents(ignore, { forward: true });
-		if (!ignore) {
-			this.mouseMoveForwarders.deleteAndDispose(win.id);
-		} else if (needsMouseMoveForwarder && !this.mouseMoveForwarders.has(win.id)) {
-			this.mouseMoveForwarders.set(win.id, this.forwardMouseMoves(win));
-		}
-	}
-
-	private forwardMouseMoves(win: BrowserWindow): DisposableStore {
-		const id = win.id;
-		const store = new DisposableStore();
-		store.add(new MouseMoveForwarder({
-			onDidChangeVisibility: Event.any(Event.fromNodeEventEmitter(win, 'show'), Event.fromNodeEventEmitter(win, 'hide')),
-			isVisible: () => win.isVisible(),
-			getContentBounds: () => win.getContentBounds(),
-			sendMouseMove: (x, y) => win.webContents.sendInputEvent({ type: 'mouseMove', x, y }),
-		}, () => screen.getCursorScreenPoint()));
-		store.add(Event.fromNodeEventEmitter(win, 'closed')(() => this.mouseMoveForwarders.deleteAndDispose(id)));
-		return store;
+		this.exactWindowById(windowId, options)?.win?.setIgnoreMouseEvents(ignore, { forward: true });
 	}
 
 	async updateWindowControls(windowId: number | undefined, options: INativeHostOptions & { height?: number; horizontalInset?: number; backgroundColor?: string; foregroundColor?: string; dimmed?: boolean }): Promise<void> {
@@ -1334,9 +1214,31 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 
 	//#region Clipboard
 
+	private static readonly FIND_TEXT_MIME_TYPE = 'electron application/findtext';
+
+	private getClipboard(type?: 'selection' | 'clipboard'): Electron.Clipboard {
+		if (type === 'selection' && clipboard.selection) {
+			return clipboard.selection;
+		}
+
+		return clipboard;
+	}
+
+	private toRawClipboardMimeType(format: string): `electron application/osclipboard;format="${string}"` {
+		return `electron application/osclipboard;format="${format}"`;
+	}
+
+	private toBlobPart(buffer: VSBuffer): Uint8Array<ArrayBuffer> {
+		if (buffer.buffer.buffer instanceof ArrayBuffer) {
+			return buffer.buffer as Uint8Array<ArrayBuffer>;
+		}
+
+		return new Uint8Array(buffer.buffer);
+	}
+
 	async readClipboardText(windowId: number | undefined, type?: 'selection' | 'clipboard'): Promise<string> {
 		this.logService.trace(`readClipboardText in window ${windowId} with type:`, type);
-		const clipboardText = clipboard.readText(type);
+		const clipboardText = await this.getClipboard(type).readText();
 		this.logService.trace(`clipboardText.length :`, clipboardText.length);
 		return clipboardText;
 	}
@@ -1348,35 +1250,82 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 	}
 
 	async readImage(): Promise<Uint8Array> {
-		return clipboard.readImage().toPNG();
+		const items = await clipboard.read();
+		const pngItem = items.find(item => item.types.includes('image/png'));
+		if (!pngItem) {
+			return new Uint8Array(0);
+		}
+
+		const blob = await pngItem.getType('image/png');
+		return blob.bytes();
 	}
 
 	async writeImage(windowId: number | undefined, data: VSBuffer): Promise<void> {
-		clipboard.writeImage(nativeImage.createFromBuffer(Buffer.from(data.buffer)));
+		if (data.byteLength === 0) {
+			return;
+		}
+
+		return clipboard.write([
+			new ClipboardItem({
+				'image/png': new Blob([this.toBlobPart(data)], { type: 'image/png' })
+			})
+		]);
 	}
 
 	async writeClipboardText(windowId: number | undefined, text: string, type?: 'selection' | 'clipboard'): Promise<void> {
-		return clipboard.writeText(text, type);
+		return this.getClipboard(type).writeText(text);
 	}
 
-	async readClipboardFindText(windowId: number | undefined,): Promise<string> {
-		return clipboard.readFindText();
+	async readClipboardFindText(windowId: number | undefined): Promise<string> {
+		if (!isMacintosh) {
+			return '';
+		}
+
+		const items = await clipboard.read();
+		const foundItem = items.find(item => item.types.includes(NativeHostMainService.FIND_TEXT_MIME_TYPE));
+		if (!foundItem) {
+			return '';
+		}
+
+		const blob = await foundItem.getType(NativeHostMainService.FIND_TEXT_MIME_TYPE);
+		return blob.text();
 	}
 
 	async writeClipboardFindText(windowId: number | undefined, text: string): Promise<void> {
-		return clipboard.writeFindText(text);
+		if (!isMacintosh) {
+			return;
+		}
+
+		return clipboard.write([
+			new ClipboardItem({
+				[NativeHostMainService.FIND_TEXT_MIME_TYPE]: text
+			})
+		]);
 	}
 
 	async writeClipboardBuffer(windowId: number | undefined, format: string, buffer: VSBuffer, type?: 'selection' | 'clipboard'): Promise<void> {
-		return clipboard.writeBuffer(format, Buffer.from(buffer.buffer), type);
+		const mimeType = this.toRawClipboardMimeType(format);
+		return this.getClipboard(type).write([
+			new ClipboardItem({
+				[mimeType]: new Blob([this.toBlobPart(buffer)])
+			})
+		]);
 	}
 
 	async readClipboardBuffer(windowId: number | undefined, format: string): Promise<VSBuffer> {
-		return VSBuffer.wrap(clipboard.readBuffer(format));
+		const mimeType = this.toRawClipboardMimeType(format);
+		const items = await clipboard.read();
+		const foundItem = items.find(item => item.types.includes(mimeType));
+		if (!foundItem) {
+			return VSBuffer.alloc(0);
+		}
+
+		const blob = await foundItem.getType(mimeType);
+		return VSBuffer.wrap(await blob.bytes());
 	}
 
 	async hasClipboard(windowId: number | undefined, format: string, type?: 'selection' | 'clipboard'): Promise<boolean> {
-		return clipboard.has(format, type);
+		return this.getClipboard(type).has(this.toRawClipboardMimeType(format));
 	}
 
 	//#endregion
@@ -1657,7 +1606,6 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 		}
 
 		if (options?.enableHeapProfiling) {
-			await contentTracing.enableHeapProfiling();
 			await contentTracing.startRecording({
 				recording_mode: 'record-until-full',
 				included_categories: categories.split(','),
@@ -1665,7 +1613,8 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 					triggers: [
 						{ mode: 'detailed', type: 'periodic_interval', periodic_interval_ms: 10000 }
 					]
-				}
+				},
+				nativeHeapProfiling: {}
 			});
 		} else {
 			const traceOptions = ['record-until-full', 'enable-sampling'];
@@ -1686,7 +1635,7 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 
 		this._isTracing = false;
 
-		const path = await contentTracing.stopRecording(`${randomPath(this.environmentMainService.userHome.fsPath, this.productService.applicationName)}.trace.txt`);
+		const path = await contentTracing.stopRecording(`${randomPath(this.environmentMainService.userHome.fsPath, this.productService.applicationName)}.pftrace`);
 
 		// Inform user to report an issue
 		await this.dialogMainService.showMessageBox({

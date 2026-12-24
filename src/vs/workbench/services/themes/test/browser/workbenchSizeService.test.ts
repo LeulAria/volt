@@ -134,7 +134,8 @@ suite('WorkbenchSizeService', () => {
 			widgets,
 		}, {
 			warnings: 8, stillRegistered: [], panels: 0,
-			widgets: [['4px', '4px', '8px', '8px'], ['4px', '4px', '12px', '12px']],
+			// Volt's quick input keeps its own radius outside the modern UI.
+			widgets: [['4px', '4px', '8px', '8px'], ['4px', '4px', '12px', '6px']],
 		});
 	});
 

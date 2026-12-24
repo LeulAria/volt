@@ -10,8 +10,9 @@ import { raceCancellationError } from '../../../base/common/async.js';
 import { CancellationToken } from '../../../base/common/cancellation.js';
 import { Emitter, Event } from '../../../base/common/event.js';
 import { Disposable, IDisposable, toDisposable } from '../../../base/common/lifecycle.js';
-import { IPath, join, posix } from '../../../base/common/path.js';
-import { OperatingSystem } from '../../../base/common/platform.js';
+import { Schemas } from '../../../base/common/network.js';
+import { IPath, join, posix, win32 } from '../../../base/common/path.js';
+import { OperatingSystem, OS } from '../../../base/common/platform.js';
 import { URI } from '../../../base/common/uri.js';
 import { IStorage, Storage } from '../../../base/parts/storage/common/storage.js';
 import { SQLiteStorageDatabase } from '../../../base/parts/storage/node/storage.js';
@@ -26,9 +27,9 @@ import { AGENT_SERVER_WINDOW_COMMANDS, BROWSER_PAGE_URL_COMMAND_ID, PEEK_BROWSER
 import { WORKSPACE_DETAIL_COMMAND_ID, WORKSPACE_FLEET_COMMAND_ID, WORKSPACE_SNAPSHOT_COMMAND_ID } from '../../../workbench/services/voltRuntime/common/harness/workspaceContext.js';
 import { fromWire, toWire } from '../../../platform/voltAgentServer/common/wire.js';
 import { IAgentServerClients } from './serverClients.js';
-import { IAnyWorkspaceIdentifier, ISingleFolderWorkspaceIdentifier, IWorkspace, IWorkspaceContextService, IWorkspaceFolder, IWorkspaceFoldersChangeEvent, IWorkspaceFoldersWillChangeEvent, IWorkspaceIdentifier, WorkbenchState } from '../../../platform/workspace/common/workspace.js';
+import { IAnyWorkspaceIdentifier, ISingleFolderWorkspaceIdentifier, IWorkspace, IWorkspaceContextService, IWorkspaceFolder, IWorkspaceFoldersChangeEvent, IWorkspaceFoldersWillChangeEvent, IWorkspaceIdentifier, WorkbenchMode, WorkbenchState } from '../../../platform/workspace/common/workspace.js';
 import { IUserDataProfile } from '../../../platform/userDataProfile/common/userDataProfile.js';
-import { IPathService } from '../../../workbench/services/path/common/pathService.js';
+import { IPathService, IResourcePathProvider } from '../../../workbench/services/path/common/pathService.js';
 import { IWorkspaceTrustManagementService, IWorkspaceTrustUriInfo } from '../../../platform/workspace/common/workspaceTrust.js';
 import { BeforeShutdownErrorEvent, BeforeShutdownEvent, ILifecycleService, LifecyclePhase, ShutdownReason, StartupKind, WillShutdownEvent, WillShutdownJoinerOrder } from '../../../workbench/services/lifecycle/common/lifecycle.js';
 import { IFileMatch, IFileQuery, ISearchComplete, ISearchProgressItem, ISearchService, ISerializedSearchComplete, ISerializedSearchProgressItem, isSerializedSearchComplete, isSerializedSearchSuccess, ITextQuery, SearchProviderType } from '../../../workbench/services/search/common/search.js';
@@ -273,14 +274,19 @@ function quote(value: string): string {
 export class ServerWorkspaceContextService implements IWorkspaceContextService {
 	declare readonly _serviceBrand: undefined;
 	readonly onDidChangeWorkbenchState: Event<WorkbenchState> = Event.None;
+	readonly onDidChangeWorkbenchScope: Event<URI | undefined> = Event.None;
+	readonly onDidChangeWorkbenchMode: Event<WorkbenchMode> = Event.None;
 	readonly onDidChangeWorkspaceName: Event<void> = Event.None;
 	readonly onWillChangeWorkspaceFolders: Event<IWorkspaceFoldersWillChangeEvent> = Event.None;
 	readonly onDidChangeWorkspaceFolders: Event<IWorkspaceFoldersChangeEvent> = Event.None;
-	private readonly workspace: IWorkspace = { id: 'volt-agent-server', folders: [] };
+	private readonly workspace: IWorkspace = { id: 'volt-agent-server', uri: undefined, folders: [] };
 
 	async getCompleteWorkspace(): Promise<IWorkspace> { return this.workspace; }
 	getWorkspace(): IWorkspace { return this.workspace; }
 	getWorkbenchState(): WorkbenchState { return WorkbenchState.EMPTY; }
+	getWorkbenchScope(): URI | undefined { return undefined; }
+	getWorkbenchMode(): WorkbenchMode { return WorkbenchMode.Editor; }
+	hasWorkspaceData(): boolean { return false; }
 	getWorkspaceFolder(_resource: URI): IWorkspaceFolder | null { return null; }
 	isCurrentWorkspace(_workspaceIdOrFolder: IWorkspaceIdentifier | ISingleFolderWorkspaceIdentifier | URI): boolean { return false; }
 	isInsideWorkspace(_resource: URI): boolean { return false; }
@@ -304,6 +310,38 @@ export class ServerPathService implements IPathService {
 	hasValidBasename(resource: URI, os: OperatingSystem, basename?: string): boolean;
 	hasValidBasename(_resource: URI, arg2?: OperatingSystem | string): boolean | Promise<boolean> {
 		return typeof arg2 === 'number' ? true : Promise.resolve(true);
+	}
+
+	private readonly pathProviders = new Map<string, IResourcePathProvider[]>();
+
+	/** Everything here is on this machine; other schemes answer through a registered provider. */
+	async getOperatingSystem(resource: URI): Promise<OperatingSystem | undefined> {
+		return resource.scheme === Schemas.file ? OS : undefined;
+	}
+
+	async getPath(resource: URI): Promise<IPath | undefined> {
+		const providers = this.pathProviders.get(resource.scheme.toLowerCase()) ?? [];
+		for (let i = providers.length - 1; i >= 0; i--) {
+			const path = await providers[i].getPath(resource);
+			if (path) {
+				return path;
+			}
+		}
+		const os = await this.getOperatingSystem(resource);
+		return os === undefined ? undefined : os === OperatingSystem.Windows ? win32 : posix;
+	}
+
+	registerPathProvider(scheme: string, provider: IResourcePathProvider): IDisposable {
+		const key = scheme.toLowerCase();
+		this.pathProviders.set(key, [...this.pathProviders.get(key) ?? [], provider]);
+		return toDisposable(() => {
+			const rest = (this.pathProviders.get(key) ?? []).filter(other => other !== provider);
+			if (rest.length) {
+				this.pathProviders.set(key, rest);
+			} else {
+				this.pathProviders.delete(key);
+			}
+		});
 	}
 }
 

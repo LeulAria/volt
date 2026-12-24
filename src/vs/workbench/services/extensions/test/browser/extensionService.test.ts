@@ -218,12 +218,8 @@ suite('ExtensionService', () => {
 			const managers = this.managers;
 			const manager = new class extends mock<IExtensionHostManager>() {
 				override friendyName = extensionHost.runningLocation.asString();
-				override kind = extensionHost.runningLocation.kind;
 				override containsExtension() {
 					return false;
-				}
-				override ready(): Promise<void> {
-					return Promise.resolve();
 				}
 				override onDidExit = Event.None;
 				override onDidChangeResponsiveState = Event.None;
@@ -340,10 +336,9 @@ suite('ExtensionService', () => {
 		const prompts: string[] = [];
 		const notifications = instantiationService.get(INotificationService);
 		notifications.prompt = (_severity, message) => {
-			prompts.push(message);
+			prompts.push(message.toString());
 			return undefined!;
 		};
-		await extService.startExtensionHosts();
 		assert.deepStrictEqual(extService.order, ['create 1', 'create 2', 'create 3']);
 		// Host 3 stands for an opted-in extension's sandboxed host.
 		let sandboxed = extService.managers[2];

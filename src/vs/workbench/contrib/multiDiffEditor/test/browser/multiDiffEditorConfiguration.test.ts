@@ -48,17 +48,18 @@ suite('MultiDiffEditorConfiguration', () => {
 			experiment: property.experiment,
 		}, {
 			type: 'string',
-			enum: ['cards', 'noCards'],
+			enum: ['noCardsNonCompact', 'cards', 'noCards'],
 			enumDescriptions: [
+				'Use the standard variant.',
 				'Use the compact card-based variant.',
 				'Use the compact variant without cards.',
 			],
-			default: 'cards',
+			default: 'noCardsNonCompact', // Volt keeps the look its diffs have always had
 			scope: ConfigurationScope.WINDOW,
 			isExperimental: true,
 			experiment: { mode: 'auto' },
 		});
-		assert.strictEqual(defaultMultiDiffEditorExperimentalVariant, 'cards');
+		assert.strictEqual(defaultMultiDiffEditorExperimentalVariant, 'noCardsNonCompact');
 	});
 
 	test('registers original line number visibility as an inheritable setting', () => {

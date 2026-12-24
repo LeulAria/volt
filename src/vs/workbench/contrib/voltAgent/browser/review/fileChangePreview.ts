@@ -17,7 +17,7 @@ import { getCodeEditor, ICodeEditor, IDiffEditorConstructionOptions } from '../.
 import { EditorExtensionsRegistry } from '../../../../../editor/browser/editorExtensions.js';
 import { ICodeEditorWidgetOptions } from '../../../../../editor/browser/widget/codeEditor/codeEditorWidget.js';
 import { DiffEditorWidget } from '../../../../../editor/browser/widget/diffEditor/diffEditorWidget.js';
-import { EDITOR_FONT_DEFAULTS } from '../../../../../editor/common/config/editorOptions.js';
+import { EDITOR_FONT_DEFAULTS } from '../../../../../editor/common/config/fontInfo.js';
 import { Range } from '../../../../../editor/common/core/range.js';
 import { CursorChangeReason } from '../../../../../editor/common/cursorEvents.js';
 import { ILanguageService } from '../../../../../editor/common/languages/language.js';

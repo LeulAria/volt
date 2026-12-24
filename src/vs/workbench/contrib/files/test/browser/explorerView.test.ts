@@ -263,6 +263,7 @@ suite('Files - ExplorerView', () => {
 				getDefaultContainerById: () => null,
 			});
 			instantiationService.stub(IExplorerService, {
+				onDidChangeRoots: Event.None,
 				roots: [root],
 				registerView: () => { },
 				findClosest: () => root,
