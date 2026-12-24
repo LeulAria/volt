@@ -17,7 +17,7 @@ import { TASK_WATCH_TOOL_NAME, WATCHED_TASK_TOOLS } from '../../../../services/v
 
 /** The terminal tools and the watched task tools: rows named by their title. */
 const TERMINAL_TOOLS = [...MANAGED_TERMINAL_TOOLS, ...WATCHED_TASK_TOOLS];
-import { ASK_QUESTION_TOOL_NAME, AWAIT_ANSWERS_TOOL_NAME, BROWSER_COMPARE_IMAGE_TOOL_NAME, COMMIT_PLAN_TOOL_NAMES, BROWSER_DEVTOOLS_TOOL_NAME, CANVAS_READ_TOOL_NAME, CANVAS_RENDER_TOOL_NAME, CANVAS_UPDATE_TOOL_NAME, BROWSER_NETWORK_TOOL_NAME, humanizeToolName, IMAGE_INSPECT_TOOL_NAME, isBrowserToolName, isRawToolName, MOCKUPS_TOOL_NAME, PREVIEW_HTML_TOOL_NAME, PULL_REQUEST_TOOL_NAMES, RENDER_CHART_TOOL_NAME, RENDER_HTML_TOOL_NAME, SCREENS_TOOL_NAME, splitMcpToolName, THREAD_TOOL_NAMES, VOLT_HOST_TOOLS, voltHostToolName } from '../../../../services/voltRuntime/common/hostTools.js';
+import { TICKET_TOOL_NAMES, ASK_QUESTION_TOOL_NAME, AWAIT_ANSWERS_TOOL_NAME, BROWSER_COMPARE_IMAGE_TOOL_NAME, COMMIT_PLAN_TOOL_NAMES, BROWSER_DEVTOOLS_TOOL_NAME, CANVAS_READ_TOOL_NAME, CANVAS_RENDER_TOOL_NAME, CANVAS_UPDATE_TOOL_NAME, BROWSER_NETWORK_TOOL_NAME, humanizeToolName, IMAGE_INSPECT_TOOL_NAME, isBrowserToolName, isRawToolName, MOCKUPS_TOOL_NAME, PREVIEW_HTML_TOOL_NAME, PULL_REQUEST_TOOL_NAMES, RENDER_CHART_TOOL_NAME, RENDER_HTML_TOOL_NAME, SCREENS_TOOL_NAME, splitMcpToolName, THREAD_TOOL_NAMES, VOLT_HOST_TOOLS, voltHostToolName } from '../../../../services/voltRuntime/common/hostTools.js';
 
 /** How one of Volt's own MCP tools reads in the activity trail, the way Cursor words its browser actions. */
 export interface IHostToolActivity {
@@ -140,7 +140,7 @@ export function hostToolStepKind(tool: string | undefined): 'wait' | 'tool' | un
 	if ((COMMIT_PLAN_TOOL_NAMES as readonly string[]).includes(tool)) {
 		return tool === 'rename_branch' ? 'tool' : 'wait';
 	}
-	if ((PULL_REQUEST_TOOL_NAMES as readonly string[]).includes(tool) || (THREAD_TOOL_NAMES as readonly string[]).includes(tool) || isMemoryToolName(tool) || isProofToolName(tool)) {
+	if ((PULL_REQUEST_TOOL_NAMES as readonly string[]).includes(tool) || (TICKET_TOOL_NAMES as readonly string[]).includes(tool) || (THREAD_TOOL_NAMES as readonly string[]).includes(tool) || isMemoryToolName(tool) || isProofToolName(tool)) {
 		return 'tool';
 	}
 	// The interface an agent shows is drawn in the reply; waiting on it is a wait.
@@ -180,6 +180,10 @@ export function describeHostToolActivity(name: string | undefined, title: string
 			case 'performance': return { tool, label: 'Measured performance' };
 			default: return { tool, label: 'Opened DevTools' };
 		}
+	}
+	if ((TICKET_TOOL_NAMES as readonly string[]).includes(tool)) {
+		const ticket = text(args.ticket, 80);
+		return { tool, label: tool === 'link_ticket' ? 'Linked ticket' : tool === 'unlink_ticket' ? 'Unlinked ticket' : 'Read ticket', detail: ticket };
 	}
 	if ((PULL_REQUEST_TOOL_NAMES as readonly string[]).includes(tool)) {
 		const which = typeof args.number === 'number' || (typeof args.number === 'string' && args.number) ? `#${args.number}` : text(args.url, 80);

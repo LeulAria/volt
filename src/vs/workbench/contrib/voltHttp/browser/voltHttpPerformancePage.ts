@@ -38,6 +38,7 @@ import { HttpHistogramChart, HttpLineChart, renderHttpStackedBar } from './voltH
 import { IVoltHttpCollections } from './voltHttpCollections.js';
 import { IHttpPerfPrepared, IHttpPerfRunState, IVoltHttpPerformance } from './voltHttpPerformance.js';
 import { IHttpToolPage, IHttpToolPageHost, IHttpToolTabState } from './voltHttpToolPages.js';
+import { renderHttpAiComposer } from './voltHttpAiComposer.js';
 import { createHttpAiModelButton, httpAiModelRef } from './voltHttpAiModel.js';
 import { createHttpAgentIcon } from './voltHttpIcons.js';
 import { createHttpCheck, createHttpDropdown, createHttpIconButton, createHttpVariableField, decorateHttpHeadButton, renderHttpAiAnswer, renderHttpTabs, showHttpActionMenu } from './voltHttpWidgets.js';
@@ -140,6 +141,9 @@ export class HttpPerformancePage extends Disposable implements IHttpToolPage {
 	private readonly view = this._register(new DisposableStore());
 	private readonly headStore = this._register(new DisposableStore());
 	private readonly sectionStore = this._register(new DisposableStore());
+	/** The Targets section's listeners and list: adding or removing a target redraws only it. */
+	private readonly targetsStore = this._register(new DisposableStore());
+	private targetsEl: HTMLElement | undefined;
 	private readonly aiStore = this._register(new DisposableStore());
 	private readonly aiRun = this._register(new MutableDisposable());
 	private setupEl: HTMLElement | undefined;
@@ -557,7 +561,6 @@ export class HttpPerformancePage extends Disposable implements IHttpToolPage {
 			action('perf.exportMarkdown', localize('voltHttp.perfExportMarkdown', "Export Report as Markdown"), () => void this.export('markdown'), !!run),
 			action('perf.exportJson', localize('voltHttp.perfExportJson', "Export Report as JSON"), () => void this.export('json'), !!run),
 			new Separator(),
-			action('perf.setupAi', localize('voltHttp.perfSetupAiMenu', "Set Up with AI"), () => this.openSetupAi()),
 			action('perf.analyze', localize('voltHttp.perfAnalyzeMenu', "Analyze with AI"), () => this.startAnalysis(), !!run),
 			action('perf.chat', localize('voltHttp.perfAddToChat', "Add to Chat"), () => this.addToChat()),
 			new Separator(),
@@ -613,6 +616,8 @@ export class HttpPerformancePage extends Disposable implements IHttpToolPage {
 	private resetParts(): void {
 		this.view.clear();
 		this.sectionStore.clear();
+		this.targetsStore.clear();
+		this.targetsEl = undefined;
 		this.targetEditorStore.clear();
 		this.loadStore.clear();
 		this.thresholdStore.clear();
@@ -694,7 +699,8 @@ export class HttpPerformancePage extends Disposable implements IHttpToolPage {
 		description.setAttribute('aria-label', localize('voltHttp.perfDescriptionAria', "Description"));
 		this.view.add(addDisposableListener(description, EventType.CHANGE, () => void this.change(item => item.description = description.value)));
 
-		this.renderTargets(page);
+		this.targetsEl = append(page, $('.volt-http-perf-section-wrap'));
+		this.renderTargets();
 		this.loadEl = append(page, $('.volt-http-perf-section-wrap'));
 		this.renderLoad();
 		if (file.mode !== 'http') {
@@ -706,8 +712,18 @@ export class HttpPerformancePage extends Disposable implements IHttpToolPage {
 		this.refreshHosts();
 	}
 
-	private renderTargets(page: HTMLElement): void {
-		const file = this.file!;
+	/** The Targets section, in its own wrapper: drawn again alone when targets are added or removed. */
+	private renderTargets(): void {
+		const host = this.targetsEl;
+		const file = this.file;
+		if (!host || !file) {
+			return;
+		}
+		this.targetsStore.clear();
+		this.targetList = undefined;
+		clearNode(host);
+		const store = this.targetsStore;
+		const page = host;
 		const unitText = file.mode === 'ws' ? localize('voltHttp.perfTargetsHintWs', "The WebSocket each connection opens. With several, connections are shared out by weight.")
 			: file.mode === 'sse' ? localize('voltHttp.perfTargetsHintSse', "The event stream each connection opens. With several, connections are shared out by weight.")
 				: localize('voltHttp.perfTargetsHint', "The requests each virtual user sends: picked by weight on every send, or in order.");
@@ -722,17 +738,14 @@ export class HttpPerformancePage extends Disposable implements IHttpToolPage {
 				value: file.load.order,
 				ariaLabel: localize('voltHttp.perfOrderAria', "How targets are picked"),
 				onChange: order => void this.setLoad({ order }).then(() => this.targetList?.rerender()),
-			}, this.sectionStore);
+			}, store);
 		}
-		const ai = this.sectionStore.add(createVoltButton(head, 'ghost'));
-		decorateHttpHeadButton(ai, createHttpAgentIcon(), localize('voltHttp.perfSetupAi', "Set Up with AI"));
-		this.sectionStore.add(ai.onDidClick(() => this.openSetupAi()));
-		const add = this.sectionStore.add(createVoltButton(head, 'secondary'));
+		const add = store.add(createVoltButton(head, 'secondary'));
 		add.label = localize('voltHttp.perfAddRequest', "Add Request");
-		this.sectionStore.add(add.onDidClick(() => void this.pickRequests()));
-		const addUrl = this.sectionStore.add(createVoltButton(head, 'ghost'));
+		store.add(add.onDidClick(() => void this.pickRequests()));
+		const addUrl = store.add(createVoltButton(head, 'ghost'));
 		addUrl.label = localize('voltHttp.perfAddUrl', "Add URL");
-		this.sectionStore.add(addUrl.onDidClick(() => this.addInline()));
+		store.add(addUrl.onDidClick(() => this.addInline()));
 
 		if (!file.targets.length) {
 			append(section, $('.volt-http-perf-empty-list')).textContent = file.mode === 'http'
@@ -799,7 +812,7 @@ export class HttpPerformancePage extends Disposable implements IHttpToolPage {
 			},
 			disposeTemplate: template => template.store.dispose(),
 		};
-		const list = this.targetList = this.view.add(this.instantiationService.createInstance(WorkbenchList<IHttpPerfTarget>, 'VoltHttpPerfTargets', this.targetHost, { getHeight: () => TARGET_ROW, getTemplateId: () => 'target' }, [renderer], {
+		const list = this.targetList = store.add(this.instantiationService.createInstance(WorkbenchList<IHttpPerfTarget>, 'VoltHttpPerfTargets', this.targetHost, { getHeight: () => TARGET_ROW, getTemplateId: () => 'target' }, [renderer], {
 			accessibilityProvider: {
 				getAriaLabel: target => {
 					const info = this.targetInfo(target);
@@ -813,7 +826,7 @@ export class HttpPerformancePage extends Disposable implements IHttpToolPage {
 			identityProvider: { getId: target => target.id },
 			alwaysConsumeMouseWheel: false,
 		}));
-		this.view.add(list.onDidChangeSelection(event => {
+		store.add(list.onDidChangeSelection(event => {
 			const [target] = event.elements;
 			// A list being replaced (each redraw) clears its selection on the way out: that is not the user's pick.
 			if (!target && !event.browserEvent) {
@@ -822,7 +835,7 @@ export class HttpPerformancePage extends Disposable implements IHttpToolPage {
 			this.state.memory.target = target?.id;
 			this.renderTargetEditor();
 		}));
-		this.view.add(list.onDidOpen(event => {
+		store.add(list.onDidOpen(event => {
 			const target = event.element;
 			if (target?.ref) {
 				void this.openRef(target);
@@ -836,6 +849,20 @@ export class HttpPerformancePage extends Disposable implements IHttpToolPage {
 		}
 		this.targetEditor = append(section, $('.volt-http-perf-target-editor'));
 		this.renderTargetEditor();
+	}
+
+	/** After a target was added or removed: the Targets section and the hosts it reaches, the rest as it is. */
+	private refreshTargets(): void {
+		if (this.tab !== 'setup' || !this.targetsEl?.isConnected) {
+			this.renderTab();
+			return;
+		}
+		const scroll = this.body.scrollTop;
+		this.renderTargets();
+		this.refreshHosts();
+		this.renderHead();
+		this.layoutLists();
+		this.body.scrollTop = scroll;
 	}
 
 	/** What a target row shows. */
@@ -913,7 +940,7 @@ export class HttpPerformancePage extends Disposable implements IHttpToolPage {
 		}
 		const added = picked.map((pick): IHttpPerfTarget => ({ id: generateUuid(), ref: { collection: this.performance.collectionRef(this.root, pick.collection), path: [...pick.path] }, weight: 1 }));
 		await this.change(file => file.targets = [...file.targets, ...added].slice(0, 50));
-		this.renderTab();
+		this.refreshTargets();
 	}
 
 	private addInline(): void {
@@ -921,7 +948,7 @@ export class HttpPerformancePage extends Disposable implements IHttpToolPage {
 		const url = this.mode === 'ws' ? 'ws://localhost:3000/' : 'http://localhost:3000/';
 		this.state.memory.target = id;
 		void this.change(file => file.targets = [...file.targets, { id, inline: { method: 'GET', url, headers: [] }, weight: 1 }].slice(0, 50)).then(() => {
-			this.renderTab();
+			this.refreshTargets();
 			const input = this.targetEditor?.querySelector<HTMLInputElement>('.volt-http-field-input');
 			input?.focus();
 			input?.select();
@@ -933,7 +960,7 @@ export class HttpPerformancePage extends Disposable implements IHttpToolPage {
 			this.state.memory.target = undefined;
 		}
 		await this.change(file => file.targets = file.targets.filter(target => target.id !== id));
-		this.renderTab();
+		this.refreshTargets();
 	}
 
 	/** Under the list: the selected typed URL's request, to edit. */
@@ -1634,16 +1661,6 @@ export class HttpPerformancePage extends Disposable implements IHttpToolPage {
 
 	// --- Set up with AI ---------------------------------------------------------------------------
 
-	private openSetupAi(): void {
-		this.state.memory.setupOpen = true;
-		if (this.tab !== 'setup') {
-			this.setTab('setup');
-		} else {
-			this.renderSetupAi();
-		}
-		this.setupEl?.querySelector('textarea')?.focus();
-	}
-
 	/** The project's saved requests as the model is told about them: names, kinds, methods, URLs and body fields, never values. */
 	private async perfCatalog(): Promise<IHttpPerfCatalogCollection[]> {
 		const entries = await this.collections.collections(this.root).catch(() => []);
@@ -1720,7 +1737,6 @@ export class HttpPerformancePage extends Disposable implements IHttpToolPage {
 	/** The proposal takes the place of the test's setup; its name, confirmed hosts and runs stay. */
 	private async applySetup(proposal: Omit<IHttpPerfFile, 'confirmedHosts' | 'runs'>): Promise<void> {
 		this.state.memory.setupProposal = undefined;
-		this.state.memory.setupOpen = false;
 		this.state.memory.setupWish = undefined;
 		this.state.memory.target = undefined;
 		await this.change(file => {
@@ -1771,6 +1787,7 @@ export class HttpPerformancePage extends Disposable implements IHttpToolPage {
 		}
 	}
 
+	/** Set up the test with AI: always at the top of Setup, drawn as Edit with AI is (renderHttpAiComposer). */
 	private renderSetupAi(): void {
 		const parent = this.setupEl;
 		if (!parent) {
@@ -1778,32 +1795,38 @@ export class HttpPerformancePage extends Disposable implements IHttpToolPage {
 		}
 		this.setupStore.clear();
 		clearNode(parent);
-		const open = this.state.memory.setupOpen === true;
-		parent.classList.toggle('hidden', !open);
-		if (!open) {
-			return;
-		}
 		const store = this.setupStore;
 		const running = !!this.setupRun.value;
-		const head = append(parent, $('.volt-http-perf-ai-head'));
-		append(head, $('span.volt-http-perf-ai-icon')).appendChild(createHttpAgentIcon());
-		append(head, $('span.volt-http-perf-ai-title')).textContent = localize('voltHttp.perfSetupAiTitle', "Set up the test with AI");
-		append(head, $('.volt-http-spacer'));
-		createHttpAiModelButton(head, this.instantiationService, store, localize('voltHttp.perfSetupAiModel', "The model that sets up the test"), AnchorAlignment.RIGHT);
-		createHttpIconButton(head, Codicon.close, localize('voltHttp.perfAiClose', "Close"), () => {
-			this.setupRun.clear();
-			this.state.memory.setupOpen = false;
-			this.state.memory.setupProposal = undefined;
-			this.state.memory.setupError = undefined;
-			this.renderSetupAi();
-		});
 		const proposal = this.state.memory.setupProposal as Omit<IHttpPerfFile, 'confirmedHosts' | 'runs'> | undefined;
-		if (proposal && !running) {
-			append(parent, $('.volt-http-note')).textContent = this.file?.targets.length
+		const showProposal = !!proposal && !running;
+		const error = this.state.memory.setupError;
+		const { body } = renderHttpAiComposer(parent, this.instantiationService, store, {
+			title: localize('voltHttp.perfSetupAiTitle', "Set up the test with AI"),
+			info: localize('voltHttp.perfSetupAiPrivacy', "The model is shown the project's request names, methods, URLs and body field names; never values or secrets."),
+			placeholder: localize('voltHttp.perfSetupAiPlaceholder', "What to test, e.g. can checkout take 200 users at once? Ramp up over a minute, p95 under 400 ms and no errors"),
+			inputLabel: localize('voltHttp.perfSetupAiWish', "What to test"),
+			modelLabel: localize('voltHttp.perfSetupAiModel', "The model that sets up the test"),
+			draft: typeof this.state.memory.setupWish === 'string' ? this.state.memory.setupWish : '',
+			onDraft: value => this.state.memory.setupWish = value,
+			collapsed: this.state.memory.setupCollapsed === true,
+			onCollapsed: collapsed => {
+				this.state.memory.setupCollapsed = collapsed;
+				this.renderSetupAi();
+			},
+			running,
+			onSend: text => void this.generateSetup(text),
+			onStop: () => this.setupRun.clear(),
+			showInput: !showProposal,
+			// allow-any-unicode-next-line
+			status: running ? localize('voltHttp.perfSetupAiWorking', "Setting up the test…") : undefined,
+			error: typeof error === 'string' && error ? error : undefined,
+		});
+		if (proposal && showProposal) {
+			append(body, $('.volt-http-note')).textContent = this.file?.targets.length
 				? localize('voltHttp.perfSetupAiCheckReplace', "The model proposes this setup. Check it, then apply it: it replaces the test's targets, load and thresholds.")
 				: localize('voltHttp.perfSetupAiCheck', "The model proposes this setup. Check it, then apply it.");
-			this.renderSetupOutline(parent, proposal);
-			const actions = append(parent, $('.volt-http-perf-setup-ai-actions'));
+			this.renderSetupOutline(body, proposal);
+			const actions = append(body, $('.volt-http-perf-setup-ai-actions'));
 			const apply = store.add(createVoltButton(actions, 'primary'));
 			apply.label = localize('voltHttp.perfSetupAiApply', "Apply");
 			store.add(apply.onDidClick(() => void this.applySetup(proposal)));
@@ -1813,36 +1836,6 @@ export class HttpPerformancePage extends Disposable implements IHttpToolPage {
 				this.state.memory.setupProposal = undefined;
 				this.renderSetupAi();
 			}));
-			return;
-		}
-		const wish = append(parent, $('textarea.volt-http-textarea.volt-http-perf-setup-ai-wish')) as HTMLTextAreaElement;
-		wish.rows = 3;
-		wish.value = typeof this.state.memory.setupWish === 'string' ? this.state.memory.setupWish : '';
-		wish.placeholder = localize('voltHttp.perfSetupAiPlaceholder', "What to test, e.g. can checkout take 200 users at once? Ramp up over a minute, p95 under 400 ms and no errors");
-		wish.setAttribute('aria-label', localize('voltHttp.perfSetupAiWish', "What to test"));
-		wish.disabled = running;
-		store.add(addDisposableListener(wish, EventType.INPUT, () => this.state.memory.setupWish = wish.value));
-		store.add(addDisposableListener(wish, EventType.KEY_DOWN, (event: KeyboardEvent) => {
-			if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !running) {
-				event.preventDefault();
-				void this.generateSetup(wish.value);
-			}
-		}));
-		const foot = append(parent, $('.volt-http-perf-setup-ai-actions'));
-		const go = store.add(createVoltButton(foot, running ? 'secondary' : 'primary'));
-		go.label = running ? localize('voltHttp.perfSetupAiStop', "Stop") : localize('voltHttp.perfSetupAiGo', "Set Up");
-		store.add(go.onDidClick(() => running ? this.setupRun.clear() : void this.generateSetup(wish.value)));
-		const note = append(foot, $('span.volt-http-note'));
-		// allow-any-unicode-next-line
-		note.textContent = running ? localize('voltHttp.perfSetupAiWorking', "Setting up the test…") : localize('voltHttp.perfSetupAiPrivacy', "The model is shown the project's request names, methods, URLs and body field names; never values or secrets.");
-		if (running) {
-			const spinner = $('span.volt-http-spinner');
-			spinner.appendChild(renderIcon(Codicon.loading));
-			note.prepend(spinner);
-		}
-		const error = this.state.memory.setupError;
-		if (typeof error === 'string' && error) {
-			append(parent, $('.volt-http-perf-ai-error')).textContent = error;
 		}
 	}
 

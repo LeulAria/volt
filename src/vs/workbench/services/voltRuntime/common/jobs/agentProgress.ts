@@ -170,7 +170,52 @@ export function progressReply(progress: IAgentProgress): string {
 	if (isProgressDone(progress)) {
 		return `Shown as done (${progress.steps.length} of ${progress.steps.length}).`;
 	}
-	return `Shown: stage ${progress.current + 1} of ${progress.steps.length}, "${progress.steps[progress.current]}".`;
+	return `Shown: stage ${progress.current + 1} of ${progress.steps.length}, "${progress.steps[progress.current]}". It stays there until you move it: send \`done: true\` before your final answer once all of it is finished.`;
+}
+
+/**
+ * What a new turn's prompt says about a list still open: only the agent can move it, and one that
+ * took the chat over (another model, a restart, a condensed history) does not know it is there.
+ */
+export function openProgressNote(progress: IAgentProgress | undefined): string | undefined {
+	if (!progress || isProgressDone(progress)) {
+		return undefined;
+	}
+	const stages = progress.steps.map((step, index) => `${index + 1}. ${step}`).join('; ');
+	return `[Volt] The user sees an unfinished Progress list${progress.title ? ` "${progress.title}"` : ''} in this chat: ${stages}. It stands at stage ${progress.current + 1} of ${progress.steps.length}${progress.note ? ` ("${progress.note}")` : ''}. If that is out of date, correct it with ${PROGRESS_TOOL_NAME} (volt MCP server) before you answer: \`done: true\` if all of it is finished, else \`current\` and a fresh \`note\`. Never mark work done that is not; leave the list as it is if it is right. Do not mention this note.`;
+}
+
+/** Each chat's unfinished list, in the process that starts its turns (the window, or the agent server). */
+const openLists = new Map<string, IAgentProgress>();
+
+/** The method a window tells the agent server a chat's list with, as it starts the turns there. */
+export const PROGRESS_SET_METHOD = 'progress.set';
+
+/** Keeps what the chat's next turn is told; a finished or closed list is forgotten. */
+export function setOpenProgress(chatId: string, progress: IAgentProgress | undefined): void {
+	if (progress && !isProgressDone(progress)) {
+		openLists.set(chatId, progress);
+	} else {
+		openLists.delete(chatId);
+	}
+}
+
+export function openProgressOf(chatId: string): IAgentProgress | undefined {
+	return openLists.get(chatId);
+}
+
+/** The open lists as the agent server saves them, so a restart does not lose them. */
+export function openProgressEntries(): [string, IAgentProgress][] {
+	return [...openLists];
+}
+
+/** Reads what {@link openProgressEntries} saved; anything unreadable is skipped. */
+export function restoreOpenProgress(saved: unknown): void {
+	for (const entry of Array.isArray(saved) ? saved : []) {
+		if (Array.isArray(entry) && typeof entry[0] === 'string' && isAgentProgress(entry[1]) && !openLists.has(entry[0])) {
+			setOpenProgress(entry[0], entry[1]);
+		}
+	}
 }
 
 export function isAgentProgress(value: unknown): value is IAgentProgress {

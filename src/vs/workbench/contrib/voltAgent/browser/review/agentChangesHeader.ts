@@ -10,7 +10,6 @@ import { Disposable, MutableDisposable } from '../../../../../base/common/lifecy
 import { autorun } from '../../../../../base/common/observable.js';
 import { isEqual, relativePath } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
-import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { localize } from '../../../../../nls.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
@@ -35,6 +34,7 @@ import { AgentChangesScope, IAgentChangesTurn, agentScopeTurnId } from './agentS
 import { getAgentChangesSourceUri, IAgentSessionChangesService } from './agentSessionChangesService.js';
 import { findAgentScmRepository } from './agentScmRepository.js';
 import { IAgentEditsService } from './agentEditsService.js';
+import { AgentChangesIconName, createAgentChangesIcon } from './agentChangesIcons.js';
 import { AgentGitActionsControl } from '../pullRequests/agentGitActionsControl.js';
 import { IAgentOrchestratorService } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
 
@@ -89,15 +89,20 @@ type ScopePick = { readonly kind: 'scope'; readonly scope: AgentChangesScope } |
 
 const MENU_SCOPES: readonly AgentChangesScope[] = ['lastTurn', 'uncommitted', 'staged', 'unstaged'];
 
-function scopeIcon(scope: AgentChangesScope): ThemeIcon {
+function scopeIconName(scope: AgentChangesScope): AgentChangesIconName {
 	switch (scope) {
-		case 'lastTurn': return Codicon.gitCompare;
-		case 'uncommitted': return Codicon.diffMultiple;
-		case 'staged': return Codicon.diffAdded;
-		case 'unstaged': return Codicon.diffModified;
-		case 'pending': return Codicon.edit;
-		default: return Codicon.history;
+		case 'lastTurn':
+		case 'uncommitted':
+		case 'staged':
+		case 'unstaged':
+		case 'pending': return scope;
+		default: return 'turn';
 	}
+}
+
+/** A menu row's icon, at the menu's 16px. */
+function menuIcon(name: AgentChangesIconName): () => SVGElement {
+	return () => createAgentChangesIcon(name, 16, 1.6);
 }
 
 /** What Find Issues reviews: the chat's changes in a scope, one commit, or the branch against its base. */
@@ -221,7 +226,7 @@ export class AgentChangesHeader extends Disposable implements IMultiDiffEditorHe
 		this.findIssuesButton = append(find, $('button.volt-agent-changes-find-main')) as HTMLButtonElement;
 		this.findIssuesButton.type = 'button';
 		// The icon stands in for the words where the tab is narrow.
-		append(this.findIssuesButton, renderIcon(Codicon.search)).classList.add('volt-agent-changes-find-icon');
+		append(this.findIssuesButton, createAgentChangesIcon('findIssues', 14)).classList.add('volt-agent-changes-find-icon');
 		const findIssuesLabel = localize('voltAgent.changes.findIssues', "Find Issues");
 		append(this.findIssuesButton, $('span.volt-agent-changes-find-label')).textContent = findIssuesLabel;
 		this.findIssuesButton.setAttribute('aria-label', findIssuesLabel);
@@ -348,7 +353,7 @@ export class AgentChangesHeader extends Disposable implements IMultiDiffEditorHe
 			label: shown.kind === 'commit'
 				? localize('voltAgent.changes.findInCommit', "This Commit")
 				: this.scopeName(shown.kind === 'changes' ? shown.scope : 'uncommitted'),
-			icon: shown.kind === 'commit' ? Codicon.gitCommit : scopeIcon(shown.kind === 'changes' ? shown.scope : 'uncommitted'),
+			icon: menuIcon(shown.kind === 'commit' ? 'commit' : scopeIconName(shown.kind === 'changes' ? shown.scope : 'uncommitted')),
 			data: { kind: 'run', target: shown },
 		}];
 		const base = this.repository?.provider.historyProvider.get()?.historyItemBaseRef.get()?.name;
@@ -356,7 +361,7 @@ export class AgentChangesHeader extends Disposable implements IMultiDiffEditorHe
 			items.push({
 				id: 'base',
 				label: localize('voltAgent.changes.findAgainstBase', "Diff Against {0}", base),
-				icon: Codicon.gitCompare,
+				icon: menuIcon('lastTurn'),
 				data: { kind: 'run', target: { kind: 'base', base } },
 			});
 		}
@@ -367,7 +372,7 @@ export class AgentChangesHeader extends Disposable implements IMultiDiffEditorHe
 			width: 260,
 			sections: [
 				{ id: 'targets', title: localize('voltAgent.changes.findIssuesIn', "Find Issues In"), items },
-				{ id: 'more', items: [{ id: 'instructions', label: localize('voltAgent.changes.findWithInstructions', "With Instructions"), icon: Codicon.edit, data: { kind: 'instructions' } }] },
+				{ id: 'more', items: [{ id: 'instructions', label: localize('voltAgent.changes.findWithInstructions', "With Instructions"), icon: menuIcon('instructions'), data: { kind: 'instructions' } }] },
 			],
 			onPick: item => {
 				const pick = item.data;
@@ -452,19 +457,19 @@ export class AgentChangesHeader extends Disposable implements IMultiDiffEditorHe
 
 	private renderScope(): void {
 		const target = this.target;
-		let icon: ThemeIcon;
+		let icon: AgentChangesIconName;
 		let label: string;
 		let stats: { additions: number; deletions: number };
 		if (target.kind === 'scope') {
-			icon = scopeIcon(target.scope);
+			icon = scopeIconName(target.scope);
 			label = this.scopeName(target.scope);
 			stats = this.changesService.getStats(target.sessionId, target.scope);
 		} else {
-			icon = Codicon.gitCommit;
+			icon = 'commit';
 			label = target.commit.subject;
 			stats = { additions: target.commit.statistics?.insertions ?? 0, deletions: target.commit.statistics?.deletions ?? 0 };
 		}
-		this.scopeIcon.replaceChildren(renderIcon(icon));
+		this.scopeIcon.replaceChildren(createAgentChangesIcon(icon));
 		this.scopeLabel.textContent = label;
 		this.scopeButton.title = label;
 		this.scopeStats.replaceChildren();
@@ -492,7 +497,7 @@ export class AgentChangesHeader extends Disposable implements IMultiDiffEditorHe
 		const items: IVoltMenuItem<ScopePick>[] = scopes.map(scope => ({
 			id: scope,
 			label: this.scopeName(scope),
-			icon: scopeIcon(scope),
+			icon: menuIcon(scopeIconName(scope)),
 			stats: this.changesService.getStats(sessionId, scope),
 			checked: scope === current,
 			data: { kind: 'scope', scope },
@@ -502,7 +507,7 @@ export class AgentChangesHeader extends Disposable implements IMultiDiffEditorHe
 			items.push({
 				id: 'commits',
 				label: localize('voltAgent.changes.commits', "Commits"),
-				icon: Codicon.gitCommit,
+				icon: menuIcon('commit'),
 				data: { kind: 'none' },
 				submenu: {
 					width: 360,

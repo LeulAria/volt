@@ -103,9 +103,10 @@
 	min-width: 0;
 }
 
-.monaco-workbench .volt-fleet-actions .volt-button.volt-fleet-button {
+.monaco-workbench .volt-fleet-page .volt-button.volt-fleet-button {
+	flex: none;
 	height: 26px;
-	max-width: 160px;
+	max-width: 200px;
 	padding: 0 10px;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -182,15 +183,728 @@
 	color: var(--volt-customize-muted);
 }
 
+/*
+ * Overview: one tile per number, all six in one row (three, then two, as the page narrows): the count with its icon on
+ * top, then what it counts and a quieter line. The tiles are split by a small gap and the strip is clipped to a large
+ * radius, so the outer corners are round and the inner ones nearly square, however many tiles share a row.
+ */
+.volt-fleet-stats {
+	margin-top: 14px;
+	border-radius: 18px;
+	overflow: hidden;
+}
+
+.volt-fleet-stats-grid {
+	display: grid;
+	grid-template-columns: repeat(6, minmax(0, 1fr));
+	gap: 3px;
+}
+
+.volt-fleet-stat {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 10px;
+	min-width: 0;
+	padding: 14px 14px 14px 16px;
+	border: 0;
+	border-radius: 4px;
+	background: var(--volt-customize-card);
+	color: var(--volt-customize-fg);
+	font: inherit;
+	text-align: left;
+}
+
+/* The tiles at the strip's outer corners take its radius, so a focus ring follows the curve instead of being clipped. */
+.volt-fleet-stat:first-child {
+	border-top-left-radius: 18px;
+	border-bottom-left-radius: 18px;
+}
+
+.volt-fleet-stat:last-child {
+	border-top-right-radius: 18px;
+	border-bottom-right-radius: 18px;
+}
+
+.volt-fleet-stat .head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-width: 0;
+}
+
+.volt-fleet-stat .icon {
+	flex: none;
+	display: inline-flex;
+	color: var(--volt-customize-muted);
+}
+
+/* 4 classes: the workbench's own codicon rule sets size and colour on every icon. */
+.volt-fleet-stats .volt-fleet-stat .icon .codicon[class*='codicon-'] {
+	font-size: 16px;
+	color: inherit;
+}
+
+.volt-fleet-stat .copy {
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.volt-fleet-stat .label,
+.volt-fleet-stat .sub {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-fleet-stat .label {
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.3;
+}
+
+.volt-fleet-stat .value {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 22px;
+	font-weight: 600;
+	line-height: 1.1;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-fleet-stat .sub {
+	color: var(--volt-customize-muted);
+	font-size: 12px;
+	line-height: 1.3;
+}
+
+.volt-fleet-stat.zero .value,
+.volt-fleet-stat.zero .label {
+	color: color-mix(in srgb, var(--vscode-foreground, #e6e6e6) 55%, transparent);
+}
+
+.volt-fleet-stat.zero .icon {
+	opacity: 0.6;
+}
+
+.volt-fleet-stat.active .icon {
+	color: var(--vscode-progressBar-background, #0078d4);
+}
+
+.volt-fleet-stat.warning .value,
+.volt-fleet-stat.warning .icon {
+	color: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.volt-fleet-stat.error .value,
+.volt-fleet-stat.error .icon {
+	color: var(--vscode-errorForeground, #f14c4c);
+}
+
+.volt-fleet-stat.success .value,
+.volt-fleet-stat.success .icon {
+	color: var(--vscode-testing-iconPassed, #73c991);
+}
+
+/* The toolbar under the overview: a filter that narrows every group, and the actions on all of them. */
+.volt-fleet-toolbar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 14px;
+}
+
+/* Agents | Tickets: Customize's chips, over a hairline that closes the header. */
+.volt-fleet-tabs {
+	padding-bottom: 12px;
+	border-bottom: 1px solid var(--volt-customize-line);
+}
+
+/*
+ * Agents | Issues: two separate fully rounded pills, each with its icon at the start. Icon, label and
+ * count share one centred line (line-height 1, fixed heights), so nothing rides high or low.
+ */
+.volt-fleet-tabs .volt-customize-chips {
+	gap: 8px;
+	mask-image: none;
+}
+
+.volt-fleet-tabs .volt-customize-chip {
+	justify-content: center;
+	gap: 7px;
+	height: 30px;
+	padding: 0 14px 0 11px;
+	border-radius: 999px;
+	color: var(--volt-customize-muted);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1;
+	transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.volt-fleet-tabs .volt-customize-chip > .label {
+	display: inline-flex;
+	align-items: center;
+	line-height: 1;
+}
+
+.volt-fleet-tabs .volt-customize-chip > .volt-agent-svg-icon {
+	display: inline-flex;
+	flex: none;
+}
+
+.volt-fleet-tabs .volt-customize-chip > .volt-agent-svg-icon svg {
+	width: 15px;
+	height: 15px;
+}
+
+.volt-fleet-tabs .volt-customize-chip > .volt-agent-svg-icon path {
+	stroke-width: 1.5;
+}
+
+.volt-fleet-tabs .volt-customize-chip:hover {
+	color: var(--volt-customize-fg);
+}
+
+.volt-fleet-tabs .volt-customize-chip.active {
+	color: var(--volt-customize-fg);
+}
+
+/* The count: a small rounded badge on the label's line. */
+.volt-fleet-tab-count {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 16px;
+	height: 16px;
+	padding: 0 5px;
+	box-sizing: border-box;
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+	color: var(--volt-customize-muted);
+	font-size: 11px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-fleet-tab-count:empty {
+	display: none;
+}
+
+/* Each tab hides the other's content (classes set in TS; paint keeps setting each group's own display). */
+.volt-fleet-tab-tickets .volt-fleet-stats,
+.volt-fleet-tab-tickets .volt-fleet-toolbar,
+.volt-fleet-tab-tickets .volt-fleet-no-matches,
+.volt-fleet-tab-tickets .volt-customize-section:not(.volt-fleet-tickets-section),
+.volt-fleet-tab-agents .volt-fleet-tickets-section {
+	display: none;
+}
+
+.volt-fleet-filter {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-fleet-filter-icon {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 10px;
+	z-index: 1;
+	display: inline-flex;
+	align-items: center;
+	color: var(--volt-customize-muted);
+	pointer-events: none;
+}
+
+.volt-fleet-toolbar .volt-fleet-filter-icon .codicon[class*='codicon-'] {
+	font-size: 14px;
+	color: inherit;
+}
+
+.volt-fleet-filter .monaco-inputbox {
+	border-radius: 8px;
+	background: var(--volt-customize-card) !important;
+	border-color: transparent !important;
+}
+
+.volt-fleet-filter .monaco-inputbox.synthetic-focus {
+	border-color: var(--vscode-focusBorder) !important;
+}
+
+/* The workbench gives inputs their own font: the page's text, not the editor's. */
+.volt-fleet-filter .monaco-inputbox input.input {
+	height: 30px;
+	padding: 0 10px 0 32px;
+	font: inherit;
+	font-size: 13px;
+	background: transparent !important;
+}
+
+.volt-fleet-no-matches {
+	margin-top: 24px;
+	text-align: center;
+}
+
+/* Subagents and queued messages: state colours on the tile and the badge, as for background rows. */
+.volt-fleet-task-running .volt-customize-tile .codicon[class*='codicon-'] {
+	color: var(--vscode-progressBar-background, #0078d4);
+}
+
+.volt-fleet-task-waiting .volt-customize-tile .codicon[class*='codicon-'],
+.volt-fleet-task-waiting .volt-fleet-state {
+	color: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.volt-fleet-task-completed .volt-customize-tile .codicon[class*='codicon-'],
+.volt-fleet-task-completed .volt-fleet-state {
+	color: var(--vscode-testing-iconPassed, #73c991);
+}
+
+.volt-fleet-task-failed .volt-customize-tile .codicon[class*='codicon-'],
+.volt-fleet-task-failed .volt-fleet-state {
+	color: var(--vscode-errorForeground, #f14c4c);
+}
+
+.volt-fleet-task-queued .volt-customize-tile .codicon[class*='codicon-'],
+.volt-fleet-task-cancelled .volt-customize-tile .codicon[class*='codicon-'],
+.volt-fleet-task-interrupted .volt-customize-tile .codicon[class*='codicon-'] {
+	color: var(--volt-customize-muted);
+}
+
+/* Section header buttons (Clear Finished) sit on the title's line without making it taller. */
+.volt-fleet-page .volt-customize-section-header {
+	min-height: 28px;
+}
+
+/* Background: a row, and under it (when opened) its facts, the end of its output and its actions. */
+.volt-fleet-process {
+	display: flex;
+	flex-direction: column;
+	line-height: 1.4;
+}
+
+.volt-fleet-row .volt-fleet-state {
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-fleet-process-ready .volt-fleet-state,
+.volt-fleet-process-done .volt-fleet-state {
+	color: var(--vscode-testing-iconPassed, #73c991);
+}
+
+.volt-fleet-process-failed .volt-fleet-state {
+	color: var(--vscode-errorForeground, #f14c4c);
+}
+
+.volt-fleet-process-attention .volt-fleet-state,
+.volt-fleet-process-fixing .volt-fleet-state {
+	color: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.volt-fleet-process-ready .volt-fleet-row .volt-customize-tile .codicon[class*='codicon-'],
+.volt-fleet-process-done .volt-fleet-row .volt-customize-tile .codicon[class*='codicon-'] {
+	color: var(--vscode-testing-iconPassed, #73c991);
+}
+
+.volt-fleet-process-failed .volt-fleet-row .volt-customize-tile .codicon[class*='codicon-'] {
+	color: var(--vscode-errorForeground, #f14c4c);
+}
+
+.volt-fleet-process-attention .volt-fleet-row .volt-customize-tile .codicon[class*='codicon-'] {
+	color: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.volt-fleet-process-scheduled .volt-fleet-row .volt-customize-tile .codicon[class*='codicon-'],
+.volt-fleet-process-stopped .volt-fleet-row .volt-customize-tile .codicon[class*='codicon-'] {
+	color: var(--volt-customize-muted);
+}
+
+/* A finished process nobody looked at yet: a dot on its tile's corner. */
+.volt-fleet-process.ended .volt-customize-tile::after {
+	content: '';
+	position: absolute;
+	top: -2px;
+	right: -2px;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--vscode-textLink-foreground, #4daafc);
+}
+
+.volt-fleet-quiet {
+	flex: none;
+	color: var(--vscode-editorWarning-foreground, #cca700);
+	font-size: 12px;
+	white-space: nowrap;
+}
+
+.volt-fleet-url {
+	flex: 0 1 auto;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	max-width: 190px;
+	padding: 1px 8px 1px 6px;
+	border-radius: 7px;
+	background: var(--volt-customize-pill);
+	color: var(--vscode-textLink-foreground, #4daafc);
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.volt-fleet-url > span:last-child {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-fleet-url:hover > span:last-child {
+	text-decoration: underline;
+}
+
+.volt-fleet-row .volt-fleet-trailing .volt-fleet-url .codicon[class*='codicon-'],
+.volt-fleet-row .volt-fleet-trailing .volt-fleet-chip .codicon[class*='codicon-'] {
+	font-size: 13px;
+	color: inherit;
+}
+
+.volt-fleet-percent,
+.volt-fleet-clock {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-fleet-percent:empty {
+	display: none;
+}
+
+.volt-fleet-clock {
+	min-width: 44px;
+	text-align: right;
+}
+
+/* Row buttons take the clock's place while the pointer or the keyboard is on the row. */
+.volt-fleet-row-actions {
+	flex: none;
+	display: none;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 2px;
+	min-width: 44px;
+}
+
+.volt-fleet-list .monaco-list-row:hover .volt-fleet-trailing.has-actions .volt-fleet-row-actions,
+.volt-fleet-list .monaco-list:focus .monaco-list-row.focused .volt-fleet-trailing.has-actions .volt-fleet-row-actions {
+	display: inline-flex;
+}
+
+.volt-fleet-list .monaco-list-row:hover .volt-fleet-trailing.has-actions .volt-fleet-clock,
+.volt-fleet-list .monaco-list:focus .monaco-list-row.focused .volt-fleet-trailing.has-actions .volt-fleet-clock {
+	display: none;
+}
+
+.volt-fleet-row-action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	border-radius: 5px;
+	color: var(--volt-customize-muted);
+	cursor: pointer;
+}
+
+.volt-fleet-row-action:hover {
+	background: var(--volt-customize-pill);
+	color: var(--volt-customize-fg);
+}
+
+.volt-fleet-row .volt-fleet-trailing .volt-fleet-row-action .codicon[class*='codicon-'],
+.volt-fleet-row .volt-fleet-trailing .volt-fleet-chevron .codicon[class*='codicon-'] {
+	font-size: 14px;
+	color: inherit;
+}
+
+.volt-fleet-chevron {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	margin-left: -4px;
+	color: color-mix(in srgb, var(--vscode-foreground, #e6e6e6) 45%, transparent);
+}
+
+/*
+ * An opened row is as tall as its details: the list's focus and selection colours would flood all
+ * of it, so in this list only the row's own line takes them.
+ */
+.monaco-workbench .volt-fleet-page .volt-fleet-process-list .monaco-list .monaco-list-row,
+.monaco-workbench .volt-fleet-page .volt-fleet-process-list .monaco-list .monaco-list-row:hover,
+.monaco-workbench .volt-fleet-page .volt-fleet-process-list .monaco-list .monaco-list-row.focused,
+.monaco-workbench .volt-fleet-page .volt-fleet-process-list .monaco-list:focus .monaco-list-row.focused,
+.monaco-workbench .volt-fleet-page .volt-fleet-process-list .monaco-list:focus .monaco-list-row.focused:hover,
+.monaco-workbench .volt-fleet-page .volt-fleet-process-list .monaco-list .monaco-list-row.selected,
+.monaco-workbench .volt-fleet-page .volt-fleet-process-list .monaco-list:focus .monaco-list-row.selected {
+	background-color: transparent;
+	outline: none;
+}
+
+.volt-fleet-process-list .monaco-list-row:hover .volt-fleet-row,
+.volt-fleet-process-list .monaco-list:focus .monaco-list-row.focused .volt-fleet-row {
+	background: var(--volt-customize-hover);
+}
+
+/* How far along it is: a hairline under the row's text, from the title's edge to the row's end. */
+.volt-fleet-bar {
+	position: absolute;
+	left: 52px;
+	right: 12px;
+	bottom: 0;
+	display: none;
+	height: 2px;
+	border-radius: 1px;
+	background: var(--volt-customize-line);
+	overflow: hidden;
+}
+
+.volt-fleet-process.has-bar .volt-fleet-bar {
+	display: block;
+}
+
+.volt-fleet-bar > i {
+	display: block;
+	height: 100%;
+	background: var(--vscode-progressBar-background, #0078d4);
+	transform-origin: left center;
+	transition: transform 0.4s ease-out;
+}
+
+.volt-fleet-detail {
+	display: none;
+	padding: 4px 12px 12px 52px;
+	cursor: default;
+}
+
+.volt-fleet-process.expanded .volt-fleet-detail {
+	display: block;
+}
+
+.volt-fleet-facts {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+	gap: 9px 16px;
+	padding-bottom: 11px;
+}
+
+.volt-fleet-fact {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+}
+
+.volt-fleet-fact.wide {
+	grid-column: 1 / -1;
+}
+
+.volt-fleet-fact.span {
+	grid-column: span 2;
+}
+
+.volt-fleet-fact .label {
+	color: var(--volt-customize-muted);
+	font-size: 11.5px;
+}
+
+.volt-fleet-fact .value {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--volt-customize-fg);
+	font-size: 12.5px;
+	font-variant-numeric: tabular-nums;
+	user-select: text;
+	-webkit-user-select: text;
+}
+
+/* A command can be long: two lines of it, the rest in its tooltip. */
+.volt-fleet-fact .value.code {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	white-space: normal;
+	word-break: break-all;
+	font-family: var(--monaco-monospace-font);
+	font-size: 12px;
+}
+
+.volt-fleet-fact .value.link {
+	align-self: flex-start;
+	max-width: 100%;
+	color: var(--vscode-textLink-foreground, #4daafc);
+	cursor: pointer;
+}
+
+.volt-fleet-fact .value.link:hover {
+	text-decoration: underline;
+}
+
+.volt-fleet-fact .value.link:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 1px;
+}
+
+/* The end of what it printed, as a terminal would show it. */
+.volt-fleet-output {
+	box-sizing: border-box;
+	max-height: 148px;
+	margin: 0;
+	padding: 8px 10px;
+	overflow: auto;
+	border-radius: 8px;
+	background: var(--volt-customize-tile);
+	color: color-mix(in srgb, var(--vscode-foreground, #e6e6e6) 88%, transparent);
+	font-family: var(--monaco-monospace-font);
+	font-size: 12px;
+	line-height: 1.5;
+	white-space: pre;
+	user-select: text;
+	-webkit-user-select: text;
+	cursor: text;
+	outline: none;
+}
+
+.volt-fleet-output:focus-visible {
+	box-shadow: inset 0 0 0 1px var(--vscode-focusBorder);
+}
+
+.volt-fleet-output.empty {
+	color: var(--volt-customize-muted);
+	font-family: inherit;
+	font-size: 12.5px;
+	white-space: normal;
+}
+
+.volt-fleet-detail-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin-top: 10px;
+}
+
+.volt-fleet-spacer {
+	flex: 1;
+}
+
+/* Agents: what a chat has going, as small counts before where it works. */
+.volt-fleet-chips {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 9px;
+}
+
+.volt-fleet-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	font-variant-numeric: tabular-nums;
+}
+
 /* On a narrow page the task keeps the room: where the chat works gives way first. */
+@container volt-customize (max-width: 800px) {
+	.volt-fleet-stats-grid {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+
+	/* Two rows of three: the corners are the first, third, fourth and last tiles. */
+	.volt-fleet-stat:first-child {
+		border-bottom-left-radius: 4px;
+	}
+
+	.volt-fleet-stat:last-child {
+		border-top-right-radius: 4px;
+	}
+
+	.volt-fleet-stat:nth-child(3) {
+		border-top-right-radius: 18px;
+	}
+
+	.volt-fleet-stat:nth-child(4) {
+		border-bottom-left-radius: 18px;
+	}
+}
+
 @container volt-customize (max-width: 620px) {
+	/* The filter takes its own line; the actions go under it. */
+	.volt-fleet-toolbar {
+		flex-wrap: wrap;
+	}
+
+	.volt-fleet-filter {
+		flex-basis: 100%;
+	}
+
 	.volt-fleet-where .volt-fleet-project,
-	.volt-fleet-where .volt-fleet-changed {
+	.volt-fleet-where .volt-fleet-changed,
+	.volt-fleet-synced {
 		display: none;
 	}
 
 	.volt-fleet-trailing {
 		max-width: 50%;
+	}
+
+	.volt-fleet-detail {
+		padding-left: 12px;
+	}
+
+	/* Customize hides its badges here; a row's state is the one thing Fleet must keep. */
+	.volt-fleet-row .volt-customize-badge.volt-fleet-state {
+		display: inline;
+	}
+}
+
+@container volt-customize (max-width: 420px) {
+	.volt-fleet-stats-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	/* Three rows of two: the corners are the first, second, fifth and last tiles. */
+	.volt-fleet-stat:nth-child(3) {
+		border-top-right-radius: 4px;
+	}
+
+	.volt-fleet-stat:nth-child(4) {
+		border-bottom-left-radius: 4px;
+	}
+
+	.volt-fleet-stat:nth-child(2) {
+		border-top-right-radius: 18px;
+	}
+
+	.volt-fleet-stat:nth-child(5) {
+		border-bottom-left-radius: 18px;
+	}
+
+	.volt-fleet-where .volt-fleet-branch,
+	.volt-fleet-url {
+		display: none;
+	}
+
+	.volt-fleet-stat {
+		gap: 10px;
+		padding: 12px;
 	}
 }
 
@@ -219,6 +933,121 @@
 	pointer-events: none;
 }
 
+/* Nothing waits on the user, but something in the background finished: a calmer colour. */
+.volt-agent-footer-badge.finished {
+	background: var(--vscode-textLink-foreground, #4daafc);
+}
+
 .volt-agent-footer-badge.hidden {
 	display: none;
+}
+
+/* The Issues tab counts what waits on the user, in the review colour. */
+.volt-fleet-tab-count.needs-you {
+	background: color-mix(in srgb, var(--vscode-charts-purple, #a08bf0) 18%, transparent);
+	color: var(--vscode-charts-purple, #a08bf0);
+	font-weight: 600;
+}
+
+/* Ask: a chat about the fleet on the page's right edge, beside either tab. Its width is dragged on
+ * its left edge (the sash sits in the page root). */
+.volt-fleet-page.ask-open {
+	flex-direction: row;
+	align-items: stretch;
+}
+
+.volt-fleet-page.ask-open > .volt-customize-main {
+	width: auto;
+}
+
+.volt-fleet-ask {
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+	box-sizing: border-box;
+	border-left: 1px solid var(--volt-customize-line);
+	font-family: var(--vscode-font-family, system-ui, sans-serif);
+}
+
+.volt-fleet-ask[hidden] {
+	display: none;
+}
+
+.volt-fleet-ask-head {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	min-height: 37px;
+	padding: 6px 8px 6px 14px;
+	box-sizing: border-box;
+	border-bottom: 1px solid var(--volt-customize-line);
+}
+
+.volt-fleet-ask-title {
+	flex: 1;
+	min-width: 0;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--volt-customize-fg);
+}
+
+/* The questions an unstarted chat offers: rows edge to edge, like a list. */
+.volt-fleet-ask-suggest {
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	padding: 10px 0 6px;
+}
+
+.volt-fleet-ask-suggest[hidden] {
+	display: none;
+}
+
+.volt-fleet-ask-suggest-title {
+	padding: 0 14px 6px;
+	color: var(--volt-customize-muted);
+	font-size: 12px;
+}
+
+.volt-fleet-ask .volt-fleet-ask-suggestion.volt-button {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: 8px;
+	width: 100%;
+	min-height: 30px;
+	padding: 0 14px;
+	border: 0;
+	border-radius: 0;
+	font-size: 13px;
+	text-align: left;
+}
+
+.volt-fleet-ask-suggestion .codicon {
+	flex: none;
+	color: var(--volt-customize-muted);
+}
+
+.volt-fleet-ask-suggestion .label {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-fleet-ask-chat {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+	overflow: hidden;
+}
+
+/* This chat is about the fleet: no other projects or starter prompts on its landing. */
+.volt-fleet-ask-chat .volt-agent-landing-recents,
+.volt-fleet-ask-chat .volt-agent-suggest {
+	display: none !important;
 }

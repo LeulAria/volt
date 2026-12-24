@@ -133,6 +133,11 @@ export interface IAgentImagePayload {
 	name?: string;
 	/** Where a copy is saved on disk, so the agent's tools can open the file. */
 	path?: string;
+	/**
+	 * The stored attachment these bytes were read from, on an image loaded from a chat's history.
+	 * The agent server sends such an image to a window as this reference instead of its bytes.
+	 */
+	ref?: string;
 }
 
 /**
@@ -1267,7 +1272,8 @@ export class AgentMentionController extends Disposable {
 		}
 	}
 
-	addResourceMention(resource: URI, range?: { startLineNumber: number; endLineNumber: number }): void {
+	/** `value`: what the agent reads in the chip's place instead of `@path:lines` (the quoted code, for a file it cannot open). */
+	addResourceMention(resource: URI, range?: { startLineNumber: number; endLineNumber: number }, value?: string): void {
 		const insertRange = this.cursorRangeAfterSpacer();
 		if (!insertRange) {
 			return;
@@ -1284,6 +1290,7 @@ export class AgentMentionController extends Disposable {
 			label: rangeLabel ? `${truncateLabel(name)} (${rangeLabel})` : truncateLabel(name),
 			resource,
 			range: start && end ? { startLineNumber: start, endLineNumber: end } : undefined,
+			...(value ? { value } : {}),
 		}, insertRange);
 	}
 

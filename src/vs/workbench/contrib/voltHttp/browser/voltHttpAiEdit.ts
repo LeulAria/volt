@@ -44,6 +44,8 @@ export interface IHttpAiEditTurn extends IHttpAiEditMessage {
 export interface IHttpAiEditState {
 	turns: IHttpAiEditTurn[];
 	draft: string;
+	/** Folded to its head line (the chevron at its left). */
+	collapsed?: boolean;
 }
 
 export interface IHttpAiEditHost {
@@ -96,9 +98,38 @@ export class HttpAiEditPanel extends Disposable {
 		this._register(toDisposable(() => root.remove()));
 
 		const head = append(root, $('.volt-http-ai-edit-head'));
+		// Folds the conversation and the field away to this line, as a view's chevron does; the robot in the
+		// request's head still opens and closes the whole panel.
+		const fold = append(head, $('button.volt-http-icon-button.volt-http-ai-edit-fold')) as HTMLButtonElement;
+		fold.type = 'button';
+		const syncFold = () => {
+			const collapsed = !!this.state.collapsed;
+			root.classList.toggle('collapsed', collapsed);
+			fold.replaceChildren(renderIcon(collapsed ? Codicon.chevronRight : Codicon.chevronDown));
+			const label = collapsed ? localize('voltHttp.aiEditExpand', "Expand") : localize('voltHttp.aiEditCollapse', "Collapse");
+			fold.setAttribute('aria-label', label);
+			fold.setAttribute('aria-expanded', String(!collapsed));
+			setAgentTooltip(fold, label);
+		};
+		syncFold();
+		this._register(addDisposableListener(fold, EventType.CLICK, () => {
+			this.state.collapsed = !this.state.collapsed;
+			syncFold();
+			this.host.relayout();
+			if (!this.state.collapsed) {
+				this.input.focus();
+			}
+		}));
 		append(head, $('span.volt-http-ai-edit-icon')).appendChild(createHttpAgentIcon(14));
 		append(head, $('span.volt-http-ai-edit-title')).textContent = localize('voltHttp.aiEditTitle', "Edit with AI");
-		const model = createHttpAiModelButton(head, instantiationService, this._store, localize('voltHttp.aiEditModel', "The model that edits the request"));
+		// The example lives behind an info mark, so the panel opens on the field alone.
+		const info = append(head, $('span.volt-http-ai-edit-info'));
+		info.tabIndex = 0;
+		info.setAttribute('role', 'img');
+		const example = localize('voltHttp.aiEditHint', "For example: \"POST to /users with a JSON body of name and email, bearer {{token}}\", or \"add a test that the id is a number\".");
+		info.setAttribute('aria-label', example);
+		info.appendChild(renderIcon(Codicon.info));
+		setAgentTooltip(info, example);
 		append(head, $('.volt-http-spacer'));
 		const clear = append(head, $('button.volt-http-icon-button')) as HTMLButtonElement;
 		clear.type = 'button';
@@ -110,27 +141,39 @@ export class HttpAiEditPanel extends Disposable {
 			this.state.turns = [];
 			this.renderLog();
 		}));
-		const close = append(head, $('button.volt-http-icon-button')) as HTMLButtonElement;
-		close.type = 'button';
-		setAgentTooltip(close, localize('voltHttp.aiEditClose', "Close"));
-		close.setAttribute('aria-label', localize('voltHttp.aiEditClose', "Close"));
-		close.appendChild(renderIcon(Codicon.close));
-		this._register(addDisposableListener(close, EventType.CLICK, () => this.host.close()));
 
 		this.log = append(root, $('.volt-http-ai-edit-log'));
 		this.log.setAttribute('role', 'log');
 		this.log.setAttribute('aria-live', 'polite');
 
+		// The chat composer's shape: the field on top, then the model on the left and a round send on the right.
 		const box = append(root, $('.volt-http-ai-edit-box'));
 		const input = this.input = append(box, $('textarea.volt-http-ai-edit-input')) as HTMLTextAreaElement;
-		input.rows = 1;
+		input.rows = 2;
 		input.spellcheck = false;
 		input.placeholder = localize('voltHttp.aiEditPlaceholder', "Describe a change or paste cURL; @ to mention a request");
 		input.setAttribute('aria-label', localize('voltHttp.aiEditInput', "What the AI should do with this request"));
 		input.value = state.draft;
-		const send = this._register(createVoltButton(box, 'primary'));
-		send.element.classList.add('volt-button-small', 'volt-http-ai-edit-send');
-		send.label = localize('voltHttp.aiEditSend', "Send");
+		const bar = append(box, $('.volt-http-ai-edit-bar'));
+		const model = createHttpAiModelButton(bar, instantiationService, this._store, localize('voltHttp.aiEditModel', "The model that edits the request"));
+		append(bar, $('.volt-http-spacer'));
+		const send = this._register(createVoltButton(bar, 'primary', { supportIcons: true }));
+		send.element.classList.add('volt-http-ai-edit-send');
+		const sendLabel = localize('voltHttp.aiEditSend', "Send");
+		const stopLabel = localize('voltHttp.aiEditStop', "Stop");
+		send.label = '$(arrow-up)';
+		send.setTitle(sendLabel);
+		send.element.setAttribute('aria-label', sendLabel);
+		const syncEmpty = () => box.classList.toggle('empty', !input.value.trim());
+		syncEmpty();
+		this._register(addDisposableListener(input, EventType.INPUT, syncEmpty));
+		// A click on the box's padding puts the caret in the field, as in the composer.
+		this._register(addDisposableListener(box, EventType.MOUSE_DOWN, (event: MouseEvent) => {
+			if (event.target === box || event.target === bar) {
+				event.preventDefault();
+				input.focus();
+			}
+		}));
 		this.status = append(root, $('.volt-http-ai-status'));
 		this.status.setAttribute('role', 'status');
 
@@ -154,7 +197,9 @@ export class HttpAiEditPanel extends Disposable {
 		}));
 		this._register(send.onDidClick(() => this.running.value ? this.running.clear() : void this.send()));
 		this.setBusy = busy => {
-			send.label = busy ? localize('voltHttp.aiEditStop', "Stop") : localize('voltHttp.aiEditSend', "Send");
+			send.label = busy ? '$(debug-stop)' : '$(arrow-up)';
+			send.setTitle(busy ? stopLabel : sendLabel);
+			send.element.setAttribute('aria-label', busy ? stopLabel : sendLabel);
 			root.classList.toggle('busy', busy);
 			model.disabled = busy;
 		};
@@ -215,9 +260,6 @@ export class HttpAiEditPanel extends Disposable {
 	private renderLog(): void {
 		clearNode(this.log);
 		this.log.classList.toggle('empty', !this.state.turns.length);
-		if (!this.state.turns.length) {
-			append(this.log, $('.volt-http-ai-edit-hint')).textContent = localize('voltHttp.aiEditHint', "For example: \"POST to /users with a JSON body of name and email, bearer {{token}}\", or \"add a test that the id is a number\".");
-		}
 		for (const turn of this.state.turns) {
 			const row = append(this.log, $(`.volt-http-ai-edit-turn.${turn.role}`));
 			row.classList.toggle('error', !!turn.error);

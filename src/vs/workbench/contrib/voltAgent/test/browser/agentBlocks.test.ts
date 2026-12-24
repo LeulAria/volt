@@ -6,7 +6,7 @@
 import assert from 'assert';
 import { describeHostToolActivity } from '../../browser/blocks/agentHostToolActivity.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
-import { AgentSegment, appendProviderNotice, applyExploreInputToActivity, applyExploreResultToActivity, applyFileTargetToActivity, classifyToolActivity, collectBlocks, createToolBlock, describeExploreActivity, IAgentActivityItem, isExploreItemClickable, isExploreTool, isFileChangeTool, isShellTool, parseExploreResultFiles, parseFileTarget, firstCommandName, isPlanTool, parsePlanToolInput, splitActivityLabel, splitMarkdownToBlocks, workCountsForSegments } from '../../browser/blocks/agentBlocks.js';
+import { AgentSegment, appendProviderNotice, appendSandboxDenial, applyExploreInputToActivity, applyExploreResultToActivity, applyFileTargetToActivity, classifyToolActivity, collectBlocks, createToolBlock, describeExploreActivity, IAgentActivityItem, isExploreItemClickable, isExploreTool, isFileChangeTool, isShellTool, parseExploreResultFiles, parseFileTarget, firstCommandName, isPlanTool, parsePlanToolInput, splitActivityLabel, splitMarkdownToBlocks, workCountsForSegments } from '../../browser/blocks/agentBlocks.js';
 
 suite('Agent explore tool cards', () => {
 
@@ -310,5 +310,25 @@ suite('Agent host tool rows', () => {
 		assert.deepStrictEqual(describeHostToolActivity('mcp__volt__browser_compare_image', undefined, '{"reference_path":"design/home.png"}'), { tool: 'browser_compare_image', label: 'Compared with design', detail: 'design/home.png' });
 		assert.deepStrictEqual(describeHostToolActivity('mcp__volt__browser_network', undefined, '{}'), { tool: 'browser_network', label: 'Read network' });
 		assert.deepStrictEqual(describeHostToolActivity('mcp__volt__image_inspect', undefined, '{"path":"/tmp/shot.png"}'), { tool: 'image_inspect', label: 'Inspected image', detail: '/tmp/shot.png' });
+	});
+});
+
+suite('Volt Guard cards', () => {
+	ensureNoDisposablesAreLeakedInTestSuite();
+
+	test('the same refused host is one card that counts, holding the newest denial', () => {
+		const segments: AgentSegment[] = [];
+		appendSandboxDenial(segments, { kind: 'network', target: 'bun.com', source: 'proxy', denialId: 'd1', epoch: 1 });
+		appendSandboxDenial(segments, { kind: 'network', target: 'bun.com', source: 'proxy', denialId: 'd2', epoch: 1 });
+		appendSandboxDenial(segments, { kind: 'network', target: 'bun.com', source: 'proxy', denialId: 'd3', epoch: 1 });
+		appendSandboxDenial(segments, { kind: 'network', target: 'github.com', source: 'proxy', denialId: 'd4', epoch: 1 });
+		assert.strictEqual(segments.length, 2);
+		const first = segments[0];
+		assert.ok(first.kind === 'notice');
+		assert.strictEqual(first.repeats, 3);
+		assert.strictEqual(first.sandbox?.denialId, 'd3');
+		const second = segments[1];
+		assert.ok(second.kind === 'notice');
+		assert.strictEqual(second.repeats, undefined);
 	});
 });

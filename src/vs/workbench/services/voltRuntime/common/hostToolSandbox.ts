@@ -142,6 +142,19 @@ export const HOST_TOOL_SANDBOX_CLASSES: Readonly<Record<string, HostToolSandboxC
 	find_files: 'reads',
 	// Pull requests: Volt's links and watches (gh reads). The stack tools run git checkout, rebase and push here.
 	link_pull_request: 'safe',
+	// Tickets: Volt reads the tracker with the user's login, as it does a linked pull request.
+	link_ticket: 'safe',
+	unlink_ticket: 'safe',
+	read_ticket: 'safe',
+	list_tickets: 'safe',
+	// These change a ticket in its tracker, with the user's login: Volt asks the user first (volt.tickets.agentWrites).
+	update_ticket: 'network',
+	comment_ticket: 'network',
+	link_ticket_pull_request: 'network',
+	create_ticket: 'network',
+	// Always asks the user, whatever the setting.
+	delete_ticket: 'network',
+	link_tickets: 'network',
 	unlink_pull_request: 'safe',
 	list_thread_pull_requests: 'safe',
 	watch_pull_request: 'safe',

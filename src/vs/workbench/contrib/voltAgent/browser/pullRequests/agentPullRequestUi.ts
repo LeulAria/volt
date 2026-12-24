@@ -262,6 +262,16 @@ export async function signInWithGh(accessor: ServicesAccessor, host: string): Pr
 	await runWhenShellReady(terminal, `gh auth login --hostname ${safeHost} --web --git-protocol https`, configurationService);
 }
 
+/** Runs `commandLine` in a new terminal at `cwd` (a pull request's tests), shown to the user. */
+export async function runInPrTerminal(accessor: ServicesAccessor, name: string, commandLine: string, cwd: string): Promise<void> {
+	const terminalService = accessor.get(ITerminalService);
+	const configurationService = accessor.get(IConfigurationService);
+	const terminal = await terminalService.createTerminal({ config: { name, cwd } });
+	terminalService.setActiveInstance(terminal);
+	await terminalService.revealActiveTerminal();
+	await runWhenShellReady(terminal, commandLine, configurationService);
+}
+
 /** What to tell the user, and offer, when a host cannot be read. */
 export function problemText(code: VoltPrErrorCode | undefined, message: string): { title: string; detail: string; action?: 'signIn' | 'install' | 'retry' } {
 	switch (code) {

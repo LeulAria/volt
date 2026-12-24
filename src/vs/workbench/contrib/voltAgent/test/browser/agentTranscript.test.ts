@@ -182,6 +182,13 @@ suite('Agent markdown helpers', () => {
 		assert.ok(!isLikelyFilePath('/todos'));
 		assert.ok(!isLikelyFilePath('Array.prototype.sort'));
 		assert.ok(!isLikelyFilePath('https://nodejs.org/x.js'));
+		// Rooted paths are files whatever their extension; bare names still need a known one.
+		assert.ok(isLikelyFilePath('~/Downloads/Eloqua-arm64.apk'));
+		assert.ok(isLikelyFilePath('/tmp/build/out.bin'));
+		assert.ok(isLikelyFilePath('./dist/Volt.dmg'));
+		assert.ok(!isLikelyFilePath('Eloqua-arm64.apk'));
+		assert.ok(!isLikelyFilePath('/api/v1.2'));
+		assert.ok(!isLikelyFilePath('~/x'));
 	});
 
 	test('diff fences classify lines without their markers', () => {

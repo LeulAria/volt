@@ -42,6 +42,11 @@ type PlusPick = { readonly kind: 'mode'; readonly id: string } | { readonly kind
 /** Space between the menu and the composer, as the @ panel leaves. */
 const ANCHOR_GAP = 6;
 
+/** What goes into the message, what opens beside the chat, and how the agent runs: the menu's groups. */
+const CONTEXT_ACTIONS: readonly AgentPlusMenuAction[] = ['files', 'attachFile', 'image', 'video'];
+const OPEN_ACTIONS: readonly AgentPlusMenuAction[] = ['openFile', 'terminal', 'browser'];
+const SETTINGS_ACTIONS: readonly AgentPlusMenuAction[] = ['model', 'mcp', 'schedule'];
+
 /** The composer's "+" menu: modes, then context and tools, in a Volt menu list with a search field. */
 export function showAgentPlusMenu(contextViewService: IContextViewService, options: IAgentPlusMenuOptions): IVoltMenuHandle {
 	const modes: IVoltMenuItem<PlusPick>[] = options.modes.map(mode => ({
@@ -53,11 +58,16 @@ export function showAgentPlusMenu(contextViewService: IContextViewService, optio
 		checked: mode.id === options.currentMode,
 		data: { kind: 'mode', id: mode.id },
 	}));
-	const actions = options.actions.map(action => actionItem(action, options.modelName));
+	// One upload row takes every kind of file (the composer sorts images, videos and documents itself),
+	// so separate Image and Video rows only show when there is no general one.
+	const actions = options.actions.includes('attachFile') ? options.actions.filter(action => action !== 'image' && action !== 'video') : options.actions;
+	const group = (kinds: readonly AgentPlusMenuAction[]) => actions.filter(action => kinds.includes(action)).map(action => actionItem(action, options.modelName));
 	const sections: IVoltMenuSection<PlusPick>[] = [
 		{ id: 'modes', items: [...modes, ...(options.modeActions ?? []).map(action => actionItem(action, options.modelName))] },
-		{ id: 'actions', items: actions },
-	];
+		{ id: 'context', title: localize('voltAgent.plusContext', "Add to Message"), items: group(CONTEXT_ACTIONS) },
+		{ id: 'open', title: localize('voltAgent.plusOpen', "Open Beside the Chat"), items: group(OPEN_ACTIONS) },
+		{ id: 'settings', items: group(SETTINGS_ACTIONS) },
+	].filter(section => section.items.length);
 	return showVoltMenu<PlusPick>(contextViewService, {
 		anchor: options.anchor,
 		above: options.above,
@@ -85,15 +95,15 @@ function actionItem(action: AgentPlusMenuAction, modelName: string | undefined):
 		case 'notes':
 			return { id: action, label: localize('voltAgent.plusNotes', "Notes"), detail: localize('voltAgent.plusNotesDetail', "Write, plan and draw on a page"), keywords: 'note notes write plan draw page document canvas checklist', icon: () => createSurfaceIcon(NOTES_ICON_SHAPES), data };
 		case 'files':
-			return { id: action, label: localize('voltAgent.plusFiles', "Files"), keywords: 'file folder attach', icon: createFolderIcon, data };
+			return { id: action, label: localize('voltAgent.plusFiles', "Project Files"), detail: localize('voltAgent.plusFilesDetail', "Mention a file or folder"), keywords: 'file files folder mention project code attach @', icon: createFolderIcon, data };
 		case 'attachFile':
-			return { id: action, label: localize('voltAgent.plusAttachFile', "File\u2026"), detail: localize('voltAgent.plusAttachFileDetail', "From your computer"), keywords: 'attach upload pdf zip document archive computer disk', icon: createUploadFileIcon, data };
+			return { id: action, label: localize('voltAgent.plusAttachFile', "Upload from Computer"), detail: localize('voltAgent.plusAttachFileDetail', "Images, videos, PDFs, any file"), keywords: 'attach upload file image picture screenshot photo video recording clip pdf zip document archive computer disk', icon: createUploadFileIcon, data };
 		case 'image':
-			return { id: action, label: localize('voltAgent.plusImage', "Image"), keywords: 'picture screenshot photo attach', icon: createImageIcon, data };
+			return { id: action, label: localize('voltAgent.plusImage', "Upload Image"), keywords: 'picture screenshot photo attach', icon: createImageIcon, data };
 		case 'video':
-			return { id: action, label: localize('voltAgent.plusVideo', "Video"), keywords: 'screen recording movie clip attach trim', icon: createVideoIcon, data };
+			return { id: action, label: localize('voltAgent.plusVideo', "Upload Video"), keywords: 'screen recording movie clip attach trim', icon: createVideoIcon, data };
 		case 'openFile':
-			return { id: action, label: localize('voltAgent.plusOpenFile', "Open File"), keywords: 'open file editor', icon: createOpenFileIcon, data };
+			return { id: action, label: localize('voltAgent.plusOpenFile', "File"), detail: localize('voltAgent.plusOpenFileDetail', "View or edit it in a tab"), keywords: 'open file editor view tab', icon: createOpenFileIcon, data };
 		case 'terminal':
 			return { id: action, label: localize('voltAgent.plusTerminal', "Terminal"), keywords: 'shell', icon: createTerminalIcon, data };
 		case 'browser':
@@ -103,7 +113,7 @@ function actionItem(action: AgentPlusMenuAction, modelName: string | undefined):
 		case 'mcp':
 			return { id: action, label: localize('voltAgent.plusMcp', "MCP"), icon: createPlugIcon, trailingIcon: Codicon.chevronRight, data };
 		case 'schedule':
-			return { id: action, label: localize('voltAgent.plusAutomation', "Automate…"), keywords: 'schedule recurring repeat cron timer later automation webhook trigger', icon: () => createHomeAutomationsIcon(), data };
+			return { id: action, label: localize('voltAgent.plusAutomation', "Automate"), keywords: 'schedule recurring repeat cron timer later automation webhook trigger', icon: () => createHomeAutomationsIcon(), data };
 	}
 }
 

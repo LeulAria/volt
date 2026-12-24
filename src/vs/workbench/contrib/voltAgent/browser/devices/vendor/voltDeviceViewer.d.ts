@@ -168,4 +168,9 @@ export function mountPhoneViewport(options: {
 	label: string;
 	/** WebGL is unavailable or the context was lost: show the flat view. */
 	onUnavailable: (cause?: unknown) => void;
+	/**
+	 * The final body is in the scene: the .glb model once parsed, or the procedural body when there
+	 * is no model or it failed. Until then the viewport draws a stand-in body. (Volt patch.)
+	 */
+	onReady?: () => void;
 }): PhoneViewport;

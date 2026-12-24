@@ -473,7 +473,7 @@ export class StudioEditor extends EditorPane {
 		this.notificationService.info(localize('voltStudio.exported', "Exported to {0}", this.labelService.getUriLabel(result.output, { relative: true })));
 		// The result opens beside the same chat, in the video tab.
 		if (isVideoEditorResource(result.output)) {
-			await openMediaTab(this.editorService, this.instantiationService.createInstance(VideoEditorInput, result.output), VIDEO_EDITOR_ID, chat);
+			await openMediaTab(this.editorService, this.instantiationService.createInstance(VideoEditorInput, result.output, 'play'), VIDEO_EDITOR_ID, chat);
 		}
 	}
 

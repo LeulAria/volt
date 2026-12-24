@@ -33,7 +33,7 @@ import { AGENT_USAGE_INPUT_ID } from '../../../voltUsage/common/voltUsage.js';
 import { TerminalEditorInput } from '../../../terminal/browser/terminalEditorInput.js';
 import { VoltSettingsEditorInput } from '../../../voltSettings/browser/voltSettingsEditorInput.js';
 import { ISCMRepository, ISCMService, ISCMViewService } from '../../../scm/common/scm.js';
-import { findAgentPanelGroup, MAX_BACKGROUND_AGENT_PANELS } from './agentPanels.js';
+import { backgroundAgentPanelLimit, findAgentPanelGroup, MAX_BACKGROUND_AGENT_PANELS } from './agentPanels.js';
 import { VoltBrowserEditorInput } from '../preview/browserEditorInput.js';
 import { ensureAgentToolsPart, liveAgentToolsPart, onDidChangeAgentToolEditors, setBorrowedAgentBrowserResolver } from './agentSurfaceHost.js';
 import { hasSavedAgentTools, setAgentToolsLentOut } from './agentToolsEditorPart.js';
@@ -408,7 +408,7 @@ class AgentIdeWorkspaceContribution extends Disposable {
 				group.moveEditor(editor, target, { inactive: settingsOpen || editor !== front, preserveFocus: true, pinned: true });
 			}
 			const open = new Set(this.chatsIn(this.editorGroupsService.mainPart).map(({ editor }) => editor.sessionId));
-			const room = Math.max(0, MAX_BACKGROUND_AGENT_PANELS + 1 - open.size);
+			const room = Math.max(0, backgroundAgentPanelLimit() + 1 - open.size);
 			// Opened in one pass (each joins the group in call order), not one after another.
 			await Promise.all(this.setAside.filter(id => !open.has(id) && this.isKept(id)).slice(0, room)
 				.map(id => target.openEditor(this.instantiationService.createInstance(AgentEditorInput, AgentEditorInput.uriForSession(id)), { inactive: true, preserveFocus: true, pinned: true })));

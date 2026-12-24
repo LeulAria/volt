@@ -515,7 +515,7 @@ export function buildTaskPrompt(brief: string, context: ITaskBriefContext): stri
 			...(budget.taskUsd !== undefined ? [`this task may spend up to ${formatUsd(budget.taskUsd)}`] : []),
 			...(budget.requestLeftUsd !== undefined ? [`the subagents of this request have ${formatUsd(budget.requestLeftUsd)} left`] : []),
 		];
-		lines.push(`[Volt subagent] Budget: ${caps.join('; ')}. Volt stops the work at the limit, so work efficiently and report early if the task needs much more.`);
+		lines.push(`[Volt subagent] Budget: ${caps.join('; ')}. At the limit Volt asks the user whether to go on, so work efficiently and report early if the task needs much more.`);
 	}
 	if (context.after?.length) {
 		lines.push(`[Volt subagent] This task waited for ${context.after.join(', ')}; their reports are at the end. Use them as your brief says; where it says nothing, treat their claims as leads to check, not as facts.`);
@@ -772,6 +772,9 @@ export function describeTask(task: IOrchTask, now: number, options: { readonly i
 	if (task.state === 'queued' && task.after?.length) {
 		lines.push(`waits for: ${task.after.join(', ')} (it starts once they finish, with their reports)`);
 	}
+	if (task.budgetAsk) {
+		lines.push(`budget reached: ${task.budgetAsk.reason} The user was asked whether to go on.`);
+	}
 	if (task.failedOn?.length) {
 		lines.push(`failed on: ${task.failedOn.join(', ')}; continued on ${task.modelLabel ?? task.modelRef ?? 'the next model'}`);
 	}
@@ -803,10 +806,21 @@ export function describeTask(task: IOrchTask, now: number, options: { readonly i
 	return lines.join('\n');
 }
 
+/** What an agent does while a reached budget waits for the user's answer. */
+export const BUDGET_HELD_NOTE = 'Running subagents go on; ones not started yet wait for the answer and then start by themselves. Do not wait for them or ask again: go on with other work, or end your turn.';
+
 /** Tokens and cost, as tools and notifications show them. */
 export function describeUsage(usage: IOrchTaskUsage): string {
 	const tokens = `${formatTokens(usage.tokens)} tokens${usage.cacheRead ? ` (+${formatTokens(usage.cacheRead)} cached)` : ''}`;
 	return usage.costUsd !== undefined ? `${tokens} · ${formatUsd(usage.costUsd)}${usage.priced === 'list' ? ' at list price' : ''}` : `${tokens} · no price known`;
+}
+
+/** The caps a request runs under now: the setting, or what the user allowed past it. */
+export function requestCaps(spend: IOrchSpend | undefined, limits: { readonly budgetUsd: number; readonly budgetTokens: number }): { readonly budgetUsd: number; readonly budgetTokens: number } {
+	return {
+		budgetUsd: limits.budgetUsd > 0 ? Math.max(limits.budgetUsd, spend?.allowedUsd ?? 0) : 0,
+		budgetTokens: limits.budgetTokens > 0 ? Math.max(limits.budgetTokens, spend?.allowedTokens ?? 0) : 0,
+	};
 }
 
 /** This request's subagent spend against the budget, or undefined before anything was spent. */
@@ -814,10 +828,13 @@ export function describeSpend(spend: IOrchSpend | undefined, limits: { readonly 
 	if (!spend || (!spend.usd && !spend.tokens)) {
 		return undefined;
 	}
-	const usd = limits.budgetUsd > 0 ? `${formatUsd(spend.usd)} of ${formatUsd(limits.budgetUsd)}` : formatUsd(spend.usd);
-	const tokens = limits.budgetTokens > 0 ? `${formatTokens(spend.tokens)} of ${formatTokens(limits.budgetTokens)} tokens` : `${formatTokens(spend.tokens)} tokens`;
+	const caps = requestCaps(spend, limits);
+	const usd = caps.budgetUsd > 0 ? `${formatUsd(spend.usd)} of ${formatUsd(caps.budgetUsd)}` : formatUsd(spend.usd);
+	const tokens = caps.budgetTokens > 0 ? `${formatTokens(spend.tokens)} of ${formatTokens(caps.budgetTokens)} tokens` : `${formatTokens(spend.tokens)} tokens`;
 	const head = `Subagent spend this request: ${usd} (${tokens}).`;
-	return spend.capped ? `${head} The budget ran out, so no more subagents start until the user's next message.` : head;
+	return spend.capped ? `${head} The user stopped the subagents at the budget, so no more start until their next message.`
+		: spend.ask ? `${head} The budget is reached and Volt has asked the user whether to go on. ${BUDGET_HELD_NOTE}`
+			: head;
 }
 
 /**

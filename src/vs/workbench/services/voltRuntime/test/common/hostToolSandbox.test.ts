@@ -15,7 +15,7 @@ import { UI_TOOL_NAMES, UI_TOOLS } from '../../common/ui/agentUiTools.js';
 import { CAPTURE_TOOL_NAMES, DEVICE_TOOL_NAMES } from '../../common/deviceTools.js';
 import { DESKTOP_TOOL_NAMES } from '../../common/desktopTools.js';
 import { WORKSPACE_STATUS_TOOL_NAME } from '../../common/harness/workspaceContext.js';
-import { AUTOMATION_TOOL_NAMES, canonicalHostToolName, COMMIT_PLAN_TOOL_NAMES, PULL_REQUEST_TOOL_NAMES, THREAD_TOOL_NAMES, VISUAL_TOOL_NAMES, VOLT_HOST_TOOLS } from '../../common/hostTools.js';
+import { AUTOMATION_TOOL_NAMES, canonicalHostToolName, COMMIT_PLAN_TOOL_NAMES, PULL_REQUEST_TOOL_NAMES, TICKET_TOOL_NAMES, THREAD_TOOL_NAMES, VISUAL_TOOL_NAMES, VOLT_HOST_TOOLS } from '../../common/hostTools.js';
 import { HOST_TOOL_SANDBOX_CLASSES, hostToolSandboxUse, isVoltReadOnlyHostTool, ISandboxPathContext, sandboxBrowserUrlRefusal, sandboxCovers, sandboxReadRefusal, sandboxRefusalMessage, sandboxWriteRefusal } from '../../common/hostToolSandbox.js';
 import { MEMORY_TOOL_NAMES } from '../../common/memory/voltMemory.js';
 import { AGENT_TASK_TOOL_NAMES } from '../../common/orchestration/agentTasks.js';
@@ -31,7 +31,7 @@ const OFF: IVoltSandboxSettings = { level: 'off', network: true };
 /** Every host tool any provider registers (window or agent server). */
 const SERVED_TOOLS = new Set<string>([
 	...VOLT_HOST_TOOLS.map(tool => tool.name),
-	...THREAD_TOOL_NAMES, ...PULL_REQUEST_TOOL_NAMES, ...COMMIT_PLAN_TOOL_NAMES, ...AUTOMATION_TOOL_NAMES,
+	...THREAD_TOOL_NAMES, ...PULL_REQUEST_TOOL_NAMES, ...TICKET_TOOL_NAMES, ...COMMIT_PLAN_TOOL_NAMES, ...AUTOMATION_TOOL_NAMES,
 	...VISUAL_TOOL_NAMES.map(canonicalHostToolName), ...DEVICE_TOOL_NAMES, ...CAPTURE_TOOL_NAMES, ...DESKTOP_TOOL_NAMES,
 	...PLAYGROUND_TOOL_NAMES, ...MEMORY_TOOL_NAMES, ...TERMINAL_TOOL_NAMES, ...AGENT_TASK_TOOL_NAMES, ...WATCHED_TASK_TOOL_NAMES,
 	INSTANT_GREP_TOOL_NAME, FIND_SYMBOL_TOOL_NAME, FIND_FILES_TOOL_NAME, WORKSPACE_STATUS_TOOL_NAME, 'scratch_draw', 'scratch_read', 'note_write', 'note_read',

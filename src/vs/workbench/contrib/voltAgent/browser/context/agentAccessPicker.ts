@@ -26,6 +26,11 @@ export interface IAgentAccessPickerHost {
 	sessionId(): string;
 	/** CLI agents run in the chat's OS sandbox, so the menu offers its level too. */
 	isAgent(): boolean;
+	/**
+	 * The chat's sandbox level or network changed. A running agent's process was started under the
+	 * old sandbox, so the host moves the run onto the new one (the agent restarts and carries on).
+	 */
+	sandboxChanged?(settings: IVoltSandboxSettings): void;
 }
 
 /**
@@ -85,8 +90,9 @@ function policyFileItems(info: ISandboxPolicyFilesInfo | undefined): IVoltMenuIt
 }
 
 /**
- * The chat's permissions under the composer: Supervised (default), Auto-accept edits, Auto or
- * Full access. A pick holds for this chat only; Settings keeps the default for new chats.
+ * The chat's permissions under the composer: Supervised, Auto-accept edits, Auto or Full access
+ * (default). A pick applies to this chat at once, mid-run included, and becomes the default new
+ * chats start with; chats that already ran keep their own.
  */
 export class AgentAccessPicker extends Disposable {
 
@@ -170,8 +176,6 @@ export class AgentAccessPicker extends Disposable {
 				id: option.id,
 				label: option.label,
 				subtitle: option.description,
-				// The whole description when a narrow window cuts the line.
-				tooltip: option.description,
 				icon: () => createAccessIcon(option.id),
 				checked: option.id === current,
 				data: { kind: 'mode', mode: option.id },
@@ -202,7 +206,7 @@ export class AgentAccessPicker extends Disposable {
 		const unavailable = sandboxUnavailableHere();
 		const level = (id: VoltSandboxLevel, label: string, subtitle: string): IVoltMenuItem<AccessPick> => ({
 			id: `sandbox:${id}`, label, subtitle: unavailable && id !== 'off' ? unavailable : subtitle, icon: () => createSandboxIcon(id), checked: settings.level === id, data: { kind: 'sandbox', level: id },
-			...(unavailable && id !== 'off' ? { disabled: true, tooltip: unavailable } : { tooltip: subtitle }),
+			...(unavailable && id !== 'off' ? { disabled: true } : {}),
 		});
 		const items: IVoltMenuItem<AccessPick>[] = [
 			level('off', localize('voltAgent.sandbox.off', "Off"), localize('voltAgent.sandbox.off.desc', "The agent runs with your permissions")),
@@ -230,7 +234,9 @@ export class AgentAccessPicker extends Disposable {
 			return;
 		}
 		if (pick.kind === 'mode') {
+			// Applies to this chat now, its running agent included (mid-turn), and new chats start with it.
 			await this.runtime.setAccessMode(pick.mode, sessionId);
+			await this.runtime.setAccessMode(pick.mode);
 			return;
 		}
 		if (pick.kind === 'sandbox' && pick.level !== 'off' && sandboxUnavailableHere()) {
@@ -239,6 +245,13 @@ export class AgentAccessPicker extends Disposable {
 		const settings = this.runtime.getSandboxSettings(sessionId);
 		const next: IVoltSandboxSettings = pick.kind === 'sandbox' ? { ...settings, level: pick.level } : { ...settings, network: !settings.network };
 		await this.runtime.setSandboxSettings(sessionId, next);
+		// New chats start with the level and network picked here; the hosts and folders this chat was
+		// allowed stay its own.
+		const defaults = this.runtime.getDefaultSandboxSettings();
+		await this.runtime.setDefaultSandboxSettings({ ...defaults, level: next.level, network: next.network });
 		this.render();
+		if (settings.level !== next.level || settings.network !== next.network) {
+			this.host.sandboxChanged?.(next);
+		}
 	}
 }

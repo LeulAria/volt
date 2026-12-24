@@ -35,7 +35,7 @@ import { getContextMenuActions } from '../../../../platform/actions/browser/menu
 import { IHoverService } from '../../../../platform/hover/browser/hover.js';
 import { applyAgentStatusbarShift, resetAgentStatusbarShift } from '../titlebar/agentLayoutChrome.js';
 import { agentPrimarySidebarToggleInTitlebar, createPrimarySidebarToggleIcon } from '../titlebar/sidebarToggleIcon.js';
-import { AGENT_SIDEBAR_ICON_COLUMN_CLASS, AGENT_SIDEBAR_ICON_COLUMN_MIN_WIDTH, AGENT_SIDEBAR_RAIL_CLASS, AGENT_SIDEBAR_RAIL_WIDTH } from '../titlebar/layoutModeStartup.js';
+import { AGENT_SIDEBAR_ICON_COLUMN_CLASS, AGENT_SIDEBAR_ICON_COLUMN_MIN_WIDTH, AGENT_SIDEBAR_MIN_WIDTH, AGENT_SIDEBAR_RAIL_CLASS, AGENT_SIDEBAR_RAIL_WIDTH } from '../titlebar/layoutModeStartup.js';
 import { VisibleViewContainersTracker } from '../visibleViewContainersTracker.js';
 import { Extensions } from '../../panecomposite.js';
 import { IToolBarResponsiveBehaviorOptions } from '../../../../base/browser/ui/toolbar/toolbar.js';
@@ -64,12 +64,15 @@ export class AuxiliaryBarPart extends AbstractPaneCompositePart {
 	static readonly placeholdeViewContainersKey = 'workbench.auxiliarybar.placeholderPanels';
 	static readonly viewContainersWorkspaceStateKey = 'workbench.auxiliarybar.viewContainersWorkspaceState';
 
-	static readonly AGENT_MIN_WIDTH = 180;
+	static readonly AGENT_MIN_WIDTH = AGENT_SIDEBAR_MIN_WIDTH;
 	static readonly AGENT_DEFAULT_WIDTH = 230;
-	/** The agent list's width in a window that never had it dragged. */
-	static readonly AGENT_OPEN_WIDTH = 260;
+	/**
+	 * The agent list's width in a window that never had it dragged: its 48px icon column plus the
+	 * 300px the IDE's side bar (the Explorer) opens at, so the chat list is as wide as the file tree.
+	 */
+	static readonly AGENT_OPEN_WIDTH = 348;
 	/** What AGENT_OPEN_WIDTH used to be: a list saved at one of them was never dragged, so it takes the new one. */
-	static readonly AGENT_PREVIOUS_OPEN_WIDTHS: readonly number[] = [300, 240];
+	static readonly AGENT_PREVIOUS_OPEN_WIDTHS: readonly number[] = [300, 240, 260];
 	static readonly AGENT_MAX_RATIO = 0.35;
 
 	/** Widest the agent list may be dragged in a window this wide: 35% of it. */

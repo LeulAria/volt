@@ -137,4 +137,18 @@ suite('Volt workspace context', () => {
 		assert.ok(text.includes('| ready on http://localhost:3000'));
 		assert.ok(text.includes(' M src/a.ts'));
 	});
+
+	test('a hand-off goes after the block on the first turn, and alone when the workspace is old news', () => {
+		const snapshot: IWorkspaceSnapshot = { panelOpen: false, tabs: [], handoff: '<spun_off_from title="P" thread_id="p">x</spun_off_from>' };
+		const first = workspaceLeadText(snapshot, undefined, true)!;
+		assert.ok(first.endsWith('</spun_off_from>'), first);
+		assert.strictEqual(workspaceLeadText(snapshot, workspaceContextKey(snapshot), false), snapshot.handoff);
+		assert.strictEqual(workspaceLeadText({ ...snapshot, handoff: undefined }, undefined, true), undefined);
+	});
+
+	test('a chat on a ticket hears it on its first turn even when the agent has its own git status', () => {
+		const snapshot: IWorkspaceSnapshot = { panelOpen: false, tabs: [], git: { branch: 'main', changed: 0 }, ticket: { label: '#21', tracker: 'GitHub Issues', title: 'Fix it', state: 'Open', url: 'https://github.com/a/b/issues/21', chats: 0 } };
+		const text = workspaceLeadText(snapshot, undefined, true)!;
+		assert.ok(text.includes('Ticket this chat works on: #21 "Fix it"'), text);
+	});
 });

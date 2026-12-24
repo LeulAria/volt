@@ -468,7 +468,7 @@
 	position: relative;
 	background: var(--volt-md-card-bg);
 	border: 1px solid var(--volt-md-stroke);
-	border-radius: var(--volt-look-chat-code-block-radius, 12px);
+	border-radius: var(--volt-look-chat-code-block-radius, 3px);
 	overflow: hidden;
 	font-size: 15px;
 	line-height: 24px;

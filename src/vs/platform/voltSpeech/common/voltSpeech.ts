@@ -76,20 +76,26 @@ export function rmsLevel(samples: Float32Array): number {
 export type SpeechGateDecision = 'voice' | 'hangover' | 'silence';
 
 /** Voice is this many times louder than the room; quiet speakers still clear the floor. */
-const GATE_SPEECH_FACTOR = 3;
-const GATE_MIN_THRESHOLD = 0.006;
-const GATE_MAX_THRESHOLD = 0.08;
+const GATE_SPEECH_FACTOR = 2;
+const GATE_MIN_THRESHOLD = 0.0035;
+const GATE_MAX_THRESHOLD = 0.03;
+/** The room is the quietest moment of this long: speech always dips between words within it. */
+const GATE_NOISE_WINDOW_MS = 8_000;
 /** Audio kept after the voice stops, so word endings and the pause between sentences go through. */
 const GATE_HANGOVER_MS = 1_000;
 
 /**
- * Voice activity for dictation: an energy threshold over an adaptive noise floor. Only voice and a
+ * Voice activity for dictation: an energy threshold over the room's noise. Only voice and a
  * short hangover after it reach the recognizer, so silence costs nothing (no upload to a paid
  * transcription endpoint, no recognizer time) and a dictation can sit through long pauses.
+ *
+ * The room is the quietest recent block, never an average: an average climbs to the speaker's own
+ * level while they talk without pausing, and the gate then drops their words mid-sentence.
  */
 export class SpeechGate {
 
-	private noiseFloor = 0.003;
+	private readonly recent: { readonly rms: number; readonly durationMs: number }[] = [];
+	private recentMs = 0;
 	private sinceVoiceMs = 0;
 	private _heardVoice = false;
 
@@ -104,16 +110,19 @@ export class SpeechGate {
 	}
 
 	push(rms: number, durationMs: number): SpeechGateDecision {
-		const threshold = Math.min(GATE_MAX_THRESHOLD, Math.max(GATE_MIN_THRESHOLD, this.noiseFloor * GATE_SPEECH_FACTOR));
-		if (rms >= threshold) {
+		this.recent.push({ rms, durationMs });
+		this.recentMs += durationMs;
+		while (this.recent.length > 1 && this.recentMs - this.recent[0].durationMs >= GATE_NOISE_WINDOW_MS) {
+			this.recentMs -= this.recent.shift()!.durationMs;
+		}
+		// Until a whole window was heard there may have been no quiet moment yet: assume a quiet room.
+		const room = this.recentMs >= GATE_NOISE_WINDOW_MS ? this.recent.reduce((min, block) => Math.min(min, block.rms), 1) : 0;
+		if (rms >= Math.min(GATE_MAX_THRESHOLD, Math.max(GATE_MIN_THRESHOLD, room * GATE_SPEECH_FACTOR))) {
 			this._heardVoice = true;
 			this.sinceVoiceMs = 0;
-			// A steady noise louder than the first guess still lifts the floor, slowly.
-			this.noiseFloor += (Math.min(rms, GATE_MAX_THRESHOLD) - this.noiseFloor) * 0.002;
 			return 'voice';
 		}
 		this.sinceVoiceMs += durationMs;
-		this.noiseFloor += (Math.min(rms, GATE_MAX_THRESHOLD) - this.noiseFloor) * 0.05;
 		return this._heardVoice && this.sinceVoiceMs <= GATE_HANGOVER_MS ? 'hangover' : 'silence';
 	}
 }

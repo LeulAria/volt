@@ -776,7 +776,8 @@ export class AgentComposerChips extends Disposable {
 			this.render();
 			return;
 		}
-		const hasChanges = this.scmHasChanges();
+		// A chat that has not started has changed nothing: the folder's Git totals are not its changes.
+		const hasChanges = !!this.options.dock && this.scmHasChanges();
 		let insertions = 0;
 		let deletions = 0;
 		let files = 0;

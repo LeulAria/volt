@@ -823,10 +823,13 @@ export class BrowserAgentComposer extends Disposable {
 			this.element.classList.remove('focused');
 			this.callbacks.onBlur?.();
 		}));
-		this._register(this.editor.onDidChangeModelContent(() => {
+		this._register(this.editor.onDidChangeModelContent(e => {
 			this.syncPlaceholder();
 			this.syncSend();
 			this.layout();
+			if (!e.isFlush && (this.editor?.hasTextFocus() || this.dictatedText.writing)) {
+				this.revealCursor();
+			}
 		}));
 		this._register(this.editor.onDidContentSizeChange(e => {
 			if (e.contentHeightChanged) {

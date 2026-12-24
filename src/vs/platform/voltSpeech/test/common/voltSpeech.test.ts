@@ -82,6 +82,26 @@ suite('Volt speech', () => {
 		assert.strictEqual(gate.silentMs, 0);
 	});
 
+	test('the speech gate keeps every word of a long, quiet, unbroken stretch of speech', () => {
+		for (const level of [0.05, 0.02, 0.01]) {
+			const gate = new SpeechGate();
+			for (let block = 0; block < 1000; block++) {
+				// A syllable-by-syllable level, with a dip to the room between words every second or so.
+				const rms = block % 8 === 7 ? 0.0015 : level * (0.6 + 0.4 * Math.abs(Math.sin(block)));
+				assert.notStrictEqual(gate.push(rms, 128), 'silence', `level ${level}, block ${block}`);
+			}
+		}
+	});
+
+	test('the speech gate learns a steady noise as the room', () => {
+		const gate = new SpeechGate();
+		for (let ms = 0; ms < 12_000; ms += 128) {
+			gate.push(0.008, 128);
+		}
+		assert.strictEqual(gate.push(0.008, 128), 'silence');
+		assert.strictEqual(gate.push(0.03, 128), 'voice');
+	});
+
 	test('the speech gate counts two minutes of a silent room', () => {
 		const gate = new SpeechGate();
 		for (let ms = 0; ms < 120_000; ms += 128) {

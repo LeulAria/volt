@@ -13,6 +13,7 @@ import { IAction, Separator, toAction } from '../../../../base/common/actions.js
 import { Codicon } from '../../../../base/common/codicons.js';
 import { fromNow } from '../../../../base/common/date.js';
 import { Disposable, DisposableStore, MutableDisposable } from '../../../../base/common/lifecycle.js';
+import { isMacintosh } from '../../../../base/common/platform.js';
 import { basename, relativePath } from '../../../../base/common/resources.js';
 import { ThemeIcon } from '../../../../base/common/themables.js';
 import { URI } from '../../../../base/common/uri.js';
@@ -20,10 +21,10 @@ import { localize } from '../../../../nls.js';
 import { IContextViewService } from '../../../../platform/contextview/browser/contextView.js';
 import { IDialogService } from '../../../../platform/dialogs/common/dialogs.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
-import { IQuickInputService } from '../../../../platform/quickinput/common/quickInput.js';
 import { WorkbenchList, WorkbenchObjectTree } from '../../../../platform/list/browser/listService.js';
 import { INotificationService } from '../../../../platform/notification/common/notification.js';
 import { setAgentTooltip } from '../../voltAgent/browser/chrome/agentTooltip.js';
+import { createVoltButton } from '../../voltAgent/browser/chrome/voltButton.js';
 import { showVoltMenu } from '../../voltAgent/browser/ui/menu/voltMenu.js';
 import { HTTP_PROTOCOLS, HttpProtocol, httpProtocolInfo, httpRequestBadge, httpRequestBadgeKey } from '../common/httpProtocols.js';
 import { emptyHttpFolder, emptyHttpRequest, findHttpItem, httpRequestLabel, httpRequestsOf, IHttpFolder, IHttpItem, IHttpRequest } from '../common/httpCollection.js';
@@ -31,7 +32,7 @@ import { IHttpCollectionEntry, IHttpEnvironmentEntry, IVoltHttpCollections } fro
 import { IHttpExchange, IVoltHttpService } from './voltHttpService.js';
 import { createHttpAutomationIcon, createHttpProtocolIcon, createHttpSearchIcon, createHttpSecurityIcon } from './voltHttpIcons.js';
 import { HttpToolKind, IHttpToolFileEntry, IHttpToolFiles } from './voltHttpToolPages.js';
-import { createHttpIconButton, HTTP_MENU_CLASS, httpStatusClass, showHttpActionMenu } from './voltHttpWidgets.js';
+import { createHttpDropdown, createHttpIconButton, HTTP_MENU_CLASS, httpStatusClass, showHttpActionMenu } from './voltHttpWidgets.js';
 
 export type HttpSidebarView = 'collections' | 'automations' | 'performance' | 'security' | 'environments' | 'history';
 
@@ -83,6 +84,24 @@ export interface IHttpSidebarHost {
 
 const ROW_HEIGHT = 28;
 
+/** The keys of a row's actions, as its menu shows them beside each one. */
+export const HTTP_ROW_KEYS: Readonly<Record<string, string>> = isMacintosh
+	? { open: '\u21B5', rename: 'F2', duplicate: '\u2318D', delete: '\u2318\u232B' }
+	: { open: 'Enter', rename: 'F2', duplicate: 'Ctrl+D', delete: 'Del' };
+
+/** Cmd+D on a Mac, Ctrl+D elsewhere. */
+function isDuplicateKey(event: KeyboardEvent): boolean {
+	return event.key.toLowerCase() === 'd' && (isMacintosh ? event.metaKey : event.ctrlKey) && !event.shiftKey && !event.altKey;
+}
+
+function isRenameKey(event: KeyboardEvent): boolean {
+	return event.key === 'F2' || (event.key === 'Enter' && event.shiftKey);
+}
+
+function isDeleteKey(event: KeyboardEvent): boolean {
+	return event.key === 'Delete' || (event.key === 'Backspace' && event.metaKey);
+}
+
 function nodeId(node: HttpTreeNode): string {
 	return node.kind === 'collection' ? node.entry.uri.toString() : `${node.entry.uri.toString()}#${node.kind === 'folder' ? node.folder.id : node.request.id}`;
 }
@@ -130,6 +149,8 @@ export class HttpSidebar extends Disposable {
 	private readonly listHost: HTMLElement;
 	private readonly emptyEl: HTMLElement;
 	private readonly viewStore = this._register(new DisposableStore());
+	private readonly tabsStore = this._register(new DisposableStore());
+	private readonly emptyStore = this._register(new DisposableStore());
 	private readonly menu = this._register(new MutableDisposable());
 	private tree: WorkbenchObjectTree<HttpTreeNode> | undefined;
 	private envList: WorkbenchList<IHttpEnvironmentEntry> | undefined;
@@ -155,7 +176,6 @@ export class HttpSidebar extends Disposable {
 		@IContextViewService private readonly contextViewService: IContextViewService,
 		@IDialogService private readonly dialogService: IDialogService,
 		@INotificationService private readonly notificationService: INotificationService,
-		@IQuickInputService private readonly quickInputService: IQuickInputService,
 	) {
 		super();
 		this.element = append(parent, $('.volt-http-sidebar'));
@@ -222,33 +242,32 @@ export class HttpSidebar extends Disposable {
 		} catch { /* the row is filtered out or its folder is not built yet */ }
 	}
 
+	/** The sidebar's groups in one dropdown: each named, at any width (six icons in a row named none). */
 	private renderTabs(): void {
+		this.tabsStore.clear();
 		clearNode(this.tabsEl);
-		this.tabsEl.setAttribute('role', 'tablist');
-		const tabs: { id: HttpSidebarView; label: string; icon: HttpToolIcon }[] = [
-			{ id: 'collections', label: localize('voltHttp.collections', "Collections"), icon: Codicon.library },
-			...HTTP_TOOLS.map(tool => ({ id: tool.view, label: tool.label, icon: tool.icon })),
-			{ id: 'environments', label: localize('voltHttp.environments', "Environments"), icon: Codicon.symbolVariable },
-			{ id: 'history', label: localize('voltHttp.history', "History"), icon: Codicon.history },
+		const tabs: { id: HttpSidebarView; label: string; description: string; icon: HttpToolIcon }[] = [
+			{ id: 'collections', label: localize('voltHttp.collections', "Collections"), description: localize('voltHttp.collectionsHint', "Requests in folders, saved as files"), icon: Codicon.library },
+			...HTTP_TOOLS.map(tool => ({ id: tool.view, label: tool.label, description: tool.hint, icon: tool.icon })),
+			{ id: 'environments', label: localize('voltHttp.environments', "Environments"), description: localize('voltHttp.environmentsHint', "Variables for local, staging and production"), icon: Codicon.symbolVariable },
+			{ id: 'history', label: localize('voltHttp.history', "History"), description: localize('voltHttp.historyHint', "What you and the agents sent"), icon: Codicon.history },
 		];
-		for (const tab of tabs) {
-			const button = append(this.tabsEl, $('button.volt-http-side-tab')) as HTMLButtonElement;
-			button.type = 'button';
-			// Icons only, named by Volt's tooltip: six names never fit a sidebar, and a cut name reads worse than none.
-			button.setAttribute('aria-label', tab.label);
-			setAgentTooltip(button, tab.label);
-			button.dataset.view = tab.id;
-			button.setAttribute('role', 'tab');
-			button.setAttribute('aria-selected', String(tab.id === this.view));
-			button.classList.toggle('active', tab.id === this.view);
-			button.appendChild(renderHttpToolIcon(tab.icon, 15));
-			button.addEventListener('click', () => {
-				if (this.view !== tab.id) {
-					this.show(tab.id);
-					this.host.sidebarViewChanged(tab.id);
-				}
-			});
-		}
+		createHttpDropdown<HttpSidebarView>(this.tabsEl, this.contextViewService, {
+			options: tabs.map(tab => {
+				const icon = tab.icon;
+				return { id: tab.id, label: tab.label, description: tab.description, icon: typeof icon === 'function' ? () => icon(15) : icon };
+			}),
+			value: this.view,
+			ariaLabel: localize('voltHttp.sidebarView', "Show in the sidebar"),
+			align: 'left',
+			width: 280,
+			// Never a search field: six fixed groups.
+			searchFrom: 99,
+			onChange: view => {
+				this.show(view);
+				this.host.sidebarViewChanged(view);
+			},
+		}, this.tabsStore);
 	}
 
 	private renderTools(): void {
@@ -273,7 +292,12 @@ export class HttpSidebar extends Disposable {
 			createHttpIconButton(this.toolsEl, Codicon.add, localize('voltHttp.newTool', "New {0}", tool.one), () => void this.newTool(tool.kind));
 			return;
 		}
-		createHttpIconButton(this.toolsEl, Codicon.add, localize('voltHttp.new', "New"), button => this.showNewMenu(button));
+		if (this.view === 'environments') {
+			// Here + makes an environment: the other kinds have their own groups.
+			createHttpIconButton(this.toolsEl, Codicon.add, localize('voltHttp.newEnvironmentTitle', "New Environment"), () => void this.newEnvironment());
+		} else {
+			createHttpIconButton(this.toolsEl, Codicon.add, localize('voltHttp.new', "New"), button => this.showNewMenu(button));
+		}
 		createHttpIconButton(this.toolsEl, Codicon.cloudDownload, localize('voltHttp.import', "Import"), () => this.host.showImport());
 		if (this.view === 'collections') {
 			createHttpIconButton(this.toolsEl, Codicon.beaker, localize('voltHttp.generateTestsFor', "Generate Tests for Requests"), () => this.host.generateTests());
@@ -358,6 +382,7 @@ export class HttpSidebar extends Disposable {
 				await this.refresh();
 			}
 			this.host.openTool(kind, uri);
+			this.startRename(uri.toString());
 		});
 	}
 
@@ -366,8 +391,10 @@ export class HttpSidebar extends Disposable {
 			const entry = await this.collections.createEnvironment(this.host.root, localize('voltHttp.newEnvironmentName', "New Environment"));
 			if (this.view !== 'environments') {
 				this.show('environments');
+				this.host.sidebarViewChanged('environments');
 			}
 			this.host.openEnvironment(entry);
+			this.startRename(entry.id);
 		});
 	}
 
@@ -449,7 +476,13 @@ export class HttpSidebar extends Disposable {
 		}));
 		this.viewStore.add(tree.onContextMenu(event => {
 			if (event.element) {
-				this.menu.value = showHttpActionMenu(this.contextViewService, isHTMLElement(event.anchor) ? event.anchor : { x: event.anchor.posx, y: event.anchor.posy }, this.element, this.actionsFor(event.element!), localize('voltHttp.moreActions', "More Actions"));
+				this.menu.value = showHttpActionMenu(this.contextViewService, isHTMLElement(event.anchor) ? event.anchor : { x: event.anchor.posx, y: event.anchor.posy }, this.element, this.actionsFor(event.element!), localize('voltHttp.moreActions', "More Actions"), this.keysFor(event.element));
+			}
+		}));
+		// A second click on a request names it (a folder's second click closes it again).
+		this.viewStore.add(tree.onMouseDblClick(event => {
+			if (event.element?.kind === 'request' && !this.renaming) {
+				this.startRename(nodeId(event.element));
 			}
 		}));
 		this.viewStore.add(tree.onKeyDown(event => {
@@ -457,12 +490,15 @@ export class HttpSidebar extends Disposable {
 			if (!node || this.renaming) {
 				return;
 			}
-			if (event.key === 'F2' || (event.key === 'Enter' && event.shiftKey)) {
+			if (isRenameKey(event)) {
 				event.preventDefault();
 				this.startRename(nodeId(node));
-			} else if ((event.key === 'Delete' || (event.key === 'Backspace' && event.metaKey)) && node.kind !== 'collection') {
+			} else if (isDeleteKey(event) && node.kind !== 'collection') {
 				event.preventDefault();
 				void this.remove(node);
+			} else if (isDuplicateKey(event) && node.kind !== 'collection') {
+				event.preventDefault();
+				void this.guard(() => this.collections.duplicateItem(node.entry.uri, node.kind === 'folder' ? node.folder.id : node.request.id));
 			}
 		}));
 	}
@@ -510,8 +546,14 @@ export class HttpSidebar extends Disposable {
 			createHttpIconButton(template.actions, Codicon.add, localize('voltHttp.addRequest', "Add Request"), () => void this.addRequest(node));
 		}
 		createHttpIconButton(template.actions, Codicon.ellipsis, localize('voltHttp.moreActions', "More Actions"), button => {
-			this.menu.value = showHttpActionMenu(this.contextViewService, button, this.element, this.actionsFor(node), localize('voltHttp.moreActions', "More Actions"));
+			this.menu.value = showHttpActionMenu(this.contextViewService, button, this.element, this.actionsFor(node), localize('voltHttp.moreActions', "More Actions"), this.keysFor(node));
 		});
+	}
+
+	/** The keys a node's menu shows: only a request opens on Enter, and a collection has no Delete key. */
+	private keysFor(node: HttpTreeNode): Readonly<Record<string, string>> {
+		const { rename, duplicate } = HTTP_ROW_KEYS;
+		return node.kind === 'request' ? HTTP_ROW_KEYS : node.kind === 'folder' ? { rename, duplicate, delete: HTTP_ROW_KEYS.delete } : { rename };
 	}
 
 	private fileLabel(uri: URI): string {
@@ -520,13 +562,21 @@ export class HttpSidebar extends Disposable {
 	}
 
 	private renderRename(node: HttpTreeNode, template: ITreeTemplate, name: string): void {
-		const input = append(template.label, $('input.volt-http-rename')) as HTMLInputElement;
+		this.renameIn(template.label, name, next => node.kind === 'collection'
+			? this.collections.updateCollection(node.entry.uri, collection => collection.name = next)
+			: this.collections.updateItem(node.entry.uri, node.kind === 'folder' ? node.folder.id : node.request.id, item => item.name = next));
+	}
+
+	/** A row's name as a field: Enter or leaving it saves, Escape keeps the old name. */
+	private renameIn(label: HTMLElement, name: string, save: (next: string) => Promise<unknown>): void {
+		clearNode(label);
+		const input = append(label, $('input.volt-http-rename')) as HTMLInputElement;
 		input.type = 'text';
 		input.value = name;
 		input.spellcheck = false;
 		input.setAttribute('aria-label', localize('voltHttp.rename', "Rename"));
 		let done = false;
-		const finish = (commit: boolean) => {
+		const finish = (commit: boolean, byKey: boolean) => {
 			if (done) {
 				return;
 			}
@@ -534,11 +584,14 @@ export class HttpSidebar extends Disposable {
 			this.renaming = undefined;
 			const next = input.value.trim();
 			if (commit && next && next !== name) {
-				void this.guard(() => node.kind === 'collection'
-					? this.collections.updateCollection(node.entry.uri, collection => collection.name = next)
-					: this.collections.updateItem(node.entry.uri, node.kind === 'folder' ? node.folder.id : node.request.id, item => item.name = next));
+				// Drawn again either way: a save that changes nothing on disk tells no one.
+				void this.guard(() => save(next)).then(() => this.refresh());
 			} else {
 				void this.refresh();
+			}
+			if (byKey) {
+				// The keys go back to the list.
+				(this.tree ?? this.toolList ?? this.envList)?.domFocus();
 			}
 		};
 		for (const type of ['mousedown', 'click', 'dblclick', 'keyup', 'keypress'] as const) {
@@ -548,13 +601,13 @@ export class HttpSidebar extends Disposable {
 			event.stopPropagation();
 			if (event.key === 'Enter') {
 				event.preventDefault();
-				finish(true);
+				finish(true, true);
 			} else if (event.key === 'Escape') {
 				event.preventDefault();
-				finish(false);
+				finish(false, true);
 			}
 		});
-		input.addEventListener('blur', () => finish(true));
+		input.addEventListener('blur', () => finish(true, false));
 		setTimeout(() => {
 			if (!done) {
 				input.focus();
@@ -563,6 +616,7 @@ export class HttpSidebar extends Disposable {
 		}, 0);
 	}
 
+	/** Turns the name of a row (a tree node, a tool's file or an environment, by its id) into a field. */
 	startRename(id: string): void {
 		this.renaming = id;
 		void this.refresh().then(() => {
@@ -571,6 +625,19 @@ export class HttpSidebar extends Disposable {
 				try {
 					this.tree.reveal(node);
 				} catch { /* collapsed away */ }
+				return;
+			}
+			const list: WorkbenchList<IHttpToolFileEntry> | WorkbenchList<IHttpEnvironmentEntry> | undefined = this.toolList ?? this.envList;
+			if (list) {
+				for (let i = 0; i < list.length; i++) {
+					const element = list.element(i);
+					if (('id' in element ? element.id : element.uri.toString()) === id) {
+						list.reveal(i);
+						return;
+					}
+				}
+				// Not listed (filtered out, or gone): nothing to name.
+				this.renaming = undefined;
 			}
 		});
 	}
@@ -742,6 +809,29 @@ export class HttpSidebar extends Disposable {
 	}
 
 	private buildEnvironments(): void {
+		// The globals keep their name: it is what they are.
+		const renamable = (entry: IHttpEnvironmentEntry) => !entry.globals;
+		const keysOf = (entry: IHttpEnvironmentEntry): Readonly<Record<string, string>> => renamable(entry) ? HTTP_ROW_KEYS : { open: HTTP_ROW_KEYS.open, duplicate: HTTP_ROW_KEYS.duplicate, delete: HTTP_ROW_KEYS.delete };
+		const duplicate = (entry: IHttpEnvironmentEntry) => void this.guard(() => this.collections.createEnvironment(this.host.root, localize('voltHttp.copyOf', "{0} Copy", entry.environment.name), entry.environment.variables));
+		const remove = async (entry: IHttpEnvironmentEntry) => {
+			const { confirmed } = await this.dialogService.confirm({ message: localize('voltHttp.deleteEnvConfirm', "Delete the environment \"{0}\"?", entry.environment.name), primaryButton: localize('voltHttp.delete', "Delete") });
+			if (confirmed) {
+				await this.guard(() => this.collections.deleteEnvironment(entry));
+			}
+		};
+		const actionsOf = (entry: IHttpEnvironmentEntry): IAction[] => {
+			const active = this.http.environmentOf(this.host.root) === entry.environment.name;
+			return [
+				toAction({ id: 'open', label: localize('voltHttp.edit', "Edit"), run: () => this.host.openEnvironment(entry) }),
+				...(!entry.globals && !entry.shared ? [toAction({ id: 'use', label: active ? localize('voltHttp.envDeactivate', "Stop Using") : localize('voltHttp.envActivate', "Use This Environment"), run: () => this.http.setEnvironment(active ? undefined : entry.environment.name, this.host.root) })] : []),
+				new Separator(),
+				...(renamable(entry) ? [toAction({ id: 'rename', label: localize('voltHttp.rename', "Rename"), run: () => this.startRename(entry.id) })] : []),
+				toAction({ id: 'duplicate', label: localize('voltHttp.duplicate', "Duplicate"), run: () => duplicate(entry) }),
+				toAction({ id: 'reveal', label: localize('voltHttp.openFile', "Open File"), run: () => this.host.revealFile(entry.uri) }),
+				new Separator(),
+				toAction({ id: 'delete', label: localize('voltHttp.delete', "Delete"), run: () => remove(entry) }),
+			];
+		};
 		const renderer: IListRenderer<IHttpEnvironmentEntry, IRowTemplate> = {
 			templateId: 'row',
 			renderTemplate: rowTemplate,
@@ -752,12 +842,19 @@ export class HttpSidebar extends Disposable {
 				template.lead.appendChild(renderIcon(entry.globals ? Codicon.globe : active ? Codicon.passFilled : Codicon.circleLargeOutline));
 				template.lead.classList.toggle('active', active);
 				template.method.textContent = '';
-				template.label.textContent = entry.environment.name;
 				template.detail.textContent = entry.globals ? localize('voltHttp.globals', "globals") : entry.environment.format === 'http-client' ? basename(entry.uri) : '';
 				setAgentTooltip(template.row, entry.uri.fsPath);
+				if (this.renaming === entry.id && renamable(entry)) {
+					this.renameIn(template.label, entry.environment.name, next => this.collections.saveEnvironment(entry, next, entry.environment.variables));
+					return;
+				}
+				template.label.textContent = entry.environment.name;
 				if (!entry.globals && !entry.shared) {
 					createHttpIconButton(template.actions, active ? Codicon.circleSlash : Codicon.check, active ? localize('voltHttp.envDeactivate', "Stop Using") : localize('voltHttp.envActivate', "Use This Environment"), () => this.http.setEnvironment(active ? undefined : entry.environment.name, this.host.root));
 				}
+				createHttpIconButton(template.actions, Codicon.ellipsis, localize('voltHttp.moreActions', "More Actions"), button => {
+					this.menu.value = showHttpActionMenu(this.contextViewService, button, this.element, actionsOf(entry), localize('voltHttp.moreActions', "More Actions"), keysOf(entry));
+				});
 			},
 			disposeTemplate: () => { },
 		};
@@ -765,28 +862,33 @@ export class HttpSidebar extends Disposable {
 			accessibilityProvider: { getAriaLabel: entry => entry.environment.name, getWidgetAriaLabel: () => localize('voltHttp.environments', "Environments") },
 			multipleSelectionSupport: false,
 		}));
-		this.viewStore.add(list.onDidOpen(event => event.element && this.host.openEnvironment(event.element)));
-		this.viewStore.add(list.onContextMenu(event => {
-			const entry = event.element;
-			if (!entry) {
+		this.viewStore.add(list.onDidOpen(event => event.element && !this.renaming && this.host.openEnvironment(event.element)));
+		this.viewStore.add(list.onMouseDblClick(event => {
+			if (event.element && renamable(event.element) && !this.renaming) {
+				this.startRename(event.element.id);
+			}
+		}));
+		this.viewStore.add(list.onKeyDown(event => {
+			const [index] = list.getFocus();
+			const entry = index === undefined ? undefined : list.element(index);
+			if (!entry || this.renaming) {
 				return;
 			}
-			const active = this.http.environmentOf(this.host.root) === entry.environment.name;
-			this.menu.value = showHttpActionMenu(this.contextViewService, isHTMLElement(event.anchor) ? event.anchor : { x: event.anchor.posx, y: event.anchor.posy }, this.element, [
-				toAction({ id: 'open', label: localize('voltHttp.edit', "Edit"), run: () => this.host.openEnvironment(entry) }),
-				...(!entry.globals && !entry.shared ? [toAction({ id: 'use', label: active ? localize('voltHttp.envDeactivate', "Stop Using") : localize('voltHttp.envActivate', "Use This Environment"), run: () => this.http.setEnvironment(active ? undefined : entry.environment.name, this.host.root) })] : []),
-				toAction({ id: 'duplicate', label: localize('voltHttp.duplicate', "Duplicate"), run: () => void this.guard(() => this.collections.createEnvironment(this.host.root, `${entry.environment.name} Copy`, entry.environment.variables)) }),
-				toAction({ id: 'reveal', label: localize('voltHttp.openFile', "Open File"), run: () => this.host.revealFile(entry.uri) }),
-				new Separator(),
-				toAction({
-					id: 'delete', label: localize('voltHttp.delete', "Delete"), run: async () => {
-						const { confirmed } = await this.dialogService.confirm({ message: localize('voltHttp.deleteEnvConfirm', "Delete the environment \"{0}\"?", entry.environment.name), primaryButton: localize('voltHttp.delete', "Delete") });
-						if (confirmed) {
-							await this.guard(() => this.collections.deleteEnvironment(entry));
-						}
-					},
-				}),
-			], localize('voltHttp.moreActions', "More Actions"));
+			if (isRenameKey(event) && renamable(entry)) {
+				event.preventDefault();
+				this.startRename(entry.id);
+			} else if (isDuplicateKey(event)) {
+				event.preventDefault();
+				duplicate(entry);
+			} else if (isDeleteKey(event)) {
+				event.preventDefault();
+				void remove(entry);
+			}
+		}));
+		this.viewStore.add(list.onContextMenu(event => {
+			if (event.element) {
+				this.menu.value = showHttpActionMenu(this.contextViewService, isHTMLElement(event.anchor) ? event.anchor : { x: event.anchor.posx, y: event.anchor.posy }, this.element, actionsOf(event.element), localize('voltHttp.moreActions', "More Actions"), keysOf(event.element));
+			}
 		}));
 	}
 
@@ -794,28 +896,22 @@ export class HttpSidebar extends Disposable {
 	private buildToolList(kind: HttpToolKind): void {
 		const tool = HTTP_TOOLS.find(item => item.kind === kind)!;
 		const files = this.host.toolFiles(kind);
+		const id = (entry: IHttpToolFileEntry) => entry.uri.toString();
+		const remove = async (entry: IHttpToolFileEntry) => {
+			const { confirmed } = await this.dialogService.confirm({ message: localize('voltHttp.deleteToolConfirm', "Delete \"{0}\"?", entry.name), detail: localize('voltHttp.deleteToolDetail', "Its file is removed from the project."), primaryButton: localize('voltHttp.delete', "Delete") });
+			if (confirmed) {
+				this.host.closeToolTab(entry.uri);
+				await this.guard(() => files.remove(entry.uri));
+			}
+		};
 		const actionsOf = (entry: IHttpToolFileEntry): IAction[] => [
 			toAction({ id: 'open', label: localize('voltHttp.open', "Open"), run: () => this.host.openTool(kind, entry.uri) }),
-			toAction({
-				id: 'rename', label: localize('voltHttp.rename', "Rename"), run: async () => {
-					const name = await this.quickInputService.input({ value: entry.name, prompt: localize('voltHttp.renameTool', "Name of the {0}", tool.one.toLowerCase()) });
-					if (name?.trim() && name.trim() !== entry.name) {
-						await this.guard(() => files.rename(entry.uri, name.trim()));
-					}
-				},
-			}),
+			new Separator(),
+			toAction({ id: 'rename', label: localize('voltHttp.rename', "Rename"), run: () => this.startRename(id(entry)) }),
 			toAction({ id: 'duplicate', label: localize('voltHttp.duplicate', "Duplicate"), run: () => void this.guard(() => files.duplicate(entry.uri)) }),
 			toAction({ id: 'reveal', label: localize('voltHttp.openFile', "Open File"), run: () => this.host.revealFile(entry.uri) }),
 			new Separator(),
-			toAction({
-				id: 'delete', label: localize('voltHttp.delete', "Delete"), run: async () => {
-					const { confirmed } = await this.dialogService.confirm({ message: localize('voltHttp.deleteToolConfirm', "Delete \"{0}\"?", entry.name), detail: localize('voltHttp.deleteToolDetail', "Its file is removed from the project."), primaryButton: localize('voltHttp.delete', "Delete") });
-					if (confirmed) {
-						this.host.closeToolTab(entry.uri);
-						await this.guard(() => files.remove(entry.uri));
-					}
-				},
-			}),
+			toAction({ id: 'delete', label: localize('voltHttp.delete', "Delete"), run: () => remove(entry) }),
 		];
 		const renderer: IListRenderer<IHttpToolFileEntry, IRowTemplate> = {
 			templateId: 'row',
@@ -830,11 +926,15 @@ export class HttpSidebar extends Disposable {
 					template.lead.appendChild(renderHttpToolIcon(tool.icon));
 				}
 				template.method.textContent = '';
-				template.label.textContent = entry.name;
 				template.detail.textContent = entry.detail ?? '';
 				setAgentTooltip(template.row, entry.uri.fsPath);
+				if (this.renaming === id(entry)) {
+					this.renameIn(template.label, entry.name, next => files.rename(entry.uri, next));
+					return;
+				}
+				template.label.textContent = entry.name;
 				createHttpIconButton(template.actions, Codicon.ellipsis, localize('voltHttp.moreActions', "More Actions"), button => {
-					this.menu.value = showHttpActionMenu(this.contextViewService, button, this.element, actionsOf(entry), localize('voltHttp.moreActions', "More Actions"));
+					this.menu.value = showHttpActionMenu(this.contextViewService, button, this.element, actionsOf(entry), localize('voltHttp.moreActions', "More Actions"), HTTP_ROW_KEYS);
 				});
 			},
 			disposeTemplate: () => { },
@@ -843,10 +943,32 @@ export class HttpSidebar extends Disposable {
 			accessibilityProvider: { getAriaLabel: entry => `${entry.name} ${entry.detail ?? ''}`, getWidgetAriaLabel: () => tool.label },
 			multipleSelectionSupport: false,
 		}));
-		this.viewStore.add(list.onDidOpen(event => event.element && this.host.openTool(kind, event.element.uri)));
+		this.viewStore.add(list.onDidOpen(event => event.element && !this.renaming && this.host.openTool(kind, event.element.uri)));
+		this.viewStore.add(list.onMouseDblClick(event => {
+			if (event.element && !this.renaming) {
+				this.startRename(id(event.element));
+			}
+		}));
+		this.viewStore.add(list.onKeyDown(event => {
+			const [index] = list.getFocus();
+			const entry = index === undefined ? undefined : list.element(index);
+			if (!entry || this.renaming) {
+				return;
+			}
+			if (isRenameKey(event)) {
+				event.preventDefault();
+				this.startRename(id(entry));
+			} else if (isDuplicateKey(event)) {
+				event.preventDefault();
+				void this.guard(() => files.duplicate(entry.uri));
+			} else if (isDeleteKey(event)) {
+				event.preventDefault();
+				void remove(entry);
+			}
+		}));
 		this.viewStore.add(list.onContextMenu(event => {
 			if (event.element) {
-				this.menu.value = showHttpActionMenu(this.contextViewService, isHTMLElement(event.anchor) ? event.anchor : { x: event.anchor.posx, y: event.anchor.posy }, this.element, actionsOf(event.element), localize('voltHttp.moreActions', "More Actions"));
+				this.menu.value = showHttpActionMenu(this.contextViewService, isHTMLElement(event.anchor) ? event.anchor : { x: event.anchor.posx, y: event.anchor.posy }, this.element, actionsOf(event.element), localize('voltHttp.moreActions', "More Actions"), HTTP_ROW_KEYS);
 			}
 		}));
 	}
@@ -892,7 +1014,7 @@ export class HttpSidebar extends Disposable {
 					return;
 				}
 				this.toolList.splice(0, this.toolList.length, [...entries]);
-				this.setEmpty(entries.length ? undefined : this.filter ? localize('voltHttp.noMatches', "Nothing matches the filter.") : tool.empty);
+				this.setEmpty(entries.length ? undefined : this.filter ? localize('voltHttp.noMatches', "Nothing matches the filter.") : tool.empty, this.filter ? [] : [{ label: localize('voltHttp.newTool', "New {0}", tool.one), run: () => void this.newTool(tool.kind) }]);
 				this.applyToolSelection();
 			} else if (view === 'collections') {
 				const entries = await this.collections.collections(this.host.root);
@@ -936,7 +1058,10 @@ export class HttpSidebar extends Disposable {
 					children.push({ element: node, children: items, collapsible: true, collapsed: filter ? false : this.collapsed.has(id) });
 				}
 				this.tree.setChildren(null, children);
-				this.setEmpty(children.length ? undefined : filter ? localize('voltHttp.noMatches', "Nothing matches the filter.") : localize('voltHttp.noCollections', "No collections in this project yet. Create one with +, or import a Postman collection, an OpenAPI file, a .http file or a cURL command."));
+				this.setEmpty(children.length ? undefined : filter ? localize('voltHttp.noMatches', "Nothing matches the filter.") : localize('voltHttp.noCollections', "No collections in this project yet. Create one with +, or import a Postman collection, an OpenAPI file, a .http file or a cURL command."), filter ? [] : [
+					{ label: localize('voltHttp.emptyNewCollection', "New Collection"), run: () => void this.newCollection('postman') },
+					{ label: localize('voltHttp.import', "Import"), run: () => this.host.showImport() },
+				]);
 				this.applySelection();
 			} else if (view === 'environments') {
 				const entries = (await this.collections.environments(this.host.root)).filter(entry => !this.filter || entry.environment.name.toLowerCase().includes(this.filter));
@@ -944,19 +1069,32 @@ export class HttpSidebar extends Disposable {
 					return;
 				}
 				this.envList.splice(0, this.envList.length, entries);
-				this.setEmpty(entries.length ? undefined : localize('voltHttp.noEnvironments', "No environments yet. An environment is a set of variables, like {{baseUrl}}, to switch between local, staging and production."));
+				this.setEmpty(entries.length ? undefined : this.filter ? localize('voltHttp.noMatches', "Nothing matches the filter.") : localize('voltHttp.noEnvironments', "No environments yet. An environment is a set of variables, like {{baseUrl}}, to switch between local, staging and production."), this.filter ? [] : [{ label: localize('voltHttp.newEnvironmentTitle', "New Environment"), run: () => void this.newEnvironment() }]);
 			} else if (this.historyList) {
 				const items = this.http.historyOf(this.host.root).filter(item => !this.filter || `${item.method} ${item.url} ${item.name ?? ''}`.toLowerCase().includes(this.filter));
 				this.historyList.splice(0, this.historyList.length, [...items]);
-				this.setEmpty(items.length ? undefined : localize('voltHttp.noHistory', "Requests you or an agent send show up here."));
+				this.setEmpty(items.length ? undefined : this.filter ? localize('voltHttp.noMatches', "Nothing matches the filter.") : localize('voltHttp.noHistory', "Requests you or an agent send show up here."));
 			}
 		} finally {
 			this.refreshing--;
 		}
 	}
 
-	private setEmpty(text: string | undefined): void {
-		this.emptyEl.textContent = text ?? '';
+	/** What an empty group says, with what to do about it right under it (the first action is the main one). */
+	private setEmpty(text: string | undefined, actions: readonly { readonly label: string; readonly run: () => void }[] = []): void {
+		this.emptyStore.clear();
+		clearNode(this.emptyEl);
+		if (text) {
+			append(this.emptyEl, $('.volt-http-side-empty-text')).textContent = text;
+			if (actions.length) {
+				const row = append(this.emptyEl, $('.volt-http-side-empty-actions'));
+				actions.forEach((action, index) => {
+					const button = this.emptyStore.add(createVoltButton(row, index ? 'secondary' : 'primary'));
+					button.label = action.label;
+					this.emptyStore.add(button.onDidClick(() => action.run()));
+				});
+			}
+		}
 		this.emptyEl.classList.toggle('shown', !!text);
 		this.listHost.classList.toggle('hidden', !!text);
 	}

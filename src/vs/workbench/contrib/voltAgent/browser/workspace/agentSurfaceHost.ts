@@ -40,7 +40,7 @@ import { getLayoutMode, LayoutModeContext, onDidChangeLayoutMode } from '../../.
 import { AGENT_TOOLS_VISIBILITY_EVENT } from '../../../../browser/parts/titlebar/layoutModeStartup.js';
 import { createPrimarySidebarToggleIcon } from '../../../../browser/parts/titlebar/sidebarToggleIcon.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
-import { IEditorPane } from '../../../../common/editor.js';
+import { DEFAULT_EDITOR_ASSOCIATION, IEditorPane } from '../../../../common/editor.js';
 import { ResourceContextKey } from '../../../../common/contextkeys.js';
 import { ExplorerFolderContext } from '../../../files/common/files.js';
 import { IEditorOptions } from '../../../../../platform/editor/common/editor.js';
@@ -387,7 +387,20 @@ export function isAgentChangesShown(sessionId: string): boolean {
 export function openInAgentTools(input: EditorInput, sessionId?: string, options?: IEditorOptions): Promise<IEditorPane | undefined> | undefined {
 	const candidates = [...hosts].filter(host => host.canOpenTools());
 	const host = (sessionId ? candidates.find(candidate => candidate.showsSession(sessionId)) : undefined) ?? candidates.find(isChatToolsHost);
-	return host?.openEditorInTools(input, options);
+	if (host) {
+		return host.openEditorInTools(input, options);
+	}
+	// No chat on screen: a page with a right panel of its own (a pull request, Skills & Plugins) takes it
+	// as a tab beside the page. Not for a given chat's opens: those belong to that chat.
+	if (!sessionId) {
+		for (const page of hosts) {
+			const opened = page.openEditorOnScreen(input, options);
+			if (opened) {
+				return opened;
+			}
+		}
+	}
+	return undefined;
 }
 
 /**
@@ -591,6 +604,8 @@ export class AgentSurfaceHost extends Disposable {
 	private readonly lead: HTMLElement;
 	private readonly leadTitle: HTMLElement;
 	private floatBarTimer: number | undefined;
+	private floatMinimized = false;
+	private floatPill: HTMLButtonElement | undefined;
 	private floatDrag: { kind: string; startX: number; startY: number; start: IFloatRect } | undefined;
 	private composerObserver: ResizeObserver | undefined;
 	private observedComposer: HTMLElement | undefined;
@@ -839,6 +854,20 @@ export class AgentSurfaceHost extends Disposable {
 		}
 		this.openFile(resource);
 		return true;
+	}
+
+	/** Opens an editor as a tab here when this host is a page's own tools and is the one on screen. */
+	openEditorOnScreen(input: EditorInput, options?: IEditorOptions): Promise<IEditorPane | undefined> | undefined {
+		if (!this.lazySession) {
+			return undefined;
+		}
+		if (!this.sessionId && !this.disposed && !this.nested() && this.isOnScreen()) {
+			this.present(this.lazySession);
+		}
+		if (this.sessionId !== this.lazySession || !this.canOpenTools()) {
+			return undefined;
+		}
+		return this.openEditorInTools(input, options);
 	}
 
 	present(sessionId: string | undefined): void {
@@ -1899,6 +1928,7 @@ export class AgentSurfaceHost extends Disposable {
 			return;
 		}
 		if (this.presentation !== mode) {
+			this.setFloatMinimized(false);
 			this.presentation = mode;
 			this.area.classList.toggle('floating', mode === 'floating');
 			this.area.classList.toggle('fullscreen', mode === 'fullscreen');
@@ -2196,6 +2226,7 @@ export class AgentSurfaceHost extends Disposable {
 				run();
 			}));
 		};
+		action(renderIcon(Codicon.chromeMinimize), localize('voltAgent.float.minimize', "Minimize Floating Preview"), () => this.setFloatMinimized(true));
 		action(createPanelRightIcon(bar.ownerDocument), localize('voltAgent.float.dock', "Move to Side Panel"), () => this.setPresentation('split'));
 		action(createPopOutIcon(bar.ownerDocument), localize('voltAgent.float.window', "Open in Separate Window"), () => void this.popOutPreview());
 		action(renderIcon(Codicon.close), localize('voltAgent.float.close', "Close Floating Preview"), () => {
@@ -2220,6 +2251,45 @@ export class AgentSurfaceHost extends Disposable {
 			this._register(addDisposableListener(handle, 'pointerdown', e => this.beginFloatDrag(e, edge)));
 		}
 		this._register(toDisposable(() => getWindow(this.area).clearTimeout(this.floatBarTimer)));
+		this._register(toDisposable(() => this.floatPill?.remove()));
+	}
+
+	/**
+	 * Minimized: the floating preview hides (its page stays loaded, only invisible) and a chip takes
+	 * its bottom-right corner; a click on the chip brings the preview back where it was.
+	 */
+	private setFloatMinimized(minimized: boolean): void {
+		minimized = minimized && this.presentation === 'floating';
+		if (this.floatMinimized === minimized) {
+			return;
+		}
+		this.floatMinimized = minimized;
+		this.area.classList.toggle('float-minimized', minimized);
+		if (!minimized) {
+			this.floatPill?.classList.add('hidden');
+			return;
+		}
+		if (!this.floatPill) {
+			const pill = $('button.volt-agent-float-pill.hidden') as HTMLButtonElement;
+			pill.type = 'button';
+			pill.appendChild(renderIcon(Codicon.globe));
+			append(pill, $('span.label')).textContent = localize('voltAgent.float.pill', "Preview");
+			pill.setAttribute('aria-label', localize('voltAgent.float.restore', "Show Floating Preview"));
+			this._register(addDisposableListener(pill, 'click', e => {
+				e.preventDefault();
+				e.stopPropagation();
+				this.setFloatMinimized(false);
+			}));
+			this.floatPill = pill;
+		}
+		const pill = this.floatPill;
+		if (pill.parentElement !== this.area.parentElement) {
+			this.area.parentElement?.appendChild(pill);
+		}
+		// At the preview's bottom-right corner, where it was.
+		pill.style.left = `${this.area.offsetLeft + this.area.offsetWidth}px`;
+		pill.style.top = `${this.area.offsetTop + this.area.offsetHeight}px`;
+		pill.classList.remove('hidden');
 	}
 
 	private beginFloatDrag(event: PointerEvent, kind: string): void {
@@ -2425,7 +2495,9 @@ export class AgentSurfaceHost extends Disposable {
 		const selection = reveal
 			? { startLineNumber: reveal.startLine, startColumn: 1, endLineNumber: reveal.endLine ?? reveal.startLine, endColumn: 1 }
 			: undefined;
-		await this.editorService.openEditor({ resource, options: { pinned: true, preserveFocus, selection } }, group);
+		// A line reference means the text: Markdown otherwise opens as its preview.
+		const override = selection ? DEFAULT_EDITOR_ASSOCIATION.id : undefined;
+		await this.editorService.openEditor({ resource, options: { pinned: true, preserveFocus, selection, override } }, group);
 	}
 
 	/**
@@ -2461,7 +2533,10 @@ export class AgentSurfaceHost extends Disposable {
 			await own.group.openEditor(own.editor, { pinned: true, preserveFocus });
 		} else {
 			const existing = this.terminalsTab();
-			const group = existing?.group ?? this.toolsGroup();
+			// The right panel opens with it: after Close Right Panel the Terminals tab is still there, hidden,
+			// and opening it in its group alone would leave the panel shut (the terminals chip's click).
+			const tools = this.toolsGroup();
+			const group = existing?.group ?? tools;
 			if (!group) {
 				return;
 			}

@@ -11,7 +11,7 @@ export const SIDEBAR_LOCATION_KEY = 'workbench.sideBar.location';
 /** The agent layout hides the status bar unless this is on (`workbench.statusBar.visible` still wins when off). */
 export const AGENT_STATUS_BAR_VISIBLE_KEY = 'volt.agent.statusBar.visible';
 export const AGENT_LIST_WIDTH = 300;
-export const AGENT_SIDEBAR_MIN_WIDTH = 180;
+export const AGENT_SIDEBAR_MIN_WIDTH = 150;
 
 /** Fired on the workbench root when a chat's tools open or close, so the layout can re-weigh the list. */
 export const AGENT_TOOLS_VISIBILITY_EVENT = 'volt-agent-tools-visibility';
@@ -23,8 +23,8 @@ export const AGENT_SIDEBAR_RAIL_CLASS = 'volt-agent-sidebar-rail-mode';
 export const AGENT_SIDEBAR_RAIL_WIDTH = 52;
 /** Set on the workbench root while the agent list shows its icon column (a layout's activity bar slots). */
 export const AGENT_SIDEBAR_ICON_COLUMN_CLASS = 'volt-agent-sidebar-has-icon-column';
-/** The least the list is wide beside its icon column, so the chats and the sections' lists have room. */
-export const AGENT_SIDEBAR_ICON_COLUMN_MIN_WIDTH = 340;
+/** The least the list is wide with its icon column (48px): the same room for the chats as without it. */
+export const AGENT_SIDEBAR_ICON_COLUMN_MIN_WIDTH = 200;
 /** Fired on the workbench root when the rail turns on or off, so the layout can size the column again. */
 export const AGENT_SIDEBAR_RAIL_EVENT = 'volt-agent-sidebar-rail';
 

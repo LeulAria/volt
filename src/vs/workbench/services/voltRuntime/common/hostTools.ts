@@ -951,6 +951,13 @@ export function humanizeToolName(name: string): string {
 export const PULL_REQUEST_TOOL_NAMES = ['link_pull_request', 'unlink_pull_request', 'list_thread_pull_requests', 'watch_pull_request', 'unwatch_pull_request', 'stack_status', 'stack_branch', 'restack_stack'] as const;
 
 /**
+ * Ticket tools (registered by the ticket services). The first three read a tracker and change Volt's own
+ * links; `list_tickets` reads; the rest change the ticket in its tracker, after the user's approval
+ * unless they chose otherwise (`volt.tickets.agentWrites`).
+ */
+export const TICKET_TOOL_NAMES = ['link_ticket', 'unlink_ticket', 'read_ticket', 'list_tickets', 'update_ticket', 'comment_ticket', 'link_ticket_pull_request', 'create_ticket', 'delete_ticket', 'link_tickets'] as const;
+
+/**
  * Commit review tools (registered by the commit plan service): the user reviews proposed commits
  * before Volt makes them, and names a worktree's placeholder branch before it is pushed.
  */
@@ -1007,7 +1014,7 @@ export function voltHostToolName(name?: string, title?: string): string | undefi
 		const tail = value.includes(':') ? value.slice(value.lastIndexOf(':') + 1).trim() : value;
 		for (const candidate of [value.replace(TOOL_PREFIX_RE, '').trim(), tail.replace(TOOL_PREFIX_RE, '').trim()]) {
 			const id = candidate.toLowerCase();
-			if (VOLT_HOST_TOOLS.some(tool => tool.name === id) || (PULL_REQUEST_TOOL_NAMES as readonly string[]).includes(id) || (COMMIT_PLAN_TOOL_NAMES as readonly string[]).includes(id) || (VISUAL_TOOL_NAMES as readonly string[]).includes(id) || (AUTOMATION_TOOL_NAMES as readonly string[]).includes(id) || (DEVICE_TOOL_NAMES as readonly string[]).includes(id) || (CAPTURE_TOOL_NAMES as readonly string[]).includes(id) || (DESKTOP_TOOL_NAMES as readonly string[]).includes(id) || (THREAD_TOOL_NAMES as readonly string[]).includes(id) || (PLAYGROUND_TOOL_NAMES as readonly string[]).includes(id) || isMemoryToolName(id) || TERMINAL_READ_TOOL_NAMES.has(id) || id === WORKSPACE_STATUS_TOOL_NAME || isJobWatchToolName(id) || isTimerToolName(id) || isMediaInspectToolName(id) || isVideoEditToolName(id) || isStudioToolName(id) || isProgressToolName(id) || isTasksMetaToolName(id) || isProofToolName(id) || isUiToolName(id) || isIdeToolName(id) || isOrchestraTool(id)) {
+			if (VOLT_HOST_TOOLS.some(tool => tool.name === id) || (PULL_REQUEST_TOOL_NAMES as readonly string[]).includes(id) || (TICKET_TOOL_NAMES as readonly string[]).includes(id) || (COMMIT_PLAN_TOOL_NAMES as readonly string[]).includes(id) || (VISUAL_TOOL_NAMES as readonly string[]).includes(id) || (AUTOMATION_TOOL_NAMES as readonly string[]).includes(id) || (DEVICE_TOOL_NAMES as readonly string[]).includes(id) || (CAPTURE_TOOL_NAMES as readonly string[]).includes(id) || (DESKTOP_TOOL_NAMES as readonly string[]).includes(id) || (THREAD_TOOL_NAMES as readonly string[]).includes(id) || (PLAYGROUND_TOOL_NAMES as readonly string[]).includes(id) || isMemoryToolName(id) || TERMINAL_READ_TOOL_NAMES.has(id) || id === WORKSPACE_STATUS_TOOL_NAME || isJobWatchToolName(id) || isTimerToolName(id) || isMediaInspectToolName(id) || isVideoEditToolName(id) || isStudioToolName(id) || isProgressToolName(id) || isTasksMetaToolName(id) || isProofToolName(id) || isUiToolName(id) || isIdeToolName(id) || isOrchestraTool(id)) {
 				return canonicalHostToolName(id);
 			}
 		}

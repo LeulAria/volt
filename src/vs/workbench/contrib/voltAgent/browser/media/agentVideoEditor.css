@@ -61,6 +61,30 @@
 	cursor: pointer;
 }
 
+/* Play mode: the player's own controls, so no pointer cursor of the editor's click-to-play. */
+.volt-video-editor.volt-video-play-mode .volt-video-player {
+	cursor: default;
+}
+
+.volt-video-editor .volt-video-playbar {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 8px 12px;
+	border-top: 1px solid var(--volt-video-line);
+}
+
+.volt-video-editor .volt-video-playbar-facts {
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	font-variant-numeric: tabular-nums;
+	color: var(--vscode-descriptionForeground);
+}
+
 .volt-video-editor .volt-video-message {
 	position: absolute;
 	inset: 0;

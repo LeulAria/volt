@@ -108,6 +108,9 @@ export namespace Schemas {
 	/** Scheme used for the full-page Fleet view (what waits on the user, what every chat is doing). */
 	export const voltFleet = 'volt-fleet';
 
+	/** The ticket page of the agent window: tickets, one ticket in full, and its chats. */
+	export const voltTicket = 'volt-ticket';
+
 	/** Scheme used for a repository's Git Graph editor tab. */
 	export const voltGitGraph = 'volt-git-graph';
 

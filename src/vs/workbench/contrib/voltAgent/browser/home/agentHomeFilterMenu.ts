@@ -301,6 +301,15 @@ function buildMainMenu(
 			touch,
 		});
 	}
+	// Each row's second line (project, branch, age), for every chat and ticket at once.
+	appendToggleRow(menu, {
+		label: localize('voltAgent.home.filter.details', "Show Details"),
+		checked: view.show.has('details'),
+		onClick: () => setView({ ...view, show: toggleSet(view.show, 'details') }),
+		onHover: () => openFlyout(undefined),
+		store,
+		touch,
+	});
 	appendToggleRow(menu, {
 		label: localize('voltAgent.home.filter.workingSection', "Working Section"),
 		checked: host.workingSection,
@@ -734,6 +743,7 @@ function showLabel(field: AgentHomeShowField): string {
 		case 'machine': return localize('voltAgent.home.filter.machine', "Machine");
 		case 'model': return localize('voltAgent.home.filter.model', "Model");
 		case 'summary': return localize('voltAgent.home.filter.summary', "Summary");
+		case 'details': return localize('voltAgent.home.filter.details', "Show Details");
 		default: {
 			const unexpected: never = field;
 			return unexpected;
@@ -752,6 +762,7 @@ function showIcon(field: AgentHomeShowField): ThemeIcon {
 		case 'machine': return Codicon.deviceDesktop;
 		case 'model': return Codicon.sparkle;
 		case 'summary': return Codicon.note;
+		case 'details': return Codicon.listFlat;
 		default: {
 			const unexpected: never = field;
 			return unexpected;

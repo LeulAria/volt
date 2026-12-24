@@ -5,13 +5,13 @@
 
 import '../media/agentDockActivity.css';
 import '../media/agentJobWaits.css';
-import { $, addDisposableListener, append, EventHelper, getWindow } from '../../../../../base/browser/dom.js';
+import { $, addDisposableListener, append, EventHelper, getWindow, scheduleAtNextAnimationFrame } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { IListRenderer, IListVirtualDelegate } from '../../../../../base/browser/ui/list/list.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { fromNow } from '../../../../../base/common/date.js';
 import { Emitter, Event } from '../../../../../base/common/event.js';
-import { Disposable, DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { Disposable, DisposableStore, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { localize } from '../../../../../nls.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
@@ -25,6 +25,9 @@ import { formatElapsed } from '../../../../services/voltRuntime/common/orchestra
 import { OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.js';
 import { DockGroup } from '../chrome/agentDockSections.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
+
+/** By code, so the sources stay ASCII. */
+const MIDDLE_DOT = String.fromCharCode(0xb7);
 import { IAgentJobWait, IAgentJobWaitsService } from './agentJobWaits.js';
 import { IAgentProgressService } from './agentProgress.js';
 import { IAgentTimer, IAgentTimersService } from './agentTimers.js';
@@ -110,7 +113,9 @@ class StepRenderer implements IListRenderer<IStepRow, IStepTemplate> {
 
 	renderElement(row: IStepRow, _index: number, template: IStepTemplate): void {
 		template.element = row;
-		template.row.className = `volt-agent-dock-step ${row.state}${row.first ? ' first' : ''}${row.last ? ' last' : ''}${isTallStep(row) ? ' tall' : ''}${row.live ? ' live' : ''}${row.percent !== undefined ? ' has-percent' : ''}`;
+		// The current stage of a chat whose agent is not working: stopped there, not in progress.
+		const stopped = row.state === 'current' && !row.live;
+		template.row.className = `volt-agent-dock-step ${row.state}${row.first ? ' first' : ''}${row.last ? ' last' : ''}${isTallStep(row) ? ' tall' : ''}${row.live ? ' live' : ''}${stopped ? ' stopped' : ''}${row.percent !== undefined ? ' has-percent' : ''}`;
 		template.mark.replaceChildren(row.state === 'done' ? renderIcon(Codicon.check) : $('i'));
 		template.label.textContent = row.label;
 		template.note.textContent = row.note ?? '';
@@ -342,6 +347,7 @@ export class AgentDockActivity extends Disposable {
 	private sessionId: string | undefined;
 	private shown = true;
 	private clock: number | undefined;
+	private readonly relayout = this._register(new MutableDisposable());
 	private summary: IDockActivitySummary = { progress: false, background: 0 };
 
 	private readonly _onDidChangeSummary = this._register(new Emitter<IDockActivitySummary>());
@@ -471,26 +477,52 @@ export class AgentDockActivity extends Disposable {
 			const done = isProgressDone(progress);
 			const steps = stepRows(progress, live);
 			this.progressTitle.textContent = progress.title ?? (done ? localize('voltAgent.dockActivity.allDone', "All done") : progress.steps[progress.current]);
-			this.progressCount.textContent = localize('voltAgent.dockActivity.count', "{0} of {1}", Math.min(progress.current + (done ? 0 : 1), progress.steps.length), progress.steps.length);
+			const count = localize('voltAgent.dockActivity.count', "{0} of {1}", Math.min(progress.current + (done ? 0 : 1), progress.steps.length), progress.steps.length);
+			// Unfinished, and no turn running: the agent stopped there. Only it can move the list, so it
+			// says so rather than look as if the stage were still being worked on.
+			const stopped = !done && !live;
+			this.progressCount.textContent = stopped ? localize('voltAgent.dockActivity.stoppedCount', "Stopped {0} {1}", MIDDLE_DOT, count) : count;
+			setAgentTooltip(this.progressCount, stopped
+				? localize('voltAgent.dockActivity.stoppedTip', "The agent's turn ended before it finished this list. It moves on when the agent works on it again; hide it if it is out of date.")
+				: undefined);
 			this.progressFill.style.transform = `scaleX(${progressFraction(progress)})`;
 			this.progressHead.classList.toggle('done', done);
-			const height = steps.reduce((sum, row) => sum + (isTallStep(row) ? CURRENT_ROW_HEIGHT : ROW_HEIGHT), 0);
+			this.progressHead.classList.toggle('stopped', stopped);
+			// Only the rows it has, up to ROWS_VISIBLE of them; more scroll inside (the current one revealed).
+			const height = Math.min(
+				steps.reduce((sum, row) => sum + (isTallStep(row) ? CURRENT_ROW_HEIGHT : ROW_HEIGHT), 0),
+				ROWS_VISIBLE * ROW_HEIGHT + (steps.some(isTallStep) ? CURRENT_ROW_HEIGHT - ROW_HEIGHT : 0),
+			);
+			this.stepList.splice(0, this.stepList.length, steps);
 			this.stepHost.style.height = `${height}px`;
 			this.stepList.layout(height);
-			this.stepList.splice(0, this.stepList.length, steps);
+			const current = steps.findIndex(row => row.state === 'current');
+			if (current >= 0) {
+				this.stepList.reveal(current);
+			}
 		} else {
 			this.stepList.splice(0, this.stepList.length, []);
+			this.stepHost.style.height = '0px';
 		}
 
 		const backgroundPart = this.backgroundGroup.body.parentElement!;
 		backgroundPart.classList.toggle('hidden', !background.length);
 		this.backgroundGroup.setCount(background.length || undefined);
 		const backgroundHeight = Math.min(background.length, ROWS_VISIBLE) * ROW_HEIGHT;
+		this.backgroundList.splice(0, this.backgroundList.length, background);
 		this.backgroundHost.style.height = `${backgroundHeight}px`;
 		this.backgroundList.layout(backgroundHeight);
-		this.backgroundList.splice(0, this.backgroundList.length, background);
 
+		const wasHidden = this.section.classList.contains('hidden');
 		this.section.classList.toggle('hidden', !progress && !background.length);
+		if (wasHidden && (progress || background.length)) {
+			// Laid out while display:none, the lists drew no rows: lay them out again once on screen.
+			const relayout = () => {
+				this.stepList.layout(parseFloat(this.stepHost.style.height) || 0);
+				this.backgroundList.layout(parseFloat(this.backgroundHost.style.height) || 0);
+			};
+			this.relayout.value = scheduleAtNextAnimationFrame(getWindow(this.section), relayout);
+		}
 		const ticking = (!!progress && live && !isProgressDone(progress)) || background.length > 0;
 		if (ticking) {
 			this.startClock();

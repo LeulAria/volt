@@ -22,10 +22,15 @@ import { NullTelemetryService } from '../../telemetry/common/telemetryUtils.js';
 import { UtilityProcess } from '../../utilityProcess/electron-main/utilityProcess.js';
 import { ILocalVoice, ILocalVoiceDownload, ILocalVoiceModel, ILocalVoiceRequest, ILocalVoiceState, ILocalVoiceWorker, IVoltLocalVoiceService, LOCAL_VOICE_KEPT_TEXT, LOCAL_VOICE_MODEL_IDS, LOCAL_VOICE_MODELS, LOCAL_VOICE_RUNTIME_VERSION, LOCAL_VOICE_WORKER_CHANNEL, localVoice, LocalVoiceModelId, localVoiceRuntime } from '../common/voltLocalVoice.js';
 
-/** The engine holds about 500 MB; it goes this long after the last sentence was asked for. */
-const WORKER_IDLE_MS = 90_000;
-/** Speech kept in memory, newest last: a sentence asked for again (a replayed reply, a sample) is not made twice. */
-const MEMORY_CACHE_BYTES = 24 << 20;
+/**
+ * The engine goes this long after the last sentence was asked for. Supertonic holds about 350 MB
+ * and is back in half a second; Kokoro holds about 640 MB and takes three.
+ */
+const WORKER_IDLE_MS: Record<LocalVoiceModelId, number> = { supertonic: 45_000, kokoro: 90_000 };
+/** Speech kept in memory, newest last (over a minute of it): a sentence asked for again (a replayed reply, a sample) is not made twice. */
+const MEMORY_CACHE_BYTES = 12 << 20;
+/** Raised when the engine's output changes, so lines kept on disk by an older Volt are made again. */
+const SPEECH_VERSION = 2;
 /** Short lines kept on disk, at most this many files. */
 const DISK_CACHE_FILES = 400;
 const PROGRESS_EVERY_MS = 150;
@@ -34,6 +39,7 @@ const HASH_SLICE = 1 << 20;
 interface IWorker {
 	/** The model and, for Kokoro, the accent's dictionary: what a running engine can speak. */
 	readonly key: string;
+	readonly model: LocalVoiceModelId;
 	readonly process: UtilityProcess;
 	readonly service: ILocalVoiceWorker;
 	readonly store: DisposableStore;
@@ -201,10 +207,11 @@ export class VoltLocalVoiceMainService extends Disposable implements IVoltLocalV
 			const modelOut = join(scratch, 'model');
 			await fs.mkdir(modelOut);
 			await this.untar(modelArchive, modelOut, signal);
-			// The engine reads Kokoro's dictionaries; these two folders are for engines it no longer has.
+			// The engine reads Kokoro's English dictionaries; the folders are for engines it no longer has, the rest is for Chinese.
 			const unpacked = join(modelOut, model.folder);
-			await fs.rm(join(unpacked, 'espeak-ng-data'), { recursive: true, force: true });
-			await fs.rm(join(unpacked, 'dict'), { recursive: true, force: true });
+			for (const unused of ['espeak-ng-data', 'dict', 'lexicon-zh.txt', 'date-zh.fst', 'number-zh.fst', 'phone-zh.fst']) {
+				await fs.rm(join(unpacked, unused), { recursive: true, force: true });
+			}
 			if (signal.aborted) {
 				throw new CancellationError();
 			}
@@ -322,7 +329,7 @@ export class VoltLocalVoiceMainService extends Disposable implements IVoltLocalV
 			throw new Error('This voice is not downloaded.');
 		}
 		const text = request.text.trim();
-		const key = createHash('sha1').update(`${voice.ref}\n${request.speed || 1}\n${text}`).digest('hex');
+		const key = createHash('sha1').update(`${SPEECH_VERSION}\n${voice.ref}\n${request.speed || 1}\n${text}`).digest('hex');
 		const kept = this.spoken.get(key);
 		if (kept) {
 			// Moved to the newest end.
@@ -447,7 +454,7 @@ export class VoltLocalVoiceMainService extends Disposable implements IVoltLocalV
 				env,
 			});
 			const client = store.add(new MessagePortClient(utilityProcess.connect(), 'voltLocalVoice'));
-			const worker: IWorker = { key, process: utilityProcess, service: ProxyChannel.toService<ILocalVoiceWorker>(client.getChannel(LOCAL_VOICE_WORKER_CHANNEL)), store };
+			const worker: IWorker = { key, model: voice.model, process: utilityProcess, service: ProxyChannel.toService<ILocalVoiceWorker>(client.getChannel(LOCAL_VOICE_WORKER_CHANNEL)), store };
 			const gone = (what: string) => {
 				if (this.worker === worker) {
 					this.logService.warn(`[local voice] the engine ${what}`);
@@ -467,8 +474,8 @@ export class VoltLocalVoiceMainService extends Disposable implements IVoltLocalV
 
 	private keepWorker(): void {
 		clearTimeout(this.idleTimer);
-		if (!this.speaking) {
-			this.idleTimer = setTimeout(() => this.stopWorker(), Math.max(WORKER_IDLE_MS, this.heldUntil - Date.now()));
+		if (this.worker && !this.speaking) {
+			this.idleTimer = setTimeout(() => this.stopWorker(), Math.max(WORKER_IDLE_MS[this.worker.model],this.heldUntil - Date.now()));
 		}
 	}
 

@@ -6,7 +6,6 @@
 import './media/voltHttpAutomation.css';
 import { $, addDisposableListener, append, clearNode, EventType, getWindow, isHTMLElement, scheduleAtNextAnimationFrame } from '../../../../base/browser/dom.js';
 import { IDragAndDropData } from '../../../../base/browser/dnd.js';
-import { AnchorAlignment } from '../../../../base/browser/ui/contextview/contextview.js';
 import { renderIcon } from '../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { IListVirtualDelegate, ListDragOverEffectPosition, ListDragOverEffectType } from '../../../../base/browser/ui/list/list.js';
 import { ElementsDragAndDropData, ListViewTargetSector } from '../../../../base/browser/ui/list/listView.js';
@@ -46,7 +45,8 @@ import { IVoltHttpCollections } from './voltHttpCollections.js';
 import { HttpFlowRun, HttpFlowStepRun, httpFlowRefFor, IHttpFlowResolvedRef, IVoltHttpAutomations, resolveHttpFlowRef } from './voltHttpAutomations.js';
 import { IHttpExchange } from './voltHttpService.js';
 import { IHttpToolPage, IHttpToolPageHost, IHttpToolTabState } from './voltHttpToolPages.js';
-import { createHttpAiModelButton, httpAiModelRef } from './voltHttpAiModel.js';
+import { renderHttpAiComposer } from './voltHttpAiComposer.js';
+import { httpAiModelRef } from './voltHttpAiModel.js';
 import { createHttpCheck, createHttpDropdown, createHttpIconButton, createHttpVariableField, formatHttpDuration, HttpKeyValueTable, httpStatusClass, renderHttpReadOnlyTable, renderHttpTabs, showHttpActionMenu } from './voltHttpWidgets.js';
 import { createHttpAutomationIcon } from './voltHttpIcons.js';
 
@@ -686,7 +686,6 @@ export class HttpAutomationPage extends Disposable implements IHttpToolPage {
 		const action = (id: string, label: string, run: () => void, enabled = true) => new Action(id, label, undefined, enabled, async () => run());
 		const done = !!this.run && !this.running && this.run.state !== 'error';
 		this.menu.value = showHttpActionMenu(this.contextViewService, anchor, this.element, [
-			action('auto.generate', localize('voltHttp.autoGenerate', "Generate with AI"), () => this.openAi(), !!this.flow),
 			action('auto.chat', localize('voltHttp.autoAddToChat', "Add to Chat"), () => this.addToChat(), !!this.flow),
 			action('auto.copy', localize('voltHttp.autoCopyJson', "Copy Flow as JSON"), () => this.flow && void this.clipboardService.writeText(serializeHttpFlow(this.flow)), !!this.flow),
 			new Separator(),
@@ -871,9 +870,6 @@ export class HttpAutomationPage extends Disposable implements IHttpToolPage {
 				this.renderToolbar();
 			}));
 		}
-		const generate = this.toolbarStore.add(createVoltButton(parent, 'ghost'));
-		generate.label = localize('voltHttp.autoGenerateShort', "Generate with AI");
-		this.toolbarStore.add(generate.onDidClick(() => this.openAi()));
 		if (problems.length && this.state.memory.problemsOpen === true) {
 			const list = append(parent, $('.volt-http-auto-problem-list'));
 			for (const problem of problems.slice(0, 12)) {
@@ -1251,9 +1247,6 @@ export class HttpAutomationPage extends Disposable implements IHttpToolPage {
 		const add = this.blankStore.add(createVoltButton(actions, 'primary'));
 		add.label = localize('voltHttp.autoBlankAdd', "Add Request");
 		this.blankStore.add(add.onDidClick(() => void this.openPicker()));
-		const ai = this.blankStore.add(createVoltButton(actions, 'secondary'));
-		ai.label = localize('voltHttp.autoGenerateShort', "Generate with AI");
-		this.blankStore.add(ai.onDidClick(() => this.openAi()));
 	}
 
 	private dragAndDrop(): ITreeDragAndDrop<IStepNode> {
@@ -2234,16 +2227,6 @@ export class HttpAutomationPage extends Disposable implements IHttpToolPage {
 
 	// --- Generate with AI ------------------------------------------------------------------------
 
-	private openAi(): void {
-		this.state.memory.aiOpen = true;
-		if (this.tab !== 'steps') {
-			this.setTab('steps');
-		} else {
-			this.renderAi();
-		}
-		this.aiEl?.querySelector('textarea')?.focus();
-	}
-
 	private modelRef(): string | undefined {
 		return httpAiModelRef(this.instantiationService);
 	}
@@ -2345,7 +2328,7 @@ export class HttpAutomationPage extends Disposable implements IHttpToolPage {
 			}
 		});
 		this.state.memory.aiProposal = undefined;
-		this.state.memory.aiOpen = false;
+		this.state.memory.aiWish = '';
 		this.state.memory.selected = undefined;
 		this.insertSteps(structuredClone(proposal.steps));
 		this.renderAi();
@@ -2387,6 +2370,7 @@ export class HttpAutomationPage extends Disposable implements IHttpToolPage {
 		visit(proposal.steps, 0);
 	}
 
+	/** Generate steps with AI: always on the Steps tab, drawn as Edit with AI is (renderHttpAiComposer). */
 	private renderAi(): void {
 		const parent = this.aiEl;
 		if (!parent) {
@@ -2394,34 +2378,60 @@ export class HttpAutomationPage extends Disposable implements IHttpToolPage {
 		}
 		this.aiStore.clear();
 		clearNode(parent);
-		const open = this.state.memory.aiOpen === true;
-		parent.classList.toggle('hidden', !open);
-		if (!open) {
+		parent.classList.toggle('hidden', !this.flow);
+		if (!this.flow) {
 			this.layoutTrees();
 			return;
 		}
 		const running = !!this.aiRun.value;
-		const head = append(parent, $('.volt-http-auto-ai-head'));
-		append(head, $('span.volt-http-auto-ai-title')).textContent = localize('voltHttp.autoAiTitle', "Generate steps with AI");
-		append(head, $('.volt-http-spacer'));
-		this.modelButton(head, this.aiStore);
-		createHttpIconButton(head, Codicon.close, localize('voltHttp.autoAiClose', "Close"), () => {
-			this.aiRun.clear();
-			this.state.memory.aiOpen = false;
-			this.renderAi();
-		});
 		const proposal = this.state.memory.aiProposal as IHttpFlow | undefined;
-		if (proposal && !running) {
+		const showProposal = !!proposal && !running;
+		const error = this.state.memory.aiError;
+		const { body } = renderHttpAiComposer(parent, this.instantiationService, this.aiStore, {
+			title: localize('voltHttp.autoAiTitle', "Generate steps with AI"),
+			info: localize('voltHttp.autoAiPrivacy', "The model is shown the project's request names, methods, URLs and body field names; never values or secrets."),
+			placeholder: localize('voltHttp.autoAiPlaceholder', "What to test, e.g. sign up, log in, create an order, pay it, check it shows in the order list, then delete it"),
+			inputLabel: localize('voltHttp.autoAiWish', "What to test"),
+			modelLabel: localize('voltHttp.autoAiModel', "The model that writes the steps"),
+			draft: typeof this.state.memory.aiWish === 'string' ? this.state.memory.aiWish : '',
+			onDraft: value => this.state.memory.aiWish = value,
+			collapsed: this.state.memory.aiCollapsed === true,
+			onCollapsed: collapsed => {
+				this.state.memory.aiCollapsed = collapsed;
+				this.renderAi();
+			},
+			running,
+			onSend: text => void this.generate(text),
+			onStop: () => this.aiRun.clear(),
+			showInput: !showProposal,
+			// allow-any-unicode-next-line
+			status: running ? localize('voltHttp.autoAiWorking', "Writing the flow…") : undefined,
+			error: typeof error === 'string' && error ? error : undefined,
+			// With steps already there: whether the model adds to them or writes the flow again.
+			bar: this.flow.steps.length ? bar => {
+				createHttpDropdown<'add' | 'replace'>(append(bar, $('.volt-http-auto-ai-mode')), this.contextViewService, {
+					options: [
+						{ id: 'add', label: localize('voltHttp.autoAiModeAdd', "Add to the flow"), description: localize('voltHttp.autoAiModeAddDesc', "New steps go after the current ones") },
+						{ id: 'replace', label: localize('voltHttp.autoAiModeReplace', "Rewrite the flow"), description: localize('voltHttp.autoAiModeReplaceDesc', "The model writes every step again; they replace the current ones") },
+					],
+					value: this.state.memory.aiMode === 'replace' ? 'replace' : 'add',
+					ariaLabel: localize('voltHttp.autoAiMode', "What the model writes"),
+					width: 300,
+					onChange: value => this.state.memory.aiMode = value,
+				}, this.aiStore).element.disabled = running;
+			} : undefined,
+		});
+		if (proposal && showProposal) {
 			const count = httpFlowStepsOf(proposal.steps).filter(step => !isHttpFlowContainer(step)).length;
-			append(parent, $('.volt-http-note')).textContent = count === 1 ? localize('voltHttp.autoAiOne', "The model proposes 1 step. Check it, then apply it.") : localize('voltHttp.autoAiMany', "The model proposes {0} steps. Check them, then apply them.", count);
-			this.renderProposalOutline(parent, proposal);
+			append(body, $('.volt-http-note')).textContent = count === 1 ? localize('voltHttp.autoAiOne', "The model proposes 1 step. Check it, then apply it.") : localize('voltHttp.autoAiMany', "The model proposes {0} steps. Check them, then apply them.", count);
+			this.renderProposalOutline(body, proposal);
 			const problems = Array.isArray(this.state.memory.aiProblems) ? this.state.memory.aiProblems as string[] : [];
 			for (const problem of problems.slice(0, 5)) {
-				append(parent, $('.volt-http-auto-inline-problem')).textContent = problem;
+				append(body, $('.volt-http-auto-inline-problem')).textContent = problem;
 			}
-			const actions = append(parent, $('.volt-http-auto-actions'));
+			const actions = append(body, $('.volt-http-auto-actions'));
 			// The model was asked either for steps to add or for the whole flow again; Apply does the same.
-			const hasSteps = !!this.flow?.steps.length;
+			const hasSteps = !!this.flow.steps.length;
 			const replaces = hasSteps && this.state.memory.aiProposalReplaces === true;
 			const apply = this.aiStore.add(createVoltButton(actions, 'primary'));
 			apply.label = replaces ? localize('voltHttp.autoAiReplace', "Replace Steps") : hasSteps ? localize('voltHttp.autoAiAdd', "Add Steps") : localize('voltHttp.autoAiApply', "Apply");
@@ -2433,52 +2443,10 @@ export class HttpAutomationPage extends Disposable implements IHttpToolPage {
 				this.state.memory.aiProposal = undefined;
 				this.renderAi();
 			}));
-			this.layoutTrees();
-			return;
-		}
-		const wish = append(parent, $('textarea.volt-http-textarea.volt-http-auto-ai-wish')) as HTMLTextAreaElement;
-		wish.rows = 3;
-		wish.value = typeof this.state.memory.aiWish === 'string' ? this.state.memory.aiWish : '';
-		wish.placeholder = localize('voltHttp.autoAiPlaceholder', "What to test, e.g. sign up, log in, create an order, pay it, check it shows in the order list, then delete it");
-		wish.setAttribute('aria-label', localize('voltHttp.autoAiWish', "What to test"));
-		wish.disabled = running;
-		this.aiStore.add(addDisposableListener(wish, EventType.INPUT, () => this.state.memory.aiWish = wish.value));
-		const foot = append(parent, $('.volt-http-auto-actions'));
-		const go = this.aiStore.add(createVoltButton(foot, running ? 'secondary' : 'primary'));
-		go.label = running ? localize('voltHttp.autoAiStop', "Stop") : localize('voltHttp.autoAiGo', "Generate");
-		this.aiStore.add(go.onDidClick(() => running ? this.aiRun.clear() : void this.generate(wish.value)));
-		if (this.flow?.steps.length) {
-			const mode = createHttpDropdown<'add' | 'replace'>(append(foot, $('.volt-http-auto-ai-mode')), this.contextViewService, {
-				options: [
-					{ id: 'add', label: localize('voltHttp.autoAiModeAdd', "Add to the flow"), description: localize('voltHttp.autoAiModeAddDesc', "New steps go after the current ones") },
-					{ id: 'replace', label: localize('voltHttp.autoAiModeReplace', "Rewrite the flow"), description: localize('voltHttp.autoAiModeReplaceDesc', "The model writes every step again; they replace the current ones") },
-				],
-				value: this.state.memory.aiMode === 'replace' ? 'replace' : 'add',
-				ariaLabel: localize('voltHttp.autoAiMode', "What the model writes"),
-				width: 300,
-				onChange: value => this.state.memory.aiMode = value,
-			}, this.aiStore);
-			mode.element.disabled = running;
-		}
-		const note = append(foot, $('span.volt-http-note'));
-		// allow-any-unicode-next-line
-		note.textContent = running ? localize('voltHttp.autoAiWorking', "Writing the flow…") : localize('voltHttp.autoAiPrivacy', "The model is shown the project's request names, methods, URLs and body field names; never values or secrets.");
-		if (running) {
-			const spinner = $('span.volt-http-spinner');
-			spinner.appendChild(renderIcon(Codicon.loading));
-			note.prepend(spinner);
-		}
-		const error = this.state.memory.aiError;
-		if (typeof error === 'string' && error) {
-			append(parent, $('.volt-http-auto-inline-problem.error')).textContent = error;
 		}
 		this.layoutTrees();
 	}
 
-	/** The button that shows and picks the model. */
-	private modelButton(parent: HTMLElement, store: DisposableStore): void {
-		createHttpAiModelButton(parent, this.instantiationService, store, localize('voltHttp.autoAiModel', "The model that writes the steps"), AnchorAlignment.RIGHT);
-	}
 
 	// --- Runs ------------------------------------------------------------------------------------
 

@@ -154,6 +154,8 @@ import { IVoltCodeIndexService, VOLT_CODE_INDEX_CHANNEL_NAME } from '../../platf
 import { VoltCodeIndexMainService } from '../../platform/voltCodeIndex/electron-main/voltCodeIndexMainService.js';
 import { IVoltPullRequestService, VOLT_PULL_REQUEST_CHANNEL_NAME } from '../../platform/voltPullRequests/common/voltPullRequests.js';
 import { VoltPullRequestMainService } from '../../platform/voltPullRequests/electron-main/voltPullRequestMainService.js';
+import { IVoltTicketService, VOLT_TICKET_CHANNEL_NAME } from '../../platform/voltTickets/common/voltTickets.js';
+import { VoltTicketMainService } from '../../platform/voltTickets/electron-main/voltTicketMainService.js';
 import { IVoltRelayService, VOLT_RELAY_CHANNEL_NAME } from '../../platform/voltRelay/common/voltRelay.js';
 import { VoltRelayMainService } from '../../platform/voltRelay/electron-main/voltRelayMainService.js';
 import { IVoltUsageService, VOLT_USAGE_CHANNEL_NAME } from '../../platform/voltUsage/common/voltUsage.js';
@@ -1387,6 +1389,7 @@ export class CodeApplication extends Disposable {
 		// Volt agent change capture
 		services.set(IVoltGitService, new SyncDescriptor(VoltGitMainService, undefined, false /* proxied to other processes */));
 		services.set(IVoltPullRequestService, new SyncDescriptor(VoltPullRequestMainService, undefined, false /* proxied to other processes */));
+		services.set(IVoltTicketService, new SyncDescriptor(VoltTicketMainService, undefined, false /* proxied to other processes */));
 
 		// Volt code index (instant grep) and the language server budget
 		services.set(IVoltCodeIndexService, new SyncDescriptor(VoltCodeIndexMainService, undefined, true));
@@ -1632,6 +1635,7 @@ export class CodeApplication extends Disposable {
 		mainProcessElectronServer.registerChannel(VOLT_GIT_CHANNEL_NAME, voltGitChannel);
 		const voltPullRequestChannel = ProxyChannel.fromService(accessor.get(IVoltPullRequestService), disposables);
 		mainProcessElectronServer.registerChannel(VOLT_PULL_REQUEST_CHANNEL_NAME, voltPullRequestChannel);
+		mainProcessElectronServer.registerChannel(VOLT_TICKET_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltTicketService), disposables));
 
 		// Volt code index (instant grep) and the language server budget
 		mainProcessElectronServer.registerChannel(VOLT_CODE_INDEX_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltCodeIndexService), disposables));

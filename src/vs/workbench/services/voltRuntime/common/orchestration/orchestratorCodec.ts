@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { isLiveTaskState, ITaskContract } from './agentTasks.js';
-import { IOrchConflict, IOrchEventEnvelope, IOrchLimitPark, IOrchModelChoice, IOrchMove, IOrchMoveResult, IOrchQueueItem, IOrchRescue, IOrchSpend, IOrchState, IOrchTask, IOrchTaskUsage, IOrchThread, IOrchTurn, IOrchVerification, ORCHESTRATOR_STATE_VERSION } from './orchestrator.js';
+import { IOrchBudgetAsk, IOrchConflict, IOrchEventEnvelope, IOrchLimitPark, IOrchModelChoice, IOrchMove, IOrchMoveResult, IOrchQueueItem, IOrchRescue, IOrchSpend, IOrchState, IOrchTask, IOrchTaskUsage, IOrchThread, IOrchTurn, IOrchVerification, ORCHESTRATOR_STATE_VERSION } from './orchestrator.js';
 
 /**
  * Orchestration is persisted per root chat: the chat, its subagents' chats and their tasks in one
@@ -375,7 +375,18 @@ function parseSpend(value: unknown): IOrchSpend | undefined {
 		tokens: spend.tokens as number,
 		since: spend.since as number,
 		...(capped && num(capped.at) !== undefined && typeof capped.reason === 'string' ? { capped: { at: capped.at as number, reason: capped.reason } } : {}),
+		...(num(spend.allowedUsd) !== undefined ? { allowedUsd: spend.allowedUsd as number } : {}),
+		...(num(spend.allowedTokens) !== undefined ? { allowedTokens: spend.allowedTokens as number } : {}),
+		...optional('ask', parseBudgetAsk(spend.ask)),
 	};
+}
+
+function parseBudgetAsk(value: unknown): IOrchBudgetAsk | undefined {
+	const ask = value as Record<string, unknown> | undefined;
+	if (!ask || num(ask.at) === undefined || typeof ask.reason !== 'string') {
+		return undefined;
+	}
+	return { at: ask.at as number, reason: ask.reason, ...(num(ask.dismissedAt) !== undefined ? { dismissedAt: ask.dismissedAt as number } : {}) };
 }
 
 function parseUsage(value: unknown): IOrchTaskUsage | undefined {
@@ -471,6 +482,8 @@ function parseTask(value: unknown): IOrchTask | undefined {
 		...(Array.isArray(task.after) && task.after.length ? { after: task.after.filter((id): id is string => typeof id === 'string') } : {}),
 		...optional('usage', parseUsage(task.usage)),
 		...(num(task.budgetUsd) !== undefined ? { budgetUsd: task.budgetUsd as number } : {}),
+		...(num(task.budgetStepUsd) !== undefined ? { budgetStepUsd: task.budgetStepUsd as number } : {}),
+		...optional('budgetAsk', parseBudgetAsk(task.budgetAsk)),
 		...optional('fallbacks', parseModelChoices(task.fallbacks)),
 		...(Array.isArray(task.failedOn) && task.failedOn.length ? { failedOn: task.failedOn.filter((label): label is string => typeof label === 'string') } : {}),
 		...(Array.isArray(task.blind) && task.blind.length ? { blind: task.blind.filter((id): id is string => typeof id === 'string') } : {}),

@@ -48,7 +48,7 @@ import { Extensions as ConfigurationExtensions, IConfigurationRegistry } from '.
 import { AgentPullRequestsViewPane } from './agentPullRequestsViewPane.js';
 import './agentPrLinks.js';
 import '../../common/agentGitSettings.js';
-import { AGENT_PULL_REQUESTS_CONTAINER_ID, AGENT_PULL_REQUESTS_VIEW_ID, setPullRequestsViewSession } from './agentPullRequestsViewState.js';
+import { AGENT_PULL_REQUESTS_CONTAINER_ID, AGENT_PULL_REQUESTS_VIEW_ID, setPullRequestsPageFolder, setPullRequestsViewSession } from './agentPullRequestsViewState.js';
 import { composeInChat, openPullRequest, visibleChatSession } from './agentPullRequestUi.js';
 import { IModelService } from '../../../../../editor/common/services/model.js';
 import { IClipboardService } from '../../../../../platform/clipboard/common/clipboardService.js';
@@ -275,13 +275,27 @@ registerAction2(class extends Action2 {
 	constructor() {
 		super({ id: OPEN_PULL_REQUESTS_PAGE_COMMAND_ID, visibility: 'public', title: localize2('voltPr.openPage', "Show Pull Requests Dashboard"), category: localize2('volt', "Volt"), f1: true, icon: Codicon.gitPullRequest });
 	}
-	/** A page in the main panel, like Usage; opened from a chat it shows that chat's repository. */
-	override async run(accessor: ServicesAccessor, sessionId?: unknown): Promise<void> {
+	/**
+	 * A page in the main panel, like Usage; opened from a chat it shows that chat's repository.
+	 * `{ folder }` (the agent sidebar's project list) shows that project's.
+	 */
+	override async run(accessor: ServicesAccessor, arg?: unknown): Promise<void> {
 		const editorService = accessor.get(IEditorService);
 		const pullRequests = accessor.get(IAgentPullRequestService);
-		const chat = typeof sessionId === 'string' && sessionId ? sessionId : visibleChatSession(accessor);
 		const existing = editorService.editors.find((editor): editor is AgentPullRequestsPageInput => editor instanceof AgentPullRequestsPageInput);
 		const input = existing ?? accessor.get(IInstantiationService).createInstance(AgentPullRequestsPageInput);
+		const folder = arg && typeof arg === 'object' && typeof (arg as { folder?: unknown }).folder === 'string' ? (arg as { folder: string }).folder : undefined;
+		if (folder) {
+			input.sessionId = undefined;
+			input.folder = folder;
+			// The page on screen follows the pick (agentPullRequestsPage.ts).
+			setPullRequestsPageFolder(folder);
+			if (!existing || editorService.activeEditor !== existing) {
+				await editorService.openEditor(input, { pinned: true });
+			}
+			return;
+		}
+		const chat = typeof arg === 'string' && arg ? arg : visibleChatSession(accessor);
 		if (chat && pullRequests.folderFor(chat)) {
 			input.sessionId = chat;
 			input.folder = undefined;

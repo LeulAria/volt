@@ -702,7 +702,8 @@
 
 .volt-ares-overview-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+	/* Never fewer than two columns: a card shrinks to half the width before the grid drops to one. */
+	grid-template-columns: repeat(auto-fill, minmax(min(240px, calc(50% - 6px)), 1fr));
 	gap: 12px;
 	margin-top: 22px;
 }
@@ -1035,8 +1036,10 @@
 		flex: 0 1 auto;
 	}
 
+	/* Narrow: two columns of cards rather than one long stack. */
 	.volt-ares-overview-grid {
-		grid-template-columns: 1fr;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 10px;
 	}
 
 	/* A wrapped control sits under its copy, from the same left edge. */

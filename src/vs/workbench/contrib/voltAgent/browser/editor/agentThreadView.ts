@@ -5,6 +5,7 @@
 
 import { $, addDisposableListener, append, getWindow, isHTMLElement, runAtThisOrScheduleAtNextAnimationFrame } from '../../../../../base/browser/dom.js';
 import { DomScrollableElement } from '../../../../../base/browser/ui/scrollbar/scrollableElement.js';
+import { Emitter } from '../../../../../base/common/event.js';
 import { Disposable, IDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { ScrollbarVisibility } from '../../../../../base/common/scrollable.js';
 
@@ -58,6 +59,16 @@ export class AgentThreadView extends Disposable {
 	readonly element: HTMLElement;
 	readonly inner: HTMLElement;
 	readonly scroll: DomScrollableElement;
+	/**
+	 * The shown chat's exchanges. Each chat has its own: a chat the pane left stays in the scroller,
+	 * hidden (`.parked`: `content-visibility: hidden`, inert), so showing it again keeps its layout
+	 * instead of laying a re-inserted tree out from scratch (measured 3-200x cheaper, see
+	 * docs/reports/2026-12-20-performance). Everything that reads the transcript reads this, never
+	 * {@link inner}, so a parked chat is never seen by another chat's queries.
+	 */
+	private _content: HTMLElement;
+	private readonly _onDidChangeContent = this._register(new Emitter<HTMLElement>());
+	readonly onDidChangeContent = this._onDidChangeContent.event;
 
 	private homeParent: HTMLElement | undefined;
 	private homeBefore: Node | null = null;
@@ -74,6 +85,7 @@ export class AgentThreadView extends Disposable {
 		super();
 		this.element = $('.volt-agent-thread');
 		this.inner = $('.volt-agent-thread-inner');
+		this._content = append(this.inner, $('.volt-agent-thread-chat'));
 		this.scroll = this._register(new DomScrollableElement(this.inner, {
 			className: 'volt-agent-thread-scroll',
 			vertical: ScrollbarVisibility.Auto,
@@ -107,6 +119,48 @@ export class AgentThreadView extends Disposable {
 		this._register(addDisposableListener(this.inner, 'scroll', () => this.scheduleNativeScrollCheck()));
 		this._register(toDisposable(() => this.nativeScrollFrame?.dispose()));
 		this._register(this.autoScrollSelection());
+	}
+
+	get content(): HTMLElement {
+		return this._content;
+	}
+
+	/** Hides the shown chat's exchanges where they are and starts an empty transcript; returns the parked one. */
+	parkContent(): HTMLElement {
+		const parked = this._content;
+		// The pinned card's marks belong to the pass that set them: cleared here, set again by the pass after it shows.
+		if (this.stuckExchange) {
+			this.unpin(this.stuckExchange);
+		}
+		for (const reply of this.underStuck) {
+			clearUnderStuck(reply);
+		}
+		parked.classList.add('parked');
+		parked.inert = true;
+		parked.setAttribute('aria-hidden', 'true');
+		this._content = append(this.inner, $('.volt-agent-thread-chat'));
+		this.stuckExchange = undefined;
+		this.underStuck.clear();
+		this._onDidChangeContent.fire(this._content);
+		return parked;
+	}
+
+	/** Shows a parked transcript again in place of the (empty) current one. */
+	unparkContent(parked: HTMLElement): void {
+		if (parked === this._content || parked.parentElement !== this.inner) {
+			return;
+		}
+		const empty = this._content;
+		parked.classList.remove('parked');
+		parked.inert = false;
+		parked.removeAttribute('aria-hidden');
+		// Left where it is: moving it (even to the front) would drop the layout its parking kept. Parked siblings
+		// take no room and the gap is the transcript's own, so its place among them changes nothing on screen.
+		// Empty after a park; else the last chat's nodes the pane did not park (its listeners went with the adopt).
+		empty.remove();
+		this._content = parked;
+		this._onDidChangeContent.fire(parked);
+		this.scheduleSyncStuckTurns();
 	}
 
 	private nativeScrollFrame: IDisposable | undefined;
@@ -337,7 +391,7 @@ export class AgentThreadView extends Disposable {
 		}
 		// The space under the last exchange (`.volt-agent-thread-inner::after`) is empty: while that is all the
 		// bottom fade covers, the fade changes no pixel and its mask only costs the GPU a surface of its own.
-		const last = this.inner.lastElementChild;
+		const last = this._content.lastElementChild;
 		let contentBottom = last ? last.getBoundingClientRect().bottom : viewportTop;
 		// The mask also covers what else the scroller holds: the side toolbar, and the card its rows open over the
 		// transcript when the chat has no room for its column (a child of the toolbar, outside its box). As a column
@@ -417,7 +471,7 @@ export class AgentThreadView extends Disposable {
 
 	/** The exchange under the viewport's top edge (the first whose bottom is below it), by binary search. */
 	private exchangeAt(viewportTop: number): HTMLElement | undefined {
-		const children = this.inner.children;
+		const children = this._content.children;
 		let low = 0;
 		let high = children.length - 1;
 		let found: HTMLElement | undefined;

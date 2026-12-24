@@ -105,11 +105,9 @@ suite('Harness model catalogs', () => {
 		assert.strictEqual(models[1].contextLabel, '200k');
 		assert.ok(models[0].optionDescriptors?.some(option => option.id === MODEL_OPTION_FAST));
 		assert.ok(!models[1].optionDescriptors?.length);
-		assert.deepStrictEqual(
-			models[0].optionDescriptors?.find(option => option.id === MODEL_OPTION_CONTEXT)?.options?.map(choice => choice.label),
-			['200K', '1M'],
-		);
-		assert.strictEqual(models[0].optionDescriptors?.find(option => option.id === MODEL_OPTION_CONTEXT)?.options?.find(choice => choice.isDefault)?.value, '200k');
+		// Claude Code runs the model at its one published cap: no "200K" choice the model never had.
+		assert.ok(!models[0].optionDescriptors?.some(option => option.id === MODEL_OPTION_CONTEXT));
+		assert.strictEqual(models[0].capabilities.contextWindow, 1_000_000);
 		assert.strictEqual(models[0].optionDescriptors?.find(option => option.id === MODEL_OPTION_REASONING)?.options?.find(choice => choice.value === 'xhigh')?.label, 'Extra High');
 	});
 
@@ -142,10 +140,10 @@ suite('Harness model catalogs', () => {
 		assert.strictEqual(thinking?.type, 'boolean');
 		assert.strictEqual(thinking?.label, 'Thinking');
 		assert.strictEqual(thinking?.defaultValue, true);
-		assert.deepStrictEqual(modelEditSections(models[0].optionDescriptors).map(section => section.id), ['options', 'context', 'effort']);
+		assert.deepStrictEqual(modelEditSections(models[0].optionDescriptors).map(section => section.id), ['options', 'effort']);
 	});
 
-	test('claude effort-only models still expose the 1M window as a context choice', () => {
+	test('claude effort-only models show effort only (the 1M cap is the window, not a choice)', () => {
 		const models = parseClaudeCatalog({
 			surfaces: {
 				cc: {
@@ -170,7 +168,7 @@ suite('Harness model catalogs', () => {
 			},
 		});
 		assert.ok(!models[0].optionDescriptors?.some(option => option.id === MODEL_OPTION_THINKING));
-		assert.deepStrictEqual(modelEditSections(models[0].optionDescriptors).map(section => section.id), ['context', 'effort']);
+		assert.deepStrictEqual(modelEditSections(models[0].optionDescriptors).map(section => section.id), ['effort']);
 		assert.deepStrictEqual(
 			models[0].optionDescriptors?.find(option => option.id === MODEL_OPTION_REASONING)?.options?.map(choice => choice.label),
 			['Low', 'Medium', 'High', 'Extra High', 'Max'],
@@ -199,8 +197,8 @@ suite('Harness model catalogs', () => {
 			},
 		});
 		assert.deepStrictEqual(models.map(model => model.id), ['claude-sonnet-5']);
-		assert.deepStrictEqual(models[0].optionDescriptors?.map(option => option.id), [MODEL_OPTION_THINKING, MODEL_OPTION_CONTEXT, MODEL_OPTION_REASONING, MODEL_OPTION_FAST]);
-		assert.deepStrictEqual(modelEditSections(models[0].optionDescriptors).map(section => section.id), ['options', 'context', 'effort']);
+		assert.deepStrictEqual(models[0].optionDescriptors?.map(option => option.id), [MODEL_OPTION_THINKING, MODEL_OPTION_REASONING, MODEL_OPTION_FAST]);
+		assert.deepStrictEqual(modelEditSections(models[0].optionDescriptors).map(section => section.id), ['options', 'effort']);
 	});
 
 	test('opencode lines become rows and banners are ignored', () => {

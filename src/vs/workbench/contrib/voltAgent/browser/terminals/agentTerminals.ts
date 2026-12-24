@@ -351,11 +351,12 @@ export class AgentTerminalsService extends Disposable implements IAgentTerminals
 	reveal(id: string, preserveFocus = true): void {
 		const terminal = this.core.managed(id);
 		const info = this.core.get(id);
-		if (terminal?.task && info?.outputFile) {
-			// A CLI agent's background command shows in the Terminals tab too, as a terminal that follows its output.
+		if (terminal?.task && info) {
+			// A CLI agent's background command shows in the Terminals tab too, as a terminal that follows its output
+			// (its output file, or what Volt kept of its output when the agent named none).
 			let instance = this.instanceOf(id);
 			if (!instance) {
-				instance = createAgentTaskTerminal({ ...info, outputFile: info.outputFile }, () => this.core.get(id), this.instanceService, this.terminalEditorService, this.fileService);
+				instance = createAgentTaskTerminal(info, () => this.core.get(id), this.instanceService, this.terminalEditorService, this.fileService, offset => this.output(id, offset));
 				this.instances.set(id, instance);
 			}
 			this._onDidRequestReveal.fire({ chatId: terminal.chatId, instance, preserveFocus });

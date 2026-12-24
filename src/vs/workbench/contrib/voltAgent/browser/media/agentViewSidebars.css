@@ -1028,3 +1028,8 @@
 .volt-agent-quick-open-actions.expanded .volt-agent-dock-heading {
 	padding-right: 12px;
 }
+
+/* A rail button for what the chat does not have (the Ticket button without a ticket) is not drawn. */
+.volt-agent-rail-btn.hidden {
+	display: none !important;
+}

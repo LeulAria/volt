@@ -8,7 +8,7 @@ import { Emitter, Event } from '../../../../base/common/event.js';
 import { Disposable, IDisposable } from '../../../../base/common/lifecycle.js';
 import { generateUuid } from '../../../../base/common/uuid.js';
 import { ILogService } from '../../../../platform/log/common/log.js';
-import { ILocalVoice, IVoltLocalVoiceService, LOCAL_VOICE_MODELS, pickLocalVoice, readyLocalVoiceModels } from '../../../../platform/voltLocalVoice/common/voltLocalVoice.js';
+import { ILocalVoice, IVoltLocalVoiceService, LOCAL_VOICE_MODELS, pickLocalVoice, readyLocalVoiceModels, speechSamples } from '../../../../platform/voltLocalVoice/common/voltLocalVoice.js';
 import { SpeechTurnDetector } from '../../../../platform/voltSpeech/common/speechTurnDetector.js';
 import { IVoltSpeechService, pcm16Bytes, rmsLevel, VOLT_SPEECH_SAMPLE_RATE } from '../../../../platform/voltSpeech/common/voltSpeech.js';
 import { localSpeechPieces, speakableMarkdown, splitSpeech } from '../../voltAgent/common/agentReadAloud.js';
@@ -40,7 +40,6 @@ export interface ILocalVoiceLineOptions {
 /** 128 ms blocks at 16 kHz. */
 const MIC_BLOCK = 2048;
 const MIC_BLOCK_MS = MIC_BLOCK / VOLT_SPEECH_SAMPLE_RATE * 1000;
-const SPEECH_GAP = 0.12;
 /** The engine is asked to stay this long, this often, while the call is up: an answer after minutes of work still starts at once. */
 const ENGINE_HOLD_MS = 120_000;
 const ENGINE_HOLD_EVERY_MS = 60_000;
@@ -181,7 +180,7 @@ export class LocalVoiceClient extends Disposable implements IVoiceLine {
 			if (stockLines) {
 				for (const line of STOCK_LINES) {
 					for (const piece of localSpeechPieces(speakableMarkdown(line), voice.model === 'supertonic')) {
-						await this.localVoices.synthesize({ text: piece, voice: voice.ref, speed: this.speed });
+						await this.localVoices.synthesize({ text: piece.text, voice: voice.ref, speed: this.speed });
 					}
 				}
 			}
@@ -519,12 +518,13 @@ export class LocalVoiceClient extends Disposable implements IVoiceLine {
 				}
 			}
 		};
+		let spokenUntil = 0;
 		let playedUntil = 0;
 		let heard = false;
-		for (const chunk of localSpeechPieces(text, voice.model === 'supertonic')) {
-			let bytes: Uint8Array;
+		for (const piece of localSpeechPieces(text, voice.model === 'supertonic')) {
+			let samples: Float32Array<ArrayBuffer>;
 			try {
-				bytes = (await this.localVoices.synthesize({ text: chunk, voice: voice.ref, speed: this.speed })).buffer;
+				samples = speechSamples(await this.localVoices.synthesize({ text: piece.text, voice: voice.ref, speed: this.speed }));
 			} catch (err) {
 				this.logService.warn('[volt voice] the downloaded voice failed', err);
 				if (!heard) {
@@ -535,8 +535,6 @@ export class LocalVoiceClient extends Disposable implements IVoiceLine {
 			if (cancelled) {
 				return true;
 			}
-			const samples = new Float32Array(bytes.byteLength >> 2);
-			new Uint8Array(samples.buffer).set(bytes.subarray(0, samples.byteLength));
 			if (!samples.length) {
 				continue;
 			}
@@ -555,11 +553,12 @@ export class LocalVoiceClient extends Disposable implements IVoiceLine {
 			const at = Math.max(output.currentTime + 0.03, playedUntil);
 			source.start(at);
 			sources.push(source);
-			playedUntil = at + buffer.duration + SPEECH_GAP;
+			spokenUntil = at + buffer.duration;
+			playedUntil = spokenUntil + piece.pause;
 			heard = true;
 		}
 		// Until the last piece has played.
-		const left = Math.max(0, playedUntil - SPEECH_GAP - output.currentTime);
+		const left = Math.max(0, spokenUntil - output.currentTime);
 		await new Promise<void>(resolve => {
 			const timer = this.targetWindow.setTimeout(resolve, left * 1000 + 60);
 			const cancel = saying.cancel;
