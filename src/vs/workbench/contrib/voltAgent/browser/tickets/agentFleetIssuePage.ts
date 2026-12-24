@@ -13,7 +13,7 @@ import { Disposable, DisposableStore, MutableDisposable } from '../../../../../b
 import { isMacintosh } from '../../../../../base/common/platform.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { URI } from '../../../../../base/common/uri.js';
-import { MarkdownRenderer } from '../../../../../editor/browser/widget/markdownRenderer/browser/markdownRenderer.js';
+import { MarkdownRenderer } from '../blocks/voltMarkdownRenderer.js';
 import { ILanguageService } from '../../../../../editor/common/languages/language.js';
 import { localize } from '../../../../../nls.js';
 import { IClipboardService } from '../../../../../platform/clipboard/common/clipboardService.js';

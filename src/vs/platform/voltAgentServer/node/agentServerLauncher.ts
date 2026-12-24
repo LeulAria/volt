@@ -17,6 +17,8 @@ import { installLaunchdJob, restartLaunchdJob, uninstallLaunchdJob } from './lau
 import { nodeHelperHeapFlags } from '../../../base/node/voltNodeHelperHeap.js';
 
 const START_TIMEOUT_MS = 30_000;
+/** A Bun server listens in well under a second; one that has not after this falls back to Node. */
+const BUN_START_TIMEOUT_MS = 10_000;
 const START_POLL_MS = 20;
 const STOP_TIMEOUT_MS = 5_000;
 /** How long a server that is alive but does not answer gets before it counts as stuck. */
@@ -52,6 +54,34 @@ export function agentServerProgram(electronPath: string, entry: string, userData
 	return program;
 }
 
+/** The Bun AOT build of the server (build/volt/bun/buildAgentServer.mjs), next to its JS entry in `out/`. */
+export const BUN_AGENT_SERVER_NAME = process.platform === 'win32' ? 'volt-agent-server.exe' : 'volt-agent-server';
+
+/**
+ * Whether to run the Bun executable: `VOLT_AGENT_SERVER_RUNTIME=bun|node` decides; otherwise a
+ * packaged build uses it when it ships one. A build from sources needs `bun`: its server restarts on
+ * changed `out/` files (restartWhenStale), which a compiled executable would not pick up.
+ */
+export function wantsBunAgentServer(hasExecutable: boolean, env: NodeJS.ProcessEnv = process.env): boolean {
+	const forced = env['VOLT_AGENT_SERVER_RUNTIME'];
+	if (forced === 'bun' || forced === 'node') {
+		return forced === 'bun' && hasExecutable;
+	}
+	return hasExecutable && !env['VSCODE_DEV'];
+}
+
+/**
+ * The Bun executable's command line. It needs none of the Node flags: Bun has no SIGUSR1 inspector,
+ * collects its heap with `Bun.gc` (see ServerMemoryReducer), and JavaScriptCore sizes its own heap.
+ */
+export function bunAgentServerProgram(executable: string, userDataDir: string, network: boolean): string[] {
+	const program = [executable, '--user-data-dir', userDataDir];
+	if (network) {
+		program.push('--host', '0.0.0.0');
+	}
+	return program;
+}
+
 export interface IAgentServerLauncherOptions {
 	readonly userDataDir: string;
 	/** The Volt build the server code is loaded from (holds `out/volt-agent-server-main.js`). */
@@ -76,6 +106,8 @@ export class AgentServerLauncher {
 
 	readonly paths: IAgentServerPaths;
 	private starting: Promise<IVoltAgentServerEndpoint> | undefined;
+	/** The Bun executable did not come up once: this app runs the Node server from then on. */
+	private bunFailed = false;
 
 	constructor(private readonly options: IAgentServerLauncherOptions) {
 		this.paths = agentServerPaths(options.userDataDir);
@@ -111,12 +143,12 @@ export class AgentServerLauncher {
 		}
 		const before = running?.pid;
 		await this.start();
-		return this.endpoint(await this.waitForStart(before));
+		return this.endpoint(await this.waitForStartOrNode(before));
 	}
 
 	async restart(): Promise<IVoltAgentServerEndpoint> {
 		const before = (await readAgentServerRuntime(this.paths))?.pid;
-		if (this.useLaunchd()) {
+		if (this.useLaunchd() && !await this.bunExecutable()) {
 			await restartLaunchdJob(this.paths.label).catch(() => this.start());
 		} else {
 			if (before) {
@@ -124,7 +156,40 @@ export class AgentServerLauncher {
 			}
 			await this.start();
 		}
-		return this.endpoint(await this.waitForStart(before));
+		return this.endpoint(await this.waitForStartOrNode(before));
+	}
+
+	/** The Bun executable, when this start should use it. */
+	private async bunExecutable(): Promise<string | undefined> {
+		if (this.bunFailed) {
+			return undefined;
+		}
+		const executable = join(this.appRoot, 'out', BUN_AGENT_SERVER_NAME);
+		const exists = await fs.access(executable).then(() => true, () => false);
+		return wantsBunAgentServer(exists) ? executable : undefined;
+	}
+
+	/**
+	 * {@link waitForStart}, and when a Bun server does not come up, the Node server instead: the
+	 * Bun build is a faster, smaller copy of the same code, never the only way to get chats.
+	 */
+	private async waitForStartOrNode(previousPid: number | undefined): Promise<IAgentServerRuntimeInfo> {
+		const bun = !!await this.bunExecutable();
+		try {
+			return await this.waitForStart(previousPid, bun ? BUN_START_TIMEOUT_MS : START_TIMEOUT_MS);
+		} catch (err) {
+			if (!bun) {
+				throw err;
+			}
+			this.options.log(`[volt agent server] the Bun server did not start; starting the Node server (see ${this.paths.logFile})`);
+			this.bunFailed = true;
+			const stuck = await readAgentServerRuntime(this.paths);
+			if (stuck && stuck.pid !== previousPid) {
+				await this.stopProcess(stuck.pid);
+			}
+			await this.start();
+			return this.waitForStart(previousPid);
+		}
 	}
 
 	/** Asks a server to stop (it flushes its history first), then makes sure it is gone. */
@@ -186,9 +251,17 @@ export class AgentServerLauncher {
 	}
 
 	private async start(): Promise<void> {
-		const program = agentServerProgram(this.options.electronPath, this.entry, this.paths.userDataDir, await this.networkAccess());
+		const network = await this.networkAccess();
+		const bun = await this.bunExecutable();
+		const program = bun ? bunAgentServerProgram(bun, this.paths.userDataDir, network) : agentServerProgram(this.options.electronPath, this.entry, this.paths.userDataDir, network);
 		// The compile cache halves a warm start (the server strips it from what it runs, see agentServerMain).
-		const env: Record<string, string> = { ELECTRON_RUN_AS_NODE: '1', HOME: process.env.HOME ?? '', NODE_COMPILE_CACHE: this.paths.compileCacheDir };
+		const env: Record<string, string> = bun
+			// The Bun server forks its helpers on this Electron as Node and reads `out/` (see volt-agent-server-main).
+			? { HOME: process.env.HOME ?? '', VOLT_NODE_RUNTIME: this.options.electronPath, VOLT_AGENT_SERVER_OUT: join(this.appRoot, 'out') }
+			: { ELECTRON_RUN_AS_NODE: '1', HOME: process.env.HOME ?? '', NODE_COMPILE_CACHE: this.paths.compileCacheDir };
+		if (bun) {
+			this.options.log(`[volt agent server] running the Bun build ${bun}`);
+		}
 		if (process.env['VSCODE_DEV']) {
 			env['VSCODE_DEV'] = '1';
 			env['NODE_ENV'] = 'development';
@@ -200,9 +273,17 @@ export class AgentServerLauncher {
 			env['VOLT_AGENT_SERVER_LOG'] = process.env['VOLT_AGENT_SERVER_LOG'];
 		}
 		if (this.useLaunchd()) {
-			this.options.log(`[volt agent server] starting ${this.paths.label} with launchd`);
-			await installLaunchdJob({ label: this.paths.label, program, env, workingDirectory: this.appRoot, logFile: this.paths.logFile });
-			return;
+			if (!bun) {
+				this.options.log(`[volt agent server] starting ${this.paths.label} with launchd`);
+				await installLaunchdJob({ label: this.paths.label, program, env, workingDirectory: this.appRoot, logFile: this.paths.logFile });
+				return;
+			}
+			// macOS privacy control (TCC) answers for a launchd job's program: the Bun executable is not
+			// Volt.app, has no Desktop/Documents access, and nothing can ask the user for it, so every
+			// read of a project there by the server or its helpers would hang. Started by the app, the
+			// server is Volt's, like a build from a protected folder (below). An older job of the Node
+			// server goes first, or launchd would bring that one back next to this one.
+			await uninstallLaunchdJob(this.paths.label).catch(() => undefined);
 		}
 		// Its own process group: quitting the app that started it does not stop it.
 		this.options.log(`[volt agent server] starting ${this.paths.label} as a detached process`);
@@ -293,8 +374,8 @@ export class AgentServerLauncher {
 		});
 	}
 
-	private async waitForStart(previousPid: number | undefined): Promise<IAgentServerRuntimeInfo> {
-		const deadline = Date.now() + START_TIMEOUT_MS;
+	private async waitForStart(previousPid: number | undefined, timeoutMs = START_TIMEOUT_MS): Promise<IAgentServerRuntimeInfo> {
+		const deadline = Date.now() + timeoutMs;
 		while (Date.now() < deadline) {
 			const info = await this.healthy();
 			if (info && info.pid !== previousPid && info.appRoot === this.appRoot && (info.commit ?? undefined) === (this.options.commit ?? undefined)) {

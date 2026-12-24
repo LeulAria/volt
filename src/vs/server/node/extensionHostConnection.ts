@@ -14,6 +14,7 @@ import { IProcessEnvironment, isWindows } from '../../base/common/platform.js';
 import { isInspectorFusedOff } from '../../base/common/product.js';
 import product from '../../platform/product/common/product.js';
 import { removeDangerousEnvVariables } from '../../base/common/processes.js';
+import { withNodeRuntimeEnv } from '../../base/node/voltBunRuntime.js';
 import { createRandomIPCHandle, NodeSocket, WebSocketNodeSocket } from '../../base/parts/ipc/node/ipc.net.js';
 import { IConfigurationService } from '../../platform/configuration/common/configuration.js';
 import { ILogService } from '../../platform/log/common/log.js';
@@ -378,7 +379,7 @@ export class ExtensionHostConnection extends Disposable {
 			}
 
 			const opts = {
-				env,
+				env: withNodeRuntimeEnv(env),
 				execArgv,
 				silent: true
 			};

@@ -2567,6 +2567,17 @@
             "markdownDeprecationMessage": "%configuration.tsserver.maxTsServerMemory.unifiedDeprecationMessage%",
             "scope": "window"
           },
+          "js/ts.tsserver.idleTimeout": {
+            "type": "number",
+            "default": 15,
+            "minimum": 0,
+            "markdownDescription": "%configuration.tsserver.idleTimeout%",
+            "scope": "window",
+            "keywords": [
+              "TypeScript",
+              "memory"
+            ]
+          },
           "js/ts.tsserver.heapSnapshot": {
             "type": "number",
             "default": 0,

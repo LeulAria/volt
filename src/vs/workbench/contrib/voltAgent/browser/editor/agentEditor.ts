@@ -401,7 +401,7 @@ const USER_EDIT_MAX_HEIGHT = 220;
 const MAX_STASHED_THREADS = 16;
 /** Elements all parked threads may hold together; the least recently shown go first past it. */
 const STASHED_ELEMENTS_BUDGET = 150_000;
-/** A thread parked this long is let go at the next switch: a chat left that long redraws when it comes back. */
+/** A thread parked this long is let go: a chat left that long redraws when it comes back. */
 const STASHED_THREAD_MAX_AGE_MS = 15 * 60_000;
 
 /** Resolves after the next frame is painted: the next animation frame, then a task after it. */
@@ -908,6 +908,15 @@ function formatWorkedDuration(ms: number): string {
 		: localize('voltAgent.workedMinutes', "Worked for {0}m", minutes);
 }
 
+/** One user prompt's line-clamp measurement, split so a frame can batch the reads of many prompts. */
+interface IPromptClampSync {
+	/** Takes the clamp off so the whole text can be measured. */
+	unclamp(): void;
+	measure(): void;
+	/** Puts the clamp back and applies what was measured. */
+	apply(): void;
+}
+
 export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQueueHost {
 
 	static readonly ID = AgentEditorInput.EditorID;
@@ -1168,6 +1177,10 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	));
 	/** The pane width at the last layout; a prompt's clamp is measured once per width. */
 	private layoutWidth = 0;
+	/** Prompts whose line clamp is measured in the next frame, all together. */
+	private pendingPromptClamps = new Set<IPromptClampSync>();
+	private promptClampFrameQueued = false;
+	private readonly promptClampFrame = this._register(new MutableDisposable());
 	private readonly promptClamps = new WeakMap<IAgentUserMessage, { readonly width: number; readonly text: string; readonly multiline: boolean; readonly clamped: boolean }>();
 	/** A sent prompt's text element and its chips, for copying the prompt with its chips. */
 	private readonly userMessageTexts = new WeakMap<HTMLElement, IAgentUserMessage>();
@@ -1224,6 +1237,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	private readonly shownWatch = this._register(new MutableDisposable());
 	/** Least recently shown first. */
 	private readonly stashedThreads = new Map<string, IStashedThread>();
+	private readonly stashExpiry = this._register(new MutableDisposable());
 	private renderingTail = false;
 	/** The settled exchange being drawn: its listeners live in their own store (in `settledListeners`) so it can be redrawn alone. */
 	private exchangeListeners: DisposableStore | undefined;
@@ -4635,6 +4649,27 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			parked -= stashed.elements;
 			this.dropStashedThread(sessionId);
 		}
+		this.scheduleStashExpiry();
+	}
+
+	/** Lets parked threads go once they are old, also when no further switch comes: a window left on one chat keeps no others drawn. */
+	private scheduleStashExpiry(): void {
+		// Least recently shown first, so the first one is the next to expire.
+		const oldest = this.stashedThreads.values().next().value;
+		if (!oldest) {
+			this.stashExpiry.clear();
+			return;
+		}
+		this.stashExpiry.value = disposableTimeout(() => {
+			const now = Date.now();
+			for (const [sessionId, stashed] of this.stashedThreads) {
+				if (now - stashed.parkedAt < STASHED_THREAD_MAX_AGE_MS) {
+					break;
+				}
+				this.dropStashedThread(sessionId);
+			}
+			this.scheduleStashExpiry();
+		}, Math.max(0, oldest.parkedAt + STASHED_THREAD_MAX_AGE_MS - Date.now()));
 	}
 
 	/** Puts a parked thread back into `threadInner`. Undefined when there is none, or it no longer matches the chat. */
@@ -4767,36 +4802,50 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			// Only while part of the prompt is hidden; a prompt shown whole has nothing more to show.
 			setAgentTooltip(bubble, clamped ? localize('voltAgent.showFullPrompt', "Show full prompt") : undefined);
 		};
-		const syncUserPromptClamp = () => {
-			if (message.promptExpanded) {
-				if (text.scrollHeight > 28) {
-					bubble.classList.add('multiline');
+		// In three steps, each run for every prompt of the thread before the next one starts (see
+		// queuePromptClamp): unclamp, measure, apply.
+		let wasClamped = false;
+		let height = 0;
+		let connected = false;
+		const syncUserPromptClamp: IPromptClampSync = {
+			unclamp: () => {
+				if (!message.promptExpanded) {
+					// Measured unclamped: the line clamp would hide the lines being counted.
+					wasClamped = bubble.classList.contains('clamped');
+					bubble.classList.remove('clamped');
 				}
-				bubble.classList.remove('clamped');
-				bubble.classList.add('prompt-expanded');
-				setAgentTooltip(bubble, undefined);
-				return;
-			}
-			// Measured unclamped: the line clamp would hide the lines being counted.
-			const wasClamped = bubble.classList.contains('clamped');
-			bubble.classList.remove('clamped');
-			const height = text.scrollHeight;
-			bubble.classList.toggle('clamped', wasClamped);
-			if (!height || !text.isConnected) {
-				// Not laid out (a hidden pane, a panel still opening): keep the guess from the text and
-				// measure on the next draw instead of caching "fits" and showing a long brief whole.
-				return;
-			}
-			const measured = { width: this.layoutWidth, text: message.text, multiline: height > 28, clamped: height > 22 * 2 + 1 };
-			this.promptClamps.set(message, measured);
-			applyClamp(measured.multiline, measured.clamped);
+			},
+			measure: () => {
+				height = text.scrollHeight;
+				connected = text.isConnected;
+			},
+			apply: () => {
+				if (message.promptExpanded) {
+					if (height > 28) {
+						bubble.classList.add('multiline');
+					}
+					bubble.classList.remove('clamped');
+					bubble.classList.add('prompt-expanded');
+					setAgentTooltip(bubble, undefined);
+					return;
+				}
+				bubble.classList.toggle('clamped', wasClamped);
+				if (!height || !connected) {
+					// Not laid out (a hidden pane, a panel still opening): keep the guess from the text and
+					// measure on the next draw instead of caching "fits" and showing a long brief whole.
+					return;
+				}
+				const measured = { width: this.layoutWidth, text: message.text, multiline: height > 28, clamped: height > 22 * 2 + 1 };
+				this.promptClamps.set(message, measured);
+				applyClamp(measured.multiline, measured.clamped);
+			},
 		};
 		// The live exchange redraws the prompt many times a second; measure it once per width.
 		const known = this.promptClamps.get(message);
 		if (!message.promptExpanded && known && known.width === this.layoutWidth && known.text === message.text) {
 			applyClamp(known.multiline, known.clamped);
 		} else {
-			this.threadListeners.add(scheduleAtNextAnimationFrame(getWindow(text), syncUserPromptClamp));
+			this.queuePromptClamp(getWindow(text), syncUserPromptClamp);
 		}
 		if (message.chips?.length) {
 			const chipRow = append(main, $('.volt-agent-chips'));
@@ -6466,6 +6515,37 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			duration.textContent = text;
 		}
 		line.querySelector('.volt-agent-token-chip')?.remove();
+	}
+
+	/**
+	 * Measures a drawn prompt's line clamp in the next frame, together with every other prompt queued
+	 * for it: all are unclamped, then all measured, then all updated. Done one prompt at a time, each
+	 * measurement follows a class change, so the browser lays the whole transcript out once per
+	 * prompt of the chat being opened.
+	 */
+	private queuePromptClamp(targetWindow: Window, sync: IPromptClampSync): void {
+		const queued = this.pendingPromptClamps;
+		queued.add(sync);
+		// A prompt drawn again before the frame leaves the queue with its other listeners.
+		this.threadListeners.add(toDisposable(() => queued.delete(sync)));
+		if (this.promptClampFrameQueued) {
+			return;
+		}
+		this.promptClampFrameQueued = true;
+		this.promptClampFrame.value = scheduleAtNextAnimationFrame(targetWindow, () => {
+			this.promptClampFrameQueued = false;
+			const prompts = [...this.pendingPromptClamps];
+			this.pendingPromptClamps = new Set();
+			for (const prompt of prompts) {
+				prompt.unclamp();
+			}
+			for (const prompt of prompts) {
+				prompt.measure();
+			}
+			for (const prompt of prompts) {
+				prompt.apply();
+			}
+		});
 	}
 
 	private renderTurnFilesCard(parent: HTMLElement, files: readonly ITurnFileChange[], message: IAgentAssistantMessage): void {

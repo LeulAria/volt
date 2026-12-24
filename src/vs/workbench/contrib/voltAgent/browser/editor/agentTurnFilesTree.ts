@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { $, append } from '../../../../../base/browser/dom.js';
+import { $, append, Dimension } from '../../../../../base/browser/dom.js';
 import { IIdentityProvider, IListVirtualDelegate } from '../../../../../base/browser/ui/list/list.js';
 import { IListAccessibilityProvider } from '../../../../../base/browser/ui/list/listWidget.js';
 import { RenderIndentGuides } from '../../../../../base/browser/ui/tree/abstractTree.js';
@@ -123,6 +123,9 @@ class TurnFilesAccessibilityProvider implements IListAccessibilityProvider<TurnF
 	}
 }
 
+/** The width the last card to be measured had, for cards drawn before they are measured. */
+let lastCardWidth = 0;
+
 /**
  * The rows of the end-of-turn "N Files Changed" card: a workbench tree (twisties, indent guides, icon theme,
  * keyboard navigation) sized to its content so the transcript, not the card, scrolls.
@@ -163,6 +166,9 @@ export class AgentTurnFilesTree extends Disposable {
 				// The card is as tall as its rows: wheel events belong to the transcript.
 				alwaysConsumeMouseWheel: false,
 				paddingBottom: 0,
+				// The container is empty until the first layout: saying so saves the list measuring it,
+				// which lays the whole transcript out once per card.
+				initialSize: new Dimension(0, 0),
 			}
 		));
 		this._register(this.tree.onDidOpen(e => {
@@ -173,7 +179,12 @@ export class AgentTurnFilesTree extends Disposable {
 		// Opening a file moves focus to its editor; the card should not keep a selected row behind.
 		this._register(this.tree.onDidBlur(() => this.tree.setSelection([])));
 		this._register(this.tree.onDidChangeContentHeight(() => this.layout()));
-		const observer = new ResizeObserver(() => this.layout());
+		// The observer's own size (the box without a border is what clientWidth reports): reading the
+		// element here would lay the page out again after each earlier card drew its rows.
+		const observer = new ResizeObserver(entries => {
+			const box = entries.at(-1)?.borderBoxSize[0];
+			this.layout(box ? Math.round(box.inlineSize) : this.container.clientWidth);
+		});
 		observer.observe(container);
 		this._register(toDisposable(() => observer.disconnect()));
 	}
@@ -188,10 +199,24 @@ export class AgentTurnFilesTree extends Disposable {
 		this.layout();
 	}
 
-	private layout(): void {
-		const width = this.container.clientWidth;
+	/**
+	 * `observedWidth`: the card's width as the resize observer reports it (it runs once the page is
+	 * laid out, before the frame is drawn). New rows reuse the width this card had, or the one the
+	 * last card anywhere had (the cards of a chat are all as wide as its transcript): reading it from
+	 * the element right after the rows changed lays the whole transcript out, once per card of an
+	 * old chat. A width that turns out wrong is put right by the observer before the card is drawn.
+	 */
+	private layout(observedWidth?: number): void {
+		let width = observedWidth ?? (this.lastWidth > 0 ? this.lastWidth : lastCardWidth);
+		if (width <= 0) {
+			// The first card since the window opened: nothing to go by.
+			width = this.container.clientWidth;
+		}
 		if (width <= 0) {
 			return;
+		}
+		if (observedWidth !== undefined || lastCardWidth <= 0) {
+			lastCardWidth = width;
 		}
 		const height = this.tree.contentHeight;
 		if (width === this.lastWidth && height === this.lastHeight) {

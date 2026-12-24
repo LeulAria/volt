@@ -13,6 +13,7 @@ import { Emitter, Event } from '../../../common/event.js';
 import { dispose, IDisposable, toDisposable } from '../../../common/lifecycle.js';
 import { deepClone } from '../../../common/objects.js';
 import { createQueuedSender } from '../../../node/processes.js';
+import { withNodeRuntimeEnv } from '../../../node/voltBunRuntime.js';
 import { removeDangerousEnvVariables } from '../../../common/processes.js';
 import { ChannelClient as IPCClient, ChannelServer as IPCServer, IChannel, IChannelClient } from '../common/ipc.js';
 
@@ -203,6 +204,7 @@ export class Client implements IChannelClient, IDisposable {
 			}
 
 			removeDangerousEnvVariables(forkOpts.env);
+			forkOpts.env = withNodeRuntimeEnv(forkOpts.env ?? {});
 
 			this.child = fork(this.modulePath, args, forkOpts);
 

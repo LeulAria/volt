@@ -17,6 +17,7 @@ import { ProjectType, inferredProjectCompilerOptions } from './tsconfig';
 import { API } from './tsServer/api';
 import BufferSyncSupport from './tsServer/bufferSyncSupport';
 import { OngoingRequestCancellerFactory } from './tsServer/cancellation';
+import { IdleTracker } from './tsServer/idleTracker';
 import { ILogDirectoryProvider } from './tsServer/logDirectoryProvider';
 import { NodeVersionManager } from './tsServer/nodeManager';
 import { TypeScriptPluginPathsProvider } from './tsServer/pluginPathsProvider';
@@ -52,6 +53,7 @@ namespace ServerState {
 	export const enum Type {
 		None,
 		Running,
+		Suspended,
 		Errored
 	}
 
@@ -86,6 +88,16 @@ namespace ServerState {
 		}
 	}
 
+	/**
+	 * Stopped while idle to free its memory. The next request starts it again.
+	 */
+	export class Suspended {
+		readonly type = Type.Suspended;
+		constructor(
+			public readonly apiVersion: API,
+		) { }
+	}
+
 	export class Errored {
 		readonly type = Type.Errored;
 		constructor(
@@ -94,14 +106,25 @@ namespace ServerState {
 		) { }
 	}
 
-	export type State = typeof None | Running | Errored;
+	export type State = typeof None | Running | Suspended | Errored;
 }
 
 export const emptyAuthority = 'ts-nul-authority';
 
 export const inMemoryResourcePrefix = '^';
 
-export const copilotChatExtensionId = 'github.copilot-chat';
+const defaultIdleTimeoutMinutes = 15;
+
+/**
+ * Commands that only tell the server about the workspace. A suspended server does not need them: it
+ * is sent the open files and its configuration again when it starts.
+ */
+const stateSyncCommands: ReadonlySet<keyof TypeScriptRequests> = new Set<keyof TypeScriptRequests>([
+	'updateOpen',
+	'watchChange',
+	'configurePlugin',
+	'compilerOptionsForInferredProjects',
+]);
 
 interface WatchEvent {
 	updated?: Set<string>;
@@ -127,6 +150,7 @@ export default class TypeScriptServiceClient extends Disposable implements IType
 	private isRestarting: boolean = false;
 	private hasServerFatallyCrashedTooManyTimes = false;
 	private readonly loadingIndicator: ServerInitializingIndicator;
+	private readonly idleTracker: IdleTracker;
 
 	public readonly telemetryReporter: TelemetryReporter;
 	public readonly bufferSyncSupport: BufferSyncSupport;
@@ -160,6 +184,21 @@ export default class TypeScriptServiceClient extends Disposable implements IType
 		super();
 
 		this.loadingIndicator = this._register(new ServerInitializingIndicator(this));
+
+		this.idleTracker = new IdleTracker({
+			timeoutMs: () => isWeb() ? 0 : vscode.workspace.getConfiguration('js/ts.tsserver').get<number>('idleTimeout', defaultIdleTimeoutMinutes) * 60_000,
+			isInUse: () => this.isEditorInUse(),
+			onIdle: () => this.suspend(),
+			now: () => Date.now(),
+		});
+		this._register({ dispose: () => this.idleTracker.stop() });
+
+		// Back at a file: load its project now instead of on the first request.
+		this._register(vscode.window.onDidChangeWindowState(() => {
+			if (this.serverState.type === ServerState.Type.Suspended && this.isEditorInUse()) {
+				this.resumeIfSuspended();
+			}
+		}));
 
 		this.logger = services.logger;
 		this.tracer = new Tracer(this.logger);
@@ -317,6 +356,35 @@ export default class TypeScriptServiceClient extends Disposable implements IType
 		this.resetWatchers();
 	}
 
+	/** Whether the user is at the window with one of our files in view. */
+	private isEditorInUse(): boolean {
+		return vscode.window.state.focused && vscode.window.state.active
+			&& vscode.window.visibleTextEditors.some(({ document }) =>
+				(document.uri.scheme === fileSchemes.file || document.uri.scheme === fileSchemes.untitled) && this.bufferSyncSupport.handles(document.uri));
+	}
+
+	/** Stops an idle server to free its memory. Open files, diagnostics and features stay as they are. */
+	private suspend(): void {
+		if (this.serverState.type !== ServerState.Type.Running) {
+			return;
+		}
+
+		this.logger.info('Stopping idle TS Server. It starts again when needed.');
+		const { server, apiVersion } = this.serverState;
+		this.token++; // The exit is expected: not a crash to recover from
+		this.serverState = new ServerState.Suspended(apiVersion);
+		this.bufferSyncSupport.reset();
+		this.resetWatchers();
+		this.loadingIndicator.reset();
+		server.kill();
+	}
+
+	private resumeIfSuspended(): void {
+		if (this.serverState.type === ServerState.Type.Suspended) {
+			this.startService(true);
+		}
+	}
+
 	public restartTsServer(fromUserAction = false): void {
 		if (this.serverState.type === ServerState.Type.Running) {
 			this.logger.info('Killing TS Server');
@@ -369,7 +437,7 @@ export default class TypeScriptServiceClient extends Disposable implements IType
 	public readonly onSurveyReady = this._onSurveyReady.event;
 
 	public get apiVersion(): API {
-		if (this.serverState.type === ServerState.Type.Running) {
+		if (this.serverState.type === ServerState.Type.Running || this.serverState.type === ServerState.Type.Suspended) {
 			return this.serverState.apiVersion;
 		}
 		return API.defaultVersion;
@@ -427,7 +495,8 @@ export default class TypeScriptServiceClient extends Disposable implements IType
 			onFatalError: (command, err) => this.fatalError(command, err),
 		});
 		this.serverState = new ServerState.Running(handle, apiVersion, undefined, true);
-
+		this.lastStart = Date.now();
+		this.idleTracker.start();
 
 		/* __GDPR__FRAGMENT__
 			"TypeScriptServerEnvCommonProperties" : {
@@ -653,6 +722,7 @@ export default class TypeScriptServiceClient extends Disposable implements IType
 	}
 
 	private serviceExited(restart: boolean, tsVersion: API, outOfMemory = false): void {
+		this.idleTracker.stop();
 		this.resetWatchers();
 		this.loadingIndicator.reset();
 
@@ -811,6 +881,8 @@ export default class TypeScriptServiceClient extends Disposable implements IType
 			}
 			return undefined;
 		}
+		// A request follows. Starting here means the caller also sees its cached configuration reset.
+		this.resumeIfSuspended();
 		return this.toTsFilePath(uri);
 	}
 
@@ -886,6 +958,10 @@ export default class TypeScriptServiceClient extends Disposable implements IType
 	}
 
 	public execute(command: keyof TypeScriptRequests, args: unknown, token: vscode.CancellationToken, config?: ExecConfig): Promise<ServerResponse.Response<Proto.Response>> {
+		if (!stateSyncCommands.has(command)) {
+			this.resumeIfSuspended();
+		}
+
 		let executions: Array<Promise<ServerResponse.Response<Proto.Response>> | undefined> | undefined;
 
 		if (config?.cancelOnResourceChange) {
@@ -922,6 +998,10 @@ export default class TypeScriptServiceClient extends Disposable implements IType
 			});
 		}
 
+		if (!stateSyncCommands.has(command)) {
+			this.idleTracker.track(executions[0]!);
+		}
+
 		if (config?.nonRecoverable) {
 			executions[0]!.catch(err => this.fatalError(command, err));
 		}
@@ -950,6 +1030,8 @@ export default class TypeScriptServiceClient extends Disposable implements IType
 	}
 
 	public executeAsync(command: keyof TypeScriptRequests, args: Proto.GeterrRequestArgs, token: vscode.CancellationToken): Promise<ServerResponse.Response<Proto.Response>> {
+		// Diagnostics start a suspended server but do not keep one alive: files changing on disk ask for them too.
+		this.resumeIfSuspended();
 		return this.executeImpl(command, args, {
 			isAsync: true,
 			token,

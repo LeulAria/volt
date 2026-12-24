@@ -1005,6 +1005,18 @@ export const THREAD_TOOL_NAMES = [
 
 export type VoltThreadToolName = typeof THREAD_TOOL_NAMES[number];
 
+/** Whether a lower-cased name is one of Volt's tools: a pure test of the name against the fixed tool lists. */
+function isKnownHostToolId(id: string): boolean {
+	return VOLT_HOST_TOOLS.some(tool => tool.name === id) || (PULL_REQUEST_TOOL_NAMES as readonly string[]).includes(id) || (TICKET_TOOL_NAMES as readonly string[]).includes(id) || (COMMIT_PLAN_TOOL_NAMES as readonly string[]).includes(id) || (VISUAL_TOOL_NAMES as readonly string[]).includes(id) || (AUTOMATION_TOOL_NAMES as readonly string[]).includes(id) || (DEVICE_TOOL_NAMES as readonly string[]).includes(id) || (CAPTURE_TOOL_NAMES as readonly string[]).includes(id) || (DESKTOP_TOOL_NAMES as readonly string[]).includes(id) || (THREAD_TOOL_NAMES as readonly string[]).includes(id) || (PLAYGROUND_TOOL_NAMES as readonly string[]).includes(id) || isMemoryToolName(id) || TERMINAL_READ_TOOL_NAMES.has(id) || id === WORKSPACE_STATUS_TOOL_NAME || isJobWatchToolName(id) || isTimerToolName(id) || isMediaInspectToolName(id) || isVideoEditToolName(id) || isStudioToolName(id) || isProgressToolName(id) || isTasksMetaToolName(id) || isProofToolName(id) || isUiToolName(id) || isIdeToolName(id) || isOrchestraTool(id);
+}
+
+/**
+ * Answers of `isKnownHostToolId`. A transcript asks about the same few dozen names for every tool
+ * block it draws, and each miss walked some thirty lists (36 ms of opening twelve chats).
+ */
+const KNOWN_HOST_TOOL_IDS = new Map<string, boolean>();
+const KNOWN_HOST_TOOL_IDS_MAX = 2000;
+
 export function voltHostToolName(name?: string, title?: string): string | undefined {
 	for (const raw of [name, title]) {
 		const value = (raw ?? '').trim();
@@ -1014,7 +1026,16 @@ export function voltHostToolName(name?: string, title?: string): string | undefi
 		const tail = value.includes(':') ? value.slice(value.lastIndexOf(':') + 1).trim() : value;
 		for (const candidate of [value.replace(TOOL_PREFIX_RE, '').trim(), tail.replace(TOOL_PREFIX_RE, '').trim()]) {
 			const id = candidate.toLowerCase();
-			if (VOLT_HOST_TOOLS.some(tool => tool.name === id) || (PULL_REQUEST_TOOL_NAMES as readonly string[]).includes(id) || (TICKET_TOOL_NAMES as readonly string[]).includes(id) || (COMMIT_PLAN_TOOL_NAMES as readonly string[]).includes(id) || (VISUAL_TOOL_NAMES as readonly string[]).includes(id) || (AUTOMATION_TOOL_NAMES as readonly string[]).includes(id) || (DEVICE_TOOL_NAMES as readonly string[]).includes(id) || (CAPTURE_TOOL_NAMES as readonly string[]).includes(id) || (DESKTOP_TOOL_NAMES as readonly string[]).includes(id) || (THREAD_TOOL_NAMES as readonly string[]).includes(id) || (PLAYGROUND_TOOL_NAMES as readonly string[]).includes(id) || isMemoryToolName(id) || TERMINAL_READ_TOOL_NAMES.has(id) || id === WORKSPACE_STATUS_TOOL_NAME || isJobWatchToolName(id) || isTimerToolName(id) || isMediaInspectToolName(id) || isVideoEditToolName(id) || isStudioToolName(id) || isProgressToolName(id) || isTasksMetaToolName(id) || isProofToolName(id) || isUiToolName(id) || isIdeToolName(id) || isOrchestraTool(id)) {
+			let known = KNOWN_HOST_TOOL_IDS.get(id);
+			if (known === undefined) {
+				known = isKnownHostToolId(id);
+				// Names come from agents and MCP servers: bounded so a long session cannot grow it without end.
+				if (KNOWN_HOST_TOOL_IDS.size >= KNOWN_HOST_TOOL_IDS_MAX) {
+					KNOWN_HOST_TOOL_IDS.clear();
+				}
+				KNOWN_HOST_TOOL_IDS.set(id, known);
+			}
+			if (known) {
 				return canonicalHostToolName(id);
 			}
 		}

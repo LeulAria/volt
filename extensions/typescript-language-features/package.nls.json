@@ -132,6 +132,7 @@
 	"configuration.tsserver.heapProfile.enabled": "Enable heap profiling for TypeScript server by passing `--heap-prof`.",
 	"configuration.tsserver.heapProfile.dir": "Directory where TypeScript server writes heap profiles by passing `--heap-prof-dir`.",
 	"configuration.tsserver.heapProfile.interval": "Sampling interval in bytes for TypeScript server heap profiling by passing `--heap-prof-interval`.",
+	"configuration.tsserver.idleTimeout": "Minutes without use after which TS Server is stopped to free its memory. It starts again when a JavaScript or TypeScript feature needs it. Set to `0` to keep it running.",
 	"configuration.tsserver.experimental.enableProjectDiagnostics": "Enables project wide error reporting.",
 	"configuration.tsserver.experimental.enableProjectDiagnostics.unifiedDeprecationMessage": "This setting is deprecated. Use `#js/ts.tsserver.experimental.enableProjectDiagnostics#` instead.",
 	"typescript.locale": "Sets the locale used to report JavaScript and TypeScript errors. Defaults to use VS Code's locale.",

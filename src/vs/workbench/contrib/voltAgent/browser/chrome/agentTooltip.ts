@@ -202,6 +202,11 @@ export class AgentTooltip extends Disposable {
 		// it slides in from the icon, and follows the pointer from icon to icon instead of blinking.
 		const slide = !!anchor.closest(`[${TOOLTIP_MOTION_ATTR}="slide"]`);
 		const following = slide && this.slideTop !== undefined && (!this.domNode.classList.contains('hidden') || Date.now() - this.hiddenAt < 320);
+		// Read before the tooltip is rebuilt: after it, the font read restyled the window and the anchor's
+		// box laid it out, on every show (150-178 ms of applyFont while 24 chats opened). The tooltip is
+		// a fixed box, so neither answer depends on what it holds.
+		const font = options?.variant !== 'pill' ? this.readFont(anchor, options) : undefined;
+		const rect = anchor.getBoundingClientRect();
 		this.anchor = anchor;
 		this.shownOptions = options ?? {};
 		this.rendered.clear();
@@ -254,15 +259,11 @@ export class AgentTooltip extends Disposable {
 		if (this.domNode.parentElement !== host) {
 			host.appendChild(this.domNode);
 		}
-		if (options?.variant !== 'pill') {
-			this.applyFont(anchor, options);
-		} else {
-			this.domNode.style.fontFamily = '';
-			this.domNode.style.fontSize = '';
-			this.domNode.style.fontWeight = '';
-			this.domNode.style.letterSpacing = '';
-			this.domNode.style.fontFeatureSettings = '';
-		}
+		this.domNode.style.fontFamily = font?.fontFamily ?? '';
+		this.domNode.style.fontSize = '';
+		this.domNode.style.fontWeight = '';
+		this.domNode.style.letterSpacing = font?.letterSpacing ?? '';
+		this.domNode.style.fontFeatureSettings = font?.fontFeatureSettings ?? '';
 
 		// Measure at the origin: a fixed box left near the right edge from the last show would
 		// shrink-to-fit into the leftover width and wrap a short label.
@@ -270,7 +271,6 @@ export class AgentTooltip extends Disposable {
 		this.domNode.style.top = '0px';
 		this.domNode.classList.remove('hidden');
 		const gap = options?.gap ?? 6;
-		const rect = anchor.getBoundingClientRect();
 		const width = this.domNode.offsetWidth;
 		const height = this.domNode.offsetHeight;
 		const win = getWindow(anchor);
@@ -411,18 +411,15 @@ export class AgentTooltip extends Disposable {
 		return store;
 	}
 
-	private applyFont(anchor: HTMLElement, options?: IAgentTooltipShowOptions): void {
+	/** The font the tooltip takes from its anchor's surface, as plain strings (the computed style is live). */
+	private readFont(anchor: HTMLElement, options?: IAgentTooltipShowOptions): { fontFamily: string; letterSpacing: string; fontFeatureSettings: string } {
 		const configured = typeof options?.fontSource === 'function' ? options.fontSource() : options?.fontSource;
 		const source = configured
 			?? anchor.closest('.volt-agent-monaco')?.querySelector('.view-lines, textarea, .monaco-editor')
 			?? anchor.closest('.volt-agent-input-box')
 			?? anchor;
 		const style = getWindow(source).getComputedStyle(source);
-		this.domNode.style.fontFamily = style.fontFamily;
-		this.domNode.style.fontSize = '';
-		this.domNode.style.fontWeight = '';
-		this.domNode.style.letterSpacing = style.letterSpacing;
-		this.domNode.style.fontFeatureSettings = style.fontFeatureSettings;
+		return { fontFamily: style.fontFamily, letterSpacing: style.letterSpacing, fontFeatureSettings: style.fontFeatureSettings };
 	}
 
 	/** A card: a title row, then icon rows whose detail sits under the label. */

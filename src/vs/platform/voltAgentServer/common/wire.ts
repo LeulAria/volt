@@ -20,37 +20,49 @@ const STORED_BYTES_KEY = '$att';
  * was 1.2 GB of base64 per copy of its transcript, and the agent server ran out of memory opening it.
  */
 export function toWire(value: unknown, storedBytesByRef = false): unknown {
+	// Primitives are most of what is walked: they return before any type test or call.
+	if (typeof value !== 'object' || value === null) {
+		return value;
+	}
 	if (value instanceof Uint8Array) {
 		return { $u8: encodeBase64(VSBuffer.wrap(value)) };
 	}
 	if (Array.isArray(value)) {
 		let copy: unknown[] | undefined;
 		for (let i = 0; i < value.length; i++) {
-			const next = toWire(value[i], storedBytesByRef);
-			if (next !== value[i]) {
+			const entry = value[i];
+			if (typeof entry !== 'object' || entry === null) {
+				continue;
+			}
+			const next = toWire(entry, storedBytesByRef);
+			if (next !== entry) {
 				copy ??= value.slice();
 				copy[i] = next;
 			}
 		}
 		return copy ?? value;
 	}
-	if (value && typeof value === 'object') {
-		if (URI.isUri(value)) {
-			return value.toJSON();
-		}
-		let copy: Record<string, unknown> | undefined;
-		for (const [key, entry] of Object.entries(value)) {
-			const next = storedBytesByRef && key === 'bytes' && entry instanceof Uint8Array && typeof (value as { ref?: unknown }).ref === 'string'
-				? { [STORED_BYTES_KEY]: (value as { ref: string }).ref }
-				: toWire(entry, storedBytesByRef);
-			if (next !== entry) {
-				copy ??= { ...value as Record<string, unknown> };
-				copy[key] = next;
-			}
-		}
-		return copy ?? value;
+	if (URI.isUri(value)) {
+		return value.toJSON();
 	}
-	return value;
+	const record = value as Record<string, unknown>;
+	let copy: Record<string, unknown> | undefined;
+	// Keys, not entries: a [key, value] pair per property was most of what this walk allocated.
+	const keys = Object.keys(record);
+	for (let i = 0; i < keys.length; i++) {
+		const entry = record[keys[i]];
+		if (typeof entry !== 'object' || entry === null) {
+			continue;
+		}
+		const next = storedBytesByRef && keys[i] === 'bytes' && entry instanceof Uint8Array && typeof record.ref === 'string'
+			? { [STORED_BYTES_KEY]: record.ref }
+			: toWire(entry, storedBytesByRef);
+		if (next !== entry) {
+			copy ??= { ...record };
+			copy[keys[i]] = next;
+		}
+	}
+	return copy ?? value;
 }
 
 /** Revives what {@link toWire} encoded, in place where it can. */

@@ -118,6 +118,7 @@ import { IAgentServerClients } from './serverClients.js';
 import { ChildLedger } from '../../../platform/voltStdio/node/childLedger.js';
 import { ServerCodeIntel, WindowFolders } from './serverCodeIntel.js';
 import { restartWhenStale } from './serverDevRestart.js';
+import { isBunRuntime } from '../../../base/node/voltBunRuntime.js';
 import { stopWhenIdle } from './serverIdleExit.js';
 import { setBeaconProcessProbe } from '../../../workbench/services/voltRuntime/browser/jobs/workbenchBeacons.js';
 import { setRuntimeCodeIntelFactory } from '../../../workbench/services/voltRuntime/browser/host/codeIntelHost.js';
@@ -691,7 +692,8 @@ export async function main(argv: string[]): Promise<void> {
 	process.on('SIGINT', () => void stop(0));
 	const sessions = collections.get('sessions')!;
 	const runsIdle = () => sessions.keys().every(key => (sessions.get(key) as { activeRun?: { status?: string } } | undefined)?.activeRun?.status !== 'running');
-	if (process.env['VSCODE_DEV'] && !product.commit) {
+	// The Bun build carries its code inside the executable: recompiled `out/` files are not what it runs.
+	if (process.env['VSCODE_DEV'] && !product.commit && !isBunRuntime) {
 		disposables.add(restartWhenStale(join(appRoot, 'out'), runsIdle, () => void stop(AGENT_SERVER_RESTART_EXIT_CODE), logService));
 	}
 	const busy = () => terminals.hasLive()

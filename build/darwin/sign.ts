@@ -19,6 +19,12 @@ function getEntitlementsForFile(filePath: string): string | string[] {
 	if (filePath.endsWith('/out/volt-helpers/volt-sandbox-helper')) {
 		return [];
 	}
+	// Volt: the agent server's Bun AOT build (VOLT_BUN_AGENT_SERVER=1). JavaScriptCore still JITs what was not
+	// compiled ahead of time, and the native modules it carries are written out and loaded at run time,
+	// unsigned by our team, so it needs library validation off (Bun's documented set, minus dyld variables).
+	if (filePath.endsWith('/out/volt-agent-server')) {
+		return path.join(baseDir, 'azure-pipelines', 'darwin', 'agent-server-bun-entitlements.plist');
+	}
 	if (filePath.includes(' Helper (GPU).app')) {
 		return path.join(baseDir, 'azure-pipelines', 'darwin', 'helper-gpu-entitlements.plist');
 	} else if (filePath.includes(' Helper (Renderer).app')) {

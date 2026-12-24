@@ -9,7 +9,7 @@ import { DisposableStore } from '../../../../../base/common/lifecycle.js';
 import { isWindows } from '../../../../../base/common/platform.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { IVoltExecResult, IVoltJobOutput, IVoltStdioService, IVoltStdioSpawnOptions } from '../../../../../platform/voltStdio/common/voltStdio.js';
-import { acpLaunchFor, acpSharedHostEntry, cliAgentDefinition, cliLoginForNotice, grokAcpArgs, npxCachedLaunchScript, runCli } from '../../browser/agents/cliAgents.js';
+import { acpAdapterOutdated, acpLaunchFor, acpSharedHostEntry, cliAgentDefinition, cliLoginForNotice, grokAcpArgs, npxCachedLaunchScript, runCli } from '../../browser/agents/cliAgents.js';
 import { taskWaitMs } from '../../common/orchestration/agentTasks.js';
 import { acpAdapterPreload } from '../../common/claudeAcpPatch.js';
 
@@ -89,7 +89,7 @@ suite('runCli', () => {
 	test('Claude launches the ACP adapter, never `claude acp`', () => {
 		const claude = cliAgentDefinition('claude-code');
 		assert.deepStrictEqual(acpLaunchFor(claude, 'claude', ['acp'], true), { command: 'claude-agent-acp', args: [] });
-		assertNpxLaunch(acpLaunchFor(claude, 'claude', [], false), 'claude-agent-acp', '@agentclientprotocol/claude-agent-acp@0.106.0');
+		assertNpxLaunch(acpLaunchFor(claude, 'claude', [], false), 'claude-agent-acp', '@agentclientprotocol/claude-agent-acp@0.119.2');
 	});
 
 	test('Claude waits for an MCP tool longer than Volt\'s longest task wait', () => {
@@ -118,9 +118,17 @@ suite('runCli', () => {
 
 	test('Claude\'s adapter from npx\'s cache runs on node with Volt\'s preload; other adapters run as they are', () => {
 		const bin = '/home/u/.npm/_npx/abc/node_modules/.bin/claude-agent-acp';
-		assert.deepStrictEqual(acpLaunchFor(cliAgentDefinition('claude-code'), 'claude', [], false, bin), { command: 'node', args: ['--import', acpAdapterPreload('@agentclientprotocol/claude-agent-acp@0.106.0')!, bin] });
+		assert.deepStrictEqual(acpLaunchFor(cliAgentDefinition('claude-code'), 'claude', [], false, bin), { command: 'node', args: ['--import', acpAdapterPreload('@agentclientprotocol/claude-agent-acp@0.119.2')!, bin] });
 		const codexBin = '/home/u/.npm/_npx/def/node_modules/.bin/codex-acp';
 		assert.deepStrictEqual(acpLaunchFor(cliAgentDefinition('codex'), 'codex', [], false, codexBin), { command: codexBin, args: [] });
+	});
+
+	test('a global Claude adapter older than the pin gives way to the pinned one; the same, a newer or an unknown version stays', () => {
+		const claude = { command: 'claude-agent-acp', package: '@agentclientprotocol/claude-agent-acp@0.119.2' };
+		assert.deepStrictEqual(['0.106.0', '0.119.1', '0.119.2', '0.119.10', '0.120.0', '1.0.0', undefined, 'dev'].map(version => acpAdapterOutdated(claude, version)),
+			[true, true, false, false, false, false, false, false]);
+		// Codex's adapter has no preload and runs whichever global one is there, as before.
+		assert.strictEqual(acpAdapterOutdated({ command: 'codex-acp', package: '@agentclientprotocol/codex-acp@1.13.1' }, '1.0.0'), false);
 	});
 
 	test('only Claude\'s adapter on node with Volt\'s preload may be served from the shared host', () => {
@@ -140,7 +148,7 @@ suite('runCli', () => {
 		// Round 6: a global `claude-agent-acp` on PATH skipped the preload, which cost the cold start its compile
 		// cache and every prompt the deferred skill-file read and sign-in probe.
 		const global = '/opt/homebrew/bin/claude-agent-acp';
-		assert.deepStrictEqual(acpLaunchFor(cliAgentDefinition('claude-code'), 'claude', [], global), { command: 'node', args: ['--import', acpAdapterPreload('@agentclientprotocol/claude-agent-acp@0.106.0')!, global] });
+		assert.deepStrictEqual(acpLaunchFor(cliAgentDefinition('claude-code'), 'claude', [], global), { command: 'node', args: ['--import', acpAdapterPreload('@agentclientprotocol/claude-agent-acp@0.119.2')!, global] });
 		// A path on PATH wins over npx's copy.
 		assert.deepStrictEqual(acpLaunchFor(cliAgentDefinition('claude-code'), 'claude', [], global, '/home/u/.npm/_npx/abc/node_modules/.bin/claude-agent-acp').args[2], global);
 		assert.deepStrictEqual(acpLaunchFor(cliAgentDefinition('claude-code'), 'claude', [], true), { command: 'claude-agent-acp', args: [] });

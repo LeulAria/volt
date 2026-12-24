@@ -83,4 +83,11 @@ suite('Volt agent server: the heap is collected once the server is quiet (round 
 		events.fire(run('run.end', 'a'));
 		await timeout(DELAY * 2);
 	});
+
+	test('the Bun build collects with Bun.gc, synchronously and in full', () => {
+		const calls: boolean[] = [];
+		memoryReducingGc({ Bun: { gc: force => calls.push(force) } })?.();
+		assert.deepStrictEqual(calls, [true]);
+		assert.strictEqual(memoryReducingGc({}), undefined, 'neither: nothing to call');
+	});
 });

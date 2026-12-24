@@ -2443,9 +2443,23 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 	}
 
 	listProviderStatuses(): IVoltProviderStatus[] {
+		// The catalog grouped once, in its order, instead of filtered once per profile (published on every runtime change).
+		const byProfile = new Map<string, IVoltCatalogItem[]>();
+		for (const item of this.catalog) {
+			const list = byProfile.get(item.profileId);
+			if (list) {
+				list.push(item);
+			} else {
+				byProfile.set(item.profileId, [item]);
+			}
+		}
+		const taken = new Set<string>();
 		return this.profiles.map(profile => {
 			const detect = this.detections.get(profile.id);
-			const models = this.catalog.filter(item => item.profileId === profile.id);
+			// Each status owns its list, also when two profiles share an id.
+			const grouped = byProfile.get(profile.id);
+			const models = !grouped ? [] : taken.has(profile.id) ? grouped.slice() : grouped;
+			taken.add(profile.id);
 			return {
 				profileId: profile.id,
 				providerId: profile.providerId,

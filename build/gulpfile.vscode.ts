@@ -162,7 +162,7 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
 		const voltHelpersDir = `.build/volt-helpers/${platform}-${arch}`;
 		const voltHelpers = gulp.src(`${voltHelpersDir}/**`, { base: voltHelpersDir })
 			.pipe(rename(function (file) { file.dirname = path.join('out', file.dirname!); }))
-			.pipe(util.setExecutableBit(['**/volt-helpers/volt-speech', '**/volt-helpers/volt-desktop', '**/volt-helpers/volt-sandbox-helper']));
+			.pipe(util.setExecutableBit(['**/volt-helpers/volt-speech', '**/volt-helpers/volt-desktop', '**/volt-helpers/volt-sandbox-helper', '**/volt-agent-server']));
 
 		const sources = merge(src, extensions, serverResources, voltHelpers)
 			.pipe(filter(sourceFilterPattern, { dot: true }));
@@ -571,6 +571,13 @@ function bundleNonNativeExtensionsInChildProcesses(): task.Task {
 function buildVoltHelpersTask(platform: string, arch: string, sourceFolderName: string): task.Task {
 	return task.define(`build-volt-helpers-${platform}-${arch}`, async () => {
 		cp.execFileSync(process.execPath, [path.join(root, 'build', 'volt', 'helpers', 'buildHelpers.mjs'), '--platform', platform, '--arch', arch, '--source', sourceFolderName, '--out', path.join('.build', 'volt-helpers', `${platform}-${arch}`)], { cwd: root, stdio: 'inherit' });
+		// Opt-in: the agent server as a Bun AOT executable (build/volt/bun/buildAgentServer.mjs). It lands in
+		// the app's `out/`, where the launcher prefers it over Electron-as-Node (agentServerLauncher.ts).
+		if (process.env['VOLT_BUN_AGENT_SERVER'] === '1') {
+			const bunOs = platform === 'win32' ? 'windows' : platform;
+			const executable = path.join('.build', 'volt-helpers', `${platform}-${arch}`, platform === 'win32' ? 'volt-agent-server.exe' : 'volt-agent-server');
+			cp.execFileSync(process.execPath, [path.join(root, 'build', 'volt', 'bun', 'buildAgentServer.mjs'), '--out', sourceFolderName, '--outfile', executable, '--target', `bun-${bunOs}-${arch === 'arm64' ? 'arm64' : 'x64'}`], { cwd: root, stdio: 'inherit' });
+		}
 	});
 }
 

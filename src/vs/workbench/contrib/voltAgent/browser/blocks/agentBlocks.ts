@@ -1159,39 +1159,47 @@ function collapseShellDuplicates(blocks: AgentBlock[], streaming: boolean): Agen
 	const terminals = blocks.filter((block): block is ITerminalBlock => block.type === 'terminal');
 	const toolTerminals = terminals.filter(block => !!block.callId);
 	const matchAgainst = toolTerminals.length ? toolTerminals : terminals;
+	// Each terminal's command is normalized once per call, when a block first needs it: a long turn
+	// has hundreds of blocks to hold against every terminal, and normalizing is several regex passes.
+	let normalizedMatch: string[] | undefined;
+	const matchCommands = () => normalizedMatch ??= matchAgainst.map(block => normalizeCommand(block.command));
+	let normalizedTools: (string | undefined)[] | undefined;
+	const toolCommands = () => normalizedTools ??= toolTerminals.map(block => block.command ? normalizeCommand(block.command) : undefined);
+	let streamingTerminal: number | undefined;
 
 	return blocks.filter((block, index) => {
 		if (block.type === 'terminal') {
 			if (block.callId || !toolTerminals.length) {
 				return true;
 			}
-			return !toolTerminals.some(other => !other.command || commandsOverlap(other.command, block.command));
+			let own: string | undefined;
+			return !toolCommands().some(other => other === undefined || normalizedCommandsOverlap(other, own ??= normalizeCommand(block.command)));
 		}
 		if (block.type === 'code') {
-			return !isShellDump(block.code, matchAgainst);
+			return !isShellDump(block.code, matchAgainst, matchCommands);
 		}
 		if (block.type === 'markdown') {
-			if (isShellDump(block.content, matchAgainst)) {
+			if (isShellDump(block.content, matchAgainst, matchCommands)) {
 				return false;
 			}
-			const streamingTerminal = blocks.findIndex(candidate => candidate.type === 'terminal' && candidate.status === 'streaming');
+			streamingTerminal ??= blocks.findIndex(candidate => candidate.type === 'terminal' && candidate.status === 'streaming');
 			return !(streamingTerminal !== -1 && index < streamingTerminal && looksLikeShell(block.content));
 		}
 		return true;
 	});
 }
 
-function isShellDump(text: string, terminals: ITerminalBlock[]): boolean {
+function isShellDump(text: string, terminals: ITerminalBlock[], normalized: () => readonly string[]): boolean {
 	const unwrapped = unwrapShellMarkup(text);
 	if (!unwrapped || !terminals.length) {
 		return false;
 	}
-	return terminals.some(block => commandsOverlap(block.command, unwrapped));
+	const own = normalizeCommand(unwrapped);
+	return normalized().some(command => normalizedCommandsOverlap(command, own));
 }
 
-function commandsOverlap(a: string, b: string): boolean {
-	const left = normalizeCommand(a);
-	const right = normalizeCommand(b);
+/** Whether one command contains the other; both already went through {@link normalizeCommand}. */
+function normalizedCommandsOverlap(left: string, right: string): boolean {
 	if (!left || !right) {
 		return false;
 	}

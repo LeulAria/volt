@@ -47,7 +47,7 @@ export const VOLT_BUILTIN_AGENTS: readonly { readonly extensionId: string; reado
 				args: [],
 				acpAdapter: {
 					command: 'claude-agent-acp',
-					package: '@agentclientprotocol/claude-agent-acp@0.106.0',
+					package: '@agentclientprotocol/claude-agent-acp@0.119.2',
 				},
 				env: {
 					CLAUDE_CODE_ENABLE_TODO_TOOLS: '1',

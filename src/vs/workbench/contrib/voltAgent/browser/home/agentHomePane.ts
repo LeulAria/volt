@@ -1946,6 +1946,8 @@ export class AgentHomePane extends Disposable {
 	/** What the open groups were last sized for; sizes are set again only when it changes. */
 	private balanceKey = '';
 	private balanceQueued = false;
+	/** The list's size as the resize observer last saw it. */
+	private measuredSize: { readonly height: number; readonly width: number } | undefined;
 	private readonly hover = this._register(new AgentTooltip());
 	private readonly repoResolver: AgentRepoResolver;
 	/** Repository facts by folder path; filled in the background and applied on the next refresh. */
@@ -2271,7 +2273,12 @@ export class AgentHomePane extends Disposable {
 		const clock = getWindow(this.element).setInterval(() => this.rerenderRows(), CLOCK_TICK_MS);
 		this._register(toDisposable(() => getWindow(this.element).clearInterval(clock)));
 
-		const observer = new ResizeObserver(() => this.layout());
+		// The observer's own size (the box without a border is what clientHeight/clientWidth report):
+		// reading the element here lays the page out again after other observers changed it.
+		const observer = new ResizeObserver(entries => {
+			const box = entries.at(-1)?.borderBoxSize[0];
+			this.layout(box ? { height: Math.round(box.blockSize), width: Math.round(box.inlineSize) } : undefined, true);
+		});
 		observer.observe(this.treeContainer);
 		this._register(toDisposable(() => observer.disconnect()));
 		void this.refresh();
@@ -6060,7 +6067,7 @@ export class AgentHomePane extends Disposable {
 	 * until then.
 	 */
 	private balancePanes(): void {
-		const height = this.treeContainer.clientHeight;
+		const height = this.measuredSize?.height ?? this.treeContainer.clientHeight;
 		if (height <= 0) {
 			return;
 		}
@@ -6165,14 +6172,23 @@ export class AgentHomePane extends Disposable {
 		return undefined;
 	}
 
-	layout(): void {
+	/**
+	 * `observed`: the list's size as the resize observer reports it. A refresh reuses that size,
+	 * because reading it from the element right after the rows changed makes the browser lay the
+	 * whole window out on every history event. `measure` reads it when there is none to reuse.
+	 */
+	layout(observed?: { readonly height: number; readonly width: number }, measure = false): void {
 		// The footer is announced once it is on the page (the update button lives in it).
 		if (this.footer && !this.footerRegistered && this.footer.isConnected) {
 			this.footerRegistered = true;
 			this._register(registerAgentHomeFooter(this.footer));
 		}
-		const height = this.treeContainer.clientHeight;
-		const width = this.treeContainer.clientWidth;
+		if (observed) {
+			this.measuredSize = observed;
+		} else if (measure || !this.measuredSize) {
+			this.measuredSize = { height: this.treeContainer.clientHeight, width: this.treeContainer.clientWidth };
+		}
+		const { height, width } = this.measuredSize;
 		if (height <= 0 || width <= 0) {
 			return;
 		}

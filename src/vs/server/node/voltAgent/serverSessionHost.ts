@@ -6,6 +6,7 @@
 import { Disposable, DisposableStore, toDisposable } from '../../../base/common/lifecycle.js';
 import { IInstantiationService } from '../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../platform/log/common/log.js';
+import { withResultJson } from '../../../platform/voltAgentServer/common/protocolServer.js';
 import { ISessionChangeEvent, ISessionState, reconcile, SessionPatcher, SessionTopicData } from '../../../platform/voltAgentServer/common/sessionPatch.js';
 import { toWire } from '../../../platform/voltAgentServer/common/wire.js';
 import type { IAgentAssistantMessage, IAgentMessage, IAgentUserMessage } from '../../../workbench/contrib/voltAgent/browser/editor/agentEditor.js';
@@ -55,8 +56,12 @@ export function changeDelay(render: boolean, shown: boolean, lastFlush: number |
  * is compared at a turn's start and end, on a client's request, and at least this often.
  */
 const WHOLE_DIFF_INTERVAL_MS = 5000;
-/** Chats a client opened stay loaded on the server; idle ones beyond this are let go. */
-const MAX_HELD = 48;
+/**
+ * Chats a client opened stay loaded on the server; idle ones (no client has them open, no run)
+ * beyond this are let go. Each loaded chat is its whole transcript in memory, and one that is let
+ * go loads again from history when a client opens it.
+ */
+const MAX_HELD = 12;
 
 interface ITracked {
 	readonly input: AgentEditorInput;
@@ -79,7 +84,12 @@ interface IHeld {
  */
 export class ServerSessionHost extends Disposable {
 
+	/**
+	 * Each holds a JSON copy of every message of its chat, so it lives only while the chat is loaded;
+	 * {@link revs} keeps where a let-go chat's revisions stood.
+	 */
 	private readonly patchers = new Map<string, SessionPatcher>();
+	private readonly revs = new Map<string, number>();
 	private readonly tracked = new Map<string, ITracked>();
 	private readonly held = new Map<string, IHeld>();
 	private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -147,6 +157,7 @@ export class ServerSessionHost extends Disposable {
 			if (this.tracked.get(sessionId) === tracked) {
 				this.flush(sessionId);
 				this.tracked.delete(sessionId);
+				this.release(sessionId);
 				this.flushedAt.delete(sessionId);
 				this.renderFlushedAt.delete(sessionId);
 				this.renderPending.delete(sessionId);
@@ -224,9 +235,10 @@ export class ServerSessionHost extends Disposable {
 
 	/**
 	 * Sends what changed in the chat's transcript since the last patch. A `streaming` flush compares
-	 * only the current turn, unless the whole transcript was last compared a while ago.
+	 * only the current turn, unless the whole transcript was last compared a while ago. Returns the
+	 * patcher when it now holds every message of the transcript as it is (a whole comparison ran).
 	 */
-	private flush(sessionId: string, streaming = false): void {
+	private flush(sessionId: string, streaming = false): SessionPatcher | undefined {
 		this.flushedAt.set(sessionId, Date.now());
 		if (this.renderPending.delete(sessionId)) {
 			this.renderFlushedAt.set(sessionId, Date.now());
@@ -238,31 +250,48 @@ export class ServerSessionHost extends Disposable {
 		}
 		const tracked = this.current(sessionId);
 		if (!tracked?.loaded) {
-			return;
+			return undefined;
 		}
 		const input = tracked.input;
 		// Tool arguments streamed since the last patch are parsed once, here (the window does it per frame).
 		input.controller.flushStreamedInput?.();
+		// A patcher made here has just read every message: comparing them again (a second
+		// serialization of the whole transcript on a chat's first open) cannot find a change.
+		const fresh = !this.patchers.has(sessionId);
 		const patcher = this.patcherFor(sessionId, input.messages);
 		const now = Date.now();
 		const whole = !streaming || now - (this.wholeDiffAt.get(sessionId) ?? 0) >= WHOLE_DIFF_INTERVAL_MS;
 		if (whole) {
 			this.wholeDiffAt.set(sessionId, now);
 		}
-		const patches = patcher.diffPatches(input.messages, { contextUsed: input.contextUsed, contextWindow: input.contextWindow }, whole ? 0 : currentTurnStart(input.messages));
+		const patches = patcher.diffPatches(input.messages, { contextUsed: input.contextUsed, contextWindow: input.contextWindow }, fresh ? input.messages.length : whole ? 0 : currentTurnStart(input.messages));
 		if (patches) {
 			this.publish({ type: 'patch', ...patches.compact }, () => ({ type: 'patch', ...patches.full }));
 		}
+		return fresh || whole ? patcher : undefined;
 	}
 
 	private patcherFor(sessionId: string, messages: readonly IAgentMessage[]): SessionPatcher {
 		let patcher = this.patchers.get(sessionId);
 		if (!patcher) {
-			patcher = new SessionPatcher(sessionId, sessionMessageToWire);
+			patcher = new SessionPatcher(sessionId, sessionMessageToWire, this.revs.get(sessionId));
 			patcher.reset(messages);
 			this.patchers.set(sessionId, patcher);
 		}
 		return patcher;
+	}
+
+	/**
+	 * The chat was let go: drop its JSON copy and keep only its revision. A day of chats otherwise
+	 * kept every transcript the server ever loaded as JSON strings in its heap.
+	 */
+	private release(sessionId: string): void {
+		const patcher = this.patchers.get(sessionId);
+		if (patcher) {
+			this.revs.set(sessionId, patcher.rev);
+			this.patchers.delete(sessionId);
+		}
+		this.wholeDiffAt.delete(sessionId);
 	}
 
 	private wireMessages(messages: readonly IAgentMessage[]): unknown[] {
@@ -295,17 +324,23 @@ export class ServerSessionHost extends Disposable {
 		}
 		this.trim();
 		// Bring every client to the current state first; then this one starts at the same revision.
-		this.flush(sessionId);
+		const synced = this.flush(sessionId);
+		const fresh = !synced && !this.patchers.has(sessionId);
 		const patcher = this.patcherFor(sessionId, input.messages);
 		const last = input.messages.at(-1);
-		return {
-			id: sessionId,
-			rev: patcher.rev,
-			messages: this.wireMessages(input.messages),
+		const rest = {
 			...(input.contextUsed !== undefined ? { contextUsed: input.contextUsed } : {}),
 			...(input.contextWindow !== undefined ? { contextWindow: input.contextWindow } : {}),
 			running: last?.kind === 'agent' && !!last.activity?.streaming,
 		};
+		const state: ISessionState = { id: sessionId, rev: patcher.rev, messages: this.wireMessages(input.messages), ...rest };
+		if (synced !== patcher && !fresh) {
+			return state;
+		}
+		// The patcher holds each message's JSON as of this moment: the reply is put together from
+		// those instead of serializing the transcript once more (see withResultJson).
+		const head = JSON.stringify({ id: sessionId, rev: patcher.rev });
+		return withResultJson(state, `${head.slice(0, -1)},"messages":${patcher.sentJson()},${JSON.stringify(rest).slice(1)}`);
 	}
 
 	/** The connections that have the chat open now. */

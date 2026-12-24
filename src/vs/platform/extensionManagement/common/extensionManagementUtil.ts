@@ -205,9 +205,12 @@ export function isMalicious(identifier: IExtensionIdentifier, malicious: Readonl
 }
 
 export function findMatchingMaliciousEntry(identifier: IExtensionIdentifier, malicious: ReadonlyArray<MaliciousExtensionInfo>): MaliciousExtensionInfo | undefined {
+	// The publisher is the same for every entry: split once, not once per entry of a list of thousands.
+	let publisher: string | undefined;
 	return malicious.find(({ extensionOrPublisher }) => {
 		if (isString(extensionOrPublisher)) {
-			return compareIgnoreCase(identifier.id.split('.')[0], extensionOrPublisher) === 0;
+			publisher ??= identifier.id.split('.')[0];
+			return compareIgnoreCase(publisher, extensionOrPublisher) === 0;
 		}
 		return areSameExtensions(identifier, extensionOrPublisher);
 	});
