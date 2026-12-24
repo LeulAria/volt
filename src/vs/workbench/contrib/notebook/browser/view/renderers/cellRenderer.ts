@@ -11,7 +11,7 @@ import { Disposable, DisposableStore } from '../../../../../../base/common/lifec
 import { ICodeEditor } from '../../../../../../editor/browser/editorBrowser.js';
 import { CodeEditorWidget } from '../../../../../../editor/browser/widget/codeEditor/codeEditorWidget.js';
 import { IEditorOptions } from '../../../../../../editor/common/config/editorOptions.js';
-import { BareFontInfo } from '../../../../../../editor/common/config/fontInfo.js';
+import { createBareFontInfoFromRawSettings } from '../../../../../../editor/common/config/fontInfoFromSettings.js';
 import { EditorContextKeys } from '../../../../../../editor/common/editorContextKeys.js';
 import { PLAINTEXT_LANGUAGE_ID } from '../../../../../../editor/common/languages/modesRegistry.js';
 import { localize } from '../../../../../../nls.js';
@@ -30,7 +30,8 @@ import { CellContextKeyPart } from '../cellParts/cellContextKeys.js';
 import { CellDecorations } from '../cellParts/cellDecorations.js';
 import { CellDragAndDropController, CellDragAndDropPart } from '../cellParts/cellDnd.js';
 import { CodeCellDragImageRenderer } from '../cellParts/cellDragRenderer.js';
-import { CellEditorOptions } from '../cellParts/cellEditorOptions.js';
+import { CellEditorOptions, cellEditorViewBackgrounds } from '../cellParts/cellEditorOptions.js';
+import { CellEditorOverflowWidgets } from '../cellParts/cellEditorOverflowWidgets.js';
 import { CellExecutionPart } from '../cellParts/cellExecution.js';
 import { CellFocusPart } from '../cellParts/cellFocus.js';
 import { CellFocusIndicator } from '../cellParts/cellFocusIndicator.js';
@@ -63,7 +64,7 @@ export class NotebookCellListDelegate extends Disposable implements IListVirtual
 		super();
 
 		const editorOptions = this.configurationService.getValue<IEditorOptions>('editor');
-		this.lineHeight = BareFontInfo.createFromRawSettings(editorOptions, PixelRatio.getInstance(targetWindow).value).lineHeight;
+		this.lineHeight = createBareFontInfoFromRawSettings(editorOptions, PixelRatio.getInstance(targetWindow).value).lineHeight;
 	}
 
 	getHeight(element: CellViewModel): number {
@@ -280,8 +281,10 @@ export class CodeCellRenderer extends AbstractCellRenderer implements IListRende
 		const editorInstaService = templateDisposables.add(this.instantiationService.createChild(new ServiceCollection([IContextKeyService, editorContextKeyService])));
 		EditorContextKeys.inCompositeEditor.bindTo(editorContextKeyService).set(true);
 
+		const editorOverflowWidgets = templateDisposables.add(new CellEditorOverflowWidgets(this.notebookEditor.getOverflowContainerDomNode()));
 		const editor = editorInstaService.createInstance(CodeEditorWidget, editorContainer, {
 			...this.editorOptions.getDefaultValue(),
+			overflowWidgetsDomNode: editorOverflowWidgets.domNode,
 			allowVariableLineHeights: false,
 			dimension: {
 				width: 0,
@@ -294,10 +297,12 @@ export class CodeCellRenderer extends AbstractCellRenderer implements IListRende
 				useShadows: false,
 			},
 		}, {
-			contributions: this.notebookEditor.creationOptions.cellEditorContributions
+			contributions: this.notebookEditor.creationOptions.cellEditorContributions,
+			editorViewBackgrounds: cellEditorViewBackgrounds,
 		});
 
 		templateDisposables.add(editor);
+		editorOverflowWidgets.bindEditor(editor);
 
 		const outputContainer = new FastDomNode(DOM.append(container, $('.output')));
 		const cellOutputCollapsedContainer = DOM.append(outputContainer.domNode, $('.output-collapse-container'));
@@ -361,6 +366,7 @@ export class CodeCellRenderer extends AbstractCellRenderer implements IListRende
 			outputContainer,
 			outputShowMoreContainer,
 			editor,
+			editorOverflowWidgets,
 			templateDisposables,
 			elementDisposables: templateDisposables.add(new DisposableStore()),
 			cellParts,

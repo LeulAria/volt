@@ -44,12 +44,10 @@ export async function buildUserEnvironment(startParamsEnv: { [key: string]: stri
 	const env: IProcessEnvironment = {
 		...processEnv,
 		...userShellEnv,
-		...{
-			VSCODE_ESM_ENTRYPOINT: 'vs/workbench/api/node/extensionHostProcess',
-			VSCODE_HANDLES_UNCAUGHT_ERRORS: 'true',
-			VSCODE_NLS_CONFIG: JSON.stringify(nlsConfig)
-		},
-		...startParamsEnv
+		...startParamsEnv,
+		VSCODE_ESM_ENTRYPOINT: 'vs/workbench/api/node/extensionHostProcess',
+		VSCODE_HANDLES_UNCAUGHT_ERRORS: 'true',
+		VSCODE_NLS_CONFIG: JSON.stringify(nlsConfig)
 	};
 
 	const binFolder = environmentService.isBuilt ? join(environmentService.appRoot, 'bin') : join(environmentService.appRoot, 'resources', 'server', 'bin-dev');
@@ -66,6 +64,9 @@ export async function buildUserEnvironment(startParamsEnv: { [key: string]: stri
 	if (!environmentService.args['without-browser-env-var']) {
 		env.BROWSER = join(binFolder, 'helpers', isWindows ? 'browser.cmd' : 'browser.sh'); // a command that opens a browser on the local machine
 	}
+
+	env.VSCODE_RECONNECTION_GRACE_TIME = String(environmentService.reconnectionGraceTime);
+	logService.trace(`[reconnection-grace-time] Setting VSCODE_RECONNECTION_GRACE_TIME env var for extension host: ${environmentService.reconnectionGraceTime}ms (${Math.floor(environmentService.reconnectionGraceTime / 1000)}s)`);
 
 	removeNulls(env);
 	return env;
@@ -151,6 +152,7 @@ class ConnectionData {
 			skipWebSocketFrames = false;
 			permessageDeflate = this.socket.permessageDeflate;
 			inflateBytes = this.socket.recordedInflateBytes;
+			this.socket.setRecordInflateBytes(false);
 		}
 
 		return {
@@ -165,7 +167,7 @@ class ConnectionData {
 
 export class ExtensionHostConnection extends Disposable {
 
-	private _onClose = new Emitter<void>();
+	private _onClose = this._register(new Emitter<void>());
 	readonly onClose: Event<void> = this._onClose.event;
 
 	private readonly _canSendSocket: boolean;
@@ -192,6 +194,9 @@ export class ExtensionHostConnection extends Disposable {
 		this._remoteAddress = remoteAddress;
 		this._extensionHostProcess = null;
 		this._connectionData = new ConnectionData(socket, initialDataChunk);
+		if (!this._canSendSocket && socket instanceof WebSocketNodeSocket) {
+			socket.setRecordInflateBytes(false);
+		}
 
 		this._log(`New connection established.`);
 	}
@@ -218,7 +223,9 @@ export class ExtensionHostConnection extends Disposable {
 		const disposables = new DisposableStore();
 		disposables.add(connectionData.socket);
 		disposables.add(toDisposable(() => {
-			extHostSocket.destroy();
+			if (!extHostSocket.destroyed && !extHostSocket.writableEnded) {
+				extHostSocket.end();
+			}
 		}));
 
 		const stopAndCleanup = () => {
@@ -269,6 +276,9 @@ export class ExtensionHostConnection extends Disposable {
 	public acceptReconnection(remoteAddress: string, _socket: NodeSocket | WebSocketNodeSocket, initialDataChunk: VSBuffer): void {
 		this._remoteAddress = remoteAddress;
 		this._log(`The client has reconnected.`);
+		if (!this._canSendSocket && _socket instanceof WebSocketNodeSocket) {
+			_socket.setRecordInflateBytes(false);
+		}
 		const connectionData = new ConnectionData(_socket, initialDataChunk);
 
 		const host = this._extensionHostProcess ?? (this._sandboxedReady ? this._sandboxedHost : null);
@@ -343,12 +353,15 @@ export class ExtensionHostConnection extends Disposable {
 				// HOST-SIG-3: a release build attaches no debugger to an extension host. Electron's fuse
 				// doesn't cover these ELECTRON_RUN_AS_NODE children, so the flag is refused here.
 				this._logService.warn(`$startExtensionHost: refused --inspect for the extension host, debugging is off in this build`);
+				// eslint-disable-next-line local/code-no-any-casts, @typescript-eslint/no-explicit-any
 			} else if (startParams.port && !(<any>process).pkg) {
 				execArgv = [
 					`--inspect${startParams.break ? '-brk' : ''}=${startParams.port}`,
 					'--experimental-network-inspection'
 				];
 			}
+
+			this._log(`Starting extension host process...`);
 
 			const env = await buildUserEnvironment(startParams.env, true, startParams.language, this._environmentService, this._logService, this._configurationService);
 			removeDangerousEnvVariables(env);
@@ -422,10 +435,9 @@ export class ExtensionHostConnection extends Disposable {
 			}
 
 		} catch (error) {
-			console.error('ExtensionHostConnection errored');
-			if (error) {
-				console.error(error);
-			}
+			this._logError(`Failed to start extension host process`);
+			this._logService.error(error);
+			this._cleanResources();
 		}
 	}
 

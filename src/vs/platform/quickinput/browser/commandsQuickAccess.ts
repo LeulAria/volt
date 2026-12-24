@@ -5,13 +5,15 @@
 
 import { WorkbenchActionExecutedClassification, WorkbenchActionExecutedEvent } from '../../../base/common/actions.js';
 import { CancellationToken } from '../../../base/common/cancellation.js';
+import { Codicon } from '../../../base/common/codicons.js';
 import { toErrorMessage } from '../../../base/common/errorMessage.js';
 import { isCancellationError } from '../../../base/common/errors.js';
-import { matchesContiguousSubString, matchesPrefix, matchesWords, or } from '../../../base/common/filters.js';
+import { IMatch, matchesBaseContiguousSubString, matchesWords, or } from '../../../base/common/filters.js';
 import { createSingleCallFunction } from '../../../base/common/functional.js';
 import { Disposable, DisposableStore, IDisposable } from '../../../base/common/lifecycle.js';
 import { LRUCache } from '../../../base/common/map.js';
-import { TfIdfCalculator, normalizeTfIdfScores } from '../../../base/common/tfIdf.js';
+import { ThemeIcon } from '../../../base/common/themables.js';
+import { NormalizedTfIdfScore, TfIdfCalculator, TfIdfDocument, normalizeTfIdfScores } from '../../../base/common/tfIdf.js';
 import { localize } from '../../../nls.js';
 import { ILocalizedString } from '../../action/common/action.js';
 import { ICommandService } from '../../commands/common/commands.js';
@@ -20,19 +22,23 @@ import { IDialogService } from '../../dialogs/common/dialogs.js';
 import { IInstantiationService } from '../../instantiation/common/instantiation.js';
 import { IKeybindingService } from '../../keybinding/common/keybinding.js';
 import { ILogService } from '../../log/common/log.js';
-import { FastAndSlowPicks, IPickerQuickAccessItem, IPickerQuickAccessProviderOptions, PickerQuickAccessProvider, Picks } from './pickerQuickAccess.js';
+import { FastAndSlowPicks, IPickerQuickAccessItem, IPickerQuickAccessProviderOptions, PickerQuickAccessProvider, Picks, TriggerAction } from './pickerQuickAccess.js';
 import { IQuickAccessProviderRunOptions } from '../common/quickAccess.js';
-import { IQuickPickSeparator } from '../common/quickInput.js';
+import { IKeyMods, IQuickPickSeparator } from '../common/quickInput.js';
 import { IStorageService, StorageScope, StorageTarget, WillSaveStateReason } from '../../storage/common/storage.js';
 import { ITelemetryService } from '../../telemetry/common/telemetry.js';
+import { Categories } from '../../action/common/actionCommonCategories.js';
 
 export interface ICommandQuickPick extends IPickerQuickAccessItem {
 	readonly commandId: string;
 	readonly commandWhen?: string;
 	readonly commandAlias?: string;
 	readonly commandDescription?: ILocalizedString;
+	readonly commandCategory?: string;
+
+	readonly args?: unknown[];
+
 	tfIdfScore?: number;
-	readonly args?: any[];
 }
 
 export interface ICommandsQuickAccessOptions extends IPickerQuickAccessProviderOptions<ICommandQuickPick> {
@@ -47,9 +53,12 @@ export abstract class AbstractCommandsQuickAccessProvider extends PickerQuickAcc
 	private static readonly TFIDF_THRESHOLD = 0.5;
 	private static readonly TFIDF_MAX_RESULTS = 5;
 
-	private static WORD_FILTER = or(matchesPrefix, matchesWords, matchesContiguousSubString);
+	private static WORD_FILTER = or(matchesBaseContiguousSubString, matchesWords);
 
 	private readonly commandsHistory: CommandsHistory;
+
+	private readonly tfIdf = new TfIdfCalculator();
+	private tfIdfChunks = new Map<string, string>();
 
 	protected override readonly options: ICommandsQuickAccessOptions;
 
@@ -77,24 +86,19 @@ export abstract class AbstractCommandsQuickAccessProvider extends PickerQuickAcc
 			return [];
 		}
 
-		const runTfidf = createSingleCallFunction(() => {
-			const tfidf = new TfIdfCalculator();
-			tfidf.updateDocuments(allCommandPicks.map(commandPick => ({
-				key: commandPick.commandId,
-				textChunks: [this.getTfIdfChunk(commandPick)]
-			})));
-			const result = tfidf.calculateScores(filter, token);
-
-			return normalizeTfIdfScores(result)
-				.filter(score => score.score > AbstractCommandsQuickAccessProvider.TFIDF_THRESHOLD)
-				.slice(0, AbstractCommandsQuickAccessProvider.TFIDF_MAX_RESULTS);
-		});
+		const runTfidf = createSingleCallFunction(() => this.computeTfIdfScores(allCommandPicks, filter, token));
 
 		// Filter
 		const filteredCommandPicks: ICommandQuickPick[] = [];
 		for (const commandPick of allCommandPicks) {
 			const labelHighlights = AbstractCommandsQuickAccessProvider.WORD_FILTER(filter, commandPick.label) ?? undefined;
-			const aliasHighlights = commandPick.commandAlias ? AbstractCommandsQuickAccessProvider.WORD_FILTER(filter, commandPick.commandAlias) ?? undefined : undefined;
+
+			let aliasHighlights: IMatch[] | undefined;
+			if (commandPick.commandAlias) {
+				aliasHighlights = commandPick.commandAlias === commandPick.label
+					? labelHighlights
+					: AbstractCommandsQuickAccessProvider.WORD_FILTER(filter, commandPick.commandAlias) ?? undefined;
+			}
 
 			// Add if matching in label or alias
 			if (labelHighlights || aliasHighlights) {
@@ -141,11 +145,13 @@ export abstract class AbstractCommandsQuickAccessProvider extends PickerQuickAcc
 
 		// Sort by MRU order and fallback to name otherwise
 		filteredCommandPicks.sort((commandPickA, commandPickB) => {
+
 			// If a result came from tf-idf, we want to put that towards the bottom
 			if (commandPickA.tfIdfScore && commandPickB.tfIdfScore) {
 				if (commandPickA.tfIdfScore === commandPickB.tfIdfScore) {
 					return commandPickA.label.localeCompare(commandPickB.label); // prefer lexicographically smaller command
 				}
+
 				return commandPickB.tfIdfScore - commandPickA.tfIdfScore; // prefer higher tf-idf score
 			} else if (commandPickA.tfIdfScore) {
 				return 1; // first command has a score but other doesn't so other wins
@@ -184,6 +190,16 @@ export abstract class AbstractCommandsQuickAccessProvider extends PickerQuickAcc
 				}
 			}
 
+			// if one is Developer and the other isn't, put non-Developer first
+			const isDeveloperA = commandPickA.commandCategory === Categories.Developer.value;
+			const isDeveloperB = commandPickB.commandCategory === Categories.Developer.value;
+			if (isDeveloperA && !isDeveloperB) {
+				return 1;
+			}
+			if (!isDeveloperA && isDeveloperB) {
+				return -1;
+			}
+
 			// both commands were never used, so we sort by name
 			return commandPickA.label.localeCompare(commandPickB.label);
 		});
@@ -195,9 +211,10 @@ export abstract class AbstractCommandsQuickAccessProvider extends PickerQuickAcc
 		let addCommonlyUsedSeparator = !!this.options.suggestedCommandIds;
 		for (let i = 0; i < filteredCommandPicks.length; i++) {
 			const commandPick = filteredCommandPicks[i];
+			const isInHistory = !!this.commandsHistory.peek(commandPick.commandId);
 
 			// Separator: recently used
-			if (i === 0 && this.commandsHistory.peek(commandPick.commandId)) {
+			if (i === 0 && isInHistory) {
 				commandPicks.push({ type: 'separator', label: localize('recentlyUsed', "recently used") });
 				addOtherSeparator = true;
 			}
@@ -208,20 +225,20 @@ export abstract class AbstractCommandsQuickAccessProvider extends PickerQuickAcc
 			}
 
 			// Separator: commonly used
-			if (addCommonlyUsedSeparator && commandPick.tfIdfScore === undefined && !this.commandsHistory.peek(commandPick.commandId) && this.options.suggestedCommandIds?.has(commandPick.commandId)) {
+			if (addCommonlyUsedSeparator && commandPick.tfIdfScore === undefined && !isInHistory && this.options.suggestedCommandIds?.has(commandPick.commandId)) {
 				commandPicks.push({ type: 'separator', label: localize('commonlyUsed', "commonly used") });
 				addOtherSeparator = true;
 				addCommonlyUsedSeparator = false;
 			}
 
 			// Separator: other commands
-			if (addOtherSeparator && commandPick.tfIdfScore === undefined && !this.commandsHistory.peek(commandPick.commandId) && !this.options.suggestedCommandIds?.has(commandPick.commandId)) {
+			if (addOtherSeparator && commandPick.tfIdfScore === undefined && !isInHistory && !this.options.suggestedCommandIds?.has(commandPick.commandId)) {
 				commandPicks.push({ type: 'separator', label: localize('morecCommands', "other commands") });
 				addOtherSeparator = false;
 			}
 
 			// Command
-			commandPicks.push(this.toCommandPick(commandPick, runOptions));
+			commandPicks.push(this.toCommandPick(commandPick, runOptions, isInHistory));
 		}
 
 		if (!this.hasAdditionalCommandPicks(filter, token)) {
@@ -247,21 +264,36 @@ export abstract class AbstractCommandsQuickAccessProvider extends PickerQuickAcc
 		};
 	}
 
-	private toCommandPick(commandPick: ICommandQuickPick | IQuickPickSeparator, runOptions?: IQuickAccessProviderRunOptions): ICommandQuickPick | IQuickPickSeparator {
+	private toCommandPick(commandPick: ICommandQuickPick | IQuickPickSeparator, runOptions?: IQuickAccessProviderRunOptions, isRecentlyUsed: boolean = false): ICommandQuickPick | IQuickPickSeparator {
 		if (commandPick.type === 'separator') {
 			return commandPick;
 		}
+		const tooltip = commandPick.tooltip
+			?? commandPick.commandDescription?.value;
 
 		const keybinding = this.keybindingService.lookupKeybinding(commandPick.commandId);
 		const ariaLabel = keybinding ?
 			localize('commandPickAriaLabelWithKeybinding', "{0}, {1}", commandPick.label, keybinding.getAriaLabel()) :
 			commandPick.label;
 
+		// Add remove button for recently used items (as the last button, to the right)
+		const existingButtons = commandPick.buttons || [];
+		const buttons = isRecentlyUsed ? [
+			...existingButtons,
+			{
+				iconClass: ThemeIcon.asClassName(Codicon.close),
+				tooltip: localize('removeFromRecentlyUsed', "Remove from Recently Used")
+			}
+		] : commandPick.buttons;
+
 		return {
 			...commandPick,
+			id: commandPick.commandId,
+			tooltip,
 			ariaLabel,
 			detail: this.options.showAlias && commandPick.commandAlias !== commandPick.label ? commandPick.commandAlias : undefined,
 			keybinding,
+			buttons,
 			accept: async () => {
 
 				// Add to history
@@ -283,8 +315,54 @@ export abstract class AbstractCommandsQuickAccessProvider extends PickerQuickAcc
 						this.dialogService.error(localize('canNotRun', "Command '{0}' resulted in an error", commandPick.label), toErrorMessage(error));
 					}
 				}
-			}
+			},
+			trigger: isRecentlyUsed ? (buttonIndex: number, keyMods: IKeyMods): TriggerAction | Promise<TriggerAction> => {
+				// The remove button is now the last button
+				const removeButtonIndex = existingButtons.length;
+				if (buttonIndex === removeButtonIndex) {
+					this.commandsHistory.remove(commandPick.commandId);
+					return TriggerAction.REMOVE_ITEM;
+				}
+				// Handle other buttons (e.g., configure keybinding button)
+				if (commandPick.trigger) {
+					return commandPick.trigger(buttonIndex, keyMods);
+				}
+				return TriggerAction.NO_ACTION;
+			} : commandPick.trigger
 		};
+	}
+
+	private computeTfIdfScores(commandPicks: readonly ICommandQuickPick[], filter: string, token: CancellationToken): NormalizedTfIdfScore[] {
+
+		// Only (re-)index commands that are new or changed since the last run, the last pick wins for duplicate command IDs
+		const chunks = new Map<string, string>();
+		for (const commandPick of commandPicks) {
+			chunks.set(commandPick.commandId, this.getTfIdfChunk(commandPick));
+		}
+		for (const key of this.tfIdfChunks.keys()) {
+			if (!chunks.has(key)) {
+				this.tfIdf.deleteDocument(key);
+			}
+		}
+		const changedDocuments: TfIdfDocument[] = [];
+		for (const [key, chunk] of chunks) {
+			if (this.tfIdfChunks.get(key) !== chunk) {
+				changedDocuments.push({ key, textChunks: [chunk] });
+			}
+		}
+		this.tfIdf.updateDocuments(changedDocuments);
+		this.tfIdfChunks = chunks;
+
+		const scores = this.tfIdf.calculateScores(filter, token);
+		if (scores.length > AbstractCommandsQuickAccessProvider.TFIDF_MAX_RESULTS) {
+			// Order scores like the command picks so that equal scores are cut off as with a freshly built calculator
+			const order = new Map<string, number>(Array.from(chunks.keys(), (key, index) => [key, index]));
+			scores.sort((a, b) => order.get(a.key)! - order.get(b.key)!);
+		}
+
+		return normalizeTfIdfScores(scores)
+			.filter(score => score.score > AbstractCommandsQuickAccessProvider.TFIDF_THRESHOLD)
+			.slice(0, AbstractCommandsQuickAccessProvider.TFIDF_MAX_RESULTS);
 	}
 
 	// TF-IDF string to be indexed
@@ -409,6 +487,15 @@ export class CommandsHistory extends Disposable {
 		return CommandsHistory.cache?.peek(commandId);
 	}
 
+	remove(commandId: string): void {
+		if (!CommandsHistory.cache) {
+			return;
+		}
+
+		CommandsHistory.cache.delete(commandId);
+		CommandsHistory.hasChanges = true;
+	}
+
 	private saveState(): void {
 		if (!CommandsHistory.cache) {
 			return;
@@ -427,7 +514,7 @@ export class CommandsHistory extends Disposable {
 	}
 
 	static getConfiguredCommandHistoryLength(configurationService: IConfigurationService): number {
-		const config = <ICommandsQuickAccessConfiguration>configurationService.getValue();
+		const config = configurationService.getValue<ICommandsQuickAccessConfiguration>();
 
 		const configuredCommandHistoryLength = config.workbench?.commandPalette?.history;
 		if (typeof configuredCommandHistoryLength === 'number') {

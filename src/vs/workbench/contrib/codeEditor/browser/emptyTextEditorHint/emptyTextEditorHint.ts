@@ -9,33 +9,48 @@ import { StandardMouseEvent } from '../../../../../base/browser/mouseEvent.js';
 import { status } from '../../../../../base/browser/ui/aria/aria.js';
 import { WorkbenchActionExecutedClassification, WorkbenchActionExecutedEvent } from '../../../../../base/common/actions.js';
 import { Event } from '../../../../../base/common/event.js';
+import { KeyCode } from '../../../../../base/common/keyCodes.js';
 import { Disposable } from '../../../../../base/common/lifecycle.js';
 import { Schemas } from '../../../../../base/common/network.js';
 import { ContentWidgetPositionPreference, ICodeEditor, IContentWidget, IContentWidgetPosition } from '../../../../../editor/browser/editorBrowser.js';
 import { EditorContributionInstantiation, registerEditorContribution } from '../../../../../editor/browser/editorExtensions.js';
+import { ICodeEditorService } from '../../../../../editor/browser/services/codeEditorService.js';
 import { ConfigurationChangedEvent, EditorOption } from '../../../../../editor/common/config/editorOptions.js';
 import { Position } from '../../../../../editor/common/core/position.js';
-import { IEditorContribution } from '../../../../../editor/common/editorCommon.js';
+import { EditorContextKeys } from '../../../../../editor/common/editorContextKeys.js';
 import { PLAINTEXT_LANGUAGE_ID } from '../../../../../editor/common/languages/modesRegistry.js';
+import { ITextModel } from '../../../../../editor/common/model.js';
 import { localize } from '../../../../../nls.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
+import { ContextKeyExpr, IContextKey, RawContextKey } from '../../../../../platform/contextkey/common/contextkey.js';
 import { IContextMenuService } from '../../../../../platform/contextview/browser/contextView.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IKeybindingService } from '../../../../../platform/keybinding/common/keybinding.js';
+import { KeybindingsRegistry, KeybindingWeight } from '../../../../../platform/keybinding/common/keybindingsRegistry.js';
 import { ITelemetryService } from '../../../../../platform/telemetry/common/telemetry.js';
 import { ChangeLanguageAction } from '../../../../browser/parts/editor/editorStatus.js';
 import { LOG_MODE_ID, OUTPUT_MODE_ID } from '../../../../services/output/common/output.js';
 import { SEARCH_RESULT_LANGUAGE_ID } from '../../../../services/search/common/search.js';
 import { AccessibilityVerbositySettingId } from '../../../accessibility/browser/accessibilityConfiguration.js';
+import { EmptyTextEditorHintContributionId, IEmptyTextEditorHintContribution } from './emptyTextEditorHintTypes.js';
 import './emptyTextEditorHint.css';
 
 export const emptyTextEditorHintSetting = 'workbench.editor.empty.hint';
-export class EmptyTextEditorHintContribution extends Disposable implements IEditorContribution {
 
-	static readonly ID = 'editor.contrib.emptyTextEditorHint';
+/** Lets Escape hide the hint. */
+export const EmptyEditorHintVisible = new RawContextKey<boolean>('emptyEditorHintVisible', false, localize('emptyEditorHintVisible', "Whether the empty editor hint is shown"));
+
+export class EmptyTextEditorHintContribution extends Disposable implements IEmptyTextEditorHintContribution {
+
+	static readonly ID = EmptyTextEditorHintContributionId;
 
 	private textHintContentWidget: EmptyTextEditorHintContentWidget | undefined;
+
+	private readonly hintVisible: IContextKey<boolean>;
+
+	/** The text models for which the user closed the hint. Untitled URIs are reused, models are not; held weakly so disposed models are dropped. */
+	private readonly closedForModels = new WeakSet<ITextModel>();
 
 	constructor(
 		protected readonly editor: ICodeEditor,
@@ -43,6 +58,8 @@ export class EmptyTextEditorHintContribution extends Disposable implements IEdit
 		@IInstantiationService private readonly instantiationService: IInstantiationService
 	) {
 		super();
+
+		this.hintVisible = EmptyEditorHintVisible.bindTo(this.editor.contextKeyService);
 
 		this._register(this.editor.onDidChangeModel(() => this.update()));
 		this._register(this.editor.onDidChangeModelLanguage(() => this.update()));
@@ -76,7 +93,11 @@ export class EmptyTextEditorHintContribution extends Disposable implements IEdit
 			return false;
 		}
 
-		if (this.editor.getModel()?.getValueLength()) {
+		if (this.closedForModels.has(model)) {
+			return false;
+		}
+
+		if (model.getValueLength()) {
 			return false;
 		}
 
@@ -97,16 +118,31 @@ export class EmptyTextEditorHintContribution extends Disposable implements IEdit
 		const shouldRenderHint = this.shouldRenderHint();
 		if (shouldRenderHint && !this.textHintContentWidget) {
 			this.textHintContentWidget = this.instantiationService.createInstance(EmptyTextEditorHintContentWidget, this.editor);
+			this.hintVisible.set(true);
 		} else if (!shouldRenderHint && this.textHintContentWidget) {
-			this.textHintContentWidget.dispose();
-			this.textHintContentWidget = undefined;
+			this.disposeHint();
 		}
+	}
+
+	disposeHint(): void {
+		this.textHintContentWidget?.dispose();
+		this.textHintContentWidget = undefined;
+		this.hintVisible.reset();
+	}
+
+	/** Hides the hint until the text model is disposed; not persisted. */
+	closeHint(): void {
+		const model = this.editor.getModel();
+		if (model) {
+			this.closedForModels.add(model);
+		}
+		this.disposeHint();
 	}
 
 	override dispose(): void {
 		super.dispose();
 
-		this.textHintContentWidget?.dispose();
+		this.disposeHint();
 	}
 }
 
@@ -219,6 +255,7 @@ class EmptyTextEditorHintContentWidget extends Disposable implements IContentWid
 		hintElement.style.fontStyle = 'italic';
 
 		const ariaLabel = localize('defaultHintAriaLabelWithoutInlineChat', 'Execute {0} to select a language and get started. Start typing to dismiss.', keybindingLabel);
+		// eslint-disable-next-line eslint-js/no-restricted-syntax
 		for (const anchor of hintElement.querySelectorAll('a')) {
 			anchor.style.cursor = 'pointer';
 		}
@@ -263,3 +300,14 @@ class EmptyTextEditorHintContentWidget extends Disposable implements IContentWid
 }
 
 registerEditorContribution(EmptyTextEditorHintContribution.ID, EmptyTextEditorHintContribution, EditorContributionInstantiation.Eager); // eager because it needs to render a help message
+
+KeybindingsRegistry.registerCommandAndKeybindingRule({
+	id: 'editor.action.hideEmptyEditorHint',
+	// Below other editor contributions, so Escape still closes their widgets first
+	weight: KeybindingWeight.EditorContrib - 50,
+	primary: KeyCode.Escape,
+	when: ContextKeyExpr.and(EmptyEditorHintVisible, EditorContextKeys.editorTextFocus, EditorContextKeys.hasNonEmptySelection.toNegated(), EditorContextKeys.hasMultipleSelections.toNegated()),
+	handler: accessor => {
+		accessor.get(ICodeEditorService).getFocusedCodeEditor()?.getContribution<EmptyTextEditorHintContribution>(EmptyTextEditorHintContribution.ID)?.closeHint();
+	}
+});

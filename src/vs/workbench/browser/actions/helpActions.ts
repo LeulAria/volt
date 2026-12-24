@@ -318,10 +318,12 @@ class GetStartedWithAccessibilityFeatures extends Action2 {
 			title: localize2('getStartedWithAccessibilityFeatures', 'Get Started with Accessibility Features'),
 			category: Categories.Help,
 			f1: true,
+			precondition: IsSessionsWindowContext.negate(),
 			menu: {
 				id: MenuId.MenubarHelpMenu,
 				group: '1_welcome',
-				order: 6
+				order: 6,
+				when: IsSessionsWindowContext.negate()
 			}
 		});
 	}

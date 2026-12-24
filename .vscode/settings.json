@@ -2,22 +2,18 @@
 	// --- Editor ---
 	"editor.insertSpaces": false,
 	"editor.experimental.asyncTokenization": true,
-	"editor.experimental.asyncTokenizationVerification": true,
 	"editor.occurrencesHighlightDelay": 0,
 	// "editor.experimental.preferTreeSitter.typescript": true,
 	// "editor.experimental.preferTreeSitter.regex": true,
 	// "editor.experimental.preferTreeSitter.css": true,
-
 	// --- Language Specific ---
 	"[plaintext]": {
 		"files.insertFinalNewline": false
 	},
 	"[typescript]": {
-		"editor.defaultFormatter": "vscode.typescript-language-features",
 		"editor.formatOnSave": true
 	},
 	"[javascript]": {
-		"editor.defaultFormatter": "vscode.typescript-language-features",
 		"editor.formatOnSave": true
 	},
 	"[rust]": {
@@ -27,7 +23,6 @@
 	"[github-issues]": {
 		"editor.wordWrap": "on"
 	},
-
 	// --- Files ---
 	"files.trimTrailingWhitespace": true,
 	"files.insertFinalNewline": true,
@@ -35,13 +30,14 @@
 		".git": true,
 		".build": true,
 		".profile-oss": true,
+		"**/*.tsbuildinfo": true,
 		"**/.DS_Store": true,
 		".vscode-test": true,
 		"cli/target": true,
 		"build/**/*.js.map": true,
 		"build/**/*.js": {
 			"when": "$(basename).ts"
-		}
+		},
 	},
 	"files.associations": {
 		"cglicenses.json": "jsonc",
@@ -51,8 +47,8 @@
 		"**/node_modules/**/*.*": true,
 		"**/yarn.lock": true,
 		"**/package-lock.json": true,
+		"**/pnpm-lock.yaml": true,
 		"**/Cargo.lock": true,
-		"build/**/*.js": true,
 		"out/**": true,
 		"out-build/**": true,
 		"out-vscode/**": true,
@@ -62,15 +58,12 @@
 		"extensions/terminal-suggest/src/completions/upstream/**": true,
 		"test/smoke/out/**": true,
 		"test/automation/out/**": true,
-		"test/integration/browser/out/**": true
+		"src/vs/platform/agentHost/common/state/protocol/**": true,
+		"src/vs/platform/agentHost/common/meta/copilotd/generated/**": true,
+		"src/vs/platform/agentHost/node/codex/protocol/generated/**": true,
+		"test/integration/browser/out/**": true,
+		// "src/vs/sessions/**": true
 	},
-	"files.readonlyExclude": {
-		"build/builtin/*.js": true,
-		"build/monaco/*.js": true,
-		"build/npm/*.js": true,
-		"build/*.js": true
-	},
-
 	// --- Search ---
 	"search.exclude": {
 		"**/node_modules": true,
@@ -93,20 +86,19 @@
 		"build/loader.min": true,
 		"**/*.snap": true,
 	},
-
 	// --- TypeScript ---
-	"typescript.tsdk": "node_modules/typescript/lib",
-	"typescript.preferences.importModuleSpecifier": "relative",
-	"typescript.preferences.quoteStyle": "single",
-	"typescript.tsc.autoDetect": "off",
-	"typescript.preferences.autoImportFileExcludePatterns": [
+	"js/ts.experimental.useTsgo": true,
+	"js/ts.tsdk.path": "node_modules/@typescript/native",
+	"js/ts.preferences.importModuleSpecifier": "relative",
+	"js/ts.preferences.quoteStyle": "single",
+	"js/ts.tsc.autoDetect": "off",
+	"js/ts.preferences.autoImportFileExcludePatterns": [
 		"@xterm/xterm",
 		"@xterm/headless",
 		"node-pty",
 		"vscode-notebook-renderer",
 		"src/vs/workbench/workbench.web.main.internal.ts"
 	],
-
 	// --- Languages ---
 	"json.schemas": [
 		{
@@ -123,11 +115,11 @@
 		}
 	],
 	"css.format.spaceAroundSelectorSeparator": true,
-
 	// --- Git ---
 	"git.ignoreLimitWarning": true,
 	"git.branchProtection": [
 		"main",
+		"main-*",
 		"distro",
 		"release/*"
 	],
@@ -139,9 +131,12 @@
 	"git.diagnosticsCommitHook.sources": {
 		"*": "error",
 		"ts": "warning",
-		"eslint": "warning"
+		"oxc": "warning"
 	},
-
+	"git.worktreeIncludeFiles": [
+		".build/typings/electron.d.ts",
+		"product.overrides.json"
+	],
 	// --- GitHub ---
 	"githubPullRequests.experimental.createView": true,
 	"githubPullRequests.assignCreated": "${user}",
@@ -151,7 +146,7 @@
 	],
 	"githubPullRequests.codingAgent.enabled": true,
 	"githubPullRequests.codingAgent.uiIntegration": true,
-
+	"githubPullRequests.enableAttestationCommits": true,
 	// --- Testing & Debugging ---
 	"testing.autoRun.mode": "rerun",
 	"debug.javascript.terminalOptions": {
@@ -165,7 +160,6 @@
 			"${workspaceFolder}/extensions/*/out/**/*.js",
 		]
 	},
-
 	// --- Coverage ---
 	"lcov.path": [
 		"./.build/coverage/lcov.info",
@@ -180,14 +174,17 @@
 			}
 		}
 	],
-
 	// --- Tools ---
 	"npm.exclude": "**/extensions/**",
-	"eslint.useFlatConfig": true,
+	"npm.packageManager": "pnpm",
+	// The oxc extension (oxc.oxc-vscode) runs the rules of eslint.config.js with oxlint, like CI does.
+	"eslint.enable": false,
+	"oxc.enable.oxfmt": false,
 	"emmet.excludeLanguages": [],
 	"gulp.autoDetect": "off",
 	"rust-analyzer.linkedProjects": [
-		"cli/Cargo.toml"
+		"cli/Cargo.toml",
+		"copilot_shim/Cargo.toml"
 	],
 	"conventionalCommits.scopes": [
 		"tree",
@@ -199,7 +196,7 @@
 		"git",
 		"sash"
 	],
-
 	// --- Workbench ---
 	// "application.experimental.rendererProfiling": true, // https://github.com/microsoft/vscode/issues/265654
+	"debug.breakpointsView.presentation": "tree"
 }

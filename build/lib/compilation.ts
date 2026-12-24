@@ -3,25 +3,29 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import cp from 'child_process';
-import es from 'event-stream';
+import { through } from './streams.ts';
+import duplexer from 'duplexer';
 import fs from 'fs';
-import gulp from 'gulp';
+import { gulp, bom, sourcemaps } from './gulp/facade.ts';
 import path from 'path';
-import * as monacodts from './monaco-api';
-import * as nls from './nls';
-import { createReporter } from './reporter';
-import * as util from './util';
+import * as monacodts from './monaco-api.ts';
+import * as nls from './nls.ts';
+import { createReporter } from './reporter.ts';
+import * as util from './util.ts';
 import fancyLog from 'fancy-log';
 import ansiColors from 'ansi-colors';
 import os from 'os';
 import File from 'vinyl';
-import * as task from './task';
-import { Mangler } from './mangle/index';
-import { RawSourceMap } from 'source-map';
-import ts = require('typescript');
-import { DevTranspileEngine, isFastTranspileEngine, resolveDevTranspileEngine } from './tsb/devEngine';
-const watch = require('./watch');
+import * as task from './gulp/task.ts';
+import ts from 'typescript';
+import watch from './watch/index.ts';
+import * as tsb from './tsb/index.ts';
+import { type DevTranspileEngine, isFastTranspileEngine, resolveDevTranspileEngine } from './tsb/devEngine.ts';
+import { createTsgoStream, spawnTsgo } from './tsgo.ts';
+import { apiProposalNamesSource, checkApiProposalNames, generateApiProposalNames } from './apiProposalNames.ts';
+
+
+import { extractExtensionPointNamesFromFile } from './extractExtensionPoints.ts';
 
 
 // --- gulp-tsb: compile and transpile --------------------------------
@@ -29,7 +33,7 @@ const watch = require('./watch');
 const reporter = createReporter();
 
 function getTypeScriptCompilerOptions(src: string): ts.CompilerOptions {
-	const rootDir = path.join(__dirname, `../../${src}`);
+	const rootDir = path.join(import.meta.dirname, `../../${src}`);
 	const options: ts.CompilerOptions = {};
 	options.verbose = false;
 	options.sourceMap = true;
@@ -39,7 +43,7 @@ function getTypeScriptCompilerOptions(src: string): ts.CompilerOptions {
 	options.rootDir = rootDir;
 	options.baseUrl = rootDir;
 	options.sourceRoot = util.toFileUri(rootDir);
-	options.newLine = /\r\n/.test(fs.readFileSync(__filename, 'utf8')) ? 0 : 1;
+	options.newLine = /\r\n/.test(fs.readFileSync(import.meta.filename, 'utf8')) ? 0 : 1;
 	return options;
 }
 
@@ -51,16 +55,11 @@ interface ICompileTaskOptions {
 }
 
 export function createCompile(src: string, { build, emitError, transpileOnly, preserveEnglish }: ICompileTaskOptions) {
-	const tsb = require('./tsb') as typeof import('./tsb');
-	const sourcemaps = require('gulp-sourcemaps') as typeof import('gulp-sourcemaps');
-
-
-	const projectPath = path.join(__dirname, '../../', src, 'tsconfig.json');
+	const projectPath = path.join(import.meta.dirname, '../../', src, 'tsconfig.json');
 	const overrideOptions = { ...getTypeScriptCompilerOptions(src), inlineSources: Boolean(build) };
 	if (!build) {
 		overrideOptions.inlineSourceMap = true;
 	}
-
 	const engine = typeof transpileOnly === 'object'
 		? (transpileOnly.engine ?? (transpileOnly.esbuild ? 'esbuild' : 'oxc'))
 		: undefined;
@@ -72,14 +71,13 @@ export function createCompile(src: string, { build, emitError, transpileOnly, pr
 	}, err => reporter(err));
 
 	function pipeline(token?: util.ICancellationToken) {
-		const bom = require('gulp-bom') as typeof import('gulp-bom');
 
 		const tsFilter = util.filter(data => /\.ts$/.test(data.path));
 		const isUtf8Test = (f: File) => /(\/|\\)test(\/|\\).*utf8/.test(f.path);
 		const isRuntimeJs = (f: File) => f.path.endsWith('.js') && !f.path.includes('fixtures');
 		const noDeclarationsFilter = util.filter(data => !(/\.d\.ts$/.test(data.path)));
 
-		const input = es.through();
+		const input = through();
 		const output = input
 			.pipe(util.$if(isUtf8Test, bom())) // this is required to preserve BOM in test files that loose it otherwise
 			.pipe(util.$if(!build && isRuntimeJs, util.appendOwnPathSourceURL()))
@@ -97,11 +95,8 @@ export function createCompile(src: string, { build, emitError, transpileOnly, pr
 			.pipe(tsFilter.restore)
 			.pipe(reporter.end(!!emitError));
 
-		return es.duplex(input, output);
+		return duplexer(input, output);
 	}
-	pipeline.tsProjectSrc = () => {
-		return compilation.src({ base: src });
-	};
 	pipeline.projectPath = projectPath;
 	return pipeline;
 }
@@ -122,247 +117,56 @@ export function transpileTask(src: string, out: string, esbuild?: boolean): task
 	return task;
 }
 
-export function compileTask(src: string, out: string, build: boolean, options: { disableMangle?: boolean; preserveEnglish?: boolean } = {}): task.StreamTask | task.PromiseTask {
+export function compileTask(src: string, out: string): task.Task {
 
-	// VOLT_BUILD_IGNORE_TYPE_ERRORS=1: report type errors but still package. Mangling needs a clean type check, so then it runs only when tsgo finds no errors.
-	const ignoreTypeErrors = !!process.env.VOLT_BUILD_IGNORE_TYPE_ERRORS;
-	const wantsMangle = build && !options.disableMangle;
-	// Without mangling, product builds type-check and emit with tsgo (the native TypeScript
-	// compiler, ~6 s for src); VOLT_BUILD_ENGINE=tsc keeps the single-threaded TypeScript
-	// emitter. Mangling rewrites TypeScript through the language service, so it stays on tsc.
-	const useTsgo = build && process.env.VOLT_BUILD_ENGINE !== 'tsc';
-	const taskName = `compile-${path.basename(src)}`;
-	if (useTsgo && !wantsMangle) {
-		const fast: task.PromiseTask = fastProductCompile(src, out, { ignoreTypeErrors, preserveEnglish: !!options.preserveEnglish });
-		fast.taskName = taskName;
-		return fast;
-	}
-	if (wantsMangle && ignoreTypeErrors) {
-		// A lenient build mangles only when the tree type-checks; the check costs a tsgo pass, so it runs with the task.
-		const lenient: task.PromiseTask = async () => {
-			if (isTypeClean(path.join(__dirname, '../../', src, 'tsconfig.json'))) {
-				await streamDone(tscCompileTask(src, out, build, { mangle: true, ignoreTypeErrors, preserveEnglish: options.preserveEnglish })());
-			} else if (useTsgo) {
-				await fastProductCompile(src, out, { ignoreTypeErrors, preserveEnglish: !!options.preserveEnglish })();
-			} else {
-				await streamDone(tscCompileTask(src, out, build, { mangle: false, ignoreTypeErrors, preserveEnglish: options.preserveEnglish })());
-			}
-		};
-		lenient.taskName = taskName;
-		return lenient;
-	}
-
-	const tsc = tscCompileTask(src, out, build, { mangle: wantsMangle, ignoreTypeErrors, preserveEnglish: options.preserveEnglish });
-	tsc.taskName = taskName;
-	return tsc;
-}
-
-function streamDone(stream: NodeJS.ReadWriteStream): Promise<void> {
-	return new Promise((resolve, reject) => {
-		stream.on('end', () => resolve());
-		stream.on('error', reject);
-	});
-}
-
-/** Product or dev compile through the TypeScript emitter (gulp-tsb), optionally mangling first. */
-function tscCompileTask(src: string, out: string, build: boolean, options: { mangle: boolean; ignoreTypeErrors: boolean; preserveEnglish?: boolean }): task.StreamTask {
-	const { mangle, ignoreTypeErrors } = options;
-	const task = () => {
+	const task = async () => {
 
 		if (os.totalmem() < 4_000_000_000) {
 			throw new Error('compilation requires 4GB of RAM');
 		}
 
-		const compile = createCompile(src, { build, emitError: !ignoreTypeErrors, transpileOnly: false, preserveEnglish: !!options.preserveEnglish });
+		const compile = createCompile(src, { build: false, emitError: true, transpileOnly: { esbuild: true }, preserveEnglish: false });
 		const srcPipe = gulp.src(`${src}/**`, { base: `${src}` });
 		const generator = new MonacoGenerator(false);
 		if (src === 'src') {
 			generator.execute();
 		}
 
-		// mangle: TypeScript to TypeScript
-		let mangleStream = es.through();
-		if (mangle) {
-			let ts2tsMangler = new Mangler(compile.projectPath, (...data) => fancyLog(ansiColors.blue('[mangler]'), ...data), { mangleExports: true, manglePrivateFields: true });
-			const newContentsByFileName = ts2tsMangler.computeNewFileContents(new Set(['saveState']));
-			mangleStream = es.through(async function write(data: File & { sourceMap?: RawSourceMap }) {
-				type TypeScriptExt = typeof ts & { normalizePath(path: string): string };
-				const tsNormalPath = (<TypeScriptExt>ts).normalizePath(data.path);
-				const newContents = (await newContentsByFileName).get(tsNormalPath);
-				if (newContents !== undefined) {
-					data.contents = Buffer.from(newContents.out);
-					data.sourceMap = newContents.sourceMap && JSON.parse(newContents.sourceMap);
-				}
-				this.push(data);
-			}, async function end() {
-				// free resources
-				(await newContentsByFileName).clear();
-
-				this.push(null);
-				(<any>ts2tsMangler) = undefined;
-			});
-		}
-
-		return srcPipe
-			.pipe(mangleStream)
+		const emit = util.streamToPromise(srcPipe
 			.pipe(generator.stream)
 			.pipe(compile())
-			.pipe(gulp.dest(out));
+			.pipe(gulp.dest(out)));
+
+		const typecheck = spawnTsgo(compile.projectPath, { taskName: `compile-${path.basename(src)}`, noEmit: true });
+
+		await Promise.all([emit, typecheck]);
 	};
 
+	task.taskName = `compile-${path.basename(src)}`;
 	return task;
 }
 
 /**
- * Product compile with tsgo: one native compiler run type-checks src and emits JavaScript and source
- * maps into a scratch folder (same output as the TypeScript emitter, const enums inlined), then the
- * usual steps run on it: NLS, source maps, resources, the import cycle check. Type errors and cycles
- * fail the task unless VOLT_BUILD_IGNORE_TYPE_ERRORS is set.
+ * Type-checks `src` for a product build, which bundles from the TypeScript sources without checking
+ * them. Type errors fail the build unless VOLT_BUILD_IGNORE_TYPE_ERRORS is set; then they are only reported.
  */
-function fastProductCompile(src: string, out: string, options: { ignoreTypeErrors: boolean; preserveEnglish: boolean }): () => Promise<void> {
-	return async () => {
-		const started = Date.now();
-		const root = path.join(__dirname, '../..');
-		const srcRoot = path.join(root, src);
-		const emitDir = path.join(root, '.build', `tsgo-${path.basename(out)}`);
-		const generator = new MonacoGenerator(false);
-		if (src === 'src') {
-			generator.execute();
-		}
-		await fs.promises.rm(emitDir, { recursive: true, force: true });
-		const typeErrors = await runTsgo(path.join(srcRoot, 'tsconfig.json'), [
-			'--outDir', emitDir, '--rootDir', srcRoot, '--sourceMap', '--inlineSources',
-			'--sourceRoot', util.toFileUri(srcRoot), '--newLine', 'lf', '--noEmitOnError', 'false',
-		]);
-		fancyLog(`tsgo checked and emitted ${src} after ${ansiColors.magenta(`${Date.now() - started} ms`)}`);
-
-		const bom = require('gulp-bom') as typeof import('gulp-bom');
-		const sourcemaps = require('gulp-sourcemaps') as typeof import('gulp-sourcemaps');
-		const isUtf8Test = (f: File) => /(\/|\\)test(\/|\\).*utf8/.test(f.path);
-		const cycles = new ImportCycleCollector(srcRoot);
-		const emitted = gulp.src(`${emitDir}/**/*.js`, { base: emitDir })
-			// only modules compiled from TypeScript; .js under src is copied below as it is
-			.pipe(util.filter(file => fs.existsSync(path.join(srcRoot, file.relative.replace(/\.js$/, '.ts')))))
-			.pipe(es.map<File & { sourceMap?: RawSourceMap }, File | undefined>((file, cb): File | undefined => {
-				fs.readFile(`${file.path}.map`, 'utf8', (err, text) => {
-					if (err) {
-						cb(err);
-						return;
-					}
-					const map = JSON.parse(text) as RawSourceMap;
-					delete map.sourceRoot;
-					file.sourceMap = map;
-					cycles.add(file);
-					cb(undefined, file);
-				});
-				return undefined;
-			}))
-			.pipe(nls.nls({ preserveEnglish: options.preserveEnglish }))
-			.pipe(sourcemaps.write('.', { addComment: false, includeContent: true, sourceRoot: util.toFileUri(srcRoot) }));
-		const resources = gulp.src([`${src}/**`, `!${src}/**/*.ts`], { base: src, nodir: true })
-			.pipe(generator.stream);
+export function productTypeCheckTask(src: string): task.Task {
+	return task.define(`typecheck-${path.basename(src)}`, async () => {
 		try {
-			await new Promise<void>((resolve, reject) => {
-				es.merge(emitted, resources)
-					.pipe(util.$if(isUtf8Test, bom()))
-					.pipe(gulp.dest(out))
-					.on('error', reject)
-					.on('finish', () => resolve());
-			});
-		} finally {
-			await fs.promises.rm(emitDir, { recursive: true, force: true });
-		}
-
-		const errors = [...typeErrors, ...cycles.errors()];
-		for (const error of errors) {
-			fancyLog(ansiColors.red('Error'), error);
-		}
-		fancyLog(`Finished compilation (tsgo) with ${errors.length} errors after ${ansiColors.magenta(`${Date.now() - started} ms`)}`);
-		if (errors.length && !options.ignoreTypeErrors) {
-			throw new Error(`Found ${errors.length} errors`);
-		}
-	};
-}
-
-/** Runs tsgo on the project with extra arguments; resolves with one entry per diagnostic. */
-function runTsgo(projectPath: string, args: string[]): Promise<string[]> {
-	const root = path.join(__dirname, '../..');
-	const tsgo = path.join(path.dirname(require.resolve('@typescript/native-preview/package.json', { paths: [root] })), 'bin', 'tsgo');
-	return new Promise(resolve => {
-		const child = cp.spawn(process.execPath, [tsgo, '--project', projectPath, '--skipLibCheck', '--pretty', 'false', ...args], { cwd: root });
-		let output = '';
-		child.stdout.on('data', chunk => output += chunk);
-		child.stderr.on('data', chunk => output += chunk);
-		child.on('error', err => resolve([`tsgo failed to start: ${err.message}`]));
-		child.on('close', code => {
-			const errors: string[] = [];
-			for (const line of output.split(/\r?\n/)) {
-				if (/^\S.*\(\d+,\d+\): error /.test(line) || /^error /.test(line)) {
-					errors.push(line);
-				} else if (errors.length && /^\s+\S/.test(line)) {
-					errors[errors.length - 1] += `\n${line}`;
-				}
+			await spawnTsgo(path.join(import.meta.dirname, '../../', src, 'tsconfig.json'), { taskName: `typecheck-${path.basename(src)}`, noEmit: true });
+		} catch (err) {
+			if (!process.env['VOLT_BUILD_IGNORE_TYPE_ERRORS']) {
+				throw err;
 			}
-			if (code && !errors.length) {
-				errors.push(`tsgo exited with ${code}: ${output.trim().slice(0, 2000)}`);
-			}
-			resolve(errors);
-		});
+			fancyLog(ansiColors.yellow('[typecheck]'), `ignored (VOLT_BUILD_IGNORE_TYPE_ERRORS): ${err}`);
+		}
 	});
 }
 
-/** Relative-import cycles between emitted modules (type-only imports are gone), as the TypeScript builder checks after emit. */
-class ImportCycleCollector {
-	private readonly sources = new Map<string, string>();
-
-	constructor(private readonly root: string) { }
-
-	add(file: File): void {
-		if (file.contents && /\.js$/.test(file.path)) {
-			this.sources.set(path.join(this.root, file.relative), file.contents.toString());
-		}
-	}
-
-	errors(): string[] {
-		const tsutils = require('./tsb/utils') as typeof import('./tsb/utils');
-		const graph = new tsutils.graph.Graph<string>();
-		for (const [file, text] of this.sources) {
-			graph.lookupOrInsertNode(file);
-			for (const ref of ts.preProcessFile(text, true).importedFiles) {
-				if (!ref.fileName.startsWith('.') || ref.fileName.endsWith('.css')) {
-					continue;
-				}
-				const base = path.resolve(path.dirname(file), ref.fileName.replace(/\.js$/, ''));
-				const target = [`${base}.js`, path.join(base, 'index.js')].find(candidate => this.sources.has(candidate));
-				if (target) {
-					graph.inertEdge(file, target);
-				}
-			}
-		}
-		const errors: string[] = [];
-		for (const [, cycle] of graph.findCycles([...this.sources.keys()].sort((a, b) => a.localeCompare(b)))) {
-			if (cycle) {
-				errors.push(`CYCLIC dependency: ${cycle.map(file => path.relative(this.root, file).replace(/\.js$/, '.ts')).join(' -> ')}`);
-			}
-		}
-		return errors;
-	}
-}
-
 /**
- * Whether the project has no type errors, by the native compiler: seconds, where a second tsc pass takes
- * minutes. The mangler renames by type information, so a lenient build mangles only when this holds.
+ * Volt's dev watcher: transpiles `src` into `out` once, then every saved file (Oxc by default, see
+ * {@link resolveDevTranspileEngine}). It reports no type errors: {@link watchTypeCheckTask} does.
  */
-function isTypeClean(projectPath: string): boolean {
-	const tsgo = path.join(__dirname, '../../node_modules/.bin', process.platform === 'win32' ? 'tsgo.cmd' : 'tsgo');
-	const result = cp.spawnSync(tsgo, ['--project', projectPath, '--noEmit', '--skipLibCheck'], { encoding: 'utf8', shell: process.platform === 'win32', maxBuffer: 64 * 1024 * 1024 });
-	if (result.status !== 0) {
-		const errors = result.error ? result.error.message : `${(result.stdout ?? '').match(/error TS\d+/g)?.length ?? 0} type errors`;
-		fancyLog(ansiColors.yellow('[mangler]'), `skipped, ${path.relative(process.cwd(), projectPath)} does not type-check: ${errors}`);
-	}
-	return result.status === 0;
-}
-
 export function watchTask(out: string, build: boolean, srcPath: string = 'src'): task.StreamTask {
 
 	const task = () => {
@@ -384,7 +188,30 @@ export function watchTask(out: string, build: boolean, srcPath: string = 'src'):
 	return task;
 }
 
-const REPO_SRC_FOLDER = path.join(__dirname, '../../src');
+export function watchTypeCheckTask(src: string): task.Task {
+	return task.define(`watch-typecheck-${path.basename(src)}`, () => {
+		const projectPath = path.join(import.meta.dirname, '../../', src, 'tsconfig.json');
+		const generator = new MonacoGenerator(true);
+		generator.execute();
+		const watchInput = watch(`${src}/**`, { base: src, readDelay: 200 });
+		const tsgoStream = watchInput.pipe(generator.stream).pipe(util.debounce(() => {
+			const stream = createTsgoStream(projectPath, { taskName: 'watch-client-noEmit', noEmit: true });
+			const result = through();
+			stream.on('end', () => {
+				result.emit('end');
+			});
+			stream.on('error', err => {
+				reporter(err);
+				fancyLog.error(ansiColors.red('[tsgo] watch-client-noEmit failed'));
+				result.emit('end');
+			});
+			return result.pipe(reporter.end(false));
+		}));
+		return tsgoStream;
+	});
+}
+
+const REPO_SRC_FOLDER = path.join(import.meta.dirname, '../../src');
 
 class MonacoGenerator {
 	private readonly _isWatch: boolean;
@@ -396,7 +223,7 @@ class MonacoGenerator {
 
 	constructor(isWatch: boolean) {
 		this._isWatch = isWatch;
-		this.stream = es.through();
+		this.stream = through();
 		this._watchedFiles = {};
 		const onWillReadFile = (moduleId: string, filePath: string) => {
 			if (!this._isWatch) {
@@ -448,7 +275,7 @@ class MonacoGenerator {
 		return r;
 	}
 
-	private _log(message: any, ...rest: any[]): void {
+	private _log(message: string, ...rest: unknown[]): void {
 		fancyLog(ansiColors.cyan('[monaco.d.ts]'), message, ...rest);
 	}
 
@@ -472,7 +299,7 @@ class MonacoGenerator {
 	}
 }
 
-function generateApiProposalNames() {
+function createApiProposalNamesGenerator() {
 	let eol: string;
 
 	try {
@@ -483,77 +310,138 @@ function generateApiProposalNames() {
 		eol = os.EOL;
 	}
 
-	const pattern = /vscode\.proposed\.([a-zA-Z\d]+)\.d\.ts$/;
-	const versionPattern = /^\s*\/\/\s*version\s*:\s*(\d+)\s*$/mi;
-	const proposals = new Map<string, { proposal: string; version?: number }>();
+	const proposalFiles: string[] = [];
 
-	const input = es.through();
+	const input = through();
 	const output = input
-		.pipe(util.filter((f: File) => pattern.test(f.path)))
-		.pipe(es.through((f: File) => {
-			const name = path.basename(f.path);
-			const match = pattern.exec(name);
-
-			if (!match) {
-				return;
-			}
-
-			const proposalName = match[1];
-
-			const contents = f.contents!.toString('utf8');
-			const versionMatch = versionPattern.exec(contents);
-			const version = versionMatch ? versionMatch[1] : undefined;
-
-			proposals.set(proposalName, {
-				proposal: `https://raw.githubusercontent.com/microsoft/vscode/main/src/vscode-dts/vscode.proposed.${proposalName}.d.ts`,
-				version: version ? parseInt(version) : undefined
-			});
+		.pipe(through((f: File) => {
+			proposalFiles.push(f.path);
 		}, function () {
-			const names = [...proposals.keys()].sort();
-			const contents = [
-				'/*---------------------------------------------------------------------------------------------',
-				' *  Copyright (c) Microsoft Corporation. All rights reserved.',
-				' *  Licensed under the MIT License. See License.txt in the project root for license information.',
-				' *--------------------------------------------------------------------------------------------*/',
-				'',
-				'// THIS IS A GENERATED FILE. DO NOT EDIT DIRECTLY.',
-				'',
-				'const _allApiProposals = {',
-				`${names.map(proposalName => {
-					const proposal = proposals.get(proposalName)!;
-					return `\t${proposalName}: {${eol}\t\tproposal: '${proposal.proposal}',${eol}${proposal.version ? `\t\tversion: ${proposal.version}${eol}` : ''}\t}`;
-				}).join(`,${eol}`)}`,
-				'};',
-				'export const allApiProposals = Object.freeze<{ [proposalName: string]: Readonly<{ proposal: string; version?: number }> }>(_allApiProposals);',
-				'export type ApiProposalName = keyof typeof _allApiProposals;',
-				'',
-			].join(eol);
+			const contents = generateApiProposalNames(proposalFiles, eol);
 
+			const filePath = 'vs/platform/extensions/common/extensionsApiProposals.ts';
+			try {
+				const existing = fs.readFileSync(path.join('src', filePath), 'utf-8');
+				if (existing === contents) {
+					this.emit('end');
+					return;
+				}
+			} catch {
+				// File doesn't exist yet, emit it
+			}
 			this.emit('data', new File({
-				path: 'vs/platform/extensions/common/extensionsApiProposals.ts',
+				path: filePath,
 				contents: Buffer.from(contents)
 			}));
 			this.emit('end');
 		}));
 
-	return es.duplex(input, output);
+	return duplexer(input, output);
 }
 
 const apiProposalNamesReporter = createReporter('api-proposal-names');
 
+export const checkApiProposalNamesTask = task.define('check-api-proposal-names', async () => {
+	checkApiProposalNames(process.cwd());
+});
+
 export const compileApiProposalNamesTask = task.define('compile-api-proposal-names', () => {
-	return gulp.src('src/vscode-dts/**')
-		.pipe(generateApiProposalNames())
+	return gulp.src(apiProposalNamesSource)
+		.pipe(createApiProposalNamesGenerator())
 		.pipe(gulp.dest('src'))
 		.pipe(apiProposalNamesReporter.end(true));
 });
 
-export const watchApiProposalNamesTask = task.define('watch-api-proposal-names', () => {
-	const task = () => gulp.src('src/vscode-dts/**')
-		.pipe(generateApiProposalNames())
-		.pipe(apiProposalNamesReporter.end(true));
+function generateExtensionPointNames() {
+	const collectedNames: string[] = [];
 
-	return watch('src/vscode-dts/**', { readDelay: 200 })
+	const input = through();
+	const output = input
+		.pipe(through(function (file: File) {
+			const contents = file.contents?.toString('utf-8');
+			if (contents && contents.includes('registerExtensionPoint')) {
+				const sourceFile = ts.createSourceFile(file.path, contents, ts.ScriptTarget.Latest, true);
+				collectedNames.push(...extractExtensionPointNamesFromFile(sourceFile));
+			}
+		}, function () {
+			collectedNames.sort();
+			const content = JSON.stringify(collectedNames, undefined, '\t') + '\n';
+			const filePath = 'vs/workbench/services/extensions/common/extensionPoints.json';
+			try {
+				const existing = fs.readFileSync(path.join('src', filePath), 'utf-8');
+				if (existing.replace(/\r\n/g, '\n') === content) {
+					this.emit('end');
+					return;
+				}
+			} catch {
+				// File doesn't exist yet, emit it
+			}
+			this.emit('data', new File({
+				path: filePath,
+				contents: Buffer.from(content)
+			}));
+			this.emit('end');
+		}));
+
+	return duplexer(input, output);
+}
+
+const extensionPointNamesReporter = createReporter('extension-point-names');
+
+export const compileExtensionPointNamesTask = task.define('compile-extension-point-names', () => {
+	return gulp.src('src/vs/workbench/**/*.ts')
+		.pipe(generateExtensionPointNames())
+		.pipe(gulp.dest('src'))
+		.pipe(extensionPointNamesReporter.end(true));
+});
+
+export const watchExtensionPointNamesTask = task.define('watch-extension-point-names', () => {
+	const task = () => gulp.src('src/vs/workbench/**/*.ts')
+		.pipe(generateExtensionPointNames())
+		.pipe(extensionPointNamesReporter.end(true));
+
+	return watch('src/vs/workbench/**/*.ts', { readDelay: 200 })
 		.pipe(util.debounce(task))
 		.pipe(gulp.dest('src'));
 });
+
+export const watchApiProposalNamesTask = task.define('watch-api-proposal-names', () => {
+	const task = () => gulp.src(apiProposalNamesSource)
+		.pipe(createApiProposalNamesGenerator())
+		.pipe(apiProposalNamesReporter.end(true));
+
+	return watch(apiProposalNamesSource, { readDelay: 200 })
+		.pipe(util.debounce(task))
+		.pipe(gulp.dest('src'));
+});
+
+// Codicons
+const root = path.dirname(path.dirname(import.meta.dirname));
+const codiconSource = path.join(root, 'node_modules', '@vscode', 'codicons', 'dist', 'codicon.ttf');
+const codiconDest = path.join(root, 'src', 'vs', 'base', 'browser', 'ui', 'codicons', 'codicon', 'codicon.ttf');
+
+function copyCodiconsImpl() {
+	try {
+		if (fs.existsSync(codiconSource)) {
+			fs.mkdirSync(path.dirname(codiconDest), { recursive: true });
+			fs.copyFileSync(codiconSource, codiconDest);
+		} else {
+			fancyLog(ansiColors.red('[codicons]'), `codicon.ttf not found in node_modules. Please run 'pnpm install' to install dependencies.`);
+		}
+	} catch (e) {
+		fancyLog(ansiColors.red('[codicons]'), `Error copying codicon.ttf: ${e}`);
+	}
+}
+
+export const copyCodiconsTask = task.define('copy-codicons', () => {
+	copyCodiconsImpl();
+	return Promise.resolve();
+});
+task.task(copyCodiconsTask);
+
+export const watchCodiconsTask = task.define('watch-codicons', () => {
+	copyCodiconsImpl();
+	return watch('node_modules/@vscode/codicons/dist/**', { readDelay: 200 })
+		.on('data', () => copyCodiconsImpl());
+});
+task.task(watchCodiconsTask);

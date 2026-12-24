@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import './media/paneCompositePart.css';
 import { localize } from '../../../nls.js';
 import { Action, IAction, Separator } from '../../../base/common/actions.js';
 import { $, addDisposableListener, append, clearNode, EventHelper, EventType, getDomNodePagePosition, hide, show } from '../../../base/browser/dom.js';
@@ -29,6 +30,7 @@ import { Action2, IAction2Options } from '../../../platform/actions/common/actio
 import { ViewContainerLocation } from '../../common/views.js';
 import { IPaneCompositePartService } from '../../services/panecomposite/browser/panecomposite.js';
 import { createConfigureKeybindingAction } from '../../../platform/actions/common/menuService.js';
+import { HoverStyle } from '../../../base/browser/ui/hover/hover.js';
 
 export interface ICompositeBar {
 
@@ -236,11 +238,11 @@ export class CompositeBarActionViewItem extends BaseActionViewItem {
 			this.container.classList.add('icon');
 		}
 
+		// Use 'tab' inside tablist, 'button' for popup items outside tablist
+		const role = this.options.isTabList || !this.options.hasPopup ? 'tab' : 'button';
+		this.container.setAttribute('role', role);
 		if (this.options.hasPopup) {
-			this.container.setAttribute('role', 'button');
 			this.container.setAttribute('aria-haspopup', 'true');
-		} else {
-			this.container.setAttribute('role', 'tab');
 		}
 
 		// Try hard to prevent keyboard only focus feedback when using mouse
@@ -260,16 +262,13 @@ export class CompositeBarActionViewItem extends BaseActionViewItem {
 
 		this._register(this.hoverService.setupDelayedHover(this.container, () => ({
 			content: this.computeTitle(),
+			style: HoverStyle.Pointer,
 			position: {
 				hoverPosition: this.options.hoverOptions.position(),
 			},
 			persistence: {
 				hideOnKeyDown: true,
 			},
-			appearance: {
-				showPointer: true,
-				compact: true,
-			}
 		}), { groupId: 'composite-bar-actions' }));
 
 		// Label
@@ -280,7 +279,9 @@ export class CompositeBarActionViewItem extends BaseActionViewItem {
 		this.badgeContent = append(this.badge, $('.badge-content'));
 
 		// pane composite bar active border + background
-		append(container, $('.active-item-indicator'));
+		const indicator = append(container, $('.active-item-indicator'));
+		append(indicator, $('.tab-connected-edge')).setAttribute('aria-hidden', 'true');
+		append(container, $('span.tab-divider')).setAttribute('aria-hidden', 'true');
 
 		hide(this.badge);
 
@@ -419,8 +420,12 @@ export class CompositeBarActionViewItem extends BaseActionViewItem {
 		this.keybindingLabel = this.computeKeybindingLabel();
 		let title = this.keybindingLabel ? localize('titleKeybinding', "{0} ({1})", this.compositeBarActionItem.name, this.keybindingLabel) : this.compositeBarActionItem.name;
 
-		const badges = this.getVisibleBadges((this.action as CompositeBarAction).activities).badges;
-		for (const badge of badges) {
+		const activities = (this.action as CompositeBarAction).activities;
+		const { badges, type } = this.getVisibleBadges(activities);
+
+		// An icon badge replaces number badges visually, but their counts must remain in the title and accessible label
+		const hiddenNumberBadges = type === 'icon' ? activities.map(activity => activity.badge).filter(badge => badge instanceof NumberBadge) : [];
+		for (const badge of [...badges, ...hiddenNumberBadges]) {
 			const description = badge.getDescription();
 			if (!description) {
 				continue;
@@ -481,7 +486,7 @@ export class CompositeOverflowActivityActionViewItem extends CompositeBarActionV
 		@IConfigurationService configurationService: IConfigurationService,
 		@IKeybindingService keybindingService: IKeybindingService,
 	) {
-		super(action, { icon: true, colors, hasPopup: true, hoverOptions }, () => true, themeService, hoverService, configurationService, keybindingService);
+		super(action, { icon: true, colors, hasPopup: true, hoverOptions, isTabList: true }, () => true, themeService, hoverService, configurationService, keybindingService);
 	}
 
 	showMenu(): void {

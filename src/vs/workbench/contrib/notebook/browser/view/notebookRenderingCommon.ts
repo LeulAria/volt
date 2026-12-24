@@ -21,6 +21,7 @@ import { CellPartsCollection } from './cellPart.js';
 import { CellViewModel, NotebookViewModel } from '../viewModel/notebookViewModelImpl.js';
 import { ICellRange } from '../../common/notebookRange.js';
 import { createTrustedTypesPolicy } from '../../../../../base/browser/trustedTypes.js';
+import { CellEditorOverflowWidgets } from './cellParts/cellEditorOverflowWidgets.js';
 
 
 export interface INotebookCellList extends ICoordinatesConverter {
@@ -32,11 +33,11 @@ export interface INotebookCellList extends ICoordinatesConverter {
 	element(index: number): ICellViewModel | undefined;
 	elementAt(position: number): ICellViewModel | undefined;
 	elementHeight(element: ICellViewModel): number;
-	onWillScroll: Event<ScrollEvent>;
-	onDidScroll: Event<ScrollEvent>;
-	onDidChangeFocus: Event<IListEvent<ICellViewModel>>;
-	onDidChangeContentHeight: Event<number>;
-	onDidChangeVisibleRanges: Event<void>;
+	readonly onWillScroll: Event<ScrollEvent>;
+	readonly onDidScroll: Event<ScrollEvent>;
+	readonly onDidChangeFocus: Event<IListEvent<ICellViewModel>>;
+	readonly onDidChangeContentHeight: Event<number>;
+	readonly onDidChangeVisibleRanges: Event<void>;
 	visibleRanges: ICellRange[];
 	scrollTop: number;
 	scrollHeight: number;
@@ -71,6 +72,7 @@ export interface INotebookCellList extends ICoordinatesConverter {
 	getViewZoneLayoutInfo(viewZoneId: string): { height: number; top: number } | null;
 	domElementOfElement(element: ICellViewModel): HTMLElement | null;
 	focusView(): void;
+	notifyWebviewFocused(): void;
 	triggerScrollFromMouseWheelEvent(browserEvent: IMouseWheelEvent): void;
 	updateElementHeight2(element: ICellViewModel, size: number, anchorElementIndex?: number | null): void;
 	domFocus(): void;
@@ -105,6 +107,7 @@ export interface MarkdownCellRenderTemplate extends BaseCellRenderTemplate {
 }
 
 export interface CodeCellRenderTemplate extends BaseCellRenderTemplate {
+	readonly editorOverflowWidgets: CellEditorOverflowWidgets;
 	outputContainer: FastDomNode<HTMLElement>;
 	cellOutputCollapsedContainer: HTMLElement;
 	outputShowMoreContainer: FastDomNode<HTMLElement>;

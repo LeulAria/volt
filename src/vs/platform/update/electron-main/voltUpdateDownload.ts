@@ -33,7 +33,7 @@ export async function downloadVoltUpdate(requestService: IRequestService, url: s
 	if (options.requireSha256 && !options.sha256hash) {
 		throw new Error('The signed update feed has no checksum for this download');
 	}
-	const context = await requestService.request({ url }, CancellationToken.None);
+	const context = await requestService.request({ url, callSite: 'voltUpdateDownload' }, CancellationToken.None);
 	const status = context.res.statusCode;
 	if (status && (status < 200 || status >= 300)) {
 		context.stream.destroy();

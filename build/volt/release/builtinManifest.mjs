@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 // builtin-manifest.json (spec H.10): SHA-256 of every file of the `volt-*` built-in extensions, and of
-// helper binaries, written next to product.json when the app is packaged (build/gulpfile.vscode.js).
+// helper binaries, written next to product.json when the app is packaged (build/gulpfile.vscode.ts).
 // The app checks it when it scans built-in extensions:
 // src/vs/platform/extensionManagement/common/voltBuiltinIntegrity.ts. Keep the two formats in step.
 //   node build/volt/release/builtinManifest.mjs <extensionsDir> [<appRoot> <helper>...]   prints the manifest

@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { isThenable } from '../../../../base/common/async.js';
+import { CancellationToken } from '../../../../base/common/cancellation.js';
 import { CharCode } from '../../../../base/common/charCode.js';
 import { ExtensionIdentifier } from '../../../../platform/extensions/common/extensions.js';
 import { IExtHostRpcService } from '../../common/extHostRpcService.js';
@@ -36,6 +37,7 @@ export function AnyCallRPCProtocol<T>(useCalls?: { [K in keyof T]: T[K] }) {
 	return SingleProxyRPCProtocol(new Proxy({}, {
 		get(_target, prop: string) {
 			if (useCalls && prop in useCalls) {
+				// eslint-disable-next-line local/code-no-any-casts
 				return (useCalls as any)[prop];
 			}
 			return () => Promise.resolve(undefined);
@@ -163,7 +165,12 @@ function simulateWireTransfer<T>(obj: T): T {
 		return obj;
 	}
 
+	if (CancellationToken.isCancellationToken(obj)) {
+		return obj;
+	}
+
 	if (Array.isArray(obj)) {
+		// eslint-disable-next-line local/code-no-any-casts
 		return obj.map(simulateWireTransfer) as any;
 	}
 

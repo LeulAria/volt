@@ -70,23 +70,27 @@ fi
 
 # Register Python shell activate hooks
 # Prevent multiple activation with guard
-if [ -z "$VSCODE_PYTHON_AUTOACTIVATE_GUARD" ]; then
+if [ -z "${VSCODE_PYTHON_AUTOACTIVATE_GUARD:-}" ]; then
 	export VSCODE_PYTHON_AUTOACTIVATE_GUARD=1
-	if [ -n "$VSCODE_PYTHON_ZSH_ACTIVATE" ] && [ "$TERM_PROGRAM" = "vscode" ]; then
+	if [ -n "${VSCODE_PYTHON_ZSH_ACTIVATE:-}" ] && [ "$TERM_PROGRAM" = "vscode" ]; then
 		# Prevent crashing by negating exit code
 		if ! builtin eval "$VSCODE_PYTHON_ZSH_ACTIVATE"; then
 			__vsc_activation_status=$?
 			builtin printf '\x1b[0m\x1b[7m * \x1b[0;103m VS Code Python zsh activation failed with exit code %d \x1b[0m' "$__vsc_activation_status"
 		fi
 	fi
+	# Remove any leftover Python activation env vars.
+	unset -m 'VSCODE_PYTHON_*_ACTIVATE'
 fi
 
 # Report prompt type
-if [ -n "$P9K_SSH" ] || [ -n "$P9K_TTY" ]; then
+if [ -n "${P9K_SSH:-}" ] || [ -n "${P9K_TTY:-}" ]; then
 	builtin printf '\e]633;P;PromptType=p10k\a'
-elif [ -n "$ZSH" ] && [ -n "$ZSH_VERSION" ] && (( ${+functions[omz]} )); then
+	# Force shell integration on for p10k
+	# typeset -g POWERLEVEL9K_TERM_SHELL_INTEGRATION=true
+elif [ -n "${ZSH:-}" ] && [ -n "$ZSH_VERSION" ] && (( ${+functions[omz]} )); then
 	builtin printf '\e]633;P;PromptType=oh-my-zsh\a'
-elif [ -n "$STARSHIP_SESSION_KEY" ]; then
+elif [ -n "${STARSHIP_SESSION_KEY:-}" ]; then
 	builtin printf '\e]633;P;PromptType=starship\a'
 fi
 
@@ -94,6 +98,21 @@ fi
 # explicitly disabled shell integration as it's incompatible or it implements the protocol.
 if [ -z "$VSCODE_SHELL_INTEGRATION" ]; then
 	builtin return
+fi
+
+# Prevent AI-executed commands from polluting shell history
+if [ "${VSCODE_PREVENT_SHELL_HISTORY:-}" = "1" ]; then
+	builtin setopt HIST_IGNORE_SPACE
+	builtin unset VSCODE_PREVENT_SHELL_HISTORY
+fi
+
+# Agent terminal zsh fixups: disable bang history expansion so ! in double
+# quotes does not hang on dquote>, and enable inline # comments so the
+# agent can annotate commands.
+if [ "${VSCODE_AGENT_ZSH_FIXUPS:-}" = "1" ]; then
+	builtin setopt NO_BANG_HIST
+	builtin setopt INTERACTIVE_COMMENTS
+	builtin unset VSCODE_AGENT_ZSH_FIXUPS
 fi
 
 # The property (P) and command (E) codes embed values which require escaping.
@@ -132,7 +151,7 @@ __vsc_current_command=""
 __vsc_nonce="$VSCODE_NONCE"
 unset VSCODE_NONCE
 
-__vscode_shell_env_reporting="$VSCODE_SHELL_ENV_REPORTING"
+__vscode_shell_env_reporting="${VSCODE_SHELL_ENV_REPORTING:-}"
 unset VSCODE_SHELL_ENV_REPORTING
 
 envVarsToReport=()
@@ -152,7 +171,7 @@ __vsc_prompt_end() {
 }
 
 __vsc_update_cwd() {
-	builtin printf '\e]633;P;Cwd=%s\a' "$(__vsc_escape_value "${PWD}")"
+	builtin printf '\e]633;P;Cwd=%s;%s\a' "$(__vsc_escape_value "${PWD}")" "$__vsc_nonce"
 }
 
 __update_env_cache_aa() {
@@ -169,6 +188,7 @@ __update_env_cache_aa() {
 __update_env_cache() {
 	local key="$1"
 	local value="$2"
+	local i
 
 	for (( i=1; i <= $#__vsc_env_keys; i++ )); do
 		if [[ "${__vsc_env_keys[$i]}" == "$key" ]]; then
@@ -187,6 +207,8 @@ __update_env_cache() {
 }
 
 __vsc_update_env() {
+	local key var value
+
 	if [[ ${#envVarsToReport[@]} -gt 0 ]]; then
 		builtin printf '\e]633;EnvSingleStart;%s;%s;\a' 0 $__vsc_nonce
 		if [ $__vsc_use_aa -eq 1 ]; then

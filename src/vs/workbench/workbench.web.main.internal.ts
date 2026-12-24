@@ -49,8 +49,10 @@ import './services/url/browser/urlService.js';
 import './services/update/browser/updateService.js';
 import './services/workspaces/browser/workspacesService.js';
 import './services/workspaces/browser/workspaceEditingService.js';
+import './services/agentsMode/browser/browserAgentsModeService.js';
 import './services/dialogs/browser/fileDialogService.js';
 import './services/host/browser/browserHostService.js';
+import '../platform/meteredConnection/browser/meteredConnectionService.js';
 import './services/lifecycle/browser/lifecycleService.js';
 import './services/clipboard/browser/clipboardService.js';
 import './services/localization/browser/localeService.js';
@@ -68,6 +70,9 @@ import './services/userDataProfile/browser/userDataProfileStorageService.js';
 import './services/configurationResolver/browser/configurationResolverService.js';
 import '../platform/extensionResourceLoader/browser/extensionResourceLoaderService.js';
 import './services/auxiliaryWindow/browser/auxiliaryWindowService.js';
+import './services/power/browser/powerService.js';
+import './services/localTranscription/browser/localTranscriptionService.js';
+import '../platform/sandbox/browser/sandboxHelperService.js';
 
 import { InstantiationType, registerSingleton } from '../platform/instantiation/common/extensions.js';
 import { IAccessibilityService } from '../platform/accessibility/common/accessibility.js';
@@ -77,7 +82,6 @@ import { IExtensionTipsService } from '../platform/extensionManagement/common/ex
 import { ExtensionTipsService } from '../platform/extensionManagement/common/extensionTipsService.js';
 import { IWorkbenchExtensionManagementService } from './services/extensionManagement/common/extensionManagement.js';
 import { ExtensionManagementService } from './services/extensionManagement/common/extensionManagementService.js';
-import { LogLevel } from '../platform/log/common/log.js';
 import { UserDataSyncMachinesService, IUserDataSyncMachinesService } from '../platform/userDataSync/common/userDataSyncMachines.js';
 import { IUserDataSyncStoreService, IUserDataSyncService, IUserDataAutoSyncService, IUserDataSyncLocalStoreService, IUserDataSyncResourceProviderService } from '../platform/userDataSync/common/userDataSync.js';
 import { UserDataSyncStoreService } from '../platform/userDataSync/common/userDataSyncStoreService.js';
@@ -85,6 +89,7 @@ import { UserDataSyncLocalStoreService } from '../platform/userDataSync/common/u
 import { UserDataSyncService } from '../platform/userDataSync/common/userDataSyncService.js';
 import { IUserDataSyncAccountService, UserDataSyncAccountService } from '../platform/userDataSync/common/userDataSyncAccount.js';
 import { UserDataAutoSyncService } from '../platform/userDataSync/common/userDataAutoSyncService.js';
+import { UserDataSyncResourceProviderService } from '../platform/userDataSync/common/userDataSyncResourceProvider.js';
 import { AccessibilityService } from '../platform/accessibility/browser/accessibilityService.js';
 import { ICustomEndpointTelemetryService } from '../platform/telemetry/common/telemetry.js';
 import { NullEndpointTelemetryService } from '../platform/telemetry/common/telemetryUtils.js';
@@ -155,6 +160,9 @@ import './contrib/tags/browser/workspaceTagsService.js';
 // Issues
 import './contrib/issue/browser/issue.contribution.js';
 
+// Surveys
+import './contrib/surveys/browser/survey.contribution.js';
+
 // Splash
 import './contrib/splash/browser/splash.contribution.js';
 
@@ -186,37 +194,8 @@ import { URI } from '../base/common/uri.js';
 import { Event, Emitter } from '../base/common/event.js';
 import { Disposable } from '../base/common/lifecycle.js';
 import { GroupOrientation } from './services/editor/common/editorGroupsService.js';
-import { UserDataSyncResourceProviderService } from '../platform/userDataSync/common/userDataSyncResourceProvider.js';
 import { RemoteAuthorityResolverError, RemoteAuthorityResolverErrorCode } from '../platform/remote/common/remoteAuthorityResolver.js';
-
-// TODO@esm remove me once we stop supporting our web-esm-bridge
-if ((globalThis as any).__VSCODE_WEB_ESM_PROMISE) {
-	const exports = {
-
-		// Factory
-		create: create,
-
-		// Basic Types
-		URI: URI,
-		Event: Event,
-		Emitter: Emitter,
-		Disposable: Disposable,
-		// GroupOrientation,
-		LogLevel: LogLevel,
-		RemoteAuthorityResolverError: RemoteAuthorityResolverError,
-		RemoteAuthorityResolverErrorCode: RemoteAuthorityResolverErrorCode,
-
-		// Facade API
-		env: env,
-		window: window,
-		workspace: workspace,
-		commands: commands,
-		logger: logger,
-		Menu: Menu
-	};
-	(globalThis as any).__VSCODE_WEB_ESM_PROMISE(exports);
-	delete (globalThis as any).__VSCODE_WEB_ESM_PROMISE;
-}
+import { LogLevel } from '../platform/log/common/log.js';
 
 export {
 
@@ -241,5 +220,3 @@ export {
 	logger,
 	Menu
 };
-
-//#endregion

@@ -25,7 +25,7 @@ import { InlineDecoration, InlineDecorationType } from '../../../../../../editor
 
 export class NotebookCellDiffDecorator extends DisposableStore {
 	private _viewZones: string[] = [];
-	private readonly throttledDecorator = new ThrottledDelayer(50);
+	private readonly throttledDecorator = this.add(new ThrottledDelayer(50));
 	private diffForPreviouslyAppliedDecorators?: IDocumentDiff;
 
 	private readonly perEditorDisposables = this.add(new DisposableStore());

@@ -8,6 +8,16 @@ import { IDisposable } from '../../../base/common/lifecycle.js';
 import { ConfigurationChangedEvent, IComputedEditorOptions, IEditorOptions } from './editorOptions.js';
 import { IDimension } from '../core/2d/dimension.js';
 import { MenuId } from '../../../platform/actions/common/actions.js';
+import { ColorIdentifier } from '../../../platform/theme/common/colorUtils.js';
+
+/**
+ * The theme colors of an editor's content and gutter backgrounds, for an
+ * embedder whose CSS repaints them, such as a peek view.
+ */
+export interface IEditorViewBackgrounds {
+	readonly content: ColorIdentifier;
+	readonly gutter: ColorIdentifier;
+}
 
 export interface IEditorConfiguration extends IDisposable {
 	/**
@@ -19,17 +29,23 @@ export interface IEditorConfiguration extends IDisposable {
 	 */
 	readonly contextMenuId: MenuId;
 	/**
+	 * The backgrounds the `editorView` renderer paints instead of the theme's
+	 * editor colors. It paints them below the DOM layers, which it keeps
+	 * transparent, so it can't follow an embedder's CSS.
+	 */
+	readonly editorViewBackgrounds: IEditorViewBackgrounds | undefined;
+	/**
 	 * Computed editor options.
 	 */
 	readonly options: IComputedEditorOptions;
 	/**
 	 * The `options` have changed (quick event)
 	 */
-	onDidChangeFast: Event<ConfigurationChangedEvent>;
+	readonly onDidChangeFast: Event<ConfigurationChangedEvent>;
 	/**
 	 * The `options` have changed (slow event)
 	 */
-	onDidChange: Event<ConfigurationChangedEvent>;
+	readonly onDidChange: Event<ConfigurationChangedEvent>;
 	/**
 	 * Get the raw options as they were passed in to the editor
 	 * and merged with all calls to `updateOptions`.

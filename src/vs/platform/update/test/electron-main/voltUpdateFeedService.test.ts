@@ -14,8 +14,11 @@ import { IConfigurationService } from '../../../configuration/common/configurati
 import { IEnvironmentMainService } from '../../../environment/electron-main/environmentMainService.js';
 import { ILifecycleMainService } from '../../../lifecycle/electron-main/lifecycleMainService.js';
 import { NullLogService } from '../../../log/common/log.js';
+import { IMeteredConnectionService } from '../../../meteredConnection/common/meteredConnection.js';
 import { IProductService } from '../../../product/common/productService.js';
 import { IRequestService } from '../../../request/common/request.js';
+import { IApplicationStorageMainService } from '../../../storage/electron-main/storageMainService.js';
+import { NullTelemetryService } from '../../../telemetry/common/telemetryUtils.js';
 import { IUpdate } from '../../common/update.js';
 import { IVoltFeedEntry, VoltReleaseChannel, voltFeedSigningMessage } from '../../common/voltUpdateFeed.js';
 import { AbstractUpdateService } from '../../electron-main/abstractUpdateService.js';
@@ -34,6 +37,10 @@ suite('Volt update service feed verification', () => {
 				{} as IRequestService,
 				new NullLogService(),
 				{ _serviceBrand: undefined, ...product } as unknown as IProductService,
+				NullTelemetryService,
+				{} as IApplicationStorageMainService,
+				{ onDidChangeIsConnectionMetered: () => Disposable.None } as unknown as IMeteredConnectionService,
+				false,
 			);
 			this.channel = channel;
 			this.url = `https://feed.example/${channel}/darwin-arm64.json`;

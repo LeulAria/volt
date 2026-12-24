@@ -8,16 +8,15 @@ import { Model } from './model';
 import { dispose, fromNow, getCommitShortHash, IDisposable, relativePath, truncate } from './util';
 import { Repository } from './repository';
 import { throttle } from './decorators';
-import { BlameInformation, Commit } from './git';
+import { BlameInformation, Commit, isObjectId } from './git';
 import { fromGitUri, isGitUri, toGitUri } from './uri';
 import { emojify, ensureEmojis } from './emoji';
 import { getWorkingTreeAndIndexDiffInformation, getWorkingTreeDiffInformation } from './staging';
 import { provideSourceControlHistoryItemAvatar, provideSourceControlHistoryItemHoverCommands, provideSourceControlHistoryItemMessageLinks } from './historyItemDetailsProvider';
-import { AvatarQuery, AvatarQueryCommit } from './api/git';
+import type { AvatarQuery, AvatarQueryCommit } from './api/git';
 import { LRUCache } from './cache';
 import { detectCodingAgents } from './agentAttribution';
-
-const AVATAR_SIZE = 20;
+import { AVATAR_SIZE, escapeHtmlTags, getHoverCommitHashCommands, processHoverRemoteCommands } from './hover';
 
 /** The subject length in the inline editor decoration. */
 const EDITOR_DECORATION_SUBJECT_MAX_LENGTH = 60;
@@ -42,13 +41,15 @@ function lineRangeLength(startLineNumber: number, endLineNumberExclusive: number
 	return endLineNumberExclusive - startLineNumber;
 }
 
-function mapModifiedLineNumberToOriginalLineNumber(lineNumber: number, changes: readonly TextEditorChange[]): number {
+export function mapModifiedLineNumberToOriginalLineNumber(lineNumber: number, changes: readonly TextEditorChange[]): number {
 	if (changes.length === 0) {
 		return lineNumber;
 	}
 
+	let originalLineNumber = lineNumber;
 	for (const change of changes) {
-		// Do not process changes after the line number
+		// Do not process changes after the line number. The changes are positioned
+		// in the modified document, so compare them with the modified line number.
 		if (lineNumber < change.modified.startLineNumber) {
 			break;
 		}
@@ -56,24 +57,24 @@ function mapModifiedLineNumberToOriginalLineNumber(lineNumber: number, changes: 
 		// Map line number to the original line number
 		if (change.kind === TextEditorChangeKind.Addition) {
 			// Addition
-			lineNumber = lineNumber - lineRangeLength(change.modified.startLineNumber, change.modified.endLineNumberExclusive);
+			originalLineNumber = originalLineNumber - lineRangeLength(change.modified.startLineNumber, change.modified.endLineNumberExclusive);
 		} else if (change.kind === TextEditorChangeKind.Deletion) {
 			// Deletion
-			lineNumber = lineNumber + lineRangeLength(change.original.startLineNumber, change.original.endLineNumberExclusive);
+			originalLineNumber = originalLineNumber + lineRangeLength(change.original.startLineNumber, change.original.endLineNumberExclusive);
 		} else if (change.kind === TextEditorChangeKind.Modification) {
 			// Modification
 			const originalRangeLength = lineRangeLength(change.original.startLineNumber, change.original.endLineNumberExclusive);
 			const modifiedRangeLength = lineRangeLength(change.modified.startLineNumber, change.modified.endLineNumberExclusive);
 
 			if (originalRangeLength !== modifiedRangeLength) {
-				lineNumber = lineNumber - (modifiedRangeLength - originalRangeLength);
+				originalLineNumber = originalLineNumber - (modifiedRangeLength - originalRangeLength);
 			}
 		} else {
 			throw new Error('Unexpected change kind');
 		}
 	}
 
-	return lineNumber;
+	return originalLineNumber;
 }
 
 function getEditorDecorationRange(lineNumber: number): Range {
@@ -154,8 +155,16 @@ function commandLink(label: string, command: string, args: unknown, title: strin
 	return `[${label}](command:${command}?${encodeURIComponent(JSON.stringify(args))} "${title}")`;
 }
 
+function commandToLink(command: Command): string {
+	return commandLink(command.title, command.command, command.arguments ?? [], command.tooltip ?? '');
+}
+
 class GitBlameInformationCache {
 	private readonly _cache = new Map<Repository, LRUCache<string, BlameInformation[]>>();
+
+	clear(): void {
+		this._cache.clear();
+	}
 
 	delete(repository: Repository): boolean {
 		return this._cache.delete(repository);
@@ -234,7 +243,9 @@ export class GitBlameController {
 		} satisfies BlameInformationTemplateTokens;
 
 		return template.replace(/\$\{(.+?)\}/g, (_, token) => {
-			return token in templateTokens ? templateTokens[token as keyof BlameInformationTemplateTokens] : `\${${token}}`;
+			return templateTokens.hasOwnProperty(token)
+				? templateTokens[token as keyof BlameInformationTemplateTokens]
+				: `\${${token}}`;
 		});
 	}
 
@@ -307,18 +318,31 @@ export class GitBlameController {
 		const authorEmail = commitInformation?.authorEmail ?? blameInformation.authorEmail;
 		const authorName = this._getAuthorDisplayName(repository, commitInformation?.authorName ?? blameInformation.authorName, authorEmail);
 		const authorDate = commitInformation?.authorDate ?? blameInformation.authorDate;
-		const avatar = commitAvatar ? `![${authorName}](${commitAvatar}|width=${AVATAR_SIZE},height=${AVATAR_SIZE})` : '$(account)';
-
-
+		// Author (names, emails and avatars come from the commit: they are text, never Markdown)
 		if (authorName) {
-			if (authorEmail) {
-				const emailTitle = l10n.t('Email');
-				markdownString.appendMarkdown(`${avatar} [**${authorName}**](mailto:${authorEmail} "${emailTitle} ${authorName}")`);
+			if (commitAvatar) {
+				markdownString.appendMarkdown('![');
+				markdownString.appendText(authorName);
+				markdownString.appendMarkdown('](');
+				markdownString.appendText(commitAvatar);
+				markdownString.appendMarkdown(`|width=${AVATAR_SIZE},height=${AVATAR_SIZE})`);
 			} else {
-				markdownString.appendMarkdown(`${avatar} **${authorName}**`);
+				markdownString.appendMarkdown('$(account)');
 			}
 
-			if (authorDate) {
+			if (authorEmail) {
+				markdownString.appendMarkdown(' [**');
+				markdownString.appendText(authorName);
+				markdownString.appendMarkdown('**](mailto:');
+				markdownString.appendText(authorEmail);
+				markdownString.appendMarkdown(` "${l10n.t('Email')} ${authorName.replace(/["\\\r\n]/g, '')}")`);
+			} else {
+				markdownString.appendMarkdown(' **');
+				markdownString.appendText(authorName);
+				markdownString.appendMarkdown('**');
+			}
+
+			if (authorDate && !isNaN(new Date(authorDate).getTime())) {
 				const dateString = new Date(authorDate).toLocaleString(undefined, {
 					year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: 'numeric'
 				});
@@ -341,9 +365,9 @@ export class GitBlameController {
 
 		// Subject | Message
 		// A plain message is text, not Markdown (a merge's "# Conflicts:" lines would be headings);
-		// the linked one comes from a hover provider as Markdown.
+		// the linked one comes from a hover provider as Markdown, with HTML tags and images escaped.
 		if (commitMessageWithLinks) {
-			markdownString.appendMarkdown(`${emojify(commitMessageWithLinks.replace(/\r\n|\r|\n/g, '\n\n'))}\n\n`);
+			markdownString.appendMarkdown(`${emojify(escapeHtmlTags(commitMessageWithLinks).replace(/\n/g, '\n\n').replace(/!\[/g, '&#33;&#91;'))}\n\n`);
 		} else {
 			markdownString.appendText(emojify((commitInformation?.message ?? blameInformation.subject ?? '').replace(/\r\n|\r/g, '\n')));
 			markdownString.appendMarkdown('\n\n');
@@ -372,9 +396,7 @@ export class GitBlameController {
 		}
 
 		// Commands
-		markdownString.appendMarkdown(`[\`$(git-commit) ${getCommitShortHash(documentUri, hash)} \`](command:git.viewCommit?${encodeURIComponent(JSON.stringify([documentUri, hash, documentUri]))} "${l10n.t('Open Commit')}")`);
-		markdownString.appendMarkdown('&nbsp;');
-		markdownString.appendMarkdown(`[$(copy)](command:git.copyContentToClipboard?${encodeURIComponent(JSON.stringify(hash))} "${l10n.t('Copy Commit Hash')}")`);
+		markdownString.appendMarkdown(getHoverCommitHashCommands(documentUri, hash).map(commandToLink).join('&nbsp;'));
 
 		// File and line actions
 		if (repository) {
@@ -403,14 +425,12 @@ export class GitBlameController {
 		// Remote hover commands
 		if (remoteHoverCommands.length > 0) {
 			markdownString.appendMarkdown('&nbsp;&nbsp;|&nbsp;&nbsp;');
-
-			const remoteCommandsMarkdown = remoteHoverCommands
-				.map(command => `[${command.title}](command:${command.command}?${encodeURIComponent(JSON.stringify([...command.arguments ?? [], hash]))} "${command.tooltip}")`);
-			markdownString.appendMarkdown(remoteCommandsMarkdown.join('&nbsp;'));
+			markdownString.appendMarkdown(processHoverRemoteCommands(remoteHoverCommands, hash).map(commandToLink).join('&nbsp;'));
 		}
 
+		// Settings
 		markdownString.appendMarkdown('&nbsp;&nbsp;|&nbsp;&nbsp;');
-		markdownString.appendMarkdown(`[$(gear)](command:workbench.action.openSettings?%5B%22git.blame%22%5D "${l10n.t('Open Settings')}")`);
+		markdownString.appendMarkdown(commandLink('$(gear)', 'workbench.action.openSettings', ['git.blame'], l10n.t('Open Settings')));
 
 		return markdownString;
 	}
@@ -513,8 +533,16 @@ export class GitBlameController {
 
 	private _onDidChangeConfiguration(e?: ConfigurationChangeEvent): void {
 		if (e &&
+			!e.affectsConfiguration('git.blame.ignoreWhitespace') &&
 			!e.affectsConfiguration('git.blame.editorDecoration.enabled') &&
 			!e.affectsConfiguration('git.blame.statusBarItem.enabled')) {
+			return;
+		}
+
+		// Clear cache when ignoreWhitespace setting changes
+		if (e && e.affectsConfiguration('git.blame.ignoreWhitespace')) {
+			this._repositoryBlameCache.clear();
+			this._updateTextEditorBlameInformation(window.activeTextEditor);
 			return;
 		}
 
@@ -664,7 +692,7 @@ export class GitBlameController {
 			// 1) Commit - Resource in the multi-file diff editor when viewing the details of a commit.
 			// 2) HEAD   - Resource on the left-hand side of the diff editor when viewing a resource from the index.
 			// 3) ~      - Resource on the left-hand side of the diff editor when viewing a resource from the working tree.
-			if (/^[0-9a-f]{40}$/i.test(ref) || ref === 'HEAD' || ref === '~') {
+			if (isObjectId(ref) || ref === 'HEAD' || ref === '~') {
 				workingTreeChanges = allChanges = [];
 				workingTreeAndIndexChanges = undefined;
 			} else if (ref === '') {
@@ -723,7 +751,7 @@ export class GitBlameController {
 		} else {
 			// Resource with the `git` scheme
 			const { ref } = fromGitUri(textEditor.document.uri);
-			commit = /^[0-9a-f]{40}$/i.test(ref) ? ref : repository.HEAD.commit;
+			commit = isObjectId(ref) ? ref : repository.HEAD.commit;
 		}
 
 		// Git blame information
@@ -843,7 +871,8 @@ class GitBlameEditorDecoration implements HoverProvider {
 	private _onDidChangeConfiguration(e?: ConfigurationChangeEvent): void {
 		if (e &&
 			!e.affectsConfiguration('git.commitShortHashLength') &&
-			!e.affectsConfiguration('git.blame.editorDecoration.template')) {
+			!e.affectsConfiguration('git.blame.editorDecoration.template') &&
+			!e.affectsConfiguration('git.blame.editorDecoration.disableHover')) {
 			return;
 		}
 
@@ -909,7 +938,9 @@ class GitBlameEditorDecoration implements HoverProvider {
 	private _registerHoverProvider(): void {
 		this._hoverDisposable?.dispose();
 
-		if (window.activeTextEditor && isResourceSchemeSupported(window.activeTextEditor.document.uri)) {
+		const config = workspace.getConfiguration('git');
+		const disableHover = config.get<boolean>('blame.editorDecoration.disableHover', false);
+		if (!disableHover && window.activeTextEditor && isResourceSchemeSupported(window.activeTextEditor.document.uri)) {
 			this._hoverDisposable = languages.registerHoverProvider({
 				pattern: window.activeTextEditor.document.uri.fsPath
 			}, this);

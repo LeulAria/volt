@@ -22,6 +22,7 @@ import { IConfigurationService } from '../../../../platform/configuration/common
 import { IContextKeyService } from '../../../../platform/contextkey/common/contextkey.js';
 import { IFileService } from '../../../../platform/files/common/files.js';
 import { ILogService } from '../../../../platform/log/common/log.js';
+import { IWorkspaceEditingService } from '../../../services/workspaces/common/workspaceEditing.js';
 import { IMarkerService } from '../../../../platform/markers/common/markers.js';
 import { INotificationService } from '../../../../platform/notification/common/notification.js';
 import { IOpenerService } from '../../../../platform/opener/common/opener.js';
@@ -94,7 +95,8 @@ export class TaskService extends AbstractTaskService {
 		@IInstantiationService instantiationService: IInstantiationService,
 		@IRemoteAgentService remoteAgentService: IRemoteAgentService,
 		@IAccessibilitySignalService accessibilitySignalService: IAccessibilitySignalService,
-		@IHostService _hostService: IHostService
+		@IHostService _hostService: IHostService,
+		@IWorkspaceEditingService workspaceEditingService: IWorkspaceEditingService
 	) {
 		super(configurationService,
 			markerService,
@@ -132,7 +134,8 @@ export class TaskService extends AbstractTaskService {
 			lifecycleService,
 			remoteAgentService,
 			instantiationService,
-			_hostService
+			_hostService,
+			workspaceEditingService
 		);
 		this._register(lifecycleService.onBeforeShutdown(event => event.veto(this.beforeShutdown(), 'veto.tasks')));
 	}

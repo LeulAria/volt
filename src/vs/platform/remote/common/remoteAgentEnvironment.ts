@@ -12,6 +12,8 @@ export interface IRemoteAgentEnvironment {
 	pid: number;
 	connectionToken: string;
 	appRoot: URI;
+	execPath: string;
+	tmpDir: URI;
 	settingsPath: URI;
 	logsPath: URI;
 	extensionHostLogsPath: URI;
@@ -28,6 +30,7 @@ export interface IRemoteAgentEnvironment {
 		home: URI;
 	};
 	isUnsupportedGlibc: boolean;
+	reconnectionGraceTime?: number;
 }
 
 export interface RemoteAgentConnectionContext {

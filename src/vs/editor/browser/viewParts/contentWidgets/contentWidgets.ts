@@ -19,6 +19,11 @@ import { IPosition, Position } from '../../../common/core/position.js';
 import { IViewModel } from '../../../common/viewModel.js';
 
 /**
+ * Clearance kept between a widget overflowing the editor and the left/right edges of the window.
+ */
+const OVERFLOWING_WIDGET_WINDOW_PADDING = 15;
+
+/**
  * This view part is responsible for rendering the content widgets, which are
  * used for rendering elements that are associated to an editor position,
  * such as suggestions or the parameter hints.
@@ -52,6 +57,14 @@ export class ViewContentWidgets extends ViewPart {
 	public override dispose(): void {
 		super.dispose();
 		this._fixedContainingBlock.dispose();
+		// Widgets outlive the view, so detach their dom nodes to not keep this view's DOM alive (#146841)
+		for (const widget of Object.values(this._widgets)) {
+			const domNode = widget.domNode.domNode;
+			if (domNode.parentElement === this.domNode.domNode || domNode.parentElement === this.overflowingContentWidgetsDomNode.domNode) {
+				domNode.remove();
+				domNode.removeAttribute('monaco-visible-content-widget');
+			}
+		}
 		this._widgets = {};
 	}
 
@@ -120,7 +133,9 @@ export class ViewContentWidgets extends ViewPart {
 		const myWidget = this._widgets[widget.getId()];
 		myWidget.setPosition(primaryAnchor, secondaryAnchor, preference, affinity);
 
-		this.setShouldRender();
+		if (!myWidget.useDisplayNone) {
+			this.setShouldRender();
+		}
 	}
 
 	public removeWidget(widget: IContentWidget): void {
@@ -144,7 +159,7 @@ export class ViewContentWidgets extends ViewPart {
 		return false;
 	}
 
-	public onBeforeRender(viewportData: ViewportData): void {
+	public override onBeforeRender(viewportData: ViewportData): void {
 		const keys = Object.keys(this._widgets);
 		for (const widgetId of keys) {
 			this._widgets[widgetId].onBeforeRender(viewportData);
@@ -218,6 +233,7 @@ class Widget {
 	private _isVisible: boolean;
 
 	private _renderData: IRenderData | null;
+	public readonly useDisplayNone: boolean;
 
 	constructor(context: ViewContext, viewDomNode: FastDomNode<HTMLElement>, actual: IContentWidget, private readonly _fixedContainingBlock: FixedContainingBlock) {
 		this._context = context;
@@ -232,6 +248,7 @@ class Widget {
 		this.id = this._actual.getId();
 		this.allowEditorOverflow = (this._actual.allowEditorOverflow || false) && allowOverflow;
 		this.suppressMouseDown = this._actual.suppressMouseDown || false;
+		this.useDisplayNone = this._actual.useDisplayNone || false;
 
 		this._fixedOverflowWidgets = options.get(EditorOption.fixedOverflowWidgets);
 		this._contentWidth = layoutInfo.contentWidth;
@@ -288,17 +305,18 @@ class Widget {
 	private _getMaxWidth(): number {
 		const elDocument = this.domNode.domNode.ownerDocument;
 		const elWindow = elDocument.defaultView;
-		return (
-			this.allowEditorOverflow
-				? elWindow?.innerWidth || elDocument.documentElement.offsetWidth || elDocument.body.offsetWidth
-				: this._contentWidth
-		);
+		if (!this.allowEditorOverflow) {
+			return this._contentWidth;
+		}
+		const windowWidth = elWindow?.innerWidth || elDocument.documentElement.offsetWidth || elDocument.body.offsetWidth;
+		// A wider widget cannot keep the padding on both sides of the window, see _layoutHorizontalSegmentInPage
+		return Math.max(0, windowWidth - 2 * OVERFLOWING_WIDGET_WINDOW_PADDING);
 	}
 
 	public setPosition(primaryAnchor: IPosition | null, secondaryAnchor: IPosition | null, preference: ContentWidgetPositionPreference[] | null, affinity: PositionAffinity | null): void {
 		this._setPosition(affinity, primaryAnchor, secondaryAnchor);
 		this._preference = preference;
-		if (this._primaryAnchor.viewPosition && this._preference && this._preference.length > 0) {
+		if (!this.useDisplayNone && this._primaryAnchor.viewPosition && this._preference && this._preference.length > 0) {
 			// this content widget would like to be visible if possible
 			// we change it from `display:none` to `display:block` even if it
 			// might be outside the viewport such that we can measure its size
@@ -340,13 +358,9 @@ class Widget {
 	}
 
 	private _layoutHorizontalSegmentInPage(windowSize: dom.Dimension, domNodePosition: dom.IDomNodePagePosition, left: number, width: number): [number, number] {
-		// Leave some clearance to the left/right
-		const LEFT_PADDING = 15;
-		const RIGHT_PADDING = 15;
-
 		// Initially, the limits are defined as the dom node limits
-		const MIN_LIMIT = Math.max(LEFT_PADDING, domNodePosition.left - width);
-		const MAX_LIMIT = Math.min(domNodePosition.left + domNodePosition.width + width, windowSize.width - RIGHT_PADDING);
+		const MIN_LIMIT = Math.max(OVERFLOWING_WIDGET_WINDOW_PADDING, domNodePosition.left - width);
+		const MAX_LIMIT = Math.min(domNodePosition.left + domNodePosition.width + width, windowSize.width - OVERFLOWING_WIDGET_WINDOW_PADDING);
 
 		const elDocument = this._viewDomNode.domNode.ownerDocument;
 		const elWindow = elDocument.defaultView;
@@ -639,6 +653,7 @@ class AnchorCoordinate {
 	) { }
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function safeInvoke<T extends (...args: any[]) => any>(fn: T, thisArg: ThisParameterType<T>, ...args: Parameters<T>): ReturnType<T> | null {
 	try {
 		return fn.call(thisArg, ...args);

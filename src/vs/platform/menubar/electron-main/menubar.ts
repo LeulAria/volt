@@ -26,6 +26,7 @@ import { INativeRunActionInWindowRequest, INativeRunKeybindingInWindowRequest, I
 import { ICodeWindow } from '../../window/electron-main/window.js';
 import { IWindowsCountChangedEvent, IWindowsMainService, OpenContext } from '../../windows/electron-main/windows.js';
 import { IWorkspacesHistoryMainService } from '../../workspaces/electron-main/workspacesHistoryMainService.js';
+import { isFocusInFrameNestedInWebview } from '../../webview/electron-main/webviewFrames.js';
 import { Disposable } from '../../../base/common/lifecycle.js';
 
 const telemetryFrom = 'menu';
@@ -33,6 +34,7 @@ const telemetryFrom = 'menu';
 interface IMenuItemClickHandler {
 	inDevTools: (contents: WebContents) => void;
 	inNoWindow: () => void;
+	inFrameNestedInWebview: (contents: WebContents) => void;
 }
 
 type IMenuItemInvocation = (
@@ -83,9 +85,9 @@ export class Menubar extends Disposable {
 	) {
 		super();
 
-		this.menuUpdater = new RunOnceScheduler(() => this.doUpdateMenu(), 0);
+		this.menuUpdater = this._register(new RunOnceScheduler(() => this.doUpdateMenu(), 0));
 
-		this.menuGC = new RunOnceScheduler(() => { this.oldMenus = []; }, 10000);
+		this.menuGC = this._register(new RunOnceScheduler(() => { this.oldMenus = []; }, 10000));
 
 		this.menubarMenus = Object.create(null);
 		this.keybindings = Object.create(null);
@@ -179,8 +181,13 @@ export class Menubar extends Disposable {
 
 		// Listen to some events from window service to update menu
 		this._register(this.windowsMainService.onDidChangeWindowsCount(e => this.onDidChangeWindowsCount(e)));
-		this._register(this.nativeHostMainService.onDidBlurMainWindow(() => this.onDidChangeWindowFocus()));
-		this._register(this.nativeHostMainService.onDidFocusMainWindow(() => this.onDidChangeWindowFocus()));
+		this._register(this.nativeHostMainService.onDidBlurMainOrAuxiliaryWindow(() => this.onDidChangeWindowFocus()));
+		this._register(this.nativeHostMainService.onDidFocusMainOrAuxiliaryWindow(() => this.onDidChangeWindowFocus()));
+		this._register(this.nativeHostMainService.onDidChangeWindowAlwaysOnTop(() => this.scheduleUpdateMenu()));
+
+		// Rebuild menu when update state changes so update menu items reflect
+		// the current state (e.g. "Restart to Update" instead of "Check for Updates...").
+		this._register(this.updateService.onStateChange(() => this.scheduleUpdateMenu()));
 	}
 
 	private get currentEnableMenuBarMnemonics(): boolean {
@@ -529,17 +536,17 @@ export class Menubar extends Disposable {
 							menu.append(this.createMenuItem(item.label, item.id, false, item.checked));
 						}
 					} else {
-						menu.append(this.createMenuItem(item.label, item.id, item.enabled === false ? false : true, !!item.checked));
+						menu.append(this.createMenuItem(item.label, item.id, item.enabled !== false, !!item.checked));
 					}
 				} else {
-					menu.append(this.createMenuItem(item.label, item.id, item.enabled === false ? false : true, !!item.checked));
+					menu.append(this.createMenuItem(item.label, item.id, item.enabled !== false, !!item.checked));
 				}
 			}
 		});
 	}
 
 	private setMenuById(menu: Menu, menuId: string): void {
-		if (this.menubarMenus && this.menubarMenus[menuId]) {
+		if (this.menubarMenus?.[menuId]) {
 			this.setMenu(menu, this.menubarMenus[menuId].items);
 		}
 	}
@@ -587,7 +594,7 @@ export class Menubar extends Disposable {
 		return !!(event.triggeredByAccelerator || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey);
 	}
 
-	private createRoleMenuItem(label: string, commandId: string, role: any): MenuItem {
+	private createRoleMenuItem(label: string, commandId: string, role: 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'pasteAndMatchStyle' | 'delete' | 'selectAll' | 'reload' | 'forceReload' | 'toggleDevTools' | 'resetZoom' | 'zoomIn' | 'zoomOut' | 'toggleSpellChecker' | 'togglefullscreen' | 'window' | 'minimize' | 'close' | 'help' | 'about' | 'services' | 'hide' | 'hideOthers' | 'unhide' | 'quit' | 'showSubstitutions' | 'toggleSmartQuotes' | 'toggleSmartDashes' | 'toggleTextReplacement' | 'startSpeaking' | 'stopSpeaking' | 'zoom' | 'front' | 'appMenu' | 'fileMenu' | 'editMenu' | 'viewMenu' | 'shareMenu' | 'recentDocuments' | 'toggleTabBar' | 'selectNextTab' | 'selectPreviousTab' | 'showAllTabs' | 'mergeAllWindows' | 'clearRecentDocuments' | 'moveTabToNewWindow' | 'windowMenu'): MenuItem {
 		const options: MenuItemConstructorOptions = {
 			label: this.mnemonicLabel(label),
 			role,
@@ -598,8 +605,16 @@ export class Menubar extends Disposable {
 	}
 
 	private setMacWindowMenu(macWindowMenu: Menu): void {
+		const focusedWindow = this.getFocusedWindow();
 		const minimize = new MenuItem({ label: nls.localize('mMinimize', "Minimize"), role: 'minimize', accelerator: 'Command+M', enabled: this.windowsMainService.getWindowCount() > 0 });
 		const zoom = new MenuItem({ label: nls.localize('mZoom', "Zoom"), role: 'zoom', enabled: this.windowsMainService.getWindowCount() > 0 });
+		const alwaysOnTop = new MenuItem(this.likeAction('workbench.action.toggleWindowAlwaysOnTop', {
+			label: nls.localize('mAlwaysOnTop', "Always on Top"),
+			type: 'checkbox',
+			checked: focusedWindow?.win?.isAlwaysOnTop() ?? false,
+			enabled: !!focusedWindow,
+			click: () => this.nativeHostMainService.toggleWindowAlwaysOnTop(undefined, { targetWindowId: this.getFocusedWindow()?.id })
+		}));
 		const bringAllToFront = new MenuItem({ label: nls.localize('mBringToFront', "Bring All to Front"), role: 'front', enabled: this.windowsMainService.getWindowCount() > 0 });
 		const switchWindow = this.createMenuItem(nls.localize({ key: 'miSwitchWindow', comment: ['&& denotes a mnemonic'] }, "Switch &&Window..."), 'workbench.action.switchWindow');
 
@@ -618,12 +633,18 @@ export class Menubar extends Disposable {
 		[
 			minimize,
 			zoom,
+			alwaysOnTop,
 			__separator__(),
 			switchWindow,
 			...nativeTabMenuItems,
 			__separator__(),
 			bringAllToFront
 		].forEach(item => macWindowMenu.append(item));
+	}
+
+	private getFocusedWindow() {
+		const window = BrowserWindow.getFocusedWindow();
+		return window ? this.windowsMainService.getWindowById(window.id) ?? this.auxiliaryWindowsMainService.getWindowByWebContents(window.webContents) : undefined;
 	}
 
 	private getUpdateMenuItems(): MenuItem[] {
@@ -644,11 +665,12 @@ export class Menubar extends Disposable {
 			case StateType.AvailableForDownload:
 				return [new MenuItem({
 					label: this.mnemonicLabel(nls.localize('miDownloadUpdate', "D&&ownload Available Update")), click: () => {
-						this.updateService.downloadUpdate();
+						this.updateService.downloadUpdate(true);
 					}
 				})];
 
 			case StateType.Downloading:
+			case StateType.Overwriting:
 				return [new MenuItem({ label: nls.localize('miDownloadingUpdate', "Downloading Update..."), enabled: false })];
 
 			case StateType.Downloaded:
@@ -661,6 +683,9 @@ export class Menubar extends Disposable {
 
 			case StateType.Updating:
 				return [new MenuItem({ label: nls.localize('miInstallingUpdate', "Installing Update..."), enabled: false })];
+
+			case StateType.Cancelling:
+				return [new MenuItem({ label: nls.localize('miCancellingUpdate', "Cancelling Update..."), enabled: false })];
 
 			case StateType.Ready:
 				return [new MenuItem({
@@ -675,25 +700,18 @@ export class Menubar extends Disposable {
 		}
 	}
 
-	private createMenuItem(label: string, commandId: string | string[], enabled?: boolean, checked?: boolean): MenuItem;
-	private createMenuItem(label: string, click: () => void, enabled?: boolean, checked?: boolean): MenuItem;
-	private createMenuItem(arg1: string, arg2: any, arg3?: boolean, arg4?: boolean): MenuItem {
-		const label = this.mnemonicLabel(arg1);
-		const click: () => void = (typeof arg2 === 'function') ? arg2 : (menuItem: MenuItem & IMenuItemWithKeybinding, win: BrowserWindow, event: KeyboardEvent) => {
+	private createMenuItem(labelOpt: string, commandId: string, enabledOpt?: boolean, checkedOpt?: boolean): MenuItem {
+		const label = this.mnemonicLabel(labelOpt);
+		const click = (menuItem: MenuItem & IMenuItemWithKeybinding, window: BaseWindow | undefined, event: KeyboardEvent) => {
 			const userSettingsLabel = menuItem ? menuItem.userSettingsLabel : null;
-			let commandId = arg2;
-			if (Array.isArray(arg2)) {
-				commandId = this.isOptionClick(event) ? arg2[1] : arg2[0]; // support alternative action if we got multiple action Ids and the option key was pressed while invoking
-			}
-
 			if (userSettingsLabel && event.triggeredByAccelerator) {
 				this.runActionInRenderer({ type: 'keybinding', userSettingsLabel });
 			} else {
 				this.runActionInRenderer({ type: 'commandId', commandId });
 			}
 		};
-		const enabled = typeof arg3 === 'boolean' ? arg3 : this.windowsMainService.getWindowCount() > 0;
-		const checked = typeof arg4 === 'boolean' ? arg4 : false;
+		const enabled = typeof enabledOpt === 'boolean' ? enabledOpt : this.windowsMainService.getWindowCount() > 0;
+		const checked = typeof checkedOpt === 'boolean' ? checkedOpt : false;
 
 		const options: MenuItemConstructorOptions = {
 			label,
@@ -704,13 +722,6 @@ export class Menubar extends Disposable {
 		if (checked) {
 			options.type = 'checkbox';
 			options.checked = checked;
-		}
-
-		let commandId: string | undefined;
-		if (typeof arg2 === 'string') {
-			commandId = arg2;
-		} else if (Array.isArray(arg2)) {
-			commandId = arg2[0];
 		}
 
 		if (isMacintosh) {
@@ -728,17 +739,20 @@ export class Menubar extends Disposable {
 			if (commandId === 'undo') {
 				options.click = this.makeContextAwareClickHandler(click, {
 					inDevTools: devTools => devTools.undo(),
-					inNoWindow: () => Menu.sendActionToFirstResponder('undo:')
+					inNoWindow: () => Menu.sendActionToFirstResponder('undo:'),
+					inFrameNestedInWebview: contents => contents.undo()
 				});
 			} else if (commandId === 'redo') {
 				options.click = this.makeContextAwareClickHandler(click, {
 					inDevTools: devTools => devTools.redo(),
-					inNoWindow: () => Menu.sendActionToFirstResponder('redo:')
+					inNoWindow: () => Menu.sendActionToFirstResponder('redo:'),
+					inFrameNestedInWebview: contents => contents.redo()
 				});
 			} else if (commandId === 'editor.action.selectAll') {
 				options.click = this.makeContextAwareClickHandler(click, {
 					inDevTools: devTools => devTools.selectAll(),
-					inNoWindow: () => Menu.sendActionToFirstResponder('selectAll:')
+					inNoWindow: () => Menu.sendActionToFirstResponder('selectAll:'),
+					inFrameNestedInWebview: contents => contents.selectAll()
 				});
 			}
 		}
@@ -760,6 +774,16 @@ export class Menubar extends Disposable {
 			const pageContents = this.windowsMainService.getFrontWindowOf(activeWindow.id)?.webContents ?? activeWindow.webContents;
 			if (pageContents.isDevToolsFocused() && pageContents.devToolsWebContents) {
 				return contextSpecificHandlers.inDevTools(pageContents.devToolsWebContents);
+			}
+
+			// Focus is not in the workbench webContents
+			if (!activeWindow.webContents.isFocused()) {
+				return contextSpecificHandlers.inNoWindow();
+			}
+
+			// Focus is in a frame nested in a webview, which the workbench can't reach
+			if (isFocusInFrameNestedInWebview(activeWindow.webContents)) {
+				return contextSpecificHandlers.inFrameNestedInWebview(activeWindow.webContents);
 			}
 
 			// Finally execute command in Window

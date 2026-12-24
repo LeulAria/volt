@@ -11,6 +11,7 @@ import { ConfigurationTarget } from '../../../../platform/configuration/common/c
 import { isBoolean, isString } from '../../../../base/common/types.js';
 import { IconContribution, IconDefinition } from '../../../../platform/theme/common/iconRegistry.js';
 import { ColorScheme, ThemeTypeSelector } from '../../../../platform/theme/common/theme.js';
+import { IDisposable } from '../../../../base/common/lifecycle.js';
 
 export const IWorkbenchThemeService = refineServiceDecorator<IThemeService, IWorkbenchThemeService>(IThemeService);
 
@@ -38,17 +39,35 @@ export enum ThemeSettings {
 	SYSTEM_COLOR_THEME = 'window.systemColorTheme'
 }
 
-export enum ThemeSettingDefaults {
-	COLOR_THEME_DARK = 'Volt Dark',
-	COLOR_THEME_LIGHT = 'Volt Light',
-	COLOR_THEME_HC_DARK = 'Volt Dark High Contrast',
-	COLOR_THEME_HC_LIGHT = 'Default High Contrast Light',
+export namespace ThemeSettingDefaults {
+	export const COLOR_THEME_DARK = 'Volt Dark';
+	export const COLOR_THEME_LIGHT = 'Volt Light';
+	export const COLOR_THEME_HC_DARK = 'Volt Dark High Contrast';
+	export const COLOR_THEME_HC_LIGHT = 'Default High Contrast Light';
 
-	COLOR_THEME_DARK_OLD = 'Default Dark+',
-	COLOR_THEME_LIGHT_OLD = 'Default Light+',
+	export const FILE_ICON_THEME = 'material-icon-theme';
+	export const PRODUCT_ICON_THEME = 'Default';
+}
 
-	FILE_ICON_THEME = 'material-icon-theme',
-	PRODUCT_ICON_THEME = 'Default',
+/**
+ * Migrates legacy theme settings IDs to their current equivalents.
+ * Theme IDs were simplified: "Default" prefix was removed from built-in themes,
+ * and "Experimental" prefix was replaced when VS Code themes became GA.
+ */
+export function migrateThemeSettingsId(settingsId: string): string {
+	switch (settingsId) {
+		case 'Default Dark Modern': return 'Dark Modern';
+		case 'Default Light Modern': return 'Light Modern';
+		case 'Default Dark+': return 'Dark+';
+		case 'Default Light+': return 'Light+';
+		case 'Experimental Dark':
+		case 'VS Code Dark':
+			return ThemeSettingDefaults.COLOR_THEME_DARK;
+		case 'Experimental Light':
+		case 'VS Code Light':
+			return ThemeSettingDefaults.COLOR_THEME_LIGHT;
+	}
+	return settingsId;
 }
 
 export const COLOR_THEME_DARK_INITIAL_COLORS = {
@@ -374,9 +393,14 @@ export interface IWorkbenchThemeService extends IThemeService {
 	readonly _serviceBrand: undefined;
 	setColorTheme(themeId: string | undefined | IWorkbenchColorTheme, settingsTarget: ThemeSettingTarget): Promise<IWorkbenchColorTheme | null>;
 	getColorTheme(): IWorkbenchColorTheme;
+	/** Returns the selected theme and user customizations without window-local overlays. */
+	getBaseColorTheme(): IWorkbenchColorTheme;
 	getColorThemes(): Promise<IWorkbenchColorTheme[]>;
 	getMarketplaceColorThemes(publisher: string, name: string, version: string): Promise<IWorkbenchColorTheme[]>;
-	onDidColorThemeChange: Event<IWorkbenchColorTheme>;
+	readonly onDidColorThemeChange: Event<IWorkbenchColorTheme>;
+
+	/** Applies window-local colors computed from the base theme, without persisting them or changing the selected theme. */
+	registerColorThemeOverlay(getColors: (theme: IWorkbenchColorTheme) => IColorMap): IDisposable;
 
 	getPreferredColorScheme(): ColorScheme | undefined;
 
@@ -384,13 +408,13 @@ export interface IWorkbenchThemeService extends IThemeService {
 	getFileIconTheme(): IWorkbenchFileIconTheme;
 	getFileIconThemes(): Promise<IWorkbenchFileIconTheme[]>;
 	getMarketplaceFileIconThemes(publisher: string, name: string, version: string): Promise<IWorkbenchFileIconTheme[]>;
-	onDidFileIconThemeChange: Event<IWorkbenchFileIconTheme>;
+	readonly onDidFileIconThemeChange: Event<IWorkbenchFileIconTheme>;
 
 	setProductIconTheme(iconThemeId: string | undefined | IWorkbenchProductIconTheme, settingsTarget: ThemeSettingTarget): Promise<IWorkbenchProductIconTheme>;
 	getProductIconTheme(): IWorkbenchProductIconTheme;
 	getProductIconThemes(): Promise<IWorkbenchProductIconTheme[]>;
 	getMarketplaceProductIconThemes(publisher: string, name: string, version: string): Promise<IWorkbenchProductIconTheme[]>;
-	onDidProductIconThemeChange: Event<IWorkbenchProductIconTheme>;
+	readonly onDidProductIconThemeChange: Event<IWorkbenchProductIconTheme>;
 }
 
 export interface IThemeScopedColorCustomizations {
@@ -473,6 +497,9 @@ export interface ITokenColorizationSetting {
 	foreground?: string;
 	background?: string;
 	fontStyle?: string; /* [italic|bold|underline|strikethrough] */
+	fontFamily?: string;
+	fontSize?: number;
+	lineHeight?: number;
 }
 
 export interface ISemanticTokenColorizationSetting {

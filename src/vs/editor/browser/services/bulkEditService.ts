@@ -37,7 +37,7 @@ export class ResourceEdit {
 
 export class ResourceTextEdit extends ResourceEdit implements IWorkspaceTextEdit {
 
-	static is(candidate: any): candidate is IWorkspaceTextEdit {
+	static is(candidate: unknown): candidate is IWorkspaceTextEdit {
 		if (candidate instanceof ResourceTextEdit) {
 			return true;
 		}
@@ -66,7 +66,7 @@ export class ResourceTextEdit extends ResourceEdit implements IWorkspaceTextEdit
 
 export class ResourceFileEdit extends ResourceEdit implements IWorkspaceFileEdit {
 
-	static is(candidate: any): candidate is IWorkspaceFileEdit {
+	static is(candidate: unknown): candidate is IWorkspaceFileEdit {
 		if (candidate instanceof ResourceFileEdit) {
 			return true;
 		} else {
@@ -103,9 +103,17 @@ export interface IBulkEditOptions {
 	quotableLabel?: string;
 	undoRedoSource?: UndoRedoSource;
 	undoRedoGroupId?: number;
+	undoStopBefore?: boolean;
+	undoStopAfter?: boolean;
 	confirmBeforeUndo?: boolean;
 	respectAutoSaveConfig?: boolean;
 	reason?: TextModelEditSource;
+}
+
+export interface IBulkEditStep {
+	readonly edits: ResourceEdit[] | WorkspaceEdit;
+	readonly undoStopBefore?: boolean;
+	readonly undoStopAfter?: boolean;
 }
 
 export interface IBulkEditResult {
@@ -123,4 +131,6 @@ export interface IBulkEditService {
 	setPreviewHandler(handler: IBulkEditPreviewHandler): IDisposable;
 
 	apply(edit: ResourceEdit[] | WorkspaceEdit, options?: IBulkEditOptions): Promise<IBulkEditResult>;
+
+	applySequence?(steps: readonly IBulkEditStep[], options?: IBulkEditOptions): Promise<IBulkEditResult>;
 }

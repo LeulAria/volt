@@ -22,7 +22,7 @@ import { IWorkbenchContribution } from '../../../common/contributions.js';
 import { ResourceMap } from '../../../../base/common/map.js';
 import { IUriIdentityService } from '../../../../platform/uriIdentity/common/uriIdentity.js';
 import { ContextKeyTrueExpr, ContextKeyFalseExpr, IContextKey, IContextKeyService, RawContextKey } from '../../../../platform/contextkey/common/contextkey.js';
-import { autorun, autorunWithStore, IObservable, observableFromEvent } from '../../../../base/common/observable.js';
+import { autorun, IObservable, observableFromEvent } from '../../../../base/common/observable.js';
 import { EditorInput } from '../../../common/editor/editorInput.js';
 import { registerAction2, Action2, MenuId } from '../../../../platform/actions/common/actions.js';
 import { ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
@@ -69,6 +69,8 @@ class QuickDiffDecorator extends Disposable {
 	private modifiedSecondaryPatternOptions: ModelDecorationOptions;
 	private deletedOptions: ModelDecorationOptions;
 	private deletedSecondaryOptions: ModelDecorationOptions;
+	private deletedTopOptions: ModelDecorationOptions;
+	private deletedSecondaryTopOptions: ModelDecorationOptions;
 	private decorationsCollection: IEditorDecorationsCollection | undefined;
 
 	constructor(
@@ -117,6 +119,8 @@ class QuickDiffDecorator extends Disposable {
 		};
 		this.deletedOptions = QuickDiffDecorator.createDecoration('dirty-diff-deleted primary', diffDeleted, diffDeletedOptions);
 		this.deletedSecondaryOptions = QuickDiffDecorator.createDecoration('dirty-diff-deleted secondary', diffDeleted, diffDeletedOptions);
+		this.deletedTopOptions = QuickDiffDecorator.createDecoration('dirty-diff-deleted primary top', diffDeleted, diffDeletedOptions);
+		this.deletedSecondaryTopOptions = QuickDiffDecorator.createDecoration('dirty-diff-deleted secondary top', diffDeleted, diffDeletedOptions);
 
 		this._register(configurationService.onDidChangeConfiguration(e => {
 			if (e.affectsConfiguration('scm.diffDecorationsGutterPattern')) {
@@ -168,17 +172,23 @@ class QuickDiffDecorator extends Disposable {
 							: pattern.added ? this.addedSecondaryPatternOptions : this.addedSecondaryOptions
 					});
 					break;
-				case ChangeType.Delete:
+				case ChangeType.Delete: {
+					// Lines deleted at the beginning of the file are shown at the top of the first line
+					const isTop = startLineNumber === 0;
+					const lineNumber = isTop ? 1 : startLineNumber;
+					// The column selects the wrapped row of the line: the first one for the top marker, the last one otherwise
+					const column = isTop ? 1 : Number.MAX_VALUE;
 					decorations.push({
 						range: {
-							startLineNumber: startLineNumber, startColumn: Number.MAX_VALUE,
-							endLineNumber: startLineNumber, endColumn: Number.MAX_VALUE
+							startLineNumber: lineNumber, startColumn: column,
+							endLineNumber: lineNumber, endColumn: column
 						},
 						options: quickDiff.kind === 'primary' || quickDiff.kind === 'contributed'
-							? this.deletedOptions
-							: this.deletedSecondaryOptions
+							? isTop ? this.deletedTopOptions : this.deletedOptions
+							: isTop ? this.deletedSecondaryTopOptions : this.deletedSecondaryOptions
 					});
 					break;
+				}
 				case ChangeType.Modify:
 					decorations.push({
 						range: {
@@ -216,6 +226,8 @@ interface QuickDiffWorkbenchControllerViewState {
 }
 
 export class QuickDiffWorkbenchController extends Disposable implements IWorkbenchContribution {
+
+	static readonly ID = 'workbench.contrib.quickDiffWorkbenchController';
 
 	private enabled = false;
 	private readonly quickDiffDecorationCount: IContextKey<number>;
@@ -289,6 +301,11 @@ export class QuickDiffWorkbenchController extends Disposable implements IWorkben
 	private setViewState(state: QuickDiffWorkbenchControllerViewState): void {
 		this.viewState = state;
 		this.stylesheet.textContent = `
+			/* The editor sizes line decorations to the whole area left of the text: limit the hit area to the bar, so that clicks next to it place the cursor */
+			.monaco-editor .dirty-diff-glyph {
+				box-sizing: border-box;
+				width: ${state.width}px !important;
+			}
 			.monaco-editor .dirty-diff-added,
 			.monaco-editor .dirty-diff-modified {
 				border-left-width:${state.width}px;
@@ -338,7 +355,7 @@ export class QuickDiffWorkbenchController extends Disposable implements IWorkben
 	}
 
 	private onDidActiveEditorChange(): void {
-		this.transientDisposables.add(autorunWithStore((reader, store) => {
+		this.transientDisposables.add(autorun(reader => {
 			const activeEditor = this.activeEditor.read(reader);
 			const activeTextEditorControl = this.editorService.activeTextEditorControl;
 
@@ -353,7 +370,7 @@ export class QuickDiffWorkbenchController extends Disposable implements IWorkben
 				return;
 			}
 
-			store.add(quickDiffModelRef);
+			reader.store.add(quickDiffModelRef);
 
 			const visibleDecorationCount = observableFromEvent(this,
 				quickDiffModelRef.object.onDidChange, () => {
@@ -361,7 +378,7 @@ export class QuickDiffWorkbenchController extends Disposable implements IWorkben
 					return quickDiffModelRef.object.changes.filter(change => visibleQuickDiffs.some(quickDiff => quickDiff.id === change.providerId)).length;
 				});
 
-			store.add(autorun(reader => {
+			reader.store.add(autorun(reader => {
 				const count = visibleDecorationCount.read(reader);
 				this.quickDiffDecorationCount.set(count);
 			}));
@@ -369,7 +386,7 @@ export class QuickDiffWorkbenchController extends Disposable implements IWorkben
 	}
 
 	private onDidChangeQuickDiffProviders(): void {
-		this.transientDisposables.add(autorunWithStore((reader, store) => {
+		this.transientDisposables.add(autorun(reader => {
 			const providers = this.quickDiffProviders.read(reader);
 
 			const labels: string[] = [];
@@ -383,7 +400,7 @@ export class QuickDiffWorkbenchController extends Disposable implements IWorkben
 				const group = provider.kind !== 'contributed' ? '0_scm' : '1_contributed';
 				const order = index + 1;
 
-				store.add(registerAction2(class extends Action2 {
+				reader.store.add(registerAction2(class extends Action2 {
 					constructor() {
 						super({
 							id: `workbench.scm.action.toggleQuickDiffVisibility.${provider.id}`,

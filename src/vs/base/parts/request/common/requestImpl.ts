@@ -6,9 +6,11 @@
 import { bufferToStream, newWriteableBufferStream, VSBuffer, VSBufferWriteableStream } from '../../../common/buffer.js';
 import { CancellationToken } from '../../../common/cancellation.js';
 import { canceled } from '../../../common/errors.js';
+import { clearMarks, mark } from '../../../common/performance.js';
+import { StopWatch } from '../../../common/stopwatch.js';
 import { IHeaders, IRequestContext, IRequestOptions, OfflineError } from './request.js';
 
-export async function request(options: IRequestOptions, token: CancellationToken, isOnline?: () => boolean): Promise<IRequestContext> {
+export async function request(options: IRequestOptions, token: CancellationToken, isOnline?: () => boolean, fetcher: typeof fetch = fetch): Promise<IRequestContext> {
 	if (token.isCancellationRequested) {
 		throw canceled();
 	}
@@ -19,6 +21,16 @@ export async function request(options: IRequestOptions, token: CancellationToken
 		cancellation.signal,
 		AbortSignal.timeout(options.timeout),
 	]) : cancellation.signal;
+	const watch = options.diagnosticId ? StopWatch.create(false) : undefined;
+	const marks: string[] = [];
+	let phase = 'headers';
+	const trace = (event: string) => {
+		if (options.diagnosticId) {
+			const name = `code/request/${options.diagnosticId}/${event}`;
+			marks.push(name);
+			mark(name);
+		}
+	};
 
 	// Once the body streams, the pump owns the cancellation listener so a cancel still aborts mid-body.
 	let streaming = false;
@@ -37,29 +49,48 @@ export async function request(options: IRequestOptions, token: CancellationToken
 			// redirect: in a browser it answers with an opaque response (status 0, no headers).
 			fetchInit.redirect = 'manual';
 		}
-		const res = await fetch(options.url || '', fetchInit);
+		trace('start');
+		const res = await fetcher(options.url || '', fetchInit);
+		const responseHeadersMs = watch?.elapsed();
+		trace('headersReceived');
+		phase = 'body';
 		const head = {
 			statusCode: res.status,
 			headers: getResponseHeaders(res),
 		};
-		if (!res.body) {
-			return { res: head, stream: bufferToStream(VSBuffer.wrap(new Uint8Array(await res.arrayBuffer()))) };
+		if (!res.body || watch) {
+			// No body to stream, or the caller measures the request: its timings need the whole body.
+			const body = new Uint8Array(await res.arrayBuffer());
+			const responseBodyMs = watch && responseHeadersMs !== undefined ? watch.elapsed() - responseHeadersMs : undefined;
+			trace('bodyReceived');
+			return {
+				res: head,
+				stream: bufferToStream(VSBuffer.wrap(body)),
+				...(responseHeadersMs !== undefined && responseBodyMs !== undefined ? {
+					timings: { responseHeadersMs, responseBodyMs, decodedBodyBytes: body.byteLength },
+				} : {}),
+			};
 		}
 		// Hand each chunk on as it arrives: a streamed (SSE) answer must not wait for the whole body.
 		const stream = newWriteableBufferStream();
 		streaming = true;
-		void pumpBody(res.body, stream, options, isOnline).finally(() => disposable.dispose());
+		void pumpBody(res.body, stream, options, signal, isOnline).finally(() => disposable.dispose());
 		return { res: head, stream };
 	} catch (err) {
-		throw requestError(err, options, isOnline);
+		const error = requestError(err, options, signal, isOnline);
+		trace(`${phase}/${!isTimeout(err, signal) && (token.isCancellationRequested || (err as { readonly name?: unknown } | null | undefined)?.name === 'AbortError') ? 'cancelled' : 'failed'}`);
+		throw error;
 	} finally {
 		if (!streaming) {
 			disposable.dispose();
 		}
+		for (const name of marks) {
+			clearMarks(name);
+		}
 	}
 }
 
-async function pumpBody(body: NonNullable<Response['body']>, stream: VSBufferWriteableStream, options: IRequestOptions, isOnline?: () => boolean): Promise<void> {
+async function pumpBody(body: NonNullable<Response['body']>, stream: VSBufferWriteableStream, options: IRequestOptions, signal: AbortSignal, isOnline?: () => boolean): Promise<void> {
 	const reader = body.getReader();
 	try {
 		while (true) {
@@ -72,7 +103,7 @@ async function pumpBody(body: NonNullable<Response['body']>, stream: VSBufferWri
 			}
 		}
 	} catch (err) {
-		const error = requestError(err, options, isOnline);
+		const error = requestError(err, options, signal, isOnline);
 		stream.error(error instanceof Error ? error : new Error(String(error)));
 	} finally {
 		reader.releaseLock();
@@ -80,16 +111,21 @@ async function pumpBody(body: NonNullable<Response['body']>, stream: VSBufferWri
 	}
 }
 
-function requestError(err: unknown, options: IRequestOptions, isOnline?: () => boolean): unknown {
+/** Chromium body reads throw AbortError even when the signal was aborted by a timeout. */
+function isTimeout(err: unknown, signal: AbortSignal): boolean {
+	const name = (err as { readonly name?: unknown } | null | undefined)?.name;
+	return name === 'TimeoutError' || (name === 'AbortError' && signal.reason?.name === 'TimeoutError');
+}
+
+function requestError(err: unknown, options: IRequestOptions, signal: AbortSignal, isOnline?: () => boolean): unknown {
 	if (isOnline && !isOnline()) {
 		return new OfflineError();
 	}
-	const name = (err as { readonly name?: unknown } | null | undefined)?.name;
-	if (name === 'AbortError') {
-		return canceled();
-	}
-	if (name === 'TimeoutError') {
+	if (isTimeout(err, signal)) {
 		return new Error(`Fetch timeout: ${options.timeout}ms`);
+	}
+	if ((err as { readonly name?: unknown } | null | undefined)?.name === 'AbortError') {
+		return canceled();
 	}
 	return err;
 }

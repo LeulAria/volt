@@ -3,9 +3,10 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { isSafari, setFullscreen } from '../../base/browser/browser.js';
-import { addDisposableListener, EventHelper, EventType, getActiveWindow, getWindow, getWindowById, getWindows, getWindowsCount, windowOpenNoOpener, windowOpenPopup, windowOpenWithSuccess } from '../../base/browser/dom.js';
+import { getZoomFactor, isSafari, isMobileStandalone, onDidChangeZoomLevel, setFullscreen } from '../../base/browser/browser.js';
+import { addDisposableListener, EventHelper, EventType, getWindow, getWindowById, getWindows, getWindowsCount, hasAppFocus, windowOpenNoOpener, windowOpenPopup, windowOpenWithSuccess } from '../../base/browser/dom.js';
 import { DomEmitter } from '../../base/browser/event.js';
+import { IPixelRatioMonitor, PixelRatio } from '../../base/browser/pixelRatio.js';
 import { HidDeviceData, requestHidDevice, requestSerialPort, requestUsbDevice, SerialPortData, UsbDeviceData } from '../../base/browser/deviceAccess.js';
 import { timeout } from '../../base/common/async.js';
 import { Event } from '../../base/common/event.js';
@@ -32,6 +33,7 @@ import { createSingleCallFunction } from '../../base/common/functional.js';
 import { IConfigurationService } from '../../platform/configuration/common/configuration.js';
 import { IWorkbenchEnvironmentService } from '../services/environment/common/environmentService.js';
 import { MarkdownString } from '../../base/common/htmlContent.js';
+import { IContextMenuService } from '../../platform/contextview/browser/contextView.js';
 
 export abstract class BaseWindow extends Disposable {
 
@@ -40,9 +42,15 @@ export abstract class BaseWindow extends Disposable {
 
 	constructor(
 		targetWindow: CodeWindow,
-		dom = { getWindowsCount, getWindows }, /* for testing */
+		dom = {
+			getWindowsCount,
+			getWindows,
+			getPixelRatioMonitor: (targetWindow: CodeWindow) => PixelRatio.getInstance(targetWindow)
+		}, /* for testing */
 		@IHostService protected readonly hostService: IHostService,
-		@IWorkbenchEnvironmentService protected readonly environmentService: IWorkbenchEnvironmentService
+		@IWorkbenchEnvironmentService protected readonly environmentService: IWorkbenchEnvironmentService,
+		@IContextMenuService protected readonly contextMenuService: IContextMenuService,
+		@IWorkbenchLayoutService protected readonly layoutService: IWorkbenchLayoutService,
 	) {
 		super();
 
@@ -50,6 +58,24 @@ export abstract class BaseWindow extends Disposable {
 		this.enableMultiWindowAwareTimeout(targetWindow, dom);
 
 		this.registerFullScreenListeners(targetWindow.vscodeWindowId);
+		this.registerContextMenuListeners(targetWindow);
+		this.registerWindowScaleFactors(targetWindow, dom.getPixelRatioMonitor(targetWindow));
+	}
+
+	private registerWindowScaleFactors(targetWindow: CodeWindow, pixelRatio: IPixelRatioMonitor): void {
+		// Auxiliary windows mirror document/body styles, but keep their own workbench styles.
+		const container = this.layoutService.getContainer(targetWindow);
+		const update = () => {
+			container.style.setProperty('--window-zoom-factor', String(getZoomFactor(targetWindow)));
+			container.style.setProperty('--window-device-pixel-ratio', String(pixelRatio.value));
+		};
+		update();
+		this._register(onDidChangeZoomLevel(windowId => {
+			if (windowId === targetWindow.vscodeWindowId) {
+				update();
+			}
+		}));
+		this._register(pixelRatio.onDidChange(update));
 	}
 
 	//#region focus handling in multi-window applications
@@ -70,8 +96,9 @@ export abstract class BaseWindow extends Disposable {
 	}
 
 	private onElementFocus(targetWindow: CodeWindow): void {
-		const activeWindow = getActiveWindow();
-		if (activeWindow !== targetWindow && activeWindow.document.hasFocus()) {
+
+		// Check if focus should transfer: the application currently has focus somewhere, but not in the target window.
+		if (!targetWindow.document.hasFocus() && hasAppFocus()) {
 
 			// Call original focus()
 			targetWindow.focus();
@@ -138,7 +165,7 @@ export abstract class BaseWindow extends Disposable {
 				// this can happen for timeouts on unfocused windows
 				let didClear = false;
 
-				const handle = (window as any).vscodeOriginalSetTimeout.apply(this, [(...args: unknown[]) => {
+				const handle = (window as { vscodeOriginalSetTimeout?: typeof window.setTimeout }).vscodeOriginalSetTimeout?.apply(this, [(...args: unknown[]) => {
 					if (didClear) {
 						return;
 					}
@@ -147,8 +174,10 @@ export abstract class BaseWindow extends Disposable {
 
 				const timeoutDisposable = toDisposable(() => {
 					didClear = true;
-					(window as any).vscodeOriginalClearTimeout(handle);
+					(window as { vscodeOriginalClearTimeout?: typeof window.clearTimeout }).vscodeOriginalClearTimeout?.apply(this, [handle]);
 					timeoutDisposables.delete(timeoutDisposable);
+					// Remove from the window's DisposableStore without re-disposing (we're already inside dispose)
+					disposables.deleteAndLeak(timeoutDisposable);
 				});
 
 				disposables.add(timeoutDisposable);
@@ -170,17 +199,6 @@ export abstract class BaseWindow extends Disposable {
 	}
 
 	//#endregion
-
-	private registerFullScreenListeners(targetWindowId: number): void {
-		this._register(this.hostService.onDidChangeFullScreen(({ windowId, fullscreen }) => {
-			if (windowId === targetWindowId) {
-				const targetWindow = getWindowById(targetWindowId);
-				if (targetWindow) {
-					setFullscreen(fullscreen, targetWindow.window);
-				}
-			}
-		}));
-	}
 
 	//#region Confirm on Shutdown
 
@@ -212,6 +230,29 @@ export abstract class BaseWindow extends Disposable {
 	}
 
 	//#endregion
+
+	private registerFullScreenListeners(targetWindowId: number): void {
+		this._register(this.hostService.onDidChangeFullScreen(({ windowId, fullscreen }) => {
+			if (windowId === targetWindowId) {
+				const targetWindow = getWindowById(targetWindowId);
+				if (targetWindow) {
+					setFullscreen(fullscreen, targetWindow.window);
+				}
+			}
+		}));
+	}
+
+	private registerContextMenuListeners(targetWindow: Window): void {
+		if (targetWindow !== mainWindow) {
+			// we only need to listen in the main window as the code
+			// will go by the active container and update accordingly
+			return;
+		}
+
+		const update = (visible: boolean) => this.layoutService.activeContainer.classList.toggle('context-menu-visible', visible);
+		this._register(this.contextMenuService.onDidShowContextMenu(() => update(true)));
+		this._register(this.contextMenuService.onDidHideContextMenu(() => update(false)));
+	}
 }
 
 export class BrowserWindow extends BaseWindow {
@@ -223,11 +264,12 @@ export class BrowserWindow extends BaseWindow {
 		@ILabelService private readonly labelService: ILabelService,
 		@IProductService private readonly productService: IProductService,
 		@IBrowserWorkbenchEnvironmentService private readonly browserEnvironmentService: IBrowserWorkbenchEnvironmentService,
-		@IWorkbenchLayoutService private readonly layoutService: IWorkbenchLayoutService,
+		@IWorkbenchLayoutService layoutService: IWorkbenchLayoutService,
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
-		@IHostService hostService: IHostService
+		@IHostService hostService: IHostService,
+		@IContextMenuService contextMenuService: IContextMenuService,
 	) {
-		super(mainWindow, undefined, hostService, browserEnvironmentService);
+		super(mainWindow, undefined, hostService, browserEnvironmentService, contextMenuService, layoutService);
 
 		this.registerListeners();
 		this.create();
@@ -335,7 +377,9 @@ export class BrowserWindow extends BaseWindow {
 
 				// HTTP(s): open in new window and deal with potential popup blockers
 				if (matchesScheme(href, Schemas.http) || matchesScheme(href, Schemas.https)) {
-					if (isSafari) {
+					// Both block popups opened outside a user gesture, so use the
+					// open-then-navigate path, which can pick up a reserved window.
+					if (isSafari || isMobileStandalone()) {
 						const opened = windowOpenWithSuccess(href, !isAllowedOpener);
 						if (!opened) {
 							await this.dialogService.prompt({
@@ -354,9 +398,11 @@ export class BrowserWindow extends BaseWindow {
 							});
 						}
 					} else {
-						isAllowedOpener
-							? windowOpenPopup(href)
-							: windowOpenNoOpener(href);
+						if (isAllowedOpener) {
+							windowOpenPopup(href);
+						} else {
+							windowOpenNoOpener(href);
+						}
 					}
 				}
 

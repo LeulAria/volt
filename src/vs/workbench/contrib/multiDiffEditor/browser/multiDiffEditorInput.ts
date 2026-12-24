@@ -4,19 +4,19 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { DeferredPromise, LazyStatefulPromise, Limiter, raceTimeout } from '../../../../base/common/async.js';
-import { BugIndicatingError, onUnexpectedError } from '../../../../base/common/errors.js';
+import { BugIndicatingError, CancellationError, onUnexpectedError } from '../../../../base/common/errors.js';
 import { Event, ValueWithChangeEvent } from '../../../../base/common/event.js';
 import { IMarkdownString } from '../../../../base/common/htmlContent.js';
 import { Disposable, DisposableStore, IDisposable, IReference, MutableDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
 import { parse } from '../../../../base/common/marshalling.js';
 import { Schemas } from '../../../../base/common/network.js';
 import { deepClone } from '../../../../base/common/objects.js';
-import { ObservableLazyPromise, ValueWithChangeEventFromObservable, autorun, constObservable, derived, mapObservableArrayCached, observableFromEvent, observableFromValueWithChangeEvent, observableValue, recomputeInitiallyAndOnChange } from '../../../../base/common/observable.js';
+import { IObservable, ObservableLazyPromise, ValueWithChangeEventFromObservable, autorun, constObservable, derived, mapObservableArrayCached, observableFromEvent, observableFromValueWithChangeEvent, observableValue, recomputeInitiallyAndOnChange, transaction } from '../../../../base/common/observable.js';
 import { ThemeIcon } from '../../../../base/common/themables.js';
 import { isObject } from '../../../../base/common/types.js';
 import { URI } from '../../../../base/common/uri.js';
 import { RefCounted } from '../../../../editor/browser/widget/diffEditor/utils.js';
-import { IDocumentDiffItem, IMultiDiffEditorModel } from '../../../../editor/browser/widget/multiDiffEditor/model.js';
+import { DiffItemSource, IDocumentDiffItem, IMultiDiffEditorModel } from '../../../../editor/browser/widget/multiDiffEditor/model.js';
 import { MultiDiffEditorViewModel } from '../../../../editor/browser/widget/multiDiffEditor/multiDiffEditorViewModel.js';
 import { IDiffEditorOptions } from '../../../../editor/common/config/editorOptions.js';
 import { IResolvedTextEditorModel, ITextModelService } from '../../../../editor/common/services/resolverService.js';
@@ -28,9 +28,14 @@ import { IEditorConfiguration } from '../../../browser/parts/editor/textEditor.j
 import { DEFAULT_EDITOR_ASSOCIATION, EditorInputCapabilities, EditorInputWithOptions, GroupIdentifier, IEditorSerializer, IResourceMultiDiffEditorInput, IRevertOptions, ISaveOptions, IUntypedEditorInput } from '../../../common/editor.js';
 import { EditorInput, IEditorCloseHandler } from '../../../common/editor/editorInput.js';
 import { IEditorResolverService, RegisteredEditorPriority } from '../../../services/editor/common/editorResolverService.js';
-import { ILanguageSupport, ITextFileEditorModel, ITextFileService } from '../../../services/textfile/common/textfiles.js';
+import { ILanguageSupport, ITextFileEditorModel, ITextFileService, TextFileOperationError, TextFileOperationResult } from '../../../services/textfile/common/textfiles.js';
 import { MultiDiffEditorIcon } from './icons.contribution.js';
 import { IMultiDiffSourceResolverService, IResolvedMultiDiffSource, MultiDiffEditorItem } from './multiDiffSourceResolverService.js';
+
+function isBinaryTextFileOperationError(error: unknown): error is TextFileOperationError {
+	return TextFileOperationError.isTextFileOperationError(error)
+		&& error.textFileOperationResult === TextFileOperationResult.FILE_IS_BINARY;
+}
 
 export class MultiDiffEditorInput extends EditorInput implements ILanguageSupport {
 	public static fromResourceMultiDiffEditorInput(input: IResourceMultiDiffEditorInput, instantiationService: IInstantiationService): MultiDiffEditorInput {
@@ -38,7 +43,7 @@ export class MultiDiffEditorInput extends EditorInput implements ILanguageSuppor
 			throw new BugIndicatingError('MultiDiffEditorInput requires either multiDiffSource or resources');
 		}
 		const multiDiffSource = input.multiDiffSource ?? URI.parse(`multi-diff-editor:${new Date().getMilliseconds().toString() + Math.random().toString()}`);
-		return instantiationService.createInstance(
+		const editorInput = instantiationService.createInstance(
 			MultiDiffEditorInput,
 			multiDiffSource,
 			input.label,
@@ -51,10 +56,12 @@ export class MultiDiffEditorInput extends EditorInput implements ILanguageSuppor
 			}),
 			input.isTransient ?? false
 		);
+		editorInput._showFileList = input.showFileList ?? false;
+		return editorInput;
 	}
 
 	public static fromSerialized(data: ISerializedMultiDiffEditorInput, instantiationService: IInstantiationService): MultiDiffEditorInput {
-		return instantiationService.createInstance(
+		const editorInput = instantiationService.createInstance(
 			MultiDiffEditorInput,
 			URI.parse(data.multiDiffSourceUri),
 			data.label,
@@ -65,6 +72,8 @@ export class MultiDiffEditorInput extends EditorInput implements ILanguageSuppor
 			)),
 			false
 		);
+		editorInput._showFileList = data.showFileList ?? false;
+		return editorInput;
 	}
 
 	static readonly ID: string = 'workbench.input.multiDiffEditor';
@@ -80,6 +89,11 @@ export class MultiDiffEditorInput extends EditorInput implements ILanguageSuppor
 	override get editorId(): string { return DEFAULT_EDITOR_ASSOCIATION.id; }
 	override getIcon(): ThemeIcon { return MultiDiffEditorIcon; }
 
+	/** Volt: off unless the opener asks for it, so multi-file diffs keep Volt's layout. */
+	private _showFileList = false;
+	/** Whether the editor offers a list of the changed files alongside the diffs, see {@link IResourceMultiDiffEditorInput.showFileList}. */
+	get showFileList(): boolean { return this._showFileList; }
+
 	constructor(
 		public readonly multiDiffSource: URI,
 		public readonly label: string | undefined,
@@ -94,13 +108,26 @@ export class MultiDiffEditorInput extends EditorInput implements ILanguageSuppor
 		super();
 		this._name = '';
 		this._viewModel = new LazyStatefulPromise(async () => {
-			const model = await this._createModel();
-			this._register(model);
-			const vm = new MultiDiffEditorViewModel(model, this._instantiationService);
-			this._register(vm);
-			// Volt: the first files' diffs, briefly; the rest lay out as they arrive.
-			await raceTimeout(vm.waitForDiffs(), 300);
-			return vm;
+			const store = new DisposableStore();
+			try {
+				const model = store.add(await this._createModel());
+				if (this._store.isDisposed) {
+					throw new CancellationError();
+				}
+
+				const vm = store.add(this._instantiationService.createInstance(MultiDiffEditorViewModel, model));
+				// Volt: the first files' diffs, briefly; the rest lay out as they arrive.
+				await raceTimeout(vm.waitForDiffOr1s(), 300);
+				if (this._store.isDisposed) {
+					throw new CancellationError();
+				}
+
+				this._register(store);
+				return vm;
+			} catch (error) {
+				store.dispose();
+				throw error;
+			}
 		});
 		this._resolvedSource = new ObservableLazyPromise(async () => {
 			const source: IResolvedMultiDiffSource | undefined = this.initialResources
@@ -109,6 +136,7 @@ export class MultiDiffEditorInput extends EditorInput implements ILanguageSuppor
 			return {
 				source,
 				resources: source ? observableFromValueWithChangeEvent(this, source.resources) : constObservable([]),
+				label: source?.label ? observableFromValueWithChangeEvent(this, source.label) : undefined,
 			};
 		});
 		this.resources = derived(this, reader => this._resolvedSource.cachedPromiseResult.read(reader)?.data?.resources.read(reader));
@@ -142,7 +170,8 @@ export class MultiDiffEditorInput extends EditorInput implements ILanguageSuppor
 		this._register(autorun((reader) => {
 			/** @description Updates name */
 			const resources = this.resources.read(reader);
-			const label = this.label ?? localize('name', "Multi Diff Editor");
+			const resolvedSource = this._resolvedSource.cachedPromiseResult.read(reader)?.data;
+			const label = resolvedSource?.label?.read(reader) ?? this.label ?? localize('name', "Multi Diff Editor");
 			if (resources && resources.length === 1) {
 				this._name = localize({ key: 'nameWithOneFile', comment: ['{0} is the name of the editor'] }, "{0} (1 file)", label);
 			} else if (resources) {
@@ -163,6 +192,7 @@ export class MultiDiffEditorInput extends EditorInput implements ILanguageSuppor
 				modifiedUri: resource.modifiedUri?.toString(),
 				goToFileUri: resource.goToFileUri?.toString(),
 			})),
+			showFileList: this.showFileList,
 		};
 	}
 
@@ -170,23 +200,42 @@ export class MultiDiffEditorInput extends EditorInput implements ILanguageSuppor
 		const activeDiffItem = this._viewModel.requireValue().activeDiffItem.get();
 		const value = activeDiffItem?.documentDiffItem;
 		if (!value) { return; }
-		const target = value.modified ?? value.original;
+		const target = (value.modified ?? value.original)?.textModel;
 		if (!target) { return; }
 		target.setLanguage(languageId, source);
 	}
 
 	public async getViewModel(): Promise<MultiDiffEditorViewModel> {
+		const viewModel = this._viewModel.currentValue;
+		if (viewModel && this._resourceOrder.get()) {
+			await raceTimeout(viewModel.waitForDiffOr1s(), 1000);
+		}
 		return this._viewModel.getPromise();
 	}
 
 	private readonly _viewModel;
+
+	private readonly _resourceOrder = observableValue<((resources: readonly MultiDiffEditorItem[]) => readonly MultiDiffEditorItem[]) | undefined>(this, undefined);
+
+	/** Orders resolved resources before their diffs are created, and reorders them when the order changes. */
+	public setResourceOrder(order: ((resources: readonly MultiDiffEditorItem[]) => readonly MultiDiffEditorItem[]) | undefined): void {
+		this._resourceOrder.set(order, undefined);
+	}
+
+	private readonly _resolvingDocuments = observableValue<IObservable<boolean> | undefined>(this, undefined);
+
+	/**
+	 * Whether the documents of the resources are resolving: from a change of the resources until the documents of all of
+	 * them resolved or failed to, during which the view model keeps the documents of before.
+	 */
+	public readonly isResolvingDocuments: IObservable<boolean> = derived(this, reader => this._resolvingDocuments.read(reader)?.read(reader) ?? false);
 
 	private async _createModel(): Promise<IMultiDiffEditorModel & IDisposable> {
 		const source = await this._resolvedSource.getPromise();
 		const textResourceConfigurationService = this._textResourceConfigurationService;
 
 		// Volt: a few files at a time, in list order, so the first ones are not queued behind thousands of reads.
-		const limiter = new Limiter<[IReference<IResolvedTextEditorModel> | undefined, IReference<IResolvedTextEditorModel> | undefined]>(MAX_CONCURRENT_DOCUMENT_RESOLVES);
+		const limiter = new Limiter<[PromiseSettledResult<IReference<IResolvedTextEditorModel> | undefined>, PromiseSettledResult<IReference<IResolvedTextEditorModel> | undefined>]>(MAX_CONCURRENT_DOCUMENT_RESOLVES);
 
 		const documentsWithPromises = mapObservableArrayCached(this, source.resources, async (r, store) => {
 			/** @description documentsWithPromises */
@@ -194,27 +243,49 @@ export class MultiDiffEditorInput extends EditorInput implements ILanguageSuppor
 			let modified: IReference<IResolvedTextEditorModel> | undefined;
 
 			const multiDiffItemStore = new DisposableStore();
+			const createModelReference = async (resource: URI | undefined) => resource ? this._textModelService.createModelReference(resource) : undefined;
 
-			try {
-				[original, modified] = await limiter.queue(() => Promise.all([
-					r.originalUri ? this._textModelService.createModelReference(r.originalUri) : undefined,
-					r.modifiedUri ? this._textModelService.createModelReference(r.modifiedUri) : undefined,
-				]));
+			const [originalResult, modifiedResult] = await limiter.queue(() => Promise.allSettled([
+				createModelReference(r.originalUri),
+				createModelReference(r.modifiedUri),
+			]));
+
+			if (originalResult.status === 'fulfilled') {
+				original = originalResult.value;
 				if (original) { multiDiffItemStore.add(original); }
+			}
+			if (modifiedResult.status === 'fulfilled') {
+				modified = modifiedResult.value;
 				if (modified) { multiDiffItemStore.add(modified); }
-			} catch (e) {
-				// e.g. "File seems to be binary and cannot be opened as text"
-				console.error(e);
-				onUnexpectedError(e);
+			}
+
+			if (store.isDisposed) {
+				multiDiffItemStore.dispose();
 				return undefined;
+			}
+
+			const errorResults = [originalResult, modifiedResult].filter((result): result is PromiseRejectedResult => result.status === 'rejected');
+			const errorResult = errorResults.find(result => !isBinaryTextFileOperationError(result.reason));
+			if (errorResult) {
+				multiDiffItemStore.dispose();
+				onUnexpectedError(errorResult.reason);
+				return undefined;
+			}
+
+			const isBinary = errorResults.length > 0;
+			if (isBinary) {
+				multiDiffItemStore.clear();
+				original = undefined;
+				modified = undefined;
 			}
 
 			const uri = (r.modifiedUri ?? r.originalUri)!;
 			const result: IDocumentDiffItemWithMultiDiffEditorItem = {
 				multiDiffEditorItem: r,
-				original: original?.object.textEditorModel,
-				modified: modified?.object.textEditorModel,
+				original: r.originalUri ? new DiffItemSource(r.originalUri, original?.object.textEditorModel) : undefined,
+				modified: r.modifiedUri ? new DiffItemSource(r.modifiedUri, modified?.object.textEditorModel) : undefined,
 				contextKeys: r.contextKeys,
+				key: r.key,
 				get options() {
 					return {
 						...getReadonlyConfiguration(modified?.object.isReadonly() ?? true),
@@ -230,21 +301,39 @@ export class MultiDiffEditorInput extends EditorInput implements ILanguageSuppor
 			return store.add(RefCounted.createOfNonDisposable(result, multiDiffItemStore, this));
 		}, i => JSON.stringify([i.modifiedUri?.toString(), i.originalUri?.toString()]));
 
-		const documents = observableValue<readonly RefCounted<IDocumentDiffItem>[] | 'loading'>('documents', 'loading');
+		const documents = observableValue<readonly RefCounted<IDocumentDiffItemWithMultiDiffEditorItem>[] | 'loading'>('documents', 'loading');
+		const orderedDocuments = derived(this, reader => {
+			const resolvedDocuments = documents.read(reader);
+			const order = this._resourceOrder.read(reader);
+			if (resolvedDocuments === 'loading' || !order) {
+				return resolvedDocuments;
+			}
+			const documentsByResource = new Map(resolvedDocuments.map(document => [document.object.multiDiffEditorItem, document]));
+			return order(resolvedDocuments.map(document => document.object.multiDiffEditorItem))
+				.map(resource => documentsByResource.get(resource)!);
+		});
 
+		// The resolution of the documents of these resources settled, whether they resolved or failed to.
+		const settledDocumentsPromises = observableValue<readonly Promise<RefCounted<IDocumentDiffItemWithMultiDiffEditorItem> | undefined>[] | undefined>('settledDocumentsPromises', undefined);
 		// Volt: the documents show as they resolve (in list order, in batches) instead of after all of them.
 		const firstDocuments = new DeferredPromise<void>();
 		const publisher = new MutableDisposable();
 		const updateDocuments = derived(reader => {
 			/** @description Update documents */
 			const docsPromises = documentsWithPromises.read(reader);
-			publisher.value = publishInOrder(docsPromises, docs => {
-				documents.set(docs, undefined);
+			publisher.value = publishInOrder(docsPromises, (docs, allSettled) => {
+				transaction(tx => {
+					documents.set(docs, tx);
+					if (allSettled) {
+						settledDocumentsPromises.set(docsPromises, tx);
+					}
+				});
 				void firstDocuments.complete();
 			});
 		});
 
 		const a = recomputeInitiallyAndOnChange(updateDocuments);
+		this._resolvingDocuments.set(derived(reader => documentsWithPromises.read(reader) !== settledDocumentsPromises.read(reader)), undefined);
 		await firstDocuments.p;
 
 		const result: IMultiDiffEditorModel & IDisposable = {
@@ -252,8 +341,9 @@ export class MultiDiffEditorInput extends EditorInput implements ILanguageSuppor
 				a.dispose();
 				publisher.dispose();
 				limiter.dispose();
+				this._resolvingDocuments.set(undefined, undefined);
 			},
-			documents: new ValueWithChangeEventFromObservable(documents),
+			documents: new ValueWithChangeEventFromObservable(orderedDocuments),
 			contextKeys: source.source?.contextKeys,
 		};
 		return result;
@@ -288,7 +378,7 @@ export class MultiDiffEditorInput extends EditorInput implements ILanguageSuppor
 		return this;
 	}
 
-	override  revert(group: GroupIdentifier, options?: IRevertOptions): Promise<void> {
+	override revert(group: GroupIdentifier, options?: IRevertOptions): Promise<void> {
 		return this.doSaveOrRevert('revert', group, options);
 	}
 
@@ -298,6 +388,9 @@ export class MultiDiffEditorInput extends EditorInput implements ILanguageSuppor
 		const items = this._viewModel.currentValue?.items.get();
 		if (items) {
 			await Promise.all(items.map(async item => {
+				if (item.isBinary) {
+					return;
+				}
 				const model = item.diffEditorViewModel.model;
 				const handleOriginal = model.original.uri.scheme !== Schemas.untitled && this._textFileService.isDirty(model.original.uri); // match diff editor behaviour
 
@@ -327,9 +420,10 @@ const PUBLISH_INTERVAL_MS = 150;
  * Volt: hands `publish` the documents resolved so far, in list order, as they come in: at most
  * every {@link PUBLISH_INTERVAL_MS} (each publish lays out every file) and all of them once every
  * promise has settled. Nothing is published before the first document (or the end), so the editor
- * says "Loading..." rather than "No Changed Files". Disposing it stops publishing.
+ * says "Loading..." rather than "No Changed Files". `allSettled` is set on the last publish.
+ * Disposing it stops publishing.
  */
-export function publishInOrder<T>(promises: readonly Promise<T | undefined>[], publish: (values: T[]) => void): IDisposable {
+export function publishInOrder<T>(promises: readonly Promise<T | undefined>[], publish: (values: T[], allSettled: boolean) => void): IDisposable {
 	const results: (T | undefined)[] = new Array(promises.length);
 	let settled = 0;
 	let resolved = 0;
@@ -349,7 +443,7 @@ export function publishInOrder<T>(promises: readonly Promise<T | undefined>[], p
 				values.push(value);
 			}
 		}
-		publish(values);
+		publish(values, settled === promises.length);
 	};
 
 	const onSettled = (index: number, value: T | undefined) => {
@@ -370,7 +464,7 @@ export function publishInOrder<T>(promises: readonly Promise<T | undefined>[], p
 	};
 
 	if (!promises.length) {
-		publish([]);
+		publish([], true);
 	}
 	promises.forEach((promise, index) => promise.then(value => onSettled(index, value), () => onSettled(index, undefined)));
 
@@ -457,6 +551,10 @@ function computeOptions(configuration: IEditorConfiguration): IDiffEditorOptions
 	if (isObject(configuration.diffEditor)) {
 		const diffEditorConfiguration: IDiffEditorOptions = deepClone(configuration.diffEditor);
 
+		if (diffEditorConfiguration.hideOriginalLineNumbers === null) {
+			delete diffEditorConfiguration.hideOriginalLineNumbers;
+		}
+
 		// User settings defines `diffEditor.codeLens`, but here we rename that to `diffEditor.diffCodeLens` to avoid collisions with `editor.codeLens`.
 		diffEditorConfiguration.diffCodeLens = diffEditorConfiguration.codeLens;
 		delete diffEditorConfiguration.codeLens;
@@ -508,6 +606,8 @@ interface ISerializedMultiDiffEditorInput {
 		modifiedUri: string | undefined;
 		goToFileUri: string | undefined;
 	}[] | undefined;
+	/** Missing in editors serialized before the option existed. */
+	showFileList?: boolean;
 }
 
 export class MultiDiffEditorSerializer implements IEditorSerializer {

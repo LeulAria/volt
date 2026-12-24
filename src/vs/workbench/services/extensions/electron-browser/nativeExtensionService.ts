@@ -25,13 +25,14 @@ import { IInstantiationService, ServicesAccessor } from '../../../../platform/in
 import { ILogService } from '../../../../platform/log/common/log.js';
 import { INativeHostService } from '../../../../platform/native/common/native.js';
 import { INotificationService, IPromptChoice, NotificationPriority, Severity } from '../../../../platform/notification/common/notification.js';
+import { NotificationTelemetryId, NotificationActionTelemetryId } from '../../../../platform/notification/common/notificationTelemetry.js';
 import { IOpenerService } from '../../../../platform/opener/common/opener.js';
 import { IProductService } from '../../../../platform/product/common/productService.js';
 import { PersistentConnectionEventType } from '../../../../platform/remote/common/remoteAgentConnection.js';
 import { IRemoteAgentEnvironment } from '../../../../platform/remote/common/remoteAgentEnvironment.js';
-import { IRemoteAuthorityResolverService, RemoteAuthorityResolverError, RemoteConnectionType, ResolverResult, getRemoteAuthorityPrefix } from '../../../../platform/remote/common/remoteAuthorityResolver.js';
+import { IRemoteAuthorityResolverService, RemoteAuthorityResolverError, RemoteAuthorityResolverErrorCode, RemoteConnectionType, ResolverResult, getRemoteAuthorityPrefix } from '../../../../platform/remote/common/remoteAuthorityResolver.js';
 import { IRemoteExtensionsScannerService } from '../../../../platform/remote/common/remoteExtensionsScanner.js';
-import { getRemoteName, parseAuthorityWithPort } from '../../../../platform/remote/common/remoteHosts.js';
+import { getRemoteName, isLoopbackHost, parseAuthorityWithPort } from '../../../../platform/remote/common/remoteHosts.js';
 import { updateProxyConfigurationsScope } from '../../../../platform/request/common/request.js';
 import { ITelemetryService } from '../../../../platform/telemetry/common/telemetry.js';
 import { IWorkspaceContextService } from '../../../../platform/workspace/common/workspace.js';
@@ -60,7 +61,7 @@ import { IHostService } from '../../host/browser/host.js';
 import { ILifecycleService, LifecyclePhase } from '../../lifecycle/common/lifecycle.js';
 import { IRemoteAgentService } from '../../remote/common/remoteAgentService.js';
 import { IRemoteExplorerService } from '../../remote/common/remoteExplorerService.js';
-import { AsyncIterableEmitter, AsyncIterableObject } from '../../../../base/common/async.js';
+import { AsyncIterableEmitter, AsyncIterableProducer } from '../../../../base/common/async.js';
 
 export class NativeExtensionService extends AbstractExtensionService implements IExtensionService {
 
@@ -140,7 +141,7 @@ export class NativeExtensionService extends AbstractExtensionService implements 
 		lifecycleService.when(LifecyclePhase.Ready).then(() => {
 			// reschedule to ensure this runs after restoring viewlets, panels, and editors
 			runWhenWindowIdle(mainWindow, () => {
-				this._initialize();
+				this._initializeIfNeeded();
 			}, 50 /*max delay*/);
 		});
 	}
@@ -180,6 +181,7 @@ export class NativeExtensionService extends AbstractExtensionService implements 
 					Severity.Error,
 					nls.localize('extensionService.versionMismatchCrash', "Extension host cannot start: version mismatch."),
 					[{
+						telemetryId: NotificationActionTelemetryId.Relaunch,
 						label: nls.localize('relaunch', "Relaunch VS Code"),
 						run: () => {
 							this._instantiationService.invokeFunction((accessor) => {
@@ -187,7 +189,7 @@ export class NativeExtensionService extends AbstractExtensionService implements 
 								hostService.restart();
 							});
 						}
-					}]
+					}], { telemetry: NotificationTelemetryId.ExtensionHostVersionMismatch }
 				);
 				return;
 			}
@@ -221,6 +223,7 @@ export class NativeExtensionService extends AbstractExtensionService implements 
 				}
 
 				choices.push({
+					telemetryId: NotificationActionTelemetryId.RestartExtensionHost,
 					label: nls.localize('restart', "Restart Extension Host"),
 					run: () => this.startExtensionHosts()
 				});
@@ -237,7 +240,7 @@ export class NativeExtensionService extends AbstractExtensionService implements 
 					});
 				}
 
-				this._notificationService.prompt(Severity.Error, nls.localize('extensionService.crash', "Extension host terminated unexpectedly 3 times within the last 5 minutes."), choices);
+				this._notificationService.prompt(Severity.Error, nls.localize('extensionService.crash', "Extension host terminated unexpectedly 3 times within the last 5 minutes."), choices, { telemetry: NotificationTelemetryId.ExtensionHostCrashRepeated });
 			}
 		}
 	}
@@ -290,6 +293,17 @@ export class NativeExtensionService extends AbstractExtensionService implements 
 		if (authorityPlusIndex === -1) {
 			// This authority does not need to be resolved, simply parse the port number
 			const { host, port } = parseAuthorityWithPort(remoteAuthority);
+
+			// A direct `<host>:<port>` authority bypasses resolver extensions and connects
+			// straight to the given server. This form can originate from untrusted sources
+			// (e.g. the `remoteAuthority` of a `.code-workspace` file), so before connecting
+			// to anything that is not the local loopback interface we ask the user to confirm.
+			// This prevents a crafted workspace from silently pointing the window's backend at
+			// an attacker controlled server.
+			if (!isLoopbackHost(host)) {
+				await this._confirmDirectRemoteConnection(host, port);
+			}
+
 			return {
 				authority: {
 					authority: remoteAuthority,
@@ -304,6 +318,22 @@ export class NativeExtensionService extends AbstractExtensionService implements 
 		}
 
 		return this._resolveAuthorityOnExtensionHosts(ExtensionHostKind.LocalProcess, remoteAuthority);
+	}
+
+	private async _confirmDirectRemoteConnection(host: string, port: number): Promise<void> {
+		const { confirmed } = await this._dialogService.confirm({
+			type: Severity.Warning,
+			message: nls.localize('remoteConnectionConfirm', "Allow connecting to the remote server '{0}:{1}'?", host, port),
+			detail: nls.localize('remoteConnectionConfirmDetail', "Code is about to connect to '{0}:{1}' to host a remote extension host. Only continue if you trust this server, as it will be able to run code and access files on your behalf.", host, port),
+			primaryButton: nls.localize('remoteConnectionConfirmButton', "Connect")
+		});
+
+		if (!confirmed) {
+			throw new RemoteAuthorityResolverError(
+				nls.localize('remoteConnectionRejected', "Connection to '{0}:{1}' was not allowed.", host, port),
+				RemoteAuthorityResolverErrorCode.NotAvailable
+			);
+		}
 	}
 
 	private async _getCanonicalURI(remoteAuthority: string, uri: URI): Promise<URI> {
@@ -333,7 +363,7 @@ export class NativeExtensionService extends AbstractExtensionService implements 
 	}
 
 	protected _resolveExtensions(): AsyncIterable<ResolvedExtensions> {
-		return new AsyncIterableObject(emitter => this._doResolveExtensions(emitter));
+		return new AsyncIterableProducer(emitter => this._doResolveExtensions(emitter));
 	}
 
 	private async _doResolveExtensions(emitter: AsyncIterableEmitter<ResolvedExtensions>): Promise<void> {
@@ -515,7 +545,7 @@ export class NativeExtensionService extends AbstractExtensionService implements 
 							await this._extensionManagementService.installFromGallery(galleryExtension);
 							await this._hostService.reload();
 						} else {
-							this._notificationService.error(nls.localize('resolverExtensionNotFound', "`{0}` not found on marketplace"));
+							this._notificationService.error(nls.localize('resolverExtensionNotFound', "`{0}` not found on marketplace", resolverExtensionId));
 						}
 
 					}
@@ -667,6 +697,7 @@ class NativeExtensionHostFactory implements IExtensionHostFactory {
 				return {
 					connectionData: this._remoteAuthorityResolverService.getConnectionData(remoteAuthority),
 					pid: remoteEnv.pid,
+					os: remoteEnv.os,
 					appRoot: remoteEnv.appRoot,
 					extensionHostLogsPath: remoteEnv.extensionHostLogsPath,
 					globalStorageHome: remoteEnv.globalStorageHome,

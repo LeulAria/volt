@@ -13,8 +13,10 @@ import { IconExtensionPoint } from '../../services/themes/common/iconExtensionPo
 import { TokenClassificationExtensionPoints } from '../../services/themes/common/tokenClassificationExtensionPoint.js';
 import { LanguageConfigurationFileHandler } from '../../contrib/codeEditor/common/languageConfigurationExtensionPoint.js';
 import { StatusBarItemsExtensionPoint } from './statusBarExtensionPoint.js';
+import { CSSExtensionPoint } from '../../services/themes/browser/cssExtensionPoint.js';
 
 // --- mainThread participants
+import './mainThreadAgentEditorComments.js';
 import './mainThreadLocalization.js';
 import './mainThreadBulkEdits.js';
 import './mainThreadCodeInsets.js';
@@ -45,6 +47,7 @@ import './mainThreadManagedSockets.js';
 import './mainThreadOutputService.js';
 import './mainThreadProgress.js';
 import './mainThreadQuickDiff.js';
+import './mainThreadDocumentDiff.js';
 import './mainThreadQuickOpen.js';
 import './mainThreadRemoteConnectionData.js';
 import './mainThreadSaveParticipant.js';
@@ -63,6 +66,8 @@ import './mainThreadDownloadService.js';
 import './mainThreadUrls.js';
 import './mainThreadUriOpeners.js';
 import './mainThreadWindow.js';
+import './mainThreadPower.js';
+import './mainThreadGitHub.js';
 import './mainThreadWebviewManager.js';
 import './mainThreadWorkspace.js';
 import './mainThreadComments.js';
@@ -83,6 +88,8 @@ import './mainThreadShare.js';
 import './mainThreadProfileContentHandlers.js';
 import './mainThreadDataChannels.js';
 import './mainThreadVolt.js';
+import './mainThreadMeteredConnection.js';
+import './mainThreadGitExtensionService.js';
 
 export class ExtensionPoints implements IWorkbenchContribution {
 
@@ -98,6 +105,7 @@ export class ExtensionPoints implements IWorkbenchContribution {
 		this.instantiationService.createInstance(TokenClassificationExtensionPoints);
 		this.instantiationService.createInstance(LanguageConfigurationFileHandler);
 		this.instantiationService.createInstance(StatusBarItemsExtensionPoint);
+		this.instantiationService.createInstance(CSSExtensionPoint);
 	}
 }
 

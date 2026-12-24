@@ -22,6 +22,7 @@ import { URI } from '../../../../base/common/uri.js';
 import { addUNCHostToAllowlist } from '../../../../base/node/unc.js';
 import { Emitter, Event } from '../../../../base/common/event.js';
 import { DisposableStore } from '../../../../base/common/lifecycle.js';
+import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
 
 export class TestParcelWatcher extends ParcelWatcher {
 
@@ -42,6 +43,10 @@ export class TestParcelWatcher extends ParcelWatcher {
 		return (await this.removeDuplicateRequests(requests, false /* validate paths skipped for tests */)).map(request => request.path);
 	}
 
+	async deduplicateRequests(requests: IRecursiveWatchRequest[]): Promise<IRecursiveWatchRequest[]> {
+		return this.removeDuplicateRequests(requests, false /* validate paths skipped for tests */);
+	}
+
 	protected override getUpdateWatchersDelay(): number {
 		return 0;
 	}
@@ -59,6 +64,65 @@ export class TestParcelWatcher extends ParcelWatcher {
 		}
 	}
 }
+
+suite('File Watcher (parcel) request deduplication', () => {
+	const store = ensureNoDisposablesAreLeakedInTestSuite();
+
+	test('uncorrelated same-root requests preserve a broad watcher in either order', async () => {
+		const watcher = store.add(new TestParcelWatcher());
+		const broad: IRecursiveWatchRequest = { path: '/workspace', excludes: [], recursive: true };
+		const narrow: IRecursiveWatchRequest = { path: '/workspace', excludes: [], includes: ['mcp/*.mjs'], recursive: true };
+
+		assert.deepStrictEqual(await watcher.deduplicateRequests([broad, narrow]), [broad]);
+		assert.deepStrictEqual(await watcher.deduplicateRequests([narrow, broad]), [broad]);
+	});
+
+	test('uncorrelated same-root requests combine narrow includes and preserve shared excludes', async () => {
+		const watcher = store.add(new TestParcelWatcher());
+		const first: IRecursiveWatchRequest = { path: '/workspace', excludes: ['**/node_modules/**'], includes: ['mcp/*.mjs'], recursive: true };
+		const second: IRecursiveWatchRequest = { path: '/workspace', excludes: ['**/node_modules/**'], includes: ['.custom/agents/*.md'], recursive: true };
+
+		assert.deepStrictEqual(await watcher.deduplicateRequests([first, second]), [
+			{ ...first, includes: ['mcp/*.mjs', '.custom/agents/*.md'] }
+		]);
+	});
+
+	test('uncorrelated same-root requests combine overlapping narrow includes', async () => {
+		const watcher = store.add(new TestParcelWatcher());
+		const first: IRecursiveWatchRequest = { path: '/workspace', excludes: [], includes: ['mcp/*.mjs', 'shared/**'], recursive: true };
+		const second: IRecursiveWatchRequest = { path: '/workspace', excludes: [], includes: ['shared/*.json', '.custom/agents/*.md'], recursive: true };
+
+		assert.deepStrictEqual(await watcher.deduplicateRequests([first, second]), [
+			{ ...first, includes: ['mcp/*.mjs', 'shared/**', 'shared/*.json', '.custom/agents/*.md'] }
+		]);
+	});
+
+	test('uncorrelated same-root requests retain overlapping excludes', async () => {
+		const watcher = store.add(new TestParcelWatcher());
+		const first: IRecursiveWatchRequest = { path: '/workspace', excludes: ['**/node_modules/**', '**/dist/**'], recursive: true };
+		const second: IRecursiveWatchRequest = { path: '/workspace', excludes: ['**/node_modules/**'], recursive: true };
+
+		assert.deepStrictEqual(await watcher.deduplicateRequests([first, second]), [
+			{ ...first, excludes: ['**/node_modules/**'] }
+		]);
+	});
+
+	test('uncorrelated same-root requests do not retain exclusions absent from another request', async () => {
+		const watcher = store.add(new TestParcelWatcher());
+		const first: IRecursiveWatchRequest = { path: '/workspace', excludes: ['mcp/**'], recursive: true };
+		const second: IRecursiveWatchRequest = { path: '/workspace', excludes: [], includes: ['mcp/*.mjs'], recursive: true };
+
+		assert.deepStrictEqual(await watcher.deduplicateRequests([first, second]), [{ ...first, excludes: [] }]);
+	});
+
+	test('requests with different correlation IDs remain separate', async () => {
+		const watcher = store.add(new TestParcelWatcher());
+		const first: IRecursiveWatchRequest = { path: '/workspace', excludes: [], recursive: true, correlationId: 1 };
+		const second: IRecursiveWatchRequest = { path: '/workspace', excludes: [], includes: ['mcp/*.mjs'], recursive: true, correlationId: 2 };
+
+		assert.deepStrictEqual(await watcher.deduplicateRequests([first, second]), [first, second]);
+	});
+});
 
 // this suite has shown flaky runs in Azure pipelines where
 // tasks would just hang and timeout after a while (not in
@@ -875,5 +939,81 @@ suite.skip('File Watcher (parcel)', function () {
 		changeFuture = awaitEvent(watcher, filePath, FileChangeType.DELETED, undefined, 1);
 		await promises.unlink(filePath);
 		await changeFuture;
+	});
+
+	(isLinux ? test.skip : test)('includes are case insensitive on Windows/Mac', async function () {
+		await watcher.watch([{ path: testDir, excludes: [], includes: ['**/*.TXT'], recursive: true }]);
+
+		// New file (matches *.TXT case-insensitively)
+		const newFilePath = join(testDir, 'deep', 'newFile.txt');
+		let changeFuture = awaitEvent(watcher, newFilePath, FileChangeType.ADDED);
+		await Promises.writeFile(newFilePath, 'Hello World');
+		await changeFuture;
+
+		// Change file
+		changeFuture = awaitEvent(watcher, newFilePath, FileChangeType.UPDATED);
+		await Promises.writeFile(newFilePath, 'Hello Change');
+		await changeFuture;
+
+		// Delete file
+		changeFuture = awaitEvent(watcher, newFilePath, FileChangeType.DELETED);
+		await promises.unlink(newFilePath);
+		await changeFuture;
+	});
+
+	(isLinux ? test.skip : test)('includes are case insensitive on Windows/Mac', async function () {
+		await watcher.watch([{ path: testDir, excludes: [], includes: ['**/*.TXT'], recursive: true }]);
+
+		// New file (matches *.TXT case-insensitively)
+		const newFilePath = join(testDir, 'deep', 'newFile.txt');
+		let changeFuture = awaitEvent(watcher, newFilePath, FileChangeType.ADDED);
+		await Promises.writeFile(newFilePath, 'Hello World');
+		await changeFuture;
+
+		// Change file
+		changeFuture = awaitEvent(watcher, newFilePath, FileChangeType.UPDATED);
+		await Promises.writeFile(newFilePath, 'Hello Change');
+		await changeFuture;
+
+		// Delete file
+		changeFuture = awaitEvent(watcher, newFilePath, FileChangeType.DELETED);
+		await promises.unlink(newFilePath);
+		await changeFuture;
+	});
+
+	(isLinux ? test.skip : test)('excludes are case insensitive on Windows/Mac', async function () {
+		await watcher.watch([{ path: testDir, excludes: ['**/DEEP/**'], recursive: true }]);
+
+		// New file in excluded folder (should not trigger event)
+		const newTextFilePath = join(testDir, 'deep', 'newFile.txt');
+		const changeFuture = awaitEvent(watcher, newTextFilePath, FileChangeType.ADDED);
+		await Promises.writeFile(newTextFilePath, 'Hello World');
+
+		const res = await Promise.any([
+			timeout(500).then(() => true),
+			changeFuture.then(() => false)
+		]);
+
+		if (!res) {
+			assert.fail('Unexpected change event');
+		}
+	});
+
+	(isLinux ? test.skip : test)('excludes are case insensitive on Windows/Mac', async function () {
+		await watcher.watch([{ path: testDir, excludes: ['**/DEEP/**'], recursive: true }]);
+
+		// New file in excluded folder (should not trigger event)
+		const newTextFilePath = join(testDir, 'deep', 'newFile.txt');
+		const changeFuture = awaitEvent(watcher, newTextFilePath, FileChangeType.ADDED);
+		await Promises.writeFile(newTextFilePath, 'Hello World');
+
+		const res = await Promise.any([
+			timeout(500).then(() => true),
+			changeFuture.then(() => false)
+		]);
+
+		if (!res) {
+			assert.fail('Unexpected change event');
+		}
 	});
 });

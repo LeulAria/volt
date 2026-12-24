@@ -5,9 +5,9 @@
 
 import './media/notificationsToasts.css';
 import { localize } from '../../../../nls.js';
-import { INotificationsModel, NotificationChangeType, INotificationChangeEvent, INotificationViewItem, NotificationViewItemContentChangeKind } from '../../../common/notifications.js';
+import { INotificationsModel, NotificationChangeType, INotificationChangeEvent, INotificationViewItem, NotificationViewItemContentChangeKind, NotificationsSettings, NotificationsPosition, getNotificationsPosition } from '../../../common/notifications.js';
 import { IDisposable, dispose, toDisposable, DisposableStore } from '../../../../base/common/lifecycle.js';
-import { addDisposableListener, EventType, Dimension, scheduleAtNextAnimationFrame, isAncestorOfActiveElement, getWindow, $, isElementInBottomRightQuarter, isHTMLElement, isEditableElement, getActiveElement } from '../../../../base/browser/dom.js';
+import { addDisposableListener, EventType, Dimension, scheduleAtNextAnimationFrame, isAncestorOfActiveElement, getWindow, $, isHTMLElement, isEditableElement, getActiveElement, getDomNodePagePosition, getClientArea } from '../../../../base/browser/dom.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
 import { NotificationsList } from './notificationsList.js';
 import { Event, Emitter } from '../../../../base/common/event.js';
@@ -27,6 +27,11 @@ import { assertReturnsDefined } from '../../../../base/common/types.js';
 import { NotificationsToastsVisibleContext } from '../../../common/contextkeys.js';
 import { mainWindow } from '../../../../base/browser/window.js';
 import { isVoltCompact } from '../../../../base/browser/ui/voltMobile/voltViewport.js';
+import { IWorkbenchEnvironmentService } from '../../../services/environment/common/environmentService.js';
+import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
+import { DEFAULT_CUSTOM_TITLEBAR_HEIGHT } from '../../../../platform/window/common/window.js';
+import { PendingNotificationToasts } from './pendingNotificationToasts.js';
+import { onDidChangeNotificationRowHeight } from './notificationsViewer.js';
 
 interface INotificationToast {
 	readonly item: INotificationViewItem;
@@ -71,6 +76,7 @@ export class NotificationsToasts extends Themable implements INotificationsToast
 
 	private readonly mapNotificationToToast = new Map<INotificationViewItem, INotificationToast>();
 	private readonly mapNotificationToDisposable = new Map<INotificationViewItem, IDisposable>();
+	private readonly pendingToasts: PendingNotificationToasts<INotificationViewItem>;
 
 	private readonly notificationsToastsVisibleContextKey: IContextKey<boolean>;
 
@@ -85,19 +91,44 @@ export class NotificationsToasts extends Themable implements INotificationsToast
 		@IEditorGroupsService private readonly editorGroupService: IEditorGroupsService,
 		@IContextKeyService contextKeyService: IContextKeyService,
 		@ILifecycleService private readonly lifecycleService: ILifecycleService,
-		@IHostService private readonly hostService: IHostService
+		@IHostService private readonly hostService: IHostService,
+		@IWorkbenchEnvironmentService private readonly environmentService: IWorkbenchEnvironmentService,
+		@IConfigurationService private readonly configurationService: IConfigurationService
 	) {
 		super(themeService);
 
 		this.notificationsToastsVisibleContextKey = NotificationsToastsVisibleContext.bindTo(contextKeyService);
+		this.pendingToasts = this._register(new PendingNotificationToasts(
+			item => this.model.notifications.includes(item),
+			(item, other) => item.equals(other),
+			callback => scheduleAtNextAnimationFrame(getWindow(this.container), callback)
+		));
+		this._register(toDisposable(() => this.removeToasts()));
+		this._register(onDidChangeNotificationRowHeight(() => this.updateNotificationHeights()));
 
 		this.registerListeners();
+	}
+
+	private updateNotificationHeights(): void {
+		this.mapNotificationToToast.forEach(({ list }) => list.updateNotificationHeights());
+
+		const maxDimensions = this.computeMaxDimensions();
+		if (maxDimensions.height) {
+			this.layoutContainer(maxDimensions.height);
+		}
 	}
 
 	private registerListeners(): void {
 
 		// Layout
 		this._register(this.layoutService.onDidLayoutMainContainer(dimension => this.layout(Dimension.lift(dimension))));
+
+		// Position changes
+		this._register(this.configurationService.onDidChangeConfiguration(e => {
+			if (e.affectsConfiguration(NotificationsSettings.NOTIFICATIONS_POSITION)) {
+				this.updateNotificationPosition();
+			}
+		}));
 
 		// Delay some tasks until after we have restored
 		// to reduce UI pressure from the startup phase
@@ -124,6 +155,35 @@ export class NotificationsToasts extends Themable implements INotificationsToast
 		}));
 	}
 
+	private updateNotificationPosition(): void {
+		if (!this.notificationsToastsContainer) {
+			return;
+		}
+
+		const position = getNotificationsPosition(this.configurationService);
+		this.notificationsToastsContainer.classList.remove('bottom-right', 'bottom-left', 'top-right');
+		this.notificationsToastsContainer.classList.add(position);
+
+		this.updateTopOffset();
+	}
+
+	private updateTopOffset(): void {
+		if (!this.notificationsToastsContainer) {
+			return;
+		}
+
+		const position = getNotificationsPosition(this.configurationService);
+		if (position === NotificationsPosition.TOP_RIGHT) {
+			let topOffset = 3;
+			if (this.layoutService.isVisible(Parts.TITLEBAR_PART, mainWindow)) {
+				topOffset += DEFAULT_CUSTOM_TITLEBAR_HEIGHT;
+			}
+			this.notificationsToastsContainer.style.top = `${topOffset}px`;
+		} else {
+			this.notificationsToastsContainer.style.top = '';
+		}
+	}
+
 	private onDidChangeNotification(e: INotificationChangeEvent): void {
 		switch (e.kind) {
 			case NotificationChangeType.ADD:
@@ -138,15 +198,23 @@ export class NotificationsToasts extends Themable implements INotificationsToast
 			return; // do not show toasts while notification center is visible
 		}
 
+		if (this.environmentService.enableSmokeTestDriver) {
+			return; // disable in smoke tests to prevent covering elements
+		}
+
 		if (item.priority === NotificationPriority.SILENT) {
 			return; // do not show toasts for silenced notifications
 		}
 
 		if (item.priority === NotificationPriority.OPTIONAL) {
 			const activeElement = getActiveElement();
-			if (isHTMLElement(activeElement) && isEditableElement(activeElement) && isElementInBottomRightQuarter(activeElement, this.layoutService.mainContainer)) {
+			if (isHTMLElement(activeElement) && isEditableElement(activeElement) && this.isElementInNotificationQuarter(activeElement)) {
 				return; // skip showing optional toast that potentially covers input fields
 			}
+		}
+
+		if (this.pendingToasts.tryReplace(item)) {
+			return;
 		}
 
 		// Optimization: it is possible that a lot of notifications are being
@@ -159,15 +227,26 @@ export class NotificationsToasts extends Themable implements INotificationsToast
 			return;
 		}
 
-		// Optimization: showing a notification toast can be expensive
-		// because of the associated animation. If the renderer is busy
-		// doing actual work, the animation can cause a lot of slowdown
-		// As such we use `scheduleAtNextAnimationFrame` to push out
-		// the toast until the renderer has time to process it.
-		// (see also https://github.com/microsoft/vscode/issues/107935)
-		const itemDisposables = new DisposableStore();
-		this.mapNotificationToDisposable.set(item, itemDisposables);
-		itemDisposables.add(scheduleAtNextAnimationFrame(getWindow(this.container), () => this.doAddToast(item, itemDisposables)));
+		this.pendingToasts.add(item, (pendingItem, itemDisposables) => {
+			this.mapNotificationToDisposable.set(pendingItem, itemDisposables);
+			this.doAddToast(pendingItem, itemDisposables);
+		});
+	}
+
+	private isElementInNotificationQuarter(element: HTMLElement): boolean {
+		const position = getNotificationsPosition(this.configurationService);
+		const domPosition = getDomNodePagePosition(element);
+		const clientArea = getClientArea(this.layoutService.mainContainer);
+
+		switch (position) {
+			case NotificationsPosition.BOTTOM_LEFT:
+				return domPosition.left < clientArea.width / 2 && domPosition.top > clientArea.height / 2;
+			case NotificationsPosition.TOP_RIGHT:
+				return domPosition.left > clientArea.width / 2 && domPosition.top < clientArea.height / 2;
+			case NotificationsPosition.BOTTOM_RIGHT:
+			default:
+				return domPosition.left > clientArea.width / 2 && domPosition.top > clientArea.height / 2;
+		}
 	}
 
 	private doAddToast(item: INotificationViewItem, itemDisposables: DisposableStore): void {
@@ -179,6 +258,9 @@ export class NotificationsToasts extends Themable implements INotificationsToast
 
 			this.container.appendChild(notificationsToastsContainer);
 		}
+
+		// Apply position class
+		this.updateNotificationPosition();
 
 		// Make Visible
 		notificationsToastsContainer.classList.add('visible');
@@ -199,6 +281,7 @@ export class NotificationsToasts extends Themable implements INotificationsToast
 
 		// Create toast with item and show
 		const notificationList = this.instantiationService.createInstance(NotificationsList, notificationToast, {
+			telemetrySurface: 'toast',
 			verticalScrollMode: ScrollbarVisibility.Hidden,
 			widgetAriaLabel: (() => {
 				if (!item.source) {
@@ -246,6 +329,11 @@ export class NotificationsToasts extends Themable implements INotificationsToast
 				case NotificationViewItemContentChangeKind.MESSAGE:
 					if (item.expanded) {
 						notificationList.updateNotificationHeight(item);
+					}
+					break;
+				case NotificationViewItemContentChangeKind.PROGRESS:
+					if (e.activeProgressChanged) {
+						notificationList.updateNotificationsList(0, 1, [item]);
 					}
 					break;
 			}
@@ -333,6 +421,8 @@ export class NotificationsToasts extends Themable implements INotificationsToast
 	private removeToast(item: INotificationViewItem): void {
 		let focusEditor = false;
 
+		this.pendingToasts.remove(item);
+
 		// UI
 		const notificationToast = this.mapNotificationToToast.get(item);
 		if (notificationToast) {
@@ -369,6 +459,9 @@ export class NotificationsToasts extends Themable implements INotificationsToast
 	}
 
 	private removeToasts(): void {
+
+		// Pending
+		this.pendingToasts.clear();
 
 		// Toast
 		this.mapNotificationToToast.clear();
@@ -527,6 +620,9 @@ export class NotificationsToasts extends Themable implements INotificationsToast
 
 		const maxDimensions = this.computeMaxDimensions();
 
+		// Update position offset
+		this.updateTopOffset();
+
 		// Hide toasts that exceed height
 		if (maxDimensions.height) {
 			this.layoutContainer(maxDimensions.height);
@@ -579,15 +675,20 @@ export class NotificationsToasts extends Themable implements INotificationsToast
 		let singleToastHeightToGive = heightToGive;
 		let multipleToastsHeightToGive = Math.round(heightToGive * 0.618);
 
-		let visibleToasts = 0;
-		for (const toast of this.getToasts(ToastVisibility.HIDDEN_OR_VISIBLE)) {
-
+		const toasts = this.getToasts(ToastVisibility.HIDDEN_OR_VISIBLE);
+		for (const toast of toasts) {
 			// In order to measure the client height, the element cannot have display: none
 			toast.container.style.opacity = '0';
 			this.updateToastVisibility(toast, true);
+		}
 
-			singleToastHeightToGive -= toast.container.offsetHeight;
-			multipleToastsHeightToGive -= toast.container.offsetHeight;
+		const toastHeights = toasts.map(toast => toast.container.offsetHeight);
+		let visibleToasts = 0;
+		for (let i = 0; i < toasts.length; i++) {
+			const toast = toasts[i];
+			const toastHeight = toastHeights[i];
+			singleToastHeightToGive -= toastHeight;
+			multipleToastsHeightToGive -= toastHeight;
 
 			let makeVisible = false;
 			if (visibleToasts === NotificationsToasts.MAX_NOTIFICATIONS) {
@@ -599,6 +700,7 @@ export class NotificationsToasts extends Themable implements INotificationsToast
 			// Hide or show toast based on context
 			this.updateToastVisibility(toast, makeVisible);
 			toast.container.style.opacity = '';
+			toast.list.setTelemetryVisibility(makeVisible);
 
 			if (makeVisible) {
 				visibleToasts++;
@@ -607,6 +709,9 @@ export class NotificationsToasts extends Themable implements INotificationsToast
 	}
 
 	private updateToastVisibility(toast: INotificationToast, visible: boolean): void {
+		if (!visible) {
+			toast.list.setTelemetryVisibility(false);
+		}
 		if (this.isToastInDOM(toast) === visible) {
 			return;
 		}

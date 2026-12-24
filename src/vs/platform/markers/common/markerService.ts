@@ -4,14 +4,14 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { isFalsyOrEmpty, isNonEmptyArray } from '../../../base/common/arrays.js';
-import { DebounceEmitter } from '../../../base/common/event.js';
+import { MicrotaskEmitter } from '../../../base/common/event.js';
 import { Iterable } from '../../../base/common/iterator.js';
 import { IDisposable, toDisposable } from '../../../base/common/lifecycle.js';
 import { ResourceMap, ResourceSet } from '../../../base/common/map.js';
 import { Schemas } from '../../../base/common/network.js';
 import { URI } from '../../../base/common/uri.js';
 import { localize } from '../../../nls.js';
-import { IMarker, IMarkerData, IMarkerReadOptions, IMarkerService, IResourceMarker, MarkerSeverity, MarkerStatistics } from './markers.js';
+import { IMarker, IMarkerChangeOptions, IMarkerData, IMarkerReadOptions, IMarkerService, IResourceMarker, MarkerSeverity, MarkerStatistics } from './markers.js';
 
 export const unsupportedSchemas = new Set([
 	Schemas.inMemory,
@@ -53,10 +53,16 @@ class DoubleResourceMap<V> {
 		const ownerMap = this._byResource.get(resource);
 		if (ownerMap) {
 			removedA = ownerMap.delete(owner);
+			if (ownerMap.size === 0) {
+				this._byResource.delete(resource);
+			}
 		}
 		const resourceMap = this._byOwner.get(owner);
 		if (resourceMap) {
 			removedB = resourceMap.delete(resource);
+			if (resourceMap.size === 0) {
+				this._byOwner.delete(owner);
+			}
 		}
 		if (removedA !== removedB) {
 			throw new Error('illegal state');
@@ -74,6 +80,11 @@ class DoubleResourceMap<V> {
 
 		return Iterable.map(Iterable.concat(...this._byOwner.values()), map => map[1]);
 	}
+}
+
+interface IMarkers {
+	readonly markers: IMarker[];
+	readonly isTruncated: boolean;
 }
 
 class MarkerStats implements MarkerStatistics {
@@ -150,14 +161,13 @@ export class MarkerService implements IMarkerService {
 
 	declare readonly _serviceBrand: undefined;
 
-	private readonly _onMarkerChanged = new DebounceEmitter<readonly URI[]>({
-		delay: 0,
+	private readonly _onMarkerChanged = new MicrotaskEmitter<readonly URI[]>({
 		merge: MarkerService._merge
 	});
 
 	readonly onMarkerChanged = this._onMarkerChanged.event;
 
-	private readonly _data = new DoubleResourceMap<IMarker[]>();
+	private readonly _data = new DoubleResourceMap<IMarkers>();
 	private readonly _stats = new MarkerStats(this);
 	private readonly _filteredResources = new ResourceMap<string[]>();
 
@@ -170,13 +180,17 @@ export class MarkerService implements IMarkerService {
 		return this._stats;
 	}
 
+	isSourceTruncated(resource: URI): boolean {
+		return Iterable.some(this._data.values(resource), markers => markers.isTruncated);
+	}
+
 	remove(owner: string, resources: URI[]): void {
 		for (const resource of resources || []) {
 			this.changeOne(owner, resource, []);
 		}
 	}
 
-	changeOne(owner: string, resource: URI, markerData: IMarkerData[]): void {
+	changeOne(owner: string, resource: URI, markerData: IMarkerData[], options?: IMarkerChangeOptions): void {
 
 		if (isFalsyOrEmpty(markerData)) {
 			// remove marker for this (owner,resource)-tuple
@@ -194,7 +208,7 @@ export class MarkerService implements IMarkerService {
 					markers.push(marker);
 				}
 			}
-			this._data.set(resource, owner, markers);
+			this._data.set(resource, owner, { markers, isTruncated: !!options?.isTruncated });
 			this._onMarkerChanged.fire([resource]);
 		}
 	}
@@ -231,6 +245,7 @@ export class MarkerService implements IMarkerService {
 			message, source,
 			startLineNumber, startColumn, endLineNumber, endColumn,
 			relatedInformation,
+			modelVersionId,
 			tags, origin
 		} = data;
 
@@ -256,6 +271,7 @@ export class MarkerService implements IMarkerService {
 			endLineNumber,
 			endColumn,
 			relatedInformation,
+			modelVersionId,
 			tags,
 			origin
 		};
@@ -268,7 +284,7 @@ export class MarkerService implements IMarkerService {
 		const existing = this._data.values(owner);
 		if (existing) {
 			for (const data of existing) {
-				const first = Iterable.first(data);
+				const first = Iterable.first(data.markers);
 				if (first) {
 					changes.push(first.resource);
 					this._data.delete(first.resource, owner);
@@ -298,7 +314,7 @@ export class MarkerService implements IMarkerService {
 
 			// insert all
 			for (const [resource, value] of groups) {
-				this._data.set(resource, owner, value);
+				this._data.set(resource, owner, { markers: value, isTruncated: false });
 			}
 		}
 
@@ -349,7 +365,7 @@ export class MarkerService implements IMarkerService {
 			}
 
 			const result: IMarker[] = [];
-			for (const marker of data) {
+			for (const marker of data.markers) {
 				if (take > 0 && result.length === take) {
 					break;
 				}
@@ -373,7 +389,7 @@ export class MarkerService implements IMarkerService {
 			const filtered = new ResourceSet();
 
 			for (const markers of iterable) {
-				for (const data of markers) {
+				for (const data of markers.markers) {
 					if (filtered.has(data.resource)) {
 						continue;
 					}

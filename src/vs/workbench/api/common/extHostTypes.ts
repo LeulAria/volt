@@ -3,8 +3,6 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-/* eslint-disable local/code-no-native-private */
-
 import type * as vscode from 'vscode';
 import { asArray } from '../../../base/common/arrays.js';
 import { illegalArgument } from '../../../base/common/errors.js';
@@ -31,6 +29,7 @@ import { TextEdit } from './extHostTypes/textEdit.js';
 import { WorkspaceEdit } from './extHostTypes/workspaceEdit.js';
 
 export { CodeActionKind } from './extHostTypes/codeActionKind.js';
+export { ViewColumn } from '../../../platform/editor/common/editor.js';
 export {
 	Diagnostic, DiagnosticRelatedInformation,
 	DiagnosticSeverity, DiagnosticTag
@@ -295,6 +294,18 @@ export class DocumentSymbol {
 
 		DocumentSymbol.validate(this);
 	}
+}
+
+export enum StructuralDiffClassification {
+	Declaration = 1,
+	Header = 2,
+	Implementation = 3,
+	Dependency = 4,
+	Other = 5,
+}
+
+export enum StructuralDiffTag {
+	Test = 1,
 }
 
 
@@ -642,20 +653,6 @@ export enum InlineCompletionDisplayLocationKind {
 	Label = 2
 }
 
-export enum ViewColumn {
-	Active = -1,
-	Beside = -2,
-	One = 1,
-	Two = 2,
-	Three = 3,
-	Four = 4,
-	Five = 5,
-	Six = 6,
-	Seven = 7,
-	Eight = 8,
-	Nine = 9
-}
-
 export enum StatusBarAlignment {
 	Left = 1,
 	Right = 2
@@ -865,7 +862,8 @@ export enum TerminalShellType {
 	Python = 10,
 	Julia = 11,
 	NuShell = 12,
-	Node = 13
+	Node = 13,
+	Xonsh = 14
 }
 
 export class TerminalLink implements vscode.TerminalLink {
@@ -926,36 +924,34 @@ export enum TerminalCompletionItemKind {
 	Flag = 7,
 	SymbolicLinkFile = 8,
 	SymbolicLinkFolder = 9,
-	Commit = 10,
-	Branch = 11,
-	Tag = 12,
-	Stash = 13,
-	Remote = 14,
+	ScmCommit = 10,
+	ScmBranch = 11,
+	ScmTag = 12,
+	ScmStash = 13,
+	ScmRemote = 14,
 	PullRequest = 15,
 	PullRequestDone = 16,
 }
 
 export class TerminalCompletionItem implements vscode.TerminalCompletionItem {
 	label: string | CompletionItemLabel;
-	icon?: ThemeIcon | undefined;
+	replacementRange: readonly [number, number];
 	detail?: string | undefined;
 	documentation?: string | vscode.MarkdownString | undefined;
+	kind?: TerminalCompletionItemKind | undefined;
 	isFile?: boolean | undefined;
 	isDirectory?: boolean | undefined;
 	isKeyword?: boolean | undefined;
-	replacementIndex: number;
-	replacementLength: number;
 
-	constructor(label: string | CompletionItemLabel, icon?: ThemeIcon, detail?: string, documentation?: string | vscode.MarkdownString, isFile?: boolean, isDirectory?: boolean, isKeyword?: boolean, replacementIndex?: number, replacementLength?: number) {
+	constructor(label: string | CompletionItemLabel, replacementRange: readonly [number, number], kind?: TerminalCompletionItemKind, detail?: string, documentation?: string | vscode.MarkdownString, isFile?: boolean, isDirectory?: boolean, isKeyword?: boolean) {
 		this.label = label;
-		this.icon = icon;
+		this.replacementRange = replacementRange;
+		this.kind = kind;
 		this.detail = detail;
 		this.documentation = documentation;
 		this.isFile = isFile;
 		this.isDirectory = isDirectory;
 		this.isKeyword = isKeyword;
-		this.replacementIndex = replacementIndex ?? 0;
-		this.replacementLength = replacementLength ?? 0;
 	}
 }
 
@@ -968,7 +964,7 @@ export class TerminalCompletionList<T extends TerminalCompletionItem = TerminalC
 	/**
 	 * Resources should be shown in the completions list
 	 */
-	resourceRequestConfig?: TerminalResourceRequestConfig;
+	resourceOptions?: TerminalCompletionResourceOptions;
 
 	/**
 	 * The completion items.
@@ -981,15 +977,15 @@ export class TerminalCompletionList<T extends TerminalCompletionItem = TerminalC
 	 * @param items The completion items.
 	 * @param isIncomplete The list is not complete.
 	 */
-	constructor(items?: T[], resourceRequestConfig?: TerminalResourceRequestConfig) {
+	constructor(items?: T[], resourceOptions?: TerminalCompletionResourceOptions) {
 		this.items = items ?? [];
-		this.resourceRequestConfig = resourceRequestConfig;
+		this.resourceOptions = resourceOptions;
 	}
 }
 
-export interface TerminalResourceRequestConfig {
-	filesRequested?: boolean;
-	foldersRequested?: boolean;
+export interface TerminalCompletionResourceOptions {
+	showFiles?: boolean;
+	showDirectories?: boolean;
 	fileExtensions?: string[];
 	cwd?: vscode.Uri;
 }
@@ -1272,6 +1268,12 @@ export enum ShellQuoting {
 export enum TaskScope {
 	Global = 1,
 	Workspace = 2
+}
+
+export enum TaskRunOn {
+	Default = 1,
+	FolderOpen = 2,
+	WorktreeCreated = 3,
 }
 
 export class CustomExecution implements vscode.CustomExecution {
@@ -2541,7 +2543,8 @@ export class DebugVisualization {
 
 export enum QuickInputButtonLocation {
 	Title = 1,
-	Inline = 2
+	Inline = 2,
+	Input = 3
 }
 
 @es5ClassCompat
@@ -2566,6 +2569,11 @@ export enum InputBoxValidationSeverity {
 export enum ExtensionKind {
 	UI = 1,
 	Workspace = 2
+}
+
+export enum WorkbenchMode {
+	Editor = 1,
+	Agents = 2
 }
 
 export class FileDecoration {
@@ -2701,7 +2709,23 @@ export enum NotebookVariablesRequestKind {
 
 @es5ClassCompat
 export class TimelineItem implements vscode.TimelineItem {
-	constructor(public label: string, public timestamp: number) { }
+	label?: string;
+	resourceUri?: URI;
+
+	constructor(label: string, timestamp: number);
+	constructor(resourceUri: URI, timestamp: number);
+	constructor(arg1: string | URI, public timestamp: number) {
+		if (URI.isUri(arg1)) {
+			this.resourceUri = arg1;
+		} else {
+			this.label = arg1;
+		}
+	}
+}
+
+export enum TimelineTriggerKind {
+	Invoke = 1,
+	Automatic = 2
 }
 
 //#endregion Timeline
@@ -2746,6 +2770,14 @@ export enum StandardTokenType {
 	Comment = 1,
 	String = 2,
 	RegEx = 3
+}
+
+export enum SyntaxHighlightingTokenFontStyle {
+	None = 0,
+	Italic = 1,
+	Bold = 2,
+	Underline = 4,
+	Strikethrough = 8,
 }
 
 

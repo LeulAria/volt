@@ -30,6 +30,7 @@ import { ITextModel } from '../../../editor/common/model.js';
 import { structuralEquals } from '../../../base/common/equals.js';
 import { historyItemBaseRefColor, historyItemRefColor, historyItemRemoteRefColor } from '../../contrib/scm/browser/scmHistory.js';
 import { ColorIdentifier } from '../../../platform/theme/common/colorUtils.js';
+import { ISCMArtifact, ISCMArtifactGroup, ISCMArtifactProvider } from '../../contrib/scm/common/artifact.js';
 
 function getIconFromIconDto(iconDto?: UriComponents | { light: UriComponents; dark: UriComponents } | ThemeIcon): URI | { light: URI; dark: URI } | ThemeIcon | undefined {
 	if (iconDto === undefined) {
@@ -115,7 +116,7 @@ class MainThreadSCMResourceGroup implements ISCMResourceGroup {
 		private readonly _uriIdentService: IUriIdentityService
 	) { }
 
-	toJSON(): any {
+	toJSON() {
 		return {
 			$mid: MarshalledId.ScmResourceGroup,
 			sourceControlHandle: this.sourceControlHandle,
@@ -161,13 +162,42 @@ class MainThreadSCMResource implements ISCMResource {
 		return this.proxy.$executeResourceCommand(this.sourceControlHandle, this.groupHandle, this.handle, preserveFocus);
 	}
 
-	toJSON(): any {
+	toJSON() {
 		return {
 			$mid: MarshalledId.ScmResource,
 			sourceControlHandle: this.sourceControlHandle,
 			groupHandle: this.groupHandle,
 			handle: this.handle
 		};
+	}
+}
+
+class MainThreadSCMArtifactProvider implements ISCMArtifactProvider {
+	private readonly _onDidChangeArtifacts = new Emitter<string[]>();
+	readonly onDidChangeArtifacts = this._onDidChangeArtifacts.event;
+
+	private readonly _disposables = new DisposableStore();
+
+	constructor(private readonly proxy: ExtHostSCMShape, private readonly handle: number) {
+		this._disposables.add(this._onDidChangeArtifacts);
+	}
+
+	async provideArtifactGroups(token?: CancellationToken): Promise<ISCMArtifactGroup[] | undefined> {
+		const artifactGroups = await this.proxy.$provideArtifactGroups(this.handle, token ?? CancellationToken.None);
+		return artifactGroups?.map(group => ({ ...group, icon: getIconFromIconDto(group.icon) }));
+	}
+
+	async provideArtifacts(group: string, token?: CancellationToken): Promise<ISCMArtifact[] | undefined> {
+		const artifacts = await this.proxy.$provideArtifacts(this.handle, group, token ?? CancellationToken.None);
+		return artifacts?.map(artifact => ({ ...artifact, icon: getIconFromIconDto(artifact.icon) }));
+	}
+
+	$onDidChangeArtifacts(groups: string[]): void {
+		this._onDidChangeArtifacts.fire(groups);
+	}
+
+	dispose(): void {
+		this._disposables.dispose();
 	}
 }
 
@@ -281,6 +311,9 @@ class MainThreadSCMProvider implements ISCMProvider {
 	private readonly _contextValue = observableValue<string | undefined>(this, undefined);
 	get contextValue(): IObservable<string | undefined> { return this._contextValue; }
 
+	private readonly _activeRepositoryName = observableValue<string | undefined>(this, undefined);
+	get activeRepositoryName(): IObservable<string | undefined> { return this._activeRepositoryName; }
+
 	get acceptInputCommand(): Command | undefined { return this.features.acceptInputCommand; }
 
 	private readonly _count = observableValue<number | undefined>(this, undefined);
@@ -300,6 +333,9 @@ class MainThreadSCMProvider implements ISCMProvider {
 
 	private _quickDiff: IDisposable | undefined;
 	private _stagedQuickDiff: IDisposable | undefined;
+
+	private readonly _artifactProvider = observableValue<MainThreadSCMArtifactProvider | undefined>(this, undefined);
+	get artifactProvider() { return this._artifactProvider; }
 
 	private readonly _historyProvider = observableValue<MainThreadSCMHistoryProvider | undefined>(this, undefined);
 	get historyProvider() { return this._historyProvider; }
@@ -340,6 +376,10 @@ class MainThreadSCMProvider implements ISCMProvider {
 
 		if (typeof features.contextValue !== 'undefined') {
 			this._contextValue.set(features.contextValue, undefined);
+		}
+
+		if (typeof features.activeRepositoryName !== 'undefined') {
+			this._activeRepositoryName.set(features.activeRepositoryName ?? undefined, undefined);
 		}
 
 		if (typeof features.count !== 'undefined') {
@@ -388,6 +428,14 @@ class MainThreadSCMProvider implements ISCMProvider {
 		} else if (features.hasSecondaryQuickDiffProvider === false && this._stagedQuickDiff) {
 			this._stagedQuickDiff.dispose();
 			this._stagedQuickDiff = undefined;
+		}
+
+		if (features.hasArtifactProvider && !this.artifactProvider.get()) {
+			const artifactProvider = new MainThreadSCMArtifactProvider(this.proxy, this.handle);
+			this._artifactProvider.set(artifactProvider, undefined);
+		} else if (features.hasArtifactProvider === false && this.artifactProvider.get()) {
+			this._artifactProvider.get()?.dispose();
+			this._artifactProvider.set(undefined, undefined);
 		}
 
 		if (features.hasHistoryProvider && !this.historyProvider.get()) {
@@ -511,22 +559,33 @@ class MainThreadSCMProvider implements ISCMProvider {
 	}
 
 	$onDidChangeHistoryProviderCurrentHistoryItemRefs(historyItemRef?: SCMHistoryItemRefDto, historyItemRemoteRef?: SCMHistoryItemRefDto, historyItemBaseRef?: SCMHistoryItemRefDto): void {
-		if (!this.historyProvider.get()) {
+		const provider = this.historyProvider.get();
+		if (!provider) {
 			return;
 		}
 
-		this._historyProvider.get()?.$onDidChangeCurrentHistoryItemRefs(historyItemRef, historyItemRemoteRef, historyItemBaseRef);
+		provider.$onDidChangeCurrentHistoryItemRefs(historyItemRef, historyItemRemoteRef, historyItemBaseRef);
 	}
 
 	$onDidChangeHistoryProviderHistoryItemRefs(historyItemRefs: SCMHistoryItemRefsChangeEventDto): void {
-		if (!this.historyProvider.get()) {
+		const provider = this.historyProvider.get();
+		if (!provider) {
 			return;
 		}
 
-		this._historyProvider.get()?.$onDidChangeHistoryItemRefs(historyItemRefs);
+		provider.$onDidChangeHistoryItemRefs(historyItemRefs);
 	}
 
-	toJSON(): any {
+	$onDidChangeArtifacts(groups: string[]): void {
+		const provider = this.artifactProvider.get();
+		if (!provider) {
+			return;
+		}
+
+		provider.$onDidChangeArtifacts(groups);
+	}
+
+	toJSON() {
 		return {
 			$mid: MarshalledId.ScmProvider,
 			handle: this.handle
@@ -534,6 +593,9 @@ class MainThreadSCMProvider implements ISCMProvider {
 	}
 
 	dispose(): void {
+		this._onDidChangeResourceGroups.dispose();
+		this._onDidChangeResources.dispose();
+		this._artifactProvider.get()?.dispose();
 		this._stagedQuickDiff?.dispose();
 		this._quickDiff?.dispose();
 	}
@@ -545,6 +607,9 @@ export class MainThreadSCM implements MainThreadSCMShape {
 	private readonly _proxy: ExtHostSCMShape;
 	private _repositories = new Map<number, ISCMRepository>();
 	private _repositoryBarriers = new Map<number, Barrier>();
+
+	/** The registrations of source controls that are not done yet, see {@link $unregisterSourceControl}. */
+	private readonly _pendingRegistrations = new Set<Promise<void>>();
 	private _repositoryDisposables = new Map<number, IDisposable>();
 	private readonly _disposables = new DisposableStore();
 
@@ -574,7 +639,15 @@ export class MainThreadSCM implements MainThreadSCMShape {
 		this._disposables.dispose();
 	}
 
-	async $registerSourceControl(handle: number, parentHandle: number | undefined, id: string, label: string, rootUri: UriComponents | undefined, iconPath: UriComponents | { light: UriComponents; dark: UriComponents } | ThemeIcon | undefined, inputBoxDocumentUri: UriComponents): Promise<void> {
+	$registerSourceControl(handle: number, parentHandle: number | undefined, id: string, label: string, rootUri: UriComponents | undefined, iconPath: UriComponents | { light: UriComponents; dark: UriComponents } | ThemeIcon | undefined, inputBoxDocumentUri: UriComponents): Promise<void> {
+		const registration = this.registerSourceControl(handle, parentHandle, id, label, rootUri, iconPath, inputBoxDocumentUri);
+		this._pendingRegistrations.add(registration);
+		const settled = () => this._pendingRegistrations.delete(registration);
+		registration.then(settled, settled);
+		return registration;
+	}
+
+	private async registerSourceControl(handle: number, parentHandle: number | undefined, id: string, label: string, rootUri: UriComponents | undefined, iconPath: UriComponents | { light: UriComponents; dark: UriComponents } | ThemeIcon | undefined, inputBoxDocumentUri: UriComponents): Promise<void> {
 		this._repositoryBarriers.set(handle, new Barrier());
 
 		const inputBoxTextModelRef = await this.textModelService.createModelReference(URI.revive(inputBoxDocumentUri));
@@ -613,6 +686,8 @@ export class MainThreadSCM implements MainThreadSCMShape {
 	}
 
 	async $unregisterSourceControl(handle: number): Promise<void> {
+		// After the source controls registered before it, so that replacing a source control by another one never leaves none
+		await Promise.allSettled(this._pendingRegistrations);
 		await this._repositoryBarriers.get(handle)?.wait();
 		const repository = this._repositories.get(handle);
 
@@ -782,5 +857,17 @@ export class MainThreadSCM implements MainThreadSCMShape {
 
 		const provider = repository.provider as MainThreadSCMProvider;
 		provider.$onDidChangeHistoryProviderHistoryItemRefs(historyItemRefs);
+	}
+
+	async $onDidChangeArtifacts(sourceControlHandle: number, groups: string[]): Promise<void> {
+		await this._repositoryBarriers.get(sourceControlHandle)?.wait();
+		const repository = this._repositories.get(sourceControlHandle);
+
+		if (!repository) {
+			return;
+		}
+
+		const provider = repository.provider as MainThreadSCMProvider;
+		provider.$onDidChangeArtifacts(groups);
 	}
 }

@@ -3,10 +3,23 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { IActionViewItem } from '../../../../base/browser/ui/actionbar/actionbar.js';
+import { IActionViewItemOptions } from '../../../../base/browser/ui/actionbar/actionViewItems.js';
+import { IAction } from '../../../../base/common/actions.js';
 import { IDisposable } from '../../../../base/common/lifecycle.js';
 import { IObservable } from '../../../../base/common/observable.js';
 import { URI } from '../../../../base/common/uri.js';
 import { IDiffEditorOptions } from '../../../common/config/editorOptions.js';
+
+/**
+ * Which of a multi-diff entry's two file-path labels is being created: the
+ * primary (modified/current) label, or the secondary (original) label shown for
+ * renames.
+ */
+export const enum MultiDiffEditorItemLabelKind {
+	Primary = 'primary',
+	Secondary = 'secondary',
+}
 
 /**
  * This solves the problem that the editor layer cannot depend on the workbench layer.
@@ -15,9 +28,23 @@ import { IDiffEditorOptions } from '../../../common/config/editorOptions.js';
  * This would make monaco-editor consumption much more difficult though.
  */
 export interface IWorkbenchUIElementFactory {
-	createResourceLabel?(element: HTMLElement): IResourceLabel;
+	createResourceLabel?(element: HTMLElement, kind: MultiDiffEditorItemLabelKind, accessoryContainer: HTMLElement): IResourceLabel;
+
 	/** Volt: options over every file's own, for a host that draws its diffs its own way. */
 	readonly diffEditorOptions?: IObservable<IDiffEditorOptions | undefined>;
+
+	/** Handles a middle-click on an entry header. Returns whether the event was handled. */
+	handleHeaderMiddleClick?(resource: URI): boolean;
+
+	/** Opens an entry in a standalone diff editor. */
+	openDiffEditor?(original: URI, modified: URI): void;
+
+	/**
+	 * Optional override for how individual actions render in the per-file header
+	 * toolbar (`MenuId.MultiDiffEditorFileToolbar`). Return `undefined` to fall
+	 * back to the default icon/label rendering.
+	 */
+	createToolbarActionViewItem?(action: IAction, options: IActionViewItemOptions): IActionViewItem | undefined;
 }
 
 export interface IResourceLabel extends IDisposable {

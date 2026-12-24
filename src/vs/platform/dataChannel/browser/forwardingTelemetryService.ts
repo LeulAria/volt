@@ -70,6 +70,10 @@ export class InterceptingTelemetryService implements ITelemetryService {
 	setExperimentProperty(name: string, value: string): void {
 		this._baseService.setExperimentProperty(name, value);
 	}
+
+	setCommonProperty(name: string, value: string | boolean | undefined): void {
+		this._baseService.setCommonProperty(name, value);
+	}
 }
 
 export interface IEditTelemetryData {
@@ -90,7 +94,7 @@ export class DataChannelForwardingTelemetryService extends InterceptingTelemetry
 			}
 
 			if (forward) {
-				dataChannelService.getDataChannel<IEditTelemetryData>('editTelemetry').sendData({ eventName, data: data as any });
+				dataChannelService.getDataChannel<IEditTelemetryData>('editTelemetry').sendData({ eventName, data: data ?? {} });
 			}
 		});
 	}

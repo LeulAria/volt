@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { localize, localize2 } from '../../../../../nls.js';
-import { MenuId } from '../../../../../platform/actions/common/actions.js';
+import { Codicon } from '../../../../../base/common/codicons.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { ContextKeyExpr, IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
 import { IDialogService } from '../../../../../platform/dialogs/common/dialogs.js';
@@ -12,29 +12,49 @@ import { IExtensionManagementService } from '../../../../../platform/extensionMa
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { EnablementState, IWorkbenchExtensionEnablementService } from '../../../../services/extensionManagement/common/extensionManagement.js';
 import { HasSpeechProvider, SpeechToTextInProgress } from '../../../speech/common/speechService.js';
+import { IChatSpeechToTextService } from '../../../chat/browser/speechToText/chatSpeechToTextService.js';
+import { ChatContextKeys } from '../../../chat/common/actions/chatContextKeys.js';
 import { registerActiveInstanceAction, sharedWhenClause } from '../../../terminal/browser/terminalActions.js';
-import { TERMINAL_VIEW_ID, TerminalCommandId } from '../../../terminal/common/terminal.js';
+import { TerminalCommandId } from '../../../terminal/common/terminal.js';
 import { TerminalContextKeys } from '../../../terminal/common/terminalContextKey.js';
 import { TerminalVoiceSession } from './terminalVoice.js';
+
+const VOICE_CATEGORY = localize2('voiceCategory', "Voice");
 
 export function registerTerminalVoiceActions() {
 	registerActiveInstanceAction({
 		id: TerminalCommandId.StartVoice,
 		title: localize2('workbench.action.terminal.startDictation', "Start Dictation in Terminal"),
+		category: VOICE_CATEGORY,
 		precondition: ContextKeyExpr.and(
-			SpeechToTextInProgress.toNegated(),
+			ContextKeyExpr.or(
+				HasSpeechProvider,
+				ContextKeyExpr.and(ChatContextKeys.enabled, ChatContextKeys.speechToTextConfigured)
+			),
+			// Keep the toggle available for terminal dictation, but not unrelated speech-to-text sessions.
+			ContextKeyExpr.or(SpeechToTextInProgress.toNegated(), TerminalContextKeys.terminalDictationInProgress),
 			sharedWhenClause.terminalAvailable
 		),
 		f1: true,
+		icon: Codicon.mic,
 		run: async (activeInstance, c, accessor) => {
 			const contextKeyService = accessor.get(IContextKeyService);
+			// Toggle: invoking the command again while dictation is in progress
+			// stops it and keeps the transcribed text, mirroring the chat input.
+			if (TerminalContextKeys.terminalDictationInProgress.getValue(contextKeyService)) {
+				TerminalVoiceSession.getInstance(accessor.get(IInstantiationService)).stop(true);
+				return;
+			}
 			const commandService = accessor.get(ICommandService);
 			const dialogService = accessor.get(IDialogService);
 			const workbenchExtensionEnablementService = accessor.get(IWorkbenchExtensionEnablementService);
 			const extensionManagementService = accessor.get(IExtensionManagementService);
-			if (HasSpeechProvider.getValue(contextKeyService)) {
+			const chatSpeechToTextService = accessor.get(IChatSpeechToTextService);
+			// Start dictation whenever an engine is available: the built-in
+			// on-device engine (preferred), or the speech extension's provider.
+			if (chatSpeechToTextService.isConfigured || HasSpeechProvider.getValue(contextKeyService)) {
 				const instantiationService = accessor.get(IInstantiationService);
-				TerminalVoiceSession.getInstance(instantiationService).start();
+				await TerminalVoiceSession.getInstance(instantiationService).start();
 				return;
 			}
 			const extensions = await extensionManagementService.getInstalled();
@@ -58,32 +78,17 @@ export function registerTerminalVoiceActions() {
 				await run();
 			}
 		},
-		menu: [
-			{
-				id: MenuId.ViewTitle,
-				group: 'voice',
-				when: ContextKeyExpr.and(ContextKeyExpr.equals('view', TERMINAL_VIEW_ID), TerminalContextKeys.terminalDictationInProgress.toNegated()),
-				isHiddenByDefault: true
-			},
-		]
 	});
 
 	registerActiveInstanceAction({
 		id: TerminalCommandId.StopVoice,
 		title: localize2('workbench.action.terminal.stopDictation', "Stop Dictation in Terminal"),
+		category: VOICE_CATEGORY,
 		precondition: TerminalContextKeys.terminalDictationInProgress,
 		f1: true,
 		run: (activeInstance, c, accessor) => {
 			const instantiationService = accessor.get(IInstantiationService);
 			TerminalVoiceSession.getInstance(instantiationService).stop(true);
-		},
-		menu: [
-			{
-				id: MenuId.ViewTitle,
-				group: 'voice',
-				when: ContextKeyExpr.and(ContextKeyExpr.equals('view', TERMINAL_VIEW_ID), TerminalContextKeys.terminalDictationInProgress),
-				isHiddenByDefault: true
-			},
-		]
+		}
 	});
 }

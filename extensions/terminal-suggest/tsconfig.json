@@ -1,11 +1,12 @@
 {
 	"extends": "../tsconfig.base.json",
 	"compilerOptions": {
+		"rootDir": "./src",
 		"outDir": "./out",
-		"esModuleInterop": true,
 		"types": [
 			"node"
 		],
+		"esModuleInterop": true,
 		// Needed to suppress warnings in upstream completions
 		"noImplicitReturns": false,
 		"noUnusedParameters": false
