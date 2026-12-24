@@ -28,8 +28,11 @@ for codepoint, name in wanted.items():
 	font.setGlyphOrder(order)
 	pen = TTGlyphPen(None)
 	glyphs[name].draw(pen)
-	font['glyf'][target] = pen.glyph()
-	font['hmtx'][target] = base['hmtx'][name]
+	glyph = pen.glyph()
+	font['glyf'][target] = glyph
+	glyph.recalcBounds(font['glyf'])
+	# The left bearing has to be the outline's own left edge, or renderers shift the glyph.
+	font['hmtx'][target] = (base['hmtx'][name][0], getattr(glyph, 'xMin', 0))
 	for table in font['cmap'].tables:
 		if table.format in (4, 12):
 			table.cmap[codepoint] = target

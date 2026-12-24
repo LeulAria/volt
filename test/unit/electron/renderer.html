@@ -97,6 +97,9 @@
 		const optionalDependencies = Object.keys(require('../../../package.json').optionalDependencies).sort();
 		const dependenciesRemote = Object.keys(require('../../../remote/package.json').dependencies).sort();
 
+		// Node-only sources that import vm still load here; calling it fails as it would in a renderer.
+		importMap.imports['vm'] = URL.createObjectURL(new Blob([`export const runInNewContext = () => { throw new Error('vm is not available in renderers'); };\n`], { type: 'application/javascript' }));
+
 		for (const name of new Set([].concat(builtin, dependencies, optionalDependencies, dependenciesRemote))) {
 			if (unsupportedRendererModules.has(name)) {
 				continue;

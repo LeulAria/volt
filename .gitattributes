@@ -11,4 +11,3 @@ ThirdPartyNotices.txt eol=crlf
 **/*.json linguist-language=jsonc
 
 .github/workflows/*.lock.yml linguist-generated=true
-*.ttf binary

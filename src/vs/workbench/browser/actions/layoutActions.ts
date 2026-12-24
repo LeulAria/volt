@@ -452,7 +452,7 @@ MenuRegistry.appendMenuItems([
 	}, {
 		id: MenuId.LayoutControlMenu,
 		item: {
-			group: 'navigation',
+			group: '2_pane_toggles',
 			command: {
 				id: ToggleSidebarVisibilityAction.ID,
 				title: localize('toggleSideBar', "Toggle Primary Side Bar"),
@@ -471,7 +471,7 @@ MenuRegistry.appendMenuItems([
 	}, {
 		id: MenuId.LayoutControlMenu,
 		item: {
-			group: 'navigation',
+			group: '2_pane_toggles',
 			command: {
 				id: ToggleSidebarVisibilityAction.ID,
 				title: localize('toggleSideBar', "Toggle Primary Side Bar"),
@@ -1544,7 +1544,7 @@ registerAction2(class CustomizeLayoutAction extends Action2 {
 						ContextKeyExpr.equals('config.workbench.layoutControl.type', 'both'),
 						EditorActionsInTitleBar.negate()
 					),
-					group: 'navigation'
+					group: '1_layout'
 				},
 				{
 					id: MenuId.LayoutControlMenu,
