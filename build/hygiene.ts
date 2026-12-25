@@ -27,6 +27,8 @@ const microsoftCopyright = ' *  Copyright (c) Microsoft Corporation. All rights 
 const voltCopyright = ' *  Copyright (c) Volt ADK. All rights reserved.';
 // Volt's own files: anything under a volt* folder, or a volt* file next to upstream code.
 const voltPathRe = /(?:^|[\\/])[^\\/]*volt[^\\/]*(?:[\\/]|$)/i;
+// Volt's folders with JavaScript of their own whose names do not say so.
+const voltJavaScriptRe = /^(?:apps|docs|site)\//;
 
 interface VinylFileWithLines extends VinylFile {
 	__lines: string[];
@@ -36,7 +38,7 @@ interface VinylFileWithLines extends VinylFile {
  * Checks that every tracked .js/.cjs/.mjs file in the repo is listed in
  * `.eslint-allowed-javascript-files`. This complements the
  * `local/code-no-new-javascript-files` lint rule by also covering files
- * that are excluded via `.eslint-ignore`. Volt's own files (volt* paths and `apps/`) may be JavaScript.
+ * that are excluded via `.eslint-ignore`. Volt's own files (volt* paths, {@link voltJavaScriptRe}) may be JavaScript.
  *
  * Returns an error message if there are unknown JS files, or undefined if OK.
  */
@@ -57,7 +59,7 @@ export function checkNoNewJavaScriptFiles(repoRoot: string): string | undefined 
 	});
 	const tracked = out.split(/\r?\n/).filter(line => !!line);
 
-	const unknown = tracked.filter(file => !allowed.has(file) && !file.startsWith('apps/') && !voltPathRe.test(file));
+	const unknown = tracked.filter(file => !allowed.has(file) && !voltJavaScriptRe.test(file) && !voltPathRe.test(file));
 	if (unknown.length > 0) {
 		return [
 			'New JavaScript files are not allowed. Use TypeScript (.ts) instead.',

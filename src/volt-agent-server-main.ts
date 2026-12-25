@@ -9,11 +9,13 @@
 // AOT executable built from this file (build/volt/bun/buildAgentServer.mjs).
 
 import './bootstrap-server.js'; // this MUST come before other imports as it changes global state
-import { dirname } from 'node:path';
+import { promises as fs } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { removeGlobalNodeJsModuleLookupPaths } from './bootstrap-node.js';
 import { bootstrapESM } from './bootstrap-esm.js';
-import { product } from './bootstrap-meta.js';
+import { product as builtProduct } from './bootstrap-meta.js';
 import { resolveNLSConfiguration } from './vs/base/node/nls.js';
+import { isBunRuntime } from './vs/base/node/voltBunRuntime.js';
 
 /**
  * Where the app's `out/` folder is. In the Bun executable, `import.meta.dirname` is inside the
@@ -22,7 +24,7 @@ import { resolveNLSConfiguration } from './vs/base/node/nls.js';
  * sitting in `out/` is the fallback.
  */
 function appOut(): string {
-	if (!process.versions['bun']) {
+	if (!isBunRuntime) {
 		return import.meta.dirname;
 	}
 	const out = process.env['VOLT_AGENT_SERVER_OUT'] || dirname(process.execPath);
@@ -44,6 +46,16 @@ function appOut(): string {
 
 const out = appOut();
 globalThis._VSCODE_FILE_ROOT = out;
+
+let product = builtProduct;
+if (isBunRuntime && !process.env['VSCODE_DEV']) {
+	// The executable has the checkout's product.json and package.json inside. The app's own, beside its `out/`, have
+	// the commit and version packaging adds: the desktop replaces a server whose commit is not its own.
+	const [appProduct, appPackage] = await Promise.all(['product.json', 'package.json'].map(async name => JSON.parse(await fs.readFile(join(dirname(out), name), 'utf8'))));
+	product = appProduct;
+	globalThis._VSCODE_PRODUCT_JSON = { ...appProduct };
+	globalThis._VSCODE_PACKAGE_JSON = { ...appPackage };
+}
 
 const nlsConfiguration = await resolveNLSConfiguration({ userLocale: 'en', osLocale: 'en', commit: product.commit, userDataPath: '', nlsMetadataPath: out });
 process.env['VSCODE_NLS_CONFIG'] = JSON.stringify(nlsConfiguration);

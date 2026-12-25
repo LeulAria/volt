@@ -137,10 +137,15 @@ export const T2_LIMITS = Object.freeze({
 	liveTouchMs: 30_000,
 });
 
-/** Where the `ses` package is: the app's `node_modules` (a checkout's too), or inside `node_modules.asar` in a packaged build. */
+/**
+ * Where the `ses` package is: the app's `node_modules` (a checkout's too), or in a packaged build beside its
+ * `node_modules.asar`, as real files: the agent server runs on Bun, which cannot look into the archive.
+ */
 export function sesLocation(): string | undefined {
 	const app = dirname(FileAccess.asFileUri('').fsPath.replace(/[\\/]+$/, ''));
-	return [join(app, 'node_modules', 'ses'), join(app, 'node_modules.asar', 'ses')].find(dir => existsSync(join(dir, 'dist', 'ses.cjs')));
+	const places = ['node_modules', 'node_modules.asar.unpacked', 'node_modules.asar'].map(modules => join(app, modules, 'ses'));
+	// eslint-disable-next-line local/code-no-sync-fs -- `unavailable` answers synchronously whether plugins can start; at most three stats of the app's own files
+	return places.find(dir => existsSync(join(dir, 'dist', 'ses.cjs')));
 }
 
 /** Volt's own code the host process must read: `out/` (the host and the protocol), `ses`, and the app's `package.json` (ESM). */
@@ -148,7 +153,7 @@ export function t2HostReads(): string[] {
 	const out = FileAccess.asFileUri('').fsPath.replace(/[\\/]+$/, '');
 	const ses = sesLocation();
 	// Inside an asar archive the archive file is what the OS reads.
-	return [...new Set([out, ...(ses ? [ses.includes('.asar') ? dirname(ses) : ses] : []), join(dirname(out), 'package.json')])];
+	return [...new Set([out, ...(ses ? [/[\\/]node_modules\.asar[\\/]/.test(ses) ? dirname(ses) : ses] : []), join(dirname(out), 'package.json')])];
 }
 
 /** `out/vs/platform/voltPlugins/node/pluginHostMain.js`. */

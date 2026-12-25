@@ -138,11 +138,16 @@ const separateBundles: { readonly [entryPoint: string]: RegExp } = {
 	[desktopWorkbenchEntryPoint]: /\/vendor\/(beautifulMermaid|voltDeviceViewer)\.js$/,
 };
 
-function separateBundlesPlugin(filter: RegExp): esbuild.Plugin {
+/** The bundle sits at its entry point's path, so the import is written relative to that, not to the module that has it. */
+function separateBundlesPlugin(entryPoint: string, filter: RegExp): esbuild.Plugin {
+	const entryDir = path.dirname(path.join(REPO_ROOT, SRC_DIR, entryPoint));
 	return {
 		name: 'separate-bundles',
 		setup(build) {
-			build.onResolve({ filter }, args => ({ path: args.path, external: true }));
+			build.onResolve({ filter }, args => {
+				const relative = path.relative(entryDir, path.join(args.resolveDir, args.path)).replaceAll('\\', '/');
+				return { path: relative.startsWith('.') ? relative : `./${relative}`, external: true };
+			});
 		},
 	};
 }
@@ -527,7 +532,7 @@ async function bundle(outDir: string, doMinify: boolean, doNls: boolean, doMangl
 		// Use CSS external plugin for entry points that don't need bundled CSS
 		const plugins: esbuild.Plugin[] = bundleCssEntryPoints.has(entryPoint) ? [] : [cssExternalPlugin()];
 		if (Object.hasOwn(separateBundles, entryPoint)) {
-			plugins.unshift(separateBundlesPlugin(separateBundles[entryPoint]));
+			plugins.unshift(separateBundlesPlugin(entryPoint, separateBundles[entryPoint]));
 		}
 		// Add content mapper plugin to inject product config and builtin extensions
 		plugins.push(contentMapperPlugin);
@@ -571,7 +576,7 @@ async function bundle(outDir: string, doMinify: boolean, doNls: boolean, doMangl
 			bootstrapPlugins.push(mainImplExternalPlugin());
 		}
 		if (Object.hasOwn(separateBundles, entry)) {
-			bootstrapPlugins.unshift(separateBundlesPlugin(separateBundles[entry]));
+			bootstrapPlugins.unshift(separateBundlesPlugin(entry, separateBundles[entry]));
 		}
 		if (doNls) {
 			bootstrapPlugins.unshift(nlsPlugin({

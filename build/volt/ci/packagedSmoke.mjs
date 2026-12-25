@@ -14,7 +14,10 @@
 //     CLI start;
 //   - HOST-SIG-2: NODE_OPTIONS (--max-old-space-size here, --inspect alike) is ignored and removed;
 //   - HOST-SIG-1 (macOS, Linux): with volt-server's --disable-sigusr1, SIGUSR1 opens no inspector;
-//   - volt-server (--server): starts from the packaged out/ with a throwaway profile and answers /health.
+//   - build: product.json has the commit (without it the app looks for its packages outside the asar), and the
+//     libraries the bundles import on first use are where the imports say;
+//   - volt-server (--server): starts from the packaged out/ with a throwaway profile and answers /health, on
+//     Node and as the Bun executable when there is one, reporting the app's commit (the desktop replaces it if not).
 // Usage: node build/volt/ci/packagedSmoke.mjs <Volt.app | folder with the executable> [--server]
 // Exits 1 with a list of failures.
 
@@ -206,16 +209,46 @@ function checkSigusr1(executable) {
 }
 
 /**
+ * The relative imports a bundle keeps (build/next/index.ts, separateBundles) that name no file.
+ * @param {string} appRoot
+ * @returns {string[]} failures
+ */
+export function checkBundleImports(appRoot) {
+	const failures = [];
+	let imports = 0;
+	for (const bundle of ['main.js', 'mainImpl.js', 'volt-agent-server-main.js', 'vs/workbench/workbench.desktop.main.js']) {
+		const file = path.join(appRoot, 'out', bundle);
+		if (!fs.existsSync(file)) {
+			continue;
+		}
+		for (const [, target] of fs.readFileSync(file, 'utf8').matchAll(/\bimport\("(\.{1,2}\/[^"]+\.js)"\)/g)) {
+			imports++;
+			if (!fs.existsSync(path.join(path.dirname(file), target))) {
+				failures.push(`out/${bundle} imports ${target}, which is not there`);
+			}
+		}
+	}
+	console.log(`bundle imports: ${imports} checked`);
+	return failures;
+}
+
+/**
  * Starts volt-server from the packaged build with a throwaway profile and waits for /health.
  * @param {ReturnType<typeof packagedLayout>} layout
+ * @param {string | undefined} commit product.json's
+ * @param {string} [bun] the Bun executable to start instead of Electron as Node
  * @returns {Promise<string | undefined>} a failure
  */
-async function checkServer(layout) {
+async function checkServer(layout, commit, bun) {
+	const name = bun ? 'volt-server (Bun)' : 'volt-server';
 	const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'volt-smoke-'));
 	const entry = path.join(layout.appRoot, 'out', 'volt-agent-server-main.js');
-	const server = spawn(layout.executable, ['--disable-sigusr1', entry, '--user-data-dir', userDataDir], {
+	const server = spawn(bun ?? layout.executable, [...(bun ? [] : ['--disable-sigusr1', entry]), '--user-data-dir', userDataDir], {
 		cwd: layout.appRoot,
-		env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', VOLT_AGENT_SERVER_LAUNCHD: '0' },
+		env: {
+			...process.env, VOLT_AGENT_SERVER_LAUNCHD: '0',
+			...(bun ? { VOLT_AGENT_SERVER_OUT: path.join(layout.appRoot, 'out'), VOLT_NODE_RUNTIME: layout.executable } : { ELECTRON_RUN_AS_NODE: '1' }),
+		},
 		stdio: 'ignore',
 	});
 	const runtimeFile = path.join(userDataDir, 'agentServer', 'runtime.json');
@@ -224,7 +257,7 @@ async function checkServer(layout) {
 		const deadline = Date.now() + 60_000;
 		while (Date.now() < deadline) {
 			if (server.exitCode !== null) {
-				return `volt-server exited with ${server.exitCode}; see ${path.join(userDataDir, 'logs', 'agent-server.log')}`;
+				return `${name} exited with ${server.exitCode}; see ${path.join(userDataDir, 'logs', 'agent-server.log')}`;
 			}
 			if (fs.existsSync(runtimeFile) && fs.existsSync(tokenFile)) {
 				const info = JSON.parse(fs.readFileSync(runtimeFile, 'utf8'));
@@ -235,13 +268,16 @@ async function checkServer(layout) {
 					req.on('timeout', () => { req.destroy(); resolve(0); });
 				});
 				if (status === 200) {
-					console.log(`volt-server: pid ${info.pid} answered /health on port ${info.port}`);
+					if (info.commit !== commit) {
+						return `${name} reports commit ${info.commit}, the app is ${commit}: the desktop would replace it on every start`;
+					}
+					console.log(`${name}: pid ${info.pid} answered /health on port ${info.port}`);
 					return undefined;
 				}
 			}
 			await new Promise(resolve => setTimeout(resolve, 500));
 		}
-		return 'volt-server did not answer /health within 60s';
+		return `${name} did not answer /health within 60s`;
 	} finally {
 		server.kill('SIGTERM');
 		await new Promise(resolve => setTimeout(resolve, 1000));
@@ -266,6 +302,11 @@ export async function smoke(target, options = {}) {
 	if (JSON.stringify(product.electronFuses) !== JSON.stringify(voltElectronFuses)) {
 		failures.push(`product.json electronFuses ${JSON.stringify(product.electronFuses)} differ from build/lib/fuses.ts`);
 	}
+
+	if (!/^[0-9a-f]{40}$/i.test(product.commit ?? '')) {
+		failures.push(`product.json has no commit (${product.commit})`);
+	}
+	failures.push(...checkBundleImports(layout.appRoot));
 
 	// Asar archives.
 	const plistIntegrity = layout.infoPlist ? readPlistIntegrity(layout.infoPlist) : undefined;
@@ -300,9 +341,12 @@ export async function smoke(target, options = {}) {
 	}
 
 	if (options.server) {
-		const server = await checkServer(layout);
-		if (server) {
-			failures.push(server);
+		const bun = path.join(layout.appRoot, 'out', layout.platform === 'win32' ? 'volt-agent-server.exe' : 'volt-agent-server');
+		for (const executable of [undefined, ...(fs.existsSync(bun) ? [bun] : [])]) {
+			const server = await checkServer(layout, product.commit, executable);
+			if (server) {
+				failures.push(server);
+			}
 		}
 	}
 	return failures;

@@ -257,6 +257,10 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
 			.pipe(util.rewriteSourceMappingURL(sourceMappingURLBase))
 			.pipe(jsFilter.restore)
 			.pipe(createAsar(path.join(process.cwd(), 'node_modules'), [
+				// Volt: every package as real files. The agent server runs on Bun, which cannot read inside the
+				// archive, and serves the browser workbench its modules and starts plugin hosts from here. The
+				// archive stays as the index Electron resolves by.
+				'**/*',
 				'**/*.node',
 				'**/@vscode/ripgrep-universal/bin/**',
 				// The Dev Container CLI is spawned as an external Node process,

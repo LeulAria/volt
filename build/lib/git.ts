@@ -9,7 +9,19 @@ import fs from 'fs';
  * Returns the sha1 commit version of a repository or undefined in case of failure.
  */
 export function getVersion(repo: string): string | undefined {
-	const git = path.join(repo, '.git');
+	let git = path.join(repo, '.git');
+	let refsRoot = git;
+
+	// In a linked worktree `.git` is a file that names the worktree's own folder; branches stay in the main one.
+	try {
+		if (fs.statSync(git).isFile()) {
+			git = path.resolve(repo, fs.readFileSync(git, 'utf8').replace(/^gitdir:/, '').trim());
+			refsRoot = path.resolve(git, fs.readFileSync(path.join(git, 'commondir'), 'utf8').trim());
+		}
+	} catch (e) {
+		return undefined;
+	}
+
 	const headPath = path.join(git, 'HEAD');
 	let head: string;
 
@@ -30,7 +42,7 @@ export function getVersion(repo: string): string | undefined {
 	}
 
 	const ref = refMatch[1];
-	const refPath = path.join(git, ref);
+	const refPath = path.join(refsRoot, ref);
 
 	try {
 		return fs.readFileSync(refPath, 'utf8').trim();
@@ -38,7 +50,7 @@ export function getVersion(repo: string): string | undefined {
 		// noop
 	}
 
-	const packedRefsPath = path.join(git, 'packed-refs');
+	const packedRefsPath = path.join(refsRoot, 'packed-refs');
 	let refsRaw: string;
 
 	try {
