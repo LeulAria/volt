@@ -90,4 +90,21 @@ suite('Volt agent server: the heap is collected once the server is quiet (round 
 		assert.deepStrictEqual(calls, [true]);
 		assert.strictEqual(memoryReducingGc({}), undefined, 'neither: nothing to call');
 	});
+
+	test('garbage from reading chats is collected once that is over, and not during a run', async () => {
+		const events = store.add(new Emitter<IVoltEventEnvelope>());
+		const garbage = store.add(new Emitter<void>());
+		let collected = 0;
+		store.add(new ServerMemoryReducer(events.event, () => collected++, DELAY, DELAY * 100, () => 0, garbage.event));
+		await timeout(DELAY * 3);
+		assert.strictEqual(collected, 1, 'after startup');
+		garbage.fire();
+		garbage.fire();
+		await timeout(DELAY * 3);
+		assert.strictEqual(collected, 2, 'once for the burst');
+		events.fire(run('run.start', 'a'));
+		garbage.fire();
+		await timeout(DELAY * 3);
+		assert.strictEqual(collected, 2, 'not while a run is on');
+	});
 });

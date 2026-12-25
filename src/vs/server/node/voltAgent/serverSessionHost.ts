@@ -130,9 +130,9 @@ export class ServerSessionHost extends Disposable {
 	private connections: ReadonlySet<number> = new Set();
 	private unloadTimer: ReturnType<typeof setTimeout> | undefined;
 
-	private readonly _onDidUnload = this._register(new Emitter<void>());
-	/** Transcripts were let go: their memory is garbage now. */
-	readonly onDidUnload: Event<void> = this._onDidUnload.event;
+	private readonly _onDidLeaveGarbage = this._register(new Emitter<void>());
+	/** Transcripts were let go, or read for a client: what was parsed and sent is several times their size. */
+	readonly onDidLeaveGarbage: Event<void> = this._onDidLeaveGarbage.event;
 
 	/**
 	 * `publish` sends session events: patches in their compact form, with `full` building the
@@ -367,6 +367,7 @@ export class ServerSessionHost extends Disposable {
 	async open(sessionId: string, connectionId: number): Promise<ISessionState> {
 		this.markOpened(connectionId, sessionId, true);
 		const input = await this.inputFor(sessionId);
+		this._onDidLeaveGarbage.fire();
 		const held = this.held.get(sessionId);
 		if (held) {
 			held.holders.add(connectionId);
@@ -501,7 +502,7 @@ export class ServerSessionHost extends Disposable {
 		}
 		if (input) {
 			input.dispose();
-			this._onDidUnload.fire();
+			this._onDidLeaveGarbage.fire();
 		}
 	}
 

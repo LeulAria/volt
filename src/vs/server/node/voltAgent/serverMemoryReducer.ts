@@ -50,7 +50,7 @@ export class ServerMemoryReducer extends Disposable {
 		private readonly delayMs = IDLE_GC_DELAY_MS,
 		private readonly recheckMs = IDLE_GC_RECHECK_MS,
 		private readonly rss: () => number = () => process.memoryUsage.rss(),
-		/** Something large was let go (chats unloaded): worth a collection once the server is quiet. */
+		/** Something left much garbage (chats read or unloaded): worth a collection once that is over and the server is quiet. */
 		onDidRelease: Event<unknown> = Event.None,
 	) {
 		super();
@@ -69,7 +69,8 @@ export class ServerMemoryReducer extends Disposable {
 			}
 		}));
 		this._register(onDidRelease(() => {
-			if (!this.running.size && !this.timer) {
+			// Each one puts it off, so a window going through its chats is not interrupted by it
+			if (!this.running.size) {
 				this.schedule();
 			}
 		}));
