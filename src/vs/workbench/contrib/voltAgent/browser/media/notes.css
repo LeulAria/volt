@@ -808,7 +808,7 @@
 }
 
 .vn-doc > .vn-agent-arrived {
-	animation: vn-agent-arrive 0.45s ease-out both;
+	animation: vn-agent-arrive 0.45s ease-out backwards;
 	animation-delay: var(--vn-arrive-delay, 0ms);
 }
 

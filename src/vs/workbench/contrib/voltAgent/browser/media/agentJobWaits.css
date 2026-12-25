@@ -110,7 +110,7 @@
 	}
 }
 
-.monaco-workbench.reduce-motion .volt-agent-job-dots > i {
+.monaco-workbench.monaco-reduce-motion .volt-agent-job-dots > i {
 	animation: none;
 	opacity: 0.6;
 }

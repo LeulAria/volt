@@ -593,7 +593,7 @@ export class MermaidDiagramView implements IDisposable {
 		element.classList.remove('loading');
 		element.replaceChildren(...nodes);
 		const win = getWindow(element);
-		if (!before || win.matchMedia('(prefers-reduced-motion: reduce)').matches || element.closest('.reduce-motion')) {
+		if (!before || win.matchMedia('(prefers-reduced-motion: reduce)').matches || element.closest('.monaco-reduce-motion')) {
 			return;
 		}
 		const after = element.getBoundingClientRect().height;

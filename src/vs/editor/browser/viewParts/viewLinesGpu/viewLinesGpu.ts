@@ -39,12 +39,6 @@ export class ViewLinesGpu extends ViewPart implements IViewLines, IViewLineHitTe
 	private _lastViewportData?: ViewportData;
 	private _lastViewLineOptions?: ViewLineOptions;
 
-	/**
-	 * Tracks the maximum line width seen so far for horizontal scrollbar sizing.
-	 * This is needed because GPU-rendered lines don't have DOM nodes to measure.
-	 */
-	private _maxLineWidth: number = 0;
-
 	private _device!: GPUDevice;
 	private _renderPassDescriptor!: GPURenderPassDescriptor;
 	private _renderPassColorAttachment!: GPURenderPassColorAttachment;
@@ -276,19 +270,16 @@ export class ViewLinesGpu extends ViewPart implements IViewLines, IViewLineHitTe
 	override onConfigurationChanged(e: viewEvents.ViewConfigurationChangedEvent): boolean {
 		this._viewGpuContext.updateLayout();
 		this._refreshGlyphRasterizer();
-		this._maxLineWidth = 0;
 		return true;
 	}
 	override onCursorStateChanged(e: viewEvents.ViewCursorStateChangedEvent): boolean { return true; }
 	override onDecorationsChanged(e: viewEvents.ViewDecorationsChangedEvent): boolean { return true; }
 	override onFlushed(e: viewEvents.ViewFlushedEvent): boolean {
-		this._maxLineWidth = 0;
 		return true;
 	}
 
 	override onLinesChanged(e: viewEvents.ViewLinesChangedEvent): boolean { return true; }
 	override onLinesDeleted(e: viewEvents.ViewLinesDeletedEvent): boolean {
-		this._maxLineWidth = 0;
 		return true;
 	}
 	override onLinesInserted(e: viewEvents.ViewLinesInsertedEvent): boolean { return true; }
@@ -350,7 +341,11 @@ export class ViewLinesGpu extends ViewPart implements IViewLines, IViewLineHitTe
 
 		// Only draw the content area
 		const contentLeft = Math.ceil(this._viewGpuContext.contentLeft.get() * this._viewGpuContext.devicePixelRatio.get());
-		pass.setScissorRect(contentLeft, 0, this.canvas.width - contentLeft, this.canvas.height);
+		// The text ends where a minimap on the right begins: the DOM's lines are as wide as the content
+		const { minimap } = this._context.configuration.options.get(EditorOption.layoutInfo);
+		const minimapLeft = minimap.minimapWidth > 0 ? Math.floor(minimap.minimapLeft * this._viewGpuContext.devicePixelRatio.get()) : 0;
+		const contentRight = Math.min(this.canvas.width, minimapLeft > contentLeft ? minimapLeft : this.canvas.width);
+		pass.setScissorRect(contentLeft, 0, Math.max(0, contentRight - contentLeft), this.canvas.height);
 
 		pass.setBindGroup(0, this._bindGroup);
 
@@ -365,15 +360,10 @@ export class ViewLinesGpu extends ViewPart implements IViewLines, IViewLineHitTe
 		this._lastViewportData = viewportData;
 		this._lastViewLineOptions = options;
 
-		// Update max line width for horizontal scrollbar
-		this._updateMaxLineWidth(viewportData, options);
 	}
 
-	/**
-	 * Update the max line width based on GPU-rendered lines.
-	 * This is needed because GPU-rendered lines don't have DOM nodes to measure.
-	 */
-	private _updateMaxLineWidth(viewportData: ViewportData, viewLineOptions: ViewLineOptions): void {
+	/** The widest of the lines the GPU draws in this frame: they have no DOM nodes to measure. */
+	measureMaxLineWidth(viewportData: ViewportData, viewLineOptions: ViewLineOptions): number {
 		const dpr = getActiveWindow().devicePixelRatio;
 		let localMaxLineWidth = 0;
 
@@ -387,12 +377,7 @@ export class ViewLinesGpu extends ViewPart implements IViewLines, IViewLineHitTe
 			localMaxLineWidth = Math.max(localMaxLineWidth, lineWidth);
 		}
 
-		// Only update if we found a larger width (use ceil to match DOM behavior)
-		const iLineWidth = Math.ceil(localMaxLineWidth);
-		if (iLineWidth > this._maxLineWidth) {
-			this._maxLineWidth = iLineWidth;
-			this._context.viewModel.viewLayout.setMaxLineWidth(this._maxLineWidth);
-		}
+		return localMaxLineWidth;
 	}
 
 	/**
@@ -428,7 +413,8 @@ export class ViewLinesGpu extends ViewPart implements IViewLines, IViewLineHitTe
 			} else if (lineData.isBasicASCII && viewLineOptions.useMonospaceOptimizations) {
 				width += viewLineOptions.spaceWidth;
 			} else {
-				width += this._renderStrategy.value!.glyphRasterizer.getTextMetrics(chars).width / dpr;
+				// Nothing measures characters until the device is there
+				width += this._renderStrategy.value ? this._renderStrategy.value.glyphRasterizer.getTextMetrics(chars).width / dpr : viewLineOptions.spaceWidth;
 			}
 		}
 

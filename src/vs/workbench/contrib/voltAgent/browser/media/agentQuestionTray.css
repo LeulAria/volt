@@ -64,7 +64,7 @@
 	}
 }
 
-.monaco-workbench:not(.enable-motion) .volt-question-tray {
+.monaco-workbench:not(.monaco-enable-motion) .volt-question-tray {
 	animation: none;
 }
 

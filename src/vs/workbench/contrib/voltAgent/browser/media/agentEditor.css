@@ -1693,7 +1693,7 @@ pre.volt-agent-searchable {
 	}
 }
 
-.monaco-workbench.reduce-motion .volt-agent-term-sweep {
+.monaco-workbench.monaco-reduce-motion .volt-agent-term-sweep {
 	display: none;
 }
 
@@ -1732,7 +1732,7 @@ pre.volt-agent-searchable {
 }
 
 .volt-agent-status-swap.is-switching .phrase-in {
-	animation: volt-agent-status-in 420ms cubic-bezier(0.22, 0.8, 0.24, 1) both;
+	animation: volt-agent-status-in 420ms cubic-bezier(0.22, 0.8, 0.24, 1) backwards;
 }
 
 /*
@@ -3310,10 +3310,10 @@ pre.volt-agent-searchable {
 	}
 }
 
-.monaco-workbench.reduce-motion .volt-agent-composer-chip.changes:not(.hidden),
-.monaco-workbench.reduce-motion .volt-agent-composer-chip.commit:not(.hidden),
-.monaco-workbench.reduce-motion .volt-agent-composer-chip.changes.leaving,
-.monaco-workbench.reduce-motion .volt-agent-composer-chip.commit.leaving {
+.monaco-workbench.monaco-reduce-motion .volt-agent-composer-chip.changes:not(.hidden),
+.monaco-workbench.monaco-reduce-motion .volt-agent-composer-chip.commit:not(.hidden),
+.monaco-workbench.monaco-reduce-motion .volt-agent-composer-chip.changes.leaving,
+.monaco-workbench.monaco-reduce-motion .volt-agent-composer-chip.commit.leaving {
 	animation: none;
 }
 
@@ -3334,12 +3334,12 @@ pre.volt-agent-searchable {
 }
 
 .volt-agent-composer-chip.scroll-bottom:not(.hidden) {
-	animation: volt-agent-scroll-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	animation: volt-agent-scroll-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 /* Alone in the row there is no neighbor to slide out from, so it only fades. */
 .volt-agent-composer-chip.scroll-bottom.solo:not(.hidden) {
-	animation: volt-agent-scroll-fade-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	animation: volt-agent-scroll-fade-in 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 @keyframes volt-agent-scroll-enter {
@@ -3399,10 +3399,10 @@ pre.volt-agent-searchable {
 	}
 }
 
-.monaco-workbench.reduce-motion .volt-agent-composer-chip.scroll-bottom:not(.hidden),
-.monaco-workbench.reduce-motion .volt-agent-composer-chip.scroll-bottom.solo:not(.hidden),
-.monaco-workbench.reduce-motion .volt-agent-composer-chip.scroll-bottom.leaving,
-.monaco-workbench.reduce-motion .volt-agent-composer-chip.scroll-bottom.solo.leaving {
+.monaco-workbench.monaco-reduce-motion .volt-agent-composer-chip.scroll-bottom:not(.hidden),
+.monaco-workbench.monaco-reduce-motion .volt-agent-composer-chip.scroll-bottom.solo:not(.hidden),
+.monaco-workbench.monaco-reduce-motion .volt-agent-composer-chip.scroll-bottom.leaving,
+.monaco-workbench.monaco-reduce-motion .volt-agent-composer-chip.scroll-bottom.solo.leaving {
 	animation: none;
 }
 
@@ -10873,7 +10873,7 @@ pre.volt-agent-searchable {
 	}
 }
 
-.monaco-workbench.reduce-motion .volt-agent-fresh-text {
+.monaco-workbench.monaco-reduce-motion .volt-agent-fresh-text {
 	animation: none;
 }
 

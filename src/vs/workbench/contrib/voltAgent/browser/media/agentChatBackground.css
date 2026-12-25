@@ -58,7 +58,7 @@
 	z-index: -1;
 	width: 100%;
 	height: 100%;
-	animation: volt-agent-chat-drawing-in 480ms ease both;
+	animation: volt-agent-chat-drawing-in 480ms ease backwards;
 }
 
 /* Orbit held at rest: a picture of its frame over its emptied canvas (agentChatOrbit.ts, rest), no fade. */
@@ -85,7 +85,7 @@
 	overflow: visible;
 	color: rgb(255 255 255 / 0.3);
 	mask-image: linear-gradient(to bottom, #000 30%, transparent 96%);
-	animation: volt-agent-chat-drawing-in 480ms ease both;
+	animation: volt-agent-chat-drawing-in 480ms ease backwards;
 }
 
 .volt-agent-chat-volt .folds {
@@ -109,7 +109,7 @@
 	filter: invert(1);
 }
 
-.monaco-workbench.reduce-motion :is(.volt-agent-chat-orbit, .volt-agent-chat-volt, .volt-agent-chat-halftone) {
+.monaco-workbench.monaco-reduce-motion :is(.volt-agent-chat-orbit, .volt-agent-chat-volt, .volt-agent-chat-halftone) {
 	animation: none;
 }
 
@@ -189,9 +189,9 @@
 	transition: background-color 420ms ease;
 }
 
-.monaco-workbench.reduce-motion .volt-agent-chat-backdrop,
-.monaco-workbench.reduce-motion .volt-agent-chat-backdrop::before,
-.monaco-workbench.reduce-motion.volt-chat-backdrop .part.titlebar {
+.monaco-workbench.monaco-reduce-motion .volt-agent-chat-backdrop,
+.monaco-workbench.monaco-reduce-motion .volt-agent-chat-backdrop::before,
+.monaco-workbench.monaco-reduce-motion.volt-chat-backdrop .part.titlebar {
 	transition: none !important;
 }
 

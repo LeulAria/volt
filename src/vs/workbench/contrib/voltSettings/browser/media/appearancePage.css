@@ -265,11 +265,11 @@
 	box-shadow: none;
 }
 
-.monaco-workbench.reduce-motion .volt-appearance-backdrop .thumb {
+.monaco-workbench.monaco-reduce-motion .volt-appearance-backdrop .thumb {
 	transition: none;
 }
 
-.monaco-workbench.reduce-motion .volt-appearance-backdrop:hover .thumb {
+.monaco-workbench.monaco-reduce-motion .volt-appearance-backdrop:hover .thumb {
 	transform: none;
 }
 

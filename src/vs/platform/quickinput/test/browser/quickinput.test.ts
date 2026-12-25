@@ -1486,8 +1486,7 @@ suite('QuickInput item hover layout', () => {
 			shown: true,
 			besideRow: Math.abs(hoverRect.left - (rowRect.right + 3)) <= 1,
 			// The pointer element anchors a 6px caret drawn by its `:after`, centred 3px below its top
-			// (Volt's hover is one row high, so the picker's edge can hold it 2px above the row's centre)
-			pointerOnRow: Math.abs((pointerRect.top + 3) - (rowRect.top + rowRect.height / 2)) <= 2,
+			pointerOnRow: Math.abs((pointerRect.top + 3) - (rowRect.top + rowRect.height / 2)) <= 1,
 			visible: !!hit && hover.contains(hit),
 			notCollapsed: hover.scrollWidth <= hover.clientWidth + 1,
 		};

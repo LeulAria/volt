@@ -93,7 +93,7 @@
 	}
 }
 
-.monaco-workbench.reduce-motion .volt-update-titlebar-entry.indeterminate .volt-update-titlebar-fill {
+.monaco-workbench.monaco-reduce-motion .volt-update-titlebar-entry.indeterminate .volt-update-titlebar-fill {
 	width: 100%;
 	opacity: 0.6;
 	animation: none;

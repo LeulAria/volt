@@ -939,8 +939,8 @@
 	padding: 4px 0 6px;
 }
 
-.monaco-workbench.reduce-motion .volt-pr-skeleton-line,
-.monaco-workbench.reduce-motion .volt-pr-textarea.shimmer {
+.monaco-workbench.monaco-reduce-motion .volt-pr-skeleton-line,
+.monaco-workbench.monaco-reduce-motion .volt-pr-textarea.shimmer {
 	animation: none;
 }
 
@@ -1490,7 +1490,7 @@
 	50% { opacity: 0.35; }
 }
 
-.monaco-workbench.reduce-motion .volt-agent-composer-chip-pr-checks.check-pending {
+.monaco-workbench.monaco-reduce-motion .volt-agent-composer-chip-pr-checks.check-pending {
 	animation: none;
 }
 
@@ -1719,9 +1719,9 @@
 	opacity: 0;
 }
 
-.monaco-workbench.reduce-motion .volt-pr-fold,
-.monaco-workbench.reduce-motion .volt-pr-crumbs-full,
-.monaco-workbench.reduce-motion .volt-pr-crumbs-condensed {
+.monaco-workbench.monaco-reduce-motion .volt-pr-fold,
+.monaco-workbench.monaco-reduce-motion .volt-pr-crumbs-full,
+.monaco-workbench.monaco-reduce-motion .volt-pr-crumbs-condensed {
 	transition: none;
 }
 
@@ -1983,7 +1983,7 @@
 }
 
 .volt-pr-tab-underline.still,
-.monaco-workbench.reduce-motion .volt-pr-tab-underline {
+.monaco-workbench.monaco-reduce-motion .volt-pr-tab-underline {
 	transition: none;
 }
 
@@ -3403,7 +3403,7 @@
 	to { opacity: 1; transform: none; }
 }
 
-.monaco-workbench.reduce-motion .volt-git-dialog {
+.monaco-workbench.monaco-reduce-motion .volt-git-dialog {
 	animation: none;
 }
 
@@ -4165,7 +4165,7 @@
 	animation: volt-pr-shimmer 1.4s ease-in-out infinite;
 }
 
-.monaco-workbench.reduce-motion .volt-pr-summary-text.loading::before {
+.monaco-workbench.monaco-reduce-motion .volt-pr-summary-text.loading::before {
 	animation: none;
 }
 
@@ -4291,8 +4291,8 @@
 	100% { opacity: 0; }
 }
 
-.monaco-workbench.reduce-motion .monaco-editor .volt-pr-mention-flash,
-.monaco-workbench.reduce-motion .monaco-editor .volt-pr-mention-flash-bar {
+.monaco-workbench.monaco-reduce-motion .monaco-editor .volt-pr-mention-flash,
+.monaco-workbench.monaco-reduce-motion .monaco-editor .volt-pr-mention-flash-bar {
 	animation: none;
 }
 
@@ -5118,7 +5118,7 @@
 	gap: 8px;
 	max-width: 420px;
 	text-align: center;
-	animation: volt-pr-viz-rise 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+	animation: volt-pr-viz-rise 320ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 
 @keyframes volt-pr-viz-rise {
@@ -5283,7 +5283,7 @@
 	border-radius: 10px;
 	background: color-mix(in srgb, var(--vscode-foreground) 4%, var(--vscode-editor-background));
 	box-shadow: 0 6px 18px -12px rgba(0, 0, 0, 0.7);
-	animation: volt-pr-viz-rise 360ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+	animation: volt-pr-viz-rise 360ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 
 .volt-pr-viz .volt-pr-viz-skeleton-card::after {
@@ -5535,26 +5535,26 @@
 
 /* Reduced motion: levels, pans and cards change at once, and nothing shimmers. */
 
-.monaco-workbench.reduce-motion .volt-pr-viz .volt-pr-viz-stage.animating,
-.monaco-workbench.reduce-motion .volt-pr-viz .volt-pr-viz-world.gliding,
-.monaco-workbench.reduce-motion .volt-pr-viz .volt-pr-viz-node {
+.monaco-workbench.monaco-reduce-motion .volt-pr-viz .volt-pr-viz-stage.animating,
+.monaco-workbench.monaco-reduce-motion .volt-pr-viz .volt-pr-viz-world.gliding,
+.monaco-workbench.monaco-reduce-motion .volt-pr-viz .volt-pr-viz-node {
 	transition: none;
 }
 
-.monaco-workbench.reduce-motion .volt-pr-viz .volt-pr-viz-node.loading::after,
-.monaco-workbench.reduce-motion .volt-pr-viz .volt-pr-viz-skeleton-card::after {
+.monaco-workbench.monaco-reduce-motion .volt-pr-viz .volt-pr-viz-node.loading::after,
+.monaco-workbench.monaco-reduce-motion .volt-pr-viz .volt-pr-viz-skeleton-card::after {
 	animation: none;
 	transform: none;
 	width: 100%;
 }
 
-.monaco-workbench.reduce-motion .volt-pr-viz .volt-pr-viz-empty,
-.monaco-workbench.reduce-motion .volt-pr-viz .volt-pr-viz-skeleton-card,
-.monaco-workbench.reduce-motion .volt-pr-viz .volt-pr-viz-skeleton-dash {
+.monaco-workbench.monaco-reduce-motion .volt-pr-viz .volt-pr-viz-empty,
+.monaco-workbench.monaco-reduce-motion .volt-pr-viz .volt-pr-viz-skeleton-card,
+.monaco-workbench.monaco-reduce-motion .volt-pr-viz .volt-pr-viz-skeleton-dash {
 	animation: none;
 }
 
-.monaco-workbench.reduce-motion .volt-pr-viz .volt-pr-viz-skeleton-edge {
+.monaco-workbench.monaco-reduce-motion .volt-pr-viz .volt-pr-viz-skeleton-edge {
 	animation: none;
 	opacity: 1;
 }

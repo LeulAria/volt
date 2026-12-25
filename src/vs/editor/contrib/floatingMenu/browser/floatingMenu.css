@@ -7,14 +7,14 @@
 	padding: 2px 4px;
 	color: var(--vscode-foreground);
 	background-color: var(--vscode-editorWidget-background);
-	border-radius: var(--vscode-cornerRadius-medium);
+	border-radius: 2px;
 	border: 1px solid var(--vscode-contrastBorder);
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	gap: 4px;
 	z-index: 10;
-	box-shadow: var(--vscode-shadow-lg);
+	box-shadow: 0 2px 8px var(--vscode-widget-shadow);
 	overflow: hidden;
 
 	&.single-button {
@@ -48,7 +48,7 @@
 		padding: 4px 6px;
 		font-size: 11px;
 		line-height: 14px;
-		border-radius: var(--vscode-cornerRadius-small);
+		border-radius: 2px;
 	}
 
 	.action-item > .action-label.codicon:not(.separator) {

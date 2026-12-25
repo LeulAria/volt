@@ -17,6 +17,7 @@ import { IColorTheme, Extensions as ThemingExtensions, IThemingRegistry } from '
 import { Event, Emitter } from '../../../../base/common/event.js';
 import { registerFileIconThemeSchemas } from '../common/fileIconThemeSchema.js';
 import { IDisposable, Disposable, DisposableStore, toDisposable } from '../../../../base/common/lifecycle.js';
+import { setIconClassesObserver } from '../../../../editor/common/services/getIconClasses.js';
 import { FileIconThemeData, FileIconThemeLoader } from './fileIconThemeData.js';
 import { createStyleSheet } from '../../../../base/browser/domStylesheets.js';
 import { IBrowserWorkbenchEnvironmentService } from '../../environment/browser/environmentService.js';
@@ -59,6 +60,8 @@ const fileIconsEnabledClass = 'file-icons-enabled';
 
 const colorThemeRulesClassName = 'contributedColorTheme';
 const fileIconThemeRulesClassName = 'contributedFileIconTheme';
+/** Past this many names, a theme that is switched to gets the rules of all its icons instead. */
+const MAX_SHOWN_ICONS = 5000;
 const productIconThemeRulesClassName = 'contributedProductIconTheme';
 
 const themingRegistry = Registry.as<IThemingRegistry>(ThemingExtensions.ThemingContribution);
@@ -94,6 +97,16 @@ export class WorkbenchThemeService extends Disposable implements IWorkbenchTheme
 
 	private readonly fileIconThemeRegistry: ThemeRegistry<FileIconThemeData>;
 	private currentFileIconTheme: FileIconThemeData;
+	/** The classes of icons shown so far, which a theme that is switched to needs rules for. */
+	private readonly shownIcons = new Set<string>();
+	private readonly newIcons: string[] = [];
+	private addIconsQueued = false;
+	private readonly storeFileIconThemeSoon = this._register(new RunOnceScheduler(() => {
+		const theme = this.currentFileIconTheme;
+		if (theme.isLoaded && theme.location && !getRemoteAuthority(theme.location) && theme.settingsId === this.settings.fileIconTheme) {
+			theme.toStorage(this.storageService);
+		}
+	}, 5000));
 	private readonly onFileIconThemeChange: Emitter<IWorkbenchFileIconTheme>;
 	private readonly fileIconThemeLoader: FileIconThemeLoader;
 	private readonly fileIconThemeWatcher: ThemeFileWatcher;
@@ -137,6 +150,8 @@ export class WorkbenchThemeService extends Disposable implements IWorkbenchTheme
 		this.fileIconThemeLoader = new FileIconThemeLoader(extensionResourceLoaderService, languageService);
 		this.onFileIconThemeChange = this._register(new Emitter<IWorkbenchFileIconTheme>({ leakWarningThreshold: 400, leakWarningName: 'ThemeService.onFileIconThemeChange' }));
 		this.currentFileIconTheme = FileIconThemeData.createUnloadedTheme('');
+		setIconClassesObserver(classes => this.onIconClasses(classes));
+		this._register(toDisposable(() => setIconClassesObserver(undefined)));
 		this.fileIconThemeSequencer = new Sequencer();
 
 		this.productIconThemeWatcher = this._register(new ThemeFileWatcher(fileService, environmentService, this.reloadCurrentProductIconTheme.bind(this)));
@@ -764,8 +779,38 @@ export class WorkbenchThemeService extends Disposable implements IWorkbenchTheme
 		});
 	}
 
+	/**
+	 * Called with the classes of every icon that is about to show. The first time one that the theme has
+	 * an icon for comes up, its rules are added before the next paint.
+	 */
+	private onIconClasses(classes: readonly string[]): void {
+		for (const iconClass of classes) {
+			if (iconClass.endsWith('-icon') && !this.shownIcons.has(iconClass)) {
+				if (this.shownIcons.size < MAX_SHOWN_ICONS) {
+					this.shownIcons.add(iconClass);
+				}
+				this.newIcons.push(iconClass);
+			}
+		}
+		if (this.newIcons.length && !this.addIconsQueued) {
+			this.addIconsQueued = true;
+			queueMicrotask(() => {
+				this.addIconsQueued = false;
+				if (this.currentFileIconTheme.requireIcons(this.newIcons.splice(0))) {
+					_applyRules(this.currentFileIconTheme.styleSheetContent!, fileIconThemeRulesClassName);
+					this.storeFileIconThemeSoon.schedule();
+				}
+			});
+		}
+	}
+
 	private applyAndSetFileIconTheme(iconThemeData: FileIconThemeData, silent = false): void {
 		this.currentFileIconTheme = iconThemeData;
+		if (this.shownIcons.size < MAX_SHOWN_ICONS) {
+			iconThemeData.requireIcons(this.shownIcons);
+		} else {
+			iconThemeData.requireAllIcons();
+		}
 
 		_applyRules(iconThemeData.styleSheetContent!, fileIconThemeRulesClassName);
 

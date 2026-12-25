@@ -970,7 +970,7 @@ export class AgentPullRequestVisualizer extends Disposable {
 	}
 
 	private reducedMotion(): boolean {
-		return !!this.element.closest('.monaco-workbench.reduce-motion');
+		return !!this.element.closest('.monaco-workbench.monaco-reduce-motion');
 	}
 
 	/** The level change: going in, the node grows into its level; going out, the level shrinks back into its node. */

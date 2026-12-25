@@ -180,7 +180,7 @@ export const schema: IJSONSchema = {
 				'vscode': {
 					type: 'string',
 					description: nls.localize('vscode.extension.engines.vscode', 'For VS Code extensions, specifies the VS Code version that the extension is compatible with. Cannot be *. For example: ^1.105.0 indicates compatibility with a minimum VS Code version of 1.105.0.'),
-					default: '^1.105.0',
+					default: '^1.150.0',
 				}
 			}
 		},

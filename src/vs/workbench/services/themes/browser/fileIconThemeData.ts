@@ -33,7 +33,32 @@ export class FileIconThemeData implements IWorkbenchFileIconTheme {
 	extensionData?: ExtensionData;
 	watch?: boolean;
 
+	/** The rules of the icons that were asked for (see {@link requireIcons}), or of all of them without a {@link rules}. */
 	styleSheetContent?: string;
+	private rules: IconThemeRules | undefined;
+
+	/**
+	 * Adds the rules of icons with these classes. Returns whether {@link styleSheetContent} changed.
+	 * A theme read from storage has the rules it was stored with, until the theme itself is loaded.
+	 */
+	requireIcons(classes: Iterable<string>): boolean {
+		const content = this.rules?.require(classes);
+		if (content === undefined) {
+			return false;
+		}
+		this.styleSheetContent = content;
+		return true;
+	}
+
+	/** The rules of every icon, for when what is on screen is not known. */
+	requireAllIcons(): void {
+		this.styleSheetContent = this.rules?.all() ?? this.styleSheetContent;
+	}
+
+	setRules(rules: IconThemeRules): void {
+		this.rules = rules;
+		this.styleSheetContent = rules.content;
+	}
 
 	private constructor(id: string, label: string, settingsId: string | null) {
 		this.id = id;
@@ -195,6 +220,42 @@ interface IconThemeDocument extends IconsAssociation {
 	showLanguageModeIcons?: boolean;
 }
 
+/** A file icon theme's rules, put together for the icons that are asked for. */
+class IconThemeRules {
+	private readonly icons = new Set<string>();
+	private _content: string | undefined;
+
+	constructor(
+		/** The class of every name, extension and language the theme has an icon for. */
+		private readonly known: ReadonlySet<string>,
+		private readonly create: (icons: ReadonlySet<string> | undefined) => string,
+	) { }
+
+	get content(): string {
+		return this._content ??= this.create(this.icons);
+	}
+
+	/** The new rules, or undefined when every icon the theme has among `classes` was there. */
+	require(classes: Iterable<string>): string | undefined {
+		const before = this.icons.size;
+		for (const iconClass of classes) {
+			if (this.known.has(iconClass)) {
+				this.icons.add(iconClass);
+			}
+		}
+		if (this.icons.size === before) {
+			return undefined;
+		}
+		this._content = undefined;
+		return this.content;
+	}
+
+	all(): string {
+		this.require(this.known);
+		return this.content;
+	}
+}
+
 export class FileIconThemeLoader {
 
 	constructor(
@@ -208,8 +269,9 @@ export class FileIconThemeLoader {
 			return Promise.resolve(data.styleSheetContent);
 		}
 		return this.loadIconThemeDocument(data.location).then(iconThemeDocument => {
-			const result = this.processIconThemeDocument(data.id, data.location!, iconThemeDocument);
-			data.styleSheetContent = result.content;
+			const known = new Set<string>();
+			const result = this.processIconThemeDocument(data.id, data.location!, iconThemeDocument, undefined, known);
+			data.setRules(new IconThemeRules(known, icons => this.processIconThemeDocument(data.id, data.location!, iconThemeDocument, icons).content));
 			data.hasFileIcons = result.hasFileIcons;
 			data.hasFolderIcons = result.hasFolderIcons;
 			data.hidesExplorerArrows = result.hidesExplorerArrows;
@@ -231,7 +293,12 @@ export class FileIconThemeLoader {
 		});
 	}
 
-	private processIconThemeDocument(id: string, iconThemeDocumentLocation: URI, iconThemeDocument: IconThemeDocument): { content: string; hasFileIcons: boolean; hasFolderIcons: boolean; hidesExplorerArrows: boolean } {
+	/**
+	 * The theme's style sheet: with `icons`, only the rules of names, extensions and languages whose class
+	 * is among them, in the order they have in the whole sheet, so that the same rule wins. With `known`,
+	 * collects those classes and builds no rules.
+	 */
+	private processIconThemeDocument(id: string, iconThemeDocumentLocation: URI, iconThemeDocument: IconThemeDocument, icons?: ReadonlySet<string>, known?: Set<string>): { content: string; hasFileIcons: boolean; hasFolderIcons: boolean; hidesExplorerArrows: boolean } {
 
 		const result = { content: '', hasFileIcons: false, hasFolderIcons: false, hidesExplorerArrows: !!iconThemeDocument.hidesExplorerArrows };
 
@@ -249,6 +316,19 @@ export class FileIconThemeLoader {
 		}
 
 		function collectSelectors(associations: IconsAssociation | undefined, baseThemeClassName?: css.CssFragment) {
+			/** Whether the rule of an icon with this class is wanted. Its definition keeps its place either way. */
+			function wanted(iconClass: string, defId: string): boolean {
+				iconClass = fileIconSelectorEscape(iconClass);
+				known?.add(iconClass);
+				if (known || icons && !icons.has(iconClass)) {
+					if (defId && !selectorByDefinitionId[defId]) {
+						selectorByDefinitionId[defId] = { before: new css.Builder(), icon: new css.Builder(), standalone: new css.Builder() };
+					}
+					return false;
+				}
+				return true;
+			}
+
 			function addSelector(selector: css.CssFragment, defId: string) {
 				if (defId) {
 					let list = selectorByDefinitionId[defId];
@@ -300,6 +380,10 @@ export class FileIconThemeLoader {
 				const folderNames = associations.folderNames;
 				if (folderNames) {
 					for (const key in folderNames) {
+						result.hasFolderIcons = true;
+						if (!wanted(`${lastPathPart(key.toLowerCase())}-name-folder-icon`, folderNames[key])) {
+							continue;
+						}
 						const selectors = new css.Builder();
 						const name = handleParentFolder(key.toLowerCase(), selectors);
 						selectors.push(css.inline`.${classSelectorPart(name)}-name-folder-icon`);
@@ -310,6 +394,10 @@ export class FileIconThemeLoader {
 				const folderNamesExpanded = associations.folderNamesExpanded;
 				if (folderNamesExpanded) {
 					for (const key in folderNamesExpanded) {
+						result.hasFolderIcons = true;
+						if (!wanted(`${lastPathPart(key.toLowerCase())}-name-folder-icon`, folderNamesExpanded[key])) {
+							continue;
+						}
 						const selectors = new css.Builder();
 						const name = handleParentFolder(key.toLowerCase(), selectors);
 						selectors.push(css.inline`.${classSelectorPart(name)}-name-folder-icon`);
@@ -322,6 +410,10 @@ export class FileIconThemeLoader {
 				if (rootFolderNames) {
 					for (const key in rootFolderNames) {
 						const name = key.toLowerCase();
+						result.hasFolderIcons = true;
+						if (!wanted(`${name}-root-name-folder-icon`, rootFolderNames[key])) {
+							continue;
+						}
 						addSelector(css.inline`${qualifier} .${classSelectorPart(name)}-root-name-folder-icon.rootfolder-icon`, rootFolderNames[key]);
 						result.hasFolderIcons = true;
 					}
@@ -330,6 +422,10 @@ export class FileIconThemeLoader {
 				if (rootFolderNamesExpanded) {
 					for (const key in rootFolderNamesExpanded) {
 						const name = key.toLowerCase();
+						result.hasFolderIcons = true;
+						if (!wanted(`${name}-root-name-folder-icon`, rootFolderNamesExpanded[key])) {
+							continue;
+						}
 						addSelector(css.inline`${qualifier} ${expanded} .${classSelectorPart(name)}-root-name-folder-icon.rootfolder-icon`, rootFolderNamesExpanded[key]);
 						result.hasFolderIcons = true;
 					}
@@ -341,15 +437,23 @@ export class FileIconThemeLoader {
 						languageIds.jsonc = languageIds.json;
 					}
 					for (const languageId in languageIds) {
-						addSelector(css.inline`${qualifier} .${classSelectorPart(languageId)}-lang-file-icon.file-icon`, languageIds[languageId]);
 						result.hasFileIcons = true;
 						hasSpecificFileIcons = true;
 						coveredLanguages[languageId] = true;
+						if (!wanted(`${languageId}-lang-file-icon`, languageIds[languageId])) {
+							continue;
+						}
+						addSelector(css.inline`${qualifier} .${classSelectorPart(languageId)}-lang-file-icon.file-icon`, languageIds[languageId]);
 					}
 				}
 				const fileExtensions = associations.fileExtensions;
 				if (fileExtensions) {
 					for (const key in fileExtensions) {
+						result.hasFileIcons = true;
+						hasSpecificFileIcons = true;
+						if (!wanted(`${lastPathPart(key.toLowerCase())}-ext-file-icon`, fileExtensions[key])) {
+							continue;
+						}
 						const selectors = new css.Builder();
 						const name = handleParentFolder(key.toLowerCase(), selectors);
 						const segments = name.split('.');
@@ -367,6 +471,11 @@ export class FileIconThemeLoader {
 				const fileNames = associations.fileNames;
 				if (fileNames) {
 					for (const key in fileNames) {
+						result.hasFileIcons = true;
+						hasSpecificFileIcons = true;
+						if (!wanted(`${lastPathPart(key.toLowerCase())}-name-file-icon`, fileNames[key])) {
+							continue;
+						}
 						const selectors = new css.Builder();
 						const fileName = handleParentFolder(key.toLowerCase(), selectors);
 						selectors.push(css.inline`.${classSelectorPart(fileName)}-name-file-icon`);
@@ -438,8 +547,20 @@ export class FileIconThemeLoader {
 			`);
 		}
 
+		if (known) {
+			if (showLanguageModeIcons) {
+				for (const languageId of this.languageService.getRegisteredLanguageIds()) {
+					known.add(fileIconSelectorEscape(`${languageId}-lang-file-icon`));
+				}
+			}
+			return result;
+		}
+
 		for (const defId in selectorByDefinitionId) {
 			const { before: selectors, icon: iconSelectors, standalone: standaloneSelectors } = selectorByDefinitionId[defId];
+			if (!selectors.join('').toString()) {
+				continue; // none of its icons were asked for
+			}
 			const definition = iconThemeDocument.iconDefinitions[defId];
 			if (definition) {
 				const imagePath = definition.iconPath || definition.iconMaskPath;
@@ -480,7 +601,7 @@ export class FileIconThemeLoader {
 
 		if (showLanguageModeIcons) {
 			for (const languageId of this.languageService.getRegisteredLanguageIds()) {
-				if (!coveredLanguages[languageId]) {
+				if (!coveredLanguages[languageId] && (!icons || icons.has(fileIconSelectorEscape(`${languageId}-lang-file-icon`)))) {
 					const icon = this.languageService.getIcon(languageId);
 					if (icon) {
 						const selector = css.inline`.show-file-icons .${classSelectorPart(languageId)}-lang-file-icon.file-icon`;
@@ -519,6 +640,10 @@ export class FileIconThemeLoader {
 
 		return size;
 	}
+}
+
+function lastPathPart(key: string): string {
+	return key.substring(key.lastIndexOf('/') + 1);
 }
 
 function handleParentFolder(key: string, selectors: css.Builder): string {

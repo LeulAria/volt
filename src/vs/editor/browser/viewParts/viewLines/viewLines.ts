@@ -50,6 +50,8 @@ export interface IEditorViewLineWidthProvider {
  */
 /** Measures the lines the GPU draws, which have no DOM to measure. */
 export interface IGpuLines {
+	/** The widest of the lines it draws in this frame. */
+	measureMaxLineWidth(viewportData: ViewportData, viewLineOptions: ViewLineOptions): number;
 	measureLineRange(viewportData: ViewportData, viewLineOptions: ViewLineOptions, lineNumber: number, startColumn: number, endColumn: number): VisibleRanges | null;
 }
 
@@ -136,6 +138,8 @@ export class ViewLines extends ViewPart implements IViewLines {
 	private readonly domNode: FastDomNode<HTMLElement>;
 	private _viewGpuContext: ViewGpuContext | undefined;
 	private _gpuLines: IGpuLines | undefined;
+	/** The widest line the GPU drew in the last frame. It shares the scroll width with the lines the DOM draws. */
+	private _gpuMaxLineWidth = 0;
 	private _textRenderer: IViewLinesTextRenderer | undefined;
 
 	// --- config
@@ -627,7 +631,7 @@ export class ViewLines extends ViewPart implements IViewLines {
 		const rendStartLineNumber = this._visibleLines.getStartLineNumber();
 		const rendEndLineNumber = this._visibleLines.getEndLineNumber();
 
-		let localMaxLineWidth = 1;
+		let localMaxLineWidth = Math.max(1, this._gpuMaxLineWidth);
 		let allWidthsComputed = true;
 		for (let lineNumber = rendStartLineNumber; lineNumber <= rendEndLineNumber; lineNumber++) {
 			const visibleLine = this._visibleLines.getVisibleLine(lineNumber);
@@ -731,6 +735,8 @@ export class ViewLines extends ViewPart implements IViewLines {
 				}
 			}
 		}
+
+		this._gpuMaxLineWidth = this._gpuLines?.measureMaxLineWidth(viewportData, this._viewLineOptions) ?? 0;
 
 		// Update max line width (not so important, it is just so the horizontal scrollbar doesn't get too small)
 		if (!this._updateLineWidthsFast()) {
@@ -845,10 +851,6 @@ export class ViewLines extends ViewPart implements IViewLines {
 	// --- width
 
 	private _ensureMaxLineWidth(lineWidth: number): void {
-		// When GPU rendering is enabled, ViewLinesGpu handles max line width tracking
-		if (this._gpuLines) {
-			return;
-		}
 		const iLineWidth = Math.ceil(lineWidth);
 		if (this._maxLineWidth < iLineWidth) {
 			this._maxLineWidth = iLineWidth;

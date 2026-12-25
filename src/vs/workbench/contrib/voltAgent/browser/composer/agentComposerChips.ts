@@ -1104,7 +1104,7 @@ export class AgentComposerChips extends Disposable {
 			return;
 		}
 		const win = getWindow(chip);
-		if (!this.hostOpen || win.matchMedia('(prefers-reduced-motion: reduce)').matches || chip.closest('.monaco-workbench.reduce-motion')) {
+		if (!this.hostOpen || win.matchMedia('(prefers-reduced-motion: reduce)').matches || chip.closest('.monaco-workbench.monaco-reduce-motion')) {
 			this.scrollExit.clear();
 			chip.classList.remove('leaving', 'solo');
 			chip.classList.add('hidden');
@@ -1143,7 +1143,7 @@ export class AgentComposerChips extends Disposable {
 			return;
 		}
 		const win = getWindow(chip);
-		if (!this.hostOpen || win.matchMedia('(prefers-reduced-motion: reduce)').matches || chip.closest('.monaco-workbench.reduce-motion')) {
+		if (!this.hostOpen || win.matchMedia('(prefers-reduced-motion: reduce)').matches || chip.closest('.monaco-workbench.monaco-reduce-motion')) {
 			exit.clear();
 			chip.classList.remove('leaving');
 			chip.classList.add('hidden');

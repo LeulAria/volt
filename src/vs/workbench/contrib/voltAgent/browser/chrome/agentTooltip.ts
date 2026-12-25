@@ -166,7 +166,7 @@ export class AgentTooltip extends Disposable {
 		this.slideMotion = undefined;
 		const from = this.slideTop;
 		this.slideTop = slide ? top : undefined;
-		if (!slide || !this.domNode.ownerDocument.querySelector('.monaco-workbench.enable-motion') || typeof this.domNode.animate !== 'function') {
+		if (!slide || !this.domNode.ownerDocument.querySelector('.monaco-workbench.monaco-enable-motion') || typeof this.domNode.animate !== 'function') {
 			return;
 		}
 		const start: Keyframe = following && from !== undefined

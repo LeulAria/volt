@@ -276,6 +276,11 @@
 	border-radius: 0 !important;
 }
 
+/* A whole number of pixels: the font's line height gave 23.5, which set every row, and what is aligned to it, between two. */
+.quick-input-box .monaco-inputbox:not(.multiline) > .ibwrapper > .input {
+	height: 23px;
+}
+
 .quick-input-box .monaco-findInput {
 	flex: 1;
 	min-width: 0;

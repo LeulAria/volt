@@ -7,15 +7,14 @@
 	box-sizing: border-box;
 	display: flex;
 	width: 100%;
-	padding: 4px 8px;
-	border-radius: 4px;
+	padding: 4px;
+	border-radius: 2px;
 	text-align: center;
 	cursor: pointer;
 	justify-content: center;
 	align-items: center;
 	border: 1px solid var(--vscode-button-border, transparent);
-	line-height: 16px;
-	font-size: 12px;
+	line-height: 18px;
 	overflow-wrap: normal;
 }
 
@@ -113,8 +112,7 @@
 .monaco-button-dropdown > .monaco-button.monaco-dropdown-button {
 	border: 1px solid var(--vscode-button-border, transparent);
 	border-left-width: 0 !important;
-	border-radius: 0 4px 4px 0;
-	padding: 0 4px;
+	border-radius: 0 2px 2px 0;
 	display: flex;
 	align-items: center;
 }
@@ -124,7 +122,7 @@
 }
 
 .monaco-button-dropdown > .monaco-button.monaco-text-button {
-	border-radius: 4px 0 0 4px;
+	border-radius: 2px 0 0 2px;
 }
 
 .monaco-description-button {

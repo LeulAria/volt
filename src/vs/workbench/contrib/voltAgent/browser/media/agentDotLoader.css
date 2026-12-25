@@ -112,7 +112,7 @@
 	}
 }
 
-.monaco-workbench.reduce-motion .volt-dot-loader-caption {
+.monaco-workbench.monaco-reduce-motion .volt-dot-loader-caption {
 	animation: none;
 	-webkit-text-fill-color: currentColor;
 }

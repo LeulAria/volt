@@ -342,7 +342,7 @@ function animateDots(field: HTMLElement, canvas: HTMLCanvasElement, round: boole
 		canvas.height = Math.round(height * ratio);
 		context.setTransform(ratio, 0, 0, ratio, 0, 0);
 		grid = cachedGrid(width, height, round);
-		still = view.matchMedia('(prefers-reduced-motion: reduce)').matches || !!field.closest('.monaco-workbench.reduce-motion');
+		still = view.matchMedia('(prefers-reduced-motion: reduce)').matches || !!field.closest('.monaco-workbench.monaco-reduce-motion');
 		readColors();
 		// Reduced motion: one still frame of the same field. The frame is drawn in view or not, so
 		// scrolling to it never shows it empty; only the motion waits for it to be in view.

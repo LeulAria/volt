@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import * as nls from '../../../../nls.js';
+import { minimapFindMatch } from './minimapColors.js';
 import { registerColor, transparent } from '../colorUtils.js';
 
 import { foreground } from './baseColors.js';
@@ -31,7 +32,7 @@ export const chartsYellow = registerColor('charts.yellow',
 	nls.localize('chartsYellow', "The yellow color used in chart visualizations."));
 
 export const chartsOrange = registerColor('charts.orange',
-	{ dark: '#D18616', light: '#D18616', hcDark: '#AB5A00', hcLight: '#0F4A85' },
+	minimapFindMatch,
 	nls.localize('chartsOrange', "The orange color used in chart visualizations."));
 
 export const chartsGreen = registerColor('charts.green',

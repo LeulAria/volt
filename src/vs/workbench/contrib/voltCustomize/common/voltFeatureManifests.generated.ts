@@ -1855,6 +1855,46 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 					name: 'restack_stack',
 					class: 'escapes',
 				},
+				{
+					name: 'link_ticket',
+					class: 'safe',
+				},
+				{
+					name: 'unlink_ticket',
+					class: 'safe',
+				},
+				{
+					name: 'read_ticket',
+					class: 'safe',
+				},
+				{
+					name: 'list_tickets',
+					class: 'safe',
+				},
+				{
+					name: 'update_ticket',
+					class: 'network',
+				},
+				{
+					name: 'comment_ticket',
+					class: 'network',
+				},
+				{
+					name: 'link_ticket_pull_request',
+					class: 'network',
+				},
+				{
+					name: 'create_ticket',
+					class: 'network',
+				},
+				{
+					name: 'delete_ticket',
+					class: 'network',
+				},
+				{
+					name: 'link_tickets',
+					class: 'network',
+				},
 			],
 			voltSlotItems: [
 				{

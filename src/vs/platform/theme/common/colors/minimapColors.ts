@@ -10,7 +10,7 @@ import { Color, RGBA } from '../../../../base/common/color.js';
 import { registerColor, transparent, withOpacity } from '../colorUtils.js';
 
 // Import the colors we need
-import { editorFindMatchHighlightBorder, editorInfoBorder, editorInfoForeground, editorSelectionBackground, editorSelectionHighlight, editorWarningBorder, editorWarningForeground, overviewRulerFindMatchForeground } from './editorColors.js';
+import { editorFindMatchHighlightBorder, editorInfoBorder, editorInfoForeground, editorSelectionBackground, editorWarningBorder, editorWarningForeground, overviewRulerFindMatchForeground } from './editorColors.js';
 import { scrollbarSliderActiveBackground, scrollbarSliderBackground, scrollbarSliderHoverBackground } from './miscColors.js';
 
 
@@ -19,7 +19,7 @@ export const minimapFindMatch = registerColor('minimap.findMatchHighlight',
 	nls.localize('minimapFindMatchHighlight', 'Minimap marker color for find matches. In light and dark themes, the default uses the overview ruler search match color at 80% opacity.'), true);
 
 export const minimapSelectionOccurrenceHighlight = registerColor('minimap.selectionOccurrenceHighlight',
-	editorSelectionHighlight,
+	{ light: '#c9c9c9', dark: '#676767', hcDark: '#ffffff', hcLight: '#0F4A85' },
 	nls.localize('minimapSelectionOccurrenceHighlight', 'Minimap marker color for repeating editor selections.'), true);
 
 export const minimapSelection = registerColor('minimap.selectionHighlight',

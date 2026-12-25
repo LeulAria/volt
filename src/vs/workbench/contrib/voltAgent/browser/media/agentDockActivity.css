@@ -267,7 +267,7 @@
 	}
 }
 
-.monaco-workbench.reduce-motion .volt-agent-dock-step.current.live .volt-agent-dock-step-mark > i {
+.monaco-workbench.monaco-reduce-motion .volt-agent-dock-step.current.live .volt-agent-dock-step-mark > i {
 	animation: none;
 }
 
@@ -341,8 +341,8 @@
 	}
 }
 
-.monaco-workbench.reduce-motion .volt-agent-dock-step.current.live .volt-agent-dock-step-label,
-.monaco-workbench.reduce-motion .volt-agent-dock-step.current.live .volt-agent-dock-step-note {
+.monaco-workbench.monaco-reduce-motion .volt-agent-dock-step.current.live .volt-agent-dock-step-label,
+.monaco-workbench.monaco-reduce-motion .volt-agent-dock-step.current.live .volt-agent-dock-step-note {
 	animation: none;
 }
 

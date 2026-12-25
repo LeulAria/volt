@@ -928,7 +928,7 @@
 	animation: volt-pr-shimmer 1.4s ease-in-out infinite;
 }
 
-.monaco-workbench.reduce-motion .volt-pr-verify-frame.loading::after {
+.monaco-workbench.monaco-reduce-motion .volt-pr-verify-frame.loading::after {
 	animation: none;
 }
 

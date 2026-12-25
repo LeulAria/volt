@@ -436,7 +436,7 @@
 }
 
 .scm-view .scm-editor-container .monaco-editor {
-	border-radius: 4px;
+	border-radius: 2px;
 }
 
 .scm-view .scm-editor-container .monaco-editor .overflow-guard {
@@ -451,7 +451,7 @@
 	box-sizing: border-box;
 	border: 1px solid var(--vscode-input-border, transparent);
 	background-color: var(--vscode-input-background);
-	border-radius: 4px;
+	border-radius: 2px;
 }
 
 /* Repository notice: a neutral card above the input, bordered like the input, with its

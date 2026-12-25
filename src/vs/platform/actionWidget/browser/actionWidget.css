@@ -11,11 +11,11 @@
 	display: block;
 	width: 100%;
 	border: 1px solid var(--vscode-editorHoverWidget-border) !important;
-	border-radius: var(--vscode-cornerRadius-large);
+	border-radius: 5px;
 	background-color: var(--vscode-menu-background);
 	color: var(--vscode-menu-foreground);
 	padding: 4px;
-	box-shadow: var(--vscode-shadow-lg);
+	box-shadow: 0 2px 8px var(--vscode-widget-shadow);
 }
 
 .modern-ui.monaco-enable-motion .action-widget.action-widget-dropdown {
@@ -105,7 +105,7 @@
 	white-space: nowrap;
 	cursor: pointer;
 	touch-action: none;
-	border-radius: var(--vscode-cornerRadius-medium);
+	border-radius: 3px;
 }
 
 .action-widget .monaco-list .monaco-list-row.action.focused:not(.option-disabled) {

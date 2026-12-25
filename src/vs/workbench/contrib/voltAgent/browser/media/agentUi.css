@@ -63,7 +63,7 @@
 
 /* A component that arrives after the surface was drawn eases in; nothing else moves. */
 .volt-ui-enter {
-	animation: volt-ui-enter 180ms ease-out both;
+	animation: volt-ui-enter 180ms ease-out backwards;
 }
 
 @keyframes volt-ui-enter {
@@ -2004,15 +2004,15 @@
 	}
 }
 
-.monaco-workbench.reduce-motion .volt-ui-shimmer,
-.monaco-workbench.reduce-motion .volt-ui-enter,
-.monaco-workbench.reduce-motion .volt-ui-activity-mark.pulse,
-.monaco-workbench.reduce-motion .volt-ui-activity-mark.settle,
-.monaco-workbench.reduce-motion .volt-ui-progress.indeterminate .volt-ui-bar > i {
+.monaco-workbench.monaco-reduce-motion .volt-ui-shimmer,
+.monaco-workbench.monaco-reduce-motion .volt-ui-enter,
+.monaco-workbench.monaco-reduce-motion .volt-ui-activity-mark.pulse,
+.monaco-workbench.monaco-reduce-motion .volt-ui-activity-mark.settle,
+.monaco-workbench.monaco-reduce-motion .volt-ui-progress.indeterminate .volt-ui-bar > i {
 	animation: none;
 }
 
-.monaco-workbench.reduce-motion .volt-ui-shimmer {
+.monaco-workbench.monaco-reduce-motion .volt-ui-shimmer {
 	background-image: none;
 	-webkit-text-fill-color: unset;
 	color: var(--vscode-foreground);

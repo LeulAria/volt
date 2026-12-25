@@ -168,7 +168,7 @@
 	to { transform: translateX(-50%); }
 }
 
-.monaco-workbench.reduce-motion .volt-commit-plan-aurora {
+.monaco-workbench.monaco-reduce-motion .volt-commit-plan-aurora {
 	animation: none;
 }
 

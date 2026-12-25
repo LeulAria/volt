@@ -12,6 +12,16 @@ import { IModelService } from './model.js';
 import { FileKind } from '../../../platform/files/common/files.js';
 import { ThemeIcon } from '../../../base/common/themables.js';
 
+let iconClassesObserver: ((classes: readonly string[]) => void) | undefined;
+
+/**
+ * Tells `observer` about the classes of every icon before it is drawn. A file icon theme has rules for
+ * thousands of names and extensions; with this the theme service adds only those of icons that show.
+ */
+export function setIconClassesObserver(observer: ((classes: readonly string[]) => void) | undefined): void {
+	iconClassesObserver = observer;
+}
+
 const fileIconDirectoryRegex = /(?:\/|^)(?:([^\/]+)\/)?([^\/]+)$/;
 
 export function getIconClasses(modelService: IModelService, languageService: ILanguageService, resource: uri | undefined, fileKind?: FileKind, icon?: ThemeIcon | URI): string[] {
@@ -80,12 +90,15 @@ export function getIconClasses(modelService: IModelService, languageService: ILa
 				classes.push(`${fileIconSelectorEscape(detectedLanguageId)}-lang-file-icon`);
 			}
 		}
+		iconClassesObserver?.(classes);
 	}
 	return classes;
 }
 
 export function getIconClassesForLanguageId(languageId: string): string[] {
-	return ['file-icon', `${fileIconSelectorEscape(languageId)}-lang-file-icon`];
+	const classes = ['file-icon', `${fileIconSelectorEscape(languageId)}-lang-file-icon`];
+	iconClassesObserver?.(classes);
+	return classes;
 }
 
 function detectLanguageId(modelService: IModelService, languageService: ILanguageService, resource: uri): string | null {
