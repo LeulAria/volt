@@ -25,7 +25,7 @@ import { isSandboxRefusedMessage, sandboxRefusedReason } from '../../../../servi
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { Emitter, Event } from '../../../../../base/common/event.js';
 import { KeyCode } from '../../../../../base/common/keyCodes.js';
-import { disposableTimeout, raceTimeout, RunOnceScheduler, timeout } from '../../../../../base/common/async.js';
+import { DeferredPromise, disposableTimeout, raceTimeout, RunOnceScheduler, timeout } from '../../../../../base/common/async.js';
 import { DisposableMap, DisposableStore, IDisposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { presentContextViewAsSheet } from '../../../../../base/browser/ui/voltMobile/voltContextSheet.js';
 import { basename, dirname, isAbsolute } from '../../../../../base/common/path.js';
@@ -393,6 +393,8 @@ function isUnmodifiedEnter(e: IKeyboardEvent): boolean {
 
 /** Max monaco content height while editing a prior prompt. Extra lines scroll. */
 const USER_EDIT_MAX_HEIGHT = 220;
+/** A window that gets no frames (covered, minimized) goes on with a switch after this long. */
+const SWITCH_FRAME_WAIT_MS = 50;
 /**
  * Rendered threads kept for chats you switched away from, so switching back skips the rebuild.
  * Running chats are never closed, so with ten or more at work the user cycles through more chats
@@ -424,9 +426,9 @@ function stashLimits(navigator: Navigator): { readonly threads: number; readonly
  * reader scrolls toward them (or for find, an edit, a turn jump), never all in the background, so a
  * long chat costs the same to show, and to keep, as a short one.
  */
-const HEAD_KEEP_EXCHANGES = 6;
-/** Fewer exchanges than this above the kept ones are drawn at once: deferring them saves nothing. */
-const HEAD_DEFER_MIN_EXCHANGES = 4;
+const HEAD_KEEP_EXCHANGES = 2;
+/** Fewer exchanges than this above the kept ones are drawn at once. What the kept ones leave empty is filled right away (fillDrawnViewport). */
+const HEAD_DEFER_MIN_EXCHANGES = 1;
 /**
  * A chat following its end keeps at most this many exchanges drawn; past it the oldest go back to
  * the undrawn head (nodes and listeners freed), so a run that goes on for days stays a small DOM.
@@ -1281,6 +1283,10 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	private threadRestore: 'stashed' | 'stale tail' | 'tail first' | 'full' | 'first screen' = 'full';
 	/** Inside setInput's drawing of a chat: composer layouts wait for its end (see layoutInputEditor). */
 	private switchingChat = false;
+	/** The width the composer's text was last laid out at. */
+	private composerTextWidth: number | undefined;
+	/** The part of a switch that waits for the picked chat's first frame (see setInput); undefined once it ran. */
+	private followSwitch: (() => void) | undefined;
 	/** The load of the chat shown from its first screen, until its transcript replaced it (sends wait for it). */
 	private firstScreenLoad: Promise<void> | undefined;
 	private readonly headScrollDraw = this._register(new MutableDisposable());
@@ -1914,12 +1920,14 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			// The composer can change width without this pane's layout() (a tab beside the chat
 			// closing): lay the editor out again, or text keeps wrapping at the old width.
 			const width = this.inputBox.clientWidth;
+			// A switch that changed the width has laid the text out at the new one already.
+			const laidOut = !!width && this.composerTextWidth === this.measureComposerTextWidth();
 			// Cards above the prompt (the voice call's tray) take its width.
 			this.composerEl.style.setProperty('--volt-agent-input-width', `${this.inputBox.offsetWidth}px`);
 			if (width !== inputBoxWidth) {
 				const first = !inputBoxWidth;
 				inputBoxWidth = width;
-				if (!first && width) {
+				if (!first && width && !laidOut) {
 					this.layoutInputEditor();
 				}
 			}
@@ -2243,7 +2251,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	}
 
 	private updateModeButton(): void {
-		const fromWidth = this.modeButton.offsetWidth;
+		// Another chat's mode is simply shown: the width animation reads the layout twice in the middle of a switch.
+		const fromWidth = this.switchingChat ? 0 : this.modeButton.offsetWidth;
 		this.modeButton.replaceChildren();
 		const option = MODE_OPTIONS.find(item => item.id === this.currentMode) ?? MODE_OPTIONS[0];
 		const chip = option.id !== 'Agent';
@@ -2268,7 +2277,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	private animateChipWidth(chip: HTMLElement, fromWidth: number): void {
 		chip.style.width = '';
 		chip.style.maxWidth = '';
-		const toWidth = chip.offsetWidth;
+		const toWidth = fromWidth > 0 ? chip.offsetWidth : 0;
 		if (fromWidth > 0 && fromWidth !== toWidth) {
 			chip.style.maxWidth = `${fromWidth}px`;
 			chip.getBoundingClientRect();
@@ -2684,7 +2693,9 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.updateSendButton();
 		input.setHasUnsavedContent(!!input.draft.trim());
 		this.updateInputPlaceholder();
-		this.refreshContextUsage();
+		if (!this.switchingChat) {
+			this.refreshContextUsage();
+		}
 	}
 
 	/** A chat keeps its own mode; a new one starts in Agent, as Cursor's do, not in the last chat's Debug or Plan. */
@@ -4103,11 +4114,14 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		if (this.findWidget?.isVisible()) {
 			this.applyFindHighlights(false);
 		}
-		this.refreshContextUsage();
+		if (!this.switchingChat) {
+			// A switch does these once, after its first frame (setInput).
+			this.refreshContextUsage();
+			this.publishSessionChanges();
+			this.syncTasksCard();
+		}
 		this.updateInputPlaceholder();
 		this.layoutInputEditor();
-		this.publishSessionChanges();
-		this.syncTasksCard();
 		this.threadCards?.placeAll();
 	}
 
@@ -8012,6 +8026,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	}
 
 	private send(): void {
+		this.followSwitch?.();
 		if (this.questionTray?.active) {
 			// Enter answers the question on screen; the composer text rides along as extra details.
 			this.questionTray.advance();
@@ -10574,6 +10589,11 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}
 	}
 
+	/** The width the composer's text has now. */
+	private measureComposerTextWidth(styles = getWindow(this.monacoHost).getComputedStyle(this.monacoHost)): number {
+		return Math.max(this.monacoHost.clientWidth - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight), 0);
+	}
+
 	private doLayoutInputEditor(): void {
 		if (!this.inputEditor) {
 			return;
@@ -10611,8 +10631,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		const hasNewline = value.includes('\n');
 		const measure = () => {
 			const next = getWindow(this.monacoHost).getComputedStyle(this.monacoHost);
-			const nextPadX = parseFloat(next.paddingLeft) + parseFloat(next.paddingRight);
-			const nextWidth = Math.max(this.monacoHost.clientWidth - nextPadX, 0);
+			const nextWidth = this.composerTextWidth = this.measureComposerTextWidth(next);
 			this.inputEditor!.layout({ width: nextWidth, height: 0 });
 			return { next, nextWidth, rawHeight: this.inputEditor!.getContentHeight() };
 		};
@@ -10745,16 +10764,12 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			drawn = performance.now();
 			this.followThreadModel();
 			this.container.classList.remove('restoring');
-			this.publishShownChat(input.sessionId);
 			this.composerChips.setSessionId(this.sessionKey);
 			this.composerChips.setNewChat(this.messages.length === 0);
 			this.renderRunGroupBar();
 			this.syncStatusChip();
-			this.pendingChanges.setSessionId(this.sessionKey);
-			this.publishSessionChanges();
 			this.syncTasksCard();
 			this.bindRuntimeSession();
-			this.contextUsageView.refreshBranch();
 			this.renderSuggestChips();
 			this.landingRecents?.refresh();
 			this.updateSendButton();
@@ -10769,6 +10784,32 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			} finally {
 				this.focusingForSwitch = false;
 			}
+		}
+		// The chat is drawn: its frame goes out now. What follows it (the title bar, the Agents list, the side toolbar, its
+		// changes) reads and writes the window's layout over and over, which kept the picked chat off the screen for
+		// longer than drawing it took. It runs right after that frame, or before a message is sent.
+		const followed = new DeferredPromise<void>();
+		this.followSwitch = () => {
+			this.followSwitch = undefined;
+			void followed.complete();
+			if (this.input !== input || this._store.isDisposed) {
+				return;
+			}
+			this.publishShownChat(input.sessionId);
+			this.pendingChanges.setSessionId(this.sessionKey);
+			this.publishSessionChanges();
+			this.refreshContextUsage();
+			this.contextUsageView.refreshBranch();
+		};
+		const followSwitch = this.followSwitch;
+		if (clickedAt !== undefined && !isWindowSnapshotShown(getWindow(this.container).document)) {
+			await Promise.race([raceTimeout(afterNextPaint(getWindow(this.container)), SWITCH_FRAME_WAIT_MS), followed.p]);
+			if (token.isCancellationRequested || this.input !== input || this._store.isDisposed) {
+				return;
+			}
+		}
+		if (this.followSwitch === followSwitch) {
+			this.followSwitch();
 		}
 		// A chat clicked open warms its agent at once (a stopped agent's resume takes about a second); a programmatic
 		// open, or clicks stepping through chats, wait out the open timer. A chat drawn from its first screen is not

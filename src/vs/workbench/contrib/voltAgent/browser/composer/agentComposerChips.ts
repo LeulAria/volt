@@ -209,6 +209,9 @@ export function createThinkingDots(): HTMLElement {
 	return root;
 }
 
+/** Chips hidden this soon after the composer moved to another chat go without their exit animation. */
+const CHAT_SWITCH_MS = 100;
+
 export class AgentComposerChips extends Disposable {
 
 	readonly element: HTMLElement;
@@ -580,11 +583,15 @@ export class AgentComposerChips extends Disposable {
 		this.render();
 	}
 
+	/** When the composer moved to another chat (see toggleChip). */
+	private switchedAt = 0;
+
 	setSessionId(sessionId: string | undefined): void {
 		if (this.sessionId === sessionId) {
 			return;
 		}
 		this.sessionId = sessionId;
+		this.switchedAt = Date.now();
 		this.syncComments();
 		// Now, not after the debounce: the last chat's chips would show on this one, then vanish.
 		if (sessionId) {
@@ -1144,6 +1151,13 @@ export class AgentComposerChips extends Disposable {
 		}
 		const win = getWindow(chip);
 		if (!this.hostOpen || win.matchMedia('(prefers-reduced-motion: reduce)').matches || chip.closest('.monaco-workbench.monaco-reduce-motion')) {
+			exit.clear();
+			chip.classList.remove('leaving');
+			chip.classList.add('hidden');
+			return;
+		}
+		// The last chat's chip does not belong to the picked one: it goes at once, with no layout read for its way out.
+		if (Date.now() - this.switchedAt < CHAT_SWITCH_MS) {
 			exit.clear();
 			chip.classList.remove('leaving');
 			chip.classList.add('hidden');

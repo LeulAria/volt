@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import '../media/agentTitlebarHeader.css';
-import { $, addDisposableListener, append, isHTMLElement } from '../../../../../base/browser/dom.js';
+import { $, addDisposableListener, append, getWindow, isHTMLElement, runAtThisOrScheduleAtNextAnimationFrame } from '../../../../../base/browser/dom.js';
 import { disposableTimeout } from '../../../../../base/common/async.js';
 import { tildify } from '../../../../../base/common/labels.js';
 import { Disposable, DisposableStore, MutableDisposable } from '../../../../../base/common/lifecycle.js';
@@ -340,6 +340,9 @@ function headerProcessEnv(): { COMPUTERNAME?: string; HOSTNAME?: string } | unde
 	return vscode?.process?.env;
 }
 
+/** After every other callback of the frame (the default is 0, higher runs first). */
+const FIT_FRAME_PRIORITY = -10000;
+
 /**
  * Primary title bar in agent layout.
  * Open sidebar: project name / short tab title. Hover shows the project, its branch when there is one, and the folder,
@@ -384,6 +387,7 @@ class AgentTitlebarHeaderContribution extends Disposable {
 	private machineLabel: string;
 	/** Watches the title bar's left column; it narrows when the window, the sidebar or the tools beside the chat change. */
 	private readonly fitObserver = new ResizeObserver(() => this.fit());
+	private readonly fitFrame = this._register(new MutableDisposable());
 	private fitTarget: HTMLElement | undefined;
 	private fitLevel = 0;
 
@@ -586,8 +590,17 @@ class AgentTitlebarHeaderContribution extends Disposable {
 		}
 	}
 
+	/**
+	 * Fits the row at the end of this frame, before it is painted: by then a chat switch has made its other changes, so
+	 * reading the widths does not lay the window out once more in between.
+	 */
+	private scheduleFit(): void {
+		this.fitFrame.value ??= runAtThisOrScheduleAtNextAnimationFrame(getWindow(this.element), () => this.fit(), FIT_FRAME_PRIORITY);
+	}
+
 	/** Drops title bar items, least needed first, until the row fits beside the buttons on the right. */
 	private fit(): void {
+		this.fitFrame.clear();
 		const left = this.element.parentElement;
 		const container = left?.parentElement;
 		if (!left || !container) {
@@ -750,7 +763,7 @@ class AgentTitlebarHeaderContribution extends Disposable {
 		}
 		this.renderAgentsBadge(usageOpen);
 		// A longer title or another page's crumbs can need room the column does not have.
-		this.fit();
+		this.scheduleFit();
 		if (!this.hover.classList.contains('hidden')) {
 			this.showHover();
 		}
