@@ -83,14 +83,19 @@ suite('Agent read aloud', () => {
 		assert.deepStrictEqual(splitSpeechQuickStart('abcdefghij', [4]), ['abcd', 'efgh', 'ij']);
 	});
 
-	test('a fast voice reads the first sentence alone, keeps lines apart and pauses by what ends', () => {
-		const text = 'I found it. The host waited for the watcher. Every window sat idle.\nWhat I changed.\nMoved the start.';
+	test('a fast voice reads the first sentence alone, keeps lines apart, joins very short ones and pauses by what ends', () => {
+		const text = 'I found the cause of the slow startup. The host waited for the watcher. Every window sat idle.\nThe cache keeps four hundred entries now.\nAll of the tests pass on this machine.';
 		assert.deepStrictEqual(localSpeechPieces(text, true), [
-			{ text: 'I found it.', pause: 0.14 },
+			{ text: 'I found the cause of the slow startup.', pause: 0.14 },
 			{ text: 'The host waited for the watcher. Every window sat idle.', pause: 0.3 },
-			{ text: 'What I changed.', pause: 0.3 },
-			{ text: 'Moved the start.', pause: 0.3 },
+			{ text: 'The cache keeps four hundred entries now.', pause: 0.3 },
+			{ text: 'All of the tests pass on this machine.', pause: 0.3 },
 		]);
+		// A few words are never made on their own while there is a neighbour.
+		assert.deepStrictEqual(localSpeechPieces('Done. What I changed.\nMoved the watcher start into the first paint.\nShip it?', true), [
+			{ text: 'Done. What I changed. Moved the watcher start into the first paint. Ship it?', pause: 0.3 },
+		]);
+		assert.deepStrictEqual(localSpeechPieces('On it.', true), [{ text: 'On it.', pause: 0.3 }]);
 		// A sentence longer than a piece is cut at a clause mark, with hardly a pause.
 		const long = `${'word '.repeat(30)}here, ${'word '.repeat(20)}end.`;
 		const pieces = localSpeechPieces(long, true);

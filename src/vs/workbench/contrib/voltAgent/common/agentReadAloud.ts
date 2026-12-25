@@ -146,10 +146,12 @@ const CUT_PAUSE = 0.03;
 const FAST_SIZES: readonly number[] = [1, 120];
 /** A sentence longer than this is cut: the engine's memory and the wait for it grow with a piece's length. */
 const FAST_CUT = 200;
+/** Anything shorter is made with what follows it, even over a line's end: Supertonic slurs a few words said on their own. */
+const FAST_MIN = 32;
 
 /**
  * The pieces a downloaded voice is asked for. A voice that is made faster than it plays reads
- * whole sentences, which keeps a sentence's melody, and starts with the first one alone; a slow
+ * whole sentences, which keeps a sentence's melody, and starts with the first one alone unless it is very short; a slow
  * one starts with a short piece so the first words do not wait for a long sentence.
  */
 export function localSpeechPieces(text: string, fast: boolean): ISpeechPiece[] {
@@ -157,21 +159,25 @@ export function localSpeechPieces(text: string, fast: boolean): ISpeechPiece[] {
 		return splitSpeechQuickStart(text).map(piece => ({ text: piece, pause: pauseAfter(piece) }));
 	}
 	const pieces: ISpeechPiece[] = [];
+	let current = '';
+	let pause = 0;
 	for (const line of text.split('\n')) {
-		// Sentence by sentence (a very long one is cut), then joined up to each piece's size.
-		let current = '';
-		for (const sentence of splitSentences(line, FAST_CUT)) {
+		const sentences = splitSentences(line, FAST_CUT);
+		for (const [index, sentence] of sentences.entries()) {
 			const max = FAST_SIZES[Math.min(pieces.length, FAST_SIZES.length - 1)];
-			if (current && current.length + sentence.length + 1 > max) {
-				pieces.push({ text: current, pause: pauseAfter(current) });
-				current = sentence;
-			} else {
-				current = current ? `${current} ${sentence}` : sentence;
+			if (current.length >= FAST_MIN && (pause === LINE_PAUSE || current.length + sentence.length + 1 > max)) {
+				pieces.push({ text: current, pause });
+				current = '';
 			}
+			current = current ? `${current} ${sentence}` : sentence;
+			pause = index === sentences.length - 1 ? LINE_PAUSE : pauseAfter(sentence);
 		}
-		if (current) {
-			pieces.push({ text: current, pause: LINE_PAUSE });
-		}
+	}
+	const last = pieces.at(-1);
+	if (last && current && current.length < FAST_MIN) {
+		pieces[pieces.length - 1] = { text: `${last.text} ${current}`, pause };
+	} else if (current) {
+		pieces.push({ text: current, pause });
 	}
 	return pieces;
 }

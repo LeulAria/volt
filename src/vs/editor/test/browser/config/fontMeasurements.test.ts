@@ -6,6 +6,7 @@
 import assert from 'assert';
 import sinon from 'sinon';
 import { getWindowId, registerWindow } from '../../../../base/browser/dom.js';
+import { PixelRatio } from '../../../../base/browser/pixelRatio.js';
 import { ensureCodeWindow, mainWindow } from '../../../../base/browser/window.js';
 import { timeout } from '../../../../base/common/async.js';
 import { toDisposable } from '../../../../base/common/lifecycle.js';
@@ -245,6 +246,47 @@ suite('FontMeasurements', () => {
 			changeCountAfterEviction: 1,
 			serializedAfterClear: [],
 		});
+	});
+
+	test('keeps restored readings this session did not use for the next start', () => {
+		const clock = sinon.useFakeTimers();
+		const fontMeasurements = store.add(new FontMeasurementsImpl());
+		const families = () => fontMeasurements.serializeFontInfo(mainWindow)?.map(info => `${info.fontFamily} ${info.fontSize}`);
+		fontMeasurements.restoreFontInfo(mainWindow, [restoredFontInfo, { ...restoredFontInfo, fontSize: 20 }]);
+		fontMeasurements.readFontInfo(mainWindow, new FontInfo({ ...restoredFontInfo, fontSize: 30 }, false));
+		const beforeEviction = families();
+		clock.tick(5000);
+		const afterEviction = families();
+		const measuredAgain = fontMeasurements.readFontInfo(mainWindow, new FontInfo({ ...restoredFontInfo, fontSize: 20 }, false)).isTrusted;
+
+		assert.deepStrictEqual({ beforeEviction, afterEviction, measuredAgain, afterMeasuring: families() }, {
+			beforeEviction: ['monospace 30', 'monospace 14', 'monospace 20'],
+			afterEviction: ['monospace 30', 'monospace 14', 'monospace 20'],
+			measuredAgain: true,
+			afterMeasuring: ['monospace 30', 'monospace 20', 'monospace 14'],
+		});
+	});
+
+	test('a font that arrives clears only the readings taken without it', () => {
+		const fontMeasurements = store.add(new FontMeasurementsImpl());
+		let changes = 0;
+		store.add(fontMeasurements.onDidChange(() => changes++));
+		const geist = (fontSize: number) => new FontInfo({ ...restoredFontInfo, pixelRatio: PixelRatio.getInstance(mainWindow).value, fontFamily: '"Geist Mono", monospace', fontSize }, false);
+		fontMeasurements.restoreFontInfo(mainWindow, [geist(12)]);
+		fontMeasurements.clearMeasuredFontInfos('Geist Mono');
+		const nothingToClear = changes;
+		const restored = fontMeasurements.readFontInfo(mainWindow, geist(12));
+		const other = fontMeasurements.readFontInfo(mainWindow, new FontInfo(restoredFontInfo, false));
+		const measured = fontMeasurements.readFontInfo(mainWindow, geist(13));
+		fontMeasurements.clearMeasuredFontInfos('Geist Mono');
+
+		assert.deepStrictEqual({
+			nothingToClear,
+			changes,
+			restoredKept: fontMeasurements.readFontInfo(mainWindow, geist(12)) === restored,
+			otherKept: fontMeasurements.readFontInfo(mainWindow, new FontInfo(restoredFontInfo, false)) === other,
+			measuredAgain: fontMeasurements.readFontInfo(mainWindow, geist(13)) !== measured,
+		}, { nothingToClear: 0, changes: 1, restoredKept: true, otherKept: true, measuredAgain: true });
 	});
 
 	test('serializes empty current-session failed font measurements', () => {

@@ -34,6 +34,9 @@ export interface ISerializedFontInfo {
 	readonly maxDigitWidth: number;
 }
 
+/** Volt: fonts and sizes kept for the next start, the ones this session used first. */
+const MAX_SERIALIZED_FONT_INFOS = 32;
+
 export class FontMeasurementsImpl extends Disposable {
 
 	private readonly _cache = new Map<number, FontMeasurementsCache>();
@@ -64,6 +67,25 @@ export class FontMeasurementsImpl extends Disposable {
 	public clearAllFontInfos(): void {
 		this._cache.clear();
 		this._onDidChange.fire();
+	}
+
+	/**
+	 * Volt: clears the readings taken in this session for fonts that name `fontFamily`, whose face has just arrived
+	 * (until then the fallback font was measured). Restored readings stay: they were taken with the face there.
+	 */
+	public clearMeasuredFontInfos(fontFamily: string): void {
+		let somethingRemoved = false;
+		for (const cache of this._cache.values()) {
+			for (const item of cache.getValues()) {
+				if (item.fontFamily.includes(fontFamily) && !cache.isRestored(item)) {
+					somethingRemoved = true;
+					cache.remove(item);
+				}
+			}
+		}
+		if (somethingRemoved) {
+			this._onDidChange.fire();
+		}
 	}
 
 	private _ensureCache(targetWindow: Window): FontMeasurementsCache {
@@ -99,7 +121,7 @@ export class FontMeasurementsImpl extends Disposable {
 		for (const item of values) {
 			if (!item.isTrusted) {
 				somethingRemoved = true;
-				cache.remove(item);
+				cache.evict(item);
 			}
 		}
 		if (somethingRemoved) {
@@ -115,7 +137,7 @@ export class FontMeasurementsImpl extends Disposable {
 		if (cache.shouldPreservePersistedValues()) {
 			return undefined;
 		}
-		return cache.getValues().filter(item => item.isTrusted);
+		return [...cache.getValues().filter(item => item.isTrusted), ...cache.getUnusedRestoredValues(), ...cache.getValues().filter(item => cache.isRestored(item))].slice(0, MAX_SERIALIZED_FONT_INFOS);
 	}
 
 	/**
@@ -269,6 +291,12 @@ class FontMeasurementsCache {
 
 	private readonly _keys: { [key: string]: BareFontInfo };
 	private readonly _values: { [key: string]: FontInfo };
+	private readonly _restoredIds = new Set<string>();
+	/**
+	 * Volt: restored readings that were evicted and not needed again. Dropping them made every second start measure
+	 * its fonts, which lays out the page and searches fallback fonts (25 ms before the first part is drawn).
+	 */
+	private readonly _unusedRestored = new Map<string, FontInfo>();
 	private _wasPopulatedWithRestoredValues = false;
 	private _wasPopulatedWithCurrentSessionValues = false;
 
@@ -292,14 +320,34 @@ class FontMeasurementsCache {
 		this._keys[itemId] = item;
 		this._values[itemId] = value;
 		if (isRestored) {
+			this._restoredIds.add(itemId);
 			this._wasPopulatedWithRestoredValues = true;
 		} else {
+			this._restoredIds.delete(itemId);
+			this._unusedRestored.delete(itemId);
 			this._wasPopulatedWithCurrentSessionValues = true;
 		}
 	}
 
+	public isRestored(item: FontInfo): boolean {
+		return this._restoredIds.has(item.getId());
+	}
+
+	/** Removes a reading that is not trusted; a restored one is kept aside for the next start. */
+	public evict(item: FontInfo): void {
+		if (this.isRestored(item)) {
+			this._unusedRestored.set(item.getId(), item);
+		}
+		this.remove(item);
+	}
+
+	public getUnusedRestoredValues(): FontInfo[] {
+		return [...this._unusedRestored.values()];
+	}
+
 	public remove(item: FontInfo): void {
 		const itemId = item.getId();
+		this._restoredIds.delete(itemId);
 		delete this._keys[itemId];
 		delete this._values[itemId];
 	}

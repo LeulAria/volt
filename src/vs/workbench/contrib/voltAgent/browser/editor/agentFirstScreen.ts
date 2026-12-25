@@ -23,6 +23,8 @@ export const FIRST_SCREEN_LIMITS: IFirstScreenLimits = { messages: 6, chars: 192
 /** Chats whose first screen is kept, most recent first. */
 const FIRST_SCREEN_CHATS = 8;
 const INDEX_KEY = 'volt.agent.firstScreens';
+/** The chat a window was left on while it had nothing in it (`[sessionId, time]`), see {@link saveEmptyChat}. */
+const EMPTY_KEY = 'volt.agent.emptyChat';
 const keyOf = (sessionId: string) => `volt.agent.firstScreen/${sessionId}`;
 
 interface IFirstScreenMessage {
@@ -93,6 +95,29 @@ export function readFirstScreen<T>(storage: IStorageService, sessionId: string, 
 		return Array.isArray(messages) && messages.length ? messages : undefined;
 	} catch {
 		return undefined;
+	}
+}
+
+/**
+ * Remembers that the window is left on a chat with no message and an empty composer (`undefined`: on another chat).
+ * The next window draws it at once: a new chat has no first screen, so it waited for the agent server (about 280 ms
+ * at a start) only to hear that there is nothing to show.
+ */
+export function saveEmptyChat(storage: IStorageService, sessionId: string | undefined, now = Date.now()): void {
+	if (sessionId) {
+		storage.store(EMPTY_KEY, JSON.stringify([sessionId, now]), StorageScope.APPLICATION, StorageTarget.MACHINE);
+	} else {
+		storage.remove(EMPTY_KEY, StorageScope.APPLICATION);
+	}
+}
+
+/** Whether a window was left on chat `sessionId` while it was empty, and it has not changed since (`changedAt`, when known). */
+export function wasEmptyChat(storage: IStorageService, sessionId: string, changedAt?: number): boolean {
+	try {
+		const [id, at] = JSON.parse(storage.get(EMPTY_KEY, StorageScope.APPLICATION, '[]'));
+		return id === sessionId && (changedAt === undefined || (typeof at === 'number' && at >= changedAt));
+	} catch {
+		return false;
 	}
 }
 

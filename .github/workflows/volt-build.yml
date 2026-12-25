@@ -199,11 +199,16 @@ jobs:
         run: npm install --global bun@1.5.0
 
       - name: Package
-        env:
-          VOLT_BUN_AGENT_SERVER: '1'
         run: pnpm run gulp vscode-darwin-${{ matrix.arch }}-min-ci
         env:
+          VOLT_BUN_AGENT_SERVER: '1'
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # The packaged app has its packages and libraries and its agent server answers, on Node and on Bun.
+      # Only on the runner's own architecture: the binaries have to run.
+      - name: Smoke test
+        if: matrix.arch == 'arm64'
+        run: node build/volt/ci/packagedSmoke.mjs "$(ls -d ../VSCode-darwin-arm64/*.app)" --server
 
       - name: Archive unsigned app (for the universal build)
         run: |
@@ -387,8 +392,6 @@ jobs:
         run: npm install --global bun@1.5.0
 
       - name: Package
-        env:
-          VOLT_BUN_AGENT_SERVER: '1'
         run: |
           set -e
           pnpm run gulp vscode-linux-${{ matrix.arch }}-min-ci
@@ -397,7 +400,12 @@ jobs:
           pnpm run gulp vscode-linux-${{ matrix.arch }}-prepare-rpm
           pnpm run gulp vscode-linux-${{ matrix.arch }}-build-rpm
         env:
+          VOLT_BUN_AGENT_SERVER: '1'
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Smoke test
+        if: matrix.arch == 'x64'
+        run: node build/volt/ci/packagedSmoke.mjs ../VSCode-linux-x64 --server
 
       - name: Collect assets
         run: build/volt/release/linux-package.sh "${{ matrix.arch }}"
@@ -481,8 +489,6 @@ jobs:
         run: npm install --global bun@1.5.0
 
       - name: Package
-        env:
-          VOLT_BUN_AGENT_SERVER: '1'
         shell: pwsh
         run: |
           . build/azure-pipelines/win32/exec.ps1
@@ -490,7 +496,12 @@ jobs:
           exec { pnpm run gulp "vscode-win32-${{ matrix.arch }}-min-ci" }
           exec { pnpm run gulp "vscode-win32-${{ matrix.arch }}-inno-updater" }
         env:
+          VOLT_BUN_AGENT_SERVER: '1'
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Smoke test
+        if: matrix.arch == 'x64'
+        run: node build/volt/ci/packagedSmoke.mjs ../VSCode-win32-x64 --server
 
       - name: Sign app
         shell: pwsh

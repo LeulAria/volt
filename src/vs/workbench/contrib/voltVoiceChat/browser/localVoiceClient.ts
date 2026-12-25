@@ -13,7 +13,7 @@ import { SpeechTurnDetector } from '../../../../platform/voltSpeech/common/speec
 import { IVoltSpeechService, pcm16Bytes, rmsLevel, VOLT_SPEECH_SAMPLE_RATE } from '../../../../platform/voltSpeech/common/voltSpeech.js';
 import { localSpeechPieces, speakableMarkdown, splitSpeech } from '../../voltAgent/common/agentReadAloud.js';
 import { IRealtimeSessionConfig, RealtimeEvent } from '../common/realtimeProtocol.js';
-import { isLocalGoodbye, LOCAL_GREETING, localToolWords } from '../common/localVoiceLine.js';
+import { isLocalGoodbye, LOCAL_GREETING, LOCAL_TASK_STARTED, localToolWords } from '../common/localVoiceLine.js';
 import { RealtimeClientState } from './realtimeVoiceClient.js';
 
 /** What the call service drives: the realtime socket, or this computer's own line. */
@@ -44,7 +44,7 @@ const MIC_BLOCK_MS = MIC_BLOCK / VOLT_SPEECH_SAMPLE_RATE * 1000;
 const ENGINE_HOLD_MS = 120_000;
 const ENGINE_HOLD_EVERY_MS = 60_000;
 /** Lines made before they are needed. */
-const STOCK_LINES = [LOCAL_GREETING, 'On it.'];
+const STOCK_LINES = [LOCAL_GREETING, LOCAL_TASK_STARTED];
 /** How long to wait for a transcript after the caller stopped talking. */
 const TRANSCRIPT_TIMEOUT_MS = 20_000;
 

@@ -475,7 +475,7 @@ export class VoltLocalVoiceMainService extends Disposable implements IVoltLocalV
 	private keepWorker(): void {
 		clearTimeout(this.idleTimer);
 		if (this.worker && !this.speaking) {
-			this.idleTimer = setTimeout(() => this.stopWorker(), Math.max(WORKER_IDLE_MS[this.worker.model],this.heldUntil - Date.now()));
+			this.idleTimer = setTimeout(() => this.stopWorker(), Math.max(WORKER_IDLE_MS[this.worker.model], this.heldUntil - Date.now()));
 		}
 	}
 

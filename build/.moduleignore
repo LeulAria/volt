@@ -310,3 +310,32 @@ koffi/**
 # in websocket's browser.js inside a try/catch with a globalThis fallback,
 # so it is unnecessary in the browsers/runtimes VS Code supports.
 es5-ext/**
+
+# Volt: dependencies of upstream features Volt leaves out (the Copilot agent host, its remote tunnels,
+# dev containers and terminal sandbox). No code in `out/` imports them; build/volt/ci/packagedSmoke.mjs
+# fails when a package some shipped code imports is missing.
+playwright-core/**
+@microsoft/copilot-sdk/**
+@microsoft/dev-tunnels-*/**
+@vscode/copilot-api/**
+@vscode/fs-copyfile/**
+@vscode/sandbox-runtime/**
+@pondwader/socks5-server/**
+@devcontainers/cli/**
+@hpke/*/**
+foundry-local-sdk/**
+adm-zip/**
+axios/**
+form-data/**
+mime-db/**
+mime-types/**
+libsodium/**
+libsodium-wrappers/**
+lossless-json/**
+shell-quote/**
+ssh2/**
+vscode-jsonrpc/**
+websocket/**
+zod/**
+# The icon font is copied into `out/media` at build time.
+@vscode/codicons/**

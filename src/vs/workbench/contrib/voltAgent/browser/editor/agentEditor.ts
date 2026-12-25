@@ -217,7 +217,7 @@ import { clipForPrediction, clipPiecesForPrediction, composerDraftShape, lastLin
 import { ICitationSource, ICitationTarget, registerCitationTarget, revealCitation, revealCitationInChats } from './agentCitationSource.js';
 import { citationLabel, IAgentCitation } from '../composer/agentCitation.js';
 import { formatAgentSwitch, takeAgentSwitchStart } from './agentSwitchTiming.js';
-import { readFirstScreen } from './agentFirstScreen.js';
+import { readFirstScreen, wasEmptyChat } from './agentFirstScreen.js';
 import { setShownAgentChat, shownAgentChat } from './agentShownChat.js';
 import { clearAgentChatSending, markAgentChatSending } from './agentSendingChats.js';
 import { deferredHeadStart } from './agentThreadWindow.js';
@@ -10688,7 +10688,10 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		// (thread, composer, tools, its row in the Agents list), and none of it is written into this one.
 		// A chat not read yet whose first screen a window kept (agentFirstScreen.ts) is drawn from that at
 		// once, and from its transcript when that is read. A screen kept before the chat last changed is not used.
-		const firstScreen = input.isLoaded ? undefined : readFirstScreen<IAgentMessage>(this.storageService, input.sessionId, this.history.get(input.sessionId)?.updatedAt);
+		// A chat left empty is drawn empty the same way.
+		const changedAt = input.isLoaded ? undefined : this.history.get(input.sessionId)?.updatedAt;
+		const firstScreen = input.isLoaded ? undefined : readFirstScreen<IAgentMessage>(this.storageService, input.sessionId, changedAt)
+			?? (wasEmptyChat(this.storageService, input.sessionId, changedAt) ? [] : undefined);
 		const read = input.ensureLoaded().then(() => true, err => {
 			// A broken history entry must never block opening the editor.
 			this.logService.warn('[volt agent] failed to load session history', err);

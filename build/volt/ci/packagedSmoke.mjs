@@ -15,7 +15,7 @@
 //   - HOST-SIG-2: NODE_OPTIONS (--max-old-space-size here, --inspect alike) is ignored and removed;
 //   - HOST-SIG-1 (macOS, Linux): with volt-server's --disable-sigusr1, SIGUSR1 opens no inspector;
 //   - build: product.json has the commit (without it the app looks for its packages outside the asar), and the
-//     libraries the bundles import on first use are where the imports say;
+//     libraries the bundles import on first use are where the imports say, and so are the npm packages;
 //   - volt-server (--server): starts from the packaged out/ with a throwaway profile and answers /health, on
 //     Node and as the Bun executable when there is one, reporting the app's commit (the desktop replaces it if not).
 // Usage: node build/volt/ci/packagedSmoke.mjs <Volt.app | folder with the executable> [--server]
@@ -25,7 +25,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as http from 'node:http';
-import { createRequire } from 'node:module';
+import { createRequire, isBuiltin } from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -232,6 +232,56 @@ export function checkBundleImports(appRoot) {
 	return failures;
 }
 
+/** Packages only a try/catch or another platform's code asks for: a build without them is complete. */
+const optionalPackages = new Set(['@vscode/windows-ca-certs', '@vscode/vsce-sign', 'vsda']);
+
+/**
+ * The npm packages the shipped code imports that the build does not have (build/.moduleignore leaves unused ones out).
+ * @param {string} appRoot
+ * @param {string} platform
+ * @returns {string[]} failures
+ */
+export function checkPackages(appRoot, platform) {
+	const roots = ['node_modules', 'node_modules.asar.unpacked'].map(name => path.join(appRoot, name));
+	const missing = new Map();
+	const found = new Set();
+	const check = (/** @type {string} */ specifier, /** @type {string} */ file) => {
+		const name = specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/');
+		if (isBuiltin(name) || name === 'electron' || name === 'original-fs' || name === 'bun' || optionalPackages.has(name) || (platform !== 'win32' && /windows/.test(name))) {
+			return;
+		}
+		if (roots.some(root => fs.existsSync(path.join(root, name, 'package.json')))) {
+			found.add(name);
+		} else {
+			missing.set(name, path.relative(appRoot, file));
+		}
+	};
+	const walk = (/** @type {string} */ dir) => {
+		for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+			const file = path.join(dir, entry.name);
+			if (entry.isDirectory()) {
+				walk(file);
+			} else if (entry.name.endsWith('.js')) {
+				const text = fs.readFileSync(file, 'utf8');
+				// `import … from"x"` and `await import("x")` as the minifier writes them, and packages the page loads as
+				// scripts (`importAMDNodeModule("x","lib/file.js")`, whose name is minified).
+				for (const [, specifier] of text.matchAll(/(?:^|[;}])import(?:[\w$*{}, ]+from)?"(@?[a-z][^"\n]*)"/gm)) {
+					check(specifier, file);
+				}
+				for (const [, specifier] of text.matchAll(/await import\("(@?[a-z][^"\n]*)"\)/g)) {
+					check(specifier, file);
+				}
+				for (const [, specifier] of text.matchAll(/await [\w$]+\("(@?[a-z][\w.-]*(?:\/[\w.-]+)?)","(?:lib|dist|bundle|release)\/[^"\n]+\.js"\)/g)) {
+					check(specifier, file);
+				}
+			}
+		}
+	};
+	walk(path.join(appRoot, 'out'));
+	console.log(`packages: ${found.size} imported, ${missing.size} missing`);
+	return [...missing].map(([name, file]) => `${file} imports ${name}, which is not in the build`);
+}
+
 /**
  * Starts volt-server from the packaged build with a throwaway profile and waits for /health.
  * @param {ReturnType<typeof packagedLayout>} layout
@@ -307,6 +357,7 @@ export async function smoke(target, options = {}) {
 		failures.push(`product.json has no commit (${product.commit})`);
 	}
 	failures.push(...checkBundleImports(layout.appRoot));
+	failures.push(...checkPackages(layout.appRoot, layout.platform));
 
 	// Asar archives.
 	const plistIntegrity = layout.infoPlist ? readPlistIntegrity(layout.infoPlist) : undefined;

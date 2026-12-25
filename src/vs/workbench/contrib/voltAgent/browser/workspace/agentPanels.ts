@@ -25,7 +25,7 @@ import { isNewEmptyWindow } from '../../../../browser/parts/titlebar/layoutModeS
 import { AgentEditorInput } from '../editor/agentEditorInput.js';
 import { onDidChangeShownAgentChat, shownAgentChat } from '../editor/agentShownChat.js';
 import { markAgentSwitch } from '../editor/agentSwitchTiming.js';
-import { saveFirstScreen } from '../editor/agentFirstScreen.js';
+import { saveEmptyChat, saveFirstScreen } from '../editor/agentFirstScreen.js';
 import { AGENT_USAGE_INPUT_ID } from '../../../voltUsage/common/voltUsage.js';
 import { AgentPullRequestsPageInput } from '../pullRequests/agentPullRequestsPageInput.js';
 import { AgentFleetPageInput } from '../fleet/agentFleetPageInput.js';
@@ -147,6 +147,8 @@ class AgentPanelsContribution extends Disposable {
 			const messages = active instanceof AgentEditorInput ? AgentEditorInput.loadedMessages(active.sessionId) : undefined;
 			if (active instanceof AgentEditorInput && messages) {
 				saveFirstScreen(storageService, active.sessionId, messages);
+				const empty = !messages.length && !active.draft.trim() && !active.draftMentions?.length && !active.promptQueue.length;
+				saveEmptyChat(storageService, empty ? active.sessionId : undefined);
 			}
 		}));
 		this._register(this.editorService.onDidActiveEditorChange(() => this.onActiveEditor()));

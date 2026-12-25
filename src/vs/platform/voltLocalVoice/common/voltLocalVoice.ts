@@ -207,7 +207,7 @@ export interface ILocalVoiceWorker {
 	warm(): Promise<void>;
 }
 
-/** Speech this short is kept on disk once made, so a call's stock lines ("On it.") play at once. */
+/** Speech this short is kept on disk once made, so a call's stock lines ("Got it.") play at once. */
 export const LOCAL_VOICE_KEPT_TEXT = 64;
 
 /** Samples quieter than this at a clip's ends are silence. */

@@ -6,7 +6,7 @@
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { InMemoryStorageService } from '../../../../../platform/storage/common/storage.js';
-import { firstScreenOf, readFirstScreen, saveFirstScreen } from '../../browser/editor/agentFirstScreen.js';
+import { firstScreenOf, readFirstScreen, saveEmptyChat, saveFirstScreen, wasEmptyChat } from '../../browser/editor/agentFirstScreen.js';
 
 suite('agentFirstScreen', () => {
 	const store = ensureNoDisposablesAreLeakedInTestSuite();
@@ -48,5 +48,14 @@ suite('agentFirstScreen', () => {
 		assert.deepStrictEqual(readFirstScreen(storage, 'a', 1000), chat(1));
 		assert.deepStrictEqual(readFirstScreen(storage, 'a', undefined), chat(1), 'when the chat is not known yet');
 		assert.strictEqual(readFirstScreen(storage, 'a', 1001), undefined, 'the chat ran on after the window kept it');
+	});
+
+	test('a chat left empty is known as empty until it changes or the window is left elsewhere', () => {
+		const storage = store.add(new InMemoryStorageService());
+		assert.strictEqual(wasEmptyChat(storage, 'a'), false);
+		saveEmptyChat(storage, 'a', 1000);
+		assert.deepStrictEqual([wasEmptyChat(storage, 'a'), wasEmptyChat(storage, 'a', 1000), wasEmptyChat(storage, 'a', 1001), wasEmptyChat(storage, 'b')], [true, true, false, false]);
+		saveEmptyChat(storage, undefined);
+		assert.strictEqual(wasEmptyChat(storage, 'a'), false);
 	});
 });

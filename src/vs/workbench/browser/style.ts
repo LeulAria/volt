@@ -71,6 +71,6 @@ registerThemingParticipant((theme, collector) => {
 void mainWindow.document.fonts.load('12px "Geist Mono"').then(undefined, () => { /* ignore */ });
 mainWindow.document.fonts.addEventListener('loadingdone', event => {
 	if (event.fontfaces.some(face => /^["']?Geist Mono["']?$/.test(face.family))) {
-		FontMeasurements.clearAllFontInfos();
+		FontMeasurements.clearMeasuredFontInfos('Geist Mono');
 	}
 });

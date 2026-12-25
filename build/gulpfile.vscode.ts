@@ -155,6 +155,8 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
 		const sourceFilterPattern = stripSourceMapsInPackagingTasks
 			? ['**', '!**/*.{js,mjs,cjs,css}.map']
 			: ['**'];
+		// Volt: every message with its key, for the translation upload only (the app reads nls.keys and nls.messages).
+		sourceFilterPattern.push('!**/out/nls.metadata.json');
 		// The browser workbench's icon and manifest.
 		const serverResources = gulp.src('resources/server/*.{png,ico,json}', { base: '.' });
 
@@ -263,9 +265,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
 				'**/*',
 				'**/*.node',
 				'**/@vscode/ripgrep-universal/bin/**',
-				// The Dev Container CLI is spawned as an external Node process,
-				// so its bundled entrypoint must be available outside the ASAR.
-				'**/@devcontainers/cli/**',
 				'**/node-pty/build/Release/*',
 				'**/node-pty/build/Release/conpty/*',
 				'**/node-pty/lib/worker/conoutSocketWorker.js',
@@ -284,13 +283,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
 				'**/*.mk',
 			], [
 				'node_modules/vsda/**', // retain copy of `vsda` in node_modules for internal use
-				// The sandbox runtime is spawned as a standalone Node subprocess (no ASAR
-				// resolution hook), so it and its transitive JS dependencies must remain as
-				// real files under `node_modules`. Keep them duplicated out of the archive.
-				'node_modules/@vscode/sandbox-runtime/**', // includes its nested `commander`
-				'node_modules/@pondwader/socks5-server/**',
-				'node_modules/shell-quote/**',
-				'node_modules/zod/**'
 			], 'node_modules.asar'));
 
 		const mergeStreams = [
