@@ -22,6 +22,9 @@ import { VoltFeatureModuleService } from '../../browser/voltFeatureModuleService
 import { VOLT_FEATURE_MODULES } from '../../browser/voltFeatureModuleTable.js';
 import { IVoltFeatureService, VoltFeaturePart } from '../../common/voltFeatures.js';
 import { VOLT_FEATURE_MANIFESTS } from '../../common/voltFeatureManifests.generated.js';
+// The module's files, and the core ones they use, register icons, colors and commands once per window when
+// imported: import them with this file, so that is not counted as what the suite registers.
+import '../../../voltUsage/browser/voltUsage.module.js';
 import { AGENT_USAGE_EDITOR_ID, AGENT_USAGE_INPUT_ID, OPEN_AGENT_USAGE_COMMAND_ID, USAGE_DOCK_SECTION_ID, USAGE_FEATURE_ID, USAGE_SECTION_ID, USAGE_SLOT_ITEM_ID } from '../../../voltUsage/common/voltUsage.js';
 
 class FakeFeatures implements IVoltFeatureService {
@@ -86,12 +89,6 @@ suite('Volt Usage module', () => {
 
 	const palette = () => MenuRegistry.getMenuItems(MenuId.CommandPalette).filter(item => 'command' in item && item.command.id === OPEN_AGENT_USAGE_COMMAND_ID).length;
 	const usagePane = () => Registry.as<EditorPaneRegistry>(EditorExtensions.EditorPane).getEditorPanes().some(pane => pane.typeId === AGENT_USAGE_EDITOR_ID);
-
-	// The module's files register icons and colors when imported, once per window: import them
-	// before the leak check starts, as the window does before anything runs.
-	suiteSetup(async () => {
-		await VOLT_FEATURE_MODULES.find(candidate => candidate.feature === USAGE_FEATURE_ID)!.load();
-	});
 
 	test('USAGE-MOD-1: the manifest names the module folder, and the table lists its command and tab', () => {
 		const manifest = VOLT_FEATURE_MANIFESTS.find(candidate => candidate.contributes?.voltModule?.feature === USAGE_FEATURE_ID);

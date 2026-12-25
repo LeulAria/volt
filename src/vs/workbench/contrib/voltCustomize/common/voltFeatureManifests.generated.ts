@@ -1938,6 +1938,11 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 						reason: 'Links a pull request to its chat, and wakes the chat when a watched pull request changes.',
 					},
 					{
+						id: 'net.connect',
+						class: 'low',
+						reason: 'The ticket tools change tickets in the user\'s trackers (GitHub, GitLab, Linear, Jira, Trello or a self-hosted server).',
+					},
+					{
 						id: 'spawn.unsandboxed',
 						class: 'critical',
 						reason: 'stack_branch and restack_stack run git checkout, rebase and push on the host.',

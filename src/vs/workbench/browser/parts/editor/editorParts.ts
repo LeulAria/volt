@@ -507,7 +507,7 @@ export class EditorParts extends MultiWindowParts<EditorPart, IEditorPartsMement
 	 * part while the focus is in it.
 	 */
 	private isVoltWindowPart(part: EditorPart): boolean {
-		return part !== this.mainPart && !(part instanceof ModalEditorPartImpl) && !part.isTransient && part.windowId === mainWindow.vscodeWindowId;
+		return part !== this.mainPart && !(part instanceof ModalEditorPartImpl) && !(part instanceof AuxiliaryEditorPartImpl) && !part.isTransient && part.windowId === mainWindow.vscodeWindowId;
 	}
 
 	protected override getPartByDocument(document: Document): EditorPart {
@@ -555,12 +555,13 @@ export class EditorParts extends MultiWindowParts<EditorPart, IEditorPartsMement
 				const element = groupOrElement;
 
 				// Several parts can share a document, so prefer the closest part containing the element.
-				// Volt: a part is also found by its own root, as its parts beside the main part need that.
+				// A part owned by someone else is also found by its own root, any other part by the
+				// document as before. Volt: so are its parts beside the main part.
 				let closestPart: EditorPart | undefined;
 				let closestContainer: HTMLElement | undefined;
 				for (const part of this._parts) {
 					const container = part.getContainer();
-					if (!container || !isAncestor(element, container)) {
+					if (!container || !isAncestor(element, container) || (container === element && !part.isTransient && !this.isVoltWindowPart(part))) {
 						continue;
 					}
 
@@ -574,7 +575,10 @@ export class EditorParts extends MultiWindowParts<EditorPart, IEditorPartsMement
 					return closestPart;
 				}
 
-				return this.getPartByDocument(element.ownerDocument);
+				// Volt: the main part's own root never resolves to the part beside it that has the focus,
+				// so that focusing the editor area from the tools goes to the chat.
+				const documentPart = this.getPartByDocument(element.ownerDocument);
+				return element === this.mainPart.getContainer() && this.isVoltWindowPart(documentPart) ? this.mainPart : documentPart;
 			} else {
 				const group = groupOrElement;
 

@@ -513,7 +513,7 @@ suite('QuickInput', () => { // https://github.com/microsoft/vscode/issues/147543
 			headerHeight: header.getBoundingClientRect().height,
 			dividers: fixture.querySelectorAll('.quick-input-list-separator-empty').length,
 			active: picker.activeItems.map(item => item.label),
-		}, { inline: 'Inline section', headerHeight: 31, dividers: 0, active: ['Second item'] });
+		}, { inline: 'Inline section', headerHeight: 30, dividers: 0, active: ['Second item'] });
 	});
 
 	test('previous section targets visible matches instead of hidden first children', async () => {

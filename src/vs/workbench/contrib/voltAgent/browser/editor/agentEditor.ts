@@ -401,8 +401,11 @@ const USER_EDIT_MAX_HEIGHT = 220;
 const MAX_STASHED_THREADS = 16;
 /** Elements all parked threads may hold together; the least recently shown go first past it. */
 const STASHED_ELEMENTS_BUDGET = 150_000;
-/** A thread parked this long is let go: a chat left that long redraws when it comes back. */
-const STASHED_THREAD_MAX_AGE_MS = 15 * 60_000;
+/**
+ * A thread parked this long is let go. A dozen of them hold about 100 MB, and drawing one again takes some
+ * 30 ms more than showing it, so only those one is going back and forth between are worth keeping.
+ */
+const STASHED_THREAD_MAX_AGE_MS = 5 * 60_000;
 
 /** Resolves after the next frame is painted: the next animation frame, then a task after it. */
 function afterNextPaint(targetWindow: Window): Promise<void> {

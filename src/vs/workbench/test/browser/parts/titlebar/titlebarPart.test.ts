@@ -274,13 +274,14 @@ suite('TitlebarPart colors', () => {
 		focusStateEmitter.fire(true);
 		const afterUninstallEvent = state();
 
+		// Volt does not dim the title bar of an inactive window
 		assert.deepStrictEqual({ initial, focused, blurred, refocused, uninstalled, afterUninstallEvent }, {
-			initial: { focused: false, opacity: '0.6' },
+			initial: { focused: false, opacity: '1' },
 			focused: { focused: true, opacity: '1' },
-			blurred: { focused: false, opacity: '0.6' },
+			blurred: { focused: false, opacity: '1' },
 			refocused: { focused: true, opacity: '1' },
-			uninstalled: { focused: false, opacity: '0.6' },
-			afterUninstallEvent: { focused: false, opacity: '0.6' },
+			uninstalled: { focused: false, opacity: '1' },
+			afterUninstallEvent: { focused: false, opacity: '1' },
 		});
 	});
 });

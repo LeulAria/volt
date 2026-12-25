@@ -258,7 +258,7 @@ suite('BaseWindow - hidden window mode', () => {
 			show,
 			focus,
 			setBounds,
-			webContents: upcastPartial<WebContents>({ focus: focusWebContents }),
+			webContents: upcastPartial<WebContents>({ focus: focusWebContents, isDestroyed: () => false }),
 		});
 		window.setWin(nativeWindow);
 		return { window, maximize, show, focus, focusWebContents, setBounds };

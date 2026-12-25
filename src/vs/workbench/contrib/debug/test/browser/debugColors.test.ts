@@ -23,9 +23,10 @@ suite('Debug Colors', () => {
 	ensureNoDisposablesAreLeakedInTestSuite();
 
 	test('debug console info and warning colors do not inherit transparent editor diagnostic customizations', () => {
+		// Volt's own default of editorInfo.foreground (editorColors.ts).
 		const themes = [
-			{ type: ColorScheme.DARK, info: '#59a4f9', warning: '#cca700' },
-			{ type: ColorScheme.LIGHT, info: '#0063d3', warning: '#bf8803' },
+			{ type: ColorScheme.DARK, info: '#3794ff', warning: '#cca700' },
+			{ type: ColorScheme.LIGHT, info: '#1a85ff', warning: '#bf8803' },
 			{ type: ColorScheme.HIGH_CONTRAST_DARK, info: '#ffffff', warning: '#008000' },
 			{ type: ColorScheme.HIGH_CONTRAST_LIGHT, info: '#292929', warning: '#895503' },
 		];

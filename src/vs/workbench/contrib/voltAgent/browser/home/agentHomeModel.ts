@@ -696,7 +696,9 @@ function buildHomeTree(
 	if (byGroup) {
 		// Its groups are listed above.
 	} else if (flat) {
-		const buckets = flatBucketNodes(view.grouping, sort(unpinned), now, options);
+		// The chats that list where their ticket stands, from the shelves too (those on the Working shelf are listed there).
+		const atTicket = [...ticketHomes.keys()].filter(session => !folded.has(session) && !unpinned.includes(session));
+		const buckets = flatBucketNodes(view.grouping, sort([...unpinned, ...atTicket]), now, options, ticketHomes);
 		// Status order: Draft, Pinned, Needs Attention, Working, Done, then Settled and Snooze. Unsent drafts lead,
 		// above Pinned: they are what the user is in the middle of writing.
 		const bucketWithId = (id: string) => shelvesAsBuckets ? buckets.filter(node => node.element.type === 'bucket' && node.element.id === id) : [];

@@ -81,8 +81,9 @@ export const FIRST_PARTY_CEILINGS: Readonly<Record<string, readonly IVoltCeiling
 	'volt.provider-openrouter': [{ id: 'net.connect', targets: ['openrouter.ai'] }, { id: 'secrets.use:openrouter' }],
 	'volt.provider-pi': PROVIDER('pi'),
 	// agents.send: linking a pull request to its chat (the API's pullRequests.link) and waking the chat when a watched one changes.
+	// net.connect: the ticket tools write to the user's trackers, which can be self-hosted, so no host list.
 	'volt.pull-requests': [
-		{ id: 'tools.register' }, { id: 'git.read' }, { id: 'hosting.read' }, { id: 'hosting.write' }, { id: 'git.write' }, { id: 'git.push' }, { id: 'agents.send' }, { id: 'spawn.unsandboxed' },
+		{ id: 'tools.register' }, { id: 'git.read' }, { id: 'hosting.read' }, { id: 'hosting.write' }, { id: 'git.write' }, { id: 'git.push' }, { id: 'agents.send' }, { id: 'net.connect' }, { id: 'spawn.unsandboxed' },
 	],
 	'volt.remote-devices': [{ id: 'net.listen:*' }],
 	'volt.scratch-board': [{ id: 'tools.register' }],

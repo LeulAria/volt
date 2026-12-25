@@ -681,7 +681,7 @@ export class HttpDocsEditor extends Disposable {
 		} catch {
 			return '';
 		}
-		return range.toString().replace(NBSP, ' ').replace(new RegExp(ZERO_WIDTH_SPACE, 'g'), '');
+		return this.rangeText(range).replace(NBSP, ' ').replace(new RegExp(ZERO_WIDTH_SPACE, 'g'), '');
 	}
 
 	private textAfterCaret(block: HTMLElement): string {
@@ -696,7 +696,16 @@ export class HttpDocsEditor extends Disposable {
 		} catch {
 			return '';
 		}
-		return range.toString();
+		return this.rangeText(range);
+	}
+
+	/** The range's text with its `<br>`s as line ends: in code, Chromium's insertLineBreak writes either. */
+	private rangeText(range: Range): string {
+		const fragment = range.cloneContents();
+		for (const br of fragment.querySelectorAll('br')) {
+			br.replaceWith('\n');
+		}
+		return fragment.textContent ?? '';
 	}
 
 	private updateActive(): void {

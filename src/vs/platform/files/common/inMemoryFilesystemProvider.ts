@@ -164,6 +164,9 @@ export class InMemoryFileSystemProvider extends Disposable implements
 			this._fireSoon({ type: FileChangeType.ADDED, resource });
 		} else if (file instanceof Directory) {
 			throw createFileSystemProviderError('file is directory', FileSystemProviderErrorCode.FileIsADirectory);
+		} else if (write && !append) {
+			// As on disk, opening for write truncates: otherwise saving an empty or a shorter text keeps the old rest.
+			file.data = new Uint8Array(0);
 		}
 
 		if (!file.data) {

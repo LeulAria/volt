@@ -42,7 +42,8 @@ suite('Dialog corners', () => {
 			const surface = root.querySelector<HTMLElement>('.monaco-dialog-box')!;
 			const shadow = surface.parentElement!;
 			const targetWindow = getWindow(surface);
-			const expectedRadius = modern ? '8px' : '12px';
+			// Volt keeps its own 3px dialogs (dialog.css) while the Modern UI is off.
+			const expectedRadius = modern ? '8px' : '3px';
 			const supportsGlass = CSS.supports('backdrop-filter', 'blur(12px)')
 				&& CSS.supports('background-color', 'color-mix(in srgb, black 92%, transparent)')
 				&& targetWindow.matchMedia('(prefers-reduced-transparency: no-preference) and (forced-colors: none)').matches;

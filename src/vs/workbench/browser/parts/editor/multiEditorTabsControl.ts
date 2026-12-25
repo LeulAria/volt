@@ -1874,9 +1874,11 @@ export class MultiEditorTabsControl extends EditorTabsControl {
 			fileDecorationBadges = false; // not enough space when sticky tabs are compact
 		} else {
 			// Volt: name and description together show at most MAX_TAB_LABEL_LENGTH characters.
-			name = tabLabel.name !== undefined ? limitTabLabel(tabLabel.name) : undefined;
+			// The tabs of the Modern UI size and trim the full text themselves.
+			const limitLabel = !this.parent.closest('.modern-ui-tabs');
+			name = limitLabel && tabLabel.name !== undefined ? limitTabLabel(tabLabel.name) : tabLabel.name;
 			namePrefix = options.showTabIndex ? `${this.toEditorIndex(tabIndex) + 1}: ` : undefined;
-			description = limitTabLabel(tabLabel.description || '', MAX_TAB_LABEL_LENGTH - (name?.length ?? 0));
+			description = limitLabel ? limitTabLabel(tabLabel.description || '', MAX_TAB_LABEL_LENGTH - (name?.length ?? 0)) : tabLabel.description || '';
 		}
 
 		if (tabLabel.ariaLabel) {

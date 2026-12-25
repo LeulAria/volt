@@ -145,7 +145,8 @@ suite('AccountsActivityActionViewItem - updateAvatar', () => {
 
 		assert.deepStrictEqual(
 			{ src: harness.avatarImg.src, hasAvatarClass: harness.label.classList.contains('has-avatar') },
-			{ src: defaultIcon.toString(true), hasAvatarClass: true }
+			// Volt has no default (Copilot) account, so the first account with an icon always shows
+			{ src: firstIcon.toString(true), hasAvatarClass: true }
 		);
 	});
 
@@ -253,10 +254,9 @@ suite('AccountsActivityActionViewItem - account tiers', () => {
 		const menu = { getActions: () => [[ACCOUNTS_SHARED_SIGN_IN_GROUP, [github]], ['z_manage', [manage]]] };
 		const actions = await resolveMainMenuActions.call(createHarness(true), menu, actionDisposables);
 
+		// Volt has no Codex account service, so its Accounts menu has no ChatGPT entry
 		assert.deepStrictEqual(actions.map(action => action instanceof Separator ? 'separator' : action.label), [
 			'Sign in with GitHub',
-			'separator',
-			'Sign in to ChatGPT',
 			'separator',
 			'Manage Language Model Access',
 		]);

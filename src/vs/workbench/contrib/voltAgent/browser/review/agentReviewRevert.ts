@@ -7,13 +7,14 @@ import { $, addDisposableListener, append, EventHelper, EventType } from '../../
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { RunOnceScheduler } from '../../../../../base/common/async.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
-import { Disposable, DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { Disposable, DisposableMap, DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { localize } from '../../../../../nls.js';
 import { IDiffEditor, IOverlayWidget } from '../../../../../editor/browser/editorBrowser.js';
-import { registerDiffEditorContribution } from '../../../../../editor/browser/editorExtensions.js';
+import { ICodeEditorService } from '../../../../../editor/browser/services/codeEditorService.js';
 import { EditorOption } from '../../../../../editor/common/config/editorOptions.js';
 import { DetailedLineRangeMapping } from '../../../../../editor/common/diff/rangeMapping.js';
-import { IDiffEditorContribution } from '../../../../../editor/common/editorCommon.js';
+import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
+import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../../common/contributions.js';
 import { ITextFileService } from '../../../../services/textfile/common/textfiles.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 
@@ -27,9 +28,7 @@ const BUTTON_SIZE = 16;
  * file brings it back). Monaco's own revert arrows show only side by side, in a glyph margin the
  * review's inline diff does not have.
  */
-class AgentReviewRevertContribution extends Disposable implements IDiffEditorContribution {
-
-	static readonly ID = 'workbench.contrib.voltAgentReviewRevert';
+class AgentReviewRevert extends Disposable {
 
 	private readonly domNode = $('.volt-review-reverts');
 	private readonly widget: IOverlayWidget = {
@@ -126,4 +125,29 @@ class AgentReviewRevertContribution extends Disposable implements IDiffEditorCon
 	}
 }
 
-registerDiffEditorContribution(AgentReviewRevertContribution.ID, AgentReviewRevertContribution);
+/**
+ * Gives every diff editor of the window its undo buttons. A workbench contribution, not a diff editor
+ * one: those run in any diff editor, also where the workbench's services (the text files) are not there.
+ */
+class AgentReviewRevertContribution extends Disposable implements IWorkbenchContribution {
+
+	static readonly ID = 'workbench.contrib.voltAgentReviewRevert';
+
+	private readonly reverts = this._register(new DisposableMap<IDiffEditor>());
+
+	constructor(
+		@ICodeEditorService codeEditorService: ICodeEditorService,
+		@IInstantiationService private readonly instantiationService: IInstantiationService,
+	) {
+		super();
+		this._register(codeEditorService.onDiffEditorAdd(editor => this.track(editor)));
+		this._register(codeEditorService.onDiffEditorRemove(editor => this.reverts.deleteAndDispose(editor)));
+		codeEditorService.listDiffEditors().forEach(editor => this.track(editor));
+	}
+
+	private track(editor: IDiffEditor): void {
+		this.reverts.set(editor, this.instantiationService.createInstance(AgentReviewRevert, editor));
+	}
+}
+
+registerWorkbenchContribution2(AgentReviewRevertContribution.ID, AgentReviewRevertContribution, WorkbenchPhase.BlockRestore);

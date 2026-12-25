@@ -27,6 +27,19 @@
  * Controls (4px) — inputs, selects, list/tree rows, anything interactable.
  * ========================================================================== */
 
+/* Buttons. Volt's own look rounds them by 2px in button.css; a split button keeps its seam flat. */
+.modern-ui .monaco-text-button {
+	border-radius: var(--vscode-cornerRadius-small);
+}
+
+.modern-ui .monaco-button-dropdown > .monaco-button.monaco-text-button {
+	border-radius: var(--vscode-cornerRadius-small) 0 0 var(--vscode-cornerRadius-small);
+}
+
+.modern-ui .monaco-button-dropdown > .monaco-button.monaco-dropdown-button {
+	border-radius: 0 var(--vscode-cornerRadius-small) var(--vscode-cornerRadius-small) 0;
+}
+
 /* Text inputs and find inputs */
 .modern-ui .monaco-inputbox,
 .modern-ui .monaco-findInput,
@@ -194,6 +207,16 @@
 .modern-ui .quick-input-widget {
 	border-radius: var(--vscode-cornerRadius-large);
 	overflow: hidden;
+}
+
+/* Action widget (code actions, pickers); Volt's own look rounds it by 5px in actionWidget.css. */
+.modern-ui .action-widget {
+	border-radius: var(--vscode-cornerRadius-large);
+}
+
+/* The frame of the editor hover, around the hover below; without the Modern UI Volt rounds it by 3px. */
+.modern-ui .monaco-editor .monaco-resizable-hover {
+	border-radius: var(--vscode-cornerRadius-large);
 }
 
 /* Editor / workbench hover and parameter hints. Suggestion widgets use suggestWidget.css. */

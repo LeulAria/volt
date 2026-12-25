@@ -2663,7 +2663,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 		// Agent layout docks the primary side bar on the right, where Source Control, Explorer and
 		// the like open as an empty column: it stays closed until the window is back in IDE layout.
 		// On a phone it is a page over the window instead (voltWorkbenchMobile.css), in either layout.
-		if (!hidden && this.getSideBarPosition() === Position.RIGHT && !this.sideBarPageMode) {
+		if (!hidden && this.mainContainer.classList.contains('volt-layout-agent') && this.getSideBarPosition() === Position.RIGHT && !this.sideBarPageMode) {
 			return;
 		}
 

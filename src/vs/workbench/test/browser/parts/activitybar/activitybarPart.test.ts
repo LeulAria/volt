@@ -230,8 +230,8 @@ suite('ActivitybarPart', () => {
 			},
 			{
 				width: 48,
-				actionHeight: 48,
-				iconSize: 24,
+				actionHeight: 36, // Volt: smaller actions and icons than VS Code's 48 and 24
+				iconSize: 18,
 			}
 		);
 	});
@@ -717,7 +717,7 @@ suite('ActivitybarPart', () => {
 			},
 			{
 				// Items stack flush against each other, so the stride is just the action height.
-				classicDefault: { compositeSize: 48, overflowActionSize: 48, globalActivities: { actionHeight: 48, actionGap: 0 } },
+				classicDefault: { compositeSize: 36, overflowActionSize: 36, globalActivities: { actionHeight: 36, actionGap: 0 } }, // Volt: 36px actions
 				classicCompact: { compositeSize: 28, overflowActionSize: 28, globalActivities: { actionHeight: 28, actionGap: 0 } },
 				// Modern UI separates items with an 8px gap, but only at the default size.
 				modernDefault: { compositeSize: 44, overflowActionSize: 44, globalActivities: { actionHeight: 36, actionGap: 8 } },

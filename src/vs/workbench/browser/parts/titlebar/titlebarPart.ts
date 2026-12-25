@@ -1060,9 +1060,9 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
 			const titleBackground = agentLayout ? '' : (this.getColor(isInactive ? TITLE_BAR_INACTIVE_BACKGROUND : TITLE_BAR_ACTIVE_BACKGROUND, makeOpaque) || this.getColor(TITLE_BAR_ACTIVE_BACKGROUND, makeOpaque) || '');
 			this.element.style.backgroundColor = titleBackground;
 			this.element.style.boxShadow = agentLayout ? 'none' : '';
-			// Volt: set only for the Modern UI; on the window's root it would restyle everything on each focus change.
+			// Volt: not while the Modern UI is off (the default): on the window's root it would restyle everything on each focus change.
 			const shell = this.layoutService.getContainer(getWindow(this.element)).style;
-			if (this.configurationService.getValue<boolean>(LayoutSettings.MODERN_UI) === true) {
+			if (this.configurationService.getValue<boolean>(LayoutSettings.MODERN_UI) !== false) {
 				shell.setProperty('--modern-ui-shell-background', getModernUIShellBackground(this.theme, isInactive)?.toString() ?? '');
 			} else if (shell.getPropertyValue('--modern-ui-shell-background')) {
 				shell.removeProperty('--modern-ui-shell-background');
