@@ -5,12 +5,9 @@
 
 import { spawn } from 'child_process';
 import { promises as fs } from 'fs';
-import { rgPath } from '@vscode/ripgrep';
 import { join } from '../../../base/common/path.js';
+import { rgDiskPath } from '../../../base/node/ripgrep.js';
 import type { IVoltCodeIndexFileHits, IVoltCodeIndexLine, IVoltCodeIndexOptions } from '../common/voltCodeIndex.js';
-
-/** ripgrep inside the packaged app lives outside the asar archive. */
-const RG = rgPath.replace(/\bnode_modules\.asar\b/, 'node_modules.asar.unpacked');
 
 /** Files the index never sees, like the agent's grep tool never searches them. */
 const ALWAYS_EXCLUDED = ['!.git', '!node_modules'];
@@ -93,9 +90,10 @@ async function nestedIgnoreGlobs(root: string, options: IVoltCodeIndexOptions): 
 	return globs;
 }
 
-function runLines(args: string[], cwd: string, onLine: (line: string) => boolean): Promise<void> {
+async function runLines(args: string[], cwd: string, onLine: (line: string) => boolean): Promise<void> {
+	const rg = await rgDiskPath();
 	return new Promise((resolve, reject) => {
-		const child = spawn(RG, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+		const child = spawn(rg, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
 		let rest = '';
 		let stopped = false;
 		let stderr = '';
@@ -168,7 +166,7 @@ interface IRgJson {
  * Throws when ripgrep rejects the pattern, so the caller can run its normal search and report
  * ripgrep's own error.
  */
-export function searchFiles(root: string, files: readonly string[], search: IRipgrepSearch): Promise<{ readonly files: IVoltCodeIndexFileHits[]; readonly limitHit: boolean }> {
+export async function searchFiles(root: string, files: readonly string[], search: IRipgrepSearch): Promise<{ readonly files: IVoltCodeIndexFileHits[]; readonly limitHit: boolean }> {
 	const args = ['--json', '--hidden', '--no-config', '--crlf', search.caseSensitive ? '--case-sensitive' : '--ignore-case'];
 	if (search.isRegExp) {
 		args.push('--engine', 'auto', '--regexp', rgPattern(search.pattern));
@@ -185,11 +183,12 @@ export function searchFiles(root: string, files: readonly string[], search: IRip
 		args.push('--before-context', String(search.context), '--after-context', String(search.context));
 	}
 	args.push('--', ...files);
+	const rg = await rgDiskPath();
 	const byPath = new Map<string, { matches: number; lines: Map<number, IVoltCodeIndexLine> }>();
 	let total = 0;
 	let limitHit = false;
 	return new Promise((resolve, reject) => {
-		const child = spawn(RG, args, { cwd: root, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+		const child = spawn(rg, args, { cwd: root, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
 		let rest = '';
 		let stderr = '';
 		let stopped = false;

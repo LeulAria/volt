@@ -9,7 +9,7 @@
 // reported a denial (what the user would be warned with). Fake HOME canaries only: no real secret
 // is ever read. The Docker socket is the real one (a harmless `GET /_ping`).
 //
-//   npm run -s transpile-client-oxc && node scripts/volt-e2e/sbx/attackMatrix.mjs [--runs 3] [--out file.json]
+//   pnpm run -s transpile-client-oxc && node scripts/volt-e2e/sbx/attackMatrix.mjs [--runs 3] [--out file.json]
 
 import { spawn } from 'child_process';
 import { promises as fs, existsSync } from 'fs';

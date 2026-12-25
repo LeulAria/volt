@@ -8,7 +8,7 @@
 // then times grep / symbol / fuzzy-file queries against it and against ripgrep on the same patterns.
 //
 // Usage: node scripts/volt-e2e/ide/indexBench.mjs <repo> [out.json]
-// Needs a transpiled out/ (npm run transpile-client-oxc). Runs with --expose-gc for heap numbers.
+// Needs a transpiled out/ (pnpm run transpile-client-oxc). Runs with --expose-gc for heap numbers.
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';

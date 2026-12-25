@@ -5,7 +5,7 @@
 #
 #   scripts/volt-t3-smoke.sh [dir] [count]      default: /tmp/volt-t3-smoke, 50
 #
-# Needs curl, jq and unzip, and `npm run transpile-client-oxc` done. Downloads are kept: a second run
+# Needs curl, jq and unzip, and `pnpm run transpile-client-oxc` done. Downloads are kept: a second run
 # reuses them (delete the folder to refresh).
 set -euo pipefail
 

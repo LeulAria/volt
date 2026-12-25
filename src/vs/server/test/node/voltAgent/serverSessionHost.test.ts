@@ -5,7 +5,7 @@
 
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
-import { changeDelay, patchDelay } from '../../../node/voltAgent/serverSessionHost.js';
+import { changeDelay, patchDelay, unloadTime } from '../../../node/voltAgent/serverSessionHost.js';
 
 suite('Agent server transcript patches', () => {
 
@@ -33,5 +33,12 @@ suite('Agent server transcript patches', () => {
 		// More bookkeeping still waits the interval, and so does the next drawn change of a stream.
 		assert.strictEqual(changeDelay(false, true, 990, undefined, 1_000), 40);
 		assert.strictEqual(changeDelay(true, true, 990, 980, 1_000), 30);
+	});
+
+	test('an idle chat is let go, sooner once no client has it open; a running one stays', () => {
+		assert.strictEqual(unloadTime(true, true, 1_000), undefined);
+		assert.strictEqual(unloadTime(true, false, 1_000), undefined);
+		assert.strictEqual(unloadTime(false, false, 1_000), 31_000);
+		assert.strictEqual(unloadTime(false, true, 1_000), 301_000);
 	});
 });

@@ -35,7 +35,7 @@ const executable = path.resolve(arg('outfile', path.join(out, windows ? 'volt-ag
 fs.mkdirSync(path.dirname(executable), { recursive: true });
 
 if (!fs.existsSync(entry)) {
-	console.error(`buildAgentServer: ${entry} is missing; compile the sources first (npm run transpile-client-oxc or the release build).`);
+	console.error(`buildAgentServer: ${entry} is missing; compile the sources first (pnpm run transpile-client-oxc or the release build).`);
 	process.exit(1);
 }
 

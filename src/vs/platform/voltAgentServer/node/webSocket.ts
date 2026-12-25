@@ -11,6 +11,8 @@ import { IServerSocket } from '../common/protocolServer.js';
 
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
+const EMPTY = Buffer.alloc(0);
+
 const enum Op {
 	Continuation = 0x0,
 	Text = 0x1,
@@ -59,7 +61,12 @@ export class NodeWebSocket implements IServerSocket {
 	private readonly _onClose = new Emitter<void>();
 	readonly onClose: Event<void> = this._onClose.event;
 
-	private pending: Buffer = Buffer.alloc(0);
+	private pending: Buffer = EMPTY;
+	/** Data after {@link pending}, joined once a whole frame is there: a large message arrives in many chunks. */
+	private chunks: Buffer[] = [];
+	private chunkBytes = 0;
+	/** The bytes the frame at the start of {@link pending} takes, or what its header needs. */
+	private needed = 2;
 	private fragments: Buffer[] = [];
 	private fragmentBytes = 0;
 	private fragmentOp: Op | undefined;
@@ -82,7 +89,7 @@ export class NodeWebSocket implements IServerSocket {
 					return;
 				}
 				this.missedPongs++;
-				this.writeFrame(Op.Ping, Buffer.alloc(0));
+				this.writeFrame(Op.Ping, EMPTY);
 			}, interval);
 			(this.pingTimer as unknown as { unref?(): void }).unref?.();
 		}
@@ -98,7 +105,14 @@ export class NodeWebSocket implements IServerSocket {
 
 	send(text: string): void {
 		if (!this.closed && !this.closeSent) {
-			this.writeFrame(Op.Text, Buffer.from(text, 'utf8'));
+			// One buffer for the header and the text, encoded in place: a transcript is megabytes, and
+			// encoding it first and joining it to the header after held it in memory three times.
+			const length = Buffer.byteLength(text, 'utf8');
+			const start = headerSize(length);
+			const frame = Buffer.allocUnsafe(start + length);
+			writeHeader(frame, Op.Text, length);
+			frame.write(text, start, length, 'utf8');
+			this.write(frame);
 		}
 	}
 
@@ -118,36 +132,41 @@ export class NodeWebSocket implements IServerSocket {
 	}
 
 	private writeFrame(op: Op, payload: Buffer): void {
-		const length = payload.length;
-		let header: Buffer;
-		if (length < 126) {
-			header = Buffer.alloc(2);
-			header[1] = length;
-		} else if (length < 65536) {
-			header = Buffer.alloc(4);
-			header[1] = 126;
-			header.writeUInt16BE(length, 2);
-		} else {
-			header = Buffer.alloc(10);
-			header[1] = 127;
-			header.writeBigUInt64BE(BigInt(length), 2);
-		}
-		header[0] = 0x80 | op;
+		const start = headerSize(payload.length);
+		const frame = Buffer.allocUnsafe(start + payload.length);
+		writeHeader(frame, op, payload.length);
+		payload.copy(frame, start);
+		this.write(frame);
+	}
+
+	private write(frame: Buffer): void {
 		try {
-			this.socket.write(Buffer.concat([header, payload]));
+			this.socket.write(frame);
 		} catch {
 			this.finish();
 		}
 	}
 
 	private onData(data: Buffer): void {
-		this.pending = this.pending.length ? Buffer.concat([this.pending, data]) : data;
+		if (this.pending.length + this.chunkBytes + data.length < this.needed) {
+			this.chunks.push(data);
+			this.chunkBytes += data.length;
+			return;
+		}
+		if (this.chunks.length) {
+			this.pending = Buffer.concat([this.pending, ...this.chunks, data]);
+			this.chunks = [];
+			this.chunkBytes = 0;
+		} else {
+			this.pending = this.pending.length ? Buffer.concat([this.pending, data]) : data;
+		}
 		while (!this.closed) {
 			const consumed = this.readFrame();
 			if (consumed === 0) {
 				break;
 			}
 			this.pending = this.pending.subarray(consumed);
+			this.needed = 2;
 		}
 	}
 
@@ -155,6 +174,7 @@ export class NodeWebSocket implements IServerSocket {
 	private readFrame(): number {
 		const buf = this.pending;
 		if (buf.length < 2) {
+			this.needed = 2;
 			return 0;
 		}
 		const fin = (buf[0] & 0x80) !== 0;
@@ -164,12 +184,14 @@ export class NodeWebSocket implements IServerSocket {
 		let offset = 2;
 		if (length === 126) {
 			if (buf.length < 4) {
+				this.needed = 4;
 				return 0;
 			}
 			length = buf.readUInt16BE(2);
 			offset = 4;
 		} else if (length === 127) {
 			if (buf.length < 10) {
+				this.needed = 10;
 				return 0;
 			}
 			const big = buf.readBigUInt64BE(2);
@@ -186,13 +208,12 @@ export class NodeWebSocket implements IServerSocket {
 			return 0;
 		}
 		if (buf.length < offset + 4 + length) {
+			this.needed = offset + 4 + length;
 			return 0;
 		}
-		const mask = buf.subarray(offset, offset + 4);
-		const payload = Buffer.from(buf.subarray(offset + 4, offset + 4 + length));
-		for (let i = 0; i < payload.length; i++) {
-			payload[i] ^= mask[i & 3];
-		}
+		// Unmasked in place: these bytes are read once, and nothing else holds the socket's buffer.
+		const payload = buf.subarray(offset + 4, offset + 4 + length);
+		unmask(payload, buf.readUInt32LE(offset));
 		this.onFrame(fin, op, payload);
 		return offset + 4 + length;
 	}
@@ -227,7 +248,7 @@ export class NodeWebSocket implements IServerSocket {
 					return;
 				}
 				if (fin) {
-					const message = Buffer.concat(this.fragments);
+					const message = this.fragments.length === 1 ? this.fragments[0] : Buffer.concat(this.fragments);
 					const kind = this.fragmentOp;
 					this.fragments = [];
 					this.fragmentBytes = 0;
@@ -263,3 +284,45 @@ export class NodeWebSocket implements IServerSocket {
 		this._onMessage.dispose();
 	}
 }
+
+function headerSize(length: number): number {
+	return length < 126 ? 2 : length < 65536 ? 4 : 10;
+}
+
+function writeHeader(frame: Buffer, op: Op, length: number): void {
+	frame[0] = 0x80 | op;
+	if (length < 126) {
+		frame[1] = length;
+	} else if (length < 65536) {
+		frame[1] = 126;
+		frame.writeUInt16BE(length, 2);
+	} else {
+		frame[1] = 127;
+		frame.writeBigUInt64BE(BigInt(length), 2);
+	}
+}
+
+/** XORs the payload with its 4 mask bytes (`mask`, little endian), a word at a time where memory is aligned. */
+function unmask(payload: Buffer, mask: number): void {
+	const length = payload.length;
+	let i = 0;
+	while (i < length && (payload.byteOffset + i) % 4 !== 0) {
+		payload[i] ^= mask >>> ((i & 3) * 8);
+		i++;
+	}
+	const words = (length - i) >>> 2;
+	if (words > 8 && LITTLE_ENDIAN) {
+		const shift = (i & 3) * 8;
+		const rotated = shift ? (mask >>> shift) | (mask << (32 - shift)) : mask;
+		const view = new Uint32Array(payload.buffer, payload.byteOffset + i, words);
+		for (let w = 0; w < words; w++) {
+			view[w] ^= rotated;
+		}
+		i += words * 4;
+	}
+	for (; i < length; i++) {
+		payload[i] ^= mask >>> ((i & 3) * 8);
+	}
+}
+
+const LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;

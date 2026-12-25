@@ -250,9 +250,6 @@ importers:
       '@vscode/proxy-agent':
         specifier: ^0.46.0
         version: 0.46.0
-      '@vscode/ripgrep':
-        specifier: ^1.15.13
-        version: 1.17.1
       '@vscode/ripgrep-universal':
         specifier: ^1.18.0
         version: 1.18.0

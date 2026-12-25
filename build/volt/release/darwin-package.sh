@@ -38,10 +38,10 @@ if [ -n "${MACOS_CERTIFICATE:-}" ]; then
 	security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
 	IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | grep -oE '[0-9A-F]{40}' | head -n 1)"
 	echo "Signing with Developer ID $IDENTITY"
-	AGENT_TEMPDIRECTORY="$TMP" CODESIGN_IDENTITY="$IDENTITY" VSCODE_ARCH="$ARCH" node "$ROOT/build/darwin/sign.js" "$BUILD_DIR"
+	AGENT_TEMPDIRECTORY="$TMP" CODESIGN_IDENTITY="$IDENTITY" VSCODE_ARCH="$ARCH" node "$ROOT/build/darwin/sign.ts" "$BUILD_DIR"
 else
 	echo "::warning::MACOS_CERTIFICATE is not set: ad-hoc signing $NAME (Gatekeeper will ask users to confirm the first launch)."
-	# build/darwin/sign.js adds these usage descriptions when it signs, and it does not run here.
+	# build/darwin/sign.ts adds these usage descriptions when it signs, and it does not run here.
 	# Without NSSpeechRecognitionUsageDescription macOS kills the speech helper on the first dictation.
 	INFO_PLIST="$APP/Contents/Info.plist"
 	plutil -replace NSAppleEventsUsageDescription -string "An application in $NAME wants to use AppleScript." "$INFO_PLIST"

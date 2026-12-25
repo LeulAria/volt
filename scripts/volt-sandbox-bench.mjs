@@ -5,7 +5,7 @@
 
 // Measures the sandbox: policy compilation, startup latency, per-command overhead, concurrency and
 // small-file I/O, sandboxed against direct. Runs the transpiled sources in out/ (run
-// `npm run transpile-client-oxc` first). Prints JSON and a table; numbers go in
+// `pnpm run transpile-client-oxc` first). Prints JSON and a table; numbers go in
 // docs/security/sandbox/04-performance.md with the machine they came from.
 //
 //   node scripts/volt-sandbox-bench.mjs [--runs 30]

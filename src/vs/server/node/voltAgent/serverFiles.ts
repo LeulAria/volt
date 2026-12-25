@@ -5,8 +5,8 @@
 
 import { spawn } from 'child_process';
 import { promises as fs } from 'fs';
+import { rgDiskPath } from '../../../base/node/ripgrep.js';
 import { homedir } from 'os';
-import { rgPath } from '@vscode/ripgrep';
 import { Disposable } from '../../../base/common/lifecycle.js';
 import { basename, dirname, extname, isAbsolute, join, normalize, relative, sep } from '../../../base/common/path.js';
 import { ILogService } from '../../../platform/log/common/log.js';
@@ -78,9 +78,6 @@ const IMAGE_MIME: Record<string, string> = {
 function fail(code: string, message: string): never {
 	throw Object.assign(new Error(message), { code });
 }
-
-/** ripgrep inside the packaged app lives outside the asar archive. */
-const rgDiskPath = rgPath.replace(/\bnode_modules\.asar\b/, 'node_modules.asar.unpacked');
 
 /** git through HostGit (B-03): no fsmonitor, hook or `ext::` remote of the repository runs. Rejects like `run`. */
 async function hostGit(args: readonly string[], cwd: string, options: { readonly hooks?: 'user' } = {}): Promise<string> {
@@ -365,11 +362,12 @@ export class ServerFiles extends Disposable {
 			args.push('-g', `!${glob}`);
 		}
 		args.push('--', query, '.');
+		const rg = await rgDiskPath();
 		return new Promise(resolve => {
 			const matches: IServerGrepMatch[] = [];
 			let truncated = false;
 			let buffer = '';
-			const child = spawn(rgDiskPath, args, { cwd: dir, windowsHide: true });
+			const child = spawn(rg, args, { cwd: dir, windowsHide: true });
 			const timer = setTimeout(() => {
 				truncated = true;
 				child.kill();

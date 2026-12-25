@@ -80,10 +80,11 @@ jobs:
         with:
           persist-credentials: false
 
-      # Electron 37's Node line, so the backend runs on the Node it ships with.
-      - uses: actions/setup-node@v5
+      # .nvmrc is the Node line of Volt's Electron, so the backend runs on the Node it ships with.
+      # v5 of the action would cache pnpm (`packageManager` in package.json), which this job lacks.
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22.19.0
+          node-version-file: .nvmrc
           architecture: arm64
 
       - uses: actions/download-artifact@v6

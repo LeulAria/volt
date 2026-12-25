@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { Emitter, Event } from '../../../base/common/event.js';
 import { Disposable, DisposableStore, toDisposable } from '../../../base/common/lifecycle.js';
 import { IInstantiationService } from '../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../platform/log/common/log.js';
@@ -57,11 +58,30 @@ export function changeDelay(render: boolean, shown: boolean, lastFlush: number |
  */
 const WHOLE_DIFF_INTERVAL_MS = 5000;
 /**
+ * Showing a chat again right after it was compared, with no change since, skips comparing it: that
+ * serialized the whole transcript each time a window went back and forth between two chats. After
+ * this long it is compared anyway, which would catch a change nobody announced.
+ */
+const UNCHANGED_TRUST_MS = 60_000;
+/**
  * Chats a client opened stay loaded on the server; idle ones (no client has them open, no run)
  * beyond this are let go. Each loaded chat is its whole transcript in memory, and one that is let
  * go loads again from history when a client opens it.
  */
 const MAX_HELD = 12;
+/**
+ * A chat with nothing to do is let go after this long, however few are loaded. A window keeps chats
+ * open in the background for hours; the server only needs one loaded while it runs, changes or is
+ * read, and loading it again takes some 30 ms. Its holders stay on record (see {@link ServerSessionHost.holders}).
+ */
+const UNLOAD_OPEN_AFTER_MS = 5 * 60_000;
+/** The same for a chat no client has open any more: back and forth between two chats stays instant. */
+const UNLOAD_CLOSED_AFTER_MS = 30_000;
+
+/** When a loaded chat may be let go: never while it runs, sooner once no client has it open. */
+export function unloadTime(running: boolean, open: boolean, lastUsed: number): number | undefined {
+	return running ? undefined : lastUsed + (open ? UNLOAD_OPEN_AFTER_MS : UNLOAD_CLOSED_AFTER_MS);
+}
 
 interface ITracked {
 	readonly input: AgentEditorInput;
@@ -70,7 +90,8 @@ interface ITracked {
 }
 
 interface IHeld {
-	readonly input: AgentEditorInput;
+	/** Undefined once let go: the next operation on the chat loads it again. */
+	input: AgentEditorInput | undefined;
 	/** Connections that have the chat open. */
 	readonly holders: Set<number>;
 	lastUsed: number;
@@ -102,9 +123,16 @@ export class ServerSessionHost extends Disposable {
 	private readonly wholeDiffAt = new Map<string, number>();
 	/** Per connection that said so (`session.watch`): the chats it shows. */
 	private readonly watching = new Map<number, ReadonlySet<string>>();
+	/** Chats that have not changed since their whole transcript was last compared (see {@link UNCHANGED_TRUST_MS}). */
+	private readonly unchanged = new Set<string>();
 	/** Per connection: the chats it has open (`session.open` without a `session.close` yet). */
 	private readonly opened = new Map<number, Set<string>>();
 	private connections: ReadonlySet<number> = new Set();
+	private unloadTimer: ReturnType<typeof setTimeout> | undefined;
+
+	private readonly _onDidUnload = this._register(new Emitter<void>());
+	/** Transcripts were let go: their memory is garbage now. */
+	readonly onDidUnload: Event<void> = this._onDidUnload.event;
 
 	/**
 	 * `publish` sends session events: patches in their compact form, with `full` building the
@@ -124,8 +152,9 @@ export class ServerSessionHost extends Disposable {
 			for (const tracked of this.tracked.values()) {
 				tracked.store.dispose();
 			}
+			clearTimeout(this.unloadTimer);
 			for (const held of this.held.values()) {
-				held.input.dispose();
+				held.input?.dispose();
 			}
 		}));
 	}
@@ -187,6 +216,11 @@ export class ServerSessionHost extends Disposable {
 	}
 
 	private schedule(sessionId: string, render = true): void {
+		this.unchanged.delete(sessionId);
+		const held = this.held.get(sessionId);
+		if (held) {
+			held.lastUsed = Date.now();
+		}
 		if (render) {
 			this.renderPending.add(sessionId);
 		}
@@ -268,7 +302,14 @@ export class ServerSessionHost extends Disposable {
 		if (patches) {
 			this.publish({ type: 'patch', ...patches.compact }, () => ({ type: 'patch', ...patches.full }));
 		}
-		return fresh || whole ? patcher : undefined;
+		if (fresh) {
+			this.wholeDiffAt.set(sessionId, now);
+		}
+		if (fresh || whole) {
+			this.unchanged.add(sessionId);
+			return patcher;
+		}
+		return undefined;
 	}
 
 	private patcherFor(sessionId: string, messages: readonly IAgentMessage[]): SessionPatcher {
@@ -292,6 +333,7 @@ export class ServerSessionHost extends Disposable {
 			this.patchers.delete(sessionId);
 		}
 		this.wholeDiffAt.delete(sessionId);
+		this.unchanged.delete(sessionId);
 	}
 
 	private wireMessages(messages: readonly IAgentMessage[]): unknown[] {
@@ -305,9 +347,17 @@ export class ServerSessionHost extends Disposable {
 		let tracked = this.current(sessionId);
 		if (!tracked) {
 			const input = this.instantiationService.createInstance(AgentEditorInput, AgentEditorInput.uriForSession(sessionId));
-			this.held.set(sessionId, { input, holders: new Set(), lastUsed: Date.now() });
+			const held = this.held.get(sessionId);
+			if (held) {
+				held.input?.dispose();
+				held.input = input;
+				held.lastUsed = Date.now();
+			} else {
+				this.held.set(sessionId, { input, holders: new Set(), lastUsed: Date.now() });
+			}
 			tracked = this.current(sessionId);
 		}
+		this.scheduleUnload();
 		const input = tracked?.input ?? AgentEditorInput.acquire(sessionId, this.instantiationService);
 		await input.ensureLoaded();
 		return input;
@@ -324,7 +374,9 @@ export class ServerSessionHost extends Disposable {
 		}
 		this.trim();
 		// Bring every client to the current state first; then this one starts at the same revision.
-		const synced = this.flush(sessionId);
+		const current = this.patchers.get(sessionId);
+		const trusted = current && this.unchanged.has(sessionId) && !input.controller.isRunning && Date.now() - (this.wholeDiffAt.get(sessionId) ?? 0) < UNCHANGED_TRUST_MS;
+		const synced = trusted ? current : this.flush(sessionId);
 		const fresh = !synced && !this.patchers.has(sessionId);
 		const patcher = this.patcherFor(sessionId, input.messages);
 		const last = input.messages.at(-1);
@@ -431,13 +483,58 @@ export class ServerSessionHost extends Disposable {
 
 	/** Lets go of chats nobody holds, oldest first, beyond the cap; never one that is running. */
 	private trim(): void {
-		const idle = [...this.held.entries()]
-			.filter(([, held]) => !held.holders.size && !held.input.controller.isRunning)
+		const loaded = [...this.held].filter(([, held]) => held.input);
+		const idle = loaded
+			.filter(([, held]) => !held.holders.size && !held.input!.controller.isRunning)
 			.sort((a, b) => a[1].lastUsed - b[1].lastUsed);
-		while (this.held.size > MAX_HELD && idle.length) {
-			const [sessionId, held] = idle.shift()!;
+		for (let i = 0; i < loaded.length - MAX_HELD && i < idle.length; i++) {
+			this.unload(idle[i][0], idle[i][1]);
+		}
+		this.scheduleUnload();
+	}
+
+	private unload(sessionId: string, held: IHeld): void {
+		const input = held.input;
+		held.input = undefined;
+		if (!held.holders.size) {
 			this.held.delete(sessionId);
-			held.input.dispose();
+		}
+		if (input) {
+			input.dispose();
+			this._onDidUnload.fire();
+		}
+	}
+
+	/** When an idle chat may go; `undefined` for one at work, which is looked at again later. */
+	private unloadAt(held: IHeld): number | undefined {
+		return unloadTime(!!held.input?.controller.isRunning, held.holders.size > 0, held.lastUsed);
+	}
+
+	/** One timer, for the chat that may go first; none while no chat is loaded. */
+	private scheduleUnload(): void {
+		if (this._store.isDisposed) {
+			return;
+		}
+		clearTimeout(this.unloadTimer);
+		this.unloadTimer = undefined;
+		const now = Date.now();
+		let next = Infinity;
+		for (const held of this.held.values()) {
+			if (held.input) {
+				next = Math.min(next, this.unloadAt(held) ?? now + UNLOAD_OPEN_AFTER_MS);
+			}
+		}
+		if (next !== Infinity) {
+			this.unloadTimer = setTimeout(() => {
+				this.unloadTimer = undefined;
+				const at = Date.now();
+				for (const [sessionId, held] of [...this.held]) {
+					if (held.input && (this.unloadAt(held) ?? Infinity) <= at) {
+						this.unload(sessionId, held);
+					}
+				}
+				this.scheduleUnload();
+			}, Math.max(0, next - now));
 		}
 	}
 

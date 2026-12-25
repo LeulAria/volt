@@ -4,7 +4,8 @@
  *--------------------------------------------------------------------------------------------*/
 
 import * as fs from 'node:fs';
-import { createRequire, isBuiltin, registerHooks, type Module } from 'node:module';
+import * as nodeModule from 'node:module'; // Volt: by namespace, `registerHooks` is not in Bun (the agent server's executable)
+import type { Module } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { product, pkg } from './bootstrap-meta.js';
@@ -94,13 +95,13 @@ function enableASARSupport(): void {
 	const appRoot = dirname(import.meta.dirname);
 	const resourcesPath = process.env['VSCODE_DEV'] ? undefined : normalizeDriveLetter(appRoot);
 	// Root require.resolve() inside the archive; the leading './' below avoids a node_modules walk.
-	const asarRequire = resourcesPath ? createRequire(join(appRoot, 'node_modules.asar', 'x.js')) : undefined;
+	const asarRequire = resourcesPath ? nodeModule.createRequire(join(appRoot, 'node_modules.asar', 'x.js')) : undefined;
 	trace?.(`tracing enabled (node ${process.versions.node}); resourcesPath=${resourcesPath}`);
 
 	let commonJSConditions: readonly string[] | undefined;
 	let captureCommonJSConditions = true;
 
-	registerHooks({
+	nodeModule.registerHooks({
 		resolve(specifier, context, nextResolve) {
 			if (captureCommonJSConditions) {
 				captureCommonJSConditions = false;
@@ -127,7 +128,7 @@ function enableASARSupport(): void {
 				};
 			}
 
-			if (asarRequire && resourcesPath && context.parentURL && isBarePackageSpecifier(specifier) && !isBuiltin(specifier) && specifier !== 'electron' && !specifier.startsWith('electron/')) {
+			if (asarRequire && resourcesPath && context.parentURL && isBarePackageSpecifier(specifier) && !nodeModule.isBuiltin(specifier) && specifier !== 'electron' && !specifier.startsWith('electron/')) {
 				let parentPath: string | undefined;
 				try { parentPath = normalizeDriveLetter(fileURLToPath(context.parentURL)); } catch { parentPath = undefined; }
 				if (parentPath && parentPath.startsWith(resourcesPath)) {
@@ -201,7 +202,7 @@ function enableASARSupport(): void {
 	});
 
 	try {
-		createRequire(import.meta.url).resolve('node:fs');
+		nodeModule.createRequire(import.meta.url).resolve('node:fs');
 	} finally {
 		captureCommonJSConditions = false;
 	}

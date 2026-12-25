@@ -446,7 +446,7 @@ export async function main(argv: string[]): Promise<void> {
 	const voiceChat = new VoltVoiceChatService(resolveEnv, logService, join(args.userDataDir, 'volt-voice'));
 	disposables.add(instantiationService.createInstance(ServerVoice, protocol, voiceChat));
 	// The heap's garbage goes back once the server is quiet (after startup and after the last run).
-	disposables.add(new ServerMemoryReducer(instantiationService.invokeFunction(accessor => accessor.get(IAgentRuntimeService)).onDidEmit));
+	disposables.add(new ServerMemoryReducer(instantiationService.invokeFunction(accessor => accessor.get(IAgentRuntimeService)).onDidEmit, undefined, undefined, undefined, undefined, sessionHost.onDidUnload));
 	disposables.add(instantiationService.createInstance(AgentServerApi, protocol, collections, sessionHost, editsJournal, async (secrets: Record<string, string>) => {
 		const imported: string[] = [];
 		for (const [key, value] of Object.entries(secrets)) {

@@ -50,6 +50,8 @@ export class ServerMemoryReducer extends Disposable {
 		private readonly delayMs = IDLE_GC_DELAY_MS,
 		private readonly recheckMs = IDLE_GC_RECHECK_MS,
 		private readonly rss: () => number = () => process.memoryUsage.rss(),
+		/** Something large was let go (chats unloaded): worth a collection once the server is quiet. */
+		onDidRelease: Event<unknown> = Event.None,
 	) {
 		super();
 		if (!this.gc) {
@@ -64,6 +66,11 @@ export class ServerMemoryReducer extends Disposable {
 				if (!this.running.size) {
 					this.schedule();
 				}
+			}
+		}));
+		this._register(onDidRelease(() => {
+			if (!this.running.size && !this.timer) {
+				this.schedule();
 			}
 		}));
 		this._register(toDisposable(() => this.cancel()));

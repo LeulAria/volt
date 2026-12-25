@@ -4,10 +4,10 @@
  *--------------------------------------------------------------------------------------------*/
 
 import assert from 'assert';
-import { rgPath } from '@vscode/ripgrep';
 import { spawnSync } from 'child_process';
 import { promises as fs } from 'fs';
 import { tmpdir } from 'os';
+import { rgDiskPath } from '../../../../base/node/ripgrep.js';
 import { join } from '../../../../base/common/path.js';
 import { generateUuid } from '../../../../base/common/uuid.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
@@ -42,9 +42,11 @@ suite('Volt code index: Unicode classes match ripgrep', function () {
 
 	let dir: string;
 	let file: string;
+	let rg: string;
 	const text = `${LINES.join('\n')}\n`;
 
 	suiteSetup(async () => {
+		rg = await rgDiskPath();
 		dir = join(tmpdir(), `volt-unicode-${generateUuid()}`);
 		await fs.mkdir(dir, { recursive: true });
 		file = join(dir, 'sample.txt');
@@ -56,7 +58,7 @@ suite('Volt code index: Unicode classes match ripgrep', function () {
 	});
 
 	function rgLines(pattern: string, flags: string[]): number[] {
-		const result = spawnSync(rgPath, ['--no-config', '--no-heading', '-n', ...flags, '-e', pattern, file], { encoding: 'utf8' });
+		const result = spawnSync(rg, ['--no-config', '--no-heading', '-n', ...flags, '-e', pattern, file], { encoding: 'utf8' });
 		assert.ok(result.status === 0 || result.status === 1, `ripgrep failed on ${pattern}: ${result.stderr}`);
 		return result.stdout.split('\n').filter(Boolean).map(line => Number(line.split(':')[0]));
 	}

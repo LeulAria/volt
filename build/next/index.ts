@@ -117,18 +117,23 @@ const desktopEntryPoints = [
 const codeEntryPoints = [
 	// Volt: loaded by the main entry once the launch window is open (see separateBundles).
 	'vs/code/electron-main/main',
+	// Volt: loaded by the agent server's entry once modules resolve in node_modules.asar (see separateBundles).
+	'vs/server/node/voltAgent/agentServerMain',
 	'vs/code/node/cliProcessMain',
 	'vs/code/electron-utility/sharedProcess/sharedProcessMain',
 	'vs/code/electron-browser/workbench/workbench',
 ];
 
 /**
- * Volt: imports that stay imports, so the module they name is its own entry point. The main entry
+ * Volt: imports that stay imports, so the module they name is its own entry point. An entry's static imports
+ * are resolved before it runs: the agent server's packages are in node_modules.asar, which only resolves once
+ * bootstrap-esm.ts has installed its hook, so its code is loaded after that (as mainImpl is). The main entry
  * opens the launch window before the main process bundle loads (src/bootstrap-window.ts), and the
  * desktop workbench loads its vendored diagram and device viewer libraries on first use.
  */
 const separateBundles: { readonly [entryPoint: string]: RegExp } = {
 	'main': /^\.\/vs\/code\/electron-main\/main\.js$/,
+	'volt-agent-server-main': /^\.\/vs\/server\/node\/voltAgent\/agentServerMain\.js$/,
 	'mainImpl': /^\.\/vs\/code\/electron-main\/main\.js$/,
 	[desktopWorkbenchEntryPoint]: /\/vendor\/(beautifulMermaid|voltDeviceViewer)\.js$/,
 };

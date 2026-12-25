@@ -7,7 +7,7 @@
 // under the temp folder, with a fake runtime and turn host that answer at once: every millisecond
 // measured is Volt's own (durable saves, promise hops, CPU). No model is called.
 //
-// Usage (transpile first: npm run -s transpile-client-oxc):
+// Usage (transpile first: pnpm run -s transpile-client-oxc):
 //   node scripts/volt-e2e/orch/bench.mjs [--out file.json] [--runs 30] [--store disk|memory] [--dump dir]
 // Compare two runs: node scripts/volt-e2e/orch/compare.mjs before.json after.json --md
 
