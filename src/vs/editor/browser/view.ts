@@ -66,8 +66,6 @@ import { AbstractEditContext } from './controller/editContext/editContext.js';
 import { IClipboardCopyEvent, IClipboardPasteEvent } from './controller/editContext/clipboardUtils.js';
 import { IVisibleRangeProvider, TextAreaEditContext } from './controller/editContext/textArea/textAreaEditContext.js';
 import { NativeEditContext } from './controller/editContext/native/nativeEditContext.js';
-import { RulersGpu } from './viewParts/rulersGpu/rulersGpu.js';
-import { GpuMarkOverlay } from './viewParts/gpuMark/gpuMark.js';
 import { AccessibilitySupport } from '../../platform/accessibility/common/accessibility.js';
 import { Event, Emitter } from '../../base/common/event.js';
 import { IUserInteractionService } from '../../platform/userInteraction/browser/userInteractionService.js';
@@ -267,7 +265,10 @@ export class View extends ViewEventHandler {
 	 * {@link _renderer}), and mount their DOM nodes where a new view has them.
 	 */
 	private _createRenderer(): void {
-		const gpuAcceleration = this._context.configuration.options.get(EditorOption.experimentalGpuAcceleration);
+		let gpuAcceleration = this._context.configuration.options.get(EditorOption.experimentalGpuAcceleration);
+		if (gpuAcceleration === 'on' && !this._canDrawWithGpu()) {
+			gpuAcceleration = 'off';
+		}
 		this._viewGpuContext = undefined;
 		this._viewLinesGpu = undefined;
 		this._editorViewGpu = undefined;
@@ -286,7 +287,7 @@ export class View extends ViewEventHandler {
 				this.render(false, true);
 			}));
 		}
-		this._viewLines.setViewGpuContext(this._viewGpuContext);
+		this._viewLines.setViewGpuContext(this._viewGpuContext, this._viewLinesGpu);
 		// The editorView renderer paints the text itself: `ViewLines` renders no
 		// DOM lines while it does, and measures the text through it.
 		this._viewLines.setTextRenderer(this._editorViewGpu);
@@ -351,9 +352,6 @@ export class View extends ViewEventHandler {
 			// CSS, so the DOM renders them above the canvas.
 			marginOverlays.push(new LineNumbersOverlay(this._context, true));
 		}
-		if (this._viewGpuContext) {
-			marginOverlays.push(new GpuMarkOverlay(this._context, this._viewGpuContext));
-		}
 		let marginViewOverlays: MarginViewOverlays | undefined;
 		if (marginOverlays.length > 0) {
 			marginViewOverlays = new MarginViewOverlays(this._context);
@@ -367,10 +365,8 @@ export class View extends ViewEventHandler {
 			this._viewCursors = new ViewCursors(this._context);
 		}
 
-		let rulers: Rulers | RulersGpu | undefined;
-		if (this._viewGpuContext) {
-			rulers = new RulersGpu(this._context, this._viewGpuContext);
-		} else if (!gpu?.rulers) {
+		let rulers: Rulers | undefined;
+		if (!gpu?.rulers) {
 			rulers = new Rulers(this._context);
 		}
 
@@ -438,6 +434,28 @@ export class View extends ViewEventHandler {
 		if (minimap) {
 			this._mountRendererNode(overflowGuard, minimap.getDomNode().domNode, overlayWidgets.nextSibling);
 		}
+	}
+
+	/**
+	 * Whether the open source WebGPU renderer draws this editor's text. Inputs (the composer, the find
+	 * box) and fonts it cannot draw stay with the DOM, and so does every editor until the window's
+	 * device is there, when those that want it are switched over.
+	 */
+	private _canDrawWithGpu(): boolean {
+		const options = this._context.configuration.options;
+		if (this._context.configuration.isSimpleWidget || !ViewGpuContext.supportsFont(options)) {
+			return false;
+		}
+		if (ViewGpuContext.deviceSync) {
+			return true;
+		}
+		ViewGpuContext.requestDevice(this._instantiationService).then(() => {
+			if (!this._store.isDisposed && this._context.configuration.options.get(EditorOption.experimentalGpuAcceleration) === 'on') {
+				this._rendererChanged = true;
+				this._scheduleRender();
+			}
+		}, () => { /* no device: the DOM keeps drawing */ });
+		return false;
 	}
 
 	/** Insert a node of the renderer into `parent`; it is removed with the renderer. */
@@ -644,7 +662,7 @@ export class View extends ViewEventHandler {
 		this.domNode.setClassName(this._getEditorClassName());
 		this._updateEditContext();
 		this._applyLayout();
-		if (e.hasChanged(EditorOption.experimentalGpuAcceleration)) {
+		if (e.hasChanged(EditorOption.experimentalGpuAcceleration) || e.hasChanged(EditorOption.fontInfo) && !!this._viewGpuContext !== (this._context.configuration.options.get(EditorOption.experimentalGpuAcceleration) === 'on' && this._canDrawWithGpu())) {
 			this._rendererChanged = true;
 		}
 		return false;

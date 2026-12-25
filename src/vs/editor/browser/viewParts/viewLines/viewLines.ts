@@ -48,6 +48,11 @@ export interface IEditorViewLineWidthProvider {
  * A renderer that paints the text instead of `ViewLines`, such as the
  * `editorView` one. `ViewLines` then measures the text through it.
  */
+/** Measures the lines the GPU draws, which have no DOM to measure. */
+export interface IGpuLines {
+	measureLineRange(viewportData: ViewportData, viewLineOptions: ViewLineOptions, lineNumber: number, startColumn: number, endColumn: number): VisibleRanges | null;
+}
+
 export interface IViewLinesTextRenderer extends IViewLines, IEditorViewLineWidthProvider {
 	/** The width of a 1-based `lineNumber`, or `undefined` while it can't measure it. */
 	getLineWidth(lineNumber: number): number | undefined;
@@ -130,6 +135,7 @@ export class ViewLines extends ViewPart implements IViewLines {
 	private readonly _visibleLines: VisibleLinesCollection<ViewLine>;
 	private readonly domNode: FastDomNode<HTMLElement>;
 	private _viewGpuContext: ViewGpuContext | undefined;
+	private _gpuLines: IGpuLines | undefined;
 	private _textRenderer: IViewLinesTextRenderer | undefined;
 
 	// --- config
@@ -215,8 +221,9 @@ export class ViewLines extends ViewPart implements IViewLines {
 	 * `editor.experimentalGpuAcceleration` changes. The lines rendered so far,
 	 * and their DOM nodes, are discarded.
 	 */
-	public setViewGpuContext(viewGpuContext: ViewGpuContext | undefined): void {
+	public setViewGpuContext(viewGpuContext: ViewGpuContext | undefined, gpuLines: IGpuLines | undefined): void {
 		this._viewGpuContext = viewGpuContext;
+		this._gpuLines = gpuLines;
 		this._visibleLines.onFlushed(new viewEvents.ViewFlushedEvent(), true);
 		this.forceShouldRender();
 	}
@@ -710,7 +717,7 @@ export class ViewLines extends ViewPart implements IViewLines {
 				this.onDidRender();
 
 				// compute new scroll position
-				const newScrollLeft = this._computeScrollLeftToReveal(horizontalRevealRequest);
+				const newScrollLeft = this._computeScrollLeftToReveal(horizontalRevealRequest, viewportData);
 
 				if (newScrollLeft) {
 					if (!this._isViewportWrapping && !newScrollLeft.hasRTL) {
@@ -839,7 +846,7 @@ export class ViewLines extends ViewPart implements IViewLines {
 
 	private _ensureMaxLineWidth(lineWidth: number): void {
 		// When GPU rendering is enabled, ViewLinesGpu handles max line width tracking
-		if (this._viewLineOptions.useGpu) {
+		if (this._gpuLines) {
 			return;
 		}
 		const iLineWidth = Math.ceil(lineWidth);
@@ -1007,13 +1014,13 @@ export class ViewLines extends ViewPart implements IViewLines {
 		return { scrollLeft: newScrollLeft, maxHorizontalOffset: boxEndX, hasRTL };
 	}
 
-	private _computeScrollLeftToReveal(horizontalRevealRequest: HorizontalRevealRequest): { scrollLeft: number; maxHorizontalOffset: number; hasRTL: boolean } | null {
+	private _computeScrollLeftToReveal(horizontalRevealRequest: HorizontalRevealRequest, viewportData: ViewportData): { scrollLeft: number; maxHorizontalOffset: number; hasRTL: boolean } | null {
 		// The DOM path always has rendered line spans to measure, so it never
 		// reports "not ready" (`undefined`); coalesce it to `null` for the caller.
 		return this._computeScrollLeftToRevealCore(
 			horizontalRevealRequest,
 			(lineNumber, startColumn, endColumn) => {
-				const visibleRanges = this._visibleRangesForLineRange(lineNumber, startColumn, endColumn);
+				const visibleRanges = this._gpuLines?.measureLineRange(viewportData, this._viewLineOptions, lineNumber, startColumn, endColumn) ?? this._visibleRangesForLineRange(lineNumber, startColumn, endColumn);
 				if (!visibleRanges) {
 					return null;
 				}

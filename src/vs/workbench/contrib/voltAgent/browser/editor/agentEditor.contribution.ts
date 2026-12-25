@@ -132,6 +132,8 @@ import { chatPaneForTab } from '../mediaInspect/mediaTabChat.js';
 // Markdown opens as its preview; Open Source (or a line reference) shows the text.
 Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).registerDefaultConfigurations([{
 	overrides: {
+		// Code is drawn on the GPU (WebGPU); editors fall back to the DOM where there is none or it is lost.
+		'editor.experimentalGpuAcceleration': 'on',
 		'workbench.editorAssociations': { '*.md': 'vscode.markdown.preview.editor', '*.markdown': 'vscode.markdown.preview.editor' },
 	},
 }]);

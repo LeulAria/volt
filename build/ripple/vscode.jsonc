@@ -73,8 +73,6 @@
 			"build/lib/gulp/**",
 			"build/next/**",
 			// Inputs of the Dev Tunnels web bundle, which packaging builds, not the transpile step.
-			"!build/next/devTunnelsWebEntry.js",
-			"!build/next/devTunnelsShims/**",
 			"build/package.json",
 			"build/pnpm-lock.yaml",
 			"build/pnpm-workspace.yaml"

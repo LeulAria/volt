@@ -6,7 +6,7 @@
 import path from 'path';
 import { flipFuses, getCurrentFuseWire, FuseState, FuseV1Options, FuseVersion } from '@electron/fuses';
 
-export type VoltFuseName = Exclude<keyof typeof FuseV1Options, number | 'WasmTrapHandlers'>;
+export type VoltFuseName = Exclude<keyof typeof FuseV1Options, number>;
 
 /**
  * The Electron fuses every packaged Volt build carries (sandbox spec B-19, D-07, D-08, INV-30).
@@ -41,6 +41,9 @@ export const voltElectronFuses: Readonly<Record<VoltFuseName, boolean>> = {
 	// (protocolMainService.ts). The only file:// pages are render_html previews, which are one
 	// self-contained file.
 	GrantFileProtocolExtraPrivileges: false,
+	// Electron's default. Off, WebAssembly (tree-sitter, oniguruma, the sandboxed plugins) checks every
+	// memory access in software.
+	WasmTrapHandlers: true,
 };
 
 /** The Electron executable (or app bundle on macOS) of a packaged build in `destination`. */

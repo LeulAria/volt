@@ -174,13 +174,14 @@ async function doResolveUnixShellEnv(logService: ILogService, token: Cancellatio
 			env
 		});
 
-		token.onCancellationRequested(() => {
+		const cancellation = token.onCancellationRequested(() => {
 			child.kill();
 
 			return reject(new CancellationError());
 		});
 
 		child.on('error', err => {
+			cancellation.dispose();
 			logService.error('getUnixShellEnvironment#errorChildProcess', toErrorMessage(err));
 			reject(err);
 		});
@@ -192,6 +193,7 @@ async function doResolveUnixShellEnv(logService: ILogService, token: Cancellatio
 		child.stderr.on('data', b => stderr.push(b));
 
 		child.on('close', (code, signal) => {
+			cancellation.dispose();
 			const raw = Buffer.concat(buffers).toString('utf8');
 			logService.trace('getUnixShellEnvironment#raw', raw);
 

@@ -132,6 +132,8 @@ interface WatchEvent {
 	deleted?: Set<string>;
 }
 
+export const copilotChatExtensionId = 'github.copilot-chat';
+
 export default class TypeScriptServiceClient extends Disposable implements ITypeScriptServiceClient {
 
 	private readonly _onReady?: { promise: Promise<void>; resolve: () => void; reject: () => void };
@@ -495,7 +497,6 @@ export default class TypeScriptServiceClient extends Disposable implements IType
 			onFatalError: (command, err) => this.fatalError(command, err),
 		});
 		this.serverState = new ServerState.Running(handle, apiVersion, undefined, true);
-		this.lastStart = Date.now();
 		this.idleTracker.start();
 
 		/* __GDPR__FRAGMENT__

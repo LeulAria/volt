@@ -6,6 +6,7 @@
 import assert from 'assert';
 import type { BrowserWindow, WebContents, WebFrameMain } from 'electron';
 import sinon from 'sinon';
+import { Event } from '../../../../base/common/event.js';
 import { Disposable } from '../../../../base/common/lifecycle.js';
 import { isMacintosh } from '../../../../base/common/platform.js';
 import { upcastPartial } from '../../../../base/test/common/mock.js';
@@ -38,6 +39,9 @@ suite('WebviewMainService', () => {
 			new WebviewEgressRegistry(),
 			upcastPartial<IInstantiationService>({ createInstance: sinon.stub().returns(Disposable.None) }),
 			upcastPartial<IWindowsMainService>({
+				getWindows: () => [],
+				onDidOpenWindow: Event.None,
+				onDidDestroyWindow: Event.None,
 				getWindowById: () => window ? upcastPartial<ICodeWindow>({ win: window }) : undefined,
 			}),
 			logService,

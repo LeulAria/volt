@@ -15,6 +15,52 @@
 	background-color: var(--vscode-sideBar-background) !important;
 }
 
+/* VS Code's modern UI only (`.modern-ui`, which Volt keeps off): the picker opens and closes with motion. */
+.modern-ui.monaco-enable-motion .quick-input-widget:not(.quick-input-widget-overlay) {
+	animation: quick-input-widget-open 250ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	transform-origin: top center;
+	will-change: transform, opacity;
+}
+
+.modern-ui.monaco-enable-motion .quick-input-widget.quick-input-widget-closing:not(.quick-input-widget-overlay) {
+	animation: quick-input-widget-close 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	pointer-events: none;
+}
+
+@keyframes quick-input-widget-open {
+	0% {
+		opacity: 0;
+		transform: scale(0.97);
+	}
+
+	100% {
+		opacity: 1;
+		transform: scale(1);
+	}
+}
+
+@keyframes quick-input-widget-close {
+	0% {
+		opacity: 1;
+		transform: scale(1);
+	}
+
+	100% {
+		opacity: 0;
+		transform: scale(0.99);
+	}
+}
+
+/*
+ * Once the entrance animation has ended (or is ended early because an item hover is shown), the
+ * widget must not establish a containing block, so that fixed-position item hovers rendered inside
+ * it are neither clipped nor sized by it. The final frame of the animation is identical.
+ */
+.modern-ui.monaco-enable-motion .quick-input-widget.quick-input-widget-motion-settled:not(.quick-input-widget-overlay):not(.quick-input-widget-closing) {
+	animation: none;
+	will-change: auto;
+}
+
 /*
  * Glass rim without `backdrop-filter` (it breaks the see-through window): a 1px see-through rim,
  * a top highlight, and the usual drop shadow. !important beats the inline widget border and shadow.

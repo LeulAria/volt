@@ -5,7 +5,8 @@
 
 import * as path from 'path';
 import { commands, env, Event, EventEmitter, FileDecoration, FileDecorationProvider, l10n, MarkdownString, ThemeIcon, TreeDataProvider, TreeItem, TreeItemCollapsibleState, Uri, window, workspace } from 'vscode';
-import { Branch, Change, GitErrorCodes, Ref, RefType, Remote } from './api/git';
+import type { Branch, Change, Ref, Remote } from './api/git';
+import { GitErrorCodes, RefType } from './api/git.constants';
 import { Commit, GitError, Stash } from './git';
 import { Model } from './model';
 import { OperationKind } from './operation';

@@ -513,7 +513,7 @@ suite('QuickInput', () => { // https://github.com/microsoft/vscode/issues/147543
 			headerHeight: header.getBoundingClientRect().height,
 			dividers: fixture.querySelectorAll('.quick-input-list-separator-empty').length,
 			active: picker.activeItems.map(item => item.label),
-		}, { inline: 'Inline section', headerHeight: 30, dividers: 0, active: ['Second item'] });
+		}, { inline: 'Inline section', headerHeight: 31, dividers: 0, active: ['Second item'] });
 	});
 
 	test('previous section targets visible matches instead of hidden first children', async () => {
@@ -900,7 +900,8 @@ suite('QuickInput', () => { // https://github.com/microsoft/vscode/issues/147543
 			},
 		}, {
 			openState: {
-				alignmentDelta: { left: 0, top: 0, width: 0, height: 0 },
+				// Volt's search icon stands before the input: 34px, and 12px stay free after it
+				alignmentDelta: { left: 34, top: 0, width: -46, height: 0 },
 				animationName: 'none',
 				overlay: true,
 			},
@@ -944,7 +945,7 @@ suite('QuickInput', () => { // https://github.com/microsoft/vscode/issues/147543
 			mainWindow.cancelAnimationFrame(frame);
 		}
 
-		assert.deepStrictEqual({ initialWidth, resizedWidth: input.getBoundingClientRect().width }, { initialWidth: 300, resizedWidth: 200 });
+		assert.deepStrictEqual({ initialWidth, resizedWidth: input.getBoundingClientRect().width }, { initialWidth: 254, resizedWidth: 154 }); // 34px for Volt's search icon, 12px free after the input
 		quickpick.hide();
 	});
 
@@ -1485,7 +1486,8 @@ suite('QuickInput item hover layout', () => {
 			shown: true,
 			besideRow: Math.abs(hoverRect.left - (rowRect.right + 3)) <= 1,
 			// The pointer element anchors a 6px caret drawn by its `:after`, centred 3px below its top
-			pointerOnRow: Math.abs((pointerRect.top + 3) - (rowRect.top + rowRect.height / 2)) <= 1,
+			// (Volt's hover is one row high, so the picker's edge can hold it 2px above the row's centre)
+			pointerOnRow: Math.abs((pointerRect.top + 3) - (rowRect.top + rowRect.height / 2)) <= 2,
 			visible: !!hit && hover.contains(hit),
 			notCollapsed: hover.scrollWidth <= hover.clientWidth + 1,
 		};

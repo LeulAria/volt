@@ -11,7 +11,7 @@
 // still run on the app's Electron as Node, so their native modules match the build.
 //
 // Usage: node build/volt/bun/buildAgentServer.mjs [--out <folder with volt-agent-server-main.js>] [--outfile <executable>] [--bun <bun>] [--target <bun-target>]
-// Release builds run it from buildVoltHelpersTask (gulpfile.vscode.js) when VOLT_BUN_AGENT_SERVER=1.
+// Release builds run it from buildVoltHelpersTask (gulpfile.vscode.ts) when VOLT_BUN_AGENT_SERVER=1.
 // Needs Bun 1.5+ (`--aot`). The output folder's node_modules must be reachable the way the app
 // resolves them (the checkout's, or the packaged app's).
 

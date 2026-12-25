@@ -4,13 +4,19 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { memoize } from '../../../../base/common/decorators.js';
-import { Disposable } from '../../../../base/common/lifecycle.js';
+import { Disposable, toDisposable } from '../../../../base/common/lifecycle.js';
 import { isMacintosh } from '../../../../base/common/platform.js';
 import { StringBuilder } from '../../../common/core/stringBuilder.js';
 import { ColorId, FontStyle, TokenMetadata } from '../../../common/encodedTokenAttributes.js';
 import type { DecorationStyleCache } from '../css/decorationStyleCache.js';
 import { ensureNonNullable } from '../gpuUtils.js';
 import { type IBoundingBox, type IGlyphRasterizer, type IRasterizedGlyph } from './raster.js';
+
+/**
+ * Horizontal positions within a pixel a glyph is rasterized at: as many as Skia uses for the DOM's text,
+ * so a glyph lands where the DOM would draw it.
+ */
+export const SUB_PIXEL_POSITIONS = 4;
 
 let nextId = 0;
 
@@ -22,10 +28,12 @@ export class GlyphRasterizer extends Disposable implements IGlyphRasterizer {
 		return `${this.fontFamily}_${this.fontSize}px`;
 	}
 
-	private _canvas: OffscreenCanvas;
-	private _ctx: OffscreenCanvasRenderingContext2D;
+	private _canvas!: OffscreenCanvas | HTMLCanvasElement;
+	private _ctx!: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
+	/** The canvas was made before its target was on the page, where there is no style to inherit. */
+	private _needsStyle = false;
 
-	private readonly _textMetrics: TextMetrics;
+	private _textMetrics!: TextMetrics;
 
 	private _workGlyph: IRasterizedGlyph = {
 		source: null!,
@@ -52,18 +60,40 @@ export class GlyphRasterizer extends Disposable implements IGlyphRasterizer {
 		readonly fontFamily: string,
 		readonly devicePixelRatio: number,
 		private readonly _decorationStyleCache: DecorationStyleCache,
+		/**
+		 * The canvas the text will show on. A canvas draws text with the font smoothing its element
+		 * inherits, so glyphs rasterized in a child of this one have the weight of the DOM's text
+		 * (`workbench.fontAliasing`); without it they are bolder on macOS.
+		 */
+		private readonly _target?: HTMLCanvasElement,
 	) {
 		super();
+		this._createCanvas();
+		this._register(toDisposable(() => (this._canvas as Partial<HTMLCanvasElement>).remove?.()));
+	}
 
-		const devicePixelFontSize = Math.ceil(this.fontSize * devicePixelRatio);
-		this._canvas = new OffscreenCanvas(devicePixelFontSize * 3, devicePixelFontSize * 3);
-		this._ctx = ensureNonNullable(this._canvas.getContext('2d', {
+	private _createCanvas(): void {
+		const devicePixelFontSize = Math.ceil(this.fontSize * this.devicePixelRatio);
+		if (this._target) {
+			const canvas = document.createElement('canvas');
+			canvas.width = canvas.height = devicePixelFontSize * 3;
+			(this._canvas as HTMLCanvasElement | undefined)?.remove();
+			this._target.appendChild(canvas);
+			this._canvas = canvas;
+			this._needsStyle = !canvas.isConnected;
+			// Resolves the canvas's style, which its context reads the smoothing from
+			void getComputedStyle(canvas).fontFamily;
+		} else {
+			this._canvas = new OffscreenCanvas(devicePixelFontSize * 3, devicePixelFontSize * 3);
+		}
+		const contextOptions: CanvasRenderingContext2DSettings = {
 			willReadFrequently: true,
 			alpha: this._antiAliasing === 'greyscale',
-		}));
+		};
+		this._ctx = ensureNonNullable(this._canvas.getContext('2d', contextOptions) as CanvasRenderingContext2D | null);
 		this._ctx.textBaseline = 'top';
 		this._ctx.fillStyle = '#FFFFFF';
-		this._ctx.font = `${devicePixelFontSize}px ${this.fontFamily}`;
+		this._ctx.font = `${this.fontSize * this.devicePixelRatio}px ${this.fontFamily}`;
 		this._textMetrics = this._ctx.measureText('A');
 	}
 
@@ -104,6 +134,9 @@ export class GlyphRasterizer extends Disposable implements IGlyphRasterizer {
 		decorationStyleSetId: number,
 		colorMap: string[],
 	): Readonly<IRasterizedGlyph> {
+		if (this._needsStyle && this._target?.isConnected) {
+			this._createCanvas();
+		}
 		const devicePixelFontSize = Math.ceil(this.fontSize * this.devicePixelRatio);
 		const canvasDim = devicePixelFontSize * 3;
 		if (this._canvas.width !== canvasDim) {
@@ -115,7 +148,7 @@ export class GlyphRasterizer extends Disposable implements IGlyphRasterizer {
 
 		// The sub-pixel x offset is the fractional part of the x pixel coordinate of the cell, this
 		// is used to improve the spacing between rendered characters.
-		const subPixelXOffset = (tokenMetadata & 0b1111) / 10;
+		const subPixelXOffset = (tokenMetadata & 0b1111) / SUB_PIXEL_POSITIONS;
 
 		const bgId = TokenMetadata.getBackground(tokenMetadata);
 		const bg = colorMap[bgId] ?? colorMap[ColorId.DefaultBackground];
@@ -142,7 +175,7 @@ export class GlyphRasterizer extends Disposable implements IGlyphRasterizer {
 		} else if (fontStyle & FontStyle.Bold) {
 			fontSb.appendString('bold ');
 		}
-		fontSb.appendString(`${devicePixelFontSize}px ${this.fontFamily}`);
+		fontSb.appendString(`${this.fontSize * this.devicePixelRatio}px ${this.fontFamily}`);
 		this._ctx.font = fontSb.build();
 
 		// TODO: Support FontStyle.Underline text decorations, these need to be drawn manually to

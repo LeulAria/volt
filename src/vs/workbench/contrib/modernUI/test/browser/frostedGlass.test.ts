@@ -14,6 +14,9 @@ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/tes
 import { defaultMenuStyles } from '../../../../../platform/theme/browser/defaultStyles.js';
 import { append, createFrostedGlassOverlays, readColor, supportsGlass } from './frostedGlassTestUtils.js';
 
+/** Volt's toasts have a glass of their own (notificationsToasts.css), whichever way the setting is. */
+const voltToastFilter = 'blur(20px) saturate(1.4)';
+
 suite('Frosted glass styles', () => {
 	const store = ensureNoDisposablesAreLeakedInTestSuite();
 
@@ -429,9 +432,10 @@ suite('Frosted glass styles', () => {
 				sharesBorderBox: Math.abs(paintWidth - bounds.width) < 0.01 && Math.abs(paintHeight - bounds.height) < 0.01,
 			};
 		};
-		const radii = ['8px', '8px', '5px', '8px', '8px', '8px', '4px', '4px'];
+		// Volt's notifications are rounded by 5px, and its notification center has no border
+		const radii = ['8px', '8px', '5px', '8px', '8px', '8px', '5px', '5px'];
 		// The comment card's material paints its frame, so the blur never samples the host border.
-		const expected = (bordered: boolean) => overlays.geometrySurfaces.map(({ name }, index) => ({
+		const expected = (borderedHosts: boolean) => overlays.geometrySurfaces.map(({ name }, index) => ({ name, index, bordered: borderedHosts && name !== 'notification center' })).map(({ name, index, bordered }) => ({
 			name,
 			hostRadius: radii[index],
 			hostBorder: bordered || name === 'spotlight callout' ? 'solid 1px' : 'none 0px',
@@ -579,8 +583,8 @@ suite('Frosted glass styles', () => {
 					pointerEvents: paint.pointerEvents,
 					tintIsReadable: !supported || color.rgba.a >= 0.9 && Color.fromHex(foreground).getContrastRatio(color.makeOpaque(backdrop)) >= 4.5,
 				};
-			}), overlays.surfaces.map(() => ({
-				filter: 'none',
+			}), overlays.surfaces.map(surface => ({
+				filter: surface === overlays.toast ? voltToastFilter : 'none',
 				paintFilter: supported ? 'blur(12px)' : 'none',
 				pointerEvents: supported ? 'none' : 'auto',
 				tintIsReadable: true,
@@ -710,6 +714,8 @@ suite('Frosted glass styles', () => {
 	test('keeps rich quick widgets and animating toasts on their original backgrounds', () => {
 		const overlays = createOverlays();
 		overlays.quickInput.classList.add('quick-input-widget-overlay');
+		// Volt's picker has the sidebar's background
+		overlays.root.style.setProperty('--vscode-sideBar-background', 'var(--vscode-quickInput-background)');
 		overlays.toast.classList.replace('notification-fade-in-done', 'notification-fade-in');
 		overlays.root.classList.add('modern-ui-frosted-glass');
 		assert.deepStrictEqual([overlays.quickInput, overlays.toast].map(surface => ({
@@ -731,7 +737,7 @@ suite('Frosted glass styles', () => {
 			paintFilter: getWindow(overlays.toast).getComputedStyle(overlays.toast, '::before').backdropFilter,
 			backgroundAlpha: readColor(overlays.toast).rgba.a,
 		}, {
-			filter: 'none',
+			filter: voltToastFilter,
 			paintFilter: supported ? 'blur(12px)' : 'none',
 			backgroundAlpha: supported ? 0 : 1,
 		});

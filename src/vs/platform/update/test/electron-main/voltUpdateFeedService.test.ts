@@ -26,7 +26,7 @@ import { AbstractUpdateService } from '../../electron-main/abstractUpdateService
 /** The update service's feed check end to end: product.json pins turn verification on (INV-28, SUP-1/2). */
 suite('Volt update service feed verification', () => {
 
-	ensureNoDisposablesAreLeakedInTestSuite();
+	const store = ensureNoDisposablesAreLeakedInTestSuite();
 
 	class TestUpdateService extends AbstractUpdateService {
 		constructor(product: Partial<IProductConfiguration>, channel: VoltReleaseChannel) {
@@ -75,18 +75,18 @@ suite('Volt update service feed verification', () => {
 	}
 
 	test('SUP-1: with pinned keys an unsigned feed is refused and a signed one is offered', async () => {
-		const service = new TestUpdateService(pinned, 'stable');
+		const service = store.add(new TestUpdateService(pinned, 'stable'));
 		await assert.rejects(service.parse(entry), /not signed/);
 		assert.strictEqual((await service.parse(sign(entry, 'stable', stableKey.privateKey)))?.version, 'ccccccc');
 	});
 
 	test('SUP-2: with pinned keys the nightly key\'s signature is refused on stable', async () => {
-		const service = new TestUpdateService(pinned, 'stable');
+		const service = store.add(new TestUpdateService(pinned, 'stable'));
 		await assert.rejects(service.parse(sign(entry, 'nightly', nightlyKey.privateKey)), /nightly channel's key/);
 	});
 
 	test('SUP-3: a feed older than one already accepted is refused', async () => {
-		const service = new TestUpdateService(pinned, 'stable');
+		const service = store.add(new TestUpdateService(pinned, 'stable'));
 		const older = sign(entry, 'stable', stableKey.privateKey);
 		await new Promise(resolve => setTimeout(resolve, 5));
 		assert.ok(await service.parse(sign(entry, 'stable', stableKey.privateKey)));
@@ -94,7 +94,7 @@ suite('Volt update service feed verification', () => {
 	});
 
 	test('without pinned keys an unsigned feed is offered as before', async () => {
-		const service = new TestUpdateService({ ...product, voltRelease }, 'stable');
+		const service = store.add(new TestUpdateService({ ...product, voltRelease }, 'stable'));
 		assert.strictEqual((await service.parse(entry))?.version, 'ccccccc');
 		assert.strictEqual(await service.parse({ ...entry, commit: 'aaaaaaa' }), null);
 	});

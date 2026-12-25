@@ -37,6 +37,8 @@ export class TextureAtlasPage extends Disposable implements IReadableTextureAtla
 		return this._glyphInOrderSet.values();
 	}
 
+	get glyphCount(): number { return this._glyphInOrderSet.size; }
+
 	private readonly _allocator: ITextureAtlasAllocator;
 	private _colorMap!: string[];
 

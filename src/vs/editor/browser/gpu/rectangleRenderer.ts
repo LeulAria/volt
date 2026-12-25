@@ -6,7 +6,7 @@
 import { getActiveWindow } from '../../../base/browser/dom.js';
 import { Event } from '../../../base/common/event.js';
 import { IReference, MutableDisposable } from '../../../base/common/lifecycle.js';
-import type { IObservable } from '../../../base/common/observable.js';
+import { runOnChange, type IObservable } from '../../../base/common/observable.js';
 import { EditorOption } from '../../common/config/editorOptions.js';
 import { ViewEventHandler } from '../../common/viewEventHandler.js';
 import type { ViewScrollChangedEvent } from '../../common/viewEvents.js';
@@ -89,7 +89,10 @@ export class RectangleRenderer extends ViewEventHandler {
 
 		this._renderPassColorAttachment = {
 			view: null!, // Will be filled at render time
-			loadOp: 'load',
+			// The first pass of a frame. The canvas keeps its texture until the frame is presented, so a
+			// second render in the same frame would otherwise blend its text over the first one's (bolder).
+			clearValue: { r: 0, g: 0, b: 0, a: 0 },
+			loadOp: 'clear',
 			storeOp: 'store',
 		};
 		this._renderPassDescriptor = {
@@ -131,6 +134,7 @@ export class RectangleRenderer extends ViewEventHandler {
 			this._register(observeDevicePixelDimensions(this._canvas, getActiveWindow(), (w, h) => {
 				this._device.queue.writeBuffer(layoutInfoUniformBuffer, 0, updateBufferValues(w, h));
 			}));
+			this._register(runOnChange(this._contentLeft, () => this._device.queue.writeBuffer(layoutInfoUniformBuffer, 0, updateBufferValues())));
 		}
 
 		const scrollOffsetBufferSize = 2;
@@ -269,9 +273,10 @@ export class RectangleRenderer extends ViewEventHandler {
 		}
 	}
 
-	draw(viewportData: ViewportData) {
+	/** Clears the canvas and draws the rectangles. `false`: not initialized yet, nothing was done. */
+	draw(viewportData: ViewportData): boolean {
 		if (!this._initialized) {
-			return;
+			return false;
 		}
 
 		this._update();
@@ -293,5 +298,6 @@ export class RectangleRenderer extends ViewEventHandler {
 
 		const commandBuffer = encoder.finish();
 		this._device.queue.submit([commandBuffer]);
+		return true;
 	}
 }

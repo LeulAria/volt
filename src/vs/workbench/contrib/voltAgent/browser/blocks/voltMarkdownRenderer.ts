@@ -3,8 +3,8 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { ttpTokenizer } from '../../../../../editor/browser/widget/markdownRenderer/browser/editorMarkdownCodeBlockRenderer.js';
 import { MarkdownRenderOptions, renderMarkdown } from '../../../../../base/browser/markdownRenderer.js';
-import { createTrustedTypesPolicy } from '../../../../../base/browser/trustedTypes.js';
 import { IMarkdownString } from '../../../../../base/common/htmlContent.js';
 import { IDisposable } from '../../../../../base/common/lifecycle.js';
 import { openLinkFromMarkdown } from '../../../../../platform/markdown/browser/markdownRenderer.js';
@@ -34,12 +34,6 @@ export interface IMarkdownRendererOptions {
  * code block markup and fonts stay as they are when upstream changes that service.
  */
 export class MarkdownRenderer {
-
-	private static _ttpTokenizer = createTrustedTypesPolicy('tokenizeToString', {
-		createHTML(html: string) {
-			return html;
-		}
-	});
 
 	constructor(
 		private readonly _options: IMarkdownRendererOptions,
@@ -74,7 +68,7 @@ export class MarkdownRenderer {
 
 		const element = document.createElement('span');
 
-		element.innerHTML = (MarkdownRenderer._ttpTokenizer?.createHTML(html) ?? html) as string;
+		element.innerHTML = (ttpTokenizer?.createHTML(html) ?? html) as string;
 
 		// use "good" font
 		if (this._options.editor) {

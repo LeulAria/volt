@@ -64,7 +64,7 @@ suite('Volt extension API: CI checks', () => {
 		const manifest = JSON.parse(readFileSync(join(example, 'package.json'), 'utf8'));
 		assert.deepStrictEqual(manifest.enabledApiProposals, ['volt']);
 		assert.deepStrictEqual(validateVoltContributes(manifest.contributes), []);
-		const tsc = join(root, 'node_modules', 'typescript', 'bin', 'tsc');
+		const tsc = join(root, 'node_modules', 'typescript', 'bin', 'tsc6');
 		assert.ok(existsSync(tsc), 'typescript is installed');
 		// Throws with tsc's diagnostics when the example doesn't type-check.
 		execFileSync(process.execPath, [tsc, '-p', example, '--noEmit'], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8' });

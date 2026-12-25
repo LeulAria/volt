@@ -38,11 +38,20 @@ suite('Common Editor Config', () => {
 			values: option.schema?.enum,
 			changes
 		}, {
-			before: ['off', 'editorView', 'editorView', 'off'],
-			after: ['off', 'off', 'off', 'off'],
+			before: ['off', 'on', 'editorView', 'off'],
+			after: ['off', 'on', 'off', 'off'],
 			values: ['off', 'on', 'editorView'],
 			changes: 1
 		});
+	});
+
+	test('losing the GPU device makes `on` validate to off and leaves the other values', () => {
+		const option = disposables.add(new EditorExperimentalGpuAcceleration());
+		let changes = 0;
+		disposables.add(option.onDidChangeAvailability(() => changes++));
+		option.disableGpu();
+		option.disableGpu();
+		assert.deepStrictEqual({ values: ['off', 'on', 'editorView'].map(value => option.validate(value)), changes }, { values: ['off', 'off', 'editorView'], changes: 1 });
 	});
 
 	test('Zoom Level', () => {
@@ -261,7 +270,7 @@ suite('Common Editor Config', () => {
 		const config = new TestConfiguration({ quickSuggestions: null! });
 		const actual = <Readonly<Required<IQuickSuggestionsOptions>>>config.options.get(EditorOption.quickSuggestions);
 		assert.deepStrictEqual(actual, {
-			other: 'offWhenInlineCompletions',
+			other: 'on',
 			comments: 'off',
 			strings: 'off'
 		});
@@ -273,7 +282,7 @@ suite('Common Editor Config', () => {
 		config.updateOptions({ quickSuggestions: { strings: true } });
 		const actual = <Readonly<Required<IQuickSuggestionsOptions>>>config.options.get(EditorOption.quickSuggestions);
 		assert.deepStrictEqual(actual, {
-			other: 'offWhenInlineCompletions',
+			other: 'on',
 			comments: 'off',
 			strings: 'on'
 		});

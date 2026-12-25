@@ -28,7 +28,7 @@ import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const { voltElectronFuses, checkVoltFuses } = require('../../lib/fuses.js');
+const { voltElectronFuses, checkVoltFuses } = await import('../../lib/fuses.ts');
 
 /**
  * Where a packaged build keeps its executable, resources and app.

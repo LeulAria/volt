@@ -4,18 +4,15 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { getActiveWindow } from '../../../../base/browser/dom.js';
-import { CharCode } from '../../../../base/common/charCode.js';
-import { BugIndicatingError } from '../../../../base/common/errors.js';
 import { Emitter, Event } from '../../../../base/common/event.js';
-import { Disposable, dispose, MutableDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
+import { Disposable, dispose, toDisposable } from '../../../../base/common/lifecycle.js';
 import { NKeyMap } from '../../../../base/common/map.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
 import { IThemeService } from '../../../../platform/theme/common/themeService.js';
 import { MetadataConsts } from '../../../common/encodedTokenAttributes.js';
 import type { DecorationStyleCache } from '../css/decorationStyleCache.js';
-import { GlyphRasterizer } from '../raster/glyphRasterizer.js';
+import { GlyphRasterizer, SUB_PIXEL_POSITIONS } from '../raster/glyphRasterizer.js';
 import type { IGlyphRasterizer } from '../raster/raster.js';
-import { IdleTaskQueue, type ITaskQueue } from '../taskQueue.js';
 import type { IReadableTextureAtlasPage, ITextureAtlasPageGlyph, GlyphMap } from './atlas.js';
 import { AllocatorType, TextureAtlasPage } from './textureAtlasPage.js';
 
@@ -25,8 +22,6 @@ export interface ITextureAtlasOptions {
 
 export class TextureAtlas extends Disposable {
 	private _colorMap?: string[];
-	private readonly _warmUpTask: MutableDisposable<ITaskQueue> = this._register(new MutableDisposable());
-	private readonly _warmedUpRasterizers = new Set<number>();
 	private readonly _allocatorType: AllocatorType;
 
 	/**
@@ -53,6 +48,9 @@ export class TextureAtlas extends Disposable {
 	 */
 	private readonly _glyphPageIndex: GlyphMap<number> = new NKeyMap();
 
+	private readonly _asciiGlyphs = new Map<number, (Readonly<ITextureAtlasPageGlyph> | undefined)[]>();
+	private _asciiGlyphsFor: string | undefined;
+
 	private readonly _onDidDeleteGlyphs = this._register(new Emitter<void>());
 	readonly onDidDeleteGlyphs = this._onDidDeleteGlyphs.event;
 
@@ -75,7 +73,8 @@ export class TextureAtlas extends Disposable {
 			this._colorMap = this._themeService.getColorTheme().tokenColorMap;
 		}));
 
-		const dprFactor = Math.max(1, Math.floor(getActiveWindow().devicePixelRatio));
+		// Volt: pages are added as glyphs need them, so each can be small (4 MB up to a scale of 200%).
+		const dprFactor = Math.max(1, Math.ceil(getActiveWindow().devicePixelRatio / 2));
 
 		this.pageSize = Math.min(1024 * dprFactor, this._maxTextureSize);
 		this._initFirstPage();
@@ -102,8 +101,10 @@ export class TextureAtlas extends Disposable {
 		}
 		this._pages.length = 0;
 		this._glyphPageIndex.clear();
-		this._warmedUpRasterizers.clear();
-		this._warmUpTask.clear();
+		for (const table of this._asciiGlyphs.values()) {
+			table.length = 0;
+		}
+		this._asciiGlyphs.clear();
 
 		// Recreate first
 		this._initFirstPage();
@@ -112,21 +113,34 @@ export class TextureAtlas extends Disposable {
 		this._onDidDeleteGlyphs.fire();
 	}
 
+	/**
+	 * The glyphs of the basic ASCII characters for one font, style and decoration, as they are drawn:
+	 * index with `charCode * SUB_PIXEL_POSITIONS + position`. Text is a few such tables, and reading one
+	 * is far cheaper than looking up a glyph by its four keys. A table is emptied with the atlas.
+	 */
+	getAsciiGlyphs(rasterizer: IGlyphRasterizer, tokenMetadata: number, decorationStyleSetId: number): (Readonly<ITextureAtlasPageGlyph> | undefined)[] {
+		tokenMetadata &= ~(MetadataConsts.LANGUAGEID_MASK | MetadataConsts.TOKEN_TYPE_MASK | MetadataConsts.BALANCED_BRACKETS_MASK);
+		if (this._asciiGlyphsFor !== rasterizer.cacheKey) {
+			this._asciiGlyphsFor = rasterizer.cacheKey;
+			this._asciiGlyphs.clear();
+		}
+		const key = tokenMetadata + decorationStyleSetId * 0x100000000;
+		let table = this._asciiGlyphs.get(key);
+		if (!table) {
+			table = [];
+			this._asciiGlyphs.set(key, table);
+		}
+		return table;
+	}
+
 	getGlyph(rasterizer: IGlyphRasterizer, chars: string, tokenMetadata: number, decorationStyleSetId: number, x: number): Readonly<ITextureAtlasPageGlyph> {
 		// TODO: Encode font size and family into key
 		// Ignore metadata that doesn't affect the glyph
 		tokenMetadata &= ~(MetadataConsts.LANGUAGEID_MASK | MetadataConsts.TOKEN_TYPE_MASK | MetadataConsts.BALANCED_BRACKETS_MASK);
 
-		// Add x offset for sub-pixel rendering to the unused portion or tokenMetadata. This
-		// converts the decimal part of the x to a range from 0 to 9, where 0 = 0.0px x offset,
-		// 9 = 0.9px x offset
-		tokenMetadata |= Math.floor((x % 1) * 10);
-
-		// Warm up common glyphs
-		if (!this._warmedUpRasterizers.has(rasterizer.id)) {
-			this._warmUpAtlas(rasterizer);
-			this._warmedUpRasterizers.add(rasterizer.id);
-		}
+		// Add x offset for sub-pixel rendering to the unused portion or tokenMetadata: the decimal part
+		// of the x in quarters of a pixel.
+		tokenMetadata |= Math.floor((x % 1) * SUB_PIXEL_POSITIONS);
 
 		// Try get the glyph, overflowing to a new page if necessary
 		return this._tryGetGlyph(this._glyphPageIndex.get(chars, tokenMetadata, decorationStyleSetId, rasterizer.cacheKey) ?? 0, rasterizer, chars, tokenMetadata, decorationStyleSetId);
@@ -145,7 +159,9 @@ export class TextureAtlas extends Disposable {
 
 	private _getGlyphFromNewPage(rasterizer: IGlyphRasterizer, chars: string, tokenMetadata: number, decorationStyleSetId: number): Readonly<ITextureAtlasPageGlyph> {
 		if (this._pages.length >= TextureAtlas.maximumPageCount) {
-			throw new Error(`Attempt to create a texture atlas page past the limit ${TextureAtlas.maximumPageCount}`);
+			// Every page is full (many themes, fonts or zoom levels later): start over with what is on screen.
+			this.clear();
+			return this._tryGetGlyph(0, rasterizer, chars, tokenMetadata, decorationStyleSetId);
 		}
 		this._pages.push(this._instantiationService.createInstance(TextureAtlasPage, this._pages.length, this.pageSize, this._allocatorType));
 		this._glyphPageIndex.set(this._pages.length - 1, chars, tokenMetadata, decorationStyleSetId, rasterizer.cacheKey);
@@ -159,49 +175,4 @@ export class TextureAtlas extends Disposable {
 	public getStats(): string[] {
 		return this._pages.map(e => e.getStats());
 	}
-
-	/**
-	 * Warms up the atlas by rasterizing all printable ASCII characters for each token color. This
-	 * is distrubuted over multiple idle callbacks to avoid blocking the main thread.
-	 */
-	private _warmUpAtlas(rasterizer: IGlyphRasterizer): void {
-		const colorMap = this._colorMap;
-		if (!colorMap) {
-			throw new BugIndicatingError('Cannot warm atlas without color map');
-		}
-		this._warmUpTask.value?.clear();
-		const taskQueue = this._warmUpTask.value = this._instantiationService.createInstance(IdleTaskQueue);
-		// Warm up using roughly the larger glyphs first to help optimize atlas allocation
-		// A-Z
-		for (let code = CharCode.A; code <= CharCode.Z; code++) {
-			for (const fgColor of colorMap.keys()) {
-				taskQueue.enqueue(() => {
-					for (let x = 0; x < 1; x += 0.1) {
-						this.getGlyph(rasterizer, String.fromCharCode(code), (fgColor << MetadataConsts.FOREGROUND_OFFSET) & MetadataConsts.FOREGROUND_MASK, 0, x);
-					}
-				});
-			}
-		}
-		// a-z
-		for (let code = CharCode.a; code <= CharCode.z; code++) {
-			for (const fgColor of colorMap.keys()) {
-				taskQueue.enqueue(() => {
-					for (let x = 0; x < 1; x += 0.1) {
-						this.getGlyph(rasterizer, String.fromCharCode(code), (fgColor << MetadataConsts.FOREGROUND_OFFSET) & MetadataConsts.FOREGROUND_MASK, 0, x);
-					}
-				});
-			}
-		}
-		// Remaining ascii
-		for (let code = CharCode.ExclamationMark; code <= CharCode.Tilde; code++) {
-			for (const fgColor of colorMap.keys()) {
-				taskQueue.enqueue(() => {
-					for (let x = 0; x < 1; x += 0.1) {
-						this.getGlyph(rasterizer, String.fromCharCode(code), (fgColor << MetadataConsts.FOREGROUND_OFFSET) & MetadataConsts.FOREGROUND_MASK, 0, x);
-					}
-				});
-			}
-		}
-	}
 }
-

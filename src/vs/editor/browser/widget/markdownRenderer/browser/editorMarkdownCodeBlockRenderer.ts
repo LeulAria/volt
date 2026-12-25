@@ -17,16 +17,17 @@ import { applyFontInfo } from '../../../config/domFontInfo.js';
 import { ICodeEditor, isCodeEditor } from '../../../editorBrowser.js';
 import './renderedMarkdown.css';
 
+/** Shared: a policy's name can be used once per window. */
+export const ttpTokenizer = createTrustedTypesPolicy('tokenizeToString', {
+	createHTML(html: string) {
+		return html;
+	}
+});
+
 /**
  * Renders markdown code blocks using the editor's tokenization and font settings.
  */
 export class EditorMarkdownCodeBlockRenderer implements IMarkdownCodeBlockRenderer {
-
-	private static _ttpTokenizer = createTrustedTypesPolicy('tokenizeToString', {
-		createHTML(html: string) {
-			return html;
-		}
-	});
 
 	constructor(
 		@IConfigurationService private readonly _configurationService: IConfigurationService,
@@ -49,7 +50,7 @@ export class EditorMarkdownCodeBlockRenderer implements IMarkdownCodeBlockRender
 		}
 		const html = await tokenizeToString(this._languageService, value, languageId);
 
-		const content = EditorMarkdownCodeBlockRenderer._ttpTokenizer ? EditorMarkdownCodeBlockRenderer._ttpTokenizer.createHTML(html) ?? html : html;
+		const content = ttpTokenizer ? ttpTokenizer.createHTML(html) ?? html : html;
 
 		const root = document.createElement('span');
 		root.innerHTML = content as string;

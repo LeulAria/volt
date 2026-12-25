@@ -1449,6 +1449,7 @@ export class EditorExperimentalGpuAcceleration extends EditorStringEnumOption<Ed
 	private readonly _onDidChangeAvailability = new Emitter<void>();
 	public readonly onDidChangeAvailability = this._onDidChangeAvailability.event;
 	private _editorViewDisabled = false;
+	private _gpuDisabled = false;
 
 	constructor() {
 		super(EditorOption.experimentalGpuAcceleration, 'experimentalGpuAcceleration', 'off', ['off', 'on', 'editorView'], {
@@ -1464,9 +1465,9 @@ export class EditorExperimentalGpuAcceleration extends EditorStringEnumOption<Ed
 
 	public override validate(input: unknown): 'off' | 'on' | 'editorView' {
 		const value = super.validate(input);
-		// `on` renders with `editorView` too.
-		const renderer = value === 'on' ? 'editorView' : value;
-		return renderer === 'editorView' && this._editorViewDisabled ? 'off' : renderer;
+		// Volt: `on` draws with VS Code's open source WebGPU renderer. `editorView` needs @vscode/editor-view,
+		// whose license allows it in Microsoft's products only; without the package it is `off`.
+		return value === 'editorView' && this._editorViewDisabled || value === 'on' && this._gpuDisabled ? 'off' : value;
 	}
 
 	/**
@@ -1477,6 +1478,14 @@ export class EditorExperimentalGpuAcceleration extends EditorStringEnumOption<Ed
 	public disableEditorView(): void {
 		if (!this._editorViewDisabled) {
 			this._editorViewDisabled = true;
+			this._onDidChangeAvailability.fire();
+		}
+	}
+
+	/** Draw with the DOM from now on in this window: there is no GPU device, or it was lost. The setting keeps its value. */
+	public disableGpu(): void {
+		if (!this._gpuDisabled) {
+			this._gpuDisabled = true;
 			this._onDidChangeAvailability.fire();
 		}
 	}
