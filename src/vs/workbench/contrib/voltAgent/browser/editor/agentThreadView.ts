@@ -61,7 +61,7 @@ export class AgentThreadView extends Disposable {
 	readonly scroll: DomScrollableElement;
 	/**
 	 * The shown chat's exchanges. Each chat has its own: a chat the pane left stays in the scroller,
-	 * hidden (`.parked`: `content-visibility: hidden`, inert), so showing it again keeps its layout
+	 * hidden (`.parked`: `display: none`, inert), so showing it again keeps its elements
 	 * instead of laying a re-inserted tree out from scratch (measured 3-200x cheaper, see
 	 * docs/reports/2026-12-20-performance). Everything that reads the transcript reads this, never
 	 * {@link inner}, so a parked chat is never seen by another chat's queries.

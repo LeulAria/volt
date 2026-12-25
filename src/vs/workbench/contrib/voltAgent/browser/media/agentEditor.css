@@ -425,8 +425,10 @@
 
 /*
  * One per chat (AgentThreadView.content): the shown chat's exchanges. A chat the pane left stays here,
- * parked: `content-visibility: hidden` keeps its layout while it skips style, layout and paint, and its
- * size containment makes it take no room, so showing it again is a flip, not a re-layout.
+ * parked, without a box: after every layout Chromium 156 walks the whole box tree (drag regions among
+ * others), and with `content-visibility: hidden` that went through every parked transcript, 10 ms for
+ * each measurement anyone makes. Showing it again lays out its visible part only (the exchanges off
+ * screen are `content-visibility: auto`), which costs less than keeping a dozen laid out.
  */
 .volt-agent-thread-chat {
 	display: flex;
@@ -444,7 +446,7 @@
 }
 
 .volt-agent-thread-chat.parked {
-	content-visibility: hidden;
+	display: none;
 }
 
 .volt-agent-thread-chat > .volt-agent-exchange:first-child {
