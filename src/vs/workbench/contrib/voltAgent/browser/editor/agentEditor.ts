@@ -1276,6 +1276,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	private snapshotOverlay: HTMLElement | undefined;
 	/** Redraws each "N Files Changed" card on screen, after the list / tree toggle. */
 	private readonly turnFilesCards = new Set<() => void>();
+	/** The cards' rows, built when a card comes on screen or find-in-chat needs their names. */
+	private readonly turnFilesTrees = new Set<AgentTurnFilesTree>();
 	private readonly turnFileLabels: ResourceLabels;
 	private readonly snapshotStore = this._register(new DisposableStore());
 	private readonly _onDidChangeDock = this._register(new Emitter<void>());
@@ -6452,7 +6454,11 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}
 		// Every card follows the same choice, so a toggle redraws the others too.
 		this.turnFilesCards.add(render);
-		this.threadListeners.add(toDisposable(() => this.turnFilesCards.delete(render)));
+		this.turnFilesTrees.add(rows);
+		this.threadListeners.add(toDisposable(() => {
+			this.turnFilesCards.delete(render);
+			this.turnFilesTrees.delete(rows);
+		}));
 		this.threadListeners.add(addDisposableListener(viewToggle, 'click', e => {
 			e.preventDefault();
 			e.stopPropagation();
@@ -10727,6 +10733,9 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		const regex = this.buildFindRegex(query);
 		if (!regex) {
 			return false;
+		}
+		for (const tree of this.turnFilesTrees) {
+			tree.drawIn(this.threadInner);
 		}
 
 		const textNodes: Text[] = [];

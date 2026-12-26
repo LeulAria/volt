@@ -11,6 +11,7 @@ import { DisposableStore, IDisposable, toDisposable } from '../../../../../base/
 import { URI } from '../../../../../base/common/uri.js';
 import { generateUuid } from '../../../../../base/common/uuid.js';
 import { posix } from '../../../../../base/common/path.js';
+import { splitLines } from '../../../../../base/common/strings.js';
 import { localize } from '../../../../../nls.js';
 import { EditorExtensionsRegistry } from '../../../../../editor/browser/editorExtensions.js';
 import { CodeEditorWidget, ICodeEditorWidgetOptions } from '../../../../../editor/browser/widget/codeEditor/codeEditorWidget.js';
@@ -18,8 +19,7 @@ import { EDITOR_FONT_DEFAULTS } from '../../../../../editor/common/config/editor
 import { MINIMUM_LINE_HEIGHT } from '../../../../../editor/common/config/fontInfo.js';
 import { ILanguageService } from '../../../../../editor/common/languages/language.js';
 import { PLAINTEXT_LANGUAGE_ID } from '../../../../../editor/common/languages/modesRegistry.js';
-import { tokenizeToString } from '../../../../../editor/common/languages/textToHtmlTokenizer.js';
-import { IState, ITokenizationSupport, TokenizationRegistry } from '../../../../../editor/common/languages.js';
+import { ILanguageIdCodec, IState, ITokenizationSupport, TokenizationRegistry } from '../../../../../editor/common/languages.js';
 import { LineTokens } from '../../../../../editor/common/tokens/lineTokens.js';
 import { IModelService } from '../../../../../editor/common/services/model.js';
 import { ContextMenuController } from '../../../../../editor/contrib/contextmenu/browser/contextmenu.js';
@@ -31,7 +31,6 @@ import { IInstantiationService } from '../../../../../platform/instantiation/com
 import { MenuPreventer } from '../../../codeEditor/browser/menuPreventer.js';
 import { SelectionClipboardContributionID } from '../../../codeEditor/browser/selectionClipboard.js';
 import { getSimpleEditorOptions } from '../../../codeEditor/browser/simpleEditorOptions.js';
-import { markupToFragment } from './agentMarkupDom.js';
 import { AGENT_CODE_WRAP_SETTING } from '../../common/agentAppearanceSettings.js';
 
 export interface ICodeCardOptions {
@@ -321,21 +320,9 @@ export class LiveCodeCard implements IDisposable {
 				line.nodes = [];
 				continue;
 			}
-			const result = support.tokenizeEncoded(line.text, true, state);
-			LineTokens.convertToEndOffset(result.tokens, line.text.length);
-			const tokens = new LineTokens(result.tokens, line.text, codec).inflate();
-			const nodes: Node[] = [];
-			let start = 0;
-			for (let token = 0, count = tokens.getCount(); token < count; token++) {
-				const end = tokens.getEndOffset(token);
-				const span = document.createElement('span');
-				span.className = tokens.getClassName(token);
-				span.textContent = line.text.substring(start, end);
-				nodes.push(span);
-				start = end;
-			}
-			this.setLineContent(line, line.text ? compactTokens(nodes) : []);
-			state = result.endState;
+			const result = colourLine(support, codec, line.text, state);
+			this.setLineContent(line, result.nodes);
+			state = result.state;
 			this.states[index] = state;
 		}
 		this.remember();
@@ -901,11 +888,11 @@ export async function highlight(languageService: ILanguageService, alias: string
 		return cached;
 	}
 	const languageId = await languageIdFor(languageService, alias);
-	if (!languageId || !await tokenizerFor(languageService, languageId)) {
+	const support = languageId && await tokenizerFor(languageService, languageId) ? await TokenizationRegistry.getOrCreate(languageId) : undefined;
+	if (!support) {
 		throw new Error(`No tokenizer for ${alias}`);
 	}
-	const html = await tokenizeToString(languageService, text, languageId);
-	const lines = htmlToLines(html);
+	const lines = await colourLines(support, languageService.languageIdCodec, splitLines(text));
 	highlightCache.set(key, lines);
 	lastHighlight.set(alias, { code: text, lines });
 	if (highlightCache.size > HIGHLIGHT_CACHE_MAX) {
@@ -976,19 +963,59 @@ async function waitForTokenizer(languageService: ILanguageService, languageId: s
 	return false;
 }
 
-/** Splits tokenizer output (`<div><span class="mtkN">…</span><br/>…</div>`) into per-line span lists. */
-function htmlToLines(html: string): Node[][] {
-	const fragment = markupToFragment(document, html, false);
-	const root = fragment.firstElementChild ?? fragment;
-	const lines: Node[][] = [[]];
-	for (const child of [...root.childNodes]) {
-		if (child.nodeName === 'BR') {
-			lines.push([]);
-			continue;
-		}
-		lines[lines.length - 1].push(child);
+/** One line's token spans, and the tokenizer's state after it. */
+function colourLine(support: ITokenizationSupport, codec: ILanguageIdCodec, text: string, state: IState): { nodes: Node[]; state: IState } {
+	const result = support.tokenizeEncoded(text, true, state);
+	if (!text) {
+		return { nodes: [], state: result.endState };
 	}
-	return lines.map(compactTokens);
+	LineTokens.convertToEndOffset(result.tokens, text.length);
+	const tokens = new LineTokens(result.tokens, text, codec).inflate();
+	const nodes: Node[] = [];
+	let start = 0;
+	for (let token = 0, count = tokens.getCount(); token < count; token++) {
+		const end = tokens.getEndOffset(token);
+		const span = document.createElement('span');
+		span.className = tokens.getClassName(token);
+		span.textContent = text.substring(start, end);
+		nodes.push(span);
+		start = end;
+	}
+	return { nodes: compactTokens(nodes), state: result.endState };
+}
+
+/** How long colouring runs before typing, scrolling and painting get their turn. */
+const COLOUR_SLICE_MS = 6;
+/**
+ * When the current slice is spent; undefined between tasks. All blocks share it: opening a chat asks
+ * for every block at once, and a slice each would add up to the same long task.
+ */
+let colourSliceEnd: number | undefined;
+
+/** Resolves at once while the slice lasts, else in a later task. */
+async function nextColourSlice(): Promise<void> {
+	while (colourSliceEnd !== undefined && performance.now() >= colourSliceEnd) {
+		await timeout(0);
+	}
+	if (colourSliceEnd === undefined) {
+		colourSliceEnd = performance.now() + COLOUR_SLICE_MS;
+		setTimeout(() => colourSliceEnd = undefined, 0);
+	}
+}
+
+/** The token spans of every line, coloured a slice at a time so a long block never holds up a frame. */
+export async function colourLines(support: ITokenizationSupport, codec: ILanguageIdCodec, texts: readonly string[]): Promise<Node[][]> {
+	const lines: Node[][] = [];
+	let state = support.getInitialState();
+	for (const text of texts) {
+		if (colourSliceEnd === undefined || performance.now() >= colourSliceEnd) {
+			await nextColourSlice();
+		}
+		const line = colourLine(support, codec, text, state);
+		lines.push(line.nodes);
+		state = line.state;
+	}
+	return lines;
 }
 
 /**
