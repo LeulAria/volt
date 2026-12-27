@@ -380,9 +380,9 @@ export class AgentHomeSections extends Disposable {
 	}
 
 	/**
-	 * Usage's menu: General (the whole page), the page's parts (Activity, Breakdown, Insights,
-	 * Accounts), then each provider with usage in the page's range. Picking one shows it in the
-	 * Usage page (voltUsageNav.ts).
+	 * Usage's menu, a tree: General (the whole page) holding the page's parts (Activity, Breakdown,
+	 * Insights, Accounts), then each provider with usage in the page's range. Picking one shows it in
+	 * the Usage page (voltUsageNav.ts). General starts open and stays as the user leaves it.
 	 */
 	private showUsage(): void {
 		const store = this.content.value = new DisposableStore();
@@ -396,46 +396,65 @@ export class AgentHomeSections extends Disposable {
 		const label = (view: UsageNavView) => view.kind === 'provider'
 			? usageNav.providers.find(entry => entry.provider === view.provider)?.label ?? view.provider
 			: parts[view.kind].label;
-		const list = store.add(this.instantiationService.createInstance(WorkbenchList<UsageNavView>, 'VoltAgentHomeUsage', append(this.body, $('.volt-agent-home-section-list')), { getHeight: () => 28, getTemplateId: () => 'usage' }, [{
+		const tree = store.add(this.instantiationService.createInstance(WorkbenchObjectTree<UsageNavView, void>, 'VoltAgentHomeUsage', append(this.body, $('.volt-agent-home-section-list')), { getHeight: () => 28, getTemplateId: () => 'usage' }, [{
 			templateId: 'usage',
 			renderTemplate: (row: HTMLElement): IIconRowTemplate => {
 				row.classList.add('volt-agent-home-section-row');
 				return { icon: append(row, $('span.icon')), name: append(row, $('span.name')), state: append(row, $('span.state')) };
 			},
-			renderElement: (view: UsageNavView, _index: number, template: IIconRowTemplate) => {
+			renderElement: (node: ITreeNode<UsageNavView, void>, _index: number, template: IIconRowTemplate) => {
+				const view = node.element;
 				template.icon.replaceChildren(view.kind === 'provider' ? createBrandIcon(view.provider, 14) : renderIcon(parts[view.kind].icon));
 				template.name.textContent = label(view);
 			},
 			disposeTemplate: () => { },
 		}], {
+			identityProvider: { getId: (view: UsageNavView) => usageNavViewKey(view) },
+			multipleSelectionSupport: false,
+			horizontalScrolling: false,
 			accessibilityProvider: {
 				getAriaLabel: (view: UsageNavView) => label(view),
 				getWidgetAriaLabel: () => localize('voltAgent.home.section.usageAria', "Usage"),
 			},
 		}));
-		let rows: UsageNavView[] = [];
+		// One General element: the tree finds an element by the object itself.
+		const general: UsageNavView = { kind: 'general' };
+		let generalOpen = true;
+		store.add(tree.onDidChangeCollapseState(e => {
+			if (e.node.element?.kind === 'general') {
+				generalOpen = !e.node.collapsed;
+			}
+		}));
 		const select = () => {
-			const index = rows.findIndex(row => usageNavViewKey(row) === usageNavViewKey(usageNav.view));
-			list.setSelection(index >= 0 ? [index] : []);
+			const view = usageNav.view;
+			if (view.kind !== 'general' && view.kind !== 'provider' && !generalOpen) {
+				tree.expand(general);
+			}
+			const shown = tree.getNode(null).children.flatMap(node => [node.element, ...node.children.map(child => child.element)]).find(element => element && usageNavViewKey(element) === usageNavViewKey(view));
+			tree.setSelection(shown ? [shown] : []);
 		};
 		const refresh = () => {
-			rows = [
-				{ kind: 'general' }, { kind: 'activity' }, { kind: 'breakdown' }, { kind: 'insights' }, { kind: 'accounts' },
-				...usageNav.providers.map((entry): UsageNavView => ({ kind: 'provider', provider: entry.provider })),
-			];
-			list.splice(0, list.length, rows);
+			tree.setChildren(null, [
+				{
+					element: general,
+					collapsible: true,
+					collapsed: !generalOpen,
+					children: (['activity', 'breakdown', 'insights', 'accounts'] as const).map(kind => ({ element: { kind } as UsageNavView })),
+				},
+				...usageNav.providers.map(entry => ({ element: { kind: 'provider', provider: entry.provider } as UsageNavView })),
+			]);
 			select();
 		};
 		store.add(usageNav.onDidChangeProviders(refresh));
 		store.add(usageNav.onDidChangeView(select));
-		store.add(list.onDidOpen(e => {
+		store.add(tree.onDidOpen(e => {
 			if (e.element) {
 				usageNav.show(e.element);
 				void this.commandService.executeCommand(OPEN_AGENT_USAGE_COMMAND_ID);
 			}
 		}));
 		refresh();
-		this.layoutContent = () => list.layout(this.body.clientHeight, this.body.clientWidth);
+		this.layoutContent = () => tree.layout(this.body.clientHeight, this.body.clientWidth);
 		this.layoutContent();
 	}
 

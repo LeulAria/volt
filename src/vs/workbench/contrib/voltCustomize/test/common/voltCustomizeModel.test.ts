@@ -177,7 +177,7 @@ suite('Volt customize: slots', () => {
 	ensureNoDisposablesAreLeakedInTestSuite();
 
 	// Volt's pages start in the sidebar's icon column, Settings at its bottom; the footer starts empty.
-	const pages = ['volt.chats', 'volt.usage', 'volt.pullRequestsPage', 'volt.fleet', 'volt.automations', 'volt.customize', 'volt.extensionsView'];
+	const pages = ['volt.chats', 'volt.fleet', 'volt.usage', 'volt.pullRequestsPage', 'volt.automations', 'volt.customize', 'volt.extensionsView'];
 
 	test('every item starts in its own slot', () => {
 		const placement = defaultVoltSlotPlacement();
