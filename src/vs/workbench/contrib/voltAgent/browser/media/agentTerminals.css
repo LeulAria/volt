@@ -277,8 +277,9 @@
 	cursor: pointer;
 }
 
+/* Kill Terminal shows under the pointer only (the row's menu and keyboard reach it otherwise). */
 .volt-agent-terminals-row:hover .volt-agent-terminals-row-action,
-.volt-agent-terminals-row.active .volt-agent-terminals-row-action {
+.volt-agent-terminals-row:focus-within .volt-agent-terminals-row-action {
 	display: inline-flex;
 }
 

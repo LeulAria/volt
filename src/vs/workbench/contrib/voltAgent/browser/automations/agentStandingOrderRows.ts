@@ -10,6 +10,7 @@ import { IListRenderer, IListVirtualDelegate } from '../../../../../base/browser
 import { IntervalTimer } from '../../../../../base/common/async.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { Disposable, DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { Event } from '../../../../../base/common/event.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { localize } from '../../../../../nls.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
@@ -209,7 +210,10 @@ export class AgentStandingOrderRows extends Disposable {
 	private rows: IStandingOrderRow[] = [];
 
 	constructor(
-		private readonly threadInner: HTMLElement,
+		/** The shown chat's transcript (each chat has its own; parked chats keep theirs hidden). */
+		private readonly threadInner: () => HTMLElement,
+		/** Another chat's transcript is shown (`AgentThreadView.onDidChangeContent`). */
+		onDidChangeThread: Event<HTMLElement>,
 		/** The strip appeared, went or changed height: the thread re-measures (and keeps to its end). */
 		private readonly onDidResize: () => void,
 		/** The element that keeps itself last in the thread (the job waits); this strip sits just before it. */
@@ -249,7 +253,12 @@ export class AgentStandingOrderRows extends Disposable {
 			}
 		}));
 		const observer = new MutationObserver(() => this.keepPlaced());
-		observer.observe(threadInner, { childList: true });
+		observer.observe(threadInner(), { childList: true });
+		this._register(onDidChangeThread(thread => {
+			observer.disconnect();
+			observer.observe(thread, { childList: true });
+			this.keepPlaced();
+		}));
 		this._register(toDisposable(() => {
 			observer.disconnect();
 			this.element.remove();
@@ -277,13 +286,13 @@ export class AgentStandingOrderRows extends Disposable {
 			return;
 		}
 		const last = this.lastElement();
-		if (last && last !== this.element && last.parentElement === this.threadInner) {
-			if (this.element.parentElement !== this.threadInner || this.element.nextElementSibling !== last) {
-				this.threadInner.insertBefore(this.element, last);
+		if (last && last !== this.element && last.parentElement === this.threadInner()) {
+			if (this.element.parentElement !== this.threadInner() || this.element.nextElementSibling !== last) {
+				this.threadInner().insertBefore(this.element, last);
 				this.onDidResize();
 			}
-		} else if (this.threadInner.lastElementChild !== this.element) {
-			this.threadInner.appendChild(this.element);
+		} else if (this.threadInner().lastElementChild !== this.element) {
+			this.threadInner().appendChild(this.element);
 			this.onDidResize();
 		}
 	}

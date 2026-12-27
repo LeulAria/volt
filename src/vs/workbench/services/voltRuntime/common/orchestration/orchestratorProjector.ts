@@ -185,10 +185,43 @@ export function applyOrchEvent(state: IOrchState, event: OrchEvent): IOrchState 
 				},
 			}));
 		case 'spend.capped':
-			return updateThread(state, event.threadId, thread => ({
-				...thread,
-				spend: { ...(thread.spend ?? { usd: 0, tokens: 0, since: event.at }), capped: { at: event.at, reason: event.reason } },
-			}));
+			return updateThread(state, event.threadId, thread => {
+				const { ask: _ask, ...spend } = thread.spend ?? { usd: 0, tokens: 0, since: event.at };
+				return { ...thread, spend: { ...spend, capped: { at: event.at, reason: event.reason } } };
+			});
+		case 'spend.asked':
+			return updateThread(state, event.threadId, thread => {
+				if (!thread.spend) {
+					return thread;
+				}
+				const { ask: _ask, ...spend } = thread.spend;
+				return { ...thread, spend: { ...spend, ...(event.ask ? { ask: event.ask } : {}) } };
+			});
+		case 'spend.allowed':
+			return updateThread(state, event.threadId, thread => {
+				if (!thread.spend) {
+					return thread;
+				}
+				const { ask: _ask, ...spend } = thread.spend;
+				return {
+					...thread,
+					spend: {
+						...spend,
+						...(event.usd !== undefined ? { allowedUsd: event.usd } : {}),
+						...(event.tokens !== undefined ? { allowedTokens: event.tokens } : {}),
+					},
+				};
+			});
+		case 'task.budgetAsked':
+			return updateTask(state, event.taskId, task => {
+				const { budgetAsk: _ask, ...rest } = task;
+				return { ...rest, ...(event.ask ? { budgetAsk: event.ask } : {}) };
+			});
+		case 'task.budgetRaised':
+			return updateTask(state, event.taskId, task => {
+				const { budgetAsk: _ask, ...rest } = task;
+				return { ...rest, budgetUsd: event.budgetUsd, budgetStepUsd: event.stepUsd };
+			});
 		case 'task.waiting':
 			return updateTask(state, event.taskId, task => {
 				if (task.state !== 'running' && task.state !== 'waiting') {

@@ -466,7 +466,7 @@ export class AgentThreadToolService extends Disposable implements IAgentChatFork
 			'',
 			'## Limits',
 			`- Subagents: ${limits.runningPerParent} at once per chat (${limits.runningTotal} across Volt), up to ${limits.spawnsPerCall} per delegate_task call, nested ${limits.maxDepth} deep; more wait their turn.`,
-			`- Subagent budget per request of the user: ${limits.budgetUsd > 0 ? `$${limits.budgetUsd}` : 'no dollar limit'}${limits.budgetTokens > 0 ? `, ${limits.budgetTokens.toLocaleString('en-US')} tokens` : ''}. Past it Volt stops the tree's subagents and refuses new ones until the user's next message; task_status shows the spend.`,
+			`- Subagent budget per request of the user: ${limits.budgetUsd > 0 ? `$${limits.budgetUsd}` : 'no dollar limit'}${limits.budgetTokens > 0 ? `, ${limits.budgetTokens.toLocaleString('en-US')} tokens` : ''}. Past it Volt asks the user whether to go on: running subagents and this chat go on, new ones wait for the answer; task_status shows the spend.`,
 			`- A chat answers at most ${limits.maxWakeups} automatic turns in a row (agent messages, subagent reports, pull request updates), then waits for the user.`,
 			`- Per turn of yours: ${MAX_STARTS_PER_TURN} new chats (launch, fork) and ${MAX_SENDS_PER_TURN} messages to other chats. Waits return after ${THREAD_WAIT_MS / 1000} s; call again to keep waiting.`,
 			'',

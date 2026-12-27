@@ -302,9 +302,28 @@ export interface IOrchSpend {
 	readonly tokens: number;
 	/** The user turn the count started at. */
 	readonly since: number;
-	/** The budget ran out: live subagents were stopped and new ones are refused until the user's next message. */
+	/** The user answered the budget question with Stop: new subagents are refused until their next message. */
 	readonly capped?: { readonly at: number; readonly reason: string };
+	/** What the user let this request spend past the setting (Continue adds one more budget each time). */
+	readonly allowedUsd?: number;
+	readonly allowedTokens?: number;
+	/** The budget is reached and the user has not answered yet. */
+	readonly ask?: IOrchBudgetAsk;
 }
+
+/**
+ * A reached budget waiting for the user's answer. Nothing is stopped meanwhile: work that runs goes
+ * on, the parent chat goes on, and only subagents not started yet wait for the answer.
+ */
+export interface IOrchBudgetAsk {
+	readonly at: number;
+	readonly reason: string;
+	/** The user put the question away without answering. It returns when another subagent has to wait. */
+	readonly dismissedAt?: number;
+}
+
+/** Continue: one more budget. Stop: end the work the budget covers. Dismiss: hide the question. Reopen: show it again. */
+export type OrchBudgetAnswer = 'continue' | 'stop' | 'dismiss' | 'reopen';
 
 /** A model to run a task on, as the service resolved it from the catalog. */
 export interface IOrchModelChoice {
@@ -371,8 +390,12 @@ export interface IOrchTask {
 	readonly after?: readonly string[];
 	/** What it spent so far. */
 	readonly usage?: IOrchTaskUsage;
-	/** Its own spending cap (USD): it is stopped once it spent this much. */
+	/** Its own spending cap (USD): past it the user is asked, and its next round waits for the answer. */
 	readonly budgetUsd?: number;
+	/** What one Continue adds to the cap: the cap it started with. */
+	readonly budgetStepUsd?: number;
+	/** Its own cap is reached and the user has not answered yet. */
+	readonly budgetAsk?: IOrchBudgetAsk;
 	/** Models still to retry on, in order, when it fails on its model: the same chat goes on with the same prompt. */
 	readonly fallbacks?: readonly IOrchModelChoice[];
 	/** Models it failed on before the one it runs on now. */
@@ -545,7 +568,9 @@ export type OrchCommandBody =
 	/** Volt ran a task's `verify` commands for its report of `round` (`skipped`: they could not run). */
 	| { readonly type: 'task.verified'; readonly taskId: string; readonly round: number; readonly outcome: 'passed' | 'failed' | 'skipped'; readonly summary: string }
 	| { readonly type: 'task.progress'; readonly taskId: string; readonly activity?: string; readonly steps?: number; readonly files?: readonly string[] }
-	/** What a Volt task spent so far (totals): it adds to its root's spend, and a budget it passes stops the work. */
+	/** The user's answer to a reached budget: a task's own cap with `taskId`, else the request's. */
+	| { readonly type: 'budget.answer'; readonly threadId: string; readonly taskId?: string; readonly answer: OrchBudgetAnswer }
+	/** What a Volt task spent so far (totals): it adds to its root's spend, and a budget it passes asks the user. */
 	| { readonly type: 'task.usage'; readonly taskId: string; readonly usage: IOrchTaskUsage }
 	| { readonly type: 'task.worktree'; readonly taskId: string; readonly path: string; readonly branch: string }
 	/** Something outside a turn failed the task (its worktree could not be created). */
@@ -664,6 +689,13 @@ export type OrchEvent =
 	| { readonly type: 'spend.added'; readonly threadId: string; readonly usd: number; readonly tokens: number; readonly at: number }
 	/** The root's budget for this request ran out. */
 	| { readonly type: 'spend.capped'; readonly threadId: string; readonly at: number; readonly reason: string }
+	/** The question a reached budget asks opened, was put away, or closed (`ask` undefined). */
+	| { readonly type: 'spend.asked'; readonly threadId: string; readonly ask: IOrchBudgetAsk | undefined }
+	/** The user said Continue: this request may spend up to these totals. */
+	| { readonly type: 'spend.allowed'; readonly threadId: string; readonly usd?: number; readonly tokens?: number }
+	/** The same two for a task's own cap. */
+	| { readonly type: 'task.budgetAsked'; readonly taskId: string; readonly ask: IOrchBudgetAsk | undefined }
+	| { readonly type: 'task.budgetRaised'; readonly taskId: string; readonly budgetUsd: number; readonly stepUsd: number }
 	| { readonly type: 'task.waiting'; readonly taskId: string; readonly on: 'approval' | 'question' | undefined }
 	| { readonly type: 'task.settled'; readonly taskId: string; readonly state: Extract<OrchTaskState, 'completed' | 'failed' | 'cancelled' | 'interrupted'>; readonly at: number; readonly result?: string; readonly error?: string }
 	| { readonly type: 'task.resumed'; readonly taskId: string; readonly at: number }
@@ -768,8 +800,8 @@ export interface IOrchLimits {
 	 */
 	readonly supervise: boolean;
 	/**
-	 * What one request's delegated tasks may spend together (USD; 0: no limit). Past it, live
-	 * subagents of the tree are stopped and new ones refused until the user's next message.
+	 * What one request's delegated tasks may spend together (USD; 0: no limit). Past it the user is
+	 * asked: running subagents go on, ones not started yet wait for the answer.
 	 */
 	readonly budgetUsd: number;
 	/** The same in fresh tokens (input, output, cache writes; 0: no limit), for models without a price. */
@@ -797,8 +829,8 @@ export const DEFAULT_ORCH_LIMITS: IOrchLimits = {
 	maxVerifyRounds: 3,
 };
 
-/** The subagent budget per request the setting starts at (USD). */
-export const ORCH_DEFAULT_BUDGET_USD = 25;
+/** No subagent budget unless the user sets one. */
+export const ORCH_DEFAULT_BUDGET_USD = 0;
 
 /** The most each multitask setting accepts. */
 export const ORCH_LIMIT_MAX = { runningPerParent: 64, runningTotal: 64, spawnsPerCall: 32, teamAgents: 500 } as const;

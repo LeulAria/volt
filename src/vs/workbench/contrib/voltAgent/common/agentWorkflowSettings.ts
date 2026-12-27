@@ -120,13 +120,13 @@ Registry.as<IConfigurationRegistry>(Extensions.Configuration).registerConfigurat
 			type: 'number',
 			default: ORCH_DEFAULT_BUDGET_USD,
 			minimum: 0,
-			description: localize('voltAgent.multitaskBudgetUsd', "What the subagents of one request may spend together, in US dollars (the agent's reported cost, else list price). Past it, Volt stops the subagents still working, tells the chat why, and starts no more until your next message. 0 turns the limit off."),
+			description: localize('voltAgent.multitaskBudgetUsd', "What the subagents of one request may spend together, in US dollars (the agent's reported cost, else list price). Off (0) unless you set one. When it is reached, Volt asks above the composer whether to go on: the chat and the subagents already running keep working, and subagents not started yet wait for your answer."),
 		},
 		[CHAT_BUDGET_USD_SETTING]: {
 			type: 'number',
 			default: 0,
 			minimum: 0,
-			description: localize('voltAgent.chatBudgetUsd', "A budget for one chat, in US dollars (the agent's reported cost, else list price, with what its Volt subagents reported). When a chat's total cost passes this amount, Volt holds the next message and asks before continuing; messages queued behind a running turn wait too. 0 turns it off."),
+			description: localize('voltAgent.chatBudgetUsd', "A budget for one chat, in US dollars (the agent's reported cost, else list price, with what its Volt subagents reported). When a chat's total cost passes this amount, Volt asks above the composer whether to go on: the running turn is never stopped, and the next message and queued ones wait for your answer. Off (0) unless you set one."),
 		},
 		[ORCH_SUBAGENT_SANDBOX_SETTING]: {
 			type: 'string',

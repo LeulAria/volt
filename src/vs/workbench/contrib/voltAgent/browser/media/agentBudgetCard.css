@@ -1,0 +1,127 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * "The budget is reached. Continue?" above the composer. Opaque on purpose, like the question tray:
+ * the agent window is transparent and the thread scrolls behind the composer's cards.
+ */
+.volt-agent-budget-card {
+	flex: 0 0 auto;
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 728px;
+	margin: 0 auto 8px;
+	padding: 8px 8px 8px 12px;
+	border: 1px solid var(--vscode-widget-border, color-mix(in srgb, var(--vscode-foreground) 12%, transparent));
+	border-radius: 10px;
+	background: var(--vscode-menu-background, var(--vscode-editorWidget-background, #1f1f1f));
+	color: var(--vscode-foreground);
+	font-size: 13px;
+	line-height: 18px;
+	contain: paint;
+}
+
+.volt-agent-budget-card.hidden {
+	display: none;
+}
+
+.volt-agent-budget-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 22px;
+}
+
+.volt-agent-budget-icon {
+	flex: none;
+	display: inline-flex;
+	color: var(--vscode-editorWarning-foreground);
+}
+
+.volt-agent-budget-card .volt-agent-budget-icon .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+.volt-agent-budget-title {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-weight: 500;
+	overflow-wrap: anywhere;
+}
+
+.volt-agent-budget-count {
+	flex: none;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+}
+
+.volt-agent-budget-cost {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-agent-budget-close {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border: 0;
+	border-radius: 5px;
+	background: transparent;
+	color: var(--vscode-descriptionForeground);
+	cursor: pointer;
+}
+
+.volt-agent-budget-close:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-budget-close:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-agent-budget-card .volt-agent-budget-close .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+.volt-agent-budget-detail {
+	padding: 2px 4px 0 22px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-budget-foot {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 6px 12px;
+	padding: 8px 0 0 22px;
+}
+
+.volt-agent-budget-breakdown {
+	flex: 1 1 200px;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-agent-budget-breakdown:empty {
+	flex-basis: 0;
+}
+
+.volt-agent-budget-actions {
+	flex: none;
+	display: flex;
+	gap: 6px;
+}
