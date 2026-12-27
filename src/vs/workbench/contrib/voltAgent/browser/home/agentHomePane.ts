@@ -82,6 +82,7 @@ import { onDidChangeSendingAgentChats, sendingAgentChats } from '../editor/agent
 import { OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.js';
 import { AGENT_USAGE_INPUT_ID, OPEN_AGENT_USAGE_COMMAND_ID } from '../../../voltUsage/common/voltUsage.js';
 import { AGENT_FOOTER_ACTIONS, AgentFooterAction, wireAgentFooterAction } from './agentHomeFooterActions.js';
+import { attachRailBadge } from './agentRailBadges.js';
 import { emptyVoltSlotPlacement, IVoltSlotService, VoltSlotPlacement } from '../../../voltCustomize/common/voltSlots.js';
 import { IVoltPluginUiService } from '../../../voltCustomize/browser/voltPluginUi.js';
 import { SEARCH_AGENT_CHATS_COMMAND_ID } from '../search/agentChatSearchService.js';
@@ -3392,7 +3393,7 @@ export class AgentHomePane extends Disposable {
 			icon: AGENT_FOOTER_ACTIONS[action].icon,
 			footerAction: action,
 			// In the icon column every icon says its name; a feature's hover card (Usage's limits) is for the footer.
-			wire: (button: HTMLButtonElement, store: DisposableStore) => wireAgentFooterAction(button, action, this.commandService, store, plain ? undefined : this.instantiationService),
+			wire: (button: HTMLButtonElement, store: DisposableStore) => wireAgentFooterAction(button, action, this.commandService, store, this.instantiationService, !plain),
 		});
 		const filesView = (view: AgentFilesSidebarView) => this.filesViewSlotItem(view);
 		switch (id) {
@@ -3474,6 +3475,8 @@ export class AgentHomePane extends Disposable {
 						if (sections) {
 							this.syncSectionButton(button, store, sections, 'chats');
 						}
+						// Chats that finished out of sight, counted in the icon's corner.
+						attachRailBadge(button, 'chats', label, this.instantiationService, store);
 					},
 				};
 			}

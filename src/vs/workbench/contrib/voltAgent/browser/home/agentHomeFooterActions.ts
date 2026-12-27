@@ -21,6 +21,7 @@ import { IAgentFleetBoardService } from '../fleet/agentFleetBoardService.js';
 import { IAgentFleetProcessesService } from '../fleet/agentFleetProcesses.js';
 import { OPEN_FLEET_COMMAND_ID } from '../fleet/agentFleetPageInput.js';
 import { IVoltFeatureService } from '../../../voltCustomize/common/voltFeatures.js';
+import { attachRailBadge, createRailBadge } from './agentRailBadges.js';
 import { createHomeAutomationsIcon, createHomeCustomizeIcon, createHomeFleetIcon, createHomePullRequestsIcon, createHomeSettingsIcon } from './agentHomeIcons.js';
 
 export type AgentFooterAction = 'settings' | 'usage' | 'pullRequests' | 'fleet' | 'automations' | 'customize';
@@ -46,10 +47,10 @@ export const AGENT_FOOTER_ACTIONS: Readonly<Record<AgentFooterAction, IAgentFoot
  * Runs the action's command on click. A feature's module can show more on hover than the tooltip
  * (Usage: every account's limits); it comes and goes with the module.
  */
-export function wireAgentFooterAction(button: HTMLButtonElement, id: AgentFooterAction, commandService: ICommandService, store: DisposableStore, instantiationService?: IInstantiationService): void {
+export function wireAgentFooterAction(button: HTMLButtonElement, id: AgentFooterAction, commandService: ICommandService, store: DisposableStore, instantiationService?: IInstantiationService, hoverCard = true): void {
 	const spec = AGENT_FOOTER_ACTIONS[id];
 	button.setAttribute('aria-label', spec.label);
-	if (instantiationService) {
+	if (instantiationService && hoverCard) {
 		store.add(attachFeatureItemHover(instantiationService, button, AGENT_FOOTER_SLOT_ITEMS[id], 'above', spec.label));
 	} else {
 		setAgentTooltip(button, spec.label);
@@ -60,8 +61,11 @@ export function wireAgentFooterAction(button: HTMLButtonElement, id: AgentFooter
 		void commandService.executeCommand(spec.command);
 		button.blur();
 	}));
+	// What is new behind the icon, counted in its corner (agentRailBadges.ts).
 	if (id === 'fleet' && instantiationService) {
 		attachFleetBadge(button, spec.label, instantiationService, store);
+	} else if ((id === 'pullRequests' || id === 'automations') && instantiationService) {
+		attachRailBadge(button, id, spec.label, instantiationService, store);
 	}
 }
 
@@ -71,25 +75,14 @@ function attachFleetBadge(button: HTMLButtonElement, label: string, instantiatio
 	if (!board) {
 		return;
 	}
-	const badge = append(button, $('span.volt-agent-footer-badge.hidden'));
-	badge.setAttribute('aria-hidden', 'true');
+	const set = createRailBadge(button, label);
 	const processes = instantiationService.invokeFunction(accessor => accessor.getIfExists(IAgentFleetProcessesService));
-	let shown = '';
 	const sync = () => {
 		// What waits on the user comes first; with nothing waiting, what finished in the background and was not looked at.
 		const waiting = board.needsYouCount;
 		const finished = waiting ? 0 : processes?.unseenCount ?? 0;
-		const count = waiting || finished;
-		const key = `${waiting}:${finished}`;
-		if (key === shown) {
-			return;
-		}
-		shown = key;
-		badge.textContent = count > 99 ? '99+' : String(count);
-		badge.classList.toggle('hidden', count === 0);
-		badge.classList.toggle('finished', !waiting && finished > 0);
-		button.setAttribute('aria-label', waiting ? localize('voltAgent.home.fleetWaiting', "{0}, {1} waiting on you", label, waiting)
-			: finished ? localize('voltAgent.home.fleetFinished', "{0}, {1} finished in the background", label, finished) : label);
+		set(waiting || finished, waiting ? localize('voltAgent.home.fleetWaiting', "{0}, {1} waiting on you", label, waiting)
+			: finished ? localize('voltAgent.home.fleetFinished', "{0}, {1} finished in the background", label, finished) : undefined, waiting ? 'needs-you' : undefined);
 	};
 	// The first count waits for an idle moment: reading every chat is not startup work.
 	store.add(runWhenWindowIdle(getWindow(button), sync));

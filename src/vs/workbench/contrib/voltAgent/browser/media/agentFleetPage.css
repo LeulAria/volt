@@ -822,34 +822,36 @@
 	}
 }
 
-/* The sidebar button's count of chats waiting on you; hidden at zero (agentHomeFooterActions.ts). */
-.volt-agent-home-settings.volt-agent-home-fleet,
-.volt-agent-activity-item.volt-agent-home-fleet {
+/* A sidebar icon's count of what is new behind it; hidden at zero (agentRailBadges.ts). */
+.volt-agent-home-settings.volt-has-rail-badge,
+.volt-agent-activity-item.volt-has-rail-badge {
 	position: relative;
 }
 
 .volt-agent-footer-badge {
 	position: absolute;
-	top: 0;
-	right: -1px;
+	/* Inside the button's corner: the icon column's top group clips what leaves it. */
+	top: -1px;
+	right: -2px;
 	box-sizing: border-box;
-	min-width: 14px;
-	height: 14px;
-	padding: 0 3.5px;
-	border-radius: 7px;
-	background: var(--vscode-editorWarning-foreground, #cca700);
-	color: var(--vscode-editor-background, #181818);
-	font-size: 9.5px;
+	min-width: 16px;
+	height: 16px;
+	padding: 0 4px;
+	border-radius: 8px;
+	background: var(--vscode-activityBarBadge-background, var(--vscode-button-background, #0078d4));
+	color: var(--vscode-activityBarBadge-foreground, var(--vscode-button-foreground, #fff));
+	font-size: 10px;
 	font-weight: 700;
-	line-height: 14px;
+	line-height: 16px;
 	text-align: center;
 	font-variant-numeric: tabular-nums;
 	pointer-events: none;
 }
 
-/* Nothing waits on the user, but something in the background finished: a calmer colour. */
-.volt-agent-footer-badge.finished {
-	background: var(--vscode-textLink-foreground, #4daafc);
+/* Fleet: chats wait on the user, in the review colour. */
+.volt-agent-footer-badge.needs-you {
+	background: var(--vscode-editorWarning-foreground, #cca700);
+	color: var(--vscode-editor-background, #181818);
 }
 
 .volt-agent-footer-badge.hidden {
