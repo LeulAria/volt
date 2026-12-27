@@ -49,12 +49,12 @@ import { httpResponseCookies } from './voltHttpCookiesView.js';
 import { httpAuthTypeLabel, renderHttpAuthEditor } from './voltHttpPages.js';
 import { HttpDocsEditor } from './voltHttpDocsEditor.js';
 import { renderHttpRequestSettings } from './voltHttpSettingsView.js';
-import { createHttpAgentIcon, createHttpChatIcon, createHttpChevronIcon, createHttpCopyIcon, createHttpProtocolIcon, createHttpRequestIcon, createHttpSaveIcon, createHttpSearchIcon } from './voltHttpIcons.js';
+import { createHttpChevronIcon, createHttpCopyIcon, createHttpProtocolIcon, createHttpRequestIcon, createHttpSaveIcon, createHttpSearchIcon } from './voltHttpIcons.js';
 import { appendHttpTestScript, HttpTestGenerator } from './voltHttpAiTests.js';
 import { IVoltHttpSessions } from './voltHttpSessions.js';
 import { HttpMessageComposer, HttpStreamPane, IHttpComposerState } from './voltHttpStreamView.js';
 import { detectHttpBodyLanguage, HttpPrettyLanguage, prettyHttpBody } from '../common/httpPretty.js';
-import { createHttpDropdown, createHttpIconButton, createHttpVariableField, HTTP_MENU_CLASS, watchHttpOverflow, formatHttpBytes, formatHttpDuration, HttpKeyValueTable, httpStatusClass, HttpVariableLookup, IHttpVariableField, renderHttpReadOnlyTable, renderHttpTabs } from './voltHttpWidgets.js';
+import { createHttpDropdown, createHttpIconButton, createHttpVariableField, HTTP_MENU_CLASS, renderHttpFittedTabs, watchHttpOverflow, formatHttpBytes, formatHttpDuration, HttpKeyValueTable, httpStatusClass, HttpVariableLookup, IHttpVariableField, renderHttpReadOnlyTable, renderHttpTabs } from './voltHttpWidgets.js';
 import { setAgentTooltip } from '../../voltAgent/browser/chrome/agentTooltip.js';
 
 export type HttpRequestTab = 'params' | 'auth' | 'headers' | 'body' | 'settings' | 'scripts' | 'docs';
@@ -382,7 +382,13 @@ export class HttpRequestView extends Disposable {
 		return this.state.aiEdit?.open ?? !this.storageService.getBoolean(AI_EDIT_CLOSED_KEY, StorageScope.PROFILE, false);
 	}
 
-	private toggleAiEdit(): void {
+	/** Whether the "Edit with AI" conversation shows above the URL bar. */
+	get aiEditShown(): boolean {
+		return this.aiEditOpen;
+	}
+
+	/** Shows or puts away "Edit with AI" (the tab's menu; the panel's own close button). */
+	toggleAiEdit(): void {
 		const open = !this.aiEditOpen;
 		this.state.aiEdit = { turns: this.state.aiEdit?.turns ?? [], draft: this.state.aiEdit?.draft ?? '', open };
 		// The choice is also where the next requests start.
@@ -481,24 +487,6 @@ export class HttpRequestView extends Disposable {
 		name.value = request?.name ?? '';
 		name.addEventListener('input', () => this.change(next => next.name = name.value));
 		const actions = append(this.head, $('.volt-http-head-actions'));
-		const agent = append(actions, $('button.volt-http-save.volt-http-ai-edit-toggle')) as HTMLButtonElement;
-		agent.type = 'button';
-		agent.classList.add(...voltButtonClasses('ghost'));
-		agent.classList.toggle('active', this.aiEditOpen);
-		agent.setAttribute('aria-pressed', String(this.aiEditOpen));
-		// Icon only: the head keeps room for the request's name beside Add to Chat and Save.
-		agent.classList.add('icon-only');
-		setAgentTooltip(agent, localize('voltHttp.aiEditToggleTitle', "Edit with AI agent: describe the request or a change, and a model of your choice builds it"));
-		agent.setAttribute('aria-label', localize('voltHttp.aiEditToggle', "Edit with AI"));
-		agent.appendChild(createHttpAgentIcon());
-		agent.addEventListener('click', () => this.toggleAiEdit());
-		const chat = append(actions, $('button.volt-http-save.volt-http-add-chat')) as HTMLButtonElement;
-		chat.type = 'button';
-		chat.classList.add(...voltButtonClasses('ghost'));
-		setAgentTooltip(chat, localize('voltHttp.addToChatTitle', "Add this request to the chat, so the agent can read, send and change it"));
-		chat.appendChild(createHttpChatIcon());
-		append(chat, $('span')).textContent = localize('voltHttp.addToChat', "Add to Chat");
-		chat.addEventListener('click', () => this.addToChat());
 		const save = this.saveButton = append(actions, $('button.volt-http-save')) as HTMLButtonElement;
 		save.type = 'button';
 		save.classList.add(...voltButtonClasses('ghost'));
@@ -537,7 +525,7 @@ export class HttpRequestView extends Disposable {
 	}
 
 	/** The request as the agent should know it: where it is saved, what it sends and what last came back. */
-	private addToChat(): void {
+	addToChat(): void {
 		const request = this.request;
 		if (request) {
 			this.host.addToChat(httpRequestLabel(request), this.describe(true).join('\n'));
@@ -1791,8 +1779,7 @@ export class HttpRequestView extends Disposable {
 		if (this.state.responseTab === 'answer' && !answer) {
 			this.state.responseTab = 'body';
 		}
-		const tabs = append(bar, $('.volt-http-res-tabs'));
-		renderHttpTabs<HttpResponseTab>(tabs, [
+		renderHttpFittedTabs<HttpResponseTab>(bar, this.contextViewService, [
 			...(answer ? [{ id: 'answer' as const, label: localize('voltHttp.resAnswer', "Answer") }] : []),
 			{ id: 'body', label: localize('voltHttp.resBody', "Body") },
 			{ id: 'cookies', label: localize('voltHttp.resCookies', "Cookies"), count: cookies.length || undefined },
@@ -1801,7 +1788,7 @@ export class HttpRequestView extends Disposable {
 		], this.state.responseTab, id => {
 			this.state.responseTab = id;
 			this.renderResponse();
-		});
+		}, this.responseStore);
 		const meta = append(bar, $('.volt-http-res-meta'));
 		const pill = append(meta, $('span.volt-http-pill'));
 		pill.classList.add(httpStatusClass(response.status));
