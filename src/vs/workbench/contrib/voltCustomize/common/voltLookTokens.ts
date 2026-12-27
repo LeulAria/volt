@@ -55,7 +55,7 @@ export const VOLT_LOOK_TOKENS: readonly IVoltLookToken[] = [
 	token('chat.userBubblePaddingY', 'chat', 'px', 8, 0, 32, 'Space above and below the text in your sent messages.'),
 	token('chat.userBubblePaddingX', 'chat', 'px', 12, 0, 48, 'Space left and right of the text in your sent messages.'),
 	token('chat.cardRadius', 'chat', 'px', 12, 0, 32, 'Corner radius of cards in the chat: tool cards, terminal blocks, changed files, the running and queued cards.'),
-	token('chat.codeBlockRadius', 'chat', 'px', 12, 0, 32, 'Corner radius of code blocks in answers.'),
+	token('chat.codeBlockRadius', 'chat', 'px', 3, 0, 32, 'Corner radius of code blocks in answers.'),
 	token('chat.tableRadius', 'chat', 'px', 12, 0, 32, 'Corner radius of tables in answers.'),
 	token('chat.inlineCodeRadius', 'chat', 'px', 5, 0, 16, 'Corner radius of `inline code` in answers.'),
 	token('chat.inlineCodeFontSize', 'chat', 'px', 12.5, 8, 24, 'Text size of `inline code` in answers.'),

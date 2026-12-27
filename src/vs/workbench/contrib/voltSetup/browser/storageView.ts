@@ -96,6 +96,11 @@ function rowCopy(id: VoltStorageId): IRowCopy {
 			detail: localize('voltStorage.runGroupsDetail', "Snapshots of multi-model runs. They go when their run group is archived."),
 			clean: '',
 		};
+		case 'artifacts': return {
+			label: localize('voltStorage.artifacts', "Artifact versions"),
+			detail: localize('voltStorage.artifactsDetail', "Every version of the files agents produced. Delete them from a chat's Artifacts."),
+			clean: '',
+		};
 		case 'browserCache': return {
 			label: localize('voltStorage.browserCache', "In-app browser cache"),
 			detail: localize('voltStorage.browserCacheDetail', "Cached pages and scripts of the browser tab. Sign-ins stay."),
