@@ -124,6 +124,8 @@ import { createVoltStdioChannel, VoltStdioMainService } from '../../platform/vol
 import { IVoltHostMcpService, VOLT_HOST_MCP_CHANNEL_NAME } from '../../platform/voltHostMcp/common/voltHostMcp.js';
 import { IVoltAgentServerMainService, VOLT_AGENT_SERVER_CHANNEL_NAME, VOLT_AGENT_SERVER_ENABLED_SETTING } from '../../platform/voltAgentServer/common/agentServerService.js';
 import { VoltAgentServerMainService } from '../../platform/voltAgentServer/electron-main/agentServerMainService.js';
+import { IVoltCloudService, VOLT_CLOUD_CHANNEL_NAME } from '../../platform/voltCloud/common/voltCloud.js';
+import { VoltCloudMainService } from '../../platform/voltCloud/electron-main/voltCloudMainService.js';
 import { disposeUnusedEarlyWindow, isEarlyWindowProcess } from '../../platform/windows/electron-main/earlyWindow.js';
 import { CODE_CACHE_PATH_APPLIED_KEY } from '../../platform/windows/common/earlyWindow.js';
 import { VoltHostMcpMainService } from '../../platform/voltHostMcp/electron-main/voltHostMcpMainService.js';
@@ -1220,6 +1222,9 @@ export class CodeApplication extends Disposable {
 		// Volt agent server (keeps the profile's agents running outside the windows)
 		services.set(IVoltAgentServerMainService, new SyncDescriptor(VoltAgentServerMainService, undefined, true));
 
+		// Volt cloud machines (AWS workers reached over the tailnet; nothing runs until a window asks)
+		services.set(IVoltCloudService, new SyncDescriptor(VoltCloudMainService, undefined, true));
+
 		// Volt orchestrator as an OAuth MCP server for outside agents
 		services.set(IVoltExternalMcpService, new SyncDescriptor(VoltExternalMcpMainService, undefined, false /* proxied to other processes */));
 
@@ -1432,6 +1437,9 @@ export class CodeApplication extends Disposable {
 
 		// Volt agent server
 		mainProcessElectronServer.registerChannel(VOLT_AGENT_SERVER_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltAgentServerMainService), disposables));
+
+		// Volt cloud machines
+		mainProcessElectronServer.registerChannel(VOLT_CLOUD_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltCloudService), disposables));
 
 		// Volt host MCP
 		const voltHostMcpChannel = ProxyChannel.fromService(accessor.get(IVoltHostMcpService), disposables);

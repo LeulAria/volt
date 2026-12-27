@@ -1,0 +1,216 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+import type { Event } from '../../../base/common/event.js';
+import { createDecorator } from '../../instantiation/common/instantiation.js';
+
+/**
+ * Cloud machines: disposable computers that run Volt's own agent server, launched and watched from
+ * this Mac. The main process owns them (it runs the AWS CLI, Tailscale and SSH); windows ask it
+ * over IPC. Nothing here carries a credential in a record: secrets live in the main process,
+ * encrypted with the OS keychain, and leave it only as a short-lived connection for one machine.
+ */
+export const IVoltCloudService = createDecorator<IVoltCloudService>('voltCloudService');
+export const VOLT_CLOUD_CHANNEL_NAME = 'voltCloud';
+
+/** How Volt reaches the user's AWS account. */
+export type CloudConnectMethod =
+	/** A CloudFormation stack makes a narrow, tag-scoped role; Volt signs in to it. Recommended. */
+	| 'cloudformation'
+	/** The AWS CLI as it is set up on this Mac (a profile, SSO or `aws login`). */
+	| 'cli'
+	/** An access key and secret the user pastes; kept encrypted, used only as the CLI's env. Avoid. */
+	| 'accessKeys'
+	/** The user's own computer running `npx volt-run`; no AWS at all. */
+	| 'deviceAgent';
+
+export interface ICloudSetupCheck {
+	readonly id: string;
+	readonly label: string;
+	readonly ok: boolean;
+	/** What was found, in a few words ("2.31.32", "denied: iam:PassRole"). */
+	readonly detail?: string;
+	/** The exact thing to do when it is not ok. */
+	readonly fix?: string;
+	/** A check that does not block launching (e.g. the outside reaper). */
+	readonly optional?: boolean;
+}
+
+export interface ICloudIdentity {
+	readonly account: string;
+	readonly arn: string;
+	readonly profile?: string;
+	readonly region: string;
+}
+
+export interface ICloudSetupStatus {
+	readonly method: CloudConnectMethod | undefined;
+	readonly cli: { readonly installed: boolean; readonly version?: string; readonly supportsLogin: boolean };
+	readonly identity?: ICloudIdentity;
+	readonly profiles: readonly string[];
+	readonly region: string;
+	readonly tailscale: {
+		readonly installed: boolean;
+		readonly running: boolean;
+		readonly tailnet?: string;
+		/** How workers get their one-off join key. */
+		readonly join: 'oauthClient' | 'authKey' | undefined;
+	};
+	readonly checks: readonly ICloudSetupCheck[];
+	/** Every non-optional check passed. */
+	readonly ready: boolean;
+	readonly checkedAt: number;
+}
+
+export type CloudInstanceCategory = 'burstable' | 'general' | 'compute' | 'memory' | 'storage' | 'gpu';
+
+export interface ICloudInstanceType {
+	readonly type: string;
+	readonly family: string;
+	readonly category: CloudInstanceCategory;
+	readonly vcpus: number;
+	readonly memoryGiB: number;
+	readonly arch: 'arm64' | 'x86_64';
+	readonly gpu?: string;
+	/** On-demand Linux USD per hour in the region, when the Price List API answered. */
+	readonly pricePerHour?: number;
+}
+
+export interface ICloudRecommendation {
+	readonly type: string;
+	/** One sentence the picker shows next to it ("Builds and browser tests: 2 vCPU, 8 GiB"). */
+	readonly reason: string;
+	/** What the prompt asked for, as tags ("browser", "docker", "build"). */
+	readonly signals: readonly string[];
+}
+
+export type CloudMachineState =
+	| 'requested' | 'provisioning' | 'booting' | 'joining' | 'installing'
+	| 'ready' | 'busy' | 'idle'
+	| 'stopping' | 'stopped' | 'resuming'
+	| 'terminating' | 'terminated' | 'failed';
+
+export interface ICloudLaunchStep {
+	readonly id: string;
+	readonly label: string;
+	readonly state: 'pending' | 'active' | 'done' | 'failed' | 'skipped';
+	readonly startedAt?: number;
+	readonly endedAt?: number;
+	readonly note?: string;
+}
+
+export interface ICloudMachine {
+	/** Short worker id, e.g. "w3f9a1c"; also the `worker` tag. */
+	readonly id: string;
+	/** Shown name, e.g. "AWS · t4g.large". */
+	readonly name: string;
+	readonly provider: 'aws' | 'device';
+	readonly region?: string;
+	readonly instanceType?: string;
+	readonly instanceId?: string;
+	readonly state: CloudMachineState;
+	readonly error?: string;
+	readonly createdAt: number;
+	readonly updatedAt: number;
+	/** Hard expiry; enforced inside the VM, by the main process and (when allowed) by EventBridge. */
+	readonly expiresAt?: number;
+	readonly tailnetHost?: string;
+	readonly tailnetIp?: string;
+	readonly serverPort?: number;
+	/** The folder chats use on the machine, e.g. /home/volt/work. */
+	readonly workspacePath?: string;
+	readonly pricePerHour?: number;
+	/** The chat that launched it, if any. */
+	readonly chatId?: string;
+	readonly steps: readonly ICloudLaunchStep[];
+}
+
+export interface ICloudLaunchRequest {
+	readonly instanceType: string;
+	readonly region?: string;
+	/** Hard lifetime, 1 to 12 hours (default 4). */
+	readonly hours?: number;
+	readonly diskGiB?: number;
+	readonly chatId?: string;
+	/** Same token, same machine: a retried launch never starts a second VM. */
+	readonly idempotencyToken: string;
+}
+
+/**
+ * How a window reaches one machine's Volt server. Short-lived; ask again on reconnect.
+ *
+ * Every address is this Mac's loopback: the main process keeps one tunnel per machine that
+ * speaks TLS to the server's own listener (port + 2) and checks its certificate against the
+ * SHA-256 pinned at install, so no token crosses plain HTTP to another address.
+ */
+export interface ICloudMachineConnection {
+	/** ws://127.0.0.1:<tunnel port>/ws?voltTicket=<one-time ticket>: the agent protocol, with `token`. */
+	readonly url: string;
+	/** http://127.0.0.1:<tunnel port>: the server's pages and the VS Code remote server under /code. */
+	readonly httpUrl: string;
+	readonly tunnelPort: number;
+	/** The server's owner token: the agent socket's first frame. */
+	readonly token: string;
+	/** The VS Code remote server's connection token (the handshake's `auth`). */
+	readonly workbenchToken: string;
+	readonly workspacePath: string;
+	/** The machine's tailnet name, for display and dev-server URLs. */
+	readonly host: string;
+	readonly tailnetIp: string;
+}
+
+/**
+ * The tunnel serves a connection only when its first HTTP request carries a single-use ticket in
+ * the query (`voltTicket=`). It strips the ticket and adds the machine's `volt-session` cookie
+ * itself, so the paired device token never leaves the main process.
+ */
+export const VOLT_TUNNEL_TICKET_QUERY = 'voltTicket';
+
+/** The remote authority of a machine window: `volt-machine+<id>`, as VS Code's `ssh-remote+<host>`. */
+export const VOLT_MACHINE_AUTHORITY_PREFIX = 'volt-machine';
+
+export function machineAuthority(id: string): string {
+	return `${VOLT_MACHINE_AUTHORITY_PREFIX}+${id}`;
+}
+
+export function machineIdOfAuthority(authority: string | undefined): string | undefined {
+	const match = authority ? /^volt-machine\+(w[0-9a-f]{6})$/.exec(authority) : null;
+	return match?.[1];
+}
+
+export interface IVoltCloudService {
+	readonly _serviceBrand: undefined;
+
+	readonly onDidChangeMachine: Event<ICloudMachine>;
+	readonly onDidChangeSetup: Event<ICloudSetupStatus>;
+
+	getSetup(refresh?: boolean): Promise<ICloudSetupStatus>;
+	setMethod(method: CloudConnectMethod, options?: { readonly profile?: string; readonly region?: string }): Promise<ICloudSetupStatus>;
+	/** Kept encrypted with the OS keychain; never written in the clear. */
+	setAccessKeys(accessKeyId: string, secretAccessKey: string): Promise<ICloudSetupStatus>;
+	/** Tailscale OAuth client with the auth_keys scope and tag:volt-worker: Volt mints one ephemeral key per worker. */
+	setTailscaleOAuthClient(clientId: string, clientSecret: string): Promise<ICloudSetupStatus>;
+	/** One one-off key for the next launch only. */
+	setTailscaleAuthKey(authKey: string): Promise<ICloudSetupStatus>;
+	/** The stack template and the console page to create it from. */
+	cloudFormation(): Promise<{ readonly template: string; readonly templatePath: string; readonly consoleUrl: string; readonly stackName: string }>;
+	/** Creates the stack with the CLI when the account allows it. */
+	deployCloudFormation(): Promise<ICloudSetupStatus>;
+
+	listInstanceTypes(region?: string): Promise<readonly ICloudInstanceType[]>;
+	recommend(prompt: string, region?: string): Promise<ICloudRecommendation>;
+
+	listMachines(): Promise<readonly ICloudMachine[]>;
+	launch(request: ICloudLaunchRequest): Promise<ICloudMachine>;
+	stop(id: string): Promise<ICloudMachine>;
+	resume(id: string): Promise<ICloudMachine>;
+	terminate(id: string): Promise<ICloudMachine>;
+	extend(id: string, hours: number): Promise<ICloudMachine>;
+	connection(id: string): Promise<ICloudMachineConnection | undefined>;
+	/** A fresh single-use ticket (60 s) for one more tunnel connection. */
+	tunnelTicket(id: string): Promise<string>;
+	/** Copies a folder from the machine to this Mac as a git bundle (commits included). */
+	fetchWorkspace(id: string, remotePath: string, localPath: string): Promise<{ readonly localPath: string; readonly head: string; readonly files: number }>;
+}
