@@ -1,0 +1,219 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* The Run popup, inside the quick input's window: its search line, hairline and 26px edge to edge rows. */
+.volt-run-popup {
+	font-size: 13px;
+	color: var(--vscode-quickInput-foreground, var(--vscode-foreground));
+}
+
+.volt-run-popup-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 38px;
+	padding: 0 7px 0 12px;
+	border-bottom: 1px solid color-mix(in srgb, var(--vscode-foreground) 18%, transparent);
+}
+
+.volt-run-popup-search-icon {
+	display: inline-flex;
+	flex: none;
+	opacity: 0.75;
+}
+
+.monaco-workbench .volt-run-popup .volt-run-popup-head .volt-run-popup-search-icon .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+.monaco-workbench .volt-run-popup input {
+	min-width: 0;
+	font-family: inherit;
+	font-size: 13px;
+	color: inherit;
+}
+
+.monaco-workbench .volt-run-popup input::placeholder {
+	color: var(--vscode-input-placeholderForeground);
+}
+
+.monaco-workbench .volt-run-popup input.volt-run-popup-search {
+	flex: 1;
+	height: 100%;
+	padding: 0;
+	border: none;
+	outline: none !important;
+	background: transparent;
+}
+
+.volt-run-popup-tree .monaco-list-row {
+	border-radius: 0;
+}
+
+.volt-run-popup-tree .monaco-tl-row {
+	padding-left: 4px;
+}
+
+/* Results are one flat list: no room kept for chevrons. */
+.volt-run-popup.searching .volt-run-popup-tree .monaco-tl-twistie {
+	width: 0;
+	padding: 0 !important;
+}
+
+.volt-run-popup.searching .volt-run-popup-tree .monaco-tl-row {
+	padding-left: 12px;
+}
+
+.volt-run-popup-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 26px;
+	padding-right: 12px;
+	min-width: 0;
+}
+
+.volt-run-popup-icon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	color: var(--vscode-icon-foreground);
+}
+
+.monaco-workbench .volt-run-popup .volt-run-popup-row .volt-run-popup-icon .codicon[class*='codicon-'] {
+	font-size: 14px;
+	color: inherit;
+}
+
+.volt-run-popup-row:is(.run, .live) > .volt-run-popup-icon {
+	color: var(--vscode-debugIcon-startForeground, var(--vscode-icon-foreground));
+}
+
+.volt-run-popup-row.quiet > :is(.volt-run-popup-icon, .volt-run-popup-label) {
+	opacity: 0.6;
+}
+
+/* The icon theme's icon for the file that defines the scripts. */
+.volt-run-popup-file-icon {
+	display: block;
+	width: 16px;
+	height: 16px;
+	overflow: hidden;
+}
+
+.volt-run-popup-file-icon::before {
+	display: block;
+	width: 16px !important;
+	height: 16px !important;
+	margin: 0;
+	padding: 0 !important;
+	background-size: 16px 16px !important;
+	background-repeat: no-repeat;
+	background-position: center !important;
+	font-size: 16px;
+	line-height: 16px !important;
+	text-align: center;
+}
+
+.volt-run-popup-label {
+	flex: none;
+	max-width: 60%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-run-popup-label .highlight {
+	color: var(--vscode-list-highlightForeground);
+	font-weight: 600;
+}
+
+.volt-run-popup-detail {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-run-popup-meta {
+	flex: none;
+	max-width: 40%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-run-popup-row.live > .volt-run-popup-meta {
+	color: var(--vscode-debugIcon-startForeground, var(--vscode-descriptionForeground));
+}
+
+.volt-run-popup-count {
+	flex: none;
+	min-width: 12px;
+	padding: 0 6px;
+	border-radius: 9px;
+	background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	line-height: 17px;
+	text-align: center;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-run-popup-meta:empty,
+.volt-run-popup-count:empty,
+.volt-run-popup-actions:empty,
+.volt-run-popup-empty:empty {
+	display: none;
+}
+
+/* A row's actions show on the row under the pointer or the highlight. */
+.volt-run-popup-actions {
+	display: none;
+	flex: none;
+	gap: 2px;
+	margin-right: -4px;
+}
+
+.volt-run-popup-tree .monaco-list-row:is(:hover, .focused) .volt-run-popup-actions:not(:empty) {
+	display: flex;
+}
+
+.volt-run-popup-action {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	border: none;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--vscode-icon-foreground);
+	cursor: pointer;
+}
+
+.volt-run-popup-action:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+}
+
+.monaco-workbench .volt-run-popup .volt-run-popup-action .codicon[class*='codicon-'] {
+	font-size: 14px;
+	color: inherit;
+}
+
+.volt-run-popup-empty {
+	padding: 10px 12px;
+	color: var(--vscode-descriptionForeground);
+}

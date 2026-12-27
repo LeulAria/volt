@@ -765,16 +765,23 @@ export class FolderBrowser extends Disposable {
 	}
 
 	private startNewFolder(): void {
-		if (this.searching || !this.dir) {
+		if (!this.dir) {
 			return;
 		}
+		if (this.searching) {
+			// A new folder goes into the folder being shown, not into search results.
+			this.toggleSearch();
+		}
+		// A name typed in the path field that matches no folder is most likely the one to create.
+		const typed = browseLeaf(this.input.value);
+		const suggested = typed && !this.rows.some(row => row.kind === 'folder' && row.entry.name.toLowerCase() === typed.toLowerCase()) ? typed : '';
 		this.newFolderStore.clear();
 		clearNode(this.newFolderHost);
 		this.newFolderHost.classList.remove('hidden');
 		this.newFolderHost.appendChild(renderIcon(Codicon.newFolder));
 		const input = this.newFolderStore.add(new InputBox(this.newFolderHost, undefined, {
 			placeholder: localize('voltFolders.newFolderName', "New folder name, then Enter"),
-			ariaLabel: localize('voltFolders.newFolder', "New folder"),
+			ariaLabel: localize('voltFolders.newFolderAria', "New folder name"),
 			tooltip: '',
 			inputBoxStyles: defaultInputBoxStyles,
 		}));
@@ -798,6 +805,10 @@ export class FolderBrowser extends Disposable {
 				try {
 					const created = await this.fsBrowse.mkdir(this.dir, name);
 					stop();
+					if (browseLeaf(this.input.value)) {
+						// Drop the filter, so the new folder is among the rows.
+						this.input.value = this.display(this.dir);
+					}
 					listingCache.delete(this.cacheKey(this.dir));
 					await this.load(this.dir, true);
 					await this.tree.updateChildren(TREE_ROOT, false);
@@ -811,7 +822,11 @@ export class FolderBrowser extends Disposable {
 				}
 			}
 		}));
+		if (suggested) {
+			input.value = suggested;
+		}
 		input.focus();
+		input.select();
 	}
 
 	private renderSection(): void {
@@ -834,8 +849,19 @@ export class FolderBrowser extends Disposable {
 		this.acceptHint = hint(['Enter'], this.acceptLabel.textContent || localize('voltFolders.add', "Add"));
 		hint([isMacintosh ? '\u232b' : 'Backspace'], localize('voltFolders.back', "Back"));
 		hint(['Esc'], this.options.escapeLabel ?? localize('voltFolders.close', "Close"));
+		const actions = append(footer, $('span.volt-folder-foot-actions'));
+		const newFolder = append(actions, $('button.volt-folder-reveal.volt-folder-new-button')) as HTMLButtonElement;
+		newFolder.type = 'button';
+		newFolder.appendChild(renderIcon(Codicon.newFolder));
+		append(newFolder, $('span.label')).textContent = localize('voltFolders.newFolder', "New Folder");
+		newFolder.title = localize('voltFolders.newFolderTitle', "Create a folder here ({0})", isMacintosh ? '\u2318N' : 'Ctrl+N');
+		this._register(addDisposableListener(newFolder, 'mousedown', e => e.preventDefault()));
+		this._register(addDisposableListener(newFolder, 'click', e => {
+			EventHelper.stop(e, true);
+			this.startNewFolder();
+		}));
 		if (CommandsRegistry.getCommand(REVEAL_IN_OS_COMMAND_ID)) {
-			const reveal = append(footer, $('button.volt-folder-reveal')) as HTMLButtonElement;
+			const reveal = append(actions, $('button.volt-folder-reveal')) as HTMLButtonElement;
 			reveal.type = 'button';
 			reveal.textContent = isMacintosh ? localize('voltFolders.openInFinder', "Open in Finder") : isWindows ? localize('voltFolders.openInExplorer', "Open in File Explorer") : localize('voltFolders.openInFiles', "Open in File Manager");
 			this._register(addDisposableListener(reveal, 'mousedown', e => e.preventDefault()));

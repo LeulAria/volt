@@ -29,10 +29,11 @@ export function createHttpDropdown<T extends string>(parent: HTMLElement, contex
 /**
  * A row's or a tab's actions in Volt's own menu (not the system's): the separators between the
  * actions become the menu's dividers. `anchor` is the button that opened it, or where the pointer was.
+ * `keys` names the key of an action, by its id, shown at the end of its row.
  */
-export function showHttpActionMenu(contextViewService: IContextViewService, anchor: HTMLElement | { readonly x: number; readonly y: number }, within: HTMLElement, actions: readonly IAction[], ariaLabel: string): IDisposable {
+export function showHttpActionMenu(contextViewService: IContextViewService, anchor: HTMLElement | { readonly x: number; readonly y: number }, within: HTMLElement, actions: readonly IAction[], ariaLabel: string, keys?: Readonly<Record<string, string>>): IDisposable {
 	const sections: IVoltMenuSection<IAction>[] = [];
-	let items: { id: string; label: string; data: IAction; disabled?: boolean; className?: string }[] = [];
+	let items: { id: string; label: string; data: IAction; disabled?: boolean; className?: string; keybinding?: string }[] = [];
 	const flush = () => {
 		if (items.length) {
 			sections.push({ id: `section${sections.length}`, items });
@@ -43,7 +44,7 @@ export function showHttpActionMenu(contextViewService: IContextViewService, anch
 		if (action instanceof Separator) {
 			flush();
 		} else {
-			items.push({ id: action.id, label: action.label, data: action, ...(action.enabled ? {} : { disabled: true }), ...(/delete/i.test(action.id) ? { className: 'volt-http-menu-danger' } : {}) });
+			items.push({ id: action.id, label: action.label, data: action, ...(action.enabled ? {} : { disabled: true }), ...(/delete/i.test(action.id) ? { className: 'volt-http-menu-danger' } : {}), ...(keys?.[action.id] ? { keybinding: keys[action.id] } : {}) });
 		}
 	}
 	flush();
@@ -61,7 +62,7 @@ export function showHttpActionMenu(contextViewService: IContextViewService, anch
 		anchor: target,
 		className: HTTP_MENU_CLASS,
 		align: 'left',
-		width: 200,
+		width: keys ? 220 : 200,
 		ariaLabel,
 		sections,
 		onPick: item => void item.data.run(),
@@ -643,6 +644,37 @@ export function renderHttpTabs<T extends string>(parent: HTMLElement, tabs: read
 	};
 	reveal();
 	parent.ownerDocument.defaultView?.requestAnimationFrame(reveal);
+}
+
+/**
+ * Tabs that share their row with something that must stay whole (a response's status, time and
+ * size): while every name fits they are tabs; in a row too tight for them they become one dropdown
+ * naming the tab in front, so no name is ever cut under what stands beside it.
+ */
+export function renderHttpFittedTabs<T extends string>(bar: HTMLElement, contextViewService: IContextViewService, tabs: readonly IHttpTabSpec<T>[], active: T, select: (id: T) => void, store: DisposableStore): void {
+	const strip = append(bar, $('.volt-http-res-tabs'));
+	renderHttpTabs(strip, tabs, active, select);
+	const pick = append(bar, $('.volt-http-tabs-pick'));
+	createHttpDropdown<T>(pick, contextViewService, {
+		options: tabs.map(tab => ({ id: tab.id, label: tab.count !== undefined ? `${tab.label} (${tab.count})` : tab.badge ? `${tab.label} ${tab.badge.text}` : tab.label })),
+		value: active,
+		ariaLabel: localize('voltHttp.showTab', "Show"),
+		align: 'left',
+		onChange: select,
+	}, store);
+	const fit = () => {
+		// Measured as tabs, then told: nothing is painted in between.
+		bar.classList.remove('tabs-collapsed');
+		bar.classList.toggle('tabs-collapsed', strip.scrollWidth > strip.clientWidth + 1);
+	};
+	const view = bar.ownerDocument.defaultView;
+	if (view) {
+		// Only the row is watched (its width is the pane's), so the switch cannot feed itself.
+		const observer = new view.ResizeObserver(fit);
+		observer.observe(bar);
+		store.add(toDisposable(() => observer.disconnect()));
+	}
+	fit();
 }
 
 export interface IHttpTableOptions {

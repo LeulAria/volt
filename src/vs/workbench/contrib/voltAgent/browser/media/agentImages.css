@@ -180,9 +180,24 @@
 	height: 20px;
 	line-height: 20px;
 	vertical-align: middle;
-	color: var(--vscode-descriptionForeground);
+	/* The chip's own color, like its name. In the composer the size is injected editor text, whose token
+	 * color (.monaco-editor .mtkN, as specific as this) would win: !important, like the name's. */
+	color: var(--volt-mention-fg, var(--vscode-descriptionForeground)) !important;
 	font-size: 12px;
 	cursor: pointer;
+}
+
+/* Hovered, the size is inside the chip: the name's plate runs on under it and rounds off after it. */
+.volt-agent-monaco .volt-agent-mention-pill.has-detail.hovered {
+	border-radius: 0;
+	box-shadow: none;
+}
+
+.volt-agent-monaco .volt-agent-mention-size.hovered {
+	--volt-mention-hover-bg: color-mix(in srgb, var(--volt-mention-fg) 16%, transparent);
+	background-color: var(--volt-mention-hover-bg);
+	box-shadow: 3px 0 0 var(--volt-mention-hover-bg);
+	border-radius: 0 4px 4px 0;
 }
 
 .volt-agent-inline-mention .volt-agent-mention-size {
@@ -220,10 +235,13 @@
 	flex-direction: column;
 	width: min(1180px, 100%);
 	height: min(840px, 100%);
+	border: 1px solid rgba(255, 255, 255, 0.16);
 	border-radius: 12px;
+	box-sizing: border-box;
 	background: #1b1b1b;
 	color: var(--volt-image-viewer-fg);
-	box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 24px 60px rgba(0, 0, 0, 0.5);
+	/* The border sets it off from the window behind; the shadow lifts it. */
+	box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
 	font-family: var(--volt-font);
 	font-size: 13px;
 	overflow: hidden;

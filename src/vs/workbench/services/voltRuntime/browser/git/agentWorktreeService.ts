@@ -20,9 +20,11 @@ import {
 	ICreatedAgentWorktree,
 	IEnsuredAgentWorktree,
 	IGitRunResult,
+	IManagedWorktreeRef,
 	IReleasedWorktreeBranch,
 	IWorktreeFiles,
 	archivedWorktreeCandidates,
+	settledWorktreeCandidates,
 	branchNameFromTitle,
 	createAgentWorktree,
 	ensureAgentWorktree,
@@ -71,16 +73,30 @@ export class AgentWorktreeService implements IAgentWorktreeService {
 
 	async pruneArchived(): Promise<void> {
 		await this.history.whenReady;
-		const worktreesRoot = this.worktreesRoot();
-		const owners = this.history.list({ includeArchived: true }).map(meta => ({
+		await this.pruneKeepingBranches(archivedWorktreeCandidates(this.owners(), this.worktreesRoot()), 'archived');
+	}
+
+	async pruneSettled(): Promise<void> {
+		await this.history.whenReady;
+		await this.pruneKeepingBranches(settledWorktreeCandidates(this.owners(), this.worktreesRoot()), 'settled');
+	}
+
+	private owners(): IManagedWorktreeRef[] {
+		return this.history.list({ includeArchived: true }).map(meta => ({
 			sessionId: meta.id,
 			path: meta.worktreePath,
 			branch: meta.worktreeBranch,
 			archived: meta.archived,
+			settled: meta.settled,
+			running: meta.status === 'running',
 			updatedAt: meta.updatedAt,
 			workspaceFolder: meta.workspaceFolder,
 		}));
-		const candidates = archivedWorktreeCandidates(owners, worktreesRoot);
+	}
+
+	/** Clean checkouts only: a dirty one stays, and its branch always does, so the next prompt can recreate it. */
+	private async pruneKeepingBranches(candidates: readonly IManagedWorktreeRef[], why: string): Promise<void> {
+		const worktreesRoot = this.worktreesRoot();
 		for (const candidate of candidates) {
 			const repoRoot = candidate.workspaceFolder;
 			const path = candidate.path;
@@ -89,7 +105,7 @@ export class AgentWorktreeService implements IAgentWorktreeService {
 				continue;
 			}
 			try {
-				await removeAgentWorktree({
+				const result = await removeAgentWorktree({
 					run: (cwd, args) => this.git(cwd, args),
 					files: this.files(),
 					repoRoot,
@@ -99,6 +115,11 @@ export class AgentWorktreeService implements IAgentWorktreeService {
 					deleteBranch: false,
 					force: false,
 				});
+				if (result === 'removed') {
+					this.logService.info(`[agent worktree] removed ${path} of ${why} chat ${candidate.sessionId}; ${branch} stays`);
+				} else if (result === 'dirty') {
+					this.logService.info(`[agent worktree] kept ${path} of ${why} chat ${candidate.sessionId}: it has uncommitted changes`);
+				}
 			} catch (err) {
 				this.logService.warn(`[agent worktree] could not prune ${path}`, err);
 			}
@@ -208,7 +229,11 @@ class AgentWorktreeRetentionContribution extends Disposable {
 		@IAgentWorktreeService worktrees: IAgentWorktreeService,
 	) {
 		super();
-		void history.whenReady.then(() => worktrees.pruneArchived());
+		// Settled: also catches chats settled elsewhere and checkouts that were dirty when they settled.
+		void history.whenReady.then(async () => {
+			await worktrees.pruneArchived();
+			await worktrees.pruneSettled();
+		});
 	}
 }
 

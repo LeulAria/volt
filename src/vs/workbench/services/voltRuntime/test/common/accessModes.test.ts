@@ -10,10 +10,10 @@ import { ACCESS_MODE_OPTIONS, accessModeOption, DEFAULT_ACCESS_MODE, normalizeVo
 suite('Volt access modes', () => {
 	ensureNoDisposablesAreLeakedInTestSuite();
 
-	test('fresh installs default to Supervised', () => {
-		assert.strictEqual(DEFAULT_ACCESS_MODE, 'supervised');
-		assert.strictEqual(normalizeVoltAccessMode(undefined), 'supervised');
-		assert.strictEqual(normalizeVoltAccessMode('not-a-mode'), 'supervised');
+	test('fresh installs default to Full access', () => {
+		assert.strictEqual(DEFAULT_ACCESS_MODE, 'full-access');
+		assert.strictEqual(normalizeVoltAccessMode(undefined), 'full-access');
+		assert.strictEqual(normalizeVoltAccessMode('not-a-mode'), 'full-access');
 		assert.strictEqual(ACCESS_MODE_OPTIONS[0].id, 'supervised');
 		assert.strictEqual(accessModeOption('supervised').id, 'supervised');
 	});

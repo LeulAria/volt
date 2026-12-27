@@ -7,11 +7,12 @@ import { localize, localize2 } from '../../../../../nls.js';
 import { Action2, registerAction2 } from '../../../../../platform/actions/common/actions.js';
 import { Extensions as ConfigurationExtensions, IConfigurationRegistry } from '../../../../../platform/configuration/common/configurationRegistry.js';
 import { ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
+import { VOLT_TERMINAL_HIGHLIGHT_SETTING } from '../../../terminal/browser/voltTerminalHighlighter.js';
 import { Registry } from '../../../../../platform/registry/common/platform.js';
 import { AGENT_STATUS_BAR_VISIBLE_KEY } from '../../../../browser/parts/titlebar/layoutModeStartup.js';
 import { activeAgentSessionId } from '../editor/agentSessionCommands.js';
-import { AGENT_RUN_SHOW_IN_VOLT_SETTING, AGENT_RUN_STATUS_ITEMS_SETTING } from '../../common/agentRunSettings.js';
-import { AGENT_RUN_START_COMMAND_ID, IAgentRunService } from './agentRunService.js';
+import { AGENT_RUN_SHOW_IN_VOLT_SETTING, AGENT_RUN_STATUS_ITEMS_SETTING, AGENT_TERMINAL_OPEN_ON_START_SETTING } from '../../common/agentRunSettings.js';
+import { AGENT_RUN_PICK_COMMAND_ID, AGENT_RUN_START_COMMAND_ID, IAgentRunService } from './agentRunService.js';
 import './agentRunToolbar.js';
 
 Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).registerConfiguration({
@@ -30,6 +31,16 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
 			default: true,
 			description: localize('agentRun.statusItems.setting', "Show the status bar items extensions add (Live Server's Go Live, the Flutter device) under Run in the chat side toolbar."),
 			tags: ['statusBar'],
+		},
+		[AGENT_TERMINAL_OPEN_ON_START_SETTING]: {
+			type: 'boolean',
+			default: false,
+			description: localize('agentRun.openOnStart', "Open a terminal as soon as an agent or Run Script starts it. Off, it runs in the background: open it from its chip above the composer, or from Run Script."),
+		},
+		[VOLT_TERMINAL_HIGHLIGHT_SETTING]: {
+			type: 'boolean',
+			default: true,
+			description: localize('agentRun.highlightOutput', "Color errors, warnings, paths, links, text in quotes and numbers in terminal output that has no colors of its own."),
 		},
 		[AGENT_RUN_SHOW_IN_VOLT_SETTING]: {
 			type: 'boolean',
@@ -56,7 +67,7 @@ registerAction2(class extends Action2 {
 
 registerAction2(class extends Action2 {
 	constructor() {
-		super({ id: 'volt.agent.run.pick', visibility: 'internal', title: localize2('agentRun.pick', "Select How to Run the Project"), category: localize2('volt', "Volt"), f1: true });
+		super({ id: AGENT_RUN_PICK_COMMAND_ID, visibility: 'internal', title: localize2('agentRun.pick', "Select How to Run the Project"), category: localize2('volt', "Volt"), f1: true });
 	}
 	run(accessor: ServicesAccessor): Promise<void> | void {
 		const { runService, target: runTarget } = target(accessor);

@@ -318,8 +318,25 @@
 	margin-left: 2px;
 }
 
-.volt-folder-reveal {
+.volt-folder-foot-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
 	margin-left: auto;
+	flex-shrink: 0;
+}
+
+.volt-folder-new-button {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+
+.volt-folder-foot .volt-folder-foot-actions .volt-folder-new-button .codicon {
+	font-size: 14px;
+}
+
+.volt-folder-reveal {
 	flex-shrink: 0;
 	padding: 2px 4px;
 	border: 0;

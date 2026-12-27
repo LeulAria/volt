@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Speaker</title><style>body { margin: 0; background: #000 }</style></head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { film, ease, key, span } from 'volt/motion.js';
+import { Stage, reveal } from 'volt/stage.js';
+import { Studio, materials, box, turned, cut } from 'volt/studio.js';
+
+const stage = new Stage({ width: 1920, height: 1080, finish: { grain: 0, vignette: 0 } });
+const studio = new Studio({ paper: '#c9b8a2', size: 1, mm: 85, warm: .4 });
+
+// A desk speaker, built from the parts it would really have: shell, grille, ring, knob, feet.
+const speaker = new THREE.Group();
+studio.scene.add(speaker);
+const add = (geometry, material, at, turn) => studio.add(geometry, material, { at, turn, parent: speaker });
+add(box(.92, 1.22, .62, .09), materials.wood({ color: '#6f4327', roughness: .42 }), [0, .65, 0]);
+const front = cut(shape => { shape.moveTo(-.38, -.53); shape.lineTo(.38, -.53); shape.lineTo(.38, .53); shape.lineTo(-.38, .53); shape.closePath(); }, .03, .01);
+add(front, materials.rubber({ color: '#191a1c' }), [0, .65, .312]);
+const ring = (inner, outer, depth) => turned([[inner, 0], [outer - .012, 0], [outer, .012], [outer, depth - .012], [outer - .012, depth], [inner, depth]], { smooth: false });
+const cone = turned([[0, .022], [.05, .02], [.07, .004], [.2, .02], [.235, .03], [.262, .018], [.28, .022]]);
+for (const [y, size] of [[.44, 1], [.94, .52]]) {
+	const woofer = add(cone, materials.rubber({ color: '#26272a', roughness: .6 }), [0, y, .318], [90, 0, 0]);
+	woofer.scale.setScalar(size);
+	woofer.userData.beats = size === 1;
+	add(ring(.268, .312, .034), materials.brass({ roughness: .26 }), [0, y, .322], [90, 0, 0]).scale.set(size, 1, size);
+}
+const holes = new THREE.InstancedMesh(new THREE.CylinderGeometry(.004, .004, .004, 12).rotateX(Math.PI / 2), materials.steel(), 4);
+[[-.35, .16], [.35, .16], [-.35, 1.14], [.35, 1.14]].forEach(([x, y], i) => holes.setMatrixAt(i, new THREE.Matrix4().makeScale(2.6, 2.6, 2).setPosition(x, y, .33)));
+speaker.add(holes);
+for (const [x, z] of [[-.34, -.2], [.34, -.2], [-.34, .2], [.34, .2]]) { add(new THREE.CylinderGeometry(.04, .034, .04, 40), materials.brass(), [x, .02, z]); }
+
+const line = await stage.text('Room for the low notes.', { size: 74, weight: 540, tracking: -.04, color: '#22160d' });
+const T = { move: .1, words: 1.5, stop: 6 };
+
+film({
+	stage, duration: T.stop, fps: 60, marks: { words: T.words },
+	seek(t) {
+		stage.begin(t);
+		speaker.rotation.y = key(t, [[0, -.75], [2.6, -.42, ease.swing], [T.stop, -.34, ease.linear]]);
+		// The large cone moves with the bass, a few millimetres.
+		const beat = Math.exp(-((t * 1.6) % 1) * 7) * .018;
+		speaker.traverse(part => { if (part.userData.beats) { part.position.z = .318 + beat; } });
+		studio.shoot([key(t, [[0, .9], [2.6, .1, ease.swing]]), 1.05, key(t, [[0, 3.3], [2.6, 5.3, ease.swing], [T.stop, 5.05, ease.linear]])], [key(t, [[0, 0], [2.6, .66, ease.swing]]), .62, 0]).focusOn([0, .7, .3], .3);
+		stage.paint(studio);
+		line.at({ x: 430, y: -20, each: reveal(t, { at: T.words, dur: .8 }) });
+		return stage.draw();
+	},
+	score(s) {
+		// A bass line a real speaker would move to, on skins and wood.
+		const beat = .625;
+		s.air(0, { level: .016, tone: 220 });
+		[['E1', 0], ['E1', 1.5], ['G1', 2.75], ['A1', 4], ['A1', 5.5], ['D1', 6.5], ['E1', 8]].forEach(([note, at]) => s.bass(at * beat, note, { dur: .85, level: .5 }));
+		for (let i = 0; i < 9; i += 2) { s.drum(i * beat, 'kick', { level: .5 }); s.drum((i + 1) * beat, 'rim', { level: .12, pan: .2 }); }
+		s.strings(T.words - .3, ['E3', 'B3', 'G4'], { dur: 4.4, level: .1, bright: .25 });
+		s.rustle(T.words, { dur: .5, level: .04, pan: .3 });
+	},
+});
+</script>
+</body>
+</html>

@@ -39,6 +39,7 @@ import {
 	sessionSummary,
 	sessionWorkState,
 	sortWorkingSessions,
+	splitChildChats,
 	uniqueHomeFolders,
 	unsentDraftForFolder,
 } from '../../browser/home/agentHomeModel.js';
@@ -282,6 +283,24 @@ suite('Agent home list model', () => {
 		// Without a second level the groups are not shown at all.
 		const flat = buildAgentHomeTree([], [session('a'), session('loose')], view({ grouping: 'status' }), { chatGroups: groups });
 		assert.deepStrictEqual(flat.map(node => node.element.type === 'bucket' ? node.element.id : node.element.type), ['done']);
+	});
+
+	test('By status a ticket stands in one place with all its chats', () => {
+		const ticket = [{ id: 'ticket:gh/1', name: '#1 Fix it', chats: ['a', 'b', 'c'] }];
+		const rows = (tree: readonly IAgentHomeNode[]) => Object.fromEntries(tree.flatMap(node => node.element.type === 'bucket' ? [[node.element.id, allSessionIds(node.children ?? [])]] : []));
+		const build = (sessions: IAgentSessionMeta[], workingShelf = true) => rows(buildAgentHomeTree([], sessions, view({ grouping: 'status' }), { chatGroups: ticket, workingShelf }));
+		const loose = session('loose', { settled: true });
+		// One chat works: the whole ticket is in Working; a settled chat on no ticket stays settled.
+		assert.deepStrictEqual(build([session('a', { status: 'running' }), session('b'), session('c', { settled: true }), loose]), { working: ['a', 'b', 'c'], settled: ['loose'] });
+		assert.deepStrictEqual(build([session('a', { status: 'running' }), session('b'), session('c', { settled: true }), loose], false), { working: ['a', 'b', 'c'], settled: ['loose'] });
+		// None works and one is done: the ticket is in Done, its settled chat with it.
+		assert.deepStrictEqual(build([session('a'), session('b'), session('c', { settled: true }), loose]), { done: ['a', 'b', 'c'], settled: ['loose'] });
+		// A chat just spun off the ticket (still a draft) lists with the ticket, not under Draft.
+		const draft = session('c', { turnCount: 0, status: 'idle' });
+		assert.deepStrictEqual(build([session('a'), session('b'), draft, loose]).done, ['a', 'b', 'c']);
+		assert.deepStrictEqual(build([session('a', { status: 'running' }), session('b'), draft, loose]).working, ['a', 'b', 'c']);
+		// Every chat settled: the ticket is in Settled.
+		assert.deepStrictEqual(build([session('a', { settled: true }), session('b', { settled: true }), session('c', { settled: true })]), { settled: ['a', 'b', 'c'] });
 	});
 
 	test('Status grouping lists Settled and Snooze as headers after Done, only when used', () => {
@@ -558,7 +577,7 @@ suite('Agent home list model', () => {
 		assert.ok(blank);
 		assert.strictEqual(blank.turnCount, 0);
 		assert.strictEqual(blank.title, '');
-		assert.deepStrictEqual(sessionMetaParts(blank, { workspace: 'volt' }, view(), 1_000), [], 'the badge says Draft');
+		assert.deepStrictEqual(sessionMetaParts(blank, {}, view(), 1_000), [], 'the badge says Draft');
 		assert.deepStrictEqual(sessionMetaParts(blank, { workspace: 'volt' }, view({ show: ['environment', 'pr'] }), 1_000), ['Draft']);
 
 		// Saved unsent text is already a row. The open editor must not add a second one.
@@ -597,11 +616,13 @@ suite('Agent home list model', () => {
 	});
 
 	test('two-line tabs: branch (worktree first), else the project, and the model; the Show menu turns parts off', () => {
-		const full = view();
+		assert.ok(!isTwoLineView(view()), 'Show Details starts off: one line per tab');
+		const full = view({ show: ['status', 'updated', 'environment', 'pr', 'branch', 'model', 'summary', 'details'] });
 		assert.ok(isTwoLineView(full));
 		assert.ok(!isTwoLineView(view({ show: ['status', 'updated'] })), 'with nothing for the second line, tabs stay one line');
-		assert.ok(isTwoLineView(view({ show: ['summary'] })));
-		assert.ok(isTwoLineView(view({ show: ['pr'] })));
+		assert.ok(isTwoLineView(view({ show: ['summary', 'details'] })));
+		assert.ok(isTwoLineView(view({ show: ['pr', 'details'] })));
+		assert.ok(!isTwoLineView(view({ show: ['branch', 'model', 'summary', 'pr'] })), 'Show Details off: every row is one line');
 
 		const worktree = session('w', { worktreeBranch: 'volt/abc12345', model: 'Opus 4.5' });
 		assert.deepStrictEqual(sessionSecondLine(worktree, { workspace: 'volt', branch: 'main' }, full), { branch: 'volt/abc12345', model: 'Opus 4.5' });
@@ -816,5 +837,22 @@ suite('Agent home list model', () => {
 		assert.strictEqual(sending.summary, undefined);
 		assert.strictEqual(sending.lastPrompt, 'now add tests');
 		assert.deepStrictEqual(sessionSummary(sending), { tone: 'ask', text: 'now add tests' });
+	});
+
+	test('subagents and side chats go under their chat, newest first; orphans stay listed', () => {
+		const sessions = [
+			session('main'),
+			session('sub-old', { parentId: 'main', subagent: true, updatedAt: 2 }),
+			session('sub-new', { parentId: 'main', subagent: true, updatedAt: 5 }),
+			session('side', { parentId: 'main' }),
+			session('orphan-side', { parentId: 'gone' }),
+			session('orphan-sub', { parentId: 'gone', subagent: true }),
+			session('other'),
+		];
+		const { top, children } = splitChildChats(sessions, s => !!s.subagent, s => s.parentId);
+		assert.deepStrictEqual(top.map(s => s.id), ['main', 'orphan-side', 'other']);
+		assert.deepStrictEqual(children.get('main')?.subagents.map(s => s.id), ['sub-new', 'sub-old']);
+		assert.deepStrictEqual(children.get('main')?.sideChats.map(s => s.id), ['side']);
+		assert.strictEqual(children.get('other'), undefined);
 	});
 });

@@ -6,8 +6,10 @@
 import './media/voltTrustDialog.css';
 import { $, addDisposableListener, append, EventType, getActiveElement, isHTMLElement } from '../../../../base/browser/dom.js';
 import { StandardKeyboardEvent } from '../../../../base/browser/keyboardEvent.js';
+import { Codicon } from '../../../../base/common/codicons.js';
 import { KeyCode } from '../../../../base/common/keyCodes.js';
 import { DisposableStore } from '../../../../base/common/lifecycle.js';
+import { ThemeIcon } from '../../../../base/common/themables.js';
 import { URI } from '../../../../base/common/uri.js';
 import { localize } from '../../../../nls.js';
 import { ILayoutService } from '../../../../platform/layout/browser/layoutService.js';
@@ -38,8 +40,9 @@ export function stripMnemonic(label: string): string {
 }
 
 /**
- * Volt's workspace trust sheet: a compact card in place of the stock shield dialog, with the folder
- * as an info row, what trust turns on, the parent-folder switch and two buttons. Same
+ * Volt's workspace trust sheet: a panel in place of the stock shield dialog, built from full-width
+ * bands: a header bar, the folder strip, what trust turns on (a line each) and a footer bar with the
+ * parent-folder switch and two buttons. Same
  * outcomes as the stock prompt: trust (optionally the parent folder) or restricted mode. Escape
  * does nothing, as before (the stock prompt has no close action).
  */
@@ -59,18 +62,27 @@ function renderVoltTrustDialog(overlay: HTMLElement, options: IVoltTrustDialogOp
 	layoutService.activeContainer.appendChild(overlay);
 	const card = append(overlay, $('.volt-trust-card', { role: 'dialog', 'aria-modal': 'true' }));
 
-	// Header: folder-lock glyph, title, subtitle
+	// Header bar: folder-lock glyph, title, Learn more at the far end
 	const header = append(card, $('.volt-trust-header'));
 	append(header, createFolderLockIcon(card.ownerDocument));
-	const headerText = append(header, $('.volt-trust-header-text'));
-	const titleEl = append(headerText, $('.volt-trust-title', { id: 'volt-trust-title' }));
+	const titleEl = append(header, $('.volt-trust-title', { id: 'volt-trust-title' }));
 	titleEl.textContent = options.title;
-	const subtitleEl = append(headerText, $('.volt-trust-subtitle', { id: 'volt-trust-subtitle' }));
-	subtitleEl.textContent = options.subtitle;
 	card.setAttribute('aria-labelledby', 'volt-trust-title');
 	card.setAttribute('aria-describedby', 'volt-trust-subtitle');
+	if (options.learnMoreUrl) {
+		const link = append(header, $('a.volt-trust-learn', { href: '#', role: 'link' }));
+		link.textContent = localize('voltTrust.learnMore', "Learn more");
+		const url = options.learnMoreUrl;
+		store.add(addDisposableListener(link, EventType.CLICK, e => {
+			e.preventDefault();
+			openerService.open(URI.parse(url), { openExternal: true });
+		}));
+	}
 
-	// Location: muted label, path in mono, truncated in the middle
+	const subtitleEl = append(card, $('.volt-trust-subtitle', { id: 'volt-trust-subtitle' }));
+	subtitleEl.textContent = options.subtitle;
+
+	// Location: a full-width strip, label then the path in mono, truncated in the middle
 	if (options.location) {
 		const info = append(card, $('.volt-trust-info'));
 		append(info, $('.volt-trust-label')).textContent = options.locationLabel;
@@ -84,20 +96,19 @@ function renderVoltTrustDialog(overlay: HTMLElement, options: IVoltTrustDialogOp
 		}
 	}
 
-	// What trust turns on: three columns
-	const sectionHead = append(card, $('.volt-trust-section-head'));
-	append(sectionHead, $('.volt-trust-section-label')).textContent = localize('voltTrust.section', "Needs trust");
+	// What trust turns on: one line each, icon, name, what it covers
+	append(card, $('.volt-trust-section-label')).textContent = localize('voltTrust.section', "Needs trust");
 	const list = append(card, $('.volt-trust-rows', { role: 'list' }));
-	const rows: Array<[string, string]> = [
-		[localize('voltTrust.tasks', "Tasks and debugging"), localize('voltTrust.tasksDesc', "Build scripts and launch configurations")],
-		[localize('voltTrust.extensions', "Extensions and agents"), localize('voltTrust.extensionsDesc', "Tools that can run code from this folder")],
-		[localize('voltTrust.settings', "Workspace settings"), localize('voltTrust.settingsDesc', "Settings that point at programs to run")],
+	const rows: Array<[ThemeIcon, string, string]> = [
+		[Codicon.debugAlt, localize('voltTrust.tasks', "Tasks and debugging"), localize('voltTrust.tasksDesc', "Build scripts and launch configurations")],
+		[Codicon.extensions, localize('voltTrust.extensions', "Extensions and agents"), localize('voltTrust.extensionsDesc', "Tools that can run code from this folder")],
+		[Codicon.settingsGear, localize('voltTrust.settings', "Workspace settings"), localize('voltTrust.settingsDesc', "Settings that point at programs to run")],
 	];
-	for (const [name, description] of rows) {
+	for (const [icon, name, description] of rows) {
 		const row = append(list, $('.volt-trust-row', { role: 'listitem' }));
-		const text = append(row, $('.volt-trust-row-text'));
-		append(text, $('.volt-trust-row-name')).textContent = name;
-		append(text, $('.volt-trust-row-desc')).textContent = description;
+		append(row, $('span.volt-trust-row-icon' + ThemeIcon.asCSSSelector(icon), { 'aria-hidden': 'true' }));
+		append(row, $('.volt-trust-row-name')).textContent = name;
+		append(row, $('.volt-trust-row-desc')).textContent = description;
 	}
 
 	// Footer: parent-folder switch on the left, buttons on the right
@@ -131,17 +142,6 @@ function renderVoltTrustDialog(overlay: HTMLElement, options: IVoltTrustDialogOp
 	const trustButton = store.add(createVoltButton(actions, 'primary', { title: false }));
 	trustButton.label = options.trustLabel;
 	trustButton.element.classList.add('volt-trust-primary');
-
-	if (options.learnMoreUrl) {
-		subtitleEl.append(' ');
-		const link = append(subtitleEl, $('a.volt-trust-learn', { href: '#', role: 'link' }));
-		link.textContent = localize('voltTrust.learnMore', "Learn more");
-		const url = options.learnMoreUrl;
-		store.add(addDisposableListener(link, EventType.CLICK, e => {
-			e.preventDefault();
-			openerService.open(URI.parse(url), { openExternal: true });
-		}));
-	}
 
 	return new Promise<IVoltTrustDialogResult>(resolve => {
 		const close = (trusted: boolean) => {
@@ -180,7 +180,7 @@ function renderVoltTrustDialog(overlay: HTMLElement, options: IVoltTrustDialogOp
 	});
 }
 
-/** Lucide `folder-lock` (AriaIcons), drawn at a 1.3px stroke without a tile. */
+/** Lucide `folder-lock` (AriaIcons), drawn at a 1.5px stroke without a tile. */
 function createFolderLockIcon(doc: Document): SVGElement {
 	const ns = 'http://www.w3.org/2000/svg';
 	const svg = doc.createElementNS(ns, 'svg');

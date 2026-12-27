@@ -39,7 +39,7 @@ import { formatCost } from '../usage/agentUsageFormat.js';
 import { chatBudgetGate, IChatBudgetGate } from '../../../../services/voltRuntime/common/audit/chatBudget.js';
 import { friendlyToolTitle } from '../blocks/agentHostToolActivity.js';
 import { buildAgentUsage, buildSessionUsage, buildToolUsage, ISessionAgentUsage, ISessionUsageMessage, ISessionUsageModelRef, ISessionUsageOptions, ISessionUsageSummary, ISessionUsageTask, sessionModelIds } from './agentSessionUsage.js';
-import { AgentSessionUsagePanel, createSessionUsageIcon, ISessionUsageExtras } from './agentSessionUsagePanel.js';
+import { AgentSessionUsagePanel, createSessionUsageIcon, ISessionUsageExtras, ISubagentBudget } from './agentSessionUsagePanel.js';
 
 /** A refresh that would count this many messages never counted before waits for the window to be idle. */
 const COUNT_NOW_MAX = 200;
@@ -103,6 +103,8 @@ export interface IAgentContextUsageHost {
 	openSessionAgent?(parentId: string, taskId: string): void;
 	/** The chat's budget in USD (0: none) and the spend the user last chose to continue past. */
 	getChatBudget?(): { readonly budgetUsd: number; readonly acknowledgedUsd?: number } | undefined;
+	/** What the chat's subagents spent of this request's budget, when one is set. */
+	getSubagentBudget?(): ISubagentBudget | undefined;
 	/** After the session figures were recounted while a budget is set. */
 	onDidRefreshChatSpend?(spend: IAgentChatSpend): void;
 }
@@ -531,7 +533,8 @@ export class AgentContextUsageView extends Disposable {
 		return {
 			...(agents ? { agents } : {}),
 			tools: buildToolUsage(this.host.getSessionMessages?.() ?? [], { label: friendlyToolTitle }),
-			...(spend.gate.state !== 'off' ? { budget: { budgetUsd: spend.budgetUsd, spentUsd: spend.spentUsd, state: spend.gate.state } } : {}),
+			...(spend.gate.state !== 'off' ? { budget: { budgetUsd: spend.budgetUsd, spentUsd: spend.spentUsd } } : {}),
+			...(this.host.getSubagentBudget?.() ? { subagentBudget: this.host.getSubagentBudget() } : {}),
 		};
 	}
 
@@ -593,9 +596,10 @@ export class AgentContextUsageView extends Disposable {
 		this.sessionLabel.hidden = !priced;
 		// A running Claude turn reports its cost before its tokens.
 		const tokens = summary.total > 0 || !summary.uncountedTurns ? formatContextTokens(summary.total) : '\u2014';
-		const detail = priced
-			? localize('voltAgent.sessionUsage.button', "Session usage: {0} tokens · {1}", tokens, formatCost(summary.costUsd))
-			: localize('voltAgent.sessionUsage.buttonTokens', "Session usage: {0} tokens", tokens);
+		const detail = priced && spend.budgetUsd > 0 && spend.spentUsd !== undefined
+			? localize('voltAgent.sessionUsage.buttonBudget', "Session usage: {0} tokens \u00b7 {1} of {2} budget", tokens, formatCost(spend.spentUsd), formatCost(spend.budgetUsd))
+			: priced ? localize('voltAgent.sessionUsage.button', "Session usage: {0} tokens · {1}", tokens, formatCost(summary.costUsd))
+				: localize('voltAgent.sessionUsage.buttonTokens', "Session usage: {0} tokens", tokens);
 		this.sessionButton.setAttribute('aria-label', detail);
 		this.sessionButton.setAttribute('aria-expanded', String(!!this.sessionPanel));
 		setAgentTooltip(this.sessionButton, detail);

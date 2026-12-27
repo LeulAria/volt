@@ -1,0 +1,7 @@
+src/**
+node_modules/**
+esbuild.*
+package-lock.json
+tsconfig.json
+.gitignore
+.npmrc

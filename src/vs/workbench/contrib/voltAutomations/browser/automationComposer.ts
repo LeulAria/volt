@@ -403,6 +403,12 @@ export class AutomationComposer extends Disposable {
 	private textChanged(): void {
 		this.host.update({ instructions: this.input.value });
 		this.fit();
+		// Text going in at the end stays in view past the height cap (dictation's edits never scroll).
+		const area = this.input;
+		if (area.selectionEnd === area.value.length) {
+			area.scrollTop = area.scrollHeight;
+			this.syncOverflow();
+		}
 	}
 
 	private fit(): void {

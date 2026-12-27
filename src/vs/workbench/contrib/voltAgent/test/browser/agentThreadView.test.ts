@@ -108,7 +108,9 @@ suite('Agent thread view', () => {
 		thread.inner.style.paddingBottom = '200px';
 		mainWindow.document.body.appendChild(thread.element);
 		try {
-			const content = thread.inner.appendChild($('div'));
+			// The shown chat's transcript (its exchanges) lives in `thread.content`, inside the scroller.
+			thread.content.style.padding = '0';
+			const content = thread.content.appendChild($('div'));
 			content.style.height = '1000px';
 			content.style.flexShrink = '0';
 			thread.scroll.scanDomNode();
@@ -152,9 +154,11 @@ suite('Agent thread view', () => {
 		// adds once another suite loads it.
 		thread.inner.style.padding = '0';
 		thread.inner.style.gap = '0';
+		thread.content.style.padding = '0';
+		thread.content.style.gap = '0';
 		mainWindow.document.body.appendChild(thread.element);
 		try {
-			const exchange = thread.inner.appendChild($('.volt-agent-exchange'));
+			const exchange = thread.content.appendChild($('.volt-agent-exchange'));
 			exchange.style.cssText = 'margin: 0; gap: 0;';
 			const card = exchange.appendChild($('.volt-agent-turn.user'));
 			card.style.cssText = 'position: sticky; top: 0; height: 40px; margin: 0; padding: 0;';
@@ -198,7 +202,7 @@ suite('Agent thread view', () => {
 			for (const row of rows.slice(4)) {
 				row.remove();
 			}
-			thread.inner.appendChild($('div')).style.height = '600px';
+			thread.content.appendChild($('div')).style.height = '600px';
 			thread.scroll.scanDomNode();
 			assert.deepStrictEqual(at(100), []);
 			assert.strictEqual(reply.classList.contains('volt-under-stuck'), true);
@@ -206,5 +210,31 @@ suite('Agent thread view', () => {
 		} finally {
 			thread.element.remove();
 		}
+	});
+	test('a parked transcript stays in the scroller, hidden and out of reach, and shows again as it was', () => {
+		const thread = store.add(new AgentThreadView());
+		const changes: HTMLElement[] = [];
+		store.add(thread.onDidChangeContent(content => changes.push(content)));
+		const first = thread.content;
+		first.appendChild($('.volt-agent-exchange.first-chat'));
+
+		const parked = thread.parkContent();
+		assert.strictEqual(parked, first);
+		assert.notStrictEqual(thread.content, first, 'a new, empty transcript is shown');
+		assert.strictEqual(thread.content.childElementCount, 0);
+		assert.strictEqual(first.parentElement, thread.inner, 'the parked transcript is not detached');
+		assert.ok(first.classList.contains('parked') && first.inert && first.getAttribute('aria-hidden') === 'true');
+		assert.strictEqual(thread.content.querySelector('.first-chat'), null, 'the shown chat cannot see the parked one');
+
+		thread.content.appendChild($('.volt-agent-exchange.second-chat'));
+		const second = thread.parkContent();
+		const empty = thread.content;
+		thread.unparkContent(first);
+		assert.strictEqual(thread.content, first);
+		assert.ok(!first.classList.contains('parked') && !first.inert && !first.hasAttribute('aria-hidden'));
+		assert.strictEqual(first.parentElement, thread.inner, 'shown again where it was parked, not moved (a move would drop its layout)');
+		assert.strictEqual(empty.parentElement, null, 'the empty transcript it replaced is gone');
+		assert.ok(second.classList.contains('parked') && second.parentElement === thread.inner, 'other parked chats stay parked');
+		assert.deepStrictEqual(changes, [changes[0], changes[1], first]);
 	});
 });

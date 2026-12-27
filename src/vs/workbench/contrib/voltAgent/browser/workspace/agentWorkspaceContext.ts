@@ -16,7 +16,7 @@ import { IEditorService } from '../../../../services/editor/common/editorService
 import { IAgentWorktreeService } from '../../../../services/voltRuntime/common/git/agentWorktree.js';
 import { IVoltBrowserService } from '../../../../../platform/voltBrowser/common/voltBrowser.js';
 import { isTerminalLive } from '../../../../services/voltRuntime/common/terminalTools.js';
-import { IWorkspaceAgentTerminal, IWorkspaceDevice, IWorkspaceFleetFacts, IWorkspaceGit, IWorkspaceSnapshot, IWorkspaceTab, IWorkspaceTerminal, WORKSPACE_DETAIL_COMMAND_ID, WORKSPACE_FLEET_COMMAND_ID, WORKSPACE_SNAPSHOT_COMMAND_ID, WORKSPACE_STATUS_TOOL_NAME, formatWorkspaceStatus } from '../../../../services/voltRuntime/common/harness/workspaceContext.js';
+import { IWorkspaceAgentTerminal, IWorkspaceDevice, IWorkspaceFleetFacts, IWorkspaceGit, IWorkspaceSnapshot, IWorkspaceTab, IWorkspaceTerminal, WORKSPACE_DETAIL_COMMAND_ID, WORKSPACE_FLEET_COMMAND_ID, WORKSPACE_SNAPSHOT_COMMAND_ID, WORKSPACE_STATUS_TOOL_NAME, formatWorkspaceStatus, workspaceTicket } from '../../../../services/voltRuntime/common/harness/workspaceContext.js';
 import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { IFleetProjectRef } from '../../../../services/voltRuntime/common/orchestration/agentFleet.js';
 import { IVoltHostToolCall, IVoltHostToolResult, IVoltHostToolService } from '../../../../services/voltRuntime/common/hostTools.js';
@@ -121,6 +121,7 @@ export class AgentWorkspaceContextContribution extends Disposable implements IWo
 		const scratchBoard = this.chatBoard(id, shown);
 		const project = this.projectOf(id);
 		const otherProjects = this.recentProjects().filter(other => other.id !== project?.id).slice(0, MAX_OTHER_PROJECTS);
+		const { ticket, handoff } = workspaceTicket(id, !detail) ?? {};
 		return {
 			panelOpen: panel?.open ?? false,
 			tabs: shown,
@@ -128,6 +129,8 @@ export class AgentWorkspaceContextContribution extends Disposable implements IWo
 			...(scratchBoard ? { scratchBoard } : {}),
 			...(project ? { project } : {}),
 			...(otherProjects.length ? { otherProjects } : {}),
+			...(ticket ? { ticket } : {}),
+			...(handoff && !detail ? { handoff } : {}),
 		};
 	}
 

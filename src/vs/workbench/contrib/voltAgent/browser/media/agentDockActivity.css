@@ -18,89 +18,6 @@
 	border-radius: 0;
 }
 
-/* The work's name, "2 of 5", and a close button that shows on hover. */
-.volt-agent-dock-progress-head {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	box-sizing: border-box;
-	height: 28px;
-	padding: 0 8px 0 12px;
-	min-width: 0;
-	font-size: 13px;
-}
-
-.volt-agent-dock-progress-title {
-	flex: 1;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-weight: 600;
-	letter-spacing: -0.005em;
-	color: var(--vscode-foreground);
-}
-
-/* "3 of 5" in a small well. */
-.volt-agent-dock-progress-count {
-	flex: none;
-	padding: 0 6px;
-	border-radius: 4px;
-	background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
-	font-size: 11px;
-	font-variant-numeric: tabular-nums;
-	line-height: 18px;
-	color: color-mix(in srgb, var(--vscode-foreground) 66%, transparent);
-}
-
-.volt-agent-dock-progress-dismiss {
-	display: none;
-	align-items: center;
-	justify-content: center;
-	flex: none;
-	width: 18px;
-	height: 18px;
-	margin: 0;
-	padding: 0;
-	border: 0;
-	border-radius: 4px;
-	background: transparent;
-	color: color-mix(in srgb, var(--vscode-foreground) 70%, transparent);
-	cursor: pointer;
-}
-
-.volt-agent-dock-progress-head:hover .volt-agent-dock-progress-dismiss,
-.volt-agent-dock-progress-dismiss:focus-visible {
-	display: inline-flex;
-}
-
-.volt-agent-dock-progress-head:hover .volt-agent-dock-progress-count {
-	display: none;
-}
-
-.volt-agent-dock-progress-dismiss:hover {
-	background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
-	color: var(--vscode-foreground);
-}
-
-.monaco-workbench .volt-agent-dock-progress-dismiss .codicon[class*='codicon-'] {
-	font-size: 12px;
-}
-
-/* The whole work: a hairline that fills as stages finish. */
-.volt-agent-dock-progress-bar {
-	height: 3px;
-	margin: 2px 12px 8px;
-	border-radius: 2px;
-	overflow: hidden;
-	background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
-}
-
-.volt-agent-dock-progress-bar > i {
-	border-radius: 2px;
-}
-
-.volt-agent-dock-progress-bar > i,
 .volt-agent-dock-step-bar > i,
 .volt-agent-dock-bg-bar > i {
 	display: block;
@@ -110,10 +27,6 @@
 	transform: scaleX(0);
 	background: var(--vscode-charts-blue, #3794ff);
 	transition: transform 0.4s ease;
-}
-
-.volt-agent-dock-progress-head.done + .volt-agent-dock-progress-bar > i {
-	background: var(--vscode-testing-iconPassed, #73c991);
 }
 
 /* A stage: its mark, then its name. */
@@ -129,8 +42,12 @@
 	cursor: default;
 }
 
-/* The mark sits on a line that runs from the first stage to the last, broken around each mark. */
+/*
+ * The mark sits on a line that runs from the first stage to the last, unbroken: it meets each mark at
+ * its edge. --volt-step-mark-r is the mark's radius (a stage's dot, the current dot, a finished check).
+ */
 .volt-agent-dock-step-mark {
+	--volt-step-mark-r: 3.5px;
 	position: relative;
 	display: flex;
 	align-items: center;
@@ -152,12 +69,20 @@
 
 .volt-agent-dock-step-mark::before {
 	top: 0;
-	height: 4px;
+	height: calc(13px - var(--volt-step-mark-r));
 }
 
 .volt-agent-dock-step-mark::after {
-	top: 22px;
+	top: calc(13px + var(--volt-step-mark-r));
 	bottom: 0;
+}
+
+.volt-agent-dock-step.current .volt-agent-dock-step-mark {
+	--volt-step-mark-r: 4px;
+}
+
+.volt-agent-dock-step.done .volt-agent-dock-step-mark {
+	--volt-step-mark-r: 7px;
 }
 
 .volt-agent-dock-step.first .volt-agent-dock-step-mark::before,
@@ -174,6 +99,7 @@
 
 .volt-agent-dock-step-mark > * {
 	position: absolute;
+	z-index: 1;
 	top: 13px;
 	left: 50%;
 	transform: translate(-50%, -50%);
@@ -187,16 +113,11 @@
 	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 38%, transparent);
 }
 
-/* A finished stage: its check in a small round well. */
-.monaco-workbench .volt-agent-dock-step .volt-agent-dock-step-mark .codicon[class*='codicon-'] {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 16px;
-	height: 16px;
-	border-radius: 50%;
-	background: color-mix(in srgb, var(--vscode-testing-iconPassed, #73c991) 16%, transparent);
-	font-size: 11px;
+/* A finished stage: a solid disc in the passed colour, its check cut out (agentDockActivity.ts). */
+.volt-agent-dock-step-mark > .volt-agent-dock-step-done {
+	display: block;
+	width: 14px;
+	height: 14px;
 	color: var(--vscode-testing-iconPassed, #73c991);
 }
 
@@ -211,6 +132,23 @@
 /* The stage the agent is on: a faint band across the row. */
 .volt-agent-dock-step.current {
 	background: color-mix(in srgb, var(--vscode-foreground) 4%, transparent);
+}
+
+/*
+ * Stopped: the chat's turn ended with the list unfinished. A plain grey dot, no band, a grey bar:
+ * nothing is being worked on until the agent picks it up again.
+ */
+.volt-agent-dock-step.current.stopped {
+	background: transparent;
+}
+
+.volt-agent-dock-step.current.stopped .volt-agent-dock-step-mark > i {
+	background: color-mix(in srgb, var(--vscode-foreground) 45%, transparent);
+	box-shadow: none;
+}
+
+.volt-agent-dock-step.current.stopped .volt-agent-dock-step-label {
+	color: color-mix(in srgb, var(--vscode-foreground) 82%, transparent);
 }
 
 /* While its agent works, the dot breathes: a ring that grows out of it and fades. */

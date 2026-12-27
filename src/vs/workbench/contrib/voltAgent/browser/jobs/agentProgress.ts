@@ -6,13 +6,15 @@
 import { RunOnceScheduler } from '../../../../../base/common/async.js';
 import { Emitter, Event } from '../../../../../base/common/event.js';
 import { Disposable } from '../../../../../base/common/lifecycle.js';
+import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { InstantiationType, registerSingleton } from '../../../../../platform/instantiation/common/extensions.js';
-import { createDecorator } from '../../../../../platform/instantiation/common/instantiation.js';
+import { createDecorator, IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../../common/contributions.js';
 import { IVoltHostToolCall, IVoltHostToolResult, IVoltHostToolService } from '../../../../services/voltRuntime/common/hostTools.js';
-import { applyProgress, IAgentProgress, isAgentProgress, PROGRESS_TOOLS, progressReply } from '../../../../services/voltRuntime/common/jobs/agentProgress.js';
+import { applyProgress, IAgentProgress, isAgentProgress, PROGRESS_SET_METHOD, PROGRESS_TOOLS, progressReply, setOpenProgress } from '../../../../services/voltRuntime/common/jobs/agentProgress.js';
 import { IAgentRuntimeService } from '../../../../services/voltRuntime/common/runtime.js';
+import { agentServerEnabled, IAgentServerClientService } from '../../../../services/voltAgentServer/common/agentServerClient.js';
 import { IAgentWorkspaceService } from '../workspace/agentWorkspace.js';
 
 const STORAGE_KEY = 'volt.agent.progress';
@@ -31,6 +33,8 @@ export interface IAgentProgressService {
 	/** A chat's progress changed (fires with the chat id). */
 	readonly onDidChange: Event<string>;
 	get(chatId: string): IAgentProgress | undefined;
+	/** Every chat that has one. */
+	chats(): readonly string[];
 	/** The user closed it. */
 	clear(chatId: string): void;
 }
@@ -73,6 +77,10 @@ export class AgentProgressService extends Disposable implements IAgentProgressSe
 
 	get(chatId: string): IAgentProgress | undefined {
 		return this.byChat.get(chatId);
+	}
+
+	chats(): readonly string[] {
+		return [...this.byChat.keys()];
 	}
 
 	clear(chatId: string): void {
@@ -123,10 +131,35 @@ export class AgentProgressService extends Disposable implements IAgentProgressSe
 
 registerSingleton(IAgentProgressService, AgentProgressService, InstantiationType.Delayed);
 
-/** Serves the progress tool from the start, before any chat's toolbar asks for it. */
-class AgentProgressContribution implements IWorkbenchContribution {
+/**
+ * Serves the progress tool from the start, before any chat's toolbar asks for it, and tells whoever
+ * starts the chats' turns (this window, or the agent server) which lists are still open: each turn's
+ * prompt carries its chat's, so an agent that did not make the list can still finish it.
+ */
+class AgentProgressContribution extends Disposable implements IWorkbenchContribution {
 	static readonly ID = 'workbench.contrib.voltAgentProgress';
-	constructor(@IAgentProgressService _service: IAgentProgressService) { }
+	constructor(
+		@IAgentProgressService progress: IAgentProgressService,
+		@IConfigurationService configurationService: IConfigurationService,
+		@IInstantiationService instantiationService: IInstantiationService,
+	) {
+		super();
+		const client = agentServerEnabled(configurationService) ? instantiationService.invokeFunction(accessor => accessor.get(IAgentServerClientService)) : undefined;
+		const share = (chatId: string) => {
+			const list = progress.get(chatId);
+			setOpenProgress(chatId, list);
+			if (client?.isReady) {
+				client.send(PROGRESS_SET_METHOD, chatId, list ?? null);
+			}
+		};
+		const shareAll = () => progress.chats().forEach(share);
+		this._register(progress.onDidChange(share));
+		if (client) {
+			// A server that restarted has none of them, and one we lost touch with missed the changes since.
+			this._register(client.onDidConnect(shareAll));
+		}
+		shareAll();
+	}
 }
 
 registerWorkbenchContribution2(AgentProgressContribution.ID, AgentProgressContribution, WorkbenchPhase.AfterRestored);

@@ -8,6 +8,7 @@ import { $, addDisposableListener, append, getWindow, reset } from '../../../../
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { Disposable, DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { Event } from '../../../../../base/common/event.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { localize } from '../../../../../nls.js';
 import { formatJobClock, formatJobDuration } from '../../../../services/voltRuntime/common/jobs/jobWatch.js';
@@ -51,7 +52,10 @@ export class AgentJobWaitRows extends Disposable {
 	private clock: number | undefined;
 
 	constructor(
-		private readonly threadInner: HTMLElement,
+		/** The shown chat's transcript (each chat has its own; parked chats keep theirs hidden). */
+		private readonly threadInner: () => HTMLElement,
+		/** Another chat's transcript is shown (`AgentThreadView.onDidChangeContent`). */
+		onDidChangeThread: Event<HTMLElement>,
 		/** The rows appeared, went or changed height: the thread re-measures (and keeps to its end). */
 		private readonly onDidResize: () => void,
 		@IAgentJobWaitsService private readonly service: IAgentJobWaitsService,
@@ -61,7 +65,12 @@ export class AgentJobWaitRows extends Disposable {
 		this.element = $('section.volt-agent-job-waits');
 		this.element.setAttribute('aria-label', localize('voltAgent.jobWaits', "Jobs the agent is waiting on"));
 		const observer = new MutationObserver(() => this.keepLast());
-		observer.observe(threadInner, { childList: true });
+		observer.observe(threadInner(), { childList: true });
+		this._register(onDidChangeThread(thread => {
+			observer.disconnect();
+			observer.observe(thread, { childList: true });
+			this.keepLast();
+		}));
 		this._register(toDisposable(() => {
 			observer.disconnect();
 			this.stopClock();
@@ -96,8 +105,8 @@ export class AgentJobWaitRows extends Disposable {
 			}
 			return;
 		}
-		if (this.threadInner.lastElementChild !== this.element) {
-			this.threadInner.appendChild(this.element);
+		if (this.threadInner().lastElementChild !== this.element) {
+			this.threadInner().appendChild(this.element);
 			this.onDidResize();
 		}
 	}
@@ -156,6 +165,13 @@ export class AgentJobWaitRows extends Disposable {
 		const actions = append(main, $('.volt-agent-job-wait-actions'));
 		if (view.source === 'agent-task') {
 			this.action(actions, Codicon.output, localize('voltAgent.jobWait.output', "Show output"), () => this.service.reveal(view.id));
+			// The whole card opens its live output too, not only the small button.
+			main.classList.add('clickable');
+			this.rowStore.add(addDisposableListener(main, 'click', e => {
+				if (!(e.target as HTMLElement).closest('.volt-agent-job-wait-action')) {
+					this.service.reveal(view.id);
+				}
+			}));
 		}
 		if (isTimer(view)) {
 			this.action(actions, Codicon.close, localize('voltAgent.timer.cancel', "Cancel timer (it never fires again)"), () => this.timers.cancel(view.id));

@@ -5,6 +5,7 @@
 
 import { hash } from '../../../base/common/hash.js';
 import { normalize } from '../../../base/common/path.js';
+import { VOLT_ARTIFACTS_FOLDER } from '../../voltArtifacts/common/voltArtifacts.js';
 import { IVoltStorageContext, IVoltStorageEntry, IVoltStorageItem, IVoltStorageWorktreeRef, IVoltWorktreeLimits, VoltStorageId, VoltStorageKeep } from './voltStorage.js';
 
 /**
@@ -59,6 +60,7 @@ export function machineRows(layout: IVoltStorageLayout): IStorageRowSpec[] {
 		{ id: 'worktrees', roots: [layout.worktreesRoot], unit: 'children' },
 		{ id: 'checkpoints', roots: [join(data, 'volt-checkpoints')], unit: 'children' },
 		{ id: 'runGroups', roots: [join(user, 'voltRunGroups')], unit: 'info', keep: 'managed' },
+		{ id: 'artifacts', roots: [join(user, 'globalStorage', VOLT_ARTIFACTS_FOLDER)], unit: 'info', keep: 'managed' },
 		{ id: 'browserCache', roots: [join(data, 'Partitions', 'volt-browser', 'Cache'), join(data, 'Partitions', 'volt-browser', 'Code Cache')], unit: 'whole' },
 		{ id: 'browserData', roots: [join(data, 'Partitions', 'volt-browser')], unit: 'whole' },
 	];

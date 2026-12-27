@@ -36,7 +36,7 @@ import { IEditorService } from '../../../../services/editor/common/editorService
 import { IVoltHostToolCall } from '../../../../services/voltRuntime/common/hostTools.js';
 import { formatMediaSize, IVideoFacts, MEDIA_INSPECT_TOOL_NAME } from '../../../../services/voltRuntime/common/tools/mediaInspect.js';
 import {
-	acceptAllVideoCuts, acceptVideoCut, cropPixels, dismissAllVideoCuts, editedDuration, EMPTY_VIDEO_EDIT, IVideoCrop, IVideoEdit, IVideoRange, keptSegments, nextKeptTime, normalizeVideoEdit,
+	acceptAllVideoCuts, acceptVideoCut, cropPixels, dismissAllVideoCuts, editedDuration, EMPTY_VIDEO_EDIT, isEmptyVideoEdit, IVideoCrop, IVideoEdit, IVideoRange, keptSegments, nextKeptTime, normalizeVideoEdit,
 	rejectVideoCut, removedVideoRanges, removeVideoRange, restoreVideoCut, setVideoCrop, setVideoMuted, splitVideoAt, suggestedVideoCuts, VIDEO_SUGGEST_CUTS_TOOL_NAME, videoSegments,
 } from '../../../../services/voltRuntime/common/tools/videoEdit.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
@@ -50,13 +50,15 @@ import { IAgentMediaInspectService } from './agentMediaInspect.js';
 import { IAgentVideoEditService } from './agentVideoEdit.js';
 import { chatOwningTab, chatPaneForTab, openMediaTab } from './mediaTabChat.js';
 import { centeredVideoCrop, VideoCropOverlay } from './videoCropOverlay.js';
-import { VIDEO_EDITOR_ID, VideoEditorInput, videoEditorMime } from './videoEditorInput.js';
+import { VIDEO_EDITOR_ID, VideoEditorInput, VideoEditorMode, videoEditorMime } from './videoEditorInput.js';
 import { computeVideoPeaks, VideoTimeline } from './videoTimeline.js';
 
 /** One step of the frame buttons: the page cannot ask a video for its frame rate. */
 const FRAME_STEP = 1 / 30;
 /** Shift with an arrow key. */
 const BIG_STEP = 1;
+/** An arrow key in play mode, as players seek. */
+const PLAYER_STEP = 5;
 /** A file the app's own protocol does not serve is read into memory; up to this size. */
 const MAX_BLOB_BYTES = 512 * 1024 * 1024;
 /** The longest side of a frame sent to the chat. */
@@ -119,6 +121,10 @@ export class VideoEditor extends EditorPane {
 	private suggestionBar!: HTMLElement;
 	private suggestionText!: HTMLElement;
 	private inspector!: HTMLElement;
+	private panel!: HTMLElement;
+	private playBar!: HTMLElement;
+	private playFacts!: HTMLElement;
+	private mode: VideoEditorMode = 'edit';
 	private playButton!: Button;
 	private undoButton!: Button;
 	private redoButton!: Button;
@@ -198,7 +204,8 @@ export class VideoEditor extends EditorPane {
 		this.message.hidden = true;
 
 		this.buildCropBar(this.root);
-		const panel = append(this.root, $('.volt-video-panel'));
+		this.buildPlayBar(this.root);
+		const panel = this.panel = append(this.root, $('.volt-video-panel'));
 		this.buildTools(append(panel, $('.volt-video-tools')));
 		this.buildSuggestionBar(panel);
 		this.timeline = this._register(new VideoTimeline(panel, {
@@ -228,7 +235,12 @@ export class VideoEditor extends EditorPane {
 				this.showMessage(localize('voltVideo.failed', "This video could not be played. Its format may not be one the app decodes (H.264, VP9 and AV1 are), or the file was moved."));
 			}
 		}));
-		this._register(addDisposableListener(this.video, EventType.CLICK, () => this.togglePlay()));
+		// The player's own controls take clicks in play mode.
+		this._register(addDisposableListener(this.video, EventType.CLICK, () => {
+			if (this.mode === 'edit') {
+				this.togglePlay();
+			}
+		}));
 		this._register(addDisposableListener(this.root, EventType.KEY_DOWN, e => this.onKeyDown(e)));
 		// The timeline takes its pointer for scrubbing; the keys still belong to the editor.
 		this._register(addDisposableListener(panel, EventType.POINTER_DOWN, e => {
@@ -365,6 +377,58 @@ export class VideoEditor extends EditorPane {
 		append(this.cropBar, $('.volt-video-cropbar-size'));
 	}
 
+	/** Play mode's one row under the picture: what the file is, and the way into the editor. */
+	private buildPlayBar(parent: HTMLElement): void {
+		this.playBar = append(parent, $('.volt-video-playbar'));
+		this.playBar.hidden = true;
+		this.playFacts = append(this.playBar, $('.volt-video-playbar-facts'));
+		const edit = this._register(createVoltButton(this.playBar, 'secondary', { supportIcons: true }));
+		edit.label = `$(edit) ${localize('voltVideo.editVideo', "Edit Video")}`;
+		setAgentTooltip(edit.element, localize('voltVideo.editVideoTip', "Open the timeline editor: cut, crop, mute, export, or ask the agent"));
+		this._register(edit.onDidClick(() => this.setMode('edit')));
+	}
+
+	private setMode(mode: VideoEditorMode): void {
+		const input = this.input;
+		if (input instanceof VideoEditorInput) {
+			input.mode = mode;
+		} else {
+			this.applyMode(mode);
+		}
+	}
+
+	/** Play: the picture with the player's own controls. Edit: the timeline, tools and inspector. */
+	private applyMode(mode: VideoEditorMode): void {
+		this.mode = mode;
+		const play = mode === 'play';
+		if (play && this.cropMode) {
+			this.toggleCrop();
+		}
+		this.root.classList.toggle('volt-video-play-mode', play);
+		this.root.setAttribute('aria-label', play ? localize('voltVideo.playerAria', "Video player") : localize('voltVideo.aria', "Video editor"));
+		this.panel.hidden = play;
+		this.playBar.hidden = !play;
+		this.video.controls = play;
+		// The result's mute belongs to the editor; the player plays the file as it is.
+		this.video.muted = !play && !!this.edit.muted;
+		this.renderPlayFacts();
+		if (!play) {
+			this.timeline.layout();
+		}
+		this.layoutStage();
+	}
+
+	private renderPlayFacts(): void {
+		const parts: string[] = [];
+		if (this.video.videoWidth && this.video.videoHeight) {
+			parts.push(`${this.video.videoWidth}x${this.video.videoHeight}`);
+		}
+		if (this.duration) {
+			parts.push(formatDuration(this.duration));
+		}
+		this.playFacts.textContent = parts.join(` ${MIDDLE_DOT} `);
+	}
+
 	private buildSuggestionBar(parent: HTMLElement): void {
 		this.suggestionBar = append(parent, $('.volt-video-suggestions'));
 		this.suggestionBar.hidden = true;
@@ -401,6 +465,8 @@ export class VideoEditor extends EditorPane {
 		if (this.cropMode) {
 			this.toggleCrop();
 		}
+		this.applyMode(input.mode);
+		this.inputStore.add(input.onDidChangeMode(mode => this.applyMode(mode)));
 		await this.load(resource, 0);
 		if (token.isCancellationRequested || this.resource !== resource) {
 			return;
@@ -506,6 +572,7 @@ export class VideoEditor extends EditorPane {
 	private onLoaded(): void {
 		const duration = this.video.duration;
 		this.duration = Number.isFinite(duration) && duration > 0 ? duration : 0;
+		this.renderPlayFacts();
 		if (this.markIn !== undefined && this.markIn > this.duration) {
 			this.markIn = undefined;
 		}
@@ -625,7 +692,11 @@ export class VideoEditor extends EditorPane {
 			this.selectedSegment = undefined;
 		}
 		this.liveCrop = undefined;
-		this.video.muted = !!this.edit.muted;
+		// A video with an edit (the user's or the agent's) opens on the timeline that shows it.
+		if (this.mode === 'play' && !isEmptyVideoEdit(this.edit)) {
+			this.setMode('edit');
+		}
+		this.video.muted = this.mode === 'edit' && !!this.edit.muted;
 		this.timeline.setEdit(this.edit);
 		const suggested = suggestedVideoCuts(this.edit).length;
 		this.suggestionBar.hidden = !suggested;
@@ -942,7 +1013,20 @@ export class VideoEditor extends EditorPane {
 			return;
 		}
 		let handled = true;
-		if (event.ctrlKey || event.metaKey) {
+		if (this.mode === 'play') {
+			// The player: play and seek only. The focused player handles its own keys.
+			if (event.ctrlKey || event.metaKey || e.target === this.video || (e.target as HTMLElement | null)?.closest('.volt-button')) {
+				return;
+			}
+			switch (event.keyCode) {
+				case KeyCode.Space: this.togglePlay(); break;
+				case KeyCode.LeftArrow: this.seek(this.video.currentTime - (event.shiftKey ? BIG_STEP : PLAYER_STEP)); break;
+				case KeyCode.RightArrow: this.seek(this.video.currentTime + (event.shiftKey ? BIG_STEP : PLAYER_STEP)); break;
+				case KeyCode.Home: this.seek(0); break;
+				case KeyCode.End: this.seek(this.duration); break;
+				default: handled = false;
+			}
+		} else if (event.ctrlKey || event.metaKey) {
 			// Only undo and redo take a modifier; everything else is the workbench's.
 			if ((isMacintosh ? event.metaKey : event.ctrlKey) && event.keyCode === KeyCode.KeyZ) {
 				if (event.shiftKey) {
@@ -1117,7 +1201,7 @@ export class VideoEditor extends EditorPane {
 		}
 		const target = URI.file(result.path);
 		this.notificationService.info(localize('voltVideo.exported', "Exported to {0}", this.labelService.getUriLabel(target, { relative: true })));
-		const input = this.instantiationService.createInstance(VideoEditorInput, target);
+		const input = this.instantiationService.createInstance(VideoEditorInput, target, 'play');
 		// The result opens beside the same chat.
 		await openMediaTab(this.editorService, input, VIDEO_EDITOR_ID, this.chat());
 	}

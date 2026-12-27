@@ -62,6 +62,10 @@ export const FIRST_PARTY_CEILINGS: Readonly<Record<string, readonly IVoltCeiling
 		// `~/.volt/skills/*` names the home folder's skills as a folder the broker may reach (`*/...` names none).
 		{ id: 'files.write', targets: ['*/.volt/memory/*', '*/.volt/skills/*', '~/.volt/skills/*'] },
 	],
+	// motion_render writes the video or picture it was asked for (its page is served on loopback by the app); motion_assets opens reference pages and downloads CC0 assets.
+	'volt.motion': [{ id: 'tools.register' }, { id: 'files.read:workspace' }, { id: 'files.write' }, { id: 'net.connect' }, { id: 'browser.drive' }],
+	// The editors save the file that is open; office_edit writes the one it is given.
+	'volt.office': [{ id: 'tools.register' }, { id: 'files.read:workspace' }, { id: 'files.write' }],
 	// Members and seats are chats; machine_run reaches the user's other servers and applies a run's branch here.
 	'volt.orchestra': [
 		{ id: 'tools.register' }, { id: 'agents.create' }, { id: 'agents.send' }, { id: 'agents.read:other' },
@@ -125,6 +129,8 @@ export const FIRST_PARTY_ENFORCED: ReadonlySet<string> = new Set([
 	'volt.git-graph',
 	'volt.http-client',
 	'volt.memory',
+	'volt.motion',
+	'volt.office',
 	'volt.playgrounds',
 	'volt.remote-devices',
 	'volt.scratch-board',

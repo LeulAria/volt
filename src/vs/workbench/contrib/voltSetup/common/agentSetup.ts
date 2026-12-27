@@ -42,6 +42,12 @@ export interface IAgentSetupInfo {
 	readonly id: string;
 	/** Per platform; undefined when there is no verified one-liner. */
 	readonly install?: Partial<Record<SetupPlatform, string>>;
+	/**
+	 * Brings an installed CLI to its latest version. A line that starts with one of the CLI's own
+	 * names is its self-updater; undefined means running the installer again, which is how those
+	 * vendors document updating.
+	 */
+	readonly update?: string;
 	/** Shown when there is no install command (or next to it). */
 	readonly docsUrl: string;
 	/** Runs the sign-in. Undefined when signing in happens inside the CLI's own session. */
@@ -67,6 +73,7 @@ export const AGENT_SETUP: readonly IAgentSetupInfo[] = [
 		id: 'claude-code',
 		install: { mac: CURL_CLAUDE, linux: CURL_CLAUDE, windows: powershellCommand('irm https://claude.ai/install.ps1 | iex') },
 		docsUrl: 'https://code.claude.com/docs/en/setup',
+		update: 'claude update',
 		login: 'claude auth login',
 		authCheck: { kind: 'claudeStatus' },
 	},
@@ -74,6 +81,7 @@ export const AGENT_SETUP: readonly IAgentSetupInfo[] = [
 		id: 'codex',
 		install: { mac: 'npm install -g @openai/codex', linux: 'npm install -g @openai/codex', windows: 'npm install -g @openai/codex' },
 		docsUrl: 'https://github.com/openai/codex',
+		update: 'npm install -g @openai/codex@latest',
 		login: 'codex login',
 		authCheck: { kind: 'codexStatus' },
 	},
@@ -81,6 +89,7 @@ export const AGENT_SETUP: readonly IAgentSetupInfo[] = [
 		id: 'cursor-acp',
 		install: { mac: 'curl https://cursor.com/install -fsS | bash', linux: 'curl https://cursor.com/install -fsS | bash', windows: powershellCommand(`irm 'https://cursor.com/install?win32=true' | iex`) },
 		docsUrl: 'https://cursor.com/docs/cli/installation',
+		update: 'cursor-agent update',
 		login: 'cursor-agent login',
 		authCheck: { kind: 'cursorStatus' },
 	},
@@ -89,6 +98,7 @@ export const AGENT_SETUP: readonly IAgentSetupInfo[] = [
 		// OpenCode 2 (one server behind the terminal, desktop and web apps). Its installer replaces OpenCode 1.
 		install: { mac: 'curl -fsSL https://opencode.ai/v2/install | bash', linux: 'curl -fsSL https://opencode.ai/v2/install | bash', windows: 'npm install -g @opencode/cli' },
 		docsUrl: 'https://opencode.ai/v2/docs/',
+		update: 'opencode upgrade',
 		login: 'opencode auth login',
 		authCheck: { kind: 'opencodeStatus' },
 	},
@@ -150,6 +160,11 @@ export function agentSetupInfo(id: string): IAgentSetupInfo | undefined {
 
 export function installCommand(info: IAgentSetupInfo, platform: SetupPlatform): string | undefined {
 	return info.install?.[platform];
+}
+
+/** What updates an installed CLI: its own updater, or else its installer again. Undefined when Volt knows neither. */
+export function updateCommand(info: IAgentSetupInfo, platform: SetupPlatform): string | undefined {
+	return info.update ?? installCommand(info, platform);
 }
 
 /** The command line that asks a CLI whether it is signed in (`command` is the resolved executable name). */
@@ -258,6 +273,6 @@ export function parseCredentialsFile(present: boolean | undefined): AgentSignIn 
 }
 
 /** Terminal title for an install or sign-in run. */
-export function setupTerminalName(action: 'install' | 'login', label: string): string {
-	return action === 'install' ? `Install ${label}` : `${label} Sign In`;
+export function setupTerminalName(action: 'install' | 'login' | 'update', label: string): string {
+	return action === 'install' ? `Install ${label}` : action === 'update' ? `Update ${label}` : `${label} Sign In`;
 }

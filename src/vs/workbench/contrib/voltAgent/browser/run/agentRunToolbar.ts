@@ -163,6 +163,11 @@ export class AgentRunToolbar extends Disposable {
 		return this.actions.length > 0;
 	}
 
+	/** A debug session runs (not only a Volt run or an emulator). */
+	get isDebugging(): boolean {
+		return this.element.dataset.mode === 'debug';
+	}
+
 	/** The project whose Volt run the toolbar controls (a debug session wins over any run). */
 	setProject(project: URI | undefined): void {
 		if (project?.toString() !== this.project?.toString()) {
@@ -197,6 +202,7 @@ export class AgentRunToolbar extends Disposable {
 		if (!mode && deviceActions.length) {
 			mode = 'device';
 		}
+		let modeChanged = this.element.dataset.mode !== mode;
 		this.element.dataset.mode = mode;
 		const all = [...next, ...deviceActions];
 		const same = equals(all, this.actions, (a, b) => a.id === b.id && a.enabled === b.enabled && a.class === b.class);
@@ -214,7 +220,11 @@ export class AgentRunToolbar extends Disposable {
 			this.element.classList.toggle('hidden', !next.length);
 			if (had !== next.length > 0) {
 				this._onDidChangeContent.fire();
+				modeChanged = false;
 			}
+		}
+		if (modeChanged) {
+			this._onDidChangeContent.fire();
 		}
 		this.element.setAttribute('aria-label', mode === 'debug'
 			? localize('agentRun.debugToolbar', "Debug toolbar")
@@ -283,7 +293,9 @@ class AgentFloatingRunToolbarContribution extends Disposable {
 	}
 
 	private sync(): void {
-		const show = this.toolbar.hasActions && !inlineShown && getLayoutMode(this.layoutService) === 'agent';
+		// Only a debug session floats its toolbar, as VS Code does. Runs and emulators keep to the
+		// side toolbar and the device preview: no draggable chip over the window for them.
+		const show = this.toolbar.hasActions && this.toolbar.isDebugging && !inlineShown && getLayoutMode(this.layoutService) === 'agent';
 		if (show && this.host.parentElement !== this.layoutService.mainContainer) {
 			this.layoutService.mainContainer.appendChild(this.host);
 		}

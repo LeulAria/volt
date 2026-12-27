@@ -9,7 +9,7 @@ import { DisposableStore } from '../../../../../base/common/lifecycle.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { ISessionPatch, ISessionState, SessionPatcher, SessionTopicData } from '../../../../../platform/voltAgentServer/common/sessionPatch.js';
 import { IAgentServerClientService, IAgentServerResync } from '../../../../services/voltAgentServer/common/agentServerClient.js';
-import type { IAgentAssistantMessage, IAgentMessage } from '../../browser/editor/agentEditor.js';
+import type { IAgentAssistantMessage, IAgentMessage, IAgentUserMessage } from '../../browser/editor/agentEditor.js';
 import { IAgentSessionChange } from '../../browser/editor/agentSessionController.js';
 import { RemoteAgentSessionControl } from '../../browser/editor/remoteAgentSessionControl.js';
 
@@ -82,6 +82,9 @@ class FakeServer {
 	}
 }
 
+/** A history that holds no attachments: the transcripts of these tests name none. */
+const noStoredImages = { getAttachment: async () => undefined } as never;
+
 suite('RemoteAgentSessionControl', () => {
 
 	const store = ensureNoDisposablesAreLeakedInTestSuite();
@@ -90,7 +93,7 @@ suite('RemoteAgentSessionControl', () => {
 		const server = new FakeServer();
 		disposables.add({ dispose: () => server.dispose() });
 		const host = { sessionId: 's1', messages: [] as IAgentMessage[], contextUsed: undefined as number | undefined, contextWindow: undefined as number | undefined, recordAssistant: () => { } };
-		const control = disposables.add(new RemoteAgentSessionControl(host as never, server.client()));
+		const control = disposables.add(new RemoteAgentSessionControl(host as never, server.client(), noStoredImages));
 		const changes: IAgentSessionChange['kind'][] = [];
 		disposables.add(control.onDidChange(change => changes.push(change.kind)));
 		return { server, host, control, changes };
@@ -137,8 +140,8 @@ suite('RemoteAgentSessionControl', () => {
 			},
 		} as IAgentServerClientService;
 		const hostOf = (sessionId: string) => ({ sessionId, messages: [] as IAgentMessage[], contextUsed: undefined, contextWindow: undefined, recordAssistant: () => { } });
-		const first = new RemoteAgentSessionControl(hostOf('s1') as never, client);
-		const second = new RemoteAgentSessionControl(hostOf('s2') as never, client);
+		const first = new RemoteAgentSessionControl(hostOf('s1') as never, client, noStoredImages);
+		const second = new RemoteAgentSessionControl(hostOf('s2') as never, client, noStoredImages);
 		const heard: string[] = [];
 		const listeners = new DisposableStore();
 		listeners.add(first.onDidChange(() => heard.push('s1')));
@@ -238,7 +241,7 @@ suite('RemoteAgentSessionControl', () => {
 		const server = new FakeServer();
 		store.add({ dispose: () => server.dispose() });
 		const client = server.client();
-		const controls = Array.from({ length: 7 }, (_, n) => store.add(new RemoteAgentSessionControl({ sessionId: `s${n}`, messages: [], contextUsed: undefined, contextWindow: undefined, recordAssistant: () => { } } as never, client)));
+		const controls = Array.from({ length: 7 }, (_, n) => store.add(new RemoteAgentSessionControl({ sessionId: `s${n}`, messages: [], contextUsed: undefined, contextWindow: undefined, recordAssistant: () => { } } as never, client, noStoredImages)));
 		for (const control of controls) {
 			await control.loadTranscript();
 		}
@@ -347,5 +350,26 @@ suite('RemoteAgentSessionControl', () => {
 		server.onSessionEvent.fire({ type: 'idle', id: 'other' });
 		assert.deepStrictEqual(changes, ['runEnd']);
 		assert.strictEqual(idle, 1);
+	});
+	test('reads each stored image a transcript names once and puts its bytes in place', async () => {
+		const image = (id: string) => ({ id, mime: 'image/png', ref: 'volt-attachment:aa.png', bytes: { $att: 'volt-attachment:aa.png' } });
+		const messages = [1, 2, 3].map(n => ({ kind: 'user', id: `t${n}`, text: 'look', mentions: [{ label: 'a.png', kind: 'image', image: image(`i${n}`) }] }));
+		const client = {
+			whenReady: Promise.resolve(),
+			onSessionEvent: Event.None,
+			onDidResync: Event.None,
+			onDidChangeState: Event.None,
+			call: async (method: string) => method === 'session.open' ? { id: 's1', rev: 0, messages, running: false } : undefined,
+			send: () => { },
+		} as unknown as IAgentServerClientService;
+		const reads: string[] = [];
+		const bytes = new Uint8Array([1, 2, 3]);
+		const history = { getAttachment: async (ref: string) => { reads.push(ref); return { bytes, mime: 'image/png' }; } } as never;
+		const host = { sessionId: 's1', messages: [] as IAgentMessage[], contextUsed: undefined, contextWindow: undefined, recordAssistant: () => { } };
+		const control = store.add(new RemoteAgentSessionControl(host as never, client, history));
+		await control.loadTranscript();
+		const loaded = host.messages.map(message => (message as IAgentUserMessage).mentions?.[0].image?.bytes);
+		assert.deepStrictEqual(loaded, [bytes, bytes, bytes]);
+		assert.strictEqual(reads.length, 3, 'the history service shares the reads of one reference');
 	});
 });

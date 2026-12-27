@@ -1,0 +1,95 @@
+{
+	"name": "office",
+	"displayName": "Volt: Sheets, slides and documents",
+	"description": "Edits Excel, PowerPoint and Word files in Volt, comments on PDF files, and gives agents tools that change the real workbook or deck. Disable this extension to turn the feature off.",
+	"version": "0.0.1",
+	"publisher": "volt",
+	"license": "MIT",
+	"private": true,
+	"engines": {
+		"vscode": "*",
+		"volt": "^1.0.0"
+	},
+	"categories": [
+		"Other"
+	],
+	"keywords": [
+		"volt",
+		"feature"
+	],
+	"capabilities": {
+		"virtualWorkspaces": true,
+		"untrustedWorkspaces": {
+			"supported": true
+		}
+	},
+	"contributes": {
+		"voltModule": {
+			"feature": "office",
+			"label": "Sheets, slides and documents",
+			"description": "Edits Excel, PowerPoint and Word files in Volt, comments on PDF files, and gives agents tools that change the real workbook or deck.",
+			"category": "tools",
+			"icon": "table",
+			"order": 32,
+			"settings": [
+				"volt.artifacts."
+			]
+		},
+		"voltTools": [
+			{
+				"name": "office_help",
+				"class": "safe"
+			},
+			{
+				"name": "office_read",
+				"class": "reads"
+			},
+			{
+				"name": "office_edit",
+				"class": "writes"
+			},
+			{
+				"name": "office_file",
+				"class": "writes"
+			}
+		],
+		"voltCapabilities": {
+			"required": [
+				{
+					"id": "tools.register",
+					"class": "low"
+				},
+				{
+					"id": "files.read:workspace",
+					"class": "low",
+					"reason": "Opens workbooks, decks and documents."
+				},
+				{
+					"id": "files.write",
+					"class": "medium",
+					"reason": "Saves the workbooks, decks and documents you or an agent edit."
+				}
+			]
+		}
+	},
+	"scripts": {
+		"build": "node ./esbuild.mjs",
+		"test": "node --test test/*.test.mjs"
+	},
+	"devDependencies": {
+		"@cantoo/pdf-lib": "2.11.1",
+		"@expo-google-fonts/instrument-serif": "0.4.1",
+		"@expo-google-fonts/inter": "0.4.3",
+		"@expo-google-fonts/inter-tight": "0.4.2",
+		"@fontsource/caladea": "6.0.0",
+		"@fontsource/carlito": "6.0.0",
+		"docx-vanilla-viewer": "2.13.0",
+		"jspdf": "4.2.1",
+		"ooxml-core": "3.5.0",
+		"ooxml-ui": "3.5.0",
+		"pdfjs-dist": "6.5.438",
+		"pptx-vanilla-viewer": "4.25.0",
+		"rolldown": "1.6.0",
+		"xlsx-vanilla-viewer": "2.6.0"
+	}
+}

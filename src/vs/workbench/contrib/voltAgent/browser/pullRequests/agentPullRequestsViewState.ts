@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { Emitter, Event } from '../../../../../base/common/event.js';
+import { IDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 
 export const AGENT_PULL_REQUESTS_CONTAINER_ID = 'workbench.view.voltPullRequests';
 export const AGENT_PULL_REQUESTS_VIEW_ID = 'workbench.view.voltPullRequests.list';
@@ -24,3 +25,71 @@ export function pullRequestsViewSession(): string | undefined {
 }
 
 export const onDidChangePullRequestsViewSession: Event<void> = viewSessionEmitter.event;
+
+let pageFolder: string | undefined;
+const pageFolderEmitter = new Emitter<void>();
+
+/**
+ * The project folder the Pull Requests page shows. The agent sidebar's project list sets it (the
+ * page follows); the page sets it when its own repository picker changes (the list follows).
+ */
+export function setPullRequestsPageFolder(folder: string | undefined): void {
+	if (pageFolder !== folder) {
+		pageFolder = folder;
+		pageFolderEmitter.fire();
+	}
+}
+
+export function pullRequestsPageFolder(): string | undefined {
+	return pageFolder;
+}
+
+export const onDidChangePullRequestsPageFolder: Event<void> = pageFolderEmitter.event;
+
+let sidePanel: HTMLElement | undefined;
+const sidePanelEmitter = new Emitter<void>();
+
+/**
+ * The Pull Requests page's list of pull requests (search, view, filters, the rows), which the agent
+ * sidebar's Pull Requests section shows: picking a row opens it on the page. The page owns it and
+ * clears it when it goes.
+ */
+export function setPullRequestsSidePanel(panel: HTMLElement | undefined): void {
+	if (sidePanel !== panel) {
+		sidePanel = panel;
+		sidePanelEmitter.fire();
+	}
+}
+
+export function pullRequestsSidePanel(): HTMLElement | undefined {
+	return sidePanel;
+}
+
+export const onDidChangePullRequestsSidePanel: Event<void> = sidePanelEmitter.event;
+
+/** Lines selected in a pull request's Code tab, for the review chat beside it. */
+export interface IPrCodeSelection {
+	readonly path: string;
+	readonly startLine: number;
+	readonly endLine: number;
+	readonly code: string;
+}
+
+type PrCodeSelectionHandler = (editorNode: HTMLElement, selection: IPrCodeSelection) => boolean;
+const codeSelectionHandlers = new Set<PrCodeSelectionHandler>();
+
+/** A pull request view takes Add to Chat for the diff it shows (true when the editor was its own). */
+export function registerPrCodeSelectionHandler(handler: PrCodeSelectionHandler): IDisposable {
+	codeSelectionHandlers.add(handler);
+	return toDisposable(() => codeSelectionHandlers.delete(handler));
+}
+
+/** Add to Chat in a pull request's Code tab: its view adds the lines to its review chat. False when no view owns the editor. */
+export function addPrCodeSelectionToChat(editorNode: HTMLElement, selection: IPrCodeSelection): boolean {
+	for (const handler of codeSelectionHandlers) {
+		if (handler(editorNode, selection)) {
+			return true;
+		}
+	}
+	return false;
+}

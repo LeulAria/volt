@@ -27,7 +27,8 @@ export function isPdfViewerResource(resource: URI): boolean {
  */
 export function pdfFileUrl(resource: URI): string {
 	const path = resource.path.split('/').map(segment => encodeURIComponent(segment)).join('/').replace(/^\/([A-Za-z])%3A\//, '/$1:/');
-	return `file://${resource.authority}${path}`;
+	// A fragment is for the viewer (`navpanes=0`): a `#` in a file's name is in its path.
+	return `file://${resource.authority}${path}${resource.fragment ? `#${resource.fragment}` : ''}`;
 }
 
 /** A PDF file shown by Chromium's own PDF viewer in an editor tab. Read-only: nothing to save. */

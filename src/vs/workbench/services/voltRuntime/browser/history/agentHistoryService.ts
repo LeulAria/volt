@@ -1210,6 +1210,12 @@ export class AgentHistoryService extends Disposable implements IAgentHistoryServ
 			wokeAt: settled ? undefined : meta.wokeAt,
 		});
 		this.scheduleSnoozeWake();
+		if (settled && meta.worktreePath) {
+			// Settled work gives its checkout back; the branch stays and the next prompt recreates it.
+			// Async so a missing service can never fail the settle itself.
+			const pending = Promise.resolve().then(() => this.instantiationService.invokeFunction(accessor => accessor.get(IAgentWorktreeService).pruneSettled()));
+			void pending.catch(err => this.logService.warn('[agent history] settled worktree prune failed', err));
+		}
 	}
 
 	async setAutoSettle(id: string, enabled: boolean): Promise<void> {

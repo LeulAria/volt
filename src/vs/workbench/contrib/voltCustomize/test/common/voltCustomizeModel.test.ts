@@ -181,7 +181,7 @@ suite('Volt customize: slots', () => {
 
 	test('every item starts in its own slot', () => {
 		const placement = defaultVoltSlotPlacement();
-		assert.deepStrictEqual(placement['sidebar.header'], ['volt.filter', 'volt.openWorkspace', 'volt.newChat']);
+		assert.deepStrictEqual(placement['sidebar.header'], ['volt.filter', 'volt.collapseAll', 'volt.openWorkspace', 'volt.newChat']);
 		assert.deepStrictEqual(placement['activityBar.top'], pages);
 		assert.deepStrictEqual(placement['activityBar.bottom'], ['volt.settings']);
 		assert.deepStrictEqual(placement['sidebar.footer'], []);
@@ -190,7 +190,7 @@ suite('Volt customize: slots', () => {
 
 	test('a named item moves; the rest keep their slot and order', () => {
 		const placement = resolveVoltSlotPlacement({ 'sidebar.header': ['volt.settings', 'volt.newChat'], hidden: ['volt.automations'] });
-		assert.deepStrictEqual(placement['sidebar.header'], ['volt.settings', 'volt.newChat', 'volt.filter', 'volt.openWorkspace']);
+		assert.deepStrictEqual(placement['sidebar.header'], ['volt.settings', 'volt.newChat', 'volt.filter', 'volt.collapseAll', 'volt.openWorkspace']);
 		assert.deepStrictEqual(placement['activityBar.top'], pages.filter(id => id !== 'volt.automations'));
 		assert.deepStrictEqual(placement.hidden, ['volt.automations']);
 	});
@@ -232,7 +232,7 @@ suite('Volt customize: slots', () => {
 		const placement = resolveVoltSlotPlacement({ 'activityBar.top': ['volt.newChat', 'volt.explorer'], 'activityBar.bottom': ['volt.usage'] });
 		assert.deepStrictEqual(placement['activityBar.top'], ['volt.newChat', 'volt.explorer', ...pages.filter(id => id !== 'volt.usage')]);
 		assert.deepStrictEqual(placement['activityBar.bottom'], ['volt.usage', 'volt.settings']);
-		assert.deepStrictEqual(placement['sidebar.header'], ['volt.filter', 'volt.openWorkspace']);
+		assert.deepStrictEqual(placement['sidebar.header'], ['volt.filter', 'volt.collapseAll', 'volt.openWorkspace']);
 	});
 
 	const pluginItems: IVoltSlotItem[] = [

@@ -1,0 +1,8 @@
+node_modules/**
+kit/**
+esbuild.*
+package-lock.json
+.gitignore
+.npmrc
+list.ts
+test/**

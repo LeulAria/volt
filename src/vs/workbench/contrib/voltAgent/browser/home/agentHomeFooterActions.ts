@@ -18,6 +18,7 @@ import { IInstantiationService } from '../../../../../platform/instantiation/com
 import { attachFeatureItemHover } from '../chrome/agentFeatureHover.js';
 import { OPEN_PULL_REQUESTS_PAGE_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
 import { IAgentFleetBoardService } from '../fleet/agentFleetBoardService.js';
+import { IAgentFleetProcessesService } from '../fleet/agentFleetProcesses.js';
 import { OPEN_FLEET_COMMAND_ID } from '../fleet/agentFleetPageInput.js';
 import { IVoltFeatureService } from '../../../voltCustomize/common/voltFeatures.js';
 import { createHomeAutomationsIcon, createHomeCustomizeIcon, createHomeFleetIcon, createHomePullRequestsIcon, createHomeSettingsIcon } from './agentHomeIcons.js';
@@ -72,20 +73,30 @@ function attachFleetBadge(button: HTMLButtonElement, label: string, instantiatio
 	}
 	const badge = append(button, $('span.volt-agent-footer-badge.hidden'));
 	badge.setAttribute('aria-hidden', 'true');
-	let shown = -1;
+	const processes = instantiationService.invokeFunction(accessor => accessor.getIfExists(IAgentFleetProcessesService));
+	let shown = '';
 	const sync = () => {
-		const count = board.needsYouCount;
-		if (count === shown) {
+		// What waits on the user comes first; with nothing waiting, what finished in the background and was not looked at.
+		const waiting = board.needsYouCount;
+		const finished = waiting ? 0 : processes?.unseenCount ?? 0;
+		const count = waiting || finished;
+		const key = `${waiting}:${finished}`;
+		if (key === shown) {
 			return;
 		}
-		shown = count;
+		shown = key;
 		badge.textContent = count > 99 ? '99+' : String(count);
 		badge.classList.toggle('hidden', count === 0);
-		button.setAttribute('aria-label', count ? localize('voltAgent.home.fleetWaiting', "{0}, {1} waiting on you", label, count) : label);
+		badge.classList.toggle('finished', !waiting && finished > 0);
+		button.setAttribute('aria-label', waiting ? localize('voltAgent.home.fleetWaiting', "{0}, {1} waiting on you", label, waiting)
+			: finished ? localize('voltAgent.home.fleetFinished', "{0}, {1} finished in the background", label, finished) : label);
 	};
 	// The first count waits for an idle moment: reading every chat is not startup work.
 	store.add(runWhenWindowIdle(getWindow(button), sync));
 	store.add(board.onDidChange(sync));
+	if (processes) {
+		store.add(processes.onDidChange(sync));
+	}
 }
 
 /**

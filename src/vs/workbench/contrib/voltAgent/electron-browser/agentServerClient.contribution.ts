@@ -59,12 +59,15 @@ import { RemoteAgentTerminalsService } from '../browser/terminals/remoteAgentTer
 import { IMainProcessService } from '../../../../platform/ipc/common/mainProcessService.js';
 import { ProxyChannel } from '../../../../base/parts/ipc/common/ipc.js';
 import { IVoltRelayService, VOLT_RELAY_CHANNEL_NAME } from '../../../../platform/voltRelay/common/voltRelay.js';
+import { IVoltArtifactStore, VOLT_ARTIFACTS_CHANNEL_NAME } from '../../../../platform/voltArtifacts/common/voltArtifacts.js';
+import { RemoteVoltArtifactStore } from '../../../services/voltAgentServer/common/remoteVoltArtifactStore.js';
 import { RemoteVoltRelayService } from '../../../services/voltAgentServer/common/remoteVoltRelayService.js';
 import { WindowAgentRunGroupService } from '../browser/runGroups/agentRunGroupWindowService.js';
 import { RemoteAgentRunGroupService } from '../browser/runGroups/remoteAgentRunGroupService.js';
 import { IAgentRunGroupService } from '../../../services/voltRuntime/common/runGroups/runGroups.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
 import { ILayoutService } from '../../../../platform/layout/browser/layoutService.js';
+import { AgentArtifactTracker } from '../browser/artifacts/agentArtifactTracker.js';
 import { AgentServerWindow, DESKTOP_FILE_NAMES } from '../browser/remote/agentServerWindow.js';
 import { showRemoteControlIntro } from '../browser/remote/voltRemoteIntro.js';
 
@@ -150,6 +153,16 @@ class MainProcessRelayService {
 
 // The relay lives with the agents: in the server, webhook automations run with no window open.
 registerSingleton(IVoltRelayService, <never>eitherLocalOrRemote(MainProcessRelayService, RemoteVoltRelayService), InstantiationType.Delayed);
+
+/** The main process's artifact store, for windows that run their agents themselves. */
+class MainProcessArtifactStore {
+	constructor(@IMainProcessService mainProcessService: IMainProcessService) {
+		return ProxyChannel.toService<IVoltArtifactStore>(mainProcessService.getChannel(VOLT_ARTIFACTS_CHANNEL_NAME));
+	}
+}
+
+// Versions are stored where the agents run, so they are kept with no window open.
+registerSingleton(IVoltArtifactStore, <never>eitherLocalOrRemote(MainProcessArtifactStore, RemoteVoltArtifactStore), InstantiationType.Delayed);
 // Run groups live in the server with the chats they start, so every client sees the same ones.
 registerSingleton(IAgentRunGroupService, <never>eitherLocalOrRemote(WindowAgentRunGroupService, RemoteAgentRunGroupService), InstantiationType.Delayed);
 
@@ -177,6 +190,9 @@ class AgentServerClientContribution extends Disposable implements IWorkbenchCont
 		if (agentServerEnabled(configurationService)) {
 			this._register(instantiationService.createInstance(AgentServerWindow, { files: DESKTOP_FILE_NAMES, projectSettingsFromServer: false }));
 			instantiationService.invokeFunction(accessor => this.start(accessor));
+		} else {
+			// The server looks for what its agents produce; a window that runs its own does it itself.
+			this._register(instantiationService.createInstance(AgentArtifactTracker));
 		}
 	}
 

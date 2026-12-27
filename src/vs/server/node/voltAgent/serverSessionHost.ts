@@ -14,6 +14,9 @@ import { AgentSessionStatus } from '../../../workbench/services/voltRuntime/comm
 import { AgentEditorInput, onDidCreateAgentEditorInput } from '../../../workbench/contrib/voltAgent/browser/editor/agentEditorInput.js';
 import { IAgentSessionChange } from '../../../workbench/contrib/voltAgent/browser/editor/agentSessionController.js';
 
+/** A message as clients get it: stored images by reference (see `toWire`), read by each client once. */
+const sessionMessageToWire = (message: unknown): unknown => toWire(message, true);
+
 const NO_HOLDERS: ReadonlySet<number> = new Set();
 
 /** Streaming changes are sent at most this often per chat a client shows. */
@@ -255,7 +258,7 @@ export class ServerSessionHost extends Disposable {
 	private patcherFor(sessionId: string, messages: readonly IAgentMessage[]): SessionPatcher {
 		let patcher = this.patchers.get(sessionId);
 		if (!patcher) {
-			patcher = new SessionPatcher(sessionId, toWire);
+			patcher = new SessionPatcher(sessionId, sessionMessageToWire);
 			patcher.reset(messages);
 			this.patchers.set(sessionId, patcher);
 		}
@@ -263,7 +266,7 @@ export class ServerSessionHost extends Disposable {
 	}
 
 	private wireMessages(messages: readonly IAgentMessage[]): unknown[] {
-		return toWire(messages) as unknown[];
+		return toWire(messages, true) as unknown[];
 	}
 
 	//#region Client operations

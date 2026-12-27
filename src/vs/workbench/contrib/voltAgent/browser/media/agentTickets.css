@@ -1,0 +1,65 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* The side toolbar's Ticket group: the row and its list share the pull request row's shape (agentPullRequests.css). */
+
+.volt-ticket-dock > .volt-pr-dock-main {
+	padding-right: 8px;
+}
+
+/* The tracker's own word for the state, after the title. */
+.volt-ticket-dock-state,
+.volt-ticket-dock-relation {
+	flex: none;
+	margin-left: auto;
+	padding-left: 8px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 11px;
+	white-space: nowrap;
+}
+
+.volt-ticket-dock > .volt-ticket-dock-more {
+	padding: 0 10px 0 6px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ticket-dock > .volt-ticket-dock-more:hover {
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-quick-open-actions .volt-ticket-dock .volt-ticket-state-started .codicon {
+	color: var(--vscode-charts-yellow);
+}
+
+.volt-agent-quick-open-actions .volt-ticket-dock .volt-ticket-state-done .codicon {
+	color: var(--vscode-charts-purple);
+}
+
+.volt-agent-quick-open-actions .volt-ticket-dock .volt-ticket-state-open .codicon {
+	color: var(--vscode-charts-green);
+}
+
+.volt-agent-quick-open-actions .volt-ticket-dock .volt-ticket-state-canceled .codicon {
+	color: var(--vscode-descriptionForeground);
+}
+
+/* A linked chat that is working now. */
+.volt-agent-quick-open-actions .volt-ticket-dock-chat[data-status="running"] .volt-pr-dock-icon .codicon {
+	color: var(--vscode-charts-blue);
+	font-size: 10px;
+}
+
+.volt-agent-quick-open-actions .volt-ticket-dock-chat[data-status="error"] .volt-pr-dock-icon .codicon {
+	color: var(--vscode-errorForeground);
+}
+
+.volt-ticket-dock-action {
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ticket-dock-links .monaco-list-row:hover .volt-ticket-dock-action {
+	color: var(--vscode-foreground);
+}
+

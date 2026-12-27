@@ -64,9 +64,6 @@ interface IClaudeCatalogModel {
 	runtime?: { max_input_tokens?: number; default_effort?: string };
 }
 
-/** Bare Claude Code ids use this window. `[1m]` selects `runtime.max_input_tokens` when that cap is larger. */
-const CLAUDE_STANDARD_CONTEXT = 200_000;
-
 export interface ICodexContextWindow {
 	contextWindow?: number;
 	maxContextWindow?: number;
@@ -151,8 +148,10 @@ function claudeThinkingToggle(thinking: IClaudeCatalogModel['thinking']): IModel
 }
 
 /**
- * Claude publishes one input cap. Models above the standard window also accept the bare id
- * (200K) or `[1m]` (the cap). A single cap at or below 200K is not a choice.
+ * Claude publishes one input cap, and Claude Code runs the model at that cap whether or not the id
+ * carries `[1m]` (CLI 2.1.354 reports a 1M window for bare `claude-opus-5-6`, `claude-haiku-5-5`...).
+ * A single cap is the window, not a choice: offering "200K" showed a window the model never had.
+ * Only a row that lists two different windows gets a Context choice.
  */
 function claudeContextDescriptor(maxTokens: number | undefined, contextWindow: number | undefined): IModelOptionDescriptor | undefined {
 	const max = maxTokens && maxTokens > 0 ? maxTokens : undefined;
@@ -160,19 +159,7 @@ function claudeContextDescriptor(maxTokens: number | undefined, contextWindow: n
 	if (listed && max && listed !== max) {
 		return contextChoices(Math.min(listed, max), Math.max(listed, max));
 	}
-	const cap = max ?? listed;
-	if (!cap || cap <= CLAUDE_STANDARD_CONTEXT) {
-		return undefined;
-	}
-	const standard = formatContextLabel(CLAUDE_STANDARD_CONTEXT);
-	const extended = formatContextLabel(cap);
-	if (!standard || standard === extended) {
-		return undefined;
-	}
-	return selectOption(MODEL_OPTION_CONTEXT, 'Context', [
-		{ value: standard, label: formatContextChoice(standard), isDefault: true },
-		{ value: extended, label: formatContextChoice(extended) },
-	]);
+	return undefined;
 }
 
 function supportsFast(tiers: readonly string[], serviceNames: readonly string[]): boolean {
