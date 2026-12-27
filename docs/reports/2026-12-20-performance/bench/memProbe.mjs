@@ -1,0 +1,11 @@
+import { createRequire } from 'node:module';
+const require = createRequire('/Users/leularia/Desktop/VOLT/volt/package.json');
+const CDP = require('chrome-remote-interface');
+const port = Number(process.argv[2]);
+const client = await CDP({ port, target: (await CDP.List({ port })).find(t => t.type === 'page' && /workbench/.test(t.url)) });
+await client.Runtime.enable(); await client.Performance.enable();
+const ev = async e => (await client.Runtime.evaluate({ expression: e, awaitPromise: true, returnByValue: true })).result.value;
+const metrics = async () => { await client.HeapProfiler.enable(); await client.HeapProfiler.collectGarbage(); const m = (await client.Performance.getMetrics()).metrics; const g = k => m.find(x => x.name === k).value; return { heapMB: +(g('JSHeapUsedSize') / 1048576).toFixed(1), nodes: g('Nodes'), listeners: g('JSEventListeners'), docs: g('Documents') }; };
+const stash = () => ev(`(async () => { const OUT = location.href.replace(/vs\/code\/.*$/, 'vs/'); const { AgentEditor } = await import(OUT + 'workbench/contrib/voltAgent/browser/editor/agentEditor.js'); return 0; })()`);
+console.log('now', JSON.stringify(await metrics()));
+await client.close();
