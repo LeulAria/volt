@@ -10,6 +10,7 @@
 
 import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
+import { createConnection, createServer } from 'net';
 import { createWriteStream, promises as fs } from 'fs';
 import { hostname, tmpdir } from 'os';
 import { Emitter, Event } from '../../../base/common/event.js';
@@ -23,7 +24,7 @@ import { bootstrapScript, CLOUD_ADMIN_USER, CLOUD_AGENT_USER, CLOUD_EXPIRY_FILE,
 import { CLOUD_FABRIC_ENV, CLOUD_FABRIC_TAG, CLOUD_PARAMETER_ROOT, CLOUD_REAPER_ROLE, CLOUD_SCHEDULE_GROUP, CLOUD_STACK_NAME, CLOUD_WORKER_ROLE, cloudFormationTemplate, consoleUrl } from '../common/cloudFormation.js';
 import { canTransition, CloudLaunchStepId, CloudMachinePatch, failCurrentStep, isLaunchingState, isTerminalState, isUsableState, newLaunchSteps, stepActive, stepDone, stepNote, transition } from '../common/cloudLifecycle.js';
 import { recommendInstance } from '../common/cloudRecommend.js';
-import { CloudConnectMethod, CloudMachineState, ICloudIdentity, ICloudInstanceType, ICloudLaunchRequest, ICloudLaunchStep, ICloudMachine, ICloudMachineConnection, ICloudRecommendation, ICloudSetupCheck, ICloudSetupStatus, IVoltCloudService, VOLT_TUNNEL_TICKET_QUERY } from '../common/voltCloud.js';
+import { CloudConnectMethod, CloudMachineState, ICloudIdentity, ICloudInstanceType, ICloudLaunchRequest, ICloudLaunchStep, ICloudMachine, ICloudMachineConnection, ICloudRecommendation, ICloudSetupCheck, ICloudSetupStatus, IVoltCloudService, VOLT_TUNNEL_TICKET_QUERY, CloudAgent, ICloudAgentSignIn } from '../common/voltCloud.js';
 import { AwsCliError, fetchCatalog, findExecutable, IAwsOptions, IProcessResult, isAwsError, runAws, runProcess, toolPath } from '../node/awsCli.js';
 import { pinnedRequest } from '../../voltListeners/node/listenerTls.js';
 import { CloudSecretKey, CloudSecretStore, machineTokenKey, writeFileAtomic } from '../node/cloudSecrets.js';
@@ -376,7 +377,7 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 				if (account && arn) {
 					identity = { account, arn, region, ...(this.settings.profile ? { profile: this.settings.profile } : {}) };
 				}
-				checks.push({ id: 'aws.identity', label: 'Signed in to AWS', ok: !!identity, optional: !needsAws, detail: arn });
+				checks.push({ id: 'aws.identity', label: 'Signed in to AWS', ok: !!identity, optional: !needsAws, detail: arn?.replace(/(\d{8})(\d{4})/, (_m, _hidden: string, last: string) => `${String.fromCharCode(0x2022).repeat(3)}${last}`) });
 			} catch (error) {
 				const kind = isAwsError(error) ? error.kind : 'other';
 				const fix = method === 'accessKeys'
@@ -1451,6 +1452,147 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 		return opened.tunnel.issueTicket();
 	}
 
+	//#region Port forwarding
+
+	/** `<machine>:<remote port>` → the local port and the SSH process holding it. */
+	private readonly forwards = new Map<string, { readonly localPort: number; readonly child: ReturnType<typeof spawn> }>();
+
+	async forwardPort(id: string, remotePort: number): Promise<{ readonly localPort: number }> {
+		await this.loaded;
+		if (!Number.isInteger(remotePort) || remotePort < 1 || remotePort > 65535) {
+			throw new Error(`Not a port: ${remotePort}`);
+		}
+		const key = `${id}:${remotePort}`;
+		const existing = this.forwards.get(key);
+		if (existing && existing.child.exitCode === null) {
+			return { localPort: existing.localPort };
+		}
+		const ip = this.machineIp(id);
+		const localPort = await freeLoopbackPort(remotePort);
+		// Loopback on both ends: only this Mac reaches it, and only that one port of the machine.
+		const child = spawn('ssh', ['-N', '-o', 'ExitOnForwardFailure=yes', '-L', `127.0.0.1:${localPort}:127.0.0.1:${remotePort}`, ...this.sshArgs(CLOUD_AGENT_USER, ip)], { stdio: 'ignore', env: { ...process.env, PATH: toolPath() } });
+		this.forwards.set(key, { localPort, child });
+		child.on('exit', () => {
+			if (this.forwards.get(key)?.child === child) {
+				this.forwards.delete(key);
+			}
+		});
+		this._register({ dispose: () => child.kill() });
+		const deadline = Date.now() + 15_000;
+		while (Date.now() < deadline) {
+			if (child.exitCode !== null) {
+				throw new Error(`Could not forward port ${remotePort} from the machine.`);
+			}
+			if (await canConnect(localPort)) {
+				this.logService.info(`[volt cloud] ${id}: port ${remotePort} forwarded to 127.0.0.1:${localPort}`);
+				return { localPort };
+			}
+			await new Promise(resolve => setTimeout(resolve, 200));
+		}
+		child.kill();
+		throw new Error(`Port ${remotePort} on the machine did not answer.`);
+	}
+
+	//#endregion
+
+	//#region Agent sign-in on the machine
+
+	/** Sign-ins waiting for the code from the provider's page, by machine. */
+	private readonly signIns = new Map<string, { readonly child: ReturnType<typeof spawn>; output: string; exited?: number }>();
+
+	private machineIp(id: string): string {
+		const machine = this.record(id).machine;
+		if (!machine.tailnetIp || !isUsableState(machine.state)) {
+			throw new Error('The machine is not running.');
+		}
+		return machine.tailnetIp;
+	}
+
+	async agentSignInStatus(id: string, _agent: CloudAgent): Promise<ICloudAgentSignIn> {
+		await this.loaded;
+		const result = await this.ssh(CLOUD_AGENT_USER, this.machineIp(id), 'claude auth status --json');
+		try {
+			const status = asRecord(JSON.parse(result.stdout));
+			const signedIn = status?.loggedIn === true;
+			const method = asString(status?.authMethod);
+			return { signedIn, detail: signedIn ? (method ? `Claude · ${method}` : 'Claude') : 'Not signed in' };
+		} catch {
+			return { signedIn: false, detail: redactCredentials(result.stderr.trim().split('\n').pop() ?? '') || 'Claude Code did not answer' };
+		}
+	}
+
+	async beginAgentSignIn(id: string, agent: CloudAgent): Promise<{ readonly url: string; readonly needsCode: boolean }> {
+		await this.loaded;
+		const ip = this.machineIp(id);
+		await this.cancelAgentSignIn(id, agent);
+		// `claude auth login` wants a terminal: -tt gives it one on the machine. Its output carries the
+		// sign-in page; it then waits for the code that page shows. Nothing here is logged.
+		const child = spawn('ssh', ['-tt', ...this.sshArgs(CLOUD_AGENT_USER, ip), 'claude auth login'], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, PATH: toolPath() } });
+		const session: { readonly child: ReturnType<typeof spawn>; output: string; exited?: number } = { child, output: '' };
+		this.signIns.set(id, session);
+		const onData = (chunk: Buffer) => { session.output = (session.output + chunk.toString('utf8')).slice(-64_000); };
+		child.stdout?.on('data', onData);
+		child.stderr?.on('data', onData);
+		child.on('exit', code => { session.exited = code ?? 1; });
+		const url = await new Promise<string>((resolve, reject) => {
+			const started = Date.now();
+			const poll = setInterval(() => {
+				const found = /https:\/\/claude\.ai\/oauth\/authorize\?[A-Za-z0-9_\-.~%=&]+/.exec(stripTerminalCodes(session.output));
+				if (found) {
+					clearInterval(poll);
+					resolve(found[0]);
+				} else if (session.exited !== undefined || Date.now() - started > 30_000) {
+					clearInterval(poll);
+					reject(new Error(session.exited !== undefined ? 'Claude Code ended before it showed a sign-in page.' : 'Claude Code did not show a sign-in page in 30 seconds.'));
+				}
+			}, 200);
+		});
+		return { url, needsCode: true };
+	}
+
+	async completeAgentSignIn(id: string, agent: CloudAgent, code: string): Promise<ICloudAgentSignIn> {
+		const session = this.signIns.get(id);
+		if (!session || session.exited !== undefined) {
+			throw new Error('The sign-in on the machine is no longer waiting. Start it again.');
+		}
+		session.child.stdin?.write(`${code.trim()}\r`);
+		const finished = await new Promise<boolean>(resolve => {
+			const started = Date.now();
+			const poll = setInterval(() => {
+				const text = stripTerminalCodes(session.output);
+				if (session.exited !== undefined || /logged in|login successful|signed in/i.test(text.slice(-2000))) {
+					clearInterval(poll);
+					resolve(true);
+				} else if (Date.now() - started > 60_000) {
+					clearInterval(poll);
+					resolve(false);
+				}
+			}, 300);
+		});
+		if (session.exited === undefined) {
+			session.child.kill();
+		}
+		this.signIns.delete(id);
+		const status = await this.agentSignInStatus(id, agent);
+		if (!status.signedIn) {
+			const why = /invalid|expired|error/i.exec(stripTerminalCodes(session.output).slice(-600));
+			return { signedIn: false, detail: why ? 'Claude did not accept that code. Start again and paste the newest code.' : finished ? 'Claude Code did not finish signing in.' : 'Claude Code did not answer in a minute.' };
+		}
+		return status;
+	}
+
+	async cancelAgentSignIn(id: string, _agent: CloudAgent): Promise<void> {
+		const session = this.signIns.get(id);
+		if (session) {
+			this.signIns.delete(id);
+			if (session.exited === undefined) {
+				session.child.kill();
+			}
+		}
+	}
+
+	//#endregion
+
 	async fetchWorkspace(id: string, remotePath: string, localPath: string): Promise<{ readonly localPath: string; readonly head: string; readonly files: number }> {
 		await this.loaded;
 		const machine = this.record(id).machine;
@@ -1476,7 +1618,8 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 
 		// Whatever is not committed there yet becomes a commit, so the bundle has all of it.
 		await this.sshOrThrow(CLOUD_AGENT_USER, ip,
-			`cd ${remote} && git rev-parse --git-dir >/dev/null 2>&1 || git init -q -b main; cd ${remote} && git add -A && (git diff --cached --quiet || git -c user.name=Volt -c user.email=volt@localhost commit -q -m "Work from Volt cloud machine ${id}")`,
+			// Only changes to files the repository tracks: untracked files (.env, local settings) stay on the machine.
+			`cd ${remote} && git rev-parse --git-dir >/dev/null 2>&1 || git init -q -b main; cd ${remote} && git add -u && (git diff --cached --quiet || git -c user.name=Volt -c user.email=volt@localhost commit -q -m "Work from Volt cloud machine ${id}")`,
 			'The work on the machine could not be committed', 2 * 60_000);
 		const branch = (await this.sshOrThrow(CLOUD_AGENT_USER, ip, `cd ${remote} && git rev-parse --abbrev-ref HEAD && git rev-parse --verify -q HEAD`, 'The folder on the machine has no commits to bring back')).trim().split('\n')[0];
 		if (!/^[\w./-]+$/.test(branch)) {
@@ -1614,4 +1757,38 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 			this._onDidChangeMachine.fire(this.record(id).machine);
 		}
 	}
+}
+
+/** A terminal's output as text: escape sequences (colours, cursor moves, OSC 8 links) removed. */
+function stripTerminalCodes(text: string): string {
+	return text.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/\x1b[@-Z\\-_]/g, '').replace(/\r/g, '');
+}
+
+/** The port asked for when it is free on this Mac's loopback, else any free one. */
+function freeLoopbackPort(preferred: number): Promise<number> {
+	const tryPort = (port: number) => new Promise<number | undefined>(resolve => {
+		const server = createServer();
+		server.once('error', () => resolve(undefined));
+		server.listen(port, '127.0.0.1', () => {
+			const address = server.address();
+			const chosen = typeof address === 'object' && address ? address.port : undefined;
+			server.close(() => resolve(chosen));
+		});
+	});
+	return tryPort(preferred).then(port => port ?? tryPort(0)).then(port => {
+		if (!port) {
+			throw new Error('No free port on this Mac.');
+		}
+		return port;
+	});
+}
+
+function canConnect(port: number): Promise<boolean> {
+	return new Promise(resolve => {
+		const socket = createConnection({ host: '127.0.0.1', port });
+		const done = (ok: boolean) => { socket.destroy(); resolve(ok); };
+		socket.once('connect', () => done(true));
+		socket.once('error', () => done(false));
+		socket.setTimeout(1000, () => done(false));
+	});
 }

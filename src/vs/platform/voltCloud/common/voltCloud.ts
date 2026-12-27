@@ -168,6 +168,15 @@ export interface ICloudMachineConnection {
  */
 export const VOLT_TUNNEL_TICKET_QUERY = 'voltTicket';
 
+/** Agents whose CLI signs in on the machine itself, with the provider's own flow. */
+export type CloudAgent = 'claude';
+
+export interface ICloudAgentSignIn {
+	readonly signedIn: boolean;
+	/** "Claude Max · you@example.com", or why it failed. */
+	readonly detail?: string;
+}
+
 /** The remote authority of a machine window: `volt-machine+<id>`, as VS Code's `ssh-remote+<host>`. */
 export const VOLT_MACHINE_AUTHORITY_PREFIX = 'volt-machine';
 
@@ -211,6 +220,23 @@ export interface IVoltCloudService {
 	connection(id: string): Promise<ICloudMachineConnection | undefined>;
 	/** A fresh single-use ticket (60 s) for one more tunnel connection. */
 	tunnelTicket(id: string): Promise<string>;
+	/** Whether an agent's CLI on the machine is signed in (Claude Code: `claude auth status`). */
+	agentSignInStatus(id: string, agent: CloudAgent): Promise<ICloudAgentSignIn>;
+	/**
+	 * Starts the agent's own sign-in on the machine in the background (Claude Code: `claude auth login`
+	 * in a pseudo-terminal over Tailscale SSH) and returns the page the user signs in on. The login
+	 * completes on the machine; Volt never stores what passes through.
+	 */
+	beginAgentSignIn(id: string, agent: CloudAgent): Promise<{ readonly url: string; readonly needsCode: boolean }>;
+	/** Hands the code from the sign-in page to the waiting login on the machine. */
+	completeAgentSignIn(id: string, agent: CloudAgent, code: string): Promise<ICloudAgentSignIn>;
+	cancelAgentSignIn(id: string, agent: CloudAgent): Promise<void>;
+	/**
+	 * Makes one of the machine's loopback ports reachable on this Mac's loopback (the same port when
+	 * it is free), over Tailscale SSH, as VS Code Remote forwards ports. Only the port asked for; the
+	 * machine routes nothing else.
+	 */
+	forwardPort(id: string, remotePort: number): Promise<{ readonly localPort: number }>;
 	/** Copies a folder from the machine to this Mac as a git bundle (commits included). */
 	fetchWorkspace(id: string, remotePath: string, localPath: string): Promise<{ readonly localPath: string; readonly head: string; readonly files: number }>;
 }

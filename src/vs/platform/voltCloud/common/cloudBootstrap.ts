@@ -192,6 +192,25 @@ apt-get install -y -q nodejs || fail "Node.js did not install"
 npm install -g --no-fund --no-audit @anthropic-ai/claude-code @openai/codex >/dev/null 2>&1 || step "agent CLIs did not install (continuing)"
 step "node $(node -v)"
 
+# Volt's sandbox refuses bubblewrap older than 0.12.0 (a setup escape, CVE-2026-87766), and Ubuntu
+# 24.04 ships 0.9.0: build the pinned release, checked against its SHA-256, over the packaged one.
+BWRAP_VERSION=0.13.1
+stage "installing: bubblewrap \${BWRAP_VERSION}"
+BWRAP_SHA256=0e85c8702248b8dd64144f594147553650cdd0e4c951690345faace79c217c4d
+apt-get install -y -q --no-install-recommends meson ninja-build libcap-dev pkg-config gcc >/dev/null 2>&1 || fail "bubblewrap build tools did not install"
+(
+	set -e
+	cd "$(mktemp -d)"
+	curl -fsSL -o bwrap.tar.xz "https://github.com/containers/bubblewrap/releases/download/v\${BWRAP_VERSION}/bubblewrap-\${BWRAP_VERSION}.tar.xz"
+	echo "\${BWRAP_SHA256}  bwrap.tar.xz" | sha256sum -c - >/dev/null
+	tar -xf bwrap.tar.xz
+	cd "bubblewrap-\${BWRAP_VERSION}"
+	meson setup _build --prefix=/usr -Dman=disabled -Dtests=false >/dev/null
+	ninja -C _build >/dev/null
+	install -m 0755 _build/bwrap /usr/bin/bwrap
+) || fail "bubblewrap \${BWRAP_VERSION} did not build"
+step "$(/usr/bin/bwrap --version)"
+
 # bubblewrap needs an AppArmor profile on Ubuntu 24.04 (unprivileged user namespaces are restricted).
 # Text from src/vs/platform/voltSandbox/node/bubblewrapBackend.ts.
 cat > /etc/apparmor.d/bwrap <<'EOF'

@@ -153,7 +153,7 @@ async function instanceSections<T>(service: IAgentCloudMachinesService, prompt: 
 		sections.push({
 			id: 'recommended',
 			title: localize('voltCloud.recommended', "Recommended for this prompt"),
-			items: [item(recommended, { badge: localize('voltCloud.agentPick', "Agent pick"), icon: Codicon.sparkle, subtitle: recommendation.reason })],
+			items: [item(recommended, { badge: localize('voltCloud.agentPick', "Agent pick"), subtitle: recommendation.reason })],
 		});
 	}
 	for (const group of groupInstanceTypes(types)) {

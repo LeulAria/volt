@@ -475,6 +475,18 @@ export function displayBrowserUrl(url: string): string {
 	return url;
 }
 
+const LOCAL_URL = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:[/?#]|$)/i;
+
+let browserLocalUrlResolver: ((url: string) => Promise<string>) | undefined;
+
+/**
+ * A machine window (connected to a cloud machine like a VS Code remote window) sets this: the
+ * browser's localhost URLs then reach the machine's ports, each forwarded when first opened.
+ */
+export function setBrowserLocalUrlResolver(resolver: ((url: string) => Promise<string>) | undefined): void {
+	browserLocalUrlResolver = resolver;
+}
+
 export function normalizeBrowserUrl(value: string): string {
 	const sanitized = sanitizeBrowserUrl(value);
 	if (sanitized) {
@@ -1654,6 +1666,16 @@ export class VoltBrowserView extends Disposable {
 	}
 
 	private loadGuest(url: string): void {
+		const resolver = browserLocalUrlResolver;
+		if (resolver && LOCAL_URL.test(url)) {
+			// A machine window: localhost is the machine's, reached through a forwarded port.
+			void resolver(url).then(resolved => this.loadGuestNow(resolved), () => this.loadGuestNow(url));
+			return;
+		}
+		this.loadGuestNow(url);
+	}
+
+	private loadGuestNow(url: string): void {
 		const webview = this.webview;
 		if (!webview) {
 			return;

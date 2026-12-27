@@ -8,23 +8,34 @@ import { Disposable, DisposableStore } from '../../../../base/common/lifecycle.j
 import { Schemas } from '../../../../base/common/network.js';
 import { URI } from '../../../../base/common/uri.js';
 import { generateUuid } from '../../../../base/common/uuid.js';
-import { localize } from '../../../../nls.js';
+import { localize, localize2 } from '../../../../nls.js';
 import { CommandsRegistry, ICommandService } from '../../../../platform/commands/common/commands.js';
-import { IDialogService } from '../../../../platform/dialogs/common/dialogs.js';
+import { Action2, registerAction2 } from '../../../../platform/actions/common/actions.js';
+import { ContextKeyExpr } from '../../../../platform/contextkey/common/contextkey.js';
+import { IDialogService, IFileDialogService } from '../../../../platform/dialogs/common/dialogs.js';
+import { RemoteNameContext } from '../../../common/contextkeys.js';
 import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
+import { ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../../platform/log/common/log.js';
 import { INotificationService, Severity } from '../../../../platform/notification/common/notification.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
+import { IQuickInputService, IQuickPickItem } from '../../../../platform/quickinput/common/quickInput.js';
+import { IOpenerService } from '../../../../platform/opener/common/opener.js';
+import { Codicon } from '../../../../base/common/codicons.js';
+import { ThemeIcon } from '../../../../base/common/themables.js';
 import { ICloudInstanceType, ICloudMachine, ICloudRecommendation, ICloudSetupStatus, IVoltCloudService, machineAuthority, machineIdOfAuthority } from '../../../../platform/voltCloud/common/voltCloud.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 import { IEditorService } from '../../../services/editor/common/editorService.js';
 import { IWorkbenchEnvironmentService } from '../../../services/environment/common/environmentService.js';
 import { IHostService } from '../../../services/host/browser/host.js';
 import { IMachineRunTarget, isMachineStarting, isMachineUsable, launchProgress, machineLabel, VOLT_CLOUD_OPEN_MACHINE_COMMAND_ID, VOLT_CLOUD_RESOLVE_COMMAND_ID, VOLT_CLOUD_RUN_PROMPT_COMMAND_ID, VOLT_CLOUD_SETUP_COMMAND_ID, VOLT_CLOUD_TERMINATE_COMMAND_ID, VOLT_CLOUD_TICKET_COMMAND_ID } from '../../../services/voltRuntime/common/cloud/cloudMachines.js';
-import { OPEN_VOLT_SETTINGS_COMMAND_ID } from '../../../services/voltRuntime/common/runtime.js';
+import { IAgentRuntimeService, OPEN_VOLT_SETTINGS_COMMAND_ID } from '../../../services/voltRuntime/common/runtime.js';
 import { IAgentCloudMachinesService } from '../browser/cloud/agentCloudMachines.js';
 import { AgentEditor } from '../browser/editor/agentEditor.js';
+import { NEW_AGENT_COMMAND_ID } from '../browser/editor/agentEditorInput.js';
+import { setBrowserLocalUrlResolver } from '../browser/preview/browserEditor.js';
 import { IAgentProgressService } from '../browser/jobs/agentProgress.js';
+import { IVoltSessionContextService } from '../../../services/voltRuntime/common/sessionContext.js';
 
 /** A prompt waiting for a machine window to open: that window sends it as its first chat's first turn. */
 function pendingPromptKey(machineId: string): string {
@@ -262,6 +273,194 @@ CommandsRegistry.registerCommand(VOLT_CLOUD_RESOLVE_COMMAND_ID, async (accessor,
 }, MACHINE_RESOLVER_CAPABILITY);
 CommandsRegistry.registerCommand(VOLT_CLOUD_TICKET_COMMAND_ID, (accessor, id: string) => accessor.get(IVoltCloudService).tunnelTicket(id), MACHINE_RESOLVER_CAPABILITY);
 
+export const VOLT_CLOUD_SIGN_IN_COMMAND_ID = 'volt.cloud.signInClaude';
+
+/**
+ * Claude Code signs in on the machine with Claude's own flow, run there in the background: a quick
+ * input at the top offers the sign-in page, then takes the code that page shows. No terminal.
+ * Resolves whether Claude is signed in on the machine afterwards.
+ */
+async function signInClaudeOnMachine(accessor: ServicesAccessor, machineId: string, label: string): Promise<boolean> {
+	const cloud = accessor.get(IVoltCloudService);
+	const quickInput = accessor.get(IQuickInputService);
+	const opener = accessor.get(IOpenerService);
+	const notifications = accessor.get(INotificationService);
+	// In a machine window this is the machine's runtime: it looks for signed-in agents again after.
+	const runtime = accessor.get(IAgentRuntimeService);
+	const title = localize('voltCloud.signIn.title', "Sign in to Claude on {0}", label);
+
+	const store = new DisposableStore();
+	try {
+		// Step 1: the page to sign in on. The login starts on the machine while this shows.
+		const pick = store.add(quickInput.createQuickPick<IQuickPickItem>());
+		pick.title = title;
+		pick.placeholder = localize('voltCloud.signIn.placeholder', "Claude Code on the machine signs in with your Claude account");
+		pick.busy = true;
+		// The browser takes focus when the page opens: the quick input must stay for the code.
+		pick.ignoreFocusOut = true;
+		pick.items = [{ id: 'open', label: localize('voltCloud.signIn.open', "Open Claude Sign-In"), description: localize('voltCloud.signIn.openDesc', "in your browser"), iconClass: ThemeIcon.asClassName(Codicon.linkExternal), detail: localize('voltCloud.signIn.openDetail', "Authorize, then paste the code Claude shows in the next step") }];
+		pick.show();
+		const started = cloud.beginAgentSignIn(machineId, 'claude');
+		started.then(() => pick.busy = false, error => {
+			pick.busy = false;
+			pick.items = [{ id: 'error', label: localize('voltCloud.signIn.failed', "Could not start the sign-in: {0}", error instanceof Error ? error.message : String(error)), iconClass: ThemeIcon.asClassName(Codicon.error) }];
+		});
+		let signInUrl: string | undefined;
+		const openPage = async () => {
+			signInUrl ??= (await started).url;
+			await opener.open(URI.parse(signInUrl), { openExternal: true });
+		};
+		const opened = await new Promise<boolean>(resolve => {
+			let accepted = false;
+			store.add(pick.onDidAccept(async () => {
+				if (pick.selectedItems[0]?.id !== 'open' || accepted) {
+					return;
+				}
+				accepted = true;
+				pick.busy = true;
+				try {
+					await started;
+				} catch {
+					accepted = false;
+					return;
+				}
+				// Settled before the browser takes focus, so nothing reads the hide as a cancel.
+				resolve(true);
+			}));
+			store.add(pick.onDidHide(() => {
+				if (!accepted) {
+					resolve(false);
+				}
+			}));
+		});
+		if (!opened) {
+			void cloud.cancelAgentSignIn(machineId, 'claude');
+			return false;
+		}
+
+		// Step 2: the code from the page, handed to the waiting login on the machine.
+		const box = store.add(quickInput.createInputBox());
+		box.title = title;
+		box.placeholder = localize('voltCloud.signIn.codePlaceholder', "Paste the code from the Claude page");
+		box.prompt = localize('voltCloud.signIn.codePrompt', "After you authorize, Claude shows a code. Paste it here and press Enter.");
+		box.ignoreFocusOut = true;
+		const reopen = { iconClass: ThemeIcon.asClassName(Codicon.linkExternal), tooltip: localize('voltCloud.signIn.reopen', "Open the Claude sign-in page again") };
+		box.buttons = [reopen];
+		// The code box takes the place of the list first, then the page opens in the browser.
+		box.show();
+		pick.hide();
+		void openPage();
+		let completing = false;
+		return await new Promise<boolean>(resolve => {
+			store.add(box.onDidTriggerButton(button => {
+				if (button === reopen) {
+					void openPage();
+				}
+			}));
+			store.add(box.onDidChangeValue(() => box.validationMessage = undefined));
+			store.add(box.onDidAccept(async () => {
+				const code = box.value.trim();
+				if (completing) {
+					return;
+				}
+				if (!code) {
+					box.validationMessage = localize('voltCloud.signIn.codeMissing', "Paste the code Claude showed you.");
+					return;
+				}
+				completing = true;
+				box.busy = true;
+				box.enabled = false;
+				try {
+					const result = await cloud.completeAgentSignIn(machineId, 'claude', code);
+					if (result.signedIn) {
+						// The machine's server lists Claude's models once it looks again; no restart.
+						await runtime.refreshProviders().catch(() => undefined);
+						notifications.notify({ severity: Severity.Info, message: localize('voltCloud.signIn.done', "Claude is signed in on {0}.", label) });
+						resolve(true);
+						box.hide();
+					} else {
+						box.validationMessage = result.detail ?? localize('voltCloud.signIn.notAccepted', "Claude did not accept that code.");
+					}
+				} catch (error) {
+					box.validationMessage = error instanceof Error ? error.message : String(error);
+				} finally {
+					completing = false;
+					box.busy = false;
+					box.enabled = true;
+				}
+			}));
+			store.add(box.onDidHide(() => {
+				void cloud.cancelAgentSignIn(machineId, 'claude');
+				resolve(false);
+			}));
+		});
+	} finally {
+		store.dispose();
+	}
+}
+
+CommandsRegistry.registerCommand(VOLT_CLOUD_SIGN_IN_COMMAND_ID, async (accessor, id?: string) => {
+	const machines = accessor.get(IAgentCloudMachinesService);
+	const machineId = id ?? machines.windowMachineId;
+	if (!machineId) {
+		return false;
+	}
+	const machine = machines.machine(machineId);
+	return signInClaudeOnMachine(accessor, machineId, machine ? machineLabel(machine) : machineId);
+}, 'internal');
+
+export const VOLT_CLOUD_BRING_CODE_COMMAND_ID = 'volt.cloud.bringCode';
+
+/**
+ * Brings the machine's project to this Mac as a git repository: uncommitted work is committed on the
+ * machine first, then the whole history travels as a git bundle over Tailscale SSH and is cloned into
+ * the folder the user picks (or fetched into it when it is already that repository).
+ */
+registerAction2(class extends Action2 {
+	constructor() {
+		super({ id: VOLT_CLOUD_BRING_CODE_COMMAND_ID, visibility: 'internal', title: localize2('voltCloud.bringCode', "Bring Code to This Mac"), category: localize2('volt', "Volt"), f1: true, precondition: ContextKeyExpr.regex(RemoteNameContext.key, /^volt-machine$/) });
+	}
+	override async run(accessor: ServicesAccessor, target?: string): Promise<void> {
+		const machines = accessor.get(IAgentCloudMachinesService);
+		const cloud = accessor.get(IVoltCloudService);
+		const fileDialogs = accessor.get(IFileDialogService);
+		const notifications = accessor.get(INotificationService);
+		const hostService = accessor.get(IHostService);
+		const sessionContext = accessor.get(IVoltSessionContextService);
+		const id = machines.windowMachineId;
+		if (!id) {
+			return;
+		}
+		const machine = machines.machine(id);
+		const remotePath = sessionContext.activeProject?.root.path ?? machine?.workspacePath ?? DEFAULT_WORKSPACE;
+		let localPath = target;
+		if (!localPath) {
+			const picked = await fileDialogs.showSaveDialog({
+				title: localize('voltCloud.bringCode.pick', "Where should the code from {0} go?", machine ? machineLabel(machine) : id),
+				saveLabel: localize('voltCloud.bringCode.save', "Bring Code Here"),
+				defaultUri: URI.joinPath(await fileDialogs.defaultFolderPath(Schemas.file), `${remotePath.split('/').pop() || 'work'}-${id}`),
+				availableFileSystems: [Schemas.file],
+			});
+			localPath = picked?.fsPath;
+		}
+		if (!localPath) {
+			return;
+		}
+		const handle = notifications.notify({ severity: Severity.Info, message: localize('voltCloud.bringCode.working', "Bringing the code from {0}…", machine ? machineLabel(machine) : id), progress: { infinite: true } });
+		try {
+			const result = await cloud.fetchWorkspace(id, remotePath, localPath);
+			handle.close();
+			notifications.prompt(Severity.Info, localize('voltCloud.bringCode.done', "The code from {0} is on this Mac: {1} files at {2} ({3}).", machine ? machineLabel(machine) : id, result.files, result.localPath, result.head.slice(0, 7)), [{
+				label: localize('voltCloud.bringCode.open', "Open Folder"),
+				run: () => hostService.openWindow([{ folderUri: URI.file(result.localPath) }], { forceNewWindow: true, remoteAuthority: null }),
+			}]);
+		} catch (error) {
+			handle.close();
+			notifications.error(localize('voltCloud.bringCode.failed', "Could not bring the code: {0}", error instanceof Error ? error.message : String(error)));
+		}
+	}
+});
+
 /** A machine window sends the prompt handed to it (Run on > the machine) as its first chat's first turn. */
 class MachineWindowContribution extends Disposable implements IWorkbenchContribution {
 
@@ -272,12 +471,59 @@ class MachineWindowContribution extends Disposable implements IWorkbenchContribu
 		@IStorageService private readonly storageService: IStorageService,
 		@IEditorService private readonly editorService: IEditorService,
 		@ILogService private readonly logService: ILogService,
+		@IVoltCloudService private readonly cloud: IVoltCloudService,
+		@ICommandService private readonly commandService: ICommandService,
+		@IVoltSessionContextService private readonly sessionContext: IVoltSessionContextService,
 	) {
 		super();
 		const id = machines.windowMachineId;
 		if (id) {
-			this.sendPendingPrompt(id);
+			// localhost in this window's browser is the machine's: open a port and it is forwarded first.
+			setBrowserLocalUrlResolver(async url => {
+				const parsed = new URL(url);
+				const remotePort = Number(parsed.port || (parsed.protocol === 'https:' ? 443 : 80));
+				const { localPort } = await this.cloud.forwardPort(id, remotePort);
+				parsed.hostname = '127.0.0.1';
+				parsed.port = String(localPort);
+				return parsed.toString();
+			});
+			this._register({ dispose: () => setBrowserLocalUrlResolver(undefined) });
+			void this.start(id);
 		}
+	}
+
+	/** Claude signs in on the machine first if it is not yet (the quick input at the top), then the prompt goes. */
+	private async start(id: string): Promise<void> {
+		const status = await this.cloud.agentSignInStatus(id, 'claude').catch(() => undefined);
+		if (status && !status.signedIn) {
+			await this.commandService.executeCommand(VOLT_CLOUD_SIGN_IN_COMMAND_ID, id);
+		}
+		// The machine's server runs a chat only in a project it knows: wait until the window's folder is
+		// its active project (registered on the server) before the first prompt goes.
+		await this.whenProjectActive();
+		if (this.storageService.get(pendingPromptKey(id), StorageScope.APPLICATION)) {
+			// A new chat is bound to the window's project as it opens (a restored draft may not be).
+			await this.commandService.executeCommand(NEW_AGENT_COMMAND_ID);
+		}
+		this.sendPendingPrompt(id);
+	}
+
+	private whenProjectActive(timeoutMs = 20_000): Promise<void> {
+		const known = () => {
+			const active = this.sessionContext.activeProject;
+			return !!active && this.sessionContext.projects.some(project => project.id === active.id);
+		};
+		if (known()) {
+			return Promise.resolve();
+		}
+		return new Promise(resolve => {
+			const store = this._register(new DisposableStore());
+			const done = () => { store.dispose(); resolve(); };
+			store.add(this.sessionContext.onDidChangeProjects(() => known() && done()));
+			store.add(this.sessionContext.onDidChangeActiveProject(() => known() && done()));
+			const timer = setTimeout(done, timeoutMs);
+			store.add({ dispose: () => clearTimeout(timer) });
+		});
 	}
 
 	private sendPendingPrompt(id: string): void {

@@ -398,6 +398,11 @@
 	-webkit-app-region: no-drag;
 }
 
+/* Except while the new chat waits on work that reports progress (a cloud machine starting for it). */
+.monaco-workbench.volt-layout-agent .volt-agent-editor-main > .volt-agent-quick-open-actions.has-progress:not(.user-hidden) {
+	display: flex;
+}
+
 .monaco-workbench.volt-layout-agent .volt-agent-editor-main > .volt-agent-quick-open-actions.collapsed {
 	top: 12px;
 	right: 18px;

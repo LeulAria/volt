@@ -440,8 +440,8 @@ export class AgentLandingChrome extends Disposable {
 		const cloud = this.runOn === 'cloud';
 		const onMachine = this.runOn === 'machine' && this.machines.available;
 		const blocked = this.worktreeNeedsCommit();
-		this.envLabel.textContent = worktree ? localize('voltAgent.env.worktree', "Worktree") : cloud ? localize('voltAgent.env.cloud', "Cloud") : onMachine ? this.machinePillLabel() : THIS_MACHINE;
-		this.envIcon.replaceChildren(blocked ? renderIcon(Codicon.warning) : worktree ? createWorktreeIcon() : cloud ? renderIcon(Codicon.cloud) : onMachine ? createAwsIcon(14) : createThisMacIcon());
+		this.envLabel.textContent = worktree ? localize('voltAgent.env.worktree', "Worktree") : cloud ? localize('voltAgent.env.cloud', "Cloud") : onMachine ? this.machinePillLabel() : this.thisMachineLabel();
+		this.envIcon.replaceChildren(blocked ? renderIcon(Codicon.warning) : worktree ? createWorktreeIcon() : cloud ? renderIcon(Codicon.cloud) : onMachine || this.machines.windowMachineId ? createAwsIcon(14) : createThisMacIcon());
 		this.envButton.classList.toggle('worktree', worktree);
 		this.envButton.classList.toggle('cloud', cloud || onMachine);
 		this.envButton.classList.toggle('blocked', blocked);
@@ -455,6 +455,13 @@ export class AgentLandingChrome extends Disposable {
 				this.envLabel.textContent = machine ? `${localize('voltAgent.env.cloud', "Cloud")} · ${machine.name}` : this.envLabel.textContent;
 			}, () => undefined);
 		}
+	}
+
+	/** Where this window's chats run by default: this Mac, or in a machine window that machine. */
+	private thisMachineLabel(): string {
+		const id = this.machines.windowMachineId;
+		const machine = id ? this.machines.machine(id) : undefined;
+		return id ? (machine ? machineLabel(machine) : localize('voltAgent.env.thisCloudMachine', "This machine")) : THIS_MACHINE;
 	}
 
 	/** "AWS · t4g.medium", with the state while it starts or once it is gone. */
@@ -512,7 +519,7 @@ export class AgentLandingChrome extends Disposable {
 			ariaLabel: localize('voltAgent.env.runOn', "Run on"),
 			width: 260,
 			sections: [
-				{ id: 'machine', title: localize('voltAgent.env.runOn', "Run on"), items: [{ id: 'local', label: THIS_MACHINE, icon: createThisMacIcon, checked: this.runOn === 'same-branch', data: { runOn: 'same-branch' } }] },
+				{ id: 'machine', title: localize('voltAgent.env.runOn', "Run on"), items: [{ id: 'local', label: this.thisMachineLabel(), icon: this.machines.windowMachineId ? () => createAwsIcon(14) : createThisMacIcon, checked: this.runOn === 'same-branch', data: { runOn: 'same-branch' } }] },
 				{
 					id: 'worktree',
 					items: [{
@@ -529,7 +536,7 @@ export class AgentLandingChrome extends Disposable {
 						data: { runOn: 'worktree' },
 					}],
 				},
-				...(this.machines.available ? [machinesMenuSection<RunOnPick>(this.machines, {
+				...(this.machines.available && !this.machines.windowMachineId ? [machinesMenuSection<RunOnPick>(this.machines, {
 					selectedMachineId: this.runOn === 'machine' ? this.getMachineTarget()?.machineId : undefined,
 					draftPrompt: () => this.draftContext?.prompt() ?? '',
 					wrap: pick => ({ machine: pick }),

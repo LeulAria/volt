@@ -506,6 +506,9 @@ export class AgentDockActivity extends Disposable {
 
 		const progressPart = this.progressGroup.body.parentElement!;
 		progressPart.classList.toggle('hidden', !progress);
+		// A new chat shows no toolbar until its first prompt, except while work it waits on reports
+		// progress (a cloud machine starting for it): then the toolbar shows that.
+		progressPart.closest('.volt-agent-quick-open-actions')?.classList.toggle('has-progress', !!progress);
 		if (progress) {
 			// A stopped list (unfinished, no turn running) shows on its current row: a grey dot, no band.
 			const steps = stepRows(progress, live);
