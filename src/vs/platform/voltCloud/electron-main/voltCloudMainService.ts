@@ -24,11 +24,13 @@ import { bootstrapScript, CLOUD_ADMIN_USER, CLOUD_AGENT_USER, CLOUD_EXPIRY_FILE,
 import { CLOUD_FABRIC_ENV, CLOUD_FABRIC_TAG, CLOUD_PARAMETER_ROOT, CLOUD_REAPER_ROLE, CLOUD_SCHEDULE_GROUP, CLOUD_STACK_NAME, CLOUD_WORKER_ROLE, cloudFormationTemplate, consoleUrl } from '../common/cloudFormation.js';
 import { canTransition, CloudLaunchStepId, CloudMachinePatch, failCurrentStep, isLaunchingState, isTerminalState, isUsableState, newLaunchSteps, stepActive, stepDone, stepNote, transition } from '../common/cloudLifecycle.js';
 import { recommendInstance } from '../common/cloudRecommend.js';
-import { CloudConnectMethod, CloudMachineState, ICloudIdentity, ICloudInstanceType, ICloudLaunchRequest, ICloudLaunchStep, ICloudMachine, ICloudMachineConnection, ICloudRecommendation, ICloudSetupCheck, ICloudSetupStatus, IVoltCloudService, VOLT_TUNNEL_TICKET_QUERY, CloudAgent, ICloudAgentSignIn } from '../common/voltCloud.js';
+import { CloudConnectMethod, CloudMachineState, ICloudIdentity, ICloudInstanceType, ICloudLaunchRequest, ICloudLaunchStep, ICloudMachine, ICloudMachineConnection, ICloudRecommendation, ICloudSetupCheck, ICloudSetupStatus, IVoltCloudService, VOLT_TUNNEL_TICKET_QUERY, CloudAgent, ICloudAgentSignIn, ICloudMachineChat, ICloudFetchChatsResult } from '../common/voltCloud.js';
 import { AwsCliError, fetchCatalog, findExecutable, IAwsOptions, IProcessResult, isAwsError, runAws, runProcess, toolPath } from '../node/awsCli.js';
 import { pinnedRequest } from '../../voltListeners/node/listenerTls.js';
 import { CloudSecretKey, CloudSecretStore, machineTokenKey, writeFileAtomic } from '../node/cloudSecrets.js';
 import { CloudTunnel } from '../node/cloudTunnel.js';
+import { chatListScript, chatTarScript, parseChatList, planChatFetch } from '../common/cloudChats.js';
+import { importChatArchive } from '../node/cloudChatImport.js';
 import { findPeer, mintAuthKey, peerIPv4, TAILSCALE_WORKER_TAG, tailscaleStatus } from '../node/tailscale.js';
 
 const SETUP_CACHE_MS = 60_000;
@@ -113,6 +115,8 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 	private readonly machinesFile: string;
 	private readonly settingsFile: string;
 	private readonly knownHostsFile: string;
+	/** This computer's chat history (`agentSessions`), where a machine's chats are brought. */
+	private readonly chatHistoryRoot: string;
 	private readonly secrets: CloudSecretStore;
 
 	private settings: ISettings = {};
@@ -144,6 +148,8 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 		this.machinesFile = join(this.dir, 'machines.json');
 		this.settingsFile = join(this.dir, 'settings.json');
 		this.knownHostsFile = join(this.dir, 'known_hosts');
+		// The agent server on this computer keeps the chat history under the same user data folder.
+		this.chatHistoryRoot = join(environmentMainService.appSettingsHome.fsPath, 'agentSessions');
 		this.secrets = new CloudSecretStore(join(this.dir, 'secrets.json'), encryptionMainService);
 
 		this.loaded = this.load();
@@ -1660,6 +1666,119 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 			return { localPath, head, files };
 		} finally {
 			await fs.rm(bundle, { force: true });
+		}
+	}
+
+	async workspaceStatus(id: string, remotePath: string): Promise<{ readonly uncommitted: number; readonly unpushed: number; readonly hasRemote: boolean } | undefined> {
+		await this.loaded;
+		const machine = this.record(id).machine;
+		const ip = machine.tailnetIp;
+		if (!ip || !isUsableState(machine.state) || !/^\/[\w./@+ -]*$/.test(remotePath) || remotePath.split('/').includes('..')) {
+			return undefined;
+		}
+		// Three lines: changed files, commits on no remote branch, remotes.
+		const script = `cd ${shellQuote(remotePath)} 2>/dev/null && git rev-parse --git-dir >/dev/null 2>&1 || { echo none; exit 0; }; `
+			+ `git status --porcelain | wc -l; git rev-list --count HEAD --not --remotes 2>/dev/null || echo 0; git remote | wc -l`;
+		const result = await this.ssh(CLOUD_AGENT_USER, ip, script).catch(() => undefined);
+		if (!result || result.code !== 0) {
+			return undefined;
+		}
+		const lines = result.stdout.trim().split('\n').map(line => line.trim());
+		if (lines[0] === 'none') {
+			return { uncommitted: 0, unpushed: 0, hasRemote: false };
+		}
+		const [uncommitted, unpushed, remotes] = lines.map(line => Number(line) || 0);
+		return { uncommitted, unpushed, hasRemote: remotes > 0 };
+	}
+
+	async fetchChats(id: string, chatIds?: readonly string[]): Promise<ICloudFetchChatsResult> {
+		await this.loaded;
+		const machine = this.record(id).machine;
+		const ip = machine.tailnetIp;
+		if (!ip || !isUsableState(machine.state)) {
+			throw new Error('The machine is not running.');
+		}
+		if (chatIds && !Array.isArray(chatIds)) {
+			throw new Error('The chats to copy must be a list of ids.');
+		}
+		// What the machine has: its chat logs and its index (titles, parents).
+		const listed = parseChatList(await this.sshOrThrow(CLOUD_AGENT_USER, ip, chatListScript(), 'The chats on the machine could not be listed', 60_000));
+		const plan = planChatFetch(listed.logged, listed.index, chatIds);
+		if (!plan.ids.length) {
+			return { chatIds: [], failed: plan.failed };
+		}
+
+		const archive = join(tmpdir(), `volt-cloud-${id}-${randomBytes(6).toString('hex')}.chats.tgz`);
+		let result: { readonly chatIds: readonly string[]; readonly failed: readonly { readonly id: string; readonly error: string }[] };
+		try {
+			await new Promise<void>((resolve, reject) => {
+				const out = createWriteStream(archive, { mode: 0o600 });
+				const child = spawn('ssh', [...this.sshArgs(CLOUD_AGENT_USER, ip), chatTarScript(plan.ids)], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PATH: toolPath() } });
+				let stderr = '';
+				child.stderr.setEncoding('utf8').on('data', chunk => stderr = (stderr + chunk).slice(-2000));
+				child.stdout.pipe(out);
+				child.once('error', reject);
+				out.once('error', reject);
+				child.once('close', code => out.end(() => code === 0 ? resolve() : reject(new Error(`The chats could not be copied from the machine: ${redactCredentials(stderr.trim().split('\n').pop() ?? `ssh exited with ${code}`)}`))));
+			});
+			result = await importChatArchive({ archive, historyRoot: this.chatHistoryRoot, ids: plan.ids, remoteIndex: listed.index, machine: { id, label: machine.name } });
+		} finally {
+			await fs.rm(archive, { force: true });
+		}
+
+		if (result.chatIds.length) {
+			const now = Date.now();
+			const home = new Set(result.chatIds);
+			const theirs = new Map((listed.index?.sessions ?? []).map(meta => [meta.id, meta]));
+			await this.change(id, current => {
+				const known = new Map((current.chats ?? []).map(chat => [chat.id, chat]));
+				for (const chatId of home) {
+					const before = known.get(chatId);
+					const meta = theirs.get(chatId);
+					// Chats under another (side chats, subagents) come along but are not listed on their own.
+					if (before || (meta && typeof meta.parentId !== 'string')) {
+						known.set(chatId, {
+							id: chatId,
+							title: before?.title ?? String(meta?.title ?? '').slice(0, 200),
+							updatedAt: before?.updatedAt ?? (Number(meta?.updatedAt) || now),
+							workspacePath: before?.workspacePath ?? (typeof meta?.workspaceFolder === 'string' ? meta.workspaceFolder.slice(0, 500) : undefined),
+							broughtHomeAt: now,
+						});
+					}
+				}
+				return { ...current, chats: [...known.values()].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 200) };
+			});
+		}
+		return { chatIds: result.chatIds, failed: [...plan.failed, ...result.failed] };
+	}
+
+	async noteChats(id: string, chats: readonly ICloudMachineChat[]): Promise<void> {
+		await this.loaded;
+		if (!this.records.has(id) || !chats.length) {
+			return;
+		}
+		const clean = chats
+			.filter(chat => typeof chat?.id === 'string' && /^[\w.:-]{1,128}$/.test(chat.id))
+			.map(chat => ({
+				id: chat.id,
+				title: String(chat.title ?? '').slice(0, 200),
+				updatedAt: Number(chat.updatedAt) || Date.now(),
+				workspacePath: typeof chat.workspacePath === 'string' ? chat.workspacePath.slice(0, 500) : undefined,
+				broughtHomeAt: typeof chat.broughtHomeAt === 'number' ? chat.broughtHomeAt : undefined,
+			} satisfies ICloudMachineChat));
+		const known = new Map((this.record(id).machine.chats ?? []).map(chat => [chat.id, chat]));
+		let changed = false;
+		for (const chat of clean) {
+			const before = known.get(chat.id);
+			const merged: ICloudMachineChat = { ...before, ...chat, broughtHomeAt: chat.broughtHomeAt ?? before?.broughtHomeAt };
+			if (!before || before.title !== merged.title || before.updatedAt !== merged.updatedAt || before.broughtHomeAt !== merged.broughtHomeAt || before.workspacePath !== merged.workspacePath) {
+				known.set(chat.id, merged);
+				changed = true;
+			}
+		}
+		if (changed) {
+			const next = [...known.values()].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 200);
+			await this.change(id, machine => ({ ...machine, chats: next }));
 		}
 	}
 

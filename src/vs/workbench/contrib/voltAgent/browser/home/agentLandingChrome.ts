@@ -39,7 +39,7 @@ import { onDisk } from '../review/agentScmRepository.js';
 import { IVoltMenuItem, IVoltMenuSection, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { IAgentCloudMachinesService, MachinePick, machinesMenuSection } from '../cloud/agentCloudMachines.js';
 import { createAwsIcon } from '../cloud/cloudIcons.js';
-import { IMachineRunTarget, isMachineStarting, machineLabel, machineRunStorageKey, machineStateLabel, parseMachineRunTarget } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
+import { IMachineRunTarget, isMachineStarting, machineLabel, machineRunStorageKey, machineSendBlock, machineStateLabel, parseMachineRunTarget } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
 import { showAgentProjectMenu } from './agentHomeWorkspaceActions.js';
 import { landingWorkspaceName } from './agentLandingModel.js';
 
@@ -86,6 +86,10 @@ export class AgentLandingChrome extends Disposable {
 	private readonly _onDidChangeBranch = this._register(new Emitter<void>());
 	/** The project's checked-out branch changed. */
 	readonly onDidChangeBranch: Event<void> = this._onDidChangeBranch.event;
+
+	private readonly _onDidChangeEnvironment = this._register(new Emitter<void>());
+	/** Run on changed, or its cloud machine changed state. */
+	readonly onDidChangeEnvironment: Event<void> = this._onDidChangeEnvironment.event;
 
 	constructor(
 		/** Loads a picked folder into this new chat. */
@@ -207,6 +211,15 @@ export class AgentLandingChrome extends Disposable {
 	/** Run on > Cloud Machines: the machine (or size to launch) the project's new chats go to. */
 	getMachineTarget(): IMachineRunTarget | undefined {
 		return this.runOn === 'machine' ? parseMachineRunTarget(this.storageService.get(machineRunStorageKey(this.sessionContext.activeProject?.id), StorageScope.APPLICATION)) : undefined;
+	}
+
+	/** Why Send waits: Run on is a machine that is still starting, or one that is gone. Never in a machine's own window. */
+	machineSendBlock(): string | undefined {
+		if (this.machines.windowMachineId) {
+			return undefined;
+		}
+		const target = this.getMachineTarget();
+		return machineSendBlock(target, target?.machineId ? this.machines.machine(target.machineId) : undefined);
 	}
 
 	/** The branch a new worktree should use, when Run on is Worktree and one was picked. */
@@ -439,6 +452,7 @@ export class AgentLandingChrome extends Disposable {
 		const worktree = this.runOn === 'worktree';
 		const cloud = this.runOn === 'cloud';
 		const onMachine = this.runOn === 'machine' && this.machines.available;
+		this._onDidChangeEnvironment.fire();
 		const blocked = this.worktreeNeedsCommit();
 		this.envLabel.textContent = worktree ? localize('voltAgent.env.worktree', "Worktree") : cloud ? localize('voltAgent.env.cloud', "Cloud") : onMachine ? this.machinePillLabel() : this.thisMachineLabel();
 		this.envIcon.replaceChildren(blocked ? renderIcon(Codicon.warning) : worktree ? createWorktreeIcon() : cloud ? renderIcon(Codicon.cloud) : onMachine || this.machines.windowMachineId ? createAwsIcon(14) : createThisMacIcon());

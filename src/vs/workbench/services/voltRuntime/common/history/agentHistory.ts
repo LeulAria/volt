@@ -205,6 +205,11 @@ export interface IAgentSessionMeta {
 	readonly parentId?: string;
 	/** A subagent's chat: reached from its parent, never listed in the sidebar. */
 	readonly subagent?: boolean;
+	/**
+	 * The chat ran on a cloud machine and was copied here (voltCloud `fetchChats`). Its workspace
+	 * folder is the one on that machine (/home/volt/work), which this computer does not have.
+	 */
+	readonly machine?: { readonly id: string; readonly label: string };
 }
 
 /** Where a chat sits in the sidebar (pin, archive, settle, snooze), as one value an undo puts back. */
@@ -348,6 +353,11 @@ export interface IAgentHistoryService {
 	/** The user has seen a session that woke from its snooze; it drops the "Woke" mark. */
 	clearWoke(id: string): Promise<void>;
 	markAllRead(): Promise<void>;
+	/**
+	 * Lists chats whose files were put in the history folder from outside (a cloud machine's
+	 * chats, copied by voltCloud `fetchChats`). `refresh`: chats to read again although listed.
+	 */
+	adoptFromDisk?(refresh?: readonly string[]): Promise<void>;
 	/** Recorded by the session controller from harness events (`access.ask`, `clarify`). */
 	setAttention(id: string, attention: AgentSessionAttention | undefined): Promise<void>;
 	/**

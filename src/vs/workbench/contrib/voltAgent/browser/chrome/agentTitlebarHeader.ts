@@ -5,7 +5,7 @@
 
 import { IAgentCloudMachinesService } from '../cloud/agentCloudMachines.js';
 import { createAwsIcon } from '../cloud/cloudIcons.js';
-import { machineLabel } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
+import { formatHourly, formatRemaining, isLiveMachine, isMachineStarting, machineLabel, machineStateLabel } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
 import '../media/agentTitlebarHeader.css';
 import { $, addDisposableListener, append, isHTMLElement } from '../../../../../base/browser/dom.js';
 import { disposableTimeout } from '../../../../../base/common/async.js';
@@ -864,6 +864,7 @@ class AgentTitlebarHeaderContribution extends Disposable {
 				append(text, $('span.volt-agent-primary-header-hover-subtitle')).textContent = line.subtitle;
 			}
 		}
+		this.appendMachineSection();
 		this.appendCopyButton(absolutePath);
 		const host = this.element.closest('.monaco-workbench') ?? this.element.ownerDocument.body;
 		if (this.hover.parentElement !== host) {
@@ -889,6 +890,43 @@ class AgentTitlebarHeaderContribution extends Disposable {
 			default: {
 				const unexpected: never = kind;
 				return unexpected;
+			}
+		}
+	}
+
+	/**
+	 * In a machine window the project lives on that machine: the card ends with it, as VS Code's
+	 * remote indicator names the host. The AWS mark and size, its state, then region, price and
+	 * time left.
+	 */
+	private appendMachineSection(): void {
+		const id = this.cloudMachines.windowMachineId;
+		if (!id) {
+			return;
+		}
+		const machine = this.cloudMachines.machine(id);
+		const section = append(this.hover, $('.volt-agent-primary-header-hover-machine'));
+		const row = append(section, $('.volt-agent-primary-header-hover-row'));
+		row.appendChild(createAwsIcon(16));
+		const text = append(row, $('.volt-agent-primary-header-hover-text'));
+		const titleLine = append(text, $('.volt-agent-primary-header-hover-machine-title'));
+		append(titleLine, $('span.volt-agent-primary-header-hover-title')).textContent = machine ? machineLabel(machine) : localize('voltAgent.header.cloudMachine', "Cloud machine");
+		if (machine) {
+			const state = append(titleLine, $('span.volt-agent-primary-header-hover-machine-state'));
+			state.classList.add(isLiveMachine(machine.state) ? (isMachineStarting(machine.state) ? 'starting' : 'live') : 'down');
+			append(state, $('span.dot'));
+			append(state, $('span')).textContent = machineStateLabel(machine.state);
+			const left = machine.expiresAt && isLiveMachine(machine.state) ? formatRemaining(machine.expiresAt - Date.now()) : undefined;
+			const facts = [
+				machine.region,
+				formatHourly(machine.pricePerHour),
+				left ? localize('voltAgent.header.machineLeft', "{0} left", left) : undefined,
+			].filter((fact): fact is string => !!fact);
+			if (facts.length) {
+				append(text, $('span.volt-agent-primary-header-hover-subtitle')).textContent = facts.join(' · ');
+			}
+			if (machine.tailnetHost) {
+				append(text, $('span.volt-agent-primary-header-hover-subtitle.mono')).textContent = machine.tailnetHost;
 			}
 		}
 	}
@@ -942,7 +980,8 @@ class AgentTitlebarHeaderContribution extends Disposable {
 		const label = machine ? machineLabel(machine) : localize('voltAgent.header.cloudMachine', "Cloud machine");
 		this.laptop.classList.add('machine');
 		this.laptop.replaceChildren(createAwsIcon(15), $('span.volt-agent-primary-header-machine-label', undefined, label));
-		this.laptop.title = machine?.tailnetHost ? `${label} · ${machine.tailnetHost}` : label;
+		this.laptop.removeAttribute('title');
+		this.laptop.setAttribute('aria-label', label);
 	}
 }
 

@@ -40,10 +40,10 @@
 .volt-fleet-issues-toolbar {
 	display: flex;
 	align-items: center;
-	gap: 6px;
-	height: 44px;
+	gap: 4px;
+	height: 40px;
 	flex: none;
-	padding: 0 12px 0 16px;
+	padding: 0 10px 0 12px;
 	box-sizing: border-box;
 	border-bottom: 1px solid var(--volt-fi-line);
 }
@@ -127,10 +127,50 @@
 }
 
 .volt-fleet-issues-synced {
-	margin-right: 4px;
 	font-size: 12px;
-	color: var(--volt-fi-faint);
 	white-space: nowrap;
+}
+
+/* Connections: the trackers' marks and when they last answered; opens the list of them. */
+.volt-fleet-issues-conn {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	flex: none;
+	height: 28px;
+	padding: 0 8px;
+	border: 0;
+	border-radius: 5px;
+	background: transparent;
+	color: var(--volt-fi-muted);
+	font-family: inherit;
+	cursor: pointer;
+}
+
+.volt-fleet-issues-conn[hidden] {
+	display: none;
+}
+
+.volt-fleet-issues-conn:hover,
+.volt-fleet-issues-conn.open {
+	background: var(--vscode-toolbar-hoverBackground);
+	color: var(--vscode-foreground);
+}
+
+.volt-fleet-issues-conn:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-fleet-issues-conn .marks {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.volt-fleet-issues-conn .marks svg {
+	width: 13px;
+	height: 13px;
 }
 
 .volt-fleet-issues-icon {
@@ -388,8 +428,8 @@
 	display: flex;
 	align-items: center;
 	gap: 10px;
-	height: 40px;
-	padding: 0 16px 0 34px;
+	height: 36px;
+	padding: 0 14px 0 34px;
 	white-space: nowrap;
 	cursor: default;
 }
@@ -458,6 +498,34 @@
 	overflow: hidden;
 }
 
+/* Where the work runs when it is not this computer: the machine's mark and size. */
+.volt-fleet-issue-row .machine {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	flex: none;
+	height: 20px;
+	margin-right: 8px;
+	padding: 0 7px 0 6px;
+	box-sizing: border-box;
+	border: 1px solid var(--volt-fi-line-strong);
+	border-radius: 4px;
+	font-size: 11.5px;
+	color: var(--volt-fi-faint);
+}
+
+.volt-fleet-issue-row .machine[hidden] {
+	display: none;
+}
+
+.volt-fleet-issue-row .machine.live {
+	color: var(--vscode-foreground);
+}
+
+.volt-fleet-issue-row .machine svg {
+	flex: none;
+}
+
 .volt-fleet-issue-row .meta {
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -504,7 +572,7 @@
 
 .volt-fleet-issue-row .start .volt-agent-svg-icon path,
 .volt-fleet-issue-detail .actions .volt-agent-svg-icon path,
-.volt-fleet-issue-detail .chat-mark .volt-agent-svg-icon path {
+.volt-fleet-issue-link .icon .volt-agent-svg-icon path {
 	stroke-width: 1.6;
 }
 
@@ -820,12 +888,21 @@
 /* Details beside the list (Space) */
 
 .volt-fleet-issue-detail {
+	display: flex;
+	flex-direction: column;
 	flex: none;
 	width: 340px;
 	box-sizing: border-box;
-	padding: 16px 20px;
-	overflow-y: auto;
+	overflow: hidden;
 	border-left: 1px solid var(--volt-fi-line);
+}
+
+/* Everything but the decision scrolls; the decision stays at the foot. */
+.volt-fleet-issue-detail > .scroll {
+	flex: 1;
+	min-height: 0;
+	padding: 10px 16px 12px;
+	overflow-y: auto;
 }
 
 /* New Issue: the issue ring with a plus, label centred on the same line. */
@@ -860,8 +937,9 @@
 .volt-fleet-issue-detail .head {
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	height: 22px;
+	gap: 7px;
+	height: 28px;
+	margin-right: -6px;
 	font-size: 12.5px;
 }
 
@@ -869,41 +947,13 @@
 	color: var(--volt-fi-muted);
 }
 
-.volt-fleet-issue-detail .head .status {
-	padding: 1px 7px;
-	border-radius: 4px;
-	font-size: 11.5px;
-	background: var(--volt-fi-pill);
-}
-
-.volt-fleet-issue-detail .head .status.state-started { background: color-mix(in srgb, var(--volt-stage-agent) 16%, transparent); }
-.volt-fleet-issue-detail .head .status.state-done { background: color-mix(in srgb, var(--volt-stage-done) 16%, transparent); }
-
 .volt-fleet-issue-detail .head .spacer {
 	flex: 1;
 }
 
-.volt-fleet-issue-detail .head .external {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	font-size: 12px;
-	color: var(--volt-fi-muted);
-	cursor: pointer;
-	text-decoration: none;
-}
-
-.volt-fleet-issue-detail .head .external:hover {
-	color: var(--vscode-textLink-foreground);
-}
-
-.volt-fleet-issue-detail .head .external .codicon {
-	font-size: 12px;
-}
-
 .volt-fleet-issue-detail .title {
-	margin: 12px 0 4px;
-	font-size: 16px;
+	margin: 4px 0 0;
+	font-size: 15px;
 	font-weight: 600;
 	line-height: 1.35;
 	cursor: pointer;
@@ -913,22 +963,72 @@
 	color: var(--vscode-textLink-foreground);
 }
 
-.volt-fleet-issue-detail .facts {
+/* Properties: a quiet name, then the value with its own mark. */
+.volt-fleet-issue-detail .props {
+	display: grid;
+	grid-template-columns: 72px minmax(0, 1fr);
+	align-items: start;
+	margin-top: 10px;
+}
+
+.volt-fleet-issue-detail .props .k {
+	height: 26px;
+	line-height: 26px;
+	font-size: 12px;
+	color: var(--volt-fi-faint);
+}
+
+.volt-fleet-issue-detail .props .v {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+	min-height: 26px;
 	font-size: 12.5px;
-	color: var(--volt-fi-muted);
+	white-space: nowrap;
+	overflow: hidden;
+}
+
+.volt-fleet-issue-detail .props .v.wrap {
+	flex-wrap: wrap;
+	gap: 4px;
+	padding: 3px 0;
+	white-space: normal;
+}
+
+.volt-fleet-issue-detail .props .v > .text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-fleet-issue-detail .props .v > .muted {
+	color: var(--volt-fi-faint);
+}
+
+.volt-fleet-issue-detail .props .v > .people {
+	display: inline-flex;
+	flex: none;
+}
+
+.volt-fleet-issue-detail > .scroll > .hint {
+	margin: 6px 0 0;
+	font-size: 12px;
+	line-height: 1.45;
+	color: var(--volt-fi-faint);
 }
 
 .volt-fleet-issue-detail .timeline {
 	position: relative;
-	margin: 18px 0 8px;
+	margin: 8px 0 2px;
 }
 
 .volt-fleet-issue-detail .step {
 	position: relative;
 	display: flex;
 	align-items: flex-start;
-	gap: 12px;
-	padding: 0 0 14px;
+	gap: 10px;
+	padding: 0 0 8px;
 }
 
 /* The rail between the step marks. */
@@ -1016,82 +1116,106 @@
 }
 
 .volt-fleet-issue-detail .section {
-	margin: 6px -20px 2px;
-	padding: 14px 20px 0;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 10px -16px 2px;
+	padding: 10px 16px 0;
 	border-top: 1px solid var(--volt-fi-line);
 	font-size: 11.5px;
 	font-weight: 500;
 	color: var(--volt-fi-faint);
 }
 
-.volt-fleet-issue-detail .link-row {
+.volt-fleet-issue-detail .section .volt-fleet-pipe {
+	margin-left: auto;
+}
+
+.volt-fleet-issue-detail .section .count {
+	font-weight: 400;
+}
+
+/* Connections: a VS Code list, square rows from edge to edge of the panel. */
+.volt-fleet-issue-links {
+	margin: 2px -16px 0;
+}
+
+.volt-fleet-issue-links .monaco-list-row {
+	border-radius: 0;
+}
+
+.volt-fleet-issue-link {
 	display: flex;
 	align-items: center;
 	gap: 8px;
 	height: 32px;
-	margin: 0 -20px;
-	padding: 0 14px 0 20px;
-	font-size: 13px;
-	cursor: pointer;
-	outline-offset: -1px;
+	padding: 0 10px 0 16px;
+	font-size: 12.5px;
+	white-space: nowrap;
+	cursor: default;
 }
 
-/* The chevron says the row opens something; it shows with the pointer or the keyboard on the row. */
-.volt-fleet-issue-detail .link-row .go {
-	display: grid;
+.volt-fleet-issue-link.opens {
+	cursor: pointer;
+}
+
+.volt-fleet-issue-link .icon {
+	display: inline-grid;
 	place-items: center;
 	flex: none;
-	width: 14px;
-	margin-left: -2px;
-	color: var(--volt-fi-faint);
-	opacity: 0;
-	transition: opacity 120ms ease;
-}
-
-.volt-fleet-issue-detail .link-row:hover .go,
-.volt-fleet-issue-detail .link-row:focus-visible .go {
-	opacity: 1;
-}
-
-.volt-fleet-issue-detail .link-row .go .codicon.codicon-chevron-right {
-	font-size: 12px;
-}
-
-.volt-fleet-issue-detail .link-row:hover {
-	background: var(--vscode-list-hoverBackground);
-}
-
-.volt-fleet-issue-detail .chat-mark {
-	display: inline-flex;
-	flex: none;
+	width: 16px;
+	height: 16px;
 	color: var(--volt-fi-muted);
 }
 
-.volt-fleet-issue-detail .chat-mark svg {
+.volt-fleet-issue-link .icon svg {
 	width: 14px;
 	height: 14px;
 }
 
-.volt-fleet-issue-detail .chat-mark.running { color: var(--volt-stage-agent); }
-.volt-fleet-issue-detail .chat-mark.waits { color: var(--volt-stage-review); }
+.volt-fleet-issue-links .volt-fleet-issue-link .icon .codicon[class*='codicon-'] {
+	font-size: 14px;
+	color: inherit;
+}
 
-.volt-fleet-issue-detail .link-row .name {
-	font-weight: 500;
+.volt-fleet-issue-link .icon.running { color: var(--volt-stage-agent); }
+.volt-fleet-issue-link .icon.waits { color: var(--volt-stage-review); }
+.volt-fleet-issue-link .icon.bad { color: var(--volt-stage-bad); }
+
+.volt-fleet-issue-link .name {
 	flex: 1;
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	white-space: nowrap;
+	font-weight: 500;
 }
 
-.volt-fleet-issue-detail .link-row .where {
+.volt-fleet-issue-link .detail {
 	flex: none;
-	max-width: 45%;
+	max-width: 55%;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	white-space: nowrap;
 	font-size: 12px;
 	color: var(--volt-fi-muted);
+}
+
+/* The chevron says the row opens something; rows that only state a fact have none. */
+.volt-fleet-issue-link .go {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 14px;
+	color: var(--volt-fi-faint);
+	visibility: hidden;
+}
+
+.volt-fleet-issue-links .monaco-list-row:hover .volt-fleet-issue-link.opens .go,
+.volt-fleet-issue-links .monaco-list-row.focused .volt-fleet-issue-link.opens .go {
+	visibility: visible;
+}
+
+.volt-fleet-issue-links .volt-fleet-issue-link .go .codicon[class*='codicon-'] {
+	font-size: 12px;
 }
 
 .volt-fleet-issue-detail .live-dot,
@@ -1111,9 +1235,9 @@
 /* One row under a full-width divider: the decision fills it, Show Detail sits at its end. */
 .volt-fleet-issue-detail .actions {
 	display: flex;
+	flex: none;
 	gap: 6px;
-	margin: 12px -20px 0;
-	padding: 14px 20px 0;
+	padding: 10px 16px 12px;
 	border-top: 1px solid var(--volt-fi-line);
 }
 
@@ -1667,8 +1791,8 @@
 	align-items: center;
 	gap: 14px;
 	max-width: none;
-	height: 48px;
-	padding: 0 16px;
+	height: 36px;
+	padding: 0 14px;
 	border-bottom: 1px solid var(--vscode-panel-border, color-mix(in srgb, var(--vscode-foreground) 8%, transparent));
 }
 

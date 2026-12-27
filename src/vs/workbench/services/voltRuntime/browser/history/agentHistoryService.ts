@@ -797,10 +797,18 @@ export class AgentHistoryService extends Disposable implements IAgentHistoryServ
 	/**
 	 * Takes in chats other windows wrote since this one loaded: after a New Window closes, the
 	 * chats it started show here. Chats still owned by an open scoped window stay out of `inWindow`
-	 * lists all the same.
+	 * lists all the same. Also how chats copied into the folder by the main process (a cloud
+	 * machine's chats, brought home) get listed: `refresh` names the ones to read again.
 	 */
-	private async adoptFromDisk(): Promise<void> {
+	async adoptFromDisk(refresh?: readonly string[]): Promise<void> {
 		await this.whenReady;
+		// Chats copied over ones already listed (a machine's chat brought home again): read anew,
+		// unless one is open here, whose log this process is writing.
+		for (const id of Array.isArray(refresh) ? refresh : []) {
+			if (typeof id === 'string' && safeSessionId(id) && this.sessions.has(id) && !this.handles.has(id) && !this.deletedHere.has(id)) {
+				this.sessions.delete(id);
+			}
+		}
 		const files = new Set(await this.listLogFiles());
 		const indexed = new Map<string, IAgentSessionMeta>((await this.readIndexFile())?.sessions.map(meta => [meta.id, meta] as const) ?? []);
 		// As on load: a chat with a log, or one with only unsent text (no log yet).

@@ -23,23 +23,95 @@ import { IQuickInputService, IQuickPickItem } from '../../../../platform/quickin
 import { IOpenerService } from '../../../../platform/opener/common/opener.js';
 import { Codicon } from '../../../../base/common/codicons.js';
 import { ThemeIcon } from '../../../../base/common/themables.js';
-import { ICloudInstanceType, ICloudMachine, ICloudRecommendation, ICloudSetupStatus, IVoltCloudService, machineAuthority, machineIdOfAuthority } from '../../../../platform/voltCloud/common/voltCloud.js';
+import { ICloudInstanceType, ICloudMachine, ICloudMachineChat, ICloudRecommendation, ICloudSetupStatus, IVoltCloudService, machineAuthority, machineIdOfAuthority } from '../../../../platform/voltCloud/common/voltCloud.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 import { IEditorService } from '../../../services/editor/common/editorService.js';
 import { IWorkbenchEnvironmentService } from '../../../services/environment/common/environmentService.js';
 import { IHostService } from '../../../services/host/browser/host.js';
-import { IMachineRunTarget, isMachineStarting, isMachineUsable, launchProgress, machineLabel, VOLT_CLOUD_OPEN_MACHINE_COMMAND_ID, VOLT_CLOUD_RESOLVE_COMMAND_ID, VOLT_CLOUD_RUN_PROMPT_COMMAND_ID, VOLT_CLOUD_SETUP_COMMAND_ID, VOLT_CLOUD_TERMINATE_COMMAND_ID, VOLT_CLOUD_TICKET_COMMAND_ID } from '../../../services/voltRuntime/common/cloud/cloudMachines.js';
+import { describeMachine, IMachineRunTarget, isLiveMachine, isMachineStarting, isMachineUsable, launchProgress, machineLabel, machineStateLabel, VOLT_CLOUD_OPEN_MACHINE_COMMAND_ID, VOLT_CLOUD_RESOLVE_COMMAND_ID, VOLT_CLOUD_RUN_PROMPT_COMMAND_ID, VOLT_CLOUD_SETUP_COMMAND_ID, VOLT_CLOUD_TERMINATE_COMMAND_ID, VOLT_CLOUD_TICKET_COMMAND_ID } from '../../../services/voltRuntime/common/cloud/cloudMachines.js';
 import { IAgentRuntimeService, OPEN_VOLT_SETTINGS_COMMAND_ID } from '../../../services/voltRuntime/common/runtime.js';
 import { IAgentCloudMachinesService } from '../browser/cloud/agentCloudMachines.js';
 import { AgentEditor } from '../browser/editor/agentEditor.js';
-import { NEW_AGENT_COMMAND_ID } from '../browser/editor/agentEditorInput.js';
+import { NEW_AGENT_COMMAND_ID, OPEN_AGENT_COMMAND_ID } from '../browser/editor/agentEditorInput.js';
+import { MarkdownString } from '../../../../base/common/htmlContent.js';
+import { fromNow } from '../../../../base/common/date.js';
 import { setBrowserLocalUrlResolver } from '../browser/preview/browserEditor.js';
 import { IAgentProgressService } from '../browser/jobs/agentProgress.js';
 import { IVoltSessionContextService } from '../../../services/voltRuntime/common/sessionContext.js';
+import { IAgentHistoryService } from '../../../services/voltRuntime/common/history/agentHistory.js';
+import { RunOnceScheduler } from '../../../../base/common/async.js';
 
 /** A prompt waiting for a machine window to open: that window sends it as its first chat's first turn. */
 function pendingPromptKey(machineId: string): string {
 	return `volt.cloud.pendingPrompt.${machineId}`;
+}
+
+/** A chat to open when a window on the machine opens (Fleet > a machine's chats). */
+function pendingChatKey(machineId: string): string {
+	return `volt.cloud.pendingChat.${machineId}`;
+}
+
+type IWorkspaceStatus = { readonly uncommitted: number; readonly unpushed: number; readonly hasRemote: boolean } | undefined;
+
+/** "3 changed files and 2 commits not pushed", or undefined when everything is pushed. */
+function unsavedWork(status: IWorkspaceStatus): string | undefined {
+	if (!status) {
+		return undefined;
+	}
+	const parts: string[] = [];
+	if (status.uncommitted) {
+		parts.push(status.uncommitted === 1 ? localize('voltCloud.unsaved.file', "1 changed file") : localize('voltCloud.unsaved.files', "{0} changed files", status.uncommitted));
+	}
+	if (status.unpushed) {
+		parts.push(status.unpushed === 1
+			? (status.hasRemote ? localize('voltCloud.unsaved.commit', "1 commit not pushed") : localize('voltCloud.unsaved.commitNoRemote', "1 commit (no remote)"))
+			: (status.hasRemote ? localize('voltCloud.unsaved.commits', "{0} commits not pushed", status.unpushed) : localize('voltCloud.unsaved.commitsNoRemote', "{0} commits (no remote)", status.unpushed)));
+	}
+	return parts.length ? parts.join(localize('voltCloud.unsaved.and', " and ")) : undefined;
+}
+
+function escapeMd(text: string): string {
+	return text.replace(/[\\`*_{}[\]()#+\-.!|<>]/g, '\\$&');
+}
+
+/** The remove dialog's body: unsaved work, then the chats that ran on the machine. */
+function removalLines(machine: ICloudMachine, status: IWorkspaceStatus, remotePath: string, usable: boolean): string[] {
+	const lines: string[] = [];
+	const unsaved = unsavedWork(status);
+	if (unsaved) {
+		lines.push(localize('voltCloud.remove.unsaved', "**Only on the machine:** {0} in `{1}`.", unsaved, remotePath), '');
+	} else if (status) {
+		lines.push(localize('voltCloud.remove.clean', "Everything in `{0}` is committed and pushed.", remotePath), '');
+	} else if (usable) {
+		lines.push(localize('voltCloud.remove.unknown', "Volt could not check `{0}` for unpushed work.", remotePath), '');
+	}
+	const chats = machine.chats ?? [];
+	if (chats.length) {
+		lines.push(localize('voltCloud.remove.chats', "**Chats that ran on it ({0})**", chats.length));
+		for (const chat of chats.slice(0, 8)) {
+			const when = fromNow(chat.updatedAt, true);
+			lines.push(chat.broughtHomeAt
+				? localize('voltCloud.remove.chatHome', "- {0} · {1} · on this Mac", escapeMd(chat.title || chat.id), when)
+				: localize('voltCloud.remove.chatThere', "- {0} · {1}", escapeMd(chat.title || chat.id), when));
+		}
+		if (chats.length > 8) {
+			lines.push(localize('voltCloud.remove.moreChats', "- and {0} more", chats.length - 8));
+		}
+	} else {
+		lines.push(localize('voltCloud.remove.noChats', "No chats are recorded for it."));
+	}
+	return lines;
+}
+
+/** One machine in Remove All: "AWS · t4g.medium · Ready · 3 chats · 2 commits not pushed". */
+function machineSummaryLine(machine: ICloudMachine, status: IWorkspaceStatus, now: number): string {
+	const chats = machine.chats?.length ?? 0;
+	return [
+		`**${escapeMd(machineLabel(machine))}**`,
+		describeMachine(machine, now),
+		chats === 1 ? localize('voltCloud.summary.chat', "1 chat") : localize('voltCloud.summary.chats', "{0} chats", chats),
+		unsavedWork(status),
+	].filter(Boolean).join(' · ');
 }
 
 const INSTANCE_TYPES_TTL_MS = 10 * 60_000;
@@ -72,6 +144,9 @@ class DesktopAgentCloudMachines extends Disposable implements IAgentCloudMachine
 		@IDialogService private readonly dialogService: IDialogService,
 		@IWorkbenchEnvironmentService environmentService: IWorkbenchEnvironmentService,
 		@ILogService private readonly logService: ILogService,
+		@INotificationService private readonly notificationService: INotificationService,
+		@IFileDialogService private readonly fileDialogService: IFileDialogService,
+		@IAgentHistoryService private readonly history: IAgentHistoryService,
 	) {
 		super();
 		this.windowMachineId = machineIdOfAuthority(environmentService.remoteAuthority);
@@ -152,20 +227,190 @@ class DesktopAgentCloudMachines extends Disposable implements IAgentCloudMachine
 		await this.hostService.openWindow([{ folderUri: URI.from({ scheme: Schemas.vscodeRemote, authority, path: machine.workspacePath ?? DEFAULT_WORKSPACE }) }], { forceNewWindow: true, remoteAuthority: authority });
 	}
 
+	/** Every Terminate (Settings, Fleet, the command) goes through Remove's save-first dialog. */
 	async terminate(id: string): Promise<void> {
-		const machine = this.byId.get(id);
-		const { confirmed } = await this.dialogService.confirm({
-			message: localize('voltCloud.terminateConfirm', "Terminate {0}?", machine ? machineLabel(machine) : id),
-			detail: localize('voltCloud.terminateDetail', "The instance and its disk are deleted. Bring the code to this Mac first if you need it."),
-			primaryButton: localize({ key: 'voltCloud.terminateButton', comment: ['&& denotes a mnemonic'] }, "&&Terminate"),
-		});
-		if (confirmed) {
-			this.upsert(await this.cloud.terminate(id));
-		}
+		await this.remove(id);
 	}
 
 	async openSetup(): Promise<void> {
 		await this.commandService.executeCommand(OPEN_VOLT_SETTINGS_COMMAND_ID, 'cloud');
+	}
+
+	machineOfChat(chatId: string): ICloudMachine | undefined {
+		const own = this.windowMachineId ? this.byId.get(this.windowMachineId) : undefined;
+		if (own) {
+			return isLiveMachine(own.state) ? own : undefined;
+		}
+		return this.machines().find(machine => isLiveMachine(machine.state) && (machine.chatId === chatId || machine.chats?.some(chat => chat.id === chatId && !chat.broughtHomeAt)));
+	}
+
+	async openMachineChat(machineId: string, chatId: string): Promise<void> {
+		const machine = this.byId.get(machineId);
+		const chat = machine?.chats?.find(candidate => candidate.id === chatId);
+		if (this.windowMachineId === machineId || (chat?.broughtHomeAt && !this.windowMachineId)) {
+			await this.commandService.executeCommand(OPEN_AGENT_COMMAND_ID, chatId);
+			return;
+		}
+		if (machine && isMachineUsable(machine.state)) {
+			this.storageService.store(pendingChatKey(machineId), chatId, StorageScope.APPLICATION, StorageTarget.MACHINE);
+			await this.openMachine(machineId);
+			return;
+		}
+		throw new Error(localize('voltCloud.chatGone', "\"{0}\" stayed on {1}, which is no longer running.", chat?.title ?? chatId, machine ? machineLabel(machine) : machineId));
+	}
+
+	async remove(id: string, options?: { readonly fromChat?: string }): Promise<boolean> {
+		let machine = this.byId.get(id);
+		if (!machine) {
+			await this.refresh();
+			machine = this.byId.get(id);
+		}
+		if (!machine || machine.state === 'terminated') {
+			return !!machine;
+		}
+		const label = machineLabel(machine);
+		const usable = isMachineUsable(machine.state);
+		const remotePath = machine.workspacePath ?? DEFAULT_WORKSPACE;
+		const status = usable ? await this.cloud.workspaceStatus(id, remotePath).catch(() => undefined) : undefined;
+		const lines = removalLines(machine, status, remotePath, usable);
+		type Choice = 'save' | 'discard' | undefined;
+		const buttons: { label: string; run: () => Choice }[] = [];
+		if (usable) {
+			buttons.push({ label: localize({ key: 'voltCloud.remove.save', comment: ['&& denotes a mnemonic'] }, "&&Save and Remove"), run: () => 'save' });
+		}
+		buttons.push({ label: localize({ key: 'voltCloud.remove.discard', comment: ['&& denotes a mnemonic'] }, "Remove &&Without Saving"), run: () => 'discard' });
+		const { result } = await this.dialogService.prompt<Choice>({
+			type: Severity.Warning,
+			message: options?.fromChat
+				? localize('voltCloud.remove.fromChat', "This chat ran on {0}. Remove the machine too?", label)
+				: localize('voltCloud.remove.title', "Remove {0}?", label),
+			detail: usable
+				? localize('voltCloud.remove.detail', "Save and Remove brings the code and the chats to this Mac first. Then the instance and its disk are deleted.")
+				: localize('voltCloud.remove.detailStopped', "It is {0}, so its code and chats can't be brought here. Resume it first to save them.", machineStateLabel(machine.state)),
+			buttons,
+			cancelButton: { label: options?.fromChat ? localize('voltCloud.remove.keep', "Keep Machine") : localize('voltCloud.remove.cancel', "Cancel"), run: () => undefined },
+			custom: { icon: Codicon.vm, markdownDetails: [{ markdown: new MarkdownString(lines.join('\n')) }] },
+		});
+		if (!result) {
+			return false;
+		}
+		if (result === 'save' && !(await this.saveWork(machine, { askFolder: true }))) {
+			return false;
+		}
+		try {
+			this.upsert(await this.cloud.terminate(id));
+		} catch (error) {
+			this.notificationService.error(localize('voltCloud.remove.failed', "{0} could not be removed: {1}", label, error instanceof Error ? error.message : String(error)));
+			return false;
+		}
+		this.notificationService.notify({ severity: Severity.Info, message: localize('voltCloud.remove.done', "{0} is removed. It no longer costs anything.", label) });
+		return true;
+	}
+
+	async removeAll(): Promise<void> {
+		await this.refresh();
+		const targets = this.machines().filter(machine => machine.state !== 'terminated' && machine.state !== 'terminating' && (machine.instanceId || isLiveMachine(machine.state)));
+		if (!targets.length) {
+			this.notificationService.info(localize('voltCloud.removeAll.none', "No machine is running or stopped."));
+			return;
+		}
+		const now = Date.now();
+		const statuses = await Promise.all(targets.map(machine => isMachineUsable(machine.state)
+			? this.cloud.workspaceStatus(machine.id, machine.workspacePath ?? DEFAULT_WORKSPACE).catch(() => undefined)
+			: Promise.resolve(undefined)));
+		const lines = targets.map((machine, index) => `- ${machineSummaryLine(machine, statuses[index], now)}`);
+		const anyUsable = targets.some(machine => isMachineUsable(machine.state));
+		type Choice = 'save' | 'discard' | undefined;
+		const buttons: { label: string; run: () => Choice }[] = [];
+		if (anyUsable) {
+			buttons.push({ label: localize({ key: 'voltCloud.removeAll.save', comment: ['&& denotes a mnemonic'] }, "&&Save All and Remove"), run: () => 'save' });
+		}
+		buttons.push({ label: localize({ key: 'voltCloud.removeAll.discard', comment: ['&& denotes a mnemonic'] }, "Remove &&Without Saving"), run: () => 'discard' });
+		const { result } = await this.dialogService.prompt<Choice>({
+			type: Severity.Warning,
+			message: localize('voltCloud.removeAll.title', "Remove {0} machines?", targets.length),
+			detail: localize('voltCloud.removeAll.detail', "Save All copies each running machine's code to your home folder and its chats to this Mac, then every instance and its disk are deleted."),
+			buttons,
+			cancelButton: { label: localize('voltCloud.remove.cancel', "Cancel"), run: () => undefined },
+			custom: { icon: Codicon.vm, markdownDetails: [{ markdown: new MarkdownString(lines.join('\n')) }] },
+		});
+		if (!result) {
+			return;
+		}
+		let removed = 0;
+		for (const machine of targets) {
+			if (result === 'save' && isMachineUsable(machine.state) && !(await this.saveWork(machine, { askFolder: false }))) {
+				continue;
+			}
+			try {
+				this.upsert(await this.cloud.terminate(machine.id));
+				removed++;
+			} catch (error) {
+				this.notificationService.error(localize('voltCloud.remove.failed', "{0} could not be removed: {1}", machineLabel(machine), error instanceof Error ? error.message : String(error)));
+			}
+		}
+		this.notificationService.notify({ severity: Severity.Info, message: localize('voltCloud.removeAll.done', "Removed {0} of {1} machines.", removed, targets.length) });
+	}
+
+	/**
+	 * Brings a machine's project (as a git repository) and its chats to this Mac. Resolves false when
+	 * the user stopped it, or when something failed and they chose to keep the machine.
+	 */
+	private async saveWork(machine: ICloudMachine, o: { readonly askFolder: boolean }): Promise<boolean> {
+		const label = machineLabel(machine);
+		const remotePath = machine.workspacePath ?? DEFAULT_WORKSPACE;
+		const folderName = `${remotePath.split('/').pop() || 'work'}-${machine.id}`;
+		const home = await this.fileDialogService.defaultFolderPath(Schemas.file);
+		let localPath = URI.joinPath(home, folderName).fsPath;
+		if (o.askFolder) {
+			const picked = await this.fileDialogService.showSaveDialog({
+				title: localize('voltCloud.bringCode.pick', "Where should the code from {0} go?", label),
+				saveLabel: localize('voltCloud.bringCode.save', "Bring Code Here"),
+				defaultUri: URI.joinPath(home, folderName),
+				availableFileSystems: [Schemas.file],
+			});
+			if (!picked) {
+				return false;
+			}
+			localPath = picked.fsPath;
+		}
+		const handle = this.notificationService.notify({ severity: Severity.Info, message: localize('voltCloud.save.working', "Saving the work on {0}: code, then chats…", label), progress: { infinite: true } });
+		const problems: string[] = [];
+		let code: { readonly localPath: string; readonly head: string; readonly files: number } | undefined;
+		try {
+			code = await this.cloud.fetchWorkspace(machine.id, remotePath, localPath);
+		} catch (error) {
+			problems.push(localize('voltCloud.save.codeFailed', "Code: {0}", error instanceof Error ? error.message : String(error)));
+		}
+		let chats = 0;
+		try {
+			const result = await this.cloud.fetchChats(machine.id);
+			chats = result.chatIds.length;
+			problems.push(...result.failed.map(failure => localize('voltCloud.save.chatFailed', "Chat {0}: {1}", failure.id, failure.error)));
+		} catch (error) {
+			problems.push(localize('voltCloud.save.chatsFailed', "Chats: {0}", error instanceof Error ? error.message : String(error)));
+		}
+		handle.close();
+		if (problems.length) {
+			const { confirmed } = await this.dialogService.confirm({
+				type: Severity.Warning,
+				message: localize('voltCloud.save.partial', "Not everything on {0} could be saved", label),
+				detail: problems.join('\n'),
+				primaryButton: localize({ key: 'voltCloud.save.removeAnyway', comment: ['&& denotes a mnemonic'] }, "&&Remove Anyway"),
+				cancelButton: localize('voltCloud.remove.keep', "Keep Machine"),
+			});
+			if (!confirmed) {
+				return false;
+			}
+		}
+		if (code) {
+			const saved = code;
+			this.notificationService.prompt(Severity.Info, localize('voltCloud.save.done', "Saved from {0}: {1} files at {2} ({3}) and {4} chats in your history.", label, saved.files, saved.localPath, saved.head.slice(0, 7), chats), [{
+				label: localize('voltCloud.bringCode.open', "Open Folder"),
+				run: () => this.hostService.openWindow([{ folderUri: URI.file(saved.localPath) }], { forceNewWindow: true, remoteAuthority: null }),
+			}]);
+		}
+		return true;
 	}
 
 	/** Waits until the machine can take a chat (or failed). */
@@ -193,6 +438,16 @@ class DesktopAgentCloudMachines extends Disposable implements IAgentCloudMachine
 	}
 
 	private upsert(machine: ICloudMachine): void {
+		const before = this.byId.get(machine.id);
+		// Chats just copied to this Mac (from any window): this window's history lists them now, not at
+		// the next start. A machine window's history is the machine's, so it has nothing to adopt.
+		if (!this.windowMachineId && this.history.adoptFromDisk) {
+			const seen = new Map((before?.chats ?? []).map(chat => [chat.id, chat.broughtHomeAt]));
+			const arrived = (machine.chats ?? []).filter(chat => chat.broughtHomeAt && chat.broughtHomeAt !== seen.get(chat.id)).map(chat => chat.id);
+			if (arrived.length) {
+				this.history.adoptFromDisk(arrived).catch(error => this.logService.warn('[volt cloud] could not list the chats brought home', error));
+			}
+		}
 		this.byId.set(machine.id, machine);
 		for (const chatId of this.followers.get(machine.id) ?? []) {
 			this.showProgress(machine, chatId);
@@ -474,10 +729,12 @@ class MachineWindowContribution extends Disposable implements IWorkbenchContribu
 		@IVoltCloudService private readonly cloud: IVoltCloudService,
 		@ICommandService private readonly commandService: ICommandService,
 		@IVoltSessionContextService private readonly sessionContext: IVoltSessionContextService,
+		@IAgentHistoryService private readonly history: IAgentHistoryService,
 	) {
 		super();
 		const id = machines.windowMachineId;
 		if (id) {
+			this.reportChats(id);
 			// localhost in this window's browser is the machine's: open a port and it is forwarded first.
 			setBrowserLocalUrlResolver(async url => {
 				const parsed = new URL(url);
@@ -492,6 +749,24 @@ class MachineWindowContribution extends Disposable implements IWorkbenchContribu
 		}
 	}
 
+	/**
+	 * Every chat in this window lives on the machine's server: the machine's record keeps them (id,
+	 * title, last active), so Remove Machine and Fleet can name them after the machine is gone.
+	 */
+	private reportChats(id: string): void {
+		const report = this._register(new RunOnceScheduler(() => {
+			const chats: ICloudMachineChat[] = this.history.list()
+				.filter(session => session.turnCount > 0)
+				.slice(0, 200)
+				.map(session => ({ id: session.id, title: session.title, updatedAt: session.updatedAt, workspacePath: session.workspaceFolders?.[0] ?? session.workspaceFolder }));
+			if (chats.length) {
+				this.cloud.noteChats(id, chats).catch(error => this.logService.warn('[volt cloud] could not record the machine\'s chats', error));
+			}
+		}, 3000));
+		void this.history.whenReady.then(() => report.schedule(0));
+		this._register(this.history.onDidChange(() => report.schedule()));
+	}
+
 	/** Claude signs in on the machine first if it is not yet (the quick input at the top), then the prompt goes. */
 	private async start(id: string): Promise<void> {
 		const status = await this.cloud.agentSignInStatus(id, 'claude').catch(() => undefined);
@@ -501,6 +776,13 @@ class MachineWindowContribution extends Disposable implements IWorkbenchContribu
 		// The machine's server runs a chat only in a project it knows: wait until the window's folder is
 		// its active project (registered on the server) before the first prompt goes.
 		await this.whenProjectActive();
+		// Fleet > a machine's chat: that chat opens here.
+		const pendingChat = this.storageService.get(pendingChatKey(id), StorageScope.APPLICATION);
+		if (pendingChat) {
+			this.storageService.remove(pendingChatKey(id), StorageScope.APPLICATION);
+			await this.history.whenReady;
+			await this.commandService.executeCommand(OPEN_AGENT_COMMAND_ID, pendingChat);
+		}
 		if (this.storageService.get(pendingPromptKey(id), StorageScope.APPLICATION)) {
 			// A new chat is bound to the window's project as it opens (a restored draft may not be).
 			await this.commandService.executeCommand(NEW_AGENT_COMMAND_ID);
@@ -553,3 +835,93 @@ class MachineWindowContribution extends Disposable implements IWorkbenchContribu
 }
 
 registerWorkbenchContribution2(MachineWindowContribution.ID, MachineWindowContribution, WorkbenchPhase.AfterRestored);
+
+/**
+ * A chat that ran on a machine is settled or archived: Volt offers to remove the machine (with its
+ * save-first dialog), so it stops costing money. In a machine window it asks once the last chat
+ * there with turns has ended; in another window, when the chat that launched the machine ends.
+ */
+class MachineChatEndContribution extends Disposable implements IWorkbenchContribution {
+
+	static readonly ID = 'workbench.contrib.voltMachineChatEnd';
+
+	/** Chats already ended when last seen, so only a change asks. */
+	private ended: Set<string> | undefined;
+	/** One question per machine per window session. */
+	private readonly asked = new Set<string>();
+
+	constructor(
+		@IAgentCloudMachinesService private readonly machines: IAgentCloudMachinesService,
+		@IAgentHistoryService private readonly history: IAgentHistoryService,
+	) {
+		super();
+		if (!machines.available) {
+			return;
+		}
+		void history.whenReady.then(() => {
+			this.ended = this.endedNow();
+			this._register(history.onDidChange(() => this.check()));
+		});
+	}
+
+	private endedNow(): Set<string> {
+		return new Set(this.history.list().filter(session => session.settled || session.archived).map(session => session.id));
+	}
+
+	private check(): void {
+		const before = this.ended ?? new Set<string>();
+		const now = this.endedNow();
+		this.ended = now;
+		for (const chatId of now) {
+			if (before.has(chatId)) {
+				continue;
+			}
+			const machine = this.machines.machineOfChat(chatId);
+			if (!machine || this.asked.has(machine.id)) {
+				continue;
+			}
+			if (this.machines.windowMachineId) {
+				// Other chats on this machine still going: keep it for them.
+				const open = this.history.list().some(session => session.turnCount > 0 && !session.settled && !session.archived);
+				if (open) {
+					continue;
+				}
+			}
+			this.asked.add(machine.id);
+			void this.machines.remove(machine.id, { fromChat: chatId });
+		}
+	}
+}
+
+registerWorkbenchContribution2(MachineChatEndContribution.ID, MachineChatEndContribution, WorkbenchPhase.Eventually);
+
+export const VOLT_CLOUD_REMOVE_MACHINE_COMMAND_ID = 'volt.cloud.removeMachine';
+export const VOLT_CLOUD_REMOVE_ALL_MACHINES_COMMAND_ID = 'volt.cloud.removeAllMachines';
+
+/** Remove Machine: a machine id, a chat id (its machine), or this machine window's machine. */
+registerAction2(class extends Action2 {
+	constructor() {
+		super({ id: VOLT_CLOUD_REMOVE_MACHINE_COMMAND_ID, visibility: 'internal', title: localize2('voltCloud.removeMachine', "Remove Cloud Machine…"), category: localize2('volt', "Volt"), f1: true, icon: Codicon.trash });
+	}
+	override async run(accessor: ServicesAccessor, target?: { readonly machineId?: string; readonly chatId?: string }): Promise<boolean> {
+		const machines = accessor.get(IAgentCloudMachinesService);
+		const quickInput = accessor.get(IQuickInputService);
+		let id = target?.machineId ?? (target?.chatId ? machines.machineOfChat(target.chatId)?.id : undefined) ?? machines.windowMachineId;
+		if (!id) {
+			await machines.refresh();
+			const live = machines.machines().filter(machine => machine.state !== 'terminated' && (machine.instanceId || isLiveMachine(machine.state)));
+			const picked = await quickInput.pick(live.map(machine => ({ label: machineLabel(machine), description: describeMachine(machine, Date.now()), id: machine.id })), { placeHolder: localize('voltCloud.removeMachine.pick', "Which machine should be removed?") });
+			id = picked?.id;
+		}
+		return id ? machines.remove(id) : false;
+	}
+});
+
+registerAction2(class extends Action2 {
+	constructor() {
+		super({ id: VOLT_CLOUD_REMOVE_ALL_MACHINES_COMMAND_ID, visibility: 'internal', title: localize2('voltCloud.removeAllMachines', "Remove All Cloud Machines…"), category: localize2('volt', "Volt"), f1: true, icon: Codicon.trash });
+	}
+	override run(accessor: ServicesAccessor): Promise<void> {
+		return accessor.get(IAgentCloudMachinesService).removeAll();
+	}
+});

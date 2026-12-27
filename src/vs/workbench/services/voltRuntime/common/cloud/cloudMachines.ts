@@ -121,6 +121,21 @@ export function machineStateLabel(state: CloudMachineState): string {
 	return STATE_LABELS[state];
 }
 
+/**
+ * Why a new chat cannot be sent to the Run on machine yet, for the Send button's tooltip. Undefined
+ * when it can: the machine answers, or the target is a size to launch (sending launches it).
+ */
+export function machineSendBlock(target: IMachineRunTarget | undefined, machine: Pick<ICloudMachine, 'provider' | 'instanceType' | 'name' | 'state'> | undefined): string | undefined {
+	if (!target?.machineId || !machine || isMachineUsable(machine.state)) {
+		return undefined;
+	}
+	const label = machineLabel(machine);
+	const state = machineStateLabel(machine.state);
+	return isMachineStarting(machine.state)
+		? `Waiting for ${label} to start (${state})`
+		: `${label} is ${state}. Pick another machine in Run on`;
+}
+
 /** "Ready · $0.0336/h · 3h 12m left" */
 export function describeMachine(machine: ICloudMachine, now: number): string {
 	const left = machine.expiresAt && isLiveMachine(machine.state) ? formatRemaining(machine.expiresAt - now) : undefined;
@@ -157,3 +172,93 @@ export function launchProgress(machine: ICloudMachine): { title: string; steps: 
  * Settings > Cloud Machines writes it; a launch without `hours` should read it.
  */
 export const VOLT_CLOUD_DEFAULT_HOURS_STORAGE_KEY = 'volt.cloud.defaultHours';
+
+/** A machine that no longer runs: its record stays as history. */
+export function isEndedMachine(state: CloudMachineState): boolean {
+	return state === 'terminated' || state === 'stopped' || state === 'failed';
+}
+
+/** When billing started: the first launch step, else when the record was made. */
+export function machineRunStart(machine: Pick<ICloudMachine, 'createdAt' | 'steps'>): number {
+	let start: number | undefined;
+	for (const step of machine.steps) {
+		if (step.startedAt !== undefined && (start === undefined || step.startedAt < start)) {
+			start = step.startedAt;
+		}
+	}
+	return start ?? machine.createdAt;
+}
+
+/** When billing ended: the last update of an ended machine, else `now`. */
+export function machineRunEnd(machine: Pick<ICloudMachine, 'state' | 'updatedAt'>, now: number): number {
+	return isEndedMachine(machine.state) ? machine.updatedAt : now;
+}
+
+export interface IMachineRunCost {
+	readonly hours: number;
+	/** Hours times the hourly price; undefined when the price is not known. */
+	readonly usd: number | undefined;
+}
+
+/**
+ * What one run of a machine cost, estimated from its record: its hours times its hourly price.
+ * `since` counts only the part of the run after that time (e.g. the 1st of the month).
+ */
+export function machineRunCost(machine: Pick<ICloudMachine, 'state' | 'createdAt' | 'updatedAt' | 'pricePerHour' | 'steps'>, now: number, since?: number): IMachineRunCost {
+	const start = Math.max(machineRunStart(machine), since ?? -Infinity);
+	const hours = Math.max(0, machineRunEnd(machine, now) - start) / 3_600_000;
+	const price = machine.pricePerHour;
+	return { hours, usd: price !== undefined && Number.isFinite(price) ? hours * price : undefined };
+}
+
+export interface IMachineTotals {
+	/** Machines that run now. */
+	readonly running: number;
+	readonly usd: number;
+	readonly hours: number;
+	/** Spent since `monthStart`. */
+	readonly monthUsd: number;
+	readonly count: number;
+	/** Runs with no known price: they are in the hours, not in the money. */
+	readonly unpriced: number;
+}
+
+export function machineTotals(machines: readonly ICloudMachine[], now: number, monthStart: number): IMachineTotals {
+	let running = 0, usd = 0, hours = 0, monthUsd = 0, unpriced = 0;
+	for (const machine of machines) {
+		const cost = machineRunCost(machine, now);
+		hours += cost.hours;
+		usd += cost.usd ?? 0;
+		monthUsd += machineRunCost(machine, now, monthStart).usd ?? 0;
+		if (cost.usd === undefined) {
+			unpriced++;
+		}
+		if (!isEndedMachine(machine.state)) {
+			running++;
+		}
+	}
+	return { running, usd, hours, monthUsd, count: machines.length, unpriced };
+}
+
+/** "$0.04"; "<$0.01" for less than half a cent; "$0.00" for nothing. */
+export function formatUsd(usd: number): string {
+	if (!Number.isFinite(usd) || usd <= 0) {
+		return '$0.00';
+	}
+	return usd < 0.005 ? '<$0.01' : `$${usd.toFixed(2)}`;
+}
+
+/** "1h 02m", "12m", "<1m". */
+export function formatRunDuration(ms: number): string {
+	const minutes = Math.floor(Math.max(0, ms) / 60_000);
+	if (minutes < 1) {
+		return '<1m';
+	}
+	const hours = Math.floor(minutes / 60);
+	return hours ? `${hours}h ${String(minutes % 60).padStart(2, '0')}m` : `${minutes}m`;
+}
+
+/** "1.5" hours; whole numbers past 100. */
+export function formatHours(hours: number): string {
+	return hours >= 100 ? String(Math.round(hours)) : hours.toFixed(1);
+}

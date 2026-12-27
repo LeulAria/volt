@@ -125,6 +125,27 @@ export interface ICloudMachine {
 	/** The chat that launched it, if any. */
 	readonly chatId?: string;
 	readonly steps: readonly ICloudLaunchStep[];
+	/** The chats that ran on it (reported by its windows), newest first; kept after it is gone. */
+	readonly chats?: readonly ICloudMachineChat[];
+}
+
+/** A chat that ran on a machine, as its window last saw it. */
+export interface ICloudMachineChat {
+	/** The chat's id on the machine's Volt server. */
+	readonly id: string;
+	readonly title: string;
+	readonly updatedAt: number;
+	/** The project folder on the machine. */
+	readonly workspacePath?: string;
+	/** When it was last copied to this Mac's chat history. */
+	readonly broughtHomeAt?: number;
+}
+
+export interface ICloudFetchChatsResult {
+	/** The chats now in this Mac's history (ids as on the machine). */
+	readonly chatIds: readonly string[];
+	/** Chats that could not be copied, with why. */
+	readonly failed: readonly { readonly id: string; readonly error: string }[];
 }
 
 export interface ICloudLaunchRequest {
@@ -239,4 +260,14 @@ export interface IVoltCloudService {
 	forwardPort(id: string, remotePort: number): Promise<{ readonly localPort: number }>;
 	/** Copies a folder from the machine to this Mac as a git bundle (commits included). */
 	fetchWorkspace(id: string, remotePath: string, localPath: string): Promise<{ readonly localPath: string; readonly head: string; readonly files: number }>;
+	/** Whether a folder on the machine has work that is not pushed (uncommitted changes or commits no remote has). */
+	workspaceStatus(id: string, remotePath: string): Promise<{ readonly uncommitted: number; readonly unpushed: number; readonly hasRemote: boolean } | undefined>;
+	/** Merges the chats a machine window saw into the machine's record (by id). */
+	noteChats(id: string, chats: readonly ICloudMachineChat[]): Promise<void>;
+	/**
+	 * Copies chats (all of the machine's when `chatIds` is omitted) from the machine's Volt server into
+	 * this Mac's chat history: the thread, its context and attachments, so they open here after the
+	 * machine is gone. Chats already copied are refreshed.
+	 */
+	fetchChats(id: string, chatIds?: readonly string[]): Promise<ICloudFetchChatsResult>;
 }

@@ -304,15 +304,15 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	gap: 7px;
+	gap: 6px;
 	height: 100%;
-	padding: 0 14px;
+	padding: 0 11px;
 	border: 0;
 	border-radius: 0;
 	background: none;
 	color: var(--volt-customize-muted);
 	font-family: inherit;
-	font-size: 13px;
+	font-size: 12.5px;
 	font-weight: 500;
 	line-height: 1;
 	cursor: pointer;
@@ -330,8 +330,8 @@
 }
 
 .volt-fleet-tabs-tab > .volt-agent-svg-icon svg {
-	width: 15px;
-	height: 15px;
+	width: 14px;
+	height: 14px;
 }
 
 .volt-fleet-tabs-tab > .volt-agent-svg-icon path {
@@ -689,83 +689,6 @@
 	transition: transform 0.4s ease-out;
 }
 
-.volt-fleet-detail {
-	display: none;
-	padding: 4px 12px 12px 52px;
-	cursor: default;
-}
-
-.volt-fleet-process.expanded .volt-fleet-detail {
-	display: block;
-}
-
-.volt-fleet-facts {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-	gap: 9px 16px;
-	padding-bottom: 11px;
-}
-
-.volt-fleet-fact {
-	display: flex;
-	flex-direction: column;
-	gap: 1px;
-	min-width: 0;
-}
-
-.volt-fleet-fact.wide {
-	grid-column: 1 / -1;
-}
-
-.volt-fleet-fact.span {
-	grid-column: span 2;
-}
-
-.volt-fleet-fact .label {
-	color: var(--volt-customize-muted);
-	font-size: 11.5px;
-}
-
-.volt-fleet-fact .value {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	color: var(--volt-customize-fg);
-	font-size: 12.5px;
-	font-variant-numeric: tabular-nums;
-	user-select: text;
-	-webkit-user-select: text;
-}
-
-/* A command can be long: two lines of it, the rest in its tooltip. */
-.volt-fleet-fact .value.code {
-	display: -webkit-box;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
-	line-clamp: 2;
-	white-space: normal;
-	word-break: break-all;
-	font-family: var(--monaco-monospace-font);
-	font-size: 12px;
-}
-
-.volt-fleet-fact .value.link {
-	align-self: flex-start;
-	max-width: 100%;
-	color: var(--vscode-textLink-foreground, #4daafc);
-	cursor: pointer;
-}
-
-.volt-fleet-fact .value.link:hover {
-	text-decoration: underline;
-}
-
-.volt-fleet-fact .value.link:focus-visible {
-	outline: 1px solid var(--vscode-focusBorder);
-	outline-offset: 1px;
-}
-
 /* The end of what it printed, as a terminal would show it. */
 .volt-fleet-output {
 	box-sizing: border-box;
@@ -795,14 +718,6 @@
 	font-family: inherit;
 	font-size: 12.5px;
 	white-space: normal;
-}
-
-.volt-fleet-detail-actions {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 6px;
-	margin-top: 10px;
 }
 
 .volt-fleet-spacer {
@@ -866,10 +781,6 @@
 
 	.volt-fleet-trailing {
 		max-width: 50%;
-	}
-
-	.volt-fleet-detail {
-		padding-left: 12px;
 	}
 
 	/* Customize hides its badges here; a row's state is the one thing Fleet must keep. */
@@ -1053,4 +964,368 @@
 .volt-fleet-ask-chat .volt-agent-landing-recents,
 .volt-fleet-ask-chat .volt-agent-suggest {
 	display: none !important;
+}
+
+/* Machines tab: its own stats and groups in the Agents tab's column; each tab hides the other's. */
+.volt-fleet-tab-machines .volt-fleet-stats:not(.volt-fleet-machines-stats),
+.volt-fleet-tab-machines .volt-fleet-toolbar,
+.volt-fleet-tab-machines .volt-fleet-no-matches,
+.volt-fleet-tab-machines .volt-customize-section:not(.volt-fleet-machines-section),
+.volt-fleet-tab-agents .volt-fleet-machines-stats,
+.volt-fleet-tab-agents .volt-fleet-machines-section {
+	display: none;
+}
+
+.volt-fleet-page.volt-fleet-tab-machines .volt-customize-body {
+	padding-top: 20px;
+}
+
+.volt-fleet-machines-stats .volt-fleet-stats-grid {
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+/* Five tiles: the strip's own rounded, clipped box makes the corners at any column count. */
+.volt-fleet-machines-stats .volt-fleet-stats-grid .volt-fleet-stat {
+	border-radius: 4px;
+}
+
+@container volt-customize (max-width: 640px) {
+	.volt-fleet-machines-stats .volt-fleet-stats-grid {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+}
+
+/* The tab's codicon, sized like the other tabs' drawn icons. 4 classes to outrank the workbench's codicon rule. */
+.volt-fleet-tabs-tab > .volt-fleet-tab-icon {
+	display: inline-flex;
+	flex: none;
+}
+
+.volt-fleet-tabs .volt-fleet-tabs-tab .volt-fleet-tab-icon .codicon[class*='codicon-'] {
+	font-size: 15px;
+	color: inherit;
+}
+
+.volt-fleet-machine-row {
+	cursor: default;
+}
+
+.volt-fleet-machine-row .volt-customize-tile .volt-aws-icon {
+	display: block;
+}
+
+.volt-fleet-machine-row .volt-customize-tile.volt-fleet-machine-active {
+	color: var(--vscode-progressBar-background, #0078d4);
+}
+
+.volt-fleet-machine-row .volt-customize-tile.volt-fleet-machine-error {
+	color: var(--vscode-errorForeground, #f14c4c);
+}
+
+/* Duration, then cost: figures in a column so rows line up. */
+.volt-fleet-machine-meta {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 14px;
+}
+
+.volt-fleet-machine-row .volt-fleet-trailing .volt-button .codicon[class*='codicon-'] {
+	font-size: 14px;
+	color: inherit;
+}
+
+/*
+ * Machine details: a panel on the page's right edge, under the header, for the machine picked in
+ * Running or History. The page becomes two columns while it is open; the lists keep the left one.
+ */
+.volt-fleet-machines-detail {
+	display: none;
+}
+
+.volt-fleet-page.volt-fleet-tab-machines.volt-fleet-machines-detail-open > .volt-customize-main > .volt-customize,
+.volt-fleet-page.volt-fleet-tab-agents.volt-fleet-process-detail-open > .volt-customize-main > .volt-customize {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) min(340px, 50%);
+	grid-template-rows: auto minmax(0, 1fr);
+}
+
+.volt-fleet-page.volt-fleet-tab-machines.volt-fleet-machines-detail-open .volt-customize-header-area,
+.volt-fleet-page.volt-fleet-tab-agents.volt-fleet-process-detail-open .volt-customize-header-area {
+	grid-column: 1 / -1;
+}
+
+.volt-fleet-page.volt-fleet-tab-machines.volt-fleet-machines-detail-open .volt-customize-scroll,
+.volt-fleet-page.volt-fleet-tab-agents.volt-fleet-process-detail-open .volt-customize-scroll {
+	grid-column: 1;
+	grid-row: 2;
+	min-width: 0;
+}
+
+.volt-fleet-page.volt-fleet-tab-machines .volt-fleet-machines-detail.shown,
+.volt-fleet-page.volt-fleet-tab-agents .volt-fleet-process-detail.shown {
+	grid-column: 2;
+	grid-row: 2;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+	box-sizing: border-box;
+	border-left: 1px solid var(--volt-customize-line);
+	font-size: 12.5px;
+	line-height: 1.4;
+}
+
+.volt-fleet-machines-detail-body {
+	flex: 1 1 auto;
+	min-height: 0;
+	padding: 16px 20px;
+	overflow-y: auto;
+}
+
+.volt-fleet-machines-detail .head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 28px;
+}
+
+.volt-fleet-machines-detail .head .mark {
+	flex: none;
+	display: inline-flex;
+}
+
+.volt-fleet-machines-detail .head .name {
+	min-width: 0;
+	overflow: hidden;
+	font-size: 14px;
+	font-weight: 600;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.volt-fleet-machines-detail .head .state {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 1px 8px 1px 7px;
+	border-radius: 4px;
+	background: var(--volt-customize-pill);
+	font-size: 11.5px;
+	white-space: nowrap;
+}
+
+.volt-fleet-machines-detail .head .state .dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--volt-customize-muted);
+}
+
+.volt-fleet-machines-detail .head .state.active .dot {
+	background: var(--vscode-progressBar-background, #0078d4);
+}
+
+.volt-fleet-machines-detail .head .state.error .dot {
+	background: var(--vscode-errorForeground, #f14c4c);
+}
+
+.volt-fleet-machines-detail .head .spacer {
+	flex: 1;
+}
+
+.volt-fleet-machines-detail .head .close {
+	width: 24px;
+	height: 24px;
+	margin-right: -4px;
+}
+
+.volt-fleet-page .volt-fleet-machines-detail .close .codicon {
+	font-size: 14px;
+	color: inherit;
+}
+
+/* Label, value: one row each. */
+.volt-fleet-machines-detail .facts {
+	display: grid;
+	grid-template-columns: 104px minmax(0, 1fr);
+	gap: 9px 12px;
+	margin-top: 16px;
+}
+
+.volt-fleet-machines-detail .facts .label {
+	color: var(--volt-customize-muted);
+}
+
+.volt-fleet-machines-detail .facts .value {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.volt-fleet-machines-detail .facts .value.mono {
+	font-family: var(--monaco-monospace-font);
+	font-size: 12px;
+	user-select: text;
+	-webkit-user-select: text;
+	cursor: text;
+}
+
+.volt-fleet-machines-detail .section {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	margin: 22px 0 6px;
+	font-size: 12.5px;
+	font-weight: 600;
+}
+
+.volt-fleet-machines-detail .section .count {
+	font-weight: 400;
+	color: var(--volt-customize-muted);
+}
+
+.volt-fleet-machines-detail .none {
+	margin: 0;
+	color: var(--volt-customize-muted);
+}
+
+/* The chats that ran on the machine: a list whose rows reach both edges of the panel. */
+.volt-fleet-machines-detail-chats {
+	margin: 0 -20px;
+}
+
+.volt-fleet-machines-detail-chats .monaco-list-row {
+	border-radius: 0;
+}
+
+.volt-fleet-machines-detail-actions {
+	flex: none;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding: 12px 20px;
+	border-top: 1px solid var(--volt-customize-line);
+}
+
+.volt-fleet-page .volt-fleet-machines-detail-actions .volt-button .codicon {
+	font-size: 14px;
+	color: inherit;
+}
+
+.volt-fleet-machine-chat {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 36px;
+	padding: 0 20px;
+	box-sizing: border-box;
+	line-height: 1.4;
+	font-size: 12.5px;
+	cursor: pointer;
+}
+
+.volt-fleet-machine-chat-icon {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.volt-fleet-page .volt-fleet-machines-detail .volt-fleet-machine-chat-icon .codicon {
+	font-size: 14px;
+	color: var(--volt-customize-muted);
+}
+
+.volt-fleet-machine-chat .title {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-fleet-machine-chat-note,
+.volt-fleet-machine-chat .volt-fleet-when {
+	flex: none;
+	color: var(--volt-customize-muted);
+	white-space: nowrap;
+}
+
+/* Remove All, on the Running title's line. */
+.monaco-workbench .volt-fleet-page .volt-button.volt-fleet-machines-header-button .codicon[class*='codicon-'] {
+	font-size: 14px;
+	color: inherit;
+}
+
+/* Background process details (Agents tab): the Machines panel's look, plus its command and output. */
+.volt-fleet-process-detail .head .mark .codicon[class*='codicon-'] {
+	font-size: 15px;
+	color: var(--volt-customize-muted);
+}
+
+.volt-fleet-process-detail .facts .value.link {
+	justify-self: start;
+	color: var(--vscode-textLink-foreground);
+	cursor: pointer;
+}
+
+.volt-fleet-process-detail .facts .value.link:hover {
+	text-decoration: underline;
+}
+
+.volt-fleet-process-detail .facts .value.link:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 1px;
+}
+
+.volt-fleet-process-detail .section {
+	font-weight: 500;
+	color: var(--volt-customize-muted);
+}
+
+.volt-fleet-command {
+	margin: 0;
+	padding: 8px 10px;
+	border-radius: 6px;
+	background: var(--volt-customize-tile);
+	font-family: var(--monaco-monospace-font);
+	font-size: 12px;
+	line-height: 1.5;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	max-height: 132px;
+	overflow-y: auto;
+	user-select: text;
+	-webkit-user-select: text;
+	cursor: text;
+	outline: none;
+}
+
+.volt-fleet-command:focus-visible {
+	box-shadow: inset 0 0 0 1px var(--vscode-focusBorder);
+}
+
+.volt-fleet-process-detail .volt-fleet-output {
+	max-height: 260px;
+	border-radius: 6px;
+}
+
+.volt-fleet-process-detail .section {
+	align-items: center;
+}
+
+.volt-fleet-process-detail .section .spacer {
+	flex: 1;
+}
+
+.volt-fleet-process-detail .section .copy {
+	width: 22px;
+	height: 22px;
+	margin: -4px -4px -4px 0;
+}
+
+.volt-fleet-page .volt-fleet-process-detail .section .copy .codicon {
+	font-size: 13px;
+	color: inherit;
 }

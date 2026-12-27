@@ -40,6 +40,19 @@ export interface IAgentCloudMachinesService {
 	/** Opens a window connected to the machine; `prompt` is sent as its first chat's first turn. */
 	openMachine(id: string, options?: { readonly prompt?: string }): Promise<void>;
 	terminate(id: string): Promise<void>;
+	/**
+	 * Removes a machine the careful way: names the chats that ran on it and any work not pushed, offers
+	 * to bring its code and its chats to this Mac first, then terminates it. `fromChat`: asked because
+	 * that chat was settled or archived (the cancel button then reads Keep Machine). Resolves whether
+	 * the machine was removed.
+	 */
+	remove(id: string, options?: { readonly fromChat?: string }): Promise<boolean>;
+	/** {@link remove} for every machine still running or stopped, with one dialog. */
+	removeAll(): Promise<void>;
+	/** The live machine a chat runs on: this window's machine, or the machine the chat launched. */
+	machineOfChat(chatId: string): ICloudMachine | undefined;
+	/** Opens one of a machine's chats: here when it was brought home, else in a window on the machine. */
+	openMachineChat(machineId: string, chatId: string): Promise<void>;
 	openSetup(): Promise<void>;
 }
 
@@ -58,6 +71,10 @@ class NullAgentCloudMachines implements IAgentCloudMachinesService {
 	followIn(): void { }
 	async openMachine(): Promise<void> { }
 	async terminate(): Promise<void> { }
+	async remove(): Promise<boolean> { return false; }
+	async removeAll(): Promise<void> { }
+	machineOfChat(): ICloudMachine | undefined { return undefined; }
+	async openMachineChat(): Promise<void> { }
 	async openSetup(): Promise<void> { }
 }
 
@@ -122,7 +139,8 @@ export function machinesMenuSection<T>(
 	return { id: 'machines', title: localize('voltCloud.sectionTitle', "Cloud Machines"), items };
 }
 
-async function instanceSections<T>(service: IAgentCloudMachinesService, prompt: string, wrap: (pick: MachinePick) => T): Promise<readonly IVoltMenuSection<T>[]> {
+/** The sizes a new AWS machine can be, grouped, the one that fits `prompt` first; AWS Setup's missing steps when AWS is not ready. */
+export async function instanceSections<T>(service: IAgentCloudMachinesService, prompt: string, wrap: (pick: MachinePick) => T): Promise<readonly IVoltMenuSection<T>[]> {
 	const setup = await service.setup().catch(() => undefined);
 	if (setup && !setup.ready) {
 		const missing = setup.checks.filter(check => !check.ok && !check.optional);

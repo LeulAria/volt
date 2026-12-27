@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { IAgentCloudMachinesService } from '../cloud/agentCloudMachines.js';
-import { machineLabel } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
+import { describeMachine, machineLabel } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
 import '../media/agentHomePane.css';
 import '../media/agentPullRequests.css';
 import { $, addDisposableListener, append, EventHelper, getWindow, isHTMLElement, isKeyboardEvent, isMouseEvent, runWhenWindowIdle, scheduleAtNextAnimationFrame } from '../../../../../base/browser/dom.js';
@@ -87,7 +87,7 @@ import { IVoltPluginUiService } from '../../../voltCustomize/browser/voltPluginU
 import { SEARCH_AGENT_CHATS_COMMAND_ID } from '../search/agentChatSearchService.js';
 import { moveChatGroup, addChatGroup, AGENT_HOME_CHAT_GROUPS_STORAGE_KEY, chatGroupIdOfBucket, chatGroupOf, chatGroupPath, IAgentHomeChatGroup, moveChatToGroup, removeChatGroup, renameChatGroup, reviveChatGroups } from './agentHomeChatGroups.js';
 import { generateUuid } from '../../../../../base/common/uuid.js';
-import { createHomeArtifactFolderIcon, createHomeArtifactsIcon, createHomeAutomationsIcon,createHomeCollapseAllIcon, createHomeFilterIcon, createHomeFolderIcon, createHomeFoldersIcon, createHomeNewChatIcon, createHomeOpenWorkspaceIcon, createHomeSearchIcon, createHomeStatusBadgeIcon, createHomeChatsIcon, createHomeMenuIcon } from './agentHomeIcons.js';
+import { createHomeArtifactFolderIcon, createHomeArtifactsIcon, createHomeAutomationsIcon, createHomeCollapseAllIcon, createHomeFilterIcon, createHomeFolderIcon, createHomeFoldersIcon, createHomeNewChatIcon, createHomeOpenWorkspaceIcon, createHomeSearchIcon, createHomeStatusBadgeIcon, createHomeChatsIcon, createHomeMenuIcon } from './agentHomeIcons.js';
 import { OPEN_SCRATCH_BOARD_COMMAND_ID, ScratchBoardEditorInput } from '../scratchBoard/scratchBoardInput.js';
 import { IScratchSessionLinks } from '../scratchBoard/scratchSessionLinks.js';
 import { showAgentSnoozeMenu } from './agentSnoozeMenu.js';
@@ -103,6 +103,7 @@ import { IOpenerService } from '../../../../../platform/opener/common/opener.js'
 import { renderMarkdownInto } from '../blocks/agentBlockRenderers.js';
 import { IAgentWorkspaceService } from '../workspace/agentWorkspace.js';
 import { AgentTooltip, IAgentTooltipRow, setAgentTooltip, setAgentTruncationTooltip } from '../chrome/agentTooltip.js';
+import { createAwsIcon } from '../cloud/cloudIcons.js';
 import { IAgentTicketService } from '../tickets/agentTicketService.js';
 import { SPIN_OFF_CHAT_COMMAND_ID } from '../tickets/agentTicketActions.js';
 import {
@@ -380,6 +381,8 @@ interface IHomeTemplate {
 	readonly meta: HTMLElement;
 	/** A chat's project, at the right edge of its row, after the status badge. */
 	readonly project: HTMLElement;
+	/** Machine windows: the AWS mark before the project, where the chat runs. */
+	readonly machine: HTMLElement;
 	/** Under an agent tab's title: what it is doing now, or how its last reply starts. One line. */
 	readonly summary: HTMLElement;
 	/** Prompts waiting behind the running turn, and subagents at work: chips on the details line. */
@@ -582,6 +585,7 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 		const linePr = append(container, $('span.line-pr'));
 		const meta = append(container, $('span.meta'));
 		const badge = append(container, $('span.status-badge'));
+		const machine = append(container, $('span.row-machine'));
 		const project = append(container, $('span.row-project'));
 		const summary = append(container, $('span.summary'));
 		const sub = append(container, $('span.sub'));
@@ -618,7 +622,7 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 		const itemsToggle = append(container, $('button.row-items-toggle.hidden')) as HTMLButtonElement;
 		itemsToggle.type = 'button';
 		itemsToggle.tabIndex = -1;
-		return { container, checkbox, icon, twist, glyph, modelMark, name, linePr, actions, snooze, settle, wake, pin, archive, more, badge, meta, project, summary, sub, subBranch, subGit, subPr, subLoad, subModel, subAge, keybinding, projectMore, settings, add, itemsToggle, elementDisposables: new DisposableStore() };
+		return { container, checkbox, icon, twist, glyph, modelMark, name, linePr, actions, snooze, settle, wake, pin, archive, more, badge, meta, machine, project, summary, sub, subBranch, subGit, subPr, subLoad, subModel, subAge, keybinding, projectMore, settings, add, itemsToggle, elementDisposables: new DisposableStore() };
 	}
 
 	renderElement(node: ITreeNode<AgentHomeElement, void>, _index: number, template: IHomeTemplate): void {
@@ -631,6 +635,8 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 		template.name.textContent = '';
 		template.meta.textContent = '';
 		template.project.textContent = '';
+		template.machine.replaceChildren();
+		template.machine.removeAttribute('aria-label');
 		template.badge.replaceChildren();
 		template.badge.className = 'status-badge';
 		template.subBranch.replaceChildren();
@@ -1126,9 +1132,13 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 		// It goes in its own slot at the right edge of the row, after the age and the status badge.
 		const showProject = !!workspace && this.host.view.show.has('workspace');
 		const branch = showProject ? undefined : context.branch;
-		// In a machine window every chat runs on that machine: the row says which ("AWS · t4g.medium").
+		(twoLine ? template.subAge : template.meta).textContent = sessionMetaParts(session, twoLine || oneLine ? {} : { branch }, this.host.view, now).join(' · ');
+		// In a machine window every chat runs on that machine: its mark sits before the project name.
 		const machine = this.host.windowMachineLabel();
-		(twoLine ? template.subAge : template.meta).textContent = [...(machine ? [machine] : []), ...sessionMetaParts(session, twoLine || oneLine ? {} : { branch }, this.host.view, now)].join(' · ');
+		if (machine) {
+			template.machine.appendChild(createAwsIcon(14));
+			template.machine.setAttribute('aria-label', machine);
+		}
 		if (showProject) {
 			template.project.textContent = workspace;
 			setAgentTruncationTooltip(template.project, workspace);
@@ -4517,13 +4527,14 @@ export class AgentHomePane extends Disposable {
 		return this.rename?.id;
 	}
 
-	/** The title an agent tab shows: a name just saved from its row, else the stored one. */
 	/** "AWS · t4g.medium" when this window is a machine window, else undefined. */
 	windowMachineLabel(): string | undefined {
 		const id = this.cloudMachines.windowMachineId;
 		const machine = id ? this.cloudMachines.machine(id) : undefined;
 		return id ? (machine ? machineLabel(machine) : localize('voltAgent.home.cloudMachine', "Cloud machine")) : undefined;
 	}
+
+	/** The title an agent tab shows: a name just saved from its row, else the stored one. */
 
 	titleOf(session: IAgentSessionMeta): string {
 		return this.savingTitles.get(session.id) ?? session.title;
@@ -4859,6 +4870,15 @@ export class AgentHomePane extends Disposable {
 			|| this.orchestrator.tasksOf(session.id).some(task => task.source === 'volt' && isLiveTaskState(task.state));
 		// A subagent lives under its parent chat: no Settled shelf, no Auto-settle and no archiving of its own.
 		const subagent = this.isSubagentSession(session);
+		// The cloud machine the chat runs on: open a window on it, or remove it (the save-first dialog).
+		const machine = this.cloudMachines.machineOfChat(session.id);
+		const machineActions: IAction[] = machine ? [
+			new Separator(),
+			...(this.cloudMachines.windowMachineId === machine.id ? [] : [
+				new Action('volt.home.machineOpen', localize('voltAgent.home.machineOpen', "Open Window on {0}", machineLabel(machine)), undefined, true, () => this.cloudMachines.openMachine(machine.id)),
+			]),
+			new Action('volt.home.machineRemove', localize('voltAgent.home.machineRemove', "Remove {0}…", machineLabel(machine)), undefined, true, () => this.cloudMachines.remove(machine.id)),
+		] : [];
 		const actions: IAction[] = [
 			...(working ? [
 				new Action('volt.home.stop', localize('voltAgent.home.stop', "Stop"), undefined, true, () => this.orchestrator.cancel(session.id, { cascade: 'all' })),
@@ -4891,6 +4911,7 @@ export class AgentHomePane extends Disposable {
 				new Separator(),
 				new Action('volt.home.archive', session.archived ? localize('voltAgent.home.unarchive', "Unarchive") : localize('voltAgent.home.archive', "Archive"), undefined, true, () => this.lifecycle.setArchived(session.id, !session.archived)),
 			]),
+			...machineActions,
 		];
 		this.contextMenuService.showContextMenu({
 			getAnchor: () => anchor,
@@ -5201,6 +5222,20 @@ export class AgentHomePane extends Disposable {
 			folders,
 			session.workspaceLabel,
 		);
+		// In a machine window the chat runs on that machine: its mark and size, then its state, price and time left.
+		const machineId = this.cloudMachines.windowMachineId;
+		if (machineId) {
+			const machine = this.cloudMachines.machine(machineId);
+			rows.push({
+				label: machine ? machineLabel(machine) : localize('voltAgent.home.cloudMachine', "Cloud machine"),
+				detail: machine ? [describeMachine(machine, Date.now()), machine.region].filter(Boolean).join(' · ') : undefined,
+				icon: () => {
+					const mark = $('span.volt-agent-home-hover-machine-mark');
+					mark.appendChild(createAwsIcon(14));
+					return mark;
+				},
+			});
+		}
 		// The row's summary in full view: two lines here, where the row has room for one.
 		const summary = sessionSummary(session, this.live.get(session.id), this.replySeen(session));
 		if (summary) {

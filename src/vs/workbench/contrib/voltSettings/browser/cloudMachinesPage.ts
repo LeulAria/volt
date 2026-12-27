@@ -127,7 +127,6 @@ class CheckRenderer implements IListRenderer<ICloudSetupCheck, ICheckTemplate> {
 		template.detail.textContent = check.detail ?? '';
 		const lines = fixLines(check);
 		template.fix.textContent = lines ? check.fix ?? '' : '';
-		template.fix.title = lines ? check.fix ?? '' : '';
 		template.fix.style.display = lines ? '' : 'none';
 		template.fix.style.maxHeight = `${lines * CHECK_FIX_LINE_HEIGHT}px`;
 	}
@@ -202,7 +201,6 @@ class MachineRenderer implements IListRenderer<ICloudMachine, IMachineTemplate> 
 		template.icon.replaceChildren(machine.provider === 'aws' ? createAwsIcon(18) : renderIcon(Codicon.vm));
 		template.label.textContent = machineLabel(machine);
 		template.desc.textContent = describeMachineRow(machine);
-		template.desc.title = machine.error ?? '';
 
 		const live = isLiveMachine(machine.state);
 		const usable = isMachineUsable(machine.state);
