@@ -1,0 +1,510 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* The issue explorer's middle: a toolbar over a grouped list or the tracker's board. */
+
+.volt-issue-view {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	overflow: hidden;
+	font-size: 13px;
+	color: var(--vscode-foreground);
+}
+
+.volt-issue-toolbar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 35px;
+	flex-shrink: 0;
+	padding: 0 10px 0 16px;
+	box-sizing: border-box;
+	border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-widget-border));
+}
+
+.volt-issue-crumbs {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+.volt-issue-crumbs .part,
+.volt-issue-crumbs .sep {
+	color: var(--vscode-descriptionForeground);
+	flex-shrink: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-issue-crumbs .sep .codicon {
+	font-size: 12px;
+}
+
+.volt-issue-crumbs .here {
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-issue-count {
+	flex-shrink: 0;
+	font-size: 11px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-issue-spacer {
+	flex: 1;
+}
+
+.volt-issue-search {
+	width: 200px;
+	flex-shrink: 1;
+	min-width: 90px;
+}
+
+.volt-issue-search[hidden] {
+	display: none;
+}
+
+.volt-issue-search .monaco-inputbox {
+	height: 24px;
+	border-radius: 3px;
+}
+
+.volt-issue-search .monaco-inputbox .input {
+	height: 22px;
+	padding: 0 6px;
+	font-size: 12px;
+}
+
+.volt-issue-controls {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	flex-shrink: 0;
+}
+
+.volt-issue-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: none;
+	border-radius: 4px;
+	background: none;
+	color: var(--vscode-icon-foreground, var(--vscode-foreground));
+	cursor: pointer;
+}
+
+.volt-issue-button:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+}
+
+.volt-issue-button:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-issue-button.on {
+	background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground));
+	color: var(--vscode-foreground);
+}
+
+.volt-issue-button .codicon {
+	font-size: 15px;
+}
+
+.volt-issue-button.spinning > .codicon {
+	animation: codicon-spin 1.2s steps(30) infinite;
+}
+
+.volt-issue-toggle {
+	display: flex;
+	margin: 0 4px;
+}
+
+.volt-issue-body {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+}
+
+.volt-issue-list[hidden],
+.volt-issue-board[hidden],
+.volt-issue-state[hidden],
+.volt-issue-new[hidden] {
+	display: none;
+}
+
+.volt-issue-new {
+	height: 30px;
+	padding: 3px 16px;
+	box-sizing: border-box;
+	border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-widget-border));
+}
+
+.volt-issue-new .monaco-inputbox {
+	height: 24px;
+}
+
+.volt-issue-list .monaco-list-row {
+	border-radius: 0;
+}
+
+/* Rows keep one left edge whether or not they sit under a group. */
+.volt-issue-list .monaco-tl-twistie {
+	width: 16px !important;
+	padding-left: 6px !important;
+}
+
+.volt-issue-list.flat .monaco-tl-twistie {
+	width: 6px !important;
+	padding-left: 0 !important;
+}
+
+.volt-issue-group {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 28px;
+	line-height: 28px;
+	padding-right: 16px;
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.volt-issue-group .count {
+	font-weight: 400;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-issue-group.more {
+	font-weight: 400;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-issue-status {
+	display: inline-flex;
+	align-items: center;
+	flex-shrink: 0;
+}
+
+.volt-issue-status[hidden] {
+	display: none;
+}
+
+.volt-issue-status .codicon {
+	font-size: 14px;
+}
+
+.volt-issue-status.volt-ticket-state-open .codicon {
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-issue-status.volt-ticket-state-started .codicon {
+	color: var(--vscode-charts-yellow, var(--vscode-editorWarning-foreground));
+}
+
+.volt-issue-status.volt-ticket-state-done .codicon {
+	color: var(--vscode-charts-purple, var(--vscode-testing-iconPassed));
+}
+
+.volt-issue-status.volt-ticket-state-canceled .codicon {
+	color: var(--vscode-disabledForeground);
+}
+
+.volt-issue-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 30px;
+	line-height: 30px;
+	padding-right: 16px;
+	min-width: 0;
+}
+
+.volt-issue-label {
+	flex-shrink: 0;
+	font-family: var(--monaco-monospace-font);
+	font-size: 11.5px;
+	color: var(--vscode-descriptionForeground);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-issue-title {
+	flex: 1;
+	min-width: 60px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-issue-chips {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex-shrink: 1;
+	min-width: 0;
+	overflow: hidden;
+}
+
+.volt-issue-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 18px;
+	padding: 0 6px;
+	box-sizing: border-box;
+	border: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.3));
+	border-radius: 9px;
+	font-size: 10.5px;
+	line-height: 16px;
+	color: var(--vscode-descriptionForeground);
+	white-space: nowrap;
+}
+
+.volt-issue-chip .dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--vscode-descriptionForeground);
+}
+
+.volt-issue-grouping {
+	flex-shrink: 2;
+	max-width: 140px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-issue-priority {
+	display: inline-flex;
+	justify-content: center;
+	width: 16px;
+	flex-shrink: 0;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-issue-priority .codicon {
+	font-size: 14px;
+}
+
+.volt-issue-priority.rank-0 {
+	color: var(--vscode-editorError-foreground);
+}
+
+.volt-issue-priority.rank-1 {
+	color: var(--vscode-editorWarning-foreground);
+}
+
+.volt-issue-people {
+	display: inline-flex;
+	justify-content: flex-end;
+	gap: 2px;
+	width: 40px;
+	flex-shrink: 0;
+}
+
+.volt-issue-avatar {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	font-size: 8.5px;
+	font-weight: 600;
+	line-height: 1;
+	color: var(--vscode-foreground);
+	background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+}
+
+.volt-issue-agent {
+	display: inline-flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 3px;
+	width: 30px;
+	flex-shrink: 0;
+	font-size: 11px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-issue-agent .codicon {
+	font-size: 13px;
+}
+
+.volt-issue-agent.needs-you {
+	color: var(--vscode-charts-orange, var(--vscode-editorWarning-foreground));
+}
+
+.volt-issue-when {
+	width: 52px;
+	flex-shrink: 0;
+	text-align: right;
+	font-size: 11px;
+	color: var(--vscode-descriptionForeground);
+	white-space: nowrap;
+}
+
+/* Board */
+
+.volt-issue-board-inner {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 10px 16px 0;
+	width: max-content;
+}
+
+.volt-issue-column {
+	width: 272px;
+	flex-shrink: 0;
+	border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border));
+	border-radius: 4px;
+	overflow: hidden;
+}
+
+.volt-issue-column.drop {
+	border-color: var(--vscode-focusBorder);
+	background: var(--vscode-list-dropBackground);
+}
+
+.volt-issue-column .head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 30px;
+	padding: 0 10px;
+	box-sizing: border-box;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+	border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-widget-border));
+}
+
+.volt-issue-column .head:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-issue-column .head .name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-issue-column .head .count {
+	font-weight: 400;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-issue-column.folded {
+	width: 36px;
+}
+
+.volt-issue-column.folded .head {
+	flex-direction: column;
+	height: auto;
+	padding: 8px 0;
+	border-bottom: none;
+}
+
+.volt-issue-column.folded .head .name {
+	flex: none;
+	writing-mode: vertical-rl;
+	max-height: 160px;
+}
+
+.volt-issue-column.folded .cards {
+	display: none;
+}
+
+.volt-issue-column .monaco-list-row {
+	border-radius: 0;
+}
+
+.volt-issue-card {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	height: 62px;
+	padding: 7px 10px;
+	box-sizing: border-box;
+	border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-widget-border));
+	cursor: grab;
+}
+
+.volt-issue-card .top {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 18px;
+	line-height: 18px;
+}
+
+.volt-issue-card .top .volt-issue-people {
+	margin-left: auto;
+}
+
+.volt-issue-card .title {
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	font-size: 12.5px;
+	line-height: 14.5px;
+}
+
+/* Nothing picked, loading, empty, failed. */
+
+.volt-issue-state {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 6px;
+	padding: 18px 16px;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-issue-state.loading {
+	gap: 0;
+	padding: 0;
+	align-items: stretch;
+}
+
+.volt-issue-state .skeleton {
+	height: 30px;
+	box-sizing: border-box;
+	border-bottom: 1px solid color-mix(in srgb, var(--vscode-foreground) 5%, transparent);
+	background: linear-gradient(to right, transparent 16px, color-mix(in srgb, var(--vscode-foreground) 7%, transparent) 16px, color-mix(in srgb, var(--vscode-foreground) 7%, transparent) 38%, transparent 38%) no-repeat 0 11px / 100% 8px;
+}
+
+.volt-issue-state a {
+	color: var(--vscode-textLink-foreground);
+	cursor: pointer;
+}
+
+.volt-issue-state a:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+}
+
+.volt-issue-state.problem > span {
+	color: var(--vscode-editorWarning-foreground);
+}
