@@ -54,7 +54,7 @@ class VideoEditorResolverContribution extends Disposable {
 			{ canSupportResource: resource => isVideoEditorResource(resource), singlePerResource: false },
 			{
 				createEditorInput: ({ resource, options }) => ({
-					editor: instantiationService.createInstance(VideoEditorInput, resource),
+					editor: instantiationService.createInstance(VideoEditorInput, resource, 'play'),
 					options,
 				}),
 			},

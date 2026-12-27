@@ -13,7 +13,7 @@ import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { localize } from '../../../../../nls.js';
 import { formatAttachmentSize } from '../../../../services/voltRuntime/common/fileAttachments.js';
-import type { IAgentQuestion, IAgentQuestionAnswer, IAgentQuestionRequest, IAgentQuestionResponse } from '../../../../services/voltRuntime/common/questions.js';
+import { displayOptions, type IAgentQuestion, type IAgentQuestionAnswer, type IAgentQuestionRequest, type IAgentQuestionResponse } from '../../../../services/voltRuntime/common/questions.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import type { IAgentPreparedAttachment } from './agentAttachmentStore.js';
 
@@ -176,7 +176,9 @@ export class AgentQuestionTray extends Disposable {
 		this.collapsed = false;
 		this.answers = new Map();
 		for (const question of request?.questions ?? []) {
-			this.answers.set(question.id, { selected: new Set(), other: '', editingOther: false, attachments: [] });
+			// The agent's pick is the default: selected from the start, so Enter takes it. Pick-any questions start empty.
+			const recommended = question.multiple ? undefined : question.options.find(option => option.recommended);
+			this.answers.set(question.id, { selected: new Set(recommended ? [recommended.id] : []), other: '', editingOther: false, attachments: [] });
 		}
 		this.render();
 	}
@@ -202,7 +204,8 @@ export class AgentQuestionTray extends Disposable {
 			return false;
 		}
 		if (index < question.options.length) {
-			this.pick(question, question.options[index].id);
+			// The letters are the ones on screen: the recommended option is A.
+			this.pick(question, displayOptions(question)[index].id);
 			return true;
 		}
 		if (index === question.options.length && question.allowOther) {
@@ -472,7 +475,7 @@ export class AgentQuestionTray extends Disposable {
 		list.setAttribute('role', question.multiple ? 'group' : 'radiogroup');
 		const draft = this.answers.get(question.id)!;
 
-		question.options.forEach((option, index) => {
+		displayOptions(question).forEach((option, index) => {
 			const selected = draft.selected.has(option.id);
 			const row = append(list, $('button.volt-question-option')) as HTMLButtonElement;
 			row.type = 'button';
@@ -482,6 +485,10 @@ export class AgentQuestionTray extends Disposable {
 			append(row, $('span.volt-question-badge')).textContent = badgeLetter(index);
 			const label = append(row, $('span.volt-question-label'));
 			label.textContent = option.label;
+			if (option.recommended) {
+				row.classList.add('recommended');
+				append(row, $('span.volt-question-tag')).textContent = localize('voltAgent.questions.recommended', "Recommended");
+			}
 			if (option.description) {
 				append(row, $('span.volt-question-desc')).textContent = option.description;
 			}

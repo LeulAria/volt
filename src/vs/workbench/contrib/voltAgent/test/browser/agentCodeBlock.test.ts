@@ -7,8 +7,10 @@ import assert from 'assert';
 import { mainWindow } from '../../../../../base/browser/window.js';
 import { DisposableStore } from '../../../../../base/common/lifecycle.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
+import { EncodedTokenizationResult, IState, ITokenizationSupport } from '../../../../../editor/common/languages.js';
+import { LanguageIdCodec } from '../../../../../editor/common/services/languagesRegistry.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
-import { compactTokens, isLiveCodeFence, LiveCodeCard, renderCodeCard, resolveEditorLineHeight, runnableShellCommand } from '../../browser/blocks/agentCodeBlock.js';
+import { colourLines, compactTokens, isLiveCodeFence, LiveCodeCard, renderCodeCard, resolveEditorLineHeight, runnableShellCommand } from '../../browser/blocks/agentCodeBlock.js';
 
 suite('Agent code cards: Run in terminal', () => {
 
@@ -64,6 +66,46 @@ suite('Agent code cards: cost', () => {
 		assert.strictEqual(editors, 0);
 		assert.ok(!card.classList.contains('has-editor'));
 		assert.strictEqual(card.querySelectorAll('.volt-md-code-line').length, 2);
+	});
+});
+
+suite('Agent code cards: long blocks', () => {
+
+	ensureNoDisposablesAreLeakedInTestSuite();
+
+	/** A tokenizer whose state counts the lines and whose every line takes `ms`. */
+	function slowSupport(ms: number, seen: number[]): ITokenizationSupport {
+		const at = (line: number): IState & { line: number } => ({ line, clone: () => at(line), equals: other => (other as { line?: number }).line === line });
+		return {
+			getInitialState: () => at(0),
+			tokenizeEncoded: (_text: string, _eol: boolean, state: IState) => {
+				const line = (state as IState & { line: number }).line;
+				seen.push(line);
+				for (const end = performance.now() + ms; performance.now() < end;) { /* work */ }
+				return new EncodedTokenizationResult(new Uint32Array([0, 0]), at(line + 1));
+			},
+		} as unknown as ITokenizationSupport;
+	}
+
+	test('blocks coloured together let other work run in between, and keep their lines and states in order', async () => {
+		const texts = Array.from({ length: 20 }, (_, index) => index === 3 ? '' : `line ${index}`);
+		const seen: number[][] = [[], []];
+		let turns = 0;
+		let done = false;
+		const tick = () => {
+			turns++;
+			if (!done) {
+				setTimeout(tick, 0);
+			}
+		};
+		setTimeout(tick, 0);
+		const results = await Promise.all(seen.map(lines => colourLines(slowSupport(2, lines), new LanguageIdCodec(), texts)));
+		done = true;
+		assert.ok(turns >= 5, `80 ms of colouring gave way ${turns} times`);
+		for (const [index, lines] of results.entries()) {
+			assert.deepStrictEqual(lines.map(nodes => nodes.map(node => node.textContent).join('')), texts);
+			assert.deepStrictEqual(seen[index], texts.map((_, line) => line));
+		}
 	});
 });
 

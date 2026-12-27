@@ -5,7 +5,7 @@
 
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
-import { answeredQuestions, cursorAskQuestionResult, elicitationResult, elicitationToQuestions, IAgentQuestionResponse, parseQuestionDraft, questionResponseText } from '../../common/questions.js';
+import { answeredQuestions, cursorAskQuestionResult, displayOptions, elicitationResult, elicitationToQuestions, IAgentQuestionResponse, parseQuestionDraft, questionResponseText } from '../../common/questions.js';
 
 suite('Agent questions', () => {
 
@@ -149,5 +149,16 @@ suite('Agent questions', () => {
 	test('leaves forms with free-form fields to the agent', () => {
 		assert.strictEqual(elicitationToQuestions({ mode: 'form', message: 'Token?', requestedSchema: { type: 'object', properties: { token: { type: 'string' } } } }), undefined);
 		assert.strictEqual(elicitationToQuestions({ mode: 'url', url: 'https://x' }), undefined);
+	});
+
+	test('an option is recommended by its field or by a "(Recommended)" label, which the label loses', () => {
+		const parsed = parseQuestionDraft({ questions: [{ id: 'db', prompt: 'Database?', options: [{ id: 'pg', label: 'Postgres' }, { id: 'lite', label: 'SQLite (Recommended)' }, { id: 'my', label: 'MySQL', recommended: true }, { id: 'none', label: '(recommended)' }] }] })!;
+		assert.deepStrictEqual(parsed.questions[0].options, [{ id: 'pg', label: 'Postgres' }, { id: 'lite', label: 'SQLite', recommended: true }, { id: 'my', label: 'MySQL', recommended: true }, { id: 'none', label: '(recommended)' }]);
+		assert.deepStrictEqual(displayOptions(parsed.questions[0]).map(option => option.id), ['lite', 'my', 'pg', 'none']);
+		assert.strictEqual(displayOptions(draft.questions[0]), draft.questions[0].options, 'no pick: the order as written');
+		// Claude's AskUserQuestion marks its pick in the title; the answer still goes back by the option's own value.
+		const form = elicitationToQuestions({ mode: 'form', message: 'Layout?', requestedSchema: { type: 'object', properties: { layout: { type: 'string', oneOf: [{ const: 'List', title: 'List' }, { const: 'Grid (Recommended)', title: 'Grid (Recommended)' }] } } } })!;
+		assert.deepStrictEqual(form.questions[0].options, [{ id: 'List', label: 'List' }, { id: 'Grid (Recommended)', label: 'Grid', recommended: true }]);
+		assert.strictEqual(questionResponseText(parsed, { outcome: 'answered', answers: [{ questionId: 'db', optionIds: ['lite'] }] }), 'The user answered:\n- Database? → SQLite');
 	});
 });

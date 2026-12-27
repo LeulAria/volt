@@ -16,6 +16,8 @@ export interface IAgentQuestionOption {
 	readonly id: string;
 	readonly label: string;
 	readonly description?: string;
+	/** The option the agent would pick: the tray lists it first, tagged, and starts with it selected. */
+	readonly recommended?: boolean;
 }
 
 export interface IAgentQuestion {
@@ -82,6 +84,9 @@ function slug(text: string, fallback: string): string {
 	return id || fallback;
 }
 
+/** `Grid (Recommended)`: how agents without the `recommended` field mark their pick (Claude's AskUserQuestion). */
+const RECOMMENDED_SUFFIX = /\s*[(\[]\s*recommended\s*[)\]]\s*$/i;
+
 function parseOptions(raw: unknown): IAgentQuestionOption[] {
 	if (!Array.isArray(raw)) {
 		return [];
@@ -90,10 +95,13 @@ function parseOptions(raw: unknown): IAgentQuestionOption[] {
 	const options: IAgentQuestionOption[] = [];
 	raw.forEach((item, index) => {
 		const rec = asRecord(item);
-		const label = rec ? str(rec.label ?? rec.title ?? rec.name ?? rec.const ?? rec.value) : str(item);
+		const written = rec ? str(rec.label ?? rec.title ?? rec.name ?? rec.const ?? rec.value) : str(item);
+		// The suffix goes: the tray's tag says it. A label that is only the suffix stays as written.
+		const label = written.replace(RECOMMENDED_SUFFIX, '').trim() || written;
 		if (!label) {
 			return;
 		}
+		const recommended = rec?.recommended === true || rec?.isRecommended === true || label !== written;
 		let id = rec ? str(rec.id ?? rec.value ?? rec.const) : '';
 		id ||= slug(label, `option_${index + 1}`);
 		while (seen.has(id)) {
@@ -101,7 +109,7 @@ function parseOptions(raw: unknown): IAgentQuestionOption[] {
 		}
 		seen.add(id);
 		const description = rec ? str(rec.description) : '';
-		options.push({ id, label, ...(description && description !== label ? { description } : {}) });
+		options.push({ id, label, ...(description && description !== label ? { description } : {}), ...(recommended ? { recommended } : {}) });
 	});
 	return options;
 }
@@ -163,6 +171,16 @@ function optionLabels(question: IAgentQuestion, answer: IAgentQuestionAnswer | u
 		labels.push(other);
 	}
 	return labels;
+}
+
+/**
+ * The options in the order the tray lists them: the recommended ones first, the rest as the agent
+ * wrote them. Letters and letter keys follow this order; answers still go back by option id.
+ */
+export function displayOptions(question: Pick<IAgentQuestion, 'options'>): readonly IAgentQuestionOption[] {
+	return question.options.some(option => option.recommended)
+		? [...question.options.filter(option => option.recommended), ...question.options.filter(option => !option.recommended)]
+		: question.options;
 }
 
 /** `[Image "x.png" is saved at: /path]` per file attached to an answer. */
@@ -272,7 +290,7 @@ function enumOptions(schema: Record<string, unknown>): IAgentQuestionOption[] {
 	if (oneOf) {
 		return parseOptions(oneOf.map(item => {
 			const rec = asRecord(item) ?? {};
-			return { id: str(rec.const), label: str(rec.title) || str(rec.const), description: rec.description };
+			return { id: str(rec.const), label: str(rec.title) || str(rec.const), description: rec.description, recommended: rec.recommended };
 		}));
 	}
 	const values = Array.isArray(schema.enum) ? schema.enum : undefined;
