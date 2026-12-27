@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>World</title><style>body { margin: 0; background: #000 }</style></head>
+<body>
+<script type="module">
+import { film, fbm, ridge, noise, clamp, handheld, ease, key } from 'volt/motion.js';
+import { Stage } from 'volt/stage.js';
+import { World, conifer, grass, rock } from 'volt/world.js';
+
+const stage = new Stage({ width: 1920, height: 1080, finish: { grain: 0, vignette: 0 } });
+const world = new World({ sky: 'golden', mm: 30, shadows: 110, mist: { top: 22, thick: 1 }, sun: { height: 17, turn: -48 } });
+
+// A track along a ridge. The same curve lowers the ground, bares the soil and leads the camera.
+const track = z => 16 * Math.sin(z * .011) + 6 * Math.sin(z * .029);
+const crest = z => 60 + 14 * Math.sin(z * .013 + 1) + 5 * Math.sin(z * .041);
+const height = (x, z) => {
+	const away = Math.abs(x - track(z)), side = Math.max(0, away - 6);
+	const peaks = 190 * Math.pow(ridge(x * .0021 + 4, z * .0021 + 2, 6), 1.6) * clamp((away - 120) / 260);
+	return crest(z) - side * .62 - 40 * (1 - Math.exp(-side * .012)) + fbm(x * .03, z * .03) * Math.min(9, side * .4) + peaks + (away < 2.6 ? -.16 : 0);
+};
+const land = world.land(height, {
+	size: 1800, detail: 800, at: [0, -260], grass: '#5b6a2e', dry: '#a28c4a', rock: '#7a5c48', earth: '#7d5b3f', steep: .42,
+	bare: (x, z) => { const d = Math.abs(x - track(z)); return Math.max(0, 1 - Math.abs(d - 1.05) / .75) + (d < 1.6 ? .25 : 0); },
+});
+world.scatter(...conifer(), { count: 3200, area: 900, at: [0, -330], land, size: [.7, 1.7], steepest: .55, sway: .0004, where: (x, z, seed) => { const d = Math.abs(x - track(z)); return d > 11 && d < 150 && noise(x * .02, z * .02) > -.15 - seed * .3; } });
+world.scatter(...grass({ blades: 11 }), { count: 60000, area: 190, at: [0, -70], land, size: [.7, 1.5], sway: .07, shadow: false, where: (x, z) => Math.abs(x - track(z)) > 2.4 });
+world.scatter(...rock(), { count: 260, area: 420, at: [0, -160], land, size: [.4, 3], sink: .2, where: (x, z) => Math.abs(x - track(z)) > 5 });
+
+film({
+	stage, duration: 8, fps: 30,
+	seek(t) {
+		stage.begin(t);
+		const z = -t * 15, [dx, dy] = handheld(t, .1);
+		const up = key(t, [[0, 1.6], [5, 3, ease.inOutSine], [8, 9, ease.inOut]]);
+		world.shoot([track(z) + 1 + dx, height(track(z), z) + up + dy, z], [track(z - 60), height(track(z - 60), z - 60) + 8, z - 60]).at(t);
+		stage.paint(world);
+		return stage.draw();
+	},
+	score(s) {
+		s.air(0, { tone: 620, level: .09, sway: .7 });
+		s.air(0, { tone: 180, level: .05 });
+		s.strings(.4, ['D3', 'A3', 'E4'], { dur: 4.6, level: .13, bright: .3 });
+		s.strings(4.4, ['B2', 'F#3', 'D4', 'A4'], { dur: 3.6, level: .16, bright: .5 });
+		s.piano(1.1, 'A3', { soft: .85, level: .22 });
+		s.piano(2.9, ['E4', 'A4'], { soft: .85, level: .2 });
+		s.piano(5.6, ['F#3', 'D4', 'A4'], { soft: .75, level: .26 });
+	},
+});
+</script>
+</body>
+</html>

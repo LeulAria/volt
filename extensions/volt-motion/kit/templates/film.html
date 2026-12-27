@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tally</title>
+<style>body { margin: 0; background: #000 }</style>
+</head>
+<body>
+<script type="module">
+import { film, ease, key, span, spring, handheld, clamp, lerp } from 'volt/motion.js';
+import { Stage, reveal } from 'volt/stage.js';
+import { Surface } from 'volt/surface.js';
+import { appWindow, avatar, icon, line } from 'volt/ui.js';
+
+const stage = new Stage({ width: 1920, height: 1080, finish: { grain: .035, vignette: .16, bloom: .06 } });
+const DUSK = ['#07080f', '#1d2858', '#6480e0', '#e6eaf9'];
+const beam = new Surface('fluted', { colors: DUSK, angle: 24, scale: .8 });
+const cloth = new Surface('folds', { colors: DUSK, angle: -20, scale: .62, offset: 6 });
+
+const type = (text, options) => stage.text(text, { size: 128, weight: 550, tracking: -.048, ...options });
+const [hook, line2, name] = await Promise.all([type('Late again?'), type('Paid by Friday.'), type('Tally', { size: 176 })]);
+
+// The product, as it would ship. One story in the numbers: three invoices are late, one click later they are not.
+const invoices = [
+	['Marlow & Finch', 'INV-2041', 'Oct 3', '4,200.00', 'late'], ['Studio Halden', 'INV-2038', 'Sep 28', '1,850.00', 'late'], ['Brightwater Labs', 'INV-2044', 'Oct 6', '7,340.00', 'late'],
+	['Coast & Quarry', 'INV-2046', 'Oct 21', '2,975.00', 'open'], ['Ines Okafor', 'INV-2047', 'Oct 24', '960.00', 'open'],
+];
+const nav = [['Overview', 'layout-dashboard'], ['Invoices', 'receipt-text', '12'], ['Clients', 'users-round', '31'], ['Expenses', 'credit-card'], ['Reports', 'chart-no-axes-column']];
+const app = await stage.html(appWindow(`
+	<div class="side"><div class="item" style="color:var(--ink);font-weight:600;margin-bottom:8px">${avatar('Tally', { size: 20, round: false, color: '#17191e' })}Hollis Design</div>
+		${nav.map(([label, name, count]) => `<div class="item${label === 'Invoices' ? ' on' : ''}">${icon(name)}${label}${count ? `<span class="right">${count}</span>` : ''}</div>`).join('')}
+		<small>Saved views</small><div class="item">${icon('clock-alert')}Overdue<span class="right">3</span></div><div class="item">${icon('repeat')}Retainers<span class="right">6</span></div></div>
+	<div class="main"><div class="row"><h1>Invoices</h1><span class="right"></span><div class="button">${icon('sliders-horizontal', { size: 14 })}Filter</div><div class="button primary" id="send">${icon('send', { size: 14 })}Remind all late</div></div>
+		<div class="row" style="gap:14px;align-items:stretch"><div class="card" style="flex:1"><small>Outstanding</small><div class="stat" id="due" style="color:transparent">$0</div></div><div class="card" style="flex:1"><small>Paid this month</small><div class="stat" id="paid" style="color:transparent">$0</div></div><div class="card" style="flex:1.35;padding-bottom:0;overflow:hidden"><small>Cash in, last 12 weeks</small><div style="margin:4px -16px 0">${line([18, 22, 19, 27, 25, 31, 28, 35, 33, 41, 44, 52], { width: 262, height: 46, grid: 0 })}</div></div></div>
+		<div class="card" style="padding:4px 16px"><div class="table" style="grid-template-columns:1.6fr 1fr .8fr 1fr 96px"><span class="head">Client</span><span class="head">Number</span><span class="head">Due</span><span class="head end">Amount</span><span class="head end">Status</span>
+		${invoices.map(([client, number, due, amount, state], i) => `<span style="font-weight:550">${avatar(client)}${client}</span><span class="soft num">${number}</span><span class="soft">${due}</span><span class="end">$${amount}</span><span class="end" id="s${i}">${state === 'open' ? '<span class="chip">Open</span>' : ''}</span>`).join('')}</div></div></div>`, { title: 'Tally', width: 1010, height: 560 }), { scale: 3.4, shadow: { y: 34, blur: 80, opacity: .55, radius: 12 } });
+const chip = (kind, text) => stage.html(`<div class="ui"><span class="chip ${kind}">${kind === 'good' ? icon('check', { size: 12, stroke: 2.4 }) : ''}${text}</span></div>`, { on: app, scale: 6 });
+const late = await Promise.all([0, 1, 2].map(() => chip('bad', 'Late'))), done = await Promise.all([0, 1, 2].map(() => chip('good', 'Paid')));
+const [owed, total] = [0, 1].map(() => stage.drawing(170, 34, { scale: 5, on: app }));
+const pointer = await stage.cursor({ on: app });
+await document.fonts.load('600 25px Inter');
+
+// Every moment, once: the picture and the sound both read it.
+const T = { hook: .05, turn: 1.55, land: 2.15, reach: 2.7, press: 3.7, paid: 4.15, leave: 6.1, promise: 6.45, name: 8.2, stop: 10.4 };
+const { send, due, paid } = app.spots;
+
+film({
+	stage, duration: T.stop, fps: 60, marks: T,
+	seek(t) {
+		stage.begin(t);
+		const [hx, hy] = handheld(t, 3.5);
+		stage.paint(beam, { light: key(t, [[0, .56], [T.leave, .72, ease.inOutSine]]) });
+		stage.paint(cloth, { light: key(t, [[T.leave, .9], [T.stop, 1.02]]), wipe: { at: ease.whip(span(t, T.promise - .3, T.promise + .08)), angle: 14, soft: .015 } });
+
+		if (t < T.turn + .3) { hook.at({ x: hx, y: hy, scale: 1 + .03 * span(t, 0, T.turn), each: reveal(t, { at: T.hook, out: T.turn - .12 }) }); }
+
+		if (t > T.turn && t < T.promise + .1) {
+			const rise = spring(t - T.turn, { speed: 1.75, bounce: .1 }), leave = ease.inQuint(span(t, T.leave, T.promise));
+			// The camera goes to what matters: the button, then the rows that change.
+			const near = key(t, [[T.reach - .1, 0], [T.press - .15, 1, ease.swing]]), rows = key(t, [[T.press + .1, 0], [T.paid + .45, 1, ease.swing]]);
+			const scale = lerp(1.5, 2.25, near) - .1 * rows;
+			const look = [lerp(lerp(505, send.x - 90, near), 600, rows), lerp(lerp(280, send.y + 120, near), 300, rows)];
+			app.at({ x: hx + (505 - look[0]) * scale, y: hy + (280 - look[1]) * scale + (1 - rise) * 1250 - leave * 1500, scale, rotateX: 20 * (1 - rise) + 5 * (1 - near) + leave * 24, rotateY: lerp(-9, 5, near) - 3 * rows, smear: [0, leave * 420 + (1 - clamp(rise)) * 120], sheen: span(t, T.land - .1, T.land + 1.1) });
+			late.forEach((layer, i) => { const gone = ease.in(span(t, T.paid + i * .13, T.paid + i * .13 + .14)), box = app.spots[`s${i}`]; layer.at({ x: box.x + box.width, y: box.y + box.height / 2, anchor: [1, .5], opacity: 1 - gone, scale: 1 - .3 * gone }); });
+			done.forEach((layer, i) => { const pop = spring(t - T.paid - i * .13 - .08, { speed: 2.6, bounce: .32 }), box = app.spots[`s${i}`]; layer.at({ x: box.x + box.width, y: box.y + box.height / 2, anchor: [1, .5], opacity: clamp(pop * 2), scale: .6 + .4 * pop, z: 10 * (1 - clamp(pop)) }); });
+			const sum = Math.round(13390 * ease.outQuint(span(t, T.paid, T.paid + 1.1)));
+			for (const [layer, spot, amount] of [[owed, due, 17325 - sum], [total, paid, 6120 + sum]]) {
+				layer.draw(c => { c.font = '600 25px Inter'; c.letterSpacing = '-0.7px'; c.fillStyle = '#17191e'; c.fillText(`$${amount.toLocaleString('en-US')}`, 0, 24); }).at({ x: spot.x, y: spot.y + 1 });
+			}
+			const go = ease.swing(span(t, T.reach, T.press - .12)), press = Math.max(0, 1 - Math.abs(t - T.press) / .09), away = ease.inOut(span(t, T.paid, T.paid + .8));
+			pointer.at({ x: lerp(560, send.x + send.width * .62, go) - away * 160, y: lerp(520, send.y + send.height * .6, go) - 26 * Math.sin(go * Math.PI) + away * 230, scale: 1 - .13 * press, z: 14 });
+		}
+
+		if (t > T.promise - .05) {
+			line2.at({ x: hx, y: hy, scale: 1 + .025 * span(t, T.promise, T.name), each: reveal(t, { at: T.promise, out: T.name - .2 }) });
+			name.at({ x: hx, y: hy, each: reveal(t, { at: T.name, dur: .9, y: .28 }) });
+		}
+		return stage.draw();
+	},
+	score(s) {
+		// The room, then what touches, then one chord. Nothing plays for the sake of playing.
+		s.air(0, { level: .018, tone: 260 });
+		s.strings(0, ['C3', 'G3'], { dur: 6.6, level: .09, bright: .12 });
+		s.rustle(T.hook, { dur: .3, level: .045 });
+		s.whoosh(T.turn - .12, { dur: .6, level: .24, pan: [0, 0] });
+		s.hit(T.land, { of: 'cloth', weight: .6, level: .3 });
+		s.click(T.press, { level: .55, bright: .55 });
+		for (const i of [0, 1, 2]) { s.hit(T.paid + i * .13, { of: 'wood', weight: .12 + i * .03, hard: .3, level: .2 + i * .02, pan: .25 }); }
+		s.whoosh(T.leave + .05, { dur: .6, level: .3, pan: [0, 0] });
+		s.hit(T.promise, { of: 'body', weight: .8, level: .6 });
+		s.strings(T.promise, ['G#2', 'D#3', 'C4'], { dur: 3.9, level: .13, bright: .35 });
+		s.rustle(T.name - .15, { dur: .3, level: .04 });
+		s.piano(T.name, ['G#2', 'D#3', 'C4', 'G4'], { dur: 2.2, soft: .7, level: .42 });
+	},
+});
+</script>
+</body>
+</html>

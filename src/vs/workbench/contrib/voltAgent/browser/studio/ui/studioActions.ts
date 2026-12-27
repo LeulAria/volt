@@ -35,6 +35,12 @@ function shortName(name: string, max = 32): string {
 	return flat.length <= max ? flat : `${flat.slice(0, max - 3)}...`;
 }
 
+/** What a comment on a project is about: the chip, and what the agent reads in its place. */
+export interface IStudioReference {
+	readonly label: string;
+	readonly value: string;
+}
+
 /** The requests the Studio's Agent menu offers. */
 export type StudioAgentRequest = 'rough' | 'silence' | 'titles' | 'vertical' | 'sound' | 'ad' | 'review';
 
@@ -43,6 +49,9 @@ export type StudioAgentRequest = 'rough' | 'silence' | 'titles' | 'vertical' | '
  * menu, a drop): each ends as operations handed to the session, never as a change made here.
  */
 export class StudioActions {
+
+	/** Opens the box to write in beside what is selected; the chat's composer takes the reference without it. */
+	askBox: ((reference: IStudioReference) => void) | undefined;
 
 	constructor(
 		private readonly session: StudioSession,
@@ -217,8 +226,7 @@ export class StudioActions {
 	}
 
 	/**
-	 * Puts a reference to what is selected (clips, or the ruler's range) in the chat's composer, for
-	 * the user to finish with what they want done. The agent gets names and times, never the media:
+	 * Asks what to do with what is selected (clips, or the ruler's range), in a box beside it. The agent gets names and times, never the media:
 	 * it reads the part itself. Written the same in every language: the agent reads it as a reference.
 	 */
 	async askAboutSelection(): Promise<void> {
@@ -241,6 +249,10 @@ export class StudioActions {
 		} else {
 			value = `In ${project}, at ${formatStudioTime(this.session.time)} on the timeline: `;
 			label = `${this.projectName()}${dot}${localize('voltStudio.chipAt', "at {0}", formatStudioTime(this.session.time))}`;
+		}
+		if (this.askBox) {
+			this.askBox({ label, value });
+			return;
 		}
 		await this.toChat({ label, value });
 	}
