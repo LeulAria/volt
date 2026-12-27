@@ -18,12 +18,18 @@ import { IEditorGroup } from '../../../../services/editor/common/editorGroupsSer
 import { AgentPullRequestCreateView } from './agentPullRequestCreateView.js';
 import { AGENT_PULL_REQUEST_EDITOR_ID, AgentPullRequestEditorInput } from './agentPullRequestEditorInput.js';
 import { AgentPullRequestView } from './agentPullRequestView.js';
+import { AgentSurfaceHost } from '../workspace/agentSurfaceHost.js';
+
+/** The pull request page's own right panel (a page's id, not a chat's: the `volt-` prefix says so). */
+const PULL_REQUEST_TOOLS_ID = 'volt-pull-request-tools';
 
 export class AgentPullRequestEditor extends EditorPane {
 
 	static readonly ID = AGENT_PULL_REQUEST_EDITOR_ID;
 
+	private frame!: HTMLElement;
 	private container!: HTMLElement;
+	private surfaceHost: AgentSurfaceHost | undefined;
 	private readonly view = this._register(new MutableDisposable<AgentPullRequestView>());
 	private readonly createView = this._register(new MutableDisposable<AgentPullRequestCreateView>());
 
@@ -38,7 +44,13 @@ export class AgentPullRequestEditor extends EditorPane {
 	}
 
 	protected createEditor(parent: HTMLElement): void {
-		this.container = append(parent, $('.volt-pr-editor'));
+		this.frame = append(parent, $('.volt-pr-editor-frame'));
+		this.container = append(this.frame, $('.volt-pr-editor'));
+		// As a main page the pull request has a right panel of its own (like Git Graph's and Skills &
+		// Plugins'): what it opens (Volt Client, files) shows there as tabs, beside the page. Inside a
+		// chat's tools the page is nested, and opens go to that chat's panel instead.
+		this.surfaceHost = this._register(this.instantiationService.createInstance(AgentSurfaceHost, this.frame, this.container));
+		this.surfaceHost.lazySession = PULL_REQUEST_TOOLS_ID;
 	}
 
 	override async setInput(input: AgentPullRequestEditorInput, options: IEditorOptions | undefined, context: IEditorOpenContext, token: CancellationToken): Promise<void> {
@@ -98,7 +110,9 @@ export class AgentPullRequestEditor extends EditorPane {
 	}
 
 	layout(dimension: Dimension): void {
-		this.container.style.width = `${dimension.width}px`;
-		this.container.style.height = `${dimension.height}px`;
+		// The frame takes the editor's size; the right panel takes its share and the page the rest.
+		this.frame.style.width = `${dimension.width}px`;
+		this.frame.style.height = `${dimension.height}px`;
+		this.surfaceHost?.layout(dimension);
 	}
 }

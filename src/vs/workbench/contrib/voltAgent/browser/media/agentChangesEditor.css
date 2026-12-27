@@ -195,8 +195,8 @@
 }
 
 .volt-agent-changes-find-icon {
-	display: none !important;
-	font-size: 13px !important;
+	display: none;
+	flex: none;
 }
 
 /*
@@ -224,15 +224,26 @@
 }
 
 .volt-agent-changes-header.fit-4 .volt-agent-changes-find-icon {
-	display: inline-flex !important;
+	display: block;
 }
 
-.volt-agent-changes-header.fit-4 .volt-agent-changes-find-main {
-	padding: 0 6px;
+/* Icon only: each half of a split button is a centered cell, the icon's a little wider than the chevron's. */
+.volt-agent-changes-header.fit-4 .volt-agent-changes-find-main,
+.volt-agent-changes-header.fit-5 .volt-git-control.header > .volt-git-control-main {
+	justify-content: center;
+	width: 28px;
+	padding: 0;
+}
+
+.volt-agent-changes-header.fit-4 .volt-agent-changes-find-chevron,
+.volt-agent-changes-header.fit-5 .volt-git-control.header > .volt-git-control-chevron {
+	width: 20px;
 }
 
 .volt-agent-changes-header.fit-5 .volt-agent-changes-commit {
-	padding: 0 8px;
+	justify-content: center;
+	width: 28px;
+	padding: 0;
 }
 
 .volt-agent-changes-scope,
@@ -258,11 +269,14 @@
 	background: var(--vscode-toolbar-hoverBackground);
 }
 
-.volt-agent-changes-scope-icon,
-.volt-agent-changes-scope-icon .codicon {
+.volt-agent-changes-scope-icon {
 	display: inline-flex;
 	flex: none;
-	font-size: 14px;
+	color: color-mix(in srgb, var(--vscode-foreground) 78%, transparent);
+}
+
+.volt-agent-changes-scope:hover .volt-agent-changes-scope-icon {
+	color: var(--vscode-foreground);
 }
 
 .volt-agent-changes-scope-label {

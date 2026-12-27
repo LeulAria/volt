@@ -37,6 +37,17 @@
 	color: var(--volt-customize-muted);
 }
 
+/* The dot grid after the title while the pull request's tests run. */
+.volt-prs-running {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+}
+
+.volt-prs-running.hidden {
+	display: none;
+}
+
 .volt-prs-labels {
 	flex: none;
 	display: inline-flex;
@@ -276,6 +287,89 @@
 	display: flex;
 	flex-direction: column;
 	padding-top: 28px;
+}
+
+/* The page's list lent to the agent sidebar's Pull Requests section: it fills the section at its width. */
+.volt-prs-sidebar.volt-prs-side-panel {
+	flex: none;
+	width: 100%;
+	height: 100%;
+	padding-top: 0;
+	background: transparent;
+	border-right: 0;
+}
+
+/* Back to the projects, naming the project the list is from, at the head of the sidebar's list. */
+.volt-prs-side-panel > .volt-prs-side-back {
+	flex: none;
+	margin: 0 10px 4px;
+}
+
+.volt-prs-side-back-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* An open pull request lies over the page's own list; the sidebar keeps the list beside it. */
+.volt-customize-root.volt-prs-page {
+	position: relative;
+}
+
+.volt-customize-root > .volt-prs-detail {
+	z-index: 5;
+}
+
+.volt-customize-root > .volt-prs-detail::before {
+	display: none;
+}
+
+.volt-customize-root > .volt-prs-detail > .volt-prs-detail-main {
+	padding-top: 0;
+}
+
+/* Back to the list and which pull request this is (a phone styles its own, voltMobileWorkbench.css). */
+.volt-customize-root > .volt-prs-detail .volt-prs-phone-bar {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 6px;
+	height: 40px;
+	padding: 0 12px;
+	box-sizing: border-box;
+	border-bottom: 1px solid var(--vscode-sideBar-border, rgba(128, 128, 128, 0.2));
+}
+
+.volt-customize-root > .volt-prs-detail .volt-prs-phone-back {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 26px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--vscode-foreground);
+	cursor: pointer;
+	-webkit-app-region: no-drag;
+}
+
+.volt-customize-root > .volt-prs-detail .volt-prs-phone-back:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+}
+
+.volt-customize-root > .volt-prs-detail .volt-prs-phone-back:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-customize-root > .volt-prs-detail .volt-prs-phone-title {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--vscode-foreground);
 }
 
 .volt-prs-detail-view {
