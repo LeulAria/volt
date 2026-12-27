@@ -23,6 +23,7 @@ import {
 	normalizeAgentRunOn,
 	removeAgentWorktree,
 	runOnForPrompt,
+	settledWorktreeCandidates,
 } from '../../../common/git/agentWorktree.js';
 
 const REPO = '/repo';
@@ -147,6 +148,27 @@ suite('Agent worktrees', () => {
 		release?.();
 		const created = await Promise.all([first, second]);
 		assert.deepStrictEqual(created.map(item => item.branch), ['volt/aaaaaaaa', 'volt/bbbbbbbb']);
+	});
+
+	test('settling gives the checkout back unless an open or running chat still uses it', () => {
+		const at = (id: string) => `${ROOT}/repo/volt-${id}`;
+		const owners: IManagedWorktreeRef[] = [
+			{ sessionId: 'settled', path: at('11111111'), branch: 'volt/11111111', settled: true, updatedAt: 1 },
+			// Two settled chats on one checkout: it is listed once.
+			{ sessionId: 'shared-a', path: at('22222222'), branch: 'volt/22222222', settled: true, updatedAt: 2 },
+			{ sessionId: 'shared-b', path: at('22222222'), branch: 'volt/22222222', settled: true, updatedAt: 3 },
+			// An open chat shares this one.
+			{ sessionId: 'held-settled', path: at('33333333'), branch: 'volt/33333333', settled: true, updatedAt: 4 },
+			{ sessionId: 'held-open', path: at('33333333'), branch: 'volt/33333333', updatedAt: 5 },
+			// Settled while a turn still runs.
+			{ sessionId: 'running', path: at('44444444'), branch: 'volt/44444444', settled: true, running: true, updatedAt: 6 },
+			// Archived ones follow the archive keep window instead.
+			{ sessionId: 'archived', path: at('55555555'), branch: 'volt/55555555', settled: true, archived: true, updatedAt: 7 },
+			// The user's own checkout is never Volt's to remove.
+			{ sessionId: 'foreign', path: '/elsewhere/checkout', branch: 'feature', settled: true, updatedAt: 8 },
+			{ sessionId: 'open', path: at('66666666'), branch: 'volt/66666666', updatedAt: 9 },
+		];
+		assert.deepStrictEqual(settledWorktreeCandidates(owners, ROOT).map(owner => owner.sessionId), ['settled', 'shared-a']);
 	});
 
 	test('archive keeps the newest checkouts and a dirty tree', async () => {

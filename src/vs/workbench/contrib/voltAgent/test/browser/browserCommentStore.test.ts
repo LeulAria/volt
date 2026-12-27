@@ -67,6 +67,14 @@ suite('Browser comment store', () => {
 		assert.strictEqual(comments.add(init('third')).number, 3);
 	});
 
+	test('comments on a file name the file and say to change it, not a page', () => {
+		const comments = store.add(new VoltBrowserComments());
+		comments.add({ ...init('a pivot table by region', 'artifact:1'), url: '/p/Model.xlsx' });
+		const message = comments.take({ viewId: 'artifact:1' })!;
+		assert.ok(message.agentText.includes('/p/Model.xlsx') && message.agentText.includes('office_edit'));
+		assert.ok(!message.agentText.includes('in the browser'));
+	});
+
 	test('resolving sent comments leaves open ones and other tabs alone; archiving then drops them', () => {
 		const comments = store.add(new VoltBrowserComments());
 		const sent = comments.add(init('tighter padding'));

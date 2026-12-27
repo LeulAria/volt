@@ -7,7 +7,7 @@ import { Codicon } from '../../../../../base/common/codicons.js';
 import { KeyCode } from '../../../../../base/common/keyCodes.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { localize } from '../../../../../nls.js';
-import { AGENT_HOME_AUTOMATIONS_ICON_PATH, AGENT_HOME_SCRATCH_ICON_PATHS } from '../home/agentHomeIcons.js';
+import { AGENT_HOME_AUTOMATIONS_ICON_PATH, AGENT_HOME_SCRATCH_ICON_PATHS, AGENT_HOME_SIDE_CHATS_ICON_PATHS } from '../home/agentHomeIcons.js';
 
 /** Registered in electron-browser/voltDevices.contribution.ts, which browser/ can't import. */
 export const OPEN_DEVICE_PREVIEW_COMMAND_ID = 'volt.devices.openPreview';
@@ -83,10 +83,7 @@ export const EXPLORER_ICON_SHAPES: SvgIconShapes = [
 ];
 
 /** Related Chats (lucide messages-square): two speech bubbles, one behind the other, for a project's chats. */
-export const RELATED_CHATS_ICON_SHAPES: SvgIconShapes = [
-	['path', { d: 'M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z' }],
-	['path', { d: 'M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1' }],
-];
+export const RELATED_CHATS_ICON_SHAPES: SvgIconShapes = AGENT_HOME_SIDE_CHATS_ICON_PATHS.map(d => ['path', { d }] as const);
 
 /** Lucide square-terminal, globe and smartphone: strokes like the other rows, instead of filled codicons. */
 const TERMINAL_ICON_SHAPES: SvgIconShapes = [

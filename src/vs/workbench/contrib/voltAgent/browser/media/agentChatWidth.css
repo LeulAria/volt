@@ -17,6 +17,7 @@
 	.volt-agent-worked,
 	.volt-agent-composer-chips,
 	.volt-agent-tasks-card,
+	.volt-agent-budget-card,
 	.volt-agent-agents-card,
 	.volt-agent-composer-stack,
 	.volt-agent-suggest,
@@ -25,7 +26,8 @@
 	.volt-agent-subagent-of,
 	.volt-agent-handoff,
 	.volt-agent-subagent-bar,
-	.volt-agent-pending-card
+	.volt-agent-pending-card,
+	.volt-agent-composer-accessory
 ) {
 	max-width: var(--volt-chat-max-width, 728px);
 }

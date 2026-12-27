@@ -168,6 +168,12 @@
 	touch-action: none;
 }
 
+/* Framed: the phone's edges, buttons and shadow reach past the screen box; the frame draws its own black. */
+.volt-device-flat.framed {
+	overflow: visible;
+	background: transparent;
+}
+
 .volt-device-flat.hidden {
 	display: none;
 }
@@ -194,6 +200,17 @@
 
 .volt-device-3d.hidden {
 	display: none;
+}
+
+/* One phone viewport. The next one loads laid out but unseen, so it is sized when it takes over. */
+.volt-device-3d-layer {
+	position: absolute;
+	inset: 0;
+}
+
+.volt-device-3d-layer.pending {
+	visibility: hidden;
+	pointer-events: none;
 }
 
 .volt-duo-canvas,
@@ -432,6 +449,43 @@
 .volt-device-float-action .volt-device-icon {
 	width: 14px;
 	height: 14px;
+}
+
+/* Minimized: the screen folds to a chip with the device's name; a click unfolds it. */
+.volt-device-float-pill {
+	display: none;
+}
+
+.volt-device-float.minimized .volt-device-float-body,
+.volt-device-float.minimized .volt-device-float-actions {
+	display: none;
+}
+
+.volt-device-float.minimized {
+	border-radius: 15px;
+	background: var(--vscode-editorWidget-background, #1f1f1f);
+	animation: none;
+}
+
+.volt-device-float.minimized .volt-device-float-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 220px;
+	height: 30px;
+	padding: 0 12px 0 10px;
+	border: 0;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.volt-device-float-pill-label {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
 }
 
 @media (prefers-reduced-motion: reduce) {

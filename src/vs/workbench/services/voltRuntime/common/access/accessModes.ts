@@ -12,7 +12,8 @@ export const VOLT_ACCESS_MODES: readonly VoltAccessMode[] = [
 	'full-access',
 ];
 
-export const DEFAULT_ACCESS_MODE: VoltAccessMode = 'supervised';
+/** New chats start with Full access; the chat's sandbox still bounds what its agent can reach. */
+export const DEFAULT_ACCESS_MODE: VoltAccessMode = 'full-access';
 
 export const VOLT_ACCESS_MODE_STORAGE_KEY = 'volt.runtime.accessMode';
 /** Per-chat overrides of the default access mode, keyed by session id. */

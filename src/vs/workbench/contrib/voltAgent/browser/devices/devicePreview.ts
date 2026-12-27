@@ -7,7 +7,13 @@ import '../media/voltDevices.css';
 import { $, addDisposableListener, append, clearNode, getWindow } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
+import { decodeBase64 } from '../../../../../base/common/buffer.js';
 import { Emitter } from '../../../../../base/common/event.js';
+import { isMacintosh } from '../../../../../base/common/platform.js';
+import { joinPath } from '../../../../../base/common/resources.js';
+import { IEnvironmentService } from '../../../../../platform/environment/common/environment.js';
+import { IFileService } from '../../../../../platform/files/common/files.js';
+import { ATTACH_IMAGES_TO_CHAT_COMMAND_ID } from '../editor/agentEditorInput.js';
 import { Disposable, DisposableStore, IDisposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { localize } from '../../../../../nls.js';
@@ -22,7 +28,8 @@ import { isIosInputToolMissing, IOS_INPUT_TOOL_INSTALL_COMMAND } from '../../../
 import { IVoltDevice, IVoltDevicePostures, VoltDeviceAppearance, VoltDeviceButton, VoltDevicePosture, VoltDeviceTextSize } from '../../../../../platform/voltDevices/common/voltDevices.js';
 import { RecordingBadge } from '../capture/recordingBadge.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
-import { IBrowserDevice } from '../preview/browserDevices.js';
+import '../media/browserEditor.css';
+import { IBrowserDevice, renderBareDeviceFrame } from '../preview/browserDevices.js';
 import { IVoltMenuItem, IVoltMenuSection, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { IAgentDevicesService, IDeviceShot, IDeviceTarget } from './agentDevicesService.js';
 import { DeviceLiveStream, DuoCommand, isIphoneDuo, loadDeviceViewer, PhoneViewport } from './deviceLiveStream.js';
@@ -42,10 +49,14 @@ const TAP_SLOP = 6;
 /** Room around the flat screen, and the controls rail's width on the right. */
 const STAGE_PAD = 16;
 const RAIL_INSET = 60;
+/** Room each side of the flat frame for its side buttons, in the frame's points. */
+const FRAME_OVERHANG = 8;
 /** The floating mini device's longest side. */
 const FLOAT_MAX_SIDE = 420;
 const FLOAT_MAX_WIDTH = 320;
 const VIEW_STORAGE_KEY = 'volt.devices.view';
+/** Where screenshots for the chat are saved, under the cache folder. */
+const SCREENSHOTS_FOLDER = 'volt-device-screenshots';
 
 /** The iPhone Duo's folds, as T3 Code offers them, and its stands. */
 const DUO_FOLDS = [
@@ -178,6 +189,8 @@ export class DevicePreview extends Disposable {
 	private shot: IDeviceShot | undefined;
 	/** The element in `flat` showing the screen: `live.canvas` once it streams, else `shotCanvas`. */
 	private screen: HTMLCanvasElement | undefined;
+	/** The phone drawn around the flat screen (edges, rounded corners, island or punch hole), by device and size. */
+	private flatFrame: { readonly key: string; readonly frame: HTMLElement; readonly display: HTMLElement; readonly width: number; readonly height: number } | undefined;
 	/** The live stream of the target (simulators and emulators on this computer), replacing screenshot polling once it plays. */
 	private live: DeviceLiveStream | undefined;
 	private liveKey: string | undefined;
@@ -190,10 +203,18 @@ export class DevicePreview extends Disposable {
 	private readonly phoneStore = this._register(new MutableDisposable<DisposableStore>());
 	private phone: PhoneViewport | undefined;
 	private phoneKey: string | undefined;
+	/**
+	 * The next phone viewport, mounted in a hidden layer until its real model is in. The shown one
+	 * stays up meanwhile, so the screenshot-to-stream swap never flashes a stand-in body or the flat view.
+	 */
+	private readonly pendingPhoneStore = this._register(new MutableDisposable<DisposableStore>());
+	private pendingPhone: PhoneViewport | undefined;
 	private threeDLoading: string | undefined;
 	/** Devices the 3D view gave up on (no WebGL, model failed), with why. */
 	private readonly threeDFailed = new Map<string, string>();
 	private keyboardAttached = false;
+	/** A screenshot for the chat is on its way: a held Cmd+S or a double click takes one. */
+	private shooting = false;
 	private views: Record<string, DeviceView>;
 	private floatHost: HTMLElement | undefined;
 	private visible = false;
@@ -232,6 +253,8 @@ export class DevicePreview extends Disposable {
 		@ICommandService private readonly commandService: ICommandService,
 		@IClipboardService private readonly clipboardService: IClipboardService,
 		@IStorageService private readonly storageService: IStorageService,
+		@IFileService private readonly fileService: IFileService,
+		@IEnvironmentService private readonly environmentService: IEnvironmentService,
 		@IInstantiationService instantiationService: IInstantiationService,
 	) {
 		super();
@@ -268,6 +291,8 @@ export class DevicePreview extends Disposable {
 		this._register(instantiationService.createInstance(RecordingBadge, this.stage));
 		this.shotCanvas = this.element.ownerDocument.createElement('canvas');
 		this.shotCanvas.className = 'volt-device-screen';
+		// Opaque: the compositor skips blending the screen with what is behind it.
+		this.shotCanvas.getContext('2d', { alpha: false });
 
 		this._register(addDisposableListener(this.flat, 'pointerdown', e => this.onPointerDown(e)));
 		this._register(addDisposableListener(this.stage, 'pointerdown', e => {
@@ -524,7 +549,7 @@ export class DevicePreview extends Disposable {
 		this.railButton(group, dark ? 'sun' : 'moon', next === 'dark' ? localize('voltDevices.toDark', "Switch Device to Dark Mode") : localize('voltDevices.toLight', "Switch Device to Light Mode"), () => void this.setAppearance(next), { disabled: !booted });
 		this.railButton(group, 'type', localize('voltDevices.textSize', "Device Text Size"), button => this.showTextSizeMenu(button), { disabled: !booted });
 		this.railButton(group, 'tools', localize('voltDevices.tools', "Device Tools"), button => this.showToolsMenu(button), { disabled: !booted });
-		this.railButton(group, 'camera', localize('voltDevices.copyShot', "Copy Screenshot"), () => void this.copyScreenshot(), { disabled: !booted });
+		this.railButton(group, 'camera', localize('voltDevices.shotToChat', "Screenshot to Chat ({0})", isMacintosh ? '⌘S' : 'Ctrl+S'), () => void this.takeScreenshot(), { disabled: !booted });
 		this.railButton(group, 'more', localize('voltDevices.more', "More Device Actions"), button => this.showMoreMenu(button));
 
 		divider();
@@ -910,20 +935,45 @@ export class DevicePreview extends Disposable {
 		this.notificationService.info(localize('voltDevices.installed', "Installed {0} on {1}.", picked[0].path.split('/').pop(), target.device.name));
 	}
 
-	private async copyScreenshot(): Promise<void> {
+	/**
+	 * The screen as a PNG: into the composer of the chat on screen as an image chip, and on the
+	 * clipboard. The camera button and Cmd+S (Ctrl+S) on the device both take it.
+	 */
+	private async takeScreenshot(): Promise<void> {
 		const target = this.target;
-		if (!target) {
+		if (!target || target.device.state !== 'booted' || this.shooting) {
 			return;
 		}
+		this.shooting = true;
 		try {
 			const shot = await this.devices.screenshot(target, 0, 'user');
-			const blob = await (await fetch(shot.dataUrl)).blob();
-			const win = getWindow(this.element) as Window & typeof globalThis;
-			await win.navigator.clipboard.write([new win.ClipboardItem({ [blob.type || 'image/png']: blob })]);
-			this.notificationService.info(localize('voltDevices.copied', "Screenshot of {0} copied to the clipboard.", target.device.name));
 			this.applyShot(shot);
+			// Decoded here: the window's CSP blocks fetch() of a data: URL ("Failed to fetch").
+			const comma = shot.dataUrl.indexOf(',');
+			const mime = /^data:([^;,]+)/.exec(shot.dataUrl)?.[1] ?? 'image/png';
+			const bytes = decodeBase64(shot.dataUrl.slice(comma + 1));
+			const stem = target.device.name.replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 40) || 'device';
+			const file = joinPath(this.environmentService.cacheHome, SCREENSHOTS_FOLDER, `${stem}-${Date.now().toString(36)}.${mime === 'image/jpeg' ? 'jpg' : 'png'}`);
+			await this.fileService.writeFile(file, bytes);
+			const attached = await this.commandService.executeCommand<boolean>(ATTACH_IMAGES_TO_CHAT_COMMAND_ID, [file]);
+			let copied = true;
+			try {
+				const win = getWindow(this.element) as Window & typeof globalThis;
+				const blob = new win.Blob([bytes.buffer as Uint8Array<ArrayBuffer>], { type: mime });
+				await win.navigator.clipboard.write([new win.ClipboardItem({ [mime]: blob })]);
+			} catch {
+				// The clipboard refuses writes while the window is not focused; the chat has it.
+				copied = false;
+			}
+			if (!attached) {
+				this.notificationService.info(copied
+					? localize('voltDevices.copied', "Screenshot of {0} copied to the clipboard. Open a chat to attach it.", target.device.name)
+					: localize('voltDevices.savedOnly', "Screenshot of {0} saved to {1}.", target.device.name, file.fsPath));
+			}
 		} catch (err) {
 			this.fail(err);
+		} finally {
+			this.shooting = false;
 		}
 	}
 
@@ -1019,27 +1069,49 @@ export class DevicePreview extends Disposable {
 			return;
 		}
 		this.shot = shot;
-		const image = new (getWindow(this.element).Image)();
-		image.onload = () => {
-			if (this.shot !== shot || this.live?.streaming) {
+		void this.decodeShot(shot).then(bitmap => {
+			if (!bitmap) {
 				return;
 			}
-			const canvas = this.shotCanvas;
-			const resized = canvas.width !== image.naturalWidth || canvas.height !== image.naturalHeight;
-			if (resized) {
-				canvas.width = image.naturalWidth;
-				canvas.height = image.naturalHeight;
+			try {
+				if (this.shot !== shot || this.live?.streaming) {
+					return;
+				}
+				const canvas = this.shotCanvas;
+				const resized = canvas.width !== bitmap.width || canvas.height !== bitmap.height;
+				if (resized) {
+					canvas.width = bitmap.width;
+					canvas.height = bitmap.height;
+				}
+				canvas.getContext('2d', { alpha: false })?.drawImage(bitmap, 0, 0);
+				this.setScreen(canvas);
+				if (resized) {
+					this.layout();
+				}
+				this.phone?.frame();
+				this.pendingPhone?.frame();
+				this.renderMessage();
+				this.sync3D();
+			} finally {
+				bitmap.close();
 			}
-			canvas.getContext('2d')?.drawImage(image, 0, 0);
-			this.setScreen(canvas);
-			if (resized) {
-				this.layout();
-			}
-			this.phone?.frame();
-			this.renderMessage();
-			this.sync3D();
-		};
-		image.src = shot.dataUrl;
+		});
+	}
+
+	/**
+	 * A screenshot decoded off the main thread (createImageBitmap), not through an <img> and a data
+	 * URL, which decodes on the main thread at draw time while frames poll in.
+	 */
+	private async decodeShot(shot: IDeviceShot): Promise<ImageBitmap | undefined> {
+		const win = getWindow(this.element) as Window & typeof globalThis;
+		try {
+			const comma = shot.dataUrl.indexOf(',');
+			const mime = /^data:([^;,]+)/.exec(shot.dataUrl)?.[1] ?? 'image/png';
+			const bytes = decodeBase64(shot.dataUrl.slice(comma + 1));
+			return await win.createImageBitmap(new win.Blob([bytes.buffer as Uint8Array<ArrayBuffer>], { type: mime }));
+		} catch {
+			return undefined;
+		}
 	}
 
 	private renderMessage(error?: string): void {
@@ -1094,7 +1166,8 @@ export class DevicePreview extends Disposable {
 		let width: number;
 		let height: number;
 		if (host) {
-			// The mini device: as big as fits a corner of the chat.
+			// The mini device: the bare screen, as big as fits a corner of the chat.
+			this.syncFlatFrame(canvas, pixels);
 			width = Math.min(FLOAT_MAX_WIDTH, FLOAT_MAX_SIDE * aspect);
 			height = width / aspect;
 			if (height > FLOAT_MAX_SIDE) {
@@ -1104,12 +1177,27 @@ export class DevicePreview extends Disposable {
 			host.style.width = `${Math.round(width)}px`;
 			host.style.height = `${Math.round(height)}px`;
 		} else {
-			// Flat: the bare screen as tall as the stage allows, clear of the rail (T3 Code's fitDeviceFrame).
 			const stage = this.stage.getBoundingClientRect();
 			if (!stage.width) {
 				return;
 			}
 			const room = { width: Math.max(40, stage.width - RAIL_INSET - STAGE_PAD * 2), height: Math.max(40, stage.height - STAGE_PAD * 2) };
+			const framed = this.syncFlatFrame(canvas, pixels);
+			if (framed) {
+				// Flat: the phone as the simulator draws it, edges, corners and camera, as tall as the stage allows.
+				const scale = Math.min(room.width / (framed.width + FRAME_OVERHANG * 2), room.height / (framed.height + FRAME_OVERHANG * 2));
+				width = framed.width * scale;
+				height = framed.height * scale;
+				framed.frame.style.transform = `scale(${scale})`;
+				this.flat.style.left = `${Math.round(STAGE_PAD + (room.width - width) / 2)}px`;
+				this.flat.style.top = `${Math.round(STAGE_PAD + (room.height - height) / 2)}px`;
+				this.flat.style.width = `${Math.round(width)}px`;
+				this.flat.style.height = `${Math.round(height)}px`;
+				canvas.style.width = '100%';
+				canvas.style.height = '100%';
+				return;
+			}
+			// No frame for this screen (landscape, an unknown shape): the bare screen (T3 Code's fitDeviceFrame).
 			height = room.height;
 			width = height * aspect;
 			if (width > room.width) {
@@ -1123,6 +1211,65 @@ export class DevicePreview extends Disposable {
 		this.flat.style.height = `${Math.round(height)}px`;
 		canvas.style.width = '100%';
 		canvas.style.height = '100%';
+	}
+
+	/**
+	 * The screen's full size in portrait pixels: the live stream draws at full size; a screenshot
+	 * carries the screen it was shrunk from.
+	 */
+	private nativeScreen(pixels: { width: number; height: number }): { width: number; height: number } {
+		const full = this.screen === this.shotCanvas ? this.shot?.screen : undefined;
+		if (full && full.width > 0 && full.height > 0) {
+			return { width: Math.min(full.width, full.height), height: Math.max(full.width, full.height) };
+		}
+		return pixels;
+	}
+
+	/**
+	 * Puts the screen inside the device's frame (flat view in the panel), or straight in `flat` (the
+	 * mini device, landscape, shapes without a frame). The frame is drawn at the device's size in
+	 * points, where its island and corners are measured, and scaled by layout. Undefined: no frame.
+	 */
+	private syncFlatFrame(canvas: HTMLCanvasElement, pixels: { width: number; height: number }): { readonly frame: HTMLElement; readonly display: HTMLElement; readonly width: number; readonly height: number } | undefined {
+		const device = this.target?.device;
+		const portrait = pixels.height > pixels.width;
+		let next = this.flatFrame;
+		if (device && portrait && !this.floatHost) {
+			// Sized from the device's real screen, not the canvas: screenshots are shrunk (1400 px)
+			// and the live stream is full size, so measuring the canvas drew a thick bezel at first
+			// and a thin one once the stream took over.
+			const native = this.nativeScreen(pixels);
+			const aspect = native.width / native.height;
+			const shape = frameForDevice(device, native.width, native.height);
+			// iPhones are 3x, iPads and the SE 2x; Android is drawn at a common phone or tablet width in dp.
+			const points = device.platform === 'ios'
+				? native.width / (shape.shape === 'tablet' || shape.shape === 'home' ? 2 : 3)
+				: aspect > 0.7 ? 800 : 412;
+			const width = Math.round(points);
+			const height = Math.round(points / aspect);
+			const key = `${device.id}|${width}x${height}`;
+			if (next?.key !== key) {
+				next?.frame.remove();
+				const drawn = renderBareDeviceFrame({ ...shape, width, height }, width, height);
+				next = drawn ? { key, ...drawn } : undefined;
+			}
+		} else {
+			next?.frame.remove();
+			next = undefined;
+		}
+		this.flatFrame = next;
+		this.flat.classList.toggle('framed', !!next);
+		if (next) {
+			if (next.frame.parentElement !== this.flat) {
+				this.flat.appendChild(next.frame);
+			}
+			if (canvas.parentElement !== next.display) {
+				next.display.appendChild(canvas);
+			}
+		} else if (canvas.parentElement !== this.flat) {
+			this.flat.appendChild(canvas);
+		}
+		return next;
 	}
 
 	//#endregion
@@ -1204,14 +1351,15 @@ export class DevicePreview extends Disposable {
 		if (this.phoneKey === mountKey || this.threeDLoading === mountKey) {
 			return;
 		}
-		this.unmount3D();
-		this.threeDLoading = mountKey;
 		const lost = (cause?: unknown) => {
 			this.threeDFailed.set(key, cause instanceof Error ? cause.message : localize('voltDevices.threeDUnavailable', "The 3D view is unavailable."));
 			this.unmount3D();
 			this.renderRail();
 		};
 		if (duo && live) {
+			this.unmount3D();
+			this.threeDLoading = mountKey;
+			this.syncPresentation();
 			void this.devices.deviceModel('iphone-duo').then(model => {
 				if (this.threeDLoading !== mountKey || this.live !== live) {
 					return;
@@ -1231,13 +1379,19 @@ export class DevicePreview extends Disposable {
 			});
 			return;
 		}
+		// The shown phone (same device, the other screen source) stays up until the next one is ready.
+		if (this.phoneKey && (!this.phoneKey.startsWith(`${key}|`) || this.phoneKey.endsWith('|duo'))) {
+			this.unmount3D();
+		}
+		this.pendingPhoneStore.clear();
+		this.threeDLoading = mountKey;
+		this.syncPresentation();
 		void loadDeviceViewer().then(async lib => {
 			const ids = lib.deviceModelIdsFor(target.device.platform, target.device.name).filter(id => id !== 'iphone-duo');
 			const data = await Promise.all(ids.map(async id => [id, await this.devices.deviceModel(id).catch(() => undefined)] as const));
 			if (this.threeDLoading !== mountKey || this.screen !== source) {
 				return;
 			}
-			this.threeDLoading = undefined;
 			const models: Partial<Record<string, ArrayBuffer>> = {};
 			let keyboard: ArrayBuffer | undefined;
 			for (const [id, bytes] of data) {
@@ -1248,11 +1402,35 @@ export class DevicePreview extends Disposable {
 				}
 			}
 			const store = new DisposableStore();
-			this.phoneStore.value = store;
-			this.phoneKey = mountKey;
+			this.pendingPhoneStore.value = store;
+			const layer = append(this.threeDHost, $('.volt-device-3d-layer.pending'));
+			store.add(toDisposable(() => layer.remove()));
 			const streamed = source !== this.shotCanvas ? live : undefined;
+			// Shown once the real model is in the scene, on the frame after the viewport first draws it.
+			let readied = false;
+			const ready = () => {
+				if (readied || store.isDisposed) {
+					return;
+				}
+				readied = true;
+				const handle = getWindow(layer).requestAnimationFrame(() => {
+					if (this.pendingPhoneStore.value !== store) {
+						return;
+					}
+					this.pendingPhoneStore.clearAndLeak();
+					this.pendingPhone = undefined;
+					layer.classList.remove('pending');
+					this.phoneStore.value = store;
+					this.phoneKey = mountKey;
+					this.phone = phone;
+					this.threeDLoading = undefined;
+					this.syncPresentation();
+					this.renderRail();
+				});
+				store.add(toDisposable(() => getWindow(layer).cancelAnimationFrame(handle)));
+			};
 			const phone = lib.mountPhoneViewport({
-				host: this.threeDHost,
+				host: layer,
 				source,
 				platform: target.device.platform,
 				name: target.device.name,
@@ -1264,34 +1442,41 @@ export class DevicePreview extends Disposable {
 				foldAngle: this.foldAngle(),
 				label: localize('voltDevices.phoneLabel', "Interactive 3D {0}. Drag the screen to touch it. Drag outside it or swipe with two fingers to turn it.", target.device.name),
 				onUnavailable: lost,
+				onReady: ready,
 			});
-			this.phone = phone;
+			this.pendingPhone = phone;
 			store.add(toDisposable(() => {
 				phone.dispose();
 				if (this.phone === phone) {
 					this.phone = undefined;
+				}
+				if (this.pendingPhone === phone) {
+					this.pendingPhone = undefined;
 				}
 			}));
 			if (streamed) {
 				store.add(streamed.onFrame(() => phone.frame()));
 				store.add(streamed.onDidChange(() => phone.setScreen(streamed.screen ?? null)));
 			}
-			this.syncPresentation();
-			this.renderRail();
 		}, lost);
 	}
 
 	private unmount3D(): void {
 		this.threeDLoading = undefined;
 		this.phoneKey = undefined;
+		this.pendingPhoneStore.clear();
+		this.pendingPhone = undefined;
 		this.phoneStore.clear();
 		this.phone = undefined;
 		this.syncPresentation();
 	}
 
-	/** The 3D canvas replaces the flat screen while it shows; the flat one keeps feeding it, so it is hidden, not removed. */
+	/**
+	 * The 3D canvas replaces the flat screen while it shows; the flat one keeps feeding it, so it is hidden, not removed.
+	 * While the 3D device loads the stage stays empty: flashing the flat frame first is the jump we avoid.
+	 */
 	private syncPresentation(): void {
-		const threeD = !!this.phoneKey && !this.floatHost;
+		const threeD = (!!this.phoneKey || !!this.threeDLoading) && !this.floatHost;
 		this.stage.classList.toggle('three-d', threeD);
 		this.threeDHost.classList.toggle('hidden', !threeD);
 		this.flat.classList.toggle('hidden', !this.screen);
@@ -1480,6 +1665,11 @@ export class DevicePreview extends Disposable {
 		if (e.button !== 0 || !screen || !target) {
 			return;
 		}
+		// The frame's edges around the screen are not the screen.
+		const bounds = screen.getBoundingClientRect();
+		if (e.clientX < bounds.left || e.clientX > bounds.right || e.clientY < bounds.top || e.clientY > bounds.bottom) {
+			return;
+		}
 		this.stage.focus();
 		this.stream();
 		e.preventDefault();
@@ -1540,6 +1730,15 @@ export class DevicePreview extends Disposable {
 
 	private onKeyDown(e: KeyboardEvent): void {
 		const target = this.target;
+		// Cmd+S (Ctrl+S) on the device: a screenshot into the chat, not the workbench's Save.
+		if (target && (isMacintosh ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyS') {
+			e.preventDefault();
+			e.stopPropagation();
+			if (!e.repeat) {
+				void this.takeScreenshot();
+			}
+			return;
+		}
 		if (!target || e.metaKey || e.ctrlKey || e.altKey) {
 			return;
 		}

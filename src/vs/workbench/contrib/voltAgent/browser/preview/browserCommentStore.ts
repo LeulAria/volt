@@ -131,6 +131,8 @@ export interface IVoltBrowserComments {
 	show(scope: IBrowserCommentScope): void;
 }
 
+const OFFICE_FILE = /\.(xlsx|pptx|docx|pdf)$/im;
+
 function inScope(comment: IBrowserComment, scope: IBrowserCommentScope): boolean {
 	return 'viewId' in scope ? comment.viewId === scope.viewId : comment.sessionId === scope.sessionId;
 }
@@ -141,9 +143,13 @@ function inScope(comment: IBrowserComment, scope: IBrowserCommentScope): boolean
  */
 export function formatBrowserComments(comments: readonly IBrowserComment[]): IBrowserCommentMessage {
 	const pages = new Set(comments.map(comment => comment.url));
-	const lines = [pages.size === 1
-		? `The user left ${comments.length === 1 ? 'a comment' : `${comments.length} comments`} on ${[...pages][0] || 'the page'} in the browser. Address each one:`
-		: `The user left ${comments.length} comments on pages in the browser. Address each one:`];
+	// Comments on a file in an artifact tab (agentArtifactComments.ts) name the file, not a page.
+	const onFiles = comments.every(comment => comment.viewId.startsWith('artifact:'));
+	const lines = [onFiles
+		? `The user left ${comments.length === 1 ? 'a comment' : `${comments.length} comments`} on ${pages.size === 1 ? [...pages][0] : 'files'}. Address ${comments.length === 1 ? 'it' : 'each one'} by changing the file itself in place, leaving everything else in it as it is${OFFICE_FILE.test([...pages].join('\n')) ? '. For Excel, PowerPoint, Word and PDF files, office_read and office_edit from the volt MCP server change the real cells, slides, paragraphs and pages' : ''}. If a comment is a question, answer it instead:`
+		: pages.size === 1
+			? `The user left ${comments.length === 1 ? 'a comment' : `${comments.length} comments`} on ${[...pages][0] || 'the page'} in the browser. Address each one:`
+			: `The user left ${comments.length} comments on pages in the browser. Address each one:`];
 	const display: string[] = [];
 	const mentions: IAgentDisplayMention[] = [];
 	comments.forEach((comment, index) => {

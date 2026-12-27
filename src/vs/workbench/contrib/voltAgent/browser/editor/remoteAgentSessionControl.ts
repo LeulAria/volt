@@ -7,7 +7,8 @@ import { Limiter } from '../../../../../base/common/async.js';
 import { Emitter, Event } from '../../../../../base/common/event.js';
 import { Disposable, IDisposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { applySessionEdits, ISessionPatch, ISessionState, reconcile, SessionEdit, SessionTopicData } from '../../../../../platform/voltAgentServer/common/sessionPatch.js';
-import { fromWire } from '../../../../../platform/voltAgentServer/common/wire.js';
+import { fromWire, storedBytesIn } from '../../../../../platform/voltAgentServer/common/wire.js';
+import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { IAgentServerClientService } from '../../../../services/voltAgentServer/common/agentServerClient.js';
 import type { IAgentAssistantMessage, IAgentMessage, IAgentUserMessage } from './agentEditor.js';
 import { AgentSessionRecord, IAgentSessionChange, IAgentSessionControl, IAgentSessionHost, IAgentTurnSpec, turnMessagesFor } from './agentSessionController.js';
@@ -224,6 +225,7 @@ export class RemoteAgentSessionControl extends Disposable implements IAgentSessi
 	constructor(
 		private host: IAgentSessionHost,
 		@IAgentServerClientService private readonly client: IAgentServerClientService,
+		@IAgentHistoryService private readonly history: IAgentHistoryService,
 	) {
 		super();
 		this.route.value = onSessionEventFor(client, host.sessionId, data => this.onSessionEvent(data));
@@ -263,6 +265,12 @@ export class RemoteAgentSessionControl extends Disposable implements IAgentSessi
 		this.early = [];
 		await this.client.whenReady;
 		const state = await this.client.call<ISessionState>('session.open', this.host.sessionId);
+		// Stored images arrive by reference: each one is read once, however often the chat repeats it.
+		// Only then is there a wait here; without one the transcript lands in the task the answer came in.
+		const stored = storedBytesIn(state.messages);
+		if (stored.length) {
+			await Promise.all(stored.map(async slot => slot.set((await this.history.getAttachment(slot.ref).catch(() => undefined))?.bytes ?? new Uint8Array(0))));
+		}
 		// Straight into the input's own array, in the same task the answer arrived in: a patch that
 		// comes next finds the transcript at `state.rev`.
 		const messages = this.host.messages;
@@ -383,6 +391,10 @@ export class RemoteAgentSessionControl extends Disposable implements IAgentSessi
 				return false;
 			}
 			const next = fromWire<IAgentMessage>(message);
+			if (storedBytesIn(next).length) {
+				// Its stored images have to be read first: the reload does that.
+				return false;
+			}
 			messages[i] = i < messages.length ? reconcileKeepingViewState(messages[i], next) : next;
 		}
 		if (messages.length !== patch.len) {
