@@ -139,6 +139,30 @@ export function createQueueSendIcon(): HTMLElement {
 	return createHomeSvgIcon('queue-send', AGENT_HOME_NEW_CHAT_ICON_PATH, { strokeWidth: '1.4' });
 }
 
+/**
+ * A chat's … menu, drawn as one set: the same 24px grid, every mark spanning 4 to 20 both ways
+ * (no icon reads larger than its neighbours), 1px strokes at 16px, rounded joins.
+ */
+const AGENT_HOME_MENU_ICON_PATHS = {
+	openInNewWindow: 'M14 4h6v6M10.5 13.5L20 4M18 13.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4.5',
+	openProjectChats: 'M4 17.5V6a2 2 0 0 1 2-2h3.2l2 2.5H16a2 2 0 0 1 2 2V11M4 17.5l1.9-5.1A2 2 0 0 1 7.8 11H19a1 1 0 0 1 .95 1.32l-1.8 6.3A2 2 0 0 1 16.2 20H6a2 2 0 0 1-2-2z',
+	openMultiple: 'M11 9h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM6 15a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2',
+	rename: 'M16 4.6a2.12 2.12 0 0 1 3 3L8 18.6L4 20l1.4-4zM14 6.6l3 3',
+	leaveGroup: 'M4 18V6a2 2 0 0 1 2-2h3.2l2 2.5H18a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM9.5 13.5h5',
+	archive: 'M5 4h14a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5.5 9v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V9M10 13h4',
+} as const;
+
+export type AgentHomeMenuIcon = keyof typeof AGENT_HOME_MENU_ICON_PATHS;
+
+export function createHomeMenuIcon(kind: AgentHomeMenuIcon): HTMLElement {
+	return createHomeSvgIcon(`menu-${kind}`, AGENT_HOME_MENU_ICON_PATHS[kind], { strokeWidth: '1.5' });
+}
+
+/** A count of chats (a ticket's second line): the rail's Chats paper plane, at the line's size. */
+export function createHomeChatsIcon(): HTMLElement {
+	return createHomeSvgIcon('chats', AGENT_HOME_NEW_CHAT_ICON_PATH, { strokeWidth: '1.5' });
+}
+
 export function createHomeFilterIcon(): HTMLElement {
 	return createHomeSvgIcon('filter', AGENT_HOME_FILTER_ICON_PATH, { strokeWidth: '1.5' });
 }
@@ -215,12 +239,52 @@ function createHomeStrokeIcon(extraClass: string, paths: readonly string[], stro
 	return el;
 }
 
+/** Three stacked layers: a chat's Artifacts row. */
+const AGENT_HOME_ARTIFACTS_ICON_PATHS = [
+	'M8.64298 3.14559L6.93816 3.93362C4.31272 5.14719 3 5.75397 3 6.75C3 7.74603 4.31272 8.35281 6.93817 9.56638L8.64298 10.3544C10.2952 11.1181 11.1214 11.5 12 11.5C12.8786 11.5 13.7048 11.1181 15.357 10.3544L17.0618 9.56638C19.6873 8.35281 21 7.74603 21 6.75C21 5.75397 19.6873 5.14719 17.0618 3.93362L15.357 3.14559C13.7048 2.38186 12.8786 2 12 2C11.1214 2 10.2952 2.38186 8.64298 3.14559Z',
+	'M20.788 11.0972C20.9293 11.2959 21 11.5031 21 11.7309C21 12.7127 19.6873 13.3109 17.0618 14.5072L15.357 15.284C13.7048 16.0368 12.8786 16.4133 12 16.4133C11.1214 16.4133 10.2952 16.0368 8.64298 15.284L6.93817 14.5072C4.31272 13.3109 3 12.7127 3 11.7309C3 11.5031 3.07067 11.2959 3.212 11.0972',
+	'M20.3767 16.2661C20.7922 16.5971 21 16.927 21 17.3176C21 18.2995 19.6873 18.8976 17.0618 20.0939L15.357 20.8707C13.7048 21.6236 12.8786 22 12 22C11.1214 22 10.2952 21.6236 8.64298 20.8707L6.93817 20.0939C4.31272 18.8976 3 18.2995 3 17.3176C3 16.927 3.20778 16.5971 3.62334 16.2661',
+] as const;
+/** An artifact folder row, folded. */
+const AGENT_HOME_ARTIFACT_FOLDER_ICON_PATH = 'M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2';
+/** An artifact folder row, open. */
+const AGENT_HOME_ARTIFACT_FOLDER_OPEN_ICON_PATH = 'M3.74999 9.77602C3.86203 9.7589 3.97698 9.75 4.09426 9.75H19.9057C20.023 9.75 20.138 9.7589 20.25 9.77602M3.74999 9.77602C2.55399 9.9588 1.68982 11.0788 1.86688 12.3182L2.72402 18.3182C2.88237 19.4267 3.83169 20.25 4.95141 20.25H19.0486C20.1683 20.25 21.1176 19.4267 21.276 18.3182L22.1331 12.3182C22.3102 11.0788 21.446 9.9588 20.25 9.77602M3.74999 9.77602V6C3.74999 4.75736 4.75735 3.75 5.99999 3.75H9.87867C10.2765 3.75 10.658 3.90804 10.9393 4.18934L13.0607 6.31066C13.342 6.59197 13.7235 6.75 14.1213 6.75H18C19.2426 6.75 20.25 7.75736 20.25 9V9.77602';
+
+/** Lucide messages-square: two speech bubbles, one behind the other (Related Chats in the side toolbar, Side Chats under a chat). */
+export const AGENT_HOME_SIDE_CHATS_ICON_PATHS = [
+	'M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z',
+	'M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1',
+] as const;
+
+export function createHomeSideChatsIcon(): HTMLElement {
+	return createHomeStrokeIcon('side-chats', AGENT_HOME_SIDE_CHATS_ICON_PATHS, '1.2');
+}
+
+export function createHomeArtifactsIcon(): HTMLElement {
+	return createHomeStrokeIcon('artifacts', AGENT_HOME_ARTIFACTS_ICON_PATHS, '1.2');
+}
+
+export function createHomeArtifactFolderIcon(open: boolean): HTMLElement {
+	return createHomeStrokeIcon(open ? 'artifact-folder-open' : 'artifact-folder', [open ? AGENT_HOME_ARTIFACT_FOLDER_OPEN_ICON_PATH : AGENT_HOME_ARTIFACT_FOLDER_ICON_PATH], '1.2');
+}
+
 export function createHomeFoldersIcon(): HTMLElement {
 	return createHomeStrokeIcon('folders', AGENT_HOME_FOLDERS_ICON_PATHS, '1');
 }
 
 export function createHomeEnvironmentIcon(): HTMLElement {
 	return createHomeStrokeIcon('environment', [AGENT_HOME_ENVIRONMENT_ICON_PATH], '1.25', [[15, 12], [18, 12]]);
+}
+
+/** Two stacked squares with a minus, for Collapse All in the sidebar header (the Explorer's collapse glyph, in outline). */
+export const AGENT_HOME_COLLAPSE_ALL_ICON_PATHS = [
+	'M5 8h11a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z',
+	'M7 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2',
+	'M7.5 14.5h6',
+] as const;
+
+export function createHomeCollapseAllIcon(): HTMLElement {
+	return createHomeStrokeIcon('collapse-all', AGENT_HOME_COLLAPSE_ALL_ICON_PATHS, '1');
 }
 
 /** Folder with a centered plus for the Open Workspace header control. */
@@ -333,6 +397,11 @@ export function createHomeBitbucketIcon(): HTMLElement {
 }
 
 const STATUS_RING = 'M21 12a9 9 0 1 1 -18 0a9 9 0 0 1 18 0';
+
+/** An issue ring with a plus in it, for New Issue. */
+export function createHomeNewIssueIcon(): HTMLElement {
+	return createHomeStrokeIcon('new-issue', [STATUS_RING, 'M12 8.5v7', 'M8.5 12h7'], '1.5');
+}
 
 /** Alarm clock: face, hands, the two bells on top and the feet. */
 const STATUS_ALARM_PATHS = [
