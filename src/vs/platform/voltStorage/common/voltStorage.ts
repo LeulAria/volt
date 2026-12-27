@@ -23,6 +23,7 @@ export type VoltMachineStorageId =
 	| 'worktrees'
 	| 'checkpoints'
 	| 'runGroups'
+	| 'artifacts'
 	| 'browserCache'
 	| 'browserData';
 

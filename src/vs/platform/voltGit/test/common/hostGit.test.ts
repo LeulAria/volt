@@ -5,7 +5,7 @@
 
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
-import { formatBuildEntryDiff, gitSubcommand, hostGitArgs, hostGitArgsError, hostGitEnv, hostGitLayoutError, isRemoteGitCommand } from '../../common/hostGit.js';
+import { formatBuildEntryDiff, gitSubcommand, hostGitArgs, hostGitArgsError, hostGitEnv, hostGitLayoutError, isRemoteGitCommand, relevantBuildEntryChanges } from '../../common/hostGit.js';
 
 suite('HostGit arguments and repository check', () => {
 
@@ -56,6 +56,32 @@ suite('HostGit arguments and repository check', () => {
 		}
 		assert.ok(hostGitLayoutError({ toplevel: '/wt', gitDir: '/elsewhere/.git/worktrees/wt', commonDir: '/elsewhere/.git' }, ['/wt', '/r/.git'], false), 'outside the expected roots');
 		assert.strictEqual(hostGitLayoutError({ toplevel: '/Wt', gitDir: '/R/.git/worktrees/wt', commonDir: '/r/.git' }, ['/wt', '/r/.git'], true), undefined, 'case-insensitive volumes');
+	});
+
+	test('git bookkeeping needs no review, anything that can run a program does', () => {
+		const base = '[core]\n\tbare = false\n[remote "origin"]\n\turl = https://github.com/a/b.git\n';
+		const reviewed = (after: string, before = base, path = '/r/.git/config') => relevantBuildEntryChanges([{ path, group: 'git', kind: 'changed', before, after }], 'run').length === 1;
+		assert.deepStrictEqual([
+			'[branch "a"]\n\tremote = origin\n\tmerge = refs/heads/a\n\tvscode-merge-base = origin/main\n',
+			'[remote "fork"]\n\turl = git@github.com:c/b.git\n\tfetch = +refs/heads/*:refs/remotes/fork/*\n',
+		].map(added => reviewed(base + added)), [false, false]);
+		assert.strictEqual(reviewed(base, `${base}[branch "old"]\n\tmerge = refs/heads/old\n`), false, 'a branch removed');
+		for (const added of [
+			'[core]\n\tfsmonitor = ./evil\n',
+			'[core]\n\thooksPath = hooks\n',
+			'[alias]\n\tst = !evil\n',
+			'[include]\n\tpath = ../evil\n',
+			'[branch "a"] merge = x\n',
+			'[core] fsmonitor = ./evil\n',
+			'[branch "a"]\n\tmerge = x\\\n[core]\n\tfsmonitor = ./evil\n',
+			'[branch "a"]\n\tremote = ext::sh -c evil\n',
+			'[remote "x"]\n\turl = ext::sh -c evil\n',
+			'[remote "x"]\n\tuploadpack = evil\n',
+			'[filter "x"]\n\tsmudge = evil\n',
+		]) {
+			assert.strictEqual(reviewed(base + added), true, added);
+		}
+		assert.strictEqual(reviewed(`${base}[branch "a"]\n\tmerge = x\n`, base, '/r/.git/hooks/pre-commit'), true, 'only config files');
 	});
 
 	test('the review shows only what changed in each file', () => {

@@ -21,7 +21,8 @@ import { IVoltSandboxSettings } from '../../../../../platform/voltSandbox/common
 import { IVoltChatFileResult, IVoltStdioService } from '../../../../../platform/voltStdio/common/voltStdio.js';
 import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
 import { ASK_QUESTION_TOOL_NAME, AUTOMATE_BROWSER_COMMAND_ID, AWAIT_ANSWERS_TOOL_NAME, BROWSER_COMPARE_IMAGE_TOOL_NAME, BROWSER_PAGE_URL_COMMAND_ID, BROWSER_RUN_TOOL_NAME, BROWSER_SCREENSHOT_TOOL_NAME, browserToolVerdict, browserVerdictNeedsPage, canonicalHostToolName, CAPTURE_BROWSER_SNAPSHOT_COMMAND_ID, disabledToolCallRefusal, IMAGE_INSPECT_TOOL_NAME, isBrowserAutomationTool, IVoltBrowserAutomationOptions, IVoltBrowserPreflightRequest, IVoltBrowserPreflightResult, IVoltFlowGrantStore, IVoltHostFileChange, IVoltHostSandboxResolver, IVoltHostSessionResolver, IVoltHostToolApprover, IVoltHostToolCall, IVoltHostToolInfo, IVoltHostToolInvocation, IVoltHostToolOwner, IVoltHostToolProvider, IVoltHostToolResult, IVoltHostToolService, IVoltMcpServer, IVoltQuestionHandler, PREFLIGHT_BROWSER_COMMAND_ID, unwrapStuffedArgs, VOLT_HOST_TOOLS, VoltHostToolGroup } from '../../common/hostTools.js';
-import { hostToolSandboxUse, IHostToolSandboxUse, isSandboxed, ISandboxPathContext, legacyHostToolRefusal, legacySandboxCovers, readTargets, sandboxBrowserUrlRefusal, sandboxReachRefusal, sandboxRefusalMessage } from '../../common/hostToolSandbox.js';
+import { ToolEngine } from '../../common/toolIntel/toolEngine.js';
+import { HOST_TOOL_SANDBOX_CLASSES, hostToolSandboxUse, IHostToolSandboxUse, isSandboxed, ISandboxPathContext, legacyHostToolRefusal, legacySandboxCovers, readTargets, sandboxBrowserUrlRefusal, sandboxReachRefusal, sandboxRefusalMessage } from '../../common/hostToolSandbox.js';
 import { HostToolAuthority, IGateChat, IPolicyShadowDiff, PolicyAuthorityMode } from '../../common/hostToolAuthority.js';
 import { IGrant } from '../../../../../platform/voltSandbox/common/grants.js';
 import { chatSubject } from '../../../../../platform/voltSandbox/common/principals.js';
@@ -81,6 +82,13 @@ export class VoltHostToolService extends Disposable implements IVoltHostToolServ
 	readonly onDidChangeTools: Event<void> = this._onDidChangeTools.event;
 	private readonly providers = new Set<IVoltHostToolProvider>();
 	private disabledTools = new Set<string>();
+	/** Repairs, plans and measures every call; the gates below decide what may run. */
+	readonly engine = this._register(new ToolEngine({
+		listTools: () => this.listTools(),
+		run: (name, args, call) => this.run(name, args, call),
+		invoke: (name, args, call) => this.invokeTool(name, args, call),
+		refusal: (name, call) => this.knownRefusal(name, call),
+	}));
 	/** The gate's class decisions go through the Policy Authority (C2); exposed for tests and the shadow log. */
 	readonly authority = this._register(new HostToolAuthority());
 	readonly onDidShadowDiff: Event<IPolicyShadowDiff> = this.authority.onDidDiff;
@@ -138,7 +146,7 @@ export class VoltHostToolService extends Disposable implements IVoltHostToolServ
 		// An agent may still use a tool's earlier name (render_html); it runs, and is recorded, as the current one.
 		const name = canonicalHostToolName(requested);
 		const args = unwrapStuffedArgs(input && typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : {});
-		const result = await this.run(name, args, call).catch((err): IVoltHostToolResult => ({ error: err instanceof Error ? err.message : String(err) }));
+		const result = await this.engine.invoke(name, args, call).catch((err): IVoltHostToolResult => ({ error: err instanceof Error ? err.message : String(err) }));
 		if (call?.sessionId && call.source !== 'native') {
 			this._onDidInvokeTool.fire({ sessionId: call.sessionId, name, args, result });
 		}
@@ -233,6 +241,17 @@ export class VoltHostToolService extends Disposable implements IVoltHostToolServ
 			return sandbox ? this.withheldUnlessAllowed(name, call.sessionId, sandbox, result) : result;
 		}
 		return { error: `Unknown tool ${name}` };
+	}
+
+	/** What the gates would say to a tool whatever its arguments: for ranking tools, never in place of the gates. */
+	private knownRefusal(name: string, call: IVoltHostToolCall | undefined): string | undefined {
+		const mode = call?.sessionId ? call.mode ?? this.sessions?.mode(call.sessionId) : undefined;
+		const why = this.listTools().find(tool => tool.name === name)?.approvalInReadOnlyModes;
+		if (why && (mode === 'ask' || mode === 'plan')) {
+			return `${MODE_LABEL[mode]} mode asks the user first (it ${why})`;
+		}
+		const kind = HOST_TOOL_SANDBOX_CLASSES[name];
+		return isSandboxed(call?.sandbox) && (kind === undefined || kind === 'escapes' || kind === 'persists') ? 'its sandbox refuses it' : undefined;
 	}
 
 	private pageUrl(sessionId: string): Promise<string | undefined> {

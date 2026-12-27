@@ -4,15 +4,16 @@
  *--------------------------------------------------------------------------------------------*/
 
 import '../media/agentMcpApproval.css';
-import { $, append, clearNode } from '../../../../../base/browser/dom.js';
+import { $, addDisposableListener, append, clearNode } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { Disposable, DisposableStore } from '../../../../../base/common/lifecycle.js';
-import { basename } from '../../../../../base/common/resources.js';
+import { basename, relativePath } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { localize } from '../../../../../nls.js';
 import { IDialogService } from '../../../../../platform/dialogs/common/dialogs.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
+import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
 import { IWorkspaceTrustManagementService } from '../../../../../platform/workspace/common/workspaceTrust.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../../common/contributions.js';
 import { diffMcpServerSpec, IVoltMcpServerSpec, IVoltMcpSpecChange } from '../../../../services/voltRuntime/common/harness/mcpApprovals.js';
@@ -51,6 +52,7 @@ export class AgentMcpApprovalCard extends Disposable {
 		@IWorkspaceTrustManagementService private readonly workspaceTrust: IWorkspaceTrustManagementService,
 		@IDialogService private readonly dialogService: IDialogService,
 		@INotificationService private readonly notificationService: INotificationService,
+		@IOpenerService private readonly openerService: IOpenerService,
 	) {
 		super();
 		this.element = $('.volt-mcp-approval.hidden');
@@ -91,72 +93,100 @@ export class AgentMcpApprovalCard extends Disposable {
 			return;
 		}
 		const head = append(this.element, $('.volt-mcp-approval-head'));
-		append(head, $('span.volt-mcp-approval-mark')).appendChild(renderIcon(Codicon.server));
+		append(head, $('span.volt-mcp-approval-mark')).appendChild(renderIcon(Codicon.mcp));
 		const title = append(head, $('span.volt-mcp-approval-title'));
 		title.textContent = request.approval === 'changed'
-			? localize('voltMcpApproval.changedTitle', "Project MCP server \"{0}\" changed", request.name)
-			: localize('voltMcpApproval.title', "Allow project MCP server \"{0}\"?", request.name);
-		const detail = append(head, $('span.volt-mcp-approval-detail'));
-		detail.textContent = this.requests.length > 1
-			? localize('voltMcpApproval.fromMore', "{0} · 1 of {1}", request.file, this.requests.length)
-			: request.file;
-		setAgentTooltip(detail, URI.joinPath(request.root, request.file).fsPath);
-
-		append(this.element, $('.volt-mcp-approval-lead')).textContent = request.approval === 'untrusted'
-			? localize('voltMcpApproval.untrustedLead', "You approved this server, but its folder is no longer trusted. It runs as you, with your files and network.")
-			: localize('voltMcpApproval.lead', "This repository asks Volt to start this program for the models Volt runs. It runs as you, with your files and network. Allow it only if you trust what it runs.");
-
-		if (request.previous) {
-			this.renderChanges(diffMcpServerSpec(request.previous, request.spec));
+			? localize('voltMcpApproval.changedHead', "{0} changed. Allow it again?", request.name)
+			: localize('voltMcpApproval.head', "Allow {0} to run?", request.name);
+		setAgentTooltip(title, localize('voltMcpApproval.titleTip', "MCP server \"{0}\" from this project", request.name));
+		// The file that asks for it, one click away: what is approved can be read at its source.
+		const source = URI.joinPath(request.root, request.file);
+		const link = append(head, $('button.volt-mcp-approval-file')) as HTMLButtonElement;
+		link.type = 'button';
+		link.textContent = request.file;
+		setAgentTooltip(link, localize('voltMcpApproval.openFile', "Open {0}", source.fsPath));
+		this.renderStore.add(addDisposableListener(link, 'click', () => void this.openerService.open(source, { fromUserGesture: true })));
+		if (this.requests.length > 1) {
+			append(head, $('span.volt-mcp-approval-count')).textContent = localize('voltMcpApproval.count', "1 of {0}", this.requests.length);
 		}
-		this.renderSpec(request.spec);
 
-		const actions = append(this.element, $('.volt-mcp-approval-actions'));
-		const allow = this.renderStore.add(createVoltButton(actions, 'primary'));
-		allow.label = localize('voltMcpApproval.allow', "Approve");
-		allow.enabled = !this.busy;
-		this.renderStore.add(allow.onDidClick(() => void this.decide(request, true)));
+		this.renderSpec(request);
+
+		const foot = append(this.element, $('.volt-mcp-approval-foot'));
+		append(foot, $('span.volt-mcp-approval-shield')).appendChild(renderIcon(Codicon.shield));
+		append(foot, $('.volt-mcp-approval-lead')).textContent = request.approval === 'untrusted'
+			? localize('voltMcpApproval.untrustedNote', "You approved this before, but the folder is no longer trusted. It runs with your files and network.")
+			: request.spec.kind === 'http'
+				? localize('voltMcpApproval.shortHttpNote', "Your agents send requests to this address")
+				: localize('voltMcpApproval.shortNote', "Runs as you, with access to your files and network");
+		const actions = append(foot, $('.volt-mcp-approval-actions'));
 		const deny = this.renderStore.add(createVoltButton(actions, 'secondary'));
 		deny.label = localize('voltMcpApproval.deny', "Don't Allow");
 		deny.enabled = !this.busy;
 		this.renderStore.add(deny.onDidClick(() => void this.decide(request, false)));
+		const allow = this.renderStore.add(createVoltButton(actions, 'primary'));
+		allow.label = localize('voltMcpApproval.allowServer', "Allow");
+		allow.enabled = !this.busy;
+		this.renderStore.add(allow.onDidClick(() => void this.decide(request, true)));
 		this.delegate.onDidChangeHeight();
 	}
 
-	private renderChanges(changes: readonly IVoltMcpSpecChange[]): void {
-		const box = append(this.element, $('.volt-mcp-approval-changes'));
-		append(box, $('.volt-mcp-approval-section')).textContent = localize('voltMcpApproval.changedSince', "Changed since your last decision");
-		if (!changes.length) {
-			append(box, $('.volt-mcp-approval-change')).textContent = localize('voltMcpApproval.hiddenChange', "The value of an environment variable or header changed.");
-			return;
-		}
-		for (const change of changes) {
-			const row = append(box, $('.volt-mcp-approval-change'));
-			append(row, $('span.volt-mcp-approval-label')).textContent = fieldLabel(change.field);
-			append(row, $('code.volt-mcp-approval-before')).textContent = change.before || localize('voltMcpApproval.none', "(none)");
-			append(row, $('span.volt-mcp-approval-arrow')).appendChild(renderIcon(Codicon.arrowRight));
-			append(row, $('code.volt-mcp-approval-after')).textContent = change.after || localize('voltMcpApproval.none', "(none)");
-		}
-	}
-
-	private renderSpec(spec: IVoltMcpServerSpec): void {
-		const table = append(this.element, $('.volt-mcp-approval-spec'));
-		const row = (label: string, value: string) => {
-			append(table, $('span.volt-mcp-approval-label')).textContent = label;
-			append(table, $('code.volt-mcp-approval-value')).textContent = value;
+	/**
+	 * The whole command as a shell would take it, then what it resolves to; fields with nothing in them
+	 * are left out. A changed server reads as a diff against the one last decided on: its old command
+	 * over the new one, and in the rows the old value before the new.
+	 */
+	private renderSpec({ spec, previous, root }: IVoltMcpApprovalRequest): void {
+		const body = append(this.element, $('.volt-mcp-approval-body'));
+		const command = commandLine(spec), before = previous && commandLine(previous);
+		const code = append(body, $('.volt-mcp-approval-command'));
+		const line = (text: string, change?: 'removed' | 'added') => {
+			const element = append(code, $('.line'));
+			if (change) {
+				element.classList.add(change);
+				append(element, $('span.sign')).textContent = change === 'added' ? '+' : '-';
+			}
+			append(element, $('code')).textContent = text;
 		};
-		if (spec.kind === 'http') {
-			row(fieldLabel('url'), spec.url);
-			row(fieldLabel('headers'), spec.headerNames.join(', ') || localize('voltMcpApproval.none', "(none)"));
-			return;
+		if (before !== undefined && before !== command) {
+			line(before, 'removed');
+			line(command, 'added');
+		} else {
+			line(command);
 		}
-		row(fieldLabel('command'), spec.command);
-		row(fieldLabel('args'), spec.args.length ? spec.args.map(quoteArg).join(' ') : localize('voltMcpApproval.none', "(none)"));
-		row(fieldLabel('binary'), spec.binary ?? localize('voltMcpApproval.notFound', "(not found on PATH)"));
-		row(fieldLabel('cwd'), spec.cwd);
-		row(fieldLabel('env'), spec.envNames.join(', ') || localize('voltMcpApproval.none', "(none)"));
-		if (spec.allowedHosts?.length) {
-			row(fieldLabel('allowedHosts'), spec.allowedHosts.join(', '));
+
+		const table = append(body, $('.volt-mcp-approval-spec'));
+		const was = previous && specValues(previous);
+		for (const [field, value] of specValues(spec)) {
+			const old = was?.get(field);
+			const missing = field === 'binary' && !value && spec.kind === 'stdio';
+			if (!value && !old && !missing) {
+				continue;
+			}
+			append(table, $('span.volt-mcp-approval-label')).textContent = fieldLabel(field);
+			const cell = append(table, $('.volt-mcp-approval-value'));
+			const show = (text: string, className: string) => {
+				const element = append(cell, $('code'));
+				element.className = className;
+				element.textContent = field === 'cwd' ? folderLabel(root, text) : text;
+				setAgentTooltip(element, text);
+			};
+			if (was && old && old !== value) {
+				show(old, 'before');
+			}
+			if (value) {
+				show(value, was && old !== value ? 'after' : '');
+			} else {
+				const none = append(cell, $('span.none'));
+				none.textContent = missing ? localize('voltMcpApproval.notOnPath', "Not found on PATH") : localize('voltMcpApproval.removed', "Removed");
+				if (missing) {
+					none.classList.add('missing');
+					none.prepend(renderIcon(Codicon.warning));
+				}
+			}
+		}
+		if (previous && !diffMcpServerSpec(previous, spec).length) {
+			append(body, $('.volt-mcp-approval-hidden-change')).textContent = localize('voltMcpApproval.hiddenChange', "The value of an environment variable or header changed.");
 		}
 	}
 
@@ -202,6 +232,28 @@ export class AgentMcpApprovalCard extends Disposable {
 		await this.workspaceTrust.setUrisTrust([root], true);
 		return (await this.workspaceTrust.getUriTrustInfo(root)).trusted;
 	}
+}
+
+/** What the server runs or calls, on one line. */
+function commandLine(spec: IVoltMcpServerSpec): string {
+	return spec.kind === 'http' ? spec.url : [spec.command, ...spec.args].map(quoteArg).join(' ');
+}
+
+/** The rows under the command, in order; '' for a field with nothing in it. Names only: values may be secrets. */
+function specValues(spec: IVoltMcpServerSpec): Map<IVoltMcpSpecChange['field'], string> {
+	return new Map<IVoltMcpSpecChange['field'], string>([
+		['binary', spec.kind === 'stdio' ? spec.binary ?? '' : ''],
+		['cwd', spec.kind === 'stdio' ? spec.cwd : ''],
+		['env', spec.kind === 'stdio' ? spec.envNames.join(', ') : ''],
+		['allowedHosts', spec.kind === 'stdio' ? (spec.allowedHosts ?? []).join(', ') : ''],
+		['headers', spec.kind === 'http' ? spec.headerNames.join(', ') : ''],
+	]);
+}
+
+/** A folder inside the project reads from the project's name down. */
+function folderLabel(root: URI, folder: string): string {
+	const inside = relativePath(root, URI.file(folder));
+	return inside === undefined ? folder : inside ? `${basename(root)}/${inside}` : basename(root);
 }
 
 function fieldLabel(field: IVoltMcpSpecChange['field']): string {

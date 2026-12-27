@@ -21,7 +21,7 @@ import { URI } from '../../../../../base/common/uri.js';
 import { ILanguageService } from '../../../../../editor/common/languages/language.js';
 import { IModelService } from '../../../../../editor/common/services/model.js';
 import { getIconClasses } from '../../../../../editor/common/services/getIconClasses.js';
-import { FileKind } from '../../../../../platform/files/common/files.js';
+import { FileKind, IFileService } from '../../../../../platform/files/common/files.js';
 import { bindTruncatedHoverTooltip, setAgentTooltip } from '../chrome/agentTooltip.js';
 import {
 	AgentBlock,
@@ -57,6 +57,8 @@ import { FRESH_TEXT_CLASS, type IFreshTextPart } from '../chrome/agentFreshText.
 import { extractHttpUrl, extractLocalPreviewUrl, linkifyPreviewUrls } from '../preview/localPreview.js';
 import { AccessDecisionScope } from '../../../../services/voltRuntime/common/access/accessTypes.js';
 import { formatAttachmentSize } from '../../../../services/voltRuntime/common/fileAttachments.js';
+import { imageThumbClass } from '../composer/agentImageAttachments.js';
+import { AgentImageViewer, showAgentImageViewer } from '../composer/agentImageViewer.js';
 import type { ProofStatus } from '../../../../services/voltRuntime/common/harness/proofOfDone.js';
 import { FileChangePreview } from '../review/fileChangePreview.js';
 import { chooseFileChangeDiffStyle, formatChangeStats, type FileChangeDiffStyle } from '../review/fileChangePreviewModel.js';
@@ -73,6 +75,8 @@ export interface IBlockRenderContext {
 	readonly instantiationService: IInstantiationService;
 	readonly diffStyle?: FileChangeDiffStyle;
 	readonly onOpenPath?: (path: string, startLine?: number, endLine?: number) => void;
+	/** A file path's chip or link was clicked: the ways to open it, under it. */
+	readonly onPathMenu?: (anchor: HTMLElement, path: string, startLine?: number, endLine?: number) => void;
 	readonly onOpenUrl?: (url: string) => void;
 	readonly onTerminalMenu?: (anchor: HTMLElement, command: string) => void;
 	readonly onTableCopyMenu?: (anchor: HTMLElement, plain: string, markdown: string) => void;
@@ -335,29 +339,126 @@ function renderAnswersBlock(parent: HTMLElement, block: IAnswersBlock, ctx: IBlo
 		}
 		const row = append(body, $('.volt-agent-answers-pair'));
 		append(row, $('.volt-agent-answers-question.volt-agent-searchable')).textContent = pair.question;
-		if (pair.answer) {
-			append(row, $('.volt-agent-answers-answer.volt-agent-searchable')).textContent = pair.answer;
-		}
-		const files = pair.attachments;
-		if (files?.length) {
-			const list = append(row, $('.volt-agent-answers-files'));
-			for (const file of files) {
-				const chip = append(list, $('span.volt-agent-answers-file'));
-				chip.appendChild(renderIcon(file.kind === 'image' ? Codicon.fileMedia : Codicon.file));
-				append(chip, $('span.volt-agent-answers-file-name.volt-agent-searchable')).textContent = file.name;
-				append(chip, $('span.volt-agent-answers-file-size')).textContent = formatAttachmentSize(file.size);
-				const path = file.path;
-				if (path && ctx.onOpenPath) {
-					chip.classList.add('openable');
-					chip.title = path;
-					ctx.store.add(addDisposableListener(chip, 'click', e => {
-						e.preventDefault();
-						ctx.onOpenPath?.(path);
-					}));
-				}
-			}
+		const files = pair.attachments ?? [];
+		if (pair.answer || files.length) {
+			renderAnswerText(append(row, $('.volt-agent-answers-answer')), pair.answer, files, ctx);
 		}
 	});
+}
+
+type AnswerFile = NonNullable<IAnswersBlock['items'][number]['attachments']>[number];
+
+const IMAGE_MIMES: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp', avif: 'image/avif' };
+
+/** The type of an answer's picture: as saved with it, else from its name (PNG when neither says). */
+function answerImageMime(file: AnswerFile): string {
+	return file.mime ?? IMAGE_MIMES[file.name.slice(file.name.lastIndexOf('.') + 1).toLowerCase()] ?? 'image/png';
+}
+
+/**
+ * An answer with the files sent with it in its text, as a sent prompt shows its attachments: a
+ * small picture (or the file's icon), the name and the size. A file the answer names sits where
+ * it is named; the others follow the text.
+ */
+function renderAnswerText(parent: HTMLElement, answer: string, files: readonly AnswerFile[], ctx: IBlockRenderContext): void {
+	const text = (value: string) => {
+		if (value) {
+			append(parent, $('span.volt-agent-searchable')).textContent = value;
+		}
+	};
+	// Where each file is named in the answer, left to right; a name is used once.
+	const placed: { readonly index: number; readonly file: AnswerFile }[] = [];
+	const rest: AnswerFile[] = [];
+	for (const file of files) {
+		let index = file.name ? answer.indexOf(file.name) : -1;
+		while (index >= 0 && placed.some(item => index < item.index + item.file.name.length && item.index < index + file.name.length)) {
+			index = answer.indexOf(file.name, index + 1);
+		}
+		if (index >= 0) {
+			placed.push({ index, file });
+		} else {
+			rest.push(file);
+		}
+	}
+	placed.sort((x, y) => x.index - y.index);
+	const images = files.filter(file => file.kind === 'image' && file.path);
+	let cursor = 0;
+	for (const { index, file } of placed) {
+		text(answer.slice(cursor, index));
+		renderAnswerFileChip(parent, file, images, ctx);
+		cursor = index + file.name.length;
+	}
+	text(answer.slice(cursor));
+	for (const file of rest) {
+		renderAnswerFileChip(parent, file, images, ctx);
+	}
+}
+
+function renderAnswerFileChip(parent: HTMLElement, file: AnswerFile, images: readonly AnswerFile[], ctx: IBlockRenderContext): void {
+	const image = file.kind === 'image';
+	const chip = append(parent, $(`span.volt-agent-inline-mention.show-file-icons.${image ? 'image' : 'file'}`));
+	const icon = append(chip, $(`span.volt-agent-mention-icon.${image ? 'image' : 'file'}`));
+	const read = (path: string) => ctx.instantiationService.invokeFunction(accessor => accessor.get(IFileService)).readFile(URI.file(path)).then(content => content.value.buffer);
+	if (image && file.path) {
+		const path = file.path;
+		// The picture once its saved copy is read back; the image glyph stays when it cannot be.
+		void read(path).then(bytes => {
+			if (bytes.byteLength && !ctx.store.isDisposed) {
+				icon.classList.add('volt-agent-mention-thumb', imageThumbClass(bytes, answerImageMime(file)));
+			}
+		}, () => undefined);
+	} else {
+		// By the name the user knows: the saved copy is named by its hash.
+		icon.classList.add(...ctx.instantiationService.invokeFunction(accessor => getIconClasses(accessor.get(IModelService), accessor.get(ILanguageService), URI.file(`/${file.name}`), FileKind.FILE)));
+	}
+	append(chip, $('span.volt-agent-mention-pill.volt-agent-searchable')).textContent = file.name;
+	append(chip, $('span.volt-agent-mention-size')).textContent = formatAttachmentSize(file.size);
+	const filePath = file.path;
+	if (!filePath) {
+		return;
+	}
+	chip.setAttribute('data-open', 'true');
+	chip.setAttribute('role', 'button');
+	chip.tabIndex = 0;
+	const open = async () => {
+		const index = images.indexOf(file);
+		if (index < 0) {
+			ctx.onOpenPath?.(filePath);
+			return;
+		}
+		// The viewer steps through the answer's pictures; one that cannot be read back is left out.
+		const loaded = await Promise.all(images.map(item => read(item.path!).then(bytes => ({ item, bytes }), () => undefined)));
+		const shown = loaded.filter((entry): entry is { item: AnswerFile; bytes: Uint8Array<ArrayBufferLike> } => !!entry?.bytes.byteLength);
+		const at = shown.findIndex(entry => entry.item === file);
+		if (at < 0 || ctx.store.isDisposed || !chip.isConnected) {
+			if (at < 0) {
+				ctx.onOpenPath?.(filePath);
+			}
+			return;
+		}
+		showAgentImageViewer(options => ctx.instantiationService.createInstance(AgentImageViewer, options), {
+			anchor: chip,
+			index: at,
+			images: shown.map((entry, i) => ({
+				name: entry.item.name,
+				title: localize('voltAgent.answers.imageTitle', "Attached image {0}", i + 1),
+				bytes: entry.bytes,
+				mime: answerImageMime(entry.item),
+			})),
+		});
+	};
+	ctx.store.add(addDisposableListener(chip, 'click', e => {
+		e.preventDefault();
+		e.stopPropagation();
+		void open();
+	}));
+	ctx.store.add(addDisposableListener(chip, 'keydown', e => {
+		if (e.key === 'Enter' || e.key === ' ') {
+			e.preventDefault();
+			e.stopPropagation();
+			void open();
+		}
+	}));
 }
 
 /** How each proof status reads on the receipt: its icon, and the word a screen reader and the tooltip use. */
@@ -1229,13 +1330,14 @@ function resolveDiffStyle(ctx: IBlockRenderContext, files?: number, additions?: 
 }
 
 function renderTableBlock(parent: HTMLElement, block: ITableBlock, ctx: IBlockRenderContext): void {
-	const wrap = append(parent, $('.volt-agent-block.table.volt-agent-table-wrap'));
+	// The column header sticks below the pinned sent card while a long table scrolls past (see wrapMarkdownTables).
+	const wrap = append(parent, $('.volt-agent-block.table.volt-agent-table-wrap.volt-md-sticky-card'));
 	if (block.caption) {
 		const caption = append(wrap, $('div.volt-agent-table-caption.volt-agent-searchable'));
 		caption.textContent = block.caption;
 	}
 	const table = append(wrap, $('table.volt-agent-table'));
-	const thead = append(table, $('thead'));
+	const thead = append(table, $('thead.volt-md-sticky-head'));
 	const headRow = append(thead, $('tr'));
 	for (const header of block.headers) {
 		const kind = classifyTableCell(header, header);
@@ -1498,9 +1600,13 @@ function wrapMarkdownTables(root: HTMLElement, ctx: IBlockRenderContext): void {
 			continue;
 		}
 		const wrap = document.createElement('div');
-		wrap.className = 'volt-agent-table-wrap';
+		// `volt-md-sticky-card` / `-head`: the column header of a long table sticks below the pinned sent
+		// card, like a code card's header (AgentThreadView.syncStuckTurns; a table too wide to fit scrolls
+		// sideways instead and keeps its header in place).
+		wrap.className = 'volt-agent-table-wrap volt-md-sticky-card';
 		table.replaceWith(wrap);
 		wrap.appendChild(table);
+		table.querySelector(':scope > thead')?.classList.add('volt-md-sticky-head');
 		table.classList.add('volt-agent-table');
 		if (isHTMLElement(table) && table.tagName === 'TABLE') {
 			const htmlTable = table as HTMLTableElement;
@@ -1775,7 +1881,8 @@ function balanceTableColumns(table: HTMLTableElement): void {
 
 function decorateMarkdownPills(root: HTMLElement, ctx: IBlockRenderContext): void {
 	for (const code of root.querySelectorAll('code')) {
-		if (code.closest('pre, .code')) {
+		// A fenced block's code (the code card) is highlighted line by line already: as inline code it lost its line breaks.
+		if (code.closest('pre, .code, .volt-md-code-host')) {
 			continue;
 		}
 		const text = code.textContent ?? '';
@@ -1893,11 +2000,18 @@ function bindPathOpen(el: HTMLElement, target: ReturnType<typeof parseFileTarget
 	if (!(el.textContent ?? '').includes(target.path)) {
 		setAgentTooltip(el, target.path);
 	}
-	ctx.store.add(addDisposableListener(el, 'click', e => {
+	// Where a chat offers it, a path opens a menu (open here, in the editor, in Finder); else it opens.
+	const open = (e: MouseEvent) => {
 		e.preventDefault();
 		e.stopPropagation();
-		ctx.onOpenPath?.(target.path, target.startLine, target.endLine);
-	}));
+		if (ctx.onPathMenu) {
+			ctx.onPathMenu(el, target.path, target.startLine, target.endLine);
+		} else {
+			ctx.onOpenPath?.(target.path, target.startLine, target.endLine);
+		}
+	};
+	ctx.store.add(addDisposableListener(el, 'click', open));
+	ctx.store.add(addDisposableListener(el, 'contextmenu', open));
 }
 
 const SHELL_BUILTINS = new Set([

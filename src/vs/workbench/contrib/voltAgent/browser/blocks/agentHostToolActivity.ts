@@ -17,7 +17,7 @@ import { TASK_WATCH_TOOL_NAME, WATCHED_TASK_TOOLS } from '../../../../services/v
 
 /** The terminal tools and the watched task tools: rows named by their title. */
 const TERMINAL_TOOLS = [...MANAGED_TERMINAL_TOOLS, ...WATCHED_TASK_TOOLS];
-import { ASK_QUESTION_TOOL_NAME, AWAIT_ANSWERS_TOOL_NAME, BROWSER_COMPARE_IMAGE_TOOL_NAME, COMMIT_PLAN_TOOL_NAMES, BROWSER_DEVTOOLS_TOOL_NAME, CANVAS_READ_TOOL_NAME, CANVAS_RENDER_TOOL_NAME, CANVAS_UPDATE_TOOL_NAME, BROWSER_NETWORK_TOOL_NAME, humanizeToolName, IMAGE_INSPECT_TOOL_NAME, isBrowserToolName, isRawToolName, MOCKUPS_TOOL_NAME, PREVIEW_HTML_TOOL_NAME, PULL_REQUEST_TOOL_NAMES, RENDER_CHART_TOOL_NAME, RENDER_HTML_TOOL_NAME, SCREENS_TOOL_NAME, splitMcpToolName, THREAD_TOOL_NAMES, VOLT_HOST_TOOLS, voltHostToolName } from '../../../../services/voltRuntime/common/hostTools.js';
+import { TICKET_TOOL_NAMES, ASK_QUESTION_TOOL_NAME, AWAIT_ANSWERS_TOOL_NAME, BROWSER_COMPARE_IMAGE_TOOL_NAME, COMMIT_PLAN_TOOL_NAMES, BROWSER_DEVTOOLS_TOOL_NAME, CANVAS_READ_TOOL_NAME, CANVAS_RENDER_TOOL_NAME, CANVAS_UPDATE_TOOL_NAME, BROWSER_NETWORK_TOOL_NAME, humanizeToolName, IMAGE_INSPECT_TOOL_NAME, isBrowserToolName, isRawToolName, MOCKUPS_TOOL_NAME, PREVIEW_HTML_TOOL_NAME, PULL_REQUEST_TOOL_NAMES, RENDER_CHART_TOOL_NAME, RENDER_HTML_TOOL_NAME, SCREENS_TOOL_NAME, splitMcpToolName, THREAD_TOOL_NAMES, VOLT_HOST_TOOLS, voltHostToolName } from '../../../../services/voltRuntime/common/hostTools.js';
 
 /** How one of Volt's own MCP tools reads in the activity trail, the way Cursor words its browser actions. */
 export interface IHostToolActivity {
@@ -140,7 +140,7 @@ export function hostToolStepKind(tool: string | undefined): 'wait' | 'tool' | un
 	if ((COMMIT_PLAN_TOOL_NAMES as readonly string[]).includes(tool)) {
 		return tool === 'rename_branch' ? 'tool' : 'wait';
 	}
-	if ((PULL_REQUEST_TOOL_NAMES as readonly string[]).includes(tool) || (THREAD_TOOL_NAMES as readonly string[]).includes(tool) || isMemoryToolName(tool) || isProofToolName(tool)) {
+	if ((PULL_REQUEST_TOOL_NAMES as readonly string[]).includes(tool) || (TICKET_TOOL_NAMES as readonly string[]).includes(tool) || (THREAD_TOOL_NAMES as readonly string[]).includes(tool) || isMemoryToolName(tool) || isProofToolName(tool)) {
 		return 'tool';
 	}
 	// The interface an agent shows is drawn in the reply; waiting on it is a wait.
@@ -148,7 +148,7 @@ export function hostToolStepKind(tool: string | undefined): 'wait' | 'tool' | un
 		return tool === UI_AWAIT_TOOL_NAME ? 'wait' : 'tool';
 	}
 	// Progress, and the media and Studio tools, touch no page.
-	if (isProgressToolName(tool) || isTasksMetaToolName(tool) || tool === 'media_inspect' || tool.startsWith('video_') || tool.startsWith('studio_')) {
+	if (isProgressToolName(tool) || isTasksMetaToolName(tool) || tool === 'media_inspect' || tool.startsWith('video_') || tool.startsWith('studio_') || tool.startsWith('motion_') || tool.startsWith('office_') || tool.startsWith('tool_')) {
 		return 'tool';
 	}
 	return undefined;
@@ -180,6 +180,10 @@ export function describeHostToolActivity(name: string | undefined, title: string
 			case 'performance': return { tool, label: 'Measured performance' };
 			default: return { tool, label: 'Opened DevTools' };
 		}
+	}
+	if ((TICKET_TOOL_NAMES as readonly string[]).includes(tool)) {
+		const ticket = text(args.ticket, 80);
+		return { tool, label: tool === 'link_ticket' ? 'Linked ticket' : tool === 'unlink_ticket' ? 'Unlinked ticket' : 'Read ticket', detail: ticket };
 	}
 	if ((PULL_REQUEST_TOOL_NAMES as readonly string[]).includes(tool)) {
 		const which = typeof args.number === 'number' || (typeof args.number === 'string' && args.number) ? `#${args.number}` : text(args.url, 80);
@@ -264,6 +268,48 @@ export function describeHostToolActivity(name: string | undefined, title: string
 	}
 	if (tool === 'video_edit_apply') {
 		return { tool, label: args.export === true ? 'Exported video' : 'Edited video', detail: text(args.path, 120) };
+	}
+	if (tool === 'office_help') {
+		return { tool, label: 'Read Office steps', detail: text(args.format, 20) };
+	}
+	if (tool === 'office_read') {
+		return { tool, label: 'Read document', detail: text(args.path, 120) };
+	}
+	if (tool === 'office_edit') {
+		const count = Array.isArray(args.steps) ? args.steps.length : 0;
+		return { tool, label: args.create === true ? 'Made document' : count ? `Made ${count} change${count === 1 ? '' : 's'}` : 'Edited document', detail: text(args.path, 120) };
+	}
+	if (tool === 'office_file') {
+		return { tool, label: { show: 'Opened document', versions: 'Listed versions', restore: 'Restored version', compare: 'Compared versions', export: 'Exported document' }[text(args.op, 20) ?? ''] ?? 'Opened document', detail: text(args.path, 120) };
+	}
+	if (tool === 'tool_find') {
+		return { tool, label: 'Looked for a tool', detail: text(args.task, 100) ?? text(args.name, 60) };
+	}
+	if (tool === 'tool_batch') {
+		const calls = Array.isArray(args.calls) ? args.calls as { readonly tool?: unknown }[] : [];
+		return { tool, label: `Ran ${calls.length} tool${calls.length === 1 ? '' : 's'} together`, detail: [...new Set(calls.map(call => text(call?.tool, 40)).filter(name => !!name))].slice(0, 5).join(', ') || undefined };
+	}
+	if (tool === 'tool_output') {
+		return { tool, label: 'Read more of a long result', detail: text(args.grep, 80) };
+	}
+	if (tool === 'tool_report') {
+		return { tool, label: 'Read tool use report' };
+	}
+	if (tool === 'motion_guide') {
+		return { tool, label: 'Read craft guide', detail: text(args.topic, 40) };
+	}
+	if (tool === 'motion_assets') {
+		const op = text(args.op, 20) ?? '';
+		const label = { look: 'Studied photos', find: 'Searched assets', get: 'Got asset', capture: 'Captured page' }[op] ?? 'Looked up references';
+		return { tool, label, detail: text(args.query, 80) ?? text(args.id, 80) ?? text(args.url, 100) ?? (Array.isArray(args.urls) ? `${args.urls.length} page${args.urls.length === 1 ? '' : 's'}` : undefined) };
+	}
+	if (tool === 'motion_open') {
+		return { tool, label: args.template === undefined ? 'Opened film' : 'Started film', detail: text(args.path, 120) };
+	}
+	if (tool === 'motion_render') {
+		const kind = text(args.kind, 20) ?? '';
+		const label = { sheet: 'Looked at frames', check: 'Checked film', image: 'Rendered image', video: 'Rendered video', play: 'Played scene', site: 'Exported site' }[kind] ?? 'Rendered film';
+		return { tool, label, detail: text(args.path, 120) ?? text(args.job, 40) };
 	}
 	if (tool === 'studio_open') {
 		return { tool, label: Array.isArray(args.media) && args.media.length ? 'Made Studio project' : 'Opened Studio project', detail: text(args.path ?? (Array.isArray(args.media) ? args.media[0] : undefined), 120) };

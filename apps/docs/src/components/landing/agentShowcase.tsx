@@ -25,7 +25,8 @@ type Card = {
   /** Not in Cursor, T3 Code or the other agent apps: these lead the row. */
   only?: boolean;
   body: string;
-  shot: Shot;
+  /** Left out until the feature has a real screenshot: the card is then text only. */
+  shot?: Shot;
 };
 
 const CARDS: Card[] = [
@@ -98,6 +99,12 @@ const CARDS: Card[] = [
       alt: "Volt's Devices settings: pair a phone or a browser with this computer",
       position: "right top",
     },
+  },
+  {
+    title: "Cloud machines",
+    only: true,
+    badge: "AWS",
+    body: "Run a chat on another machine. Launch one in your AWS account, pick its size, region and lifetime, and steer the agent from your Mac, the web or your phone. It connects back over Volt Relay or Tailscale.",
   },
   {
     title: "Visible",
@@ -379,9 +386,11 @@ export function AgentShowcase() {
                   </p>
                 </div>
 
-                <div className={cn(PANEL, "p-4 md:p-[27px]")}>
-                  <ShotFrame shot={card.shot} />
-                </div>
+                {card.shot ? (
+                  <div className={cn(PANEL, "p-4 md:p-[27px]")}>
+                    <ShotFrame shot={card.shot} />
+                  </div>
+                ) : null}
               </article>
             ))}
           </section>

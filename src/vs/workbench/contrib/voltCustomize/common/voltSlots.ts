@@ -71,13 +71,14 @@ const LAYOUT_SLOT_IDS: readonly VoltSlotId[] = ['sidebar.header', 'sidebar.foote
 
 export const VOLT_SLOT_ITEMS: readonly IVoltSlotItem[] = [
 	{ id: 'volt.filter', label: 'Filter and sort', description: 'Filters and sorts the chat list.', defaultSlot: 'sidebar.header' },
+	{ id: 'volt.collapseAll', label: 'Collapse All', description: 'Folds every group and expanded row in the chat list.', defaultSlot: 'sidebar.header' },
 	{ id: 'volt.openWorkspace', label: 'Open Workspace', description: 'Opens a folder or repository as a project.', defaultSlot: 'sidebar.header' },
 	{ id: 'volt.newChat', label: 'New Chat', description: 'Starts a new chat.', defaultSlot: 'sidebar.header' },
 	{ id: 'volt.chats', label: 'Chats', description: 'Shows the chat list in the agent sidebar.', defaultSlot: 'activityBar.top' },
+	{ id: 'volt.fleet', label: 'Fleet', description: 'Opens Fleet: the chats waiting on you and what every chat is doing. Its badge counts the ones waiting.', defaultSlot: 'activityBar.top' },
 	{ id: 'volt.settings', label: 'Settings', description: 'Opens Volt Settings (the gear).', defaultSlot: 'activityBar.bottom' },
 	{ id: 'volt.usage', label: 'Usage', description: 'Opens Usage; hovering it shows every account\'s limits.', defaultSlot: 'activityBar.top' },
 	{ id: 'volt.pullRequestsPage', label: 'Pull Requests page', description: 'Opens the full-page Pull Requests view.', defaultSlot: 'activityBar.top' },
-	{ id: 'volt.fleet', label: 'Fleet', description: 'Opens Fleet: the chats waiting on you and what every chat is doing. Its badge counts the ones waiting.', defaultSlot: 'activityBar.top' },
 	{ id: 'volt.automations', label: 'Automations', description: 'Opens Automations.', defaultSlot: 'activityBar.top' },
 	{ id: 'volt.customize', label: 'Skills & Plugins', description: 'Opens Skills & Plugins.', defaultSlot: 'activityBar.top' },
 	{ id: 'volt.extensionsView', label: 'Extensions (sidebar)', description: 'Shows VS Code\'s Extensions in the agent sidebar.', defaultSlot: 'activityBar.top' },

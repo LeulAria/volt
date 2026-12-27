@@ -15,7 +15,7 @@
 	display: none;
 }
 
-/* Run row: play icon, what runs, "Running", then the launcher's arrow. */
+/* Run row: play icon, what runs, then "Running" while it does. */
 .volt-agent-dock-run-icon {
 	display: inline-flex;
 	flex: none;
@@ -38,26 +38,6 @@
 
 .volt-agent-dock-row > .volt-agent-dock-run-state:empty {
 	display: none;
-}
-
-.volt-agent-dock-row > .volt-agent-dock-run-pick {
-	display: inline-flex;
-	flex: none;
-	align-items: center;
-	justify-content: center;
-	width: 18px;
-	height: 18px;
-	margin-right: -3px;
-	border-radius: 4px;
-}
-
-.volt-agent-dock-row > .volt-agent-dock-run-pick:hover {
-	background: var(--vscode-toolbar-hoverBackground);
-}
-
-.monaco-workbench .volt-agent-dock-row > .volt-agent-dock-run-pick:focus-visible {
-	outline: 1px solid var(--vscode-focusBorder);
-	outline-offset: -1px;
 }
 
 /* A long runner name (a command the agent ran) ends in an ellipsis; the row's tooltip has all of it. */

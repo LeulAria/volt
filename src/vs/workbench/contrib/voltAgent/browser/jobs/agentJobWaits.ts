@@ -141,7 +141,18 @@ interface ITaskSeen {
 	/** Output arrived while it was being read. */
 	again: boolean;
 	ended: boolean;
+	/** Probes in a row that found nothing writing its output any more. */
+	misses: number;
+	/** Volt saw it end though the agent never said so (its process is gone): no longer listed as running. */
+	gone?: boolean;
 }
+
+/** How often a long-running background command is checked for being still alive. */
+const TASK_PROBE_MS = 20_000;
+/** Output written this recently: alive, no probe needed. Older and nothing holds its output file open: ended. */
+const TASK_QUIET_MS = 90_000;
+/** Probes in a row that must agree before a command counts as ended. */
+const TASK_PROBE_MISSES = 2;
 
 const TASK_PREFIX = 'task:';
 
@@ -157,6 +168,7 @@ export class AgentJobWaitsService extends Disposable implements IAgentJobWaitsSe
 	/** Whether each chat was idle when last looked at, so only a turn starting or ending redraws. */
 	private readonly idle = new Map<string, boolean>();
 	private readonly saver: RunOnceScheduler;
+	private readonly prober: RunOnceScheduler;
 
 	constructor(
 		@IVoltHostToolService hostTools: IVoltHostToolService,
@@ -183,6 +195,7 @@ export class AgentJobWaitsService extends Disposable implements IAgentJobWaitsSe
 			}
 		}));
 		this._register(storage.onWillSaveState(() => this.save()));
+		this.prober = this._register(new RunOnceScheduler(() => void this.probeTasks(), TASK_PROBE_MS));
 		void this.restore();
 		this._register(terminals.onDidChange(chatId => this.onTerminals(chatId)));
 		this._register(orchestrator.onDidChange(change => {
@@ -240,7 +253,7 @@ export class AgentJobWaitsService extends Disposable implements IAgentJobWaitsSe
 		if (idle) {
 			for (const info of this.terminals.list(chatId)) {
 				const seen = this.tasks.get(info.id);
-				if (isWaitableTask(info) && !seen?.ignored) {
+				if (isWaitableTask(info) && !seen?.ignored && !seen?.gone) {
 					rows.push(this.taskView(info, seen));
 				}
 			}
@@ -581,7 +594,7 @@ export class AgentJobWaitsService extends Disposable implements IAgentJobWaitsSe
 	private seen(terminalId: string): ITaskSeen {
 		let seen = this.tasks.get(terminalId);
 		if (!seen) {
-			seen = { waited: false, ignored: false, reading: false, again: false, ended: false };
+			seen = { waited: false, ignored: false, reading: false, again: false, ended: false, misses: 0 };
 			this.tasks.set(terminalId, seen);
 		}
 		return seen;
@@ -594,7 +607,10 @@ export class AgentJobWaitsService extends Disposable implements IAgentJobWaitsSe
 		for (const info of infos) {
 			const seen = this.seen(info.id);
 			if (isWaitableTask(info)) {
-				if (idle && !seen.ignored) {
+				if (info.outputFile && !seen.gone && !this.prober.isScheduled()) {
+					this.prober.schedule();
+				}
+				if (idle && !seen.ignored && !seen.gone) {
 					seen.waited = true;
 					changed = true;
 					this.readTail(info, seen);
@@ -682,19 +698,84 @@ export class AgentJobWaitsService extends Disposable implements IAgentJobWaitsSe
 		}
 	}
 
-	private async wakeForTask(info: IAgentTerminalInfo): Promise<void> {
+	/** `gone`: Volt saw it end itself (nothing writes its output any more); how it exited is unknown. */
+	private async wakeForTask(info: IAgentTerminalInfo, gone = false): Promise<void> {
 		const output = await this.taskOutput(info);
+		// The same turn id as the agent's own end report: whichever comes first wakes the agent, once.
 		await this.wake(info.chatId, `task-${info.id}-${info.startedAt}-end`, {
 			id: info.id,
 			title: info.command || info.label,
-			end: info.status === 'completed' ? 'done' : 'failed',
-			durationMs: (info.endedAt ?? Date.now()) - info.startedAt,
+			end: gone || info.status === 'completed' ? 'done' : 'failed',
+			durationMs: (gone ? info.lastActivity : info.endedAt ?? Date.now()) - info.startedAt,
 			agentTask: true,
 			output,
 			outputFile: info.outputFile,
 			exitCode: info.exitCode,
 			reason: info.status === 'failed' ? info.error : undefined,
 		});
+	}
+
+	/**
+	 * The agent reports when its background command ends, but not always (its process was stopped,
+	 * or the end was lost on the way). Each command quiet for a while is checked here: when no
+	 * process holds its output file open any more on {@link TASK_PROBE_MISSES} checks in a row, it
+	 * has ended. Its row goes, and the agent hears of it as if it had said so itself.
+	 */
+	private async probeTasks(): Promise<void> {
+		if (isWindows) {
+			return;
+		}
+		let more = false;
+		for (const [terminalId, seen] of [...this.tasks]) {
+			const info = this.terminals.get(terminalId);
+			if (!info || !isWaitableTask(info) || !info.outputFile || seen.gone) {
+				continue;
+			}
+			more = true;
+			if (Date.now() - info.startedAt < TASK_QUIET_MS) {
+				continue;
+			}
+			const ended = await this.looksEnded(info, info.outputFile);
+			seen.misses = ended ? seen.misses + 1 : 0;
+			if (seen.misses < TASK_PROBE_MISSES) {
+				continue;
+			}
+			seen.gone = true;
+			this.logService.info(`[volt jobs] ${info.id} ("${info.command}") ended without the agent saying so; nothing writes ${info.outputFile} any more`);
+			if (seen.waited && !seen.ignored && this.isIdle(info.chatId)) {
+				void this.wakeForTask(info, true);
+			}
+			this._onDidChange.fire(info.chatId);
+		}
+		if (more) {
+			this.prober.schedule();
+		}
+	}
+
+	/** True when the command's output file is gone, or is old and no process has it open. */
+	private async looksEnded(info: IAgentTerminalInfo, outputFile: string): Promise<boolean> {
+		const file = URI.file(outputFile);
+		try {
+			if (!await this.fileService.exists(file)) {
+				return true;
+			}
+			const stat = await this.fileService.resolve(file, { resolveMetadata: true });
+			if (Date.now() - stat.mtime < TASK_QUIET_MS) {
+				return false;
+			}
+			// Volt's own probe: the path is quoted, nothing the agent wrote runs. No lsof: never guess.
+			const quoted = `'${outputFile.replace(/'/g, `'\\''`)}'`;
+			const result = await this.stdio.exec({
+				id: `${info.id}-probe-${Date.now()}`,
+				command: `command -v lsof >/dev/null 2>&1 || { echo no-lsof; exit 0; }; lsof -t -- ${quoted} 2>/dev/null; exit 0`,
+				timeoutMs: CHECK_TIMEOUT_MS,
+				inlineChars: 2_000,
+				...voltExec('volt', info.chatId),
+			});
+			return !result.refused && !result.timedOut && result.exitCode === 0 && !result.stdout.trim();
+		} catch {
+			return false;
+		}
 	}
 
 	//#endregion

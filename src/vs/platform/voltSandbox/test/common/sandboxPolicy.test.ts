@@ -5,7 +5,7 @@
 
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
-import { denialKindForOperation, denialsInOutput, describeDenial, folderToAllow, isNoiseDenial } from '../../common/sandboxDenials.js';
+import { denialKindForOperation, denialsInOutput, describeDenial, describeSystemService, folderToAllow, isNoiseDenial } from '../../common/sandboxDenials.js';
 import { agentApiDomains, agentEndpointLoopbackPorts, codexSandboxValue, domainAllowed, isAgentHousekeepingDenial, ISandboxHostInfo, isPathInside, IVoltSandboxRequest, IVoltSandboxSettings, nativeSandboxOffArgs, normalizeSandboxLevel, planAllowsWrite, resolveSandboxPlan, sandboxLaunchKey, sandboxStrategy, sandboxWorkspaceRoots, withAllowedDomain, withWritableRoot } from '../../common/sandboxPolicy.js';
 import { parseSeatbeltLogLine, sbplRegex, sbplString } from '../../common/seatbelt.js';
 import { HOOK_MANAGER_CONFIGS, PROTECTED_ROOT_NAMES, protectedEditTarget } from '../../common/sandboxProfiles.js';
@@ -255,6 +255,17 @@ suite('Volt sandbox denials', () => {
 		assert.strictEqual(describeDenial({ kind: 'write', target: '/Users/me/notes.txt', source: 'os' }, '/Users/me'), 'Sandbox blocked a write to ~/notes.txt');
 		assert.strictEqual(folderToAllow('/Users/me/out/a.txt', false), '/Users/me/out');
 		assert.strictEqual(folderToAllow('/Users/me/out/', true), '/Users/me/out');
+	});
+
+	test('a blocked macOS system service reads as what it does, not its Mach name', () => {
+		assert.strictEqual(describeSystemService('com.apple.pasteboard.1')?.title, 'Clipboard access');
+		assert.strictEqual(describeSystemService('com.apple.windowserver.active')?.title, 'Control of the screen and other apps');
+		assert.strictEqual(describeSystemService('com.apple.coreservices.launchservicesd')?.title, 'Opening apps, files and links');
+		assert.strictEqual(describeSystemService('com.apple.CoreServices.coreservicesd')?.title, 'Opening apps, files and links');
+		assert.strictEqual(describeSystemService('com.apple.something.new')?.title, 'A macOS system service');
+		assert.strictEqual(describeSystemService('/Applications/Docker.app'), undefined);
+		assert.strictEqual(describeSystemService('github.com'), undefined);
+		assert.strictEqual(describeDenial({ kind: 'launch', target: 'com.apple.pasteboard.1', source: 'os', process: 'pbcopy' }), 'Sandbox blocked clipboard access (pbcopy)');
 	});
 
 	test('HOUSEKEEPING-1: the agent CLI\'s own background state, the run\'s canary and the home listing are never offered; real edits still are', () => {

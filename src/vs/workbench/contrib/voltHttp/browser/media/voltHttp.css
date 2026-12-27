@@ -519,55 +519,41 @@
 	height: 100%;
 }
 
+/* The sidebar's group (Collections, Automations, ...) is one dropdown across its top: named at any width. */
 .volt-http-side-tabs {
 	flex: none;
 	display: flex;
-	align-items: stretch;
-	gap: 2px;
+	align-items: center;
 	height: 36px;
-	padding: 0 6px;
+	padding: 0 8px;
 	box-sizing: border-box;
 	border-bottom: 1px solid var(--volt-http-line);
 }
 
-/* Six equal icon tabs (their names are tooltips): the one in front is brighter, on a line of its own colour. */
-.volt-http-side-tab {
-	position: relative;
-	flex: 1 1 0;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	min-width: 0;
-	padding: 0;
-	border: 0;
+/* Quiet until pointed at: it reads as the sidebar's title, and opens like a dropdown. */
+.monaco-workbench .volt-http-editor .volt-http-side-tabs .volt-dropdown {
+	flex: 1 1 auto;
+	width: 100%;
+	height: 26px;
+	padding: 0 6px 0 8px;
 	background: transparent;
-	color: var(--volt-http-muted) !important;
-	cursor: pointer;
+	color: var(--vscode-foreground);
+	font-size: 12px;
+	font-weight: 600;
 }
 
-.volt-http-side-tab:hover,
-.volt-http-side-tab.active {
-	color: var(--vscode-foreground) !important;
+.monaco-workbench .volt-http-editor .volt-http-side-tabs .volt-dropdown:hover,
+.monaco-workbench .volt-http-editor .volt-http-side-tabs .volt-dropdown.open {
+	background: var(--volt-http-hover);
 }
 
-/* The line is the text's own colour: some themes make the panel's active border see-through. */
-.volt-http-side-tab.active::after {
-	content: '';
-	position: absolute;
-	left: 50%;
-	bottom: -1px;
-	width: 20px;
-	height: 2px;
-	margin-left: -10px;
-	border-radius: 1px;
-	background: var(--vscode-foreground);
+.monaco-workbench .volt-http-editor .volt-http-side-tabs .volt-dropdown .volt-dropdown-label {
+	flex: 1 1 auto;
+	text-align: left;
 }
 
-/* One colour for every tab's icon: a symbol icon would bring its own (blue). */
-.volt-http-editor .volt-http-side-tab .codicon[class*='codicon-'] {
-	position: relative;
-	flex: none;
-	font-size: 15px;
+/* One colour for the group's icon: a symbol icon would bring its own (blue). */
+.volt-http-editor .volt-http-side-tabs .volt-dropdown-icon.codicon[class*='codicon-'] {
 	color: inherit !important;
 }
 
@@ -648,6 +634,22 @@
 
 .volt-http-side-empty.shown {
 	display: block;
+}
+
+/* What to do about an empty group, right under what it says. */
+.volt-http-side-empty-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-top: 12px;
+}
+
+.monaco-workbench .volt-http-side-empty-actions .volt-button {
+	flex: none;
+	width: auto;
+	height: 26px;
+	padding: 0 10px;
+	font-size: 12px;
 }
 
 .volt-http-row {
@@ -782,7 +784,7 @@
 	height: 22px;
 	padding: 0 6px;
 	box-sizing: border-box;
-	border: 1px solid var(--volt-http-line);
+	border: 1px solid var(--vscode-focusBorder, var(--volt-http-line));
 	border-radius: 3px;
 	outline: 0;
 	background: var(--vscode-input-background);
@@ -812,7 +814,7 @@
 	container: volt-http-head / inline-size;
 }
 
-/* A tight head: Edit with AI, Add to Chat and Save as icons, so the request's name keeps its room. */
+/* A tight head: Save as an icon, so the request's name keeps its room. */
 @container volt-http-head (max-width: 560px) {
 	.volt-http-head-actions .volt-http-save > span,
 	.volt-http-head-button > span {
@@ -824,10 +826,6 @@
 		justify-content: center;
 		width: 28px;
 		padding: 0;
-	}
-
-	.volt-http-head-actions .volt-http-add-chat {
-		margin-right: 0;
 	}
 }
 
@@ -1193,6 +1191,26 @@
 /* A response's tabs give way (they scroll); its status, time and size stay whole. */
 .volt-http-res-bar > .volt-http-res-tabs {
 	flex: 0 1 auto;
+}
+
+/* Too tight for every tab's name: one dropdown names the tab in front (renderHttpFittedTabs). */
+.volt-http-tabs-pick {
+	flex: 0 1 auto;
+	display: none;
+	align-items: center;
+	min-width: 0;
+}
+
+.volt-http-res-bar.tabs-collapsed > .volt-http-res-tabs {
+	display: none;
+}
+
+.volt-http-res-bar.tabs-collapsed > .volt-http-tabs-pick {
+	display: flex;
+}
+
+.monaco-workbench .volt-http-editor .volt-http-tabs-pick .volt-dropdown {
+	height: 26px;
 }
 
 .volt-http-tabs {
@@ -2598,11 +2616,6 @@
 	padding: 0;
 }
 
-.volt-http-add-chat {
-	margin-right: 2px;
-}
-
-.volt-http-client.narrow .volt-http-add-chat > span,
 .volt-http-client.narrow .volt-http-save > span {
 	display: none;
 }
@@ -3729,3 +3742,221 @@
 	text-align: left;
 }
 
+
+/*
+ * Edit with AI, composer style: the example behind an info mark in the head, no empty strip under
+ * it, and the field in a rounded box like the chat's composer, its model on the left of the row
+ * under the text and a round send (Stop while it runs) on the right. No attach or voice buttons.
+ */
+.volt-http-ai-edit-info {
+	display: inline-flex;
+	align-items: center;
+	color: var(--volt-http-muted);
+	cursor: default;
+	border-radius: 3px;
+}
+
+.volt-http-ai-edit-info:hover,
+.volt-http-ai-edit-info:focus-visible {
+	color: var(--vscode-foreground);
+}
+
+.volt-http-ai-edit-info:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 1px;
+}
+
+.volt-http-ai-edit-info .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+.volt-http-ai-edit-log.empty {
+	display: none;
+}
+
+.volt-http-ai-edit .volt-http-ai-edit-box {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 6px;
+	margin: 8px;
+	padding: 10px 8px 8px 12px;
+	border: 1px solid var(--vscode-input-border, color-mix(in srgb, var(--vscode-foreground) 16%, transparent));
+	border-radius: 12px;
+	background: var(--vscode-input-background, color-mix(in srgb, var(--vscode-foreground) 4%, transparent));
+	cursor: text;
+}
+
+.volt-http-ai-edit .volt-http-ai-edit-box:focus-within {
+	border-color: color-mix(in srgb, var(--vscode-foreground) 28%, transparent);
+}
+
+.volt-http-ai-edit .volt-http-ai-edit-input {
+	min-height: 38px;
+	max-height: 160px;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	resize: none;
+	background: transparent;
+	font-size: 13px;
+	line-height: 19px;
+}
+
+.volt-http-ai-edit-bar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	cursor: default;
+}
+
+.volt-http-ai-edit-bar .volt-http-ai-model {
+	min-width: 0;
+	margin-left: -4px;
+}
+
+.monaco-workbench .volt-http-ai-edit-bar .volt-http-ai-edit-send {
+	flex: none;
+	width: 28px;
+	min-width: 28px;
+	height: 28px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	justify-content: center;
+	background: var(--vscode-foreground);
+	color: var(--vscode-editor-background);
+}
+
+.monaco-workbench .volt-http-ai-edit-bar .volt-http-ai-edit-send .codicon[class*='codicon-'] {
+	font-size: 15px;
+	color: inherit;
+}
+
+.monaco-workbench .volt-http-ai-edit-box.empty:not(.busy) .volt-http-ai-edit-send {
+	opacity: 0.35;
+}
+
+.monaco-workbench .volt-http-ai-edit.busy .volt-http-ai-edit-box .volt-http-ai-edit-send {
+	opacity: 1;
+}
+
+.volt-http-ai-edit > .volt-http-ai-status:empty {
+	display: none;
+}
+
+/* The model as the composer shows it: its mark, name and chevron, no box until hovered. */
+.monaco-workbench .volt-http-ai-edit-bar .volt-http-ai-model,
+.monaco-workbench .volt-http-ai-edit-bar .volt-http-ai-model .monaco-button,
+.monaco-workbench .volt-http-ai-edit-bar .volt-http-ai-model button {
+	border-color: transparent;
+	background: transparent;
+	box-shadow: none;
+}
+
+.monaco-workbench .volt-http-ai-edit-bar .volt-http-ai-model:hover,
+.monaco-workbench .volt-http-ai-edit-bar .volt-http-ai-model button:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+}
+
+/* No card around Edit with AI: its head is a line of text over the field, and the field has no fill of its own. */
+.volt-http-ai-edit {
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	overflow: visible;
+}
+
+.volt-http-ai-edit-head {
+	height: 28px;
+	padding: 0 0 0 2px;
+	border-bottom: 0;
+}
+
+.volt-http-ai-edit-log {
+	padding: 4px 2px 8px;
+}
+
+.volt-http-ai-edit .volt-http-ai-edit-box {
+	margin: 2px 0 0;
+	background: transparent;
+}
+
+.volt-http-ai-edit > .volt-http-ai-status {
+	padding: 6px 2px 0;
+}
+
+/* The model picker's hover is a full pill, as the composer's. */
+.monaco-workbench .volt-http-ai-edit-bar .volt-http-ai-model,
+.monaco-workbench .volt-http-ai-edit-bar .volt-http-ai-model button {
+	border-radius: 999px;
+}
+
+/* Folded to its head line: the chevron leads it, at the line's start. */
+.volt-http-ai-edit-head {
+	padding-left: 0;
+	gap: 6px;
+}
+
+.monaco-workbench .volt-http-ai-edit-head .volt-http-ai-edit-fold {
+	margin-left: -4px;
+}
+
+.volt-http-ai-edit.collapsed > .volt-http-ai-edit-log,
+.volt-http-ai-edit.collapsed > .volt-http-ai-edit-box,
+.volt-http-ai-edit.collapsed > .volt-http-ai-status {
+	display: none;
+}
+
+/*
+ * A "… with AI" panel on a page (Automations' Steps, Performance's Setup), drawn as Edit with AI
+ * (voltHttpAiComposer.ts): no card of its own, the head line on the page, the composer's field under it.
+ */
+.volt-http-ai-composer.volt-http-auto-ai,
+.volt-http-ai-composer.volt-http-perf-setup-ai {
+	gap: 0;
+	margin: 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+}
+
+.volt-http-ai-composer.volt-http-auto-ai {
+	padding: 6px var(--volt-http-pad) 10px;
+	border-bottom: 1px solid var(--volt-http-line);
+}
+
+.volt-http-ai-composer.volt-http-perf-setup-ai {
+	padding: 4px 0 8px;
+}
+
+.volt-http-ai-composer-body {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 2px 2px 0;
+}
+
+.volt-http-ai-composer-body:empty,
+.volt-http-ai-composer.collapsed > .volt-http-ai-composer-body,
+.volt-http-ai-composer.collapsed > .volt-http-ai-composer-error {
+	display: none;
+}
+
+.volt-http-ai-composer > .volt-http-ai-status {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-http-ai-composer > .volt-http-ai-composer-error {
+	margin-top: 6px;
+}
+
+/* "Add to the flow" sits beside the model, as quiet as it. */
+.volt-http-ai-edit-bar .volt-http-auto-ai-mode {
+	margin-left: 4px;
+}

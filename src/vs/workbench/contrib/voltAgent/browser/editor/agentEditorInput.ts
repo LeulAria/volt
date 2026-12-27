@@ -11,6 +11,7 @@ import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { generateUuid } from '../../../../../base/common/uuid.js';
 import { localize } from '../../../../../nls.js';
+import type { ICodeEditorViewState } from '../../../../../editor/common/editorCommon.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { registerIcon } from '../../../../../platform/theme/common/iconRegistry.js';
 import { EditorInputCapabilities, GroupIdentifier, IEditorSerializer, IRevertOptions, IUntypedEditorInput } from '../../../../common/editor.js';
@@ -46,6 +47,8 @@ export const TOGGLE_AGENT_DRAWER_COMMAND_ID = 'workbench.action.voltAgent.toggle
 export const EXPORT_AGENT_TRANSCRIPT_COMMAND_ID = 'workbench.action.voltAgent.exportTranscript';
 export const OPEN_AGENT_SETTINGS_COMMAND_ID = 'workbench.action.voltAgent.openSettings';
 export const OPEN_AGENT_CUSTOMIZE_COMMAND_ID = 'workbench.action.voltAgent.customize';
+/** Image files (URIs) as attachment chips in the composer of the chat on screen; true when a chat took them. */
+export const ATTACH_IMAGES_TO_CHAT_COMMAND_ID = 'volt.agent.attachImagesToChat';
 export const OPEN_AGENT_SIDE_PANEL_COMMAND_ID = 'workbench.action.openAgentSidePanel';
 export const AGENT_SIDE_PANEL_VIEW_ID = 'workbench.panel.voltAgent.view';
 
@@ -170,6 +173,8 @@ export class AgentEditorInput extends EditorInput {
 
 	draft = '';
 	draftMentions: IAgentDisplayMention[] = [];
+	/** The composer's scroll, caret and selection when the chat was last left, for the draft it then held. */
+	draftView: { readonly draft: string; readonly state: ICodeEditorViewState } | undefined;
 	composerZoomed = false;
 	composerHeight: number | undefined;
 	messages: IAgentMessage[] = [];

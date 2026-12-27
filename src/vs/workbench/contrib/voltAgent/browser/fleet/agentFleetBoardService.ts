@@ -102,6 +102,7 @@ export class AgentFleetBoardService extends Disposable implements IAgentFleetBoa
 		};
 		this._register(this.history.onDidChange(invalidate));
 		this._register(this.orchestrator.onDidChange(invalidate));
+		this._register(this.orchestrator.onDidChangeTasks(invalidate));
 		this._register(this.runtime.onDidChangeQuestions(invalidate));
 		this._register(this.runtime.onDidChangeAccess(invalidate));
 		void this.history.whenReady.then(invalidate);
@@ -201,6 +202,10 @@ export class AgentFleetBoardService extends Disposable implements IAgentFleetBoa
 				at,
 				archived: meta.archived,
 				subagent: !!meta.subagent || !!thread?.taskId,
+				...(thread?.active ? { since: thread.active.at } : {}),
+				...(thread?.queue.length ? { queued: thread.queue.length } : {}),
+				...(thread ? { subagents: this.orchestrator.tasksOf(meta.id).filter(task => task.state === 'running' || task.state === 'queued' || task.state === 'waiting').length } : {}),
+				...(thread?.modelLabel ?? meta.model ? { model: thread?.modelLabel ?? meta.model } : {}),
 			});
 			const failed = state === 'failed' || state === 'interrupted';
 			if (thread?.inputs.length || meta.attention || failed) {

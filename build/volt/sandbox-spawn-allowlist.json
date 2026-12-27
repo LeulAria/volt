@@ -480,6 +480,14 @@
 			"why": "A voice download the user asked for: the system's tar unpacks the checksum-verified runtime and model archives into ~/.volt/voices."
 		},
 		{
+			"file": "src/vs/platform/voltMotion/electron-main/motionEngine.ts",
+			"kind": "child_process",
+			"count": 1,
+			"owner": "motion",
+			"reason": "supervisor",
+			"why": "Volt adds a rendered film's own sound track with ffmpeg: fixed arguments, files Volt wrote in its own temp folder."
+		},
+		{
 			"file": "src/vs/platform/voltPullRequests/node/voltPullRequestService.ts",
 			"kind": "child_process",
 			"count": 1,
@@ -549,7 +557,7 @@
 			"count": 7,
 			"owner": "sandbox",
 			"reason": "supervisor",
-			"why": "The macOS sandbox backend: sandbox-exec probe, the kernel log stream, the watchdog and the tree kill, the verified volt-sandbox-helper (its probe, and the server that spawns workloads with TCC disclaimed and attests them from outside, H7), and the random flush marker a one-shot run waits for in the log: sandbox-exec with a fixed one-rule profile refusing /bin/cat's read of /private/etc/hosts, else /usr/bin/logger (no user input, never in a sandbox)."
+			"why": "The macOS sandbox backend: sandbox-exec probe, the kernel log stream, the watchdog and the tree kill, the verified volt-sandbox-helper (its probe, and the server that spawns workloads with TCC disclaimed and attests them from outside, H7), and the random flush marker a one-shot run waits for in the log: sandbox-exec with a fixed one-rule profile refusing /bin/cat's read of /private/etc/hosts, else /usr/bin/logger (no user input, never in a sandbox). Running from sources only, a checkout without the helper builds it first with its own build/volt/sandbox-helper/build.mjs (fixed path, no user input)."
 		},
 		{
 			"file": "src/vs/platform/voltSandbox/node/supervisor.ts",

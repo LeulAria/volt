@@ -29,7 +29,7 @@ import { IAgentHistoryService } from '../../common/history/agentHistory.js';
 import { IVoltHostToolCall, IVoltHostToolResult, IVoltHostToolService } from '../../common/hostTools.js';
 import { retryDelay, RUN_START_RETRY } from '../../common/jobs/retryPolicy.js';
 import { normalizeVoltMode } from '../../common/modes.js';
-import { AgentTaskRole, agentTaskTools, bareTaskToolName, buildTaskFollowUp, buildTaskPrompt, CANCEL_TASK_TOOL_NAME, contractFromArgs, resolveChatTaskRefs, verifyFromArgs, DELEGATE_TASK_TOOL_NAME, delegateArgsWithAliases, matchTaskModel, describeSpend, describeTask, HANDOFF_TOOL_NAME, isLiveTaskState, isTerminalTaskState, lintTaskBrief, LIST_MODELS_TOOL_NAME, MESSAGE_TASK_TOOL_NAME, modeForTaskRole, newTaskId, normalizeContextLevel, normalizeTaskRole, stringListArg, subagentProfileForTask, delegateTaskMissingBrief, placeholderBriefRefusal, TASK_STATUS_TOOL_NAME, taskWaitMs, TaskContextLevel, titleFromBrief, WAIT_TASKS_TOOL_NAME } from '../../common/orchestration/agentTasks.js';
+import { AgentTaskRole, agentTaskTools, bareTaskToolName, buildTaskFollowUp, buildTaskPrompt, CANCEL_TASK_TOOL_NAME, contractFromArgs, resolveChatTaskRefs, verifyFromArgs, DELEGATE_TASK_TOOL_NAME, delegateArgsWithAliases, matchTaskModel, BUDGET_HELD_NOTE, describeSpend, describeTask, requestCaps, HANDOFF_TOOL_NAME, isLiveTaskState, isTerminalTaskState, lintTaskBrief, LIST_MODELS_TOOL_NAME, MESSAGE_TASK_TOOL_NAME, modeForTaskRole, newTaskId, normalizeContextLevel, normalizeTaskRole, stringListArg, subagentProfileForTask, delegateTaskMissingBrief, placeholderBriefRefusal, TASK_STATUS_TOOL_NAME, taskWaitMs, TaskContextLevel, titleFromBrief, WAIT_TASKS_TOOL_NAME } from '../../common/orchestration/agentTasks.js';
 import { buildParentCapsule, userRequests } from '../../common/orchestration/taskContext.js';
 import { foldSpend, ITaskSpendTracker, ITaskTokenRates, seedSpendTracker, spendUsage } from '../../common/orchestration/taskSpend.js';
 import { harnessFailure, harnessSubagentCall, isAsyncLaunchResult } from '../../common/orchestration/harnessSubagents.js';
@@ -38,7 +38,7 @@ import { ORCH_MACHINE_CAPACITY_SETTING } from '../../common/orchestration/machin
 import { ILimitSignal, isClaudeProvider, isRealAnswer, LIMIT_AUTO_RESUME_SETTING, LIMIT_STOP_CLAUDE_SETTING, limitDueAt, limitFromError, limitFromNotice, limitFromReply, mergeLimitSignals } from '../../common/orchestration/limitRecovery.js';
 import { compactEnvelope, extractRoot, IOrchIndex, IOrchRootSnapshot, isRootLive, mergeRoot, rootIdsOf } from '../../common/orchestration/orchestratorCodec.js';
 import { isRescueTurnId, rescueDueAt, rescueWaits } from '../../common/orchestration/rescue.js';
-import { failureRetryCount, harnessTaskId, IOrchStep, isFailureRetryTurn, limitTickWaits, runOrchCommand } from '../../common/orchestration/orchestratorDecider.js';
+import { budgetHold, failureRetryCount, harnessTaskId, IOrchStep, isFailureRetryTurn, limitTickWaits, runOrchCommand } from '../../common/orchestration/orchestratorDecider.js';
 import { IAgentRuntimeService } from '../../common/runtime.js';
 import { IVoltSessionContextService } from '../../common/sessionContext.js';
 import { DeadlineTimer } from '../jobs/deadlineTimer.js';
@@ -47,6 +47,10 @@ import { BEACON_TTL_MS, WorkbenchBeacons } from '../jobs/workbenchBeacons.js';
 import { OrchestratorStore } from './orchestratorStore.js';
 import { orchIsTurnCurrent, orchTaskForToolCall, orchTasksOf } from '../../common/orchestration/orchestratorQueries.js';
 import { CHAT_SANDBOX_PLATFORM, chatSandboxScope, confineChatSandbox, handoffSandboxRefusal } from '../../common/access/chatSandbox.js';
+import { autoReviewer, handoffBriefNotes, IRoutingOptions, modelMarks, modelUnavailable, reviewIndependenceNote, routingGuide } from '../../common/orchestration/modelRouting.js';
+import { councilSeatHealth } from '../../common/orchestration/orchestra.js';
+import { providerFamily } from '../providers/providerFamily.js';
+import type { IVoltCatalogItem } from '../../common/providers.js';
 import { chatInSubtree, sandboxReachRefusal } from '../../common/hostToolSandbox.js';
 import { chatExec } from '../../common/execContext.js';
 
@@ -279,6 +283,9 @@ export class AgentOrchestratorService extends Disposable implements IAgentOrches
 			}
 			if (e.affectsConfiguration(ORCH_BUDGET_USD_SETTING) || e.affectsConfiguration(ORCH_BUDGET_TOKENS_SETTING)) {
 				this.limits = this.readLimits();
+				// A no-op command runs the scheduler: a raised or removed budget closes its question and
+				// starts what waited for it.
+				this.apply({ type: 'task.ack', taskIds: [] });
 			}
 			if (e.affectsConfiguration(LIMIT_AUTO_RESUME_SETTING)) {
 				this.scheduleLimitTick();
@@ -2004,8 +2011,31 @@ export class AgentOrchestratorService extends Disposable implements IAgentOrches
 	private listModels(threadId: string): string {
 		const current = this.state.threads[threadId]?.modelRef ?? this.runtime.getOrCreateSession(threadId).providerRef;
 		const items = this.runtime.listCatalog().filter(item => item.enabled);
-		const lines = items.map(item => `- model: ${item.ref} · ${item.label}${item.qualifier ? ` (${item.qualifier})` : ''} · ${item.kind === 'agent' ? `agent harness ${item.providerId}` : `model via ${item.providerId}`}${item.ref === current ? ' · this chat' : ''}`);
-		return lines.length ? ['Models Volt can run a task on (pass the `model` value):', ...lines].join('\n') : 'No models are connected.';
+		const routing = this.routing(threadId);
+		const lines = items.map(item => {
+			const marks = modelMarks(item, routing.health?.(item));
+			return `- model: ${item.ref} · ${item.label}${item.qualifier ? ` (${item.qualifier})` : ''} · ${item.kind === 'agent' ? `agent harness ${item.providerId}` : `model via ${item.providerId}`}${marks.length ? ` · ${marks.join(' · ')}` : ''}${item.ref === current ? ' · this chat' : ''}`;
+		});
+		return lines.length ? ['Models Volt can run a task on (pass the `model` value):', ...lines, ...routingGuide(items, items.find(item => item.ref === current), routing)].join('\n') : 'No models are connected.';
+	}
+
+	/**
+	 * What choosing a model for `threadId`'s work goes by (modelRouting.ts): vendors, what Volt last
+	 * saw of each provider (quota, failed starts in a chat sandboxed like this one, sign-in), and
+	 * which agents this chat's sandbox lets it start.
+	 */
+	private routing(threadId: string): IRoutingOptions<IVoltCatalogItem> {
+		const catalog = this.runtime.listCatalog();
+		const settings = this.runtime.getSandboxSettings(threadId);
+		const sandboxed = (chatId: string) => this.runtime.getSandboxSettings(chatId).level !== 'off';
+		const seen = councilSeatHealth(this.state, ref => catalog.find(item => item.ref === ref)?.providerId, sandboxed, settings.level !== 'off', Date.now());
+		const unverified = new Set(this.runtime.listProviderStatuses().filter(status => status.state === 'available').map(status => status.providerId));
+		const own = this.providerOfRef(this.state.threads[threadId]?.modelRef ?? this.runtime.getOrCreateSession(threadId).providerRef);
+		return {
+			family: providerFamily,
+			health: item => unverified.has(item.providerId) ? { ...seen(item.providerId), unverified: true } : seen(item.providerId),
+			canRun: item => !handoffSandboxRefusal(settings, own, item.providerId, item.label),
+		};
 	}
 
 	private resolveModel(value: unknown): { readonly ref: string; readonly label: string; readonly providerId: string } | undefined {
@@ -2026,14 +2056,20 @@ export class AgentOrchestratorService extends Disposable implements IAgentOrches
 	/**
 	 * A task's model: an explicit one, or for "auto" the model the user set for its role
 	 * (`volt.agent.multitask.roleModels`, `default` for roles it does not name). Undefined: the
-	 * caller's default (the previous round's model, else the parent's).
+	 * caller's default (the previous round's model, else the parent's). A review the user set no
+	 * model for goes to another provider than `review.authors` (the providers that wrote the work),
+	 * when Volt has seen one finish a run here (`autoReviewer`).
 	 */
-	private resolveTaskModel(value: unknown, role: AgentTaskRole): IOrchModelChoice | undefined {
+	private resolveTaskModel(value: unknown, role: AgentTaskRole, review?: { readonly threadId: string; readonly authors: readonly (string | undefined)[] }): IOrchModelChoice | undefined {
 		if (typeof value === 'string' && value.trim().toLowerCase() === 'auto') {
 			const routes = this.configurationService.getValue<unknown>(ORCH_ROLE_MODELS_SETTING);
 			const table = routes && typeof routes === 'object' ? routes as Record<string, unknown> : {};
 			const routed = table[role] ?? table.default;
-			return typeof routed === 'string' && routed.trim() ? this.resolveModel(routed) : undefined;
+			if (typeof routed === 'string' && routed.trim()) {
+				return this.resolveModel(routed);
+			}
+			const reviewer = role === 'review' && review ? autoReviewer(this.runtime.listCatalog().filter(item => item.enabled), review.authors, this.routing(review.threadId)) : undefined;
+			return reviewer ? { ref: reviewer.ref, label: reviewer.label } : undefined;
 		}
 		return this.resolveModel(value);
 	}
@@ -2197,8 +2233,14 @@ export class AgentOrchestratorService extends Disposable implements IAgentOrches
 			return { error: `No task ${previousId} in this chat to continue from. Call task_status to list this chat's tasks.` };
 		}
 		const role = typeof args.role === 'string' || !previous ? normalizeTaskRole(args.role) : previous.role;
+		// A call of its own may name this chat's earlier tasks by position; positions inside one `tasks`
+		// call were already resolved by delegateBatch.
+		const after = single ? stringListArg(args.after, 16, 40) : resolveChatTaskRefs(args.after, this.tasksOf(parentId));
+		// Who wrote what a review reads: the tasks it waits for, else this chat.
+		const upstream = after.map(id => this.state.tasks[id]?.modelRef).filter((ref): ref is string => !!ref);
+		const authors = (upstream.length ? upstream : [parent?.modelRef ?? this.runtime.getOrCreateSession(parentId).providerRef]).map(ref => this.providerOfRef(ref));
 		// A new round keeps the previous round's reviewer and role unless the agent picks others.
-		const model = this.resolveTaskModel(args.model, role)
+		const model = this.resolveTaskModel(args.model, role, { threadId: parentId, authors })
 			?? (previous?.modelRef ? { ref: previous.modelRef, label: previous.modelLabel ?? previous.modelRef } : undefined)
 			?? (parent?.modelRef ? { ref: parent.modelRef, label: parent.modelLabel ?? parent.modelRef } : undefined);
 		const fallbacks = this.resolveFallbacks(args.fallback_models, model?.ref);
@@ -2209,13 +2251,10 @@ export class AgentOrchestratorService extends Disposable implements IAgentOrches
 		const given = verifyFromArgs(args);
 		const verify = given.length ? given : previous?.verify ?? [];
 		const scope = stringListArg(args.scope, 40, 300);
-		// A call of its own may name this chat's earlier tasks by position; positions inside one `tasks`
-		// call were already resolved by delegateBatch.
-		const after = single ? stringListArg(args.after, 16, 40) : resolveChatTaskRefs(args.after, this.tasksOf(parentId));
 		const contextLevel = normalizeContextLevel(args.context);
 		const budgetUsd = typeof args.budget_usd === 'number' && Number.isFinite(args.budget_usd) && args.budget_usd > 0 ? args.budget_usd : undefined;
 		const root = parent ? this.state.threads[parent.rootId] : undefined;
-		const requestLeftUsd = this.limits.budgetUsd > 0 ? Math.max(0, this.limits.budgetUsd - (root?.spend?.usd ?? 0)) : undefined;
+		const requestLeftUsd = this.limits.budgetUsd > 0 ? Math.max(0, requestCaps(root?.spend, this.limits).budgetUsd - (root?.spend?.usd ?? 0)) : undefined;
 		const parentMode = parent?.active?.prompt.mode ? normalizeVoltMode(parent.active.prompt.mode) : 'agent';
 		// Work a Multitask chat splits up is the user's own parallel work: multitask agents, whose chats
 		// take follow-ups. A turn without a mode (a report waking the chat) keeps what the chat started.
@@ -2317,7 +2356,8 @@ export class AgentOrchestratorService extends Disposable implements IAgentOrches
 			...(waitCut && !isTerminalTaskState(task.state) ? ['Not waited for: you are starting another task. Call wait_tasks after the last one, or end your turn.'] : []),
 		];
 		if (!step.decision.reused) {
-			const notes = [...lintTaskBrief(brief, role, contract, scope, contextLevel), ...this.scopeOverlaps(task)];
+			const independence = role === 'review' ? reviewIndependenceNote(this.runtime.listCatalog().filter(item => item.enabled), this.providerOfRef(task.modelRef), authors, this.routing(parentId)) : undefined;
+			const notes = [...lintTaskBrief(brief, role, contract, scope, contextLevel), ...this.scopeOverlaps(task), ...(independence ? [independence] : [])];
 			if (notes.length) {
 				lines.push(`Brief notes (it started anyway; add these next time, or message_task it now): ${notes.join(' ')}`);
 			}
@@ -2330,6 +2370,8 @@ export class AgentOrchestratorService extends Disposable implements IAgentOrches
 				&& ((task.batch && other.batch === task.batch) || task.after?.includes(other.id))) : [];
 			lines.push(...held.map(other => describeTask(other, Date.now(), { includeResult: true })));
 			this.apply({ type: 'task.ack', taskIds: [id, ...held.map(other => other.id)] });
+		} else if (budgetHold(this.state, task, this.limits)) {
+			lines.push(`Not started yet: ${budgetHold(this.state, task, this.limits)} Volt asked the user whether to go on. ${BUDGET_HELD_NOTE}`);
 		} else {
 			lines.push('Its report is delivered to this chat as a new message when it finishes; you may end your turn. Call wait_tasks only if you need the result before you can continue.');
 		}
@@ -2540,10 +2582,14 @@ export class AgentOrchestratorService extends Disposable implements IAgentOrches
 			this.apply({ type: 'task.ack', taskIds: finished.map(task => task.id) });
 		}
 		const waiting = tasks.filter(task => task.state === 'waiting');
-		const running = tasks.filter(task => task.state === 'running' || task.state === 'queued');
+		const held = tasks.filter(task => budgetHold(this.state, task, this.limits));
+		const running = tasks.filter(task => (task.state === 'running' || task.state === 'queued') && !held.includes(task));
 		const parts = finished.map(task => describeTask(task, now, { includeResult: true }));
 		if (waiting.length) {
 			parts.push(`Waiting for the user: ${waiting.map(task => `${task.id} "${task.title}"`).join(', ')}. The user answers in that subagent's chat; do not wait on it.`);
+		}
+		if (held.length) {
+			parts.push(`Not started, the budget is reached and the user was asked whether to go on: ${held.map(task => `${task.id} "${task.title}"`).join(', ')}. ${BUDGET_HELD_NOTE}`);
 		}
 		if (running.length) {
 			parts.push(`Still running (the wait only bounds this call; they are fine): ${running.map(task => `${task.id} "${task.title}"${task.activity ? ` (now: ${task.activity})` : ''}`).join('; ')}. Call wait_tasks again, or end your turn and their reports arrive as a message.`);
@@ -2555,7 +2601,7 @@ export class AgentOrchestratorService extends Disposable implements IAgentOrches
 	private async waitFor(ids: readonly string[], any: boolean, ms: number, token: CancellationToken): Promise<void> {
 		const done = () => {
 			const tasks = ids.map(id => this.state.tasks[id]).filter((task): task is IOrchTask => !!task);
-			const settled = tasks.filter(task => isTerminalTaskState(task.state) || task.state === 'waiting');
+			const settled = tasks.filter(task => isTerminalTaskState(task.state) || task.state === 'waiting' || !!budgetHold(this.state, task, this.limits));
 			return !tasks.length || (any ? settled.length > 0 : settled.length === tasks.length);
 		};
 		if (done()) {
@@ -2632,7 +2678,14 @@ export class AgentOrchestratorService extends Disposable implements IAgentOrches
 		if (step.decision.rejected) {
 			return { error: step.decision.rejected };
 		}
-		return { text: `When this turn ends, the chat continues on ${model.label} with your brief. Finish with a short note to the user.` };
+		// Advice with the result, as for a delegated brief: the handoff stands.
+		const target = this.runtime.listCatalog().find(item => item.ref === model.ref);
+		const unavailable = target ? modelUnavailable(this.routing(threadId).health?.(target)) : undefined;
+		const notes = [
+			...(unavailable ? [`${model.label}: ${unavailable} when Volt last ran it. If that still holds the chat stops there, so hand off to another model unless the user asked for this one.`] : []),
+			...handoffBriefNotes(brief),
+		];
+		return { text: [`When this turn ends, the chat continues on ${model.label} with your brief. Finish with a short note to the user.`, ...(notes.length ? [`Handoff notes: ${notes.join(' ')}`] : [])].join('\n') };
 	}
 
 	//#endregion
@@ -2710,6 +2763,8 @@ function touched(event: OrchEvent): { threadIds: string[]; taskIds: string[] } {
 		case 'task.settled':
 		case 'task.resumed':
 		case 'task.restarted':
+		case 'task.budgetAsked':
+		case 'task.budgetRaised':
 			return { threadIds: [], taskIds: [event.taskId] };
 		case 'task.delivery':
 		case 'task.pruned':

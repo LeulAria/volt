@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { decodeBase64, encodeBase64, VSBuffer } from '../../../../../base/common/buffer.js';
-import { fitWithin, IRgbaImage } from '../../common/tools/imageAnalysis.js';
+import { fitWithin, IImageCodecFallback, IRgbaImage } from '../../common/tools/imageAnalysis.js';
 
 /**
  * Decoding and encoding for the design tools, with the renderer's own codecs (canvas). The pixel
@@ -43,11 +43,64 @@ export function dataUrlBytes(dataUrl: string): { bytes: Uint8Array; mime: string
 	return { bytes: decodeBase64(match[3]).buffer, mime: match[1] };
 }
 
-async function bitmapOf(bytes: Uint8Array, mime: string | undefined, size?: { width: number; height: number }): Promise<ImageBitmap> {
+let fallback: IImageCodecFallback | undefined;
+
+export function setImageCodecFallback(codec: IImageCodecFallback | undefined): void {
+	fallback = codec;
+}
+
+function hasCanvas(): boolean {
+	return typeof createImageBitmap === 'function' && typeof OffscreenCanvas === 'function';
+}
+
+function noCanvasCodec(): IImageCodecFallback {
+	if (!fallback) {
+		throw new Error('No image decoder is available in this process.');
+	}
+	return fallback;
+}
+
+function imageType(bytes: Uint8Array, mime: string | undefined): string {
 	const type = mime ?? sniffImageType(bytes);
 	if (!type || !type.startsWith('image/') || type === 'image/svg+xml') {
 		throw new Error('The file is not a PNG, JPEG, WebP, GIF or BMP image.');
 	}
+	return type;
+}
+
+function pngDataUrl(image: IRgbaImage): string {
+	return `data:image/png;base64,${encodeBase64(VSBuffer.wrap(noCanvasCodec().encodePng(image)))}`;
+}
+
+/** Area-averaged resampling (each target pixel averages the source pixels it covers): for scaling down without a canvas. */
+export function resampleImage(image: IRgbaImage, width: number, height: number, from = { x: 0, y: 0, w: image.width, h: image.height }): IRgbaImage {
+	const out = new Uint8ClampedArray(width * height * 4);
+	const sx = from.w / width, sy = from.h / height;
+	for (let y = 0; y < height; y++) {
+		const top = from.y + y * sy, bottom = top + sy;
+		for (let x = 0; x < width; x++) {
+			const left = from.x + x * sx, right = left + sx;
+			let r = 0, g = 0, b = 0, a = 0, weight = 0;
+			for (let py = Math.floor(top); py < Math.min(image.height, Math.ceil(bottom)); py++) {
+				const wy = Math.min(bottom, py + 1) - Math.max(top, py);
+				for (let px = Math.floor(left); px < Math.min(image.width, Math.ceil(right)); px++) {
+					const w = wy * (Math.min(right, px + 1) - Math.max(left, px));
+					const i = (py * image.width + px) * 4;
+					r += image.data[i] * w; g += image.data[i + 1] * w; b += image.data[i + 2] * w; a += image.data[i + 3] * w;
+					weight += w;
+				}
+			}
+			const o = (y * width + x) * 4;
+			if (weight > 0) {
+				out[o] = r / weight; out[o + 1] = g / weight; out[o + 2] = b / weight; out[o + 3] = a / weight;
+			}
+		}
+	}
+	return { width, height, data: out };
+}
+
+async function bitmapOf(bytes: Uint8Array, mime: string | undefined, size?: { width: number; height: number }): Promise<ImageBitmap> {
+	const type = imageType(bytes, mime);
 	const blob = new Blob([new Uint8Array(bytes)], { type });
 	try {
 		return size
@@ -70,6 +123,10 @@ function pixelsOf(bitmap: ImageBitmap): IRgbaImage {
 
 /** Decodes image bytes to RGBA; `size` resamples while decoding (cheap for big captures). */
 export async function decodeImage(bytes: Uint8Array, mime?: string, size?: { width: number; height: number }): Promise<IRgbaImage> {
+	if (!hasCanvas()) {
+		const image = noCanvasCodec().decode(bytes, imageType(bytes, mime));
+		return size ? resampleImage(image, size.width, size.height) : image;
+	}
 	const bitmap = await bitmapOf(bytes, mime, size);
 	try {
 		return pixelsOf(bitmap);
@@ -97,6 +154,10 @@ export interface IImageLabel {
 
 /** Encodes RGBA as a data URL, optionally with small numbered tags (heatmap regions). */
 export async function encodeImage(image: IRgbaImage, format: ImageFormat = 'jpeg', quality = 0.82, labels: readonly IImageLabel[] = []): Promise<string> {
+	if (!hasCanvas()) {
+		// Without a canvas the result is always PNG (the data URL says so), and labels are left off.
+		return pngDataUrl(image);
+	}
 	const canvas = new OffscreenCanvas(image.width, image.height);
 	const context = canvas.getContext('2d');
 	if (!context) {
@@ -139,12 +200,26 @@ export interface IScaleShotOptions {
 	readonly crop?: { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
 }
 
+/** The crop rectangle (in `targetWidth` space) in source pixels, inside the image. */
+function cropBox(crop: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }, css: number, sourceWidth: number, sourceHeight: number): { x: number; y: number; w: number; h: number } {
+	const x = Math.max(0, Math.floor(crop.x / css));
+	const y = Math.max(0, Math.floor(crop.y / css));
+	return { x, y, w: Math.max(1, Math.min(sourceWidth - x, Math.ceil(crop.w / css))), h: Math.max(1, Math.min(sourceHeight - y, Math.ceil(crop.h / css))) };
+}
+
 /**
  * A screenshot sized for a model: Retina captures come down to CSS pixels, then to `maxSide`,
  * as JPEG by default. A 2000x1600 PNG (several MB, ~4k tokens) becomes ~1000x800 JPEG (~100 KB).
  */
 export async function scaleScreenshot(dataUrl: string, options: IScaleShotOptions): Promise<IScaledShot> {
 	const { bytes, mime } = dataUrlBytes(dataUrl);
+	if (!hasCanvas()) {
+		const image = noCanvasCodec().decode(bytes, imageType(bytes, mime));
+		const css = options.targetWidth && options.targetWidth > 0 ? options.targetWidth / image.width : 1;
+		const box = options.crop ? cropBox(options.crop, css, image.width, image.height) : { x: 0, y: 0, w: image.width, h: image.height };
+		const wanted = fitWithin(Math.max(1, Math.round(box.w * Math.min(1, css))), Math.max(1, Math.round(box.h * Math.min(1, css))), options.maxSide);
+		return { dataUrl: pngDataUrl(resampleImage(image, wanted.width, wanted.height, box)), width: wanted.width, height: wanted.height, sourceWidth: image.width, sourceHeight: image.height };
+	}
 	const full = await bitmapOf(bytes, mime);
 	try {
 		const sourceWidth = full.width;
@@ -152,10 +227,7 @@ export async function scaleScreenshot(dataUrl: string, options: IScaleShotOption
 		const css = options.targetWidth && options.targetWidth > 0 ? options.targetWidth / sourceWidth : 1;
 		let sx = 0, sy = 0, sw = sourceWidth, sh = sourceHeight;
 		if (options.crop) {
-			sx = Math.max(0, Math.floor(options.crop.x / css));
-			sy = Math.max(0, Math.floor(options.crop.y / css));
-			sw = Math.max(1, Math.min(sourceWidth - sx, Math.ceil(options.crop.w / css)));
-			sh = Math.max(1, Math.min(sourceHeight - sy, Math.ceil(options.crop.h / css)));
+			({ x: sx, y: sy, w: sw, h: sh } = cropBox(options.crop, css, sourceWidth, sourceHeight));
 		}
 		const wanted = fitWithin(Math.max(1, Math.round(sw * Math.min(1, css))), Math.max(1, Math.round(sh * Math.min(1, css))), options.maxSide);
 		const canvas = new OffscreenCanvas(wanted.width, wanted.height);
@@ -182,6 +254,17 @@ export async function scaleScreenshot(dataUrl: string, options: IScaleShotOption
 /** Enlarges a small crop (nearest neighbour up to 4x) so the model can read fine text. */
 export async function zoomImage(image: IRgbaImage, maxSide = 800, format: ImageFormat = 'png'): Promise<string> {
 	const factor = Math.max(1, Math.min(4, Math.floor(maxSide / Math.max(image.width, image.height))));
+	if (!hasCanvas()) {
+		const big = { width: image.width * factor, height: image.height * factor, data: new Uint8ClampedArray(image.width * factor * image.height * factor * 4) };
+		for (let y = 0; y < big.height; y++) {
+			for (let x = 0; x < big.width; x++) {
+				const from = (Math.floor(y / factor) * image.width + Math.floor(x / factor)) * 4;
+				big.data.set(image.data.subarray(from, from + 4), (y * big.width + x) * 4);
+			}
+		}
+		const size = big.width > maxSide * 1.5 || big.height > maxSide * 1.5 ? fitWithin(big.width, big.height, maxSide) : undefined;
+		return pngDataUrl(size ? resampleImage(big, size.width, size.height) : big);
+	}
 	const source = new OffscreenCanvas(image.width, image.height);
 	const sourceContext = source.getContext('2d');
 	const target = new OffscreenCanvas(image.width * factor, image.height * factor);

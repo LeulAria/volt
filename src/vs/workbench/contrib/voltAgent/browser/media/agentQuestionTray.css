@@ -204,6 +204,19 @@
 	color: var(--vq-fg);
 }
 
+/* The agent's pick: a quiet pill after the label. */
+.volt-question-tag {
+	flex-shrink: 0;
+	padding: 0 7px;
+	border-radius: 999px;
+	background: var(--vq-accent-soft);
+	color: var(--vq-accent);
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 18px;
+	white-space: nowrap;
+}
+
 .volt-question-label.placeholder {
 	color: var(--vq-fg-muted);
 }
@@ -464,42 +477,11 @@
 	color: var(--vscode-foreground);
 }
 
-/* The Answers card lists the files sent with an answer. */
-.volt-agent-answers-files {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-	margin-top: 4px;
+/* Files sent with an answer sit in its text as the chips of a sent prompt do (agentEditor.css, agentImages.css). */
+.volt-agent-answers-answer .volt-agent-inline-mention {
+	margin: 0 0 0 4px;
 }
 
-.volt-agent-answers-file {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	max-width: 260px;
-	height: 22px;
-	padding: 0 8px;
-	border-radius: 6px;
-	background: var(--vscode-toolbar-hoverBackground);
-	color: var(--vscode-descriptionForeground);
-	font-size: 12px;
-}
-
-.volt-agent-answers-file.openable {
-	cursor: pointer;
-}
-
-.volt-agent-answers-file .codicon {
-	font-size: 13px;
-}
-
-.volt-agent-answers-file-name {
-	overflow: hidden;
-	white-space: nowrap;
-	text-overflow: ellipsis;
-	color: var(--vscode-foreground);
-}
-
-.volt-agent-answers-file-size {
-	flex-shrink: 0;
+.volt-agent-answers-answer .volt-agent-inline-mention:first-child {
+	margin-left: 0;
 }

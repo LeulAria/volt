@@ -29,6 +29,8 @@ import { VIEWLET_ID as SEARCH_VIEWLET_ID } from '../../../../services/search/com
 import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { IAgentRuntimeService } from '../../../../services/voltRuntime/common/runtime.js';
 import { IVoltSessionContextService, uriFromStoredRoot } from '../../../../services/voltRuntime/common/sessionContext.js';
+import { IWorkbenchEnvironmentService } from '../../../../services/environment/common/environmentService.js';
+import { toWindowFolder } from '../remote/machineWindow.js';
 import { agentRunOnStorageKey, normalizeAgentRunOn } from '../../../../services/voltRuntime/common/git/agentWorktree.js';
 import { countUserTurns } from '../../../../services/voltRuntime/common/session.js';
 import { VIEWLET_ID as EXPLORER_VIEWLET_ID } from '../../../files/common/files.js';
@@ -276,6 +278,7 @@ export class AgentFilesSidebar extends Disposable {
 		@IVoltFeatureService private readonly features: IVoltFeatureService,
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
 		@ILabelService private readonly labelService: ILabelService,
+		@IWorkbenchEnvironmentService private readonly environmentService: IWorkbenchEnvironmentService,
 	) {
 		super();
 		this.scmRepository = this._register(instantiationService.createInstance(AgentScmRepositoryFocus));
@@ -757,10 +760,12 @@ export class AgentFilesSidebar extends Disposable {
 	private folderOf(sessionId: string): URI | undefined {
 		const meta = this.history.get(sessionId);
 		const worktree = meta?.worktreePath ?? this.runtime.getOrCreateSession(sessionId).worktreePath;
+		// In a machine window the chat's folder is on the machine: the Explorer reads it over the remote connection.
+		const remoteAuthority = this.environmentService.remoteAuthority;
 		if (worktree) {
-			return URI.file(worktree);
+			return toWindowFolder(URI.file(worktree), remoteAuthority);
 		}
-		return this.sessionContext.rootFor(sessionId) ?? (meta?.workspaceFolder ? uriFromStoredRoot(meta.workspaceFolder) : undefined);
+		return toWindowFolder(this.sessionContext.rootFor(sessionId) ?? (meta?.workspaceFolder ? uriFromStoredRoot(meta.workspaceFolder) : undefined), remoteAuthority);
 	}
 
 	/** The project a chat belongs to: its project's folder, even when it runs in a worktree of it. */

@@ -8,7 +8,10 @@
  * says when it opens, after a tool ran, and which utterances end the call.
  */
 
-export const LOCAL_GREETING = 'Hi. What should I work on?';
+export const LOCAL_GREETING = 'Hello, and welcome back. How can I help you today?';
+
+/** Said when a task starts. A full sentence: the downloaded voices slur a two-word line like "On it." */
+export const LOCAL_TASK_STARTED = 'Got it. I\'ll start on that now.';
 
 const GOODBYE = /^(?:(?:ok(?:ay)?|alright|thanks|thank you)[,.!]?\s+)?(?:bye|good ?bye|bye bye|see you|hang up|end (?:the )?call|stop (?:the )?call)(?:\s+now)?[.!]?$/i;
 
@@ -37,7 +40,7 @@ export function localToolWords(name: string, output: unknown): string | undefine
 	switch (result.receipt) {
 		case 'already under way': return 'That is already under way.';
 		case 'queued behind the current work': return 'Queued. It starts after the current work.';
-		case 'under way': return result.steered ? 'Got it. I passed that to the agent.' : 'On it.';
+		case 'under way': return result.steered ? 'Got it. I passed that to the agent.' : LOCAL_TASK_STARTED;
 	}
 	return undefined;
 }

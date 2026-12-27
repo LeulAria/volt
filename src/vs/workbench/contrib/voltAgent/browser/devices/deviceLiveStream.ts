@@ -79,11 +79,19 @@ export class DeviceLiveStream extends Disposable {
 		super();
 		this.canvas = doc.createElement('canvas');
 		this.canvas.className = 'volt-device-screen volt-device-live-canvas';
+		// The sink reuses this context: opaque, so the compositor never blends the screen with what is behind it.
+		this.canvas.getContext('2d', { alpha: false });
 		const ws = origin.replace(/^http/, 'ws');
+		let drawnWidth = 0;
+		let drawnHeight = 0;
 		this.client = lib.createDeviceStreamClient(
 			{ platform, deviceId: udid, access: { httpBase: origin, wsBase: ws, query: {}, credentials: false } },
-			lib.createCanvasFrameSink(this.canvas, () => {
-				if (!this.streaming) {
+			lib.createCanvasFrameSink(this.canvas, (width, height) => {
+				// The first frame, or a new frame size (a rotation): the preview lays out again.
+				const resized = width !== drawnWidth || height !== drawnHeight;
+				drawnWidth = width;
+				drawnHeight = height;
+				if (!this.streaming || resized) {
 					this.streaming = true;
 					this._onDidChange.fire();
 				}

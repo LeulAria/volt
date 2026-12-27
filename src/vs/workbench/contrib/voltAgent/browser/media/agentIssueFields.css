@@ -1,0 +1,272 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * An issue's properties: a key column and a value column, 12px, as the ticket page drew them
+ * read-only. Every row is 24px for one line of value, whether the value is text, a button or the
+ * date field, so nothing moves when a value becomes editable or is being edited.
+ */
+.volt-issue-fields {
+	display: flex;
+	flex-direction: column;
+	font-size: 12px;
+	line-height: 16px;
+}
+
+.volt-issue-field {
+	display: grid;
+	grid-template-columns: 84px 1fr;
+	gap: 8px;
+	align-items: start;
+	min-height: 24px;
+}
+
+.volt-issue-field > .key {
+	padding: 4px 0;
+	color: var(--volt-customize-muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-issue-field > .value {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	min-height: 24px;
+	overflow-wrap: anywhere;
+}
+
+.volt-issue-field .muted {
+	color: var(--volt-customize-muted);
+}
+
+.volt-issue-field .overdue {
+	color: var(--vscode-errorForeground);
+}
+
+.volt-issue-field-text {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+}
+
+/*
+ * A value that can be changed: text until the pointer or the keyboard reaches it. The border is
+ * always there (clear), and the button is pulled left by its own padding and border, so its text
+ * lines up with the read-only values and nothing shifts on hover.
+ */
+.volt-issue-field-button {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+	box-sizing: border-box;
+	min-width: 0;
+	max-width: calc(100% + 6px);
+	min-height: 22px;
+	margin: 1px 0 1px -6px;
+	padding: 2px 5px;
+	border: 1px solid transparent;
+	border-radius: 4px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	outline: none;
+}
+
+.volt-issue-field-button:hover,
+.volt-issue-field-button.open {
+	background: var(--vscode-toolbar-hoverBackground);
+}
+
+.volt-issue-field-button:focus-visible {
+	border-color: var(--vscode-focusBorder);
+}
+
+.volt-issue-field-button.link:hover > span {
+	text-decoration: underline;
+}
+
+/* The date field takes the button's place; the button stays in the document for the menu and focus to return to. */
+.volt-issue-field-button.editing {
+	display: none;
+}
+
+.volt-issue-field-date {
+	flex: 0 1 132px;
+	min-width: 0;
+	margin: 1px 0 1px -6px;
+}
+
+.volt-issue-field-date .monaco-inputbox {
+	width: 100%;
+	height: 22px;
+	box-sizing: border-box;
+	border-radius: 4px;
+}
+
+.volt-issue-field-date .monaco-inputbox > .ibwrapper > .input {
+	height: 20px;
+	padding: 0 5px;
+	font-size: 12px;
+	line-height: 20px;
+}
+
+/* A status's icon, here and in the status menu: the tracker's colour when it gave one, else its kind's. */
+.volt-issue-field-status-icon {
+	display: inline-flex;
+	align-items: center;
+	color: var(--volt-customize-muted);
+}
+
+.volt-issue-field-status-icon.started {
+	color: var(--vscode-charts-yellow);
+}
+
+.volt-issue-field-status-icon.done {
+	color: var(--vscode-charts-purple);
+}
+
+.volt-issue-field-status-icon .codicon[class*='codicon-'] {
+	font-size: 12px;
+	color: inherit;
+}
+
+.volt-issue-field-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 18px;
+	padding: 0 7px;
+	border-radius: 9px;
+	background: var(--volt-customize-pill);
+	font-size: 11px;
+}
+
+/* A label's colour, here and in the labels menu. */
+.volt-issue-field-dot {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--volt-customize-muted);
+}
+
+/* Before the issue is read: still bars where rows will be, no animation. */
+.volt-issue-field-bone {
+	display: block;
+	width: 48px;
+	height: 8px;
+	border-radius: 4px;
+	background: var(--volt-customize-pill);
+}
+
+.volt-issue-field-bone.wide {
+	width: 96px;
+}
+
+.volt-issue-field.skeleton > .key {
+	padding: 8px 0;
+}
+
+.volt-issue-field-connect {
+	align-self: flex-start;
+	margin: 4px 0 0;
+	padding: 0;
+	border: 0;
+	border-radius: 2px;
+	background: none;
+	color: var(--vscode-textLink-foreground);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	outline: none;
+}
+
+.volt-issue-field-connect:hover {
+	color: var(--vscode-textLink-activeForeground);
+	text-decoration: underline;
+}
+
+.volt-issue-field-connect:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 2px;
+}
+
+/* The comment box: one line that grows with what is typed. */
+.volt-issue-comment {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	font-size: 12px;
+}
+
+.volt-issue-comment-input {
+	display: block;
+	box-sizing: border-box;
+	width: 100%;
+	height: 30px;
+	padding: 5px 8px;
+	border: 1px solid var(--vscode-input-border, transparent);
+	border-radius: 4px;
+	background: var(--vscode-input-background);
+	color: var(--vscode-input-foreground);
+	font: inherit;
+	font-size: 12px;
+	line-height: 18px;
+	resize: none;
+	overflow-y: hidden;
+	outline: none;
+}
+
+.volt-issue-comment-input::placeholder {
+	color: var(--vscode-input-placeholderForeground);
+}
+
+.volt-issue-comment-input:focus {
+	border-color: var(--vscode-focusBorder);
+}
+
+.volt-issue-comment-input:read-only {
+	opacity: 0.7;
+}
+
+.volt-issue-comment-problem {
+	display: none;
+	color: var(--vscode-errorForeground);
+	overflow-wrap: anywhere;
+}
+
+.volt-issue-comment-problem.shown {
+	display: block;
+}
+
+.volt-issue-comment-foot {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.volt-issue-comment-note {
+	flex: 1;
+	min-width: 0;
+	color: var(--volt-customize-muted);
+	font-size: 11px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-issue-comment-foot .monaco-button.volt-issue-comment-post {
+	flex: none;
+	width: auto;
+}

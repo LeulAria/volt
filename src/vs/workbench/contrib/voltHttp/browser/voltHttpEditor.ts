@@ -832,6 +832,12 @@ export class VoltHttpClientEditor extends EditorPane {
 					toAction({ id: 'closeAll', label: localize('voltHttp.closeAll', "Close All"), run: async () => { for (const other of [...input.tabs]) { await this.closeTab(other); } } }),
 					new Separator(),
 					toAction({ id: 'moveOut', label: localize('voltHttp.moveToNewClient', "Move to a New Volt Client Tab"), run: () => this.tearOut(tab) }),
+					// The request in front: what its head has no buttons for.
+					...(tab.kind === 'request' && input.tabs[input.active] === tab && this.requestView ? [
+						new Separator(),
+						toAction({ id: 'aiEdit', label: this.requestView.aiEditShown ? localize('voltHttp.aiEditHide', "Hide Edit with AI") : localize('voltHttp.aiEditToggle', "Edit with AI"), run: () => this.requestView?.toggleAiEdit() }),
+						toAction({ id: 'addToChat', label: localize('voltHttp.addToChat', "Add to Chat"), run: () => this.requestView?.addToChat() }),
+					] : []),
 				], localize('voltHttp.tabActions', "Tab actions"));
 			});
 			this.wireTabDrag(el, tab);
@@ -1019,16 +1025,79 @@ export class VoltHttpClientEditor extends EditorPane {
 				return;
 			}
 			const names = [...new Set(entries.filter(entry => !entry.globals && !entry.shared).map(entry => entry.environment.name))];
-			const current = this.http.environmentOf(input.root);
-			createHttpDropdown<string>(host, this.contextViewService, {
-				options: [{ id: '', label: localize('voltHttp.noEnv', "No Environment") }, ...names.map(name => ({ id: name, label: name }))],
-				value: current && names.includes(current) ? current : '',
-				ariaLabel: localize('voltHttp.env', "Environment"),
-				leadingIcon: Codicon.symbolVariable,
-				align: 'right',
-				onChange: value => this.http.setEnvironment(value || undefined, input.root),
-			}, store);
+			const active = this.http.environmentOf(input.root);
+			const current = active && names.includes(active) ? active : '';
+			const title = localize('voltHttp.env', "Environment");
+			// Volt's dropdown, with what a plain choice has no place for under the names: a new environment, and the list of them.
+			const trigger = append(host, $('button.volt-dropdown')) as HTMLButtonElement;
+			trigger.type = 'button';
+			trigger.setAttribute('aria-haspopup', 'menu');
+			trigger.setAttribute('aria-label', title);
+			setAgentTooltip(trigger, current ? localize('voltHttp.envTip', "Environment: {0}", current) : localize('voltHttp.envTipNone', "No environment: {{variables}} resolve from globals and collections only"));
+			const glyph = renderIcon(Codicon.symbolVariable);
+			glyph.classList.add('volt-dropdown-icon');
+			trigger.appendChild(glyph);
+			append(trigger, $('span.volt-dropdown-label')).textContent = current || localize('voltHttp.noEnv', "No Environment");
+			const chevron = renderIcon(Codicon.chevronDown);
+			chevron.classList.add('volt-dropdown-chevron');
+			trigger.appendChild(chevron);
+			type Pick = { readonly use: string } | 'new' | 'manage';
+			const pick = (value: Pick) => value;
+			const menu = store.add(new MutableDisposable());
+			store.add(addDisposableListener(trigger, EventType.CLICK, () => {
+				trigger.classList.add('open');
+				menu.value = showVoltMenu<Pick>(this.contextViewService, {
+					anchor: trigger,
+					position: 'below',
+					align: 'right',
+					width: Math.max(240, trigger.offsetWidth),
+					className: HTTP_MENU_CLASS,
+					ariaLabel: title,
+					search: names.length >= 8 ? { placeholder: localize('voltHttp.envSearch', "Find an environment") } : undefined,
+					sections: [{
+						id: 'environments',
+						items: [
+							{ id: 'none', label: localize('voltHttp.noEnv', "No Environment"), checked: !current, data: pick({ use: '' }) },
+							...names.map(name => ({ id: `env-${name}`, label: name, checked: name === current, data: pick({ use: name }) })),
+						],
+					}],
+					footer: [
+						{ id: 'new', label: localize('voltHttp.envNew', "New Environment"), icon: Codicon.add, data: pick('new') },
+						...(names.length ? [{ id: 'manage', label: localize('voltHttp.envManage', "Manage Environments"), icon: Codicon.settingsGear, data: pick('manage') }] : []),
+					],
+					onPick: item => {
+						const picked = item.data;
+						if (picked === 'new') {
+							this.showSidebar();
+							void this.sidebar?.newEnvironment();
+						} else if (picked === 'manage') {
+							this.showSidebar();
+							if (this.sidebar && this.sidebar.currentView !== 'environments') {
+								this.sidebar.show('environments');
+								input.sidebar = 'environments';
+							}
+						} else if (picked.use !== current) {
+							this.http.setEnvironment(picked.use || undefined, input.root);
+						}
+					},
+					onHide: () => trigger.classList.remove('open'),
+				});
+			}));
 		});
+	}
+
+	/** Brings the sidebar in when it is put away, so what was just made or asked for shows in it. */
+	private showSidebar(): void {
+		const input = this.client;
+		if (!input) {
+			return;
+		}
+		if (this.narrow) {
+			this.root.classList.add('side-open');
+		} else {
+			input.sidebarHidden = false;
+		}
+		this.layoutParts();
 	}
 
 	private async loadVariables(): Promise<void> {
@@ -1182,7 +1251,9 @@ export class VoltHttpClientEditor extends EditorPane {
 		};
 		shortcut(localize('voltHttp.launchSend', "Send the request"), modifier, '\u21B5');
 		shortcut(localize('voltHttp.launchSave', "Save to its file"), modifier, 'S');
-		shortcut(localize('voltHttp.launchRename', "Rename in the sidebar"), 'F2');
+		shortcut(localize('voltHttp.launchRename', "Rename in the sidebar (or double-click)"), 'F2');
+		shortcut(localize('voltHttp.launchDuplicate', "Duplicate in the sidebar"), modifier, 'D');
+		shortcut(localize('voltHttp.launchDelete', "Delete in the sidebar"), ...(isMacintosh ? [modifier, '\u232B'] : ['Del']));
 	}
 
 	// --- Dialogs -----------------------------------------------------------------------------------

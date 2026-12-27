@@ -49,7 +49,7 @@ export class VoltVisualPreviewMainService implements IVoltVisualPreviewService {
 	}
 
 	printPdf(request: IVoltPdfRequest): Promise<VSBuffer> {
-		return this.enqueue(() => this.exportPages(request.pages, request.title, 'pdf'));
+		return this.enqueue(() => this.exportPages(request.pages, request.title, 'pdf', undefined, request.flow));
 	}
 
 	renderImage(request: IVoltImageRequest): Promise<VSBuffer> {
@@ -207,7 +207,7 @@ export class VoltVisualPreviewMainService implements IVoltVisualPreviewService {
 	 * named CSS pages carry each size: Chromium then prints one PDF page per frame (mixed sizes
 	 * included), and a frame's styles never leak into the next one. PNG: the single page, clipped.
 	 */
-	private async exportPages(pages: readonly IVoltExportPage[], title: string | undefined, format: 'pdf' | 'png', scale = 2): Promise<VSBuffer> {
+	private async exportPages(pages: readonly IVoltExportPage[], title: string | undefined, format: 'pdf' | 'png', scale = 2, flow = false): Promise<VSBuffer> {
 		if (!pages.length) {
 			throw new Error('Nothing to export.');
 		}
@@ -219,7 +219,7 @@ export class VoltVisualPreviewMainService implements IVoltVisualPreviewService {
 		const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 		const named = sized.map((page, index) => `@page p${index}{size:${page.width}px ${page.height}px;margin:0}.p${index}{page:p${index};width:${page.width}px;height:${page.height}px}`).join('');
 		const sheets = sized.map((page, index) => `<div class="sheet p${index}"><iframe srcdoc="${escape(page.html)}" width="${page.width}" height="${page.height}" scrolling="no"></iframe></div>`).join('');
-		const shell = `<!doctype html><html><head><meta charset="utf-8"><title>${escape(title ?? 'Export')}</title><style>${named}html,body{margin:0;padding:0;background:transparent}.sheet{position:relative;overflow:hidden;break-after:page;break-inside:avoid}.sheet:last-child{break-after:auto}iframe{display:block;border:0;margin:0;padding:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>${sheets}</body></html>`;
+		const shell = flow ? sized[0].html : `<!doctype html><html><head><meta charset="utf-8"><title>${escape(title ?? 'Export')}</title><style>${named}html,body{margin:0;padding:0;background:transparent}.sheet{position:relative;overflow:hidden;break-after:page;break-inside:avoid}.sheet:last-child{break-after:auto}iframe{display:block;border:0;margin:0;padding:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>${sheets}</body></html>`;
 		const width = Math.max(...sized.map(page => page.width));
 		const dir = join(tmpdir(), `volt-export-${generateUuid()}`);
 		const file = join(dir, 'export.html');
@@ -269,7 +269,7 @@ export class VoltVisualPreviewMainService implements IVoltVisualPreviewService {
 			// Without an explicit pageSize Electron prints on Letter and ignores the CSS page sizes; with one (the
 			// first page's, in inches) each sheet's named @page size wins, mixed sizes included.
 			const pageSize = { width: sized[0].width / 96, height: sized[0].height / 96 };
-			const pdf = await Promise.race([contents.printToPDF({ printBackground: true, preferCSSPageSize: true, pageSize, margins: { top: 0, bottom: 0, left: 0, right: 0 }, generateDocumentOutline: false }), timeout]);
+			const pdf = await Promise.race([contents.printToPDF({ printBackground: true, preferCSSPageSize: true, pageSize, ...(flow ? {} : { margins: { top: 0, bottom: 0, left: 0, right: 0 } }), generateDocumentOutline: false }), timeout]);
 			this.logService.info(`[volt] exported a ${sized.length}-page PDF (${Math.round(pdf.length / 1024)} KB) in ${Date.now() - started}ms`);
 			return VSBuffer.wrap(pdf);
 		} catch (err) {

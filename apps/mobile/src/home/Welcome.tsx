@@ -28,7 +28,7 @@ export function Welcome() {
 		<View style={{ flex: 1, paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24, paddingHorizontal: 24 }}>
 			<Stack.Screen options={{ headerShown: false }} />
 			<Animated.View entering={FadeIn.duration(400)} style={{ flex: 1, justifyContent: 'center', gap: 16 }}>
-				<VoltMark size={64} style={{ shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 20, shadowOffset: { width: 0, height: 10 } }} />
+				<VoltMark size={64} />
 				<T variant="display" weight="800" style={{ letterSpacing: -1, marginTop: 8 }}>Your agents,{'\n'}in your pocket.</T>
 				<T variant="callout" color={p.fgTertiary}>Pair with Volt on your computer to follow every chat live, answer questions, approve commands and start new work from anywhere.</T>
 				<View style={{ gap: 14, marginTop: 18 }}>

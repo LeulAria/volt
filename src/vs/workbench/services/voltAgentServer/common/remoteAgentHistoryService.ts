@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { Limiter, timeout } from '../../../../base/common/async.js';
 import { Emitter } from '../../../../base/common/event.js';
 import { Disposable } from '../../../../base/common/lifecycle.js';
 import { joinPath } from '../../../../base/common/resources.js';
@@ -20,6 +21,11 @@ interface IHistoryMetaState {
 	readonly pinnedParents: Readonly<Record<string, string>>;
 	readonly pinnedSubagents: readonly string[];
 }
+
+/** Attachment reads sent to the agent server at the same time: each answer is the whole file as base64. */
+const ATTACHMENT_READS_AT_ONCE = 3;
+/** Read attachments kept in the window, so the copies of one image in a chat share its bytes. */
+const ATTACHMENT_CACHE_BYTES = 256 * 1024 * 1024;
 
 /**
  * Chat history kept by the agent server, as this window sees it: the index is the mirrored
@@ -41,6 +47,11 @@ export class RemoteAgentHistoryService extends Disposable implements IAgentHisto
 	private readonly localWorkspaces = new Map<string, IAgentSessionWorkspace>();
 	private readonly localParents = new Map<string, string>();
 	private readonly attachmentsDir: URI;
+	/** Attachments read from the server, newest last: in-flight reads are shared, read ones kept up to {@link ATTACHMENT_CACHE_BYTES}. */
+	private readonly attachments = new Map<string, { readonly read: Promise<{ bytes: Uint8Array; mime: string } | undefined>; size: number }>();
+	private attachmentsSize = 0;
+	private readonly attachmentReads = new Limiter<{ bytes: Uint8Array; mime: string } | undefined>(ATTACHMENT_READS_AT_ONCE);
+	private readonly attachmentUploads = new Limiter<string>(1);
 
 	constructor(
 		@IAgentServerClientService private readonly client: IAgentServerClientService,
@@ -138,6 +149,7 @@ export class RemoteAgentHistoryService extends Disposable implements IAgentHisto
 	setUnread(id: string, unread: boolean): Promise<void> { return this.client.call('history.setUnread', id, unread); }
 	clearWoke(id: string): Promise<void> { return this.client.call('history.clearWoke', id); }
 	markAllRead(): Promise<void> { return this.client.call('history.markAllRead'); }
+	adoptFromDisk(refresh?: readonly string[]): Promise<void> { return this.client.call('history.adoptFromDisk', refresh ?? []); }
 	setAttention(id: string, attention: AgentSessionAttention | undefined): Promise<void> { return this.client.call('history.setAttention', id, attention); }
 	settleRunning(id: string, status: Exclude<AgentSessionStatus, 'running' | 'idle'>): Promise<void> { return this.client.call('history.settleRunning', id, status); }
 	rename(id: string, title: string | undefined): Promise<void> { return this.client.call('history.rename', id, title); }
@@ -148,12 +160,57 @@ export class RemoteAgentHistoryService extends Disposable implements IAgentHisto
 		await this.client.call('history.delete', id);
 	}
 
+	/**
+	 * One upload at a time, each in a task of its own: an upload encodes the whole file as base64 on
+	 * this thread, and a prompt's dozen photos stored at once froze the window for a second or more.
+	 */
 	putAttachment(bytes: Uint8Array, mime: string): Promise<string> {
-		return this.client.call('history.putAttachment', bytes, mime);
+		return this.attachmentUploads.queue(async () => {
+			await timeout(0);
+			return this.client.call<string>('history.putAttachment', bytes, mime);
+		});
 	}
 
+	/**
+	 * One read per attachment, a few at a time. A chat whose prompt was recorded again by each restart
+	 * repeats the same images in every copy: asking for all of them at once (270 reads of 4 MB images)
+	 * ran the agent server out of memory, and the chat opened empty.
+	 */
 	getAttachment(ref: string): Promise<{ bytes: Uint8Array; mime: string } | undefined> {
-		return this.client.call('history.getAttachment', ref);
+		const known = this.attachments.get(ref);
+		if (known) {
+			// Most recently used last.
+			this.attachments.delete(ref);
+			this.attachments.set(ref, known);
+			return known.read;
+		}
+		const entry = { read: this.attachmentReads.queue(() => this.client.call<{ bytes: Uint8Array; mime: string } | undefined>('history.getAttachment', ref)), size: 0 };
+		this.attachments.set(ref, entry);
+		entry.read.then(attachment => {
+			if (!attachment) {
+				// Not stored (yet): the next ask reads again.
+				if (this.attachments.get(ref) === entry) {
+					this.attachments.delete(ref);
+				}
+				return;
+			}
+			entry.size = attachment.bytes.byteLength;
+			this.attachmentsSize += entry.size;
+			for (const [oldest, cached] of this.attachments) {
+				if (this.attachmentsSize <= ATTACHMENT_CACHE_BYTES || cached === entry) {
+					break;
+				}
+				if (cached.size) {
+					this.attachments.delete(oldest);
+					this.attachmentsSize -= cached.size;
+				}
+			}
+		}, () => {
+			if (this.attachments.get(ref) === entry) {
+				this.attachments.delete(ref);
+			}
+		});
+		return entry.read;
 	}
 
 	attachmentResource(ref: string): URI | undefined {

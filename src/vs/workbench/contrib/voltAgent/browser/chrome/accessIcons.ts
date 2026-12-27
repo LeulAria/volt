@@ -121,23 +121,26 @@ export function createWorktreeIcon(): HTMLElement {
 	return svgIcon(WORKTREE_ICON_PATHS.map(d => ({ d })), [], 'worktree', '1.5');
 }
 
-/** Volt Guard's shield, drawn on the card a sandbox refusal shows in the transcript. Square caps, as drawn. */
+/**
+ * Volt Guard's shield, drawn on the card a sandbox refusal shows in the transcript: one outline and
+ * a check (lucide:shield-check, on a 16px grid so its 1.5 stroke is 1.5px on screen).
+ */
 export function createVoltGuardIcon(): HTMLElement {
 	const el = $('span.volt-agent-svg-icon.volt-guard');
 	const svg = el.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'svg');
-	svg.setAttribute('viewBox', '0 0 24 24');
+	svg.setAttribute('viewBox', '0 0 16 16');
 	svg.setAttribute('width', '16');
 	svg.setAttribute('height', '16');
 	svg.setAttribute('aria-hidden', 'true');
 	const group = el.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'g');
 	group.setAttribute('fill', 'none');
 	group.setAttribute('stroke', 'currentColor');
-	group.setAttribute('stroke-linecap', 'square');
-	group.setAttribute('stroke-miterlimit', '2');
-	group.setAttribute('stroke-width', '1');
+	group.setAttribute('stroke-linecap', 'round');
+	group.setAttribute('stroke-linejoin', 'round');
+	group.setAttribute('stroke-width', '1.5');
 	for (const d of [
-		'm11.65 2.88l.35-.131l.35.131l6.5 2.4l.652.244l-.002.696v5.28c0 4.75-3.25 8.25-7.5 9.75c-4.25-1.5-7.5-5-7.5-9.75V6.22l-.002-.696l.652-.244Z',
-		'm7.45 12.09l9.35-4.28l.45-.21v3l-.45.21l-8.6 3.93l-.45.21l-.14-.48l-.47-1.69L7 12.3zm2.05 4.96l7.7-3.6',
+		'M13.33 8.67c0 3.33-2.33 5-5.11 5.97a.67.67 0 0 1-.45-.01C5 13.67 2.67 12 2.67 8.67V4a.67.67 0 0 1 .67-.67c1.33 0 3-.8 4.16-1.81a.78.78 0 0 1 1.01 0c1.16 1.02 2.82 1.81 4.16 1.81a.67.67 0 0 1 .67.67z',
+		'm6 8.33 1.33 1.34L10 7',
 	]) {
 		const path = el.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'path');
 		path.setAttribute('d', d);

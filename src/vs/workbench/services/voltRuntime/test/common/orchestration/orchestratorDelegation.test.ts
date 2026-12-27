@@ -8,7 +8,8 @@ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../base/
 import { AGENT_TASK_TOOLS, buildTaskPrompt, contractFromArgs, delegateArgsWithAliases, describeSpend, describeTask, lintTaskBrief, matchTaskModel, namedSubagentCount, placeholderBriefRefusal, requestAsksForSubagents, resolveChatTaskRefs, subagentReport, subagentSpareCount, subagentSpareKinds, taskWaitMs, titleFromBrief, withUpstreamReports } from '../../../common/orchestration/agentTasks.js';
 import { DEFAULT_ORCH_LIMITS, IOrchLimits, IOrchTask, IOrchTaskUsage, readOrchLimits } from '../../../common/orchestration/orchestrator.js';
 import { compactEnvelope, extractRoot, ORCH_EVENT_PROMPT_CHARS, parseRootSnapshot } from '../../../common/orchestration/orchestratorCodec.js';
-import { isDeliverable } from '../../../common/orchestration/orchestratorDecider.js';
+import { budgetQuestions } from '../../../common/audit/budgetQuestions.js';
+import { decideOrch, isDeliverable } from '../../../common/orchestration/orchestratorDecider.js';
 import { buildParentCapsule, userRequests } from '../../../common/orchestration/taskContext.js';
 import { foldSpend, seedSpendTracker, spendUsage } from '../../../common/orchestration/taskSpend.js';
 import { OrchSim } from './orchestratorSim.js';
@@ -195,7 +196,7 @@ suite('Volt orchestrator: handoff contract and context', () => {
 
 		assert.strictEqual(describeSpend(undefined, DEFAULT_ORCH_LIMITS), undefined);
 		assert.strictEqual(describeSpend({ usd: 4.2, tokens: 1_500_000, since: 0 }, { budgetUsd: 25, budgetTokens: 0 }), 'Subagent spend this request: $4.20 of $25.00 (1.5M tokens).');
-		assert.ok(describeSpend({ usd: 30, tokens: 10, since: 0, capped: { at: 1, reason: 'x' } }, { budgetUsd: 25, budgetTokens: 0 })!.includes('The budget ran out'));
+		assert.ok(describeSpend({ usd: 30, tokens: 10, since: 0, capped: { at: 1, reason: 'x' } }, { budgetUsd: 25, budgetTokens: 0 })!.includes('The user stopped the subagents at the budget'));
 	});
 
 	test('a task\'s spend folds per-call reports, turn totals and Claude\'s cumulative cost', () => {
@@ -223,8 +224,8 @@ suite('Volt orchestrator: handoff contract and context', () => {
 		assert.strictEqual(spendUsage(seedSpendTracker(usage(2, 5_000)), undefined).costUsd, 2);
 	});
 
-	test('limits read the budget settings: $25 by default, 0 turns a limit off', () => {
-		assert.strictEqual(readOrchLimits(() => undefined).budgetUsd, 25);
+	test('limits read the budget settings: none by default', () => {
+		assert.strictEqual(readOrchLimits(() => undefined).budgetUsd, 0);
 		assert.strictEqual(readOrchLimits(key => key === 'volt.agent.multitask.budgetUsd' ? 0 : undefined).budgetUsd, 0);
 		assert.strictEqual(readOrchLimits(key => key === 'volt.agent.multitask.budgetTokens' ? 2_000_000.7 : undefined).budgetTokens, 2_000_000);
 		assert.strictEqual(readOrchLimits(key => key === 'volt.agent.multitask.budgetUsd' ? -3 : undefined).budgetUsd, 0);
@@ -237,7 +238,8 @@ suite('Volt orchestrator: budgets, dependencies and fallbacks', () => {
 
 	const budget: IOrchLimits = { ...DEFAULT_ORCH_LIMITS, budgetUsd: 10 };
 
-	test('a tree\'s subagent spend adds up per request; past the budget the work stops and no more starts until the user\'s next message', () => {
+	/** Two running subagents of root, the request over its $10 budget, one more waiting. */
+	function reached(): { sim: OrchSim; a: string; b: string; nested: string; held: string } {
 		const sim = new OrchSim(budget);
 		sim.submit('root', 'build it');
 		sim.start('root');
@@ -247,51 +249,131 @@ suite('Volt orchestrator: budgets, dependencies and fallbacks', () => {
 		sim.start(sim.childOf(b));
 		// The child of `a` delegates once more: depth 2.
 		const nested = sim.spawn(sim.childOf(a), 'part a, piece 1').taskId!;
-
 		sim.run({ type: 'task.usage', taskId: a, usage: usage(3) });
 		sim.run({ type: 'task.usage', taskId: a, usage: usage(4) });
 		assert.strictEqual(sim.thread('root').spend?.usd, 4, 'totals, not increments: a repeat adds only the growth');
 		sim.run({ type: 'task.usage', taskId: b, usage: usage(5) });
-		assert.strictEqual(sim.thread('root').spend?.usd, 9);
-		assert.ok(!sim.thread('root').spend?.capped);
-
+		assert.ok(!sim.thread('root').spend?.ask);
 		sim.run({ type: 'task.usage', taskId: nested, usage: usage(1.5) });
-		assert.ok(sim.thread('root').spend?.capped, 'the nested task\'s spend counts for the root too');
-		assert.strictEqual(sim.state.tasks[a].state, 'failed');
-		assert.strictEqual(sim.state.tasks[b].state, 'failed');
-		assert.ok(sim.state.tasks[a].error?.startsWith('Stopped: This request\'s subagents spent $10.50 of their $10.00 budget.'));
-		assert.strictEqual(sim.state.tasks[a].delivery, 'pending', 'the root hears why its tasks stopped');
+		const held = sim.spawn('root', 'part c').taskId!;
+		return { sim, a, b, nested, held };
+	}
+
+	test('a reached budget asks and stops nothing: what runs goes on, what has not started waits', () => {
+		const { sim, a, b, nested, held } = reached();
+		assert.strictEqual(sim.thread('root').spend?.ask?.reason, 'This request\'s subagents spent $10.50 of their $10.00 budget.', 'the nested task\'s spend counts for the root too');
+		assert.deepStrictEqual([a, b, nested].map(id => sim.state.tasks[id].state), ['running', 'running', 'running']);
+		assert.strictEqual(sim.thread('root').active?.phase, 'running', 'the parent chat goes on');
+		assert.strictEqual(sim.state.tasks[held].state, 'queued');
+		const [question] = budgetQuestions(sim.state, 'root', budget);
+		assert.deepStrictEqual(
+			[question.kind, question.spent, question.cap, question.step, question.running, question.held, question.top.map(item => item.usd), question.dismissed],
+			['request', 10.5, 10, 10, 3, 1, [5, 4, 1.5], false]);
+	});
+
+	test('Continue allows one more budget and starts what waited; the next crossing asks again', () => {
+		const { sim, a, held } = reached();
+		const saved = parseRootSnapshot(JSON.parse(JSON.stringify(extractRoot(sim.state, 'root', [], 1))));
+		assert.deepStrictEqual(saved?.threads.find(thread => thread.id === 'root')?.spend, sim.thread('root').spend, 'the question survives a restart');
+		sim.run({ type: 'budget.answer', threadId: 'root', answer: 'continue' });
+		assert.strictEqual(sim.state.tasks[held].state, 'running');
+		assert.deepStrictEqual([sim.thread('root').spend?.ask, sim.thread('root').spend?.allowedUsd], [undefined, 20.5]);
+		assert.deepStrictEqual(budgetQuestions(sim.state, 'root', budget), []);
+		sim.run({ type: 'task.usage', taskId: a, usage: usage(13.9) });
+		assert.ok(!sim.thread('root').spend?.ask);
+		sim.run({ type: 'task.usage', taskId: a, usage: usage(14) });
+		assert.ok(sim.thread('root').spend?.ask?.reason.includes('$20.50 of their $20.50'));
+	});
+
+	test('Continue after a restart starts the subagents that were still waiting', () => {
+		const { sim, held } = reached();
+		sim.run({ type: 'recover' });
+		assert.strictEqual(sim.thread(sim.childOf(held)).pause, 'interrupted');
+		assert.ok(sim.thread('root').spend?.ask, 'the question is still open');
+		sim.run({ type: 'budget.answer', threadId: 'root', answer: 'continue' });
+		assert.strictEqual(sim.state.tasks[held].state, 'running');
+		assert.ok(sim.thread(sim.childOf(held)).active, 'its brief went out');
+	});
+
+	test('Stop ends the subagents only, and no more start until the user\'s next message', () => {
+		const { sim, a, b, nested, held } = reached();
+		sim.run({ type: 'budget.answer', threadId: 'root', answer: 'stop' });
+		assert.deepStrictEqual([a, b, held].map(id => sim.state.tasks[id].state), ['failed', 'failed', 'failed']);
+		assert.ok(sim.state.tasks[a].error?.startsWith('Stopped by the user at the budget. This request\'s subagents spent $10.50'));
 		assert.strictEqual(sim.state.tasks[nested].state, 'cancelled', 'a deeper task is cancelled, so its stopped parent does not wake for it');
 		assert.strictEqual(sim.state.threads[sim.childOf(a)].active?.phase, 'cancelling');
+		assert.strictEqual(sim.thread('root').active?.phase, 'running', 'the parent chat goes on');
+		assert.ok(sim.spawn('root', 'part d').rejected?.includes('no more subagents until their next message'));
 
-		const refused = sim.spawn('root', 'part c');
-		assert.ok(refused.rejected?.includes('No more subagents until the user\'s next message'));
-
-		// The root's notification turn delivers the failures and says the budget ran out.
+		// The root's notification turn delivers the failures and says why.
 		sim.settle(sim.childOf(a), 'cancelled');
 		sim.settle(sim.childOf(b), 'cancelled');
 		sim.complete('root');
 		const notification = sim.thread('root').active;
 		assert.strictEqual(notification?.kind, 'notification');
-		assert.ok(notification?.prompt.text.includes('The budget ran out'));
+		assert.ok(notification?.prompt.text.includes('The user stopped the subagents at the budget'));
 		sim.complete('root');
 
 		sim.submit('root', 'go on, spend more');
 		assert.strictEqual(sim.thread('root').spend, undefined, 'the user\'s next message starts a new count');
-		assert.ok(!sim.spawn('root', 'part c').rejected);
+		assert.ok(!sim.spawn('root', 'part d').rejected);
 	});
 
-	test('a task\'s own budget stops only that task', () => {
+	test('a dismissed question stays away until another subagent has to wait', () => {
+		const { sim, a, held } = reached();
+		sim.run({ type: 'budget.answer', threadId: 'root', answer: 'dismiss' });
+		sim.run({ type: 'task.usage', taskId: a, usage: usage(6) });
+		assert.strictEqual(budgetQuestions(sim.state, 'root', budget)[0].dismissed, true);
+		assert.strictEqual(sim.state.tasks[held].state, 'queued');
+		sim.run({ type: 'budget.answer', threadId: 'root', answer: 'reopen' });
+		assert.strictEqual(budgetQuestions(sim.state, 'root', budget)[0].dismissed, false);
+		sim.run({ type: 'budget.answer', threadId: 'root', answer: 'dismiss' });
+		sim.spawn('root', 'part d');
+		assert.strictEqual(budgetQuestions(sim.state, 'root', budget)[0].dismissed, false);
+	});
+
+	test('the question closes by itself once no subagent is left, and an answer to it then is refused', () => {
+		const { sim, a, b, nested, held } = reached();
+		sim.run({ type: 'task.cancel', taskId: held });
+		sim.complete(sim.childOf(nested), 'done', 'ok');
+		// The nested report wakes `a` for one more turn before it reports itself.
+		for (const id of [a, b]) {
+			while (sim.thread(sim.childOf(id)).active) {
+				sim.complete(sim.childOf(id), 'done', 'ok');
+			}
+		}
+		assert.deepStrictEqual([nested, a, b, held].map(id => sim.state.tasks[id].state), ['completed', 'completed', 'completed', 'cancelled']);
+		assert.strictEqual(sim.thread('root').spend?.ask, undefined);
+		assert.ok(decideOrch(sim.state, { type: 'budget.answer', threadId: 'root', answer: 'stop', id: 'late', at: sim.now }, budget).rejected);
+	});
+
+	test('without a budget nothing is asked, however much is spent', () => {
+		const sim = new OrchSim({ ...DEFAULT_ORCH_LIMITS });
+		sim.submit('root', 'go');
+		sim.start('root');
+		const task = sim.spawn('root', 'big job').taskId!;
+		sim.run({ type: 'task.usage', taskId: task, usage: usage(500) });
+		assert.strictEqual(sim.thread('root').spend?.ask, undefined);
+		assert.strictEqual(sim.state.tasks[task].state, 'running');
+	});
+
+	test('a task\'s own budget asks about that task only', () => {
 		const sim = new OrchSim(budget);
 		sim.submit('root', 'go');
 		sim.start('root');
 		const capped = sim.spawn('root', 'small job', { budgetUsd: 1 }).taskId!;
 		const other = sim.spawn('root', 'other job').taskId!;
 		sim.run({ type: 'task.usage', taskId: capped, usage: usage(1.2) });
+		assert.strictEqual(sim.state.tasks[capped].state, 'running');
+		assert.ok(!sim.thread('root').spend?.ask);
+		assert.deepStrictEqual(budgetQuestions(sim.state, 'root', budget).map(question => [question.kind, question.taskId, question.spent, question.cap]), [['task', capped, 1.2, 1]]);
+		sim.run({ type: 'budget.answer', threadId: 'root', taskId: capped, answer: 'continue' });
+		assert.deepStrictEqual([sim.state.tasks[capped].budgetUsd, sim.state.tasks[capped].budgetAsk], [2.2, undefined]);
+		sim.run({ type: 'task.usage', taskId: capped, usage: usage(2.5) });
+		sim.run({ type: 'budget.answer', threadId: 'root', taskId: capped, answer: 'stop' });
 		assert.strictEqual(sim.state.tasks[capped].state, 'failed');
-		assert.ok(sim.state.tasks[capped].error?.includes('of its $1.00 budget'));
-		assert.ok(['queued', 'running'].includes(sim.state.tasks[other].state));
-		assert.ok(!sim.thread('root').spend?.capped);
+		assert.ok(sim.state.tasks[capped].error?.includes('of its $2.20 budget'));
+		assert.strictEqual(sim.state.tasks[other].state, 'running');
 	});
 
 	test('a task with `after` waits without a slot, then starts with the reports it waited for', () => {

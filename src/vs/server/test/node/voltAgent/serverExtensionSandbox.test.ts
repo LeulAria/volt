@@ -8,6 +8,7 @@
 // the desktop's ticket is single use, from this computer only (P6-TICKET-1).
 
 import assert from 'assert';
+import { ISecretStorageService } from '../../../../platform/secrets/common/secrets.js';
 import { promises as fs } from 'fs';
 import type * as http from 'http';
 import type { Socket } from 'net';
@@ -121,7 +122,7 @@ suite('Volt agent server: sandboxed extension hosts (P2, P6)', () => {
 		const workbench = store.add(new ServerWorkbench({
 			userDataDir: root, serverDir: join(root, 'agentServer'), label: 'test', environmentId: () => 'e', authorize: () => undefined,
 			resolveEnv: async () => ({}), git: undefined!, sendFile: async () => false,
-		}, new TestConfigurationService(), new NullLogService()));
+		}, new TestConfigurationService(), new NullLogService(), { get: async () => undefined, set: async () => undefined } as unknown as ISecretStorageService));
 		await workbench.issueExtensionHostTicket('relative/dir');
 		await workbench.issueExtensionHostTicket(join(root, 'missing'));
 		await workbench.issueExtensionHostTicket(desktopDir);
@@ -145,7 +146,7 @@ suite('Volt agent server: sandboxed extension hosts (P2, P6)', () => {
 		const workbench = store.add(new ServerWorkbench({
 			userDataDir: root, serverDir: join(root, 'agentServer'), label: 'test', environmentId: () => 'e', authorize: () => undefined,
 			resolveEnv: async () => ({}), git: undefined!, sendFile: async () => false,
-		}, new TestConfigurationService(), new NullLogService()));
+		}, new TestConfigurationService(), new NullLogService(), { get: async () => undefined, set: async () => undefined } as unknown as ISecretStorageService));
 		const upgraded: string[] = [];
 		// The VS Code server itself is not started here: only who gets through to it.
 		Object.assign(workbench, { ensureServer: async () => ({ handleUpgrade: (req: http.IncomingMessage) => upgraded.push(req.url ?? '') }) });

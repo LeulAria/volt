@@ -6,6 +6,7 @@
 import assert from 'assert';
 import { Emitter, Event } from '../../../../../base/common/event.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
+import { TestConfigurationService } from '../../../../../platform/configuration/test/common/testConfigurationService.js';
 import { NullLogService } from '../../../../../platform/log/common/log.js';
 import { IVoltHostMcpCall, IVoltHostMcpService } from '../../../../../platform/voltHostMcp/common/voltHostMcp.js';
 import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
@@ -47,7 +48,7 @@ suite('Volt host MCP bridge: token revocation (B-07)', () => {
 		// `spare-1` is a warm spare agent the first chat adopted.
 		const runtime = stub<IAgentRuntimeService>({ chatFor: (id: string) => id === 'spare-1' ? 'chat-1' : id, getSandboxSettings: () => undefined, workingFolder: () => undefined });
 
-		store.add(new VoltHostMcpBridge(mcp, hostTools, new NullLogService(), runtime, history));
+		store.add(new VoltHostMcpBridge(mcp, hostTools, new NullLogService(), runtime, history, new TestConfigurationService()));
 		await Promise.resolve();
 		assert.ok(serverId);
 

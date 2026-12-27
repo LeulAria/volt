@@ -1581,3 +1581,55 @@ button.volt-tr-subagent-head:hover .volt-tr-chevron,
 .monaco-workbench.volt-layout-agent .titlebar-container.volt-fit-no-project .volt-agent-primary-header-agents {
 	display: none;
 }
+
+/* The pictures a media tool gave the agent (contact sheet, page, frame), under the steps that made them. */
+
+.volt-tr-media {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	min-width: 0;
+	max-width: 100%;
+	margin: 2px 0 4px;
+}
+
+.volt-tr-media-shot {
+	display: block;
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 100%;
+	padding: 0;
+	border: 1px solid var(--volt-md-stroke-faint);
+	border-radius: 8px;
+	background: rgba(127, 127, 127, 0.08);
+	overflow: hidden;
+	cursor: zoom-in;
+	line-height: 0;
+}
+
+.volt-tr-media-shot.loading {
+	width: 160px;
+	height: 96px;
+}
+
+.volt-tr-media-shot img {
+	display: block;
+	max-width: 100%;
+	max-height: 220px;
+	width: auto;
+	height: auto;
+	object-fit: contain;
+}
+
+.volt-tr-media.many .volt-tr-media-shot img {
+	max-height: 132px;
+}
+
+.volt-tr-media-shot:hover {
+	border-color: var(--vscode-focusBorder);
+}
+
+.volt-tr-media-shot:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 1px;
+}

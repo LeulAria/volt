@@ -41,6 +41,7 @@ import { AgentModelPicker } from '../picker/agentModelPicker.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { normalizeVoltMode } from '../../../../services/voltRuntime/common/modes.js';
 import { VOLT_FONT_FAMILY } from '../../common/agentTypography.js';
+import type { IFileToolGroup } from '../../common/fileTools.js';
 
 export interface IBrowserComposerCallbacks {
 	onSubmit(text: string): void;
@@ -68,6 +69,8 @@ export interface IBrowserComposerCallbacks {
 	 * from the toolbar); off, it goes to the chat at once.
 	 */
 	batch?: { get(): boolean; set(on: boolean): void };
+	/** What agents can do to the file this composer comments on, for its `@` panel. */
+	fileTools?(): readonly IFileToolGroup[];
 	/** Images and videos can be attached (+ menu, paste, drop): thumbnails above the text. On unless false. */
 	images?: boolean;
 }
@@ -501,7 +504,7 @@ export class BrowserAgentComposer extends Disposable {
 		}
 	}
 
-	appendPlainText(text: string): void {
+	appendPlainText(text: string, mentions: readonly IAgentDisplayMention[] = []): void {
 		const extra = text.trim();
 		if (!extra) {
 			return;
@@ -518,6 +521,7 @@ export class BrowserAgentComposer extends Disposable {
 			range: { startLineNumber: endLine, startColumn: endColumn, endLineNumber: endLine, endColumn },
 			text: `${prefix}${extra}`,
 		}]);
+		this.mentionController?.attachMentions(mentions, model.getValueLength() - extra.length);
 		const last = model.getLineCount();
 		const column = model.getLineMaxColumn(last);
 		this.editor?.setPosition({ lineNumber: last, column });
@@ -808,7 +812,7 @@ export class BrowserAgentComposer extends Disposable {
 		this.mentionController.onDidHoverMention = mention => this.callbacks.onHoverMention?.(mention);
 		this.mentionController.onDidRemoveMention = mention => this.callbacks.onRemoveMention?.(mention);
 		this.mentionController.bindDropTarget(this.element);
-		this.mentionController.setHost({ anchor: this.element });
+		this.mentionController.setHost({ anchor: this.element, fileTools: this.callbacks.fileTools });
 		if (this.callbacks.images !== false) {
 			this.mentionController.bindImageStrip(this.element, this.monacoHost);
 			this._register(this.mentionController.onDidChangeMedia(() => {
@@ -823,10 +827,13 @@ export class BrowserAgentComposer extends Disposable {
 			this.element.classList.remove('focused');
 			this.callbacks.onBlur?.();
 		}));
-		this._register(this.editor.onDidChangeModelContent(() => {
+		this._register(this.editor.onDidChangeModelContent(e => {
 			this.syncPlaceholder();
 			this.syncSend();
 			this.layout();
+			if (!e.isFlush && (this.editor?.hasTextFocus() || this.dictatedText.writing)) {
+				this.revealCursor();
+			}
 		}));
 		this._register(this.editor.onDidContentSizeChange(e => {
 			if (e.contentHeightChanged) {
@@ -839,8 +846,8 @@ export class BrowserAgentComposer extends Disposable {
 			}
 		}));
 		this._register(this.editor.onKeyDown(e => {
-			// The @ panel already used this key.
-			if (e.browserEvent.defaultPrevented) {
+			// The @ panel already used this key. The text area marks every Escape as handled: one the panel took is stopped too.
+			if (e.browserEvent.defaultPrevented && (e.keyCode !== KeyCode.Escape || e.browserEvent.cancelBubble)) {
 				return;
 			}
 			if (e.keyCode === KeyCode.Escape && this.dictation.active) {

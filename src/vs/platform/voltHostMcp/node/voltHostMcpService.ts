@@ -256,6 +256,15 @@ export class VoltHostMcpService extends Disposable implements IVoltHostMcpServic
 		}
 	}
 
+	/** Who each session's agent says it is. */
+	private readonly clients = new Map<string, string>();
+
+	/** Claude Code loads schemas when it needs them; an agent that does not say who it is gets the full list. */
+	private wantsSlim(serverId: string, sessionId: string | undefined): boolean {
+		const client = this.clients.get(`${serverId}/${sessionId ?? ''}`);
+		return !!client && !/claude/i.test(client);
+	}
+
 	private toolsFor(serverId: string, groups: ReadonlySet<string> | undefined): readonly IVoltHostMcpToolInfo[] {
 		const tools = this.servers.get(serverId)?.tools ?? [];
 		return groups ? tools.filter(tool => tool.group !== undefined && groups.has(tool.group)) : tools;
@@ -268,6 +277,10 @@ export class VoltHostMcpService extends Disposable implements IVoltHostMcpServic
 		}
 		switch (message.method) {
 			case 'initialize':
+				this.clients.set(`${serverId}/${sessionId ?? ''}`, String((message.params as { clientInfo?: { name?: unknown } } | undefined)?.clientInfo?.name ?? '').slice(0, 80));
+				if (this.clients.size > 500) {
+					this.clients.delete(this.clients.keys().next().value!);
+				}
 				return ok(id, {
 					protocolVersion: (message.params as { protocolVersion?: string } | undefined)?.protocolVersion ?? '2025-03-26',
 					capabilities: { tools: { listChanged: false } },
@@ -278,7 +291,8 @@ export class VoltHostMcpService extends Disposable implements IVoltHostMcpServic
 				return ok(id, {});
 			case 'tools/list':
 				return ok(id, {
-					tools: this.toolsFor(serverId, groups).map(({ group: _group, aliases: _aliases, metaInFullListOnly, ...tool }) => {
+					tools: this.toolsFor(serverId, groups).map(({ group: _group, aliases: _aliases, metaInFullListOnly, slim, ...listed }) => {
+						const tool = slim && this.wantsSlim(serverId, sessionId) ? { ...listed, ...slim } : listed;
 						if (groups && metaInFullListOnly) {
 							const { _meta: _dropped, ...rest } = tool;
 							return rest;

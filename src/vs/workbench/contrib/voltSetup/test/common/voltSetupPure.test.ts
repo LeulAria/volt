@@ -5,7 +5,7 @@
 
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
-import { AGENT_SETUP, agentSetupInfo, authCheckCommand, installCommand, parseAuthCheck, parseCredentialsFile } from '../../common/agentSetup.js';
+import { AGENT_SETUP, agentSetupInfo, authCheckCommand, installCommand, parseAuthCheck, parseCredentialsFile, updateCommand } from '../../common/agentSetup.js';
 import { formatEnvText, normalizeProjectSettings, parseEnvText, projectForPath, readWorktreeSetup, stepsFromText, withProjectSettings, writeWorktreeSetup } from '../../common/projectSettings.js';
 
 /** `CLI_AGENT_DEFINITIONS` ids (browser code, so listed here). */
@@ -30,6 +30,14 @@ suite('Volt setup: agent CLIs', () => {
 		}
 		// No verified script for Grok: the wizard links the guide.
 		assert.strictEqual(installCommand(agentSetupInfo('grok')!, 'mac'), undefined);
+	});
+
+	test('an update is the CLI\'s own updater, or its installer again', () => {
+		assert.strictEqual(updateCommand(agentSetupInfo('claude-code')!, 'mac'), 'claude update');
+		assert.strictEqual(updateCommand(agentSetupInfo('opencode')!, 'linux'), 'opencode upgrade');
+		assert.strictEqual(updateCommand(agentSetupInfo('pi')!, 'mac'), installCommand(agentSetupInfo('pi')!, 'mac'));
+		// No verified script for Grok, so nothing to run.
+		assert.strictEqual(updateCommand(agentSetupInfo('grok')!, 'mac'), undefined);
 	});
 
 	test('status commands use the found executable', () => {

@@ -21,7 +21,7 @@ suite('Volt voice chat on this computer', () => {
 	});
 
 	test('a sent task is acknowledged by its receipt', () => {
-		assert.strictEqual(localToolWords('send_task', { receipt: 'under way' }), 'On it.');
+		assert.strictEqual(localToolWords('send_task', { receipt: 'under way' }), 'Got it. I\'ll start on that now.');
 		assert.strictEqual(localToolWords('send_task', { receipt: 'under way', steered: true }), 'Got it. I passed that to the agent.');
 		assert.strictEqual(localToolWords('send_task', { receipt: 'queued behind the current work', behind: 'x' }), 'Queued. It starts after the current work.');
 		assert.strictEqual(localToolWords('send_task', { receipt: 'already under way' }), 'That is already under way.');

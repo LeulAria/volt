@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cards</title>
+<style>
+	body { margin: 0; background: #fff }
+	.head { width: 960px; display: flex; justify-content: space-between; align-items: center; font: 550 25px 'Inter', sans-serif; letter-spacing: -.02em; color: var(--ink) } .head b { font-weight: 650; display: flex; gap: 12px; align-items: center; font-size: 29px; letter-spacing: -.035em } .head span { opacity: .55 }
+	.app { position: absolute; inset: 0; padding: 104px 22px 34px; box-sizing: border-box; display: flex; flex-direction: column; background: linear-gradient(#e2703c 4%, #ee9d72 24%, #7fc3cf 47%, #56b3c6 58%, #e9f5f7 82%) }
+	.app .small { text-align: center; color: #fff; font-size: 15px; opacity: .92 } .app .big { text-align: center; color: #fff; font: 600 68px/1.05 'Inter Tight', sans-serif; letter-spacing: -.045em; margin: 8px 0 2px }
+	.sheet { margin-top: auto; background: #fff; border-radius: 34px; padding: 24px; box-shadow: 0 18px 40px #0b46521f; font-size: 15px; color: #7b8189 } .sheet .r { display: flex; justify-content: space-between; align-items: center } .sheet b { color: #101114; font-weight: 600; font-variant-numeric: tabular-nums } .sheet .goal { font: 600 34px/1.2 'Inter Tight', sans-serif; letter-spacing: -.04em; color: #101114 }
+	.meter { height: 13px; border-radius: 7px; background: #eceef0; margin: 9px 0 11px; overflow: hidden } .meter i { display: block; height: 100%; width: 62%; border-radius: 7px; background: linear-gradient(90deg, #35d4ee, #0c5663) }
+	.cta { margin-top: 18px; height: 56px; border-radius: 28px; background: #101114; color: #fff; display: grid; place-items: center; font-weight: 550; font-size: 17px }
+	.set { width: 860px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 74px 0; justify-items: center; color: #fff }
+	.stat { font: 560 250px/0.9 'Inter Tight', sans-serif; letter-spacing: -.06em; color: #fff }
+</style>
+</head>
+<body>
+<script type="module">
+// Four pictures for one post, drawn as ONE wide picture and cut: what crosses a cut runs on in the next card.
+// motion_render { kind: "image", slices: 4, scale: 1.5 }. X shows up to 4 side by side; Instagram and LinkedIn swipe up to 10.
+import { film, key } from 'volt/motion.js';
+import { Stage } from 'volt/stage.js';
+import { Surface } from 'volt/surface.js';
+import { phone } from 'volt/device.js';
+import { icon } from 'volt/ui.js';
+
+const W = 1080, H = 1350, COUNT = 4;
+const stage = new Stage({ width: W * COUNT, height: H, finish: { grain: .02, vignette: 0 } });
+const place = (card, x = 0) => (card - (COUNT - 1) / 2) * W + x;
+
+const paper = new Surface('plain', { colors: ['#f4f4f2', '#f4f4f2', '#f4f4f2', '#f4f4f2'] });
+const sky = new Surface('glow', { colors: ['#6fc0cf', '#2b93aa', '#146f86', '#0f6077'], scale: 1.9, light: .75, angle: 200, amount: .6 });
+
+const curve = '<svg width="346" height="128" viewBox="0 0 346 128" fill="none" style="display:block;margin:14px 0 0"><path d="M0 108C60 118 96 100 128 88S214 62 236 44s70-30 110-36" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".95"/><circle cx="110" cy="96" r="8" fill="#fff" opacity=".8"/><circle cx="236" cy="44" r="10" fill="#fff"/></svg>';
+const screen = `<div class="app"><div class="small">Last night</div><div class="big">7h 43m</div><div class="small">23 minutes more than usual</div>${curve}
+	<div class="sheet"><div class="r"><span>Sleep goal</span><b style="font-size:14px;display:flex;gap:5px;align-items:center">This week ${icon('chevron-down', { size: 14 })}</b></div><div class="goal">8h</div><div class="meter"><i></i></div><div class="r"><span>Deep sleep</span><span>To the goal</span></div><div class="r"><b>1h 52m</b><b>17m</b></div><div class="cta">See the night</div></div></div>`;
+const device = await stage.html(phone(screen, { on: '#fff', light: true }), { scale: 5, shadow: { y: 40, blur: 90, opacity: .22, radius: 70 } });
+const head = (right, ink) => stage.html(`<div class="head" style="--ink:${ink}"><b>${icon('moon-star', { size: 34, stroke: 2.2 })}Drift</b><span>${right}</span></div>`, { scale: 2.5 });
+const heads = await Promise.all([head('Sleep, measured', '#101114'), head('2 of 4', '#101114'), head('3 of 4', '#fff'), head('4 of 4', '#fff')]);
+const type = (text, options) => stage.text(text, { size: 104, weight: 560, tracking: -.05, leading: 1, align: 'left', scale: 2.5, ...options });
+const [one, two, three, four, under] = await Promise.all([
+	type('Your night,<br>in one line.', { color: '#101114' }), type('Goal in.<br>Guessing out.', { color: '#101114' }), type('Every state<br>has a sign.'), type('of people sleep longer<br>after two weeks.', { size: 62, weight: 500, tracking: -.035, leading: 1.12 }), type('Sample figure. Replace it with your own study.', { size: 24, weight: 450, tracking: -.01 }),
+]);
+const signs = await stage.html(`<div class="set">${['bed', 'moon', 'alarm-clock', 'cloud-moon', 'bed-double', 'sunrise', 'bell-off', 'coffee', 'wind', 'thermometer', 'heart-pulse', 'headphones', 'lamp', 'glass-water', 'book-open', 'sun'].map(name => icon(name, { size: 92, stroke: 1.35 })).join('')}</div>`, { scale: 2.5 });
+const share = await stage.html('<div class="stat">71%</div>', { scale: 2.5 });
+
+film({
+	stage, duration: 1,
+	seek() {
+		stage.begin(0);
+		stage.paint(paper);
+		// The colour starts inside card two and fills the rest: the eye follows it to the next card.
+		stage.paint(sky, { wipe: { at: .478, angle: 180, soft: .035 } });
+		heads.forEach((layer, card) => layer.at({ x: place(card), y: -H / 2 + 84 }));
+		one.at({ x: place(0, -480), y: -H / 2 + 172, anchor: [0, 0] });
+		device.at({ x: place(0, 200), y: 330, scale: 1.18, rotate: -7 });
+		two.at({ x: place(1, -480), y: -H / 2 + 172, anchor: [0, 0] });
+		// The same phone, close, standing across the cut between two and three.
+		device.stand ??= stage.add(new device.constructor(stage, { texture: device.texture, width: device.width, height: device.height, density: device.density, shadow: { y: 50, blur: 120, opacity: .3, radius: 70 } }));
+		device.stand.at({ x: place(1, 560), y: 420, scale: 1.52, rotate: 8 });
+		three.at({ x: place(2, -130), y: -H / 2 + 172, anchor: [0, 0] });
+		signs.at({ x: place(2, 180), y: 200, scale: .72 });
+		share.at({ x: place(3, -480), y: -60, anchor: [0, .5] });
+		four.at({ x: place(3, -478), y: 90, anchor: [0, 0] });
+		under.at({ x: place(3, -480), y: H / 2 - 110, anchor: [0, 0], opacity: .8 });
+		return stage.draw();
+	},
+});
+</script>
+</body>
+</html>

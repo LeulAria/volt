@@ -4,18 +4,25 @@
  *--------------------------------------------------------------------------------------------*/
 
 /* Project MCP server approval card above the composer: the worktree setup card's opaque surface
- * (never see-through or blurred over the window, volt-transparent-window skill). */
+ * (never see-through or blurred over the window, volt-transparent-window skill), as wide as the
+ * composer. Laid out as a VS Code panel: a header bar, the command in the editor's colours (a diff
+ * when it changed), property rows, and a footer bar with the two buttons. */
 .volt-mcp-approval {
+	--volt-mcp-line: color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+	--volt-mcp-muted: var(--vscode-descriptionForeground);
+	display: flex;
+	flex-direction: column;
 	width: 100%;
 	max-width: 728px;
 	margin: 0 auto 6px;
 	box-sizing: border-box;
-	padding: 8px 10px 10px;
 	border-radius: 12px;
 	background: #222222;
 	border: 1px solid rgba(255, 255, 255, 0.1);
 	color: var(--vscode-foreground);
-	font-size: 12.5px;
+	font-size: 13px;
+	line-height: 18px;
+	overflow: hidden;
 }
 
 .monaco-workbench.vs .volt-mcp-approval,
@@ -24,96 +31,232 @@
 	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
 }
 
+/* A new chat's composer is narrower: the card is as wide as it. */
+.volt-agent-editor:not(.has-turns):not(.zoomed):not(.resized):not(.browser-hosted) .volt-mcp-approval {
+	max-width: 560px;
+}
+
 .volt-mcp-approval.hidden {
 	display: none;
 }
+
+/* Header bar */
 
 .volt-mcp-approval-head {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	min-height: 22px;
+	height: 36px;
 	min-width: 0;
+	padding: 0 12px;
+	border-bottom: 1px solid var(--volt-mcp-line);
 }
 
 .volt-mcp-approval-mark {
 	display: flex;
+	flex: none;
 }
 
-.volt-mcp-approval-mark .codicon {
-	font-size: 14px;
+.volt-mcp-approval .volt-mcp-approval-mark .codicon[class*='codicon-'] {
+	font-size: 16px;
+	color: var(--vscode-icon-foreground);
 }
 
 .volt-mcp-approval-title {
-	font-weight: 500;
+	flex: 1 1 auto;
+	min-width: 0;
+	font-weight: 600;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-.volt-mcp-approval-detail {
-	margin-left: auto;
-	color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+.volt-mcp-approval-file {
+	flex: 0 1 auto;
+	min-width: 60px;
+	padding: 1px 4px;
+	margin-right: -4px;
+	border: 0;
+	border-radius: 4px;
+	background: none;
+	color: var(--volt-mcp-muted);
+	font-family: inherit;
+	font-size: 12px;
+	line-height: 18px;
+	text-align: right;
+	overflow: hidden;
+	text-overflow: ellipsis;
 	white-space: nowrap;
+	cursor: pointer;
 }
 
-.volt-mcp-approval-lead {
-	margin: 4px 0 8px 22px;
-	color: color-mix(in srgb, var(--vscode-foreground) 70%, transparent);
-	line-height: 1.4;
+.volt-mcp-approval-file:hover {
+	color: var(--vscode-textLink-foreground);
+	text-decoration: underline;
 }
 
-.volt-mcp-approval-section {
-	margin-bottom: 4px;
-	font-weight: 500;
+.volt-mcp-approval-file:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
 }
 
-.volt-mcp-approval-changes {
-	margin: 0 0 8px 22px;
+.volt-mcp-approval-count {
+	flex: none;
+	padding: 0 6px;
+	margin-left: 4px;
+	border-radius: 9px;
+	background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+	font-size: 11px;
+	line-height: 18px;
+	font-variant-numeric: tabular-nums;
+	color: var(--volt-mcp-muted);
 }
 
-.volt-mcp-approval-change {
+/* What it runs. A long command scrolls here, so the buttons stay on screen. */
+
+.volt-mcp-approval-body {
+	max-height: 240px;
+	overflow-y: auto;
+}
+
+.volt-mcp-approval code {
+	padding: 0;
+	background: none;
+	color: inherit;
+	font-family: var(--monaco-monospace-font);
+	font-size: 12px;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+	user-select: text;
+}
+
+.volt-mcp-approval-command {
+	padding: 8px 0;
+	border-bottom: 1px solid var(--volt-mcp-line);
+	background: color-mix(in srgb, var(--vscode-foreground) 3%, transparent);
+}
+
+.volt-mcp-approval-command .line {
 	display: flex;
-	align-items: baseline;
-	gap: 6px;
-	min-width: 0;
-	padding: 1px 0;
+	padding: 1px 12px;
+	line-height: 20px;
 }
 
-.volt-mcp-approval-arrow {
-	display: flex;
-	align-self: center;
-	opacity: 0.6;
+/* The pair fills the strip, edge to edge. */
+.volt-mcp-approval-command .line.removed {
+	margin-top: -8px;
+	padding-top: 4px;
+	padding-bottom: 4px;
+	background: var(--vscode-diffEditor-removedLineBackground, rgba(255, 0, 0, 0.2));
 }
 
-.volt-mcp-approval-before {
-	text-decoration: line-through;
-	opacity: 0.7;
+.volt-mcp-approval-command .line.added {
+	margin-bottom: -8px;
+	padding-top: 4px;
+	padding-bottom: 4px;
+	background: var(--vscode-diffEditor-insertedLineBackground, rgba(155, 185, 85, 0.2));
+}
+
+.volt-mcp-approval-command .sign {
+	flex: none;
+	width: 16px;
+	font-family: var(--monaco-monospace-font);
+	font-size: 12px;
+	color: var(--volt-mcp-muted);
+	user-select: none;
 }
 
 .volt-mcp-approval-spec {
 	display: grid;
 	grid-template-columns: max-content minmax(0, 1fr);
-	gap: 3px 12px;
-	margin: 0 0 10px 22px;
+	gap: 6px 20px;
+	padding: 10px 12px;
+	font-size: 12px;
+}
+
+.volt-mcp-approval-spec:empty {
+	display: none;
 }
 
 .volt-mcp-approval-label {
-	color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+	color: var(--volt-mcp-muted);
 	white-space: nowrap;
 }
 
-.volt-mcp-approval-value,
-.volt-mcp-approval-before,
-.volt-mcp-approval-after {
-	font-family: var(--monaco-monospace-font);
+.volt-mcp-approval-value {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 8px;
+	min-width: 0;
+}
+
+.volt-mcp-approval-value .before {
+	color: var(--volt-mcp-muted);
+	text-decoration: line-through;
+}
+
+.volt-mcp-approval-value .after {
+	color: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
+}
+
+.volt-mcp-approval-value .none {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	color: var(--volt-mcp-muted);
+}
+
+.volt-mcp-approval-value .none.missing {
+	color: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.volt-mcp-approval .volt-mcp-approval-value .codicon[class*='codicon-'] {
+	font-size: 14px;
+	color: inherit;
+}
+
+.volt-mcp-approval-hidden-change {
+	padding: 0 12px 10px;
 	font-size: 12px;
-	overflow-wrap: anywhere;
-	white-space: pre-wrap;
+	color: var(--volt-mcp-muted);
+}
+
+/* Footer bar */
+
+.volt-mcp-approval-foot {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 8px 8px 12px;
+	border-top: 1px solid var(--volt-mcp-line);
+}
+
+.volt-mcp-approval-shield {
+	display: flex;
+	flex: none;
+}
+
+.volt-mcp-approval .volt-mcp-approval-shield .codicon[class*='codicon-'] {
+	font-size: 14px;
+	color: var(--volt-mcp-muted);
+}
+
+.volt-mcp-approval-lead {
+	flex: 1;
+	min-width: 0;
+	font-size: 12px;
+	line-height: 16px;
+	color: var(--volt-mcp-muted);
 }
 
 .volt-mcp-approval-actions {
 	display: flex;
+	flex: none;
 	gap: 6px;
-	margin-left: 22px;
+	margin-left: 8px;
+}
+
+.monaco-workbench .volt-mcp-approval-actions .volt-button {
+	height: 26px;
+	font-size: 12px;
 }

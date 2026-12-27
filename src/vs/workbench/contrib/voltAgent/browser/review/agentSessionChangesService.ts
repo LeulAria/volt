@@ -6,6 +6,7 @@
 import { Emitter, Event, IValueWithChangeEvent } from '../../../../../base/common/event.js';
 import { Disposable, DisposableStore } from '../../../../../base/common/lifecycle.js';
 import { RunOnceScheduler } from '../../../../../base/common/async.js';
+import { Iterable } from '../../../../../base/common/iterator.js';
 import { ResourceMap } from '../../../../../base/common/map.js';
 import { Schemas } from '../../../../../base/common/network.js';
 import { basename, isAbsolute } from '../../../../../base/common/path.js';
@@ -402,7 +403,43 @@ export class AgentSessionChangesService extends Disposable implements IAgentSess
 		if (!session) {
 			return [];
 		}
-		return scope === 'lastTurn' ? session.lastTurn : session.uncommitted;
+		return scope === 'lastTurn' ? session.lastTurn : this.stillUncommitted(sessionId, session, session.uncommitted);
+	}
+
+	/**
+	 * A turn's snapshot diff holds everything that changed in the folder while it ran: a pull,
+	 * merge or checkout there lists thousands of files the chat never edited. Uncommitted means
+	 * what Git still shows as changed, so files already committed (or pulled) leave the list.
+	 * Without the chat's repository open in Source Control the list stays as it is.
+	 */
+	private stillUncommitted(sessionId: string, session: ISessionRecord, files: readonly IAgentSessionFileChange[]): readonly IAgentSessionFileChange[] {
+		// Only for a chat with a folder, once Git has repositories open: before that nothing is known.
+		if (!files.length || !this.sessionContext.rootFor(sessionId) || !Iterable.some(this.scmService.repositories, () => true)) {
+			return files;
+		}
+		const repositories = [...this.sessionRepositories(sessionId)];
+		const root = repositories[0]?.provider.rootUri;
+		if (!root) {
+			return files;
+		}
+		const key = (uri: URI) => extUriIgnorePathCase.getComparisonKey(this.edits.canonicalUri(onDisk(uri)));
+		const dirty = new Set<string>();
+		for (const repository of repositories) {
+			for (const group of repository.provider.groups) {
+				for (const resource of group.resources) {
+					dirty.add(key(resource.sourceUri));
+				}
+			}
+		}
+		const uriOf = (path: string) => {
+			const resolved = session.resolved.get(path);
+			if (resolved) {
+				return resolved;
+			}
+			const trimmed = path.replace(/^["'`]+|["'`]+$/g, '').trim();
+			return isAbsolute(trimmed) ? URI.file(trimmed) : joinPath(root, trimmed.replace(/^\.\//, ''));
+		};
+		return files.filter(file => dirty.has(key(uriOf(file.path))));
 	}
 
 	getStats(sessionId: string, scope: AgentChangesScope = 'uncommitted'): IAgentSessionChangeStats {

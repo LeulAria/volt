@@ -8,8 +8,12 @@ import { $, addDisposableListener, append, getWindow, reset } from '../../../../
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { Disposable, DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { Event } from '../../../../../base/common/event.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { localize } from '../../../../../nls.js';
+import { fromNow } from '../../../../../base/common/date.js';
+import { IClipboardService } from '../../../../../platform/clipboard/common/clipboardService.js';
+import { IQuickInputService, IQuickPickItem, IQuickPickSeparator } from '../../../../../platform/quickinput/common/quickInput.js';
 import { formatJobClock, formatJobDuration } from '../../../../services/voltRuntime/common/jobs/jobWatch.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { formatTimerCountdown, timerRunLabel } from '../../../../services/voltRuntime/common/jobs/agentTimers.js';
@@ -51,17 +55,27 @@ export class AgentJobWaitRows extends Disposable {
 	private clock: number | undefined;
 
 	constructor(
-		private readonly threadInner: HTMLElement,
+		/** The shown chat's transcript (each chat has its own; parked chats keep theirs hidden). */
+		private readonly threadInner: () => HTMLElement,
+		/** Another chat's transcript is shown (`AgentThreadView.onDidChangeContent`). */
+		onDidChangeThread: Event<HTMLElement>,
 		/** The rows appeared, went or changed height: the thread re-measures (and keeps to its end). */
 		private readonly onDidResize: () => void,
 		@IAgentJobWaitsService private readonly service: IAgentJobWaitsService,
 		@IAgentTimersService private readonly timers: IAgentTimersService,
+		@IQuickInputService private readonly quickInputService: IQuickInputService,
+		@IClipboardService private readonly clipboardService: IClipboardService,
 	) {
 		super();
 		this.element = $('section.volt-agent-job-waits');
 		this.element.setAttribute('aria-label', localize('voltAgent.jobWaits', "Jobs the agent is waiting on"));
 		const observer = new MutationObserver(() => this.keepLast());
-		observer.observe(threadInner, { childList: true });
+		observer.observe(threadInner(), { childList: true });
+		this._register(onDidChangeThread(thread => {
+			observer.disconnect();
+			observer.observe(thread, { childList: true });
+			this.keepLast();
+		}));
 		this._register(toDisposable(() => {
 			observer.disconnect();
 			this.stopClock();
@@ -96,8 +110,8 @@ export class AgentJobWaitRows extends Disposable {
 			}
 			return;
 		}
-		if (this.threadInner.lastElementChild !== this.element) {
-			this.threadInner.appendChild(this.element);
+		if (this.threadInner().lastElementChild !== this.element) {
+			this.threadInner().appendChild(this.element);
 			this.onDidResize();
 		}
 	}
@@ -152,10 +166,37 @@ export class AgentJobWaitRows extends Disposable {
 		const percent = append(head, $('span.volt-agent-job-wait-percent'));
 		const clock = append(head, $('span.volt-agent-job-wait-clock'));
 		const line = append(body, $('.volt-agent-job-wait-line'));
-		setAgentTooltip(main, isTimer(view) ? timerTooltip(view) : rowTooltip(view));
 		const actions = append(main, $('.volt-agent-job-wait-actions'));
+		if (isTimer(view)) {
+			// No hover text: a click opens the timer's details at the top, as Quick Open does.
+			main.classList.add('clickable');
+			main.setAttribute('role', 'button');
+			main.tabIndex = 0;
+			main.setAttribute('aria-label', localize('voltAgent.timer.openAria', "{0}: show details", view.title));
+			const open = () => this.showTimerDetails(view.id);
+			this.rowStore.add(addDisposableListener(main, 'click', e => {
+				if (!(e.target as HTMLElement).closest('.volt-agent-job-wait-action')) {
+					open();
+				}
+			}));
+			this.rowStore.add(addDisposableListener(main, 'keydown', e => {
+				if (e.key === 'Enter' || e.key === ' ') {
+					e.preventDefault();
+					open();
+				}
+			}));
+		} else {
+			setAgentTooltip(main, rowTooltip(view));
+		}
 		if (view.source === 'agent-task') {
 			this.action(actions, Codicon.output, localize('voltAgent.jobWait.output', "Show output"), () => this.service.reveal(view.id));
+			// The whole card opens its live output too, not only the small button.
+			main.classList.add('clickable');
+			this.rowStore.add(addDisposableListener(main, 'click', e => {
+				if (!(e.target as HTMLElement).closest('.volt-agent-job-wait-action')) {
+					this.service.reveal(view.id);
+				}
+			}));
 		}
 		if (isTimer(view)) {
 			this.action(actions, Codicon.close, localize('voltAgent.timer.cancel', "Cancel timer (it never fires again)"), () => this.timers.cancel(view.id));
@@ -167,6 +208,97 @@ export class AgentJobWaitRows extends Disposable {
 		const parts: IRowParts = { root, title, percent, clock, line, fill, view };
 		this.update(parts);
 		return parts;
+	}
+
+	/**
+	 * A timer's details in a quick pick at the top of the window: when it fires (counting down while
+	 * open), how often, what happens then, the full command and its last result; then Copy Command and
+	 * Cancel Timer.
+	 */
+	private showTimerDetails(timerId: string): void {
+		const find = () => this.chatId ? this.timers.list(this.chatId).find(timer => timer.id === timerId) : undefined;
+		const first = find();
+		if (!first) {
+			return;
+		}
+		type Item = IQuickPickItem & { readonly run?: () => void };
+		const store = new DisposableStore();
+		const pick = store.add(this.quickInputService.createQuickPick<Item>({ useSeparators: true }));
+		pick.title = first.title;
+		pick.placeholder = localize('voltAgent.timer.detailsPlaceholder', "Timer the agent set for this chat");
+		pick.matchOnDescription = true;
+		pick.matchOnDetail = true;
+		pick.sortByLabel = false;
+		const icon = (codicon: ThemeIcon) => ThemeIcon.asClassName(codicon);
+		const build = () => {
+			const timer = find();
+			if (!timer) {
+				pick.hide();
+				return;
+			}
+			const now = Date.now();
+			const running = timer.state === 'running';
+			const at = new Date(timer.nextAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+			const items: (Item | IQuickPickSeparator)[] = [
+				{ type: 'separator', label: localize('voltAgent.timer.sectionTimer', "Timer") },
+				{
+					label: localize('voltAgent.timer.fires', "Fires"),
+					description: running ? localize('voltAgent.timer.firesNow', "Running now") : localize('voltAgent.timer.firesIn', "in {0} · at {1}", formatTimerCountdown(timer.nextAt - now), at),
+					iconClass: icon(Codicon.watch),
+				},
+				{
+					label: localize('voltAgent.timer.repeats', "Repeats"),
+					description: [timer.schedule.charAt(0).toUpperCase() + timer.schedule.slice(1), timer.maxFires !== undefined ? localize('voltAgent.timer.firedOf', "fired {0} of {1}", timer.fired, timer.maxFires) : localize('voltAgent.timer.firedTimes', "fired {0} times", timer.fired)].join(' · '),
+					iconClass: icon(Codicon.sync),
+				},
+				{
+					label: localize('voltAgent.timer.set', "Set"),
+					description: fromNow(timer.setAt, true, true),
+					iconClass: icon(Codicon.history),
+				},
+				{
+					label: localize('voltAgent.timer.onFire', "When it fires"),
+					description: timer.wakes
+						? (timer.command ? localize('voltAgent.timer.onFireWakeCommand', "Runs the command, then calls the agent back with its output") : localize('voltAgent.timer.onFireWake', "Calls the agent back in this chat"))
+						: localize('voltAgent.timer.onFireQuiet', "Runs the command and shows the result here; the agent isn't called"),
+					iconClass: icon(timer.wakes ? Codicon.bell : Codicon.bellSlash),
+				},
+			];
+			if (timer.command) {
+				items.push({ type: 'separator', label: localize('voltAgent.timer.sectionCommand', "Command") }, { label: timer.command, iconClass: icon(Codicon.terminal) });
+			}
+			if (timer.line) {
+				items.push({ type: 'separator', label: localize('voltAgent.timer.sectionLast', "Last result") }, { label: timer.line, iconClass: icon(Codicon.output) });
+			}
+			if (timer.message) {
+				items.push({ type: 'separator', label: localize('voltAgent.timer.sectionNote', "Note for the agent") }, { label: timer.message, iconClass: icon(Codicon.note) });
+			}
+			items.push({ type: 'separator', label: localize('voltAgent.timer.sectionActions', "Actions") });
+			if (timer.command) {
+				const command = timer.command;
+				items.push({ label: localize('voltAgent.timer.copyCommand', "Copy Command"), iconClass: icon(Codicon.copy), run: () => void this.clipboardService.writeText(command) });
+			}
+			items.push({ label: localize('voltAgent.timer.cancelAction', "Cancel Timer"), description: localize('voltAgent.timer.cancelHint', "It never fires again"), iconClass: icon(Codicon.close), run: () => this.timers.cancel(timer.id) });
+			const active = pick.activeItems[0]?.label;
+			pick.items = items;
+			const keep = items.find((item): item is Item => item.type !== 'separator' && item.label === active);
+			if (keep) {
+				pick.activeItems = [keep];
+			}
+		};
+		build();
+		store.add(pick.onDidAccept(() => {
+			const run = pick.selectedItems[0]?.run;
+			if (run) {
+				pick.hide();
+				run();
+			}
+		}));
+		store.add(this.timers.onDidChange(chatId => chatId === this.chatId && build()));
+		const ticker = getWindow(this.element).setInterval(build, 1000);
+		store.add(toDisposable(() => getWindow(this.element).clearInterval(ticker)));
+		store.add(pick.onDidHide(() => store.dispose()));
+		pick.show();
 	}
 
 	private action(parent: HTMLElement, icon: ThemeIcon, label: string, run: () => void): void {
@@ -247,12 +379,6 @@ function timerLine(view: IAgentTimer): string {
 		return localize('voltAgent.timer.lineCommand', "{0} \u00b7 runs {1}", when, view.command);
 	}
 	return view.message ? localize('voltAgent.timer.lineNote', "{0} \u00b7 {1}", when, view.message) : when;
-}
-
-function timerTooltip(view: IAgentTimer): string {
-	return view.wakes
-		? localize('voltAgent.timer.tip', "A timer the agent set for itself. When it fires, Volt calls the agent back in this chat{0}.", view.command ? localize('voltAgent.timer.tipCommand', " with the output of `{0}`", view.command) : '')
-		: localize('voltAgent.timer.tipQuiet', "A timer the agent set. When it fires, Volt runs `{0}` and shows the result here; the agent is not called.", view.command ?? '');
 }
 
 function endIcon(view: IAgentJobWait): ThemeIcon {

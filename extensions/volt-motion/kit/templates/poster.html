@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Poster</title><style>body { margin: 0; background: #000 }</style></head>
+<body>
+<script type="module">
+// One picture, one subject, one feeling: a small figure before a very large evening.
+// Most of the frame is quiet so one place can be loud. motion_render { kind: "image", scale: 1.5 }; check with use: "print".
+import { film, fbm, noise } from 'volt/motion.js';
+import { Stage } from 'volt/stage.js';
+import { World, grass, rock } from 'volt/world.js';
+import * as THREE from 'three';
+
+const W = 1638, H = 2048;
+const stage = new Stage({ width: W, height: H, finish: { grain: .055, vignette: .3, aberration: .12, contrast: 1.06, saturation: .92 } });
+const world = new World({ sky: 'dusk', mm: 62, shadows: 120, clouds: false, mist: { top: 7, thick: 1.4 }, sun: { height: 14.4, turn: 0 } });
+
+// A rise in open ground: the figure stands on its crest, the land falls away to a far shore.
+const height = (x, z) => 13 * Math.exp(-((x * x) / 5200 + (z + 6) * (z + 6) / 1500)) + fbm(x * .02, z * .02) * 2.2 + fbm(x * .11, z * .11) * .3 - Math.max(0, -z - 90) * .05;
+const land = world.land(height, { size: 1400, detail: 620, at: [0, -260], grass: '#23261b', dry: '#2e2620', rock: '#2a2522', earth: '#211b18', steep: .5 });
+world.scatter(...grass({ blades: 9 }), { count: 60000, area: 100, at: [0, 22], land, size: [.25, .7], sway: .05, shadow: false, where: (x, z) => z > 4 || Math.abs(x) > 3 });
+world.grade = { exposure: .66, contrast: 1.14, saturation: .86 };
+world.scatter(...rock(), { count: 60, area: 150, at: [0, -10], land, size: [.3, 1.6], sink: .3, where: (x, z) => Math.abs(x) > 5 && noise(x * .05, z * .05) > .1 });
+
+// The figure: a cloak and a head, nothing more. At this size a silhouette is all that reads.
+const figure = new THREE.Group(), cloth = new THREE.MeshStandardMaterial({ color: '#14100f', roughness: .95 });
+const cloak = new THREE.Mesh(new THREE.LatheGeometry([[0, 1.62], [.13, 1.6], [.2, 1.44], [.25, 1.2], [.31, .7], [.42, .16], [.47, 0]].map(([r, y]) => new THREE.Vector2(r, y)), 26), cloth);
+const head = new THREE.Mesh(new THREE.SphereGeometry(.125, 20, 14), cloth);
+head.position.y = 1.72;
+figure.add(cloak, head);
+for (const part of [cloak, head]) { part.castShadow = true; }
+figure.position.set(0, height(0, -6) - .03, -6);
+world.add(figure);
+
+// The sun as a disc: the one saturated thing in the picture, straight behind the head.
+const sun = new THREE.Mesh(new THREE.CircleGeometry(40, 96), new THREE.MeshBasicMaterial({ color: '#ff5a2b', fog: false, toneMapped: false }));
+sun.position.copy(world.sunAt).multiplyScalar(1000).add(new THREE.Vector3(0, 0, 44));
+sun.lookAt(0, 6, 44);
+world.add(sun, { shadow: false });
+
+const title = await stage.text('The long evening', { font: 'Instrument Serif', size: 64, weight: 400, tracking: -.01, color: '#f1dccb', style: 'font-style:italic' });
+const note = await stage.text('NO. 04 &nbsp;/&nbsp; A SERIES OF TEN', { font: 'Geist Mono', size: 24, weight: 450, tracking: .14, color: '#f1dccb' });
+
+film({
+	stage, duration: 1,
+	seek() {
+		stage.begin(0);
+		// Low and far back with a long lens: the sun sits large behind the figure, a third up the frame.
+		const eye = [0, height(0, 44) + 3.4, 44];
+		world.shoot(eye, [0, height(0, -6) + 6.4, -6]).at(0);
+		stage.paint(world);
+		title.at({ x: 0, y: H / 2 - 178, opacity: .92 });
+		note.at({ x: 0, y: H / 2 - 112, opacity: .55 });
+		return stage.draw();
+	},
+});
+</script>
+</body>
+</html>

@@ -14,6 +14,8 @@ import { generateUuid } from '../../../../../base/common/uuid.js';
 import { localize } from '../../../../../nls.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
+import type { IFileToolGroup } from '../../common/fileTools.js';
+import type { IAgentDisplayMention } from '../composer/agentMentions.js';
 import { BrowserAgentComposer } from '../preview/browserComposer.js';
 import { setAgentTooltip } from './agentTooltip.js';
 import { BATCH_EDITS_STORAGE_KEY } from './voltAnnotations.js';
@@ -35,17 +37,27 @@ export interface IVoltCommentInsets {
 	readonly left?: number;
 }
 
+/** The comment as the user sees it: its words, with the chips picked in it. */
+export interface IVoltCommentDisplay {
+	readonly text: string;
+	readonly mentions: readonly IAgentDisplayMention[];
+}
+
 export interface IVoltCommentComposerOptions {
 	/** Keep the comment (Enter while Batch edits is on). */
-	onAdd(text: string): void;
+	onAdd(text: string, display: IVoltCommentDisplay): void;
 	/** Send now: Enter with Batch edits off, or Cmd/Ctrl+Enter. The surface sends this comment and whatever is queued. */
-	onSend(text: string): void;
+	onSend(text: string, display: IVoltCommentDisplay): void;
 	/** Closed without adding (Escape, the X, a click outside if you implement it). */
 	onClose?(): void;
 	/** Shown only for an existing comment. */
 	onDelete?(): void;
 	/** Edges the composer stays clear of; read on every placement. */
 	insets?(): IVoltCommentInsets;
+	/** What the empty box says. */
+	readonly placeholder?: string;
+	/** What agents can do to the file commented on: `@` lists it first. */
+	fileTools?(): readonly IFileToolGroup[];
 	/** The model chip follows this model until the user picks another for the comment (as the browser's prompt). */
 	chatModel?(): string | undefined;
 }
@@ -144,6 +156,14 @@ export class VoltCommentComposer extends Disposable {
 
 		this.composer = this._register(instantiationService.createInstance(BrowserAgentComposer, {
 			onSubmit: text => this.submit(text),
+			// The text editor marks Escape as used by its own commands, so the box's listener does not get it.
+			onEscape: () => {
+				if (this.composer.isPlusMenuOpen()) {
+					return false;
+				}
+				this.close();
+				return true;
+			},
 			onPrefill: () => undefined,
 			batch: {
 				get: () => this.storageService.getBoolean(BATCH_EDITS_STORAGE_KEY, StorageScope.PROFILE, false),
@@ -151,10 +171,11 @@ export class VoltCommentComposer extends Disposable {
 			},
 			onLayout: () => this.relayout(),
 			chatModel: options.chatModel ? () => options.chatModel?.() : undefined,
+			fileTools: options.fileTools ? () => options.fileTools?.() ?? [] : undefined,
 			// A comment is words for the agent: no images riding along.
 			images: false,
 		}));
-		this.composer.setPlaceholder(localize('voltComment.placeholder', "Add a comment"));
+		this.composer.setPlaceholder(options.placeholder ?? localize('voltComment.placeholder', "Add a comment"));
 		append(this.element, this.composer.element);
 
 		// The X (and the bin for a saved comment) in the input row's corner.
@@ -181,9 +202,10 @@ export class VoltCommentComposer extends Disposable {
 				e.preventDefault();
 				e.stopPropagation();
 				const text = this.commentText(this.composer.getSubmitText());
+				const display = this.display();
 				this.hide();
 				this.composer.clear();
-				this.options.onSend(text);
+				this.options.onSend(text, display);
 			}
 		}));
 		// The surface under it (a board that pans and zooms) must not take these.
@@ -203,7 +225,7 @@ export class VoltCommentComposer extends Disposable {
 	}
 
 	/** Opens at `anchor` (placed below / above / right / left of it like the browser's prompt), chip = what it is about, `text` = an existing comment to edit. Focuses the input. */
-	show(anchor: IVoltCommentAnchor, chip: string, options?: { readonly text?: string; readonly deletable?: boolean }): void {
+	show(anchor: IVoltCommentAnchor, chip: string, options?: { readonly text?: string; readonly mentions?: readonly IAgentDisplayMention[]; readonly deletable?: boolean }): void {
 		this.anchor = anchor;
 		this.moved = undefined;
 		this.chip = chip;
@@ -217,7 +239,7 @@ export class VoltCommentComposer extends Disposable {
 		this.composer.resetModel();
 		this.composer.setSelectionChip(chip, this.chipMarker);
 		if (options?.text) {
-			this.composer.appendPlainText(options.text);
+			this.composer.appendPlainText(options.text, options.mentions);
 		}
 		this.place(anchor);
 		// A quick fade where it landed (left/top, never a transform that slides it in).
@@ -286,16 +308,26 @@ export class VoltCommentComposer extends Disposable {
 			return;
 		}
 		const batch = this.storageService.getBoolean(BATCH_EDITS_STORAGE_KEY, StorageScope.PROFILE, false);
+		const display = this.display();
 		this.hide();
 		if (batch) {
-			this.options.onAdd(text);
+			this.options.onAdd(text, display);
 		} else {
-			this.options.onSend(text);
+			this.options.onSend(text, display);
 		}
 	}
 
 	private commentText(serialized: string): string {
 		return serialized.split(this.chipMarker).join('').trim();
+	}
+
+	/** The words and chips after the one that says what the comment is about. */
+	private display(): IVoltCommentDisplay {
+		const text = this.composer.getDisplayText();
+		return {
+			text: (text.startsWith(this.chip) ? text.slice(this.chip.length) : text).trim(),
+			mentions: this.composer.getDisplayMentions().filter(mention => mention.value !== this.chipMarker),
+		};
 	}
 
 	private relayout(): void {

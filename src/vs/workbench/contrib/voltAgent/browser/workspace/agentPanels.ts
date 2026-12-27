@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { Schemas } from '../../../../../base/common/network.js';
 import { runWhenWindowIdle } from '../../../../../base/browser/dom.js';
 import { mainWindow } from '../../../../../base/browser/window.js';
 import { Disposable, IDisposable, MutableDisposable } from '../../../../../base/common/lifecycle.js';
@@ -40,8 +41,22 @@ import { IAgentWorkspaceService } from './agentWorkspace.js';
  * Agent layout shows one agent per main panel. Picking an agent in the left
  * menu swaps the whole panel to it; agents you left stay alive behind it (no
  * tab strip) so coming back is instant, up to this many.
+ *
+ * As many as the agent pane parks threads for (`MAX_STASHED_THREADS` in agentEditor.ts, 16 with the
+ * shown one): closing a background agent disposes its input, which drops its parked thread, so a
+ * smaller cap made every chat past the ninth redraw from scratch (measured: warm switch p50 163 ms
+ * rotating 12 chats, 60 ms when every one was still parked).
  */
-export const MAX_BACKGROUND_AGENT_PANELS = 8;
+export const MAX_BACKGROUND_AGENT_PANELS = 15;
+
+/** Chats read into memory at startup, while the window is idle: the most recent few, not every one kept open. */
+const PRELOADED_AGENT_PANELS = 8;
+
+/** {@link MAX_BACKGROUND_AGENT_PANELS}, halved on a machine with 4 GB or less, as the parked threads are. */
+export function backgroundAgentPanelLimit(): number {
+	const memory = (mainWindow.navigator as Navigator & { readonly deviceMemory?: number }).deviceMemory;
+	return memory !== undefined && memory <= 4 ? Math.floor(MAX_BACKGROUND_AGENT_PANELS / 2) : MAX_BACKGROUND_AGENT_PANELS;
+}
 
 /** The group that hosts agent panels: the one showing an agent, else any holding one, else the active group. */
 export function findAgentPanelGroup(part: IEditorPart): IEditorGroup {
@@ -92,7 +107,7 @@ function isAgentBusy(input: AgentEditorInput): boolean {
 }
 
 /** Background agents past the cap, least recently shown first; busy ones are never picked. */
-export function agentPanelsToRelease(editors: readonly EditorInput[], max = MAX_BACKGROUND_AGENT_PANELS): AgentEditorInput[] {
+export function agentPanelsToRelease(editors: readonly EditorInput[], max = backgroundAgentPanelLimit()): AgentEditorInput[] {
 	const agents = editors.filter((editor): editor is AgentEditorInput => editor instanceof AgentEditorInput);
 	// editors[0] is the visible panel; everything after it is in the background.
 	return agents.slice(1 + max).filter(input => !isAgentBusy(input));
@@ -154,7 +169,7 @@ class AgentPanelsContribution extends Disposable {
 		const inputs = this.editorGroupsService.mainPart.groups
 			.flatMap(group => group.getEditors(EditorsOrder.MOST_RECENTLY_ACTIVE))
 			.filter((editor): editor is AgentEditorInput => editor instanceof AgentEditorInput)
-			.slice(0, 1 + MAX_BACKGROUND_AGENT_PANELS);
+			.slice(0, 1 + PRELOADED_AGENT_PANELS);
 		for (const input of inputs) {
 			await new Promise<void>(resolve => this.preloadIdle.value = runWhenWindowIdle(mainWindow, () => resolve(), 1000));
 			if (this._store.isDisposed) {
@@ -488,7 +503,7 @@ class AgentPanelTabsContribution extends Disposable {
 		let nonAgentEditors = 0;
 		for (const group of this.editorGroupsService.mainPart.groups) {
 			const active = group.activeEditor;
-			if (active && !(active instanceof AgentEditorInput) && active.typeId !== AGENT_USAGE_INPUT_ID && active.typeId !== AUTOMATIONS_EDITOR_INPUT_TYPE_ID && active.typeId !== SKILLS_EDITOR_INPUT_TYPE_ID && !(active instanceof ScratchBoardEditorInput) && !(active instanceof AgentPullRequestsPageInput) && !(active instanceof AgentFleetPageInput)) {
+			if (active && !(active instanceof AgentEditorInput) && active.typeId !== AGENT_USAGE_INPUT_ID && active.typeId !== AUTOMATIONS_EDITOR_INPUT_TYPE_ID && active.typeId !== SKILLS_EDITOR_INPUT_TYPE_ID && !(active instanceof ScratchBoardEditorInput) && !(active instanceof AgentPullRequestsPageInput) && !(active instanceof AgentFleetPageInput) && active.resource?.scheme !== Schemas.voltTicket) {
 				nonAgentEditors++;
 			}
 		}

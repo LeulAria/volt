@@ -605,6 +605,30 @@ suite('AgentEditsService', () => {
 		assert.deepStrictEqual(changes.getStats('S', agentTurnScope('t1')), { files: 1, additions: 1, deletions: 1 }, 'the turn keeps its diff');
 	});
 
+	test('Uncommitted changes leave out files Git no longer shows as changed (a pull during a turn)', async () => {
+		await create();
+		instantiation.stub(IAgentEditsService, service);
+		const resources = [{ sourceUri: file }];
+		const group = { id: 'workingTree', resources, onDidChangeResources: Event.None };
+		const repository = { provider: { rootUri: URI.file('/project'), groups: [group], onDidChangeResources: Event.None, onDidChangeResourceGroups: Event.None } };
+		instantiation.stub(ISCMService, { repositories: [repository], getRepository: () => repository, onDidAddRepository: Event.None, onDidRemoveRepository: Event.None } as unknown as Partial<ISCMService>);
+		instantiation.stub(IVoltSessionContextService, { rootFor: () => URI.file('/project') } as Partial<IVoltSessionContextService>);
+		const pulled = URI.file('/project/pulled.ts');
+		const change = (uri: URI, path: string) => ({ uri, path, kind: 'modified' as const, binary: false, additions: 500, deletions: 20, repoRoot: '/project', oldBlob: 'o', newBlob: 'n', turnId: 't1' });
+		instantiation.stub(IAgentCheckpointService, {
+			onDidChange: Event.None,
+			getChanges: async (_sessionId: string, scope: unknown) => scope === 'session' ? [change(file, 'app.ts'), change(pulled, 'pulled.ts')] : [],
+		} as Partial<IAgentCheckpointService>);
+		const changes = store.add(instantiation.createInstance(AgentSessionChangesService));
+		changes.setSessionTranscript('S', [{ kind: 'user', id: 't1', text: 'pull and fix' }]);
+		await waitFor(() => changes.getFiles('S', 'uncommitted').length > 0, 'snapshot read');
+		assert.deepStrictEqual(changes.getFiles('S', 'uncommitted').map(f => f.path), ['app.ts'], 'the pulled file is committed: not this chat\'s change');
+		assert.deepStrictEqual(changes.getStats('S', 'uncommitted'), { files: 1, additions: 500, deletions: 20 });
+
+		resources.length = 0;
+		assert.deepStrictEqual(changes.getStats('S', 'uncommitted'), { files: 0, additions: 0, deletions: 0 }, 'committed: nothing left');
+	});
+
 });
 
 suite('Discard changes', () => {

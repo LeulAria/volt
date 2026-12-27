@@ -48,6 +48,7 @@ import { IVoltCodeIndexService, VOLT_CODE_INDEX_CHANNEL_NAME } from '../../../..
 import { IVoltEditorImportService, VOLT_EDITOR_IMPORT_CHANNEL_NAME } from '../../../../../platform/voltEditorImport/common/voltEditorImport.js';
 import { IVoltSkillsDirectoryService, VOLT_SKILLS_DIRECTORY_CHANNEL_NAME } from '../../../../../platform/voltMarketplace/common/voltMarketplace.js';
 import { IVoltPullRequestService, VOLT_PULL_REQUEST_CHANNEL_NAME } from '../../../../../platform/voltPullRequests/common/voltPullRequests.js';
+import { IVoltTicketService, VOLT_TICKET_CHANNEL_NAME } from '../../../../../platform/voltTickets/common/voltTickets.js';
 import { IVoltRelayService } from '../../../../../platform/voltRelay/common/voltRelay.js';
 import { IVoltSpeechService } from '../../../../../platform/voltSpeech/common/voltSpeech.js';
 import { ILocalVoiceState, IVoltLocalVoiceService } from '../../../../../platform/voltLocalVoice/common/voltLocalVoice.js';
@@ -68,6 +69,8 @@ import { RemoteAgentRuntimeService } from '../../../../services/voltAgentServer/
 import { RemoteVoltHostToolService } from '../../../../services/voltAgentServer/common/remoteVoltHostToolService.js';
 import { RemoteVoltRelayService } from '../../../../services/voltAgentServer/common/remoteVoltRelayService.js';
 import { RemoteVoltSessionContextService } from '../../../../services/voltAgentServer/common/remoteVoltSessionContextService.js';
+import { IVoltArtifactStore } from '../../../../../platform/voltArtifacts/common/voltArtifacts.js';
+import { RemoteVoltArtifactStore } from '../../../../services/voltAgentServer/common/remoteVoltArtifactStore.js';
 import { RemoteVoltTrajectoryService } from '../../../../services/voltAgentServer/common/remoteVoltTrajectoryService.js';
 import { IVoltTrajectoryService } from '../../../../services/voltRuntime/common/trajectory.js';
 import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
@@ -94,6 +97,7 @@ import { AGENT_BADGE_SETTING } from '../../common/agentThreadAttention.js';
 
 // What the desktop also loads (its main file imports these after the agent services).
 import '../pullRequests/agentPullRequests.contribution.js';
+import '../tickets/agentTickets.contribution.js';
 import '../fleet/agentFleet.contribution.js';
 import '../trajectory/agentTrajectory.contribution.js';
 import '../runGroups/agentRunGroups.contribution.js';
@@ -172,6 +176,7 @@ registerSingleton(IAgentCheckpointService, RemoteAgentCheckpointService, Instant
 registerSingleton(IAgentTerminalsService, RemoteAgentTerminalsService, InstantiationType.Delayed);
 registerSingleton(IAgentRunGroupService, RemoteAgentRunGroupService, InstantiationType.Delayed);
 registerSingleton(IVoltTrajectoryService, RemoteVoltTrajectoryService, InstantiationType.Delayed);
+registerSingleton(IVoltArtifactStore, RemoteVoltArtifactStore, InstantiationType.Delayed);
 // The relay lives with the agents (webhook automations run with no window open), as on the desktop with the agent server on.
 registerSingleton(IVoltRelayService, RemoteVoltRelayService, InstantiationType.Delayed);
 setAgentSessionControlFactory((input, instantiationService) => instantiationService.createInstance(RemoteAgentSessionControl, input));
@@ -199,6 +204,7 @@ registerServerService(IVoltGitService, VOLT_GIT_CHANNEL_NAME);
 registerServerService(IVoltCodeIndexService, VOLT_CODE_INDEX_CHANNEL_NAME);
 registerServerService(IVoltFsBrowseService, VOLT_FS_BROWSE_CHANNEL_NAME);
 registerServerService(IVoltPullRequestService, VOLT_PULL_REQUEST_CHANNEL_NAME);
+registerServerService(IVoltTicketService, VOLT_TICKET_CHANNEL_NAME);
 registerServerService(IVoltUsageService, VOLT_USAGE_CHANNEL_NAME);
 registerServerService(IVoltVoiceChatService, VOLT_VOICE_CHAT_CHANNEL_NAME);
 registerServerService(IVoltAccountsService, VOLT_ACCOUNTS_CHANNEL_NAME);

@@ -45,6 +45,26 @@ export function parseTokenUsage(raw: unknown): IVoltUsageEvent | undefined {
 	};
 }
 
+/** The window claude-agent-acp reports before it knows the model's own (its `DEFAULT_CONTEXT_WINDOW`). */
+export const CLAUDE_ACP_PLACEHOLDER_WINDOW = 200_000;
+
+/**
+ * claude-agent-acp reports a 200K `size` until it learns the model's real window (from a turn's
+ * result, or a background read that can fail, as it did in sandboxed chats). Shown as fact, a
+ * fresh Opus 5.6 chat with 80K in it read "40% of 200K" for its whole first turn, though Claude
+ * Code ran it at 1M. Until the window is known, that placeholder is dropped and the meter uses the
+ * model's own window. It counts as known once a result's update arrives (it carries `cost`) or
+ * any other size does; a real 200K window then shows from that update on.
+ */
+export function withoutPlaceholderWindow(event: IVoltUsageEvent, known: boolean): { readonly event: IVoltUsageEvent; readonly known: boolean } {
+	const learned = known || event.costUsd !== undefined || (event.size !== undefined && event.size !== CLAUDE_ACP_PLACEHOLDER_WINDOW);
+	if (learned || event.size !== CLAUDE_ACP_PLACEHOLDER_WINDOW) {
+		return { event, known: learned };
+	}
+	const { size: _placeholder, ...rest } = event;
+	return { event: rest, known: false };
+}
+
 /**
  * claude-agent-acp's prompt response: `usage` counts the main agent loop only, while
  * `_meta.quota.model_usage` rows (one per model) also count Task subagents, compaction and

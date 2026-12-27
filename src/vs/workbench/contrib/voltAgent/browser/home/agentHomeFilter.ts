@@ -16,7 +16,8 @@ export const AGENT_HOME_SUB_GROUPINGS: readonly AgentHomeSubGrouping[] = ['none'
 /** `manual`: the order chats were dragged into (see {@link placeChatInOrder}). */
 export type AgentHomeChatOrder = 'updated' | 'status' | 'manual';
 export type AgentHomeGroupOrder = 'updated' | 'manual';
-export type AgentHomeShowField = 'status' | 'updated' | 'environment' | 'pr' | 'workspace' | 'branch' | 'machine' | 'model' | 'summary';
+/** `details`: each row's second line (project, branch, age; a ticket's chats) at all, whatever else is shown on it. */
+export type AgentHomeShowField = 'status' | 'updated' | 'environment' | 'pr' | 'workspace' | 'branch' | 'machine' | 'model' | 'summary' | 'details';
 export type AgentHomeStatusFilter = 'needsAttention' | 'unread' | 'working' | 'draft' | 'done';
 export type AgentHomePrFilter = 'draft' | 'open' | 'merged' | 'closed' | 'none';
 export type AgentHomeEnvironmentFilter = 'cloud' | 'local';
@@ -54,9 +55,13 @@ export interface IAgentHomeViewStateJson {
 
 export const AGENT_HOME_VIEW_STORAGE_KEY = 'volt.agent.home.view';
 
-export const DEFAULT_AGENT_HOME_SHOW: readonly AgentHomeShowField[] = ['status', 'updated', 'environment', 'pr', 'branch', 'model', 'summary'];
-/** Bumped when a Show field is added. Revision 2 added the status line; 3 the second line (branch, model); 4 the summary. */
-const AGENT_HOME_SHOW_REVISION = 4;
+export const DEFAULT_AGENT_HOME_SHOW: readonly AgentHomeShowField[] = ['status', 'updated', 'environment', 'pr', 'workspace', 'branch', 'model', 'summary'];
+/**
+ * Bumped when a Show field is added. Revision 2 added the status line; 3 the second line (branch, model); 4 the summary;
+ * 6 Show Details, off until the user turns it on (5 had it on for a day: those views have it turned off once);
+ * 7 the project name beside the branch.
+ */
+const AGENT_HOME_SHOW_REVISION = 7;
 export const DEFAULT_AGENT_HOME_STATUS: readonly AgentHomeStatusFilter[] = ['needsAttention', 'working', 'draft', 'done'];
 export const DEFAULT_AGENT_HOME_PR: readonly AgentHomePrFilter[] = ['draft', 'open', 'merged', 'closed', 'none'];
 export const DEFAULT_AGENT_HOME_ENVIRONMENT: readonly AgentHomeEnvironmentFilter[] = ['cloud', 'local'];
@@ -433,6 +438,12 @@ function reviveShow(value: Partial<IAgentHomeViewStateJson>): Set<AgentHomeShowF
 	if (revision < 4) {
 		show.add('summary');
 	}
+	if (revision === 5) {
+		show.delete('details');
+	}
+	if (revision < 7) {
+		show.add('workspace');
+	}
 	return show;
 }
 
@@ -461,7 +472,7 @@ function isGroupOrder(value: unknown): value is AgentHomeGroupOrder {
 }
 
 function isShowField(value: unknown): value is AgentHomeShowField {
-	return value === 'status' || value === 'updated' || value === 'environment' || value === 'pr' || value === 'workspace' || value === 'branch' || value === 'machine' || value === 'model' || value === 'summary';
+	return value === 'status' || value === 'updated' || value === 'environment' || value === 'pr' || value === 'workspace' || value === 'branch' || value === 'machine' || value === 'model' || value === 'summary' || value === 'details';
 }
 
 function isStatusFilter(value: unknown): value is AgentHomeStatusFilter {

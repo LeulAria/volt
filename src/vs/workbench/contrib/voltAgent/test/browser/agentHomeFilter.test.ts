@@ -47,7 +47,8 @@ suite('Agent home filter model', () => {
 		assert.strictEqual(state.grouping, 'status', 'the sidebar groups by status by default');
 		assert.strictEqual(state.chatOrder, 'updated');
 		assert.strictEqual(state.groupOrder, 'manual');
-		assert.deepStrictEqual([...state.show], ['status', 'updated', 'environment', 'pr', 'branch', 'model', 'summary']);
+		assert.deepStrictEqual([...state.show], ['status', 'updated', 'environment', 'pr', 'workspace', 'branch', 'model', 'summary']);
+		assert.ok(!state.show.has('details'), 'Show Details starts off: rows are one line until the user asks for more');
 		assert.deepStrictEqual([...state.status].sort(), ['done', 'draft', 'needsAttention', 'working'].sort());
 		assert.ok(state.pr.has('none'));
 		assert.ok(state.environment.has('cloud') && state.environment.has('local'));
@@ -129,25 +130,41 @@ suite('Agent home filter model', () => {
 
 	test('a stored view from before the status line gets it switched on once', () => {
 		const old = reviveAgentHomeViewState({ ...serializeAgentHomeViewState(defaultAgentHomeViewState()), show: ['updated'], showRevision: undefined });
-		assert.deepStrictEqual([...old.show], ['updated', 'status', 'branch', 'model', 'summary']);
+		assert.deepStrictEqual([...old.show], ['updated', 'status', 'branch', 'model', 'summary', 'workspace']);
 		const off = reviveAgentHomeViewState(serializeAgentHomeViewState({ ...defaultAgentHomeViewState(), show: new Set(['updated' as const]) }));
 		assert.deepStrictEqual([...off.show], ['updated'], 'turning it off sticks');
 	});
 
 	test('a stored view from before the second line gets branch and model once, and keeps its grouping', () => {
 		const stored = reviveAgentHomeViewState({ ...serializeAgentHomeViewState(defaultAgentHomeViewState()), grouping: 'workspace', show: ['status', 'updated', 'pr'], showRevision: 2 });
-		assert.deepStrictEqual([...stored.show], ['status', 'updated', 'pr', 'branch', 'model', 'summary']);
+		assert.deepStrictEqual([...stored.show], ['status', 'updated', 'pr', 'branch', 'model', 'summary', 'workspace']);
 		assert.strictEqual(stored.grouping, 'workspace', 'a grouping the user picked is not reset');
 		const off = reviveAgentHomeViewState(serializeAgentHomeViewState({ ...defaultAgentHomeViewState(), show: new Set(['status' as const]) }));
 		assert.deepStrictEqual([...off.show], ['status'], 'turning the second line off sticks');
 		assert.ok(reviveAgentHomeViewState({ show: ['model', 'bogus'] }).show.has('model'));
 	});
 
+	test('Show Details is off unless the user turns it on; on, it stays on', () => {
+		const before = reviveAgentHomeViewState({ ...serializeAgentHomeViewState(defaultAgentHomeViewState()), show: ['status', 'branch', 'summary'], showRevision: 4 });
+		assert.ok(!before.show.has('details'));
+		const dayOne = reviveAgentHomeViewState({ ...serializeAgentHomeViewState(defaultAgentHomeViewState()), show: ['status', 'branch', 'details'], showRevision: 5 });
+		assert.deepStrictEqual([...dayOne.show], ['status', 'branch', 'workspace'], 'the day it started on, it is turned off once');
+		const on = reviveAgentHomeViewState(serializeAgentHomeViewState({ ...defaultAgentHomeViewState(), show: new Set(['status' as const, 'details' as const]) }));
+		assert.deepStrictEqual([...on.show], ['status', 'details']);
+	});
+
 	test('a stored view from before the summary gets it once', () => {
 		const stored = reviveAgentHomeViewState({ ...serializeAgentHomeViewState(defaultAgentHomeViewState()), show: ['status', 'branch'], showRevision: 3 });
-		assert.deepStrictEqual([...stored.show], ['status', 'branch', 'summary']);
+		assert.deepStrictEqual([...stored.show], ['status', 'branch', 'summary', 'workspace']);
 		const off = reviveAgentHomeViewState(serializeAgentHomeViewState({ ...defaultAgentHomeViewState(), show: new Set(['status' as const, 'branch' as const]) }));
 		assert.deepStrictEqual([...off.show], ['status', 'branch'], 'turning the summary off sticks');
+	});
+
+	test('a stored view from before the project name gets it once', () => {
+		const stored = reviveAgentHomeViewState({ ...serializeAgentHomeViewState(defaultAgentHomeViewState()), show: ['status', 'branch'], showRevision: 6 });
+		assert.deepStrictEqual([...stored.show], ['status', 'branch', 'workspace']);
+		const off = reviveAgentHomeViewState(serializeAgentHomeViewState({ ...defaultAgentHomeViewState(), show: new Set(['status' as const, 'branch' as const]) }));
+		assert.deepStrictEqual([...off.show], ['status', 'branch'], 'turning the project name off sticks');
 	});
 
 	test('a thread back from snooze sorts by when it woke', () => {

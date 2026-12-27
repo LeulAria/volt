@@ -16,6 +16,7 @@ import { IContextViewService } from '../../../../../platform/contextview/browser
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { AgentGitAction, IAgentGitMenuItem, SHOW_AGENT_SCM_COMMAND_ID } from '../../common/agentGitActions.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
+import { AgentChangesIconName, createAgentChangesIcon } from '../review/agentChangesIcons.js';
 import { IVoltMenuItem, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { IAgentGitActionsService, IAgentGitControlState } from './agentGitActionsService.js';
 
@@ -126,7 +127,9 @@ export class AgentGitActionsControl extends Disposable {
 			return;
 		}
 		this.element.classList.toggle('busy', !!progress);
-		this.icon.replaceChildren(renderIcon(progress ? ThemeIcon.modify(Codicon.loading, 'spin') : iconFor(quick.kind === 'pull' ? 'pull' : quick.action)));
+		const action = quick.kind === 'pull' ? 'pull' : quick.action;
+		// The header's white pill draws its icon as SVG in the label's color; a codicon there came out grey.
+		this.icon.replaceChildren(progress ? renderIcon(ThemeIcon.modify(Codicon.loading, 'spin')) : this.options.look === 'header' ? createAgentChangesIcon(headerIconFor(action), 13, 2) : renderIcon(iconFor(action)));
 		this.label.textContent = progress?.label ?? quick.label;
 		this.main.classList.toggle('disabled', quick.disabled && !progress);
 		this.main.setAttribute('aria-disabled', String(quick.disabled || !!progress));
@@ -219,6 +222,17 @@ function iconFor(action: AgentGitAction | 'pull' | undefined): ThemeIcon {
 		case 'commitPushPr': return Codicon.gitPullRequestCreate;
 		case 'commitPush': return Codicon.cloudUpload;
 		default: return Codicon.gitCommit;
+	}
+}
+
+function headerIconFor(action: AgentGitAction | 'pull' | undefined): AgentChangesIconName {
+	switch (action) {
+		case 'push':
+		case 'commitPush': return 'push';
+		case 'pull': return 'pull';
+		case 'createPr':
+		case 'commitPushPr': return 'createPr';
+		default: return 'commit';
 	}
 }
 

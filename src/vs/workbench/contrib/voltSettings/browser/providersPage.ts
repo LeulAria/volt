@@ -84,7 +84,7 @@ const OPTION_HINTS: Record<string, string> = {
 	[MODEL_OPTION_THINKING]: localize('voltSettings.optThinking', "Extended thinking before the reply."),
 };
 
-type RunningAction = { readonly action: 'install' | 'login'; readonly command: string } | { readonly action: 'failed'; readonly command: string; readonly output: string };
+type RunningAction = { readonly action: 'install' | 'login' | 'update'; readonly command: string } | { readonly action: 'failed'; readonly what: 'install' | 'update'; readonly command: string; readonly output: string };
 
 /** What the right pane shows. */
 type Selection =
@@ -342,6 +342,8 @@ export class ProvidersPage {
 	/** The head's refresh button, turned while any CLI is asked again behind its last answer. */
 	private refreshButton: HTMLElement | undefined;
 	private readonly running = new Map<string, RunningAction>();
+	/** What the last Update did, per profile id, shown next to the version until the page closes. */
+	private readonly updateNotes = new Map<string, string>();
 	private readonly keyEditor = new Set<string>();
 	private disposed = false;
 	/** While Refresh runs; the button shows the Usage page's spinner, also across re-renders. */
@@ -1007,6 +1009,9 @@ export class ProvidersPage {
 		if (running?.action === 'install') {
 			return { tone: 'checking', label: localize('voltSettings.installing', "Installing…") };
 		}
+		if (running?.action === 'update') {
+			return { tone: 'checking', label: localize('voltSettings.updating', "Updating…") };
+		}
 		if (running?.action === 'login') {
 			return { tone: 'checking', label: localize('voltSettings.signingIn', "Waiting for sign-in in the terminal…") };
 		}
@@ -1066,7 +1071,7 @@ export class ProvidersPage {
 					}
 					return;
 				}
-				const failed = running?.action === 'failed';
+				const failed = running?.action === 'failed' && running.what === 'install';
 				this.button(actions, failed ? localize('voltSettings.retryInstall', "Retry Install") : localize('voltSettings.install', "Install"), kind,
 					failed ? localize('voltSettings.retryInstallHint', "Runs {0} in a terminal", install) : localize('voltSettings.installHint', "Runs {0}", install),
 					() => failed ? void this.signInOrInstallInTerminal(status, setup, 'install') : void this.install(status, setup));
@@ -1136,8 +1141,19 @@ export class ProvidersPage {
 			if (status.earlyAccess) {
 				append(title, $('span.badge')).textContent = localize('voltSettings.earlyAccess', "Early Access");
 			}
+			const note = installed ? this.updateNotes.get(status.profileId) : undefined;
+			if (note) {
+				append(title, $('span.badge')).textContent = note;
+			}
 		}, this.statusLine(status, setup, running));
 		this.renderActions(actions, status, setup, running);
+		const update = setup?.installed && (!running || running.action === 'failed') ? this.setup.updateCommand(setup) : undefined;
+		if (setup && update) {
+			const failed = running?.action === 'failed' && running.what === 'update';
+			this.button(actions, failed ? localize('voltSettings.retryUpdate', "Retry Update") : localize('voltSettings.update', "Update"), 'secondary',
+				failed ? localize('voltSettings.retryUpdateHint', "Runs {0} in a terminal", update) : localize('voltSettings.updateHint', "Runs {0}", update),
+				() => failed ? void this.signInOrInstallInTerminal(status, setup, 'update') : void this.update(status, setup));
+		}
 		if (installed) {
 			const toggle = this.host.switch(actions, status.enabled, localize('voltSettings.providerInPicker', "Show {0} in the model picker", status.label), () => void this.runtime.setProfileEnabled(status.profileId, !status.enabled));
 			setAgentTooltip(toggle, status.enabled ? localize('voltSettings.providerOn', "On: its models show in the picker") : localize('voltSettings.providerOff', "Off: hidden from the picker"));
@@ -1145,7 +1161,7 @@ export class ProvidersPage {
 
 		if (running?.action === 'failed') {
 			const failure = append(parent, $('.volt-settings-provider-failure'));
-			append(failure, $('.title')).textContent = localize('voltSettings.installFailed', "The install did not finish.");
+			append(failure, $('.title')).textContent = running.what === 'update' ? localize('voltSettings.updateFailed', "The update did not finish.") : localize('voltSettings.installFailed', "The install did not finish.");
 			append(failure, $('pre')).textContent = running.output.trim().split('\n').slice(-8).join('\n') || running.command;
 		}
 		if (this.keyEditor.has(status.profileId)) {
@@ -1877,11 +1893,52 @@ export class ProvidersPage {
 			}
 			await this.runtime.refreshProviders();
 		} else {
-			this.running.set(status.profileId, { action: 'failed', command, output });
+			this.running.set(status.profileId, { action: 'failed', what: 'install', command, output });
 		}
 		if (!this.disposed) {
 			this.host.rerender();
 		}
+	}
+
+	/** Runs the CLI's updater (or its installer again) in the background, then reads the version it now reports. */
+	private async update(status: IVoltProviderStatus, setup: IAgentSetupState): Promise<void> {
+		const command = this.setup.updateCommand(setup);
+		if (!command) {
+			return;
+		}
+		this.updateNotes.delete(status.profileId);
+		this.running.set(status.profileId, { action: 'update', command });
+		this.host.rerender();
+		let output = '';
+		let ok = false;
+		try {
+			const result = await this.stdio.exec({ id: `volt-update-${generateUuid().slice(0, 8)}`, command, timeoutMs: INSTALL_TIMEOUT_MS, inlineChars: 16_000, env: { NO_COLOR: '1', CI: '1' }, ...userExec() });
+			output = result.combined;
+			ok = result.exitCode === 0 && !result.timedOut;
+		} catch (error) {
+			output = String(error);
+		}
+		const def = CLI_AGENTS.find(candidate => candidate.id === status.providerId);
+		const next = def ? await this.setup.detect(def).catch(() => undefined) : undefined;
+		if (next) {
+			this.storeSetup(next);
+		}
+		if (ok) {
+			this.running.delete(status.profileId);
+			this.noteUpdate(status.profileId, setup.version, next?.version);
+			await this.runtime.refreshProviders();
+		} else {
+			this.running.set(status.profileId, { action: 'failed', what: 'update', command, output });
+		}
+		if (!this.disposed) {
+			this.host.rerender();
+		}
+	}
+
+	private noteUpdate(profileId: string, before: string | undefined, after: string | undefined): void {
+		this.updateNotes.set(profileId, before && after && before !== after
+			? localize('voltSettings.updated', "Updated")
+			: localize('voltSettings.upToDate', "Up to date"));
 	}
 
 	/**
@@ -1889,8 +1946,8 @@ export class ProvidersPage {
 	 * browser, ask questions or want a password. The settings overlay steps aside so the terminal
 	 * shows, and the CLI is asked again until it reports success or the terminal closes.
 	 */
-	private async signInOrInstallInTerminal(status: IVoltProviderStatus, setup: IAgentSetupState, action: 'install' | 'login'): Promise<void> {
-		const command = action === 'install' ? this.setup.installCommand(setup) : this.setup.loginCommand(setup);
+	private async signInOrInstallInTerminal(status: IVoltProviderStatus, setup: IAgentSetupState, action: 'install' | 'login' | 'update'): Promise<void> {
+		const command = action === 'install' ? this.setup.installCommand(setup) : action === 'update' ? this.setup.updateCommand(setup) : this.setup.loginCommand(setup);
 		const def = CLI_AGENTS.find(candidate => candidate.id === status.providerId);
 		if (!command || !def) {
 			return;
@@ -1919,6 +1976,14 @@ export class ProvidersPage {
 			const next = await this.setup.detect(def).catch(() => undefined);
 			if (next) {
 				this.storeSetup(next);
+			}
+			if (action === 'update') {
+				// Done when the CLI reports another version; otherwise when the terminal closes.
+				const changed = !!next?.version && next.version !== setup.version;
+				if (changed) {
+					this.noteUpdate(status.profileId, setup.version, next.version);
+				}
+				return changed;
 			}
 			return next && (action === 'install' ? next.installed : next.signIn.kind === 'signedIn');
 		};

@@ -212,6 +212,8 @@ import './contrib/voltAgent/browser/search/agentChatSearch.contribution.js';
 import './contrib/voltAgent/browser/customize/agentCustomize.contribution.js';
 // PDF files open in an editor tab (Chromium's PDF viewer; desktop only, a no-op on web)
 import './contrib/voltAgent/browser/pdf/pdfEditor.contribution.js';
+// Artifacts: the files agents produce, with every version, in the chats' sidebar and replies
+import './contrib/voltAgent/browser/artifacts/agentArtifacts.contribution.js';
 // Video files open in Volt's video tab (frames and clips to the chat); media_inspect lets agents look into video and PDF files
 import './contrib/voltAgent/browser/mediaInspect/agentMedia.contribution.js';
 import './contrib/voltAgent/browser/studio/agentStudio.contribution.js';
@@ -238,6 +240,8 @@ import './contrib/voltThemes/browser/voltThemes.contribution.js';
 import './contrib/voltCustomize/browser/voltCustomize.contribution.js';
 // Voice chat's settings (the feature itself is a module: contrib/voltVoiceChat, loaded on first use)
 import './contrib/voltVoiceChat/common/voltVoiceChatSettings.js';
+// Volt's soundscape: music that follows the agents, its player in the title bar
+import './contrib/voltSound/browser/voltSound.contribution.js';
 
 // Volt Prediction (Tab / NES / cross-file edits)
 import './contrib/voltPrediction/browser/voltPrediction.contribution.js';

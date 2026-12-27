@@ -79,6 +79,9 @@ function mergeToolSnapshot(current: string | undefined, delta: string): string {
 	return current + delta;
 }
 
+/** See {@link AgentSessionController.maybeOpenLocalPreview}. */
+const AUTO_OPEN_LOCAL_PREVIEWS = false;
+
 /** The part of an agent editor input the controller reads and writes. */
 export interface IAgentSessionHost {
 	readonly sessionId: string;
@@ -1584,8 +1587,14 @@ export class AgentSessionController extends Disposable implements IAgentSessionC
 		}
 	}
 
+	/**
+	 * Volt no longer opens local addresses it spots in commands or their output: any URL in any output
+	 * (a relay's "paired with http://127.0.0.1:8799", an API, a server that has since stopped) opened a
+	 * browser tab beside the chat the user never asked for. The agent opens the browser itself, with its
+	 * browser tools, when the work needs a page. Kept as the one place to turn it back on.
+	 */
 	private maybeOpenLocalPreview(...parts: Array<string | number | undefined>): void {
-		if (!this.runWantsPreview) {
+		if (!AUTO_OPEN_LOCAL_PREVIEWS || !this.runWantsPreview) {
 			return;
 		}
 		let delay = 0;

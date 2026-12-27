@@ -189,6 +189,8 @@ export class AgentTurnNav extends Disposable {
 		const mutations = new (getWindow(thread.element).MutationObserver)(() => this.exchangeList = undefined);
 		mutations.observe(thread.inner, { childList: true, subtree: true });
 		this._register(toDisposable(() => mutations.disconnect()));
+		// Another chat's transcript shown (parked and shown again without a node added): read its sent messages afresh.
+		this._register(thread.onDidChangeContent(() => this.exchangeList = undefined));
 		this._register(toDisposable(() => this.clearReplyTimer()));
 	}
 
@@ -243,7 +245,7 @@ export class AgentTurnNav extends Disposable {
 		// The rail lives in the room left of the transcript column: the sent card's edge, as the
 		// turn itself can bleed to the thread's edge while pinned. Read from the last exchange, which
 		// is always laid out: an older one off screen would be laid out just to answer this.
-		const inner = this.thread.inner;
+		const inner = this.thread.content;
 		const column = (inner.lastElementChild?.querySelector('.volt-agent-turn.user .volt-agent-bubble') ?? inner.querySelector('.volt-agent-turn.user .volt-agent-bubble') ?? inner.querySelector('.volt-agent-turn'))?.getBoundingClientRect();
 		const gutter = column ? column.left - threadRect.left : 0;
 		const show = this.turns.length > 1 && gutter >= RAIL_WIDTH + 2 && threadRect.height > 0;
@@ -314,7 +316,7 @@ export class AgentTurnNav extends Disposable {
 
 	/** Exchanges drawn so far, one per sent message: the turn and everything answering it. Tick `i` is exchange `i - skipped`. */
 	private exchanges(): HTMLElement[] {
-		this.exchangeList ??= Array.from(this.thread.inner.querySelectorAll<HTMLElement>('.volt-agent-turn.user'), turn => turn.parentElement ?? turn);
+		this.exchangeList ??= Array.from(this.thread.content.querySelectorAll<HTMLElement>('.volt-agent-turn.user'), turn => turn.parentElement ?? turn);
 		return this.exchangeList;
 	}
 

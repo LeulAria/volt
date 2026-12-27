@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Demo</title>
+<style>
+	body { margin: 0; background: #000 }
+	.say { font: 550 25px/1.25 'Inter', sans-serif; letter-spacing: -.02em; color: #16181d; display: flex; gap: 11px; align-items: center; white-space: nowrap; padding: 15px 24px; border-radius: 16px; background: #fffffff2; box-shadow: inset 0 0 0 1px #0000000f } .say span { color: #6a6f79 }
+</style>
+</head>
+<body>
+<script type="module">
+// A product demo from a screen: the camera goes where the pointer goes, the thing happens, a mark explains it.
+// Your own product: motion_assets { op: "capture", url, scale: 3 } writes a sharp picture and where its parts are;
+// then `const screen = await stage.html(browser('<img src="app.png">', { address: 'app.com' }), ...)` and use those places.
+import { film, ease, key, span, spring, clamp, lerp } from 'volt/motion.js';
+import { Stage, reveal } from 'volt/stage.js';
+import { Surface } from 'volt/surface.js';
+import { browser, guides, mark } from 'volt/device.js';
+import { avatar, icon } from 'volt/ui.js';
+
+const stage = new Stage({ width: 1920, height: 1080, finish: { grain: .018, vignette: 0 } });
+const back = new Surface('ribbon', { colors: ['#c9d2d6', '#93a7b0', '#c5d1d6', '#eff2f3'], amount: 1, angle: -28, light: .42 });
+
+const people = [['Ines Okafor', 'Brand', '2:10'], ['Tomas Lind', 'Motion', '4:35'], ['Mara Quist', 'Web', '1:20'], ['Jun Aoki', 'Brand', '3:05']];
+const W = 1080, H = 640;
+const screen = await stage.html(browser(`<div class="ui" style="display:flex;height:100%"><div class="side"><div class="item" style="font-weight:600;color:var(--ink);margin-bottom:8px">${avatar('Relay', { size: 20, round: false, color: '#16181d' })}Relay</div><div class="item">${icon('inbox')}Inbox<span class="right">8</span></div><div class="item on">${icon('clapperboard')}Reviews<span class="right">4</span></div><div class="item">${icon('folder')}Projects</div><div class="item">${icon('users-round')}People</div></div>
+	<div class="main"><div class="row"><h1>Spring campaign</h1><span class="chip">4 cuts</span><span class="right"></span><div class="button" id="share">${icon('link', { size: 14 })}Share for review</div></div>
+	<div class="card" style="padding:4px 16px"><div class="table" style="grid-template-columns:1.7fr 1fr .7fr 130px"><span class="head">Cut</span><span class="head">Team</span><span class="head">Length</span><span class="head end">State</span>${people.map(([name, team, time], i) => `<span style="font-weight:550">${avatar(name)}${name}</span><span class="soft">${team}</span><span class="soft num">${time}</span><span class="end" id="s${i}">${i > 1 ? '<span class="chip">Draft</span>' : ''}</span>`).join('')}</div></div></div></div>`, { width: W, height: H, address: 'relay.studio/spring' }), { scale: 4, shadow: { y: 36, blur: 90, opacity: .28, radius: 12 } });
+const part = (markup, options) => stage.html(markup, { on: screen, scale: 6, ...options });
+const chip = (kind, text, name) => part(`<div class="ui"><span class="chip ${kind}">${name ? icon(name, { size: 12, stroke: 2.2 }) : ''}${text}</span></div>`);
+const [w0, w1, d0, d1, menu, toast] = await Promise.all([
+	chip('warn', 'Waiting', 'clock'), chip('warn', 'Waiting', 'clock'), chip('good', 'Approved', 'check'), chip('good', 'Approved', 'check'),
+	part(`<div class="ui menu" style="width:264px"><small>Anyone with the link can</small><div class="item on" id="can">${icon('message-circle')}Comment and approve<span class="right" style="color:var(--accent)">${icon('check')}</span></div><div class="item">${icon('eye')}Only watch</div><hr><div class="item" id="copy">${icon('copy')}Copy the link<span class="right"><kbd>C</kbd></span></div></div>`, { shadow: { y: 14, blur: 36, opacity: .22, radius: 11 } }),
+	part(`<div class="ui toast">${icon('circle-check', { color: '#14804a' })}Link copied</div>`, { shadow: { y: 10, blur: 28, opacity: .18, radius: 11 } }),
+]);
+const lines = stage.drawing(W, H, { scale: 4, on: screen });
+const label = await part(mark('1 link, no account', '#0f9d6b'));
+const hand = await stage.cursor({ on: screen, hand: true });
+const says = await Promise.all([['Send one link.', 'Nobody signs up.'], ['They watch and approve.', 'You see it here.']].map(([a, b]) => stage.html(`<div class="say">${a} <span>${b}</span></div>`, { scale: 3, shadow: { y: 12, blur: 34, opacity: .2, radius: 16 } })));
+
+const T = { in: 0, go: .9, press: 1.75, pick: 2.9, copy: 3.05, first: 4.6, second: 5.05, out: 6.6, stop: 7.4 };
+const { share } = screen.spots, ox = share.x + share.width - 264, oy = share.y + share.height + 7;
+const copyAt = [ox + menu.spots.copy.x + 90, oy + menu.spots.copy.y + 16];
+
+film({
+	stage, duration: T.stop, fps: 60, marks: { press: T.press, copy: T.copy, first: T.first, second: T.second },
+	seek(t) {
+		stage.begin(t);
+		stage.paint(back, { offset: 3 });
+		const rise = spring(t + .16, { speed: 1.5, bounce: .06 });
+		// Where the eye should be: [x, y in the screen, how close].
+		const [cx, cy, near] = key(t, [[T.go, [W / 2, H / 2 + 10, 1.42]], [T.press - .1, [share.x - 10, share.y + 110, 2.35], ease.swing], [T.copy + .5, [share.x - 10, share.y + 118, 2.4], ease.linear], [T.first - .1, [W - 330, 250, 1.95], ease.swing], [T.out - .3, [W - 340, 250, 2], ease.linear], [T.stop, [W / 2, H / 2 + 10, 1.42], ease.swing]]);
+		screen.at({ x: (W / 2 - cx) * near, y: (H / 2 - cy) * near + (1 - rise) * 60 - 34, scale: near * (.96 + .04 * rise), rotateX: 1.5 });
+		[[w0, d0, T.first, 's0'], [w1, d1, T.second, 's1']].forEach(([wait, done, at, spot]) => {
+			const box = screen.spots[spot], place = { x: box.x + box.width, y: box.y + box.height / 2, anchor: [1, .5] }, gone = ease.in(span(t, at - .12, at)), pop = spring(t - at + .02, { speed: 2.6, bounce: .28 });
+			wait.at({ ...place, opacity: 1 - gone, scale: 1 - .25 * gone });
+			done.at({ ...place, opacity: clamp(pop * 2), scale: .6 + .4 * pop });
+		});
+		const open = spring(t - T.press - .03, { speed: 2.4, bounce: .14 }), close = ease.in(span(t, T.copy + .5, T.copy + .72));
+		menu.at({ x: ox + 264, y: oy, anchor: [1, 0], opacity: clamp(open * 1.8) * (1 - close), scale: .92 + .08 * open - .04 * close, z: 6 });
+		const shown = spring(t - T.copy - .1, { speed: 2.2, bounce: .18 }), away = ease.in(span(t, T.first - .5, T.first - .25));
+		toast.at({ x: share.x - 40, y: oy + 236 + 26 * (1 - shown) , anchor: [.5, .5], opacity: clamp(shown * 1.6) * (1 - away), z: 8 });
+		const k = ease.inOut(span(t, T.press + .4, T.press + .9)) * (1 - close);
+		lines.draw(c => guides(c, [[ox, oy + menu.spots.can.y, ox + 264, oy + menu.spots.can.y + menu.spots.can.height]], { k, color: '#0f9d6b', style: 'ring' })).at({ x: 0, y: 0, opacity: k, z: 9 });
+		label.at({ x: ox - 14, y: oy + menu.spots.can.y + 16, anchor: [1, .5], opacity: k, scale: .8 + .2 * k, z: 9 });
+		const [hx, hy] = key(t, [[T.go - .2, [620, 520]], [T.press - .12, [share.x + share.width * .55, share.y + share.height * .55], ease.swing], [T.press + .35, [share.x + share.width * .55, share.y + share.height * .55]], [T.copy - .12, copyAt, ease.swing], [T.copy + .6, copyAt], [T.first - .1, [W - 460, 420], ease.swing]]);
+		const down = Math.max(0, 1 - Math.min(Math.abs(t - T.press), Math.abs(t - T.copy)) / .09);
+		hand.at({ x: hx - 7, y: hy - 2, scale: 1 - .12 * down, z: 12, opacity: 1 - ease.in(span(t, T.out - .3, T.out)) });
+		says[0].at({ y: 462, opacity: span(t, .35, .7) * (1 - span(t, T.first - .75, T.first - .45)), blur: 8 * span(t, T.first - .75, T.first - .45) });
+		says[1].at({ y: 462, opacity: span(t, T.first - .4, T.first - .1) * (1 - span(t, T.stop - .3, T.stop)) });
+		return stage.draw();
+	},
+	score(s) {
+		s.air(0, { level: .012, tone: 240 });
+		s.rustle(T.go, { dur: .4, level: .025, pan: .2 });
+		s.click(T.press, { level: .5 });
+		s.whoosh(T.press - .02, { dur: .22, level: .05, pan: [.2, .3] });
+		s.click(T.copy, { level: .5, bright: .7 });
+		for (const at of [T.first, T.second]) { s.hit(at, { of: 'wood', weight: .16, hard: .3, level: .26, pan: .25 }); }
+		s.strings(0, ['F2', 'C3', 'A3'], { dur: T.stop, level: .06, bright: .15 });
+	},
+});
+</script>
+</body>
+</html>

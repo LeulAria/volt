@@ -3,6 +3,8 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import type { ToolEngine } from './toolIntel/toolEngine.js';
+import { TOOL_INTEL_TOOLS } from './toolIntel/toolIntelTools.js';
 import type { IAdminPolicy } from '../../../../platform/voltSandbox/common/authority.js';
 import { WORKSPACE_DETAIL_COMMAND_ID, WORKSPACE_FLEET_COMMAND_ID, WORKSPACE_SNAPSHOT_COMMAND_ID, WORKSPACE_STATUS_TOOL_NAME } from './harness/workspaceContext.js';
 import { CancellationToken } from '../../../../base/common/cancellation.js';
@@ -21,6 +23,7 @@ import { isIdeToolName } from './ide/ideTools.js';
 import { isJobWatchToolName } from './jobs/jobWatch.js';
 import { isTimerToolName } from './jobs/agentTimers.js';
 import { isMediaInspectToolName } from './tools/mediaInspect.js';
+import { isMotionToolName } from './motion/motionTools.js';
 import { isStudioToolName } from './studio/studioTools.js';
 import { isVideoEditToolName } from './tools/videoEdit.js';
 import { isProgressToolName } from './jobs/agentProgress.js';
@@ -130,6 +133,12 @@ export const CANVAS_UPDATE_TOOL_NAME = 'canvas_update';
 export const CANVAS_READ_TOOL_NAME = 'canvas_read';
 /** Writes a canvas's pages to a PDF (one page per frame) or PNG files the user asked for. */
 export const CANVAS_EXPORT_TOOL_NAME = 'canvas_export';
+/** Excel, PowerPoint and Word files changed in place, object by object (agentOfficeTools.ts). */
+export const OFFICE_HELP_TOOL_NAME = 'office_help';
+export const OFFICE_READ_TOOL_NAME = 'office_read';
+export const OFFICE_EDIT_TOOL_NAME = 'office_edit';
+export const OFFICE_FILE_TOOL_NAME = 'office_file';
+export const OFFICE_TOOL_NAMES = [OFFICE_HELP_TOOL_NAME, OFFICE_READ_TOOL_NAME, OFFICE_EDIT_TOOL_NAME, OFFICE_FILE_TOOL_NAME] as const;
 export const VISUAL_TOOL_NAMES = [RENDER_CHART_TOOL_NAME, RENDER_HTML_TOOL_NAME, PREVIEW_HTML_TOOL_NAME, MOCKUPS_TOOL_NAME, SCREENS_TOOL_NAME, CANVAS_RENDER_TOOL_NAME, CANVAS_UPDATE_TOOL_NAME, CANVAS_READ_TOOL_NAME, CANVAS_EXPORT_TOOL_NAME, 'render_html', 'preview_html'] as const;
 /** Visual tools that show nothing in the reply (checks and reads). */
 export const SILENT_VISUAL_TOOL_NAMES: readonly string[] = [PREVIEW_HTML_TOOL_NAME, CANVAS_READ_TOOL_NAME, CANVAS_EXPORT_TOOL_NAME, 'preview_html'];
@@ -440,11 +449,12 @@ export const BROWSER_DESIGN_TOOL_NAMES = [BROWSER_COMPARE_IMAGE_TOOL_NAME, BROWS
 export type VoltBrowserAutomationToolName = VoltBrowserToolName | typeof BROWSER_DESIGN_TOOL_NAMES[number];
 
 export const VOLT_HOST_TOOLS: readonly IVoltHostToolInfo[] = [
+	...TOOL_INTEL_TOOLS,
 	{
 		name: ASK_QUESTION_TOOL_NAME,
 		title: 'Asked questions',
 		group: 'core',
-		description: 'Ask the user one or more multiple-choice questions in Volt and wait for the answers. Use it to clarify requirements, preferences or trade-offs before doing work, instead of writing the options into your reply. Every question automatically gets an "Other" free-text choice, and the user can add extra details, so do not add an "Other" option yourself. Keep options short (under ~10 words) and mutually exclusive; set allow_multiple for pick-any questions. The call waits for the user; if it returns STILL WAITING, immediately call await_answers with the request_id and keep calling it until the answers arrive. Never end your turn while questions are open.',
+		description: 'Ask the user one or more multiple-choice questions in Volt and wait for the answers. Use it to clarify requirements, preferences or trade-offs before doing work, instead of writing the options into your reply. Every question automatically gets an "Other" free-text choice, and the user can add extra details, so do not add an "Other" option yourself. Keep options short (under ~10 words) and mutually exclusive; set allow_multiple for pick-any questions. When you would pick one of the options yourself, set recommended: true on it (at most one per question, none when you have no preference): Volt lists it first with a "Recommended" tag and starts with it selected, so do not write "(Recommended)" into the label. The call waits for the user; if it returns STILL WAITING, immediately call await_answers with the request_id and keep calling it until the answers arrive. Never end your turn while questions are open.',
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -465,6 +475,7 @@ export const VOLT_HOST_TOOLS: readonly IVoltHostToolInfo[] = [
 									properties: {
 										id: { type: 'string' },
 										label: { type: 'string' },
+										recommended: { type: 'boolean', description: 'True on the option you would pick. Shown first, tagged "Recommended" and selected to start with.' },
 									},
 									required: ['id', 'label'],
 								},
@@ -951,6 +962,13 @@ export function humanizeToolName(name: string): string {
 export const PULL_REQUEST_TOOL_NAMES = ['link_pull_request', 'unlink_pull_request', 'list_thread_pull_requests', 'watch_pull_request', 'unwatch_pull_request', 'stack_status', 'stack_branch', 'restack_stack'] as const;
 
 /**
+ * Ticket tools (registered by the ticket services). The first three read a tracker and change Volt's own
+ * links; `list_tickets` reads; the rest change the ticket in its tracker, after the user's approval
+ * unless they chose otherwise (`volt.tickets.agentWrites`).
+ */
+export const TICKET_TOOL_NAMES = ['link_ticket', 'unlink_ticket', 'read_ticket', 'list_tickets', 'update_ticket', 'comment_ticket', 'link_ticket_pull_request', 'create_ticket', 'delete_ticket', 'link_tickets'] as const;
+
+/**
  * Commit review tools (registered by the commit plan service): the user reviews proposed commits
  * before Volt makes them, and names a worktree's placeholder branch before it is pushed.
  */
@@ -1007,7 +1025,7 @@ export function voltHostToolName(name?: string, title?: string): string | undefi
 		const tail = value.includes(':') ? value.slice(value.lastIndexOf(':') + 1).trim() : value;
 		for (const candidate of [value.replace(TOOL_PREFIX_RE, '').trim(), tail.replace(TOOL_PREFIX_RE, '').trim()]) {
 			const id = candidate.toLowerCase();
-			if (VOLT_HOST_TOOLS.some(tool => tool.name === id) || (PULL_REQUEST_TOOL_NAMES as readonly string[]).includes(id) || (COMMIT_PLAN_TOOL_NAMES as readonly string[]).includes(id) || (VISUAL_TOOL_NAMES as readonly string[]).includes(id) || (AUTOMATION_TOOL_NAMES as readonly string[]).includes(id) || (DEVICE_TOOL_NAMES as readonly string[]).includes(id) || (CAPTURE_TOOL_NAMES as readonly string[]).includes(id) || (DESKTOP_TOOL_NAMES as readonly string[]).includes(id) || (THREAD_TOOL_NAMES as readonly string[]).includes(id) || (PLAYGROUND_TOOL_NAMES as readonly string[]).includes(id) || isMemoryToolName(id) || TERMINAL_READ_TOOL_NAMES.has(id) || id === WORKSPACE_STATUS_TOOL_NAME || isJobWatchToolName(id) || isTimerToolName(id) || isMediaInspectToolName(id) || isVideoEditToolName(id) || isStudioToolName(id) || isProgressToolName(id) || isTasksMetaToolName(id) || isProofToolName(id) || isUiToolName(id) || isIdeToolName(id) || isOrchestraTool(id)) {
+			if (VOLT_HOST_TOOLS.some(tool => tool.name === id) || (PULL_REQUEST_TOOL_NAMES as readonly string[]).includes(id) || (TICKET_TOOL_NAMES as readonly string[]).includes(id) || (COMMIT_PLAN_TOOL_NAMES as readonly string[]).includes(id) || (VISUAL_TOOL_NAMES as readonly string[]).includes(id) || (AUTOMATION_TOOL_NAMES as readonly string[]).includes(id) || (DEVICE_TOOL_NAMES as readonly string[]).includes(id) || (CAPTURE_TOOL_NAMES as readonly string[]).includes(id) || (DESKTOP_TOOL_NAMES as readonly string[]).includes(id) || (THREAD_TOOL_NAMES as readonly string[]).includes(id) || (PLAYGROUND_TOOL_NAMES as readonly string[]).includes(id) || isMemoryToolName(id) || TERMINAL_READ_TOOL_NAMES.has(id) || id === WORKSPACE_STATUS_TOOL_NAME || isJobWatchToolName(id) || isTimerToolName(id) || isMediaInspectToolName(id) || isVideoEditToolName(id) || isStudioToolName(id) || isMotionToolName(id) || (OFFICE_TOOL_NAMES as readonly string[]).includes(id) || isProgressToolName(id) || isTasksMetaToolName(id) || isProofToolName(id) || isUiToolName(id) || isIdeToolName(id) || isOrchestraTool(id)) {
 				return canonicalHostToolName(id);
 			}
 		}
@@ -1242,6 +1260,8 @@ export interface IVoltHostToolService {
 	/** The browser half of an ACP agent's turn primer (the app serving and open in the chat's browser, audits). */
 	preflightBrowser(sessionId: string, request: IVoltBrowserPreflightRequest, token: CancellationToken): Promise<IVoltBrowserPreflightResult>;
 	invokeTool(name: string, input?: unknown, call?: IVoltHostToolCall): Promise<IVoltHostToolResult>;
+	/** Repairs, plans and measures the calls (`toolIntel/toolEngine.ts`), where they run. A window whose agents run in the agent server has none: `tool_report` answers for it. */
+	readonly engine?: ToolEngine;
 	/**
 	 * The gate's file rule for a file Volt itself reads or writes for a sandboxed chat (a native
 	 * model's file tools): why `path` (absolute) may not be accessed for `call`, judged on its real

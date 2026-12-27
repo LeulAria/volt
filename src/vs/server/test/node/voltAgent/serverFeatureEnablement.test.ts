@@ -10,6 +10,7 @@ import { URI } from '../../../../base/common/uri.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
 import { ICommandService } from '../../../../platform/commands/common/commands.js';
 import { IFileService } from '../../../../platform/files/common/files.js';
+import { TestConfigurationService } from '../../../../platform/configuration/test/common/testConfigurationService.js';
 import { NullLogService } from '../../../../platform/log/common/log.js';
 import { InMemoryStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
 import { AgentServerMethod, AgentServerRole, IAgentServerClientInfo } from '../../../../platform/voltAgentServer/common/protocolServer.js';
@@ -69,7 +70,7 @@ suite('Agent server feature enablement mirror', () => {
 		// A sandboxed chat's settings come with its call; no folder, no strategy.
 		const runtime = { chatFor: (id: string) => id, workingFolder: () => undefined, getSandboxSettings: () => undefined } as unknown as IAgentRuntimeService;
 		const history = { onDidChange: Event.None, get: () => undefined } as unknown as IAgentHistoryService;
-		store.add(new VoltHostMcpBridge(mcp, service, new NullLogService(), runtime, history));
+		store.add(new VoltHostMcpBridge(mcp, service, new NullLogService(), runtime, history, new TestConfigurationService()));
 		return { newSessionTools: () => (lists.at(-1) ?? []).map(tool => tool.name) };
 	}
 

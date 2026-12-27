@@ -465,9 +465,8 @@
 }
 
 /* The folder trust dialog (voltTrustDialog.ts): one column, the switch on its own line, full-width buttons. */
-.monaco-workbench.volt-mobile-phone .volt-trust-rows {
-	grid-template-columns: minmax(0, 1fr);
-	gap: 10px;
+.monaco-workbench.volt-mobile-phone .volt-trust-row-desc {
+	white-space: normal;
 }
 
 .monaco-workbench.volt-mobile-phone .volt-trust-footer {
@@ -504,8 +503,8 @@
 }
 
 /* ---- Volt Guard's card (sandboxDenialCard.ts): its answers as an even grid -------------------
- * Skip, Allow for This Chat, Allow and Run Outside Sandbox wrapped wherever they fell. On a phone the
- * allows take the first row (Allow, the run's, at the right like a sheet's confirm), Skip and the
+ * Skip, Allow for This Chat, Allow Once and Run Outside Sandbox wrapped wherever they fell. On a phone the
+ * allows take the first row (Allow Once, the run's, at the right like a sheet's confirm), Skip and the
  * critical Run Outside Sandbox the second; each button fills its cell. */
 .monaco-workbench.volt-mobile-phone .volt-sandbox-denial-actions {
 	display: grid;

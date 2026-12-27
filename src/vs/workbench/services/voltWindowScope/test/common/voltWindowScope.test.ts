@@ -6,6 +6,7 @@
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { applyWindowScopeClaim, EMPTY_WINDOW_SCOPE, IVoltWindowScopes, IVoltWindowScopeState } from '../../../../../platform/voltWindowScope/common/voltWindowScope.js';
+import { VoltChatWindowOwnership } from '../../common/voltChatWindowOwnership.js';
 import { VoltWindowScopeService } from '../../common/voltWindowScopeService.js';
 import { TestWindowScopesHost } from './testWindowScopesHost.js';
 
@@ -159,5 +160,63 @@ suite('Volt window scopes', () => {
 		host.retain(['a'], false);
 		host.retain(['a'], true);
 		assert.strictEqual(host.scopes.a.main, true);
+	});
+});
+
+suite('Volt chat window ownership', () => {
+
+	const store = ensureNoDisposablesAreLeakedInTestSuite();
+
+	test('a chat showing in a New Window stays there when it is activated again, even unowned', async () => {
+		const host = store.add(new TestWindowScopesHost());
+		host.open('new-window');
+		const scoped = store.add(new VoltWindowScopeService('new-window', host.scopes, host));
+		const saved = new Set<string>();
+		const ownership = new VoltChatWindowOwnership(scoped, id => saved.has(id));
+		const editor = {};
+
+		// The chat opens before it is saved: it stays (it is claimed when saved).
+		assert.strictEqual(ownership.shouldSendAway(editor, 'chat'), false);
+		// The main window happens to write it first, so this window never claimed it.
+		saved.add('chat');
+		assert.strictEqual(scoped.showsSession('chat'), false);
+		// Allow clicked in its approval card: the chat's editor is activated again. It stays here.
+		assert.strictEqual(ownership.shouldSendAway(editor, 'chat'), false);
+	});
+
+	test('a chat started in a New Window is claimed there once saved, unless another window holds it', async () => {
+		const host = store.add(new TestWindowScopesHost());
+		host.open('new-window');
+		host.open('other');
+		const scoped = store.add(new VoltWindowScopeService('new-window', host.scopes, host));
+		const saved = new Set<string>();
+		const ownership = new VoltChatWindowOwnership(scoped, id => saved.has(id));
+		ownership.shouldSendAway({}, 'mine');
+		ownership.shouldSendAway({}, 'taken');
+		ownership.claimStarted();
+		assert.strictEqual(scoped.showsSession('mine'), false, 'not saved yet');
+
+		await host.claim('other', { sessions: ['taken'] });
+		saved.add('mine');
+		saved.add('taken');
+		ownership.claimStarted();
+		await Promise.resolve();
+		assert.strictEqual(scoped.showsSession('mine'), true);
+		assert.strictEqual(host.scopes['new-window'].sessions.includes('mine'), true);
+		assert.strictEqual(scoped.heldElsewhere('taken'), true, 'another window has it: left there');
+	});
+
+	test('opening a saved chat another window has sends it there; a different chat in the same editor is an open too', () => {
+		const host = store.add(new TestWindowScopesHost());
+		host.open('new-window');
+		const scoped = store.add(new VoltWindowScopeService('new-window', host.scopes, host));
+		const ownership = new VoltChatWindowOwnership(scoped, () => true);
+		const editor = {};
+		assert.strictEqual(ownership.shouldSendAway(editor, 'main-chat'), true);
+		assert.strictEqual(ownership.shouldSendAway(editor, 'main-chat'), false, 'checked once');
+		assert.strictEqual(ownership.shouldSendAway(editor, 'another-main-chat'), true);
+
+		const main = store.add(new VoltWindowScopeService(undefined, host.scopes, host));
+		assert.strictEqual(new VoltChatWindowOwnership(main, () => true).shouldSendAway({}, 'main-chat'), false, 'the main window lists it');
 	});
 });

@@ -12,6 +12,40 @@ export interface IAgentHomeChatGroup {
 	readonly name: string;
 	/** Chat ids, in the order they were added. */
 	readonly chats: readonly string[];
+	/** The folder it sits in, as a folder in a folder; absent at the top level. */
+	readonly parentId?: string;
+}
+
+/** The groups inside `parentId` (the top level when undefined), in the stored order. A parent that is gone counts as the top level. */
+export function childChatGroups(groups: readonly IAgentHomeChatGroup[], parentId: string | undefined): IAgentHomeChatGroup[] {
+	const ids = new Set(groups.map(group => group.id));
+	return groups.filter(group => (group.parentId !== undefined && ids.has(group.parentId) ? group.parentId : undefined) === parentId);
+}
+
+/** `id` and every folder inside it, at any depth. */
+export function chatGroupSubtree(groups: readonly IAgentHomeChatGroup[], id: string): Set<string> {
+	const ids = new Set<string>([id]);
+	for (let grew = true; grew;) {
+		grew = false;
+		for (const group of groups) {
+			if (group.parentId !== undefined && ids.has(group.parentId) && !ids.has(group.id)) {
+				ids.add(group.id);
+				grew = true;
+			}
+		}
+	}
+	return ids;
+}
+
+/** The folders from the top level down to `id`, `id` last. */
+export function chatGroupPath(groups: readonly IAgentHomeChatGroup[], id: string): IAgentHomeChatGroup[] {
+	const path: IAgentHomeChatGroup[] = [];
+	const seen = new Set<string>();
+	for (let group = groups.find(candidate => candidate.id === id); group && !seen.has(group.id); group = group.parentId !== undefined ? groups.find(candidate => candidate.id === group!.parentId) : undefined) {
+		seen.add(group.id);
+		path.unshift(group);
+	}
+	return path;
 }
 
 export const AGENT_HOME_CHAT_GROUPS_STORAGE_KEY = 'volt.agent.home.chatGroups';
@@ -51,7 +85,7 @@ export function reviveChatGroups(raw: unknown): IAgentHomeChatGroup[] {
 		if (!entry || typeof entry !== 'object') {
 			continue;
 		}
-		const { id, name, chats } = entry as { id?: unknown; name?: unknown; chats?: unknown };
+		const { id, name, chats, parentId } = entry as { id?: unknown; name?: unknown; chats?: unknown; parentId?: unknown };
 		if (typeof id !== 'string' || !id || ids.has(id) || typeof name !== 'string' || !name.trim()) {
 			continue;
 		}
@@ -63,12 +97,18 @@ export function reviveChatGroups(raw: unknown): IAgentHomeChatGroup[] {
 				members.push(chat);
 			}
 		}
-		groups.push({ id, name: chatGroupName(name, name), chats: members.slice(-AGENT_HOME_CHAT_GROUP_CHAT_LIMIT) });
+		groups.push({ id, name: chatGroupName(name, name), chats: members.slice(-AGENT_HOME_CHAT_GROUP_CHAT_LIMIT), ...(typeof parentId === 'string' && parentId && parentId !== id ? { parentId } : {}) });
 		if (groups.length >= AGENT_HOME_CHAT_GROUP_LIMIT) {
 			break;
 		}
 	}
-	return groups;
+	// A parent that is gone, then a loop of folders inside each other: those go back to the top level.
+	const atTop = (group: IAgentHomeChatGroup): IAgentHomeChatGroup => {
+		const { parentId: _dropped, ...rest } = group;
+		return rest;
+	};
+	const known = groups.map(group => group.parentId !== undefined && !ids.has(group.parentId) ? atTop(group) : group);
+	return known.map(group => group.parentId !== undefined && chatGroupPath(known, group.id)[0]?.parentId !== undefined ? atTop(group) : group);
 }
 
 export function chatGroupOf(groups: readonly IAgentHomeChatGroup[], chatId: string): IAgentHomeChatGroup | undefined {
@@ -86,12 +126,16 @@ export function moveChatToGroup(groups: readonly IAgentHomeChatGroup[], chatId: 
 	});
 }
 
-/** A new, empty group at the end. Nothing changes past {@link AGENT_HOME_CHAT_GROUP_LIMIT} or for an id in use. */
-export function addChatGroup(groups: readonly IAgentHomeChatGroup[], id: string, name: string): IAgentHomeChatGroup[] {
+/**
+ * A new, empty group at the end, inside the folder `parentId` when one is given (and exists). Nothing
+ * changes past {@link AGENT_HOME_CHAT_GROUP_LIMIT} or for an id in use.
+ */
+export function addChatGroup(groups: readonly IAgentHomeChatGroup[], id: string, name: string, parentId?: string): IAgentHomeChatGroup[] {
 	if (groups.length >= AGENT_HOME_CHAT_GROUP_LIMIT || groups.some(group => group.id === id)) {
 		return [...groups];
 	}
-	return [...groups, { id, name: chatGroupName(name, name), chats: [] }];
+	const parent = parentId !== undefined && groups.some(group => group.id === parentId) ? { parentId } : {};
+	return [...groups, { id, name: chatGroupName(name, name), chats: [], ...parent }];
 }
 
 /** `id` moved next to `targetId`: after it, or before. Unknown ids, or the same one twice, change nothing. */
@@ -109,7 +153,17 @@ export function renameChatGroup(groups: readonly IAgentHomeChatGroup[], id: stri
 	return groups.map(group => group.id === id ? { ...group, name: chatGroupName(name, group.name) } : group);
 }
 
-/** Without the group; its chats go back to the groups their status puts them in. */
+/**
+ * Without the group; its chats go back to the groups their status puts them in, and the folders
+ * inside it move up into its own parent.
+ */
 export function removeChatGroup(groups: readonly IAgentHomeChatGroup[], id: string): IAgentHomeChatGroup[] {
-	return groups.filter(group => group.id !== id);
+	const removed = groups.find(group => group.id === id);
+	return groups.filter(group => group.id !== id).map(group => {
+		if (group.parentId !== id) {
+			return group;
+		}
+		const { parentId: _old, ...rest } = group;
+		return removed?.parentId !== undefined ? { ...rest, parentId: removed.parentId } : rest;
+	});
 }

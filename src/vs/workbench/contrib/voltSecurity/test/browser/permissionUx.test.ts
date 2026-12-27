@@ -114,11 +114,11 @@ suite('Volt permission UX in the window (P4)', () => {
 		const forged = card({ kind: 'network', target: 'evil.test', source: 'output' });
 		assert.deepStrictEqual(forged.buttons(), ['Skip', 'Run Outside Sandbox'], 'no Allow for a denial without the broker\'s record');
 		const real = card({ kind: 'network', target: 'api.test', source: 'proxy', denialId: 'd1', epoch: 3 });
-		assert.deepStrictEqual(real.buttons(), ['Skip', 'Allow for This Chat', 'Allow', 'Run Outside Sandbox']);
-		assert.match(real.tray.textContent ?? '', /only reaches the hosts it was allowed/, 'why, in Volt\'s words');
+		assert.deepStrictEqual(real.buttons(), ['Skip', 'Allow for This Chat', 'Allow Once', 'Run Outside Sandbox']);
+		assert.match(real.tray.textContent ?? '', /a host this chat hasn't allowed/, 'why, in Volt\'s words');
 	});
 
-	test('UX-6: Allow for This Chat needs no live run; Allow after the run ended says so instead of approving', async () => {
+	test('UX-6: Allow for This Chat needs no live run; Allow Once after the run ended says so instead of approving', async () => {
 		const { trust } = card({ kind: 'network', target: 'api.test', source: 'proxy', denialId: 'd1', epoch: 3 }, { processId: undefined });
 		const denial: ISandboxDenial = { kind: 'network', target: 'api.test', source: 'proxy', denialId: 'd1', epoch: 3 };
 		const chat = await answerNetworkDenial({ denial, chatId: 'c1', trust, processId: () => undefined }, 'chat', trust.gestures.mint('chat:c1'));
@@ -141,13 +141,13 @@ suite('Volt permission UX in the window (P4)', () => {
 		assert.deepStrictEqual(spent.calls, ['access']);
 	});
 
-	test('UX-2 / UX-5: Allow is inert for 500 ms, and a synthetic click never approves; Skip counts as a refusal', async () => {
+	test('UX-2 / UX-5: Allow Once is inert for 500 ms, and a synthetic click never approves; Skip counts as a refusal', async () => {
 		const { trust, button, calls } = card({ kind: 'network', target: 'api.test', source: 'proxy', denialId: 'd1', epoch: 3 });
-		assert.ok(button('Allow').classList.contains('disabled'), 'inert when shown');
-		button('Allow').click();
-		await until(() => !button('Allow').classList.contains('disabled'), 2_000);
-		button('Allow').dispatchEvent(new PointerEvent('pointermove', { bubbles: true }));
-		button('Allow').click();
+		assert.ok(button('Allow Once').classList.contains('disabled'), 'inert when shown');
+		button('Allow Once').click();
+		await until(() => !button('Allow Once').classList.contains('disabled'), 2_000);
+		button('Allow Once').dispatchEvent(new PointerEvent('pointermove', { bubbles: true }));
+		button('Allow Once').click();
 		button('Allow for This Chat').click();
 		await new Promise(resolve => setTimeout(resolve, 20));
 		assert.deepStrictEqual(trust.approvals, [], 'element.click() is not the user (isTrusted false): no token, no approval');

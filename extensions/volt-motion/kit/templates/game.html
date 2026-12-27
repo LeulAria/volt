@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skiff</title>
+<style>
+	html, body { margin: 0; height: 100%; overflow: hidden; background: #0c2a3a; color: #fff; font: 600 15px/1.3 'Inter Tight', system-ui, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none }
+	.hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 12px #0006 }
+	.hud > div { position: absolute }
+	.speed { right: 36px; bottom: 28px; text-align: right }
+	.gates { left: 36px; bottom: 28px }
+	.clock { left: 50%; top: 24px; transform: translateX(-50%); font-size: 30px }
+	.hud b { display: block; font: 600 64px/0.95 'Archivo', sans-serif; font-stretch: 78%; font-variant-numeric: tabular-nums; letter-spacing: -.02em }
+	.hint { left: 50%; bottom: 30%; transform: translateX(-50%); font-size: 20px; transition: opacity .6s; text-align: center }
+	.hint kbd { font: inherit; padding: 2px 9px; border-radius: 6px; background: #ffffff2e; margin: 0 2px }
+	.end { inset: 0; display: grid; place-content: center; text-align: center; background: #062030a6; opacity: 0; transition: opacity .4s; font-size: 20px }
+	.end b { font-size: 120px; margin-bottom: 10px }
+	.end.on { opacity: 1 }
+</style>
+</head>
+<body>
+<div class="hud"><div class="clock"></div><div class="gates"><b></b>gates</div><div class="speed"><b></b>km/h</div><div class="hint"><kbd>W</kbd><kbd>A</kbd><kbd>D</kbd> to sail through the gates &nbsp; <kbd>Space</kbd> for a burst</div><div class="end"><b></b><span></span></div></div>
+<script type="module">
+import * as THREE from 'three';
+import { fbm, ridge, clamp, rand, ease, lerp } from 'volt/motion.js';
+import { World, palm, bush, rock } from 'volt/world.js';
+import { materials, box, cut } from 'volt/studio.js';
+import { Keys, run, Chase, follow, live } from 'volt/play.js';
+
+document.head.insertAdjacentHTML('beforeend', `<link rel="stylesheet" href="${new URL('../fonts/fonts.css', import.meta.resolve('volt/play.js'))}">`);
+const world = new World({ sky: 'morning', sun: { height: 34, turn: 128 }, clouds: 16, shadows: 80, mm: 32 }).show();
+
+// Islands around a loop of gates.
+const islands = Array.from({ length: 9 }, (_, i) => { const a = i / 9 * 6.283 + .35; return { x: Math.cos(a) * (150 + 90 * rand(i, 2)), z: Math.sin(a) * (150 + 90 * rand(i, 2)), r: 26 + 34 * rand(i, 3), tall: 14 + 40 * rand(i, 4) }; });
+const height = (x, z) => {
+	let y = -16 + 3 * fbm(x * .012, z * .012);
+	for (const { x: cx, z: cz, r, tall } of islands) {
+		const k = clamp(1.2 - Math.hypot(x - cx, z - cz) / r - .3 * fbm(x * .03, z * .03));
+		if (k > 0) { y = Math.max(y, -16 + 18.5 * Math.min(1, k * 3) + tall * ease.inOut(clamp((k - .32) * 2.2)) * (.4 + .9 * ridge(x * .02, z * .02, 5))); }
+	}
+	return y;
+};
+const land = world.land(height, { size: 1000, detail: 620, sandBelow: 3.4, grass: '#4f6f2c', dry: '#8f9444', rock: '#94846f' });
+world.ocean({ waves: .55, depth: height, shore: 480, shallow: '#35c4b1' });
+world.scatter(...palm(), { count: 260, area: 640, land, size: [.6, 1.1], sway: .0014, where: (x, z) => { const y = height(x, z); return y > 1.8 && y < 9; } });
+world.scatter(...bush({ tall: 3.4 }), { count: 900, area: 640, land, size: [.6, 1.5], steepest: .6, where: (x, z) => height(x, z) > 6 });
+world.scatter(...rock({ sharp: .7 }), { count: 120, area: 640, land, size: [1, 5], sink: .2, where: (x, z) => { const y = height(x, z); return y > -4 && y < 3; } });
+
+// The boat: a hull with a deck, a wheelhouse and a mast light.
+const boat = new THREE.Group();
+const part = (geometry, material, x, y, z) => { const mesh = new THREE.Mesh(geometry, material); mesh.position.set(x, y, z); boat.add(mesh); return mesh; };
+const hull = cut(s => { s.moveTo(-.95, 2.3); s.lineTo(.95, 2.3); s.quadraticCurveTo(1.16, 0, .78, -1.7); s.quadraticCurveTo(.4, -2.9, 0, -3.3); s.quadraticCurveTo(-.4, -2.9, -.78, -1.7); s.quadraticCurveTo(-1.16, 0, -.95, 2.3); }, .8, .08).rotateX(Math.PI / 2);
+part(hull, materials.gloss({ color: '#c8371b' }), 0, .28, 0);
+part(hull.clone().scale(.9, .16, .92), materials.wood({ color: '#b98a5a' }), 0, .7, 0);
+part(box(1.15, .8, 1.2, .1), materials.plastic({ color: '#f3efe4' }), 0, 1.1, .7);
+part(box(1.18, .3, .95, .06), materials.black({ roughness: .08 }), 0, 1.24, .62);
+part(new THREE.CylinderGeometry(.025, .03, 1.3, 10), materials.steel(), 0, 2, 1.05);
+part(box(.5, .85, .4, .08), materials.black(), 0, .45, 2.45);
+world.add(boat);
+
+// Gates on open water, in order around the loop.
+const gates = [], total = 10;
+for (let i = 0, k = 0; gates.length < total && k < 400; k++) {
+	const a = (i + rand(k, 5) * .5) / total * 6.283, r = 80 + rand(k, 6) * 120, x = Math.cos(a) * r, z = Math.sin(a) * r;
+	if (height(x, z) > -7) { continue; }
+	const group = new THREE.Group(), glow = materials.glow('#ffb347', 1.6), idle = materials.plastic({ color: '#f3efe4' });
+	for (const side of [-1, 1]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(.22, .3, 5, 20), idle), top = new THREE.Mesh(new THREE.SphereGeometry(.62, 24, 16), glow); post.position.set(side * 5, 1.6, 0); top.position.set(side * 5, 4.5, 0); group.add(post, top); }
+	group.position.set(x, 0, z);
+	group.rotation.y = -a;
+	world.add(group);
+	gates.push({ x, z, group, glow });
+	i++;
+}
+
+const start = { x: gates[0].x + 26, z: gates[0].z + 40 };
+const s = { x: 0, z: 0, heading: 0, v: 0, turn: 0, boost: 1, next: 0, time: 0, going: false, over: false, y: 0, lean: 0 };
+const reset = () => { Object.assign(s, { ...start, heading: Math.atan2(-(gates[0].x - start.x), -(gates[0].z - start.z)), v: 0, turn: 0, boost: 1, next: 0, time: 0, going: false, over: false }); hud.end.classList.remove('on'); };
+const hud = Object.fromEntries(['clock', 'gates', 'speed', 'hint', 'end'].map(name => [name, document.querySelector(`.${name}`)]));
+const wakes = [], wake = world.particles({ rate: 90, life: 1.7, max: 170, from: born => { const w = wakes.find(entry => entry.at >= born); return w && w.v > 5 ? [w.x + (rand(born * 997) - .5) * 1.4, w.y + .1, w.z + (rand(born * 881) - .5) * 1.4] : undefined; }, speed: seed => [(rand(seed, 1) - .5) * 3.4, 1.6 + rand(seed, 2) * 2.4, (rand(seed, 3) - .5) * 3.4], gravity: 5, size: [.25, 1.7], tint: '#f4fbff', opacity: .5 });
+const keys = new Keys(), chase = new Chase(world, { back: 9.5, up: 3.4, ahead: 9, lag: 4.5, widest: 21 }), sound = live();
+
+const pass = gate => {
+	const at = gates.indexOf(gate);
+	s.next++;
+	gate.glow.color.set('#2bd4a4').multiplyScalar(1.4);
+	sound.play(a => { a.hit(0, { of: 'metal', weight: .55, hard: .5, level: .3, room: .3 }); a.whoosh(0, { dur: .4, level: .2 }); });
+	if (s.next === total) { s.over = true; hud.end.firstChild.textContent = s.time.toFixed(1); hud.end.lastChild.textContent = 'seconds. Press Enter to sail again.'; hud.end.classList.add('on'); sound.play(a => a.piano(0, ['D3', 'A3', 'F#4', 'D5'], { dur: 3, level: .4 })); }
+};
+
+run({
+	keys,
+	step(dt) {
+		if (keys.pressed('enter') && s.over) { reset(); gates.forEach(gate => gate.glow.color.set('#ffb347').multiplyScalar(1.6)); }
+		const throttle = s.over ? 0 : keys.axis(['s', 'arrowdown'], ['w', 'arrowup']), steer = s.over ? 0 : keys.axis(['d', 'arrowright'], ['a', 'arrowleft']);
+		if (throttle && !s.going) { s.going = true; hud.hint.style.opacity = 0; }
+		const burst = keys.is('space') && s.boost > .02 && throttle > 0;
+		s.boost = clamp(s.boost + (burst ? -dt * .5 : dt * .14));
+		s.v += (throttle * (burst ? 26 : 13) - s.v * .62) * dt;
+		s.turn = follow(s.turn, steer * lerp(1.25, .72, clamp(s.v / 34)), 5, dt);
+		s.heading += s.turn * clamp(Math.abs(s.v) / 6) * dt;
+		const x = s.x - Math.sin(s.heading) * s.v * dt, z = s.z - Math.cos(s.heading) * s.v * dt;
+		if (height(x, z) > -1.1) { if (Math.abs(s.v) > 6) { chase.hit(Math.abs(s.v) / 30); sound.play(a => a.hit(0, { of: 'wood', weight: .9, hard: .7, level: .7 })); } s.v *= -.35; } else { s.x = x; s.z = z; }
+		if (s.going && !s.over) { s.time += dt; const gate = gates[s.next]; if (Math.hypot(gate.x - s.x, gate.z - s.z) < 5) { pass(gate); } }
+	},
+	draw(t, dt) {
+		world.at(t, [s.x, 0, s.z]);
+		const { y, normal } = world.surface(s.x, s.z, t), fast = clamp(s.v / 36);
+		s.y = follow(s.y, y, 9, dt);
+		s.lean = follow(s.lean, s.turn * .34 * fast, 5, dt);
+		boat.position.set(s.x, s.y + .12 + fast * .25, s.z);
+		const forward = -normal.x * Math.sin(s.heading) - normal.z * Math.cos(s.heading), across = normal.x * Math.cos(s.heading) - normal.z * Math.sin(s.heading);
+		boat.rotation.set(forward * .8 + fast * .15, s.heading, -across * .8 + s.lean, 'YXZ');
+		wakes.push({ at: t, x: s.x + Math.sin(s.heading) * 2.4, y: s.y, z: s.z + Math.cos(s.heading) * 2.4, v: s.v });
+		if (wakes.length > 400) { wakes.shift(); }
+		chase.update(dt, { at: [s.x, s.y, s.z], heading: s.heading, speed: fast, floor: height });
+		wake.at(t);
+		gates.forEach(({ group }, i) => { group.position.y = world.surface(group.position.x, group.position.z, t).y * .7; group.scale.setScalar(i === s.next ? 1 + .05 * Math.sin(t * 5) : .82); });
+		world.present(t);
+		hud.speed.firstChild.textContent = Math.round(Math.abs(s.v) * 3.6);
+		hud.gates.firstChild.textContent = `${s.next}/${total}`;
+		hud.clock.textContent = s.going ? s.time.toFixed(1) : '';
+	},
+});
+reset();
+</script>
+</body>
+</html>

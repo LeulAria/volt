@@ -16,6 +16,16 @@ export interface IRgbaImage {
 	readonly data: Uint8ClampedArray | Uint8Array;
 }
 
+/**
+ * Decoding and encoding where there is no canvas: the agent server runs the image tools under
+ * Node, which has neither `createImageBitmap` nor `OffscreenCanvas`, so it sets one at startup
+ * (`setImageCodecFallback` in `imageCodec.ts`).
+ */
+export interface IImageCodecFallback {
+	decode(bytes: Uint8Array, type: string): IRgbaImage;
+	encodePng(image: IRgbaImage): Uint8Array;
+}
+
 export interface IImageRect {
 	readonly x: number;
 	readonly y: number;

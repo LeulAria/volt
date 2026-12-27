@@ -5,7 +5,7 @@
 
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../base/test/common/utils.js';
-import { applyProgress, IAgentProgress, isProgressDone, progressFraction, progressReply, progressStepState } from '../../../common/jobs/agentProgress.js';
+import { applyProgress, IAgentProgress, isProgressDone, openProgressEntries, openProgressNote, openProgressOf, progressFraction, progressReply, progressStepState, restoreOpenProgress, setOpenProgress } from '../../../common/jobs/agentProgress.js';
 
 function ok(value: IAgentProgress | { readonly error: string }): IAgentProgress {
 	assert.ok(!('error' in value), 'error' in value ? value.error : '');
@@ -21,7 +21,7 @@ suite('Volt agent progress', () => {
 		assert.strictEqual(progress.current, 0);
 		assert.strictEqual(progress.title, 'Promo reel');
 		assert.deepStrictEqual([0, 1, 2].map(index => progressStepState(progress, index)), ['current', 'pending', 'pending']);
-		assert.strictEqual(progressReply(progress), 'Shown: stage 1 of 3, "Study the clip".');
+		assert.ok(progressReply(progress).startsWith('Shown: stage 1 of 3, "Study the clip".'));
 	});
 
 	test('moves with `current` alone and keeps the list', () => {
@@ -69,6 +69,39 @@ suite('Volt agent progress', () => {
 		assert.strictEqual(progressFraction(done), 1);
 		assert.deepStrictEqual([0, 1].map(index => progressStepState(done, index)), ['done', 'done']);
 		assert.strictEqual(progressReply(done), 'Shown as done (2 of 2).');
+	});
+
+	test('an open list is told to the next turn until it is done', () => {
+		assert.strictEqual(openProgressNote(undefined), undefined);
+		const open = ok(applyProgress(undefined, { title: 'App upgrade', steps: ['Train', 'Test', 'Ship'], current: 2, note: 'Paused' }, 100));
+		const note = openProgressNote(open)!;
+		assert.ok(note.includes('"App upgrade" in this chat: 1. Train; 2. Test; 3. Ship. It stands at stage 2 of 3 ("Paused").'), note);
+		assert.ok(note.includes('`done: true`'), note);
+		assert.strictEqual(openProgressNote(ok(applyProgress(open, { done: true }, 200))), undefined);
+	});
+
+	test('only an open list is kept for the next turn', () => {
+		const open = ok(applyProgress(undefined, { steps: ['A', 'B'] }, 100));
+		setOpenProgress('chat', open);
+		assert.strictEqual(openProgressOf('chat'), open);
+		assert.strictEqual(openProgressOf('other'), undefined);
+		setOpenProgress('chat', ok(applyProgress(open, { done: true }, 200)));
+		assert.strictEqual(openProgressOf('chat'), undefined);
+		setOpenProgress('chat', open);
+		setOpenProgress('chat', undefined);
+		assert.strictEqual(openProgressOf('chat'), undefined);
+	});
+
+	test('the open lists survive a save and restore, and junk is skipped', () => {
+		const open = ok(applyProgress(undefined, { steps: ['A', 'B'] }, 100));
+		setOpenProgress('saved', open);
+		const saved = JSON.parse(JSON.stringify(openProgressEntries()));
+		setOpenProgress('saved', undefined);
+		restoreOpenProgress([...saved, ['bad', { steps: 'nope' }], 'junk']);
+		assert.deepStrictEqual(openProgressOf('saved'), JSON.parse(JSON.stringify(open)));
+		assert.strictEqual(openProgressOf('bad'), undefined);
+		restoreOpenProgress('not a list');
+		setOpenProgress('saved', undefined);
 	});
 
 	test('a new list starts over; the same list again does not', () => {
