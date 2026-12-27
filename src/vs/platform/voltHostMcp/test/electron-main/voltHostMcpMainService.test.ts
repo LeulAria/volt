@@ -261,6 +261,25 @@ suite('Volt host MCP server', () => {
 		}
 	});
 
+	test('an agent that shows its model every tool gets the short list; Claude Code and unknown clients the full one', async () => {
+		const service = store.add(new VoltHostMcpMainService(new NullLogService()));
+		try {
+			const endpoint = await service.start('w-slim', [{ ...TOOLS[1], description: 'a long description', slim: { description: 'short', inputSchema: { type: 'object', properties: { ref: { type: 'string' } } } } }, TOOLS[0]]);
+			const seen = async (chat: string, client?: string) => {
+				const ask = async (id: number, method: string, params: object) => JSON.parse((await post(`${endpoint.url}/${chat}`, { jsonrpc: '2.0', id, method, params }, { Authorization: `Bearer ${hostMcpSessionToken(endpoint.token, chat)}` })).body) as IRpcReply;
+				await ask(1, 'initialize', client ? { clientInfo: { name: client, version: '1' } } : {});
+				const { tools } = (await ask(2, 'tools/list', {})).result;
+				assert.ok(tools.every(tool => !('slim' in tool)), 'the short form stays internal');
+				return tools.map(tool => (tool as { description?: string }).description);
+			};
+			assert.deepStrictEqual(await seen('codex', 'codex-mcp-client'), ['short', 'q']);
+			assert.deepStrictEqual(await seen('claude', 'claude-code'), ['a long description', 'q']);
+			assert.deepStrictEqual(await seen('unknown'), ['a long description', 'q']);
+		} finally {
+			await service.stop('w-slim');
+		}
+	});
+
 	test('tools/list honours ?groups= and tools/call reaches the window with the session id', async () => {
 		const service = store.add(new VoltHostMcpMainService(new NullLogService()));
 		const calls: IVoltHostMcpCall[] = [];

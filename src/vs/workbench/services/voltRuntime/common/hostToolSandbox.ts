@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { motionOutput } from './motion/motionTools.js';
 import { chatCovers } from '../../../../platform/voltSandbox/common/authority.js';
 import { chatSubject } from '../../../../platform/voltSandbox/common/principals.js';
 import { domainAllowed, isPathInside, IVoltSandboxSettings, SandboxStrategy, strategyAtLeast, VoltSandboxLevel } from '../../../../platform/voltSandbox/common/sandboxPolicy.js';
@@ -59,6 +60,11 @@ export const SPAWNED_CHATS_INHERIT_SANDBOX = true;
 /** Every host tool Volt serves, window and agent server. The tests check the list is complete. */
 export const HOST_TOOL_SANDBOX_CLASSES: Readonly<Record<string, HostToolSandboxClass>> = {
 	// Questions and plans: Volt's own UI. workspace_status reads the chat's folder (`git status`, file names).
+	// Each call of a batch comes back through this gate on its own; kept results are the chat's own; the others read what Volt measured.
+	tool_find: 'safe',
+	tool_batch: 'safe',
+	tool_output: 'safe',
+	tool_report: 'safe',
 	ask_question: 'safe',
 	await_answers: 'safe',
 	propose_plan: 'safe',
@@ -122,6 +128,17 @@ export const HOST_TOOL_SANDBOX_CLASSES: Readonly<Record<string, HostToolSandboxC
 	canvas_read: 'safe',
 	// Writes the PDF or PNGs to its `path`, else into the chat's folder.
 	canvas_export: 'writes',
+	// Excel, PowerPoint and Word files, worked on in a page with no network. The path is judged.
+	office_help: 'safe',
+	office_read: 'reads',
+	office_edit: 'writes',
+	// Films and scenes: the page runs in a window with no access to the app, its folder is served on loopback.
+	motion_guide: 'safe',
+	motion_assets: 'browser',
+	motion_open: 'writes',
+	motion_render: 'writes',
+	// show, versions and compare open Volt's own tab; restore and export write.
+	office_file: 'writes',
 	// Files are read; web pages open signed in like the browser; windows go through desktop_act and window_capture (judged when called).
 	screens_capture: 'reads',
 	scratch_draw: 'safe',
@@ -142,6 +159,19 @@ export const HOST_TOOL_SANDBOX_CLASSES: Readonly<Record<string, HostToolSandboxC
 	find_files: 'reads',
 	// Pull requests: Volt's links and watches (gh reads). The stack tools run git checkout, rebase and push here.
 	link_pull_request: 'safe',
+	// Tickets: Volt reads the tracker with the user's login, as it does a linked pull request.
+	link_ticket: 'safe',
+	unlink_ticket: 'safe',
+	read_ticket: 'safe',
+	list_tickets: 'safe',
+	// These change a ticket in its tracker, with the user's login: Volt asks the user first (volt.tickets.agentWrites).
+	update_ticket: 'network',
+	comment_ticket: 'network',
+	link_ticket_pull_request: 'network',
+	create_ticket: 'network',
+	// Always asks the user, whatever the setting.
+	delete_ticket: 'network',
+	link_tickets: 'network',
 	unlink_pull_request: 'safe',
 	list_thread_pull_requests: 'safe',
 	watch_pull_request: 'safe',
@@ -483,6 +513,23 @@ export function hostToolSandboxUse(name: string, args: Readonly<Record<string, u
 		case 'tasks':
 		case 'ide':
 			return ideToolSandboxUse(name, args) ?? { kind };
+		case 'motion_assets':
+			// It opens pages, and downloads from one library; what it writes goes to `out` or the chat's folder.
+			return { kind, urls: args.op === 'look' || args.op === 'capture' ? strings([...(Array.isArray(args.urls) ? args.urls : [args.urls]), args.url]) : ['https://api.polyhaven.com/'], writes: args.op === 'find' ? [] : strings([args.out ?? (args.op === 'look' ? '.motion' : 'assets')]) };
+		case 'motion_open':
+			return { kind, reads: strings([args.path]), writes: args.template === undefined ? [] : strings([args.path]) };
+		case 'motion_render': {
+			// The page reads the files beside it; what comes out goes to `out`, or beside the page.
+			const writes = args.kind === 'video' || args.kind === 'image' || args.kind === 'site';
+			const path = typeof args.path === 'string' ? args.path : undefined;
+			return { kind, reads: strings([path]), writes: writes ? strings([args.out ?? (path && motionOutput(path, args.kind as 'video'))]) : args.kind === 'play' ? strings([path]) : [] };
+		}
+		case 'office_read':
+			return { kind, reads: strings([args.path]) };
+		case 'office_edit':
+			return { kind, reads: [...(args.create === true ? [] : strings([args.path])), ...fileArguments(args.steps)], writes: strings([args.path]) };
+		case 'office_file':
+			return { kind, reads: strings([args.path]), writes: args.op === 'restore' ? strings([args.path]) : args.op === 'export' ? strings([args.out ?? (typeof args.path === 'string' ? args.path.replace(/\.[^.\\/]+$/, `.${typeof args.to === 'string' ? args.to : 'pdf'}`) : undefined)]) : [] };
 		case 'canvas_export':
 			return { kind, writes: strings([args.path]).length ? strings([args.path]) : ['.'] };
 		case 'code_nav':
@@ -498,6 +545,21 @@ export function hostToolSandboxUse(name: string, args: Readonly<Record<string, u
 		return { kind, urls: browserCallUrls(args) };
 	}
 	return { kind };
+}
+
+/** The files office_edit steps take in, wherever `{ "$file": path }` stands in them. */
+function fileArguments(value: unknown): string[] {
+	if (typeof value === 'string') {
+		// Sent as JSON text by some clients: every path in it counts.
+		return [...value.matchAll(/"\$file"\s*:\s*"((?:[^"\\]|\\.)*)"/g)].map(match => match[1]);
+	}
+	if (Array.isArray(value)) {
+		return value.flatMap(fileArguments);
+	}
+	if (!isRecord(value)) {
+		return [];
+	}
+	return typeof value.$file === 'string' ? [value.$file] : Object.values(value).flatMap(fileArguments);
 }
 
 /** team_board ops that post on the board, which every other chat of the team reads (`read` and `claim` only read it). */
