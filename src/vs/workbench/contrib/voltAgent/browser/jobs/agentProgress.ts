@@ -31,6 +31,11 @@ export interface IAgentProgressService {
 	/** A chat's progress changed (fires with the chat id). */
 	readonly onDidChange: Event<string>;
 	get(chatId: string): IAgentProgress | undefined;
+	/**
+	 * Workbench work a chat waits on (a cloud machine starting) reports here as the agent's `progress`
+	 * tool would: the same arguments, the same toolbar. Returns the error when the arguments say nothing.
+	 */
+	update(chatId: string, args: { readonly title?: string; readonly steps?: readonly string[]; readonly current?: number; readonly note?: string; readonly percent?: number; readonly done?: boolean }): string | undefined;
 	/** The user closed it. */
 	clear(chatId: string): void;
 }
@@ -81,20 +86,30 @@ export class AgentProgressService extends Disposable implements IAgentProgressSe
 		}
 	}
 
+	update(chatId: string, args: { readonly title?: string; readonly steps?: readonly string[]; readonly current?: number; readonly note?: string; readonly percent?: number; readonly done?: boolean }): string | undefined {
+		const next = this.apply(chatId, { ...args });
+		return 'error' in next ? next.error : undefined;
+	}
+
 	private invoke(args: Record<string, unknown>, call: IVoltHostToolCall | undefined): IVoltHostToolResult {
 		const chatId = call?.sessionId ? this.runtime.chatFor(call.sessionId) : undefined;
 		if (!chatId) {
 			return { error: 'progress only works from a Volt chat.' };
 		}
+		const next = this.apply(chatId, args);
+		return 'error' in next ? { error: next.error } : { text: progressReply(next) };
+	}
+
+	private apply(chatId: string, args: Record<string, unknown>): IAgentProgress | { readonly error: string } {
 		const next = applyProgress(this.byChat.get(chatId), args, Date.now());
 		if ('error' in next) {
-			return { error: next.error };
+			return next;
 		}
 		// Re-inserted so the chats saved are the ones updated last.
 		this.byChat.delete(chatId);
 		this.byChat.set(chatId, next);
 		this._onDidChange.fire(chatId);
-		return { text: progressReply(next) };
+		return next;
 	}
 
 	private save(): void {

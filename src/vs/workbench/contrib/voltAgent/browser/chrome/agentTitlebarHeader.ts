@@ -3,6 +3,9 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { IAgentCloudMachinesService } from '../cloud/agentCloudMachines.js';
+import { createAwsIcon } from '../cloud/cloudIcons.js';
+import { machineLabel } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
 import '../media/agentTitlebarHeader.css';
 import { $, addDisposableListener, append, isHTMLElement } from '../../../../../base/browser/dom.js';
 import { disposableTimeout } from '../../../../../base/common/async.js';
@@ -401,6 +404,7 @@ class AgentTitlebarHeaderContribution extends Disposable {
 		@IClipboardService private readonly clipboardService: IClipboardService,
 		@IContextViewService private readonly contextViewService: IContextViewService,
 		@IAgentOrchestratorService private readonly orchestrator: IAgentOrchestratorService,
+		@IAgentCloudMachinesService private readonly cloudMachines: IAgentCloudMachinesService,
 	) {
 		super();
 		this.machineLabel = machineDisplayName(getComputerName()) ?? usageMachineName(headerProcessEnv(), localEnvironmentLabel());
@@ -460,7 +464,14 @@ class AgentTitlebarHeaderContribution extends Disposable {
 			this.openEnvironmentMenu();
 		}));
 		this.laptop = append(this.titleCluster, $('span.volt-agent-primary-header-laptop'));
-		createAgentHeaderLaptopIcon(this.laptop);
+		// A machine window shows where its chats run, as VS Code's remote indicator does: the AWS mark
+		// and the machine, instead of this computer's laptop.
+		if (this.cloudMachines.windowMachineId) {
+			this.renderMachineIndicator();
+			this._register(this.cloudMachines.onDidChange(() => this.renderMachineIndicator()));
+		} else {
+			createAgentHeaderLaptopIcon(this.laptop);
+		}
 		this.agentsBadge = append(this.titleCluster, $('span.volt-agent-primary-header-agents'));
 		this.agentsBadge.hidden = true;
 
@@ -921,6 +932,15 @@ class AgentTitlebarHeaderContribution extends Disposable {
 	private hideHover(): void {
 		this.hideTimer.clear();
 		this.hover.classList.add('hidden');
+	}
+
+	private renderMachineIndicator(): void {
+		const id = this.cloudMachines.windowMachineId;
+		const machine = id ? this.cloudMachines.machine(id) : undefined;
+		const label = machine ? machineLabel(machine) : localize('voltAgent.header.cloudMachine', "Cloud machine");
+		this.laptop.classList.add('machine');
+		this.laptop.replaceChildren(createAwsIcon(15), $('span.volt-agent-primary-header-machine-label', undefined, label));
+		this.laptop.title = machine?.tailnetHost ? `${label} · ${machine.tailnetHost}` : label;
 	}
 }
 

@@ -122,6 +122,7 @@ import { cliLoginForNotice } from '../../../../services/voltRuntime/browser/agen
 import { createBrandIcon, providerFamilyLabel } from '../../../../services/voltRuntime/browser/providers/providerBrands.js';
 import { IAgentCloudTasksService } from '../../../../services/voltRuntime/browser/cloud/agentCloudTasksService.js';
 import { CLOUD_AUTO, cloudAgentForFamily, cloudMachineStorageKey, normalizeCloudMachine } from '../../../../services/voltRuntime/common/cloud/cloudTasks.js';
+import { VOLT_CLOUD_RUN_PROMPT_COMMAND_ID } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
 import { splitModelDisplayName } from '../../../../services/voltRuntime/common/models/modelOptions.js';
 import { IAgentCustomizeService, IAgentSlashItem } from '../customize/agentCustomizeService.js';
 import { AgentSkillHoverCard } from '../composer/agentSkillHoverCard.js';
@@ -1713,6 +1714,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			append(this.composerEl, this.pendingChanges.element);
 		}
 		this.landingChrome = this._register(this.instantiationService.createInstance(AgentLandingChrome, (folder: URI) => this.openLandingProject(folder)));
+		this.landingChrome.setDraftContext({ prompt: () => this.inputModel?.getValue() ?? '', chatId: () => this.sessionKey });
 		append(this.composerEl, this.landingChrome.element);
 		const answerFiles = this.instantiationService.createInstance(AgentAttachmentStore);
 		this.questionTray = this._register(new AgentQuestionTray({
@@ -8356,8 +8358,13 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 
 	/** Hands a prompt to the orchestrator with the composer's model, options and checkout choice. Resolves whether it took it. */
 	private submitToOrchestrator(value: string, display: IAgentPromptDisplay | undefined, mode: string, delivery: OrchDelivery, turnId = generateUuid()): Promise<boolean> {
-		if (this.sendRequest(value, display, mode).runOn === 'cloud') {
+		const runOn = this.sendRequest(value, display, mode).runOn;
+		if (runOn === 'cloud') {
 			return this.sendToCloud(value);
+		}
+		if (runOn === 'machine') {
+			// The chat runs on the cloud machine, in a window connected to it (as a VS Code remote window).
+			return this.commandService.executeCommand<boolean>(VOLT_CLOUD_RUN_PROMPT_COMMAND_ID, { chatId: this.sessionKey, prompt: value, target: this.landingChrome?.getMachineTarget() }).then(sent => !!sent, () => false);
 		}
 		const input = this.input instanceof AgentEditorInput ? this.input : undefined;
 		const threadId = this.sessionKey;

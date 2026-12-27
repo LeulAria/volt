@@ -3,6 +3,8 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { IWorkbenchEnvironmentService } from '../../../../services/environment/common/environmentService.js';
+import { isMachineWindow, toWindowFolder } from '../remote/machineWindow.js';
 import { Disposable } from '../../../../../base/common/lifecycle.js';
 import { Schemas } from '../../../../../base/common/network.js';
 import { URI } from '../../../../../base/common/uri.js';
@@ -32,6 +34,7 @@ class AgentTerminalCwdContribution extends Disposable {
 		@IAgentRuntimeService private readonly runtime: IAgentRuntimeService,
 		@IVoltSessionContextService private readonly sessionContext: IVoltSessionContextService,
 		@IAgentWorkspaceService private readonly workspaceService: IAgentWorkspaceService,
+		@IWorkbenchEnvironmentService private readonly environmentService: IWorkbenchEnvironmentService,
 	) {
 		super();
 		terminalService.setDefaultCwdProvider(() => this.chatFolder());
@@ -52,6 +55,11 @@ class AgentTerminalCwdContribution extends Disposable {
 			folder = worktree ? URI.file(worktree) : this.sessionContext.rootFor(sessionId) ?? savedRoot(this.workspaceService.get(sessionId)?.root);
 		}
 		folder ??= this.sessionContext.activeProject?.root;
+		// A machine window's terminals run on the machine (VS Code's remote terminal), in the chat's folder there.
+		const remoteAuthority = this.environmentService.remoteAuthority;
+		if (isMachineWindow(remoteAuthority)) {
+			return toWindowFolder(folder, remoteAuthority);
+		}
 		return folder?.scheme === Schemas.file ? folder : undefined;
 	}
 }

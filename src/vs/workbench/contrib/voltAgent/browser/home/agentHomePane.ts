@@ -3,6 +3,8 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { IAgentCloudMachinesService } from '../cloud/agentCloudMachines.js';
+import { machineLabel } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
 import '../media/agentHomePane.css';
 import '../media/agentPullRequests.css';
 import { $, addDisposableListener, append, EventHelper, getWindow, isHTMLElement, isKeyboardEvent, isMouseEvent, runWhenWindowIdle, scheduleAtNextAnimationFrame } from '../../../../../base/browser/dom.js';
@@ -743,7 +745,9 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 		template.container.classList.toggle('two-line', twoLine);
 		// On two lines the branch moves to the second line, beside the pull request and the model.
 		// With a details line the age ends that line: the title keeps the first line to itself and its status.
-		(twoLine ? template.subAge : template.meta).textContent = sessionMetaParts(session, twoLine || oneLine ? { workspace: context.workspace } : context, this.host.view, now).join(' · ');
+		// In a machine window every chat runs on that machine: the row says which ("AWS · t4g.medium").
+		const machine = this.host.windowMachineLabel();
+		(twoLine ? template.subAge : template.meta).textContent = [...(machine ? [machine] : []), ...sessionMetaParts(session, twoLine || oneLine ? { workspace: context.workspace } : context, this.host.view, now)].join(' · ');
 		const summary = twoLine ? this.host.rowSummary(session) : undefined;
 		if (summary) {
 			// One summary per chat, replaced in place: the prompt, then the agent's words, then the outcome.
@@ -1692,6 +1696,7 @@ export class AgentHomePane extends Disposable {
 		@IAgentThreadLifecycleService private readonly lifecycle: IAgentThreadLifecycleService,
 		@IAgentThreadAttentionService private readonly attention: IAgentThreadAttentionService,
 		@IVoltSlotService private readonly slotService: IVoltSlotService,
+		@IAgentCloudMachinesService private readonly cloudMachines: IAgentCloudMachinesService,
 	) {
 		super();
 		this.scoped = !!options.scoped;
@@ -3956,6 +3961,13 @@ export class AgentHomePane extends Disposable {
 	}
 
 	/** The title an agent tab shows: a name just saved from its row, else the stored one. */
+	/** "AWS · t4g.medium" when this window is a machine window, else undefined. */
+	windowMachineLabel(): string | undefined {
+		const id = this.cloudMachines.windowMachineId;
+		const machine = id ? this.cloudMachines.machine(id) : undefined;
+		return id ? (machine ? machineLabel(machine) : localize('voltAgent.home.cloudMachine', "Cloud machine")) : undefined;
+	}
+
 	titleOf(session: IAgentSessionMeta): string {
 		return this.savingTitles.get(session.id) ?? session.title;
 	}

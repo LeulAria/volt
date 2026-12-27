@@ -1,0 +1,163 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+import { Codicon } from '../../../../../base/common/codicons.js';
+import { Event } from '../../../../../base/common/event.js';
+import { localize } from '../../../../../nls.js';
+import { InstantiationType, registerSingleton } from '../../../../../platform/instantiation/common/extensions.js';
+import { createDecorator } from '../../../../../platform/instantiation/common/instantiation.js';
+import type { ICloudInstanceType, ICloudMachine, ICloudRecommendation, ICloudSetupStatus } from '../../../../../platform/voltCloud/common/voltCloud.js';
+import { categoryLabel, describeInstanceType, describeMachine, groupInstanceTypes, isLiveMachine, isMachineStarting, machineLabel } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
+import { IVoltMenuItem, IVoltMenuSection } from '../ui/menu/voltMenu.js';
+import { createAwsIcon } from './cloudIcons.js';
+
+export const IAgentCloudMachinesService = createDecorator<IAgentCloudMachinesService>('agentCloudMachinesService');
+
+/**
+ * Cloud machines as the agent window sees them. The desktop implements it over the main process's
+ * cloud service; the browser workbench has none (`available` false) and shows nothing.
+ */
+export interface IAgentCloudMachinesService {
+	readonly _serviceBrand: undefined;
+	readonly available: boolean;
+	/** The machines or the setup changed. */
+	readonly onDidChange: Event<void>;
+	/** This window is a machine window (connected to that machine, like a VS Code remote window). */
+	readonly windowMachineId: string | undefined;
+	/** Last known machines, newest first; `refresh` asks again. */
+	machines(): readonly ICloudMachine[];
+	machine(id: string): ICloudMachine | undefined;
+	refresh(): Promise<void>;
+	setup(refresh?: boolean): Promise<ICloudSetupStatus | undefined>;
+	instanceTypes(): Promise<readonly ICloudInstanceType[]>;
+	recommend(prompt: string): Promise<ICloudRecommendation | undefined>;
+	/** Launches one; its steps show in the chat's side toolbar while it starts. */
+	launch(instanceType: string, chatId: string | undefined): Promise<ICloudMachine | undefined>;
+	/** Shows a starting machine's steps in a chat's side toolbar (e.g. the chat that waits for it). */
+	followIn(machineId: string, chatId: string): void;
+	/** Opens a window connected to the machine; `prompt` is sent as its first chat's first turn. */
+	openMachine(id: string, options?: { readonly prompt?: string }): Promise<void>;
+	terminate(id: string): Promise<void>;
+	openSetup(): Promise<void>;
+}
+
+class NullAgentCloudMachines implements IAgentCloudMachinesService {
+	declare readonly _serviceBrand: undefined;
+	readonly available = false;
+	readonly onDidChange = Event.None;
+	readonly windowMachineId = undefined;
+	machines(): readonly ICloudMachine[] { return []; }
+	machine(): ICloudMachine | undefined { return undefined; }
+	async refresh(): Promise<void> { }
+	async setup(): Promise<ICloudSetupStatus | undefined> { return undefined; }
+	async instanceTypes(): Promise<readonly ICloudInstanceType[]> { return []; }
+	async recommend(): Promise<ICloudRecommendation | undefined> { return undefined; }
+	async launch(): Promise<ICloudMachine | undefined> { return undefined; }
+	followIn(): void { }
+	async openMachine(): Promise<void> { }
+	async terminate(): Promise<void> { }
+	async openSetup(): Promise<void> { }
+}
+
+// The desktop's electron-browser contribution registers the real one after this, so it wins.
+registerSingleton(IAgentCloudMachinesService, NullAgentCloudMachines, InstantiationType.Delayed);
+
+/** What a Cloud machines item in Run on picks. */
+export type MachinePick =
+	| { readonly kind: 'machine'; readonly machineId: string }
+	| { readonly kind: 'launch'; readonly instanceType: string }
+	| { readonly kind: 'open'; readonly machineId: string }
+	| { readonly kind: 'setup' };
+
+/**
+ * The Run on menu's Cloud machines section: the machines Volt launched (pick one to run new chats
+ * there), New AWS machine (a flyout of sizes, the one that fits the prompt first), and Connect a
+ * computer for the user's own devices.
+ */
+export function machinesMenuSection<T>(
+	service: IAgentCloudMachinesService,
+	o: {
+		readonly selectedMachineId: string | undefined;
+		readonly draftPrompt: () => string;
+		readonly wrap: (pick: MachinePick) => T;
+		readonly now: number;
+	},
+): IVoltMenuSection<T> {
+	const live = service.machines().filter(machine => isLiveMachine(machine.state));
+	const items: IVoltMenuItem<T>[] = live.map(machine => ({
+		id: `machine:${machine.id}`,
+		label: machineLabel(machine),
+		icon: () => createAwsIcon(14),
+		busy: isMachineStarting(machine.state),
+		detail: describeMachine(machine, o.now),
+		checked: o.selectedMachineId === machine.id,
+		keywords: `${machine.id} ${machine.region ?? ''}`,
+		action: { icon: Codicon.linkExternal, tooltip: localize('voltCloud.openWindow', "Open a window on this machine"), data: o.wrap({ kind: 'open', machineId: machine.id }) },
+		data: o.wrap({ kind: 'machine', machineId: machine.id }),
+	}));
+	items.push({
+		id: 'machine:new',
+		label: localize('voltCloud.newAws', "New AWS Machine"),
+		icon: () => createAwsIcon(14),
+		submenu: {
+			width: 340,
+			maxListHeight: 420,
+			search: { placeholder: localize('voltCloud.searchSizes', "Search sizes (t4g.large, 8 GiB, gpu…)") },
+			sections: async () => instanceSections(service, o.draftPrompt(), o.wrap),
+			emptyMessage: localize('voltCloud.noSizes', "No sizes. Check your AWS setup."),
+			footer: [{ id: 'machine:setup', label: localize('voltCloud.setupLink', "AWS Setup…"), icon: Codicon.settingsGear, data: o.wrap({ kind: 'setup' }) }],
+		},
+		data: o.wrap({ kind: 'setup' }),
+	});
+	items.push({
+		id: 'machine:connect',
+		label: localize('voltCloud.connectComputer', "Connect a Computer…"),
+		icon: Codicon.vm,
+		trailingIcon: Codicon.arrowRight,
+		trailingOnHover: true,
+		data: o.wrap({ kind: 'setup' }),
+	});
+	return { id: 'machines', title: localize('voltCloud.sectionTitle', "Cloud Machines"), items };
+}
+
+async function instanceSections<T>(service: IAgentCloudMachinesService, prompt: string, wrap: (pick: MachinePick) => T): Promise<readonly IVoltMenuSection<T>[]> {
+	const setup = await service.setup().catch(() => undefined);
+	if (setup && !setup.ready) {
+		const missing = setup.checks.filter(check => !check.ok && !check.optional);
+		return [{
+			id: 'setup',
+			title: localize('voltCloud.notReady', "AWS isn't set up yet"),
+			items: [
+				...missing.slice(0, 4).map(check => ({ id: `check:${check.id}`, label: check.label, detail: check.fix ?? check.detail, icon: Codicon.warning, disabled: true, data: wrap({ kind: 'setup' }) })),
+				{ id: 'setup', label: localize('voltCloud.openSetup', "Open AWS Setup…"), icon: Codicon.settingsGear, trailingIcon: Codicon.arrowRight, data: wrap({ kind: 'setup' }) },
+			],
+		}];
+	}
+	const [types, recommendation] = await Promise.all([
+		service.instanceTypes(),
+		prompt.trim() ? service.recommend(prompt).catch(() => undefined) : Promise.resolve(undefined),
+	]);
+	const item = (type: ICloudInstanceType, extra: Partial<IVoltMenuItem<T>> = {}): IVoltMenuItem<T> => ({
+		id: `type:${type.type}${extra.badge ? ':rec' : ''}`,
+		label: type.type,
+		detail: describeInstanceType(type),
+		keywords: `${type.category} ${type.arch} ${type.vcpus}vcpu ${type.memoryGiB}gib ${type.gpu ?? ''}`,
+		data: wrap({ kind: 'launch', instanceType: type.type }),
+		...extra,
+	});
+	const sections: IVoltMenuSection<T>[] = [];
+	const recommended = recommendation ? types.find(type => type.type === recommendation.type) : undefined;
+	if (recommended && recommendation) {
+		sections.push({
+			id: 'recommended',
+			title: localize('voltCloud.recommended', "Recommended for this prompt"),
+			items: [item(recommended, { badge: localize('voltCloud.agentPick', "Agent pick"), icon: Codicon.sparkle, subtitle: recommendation.reason })],
+		});
+	}
+	for (const group of groupInstanceTypes(types)) {
+		sections.push({ id: group.category, title: categoryLabel(group.category), items: group.types.map(type => item(type)) });
+	}
+	return sections;
+}

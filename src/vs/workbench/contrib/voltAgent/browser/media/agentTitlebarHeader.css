@@ -243,6 +243,19 @@
 	opacity: 0.5;
 }
 
+/* A machine window: the AWS mark and the machine ("AWS · t4g.medium") where the laptop sits. */
+.monaco-workbench.volt-layout-agent .volt-agent-primary-header-laptop.machine {
+	align-items: center;
+	gap: 6px;
+	opacity: 0.8;
+	font-size: 12px;
+	white-space: nowrap;
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-primary-header-laptop.machine .volt-aws-icon {
+	flex-shrink: 0;
+}
+
 .monaco-workbench.volt-layout-agent .volt-agent-primary-header-crumbs[hidden],
 .monaco-workbench.volt-layout-agent .volt-agent-primary-header-laptop[hidden],
 .monaco-workbench.volt-layout-agent .volt-agent-primary-header-label[hidden],
