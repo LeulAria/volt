@@ -94,22 +94,20 @@ class CallWaveform extends Disposable {
 		context.setTransform(ratio, 0, 0, ratio, 0, 0);
 		context.clearRect(0, 0, width, height);
 		context.fillStyle = window.getComputedStyle(this.element).color;
-		const pitch = 5;
+		// Thin hairline bars packed close: short ticks while quiet, tall strokes on speech.
+		const pitch = 3.5;
+		const barWidth = 1;
 		const bars = Math.floor(width / pitch);
+		const snap = (value: number) => Math.round(value * ratio) / ratio;
 		for (let i = 0; i < bars; i++) {
 			const level = this.live ? this.levels[this.levels.length - bars + i] ?? 0 : 0;
-			// Fade both ends, as Cursor's line does.
-			const edge = Math.min(1, Math.min(i, bars - 1 - i) / 8);
-			const barHeight = Math.max(2, Math.min(height, Math.pow(level, 0.7) * height * 1.6));
-			context.globalAlpha = 0.35 + 0.65 * edge;
-			const x = i * pitch + 1;
-			const y = (height - barHeight) / 2;
-			context.beginPath();
-			context.roundRect?.(x, y, 2, barHeight, 1);
-			if (!context.roundRect) {
-				context.rect(x, y, 2, barHeight);
-			}
-			context.fill();
+			// Fade the outermost few bars so the line eases in and out.
+			const edge = Math.min(1, Math.min(i, bars - 1 - i) / 4);
+			const barHeight = snap(Math.max(3, Math.min(height, Math.pow(level, 0.7) * height * 1.6)));
+			context.globalAlpha = 0.3 + 0.7 * edge;
+			const x = snap(i * pitch + 1);
+			const y = snap((height - barHeight) / 2);
+			context.fillRect(x, y, barWidth, barHeight);
 		}
 	}
 }

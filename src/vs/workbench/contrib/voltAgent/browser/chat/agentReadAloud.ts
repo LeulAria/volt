@@ -5,7 +5,7 @@
 
 import { Emitter, Event } from '../../../../../base/common/event.js';
 import { localize } from '../../../../../nls.js';
-import { ILocalVoice, IVoltLocalVoiceService, LOCAL_VOICE_MODELS, localVoice, LocalVoiceModelId, pickLocalVoice, readyLocalVoiceModels } from '../../../../../platform/voltLocalVoice/common/voltLocalVoice.js';
+import { ILocalVoice, IVoltLocalVoiceService, LOCAL_VOICE_MODELS, localVoice, LocalVoiceModelId, pickLocalVoice, readyLocalVoiceModels, speechSamples } from '../../../../../platform/voltLocalVoice/common/voltLocalVoice.js';
 import { localSpeechPieces, READ_ALOUD_SYSTEM_VOICE, speakableMarkdown, splitSpeech } from '../../common/agentReadAloud.js';
 
 export interface IReadAloudOptions {
@@ -21,8 +21,6 @@ export interface IReadAloudOptions {
 	readonly onError?: (message: string) => void;
 }
 
-/** Silence between two pieces, in seconds: a sentence's breath. */
-const LOCAL_GAP = 0.14;
 /** How far ahead of the playhead the engine may work, in seconds. */
 const LOCAL_LEAD = 20;
 
@@ -107,6 +105,11 @@ class AgentReadAloud {
 	readonly onDidChange: Event<void> = this._onDidChange.event;
 
 	private current: { readonly key: unknown; stop(): void } | undefined;
+
+	/** Something is being read now. */
+	get reading(): boolean {
+		return !!this.current;
+	}
 
 	isReading(key: unknown): boolean {
 		return this.current?.key === key;
@@ -211,18 +214,19 @@ class AgentReadAloud {
 			void context.close().catch(() => undefined);
 		};
 		const pause = (ms: number) => new Promise<void>(resolve => win.setTimeout(resolve, ms));
+		let spokenUntil = 0;
 		let playedUntil = 0;
 		let heard = false;
-		for (const chunk of localSpeechPieces(text, voice.model === 'supertonic')) {
+		for (const piece of localSpeechPieces(text, voice.model === 'supertonic')) {
 			while (this.current === reading && playedUntil - context.currentTime > LOCAL_LEAD) {
 				await pause(500);
 			}
 			if (this.current !== reading) {
 				return true;
 			}
-			let bytes: Uint8Array;
+			let samples: Float32Array<ArrayBuffer>;
 			try {
-				bytes = (await service.synthesize({ text: chunk, voice: voice.ref, speed: options.rate ?? 1 })).buffer;
+				samples = speechSamples(await service.synthesize({ text: piece.text, voice: voice.ref, speed: options.rate ?? 1 }));
 			} catch (error) {
 				if (this.current !== reading) {
 					return true;
@@ -237,9 +241,6 @@ class AgentReadAloud {
 			if (this.current !== reading) {
 				return true;
 			}
-			// Copied: the bytes may sit at an odd offset in a larger message.
-			const samples = new Float32Array(bytes.byteLength >> 2);
-			new Uint8Array(samples.buffer).set(bytes.subarray(0, samples.byteLength));
 			if (!samples.length) {
 				continue;
 			}
@@ -250,7 +251,8 @@ class AgentReadAloud {
 			source.connect(context.destination);
 			const at = Math.max(context.currentTime + 0.03, playedUntil);
 			source.start(at);
-			playedUntil = at + buffer.duration + LOCAL_GAP;
+			spokenUntil = at + buffer.duration;
+			playedUntil = spokenUntil + piece.pause;
 			heard = true;
 		}
 		end.timer = win.setTimeout(() => {
@@ -258,7 +260,7 @@ class AgentReadAloud {
 				reading.stop();
 				this.finish(reading);
 			}
-		}, Math.max(0, (playedUntil - LOCAL_GAP - context.currentTime) * 1000) + 50);
+		}, Math.max(0, (spokenUntil - context.currentTime) * 1000) + 50);
 		return true;
 	}
 
