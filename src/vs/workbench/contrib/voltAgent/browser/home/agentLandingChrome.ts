@@ -37,6 +37,9 @@ import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { showAgentBranchMenu } from '../picker/agentBranchMenu.js';
 import { onDisk } from '../review/agentScmRepository.js';
 import { IVoltMenuItem, IVoltMenuSection, showVoltMenu } from '../ui/menu/voltMenu.js';
+import { IAgentCloudMachinesService, MachinePick, machinesMenuSection } from '../cloud/agentCloudMachines.js';
+import { createAwsIcon } from '../cloud/cloudIcons.js';
+import { IMachineRunTarget, isMachineStarting, machineLabel, machineRunStorageKey, machineSendBlock, machineStateLabel, parseMachineRunTarget } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
 import { showAgentProjectMenu } from './agentHomeWorkspaceActions.js';
 import { landingWorkspaceName } from './agentLandingModel.js';
 
@@ -84,6 +87,10 @@ export class AgentLandingChrome extends Disposable {
 	/** The project's checked-out branch changed. */
 	readonly onDidChangeBranch: Event<void> = this._onDidChangeBranch.event;
 
+	private readonly _onDidChangeEnvironment = this._register(new Emitter<void>());
+	/** Run on changed, or its cloud machine changed state. */
+	readonly onDidChangeEnvironment: Event<void> = this._onDidChangeEnvironment.event;
+
 	constructor(
 		/** Loads a picked folder into this new chat. */
 		private readonly openProject: (folder: URI) => Promise<void>,
@@ -101,9 +108,16 @@ export class AgentLandingChrome extends Disposable {
 		@IVoltGitService private readonly gitService: IVoltGitService,
 		@IAgentCloudTasksService private readonly cloud: IAgentCloudTasksService,
 		@IVoltQueryCache private readonly cache: IVoltQueryCache,
+		@IAgentCloudMachinesService private readonly machines: IAgentCloudMachinesService,
 	) {
 		super();
 		this.element = $('.volt-agent-landing-chrome');
+		// A machine starting or changing state renames the pill ("AWS · t4g.medium · Booting").
+		this._register(this.machines.onDidChange(() => {
+			if (this.runOn === 'machine') {
+				this.renderEnvironment();
+			}
+		}));
 
 		this.projectButton = this.trigger();
 		this.projectLabel = this.projectButton.querySelector<HTMLElement>('.label')!;
@@ -185,6 +199,27 @@ export class AgentLandingChrome extends Disposable {
 	/** The runner a Cloud run goes to: a machine id, or `auto`. */
 	getCloudMachine(): string {
 		return this.cloudMachine;
+	}
+
+	/** The composer's text and the draft chat, for the size the agent recommends and the launch's progress. */
+	setDraftContext(context: { readonly prompt: () => string; readonly chatId: () => string }): void {
+		this.draftContext = context;
+	}
+
+	private draftContext: { readonly prompt: () => string; readonly chatId: () => string } | undefined;
+
+	/** Run on > Cloud Machines: the machine (or size to launch) the project's new chats go to. */
+	getMachineTarget(): IMachineRunTarget | undefined {
+		return this.runOn === 'machine' ? parseMachineRunTarget(this.storageService.get(machineRunStorageKey(this.sessionContext.activeProject?.id), StorageScope.APPLICATION)) : undefined;
+	}
+
+	/** Why Send waits: Run on is a machine that is still starting, or one that is gone. Never in a machine's own window. */
+	machineSendBlock(): string | undefined {
+		if (this.machines.windowMachineId) {
+			return undefined;
+		}
+		const target = this.getMachineTarget();
+		return machineSendBlock(target, target?.machineId ? this.machines.machine(target.machineId) : undefined);
 	}
 
 	/** The branch a new worktree should use, when Run on is Worktree and one was picked. */
@@ -416,11 +451,13 @@ export class AgentLandingChrome extends Disposable {
 		this.cloudMachine = normalizeCloudMachine(this.storageService.get(cloudMachineStorageKey(this.sessionContext.activeProject?.id), StorageScope.APPLICATION));
 		const worktree = this.runOn === 'worktree';
 		const cloud = this.runOn === 'cloud';
+		const onMachine = this.runOn === 'machine' && this.machines.available;
+		this._onDidChangeEnvironment.fire();
 		const blocked = this.worktreeNeedsCommit();
-		this.envLabel.textContent = worktree ? localize('voltAgent.env.worktree', "Worktree") : cloud ? localize('voltAgent.env.cloud', "Cloud") : THIS_MACHINE;
-		this.envIcon.replaceChildren(blocked ? renderIcon(Codicon.warning) : worktree ? createWorktreeIcon() : cloud ? renderIcon(Codicon.cloud) : createThisMacIcon());
+		this.envLabel.textContent = worktree ? localize('voltAgent.env.worktree', "Worktree") : cloud ? localize('voltAgent.env.cloud', "Cloud") : onMachine ? this.machinePillLabel() : this.thisMachineLabel();
+		this.envIcon.replaceChildren(blocked ? renderIcon(Codicon.warning) : worktree ? createWorktreeIcon() : cloud ? renderIcon(Codicon.cloud) : onMachine || this.machines.windowMachineId ? createAwsIcon(14) : createThisMacIcon());
 		this.envButton.classList.toggle('worktree', worktree);
-		this.envButton.classList.toggle('cloud', cloud);
+		this.envButton.classList.toggle('cloud', cloud || onMachine);
 		this.envButton.classList.toggle('blocked', blocked);
 		// The pickers show no tooltips; only the warning icon says why.
 		setAgentTooltip(this.envButton, blocked ? localize('voltAgent.worktreeNeedsCommit', "This repository has no commits yet. Make a first commit to use a worktree.") : undefined);
@@ -432,6 +469,26 @@ export class AgentLandingChrome extends Disposable {
 				this.envLabel.textContent = machine ? `${localize('voltAgent.env.cloud', "Cloud")} · ${machine.name}` : this.envLabel.textContent;
 			}, () => undefined);
 		}
+	}
+
+	/** Where this window's chats run by default: this Mac, or in a machine window that machine. */
+	private thisMachineLabel(): string {
+		const id = this.machines.windowMachineId;
+		const machine = id ? this.machines.machine(id) : undefined;
+		return id ? (machine ? machineLabel(machine) : localize('voltAgent.env.thisCloudMachine', "This machine")) : THIS_MACHINE;
+	}
+
+	/** "AWS · t4g.medium", with the state while it starts or once it is gone. */
+	private machinePillLabel(): string {
+		const target = this.getMachineTarget();
+		const machine = target?.machineId ? this.machines.machine(target.machineId) : undefined;
+		if (machine) {
+			const label = machineLabel(machine);
+			return isMachineStarting(machine.state) || machine.state === 'stopped' || machine.state === 'failed' || machine.state === 'terminated'
+				? `${label} · ${machineStateLabel(machine.state)}`
+				: label;
+		}
+		return target?.instanceType ? `AWS · ${target.instanceType}` : localize('voltAgent.env.aws', "AWS");
 	}
 
 	/**
@@ -476,7 +533,7 @@ export class AgentLandingChrome extends Disposable {
 			ariaLabel: localize('voltAgent.env.runOn', "Run on"),
 			width: 260,
 			sections: [
-				{ id: 'machine', title: localize('voltAgent.env.runOn', "Run on"), items: [{ id: 'local', label: THIS_MACHINE, icon: createThisMacIcon, checked: this.runOn === 'same-branch', data: { runOn: 'same-branch' } }] },
+				{ id: 'machine', title: localize('voltAgent.env.runOn', "Run on"), items: [{ id: 'local', label: this.thisMachineLabel(), icon: this.machines.windowMachineId ? () => createAwsIcon(14) : createThisMacIcon, checked: this.runOn === 'same-branch', data: { runOn: 'same-branch' } }] },
 				{
 					id: 'worktree',
 					items: [{
@@ -493,16 +550,64 @@ export class AgentLandingChrome extends Disposable {
 						data: { runOn: 'worktree' },
 					}],
 				},
+				...(this.machines.available && !this.machines.windowMachineId ? [machinesMenuSection<RunOnPick>(this.machines, {
+					selectedMachineId: this.runOn === 'machine' ? this.getMachineTarget()?.machineId : undefined,
+					draftPrompt: () => this.draftContext?.prompt() ?? '',
+					wrap: pick => ({ machine: pick }),
+					now: Date.now(),
+				})] : []),
 				cloudSection,
 			],
 			onPick: item => {
 				if ('connect' in item.data) {
 					void this.commandService.executeCommand(VOLT_RELAY_CONNECT_COMMAND_ID);
+				} else if ('machine' in item.data) {
+					void this.pickMachine(item.data.machine);
 				} else {
 					this.setRunOn(item.data.runOn, item.data.machineId);
 				}
 			},
 		});
+		// The machines' states may have moved since the menu last opened.
+		if (this.machines.available) {
+			void this.machines.refresh();
+		}
+	}
+
+	/**
+	 * A Cloud Machines pick. A size launches a machine at once, so it is starting while the prompt is
+	 * written; its steps show in this chat's side toolbar. A machine Volt already has becomes where the
+	 * project's new chats run.
+	 */
+	private async pickMachine(pick: MachinePick): Promise<void> {
+		switch (pick.kind) {
+			case 'setup':
+				await this.machines.openSetup();
+				return;
+			case 'open':
+				await this.machines.openMachine(pick.machineId);
+				return;
+			case 'machine':
+				this.setMachineTarget({ machineId: pick.machineId });
+				return;
+			case 'launch': {
+				this.setMachineTarget({ instanceType: pick.instanceType });
+				try {
+					const machine = await this.machines.launch(pick.instanceType, this.draftContext?.chatId());
+					if (machine) {
+						this.setMachineTarget({ machineId: machine.id });
+					}
+				} catch (err) {
+					this.notificationService.error(localize('voltAgent.env.launchFailed', "Could not launch the AWS machine: {0}", err instanceof Error ? err.message : String(err)));
+				}
+				return;
+			}
+		}
+	}
+
+	private setMachineTarget(target: IMachineRunTarget): void {
+		this.storageService.store(machineRunStorageKey(this.sessionContext.activeProject?.id), JSON.stringify(target), StorageScope.APPLICATION, StorageTarget.USER);
+		this.setRunOn('machine');
 	}
 
 	private setRunOn(runOn: AgentRunOn, machineId?: string): void {
@@ -515,7 +620,7 @@ export class AgentLandingChrome extends Disposable {
 }
 
 /** What a Run on item picks: a location, or Cloud with a runner (`auto` for the least loaded). */
-type RunOnPick = { readonly runOn: AgentRunOn; readonly machineId?: string } | { readonly connect: true };
+type RunOnPick = { readonly runOn: AgentRunOn; readonly machineId?: string } | { readonly connect: true } | { readonly machine: MachinePick };
 
 /** One runner in the Cloud section: its load bars, and why it cannot take the chat's agent when it cannot. */
 function cloudRunnerItem(machine: IRelayMachine, item: (machineId: string, label: string, extra?: Partial<IVoltMenuItem<RunOnPick>>) => IVoltMenuItem<RunOnPick>): IVoltMenuItem<RunOnPick> {

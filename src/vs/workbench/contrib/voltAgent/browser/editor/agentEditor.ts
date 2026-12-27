@@ -127,6 +127,7 @@ import { cliLoginForNotice } from '../../../../services/voltRuntime/browser/agen
 import { createBrandIcon, providerFamilyLabel } from '../../../../services/voltRuntime/browser/providers/providerBrands.js';
 import { IAgentCloudTasksService } from '../../../../services/voltRuntime/browser/cloud/agentCloudTasksService.js';
 import { CLOUD_AUTO, cloudAgentForFamily, cloudMachineStorageKey, normalizeCloudMachine } from '../../../../services/voltRuntime/common/cloud/cloudTasks.js';
+import { VOLT_CLOUD_RUN_PROMPT_COMMAND_ID } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
 import { splitModelDisplayName } from '../../../../services/voltRuntime/common/models/modelOptions.js';
 import { IAgentCustomizeService, IAgentSlashItem } from '../customize/agentCustomizeService.js';
 import { AgentSkillHoverCard } from '../composer/agentSkillHoverCard.js';
@@ -972,6 +973,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	/** Voice when the send button is not the mic: in follow-ups and while a draft is typed. */
 	private micButton!: HTMLButtonElement;
 	private sendButton!: HTMLButtonElement;
+	/** The machine reason on the disabled Send button's tooltip, so a new state rewrites it. */
+	private sendBlockShown: string | undefined;
 	/** Turns shown on send, watched until the turn host adopts them (see `showPendingTurn`). */
 	private readonly pendingTurnWatches = this._register(new DisposableMap<string, DisposableStore>());
 	private readonly sendingWatches = this._register(new DisposableMap<string, DisposableStore>());
@@ -1771,6 +1774,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			append(this.composerEl, this.pendingChanges.element);
 		}
 		this.landingChrome = this._register(this.instantiationService.createInstance(AgentLandingChrome, (folder: URI) => this.openLandingProject(folder)));
+		this.landingChrome.setDraftContext({ prompt: () => this.inputModel?.getValue() ?? '', chatId: () => this.sessionKey });
 		append(this.composerEl, this.landingChrome.element);
 		const answerFiles = this.instantiationService.createInstance(AgentAttachmentStore);
 		this.questionTray = this._register(new AgentQuestionTray({
@@ -2031,6 +2035,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		landingObserver.observe(landing.element);
 		this._register(toDisposable(() => landingObserver.disconnect()));
 		this._register(this.landingChrome.onDidChangeBranch(() => this.contextUsageView.refreshBranch()));
+		// Send waits for a Run on machine that is still starting, and comes back when it is up.
+		this._register(this.landingChrome.onDidChangeEnvironment(() => this.updateSendButton()));
 		// The chat's worktree branch was renamed or switched (followWorktreeBranch): the pill follows.
 		let shownBranch: string | undefined;
 		this._register(this.history.onDidChange(() => {
@@ -3166,7 +3172,12 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	}
 
 	private composerCanSend(): boolean {
-		return !this.makingScratchFolder;
+		return !this.makingScratchFolder && !this.machineSendBlock();
+	}
+
+	/** A new chat whose Run on machine is not up (still starting, or gone): the reason Send waits. */
+	private machineSendBlock(): string | undefined {
+		return this.landingChrome && this.promptRunOn() === 'machine' ? this.landingChrome.machineSendBlock() : undefined;
 	}
 
 	/** The composer holds text or attachments. */
@@ -6199,14 +6210,31 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			message.blockState[`tr:dismiss:${partId}`] = { expanded: true };
 			this.rerenderExchangeOf(message);
 		}));
+		// What was blocked: the words plain, the host, path or program in the code font.
+		const what = append(tray, $('.volt-agent-run-tray-detail.volt-sandbox-denial-title'));
+		const TARGET = '\u0000';
+		const [before, after] = this.sandboxDetail(denial, TARGET).split(TARGET);
+		if (before) {
+			this.setSearchableText(what, before);
+		}
+		if (after !== undefined) {
+			// A macOS service goes by its name, in the title's own font.
+			const service = denial.kind === 'launch' ? describeSystemService(denial.target) : undefined;
+			const target = append(what, $(service ? 'span.volt-sandbox-denial-target.named' : 'span.volt-sandbox-denial-target'));
+			target.title = denial.target;
+			this.setSearchableText(target, service?.title ?? denial.target);
+			if (after) {
+				this.setSearchableText(what, after);
+			}
+		}
 		// The same refusal again (an agent retrying) is one card that counts, never a stack of cards.
-		this.setSearchableText(append(tray, $('.volt-agent-run-tray-detail')), repeats > 1
-			? localize('voltAgent.sandbox.repeated', "{0} ({1} times)", this.sandboxDetail(denial), repeats)
-			: this.sandboxDetail(denial));
+		if (repeats > 1) {
+			this.setSearchableText(append(what, $('span.volt-sandbox-denial-repeats')), localize('voltAgent.sandbox.repeats', "{0} times", repeats));
+		}
 		// The card always asks, mid-run included: Allow is for the run that is going, so it matters most then.
 		const settings = this.runtime.getSandboxSettings(this.sessionKey);
 		const folder = denial.target.slice(0, denial.target.lastIndexOf('/')) || '/';
-		// The denial card (P4): Skip / Allow for This Chat / Allow by the broker's record, budget-aware; Off only typed.
+		// The denial card (P4): Skip / Allow for This Chat / Allow Once by the broker's record, budget-aware; Off only typed.
 		renderSandboxDenialCard(tray, {
 			denial,
 			chatId: this.sessionKey,
@@ -6229,17 +6257,18 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}, this.threadListeners);
 	}
 
-	private sandboxDetail(denial: ISandboxDenial): string {
+	/** The card's title for a denial; `target` stands where the host, path or program goes. */
+	private sandboxDetail(denial: ISandboxDenial, target: string): string {
 		switch (denial.kind) {
-			case 'network': return localize('voltAgent.sandbox.network', "Network access to {0} was blocked", denial.target);
-			case 'read': return localize('voltAgent.sandbox.read', "Reading {0} was blocked", denial.target);
+			case 'network': return localize('voltAgent.sandbox.network', "Blocked {0}", target);
+			case 'read': return localize('voltAgent.sandbox.read', "Blocked read of {0}", target);
 			case 'launch': {
 				const service = describeSystemService(denial.target);
 				return service
-					? localize('voltAgent.sandbox.service', "{0} was blocked: the agent tried to {1}.", service.title, service.action)
-					: localize('voltAgent.sandbox.launch', "Opening {0} was blocked", denial.target);
+					? localize('voltAgent.sandbox.service', "Blocked {0}: the agent tried to {1}", target, service.action)
+					: localize('voltAgent.sandbox.launch', "Blocked opening {0}", target);
 			}
-			default: return localize('voltAgent.sandbox.write', "Writing {0} was blocked", denial.target);
+			default: return localize('voltAgent.sandbox.write', "Blocked write to {0}", target);
 		}
 	}
 
@@ -8657,12 +8686,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	 * here, twice per send, held Enter's task for a second with a dozen photos.
 	 */
 	private sendRequest(value: string, mode: string): IVoltSendRequest {
-		// A scratch folder is not a git repository, so it has no worktrees.
-		const binding = this.sessionContext.bindingFor(this.sessionKey);
-		const scratch = !!binding && !!this.sessionContext.getProject(binding.projectId)?.scratch;
-		const location = scratch ? 'same-branch' : normalizeAgentRunOn(this.storageService.get(agentRunOnStorageKey(this.sessionContext.activeProject?.id), StorageScope.APPLICATION));
-		// The project's location is where a new chat starts; a follow-up stays on the chat's own checkout.
-		const runOn = runOnForPrompt(location, (this.orchestrator.getThread(this.sessionKey)?.turns ?? 0) > 0);
+		const runOn = this.promptRunOn();
 		return {
 			text: value,
 			mode: normalizeVoltMode(mode) as VoltMode,
@@ -8671,6 +8695,16 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			runOn,
 			worktreeTarget: runOn === 'worktree' ? this.landingChrome?.getWorktreeTarget() : undefined,
 		};
+	}
+
+	/** Where the next prompt runs. */
+	private promptRunOn() {
+		// A scratch folder is not a git repository, so it has no worktrees.
+		const binding = this.sessionContext.bindingFor(this.sessionKey);
+		const scratch = !!binding && !!this.sessionContext.getProject(binding.projectId)?.scratch;
+		const location = scratch ? 'same-branch' : normalizeAgentRunOn(this.storageService.get(agentRunOnStorageKey(this.sessionContext.activeProject?.id), StorageScope.APPLICATION));
+		// The project's location is where a new chat starts; a follow-up stays on the chat's own checkout.
+		return runOnForPrompt(location, (this.orchestrator.getThread(this.sessionKey)?.turns ?? 0) > 0);
 	}
 
 	/**
@@ -8908,6 +8942,10 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		const request = this.sendRequest(value, mode);
 		if (request.runOn === 'cloud') {
 			return this.sendToCloud(value);
+		}
+		if (request.runOn === 'machine') {
+			// The chat runs on the cloud machine, in a window connected to it (as a VS Code remote window).
+			return this.commandService.executeCommand<boolean>(VOLT_CLOUD_RUN_PROMPT_COMMAND_ID, { chatId: this.sessionKey, prompt: value, target: this.landingChrome?.getMachineTarget() }).then(sent => !!sent, () => false);
 		}
 		const input = this.input instanceof AgentEditorInput ? this.input : undefined;
 		const threadId = this.sessionKey;
@@ -10158,15 +10196,17 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.micButton.classList.toggle('disabled', inCall);
 		setIconButtonTooltip(this.micButton, inCall ? localize('voltAgent.voiceHeldByCall', "Voice chat is using the microphone") : this.voiceDictation?.active ? localize('voltAgent.voiceStop', "Stop dictation") : localize('voltAgent.voice', "Voice"));
 		this.sendButton.classList.toggle('voice', kind === 'voice');
-		if (this.sendKind === kind && this.sendButton.childElementCount) {
+		const block = canSend ? undefined : this.machineSendBlock();
+		if (this.sendKind === kind && this.sendBlockShown === block && this.sendButton.childElementCount) {
 			this.sendButton.classList.remove('stop');
 			return;
 		}
 		this.sendKind = kind;
+		this.sendBlockShown = block;
 		this.sendButton.replaceChildren();
 		this.sendButton.classList.remove('stop');
 		setIconButtonTooltip(this.sendButton, !canSend
-			? localize('voltAgent.makingScratchFolder', "Making a folder for this chat...")
+			? block ?? localize('voltAgent.makingScratchFolder', "Making a folder for this chat...")
 			: kind === 'save'
 				? localize('voltAgent.queue.saveEdit', "Save queued message")
 				: kind === 'send'
@@ -10174,7 +10214,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 					: kind === 'voice'
 						? inCall ? localize('voltAgent.voiceChatLive', "Voice chat in progress") : localize('voltAgent.startVoiceChat', "Start voice chat")
 						: localize('voltAgent.voice', "Voice"));
-		this.sendButton.setAttribute('aria-label', kind === 'save' ? localize('voltAgent.queue.saveEdit', "Save queued message") : kind === 'voice' ? (inCall ? localize('voltAgent.voiceChatLive', "Voice chat in progress") : localize('voltAgent.startVoiceChat', "Start voice chat")) : kind === 'send' ? localize('voltAgent.send', "Send") : localize('voltAgent.voice', "Voice"));
+		this.sendButton.setAttribute('aria-label', block ?? (kind === 'save' ? localize('voltAgent.queue.saveEdit', "Save queued message") : kind === 'voice' ? (inCall ? localize('voltAgent.voiceChatLive', "Voice chat in progress") : localize('voltAgent.startVoiceChat', "Start voice chat")) : kind === 'send' ? localize('voltAgent.send', "Send") : localize('voltAgent.voice', "Voice")));
 		this.sendButton.appendChild(kind === 'save' ? createSaveEditIcon() : kind === 'send' ? createSendIcon() : kind === 'voice' ? createWaveformIcon() : createMicIcon());
 		if (motion) {
 			this.playMicMotion(motion);

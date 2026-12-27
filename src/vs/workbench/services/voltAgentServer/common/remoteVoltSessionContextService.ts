@@ -5,7 +5,9 @@
 
 import { Emitter } from '../../../../base/common/event.js';
 import { Disposable } from '../../../../base/common/lifecycle.js';
+import { Schemas } from '../../../../base/common/network.js';
 import { URI } from '../../../../base/common/uri.js';
+import { VOLT_MACHINE_AUTHORITY_PREFIX } from '../../../../platform/voltCloud/common/voltCloud.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
 import { IWorkspaceContextService, WorkbenchState } from '../../../../platform/workspace/common/workspace.js';
 import { canonicalProjectRoot, IVoltProjectRecord, IVoltSessionBinding, IVoltSessionContextService, projectAuthority, projectDisplayName, projectIdForRoot } from '../../voltRuntime/common/sessionContext.js';
@@ -104,7 +106,12 @@ export class RemoteVoltSessionContextService extends Disposable implements IVolt
 	}
 
 	/** Known here at once (callers bind chats to it right away); the server's record follows. */
-	private addProject(root: URI, displayName: string | undefined, scratch: boolean): IVoltProjectRecord {
+	private addProject(windowRoot: URI, displayName: string | undefined, scratch: boolean): IVoltProjectRecord {
+		// A machine window opens the machine's folder as `vscode-remote://volt-machine+<id>/<path>`; its
+		// server (on that machine) names the same folder `file:///<path>`.
+		const root = windowRoot.scheme === Schemas.vscodeRemote && windowRoot.authority.startsWith(`${VOLT_MACHINE_AUTHORITY_PREFIX}+`)
+			? windowRoot.with({ scheme: Schemas.file, authority: '' })
+			: windowRoot;
 		const canonical = canonicalProjectRoot(root);
 		const id = projectIdForRoot(canonical);
 		const existing = this.getProject(id);

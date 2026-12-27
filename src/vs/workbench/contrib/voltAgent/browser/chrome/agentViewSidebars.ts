@@ -67,6 +67,7 @@ import { IContextViewService } from '../../../../../platform/contextview/browser
 import { ConfigurationTarget, IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { AgentDockContext, AgentDockSystem } from './agentDockMeters.js';
 import { AgentDockAutomations, DockGroup, DockSectionId, DockSectionPrefs, showDockSectionsMenu } from './agentDockSections.js';
+import { AgentDockMachine } from '../cloud/agentDockMachine.js';
 import { createHomeAutomationsIcon } from '../home/agentHomeIcons.js';
 import { createUsageIcon } from '../usage/agentUsageIcons.js';
 import { USAGE_DOCK_SECTION_ID, USAGE_FEATURE_ID, USAGE_SLOT_ITEM_ID } from '../../../voltUsage/common/voltUsage.js';
@@ -236,6 +237,7 @@ class AgentViewSidebarsContribution extends Disposable {
 	/** Each quick action's row and rail button, by action id; a disabled feature hides its own. */
 	private readonly actionButtons: [string, HTMLElement][] = [];
 	private readonly automations: AgentDockAutomations;
+	private readonly machine: AgentDockMachine;
 	/** The agent's progress and what runs in the background, under the agents at the top. */
 	private readonly activity: AgentDockActivity;
 	private readonly syncActivityRail: (summary: IDockActivitySummary) => void;
@@ -642,6 +644,9 @@ class AgentViewSidebarsContribution extends Disposable {
 		syncPullRequestsCount();
 		// Off until picked in the tune menu: the chat's and its project's automations, then every account's usage.
 		this.automations = this._register(instantiationService.createInstance(AgentDockAutomations, body));
+		// While the chat runs on a cloud machine: the machine, and Open Window, Bring Code, Remove Machine.
+		this.machine = this._register(instantiationService.createInstance(AgentDockMachine, body));
+		this.pullRequestsGroup.body.parentElement!.after(this.machine.section);
 		this.usageAnchor = body.appendChild(body.ownerDocument.createComment('dock usage'));
 		// The chat's context window, then this computer's CPU, memory and disk.
 		this.context = this._register(new AgentDockContext(body));
@@ -1651,6 +1656,7 @@ class AgentViewSidebarsContribution extends Disposable {
 		this.run.setSession(sessionId);
 		this.activity.setSession(sessionId);
 		this.automations.setSession(sessionId, sessionId ? this.agentResources.folderForSession(sessionId) : undefined);
+		this.machine.setSession(sessionId);
 		if (sessionId !== this.designSession) {
 			this.designSession = sessionId;
 			this.renderDesigns();

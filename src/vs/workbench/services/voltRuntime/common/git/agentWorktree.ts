@@ -10,15 +10,16 @@ import { createDecorator } from '../../../../../platform/instantiation/common/in
 
 /**
  * Where a new chat runs. Same branch uses the open checkout. Cloud sends the task to a Volt Relay
- * runner (see cloud/cloudTasks.ts for the machine choice).
+ * runner (see cloud/cloudTasks.ts for the machine choice). Machine runs the chat on a cloud machine
+ * Volt launched (see cloud/cloudMachines.ts), in a window connected to it.
  */
-export type AgentRunOn = 'same-branch' | 'worktree' | 'cloud';
+export type AgentRunOn = 'same-branch' | 'worktree' | 'cloud' | 'machine';
 
-export const AGENT_RUN_ON_OPTIONS = ['same-branch', 'worktree', 'cloud'] as const;
+export const AGENT_RUN_ON_OPTIONS = ['same-branch', 'worktree', 'cloud', 'machine'] as const;
 
 /** Missing or unknown values stay on the open checkout. */
 export function normalizeAgentRunOn(value: string | undefined): AgentRunOn {
-	return value === 'worktree' || value === 'cloud' ? value : 'same-branch';
+	return value === 'worktree' || value === 'cloud' || value === 'machine' ? value : 'same-branch';
 }
 
 /**
@@ -26,7 +27,7 @@ export function normalizeAgentRunOn(value: string | undefined): AgentRunOn {
  * in a chat that already has turns stays on the checkout it runs on, so its files and context stay put.
  */
 export function runOnForPrompt(location: AgentRunOn, chatHasTurns: boolean): AgentRunOn {
-	return location === 'cloud' && chatHasTurns ? 'same-branch' : location;
+	return (location === 'cloud' || location === 'machine') && chatHasTurns ? 'same-branch' : location;
 }
 
 export function agentRunOnStorageKey(projectId: string | undefined): string {

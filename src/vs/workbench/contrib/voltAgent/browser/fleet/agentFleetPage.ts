@@ -45,9 +45,11 @@ import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { AgentFleetIssues } from '../tickets/agentFleetIssues.js';
 import { IAgentTicketService } from '../tickets/agentTicketService.js';
 import { createVoltButton, VoltButtonKind } from '../chrome/voltButton.js';
+import { IAgentCloudMachinesService } from '../cloud/agentCloudMachines.js';
 import { OPEN_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
 import { createAgentScrollable } from '../editor/agentScrollable.js';
 import { IAgentFleetBoardService } from './agentFleetBoardService.js';
+import { AgentFleetMachines } from './agentFleetMachines.js';
 import { AGENT_FLEET_PAGE_EDITOR_ID } from './agentFleetPageInput.js';
 import { IAgentFleetProcessesService } from './agentFleetProcesses.js';
 import { FleetAskPanel } from './fleetAskPanel.js';
@@ -55,10 +57,9 @@ import { FleetAskPanel } from './fleetAskPanel.js';
 /** Customize's row height (.volt-customize-row min-height). */
 const ROW_HEIGHT = 50;
 
-/** Agents: what the chats are doing (the stats, the filter and every group). Issues (`tickets`): where work starts and how far each ticket got. */
-type FleetTab = 'agents' | 'tickets';
+/** Agents: what the chats are doing (the stats, the filter and every group). Issues (`tickets`): where work starts and how far each ticket got. Machines: the cloud machines Volt launched and what they cost. */
+type FleetTab = 'agents' | 'tickets' | 'machines';
 /** A row opened to its details, before the list measured it. */
-const DETAIL_HEIGHT = 280;
 /** Waits and "5 min ago" move on while the page is open. */
 const CLOCK_MS = 30_000;
 /** The tab Fleet was last left on. */
@@ -346,7 +347,6 @@ interface IProcessRow {
 	readonly process: IFleetProcess;
 	/** Its chat's title. */
 	readonly chat: string;
-	readonly expanded: boolean;
 	readonly canStop: boolean;
 	readonly canRestart: boolean;
 	readonly canReveal: boolean;
@@ -378,32 +378,14 @@ interface IProcessTemplate {
 	readonly actions: HTMLElement;
 	readonly chevron: HTMLElement;
 	readonly fill: HTMLElement;
-	readonly detail: HTMLElement;
-	readonly facts: HTMLElement;
-	readonly output: HTMLElement;
-	readonly buttons: HTMLElement;
 	readonly store: DisposableStore;
 	element: IProcessRow | undefined;
-	/** The details' "Running for" value, which ticks. */
-	elapsed: HTMLElement | undefined;
-}
-
-class ProcessDelegate implements IListVirtualDelegate<IProcessRow> {
-	getHeight(row: IProcessRow): number {
-		return row.expanded ? ROW_HEIGHT + DETAIL_HEIGHT : ROW_HEIGHT;
-	}
-	getTemplateId(): string {
-		return ProcessRenderer.TEMPLATE_ID;
-	}
-	hasDynamicHeight(row: IProcessRow): boolean {
-		return row.expanded;
-	}
 }
 
 /**
  * Something running in the background: what it is and how it stands, whose it is and what it last
- * printed, then its address, how far along it is and its clock. Opened, it shows its facts, the
- * end of its output and what can be done with it.
+ * printed, then its address, how far along it is and its clock. A click shows the rest of it in
+ * the details panel ({@link ProcessDetailPanel}).
  */
 class ProcessRenderer implements IListRenderer<IProcessRow, IProcessTemplate> {
 	static readonly TEMPLATE_ID = 'voltFleetProcessRow';
@@ -430,16 +412,7 @@ class ProcessRenderer implements IListRenderer<IProcessRow, IProcessTemplate> {
 		const actions = append(trailing, $('.volt-fleet-row-actions'));
 		const chevron = append(trailing, $('span.volt-fleet-chevron'));
 		const fill = append(append(row, $('span.volt-fleet-bar')), $('i'));
-		const detail = append(root, $('.volt-fleet-detail'));
-		const facts = append(detail, $('.volt-fleet-facts'));
-		const output = append(detail, $('pre.volt-fleet-output'));
-		output.tabIndex = 0;
-		const buttons = append(detail, $('.volt-fleet-detail-actions'));
-		// The list opens a row on a click anywhere in it: the details keep theirs.
-		for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click', 'dblclick', 'keydown']) {
-			detail.addEventListener(type, e => e.stopPropagation());
-		}
-		const template: IProcessTemplate = { root, tile, title, state, quiet, description, url, percent, clock, actions, chevron, fill, detail, facts, output, buttons, store: new DisposableStore(), element: undefined, elapsed: undefined };
+		const template: IProcessTemplate = { root, tile, title, state, quiet, description, url, percent, clock, actions, chevron, fill, store: new DisposableStore(), element: undefined };
 		this.templates.add(template);
 		return template;
 	}
@@ -449,7 +422,7 @@ class ProcessRenderer implements IListRenderer<IProcessRow, IProcessTemplate> {
 		t.element = row;
 		const { process } = row;
 		const live = isFleetProcessLive(process.state);
-		t.root.className = `volt-fleet-process volt-fleet-process-${process.state}${row.expanded ? ' expanded' : ''}${live ? ' live' : ' ended'}`;
+		t.root.className = `volt-fleet-process volt-fleet-process-${process.state}${live ? ' live' : ' ended'}`;
 		clearNode(t.tile);
 		t.tile.appendChild(renderIcon(processIcon(process)));
 		t.title.textContent = process.title;
@@ -485,137 +458,13 @@ class ProcessRenderer implements IListRenderer<IProcessRow, IProcessTemplate> {
 		}
 		t.actions.parentElement?.classList.toggle('has-actions', t.actions.childElementCount > 0);
 		clearNode(t.chevron);
-		t.chevron.appendChild(renderIcon(row.expanded ? Codicon.chevronDown : Codicon.chevronRight));
-
-		clearNode(t.facts);
-		clearNode(t.buttons);
-		t.elapsed = undefined;
-		if (row.expanded) {
-			this.renderDetail(row, t);
-		}
+		t.chevron.appendChild(renderIcon(Codicon.chevronRight));
 		this.tickOne(t, Date.now());
-	}
-
-	private renderDetail(row: IProcessRow, t: IProcessTemplate): void {
-		const { process } = row;
-		const live = isFleetProcessLive(process.state);
-		const fact = (label: string, value: string | undefined, options: { readonly code?: boolean; readonly wide?: boolean; readonly span?: boolean; readonly run?: () => void; readonly live?: 'elapsed' } = {}) => {
-			if (!value) {
-				return;
-			}
-			const cell = append(t.facts, $(`.volt-fleet-fact${options.wide ? '.wide' : options.span ? '.span' : ''}`));
-			append(cell, $('span.label')).textContent = label;
-			const text = append(cell, $(`span.value${options.code ? '.code' : ''}${options.run ? '.link' : ''}${options.live ? '.elapsed' : ''}`));
-			text.textContent = value;
-			setAgentTooltip(text, value);
-			if (options.live) {
-				t.elapsed = text;
-			}
-			if (options.run) {
-				text.setAttribute('role', 'link');
-				text.tabIndex = 0;
-				t.store.add(addDisposableListener(text, EventType.CLICK, () => options.run!()));
-			}
-		};
-		const now = Date.now();
-		fact(localize('voltFleet.fact.chat', "Chat"), row.chat, { span: true, run: () => this.actions.openChat(process) });
-		fact(localize('voltFleet.fact.kind', "Kind"), processKindLabel(process.kind));
-		if (live) {
-			fact(localize('voltFleet.fact.running', "Running for"), formatElapsed(now - process.startedAt), { live: 'elapsed' });
-		} else {
-			fact(localize('voltFleet.fact.ran', "Ran for"), formatElapsed((process.endedAt ?? now) - process.startedAt));
-		}
-		fact(localize('voltFleet.fact.started', "Started"), new Date(process.startedAt).toLocaleTimeString());
-		if (process.exitCode !== undefined && !live) {
-			fact(localize('voltFleet.fact.exit', "Exit code"), String(process.exitCode));
-		}
-		if (process.attempt !== undefined && process.maxAttempts !== undefined) {
-			fact(localize('voltFleet.fact.attempt', "Attempt"), localize('voltFleet.fact.attemptOf', "{0} of {1}", process.attempt, process.maxAttempts));
-		}
-		fact(localize('voltFleet.fact.schedule', "Schedule"), process.schedule);
-		if (process.progress !== undefined && live) {
-			fact(localize('voltFleet.fact.progress', "Progress"), `${Math.round(process.progress * 100)}%`);
-		}
-		fact(localize('voltFleet.fact.folder', "Folder"), process.cwd, { code: true, wide: true });
-		fact(process.kind === 'watch' ? localize('voltFleet.fact.check', "Check") : localize('voltFleet.fact.command', "Command"), process.command, { code: true, wide: true });
-		fact(localize('voltFleet.fact.note', "Status"), process.note ?? (process.state === 'failed' ? process.error : undefined), { wide: true });
-
-		this.setOutput(t, this.actions.tail(process.id));
-
-		const button = (label: string, kind: VoltButtonKind, run: () => void) => {
-			const control = t.store.add(createVoltButton(t.buttons, kind));
-			control.label = label;
-			control.element.classList.add('volt-fleet-button');
-			t.store.add(control.onDidClick(e => {
-				if (e) {
-					EventHelper.stop(e, true);
-				}
-				run();
-			}));
-		};
-		if (process.state === 'failed') {
-			button(localize('voltFleet.askFix', "Ask Agent to Fix"), 'primary', () => this.actions.fix(process));
-		}
-		if (row.canReveal) {
-			button(localize('voltFleet.openTerminal', "Open Terminal"), process.state === 'failed' ? 'secondary' : 'primary', () => this.actions.reveal(process));
-		}
-		button(localize('voltFleet.openChat', "Open Chat"), 'secondary', () => this.actions.openChat(process));
-		for (const url of live ? process.urls.slice(0, 2) : []) {
-			button(localize('voltFleet.openUrl', "Open {0}", urlLabel(url)), 'secondary', () => this.actions.openUrl(url));
-		}
-		if (row.canRestart) {
-			button(live ? localize('voltFleet.restart', "Restart") : localize('voltFleet.runAgain', "Run Again"), 'secondary', () => this.actions.restart(process));
-		}
-		if (process.command) {
-			button(localize('voltFleet.copyCommand', "Copy Command"), 'ghost', () => this.actions.copy(process.command!));
-		}
-		append(t.buttons, $('span.volt-fleet-spacer'));
-		if (row.canStop) {
-			button(process.kind === 'timer' ? localize('voltFleet.cancelTimer', "Cancel Timer") : process.kind === 'watch' ? localize('voltFleet.stopWatchingShort', "Stop Watching") : localize('voltFleet.stop', "Stop"), 'danger', () => this.actions.stop(process));
-		}
-		if (!live) {
-			button(localize('voltFleet.dismiss', "Dismiss"), 'ghost', () => this.actions.dismiss(process));
-		}
-	}
-
-	private setOutput(t: IProcessTemplate, tail: string | undefined): void {
-		const process = t.element?.process;
-		const text = tail?.trim() ? tail : '';
-		const empty = !text;
-		t.output.classList.toggle('empty', empty);
-		const next = empty
-			? (process && isFleetProcessLive(process.state)
-				? process.kind === 'timer' ? localize('voltFleet.output.timer', "A timer prints nothing until it fires.") : localize('voltFleet.output.none', "Nothing printed yet.")
-				: process?.line ?? localize('voltFleet.output.gone', "Its output is no longer at hand."))
-			: text;
-		if (t.output.textContent === next) {
-			return;
-		}
-		// Following the end, as a terminal does, unless the user scrolled up to read.
-		const follow = t.output.scrollTop + t.output.clientHeight >= t.output.scrollHeight - 12;
-		t.output.textContent = next;
-		if (follow) {
-			t.output.scrollTop = t.output.scrollHeight;
-		}
-	}
-
-	/** The open row's output was read again. Returns the row's height when that changed with it. */
-	updateOutput(id: string, tail: string | undefined): number | undefined {
-		for (const t of this.templates) {
-			if (t.element?.expanded && t.element.process.id === id) {
-				const before = t.root.offsetHeight;
-				this.setOutput(t, tail);
-				const after = t.root.offsetHeight;
-				return after !== before ? after : undefined;
-			}
-		}
-		return undefined;
 	}
 
 	disposeElement(_row: IProcessRow, _index: number, t: IProcessTemplate): void {
 		t.store.clear();
 		t.element = undefined;
-		t.elapsed = undefined;
 	}
 
 	disposeTemplate(t: IProcessTemplate): void {
@@ -648,9 +497,216 @@ class ProcessRenderer implements IListRenderer<IProcessRow, IProcessTemplate> {
 			t.quiet.textContent = localize('voltFleet.quiet', "quiet {0}", fromNow(now - quiet, false).replace(/ ago$/, ''));
 			setAgentTooltip(t.quiet, localize('voltFleet.quietTip', "It printed nothing since {0}. It may be stuck, or waiting on something.", new Date(now - quiet).toLocaleTimeString()));
 		}
-		if (t.elapsed) {
-			t.elapsed.textContent = formatElapsed(now - process.startedAt);
+	}
+}
+
+/**
+ * The details of the background process picked on the Agents tab: a panel on the page's right
+ * edge with its facts, its command, the end of its output and what can be done with it.
+ */
+class ProcessDetailPanel {
+	readonly el: HTMLElement;
+	private readonly mark: HTMLElement;
+	private readonly name: HTMLElement;
+	private readonly state: HTMLElement;
+	private readonly stateText: HTMLElement;
+	private readonly facts: HTMLElement;
+	private readonly commandTitle: HTMLElement;
+	private readonly commandName: HTMLElement;
+	private readonly command: HTMLElement;
+	private readonly output: HTMLElement;
+	private readonly buttons: HTMLElement;
+	private readonly store = new DisposableStore();
+	private row: IProcessRow | undefined;
+	private shown: string | undefined;
+	/** The "Running for" value, which ticks. */
+	private elapsed: HTMLElement | undefined;
+
+	constructor(parent: HTMLElement, private readonly actions: IProcessActions, private readonly close: () => void) {
+		this.el = append(parent, $('.volt-fleet-machines-detail.volt-fleet-process-detail'));
+		this.el.setAttribute('role', 'complementary');
+		this.el.setAttribute('aria-label', localize('voltFleet.processDetails', "Background process details"));
+		const body = append(this.el, $('.volt-fleet-machines-detail-body'));
+		const head = append(body, $('.head'));
+		this.mark = append(head, $('span.mark'));
+		this.name = append(head, $('span.name'));
+		this.state = append(head, $('span.state'));
+		append(this.state, $('span.dot'));
+		this.stateText = append(this.state, $('span'));
+		append(head, $('span.spacer'));
+		const closeButton = append(head, $('button.volt-customize-icon-button.close')) as HTMLButtonElement;
+		closeButton.type = 'button';
+		closeButton.setAttribute('aria-label', localize('voltFleet.closeDetails', "Close Details"));
+		closeButton.appendChild(renderIcon(Codicon.close));
+		closeButton.addEventListener('click', () => this.close());
+		this.facts = append(body, $('.facts'));
+		this.commandTitle = append(body, $('h4.section'));
+		this.commandName = append(this.commandTitle, $('span'));
+		append(this.commandTitle, $('span.spacer'));
+		const copy = append(this.commandTitle, $('button.volt-customize-icon-button.copy')) as HTMLButtonElement;
+		copy.type = 'button';
+		copy.setAttribute('aria-label', localize('voltFleet.copyCommand', "Copy Command"));
+		copy.appendChild(renderIcon(Codicon.copy));
+		copy.addEventListener('click', () => {
+			const command = this.row?.process.command;
+			if (command) {
+				this.actions.copy(command);
+			}
+		});
+		this.command = append(body, $('pre.volt-fleet-command'));
+		this.command.tabIndex = 0;
+		append(body, $('h4.section')).textContent = localize('voltFleet.output', "Output");
+		this.output = append(body, $('pre.volt-fleet-output'));
+		this.output.tabIndex = 0;
+		this.buttons = append(this.el, $('.volt-fleet-machines-detail-actions'));
+		this.el.addEventListener('keydown', e => {
+			if (e.key === 'Escape') {
+				EventHelper.stop(e, true);
+				this.close();
+			}
+		});
+	}
+
+	get processId(): string | undefined {
+		return this.row?.process.id;
+	}
+
+	/** Shows a process, or hides the panel. Returns whether the panel opened or closed (the page lays out again). */
+	show(row: IProcessRow | undefined): boolean {
+		const was = this.el.classList.contains('shown');
+		this.row = row;
+		this.el.classList.toggle('shown', !!row);
+		if (!row) {
+			this.shown = undefined;
+			this.elapsed = undefined;
+			this.store.clear();
+			return was;
 		}
+		const signature = JSON.stringify(row);
+		if (signature !== this.shown) {
+			this.shown = signature;
+			this.paint(row);
+		}
+		return !was;
+	}
+
+	private paint(row: IProcessRow): void {
+		const { process } = row;
+		const live = isFleetProcessLive(process.state);
+		this.store.clear();
+		this.elapsed = undefined;
+		clearNode(this.mark);
+		this.mark.appendChild(renderIcon(processIcon(process)));
+		this.name.textContent = process.title;
+		this.stateText.textContent = processStateLabel(process);
+		this.state.className = `state${live ? ' active' : process.state === 'failed' ? ' error' : ''}`;
+
+		clearNode(this.facts);
+		const fact = (label: string, value: string | undefined, options: { readonly mono?: boolean; readonly run?: () => void; readonly elapsed?: boolean } = {}) => {
+			if (!value) {
+				return;
+			}
+			append(this.facts, $('span.label')).textContent = label;
+			const text = append(this.facts, $(`span.value${options.mono ? '.mono' : ''}${options.run ? '.link' : ''}`));
+			text.textContent = value;
+			if (options.elapsed) {
+				this.elapsed = text;
+			}
+			if (options.run) {
+				text.setAttribute('role', 'link');
+				text.tabIndex = 0;
+				this.store.add(addDisposableListener(text, EventType.CLICK, () => options.run!()));
+				this.store.add(addDisposableListener(text, EventType.KEY_DOWN, e => e.key === 'Enter' && options.run!()));
+			}
+		};
+		const now = Date.now();
+		fact(localize('voltFleet.fact.chat', "Chat"), row.chat, { run: () => this.actions.openChat(process) });
+		fact(localize('voltFleet.fact.kind', "Kind"), processKindLabel(process.kind));
+		if (live) {
+			fact(localize('voltFleet.fact.running', "Running for"), formatElapsed(now - process.startedAt), { elapsed: true });
+		} else {
+			fact(localize('voltFleet.fact.ran', "Ran for"), formatElapsed((process.endedAt ?? now) - process.startedAt));
+		}
+		fact(localize('voltFleet.fact.started', "Started"), new Date(process.startedAt).toLocaleTimeString());
+		if (process.endedAt && !live) {
+			fact(localize('voltFleet.fact.ended', "Ended"), new Date(process.endedAt).toLocaleTimeString());
+		}
+		if (process.exitCode !== undefined && !live) {
+			fact(localize('voltFleet.fact.exit', "Exit code"), String(process.exitCode));
+		}
+		if (process.attempt !== undefined && process.maxAttempts !== undefined) {
+			fact(localize('voltFleet.fact.attempt', "Attempt"), localize('voltFleet.fact.attemptOf', "{0} of {1}", process.attempt, process.maxAttempts));
+		}
+		fact(localize('voltFleet.fact.schedule', "Schedule"), process.schedule);
+		if (process.progress !== undefined && live) {
+			fact(localize('voltFleet.fact.progress', "Progress"), `${Math.round(process.progress * 100)}%`);
+		}
+		for (const url of live ? process.urls.slice(0, 2) : []) {
+			fact(localize('voltFleet.fact.address', "Address"), urlLabel(url), { run: () => this.actions.openUrl(url) });
+		}
+		fact(localize('voltFleet.fact.folder', "Folder"), process.cwd, { mono: true });
+		fact(localize('voltFleet.fact.note', "Status"), process.note ?? (process.state === 'failed' ? process.error : undefined));
+
+		this.commandName.textContent = process.kind === 'watch' ? localize('voltFleet.fact.check', "Check") : localize('voltFleet.fact.command', "Command");
+		this.commandTitle.style.display = this.command.style.display = process.command ? '' : 'none';
+		this.command.textContent = process.command ?? '';
+		this.setOutput(this.actions.tail(process.id));
+
+		clearNode(this.buttons);
+		const button = (label: string, icon: ThemeIcon, kind: VoltButtonKind, run: () => void) => {
+			const control = this.store.add(createVoltButton(this.buttons, kind, { supportIcons: true }));
+			control.label = `$(${icon.id}) ${label}`;
+			this.store.add(control.onDidClick(() => run()));
+		};
+		const failed = process.state === 'failed';
+		if (failed) {
+			button(localize('voltFleet.askFix', "Ask Agent to Fix"), Codicon.wrench, 'primary', () => this.actions.fix(process));
+		}
+		if (row.canReveal) {
+			button(localize('voltFleet.openTerminal', "Open Terminal"), Codicon.terminal, failed ? 'secondary' : 'primary', () => this.actions.reveal(process));
+		}
+		button(localize('voltFleet.openChat', "Open Chat"), Codicon.commentDiscussion, failed || row.canReveal ? 'secondary' : 'primary', () => this.actions.openChat(process));
+		if (row.canRestart) {
+			button(live ? localize('voltFleet.restart', "Restart") : localize('voltFleet.runAgain', "Run Again"), Codicon.debugRestart, 'secondary', () => this.actions.restart(process));
+		}
+		if (row.canStop) {
+			button(process.kind === 'timer' ? localize('voltFleet.cancelTimer', "Cancel Timer") : process.kind === 'watch' ? localize('voltFleet.stopWatchingShort', "Stop Watching") : localize('voltFleet.stop', "Stop"), Codicon.debugStop, 'secondary', () => this.actions.stop(process));
+		}
+		if (!live) {
+			button(localize('voltFleet.dismiss', "Dismiss"), Codicon.close, 'secondary', () => this.actions.dismiss(process));
+		}
+	}
+
+	/** The end of what the shown process printed, as last read. */
+	setOutput(tail: string | undefined): void {
+		const process = this.row?.process;
+		const text = tail?.trim() ? tail : '';
+		const empty = !text;
+		this.output.classList.toggle('empty', empty);
+		const next = empty
+			? (process && isFleetProcessLive(process.state)
+				? process.kind === 'timer' ? localize('voltFleet.output.timer', "A timer prints nothing until it fires.") : localize('voltFleet.output.none', "Nothing printed yet.")
+				: process?.line ?? localize('voltFleet.output.gone', "Its output is no longer at hand."))
+			: text;
+		if (this.output.textContent === next) {
+			return;
+		}
+		// Following the end, as a terminal does, unless the user scrolled up to read.
+		const follow = this.output.scrollTop + this.output.clientHeight >= this.output.scrollHeight - 12;
+		this.output.textContent = next;
+		if (follow) {
+			this.output.scrollTop = this.output.scrollHeight;
+		}
+	}
+
+	tick(now: number): void {
+		if (this.elapsed && this.row) {
+			this.elapsed.textContent = formatElapsed(now - this.row.process.startedAt);
+		}
+	}
+
+	dispose(): void {
+		this.store.dispose();
 	}
 }
 
@@ -1054,6 +1110,8 @@ export class AgentFleetPage extends EditorPane {
 	private taskList!: WorkbenchList<ITaskItem>;
 	private queueList!: WorkbenchList<IQueueItem>;
 	private issues: AgentFleetIssues | undefined;
+	/** The Machines tab; undefined where there are no cloud machines (the browser workbench). */
+	private machines: AgentFleetMachines | undefined;
 	private ask: FleetAskPanel | undefined;
 	private askButton!: HTMLButtonElement;
 	private readonly fleetStorage: IStorageService;
@@ -1079,7 +1137,8 @@ export class AgentFleetPage extends EditorPane {
 	private needsHeight = 0;
 	private agentsHeight = 0;
 	private shown = false;
-	private processRows: IProcessRow[] = [];
+	private processDetail: ProcessDetailPanel | undefined;
+	private pageEl!: HTMLElement;
 	/** The background row opened to its details. */
 	private expandedId: string | undefined;
 	/** What each list last drew, to skip redraws that would change nothing. */
@@ -1096,6 +1155,7 @@ export class AgentFleetPage extends EditorPane {
 	private readonly ticker = this._register(new RunOnceScheduler(() => {
 		const now = Date.now();
 		this.processRenderer.tick(now);
+		this.processDetail?.tick(now);
 		this.agentRenderer.tick(now);
 		this.taskRenderer.tick(now);
 		this.ticker.schedule();
@@ -1119,6 +1179,7 @@ export class AgentFleetPage extends EditorPane {
 		@INotificationService private readonly notifications: INotificationService,
 		@IContextViewService private readonly contextViewService: IContextViewService,
 		@IDialogService private readonly dialogs: IDialogService,
+		@IAgentCloudMachinesService private readonly cloudMachines: IAgentCloudMachinesService,
 	) {
 		super(AgentFleetPage.ID, group, telemetryService, themeService, storageService);
 		this.fleetStorage = storageService;
@@ -1138,7 +1199,7 @@ export class AgentFleetPage extends EditorPane {
 		this.rootEl = append(parent, $('.volt-customize-root.volt-fleet-page'));
 		this.rootEl.tabIndex = -1;
 		const main = append(this.rootEl, $('.volt-customize-main'));
-		const page = append(main, $('.volt-customize'));
+		const page = this.pageEl = append(main, $('.volt-customize'));
 
 		const header = append(page, $('.volt-customize-header-area'));
 		const top = append(header, $('.volt-customize-top.volt-fleet-top'));
@@ -1151,6 +1212,7 @@ export class AgentFleetPage extends EditorPane {
 		this._register(addDisposableListener(this.refreshButton, EventType.CLICK, () => {
 			this.processes.rescan();
 			void this.board.refresh(true);
+			void this.machines?.refresh();
 			this.paintHeader();
 		}));
 		// A chat about the fleet, on the page's right edge (both tabs).
@@ -1190,6 +1252,12 @@ export class AgentFleetPage extends EditorPane {
 			this.ticketsCountEl = append(tab('tickets', localize('voltFleet.tab.issues', "Issues"), createHomeStatusIcon()), $('span.volt-fleet-tab-count'));
 		}
 		tab('agents', localize('voltFleet.tab.agents', "Agents"), createHomeChatsIcon());
+		const machinesAvailable = this.cloudMachines.available;
+		if (machinesAvailable) {
+			const icon = $('span.volt-fleet-tab-icon');
+			icon.appendChild(renderIcon(Codicon.vm));
+			tab('machines', localize('voltFleet.tab.machines', "Machines"), icon);
+		}
 		this.tab = this.defaultTab();
 
 		this.bodyEl = $('.volt-customize-body');
@@ -1237,8 +1305,8 @@ export class AgentFleetPage extends EditorPane {
 		this._register(addDisposableListener(this.rootEl, EventType.KEY_DOWN, e => {
 			const target = e.target as HTMLElement | null;
 			const typing = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA';
-			// The Issues tab has its own filter and keys.
-			if (this.tab === 'tickets') {
+			// The Issues tab has its own filter and keys; Machines has no filter.
+			if (this.tab !== 'agents') {
 				return;
 			}
 			if (((e.metaKey || e.ctrlKey) && e.key === 'f') || (e.key === '/' && !typing)) {
@@ -1324,6 +1392,15 @@ export class AgentFleetPage extends EditorPane {
 		stat('subagents', Codicon.typeHierarchySub, localize('voltFleet.stat.subagents', "Subagents"));
 		stat('changed', Codicon.diffMultiple, localize('voltFleet.stat.changed', "Changed files"));
 
+		// Machines: its own stats and groups, in the same column as the Agents tab's.
+		if (machinesAvailable) {
+			this.machines = this._register(this.instantiationService.createInstance(AgentFleetMachines, listEl, {
+				hasChat: chatId => !!this.history.get(chatId),
+				openChat: chatId => this.openChat(chatId),
+			}));
+			this._register(this.machines.onDidPaint(() => this.scroll.scanDomNode()));
+		}
+
 		this.createLists();
 		this.ask = this._register(this.instantiationService.createInstance(FleetAskPanel, this.rootEl, this.group));
 		const syncAsk = () => {
@@ -1374,7 +1451,7 @@ export class AgentFleetPage extends EditorPane {
 		}));
 		this._register(this.needsList.onDidOpen(e => e.element && this.openChat(e.element.chatId)));
 
-		this.processRenderer = new ProcessRenderer({
+		const processActions: IProcessActions = {
 			stop: process => void this.processes.stop(process.id),
 			restart: process => void this.processes.restart(process.id),
 			reveal: process => {
@@ -1390,22 +1467,33 @@ export class AgentFleetPage extends EditorPane {
 			openUrl: url => void this.opener.open(URI.parse(url)),
 			copy: text => void this.clipboard.writeText(text),
 			tail: id => this.processes.tail(id),
-		});
-		this.processList = this._register(this.instantiationService.createInstance(WorkbenchList<IProcessRow>, 'voltFleetBackground', this.processHost, new ProcessDelegate(), [this.processRenderer], {
+		};
+		this.processRenderer = new ProcessRenderer(processActions);
+		// Its details: a panel on the page's right edge, like the Machines tab's.
+		this.processDetail = this._register(new ProcessDetailPanel(this.pageEl, processActions, () => {
+			this.collapse();
+			this.paint();
+			this.processList.domFocus();
+		}));
+		this._register(addDisposableListener(this.processHost, EventType.KEY_DOWN, e => {
+			if (e.key === 'Escape' && this.expandedId) {
+				EventHelper.stop(e, true);
+				this.collapse();
+				this.paint();
+			}
+		}));
+		this.processList = this._register(this.instantiationService.createInstance(WorkbenchList<IProcessRow>, 'voltFleetBackground', this.processHost, new RowDelegate<IProcessRow>(ProcessRenderer.TEMPLATE_ID), [this.processRenderer], {
 			identityProvider: { getId: (row: IProcessRow) => row.process.id },
 			multipleSelectionSupport: false,
 			horizontalScrolling: false,
 			alwaysConsumeMouseWheel: false,
 			setRowLineHeight: false,
-			supportDynamicHeights: true,
 			accessibilityProvider: {
 				getWidgetAriaLabel: () => localize('voltFleet.backgroundAria', "Background processes"),
 				getAriaLabel: (row: IProcessRow) => [processKindLabel(row.process.kind), row.process.title, processStateLabel(row.process), row.chat, row.process.line, processClock(row.process, Date.now())].filter(Boolean).join(', '),
 			},
 		}));
 		this._register(this.processList.onDidOpen(e => e.element && this.toggle(e.element.process.id)));
-		// An opened row is as tall as its details turn out to be.
-		this._register(this.processList.onDidChangeContentHeight(() => this.fitProcessList()));
 
 		this.agentRenderer = new AgentRenderer({ stop: row => void this.orchestrator.cancel(row.id) });
 		this.agentsList = this._register(this.instantiationService.createInstance(WorkbenchList<IAgentRow>, 'voltFleetAgents', this.agentsHost, new RowDelegate<IAgentRow>(AgentRenderer.TEMPLATE_ID), [this.agentRenderer], {
@@ -1513,7 +1601,11 @@ export class AgentFleetPage extends EditorPane {
 
 	/** Agents, unless the user last left Fleet on Issues. */
 	private defaultTab(): FleetTab {
-		return this.ticketsCountEl && this.fleetStorage.get(FLEET_TAB_KEY, StorageScope.PROFILE) === 'tickets' ? 'tickets' : 'agents';
+		const last = this.fleetStorage.get(FLEET_TAB_KEY, StorageScope.PROFILE);
+		if (last === 'machines' && this.cloudMachines.available) {
+			return 'machines';
+		}
+		return this.ticketsCountEl && last === 'tickets' ? 'tickets' : 'agents';
 	}
 
 	private showTab(tab: FleetTab): void {
@@ -1535,8 +1627,10 @@ export class AgentFleetPage extends EditorPane {
 	private applyTab(): void {
 		this.rootEl.classList.toggle('volt-fleet-tab-agents', this.tab === 'agents');
 		this.rootEl.classList.toggle('volt-fleet-tab-tickets', this.tab === 'tickets');
+		this.rootEl.classList.toggle('volt-fleet-tab-machines', this.tab === 'machines');
 		this.issues?.setVisible(this.shown && this.tab === 'tickets');
-		this.ask?.setScope(this.tab);
+		this.machines?.setVisible(this.shown && this.tab === 'machines');
+		this.ask?.setScope(this.tab === 'tickets' ? 'tickets' : 'agents');
 		for (const [id, chip] of this.tabButtons) {
 			chip.classList.toggle('active', id === this.tab);
 			chip.setAttribute('aria-selected', String(id === this.tab));
@@ -1577,7 +1671,7 @@ export class AgentFleetPage extends EditorPane {
 
 	//#region Background
 
-	/** Opens a row to its details, or closes it. A finished one that was looked at leaves the page when closed. */
+	/** Shows a row in the details panel, or closes the panel. A finished one that was looked at leaves the page when closed. */
 	private toggle(id: string): void {
 		const open = this.expandedId !== id;
 		this.collapse();
@@ -1586,8 +1680,6 @@ export class AgentFleetPage extends EditorPane {
 			this.tailReader.cancel();
 			this.readTail();
 		}
-		// The open row is marked by its details, not by a selection painted over all of it.
-		this.processList.setSelection([]);
 		this.paint();
 	}
 
@@ -1647,12 +1739,7 @@ export class AgentFleetPage extends EditorPane {
 			if (this.expandedId !== id) {
 				return;
 			}
-			const height = this.processRenderer.updateOutput(id, tail);
-			const index = height === undefined ? -1 : this.processRows.findIndex(row => row.process.id === id);
-			if (height !== undefined && index >= 0) {
-				// The output box grows with the first lines: the row follows.
-				this.processList.updateElementHeight(index, height);
-			}
+			this.processDetail?.setOutput(tail);
 			const process = this.processes.get(id);
 			if (process && isFleetProcessLive(process.state)) {
 				this.tailReader.schedule();
@@ -1680,11 +1767,13 @@ export class AgentFleetPage extends EditorPane {
 			this.clock.schedule();
 			this.ticker.schedule();
 			this.issues?.setVisible(this.tab === 'tickets');
+			this.machines?.setVisible(this.tab === 'machines');
 			this.paint();
 		} else {
 			// Leaving the page closes the open row: a finished one was seen.
 			this.collapse();
 			this.issues?.setVisible(false);
+			this.machines?.setVisible(false);
 			this.watching.clear();
 			this.clock.cancel();
 			this.ticker.cancel();
@@ -1798,10 +1887,9 @@ export class AgentFleetPage extends EditorPane {
 			this.expandedId = undefined;
 			this.tailReader.cancel();
 		}
-		const processRows = this.processRows = listed.map((process): IProcessRow => ({
+		const processRows = listed.map((process): IProcessRow => ({
 			process,
 			chat: this.chatTitle(process.chatId),
-			expanded: process.id === this.expandedId,
 			canStop: this.processes.canStop(process),
 			canRestart: this.processes.canRestart(process),
 			canReveal: this.processes.canReveal(process),
@@ -1826,6 +1914,16 @@ export class AgentFleetPage extends EditorPane {
 				this.processList.setFocus([focused]);
 			}
 			this.fitProcessList();
+		}
+		// The picked row shows in the details panel and stays marked in the list.
+		const pickedAt = this.expandedId ? processRows.findIndex(row => row.process.id === this.expandedId) : -1;
+		this.processList.setSelection(pickedAt >= 0 ? [pickedAt] : []);
+		if (this.processDetail?.show(pickedAt >= 0 ? processRows[pickedAt] : undefined)) {
+			this.rootEl.classList.toggle('volt-fleet-process-detail-open', pickedAt >= 0);
+			// The column just changed width: the lists measure again.
+			if (this.lastDimension) {
+				this.layout(this.lastDimension);
+			}
 		}
 
 		const byChat = overlapsByChat(this.board.overlaps());
@@ -1878,6 +1976,7 @@ export class AgentFleetPage extends EditorPane {
 		this.taskList.layout(this.taskHeight, this.taskHost.clientWidth || undefined);
 		this.queueList.layout(this.queueHeight, this.queueHost.clientWidth || undefined);
 		this.issues?.layout();
+		this.machines?.layout();
 		this.ask?.layout();
 		this.scroll.scanDomNode();
 	}
@@ -1886,6 +1985,12 @@ export class AgentFleetPage extends EditorPane {
 		super.focus();
 		if (this.tab === 'tickets' && this.issues) {
 			this.issues.focus();
+			return;
+		}
+		if (this.tab === 'machines' && this.machines) {
+			if (!this.machines.focus()) {
+				this.rootEl?.focus();
+			}
 			return;
 		}
 		if (this.needsList?.length) {

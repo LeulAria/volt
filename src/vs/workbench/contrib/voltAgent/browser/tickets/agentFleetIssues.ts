@@ -32,16 +32,20 @@ import { IStorageService, StorageScope, StorageTarget } from '../../../../../pla
 import { defaultInputBoxStyles } from '../../../../../platform/theme/browser/defaultStyles.js';
 import { IVoltTicketSummary, ticketKey, VOLT_TICKET_PROVIDER_LABELS, VoltTicketProvider, voltTicketErrorMessage } from '../../../../../platform/voltTickets/common/voltTickets.js';
 import { IVoltTrackerIssue, IVoltTrackerIssueQuery, VOLT_TRACKER_CAPABILITIES } from '../../../../../platform/voltTickets/common/voltTrackers.js';
+import { ICloudMachine } from '../../../../../platform/voltCloud/common/voltCloud.js';
+import { describeMachine, isLiveMachine, machineLabel, machineStateLabel } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
 import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { TICKET_WAIT_RANK, TICKET_WORKFLOW_GROUPS, TICKET_WORKFLOW_STAGES, TicketWorkflowGroup, TicketWorkflowStage } from '../../common/agentTickets.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
+import { IAgentCloudMachinesService } from '../cloud/agentCloudMachines.js';
+import { createAwsIcon } from '../cloud/cloudIcons.js';
 import { createVoltButton } from '../chrome/voltButton.js';
 import { OPEN_PULL_REQUEST_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
 import { IAgentPullRequestService } from '../pullRequests/agentPullRequestService.js';
 import { createVoltDropdown, IVoltDropdownOption } from '../ui/dropdown/voltDropdown.js';
 import { IVoltMenuItem, IVoltMenuSection, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { AgentFleetIssuePage, IFleetIssuePageHost } from './agentFleetIssuePage.js';
-import { AgentFleetIssueActions, avatarHue, prLabel, BAD_WAITS, drawAvatars, drawGlyph, drawPipe, drawPriority, fleetIssueFor, IFleetIssue, initials, issueMeta, issuePlace, shortDate, shortTime, stageName } from './agentFleetIssueModel.js';
+import { AgentFleetIssueActions, avatarHue, prLabel, BAD_WAITS, drawAvatars, drawGlyph, drawPipe, drawPriority, fleetIssueFor, IFleetIssue, initials, issueMeta, issuePlace, modelName, shortDate, shortTime, stageName } from './agentFleetIssueModel.js';
 import { IAgentTicketService } from './agentTicketService.js';
 import { trackerIcon } from './agentTrackerIcons.js';
 import { createHomeFilterIcon, createHomeFolderIcon, createHomeNewChatIcon, createHomeNewIssueIcon, createHomeStatusIcon } from '../home/agentHomeIcons.js';
@@ -169,6 +173,8 @@ class GroupRenderer implements ITreeRenderer<Row, void, IGroupTemplate> {
 }
 
 interface IRowActions {
+	/** The machine the issue's chat runs on (or last ran on), if any. */
+	machine(issue: IFleetIssue): ICloudMachine | undefined;
 	now(): number;
 	start(issue: IFleetIssue): void;
 }
@@ -179,6 +185,7 @@ interface IIssueTemplate {
 	readonly glyph: HTMLElement;
 	readonly title: HTMLElement;
 	readonly labels: HTMLElement;
+	readonly machine: HTMLElement;
 	readonly meta: HTMLElement;
 	readonly start: HTMLElement;
 	readonly pipe: HTMLElement;
@@ -204,10 +211,11 @@ class IssueRenderer implements ITreeRenderer<Row, void, IIssueTemplate> {
 		const title = append(main, $('span.title'));
 		const labels = append(main, $('span.labels'));
 		const status = append(row, $('span.status-cell'));
+		const machine = append(status, $('span.machine'));
 		const meta = append(status, $('span.meta'));
 		const start = append(status, $('span.start'));
 		const template: IIssueTemplate = {
-			priority, key, glyph, title, labels, meta, start,
+			priority, key, glyph, title, labels, machine, meta, start,
 			pipe: append(row, $('span.volt-fleet-pipe')),
 			people: append(row, $('span.people')),
 			when: append(row, $('span.when')),
@@ -254,6 +262,15 @@ class IssueRenderer implements ITreeRenderer<Row, void, IIssueTemplate> {
 		if (labels.length > 2) {
 			append(t.labels, $('span.label-chip.more')).textContent = `+${labels.length - 2}`;
 		}
+		// Where the work runs, when that is not this computer: the machine's mark and size before the words.
+		const machine = this.actions.machine(issue);
+		clearNode(t.machine);
+		t.machine.hidden = !machine;
+		if (machine) {
+			t.machine.appendChild(createAwsIcon(13));
+			append(t.machine, $('span')).textContent = machine.instanceType ?? machineLabel(machine);
+			t.machine.classList.toggle('live', isLiveMachine(machine.state));
+		}
 		t.meta.textContent = issueMeta(issue, this.actions.now());
 		t.meta.classList.toggle('bad', !!issue.workflow.wait && BAD_WAITS.has(issue.workflow.wait));
 		const backlog = issue.workflow.stage === 'backlog';
@@ -267,6 +284,60 @@ class IssueRenderer implements ITreeRenderer<Row, void, IIssueTemplate> {
 	disposeTemplate(t: IIssueTemplate): void {
 		t.store.dispose();
 	}
+}
+
+//#endregion
+
+//#region Detail connections
+
+const LINK_HEIGHT = 32;
+
+/** One thing an issue is connected to: its tracker, a chat, the machine, the branch, a pull request. */
+interface ILinkRow {
+	readonly id: string;
+	readonly icon: () => HTMLElement | SVGElement;
+	readonly tone?: 'running' | 'waits' | 'bad';
+	readonly name: string;
+	readonly detail?: string;
+	/** What Enter or a click does; a row without it only states a fact. */
+	readonly open?: () => void;
+}
+
+class LinkDelegate implements IListVirtualDelegate<ILinkRow> {
+	getHeight(): number { return LINK_HEIGHT; }
+	getTemplateId(): string { return LinkRenderer.ID; }
+}
+
+interface ILinkTemplate {
+	readonly row: HTMLElement;
+	readonly icon: HTMLElement;
+	readonly name: HTMLElement;
+	readonly detail: HTMLElement;
+}
+
+class LinkRenderer implements IListRenderer<ILinkRow, ILinkTemplate> {
+	static readonly ID = 'voltFleetIssueLink';
+	readonly templateId = LinkRenderer.ID;
+
+	renderTemplate(container: HTMLElement): ILinkTemplate {
+		const row = append(container, $('.volt-fleet-issue-link'));
+		const icon = append(row, $('span.icon'));
+		const name = append(row, $('span.name'));
+		const detail = append(row, $('span.detail'));
+		append(row, $('span.go')).appendChild(renderIcon(Codicon.chevronRight));
+		return { row, icon, name, detail };
+	}
+
+	renderElement(link: ILinkRow, _index: number, t: ILinkTemplate): void {
+		clearNode(t.icon);
+		t.icon.appendChild(link.icon());
+		t.icon.className = `icon${link.tone ? ` ${link.tone}` : ''}`;
+		t.name.textContent = link.name;
+		t.detail.textContent = link.detail ?? '';
+		t.row.classList.toggle('opens', !!link.open);
+	}
+
+	disposeTemplate(): void { }
 }
 
 //#endregion
@@ -392,6 +463,12 @@ export class AgentFleetIssues extends Disposable {
 	private readonly emptyEl: HTMLElement;
 	private readonly detail: HTMLElement;
 	private readonly detailSash: Sash;
+	/** The detail's Connections: a VS Code list, made once and moved into each repaint. */
+	private readonly linksHost: HTMLElement;
+	private readonly links: WorkbenchList<ILinkRow>;
+	private linkCount = 0;
+	/** Chat id to the machine it runs on, rebuilt each paint. */
+	private machineByChat = new Map<string, ICloudMachine>();
 	private detailWidth = DETAIL_DEFAULT_WIDTH;
 	private readonly page: AgentFleetIssuePage;
 	private readonly actions: AgentFleetIssueActions;
@@ -450,6 +527,7 @@ export class AgentFleetIssues extends Disposable {
 		@INotificationService private readonly notifications: INotificationService,
 		@IContextViewService private readonly contextViewService: IContextViewService,
 		@IStorageService private readonly storage: IStorageService,
+		@IAgentCloudMachinesService private readonly machines: IAgentCloudMachinesService,
 	) {
 		super();
 		this.prefs = this.readPrefs();
@@ -491,7 +569,21 @@ export class AgentFleetIssues extends Disposable {
 		this.actions = this.instantiationService.createInstance(AgentFleetIssueActions, { openIssue: (issue: IFleetIssue) => this.open(issue) });
 		this.page = this._register(this.instantiationService.createInstance(AgentFleetIssuePage, this.body, this.pageHost(), this.actions));
 
-		const actions: IRowActions = { now: () => Date.now(), start: issue => this.actions.start(issue) };
+		this.linksHost = $('.volt-fleet-issue-links');
+		this.links = this._register(this.instantiationService.createInstance(WorkbenchList<ILinkRow>, 'VoltFleetIssueLinks', this.linksHost, new LinkDelegate(), [new LinkRenderer()], {
+			identityProvider: { getId: (link: ILinkRow) => link.id },
+			multipleSelectionSupport: false,
+			horizontalScrolling: false,
+			alwaysConsumeMouseWheel: false,
+			setRowLineHeight: false,
+			accessibilityProvider: {
+				getWidgetAriaLabel: () => localize('voltFleetIssues.connections', "Connections"),
+				getAriaLabel: (link: ILinkRow) => [link.name, link.detail].filter(Boolean).join(', '),
+			},
+		}));
+		this._register(this.links.onDidOpen(e => e.element?.open?.()));
+
+		const actions: IRowActions = { now: () => Date.now(), start: issue => this.actions.start(issue), machine: issue => this.machineOf(issue) };
 		this.tree = this._register(this.instantiationService.createInstance(WorkbenchObjectTree<Row>, 'VoltFleetIssues', this.treeHost, new RowDelegate(), [new GroupRenderer(), new IssueRenderer(actions)], {
 			identityProvider: { getId: (row: Row) => row.id },
 			accessibilityProvider: {
@@ -560,6 +652,7 @@ export class AgentFleetIssues extends Disposable {
 		this._register(this.tickets.onDidChange(() => this.repaint.schedule()));
 		this._register(this.history.onDidChange(() => this.repaint.schedule()));
 		this._register(this.pullRequests.onDidChange(() => this.repaint.schedule()));
+		this._register(this.machines.onDidChange(() => this.repaint.schedule()));
 		this._register(toDisposable(() => this.disposeLists()));
 		this.applyMode();
 		this.paint();
@@ -612,6 +705,7 @@ export class AgentFleetIssues extends Disposable {
 			column.list.layout(column.host.clientHeight || columnHeight, column.list.getHTMLElement().clientWidth || undefined);
 		}
 		this.boardScroll.scanDomNode();
+		this.layoutLinks();
 		this.page.layout(this.height);
 	}
 
@@ -706,8 +800,22 @@ export class AgentFleetIssues extends Disposable {
 		this.paintProjectFilter();
 
 		append(this.toolbar, $('.volt-fleet-issues-spacer'));
-		this.syncedEl = append(this.toolbar, $('span.volt-fleet-issues-synced'));
+		// Connections: each tracker's mark and when they last answered; a click lists them with their account and issues.
+		const conn = append(this.toolbar, $('button.volt-fleet-issues-conn')) as HTMLButtonElement;
+		conn.type = 'button';
+		conn.setAttribute('aria-label', localize('voltFleetIssues.connections', "Connections"));
+		conn.hidden = !connections.length;
+		const marks = append(conn, $('span.marks'));
+		for (const provider of [...new Set(connections.map(connection => connection.provider))].slice(0, 4)) {
+			marks.appendChild(trackerIcon(provider));
+		}
+		this.syncedEl = append(conn, $('span.volt-fleet-issues-synced'));
 		this.paintSynced();
+		const connMenu = this.toolbarStore.add(new MutableDisposable());
+		this.toolbarStore.add(addDisposableListener(conn, EventType.CLICK, () => {
+			conn.classList.add('open');
+			connMenu.value = this.showConnections(conn, () => conn.classList.remove('open'));
+		}));
 
 		const keys = append(this.toolbar, $('button.volt-fleet-issues-icon')) as HTMLButtonElement;
 		keys.type = 'button';
@@ -727,6 +835,63 @@ export class AgentFleetIssues extends Disposable {
 		create.element.classList.add('volt-fleet-issues-new');
 		setAgentTooltip(create.element, localize('voltFleetIssues.newTip', "Create an issue in a tracker, and start an agent on it if you like"), 'C');
 		this.toolbarStore.add(create.onDidClick(() => this.openComposer()));
+	}
+
+	/** Every connected tracker with its account, how many issues show from it and when it last answered. */
+	private showConnections(anchor: HTMLElement, onHide: () => void) {
+		type Pick = { readonly run: () => void };
+		const now = Date.now();
+		const sep = ' \u00b7 ';
+		const manage = () => void this.commands.executeCommand(OPEN_TRACKER_INTEGRATIONS_COMMAND_ID);
+		const items = this.trackers.connections.map((connection): IVoltMenuItem<Pick> => {
+			const count = this.issues.filter(issue => this.trackers.connectionFor(issue.ref)?.id === connection.id).length;
+			const synced = this.trackers.lastSyncedAt(connection.id);
+			const healthy = connection.health === 'ok' || connection.health === 'unknown';
+			return {
+				id: connection.id,
+				label: VOLT_TICKET_PROVIDER_LABELS[connection.provider],
+				description: connection.account?.login ?? connection.account?.name ?? connection.host,
+				subtitle: healthy
+					? [
+						count === 1 ? localize('voltFleetIssues.conn.oneIssue', "1 issue") : localize('voltFleetIssues.conn.issues', "{0} issues", count),
+						synced ? (now - synced < 60_000 ? localize('voltFleetIssues.conn.syncedNow', "synced just now") : localize('voltFleetIssues.conn.synced', "synced {0} ago", shortTime(now - synced))) : undefined,
+						connection.rateLimit ? localize('voltFleetIssues.conn.rate', "{0} requests left", connection.rateLimit.remaining) : undefined,
+					].filter(Boolean).join(sep)
+					: connection.problem ?? localize('voltFleetIssues.conn.problem', "Not answering. Check it in Integrations."),
+				icon: () => trackerIcon(connection.provider),
+				checked: this.prefs.scope === connection.id,
+				data: {
+					run: () => {
+						this.savePrefs({ scope: this.prefs.scope === connection.id ? 'all' : connection.id });
+						this.paintToolbar();
+						this.paint();
+					},
+				},
+			};
+		});
+		const working = this.issues.filter(issue => issue.chats.some(chat => chat.status === 'running')).length;
+		const onMachines = this.issues.filter(issue => { const machine = this.machineOf(issue); return !!machine && isLiveMachine(machine.state); }).length;
+		const sections: IVoltMenuSection<Pick>[] = [{ id: 'trackers', title: localize('voltFleetIssues.conn.trackers', "Trackers"), items }];
+		sections.push({
+			id: 'work',
+			title: localize('voltFleetIssues.conn.work', "Work"),
+			items: [
+				{ id: 'agents', label: localize('voltFleetIssues.conn.agents', "Agents at Work"), icon: () => createHomeNewChatIcon(), badge: String(working), disabled: true, data: { run: () => undefined } },
+				...(this.machines.available ? [{ id: 'machines', label: localize('voltFleetIssues.conn.machines', "Issues on Cloud Machines"), icon: () => createAwsIcon(14), badge: String(onMachines), disabled: true, data: { run: () => undefined } }] : []),
+			],
+		});
+		return showVoltMenu<Pick>(this.contextViewService, {
+			anchor,
+			width: 320,
+			ariaLabel: localize('voltFleetIssues.connections', "Connections"),
+			sections: () => sections,
+			footer: [
+				{ id: 'sync', label: localize('voltFleetIssues.conn.sync', "Sync Now"), icon: Codicon.refresh, data: { run: () => this.refresh() } },
+				{ id: 'manage', label: localize('voltFleetIssues.conn.manage', "Manage Integrations…"), icon: Codicon.settingsGear, data: { run: manage } },
+			],
+			onPick: picked => picked.data?.run(),
+			onHide,
+		});
 	}
 
 	private paintSynced(): void {
@@ -991,6 +1156,7 @@ export class AgentFleetIssues extends Disposable {
 
 	private paint(clockOnly = false): void {
 		if (!clockOnly) {
+			this.indexMachines();
 			this.issues = this.collect();
 			this._onDidChangeCounts.fire();
 			this.paintProjectFilter();
@@ -1051,7 +1217,7 @@ export class AgentFleetIssues extends Disposable {
 
 	private paintList(issues: readonly IFleetIssue[]): void {
 		const now = Date.now();
-		const signature = JSON.stringify(issues.map(issue => [issue.key, issue.title, issue.label, issue.workflow, issueMeta(issue, now), issue.assignees]));
+		const signature = JSON.stringify(issues.map(issue => [issue.key, issue.title, issue.label, issue.workflow, issueMeta(issue, now), issue.assignees, this.machineOf(issue)?.id, this.machineOf(issue)?.state]));
 		if (signature === this.treeShown) {
 			return;
 		}
@@ -1329,10 +1495,115 @@ export class AgentFleetIssues extends Disposable {
 		return this.issues.find(issue => issue.key === this.selectedKey);
 	}
 
+	/** The machine an issue's work runs on: a live one first, else the last one used. */
+	private machineOf(issue: IFleetIssue): ICloudMachine | undefined {
+		for (const chat of issue.chats) {
+			const machine = this.machineByChat.get(chat.id);
+			if (machine) {
+				return machine;
+			}
+		}
+		return undefined;
+	}
+
+	private indexMachines(): void {
+		this.machineByChat = new Map();
+		if (!this.machines.available) {
+			return;
+		}
+		const put = (chatId: string | undefined, machine: ICloudMachine) => {
+			if (!chatId) {
+				return;
+			}
+			const known = this.machineByChat.get(chatId);
+			const better = !known || (isLiveMachine(machine.state) && !isLiveMachine(known.state)) || (isLiveMachine(machine.state) === isLiveMachine(known.state) && machine.updatedAt > known.updatedAt);
+			if (better) {
+				this.machineByChat.set(chatId, machine);
+			}
+		};
+		for (const machine of this.machines.machines()) {
+			put(machine.chatId, machine);
+			for (const chat of machine.chats ?? []) {
+				put(chat.id, machine);
+			}
+		}
+	}
+
+	private layoutLinks(): void {
+		if (!this.linksHost.isConnected) {
+			return;
+		}
+		const height = this.linkCount * LINK_HEIGHT;
+		this.linksHost.style.height = `${height}px`;
+		this.links.layout(height, this.linksHost.clientWidth || undefined);
+	}
+
+	/** What the issue is connected to, in the order work flows: tracker, chats, machine, branch, pull requests. */
+	private linkRows(issue: IFleetIssue, now: number): ILinkRow[] {
+		const sep = ' · ';
+		const rows: ILinkRow[] = [];
+		const provider = issue.ref.provider;
+		const connection = this.trackers.connectionFor(issue.ref);
+		rows.push({
+			id: 'tracker',
+			icon: () => trackerIcon(provider),
+			tone: connection && connection.health !== 'ok' && connection.health !== 'unknown' ? 'bad' : undefined,
+			name: VOLT_TICKET_PROVIDER_LABELS[provider],
+			detail: connection?.problem ?? connection?.account?.login ?? connection?.account?.name ?? connection?.host,
+			open: () => void this.opener.open(URI.parse(issue.url), { openExternal: true }),
+		});
+		const chats = issue.chats.slice(0, 3);
+		for (const chat of chats) {
+			rows.push({
+				id: `chat:${chat.id}`,
+				icon: () => createHomeNewChatIcon(),
+				tone: chat.attention ? 'waits' : chat.status === 'running' ? 'running' : undefined,
+				name: chat.title || localize('voltFleetIssues.untitled', "Untitled chat"),
+				detail: [modelName(chat.model), shortTime(now - chat.updatedAt)].filter(Boolean).join(sep),
+				open: () => this.actions.openChat(chat.id),
+			});
+		}
+		const machine = this.machineOf(issue);
+		if (machine) {
+			const live = isLiveMachine(machine.state);
+			rows.push({
+				id: `machine:${machine.id}`,
+				icon: () => createAwsIcon(14),
+				tone: live ? 'running' : undefined,
+				name: machineLabel(machine),
+				detail: live ? [describeMachine(machine, now), machine.region].filter(Boolean).join(sep) : [machineStateLabel(machine.state), machine.region].filter(Boolean).join(sep),
+				...(live ? { open: () => void this.machines.openMachine(machine.id) } : {}),
+			});
+		}
+		const branch = chats.find(chat => chat.worktreeBranch)?.worktreeBranch;
+		if (branch) {
+			rows.push({
+				id: `branch:${branch}`,
+				icon: () => renderIcon(Codicon.gitBranch),
+				name: branch,
+				detail: machine ? localize('voltFleetIssues.onMachine', "on the machine") : localize('voltFleetIssues.onThisComputer', "on this computer"),
+			});
+		}
+		for (const link of issue.pullRequests.slice(0, 2)) {
+			const checks = link.snapshot?.checks.state;
+			rows.push({
+				id: `pr:${link.key}`,
+				icon: () => renderIcon(link.snapshot?.state === 'merged' ? Codicon.gitMerge : Codicon.gitPullRequest),
+				tone: checks === 'failure' ? 'bad' : undefined,
+				name: `${prLabel(link)} ${link.snapshot?.title ?? ''}`.trim(),
+				detail: checks && checks !== 'none' ? localize('voltFleetIssues.checks', "checks {0}", checks) : link.snapshot?.state ?? '',
+				open: () => void this.commands.executeCommand(OPEN_PULL_REQUEST_COMMAND_ID, link.url, issue.chats[0]?.id),
+			});
+		}
+		return rows;
+	}
+
 	private paintDetail(): void {
 		const issue = this.selected();
 		const now = Date.now();
-		const signature = issue ? JSON.stringify([issue.key, issue.title, issue.stateName, issue.workflow, issue.chats.map(chat => [chat.id, chat.status, chat.title, chat.model, chat.worktreeBranch, chat.attention]), issue.pullRequests.map(link => [link.key, link.snapshot?.state, link.snapshot?.checks.state, link.snapshot?.title]), Math.floor(now / CLOCK_MS)]) : '';
+		const machine = issue ? this.machineOf(issue) : undefined;
+		const connection = issue ? this.trackers.connectionFor(issue.ref) : undefined;
+		const signature = issue ? JSON.stringify([issue.key, issue.title, issue.stateName, issue.workflow, issue.assignees, issue.labels, issue.updatedAt, issue.chats.map(chat => [chat.id, chat.status, chat.title, chat.model, chat.worktreeBranch, chat.attention]), issue.pullRequests.map(link => [link.key, link.snapshot?.state, link.snapshot?.checks.state, link.snapshot?.title]), [machine?.id, machine?.state], [connection?.health, connection?.account?.login], Math.floor(now / CLOCK_MS)]) : '';
 		if (signature === this.detailShown) {
 			return;
 		}
@@ -1344,31 +1615,79 @@ export class AgentFleetIssues extends Disposable {
 			return;
 		}
 		const provider = issue.ref.provider;
-		const head = append(this.detail, $('.head'));
+		const scroll = append(this.detail, $('.scroll'));
+		const head = append(scroll, $('.head'));
 		head.appendChild(trackerIcon(provider));
 		append(head, $('span.key')).textContent = issue.label;
-		const status = append(head, $('span.status'));
-		status.textContent = issue.stateName;
-		status.className = `status state-${issue.state}`;
 		append(head, $('span.spacer'));
-		const external = append(head, $('a.external'));
-		external.textContent = localize('voltFleetIssues.openIn', "Open in {0}", VOLT_TICKET_PROVIDER_LABELS[provider]);
+		const external = append(head, $('button.volt-fleet-issues-icon')) as HTMLButtonElement;
+		external.type = 'button';
 		external.appendChild(renderIcon(Codicon.linkExternal));
-		external.tabIndex = 0;
+		external.setAttribute('aria-label', localize('voltFleetIssues.openIn', "Open in {0}", VOLT_TICKET_PROVIDER_LABELS[provider]));
 		this.detailStore.add(addDisposableListener(external, EventType.CLICK, () => void this.opener.open(URI.parse(issue.url), { openExternal: true })));
 
-		const title = append(this.detail, $('h3.title'));
+		const title = append(scroll, $('h3.title'));
 		title.textContent = issue.title;
 		title.tabIndex = 0;
 		title.setAttribute('role', 'link');
-		setAgentTooltip(title, localize('voltFleetIssues.openTicket', "Open the ticket page"));
 		this.detailStore.add(addDisposableListener(title, EventType.CLICK, () => this.open(issue)));
-		const facts = [issue.tracker?.type, issue.tracker?.priority?.name, issue.projectName ?? issue.tracker?.container?.name, issue.labels.slice(0, 3).join(', ')].filter(Boolean);
-		if (facts.length) {
-			append(this.detail, $('.facts')).textContent = facts.join(' \u00b7 ');
+
+		// Properties, Linear's way: a quiet name, then the value with its own mark.
+		const props = append(scroll, $('.props'));
+		const prop = (name: string): HTMLElement => {
+			append(props, $('span.k')).textContent = name;
+			return append(props, $('span.v'));
+		};
+		const status = prop(localize('voltFleetIssues.prop.status', "Status"));
+		drawGlyph(append(status, $('span')), issue.workflow.stage, issue.workflow.wait);
+		append(status, $('span')).textContent = stageName(issue.workflow.stage);
+		if (issue.stateName && issue.stateName.toLowerCase() !== stageName(issue.workflow.stage).toLowerCase()) {
+			append(status, $('span.muted')).textContent = issue.stateName;
+		}
+		const priority = issue.tracker?.priority;
+		if (priority) {
+			const value = prop(localize('voltFleetIssues.prop.priority', "Priority"));
+			drawPriority(append(value, $('span')), priority.rank, priority.name);
+			append(value, $('span')).textContent = priority.name;
+		}
+		const assignee = prop(localize('voltFleetIssues.prop.assignee', "Assignee"));
+		if (issue.assignees.length) {
+			drawAvatars(append(assignee, $('span.people')), issue.assignees);
+			append(assignee, $('span.text')).textContent = issue.assignees.join(', ');
+		} else {
+			append(assignee, $('span.muted')).textContent = localize('voltFleetIssues.prop.unassigned', "Unassigned");
+		}
+		const labels = issue.tracker?.labelItems ?? issue.labels.map(name => ({ id: name, name, color: undefined }));
+		if (labels.length) {
+			const value = prop(localize('voltFleetIssues.prop.labels', "Labels"));
+			value.classList.add('wrap');
+			for (const label of labels.slice(0, 6)) {
+				const chip = append(value, $('span.label-chip'));
+				const dot = append(chip, $('span.dot'));
+				if (label.color && /^#[0-9a-f]{3,8}$/i.test(label.color)) {
+					dot.style.background = label.color;
+				}
+				append(chip, $('span')).textContent = label.name;
+			}
+		}
+		const place = issue.projectName ?? issue.tracker?.container?.name;
+		if (place) {
+			append(prop(localize('voltFleetIssues.prop.project', "Project")), $('span.text')).textContent = place;
+		}
+		if (issue.tracker?.type) {
+			append(prop(localize('voltFleetIssues.prop.type', "Type")), $('span.text')).textContent = issue.tracker.type;
+		}
+		if (issue.updatedAt) {
+			const value = prop(localize('voltFleetIssues.prop.updated', "Updated"));
+			append(value, $('span')).textContent = shortDate(issue.updatedAt);
+			append(value, $('span.muted')).textContent = localize('voltFleetIssues.ago', "{0} ago", shortTime(now - issue.updatedAt));
 		}
 
-		const timeline = append(this.detail, $('.timeline'));
+		// Progress: the six stages, with words only where the issue is now.
+		const progress = append(scroll, $('.section'));
+		append(progress, $('span')).textContent = localize('voltFleetIssues.progress', "Progress");
+		drawPipe(append(progress, $('span.volt-fleet-pipe')), issue.workflow);
+		const timeline = append(scroll, $('.timeline'));
 		for (const step of issue.workflow.steps) {
 			const item = append(timeline, $(`.step.${step.state}`));
 			const icon = append(item, $('span.icon'));
@@ -1380,7 +1699,7 @@ export class AgentFleetIssues extends Disposable {
 			}
 			const copy = append(item, $('.copy'));
 			append(copy, $('.name')).textContent = stageName(step.stage);
-			const line = this.actions.stepLine(issue, step.stage, step.state, now);
+			const line = step.state === 'current' ? this.actions.stepLine(issue, step.stage, step.state, now) : undefined;
 			if (line) {
 				append(copy, $('.line')).textContent = line;
 			}
@@ -1390,36 +1709,17 @@ export class AgentFleetIssues extends Disposable {
 			}
 		}
 
-		const chats = issue.chats.slice(0, 3);
-		if (chats.length) {
-			append(this.detail, $('.section')).textContent = chats.length === 1 ? localize('voltFleetIssues.chat', "Chat") : localize('voltFleetIssues.chats', "Chats");
-			for (const chat of chats) {
-				const row = append(this.detail, $('.link-row'));
-				row.tabIndex = 0;
-				row.setAttribute('role', 'link');
-				// The chat's mark is the New Chat paper plane, coloured by its state (running, waiting on you).
-				const mark = append(row, $('span.chat-mark'));
-				mark.appendChild(createHomeNewChatIcon());
-				mark.classList.toggle('running', chat.status === 'running');
-				mark.classList.toggle('waits', !!chat.attention);
-				append(row, $('span.name')).textContent = chat.title || localize('voltFleetIssues.untitled', "Untitled chat");
-				append(row, $('span.where')).textContent = [chat.worktreeBranch, shortTime(now - chat.updatedAt)].filter(Boolean).join(' \u00b7 ');
-				append(row, $('span.go')).appendChild(renderIcon(Codicon.chevronRight));
-				setAgentTooltip(row, localize('voltFleetIssues.openChat', "Open Chat"));
-				this.detailStore.add(addDisposableListener(row, EventType.CLICK, () => this.actions.openChat(chat.id)));
-				this.detailStore.add(addDisposableListener(row, EventType.KEY_DOWN, e => e.key === 'Enter' && this.actions.openChat(chat.id)));
-			}
-		}
-		for (const link of issue.pullRequests.slice(0, 2)) {
-			const row = append(this.detail, $('.link-row'));
-			row.tabIndex = 0;
-			row.setAttribute('role', 'link');
-			row.appendChild(renderIcon(link.snapshot?.state === 'merged' ? Codicon.gitMerge : Codicon.gitPullRequest));
-			append(row, $('span.name')).textContent = `${prLabel(link)} ${link.snapshot?.title ?? ''}`.trim();
-			const checks = link.snapshot?.checks.state;
-			append(row, $('span.where')).textContent = checks && checks !== 'none' ? localize('voltFleetIssues.checks', "checks {0}", checks) : link.snapshot?.state ?? '';
-			append(row, $('span.go')).appendChild(renderIcon(Codicon.chevronRight));
-			this.detailStore.add(addDisposableListener(row, EventType.CLICK, () => void this.commands.executeCommand(OPEN_PULL_REQUEST_COMMAND_ID, link.url, issue.chats[0]?.id)));
+		// Connections: everything the issue is tied to, one row each.
+		const rows = this.linkRows(issue, now);
+		const connections = append(scroll, $('.section'));
+		append(connections, $('span')).textContent = localize('voltFleetIssues.connections', "Connections");
+		append(connections, $('span.count')).textContent = String(rows.length);
+		scroll.appendChild(this.linksHost);
+		this.linkCount = rows.length;
+		this.links.splice(0, this.links.length, rows);
+		this.layoutLinks();
+		if (!issue.chats.length) {
+			append(scroll, $('p.hint')).textContent = localize('voltFleetIssues.noAgentYet', "No agent yet. Start one and its chat, machine, branch and pull request show here.");
 		}
 
 		this.paintActions(issue);
@@ -1566,7 +1866,7 @@ export class AgentFleetIssues extends Disposable {
 
 	private onKeyDown(e: KeyboardEvent): void {
 		const target = e.target as HTMLElement | null;
-		if (target?.closest('.volt-fleet-issue-composer')) {
+		if (target?.closest('.volt-fleet-issue-composer') || (target && this.linksHost.contains(target))) {
 			return;
 		}
 		const typing = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || !!target?.isContentEditable;

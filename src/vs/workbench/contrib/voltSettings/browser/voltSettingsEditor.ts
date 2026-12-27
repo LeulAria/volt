@@ -73,6 +73,8 @@ import { setAgentTooltip } from '../../voltAgent/browser/chrome/agentTooltip.js'
 import { AppearancePage, ISettingsPageKit } from './appearancePage.js';
 import { GitPage, IGitPageKit } from './gitPage.js';
 import { IntegrationsPage } from './integrationsPage.js';
+import { CloudMachinesPage } from './cloudMachinesPage.js';
+import { IAgentCloudMachinesService } from '../../voltAgent/browser/cloud/agentCloudMachines.js';
 import { CustomizeVoltPage } from './customizeVoltPage.js';
 import { CanvasScratchPage } from './canvasScratchPage.js';
 import { ProvidersPage } from './providersPage.js';
@@ -108,7 +110,7 @@ import { SettingsThemeList } from './settingsThemeList.js';
 type TabToggle = 'enabled' | 'partialAccepts' | 'inComments' | 'whitespaceOnly' | 'autoImport' | 'autoImportPython';
 
 /** Volt's own pages, then every registered setting by category (`cat:`), Extensions included. */
-type SettingsSection = 'general' | 'appearance' | 'customizeVolt' | 'usage' | 'providers' | 'modes' | 'composer' | 'tab' | 'voice' | 'sound' | 'codeIntelligence' | 'canvas' | 'beta' | 'security' | 'access' | 'connected' | 'devices' | 'orchestration' | 'projects' | 'git' | 'integrations' | 'worktrees' | 'storage' | 'customize' | 'automations' | 'pluginLayout' | CatalogSection | PluginSection;
+type SettingsSection = 'general' | 'appearance' | 'customizeVolt' | 'usage' | 'providers' | 'modes' | 'composer' | 'tab' | 'voice' | 'sound' | 'codeIntelligence' | 'canvas' | 'beta' | 'security' | 'access' | 'connected' | 'devices' | 'cloud' | 'orchestration' | 'projects' | 'git' | 'integrations' | 'worktrees' | 'storage' | 'customize' | 'automations' | 'pluginLayout' | CatalogSection | PluginSection;
 type CatalogSection = `cat:${string}`;
 /** A plugin's page (`voltSettingsPages`, or its settings when it has none): `plugin:<extension id>/<page id>`. */
 type PluginSection = `plugin:${string}`;
@@ -155,6 +157,7 @@ const SECTIONS: { id: SettingsSection; label: string; icon: ThemeIcon; group: nu
 	{ id: 'access', label: localize('voltSettings.access', "Access"), icon: Codicon.key, group: 2 },
 	{ id: 'connected', label: localize('voltSettings.connectedAgents', "Connected agents"), icon: Codicon.link, group: 2 },
 	{ id: 'devices', label: localize('voltSettings.devices', "Devices"), icon: Codicon.deviceMobile, group: 2 },
+	{ id: 'cloud', label: localize('voltSettings.cloudMachines', "Cloud Machines"), icon: Codicon.cloud, group: 2 },
 	{ id: 'orchestration', label: localize('voltSettings.orchestration', "Orchestration"), icon: Codicon.organization, group: 2 },
 	{ id: 'projects', label: localize('voltSettings.projects', "Projects"), icon: Codicon.repo, group: 2 },
 	{ id: 'git', label: localize('voltSettings.git', "Git & PRs"), icon: Codicon.gitPullRequest, group: 2 },
@@ -249,6 +252,9 @@ export class VoltSettingsEditor extends EditorPane {
 	/** Devices is the Remote devices module's page: made when the module loads, dropped when it unloads. */
 	private devices: IDevicesPage | undefined;
 	private devicesHost!: IDevicesPageHost;
+	/** Cloud Machines, made on first visit; it keeps the last setup and machines between visits. Desktop only. */
+	private cloudPage: CloudMachinesPage | undefined;
+	private cloudAvailable: boolean | undefined;
 	/** Add Device asked for before the module loaded. */
 	private devicesPendingAdd: { readonly kind?: VoltConnectionKind } | undefined;
 	/** Made on first visit and kept, so its data and range survive leaving the page; dropped when its module unloads. */
@@ -329,7 +335,7 @@ export class VoltSettingsEditor extends EditorPane {
 				return;
 			}
 			this.renderNav();
-			if (!this.features.isOn('section', this.section)) {
+			if (!this.sectionOn(this.section)) {
 				this.setSection('general');
 			} else if (isVoltPage(this.section)) {
 				// Volt's list beside the page links the pages that are on.
@@ -552,7 +558,7 @@ export class VoltSettingsEditor extends EditorPane {
 	}
 
 	private voltPageLinks(): readonly IInspectorPageLink[] {
-		return SECTIONS.filter(section => section.group > 0 && this.features.isOn('section', section.id)).map(section => ({
+		return SECTIONS.filter(section => section.group > 0 && this.sectionOn(section.id)).map(section => ({
 			id: section.id,
 			label: section.label,
 			icon: () => createSettingsIcon(section.id) ?? renderIcon(section.icon),
@@ -703,7 +709,7 @@ export class VoltSettingsEditor extends EditorPane {
 		const words = searchWords(this.search);
 		const page = (section: typeof SECTIONS[number]): ISettingsNavNode => ({ id: section.id, label: section.label, icon: () => createSettingsIcon(section.id) ?? renderIcon(section.icon) });
 		// A page whose feature is off is left out.
-		const pageShown = (node: ISettingsNavNode) => this.features.isOn('section', node.id) && (!needle || node.label.toLowerCase().includes(needle));
+		const pageShown = (node: ISettingsNavNode) => this.sectionOn(node.id) && (!needle || node.label.toLowerCase().includes(needle));
 		const categoryNode = (category: ISettingsCatalogCategory, pageMatch = false): ISettingsNavNode | undefined => {
 			const matches = needle ? category.settings.filter(entry => settingMatches(entry, words)).length : 0;
 			const shown = !needle || matches > 0 || category.label.toLowerCase().includes(needle) || pageMatch;
@@ -803,7 +809,7 @@ export class VoltSettingsEditor extends EditorPane {
 		if (add) {
 			section = 'devices';
 			// With Devices off, setSection opens General instead.
-			if (this.features.isOn('section', 'devices')) {
+			if (this.sectionOn('devices')) {
 				const kind = add[1] as VoltConnectionKind | undefined;
 				if (this.devices) {
 					this.devices.requestAddDevice(kind);
@@ -858,7 +864,7 @@ export class VoltSettingsEditor extends EditorPane {
 
 	private setSection(section: SettingsSection): void {
 		// A page whose feature is off (a link, a footer button, a command) opens General instead.
-		if (!this.features.isOn('section', section)) {
+		if (!this.sectionOn(section)) {
 			section = 'general';
 		}
 		// Volt's list holds only its pages, so Volt opens on the first of them.
@@ -1002,6 +1008,24 @@ export class VoltSettingsEditor extends EditorPane {
 				);
 				const generation = this.renderGeneration;
 				pending = this.renderDevices(() => generation === this.renderGeneration && this.section === 'devices').finally(() => this.scheduleScrollSync());
+				break;
+			}
+			case 'cloud': {
+				this.pageHead(
+					localize('voltSettings.cloudMachines', "Cloud Machines"),
+					localize('voltSettings.cloudMachinesLead', "Volt launches disposable machines in your AWS account, runs agents on them and connects to them over your tailnet."),
+				);
+				const generation = this.renderGeneration;
+				this.cloudPage ??= this._register(new CloudMachinesPage(this.instantiationService, {
+					store: this.renderStore,
+					target: () => this.target,
+					sectionLabel: label => this.sectionLabel(label),
+					settingsGroup: () => this.settingsGroup(),
+					settingRow: (parent, title, desc, render) => this.settingRow(parent, title, desc, render),
+					isCurrent: () => this.section === 'cloud',
+					rerender: () => this.renderContent(),
+				}));
+				pending = this.cloudPage.render(() => generation === this.renderGeneration && this.section === 'cloud').finally(() => this.scheduleScrollSync());
 				break;
 			}
 			case 'orchestration': {
@@ -1164,6 +1188,17 @@ export class VoltSettingsEditor extends EditorPane {
 		if (this.isVisible()) {
 			this.automationsPage.show();
 		}
+	}
+
+	/** Whether a page is offered: its feature is on, and Cloud Machines only where the desktop's cloud service exists. */
+	private sectionOn(section: string): boolean {
+		if (section === 'cloud') {
+			this.cloudAvailable ??= this.instantiationService.invokeFunction(accessor => accessor.get(IAgentCloudMachinesService).available);
+			if (!this.cloudAvailable) {
+				return false;
+			}
+		}
+		return this.features.isOn('section', section);
 	}
 
 	private get target(): HTMLElement {

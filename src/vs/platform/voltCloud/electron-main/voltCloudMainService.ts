@@ -1,0 +1,1913 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+// Cloud machines, owned by the main process: it runs the AWS CLI, Tailscale and SSH, keeps the
+// records (no secrets) in <userData>/voltCloud and the secrets encrypted beside them. Every state
+// change is written to disk before the next thing is done to the machine, so a quit at any point
+// leaves a record that the next start can reconcile with what AWS has.
+
+import { spawn } from 'child_process';
+import { randomBytes } from 'crypto';
+import { createConnection, createServer } from 'net';
+import { createWriteStream, promises as fs } from 'fs';
+import { hostname, tmpdir } from 'os';
+import { Emitter, Event } from '../../../base/common/event.js';
+import { Disposable } from '../../../base/common/lifecycle.js';
+import { join } from '../../../base/common/path.js';
+import { IEncryptionMainService } from '../../encryption/common/encryptionService.js';
+import { IEnvironmentMainService } from '../../environment/electron-main/environmentMainService.js';
+import { ILogService } from '../../log/common/log.js';
+import { asArray, asNumber, asRecord, asString, at, reviveCatalog } from '../common/cloudCatalog.js';
+import { bootstrapScript, CLOUD_ADMIN_USER, CLOUD_AGENT_USER, CLOUD_EXPIRY_FILE, CLOUD_GUARD_COMMAND, CLOUD_JOIN_KEY_PARAMETER, CLOUD_SERVER_PORT, CLOUD_SERVER_TOKEN_FILE, CLOUD_STAGE_FILE, CLOUD_WORKSPACE_PATH, redactCredentials, scanForCredentials } from '../common/cloudBootstrap.js';
+import { CLOUD_FABRIC_ENV, CLOUD_FABRIC_TAG, CLOUD_PARAMETER_ROOT, CLOUD_REAPER_ROLE, CLOUD_SCHEDULE_GROUP, CLOUD_STACK_NAME, CLOUD_WORKER_ROLE, cloudFormationTemplate, consoleUrl } from '../common/cloudFormation.js';
+import { canTransition, CloudLaunchStepId, CloudMachinePatch, failCurrentStep, isLaunchingState, isTerminalState, isUsableState, newLaunchSteps, stepActive, stepDone, stepNote, transition } from '../common/cloudLifecycle.js';
+import { recommendInstance } from '../common/cloudRecommend.js';
+import { CloudConnectMethod, CloudMachineState, ICloudIdentity, ICloudInstanceType, ICloudLaunchRequest, ICloudLaunchStep, ICloudMachine, ICloudMachineConnection, ICloudRecommendation, ICloudSetupCheck, ICloudSetupStatus, IVoltCloudService, VOLT_TUNNEL_TICKET_QUERY, CloudAgent, ICloudAgentSignIn, ICloudMachineChat, ICloudFetchChatsResult } from '../common/voltCloud.js';
+import { AwsCliError, fetchCatalog, findExecutable, IAwsOptions, IProcessResult, isAwsError, runAws, runProcess, toolPath } from '../node/awsCli.js';
+import { pinnedRequest } from '../../voltListeners/node/listenerTls.js';
+import { CloudSecretKey, CloudSecretStore, machineTokenKey, writeFileAtomic } from '../node/cloudSecrets.js';
+import { CloudTunnel } from '../node/cloudTunnel.js';
+import { chatListScript, chatTarScript, parseChatList, planChatFetch } from '../common/cloudChats.js';
+import { importChatArchive } from '../node/cloudChatImport.js';
+import { findPeer, mintAuthKey, peerIPv4, TAILSCALE_WORKER_TAG, tailscaleStatus } from '../node/tailscale.js';
+
+const SETUP_CACHE_MS = 60_000;
+const CATALOG_CACHE_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_HOURS = 4;
+const MAX_HOURS = 12;
+const DEFAULT_DISK_GIB = 30;
+const LOGIN_MIN_VERSION = [2, 32, 0];
+const UBUNTU_AMI_PARAMETER = '/aws/service/canonical/ubuntu/server/24.04/stable/current';
+
+interface ISettings {
+	method?: CloudConnectMethod;
+	profile?: string;
+	region?: string;
+	/** The stack's manager role, once the stack is known to exist. */
+	roleArn?: string;
+	/** What the last launch learned about the outside reaper ("scheduled", or why not). */
+	reaper?: string;
+}
+
+/** What Volt made for a machine, to find and delete it later. No secret. */
+interface IMachineInternal {
+	idempotencyToken?: string;
+	arch?: 'arm64' | 'x86_64';
+	diskGiB?: number;
+	hours?: number;
+	securityGroupId?: string;
+	/** Launched with the stack's shared worker role instead of a role of its own. */
+	sharedRole?: boolean;
+	reaper?: 'scheduled' | 'skipped';
+	/** Found in the account, not launched by this Volt. */
+	adopted?: boolean;
+	/** The server's TLS listener (its plain port answers on the machine's loopback only). */
+	tlsPort?: number;
+	/** SHA-256 of the server's certificate, base64url, read over SSH when the machine was set up. */
+	pin?: string;
+}
+
+/** The secrets of one machine's server, beside its owner token. */
+const deviceTokenKey = (id: string) => `machine.${id}.deviceToken`;
+const workbenchTokenKey = (id: string) => `machine.${id}.workbenchToken`;
+
+interface IMachineRecord {
+	machine: ICloudMachine;
+	internal: IMachineInternal;
+}
+
+/** The machine left the state an operation was working in (it was terminated meanwhile). */
+class Superseded extends Error { }
+
+const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+
+function message(error: unknown): string {
+	return redactCredentials(error instanceof Error ? error.message : String(error));
+}
+
+function compareVersions(a: readonly number[], b: readonly number[]): number {
+	for (let i = 0; i < Math.max(a.length, b.length); i++) {
+		const diff = (a[i] ?? 0) - (b[i] ?? 0);
+		if (diff) {
+			return diff;
+		}
+	}
+	return 0;
+}
+
+/** A path as one single-quoted shell word for the remote side. */
+function shellQuote(value: string): string {
+	return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+export class VoltCloudMainService extends Disposable implements IVoltCloudService {
+
+	declare readonly _serviceBrand: undefined;
+
+	private readonly _onDidChangeMachine = this._register(new Emitter<ICloudMachine>());
+	readonly onDidChangeMachine: Event<ICloudMachine> = this._onDidChangeMachine.event;
+	private readonly _onDidChangeSetup = this._register(new Emitter<ICloudSetupStatus>());
+	readonly onDidChangeSetup: Event<ICloudSetupStatus> = this._onDidChangeSetup.event;
+
+	private readonly dir: string;
+	private readonly machinesFile: string;
+	private readonly settingsFile: string;
+	private readonly knownHostsFile: string;
+	/** This computer's chat history (`agentSessions`), where a machine's chats are brought. */
+	private readonly chatHistoryRoot: string;
+	private readonly secrets: CloudSecretStore;
+
+	private settings: ISettings = {};
+	private readonly records = new Map<string, IMachineRecord>();
+	private readonly loaded: Promise<void>;
+	private persistQueue: Promise<void> = Promise.resolve();
+
+	private setup: ICloudSetupStatus | undefined;
+	private setupInFlight: Promise<ICloudSetupStatus> | undefined;
+	private readonly catalogs = new Map<string, Promise<readonly ICloudInstanceType[]>>();
+	private assumed: { readonly roleArn: string; readonly env: Record<string, string>; readonly expiresAt: number } | undefined;
+	private awsPath: string | undefined;
+	private region: string | undefined;
+
+	/** One operation per machine at a time (a second terminate waits for the first). */
+	private readonly operations = new Map<string, Promise<unknown>>();
+	private readonly expiryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+	/** One loopback tunnel per machine in use, made on the first connection. */
+	private readonly tunnels = new Map<string, CloudTunnel>();
+	private disposed = false;
+
+	constructor(
+		@IEnvironmentMainService environmentMainService: IEnvironmentMainService,
+		@IEncryptionMainService encryptionMainService: IEncryptionMainService,
+		@ILogService private readonly logService: ILogService,
+	) {
+		super();
+		this.dir = join(environmentMainService.userDataPath, 'voltCloud');
+		this.machinesFile = join(this.dir, 'machines.json');
+		this.settingsFile = join(this.dir, 'settings.json');
+		this.knownHostsFile = join(this.dir, 'known_hosts');
+		// The agent server on this computer keeps the chat history under the same user data folder.
+		this.chatHistoryRoot = join(environmentMainService.appSettingsHome.fsPath, 'agentSessions');
+		this.secrets = new CloudSecretStore(join(this.dir, 'secrets.json'), encryptionMainService);
+
+		this.loaded = this.load();
+		// Nothing here talks to AWS at start, except to look after machines that are still alive.
+		let reconcileTimer: ReturnType<typeof setTimeout> | undefined;
+		this.loaded.then(() => {
+			if (!this.disposed && [...this.records.values()].some(record => !isTerminalState(record.machine.state))) {
+				reconcileTimer = setTimeout(() => this.reconcile().catch(error => this.logService.warn(`[volt cloud] could not reconcile machines: ${message(error)}`)), 5_000);
+			}
+		});
+		this._register({
+			dispose: () => {
+				this.disposed = true;
+				clearTimeout(reconcileTimer);
+				for (const timer of this.expiryTimers.values()) {
+					clearTimeout(timer);
+				}
+				this.expiryTimers.clear();
+				for (const tunnel of this.tunnels.values()) {
+					tunnel.dispose();
+				}
+				this.tunnels.clear();
+			}
+		});
+	}
+
+	// --- records
+
+	private async load(): Promise<void> {
+		try {
+			const settings = asRecord(JSON.parse(await fs.readFile(this.settingsFile, 'utf8')));
+			const method = settings?.['method'];
+			this.settings = {
+				method: method === 'cloudformation' || method === 'cli' || method === 'accessKeys' || method === 'deviceAgent' ? method : undefined,
+				profile: asString(settings?.['profile']),
+				region: asString(settings?.['region']),
+				roleArn: asString(settings?.['roleArn']),
+				reaper: asString(settings?.['reaper']),
+			};
+		} catch {
+			// no settings yet
+		}
+		try {
+			for (const entry of asArray(at(JSON.parse(await fs.readFile(this.machinesFile, 'utf8')), 'machines'))) {
+				const machine = asRecord(at(entry, 'machine'));
+				const id = asString(machine?.['id']);
+				if (machine && id && typeof machine['state'] === 'string' && Array.isArray(machine['steps'])) {
+					this.records.set(id, { machine: machine as unknown as ICloudMachine, internal: (asRecord(at(entry, 'internal')) ?? {}) as IMachineInternal });
+				}
+			}
+		} catch {
+			// no machines yet
+		}
+	}
+
+	private persist(): Promise<void> {
+		const run = this.persistQueue.then(() => writeFileAtomic(this.machinesFile, JSON.stringify({ version: 1, machines: [...this.records.values()] }, undefined, '\t')));
+		this.persistQueue = run.catch(error => this.logService.error(`[volt cloud] could not save machines.json: ${message(error)}`));
+		return run;
+	}
+
+	private async saveSettings(change: Partial<ISettings>): Promise<void> {
+		this.settings = { ...this.settings, ...change };
+		await writeFileAtomic(this.settingsFile, JSON.stringify(this.settings, undefined, '\t'));
+	}
+
+	private record(id: string): IMachineRecord {
+		const record = this.records.get(id);
+		if (!record) {
+			throw new Error(`There is no cloud machine "${id}".`);
+		}
+		return record;
+	}
+
+	/** Changes a machine, writes it to disk, then tells the windows. */
+	private async change(id: string, update: (machine: ICloudMachine) => ICloudMachine, internal?: Partial<IMachineInternal>): Promise<ICloudMachine> {
+		const record = this.record(id);
+		record.machine = update(record.machine);
+		if (internal) {
+			record.internal = { ...record.internal, ...internal };
+		}
+		if (!isUsableState(record.machine.state)) {
+			this.closeTunnel(id);
+		}
+		await this.persist();
+		this._onDidChangeMachine.fire(record.machine);
+		return record.machine;
+	}
+
+	private closeTunnel(id: string): void {
+		this.tunnels.get(id)?.dispose();
+		this.tunnels.delete(id);
+	}
+
+	private move(id: string, next: CloudMachineState, patch?: CloudMachinePatch, internal?: Partial<IMachineInternal>): Promise<ICloudMachine> {
+		return this.change(id, machine => transition(machine, next, patch), internal);
+	}
+
+	private steps(id: string, update: (steps: readonly ICloudLaunchStep[]) => ICloudLaunchStep[]): Promise<ICloudMachine> {
+		return this.change(id, machine => ({ ...machine, steps: update(machine.steps), updatedAt: Date.now() }));
+	}
+
+	/** Runs one operation on a machine after the one before it. */
+	private exclusive<T>(id: string, operation: () => Promise<T>): Promise<T> {
+		const run = (this.operations.get(id) ?? Promise.resolve()).catch(() => undefined).then(operation);
+		const tail = run.catch(() => undefined).finally(() => {
+			if (this.operations.get(id) === tail) {
+				this.operations.delete(id);
+			}
+		});
+		this.operations.set(id, tail);
+		return run;
+	}
+
+	// --- the AWS CLI
+
+	private async awsFile(): Promise<string> {
+		this.awsPath ??= await findExecutable('aws');
+		return this.awsPath ?? 'aws';
+	}
+
+	/** The account as the user set it up: a profile, or the pasted keys. */
+	private async baseOptions(): Promise<IAwsOptions> {
+		const base: IAwsOptions = { file: await this.awsFile(), log: text => this.logService.info(text) };
+		if (this.settings.method === 'accessKeys') {
+			const [id, secret] = await Promise.all([this.secrets.get(CloudSecretKey.AwsAccessKeyId), this.secrets.get(CloudSecretKey.AwsSecretAccessKey)]);
+			if (!id || !secret) {
+				throw new AwsCliError({ kind: 'noCredentials', message: 'No AWS access key is stored.' });
+			}
+			return { ...base, env: { AWS_ACCESS_KEY_ID: id, AWS_SECRET_ACCESS_KEY: secret } };
+		}
+		return this.settings.profile ? { ...base, profile: this.settings.profile } : base;
+	}
+
+	/** What launches run as: the stack's manager role when that is the method, else the base. */
+	private async options(): Promise<IAwsOptions> {
+		const base = await this.baseOptions();
+		const roleArn = this.settings.method === 'cloudformation' ? this.settings.roleArn : undefined;
+		if (!roleArn) {
+			return base;
+		}
+		if (!this.assumed || this.assumed.roleArn !== roleArn || this.assumed.expiresAt - Date.now() < 5 * 60_000) {
+			const answer = await runAws(['sts', 'assume-role', '--role-arn', roleArn, '--role-session-name', 'volt-desktop', '--duration-seconds', '3600'], base);
+			const id = asString(at(answer, 'Credentials', 'AccessKeyId'));
+			const secret = asString(at(answer, 'Credentials', 'SecretAccessKey'));
+			const token = asString(at(answer, 'Credentials', 'SessionToken'));
+			if (!id || !secret || !token) {
+				throw new Error('AWS did not return credentials for the Volt role.');
+			}
+			this.assumed = { roleArn, env: { AWS_ACCESS_KEY_ID: id, AWS_SECRET_ACCESS_KEY: secret, AWS_SESSION_TOKEN: token }, expiresAt: Date.now() + 3600_000 };
+		}
+		return { file: base.file, log: base.log, env: this.assumed.env };
+	}
+
+	private async aws(args: readonly string[], o: { readonly region?: string; readonly text?: boolean; readonly timeoutMs?: number; readonly base?: boolean } = {}): Promise<unknown> {
+		const options = o.base ? await this.baseOptions() : await this.options();
+		return runAws(args, { ...options, region: o.region ?? await this.defaultRegion(), text: o.text, timeoutMs: o.timeoutMs });
+	}
+
+	/** The region launches use: the chosen one, the environment's, the profile's, then us-east-1. */
+	private async defaultRegion(): Promise<string> {
+		if (this.settings.region) {
+			return this.settings.region;
+		}
+		if (!this.region) {
+			let configured = process.env['AWS_REGION'] || process.env['AWS_DEFAULT_REGION'];
+			if (!configured && this.settings.method !== 'accessKeys') {
+				try {
+					const base = await this.baseOptions();
+					configured = String(await runAws(['configure', 'get', 'region'], { ...base, text: true, log: undefined, timeoutMs: 10_000 })).trim();
+				} catch {
+					configured = undefined;
+				}
+			}
+			this.region = configured && /^[a-z]{2}(-[a-z]+)+-\d{1,2}$/.test(configured) ? configured : 'us-east-1';
+		}
+		return this.region;
+	}
+
+	// --- setup
+
+	async getSetup(refresh?: boolean): Promise<ICloudSetupStatus> {
+		await this.loaded;
+		if (!refresh && this.setup && Date.now() - this.setup.checkedAt < SETUP_CACHE_MS) {
+			return this.setup;
+		}
+		this.setupInFlight ??= this.checkSetup().then(status => {
+			this.setup = status;
+			this._onDidChangeSetup.fire(status);
+			return status;
+		}).finally(() => this.setupInFlight = undefined);
+		return this.setupInFlight;
+	}
+
+	private async checkSetup(): Promise<ICloudSetupStatus> {
+		const method = this.settings.method;
+		const needsAws = method !== 'deviceAgent';
+		const checks: ICloudSetupCheck[] = [];
+		const denied = (error: unknown) => isAwsError(error, 'denied') ? `denied: ${error.action ?? 'this action'}` : message(error);
+
+		// The CLI itself.
+		this.awsPath = await findExecutable('aws');
+		let version: string | undefined;
+		if (this.awsPath) {
+			const result = await runProcess(this.awsPath, ['--version'], { timeoutMs: 15_000, env: { ...process.env, PATH: toolPath() } });
+			version = /aws-cli\/(\d+\.\d+\.\d+)/.exec(`${result.stdout} ${result.stderr}`)?.[1];
+		}
+		const installed = !!this.awsPath && !!version;
+		const supportsLogin = !!version && compareVersions(version.split('.').map(Number), LOGIN_MIN_VERSION) >= 0;
+		checks.push({
+			id: 'aws.cli', label: 'AWS CLI', ok: installed, optional: !needsAws,
+			...(installed ? { detail: version } : { fix: 'Install the AWS CLI: run "brew install awscli", or download it from https://aws.amazon.com/cli/. Then choose Check Again.' }),
+		});
+
+		this.region = undefined;
+		const region = await this.defaultRegion();
+		const [tailscale, profiles, hasOAuth, hasAuthKey] = await Promise.all([
+			tailscaleStatus(),
+			installed ? this.aws(['configure', 'list-profiles'], { text: true, base: true, timeoutMs: 10_000 }).then(text => String(text).split(/\r?\n/).map(line => line.trim()).filter(Boolean), () => []) : Promise.resolve([]),
+			Promise.all([this.secrets.has(CloudSecretKey.TailscaleOAuthClientId), this.secrets.has(CloudSecretKey.TailscaleOAuthClientSecret)]).then(([id, secret]) => id && secret),
+			this.secrets.has(CloudSecretKey.TailscaleAuthKey),
+		]);
+
+		let identity: ICloudIdentity | undefined;
+		if (installed) {
+			// Who Volt is in the account.
+			try {
+				const who = await this.aws(['sts', 'get-caller-identity'], { base: true, timeoutMs: 20_000 });
+				const account = asString(at(who, 'Account'));
+				const arn = asString(at(who, 'Arn'));
+				if (account && arn) {
+					identity = { account, arn, region, ...(this.settings.profile ? { profile: this.settings.profile } : {}) };
+				}
+				checks.push({ id: 'aws.identity', label: 'Signed in to AWS', ok: !!identity, optional: !needsAws, detail: arn?.replace(/(\d{8})(\d{4})/, (_m, _hidden: string, last: string) => `${String.fromCharCode(0x2022).repeat(3)}${last}`) });
+			} catch (error) {
+				const kind = isAwsError(error) ? error.kind : 'other';
+				const fix = method === 'accessKeys'
+					? 'Paste an access key id and secret access key of an IAM user, or choose another way to connect.'
+					: kind === 'expiredToken'
+						? `Your AWS session has expired. Run "${supportsLogin ? 'aws login' : 'aws sso login'}${this.settings.profile ? ` --profile ${this.settings.profile}` : ''}" in a terminal, then choose Check Again.`
+						: `Sign in with the AWS CLI: run "${supportsLogin ? 'aws login' : 'aws configure'}" in a terminal (or "aws configure sso" for IAM Identity Center), then choose Check Again.`;
+				checks.push({ id: 'aws.identity', label: 'Signed in to AWS', ok: false, optional: !needsAws, detail: kind === 'noCredentials' ? 'no credentials' : message(error), fix });
+			}
+		}
+		checks.push({ id: 'aws.region', label: 'Region', ok: true, optional: !needsAws, detail: region });
+
+		if (identity) {
+			const [stack, describe, run, workerRole] = await Promise.all([
+				this.checkStack(region),
+				this.aws(['ec2', 'describe-instance-types', '--instance-types', 't3.medium'], { region }).then(() => undefined, error => error),
+				this.checkRunInstances(region),
+				this.aws(['iam', 'get-role', '--role-name', CLOUD_WORKER_ROLE], { base: true }).then(() => 'exists', error => isAwsError(error, 'notFound') ? 'missing' : denied(error)),
+			]);
+			checks.push(describe === undefined
+				? { id: 'ec2.describeInstanceTypes', label: 'List instance types', ok: true, detail: 'ec2:DescribeInstanceTypes' }
+				: { id: 'ec2.describeInstanceTypes', label: 'List instance types', ok: false, detail: denied(describe), fix: 'Allow ec2:DescribeInstanceTypes and ec2:DescribeInstanceTypeOfferings for this AWS user, or create the Volt stack (Recommended) and connect with it.' });
+			checks.push(run);
+			const usesStack = method === 'cloudformation';
+			checks.push({
+				id: 'iam.createRole', label: 'Give each machine its own role', ok: true, optional: true,
+				detail: usesStack
+					? (workerRole === 'exists' ? `${CLOUD_WORKER_ROLE} exists` : `${CLOUD_WORKER_ROLE}: ${workerRole}`)
+					: 'iam:CreateRole cannot be tested without creating a role; the first launch will tell',
+			});
+			checks.push({
+				id: 'cloudformation.stack', label: 'Volt stack (CloudFormation)', ok: stack.exists, optional: !usesStack,
+				detail: stack.detail,
+				...(stack.exists ? {} : {
+					fix: stack.denied
+						? `This AWS user may not use CloudFormation (${stack.detail}). Ask the account owner to create the "${CLOUD_STACK_NAME}" stack from the template, or connect with the AWS CLI instead.`
+						: `Create the "${CLOUD_STACK_NAME}" stack: choose Create Stack, or upload the template in the AWS console.`
+				}),
+			});
+			checks.push({
+				id: 'scheduler.reaper', label: 'End machines from AWS when Volt is closed', ok: this.settings.reaper === undefined || this.settings.reaper === 'scheduled', optional: true,
+				detail: this.settings.reaper ?? 'not tried yet; machines always end themselves at their expiry',
+				...(this.settings.reaper && this.settings.reaper !== 'scheduled' ? { fix: 'Allow iam:PassRole to scheduler.amazonaws.com and scheduler:CreateSchedule for this AWS user, or create the Volt stack. Without it a machine still powers itself off at its expiry, and Volt ends it while it is open.' } : {}),
+			});
+		}
+
+		// The tailnet: how Volt reaches a machine that has no inbound rule at all.
+		checks.push({
+			id: 'tailscale.running', label: 'Tailscale on this computer', ok: tailscale.running, optional: !needsAws,
+			detail: tailscale.running ? tailscale.tailnet : tailscale.installed ? 'not connected' : 'not installed',
+			...(tailscale.running ? {} : { fix: tailscale.installed ? 'Open Tailscale and connect to your tailnet.' : 'Install Tailscale from https://tailscale.com/download and sign in.' }),
+		});
+		const join = hasOAuth ? 'oauthClient' : hasAuthKey ? 'authKey' : undefined;
+		checks.push({
+			id: 'tailscale.join', label: 'A way for machines to join your tailnet', ok: !!join, optional: !needsAws,
+			detail: join === 'oauthClient' ? 'OAuth client: one single-use key per machine' : join === 'authKey' ? 'one auth key, for the next launch only' : 'not set',
+			...(join ? {} : { fix: `Add a Tailscale OAuth client (Settings > OAuth clients: scope "Auth Keys" write, tag ${TAILSCALE_WORKER_TAG}), or paste one auth key from https://login.tailscale.com/admin/settings/keys with Reusable off, Ephemeral on, Pre-approved on and the tag ${TAILSCALE_WORKER_TAG}.` }),
+		});
+		const hasWorkerTag = tailscale.peers.some(peer => peer.tags.includes(TAILSCALE_WORKER_TAG));
+		checks.push({
+			id: 'tailscale.tag', label: `Tailnet policy has ${TAILSCALE_WORKER_TAG}`, ok: true, optional: true,
+			detail: hasWorkerTag ? 'a machine with the tag is on the tailnet' : `cannot be checked from here: the policy must define ${TAILSCALE_WORKER_TAG} and let you SSH to it as "${CLOUD_AGENT_USER}" and "${CLOUD_ADMIN_USER}"`,
+		});
+
+		return {
+			method,
+			cli: { installed, ...(version ? { version } : {}), supportsLogin },
+			...(identity ? { identity } : {}),
+			profiles,
+			region,
+			tailscale: { installed: tailscale.installed, running: tailscale.running, ...(tailscale.tailnet ? { tailnet: tailscale.tailnet } : {}), join },
+			checks,
+			ready: checks.every(check => check.ok || check.optional),
+			checkedAt: Date.now(),
+		};
+	}
+
+	private async checkStack(region: string): Promise<{ exists: boolean; denied: boolean; detail: string }> {
+		try {
+			const stacks = await this.aws(['cloudformation', 'describe-stacks', '--stack-name', CLOUD_STACK_NAME], { region, base: true });
+			const stack = asArray(at(stacks, 'Stacks'))[0];
+			const status = asString(at(stack, 'StackStatus')) ?? 'unknown';
+			const roleArn = asArray(at(stack, 'Outputs')).map(output => at(output, 'OutputKey') === 'RoleArn' ? asString(at(output, 'OutputValue')) : undefined).find(Boolean);
+			const exists = /^(CREATE|UPDATE|UPDATE_ROLLBACK)_COMPLETE$/.test(status) && !!roleArn;
+			if (exists && roleArn !== this.settings.roleArn) {
+				await this.saveSettings({ roleArn });
+			}
+			return { exists, denied: false, detail: status };
+		} catch (error) {
+			if (isAwsError(error, 'notFound')) {
+				return { exists: false, denied: false, detail: 'not created' };
+			}
+			if (isAwsError(error, 'denied')) {
+				return { exists: false, denied: true, detail: `denied: ${error.action ?? 'cloudformation:DescribeStacks'}` };
+			}
+			return { exists: false, denied: false, detail: message(error) };
+		}
+	}
+
+	/** `run-instances --dry-run`: AWS checks the permission and launches nothing. */
+	private async checkRunInstances(region: string): Promise<ICloudSetupCheck> {
+		const label = 'Launch instances';
+		try {
+			const ami = await this.ubuntuImage(region, 'arm64');
+			await this.aws(['ec2', 'run-instances', '--dry-run', '--image-id', ami, '--instance-type', 't4g.large',
+				'--tag-specifications', `ResourceType=instance,Tags=[${this.tags('w000000')}]`, `ResourceType=volume,Tags=[${this.tags('w000000')}]`], { region });
+			return { id: 'ec2.runInstances', label, ok: false, detail: 'the dry run was not refused', fix: 'Choose Check Again.' };
+		} catch (error) {
+			if (isAwsError(error, 'dryRunOk')) {
+				return { id: 'ec2.runInstances', label, ok: true, detail: 'ec2:RunInstances (dry run)' };
+			}
+			const detail = isAwsError(error, 'denied') ? `denied: ${error.action ?? 'ec2:RunInstances'}` : message(error);
+			return { id: 'ec2.runInstances', label, ok: false, detail, fix: 'Allow ec2:RunInstances, ec2:CreateTags and ssm:GetParameter (for the Ubuntu image id) for this AWS user, or create the Volt stack (Recommended) and connect with it.' };
+		}
+	}
+
+	private async invalidate(): Promise<ICloudSetupStatus> {
+		this.setup = undefined;
+		this.assumed = undefined;
+		this.region = undefined;
+		return this.getSetup(true);
+	}
+
+	async setMethod(method: CloudConnectMethod, options?: { readonly profile?: string; readonly region?: string }): Promise<ICloudSetupStatus> {
+		await this.loaded;
+		if (options?.profile !== undefined && options.profile && !/^[\w.@:/+=-]{1,128}$/.test(options.profile)) {
+			throw new Error('That is not an AWS profile name.');
+		}
+		if (options?.region !== undefined && options.region && !/^[a-z]{2}(-[a-z]+)+-\d{1,2}$/.test(options.region)) {
+			throw new Error('That is not an AWS region.');
+		}
+		await this.saveSettings({
+			method,
+			...(options?.profile !== undefined ? { profile: options.profile || undefined } : {}),
+			...(options?.region !== undefined ? { region: options.region || undefined } : {}),
+		});
+		return this.invalidate();
+	}
+
+	async setAccessKeys(accessKeyId: string, secretAccessKey: string): Promise<ICloudSetupStatus> {
+		await this.loaded;
+		const id = accessKeyId.trim();
+		const secret = secretAccessKey.trim();
+		if (!/^(AKIA|ASIA)[0-9A-Z]{16}$/.test(id) || secret.length < 30) {
+			throw new Error('That does not look like an AWS access key id and secret access key.');
+		}
+		await this.secrets.set(CloudSecretKey.AwsAccessKeyId, id);
+		await this.secrets.set(CloudSecretKey.AwsSecretAccessKey, secret);
+		await this.saveSettings({ method: 'accessKeys' });
+		return this.invalidate();
+	}
+
+	async setTailscaleOAuthClient(clientId: string, clientSecret: string): Promise<ICloudSetupStatus> {
+		await this.loaded;
+		if (!clientId.trim() || !clientSecret.trim()) {
+			throw new Error('Enter the OAuth client id and its secret.');
+		}
+		await this.secrets.set(CloudSecretKey.TailscaleOAuthClientId, clientId.trim());
+		await this.secrets.set(CloudSecretKey.TailscaleOAuthClientSecret, clientSecret.trim());
+		return this.invalidate();
+	}
+
+	async setTailscaleAuthKey(authKey: string): Promise<ICloudSetupStatus> {
+		await this.loaded;
+		const key = authKey.trim();
+		if (!/^tskey-auth-[A-Za-z0-9_-]+$/.test(key)) {
+			throw new Error('That is not a Tailscale auth key (it starts with "tskey-auth-").');
+		}
+		await this.secrets.set(CloudSecretKey.TailscaleAuthKey, key);
+		return this.invalidate();
+	}
+
+	async cloudFormation(): Promise<{ readonly template: string; readonly templatePath: string; readonly consoleUrl: string; readonly stackName: string }> {
+		await this.loaded;
+		const template = cloudFormationTemplate();
+		const templatePath = join(this.dir, `${CLOUD_STACK_NAME}.template.json`);
+		await writeFileAtomic(templatePath, template, 0o644);
+		return { template, templatePath, consoleUrl: consoleUrl(await this.defaultRegion(), CLOUD_STACK_NAME), stackName: CLOUD_STACK_NAME };
+	}
+
+	async deployCloudFormation(): Promise<ICloudSetupStatus> {
+		const { templatePath } = await this.cloudFormation();
+		const region = await this.defaultRegion();
+		try {
+			await this.aws(['cloudformation', 'deploy', '--stack-name', CLOUD_STACK_NAME, '--template-file', templatePath,
+				'--capabilities', 'CAPABILITY_NAMED_IAM', '--no-fail-on-empty-changeset', '--tags', `${CLOUD_FABRIC_TAG}=${CLOUD_FABRIC_ENV}`], { region, base: true, text: true, timeoutMs: 10 * 60_000 });
+		} catch (error) {
+			if (isAwsError(error, 'denied')) {
+				throw new Error(`This AWS user may not create the stack (denied: ${error.action ?? 'cloudformation:CreateChangeSet'}). Ask the account owner to create it from the template, or connect with the AWS CLI instead.`);
+			}
+			throw new Error(`The stack could not be created: ${message(error)}`);
+		}
+		await this.saveSettings({ method: 'cloudformation' });
+		return this.invalidate();
+	}
+
+	// --- instance types
+
+	async listInstanceTypes(region?: string): Promise<readonly ICloudInstanceType[]> {
+		await this.loaded;
+		const where = region ?? await this.defaultRegion();
+		if (!/^[a-z]{2}(-[a-z]+)+-\d{1,2}$/.test(where)) {
+			throw new Error('That is not an AWS region.');
+		}
+		let pending = this.catalogs.get(where);
+		if (!pending) {
+			pending = this.loadCatalog(where);
+			this.catalogs.set(where, pending);
+			// A failed or day-old answer is asked for again.
+			pending.then(() => setTimeout(() => this.catalogs.delete(where), 10 * 60_000), () => this.catalogs.delete(where));
+		}
+		return pending;
+	}
+
+	private async loadCatalog(region: string): Promise<readonly ICloudInstanceType[]> {
+		const file = join(this.dir, `catalog-${region}.json`);
+		let cached: ICloudInstanceType[] = [];
+		try {
+			const saved: unknown = JSON.parse(await fs.readFile(file, 'utf8'));
+			cached = reviveCatalog(at(saved, 'types'));
+			if (cached.length && Date.now() - (asNumber(at(saved, 'fetchedAt')) ?? 0) < CATALOG_CACHE_MS) {
+				return cached;
+			}
+		} catch {
+			// not cached
+		}
+		try {
+			const types = await fetchCatalog(region, await this.options());
+			if (types.length) {
+				await writeFileAtomic(file, JSON.stringify({ fetchedAt: Date.now(), region, types }), 0o600);
+			}
+			return types;
+		} catch (error) {
+			if (cached.length) {
+				this.logService.warn(`[volt cloud] using the saved instance list for ${region}: ${message(error)}`);
+				return cached;
+			}
+			throw new Error(isAwsError(error, 'denied') ? `AWS refused to list instance types (denied: ${error.action ?? 'ec2:DescribeInstanceTypes'}).` : `The instance list could not be loaded: ${message(error)}`);
+		}
+	}
+
+	async recommend(prompt: string, region?: string): Promise<ICloudRecommendation> {
+		return recommendInstance(prompt, await this.listInstanceTypes(region));
+	}
+
+	// --- machines
+
+	async listMachines(): Promise<readonly ICloudMachine[]> {
+		await this.loaded;
+		return [...this.records.values()].map(record => record.machine).sort((a, b) => b.createdAt - a.createdAt);
+	}
+
+	private names(id: string) {
+		return {
+			host: `volt-${id}`,
+			/** Role, instance profile, security group, reaper schedule. */
+			resource: `volt-fabric-${CLOUD_FABRIC_ENV}-${id}`,
+			paramPrefix: `${CLOUD_PARAMETER_ROOT}/${CLOUD_FABRIC_ENV}/${id}`,
+		};
+	}
+
+	private tags(id: string): string {
+		return `{Key=${CLOUD_FABRIC_TAG},Value=${CLOUD_FABRIC_ENV}},{Key=worker,Value=${id}},{Key=Name,Value=volt-${id}}`;
+	}
+
+	private async ubuntuImage(region: string, arch: 'arm64' | 'x86_64'): Promise<string> {
+		const answer = await this.aws(['ssm', 'get-parameter', '--name', `${UBUNTU_AMI_PARAMETER}/${arch === 'arm64' ? 'arm64' : 'amd64'}/hvm/ebs-gp3/ami-id`], { region });
+		const ami = asString(at(answer, 'Parameter', 'Value'));
+		if (!ami || !/^ami-[0-9a-f]+$/.test(ami)) {
+			throw new Error('AWS did not return the Ubuntu 24.04 image id.');
+		}
+		return ami;
+	}
+
+	async launch(request: ICloudLaunchRequest): Promise<ICloudMachine> {
+		await this.loaded;
+		if (!request.idempotencyToken) {
+			throw new Error('A launch needs an idempotency token.');
+		}
+		// Same token, same machine: a retried launch never starts a second VM.
+		const existing = [...this.records.values()].find(record => record.internal.idempotencyToken === request.idempotencyToken);
+		if (existing) {
+			return existing.machine;
+		}
+		const hours = request.hours ?? DEFAULT_HOURS;
+		if (!Number.isFinite(hours) || hours < 1 || hours > MAX_HOURS) {
+			throw new Error(`A cloud machine lives between 1 and ${MAX_HOURS} hours.`);
+		}
+		const diskGiB = request.diskGiB ?? DEFAULT_DISK_GIB;
+		if (!Number.isInteger(diskGiB) || diskGiB < 16 || diskGiB > 500) {
+			throw new Error('The disk must be between 16 and 500 GiB.');
+		}
+		const region = request.region ?? await this.defaultRegion();
+		const type = (await this.listInstanceTypes(region)).find(candidate => candidate.type === request.instanceType);
+		if (!type) {
+			throw new Error(`${request.instanceType} is not an instance type Volt offers in ${region}.`);
+		}
+		if (!await this.secrets.has(CloudSecretKey.TailscaleOAuthClientSecret) && !await this.secrets.has(CloudSecretKey.TailscaleAuthKey)) {
+			throw new Error(`Machines need a way to join your tailnet first: add a Tailscale OAuth client or paste one auth key (tag ${TAILSCALE_WORKER_TAG}).`);
+		}
+		// A second call with the token may have arrived while the list loaded.
+		const raced = [...this.records.values()].find(record => record.internal.idempotencyToken === request.idempotencyToken);
+		if (raced) {
+			return raced.machine;
+		}
+
+		let id: string;
+		do {
+			id = `w${randomBytes(3).toString('hex')}`;
+		} while (this.records.has(id));
+		const now = Date.now();
+		const machine: ICloudMachine = {
+			id,
+			name: `AWS · ${type.type}`,
+			provider: 'aws',
+			region,
+			instanceType: type.type,
+			state: 'requested',
+			createdAt: now,
+			updatedAt: now,
+			expiresAt: now + hours * 3600_000,
+			serverPort: CLOUD_SERVER_PORT,
+			workspacePath: CLOUD_WORKSPACE_PATH,
+			...(type.pricePerHour !== undefined ? { pricePerHour: type.pricePerHour } : {}),
+			...(request.chatId ? { chatId: request.chatId } : {}),
+			steps: newLaunchSteps(),
+		};
+		this.records.set(id, { machine, internal: { idempotencyToken: request.idempotencyToken, arch: type.arch, diskGiB, hours } });
+		await this.persist();
+		this._onDidChangeMachine.fire(machine);
+		this.armExpiry(id);
+		// The launch goes on in the background; the windows follow it through onDidChangeMachine.
+		this.exclusive(id, () => this.runLaunch(id)).catch(error => this.logService.error(`[volt cloud] launch of ${id} ended unexpectedly: ${message(error)}`));
+		return machine;
+	}
+
+	/** Throws when the machine is no longer in one of `states` (someone terminated it meanwhile). */
+	private expect(id: string, states: (state: CloudMachineState) => boolean): IMachineRecord {
+		const record = this.records.get(id);
+		if (this.disposed || !record || !states(record.machine.state)) {
+			throw new Superseded();
+		}
+		return record;
+	}
+
+	private async poll<T>(id: string, states: (state: CloudMachineState) => boolean, intervalMs: number, timeoutMs: number, what: string, probe: () => Promise<T | undefined>): Promise<T> {
+		const deadline = Date.now() + timeoutMs;
+		for (; ;) {
+			this.expect(id, states);
+			const found = await probe();
+			if (found !== undefined) {
+				this.expect(id, states);
+				return found;
+			}
+			if (Date.now() > deadline) {
+				throw new Error(what);
+			}
+			await sleep(intervalMs);
+		}
+	}
+
+	private async fail(id: string, error: unknown): Promise<void> {
+		const record = this.records.get(id);
+		if (error instanceof Superseded || !record || !canTransition(record.machine.state, 'failed')) {
+			return;
+		}
+		const text = isAwsError(error, 'denied') ? `AWS refused: ${error.action ?? 'an action'} is not allowed for this user. ${error.message}` : message(error);
+		this.logService.error(`[volt cloud] ${id} failed: ${text}`);
+		await this.change(id, machine => ({ ...transition(machine, 'failed', { error: text }), steps: failCurrentStep(machine.steps, text) }));
+	}
+
+	private async runLaunch(id: string): Promise<void> {
+		try {
+			const record = this.expect(id, state => state === 'requested');
+			const { machine, internal } = record;
+			const region = machine.region ?? await this.defaultRegion();
+			const names = this.names(id);
+			await this.steps(id, steps => stepActive(steps, CloudLaunchStepId.Launch, 'Preparing'));
+			await this.move(id, 'provisioning');
+
+			const shared = this.settings.method === 'cloudformation' && !!this.settings.roleArn;
+			const [ami, vpc, who, joinKey] = await Promise.all([
+				this.ubuntuImage(region, internal.arch ?? 'arm64'),
+				this.aws(['ec2', 'describe-vpcs', '--filters', 'Name=isDefault,Values=true'], { region }).then(answer => asString(at(asArray(at(answer, 'Vpcs'))[0], 'VpcId'))),
+				this.aws(['sts', 'get-caller-identity'], { region }),
+				this.joinKey(id),
+			]);
+			if (!vpc) {
+				throw new Error(`${region} has no default VPC. Create one with "aws ec2 create-default-vpc --region ${region}", or pick another region.`);
+			}
+			const arn = asString(at(who, 'Arn')) ?? '';
+			const account = asString(at(who, 'Account')) ?? '';
+			const partition = arn.split(':')[1] || 'aws';
+			this.expect(id, state => state === 'provisioning');
+
+			// The role, the firewall and the join key do not depend on each other.
+			await this.change(id, current => current, { sharedRole: shared });
+			const [, securityGroupId] = await Promise.all([
+				shared ? Promise.resolve() : this.createWorkerRole(names.resource, id, `arn:${partition}:ssm:${region}:${account}:parameter${names.paramPrefix}/*`),
+				this.aws(['ec2', 'create-security-group', '--group-name', names.resource, '--description', 'Volt cloud machine: no inbound', '--vpc-id', vpc,
+					'--tag-specifications', `ResourceType=security-group,Tags=[${this.tags(id)}]`], { region }).then(answer => asString(at(answer, 'GroupId'))),
+				this.putJoinKey(region, `${names.paramPrefix}/${CLOUD_JOIN_KEY_PARAMETER}`, joinKey),
+			]);
+			if (!securityGroupId) {
+				throw new Error('AWS did not return the security group.');
+			}
+			await this.change(id, current => current, { securityGroupId });
+			// A pasted key is for one launch: it is in SSM now, where only this machine's role reads it.
+			await this.secrets.delete(CloudSecretKey.TailscaleAuthKey);
+
+			const script = bootstrapScript({ workerId: id, host: names.host, region, paramPrefix: names.paramPrefix, hours: Math.max(0.05, ((machine.expiresAt ?? Date.now()) - Date.now()) / 3600_000), port: machine.serverPort });
+			if (scanForCredentials(script).length || script.includes(joinKey)) {
+				throw new Error('The worker script looks like it holds a credential; nothing was launched.');
+			}
+			await this.steps(id, steps => stepNote(steps, CloudLaunchStepId.Launch, `Starting ${machine.instanceType}`));
+			const instanceId = await this.runInstances(id, region, {
+				ami, instanceType: machine.instanceType ?? '', profile: shared ? CLOUD_WORKER_ROLE : names.resource,
+				securityGroupId, diskGiB: internal.diskGiB ?? DEFAULT_DISK_GIB, script,
+			});
+			await this.change(id, current => ({ ...current, instanceId, tailnetHost: names.host, steps: stepActive(stepDone(current.steps, CloudLaunchStepId.Launch, instanceId), CloudLaunchStepId.Boot) }));
+			await this.move(id, 'booting');
+			// From outside too, when the account allows it. Never in the way of the launch.
+			this.scheduleReaper(id, { region, account, partition, instanceId, shared }).catch(error => this.logService.warn(`[volt cloud] reaper for ${id}: ${message(error)}`));
+
+			await this.watchLaunch(id);
+		} catch (error) {
+			await this.fail(id, error);
+		}
+	}
+
+	/** The single-use key the worker joins the tailnet with. */
+	private async joinKey(id: string): Promise<string> {
+		const [clientId, clientSecret] = await Promise.all([this.secrets.get(CloudSecretKey.TailscaleOAuthClientId), this.secrets.get(CloudSecretKey.TailscaleOAuthClientSecret)]);
+		if (clientId && clientSecret) {
+			return mintAuthKey(clientId, clientSecret, TAILSCALE_WORKER_TAG, 30 * 60, `volt worker ${id}`);
+		}
+		const key = await this.secrets.get(CloudSecretKey.TailscaleAuthKey);
+		if (!key) {
+			throw new Error(`There is no Tailscale key for this machine. Add an OAuth client or paste one auth key (tag ${TAILSCALE_WORKER_TAG}).`);
+		}
+		return key;
+	}
+
+	/** To SSM as a SecureString through a file only the user reads: never an argument, never user-data. */
+	private async putJoinKey(region: string, name: string, key: string): Promise<void> {
+		const file = join(this.dir, `join-${randomBytes(8).toString('hex')}.tmp`);
+		try {
+			await fs.mkdir(this.dir, { recursive: true, mode: 0o700 });
+			await fs.writeFile(file, key, { mode: 0o600 });
+			// Untagged: some accounts' boundaries deny ssm:AddTagsToResource. The path names the worker.
+			await this.aws(['ssm', 'put-parameter', '--name', name, '--type', 'SecureString', '--overwrite', '--value', `file://${file}`], { region });
+		} finally {
+			await fs.rm(file, { force: true });
+		}
+	}
+
+	private async createWorkerRole(name: string, id: string, parameterArn: string): Promise<void> {
+		const trust = JSON.stringify({ Version: '2012-10-17', Statement: [{ Effect: 'Allow', Principal: { Service: 'ec2.amazonaws.com' }, Action: 'sts:AssumeRole' }] });
+		const policy = JSON.stringify({ Version: '2012-10-17', Statement: [{ Effect: 'Allow', Action: ['ssm:GetParameter', 'ssm:DeleteParameter'], Resource: parameterArn }] });
+		const exists = (error: unknown) => {
+			if (!(isAwsError(error) && error.code === 'EntityAlreadyExists')) {
+				throw error;
+			}
+		};
+		await this.aws(['iam', 'create-role', '--role-name', name, '--assume-role-policy-document', trust,
+			'--tags', `Key=${CLOUD_FABRIC_TAG},Value=${CLOUD_FABRIC_ENV}`, `Key=worker,Value=${id}`]).catch(exists);
+		await this.aws(['iam', 'put-role-policy', '--role-name', name, '--policy-name', 'worker-params', '--policy-document', policy]);
+		// Untagged: some accounts' boundaries deny iam:TagInstanceProfile. Its name carries the worker id.
+		await this.aws(['iam', 'create-instance-profile', '--instance-profile-name', name]).catch(exists);
+		await this.aws(['iam', 'add-role-to-instance-profile', '--instance-profile-name', name, '--role-name', name]).catch(error => {
+			if (!(isAwsError(error) && error.code === 'LimitExceeded')) {
+				throw error;
+			}
+		});
+	}
+
+	private async runInstances(id: string, region: string, o: { ami: string; instanceType: string; profile: string; securityGroupId: string; diskGiB: number; script: string }): Promise<string> {
+		const userData = join(this.dir, `user-data-${id}.sh`);
+		await writeFileAtomic(userData, o.script, 0o600);
+		try {
+			for (let attempt = 1; ; attempt++) {
+				this.expect(id, state => state === 'provisioning');
+				try {
+					const answer = await this.aws(['ec2', 'run-instances',
+						'--image-id', o.ami, '--instance-type', o.instanceType, '--count', '1',
+						// The same token on every retry: AWS starts one instance, whatever happens here.
+						'--client-token', this.names(id).resource,
+						'--iam-instance-profile', `Name=${o.profile}`,
+						'--security-group-ids', o.securityGroupId,
+						'--metadata-options', 'HttpTokens=required,HttpPutResponseHopLimit=1,HttpEndpoint=enabled',
+						'--instance-initiated-shutdown-behavior', 'terminate',
+						'--block-device-mappings', `DeviceName=/dev/sda1,Ebs={VolumeSize=${o.diskGiB},VolumeType=gp3,Encrypted=true,DeleteOnTermination=true}`,
+						'--tag-specifications', `ResourceType=instance,Tags=[${this.tags(id)}]`, `ResourceType=volume,Tags=[${this.tags(id)}]`, `ResourceType=network-interface,Tags=[${this.tags(id)}]`,
+						'--user-data', `file://${userData}`], { region, timeoutMs: 90_000 });
+					const instanceId = asString(at(asArray(at(answer, 'Instances'))[0], 'InstanceId'));
+					if (!instanceId) {
+						throw new Error('AWS did not return the instance.');
+					}
+					return instanceId;
+				} catch (error) {
+					// A new instance profile takes a few seconds to be visible to EC2.
+					if (attempt < 6 && isAwsError(error) && /instance profile|iamInstanceProfile/i.test(error.message)) {
+						await sleep(5_000);
+						continue;
+					}
+					throw error;
+				}
+			}
+		} finally {
+			await fs.rm(userData, { force: true });
+		}
+	}
+
+	/** The rest of a launch is watching; it can be picked up again after a restart of Volt. */
+	private async watchLaunch(id: string): Promise<void> {
+		const launching = isLaunchingState;
+		let record = this.expect(id, launching);
+		const region = record.machine.region ?? await this.defaultRegion();
+		const instanceId = record.machine.instanceId;
+		const names = this.names(id);
+		if (!instanceId) {
+			throw new Error('Volt closed before the instance was launched.');
+		}
+
+		if (record.machine.state === 'booting') {
+			await this.poll(id, launching, 2_500, 5 * 60_000, 'The instance did not start running in 5 minutes.', async () => {
+				const state = await this.instanceState(region, instanceId);
+				if (state === 'terminated' || state === 'shutting-down' || state === 'missing') {
+					throw new Error('AWS ended the instance while it was starting (out of capacity, or a limit of the account).');
+				}
+				return state === 'running' ? true : undefined;
+			});
+			await this.steps(id, steps => stepActive(stepDone(steps, CloudLaunchStepId.Boot), CloudLaunchStepId.Join, 'Waiting for the machine on your tailnet'));
+			await this.move(id, 'joining');
+		}
+
+		record = this.expect(id, launching);
+		if (record.machine.state === 'joining') {
+			const parameter = `${names.paramPrefix}/${CLOUD_JOIN_KEY_PARAMETER}`;
+			let keyGone = false;
+			const ip = await this.poll(id, launching, 3_000, 10 * 60_000, `The machine did not join your tailnet in 10 minutes. Check that the tailnet policy defines ${TAILSCALE_WORKER_TAG} and that the key was single-use, ephemeral, pre-approved and tagged.`, async () => {
+				const peer = findPeer(await tailscaleStatus(), names.host);
+				const address = peer?.online ? peerIPv4(peer) : undefined;
+				if (!address) {
+					return undefined;
+				}
+				// The worker deletes the key right after reading it; joined with the key still there is not done.
+				keyGone ||= await this.aws(['ssm', 'get-parameter', '--name', parameter], { region }).then(() => false, error => isAwsError(error, 'notFound'));
+				return keyGone ? address : undefined;
+			});
+			await this.forgetHostKey(ip);
+			await this.change(id, machine => ({ ...machine, tailnetIp: ip, steps: stepActive(stepDone(machine.steps, CloudLaunchStepId.Join, ip), CloudLaunchStepId.Install) }));
+			await this.move(id, 'installing');
+		}
+
+		record = this.expect(id, launching);
+		const ip = record.machine.tailnetIp;
+		if (!ip) {
+			throw new Error('The machine has no tailnet address.');
+		}
+		if (record.machine.steps.find(step => step.id === CloudLaunchStepId.Install)?.state !== 'done') {
+			let shown = '';
+			await this.poll(id, launching, 5_000, 15 * 60_000, 'Volt was not installed on the machine in 15 minutes.', async () => {
+				// The agent's user appears partway through; until then the admin user reads the file.
+				let result = await this.ssh(CLOUD_AGENT_USER, ip, `cat ${CLOUD_STAGE_FILE}`);
+				if (result.code !== 0) {
+					result = await this.ssh(CLOUD_ADMIN_USER, ip, `cat ${CLOUD_STAGE_FILE}`);
+				}
+				const stage = result.code === 0 ? result.stdout.trim().split('\n').pop()?.trim() ?? '' : '';
+				if (stage.startsWith('failed:')) {
+					throw new Error(`The machine could not be set up: ${stage.slice('failed:'.length).trim()}.`);
+				}
+				if (stage === 'ready') {
+					return true;
+				}
+				const note = stage.replace(/^installing:\s*/, '');
+				if (note && note !== shown) {
+					shown = note;
+					await this.steps(id, steps => stepNote(steps, CloudLaunchStepId.Install, note.charAt(0).toUpperCase() + note.slice(1)));
+				}
+				return undefined;
+			});
+			await this.steps(id, steps => stepActive(stepDone(steps, CloudLaunchStepId.Install, ''), CloudLaunchStepId.Server));
+		}
+
+		const port = this.record(id).machine.serverPort ?? CLOUD_SERVER_PORT;
+		await this.readServerAccess(id, ip, port);
+		await this.poll(id, launching, 1_000, 60_000, 'The Volt server on the machine did not answer.', async () => await this.healthy(id, ip) ? true : undefined);
+		await this.change(id, machine => ({ ...machine, steps: stepDone(stepDone(machine.steps, CloudLaunchStepId.Server, `${ip}:${this.record(id).internal.tlsPort ?? port}`), CloudLaunchStepId.Ready) }));
+		await this.move(id, 'ready');
+	}
+
+	private async instanceState(region: string, instanceId: string): Promise<string> {
+		try {
+			const answer = await this.aws(['ec2', 'describe-instances', '--instance-ids', instanceId], { region });
+			return asString(at(asArray(at(asArray(at(answer, 'Reservations'))[0], 'Instances'))[0], 'State', 'Name')) ?? 'missing';
+		} catch (error) {
+			if (isAwsError(error, 'notFound')) {
+				return 'missing';
+			}
+			throw error;
+		}
+	}
+
+	// --- SSH over the tailnet
+
+	/**
+	 * Tailscale SSH signs the user in by tailnet identity: no key, no password. Host keys go to a
+	 * file of Volt's own, so ~/.ssh is never touched.
+	 */
+	private sshArgs(user: string, ip: string): string[] {
+		return ['-o', `UserKnownHostsFile=${this.knownHostsFile}`, '-o', 'StrictHostKeyChecking=accept-new', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'LogLevel=ERROR', `${user}@${ip}`];
+	}
+
+	private ssh(user: string, ip: string, command: string, timeoutMs: number = 25_000): Promise<IProcessResult> {
+		return runProcess('ssh', [...this.sshArgs(user, ip), command], { timeoutMs, env: { ...process.env, PATH: toolPath() } });
+	}
+
+	private async sshOrThrow(user: string, ip: string, command: string, what: string, timeoutMs?: number): Promise<string> {
+		const result = await this.ssh(user, ip, command, timeoutMs);
+		if (result.code !== 0) {
+			throw new Error(`${what}: ${redactCredentials(result.stderr.trim().split('\n').pop() ?? '') || 'the machine did not answer over SSH'}`);
+		}
+		return result.stdout;
+	}
+
+	/** A tailnet address can be handed to a new machine; its old host key must not block it. */
+	private async forgetHostKey(ip: string): Promise<void> {
+		await runProcess('ssh-keygen', ['-R', ip, '-f', this.knownHostsFile], { timeoutMs: 10_000, env: { ...process.env, PATH: toolPath() } });
+		await fs.rm(`${this.knownHostsFile}.old`, { force: true });
+	}
+
+	/**
+	 * Everything this computer needs to reach the machine's server, read once over SSH (which
+	 * Tailscale authenticates and encrypts): the server's own token, a paired device token for the
+	 * tunnel's session, the workbench server's connection token, the TLS port and the certificate's
+	 * SHA-256. The pairing code is made and spent on the machine's own loopback, in one command.
+	 */
+	private async readServerAccess(id: string, ip: string, port: number): Promise<void> {
+		const dir = CLOUD_SERVER_TOKEN_FILE.slice(0, CLOUD_SERVER_TOKEN_FILE.lastIndexOf('/'));
+		// How the machine's Devices list names this computer.
+		const label = `Volt on ${hostname().replace(/\.local$/, '').replace(/[^A-Za-z0-9 ._-]/g, '').slice(0, 60) || 'this computer'}`;
+		const script = [
+			'set -e',
+			`d=${dir}; b=http://127.0.0.1:${port}; t=$(cat "$d/token")`,
+			// The token goes to curl on stdin (printf is a shell builtin), so it is in no process's arguments.
+			'auth() { printf \'Authorization: Bearer %s\\n\' "$t"; }',
+			'code=$(auth | curl -fsS -m 10 -X POST -H @- "$b/api/auth/code")',
+			`pair=$(jq -c --arg label ${shellQuote(label)} '{code: .code, client: {label: $label, kind: "web", os: "macOS"}}' <<<"$code" | curl -fsS -m 10 -X POST -H 'Content-Type: application/json' -d @- "$b/api/auth/pair")`,
+			'ticket=$(auth | curl -fsS -m 10 -X POST -H @- "$b/api/workbench/exthost-ticket")',
+			`sha=$(openssl x509 -in "$d/tls/tls-cert.pem" -outform der 2>/dev/null | sha256sum | cut -d' ' -f1)`,
+			// The answers reach jq on stdin and the token from its file: none of them is an argument.
+			`printf '%s\\n' "$code" "$pair" "$ticket" | jq -cs --arg sha "$sha" --rawfile token "$d/token" --slurpfile runtime "$d/runtime.json" '{token: ($token | gsub("\\\\s"; "")), sha: $sha, pin: .[0].pin, deviceToken: .[1].token, workbenchToken: .[2].connectionToken, tlsPort: $runtime[0].tlsPort}'`,
+		].join('\n');
+		const answer: unknown = JSON.parse(await this.sshOrThrow(CLOUD_AGENT_USER, ip, script, 'The Volt server on the machine could not be paired', 45_000));
+		const token = asString(at(answer, 'token'));
+		const deviceToken = asString(at(answer, 'deviceToken'));
+		const workbenchToken = asString(at(answer, 'workbenchToken'));
+		const tlsPort = asNumber(at(answer, 'tlsPort'));
+		const sha = asString(at(answer, 'sha')) ?? '';
+		// The pin as the server states it, else the hash of its certificate file.
+		const pin = asString(at(answer, 'pin')) ?? (/^[0-9a-f]{64}$/.test(sha) ? Buffer.from(sha, 'hex').toString('base64url') : undefined);
+		if (!token || !deviceToken || !workbenchToken || !tlsPort || !pin) {
+			throw new Error('The Volt server on the machine did not give this computer a session (it needs Volt 0.0.6 or newer, listening on the network).');
+		}
+		await this.secrets.set(machineTokenKey(id), token);
+		await this.secrets.set(deviceTokenKey(id), deviceToken);
+		await this.secrets.set(workbenchTokenKey(id), workbenchToken);
+		this.closeTunnel(id);
+		await this.change(id, machine => machine, { tlsPort, pin });
+	}
+
+	/** The server answers `/health` with its own token, over TLS with the pinned certificate. */
+	private async healthy(id: string, ip: string): Promise<boolean> {
+		const { tlsPort, pin } = this.record(id).internal;
+		const token = await this.secrets.get(machineTokenKey(id));
+		if (!token || !tlsPort || !pin) {
+			return false;
+		}
+		try {
+			const response = await pinnedRequest(`https://${ip}:${tlsPort}/health`, pin, { headers: { Authorization: `Bearer ${token}` }, timeoutMs: 5_000 });
+			return response.status === 200;
+		} catch {
+			return false;
+		}
+	}
+
+	// --- expiry
+
+	private armExpiry(id: string): void {
+		clearTimeout(this.expiryTimers.get(id));
+		this.expiryTimers.delete(id);
+		const record = this.records.get(id);
+		if (this.disposed || !record || isTerminalState(record.machine.state) || record.machine.expiresAt === undefined || record.internal.adopted) {
+			return;
+		}
+		const wait = Math.max(0, record.machine.expiresAt - Date.now());
+		this.expiryTimers.set(id, setTimeout(() => {
+			this.expiryTimers.delete(id);
+			this.logService.info(`[volt cloud] ${id} reached its expiry; terminating it`);
+			this.terminate(id).catch(error => this.logService.error(`[volt cloud] could not terminate ${id} at its expiry: ${message(error)}`));
+		}, Math.min(wait, 2 ** 31 - 1)));
+	}
+
+	/**
+	 * EventBridge Scheduler terminates the instance at its expiry even when this computer is off.
+	 * Many accounts do not allow it (iam:PassRole to the scheduler); then it is recorded as skipped,
+	 * and the in-VM timer and this process stay the ones that end the machine.
+	 */
+	private async scheduleReaper(id: string, o: { region: string; account: string; partition: string; instanceId: string; shared: boolean }): Promise<void> {
+		const record = this.records.get(id);
+		if (!record || record.machine.expiresAt === undefined) {
+			return;
+		}
+		const name = this.names(id).resource;
+		const group = o.shared ? CLOUD_SCHEDULE_GROUP : name;
+		const roleName = o.shared ? CLOUD_REAPER_ROLE : `${name}-reaper`;
+		const roleArn = `arn:${o.partition}:iam::${o.account}:role/${roleName}`;
+		try {
+			if (!o.shared) {
+				await this.aws(['iam', 'create-role', '--role-name', roleName, '--tags', `Key=${CLOUD_FABRIC_TAG},Value=${CLOUD_FABRIC_ENV}`, `Key=worker,Value=${id}`,
+					'--assume-role-policy-document', JSON.stringify({ Version: '2012-10-17', Statement: [{ Effect: 'Allow', Principal: { Service: 'scheduler.amazonaws.com' }, Action: 'sts:AssumeRole', Condition: { StringEquals: { 'aws:SourceAccount': o.account } } }] })]);
+				await this.aws(['iam', 'put-role-policy', '--role-name', roleName, '--policy-name', 'terminate-tagged', '--policy-document', JSON.stringify({
+					Version: '2012-10-17', Statement: [{
+						Effect: 'Allow', Action: 'ec2:TerminateInstances', Resource: `arn:${o.partition}:ec2:${o.region}:${o.account}:instance/*`,
+						Condition: { StringEquals: { [`aws:ResourceTag/${CLOUD_FABRIC_TAG}`]: CLOUD_FABRIC_ENV, 'aws:ResourceTag/worker': id } },
+					}]
+				})]);
+				await this.aws(['scheduler', 'create-schedule-group', '--name', group, '--tags', `Key=${CLOUD_FABRIC_TAG},Value=${CLOUD_FABRIC_ENV}`, `Key=worker,Value=${id}`], { region: o.region });
+			}
+			await this.createSchedule(o.region, group, name, roleArn, o.instanceId, record.machine.expiresAt);
+			await this.change(id, machine => machine, { reaper: 'scheduled' });
+			await this.saveSettings({ reaper: 'scheduled' });
+		} catch (error) {
+			const why = isAwsError(error, 'denied') ? `skipped (denied: ${error.action ?? 'scheduler'})` : `skipped (${message(error).slice(0, 120)})`;
+			this.logService.info(`[volt cloud] outside reaper for ${id} ${why}`);
+			if (this.records.has(id)) {
+				await this.change(id, machine => machine, { reaper: 'skipped' });
+			}
+			await this.saveSettings({ reaper: why });
+			if (!o.shared) {
+				await this.deleteReaper(id, o.region, false);
+			}
+		}
+	}
+
+	private async createSchedule(region: string, group: string, name: string, roleArn: string, instanceId: string, expiresAt: number): Promise<void> {
+		// Five minutes after the machine's own timer, so the outside one is the backstop.
+		const at5 = new Date(expiresAt + 5 * 60_000).toISOString().slice(0, 19);
+		await this.aws(['scheduler', 'create-schedule', '--name', name, '--group-name', group, '--schedule-expression', `at(${at5})`,
+			'--schedule-expression-timezone', 'UTC', '--flexible-time-window', 'Mode=OFF', '--action-after-completion', 'DELETE',
+			'--target', JSON.stringify({ Arn: 'arn:aws:scheduler:::aws-sdk:ec2:terminateInstances', RoleArn: roleArn, Input: JSON.stringify({ InstanceIds: [instanceId] }) })], { region });
+	}
+
+	private async deleteReaper(id: string, region: string, shared: boolean): Promise<string[]> {
+		const name = this.names(id).resource;
+		const left: string[] = [];
+		const gone = async (what: string, args: readonly string[], o: { region?: string } = {}) => {
+			try {
+				await this.aws(args, o);
+			} catch (error) {
+				// Never made (the account does not allow the reaper), or already gone.
+				if (!isAwsError(error, 'notFound') && !isAwsError(error, 'denied')) {
+					left.push(`${what} (${message(error).slice(0, 80)})`);
+				}
+			}
+		};
+		if (shared) {
+			await gone(`schedule ${name}`, ['scheduler', 'delete-schedule', '--name', name, '--group-name', CLOUD_SCHEDULE_GROUP], { region });
+			return left;
+		}
+		await gone(`schedule group ${name}`, ['scheduler', 'delete-schedule-group', '--name', name], { region });
+		await gone(`role policy of ${name}-reaper`, ['iam', 'delete-role-policy', '--role-name', `${name}-reaper`, '--policy-name', 'terminate-tagged']);
+		await gone(`role ${name}-reaper`, ['iam', 'delete-role', '--role-name', `${name}-reaper`]);
+		return left;
+	}
+
+	// --- stop, resume, terminate, extend
+
+	stop(id: string): Promise<ICloudMachine> {
+		return this.exclusive(id, async () => {
+			await this.loaded;
+			const { machine } = this.record(id);
+			if (!machine.instanceId || !machine.region) {
+				throw new Error('This machine has no instance to stop.');
+			}
+			const region = machine.region;
+			const instanceId = machine.instanceId;
+			await this.move(id, 'stopping');
+			try {
+				await this.aws(['ec2', 'stop-instances', '--instance-ids', instanceId], { region });
+				await this.poll(id, state => state === 'stopping', 4_000, 5 * 60_000, 'The instance did not stop in 5 minutes.', async () => await this.instanceState(region, instanceId) === 'stopped' ? true : undefined);
+				return await this.move(id, 'stopped');
+			} catch (error) {
+				await this.fail(id, error);
+				return this.record(id).machine;
+			}
+		});
+	}
+
+	resume(id: string): Promise<ICloudMachine> {
+		return this.exclusive(id, async () => {
+			await this.loaded;
+			const { machine } = this.record(id);
+			if (!machine.instanceId || !machine.region) {
+				throw new Error('This machine has no instance to resume.');
+			}
+			if (machine.expiresAt !== undefined && machine.expiresAt <= Date.now()) {
+				throw new Error('This machine is past its expiry; extend it first.');
+			}
+			const region = machine.region;
+			const instanceId = machine.instanceId;
+			const resuming = (state: CloudMachineState) => state === 'resuming';
+			await this.move(id, 'resuming');
+			try {
+				await this.aws(['ec2', 'start-instances', '--instance-ids', instanceId], { region });
+				await this.poll(id, resuming, 3_000, 5 * 60_000, 'The instance did not start in 5 minutes.', async () => await this.instanceState(region, instanceId) === 'running' ? true : undefined);
+				const host = machine.tailnetHost ?? this.names(id).host;
+				// An ephemeral node that was offline for long is removed from the tailnet and cannot return.
+				const ip = await this.poll(id, resuming, 3_000, 4 * 60_000, 'The machine did not come back to your tailnet. Tailscale removes an ephemeral machine that was offline for a while; terminate this one and launch a new one.', async () => {
+					const peer = findPeer(await tailscaleStatus(), host);
+					return peer?.online ? peerIPv4(peer) : undefined;
+				});
+				if (ip !== machine.tailnetIp) {
+					await this.forgetHostKey(ip);
+					await this.change(id, current => ({ ...current, tailnetIp: ip }));
+				}
+				const port = machine.serverPort ?? CLOUD_SERVER_PORT;
+				await this.poll(id, resuming, 2_000, 2 * 60_000, 'The Volt server on the machine did not answer after resuming.', async () => {
+					if (await this.healthy(id, ip)) {
+						return true;
+					}
+					// Its session may not have been kept on this computer: pair again.
+					if (!this.record(id).internal.pin || !await this.secrets.has(deviceTokenKey(id))) {
+						await this.readServerAccess(id, ip, port).catch(() => undefined);
+					}
+					return undefined;
+				});
+				return await this.move(id, 'ready');
+			} catch (error) {
+				await this.fail(id, error);
+				return this.record(id).machine;
+			}
+		});
+	}
+
+	terminate(id: string): Promise<ICloudMachine> {
+		// Not behind a running launch: terminating is how a launch is cancelled.
+		const record = this.records.get(id);
+		if (record && isLaunchingState(record.machine.state)) {
+			return this.doTerminate(id);
+		}
+		return this.exclusive(id, () => this.doTerminate(id));
+	}
+
+	private async doTerminate(id: string): Promise<ICloudMachine> {
+		await this.loaded;
+		const { machine, internal } = this.record(id);
+		if (machine.state === 'terminated') {
+			return machine;
+		}
+		if (machine.state !== 'terminating') {
+			await this.move(id, 'terminating');
+		}
+		clearTimeout(this.expiryTimers.get(id));
+		this.expiryTimers.delete(id);
+		const region = machine.region ?? await this.defaultRegion();
+		const names = this.names(id);
+		const ownsNamedResources = /^w[0-9a-f]{6}$/.test(id);
+		const left: string[] = [];
+		const gone = async (what: string, args: readonly string[], o: { region?: string } = {}) => {
+			try {
+				await this.aws(args, o);
+			} catch (error) {
+				if (!isAwsError(error, 'notFound')) {
+					left.push(`${what} (${isAwsError(error, 'denied') ? `denied: ${error.action}` : message(error).slice(0, 80)})`);
+				}
+			}
+		};
+
+		try {
+			// Leave the tailnet first, so the node disappears at once instead of when it times out.
+			if (machine.tailnetIp && !internal.adopted) {
+				await this.ssh(CLOUD_ADMIN_USER, machine.tailnetIp, 'sudo tailscale logout', 12_000);
+				await this.forgetHostKey(machine.tailnetIp).catch(() => undefined);
+			}
+
+			// The instance: the one on record, and any other with this worker's tag (a launch that was
+			// cut off after AWS started it).
+			const instanceIds = new Set<string>(machine.instanceId ? [machine.instanceId] : []);
+			if (ownsNamedResources) {
+				const found = await this.aws(['ec2', 'describe-instances', '--filters', `Name=tag:${CLOUD_FABRIC_TAG},Values=${CLOUD_FABRIC_ENV}`, `Name=tag:worker,Values=${id}`,
+					'Name=instance-state-name,Values=pending,running,stopping,stopped'], { region });
+				for (const reservation of asArray(at(found, 'Reservations'))) {
+					for (const instance of asArray(at(reservation, 'Instances'))) {
+						const instanceId = asString(at(instance, 'InstanceId'));
+						if (instanceId) {
+							instanceIds.add(instanceId);
+						}
+					}
+				}
+			}
+			for (const instanceId of instanceIds) {
+				try {
+					await this.aws(['ec2', 'terminate-instances', '--instance-ids', instanceId], { region });
+				} catch (error) {
+					if (!isAwsError(error, 'notFound')) {
+						throw error;
+					}
+				}
+			}
+			for (const instanceId of instanceIds) {
+				const deadline = Date.now() + 5 * 60_000;
+				for (; ;) {
+					const state = await this.instanceState(region, instanceId);
+					if (state === 'terminated' || state === 'missing') {
+						break;
+					}
+					if (Date.now() > deadline) {
+						throw new Error(`Instance ${instanceId} did not terminate in 5 minutes.`);
+					}
+					await sleep(4_000);
+				}
+			}
+
+			// Everything else made for it.
+			if (ownsNamedResources) {
+				await gone('join key', ['ssm', 'delete-parameter', '--name', `${names.paramPrefix}/${CLOUD_JOIN_KEY_PARAMETER}`], { region });
+				left.push(...await this.deleteReaper(id, region, !!internal.sharedRole));
+				let securityGroupId = internal.securityGroupId;
+				if (!securityGroupId) {
+					const groups = await this.aws(['ec2', 'describe-security-groups', '--filters', `Name=group-name,Values=${names.resource}`], { region }).catch(() => undefined);
+					securityGroupId = asString(at(asArray(at(groups, 'SecurityGroups'))[0], 'GroupId'));
+				}
+				if (securityGroupId) {
+					// The group stays attached for a few seconds after the instance is gone.
+					for (let attempt = 1; ; attempt++) {
+						try {
+							await this.aws(['ec2', 'delete-security-group', '--group-id', securityGroupId], { region });
+							break;
+						} catch (error) {
+							if (isAwsError(error, 'notFound')) {
+								break;
+							}
+							if (attempt >= 6) {
+								left.push(`security group ${securityGroupId} (${message(error).slice(0, 80)})`);
+								break;
+							}
+							await sleep(5_000);
+						}
+					}
+				}
+				if (!internal.sharedRole) {
+					// By name: listing profiles is denied in some accounts.
+					await gone('role policy', ['iam', 'delete-role-policy', '--role-name', names.resource, '--policy-name', 'worker-params']);
+					await gone('instance profile role', ['iam', 'remove-role-from-instance-profile', '--instance-profile-name', names.resource, '--role-name', names.resource]);
+					await gone(`instance profile ${names.resource}`, ['iam', 'delete-instance-profile', '--instance-profile-name', names.resource]);
+					await gone(`role ${names.resource}`, ['iam', 'delete-role', '--role-name', names.resource]);
+				}
+			}
+			this.closeTunnel(id);
+			await this.secrets.delete(machineTokenKey(id));
+			await this.secrets.delete(deviceTokenKey(id));
+			await this.secrets.delete(workbenchTokenKey(id));
+			if (left.length) {
+				this.logService.warn(`[volt cloud] ${id} terminated; left behind: ${left.join('; ')}`);
+			}
+			return await this.move(id, 'terminated', left.length ? { error: `Terminated. Could not delete: ${left.join('; ')}` } : {});
+		} catch (error) {
+			// Still `terminating` on disk: the next start, or the user, tries again.
+			const text = message(error);
+			this.logService.error(`[volt cloud] could not terminate ${id}: ${text}`);
+			await this.change(id, current => ({ ...current, error: `Could not terminate: ${text}`, updatedAt: Date.now() }));
+			throw new Error(`The machine could not be terminated: ${text}`);
+		}
+	}
+
+	extend(id: string, hours: number): Promise<ICloudMachine> {
+		return this.exclusive(id, async () => {
+			await this.loaded;
+			if (!Number.isFinite(hours) || hours <= 0 || hours > MAX_HOURS) {
+				throw new Error(`Extend a machine by up to ${MAX_HOURS} hours.`);
+			}
+			const { machine, internal } = this.record(id);
+			if (isTerminalState(machine.state) || machine.state === 'terminating' || machine.state === 'failed') {
+				throw new Error('This machine cannot be extended any more.');
+			}
+			// Never more than twelve hours ahead of now.
+			const expiresAt = Math.min(Math.max(machine.expiresAt ?? Date.now(), Date.now()) + hours * 3600_000, Date.now() + MAX_HOURS * 3600_000);
+			// The machine's own timer first: if it cannot be moved, the old deadline stands.
+			if (machine.tailnetIp && machine.state !== 'stopped' && machine.state !== 'stopping') {
+				const seconds = Math.floor(expiresAt / 1000);
+				await this.sshOrThrow(CLOUD_ADMIN_USER, machine.tailnetIp, `echo ${seconds} | sudo tee ${CLOUD_EXPIRY_FILE} >/dev/null && sudo ${CLOUD_GUARD_COMMAND}`, 'The expiry on the machine could not be changed');
+			}
+			const updated = await this.change(id, current => ({ ...current, expiresAt, updatedAt: Date.now() }));
+			this.armExpiry(id);
+			if (internal.reaper === 'scheduled' && machine.instanceId && machine.region) {
+				// A schedule cannot be moved in place without repeating all of it: replace it.
+				const name = this.names(id).resource;
+				const group = internal.sharedRole ? CLOUD_SCHEDULE_GROUP : name;
+				try {
+					const existing = await this.aws(['scheduler', 'get-schedule', '--name', name, '--group-name', group], { region: machine.region });
+					const roleArn = asString(at(existing, 'Target', 'RoleArn'));
+					if (roleArn) {
+						await this.aws(['scheduler', 'delete-schedule', '--name', name, '--group-name', group], { region: machine.region });
+						await this.createSchedule(machine.region, group, name, roleArn, machine.instanceId, expiresAt);
+					}
+				} catch (error) {
+					this.logService.warn(`[volt cloud] the outside reaper of ${id} could not be moved: ${message(error)}`);
+				}
+			}
+			return updated;
+		});
+	}
+
+	// --- using a machine
+
+	/** The machine's tunnel on this computer's loopback, started on first use. */
+	private async tunnel(id: string): Promise<{ readonly tunnel: CloudTunnel; readonly port: number } | undefined> {
+		await this.loaded;
+		const record = this.records.get(id);
+		const ip = record?.machine.tailnetIp;
+		if (!record || !ip || !isUsableState(record.machine.state)) {
+			return undefined;
+		}
+		let tunnel = this.tunnels.get(id);
+		if (!tunnel) {
+			if (!record.internal.pin || !record.internal.tlsPort || !await this.secrets.has(deviceTokenKey(id))) {
+				// A machine set up by an older build, or secrets the keychain no longer opens.
+				await this.readServerAccess(id, ip, record.machine.serverPort ?? CLOUD_SERVER_PORT);
+			}
+			const { pin, tlsPort } = this.record(id).internal;
+			const deviceToken = await this.secrets.get(deviceTokenKey(id));
+			if (!pin || !tlsPort || !deviceToken) {
+				return undefined;
+			}
+			// Another call may have made it while this one read the secrets.
+			tunnel = this.tunnels.get(id) ?? new CloudTunnel({ host: ip, port: tlsPort, pin, deviceToken }, undefined, () => this.logService.error(`[volt cloud] ${id}: certificate changed; the connection was refused. Terminate the machine and launch a new one.`));
+			this.tunnels.set(id, tunnel);
+		}
+		const port = await tunnel.listen();
+		return this.tunnels.get(id) === tunnel ? { tunnel, port } : undefined;
+	}
+
+	async connection(id: string): Promise<ICloudMachineConnection | undefined> {
+		const opened = await this.tunnel(id).catch(error => {
+			this.logService.warn(`[volt cloud] no connection to ${id}: ${message(error)}`);
+			return undefined;
+		});
+		const machine = this.records.get(id)?.machine;
+		const [token, workbenchToken] = await Promise.all([this.secrets.get(machineTokenKey(id)), this.secrets.get(workbenchTokenKey(id))]);
+		if (!opened || !machine?.tailnetIp || !token || !workbenchToken) {
+			return undefined;
+		}
+		return {
+			url: `ws://127.0.0.1:${opened.port}/ws?${VOLT_TUNNEL_TICKET_QUERY}=${opened.tunnel.issueTicket()}`,
+			httpUrl: `http://127.0.0.1:${opened.port}`,
+			tunnelPort: opened.port,
+			token,
+			workbenchToken,
+			workspacePath: machine.workspacePath ?? CLOUD_WORKSPACE_PATH,
+			host: machine.tailnetHost ?? machine.tailnetIp,
+			tailnetIp: machine.tailnetIp,
+		};
+	}
+
+	async tunnelTicket(id: string): Promise<string> {
+		const opened = await this.tunnel(id);
+		if (!opened) {
+			throw new Error('The machine is not running.');
+		}
+		return opened.tunnel.issueTicket();
+	}
+
+	//#region Port forwarding
+
+	/** `<machine>:<remote port>` → the local port and the SSH process holding it. */
+	private readonly forwards = new Map<string, { readonly localPort: number; readonly child: ReturnType<typeof spawn> }>();
+
+	async forwardPort(id: string, remotePort: number): Promise<{ readonly localPort: number }> {
+		await this.loaded;
+		if (!Number.isInteger(remotePort) || remotePort < 1 || remotePort > 65535) {
+			throw new Error(`Not a port: ${remotePort}`);
+		}
+		const key = `${id}:${remotePort}`;
+		const existing = this.forwards.get(key);
+		if (existing && existing.child.exitCode === null) {
+			return { localPort: existing.localPort };
+		}
+		const ip = this.machineIp(id);
+		const localPort = await freeLoopbackPort(remotePort);
+		// Loopback on both ends: only this Mac reaches it, and only that one port of the machine.
+		const child = spawn('ssh', ['-N', '-o', 'ExitOnForwardFailure=yes', '-L', `127.0.0.1:${localPort}:127.0.0.1:${remotePort}`, ...this.sshArgs(CLOUD_AGENT_USER, ip)], { stdio: 'ignore', env: { ...process.env, PATH: toolPath() } });
+		this.forwards.set(key, { localPort, child });
+		child.on('exit', () => {
+			if (this.forwards.get(key)?.child === child) {
+				this.forwards.delete(key);
+			}
+		});
+		this._register({ dispose: () => child.kill() });
+		const deadline = Date.now() + 15_000;
+		while (Date.now() < deadline) {
+			if (child.exitCode !== null) {
+				throw new Error(`Could not forward port ${remotePort} from the machine.`);
+			}
+			if (await canConnect(localPort)) {
+				this.logService.info(`[volt cloud] ${id}: port ${remotePort} forwarded to 127.0.0.1:${localPort}`);
+				return { localPort };
+			}
+			await new Promise(resolve => setTimeout(resolve, 200));
+		}
+		child.kill();
+		throw new Error(`Port ${remotePort} on the machine did not answer.`);
+	}
+
+	//#endregion
+
+	//#region Agent sign-in on the machine
+
+	/** Sign-ins waiting for the code from the provider's page, by machine. */
+	private readonly signIns = new Map<string, { readonly child: ReturnType<typeof spawn>; output: string; exited?: number }>();
+
+	private machineIp(id: string): string {
+		const machine = this.record(id).machine;
+		if (!machine.tailnetIp || !isUsableState(machine.state)) {
+			throw new Error('The machine is not running.');
+		}
+		return machine.tailnetIp;
+	}
+
+	async agentSignInStatus(id: string, _agent: CloudAgent): Promise<ICloudAgentSignIn> {
+		await this.loaded;
+		const result = await this.ssh(CLOUD_AGENT_USER, this.machineIp(id), 'claude auth status --json');
+		try {
+			const status = asRecord(JSON.parse(result.stdout));
+			const signedIn = status?.loggedIn === true;
+			const method = asString(status?.authMethod);
+			return { signedIn, detail: signedIn ? (method ? `Claude · ${method}` : 'Claude') : 'Not signed in' };
+		} catch {
+			return { signedIn: false, detail: redactCredentials(result.stderr.trim().split('\n').pop() ?? '') || 'Claude Code did not answer' };
+		}
+	}
+
+	async beginAgentSignIn(id: string, agent: CloudAgent): Promise<{ readonly url: string; readonly needsCode: boolean }> {
+		await this.loaded;
+		const ip = this.machineIp(id);
+		await this.cancelAgentSignIn(id, agent);
+		// `claude auth login` wants a terminal: -tt gives it one on the machine. Its output carries the
+		// sign-in page; it then waits for the code that page shows. Nothing here is logged.
+		const child = spawn('ssh', ['-tt', ...this.sshArgs(CLOUD_AGENT_USER, ip), 'claude auth login'], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, PATH: toolPath() } });
+		const session: { readonly child: ReturnType<typeof spawn>; output: string; exited?: number } = { child, output: '' };
+		this.signIns.set(id, session);
+		const onData = (chunk: Buffer) => { session.output = (session.output + chunk.toString('utf8')).slice(-64_000); };
+		child.stdout?.on('data', onData);
+		child.stderr?.on('data', onData);
+		child.on('exit', code => { session.exited = code ?? 1; });
+		const url = await new Promise<string>((resolve, reject) => {
+			const started = Date.now();
+			const poll = setInterval(() => {
+				const found = /https:\/\/claude\.ai\/oauth\/authorize\?[A-Za-z0-9_\-.~%=&]+/.exec(stripTerminalCodes(session.output));
+				if (found) {
+					clearInterval(poll);
+					resolve(found[0]);
+				} else if (session.exited !== undefined || Date.now() - started > 30_000) {
+					clearInterval(poll);
+					reject(new Error(session.exited !== undefined ? 'Claude Code ended before it showed a sign-in page.' : 'Claude Code did not show a sign-in page in 30 seconds.'));
+				}
+			}, 200);
+		});
+		return { url, needsCode: true };
+	}
+
+	async completeAgentSignIn(id: string, agent: CloudAgent, code: string): Promise<ICloudAgentSignIn> {
+		const session = this.signIns.get(id);
+		if (!session || session.exited !== undefined) {
+			throw new Error('The sign-in on the machine is no longer waiting. Start it again.');
+		}
+		session.child.stdin?.write(`${code.trim()}\r`);
+		const finished = await new Promise<boolean>(resolve => {
+			const started = Date.now();
+			const poll = setInterval(() => {
+				const text = stripTerminalCodes(session.output);
+				if (session.exited !== undefined || /logged in|login successful|signed in/i.test(text.slice(-2000))) {
+					clearInterval(poll);
+					resolve(true);
+				} else if (Date.now() - started > 60_000) {
+					clearInterval(poll);
+					resolve(false);
+				}
+			}, 300);
+		});
+		if (session.exited === undefined) {
+			session.child.kill();
+		}
+		this.signIns.delete(id);
+		const status = await this.agentSignInStatus(id, agent);
+		if (!status.signedIn) {
+			const why = /invalid|expired|error/i.exec(stripTerminalCodes(session.output).slice(-600));
+			return { signedIn: false, detail: why ? 'Claude did not accept that code. Start again and paste the newest code.' : finished ? 'Claude Code did not finish signing in.' : 'Claude Code did not answer in a minute.' };
+		}
+		return status;
+	}
+
+	async cancelAgentSignIn(id: string, _agent: CloudAgent): Promise<void> {
+		const session = this.signIns.get(id);
+		if (session) {
+			this.signIns.delete(id);
+			if (session.exited === undefined) {
+				session.child.kill();
+			}
+		}
+	}
+
+	//#endregion
+
+	async fetchWorkspace(id: string, remotePath: string, localPath: string): Promise<{ readonly localPath: string; readonly head: string; readonly files: number }> {
+		await this.loaded;
+		const machine = this.record(id).machine;
+		const ip = machine.tailnetIp;
+		if (!ip || !isUsableState(machine.state)) {
+			throw new Error('The machine is not running.');
+		}
+		if (!/^\/[\w./@+ -]*$/.test(remotePath) || remotePath.split('/').includes('..')) {
+			throw new Error('The folder on the machine must be an absolute path.');
+		}
+		if (!localPath || !/^([A-Za-z]:)?[\\/]/.test(localPath)) {
+			throw new Error('The folder on this computer must be an absolute path.');
+		}
+		const remote = shellQuote(remotePath);
+		const git = (cwd: string | undefined, args: readonly string[]) => runProcess('git', cwd ? ['-C', cwd, ...args] : [...args], { timeoutMs: 5 * 60_000, env: { ...process.env, PATH: toolPath(), GIT_TERMINAL_PROMPT: '0' } });
+		const gitOrThrow = async (cwd: string | undefined, args: readonly string[], what: string) => {
+			const result = await git(cwd, args);
+			if (result.code !== 0) {
+				throw new Error(`${what}: ${redactCredentials(result.stderr.trim().split('\n').pop() ?? 'git failed')}`);
+			}
+			return result.stdout.trim();
+		};
+
+		// Whatever is not committed there yet becomes a commit, so the bundle has all of it.
+		await this.sshOrThrow(CLOUD_AGENT_USER, ip,
+			// Only changes to files the repository tracks: untracked files (.env, local settings) stay on the machine.
+			`cd ${remote} && git rev-parse --git-dir >/dev/null 2>&1 || git init -q -b main; cd ${remote} && git add -u && (git diff --cached --quiet || git -c user.name=Volt -c user.email=volt@localhost commit -q -m "Work from Volt cloud machine ${id}")`,
+			'The work on the machine could not be committed', 2 * 60_000);
+		const branch = (await this.sshOrThrow(CLOUD_AGENT_USER, ip, `cd ${remote} && git rev-parse --abbrev-ref HEAD && git rev-parse --verify -q HEAD`, 'The folder on the machine has no commits to bring back')).trim().split('\n')[0];
+		if (!/^[\w./-]+$/.test(branch)) {
+			throw new Error('The folder on the machine is not on a branch.');
+		}
+
+		const bundle = join(tmpdir(), `volt-cloud-${id}-${randomBytes(6).toString('hex')}.bundle`);
+		try {
+			await new Promise<void>((resolve, reject) => {
+				const out = createWriteStream(bundle, { mode: 0o600 });
+				const child = spawn('ssh', [...this.sshArgs(CLOUD_AGENT_USER, ip), `cd ${remote} && git bundle create - --all`], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PATH: toolPath() } });
+				let stderr = '';
+				child.stderr.setEncoding('utf8').on('data', chunk => stderr = (stderr + chunk).slice(-2000));
+				child.stdout.pipe(out);
+				child.once('error', reject);
+				out.once('error', reject);
+				child.once('close', code => out.end(() => code === 0 ? resolve() : reject(new Error(`The work could not be copied from the machine: ${redactCredentials(stderr.trim().split('\n').pop() ?? `ssh exited with ${code}`)}`))));
+			});
+
+			const entries = await fs.readdir(localPath).catch(() => undefined);
+			let head: string;
+			if (!entries || !entries.length) {
+				await fs.mkdir(localPath, { recursive: true });
+				await gitOrThrow(undefined, ['clone', '--quiet', '--branch', branch, bundle, localPath], 'The work could not be unpacked');
+				// The bundle is deleted below; a remote pointing at it would only confuse.
+				await git(localPath, ['remote', 'remove', 'origin']);
+				head = await gitOrThrow(localPath, ['rev-parse', 'HEAD'], 'The copy has no commit');
+			} else {
+				if ((await git(localPath, ['rev-parse', '--git-dir'])).code !== 0) {
+					throw new Error(`${localPath} already has files and is not a git repository; pick an empty folder.`);
+				}
+				// Into its own refs, so nothing local is overwritten; then forward the branch when that is safe.
+				await gitOrThrow(localPath, ['fetch', '--quiet', bundle, `+refs/heads/*:refs/remotes/volt-cloud-${id}/*`], 'The work could not be fetched');
+				head = await gitOrThrow(localPath, ['rev-parse', `refs/remotes/volt-cloud-${id}/${branch}`], 'The fetched work has no commit');
+				await git(localPath, ['merge', '--ff-only', '--quiet', head]);
+			}
+			const files = (await gitOrThrow(localPath, ['ls-tree', '-r', '--name-only', head], 'The files could not be counted')).split('\n').filter(Boolean).length;
+			return { localPath, head, files };
+		} finally {
+			await fs.rm(bundle, { force: true });
+		}
+	}
+
+	async workspaceStatus(id: string, remotePath: string): Promise<{ readonly uncommitted: number; readonly unpushed: number; readonly hasRemote: boolean } | undefined> {
+		await this.loaded;
+		const machine = this.record(id).machine;
+		const ip = machine.tailnetIp;
+		if (!ip || !isUsableState(machine.state) || !/^\/[\w./@+ -]*$/.test(remotePath) || remotePath.split('/').includes('..')) {
+			return undefined;
+		}
+		// Three lines: changed files, commits on no remote branch, remotes.
+		const script = `cd ${shellQuote(remotePath)} 2>/dev/null && git rev-parse --git-dir >/dev/null 2>&1 || { echo none; exit 0; }; `
+			+ `git status --porcelain | wc -l; git rev-list --count HEAD --not --remotes 2>/dev/null || echo 0; git remote | wc -l`;
+		const result = await this.ssh(CLOUD_AGENT_USER, ip, script).catch(() => undefined);
+		if (!result || result.code !== 0) {
+			return undefined;
+		}
+		const lines = result.stdout.trim().split('\n').map(line => line.trim());
+		if (lines[0] === 'none') {
+			return { uncommitted: 0, unpushed: 0, hasRemote: false };
+		}
+		const [uncommitted, unpushed, remotes] = lines.map(line => Number(line) || 0);
+		return { uncommitted, unpushed, hasRemote: remotes > 0 };
+	}
+
+	async fetchChats(id: string, chatIds?: readonly string[]): Promise<ICloudFetchChatsResult> {
+		await this.loaded;
+		const machine = this.record(id).machine;
+		const ip = machine.tailnetIp;
+		if (!ip || !isUsableState(machine.state)) {
+			throw new Error('The machine is not running.');
+		}
+		if (chatIds && !Array.isArray(chatIds)) {
+			throw new Error('The chats to copy must be a list of ids.');
+		}
+		// What the machine has: its chat logs and its index (titles, parents).
+		const listed = parseChatList(await this.sshOrThrow(CLOUD_AGENT_USER, ip, chatListScript(), 'The chats on the machine could not be listed', 60_000));
+		const plan = planChatFetch(listed.logged, listed.index, chatIds);
+		if (!plan.ids.length) {
+			return { chatIds: [], failed: plan.failed };
+		}
+
+		const archive = join(tmpdir(), `volt-cloud-${id}-${randomBytes(6).toString('hex')}.chats.tgz`);
+		let result: { readonly chatIds: readonly string[]; readonly failed: readonly { readonly id: string; readonly error: string }[] };
+		try {
+			await new Promise<void>((resolve, reject) => {
+				const out = createWriteStream(archive, { mode: 0o600 });
+				const child = spawn('ssh', [...this.sshArgs(CLOUD_AGENT_USER, ip), chatTarScript(plan.ids)], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PATH: toolPath() } });
+				let stderr = '';
+				child.stderr.setEncoding('utf8').on('data', chunk => stderr = (stderr + chunk).slice(-2000));
+				child.stdout.pipe(out);
+				child.once('error', reject);
+				out.once('error', reject);
+				child.once('close', code => out.end(() => code === 0 ? resolve() : reject(new Error(`The chats could not be copied from the machine: ${redactCredentials(stderr.trim().split('\n').pop() ?? `ssh exited with ${code}`)}`))));
+			});
+			result = await importChatArchive({ archive, historyRoot: this.chatHistoryRoot, ids: plan.ids, remoteIndex: listed.index, machine: { id, label: machine.name } });
+		} finally {
+			await fs.rm(archive, { force: true });
+		}
+
+		if (result.chatIds.length) {
+			const now = Date.now();
+			const home = new Set(result.chatIds);
+			const theirs = new Map((listed.index?.sessions ?? []).map(meta => [meta.id, meta]));
+			await this.change(id, current => {
+				const known = new Map((current.chats ?? []).map(chat => [chat.id, chat]));
+				for (const chatId of home) {
+					const before = known.get(chatId);
+					const meta = theirs.get(chatId);
+					// Chats under another (side chats, subagents) come along but are not listed on their own.
+					if (before || (meta && typeof meta.parentId !== 'string')) {
+						known.set(chatId, {
+							id: chatId,
+							title: before?.title ?? String(meta?.title ?? '').slice(0, 200),
+							updatedAt: before?.updatedAt ?? (Number(meta?.updatedAt) || now),
+							workspacePath: before?.workspacePath ?? (typeof meta?.workspaceFolder === 'string' ? meta.workspaceFolder.slice(0, 500) : undefined),
+							broughtHomeAt: now,
+						});
+					}
+				}
+				return { ...current, chats: [...known.values()].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 200) };
+			});
+		}
+		return { chatIds: result.chatIds, failed: [...plan.failed, ...result.failed] };
+	}
+
+	async noteChats(id: string, chats: readonly ICloudMachineChat[]): Promise<void> {
+		await this.loaded;
+		if (!this.records.has(id) || !chats.length) {
+			return;
+		}
+		const clean = chats
+			.filter(chat => typeof chat?.id === 'string' && /^[\w.:-]{1,128}$/.test(chat.id))
+			.map(chat => ({
+				id: chat.id,
+				title: String(chat.title ?? '').slice(0, 200),
+				updatedAt: Number(chat.updatedAt) || Date.now(),
+				workspacePath: typeof chat.workspacePath === 'string' ? chat.workspacePath.slice(0, 500) : undefined,
+				broughtHomeAt: typeof chat.broughtHomeAt === 'number' ? chat.broughtHomeAt : undefined,
+			} satisfies ICloudMachineChat));
+		const known = new Map((this.record(id).machine.chats ?? []).map(chat => [chat.id, chat]));
+		let changed = false;
+		for (const chat of clean) {
+			const before = known.get(chat.id);
+			const merged: ICloudMachineChat = { ...before, ...chat, broughtHomeAt: chat.broughtHomeAt ?? before?.broughtHomeAt };
+			if (!before || before.title !== merged.title || before.updatedAt !== merged.updatedAt || before.broughtHomeAt !== merged.broughtHomeAt || before.workspacePath !== merged.workspacePath) {
+				known.set(chat.id, merged);
+				changed = true;
+			}
+		}
+		if (changed) {
+			const next = [...known.values()].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 200);
+			await this.change(id, machine => ({ ...machine, chats: next }));
+		}
+	}
+
+	// --- after a restart
+
+	/**
+	 * Brings the records in line with the account: machines AWS ended are marked so, launches cut
+	 * off by a quit are picked up, machines past their expiry are terminated, and tagged instances
+	 * this Volt does not know are listed (as failed) so the user can end them.
+	 */
+	private async reconcile(): Promise<void> {
+		await this.loaded;
+		const regions = new Set<string>([await this.defaultRegion()]);
+		for (const record of this.records.values()) {
+			if (record.machine.region && !isTerminalState(record.machine.state)) {
+				regions.add(record.machine.region);
+			}
+		}
+		const live = new Map<string, { instanceId: string; state: string; worker?: string; region: string; type?: string; launched?: number }>();
+		for (const region of regions) {
+			const answer = await this.aws(['ec2', 'describe-instances', '--filters', `Name=tag:${CLOUD_FABRIC_TAG},Values=${CLOUD_FABRIC_ENV}`], { region });
+			for (const reservation of asArray(at(answer, 'Reservations'))) {
+				for (const instance of asArray(at(reservation, 'Instances'))) {
+					const instanceId = asString(at(instance, 'InstanceId'));
+					const state = asString(at(instance, 'State', 'Name'));
+					if (!instanceId || !state) {
+						continue;
+					}
+					const worker = asArray(at(instance, 'Tags')).map(tag => at(tag, 'Key') === 'worker' ? asString(at(tag, 'Value')) : undefined).find(Boolean);
+					const launched = Date.parse(asString(at(instance, 'LaunchTime')) ?? '');
+					live.set(instanceId, { instanceId, state, worker, region, type: asString(at(instance, 'InstanceType')), ...(Number.isFinite(launched) ? { launched } : {}) });
+				}
+			}
+		}
+
+		const gone = (state: string | undefined) => state === undefined || state === 'terminated' || state === 'shutting-down';
+		for (const [id, record] of [...this.records]) {
+			const { machine } = record;
+			if (isTerminalState(machine.state) || this.operations.has(id)) {
+				continue;
+			}
+			const found = machine.instanceId ? live.get(machine.instanceId) : [...live.values()].find(instance => instance.worker === id && !gone(instance.state));
+			try {
+				if (machine.state === 'terminating' || (machine.expiresAt !== undefined && machine.expiresAt <= Date.now() && !record.internal.adopted)) {
+					await this.terminate(id);
+				} else if (gone(found?.state) && (machine.instanceId || !isLaunchingState(machine.state))) {
+					// Ended outside Volt (its own timer, the console): clean up what was made for it.
+					await this.terminate(id);
+				} else if (isLaunchingState(machine.state)) {
+					if (found && !machine.instanceId) {
+						await this.change(id, current => ({ ...current, instanceId: found.instanceId }));
+					}
+					if (machine.state === 'requested' || (machine.state === 'provisioning' && !found)) {
+						await this.fail(id, new Error('Volt closed before the instance was launched.'));
+					} else {
+						if (machine.state === 'provisioning') {
+							await this.change(id, current => ({ ...current, steps: stepActive(stepDone(current.steps, CloudLaunchStepId.Launch), CloudLaunchStepId.Boot) }));
+							await this.move(id, 'booting');
+						}
+						this.armExpiry(id);
+						this.exclusive(id, () => this.watchLaunch(id).catch(error => this.fail(id, error))).catch(() => undefined);
+					}
+				} else {
+					if (found?.state === 'stopped' && isUsableState(machine.state)) {
+						await this.move(id, 'stopping');
+						await this.move(id, 'stopped');
+					} else if (found?.state === 'stopped' && machine.state === 'stopping') {
+						await this.move(id, 'stopped');
+					} else if (machine.state === 'stopping' || machine.state === 'resuming') {
+						await this.fail(id, new Error(`Volt closed while the machine was ${machine.state}; AWS reports it ${found?.state ?? 'gone'}.`));
+					}
+					this.armExpiry(id);
+				}
+			} catch (error) {
+				this.logService.warn(`[volt cloud] could not reconcile ${id}: ${message(error)}`);
+			}
+		}
+
+		// Tagged as Volt's, alive, and not on record here.
+		const known = new Set([...this.records.values()].map(record => record.machine.instanceId).filter(Boolean));
+		for (const instance of live.values()) {
+			if (gone(instance.state) || known.has(instance.instanceId) || (instance.worker && this.records.has(instance.worker))) {
+				continue;
+			}
+			const id = instance.worker && /^w[0-9a-f]{6}$/.test(instance.worker) ? instance.worker : instance.instanceId;
+			const now = Date.now();
+			this.records.set(id, {
+				machine: {
+					id, name: `AWS · ${instance.type ?? 'instance'}`, provider: 'aws', region: instance.region, instanceType: instance.type, instanceId: instance.instanceId,
+					state: 'failed', error: 'found running, not launched by this Volt', createdAt: instance.launched ?? now, updatedAt: now, steps: [],
+				},
+				internal: { adopted: true },
+			});
+			await this.persist();
+			this._onDidChangeMachine.fire(this.record(id).machine);
+		}
+	}
+}
+
+/** A terminal's output as text: escape sequences (colours, cursor moves, OSC 8 links) removed. */
+function stripTerminalCodes(text: string): string {
+	return text.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/\x1b[@-Z\\-_]/g, '').replace(/\r/g, '');
+}
+
+/** The port asked for when it is free on this Mac's loopback, else any free one. */
+function freeLoopbackPort(preferred: number): Promise<number> {
+	const tryPort = (port: number) => new Promise<number | undefined>(resolve => {
+		const server = createServer();
+		server.once('error', () => resolve(undefined));
+		server.listen(port, '127.0.0.1', () => {
+			const address = server.address();
+			const chosen = typeof address === 'object' && address ? address.port : undefined;
+			server.close(() => resolve(chosen));
+		});
+	});
+	return tryPort(preferred).then(port => port ?? tryPort(0)).then(port => {
+		if (!port) {
+			throw new Error('No free port on this Mac.');
+		}
+		return port;
+	});
+}
+
+function canConnect(port: number): Promise<boolean> {
+	return new Promise(resolve => {
+		const socket = createConnection({ host: '127.0.0.1', port });
+		const done = (ok: boolean) => { socket.destroy(); resolve(ok); };
+		socket.once('connect', () => done(true));
+		socket.once('error', () => done(false));
+		socket.setTimeout(1000, () => done(false));
+	});
+}

@@ -149,6 +149,7 @@ export class RemoteAgentHistoryService extends Disposable implements IAgentHisto
 	setUnread(id: string, unread: boolean): Promise<void> { return this.client.call('history.setUnread', id, unread); }
 	clearWoke(id: string): Promise<void> { return this.client.call('history.clearWoke', id); }
 	markAllRead(): Promise<void> { return this.client.call('history.markAllRead'); }
+	adoptFromDisk(refresh?: readonly string[]): Promise<void> { return this.client.call('history.adoptFromDisk', refresh ?? []); }
 	setAttention(id: string, attention: AgentSessionAttention | undefined): Promise<void> { return this.client.call('history.setAttention', id, attention); }
 	settleRunning(id: string, status: Exclude<AgentSessionStatus, 'running' | 'idle'>): Promise<void> { return this.client.call('history.settleRunning', id, status); }
 	rename(id: string, title: string | undefined): Promise<void> { return this.client.call('history.rename', id, title); }
