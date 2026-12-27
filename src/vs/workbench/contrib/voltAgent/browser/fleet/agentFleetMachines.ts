@@ -14,7 +14,6 @@ import { Emitter, Event } from '../../../../../base/common/event.js';
 import { Disposable, DisposableStore } from '../../../../../base/common/lifecycle.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { localize } from '../../../../../nls.js';
-import { IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
 import { IDialogService } from '../../../../../platform/dialogs/common/dialogs.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { WorkbenchList } from '../../../../../platform/list/browser/listService.js';
@@ -23,9 +22,8 @@ import type { ICloudInstanceType, ICloudMachine, ICloudMachineChat } from '../..
 import { formatHourly, formatHours, formatRemaining, formatRunDuration, formatUsd, isEndedMachine, isMachineStarting, isMachineUsable, machineLabel, machineRunCost, machineRunEnd, machineRunStart, machineStateLabel, machineTotals } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { createVoltButton } from '../chrome/voltButton.js';
-import { IAgentCloudMachinesService, instanceSections, MachinePick } from '../cloud/agentCloudMachines.js';
+import { IAgentCloudMachinesService } from '../cloud/agentCloudMachines.js';
 import { createAwsIcon } from '../cloud/cloudIcons.js';
-import { showVoltMenu } from '../ui/menu/voltMenu.js';
 
 /** Fleet's row height (.volt-fleet-row). */
 const ROW_HEIGHT = 50;
@@ -300,7 +298,6 @@ export class AgentFleetMachines extends Disposable {
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
 		@IDialogService private readonly dialogs: IDialogService,
 		@INotificationService private readonly notifications: INotificationService,
-		@IContextViewService private readonly contextViewService: IContextViewService,
 	) {
 		super();
 		this.rootEl = parent.closest<HTMLElement>('.volt-fleet-page');
@@ -823,46 +820,22 @@ export class AgentFleetMachines extends Disposable {
 			description: localize('voltFleet.machines.newAwsDetail', "Launch a machine in your AWS account, billed by the hour"),
 			meta: [],
 			actions: [],
-			open: anchor => void this.newAws(anchor),
+			open: () => void this.newAws(),
 		};
 	}
 
-	/** The Run on menu's size picker, dropped from the row; AWS Setup instead when AWS is not ready. */
-	private async newAws(anchor: HTMLElement): Promise<void> {
-		const setup = await this.machines.setup().catch(() => undefined);
-		if (setup && !setup.ready) {
-			await this.machines.openSetup();
-			return;
-		}
-		if (!anchor.isConnected) {
-			anchor = this.computers.host;
-		}
-		showVoltMenu<MachinePick>(this.contextViewService, {
-			anchor,
-			ariaLabel: localize('voltFleet.machines.pickSize', "New AWS Machine"),
-			width: 340,
-			maxListHeight: 420,
-			search: { placeholder: localize('voltFleet.machines.searchSizes', "Search sizes (t4g.large, 8 GiB, gpu…)") },
-			sections: () => instanceSections<MachinePick>(this.machines, '', pick => pick),
-			emptyMessage: localize('voltFleet.machines.noSizes', "No sizes. Check your AWS setup."),
-			footer: [{ id: 'setup', label: localize('voltFleet.machines.setupLink', "AWS Setup…"), icon: Codicon.settingsGear, data: { kind: 'setup' } }],
-			onPick: item => {
-				if (item.data.kind === 'launch') {
-					void this.launchNew(item.data.instanceType);
-				} else if (item.data.kind === 'setup') {
-					void this.machines.openSetup();
+	/** The New AWS Machine popover: setup when AWS is not ready, then size, region and lifetime, then the launch. */
+	private async newAws(): Promise<void> {
+		await this.during('new-aws', async () => {
+			try {
+				const launched = await this.machines.newMachine();
+				if (launched) {
+					this.notifications.info(localize('voltFleet.machines.launched', "{0} is starting. It shows under Running.", machineLabel(launched)));
 				}
-			},
+			} catch (error) {
+				this.notifications.error(localize('voltFleet.machines.newFailed', "Could not launch the AWS machine: {0}", toErrorMessage(error)));
+			}
 		});
-	}
-
-	private async launchNew(instanceType: string): Promise<void> {
-		const types = this.types ?? await this.loadTypes();
-		const label = machineLabel({ provider: 'aws', instanceType, name: instanceType });
-		const confirmed = await this.confirmLaunch(localize('voltFleet.machines.launchNewConfirm', "Launch {0}?", label), formatHourly(types?.get(instanceType)?.pricePerHour));
-		if (confirmed) {
-			await this.launch('new-aws', instanceType, label);
-		}
 	}
 
 	private connectRow(): IMachineRow {
@@ -874,7 +847,7 @@ export class AgentFleetMachines extends Disposable {
 			description: localize('voltFleet.machines.connectDetail', "Run chats on your own Mac, PC or server"),
 			meta: [],
 			actions: [],
-			open: () => void this.machines.openSetup(),
+			open: () => void this.machines.connectComputer(),
 		};
 	}
 

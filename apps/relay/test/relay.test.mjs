@@ -305,4 +305,29 @@ describe('relay', () => {
 		const created = (await relay.call('POST', '/api/tasks', { prompt: 'Wake', source: { repoUrl: 'https://example.com/y.git' } }, token)).body;
 		assert.equal((await waiting).body.task.id, created.id);
 	});
+
+	test('a paired Volt adds a runner with a single-use code, and the relay hands out its runner', async () => {
+		const relay = await start();
+		const token = await pairClient(relay);
+		// A Volt may make a runner code, not a code for another Volt.
+		assert.equal((await relay.call('POST', '/api/pairings', { kind: 'client' }, token)).status, 403);
+		const pairing = await relay.call('POST', '/api/pairings', { kind: 'runner', name: 'volt-w3f9a1c' }, token);
+		assert.equal(pairing.status, 200, JSON.stringify(pairing.body));
+		assert.equal(pairing.body.kind, 'runner');
+		const paired = await relay.call('POST', '/api/pair', { kind: 'runner', name: 'volt-w3f9a1c', machineId: 'volt-w3f9a1c', code: pairing.body.code });
+		assert.equal(paired.status, 200);
+		assert.match(paired.body.token, /^vrr_/);
+		assert.equal((await relay.call('POST', '/api/pair', { kind: 'runner', code: pairing.body.code })).status >= 400, true, 'the code is single-use');
+		// A runner may not make codes at all.
+		assert.equal((await relay.call('POST', '/api/pairings', { kind: 'runner' }, paired.body.token)).status, 403);
+		await relay.call('POST', '/api/heartbeat', { name: 'volt-w3f9a1c', load: {}, caps: { agents: {} } }, paired.body.token);
+		const machines = (await relay.call('GET', '/api/machines', undefined, token)).body.machines;
+		assert.equal(machines.some(machine => machine.kind === 'runner' && machine.name === 'volt-w3f9a1c' && machine.online), true);
+
+		const bundle = await relay.call('GET', '/runner.json');
+		assert.equal(bundle.status, 200);
+		assert.deepEqual(Object.keys(bundle.body.files).sort(), ['bin/volt-runner.mjs', 'src/runner/agents.mjs', 'src/runner/load.mjs', 'src/runner/runner.mjs', 'src/runner/sandbox.mjs']);
+		assert.match(bundle.body.files['bin/volt-runner.mjs'], /VOLT_RELAY_URL/);
+		await relay.server.close();
+	});
 });

@@ -142,12 +142,23 @@ suite('Volt cloud bootstrap', () => {
 		assert.ok(bootstrapScript({ ...options, port: 47999, channel: 'beta' }).includes('--port 47999'));
 	});
 
+	test('a lifetime of 0 arms no timer', () => {
+		const script = bootstrapScript({ ...options, hours: 0 });
+		assert.ok(script.includes('echo 0 > /var/lib/volt-cloud/expires-at'));
+		assert.ok(script.includes('if [ "$expiry" -le 0 ]; then exit 0; fi'));
+		assert.ok(script.includes('no expiry: runs until stopped'));
+		assert.ok(!script.includes('expiry timer armed'));
+		// The metadata block still runs before the guard leaves.
+		assert.ok(script.indexOf('169.254.169.254') < script.indexOf('then exit 0'));
+	});
+
 	test('values that could break out of the script are refused', () => {
 		assert.throws(() => bootstrapScript({ ...options, host: 'volt"; rm -rf / #' }), /may not contain/);
 		assert.throws(() => bootstrapScript({ ...options, paramPrefix: '/volt-fabric/$(id)' }), /may not contain/);
 		assert.throws(() => bootstrapScript({ ...options, region: 'us-east-1; id' }), /may not contain/);
 		assert.throws(() => bootstrapScript({ ...options, workerId: 'W 1' }), /may not contain/);
-		assert.throws(() => bootstrapScript({ ...options, hours: 0 }), /lifetime/);
+		assert.throws(() => bootstrapScript({ ...options, hours: -1 }), /lifetime/);
+		assert.throws(() => bootstrapScript({ ...options, hours: 25 }), /lifetime/);
 		assert.throws(() => bootstrapScript({ ...options, port: 22 }), /port/);
 	});
 

@@ -6,7 +6,7 @@
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../base/test/common/utils.js';
 import type { ICloudMachine } from '../../../../../../platform/voltCloud/common/voltCloud.js';
-import { formatHours, formatRunDuration, formatUsd, isEndedMachine, machineRunCost, machineSendBlock, machineTotals } from '../../../common/cloud/cloudMachines.js';
+import { connectViaLabel, machineHasWindow, machineStateLabel, relayPairingError, describeMachine, formatHours, formatRunDuration, formatUsd, isEndedMachine, machineRunCost, machineSendBlock, machineTotals, normalizeLifetimeHours, VOLT_CLOUD_DEFAULT_LIFETIME_HOURS, VOLT_CLOUD_LIFETIME_HOURS } from '../../../common/cloud/cloudMachines.js';
 
 const HOUR = 3_600_000;
 
@@ -88,6 +88,20 @@ suite('cloud machines: run cost', () => {
 		assert.strictEqual(formatHours(120.4), '120');
 	});
 
+	test('the default lifetime is Never, and a stored value outside the offered ones falls back to it', () => {
+		assert.strictEqual(VOLT_CLOUD_DEFAULT_LIFETIME_HOURS, 0);
+		assert.strictEqual(VOLT_CLOUD_LIFETIME_HOURS[0], 0);
+		assert.strictEqual(normalizeLifetimeHours(undefined), 0);
+		assert.strictEqual(normalizeLifetimeHours(0), 0);
+		assert.strictEqual(normalizeLifetimeHours(4), 4);
+		assert.strictEqual(normalizeLifetimeHours(24), 24);
+		assert.strictEqual(normalizeLifetimeHours(3), 0);
+		assert.strictEqual(normalizeLifetimeHours(Number.NaN), 0);
+		// A machine with no expiry shows no time left.
+		assert.strictEqual(describeMachine(machine({ state: 'ready' }), HOUR), 'Ready · $0.04/h');
+		assert.strictEqual(describeMachine(machine({ state: 'ready', expiresAt: 3 * HOUR }), HOUR), 'Ready · $0.04/h · 2h 0m left');
+	});
+
 	test('send waits for a machine that is starting, and refuses one that is gone', () => {
 		const target = { machineId: 'w1' };
 		const m = (state: ICloudMachine['state']) => machine({ id: 'w1', provider: 'aws', instanceType: 't4g.medium', state });
@@ -103,5 +117,22 @@ suite('cloud machines: run cost', () => {
 		assert.strictEqual(machineSendBlock({ instanceType: 't4g.medium' }, undefined), undefined);
 		assert.strictEqual(machineSendBlock(undefined, m('installing')), undefined);
 		assert.strictEqual(machineSendBlock(target, undefined), undefined);
+	});
+
+	test('a Volt Relay machine names the relay while it connects, and has no window', () => {
+		assert.strictEqual(machineStateLabel('joining'), 'Joining your tailnet');
+		assert.strictEqual(machineStateLabel('joining', 'tailscale'), 'Joining your tailnet');
+		assert.strictEqual(machineStateLabel('joining', 'relay'), 'Connecting to Volt Relay');
+		assert.strictEqual(machineStateLabel('ready', 'relay'), 'Ready');
+		assert.match(describeMachine(machine({ state: 'joining', via: 'relay' }), 0), /^Connecting to Volt Relay( · |$)/);
+		assert.strictEqual(machineHasWindow(machine({ via: 'relay' })), false);
+		assert.strictEqual(machineHasWindow(machine({ via: 'tailscale' })), true);
+		assert.strictEqual(machineHasWindow(machine()), true, 'machines from before the choice joined the tailnet');
+		assert.deepStrictEqual([connectViaLabel('relay'), connectViaLabel('tailscale')], ['Volt Relay', 'Tailscale']);
+	});
+
+	test('a relay that cannot add machines is told apart from other failures', () => {
+		assert.strictEqual(relayPairingError('Admin token only.'), 'Your relay is too old to add machines from Volt. Update it, then launch again.');
+		assert.strictEqual(relayPairingError('fetch failed'), 'The relay did not give a pairing code for the new machine: fetch failed');
 	});
 });

@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import type { CloudInstanceCategory, CloudMachineState, ICloudInstanceType, ICloudMachine } from '../../../../../platform/voltCloud/common/voltCloud.js';
+import type { CloudConnectVia, CloudInstanceCategory, CloudMachineState, ICloudInstanceType, ICloudMachine } from '../../../../../platform/voltCloud/common/voltCloud.js';
 
 /**
  * Run on > a cloud machine: which one the project's new chats go to. Either a machine Volt already
@@ -40,9 +40,14 @@ export function parseMachineRunTarget(raw: string | undefined): IMachineRunTarge
 export const VOLT_CLOUD_RUN_PROMPT_COMMAND_ID = 'volt.cloud.runPrompt';
 export const VOLT_CLOUD_OPEN_MACHINE_COMMAND_ID = 'volt.cloud.openMachine';
 export const VOLT_CLOUD_SETUP_COMMAND_ID = 'volt.cloud.setup';
+/** The New AWS Machine popover: what is left to set up, then size, region and lifetime, then the launch. */
+export const VOLT_CLOUD_NEW_MACHINE_COMMAND_ID = 'volt.cloud.newMachine';
+export const VOLT_CLOUD_CONNECT_COMPUTER_COMMAND_ID = 'volt.cloud.connectComputer';
 export const VOLT_CLOUD_RESOLVE_COMMAND_ID = 'volt.cloud.resolveMachine';
 export const VOLT_CLOUD_TICKET_COMMAND_ID = 'volt.cloud.tunnelTicket';
 export const VOLT_CLOUD_TERMINATE_COMMAND_ID = 'volt.cloud.terminateMachine';
+/** Connect to Volt Relay… (registered in voltAgent/browser/automations/automationHooks.ts). */
+export const VOLT_RELAY_CONNECT_COMMAND = 'voltRelay.connect';
 
 /** States in which a machine still costs money or still answers. */
 export function isLiveMachine(state: CloudMachineState): boolean {
@@ -117,8 +122,39 @@ const STATE_LABELS: Record<CloudMachineState, string> = {
 	failed: 'Failed',
 };
 
-export function machineStateLabel(state: CloudMachineState): string {
-	return STATE_LABELS[state];
+/** `via`: how the machine connects, so "joining" names the relay instead of the tailnet. */
+export function machineStateLabel(state: CloudMachineState, via?: CloudConnectVia): string {
+	return state === 'joining' && via === 'relay' ? 'Connecting to Volt Relay' : STATE_LABELS[state];
+}
+
+/** "Volt Relay" / "Tailscale" */
+export function connectViaLabel(via: CloudConnectVia): string {
+	return via === 'relay' ? 'Volt Relay' : 'Tailscale';
+}
+
+/** One line under each choice of how machines connect. */
+export function connectViaDescription(via: CloudConnectVia): string {
+	return via === 'relay'
+		? 'No Tailscale. The machine connects out to your relay over TLS and takes work from Run on.'
+		: 'The machine joins your tailnet. Opens as its own window, with terminal and ports.';
+}
+
+/**
+ * Whether a machine opens as its own window. A Volt Relay machine does not: nothing can connect in
+ * to it, so it only takes work through the relay (Run on).
+ */
+export function machineHasWindow(machine: Pick<ICloudMachine, 'via'>): boolean {
+	return machine.via !== 'relay';
+}
+
+/**
+ * Why a launch could not get its relay pairing code, in the user's terms. An older relay only lets
+ * its admin token make codes.
+ */
+export function relayPairingError(error: string): string {
+	return /admin token only/i.test(error)
+		? 'Your relay is too old to add machines from Volt. Update it, then launch again.'
+		: `The relay did not give a pairing code for the new machine: ${error}`;
 }
 
 /**
@@ -139,7 +175,7 @@ export function machineSendBlock(target: IMachineRunTarget | undefined, machine:
 /** "Ready · $0.0336/h · 3h 12m left" */
 export function describeMachine(machine: ICloudMachine, now: number): string {
 	const left = machine.expiresAt && isLiveMachine(machine.state) ? formatRemaining(machine.expiresAt - now) : undefined;
-	return [machineStateLabel(machine.state), formatHourly(machine.pricePerHour), left ? `${left} left` : undefined].filter(Boolean).join(' · ');
+	return [machineStateLabel(machine.state, machine.via), formatHourly(machine.pricePerHour), left ? `${left} left` : undefined].filter(Boolean).join(' · ');
 }
 
 export function formatRemaining(ms: number): string {
@@ -168,10 +204,22 @@ export function launchProgress(machine: ICloudMachine): { title: string; steps: 
 }
 
 /**
- * IStorageService, application scope: the hours a new machine lives (1 to 12; 4 when unset).
- * Settings > Cloud Machines writes it; a launch without `hours` should read it.
+ * IStorageService, application scope: the hours a new machine lives (one of
+ * VOLT_CLOUD_LIFETIME_HOURS; Never when unset). Settings > Cloud Machines writes it; a launch
+ * without `hours` should read it.
  */
 export const VOLT_CLOUD_DEFAULT_HOURS_STORAGE_KEY = 'volt.cloud.defaultHours';
+
+/** 0 is Never: the machine has no lifetime and runs until it is stopped or terminated. */
+export const VOLT_CLOUD_LIFETIME_NEVER = 0;
+export const VOLT_CLOUD_LIFETIME_HOURS: readonly number[] = [VOLT_CLOUD_LIFETIME_NEVER, 1, 2, 4, 8, 12, 24];
+export const VOLT_CLOUD_DEFAULT_LIFETIME_HOURS = VOLT_CLOUD_LIFETIME_NEVER;
+
+/** The stored default lifetime as one of the offered values; Never for anything else. */
+export function normalizeLifetimeHours(stored: number | undefined): number {
+	return stored !== undefined && VOLT_CLOUD_LIFETIME_HOURS.includes(stored) ? stored : VOLT_CLOUD_DEFAULT_LIFETIME_HOURS;
+}
+
 
 /** A machine that no longer runs: its record stays as history. */
 export function isEndedMachine(state: CloudMachineState): boolean {

@@ -5,8 +5,24 @@
 
 import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Relay, WEBHOOK_BODY_LIMIT } from './relay.mjs';
 import { clampInt, HttpError, publicBase, readBody, readJson, sendJson } from './util.mjs';
+
+const RELAY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const RUNNER_FILES = ['bin/volt-runner.mjs', 'src/runner/agents.mjs', 'src/runner/load.mjs', 'src/runner/runner.mjs', 'src/runner/sandbox.mjs'];
+let runnerFiles;
+
+/**
+ * The runner this relay was built with, as `{ files: { <relative path>: <source> } }`. A machine
+ * that Volt launches installs its runner from here, so runner and relay always speak the same
+ * protocol. Source code only: public, like the status page.
+ */
+export function runnerBundle() {
+	runnerFiles ??= Object.fromEntries(RUNNER_FILES.map(file => [file, fs.readFileSync(path.join(RELAY_ROOT, file), 'utf8')]));
+	return { files: runnerFiles };
+}
 
 /**
  * The relay's HTTP surface. Everything Volt and runners do is a plain HTTPS request they make
@@ -45,6 +61,9 @@ export async function startRelayServer(options) {
 		}
 		if (method === 'GET' && parts[0] === 'healthz') {
 			return sendJson(res, 200, { ok: true, ...relay.info(base) });
+		}
+		if (method === 'GET' && parts.length === 1 && parts[0] === 'runner.json') {
+			return sendJson(res, 200, runnerBundle());
 		}
 		if (parts[0] === 'h' && parts.length === 2) {
 			if (!['POST', 'PUT', 'PATCH'].includes(method)) {
@@ -94,8 +113,12 @@ export async function startRelayServer(options) {
 			case 'GET /me':
 				return sendJson(res, 200, { device: { id: device.id, kind: device.kind, name: device.name }, relay: relay.info(base) });
 			case 'POST /pairings': {
-				adminOnly();
 				const body = await readJson(req);
+				// A paired Volt may add a runner (it already hands runners its code): that is how a
+				// machine it launches joins. Pairing another Volt stays with the admin token.
+				if (!(device.kind === 'client' && body.kind === 'runner')) {
+					adminOnly();
+				}
 				const pairing = await relay.createPairing(body.kind, body.name);
 				return sendJson(res, 200, { ...pairing, link: `${base}/#pair=${pairing.code}` });
 			}

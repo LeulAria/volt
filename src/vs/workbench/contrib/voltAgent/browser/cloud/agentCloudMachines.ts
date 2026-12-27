@@ -9,7 +9,7 @@ import { localize } from '../../../../../nls.js';
 import { InstantiationType, registerSingleton } from '../../../../../platform/instantiation/common/extensions.js';
 import { createDecorator } from '../../../../../platform/instantiation/common/instantiation.js';
 import type { ICloudInstanceType, ICloudMachine, ICloudRecommendation, ICloudSetupStatus } from '../../../../../platform/voltCloud/common/voltCloud.js';
-import { categoryLabel, describeInstanceType, describeMachine, groupInstanceTypes, isLiveMachine, isMachineStarting, machineLabel } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
+import { machineHasWindow, categoryLabel, describeInstanceType, describeMachine, groupInstanceTypes, isLiveMachine, isMachineStarting, machineLabel } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
 import { IVoltMenuItem, IVoltMenuSection } from '../ui/menu/voltMenu.js';
 import { createAwsIcon } from './cloudIcons.js';
 
@@ -34,7 +34,15 @@ export interface IAgentCloudMachinesService {
 	instanceTypes(): Promise<readonly ICloudInstanceType[]>;
 	recommend(prompt: string): Promise<ICloudRecommendation | undefined>;
 	/** Launches one; its steps show in the chat's side toolbar while it starts. */
-	launch(instanceType: string, chatId: string | undefined): Promise<ICloudMachine | undefined>;
+	launch(instanceType: string, chatId: string | undefined, options?: { readonly region?: string; readonly hours?: number }): Promise<ICloudMachine | undefined>;
+	/**
+	 * The New AWS Machine popover: what is left to set up (fixed in the popover), then the size, the
+	 * region and the lifetime, then the launch. Resolves the machine it launched, if any. `prompt`
+	 * lists the size that fits it first; `showSetup` opens on the setup list even when it all passes.
+	 */
+	newMachine(options?: { readonly chatId?: string; readonly prompt?: string; readonly showSetup?: boolean }): Promise<ICloudMachine | undefined>;
+	/** The Connect a Computer popover: the command the other computer runs. */
+	connectComputer(): Promise<void>;
 	/** Shows a starting machine's steps in a chat's side toolbar (e.g. the chat that waits for it). */
 	followIn(machineId: string, chatId: string): void;
 	/** Opens a window connected to the machine; `prompt` is sent as its first chat's first turn. */
@@ -53,6 +61,7 @@ export interface IAgentCloudMachinesService {
 	machineOfChat(chatId: string): ICloudMachine | undefined;
 	/** Opens one of a machine's chats: here when it was brought home, else in a window on the machine. */
 	openMachineChat(machineId: string, chatId: string): Promise<void>;
+	/** Settings > Cloud Machines. */
 	openSetup(): Promise<void>;
 }
 
@@ -68,6 +77,8 @@ class NullAgentCloudMachines implements IAgentCloudMachinesService {
 	async instanceTypes(): Promise<readonly ICloudInstanceType[]> { return []; }
 	async recommend(): Promise<ICloudRecommendation | undefined> { return undefined; }
 	async launch(): Promise<ICloudMachine | undefined> { return undefined; }
+	async newMachine(): Promise<ICloudMachine | undefined> { return undefined; }
+	async connectComputer(): Promise<void> { }
 	followIn(): void { }
 	async openMachine(): Promise<void> { }
 	async terminate(): Promise<void> { }
@@ -86,7 +97,9 @@ export type MachinePick =
 	| { readonly kind: 'machine'; readonly machineId: string }
 	| { readonly kind: 'launch'; readonly instanceType: string }
 	| { readonly kind: 'open'; readonly machineId: string }
-	| { readonly kind: 'setup' };
+	/** The New AWS Machine popover (setup first, when AWS is not ready). */
+	| { readonly kind: 'new' }
+	| { readonly kind: 'connect' };
 
 /**
  * The Run on menu's Cloud machines section: the machines Volt launched (pick one to run new chats
@@ -102,7 +115,8 @@ export function machinesMenuSection<T>(
 		readonly now: number;
 	},
 ): IVoltMenuSection<T> {
-	const live = service.machines().filter(machine => isLiveMachine(machine.state));
+	// A Volt Relay machine takes work as a runner: it is listed with the relay's machines, not here.
+	const live = service.machines().filter(machine => isLiveMachine(machine.state) && machineHasWindow(machine));
 	const items: IVoltMenuItem<T>[] = live.map(machine => ({
 		id: `machine:${machine.id}`,
 		label: machineLabel(machine),
@@ -124,9 +138,8 @@ export function machinesMenuSection<T>(
 			search: { placeholder: localize('voltCloud.searchSizes', "Search sizes (t4g.large, 8 GiB, gpu…)") },
 			sections: async () => instanceSections(service, o.draftPrompt(), o.wrap),
 			emptyMessage: localize('voltCloud.noSizes', "No sizes. Check your AWS setup."),
-			footer: [{ id: 'machine:setup', label: localize('voltCloud.setupLink', "AWS Setup…"), icon: Codicon.settingsGear, data: o.wrap({ kind: 'setup' }) }],
 		},
-		data: o.wrap({ kind: 'setup' }),
+		data: o.wrap({ kind: 'new' }),
 	});
 	items.push({
 		id: 'machine:connect',
@@ -134,23 +147,28 @@ export function machinesMenuSection<T>(
 		icon: Codicon.vm,
 		trailingIcon: Codicon.arrowRight,
 		trailingOnHover: true,
-		data: o.wrap({ kind: 'setup' }),
+		data: o.wrap({ kind: 'connect' }),
 	});
 	return { id: 'machines', title: localize('voltCloud.sectionTitle', "Cloud Machines"), items };
 }
 
-/** The sizes a new AWS machine can be, grouped, the one that fits `prompt` first; AWS Setup's missing steps when AWS is not ready. */
+/** The sizes a new AWS machine can be, grouped, the one that fits `prompt` first; one row that opens the setup popover when AWS is not ready. */
 export async function instanceSections<T>(service: IAgentCloudMachinesService, prompt: string, wrap: (pick: MachinePick) => T): Promise<readonly IVoltMenuSection<T>[]> {
 	const setup = await service.setup().catch(() => undefined);
 	if (setup && !setup.ready) {
-		const missing = setup.checks.filter(check => !check.ok && !check.optional);
+		const missing = setup.checks.filter(check => !check.ok && !check.optional).length;
 		return [{
 			id: 'setup',
-			title: localize('voltCloud.notReady', "AWS isn't set up yet"),
-			items: [
-				...missing.slice(0, 4).map(check => ({ id: `check:${check.id}`, label: check.label, detail: check.fix ?? check.detail, icon: Codicon.warning, disabled: true, data: wrap({ kind: 'setup' }) })),
-				{ id: 'setup', label: localize('voltCloud.openSetup', "Open AWS Setup…"), icon: Codicon.settingsGear, trailingIcon: Codicon.arrowRight, data: wrap({ kind: 'setup' }) },
-			],
+			items: [{
+				id: 'setup',
+				label: localize('voltCloud.setUp', "Set Up AWS Machines…"),
+				subtitle: missing === 1
+					? localize('voltCloud.setUpOne', "1 step left, then pick a size")
+					: localize('voltCloud.setUpMany', "{0} steps left, then pick a size", missing),
+				icon: Codicon.settingsGear,
+				trailingIcon: Codicon.arrowRight,
+				data: wrap({ kind: 'new' }),
+			}],
 		}];
 	}
 	const [types, recommendation] = await Promise.all([

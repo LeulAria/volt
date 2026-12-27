@@ -15,7 +15,7 @@ import { ContextKeyExpr } from '../../../../platform/contextkey/common/contextke
 import { IDialogService, IFileDialogService } from '../../../../platform/dialogs/common/dialogs.js';
 import { RemoteNameContext } from '../../../common/contextkeys.js';
 import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
-import { ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
+import { IInstantiationService, ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../../platform/log/common/log.js';
 import { INotificationService, Severity } from '../../../../platform/notification/common/notification.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
@@ -28,7 +28,7 @@ import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase 
 import { IEditorService } from '../../../services/editor/common/editorService.js';
 import { IWorkbenchEnvironmentService } from '../../../services/environment/common/environmentService.js';
 import { IHostService } from '../../../services/host/browser/host.js';
-import { describeMachine, IMachineRunTarget, isLiveMachine, isMachineStarting, isMachineUsable, launchProgress, machineLabel, machineStateLabel, VOLT_CLOUD_OPEN_MACHINE_COMMAND_ID, VOLT_CLOUD_RESOLVE_COMMAND_ID, VOLT_CLOUD_RUN_PROMPT_COMMAND_ID, VOLT_CLOUD_SETUP_COMMAND_ID, VOLT_CLOUD_TERMINATE_COMMAND_ID, VOLT_CLOUD_TICKET_COMMAND_ID } from '../../../services/voltRuntime/common/cloud/cloudMachines.js';
+import { describeMachine, machineHasWindow, relayPairingError, IMachineRunTarget, isLiveMachine, isMachineStarting, isMachineUsable, launchProgress, machineLabel, machineStateLabel, normalizeLifetimeHours, VOLT_CLOUD_CONNECT_COMPUTER_COMMAND_ID, VOLT_CLOUD_DEFAULT_HOURS_STORAGE_KEY, VOLT_CLOUD_NEW_MACHINE_COMMAND_ID, VOLT_CLOUD_OPEN_MACHINE_COMMAND_ID, VOLT_CLOUD_RESOLVE_COMMAND_ID, VOLT_CLOUD_RUN_PROMPT_COMMAND_ID, VOLT_CLOUD_SETUP_COMMAND_ID, VOLT_CLOUD_TERMINATE_COMMAND_ID, VOLT_CLOUD_TICKET_COMMAND_ID } from '../../../services/voltRuntime/common/cloud/cloudMachines.js';
 import { IAgentRuntimeService, OPEN_VOLT_SETTINGS_COMMAND_ID } from '../../../services/voltRuntime/common/runtime.js';
 import { IAgentCloudMachinesService } from '../browser/cloud/agentCloudMachines.js';
 import { AgentEditor } from '../browser/editor/agentEditor.js';
@@ -40,6 +40,9 @@ import { IAgentProgressService } from '../browser/jobs/agentProgress.js';
 import { IVoltSessionContextService } from '../../../services/voltRuntime/common/sessionContext.js';
 import { IAgentHistoryService } from '../../../services/voltRuntime/common/history/agentHistory.js';
 import { RunOnceScheduler } from '../../../../base/common/async.js';
+import { NewMachineFlow } from './voltCloudNewMachine.js';
+import { IVoltRelayService } from '../../../../platform/voltRelay/common/voltRelay.js';
+import { relayRunnerOf } from '../../../../platform/voltCloud/common/cloudConnect.js';
 
 /** A prompt waiting for a machine window to open: that window sends it as its first chat's first turn. */
 function pendingPromptKey(machineId: string): string {
@@ -147,12 +150,51 @@ class DesktopAgentCloudMachines extends Disposable implements IAgentCloudMachine
 		@INotificationService private readonly notificationService: INotificationService,
 		@IFileDialogService private readonly fileDialogService: IFileDialogService,
 		@IAgentHistoryService private readonly history: IAgentHistoryService,
+		@IInstantiationService private readonly instantiationService: IInstantiationService,
+		@IVoltRelayService private readonly relay: IVoltRelayService,
 	) {
 		super();
 		this.windowMachineId = machineIdOfAuthority(environmentService.remoteAuthority);
 		this._register(cloud.onDidChangeMachine(machine => this.upsert(machine)));
 		this._register(cloud.onDidChangeSetup(() => this._onDidChange.fire()));
-		void this.refresh();
+		this._register(this.relayWatch);
+		// The main process owns the machines but not the relay connection: this window tells it which
+		// relay Volt is paired with, and when a machine's runner shows up there. A machine window's
+		// relay is the machine's own, so it reports nothing.
+		if (!this.windowMachineId) {
+			const report = (url: string | undefined) => this.cloud.setRelay(url).catch(error => this.logService.warn('[volt cloud] could not report the relay', error));
+			this._register(relay.onDidChangeState(state => report(state.url)));
+			relay.getState().then(state => report(state.url), () => undefined);
+		}
+		void this.refresh().then(() => this.watchRelayMachines());
+	}
+
+	/** Volt Relay machines that are starting: their runner coming online on the relay is what makes them ready. */
+	private readonly relayWatch = new RunOnceScheduler(() => void this.reportRelayRunners(), 4_000);
+
+	private watchRelayMachines(): void {
+		if (!this.windowMachineId && !this.relayWatch.isScheduled() && this.machines().some(machine => machine.via === 'relay' && isMachineStarting(machine.state))) {
+			this.relayWatch.schedule();
+		}
+	}
+
+	private async reportRelayRunners(): Promise<void> {
+		const waiting = this.machines().filter(machine => machine.via === 'relay' && isMachineStarting(machine.state));
+		if (!waiting.length) {
+			return;
+		}
+		try {
+			const listed = await this.relay.request<{ readonly machines?: readonly { readonly kind?: string; readonly name?: string; readonly online?: boolean }[] }>('GET', '/machines');
+			for (const machine of waiting) {
+				const runner = relayRunnerOf(listed.machines ?? [], machine.tailnetHost ?? `volt-${machine.id}`);
+				if (runner?.online) {
+					await this.cloud.noteRelayRunner(machine.id, true);
+				}
+			}
+		} catch (error) {
+			this.logService.trace('[volt cloud] could not list the relay\'s machines', error);
+		}
+		this.watchRelayMachines();
 	}
 
 	machines(): readonly ICloudMachine[] {
@@ -193,8 +235,22 @@ class DesktopAgentCloudMachines extends Disposable implements IAgentCloudMachine
 		return this.cloud.recommend(prompt);
 	}
 
-	async launch(instanceType: string, chatId: string | undefined): Promise<ICloudMachine | undefined> {
-		const machine = await this.cloud.launch({ instanceType, chatId, idempotencyToken: generateUuid() });
+	/** The popover open now: a second click on New AWS Machine gets the same one, not another on top. */
+	private newMachineFlow: Promise<ICloudMachine | undefined> | undefined;
+
+	async launch(instanceType: string, chatId: string | undefined, options?: { readonly region?: string; readonly hours?: number }): Promise<ICloudMachine | undefined> {
+		// Settings > Cloud Machines > Default lifetime; 0 is Never.
+		const hours = options?.hours ?? normalizeLifetimeHours(this.storageService.getNumber(VOLT_CLOUD_DEFAULT_HOURS_STORAGE_KEY, StorageScope.APPLICATION));
+		// With Volt Relay the machine pairs with a single-use code, which only this window can ask the relay for.
+		let relayPairingCode: string | undefined;
+		if ((await this.cloud.getSetup()).via === 'relay') {
+			try {
+				relayPairingCode = (await this.relay.request<{ readonly code: string }>('POST', '/pairings', { kind: 'runner', name: 'Volt cloud machine' })).code;
+			} catch (error) {
+				throw new Error(relayPairingError(error instanceof Error ? error.message : String(error)));
+			}
+		}
+		const machine = await this.cloud.launch({ instanceType, chatId, region: options?.region, hours, idempotencyToken: generateUuid(), ...(relayPairingCode ? { relayPairingCode } : {}) });
 		if (chatId) {
 			this.followIn(machine.id, chatId);
 		}
@@ -217,6 +273,9 @@ class DesktopAgentCloudMachines extends Disposable implements IAgentCloudMachine
 
 	async openMachine(id: string, options?: { readonly prompt?: string }): Promise<void> {
 		const machine = this.byId.get(id) ?? (await this.cloud.listMachines()).find(candidate => candidate.id === id);
+		if (machine && !machineHasWindow(machine)) {
+			throw new Error(localize('voltCloud.relayNoWindow', "{0} connects through Volt Relay, so it has no window of its own. Pick it under your relay's machines in Run on to send it work.", machineLabel(machine)));
+		}
 		if (!machine || !isMachineUsable(machine.state)) {
 			throw new Error(localize('voltCloud.notReady', "{0} is not ready yet.", machine ? machineLabel(machine) : id));
 		}
@@ -230,6 +289,18 @@ class DesktopAgentCloudMachines extends Disposable implements IAgentCloudMachine
 	/** Every Terminate (Settings, Fleet, the command) goes through Remove's save-first dialog. */
 	async terminate(id: string): Promise<void> {
 		await this.remove(id);
+	}
+
+	newMachine(options?: { readonly chatId?: string; readonly prompt?: string; readonly showSetup?: boolean }): Promise<ICloudMachine | undefined> {
+		this.newMachineFlow ??= (async () => {
+			const choice = await this.instantiationService.createInstance(NewMachineFlow).run(options);
+			return choice ? this.launch(choice.instanceType, options?.chatId, { region: choice.region, hours: choice.hours }) : undefined;
+		})().finally(() => this.newMachineFlow = undefined);
+		return this.newMachineFlow;
+	}
+
+	connectComputer(): Promise<void> {
+		return this.instantiationService.createInstance(NewMachineFlow).connectComputer();
 	}
 
 	async openSetup(): Promise<void> {
@@ -449,6 +520,7 @@ class DesktopAgentCloudMachines extends Disposable implements IAgentCloudMachine
 			}
 		}
 		this.byId.set(machine.id, machine);
+		this.watchRelayMachines();
 		for (const chatId of this.followers.get(machine.id) ?? []) {
 			this.showProgress(machine, chatId);
 		}
@@ -486,6 +558,17 @@ CommandsRegistry.registerCommand(VOLT_CLOUD_RUN_PROMPT_COMMAND_ID, async (access
 		notifications.error(localize('voltCloud.pickMachine', "Pick a cloud machine in Run on first."));
 		return false;
 	}
+	if (!machineHasWindow(machine)) {
+		// Nothing connects in to a Volt Relay machine: it takes work as a runner, from the relay's own rows in Run on.
+		machines.followIn(machineId, args.chatId);
+		notifications.notify({
+			severity: Severity.Info,
+			message: isMachineUsable(machine.state)
+				? localize('voltCloud.relayPick', "{0} is on your Volt Relay. Pick it under the relay's machines in Run on, then send again.", machineLabel(machine))
+				: localize('voltCloud.relayStarting', "{0} is starting and will join your Volt Relay. When it is ready, pick it under the relay's machines in Run on, then send again.", machineLabel(machine)),
+		});
+		return false;
+	}
 	if (isMachineUsable(machine.state)) {
 		await machines.openMachine(machineId, { prompt: args.prompt });
 		return true;
@@ -507,7 +590,52 @@ CommandsRegistry.registerCommand(VOLT_CLOUD_RUN_PROMPT_COMMAND_ID, async (access
 
 CommandsRegistry.registerCommand(VOLT_CLOUD_OPEN_MACHINE_COMMAND_ID, (accessor, id: string) => accessor.get(IAgentCloudMachinesService).openMachine(id), 'internal');
 CommandsRegistry.registerCommand(VOLT_CLOUD_TERMINATE_COMMAND_ID, (accessor, id: string) => accessor.get(IAgentCloudMachinesService).terminate(id), 'internal');
-CommandsRegistry.registerCommand(VOLT_CLOUD_SETUP_COMMAND_ID, accessor => accessor.get(IAgentCloudMachinesService).openSetup(), 'internal');
+/** AWS setup is the first step of the New AWS Machine popover. */
+CommandsRegistry.registerCommand(VOLT_CLOUD_SETUP_COMMAND_ID, accessor => launchFromPopover(accessor, { showSetup: true }), 'internal');
+
+async function launchFromPopover(accessor: ServicesAccessor, options?: { readonly chatId?: string; readonly prompt?: string; readonly showSetup?: boolean }): Promise<ICloudMachine | undefined> {
+	const notifications = accessor.get(INotificationService);
+	try {
+		const machine = await accessor.get(IAgentCloudMachinesService).newMachine(options);
+		if (machine && !options?.chatId) {
+			notifications.info(localize('voltCloud.newStarting', "{0} is starting. It shows in Fleet > Machines.", machineLabel(machine)));
+		}
+		return machine;
+	} catch (error) {
+		notifications.error(localize('voltCloud.newFailed', "Could not launch the AWS machine: {0}", error instanceof Error ? error.message : String(error)));
+		return undefined;
+	}
+}
+
+registerAction2(class extends Action2 {
+	constructor() {
+		super({
+			id: VOLT_CLOUD_NEW_MACHINE_COMMAND_ID,
+			title: localize2('voltCloud.newMachineCommand', "New AWS Machine…"),
+			visibility: 'internal',
+			category: localize2('volt', "Volt"),
+			f1: true,
+		});
+	}
+	run(accessor: ServicesAccessor, options?: { readonly chatId?: string; readonly prompt?: string; readonly showSetup?: boolean }): Promise<ICloudMachine | undefined> {
+		return launchFromPopover(accessor, options);
+	}
+});
+
+registerAction2(class extends Action2 {
+	constructor() {
+		super({
+			id: VOLT_CLOUD_CONNECT_COMPUTER_COMMAND_ID,
+			title: localize2('voltCloud.connectComputerCommand', "Connect a Computer…"),
+			visibility: 'internal',
+			category: localize2('volt', "Volt"),
+			f1: true,
+		});
+	}
+	run(accessor: ServicesAccessor): Promise<void> {
+		return accessor.get(IAgentCloudMachinesService).connectComputer();
+	}
+});
 
 /** The volt-machine-resolver extension's API: what a machine window needs to connect, nothing more. */
 const MACHINE_RESOLVER_CAPABILITY = 'exported:remote.volt-machine';

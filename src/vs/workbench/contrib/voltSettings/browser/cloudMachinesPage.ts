@@ -5,6 +5,8 @@
 
 import { $, addDisposableListener, append, disposableWindowInterval, getWindow } from '../../../../base/browser/dom.js';
 import { Button } from '../../../../base/browser/ui/button/button.js';
+import type { IManagedHover } from '../../../../base/browser/ui/hover/hover.js';
+import { getDefaultHoverDelegate } from '../../../../base/browser/ui/hover/hoverDelegateFactory.js';
 import { renderIcon } from '../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { InputBox } from '../../../../base/browser/ui/inputbox/inputBox.js';
 import { IListRenderer, IListVirtualDelegate } from '../../../../base/browser/ui/list/list.js';
@@ -21,6 +23,7 @@ import { ICommandService } from '../../../../platform/commands/common/commands.j
 import { IContextViewService } from '../../../../platform/contextview/browser/contextView.js';
 import { IFileDialogService } from '../../../../platform/dialogs/common/dialogs.js';
 import { IFileService } from '../../../../platform/files/common/files.js';
+import { IHoverService } from '../../../../platform/hover/browser/hover.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
 import { WorkbenchList } from '../../../../platform/list/browser/listService.js';
 import { INativeHostService } from '../../../../platform/native/common/native.js';
@@ -28,8 +31,8 @@ import { INotificationService } from '../../../../platform/notification/common/n
 import { IOpenerService } from '../../../../platform/opener/common/opener.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
 import { getInputBoxStyle } from '../../../../platform/theme/browser/defaultStyles.js';
-import { CloudConnectMethod, ICloudMachine, ICloudSetupCheck, ICloudSetupStatus, IVoltCloudService } from '../../../../platform/voltCloud/common/voltCloud.js';
-import { describeMachine, isLiveMachine, isMachineUsable, machineLabel, VOLT_CLOUD_DEFAULT_HOURS_STORAGE_KEY, VOLT_CLOUD_OPEN_MACHINE_COMMAND_ID, VOLT_CLOUD_TERMINATE_COMMAND_ID } from '../../../services/voltRuntime/common/cloud/cloudMachines.js';
+import { CloudConnectMethod, CloudConnectVia, ICloudMachine, ICloudSetupCheck, ICloudSetupStatus, IVoltCloudService } from '../../../../platform/voltCloud/common/voltCloud.js';
+import { connectViaDescription, connectViaLabel, VOLT_RELAY_CONNECT_COMMAND, describeMachine, isLiveMachine, isMachineUsable, machineLabel, normalizeLifetimeHours, VOLT_CLOUD_DEFAULT_HOURS_STORAGE_KEY, VOLT_CLOUD_LIFETIME_HOURS, VOLT_CLOUD_LIFETIME_NEVER, VOLT_CLOUD_OPEN_MACHINE_COMMAND_ID, VOLT_CLOUD_TERMINATE_COMMAND_ID } from '../../../services/voltRuntime/common/cloud/cloudMachines.js';
 import { settingsTextInputBackground, settingsTextInputBorder, settingsTextInputForeground } from '../../preferences/common/settingsEditorColorRegistry.js';
 import { createVoltButton, VoltButtonKind } from '../../voltAgent/browser/chrome/voltButton.js';
 import { createAwsIcon } from '../../voltAgent/browser/cloud/cloudIcons.js';
@@ -48,15 +51,17 @@ export interface ICloudMachinesPageHost {
 }
 
 const REGIONS = ['us-east-1', 'us-east-2', 'us-west-2', 'eu-west-1', 'eu-central-1', 'ap-southeast-1', 'ap-northeast-1'];
-const LIFETIME_HOURS = [1, 2, 4, 8, 12];
-const DEFAULT_LIFETIME_HOURS = 4;
 const DEVICE_AGENT_COMMAND = 'npx volt-run --host 0.0.0.0';
 const TAILSCALE_OAUTH_URL = 'https://login.tailscale.com/admin/settings/oauth';
+const TAILSCALE_KEYS_URL = 'https://login.tailscale.com/admin/settings/keys';
+const TAILSCALE_DOWNLOAD_URL = 'https://tailscale.com/download';
+const AWS_CLI_URL = 'https://aws.amazon.com/cli/';
+/** The tag a join key must carry (TAILSCALE_WORKER_TAG in the main process). */
+const TAILSCALE_WORKER_TAG = 'tag:volt-worker';
 
-const CHECK_ROW_HEIGHT = 30;
-const CHECK_FIX_LINE_HEIGHT = 17;
-const CHECK_FIX_CHARS_PER_LINE = 84;
-const CHECK_FIX_MAX_LINES = 3;
+const CHECK_ROW_HEIGHT = 32;
+/** A row that needs attention: the name, and one line saying what to do. */
+const CHECK_FIX_ROW_HEIGHT = 50;
 const MACHINE_ROW_HEIGHT = 48;
 
 /** "•••6859": enough of the account to recognise it, not enough to copy from a screenshot. */
@@ -75,8 +80,14 @@ function actionButton(store: DisposableStore, parent: HTMLElement, icon: ThemeIc
 
 // Setup checks
 
-function fixLines(check: ICloudSetupCheck): number {
-	return check.ok || !check.fix ? 0 : Math.min(CHECK_FIX_MAX_LINES, Math.ceil(check.fix.length / CHECK_FIX_CHARS_PER_LINE));
+interface ICheckAction {
+	readonly icon: ThemeIcon;
+	readonly label: string;
+	run(): void;
+}
+
+function needsFix(check: ICloudSetupCheck): boolean {
+	return !check.ok && !!check.fix;
 }
 
 function checkStateLabel(check: ICloudSetupCheck): string {
@@ -85,10 +96,23 @@ function checkStateLabel(check: ICloudSetupCheck): string {
 		: check.optional ? localize('voltCloud.checkOptional', "Optional, not set up") : localize('voltCloud.checkFailed', "Needs attention");
 }
 
+/** The short status on the right: what was found, and that a failing check is optional. */
+function checkStatus(check: ICloudSetupCheck): string {
+	const detail = check.detail ?? '';
+	return !check.ok && check.optional
+		? detail ? localize('voltCloud.checkOptionalDetail', "{0} (optional)", detail) : localize('voltCloud.checkOptionalOnly', "Optional")
+		: detail;
+}
+
+/** Everything about a check, for its hover: the long explanation never sits in the row. */
+function checkHover(check: ICloudSetupCheck): string {
+	const status = checkStatus(check);
+	return [status ? `${check.label}: ${status}` : check.label, check.ok ? undefined : check.fix, check.help].filter(Boolean).join('\n\n');
+}
+
 class CheckDelegate implements IListVirtualDelegate<ICloudSetupCheck> {
 	getHeight(check: ICloudSetupCheck): number {
-		const lines = fixLines(check);
-		return CHECK_ROW_HEIGHT + (lines ? lines * CHECK_FIX_LINE_HEIGHT + 4 : 0);
+		return needsFix(check) ? CHECK_FIX_ROW_HEIGHT : CHECK_ROW_HEIGHT;
 	}
 	getTemplateId(): string {
 		return CheckRenderer.TEMPLATE_ID;
@@ -96,42 +120,77 @@ class CheckDelegate implements IListVirtualDelegate<ICloudSetupCheck> {
 }
 
 interface ICheckTemplate {
+	readonly store: DisposableStore;
+	readonly element: DisposableStore;
+	readonly row: HTMLElement;
+	readonly hover: IManagedHover;
 	readonly icon: HTMLElement;
 	readonly label: HTMLElement;
 	readonly detail: HTMLElement;
 	readonly fix: HTMLElement;
+	readonly action: Button;
 }
 
 class CheckRenderer implements IListRenderer<ICloudSetupCheck, ICheckTemplate> {
 	static readonly TEMPLATE_ID = 'voltCloudCheck';
 	readonly templateId = CheckRenderer.TEMPLATE_ID;
 
+	constructor(private readonly hoverService: IHoverService, private readonly actionOf: (check: ICloudSetupCheck) => ICheckAction | undefined) { }
+
 	renderTemplate(container: HTMLElement): ICheckTemplate {
+		const store = new DisposableStore();
 		const row = append(container, $('.volt-cloud-check-row'));
 		const icon = append(row, $('span.volt-cloud-check-icon'));
 		const copy = append(row, $('.volt-cloud-check-copy'));
-		const line = append(copy, $('.volt-cloud-check-line'));
+		const label = append(copy, $('.volt-cloud-check-label'));
+		const fix = append(copy, $('.volt-cloud-check-fix'));
+		const detail = append(row, $('span.volt-cloud-check-detail'));
+		const action = actionButton(store, append(row, $('.volt-cloud-check-action')), Codicon.arrowRight, '', 'secondary', true);
 		return {
-			icon,
-			label: append(line, $('span.volt-cloud-check-label')),
-			detail: append(line, $('span.volt-cloud-check-detail')),
-			fix: append(copy, $('.volt-cloud-check-fix')),
+			store,
+			element: store.add(new DisposableStore()),
+			row,
+			hover: store.add(this.hoverService.setupManagedHover(getDefaultHoverDelegate('mouse'), row, '')),
+			icon, label, detail, fix, action,
 		};
 	}
 
 	renderElement(check: ICloudSetupCheck, _index: number, template: ICheckTemplate): void {
+		template.element.clear();
 		const state = check.ok ? 'pass' : check.optional ? 'warning' : 'error';
 		template.icon.className = `volt-cloud-check-icon ${state}`;
 		template.icon.replaceChildren(renderIcon(check.ok ? Codicon.pass : check.optional ? Codicon.warning : Codicon.error));
 		template.label.textContent = check.label;
-		template.detail.textContent = check.detail ?? '';
-		const lines = fixLines(check);
-		template.fix.textContent = lines ? check.fix ?? '' : '';
-		template.fix.style.display = lines ? '' : 'none';
-		template.fix.style.maxHeight = `${lines * CHECK_FIX_LINE_HEIGHT}px`;
+		template.detail.textContent = checkStatus(check);
+		const fix = needsFix(check);
+		template.row.classList.toggle('with-fix', fix);
+		template.fix.textContent = fix ? check.fix ?? '' : '';
+		template.fix.style.display = fix ? '' : 'none';
+		template.hover.update(checkHover(check));
+
+		const action = this.actionOf(check);
+		template.action.element.style.display = action ? '' : 'none';
+		if (action) {
+			template.action.label = `$(${action.icon.id}) ${action.label}`;
+			template.element.add(template.action.onDidClick(() => action.run()));
+		}
 	}
 
-	disposeTemplate(): void { }
+	disposeElement(_check: ICloudSetupCheck, _index: number, template: ICheckTemplate): void {
+		template.element.clear();
+	}
+
+	disposeTemplate(template: ICheckTemplate): void {
+		template.store.dispose();
+	}
+}
+
+/** One choice of a radio group: a title, an optional tag after it, and one line under it. */
+interface IRadioOption<T extends string> {
+	readonly id: T;
+	readonly title: string;
+	readonly badge?: string;
+	readonly desc: string;
 }
 
 // Machines
@@ -211,7 +270,8 @@ class MachineRenderer implements IListRenderer<ICloudMachine, IMachineTemplate> 
 		};
 		show(template.open, usable);
 		show(template.power, usable || stopped);
-		show(template.extend, usable || stopped);
+		// A machine set to Never has no deadline to move.
+		show(template.extend, (usable || stopped) && machine.expiresAt !== undefined);
 		show(template.terminate, live && machine.state !== 'terminating');
 		template.power.label = stopped
 			? `$(${Codicon.debugStart.id}) ${localize('voltCloud.resume', "Resume")}`
@@ -238,8 +298,8 @@ function orderMachines(machines: readonly ICloudMachine[]): ICloudMachine[] {
 }
 
 /**
- * Volt Settings > Cloud Machines: how Volt reaches the user's AWS account, how workers join the
- * tailnet, what is still missing before a launch, and the machines themselves. Desktop only: the
+ * Volt Settings > Cloud Machines: how Volt reaches the user's AWS account, how workers connect
+ * back (Volt Relay, or the tailnet), what is still missing before a launch, and the machines themselves. Desktop only: the
  * main process owns the cloud service, and the editor makes this page only where it exists.
  *
  * Secrets typed here go straight to the main process and their fields are emptied; nothing typed
@@ -256,6 +316,7 @@ export class CloudMachinesPage extends Disposable {
 	private readonly files: IFileService;
 	private readonly storage: IStorageService;
 	private readonly contextView: IContextViewService;
+	private readonly hover: IHoverService;
 	private readonly nativeHost: INativeHostService | undefined;
 
 	private setup: ICloudSetupStatus | undefined;
@@ -264,6 +325,11 @@ export class CloudMachinesPage extends Disposable {
 	private deployError: string | undefined;
 	/** Redraws the machines list; set while the page is on screen with machines. */
 	private refreshMachines: (() => void) | undefined;
+	/** The join method whose fields the Tailscale card shows; what is saved until the user picks. */
+	private joinMethod: 'oauthClient' | 'authKey' | undefined;
+	/** Brings the Tailscale card's key field, or the Create the role row, on screen; set per render. */
+	private revealJoinKey: (() => void) | undefined;
+	private revealStack: (() => void) | undefined;
 
 	constructor(private readonly instantiationService: IInstantiationService, private readonly host: ICloudMachinesPageHost) {
 		super();
@@ -277,6 +343,7 @@ export class CloudMachinesPage extends Disposable {
 			files: accessor.get(IFileService),
 			storage: accessor.get(IStorageService),
 			contextView: accessor.get(IContextViewService),
+			hover: accessor.get(IHoverService),
 			nativeHost: accessor.getIfExists(INativeHostService),
 		}));
 		this.cloud = services.cloud;
@@ -288,6 +355,7 @@ export class CloudMachinesPage extends Disposable {
 		this.files = services.files;
 		this.storage = services.storage;
 		this.contextView = services.contextView;
+		this.hover = services.hover;
 		this.nativeHost = services.nativeHost;
 
 		this._register(this.cloud.onDidChangeSetup(setup => this.applySetup(setup)));
@@ -309,7 +377,7 @@ export class CloudMachinesPage extends Disposable {
 	async render(isCurrent: () => boolean): Promise<void> {
 		if (!this.setup) {
 			const loading = append(this.host.target(), $('.volt-settings-section-hint'));
-			loading.textContent = localize('voltCloud.loading', "Checking this Mac's AWS and Tailscale setup");
+			loading.textContent = localize('voltCloud.loadingSetup', "Checking AWS and how machines connect");
 			try {
 				[this.setup, this.machines] = await Promise.all([this.cloud.getSetup(), this.cloud.listMachines()]);
 			} catch (error) {
@@ -336,8 +404,13 @@ export class CloudMachinesPage extends Disposable {
 			}, () => undefined);
 		}
 		const setup = this.setup;
+		this.revealJoinKey = undefined;
+		this.revealStack = undefined;
 		this.renderConnect(setup);
-		this.renderTailscale(setup);
+		this.renderVia(setup);
+		if (setup.via === 'tailscale') {
+			this.renderTailscale(setup);
+		}
 		this.renderChecks(setup);
 		this.renderMachines();
 		this.renderDefaults(setup);
@@ -416,7 +489,69 @@ export class CloudMachinesPage extends Disposable {
 
 	/** Region and profile are options of the method, so both need one chosen (see the report's contract gaps). */
 	private setMethod(method: CloudConnectMethod, options?: { readonly profile?: string; readonly region?: string }): void {
-		void this.run(undefined, async () => this.applySetup(await this.cloud.setMethod(method, options)));
+		void this.run(undefined, async () => this.applySetup(await this.cloud.setMethod(method, options)), message => {
+			this.notifications.error(message);
+			// The radio moved before the call: put it back on what is in use.
+			if (this.host.isCurrent()) {
+				this.host.rerender();
+			}
+		});
+	}
+
+	/**
+	 * A radio group: each row is a radio, the whole row clicks. Arrows move between rows, Space or
+	 * Enter picks the focused one (picking applies at once, so moving does not pick).
+	 */
+	private radios<T extends string>(parent: HTMLElement, ariaLabel: string, options: readonly IRadioOption<T>[], value: T | undefined, onSelect: (id: T) => void): void {
+		const group = append(parent, $('.volt-cloud-radios'));
+		group.setAttribute('role', 'radiogroup');
+		group.setAttribute('aria-label', ariaLabel);
+		let current = value;
+		const rows: HTMLElement[] = [];
+		const sync = () => rows.forEach((row, index) => {
+			const checked = options[index].id === current;
+			row.classList.toggle('checked', checked);
+			row.setAttribute('aria-checked', String(checked));
+			row.tabIndex = checked || (current === undefined && index === 0) ? 0 : -1;
+		});
+		const select = (index: number) => {
+			rows[index].focus();
+			if (options[index].id === current) {
+				return;
+			}
+			current = options[index].id;
+			sync();
+			onSelect(current);
+		};
+		options.forEach((option, index) => {
+			const row = append(group, $('.volt-cloud-radio'));
+			row.setAttribute('role', 'radio');
+			append(row, $('span.volt-cloud-radio-mark'));
+			const copy = append(row, $('.volt-cloud-radio-copy'));
+			const title = append(copy, $('.volt-cloud-radio-title'));
+			append(title, $('span')).textContent = option.title;
+			if (option.badge) {
+				append(title, $('span.volt-cloud-radio-badge')).textContent = option.badge;
+			}
+			append(copy, $('.volt-cloud-radio-desc')).textContent = option.desc;
+			rows.push(row);
+			this.host.store.add(addDisposableListener(row, 'click', () => select(index)));
+			this.host.store.add(addDisposableListener(row, 'keydown', event => {
+				const step = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 0;
+				if (step) {
+					event.preventDefault();
+					rows[(index + step + rows.length) % rows.length].focus();
+				} else if (event.key === ' ' || event.key === 'Enter') {
+					event.preventDefault();
+					select(index);
+				}
+			}));
+		});
+		sync();
+	}
+
+	private openExternal(url: string): void {
+		void this.opener.open(URI.parse(url), { openExternal: true });
 	}
 
 	private regionOptions(current: string): IVoltDropdownOption<string>[] {
@@ -428,42 +563,32 @@ export class CloudMachinesPage extends Disposable {
 
 	private renderConnect(setup: ICloudSetupStatus): void {
 		this.host.sectionLabel(localize('voltCloud.connect', "Connect AWS"));
-		const methods = this.group();
-		const methodRow = (method: CloudConnectMethod, title: string, badge: string, desc: string) => {
-			const row = this.host.settingRow(methods, title, desc, control => {
-				if (setup.method === method) {
-					const current = append(control, $('span.volt-cloud-current'));
-					current.appendChild(renderIcon(Codicon.check));
-					append(current, $('span')).textContent = localize('voltCloud.inUse', "In use");
-				} else {
-					const use = this.host.store.add(createVoltButton(control, 'secondary', { title: localize('voltCloud.useMethod', "Use {0}", title) }));
-					use.element.classList.add('volt-cloud-outlined');
-					use.label = localize('voltCloud.use', "Use");
-					this.host.store.add(use.onDidClick(() => this.setMethod(method)));
-				}
-			});
-			row.classList.toggle('current', setup.method === method);
-			const label = row.querySelector('label');
-			if (label) {
-				append(label, $('span.volt-settings-title-badge')).textContent = badge;
-			}
-		};
-		methodRow('cloudformation',
-			localize('voltCloud.methodCloudFormation', "CloudFormation role"),
-			localize('voltCloud.badgeRecommended', "Recommended"),
-			localize('voltCloud.methodCloudFormationDesc', "One-time authorization: a stack creates a narrow role scoped to Volt's resources."));
-		methodRow('cli',
-			localize('voltCloud.methodCli', "AWS CLI"),
-			localize('voltCloud.badgeDeveloper', "Developer-oriented"),
-			localize('voltCloud.methodCliDesc', "Uses the AWS CLI as it is signed in on this Mac: a profile, SSO or aws login."));
-		methodRow('accessKeys',
-			localize('voltCloud.methodAccessKeys', "Access keys"),
-			localize('voltCloud.badgeAvoid', "Avoid"),
-			localize('voltCloud.methodAccessKeysDesc', "An access key ID and secret you paste here."));
-		methodRow('deviceAgent',
-			localize('voltCloud.methodDeviceAgent', "Volt Device Agent"),
-			localize('voltCloud.badgeOwnDevices', "Best for your own devices"),
-			localize('voltCloud.methodDeviceAgentDesc', "A computer you already own runs Volt's agent server. No AWS account."));
+		this.radios<CloudConnectMethod>(this.group(), localize('voltCloud.connect', "Connect AWS"), [
+			{
+				id: 'cloudformation',
+				title: localize('voltCloud.methodCloudFormation', "CloudFormation role"),
+				badge: localize('voltCloud.badgeRecommended', "Recommended"),
+				desc: localize('voltCloud.methodCloudFormationDesc', "One-time authorization: a stack creates a narrow role scoped to Volt's resources."),
+			},
+			{
+				id: 'cli',
+				title: localize('voltCloud.methodCli', "AWS CLI"),
+				badge: localize('voltCloud.badgeDeveloper', "Developer-oriented"),
+				desc: localize('voltCloud.methodCliDesc', "Uses the AWS CLI as it is signed in on this Mac: a profile, SSO or aws login."),
+			},
+			{
+				id: 'accessKeys',
+				title: localize('voltCloud.methodAccessKeys', "Access keys"),
+				badge: localize('voltCloud.badgeAvoid', "Avoid"),
+				desc: localize('voltCloud.methodAccessKeysDesc', "An access key ID and secret you paste here."),
+			},
+			{
+				id: 'deviceAgent',
+				title: localize('voltCloud.methodDeviceAgent', "Volt Device Agent"),
+				badge: localize('voltCloud.badgeOwnDevices', "Best for your own devices"),
+				desc: localize('voltCloud.methodDeviceAgentDesc', "A computer you already own runs Volt's agent server. No AWS account."),
+			},
+		], setup.method, method => this.setMethod(method));
 
 		switch (setup.method) {
 			case 'cloudformation': this.renderCloudFormation(setup); break;
@@ -532,6 +657,7 @@ export class CloudMachinesPage extends Disposable {
 			},
 		);
 		row.classList.add('volt-cloud-stack-row');
+		this.revealStack = () => row.scrollIntoView({ block: 'center', behavior: 'smooth' });
 		if (this.deployError) {
 			this.note(group, this.deployError, 'error');
 		}
@@ -608,6 +734,52 @@ export class CloudMachinesPage extends Disposable {
 		);
 	}
 
+	// How machines connect
+
+	private renderVia(setup: ICloudSetupStatus): void {
+		const title = localize('voltCloud.via', "How machines connect");
+		this.host.sectionLabel(title);
+		const group = this.group();
+		this.radios<CloudConnectVia>(group, title, [
+			{ id: 'relay', title: connectViaLabel('relay'), badge: localize('voltCloud.badgeNoTailscale', "No Tailscale"), desc: connectViaDescription('relay') },
+			{ id: 'tailscale', title: connectViaLabel('tailscale'), desc: connectViaDescription('tailscale') },
+		], setup.via, via => void this.run(undefined, async () => this.applySetup(await this.cloud.setConnectVia(via)), message => {
+			this.notifications.error(message);
+			if (this.host.isCurrent()) {
+				this.host.rerender();
+			}
+		}));
+		if (setup.via !== 'relay') {
+			return;
+		}
+		const url = setup.relay.url;
+		this.host.settingRow(
+			group,
+			localize('voltCloud.relay', "Relay"),
+			url
+				? url.replace(/^https?:\/\//, '')
+				: localize('voltCloud.relayNone', "Not connected. Run volt-relay on a server you own, then paste its pairing link."),
+			control => {
+				if (url) {
+					const value = append(control, $('span.volt-cloud-current'));
+					value.classList.toggle('set', setup.relay.reachable);
+					if (setup.relay.reachable) {
+						value.appendChild(renderIcon(Codicon.check));
+					}
+					append(value, $('span')).textContent = setup.relay.reachable ? localize('voltCloud.relayReachable', "Reachable") : localize('voltCloud.relayUnreachable', "See Check setup");
+				} else {
+					const connect = this.button(control, Codicon.plug, localize('voltCloud.connectRelay', "Connect to Volt Relay…"), 'primary');
+					this.host.store.add(connect.onDidClick(() => this.connectRelay()));
+				}
+			},
+		);
+	}
+
+	/** The same flow as Run on > Connect to Volt Relay…; the page redraws when the relay is reported. */
+	private connectRelay(): void {
+		void this.commands.executeCommand(VOLT_RELAY_CONNECT_COMMAND).then(undefined, error => this.notifications.error(error instanceof Error ? error.message : String(error)));
+	}
+
 	// Tailscale
 
 	private renderTailscale(setup: ICloudSetupStatus): void {
@@ -618,23 +790,66 @@ export class CloudMachinesPage extends Disposable {
 			group,
 			localize('voltCloud.tailscaleStatus', "This Mac"),
 			!tailscale.installed
-				? localize('voltCloud.tailscaleMissing', "Tailscale is not installed.")
+				? localize('voltCloud.tailscaleMissing', "Tailscale is not installed")
 				: !tailscale.running
-					? localize('voltCloud.tailscaleStopped', "Installed, not running.")
+					? localize('voltCloud.tailscaleStopped', "Installed, not connected")
 					: tailscale.tailnet
-						? localize('voltCloud.tailscaleRunning', "Running on {0}.", tailscale.tailnet)
-						: localize('voltCloud.tailscaleRunningNoName', "Running."),
+						? localize('voltCloud.tailscaleRunning', "Connected as {0}", tailscale.tailnet)
+						: localize('voltCloud.tailscaleRunningNoName', "Connected"),
 			control => {
-				append(control, $('span.volt-cloud-muted')).textContent = tailscale.join === 'oauthClient'
-					? localize('voltCloud.joinOAuth', "Workers join with the OAuth client")
+				append(control, $('span.volt-cloud-muted')).textContent = localize('voltCloud.joinMethod', "Join method");
+				const value = append(control, $('span.volt-cloud-current'));
+				value.classList.toggle('set', !!tailscale.join);
+				if (tailscale.join) {
+					value.appendChild(renderIcon(Codicon.check));
+				}
+				append(value, $('span')).textContent = tailscale.join === 'oauthClient'
+					? localize('voltCloud.joinOAuth', "OAuth client")
 					: tailscale.join === 'authKey'
-						? localize('voltCloud.joinAuthKey', "Next worker joins with the auth key")
-						: localize('voltCloud.joinNone', "No join key yet");
+						? localize('voltCloud.joinAuthKey', "Auth key")
+						: localize('voltCloud.joinNone', "Not set");
 			},
 		);
 
-		const oauth = append(group, $('.volt-cloud-form'));
-		append(oauth, $('.volt-cloud-form-title')).textContent = localize('voltCloud.oauthTitle', "OAuth client (recommended): Volt mints a one-off ephemeral key per machine");
+		const join = append(group, $('.volt-cloud-form'));
+		const joinTitle = localize('voltCloud.joinTitle', "How machines join your tailnet");
+		append(join, $('.volt-cloud-form-title')).textContent = joinTitle;
+		const method = this.joinMethod ?? tailscale.join ?? 'oauthClient';
+		const panels: Record<'oauthClient' | 'authKey', HTMLElement> = { oauthClient: $('.volt-cloud-join'), authKey: $('.volt-cloud-join') };
+		const show = (chosen: 'oauthClient' | 'authKey') => {
+			panels.oauthClient.style.display = chosen === 'oauthClient' ? '' : 'none';
+			panels.authKey.style.display = chosen === 'authKey' ? '' : 'none';
+		};
+		this.radios<'oauthClient' | 'authKey'>(join, joinTitle, [
+			{
+				id: 'oauthClient',
+				title: localize('voltCloud.oauthTitle', "OAuth client"),
+				badge: localize('voltCloud.badgeRecommended', "Recommended"),
+				desc: localize('voltCloud.oauthDesc', "Saved once. Volt makes a single-use key for each machine."),
+			},
+			{
+				id: 'authKey',
+				title: localize('voltCloud.authKeyTitle', "One-off auth key"),
+				desc: localize('voltCloud.authKeyDesc', "A key you paste. Only the next machine uses it."),
+			},
+		], method, chosen => {
+			this.joinMethod = chosen;
+			show(chosen);
+		});
+		join.append(panels.oauthClient, panels.authKey);
+		show(method);
+
+		/** One line saying what to make in Tailscale, the tag it needs, and the page that makes it. */
+		const help = (panel: HTMLElement, text: string, url: string) => {
+			const line = append(panel, $('.volt-cloud-join-help'));
+			const copy = append(line, $('.volt-cloud-note'));
+			append(copy, $('span')).textContent = text;
+			append(copy, $('code.volt-cloud-chip')).textContent = TAILSCALE_WORKER_TAG;
+			const open = this.button(line, Codicon.linkExternal, localize('voltCloud.openTailscale', "Open Tailscale"));
+			this.host.store.add(open.onDidClick(() => this.openExternal(url)));
+		};
+
+		help(panels.oauthClient, localize('voltCloud.oauthHelp', "Create an OAuth client with the Auth Keys write scope and the tag"), TAILSCALE_OAUTH_URL);
 		const submitOAuth = () => {
 			const id = clientId.value.trim();
 			const secret = clientSecret.value.trim();
@@ -646,21 +861,12 @@ export class CloudMachinesPage extends Disposable {
 			clientSecret.value = '';
 			void this.run(saveOAuth, async () => this.applySetup(await this.cloud.setTailscaleOAuthClient(id, secret)));
 		};
-		const clientId = this.input(oauth, localize('voltCloud.clientId', "Client ID"), '', false, submitOAuth);
-		const clientSecret = this.input(oauth, localize('voltCloud.clientSecret', "Client secret"), 'tskey-client-', true, submitOAuth);
-		const oauthActions = append(oauth, $('.volt-settings-actions'));
-		const saveOAuth = this.button(oauthActions, Codicon.key, localize('voltCloud.saveOAuth', "Save OAuth Client"));
+		const clientId = this.input(panels.oauthClient, localize('voltCloud.clientId', "Client ID"), '', false, submitOAuth);
+		const clientSecret = this.input(panels.oauthClient, localize('voltCloud.clientSecret', "Client secret"), 'tskey-client-', true, submitOAuth);
+		const saveOAuth = this.button(append(panels.oauthClient, $('.volt-settings-actions')), Codicon.key, localize('voltCloud.saveOAuth', "Save OAuth Client"));
 		this.host.store.add(saveOAuth.onDidClick(submitOAuth));
-		const link = append(oauthActions, $('a.volt-cloud-link')) as HTMLAnchorElement;
-		link.textContent = localize('voltCloud.oauthLink', "Create an OAuth client with the auth_keys scope and tag:volt-worker");
-		link.href = TAILSCALE_OAUTH_URL;
-		this.host.store.add(addDisposableListener(link, 'click', event => {
-			event.preventDefault();
-			void this.opener.open(URI.parse(TAILSCALE_OAUTH_URL), { openExternal: true });
-		}));
 
-		const authKey = append(group, $('.volt-cloud-form'));
-		append(authKey, $('.volt-cloud-form-title')).textContent = localize('voltCloud.authKeyTitle', "One-off auth key for the next machine");
+		help(panels.authKey, localize('voltCloud.authKeyHelp', "Create a key with Reusable off, Ephemeral on and the tag"), TAILSCALE_KEYS_URL);
 		const submitKey = () => {
 			const value = key.value.trim();
 			if (!value) {
@@ -670,9 +876,35 @@ export class CloudMachinesPage extends Disposable {
 			key.value = '';
 			void this.run(saveKey, async () => this.applySetup(await this.cloud.setTailscaleAuthKey(value)));
 		};
-		const key = this.input(authKey, localize('voltCloud.authKey', "Auth key"), 'tskey-auth-', true, submitKey);
-		const saveKey = this.button(append(authKey, $('.volt-settings-actions')), Codicon.key, localize('voltCloud.saveAuthKey', "Save Auth Key"));
+		const key = this.input(panels.authKey, localize('voltCloud.authKey', "Auth key"), 'tskey-auth-', true, submitKey);
+		const saveKey = this.button(append(panels.authKey, $('.volt-settings-actions')), Codicon.key, localize('voltCloud.saveAuthKey', "Save Auth Key"));
 		this.host.store.add(saveKey.onDidClick(submitKey));
+
+		this.revealJoinKey = () => {
+			join.scrollIntoView({ block: 'center', behavior: 'smooth' });
+			(panels.authKey.style.display === 'none' ? clientId : key).inputElement.focus({ preventScroll: true });
+		};
+	}
+
+	/** What a failing check's row offers to do about it; most have only their hover. */
+	private checkAction(check: ICloudSetupCheck): ICheckAction | undefined {
+		if (check.ok) {
+			return undefined;
+		}
+		switch (check.id) {
+			case 'relay.url':
+				return this.setup?.relay.url ? undefined : { icon: Codicon.plug, label: localize('voltCloud.connectRelayShort', "Connect"), run: () => this.connectRelay() };
+			case 'tailscale.join':
+				return this.revealJoinKey && { icon: Codicon.key, label: localize('voltCloud.addKey', "Add Key"), run: () => this.revealJoinKey?.() };
+			case 'tailscale.running':
+				return this.setup?.tailscale.installed ? undefined : { icon: Codicon.linkExternal, label: localize('voltCloud.download', "Download"), run: () => this.openExternal(TAILSCALE_DOWNLOAD_URL) };
+			case 'aws.cli':
+				return { icon: Codicon.linkExternal, label: localize('voltCloud.download', "Download"), run: () => this.openExternal(AWS_CLI_URL) };
+			case 'cloudformation.stack':
+				return this.revealStack && { icon: Codicon.arrowUp, label: localize('voltCloud.createRole', "Create Role"), run: () => this.revealStack?.() };
+			default:
+				return undefined;
+		}
 	}
 
 	// Check setup
@@ -693,7 +925,7 @@ export class CloudMachinesPage extends Disposable {
 				: failing > 1
 					? localize('voltCloud.manyToFix', "{0} checks need attention", failing)
 					: localize('voltCloud.notChecked', "Not ready yet");
-		const check = this.button(head, Codicon.refresh, localize('voltCloud.checkSetupButton', "Check Setup"));
+		const check = this.button(head, Codicon.refresh, localize('voltCloud.checkAgain', "Check Again"));
 		this.host.store.add(check.onDidClick(() => void this.run(check, async () => this.applySetup(await this.cloud.getSetup(true)))));
 
 		if (!setup.checks.length) {
@@ -703,7 +935,7 @@ export class CloudMachinesPage extends Disposable {
 		const height = setup.checks.reduce((sum, item) => sum + delegate.getHeight(item), 0);
 		const listHost = append(group, $('.volt-cloud-list.volt-cloud-checks'));
 		listHost.style.height = `${height}px`;
-		const list = this.host.store.add(this.instantiationService.createInstance(WorkbenchList<ICloudSetupCheck>, 'voltCloudSetupChecks', listHost, delegate, [new CheckRenderer()], {
+		const list = this.host.store.add(this.instantiationService.createInstance(WorkbenchList<ICloudSetupCheck>, 'voltCloudSetupChecks', listHost, delegate, [new CheckRenderer(this.hover, item => this.checkAction(item))], {
 			identityProvider: { getId: (item: ICloudSetupCheck) => item.id },
 			multipleSelectionSupport: false,
 			horizontalScrolling: false,
@@ -711,7 +943,7 @@ export class CloudMachinesPage extends Disposable {
 			supportDynamicHeights: false,
 			accessibilityProvider: {
 				getWidgetAriaLabel: () => localize('voltCloud.checksAria', "Setup checks"),
-				getAriaLabel: (item: ICloudSetupCheck) => [item.label, checkStateLabel(item), item.detail, item.ok ? undefined : item.fix].filter(Boolean).join(', '),
+				getAriaLabel: (item: ICloudSetupCheck) => [item.label, checkStateLabel(item), item.detail, item.ok ? undefined : item.fix, item.help].filter(Boolean).join(', '),
 			},
 		}));
 		list.layout(height);
@@ -781,13 +1013,14 @@ export class CloudMachinesPage extends Disposable {
 			}
 			this.dropdown(control, this.regionOptions(setup.region), setup.region, localize('voltCloud.defaultRegion', "Default region"), region => this.setMethod(method, { profile: setup.identity?.profile, region }));
 		});
-		this.host.settingRow(group, localize('voltCloud.defaultLifetime', "Default lifetime"), localize('voltCloud.defaultLifetimeDesc', "How long a new machine runs before it stops itself. Extend one from its row."), control => {
+		this.host.settingRow(group, localize('voltCloud.defaultLifetime', "Default lifetime"), localize('voltCloud.defaultLifetimeDesc', "How long a new machine runs before it stops itself. Never keeps it running until you stop it."), control => {
 			// The contract's setMethod options carry no lifetime, so it is kept here; the launcher reads the same key.
-			const stored = this.storage.getNumber(VOLT_CLOUD_DEFAULT_HOURS_STORAGE_KEY, StorageScope.APPLICATION, DEFAULT_LIFETIME_HOURS);
-			const current = LIFETIME_HOURS.includes(stored) ? stored : DEFAULT_LIFETIME_HOURS;
-			const options = LIFETIME_HOURS.map(hours => ({
+			const current = normalizeLifetimeHours(this.storage.getNumber(VOLT_CLOUD_DEFAULT_HOURS_STORAGE_KEY, StorageScope.APPLICATION));
+			const options = VOLT_CLOUD_LIFETIME_HOURS.map(hours => ({
 				id: String(hours),
-				label: hours === 1 ? localize('voltCloud.hour', "1 hour") : localize('voltCloud.hours', "{0} hours", hours),
+				label: hours === VOLT_CLOUD_LIFETIME_NEVER
+					? localize('voltCloud.never', "Never")
+					: hours === 1 ? localize('voltCloud.hour', "1 hour") : localize('voltCloud.hours', "{0} hours", hours),
 			}));
 			this.dropdown(control, options, String(current), localize('voltCloud.defaultLifetime', "Default lifetime"), hours => {
 				this.storage.store(VOLT_CLOUD_DEFAULT_HOURS_STORAGE_KEY, Number(hours), StorageScope.APPLICATION, StorageTarget.USER);
@@ -796,7 +1029,7 @@ export class CloudMachinesPage extends Disposable {
 		this.host.settingRow(
 			group,
 			localize('voltCloud.costs', "Costs"),
-			localize('voltCloud.costsDesc', "Machines bill by the second while running. Each one stops itself at its expiry, even if this Mac is off when AWS allows the outside timer."),
+			localize('voltCloud.costsDesc', "Machines bill by the second while running. A machine set to Never keeps billing until you stop or terminate it. One with a lifetime stops itself at its expiry."),
 		);
 	}
 }

@@ -20,11 +20,12 @@ import { IEncryptionMainService } from '../../encryption/common/encryptionServic
 import { IEnvironmentMainService } from '../../environment/electron-main/environmentMainService.js';
 import { ILogService } from '../../log/common/log.js';
 import { asArray, asNumber, asRecord, asString, at, reviveCatalog } from '../common/cloudCatalog.js';
-import { bootstrapScript, CLOUD_ADMIN_USER, CLOUD_AGENT_USER, CLOUD_EXPIRY_FILE, CLOUD_GUARD_COMMAND, CLOUD_JOIN_KEY_PARAMETER, CLOUD_SERVER_PORT, CLOUD_SERVER_TOKEN_FILE, CLOUD_STAGE_FILE, CLOUD_WORKSPACE_PATH, redactCredentials, scanForCredentials } from '../common/cloudBootstrap.js';
+import { checksForVia, cloudRelayUrl, IRelayProbe, isConnectVia, RELAY_RUNNER_FILES_PATH, relayCheck, resolveConnectVia } from '../common/cloudConnect.js';
+import { bootstrapScript, CLOUD_ADMIN_USER, CLOUD_AGENT_USER, CLOUD_EXPIRY_FILE, CLOUD_GUARD_COMMAND, CLOUD_JOIN_KEY_PARAMETER, CLOUD_RELAY_CODE_PARAMETER, CLOUD_SERVER_PORT, CLOUD_SERVER_TOKEN_FILE, CLOUD_STAGE_FILE, CLOUD_WORKSPACE_PATH, redactCredentials, scanForCredentials } from '../common/cloudBootstrap.js';
 import { CLOUD_FABRIC_ENV, CLOUD_FABRIC_TAG, CLOUD_PARAMETER_ROOT, CLOUD_REAPER_ROLE, CLOUD_SCHEDULE_GROUP, CLOUD_STACK_NAME, CLOUD_WORKER_ROLE, cloudFormationTemplate, consoleUrl } from '../common/cloudFormation.js';
 import { canTransition, CloudLaunchStepId, CloudMachinePatch, failCurrentStep, isLaunchingState, isTerminalState, isUsableState, newLaunchSteps, stepActive, stepDone, stepNote, transition } from '../common/cloudLifecycle.js';
 import { recommendInstance } from '../common/cloudRecommend.js';
-import { CloudConnectMethod, CloudMachineState, ICloudIdentity, ICloudInstanceType, ICloudLaunchRequest, ICloudLaunchStep, ICloudMachine, ICloudMachineConnection, ICloudRecommendation, ICloudSetupCheck, ICloudSetupStatus, IVoltCloudService, VOLT_TUNNEL_TICKET_QUERY, CloudAgent, ICloudAgentSignIn, ICloudMachineChat, ICloudFetchChatsResult } from '../common/voltCloud.js';
+import { CloudConnectMethod, CloudConnectVia, CloudMachineState, ICloudIdentity, ICloudInstanceType, ICloudLaunchRequest, ICloudLaunchStep, ICloudMachine, ICloudMachineConnection, ICloudRecommendation, ICloudSetupCheck, ICloudSetupStatus, IVoltCloudService, VOLT_TUNNEL_TICKET_QUERY, CloudAgent, ICloudAgentSignIn, ICloudMachineChat, ICloudFetchChatsResult } from '../common/voltCloud.js';
 import { AwsCliError, fetchCatalog, findExecutable, IAwsOptions, IProcessResult, isAwsError, runAws, runProcess, toolPath } from '../node/awsCli.js';
 import { pinnedRequest } from '../../voltListeners/node/listenerTls.js';
 import { CloudSecretKey, CloudSecretStore, machineTokenKey, writeFileAtomic } from '../node/cloudSecrets.js';
@@ -35,8 +36,9 @@ import { findPeer, mintAuthKey, peerIPv4, TAILSCALE_WORKER_TAG, tailscaleStatus 
 
 const SETUP_CACHE_MS = 60_000;
 const CATALOG_CACHE_MS = 24 * 60 * 60 * 1000;
-const DEFAULT_HOURS = 4;
-const MAX_HOURS = 12;
+/** 0: no lifetime. The machine runs until it is stopped or terminated. */
+const DEFAULT_HOURS = 0;
+const MAX_HOURS = 24;
 const DEFAULT_DISK_GIB = 30;
 const LOGIN_MIN_VERSION = [2, 32, 0];
 const UBUNTU_AMI_PARAMETER = '/aws/service/canonical/ubuntu/server/24.04/stable/current';
@@ -49,7 +51,17 @@ interface ISettings {
 	roleArn?: string;
 	/** What the last launch learned about the outside reaper ("scheduled", or why not). */
 	reaper?: string;
+	/** How new machines connect; unset: Tailscale when its join key is set, else Volt Relay. */
+	via?: CloudConnectVia;
+	/** The relay this Volt is paired with, as a window reported it. No token. */
+	relayUrl?: string;
 }
+
+/** A relay runner that was online this recently still counts as online (windows report every few seconds). */
+const RELAY_ONLINE_MS = 45_000;
+const RELAY_MACHINE = 'This machine connects through Volt Relay: it takes work from Run on, and has no window, terminal, port forwarding or file copy of its own.';
+/** The single-use relay pairing code of a launch, until it is in SSM. */
+const relayCodeKey = (id: string) => `machine.${id}.relayCode`;
 
 /** What Volt made for a machine, to find and delete it later. No secret. */
 interface IMachineInternal {
@@ -63,6 +75,8 @@ interface IMachineInternal {
 	reaper?: 'scheduled' | 'skipped';
 	/** Found in the account, not launched by this Volt. */
 	adopted?: boolean;
+	/** Volt Relay machines: the relay the machine pairs with. */
+	relayUrl?: string;
 	/** The server's TLS listener (its plain port answers on the machine's loopback only). */
 	tlsPort?: number;
 	/** SHA-256 of the server's certificate, base64url, read over SSH when the machine was set up. */
@@ -136,6 +150,8 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 	private readonly expiryTimers = new Map<string, ReturnType<typeof setTimeout>>();
 	/** One loopback tunnel per machine in use, made on the first connection. */
 	private readonly tunnels = new Map<string, CloudTunnel>();
+	/** When a window last saw each Volt Relay machine's runner online. */
+	private readonly relayOnline = new Map<string, number>();
 	private disposed = false;
 
 	constructor(
@@ -188,6 +204,8 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 				region: asString(settings?.['region']),
 				roleArn: asString(settings?.['roleArn']),
 				reaper: asString(settings?.['reaper']),
+				via: isConnectVia(settings?.['via']) ? settings['via'] : undefined,
+				relayUrl: asString(settings?.['relayUrl']),
 			};
 		} catch {
 			// no settings yet
@@ -361,7 +379,7 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 		const supportsLogin = !!version && compareVersions(version.split('.').map(Number), LOGIN_MIN_VERSION) >= 0;
 		checks.push({
 			id: 'aws.cli', label: 'AWS CLI', ok: installed, optional: !needsAws,
-			...(installed ? { detail: version } : { fix: 'Install the AWS CLI: run "brew install awscli", or download it from https://aws.amazon.com/cli/. Then choose Check Again.' }),
+			...(installed ? { detail: version } : { detail: 'Not installed', fix: 'Run "brew install awscli", then Check Again', help: 'Install the AWS CLI: run "brew install awscli", or download it from https://aws.amazon.com/cli/. Then choose Check Again.' }),
 		});
 
 		this.region = undefined;
@@ -383,15 +401,30 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 				if (account && arn) {
 					identity = { account, arn, region, ...(this.settings.profile ? { profile: this.settings.profile } : {}) };
 				}
-				checks.push({ id: 'aws.identity', label: 'Signed in to AWS', ok: !!identity, optional: !needsAws, detail: arn?.replace(/(\d{8})(\d{4})/, (_m, _hidden: string, last: string) => `${String.fromCharCode(0x2022).repeat(3)}${last}`) });
+				const maskedArn = arn?.replace(/(\d{8})(\d{4})/, (_m, _hidden: string, last: string) => `${String.fromCharCode(0x2022).repeat(3)}${last}`);
+				checks.push({
+					id: 'aws.identity', label: 'Signed in to AWS', ok: !!identity, optional: !needsAws,
+					detail: account && arn ? `${String.fromCharCode(0x2022).repeat(3)}${account.slice(-4)} ${String.fromCharCode(0xb7)} ${arn.split(/[:/]/).pop()}` : 'No identity',
+					...(maskedArn ? { help: maskedArn } : {}),
+				});
 			} catch (error) {
 				const kind = isAwsError(error) ? error.kind : 'other';
+				const login = `${supportsLogin ? 'aws login' : 'aws sso login'}${this.settings.profile ? ` --profile ${this.settings.profile}` : ''}`;
 				const fix = method === 'accessKeys'
+					? 'Paste an access key ID and secret'
+					: kind === 'expiredToken'
+						? `Run "${login}", then Check Again`
+						: `Run "${supportsLogin ? 'aws login' : 'aws configure'}", then Check Again`;
+				const help = method === 'accessKeys'
 					? 'Paste an access key id and secret access key of an IAM user, or choose another way to connect.'
 					: kind === 'expiredToken'
-						? `Your AWS session has expired. Run "${supportsLogin ? 'aws login' : 'aws sso login'}${this.settings.profile ? ` --profile ${this.settings.profile}` : ''}" in a terminal, then choose Check Again.`
+						? `Your AWS session has expired. Run "${login}" in a terminal, then choose Check Again.`
 						: `Sign in with the AWS CLI: run "${supportsLogin ? 'aws login' : 'aws configure'}" in a terminal (or "aws configure sso" for IAM Identity Center), then choose Check Again.`;
-				checks.push({ id: 'aws.identity', label: 'Signed in to AWS', ok: false, optional: !needsAws, detail: kind === 'noCredentials' ? 'no credentials' : message(error), fix });
+				checks.push({
+					id: 'aws.identity', label: 'Signed in to AWS', ok: false, optional: !needsAws,
+					detail: kind === 'noCredentials' ? 'No credentials' : kind === 'expiredToken' ? 'Session expired' : 'Failed',
+					fix, help: kind === 'noCredentials' || kind === 'expiredToken' ? help : `${help}\n\n${message(error)}`,
+				});
 			}
 		}
 		checks.push({ id: 'aws.region', label: 'Region', ok: true, optional: !needsAws, detail: region });
@@ -404,50 +437,64 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 				this.aws(['iam', 'get-role', '--role-name', CLOUD_WORKER_ROLE], { base: true }).then(() => 'exists', error => isAwsError(error, 'notFound') ? 'missing' : denied(error)),
 			]);
 			checks.push(describe === undefined
-				? { id: 'ec2.describeInstanceTypes', label: 'List instance types', ok: true, detail: 'ec2:DescribeInstanceTypes' }
-				: { id: 'ec2.describeInstanceTypes', label: 'List instance types', ok: false, detail: denied(describe), fix: 'Allow ec2:DescribeInstanceTypes and ec2:DescribeInstanceTypeOfferings for this AWS user, or create the Volt stack (Recommended) and connect with it.' });
+				? { id: 'ec2.describeInstanceTypes', label: 'List instance types', ok: true, detail: 'Allowed' }
+				: { id: 'ec2.describeInstanceTypes', label: 'List instance types', ok: false, detail: isAwsError(describe, 'denied') ? 'Denied' : 'Failed', fix: 'Allow ec2:DescribeInstanceTypes, or use the Volt stack', help: `${denied(describe)}\n\nAllow ec2:DescribeInstanceTypes and ec2:DescribeInstanceTypeOfferings for this AWS user, or create the Volt stack (Recommended) and connect with it.` });
 			checks.push(run);
 			const usesStack = method === 'cloudformation';
 			checks.push({
-				id: 'iam.createRole', label: 'Give each machine its own role', ok: true, optional: true,
-				detail: usesStack
-					? (workerRole === 'exists' ? `${CLOUD_WORKER_ROLE} exists` : `${CLOUD_WORKER_ROLE}: ${workerRole}`)
-					: 'iam:CreateRole cannot be tested without creating a role; the first launch will tell',
+				id: 'iam.createRole', label: 'Role for each machine', ok: true, optional: true,
+				detail: usesStack ? (workerRole === 'exists' ? 'Role exists' : workerRole === 'missing' ? 'Role missing' : 'Not checked') : 'Checked at first launch',
+				help: usesStack
+					? `${CLOUD_WORKER_ROLE}: ${workerRole}`
+					: 'iam:CreateRole cannot be tested without creating a role; the first launch will tell.',
 			});
 			checks.push({
 				id: 'cloudformation.stack', label: 'Volt stack (CloudFormation)', ok: stack.exists, optional: !usesStack,
 				detail: stack.detail,
 				...(stack.exists ? {} : {
-					fix: stack.denied
-						? `This AWS user may not use CloudFormation (${stack.detail}). Ask the account owner to create the "${CLOUD_STACK_NAME}" stack from the template, or connect with the AWS CLI instead.`
-						: `Create the "${CLOUD_STACK_NAME}" stack: choose Create Stack, or upload the template in the AWS console.`
+					fix: stack.denied ? 'Ask the account owner to create the stack' : 'Create the role under Connect AWS',
+					help: stack.denied
+						? `This AWS user may not use CloudFormation (${stack.why ?? stack.detail}). Ask the account owner to create the "${CLOUD_STACK_NAME}" stack from the template, or connect with the AWS CLI instead.`
+						: `${stack.why ? `${stack.why}\n\n` : ''}Create the "${CLOUD_STACK_NAME}" stack: choose Deploy with AWS CLI under Connect AWS, or upload the template in the AWS console.`
 				}),
 			});
 			checks.push({
-				id: 'scheduler.reaper', label: 'End machines from AWS when Volt is closed', ok: this.settings.reaper === undefined || this.settings.reaper === 'scheduled', optional: true,
-				detail: this.settings.reaper ?? 'not tried yet; machines always end themselves at their expiry',
-				...(this.settings.reaper && this.settings.reaper !== 'scheduled' ? { fix: 'Allow iam:PassRole to scheduler.amazonaws.com and scheduler:CreateSchedule for this AWS user, or create the Volt stack. Without it a machine still powers itself off at its expiry, and Volt ends it while it is open.' } : {}),
+				id: 'scheduler.reaper', label: 'Stop timer outside this Mac', ok: this.settings.reaper === undefined || this.settings.reaper === 'scheduled', optional: true,
+				detail: this.settings.reaper === undefined ? 'Not tried yet' : this.settings.reaper === 'scheduled' ? 'Scheduled' : this.settings.reaper.includes('denied') ? 'Denied' : 'Skipped',
+				...(this.settings.reaper && this.settings.reaper !== 'scheduled'
+					? { fix: 'Allow scheduler:CreateSchedule, or use the Volt stack', help: `${this.settings.reaper}\n\nAllow iam:PassRole to scheduler.amazonaws.com and scheduler:CreateSchedule for this AWS user, or create the Volt stack. Without it a machine with a lifetime still powers itself off at its expiry, and Volt ends it while it is open.` }
+					: { help: 'AWS ends a machine at its expiry even when Volt is closed. Machines with a lifetime also power themselves off at their expiry. A machine set to Never has no timer.' }),
 			});
 		}
+
+		// The relay: a machine with no inbound rule connects out to it.
+		const join = hasOAuth ? 'oauthClient' : hasAuthKey ? 'authKey' : undefined;
+		const via = resolveConnectVia(this.settings.via, join);
+		const relayUrl = this.settings.relayUrl;
+		const probe = via === 'relay' && cloudRelayUrl(relayUrl) ? await this.probeRelay(cloudRelayUrl(relayUrl)!) : undefined;
+		checks.push(relayCheck(relayUrl, probe, !needsAws));
 
 		// The tailnet: how Volt reaches a machine that has no inbound rule at all.
 		checks.push({
 			id: 'tailscale.running', label: 'Tailscale on this computer', ok: tailscale.running, optional: !needsAws,
-			detail: tailscale.running ? tailscale.tailnet : tailscale.installed ? 'not connected' : 'not installed',
-			...(tailscale.running ? {} : { fix: tailscale.installed ? 'Open Tailscale and connect to your tailnet.' : 'Install Tailscale from https://tailscale.com/download and sign in.' }),
+			detail: tailscale.running ? (tailscale.tailnet ?? 'Connected') : tailscale.installed ? 'Not connected' : 'Not installed',
+			...(tailscale.running ? {} : tailscale.installed
+				? { fix: 'Open Tailscale and connect' }
+				: { fix: 'Install Tailscale and sign in', help: 'Install Tailscale from https://tailscale.com/download and sign in.' }),
 		});
-		const join = hasOAuth ? 'oauthClient' : hasAuthKey ? 'authKey' : undefined;
 		checks.push({
-			id: 'tailscale.join', label: 'A way for machines to join your tailnet', ok: !!join, optional: !needsAws,
-			detail: join === 'oauthClient' ? 'OAuth client: one single-use key per machine' : join === 'authKey' ? 'one auth key, for the next launch only' : 'not set',
-			...(join ? {} : { fix: `Add a Tailscale OAuth client (Settings > OAuth clients: scope "Auth Keys" write, tag ${TAILSCALE_WORKER_TAG}), or paste one auth key from https://login.tailscale.com/admin/settings/keys with Reusable off, Ephemeral on, Pre-approved on and the tag ${TAILSCALE_WORKER_TAG}.` }),
+			id: 'tailscale.join', label: 'Tailnet join key', ok: !!join, optional: !needsAws,
+			detail: join === 'oauthClient' ? 'OAuth client' : join === 'authKey' ? 'Auth key (next launch)' : 'Not set',
+			...(join ? { help: join === 'oauthClient' ? 'Volt makes one single-use key for each machine with the OAuth client.' : 'One auth key, used by the next launch only.' } : { fix: 'Add a Tailscale auth key or OAuth client', help: `Add a Tailscale OAuth client (Settings > OAuth clients: scope "Auth Keys" write, tag ${TAILSCALE_WORKER_TAG}), or paste one auth key from https://login.tailscale.com/admin/settings/keys with Reusable off, Ephemeral on, Pre-approved on and the tag ${TAILSCALE_WORKER_TAG}.` }),
 		});
 		const hasWorkerTag = tailscale.peers.some(peer => peer.tags.includes(TAILSCALE_WORKER_TAG));
 		checks.push({
 			id: 'tailscale.tag', label: `Tailnet policy has ${TAILSCALE_WORKER_TAG}`, ok: true, optional: true,
-			detail: hasWorkerTag ? 'a machine with the tag is on the tailnet' : `cannot be checked from here: the policy must define ${TAILSCALE_WORKER_TAG} and let you SSH to it as "${CLOUD_AGENT_USER}" and "${CLOUD_ADMIN_USER}"`,
+			detail: hasWorkerTag ? 'Tag seen on the tailnet' : 'Not checked',
+			help: hasWorkerTag ? `A machine with ${TAILSCALE_WORKER_TAG} is on the tailnet.` : `This cannot be checked from here: the policy must define ${TAILSCALE_WORKER_TAG} and let you SSH to it as "${CLOUD_AGENT_USER}" and "${CLOUD_ADMIN_USER}".`,
 		});
 
+		const used = checksForVia(checks, via);
 		return {
 			method,
 			cli: { installed, ...(version ? { version } : {}), supportsLogin },
@@ -455,13 +502,71 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 			profiles,
 			region,
 			tailscale: { installed: tailscale.installed, running: tailscale.running, ...(tailscale.tailnet ? { tailnet: tailscale.tailnet } : {}), join },
-			checks,
-			ready: checks.every(check => check.ok || check.optional),
+			via,
+			relay: { ...(relayUrl ? { url: relayUrl } : {}), reachable: !!probe?.reachable },
+			checks: used,
+			ready: used.every(check => check.ok || check.optional),
 			checkedAt: Date.now(),
 		};
 	}
 
-	private async checkStack(region: string): Promise<{ exists: boolean; denied: boolean; detail: string }> {
+	/** Whether the relay answers from this computer, and hands out its runner. No token is sent. */
+	private async probeRelay(url: string): Promise<IRelayProbe> {
+		const get = async (path: string) => {
+			const response = await fetch(`${url}${path}`, { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(8_000) });
+			return response.ok ? await response.json() as unknown : undefined;
+		};
+		try {
+			const health = await get('/healthz');
+			if (at(health, 'ok') !== true) {
+				return { reachable: false, servesRunner: false, error: 'it is not a Volt Relay' };
+			}
+			const runner = await get(RELAY_RUNNER_FILES_PATH).catch(() => undefined);
+			return { reachable: true, servesRunner: !!asRecord(at(runner, 'files')) };
+		} catch (error) {
+			return { reachable: false, servesRunner: false, error: message(error) };
+		}
+	}
+
+	async setConnectVia(via: CloudConnectVia): Promise<ICloudSetupStatus> {
+		await this.loaded;
+		if (!isConnectVia(via)) {
+			throw new Error('Machines connect through Volt Relay or Tailscale.');
+		}
+		await this.saveSettings({ via });
+		return this.invalidate();
+	}
+
+	async setRelay(url: string | undefined): Promise<ICloudSetupStatus> {
+		await this.loaded;
+		const next = url?.trim().replace(/\/+$/, '') || undefined;
+		if (next !== undefined && !/^https?:\/\/[^\s@?#]+$/.test(next)) {
+			throw new Error('That is not a relay address.');
+		}
+		if (next === this.settings.relayUrl) {
+			return this.getSetup();
+		}
+		await this.saveSettings({ relayUrl: next });
+		return this.invalidate();
+	}
+
+	async noteRelayRunner(id: string, online: boolean): Promise<void> {
+		await this.loaded;
+		if (this.records.get(id)?.machine.via !== 'relay') {
+			return;
+		}
+		if (online) {
+			this.relayOnline.set(id, Date.now());
+		} else {
+			this.relayOnline.delete(id);
+		}
+	}
+
+	private relayRunnerOnline(id: string): boolean {
+		return Date.now() - (this.relayOnline.get(id) ?? 0) < RELAY_ONLINE_MS;
+	}
+
+	private async checkStack(region: string): Promise<{ exists: boolean; denied: boolean; detail: string; why?: string }> {
 		try {
 			const stacks = await this.aws(['cloudformation', 'describe-stacks', '--stack-name', CLOUD_STACK_NAME], { region, base: true });
 			const stack = asArray(at(stacks, 'Stacks'))[0];
@@ -474,12 +579,12 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 			return { exists, denied: false, detail: status };
 		} catch (error) {
 			if (isAwsError(error, 'notFound')) {
-				return { exists: false, denied: false, detail: 'not created' };
+				return { exists: false, denied: false, detail: 'Not created' };
 			}
 			if (isAwsError(error, 'denied')) {
-				return { exists: false, denied: true, detail: `denied: ${error.action ?? 'cloudformation:DescribeStacks'}` };
+				return { exists: false, denied: true, detail: 'Denied', why: `denied: ${error.action ?? 'cloudformation:DescribeStacks'}` };
 			}
-			return { exists: false, denied: false, detail: message(error) };
+			return { exists: false, denied: false, detail: 'Failed', why: message(error) };
 		}
 	}
 
@@ -490,13 +595,13 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 			const ami = await this.ubuntuImage(region, 'arm64');
 			await this.aws(['ec2', 'run-instances', '--dry-run', '--image-id', ami, '--instance-type', 't4g.large',
 				'--tag-specifications', `ResourceType=instance,Tags=[${this.tags('w000000')}]`, `ResourceType=volume,Tags=[${this.tags('w000000')}]`], { region });
-			return { id: 'ec2.runInstances', label, ok: false, detail: 'the dry run was not refused', fix: 'Choose Check Again.' };
+			return { id: 'ec2.runInstances', label, ok: false, detail: 'Dry run not refused', fix: 'Choose Check Again' };
 		} catch (error) {
 			if (isAwsError(error, 'dryRunOk')) {
-				return { id: 'ec2.runInstances', label, ok: true, detail: 'ec2:RunInstances (dry run)' };
+				return { id: 'ec2.runInstances', label, ok: true, detail: 'Allowed (dry run)' };
 			}
-			const detail = isAwsError(error, 'denied') ? `denied: ${error.action ?? 'ec2:RunInstances'}` : message(error);
-			return { id: 'ec2.runInstances', label, ok: false, detail, fix: 'Allow ec2:RunInstances, ec2:CreateTags and ssm:GetParameter (for the Ubuntu image id) for this AWS user, or create the Volt stack (Recommended) and connect with it.' };
+			const why = isAwsError(error, 'denied') ? `denied: ${error.action ?? 'ec2:RunInstances'}` : message(error);
+			return { id: 'ec2.runInstances', label, ok: false, detail: isAwsError(error, 'denied') ? 'Denied' : 'Failed', fix: 'Allow ec2:RunInstances, or use the Volt stack', help: `${why}\n\nAllow ec2:RunInstances, ec2:CreateTags and ssm:GetParameter (for the Ubuntu image id) for this AWS user, or create the Volt stack (Recommended) and connect with it.` };
 		}
 	}
 
@@ -669,8 +774,9 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 			return existing.machine;
 		}
 		const hours = request.hours ?? DEFAULT_HOURS;
-		if (!Number.isFinite(hours) || hours < 1 || hours > MAX_HOURS) {
-			throw new Error(`A cloud machine lives between 1 and ${MAX_HOURS} hours.`);
+		// 0: no lifetime; nothing stops the machine but the user.
+		if (!Number.isFinite(hours) || (hours !== 0 && (hours < 1 || hours > MAX_HOURS))) {
+			throw new Error(`A cloud machine lives between 1 and ${MAX_HOURS} hours, or 0 for no limit.`);
 		}
 		const diskGiB = request.diskGiB ?? DEFAULT_DISK_GIB;
 		if (!Number.isInteger(diskGiB) || diskGiB < 16 || diskGiB > 500) {
@@ -681,8 +787,20 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 		if (!type) {
 			throw new Error(`${request.instanceType} is not an instance type Volt offers in ${region}.`);
 		}
-		if (!await this.secrets.has(CloudSecretKey.TailscaleOAuthClientSecret) && !await this.secrets.has(CloudSecretKey.TailscaleAuthKey)) {
-			throw new Error(`Machines need a way to join your tailnet first: add a Tailscale OAuth client or paste one auth key (tag ${TAILSCALE_WORKER_TAG}).`);
+		const hasJoin = await this.secrets.has(CloudSecretKey.TailscaleOAuthClientSecret) || await this.secrets.has(CloudSecretKey.TailscaleAuthKey);
+		const via = resolveConnectVia(this.settings.via, hasJoin ? 'authKey' : undefined);
+		const relayUrl = via === 'relay' ? cloudRelayUrl(this.settings.relayUrl) : undefined;
+		if (via === 'relay') {
+			if (!relayUrl) {
+				throw new Error(this.settings.relayUrl
+					? `A machine in AWS cannot reach ${this.settings.relayUrl}: the relay needs a public https address.`
+					: 'Machines connect through Volt Relay, and this Volt is not connected to one. Choose Connect to Volt Relay first, or switch to Tailscale in Settings > Cloud Machines.');
+			}
+			if (!request.relayPairingCode || !/^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$/.test(request.relayPairingCode)) {
+				throw new Error('The relay did not give a pairing code for the new machine. Check that Volt is connected to the relay, then launch again.');
+			}
+		} else if (!hasJoin) {
+			throw new Error(`Machines need a way to join your tailnet first: add a Tailscale OAuth client or paste one auth key (tag ${TAILSCALE_WORKER_TAG}), or switch to Volt Relay in Settings > Cloud Machines.`);
 		}
 		// A second call with the token may have arrived while the list loaded.
 		const raced = [...this.records.values()].find(record => record.internal.idempotencyToken === request.idempotencyToken);
@@ -704,14 +822,18 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 			state: 'requested',
 			createdAt: now,
 			updatedAt: now,
-			expiresAt: now + hours * 3600_000,
-			serverPort: CLOUD_SERVER_PORT,
+			...(hours > 0 ? { expiresAt: now + hours * 3600_000 } : {}),
+			via,
+			...(via === 'relay' ? {} : { serverPort: CLOUD_SERVER_PORT }),
 			workspacePath: CLOUD_WORKSPACE_PATH,
 			...(type.pricePerHour !== undefined ? { pricePerHour: type.pricePerHour } : {}),
 			...(request.chatId ? { chatId: request.chatId } : {}),
-			steps: newLaunchSteps(),
+			steps: newLaunchSteps(via),
 		};
-		this.records.set(id, { machine, internal: { idempotencyToken: request.idempotencyToken, arch: type.arch, diskGiB, hours } });
+		if (via === 'relay' && request.relayPairingCode) {
+			await this.secrets.set(relayCodeKey(id), request.relayPairingCode);
+		}
+		this.records.set(id, { machine, internal: { idempotencyToken: request.idempotencyToken, arch: type.arch, diskGiB, hours, ...(relayUrl ? { relayUrl } : {}) } });
 		await this.persist();
 		this._onDidChangeMachine.fire(machine);
 		this.armExpiry(id);
@@ -769,8 +891,9 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 				this.ubuntuImage(region, internal.arch ?? 'arm64'),
 				this.aws(['ec2', 'describe-vpcs', '--filters', 'Name=isDefault,Values=true'], { region }).then(answer => asString(at(asArray(at(answer, 'Vpcs'))[0], 'VpcId'))),
 				this.aws(['sts', 'get-caller-identity'], { region }),
-				this.joinKey(id),
+				internal.relayUrl ? this.relayCode(id) : this.joinKey(id),
 			]);
+			const keyParameter = internal.relayUrl ? CLOUD_RELAY_CODE_PARAMETER : CLOUD_JOIN_KEY_PARAMETER;
 			if (!vpc) {
 				throw new Error(`${region} has no default VPC. Create one with "aws ec2 create-default-vpc --region ${region}", or pick another region.`);
 			}
@@ -785,16 +908,16 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 				shared ? Promise.resolve() : this.createWorkerRole(names.resource, id, `arn:${partition}:ssm:${region}:${account}:parameter${names.paramPrefix}/*`),
 				this.aws(['ec2', 'create-security-group', '--group-name', names.resource, '--description', 'Volt cloud machine: no inbound', '--vpc-id', vpc,
 					'--tag-specifications', `ResourceType=security-group,Tags=[${this.tags(id)}]`], { region }).then(answer => asString(at(answer, 'GroupId'))),
-				this.putJoinKey(region, `${names.paramPrefix}/${CLOUD_JOIN_KEY_PARAMETER}`, joinKey),
+				this.putJoinKey(region, `${names.paramPrefix}/${keyParameter}`, joinKey),
 			]);
 			if (!securityGroupId) {
 				throw new Error('AWS did not return the security group.');
 			}
 			await this.change(id, current => current, { securityGroupId });
 			// A pasted key is for one launch: it is in SSM now, where only this machine's role reads it.
-			await this.secrets.delete(CloudSecretKey.TailscaleAuthKey);
+			await this.secrets.delete(internal.relayUrl ? relayCodeKey(id) : CloudSecretKey.TailscaleAuthKey);
 
-			const script = bootstrapScript({ workerId: id, host: names.host, region, paramPrefix: names.paramPrefix, hours: Math.max(0.05, ((machine.expiresAt ?? Date.now()) - Date.now()) / 3600_000), port: machine.serverPort });
+			const script = bootstrapScript({ workerId: id, host: names.host, region, paramPrefix: names.paramPrefix, hours: machine.expiresAt === undefined ? 0 : Math.max(0.05, (machine.expiresAt - Date.now()) / 3600_000), port: machine.serverPort, ...(internal.relayUrl ? { relayUrl: internal.relayUrl } : {}) });
 			if (scanForCredentials(script).length || script.includes(joinKey)) {
 				throw new Error('The worker script looks like it holds a credential; nothing was launched.');
 			}
@@ -812,6 +935,15 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 		} catch (error) {
 			await this.fail(id, error);
 		}
+	}
+
+	/** The single-use code the worker pairs its runner with, as the launching window got it from the relay. */
+	private async relayCode(id: string): Promise<string> {
+		const code = await this.secrets.get(relayCodeKey(id));
+		if (!code) {
+			throw new Error('There is no relay pairing code for this machine. Launch it again.');
+		}
+		return code;
 	}
 
 	/** The single-use key the worker joins the tailnet with. */
@@ -916,11 +1048,14 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 				}
 				return state === 'running' ? true : undefined;
 			});
-			await this.steps(id, steps => stepActive(stepDone(steps, CloudLaunchStepId.Boot), CloudLaunchStepId.Join, 'Waiting for the machine on your tailnet'));
+			await this.steps(id, steps => stepActive(stepDone(steps, CloudLaunchStepId.Boot), CloudLaunchStepId.Join, record.machine.via === 'relay' ? 'Waiting for the machine to pair with your relay' : 'Waiting for the machine on your tailnet'));
 			await this.move(id, 'joining');
 		}
 
 		record = this.expect(id, launching);
+		if (record.machine.via === 'relay') {
+			return this.watchRelayLaunch(id, region, names.paramPrefix);
+		}
 		if (record.machine.state === 'joining') {
 			const parameter = `${names.paramPrefix}/${CLOUD_JOIN_KEY_PARAMETER}`;
 			let keyGone = false;
@@ -973,6 +1108,26 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 		await this.readServerAccess(id, ip, port);
 		await this.poll(id, launching, 1_000, 60_000, 'The Volt server on the machine did not answer.', async () => await this.healthy(id, ip) ? true : undefined);
 		await this.change(id, machine => ({ ...machine, steps: stepDone(stepDone(machine.steps, CloudLaunchStepId.Server, `${ip}:${this.record(id).internal.tlsPort ?? port}`), CloudLaunchStepId.Ready) }));
+		await this.move(id, 'ready');
+	}
+
+	/**
+	 * A Volt Relay machine has no address this computer can reach, so there is nothing to read its
+	 * progress from. Two things are visible: the pairing code leaving SSM (the machine read it), and
+	 * its runner coming online on the relay, which the bootstrap starts last (a window reports it).
+	 */
+	private async watchRelayLaunch(id: string, region: string, paramPrefix: string): Promise<void> {
+		const launching = isLaunchingState;
+		if (this.expect(id, launching).machine.state === 'joining') {
+			const parameter = `${paramPrefix}/${CLOUD_RELAY_CODE_PARAMETER}`;
+			await this.poll(id, launching, 3_000, 10 * 60_000, 'The machine did not read its pairing code in 10 minutes. Check that its role may read the SSM parameter.', async () =>
+				this.relayRunnerOnline(id) || await this.aws(['ssm', 'get-parameter', '--name', parameter], { region }).then(() => false, error => isAwsError(error, 'notFound')) ? true : undefined);
+			await this.steps(id, steps => stepActive(stepDone(steps, CloudLaunchStepId.Join, 'Pairing code read'), CloudLaunchStepId.Install, 'System packages, Node.js, agent CLIs and Volt'));
+			await this.move(id, 'installing');
+		}
+		await this.poll(id, launching, 2_000, 20 * 60_000, 'The machine\'s runner did not come online on your relay in 20 minutes. Keep a Volt window open while it starts, and check that the relay is reachable from AWS and still paired with this Volt.', async () => this.relayRunnerOnline(id) ? true : undefined);
+		const relay = this.record(id).internal.relayUrl ?? '';
+		await this.change(id, machine => ({ ...machine, steps: stepDone(stepDone(stepDone(machine.steps, CloudLaunchStepId.Install, ''), CloudLaunchStepId.Server, relay.replace(/^https:\/\//, '')), CloudLaunchStepId.Ready) }));
 		await this.move(id, 'ready');
 	}
 
@@ -1201,6 +1356,11 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 			try {
 				await this.aws(['ec2', 'start-instances', '--instance-ids', instanceId], { region });
 				await this.poll(id, resuming, 3_000, 5 * 60_000, 'The instance did not start in 5 minutes.', async () => await this.instanceState(region, instanceId) === 'running' ? true : undefined);
+				if (machine.via === 'relay') {
+					this.relayOnline.delete(id);
+					await this.poll(id, resuming, 2_000, 5 * 60_000, 'The machine\'s runner did not come back online on your relay.', async () => this.relayRunnerOnline(id) ? true : undefined);
+					return await this.move(id, 'ready');
+				}
 				const host = machine.tailnetHost ?? this.names(id).host;
 				// An ephemeral node that was offline for long is removed from the tailnet and cannot return.
 				const ip = await this.poll(id, resuming, 3_000, 4 * 60_000, 'The machine did not come back to your tailnet. Tailscale removes an ephemeral machine that was offline for a while; terminate this one and launch a new one.', async () => {
@@ -1311,7 +1471,7 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 
 			// Everything else made for it.
 			if (ownsNamedResources) {
-				await gone('join key', ['ssm', 'delete-parameter', '--name', `${names.paramPrefix}/${CLOUD_JOIN_KEY_PARAMETER}`], { region });
+				await gone('join key', ['ssm', 'delete-parameter', '--name', `${names.paramPrefix}/${machine.via === 'relay' ? CLOUD_RELAY_CODE_PARAMETER : CLOUD_JOIN_KEY_PARAMETER}`], { region });
 				left.push(...await this.deleteReaper(id, region, !!internal.sharedRole));
 				let securityGroupId = internal.securityGroupId;
 				if (!securityGroupId) {
@@ -1347,6 +1507,8 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 			this.closeTunnel(id);
 			await this.secrets.delete(machineTokenKey(id));
 			await this.secrets.delete(deviceTokenKey(id));
+			await this.secrets.delete(relayCodeKey(id));
+			this.relayOnline.delete(id);
 			await this.secrets.delete(workbenchTokenKey(id));
 			if (left.length) {
 				this.logService.warn(`[volt cloud] ${id} terminated; left behind: ${left.join('; ')}`);
@@ -1371,8 +1533,15 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 			if (isTerminalState(machine.state) || machine.state === 'terminating' || machine.state === 'failed') {
 				throw new Error('This machine cannot be extended any more.');
 			}
-			// Never more than twelve hours ahead of now.
-			const expiresAt = Math.min(Math.max(machine.expiresAt ?? Date.now(), Date.now()) + hours * 3600_000, Date.now() + MAX_HOURS * 3600_000);
+			if (machine.expiresAt === undefined) {
+				throw new Error('This machine has no time limit: it runs until you stop it.');
+			}
+			if (machine.via === 'relay') {
+				// Its own poweroff timer cannot be moved without a way in.
+				throw new Error('A machine on Volt Relay keeps the lifetime it was launched with. Launch with Never to have no limit.');
+			}
+			// Never more than MAX_HOURS ahead of now.
+			const expiresAt = Math.min(Math.max(machine.expiresAt, Date.now()) + hours * 3600_000, Date.now() + MAX_HOURS * 3600_000);
 			// The machine's own timer first: if it cannot be moved, the old deadline stands.
 			if (machine.tailnetIp && machine.state !== 'stopped' && machine.state !== 'stopping') {
 				const seconds = Math.floor(expiresAt / 1000);
@@ -1508,6 +1677,9 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 
 	private machineIp(id: string): string {
 		const machine = this.record(id).machine;
+		if (machine.via === 'relay') {
+			throw new Error(RELAY_MACHINE);
+		}
 		if (!machine.tailnetIp || !isUsableState(machine.state)) {
 			throw new Error('The machine is not running.');
 		}
@@ -1604,7 +1776,7 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 		const machine = this.record(id).machine;
 		const ip = machine.tailnetIp;
 		if (!ip || !isUsableState(machine.state)) {
-			throw new Error('The machine is not running.');
+			throw new Error(machine.via === 'relay' ? RELAY_MACHINE : 'The machine is not running.');
 		}
 		if (!/^\/[\w./@+ -]*$/.test(remotePath) || remotePath.split('/').includes('..')) {
 			throw new Error('The folder on the machine must be an absolute path.');
@@ -1696,7 +1868,7 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 		const machine = this.record(id).machine;
 		const ip = machine.tailnetIp;
 		if (!ip || !isUsableState(machine.state)) {
-			throw new Error('The machine is not running.');
+			throw new Error(machine.via === 'relay' ? RELAY_MACHINE : 'The machine is not running.');
 		}
 		if (chatIds && !Array.isArray(chatIds)) {
 			throw new Error('The chats to copy must be a list of ids.');

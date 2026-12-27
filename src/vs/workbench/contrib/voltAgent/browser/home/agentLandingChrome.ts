@@ -581,8 +581,19 @@ export class AgentLandingChrome extends Disposable {
 	 */
 	private async pickMachine(pick: MachinePick): Promise<void> {
 		switch (pick.kind) {
-			case 'setup':
-				await this.machines.openSetup();
+			case 'new': {
+				try {
+					const machine = await this.machines.newMachine({ chatId: this.draftContext?.chatId(), prompt: this.draftContext?.prompt() });
+					if (machine) {
+						this.setMachineTarget({ machineId: machine.id });
+					}
+				} catch (err) {
+					this.notificationService.error(localize('voltAgent.env.launchFailed', "Could not launch the AWS machine: {0}", err instanceof Error ? err.message : String(err)));
+				}
+				return;
+			}
+			case 'connect':
+				await this.machines.connectComputer();
 				return;
 			case 'open':
 				await this.machines.openMachine(pick.machineId);

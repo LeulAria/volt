@@ -108,8 +108,14 @@ const LAUNCH_STEPS: readonly { readonly id: CloudLaunchStepId; readonly label: s
 	{ id: CloudLaunchStepId.Ready, label: 'Ready' },
 ];
 
-export function newLaunchSteps(): ICloudLaunchStep[] {
-	return LAUNCH_STEPS.map(step => ({ id: step.id, label: step.label, state: 'pending' }));
+/** With Volt Relay the same steps happen, under the names of what the machine does instead. */
+const RELAY_STEP_LABELS: Partial<Record<string, string>> = {
+	[CloudLaunchStepId.Join]: 'Connect to Volt Relay',
+	[CloudLaunchStepId.Server]: 'Start relay runner',
+};
+
+export function newLaunchSteps(via?: 'relay' | 'tailscale'): ICloudLaunchStep[] {
+	return LAUNCH_STEPS.map(step => ({ id: step.id, label: (via === 'relay' ? RELAY_STEP_LABELS[step.id] : undefined) ?? step.label, state: 'pending' }));
 }
 
 function setStep(steps: readonly ICloudLaunchStep[], id: string, change: (step: ICloudLaunchStep) => ICloudLaunchStep): ICloudLaunchStep[] {

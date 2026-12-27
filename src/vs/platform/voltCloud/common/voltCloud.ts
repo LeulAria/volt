@@ -26,14 +26,23 @@ export type CloudConnectMethod =
 	/** The user's own computer running `npx volt-run`; no AWS at all. */
 	| 'deviceAgent';
 
+/** How a new machine connects back to this computer. */
+export type CloudConnectVia =
+	/** The machine connects out to the user's Volt Relay over TLS and pairs with a single-use code. No Tailscale. */
+	| 'relay'
+	/** The machine joins the user's tailnet; Volt reaches its server over it. */
+	| 'tailscale';
+
 export interface ICloudSetupCheck {
 	readonly id: string;
 	readonly label: string;
 	readonly ok: boolean;
-	/** What was found, in a few words ("2.31.32", "denied: iam:PassRole"). */
+	/** What was found, in a few words ("2.31.32", "Denied", "Not set"). */
 	readonly detail?: string;
-	/** The exact thing to do when it is not ok. */
+	/** What to do when it is not ok, in one short line. */
 	readonly fix?: string;
+	/** The long explanation (the account's own words, the exact steps), for a hover. */
+	readonly help?: string;
 	/** A check that does not block launching (e.g. the outside reaper). */
 	readonly optional?: boolean;
 }
@@ -58,6 +67,11 @@ export interface ICloudSetupStatus {
 		/** How workers get their one-off join key. */
 		readonly join: 'oauthClient' | 'authKey' | undefined;
 	};
+	/** The way in use: the user's choice, else Tailscale when its join key is set, else Volt Relay. */
+	readonly via: CloudConnectVia;
+	/** The relay this Volt is paired with, as the windows last reported it. */
+	readonly relay: { readonly url?: string; readonly reachable: boolean };
+	/** The checks of the way in use only. */
 	readonly checks: readonly ICloudSetupCheck[];
 	/** Every non-optional check passed. */
 	readonly ready: boolean;
@@ -116,6 +130,9 @@ export interface ICloudMachine {
 	readonly updatedAt: number;
 	/** Hard expiry; enforced inside the VM, by the main process and (when allowed) by EventBridge. */
 	readonly expiresAt?: number;
+	/** How it connects; absent on machines from before the choice existed (Tailscale). */
+	readonly via?: CloudConnectVia;
+	/** Its tailnet name; with Volt Relay, the name its runner takes on the relay. */
 	readonly tailnetHost?: string;
 	readonly tailnetIp?: string;
 	readonly serverPort?: number;
@@ -151,10 +168,15 @@ export interface ICloudFetchChatsResult {
 export interface ICloudLaunchRequest {
 	readonly instanceType: string;
 	readonly region?: string;
-	/** Hard lifetime, 1 to 12 hours (default 4). */
+	/** Hard lifetime in hours: 1 to 24, or 0 for none (the default: it runs until stopped or terminated, and has no `expiresAt`). */
 	readonly hours?: number;
 	readonly diskGiB?: number;
 	readonly chatId?: string;
+	/**
+	 * With Volt Relay: a single-use runner pairing code the window got from the relay (POST
+	 * /api/pairings). Kept encrypted until it is in SSM; never in the machine's record.
+	 */
+	readonly relayPairingCode?: string;
 	/** Same token, same machine: a retried launch never starts a second VM. */
 	readonly idempotencyToken: string;
 }
@@ -224,6 +246,12 @@ export interface IVoltCloudService {
 	setTailscaleOAuthClient(clientId: string, clientSecret: string): Promise<ICloudSetupStatus>;
 	/** One one-off key for the next launch only. */
 	setTailscaleAuthKey(authKey: string): Promise<ICloudSetupStatus>;
+	/** Volt Relay or Tailscale for new machines. Machines that already run keep their way. */
+	setConnectVia(via: CloudConnectVia): Promise<ICloudSetupStatus>;
+	/** The relay this Volt is paired with (its URL only, never a token), reported by a window. */
+	setRelay(url: string | undefined): Promise<ICloudSetupStatus>;
+	/** A window saw the machine's runner on the relay (online or not). Volt Relay machines only. */
+	noteRelayRunner(id: string, online: boolean): Promise<void>;
 	/** The stack template and the console page to create it from. */
 	cloudFormation(): Promise<{ readonly template: string; readonly templatePath: string; readonly consoleUrl: string; readonly stackName: string }>;
 	/** Creates the stack with the CLI when the account allows it. */

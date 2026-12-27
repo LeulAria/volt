@@ -1047,10 +1047,147 @@
 .volt-settings-cloud .volt-cloud-current {
 	display: inline-flex;
 	align-items: center;
-	gap: 6px;
-	height: 28px;
-	font-size: 12.5px;
+	gap: 5px;
+	height: 22px;
+	padding: 0 8px;
+	border: 1px solid var(--volt-settings-border);
+	border-radius: 6px;
+	font-size: 12px;
+	white-space: nowrap;
 	color: var(--vscode-descriptionForeground);
+}
+
+.volt-settings-cloud .volt-cloud-current.set {
+	color: var(--vscode-foreground);
+}
+
+.volt-settings-cloud .volt-cloud-current .codicon[class*='codicon-'] {
+	font-size: 13px;
+	color: var(--vscode-testing-iconPassed, #73c991);
+}
+
+/* A radio group: square rows edge to edge, the whole row is the radio. */
+.volt-settings-cloud .volt-cloud-radio {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	padding: 11px 16px;
+	border-top: 1px solid var(--volt-settings-border);
+	cursor: pointer;
+	outline: none;
+}
+
+.volt-settings-cloud .volt-cloud-radio:first-child {
+	border-top: none;
+}
+
+.volt-settings-cloud .volt-cloud-radio:hover {
+	background: var(--volt-settings-hover);
+}
+
+.volt-settings-cloud .volt-cloud-radio.checked {
+	background: var(--volt-settings-selected);
+}
+
+.volt-settings-cloud .volt-cloud-radio:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-settings-cloud .volt-cloud-radio-mark {
+	position: relative;
+	flex: 0 0 auto;
+	box-sizing: border-box;
+	width: 16px;
+	height: 16px;
+	margin-top: 1px;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 45%, transparent);
+	border-radius: 50%;
+}
+
+.volt-settings-cloud .volt-cloud-radio.checked .volt-cloud-radio-mark {
+	border-color: var(--vscode-foreground);
+}
+
+.volt-settings-cloud .volt-cloud-radio.checked .volt-cloud-radio-mark::after {
+	content: '';
+	position: absolute;
+	inset: 3px;
+	border-radius: 50%;
+	background: var(--vscode-foreground);
+}
+
+.volt-settings-cloud .volt-cloud-radio-copy {
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-settings-cloud .volt-cloud-radio-title {
+	font-size: 13px;
+	line-height: 18px;
+}
+
+.volt-settings-cloud .volt-cloud-radio-badge {
+	display: inline-block;
+	margin-left: 6px;
+	padding: 1px 5px;
+	border-radius: 4px;
+	background: var(--volt-settings-hover);
+	font-size: 10.5px;
+	line-height: 14px;
+	letter-spacing: 0.03em;
+	vertical-align: 1px;
+	opacity: 0.75;
+}
+
+.volt-settings-cloud .volt-cloud-radio-desc {
+	margin-top: 2px;
+	font-size: 12px;
+	line-height: 1.4;
+	color: var(--vscode-descriptionForeground);
+}
+
+/* Inside a form the group is a box of its own. */
+.volt-settings-cloud .volt-cloud-form .volt-cloud-radios {
+	overflow: hidden;
+	border: 1px solid var(--volt-settings-border);
+	border-radius: 8px;
+}
+
+.volt-settings-cloud .volt-cloud-form .volt-cloud-radio {
+	padding: 9px 12px;
+}
+
+/* The chosen join method's fields: what to make in Tailscale, then where to paste it. */
+.volt-settings-cloud .volt-cloud-join {
+	margin-top: 16px;
+}
+
+.volt-settings-cloud .volt-cloud-join-help {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	margin-bottom: 14px;
+}
+
+.volt-settings-cloud .volt-cloud-join-help .volt-cloud-note {
+	min-width: 0;
+}
+
+.volt-settings-cloud .volt-cloud-join-help .volt-button {
+	flex: 0 0 auto;
+}
+
+.volt-settings-cloud .volt-cloud-chip {
+	margin-left: 6px;
+	padding: 1px 6px;
+	border: 1px solid var(--volt-settings-border);
+	border-radius: 5px;
+	font-family: var(--monaco-monospace-font);
+	font-size: 11.5px;
+	white-space: nowrap;
+	color: var(--vscode-foreground);
 }
 
 .volt-settings-cloud .volt-cloud-muted {
@@ -1079,12 +1216,9 @@
 	border-top: none;
 }
 
-.volt-settings-cloud .volt-cloud-form .volt-settings-field {
-	max-width: 420px;
-}
-
 .volt-settings-cloud .volt-cloud-form .volt-settings-actions {
 	align-items: center;
+	justify-content: flex-end;
 	gap: 12px;
 	margin-top: 14px;
 }
@@ -1116,23 +1250,6 @@
 	color: var(--vscode-errorForeground);
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
-}
-
-.volt-settings-cloud .volt-cloud-link {
-	font-size: 12px;
-	color: var(--vscode-textLink-foreground);
-	text-decoration: none;
-	cursor: pointer;
-}
-
-.volt-settings-cloud .volt-cloud-link:hover {
-	color: var(--vscode-textLink-activeForeground);
-	text-decoration: underline;
-}
-
-.volt-settings-cloud .volt-cloud-link:focus-visible {
-	outline: 1px solid var(--vscode-focusBorder);
-	outline-offset: 2px;
 }
 
 /* Check setup: the state and the button, then the checks as a list under a hairline. */
@@ -1171,7 +1288,7 @@
 
 .volt-settings-cloud .volt-cloud-check-row {
 	display: flex;
-	align-items: flex-start;
+	align-items: center;
 	gap: 10px;
 	height: 100%;
 	box-sizing: border-box;
@@ -1182,7 +1299,6 @@
 	display: inline-flex;
 	align-items: center;
 	flex: 0 0 auto;
-	height: 30px;
 }
 
 .volt-settings-cloud .volt-cloud-check-icon .codicon[class*='codicon-'] {
@@ -1206,21 +1322,29 @@
 	min-width: 0;
 }
 
-.volt-settings-cloud .volt-cloud-check-line {
-	display: flex;
-	align-items: baseline;
-	gap: 10px;
-	height: 30px;
-	line-height: 30px;
-	font-size: 13px;
+.volt-settings-cloud .volt-cloud-check-label,
+.volt-settings-cloud .volt-cloud-check-fix {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .volt-settings-cloud .volt-cloud-check-label {
-	flex: 0 0 auto;
+	font-size: 13px;
+	line-height: 18px;
 }
 
+/* One line under the name saying what to do; the long explanation is the row's hover. */
+.volt-settings-cloud .volt-cloud-check-fix {
+	font-size: 12px;
+	line-height: 16px;
+	color: var(--vscode-descriptionForeground);
+}
+
+/* What was found, short, at the right edge. */
 .volt-settings-cloud .volt-cloud-check-detail {
-	min-width: 0;
+	flex: 0 1 auto;
+	max-width: 45%;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -1228,16 +1352,9 @@
 	color: var(--vscode-descriptionForeground);
 }
 
-.volt-settings-cloud .volt-cloud-check-fix {
-	overflow: hidden;
-	font-size: 12px;
-	line-height: 17px;
-	white-space: normal;
-	overflow-wrap: anywhere;
-	color: var(--vscode-descriptionForeground);
-	cursor: text;
-	user-select: text;
-	-webkit-user-select: text;
+.volt-settings-cloud .volt-cloud-check-action {
+	display: flex;
+	flex: 0 0 auto;
 }
 
 .volt-settings-cloud .volt-cloud-machine-row {
