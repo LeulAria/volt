@@ -45,18 +45,20 @@ export class AgentTaskOutputProcess extends Disposable implements ITerminalChild
 	private ended = false;
 
 	constructor(
-		private readonly file: URI,
+		private readonly file: URI | undefined,
 		private readonly command: string,
 		private readonly cwd: string,
 		private readonly info: () => IAgentTerminalInfo | undefined,
 		private readonly fileService: IFileService,
+		/** Without an output file: the output Volt kept for the task, after an offset. */
+		private readonly kept?: (offset: number) => { readonly text: string; readonly offset: number } | undefined,
 	) {
 		super();
 	}
 
 	async start(): Promise<ITerminalLaunchError | undefined> {
 		this._onProcessReady.fire({ pid: -1, cwd: this.cwd, windowsPty: undefined });
-		this._onProcessData.fire(`\x1b[2m$ ${this.command.replace(/\r?\n/g, '\r\n  ')}\x1b[0m\r\n`);
+		this._onProcessData.fire(`\x1b[32m$\x1b[39m \x1b[1m${this.command.replace(/\r?\n/g, '\r\n  ')}\x1b[0m\r\n`);
 		void this.follow();
 		return undefined;
 	}
@@ -84,6 +86,14 @@ export class AgentTaskOutputProcess extends Disposable implements ITerminalChild
 
 	/** Everything the task wrote since the last read, until the file is caught up. */
 	private async read(): Promise<void> {
+		if (!this.file) {
+			const next = this.kept?.(this.offset);
+			if (next && next.offset > this.offset) {
+				this.offset = next.offset;
+				this.write(next.text);
+			}
+			return;
+		}
 		try {
 			for (let i = 0; i < 64; i++) {
 				const stat = await this.fileService.stat(this.file);
@@ -148,19 +158,21 @@ export class AgentTaskOutputProcess extends Disposable implements ITerminalChild
  * agent's: closing the Terminals tab keeps it, and the task itself is never touched.
  */
 export function createAgentTaskTerminal(
-	info: IAgentTerminalInfo & { readonly outputFile: string },
+	info: IAgentTerminalInfo,
 	current: () => IAgentTerminalInfo | undefined,
 	instanceService: ITerminalInstanceService,
 	terminalEditorService: ITerminalEditorService,
 	fileService: IFileService,
+	kept?: (offset: number) => { readonly text: string; readonly offset: number } | undefined,
 ): ITerminalInstance {
-	const file = URI.file(info.outputFile);
+	// No output file (the agent did not say where it writes): what Volt kept of its output instead.
+	const file = info.outputFile ? URI.file(info.outputFile) : undefined;
 	const cwd = info.cwd ?? '';
 	const instance = instanceService.createInstance({
 		name: info.label,
 		cwd: info.cwd,
 		env: { [AGENT_TERMINAL_ENV]: '1' },
-		customPtyImplementation: () => new AgentTaskOutputProcess(file, info.command, cwd, current, fileService),
+		customPtyImplementation: () => new AgentTaskOutputProcess(file, info.command, cwd, current, fileService, kept),
 		// Never revived on reload: it only shows a file.
 		isTransient: true,
 	}, TerminalLocation.Editor);

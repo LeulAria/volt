@@ -25,6 +25,7 @@ import {
 } from '../../../../services/voltRuntime/common/terminals/managedTerminals.js';
 import { ITerminalEditorService, ITerminalInstance, ITerminalInstanceService } from '../../../terminal/browser/terminal.js';
 import { ITerminalProfileService } from '../../../terminal/common/terminal.js';
+import { AGENT_TERMINAL_OPEN_ON_START_SETTING } from '../../common/agentRunSettings.js';
 import { IAgentWorkspaceService } from '../workspace/agentWorkspace.js';
 import { createAgentTaskTerminal } from './agentTaskTerminal.js';
 
@@ -44,9 +45,9 @@ export const IAgentTerminalsService = createDecorator<IAgentTerminalsService>('a
  * Long-running commands of a chat (dev servers, watchers, `docker compose up`) in real terminals.
  * The process runs in this window's pty host, or in the agent server when agents run there (they
  * then outlive the window, which shows them through a terminal attached to the server). Either way
- * the chat shows them as chips and lists them in its Terminals tab (marked as the agent's). A
- * terminal opens that tab once, when it starts; after the user closes the tab it opens again only
- * from a chip click or the next terminal. Closing it never stops the agent's terminals.
+ * the chat shows them as chips and lists them in its Terminals tab (marked as the agent's). The
+ * tab opens from a chip click (or when a terminal starts, with `volt.agent.terminals.openOnStart`).
+ * Closing it never stops the agent's terminals.
  */
 export interface IAgentTerminalsService {
 	readonly _serviceBrand: undefined;
@@ -272,6 +273,7 @@ export class AgentTerminalsService extends Disposable implements IAgentTerminals
 		@IAgentRuntimeService runtime: IAgentRuntimeService,
 		@IFileService private readonly fileService: IFileService,
 		@IVoltStdioService stdio: IVoltStdioService,
+		@IConfigurationService private readonly configurationService: IConfigurationService,
 	) {
 		super();
 		const backend = new WindowTerminalBackend(instanceService, terminalEditorService, profileService, (id, instance) => this.instances.set(id, instance), stdio);
@@ -299,14 +301,16 @@ export class AgentTerminalsService extends Disposable implements IAgentTerminals
 		return this.core.list(chatId);
 	}
 
-	/** A terminal that just started shows in its chat's Terminals tab, once it has something to show. */
+	/** With `volt.agent.terminals.openOnStart`, a terminal that just started shows in its chat's Terminals tab, once it has something to show. */
 	private showStarted(chatId: string): void {
 		for (const info of this.core.list(chatId)) {
 			if (this.shown.has(info.id) || !isTerminalLive(info.status) || (info.kind === 'agent-task' ? !info.outputFile : !this.instanceOf(info.id))) {
 				continue;
 			}
 			this.shown.add(info.id);
-			this.reveal(info.id, true);
+			if (this.configurationService.getValue<boolean>(AGENT_TERMINAL_OPEN_ON_START_SETTING) === true) {
+				this.reveal(info.id, true);
+			}
 		}
 	}
 
@@ -351,11 +355,12 @@ export class AgentTerminalsService extends Disposable implements IAgentTerminals
 	reveal(id: string, preserveFocus = true): void {
 		const terminal = this.core.managed(id);
 		const info = this.core.get(id);
-		if (terminal?.task && info?.outputFile) {
-			// A CLI agent's background command shows in the Terminals tab too, as a terminal that follows its output.
+		if (terminal?.task && info) {
+			// A CLI agent's background command shows in the Terminals tab too, as a terminal that follows its output
+			// (its output file, or what Volt kept of its output when the agent named none).
 			let instance = this.instanceOf(id);
 			if (!instance) {
-				instance = createAgentTaskTerminal({ ...info, outputFile: info.outputFile }, () => this.core.get(id), this.instanceService, this.terminalEditorService, this.fileService);
+				instance = createAgentTaskTerminal(info, () => this.core.get(id), this.instanceService, this.terminalEditorService, this.fileService, offset => this.output(id, offset));
 				this.instances.set(id, instance);
 			}
 			this._onDidRequestReveal.fire({ chatId: terminal.chatId, instance, preserveFocus });

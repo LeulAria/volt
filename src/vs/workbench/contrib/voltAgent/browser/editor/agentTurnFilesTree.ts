@@ -3,13 +3,16 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { $, append } from '../../../../../base/browser/dom.js';
+import { $, append, Dimension, isHTMLElement } from '../../../../../base/browser/dom.js';
 import { IIdentityProvider, IListVirtualDelegate } from '../../../../../base/browser/ui/list/list.js';
 import { IListAccessibilityProvider } from '../../../../../base/browser/ui/list/listWidget.js';
 import { RenderIndentGuides } from '../../../../../base/browser/ui/tree/abstractTree.js';
 import { ICompressedTreeElement, ICompressedTreeNode } from '../../../../../base/browser/ui/tree/compressedObjectTreeModel.js';
 import { ICompressibleTreeRenderer } from '../../../../../base/browser/ui/tree/objectTree.js';
 import { ITreeNode } from '../../../../../base/browser/ui/tree/tree.js';
+import { IHoverDelegate } from '../../../../../base/browser/ui/hover/hoverDelegate.js';
+import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
+import { Codicon } from '../../../../../base/common/codicons.js';
 import { Disposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { basename, dirname, isAbsolute } from '../../../../../base/common/path.js';
 import { dirname as parentUri, joinPath } from '../../../../../base/common/resources.js';
@@ -20,7 +23,9 @@ import { IInstantiationService } from '../../../../../platform/instantiation/com
 import { WorkbenchCompressibleObjectTree } from '../../../../../platform/list/browser/listService.js';
 import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
 import { IResourceLabel, ResourceLabels } from '../../../../browser/labels.js';
+import { isPagePath } from '../artifacts/agentPageActions.js';
 import { ITurnFileChange } from '../chrome/agentTimeline.js';
+import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { formatChangeStats } from '../review/fileChangePreviewModel.js';
 
 type TurnFolderElement = { readonly type: 'folder'; readonly uri: URI; readonly name: string };
@@ -48,7 +53,12 @@ interface ITurnFilesTemplate {
 	readonly stats: HTMLElement;
 	readonly add: HTMLElement;
 	readonly del: HTMLElement;
+	/** A web page's Play, shown on hover. */
+	readonly play: HTMLButtonElement;
+	path: string | undefined;
 }
+
+const NO_HOVER: IHoverDelegate = { showHover: () => undefined, delay: 0 };
 
 /** The searchable class lets find-in-chat match file and folder names. */
 const LABEL_CLASSES = ['volt-agent-searchable'];
@@ -57,15 +67,34 @@ class TurnFilesRenderer implements ICompressibleTreeRenderer<TurnFilesElement, v
 	static readonly ID = 'agentTurnFile';
 	readonly templateId = TurnFilesRenderer.ID;
 
-	constructor(private readonly labels: ResourceLabels) { }
+	constructor(private readonly labels: ResourceLabels, private readonly onPlay: ((path: string) => void) | undefined) { }
 
 	renderTemplate(container: HTMLElement): ITurnFilesTemplate {
 		const row = append(container, $('.volt-agent-turn-files-row'));
-		const label = this.labels.create(row, { supportHighlights: false });
+		// No hover on the name: the label would show the full path over the rows below (it is a right-click away, Copy Path).
+		const label = this.labels.create(row, { supportHighlights: false, hoverDelegate: NO_HOVER });
+		const play = append(row, $('button.volt-agent-turn-files-play')) as HTMLButtonElement;
+		play.type = 'button';
+		play.appendChild(renderIcon(Codicon.play));
+		const playLabel = localize('voltAgent.turnFiles.play', "Play");
+		play.setAttribute('aria-label', playLabel);
+		setAgentTooltip(play, playLabel);
 		const stats = append(row, $('span.volt-agent-turn-files-stats'));
 		const add = append(stats, $('span.add'));
 		const del = append(stats, $('span.del'));
-		return { label, stats, add, del };
+		const template: ITurnFilesTemplate = { label, stats, add, del, play, path: undefined };
+		// The row opens the diff; Play runs the page instead.
+		for (const type of ['mousedown', 'dblclick']) {
+			play.addEventListener(type, e => e.stopPropagation());
+		}
+		play.addEventListener('click', e => {
+			e.preventDefault();
+			e.stopPropagation();
+			if (template.path) {
+				this.onPlay?.(template.path);
+			}
+		});
+		return template;
 	}
 
 	renderElement(node: ITreeNode<TurnFilesElement, void>, _index: number, template: ITurnFilesTemplate): void {
@@ -77,9 +106,10 @@ class TurnFilesRenderer implements ICompressibleTreeRenderer<TurnFilesElement, v
 		const file = element.file;
 		template.label.setResource({ resource: element.uri, name: basename(file.path) }, {
 			fileKind: FileKind.FILE,
-			title: file.path,
 			extraClasses: LABEL_CLASSES,
 		});
+		template.path = file.path;
+		template.play.hidden = !this.onPlay || !isPagePath(file.path) || file.verb === 'Deleted';
 		const stats = formatChangeStats(file.additions, file.deletions);
 		template.add.textContent = stats.added ?? '';
 		template.add.hidden = !stats.added;
@@ -102,6 +132,8 @@ class TurnFilesRenderer implements ICompressibleTreeRenderer<TurnFilesElement, v
 			extraClasses: LABEL_CLASSES,
 		});
 		template.stats.hidden = true;
+		template.play.hidden = true;
+		template.path = undefined;
 	}
 
 	disposeTemplate(template: ITurnFilesTemplate): void {
@@ -123,30 +155,86 @@ class TurnFilesAccessibilityProvider implements IListAccessibilityProvider<TurnF
 	}
 }
 
+/** The row a context menu was opened on. */
+export type ITurnFilesMenuTarget = { readonly kind: 'file'; readonly path: string } | { readonly kind: 'folder'; readonly uri: URI };
+
+/** The rows `elements` take once folder chains are compressed, as the tree's own model compresses them. */
+export function countTurnFilesRows<T>(elements: Iterable<ICompressedTreeElement<T>>): number {
+	let rows = 0;
+	for (let element of elements) {
+		rows++;
+		let children = [...element.children ?? []];
+		while (children.length === 1 && !children[0].incompressible) {
+			element = children[0];
+			children = [...element.children ?? []];
+		}
+		rows += countTurnFilesRows(children);
+	}
+	return rows;
+}
+
 /**
  * The rows of the end-of-turn "N Files Changed" card: a workbench tree (twisties, indent guides, icon theme,
  * keyboard navigation) sized to its content so the transcript, not the card, scrolls.
+ *
+ * The tree is built when the card is first laid out. A chat has one card per finished turn, nearly all of
+ * them off screen, and until then a card is an empty box of the height its rows will take. The resize
+ * observer says when: it stays quiet for exchanges skipped by `content-visibility` and for a folded card,
+ * and runs before the frame is painted, so a card never shows without its rows.
  */
 export class AgentTurnFilesTree extends Disposable {
 
-	private readonly tree: WorkbenchCompressibleObjectTree<TurnFilesElement>;
+	private tree: WorkbenchCompressibleObjectTree<TurnFilesElement> | undefined;
+	private elements: ICompressedTreeElement<TurnFilesElement>[] = [];
 	private lastWidth = 0;
 	private lastHeight = 0;
 
 	constructor(
 		private readonly container: HTMLElement,
-		labels: ResourceLabels,
-		onOpen: (path: string) => void,
-		@IInstantiationService instantiationService: IInstantiationService,
+		private readonly labels: ResourceLabels,
+		private readonly onOpen: (path: string) => void,
+		private readonly onContextMenu: (target: ITurnFilesMenuTarget, at: { readonly x: number; readonly y: number }) => void,
+		private readonly onPlay: ((path: string) => void) | undefined,
+		@IInstantiationService private readonly instantiationService: IInstantiationService,
 		@IWorkspaceContextService private readonly workspaceContextService: IWorkspaceContextService,
 	) {
 		super();
-		this.tree = this._register(instantiationService.createInstance(
+		const observer = new ResizeObserver(entries => {
+			// The observed size, not the element's: reading that after another card drew its rows lays the page out again.
+			const width = Math.round(entries.at(-1)?.borderBoxSize[0]?.inlineSize ?? 0);
+			if (width > 0) {
+				this.show(width);
+			}
+		});
+		observer.observe(container);
+		this._register(toDisposable(() => observer.disconnect()));
+	}
+
+	/** Builds the rows of a card inside `root` that has not been on screen yet: find-in-chat reads the names from the page. */
+	drawIn(root: HTMLElement): void {
+		if (!this.tree && root.contains(this.container)) {
+			this.show(this.container.clientWidth);
+		}
+	}
+
+	private show(width: number): void {
+		if (width <= 0) {
+			return;
+		}
+		if (!this.tree) {
+			this.tree = this.createTree();
+			this.tree.setChildren(null, this.elements);
+		}
+		this.layout(width);
+	}
+
+	private createTree(): WorkbenchCompressibleObjectTree<TurnFilesElement> {
+		const tree = this._register(this.instantiationService.createInstance(
 			WorkbenchCompressibleObjectTree<TurnFilesElement>,
 			'AgentTurnFiles',
-			container,
+			this.container,
 			new TurnFilesDelegate(),
-			[new TurnFilesRenderer(labels)],
+			[new TurnFilesRenderer(this.labels, this.onPlay)],
 			{
 				accessibilityProvider: new TurnFilesAccessibilityProvider(),
 				keyboardNavigationLabelProvider: {
@@ -163,19 +251,31 @@ export class AgentTurnFilesTree extends Disposable {
 				// The card is as tall as its rows: wheel events belong to the transcript.
 				alwaysConsumeMouseWheel: false,
 				paddingBottom: 0,
+				// Laid out right after: without this the list measures the container, and with it the page.
+				initialSize: new Dimension(0, 0),
 			}
 		));
-		this._register(this.tree.onDidOpen(e => {
+		this._register(tree.onDidOpen(e => {
 			if (e.element?.type === 'file') {
-				onOpen(e.element.file.path);
+				this.onOpen(e.element.file.path);
 			}
 		}));
+		this._register(tree.onContextMenu(e => {
+			const node = e.element;
+			if (!node) {
+				return;
+			}
+			e.browserEvent.preventDefault();
+			e.browserEvent.stopPropagation();
+			// The keyboard's menu key hands over the row, the mouse its position.
+			const row = isHTMLElement(e.anchor) ? e.anchor.getBoundingClientRect() : undefined;
+			const at = isHTMLElement(e.anchor) ? { x: row!.left + 24, y: row!.bottom } : { x: e.anchor.posx, y: e.anchor.posy };
+			this.onContextMenu(node.type === 'file' ? { kind: 'file', path: node.file.path } : { kind: 'folder', uri: node.uri }, at);
+		}));
 		// Opening a file moves focus to its editor; the card should not keep a selected row behind.
-		this._register(this.tree.onDidBlur(() => this.tree.setSelection([])));
-		this._register(this.tree.onDidChangeContentHeight(() => this.layout()));
-		const observer = new ResizeObserver(() => this.layout());
-		observer.observe(container);
-		this._register(toDisposable(() => observer.disconnect()));
+		this._register(tree.onDidBlur(() => tree.setSelection([])));
+		this._register(tree.onDidChangeContentHeight(() => this.layout(this.lastWidth)));
+		return tree;
 	}
 
 	setFiles(files: readonly ITurnFileChange[], asTree: boolean): void {
@@ -184,13 +284,17 @@ export class AgentTurnFilesTree extends Disposable {
 			: files.map(file => ({ element: { type: 'file' as const, uri: this.fileUri(file.path), file }, incompressible: true }));
 		// A tree with no folders has no twisties to line up with: drop the gutter as in list view.
 		this.container.classList.toggle('flat', elements.every(e => e.element.type === 'file'));
+		this.elements = elements;
+		if (!this.tree) {
+			this.container.style.height = `${countTurnFilesRows(elements) * ROW_HEIGHT}px`;
+			return;
+		}
 		this.tree.setChildren(null, elements);
-		this.layout();
+		this.layout(this.lastWidth);
 	}
 
-	private layout(): void {
-		const width = this.container.clientWidth;
-		if (width <= 0) {
+	private layout(width: number): void {
+		if (!this.tree || width <= 0) {
 			return;
 		}
 		const height = this.tree.contentHeight;

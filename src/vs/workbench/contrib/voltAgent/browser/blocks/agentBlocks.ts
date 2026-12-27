@@ -8,7 +8,7 @@ import { sameProviderNotice } from '../../../../services/voltRuntime/common/acpN
 import { voltHostToolName } from '../../../../services/voltRuntime/common/hostTools.js';
 import { planProposalFromArgs, PROPOSE_PLAN_TOOL_NAME } from '../../../../services/voltRuntime/common/plans.js';
 import type { IVoltRateLimitReading, IVoltToolView } from '../../../../services/voltRuntime/common/events.js';
-import type { ISandboxDenial } from '../../../../../platform/voltSandbox/common/sandboxDenials.js';
+import { describeSystemService, type ISandboxDenial } from '../../../../../platform/voltSandbox/common/sandboxDenials.js';
 import { presentOutput, type OutputView } from '../../../../services/voltRuntime/common/harness/adaptiveOutput.js';
 import { describeHostToolActivity, describeTerminalToolActivity, friendlyToolTitle, hostToolCall, hostToolStepKind } from './agentHostToolActivity.js';
 import type { IWorkCounts, ToolKind } from '../../../../services/voltRuntime/common/harness/workLog.js';
@@ -298,7 +298,7 @@ export type AgentSegment =
 	 * Provider or harness status. `supervision` marks a run supervisor's finding (a loop, a stall,
 	 * a budget stop): the transcript draws it as a tray with actions instead of a plain line.
 	 */
-	| { kind: 'notice'; severity: 'info' | 'warning' | 'error'; title: string; description?: string; supervision?: SupervisionKind; sandbox?: ISandboxDenial; rateLimit?: IVoltRateLimitReading }
+	| { kind: 'notice'; severity: 'info' | 'warning' | 'error'; title: string; description?: string; supervision?: SupervisionKind; sandbox?: ISandboxDenial; /** How often the same refusal came (one card counts them). */ repeats?: number; rateLimit?: IVoltRateLimitReading }
 	/** The agent compacted the conversation here: a divider while it summarizes, then what it kept. */
 	| { kind: 'compaction'; compaction: IAgentCompaction };
 
@@ -414,9 +414,22 @@ export function refreshLimitWarning(segments: AgentSegment[], title: string, nex
 	}
 }
 
-/** Each refusal keeps its own row: it names a different path or host, so it is never merged. */
+/**
+ * One card per refused path or host in a reply: an agent retrying the same blocked host adds to
+ * that card's count instead of stacking another. The card keeps the newest denial, so its Allow
+ * names the broker's latest record (and epoch) for it.
+ */
 export function appendSandboxDenial(segments: AgentSegment[], denial: ISandboxDenial): void {
-	segments.push({ kind: 'notice', severity: 'warning', title: 'Volt Guard', description: denial.target, sandbox: denial });
+	for (const segment of segments) {
+		if (segment.kind === 'notice' && segment.sandbox && segment.sandbox.kind === denial.kind && segment.sandbox.target === denial.target) {
+			segment.sandbox = denial;
+			segment.repeats = (segment.repeats ?? 1) + 1;
+			return;
+		}
+	}
+	// A system service reads as what it does ("Clipboard access"), not its Mach name (com.apple.pasteboard.1).
+	const description = denial.kind === 'launch' ? describeSystemService(denial.target)?.title ?? denial.target : denial.target;
+	segments.push({ kind: 'notice', severity: 'warning', title: 'Volt Guard', description, sandbox: denial });
 }
 
 /**
@@ -1301,6 +1314,9 @@ const FILE_EXTENSIONS = new Set([
 	'py', 'rb', 'go', 'rs', 'java', 'kt', 'swift', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs', 'php', 'lua', 'dart', 'scala', 'ex', 'exs', 'erl', 'clj',
 	'sh', 'bash', 'zsh', 'fish', 'ps1', 'yml', 'yaml', 'toml', 'ini', 'cfg', 'conf', 'env', 'lock', 'sql', 'graphql', 'gql', 'proto', 'xml', 'svg',
 	'png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'pdf', 'csv', 'tsv', 'log', 'wasm', 'gradle', 'tf', 'hcl', 'prisma', 'astro', 'ipynb',
+	// Media and documents open in their viewers (video player, PDF, image), so their paths are links too.
+	'mp4', 'mov', 'webm', 'm4v', 'mkv', 'avi', 'mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac', 'avif', 'heic', 'bmp', 'tif', 'tiff',
+	'markdown', 'rst', 'adoc', 'jsonl', 'ndjson', 'http', 'rest', 'docx', 'xlsx', 'pptx', 'zip', 'gltf', 'glb', 'voltstudio',
 ]);
 const BARE_FILE_NAMES = new Set(['Makefile', 'Dockerfile', 'LICENSE', 'README', 'Procfile', 'Gemfile', 'Rakefile', 'CODEOWNERS']);
 
@@ -1318,7 +1334,12 @@ export function isLikelyFilePath(value: string): boolean {
 		return true;
 	}
 	const ext = /\.([A-Za-z0-9]{1,10})$/.exec(name)?.[1]?.toLowerCase();
-	return !!ext && FILE_EXTENSIONS.has(ext) && /^[\w@.~\/\\-]+$/.test(text);
+	if (!ext || !/^[\w@.~\/\\-]+$/.test(text)) {
+		return false;
+	}
+	// Rooted at home, the disk or here (`~/Downloads/app.apk`, `/tmp/out.bin`, `./dist/x.dmg`): a file
+	// whatever its extension. A bare `name.ext` still needs a known one (`e.g`, `v1.2` are not files).
+	return FILE_EXTENSIONS.has(ext) || (/^(?:~|\.{1,2})?[\/\\]/.test(text) && /[\/\\][^\/\\]+$/.test(text) && !/^\d+$/.test(ext));
 }
 
 /** A table cell is a file when it is one path token. A slash inside a sentence is not. */

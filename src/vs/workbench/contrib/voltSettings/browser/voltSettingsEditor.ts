@@ -71,7 +71,8 @@ import { renderProjectsSection, renderStorageSection } from '../../voltSetup/bro
 import { clampWorktreeMaxCount, clampWorktreeMaxSizeGB, WORKTREE_MAX_COUNT_SETTING, WORKTREE_MAX_SIZE_GB_SETTING } from '../../voltSetup/common/worktreeLimits.js';
 import { setAgentTooltip } from '../../voltAgent/browser/chrome/agentTooltip.js';
 import { AppearancePage, ISettingsPageKit } from './appearancePage.js';
-import { GitPage } from './gitPage.js';
+import { GitPage, IGitPageKit } from './gitPage.js';
+import { IntegrationsPage } from './integrationsPage.js';
 import { CloudMachinesPage } from './cloudMachinesPage.js';
 import { IAgentCloudMachinesService } from '../../voltAgent/browser/cloud/agentCloudMachines.js';
 import { CustomizeVoltPage } from './customizeVoltPage.js';
@@ -91,7 +92,8 @@ import { createVoltDropdown, IVoltDropdownOption } from '../../voltAgent/browser
 import { createAgentHeaderSeparatorIcon } from '../../voltAgent/browser/chrome/agentTitlebarHeader.js';
 import { AgentFooterAction, appendAgentFooterActions } from '../../voltAgent/browser/home/agentHomeFooterActions.js';
 import { AUTOMATIONS_FEATURE_ID, IVoltAutomationsModule } from '../../voltAutomations/common/voltAutomations.js';
-import { IVoltEmbeddedEditorPage, IVoltFeatureModule, IVoltFeatureModuleService, IVoltFeatureSettingsPage } from '../../voltCustomize/browser/voltFeatureModules.js';
+import { renderSoundSettingsPage } from '../../voltSound/browser/soundSettingsPage.js';
+import { IVoltEmbeddedEditorPage, IVoltFeatureModule, IVoltFeatureModuleService, IVoltFeatureSettingsPage, IVoltSettingsPageKit } from '../../voltCustomize/browser/voltFeatureModules.js';
 import { ISkillsEmbeddedHost, ISkillsEmbeddedPage, ISkillsListState, IVoltSkillsModule, SKILLS_FEATURE_ID } from '../../voltSkills/common/voltSkills.js';
 import { createHomeAutomationsIcon } from '../../voltAgent/browser/home/agentHomeIcons.js';
 import { IVoltFeatureService } from '../../voltCustomize/common/voltFeatures.js';
@@ -108,7 +110,7 @@ import { SettingsThemeList } from './settingsThemeList.js';
 type TabToggle = 'enabled' | 'partialAccepts' | 'inComments' | 'whitespaceOnly' | 'autoImport' | 'autoImportPython';
 
 /** Volt's own pages, then every registered setting by category (`cat:`), Extensions included. */
-type SettingsSection = 'general' | 'appearance' | 'customizeVolt' | 'usage' | 'providers' | 'modes' | 'composer' | 'tab' | 'voice' | 'codeIntelligence' | 'canvas' | 'beta' | 'security' | 'access' | 'connected' | 'devices' | 'cloud' | 'orchestration' | 'projects' | 'git' | 'worktrees' | 'storage' | 'customize' | 'automations' | 'pluginLayout' | CatalogSection | PluginSection;
+type SettingsSection = 'general' | 'appearance' | 'customizeVolt' | 'usage' | 'providers' | 'modes' | 'composer' | 'tab' | 'voice' | 'sound' | 'codeIntelligence' | 'canvas' | 'beta' | 'security' | 'access' | 'connected' | 'devices' | 'cloud' | 'orchestration' | 'projects' | 'git' | 'integrations' | 'worktrees' | 'storage' | 'customize' | 'automations' | 'pluginLayout' | CatalogSection | PluginSection;
 type CatalogSection = `cat:${string}`;
 /** A plugin's page (`voltSettingsPages`, or its settings when it has none): `plugin:<extension id>/<page id>`. */
 type PluginSection = `plugin:${string}`;
@@ -147,6 +149,7 @@ const SECTIONS: { id: SettingsSection; label: string; icon: ThemeIcon; group: nu
 	{ id: 'composer', label: localize('voltSettings.composer', "Composer"), icon: Codicon.commentDiscussion, group: 1 },
 	{ id: 'tab', label: localize('voltSettings.tab', "Tab & Prediction"), icon: Codicon.keyboard, group: 1 },
 	{ id: 'voice', label: localize('voltSettings.voice', "Voice"), icon: Codicon.mic, group: 1 },
+	{ id: 'sound', label: localize('voltSettings.sound', "Sound"), icon: Codicon.music, group: 1 },
 	{ id: 'codeIntelligence', label: localize('voltSettings.codeIntelligence', "Code Intelligence"), icon: Codicon.database, group: 1 },
 	{ id: 'canvas', label: localize('voltSettings.canvasScratch', "Canvas & Scratch"), icon: Codicon.symbolColor, group: 1 },
 	{ id: 'beta', label: localize('voltSettings.betaPage', "Beta"), icon: Codicon.beaker, group: 1 },
@@ -158,6 +161,7 @@ const SECTIONS: { id: SettingsSection; label: string; icon: ThemeIcon; group: nu
 	{ id: 'orchestration', label: localize('voltSettings.orchestration', "Orchestration"), icon: Codicon.organization, group: 2 },
 	{ id: 'projects', label: localize('voltSettings.projects', "Projects"), icon: Codicon.repo, group: 2 },
 	{ id: 'git', label: localize('voltSettings.git', "Git & PRs"), icon: Codicon.gitPullRequest, group: 2 },
+	{ id: 'integrations', label: localize('voltSettings.integrations', "Integrations"), icon: Codicon.plug, group: 2 },
 	{ id: 'worktrees', label: localize('voltSettings.worktrees', "Worktrees"), icon: Codicon.repoForked, group: 2 },
 	{ id: 'storage', label: localize('voltSettings.storage', "Storage"), icon: Codicon.database, group: 2 },
 ];
@@ -187,7 +191,8 @@ const SECTION_ALIASES: Record<string, SettingsSection> = {
 	acp: 'providers',
 	theme: 'appearance',
 	pullRequests: 'git',
-	integrations: 'git',
+	trackers: 'integrations',
+	tickets: 'integrations',
 	scratch: 'canvas',
 	canvasScratch: 'canvas',
 };
@@ -284,6 +289,10 @@ export class VoltSettingsEditor extends EditorPane {
 	private sidebarSash!: Sash;
 	/** The nav's width when there is no agent sidebar to follow (IDE layout). */
 	private ownSidebarWidth: number | undefined;
+	/** Settings is on screen over the agent layout. */
+	private settingsShownInAgent = false;
+	/** Settings showed the hidden left sidebar, so closing Settings hides it again. */
+	private revealedAgentSidebar = false;
 	private readonly renderStore = this._register(new DisposableStore());
 	private readonly scrollSync = this._register(new MutableDisposable());
 	/** A phone's Back while a page is open over the list (setPhoneDetail). */
@@ -579,6 +588,7 @@ export class VoltSettingsEditor extends EditorPane {
 		if (this.container.parentElement !== parent) {
 			parent.appendChild(this.container);
 		}
+		this.syncAgentSidebar(overlay && getLayoutMode(this.layoutService) === 'agent' && !isVoltCompact());
 		this.syncSettingsOpen();
 		this.usage.value?.setVisible(visible && this.section === 'usage');
 		if (!visible) {
@@ -594,6 +604,31 @@ export class VoltSettingsEditor extends EditorPane {
 			this.showAutomations();
 		}
 		this.scheduleScrollSync();
+	}
+
+	/**
+	 * Settings in the agent layout sits beside the left sidebar (its icons and the nav share its
+	 * width). Hidden when Settings opens, the sidebar shows for it; closing Settings hides it again
+	 * (already hidden by the user meanwhile, it stays so).
+	 */
+	private syncAgentSidebar(shown: boolean): void {
+		if (shown === this.settingsShownInAgent) {
+			return;
+		}
+		this.settingsShownInAgent = shown;
+		if (shown) {
+			if (!this.layoutService.isVisible(Parts.AUXILIARYBAR_PART)) {
+				this.revealedAgentSidebar = true;
+				this.layoutService.setPartHidden(false, Parts.AUXILIARYBAR_PART);
+			}
+			return;
+		}
+		if (this.revealedAgentSidebar) {
+			this.revealedAgentSidebar = false;
+			if (getLayoutMode(this.layoutService) === 'agent' && this.layoutService.isVisible(Parts.AUXILIARYBAR_PART)) {
+				this.layoutService.setPartHidden(true, Parts.AUXILIARYBAR_PART);
+			}
+		}
 	}
 
 	/**
@@ -942,6 +977,9 @@ export class VoltSettingsEditor extends EditorPane {
 			case 'voice':
 				pending = this.renderVoice();
 				break;
+			case 'sound':
+				renderSoundSettingsPage(this.instantiationService, this.pageKit('sound'));
+				break;
 			case 'canvas':
 				this.renderCanvasScratch();
 				break;
@@ -1014,6 +1052,9 @@ export class VoltSettingsEditor extends EditorPane {
 				break;
 			case 'git':
 				this.renderGit();
+				break;
+			case 'integrations':
+				this.instantiationService.createInstance(IntegrationsPage, this.gitPageKit('integrations')).render();
 				break;
 			case 'worktrees':
 				this.renderWorktrees();
@@ -1754,19 +1795,24 @@ export class VoltSettingsEditor extends EditorPane {
 			if (!part || generation !== this.renderGeneration || this.section !== section || store.isDisposed) {
 				return;
 			}
-			part.render(this.instantiationService, {
-				store,
-				pageHead: (title, lead) => void this.pageHead(title, lead),
-				sectionLabel: label => this.sectionLabel(label),
-				settingsGroup: () => this.settingsGroup(),
-				settingRow: (parent, title, desc, renderControl) => this.settingRow(parent, title, desc, renderControl),
-				toggle: (parent, on, label, onClick) => void this.switch(parent, on, label, onClick),
-				stepper: (parent, valueText, unit, onCommit, step) => this.stepper(parent, valueText, unit, onCommit, step),
-				rerender: () => this.renderContent(),
-				isCurrent: () => this.section === section,
-			});
+			part.render(this.instantiationService, this.pageKit(section));
 			this.scheduleScrollSync();
 		});
+	}
+
+	/** This editor's rows, for a page drawn elsewhere. */
+	private pageKit(section: SettingsSection): IVoltSettingsPageKit {
+		return {
+			store: this.renderStore,
+			pageHead: (title, lead) => void this.pageHead(title, lead),
+			sectionLabel: label => this.sectionLabel(label),
+			settingsGroup: () => this.settingsGroup(),
+			settingRow: (parent, title, desc, renderControl) => this.settingRow(parent, title, desc, renderControl),
+			toggle: (parent, on, label, onClick) => void this.switch(parent, on, label, onClick),
+			stepper: (parent, valueText, unit, onCommit, step) => this.stepper(parent, valueText, unit, onCommit, step),
+			rerender: () => this.renderContent(),
+			isCurrent: () => this.section === section,
+		};
 	}
 
 	/** Scratch and the design canvas: on/off, new boards, drawing style, history (canvasScratchPage.ts). */
@@ -1805,7 +1851,12 @@ export class VoltSettingsEditor extends EditorPane {
 
 	/** Pull request links and reviews, attribution, branch names and code hosts (gitPage.ts). */
 	private renderGit(): void {
-		this.instantiationService.createInstance(GitPage, {
+		this.instantiationService.createInstance(GitPage, this.gitPageKit('git')).render();
+	}
+
+	/** The blocks the Git and Integrations pages are drawn with. */
+	private gitPageKit(section: SettingsSection): IGitPageKit {
+		return {
 			store: this.renderStore,
 			pageHead: (title, lead) => void this.pageHead(title, lead),
 			sectionLabel: label => this.sectionLabel(label),
@@ -1828,8 +1879,8 @@ export class VoltSettingsEditor extends EditorPane {
 				this.renderStore.add(addDisposableListener(box.inputElement, 'change', () => onCommit(box.value)));
 			},
 			rerender: () => this.renderContent(),
-			isCurrent: () => this.section === 'git',
-		}).render();
+			isCurrent: () => this.section === section,
+		};
 	}
 
 	/** An (i) after a row's title with more about it on hover. */

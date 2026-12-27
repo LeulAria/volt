@@ -56,8 +56,8 @@ export const OPEN_AGENT_CHANGES_COMMAND_ID = 'workbench.action.voltAgent.openCha
 
 const ChangesIcon = registerIcon('volt-agent-changes-editor-label-icon', Codicon.diffMultiple, localize('voltAgentChangesIcon', 'Icon of the agent changes review tab.'));
 
-/** Characters the line number column holds, as Better Hub's 40px column at 11px. */
-const LINE_NUMBER_CHARS = 6;
+/** Characters the line number column holds: up to three digits leave its left part to a hunk's Undo. */
+const LINE_NUMBER_CHARS = 5;
 
 const SPLIT_DIFF_KEY = 'voltAgent.changes.splitDiff';
 
@@ -79,8 +79,8 @@ function reviewDiffOptions(split: boolean): IDiffEditorOptions {
 		glyphMargin: false,
 		folding: false,
 		lineNumbersMinChars: LINE_NUMBER_CHARS,
-		// Room after the numbers for a line's Add to Chat button and a hunk's Undo.
-		lineDecorationsWidth: 46,
+		// Room after the numbers for a line's Add to Chat button (a hunk's Undo sits in the numbers' column).
+		lineDecorationsWidth: 24,
 		renderLineHighlight: 'none',
 		renderLineHighlightOnlyWhenFocus: false,
 		overviewRulerLanes: 0,

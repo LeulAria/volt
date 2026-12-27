@@ -35,6 +35,9 @@ import { AgentChangesEditorInput, OPEN_AGENT_CHANGES_COMMAND_ID } from '../revie
 import { SHOW_PULL_REQUESTS_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
 import { SHOW_MOBILE_EDITOR_COMMAND_ID } from '../web/mobile/voltMobileNavigation.js';
 import { AgentPullRequestDockControl } from '../pullRequests/agentPullRequestDockControl.js';
+import { AgentTicketDockControl } from '../tickets/agentTicketDockControl.js';
+import { OPEN_TICKET_PAGE_COMMAND_ID } from '../tickets/agentTicketPageInput.js';
+import { IAgentTicketService } from '../tickets/agentTicketService.js';
 import { IAgentPullRequestService } from '../pullRequests/agentPullRequestService.js';
 import { IVoltPluginUiService } from '../../../voltCustomize/browser/voltPluginUi.js';
 import { setAgentTooltip } from './agentTooltip.js';
@@ -71,7 +74,7 @@ import { IVoltFeatureDockSection, IVoltFeatureModuleService } from '../../../vol
 import { attachFeatureItemHover } from './agentFeatureHover.js';
 import { AgentDockRun } from '../run/agentDockRun.js';
 import { AgentDockActivity, IDockActivitySummary } from '../jobs/agentDockActivity.js';
-import { AGENT_RUN_START_COMMAND_ID } from '../run/agentRunService.js';
+import { AGENT_RUN_PICK_COMMAND_ID } from '../run/agentRunService.js';
 import { setAgentRunToolbarInline } from '../run/agentRunToolbar.js';
 
 /** Chevrons point right. Collapsed state rotates this 180deg. */
@@ -152,9 +155,10 @@ interface IDockAction {
  */
 export function agentQuickOpenActionsHost(editorPart: HTMLElement | undefined, fallback: HTMLElement): HTMLElement {
 	const scope = editorPart ?? fallback;
-	const chat = scope.classList.contains('volt-agent-editor')
+	// A chat embedded in another view without tools (a pull request's Deep Dive, `embed-no-tools`) never hosts them.
+	const chat = scope.classList.contains('volt-agent-editor') && !scope.classList.contains('embed-no-tools')
 		? scope
-		: scope.querySelector('.volt-agent-editor:not(.browser-hosted)');
+		: scope.querySelector('.volt-agent-editor:not(.browser-hosted):not(.embed-no-tools)');
 	if (isHTMLElement(chat) && !chat.classList.contains('browser-hosted')) {
 		// A new chat hides its empty transcript, so the actions float on the chat column until the first turn.
 		const main = chat.classList.contains('has-turns') ? null : chat.querySelector(':scope > .volt-agent-editor-main');
@@ -280,6 +284,7 @@ class AgentViewSidebarsContribution extends Disposable {
 	private readonly pullRequestsGroup: DockGroup;
 	/** The chat's pull request, or "All pull requests" without one: the title opens the right sidebar's list. */
 	private readonly pullRequestControl: AgentPullRequestDockControl;
+	private readonly ticketControl: AgentTicketDockControl | undefined;
 	private readonly pullRequests: IAgentPullRequestService | undefined;
 	/** The chat whose changes the Changes row counts. */
 	private changesSessionId: string | undefined;
@@ -565,6 +570,16 @@ class AgentViewSidebarsContribution extends Disposable {
 		this.run = this._register(instantiationService.createInstance(AgentDockRun, workspace));
 		this._register(toDisposable(() => setAgentRunToolbarInline(false)));
 
+		// The ticket the chat works on and the chats that belong with it, above what it ships (the pull requests).
+		const tickets = instantiationService.invokeFunction(accessor => accessor.getIfExists(IAgentTicketService));
+		if (tickets) {
+			const ticketSection = append(body, $('.volt-agent-dock-section.volt-agent-dock-ticket'));
+			const ticketGroup = this._register(new DockGroup(ticketSection, localize('voltAgent.dock.ticket', "Ticket")));
+			const ticketControl = this.ticketControl = this._register(instantiationService.createInstance(AgentTicketDockControl, ticketGroup.body));
+			const syncTicketCount = () => ticketGroup.setCount(ticketControl.chatCount || undefined);
+			this._register(ticketControl.onDidRender(syncTicketCount));
+			syncTicketCount();
+		}
 		// Commit, Push & PR stays on the composer; the toolbar keeps the branch, the changes and the pull requests.
 		this.pullRequests = instantiationService.invokeFunction(accessor => accessor.getIfExists(IAgentPullRequestService));
 		const pullRequestsSection = append(body, $('.volt-agent-dock-section.volt-agent-dock-pull-requests'));
@@ -652,11 +667,25 @@ class AgentViewSidebarsContribution extends Disposable {
 		for (const action of this.dockActions()) {
 			this.createRailButton(rail, action);
 		}
+		// The chat's ticket, while it has one: the same page the toolbar's Ticket row opens.
+		const ticketControl = this.ticketControl;
+		if (ticketControl) {
+			const ticketRail = this.createRailButton(rail, {
+				id: 'ticket',
+				label: localize('voltAgent.dock.ticketRail', "Ticket"),
+				icon: Codicon.issues,
+				command: OPEN_TICKET_PAGE_COMMAND_ID,
+				run: () => ticketControl.openTicket(),
+			});
+			const syncTicketRail = () => ticketRail.classList.toggle('hidden', !ticketControl.linked);
+			this._register(ticketControl.onDidRender(syncTicketRail));
+			syncTicketRail();
+		}
 		const runRail = this.createRailButton(rail, {
 			id: 'run',
-			label: localize('voltAgent.dock.run', "Run"),
+			label: localize('voltAgent.dock.run', "Run Script"),
 			icon: Codicon.play,
-			command: AGENT_RUN_START_COMMAND_ID,
+			command: AGENT_RUN_PICK_COMMAND_ID,
 			run: () => this.run.runFromRail(),
 		});
 		this.sectionRails.set('run', runRail);
@@ -1595,6 +1624,7 @@ class AgentViewSidebarsContribution extends Disposable {
 		const sessionId = host ?? (active instanceof AgentEditorInput ? active.sessionId : undefined);
 		this.lineage.setSession(sessionId);
 		this.pullRequestControl.setSession(sessionId);
+		this.ticketControl?.setSession(sessionId);
 		this.run.setSession(sessionId);
 		this.activity.setSession(sessionId);
 		this.automations.setSession(sessionId, sessionId ? this.agentResources.folderForSession(sessionId) : undefined);

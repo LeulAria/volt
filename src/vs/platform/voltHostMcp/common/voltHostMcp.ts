@@ -26,6 +26,8 @@ export interface IVoltHostMcpToolInfo {
 	 * delegates, and stays behind the tool search for subagents, which rarely delegate.
 	 */
 	readonly metaInFullListOnly?: boolean;
+	/** What a client that shows its model every schema is given instead (it says who it is in `initialize`). */
+	readonly slim?: { readonly description: string; readonly inputSchema: object };
 }
 
 /** Where agents reach a window's server, and the secret their bearer tokens derive from. */
@@ -88,7 +90,7 @@ export interface IVoltHostMcpService {
  * every tool, so a part says what a tool is for and its one rule rather than listing its family.
  */
 const HOST_MCP_INSTRUCTIONS: readonly { readonly groups: readonly string[]; readonly text: string; readonly onlyWithout?: string }[] = [
-	{ groups: ['core'], text: 'Volt tools (deferred: load with ToolSearch). Code: find_symbol (declarations), code_nav (references, callers, implementations), instant_grep (indexed rg), find_files: one call for several Grep/Read rounds. workspace_status: what the user has open (tabs, simulator, browser, terminals, git). ask_question: multiple-choice questions.' },
+	{ groups: ['core'], text: 'Volt tools (deferred: load with ToolSearch). Code: find_symbol (declarations), code_nav (callers, references, implementations), instant_grep (indexed rg), find_files: not Grep/Read rounds. tool_batch: several calls in one; tool_find: which fits. workspace_status: what the user has open. ask_question: multiple-choice questions.' },
 	// The full list only (a top-level chat: no groups), where these three are always loaded. After "deferred:
 	// load with ToolSearch" above, Haiku leads searched for them first in 4 of 18 runs (round-4 bench), 2.5 s each.
 	{ groups: [], text: 'delegate_task, wait_tasks and message_task are loaded already: call them directly.' },

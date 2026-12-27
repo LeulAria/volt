@@ -1,0 +1,319 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* The player's button in the title bar. */
+.monaco-workbench .part.titlebar .volt-sound-entry {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 2px;
+	margin: 0 4px;
+	-webkit-app-region: no-drag;
+}
+
+.monaco-workbench .part.titlebar .volt-sound-entry > button,
+.volt-sound-icon-button {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 22px;
+	height: 22px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--vscode-descriptionForeground);
+	cursor: pointer;
+	pointer-events: auto;
+}
+
+.monaco-workbench .part.titlebar .volt-sound-entry > button:hover,
+.volt-sound-icon-button:hover {
+	color: var(--vscode-foreground);
+	background: var(--vscode-toolbar-hoverBackground);
+}
+
+.monaco-workbench .part.titlebar .volt-sound-entry > button:focus-visible,
+.volt-sound-icon-button:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-sound-entry.off .volt-sound-open svg {
+	opacity: 0.5;
+}
+
+/* Codicons bring colours of their own (a blue pause). */
+.monaco-workbench .volt-sound-panel .volt-sound-icon-button .codicon[class*='codicon-'] {
+	color: inherit;
+}
+
+/* A phone has no room for it beside its own controls. */
+.monaco-workbench.volt-mobile-phone .volt-sound-entry {
+	display: none !important;
+}
+
+/* The panel. Opaque: it floats over the see-through agent window. */
+.volt-sound-panel {
+	position: fixed;
+	z-index: 2400;
+	display: flex;
+	flex-direction: column;
+	width: 340px;
+	max-width: calc(100vw - 16px);
+	box-sizing: border-box;
+	overflow: hidden;
+	border-radius: 10px;
+	outline: none !important;
+	background: var(--vscode-editor-background, #1e1e1e);
+	color: var(--vscode-foreground);
+	font-size: 13px;
+	box-shadow:
+		0 0 0 1px var(--vscode-widget-border, color-mix(in srgb, var(--vscode-foreground) 10%, transparent)),
+		0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.36));
+}
+
+.volt-sound-panel [hidden] {
+	display: none !important;
+}
+
+.volt-sound-head {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 12px 12px 4px;
+}
+
+.volt-sound-words {
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-sound-title {
+	font-weight: 600;
+}
+
+.volt-sound-scene {
+	margin-top: 2px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+}
+
+.volt-sound-icon-button.large {
+	width: 32px;
+	height: 32px;
+	border: 1px solid var(--vscode-widget-border, color-mix(in srgb, var(--vscode-foreground) 16%, transparent));
+	border-radius: 8px;
+	color: var(--vscode-foreground);
+}
+
+.volt-sound-icon-button.chosen {
+	color: var(--vscode-textLink-foreground);
+}
+
+.volt-sound-canvas {
+	display: block;
+	width: calc(100% - 24px);
+	height: 56px;
+	margin: 6px 12px 8px;
+	color: var(--vscode-foreground);
+}
+
+.volt-sound-note {
+	padding: 0 12px 8px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+}
+
+.volt-sound-controls {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 4px 12px 12px;
+}
+
+.volt-sound-row {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	min-height: 28px;
+}
+
+.volt-sound-label {
+	flex: 1;
+}
+
+.volt-sound-row > .volt-sound-slider {
+	width: 170px;
+}
+
+.volt-sound-slider {
+	flex: none;
+	width: 200px;
+	height: 18px;
+	margin: 0;
+	appearance: none;
+	background: transparent;
+	cursor: pointer;
+}
+
+.volt-sound-slider:focus {
+	outline: none !important;
+}
+
+.volt-sound-slider::-webkit-slider-runnable-track {
+	height: 3px;
+	border-radius: 2px;
+	background: linear-gradient(to right, var(--vscode-foreground) var(--volt-sound-fill, 50%), color-mix(in srgb, var(--vscode-foreground) 18%, transparent) var(--volt-sound-fill, 50%));
+}
+
+.volt-sound-slider::-webkit-slider-thumb {
+	appearance: none;
+	width: 11px;
+	height: 11px;
+	margin-top: -4px;
+	border-radius: 50%;
+	background: var(--vscode-foreground);
+}
+
+.volt-sound-slider::-moz-range-track {
+	height: 3px;
+	border-radius: 2px;
+	background: linear-gradient(to right, var(--vscode-foreground) var(--volt-sound-fill, 50%), color-mix(in srgb, var(--vscode-foreground) 18%, transparent) var(--volt-sound-fill, 50%));
+}
+
+.volt-sound-slider::-moz-range-thumb {
+	width: 11px;
+	height: 11px;
+	border: 0;
+	border-radius: 50%;
+	background: var(--vscode-foreground);
+}
+
+.volt-sound-slider:focus-visible::-webkit-slider-thumb {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 2px;
+}
+
+/* The list runs edge to edge under a full-width hairline. */
+.volt-sound-agents,
+.volt-sound-foot {
+	border-top: 1px solid var(--vscode-widget-border, color-mix(in srgb, var(--vscode-foreground) 10%, transparent));
+}
+
+.volt-sound-agents-head {
+	padding: 8px 12px 6px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+}
+
+.volt-sound-agent-list .monaco-list-row,
+.volt-sound-settings-list .monaco-list-row {
+	border-radius: 0;
+}
+
+.volt-sound-agent {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 100%;
+	padding: 0 12px;
+}
+
+.volt-sound-agent-icon {
+	display: inline-flex;
+	flex: none;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-sound-agent-icon svg {
+	width: 16px;
+	height: 16px;
+}
+
+.volt-sound-agent-title {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-sound-agent-activity {
+	flex: none;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+}
+
+.volt-sound-agent-controls {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 2px;
+	margin-left: auto;
+}
+
+.volt-sound-agent-controls .volt-sound-slider {
+	width: 64px;
+	margin-left: 4px;
+}
+
+.volt-sound-foot {
+	display: flex;
+	justify-content: flex-end;
+	padding: 8px 12px;
+}
+
+/* Settings > Sound. */
+.volt-sound-settings-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 6px;
+}
+
+.volt-sound-settings-value {
+	display: inline-block;
+	width: 28px;
+	color: var(--vscode-descriptionForeground);
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+}
+
+.volt-sound-settings-list {
+	overflow: hidden;
+}
+
+.volt-sound-settings-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	height: 100%;
+	padding: 0 14px;
+}
+
+.volt-sound-settings-main {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-sound-settings-more {
+	flex: none;
+	max-width: 55%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+}

@@ -41,7 +41,7 @@ import {
 } from './agentHomeFilter.js';
 import { dominantRepoOwner, IAgentRepoInfo, repoDisplayName } from './agentRepoInfo.js';
 import { isScratchSession, scratchProjectLabel } from './agentHomeWorkspace.js';
-import { chatGroupBucketId, IAgentHomeChatGroup } from './agentHomeChatGroups.js';
+import { chatGroupBucketId, childChatGroups, IAgentHomeChatGroup } from './agentHomeChatGroups.js';
 import { ICloudTask } from '../../../../services/voltRuntime/common/cloud/cloudTasks.js';
 
 export interface IAgentHomeFolder {
@@ -81,12 +81,19 @@ export type AgentHomeElement =
 	 * `nested` sessions sit under their project; the others name it on their second line.
 	 * `sideDepth` is set on a run listed under its run group. Side chats are rows like any other chat.
 	 */
-	| { readonly type: 'session'; readonly session: IAgentSessionMeta; readonly folderKey: string; readonly nested: boolean; readonly sideDepth?: number; readonly runMember?: IAgentHomeRunMember; /** The last row of its group or "then by" header: its tree line ends there. */ readonly tail?: boolean; /** In none of the user's groups, in a list that shows those as headers: it hangs on no header's line. */ readonly loose?: boolean }
+	| { readonly type: 'session'; readonly session: IAgentSessionMeta; readonly folderKey: string; readonly nested: boolean; readonly sideDepth?: number; readonly runMember?: IAgentHomeRunMember; /** The last row of its group or "then by" header: its tree line ends there. */ readonly tail?: boolean; /** In none of the user's groups, in a list that shows those as headers: it hangs on no header's line. */ readonly loose?: boolean; /** Indent steps past its usual place, inside folders in folders (see {@link AgentHomeElement} `subgroup`). */ readonly shift?: number; /** Listed under its parent chat's Subagents or Side Chats row: hangs on that row's guide. */ readonly inFold?: boolean }
 	/** One prompt sent to several models: a row that opens the compare view and folds out into its runs. */
 	| { readonly type: 'runGroup'; readonly group: IAgentHomeRunGroup; readonly folderKey: string; readonly nested: boolean }
 	/** A "then by" header inside a group: the chats of one status, date range, environment or user group there. `key` is its rows' group key. */
-	| { readonly type: 'subgroup'; readonly key: string; readonly label: string; readonly count: number; readonly nested: boolean; /** Its id in the level (`done`, a user group's id, {@link AGENT_HOME_NO_GROUP_ID}), and the level. */ readonly id: string; readonly by: Exclude<AgentHomeSubGrouping, 'none'> }
-	| { readonly type: 'more'; readonly groupKey: string; readonly hidden: number; readonly nested: boolean; readonly tail?: boolean; readonly loose?: boolean }
+	| { readonly type: 'subgroup'; readonly key: string; readonly label: string; readonly count: number; readonly nested: boolean; /** Its id in the level (`done`, a user group's id, {@link AGENT_HOME_NO_GROUP_ID}), and the level. */ readonly id: string; readonly by: Exclude<AgentHomeSubGrouping, 'none'>; /** Indent steps (8px each) past a group's own rows: a folder in a folder, and what is inside it. */ readonly shift?: number; /** On a ticket's row among a status group's chats: what its second line says. */ readonly ticket?: { readonly project?: string; readonly updatedAt: number } }
+	| { readonly type: 'more'; readonly groupKey: string; readonly hidden: number; readonly nested: boolean; readonly tail?: boolean; readonly loose?: boolean; readonly shift?: number }
+	/** A ticket's group: the ticket itself, first in the group; opens the ticket page through one of its chats (`sessionId`). */
+	/**
+	 * Under a chat's row, what it has to open (folded until the user opens the chat's row): each pull request,
+	 * opening its page; its changes waiting for review, opening the review.
+	 */
+	| { readonly type: 'sessionItem'; readonly key: string; readonly sessionId: string; /** `subagents` / `sideChats`: a folded row listing those chats of this one; `scriptsRoot`: Scripts, one row holding a `scripts` row per tool its project can run (npm, Go, Cargo, …), by `scriptPackage` when a tool has several files, each `script` a row. */ readonly kind: 'pr' | 'changes' | 'subagents' | 'sideChats' | 'scriptsRoot' | 'scripts' | 'scriptPackage' | 'script' | 'artifactsRoot' | 'artifactFolder' | 'artifact' | 'artifactVersion'; /** `artifact` / `artifactVersion`: which one; `at` is when it last changed, `current` marks the version the file is at. */ readonly artifact?: { readonly id: string; readonly versionId?: string; readonly at: number; readonly current?: boolean }; /** `script`: the shell command that runs it (`npm run dev`). */ readonly run?: string; /** `scripts` / `scriptPackage`: the file that defines them, for its file icon. */ readonly resource?: string; /** Rows inside Scripts: how many folds in from it (a tool 1, its package.json 2, a script 2 or 3), for the indent and guides. */ readonly depth?: number; /** `script`: not one of the project's own (npm's install). */ readonly extra?: boolean; readonly label: string; readonly detail?: string; /** Changes: the line counts, drawn as git colors them. */ readonly lines?: { readonly added: number; readonly removed: number }; readonly state?: string; readonly pr?: { readonly host: string; readonly owner: string; readonly name: string; readonly number: number }; readonly shift?: number; /** `subagents` / `sideChats`: the providers of its chats, newest first, drawn as stacked avatars. */ readonly providers?: readonly string[] }
+	| { readonly type: 'ticket'; readonly groupId: string; readonly sessionId: string; readonly label: string; /** Indent steps, as its group's chats (a ticket's row among a status group's). */ readonly shift?: number }
 	| { readonly type: 'empty'; readonly key: string; readonly filtered: boolean }
 	/** Cloud tasks this Volt sent: a header with the tasks under it (see {@link buildCloudHomeNodes}). */
 	| { readonly type: 'cloudHeader'; readonly count: number }
@@ -347,6 +354,55 @@ export interface IAgentOpenDraft {
  * (saved unsent text, or the chat after its first send) keeps that record,
  * so the draft row becomes the real chat instead of sitting beside it.
  */
+/** A chat's own chats: the subagents it started and the side chats opened beside it, newest first. */
+export interface IAgentChildChats {
+	readonly subagents: readonly IAgentSessionMeta[];
+	readonly sideChats: readonly IAgentSessionMeta[];
+}
+
+/**
+ * Splits the list into the chats it shows at the top and each chat's own chats, which go under it.
+ * A subagent is never a top-level row; a side chat is, only when its parent is not in the list (so
+ * it is not lost).
+ */
+export function splitChildChats(
+	sessions: readonly IAgentSessionMeta[],
+	isSubagent: (session: IAgentSessionMeta) => boolean,
+	parentOf: (session: IAgentSessionMeta) => string | undefined,
+): { readonly top: IAgentSessionMeta[]; readonly children: ReadonlyMap<string, IAgentChildChats> } {
+	const ids = new Set(sessions.map(session => session.id));
+	const top: IAgentSessionMeta[] = [];
+	const subagents = new Map<string, IAgentSessionMeta[]>();
+	const sideChats = new Map<string, IAgentSessionMeta[]>();
+	const add = (map: Map<string, IAgentSessionMeta[]>, parent: string, session: IAgentSessionMeta) => {
+		const list = map.get(parent);
+		if (list) {
+			list.push(session);
+		} else {
+			map.set(parent, [session]);
+		}
+	};
+	for (const session of sessions) {
+		const parent = parentOf(session);
+		const hasParent = !!parent && parent !== session.id && ids.has(parent);
+		if (isSubagent(session)) {
+			if (hasParent) {
+				add(subagents, parent!, session);
+			}
+		} else if (hasParent) {
+			add(sideChats, parent!, session);
+		} else {
+			top.push(session);
+		}
+	}
+	const newest = (list: IAgentSessionMeta[] | undefined) => (list ?? []).sort((a, b) => b.updatedAt - a.updatedAt);
+	const children = new Map<string, IAgentChildChats>();
+	for (const parent of new Set([...subagents.keys(), ...sideChats.keys()])) {
+		children.set(parent, { subagents: newest(subagents.get(parent)), sideChats: newest(sideChats.get(parent)) });
+	}
+	return { top, children };
+}
+
 export function sessionsWithOpenDrafts(sessions: readonly IAgentSessionMeta[], openDrafts: readonly IAgentOpenDraft[]): IAgentSessionMeta[] {
 	if (!openDrafts.length) {
 		return sessions as IAgentSessionMeta[];
@@ -583,9 +639,13 @@ function buildHomeTree(
 	// Grouped by the user's groups, a chat stays in its group pinned or busy: it was put there by hand.
 	const pinned = byGroup ? [] : sort(active.filter(session => session.pinned));
 	// Busy chats fold into Working and come back to the inbox when they finish, fail or need the user.
-	const working = options.workingShelf && !byGroup
-		? sortWorkingSessions(active.filter(session => sessionInWorkingShelf(session, options.live?.get(session.id))))
+	const busy = options.workingShelf && !byGroup
+		? active.filter(session => sessionInWorkingShelf(session, options.live?.get(session.id)))
 		: [];
+	// By status, a ticket moves as one: every chat on it lists where the ticket stands (see ticketStatusHomes).
+	const ticketHomes = view.grouping === 'status' ? ticketStatusHomes(chatGroups, visible, new Set(options.workingShelf ? busy : active.filter(session => !session.pinned && sessionPrimaryStatus(session) === 'working'))) : new Map<IAgentSessionMeta, 'working' | 'done'>();
+	// With the Working shelf, the chats joining Working list on it; the rest join their status header.
+	const working = sortWorkingSessions([...busy, ...(options.workingShelf ? [...ticketHomes].filter(([, home]) => home === 'working').map(([session]) => session) : [])]);
 	const folded = new Set(working);
 	// Group, then Status: each group keeps its settled and snoozed chats, under those headers.
 	const shelvesInGroups = byGroup && subGrouping === 'status';
@@ -599,15 +659,38 @@ function buildHomeTree(
 		body.push(bucketNode('pinned', localize('voltAgent.home.pinned', "Pinned"), pinned, subGrouping === 'status' ? unsplit : options, { add: flat }));
 	}
 	if (byGroup) {
-		// An empty group keeps its header: chats are dragged onto it. So does No Group, to drag them back out.
-		for (const group of chatGroups) {
-			const members = sort(unpinned.filter(session => groupOfChat.get(session.id) === group.id));
-			body.push(bucketNode(chatGroupBucketId(group.id), group.name, members, options, { count: members.length }));
+		// An empty group keeps its header: chats are dragged onto it. The chats in none list after them in a
+		// No Group pane drawn without its header (AgentHomeSectionPane); dropped on its rows, a chat leaves its group.
+		// Folders inside folders: a top-level folder is a pane; its folders list first inside it, as the
+		// Explorer lists a folder's folders before its files, each holding its own chats and folders.
+		const membersOf = (groupId: string) => sort(unpinned.filter(session => groupOfChat.get(session.id) === groupId));
+		const countOf = (groupId: string): number => membersOf(groupId).length + childChatGroups(chatGroups, groupId).reduce((sum, child) => sum + countOf(child.id), 0);
+		// Rows draw a header's chats one step in from it: a header nested in a folder is one step further
+		// in than the folder, and its chats follow it.
+		const shifted = (nodes: readonly IAgentHomeNode[], shift: number): IAgentHomeNode[] => nodes.map(node => {
+			const element = node.element;
+			if (element.type === 'subgroup') {
+				return { ...node, element: { ...element, shift: shift + 1 }, children: shifted(node.children ?? [], shift + 1) };
+			}
+			return element.type === 'session' || element.type === 'more' ? { ...node, element: { ...element, shift } } : node;
+		});
+		const folderNodes = (parentId: string, shift: number): IAgentHomeNode[] => childChatGroups(chatGroups, parentId).map(child => {
+			const key = `bucket:${chatGroupBucketId(child.id)}`;
+			return {
+				element: { type: 'subgroup' as const, key, label: child.name, count: countOf(child.id), nested: false, id: child.id, by: 'group' as const, shift },
+				collapsed: false,
+				children: [...folderNodes(child.id, shift + 1), ...shifted(pagedSessionNodes(key, membersOf(child.id), false, options), shift)],
+			};
+		});
+		for (const group of childChatGroups(chatGroups, undefined)) {
+			const node = bucketNode(chatGroupBucketId(group.id), group.name, membersOf(group.id), options, { count: countOf(group.id) });
+			const folders = folderNodes(group.id, 0);
+			body.push(folders.length ? { ...node, children: [...folders, ...(node.children ?? [])] } : node);
 		}
 		const rest = sort(unpinned.filter(session => !groupOfChat.has(session.id)));
 		body.push(bucketNode(AGENT_HOME_NO_GROUP_ID, localize('voltAgent.home.noGroup', "No Group"), rest, options, { add: true, count: rest.length }));
 	}
-	const shelved = (shelf: Exclude<AgentHomeSessionShelf, 'active'>) => sort(visible.filter(session => sessionHomeShelf(session) === shelf));
+	const shelved = (shelf: Exclude<AgentHomeSessionShelf, 'active'>) => sort(visible.filter(session => sessionHomeShelf(session) === shelf && !ticketHomes.has(session)));
 	// Status grouping lists Settled and Snooze as status headers after Done; elsewhere they fold at the bottom.
 	const shelvesAsBuckets = view.grouping === 'status';
 	if (byGroup) {
@@ -677,7 +760,121 @@ function buildHomeTree(
 		}
 	}
 
-	return tree;
+	// Grouped by Group, a ticket's chats are its own group already; any other way, they still list under their ticket.
+	return byGroup ? tree : nestTicketChats(tree, chatGroups);
+}
+
+/**
+ * Grouped by status, a ticket stands in one place with all its chats: Working while any of them
+ * works, Done once none works and one is done, Settled when every one is settled. Returns the chats
+ * that list away from their own status for that (a done, settled or draft chat into Working, a settled or
+ * draft one into Done). Pinned and snoozed chats and chats that need the user stay where they are.
+ */
+function ticketStatusHomes(chatGroups: readonly IAgentHomeChatGroup[], visible: readonly IAgentSessionMeta[], busy: ReadonlySet<IAgentSessionMeta>): Map<IAgentSessionMeta, 'working' | 'done'> {
+	const homes = new Map<IAgentSessionMeta, 'working' | 'done'>();
+	const byId = new Map(visible.map(session => [session.id, session]));
+	for (const ticket of chatGroups.filter(isTicketChatGroup)) {
+		const chats = ticket.chats.flatMap(id => byId.get(id) ?? []).filter(session => !session.pinned && !session.snoozed);
+		const settled = chats.filter(session => session.settled);
+		const done = chats.filter(session => !session.settled && !busy.has(session) && sessionPrimaryStatus(session) === 'done');
+		// A chat just spun off the ticket (a draft) lists inside it, wherever the ticket is.
+		const drafts = chats.filter(session => !session.settled && !busy.has(session) && sessionPrimaryStatus(session) === 'draft');
+		if (chats.some(session => busy.has(session))) {
+			for (const session of [...done, ...settled, ...drafts]) {
+				homes.set(session, 'working');
+			}
+		} else if (done.length) {
+			for (const session of [...settled, ...drafts]) {
+				homes.set(session, 'done');
+			}
+		}
+	}
+	return homes;
+}
+
+/** A ticket's group of chats (made by the ticket links): `ticket:<key>`. */
+function isTicketChatGroup(group: IAgentHomeChatGroup): boolean {
+	return group.id.startsWith('ticket:');
+}
+
+/**
+ * The chats on a ticket list under that ticket wherever they fall (Done › #23 Add GET… › its chats),
+ * as a folder of the list's tree, at the place of the first of them. Other rows stay as they are.
+ */
+function nestTicketChats(nodes: readonly IAgentHomeNode[], chatGroups: readonly IAgentHomeChatGroup[]): IAgentHomeNode[] {
+	const tickets = chatGroups.filter(isTicketChatGroup);
+	if (!tickets.length) {
+		return [...nodes];
+	}
+	const ticketOf = new Map<string, IAgentHomeChatGroup>();
+	for (const ticket of tickets) {
+		for (const id of ticket.chats) {
+			ticketOf.set(id, ticket);
+		}
+	}
+	const keyOf = (element: AgentHomeElement): string | undefined => {
+		switch (element.type) {
+			case 'bucket': return `bucket:${element.id}`;
+			case 'group': return `group:${element.id}`;
+			case 'folder': return `folder:${element.project.key}`;
+			case 'subgroup': return element.by === 'group' && element.id.startsWith('ticket:') ? undefined : element.key;
+			default: return undefined;
+		}
+	};
+	const nest = (children: readonly IAgentHomeNode[], parentKey: string): IAgentHomeNode[] => {
+		const out: IAgentHomeNode[] = [];
+		const folders = new Map<string, { node: IAgentHomeNode; members: IAgentHomeNode[] }>();
+		for (const child of children) {
+			const element = child.element;
+			const ticket = element.type === 'session' && !element.runMember ? ticketOf.get(element.session.id) : undefined;
+			if (!ticket) {
+				const key = keyOf(element);
+				out.push(key && child.children?.length ? { ...child, children: nest(child.children, key) } : child);
+				continue;
+			}
+			let folder = folders.get(ticket.id);
+			if (!folder) {
+				const node: IAgentHomeNode = { element: element, collapsed: false, children: [] };
+				folder = { node, members: [] };
+				folders.set(ticket.id, folder);
+				out.push(node);
+			}
+			folder.members.push(child);
+		}
+		return out.map(node => {
+			const entry = [...folders.entries()].find(([, folder]) => folder.node === node);
+			if (!entry) {
+				return node;
+			}
+			const [id, folder] = entry;
+			const ticket = tickets.find(candidate => candidate.id === id)!;
+			const first = folder.members[0].element;
+			const sessions = folder.members.flatMap(member => member.element.type === 'session' ? [member.element.session] : []);
+			// The ticket's row lines up with its group's chats; its own chats a step in from it.
+			const members = folder.members.map((member, index) => member.element.type === 'session' ? { ...member, element: { ...member.element, tail: index === folder.members.length - 1, shift: (member.element.shift ?? 0) + 1 } } : member);
+			// The ticket's detail leads its chats: "Issue #23", opening the ticket in place (as in a ticket's own group).
+			const ref = /^(#\d+|[A-Za-z][\w]*-\d+)\b/.exec(ticket.name)?.[1];
+			const firstMember = members.find(member => member.element.type === 'session');
+			const detail: IAgentHomeNode[] = firstMember?.element.type === 'session' ? [{
+				element: {
+					type: 'ticket' as const,
+					groupId: id,
+					sessionId: firstMember.element.session.id,
+					label: ref ? localize('voltAgent.home.ticketDetails', "Ticket details") : ticket.name,
+					shift: firstMember.element.shift,
+				},
+			}] : [];
+			return {
+				element: { type: 'subgroup' as const, key: `${parentKey}/${id}`, label: ticket.name, count: members.length, nested: first.type === 'session' && first.nested, id, by: 'group' as const, ticket: { project: sessions.find(session => session.workspaceLabel)?.workspaceLabel, updatedAt: Math.max(0, ...sessions.map(session => session.updatedAt)) } },
+				collapsed: false,
+				children: [...detail, ...members],
+			};
+		});
+	};
+	return nodes.map(node => {
+		const key = keyOf(node.element);
+		return key && node.children?.length ? { ...node, children: nest(node.children, key) } : node;
+	});
 }
 
 interface IBucketNodeOptions {
@@ -792,6 +989,7 @@ function flatBucketNodes(
 	sessions: readonly IAgentSessionMeta[],
 	now: number,
 	paging: AgentHomePaging,
+	homes?: ReadonlyMap<IAgentSessionMeta, AgentHomeSessionStatus>,
 ): IAgentHomeNode[] {
 	switch (grouping) {
 		case 'updated':
@@ -802,7 +1000,7 @@ function flatBucketNodes(
 					defaultLimit: id === 'week' ? AGENT_HOME_WEEK_LIMIT : undefined,
 				}));
 		case 'status':
-			return orderedBuckets<AgentHomeSessionStatus>(STATUS_BUCKET_ORDER, sessions, sessionPrimaryStatus)
+			return orderedBuckets<AgentHomeSessionStatus>(STATUS_BUCKET_ORDER, sessions, session => homes?.get(session) ?? sessionPrimaryStatus(session))
 				.map(([id, members]) => bucketNode(id, statusBucketLabel(id), members, paging, { add: true }));
 		case 'environment':
 			return orderedBuckets<AgentHomeEnvironmentFilter>(['cloud', 'local'], sessions, sessionEnvironmentTag)
@@ -1084,7 +1282,7 @@ export function sessionMetaParts(session: IAgentSessionMeta, context: IAgentHome
 
 /** Agent tabs take more than one line while the Show menu puts anything under the title (summary, branch, PR, model). */
 export function isTwoLineView(view: IAgentHomeViewState): boolean {
-	return view.show.has('branch') || view.show.has('pr') || view.show.has('model') || view.show.has('summary');
+	return view.show.has('details') && (view.show.has('branch') || view.show.has('pr') || view.show.has('model') || view.show.has('summary'));
 }
 
 export interface IAgentHomeSecondLine {
@@ -1221,6 +1419,8 @@ export function agentHomeAddStart(element: AgentHomeElement):
 		case 'empty':
 		case 'cloudHeader':
 		case 'cloud':
+		case 'ticket':
+		case 'sessionItem':
 			return undefined;
 		default: {
 			const unexpected: never = element;

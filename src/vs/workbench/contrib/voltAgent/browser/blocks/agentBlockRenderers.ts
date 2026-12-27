@@ -73,6 +73,8 @@ export interface IBlockRenderContext {
 	readonly instantiationService: IInstantiationService;
 	readonly diffStyle?: FileChangeDiffStyle;
 	readonly onOpenPath?: (path: string, startLine?: number, endLine?: number) => void;
+	/** A file path's chip or link was clicked: the ways to open it, under it. */
+	readonly onPathMenu?: (anchor: HTMLElement, path: string, startLine?: number, endLine?: number) => void;
 	readonly onOpenUrl?: (url: string) => void;
 	readonly onTerminalMenu?: (anchor: HTMLElement, command: string) => void;
 	readonly onTableCopyMenu?: (anchor: HTMLElement, plain: string, markdown: string) => void;
@@ -1229,13 +1231,14 @@ function resolveDiffStyle(ctx: IBlockRenderContext, files?: number, additions?: 
 }
 
 function renderTableBlock(parent: HTMLElement, block: ITableBlock, ctx: IBlockRenderContext): void {
-	const wrap = append(parent, $('.volt-agent-block.table.volt-agent-table-wrap'));
+	// The column header sticks below the pinned sent card while a long table scrolls past (see wrapMarkdownTables).
+	const wrap = append(parent, $('.volt-agent-block.table.volt-agent-table-wrap.volt-md-sticky-card'));
 	if (block.caption) {
 		const caption = append(wrap, $('div.volt-agent-table-caption.volt-agent-searchable'));
 		caption.textContent = block.caption;
 	}
 	const table = append(wrap, $('table.volt-agent-table'));
-	const thead = append(table, $('thead'));
+	const thead = append(table, $('thead.volt-md-sticky-head'));
 	const headRow = append(thead, $('tr'));
 	for (const header of block.headers) {
 		const kind = classifyTableCell(header, header);
@@ -1498,9 +1501,13 @@ function wrapMarkdownTables(root: HTMLElement, ctx: IBlockRenderContext): void {
 			continue;
 		}
 		const wrap = document.createElement('div');
-		wrap.className = 'volt-agent-table-wrap';
+		// `volt-md-sticky-card` / `-head`: the column header of a long table sticks below the pinned sent
+		// card, like a code card's header (AgentThreadView.syncStuckTurns; a table too wide to fit scrolls
+		// sideways instead and keeps its header in place).
+		wrap.className = 'volt-agent-table-wrap volt-md-sticky-card';
 		table.replaceWith(wrap);
 		wrap.appendChild(table);
+		table.querySelector(':scope > thead')?.classList.add('volt-md-sticky-head');
 		table.classList.add('volt-agent-table');
 		if (isHTMLElement(table) && table.tagName === 'TABLE') {
 			const htmlTable = table as HTMLTableElement;
@@ -1775,7 +1782,8 @@ function balanceTableColumns(table: HTMLTableElement): void {
 
 function decorateMarkdownPills(root: HTMLElement, ctx: IBlockRenderContext): void {
 	for (const code of root.querySelectorAll('code')) {
-		if (code.closest('pre, .code')) {
+		// A fenced block's code (the code card) is highlighted line by line already: as inline code it lost its line breaks.
+		if (code.closest('pre, .code, .volt-md-code-host')) {
 			continue;
 		}
 		const text = code.textContent ?? '';
@@ -1893,11 +1901,18 @@ function bindPathOpen(el: HTMLElement, target: ReturnType<typeof parseFileTarget
 	if (!(el.textContent ?? '').includes(target.path)) {
 		setAgentTooltip(el, target.path);
 	}
-	ctx.store.add(addDisposableListener(el, 'click', e => {
+	// Where a chat offers it, a path opens a menu (open here, in the editor, in Finder); else it opens.
+	const open = (e: MouseEvent) => {
 		e.preventDefault();
 		e.stopPropagation();
-		ctx.onOpenPath?.(target.path, target.startLine, target.endLine);
-	}));
+		if (ctx.onPathMenu) {
+			ctx.onPathMenu(el, target.path, target.startLine, target.endLine);
+		} else {
+			ctx.onOpenPath?.(target.path, target.startLine, target.endLine);
+		}
+	};
+	ctx.store.add(addDisposableListener(el, 'click', open));
+	ctx.store.add(addDisposableListener(el, 'contextmenu', open));
 }
 
 const SHELL_BUILTINS = new Set([

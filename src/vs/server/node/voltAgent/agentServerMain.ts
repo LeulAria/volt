@@ -56,6 +56,8 @@ import { agentServerPaths, clearAgentServerRuntime, ensureAgentServerToken, isPr
 import { acceptWebSocket } from '../../../platform/voltAgentServer/node/webSocket.js';
 import { bearerToken, createListenerServer, createTlsListenerServer, hostAllowed, IHostRule, ListenerAuth, listenPreferred, loopbackHostNames, secretsEqual } from '../../../platform/voltListeners/node/listenerAuth.js';
 import { loadOrCreateListenerIdentity } from '../../../platform/voltListeners/node/listenerTls.js';
+import { IVoltArtifactStore, VOLT_ARTIFACTS_FOLDER } from '../../../platform/voltArtifacts/common/voltArtifacts.js';
+import { VoltArtifactStore } from '../../../platform/voltArtifacts/node/voltArtifactStore.js';
 import { IVoltGitService } from '../../../platform/voltGit/common/voltGit.js';
 import { VoltGitService } from '../../../platform/voltGit/node/voltGitService.js';
 import { IVoltCodeIndexService } from '../../../platform/voltCodeIndex/common/voltCodeIndex.js';
@@ -74,6 +76,7 @@ import { AgentWorkspaceMover } from '../../../workbench/contrib/voltAgent/browse
 import { CHECKPOINT_BEGIN_TURN_COMMAND_ID, IAgentCheckpointService } from '../../../workbench/contrib/voltAgent/browser/review/agentCheckpointService.js';
 import { IAgentEditsService } from '../../../workbench/contrib/voltAgent/browser/review/agentEditsService.js';
 import { IAgentWorkspaceService } from '../../../workbench/contrib/voltAgent/browser/workspace/agentWorkspace.js';
+import { ToolEngineConnection } from '../../../workbench/services/voltRuntime/browser/toolIntel/toolEngineConnection.js';
 import { VoltHostMcpBridge } from '../../../workbench/contrib/voltAgent/common/voltHostMcpBridge.js';
 import { ILifecycleService } from '../../../workbench/services/lifecycle/common/lifecycle.js';
 import { IPathService } from '../../../workbench/services/path/common/pathService.js';
@@ -83,6 +86,7 @@ import { AgentWorktreeService } from '../../../workbench/services/voltRuntime/br
 import { AgentWorktreeSetupService } from '../../../workbench/services/voltRuntime/browser/git/agentWorktreeSetupService.js';
 import { VoltBrowserAccessService } from '../../../workbench/services/voltRuntime/browser/browserAccessService.js';
 import { VoltMemoryService } from '../../../workbench/services/voltRuntime/browser/memory/voltMemoryService.js';
+import { isAgentProgress, openProgressEntries, PROGRESS_SET_METHOD, restoreOpenProgress, setOpenProgress } from '../../../workbench/services/voltRuntime/common/jobs/agentProgress.js';
 import { IVoltBrowserAccessService } from '../../../workbench/services/voltRuntime/common/browserAccess.js';
 import { IVoltMemoryService } from '../../../workbench/services/voltRuntime/common/memory/voltMemory.js';
 import { VoltTrajectoryService } from '../../../workbench/services/voltRuntime/browser/trajectoryService.js';
@@ -94,6 +98,8 @@ import { setMcpTrustAttestedByApproval } from '../../../workbench/services/voltR
 import { IAgentWorktreeSetupService } from '../../../workbench/services/voltRuntime/common/git/worktreeSetupPlan.js';
 import { AgentHistoryService, setAgentHistoryAppender } from '../../../workbench/services/voltRuntime/browser/history/agentHistoryService.js';
 import { VoltHostToolService } from '../../../workbench/services/voltRuntime/browser/host/hostToolService.js';
+import { setImageCodecFallback } from '../../../workbench/services/voltRuntime/browser/host/imageCodec.js';
+import { nodeImageCodec } from '../../../workbench/services/voltRuntime/node/imageCodecNode.js';
 import { AgentOrchestratorService } from '../../../workbench/services/voltRuntime/browser/orchestration/agentOrchestratorService.js';
 import { AgentOrchestraService, IAgentOrchestraService } from '../../../workbench/services/voltRuntime/browser/orchestration/agentOrchestraService.js';
 import { AgentCloudTasksService, IAgentCloudTasksService } from '../../../workbench/services/voltRuntime/browser/cloud/agentCloudTasksService.js';
@@ -256,6 +262,7 @@ export async function main(argv: string[]): Promise<void> {
 	services.set(IVoltStdioService, new ProjectEnvVoltStdioService(stdioService));
 	services.set(IVoltGitService, disposables.add(new VoltGitService(resolveEnv, logService, { shadowRoot: join(args.userDataDir, 'volt-checkpoints') })));
 	services.set(IVoltHostMcpService, disposables.add(new VoltHostMcpService(logService)));
+	services.set(IVoltArtifactStore, disposables.add(new VoltArtifactStore(join(args.userDataDir, 'User', 'globalStorage', VOLT_ARTIFACTS_FOLDER), logService)));
 	// The phone's git and pull request screens (ServerGit), and the browser workbench's own channel, share one.
 	const pullRequests = disposables.add(new VoltPullRequestService(resolveEnv, logService, 'gh', {
 		hostSettings: () => configurationService.getValue(VOLT_SOURCE_CONTROL_HOSTS_SETTING),
@@ -333,6 +340,8 @@ export async function main(argv: string[]): Promise<void> {
 	setMcpTrustAttestedByApproval();
 	services.set(IVoltHooksService, new SyncDescriptor(VoltHooksService));
 	services.set(IVoltHostToolService, new SyncDescriptor(VoltHostToolService));
+	// Node has no canvas: the image tools (image_inspect, compare, screenshot scaling) decode PNG with zlib.
+	setImageCodecFallback(nodeImageCodec);
 	// The server has no windows: it keeps and lists every chat and project.
 	services.set(IVoltWindowScopeService, new SyncDescriptor(VoltWindowScopeService, [undefined, undefined, undefined]));
 	services.set(IVoltSessionContextService, new SyncDescriptor(VoltSessionContextService));
@@ -388,6 +397,23 @@ export async function main(argv: string[]): Promise<void> {
 	}));
 	holdersOf = sessionId => sessionHost.holders(sessionId);
 	const [history, orchestrator] = instantiationService.invokeFunction(accessor => [accessor.get(IAgentHistoryService), accessor.get(IAgentOrchestratorService)] as const);
+	// A chat's Progress list lives in the windows; the turns started here tell the agent about one left open.
+	// Saved here too: a turn this server resumes after a restart starts before any window reconnects.
+	const progressFile = join(args.userDataDir, 'volt-open-progress.json');
+	try {
+		restoreOpenProgress(JSON.parse(await fs.readFile(progressFile, 'utf8')));
+	} catch {
+		// None saved yet, or unreadable: the windows send theirs as they connect.
+	}
+	let progressWrite = Promise.resolve();
+	disposables.add(protocol.registerMethod(PROGRESS_SET_METHOD, (_ctx, chatId, progress) => {
+		if (typeof chatId === 'string') {
+			setOpenProgress(chatId, isAgentProgress(progress) ? progress : undefined);
+			const data = JSON.stringify(openProgressEntries());
+			progressWrite = progressWrite.then(() => fs.writeFile(progressFile, data)).catch(err => logService.warn('[volt agent server] could not save the open Progress lists', err));
+		}
+		return true;
+	}));
 	await history.whenReady;
 	await orchestrator.whenReady;
 	disposables.add(instantiationService.createInstance(AgentTurnHostContribution));
@@ -419,6 +445,7 @@ export async function main(argv: string[]): Promise<void> {
 	// Features a window turned off lose their tools here too, before the host MCP server first lists
 	// them; the global choice holds while no window is open (customize.md 6.1d).
 	disposables.add(new ServerFeatureEnablement(protocol, instantiationService.invokeFunction(accessor => accessor.get(IVoltHostToolService)), storageService));
+	disposables.add(instantiationService.createInstance(ToolEngineConnection));
 	disposables.add(instantiationService.createInstance(VoltHostMcpBridge));
 	// Mode and folder per chat for the host tools (a window's browser automation did this).
 	instantiationService.invokeFunction(accessor => accessor.get(IVoltHostToolService).setSessionResolver(disposables.add(new RunModeTracker(accessor.get(IAgentRuntimeService)))));

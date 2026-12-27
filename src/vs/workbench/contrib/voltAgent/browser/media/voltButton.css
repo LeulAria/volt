@@ -4,10 +4,11 @@
  *--------------------------------------------------------------------------------------------*/
 
 /*
- * Volt's button (voltButton.ts), on monaco Buttons and plain <button>s alike. It is VS Code's button:
- * every colour comes from the theme's button tokens (button.background, button.secondaryBackground,
- * …), flat, so it matches the workbench's own buttons in every theme. Selectors carry
- * .monaco-workbench to win over the generic .monaco-button and page rules.
+ * Volt's button (voltButton.ts), on monaco Buttons and plain <button>s alike. Primary is the theme's
+ * button.background. Secondary is a wash of the theme's foreground over the surface it sits on: a
+ * dark grey in dark themes and a light grey in light ones, quieter than button.secondaryBackground,
+ * which many themes paint a bright mid-grey. Selectors carry .monaco-workbench to win over the
+ * generic .monaco-button and page rules.
  */
 .monaco-workbench .volt-button {
 	display: inline-flex;
@@ -20,11 +21,11 @@
 	height: 28px;
 	padding: 0 12px;
 	margin: 0;
-	border: 1px solid var(--vscode-button-border, transparent);
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
 	border-radius: 6px;
-	background: var(--vscode-button-secondaryBackground);
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
 	box-shadow: none;
-	color: var(--vscode-button-secondaryForeground);
+	color: var(--vscode-foreground);
 	font-family: inherit;
 	font-size: 12.5px;
 	font-weight: 500;
@@ -39,8 +40,13 @@
 }
 
 .monaco-workbench .volt-button:hover {
-	color: var(--vscode-button-secondaryForeground);
-	background: var(--vscode-button-secondaryHoverBackground);
+	color: var(--vscode-foreground);
+	border-color: color-mix(in srgb, var(--vscode-foreground) 16%, transparent);
+	background: color-mix(in srgb, var(--vscode-foreground) 13%, transparent);
+}
+
+.monaco-workbench .volt-button:active {
+	background: color-mix(in srgb, var(--vscode-foreground) 17%, transparent);
 }
 
 .monaco-workbench .volt-button:focus-visible {
@@ -51,12 +57,36 @@
 /* Primary: the theme's button.background, the one thing a surface wants you to do. */
 .monaco-workbench .volt-button.volt-button-primary {
 	color: var(--vscode-button-foreground);
+	border-color: var(--vscode-button-border, transparent);
 	background: var(--vscode-button-background);
 }
 
 .monaco-workbench .volt-button.volt-button-primary:hover {
 	color: var(--vscode-button-foreground);
+	border-color: var(--vscode-button-border, transparent);
 	background: var(--vscode-button-hoverBackground);
+}
+
+/* Outline: a border and a leading icon, no fill; for actions among icon buttons in a toolbar. */
+.monaco-workbench .volt-button.volt-button-outline {
+	height: 24px;
+	padding: 0 9px 0 7px;
+	gap: 5px;
+	border-color: color-mix(in srgb, var(--vscode-foreground) 22%, transparent);
+	border-radius: 4px;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font-weight: 400;
+}
+
+.monaco-workbench .volt-button.volt-button-outline:hover {
+	border-color: color-mix(in srgb, var(--vscode-foreground) 32%, transparent);
+	background: var(--vscode-toolbar-hoverBackground);
+}
+
+.monaco-workbench .volt-button.volt-button-outline .codicon {
+	font-size: 14px;
+	color: var(--vscode-icon-foreground);
 }
 
 /* Ghost: text until hovered. */

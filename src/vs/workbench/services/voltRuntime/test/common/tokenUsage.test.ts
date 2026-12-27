@@ -5,7 +5,7 @@
 
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
-import { parseTokenUsage } from '../../common/tokenUsage.js';
+import { parseTokenUsage, withoutPlaceholderWindow } from '../../common/tokenUsage.js';
 
 suite('parseTokenUsage', () => {
 	ensureNoDisposablesAreLeakedInTestSuite();
@@ -59,5 +59,27 @@ suite('parseTokenUsage', () => {
 
 	test('ignores empty payloads', () => {
 		assert.strictEqual(parseTokenUsage({ sessionUpdate: 'usage_update' }), undefined);
+	});
+});
+
+suite('withoutPlaceholderWindow', () => {
+	ensureNoDisposablesAreLeakedInTestSuite();
+
+	test('drops claude-agent-acp\'s 200K placeholder until the window is known', () => {
+		const first = withoutPlaceholderWindow({ type: 'usage', input: 0, output: 0, used: 80_900, size: 200_000 }, false);
+		assert.deepStrictEqual(first, { event: { type: 'usage', input: 0, output: 0, used: 80_900 }, known: false });
+	});
+
+	test('a learned window passes and marks it known', () => {
+		const learned = withoutPlaceholderWindow({ type: 'usage', input: 0, output: 0, used: 27_586, size: 1_000_000 }, false);
+		assert.deepStrictEqual(learned, { event: { type: 'usage', input: 0, output: 0, used: 27_586, size: 1_000_000 }, known: true });
+	});
+
+	test('a result\'s update (with cost) confirms a real 200K window', () => {
+		const result = withoutPlaceholderWindow({ type: 'usage', input: 0, output: 0, used: 30_000, size: 200_000, costUsd: 0.2 }, false);
+		assert.strictEqual(result.event.size, 200_000);
+		assert.strictEqual(result.known, true);
+		const next = withoutPlaceholderWindow({ type: 'usage', input: 0, output: 0, used: 31_000, size: 200_000 }, result.known);
+		assert.strictEqual(next.event.size, 200_000);
 	});
 });

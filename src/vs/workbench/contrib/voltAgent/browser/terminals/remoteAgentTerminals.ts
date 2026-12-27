@@ -7,6 +7,7 @@ import { RunOnceScheduler } from '../../../../../base/common/async.js';
 import { Emitter, Event } from '../../../../../base/common/event.js';
 import { Disposable } from '../../../../../base/common/lifecycle.js';
 import { localize } from '../../../../../nls.js';
+import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IFileService } from '../../../../../platform/files/common/files.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
 import { IProcessDataEvent, IProcessProperty, IProcessPropertyMap, IProcessReadyEvent, IShellLaunchConfig, ITerminalChildProcess, ITerminalLaunchError, ProcessPropertyType, TerminalExitReason, TerminalLocation } from '../../../../../platform/terminal/common/terminal.js';
@@ -17,6 +18,7 @@ import { AGENT_TERMINAL_ENV, IAgentTerminalInfo, IAgentTerminalStart } from '../
 import { ITerminalEditorService, ITerminalInstance, ITerminalInstanceService } from '../../../terminal/browser/terminal.js';
 import { createAgentTaskTerminal } from './agentTaskTerminal.js';
 import { IAgentTerminalRevealRequest, IAgentTerminalsService } from './agentTerminals.js';
+import { AGENT_TERMINAL_OPEN_ON_START_SETTING } from '../../common/agentRunSettings.js';
 
 /** The agent server's terminals collection (see ServerTerminals). */
 const COLLECTION = 'terminals';
@@ -210,6 +212,7 @@ export class RemoteAgentTerminalsService extends Disposable implements IAgentTer
 		@ILifecycleService private readonly lifecycleService: ILifecycleService,
 		@ILogService private readonly logService: ILogService,
 		@IFileService private readonly fileService: IFileService,
+		@IConfigurationService private readonly configurationService: IConfigurationService,
 	) {
 		super();
 		this._register(client.onDidChangeCollection(e => {
@@ -407,7 +410,7 @@ export class RemoteAgentTerminalsService extends Disposable implements IAgentTer
 	}
 
 	/**
-	 * A terminal that just started shows in its chat's Terminals tab. Ones already running when this
+	 * With `volt.agent.terminals.openOnStart`, a terminal that just started shows in its chat's Terminals tab. Ones already running when this
 	 * window loads (a full resync) are only noted: a reload must not open every chat's tab.
 	 */
 	private showStarted(chatId: string, quiet: boolean): void {
@@ -416,7 +419,7 @@ export class RemoteAgentTerminalsService extends Disposable implements IAgentTer
 				continue;
 			}
 			this.shown.add(info.id);
-			if (!quiet) {
+			if (!quiet && this.configurationService.getValue<boolean>(AGENT_TERMINAL_OPEN_ON_START_SETTING) === true) {
 				this.reveal(info.id, true);
 			}
 		}

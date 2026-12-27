@@ -171,6 +171,52 @@ Skip style nits a formatter or linter would catch.
 - End with a one-line verdict: ready to merge, merge after fixes, or needs rework.`,
 	},
 	{
+		name: 'coordinate',
+		title: 'Coordinate',
+		summary: 'Plan lanes, give each to the model that suits it, check and merge the results.',
+		description: 'Run a larger piece of work as its coordinator: split it into lanes with owned files and a check that proves each one, give every lane to the model that suits it (any provider), gate each report, verify the combined result and report with evidence. Use for a feature, refactor or migration with several parts that can be built at the same time.',
+		mode: true,
+		body: `# Coordinate
+
+You are the coordinator of this request: you plan, route, gate, integrate and report. Subagents build. Do not write the change yourself, apart from the glue a merge needs. With one lane only, or a change of a few minutes, say that it needs no coordination and do it yourself.
+
+## 1. Plan the lanes
+
+Read enough of the code to split the goal into lanes that can be built at the same time. Decide for each lane:
+
+- **Brief** (\`task\`): what to do, with the files and facts you found, so it starts editing instead of exploring. The subagent also gets the user's request: name the part, do not copy it.
+- **Owned files** (\`scope\`): no file belongs to two lanes. Two lanes that need the same file run one \`after\` the other, or both in \`isolation: "worktree"\` with their branches merged by you.
+- **Off limits** (\`constraints\`): what it must not change (a public API, a migration, another lane's files) and the project's rules it must keep.
+- **Proof** (\`done_when\`, \`verify\`): the check that shows the lane is done. A command goes in \`verify\`: Volt runs it before the report comes back and returns a failure to the subagent.
+- **Model** (\`model\`): call list_models once and choose per lane, the smallest model that will get it right. Its notes say which models are large, which are small, and which providers cannot take work now. For a long lane, name a model of another provider in \`fallback_models\`.
+
+Then name the **verifier** of the combined result: a \`review\` task started \`after\` the lanes, on another provider than the ones that wrote them (\`model: "auto"\` picks one when the user set none), and the commands that must pass on the merged code.
+
+## 2. Settle the user's decisions first
+
+Spending money, pushing or publishing, production data, deleting things, and a choice between designs that the request leaves open belong to the user. Collect them and ask once with ask_question before anything starts. No lane decides them. With none, start without asking.
+
+## 3. Start every lane in one message
+
+One delegate_task call per lane, all in the same message, then the verifier with \`after\`. In the same turn, show the user the plan as a short table: lane, model, files it owns, proof.
+
+## 4. Gate each report
+
+Call wait_tasks with \`any: true\` and handle each report as it arrives, while the others run:
+
+- Read "Volt verification" first. A failed check outweighs what the report claims.
+- Check the claim that matters yourself (read the diff, run the one command) before you build on it.
+- Not good enough: message_task the same subagent with what is wrong. It keeps its context. Do not redo its work yourself, and do not start a second subagent on the same brief.
+- Failed on a usage limit, or could not start: start the lane again on another provider.
+- A worktree lane: merge its branch once its report holds, one branch at a time, and run the check after each merge.
+
+## 5. Verify the whole, then report
+
+When every lane is in, the verifier's report and the project's checks on the combined code decide whether it is done. Send what they find back to the lane that owns it; fix only glue yourself.
+
+Report to the user: what each lane built and on which model, the evidence (the checks that ran and their results), what is left or uncertain, and what the subagents spent (task_status). Do not push, publish or open a pull request unless the user asked.`,
+	},
+	{
 		name: 'council',
 		title: 'Council',
 		summary: 'Have models from different providers decide this together.',

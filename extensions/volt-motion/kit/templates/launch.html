@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Launch film</title>
+<style>
+	* { box-sizing: border-box; margin: 0 }
+	body { background: #000 }
+	.poster { font-family: 'Inter Tight', sans-serif; border-radius: 14px; overflow: hidden; width: 520px; height: 680px; padding: 44px; display: flex; flex-direction: column; letter-spacing: -.03em }
+	.poster .brand { font-size: 21px; font-weight: 700; display: flex; align-items: center; gap: 9px }
+	.poster h2 { font-size: 54px; line-height: 1; font-weight: 600; margin-top: 34px; letter-spacing: -.045em }
+	.poster p { font-size: 20px; line-height: 1.35; margin-top: 18px; letter-spacing: -.012em; opacity: .74; max-width: 360px }
+	.poster .go { margin-top: 24px; align-self: start; font-size: 18px; font-weight: 600; padding: 12px 18px; border-radius: 8px; letter-spacing: -.01em }
+	.poster svg.art { position: absolute; left: 0; right: 0; bottom: 0; width: 520px }
+	.poster { position: relative }
+</style></head><body><script type="module">
+import { film, ease, key, span, spring, handheld, clamp } from 'volt/motion.js';
+import { Stage, reveal } from 'volt/stage.js';
+import { Surface } from 'volt/surface.js';
+import { appWindow, avatar, icon } from 'volt/ui.js';
+
+const EMBER = ['#0a0302', '#b8330a', '#f2703a', '#fff1e2'];
+const stage = new Stage({ width: 1920, height: 1080, finish: { grain: .045, vignette: .1, bloom: .12 } });
+const night = new Surface('folds', { colors: ['#0a0302', '#5c1704', '#a53a10', '#dd6a35'] }), folds = new Surface('folds', { colors: EMBER }), glow = new Surface('glow', { colors: EMBER }), silk = new Surface('silk', { colors: EMBER });
+const blinds = new Surface('blinds', { colors: EMBER }), dunes = new Surface('dunes', { colors: EMBER }), columns = new Surface('columns', { colors: EMBER });
+
+const type = (text, options) => stage.text(text, { size: 104, weight: 550, tracking: -.045, ...options });
+const [ask, once, goes, sheets, nothing, until, work, team] = await Promise.all([
+	type('You ask.'), type('Once.'), type('One sentence goes in.', { size: 76 }), type('A whole launch comes out.', { size: 76 }),
+	type('Nothing ships until', { color: '#120805' }), type('you say go.', { color: '#120805' }), type('Work you&rsquo;d swear', { color: '#120805' }), type('a studio made.', { color: '#120805' }),
+]);
+const bars = [38, 62, 51, 84, 73, 108].map((h, i) => `<rect x="${44 + i * 74}" y="${250 - h * 2}" width="50" height="${h * 2}" rx="6" fill="${i === 5 ? '#120805' : '#ee6a2c'}"/>`).join('');
+const card = (bg, ink, brand, title, text, art, button = ink) => stage.html(`<div class="poster" style="background:${bg};color:${ink}"><div class="brand">${brand}</div><h2>${title}</h2><p>${text}</p><div class="go" style="background:${button};color:${bg}">Open</div>${art}</div>`, { shadow: { y: 34, blur: 70, opacity: .34, radius: 14 } });
+const cards = await Promise.all([
+	card('#fff7ef', '#120805', 'Forecast.xlsx', 'Six months, one formula.', 'Live cells, charts and pivots.', `<svg class="art" viewBox="0 0 520 260">${bars}</svg>`),
+	card('#1f3bd6', '#fff', 'Pitch.pptx', 'Say it in nine slides.', 'Real shapes you can still edit.', `<svg class="art" viewBox="0 0 520 260"><g fill="#fff">${Array.from({ length: 24 }, (_, i) => `<path d="M${40 + (i % 6) * 76} ${70 + Math.floor(i / 6) * 60}h56a28 28 0 0 1 -56 0z" opacity="${.25 + .75 * ((i * 7 % 6) / 5)}"/>`).join('')}</g></svg>`),
+	card('#f7c93a', '#120805', 'Launch.mp4', 'Cut on the beat.', 'Every hit lands on its frame.', `<svg class="art" viewBox="0 0 520 260"><g stroke="#120805" stroke-width="9" stroke-linecap="round">${Array.from({ length: 27 }, (_, i) => { const h = 14 + 78 * Math.abs(Math.sin(i * .9) * Math.cos(i * .37)); return `<path d="M${46 + i * 16.6} ${150 - h}v${h * 2}"/>`; }).join('')}</g></svg>`),
+	card('#0f3d2c', '#e9f5d9', 'Site', 'One moment the scroll performs.', 'Checked on a phone too.', `<svg class="art" viewBox="0 0 520 260"><circle cx="260" cy="250" r="190" fill="#e9f5d9" opacity=".12"/><circle cx="260" cy="250" r="130" fill="#e9f5d9" opacity=".2"/><circle cx="260" cy="250" r="70" fill="#e9f5d9"/></svg>`),
+	card('#fbe3dc', '#3a0d08', 'Report.pdf', 'Signed off, page by page.', 'Every claim links to its source.', `<svg class="art" viewBox="0 0 520 260"><g fill="#3a0d08">${[0, 1, 2, 3, 4].map(i => `<rect x="44" y="${90 + i * 28}" width="${[430, 380, 410, 300, 190][i]}" height="10" rx="5" opacity="${i === 1 ? 1 : .22}"/>`).join('')}</g><rect x="36" y="108" width="396" height="30" rx="6" fill="#ee5528" opacity=".35"/></svg>`),
+]);
+const item = (label, name, on) => `<div class="item${on ? ' on' : ''}">${icon(name)}${label}</div>`;
+const file = (name, about, glyph, tone) => `<div class="card" style="flex:1;padding:13px 14px"><div class="row" style="color:${tone}">${icon(glyph, { size: 18 })}<span class="chip good right" style="height:19px">${icon('check', { size: 11, stroke: 2.6 })}Checked</span></div><h2 style="margin:22px 0 2px;font-size:13.5px">${name}</h2><small>${about}</small></div>`;
+const app = await stage.html(appWindow(`
+	<div class="side">${item('New chat', 'square-pen')}${item('Search', 'search')}<small>Today</small>${item('Autumn release', 'circle-dot', true)}${item('Pricing page copy', 'circle-check')}<small>Yesterday</small>${item('Churn by cohort', 'circle-check')}${item('Board deck, Q3', 'circle-check')}</div>
+	<div class="main" style="gap:15px"><div class="card" style="align-self:flex-end;padding:9px 14px;background:rgba(255,255,255,.09)">Launch the autumn release: deck, forecast, site and film.</div>
+		<div class="row soft">${icon('file-search', { size: 15 })}Read 14 files and last year\u2019s numbers<span class="faint num">12s</span></div><div class="row soft">${icon('table-2', { size: 15 })}Built the forecast, then the story from it<span class="faint num">48s</span></div>
+		<div class="row" style="align-items:stretch;gap:12px">${file('Forecast.xlsx', '6 sheets, no errors', 'sheet', '#63d297')}${file('Pitch.pptx', '9 slides', 'presentation', '#ff9a62')}${file('Launch.mp4', '0:13 at 60 fps', 'clapperboard', '#8fa6ff')}</div>
+		<div class="field" style="margin-top:auto;height:78px;align-items:flex-start;padding:12px 14px;border-radius:12px"><span>Ask for a change</span><span class="right button primary" style="width:28px;height:28px;padding:0;justify-content:center;border-radius:50%;align-self:flex-end">${icon('arrow-up', { size: 15, stroke: 2.2 })}</span></div></div>`, { title: 'Autumn release', width: 1000, height: 600, dark: true }), { scale: 3, shadow: { y: 30, blur: 76, opacity: .55, radius: 12 } });
+const mark = await stage.html(`<div style="font:650 150px 'Inter Tight';letter-spacing:-.06em;color:#fff7ef;padding:10px 24px 26px">Volt</div>`);
+
+// Every moment, once. Picture and sound both read these.
+const T = { ask: .06, once: 1.02, app: 1.86, turn: 2.7, whip: 4.08, fan: 4.2, fly: 6.5, nothing: 6.9, go: 7.95, work: 9.0, studio: 9.98, end: 11.0, stop: 13 };
+
+film({ stage, duration: T.stop, fps: 60, marks: T,
+	seek(t) {
+		stage.begin(t);
+		const [hx, hy] = handheld(t, 5);
+		if (t < T.app) {
+			stage.paint(night, { light: key(t, [[0, .78], [1.86, .88, ease.inOutSine]]), scale: .82, angle: -6, shift: -.5, offset: 3 });
+			stage.paint(glow, { opacity: span(t, .5, .95), light: key(t, [[.5, -.3], [1.86, -.12, ease.out]]), scale: .95 });
+			ask.at({ x: hx, y: hy, each: reveal(t, { at: T.ask, out: T.once - .16, each: .07 }), opacity: t < T.once + .1 ? 1 : 0 });
+			once.at({ x: hx, y: hy, scale: key(t, [[T.once, 1.1], [T.app, 1, ease.out]]), each: reveal(t, { at: T.once, out: T.app - .14, dur: .45 }) });
+		} else if (t < T.whip) {
+			const rise = spring(t - T.app, { speed: 1.9, bounce: .12 }), turn = ease.swing(span(t, T.turn - .1, T.turn + .75));
+			const leave = ease.inQuint(span(t, T.whip - .3, T.whip));
+			stage.paint(folds, { light: .55 - turn * .42, scale: .62, angle: 8 + turn * 10, offset: 9, shift: -.4, amount: 1.2 });
+			app.at({ x: hx + turn * 420 - leave * 1700, y: 1050 * (1 - rise) + 40 + hy, rotateX: 26 * (1 - rise), rotateY: -turn * 26 - leave * 20, scale: (.98 + .1 * turn) * 1.24, sheen: span(t, T.turn - .2, T.turn + .8), smear: [leave * 260, 0], blur: (1 - rise) * 9 });
+			goes.at({ x: -560 - leave * 900, y: hy, each: reveal(t, { at: T.turn + .12, x: .5, y: 0 }), smear: [leave * 200, 0] });
+		} else if (t < T.nothing) {
+			const go = t - T.fan, fly = ease.inExpo(span(t, T.fly - .25, T.nothing));
+			stage.paint(folds, { light: .84 + go * .05, scale: .7, angle: 74, offset: 16, shift: .5 });
+			stage.paint(silk, { opacity: ease.inOut(span(t, T.fan + 1.2, T.fly)), light: .7, scale: .7, angle: -28, offset: 4 });
+			sheets.at({ y: -10, opacity: 1 - span(t, T.fan + 1.02, T.fan + 1.18), each: reveal(t, { at: T.fan - .14, dur: .4, each: .03 }), z: -300, scale: 1.3 });
+			const pan = key(t, [[T.fan + .92, 2.6], [T.fan + 1.7, .3, ease.glide], [T.fly, -.35, ease.inOutSine]]);
+			cards.map((layer, i) => ({ layer, i, at: i - 2 + pan })).sort((a, b) => Math.abs(b.at) - Math.abs(a.at)).forEach(({ layer, i, at }) => {
+				const speed = Math.abs(key(t, [[T.fan + .9, 0], [T.fan + 1.02, 1], [T.fan + 1.5, 0, ease.out]]));
+				layer.at({ x: at * 590, y: hy - fly * 1300 + Math.abs(at) * 14, z: -Math.abs(at) * 70 + fly * 380, rotateY: -at * 13, rotateX: -fly * 30, rotate: at * .6 + fly * at * 6, bend: .1 * at, smear: [speed * 150, fly * 420], opacity: span(t, T.fan + .9, T.fan + 1), sheen: span(t, T.fan + 1.2 + i * .06, T.fly + .3) });
+			});
+		} else if (t < T.work) {
+			stage.paint(silk, { light: .2 + (t - T.nothing) * .06, scale: .62, angle: -28, offset: 5, speed: 1.5, colors: ['#ee5a1c', '#ff9b6a', '#ffd9c0', '#fff6ee'] });
+			stage.paint(blinds, { opacity: 1, light: key(t, [[T.go - .2, .02], [T.work, .62, ease.out]]), wipe: { at: ease.swing(span(t, T.go - .16, T.go + .26)), angle: 12, soft: .05 } });
+			nothing.at({ x: hx, y: hy, each: reveal(t, { at: T.nothing - .08, out: T.go - .2 }), opacity: t < T.go + .15 ? 1 : 0 });
+			until.at({ x: hx, y: hy, each: reveal(t, { at: T.go - .02, out: T.work - .16, dur: .5 }) });
+		} else {
+			stage.paint(dunes, { light: key(t, [[T.work, -.5], [T.studio, .1, ease.glide], [T.end, .28]]), scale: .9, detail: .8 });
+			stage.paint(columns, { light: key(t, [[T.studio - .2, .1], [T.end, .7, ease.inOut]]), wipe: { at: ease.swing(span(t, T.studio - .16, T.studio + .3)), angle: -90, soft: .02 }, scale: .8 });
+			stage.paint(folds, { light: key(t, [[T.end, .0], [T.stop, .1]]), scale: .8, angle: -32, offset: 20, shift: -.35, wipe: { at: ease.whip(span(t, T.end - .22, T.end + .2)), angle: 0, soft: .01 } });
+			work.at({ x: hx, y: -40 + hy, each: reveal(t, { at: T.work - .04, out: T.studio - .18 }), opacity: t < T.studio + .1 ? 1 : 0 });
+			team.at({ x: hx, y: hy, each: reveal(t, { at: T.studio, out: T.end - .2, dur: .5 }) });
+			const land = spring(t - T.end - .06, { speed: 1.7, bounce: .22 });
+			mark.at({ x: hx, y: hy + 18, scale: .82 + .18 * land, opacity: clamp(land * 1.6), blur: (1 - clamp(land)) * 30 });
+		}
+		stage.draw({ bloom: t > T.end ? .16 : .1 });
+	},
+	score(s) {
+		// Skins, wood, air and a bass: the cut has a pulse, and every other sound is something on screen.
+		const beat = 60 / 126;
+		s.air(0, { level: .014, tone: 240 });
+		for (let at = T.app, i = 0; at < T.end - .1; at += beat, i++) {
+			if (i % 4 === 0 || i % 8 === 6) { s.drum(at, 'kick', { level: .55 }); }
+			if (i % 4 === 2) { s.drum(at, 'snare', { level: .17, room: .25 }); }
+			s.drum(at + beat / 2 + .012, 'shaker', { level: .07, pan: .25 });
+		}
+		[['D1', 0], ['D1', 3], ['F1', 6.5], ['G1', 8], ['A#1', 11], ['A1', 14.5], ['D1', 16]].forEach(([note, at]) => s.bass(T.app + at * beat, note, { dur: .95, level: .5 }));
+		s.strings(0, ['D3', 'A3'], { dur: 4.2, level: .1, bright: .15 });
+		s.strings(T.whip, ['A#2', 'F3', 'D4'], { dur: 2.9, level: .13, bright: .3 });
+		s.strings(T.nothing, ['F3', 'C4', 'A4'], { dur: 4.1, level: .12, bright: .4 });
+		s.rustle(T.ask, { dur: .3, level: .06 });
+		s.hit(T.once, { of: 'wood', weight: .5, level: .45 });
+		s.whoosh(T.app - .16, { dur: .4, level: .2 });
+		s.hit(T.app + .16, { of: 'body', weight: .9, level: .7 });
+		s.whoosh(T.turn - .35, { dur: .7, level: .13 });
+		s.whoosh(T.whip - .3, { dur: .6, level: .34 });
+		s.rustle(T.fan, { dur: .25, level: .05 });
+		s.whoosh(T.fan + .78, { dur: .55, level: .22, high: 2600 });
+		for (let i = 0; i < 4; i++) { s.hit(T.fan + 1.22 + i * .07 + .02 * (i % 2), { of: 'cloth', weight: .3, level: .22, pan: -.45 + i * .3 }); }
+		s.whoosh(T.fly - .27, { dur: .55, level: .3, pan: [0, 0] });
+		s.hit(T.nothing, { of: 'body', weight: .7, level: .55 });
+		s.click(T.go, { level: .5, bright: .4 });
+		s.whoosh(T.go - .2, { dur: .5, level: .16 });
+		s.hit(T.work, { of: 'body', weight: .6, level: .5 });
+		s.whoosh(T.studio - .18, { dur: .5, level: .16, pan: [.3, -.3] });
+		s.hit(T.studio, { of: 'wood', weight: .4, level: .3 });
+		s.riser(T.end - .9, { dur: .9, level: .13 });
+		s.hit(T.end, { of: 'body', weight: 1, level: .95, room: .35 });
+		s.piano(T.end, ['D2', 'A2', 'F3', 'C4'], { dur: 2, soft: .6, level: .5 });
+		s.strings(T.end, ['D3', 'A3', 'F4'], { dur: 2, level: .14, bright: .45, attack: .4 });
+	},
+});
+</script></body></html>

@@ -598,6 +598,8 @@ const esbuildMediaScripts = [
 	'markdown-math/esbuild.mjs',
 	'notebook-renderers/esbuild.mjs',
 	'simple-browser/esbuild-preview.mjs',
+	'volt-motion/esbuild.mjs',
+	'volt-office/esbuild.mjs',
 ];
 
 export async function webpackExtensions(taskName: string, isWatch: boolean, webpackConfigLocations: { configPath: string; outputRoot?: string }[]) {

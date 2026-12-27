@@ -615,11 +615,28 @@ async function defaultHelperPath(): Promise<string | undefined> {
 	if (bundled || !integrity.developerMode) {
 		return bundled;
 	}
-	const dev = join(dirname(FileAccess.asFileUri('').fsPath), '.build', 'volt-helpers', SANDBOX_HELPER_ID);
-	if (!existsSync(dev)) {
+	const root = dirname(FileAccess.asFileUri('').fsPath);
+	const dev = join(root, '.build', 'volt-helpers', SANDBOX_HELPER_ID);
+	if (!existsSync(dev) && !(await buildDeveloperHelper(root, dev))) {
 		return undefined;
 	}
 	return (await integrity.trustDeveloperHelper(SANDBOX_HELPER_ID, dev)).ok ? dev : undefined;
+}
+
+/**
+ * Developer mode only: builds the helper a checkout does not have yet. `scripts/code.sh` builds it
+ * before it starts Volt, but a checkout started another way (a worktree that links `.build/electron`
+ * from another checkout, a test rig that runs Electron directly) never ran it, and would report
+ * the helper as missing on a system that can sandbox. Runs the same script, with this runtime as Node.
+ */
+async function buildDeveloperHelper(root: string, target: string): Promise<boolean> {
+	const script = join(root, 'build', 'volt', 'sandbox-helper', 'build.mjs');
+	if (!existsSync(script)) {
+		return false;
+	}
+	// The script only runs as the entry point when its path is the real one (Node resolves links).
+	await execFileAsync(process.execPath, [await fs.realpath(script)], { cwd: root, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, timeout: 120_000 }).catch(() => undefined);
+	return existsSync(target);
 }
 
 /** Whether the run works in a folder only Volt's own TCC grants reach. */

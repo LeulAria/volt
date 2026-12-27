@@ -6,7 +6,12 @@
 import { basename } from '../../../../../base/common/path.js';
 import { splitLines } from '../../../../../base/common/strings.js';
 import { URI } from '../../../../../base/common/uri.js';
-import { linesDiffComputers } from '../../../../../editor/common/diff/linesDiffComputers.js';
+import { LineRange } from '../../../../../editor/common/core/ranges/lineRange.js';
+import { DateTimeout, SequenceDiff } from '../../../../../editor/common/diff/defaultLinesDiffComputer/algorithms/diffAlgorithm.js';
+import { DynamicProgrammingDiffing } from '../../../../../editor/common/diff/defaultLinesDiffComputer/algorithms/dynamicProgrammingDiffing.js';
+import { MyersDiffAlgorithm } from '../../../../../editor/common/diff/defaultLinesDiffComputer/algorithms/myersDiffAlgorithm.js';
+import { optimizeSequenceDiffs } from '../../../../../editor/common/diff/defaultLinesDiffComputer/heuristicSequenceOptimizations.js';
+import { LineSequence } from '../../../../../editor/common/diff/defaultLinesDiffComputer/lineSequence.js';
 import { normalizeCreatedFileDiff } from '../../../../services/voltRuntime/common/acpToolInput.js';
 
 /** Show the whole change when added+removed lines stay under this. */
@@ -85,11 +90,12 @@ export function chooseFileChangeDiffStyle(context: IFileChangeDiffStyleContext):
 	return context.preferred ?? 'card';
 }
 
-const DIFF_OPTIONS = {
-	ignoreTrimWhitespace: false,
-	maxComputationTimeMs: 80,
-	computeMoves: false,
-} as const;
+/** A diff that takes longer than this shows the lines between the shared ends as replaced. */
+const DIFF_TIMEOUT_MS = 80;
+/** Up to this many lines in all, the slower alignment that prefers matching long lines (the diff editor's own rule is 1700). */
+const DIFF_ALIGN_MAX_LINES = 400;
+/** Equal lines kept around the changed part, so an insertion among repeated lines can still move to a better boundary. */
+const DIFF_EDGE_LINES = 8;
 
 const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
@@ -411,13 +417,13 @@ function rangeFromOriginalModified(source: IFileChangePreviewSource): IFileChang
 		return undefined;
 	}
 	try {
-		const diff = linesDiffComputers.getDefault().computeDiff(original, modified, DIFF_OPTIONS);
-		if (!diff.changes.length) {
+		const changes = computeLineChanges(original, modified);
+		if (!changes.length) {
 			return undefined;
 		}
 		let start = Number.POSITIVE_INFINITY;
 		let end = 0;
-		for (const change of diff.changes) {
+		for (const change of changes) {
 			if (change.modified.length > 0) {
 				start = Math.min(start, change.modified.startLineNumber);
 				end = Math.max(end, change.modified.endLineNumberExclusive - 1);
@@ -552,6 +558,52 @@ function hunksFromSource(source: IFileChangePreviewSource, contextLines = FILE_C
 	return [];
 }
 
+export interface ILineChangeRange {
+	readonly original: LineRange;
+	readonly modified: LineRange;
+}
+
+/**
+ * The changed line ranges between two texts, placed as the diff editor places them. A preview draws
+ * whole lines, so this leaves out the diff editor's character pass (most of its time, up to its
+ * limit on a large file) and compares only what lies between the shared ends.
+ */
+export function computeLineChanges(original: readonly string[], modified: readonly string[]): ILineChangeRange[] {
+	const shortest = Math.min(original.length, modified.length);
+	let start = 0;
+	while (start < shortest && original[start] === modified[start]) {
+		start++;
+	}
+	if (start === original.length && start === modified.length) {
+		return [];
+	}
+	let shared = 0;
+	while (shared < shortest - start && original[original.length - 1 - shared] === modified[modified.length - 1 - shared]) {
+		shared++;
+	}
+	start = Math.max(0, start - DIFF_EDGE_LINES);
+	shared = Math.max(0, shared - DIFF_EDGE_LINES);
+	const left = original.slice(start, original.length - shared);
+	const right = modified.slice(start, modified.length - shared);
+	const ids = new Map<string, number>();
+	const idOf = (line: string) => {
+		let id = ids.get(line);
+		if (id === undefined) {
+			id = ids.size;
+			ids.set(line, id);
+		}
+		return id;
+	};
+	const a = new LineSequence(left.map(idOf), left);
+	const b = new LineSequence(right.map(idOf), right);
+	const timeout = new DateTimeout(DIFF_TIMEOUT_MS);
+	const result = left.length + right.length <= DIFF_ALIGN_MAX_LINES
+		? new DynamicProgrammingDiffing().compute(a, b, timeout, (i, j) => left[i] !== right[j] ? 0.99 : right[j].length === 0 ? 0.1 : 1 + Math.log(1 + right[j].length))
+		: new MyersDiffAlgorithm().compute(a, b, timeout);
+	const toRange = (range: SequenceDiff['seq1Range']) => new LineRange(start + range.start + 1, start + range.endExclusive + 1);
+	return optimizeSequenceDiffs(a, b, result.diffs).map(diff => ({ original: toRange(diff.seq1Range), modified: toRange(diff.seq2Range) }));
+}
+
 function hunksFromContents(original: string[], modified: string[], contextLines = FILE_CHANGE_PREVIEW_CONTEXT_COLLAPSED): IFileChangePreviewHunk[] {
 	if (!original.length && !modified.length) {
 		return [];
@@ -560,8 +612,7 @@ function hunksFromContents(original: string[], modified: string[], contextLines 
 		return [fullReplaceHunk(original, modified)];
 	}
 	try {
-		const diff = linesDiffComputers.getDefault().computeDiff(original, modified, DIFF_OPTIONS);
-		return diff.changes.map(change => {
+		return computeLineChanges(original, modified).map(change => {
 			const lines: IFileChangePreviewLine[] = [];
 			pushContextLines(lines, original, modified, change.original.startLineNumber, change.modified.startLineNumber, -contextLines);
 			for (let n = change.original.startLineNumber; n < change.original.endLineNumberExclusive; n++) {

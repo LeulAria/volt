@@ -5,11 +5,11 @@
 
 import { $, addDisposableListener, append, Dimension } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
-import { Limiter, RunOnceScheduler } from '../../../../../base/common/async.js';
+import { disposableTimeout, Limiter, RunOnceScheduler } from '../../../../../base/common/async.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { Emitter, ValueWithChangeEvent } from '../../../../../base/common/event.js';
 import { Disposable, DisposableStore, IDisposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
-import { transaction } from '../../../../../base/common/observable.js';
+import { derived, transaction } from '../../../../../base/common/observable.js';
 import { isDefined } from '../../../../../base/common/types.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { RefCounted } from '../../../../../editor/browser/widget/diffEditor/utils.js';
@@ -41,6 +41,10 @@ const READ_CONCURRENCY = 6;
 /** How long the first files read wait for more before they show, then the wait between batches. */
 const FIRST_PUBLISH_DELAY_MS = 16;
 const PUBLISH_INTERVAL_MS = 150;
+/** How long the lines a chat pointed at stay lit. */
+const MENTION_FLASH_MS = 2600;
+/** Pixels between the line numbers and the code (the review markers' 3px bar sits in it). */
+const CODE_GUTTER_GAP = 8;
 
 export type PrCodeFile = Pick<IVoltPrFilePatch, 'path' | 'previousPath' | 'change' | 'additions' | 'deletions' | 'patch' | 'blob'>;
 
@@ -97,6 +101,9 @@ export class AgentPullRequestCodeDiff extends Disposable {
 	private reading = false;
 	/** A file asked for by {@link reveal} before it was read. */
 	private pendingReveal: string | undefined;
+	/** That file was asked for by {@link revealChange}: the lines to flash once it shows. */
+	private pendingFlash: { readonly line?: number; readonly endLine?: number } | undefined;
+	private readonly flashTimer = this._register(new MutableDisposable());
 	private readonly _onDidLoad = this._register(new Emitter<void>());
 	/** Fires as files of a new source show (they come in batches) and once all are read (or failed to). */
 	readonly onDidLoad = this._onDidLoad.event;
@@ -112,7 +119,9 @@ export class AgentPullRequestCodeDiff extends Disposable {
 		this.element = $('.volt-pr-code-diff');
 		const look = this._register(createAgentReviewDiffLook(instantiationService, this.element));
 		const labels: IWorkbenchUIElementFactory = {
-			diffEditorOptions: look.diffEditorOptions,
+			// Read-only: no hunk Undo, and a line's Add to Chat button floats over the code on hover,
+			// so the column after the numbers only keeps room for the review markers.
+			diffEditorOptions: derived(this, reader => ({ ...look.diffEditorOptions.read(reader), lineDecorationsWidth: CODE_GUTTER_GAP })),
 			createResourceLabel: element => this.createLabel(element),
 		};
 		this.widget = this._register(instantiationService.createInstance(MultiDiffEditorWidget, this.element, labels));
@@ -201,19 +210,114 @@ export class AgentPullRequestCodeDiff extends Disposable {
 		item?.collapsed.set(collapsed, undefined);
 	}
 
+	private toggleCollapsed(path: string): void {
+		const item = this.itemFor(path);
+		item?.collapsed.set(!item.collapsed.get(), undefined);
+		this._onDidLoad.fire();
+	}
+
 	/** Scrolls to `path`, once it is read if it is not yet. */
 	reveal(path: string): void {
 		const item = this.itemFor(path);
 		if (!item) {
 			this.pendingReveal = this.reading ? path : undefined;
+			this.pendingFlash = undefined;
 			return;
 		}
 		item.collapsed.set(false, undefined);
 		this.widget.reveal({ original: item.originalUri, modified: item.modifiedUri }, { highlight: false });
 	}
 
+	/**
+	 * A chat named this file: scrolls to it (to `line` of its new side when given) and flashes those
+	 * lines, or every line the pull request changed in it. Once it is read if it is not yet.
+	 */
+	revealChange(path: string, line?: number, endLine?: number): void {
+		const item = this.itemFor(path);
+		if (!item) {
+			this.pendingReveal = this.reading ? path : undefined;
+			this.pendingFlash = this.reading ? { line, endLine } : undefined;
+			return;
+		}
+		this.reveal(path);
+		const uri = item.modifiedUri;
+		if (!uri) {
+			return;
+		}
+		// The file's editor is drawn after the scroll lands on it.
+		const flash = (triesLeft: number) => {
+			const editor = this.widget.tryGetCodeEditor(uri)?.editor;
+			const model = editor?.getModel();
+			const node = editor?.getDomNode();
+			if (!editor || !model || !node) {
+				if (triesLeft > 0) {
+					this.flashTimer.value = disposableTimeout(() => flash(triesLeft - 1), 80);
+				}
+				return;
+			}
+			const last = model.getLineCount();
+			const ranges = line
+				? [new Range(Math.min(line, last), 1, Math.min(Math.max(line, endLine ?? line), last), 1)]
+				: this.changedRanges(path, last);
+			if (!ranges.length) {
+				return;
+			}
+			if (line) {
+				// The files share one scroller: move it so the line sits a third down the view.
+				const delta = node.getBoundingClientRect().top + editor.getTopForLineNumber(ranges[0].startLineNumber) - editor.getScrollTop()
+					- this.element.getBoundingClientRect().top - this.element.clientHeight / 3;
+				const state = this.widget.getViewState();
+				this.widget.setViewState({ ...state, scrollState: { top: Math.max(0, state.scrollState.top + delta), left: state.scrollState.left } });
+			}
+			const decorations = editor.createDecorationsCollection(ranges.map(range => ({
+				range,
+				options: { description: 'volt-pr-mention', isWholeLine: true, className: 'volt-pr-mention-flash', linesDecorationsClassName: 'volt-pr-mention-flash-bar' },
+			})));
+			const clear = disposableTimeout(() => decorations.clear(), MENTION_FLASH_MS);
+			this.flashTimer.value = toDisposable(() => {
+				clear.dispose();
+				decorations.clear();
+			});
+		};
+		flash(8);
+	}
+
+	/** The new-side lines the pull request added or changed in `path`, as runs. */
+	private changedRanges(path: string, lastLine: number): Range[] {
+		const patch = this.source?.files.find(file => file.path === path)?.patch;
+		const ranges: Range[] = [];
+		for (const hunk of parseUnifiedPatch(patch ?? '')) {
+			let start: number | undefined;
+			let end = 0;
+			const close = () => {
+				if (start !== undefined) {
+					ranges.push(new Range(Math.min(start, lastLine), 1, Math.min(end, lastLine), 1));
+					start = undefined;
+				}
+			};
+			for (const diffLine of hunk.lines) {
+				if (diffLine.kind === 'add' && diffLine.newLine !== undefined) {
+					start ??= diffLine.newLine;
+					end = diffLine.newLine;
+				} else {
+					close();
+				}
+			}
+			close();
+			if (ranges.length >= 40) {
+				break;
+			}
+		}
+		return ranges;
+	}
+
 	private itemFor(path: string) {
 		return this.viewModel.value?.items.get().find(item => (item.modifiedUri ?? item.originalUri)?.path === `/${path}`);
+	}
+
+	/** The new side's model of `path` while it is loaded (what Add to Chat points at when there is no clone). */
+	modifiedUri(path: string): URI | undefined {
+		return this.modifiedModels.get(path)?.uri;
 	}
 
 	/**
@@ -227,15 +331,23 @@ export class AgentPullRequestCodeDiff extends Disposable {
 		const documents: (RefCounted<IDocumentDiffItem> | undefined)[] = new Array(files.length);
 		const failed: boolean[] = new Array(files.length).fill(false);
 		const shown: boolean[] = new Array(files.length).fill(false);
+		/** Read or failed: a file only shows once every file above it has, so none is ever inserted above one on screen. */
+		const settled: boolean[] = new Array(files.length).fill(false);
 		let published = false;
 		const publish = () => {
 			if (seq !== this.loadSeq) {
 				return;
 			}
+			const ready = settled.indexOf(false);
+			const shownCount = ready === -1 ? files.length : ready;
+			if (!shownCount && ready !== -1) {
+				// The first file is still being read: keep "Reading the diff…" rather than an empty list.
+				return;
+			}
 			const fold = new Set<string>();
 			const added: string[] = [];
 			files.forEach((file, index) => {
-				if (shown[index] || !documents[index]) {
+				if (index >= shownCount || shown[index] || !documents[index]) {
 					return;
 				}
 				shown[index] = true;
@@ -246,7 +358,7 @@ export class AgentPullRequestCodeDiff extends Disposable {
 				added.push(file.path);
 			});
 			this.failed = files.filter((_, index) => failed[index]).map(file => file.path);
-			this.documents.value = documents.filter(isDefined);
+			this.documents.value = documents.slice(0, shownCount).filter(isDefined);
 			published = true;
 			this.markFindings(added);
 			if (fold.size) {
@@ -261,8 +373,14 @@ export class AgentPullRequestCodeDiff extends Disposable {
 			}
 			if (this.pendingReveal && this.itemFor(this.pendingReveal)) {
 				const path = this.pendingReveal;
+				const flash = this.pendingFlash;
 				this.pendingReveal = undefined;
-				this.reveal(path);
+				this.pendingFlash = undefined;
+				if (flash) {
+					this.revealChange(path, flash.line, flash.endLine);
+				} else {
+					this.reveal(path);
+				}
 			}
 			this._onDidLoad.fire();
 		};
@@ -277,8 +395,13 @@ export class AgentPullRequestCodeDiff extends Disposable {
 			}
 			const originalText = modifiedText === undefined ? undefined
 				: file.patch ? originalFromPatch(modifiedText, file.patch) : modifiedText;
+			settled[index] = true;
 			if (modifiedText === undefined || originalText === undefined) {
 				failed[index] = true;
+				// It may be the file the ones below it wait for.
+				if (!batches.isScheduled()) {
+					batches.schedule(published ? PUBLISH_INTERVAL_MS : FIRST_PUBLISH_DELAY_MS);
+				}
 				return;
 			}
 			const original = file.change === 'added' ? undefined : this.createModel(source, file.previousPath ?? file.path, 'original', originalText, store);
@@ -382,14 +505,18 @@ export class AgentPullRequestCodeDiff extends Disposable {
 	private createLabel(element: HTMLElement): IResourceLabel {
 		const label = this.instantiationService.createInstance(ResourceLabel, element, {});
 		let current: URI | undefined;
-		element.style.cursor = 'pointer';
-		const click = addDisposableListener(element, 'click', e => {
+		// A click anywhere on the file's header folds or unfolds it (its buttons keep their own click).
+		const header = element.classList.contains('modified') ? element.closest<HTMLElement>('.header') : null;
+		const click = header ? addDisposableListener(header, 'click', e => {
+			const target = e.target as HTMLElement;
+			if (!current || target.closest('button, input, .collapse-button, .actions')) {
+				return;
+			}
 			e.preventDefault();
 			e.stopPropagation();
-			if (current) {
-				this.delegate.openFile(current.path.replace(/^\//, ''));
-			}
-		});
+			this.toggleCollapsed(current.path.replace(/^\//, ''));
+		}) : undefined;
+		header?.classList.add('volt-pr-code-header');
 		return {
 			setUri(uri, options = {}) {
 				current = uri;
@@ -400,7 +527,7 @@ export class AgentPullRequestCodeDiff extends Disposable {
 				}
 			},
 			dispose() {
-				click.dispose();
+				click?.dispose();
 				label.dispose();
 			},
 		};

@@ -25,6 +25,7 @@ import { isLiveOnlyEvent } from '../../../workbench/services/voltRuntime/common/
 import { isPredictorTask } from '../../../workbench/services/voltRuntime/common/prediction/predictorSkill.js';
 import { IAgentRuntimeService } from '../../../workbench/services/voltRuntime/common/runtime.js';
 import { IVoltSessionContextService, uriFromStoredRoot } from '../../../workbench/services/voltRuntime/common/sessionContext.js';
+import { ServerArtifacts } from './serverArtifacts.js';
 import { ServerEditsJournal } from './serverEditsJournal.js';
 import { ServerSessionHost } from './serverSessionHost.js';
 import { StreamDeltaCoalescer } from './streamDeltaCoalescer.js';
@@ -138,6 +139,7 @@ export class AgentServerApi extends Disposable {
 		this._register(new ServerComposer(protocol, allowed, instantiationService));
 		this._register(instantiationService.createInstance(ServerRunGroups, protocol, this.col('runGroups')));
 		this._register(instantiationService.createInstance(ServerTrajectory, protocol));
+		this._register(instantiationService.createInstance(ServerArtifacts, protocol));
 		this.registerMethods();
 		this.observe();
 		this.publishRuntime();

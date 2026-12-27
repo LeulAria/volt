@@ -1,0 +1,103 @@
+{
+	"name": "motion",
+	"displayName": "Volt: Motion and 3D",
+	"description": "Lets agents make films, animated graphics, product stills and Three.js scenes from code: rendered frame by frame with sound, and checked with pictures and numbers. Disable this extension to turn the feature off.",
+	"version": "0.0.1",
+	"publisher": "volt",
+	"license": "MIT",
+	"private": true,
+	"engines": {
+		"vscode": "*",
+		"volt": "^1.0.0"
+	},
+	"categories": [
+		"Other"
+	],
+	"keywords": [
+		"volt",
+		"feature"
+	],
+	"capabilities": {
+		"virtualWorkspaces": true,
+		"untrustedWorkspaces": {
+			"supported": true
+		}
+	},
+	"contributes": {
+		"voltModule": {
+			"feature": "motion",
+			"label": "Motion and 3D",
+			"description": "Lets agents make films, animated graphics, product stills and Three.js scenes from code, rendered in Volt with sound.",
+			"category": "tools",
+			"icon": "play-circle",
+			"order": 33
+		},
+		"voltTools": [
+			{
+				"name": "motion_guide",
+				"class": "safe"
+			},
+			{
+				"name": "motion_assets",
+				"class": "browser"
+			},
+			{
+				"name": "motion_open",
+				"class": "writes"
+			},
+			{
+				"name": "motion_render",
+				"class": "writes"
+			}
+		],
+		"voltCapabilities": {
+			"required": [
+				{
+					"id": "tools.register",
+					"class": "low"
+				},
+				{
+					"id": "files.read:workspace",
+					"class": "low",
+					"reason": "Opens the pages films and scenes are written in."
+				},
+				{
+					"id": "net.connect",
+					"class": "medium",
+					"reason": "Downloads free models, materials and photographed light."
+				},
+				{
+					"id": "browser.drive",
+					"class": "high",
+					"reason": "motion_assets opens the pages an agent looks at for references, and captures sites for demo films."
+				},
+				{
+					"id": "files.write",
+					"class": "medium",
+					"reason": "Writes the videos and pictures an agent renders."
+				}
+			]
+		}
+	},
+	"scripts": {
+		"build": "node ./esbuild.mjs"
+	},
+	"devDependencies": {
+		"@fontsource-variable/archivo": "6.0.0",
+		"@fontsource-variable/bricolage-grotesque": "6.0.0",
+		"@fontsource-variable/geist-mono": "6.0.0",
+		"@fontsource-variable/inter": "6.0.0",
+		"@fontsource-variable/inter-tight": "6.0.0",
+		"@fontsource/anton": "6.0.0",
+		"@fontsource/instrument-serif": "6.0.0",
+		"lucide": "1.96.0",
+		"mp4-muxer": "5.2.2",
+		"three": "0.180.0",
+		"three-gpu-pathtracer": "0.0.24",
+		"three-mesh-bvh": "0.9.10"
+	},
+	"dependencies": {
+		"@babylonjs/core": "^9.40.0",
+		"reveal.js": "^6.0.2"
+	}
+}

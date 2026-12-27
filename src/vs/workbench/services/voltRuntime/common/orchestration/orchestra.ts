@@ -117,7 +117,7 @@ export const ORCHESTRA_TOOLS: readonly IVoltHostToolInfo[] = [
 				done_when: { type: 'array', items: { type: 'string' }, description: 'Checks that prove an item is done.' },
 				files: { type: 'array', items: { type: 'string' }, description: 'Files every member reads first.' },
 				context: { type: 'string', enum: ['brief', 'full', 'none'], description: 'How much of this chat members get besides the brief (default brief).' },
-				budget_usd: { type: 'number', description: 'Each member stops once it has spent this much (USD).' },
+				budget_usd: { type: 'number', description: 'Past this much (USD) the user is asked whether the member may go on. Leave it out unless the user named a budget.' },
 				client_request_id: { type: 'string', description: 'Idempotency key: the same key returns the same team instead of starting another (and resumes the "how many at once" question).' },
 			},
 			required: ['brief'],

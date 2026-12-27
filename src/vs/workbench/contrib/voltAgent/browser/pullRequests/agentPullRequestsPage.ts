@@ -6,7 +6,7 @@
 import '../media/agentCustomize.css';
 import '../media/agentPullRequests.css';
 import '../media/agentPullRequestsPage.css';
-import { $, addDisposableListener, append, clearNode, Dimension, EventHelper, EventType } from '../../../../../base/browser/dom.js';
+import { $, addDisposableListener, append, clearNode, Dimension, EventHelper, EventType, getWindow } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { openVoltSurface } from '../../../../../base/browser/ui/voltMobile/voltSurfaces.js';
 import { isVoltCompact } from '../../../../../base/browser/ui/voltMobile/voltViewport.js';
@@ -45,17 +45,18 @@ import { compilePrSearch, IPrSearch, IPrSearchHit, rankBySearch } from '../../co
 import { blockedReason, isOpenState, isReadyToMerge, prInvolvement } from '../../common/agentPullRequests.js';
 import { AGENT_HEADER_SEARCH_PATH } from '../chrome/agentTitlebarHeader.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
+import { createDotGridLoader } from '../chrome/agentSubagents.js';
 import { createVoltButton } from '../chrome/voltButton.js';
 import { createAgentScrollable } from '../editor/agentScrollable.js';
 import { OPEN_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
-import { appendAgentFooterActions } from '../home/agentHomeFooterActions.js';
 import { createHomeFilterIcon } from '../home/agentHomeIcons.js';
-import { createVoltDropdown } from '../ui/dropdown/voltDropdown.js';
 import { IVoltMenuItem, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { groupPullRequests, IPrFilter, matchesPrFilter, parsePrFilter, prFilterCount, serializePrFilter, showPrFilterMenu } from './agentPullRequestFilterMenu.js';
 import { AgentPullRequestEditorInput } from './agentPullRequestEditorInput.js';
 import { IAgentPullRequestService } from './agentPullRequestService.js';
 import { AGENT_PULL_REQUESTS_PAGE_EDITOR_ID, AgentPullRequestsPageInput } from './agentPullRequestsPageInput.js';
+import { isPrTestsRunning, onDidChangePrTestsRunning } from './agentPullRequestTestsRunning.js';
+import { onDidChangePullRequestsPageFolder, pullRequestsPageFolder, pullRequestsSidePanel, setPullRequestsPageFolder, setPullRequestsSidePanel } from './agentPullRequestsViewState.js';
 import { buildPullRequestRow, fullListQuery, lineIcon, paintMatches, reasonClass, repoQuery } from './agentPullRequestsViewPane.js';
 import { ago, avatar, checkIcon, checksLabel, iconSpan, mergePullRequest, openPullRequest, prStateIcon, problemText, signInWithGh } from './agentPullRequestUi.js';
 import { AgentPullRequestView } from './agentPullRequestView.js';
@@ -140,6 +141,8 @@ interface IPrTemplate {
 	readonly head: HTMLElement;
 	readonly when: HTMLElement;
 	readonly trailing: HTMLElement;
+	/** The dot grid while the pull request's tests run. */
+	readonly running: HTMLElement;
 	readonly store: DisposableStore;
 }
 
@@ -184,7 +187,34 @@ class RowRenderer implements IListRenderer<IPrRow, IPrTemplate> {
 	static readonly TEMPLATE_ID = 'voltPullRequestsPageRow';
 	readonly templateId = RowRenderer.TEMPLATE_ID;
 
+	/** The rows drawn now, by `pr.key`. */
+	private readonly rendered = new Map<string, IPrTemplate>();
+
 	constructor(private readonly actions: IRowActions) { }
+
+	syncRunning(key: string): void {
+		const t = this.rendered.get(key);
+		if (t) {
+			this.paintRunning(t, key);
+		}
+	}
+
+	private paintRunning(t: IPrTemplate, key: string): void {
+		const running = isPrTestsRunning(key);
+		if (running === !!t.running.firstChild) {
+			return;
+		}
+		t.running.classList.toggle('hidden', !running);
+		if (running) {
+			t.running.appendChild(createDotGridLoader(t.running));
+			t.running.setAttribute('role', 'img');
+			t.running.setAttribute('aria-label', localize('voltPrPage.testsRunning', "Tests running"));
+		} else {
+			t.running.replaceChildren();
+			t.running.removeAttribute('role');
+			t.running.removeAttribute('aria-label');
+		}
+	}
 
 	renderTemplate(container: HTMLElement): IPrTemplate {
 		const row = append(container, $('.volt-customize-row.volt-prs-row'));
@@ -192,6 +222,7 @@ class RowRenderer implements IListRenderer<IPrRow, IPrTemplate> {
 		const copy = append(row, $('.volt-customize-row-copy'));
 		const line = append(copy, $('.volt-customize-row-line'));
 		const title = append(line, $('span.name'));
+		const running = append(line, $('span.volt-prs-running.hidden'));
 		const labels = append(line, $('span.volt-prs-labels'));
 		const description = append(copy, $('span.description'));
 		const number = append(description, $('span'));
@@ -202,12 +233,14 @@ class RowRenderer implements IListRenderer<IPrRow, IPrTemplate> {
 		append(description, $('span.sep')).textContent = ' · ';
 		const when = append(description, $('span'));
 		const trailing = append(row, $('.volt-prs-trailing'));
-		return { row, tile, title, labels, number, author, head, when, trailing, store: new DisposableStore() };
+		return { row, tile, title, labels, number, author, head, when, trailing, running, store: new DisposableStore() };
 	}
 
 	renderElement(element: IPrRow, _index: number, t: IPrTemplate): void {
 		const { pr, hit } = element;
 		t.store.clear();
+		this.rendered.set(pr.key, t);
+		this.paintRunning(t, pr.key);
 		const open = isOpenState(pr.state);
 
 		clearNode(t.tile);
@@ -267,8 +300,11 @@ class RowRenderer implements IListRenderer<IPrRow, IPrTemplate> {
 		t.row.classList.toggle('is-closed', !open);
 	}
 
-	disposeElement(_element: IPrRow, _index: number, t: IPrTemplate): void {
+	disposeElement(element: IPrRow, _index: number, t: IPrTemplate): void {
 		t.store.clear();
+		if (this.rendered.get(element.pr.key) === t) {
+			this.rendered.delete(element.pr.key);
+		}
 	}
 
 	disposeTemplate(t: IPrTemplate): void {
@@ -304,8 +340,10 @@ export class AgentPullRequestsPage extends EditorPane {
 	private list!: WorkbenchList<IRow>;
 	private listHeight = 0;
 
-	/** The overlay shown while a pull request is open: its sidebar and the pull request. */
+	/** The pull request open on the page, over its list. */
 	private detailEl!: HTMLElement;
+	/** The list of pull requests shown in the agent sidebar's Pull Requests section. */
+	private sidePanel: HTMLElement | undefined;
 	private sideSearchBox!: HTMLElement;
 	private sideSearchInput!: HTMLInputElement;
 	private sideViewText!: HTMLElement;
@@ -323,7 +361,6 @@ export class AgentPullRequestsPage extends EditorPane {
 	/** A phone's Back while a pull request is open: it shows the list again (the page under it). */
 	private readonly phoneDetail = this._register(new MutableDisposable());
 
-	private readonly pickerStore = this._register(new DisposableStore());
 	private readonly chipsStore = this._register(new DisposableStore());
 	private readonly messageStore = this._register(new DisposableStore());
 	private readonly sideStore = this._register(new DisposableStore());
@@ -369,6 +406,17 @@ export class AgentPullRequestsPage extends EditorPane {
 		this._register(this.projects.onDidChange(() => {
 			if (this.input) {
 				void this.findRepos();
+			}
+		}));
+		// A project picked in the agent sidebar's Pull Requests list.
+		this._register(onDidChangePullRequestsPageFolder(() => {
+			const folder = pullRequestsPageFolder();
+			if (this.input && folder && folder !== this.folder) {
+				if (this.input instanceof AgentPullRequestsPageInput) {
+					this.input.folder = folder;
+				}
+				this.closeDetail();
+				this.useFolder(folder);
 			}
 		}));
 	}
@@ -420,9 +468,8 @@ export class AgentPullRequestsPage extends EditorPane {
 		this.primaryButton.textContent = localize('voltPrPage.new', "New Pull Request");
 		this._register(addDisposableListener(this.primaryButton, EventType.CLICK, () => this.createPullRequest()));
 
+		// The repository is picked in the agent sidebar's Pull Requests list (createDetail), not here.
 		const filters = append(header, $('.volt-customize-filters'));
-		this.repoHost = append(filters, $('.volt-customize-resource-scope'));
-		append(filters, $('span.volt-customize-divider'));
 		this.chipsEl = append(filters, $('.volt-customize-chips'));
 		this.filterButton = append(filters, $('button.volt-customize-icon-button.filter')) as HTMLButtonElement;
 		this.filterButton.type = 'button';
@@ -535,6 +582,7 @@ export class AgentPullRequestsPage extends EditorPane {
 
 	private useFolder(folder: string | undefined): void {
 		this.folder = folder;
+		setPullRequestsPageFolder(folder);
 		this.repoStore.clear();
 		this.listStore.clear();
 		this.repoHandle = this.openHandle = this.closedHandle = undefined;
@@ -608,7 +656,10 @@ export class AgentPullRequestsPage extends EditorPane {
 			menu: (anchor, row) => this.showRowMenu(anchor, row),
 			merge: pr => void this.instantiationService.invokeFunction(accessor => mergePullRequest(accessor, pr)).then(merged => merged ? this.load(true) : undefined),
 		};
-		this.list = this._register(this.instantiationService.createInstance(WorkbenchList<IRow>, 'voltPullRequestsPage', this.listHost, new RowDelegate(), [new RowRenderer(actions), new HeaderRenderer()], {
+		const rows = new RowRenderer(actions);
+		// A test run starting or ending redraws only that pull request's mark, if its row is drawn.
+		this._register(onDidChangePrTestsRunning(key => rows.syncRunning(key)));
+		this.list = this._register(this.instantiationService.createInstance(WorkbenchList<IRow>, 'voltPullRequestsPage', this.listHost, new RowDelegate(), [rows, new HeaderRenderer()], {
 			identityProvider: { getId: (row: IRow) => row.kind === 'pr' ? row.pr.key : `header:${row.id}` },
 			multipleSelectionSupport: false,
 			horizontalScrolling: false,
@@ -709,25 +760,33 @@ export class AgentPullRequestsPage extends EditorPane {
 
 	//#region Detail
 
-	/** Built once and kept off the page until a pull request opens. */
+	/**
+	 * Built once: the list of pull requests the agent sidebar's Pull Requests section shows (picking
+	 * a row opens it here), and the open pull request, laid over this page's own list until Back.
+	 */
 	private createDetail(): void {
 		this.detailEl = $('.volt-prs-page.volt-prs-detail');
 		this._register(toDisposable(() => {
 			this.detailEl.remove();
 			this.layoutService.mainContainer.classList.remove('volt-prs-detail-open');
 		}));
-		const sidebar = append(this.detailEl, $('.volt-prs-sidebar'));
-		const doc = sidebar.ownerDocument;
+		const sidebar = this.sidePanel = $('.volt-prs-sidebar.volt-prs-side-panel');
+		const doc = this.rootEl.ownerDocument;
+		// Lent to the agent sidebar only while a pull request is open (openPr); otherwise the sidebar lists the projects.
+		this._register(toDisposable(() => {
+			sidebar.remove();
+			if (pullRequestsSidePanel() === sidebar) {
+				setPullRequestsSidePanel(undefined);
+			}
+		}));
 
-		const head = append(sidebar, $('.volt-prs-sidebar-head'));
-		const back = append(head, $('button.volt-prs-back')) as HTMLButtonElement;
+		// Back to the sidebar's projects: closes the pull request. Names the project these are from.
+		const back = append(sidebar, $('button.volt-prs-back.volt-prs-side-back')) as HTMLButtonElement;
 		back.type = 'button';
 		back.appendChild(renderIcon(Codicon.arrowLeft));
-		append(back, $('span')).textContent = localize('voltPrPage.back', "Back");
-		back.setAttribute('aria-label', localize('voltPrPage.backAria', "Back to Pull Requests"));
+		this.repoHost = append(back, $('span.volt-prs-side-back-label'));
+		back.setAttribute('aria-label', localize('voltPrPage.backToProjects', "Back to projects"));
 		this._register(addDisposableListener(back, EventType.CLICK, () => this.closeDetail()));
-
-		append(sidebar, $('.volt-prs-sidebar-title')).textContent = localize('voltPrPage.title', "Pull Requests");
 
 		// The files sidebar's Pull Requests toolbar: search, view, filters, refresh and New.
 		const bar = append(sidebar, $('.volt-pr-list-toolbar.volt-prs-sidebar-toolbar'));
@@ -790,21 +849,14 @@ export class AgentPullRequestsPage extends EditorPane {
 		this.sideBody = append(listView, $('.volt-pr-list-body'));
 		this.sideScroll = this._register(createAgentScrollable(listView));
 		append(sidebar, this.sideScroll.getDomNode()).classList.add('volt-prs-sidebar-scroll');
-
-		// The agent list's footer row, so Settings, Usage and the rest are a click away here too.
-		const footer = append(sidebar, $('.volt-prs-sidebar-footer'));
-		const footerActions = appendAgentFooterActions(footer, this.commands, this._store, this.instantiationService);
-		footerActions.pullRequests.classList.add('active');
-		// Pull Requests is this page: it goes back to the list instead of opening the page again.
-		this._register(addDisposableListener(footerActions.pullRequests, EventType.CLICK, e => {
-			e.preventDefault();
-			e.stopImmediatePropagation();
-			this.closeDetail();
-		}, true));
+		// Laid out by the agent sidebar it is lent to: its scrollbar follows that size.
+		const resized = new (getWindow(this.rootEl).ResizeObserver)(() => this.sideScroll.scanDomNode());
+		resized.observe(sidebar);
+		this._register(toDisposable(() => resized.disconnect()));
 
 		const detailMain = append(this.detailEl, $('.volt-prs-detail-main'));
-		// A phone has no room for the list beside the pull request: it shows the pull request alone
-		// under this bar (voltMobileWorkbench.css), and Back is the list. Hidden elsewhere.
+		// Back to this page's list, and which pull request this is. A phone shows the pull request
+		// alone under the same bar (voltMobileWorkbench.css).
 		const phoneBar = append(detailMain, $('.volt-prs-phone-bar'));
 		const phoneBack = append(phoneBar, $('button.volt-prs-phone-back')) as HTMLButtonElement;
 		phoneBack.type = 'button';
@@ -826,8 +878,17 @@ export class AgentPullRequestsPage extends EditorPane {
 		if (isVoltCompact()) {
 			this.phoneDetail.value ??= openVoltSurface({ dismiss: () => this.closeDetail(), dismissible: true });
 		}
+		// Picked in the agent sidebar while a chat is in front: the page comes forward with it.
+		if (!this.isVisible() && this.input) {
+			void this.group.openEditor(this.input, { pinned: true });
+		}
+		// The agent sidebar turns into this project's pull requests while one is open.
+		if (this.sidePanel) {
+			setPullRequestsSidePanel(this.sidePanel);
+		}
 		this.syncOverlay();
-		this.paintSidebar();
+		// Only which row is the open one changed: the rows (and their avatars) stay as they are.
+		this.markSideSelection();
 		this.detailView.focus();
 	}
 
@@ -839,6 +900,10 @@ export class AgentPullRequestsPage extends EditorPane {
 		this.phoneDetail.clear();
 		this.detailView.setInput(undefined);
 		this.detailInput.clear();
+		// The agent sidebar goes back to the projects.
+		if (this.sidePanel && pullRequestsSidePanel() === this.sidePanel) {
+			setPullRequestsSidePanel(undefined);
+		}
 		this.syncOverlay();
 		// A phone would raise its keyboard for the search; it goes back to the list as it was.
 		if (!isVoltCompact()) {
@@ -846,41 +911,71 @@ export class AgentPullRequestsPage extends EditorPane {
 		}
 	}
 
-	/** The overlay covers the window while a pull request is open and the page is on screen, as Settings does. */
+	/**
+	 * The open pull request shows over this page's list while the page is on screen; the agent
+	 * sidebar keeps the list beside it. A phone has no sidebar beside it: there it covers the window.
+	 */
 	private syncOverlay(): void {
 		if (!this.detailEl) {
 			return;
 		}
 		const show = !!this.openKey && this.isVisible();
 		const container = this.layoutService.mainContainer;
+		const host = isVoltCompact() ? container : this.rootEl;
 		this.detailView.setVisible(show);
+		container.classList.toggle('volt-prs-detail-open', show && host === container);
+		this.rootEl.classList.toggle('detail-open', show && host === this.rootEl);
 		if (show) {
-			container.classList.add('volt-prs-detail-open');
-			if (this.detailEl.parentElement !== container) {
-				container.appendChild(this.detailEl);
+			if (this.detailEl.parentElement !== host) {
+				host.appendChild(this.detailEl);
 			}
-			this.syncSidebarWidth();
 		} else {
-			container.classList.remove('volt-prs-detail-open');
 			this.detailEl.remove();
 		}
-	}
-
-	/** The sidebar takes the agent list's width, so the swap does not move the window's edge. */
-	private syncSidebarWidth(): void {
-		const sidebar = this.layoutService.mainContainer.querySelector<HTMLElement>('.part.auxiliarybar');
-		const width = sidebar?.offsetWidth;
-		this.detailEl.style.setProperty('--volt-prs-sidebar-width', width ? `${width}px` : '');
 	}
 
 	private sideRows(): HTMLElement[] {
 		return [...this.sideBody.querySelectorAll<HTMLElement>('.volt-pr-list-row')];
 	}
 
+	/** What the sidebar's list is drawn from: the same value draws the same rows. */
+	private sidePainted: string | undefined;
+
+	private sideSignature(): string {
+		const all = this.all();
+		return JSON.stringify([
+			this.repo ? `${this.repo.owner}/${this.repo.name}` : this.folder ?? '',
+			this.view,
+			serializePrFilter(this.filter),
+			this.sideSearchInput.value,
+			this.loading,
+			// Ages on the rows ("5 mins ago") move on once a minute.
+			Math.floor(Date.now() / 60_000),
+			all ? this.shown(all) : null,
+		]);
+	}
+
+	/** Marks the open pull request's row in the sidebar's list without drawing the list again. */
+	private markSideSelection(): void {
+		for (const row of this.sideRows()) {
+			const open = !!this.openKey && row.dataset['prKey'] === this.openKey;
+			row.classList.toggle('selected', open);
+			row.setAttribute('aria-current', String(open));
+		}
+	}
+
 	private paintSidebar(): void {
-		if (!this.detailEl || !this.openKey) {
+		if (!this.sidePanel) {
 			return;
 		}
+		// A re-read that changed nothing (a poll, opening a pull request) keeps the rows: drawing them
+		// again re-fetches every avatar and drops hover and scroll state.
+		const signature = this.sideSignature();
+		if (signature === this.sidePainted && this.sideBody.childElementCount) {
+			this.markSideSelection();
+			return;
+		}
+		this.sidePainted = signature;
 		this.sideStore.clear();
 		clearNode(this.sideBody);
 		const repo = this.repo;
@@ -913,6 +1008,7 @@ export class AgentPullRequestsPage extends EditorPane {
 				paintMatches(parts.author, pr.author.login, hit.author);
 				paintMatches(parts.branch, pr.headRefName, hit.branch);
 			}
+			parts.row.dataset['prKey'] = pr.key;
 			parts.row.classList.toggle('selected', pr.key === this.openKey);
 			parts.row.setAttribute('aria-current', String(pr.key === this.openKey));
 			this.sideStore.add(addDisposableListener(parts.row, EventType.CLICK, () => this.openPr(pr)));
@@ -970,36 +1066,13 @@ export class AgentPullRequestsPage extends EditorPane {
 		}
 	}
 
-	/** The repository, as Customize's scope dropdown; a label when there is none to pick. */
+	/** The project the sidebar's list is from, on its Back row: the repository, else the folder's name. */
 	private paintPicker(): void {
-		this.pickerStore.clear();
-		clearNode(this.repoHost);
-		const choices = [...this.choices];
-		if (this.folder && this.repo && !choices.some(choice => choice.folder === this.folder)) {
-			choices.unshift({ folder: this.folder, repo: this.repo });
-		}
-		if (!choices.length) {
-			const chip = append(this.repoHost, $('span.volt-customize-chip.scope'));
-			chip.appendChild(renderIcon(Codicon.repo));
-			append(chip, $('span')).textContent = this.folder ? basename(URI.file(this.folder)) : localize('voltPrPage.noRepo', "No Repository");
-			return;
-		}
-		const current = choices.find(choice => choice.folder === this.folder) ?? choices.find(choice => this.repo && choice.repo.owner === this.repo.owner && choice.repo.name === this.repo.name);
-		createVoltDropdown<string>(this.repoHost, this.contextViewService, {
-			options: choices.map(choice => ({ id: choice.folder, label: `${choice.repo.owner}/${choice.repo.name}`, description: choice.folder, icon: Codicon.repo })),
-			value: current?.folder ?? choices[0].folder,
-			ariaLabel: localize('voltPrPage.repo', "Repository"),
-			align: 'left',
-			width: 320,
-			leadingIcon: Codicon.repo,
-			onChange: folder => {
-				if (this.input instanceof AgentPullRequestsPageInput) {
-					this.input.folder = folder;
-				}
-				this.closeDetail();
-				this.useFolder(folder);
-			},
-		}, this.pickerStore);
+		const choice = this.choices.find(entry => entry.folder === this.folder);
+		const repo = this.repo ?? choice?.repo;
+		this.repoHost.textContent = repo
+			? `${repo.owner}/${repo.name}`
+			: this.folder ? basename(URI.file(this.folder)) : localize('voltPrPage.noRepo', "No Repository");
 	}
 
 	private paintChips(): void {
@@ -1141,9 +1214,7 @@ export class AgentPullRequestsPage extends EditorPane {
 		this.rootEl.style.width = `${dimension.width}px`;
 		this.list.layout(this.listHeight, this.listHost.clientWidth || undefined);
 		this.scroll.scanDomNode();
-		if (this.openKey) {
-			this.syncSidebarWidth();
-		}
+		this.sideScroll.scanDomNode();
 	}
 
 	override focus(): void {

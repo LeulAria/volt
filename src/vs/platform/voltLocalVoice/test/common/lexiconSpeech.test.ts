@@ -4,10 +4,11 @@
  *--------------------------------------------------------------------------------------------*/
 
 import assert from 'assert';
+import { VSBuffer } from '../../../../base/common/buffer.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
 import { lexiconSpeech, lexiconWords } from '../../common/lexiconSpeech.js';
 import { spokenCode } from '../../common/spokenCode.js';
-import { DEFAULT_LOCAL_VOICES, LOCAL_VOICES, localVoice, localVoiceRuntime, pickLocalVoice, trimTail } from '../../common/voltLocalVoice.js';
+import { DEFAULT_LOCAL_VOICES, LOCAL_VOICES, localVoice, localVoiceRuntime, pickLocalVoice, speechSamples, trimSilence } from '../../common/voltLocalVoice.js';
 
 suite('Local voice', () => {
 	ensureNoDisposablesAreLeakedInTestSuite();
@@ -134,12 +135,24 @@ suite('Local voice', () => {
 		assert.strictEqual(spokenCode('See 2026-11-19-notes.md and API-NOTES.md.'), 'See november nineteenth twenty twenty six notes dot M D and api notes dot M D.');
 	});
 
-	test('cuts the silence a model leaves after the last sound', () => {
+	test('cuts the silence a model leaves around the words', () => {
 		const samples = new Float32Array(1000);
 		samples.fill(0.5, 0, 100);
 		// 100 samples of sound, then 0.12 s (12 samples at 100 Hz) of silence are kept.
-		assert.strictEqual(trimTail(samples, 100).length, 112);
-		assert.strictEqual(trimTail(new Float32Array(1000).fill(0.5), 100).length, 1000);
-		assert.strictEqual(trimTail(new Float32Array(50), 100).length, 12);
+		assert.strictEqual(trimSilence(samples, 100).length, 112);
+		assert.strictEqual(trimSilence(new Float32Array(1000).fill(0.5), 100).length, 1000);
+		assert.strictEqual(trimSilence(new Float32Array(50), 100).length, 12);
+		// Before the first sound, 0.05 s (5 samples) is kept.
+		const late = new Float32Array(1000);
+		late.fill(0.5, 700, 800);
+		assert.strictEqual(trimSilence(late, 100).length, 5 + 100 + 12);
+		assert.strictEqual(trimSilence(late, 100)[5], 0.5);
+	});
+
+	test('reads samples from any offset in a message', () => {
+		const samples = new Float32Array([0, 1, -1, 0.5]);
+		const message = new Uint8Array(1 + samples.byteLength);
+		message.set(new Uint8Array(samples.buffer), 1);
+		assert.deepStrictEqual([...speechSamples(VSBuffer.wrap(message.subarray(1)))], [0, 1, -1, 0.5]);
 	});
 });

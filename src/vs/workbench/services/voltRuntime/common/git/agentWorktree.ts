@@ -88,6 +88,9 @@ export interface IManagedWorktreeRef {
 	readonly path?: string;
 	readonly branch?: string;
 	readonly archived?: boolean;
+	readonly settled?: boolean;
+	/** A turn runs in the chat right now. */
+	readonly running?: boolean;
 	readonly updatedAt: number;
 	readonly workspaceFolder?: string;
 }
@@ -142,6 +145,31 @@ export function archivedWorktreeCandidates(owners: readonly IManagedWorktreeRef[
 	);
 	archived.sort((a, b) => b.updatedAt - a.updatedAt || a.sessionId.localeCompare(b.sessionId));
 	return archived.slice(Math.max(0, keep));
+}
+
+/**
+ * Checkouts of settled chats, one per path: they go as soon as the chat settles. The branch stays,
+ * and the next prompt recreates the checkout from it. A path an open (not settled, not archived)
+ * chat shares, or one a chat still runs a turn in, is never a candidate.
+ */
+export function settledWorktreeCandidates(owners: readonly IManagedWorktreeRef[], worktreesRoot: string): IManagedWorktreeRef[] {
+	const held = new Set(owners
+		.filter(owner => owner.path && (owner.running || (!owner.archived && !owner.settled)))
+		.map(owner => normalize(owner.path!)));
+	const seen = new Set<string>();
+	const candidates: IManagedWorktreeRef[] = [];
+	for (const owner of owners) {
+		if (!owner.settled || owner.archived || !owner.branch || !isManagedWorktree(owner.path, worktreesRoot)) {
+			continue;
+		}
+		const key = normalize(owner.path!);
+		if (held.has(key) || seen.has(key)) {
+			continue;
+		}
+		seen.add(key);
+		candidates.push(owner);
+	}
+	return candidates;
 }
 
 const repoQueues = new Map<string, Promise<unknown>>();
@@ -548,6 +576,8 @@ export interface IAgentWorktreeService {
 	 */
 	ensure(repoRoot: string, path: string, branch: string): Promise<IEnsuredAgentWorktree>;
 	pruneArchived(): Promise<void>;
+	/** Removes the clean checkouts of settled chats (see {@link settledWorktreeCandidates}); dirty ones stay. */
+	pruneSettled(): Promise<void>;
 	removeForDeletedChat(repoRoot: string | undefined, path: string | undefined, branch: string | undefined): Promise<void>;
 	/**
 	 * Removes a checkout Volt made. A dirty one stays unless `force`. `ownsBranch`: the caller made

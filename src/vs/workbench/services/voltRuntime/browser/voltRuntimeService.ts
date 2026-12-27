@@ -81,13 +81,15 @@ import { clearClaudeModelCache } from './agents/claudeCatalog.js';
 import { CLI_AGENTS, cliAgentDefinition, detectCliAgent } from './agents/cliAgents.js';
 import { NullVoltStdioService } from './host/nullStdioService.js';
 import { loadProjectCheckFiles, loadWorkspaceRunPlan } from './host/workspaceRunPlan.js';
-import { classifyIntent, IIntent, mergeGrantedGroups } from '../common/harness/intent.js';
+import { classifyIntent, priorWants, IIntent, mergeGrantedGroups } from '../common/harness/intent.js';
 import { buildAcpLead, IContextPackInput, IEnvironmentFacts } from '../common/harness/contextPack.js';
 import { pinnedRulesKey, pinnedRulesNote } from '../common/audit/pinnedRules.js';
 import { CONFIRM_DESTRUCTIVE_SETTING, destructiveReason } from '../common/audit/sideEffects.js';
-import { formatPrimerFiles, IPreflightPlan, IPrimerEntry, preflightPlan, PRIMER_SKIP_DIRS, primerCandidate, rankPrimerFiles, selectPrimerFiles } from '../common/harness/preflight.js';
+import { formatPrimerFiles, IPrimerEntry, preflightPlan, PRIMER_SKIP_DIRS, primerCandidate, rankPrimerFiles, selectPrimerFiles } from '../common/harness/preflight.js';
 import { IWorkspaceSnapshot, WORKSPACE_SNAPSHOT_COMMAND_ID, workspaceContextKey, workspaceLeadText } from '../common/harness/workspaceContext.js';
 import { misroutedProjects, routeNote } from '../common/orchestration/agentFleet.js';
+import { taskModelGuide } from '../common/orchestration/modelRouting.js';
+import { providerFamily } from './providers/providerFamily.js';
 import { INativeLoopMessage } from '../common/harness/nativeLoop.js';
 import { nativeToModelMessages } from '../common/harness/providerMessages.js';
 import { PathLocks, runToolBatch } from '../common/harness/toolRuntime.js';
@@ -1014,6 +1016,12 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		idle.forEach(session => {
 			const age = now - (session.agentUsedAt ?? 0);
 			const provider = session.agentProviderId ? this.agentProviders.get(session.agentProviderId) : undefined;
+			if (session.agentHandle && this.runsBackgroundTasks(session.agentHandle)) {
+				// Its background commands live in its process: stopping it would kill them, and their end
+				// would never be reported (the chat would show them running for hours). Kept until they end.
+				next = Math.min(next, IDLE_AGENT_CHECK_MS);
+				return;
+			}
 			if (session.agentHandle && provider?.canResume?.(session.agentHandle)) {
 				// It comes back intact (the chat in use's on the first sign of a message): stop it after a short grace.
 				if (age >= IDLE_AGENT_GRACE_MS) {
@@ -1396,6 +1404,8 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			hasWorkspace: !!root,
 			priorLane: session.lastLane,
 			attachments: attachmentNames(request),
+			// The request itself was pushed above: what it carries on is before it.
+			prior: priorWants(session.messages.slice(0, -1)),
 		});
 		session.lastLane = intent.lane;
 		run.lane = intent.lane;
@@ -2556,6 +2566,17 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		});
 	}
 
+	/** Whether the agent behind `handle` still runs a background command it started. */
+	private runsBackgroundTasks(handle: { readonly id: string; readonly providerSessionId?: string }): boolean {
+		const providerSessionId = handle.providerSessionId ?? handle.id;
+		for (const owner of this.backgroundTaskOwners.values()) {
+			if (owner.providerSessionId === providerSessionId) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	async stopAgentBackgroundTask(chatId: string, taskId: string): Promise<void> {
 		const owner = this.backgroundTaskOwners.get(`${chatId}\0${taskId}`);
 		await owner?.provider.stopBackgroundTask(owner.providerSessionId, taskId);
@@ -2582,6 +2603,23 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			this._onDidChangeAccess.fire();
 			await this.pushPolicyToAgent(sessionId);
 			return;
+		}
+		if (this.accessMode === next) {
+			return;
+		}
+		// The default is for new chats: a chat that already ran and never picked keeps the mode it ran
+		// with, so a pick in one tab (which becomes the default) never widens another tab's agent.
+		const pinned = { ...this.accessChats };
+		let pinnedAny = false;
+		for (const session of this.sessions.values()) {
+			if (!pinned[session.sessionId] && session.messages.some(message => message.role === 'assistant')) {
+				pinned[session.sessionId] = this.accessMode;
+				pinnedAny = true;
+			}
+		}
+		if (pinnedAny) {
+			this.accessChats = pinned;
+			this.storageService.store(VOLT_ACCESS_CHATS_STORAGE_KEY, JSON.stringify(this.accessChats), StorageScope.APPLICATION, StorageTarget.USER);
 		}
 		this.accessMode = next;
 		this.storageService.store(VOLT_ACCESS_MODE_STORAGE_KEY, this.accessMode, StorageScope.APPLICATION, StorageTarget.USER);
@@ -5055,30 +5093,15 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			return undefined;
 		}
 		const started = Date.now();
-		const browserTools = this.hostTools.getMcpServers().length > 0 && this.hostTools.listTools().some(tool => tool.name === 'browser_run');
 		// The prompt waits for the primer, so it gets PRIMER_WAIT_MS: what is not ready by then the
-		// agent finds itself (a dev server the browser check started keeps starting meanwhile).
-		const [files, browser] = await Promise.all([
-			plan.files ? raceTimeout(this.primerFiles(root, request.text, !!intent.uiWork).catch(() => undefined), PRIMER_WAIT_MS) : undefined,
-			plan.browser && browserTools ? raceTimeout(this.browserPreflight(session, run, request.mode, root, plan).catch(err => {
-				this.logService.warn('[volt] browser preflight failed', err);
-				return undefined;
-			}), PRIMER_WAIT_MS) : undefined,
-		]);
+		// agent finds itself. No browser here: sending a prompt never opens a tab or starts a server;
+		// the agent opens the browser itself when the work needs it.
+		const files = plan.files ? await raceTimeout(this.primerFiles(root, request.text, !!intent.uiWork).catch(() => undefined), PRIMER_WAIT_MS) : undefined;
 		if (!this.isCurrent(session, run)) {
 			return undefined;
 		}
-		this.logService.info(`[volt] primer for run ${run.runId}: ${files ? `${files.length} chars of files` : 'no files'}, ${browser ? `browser ${browser.length} lines` : 'no browser'} in ${Date.now() - started} ms`);
-		return [files, browser?.join('\n')].filter(Boolean).join('\n\n') || undefined;
-	}
-
-	private async browserPreflight(session: ISessionState, run: IRunState, mode: VoltMode, root: URI, plan: IPreflightPlan): Promise<readonly string[] | undefined> {
-		const start = (await this.workspaceRunPlan(root)).start;
-		// Volt starts the dev server outside any sandbox, and a sandboxed agent can edit the script it
-		// runs (package.json): a sandboxed chat's agent starts it itself, inside its sandbox.
-		const allowStart = !!start && modePolicy(mode).allowTerminal && this.policyAllows(session, run, start) && this.getSandboxSettings(session.sessionId).level === 'off';
-		const result = await this.hostTools.preflightBrowser(session.sessionId, { cwd: root.fsPath, start, allowStart, a11y: plan.a11y, widths: plan.widths, perf: plan.perf }, run.cancel.token);
-		return result.lines.length ? result.lines : undefined;
+		this.logService.info(`[volt] primer for run ${run.runId}: ${files ? `${files.length} chars of files` : 'no files'} in ${Date.now() - started} ms`);
+		return files || undefined;
 	}
 
 	/** The project's files an agent most likely needs for `request`, as primer text (see selectPrimerFiles). */
@@ -5153,6 +5176,13 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		return this.commandService.executeCommand<IWorkspaceSnapshot | undefined>(WORKSPACE_SNAPSHOT_COMMAND_ID, session.sessionId).catch(() => undefined);
 	}
 
+	/** Multitask: the models a subagent can run on, and how to choose among them (modelRouting.ts). */
+	private taskModelNames(session: ISessionState): Pick<IContextPackInput, 'taskModels' | 'taskModelGuide'> {
+		const items = this.listCatalog().filter(item => item.enabled);
+		const guide = taskModelGuide(items, items.find(item => item.ref === session.providerRef), { family: providerFamily });
+		return { taskModels: [...new Set(items.map(item => item.label))], ...(guide ? { taskModelGuide: guide } : {}) };
+	}
+
 	/** What `buildAcpLead` reads, and nothing else: the lead is built on every turn's critical path. */
 	private async contextPackInput(session: ISessionState, mode: VoltMode, intent: IIntent, withMemory: boolean, indexed: Promise<boolean>): Promise<IContextPackInput> {
 		const root = this.executionRoot(session);
@@ -5167,7 +5197,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			environment: this.environmentFacts(root),
 			...(intent.shape ? { shape: intent.shape } : {}),
 			...(session.pinnedRules?.length ? { pinnedRules: session.pinnedRules } : {}),
-			...(mode === 'multitask' ? { taskModels: [...new Set(this.listCatalog().filter(item => item.enabled).map(item => item.label))] } : {}),
+			...(mode === 'multitask' ? this.taskModelNames(session) : {}),
 			visuals: has('visuals') && this.hostTools.getMcpServers().length > 0 && this.hostTools.listTools().some(tool => tool.group === 'visuals'),
 			...(withMemory && await indexed ? { codeIndexed: true } : {}),
 			...(this.hostTools.getMcpServers().length > 0 && this.hostTools.listTools().some(tool => tool.name === 'code_nav') ? { ideTools: true, ...(!has('ide') || this.getSandboxSettings(session.sessionId).level !== 'off' ? { sandboxed: true } : {}) } : {}),

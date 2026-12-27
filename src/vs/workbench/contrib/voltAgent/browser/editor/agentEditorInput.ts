@@ -46,6 +46,8 @@ export const TOGGLE_AGENT_DRAWER_COMMAND_ID = 'workbench.action.voltAgent.toggle
 export const EXPORT_AGENT_TRANSCRIPT_COMMAND_ID = 'workbench.action.voltAgent.exportTranscript';
 export const OPEN_AGENT_SETTINGS_COMMAND_ID = 'workbench.action.voltAgent.openSettings';
 export const OPEN_AGENT_CUSTOMIZE_COMMAND_ID = 'workbench.action.voltAgent.customize';
+/** Image files (URIs) as attachment chips in the composer of the chat on screen; true when a chat took them. */
+export const ATTACH_IMAGES_TO_CHAT_COMMAND_ID = 'volt.agent.attachImagesToChat';
 export const OPEN_AGENT_SIDE_PANEL_COMMAND_ID = 'workbench.action.openAgentSidePanel';
 export const AGENT_SIDE_PANEL_VIEW_ID = 'workbench.panel.voltAgent.view';
 

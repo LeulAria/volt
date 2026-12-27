@@ -122,6 +122,10 @@ export class AgentLandingChrome extends Disposable {
 		this.envButton = this.trigger(Codicon.deviceDesktop);
 		this.envLabel = this.envButton.querySelector<HTMLElement>('.label')!;
 		this.envIcon = this.envButton.querySelector<HTMLElement>('.trigger-icon')!;
+		// Named, so an embedding view can leave out the ones it decides (AgentEditor.setEmbeddedLayout).
+		this.projectButton.classList.add('project');
+		this.branchButton.classList.add('branch');
+		this.envButton.classList.add('environment');
 
 		this.onClick(this.projectButton, () => this.openProjectMenu());
 		this.onClick(this.branchButton, () => this.openBranchMenu());

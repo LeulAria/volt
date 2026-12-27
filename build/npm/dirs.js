@@ -42,6 +42,8 @@ const dirs = [
 	'extensions/simple-browser',
 	'extensions/tunnel-forwarding',
 	'extensions/typescript-language-features',
+	'extensions/volt-motion',
+	'extensions/volt-office',
 	'extensions/vscode-api-tests',
 	'extensions/vscode-colorize-tests',
 	'extensions/vscode-colorize-perf-tests',

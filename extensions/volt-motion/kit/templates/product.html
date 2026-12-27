@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Hand grinder</title><style>body { margin: 0; background: #000 }</style></head>
+<body>
+<script type="module">
+// A product photographed: path-traced light from a window, a strip and the room, each on its own fader.
+// Built from photos of real hand grinders: a slim tube four times as tall as wide, a knurled grip, a lid
+// with a nut, a crank that steps down, a turned knob, a dark cup below a visible seam.
+import * as THREE from 'three';
+import { film, ease, span, fbm, rand } from 'volt/motion.js';
+import { Stage, reveal } from 'volt/stage.js';
+import { Studio, materials, turned, grain } from 'volt/studio.js';
+import { Shot } from 'volt/trace.js';
+
+const stage = new Stage({ width: 1920, height: 1080, finish: { grain: 0, vignette: 0 } });
+const studio = new Studio({ paper: '#b9ada0', ao: false, focus: false, bloom: .06, grade: { grain: .018, vignette: .22, contrast: 1.05 } });
+const matter = options => new THREE.MeshPhysicalMaterial(options);
+
+// Materials first. Metal is what it reflects; its roughness has fine turning lines round the body.
+const lathe = grain((x, y) => .78 + .22 * rand(Math.floor(y * 1024)), 1024, 1);
+const aluminium = matter({ color: '#cfcdc8', metalness: 1, roughness: .36, roughnessMap: lathe });
+const polished = matter({ color: '#d8d6d2', metalness: 1, roughness: .16 });
+const anodised = matter({ color: '#1b1b1d', metalness: .85, roughness: .38 });
+const walnut = matter({ color: '#8a5432', roughness: .4, map: grain((x, y) => .55 + .22 * Math.sin((x * 5 + fbm(x * 2, y * 3) * 2.2) * 6.28) + .2 * fbm(x * 70, y * 4), 1024, 1) });
+
+const grinder = new THREE.Group();
+studio.scene.add(grinder);
+const add = (geometry, material, at, turn) => studio.add(geometry, material, { at, turn, parent: grinder });
+const ring = (r, y, h, bevel = .003) => [[0, y], [r - bevel, y], [r, y + bevel], [r, y + h - bevel], [r - bevel, y + h], [0, y + h]];
+const solid = (points, material) => add(turned(points, { smooth: false, segments: 192 }), material);
+solid(ring(.121, 0, .2, .008), anodised);
+solid(ring(.112, .2, .006, .001), anodised);
+solid(ring(.125, .206, .052, .004), aluminium);
+solid(ring(.1215, .258, .19, .002), anodised);
+solid(ring(.125, .448, .28, .004), aluminium);
+solid(ring(.118, .728, .005, .001), anodised);
+solid(ring(.131, .733, .046, .006), polished);
+solid(ring(.034, .779, .02, .003), anodised);
+solid(ring(.024, .799, .03, .004), polished);
+// Knurling: real ridges, so light catches each of them.
+const count = 150, ridges = new THREE.InstancedMesh(new THREE.CylinderGeometry(.0022, .0022, .186, 6), anodised, count);
+for (let i = 0; i < count; i++) {
+	const a = i / count * Math.PI * 2;
+	ridges.setMatrixAt(i, new THREE.Matrix4().setPosition(Math.cos(a) * .1215, .353, Math.sin(a) * .1215));
+}
+grinder.add(ridges);
+// The crank: one bent bar that steps down toward the hand.
+const path = new THREE.CatmullRomCurve3([[0, .812, 0], [.1, .812, 0], [.17, .808, 0], [.225, .775, 0], [.28, .742, 0], [.34, .738, 0], [.42, .738, 0]].map(p => new THREE.Vector3(...p)), false, 'centripetal');
+add(new THREE.TubeGeometry(path, 120, .0105, 20), polished);
+add(turned([[0, 0], [.011, 0], [.013, .003], [.013, .055], [0, .055]], { smooth: false }), polished, [.42, .727, 0]);
+add(turned([[0, 0], [.018, 0], [.026, .008], [.036, .05], [.052, .1], [.055, .13], [.046, .155], [.024, .168], [0, .17]]), walnut, [.42, .776, 0]);
+grinder.rotation.y = -.42;
+grinder.position.x = -.05;
+
+// Beans: an oval, flat below, with the crease.
+const bean = turned([[0, -.02], [.012, -.017], [.0165, -.006], [.0165, .006], [.012, .017], [0, .02]], { segments: 40 });
+{
+	const at = bean.attributes.position;
+	for (let i = 0; i < at.count; i++) {
+		const x = at.getX(i), z = at.getZ(i);
+		at.setZ(i, z > 0 ? z * .35 : z * .8);
+		if (z > 0 && Math.abs(x) < .0035) { at.setZ(i, at.getZ(i) - .004 * (1 - Math.abs(x) / .0035)); }
+	}
+	bean.computeVertexNormals();
+}
+const roast = matter({ color: '#3a2014', roughness: .42 });
+for (let i = 0; i < 26; i++) {
+	const a = rand(i, 1) * 6.28, r = .05 + .17 * Math.sqrt(rand(i, 2)), up = rand(i, 3) > .45;
+	studio.add(bean, roast, { at: [.36 + Math.cos(a) * r * 1.3, up ? .0065 : .013, .2 + Math.sin(a) * r * .8], turn: [up ? -90 : 90, 0, rand(i, 4) * 360] });
+}
+
+// A tall window to the left, a strip behind on the right for the edge, and the dim room.
+const panel = (color, power, w, h, from, to) => {
+	const light = new THREE.RectAreaLight(color, power, w, h);
+	light.position.set(...from);
+	light.lookAt(...to);
+	studio.scene.add(light);
+	return on => { light.intensity = on ? power : 0; light.visible = on; };
+};
+const lights = {
+	window: panel('#fff1de', 15, 1.1, 1.9, [-1.9, 1.35, 1.1], [0, .4, 0]),
+	edge: panel('#e6eeff', 16, .35, 1.7, [1.5, .95, -.9], [0, .45, 0]),
+	room: on => { studio.traceRoom = on ? .16 : 0; },
+};
+// The camera looks past the grinder, so the words have a half of their own.
+const wide = await new Shot(studio, { from: [-.3, .78, 4.4], to: [-.33, .47, 0], mm: 85, samples: 420, zoom: 1.2, lights }).expose(stage);
+const close = await new Shot(studio, { from: [.95, 1.12, 1.5], to: [.06, .7, 0], mm: 85, samples: 420, zoom: 1.15, lights }).expose(stage);
+
+const name = await stage.text('One block.', { size: 118, weight: 540, tracking: -.045, color: '#fffaf2' });
+const line = await stage.text('Turned from a single billet. Made to be passed on.', { size: 30, weight: 450, tracking: -.01, color: '#f1e7da' });
+const T = { cut: 3.4, words: 4.1, stop: 8 };
+
+film({
+	stage, duration: T.stop, fps: 60, marks: { wide: T.cut, words: T.words },
+	seek(t) {
+		stage.begin(t);
+		const on = ease.inOutSine(span(t, .1, 2.2));
+		if (t < T.cut) {
+			stage.paint(close, { window: .12 + .88 * on, edge: .9, room: .4 + .6 * on, zoom: 1.12 - .08 * span(t, 0, T.cut) });
+		} else {
+			stage.paint(wide, { window: 1, edge: .9, room: 1, zoom: 1 + .06 * span(t, T.cut, T.stop) });
+			name.at({ x: -420, y: -60, each: reveal(t, { at: T.words, dur: 1, y: .2 }) });
+			line.at({ x: -420, y: 50, each: reveal(t, { at: T.words + .4, dur: .9, each: .03 }) });
+		}
+		return stage.draw();
+	},
+	score(s) {
+		s.air(0, { level: .02, tone: 240 });
+		// Burrs turning over beans, twice, then the room.
+		s.rustle(.4, { dur: 1.1, level: .07, pan: .1 });
+		s.rustle(1.9, { dur: 1.0, level: .06, pan: .1 });
+		s.strings(T.cut - .2, ['D3', 'A3', 'F#4'], { dur: 4.4, level: .11, bright: .25, attack: 1.2 });
+		s.piano(T.words, ['D3', 'A3', 'E4'], { soft: .85, level: .34, dur: 3 });
+	},
+});
+</script>
+</body>
+</html>

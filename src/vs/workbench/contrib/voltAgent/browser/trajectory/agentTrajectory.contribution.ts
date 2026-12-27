@@ -14,9 +14,11 @@ import { ViewPaneContainer } from '../../../../browser/parts/views/viewPaneConta
 import { IViewContainersRegistry, IViewsRegistry, ViewContainerLocation, Extensions as ViewExtensions } from '../../../../common/views.js';
 import { IViewsService } from '../../../../services/views/common/viewsService.js';
 import '../../../../services/voltRuntime/browser/trajectoryService.js';
+import { AgentToolUseViewPane } from './agentToolUseView.js';
 import { AgentTrajectoryViewPane } from './agentTrajectoryView.js';
 
 const CONTAINER_ID = 'workbench.panel.voltTrajectory';
+export const SHOW_TOOL_USE_COMMAND_ID = 'volt.toolUse.show';
 export const SHOW_TRAJECTORY_COMMAND_ID = 'volt.trajectory.show';
 
 const trajectoryIcon = registerIcon('volt-trajectory-view', Codicon.pulse, localize('voltTrajectory.viewIcon', "Trajectory view icon."));
@@ -38,7 +40,33 @@ Registry.as<IViewsRegistry>(ViewExtensions.ViewsRegistry).registerViews([{
 	ctorDescriptor: new SyncDescriptor(AgentTrajectoryViewPane),
 	canToggleVisibility: false,
 	canMoveView: true,
+	order: 1,
+}, {
+	id: AgentToolUseViewPane.ID,
+	name: localize2('voltToolUse.viewTitle', "Tool Use"),
+	containerIcon: trajectoryIcon,
+	ctorDescriptor: new SyncDescriptor(AgentToolUseViewPane),
+	canToggleVisibility: true,
+	canMoveView: true,
+	collapsed: true,
+	order: 2,
 }], container);
+
+registerAction2(class extends Action2 {
+	constructor() {
+		super({
+			id: SHOW_TOOL_USE_COMMAND_ID,
+			visibility: 'public',
+			title: localize2('voltToolUse.show', "Show Tool Use"),
+			category: localize2('voltTrajectory.category', "Volt"),
+			f1: true,
+		});
+	}
+
+	async run(accessor: ServicesAccessor): Promise<void> {
+		await accessor.get(IViewsService).openView(AgentToolUseViewPane.ID, true);
+	}
+});
 
 registerAction2(class extends Action2 {
 	constructor() {

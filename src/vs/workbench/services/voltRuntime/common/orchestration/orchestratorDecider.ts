@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { buildTaskNotification, describeSpend, formatTokens, formatUsd, isLiveTaskState, isTerminalTaskState, taskNotificationDisplay, verifyFailedText, withUpstreamReports, withVerification } from './agentTasks.js';
+import { buildTaskNotification, describeSpend, formatTokens, formatUsd, isLiveTaskState, isTerminalTaskState, requestCaps, taskNotificationDisplay, verifyFailedText, withUpstreamReports, withVerification } from './agentTasks.js';
 import { isRetryableFailure, isTransientFailure } from '../jobs/retryPolicy.js';
 import { LIMIT_CANARY_WAIT_MS, LIMIT_RESUME_TEXT, LIMIT_STAGGER_MS, limitAutoResumes, limitDueAt, limitResumeDisplay } from './limitRecovery.js';
 import { DEFAULT_ORCH_LIMITS, ORCH_LIMIT_MAX, IOrchEventEnvelope, IOrchLimitAccount, IOrchLimitPark, IOrchLimits, IOrchPrompt, IOrchQueueItem, IOrchRescue, IOrchState, IOrchTask, IOrchTaskSpawn, IOrchTaskUsage, IOrchThread, IOrchTurn, IOrchVerification, OrchCommand, OrchEffect, OrchEvent, OrchOutcome, OrchRestartResume, OrchTaskState, nextQueued } from './orchestrator.js';
@@ -305,7 +305,9 @@ export function decideOrch(state: IOrchState, command: OrchCommand, limits: IOrc
 			};
 		}
 		case 'task.usage':
-			return decideTaskUsage(state, command.taskId, command.usage, command.at, limits);
+			return decideTaskUsage(state, command.taskId, command.usage, command.at);
+		case 'budget.answer':
+			return decideBudgetAnswer(state, command, limits);
 		case 'task.worktree': {
 			const task = state.tasks[command.taskId];
 			if (!task) {
@@ -810,33 +812,49 @@ function decideCancel(state: IOrchState, threadId: string, cascade: 'turn' | 'al
 	return { events };
 }
 
-/**
- * Why a tree may not spend more this request, or undefined. A cap that ran out stays out until the
- * user's next message, even when the setting is raised meanwhile (the stopped work already reported).
- */
+/** Why a request reached its subagent budget, or undefined while it is under it (or has none). */
 export function overBudget(root: IOrchThread | undefined, limits: IOrchLimits): string | undefined {
 	const spend = root?.spend;
 	if (!spend) {
 		return undefined;
 	}
-	if (spend.capped) {
-		return spend.capped.reason;
+	const caps = requestCaps(spend, limits);
+	if (caps.budgetUsd > 0 && spend.usd >= caps.budgetUsd) {
+		return `This request's subagents spent ${formatUsd(spend.usd)} of their ${formatUsd(caps.budgetUsd)} budget.`;
 	}
-	if (limits.budgetUsd > 0 && spend.usd >= limits.budgetUsd) {
-		return `This request's subagents spent ${formatUsd(spend.usd)} of their ${formatUsd(limits.budgetUsd)} budget.`;
-	}
-	if (limits.budgetTokens > 0 && spend.tokens >= limits.budgetTokens) {
-		return `This request's subagents used ${formatTokens(spend.tokens)} of their ${formatTokens(limits.budgetTokens)} token budget.`;
+	if (caps.budgetTokens > 0 && spend.tokens >= caps.budgetTokens) {
+		return `This request's subagents used ${formatTokens(spend.tokens)} of their ${formatTokens(caps.budgetTokens)} token budget.`;
 	}
 	return undefined;
 }
 
+/** Why a task reached its own cap, or undefined. */
+export function overOwnBudget(task: IOrchTask): string | undefined {
+	const spent = task.usage?.costUsd ?? 0;
+	return task.budgetUsd !== undefined && spent >= task.budgetUsd ? `It spent ${formatUsd(spent)} of its ${formatUsd(task.budgetUsd)} budget.` : undefined;
+}
+
 /**
- * A task's new spend totals: the growth goes to its root's count. Past the request's budget every
- * live Volt task of the tree stops (as failed, so the parent hears why and can decide); past the
- * task's own cap only that task stops.
+ * Why new work for a subagent waits for the user's answer about a budget, or undefined. New work is
+ * its brief or a follow-up. A subagent that only wakes for its own subagents' reports is carrying
+ * on with work already under way, and goes on.
  */
-function decideTaskUsage(state: IOrchState, taskId: string, usage: IOrchTaskUsage, at: number, limits: IOrchLimits): IOrchDecision {
+export function budgetHold(state: IOrchState, task: IOrchTask, limits: IOrchLimits): string | undefined {
+	if (task.source !== 'volt' || task.state !== 'queued') {
+		return undefined;
+	}
+	const child = task.childId ? state.threads[task.childId] : undefined;
+	if (!child?.queue.some(item => item.kind === 'brief' || item.kind === 'followup')) {
+		return undefined;
+	}
+	return overOwnBudget(task) ?? overBudget(state.threads[task.rootId], limits);
+}
+
+/**
+ * A task's new spend totals: the growth goes to its root's count. A budget it passes stops nothing;
+ * the scheduler asks the user and holds what has not started (`scheduleBudgets`).
+ */
+function decideTaskUsage(state: IOrchState, taskId: string, usage: IOrchTaskUsage, at: number): IOrchDecision {
 	const task = state.tasks[taskId];
 	if (!task || task.source !== 'volt') {
 		return { events: [] };
@@ -852,27 +870,115 @@ function decideTaskUsage(state: IOrchState, taskId: string, usage: IOrchTaskUsag
 	if (root && (usd || tokens)) {
 		events.push({ type: 'spend.added', threadId: root.id, usd: Math.round(usd * 1e6) / 1e6, tokens, at });
 	}
-	let next = applyOrchEvents(state, events);
-	const nextRoot = next.threads[task.rootId];
-	const over = !root?.spend?.capped ? overBudget(nextRoot, limits) : undefined;
-	if (over && nextRoot) {
-		const reason = `Stopped: ${over} Its partial work stays in its chat.`;
-		events.push({ type: 'spend.capped', threadId: nextRoot.id, at, reason: over });
-		next = applyOrchEvents(next, [events.at(-1)!]);
-		// The root's own tasks fail, so it hears why; deeper ones are cancelled with their parents
-		// (a failed report would wake a stopped subagent, and it would spend again to read it).
-		for (const live of Object.values(next.tasks).filter(other => other.rootId === task.rootId && other.source === 'volt' && isLiveTaskState(other.state)).sort(byCreated)) {
-			const decision = decideTaskCancel(next, live.id, at, reason, live.parentId === live.rootId ? 'failed' : 'cancelled');
-			events.push(...decision.events);
-			next = applyOrchEvents(next, decision.events);
-		}
-		return { events };
-	}
-	const own = next.tasks[task.id];
-	if (own.budgetUsd !== undefined && (own.usage?.costUsd ?? 0) >= own.budgetUsd && isLiveTaskState(own.state)) {
-		events.push(...decideTaskCancel(next, own.id, at, `Stopped: it spent ${formatUsd(own.usage?.costUsd ?? 0)} of its ${formatUsd(own.budgetUsd)} budget. Its partial work stays in its chat.`, 'failed').events);
-	}
 	return { events };
+}
+
+/** The user's answer to a reached budget. Only Stop ends work, and only the work the budget covers. */
+function decideBudgetAnswer(state: IOrchState, command: Extract<OrchCommand, { type: 'budget.answer' }>, limits: IOrchLimits): IOrchDecision {
+	const { at, answer } = command;
+	// A restart pauses the chats of subagents that had not started. Continue is the user's go for them.
+	const resumeHeld = (tasks: readonly IOrchTask[]): OrchEvent[] => tasks
+		.filter(task => task.childId && state.threads[task.childId]?.pause === 'interrupted' && budgetHold(state, task, limits))
+		.map(task => ({ type: 'queue.resumed', threadId: task.childId! }));
+	if (command.taskId !== undefined) {
+		const task = state.tasks[command.taskId];
+		if (!task?.budgetAsk || task.budgetUsd === undefined) {
+			return { events: [], rejected: 'This budget question is already answered.' };
+		}
+		switch (answer) {
+			case 'continue': {
+				const stepUsd = task.budgetStepUsd ?? task.budgetUsd;
+				return { events: [{ type: 'task.budgetRaised', taskId: task.id, budgetUsd: roundUsd((task.usage?.costUsd ?? 0) + stepUsd), stepUsd }, ...resumeHeld([task])] };
+			}
+			case 'stop':
+				// Failed, not cancelled: its parent hears why and can decide what to do with the rest.
+				return { events: [{ type: 'task.budgetAsked', taskId: task.id, ask: undefined }, ...decideTaskCancel(state, task.id, at, `Stopped by the user at its budget. ${overOwnBudget(task) ?? ''} Its partial work stays in its chat.`, 'failed').events] };
+			case 'dismiss':
+			case 'reopen':
+				return { events: [{ type: 'task.budgetAsked', taskId: task.id, ask: { at: task.budgetAsk.at, reason: task.budgetAsk.reason, ...(answer === 'dismiss' ? { dismissedAt: at } : {}) } }] };
+		}
+	}
+	const root = state.threads[command.threadId];
+	const spend = root?.spend;
+	if (!root || !spend?.ask) {
+		return { events: [], rejected: 'This budget question is already answered.' };
+	}
+	switch (answer) {
+		case 'continue':
+			return {
+				events: [{
+					type: 'spend.allowed',
+					threadId: root.id,
+					...(limits.budgetUsd > 0 ? { usd: roundUsd(spend.usd + limits.budgetUsd) } : {}),
+					...(limits.budgetTokens > 0 ? { tokens: spend.tokens + limits.budgetTokens } : {}),
+				}, ...resumeHeld(Object.values(state.tasks).filter(task => task.rootId === root.id && !task.budgetAsk))],
+			};
+		case 'dismiss':
+		case 'reopen':
+			return { events: [{ type: 'spend.asked', threadId: root.id, ask: { at: spend.ask.at, reason: spend.ask.reason, ...(answer === 'dismiss' ? { dismissedAt: at } : {}) } }] };
+		case 'stop': {
+			const over = overBudget(root, limits) ?? spend.ask.reason;
+			const events: OrchEvent[] = [{ type: 'spend.capped', threadId: root.id, at, reason: over }];
+			let next = applyOrchEvents(state, events);
+			// The root's own tasks fail, so it hears why; deeper ones are cancelled with their parents
+			// (a failed report would wake a stopped subagent, and it would spend again to read it).
+			for (const live of Object.values(next.tasks).filter(other => other.rootId === root.id && other.source === 'volt' && isLiveTaskState(other.state)).sort(byCreated)) {
+				const decision = decideTaskCancel(next, live.id, at, `Stopped by the user at the budget. ${over} Its partial work stays in its chat.`, live.parentId === live.rootId ? 'failed' : 'cancelled');
+				events.push(...decision.events);
+				next = applyOrchEvents(next, decision.events);
+			}
+			return { events };
+		}
+	}
+}
+
+function roundUsd(value: number): number {
+	return Math.round(value * 100) / 100;
+}
+
+/**
+ * Opens and closes the budget questions. One is open while a reached budget still covers live work;
+ * it closes by itself when that work ended, the setting was raised or the user sent a new message.
+ */
+function scheduleBudgets(state: IOrchState, at: number, limits: IOrchLimits): OrchEvent[] {
+	const events: OrchEvent[] = [];
+	const live = new Map<string, IOrchTask[]>();
+	for (const task of Object.values(state.tasks)) {
+		if (task.source !== 'volt') {
+			continue;
+		}
+		const isLive = isLiveTaskState(task.state);
+		if (isLive) {
+			const list = live.get(task.rootId);
+			list ? list.push(task) : live.set(task.rootId, [task]);
+		}
+		const own = isLive ? overOwnBudget(task) : undefined;
+		if (own && !task.budgetAsk) {
+			events.push({ type: 'task.budgetAsked', taskId: task.id, ask: { at, reason: own } });
+		} else if (!own && task.budgetAsk) {
+			events.push({ type: 'task.budgetAsked', taskId: task.id, ask: undefined });
+		}
+	}
+	for (const root of Object.values(state.threads)) {
+		const spend = root.spend;
+		if (!spend) {
+			continue;
+		}
+		const tasks = live.get(root.id) ?? [];
+		const over = tasks.length && !spend.capped ? overBudget(root, limits) : undefined;
+		if (!over) {
+			if (spend.ask) {
+				events.push({ type: 'spend.asked', threadId: root.id, ask: undefined });
+			}
+			continue;
+		}
+		const dismissedAt = spend.ask?.dismissedAt;
+		// A put away question returns once for each new subagent that has to wait for its answer.
+		if (!spend.ask || (dismissedAt !== undefined && tasks.some(task => task.state === 'queued' && task.createdAt > dismissedAt))) {
+			events.push({ type: 'spend.asked', threadId: root.id, ask: { at: spend.ask?.at ?? at, reason: over } });
+		}
+	}
+	return events;
 }
 
 function decideTaskCancel(state: IOrchState, taskId: string, at: number, reason: string | undefined, endState: 'cancelled' | 'failed' = 'cancelled'): IOrchDecision {
@@ -1209,9 +1315,9 @@ function decideSpawn(state: IOrchState, command: Extract<OrchCommand, { type: 't
 	if (loop) {
 		return { events: [], rejected: loop };
 	}
-	const over = overBudget(state.threads[parent.rootId], limits);
-	if (over) {
-		return { events: [], rejected: `${over} No more subagents until the user's next message: finish with what you have, or tell the user what is left and that the budget (setting volt.agent.multitask.budgetUsd) can be raised.` };
+	const capped = state.threads[parent.rootId]?.spend?.capped;
+	if (capped) {
+		return { events: [], rejected: `${capped.reason} The user chose to stop there, so no more subagents until their next message: finish the work yourself, or tell the user what is left.` };
 	}
 	for (const id of spawn.after ?? []) {
 		const upstream = state.tasks[id];
@@ -1773,6 +1879,10 @@ function scheduleRound(state: IOrchState, at: number, limits: IOrchLimits, seq: 
 		}
 	}
 
+	for (const event of scheduleBudgets(next, at, limits)) {
+		push(event);
+	}
+
 	// Queued subagents start in the order they were asked for, within the limits, taking turns
 	// between chats so one chat's long batch does not hold every free slot.
 	const queued = fairOrder(Object.values(next.tasks).filter(task => task.source === 'volt' && task.state === 'queued'));
@@ -1791,6 +1901,10 @@ function scheduleRound(state: IOrchState, at: number, limits: IOrchLimits, seq: 
 			for (const event of decideTaskCancel(next, task.id, at, reason, 'failed').events) {
 				push(event);
 			}
+			continue;
+		}
+		// Past a budget nothing new starts until the user answers; what runs already goes on.
+		if (budgetHold(next, task, limits)) {
 			continue;
 		}
 		const running = Object.values(next.tasks).filter(other => other.source === 'volt' && (other.state === 'running' || other.state === 'waiting'));

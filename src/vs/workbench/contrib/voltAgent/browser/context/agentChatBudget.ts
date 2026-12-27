@@ -3,15 +3,11 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import Severity from '../../../../../base/common/severity.js';
-import { localize } from '../../../../../nls.js';
+import { Emitter } from '../../../../../base/common/event.js';
+import { Disposable } from '../../../../../base/common/lifecycle.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
-import { IDialogService } from '../../../../../platform/dialogs/common/dialogs.js';
-import { INotificationService } from '../../../../../platform/notification/common/notification.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
-import { IPreferencesService } from '../../../../services/preferences/common/preferences.js';
-import { CHAT_BUDGET_USD_SETTING, nextChatBudgetAsk } from '../../../../services/voltRuntime/common/audit/chatBudget.js';
-import { formatCost } from '../usage/agentUsageFormat.js';
+import { CHAT_BUDGET_USD_SETTING, chatBudgetGate, nextChatBudgetAsk } from '../../../../services/voltRuntime/common/audit/chatBudget.js';
 import type { IAgentChatSpend } from './agentContextUsageView.js';
 
 /** Per chat: the spend the user last chose Continue at. Workspace scope, so a reload does not ask again at once. */
@@ -19,36 +15,71 @@ const ACKNOWLEDGED_KEY = 'voltAgent.chatBudget.acknowledged';
 /** Chats remembered; the oldest go first. */
 const ACKNOWLEDGED_MAX = 200;
 
-/** What the chat's panel does for a budget stop that comes while a turn runs. */
+/** What the chat's panel does for a budget reached while a turn runs. */
 export interface IAgentChatBudgetQueue {
 	/** A turn is running and prompts wait behind it. */
 	hasQueuedBehindRun(): boolean;
 	/** Holds the queue (the user's Pause: it outlasts the running turn). */
 	pause(): void;
 	resume(chatId: string): void;
-	/** What the chat has spent by now, when this panel still shows it. */
-	spentUsd(chatId: string): number | undefined;
+}
+
+/** The chat's budget is reached and the user has not answered. */
+export interface IChatBudgetQuestion {
+	readonly spentUsd: number;
+	/** The spend this question came at: the budget, or a multiple of it after a Continue. */
+	readonly capUsd: number;
+	/** The user already said Continue once: `capUsd` is past the budget they set. */
+	readonly raised: boolean;
+	/** The spend the next question comes at after a Continue now. */
+	readonly nextUsd: number;
+	/** A message waits in the composer for the answer. */
+	readonly holdsDraft: boolean;
+	/** Queued messages wait for the answer. */
+	readonly holdsQueue: boolean;
+	readonly dismissed: boolean;
+}
+
+interface IOpenQuestion {
+	readonly capUsd: number;
+	spentUsd: number;
+	dismissed: boolean;
+	/** Sends the message held in the composer. */
+	retry?: () => void;
+	/** Lets the queue go on, when this question paused it. */
+	resume?: () => void;
 }
 
 /**
- * The chat budget (`volt.agent.chatBudgetUsd`): asks before a message is sent from a chat that is
- * over it, and holds the queue when a running turn takes the chat over it. The rule itself is
- * `chatBudgetGate`; this keeps what the user answered and shows the questions.
+ * The chat budget (`volt.agent.chatBudgetUsd`, none by default). A chat that reaches it is asked
+ * about above the composer (`AgentBudgetCard`); the running turn is never stopped. Until the user
+ * answers, the next message and the queued ones wait. The rule itself is `chatBudgetGate`; this
+ * keeps the open questions and what the user answered.
  */
-export class AgentChatBudget {
+export class AgentChatBudget extends Disposable {
 
-	/** Chats with the question on screen. */
-	private readonly asking = new Set<string>();
-	/** Per chat: the ask level its running turn was last stopped at, so one crossing notifies once. */
-	private readonly notified = new Map<string, number>();
+	private readonly _onDidChange = this._register(new Emitter<void>());
+	readonly onDidChange = this._onDidChange.event;
+
+	private readonly questions = new Map<string, IOpenQuestion>();
 
 	constructor(
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@IStorageService private readonly storageService: IStorageService,
-		@IDialogService private readonly dialogService: IDialogService,
-		@INotificationService private readonly notificationService: INotificationService,
-		@IPreferencesService private readonly preferencesService: IPreferencesService,
-	) { }
+	) {
+		super();
+		this._register(configurationService.onDidChangeConfiguration(e => {
+			if (e.affectsConfiguration(CHAT_BUDGET_USD_SETTING)) {
+				for (const [chatId, question] of [...this.questions]) {
+					// Raised or removed: nothing left to ask, so what waited goes on (a message in the composer stays the user's to send).
+					if (!chatBudgetGate({ spentUsd: question.spentUsd, ...this.budgetOf(chatId) }).ask) {
+						this.close(chatId);
+					}
+				}
+				this._onDidChange.fire();
+			}
+		}));
+	}
 
 	budgetUsd(): number {
 		const value = this.configurationService.getValue<unknown>(CHAT_BUDGET_USD_SETTING);
@@ -80,82 +111,96 @@ export class AgentChatBudget {
 		all[chatId] = spentUsd;
 		const entries = Object.entries(all);
 		this.storageService.store(ACKNOWLEDGED_KEY, JSON.stringify(Object.fromEntries(entries.slice(Math.max(0, entries.length - ACKNOWLEDGED_MAX)))), StorageScope.WORKSPACE, StorageTarget.MACHINE);
-		this.notified.delete(chatId);
 	}
 
-	private message(spend: IAgentChatSpend): string {
-		return localize('voltAgent.chatBudget.over', "This chat has spent {0}, over its {1} budget.", formatCost(spend.spentUsd ?? 0), formatCost(spend.budgetUsd));
+	question(chatId: string): IChatBudgetQuestion | undefined {
+		const question = this.questions.get(chatId);
+		const budgetUsd = this.budgetUsd();
+		return question && budgetUsd > 0 ? {
+			spentUsd: question.spentUsd,
+			capUsd: question.capUsd,
+			raised: question.capUsd > budgetUsd,
+			nextUsd: nextChatBudgetAsk(budgetUsd, question.spentUsd),
+			holdsDraft: !!question.retry,
+			holdsQueue: !!question.resume,
+			dismissed: question.dismissed,
+		} : undefined;
 	}
 
-	private openSetting(): void {
-		void this.preferencesService.openUserSettings({ query: CHAT_BUDGET_USD_SETTING });
+	/** Drops the question; the queue it held goes on. */
+	private close(chatId: string): IOpenQuestion | undefined {
+		const question = this.questions.get(chatId);
+		this.questions.delete(chatId);
+		question?.resume?.();
+		return question;
+	}
+
+	continue(chatId: string): void {
+		const question = this.questions.get(chatId);
+		if (!question) {
+			return;
+		}
+		this.acknowledge(chatId, question.spentUsd);
+		this.close(chatId);
+		this._onDidChange.fire();
+		question.retry?.();
+	}
+
+	/** Puts the question away. What it holds keeps waiting; sending a message asks again. */
+	dismiss(chatId: string): void {
+		this.setDismissed(chatId, true);
+	}
+
+	reopen(chatId: string): void {
+		this.setDismissed(chatId, false);
+	}
+
+	private setDismissed(chatId: string, dismissed: boolean): void {
+		const question = this.questions.get(chatId);
+		if (question && question.dismissed !== dismissed) {
+			question.dismissed = dismissed;
+			this._onDidChange.fire();
+		}
 	}
 
 	/**
-	 * Before a message goes out. True: it is held and the user is asked; the draft stays where it is.
-	 * `retry` runs when the user answers Continue (the send is asked for again, and passes).
+	 * Before a message goes out. True: it waits in the composer and the user is asked. `retry` runs
+	 * when the user answers Continue (the send is asked for again, and passes).
 	 */
 	holdSend(chatId: string, spend: IAgentChatSpend | undefined, retry: () => void): boolean {
-		if (!spend?.gate.ask || spend.spentUsd === undefined) {
+		if (!spend?.gate.ask || spend.spentUsd === undefined || spend.gate.nextAskAtUsd === undefined) {
 			return false;
 		}
-		if (this.asking.has(chatId)) {
-			return true;
-		}
-		const spentUsd = spend.spentUsd;
-		this.asking.add(chatId);
-		this.dialogService.prompt<'continue' | 'raise' | 'hold'>({
-			type: Severity.Warning,
-			message: this.message(spend),
-			detail: localize('voltAgent.chatBudget.detail', "Continue sends the message, and Volt asks again at {0}. Your message stays in the composer otherwise.", formatCost(nextChatBudgetAsk(spend.budgetUsd, spentUsd))),
-			buttons: [
-				{ label: localize({ key: 'voltAgent.chatBudget.continue', comment: ['&& denotes a mnemonic'] }, "&&Continue"), run: () => 'continue' },
-				{ label: localize({ key: 'voltAgent.chatBudget.raise', comment: ['&& denotes a mnemonic'] }, "&&Raise Budget"), run: () => 'raise' },
-			],
-			cancelButton: { label: localize('voltAgent.chatBudget.dontSend', "Don't Send"), run: () => 'hold' },
-		}).then(({ result }) => {
-			this.asking.delete(chatId);
-			if (result === 'continue') {
-				this.acknowledge(chatId, spentUsd);
-				retry();
-			} else if (result === 'raise') {
-				this.openSetting();
-			}
-		}, () => this.asking.delete(chatId));
+		const question = this.questions.get(chatId) ?? { capUsd: spend.gate.nextAskAtUsd, spentUsd: spend.spentUsd, dismissed: false };
+		question.spentUsd = spend.spentUsd;
+		question.dismissed = false;
+		question.retry = retry;
+		this.questions.set(chatId, question);
+		this._onDidChange.fire();
 		return true;
 	}
 
-	/**
-	 * The chat's spend was recounted. A running turn that took the chat over its budget with
-	 * prompts queued behind it: the queue is held (the turn runs on) and the user is asked.
-	 */
+	/** The chat's spend was recounted: a running turn that reached the budget opens the question. */
 	onSpend(chatId: string, spend: IAgentChatSpend, queue: IAgentChatBudgetQueue): void {
-		const level = spend.gate.nextAskAtUsd;
-		if (!spend.gate.ask || spend.spentUsd === undefined || level === undefined) {
+		const capUsd = spend.gate.nextAskAtUsd;
+		if (!spend.gate.ask || spend.spentUsd === undefined || capUsd === undefined) {
+			if (this.questions.has(chatId)) {
+				this.close(chatId);
+				this._onDidChange.fire();
+			}
 			return;
 		}
-		if (this.asking.has(chatId) || this.notified.get(chatId) === level || !queue.hasQueuedBehindRun()) {
+		const question = this.questions.get(chatId) ?? { capUsd, spentUsd: 0, dismissed: false };
+		const holdQueue = !question.resume && queue.hasQueuedBehindRun();
+		if (this.questions.has(chatId) && question.spentUsd === spend.spentUsd && !holdQueue) {
 			return;
 		}
-		const spentUsd = spend.spentUsd;
-		this.notified.set(chatId, level);
-		queue.pause();
-		this.notificationService.prompt(
-			Severity.Warning,
-			localize('voltAgent.chatBudget.queueHeld', "{0} The running turn goes on; the queued messages wait. Continue sends them, and Volt asks again at {1}.", this.message(spend), formatCost(nextChatBudgetAsk(spend.budgetUsd, spentUsd))),
-			[
-				{
-					label: localize('voltAgent.chatBudget.continuePlain', "Continue"),
-					run: () => {
-						// The turn went on spending while the question waited.
-						this.acknowledge(chatId, Math.max(spentUsd, queue.spentUsd(chatId) ?? 0));
-						queue.resume(chatId);
-					},
-				},
-				{ label: localize('voltAgent.chatBudget.raisePlain', "Raise Budget"), run: () => this.openSetting() },
-				{ label: localize('voltAgent.chatBudget.keepPaused', "Keep Paused"), run: () => { } },
-			],
-			{ sticky: true },
-		);
+		question.spentUsd = spend.spentUsd;
+		this.questions.set(chatId, question);
+		if (holdQueue) {
+			question.resume = () => queue.resume(chatId);
+			queue.pause();
+		}
+		this._onDidChange.fire();
 	}
 }

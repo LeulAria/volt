@@ -32,6 +32,13 @@ export interface IFleetBoardChat {
 	readonly at: number;
 	readonly archived?: boolean;
 	readonly subagent?: boolean;
+	/** When its running turn began. */
+	readonly since?: number;
+	/** Messages waiting in its queue. */
+	readonly queued?: number;
+	/** Subagents it has running or waiting to run. */
+	readonly subagents?: number;
+	readonly model?: string;
 }
 
 export interface IFleetBoardRow {
@@ -47,6 +54,11 @@ export interface IFleetBoardRow {
 	readonly at: number;
 	/** Uncommitted changed files in its checkout; undefined when not read. */
 	readonly changed?: number;
+	/** When its running turn began. */
+	readonly since?: number;
+	readonly queued?: number;
+	readonly subagents?: number;
+	readonly model?: string;
 }
 
 export interface IFleetBoardOptions {
@@ -114,6 +126,10 @@ export function buildFleetRows(chats: readonly IFleetBoardChat[], options: IFlee
 				task: taskLine(chat.task),
 				at: chat.at,
 				...(changed !== undefined ? { changed } : {}),
+				...(chat.since !== undefined ? { since: chat.since } : {}),
+				...(chat.queued ? { queued: chat.queued } : {}),
+				...(chat.subagents ? { subagents: chat.subagents } : {}),
+				...(chat.model ? { model: chat.model } : {}),
 			};
 		});
 }

@@ -5,6 +5,7 @@
 
 import { $, addDisposableListener, append, getWindow, isHTMLElement, runAtThisOrScheduleAtNextAnimationFrame } from '../../../../../base/browser/dom.js';
 import { DomScrollableElement } from '../../../../../base/browser/ui/scrollbar/scrollableElement.js';
+import { Emitter } from '../../../../../base/common/event.js';
 import { Disposable, IDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { ScrollbarVisibility } from '../../../../../base/common/scrollable.js';
 
@@ -34,7 +35,8 @@ const SCROLLBAR_RENDER_PRIORITY = -2500;
  * Replies under a pinned sent card are hidden up to 10px below it and fade in over the next 24px
  * (agentEditor.css, `.volt-under-stuck`): what starts further below the card than this is untouched.
  */
-export const STUCK_FADE_REACH = 10 + 24;
+const STUCK_FADE_LENGTH = 24;
+export const STUCK_FADE_REACH = 10 + STUCK_FADE_LENGTH;
 /**
  * A reply taller than this is not masked whole under a pinned card: only its rows in the card's band
  * are. A masked element is a GPU layer of its own size plus a mask as large, both redrawn on every
@@ -58,6 +60,16 @@ export class AgentThreadView extends Disposable {
 	readonly element: HTMLElement;
 	readonly inner: HTMLElement;
 	readonly scroll: DomScrollableElement;
+	/**
+	 * The shown chat's exchanges. Each chat has its own: a chat the pane left stays in the scroller,
+	 * hidden (`.parked`: `content-visibility: hidden`, inert), so showing it again keeps its layout
+	 * instead of laying a re-inserted tree out from scratch (measured 3-200x cheaper, see
+	 * docs/reports/2026-12-20-performance). Everything that reads the transcript reads this, never
+	 * {@link inner}, so a parked chat is never seen by another chat's queries.
+	 */
+	private _content: HTMLElement;
+	private readonly _onDidChangeContent = this._register(new Emitter<HTMLElement>());
+	readonly onDidChangeContent = this._onDidChangeContent.event;
 
 	private homeParent: HTMLElement | undefined;
 	private homeBefore: Node | null = null;
@@ -68,12 +80,19 @@ export class AgentThreadView extends Disposable {
 	private stuckExchange: HTMLElement | undefined;
 	/** What the last pass masked under the pinned card (replies, or rows of a long one). */
 	private underStuck = new Set<HTMLElement>();
+	/** Blocks whose sticky header is displaced right now (`stuck`: a table's header then gets a fill). */
+	private stuckCards = new Set<HTMLElement>();
+	/** The width each table was last measured at, to tell whether it fits without scrolling sideways. */
+	private readonly tableWidths = new WeakMap<HTMLElement, number>();
+	/** The top corner radius of each block's sticky header (read once: it comes from the stylesheet). */
+	private readonly corners = new WeakMap<HTMLElement, number>();
 	private adoptingNative = false;
 
 	constructor() {
 		super();
 		this.element = $('.volt-agent-thread');
 		this.inner = $('.volt-agent-thread-inner');
+		this._content = append(this.inner, $('.volt-agent-thread-chat'));
 		this.scroll = this._register(new DomScrollableElement(this.inner, {
 			className: 'volt-agent-thread-scroll',
 			vertical: ScrollbarVisibility.Auto,
@@ -107,6 +126,52 @@ export class AgentThreadView extends Disposable {
 		this._register(addDisposableListener(this.inner, 'scroll', () => this.scheduleNativeScrollCheck()));
 		this._register(toDisposable(() => this.nativeScrollFrame?.dispose()));
 		this._register(this.autoScrollSelection());
+	}
+
+	get content(): HTMLElement {
+		return this._content;
+	}
+
+	/** Hides the shown chat's exchanges where they are and starts an empty transcript; returns the parked one. */
+	parkContent(): HTMLElement {
+		const parked = this._content;
+		// The pinned card's marks belong to the pass that set them: cleared here, set again by the pass after it shows.
+		if (this.stuckExchange) {
+			this.unpin(this.stuckExchange);
+		}
+		for (const reply of this.underStuck) {
+			clearUnderStuck(reply);
+		}
+		parked.classList.add('parked');
+		parked.inert = true;
+		parked.setAttribute('aria-hidden', 'true');
+		this._content = append(this.inner, $('.volt-agent-thread-chat'));
+		this.stuckExchange = undefined;
+		this.underStuck.clear();
+		for (const card of this.stuckCards) {
+			card.classList.remove('stuck');
+		}
+		this.stuckCards.clear();
+		this._onDidChangeContent.fire(this._content);
+		return parked;
+	}
+
+	/** Shows a parked transcript again in place of the (empty) current one. */
+	unparkContent(parked: HTMLElement): void {
+		if (parked === this._content || parked.parentElement !== this.inner) {
+			return;
+		}
+		const empty = this._content;
+		parked.classList.remove('parked');
+		parked.inert = false;
+		parked.removeAttribute('aria-hidden');
+		// Left where it is: moving it (even to the front) would drop the layout its parking kept. Parked siblings
+		// take no room and the gap is the transcript's own, so its place among them changes nothing on screen.
+		// Empty after a park; else the last chat's nodes the pane did not park (its listeners went with the adopt).
+		empty.remove();
+		this._content = parked;
+		this._onDidChangeContent.fire(parked);
+		this.scheduleSyncStuckTurns();
 	}
 
 	private nativeScrollFrame: IDisposable | undefined;
@@ -337,7 +402,7 @@ export class AgentThreadView extends Disposable {
 		}
 		// The space under the last exchange (`.volt-agent-thread-inner::after`) is empty: while that is all the
 		// bottom fade covers, the fade changes no pixel and its mask only costs the GPU a surface of its own.
-		const last = this.inner.lastElementChild;
+		const last = this._content.lastElementChild;
 		let contentBottom = last ? last.getBoundingClientRect().bottom : viewportTop;
 		// The mask also covers what else the scroller holds: the side toolbar, and the card its rows open over the
 		// transcript when the chat has no room for its column (a child of the toolbar, outside its box). As a column
@@ -355,7 +420,7 @@ export class AgentThreadView extends Disposable {
 		let stuck = false;
 		let bottom = 0;
 		const scale = getWindow(this.inner).devicePixelRatio || 1;
-		const replies: { reply: HTMLElement; end: number }[] = [];
+		const replies: { reply: HTMLElement; end: number; fade?: number; gap?: number; card?: HTMLElement; corner?: number }[] = [];
 		if (exchange && turn) {
 			const rect = turn.getBoundingClientRect();
 			const exchangeRect = exchange.getBoundingClientRect();
@@ -375,7 +440,63 @@ export class AgentThreadView extends Disposable {
 					const top = reply.getBoundingClientRect().top;
 					collectUnderStuck(reply, viewportTop, snap(top, scale) + Math.round(bottom - top), scale, replies);
 				}
+				// A block with a sticky header (agentMarkdown.css `.volt-md-sticky-card`: code, diffs, prose
+				// documents, tables) under the pinned card is cut, not faded: the fade ends at its top edge as
+				// it arrives, then the cut follows its stuck header, rounded corners included, so nothing of
+				// its body shows above or beside the header. Both ease back as it leaves.
+				for (const entry of replies) {
+					const inside = entry.reply.getElementsByClassName('volt-md-sticky-card');
+					const self = entry.reply.classList.contains('volt-md-sticky-card');
+					if (!inside.length && !self) {
+						continue;
+					}
+					const box = entry.reply.getBoundingClientRect();
+					const line = entry.end + snap(box.top, scale);
+					const fadeTop = line + STUCK_FADE_REACH - STUCK_FADE_LENGTH;
+					for (let i = self ? -1 : 0; i < inside.length; i++) {
+						const element = (i < 0 ? entry.reply : inside[i]) as HTMLElement;
+						const card = i < 0 ? box : element.getBoundingClientRect();
+						if (card.bottom <= fadeTop || card.top >= fadeTop + STUCK_FADE_LENGTH || !card.height) {
+							continue;
+						}
+						if (card.top >= fadeTop) {
+							entry.fade = Math.round(card.top - fadeTop);
+							break;
+						}
+						const table = element.classList.contains('volt-agent-table-wrap');
+						if (table && this.tableWidths.get(element) !== card.width) {
+							// A table that fits its column drops its sideways scroller, which is what lets its
+							// header stick. Measured once per width.
+							this.tableWidths.set(element, card.width);
+							element.classList.toggle('fits', element.scrollWidth <= element.clientWidth + 1);
+							getWindow(this.inner).requestAnimationFrame(() => this.scheduleSyncStuckTurns());
+						}
+						const head = element.getElementsByClassName('volt-md-sticky-head')[0];
+						const header = head?.getBoundingClientRect();
+						const displaced = !!header && header.top > card.top + 1.5;
+						const edge = Math.min(fadeTop, Math.max(line, card.top, displaced ? header.top : card.top));
+						const part = Math.min(1, (card.bottom - fadeTop) / STUCK_FADE_LENGTH);
+						entry.fade = Math.round(STUCK_FADE_LENGTH * (1 - part));
+						entry.gap = Math.round((fadeTop - (fadeTop - edge) * part - line) * 100) / 100;
+						if (part === 1 && displaced) {
+							entry.card = element;
+							// The cut takes the header's corners when the block spans the masked row.
+							if (Math.abs(card.left - box.left) < 0.5 && Math.abs(card.right - box.right) < 0.5) {
+								entry.corner = this.cornerOf(element, table ? element : head as HTMLElement);
+							}
+						}
+						break;
+					}
+				}
 			}
+		}
+		// Sticky headers inside replies (agentMarkdown.css `.volt-md-sticky-head`) pin 6px below the
+		// pinned card, or at the top edge when nothing is pinned.
+		const headTop = `${stuck ? Math.max(0, Math.round(bottom - viewportTop)) + 6 : 0}px`;
+		if (this.element.style.getPropertyValue('--volt-sticky-head-top') !== headTop) {
+			this.element.style.setProperty('--volt-sticky-head-top', headTop);
+			// The headers move with it: what was measured above is one step behind. Once more next frame.
+			getWindow(this.inner).requestAnimationFrame(() => this.scheduleSyncStuckTurns());
 		}
 
 		// On the scroller itself (monaco never rewrites its classes here): only that element restyles.
@@ -387,19 +508,28 @@ export class AgentThreadView extends Disposable {
 			this.unpin(previous);
 		}
 		const under = new Set<HTMLElement>();
+		const stuckCards = new Set<HTMLElement>();
 		if (exchange && turn && stuck) {
 			turn.classList.add('stuck');
 			// Stands in for `:has(> .volt-agent-turn.user.stuck)` on the exchange (see agentEditor.css).
 			exchange.classList.add('has-stuck-turn');
 			// Fade replies under the pinned card without painting a second window background. Written
 			// only when the value moved: the write restyles and repaints the reply (its mask).
-			for (const { reply, end: line } of replies) {
+			for (const { reply, end: line, fade, gap, card, corner } of replies) {
+				if (card) {
+					stuckCards.add(card);
+					card.classList.add('stuck');
+				}
 				under.add(reply);
 				reply.classList.add('volt-under-stuck');
 				const end = `${Math.round(line * 100) / 100}px`;
 				if (reply.style.getPropertyValue('--volt-sticky-fade-end') !== end) {
 					reply.style.setProperty('--volt-sticky-fade-end', end);
 				}
+				setOrRemove(reply, '--volt-sticky-fade-length', fade === undefined ? '' : `${fade}px`);
+				setOrRemove(reply, '--volt-sticky-fade-gap', gap === undefined ? '' : `${gap}px`);
+				setOrRemove(reply, '--volt-sticky-corner', corner === undefined ? '' : `${corner}px`);
+				reply.classList.toggle('volt-doc-stuck', corner !== undefined);
 			}
 			this.stuckExchange = exchange;
 		} else {
@@ -411,13 +541,28 @@ export class AgentThreadView extends Disposable {
 			}
 		}
 		this.underStuck = under;
+		for (const card of this.stuckCards) {
+			if (!stuckCards.has(card)) {
+				card.classList.remove('stuck');
+			}
+		}
+		this.stuckCards = stuckCards;
 		// Stands in for `.volt-agent-thread:has(.volt-agent-turn.user.stuck)`.
 		this.element.classList.toggle('has-stuck-turn', !!this.stuckExchange);
 	}
 
+	private cornerOf(card: HTMLElement, rounded: HTMLElement): number {
+		let corner = this.corners.get(card);
+		if (corner === undefined) {
+			corner = parseFloat(getWindow(rounded).getComputedStyle(rounded).borderTopLeftRadius) || 0;
+			this.corners.set(card, corner);
+		}
+		return corner;
+	}
+
 	/** The exchange under the viewport's top edge (the first whose bottom is below it), by binary search. */
 	private exchangeAt(viewportTop: number): HTMLElement | undefined {
-		const children = this.inner.children;
+		const children = this._content.children;
 		let low = 0;
 		let high = children.length - 1;
 		let found: HTMLElement | undefined;
@@ -443,6 +588,10 @@ export class AgentThreadView extends Disposable {
 			clearUnderStuck(reply);
 		}
 		this.underStuck.clear();
+		for (const card of this.stuckCards) {
+			card.classList.remove('stuck');
+		}
+		this.stuckCards.clear();
 	}
 
 	rememberHome(): void {
@@ -506,9 +655,24 @@ function snap(value: number, scale: number): number {
 	return Math.round(value * scale) / scale;
 }
 
+/** Writes an inline custom property only when it moved (the write restyles and repaints the element). */
+function setOrRemove(element: HTMLElement, property: string, value: string): void {
+	if (element.style.getPropertyValue(property) !== value) {
+		if (value) {
+			element.style.setProperty(property, value);
+		} else {
+			element.style.removeProperty(property);
+		}
+	}
+}
+
 function clearUnderStuck(element: HTMLElement): void {
 	element.classList.remove('volt-under-stuck');
 	element.style.removeProperty('--volt-sticky-fade-end');
+	element.style.removeProperty('--volt-sticky-fade-length');
+	element.style.removeProperty('--volt-sticky-fade-gap');
+	element.style.removeProperty('--volt-sticky-corner');
+	element.classList.remove('volt-doc-stuck');
 }
 
 /** Elements that only stack their children and draw nothing themselves: a reply and its body of rows. */

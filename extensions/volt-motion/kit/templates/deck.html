@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Keel: Series A</title>
+<style>
+	/* The brand in three lines; everything else comes from the style. */
+	:root { --accent: #ff6a3d }
+</style>
+</head>
+<body>
+<!--
+A presentation on reveal.js (revealjs.com: fragments, auto-animate, vertical slides, speaker notes all work).
+One <section> per slide; its class is the layout: cover, statement, number, split, quote, image, close, or a
+plain section holding .points, .cells, .versus, .chart, .steps or a table.
+In a title, <em> is the quiet half and <b> the one accent word. data-ground="look palette" draws lit light behind
+a slide (rays, mesh, hills, window, halftone, folds, silk, ribbon, fluted, glow ...), with data-angle, data-light,
+data-scale, data-amount, data-seed. Pictures made for the deck go in <div class="pic"><img src="..."></div>.
+motion_render sheet shows every slide; check reviews them; image with out "deck.pdf" writes the PDF; site makes a
+folder that presents from any web host.
+-->
+<div class="reveal"><div class="slides">
+
+<section class="cover" data-ground="rays" data-colors="#090302, #6f2208, #c24e1d, #ffd2ad" data-angle="-22" data-light=".3" data-scale=".8">
+	<div class="label">Series A &middot; March 2027</div>
+	<h1>Ships that<br>burn <em>less.</em></h1>
+	<p class="lead">Keel reroutes cargo vessels around weather and current, hour by hour.</p>
+	<aside class="notes">Open on the claim. Keel is routing software for cargo fleets: it saves fuel without new hardware.</aside>
+</section>
+
+<section class="statement">
+	<div class="label">The problem</div>
+	<p class="say">Fuel is <b>half</b> a voyage's cost. <em>Routes are still drawn once, in port.</em></p>
+	<aside class="notes">A captain gets one route before leaving. Weather and current change every few hours; the route does not.</aside>
+</section>
+
+<section class="number" data-ground="mesh" data-colors="#060916, #17277a, #3f5fd6, #b9c6ff" data-angle="20" data-light=".25">
+	<div class="label">What changes</div>
+	<div class="figure">8.4<small>%</small></div>
+	<p class="lead">less fuel per voyage across 212 vessels in 2026, measured against each ship's own prior year.</p>
+	<div class="source">Source: Keel fleet data, 1,930 voyages, Jan to Dec 2026</div>
+	<aside class="notes">This is measured, not modelled: same ships, same lanes, year on year.</aside>
+</section>
+
+<section class="split">
+	<div class="label">How it works</div>
+	<h2>A new heading <em>every hour,</em> not every voyage.</h2>
+	<p class="lead">Keel reads wind, swell and current forecasts, then sends the bridge one small correction at a time.</p>
+	<div class="pic" data-ground="hills ice" data-light=".5" data-scale="1.1"></div>
+	<aside class="notes">Nothing is installed on board. The correction arrives on the system the bridge already uses.</aside>
+</section>
+
+<section>
+	<div class="label">Proof</div>
+	<h2>Savings grew <em>every quarter</em> as the fleet grew.</h2>
+	<div class="chart">
+		<figure class="bars" data-values="3.1, 5.2, 6.9, 8.4" data-labels="Q1, Q2, Q3, Q4" data-unit="%"></figure>
+		<div class="take"><div class="v">$41M</div><p>of fuel not burned by customers in 2026.</p></div>
+	</div>
+	<div class="source">Fuel saved per voyage, fleet average. Bunker price $610 per tonne.</div>
+	<aside class="notes">The model learns each hull. More voyages, better corrections.</aside>
+</section>
+
+<section>
+	<div class="label">Business</div>
+	<h2>Paid from the saving, <em>so it sells itself.</em></h2>
+	<div class="cells">
+		<div class="cell wide tall hot"><span class="k">Annual recurring revenue</span><div class="v">$9.6M</div><p>Up from $3.1M a year earlier.</p></div>
+		<div class="cell"><span class="k">Vessels live</span><div class="v">212</div></div>
+		<div class="cell"><span class="k">Net retention</span><div class="v">138<small>%</small></div></div>
+		<div class="cell"><span class="k">Price</span><div class="v">20<small>%</small></div><p>of measured fuel saved.</p></div>
+		<div class="cell"><span class="k">Gross margin</span><div class="v">81<small>%</small></div></div>
+		<div class="cell"><span class="k">Payback</span><div class="v">4<small>months</small></div></div>
+	</div>
+	<aside class="notes">We take a fifth of what we save. No saving, no invoice.</aside>
+</section>
+
+<section>
+	<div class="label">Against the old way</div>
+	<h2>Same ship, same lane, <b>two</b> routes.</h2>
+	<div class="versus">
+		<div><span class="k">Planned in port</span><p>One route for 19 days. Storm met head on off the Azores.</p><div class="v">1,240 t</div></div>
+		<div><span class="k">With Keel</span><p>61 corrections. Storm passed 140 nautical miles south.</p><div class="v">1,136 t</div></div>
+	</div>
+	<div class="source">MV Solveig, Rotterdam to Santos, October 2026. Fuel burned, tonnes.</div>
+	<aside class="notes">One real voyage. 104 tonnes saved, about $63,000.</aside>
+</section>
+
+<section class="quote" data-ground="window bone" data-angle="8" data-light=".4">
+	<blockquote>We stopped arguing about routes. The fuel bill settled it.</blockquote>
+	<div class="by"><span>Ingrid Aasen</span><small>Fleet director, Nordhavn Lines</small></div>
+	<aside class="notes">Nordhavn runs 38 of the 212 vessels.</aside>
+</section>
+
+<section>
+	<div class="label">Plan</div>
+	<h2>$24M to reach <em>one ship in twenty.</em></h2>
+	<div class="steps">
+		<div class="on"><span class="k">2026</span><h3>212 vessels</h3><p>Three carriers, Atlantic lanes.</p></div>
+		<div><span class="k">2027</span><h3>900 vessels</h3><p>Pacific lanes, tankers.</p></div>
+		<div><span class="k">2028</span><h3>2,750 vessels</h3><p>5% of the world's cargo fleet.</p></div>
+	</div>
+	<aside class="notes">The money goes to forecasting, and to sales in Singapore and Piraeus.</aside>
+</section>
+
+<section class="close accent">
+	<div class="label">Keel</div>
+	<h1>Less fuel.<br>Same cargo.</h1>
+	<div class="contact"><div><small>Write</small>founders@keel.example</div><div><small>Raising</small>$24M Series A</div></div>
+	<aside class="notes">Close on the line. Invented company: every figure here is an example.</aside>
+</section>
+
+</div></div>
+<script type="module">
+import { deck } from 'volt/deck.js';
+await deck({ style: 'noir', name: 'Keel &middot; Series A' });
+</script>
+</body>
+</html>

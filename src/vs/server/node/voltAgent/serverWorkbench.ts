@@ -46,6 +46,9 @@ import { VoltSkillsDirectoryService } from '../../../platform/voltMarketplace/no
 import { VOLT_SOURCE_CONTROL_HOSTS_SETTING } from '../../../platform/voltPullRequests/common/voltPrHosts.js';
 import { IVoltPullRequestService, VOLT_PULL_REQUEST_CHANNEL_NAME } from '../../../platform/voltPullRequests/common/voltPullRequests.js';
 import { VoltPullRequestService } from '../../../platform/voltPullRequests/node/voltPullRequestService.js';
+import { VOLT_TICKET_CHANNEL_NAME } from '../../../platform/voltTickets/common/voltTickets.js';
+import { VoltTicketService } from '../../../platform/voltTickets/node/voltTicketService.js';
+import { ISecretStorageService } from '../../../platform/secrets/common/secrets.js';
 import { IVoltExecRequest, IVoltSandboxedMcpRequest, IVoltStdioSpawnOptions, VOLT_STDIO_CHANNEL_NAME } from '../../../platform/voltStdio/common/voltStdio.js';
 import { VoltStdioService } from '../../../platform/voltStdio/node/voltStdioService.js';
 import { VOLT_STORAGE_CHANNEL_NAME } from '../../../platform/voltStorage/common/voltStorage.js';
@@ -140,6 +143,7 @@ export class ServerWorkbench extends Disposable {
 		private readonly options: IServerWorkbenchOptions,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@ILogService private readonly logService: ILogService,
+		@ISecretStorageService private readonly secretStorageService: ISecretStorageService,
 	) {
 		super();
 	}
@@ -538,6 +542,11 @@ export class ServerWorkbench extends Disposable {
 			hostSettings: () => this.configurationService.getValue(VOLT_SOURCE_CONTROL_HOSTS_SETTING),
 		}));
 		socketServer.registerChannel(VOLT_PULL_REQUEST_CHANNEL_NAME, ProxyChannel.fromService(pullRequests, store));
+		socketServer.registerChannel(VOLT_TICKET_CHANNEL_NAME, ProxyChannel.fromService(store.add(new VoltTicketService(resolveEnv, this.logService, {
+			// The tracker connections live in the server's own secret storage (the keychain on macOS), never in the browser.
+			read: () => this.secretStorageService.get('volt.trackers.connections'),
+			write: text => this.secretStorageService.set('volt.trackers.connections', text),
+		})), store));
 		const usage = this.options.usage ?? new VoltUsageService(resolveEnv, this.logService, join(userDataDir, 'volt-usage'));
 		socketServer.registerChannel(VOLT_USAGE_CHANNEL_NAME, ProxyChannel.fromService(usage, store));
 		// Voice chat in the browser: the same keys and call transcripts as the desktop (one folder per machine).

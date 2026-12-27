@@ -34,6 +34,7 @@ import { automationRunOf } from '../automations/automationCommands.js';
 import { takePageContext } from '../visuals/agentVisualBridge.js';
 import { MAX_PINNED_RULES } from '../../../../services/voltRuntime/common/audit/pinnedRules.js';
 import { IAgentCheckpointService } from '../review/agentCheckpointService.js';
+import { openProgressNote, openProgressOf } from '../../../../services/voltRuntime/common/jobs/agentProgress.js';
 
 /** CLI agents whose access bridge makes them ask Volt before every edit and command under Supervised. */
 const ASKING_CLI_AGENTS = new Set(['claude-code', 'codex', 'opencode']);
@@ -161,7 +162,10 @@ export class AgentTurnHostContribution extends Disposable implements IWorkbenchC
 			: turn.prompt.text;
 		// What the user set in the chat's interactive pages since the agent last read it.
 		const pageState = takePageContext(threadId);
-		const text = pageState ? `${base}\n\n${pageState}` : base;
+		// A Progress list left open goes with the prompt, so whichever model runs now can close it. A
+		// slash command goes alone: the text after it would be read as its arguments.
+		const progressNote = base.trimStart().startsWith('/') ? undefined : openProgressNote(openProgressOf(threadId));
+		const text = [base, pageState, progressNote].filter(Boolean).join('\n\n');
 		controller.beginTurn({
 			turnId: turn.id,
 			text,

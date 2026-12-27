@@ -71,6 +71,7 @@ const LAYOUT_SLOT_IDS: readonly VoltSlotId[] = ['sidebar.header', 'sidebar.foote
 
 export const VOLT_SLOT_ITEMS: readonly IVoltSlotItem[] = [
 	{ id: 'volt.filter', label: 'Filter and sort', description: 'Filters and sorts the chat list.', defaultSlot: 'sidebar.header' },
+	{ id: 'volt.collapseAll', label: 'Collapse All', description: 'Folds every group and expanded row in the chat list.', defaultSlot: 'sidebar.header' },
 	{ id: 'volt.openWorkspace', label: 'Open Workspace', description: 'Opens a folder or repository as a project.', defaultSlot: 'sidebar.header' },
 	{ id: 'volt.newChat', label: 'New Chat', description: 'Starts a new chat.', defaultSlot: 'sidebar.header' },
 	{ id: 'volt.chats', label: 'Chats', description: 'Shows the chat list in the agent sidebar.', defaultSlot: 'activityBar.top' },
