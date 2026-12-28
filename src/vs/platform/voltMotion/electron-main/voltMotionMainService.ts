@@ -27,7 +27,8 @@ export class VoltMotionMainService extends Disposable implements IVoltMotionServ
 	private readonly engine: MotionEngine;
 	private readonly lookups = new MotionLookups();
 
-	constructor(@ILogService logService: ILogService, @IEnvironmentMainService environmentService: IEnvironmentMainService) {
+	/** `environmentService`: where the film server keeps its memory (the agent server's render helper gives its own folder). */
+	constructor(@ILogService logService: ILogService, @IEnvironmentMainService environmentService: Pick<IEnvironmentMainService, 'userDataPath'>) {
 		super();
 		this.engine = new MotionEngine(progress => this._onDidProgress.fire(progress), text => logService.info(text), note => {
 			logService.info(`[volt motion] note at ${note.t.toFixed(2)} s on ${note.address} (${note.send ? 'send' : 'keep'})`);

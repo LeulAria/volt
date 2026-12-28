@@ -14,6 +14,7 @@
 import './media/voltWorkbenchWeb.css';
 import './voltWebFolders.js';
 import './voltWebTouch.js';
+import './voltWebVisuals.contribution.js';
 import { WebSpeechService } from './voltWebSpeech.js';
 import { CancellationToken } from '../../../../../base/common/cancellation.js';
 import { Event } from '../../../../../base/common/event.js';
