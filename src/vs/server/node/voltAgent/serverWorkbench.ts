@@ -38,6 +38,10 @@ import { VOLT_HTTP_LOAD_CHANNEL_NAME } from '../../../platform/voltHttp/common/v
 import { VOLT_HTTP_STREAMS_CHANNEL_NAME } from '../../../platform/voltHttp/common/voltHttpStreams.js';
 import { VOLT_HTTP_TRANSPORT_CHANNEL_NAME } from '../../../platform/voltHttp/common/voltHttpTransport.js';
 import { VoltHttpLoadService } from '../../../platform/voltHttp/node/voltHttpLoadService.js';
+import { VOLT_DIAGNOSTICS_CHANNEL_NAME } from '../../../platform/voltDiagnostics/common/voltDiagnostics.js';
+import { VoltDiagnosticsServerService } from '../../../platform/voltDiagnostics/node/voltDiagnosticsServerService.js';
+import { VoltTabScopes } from '../../../platform/voltWindowScope/common/voltTabScopes.js';
+import { VOLT_WINDOW_SCOPES_CHANNEL_NAME } from '../../../platform/voltWindowScope/common/voltWindowScope.js';
 import { VoltHttpNodeTransport } from '../../../platform/voltHttp/node/voltHttpNodeTransport.js';
 import { VoltHttpStreamsService } from '../../../platform/voltHttp/node/voltHttpStreamsService.js';
 import { VOLT_FS_BROWSE_CHANNEL_NAME } from '../../../platform/voltFsBrowse/common/voltFsBrowse.js';
@@ -621,6 +625,18 @@ export class ServerWorkbench extends Disposable {
 		const externalMcp = externalMcpChannel<RemoteAgentConnectionContext>(store.add(new VoltExternalMcpServer(this.logService, { file: join(userDataDir, EXTERNAL_MCP_FILE_NAME), shared: true })), store);
 		store.add(socketServer.onDidRemoveConnection(connection => externalMcp.release(connection.ctx)));
 		socketServer.registerChannel(VOLT_EXTERNAL_MCP_CHANNEL_NAME, externalMcp.channel);
+		// Open in New Window in the browser: each tab's scope, held here as the desktop's main process holds its windows'.
+		const tabScopes = store.add(new VoltTabScopes<RemoteAgentConnectionContext>(this.logService));
+		socketServer.registerChannel(VOLT_WINDOW_SCOPES_CHANNEL_NAME, tabScopes.channel());
+		store.add(socketServer.onDidRemoveConnection(connection => tabScopes.detach(connection.ctx)));
+		// The tabs' spans and stalls: exported and logged as the desktop's main process does for its windows.
+		socketServer.registerChannel(VOLT_DIAGNOSTICS_CHANNEL_NAME, ProxyChannel.fromService(store.add(new VoltDiagnosticsServerService({
+			applicationName: product.applicationName,
+			version: product.version,
+			quality: product.quality,
+			commit: product.commit,
+			log: (level, message) => level === 'warn' ? this.logService.warn(`[volt diagnostics] ${message}`) : this.logService.info(`[volt diagnostics] ${message}`),
+		}, this.configurationService)), store));
 	}
 
 	/**
