@@ -5,6 +5,7 @@
 
 import assert from 'assert';
 import { Emitter, Event } from '../../../../base/common/event.js';
+import { DisposableStore } from '../../../../base/common/lifecycle.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
 import { NullLogService } from '../../../../platform/log/common/log.js';
 import { DEFAULT_AWAKE_PREFS, IAwakeState, LidCapability } from '../../../../platform/voltAwake/common/voltAwake.js';
@@ -25,7 +26,7 @@ suite('Agent server: Lid-Closed Mode for browser pages', () => {
 		const power: IAwakePowerHost = { onDidChange: Event.None, isOnBattery: () => false, thermal: () => 'unknown', setIdleBlocker: on => blocker.push(on), dispose: () => undefined };
 		const service = store.add(new VoltAwakeService(power, new NullLogService(), new UnsupportedLidBackend('no lid')));
 		const gone = store.add(new Emitter<{ readonly ctx: IPage }>());
-		const channel = awakeChannel<IPage>(service, { onDidRemoveConnection: gone.event }, store);
+		const channel = awakeChannel<IPage>(service, { onDidRemoveConnection: gone.event }, store.add(new DisposableStore()));
 		const state = async () => {
 			for (let i = 0; i < 5; i++) {
 				await channel.call<LidCapability>({ name: 'probe' }, 'refreshCapability', []);

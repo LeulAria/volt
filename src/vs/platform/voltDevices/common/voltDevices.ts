@@ -182,3 +182,22 @@ export interface IVoltDevicesService {
 	 */
 	hideSimulatorApp(): Promise<void>;
 }
+
+/**
+ * The service for a page served by the machine that runs the devices: there `attachStream` answers
+ * with a path on that server (the hub's loopback address means nothing to a page elsewhere), which
+ * becomes a URL of the page's own origin here.
+ */
+export function withPageStreamOrigin(service: IVoltDevicesService, pageOrigin: string): IVoltDevicesService {
+	return new Proxy(service, {
+		get(target, key) {
+			if (key !== 'attachStream') {
+				return (target as unknown as Record<PropertyKey, unknown>)[key];
+			}
+			return async (host: IVoltDeviceHost, device: IVoltDeviceRef): Promise<IVoltDeviceStream> => {
+				const stream = await target.attachStream(host, device);
+				return stream.origin.startsWith('/') ? { ...stream, origin: `${pageOrigin}${stream.origin}` } : stream;
+			};
+		},
+	});
+}

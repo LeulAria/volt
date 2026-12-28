@@ -60,6 +60,8 @@ import { IVoltStorageLayout } from '../../../platform/voltStorage/common/voltSto
 import { VoltStorageService } from '../../../platform/voltStorage/node/voltStorageService.js';
 import { VOLT_USAGE_CHANNEL_NAME } from '../../../platform/voltUsage/common/voltUsage.js';
 import { VoltUsageService } from '../../../platform/voltUsage/node/voltUsageService.js';
+import { VOLT_DEVICES_CHANNEL_NAME } from '../../../platform/voltDevices/common/voltDevices.js';
+import { SERVER_DEVICE_STREAM_PATH, ServerVoltDevicesService } from '../../../platform/voltDevices/node/serverDevicesService.js';
 import { VOLT_VOICE_CHAT_CHANNEL_NAME } from '../../../platform/voltVoiceChat/common/voltVoiceChat.js';
 import { VoltVoiceChatService } from '../../../platform/voltVoiceChat/node/voltVoiceChatService.js';
 import type { IServerAPI, IServerEmbedder } from '../remoteExtensionHostAgentServer.js';
@@ -194,6 +196,15 @@ export class ServerWorkbench extends Disposable {
 				return true;
 			}
 		}
+		// A device's live stream (video, touches), from the signed-in page only; another site's page cannot write to it.
+		if (url.pathname.startsWith(`${SERVER_DEVICE_STREAM_PATH}/`)) {
+			if (req.method === 'GET' || req.method === 'HEAD' || sameOrigin(req)) {
+				this.devices.forward(req, res);
+			} else {
+				res.writeHead(403).end();
+			}
+			return true;
+		}
 		// The workbench's own files: served here, compressed and (in a release) cached for good.
 		const staticFiles = this.staticFiles(url.pathname) ?? this.builtinExtensionFile(url, req);
 		if (staticFiles && (req.method === 'GET' || req.method === 'HEAD')) {
@@ -312,6 +323,10 @@ export class ServerWorkbench extends Disposable {
 			this.sockets.set(socket, deviceId);
 			socket.once('close', () => this.sockets.delete(socket));
 			this._onDidAddDeviceSocket.fire();
+		}
+		if (url.pathname.startsWith(`${SERVER_DEVICE_STREAM_PATH}/`)) {
+			this.devices.forwardUpgrade(req, socket);
+			return true;
 		}
 		this.ensureServer().then(server => server.handleUpgrade(req, socket), err => {
 			this.logService.error('[volt agent server] the workbench server failed to start', err);
@@ -519,6 +534,14 @@ export class ServerWorkbench extends Disposable {
 		await this.machine?.release();
 	}
 
+	/** Simulators and emulators on this computer: the engines the desktop keeps in its main process. */
+	private get devices(): ServerVoltDevicesService {
+		this._devices ??= new ServerVoltDevicesService(this.options.resolveEnv, this.logService, this.options.userDataDir);
+		return this._devices;
+	}
+
+	private _devices: ServerVoltDevicesService | undefined;
+
 	/** Volt's machine-side services, for the workbench windows (the desktop gets them from its main process). */
 	private registerChannels(socketServer: SocketServer<RemoteAgentConnectionContext>): void {
 		const store = this._register(new DisposableStore());
@@ -564,6 +587,7 @@ export class ServerWorkbench extends Disposable {
 		socketServer.registerChannel(VOLT_VOICE_CHAT_CHANNEL_NAME, ProxyChannel.fromService(this.voiceChat, store));
 		// Downloaded voices, from the folder the desktop uses (~/.volt/voices): the engine runs here and the page plays what it makes.
 		socketServer.registerChannel(VOLT_LOCAL_VOICE_CHANNEL_NAME, ProxyChannel.fromService(store.add(new VoltLocalVoiceService(nodeLocalVoiceHost(this.logService), this.logService)), store));
+		socketServer.registerChannel(VOLT_DEVICES_CHANNEL_NAME, ProxyChannel.fromService(this.devices, store));
 		// The same saved Claude accounts as the desktop (one store per machine). Automatic switching
 		// stays with the desktop's main process, so two processes never switch at once.
 		const accounts = store.add(new VoltAccountsService({ autoSwitch: false }, this.configurationService, this.logService, usage));
