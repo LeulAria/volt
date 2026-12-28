@@ -429,12 +429,13 @@ export async function main(argv: string[]): Promise<void> {
 	// The browser menu's per-chat "Let Agents Use the Browser" lives in a window's storage: it sends its copy.
 	instantiationService.invokeFunction(accessor => {
 		const browserAccess = accessor.get(IVoltBrowserAccessService);
-		disposables.add(protocol.registerMethod('browserAccess.setChoices', (ctx, choices) => {
+		disposables.add(protocol.registerMethod('browserAccess.setChoices', (ctx, choices, merge) => {
 			// A paired phone must not lift a block the user set on this computer.
 			if (ctx.client.role !== 'owner') {
 				throw Object.assign(new Error('Only Volt on this computer can change browser access.'), { code: 'Forbidden' });
 			}
-			const next: Record<string, boolean> = {};
+			// A browser tab keeps its own copy, which knows only the chats changed in it: those are laid over what is here.
+			const next: Record<string, boolean> = merge === true ? { ...browserAccess.chatChoices() } : {};
 			for (const [sessionId, allowed] of Object.entries(choices && typeof choices === 'object' && !Array.isArray(choices) ? choices : {})) {
 				if (typeof allowed === 'boolean') {
 					next[sessionId] = allowed;

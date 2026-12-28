@@ -91,6 +91,7 @@ import { IAgentOrchestratorService } from '../../../../services/voltRuntime/comm
 import { ProjectEnvVoltStdioService } from '../../../../services/voltRuntime/common/projectEnvStdio.js';
 import { IAgentRuntimeService, OPEN_VOLT_SETTINGS_COMMAND_ID } from '../../../../services/voltRuntime/common/runtime.js';
 import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
+import { IVoltBrowserAccessService } from '../../../../services/voltRuntime/common/browserAccess.js';
 import { setAgentSessionControlFactory } from '../editor/agentEditorInput.js';
 import { createBrowserEngineFrame } from '../preview/browserEngineFrame.js';
 import { setBrowserEngineFrameFactory } from '../preview/browserFrame.js';
@@ -123,6 +124,13 @@ import '../orchestration/agentMoveChat.contribution.js';
 import '../cloud/voltCloud.contribution.js';
 import '../devices/agentDevices.contribution.js';
 import '../externalMcp/externalMcpWindow.contribution.js';
+// What a window does beside its chats, as on the desktop: what the user has open for the agents (the
+// <volt_workspace> block and workspace_status), importing cookies into the in-app browser, the saved Claude
+// accounts' switch notice and on/off, and the "Unsigned helpers" notice of a build from sources.
+import '../workspace/agentWorkspaceContext.js';
+import '../preview/browserCookieImport.js';
+import '../../../../services/voltRuntime/browser/voltAccountsWindow.contribution.js';
+import '../devices/voltUnsignedHelpersBadge.js';
 
 /** What the agent server put in the page's configuration. */
 interface IVoltPageConfiguration {
@@ -378,6 +386,12 @@ class WebAgentServerClientContribution extends Disposable implements IWorkbenchC
 			}
 			return commands.executeCommand(id, ...args.map(arg => arg && typeof arg === 'object' && !Array.isArray(arg) && 'token' in arg ? { ...arg as Record<string, unknown>, token: CancellationToken.None } : arg));
 		}));
+
+		// What each chat's agent may do in the in-app browser (the Browser tab's menu), as a desktop window tells the
+		// server. A tab's storage is its own and knows only the chats changed in it, so it sends a change when the
+		// user makes one, laid over the server's copy: opening a tab never lifts a block set elsewhere.
+		const browserAccess = accessor.get(IVoltBrowserAccessService);
+		this._register(browserAccess.onDidChange(() => void client.call('browserAccess.setChoices', browserAccess.chatChoices(), true).catch(err => logService.warn('[volt agent server] could not send the browser access choices', err))));
 
 		// A tab in the background or a laptop that slept may hold a dead socket: reconnect when it is back.
 		const onVisible = () => {

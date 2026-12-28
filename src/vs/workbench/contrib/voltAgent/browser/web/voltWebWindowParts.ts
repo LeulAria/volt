@@ -4,9 +4,11 @@
  *--------------------------------------------------------------------------------------------*/
 
 // What a desktop window gets from Electron and a browser tab does itself: images on the clipboard,
-// diagnostics, the window's last screen for the next start, and reloading when the code changed
+// diagnostics, the language servers' budget, the window's last screen for the next start, and reloading when the code changed
 // (development).
 
+// The tab's scope (Open in New Window), which the snapshot below is kept by.
+import './voltWebWindows.js';
 import { mainWindow } from '../../../../../base/browser/window.js';
 import { VSBuffer } from '../../../../../base/common/buffer.js';
 import { Disposable } from '../../../../../base/common/lifecycle.js';
@@ -21,6 +23,9 @@ import { IWorkbenchLayoutService } from '../../../../services/layout/browser/lay
 import { ILifecycleService } from '../../../../services/lifecycle/common/lifecycle.js';
 import { ITimerService } from '../../../../services/timer/browser/timerService.js';
 import { IAgentServerClientService } from '../../../../services/voltAgentServer/common/agentServerClient.js';
+import { IExtensionService } from '../../../../services/extensions/common/extensions.js';
+import { IVoltCodeIndexService } from '../../../../../platform/voltCodeIndex/common/voltCodeIndex.js';
+import { LspBudgetController } from '../../../../services/voltRuntime/browser/lspBudgetController.js';
 import { IAgentOrchestratorService } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
 import { IAgentRuntimeService } from '../../../../services/voltRuntime/common/runtime.js';
 import { VoltDiagnosticsWindow } from '../../../voltDiagnostics/browser/voltDiagnosticsWindow.js';
@@ -82,6 +87,32 @@ class WebDiagnosticsContribution extends VoltDiagnosticsWindow {
 }
 
 registerWorkbenchContribution2(WebDiagnosticsContribution.ID, WebDiagnosticsContribution, WorkbenchPhase.AfterRestored);
+
+//#endregion
+
+//#region Language servers
+
+/**
+ * Settings > Code Intelligence > LSP, as a desktop window: each tab is a workbench whose extension host (tsserver,
+ * rust-analyzer...) runs on the computer, so a tab left in the background outside the budget stops its language
+ * servers until it is back in front. The agent server ranks the tabs. Every tab counts as local: its project is on
+ * the computer whose server the tab is open on.
+ */
+class WebLspBudgetController extends LspBudgetController {
+	constructor(
+		@IVoltCodeIndexService codeIndex: IVoltCodeIndexService,
+		@IHostService hostService: IHostService,
+		@IExtensionService extensionService: IExtensionService,
+		@IConfigurationService configurationService: IConfigurationService,
+		@IAgentRuntimeService runtime: IAgentRuntimeService,
+		@ILifecycleService lifecycleService: ILifecycleService,
+		@ILogService logService: ILogService,
+	) {
+		super({ windowId: tabId(), remote: false }, codeIndex, hostService, extensionService, configurationService, runtime, lifecycleService, logService);
+	}
+}
+
+registerWorkbenchContribution2(LspBudgetController.ID, WebLspBudgetController, WorkbenchPhase.Eventually);
 
 //#endregion
 

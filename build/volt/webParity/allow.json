@@ -8,7 +8,43 @@
 			"*": { "desktopOnly": "Asks the OS for the native window's see-through material (vibrancy, acrylic). A browser tab has no native window to change." }
 		},
 		"contrib/voltAgent/electron-browser/agentServerClient.contribution.ts": {
-			"service:IVoltAgentServerMainService": { "desktopOnly": "The main process's launcher of the agent server. In a browser the page is served by that server, already running (WebAgentServerClient)." }
+			"service:IVoltAgentServerMainService": { "desktopOnly": "The main process's launcher of the agent server. In a browser the page is served by that server, already running (WebAgentServerClient)." },
+			"contribution:AgentServerClientContribution": { "web": "class WebAgentServerClientContribution", "why": "The same AgentServerWindow, the command.execute handler for AGENT_SERVER_WINDOW_COMMANDS, the browser access choices and reconnecting when the tab is back. Handing over provider keys does not apply: a page holds none, they are the server's." }
+		},
+		"contrib/voltAgent/electron-browser/voltHostMcp.contribution.ts": {
+			"contribution:VoltHostMcpContribution": { "web": "registerSingleton(IVoltHostToolService, RemoteVoltHostToolService", "why": "The desktop's window serves its agents the host tools from an MCP server in the main process, and only with the agent server off. On the web the agents always run in the agent server, which hosts that MCP server itself (VoltHostMcpService and VoltHostMcpBridge in agentServerMain.ts); the page's tools reach it through RemoteVoltHostToolService." },
+			"service:IVoltHostMcpService": { "web": "registerSingleton(IVoltHostToolService, RemoteVoltHostToolService", "why": "The desktop's window serves its agents the host tools from an MCP server in the main process, and only with the agent server off. On the web the agents always run in the agent server, which hosts that MCP server itself (VoltHostMcpService and VoltHostMcpBridge in agentServerMain.ts); the page's tools reach it through RemoteVoltHostToolService." }
+		},
+		"contrib/voltAgent/electron-browser/agentMotion.contribution.ts": {
+			"contribution:AgentMotionContribution": { "web": "class WebAgentMotionAndPlaygroundContribution", "why": "Registers the same MotionToolProvider; films are drawn by the agent server's render helper (IVoltMotionService over its channel)." }
+		},
+		"contrib/voltAgent/electron-browser/agentPlayground.contribution.ts": {
+			"contribution:AgentPlaygroundContribution": { "web": "class WebPlaygroundTools extends AgentPlaygroundTools", "why": "The same playground_* tools, registered by WebAgentMotionAndPlaygroundContribution; the pages are kept by the agent server." }
+		},
+		"contrib/voltHttp/electron-browser/voltHttpTransport.contribution.ts": {
+			"service:IVoltHttpOAuth": { "desktopOnly": "Volt's own OAuth 2.0 sign-in window: a native window with a private session, whose navigation the main process watches for the callback. A browser tab cannot watch a page of another origin. On the web Volt Client's OAuth 2.0 opens the provider in a browser tab and takes the callback address the user pastes (NoHttpOAuth in voltHttpService.ts answers `unsupported`, which the Authorization page handles); tokens, refresh and the other grants work the same." }
+		},
+		"contrib/voltAgent/electron-browser/agentOpenInNewWindow.contribution.ts": {
+			"module": { "web": "setVoltNewWindowOpener(", "why": "Open in New Window opens a browser tab with its own scope, held by the agent server (voltWebWindows.ts). The module's other part, the volt.window.keepNextWindowReady setting, preloads a hidden native window and has no meaning in a browser." }
+		},
+		"contrib/voltAgent/electron-browser/agentComputerName.contribution.ts": {
+			"contribution:AgentComputerNameContribution": { "web": "setComputerName(config.machine.name)", "why": "The computer's name comes with the page's configuration from the agent server (WebAgentServerClientContribution)." }
+		},
+		"contrib/voltAgent/electron-browser/voltDevices.contribution.ts": {
+			"service:IVoltCaptureService": { "web": "registerSingleton(IVoltWindowCaptureService, WebWindowCaptureService", "why": "IVoltCaptureService is the main process's desktopCapturer behind the desktop's window capture. In a browser the same tools, commands and recorder (AbstractVoltWindowCaptureService) capture through the browser's own sharing prompt, getDisplayMedia (voltWebCapture.ts)." }
+		},
+		"contrib/voltAgent/electron-browser/voltBadge.contribution.ts": {
+			"contribution:VoltBadgeContribution": { "web": "class WebBadgeContribution", "why": "The app icon's badge: chats that finished out of sight are counted with the browser's setAppBadge on an installed app, in the tab's title and on its icon (voltWebBadge.ts), from the same IAgentThreadAttentionService and setting." },
+			"service:IVoltBadgeService": { "web": "class WebBadgeContribution", "why": "The app icon's badge: chats that finished out of sight are counted with the browser's setAppBadge on an installed app, in the tab's title and on its icon (voltWebBadge.ts), from the same IAgentThreadAttentionService and setting. The service adds up the desktop's windows in the main process; a tab sets its own count." }
+		},
+		"contrib/voltAgent/electron-browser/agentWindowSnapshot.contribution.ts": {
+			"contribution:AgentWindowSnapshotContribution": { "web": "class WebWindowSnapshotContribution extends AgentWindowSnapshot", "why": "The same AgentWindowSnapshot, kept in the browser's storage and painted by the next load (webWindowSnapshot.ts)." }
+		},
+		"contrib/voltAgent/electron-browser/voltAwake.contribution.ts": {
+			"contribution:VoltAwakeContribution": { "web": "class WebAwakeContribution", "why": "The same VoltAwakeWindow, reporting to the agent server's IVoltAwakeService; the server reads its computer's battery." }
+		},
+		"contrib/voltDiagnostics/electron-browser/voltDiagnostics.contribution.ts": {
+			"contribution:VoltDiagnosticsContribution": { "web": "class WebDiagnosticsContribution extends VoltDiagnosticsWindow", "why": "The same VoltDiagnosticsWindow, sending the tab's spans and stalls to the agent server, which exports them." }
 		}
 	}
 }
