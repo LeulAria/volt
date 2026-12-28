@@ -416,6 +416,14 @@
 			"why": "Runs the aws, ssh, tar and tailscale CLIs for the cloud machine commands the user gives (launch, stop, connect, fetch): an argument list without a shell, the user's own AWS profile."
 		},
 		{
+			"file": "src/vs/platform/voltCloud/node/cloudLink.ts",
+			"kind": "child_process",
+			"count": 2,
+			"owner": "cloud",
+			"reason": "supervisor",
+			"why": "Starts Volt's own Volt Link sidecar (this app's executable as Node, a fixed script and argument list, VSCODE_ and ELECTRON_ variables dropped) to read this computer's link id and to dial a cloud machine the user connects to; nothing a chat wrote decides what runs."
+		},
+		{
 			"file": "src/vs/platform/voltCloud/node/voltCloudService.ts",
 			"kind": "child_process",
 			"count": 3,
@@ -702,6 +710,14 @@
 			"owner": "agent-server",
 			"reason": "supervisor",
 			"why": "ripgrep reads for the web workbench's file views; its git goes through HostGit."
+		},
+		{
+			"file": "src/vs/server/node/voltAgent/serverLink.ts",
+			"kind": "child_process",
+			"count": 1,
+			"owner": "agent-server",
+			"reason": "supervisor",
+			"why": "The agent server starts the Volt Link sidecar it found installed (findLinkSidecar) with a fixed argument list that forwards to its own loopback port, in its own process group recorded in the ledger so it is stopped with the server."
 		},
 		{
 			"file": "src/vs/server/node/voltAgent/serverPlatformServices.ts",
