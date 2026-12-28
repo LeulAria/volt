@@ -6,7 +6,9 @@
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { stampLayoutModeChrome } from '../../../../browser/parts/titlebar/agentLayoutChrome.js';
-import { agentNeedsSidebarDrawer, agentStartupSidebarWidth, readStoredLayoutModeValue } from '../../../../browser/parts/titlebar/layoutModeStartup.js';
+import { AGENT_LEFT_SIDEBAR_HIDDEN_KEY, agentNeedsSidebarDrawer, agentSavedSidebarWidth, agentStartupSidebarWidth, agentWindowKeepsOwnSidebarChoice, clearWindowSidebarHidden, markNewEmptyWindowSidebarHidden, readAgentLeftSidebarHidden, readStoredLayoutModeValue, writeAgentLeftSidebarHidden } from '../../../../browser/parts/titlebar/layoutModeStartup.js';
+import { StorageScope } from '../../../../../platform/storage/common/storage.js';
+import { TestStorageService } from '../../../../test/common/workbenchTestServices.js';
 import { isAgentPartsSplash } from '../../../../../platform/theme/common/themeService.js';
 
 suite('Layout mode startup', () => {
@@ -31,6 +33,40 @@ suite('Layout mode startup', () => {
 
 	test('uses zero width when the agent list is hidden', () => {
 		assert.strictEqual(agentStartupSidebarWidth(360, true, { min: 180, max: 420, fallback: 290 }), 0);
+	});
+
+	test('a phone-sized window keeps the column width saved for a wider one', () => {
+		const limits = { min: 150, fallback: 348 };
+		// A 353px window shows at most 150px of list, and the 348px column stays the saved width.
+		assert.strictEqual(agentStartupSidebarWidth(348, false, { min: 150, max: 150, fallback: 230 }), 150);
+		assert.strictEqual(agentSavedSidebarWidth(348, limits), 348);
+		assert.strictEqual(agentSavedSidebarWidth(520, limits), 520);
+		// A width below the list's minimum was never a column the user chose: the default instead.
+		assert.strictEqual(agentSavedSidebarWidth(135, limits), 348);
+		assert.strictEqual(agentSavedSidebarWidth(0, limits), 348);
+	});
+
+	test('the browser window follows the profile, not a New Window\'s closed list', () => {
+		assert.strictEqual(agentWindowKeepsOwnSidebarChoice(false, false), true);
+		assert.strictEqual(agentWindowKeepsOwnSidebarChoice(true, true), true);
+		assert.strictEqual(agentWindowKeepsOwnSidebarChoice(true, false), false);
+
+		const storage = new TestStorageService();
+		try {
+			// What an earlier build saved for the browser's window: closed, as for a New Window.
+			markNewEmptyWindowSidebarHidden(storage);
+			assert.strictEqual(readAgentLeftSidebarHidden(storage), true);
+			clearWindowSidebarHidden(storage);
+			assert.strictEqual(readAgentLeftSidebarHidden(storage), false);
+			assert.strictEqual(storage.get(AGENT_LEFT_SIDEBAR_HIDDEN_KEY, StorageScope.WORKSPACE), undefined);
+
+			// The list the user closed is the profile's choice, and stays closed.
+			writeAgentLeftSidebarHidden(storage, true);
+			clearWindowSidebarHidden(storage);
+			assert.strictEqual(readAgentLeftSidebarHidden(storage), true);
+		} finally {
+			storage.dispose();
+		}
 	});
 
 	test('the list is a drawer only when the chat (and the tools) would not fit beside it', () => {

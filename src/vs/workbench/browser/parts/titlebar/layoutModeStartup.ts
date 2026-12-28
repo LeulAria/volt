@@ -73,6 +73,20 @@ export function markNewEmptyWindowSidebarHidden(storageService: IStorageService)
 	storageService.store(AGENT_LEFT_SIDEBAR_HIDDEN_KEY, true, StorageScope.WORKSPACE, StorageTarget.MACHINE);
 }
 
+/**
+ * Whether a window may start with the list closed on its own account. The desktop's New Window
+ * does. The browser's window is the app's main window (one tab on the server's empty workspace),
+ * so it follows the profile; a browser window opened on a scope of its own is a New Window too.
+ */
+export function agentWindowKeepsOwnSidebarChoice(web: boolean, ownScope: boolean): boolean {
+	return !web || ownScope;
+}
+
+/** Drops this window's own closed list, so the profile's choice (open unless the user closed it) shows. */
+export function clearWindowSidebarHidden(storageService: IStorageService): void {
+	storageService.remove(AGENT_LEFT_SIDEBAR_HIDDEN_KEY, StorageScope.WORKSPACE);
+}
+
 /** Storage wins. With no stored mode, a right-hand primary sidebar is the agent window. */
 export function readStoredLayoutModeValue(stored: string, sidebarOnRight: boolean): LayoutMode {
 	if (stored === 'agent' || stored === 'ide') {
@@ -103,4 +117,13 @@ export function agentStartupSidebarWidth(storedWidth: number, hidden: boolean, l
 		return Math.min(Math.max(open, min), max);
 	}
 	return Math.max(open, min);
+}
+
+/**
+ * The column's width to keep saved while the window is too narrow to show it (the list is a
+ * drawer there): the saved width as it is, never capped to the narrow window, and the fallback
+ * for one below the list's minimum.
+ */
+export function agentSavedSidebarWidth(storedWidth: number, limits?: Pick<IAgentSidebarWidthLimits, 'min' | 'fallback'>): number {
+	return agentStartupSidebarWidth(storedWidth, false, limits);
 }
