@@ -23,7 +23,6 @@ import { WebSpeechService } from './voltWebSpeech.js';
 import { readWebScope } from './voltWebWindows.js';
 import { forgetWebWindowSnapshot } from '../../../../../platform/voltWindowSnapshot/browser/webWindowSnapshot.js';
 import { CancellationToken } from '../../../../../base/common/cancellation.js';
-import { Event } from '../../../../../base/common/event.js';
 import { Disposable } from '../../../../../base/common/lifecycle.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { IChannel, ProxyChannel } from '../../../../../base/parts/ipc/common/ipc.js';
@@ -287,33 +286,6 @@ class WebVoltCloudService extends RemoteVoltCloudService {
 }
 
 registerSingleton(IVoltCloudService, WebVoltCloudService, InstantiationType.Delayed);
-
-/**
- * What only the desktop app can do (keeping the Mac awake, the in-app browser, the MCP bridge for
- * other agents): its events never fire and its calls say why they fail, except the members
- * `answers` gives.
- */
-function registerDesktopOnly<T>(id: ServiceIdentifier<T>, what: string, answers: Record<string, unknown> = {}): void {
-	class DesktopOnly {
-		constructor() {
-			return new Proxy(Object.create(null), {
-				get: (_target, property) => {
-					if (typeof property !== 'string' || property === 'then' || property === '_serviceBrand') {
-						return undefined;
-					}
-					if (Object.prototype.hasOwnProperty.call(answers, property)) {
-						return answers[property];
-					}
-					if (/^on[A-Z]/.test(property)) {
-						return Event.None;
-					}
-					return () => Promise.reject(new Error(localize('volt.web.desktopOnly', "{0} needs the Volt desktop app.", what)));
-				},
-			}) as DesktopOnly;
-		}
-	}
-	registerSingleton(id, DesktopOnly as unknown as new (...services: BrandedService[]) => T, InstantiationType.Delayed);
-}
 
 // Lid-Closed Mode, desktop computer use (the desktop_* tools) and the System meters: the agent server does on its
 // computer what the desktop's main process does, with the same code.
