@@ -34,6 +34,7 @@ suite('Agent server: fixed link on Volt Relay', () => {
 			failure: undefined as string | undefined,
 			relay: { status: 'online', url: 'https://relay.example.com' } as IVoltRelayState,
 			tunnel: undefined as IVoltTunnelStatus | undefined,
+			link: undefined as IVoltTunnelStatus | undefined,
 			setTunnel(tunnel: IVoltTunnelStatus | undefined) {
 				world.tunnel = tunnel;
 				tunnelChange.fire();
@@ -61,6 +62,7 @@ suite('Agent server: fixed link on Volt Relay', () => {
 			tunnel: {
 				onDidChange: tunnelChange.event,
 				current: () => world.tunnel,
+				link: () => world.link,
 				start: async () => world.setTunnel({ kind: 'cloudflare', state: 'starting' }),
 				stop: async () => {
 					calls.push('stop tunnel');
@@ -86,6 +88,33 @@ suite('Agent server: fixed link on Volt Relay', () => {
 		assert.strictEqual(address.status().state, 'on');
 		await address.stop();
 		assert.deepStrictEqual(world.calls, ['PUT /address https://one.example.com', 'PUT /address https://two.example.com', 'DELETE /address', 'stop tunnel']);
+	});
+
+	test('publishes Volt Link\'s gateway address instead of the Cloudflare tunnel while it has one', async () => {
+		const { world, address } = create();
+		world.tunnel = { kind: 'cloudflare', state: 'on', url: 'https://one.example.com', reachable: true };
+		await address.start();
+		await timeout(0);
+		world.link = { kind: 'link', state: 'on', link: { id: 'k', peers: [] } };
+		world.setTunnel(world.tunnel);
+		await timeout(0);
+		assert.deepStrictEqual(world.calls, ['PUT /address https://one.example.com'], 'Volt Link without a gateway changes nothing');
+		world.link = { kind: 'link', state: 'on', url: 'https://slug.gw.example.com', reachable: true, link: { id: 'k', gatewayUrl: 'https://slug.gw.example.com', peers: [] } };
+		world.setTunnel(world.tunnel);
+		await timeout(0);
+		assert.strictEqual(address.status().state, 'on');
+		world.link = undefined;
+		world.setTunnel(world.tunnel);
+		await timeout(0);
+		assert.deepStrictEqual(world.calls, ['PUT /address https://one.example.com', 'PUT /address https://slug.gw.example.com', 'PUT /address https://one.example.com']);
+	});
+
+	test('with Volt Link\'s gateway up, the relay link needs no Cloudflare tunnel', async () => {
+		const { world, address } = create();
+		world.link = { kind: 'link', state: 'on', url: 'https://slug.gw.example.com', reachable: true, link: { id: 'k', gatewayUrl: 'https://slug.gw.example.com', peers: [] } };
+		await address.start();
+		await timeout(0);
+		assert.deepStrictEqual([world.calls, world.tunnel, address.url()], [['PUT /address https://slug.gw.example.com'], undefined, 'https://relay.example.com/c/slug']);
 	});
 
 	test('waits until the tunnel answers before pointing the link at it', async () => {
