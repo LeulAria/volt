@@ -163,6 +163,18 @@ desktop feature, `npx volt-run` opens tunnels and manages devices, and the docum
 
 **Web and mobile**
 
+- In a browser, the agents' visual tools draw on the computer: charts, HTML renders and previews, mockups, screens, the
+  design canvas with PDF export, Motion films and playground pages.
+- The in-app browser works in a browser: pages run in a browser engine on the computer and draw in the Browser tab,
+  local ports open through the server, and the agents' browser tools drive it.
+- Cloud machines work in a browser: launch, Run on, Fleet > Machines, Remove with saving code and chats, Bring Code and
+  Claude sign-in, and a machine's window opens as a tab through the server.
+- Lid-Closed Mode, downloaded voices and Read Aloud, Connected agents, simulators and emulators, computer use and the
+  System meters run on the computer for a browser too.
+- In a browser: window capture and recordings for attach_proof, Copy Image, the unread count in the tab title and icon,
+  Open in New Window as a scoped tab, diagnostics, an instant first paint from the last screen, and a reload when a
+  checkout's server restarts.
+- `npm run volt-web-parity` fails the build when the desktop registers a Volt feature the web does not answer.
 - `npx volt-run --tunnel cloudflare` and `--ssh <server>` open the tunnels Add a Device offers, with
   `npx volt-run tunnel` and `tunnel stop` to show and close them.
 - `npx volt-run pair` prints the links, QR code and code that Add a Device shows, and `npx volt-run devices` lists
@@ -204,7 +216,9 @@ desktop feature, `npx volt-run` opens tunnels and manages devices, and the docum
   testing.
 - Cloud machines launch from Volt on macOS, into AWS only, and need the AWS CLI signed in. A machine with the
   lifetime Never bills until you stop or terminate it.
-- In a browser, a feature that needs the desktop app says so instead of running. Lid-Closed Mode is one.
+- In a browser, Volt Client's OAuth sign-in opens the provider in a tab and asks you to paste the callback (the desktop
+  watches its own sign-in window), and there is no see-through window material, heap snapshot command or Keep Next
+  Window Ready.
 - The sandbox is off on Windows, and Windows has no sandboxed extension host.
 - Native models' `web_fetch` and `web_search` do not yet follow a chat's network rules.
 - Volt Studio does not render on Windows.
