@@ -25,6 +25,7 @@ import { RemoteAgentConnectionContext } from '../../../platform/remote/common/re
 import { VOLT_ACCOUNTS_CHANNEL_NAME } from '../../../platform/voltAccounts/common/voltAccounts.js';
 import { VoltAccountsService } from '../../../platform/voltAccounts/node/voltAccountsService.js';
 import { IAgentServerAuth } from '../../../platform/voltAgentServer/common/protocolServer.js';
+import { machineIdOfProxyPath, VOLT_MACHINE_PROXY_PATH, VOLT_MACHINE_PROXY_PREFIX_HEADER, VOLT_SESSION_SOCKET_TOKEN } from '../../../platform/voltCloud/common/voltCloud.js';
 import { IVoltExtensionHostTicket, VOLT_DESKTOP_EXTENSIONS_DIR_ENV, VOLT_EXTHOST_TICKET_QUERY } from '../../../platform/voltAgentServer/common/protocol.js';
 import type { ISandboxWorkloadInfo } from '../../../platform/voltSandbox/common/sandboxWorkloads.js';
 import { IRequestService } from '../../../platform/request/common/request.js';
@@ -334,6 +335,11 @@ export class ServerWorkbench extends Disposable {
 		return !!this.signedInAuth(req);
 	}
 
+	/** Who the request's session cookie signs it in as, while that device is still paired. */
+	sessionAuth(req: http.IncomingMessage): IAgentServerAuth | undefined {
+		return this.signedInAuth(req)?.auth;
+	}
+
 	/** The paired device's token from the session cookie, while that device is still paired. */
 	private signedInToken(req: http.IncomingMessage): string | undefined {
 		return this.signedInAuth(req)?.token;
@@ -590,6 +596,7 @@ export class ServerWorkbench extends Disposable {
 		// Volt Dark, as on the desktop (VS Code's web default is the light theme).
 		defaults['workbench.colorTheme'] ??= 'Volt Dark';
 		// The desktop's title (a browser's adds the server's address).
+		const proxied = proxyPrefix(req);
 		defaults['window.title'] ??= '${dirty}${activeEditorShort}${separator}${rootName}${separator}${profileName}${separator}${appName}';
 		return {
 			// VS Code's connection token, given to signed-in pages only (a cookie would clash with other servers on this host).
@@ -602,8 +609,11 @@ export class ServerWorkbench extends Disposable {
 			windowIndicator: { label: '$(remote)', tooltip: `Volt on ${this.options.label}` },
 			voltAgentServer: {
 				environmentId: this.options.environmentId(),
-				wsPath: '/ws',
-				deviceToken: this.signedInToken(req),
+				// Behind another Volt's machine proxy the page lives under that Volt's `/machine/<id>`: its
+				// agent socket goes there too, signed in by the session cookie the proxy adds, so the page
+				// is never given this server's device token.
+				wsPath: `${proxied ?? ''}/ws`,
+				deviceToken: proxied ? VOLT_SESSION_SOCKET_TOKEN : this.signedInToken(req),
 				userHome: homedir(),
 				// The desktop's user data dir: the agent server's log is under it.
 				userDataDir: this.options.userDataDir,
@@ -773,6 +783,14 @@ function withCookie(header: string | undefined, name: string, value: string): st
 }
 
 /** Over TLS here (the network listener), or behind a tunnel that terminates HTTPS. */
+/** `/machine/<id>` when the request came through another Volt's machine proxy (cloudMachineProxy.ts). */
+function proxyPrefix(req: http.IncomingMessage): string | undefined {
+	const header = req.headers[VOLT_MACHINE_PROXY_PREFIX_HEADER.toLowerCase()];
+	const value = Array.isArray(header) ? header[0] : header;
+	const id = machineIdOfProxyPath(value);
+	return id && value === `${VOLT_MACHINE_PROXY_PATH}/${id}${WORKBENCH_BASE_PATH}` ? `${VOLT_MACHINE_PROXY_PATH}/${id}` : undefined;
+}
+
 function isSecure(req: http.IncomingMessage): boolean {
 	return !!(req.socket as Socket & { encrypted?: boolean }).encrypted || req.headers['x-forwarded-proto'] === 'https';
 }

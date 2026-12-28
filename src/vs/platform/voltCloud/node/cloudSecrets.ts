@@ -45,7 +45,7 @@ export class CloudSecretStore {
 
 	constructor(
 		private readonly file: string,
-		private readonly encryption: ICommonEncryptionService,
+		private readonly encryption: Pick<ICommonEncryptionService, 'encrypt' | 'decrypt'>,
 	) { }
 
 	/** The ciphertexts by key. A file that cannot be read is an empty store. */
