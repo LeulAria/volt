@@ -36,6 +36,8 @@ import { IVoltAccountsService, VOLT_ACCOUNTS_CHANNEL_NAME } from '../../../../..
 import { IWebSocketLike } from '../../../../../platform/voltAgentServer/common/connection.js';
 import { WORKBENCH_TOPICS } from '../../../../../platform/voltAgentServer/common/protocol.js';
 import { IVoltAwakeService } from '../../../../../platform/voltAwake/common/voltAwake.js';
+import { IVoltCloudService, machineIdOfProxyPath, VOLT_SESSION_SOCKET_TOKEN } from '../../../../../platform/voltCloud/common/voltCloud.js';
+import { RemoteVoltCloudService } from '../../../../services/voltAgentServer/common/remoteVoltCloudService.js';
 import { IVoltBrowserService } from '../../../../../platform/voltBrowser/common/voltBrowser.js';
 import { IVoltExternalMcpService } from '../../../../../platform/voltExternalMcp/common/voltExternalMcp.js';
 import { IVoltFsBrowseService, VOLT_FS_BROWSE_CHANNEL_NAME } from '../../../../../platform/voltFsBrowse/common/voltFsBrowse.js';
@@ -105,6 +107,8 @@ import '../orchestration/agentThreadToolService.js';
 import '../../../../services/voltRuntime/browser/orchestration/agentOrchestraService.js';
 import '../orchestration/agentWorkspaceMover.js';
 import '../orchestration/agentMoveChat.contribution.js';
+// Cloud machines, as on the desktop (after the agent window's null implementation)
+import '../cloud/voltCloud.contribution.js';
 
 /** What the agent server put in the page's configuration. */
 interface IVoltPageConfiguration {
@@ -218,6 +222,38 @@ registerServerService(IVoltHttpStreams, VOLT_HTTP_STREAMS_CHANNEL_NAME);
 registerServerService(IVoltHttpLoad, VOLT_HTTP_LOAD_CHANNEL_NAME);
 
 registerSingleton(IVoltCanvasService, VoltCanvasService, InstantiationType.Delayed);
+
+/**
+ * Cloud machines: the agent server runs the desktop's service (the AWS CLI, Tailscale, SSH, the
+ * machines' secrets) and this page calls it. A machine's own tab (`/machine/<id>/code/`) talks to
+ * the machine's server for everything else, so for its machine (sign-in, Bring Code, Remove) it
+ * opens a second connection home, to the agent server the tab's address belongs to. That server
+ * knows the page by its session cookie; the page holds no token of it.
+ */
+class WebVoltCloudService extends RemoteVoltCloudService {
+	constructor(
+		@IAgentServerClientService client: IAgentServerClientService,
+		@ILogService logService: ILogService,
+	) {
+		if (!machineIdOfProxyPath(mainWindow.location.pathname)) {
+			super(client);
+			return;
+		}
+		const scheme = mainWindow.location.protocol === 'https:' ? 'wss' : 'ws';
+		const home = new AgentServerClient({
+			endpoint: async () => ({ url: `${scheme}://${mainWindow.location.host}/ws`, token: VOLT_SESSION_SOCKET_TOKEN }),
+			createSocket: url => new WebSocket(url) as unknown as IWebSocketLike,
+			// It only calls the cloud methods and hears the machines change: it answers nothing for that server.
+			client: { kind: 'web', id: `machine-tab-${generateUuid()}`, capabilities: [], topics: ['server'] },
+			onError: (method, err) => logService.warn(`[volt cloud] ${method} failed`, err),
+		});
+		super({ call: (method, ...args) => home.whenReady.then(() => home.call(method, ...args)), onServerEvent: home.onServerEvent });
+		this._register(home);
+		home.connect();
+	}
+}
+
+registerSingleton(IVoltCloudService, WebVoltCloudService, InstantiationType.Delayed);
 
 /**
  * What only the desktop app can do (keeping the Mac awake, the in-app browser, the MCP bridge for

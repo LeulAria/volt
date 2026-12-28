@@ -131,6 +131,8 @@ import { importDesktopStorage, ServerCommandService, ServerConsoleLogger, Server
 import { ServerSessionHost } from './serverSessionHost.js';
 import { ServerTerminals } from './serverTerminals.js';
 import { ServerRelay } from './serverRelay.js';
+import { ServerCloud } from './serverCloud.js';
+import { VOLT_SESSION_SOCKET_TOKEN } from '../../../platform/voltCloud/common/voltCloud.js';
 import { IVoltRelayService } from '../../../platform/voltRelay/common/voltRelay.js';
 import { VoltRelayService } from '../../../platform/voltRelay/node/voltRelayService.js';
 import { AutomationHookSync, hookedTriggers } from '../../../workbench/contrib/voltAgent/browser/automations/automationHookSync.js';
@@ -540,6 +542,13 @@ export async function main(argv: string[]): Promise<void> {
 		plugins: stdioService,
 	}));
 	httpContext = { ...httpContext, workbench: workbench.available };
+	// Cloud machines for Volt in a browser: the desktop's service, kept in the server's own folder.
+	const cloud = disposables.add(new ServerCloud(protocol, {
+		dir: join(paths.dir, 'voltCloud'),
+		chatHistoryRoot: join(args.userDataDir, 'User', 'agentSessions'),
+		secrets: secretStorage,
+		isOwner: req => workbench.sessionAuth(req)?.role === 'owner',
+	}, logService));
 	// Pages, diagrams and formulas for the phone and browser apps, and KaTeX's files for them.
 	const render = disposables.add(new ServerRender(protocol, history, logService));
 	// The names each listener answers to. Any other Host (a DNS-rebound name pointing a web page at
@@ -549,12 +558,16 @@ export async function main(argv: string[]): Promise<void> {
 	const plainHosts = (): IHostRule => httpContext.network ? { names: [...loopbackHostNames(httpContext.port), ...machineHostNames()], anyIpLiteral: true, suffixes: ['.ts.net'] } : loopbackHosts();
 	const networkHosts = (): IHostRule => ({ names: [...loopbackHostNames(httpContext.tls?.port ?? 0), ...machineHostNames()], anyIpLiteral: true, suffixes: ['.ts.net'] });
 	const tunnelHosts = (): IHostRule => ({ names: [...loopbackHostNames(tunnelPort), ...tunnels.urls().map(tunnel => hostOf(tunnel.url)).filter((host): host is string => !!host)] });
-	const onUpgrade = (hosts: () => IHostRule) => (req: http.IncomingMessage, socket: Socket) => {
+	const onUpgrade = (hosts: () => IHostRule) => (req: http.IncomingMessage, socket: Socket, head: Buffer) => {
 		if (!hostAllowed(req.headers.host, hosts())) {
 			ListenerAuth.rejectUpgrade(socket, { ok: false, status: 403, error: 'host_not_allowed' });
 			return;
 		}
 		const url = new URL(req.url ?? '/', 'http://localhost');
+		// A cloud machine's workbench and sockets, for the owner's browser (the machine's session stays here).
+		if (cloud.handleUpgrade(req, socket, head)) {
+			return;
+		}
 		if (url.pathname !== '/ws' && workbench.handleUpgrade(req, socket)) {
 			return;
 		}
@@ -564,12 +577,18 @@ export async function main(argv: string[]): Promise<void> {
 		}
 		const ws = acceptWebSocket(req, socket);
 		if (ws) {
-			protocol.accept(ws);
+			// A page that was given no token (a machine's page behind another Volt's proxy, and that
+			// page's connection home) is known by the session cookie its own origin sent with the upgrade.
+			const session = req.headers.origin && req.headers.origin !== 'vscode-file://vscode-app' ? workbench.sessionAuth(req) : undefined;
+			protocol.accept(ws, session ? { auth: session, sessionToken: VOLT_SESSION_SOCKET_TOKEN } : undefined);
 		}
 	};
 	const serve = (context: () => IPairingHttpContext, hosts: () => IHostRule) => (req: http.IncomingMessage, res: http.ServerResponse) => {
 		if (!hostAllowed(req.headers.host, hosts())) {
 			ListenerAuth.reject(res, { ok: false, status: 403, error: 'host_not_allowed' });
+			return;
+		}
+		if (cloud.handleHttp(req, res)) {
 			return;
 		}
 		void serveHttp(req, res, token, epoch, pairing, workbench, render, context(), usage, logService);
