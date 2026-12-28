@@ -8,7 +8,7 @@ import { randomBytes } from 'crypto';
 import { existsSync, promises as fs, readdirSync } from 'fs';
 import type * as http from 'http';
 import type { Socket } from 'net';
-import { cpus, homedir, hostname, totalmem } from 'os';
+import { cpus, homedir, hostname, tmpdir, totalmem } from 'os';
 import { promisify } from 'util';
 import { CancellationToken } from '../../../base/common/cancellation.js';
 import { Emitter, Event } from '../../../base/common/event.js';
@@ -78,6 +78,7 @@ import { VOLT_VOICE_CHAT_CHANNEL_NAME } from '../../../platform/voltVoiceChat/co
 import { VoltVoiceChatService } from '../../../platform/voltVoiceChat/node/voltVoiceChatService.js';
 import type { IServerAPI, IServerEmbedder } from '../remoteExtensionHostAgentServer.js';
 import { ServerExtensionSandbox } from './serverExtensionSandbox.js';
+import { ServerVisuals } from './serverVisuals.js';
 import { COMPRESSIBLE } from './serverCompression.js';
 import { ServerParsedArgs, serverOptions } from '../serverEnvironmentService.js';
 import type { SocketServer } from '../serverServices.js';
@@ -196,6 +197,10 @@ export class ServerWorkbench extends Disposable {
 		}
 		if (url.pathname !== WORKBENCH_BASE_PATH && !url.pathname.startsWith(`${WORKBENCH_BASE_PATH}/`)) {
 			return false;
+		}
+		// An agent's playground page and its files (each request carries the playground's secret in its path).
+		if (await this.visuals.handleHttp(req, res, url.pathname, () => !!this.signedInAuth(req))) {
+			return true;
 		}
 		if (!this.available) {
 			res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('This Volt build does not include the browser workbench.');
@@ -575,6 +580,14 @@ export class ServerWorkbench extends Disposable {
 
 	private _devices: ServerVoltDevicesService | undefined;
 
+	/** The agents' visual tools for the pages here: drawn pages, PDFs, films, playgrounds (the desktop's main process has them). */
+	private get visuals(): ServerVisuals {
+		this._visuals ??= this._register(new ServerVisuals({ execPath: process.execPath, appRoot: APP_ROOT, userDataDir: this.options.userDataDir, log: message => this.logService.info(message) }));
+		return this._visuals;
+	}
+
+	private _visuals: ServerVisuals | undefined;
+
 	/** Volt's machine-side services, for the workbench windows (the desktop gets them from its main process). */
 	private registerChannels(socketServer: SocketServer<RemoteAgentConnectionContext>): void {
 		const store = this._register(new DisposableStore());
@@ -678,6 +691,9 @@ export class ServerWorkbench extends Disposable {
 			}
 		}));
 		socketServer.registerChannel(VOLT_BROWSER_ENGINE_CHANNEL_NAME, browserEngineChannel(engine, viewOwners));
+
+		// The agents' visual tools: pages measured, screenshotted and printed, films drawn, playgrounds kept.
+		this.visuals.registerChannels(socketServer, store);
 	}
 
 	/**
@@ -718,6 +734,8 @@ export class ServerWorkbench extends Disposable {
 				wsPath: `${proxied ?? ''}/ws`,
 				deviceToken: proxied ? VOLT_SESSION_SOCKET_TOKEN : this.signedInToken(req),
 				userHome: homedir(),
+				// The machine's temp folder: where the agents' captured screens are saved, as on the desktop.
+				tmpDir: tmpdir(),
 				// The desktop's user data dir: the agent server's log is under it.
 				userDataDir: this.options.userDataDir,
 				// What the desktop reads from its main process: the title bar's machine name, and the

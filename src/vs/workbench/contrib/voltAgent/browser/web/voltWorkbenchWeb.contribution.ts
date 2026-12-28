@@ -18,6 +18,7 @@ import './voltWebTouch.js';
 import './voltWebCapture.js';
 import './voltWebBadge.js';
 import './voltWebWindowParts.js';
+import './voltWebVisuals.contribution.js';
 import { WebSpeechService } from './voltWebSpeech.js';
 import { readWebScope } from './voltWebWindows.js';
 import { forgetWebWindowSnapshot } from '../../../../../platform/voltWindowSnapshot/browser/webWindowSnapshot.js';
