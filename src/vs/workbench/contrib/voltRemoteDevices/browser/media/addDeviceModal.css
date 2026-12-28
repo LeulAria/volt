@@ -704,6 +704,96 @@
 	filter: none;
 }
 
+/* Volt Link: Recommended beside its label, its two blocks (phone, another computer) and who is connected. */
+
+.volt-remote-intro.volt-add-device .volt-connect-badge {
+	margin-left: 8px;
+	padding: 0 6px;
+	border-radius: 8px;
+	font-size: 10.5px;
+	line-height: 16px;
+	font-weight: 500;
+	color: var(--vscode-descriptionForeground);
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+}
+
+.volt-remote-intro.volt-add-device .block-label {
+	margin: 14px 0 6px;
+	font-size: 11px;
+	line-height: 16px;
+	font-weight: 600;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-remote-intro.volt-add-device .connect-link > .block-label:first-child {
+	margin-top: 0;
+}
+
+.volt-remote-intro.volt-add-device .block-note {
+	margin-top: 6px;
+	font-size: 12px;
+	line-height: 18px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-remote-intro.volt-add-device .block-label + .block-note {
+	margin-top: 0;
+}
+
+.volt-remote-intro.volt-add-device .volt-link-peers.empty {
+	display: none;
+}
+
+.volt-remote-intro.volt-add-device .volt-link-peer-line {
+	font-size: 12px;
+	line-height: 18px;
+}
+
+.volt-remote-intro.volt-add-device .volt-link-peers:not(.single) .volt-link-peer-line {
+	display: none;
+}
+
+/* Rows edge to edge across the column (volt-lists skill). */
+.volt-remote-intro.volt-add-device .volt-link-peer-list {
+	margin: 0 calc(-1 * var(--add-device-pad));
+}
+
+.volt-remote-intro.volt-add-device .volt-link-peer-list .monaco-list-row {
+	border-radius: 0;
+}
+
+.volt-remote-intro.volt-add-device .volt-link-peer-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 100%;
+	padding: 0 var(--add-device-pad);
+	font-size: 12px;
+}
+
+.volt-remote-intro.volt-add-device .volt-link-peer-icon {
+	display: flex;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-remote-intro.volt-add-device .volt-link-peer-list .volt-link-peer-icon .codicon[class*='codicon-'] {
+	font-size: 14px;
+	color: inherit;
+}
+
+.volt-remote-intro.volt-add-device .volt-link-peer-label {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-remote-intro.volt-add-device .volt-link-peer-path {
+	flex: none;
+	color: var(--vscode-descriptionForeground);
+}
+
 /* Footer, under a hairline to both edges */
 
 .volt-remote-intro.volt-add-device .actions {

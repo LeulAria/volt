@@ -10,12 +10,12 @@ import { CommandsRegistry, ICommandService } from '../../../../platform/commands
 import { IDialogService } from '../../../../platform/dialogs/common/dialogs.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
 import { ILayoutService } from '../../../../platform/layout/browser/layoutService.js';
-import { IVoltConnectStatus, IVoltPairedDevice, IVoltTunnelStatus } from '../../../../platform/voltAgentServer/common/protocol.js';
+import { IVoltConnectStatus, IVoltLinkPeer, IVoltPairedDevice, IVoltTunnelStatus } from '../../../../platform/voltAgentServer/common/protocol.js';
 import { IQuickInputService } from '../../../../platform/quickinput/common/quickInput.js';
 import { IAgentServerClientService } from '../../../services/voltAgentServer/common/agentServerClient.js';
 import { createVoltButton } from '../../voltAgent/browser/chrome/voltButton.js';
 import { IDevicesPage, IDevicesPageHost, VoltConnectionKind } from '../common/voltRemoteDevices.js';
-import { kindLabel, showAddDeviceModal } from './addDeviceModal.js';
+import { kindLabel, linkPeerPath, showAddDeviceModal } from './addDeviceModal.js';
 
 /** Desktop only (electron-browser): stops listening on the network. */
 const STOP_NETWORK_COMMAND_ID = 'volt.agentServer.stopNetwork';
@@ -82,6 +82,7 @@ export class DevicesPage implements IDevicesPage {
 		if (status) {
 			this.renderConnect();
 			this.renderConnections(client, status);
+			this.renderLinkPeers(client, status);
 		}
 		this.renderDevices(client, devices, listError);
 		if (this.pendingAdd && status) {
@@ -113,7 +114,7 @@ export class DevicesPage implements IDevicesPage {
 		host.settingRow(
 			group,
 			localize('devices.add', "Add a phone or browser"),
-			localize('devices.addDesc', "Scan a QR code with your phone or open a link in any browser. Connect over this Wi-Fi, Volt Relay, Tailscale, a Cloudflare tunnel or SSH."),
+			localize('devices.addDesc', "Scan a QR code with your phone or open a link in any browser. Connect over Volt Link, this Wi-Fi, Volt Relay, Tailscale, a Cloudflare tunnel or SSH."),
 			control => {
 				const add = host.store.add(createVoltButton(control, 'primary'));
 				add.label = localize('devices.addButton', "Add Device");
@@ -131,6 +132,10 @@ export class DevicesPage implements IDevicesPage {
 			button.label = label;
 			host.store.add(button.onDidClick(() => this.openAddDevice(kind)));
 		};
+
+		// Volt Link comes first: it needs nothing installed and no account.
+		const link = status.tunnels.find(tunnel => tunnel.kind === 'link') ?? { kind: 'link' as const, state: 'off' as const };
+		this.tunnelRow(client, group, link, status, setUp);
 
 		const wifi = status.network
 			? localize('devices.wifiOn', "On. Devices on this network reach {0}.", status.lanAddress ? `${status.lanAddress}:${status.port}` : localize('devices.thisComputer', "this computer"))
@@ -193,19 +198,63 @@ export class DevicesPage implements IDevicesPage {
 		host.settingRow(group, 'Tailscale', tailscaleText, control => setUp(control, 'tailscale'));
 
 		for (const tunnel of status.tunnels) {
-			const title = tunnel.kind === 'cloudflare' ? localize('devices.cloudflare', "Cloudflare Tunnel") : localize('devices.ssh', "SSH Tunnel");
-			host.settingRow(group, title, this.tunnelText(tunnel, status), control => {
-				if (tunnel.state === 'off') {
-					setUp(control, tunnel.kind);
-					return;
-				}
-				if (tunnel.state === 'error') {
-					setUp(control, tunnel.kind, localize('devices.fix', "Fix"));
-				}
-				const stop = host.store.add(createVoltButton(control, 'secondary'));
-				stop.label = localize('devices.stop', "Stop");
-				host.store.add(stop.onDidClick(async () => {
-					await client.call('connect.stop', tunnel.kind).catch(err => this.dialogs.error(toErrorMessage(err)));
+			if (tunnel.kind !== 'link') {
+				this.tunnelRow(client, group, tunnel, status, setUp);
+			}
+		}
+	}
+
+	private tunnelRow(client: IAgentServerClientService, group: HTMLElement, tunnel: IVoltTunnelStatus, status: IVoltConnectStatus, setUp: (control: HTMLElement, kind: VoltConnectionKind, label?: string) => void): void {
+		const { host } = this;
+		const title = tunnel.kind === 'link' ? localize('devices.link', "Volt Link") : tunnel.kind === 'cloudflare' ? localize('devices.cloudflare', "Cloudflare Tunnel") : localize('devices.ssh', "SSH Tunnel");
+		host.settingRow(group, title, this.tunnelText(tunnel, status), control => {
+			if (tunnel.state === 'off') {
+				setUp(control, tunnel.kind);
+				return;
+			}
+			if (tunnel.state === 'error') {
+				setUp(control, tunnel.kind, localize('devices.fix', "Fix"));
+			} else if (tunnel.kind === 'link') {
+				setUp(control, 'link', localize('devices.linkAdd', "Add Device"));
+			}
+			const stop = host.store.add(createVoltButton(control, 'secondary'));
+			stop.label = tunnel.kind === 'link' ? localize('devices.turnOff', "Turn Off") : localize('devices.stop', "Stop");
+			host.store.add(stop.onDidClick(async () => {
+				await client.call('connect.stop', tunnel.kind).catch(err => this.dialogs.error(toErrorMessage(err)));
+				host.rerender();
+			}));
+		});
+	}
+
+	/** The devices trusted over Volt Link, each with how it is connected now (direct or through the relay) and Revoke. */
+	private renderLinkPeers(client: IAgentServerClientService, status: IVoltConnectStatus): void {
+		const peers: readonly IVoltLinkPeer[] = status.tunnels.find(tunnel => tunnel.kind === 'link')?.link?.peers ?? [];
+		if (!peers.length) {
+			return;
+		}
+		const { host } = this;
+		host.sectionLabel(localize('devices.linkPeers', "Connected over Volt Link"));
+		const group = host.settingsGroup();
+		for (const peer of peers) {
+			const name = peer.label || peer.id.slice(0, 8);
+			const path = peer.connected
+				? peer.path === 'relay'
+					? localize('devices.linkPeerRelay', "Through the relay, encrypted end to end ({0})", linkPeerPath(peer))
+					: localize('devices.linkPeerDirect', "Connected ({0})", linkPeerPath(peer))
+				: localize('devices.linkPeerOffline', "Not connected now");
+			host.settingRow(group, name, path, control => {
+				const revoke = host.store.add(createVoltButton(control, 'danger'));
+				revoke.label = localize('devices.linkRevoke', "Revoke");
+				host.store.add(revoke.onDidClick(async () => {
+					const { confirmed } = await this.dialogs.confirm({
+						message: localize('devices.linkRevokeConfirm', "Revoke {0}?", name),
+						detail: localize('devices.linkRevokeDetail', "Its connection closes at once and it can no longer reach this computer over Volt Link. Pair it again from Add Device to bring it back."),
+						primaryButton: localize('devices.linkRevokeButton', "Revoke"),
+					});
+					if (!confirmed) {
+						return;
+					}
+					await client.call('connect.linkRevoke', { id: peer.id }).catch(err => this.dialogs.error(toErrorMessage(err)));
 					host.rerender();
 				}));
 			});
@@ -215,6 +264,14 @@ export class DevicesPage implements IDevicesPage {
 	private tunnelText(tunnel: IVoltTunnelStatus, status: IVoltConnectStatus): string {
 		switch (tunnel.state) {
 			case 'on':
+				if (tunnel.kind === 'link') {
+					const connected = tunnel.link?.peers.filter(peer => peer.connected).length ?? 0;
+					const on = tunnel.link?.gatewayUrl
+						? localize('devices.linkOnGateway', "On. Devices connect directly, encrypted end to end; phones and browsers through {0}.", tunnel.link.gatewayUrl.replace(/^https?:\/\//, ''))
+						: localize('devices.linkOn', "On. Other computers connect directly, encrypted end to end.");
+					const count = connected === 1 ? localize('devices.linkOne', "1 device connected.") : connected ? localize('devices.linkMany', "{0} devices connected.", connected) : '';
+					return [on, count, tunnel.note].filter(Boolean).join(' ');
+				}
 				return tunnel.reachable === false && tunnel.note
 					? localize('devices.tunnelOnWarn', "On at {0}. {1}", tunnel.url ?? '', tunnel.note)
 					: localize('devices.tunnelOn', "On at {0}.", tunnel.url ?? '');
@@ -223,6 +280,9 @@ export class DevicesPage implements IDevicesPage {
 			case 'error':
 				return tunnel.error ?? localize('devices.tunnelError', "Stopped with an error.");
 			default:
+				if (tunnel.kind === 'link') {
+					return localize('devices.linkOff', "Off. Direct and encrypted between your devices. No account.");
+				}
 				return tunnel.kind === 'cloudflare'
 					? status.cloudflared.installed
 						? localize('devices.cfOff', "Off. An https link from anywhere, no account needed.")

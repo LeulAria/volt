@@ -43,6 +43,7 @@ const QR_SIZE = 156;
  */
 export function pickPhoneLink(urls: readonly IVoltPairingUrl[]): IVoltPairingUrl | undefined {
 	return urls.find(url => url.via === 'relay')
+		?? urls.find(url => url.via === 'link')
 		?? urls.find(url => url.via === 'cloudflare')
 		?? urls.find(url => url.kind === 'lan' && !url.via)
 		?? urls.find(url => url.via === 'ssh')
@@ -53,6 +54,9 @@ export function pickPhoneLink(urls: readonly IVoltPairingUrl[]): IVoltPairingUrl
 export function phoneLinkReach(link: IVoltPairingUrl): string {
 	if (link.via === 'relay') {
 		return localize('voltAgent.phone.relay', "Works from anywhere through Volt Relay.");
+	}
+	if (link.via === 'link') {
+		return localize('voltAgent.phone.link', "Works from anywhere through Volt Link.");
 	}
 	if (link.via === 'cloudflare') {
 		return localize('voltAgent.phone.tunnel', "Works from anywhere.");

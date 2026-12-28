@@ -26,6 +26,11 @@ export interface IRoute {
 	 * address changes when it restarts.
 	 */
 	readonly relay?: string;
+	/**
+	 * `link`: the address is the computer's Volt Link gateway (`https://<slug>.<domain>`), an
+	 * ordinary https address with a public certificate, like a tunnel's: no pin.
+	 */
+	readonly via?: 'link';
 }
 
 /** A paired machine running Volt: where it is, and this device's key for it. */
@@ -145,7 +150,7 @@ export const EMPTY_CATALOG: IEnvironmentCatalog = { version: 1, environments: []
 
 /** What a scanned QR or typed address means. */
 export type PairingTarget =
-	| { readonly kind: 'code'; readonly baseUrl: string; readonly code: string; readonly pin?: string; /** A fixed link on a Volt Relay: it says where the computer is now. */ readonly relay?: string }
+	| { readonly kind: 'code'; readonly baseUrl: string; readonly code: string; readonly pin?: string; /** A fixed link on a Volt Relay: it says where the computer is now. */ readonly relay?: string; /** The address is a Volt Link gateway. */ readonly via?: 'link' }
 	/** An owner token handed over directly (Volt's own "open in browser" link). */
 	| { readonly kind: 'token'; readonly baseUrl: string; readonly token: string };
 
@@ -183,7 +188,20 @@ export function routeRank(kind: RouteKind): number {
 	return ROUTE_RANK[kind];
 }
 
-export function routeLabel(kind: RouteKind): string {
+/**
+ * Whether `host` is a computer's address on a Volt Link gateway: `<slug>.<domain>`, the slug being
+ * the first 20 characters of the lowercase base32 SHA-256 of the computer's Volt Link id.
+ */
+export function isVoltLinkHost(host: string): boolean {
+	const labels = host.toLowerCase().split('.');
+	return labels.length >= 3 && /^[a-z2-7]{20}$/.test(labels[0]) && classifyHost(host) === 'public';
+}
+
+/** `Volt Link` for a route through a Volt Link gateway, else the name of its kind of network. */
+export function routeLabel(kind: RouteKind, via?: IRoute['via']): string {
+	if (via === 'link') {
+		return 'Volt Link';
+	}
 	switch (kind) {
 		case 'loopback': return 'This computer';
 		case 'lan': return 'Local network';
@@ -236,6 +254,7 @@ export function normalizeBaseUrl(input: string): string | undefined {
  * - `http://host:port/pair#code=ABCD2345` (the server's pairing link)
  * - `https://host:port/pair#code=ABCD2345&fp=<pin>` (its network listener, with the certificate's pin)
  * - `https://relay/c/<slug>#code=ABCD2345` (the computer's fixed link on a Volt Relay)
+ * - `https://<slug>.<gateway>/pair#code=ABCD2345` (the computer's address on a Volt Link gateway)
  * - `volt://pair?url=<pairing link>` (the deep link form)
  * - `http://host:port/#token=<token>` (Volt's own browser link)
  */
@@ -270,6 +289,10 @@ export function parsePairingLink(text: string): PairingTarget | undefined {
 			return { kind: 'code', baseUrl, code: normalizeCode(code), relay: `${baseUrl}${deep.pathname.replace(/\/+$/, '')}` };
 		}
 		if (code && normalizeCode(code).length >= 6) {
+			// A Volt Link gateway has a public certificate, like a tunnel: a pin in its link is not one of this server's.
+			if (deep.protocol === 'https:' && isVoltLinkHost(deep.hostname)) {
+				return { kind: 'code', baseUrl, code: normalizeCode(code), via: 'link' };
+			}
 			return { kind: 'code', baseUrl, code: normalizeCode(code), ...(deep.protocol === 'https:' && isPin(pin) ? { pin } : {}) };
 		}
 		const token = fragment.get('token');
@@ -420,8 +443,10 @@ export async function pairEnvironment(target: PairingTarget, client: IPairReques
 	const relay = target.kind === 'code' ? target.relay : undefined;
 	const baseUrl = relay ? (await resolveRelayLink(relay)).baseUrl : target.baseUrl;
 	// A tunnel on the internet takes longer to answer the first time than an address on this network.
-	const descriptor = await probeEnvironment(baseUrl, relay ? 10_000 : undefined, pin);
-	const route: IRoute = { baseUrl, kind: classifyHost(new URL(baseUrl).hostname), lastOkAt: Date.now(), ...(pin ? { pin } : {}), ...(relay ? { relay } : {}) };
+	const host = new URL(baseUrl).hostname;
+	const link = !relay && baseUrl.startsWith('https:') && ((target.kind === 'code' && target.via === 'link') || isVoltLinkHost(host));
+	const descriptor = await probeEnvironment(baseUrl, relay || link ? 10_000 : undefined, pin);
+	const route: IRoute = { baseUrl, kind: classifyHost(host), lastOkAt: Date.now(), ...(pin ? { pin } : {}), ...(relay ? { relay } : {}), ...(link ? { via: 'link' as const } : {}) };
 	const known = existing?.find(env => env.environmentId === descriptor.environmentId);
 	if (target.kind === 'token') {
 		return {
@@ -483,7 +508,7 @@ export async function chooseRoute(env: ISavedEnvironment, timeoutMs = 2_500): Pr
 					relayError = err instanceof RemoteError ? err : undefined;
 				}
 			}
-			const descriptor = await probeEnvironment(route.baseUrl, route.relay ? 8_000 : timeoutMs, route.pin);
+			const descriptor = await probeEnvironment(route.baseUrl, route.relay || route.via === 'link' ? 8_000 : timeoutMs, route.pin);
 			return descriptor.environmentId === env.environmentId ? route : undefined;
 		} catch {
 			return undefined;

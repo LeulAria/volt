@@ -17,8 +17,8 @@ import type { IInstantiationService } from '../../../../platform/instantiation/c
 
 export const REMOTE_DEVICES_FEATURE_ID = 'remoteDevices';
 
-/** How a device connects: on this network, through Volt Relay, over Tailscale, through a Cloudflare tunnel, or SSH. */
-export type VoltConnectionKind = 'lan' | 'relay' | 'tailscale' | 'cloudflare' | 'ssh';
+/** How a device connects: over Volt Link (direct, encrypted), on this network, through Volt Relay, over Tailscale, through a Cloudflare tunnel, or SSH. */
+export type VoltConnectionKind = 'link' | 'lan' | 'relay' | 'tailscale' | 'cloudflare' | 'ssh';
 
 /** What Volt Settings lends the page to draw with (its rows, groups and labels). */
 export interface IDevicesPageHost {

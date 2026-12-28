@@ -149,6 +149,12 @@ export default function Connect() {
 					</View>
 					<T variant="title1" weight="800" style={{ letterSpacing: -0.6 }}>Pair with this computer?</T>
 					<T variant="callout" color={p.fgTertiary}>A link asked to pair this phone with Volt at <T variant="callout" mono color={p.fg}>{host(pending)}</T>. Only continue if you opened it from your own computer.</T>
+					{pending.kind === 'code' && pending.via === 'link' ? (
+						<View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 20, backgroundColor: s.segment }}>
+							<Icon name="wifi" size={16} color={p.fgSecondary} />
+							<T variant="small" color={p.fgSecondary} style={{ flex: 1 }}><T variant="small" weight="600" color={p.fg}>Volt Link</T> · Works from any network, no account needed.</T>
+						</View>
+					) : null}
 					{pending.kind === 'code' && pending.pin ? (
 						<View style={{ gap: 4, paddingHorizontal: 16, paddingVertical: 14, borderRadius: 20, backgroundColor: s.segment }}>
 							<T variant="footnote" weight="600" color={p.fgTertiary}>Certificate SHA-256, as Volt's Add Device window shows it</T>

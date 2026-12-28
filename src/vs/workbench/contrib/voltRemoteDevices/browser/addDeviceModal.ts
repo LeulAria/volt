@@ -23,7 +23,7 @@ import { WorkbenchList } from '../../../../platform/list/browser/listService.js'
 import { IOpenerService } from '../../../../platform/opener/common/opener.js';
 import { defaultInputBoxStyles } from '../../../../platform/theme/browser/defaultStyles.js';
 import { VOLT_ALLOW_NETWORK_COMMAND_ID as ALLOW_NETWORK_COMMAND_ID } from '../../../../platform/voltAgentServer/common/agentServerService.js';
-import { IVoltConnectStatus, IVoltPairedDevice, IVoltPairingCode, IVoltSshTunnelOptions, IVoltTunnelStatus } from '../../../../platform/voltAgentServer/common/protocol.js';
+import { IVoltConnectStatus, IVoltLinkPeer, IVoltPairedDevice, IVoltPairingCode, IVoltSshTunnelOptions, IVoltTunnelStatus, VoltTunnelKind } from '../../../../platform/voltAgentServer/common/protocol.js';
 import { IAgentServerClientService } from '../../../services/voltAgentServer/common/agentServerClient.js';
 import { createVoltButton } from '../../voltAgent/browser/chrome/voltButton.js';
 import { IRemoteModal, openRemoteModal, renderVoltMark } from '../../voltAgent/browser/remote/voltRemoteIntro.js';
@@ -35,6 +35,7 @@ type SshMode = 'reverse' | 'forward';
 
 const POLL_MS = 1500;
 const ROW_HEIGHT = 52;
+const PEER_ROW_HEIGHT = 28;
 const QR_SIZE = 180;
 const DEFAULT_SSH_PORT = 8799;
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -89,6 +90,23 @@ function cloudflareGlyph(): SVGElement {
 	return svg;
 }
 
+/** How a Volt Link peer is connected, in a few words: "direct, 12 ms", "relay", "not connected". */
+export function linkPeerPath(peer: IVoltLinkPeer): string {
+	if (!peer.connected) {
+		return localize('addDevice.peerOffline', "not connected");
+	}
+	const path = peer.path === 'relay' ? localize('addDevice.peerRelay', "relay") : peer.path === 'direct' ? localize('addDevice.peerDirect', "direct") : localize('addDevice.peerConnected', "connected");
+	return peer.rttMs === undefined ? path : localize('addDevice.peerRtt', "{0}, {1} ms", path, Math.round(peer.rttMs));
+}
+
+/**
+ * The ticket as it may be shown: `voltlink://<first 8 of the id>...`. The ticket itself carries a
+ * single-use invite, so it only ever goes to the clipboard.
+ */
+export function maskLinkTicket(id: string): string {
+	return `voltlink://${id.slice(0, 8)}...`;
+}
+
 /** The Volt mark: the relay is Volt's own way in. */
 function relayGlyph(): SVGElement {
 	return renderVoltMark(mainWindow.document.createElement('span'), 26);
@@ -128,6 +146,8 @@ interface IConnectionItem {
 	readonly label: string;
 	readonly description: string;
 	readonly icon: ThemeIcon | (() => SVGElement);
+	/** A word beside the label (Recommended). */
+	readonly badge?: string;
 	/** Its state on this computer, on the right of the row. */
 	readonly tone: ConnectionTone;
 	readonly statusText: string;
@@ -168,6 +188,9 @@ class ConnectionRenderer implements IListRenderer<IConnectionItem, IConnectionTe
 	renderElement(item: IConnectionItem, _index: number, template: IConnectionTemplate): void {
 		template.icon.replaceChildren(ThemeIcon.isThemeIcon(item.icon) ? renderIcon(item.icon) : item.icon());
 		template.label.textContent = item.label;
+		if (item.badge) {
+			append(template.label, $('span.volt-connect-badge')).textContent = item.badge;
+		}
 		template.description.textContent = item.description;
 		template.status.className = `volt-connect-status ${item.tone}`;
 		template.status.replaceChildren();
@@ -184,7 +207,8 @@ class ConnectionRenderer implements IListRenderer<IConnectionItem, IConnectionTe
 	disposeTemplate(): void { }
 }
 
-const CONNECTIONS: readonly Pick<IConnectionItem, 'kind' | 'label' | 'description' | 'icon'>[] = [
+const CONNECTIONS: readonly Pick<IConnectionItem, 'kind' | 'label' | 'description' | 'icon' | 'badge'>[] = [
+	{ kind: 'link', label: localize('addDevice.link', "Volt Link"), description: localize('addDevice.linkDesc', "Direct and encrypted between your devices. No account."), icon: Codicon.zap, badge: localize('addDevice.recommended', "Recommended") },
 	{ kind: 'lan', label: localize('addDevice.lan', "Same Wi-Fi"), description: localize('addDevice.lanDesc', "Phones and computers on this network"), icon: Codicon.radioTower },
 	{ kind: 'relay', label: localize('addDevice.relay', "Volt Relay"), description: localize('addDevice.relayDesc', "One link that works from any network"), icon: relayGlyph },
 	{ kind: 'tailscale', label: 'Tailscale', description: localize('addDevice.tailscaleDesc', "Your own devices, from any network"), icon: tailscaleGlyph },
@@ -209,6 +233,8 @@ function connectionState(kind: VoltConnectionKind, status: IVoltConnectStatus | 
 	const ready = { tone: 'ready' as const, statusText: localize('addDevice.statusReady', "Ready") };
 	const off = { tone: 'off' as const, statusText: localize('addDevice.statusOff', "Off") };
 	switch (kind) {
+		case 'link':
+			return tunnelState(status.tunnels.find(tunnel => tunnel.kind === 'link')) ?? off;
 		case 'lan':
 			return status.network && status.lanAddress ? ready : off;
 		case 'relay':
@@ -288,6 +314,43 @@ function sequence(defs: readonly IStepDef[]): IStep[] {
 
 //#endregion
 
+//#region Volt Link peers
+
+interface IPeerTemplate {
+	readonly icon: HTMLElement;
+	readonly label: HTMLElement;
+	readonly path: HTMLElement;
+}
+
+class PeerDelegate implements IListVirtualDelegate<IVoltLinkPeer> {
+	getHeight(): number {
+		return PEER_ROW_HEIGHT;
+	}
+	getTemplateId(): string {
+		return PeerRenderer.TEMPLATE_ID;
+	}
+}
+
+class PeerRenderer implements IListRenderer<IVoltLinkPeer, IPeerTemplate> {
+	static readonly TEMPLATE_ID = 'voltLinkPeer';
+	readonly templateId = PeerRenderer.TEMPLATE_ID;
+
+	renderTemplate(container: HTMLElement): IPeerTemplate {
+		const row = append(container, $('.volt-link-peer-row'));
+		return { icon: append(row, $('span.volt-link-peer-icon')), label: append(row, $('span.volt-link-peer-label')), path: append(row, $('span.volt-link-peer-path')) };
+	}
+
+	renderElement(peer: IVoltLinkPeer, _index: number, template: IPeerTemplate): void {
+		template.icon.replaceChildren(renderIcon(peer.path === 'relay' ? Codicon.cloud : Codicon.arrowSwap));
+		template.label.textContent = peer.label || peer.id.slice(0, 8);
+		template.path.textContent = linkPeerPath(peer);
+	}
+
+	disposeTemplate(): void { }
+}
+
+//#endregion
+
 export interface IAddDeviceOptions {
 	readonly kind?: VoltConnectionKind;
 	/** A device paired (the Devices page lists it). */
@@ -296,7 +359,7 @@ export interface IAddDeviceOptions {
 }
 
 /**
- * Add Device: pick how the phone or browser reaches this computer from a list (this Wi-Fi,
+ * Add Device: pick how the phone or browser reaches this computer from a list (Volt Link, this Wi-Fi,
  * Volt Relay, Tailscale, a Cloudflare tunnel, SSH), follow its steps right here, then scan the QR code on the
  * left or open the link. Turns green when the device pairs. Codes renew on their own while open.
  */
@@ -322,7 +385,12 @@ class AddDeviceModal {
 	private busy: string | undefined;
 	private actionError: string | undefined;
 	private restarting = false;
-	private copied: 'link' | 'command' | false = false;
+	private copied: 'link' | 'command' | 'ticket' | false = false;
+	/** Goes up when Volt Link's ticket changes, so its Copy button copies the current one (the ticket itself is kept out of the render key). */
+	private ticketVersion = 0;
+	private ticketSeen: string | undefined;
+	private peerList: WorkbenchList<IVoltLinkPeer> | undefined;
+	private peersListed = '';
 	/** The link and the ssh command show as dots until their eye is clicked. */
 	private readonly revealed = new Set<'link' | 'command'>();
 	private ssh: { target: string; remotePort: string; publicUrl: string } = { target: '', remotePort: String(DEFAULT_SSH_PORT), publicUrl: '' };
@@ -339,19 +407,20 @@ class AddDeviceModal {
 	private readonly form: HTMLElement;
 	private readonly steps: HTMLElement;
 	private readonly link: HTMLElement;
+	private readonly peers: HTMLElement;
 	private readonly actions: HTMLElement;
 
 	constructor(
 		container: HTMLElement,
 		private readonly options: IAddDeviceOptions,
-		@IInstantiationService instantiationService: IInstantiationService,
+		@IInstantiationService private readonly instantiationService: IInstantiationService,
 		@IAgentServerClientService private readonly client: IAgentServerClientService,
 		@IContextViewService private readonly contextView: IContextViewService,
 		@IClipboardService private readonly clipboard: IClipboardService,
 		@IOpenerService private readonly opener: IOpenerService,
 		@ICommandService private readonly commands: ICommandService,
 	) {
-		this.kind = options.kind ?? 'lan';
+		this.kind = options.kind ?? 'link';
 		this.modal = openRemoteModal(container, 'volt-add-device', () => options.onDidClose?.(), { split: true });
 		this.store = this.modal.store;
 		this.store.add(this.renderStore);
@@ -398,6 +467,7 @@ class AddDeviceModal {
 		this.form = append(detail, $('.connect-form'));
 		this.steps = append(detail, $('ol.volt-connect-steps'));
 		this.link = append(detail, $('.connect-link'));
+		this.peers = append(detail, $('.volt-link-peers.empty'));
 		this.actions = append(body, $('.actions'));
 
 		this.renderForm();
@@ -429,6 +499,7 @@ class AddDeviceModal {
 		this.actionError = undefined;
 		this.renderForm();
 		this.render(true);
+		this.updatePeers();
 		void this.tick();
 	}
 
@@ -483,8 +554,54 @@ class AddDeviceModal {
 		}
 		await this.ensureCode();
 		await this.watchPairing();
+		if (this.closed) {
+			return;
+		}
 		this.updateList();
 		this.render();
+		this.updatePeers();
+	}
+
+	/**
+	 * Who is connected over Volt Link and how ("MacBook: direct, 12 ms"): one line, or a list when
+	 * there are more. Kept apart from `render`, since the latency changes with every poll.
+	 */
+	private updatePeers(): void {
+		const tunnel = this.tunnel('link');
+		const peers = this.kind === 'link' && tunnel?.state === 'on' ? (tunnel.link?.peers ?? []).filter(peer => peer.connected) : [];
+		const key = JSON.stringify(peers.map(peer => [peer.id, peer.label, peer.path, peer.rttMs === undefined ? undefined : Math.round(peer.rttMs)]));
+		if (key === this.peersListed) {
+			return;
+		}
+		this.peersListed = key;
+		this.peers.classList.toggle('empty', !peers.length);
+		this.peers.classList.toggle('single', peers.length === 1);
+		let line = this.peers.querySelector<HTMLElement>('.volt-link-peer-line');
+		let host = this.peers.querySelector<HTMLElement>('.volt-link-peer-list');
+		if (!line || !host) {
+			append(this.peers, $('.block-label')).textContent = localize('addDevice.peersLabel', "Connected over Volt Link");
+			line = append(this.peers, $('.volt-link-peer-line'));
+			host = append(this.peers, $('.volt-link-peer-list'));
+		}
+		line.textContent = peers.length === 1 ? localize('addDevice.peerLine', "{0}: {1}", peers[0].label || peers[0].id.slice(0, 8), linkPeerPath(peers[0])) : '';
+		const rows = peers.length > 1 ? peers : [];
+		if (rows.length && !this.peerList) {
+			this.peerList = this.store.add(this.instantiationService.createInstance(WorkbenchList<IVoltLinkPeer>, 'voltAddDeviceLinkPeers', host, new PeerDelegate(), [new PeerRenderer()], {
+				identityProvider: { getId: (peer: IVoltLinkPeer) => peer.id },
+				multipleSelectionSupport: false,
+				horizontalScrolling: false,
+				alwaysConsumeMouseWheel: false,
+				accessibilityProvider: {
+					getWidgetAriaLabel: () => localize('addDevice.peersAria', "Devices connected over Volt Link"),
+					getAriaLabel: (peer: IVoltLinkPeer) => `${peer.label}, ${linkPeerPath(peer)}`,
+				},
+			}));
+		}
+		host.style.height = `${rows.length * PEER_ROW_HEIGHT}px`;
+		if (this.peerList) {
+			this.peerList.layout(rows.length * PEER_ROW_HEIGHT);
+			this.peerList.splice(0, this.peerList.length, rows);
+		}
 	}
 
 	/** The SSH fields start from the tunnel used last time. */
@@ -502,7 +619,7 @@ class AddDeviceModal {
 		}
 	}
 
-	private tunnel(kind: 'cloudflare' | 'ssh'): IVoltTunnelStatus | undefined {
+	private tunnel(kind: VoltTunnelKind): IVoltTunnelStatus | undefined {
 		return this.status?.tunnels.find(tunnel => tunnel.kind === kind);
 	}
 
@@ -513,6 +630,8 @@ class AddDeviceModal {
 		}
 		const status = this.status;
 		switch (this.kind) {
+			case 'link':
+				return code.urls.find(url => url.via === 'link')?.url;
 			case 'lan': {
 				const lan = code.urls.filter(url => url.kind === 'lan' && !url.via);
 				return (lan.find(url => status?.lanAddress && url.url.includes(`//${status.lanAddress}:`)) ?? lan[0])?.url;
@@ -640,6 +759,31 @@ class AddDeviceModal {
 			};
 		}
 		switch (this.kind) {
+			case 'link': {
+				const tunnel = this.tunnel('link');
+				const state = tunnel?.state ?? 'off';
+				const on = state === 'on';
+				const gateway = !!tunnel?.link?.gatewayUrl;
+				const turningOn = localize('addDevice.linkStarting', "Starting this computer's encrypted link");
+				return {
+					steps: sequence([
+						{
+							title: on ? localize('addDevice.linkOn', "Volt Link is on") : localize('addDevice.linkTurnOn', "Turn on Volt Link"),
+							done: on,
+							detail: localize('addDevice.linkTurnOnDetail', "Your devices connect straight to this computer, encrypted end to end. A relay carries the connection only when no direct path exists, and cannot read it."),
+							doneDetail: tunnel?.note ?? localize('addDevice.linkOnDetail', "Only devices you pair can connect."),
+							actions: [{ label: state === 'error' ? localize('addDevice.tryAgain', "Try Again") : localize('addDevice.linkTurnOnButton', "Turn On"), kind: 'primary', run: () => this.act(turningOn, () => this.client.call('connect.start', 'link')) }],
+							doneActions: [{ label: localize('addDevice.linkTurnOff', "Turn Off"), kind: 'ghost', run: () => this.act(localize('addDevice.linkStopping', "Turning Volt Link off"), () => this.client.call('connect.stop', 'link')) }],
+							error: state === 'error' ? (tunnel?.error ?? tunnel?.note ?? localize('addDevice.linkFailed', "Volt Link stopped.")) : undefined,
+							working: state === 'starting' ? (tunnel?.note ?? turningOn) : undefined,
+						},
+						gateway
+							? this.scanStep(false, localize('addDevice.linkScan', "Works from any network, on Wi-Fi or mobile data."))
+							: { title: localize('addDevice.linkOther', "Connect another computer"), done: false, detail: localize('addDevice.linkOtherDetail', "Run the command below on it. It pairs over the encrypted link."), waits: true },
+					]),
+					route: on && tunnel?.link ? `link:${tunnel.link.id}:${tunnel.link.gatewayUrl ?? ''}` : undefined,
+				};
+			}
 			case 'lan': {
 				const noLan = status.network && !status.lanAddress;
 				return {
@@ -891,7 +1035,12 @@ class AddDeviceModal {
 		}
 		const view = this.withProgress(this.view());
 		const link = this.linkFor(this.code);
-		const key = JSON.stringify([this.kind, this.sshMode, view, link, this.code?.code, this.paired?.id, this.copied, [...this.revealed]]);
+		const ticket = this.kind === 'link' ? this.tunnel('link')?.link?.ticket : undefined;
+		if (ticket !== this.ticketSeen) {
+			this.ticketSeen = ticket;
+			this.ticketVersion++;
+		}
+		const key = JSON.stringify([this.kind, this.sshMode, view, link, this.code?.code, this.paired?.id, this.copied, [...this.revealed], this.ticketVersion]);
 		if (!force && key === this.rendered) {
 			return;
 		}
@@ -954,7 +1103,9 @@ class AddDeviceModal {
 			? localize('addDevice.heroScan', "Scan with your phone's camera")
 			: forward && link
 				? localize('addDevice.heroForward', "Open the link on the other computer")
-				: localize('addDevice.heroSteps', "Finish the steps to get a code");
+				: this.linkWithoutGateway()
+					? localize('addDevice.heroLinkComputer', "Run the command on the other computer")
+					: localize('addDevice.heroSteps', "Finish the steps to get a code");
 		const code = this.code;
 		if (code && link) {
 			const codeBlock = append(stage, $('.hero-code'));
@@ -1028,12 +1179,54 @@ class AddDeviceModal {
 
 	private renderLink(link: string | undefined): void {
 		clearNode(this.link);
+		const linkStatus = this.kind === 'link' && this.tunnel('link')?.state === 'on' ? this.tunnel('link')?.link : undefined;
 		const show = !!link && !!this.code && !this.paired;
-		this.link.classList.toggle('empty', !show);
+		this.link.classList.toggle('empty', !show && (!linkStatus || !!this.paired));
+		if (linkStatus && !this.paired) {
+			// Volt Link: the phone's link (through a gateway), then the command for another computer.
+			append(this.link, $('.block-label')).textContent = localize('addDevice.linkPhone', "Phone or browser");
+			if (show) {
+				this.renderSecretField(append(this.link, $('.link-box')), 'link', link!, Codicon.link, localize('addDevice.copyLink', "Copy Link"));
+			} else if (!linkStatus.gatewayUrl) {
+				append(this.link, $('.block-note')).textContent = localize('addDevice.linkNoGateway', "Phones and browsers need a Volt Link gateway. Another computer connects with the command below.");
+			} else {
+				append(this.link, $('.block-note')).textContent = localize('addDevice.linkMakingCode', "Making a pairing code");
+			}
+			append(this.link, $('.block-label')).textContent = localize('addDevice.linkComputer', "Another computer");
+			const box = append(this.link, $('.link-box.volt-secret-field'));
+			append(box, $('span.secret-icon')).appendChild(renderIcon(Codicon.terminal));
+			const ticket = linkStatus.ticket;
+			append(box, $('span.secret-value')).textContent = `npx volt-link connect ${maskLinkTicket(linkStatus.id)}`;
+			const copy = this.renderStore.add(createVoltButton(box, 'secondary'));
+			copy.label = this.copied === 'ticket' ? localize('addDevice.copied', "Copied") : localize('addDevice.copy', "Copy");
+			copy.enabled = !!ticket;
+			this.renderStore.add(copy.onDidClick(() => ticket && this.copy('ticket', `npx volt-link connect '${ticket}'`)));
+			append(this.link, $('.block-note')).textContent = ticket
+				? localize('addDevice.linkTicketNote', "Copy puts the whole command on the clipboard. It holds a single-use invite: paste it only on your own computer.")
+				: localize('addDevice.linkNoTicket', "Waiting for an invite from Volt Link");
+			return;
+		}
 		if (!show) {
 			return;
 		}
 		this.renderSecretField(append(this.link, $('.link-box')), 'link', link!, Codicon.link, localize('addDevice.copyLink', "Copy Link"));
+	}
+
+	/** Volt Link is on with no gateway: there is no link for a phone, only the command for a computer. */
+	private linkWithoutGateway(): boolean {
+		const tunnel = this.kind === 'link' ? this.tunnel('link') : undefined;
+		return tunnel?.state === 'on' && !!tunnel.link && !tunnel.link.gatewayUrl;
+	}
+
+	private async copy(id: 'link' | 'command' | 'ticket', value: string): Promise<void> {
+		await this.clipboard.writeText(value);
+		this.copied = id;
+		this.render();
+		const timer = this.modal.window.setTimeout(() => {
+			this.copied = false;
+			this.render();
+		}, 1600);
+		this.renderStore.add(toDisposable(() => this.modal.window.clearTimeout(timer)));
 	}
 
 	/** Addresses, host names and the account: blurred in the steps until hovered. */
@@ -1076,16 +1269,7 @@ class AddDeviceModal {
 		}));
 		const copy = this.renderStore.add(createVoltButton(box, 'secondary'));
 		copy.label = this.copied === id ? localize('addDevice.copied', "Copied") : copyLabel;
-		this.renderStore.add(copy.onDidClick(async () => {
-			await this.clipboard.writeText(value);
-			this.copied = id;
-			this.render();
-			const timer = this.modal.window.setTimeout(() => {
-				this.copied = false;
-				this.render();
-			}, 1600);
-			this.renderStore.add(toDisposable(() => this.modal.window.clearTimeout(timer)));
-		}));
+		this.renderStore.add(copy.onDidClick(() => this.copy(id, value)));
 	}
 
 	private updateExpiry(): void {
