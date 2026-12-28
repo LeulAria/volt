@@ -14,7 +14,13 @@
 import './media/voltWorkbenchWeb.css';
 import './voltWebFolders.js';
 import './voltWebTouch.js';
+// What a desktop window gets from Electron: window capture, Open in New Window (voltWebWindows, below), the badge, images on the clipboard, diagnostics.
+import './voltWebCapture.js';
+import './voltWebBadge.js';
+import './voltWebWindowParts.js';
 import { WebSpeechService } from './voltWebSpeech.js';
+import { readWebScope } from './voltWebWindows.js';
+import { forgetWebWindowSnapshot } from '../../../../../platform/voltWindowSnapshot/browser/webWindowSnapshot.js';
 import { CancellationToken } from '../../../../../base/common/cancellation.js';
 import { Event } from '../../../../../base/common/event.js';
 import { Disposable } from '../../../../../base/common/lifecycle.js';
@@ -24,7 +30,6 @@ import { generateUuid } from '../../../../../base/common/uuid.js';
 import { localize, localize2 } from '../../../../../nls.js';
 import { Action2, registerAction2 } from '../../../../../platform/actions/common/actions.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
-import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { InstantiationType, registerSingleton } from '../../../../../platform/instantiation/common/extensions.js';
 import { BrandedService, IInstantiationService, ServiceIdentifier, ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
@@ -35,6 +40,7 @@ import { IThemeService } from '../../../../../platform/theme/common/themeService
 import { IVoltAccountsService, VOLT_ACCOUNTS_CHANNEL_NAME } from '../../../../../platform/voltAccounts/common/voltAccounts.js';
 import { IWebSocketLike } from '../../../../../platform/voltAgentServer/common/connection.js';
 import { WORKBENCH_TOPICS } from '../../../../../platform/voltAgentServer/common/protocol.js';
+import { IVoltDiagnosticsService, VOLT_DIAGNOSTICS_CHANNEL_NAME } from '../../../../../platform/voltDiagnostics/common/voltDiagnostics.js';
 import { IVoltAwakeService } from '../../../../../platform/voltAwake/common/voltAwake.js';
 import { IVoltBrowserService } from '../../../../../platform/voltBrowser/common/voltBrowser.js';
 import { IVoltExternalMcpService } from '../../../../../platform/voltExternalMcp/common/voltExternalMcp.js';
@@ -82,7 +88,6 @@ import { IAgentRuntimeService, OPEN_VOLT_SETTINGS_COMMAND_ID } from '../../../..
 import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { setAgentSessionControlFactory } from '../editor/agentEditorInput.js';
 import { RemoteAgentSessionControl } from '../editor/remoteAgentSessionControl.js';
-import { IAgentThreadAttentionService } from '../attention/agentThreadAttention.js';
 import { registerMachineCapacity } from '../orchestration/agentMachineCapacity.js';
 import { AgentServerWindow, DESKTOP_FILE_NAMES, remoteFileNames } from '../remote/agentServerWindow.js';
 import { IAgentCheckpointService } from '../review/agentCheckpointService.js';
@@ -93,7 +98,6 @@ import { RemoteAgentRunGroupService } from '../runGroups/remoteAgentRunGroupServ
 import { IAgentRunGroupService } from '../../../../services/voltRuntime/common/runGroups/runGroups.js';
 import { setComputerName } from '../usage/agentComputerName.js';
 import { IVoltCanvasService, VoltCanvasService } from '../visuals/canvas/canvasService.js';
-import { AGENT_BADGE_SETTING } from '../../common/agentThreadAttention.js';
 
 // What the desktop also loads (its main file imports these after the agent services).
 import '../pullRequests/agentPullRequests.contribution.js';
@@ -216,6 +220,8 @@ registerServerService(IVoltEditorImportService, VOLT_EDITOR_IMPORT_CHANNEL_NAME)
 registerServerService(IVoltHttpTransport, VOLT_HTTP_TRANSPORT_CHANNEL_NAME, channel => new RequestChannelClient(channel) as unknown as IVoltHttpTransport);
 registerServerService(IVoltHttpStreams, VOLT_HTTP_STREAMS_CHANNEL_NAME);
 registerServerService(IVoltHttpLoad, VOLT_HTTP_LOAD_CHANNEL_NAME);
+// The tab's spans and stalls go to the agent server, which exports them as the desktop's main process does.
+registerServerService(IVoltDiagnosticsService, VOLT_DIAGNOSTICS_CHANNEL_NAME);
 
 registerSingleton(IVoltCanvasService, VoltCanvasService, InstantiationType.Delayed);
 
@@ -366,45 +372,6 @@ class WebPageChromeContribution extends Disposable implements IWorkbenchContribu
 
 registerWorkbenchContribution2(WebPageChromeContribution.ID, WebPageChromeContribution, WorkbenchPhase.BlockStartup);
 
-/**
- * The desktop's app icon badge, for an installed Volt (a home screen or desktop web app): chats
- * that finished out of sight.
- */
-class WebBadgeContribution extends Disposable implements IWorkbenchContribution {
-
-	static readonly ID = 'workbench.contrib.voltWebBadge';
-
-	private sent: number | undefined;
-
-	constructor(
-		@IAgentThreadAttentionService private readonly attention: IAgentThreadAttentionService,
-		@IConfigurationService private readonly configurationService: IConfigurationService,
-	) {
-		super();
-		const badge = mainWindow.navigator as unknown as { setAppBadge?(count?: number): Promise<void>; clearAppBadge?(): Promise<void> };
-		if (typeof badge.setAppBadge !== 'function') {
-			return;
-		}
-		const sync = () => {
-			const count = this.configurationService.getValue<boolean>(AGENT_BADGE_SETTING) !== false ? this.attention.unreadCount : 0;
-			if (count === this.sent) {
-				return;
-			}
-			this.sent = count;
-			void (count ? badge.setAppBadge!(count) : badge.clearAppBadge?.() ?? badge.setAppBadge!(0))?.catch(() => undefined);
-		};
-		sync();
-		this._register(this.attention.onDidChange(sync));
-		this._register(this.configurationService.onDidChangeConfiguration(e => {
-			if (e.affectsConfiguration(AGENT_BADGE_SETTING)) {
-				sync();
-			}
-		}));
-	}
-}
-
-registerWorkbenchContribution2(WebBadgeContribution.ID, WebBadgeContribution, WorkbenchPhase.AfterRestored);
-
 // The desktop's command: the agent server's log is a file on the computer, which this page reads.
 registerAction2(class extends Action2 {
 	constructor() {
@@ -457,6 +424,8 @@ registerAction2(class extends Action2 {
 		super({ id: 'volt.web.signOut', visibility: 'internal', title: localize2('volt.web.signOut', "Sign Out of This Browser"), category: localize2('volt', "Volt"), f1: true });
 	}
 	override async run(): Promise<void> {
+		// The tab's picture of the chats (painted at the next load) goes with the session.
+		forgetWebWindowSnapshot(mainWindow, readWebScope(mainWindow));
 		await fetch('/api/workbench/session', { method: 'DELETE', credentials: 'same-origin' }).catch(() => undefined);
 		mainWindow.location.assign('/');
 	}
