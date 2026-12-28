@@ -39,7 +39,11 @@ import { VOLT_FS_BROWSE_CHANNEL_NAME } from '../../../platform/voltFsBrowse/comm
 import { VoltFsBrowseService } from '../../../platform/voltFsBrowse/node/voltFsBrowseService.js';
 import { IVoltGitService, VOLT_GIT_CHANNEL_NAME } from '../../../platform/voltGit/common/voltGit.js';
 import { IVoltCodeIndexService, VOLT_CODE_INDEX_CHANNEL_NAME } from '../../../platform/voltCodeIndex/common/voltCodeIndex.js';
+import { BrowserEngineHost, ServerVoltBrowserService } from '../../../platform/voltBrowser/node/browserEngineHost.js';
+import { IBrowserEngineViewOptions, VOLT_BROWSER_ENGINE_CHANNEL_NAME } from '../../../platform/voltBrowser/common/browserEngine.js';
+import { VOLT_BROWSER_CHANNEL_NAME } from '../../../platform/voltBrowser/common/voltBrowser.js';
 import { VOLT_EDITOR_IMPORT_CHANNEL_NAME } from '../../../platform/voltEditorImport/common/voltEditorImport.js';
+import { ServerBrowserProxy } from './serverBrowserProxy.js';
 import { VoltEditorImportService } from '../../../platform/voltEditorImport/node/voltEditorImportService.js';
 import { VOLT_SKILLS_DIRECTORY_CHANNEL_NAME } from '../../../platform/voltMarketplace/common/voltMarketplace.js';
 import { VoltSkillsDirectoryService } from '../../../platform/voltMarketplace/node/voltSkillsDirectoryService.js';
@@ -109,6 +113,8 @@ export interface IServerWorkbenchOptions {
 	 * host per plugin on this machine-side process, not one more for the workbench (H.6).
 	 */
 	readonly plugins?: VoltStdioService;
+	/** The agent server's own listeners: ports the Browser tab's proxy never shows. */
+	readonly ownPorts?: () => readonly number[];
 }
 
 /** The stdio channel's T2 plugin calls and event (`IVoltStdioService`). */
@@ -156,8 +162,19 @@ export class ServerWorkbench extends Disposable {
 
 	//#region HTTP
 
+	/** The computer's local ports for the Browser tab (`/proxy/<port>/...`), for paired devices only. */
+	private readonly browserProxy = new ServerBrowserProxy({
+		isOwner: req => !!this.signedInAuth(req),
+		sameOrigin,
+		ownPorts: () => this.options.ownPorts?.() ?? [],
+		ownCookies: [SESSION_COOKIE, CONNECTION_TOKEN_COOKIE],
+	});
+
 	/** Answers the workbench's routes. Resolves false for any other path. */
 	async handleHttp(req: http.IncomingMessage, res: http.ServerResponse): Promise<boolean> {
+		if (this.browserProxy.handleHttp(req, res)) {
+			return true;
+		}
 		const url = new URL(req.url ?? '/', 'http://localhost');
 		if (url.pathname === WORKBENCH_SESSION_PATH) {
 			await this.handleSession(req, res);
@@ -277,6 +294,9 @@ export class ServerWorkbench extends Disposable {
 
 	/** The remote connection's sockets (management, extension host, terminals). False for any other path. */
 	handleUpgrade(req: http.IncomingMessage, socket: Socket): boolean {
+		if (this.browserProxy.handleUpgrade(req, socket)) {
+			return true;
+		}
 		const url = new URL(req.url ?? '/', 'http://localhost');
 		const ticket = url.searchParams.get(VOLT_EXTHOST_TICKET_QUERY);
 		if (ticket !== null && (url.pathname === WORKBENCH_BASE_PATH || url.pathname.startsWith(`${WORKBENCH_BASE_PATH}/`))) {
@@ -569,6 +589,27 @@ export class ServerWorkbench extends Disposable {
 		socketServer.registerChannel(VOLT_HTTP_TRANSPORT_CHANNEL_NAME, new RequestChannel(new VoltHttpNodeTransport() as unknown as IRequestService));
 		socketServer.registerChannel(VOLT_HTTP_STREAMS_CHANNEL_NAME, ProxyChannel.fromService(store.add(new VoltHttpStreamsService()), store));
 		socketServer.registerChannel(VOLT_HTTP_LOAD_CHANNEL_NAME, ProxyChannel.fromService(store.add(new VoltHttpLoadService()), store));
+
+		// The in-app browser: a browser tab has no `<webview>`, so its pages run in the browser engine
+		// (Volt's Electron binary with offscreen pages) and the tab draws them. A window's pages close
+		// with its connection.
+		const engine = store.add(new BrowserEngineHost({
+			execPath: process.execPath,
+			execArgs: this.isBuilt ? [] : [APP_ROOT],
+			dataDir: join(this.options.serverDir, 'browser-engine'),
+			log: message => this.logService.info(message),
+		}));
+		socketServer.registerChannel(VOLT_BROWSER_CHANNEL_NAME, ProxyChannel.fromService(store.add(new ServerVoltBrowserService(engine, resolveEnv, message => this.logService.info(message))), store));
+		const viewOwners = new Map<string, RemoteAgentConnectionContext>();
+		store.add(socketServer.onDidRemoveConnection(connection => {
+			for (const [viewId, owner] of [...viewOwners]) {
+				if (owner === connection.ctx) {
+					viewOwners.delete(viewId);
+					void engine.destroyView(viewId);
+				}
+			}
+		}));
+		socketServer.registerChannel(VOLT_BROWSER_ENGINE_CHANNEL_NAME, browserEngineChannel(engine, viewOwners));
 	}
 
 	/**
@@ -676,6 +717,55 @@ class WorkbenchStdioService extends VoltStdioService {
  * As the desktop's channel: `spawn` and `exec` record the window, and output goes only to it. T2
  * plugin calls go to `plugins` (the agent server's stdio service) when given.
  */
+/** The engine's pages for the workbench windows: a window reaches only the pages it opened. */
+export function browserEngineChannel(engine: BrowserEngineHost, owners: Map<string, RemoteAgentConnectionContext>): IServerChannel<RemoteAgentConnectionContext> {
+	const own = (ctx: RemoteAgentConnectionContext, viewId: unknown): string => {
+		if (typeof viewId !== 'string' || owners.get(viewId) !== ctx) {
+			throw new Error('That browser page is not this window\'s.');
+		}
+		return viewId;
+	};
+	return {
+		async call<T>(ctx: RemoteAgentConnectionContext, command: string, arg?: unknown): Promise<T> {
+			const args = Array.isArray(arg) ? arg : [];
+			switch (command) {
+				case 'status': return await engine.status() as T;
+				case 'createView': {
+					const viewId = args[0];
+					if (typeof viewId !== 'string' || !/^[\w-]{8,64}$/.test(viewId) || owners.has(viewId)) {
+						throw new Error('Bad browser page id.');
+					}
+					owners.set(viewId, ctx);
+					try {
+						return await engine.createView(viewId, args[1] as IBrowserEngineViewOptions) as T;
+					} catch (err) {
+						owners.delete(viewId);
+						throw err;
+					}
+				}
+				case 'destroyView': {
+					const viewId = own(ctx, args[0]);
+					owners.delete(viewId);
+					return await engine.destroyView(viewId) as T;
+				}
+				case 'callView': return await engine.callView(own(ctx, args[0]), String(args[1]), Array.isArray(args[2]) ? args[2] : []) as T;
+			}
+			throw new Error(`Unknown browser engine call ${command}.`);
+		},
+		listen<T>(ctx: RemoteAgentConnectionContext, event: string, arg?: unknown): Event<T> {
+			if (event !== 'onViewEvent' || typeof arg !== 'string' || !/^[\w-]{8,64}$/.test(arg)) {
+				throw new Error(`Unknown browser engine event ${event}.`);
+			}
+			// Listening comes before creating (so no event is missed): the id is this window's from here on.
+			const owner = owners.get(arg);
+			if (owner && owner !== ctx) {
+				throw new Error('That browser page is not this window\'s.');
+			}
+			return engine.onViewEvent(arg) as Event<unknown> as Event<T>;
+		},
+	};
+}
+
 export function stdioChannel(service: VoltStdioService, ownerOf: (ctx: RemoteAgentConnectionContext) => string, store: DisposableStore, plugins?: VoltStdioService): IServerChannel<RemoteAgentConnectionContext> {
 	const proxied = ProxyChannel.fromService(service, store);
 	const pluginsProxied = plugins ? ProxyChannel.fromService(plugins, store) : undefined;

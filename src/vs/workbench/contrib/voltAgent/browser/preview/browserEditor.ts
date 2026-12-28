@@ -54,7 +54,7 @@ import { makeBoxDraggable } from '../chrome/voltDraggableBox.js';
 import { BrowserDeviceMode } from './browserDevices.js';
 import { BrowserAgentDock } from './browserDock.js';
 import { BROWSER_PRESENT_EVENT, BROWSER_PRESENTATION_EVENT, BrowserPresentation, DEFAULT_BROWSER_URL, VoltBrowserEditorInput } from './browserEditorInput.js';
-import { createBrowserFrame } from './browserFrame.js';
+import { createBrowserFrame, hasBrowserEngineFrame } from './browserFrame.js';
 import { BrowserAppearance, IBrowserHistoryEntry, isRememberedUrl, IVoltBrowserHistory, shortBrowserUrl } from './browserHistory.js';
 import { BrowserMenuEntry, showBrowserMenu } from './browserMenu.js';
 import { browserMenuExtras } from './browserMenuExtras.js';
@@ -1449,7 +1449,8 @@ export class VoltBrowserView extends Disposable {
 	 */
 	private profileFor(): { readonly partition: string; readonly rules?: ISandboxBrowserRules } {
 		const owner = this.input.agentOwner ?? this.ownerSession();
-		if (!owner || isWeb) {
+		// A browser tab's iframe has no profiles; the computer's browser engine has the desktop's.
+		if (!owner || (isWeb && !hasBrowserEngineFrame())) {
 			return { partition: VOLT_BROWSER_PARTITION };
 		}
 		let sandbox: IVoltSandboxSettings | undefined;
@@ -1486,7 +1487,7 @@ export class VoltBrowserView extends Disposable {
 	 */
 	async ensureChatProfile(): Promise<void> {
 		const profile = this.profileFor();
-		if (!this.webview || isWeb) {
+		if (!this.webview || (isWeb && !hasBrowserEngineFrame())) {
 			return;
 		}
 		if (profile.partition !== this.partition) {
@@ -1508,7 +1509,7 @@ export class VoltBrowserView extends Disposable {
 		if (this.webview) {
 			return this.webview;
 		}
-		// A browser tab has no `<webview>`: an iframe stands in for showing the page.
+		// A browser tab has no `<webview>`: the computer's browser engine shows the page (or an iframe, without it).
 		const webview = (isWeb ? createBrowserFrame(this.container.ownerDocument) : this.container.ownerDocument.createElement('webview')) as IVoltWebview;
 		webview.className = 'volt-browser-frame';
 		webview.setAttribute('allowpopups', 'true');

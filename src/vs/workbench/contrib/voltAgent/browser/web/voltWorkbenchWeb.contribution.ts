@@ -36,7 +36,8 @@ import { IVoltAccountsService, VOLT_ACCOUNTS_CHANNEL_NAME } from '../../../../..
 import { IWebSocketLike } from '../../../../../platform/voltAgentServer/common/connection.js';
 import { WORKBENCH_TOPICS } from '../../../../../platform/voltAgentServer/common/protocol.js';
 import { IVoltAwakeService } from '../../../../../platform/voltAwake/common/voltAwake.js';
-import { IVoltBrowserService } from '../../../../../platform/voltBrowser/common/voltBrowser.js';
+import { IVoltBrowserEngineService, VOLT_BROWSER_ENGINE_CHANNEL_NAME } from '../../../../../platform/voltBrowser/common/browserEngine.js';
+import { IVoltBrowserService, VOLT_BROWSER_CHANNEL_NAME } from '../../../../../platform/voltBrowser/common/voltBrowser.js';
 import { IVoltExternalMcpService } from '../../../../../platform/voltExternalMcp/common/voltExternalMcp.js';
 import { IVoltFsBrowseService, VOLT_FS_BROWSE_CHANNEL_NAME } from '../../../../../platform/voltFsBrowse/common/voltFsBrowse.js';
 import { RequestChannelClient } from '../../../../../platform/request/common/requestIpc.js';
@@ -74,13 +75,14 @@ import { RemoteVoltArtifactStore } from '../../../../services/voltAgentServer/co
 import { RemoteVoltTrajectoryService } from '../../../../services/voltAgentServer/common/remoteVoltTrajectoryService.js';
 import { IVoltTrajectoryService } from '../../../../services/voltRuntime/common/trajectory.js';
 import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
-import { WORKSPACE_SNAPSHOT_COMMAND_ID } from '../../../../services/voltRuntime/common/harness/workspaceContext.js';
-import { IVoltHostToolService } from '../../../../services/voltRuntime/common/hostTools.js';
+import { AGENT_SERVER_WINDOW_COMMANDS, IVoltHostToolService } from '../../../../services/voltRuntime/common/hostTools.js';
 import { IAgentOrchestratorService } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
 import { ProjectEnvVoltStdioService } from '../../../../services/voltRuntime/common/projectEnvStdio.js';
 import { IAgentRuntimeService, OPEN_VOLT_SETTINGS_COMMAND_ID } from '../../../../services/voltRuntime/common/runtime.js';
 import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { setAgentSessionControlFactory } from '../editor/agentEditorInput.js';
+import { createBrowserEngineFrame } from '../preview/browserEngineFrame.js';
+import { setBrowserEngineFrameFactory } from '../preview/browserFrame.js';
 import { RemoteAgentSessionControl } from '../editor/remoteAgentSessionControl.js';
 import { IAgentThreadAttentionService } from '../attention/agentThreadAttention.js';
 import { registerMachineCapacity } from '../orchestration/agentMachineCapacity.js';
@@ -154,8 +156,9 @@ class WebAgentServerClient extends AgentServerClient {
 				return { url: `${scheme}://${mainWindow.location.host}${config.wsPath ?? '/ws'}`, token };
 			},
 			createSocket: url => new WebSocket(url) as unknown as IWebSocketLike,
-			// As a desktop window, less the in-app browser: this page's language servers answer the agents too.
-			client: { kind: 'web', id: `workbench-${generateUuid()}`, capabilities: ['surface', 'codeIntel'], topics: WORKBENCH_TOPICS },
+			// As a desktop window: the agents' browser tabs open here (drawn from the computer's browser
+			// engine), and this page's language servers answer the agents too.
+			client: { kind: 'web', id: `workbench-${generateUuid()}`, capabilities: ['browser', 'surface', 'codeIntel'], topics: WORKBENCH_TOPICS },
 			onError: (method, err) => logService.warn(`[volt agent server] ${method} failed`, err),
 		});
 		this.connect();
@@ -217,10 +220,24 @@ registerServerService(IVoltHttpTransport, VOLT_HTTP_TRANSPORT_CHANNEL_NAME, chan
 registerServerService(IVoltHttpStreams, VOLT_HTTP_STREAMS_CHANNEL_NAME);
 registerServerService(IVoltHttpLoad, VOLT_HTTP_LOAD_CHANNEL_NAME);
 
+// The in-app browser: its pages run in the computer's browser engine (Volt's own Electron, with
+// nothing on screen there) and this tab draws them, so the Browser tab and the agents' browser
+// tools work as on the desktop. What the desktop's main process does for a page (its session, the
+// DevTools protocol, playgrounds, dev servers) the agent server does, with that engine.
+registerServerService(IVoltBrowserService, VOLT_BROWSER_CHANNEL_NAME);
+registerServerService(IVoltBrowserEngineService, VOLT_BROWSER_ENGINE_CHANNEL_NAME, channel => ({
+	_serviceBrand: undefined,
+	status: () => channel.call('status'),
+	createView: (viewId, options) => channel.call('createView', [viewId, options]),
+	destroyView: viewId => channel.call('destroyView', [viewId]),
+	callView: (viewId, method, args) => channel.call('callView', [viewId, method, args]),
+	onViewEvent: viewId => channel.listen('onViewEvent', viewId),
+}));
+
 registerSingleton(IVoltCanvasService, VoltCanvasService, InstantiationType.Delayed);
 
 /**
- * What only the desktop app can do (keeping the Mac awake, the in-app browser, the MCP bridge for
+ * What only the desktop app can do (keeping the Mac awake, downloaded voices, the MCP bridge for
  * other agents): its events never fire and its calls say why they fail, except the members
  * `answers` gives.
  */
@@ -251,7 +268,6 @@ registerDesktopOnly(IVoltAwakeService, localize('volt.web.awake', "Lid-Closed Mo
 registerSingleton(IVoltSpeechService, WebSpeechService, InstantiationType.Delayed);
 // The downloadable voices run on the desktop app's machine; a browser tab reads with the browser's own.
 registerDesktopOnly(IVoltLocalVoiceService, localize('volt.web.localVoice', "Downloaded voices"), { getStates: (): Promise<ILocalVoiceState[]> => Promise.resolve([]), warm: (): Promise<void> => Promise.resolve() });
-registerDesktopOnly(IVoltBrowserService, localize('volt.web.browser', "The in-app browser"));
 registerDesktopOnly(IVoltExternalMcpService, localize('volt.web.externalMcp', "Connecting other agents"));
 
 // The machine's memory and cores, from the agent server (Settings > Orchestration sizes agent runs by them).
@@ -306,9 +322,23 @@ class WebAgentServerClientContribution extends Disposable implements IWorkbenchC
 			setComputerName(config.machine.name);
 		}
 
-		// What the user has open (the agents' workspace snapshot); the in-app browser's commands stay with the desktop.
+		// The agents' browser tabs live in this page, drawn from the computer's browser engine. Should
+		// that computer be unable to run it, pages show in an iframe (local ones through the server's proxy).
+		const engine = accessor.get(IVoltBrowserEngineService);
+		const logService = accessor.get(ILogService);
+		let engineUnavailable = false;
+		const noEngine = (reason: string) => {
+			if (!engineUnavailable) {
+				engineUnavailable = true;
+				logService.warn(`[volt] the browser engine is not available on this computer: ${reason}`);
+			}
+		};
+		setBrowserEngineFrameFactory(doc => engineUnavailable ? undefined : createBrowserEngineFrame(doc, engine, noEngine));
+		this._register({ dispose: () => setBrowserEngineFrameFactory(undefined) });
+
+		// What the agent server asks a window for: what the user has open, and the in-app browser (as the desktop).
 		this._register(client.registerHandler('command.execute', (id, ...args) => {
-			if (id !== WORKSPACE_SNAPSHOT_COMMAND_ID) {
+			if (typeof id !== 'string' || !AGENT_SERVER_WINDOW_COMMANDS.has(id)) {
 				throw new Error(`This window does not run ${String(id)} for the agent server.`);
 			}
 			return commands.executeCommand(id, ...args.map(arg => arg && typeof arg === 'object' && !Array.isArray(arg) && 'token' in arg ? { ...arg as Record<string, unknown>, token: CancellationToken.None } : arg));

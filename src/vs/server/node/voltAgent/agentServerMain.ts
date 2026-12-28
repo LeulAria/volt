@@ -538,6 +538,7 @@ export async function main(argv: string[]): Promise<void> {
 		voiceChat,
 		pullRequests,
 		plugins: stdioService,
+		ownPorts: () => [httpContext.port, httpContext.tls?.port, tunnelPort].filter((port): port is number => !!port),
 	}));
 	httpContext = { ...httpContext, workbench: workbench.available };
 	// Pages, diagrams and formulas for the phone and browser apps, and KaTeX's files for them.
