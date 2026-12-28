@@ -488,7 +488,15 @@
 			"why": "A load test the user started in Volt Client: the request generator runs in a worker thread made from its own source, off the main thread."
 		},
 		{
-			"file": "src/vs/platform/voltLocalVoice/electron-main/voltLocalVoiceMainService.ts",
+			"file": "src/vs/platform/voltLocalVoice/node/voltLocalVoiceNodeHost.ts",
+			"kind": "child_process",
+			"count": 1,
+			"owner": "local-voice",
+			"reason": "supervisor",
+			"why": "The agent server forks Volt's own speech engine entry (localVoiceWorkerMain) to read aloud for the web workbench, as the desktop starts it in a utility process."
+		},
+		{
+			"file": "src/vs/platform/voltLocalVoice/node/voltLocalVoiceService.ts",
 			"kind": "child_process",
 			"count": 1,
 			"owner": "local-voice",
