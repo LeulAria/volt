@@ -376,6 +376,14 @@
 			"why": "Imports cookies from the user's browser when they ask for it (fixed helper commands)."
 		},
 		{
+			"file": "src/vs/platform/voltBrowser/node/browserEngineHost.ts",
+			"kind": "child_process",
+			"count": 1,
+			"owner": "browser",
+			"reason": "supervisor",
+			"why": "The agent server starts Volt's own Electron binary as the in-app browser's engine for the web workbench (execPath and arguments come from the server, plus fixed Linux display flags); it reaches it over a private pipe with a random token."
+		},
+		{
 			"file": "src/vs/platform/voltBrowser/node/browserPlaygrounds.ts",
 			"kind": "child_process",
 			"count": 1,
@@ -398,6 +406,22 @@
 			"owner": "capture",
 			"reason": "supervisor",
 			"why": "Screen capture helper with fixed arguments; refused for sandboxed chats at the host tool gate."
+		},
+		{
+			"file": "src/vs/platform/voltCloud/node/awsCli.ts",
+			"kind": "child_process",
+			"count": 1,
+			"owner": "cloud",
+			"reason": "user-action",
+			"why": "Runs the aws, ssh, tar and tailscale CLIs for the cloud machine commands the user gives (launch, stop, connect, fetch): an argument list without a shell, the user's own AWS profile."
+		},
+		{
+			"file": "src/vs/platform/voltCloud/node/voltCloudService.ts",
+			"kind": "child_process",
+			"count": 3,
+			"owner": "cloud",
+			"reason": "user-action",
+			"why": "ssh to the user's own cloud machine, for what they ask in the cloud UI: a loopback-to-loopback port forward, Claude's sign-in there, and copying work and chats back (git bundle and tar streamed to a private temp file). The audit counts three of the four ssh calls: a `/*` inside a refspec string hides the chat archive one from its comment stripper."
 		},
 		{
 			"file": "src/vs/platform/voltCodeIndex/node/fffEngine.ts",
@@ -528,6 +552,14 @@
 			"why": "Reads the battery state (pmset) for host load reports."
 		},
 		{
+			"file": "src/vs/platform/voltRenderHelper/node/renderHelper.ts",
+			"kind": "child_process",
+			"count": 1,
+			"owner": "visuals",
+			"reason": "supervisor",
+			"why": "The agent server starts Volt's own Electron binary as its render helper (app folder and a profile folder of its own) so agents' visual tools work on the web; it talks to it over the IPC pipe it was started with."
+		},
+		{
 			"file": "src/vs/platform/voltSandbox/node/bubblewrapBackend.ts",
 			"kind": "child_process",
 			"count": 3,
@@ -630,6 +662,14 @@
 			"owner": "storage",
 			"reason": "supervisor",
 			"why": "Measures disk use of Volt's own worktrees and checkouts with /usr/bin/du (through /usr/bin/nice): fixed program paths, an empty environment, paths Volt lists itself; nothing a chat wrote is run."
+		},
+		{
+			"file": "src/vs/platform/voltTickets/node/voltTicketService.ts",
+			"kind": "child_process",
+			"count": 1,
+			"owner": "tickets",
+			"reason": "supervisor",
+			"why": "Reads the user's gh or glab login token for a tracker host (fixed arguments: `auth token` or `config get token`, the host checked as a server name) so tickets load without a second sign-in."
 		},
 		{
 			"file": "src/vs/platform/voltUsage/node/usageAccounts.ts",

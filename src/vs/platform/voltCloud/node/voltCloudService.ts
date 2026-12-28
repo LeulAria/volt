@@ -27,6 +27,7 @@ import { canTransition, CloudLaunchStepId, CloudMachinePatch, failCurrentStep, i
 import { recommendInstance } from '../common/cloudRecommend.js';
 import { CloudConnectMethod, CloudConnectVia, CloudMachineState, ICloudIdentity, ICloudInstanceType, ICloudLaunchRequest, ICloudLaunchStep, ICloudMachine, ICloudMachineConnection, ICloudRecommendation, ICloudSetupCheck, ICloudSetupStatus, IVoltCloudService, VOLT_TUNNEL_TICKET_QUERY, CloudAgent, ICloudAgentSignIn, ICloudMachineChat, ICloudFetchChatsResult } from '../common/voltCloud.js';
 import { AwsCliError, fetchCatalog, findExecutable, IAwsOptions, IProcessResult, isAwsError, runAws, runProcess, toolPath } from './awsCli.js';
+import { runHostGit } from '../../voltGit/node/hostGit.js';
 import { pinnedRequest } from '../../voltListeners/node/listenerTls.js';
 import { CloudSecretKey, CloudSecretStore, machineTokenKey, writeFileAtomic } from './cloudSecrets.js';
 import { CloudTunnel, ICloudTunnelTarget } from './cloudTunnel.js';
@@ -1805,11 +1806,12 @@ export class VoltCloudService extends Disposable implements IVoltCloudService {
 			throw new Error('The folder on this computer must be an absolute path.');
 		}
 		const remote = shellQuote(remotePath);
-		const git = (cwd: string | undefined, args: readonly string[]) => runProcess('git', cwd ? ['-C', cwd, ...args] : [...args], { timeoutMs: 5 * 60_000, env: { ...process.env, PATH: toolPath(), GIT_TERMINAL_PROMPT: '0' } });
-		const gitOrThrow = async (cwd: string | undefined, args: readonly string[], what: string) => {
+		// Through HostGit: the bundle comes from the machine, so nothing in it (or in the folder it lands in) may run a hook or fsmonitor here.
+		const git = (cwd: string, args: readonly string[]) => runHostGit({ cwd, args, timeoutMs: 5 * 60_000, env: { GIT_TERMINAL_PROMPT: '0' } }, { baseEnv: { ...process.env, PATH: toolPath() } });
+		const gitOrThrow = async (cwd: string, args: readonly string[], what: string) => {
 			const result = await git(cwd, args);
-			if (result.code !== 0) {
-				throw new Error(`${what}: ${redactCredentials(result.stderr.trim().split('\n').pop() ?? 'git failed')}`);
+			if (result.exitCode !== 0) {
+				throw new Error(`${what}: ${redactCredentials((result.error ?? result.stderr).trim().split('\n').pop() || 'git failed')}`);
 			}
 			return result.stdout.trim();
 		};
@@ -1841,12 +1843,12 @@ export class VoltCloudService extends Disposable implements IVoltCloudService {
 			let head: string;
 			if (!entries || !entries.length) {
 				await fs.mkdir(localPath, { recursive: true });
-				await gitOrThrow(undefined, ['clone', '--quiet', '--branch', branch, bundle, localPath], 'The work could not be unpacked');
+				await gitOrThrow(localPath, ['clone', '--quiet', '--branch', branch, bundle, '.'], 'The work could not be unpacked');
 				// The bundle is deleted below; a remote pointing at it would only confuse.
 				await git(localPath, ['remote', 'remove', 'origin']);
 				head = await gitOrThrow(localPath, ['rev-parse', 'HEAD'], 'The copy has no commit');
 			} else {
-				if ((await git(localPath, ['rev-parse', '--git-dir'])).code !== 0) {
+				if ((await git(localPath, ['rev-parse', '--git-dir'])).exitCode !== 0) {
 					throw new Error(`${localPath} already has files and is not a git repository; pick an empty folder.`);
 				}
 				// Into its own refs, so nothing local is overwritten; then forward the branch when that is safe.
