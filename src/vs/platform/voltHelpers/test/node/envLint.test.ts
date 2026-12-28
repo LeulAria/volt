@@ -21,6 +21,9 @@ import { isSecretLikeEnvName } from '../../common/childEnv.js';
 const KNOWN_EXCEPTIONS: readonly { readonly file: string; readonly name: string; readonly reason: string }[] = [
 	{ file: 'vs/platform/voltPullRequests/node/voltPullRequestService.ts', name: 'GH_TOKEN', reason: '`gh` takes the chosen account\'s token only from its environment; moves to a secret ref with the secrets broker (spec I.3)' },
 	{ file: 'vs/platform/voltPullRequests/node/voltPullRequestService.ts', name: 'GH_ENTERPRISE_TOKEN', reason: 'as GH_TOKEN, for GitHub Enterprise hosts' },
+	{ file: 'vs/platform/voltCloud/node/voltCloudService.ts', name: 'AWS_ACCESS_KEY_ID', reason: 'the AWS CLI takes pasted access keys (the Access keys method, marked Avoid) only from its environment or a credentials file; the environment keeps them off disk and off argv' },
+	{ file: 'vs/platform/voltCloud/node/voltCloudService.ts', name: 'AWS_SECRET_ACCESS_KEY', reason: 'as AWS_ACCESS_KEY_ID' },
+	{ file: 'vs/platform/voltCloud/node/voltCloudService.ts', name: 'AWS_SESSION_TOKEN', reason: 'the CloudFormation role\'s one-hour assumed-role credentials, handed to the AWS CLI the same way' },
 ];
 
 const ASSIGNED = /\b\w*[eE]nv\w*(?:\.([A-Z][A-Z0-9_]*)|\[\s*['"`]([A-Z][A-Z0-9_]*)['"`]\s*\])\s*=(?!=)/g;
