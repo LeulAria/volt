@@ -1,0 +1,14 @@
+{
+	"$comment": "Desktop Volt contributions with no counterpart on the web, each with the reason. Keys: a module path under src/vs/workbench, then what it registers (service:IName, contribution:Class, hook:registerName, module for a module nothing is matched in by name, or * for all of it). A value is { \"desktopOnly\": \"why a browser tab cannot have it\" } or { \"web\": \"text in the web entry's modules that does the same\", \"why\": \"...\" }. Checked by build/volt/webParity/webParity.mjs.",
+	"modules": {
+		"contrib/voltAgent/electron-browser/voltDevReload.contribution.ts": {
+			"*": { "desktopOnly": "Reloads the Electron window when a checkout's out/ changes (VSCODE_DEV only). It is a developer aid, not a feature." }
+		},
+		"contrib/voltAgent/electron-browser/voltAgentWindowChrome.contribution.ts": {
+			"*": { "desktopOnly": "Asks the OS for the native window's see-through material (vibrancy, acrylic). A browser tab has no native window to change." }
+		},
+		"contrib/voltAgent/electron-browser/agentServerClient.contribution.ts": {
+			"service:IVoltAgentServerMainService": { "desktopOnly": "The main process's launcher of the agent server. In a browser the page is served by that server, already running (WebAgentServerClient)." }
+		}
+	}
+}
