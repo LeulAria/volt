@@ -91,6 +91,8 @@ export interface IPairingHttpContext {
 	readonly tunnelUrls?: () => readonly { readonly via: VoltTunnelKind; readonly url: string }[];
 	/** This computer's fixed link on Volt Relay, while it leads here. */
 	readonly relayLink?: () => string | undefined;
+	/** A code was made (Volt Link makes an invite that runs out with it). Called before the links are built. */
+	readonly onCode?: (code: string, expiresAt: number) => void;
 	/** The network listener: its port and its certificate's pin, put into pairing links. */
 	readonly tls?: { readonly port: number; readonly fingerprint: string; readonly fingerprintHex: string };
 }
@@ -300,6 +302,7 @@ export class ServerPairing extends Disposable {
 		const code = newCode();
 		const expiresAt = this.now() + CODE_TTL_MS;
 		this.codes.set(code, expiresAt);
+		ctx.onCode?.(code, expiresAt);
 		const pairPath = `/pair#code=${code}`;
 		// Network links use the plain listener, which any browser opens without a certificate warning.
 		// They also name the TLS listener and its pin: the phone app sends tokens only over that pinned

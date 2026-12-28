@@ -49,7 +49,7 @@ import { ISecretStorageService } from '../../../platform/secrets/common/secrets.
 import { getResolvedShellEnv } from '../../../platform/shell/node/shellEnv.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../platform/storage/common/storage.js';
 import { IWorkspaceContextService } from '../../../platform/workspace/common/workspace.js';
-import { AGENT_SERVER_RESTART_EXIT_CODE, AgentServerCloseCode, ICollectionDelta, IAgentServerRuntimeInfo, IVoltSshTunnelOptions, VOLT_EXTHOST_TICKET_PATH, VOLT_LOCAL_LINK_PATH, VOLT_PAIRING_CODE_PATH, VOLT_SANDBOX_WORKLOADS_PATH } from '../../../platform/voltAgentServer/common/protocol.js';
+import { AGENT_SERVER_RESTART_EXIT_CODE, AgentServerCloseCode, ICollectionDelta, IAgentServerRuntimeInfo, IVoltLinkTunnelOptions, IVoltSshTunnelOptions, VOLT_EXTHOST_TICKET_PATH, VOLT_LOCAL_LINK_PATH, VOLT_PAIRING_CODE_PATH, VOLT_SANDBOX_WORKLOADS_PATH } from '../../../platform/voltAgentServer/common/protocol.js';
 import { AgentServerProtocol, IClientCallOptions } from '../../../platform/voltAgentServer/common/protocolServer.js';
 import { SessionTopicData } from '../../../platform/voltAgentServer/common/sessionPatch.js';
 import { agentServerPaths, clearAgentServerRuntime, ensureAgentServerToken, isProcessAlive, preferredAgentServerPort, writeAgentServerRuntime } from '../../../platform/voltAgentServer/node/agentServerFiles.js';
@@ -552,7 +552,11 @@ export async function main(argv: string[]): Promise<void> {
 	const loopbackHosts = (): IHostRule => ({ names: loopbackHostNames(httpContext.port) });
 	const plainHosts = (): IHostRule => httpContext.network ? { names: [...loopbackHostNames(httpContext.port), ...machineHostNames()], anyIpLiteral: true, suffixes: ['.ts.net'] } : loopbackHosts();
 	const networkHosts = (): IHostRule => ({ names: [...loopbackHostNames(httpContext.tls?.port ?? 0), ...machineHostNames()], anyIpLiteral: true, suffixes: ['.ts.net'] });
-	const tunnelHosts = (): IHostRule => ({ names: [...loopbackHostNames(tunnelPort), ...tunnels.urls().map(tunnel => hostOf(tunnel.url)).filter((host): host is string => !!host)] });
+	// A computer paired over Volt Link opens this listener at a loopback port of its own (`volt-link
+	// connect`), so with the link on a loopback Host is accepted on any port. Rebinding cannot forge
+	// that: a page on another site reaches a listener only under its own host name.
+	const linkLoopbackHosts = (): string[] => tunnels.current('link')?.state === 'on' ? ['127.0.0.1', 'localhost'] : [];
+	const tunnelHosts = (): IHostRule => ({ names: [...loopbackHostNames(tunnelPort), ...linkLoopbackHosts(), ...tunnels.urls().map(tunnel => hostOf(tunnel.url)).filter((host): host is string => !!host)] });
 	const onUpgrade = (hosts: () => IHostRule) => (req: http.IncomingMessage, socket: Socket) => {
 		if (!hostAllowed(req.headers.host, hosts())) {
 			ListenerAuth.rejectUpgrade(socket, { ok: false, status: 403, error: 'host_not_allowed' });
@@ -591,6 +595,7 @@ export async function main(argv: string[]): Promise<void> {
 		network: httpContext.network,
 		childLedger,
 		logService,
+		appRoot,
 		listen: () => tunnelListener ??= (async () => {
 			const tunnelServer = createListenerServer(serve(() => ({ ...httpContext, viaTunnel: true }), tunnelHosts));
 			tunnelServer.on('upgrade', onUpgrade(tunnelHosts));
@@ -608,10 +613,10 @@ export async function main(argv: string[]): Promise<void> {
 		environmentId: () => pairing.environmentId,
 		label: machineLabel(),
 		relay,
-		tunnel: { onDidChange: tunnels.onDidChange, current: () => tunnels.current('cloudflare'), start: () => tunnels.start('cloudflare'), stop: () => tunnels.stop('cloudflare') },
+		tunnel: { onDidChange: tunnels.onDidChange, current: () => tunnels.current('cloudflare'), link: () => tunnels.current('link'), start: () => tunnels.start('cloudflare'), stop: () => tunnels.stop('cloudflare') },
 		logService,
 	}));
-	httpContext = { ...httpContext, tunnelUrls: () => tunnels.urls(), relayLink: () => relayAddress.url() };
+	httpContext = { ...httpContext, tunnelUrls: () => tunnels.urls(), relayLink: () => relayAddress.url(), onCode: (code, expiresAt) => tunnels.linkInvite(code, expiresAt) };
 	disposables.add(protocol.registerMethods('connect', {
 		status: async ctx => {
 			ownerOnly(ctx.client.role);
@@ -626,19 +631,19 @@ export async function main(argv: string[]): Promise<void> {
 			if (kind === 'relay') {
 				return relayAddress.start();
 			}
-			if (kind !== 'cloudflare' && kind !== 'ssh') {
+			if (kind !== 'cloudflare' && kind !== 'ssh' && kind !== 'link') {
 				throw new Error(`Unknown tunnel: ${String(kind)}`);
 			}
 			if (kind === 'cloudflare') {
 				await relayAddress.tunnelTaken(false);
 			}
-			return tunnels.start(kind, options as IVoltSshTunnelOptions | undefined);
+			return tunnels.start(kind, options as IVoltSshTunnelOptions | IVoltLinkTunnelOptions | undefined);
 		},
 		stop: async (ctx, kind) => {
 			ownerOnly(ctx.client.role);
 			if (kind === 'relay') {
 				await relayAddress.stop();
-			} else if (kind === 'cloudflare' || kind === 'ssh') {
+			} else if (kind === 'cloudflare' || kind === 'ssh' || kind === 'link') {
 				if (kind === 'cloudflare') {
 					// Without the tunnel the relay's link leads nowhere.
 					await relayAddress.tunnelTaken(true);
@@ -646,6 +651,10 @@ export async function main(argv: string[]): Promise<void> {
 				await tunnels.stop(kind);
 			}
 			return true;
+		},
+		linkRevoke: (ctx, options) => {
+			ownerOnly(ctx.client.role);
+			return tunnels.linkRevoke(String((options as { id?: unknown } | undefined)?.id ?? ''));
 		},
 		installCloudflared: ctx => {
 			ownerOnly(ctx.client.role);

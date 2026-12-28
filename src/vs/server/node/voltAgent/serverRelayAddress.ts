@@ -31,6 +31,8 @@ export interface IRelayAddressRelay {
 export interface IRelayAddressTunnel {
 	readonly onDidChange: Event<void>;
 	current(): IVoltTunnelStatus | undefined;
+	/** Volt Link, when it runs: its gateway address is published instead of the Cloudflare tunnel's while it has one. */
+	link?(): IVoltTunnelStatus | undefined;
 	start(): Promise<unknown>;
 	stop(): Promise<void>;
 }
@@ -105,7 +107,7 @@ export class ServerRelayAddress extends Disposable {
 		if (!this.config.on || status === 'off') {
 			return { ...base, state: 'off' };
 		}
-		const tunnel = this.options.tunnel.current();
+		const tunnel = this.tunnel();
 		if (tunnel?.state === 'error') {
 			return { ...base, state: 'error', error: tunnel.error ?? 'The tunnel stopped.' };
 		}
@@ -126,7 +128,7 @@ export class ServerRelayAddress extends Disposable {
 		if (this.state.status === 'off') {
 			throw new Error('Connect Volt to a relay first.');
 		}
-		const tunnel = this.options.tunnel.current();
+		const tunnel = this.tunnel();
 		const needsTunnel = tunnel?.state !== 'on' && tunnel?.state !== 'starting';
 		this.config = { on: true, ownsTunnel: needsTunnel || !!this.config.ownsTunnel };
 		this.error = undefined;
@@ -166,8 +168,14 @@ export class ServerRelayAddress extends Disposable {
 		}
 	}
 
+	/** Where devices are sent: Volt Link's gateway while it is up, else the Cloudflare tunnel. */
+	private tunnel(): IVoltTunnelStatus | undefined {
+		const link = this.options.tunnel.link?.();
+		return link?.state === 'on' && link.url ? link : this.options.tunnel.current();
+	}
+
 	private target(): string | undefined {
-		const tunnel = this.options.tunnel.current();
+		const tunnel = this.tunnel();
 		// Not before the tunnel was seen answering (or that check gave up): a device that asks for its
 		// new name too early is told there is none, and remembers that for a while.
 		return tunnel?.state === 'on' && tunnel.url && tunnel.reachable !== undefined && this.state.url ? `${this.state.url} ${tunnel.url}` : undefined;
@@ -180,7 +188,7 @@ export class ServerRelayAddress extends Disposable {
 			return;
 		}
 		const target = this.target();
-		const url = this.options.tunnel.current()?.url;
+		const url = this.tunnel()?.url;
 		if (!this.config.on || this.state.status !== 'online' || !target || !url || this.published === target) {
 			return;
 		}
