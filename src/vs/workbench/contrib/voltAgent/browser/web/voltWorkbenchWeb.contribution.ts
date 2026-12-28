@@ -37,7 +37,7 @@ import { IWebSocketLike } from '../../../../../platform/voltAgentServer/common/c
 import { WORKBENCH_TOPICS } from '../../../../../platform/voltAgentServer/common/protocol.js';
 import { IVoltAwakeService } from '../../../../../platform/voltAwake/common/voltAwake.js';
 import { IVoltBrowserService } from '../../../../../platform/voltBrowser/common/voltBrowser.js';
-import { IVoltExternalMcpService } from '../../../../../platform/voltExternalMcp/common/voltExternalMcp.js';
+import { IVoltExternalMcpService, VOLT_EXTERNAL_MCP_CHANNEL_NAME } from '../../../../../platform/voltExternalMcp/common/voltExternalMcp.js';
 import { IVoltFsBrowseService, VOLT_FS_BROWSE_CHANNEL_NAME } from '../../../../../platform/voltFsBrowse/common/voltFsBrowse.js';
 import { RequestChannelClient } from '../../../../../platform/request/common/requestIpc.js';
 import { IVoltHttpLoad, VOLT_HTTP_LOAD_CHANNEL_NAME } from '../../../../../platform/voltHttp/common/voltHttpLoad.js';
@@ -105,6 +105,7 @@ import '../orchestration/agentThreadToolService.js';
 import '../../../../services/voltRuntime/browser/orchestration/agentOrchestraService.js';
 import '../orchestration/agentWorkspaceMover.js';
 import '../orchestration/agentMoveChat.contribution.js';
+import '../externalMcp/externalMcpWindow.contribution.js';
 
 /** What the agent server put in the page's configuration. */
 interface IVoltPageConfiguration {
@@ -252,7 +253,8 @@ registerSingleton(IVoltSpeechService, WebSpeechService, InstantiationType.Delaye
 // The downloadable voices run on the desktop app's machine; a browser tab reads with the browser's own.
 registerDesktopOnly(IVoltLocalVoiceService, localize('volt.web.localVoice', "Downloaded voices"), { getStates: (): Promise<ILocalVoiceState[]> => Promise.resolve([]), warm: (): Promise<void> => Promise.resolve() });
 registerDesktopOnly(IVoltBrowserService, localize('volt.web.browser', "The in-app browser"));
-registerDesktopOnly(IVoltExternalMcpService, localize('volt.web.externalMcp', "Connecting other agents"));
+// Connected agents: the agent server hosts Volt's MCP server for outside agents; this page answers and asks.
+registerServerService(IVoltExternalMcpService, VOLT_EXTERNAL_MCP_CHANNEL_NAME);
 
 // The machine's memory and cores, from the agent server (Settings > Orchestration sizes agent runs by them).
 registerMachineCapacity(async accessor => {

@@ -17,6 +17,9 @@ export const EXTERNAL_MCP_PUBLIC_URL_SETTING = 'volt.externalMcp.publicUrl';
 /** Stable, so `claude mcp add … http://127.0.0.1:47651/mcp` keeps working across restarts. */
 export const DEFAULT_EXTERNAL_MCP_PORT = 47651;
 
+/** In a browser, a page attaches again this often, so the server knows a closed tab from one that listens. */
+export const EXTERNAL_MCP_PAGE_HEARTBEAT_MS = 20_000;
+
 /**
  * What an outside agent may do, chosen on the consent screen:
  * - `read`: list, search and read chats, their queues and checkouts; wait on them.
