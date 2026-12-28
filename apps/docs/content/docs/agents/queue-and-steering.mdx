@@ -1,0 +1,124 @@
+---
+title: Queue and steering
+description: >-
+  Queue messages while a Volt agent is running, steer it with Cmd+Enter, edit, reorder, pause and
+  clear the queue, start multitasking from queued messages, and stop the agent.
+icon: ListOrdered
+---
+
+You do not have to wait for an agent to finish before you write the next message. This page explains what happens to
+messages you send while a turn is running: the queue, steering, and stopping.
+
+## Queue a message
+
+While the agent works, type the next message and press <kbd>Enter</kbd>. The message goes into the queue above the
+composer, labelled **Queued**, and is sent when the running turn ends. The header counts them: **1 Queued Message**,
+**3 Queued**.
+
+Queued messages keep their attachments. Pictures sent into a running turn reach the agent too.
+
+## Steer or send now
+
+To get a message to the agent before the turn ends, press <kbd>⌘</kbd><kbd>Enter</kbd>
+(<kbd>Ctrl</kbd><kbd>Enter</kbd> on Windows and Linux), or use the arrow button on a queued message. What it does
+depends on the agent.
+
+| Button | When you see it | What it does |
+| --- | --- | --- |
+| **Steer** | The agent takes messages between steps. | Sends without interrupting the agent. It reads the message at its next step and adjusts. |
+| **Send now** | The agent cannot take messages mid-turn. | Sends now, interrupting the agent: the turn stops and this prompt goes first. |
+| **Send now** | Nothing is running. | Sends the next queued prompt. |
+
+When you steer a running chat, its Tasks card shows that the agent is updating the list until the new list arrives.
+
+## Edit the queue
+
+| Action | How |
+| --- | --- |
+| Edit a message | **Edit queued message** opens it in place. |
+| Reorder | **Drag to reorder**. |
+| Pick a model for one message | **Choose the model this message runs with, as its own agent**. The default is **Default model**. This applies when you start multitasking. |
+| Send one in a new chat | **Send in new chat** sends the message in a new chat, with this conversation handed over condensed. |
+| Remove everything | **Clear queue**. |
+| Fold the queue away | **Minimize queue**. **Show the queued messages** opens it again. |
+
+## Pause the queue
+
+**Pause queue** holds every queued message until you resume, even when the agent finishes. **Resume** lets queued
+messages go again, after the running turn.
+
+Volt also pauses the queue on its own in a few cases, and says why.
+
+| Label | Why | What Resume does |
+| --- | --- | --- |
+| **Paused** | You paused it. | Lets queued messages go again. |
+| **Paused after an error** | The last run failed, so queued prompts wait instead of going to the same provider right away. | Sends them now. |
+| **Paused after a restart** | Volt restarted while this chat worked. | Continues now. |
+| **Paused** (subagent reports) | Subagent reports woke this chat many times in a row without you. | Keeps going. |
+| **Paused** (idle) | Nothing is running, so queued prompts wait for you. | Sends the next queued prompt. |
+
+## Start Multitasking
+
+Queued messages normally run one after another in the same chat. **Start Multitasking** runs them in parallel instead,
+each as its own agent.
+
+<Steps>
+<Step>
+
+Queue two or more messages.
+
+</Step>
+<Step>
+
+Tick the messages to run in parallel. The header shows how many are selected. Untick a message to keep it queued.
+
+</Step>
+<Step>
+
+Optionally choose **Configure** to choose the model each picked message runs with.
+
+</Step>
+<Step>
+
+Choose **Start Multitasking**. Every ticked message is sent now, each to its own agent running in parallel.
+
+</Step>
+</Steps>
+
+The agents appear in the chat's side toolbar. See
+[Side chats and subagents](/docs/agents/side-chats-and-subagents#multitask-agents).
+
+## Stop
+
+- **Stop** in the composer stops the agent's current turn. Queued messages stay queued.
+- When a chat has subagents, the bar above the composer shows how many are running. **Stop all** stops every running
+  subagent of this chat, and **Resume** sends the subagents' reports to the agent.
+- **Stop All Agents** in the command palette stops every running agent.
+
+<Callout type="info" title="Two agents, one file">
+  When agents that share one checkout both change the same file, the bar reads **Agents editing the same files** and
+  names the file. One can overwrite the other's edits. Check the file when they finish, or run them in
+  [worktrees](/docs/agents/worktrees-and-run-groups).
+</Callout>
+
+## When a budget is reached
+
+If the chat has a spending budget and reaches it, the running turn is never stopped. The next message and the queued
+ones wait for your answer to the budget card. See
+[Context and compaction](/docs/agents/context-and-compaction#chat-budgets).
+
+## Settings
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.agent.keepWorking` | `true` | Keep agents working until the task is done. Stopping a chat ends this for that chat. |
+| `volt.agent.multitask.maxParallel` | `0` | How many multitask agents and subagents one chat runs at once. More wait their turn. `0`: what this machine runs comfortably, as Volt measured it. |
+| `volt.agent.multitask.maxParallelTotal` | `0` | How many multitask agents and subagents run at once across all chats. `0`: the most this machine can run, as Volt measured it. |
+
+## Next steps
+
+<Cards>
+  <Card title="Side chats and subagents" href="/docs/agents/side-chats-and-subagents" description="Delegated tasks, multitask agents and the orchestration limits." />
+  <Card title="The composer" href="/docs/agents/composer" description="Everything you can put in a message." />
+  <Card title="Chats" href="/docs/agents/chats" description="Chat states and the Working section." />
+</Cards>

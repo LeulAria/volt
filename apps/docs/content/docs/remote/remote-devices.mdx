@@ -1,0 +1,141 @@
+---
+title: Remote devices
+description: >-
+  Pair a phone, tablet or another computer's browser with Volt on your Mac over Wi-Fi, Volt Relay, Tailscale,
+  a Cloudflare Tunnel or an SSH tunnel, and manage paired devices in Settings > Devices.
+icon: Smartphone
+---
+
+You can use Volt from your phone, a tablet or another computer's browser while the chats keep
+running on this computer. **Add Device** picks how the device reaches this computer, then shows a
+code to scan. This page covers the five ways to connect, pairing, and managing devices.
+
+## Steer a chat from your phone
+
+Once a chat is underway, **Steer from your phone** sits above the text area. Point at it, or click
+it to keep it open, and scan the QR code: your phone pairs, and you can follow the chat, answer the
+agent's questions and send the next message from there.
+
+The card uses the best way that is already on, Volt Relay first. If none is, **Get Started** opens
+Add Device. To hide the chip, click the **×** on its card, or turn off
+`volt.agent.steerFromPhone` in Settings.
+
+## Add a device
+
+<Steps>
+<Step>
+### Open Add Device
+
+Open **Volt Settings > Devices** and click **Add Device**.
+</Step>
+<Step>
+### Choose how the device connects
+
+Volt checks this computer for Wi-Fi, Tailscale and tunnels, then lists the ways that can work. See
+[Ways to connect](#ways-to-connect) to pick one.
+</Step>
+<Step>
+### Finish the steps for that way
+
+Each way has a short checklist, for example **Allow connections on this network** or **Start the
+tunnel**. Volt restarts its server when it has to listen on the network; running chats pause and
+can be resumed.
+</Step>
+<Step>
+### Scan the code
+
+Scan the code with your phone's camera, or open the link on the other computer. You can also enter
+the code by hand. Codes work once and expire after a few minutes; Volt makes a new one when that
+happens.
+</Step>
+</Steps>
+
+When the device pairs, Volt shows that it's paired, with the device's name. Each device gets its own key, so you can remove
+one without affecting the others.
+
+## Ways to connect
+
+| Way | Best for | What it needs |
+| --- | --- | --- |
+| **Same Wi-Fi** | Phones and computers on this network | This computer and the device on the same local network. |
+| **Volt Relay** | One link that works from any network | A [Volt Relay](/docs/remote/relay) of yours, and `cloudflared`, which Add Device can install. |
+| **Tailscale** | Your own devices, from any network | Tailscale installed and signed in to the same account on both. |
+| **Cloudflare Tunnel** | A private https link, no account needed | `cloudflared`, which Add Device can install. |
+| **SSH Tunnel** | Through a server you can SSH into | A server, or another computer, that can reach this one over SSH. |
+
+### Same Wi-Fi
+
+1. Click **Allow** next to **Allow connections on this network**.
+2. Scan the code, or open the link in a browser on the same Wi-Fi.
+
+If this computer isn't on a local network, Add Device says so: join Wi-Fi, or pick Tailscale or a
+tunnel.
+
+### Volt Relay
+
+1. **Connect to your Volt Relay**. Run `volt-relay pair` where your relay runs, paste the link it
+   prints, and click **Connect**. If Volt is already connected to a relay, this step is done.
+2. **Turn on your link**.
+3. Scan the code. It works on any network, on Wi-Fi or mobile data.
+
+The relay keeps one link for this computer, and that link never changes. It only says where this
+computer is now: your chats go through an encrypted Cloudflare tunnel, not through the relay, and
+only devices you pair can connect.
+
+When the tunnel restarts and gets a new address, a paired phone finds this computer again by itself.
+A browser has to pair again, because its sign-in belongs to the old address.
+
+### Tailscale
+
+1. **Install Tailscale** on this computer and on your phone (**Get Tailscale**).
+2. **Sign in to Tailscale** on this computer.
+3. Click **Allow** next to **Allow connections from your tailnet**.
+4. Turn on Tailscale on the phone, signed in to the same account, then scan the code.
+
+### Cloudflare Tunnel
+
+1. **Install cloudflared**. It's a small free tool from Cloudflare; no account or domain needed.
+   Volt installs it with Homebrew, or you can download it.
+2. Click **Start Tunnel**. Cloudflare gives this computer a random https address. Only devices you
+   pair can use it.
+3. Scan the code.
+
+<Callout type="info" title="The address changes">
+A Cloudflare Tunnel works from any network, but its address changes when the tunnel restarts. Scan
+again after a restart, or use [Volt Relay](#volt-relay), whose link stays the same.
+</Callout>
+
+### SSH Tunnel
+
+Pick a direction:
+
+<Tabs items={["Through my server", "From a computer that can SSH here"]}>
+<Tab value="Through my server">
+This computer opens a tunnel to your server; devices open the server's address.
+
+1. Enter the **Server** (or pick a host from `~/.ssh/config`) and the **Server port**.
+2. Optionally enter the server's **Public URL**.
+3. Start the tunnel. Volt runs `ssh -R` with your keys, never a password, and reconnects when the
+   network changes.
+</Tab>
+<Tab value="From a computer that can SSH here">
+The other computer forwards a port to this one with `ssh -L`.
+
+1. **Turn on Remote Login** on this Mac: **System Settings > General > Sharing**.
+2. On the other computer, run the command Add Device shows and open the link.
+3. Keep the command running while you use Volt there.
+</Tab>
+</Tabs>
+
+## Manage devices
+
+**Volt Settings > Devices** lists every paired device. Rename or remove a device there; removing it
+revokes its key.
+
+## Next steps
+
+<Cards>
+  <Card title="Web and phone" href="/docs/remote/web-and-phone" description="Use Volt in a browser with npx volt-run, and the phone app." />
+  <Card title="Volt Relay" href="/docs/remote/relay" description="Reach Volt from anywhere through your own relay." />
+  <Card title="Cloud machines" href="/docs/remote/cloud-machines" description="Run chats on AWS machines you launch from Volt." />
+</Cards>

@@ -1,0 +1,145 @@
+---
+title: Web and phone
+description: >-
+  Open Volt in a browser with npx volt-run, sign in at your Volt address, and pair a phone or
+  another computer so you can follow and steer your agents from anywhere.
+icon: Smartphone
+---
+
+import { Step, Steps } from "fumadocs-ui/components/steps";
+
+This page shows how to use Volt in a browser and on a phone.
+
+Volt's agent server runs on your computer. It runs the agents and keeps the chat history. The desktop app, a browser tab
+and the phone app are all windows onto that same server, so a chat you start in one is in the others.
+
+## Volt in your browser
+
+```bash
+npx volt-run
+```
+
+This starts Volt on your computer and opens it in a browser tab: your agents, chats, files, terminals and Git, in the
+same workbench as the Volt app. You need Node.js 20 or newer.
+
+`volt-run` takes the quickest way to a running server:
+
+1. **Volt is already running.** It opens that one. The Volt app starts the same server.
+2. **Volt is installed.** It runs the server from the installed app. Nothing is downloaded.
+3. **Otherwise** it downloads Volt once for your platform from its GitHub release, checks the SHA-256 and keeps it in `~/.volt/runtime`. Later starts skip the download.
+
+Your chats and settings are the Volt app's own, in the same profile.
+
+## Sign in
+
+- **On the same computer**, the browser signs in by itself.
+- **On another device**, you need your Volt address and a pairing code. Your Volt address is the address your agent server listens on, which `volt-run` prints. Open the pairing link, or open the address and enter the code on its sign-in page.
+
+Without a code nobody else gets in. Each code is valid for 10 minutes.
+
+### Keep your addresses at getvolt.dev
+
+You can sign in to this website with Google to keep a list of your Volt addresses.
+
+1. Open [getvolt.dev/login](/login) and choose **Continue with Google**.
+2. On your [account page](/account), add each Volt by name and address, for example your relay's address.
+3. From any browser, sign in and choose **Open** next to a Volt.
+
+Your Volt still asks for its own code. To get one, open **Settings > Devices > Add Device** in Volt. It shows a code and a
+QR code. Enter the code on your Volt's sign-in page, or scan the QR code with the phone app.
+
+The website stores your name, email, picture and the addresses you add. Your code and chats stay on your Volt. The account
+is optional: the address form on the login page works without one.
+
+## Pair a phone or another computer
+
+<Steps>
+<Step>
+
+### Let other devices reach your computer
+
+```bash
+npx volt-run --host 0.0.0.0
+```
+
+This listens on your network and prints a pairing link and a QR code.
+
+</Step>
+<Step>
+
+### Open the link or scan the code
+
+Open the link on the other device, or scan the QR code with the Volt phone app. That device is now paired. It can follow
+and steer your agents.
+
+</Step>
+<Step>
+
+### Make a new code when you need one
+
+```bash
+npx volt-run pair
+```
+
+</Step>
+</Steps>
+
+Remove a paired device in **Settings > Devices** in Volt. A paired device is pinned by its certificate fingerprint, which
+the Add Device window shows.
+
+### A computer you reach over SSH
+
+Forward the port instead of opening it to the network, and sign in as yourself:
+
+```bash
+ssh -L 47100:127.0.0.1:47100 you@server
+npx volt-run --port 47100 --no-open      # on the server
+# then open http://127.0.0.1:47100/ on your computer
+```
+
+On a bare Linux server, Volt needs the desktop libraries even without a window:
+`sudo apt install libgtk-3-0 libnss3 libgbm1 libasound2` on Debian or Ubuntu, or
+`sudo dnf install gtk3 nss mesa-libgbm alsa-lib` on Fedora.
+
+## The phone app
+
+The phone app is the Volt workbench in a phone shell, with phone navigation, sheets and phone-sized rows. It includes
+voice chat: the phone runs only the audio, and the agent server on your computer runs the tools.
+
+- **Android:** the app is signed for release.
+- **iOS:** the app is a simulator build for now. It runs in the iOS Simulator on Apple silicon until iOS release signing is set up.
+- The web and phone apps do not draw live components in replies yet.
+
+## Commands
+
+```text
+npx volt-run              start Volt and open it (the default)
+npx volt-run stop         stop Volt's agent server
+npx volt-run status       whether Volt is running, where, and from which build
+npx volt-run pair         a pairing code and link for a phone or another computer
+npx volt-run clean        delete the builds volt-run downloaded
+```
+
+| Option | What it does |
+| --- | --- |
+| `-p, --port <n>` | Listen on this port. The default is the profile's own, between 47100 and 47899. |
+| `--host <addr>` | Listen on this address. `0.0.0.0` lets phones and other computers on your network pair. |
+| `--no-open` | Do not open the browser. |
+| `-d, --detach` | Start in the background and return. It stops by itself after 15 minutes with no browser or window. |
+| `--profile <dir>` | Use another Volt profile. |
+| `--app <path>` | Run this Volt build: `Volt.app`, an install folder or a Volt checkout. |
+| `--download` | Use a downloaded build even when Volt is installed. |
+| `--release <v>` | Download this Volt version, or `latest`. |
+| `--channel <c>` | `stable`, `beta` or `nightly`. |
+| `--verbose` | Print the agent server's log as it runs. |
+
+In the foreground, <kbd>Ctrl</kbd> <kbd>C</kbd> stops Volt. It saves your chats first. `BROWSER=none` never opens a
+browser, and `VOLT_RUN_CACHE` moves the downloaded builds.
+
+## Requirements
+
+- Node.js 20 or newer.
+- macOS, Windows or Linux, on x64 or arm64. Linux also runs on armhf.
+- Volt 0.0.6 or newer. Older Volt apps cannot sign a browser in, so `volt-run` downloads a newer build instead.
+
+To run chats on that other computer rather than only view them from it, see [Cloud machines](/docs/remote/cloud-machines#connect-your-own-computer).

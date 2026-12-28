@@ -4,8 +4,9 @@ import {
   ArrowUpRight,
   BookOpen,
   ChevronRight,
+  CircleUser,
   Heart,
-  Info,
+  LogIn,
   Menu,
   ScrollText,
   X,
@@ -14,9 +15,10 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/cn";
 import { gitConfig } from "@/lib/shared";
+import { useSiteSession } from "@/lib/siteSession";
 import { formatStars } from "@/lib/useGithubStars";
 import { useHydrated } from "@/lib/useHydrated";
-import { DISCORD_URL, DiscordIcon, focusRing, GithubMarkIcon } from "./install";
+import { focusRing, GithubMarkIcon } from "./install";
 
 /** Below md, where the header drops its text links. */
 const NARROW = "(max-width: 767.98px)";
@@ -25,7 +27,7 @@ const ROW = `group flex items-center gap-3 rounded-[12px] px-2.5 py-2 transition
 
 /**
  * The header's menu on narrow screens: a button that drops a sheet from the top with the pages the
- * header hides (Download, Changelog, Install guide, About) and the community links, each led by an icon.
+ * header hides (Docs, Changelog, Download, Support), Log in and GitHub, each led by an icon.
  */
 export function SiteMenu({
   version,
@@ -36,6 +38,7 @@ export function SiteMenu({
 }) {
   const [open, setOpen] = useState(false);
   const hydrated = useHydrated();
+  const user = useSiteSession();
   const sheetId = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -141,11 +144,16 @@ export function SiteMenu({
                 <nav aria-label="Site" className="px-2 pt-4 pb-2 sm:px-4">
                   <ul className="flex flex-col gap-0.5">
                     <li>
-                      <Link to="/download" onClick={close} className={ROW}>
+                      <Link
+                        to="/docs/$"
+                        params={{ _splat: "" }}
+                        onClick={close}
+                        className={ROW}
+                      >
                         <MenuRow
-                          icon={<ArrowDownToLine />}
-                          label="Download"
-                          hint="macOS, Windows and Linux"
+                          icon={<BookOpen />}
+                          label="Docs"
+                          hint="Guides for every part of Volt"
                         />
                       </Link>
                     </li>
@@ -159,25 +167,11 @@ export function SiteMenu({
                       </Link>
                     </li>
                     <li>
-                      <Link
-                        to="/docs/$"
-                        params={{ _splat: "install" }}
-                        onClick={close}
-                        className={ROW}
-                      >
+                      <Link to="/download" onClick={close} className={ROW}>
                         <MenuRow
-                          icon={<BookOpen />}
-                          label="Install guide"
-                          hint="Set up Volt step by step"
-                        />
-                      </Link>
-                    </li>
-                    <li>
-                      <Link to="/about" onClick={close} className={ROW}>
-                        <MenuRow
-                          icon={<Info />}
-                          label="About"
-                          hint="Who builds Volt, and why"
+                          icon={<ArrowDownToLine />}
+                          label="Download"
+                          hint="macOS, Windows and Linux"
                         />
                       </Link>
                     </li>
@@ -190,27 +184,30 @@ export function SiteMenu({
                         />
                       </Link>
                     </li>
+                    <li>
+                      {user ? (
+                        <Link to="/account" onClick={close} className={ROW}>
+                          <MenuRow
+                            icon={<CircleUser />}
+                            label="Account"
+                            hint={user.email}
+                          />
+                        </Link>
+                      ) : (
+                        <Link to="/login" onClick={close} className={ROW}>
+                          <MenuRow
+                            icon={<LogIn />}
+                            label="Log in"
+                            hint="Open your Volt in this browser"
+                          />
+                        </Link>
+                      )}
+                    </li>
                   </ul>
 
                   <div className="mx-2.5 my-3 h-px bg-white/[0.08]" />
 
                   <ul className="flex flex-col gap-0.5">
-                    <li>
-                      <a
-                        href={DISCORD_URL}
-                        target="_blank"
-                        rel="noreferrer"
-                        onClick={close}
-                        className={ROW}
-                      >
-                        <MenuRow
-                          icon={<DiscordIcon />}
-                          label="Discord"
-                          hint="Talk to the team and other users"
-                          external
-                        />
-                      </a>
-                    </li>
                     <li>
                       <a
                         href={`https://github.com/${gitConfig.user}/${gitConfig.repo}`}

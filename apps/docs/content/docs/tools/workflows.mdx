@@ -1,0 +1,331 @@
+---
+title: Workflows
+description: >-
+  Workflows chain agents, shell commands, checks, git steps, HTTP requests and approvals in a visual node builder: the
+  workflow library and templates, the node catalog, the YAML format, expressions, simulating, running and execution
+  history.
+icon: Workflow
+---
+
+This page covers Workflows: the library and its templates, the visual builder, every node you can add, the YAML file
+format, expressions, and how to simulate and run a workflow.
+
+A workflow is a graph of steps. Where an [automation](/docs/tools/automations) gives one agent a set of instructions, a
+workflow fixes the order: run an agent, run the tests, loop until they pass, ask for approval, open a pull request.
+
+## Open Workflows
+
+- Click **+** in the right panel's tab bar and choose **Workflows**. The shortcut is
+  <kbd>⌃</kbd><kbd>⌥</kbd><kbd>W</kbd> (Windows and Linux: <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>W</kbd>).
+- Click **Workflows** on the [Automations](/docs/tools/automations) page.
+- Run one of the commands from the command palette:
+
+| Command | What it does |
+| --- | --- |
+| **Agent: Show Workflows** | Opens the library: your workflows, templates and community workflows. |
+| **Agent: New Workflow…** | Opens the builder with a new workflow. |
+| **Agent: Run Workflow…** | Picks a workflow and runs it. |
+
+## The library
+
+The library has two tabs, **My Workflows** and **Templates**, a search box, and **Import**, **Paste YAML** and **New
+Workflow**.
+
+Each of your workflows shows its **Name**, **Trigger** (Manual, Scheduled, "Every 5 min" or an event), **Nodes**, **Last
+run**, and the automations that run it.
+
+### Templates
+
+| Template | What it does |
+| --- | --- |
+| Implement, test and review loop | An agent implements, tests run, and a review loops until it passes. |
+| Fix failing CI | Reads a failing CI run and fixes it. |
+| Review a pull request | Reviews a pull request and comments. |
+| Nightly dependency update | Updates dependencies on a schedule and opens a pull request. |
+| Triage Sentry issue | Starts from a Sentry event and triages it. |
+| Release notes on tag | Writes release notes when a tag is pushed. |
+| Uptime check every 5 minutes | Requests a URL and tells Slack when it is down or slow. |
+| Issue to draft PR | Turns an issue into a draft pull request. |
+| Daily Slack digest | Posts a daily digest to Slack. |
+| Parallel research with fork/join | Runs several agents in parallel and joins their results. |
+
+### Imported and community workflows
+
+A workflow that came from a community template or an import is marked **Unreviewed**. Volt asks before it runs for
+real, and a pasted or imported workflow lists the exact commands it would run before you accept it. The library shows
+what each workflow needs:
+
+| Permission | Meaning |
+| --- | --- |
+| **Agents** | Starts agent sessions that read and change your repository. |
+| **Shell commands** | Runs shell commands on this machine. |
+| **Network** | Sends HTTP requests to other services. |
+| **Git** | Commits, pushes, opens pull requests. |
+| **Files** | Reads and writes files. |
+| **Messages** | Posts to Slack, Teams or email. |
+
+## The builder
+
+The builder is a canvas of nodes joined by edges, with a minimap.
+
+| Control | What it does |
+| --- | --- |
+| Name | **Name this workflow**. Click it to rename. |
+| **Add node** | Opens the node panel. Search nodes, triggers, skills and tools; <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>Enter</kbd> adds, <kbd>Esc</kbd> closes. **Add after** places it after the selected node, and **Insert into connection** places it on an edge. |
+| **Auto-layout** | Arranges the graph. |
+| **Undo**, **Redo** | Step through your edits. |
+| **Simulate** | Runs the graph with sample data, with no side effects. |
+| **YAML** | Shows the workflow as YAML, kept in sync with the canvas. |
+| **Executions panel** | Past and current runs, with logs. |
+| **Inspector panel** | The selected node's settings. |
+| **Save** | Saves the workflow. The status reads **Not saved yet**, **Unsaved changes**, **Saving** or **Saved**. |
+| **Active** | Runs the workflow on its trigger. |
+| Problems | **Valid**, or a count of errors and warnings. **Show problems** lists them. |
+
+Every save is a new revision, and earlier revisions stay in the workflow's history.
+
+### Build a workflow
+
+<Steps>
+<Step>
+
+Click **New Workflow**, or pick a template. A new workflow starts with a **Start** node.
+
+</Step>
+<Step>
+
+Click **Add node** and choose a node, for example **Agent**. Drag from a node's output port to the next node to join
+them.
+
+</Step>
+<Step>
+
+Select a node and fill in its fields in the inspector. Fields can hold `{{ ... }}` templates.
+
+</Step>
+<Step>
+
+Set the trigger on the Start node: **Manual**, **Schedule** or an event.
+
+</Step>
+<Step>
+
+Click **Simulate** to run it with sample data. Fix any problems the builder lists.
+
+</Step>
+<Step>
+
+Click **Save**, then run it.
+
+</Step>
+</Steps>
+
+## Nodes
+
+| Category | Nodes |
+| --- | --- |
+| Triggers | **Start** |
+| AI Agents | **Agent**, **Ask User**, **Subtask**, **Classify**, **Summarize** |
+| Flow Control | **End**, **If**, **Switch**, **Loop**, **For Each**, **Parallel**, **Join**, **Wait**, **Approval**, **Run Workflow**, **Set Variables** |
+| Scripts & Checks | **Shell**, **HTTP Request**, **Send Webhook** |
+| Git & GitHub | **Commit**, **Push**, **Sync with Base**, **Create Branch**, **Open Pull Request**, **Wait for CI**, **Comment on PR**, **Update PR**, **Comment on Issue** |
+| MCP | **MCP Tool** |
+| Skills | **Skill** |
+| Integrations | **Slack Message**, **Teams Message** |
+| Data | **Transform**, **Filter**, **Parse JSON**, **Text Template** |
+| Outputs | **Notify**, **Log**, **Write File** |
+| Custom Tools | **Package Script** |
+
+The node panel also lists your skills ("Run the skill"), the tools of your MCP servers, and your other workflows ("Run
+this workflow and wait for it").
+
+### Settings every node has
+
+| Setting | What it does |
+| --- | --- |
+| Name, colour, notes | How the node shows on the canvas. |
+| Disabled | A disabled node is skipped and passes its input through its first port. |
+| Retry | Extra attempts after the first, with a delay that doubles each time up to a maximum. |
+| Timeout | How long the node may run. |
+| On error | `fail`: the run fails. `continue`: the node is marked failed and the run continues down its first output port. `route`: the run continues down the node's `failed` port. Unset, a wired failure port catches the error, else the run fails. |
+| Pinned output | Output used instead of running the node in simulations and single-node runs. |
+
+## Triggers
+
+| Trigger | When it runs |
+| --- | --- |
+| **Manual** | Run from the builder, a chat or an automation. |
+| **Schedule** | On a cron schedule or every few minutes, with an optional time zone. |
+| Event | When a provider such as GitHub, Slack or a webhook sends an event, with optional filters on the payload. |
+
+Schedule and event triggers are carried out by a linked automation. **Back to automation** in the builder opens the
+automation that runs the workflow.
+
+## The YAML format
+
+Click **YAML** to see or edit the workflow as text. The panel has **Format** (rewrite as canonical YAML), **Copy** and
+**Paste a workflow**. While the YAML has errors, the canvas keeps the last valid version.
+
+```yaml title="uptime-check.yaml"
+# Every 5 minutes: request a URL, and tell Slack when it is down or slow.
+version: 1
+id: uptime-check
+name: Uptime check every 5 minutes
+description: >-
+  Requests the url variable every five minutes and tells Slack when it is down or slow.
+tags: [monitoring, uptime, slack, schedule]
+trigger:
+  type: schedule
+  everyMinutes: 5
+variables:
+  url: https://example.com/health
+  slowMs: 2000
+  slackWebhook: https://hooks.slack.com/services/T000/B000/XXXX
+nodes:
+  - id: start
+    type: start
+    position: [0, 0]
+  - id: ping
+    type: http
+    name: Request the URL
+    position: [352, 0]
+    config:
+      method: GET
+      url: '{{ vars.url }}'
+      timeout: 10s
+  - id: slow
+    type: if
+    name: Too slow?
+    position: [688, -71]
+    config:
+      condition: nodes.ping.durationMs > vars.slowMs
+  - id: slow_alert
+    type: slack_message
+    name: Slow alert
+    position: [1024, -107]
+    config:
+      webhookUrl: '{{ vars.slackWebhook }}'
+      text: ':warning: {{ vars.url }} answered in {{ nodes.ping.durationMs }} ms'
+  - id: up
+    type: end
+    name: Up
+    position: [1360, -13]
+    config:
+      status: success
+      output: '{{ nodes.ping.status }} in {{ nodes.ping.durationMs }} ms'
+  - id: down_alert
+    type: slack_message
+    name: Down alert
+    position: [688, 95]
+    config:
+      webhookUrl: '{{ vars.slackWebhook }}'
+      text: ':red_circle: {{ vars.url }} is down (status {{ nodes.ping.status }})'
+  - id: down
+    type: end
+    name: Down
+    position: [1024, 147]
+    config:
+      status: failure
+      output: '{{ vars.url }} is down'
+edges:
+  - { from: start.next, to: ping }
+  - { from: ping.success, to: slow }
+  - { from: ping.fail, to: down_alert }
+  - { from: slow.true, to: slow_alert }
+  - { from: slow.false, to: up }
+  - { from: slow_alert.sent, to: up }
+  - { from: slow_alert.failed, to: up }
+  - { from: down_alert.sent, to: down }
+  - { from: down_alert.failed, to: down }
+```
+
+### Top-level keys
+
+| Key | Meaning |
+| --- | --- |
+| `version` | The schema version, `1`. |
+| `id` | A slug, unique among your workflows, and the file name. Lowercase letters, digits, `_` and `-`, starting with a letter, at most 64 characters. |
+| `name`, `description`, `tags` | How it shows in the library. |
+| `trigger` | `type` (`manual`, `schedule` or `event`), then `cron` or `everyMinutes` and `timezone` for a schedule, or `provider`, `event`, `option` and `filters` for an event. `samplePayload` feeds simulations. |
+| `inputs` | Named inputs, each with a `type` (`string`, `number`, `boolean` or `json`), a `description`, a `default` and `required`. |
+| `variables` | Initial run variables, read as `{{ vars.name }}`. Set Variables nodes change them during a run. |
+| `settings` | `concurrency`, `maxSteps`, `timeoutMs`, `repository` (the folder agent, shell and git nodes work in) and `modelRef` (the default model of agent nodes that set none). |
+| `nodes` | Each has an `id`, a `type`, an optional `name`, a `position` and a `config`. |
+| `edges` | Each joins `from` (a node and one of its output ports, as `node.port`) to a node. |
+| `groups` | Titled, coloured frames around nodes. |
+
+### YAML that is supported
+
+Workflow files use a subset of YAML: comments, block maps and lists, flow lists and maps, plain and quoted scalars,
+and `|` and `>` block scalars. Anchors, aliases, tags, complex keys and multiple documents are refused with a clear
+error.
+
+## Expressions
+
+Node fields take `{{ ... }}` templates, and conditions take expressions. The language is small and safe: paths,
+literals, comparisons, arithmetic, `&&`, `||`, `!`, `?:`, `in`, and a fixed set of pure functions. It never runs
+arbitrary code.
+
+| Name | What it holds |
+| --- | --- |
+| `inputs` | The workflow's inputs |
+| `input` | The output of the node before this one |
+| `trigger` | What started the run, such as `trigger.payload.issue.number` |
+| `nodes` | Each node's output, such as `nodes.ping.status` |
+| `vars` | The run's variables |
+| `item`, `loop` | The current item and counter inside a loop |
+| `run` | The run, such as `run.id` |
+
+Node ids may contain `-`, so write a subtraction with spaces: `vars.n - 1`.
+
+## Run a workflow
+
+| How | What happens |
+| --- | --- |
+| **Simulate** | The graph runs with sample data and pinned outputs. Nothing is changed. |
+| Run in the builder | The workflow runs for real, step by step. |
+| **Agent: Run Workflow…** | Pick a workflow to run. A notice says it is running, with **Show**. |
+| From an automation | Pick the workflow in the automation's **Workflow** picker. The automation's instructions become the workflow's task input. |
+| On its trigger | Turn **Active** on. |
+
+The engine checks the graph before it runs, retries nodes as their retry policy says, and can be cancelled. The
+**Executions panel** lists each run with its steps, their states (queued, running, success, failed, skipped, waiting,
+cancelled) and logs. A workflow's runs also show in **Automations**, under runs.
+
+### Limits
+
+| Limit | Value |
+| --- | --- |
+| Steps in one run | 200 by default, at most 2000 |
+| Nodes running at once | 4 by default |
+| Nested workflows | 5 deep |
+
+On macOS and Linux, a workflow started for a chat runs inside that chat's sandbox. See
+[Sandbox](/docs/security/sandbox).
+
+## Common questions
+
+<Accordions>
+<Accordion title="When should I use a workflow instead of an automation?">
+  Use an automation when one agent with instructions is enough. Use a workflow when the order matters: tests must pass
+  before a push, a person must approve, or several agents work in parallel and are joined.
+</Accordion>
+<Accordion title="Is simulating safe?">
+  Yes. Simulate runs the graph with sample data and no side effects.
+</Accordion>
+<Accordion title="Why is my workflow marked Unreviewed?">
+  It came from a community template or an import. Volt asks before it runs for real.
+</Accordion>
+<Accordion title="I deleted a workflow. Where are its runs?">
+  Its runs stay in **Automations**, under runs.
+</Accordion>
+</Accordions>
+
+## Next steps
+
+<Cards>
+  <Card title="Automations" href="/docs/tools/automations" description="Run a workflow on a schedule or an event." />
+  <Card title="Skills and plugins" href="/docs/customize/skills-and-plugins" description="Skills you can run as workflow nodes." />
+  <Card title="MCP servers" href="/docs/customize/mcp-servers" description="Tools you can call from an MCP Tool node." />
+  <Card title="Volt Client" href="/docs/tools/volt-client" description="Design and test the HTTP requests your workflow sends." />
+</Cards>

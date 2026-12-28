@@ -1,0 +1,174 @@
+---
+title: Access and permissions
+description: >-
+  Access modes (Supervised, Auto-accept edits, Auto, Full access), approval prompts, permission rules,
+  the hard-deny list, MCP server approval, agent questions and how host tools are gated.
+icon: KeyRound
+---
+
+This page explains how Volt decides whether an agent may act without asking you: the four access modes, the approval
+prompt, the rules you can save, and the limits that hold in every mode.
+
+## Two controls
+
+| Control | Decides | Where you set it |
+| --- | --- | --- |
+| Access mode | Whether Volt asks you before the agent reads, edits, runs, fetches or connects | The access picker in the composer, under **Permissions** |
+| [Sandbox](/docs/security/sandbox) | What the agent's processes can touch after they start | The same picker, under **Sandbox** |
+
+<Callout type="warn" title="Approval is not containment">
+  The access mode is an approval policy. When you allow a command, it runs with the reach its sandbox gives it. With
+  the sandbox off, that is everything you can reach yourself.
+</Callout>
+
+## Access modes
+
+| Mode | What the picker says | Edits | Commands, git, MCP, browser, network, subagents |
+| --- | --- | --- | --- |
+| **Supervised** | Ask before commands and file changes. | Ask | Ask |
+| **Auto-accept edits** | Auto-approve edits, ask before other actions. | Allow | Ask |
+| **Auto** | Supported providers approve routine actions; others still ask. | Allow | Ask, unless the provider approves routine actions itself |
+| **Full access** | Allows commands and edits without prompts. | Allow | Allow |
+
+Reading, searching, web lookups and questions to you are allowed in every mode.
+
+- The mode is stored per chat. New chats copy your default.
+- **Plan** and **Ask** [modes](/docs/agents/modes-and-access) deny edits and shell commands outright, whatever the access mode.
+- Agent CLIs that Volt runs also enforce their own permission systems. Volt maps its policy onto theirs where it can.
+
+<Callout type="info" title="New">
+  In Volt 0.0.7, Supervised is the default for new profiles and new chats. In the next release new chats start with
+  Full access, bounded by the chat's sandbox. A default you already picked stays.
+</Callout>
+
+## The approval prompt
+
+When a rule says ask, the chat shows a card naming the action: **Run command:**, **Edit:**, **Read:** or **Use tool:**.
+
+| Button | What it does |
+| --- | --- |
+| **Run** or **Allow** | Allows this one action |
+| **Allow for This Chat** | Allows this for the rest of this chat |
+| **Always Run** or **Always Allow** | Saves a rule, so the same action no longer asks |
+| **Skip** | Denies it. The agent carries on without it. |
+
+- Risky commands are flagged before they run.
+- Destructive commands ask in every access mode, with the reason and no Always option.
+- An action a rule denies shows as **Blocked by** the rule that stopped it.
+
+<Callout type="info" title="A limit to know">
+  The destructive-command confirmation applies when the agent asks Volt before it runs a command. A harness that runs
+  commands without asking is not stopped. Its commands still show in the Turn audit afterwards.
+</Callout>
+
+## Rules
+
+Rules layer on top of the mode's preset. A rule has an action, a resource pattern and an effect.
+
+| Part | Values |
+| --- | --- |
+| Action | `read`, `search`, `edit`, `shell`, `git`, `mcp`, `browser`, `network`, `web`, `subagent`, `question` |
+| Resource | A path or command pattern with wildcards, for example `npm test*` or `**/migrations/**` |
+| Effect | `allow`, `ask` or `deny` |
+
+| Layer | Where it lives |
+| --- | --- |
+| Preset | The access mode |
+| Project rules | **Volt Settings > Security > Project rules**, one rule per line as `action resource effect` |
+| Saved approvals | **Volt Settings > Security > Saved approvals**: what you chose **Always** for |
+| Session and mode | The chat's own grants, and the rules of Plan and Ask |
+
+Explicit deny rules still win under Full access.
+
+## The hard-deny list
+
+A short list of actions is denied in every mode, including Full access.
+
+| Action | Denied |
+| --- | --- |
+| Shell | `rm -rf /`, `rm -rf /*`, `sudo rm -rf /`, `git push --force`, `git push -f` |
+| Read | `.env` and `.env.*` files, `.ssh` folders, `id_rsa*`, `*.pem` |
+| Edit | `.env` files, `.ssh` folders |
+
+`.env.example` stays readable.
+
+<Callout type="warn">
+  The hard-deny list matches patterns. It will not stop an agent from reaching the same outcome another way, so do not
+  treat it as a security boundary. The [sandbox](/docs/security/sandbox) is the boundary: it denies credential files
+  at the operating system level.
+</Callout>
+
+## MCP servers
+
+- A repository's MCP file (`.mcp.json`, `.volt/mcp.json`) starts a server only in a trusted folder, and only after you approved that exact server. Changing the server's definition asks again.
+- For a sandboxed chat, the server runs inside that chat's sandbox.
+- A sandboxed chat cannot write MCP config files, so it cannot add a server for later chats.
+- Calls to an MCP tool follow the `mcp` action of the access mode: they ask in Supervised and Auto-accept edits.
+
+See [MCP servers](/docs/customize/mcp-servers) for setup.
+
+## Questions from the agent
+
+An agent can ask you instead of guessing. The `ask_question` host tool shows one or more multiple-choice questions in
+the chat and waits for your answers. `propose_plan` presents a plan for you to approve, revise or edit. Both are
+allowed in every access mode and in sandboxed chats, because they only touch Volt's own UI.
+
+## Host tools and the sandbox
+
+Volt's [host tools](/docs/reference/host-tools) run in Volt's process, not in the agent's sandbox, so Volt classifies
+every tool and gates each call for sandboxed chats. For example:
+
+| Tool | Class | In a sandboxed chat |
+| --- | --- | --- |
+| `ask_question`, `propose_plan`, `render_chart` | `safe` | Runs |
+| `browser_navigate`, `browser_act` | `browser` | Runs, with the page's address judged by the chat's network rules |
+| `instant_grep`, `media_inspect`, `code_nav` | `reads` | Only files the chat may read |
+| `office_edit`, `canvas_export`, `code_action` | `writes` | Only where the chat may write |
+| `terminal_start`, `tests`, `watch_job` | `sandboxed` | The process runs inside the chat's sandbox |
+| `delegate_task`, `thread_launch`, `spawn_team` | `spawns` | The new chat inherits the caller's sandbox |
+| `memory_write`, `skill_write` | `persists` | Refused |
+| `thread_read`, `thread_search` | `reads-other` | Refused, except for the caller's own chat |
+| `app_open`, `desktop_act`, `window_capture`, `debug`, `machine_run` | `escapes` | Refused |
+
+A tool that has no class is refused for sandboxed chats. The full table is on the [Sandbox](/docs/security/sandbox#host-tools) page.
+
+Some tools ask you whatever the mode:
+
+- `browser_import_cookies` shows a dialog naming the sites and the reason. The agent gets site names and counts, never cookie values. `volt.browser.agentCookieImport` sets ask, allow or off, and sandboxed chats are refused.
+- Tools that change a ticket in its tracker ask first. Deleting a ticket always asks.
+- `propose_commits` commits only after you approve the commits.
+
+## Extensions
+
+Volt reviews what a third-party extension may do.
+
+- An extension whose files changed since install does not start.
+- An update waits for your approval when the publisher changes, the verified or signature status gets worse, or it adds permissions or high-risk code.
+- The install scan flags invisible code as high risk.
+- **Volt Settings > Access** shows what extensions, Volt's built-in features and chats may do beyond their sandbox, and what they did lately. Revoke a grant there.
+
+Each built-in `volt.*` extension has a first-party ceiling: the most it may ever be granted, checked in CI against its manifest.
+
+## Untrusted repositories
+
+Opening a repository and starting an agent is not the same as reading it.
+
+- Instruction files such as `AGENTS.md`, `CLAUDE.md`, `.volt/AGENTS.md`, `.cursorrules` and `.github/copilot-instructions.md` are given to the model as instructions.
+- Anything the agent reads, including web pages, issue text and tool output, can contain prompt injection.
+
+### Hardening checklist
+
+1. Keep the sandbox on, and widen it per chat with **Allow Folder** or **Allow for This Chat**.
+2. Use Supervised for code you have not read.
+3. Use a [worktree](/docs/agents/worktrees-and-run-groups) when an agent works unattended, so it works on a checkout you can throw away.
+4. Review `AGENTS.md` and MCP configuration files in a repository before the first chat.
+5. Keep Volt and your agent CLIs up to date.
+
+## Next steps
+
+<Cards>
+  <Card title="Sandbox" href="/docs/security/sandbox" description="What a sandboxed chat can read, write and reach." />
+  <Card title="Modes and access" href="/docs/agents/modes-and-access" description="Plan, Ask and agent modes, and picking access per chat." />
+  <Card title="Credentials" href="/docs/security/credentials" description="Where keys and sign-ins are stored." />
+  <Card title="Host tools" href="/docs/reference/host-tools" description="The tools Volt gives an agent." />
+</Cards>

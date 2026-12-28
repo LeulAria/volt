@@ -16,3 +16,5 @@ node_modules
 .tanstack
 
 .source
+# The local sign-in database (see AUTH-DEPLOY.md)
+.data

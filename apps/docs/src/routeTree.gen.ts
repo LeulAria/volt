@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as AboutDotmdRouteImport } from './routes/about[.]md'
+import { Route as AccountRouteImport } from './routes/account'
 import { Route as ChangelogRouteImport } from './routes/changelog'
 import { Route as ChangelogDotmdRouteImport } from './routes/changelog[.]md'
 import { Route as ContactRouteImport } from './routes/contact'
@@ -23,13 +24,17 @@ import { Route as DownloadDotmdRouteImport } from './routes/download[.]md'
 import { Route as IndexDotmdRouteImport } from './routes/index[.]md'
 import { Route as LlmsFullDottxtRouteImport } from './routes/llms-full[.]txt'
 import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as LoginDotmdRouteImport } from './routes/login[.]md'
 import { Route as OpenapiDotjsonRouteImport } from './routes/openapi[.]json'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as PrivacyDotmdRouteImport } from './routes/privacy[.]md'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as ApiSearchRouteImport } from './routes/api/search'
+import { Route as ApiVoltsRouteImport } from './routes/api/volts'
 import { Route as DocsSplatRouteImport } from './routes/docs/$'
+import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as LlmsDotmdxDocsSplatRouteImport } from './routes/llms[.]mdx.docs.$'
 
 const IndexRoute = IndexRouteImport.update({
@@ -45,6 +50,11 @@ const AboutRoute = AboutRouteImport.update({
 const AboutDotmdRoute = AboutDotmdRouteImport.update({
   id: '/about.md',
   path: '/about.md',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AccountRoute = AccountRouteImport.update({
+  id: '/account',
+  path: '/account',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ChangelogRoute = ChangelogRouteImport.update({
@@ -102,6 +112,16 @@ const LlmsDottxtRoute = LlmsDottxtRouteImport.update({
   path: '/llms.txt',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginDotmdRoute = LoginDotmdRouteImport.update({
+  id: '/login.md',
+  path: '/login.md',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OpenapiDotjsonRoute = OpenapiDotjsonRouteImport.update({
   id: '/openapi.json',
   path: '/openapi.json',
@@ -132,9 +152,19 @@ const ApiSearchRoute = ApiSearchRouteImport.update({
   path: '/api/search',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiVoltsRoute = ApiVoltsRouteImport.update({
+  id: '/api/volts',
+  path: '/api/volts',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DocsSplatRoute = DocsSplatRouteImport.update({
   id: '/docs/$',
   path: '/docs/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: '/api/auth/$',
+  path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LlmsDotmdxDocsSplatRoute = LlmsDotmdxDocsSplatRouteImport.update({
@@ -147,6 +177,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/about.md': typeof AboutDotmdRoute
+  '/account': typeof AccountRoute
   '/changelog': typeof ChangelogRoute
   '/changelog.md': typeof ChangelogDotmdRoute
   '/contact': typeof ContactRoute
@@ -158,19 +189,24 @@ export interface FileRoutesByFullPath {
   '/index.md': typeof IndexDotmdRoute
   '/llms-full.txt': typeof LlmsFullDottxtRoute
   '/llms.txt': typeof LlmsDottxtRoute
+  '/login': typeof LoginRoute
+  '/login.md': typeof LoginDotmdRoute
   '/openapi.json': typeof OpenapiDotjsonRoute
   '/privacy': typeof PrivacyRoute
   '/privacy.md': typeof PrivacyDotmdRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/search': typeof ApiSearchRoute
+  '/api/volts': typeof ApiVoltsRoute
   '/docs/$': typeof DocsSplatRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
   '/llms.mdx/docs/$': typeof LlmsDotmdxDocsSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/about.md': typeof AboutDotmdRoute
+  '/account': typeof AccountRoute
   '/changelog': typeof ChangelogRoute
   '/changelog.md': typeof ChangelogDotmdRoute
   '/contact': typeof ContactRoute
@@ -182,13 +218,17 @@ export interface FileRoutesByTo {
   '/index.md': typeof IndexDotmdRoute
   '/llms-full.txt': typeof LlmsFullDottxtRoute
   '/llms.txt': typeof LlmsDottxtRoute
+  '/login': typeof LoginRoute
+  '/login.md': typeof LoginDotmdRoute
   '/openapi.json': typeof OpenapiDotjsonRoute
   '/privacy': typeof PrivacyRoute
   '/privacy.md': typeof PrivacyDotmdRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/search': typeof ApiSearchRoute
+  '/api/volts': typeof ApiVoltsRoute
   '/docs/$': typeof DocsSplatRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
   '/llms.mdx/docs/$': typeof LlmsDotmdxDocsSplatRoute
 }
 export interface FileRoutesById {
@@ -196,6 +236,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/about.md': typeof AboutDotmdRoute
+  '/account': typeof AccountRoute
   '/changelog': typeof ChangelogRoute
   '/changelog.md': typeof ChangelogDotmdRoute
   '/contact': typeof ContactRoute
@@ -207,13 +248,17 @@ export interface FileRoutesById {
   '/index.md': typeof IndexDotmdRoute
   '/llms-full.txt': typeof LlmsFullDottxtRoute
   '/llms.txt': typeof LlmsDottxtRoute
+  '/login': typeof LoginRoute
+  '/login.md': typeof LoginDotmdRoute
   '/openapi.json': typeof OpenapiDotjsonRoute
   '/privacy': typeof PrivacyRoute
   '/privacy.md': typeof PrivacyDotmdRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/search': typeof ApiSearchRoute
+  '/api/volts': typeof ApiVoltsRoute
   '/docs/$': typeof DocsSplatRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
   '/llms.mdx/docs/$': typeof LlmsDotmdxDocsSplatRoute
 }
 export interface FileRouteTypes {
@@ -222,6 +267,7 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/about.md'
+    | '/account'
     | '/changelog'
     | '/changelog.md'
     | '/contact'
@@ -233,19 +279,24 @@ export interface FileRouteTypes {
     | '/index.md'
     | '/llms-full.txt'
     | '/llms.txt'
+    | '/login'
+    | '/login.md'
     | '/openapi.json'
     | '/privacy'
     | '/privacy.md'
     | '/sitemap.xml'
     | '/api/mcp'
     | '/api/search'
+    | '/api/volts'
     | '/docs/$'
+    | '/api/auth/$'
     | '/llms.mdx/docs/$'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/about'
     | '/about.md'
+    | '/account'
     | '/changelog'
     | '/changelog.md'
     | '/contact'
@@ -257,19 +308,24 @@ export interface FileRouteTypes {
     | '/index.md'
     | '/llms-full.txt'
     | '/llms.txt'
+    | '/login'
+    | '/login.md'
     | '/openapi.json'
     | '/privacy'
     | '/privacy.md'
     | '/sitemap.xml'
     | '/api/mcp'
     | '/api/search'
+    | '/api/volts'
     | '/docs/$'
+    | '/api/auth/$'
     | '/llms.mdx/docs/$'
   id:
     | '__root__'
     | '/'
     | '/about'
     | '/about.md'
+    | '/account'
     | '/changelog'
     | '/changelog.md'
     | '/contact'
@@ -281,13 +337,17 @@ export interface FileRouteTypes {
     | '/index.md'
     | '/llms-full.txt'
     | '/llms.txt'
+    | '/login'
+    | '/login.md'
     | '/openapi.json'
     | '/privacy'
     | '/privacy.md'
     | '/sitemap.xml'
     | '/api/mcp'
     | '/api/search'
+    | '/api/volts'
     | '/docs/$'
+    | '/api/auth/$'
     | '/llms.mdx/docs/$'
   fileRoutesById: FileRoutesById
 }
@@ -295,6 +355,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
   AboutDotmdRoute: typeof AboutDotmdRoute
+  AccountRoute: typeof AccountRoute
   ChangelogRoute: typeof ChangelogRoute
   ChangelogDotmdRoute: typeof ChangelogDotmdRoute
   ContactRoute: typeof ContactRoute
@@ -306,13 +367,17 @@ export interface RootRouteChildren {
   IndexDotmdRoute: typeof IndexDotmdRoute
   LlmsFullDottxtRoute: typeof LlmsFullDottxtRoute
   LlmsDottxtRoute: typeof LlmsDottxtRoute
+  LoginRoute: typeof LoginRoute
+  LoginDotmdRoute: typeof LoginDotmdRoute
   OpenapiDotjsonRoute: typeof OpenapiDotjsonRoute
   PrivacyRoute: typeof PrivacyRoute
   PrivacyDotmdRoute: typeof PrivacyDotmdRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   ApiMcpRoute: typeof ApiMcpRoute
   ApiSearchRoute: typeof ApiSearchRoute
+  ApiVoltsRoute: typeof ApiVoltsRoute
   DocsSplatRoute: typeof DocsSplatRoute
+  ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   LlmsDotmdxDocsSplatRoute: typeof LlmsDotmdxDocsSplatRoute
 }
 
@@ -337,6 +402,13 @@ declare module '@tanstack/react-router' {
       path: '/about.md'
       fullPath: '/about.md'
       preLoaderRoute: typeof AboutDotmdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/account': {
+      id: '/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AccountRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/changelog': {
@@ -416,6 +488,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LlmsDottxtRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login.md': {
+      id: '/login.md'
+      path: '/login.md'
+      fullPath: '/login.md'
+      preLoaderRoute: typeof LoginDotmdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/openapi.json': {
       id: '/openapi.json'
       path: '/openapi.json'
@@ -458,11 +544,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSearchRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/volts': {
+      id: '/api/volts'
+      path: '/api/volts'
+      fullPath: '/api/volts'
+      preLoaderRoute: typeof ApiVoltsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/docs/$': {
       id: '/docs/$'
       path: '/docs/$'
       fullPath: '/docs/$'
       preLoaderRoute: typeof DocsSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/$': {
+      id: '/api/auth/$'
+      path: '/api/auth/$'
+      fullPath: '/api/auth/$'
+      preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/llms.mdx/docs/$': {
@@ -479,6 +579,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
   AboutDotmdRoute: AboutDotmdRoute,
+  AccountRoute: AccountRoute,
   ChangelogRoute: ChangelogRoute,
   ChangelogDotmdRoute: ChangelogDotmdRoute,
   ContactRoute: ContactRoute,
@@ -490,13 +591,17 @@ const rootRouteChildren: RootRouteChildren = {
   IndexDotmdRoute: IndexDotmdRoute,
   LlmsFullDottxtRoute: LlmsFullDottxtRoute,
   LlmsDottxtRoute: LlmsDottxtRoute,
+  LoginRoute: LoginRoute,
+  LoginDotmdRoute: LoginDotmdRoute,
   OpenapiDotjsonRoute: OpenapiDotjsonRoute,
   PrivacyRoute: PrivacyRoute,
   PrivacyDotmdRoute: PrivacyDotmdRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   ApiMcpRoute: ApiMcpRoute,
   ApiSearchRoute: ApiSearchRoute,
+  ApiVoltsRoute: ApiVoltsRoute,
   DocsSplatRoute: DocsSplatRoute,
+  ApiAuthSplatRoute: ApiAuthSplatRoute,
   LlmsDotmdxDocsSplatRoute: LlmsDotmdxDocsSplatRoute,
 }
 export const routeTree = rootRouteImport

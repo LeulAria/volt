@@ -1,0 +1,151 @@
+---
+title: Changes and review
+description: >-
+  Review what an agent changed in Volt: the Files Changed card, Keep and Undo for a hunk, a file or
+  everything, the Changes tab, Find Issues, Add to Chat, and checkpoints that revert files to an
+  earlier message.
+icon: FileDiff
+---
+
+Every edit an agent makes is pending until you decide what happens to it. This page covers where the edits show up, how to keep or undo them, how to send a line back to the agent, and how checkpoints take the project back to an earlier point of a chat.
+
+## Where changes show up
+
+| Place | What it shows |
+| --- | --- |
+| **File edit cards** in a reply | Each file edit is its own card with a peek of its diff. |
+| **Files Changed** card | At the end of a turn, every file the reply changed, once each, with lines added and removed. |
+| **Keep/Undo widget** in the editor | Pending hunks inside an open file, with the turn and the agent's reason for each hunk. |
+| **Changes tab** | Every pending and uncommitted change of the chat beside the conversation. |
+| **Agent Turns** | The chat's turns as a list, each with the files it changed, including what each subagent changed. |
+
+## The Files Changed card
+
+When a turn ends, the reply closes with an **N Files Changed** card.
+
+- Click the header to fold or unfold the card. A folded card stays folded when the thread redraws.
+- **View as Tree** and **View as List** switch between a folder tree and a flat list.
+- Click a file to open that turn's diff, scrolled to the file.
+- A subagent's edits are listed with the rest. **Open Subagent Changes** shows only what that subagent changed.
+
+### Right-click menu
+
+Right-click a file in the card for the path menu:
+
+| Item | What it does |
+| --- | --- |
+| **Open Changes** | Opens the file's diff for that turn. |
+| **Open** | Opens the file itself. |
+| **Reveal in Finder** | Shows the file in the file manager (**Reveal in File Explorer** on Windows). Local folders only. |
+| **Copy Path** | Copies the file's path. |
+
+Right-click a folder in the tree view for **Reveal in Finder** and **Copy Path**.
+
+## Keep or undo
+
+You can decide at three levels. Undo puts the text back as it was before the agent's edit. Keep accepts the edit and removes it from review.
+
+| Level | Keep | Undo |
+| --- | --- | --- |
+| One hunk | **Keep** on the hunk (command: **Keep Agent Change**) | **Undo** on the hunk (command: **Undo Agent Change**) |
+| One file | **Keep File** (**Keep Agent Changes in File**) | **Undo File** (**Undo Agent Changes in File**) |
+| Everything | **Keep All** (**Keep All Agent Changes**) | **Undo All** (**Undo All Agent Changes**) |
+
+**Keep All** and **Undo All** sit in the Changes header. **Go to Next Agent Change** and **Go to Previous Agent Change** move between pending hunks, and the widget shows where you are, such as "2 of 5".
+
+<Callout type="info" title="Your own edits are protected">
+  If you or another chat edited the same lines after the agent, Volt says so before it undoes anything: undoing would
+  discard those edits too. A file the agent created is deleted by an undo, and a file the agent deleted comes back.
+</Callout>
+
+### Undo one hunk in a review diff
+
+Review diffs have an undo button beside each hunk. It reverts that hunk and saves the file.
+
+## The Changes tab
+
+Open it from the right panel's list, the **+** menu, or with <kbd>⌃</kbd><kbd>⌥</kbd><kbd>C</kbd> (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>C</kbd> on Windows and Linux).
+
+The **Changes to show** menu in the header picks what the diff covers:
+
+| Scope | Shows |
+| --- | --- |
+| **Pending Changes** | The agent's edits that wait for Keep or Undo. |
+| **Uncommitted** | Everything not yet committed. |
+| **Staged** / **Unstaged** | One side of the index. |
+| **Last Agent Turn** | The last turn as one diff. |
+| **Turn N** | One turn of the chat. |
+| **Commits** | A submenu of commits to show one. |
+
+Pending changes are listed first, and the header shows exact edit counts. **Previous file**, **Next file**, **Previous change** and **Next change** step through the diff.
+
+### Find Issues
+
+**Find Issues** in the Changes header has the chat's agent review the changes for bugs without editing anything.
+
+- **Find Issues In** picks what is reviewed.
+- **With Instructions** asks "What should the review focus on?" first, for example "Check the error handling and the new API's callers".
+
+### Add to Chat
+
+Hover a line of a review diff and click **Add to Chat** to send that line back to the agent with a comment. Drag to select several lines.
+
+### Edit Selection and Quick Question
+
+Select code in an editor to get two inline actions:
+
+- **Edit Selection** asks the model for replacement code, which you **Accept** or **Reject**.
+- **Quick Question** answers a question about the selection in place. **Add a follow-up** continues it, and **Send to Chat** moves it into the conversation.
+
+## Checkpoints
+
+Volt takes a Git snapshot before and after every turn. The snapshots are stored under a hidden ref (`refs/volt/*`), so your index and your branches are not touched.
+
+### Revert to a message
+
+<Steps>
+<Step>
+On one of your messages in the chat, choose **Revert Changes Since This Message**.
+</Step>
+<Step>
+Volt lists the files that changed since that message. Confirm with **Revert N Files**.
+</Step>
+<Step>
+The files go back to how they were before that message. The chat stays as it is.
+</Step>
+</Steps>
+
+If you edited a file after the agent did, Volt asks whether to keep your edits (those files stay as they are) or overwrite them with the checkpoint.
+
+### Undo and redo turns
+
+In **Agent Turns**, a turn has **Undo This Turn**, or **Undo This Turn and Later Ones** when other turns follow it. The files the agent changed go back to how they were before the turn, shell side effects included. **Redo Undone Turns** brings them back.
+
+<Callout type="warn" title="What a checkpoint does not undo">
+  A checkpoint restores files in your project. It does not undo a push, a deploy, a publish, a database write, a delete
+  outside the project or a request that writes. The Turn audit under each reply lists what a turn did that no
+  checkpoint undoes.
+</Callout>
+
+<Callout type="info" title="Checkpoints need a local folder">
+  A message has no checkpoint when the chat's project is not a folder on this computer.
+</Callout>
+
+## Files that run code
+
+When an agent in a sandboxed chat changes files that run code later, such as Git hooks, Git config or worktree setup scripts, Volt shows a notice before it runs them outside the sandbox: "Check the changes first". Commits are refused while such changes are not trusted.
+
+## Related settings
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.agent.themedDiffBackgrounds` | `true` | Use the color theme's diff colors as line backgrounds in inline code diffs. Off leaves the lines untinted; the +/- markers keep their colors. |
+
+## Next steps
+
+<Cards>
+  <Card title="Commits and pull requests" href="/docs/workspace/commits-and-pull-requests" description="Turn reviewed changes into commits and a pull request." />
+  <Card title="Git Graph" href="/docs/workspace/git-graph" description="See history with agent attribution." />
+  <Card title="Worktrees and run groups" href="/docs/agents/worktrees-and-run-groups" description="Keep parallel agents' changes apart." />
+  <Card title="Sandbox" href="/docs/security/sandbox" description="What a sandboxed chat can change." />
+</Cards>

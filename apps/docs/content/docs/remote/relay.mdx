@@ -1,0 +1,145 @@
+---
+title: Volt Relay
+description: >-
+  Volt Relay is a small relay you host yourself. Run it with Docker or Node, give it a public https
+  address, pair Volt with it and add runners that take chats.
+icon: Radio
+---
+
+import { Step, Steps } from "fumadocs-ui/components/steps";
+
+This page explains what Volt Relay is and how to run one.
+
+Volt Relay is a small server you host. It does three jobs:
+
+- **Machines.** Runners connect out to the relay and take tasks from Volt. A [cloud machine](/docs/remote/cloud-machines) can connect this way, with no Tailscale.
+- **Cloud tasks.** Volt sends a task to a runner through the relay and gets the result back.
+- **Webhooks.** The relay holds incoming webhooks while your Volt is offline, for 7 days by default.
+
+The relay has no dependencies beyond Node.js. Its source is in
+[`apps/relay`](https://github.com/LeulAria/volt/tree/main/apps/relay) in the Volt repository.
+
+## Run a relay
+
+<Steps>
+<Step>
+
+### Get the source
+
+```bash
+git clone https://github.com/LeulAria/volt.git
+cd volt/apps/relay
+```
+
+</Step>
+<Step>
+
+### Start it
+
+With Docker Compose, which starts a relay and one runner on the same host:
+
+```bash
+export VOLT_RELAY_PUBLIC_URL=https://relay.example.com
+export VOLT_RELAY_ENROLL_KEY=<a long random secret>
+docker compose up -d
+```
+
+The compose file requires `VOLT_RELAY_ENROLL_KEY`. The relay keeps its state in the `/data` volume.
+
+Or with Node.js directly:
+
+```bash
+VOLT_RELAY_PUBLIC_URL=https://relay.example.com npm start
+```
+
+`npm start` runs `node bin/volt-relay.mjs serve`. The relay listens on port `8787`.
+
+</Step>
+<Step>
+
+### Give it a public https address
+
+Put the relay behind a reverse proxy or a tunnel that serves `https` and forwards to port `8787`. Set
+`VOLT_RELAY_PUBLIC_URL` to that address, because the relay uses it in pairing links and hook URLs.
+
+A machine in AWS cannot reach `localhost` or a private address, and plain `http` would carry the pairing token in the
+clear. Volt refuses both for cloud machines.
+
+</Step>
+<Step>
+
+### Pair Volt with it
+
+When no Volt is paired yet, the relay prints a pairing link at startup:
+
+```text
+https://relay.example.com/#pair=...
+```
+
+In Volt, run **Connect to Relay** from the command palette, or choose **Connect to Volt Relay** in
+**Volt Settings > Cloud Machines**, and paste the link. The link is valid for 15 minutes. Make another with:
+
+```bash
+volt-relay pair
+```
+
+In the Docker setup, run it inside the container: `docker compose exec relay volt-relay pair`.
+
+</Step>
+</Steps>
+
+## Settings
+
+The relay reads its settings from environment variables.
+
+| Variable | Default | What it sets |
+| --- | --- | --- |
+| `VOLT_RELAY_PORT` | `8787` | The port it listens on |
+| `VOLT_RELAY_HOST` | `0.0.0.0` | The address it listens on |
+| `VOLT_RELAY_DATA` | `./relay-data` | Where its state is kept (`/data` in Docker) |
+| `VOLT_RELAY_PUBLIC_URL` | The request's Host | The origin used in hook URLs and pairing links |
+| `VOLT_RELAY_ENROLL_KEY` | None | A shared secret that lets runners join without a pairing code |
+| `VOLT_RELAY_HOLD_DAYS` | `7` | How long held webhooks wait for Volt before they expire |
+| `VOLT_RELAY_ADMIN_TOKEN` | Generated into `<data>/admin-token` | The admin token |
+
+`GET /healthz` answers when the relay is up. The Docker image uses it as its health check.
+
+## Runners
+
+A runner is a machine that takes tasks from the relay and runs the agent. The Docker Compose file starts one. To add a
+runner on another machine, run only the runner there and point it at the relay:
+
+```bash
+VOLT_RELAY_URL=https://relay.example.com \
+VOLT_RELAY_ENROLL_KEY=<the relay's enrollment key> \
+npm run runner
+```
+
+A runner joins in one of three ways: the relay's enrollment key, a pairing code from `volt-relay pair --runner`
+(`VOLT_RELAY_PAIRING_CODE`), or a runner token (`VOLT_RELAY_TOKEN`).
+
+| Variable | Default | What it sets |
+| --- | --- | --- |
+| `VOLT_RELAY_URL` | Required | The relay's address |
+| `VOLT_RUNNER_NAME` | The hostname | The name shown in Volt's machine picker |
+| `VOLT_RUNNER_DATA` | `~/.volt-runner` | Where its token and machine id are kept |
+| `VOLT_RUNNER_WORK` | `<data>/work` | Where checkouts go |
+| `VOLT_RUNNER_MAX_PARALLEL` | `1` | Tasks at once |
+| `VOLT_RUNNER_TIMEOUT_MIN` | `30` | Minutes allowed per task |
+| `VOLT_RUNNER_LABELS` | None | Comma-separated labels shown in Volt |
+| `VOLT_RUNNER_GIT_PUSH` | Off | Set to `1` to push result branches to the task's Git remote |
+| `VOLT_RUNNER_SANDBOX` | `auto` | `auto` runs agents in Volt's OS sandbox where it loads, `required` refuses to start without it, `off` never uses it |
+
+### Agent credentials on a runner
+
+Agent credentials stay on the runner's machine. The relay does not hold them.
+
+- **Claude Code:** `CLAUDE_CODE_OAUTH_TOKEN` (or `CLAUDE_CODE_OAUTH_TOKEN_FILE`), or `ANTHROPIC_API_KEY`.
+- **Codex:** `OPENAI_API_KEY`, or `~/.codex/auth.json`.
+
+## Use it from Volt
+
+Once Volt is paired, the relay's runners appear under the relay in **Run on** under the composer. Pick one and the chat
+runs there. A runner has no window, terminal or port forwarding.
+
+To launch AWS machines that connect through the relay, see [Cloud machines](/docs/remote/cloud-machines#connect-with-volt-relay).

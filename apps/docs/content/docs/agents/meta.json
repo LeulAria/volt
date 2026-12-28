@@ -1,0 +1,17 @@
+{
+  "title": "Agents and Chats",
+  "pages": [
+    "chats",
+    "models-and-providers",
+    "accounts",
+    "modes-and-access",
+    "composer",
+    "queue-and-steering",
+    "side-chats-and-subagents",
+    "worktrees-and-run-groups",
+    "context-and-compaction",
+    "usage",
+    "tab-prediction",
+    "voice"
+  ]
+}

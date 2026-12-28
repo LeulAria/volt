@@ -1,0 +1,638 @@
+---
+title: Volt Client
+description: >-
+  Volt Client is Volt's HTTP and API client: send REST, GraphQL, gRPC, WebSocket, SSE, Socket.IO, MQTT, MCP, SOAP and AI
+  requests, keep them in .http files and Postman collections, use environments and variables, chain requests, write
+  tests, and let agents send them too.
+icon: Plug
+---
+
+This page covers Volt Client, the API client built into Volt: how to open it, the ten kinds of request it sends, the
+`.http` file format, environments and variables, authorization, scripts and tests, the AI panels, and how agents use the
+same client through the `ide http` capability.
+
+Requests in Volt Client are files in your project. You and your agents read, edit and send the same ones.
+
+## Open Volt Client
+
+<Steps>
+<Step>
+
+### From the + menu
+
+In the agent window, click **+** in the right panel's tab bar and choose **Volt Client**. It opens as a tab beside the
+chat. The shortcut is <kbd>⌃</kbd><kbd>⌥</kbd><kbd>H</kbd> (Windows and Linux: <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd>).
+
+</Step>
+<Step>
+
+### From a file
+
+Open any `.http` or `.rest` file. Each request in it gets an **Open in Volt Client** link above its request line.
+
+</Step>
+<Step>
+
+### From the command palette
+
+Run **Volt Client: New HTTP Request**. In the IDE layout, Volt Client also has a sidebar container with a **Requests**
+view and a **History** view.
+
+</Step>
+</Steps>
+
+Opening Volt Client by itself always makes a new one, as a terminal or a browser tab does. A link from a file, a history
+entry or an agent's send goes to the client you had in front last.
+
+A new client shows a start page with **New request** (one button per kind), **Test** (Automation, Performance Test,
+Security Scan), and **Start**: **New Collection**, **New .http File** and **Import**.
+
+### The window
+
+| Part | What it holds |
+| --- | --- |
+| Sidebar | **Collections**, **Environments**, **History**, **Automations**, **Performance** and **Security**. The button that shows it is named **Collections, Environments and History**. |
+| Tabs | One tab per open request, with **Close**, **Close Others**, **Close All** and **Move to a New Volt Client Tab**. |
+| Environment picker | The environment that fills `{{variables}}`, with **No Environment**, **New Environment** and **Manage Environments**. |
+| Request | The kind, the method, the URL, **Send**, and tabs for the request's parts. |
+| Response | The answer: status, time, size, headers, body and test results, or a message timeline for a connection. |
+| Edit with AI | A box on top of the request where you describe a change. |
+
+### Keyboard shortcuts
+
+| Action | Shortcut |
+| --- | --- |
+| Send, Connect or Invoke | <kbd>⌘</kbd><kbd>Enter</kbd> (<kbd>Ctrl</kbd><kbd>Enter</kbd>) |
+| Save the request to its file | <kbd>⌘</kbd><kbd>S</kbd> (<kbd>Ctrl</kbd><kbd>S</kbd>) |
+| Send a message on an open connection | <kbd>⌘</kbd><kbd>Enter</kbd> (<kbd>Ctrl</kbd><kbd>Enter</kbd>) in the Message tab |
+| Open Volt Client beside the chat | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>H</kbd> (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd>) |
+
+## The ten request kinds
+
+Click the kind badge at the left of the URL to change what a request is. Every kind is the same request (URL, headers,
+authorization, a body or messages), sent in a different way.
+
+| Kind | Badge | `.http` keyword | What it does | Example URL |
+| --- | --- | --- | --- | --- |
+| HTTP | the method | `GET`, `POST`, ... | REST and any other HTTP request | `https://api.example.com/users` |
+| GraphQL | GQL | `GRAPHQL` | A query or mutation with variables | `https://api.example.com/graphql` |
+| AI Request | AI | `AI` | A prompt to a model provider's API | `https://api.openai.com/v1/chat/completions` |
+| MCP | MCP | `MCP` | JSON-RPC to an MCP server | `https://example.com/mcp` |
+| gRPC | gRPC | `GRPC` | A call from a `.proto` file or server reflection | `localhost:50051` |
+| WebSocket | WS | `WS` or `WEBSOCKET` | Send and receive messages on one socket | `wss://example.com/socket` |
+| Socket.IO | IO | `SOCKETIO` | Emit events and listen for them | `http://localhost:3000` |
+| MQTT | MQTT | `MQTT` | Subscribe to topics and publish to them | `mqtt://localhost:1883` |
+| Server-Sent Events | SSE | `SSE` | Follow a stream of events | `https://example.com/events` |
+| SOAP | SOAP | `SOAP` | An XML envelope with a SOAPAction | `https://example.com/service` |
+
+HTTP methods are `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`, `TRACE` and `CONNECT`.
+
+### One request, one response
+
+HTTP, GraphQL, SOAP, AI Request and MCP send one request and show one response.
+
+- **HTTP.** The URL box takes a URL or a pasted cURL command. The request has **Params** (**Query Params** and
+  **Path Variables**), **Authorization**, **Headers**, **Body**, **Scripts**, **Settings** and **Docs** tabs. The body is
+  none, text in a raw format, form data, URL-encoded, or a file. **Beautify** formats it.
+- **GraphQL.** A **Query** tab and **GraphQL Variables**. It is sent as a POST with the query, its variables and the
+  operation's name.
+- **SOAP.** An **Envelope** tab. It is sent as a POST of `text/xml`. Set the operation in the `SOAPAction` header.
+- **AI Request.** A **Prompt** tab, sent to a provider's chat endpoint.
+- **MCP.** A **Method** and a JSON-RPC body. The session is started and kept for you. **Start a New MCP Session** in the
+  send menu drops it.
+
+### Connections that stay open
+
+gRPC, WebSocket, Socket.IO, MQTT and Server-Sent Events stay open. Their button reads **Connect** (or **Invoke** for
+gRPC) and becomes **Disconnect**. The response is a timeline of messages marked **Sent**, **Received** or
+**Connection**, with a filter, **Keep the newest message in view**, **Copy message** and **Clear messages**. The status
+reads Not connected, Connecting, Connected, Failed, Finished or Disconnected, with a count of messages in and out.
+
+- **WebSocket.** Connect, then send from the **Message** tab.
+- **Socket.IO.** Each message has an **Event** name and is sent with **Emit**. **Engine path** is where the server
+  mounts Socket.IO; the namespace is the URL's own path. **Connect payload** is JSON sent as `auth` when the namespace
+  connects.
+- **MQTT.** Each message has a **Topic** and is sent with **Publish**. **Subscribe to** takes one topic filter per line,
+  subscribed as soon as the broker accepts the connection. **Client ID** is random when empty. QoS is **0, at most once**
+  or **1, at least once**. The name and password come from Authorization, Basic Auth.
+- **Server-Sent Events.** Connect to follow the stream. Every event shows as it arrives.
+- **gRPC.** Pick the service and method from **Methods**, each marked unary, server streams, client streams or both
+  stream. Leave the **Proto** tab's `.proto` file empty to ask the server's reflection service, or choose **Use a .proto
+  File**. Imports are read from beside the file. **Ask the Server Again** refreshes the list. Headers are called
+  **Metadata**.
+
+Tick **Send on Connect** on a message to keep it with the request: it is sent each time the connection opens.
+
+## Collections
+
+A collection is a file in your project. Volt Client finds collection files anywhere in the project.
+
+| Format | File | Holds |
+| --- | --- | --- |
+| Collection | `*.postman_collection.json` (Postman v2.1) | Folders, authorization, variables and scripts |
+| .http File | `*.http`, `*.rest` | Plain text requests, one after another |
+
+Click **New** in the sidebar and choose **Collection** or **.http File**. New files go into the folder set by
+`volt.http.collectionsFolder`.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.http.collectionsFolder` | `http` | The folder, inside a project, where Volt Client writes new collections, environments and imports. Collection files anywhere in the project are found whatever this is set to. |
+
+Right-click a collection, folder or request for **Add Request**, **Add Folder**, **Rename**, **Duplicate**, **Delete**,
+**Open File**, **Run Folder**, **Run Collection**, **Generate Tests**, **Export**, **Open Folder Settings** and **Open
+Collection Settings**. A folder or collection's settings hold authorization, variables and scripts that every request
+below inherits.
+
+### History
+
+**History** lists what you and the agents sent. Filter it, open an entry to see its exchange again, or **Clear History**.
+
+### Import
+
+Choose **Import** and paste or drop a Postman collection or environment, an OpenAPI or Swagger document (JSON or YAML),
+a HAR file, `.http` requests or a cURL command. It is written into the project as a file. Pasting a cURL command into
+the URL box of a request fills that request.
+
+### Export and code snippets
+
+**Export** saves a collection as **Postman collection v2.1** (folders, authorization, variables and scripts, importable
+in Postman) or as an **.http file** (plain text requests; folders become part of each request's name).
+
+**Copy as cURL** and **Code Snippet** in the send menu write the request as code:
+
+| Target | Target |
+| --- | --- |
+| cURL | Python - Requests |
+| HTTPie | Go - net/http |
+| Wget | Java - HttpClient |
+| PowerShell - Invoke-RestMethod | Kotlin - OkHttp |
+| JavaScript - Fetch | C# - HttpClient |
+| JavaScript - Axios | PHP - cURL |
+| Node.js - https | Ruby - Net::HTTP |
+| Swift - URLSession | Rust - reqwest |
+| Dart - http | |
+
+## .http files
+
+`.http` and `.rest` files use the format the REST Client extension and the JetBrains HTTP Client share. A file is a flat
+collection: its `@variables` belong to the collection, and each `###` block is a request. Saving writes a block again
+only when its request changed, so the comments and layout of blocks nobody touched stay as you wrote them.
+
+### A full example
+
+```http title="http/users.http"
+# Users API. Variables at the top belong to the whole file.
+@host = https://api.example.com
+@contentType = application/json
+
+### Sign in
+# @name login
+POST {{host}}/auth/login
+Content-Type: {{contentType}}
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+> {%
+  client.test("signs in", () => {
+    client.assert(response.status === 200);
+  });
+%}
+
+### List users, using the token of the request above
+# @name listUsers
+# @timeout 5000
+# @no-redirect
+GET {{host}}/users
+    ?page=1
+    &limit=10
+Authorization: Bearer {{login.response.body.$.token}}
+# Accept: text/plain
+
+### Get one user
+# @path-variable id 42
+# @disabled-param verbose=true
+GET {{host}}/users/:id
+X-Request-Id: {{$guid}}
+
+### Create a user
+POST {{host}}/users
+Content-Type: {{contentType}}
+Authorization: Bearer {{login.response.body.$.token}}
+
+{
+  "name": "Ada",
+  "createdAt": "{{$isoTimestamp}}",
+  "luckyNumber": {{$randomInt 1 100}}
+}
+
+### A GraphQL query
+GRAPHQL {{host}}/graphql
+
+query Viewer {
+  viewer { id name }
+}
+
+### A WebSocket with two messages sent on connect
+WS wss://example.com/socket
+
+>>>
+{ "type": "hello" }
+
+>>>
+{ "type": "subscribe", "channel": "news" }
+
+### A Socket.IO connection: the text after >>> is the event
+# @engine-path /socket.io
+SOCKETIO http://localhost:3000
+
+>>> chat
+{ "text": "hi" }
+
+### An MQTT connection: the text after >>> is the topic
+# @subscribe sensors/#
+# @client-id volt-docs
+# @qos 1
+MQTT mqtt://localhost:1883
+
+>>> sensors/kitchen
+{ "temperature": 21.5 }
+
+### A gRPC call
+# @proto ./users.proto
+GRPC localhost:50051/users.UserService/GetUser
+
+{ "id": 42 }
+```
+
+### Syntax
+
+| You write | Meaning |
+| --- | --- |
+| `###` | Starts a request. Text after it on the line is the request's title. |
+| `# @name login` | Names the request, so later requests can read its response. |
+| `@host = https://...` | A file variable. It may use environment variables. |
+| `GET https://...` | The request line: a method, or a kind keyword (`GRAPHQL`, `SOAP`, `AI`, `MCP`, `GRPC`, `WS`, `WEBSOCKET`, `SOCKETIO`, `SSE`, `MQTT`), then the URL. |
+| `    ?page=2` and `    &limit=10` | Indented query lines continue the URL. |
+| `Header: value` | A header. Authorization and content type are written as headers. |
+| `# Accept: text/plain` | A header that is commented out: kept in the file, not sent. |
+| A blank line, then text | The body. |
+| `< {% ... %}` above the request line | A script that runs before the send. |
+| `> {% ... %}` after the body | A script that runs on the response. |
+| `>>>` | Starts a message of a connection. Text after it is the Socket.IO event or the MQTT topic. JetBrains' `===` separators read the same. |
+| `MCP SEND` | The next message to the MCP server the block above talks to. |
+| `#` or `//` | A comment. Comment lines above a request line are its description. |
+
+### Directives
+
+Directives are comment lines above a request line. Other tools skip them.
+
+| Directive | Meaning |
+| --- | --- |
+| `# @name <name>` | The request's name, used for chaining. |
+| `# @timeout 5000` | How long to wait for the response, in milliseconds. |
+| `# @no-redirect` | Do not follow redirects. |
+| `# @no-cookie-jar` | Do not send cookies from the cookie jar. |
+| `# @insecure` | Do not verify the server's certificate. |
+| `# @http-version 1.1` or `2` | The HTTP version to send with. |
+| `# @setting <name> <value>` | A request setting with no directive of its own, such as `maxRedirects`, `tlsDisabledProtocols` or `tlsCipherSuites`. |
+| `# @path-variable id 42` | The value of `:id` in the URL. |
+| `# @disabled-param page=2` | A query parameter that is kept but not sent. |
+| `# @proto ./users.proto` | gRPC: the `.proto` file. |
+| `# @subscribe <topic>` | MQTT: a topic to subscribe to. Several lines are several topics. |
+| `# @client-id <id>` | MQTT: the client ID. |
+| `# @qos 0` or `1` | MQTT: the quality of service. |
+| `# @engine-path <path>` | Socket.IO: where the server mounts Socket.IO. |
+| `# @connect-auth <json>` | Socket.IO: the connect payload. |
+
+<Callout type="info" title="Folders in .http files">
+  The format has no folders. When a collection with folders is written as an `.http` file, its requests are written in
+  order and named `Folder / Request`. A signed authorization type (AWS Signature, Hawk and others) is computed for each
+  send, so a plain file cannot hold it: use a collection for those.
+</Callout>
+
+## Environments and variables
+
+Write `{{name}}` anywhere in a URL, header, body or message, and Volt Client fills it in when the request is sent. A
+name that cannot be resolved stays as written, and Volt Client reports it.
+
+### Where values come from
+
+| Source | Where it lives |
+| --- | --- |
+| Environment | The environment picked in the environment picker |
+| File or collection variables | `@name = value` lines in an `.http` file, or a collection's variables |
+| Earlier responses | `{{name.response...}}` of a named request |
+| Dynamic values | Names that start with `$` |
+
+An environment value wins over a file variable of the same name. With **No Environment**, `{{variables}}` resolve from
+globals and collections only.
+
+### Environment files
+
+Click **New**, then **Environment**, or **New Environment** in the environment picker. Volt Client reads these files:
+
+| File | Use |
+| --- | --- |
+| `http-client.env.json` | Environments shared with the project. Also read from `.vscode/http-client.env.json`. |
+| `http-client.private.env.json` | The private twin, for secrets. Keep it out of git. |
+| `*.postman_environment.json` | A Postman environment. |
+
+```json title="http-client.env.json"
+{
+  "$shared": {
+    "contentType": "application/json"
+  },
+  "local": {
+    "host": "http://localhost:3000",
+    "email": "dev@example.com"
+  },
+  "staging": {
+    "host": "https://staging.example.com",
+    "email": "qa@example.com"
+  }
+}
+```
+
+`$shared` is merged into every environment. Run **Volt Client: Select HTTP Environment** or use the picker to switch.
+Values whose names look like secrets (token, secret, password, key, auth) are masked when an agent lists environments.
+
+### Dynamic values
+
+| Token | Value |
+| --- | --- |
+| `{{$guid}}`, `{{$uuid}}`, `{{$random.uuid}}` | A new UUID |
+| `{{$timestamp}}` | The time in seconds since 1970 |
+| `{{$isoTimestamp}}` | The time as an ISO 8601 string |
+| `{{$randomInt min max}}` | A whole number from `min` up to `max` (0 to 1000 when not given) |
+
+## Chain requests
+
+Name a request with `# @name`, send it, and later requests can read its response:
+
+| Expression | Value |
+| --- | --- |
+| `{{login.response.body.$.token}}` | A field of the JSON body, by path |
+| `{{login.response.body.$.items[0].id}}` | Paths take `a.b[0].c` or `a.b.0.c` |
+| `{{login.response.body.*}}` | The whole body |
+| `{{login.response.headers.Location}}` | A response header, matched without case |
+
+```http
+# @name login
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "email": "{{email}}", "password": "{{password}}" }
+
+###
+GET {{host}}/me
+Authorization: Bearer {{login.response.body.$.token}}
+```
+
+For longer flows with checks, conditions and repeats, use an [automation](#automations).
+
+## Authorization
+
+The **Authorization** tab sets how a request signs in. A request, a folder and a collection each have one, and
+**Inherit auth from parent** uses the authorization of the folder or collection above.
+
+| Type | How it works |
+| --- | --- |
+| Inherit auth from parent | Uses the authorization of the folder or collection above. |
+| No Auth | No authorization is sent. |
+| Basic Auth | The username and password are sent in the Authorization header. |
+| Bearer Token | The token is sent in the Authorization header. |
+| JWT Bearer | A JSON Web Token is signed from the payload each time the request is sent, and added to a header or the URL. `{{variables}}` in the payload are filled in first. |
+| Digest Auth | Volt sends the request, reads the realm and nonce from the server's 401 answer, and sends it again with the digest. With Realm and Nonce filled in, the digest goes with the first request. |
+| OAuth 1.0 | The request is signed with the consumer and token secrets (RFC 5849) each time it is sent. |
+| OAuth 2.0 | Sends an access token. See below for getting one. |
+| Hawk Authentication | The request is signed with Hawk (an id, a key, a timestamp and a nonce) each time it is sent. |
+| AWS Signature | The request is signed with AWS Signature Version 4 each time it is sent. |
+| NTLM Authentication | The username and password answer the server's NTLM challenge, a few round trips that Volt makes when the request is sent. |
+| API Key | The key and value are sent as a request header or a query parameter. |
+| Akamai EdgeGrid | The request is signed with Akamai EdgeGrid (EG1-HMAC-SHA256) each time it is sent. |
+| ASAP (Atlassian) | A short-lived token signed with your private key is sent, Atlassian's service-to-service auth. |
+
+A type Volt does not know shows as **Other (kept as in the file)**. Volt does not edit or send it; it stays in the file
+for Postman.
+
+### Get an OAuth 2.0 token
+
+- **Client Credentials**, **Password Credentials** and **Refresh** are one request to the token URL.
+- **Authorization Code**: **Get New Access Token** opens the provider's sign-in in a Volt window and exchanges the code
+  when the provider sends that window to the Callback URL.
+- With **Authorize using browser**, the sign-in opens in your browser instead. Paste the address it ends on (or the
+  code) and choose **Exchange Code**.
+
+Nothing listens on the Callback URL, so any registered address works.
+
+### Cookies
+
+**Cookies** shows the cookies that responses set. They are sent back to their domain on later requests. Turn that off
+for one request with **Disable cookie jar** in its Settings tab.
+
+## Request settings
+
+Each request has a **Settings** tab. **Restore default** puts a setting back.
+
+| Setting | What it does |
+| --- | --- |
+| HTTP version | **Auto** (HTTP/2 when the server offers it, else HTTP/1.x), **HTTP/1.x** or **HTTP/2**. |
+| Enable SSL certificate verification | Verify SSL certificates when sending a request. A failure aborts the request. |
+| Automatically follow redirects | Follow HTTP 3xx responses as redirects. |
+| Follow original HTTP Method | Redirect with the original HTTP method instead of GET. |
+| Follow Authorization header | Keep the authorization header when a redirect goes to a different host name. |
+| Remove referer header on redirect | Remove the referer header when a redirect happens. |
+| Enable strict HTTP parser | Restrict responses with invalid HTTP headers. |
+| Encode URL automatically | Encode the URL's path, query parameters and authentication fields. |
+| Disable cookie jar | Cookies in the cookie jar are not added as headers for this request. |
+| Use server cipher suite during handshake | Use the server's cipher suite order instead of the client's. |
+| Maximum number of redirects | A cap on the redirects to follow. |
+| TLS/SSL protocols disabled during handshake | The SSL and TLS versions to turn off. All others stay on. |
+| Cipher suite selection | The order of cipher suites used to set up a secure connection. |
+| Request timeout | How long to wait for the response, in milliseconds. Empty waits the default 60 seconds. |
+
+Requests are sent from Volt's main process, not from a web page. Local APIs without CORS headers answer, and every
+response header shows.
+
+## Scripts and tests
+
+The **Scripts** tab holds a pre-request script and a post-response script. Postman's `pm.test`, `pm.expect` and
+`pm.sendRequest` work, as do an `.http` file's `< {% %}` and `> {% %}` handlers. Scripts run in a worker, so a
+collection's code never runs in the window. A folder's or collection's scripts run for every request below it.
+
+```js title="Post-response"
+pm.test("status is 200", () => {
+  pm.response.to.have.status(200);
+});
+```
+
+Test results show with the response, one row per test. **Run Folder** and **Run Collection** send every request in order
+and show each status with its tests and the totals.
+
+## Edit, test and document with AI
+
+The AI panels use the models you set up in Volt. With none, they say: "No model is set up. Add one in Settings, Providers
+& Models." See [Models and providers](/docs/agents/models-and-providers).
+
+### Edit with AI
+
+**Edit with AI** sits on top of a request. Toggle it from the tab's menu (**Edit with AI**, **Hide Edit with AI**).
+
+<Steps>
+<Step>
+
+Type what you want in **Describe a change or paste cURL; @ to mention a request**. Type `@` to mention another request.
+
+</Step>
+<Step>
+
+Pick the model in the box. It names the model that edits the request.
+
+</Step>
+<Step>
+
+Press **Send**. The box shows **Working…**, then what it changed, or **Sent the request** when it sent the
+request for you.
+
+</Step>
+<Step>
+
+Choose **Undo** to take the change back, or **Start a new conversation** to clear the thread.
+
+</Step>
+</Steps>
+
+### Generate tests
+
+**Generate Tests** has a model read a response and write its tests. Send the request first: the tests are written from
+its response. Optionally say what the tests should check, pick the model, and choose **Generate and Run**. The tests are
+added under Scripts, Post-response, and run right away on that response. **Generate Tests for Requests** in the sidebar
+does this for many requests.
+
+### Docs
+
+The **Docs** tab documents a request in Markdown. A collection and a folder have their own docs.
+
+### Add to Chat
+
+**Add to Chat** in a tab's menu hands the request to the chat beside it.
+
+## Automations
+
+An automation runs requests one after the other, passes values between them and checks each answer: an end-to-end test
+of your API. Choose **New**, then **Automation**. It is saved as `<name>.volt-flow.json`.
+
+| Step | What it does |
+| --- | --- |
+| `request` | Sends a saved request (by collection and path) or an inline one. It can extract values, assert on the answer and retry. |
+| `delay` | Waits a number of milliseconds. |
+| `set` | Sets variables. |
+| `group` | Groups steps as `setup`, `steps` or `teardown`. Teardown runs after a failure too. |
+| `condition` | Runs its steps only when a check holds. |
+| `repeat` | Repeats its steps a number of times, for each item of a JSON array, or until a check holds. |
+
+- **Extract** reads a value from `json`, `header`, `status`, `text`, `regex`, `cookie` or `time`. Extracted values
+  become `{{variables}}` in later steps.
+- **Assert** checks `status`, `time`, `header`, `json`, `text`, `size`, `contentType`, `schema` or `variable` with
+  `equals`, `notEquals`, `contains`, `notContains`, `matches`, `exists`, `notExists`, `gt`, `gte`, `lt`, `lte`, `in`,
+  `type`, `length` or `schema`.
+- **Settings** are iterations, a delay between steps, stop on failure, a timeout and whether variables persist.
+- **Data rows**, from a file or inline, run the flow once per row. Each column is a variable.
+
+<Callout type="info" title="Not the Automations page">
+  These automations are request flows inside Volt Client. Agents that run on a schedule are on the
+  [Automations](/docs/tools/automations) page.
+</Callout>
+
+## Performance tests
+
+A performance test sends load to a request, a WebSocket or an event stream and measures throughput, latency and errors.
+Choose **New**, then **Performance Test**. It is saved as `*.volt-perf.json`.
+
+| Part | Options |
+| --- | --- |
+| Mode | `http`, `ws` or `sse` |
+| Targets | Saved requests or inline ones, each with a weight |
+| Load | Users, and a duration or a number of requests |
+| Profile | `fixed`, `rampUp`, `spike` or `peak` |
+| Limits | Requests per second, warm-up, think time, timeout |
+| Thresholds | `p50`, `p95`, `p99`, `mean`, `max`, `errorRate` or `rps`, compared with a value |
+
+A run shows charts and is kept in the test's history, with a verdict against the thresholds.
+
+## Security scans
+
+A security scan checks the endpoints of your collections for common API weaknesses and reports what it finds. Choose
+**New**, then **Security Scan**. It is saved as `*.volt-security.json`.
+
+- **Passive checks** always run. They read the answers your requests already get.
+- **Active probes** are opt-in and detection-only. They run only against hosts you ticked in Volt Client.
+- Findings come with evidence (secrets masked), AI triage and a report.
+
+<Callout type="warn" title="Scan only what you own">
+  Only you can authorize a host, and only in Volt Client. An agent cannot add a host to a scan or a load test.
+</Callout>
+
+## Agents and Volt Client
+
+Agents use Volt Client through the `http` capability of the `ide` tool. What an agent sends shows in your **History**,
+and Volt Client opens beside the chat without taking focus.
+
+| Operation | What it does |
+| --- | --- |
+| `list`, `get` | The project's collections as a tree; one request or collection as JSON |
+| `envs`, `set_env` | Environments with their variables (secrets masked); create, change or select one |
+| `send` | Sends a saved request, or a method and URL, or a cURL command, of any of the ten kinds |
+| `run` | Sends every request of a collection or folder in order, with their tests |
+| `snippet` | The request as code |
+| `import`, `export` | Postman, OpenAPI or Swagger, HAR, `.http` and cURL in; Postman v2.1 or `.http` out |
+| `create_collection`, `update_collection`, `create_folder`, `save_request`, `rename`, `duplicate`, `move`, `delete` | Edit collections |
+| `automation_list`, `automation_get`, `automation_save`, `automation_run`, `automation_delete` | Request flows |
+| `perf_list`, `perf_get`, `perf_save`, `perf_run`, `perf_report` | Performance tests |
+| `security_list`, `security_get`, `security_save`, `security_scan`, `security_report` | Security scans |
+
+A connection (gRPC, WebSocket, Socket.IO, SSE, MQTT) opened by an agent sends its messages, listens for a few seconds,
+closes, and returns every message.
+
+### Limits on agents
+
+- A sandboxed chat follows its network rules for every send. See [Sandbox](/docs/security/sandbox).
+- `perf_run` and `security_scan` do not run in a sandboxed chat.
+- An agent's load test is capped at 120 seconds and 200 users, and runs only against localhost, private addresses or
+  hosts you confirmed for that test in Volt Client.
+- Active security probes run only when you authorized every host. Otherwise the scan is passive only.
+
+## Common questions
+
+<Accordions>
+<Accordion title="Where are my requests saved?">
+  In your project, as `.http` files or Postman collection files. New ones go to the folder named by
+  `volt.http.collectionsFolder` (default `http`). Commit them to share them with your team and your agents.
+</Accordion>
+<Accordion title="Can I use my existing REST Client or JetBrains .http files?">
+  Yes. Volt Client reads the shared format, including `# @name`, file variables, `http-client.env.json`,
+  `# @no-redirect`, `# @no-cookie-jar` and JetBrains' `===` message separators.
+</Accordion>
+<Accordion title="Why does a local API answer here but not in my browser?">
+  Requests are sent from Volt's main process, so CORS does not apply and every response header shows.
+</Accordion>
+<Accordion title="Does Volt Client work in the web and phone apps?">
+  Yes. There it sends through your computer, so WebSocket, SSE, Socket.IO, MQTT, gRPC and load tests work too.
+</Accordion>
+<Accordion title="A variable stays as {{name}} in the request. Why?">
+  Nothing defines it. Check the environment picker, the file's `@variables`, and that a chained request was sent first.
+</Accordion>
+</Accordions>
+
+## Next steps
+
+<Cards>
+  <Card title="Browser" href="/docs/workspace/browser" description="Test the page that calls your API, in the in-app browser." />
+  <Card title="Sandbox" href="/docs/security/sandbox" description="How a chat's network rules apply to what agents send." />
+  <Card title="Host tools" href="/docs/reference/host-tools" description="Every tool Volt gives agents, including ide." />
+  <Card title="Workflows" href="/docs/tools/workflows" description="Chain agents, shell steps and HTTP requests on a canvas." />
+</Cards>

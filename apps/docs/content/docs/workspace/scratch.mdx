@@ -1,0 +1,148 @@
+---
+title: Scratch board
+description: >-
+  Scratch is Volt's whiteboard for you and your agents: draw shapes, arrows, text and diagrams,
+  paste Mermaid, send a selection to an agent with Ask Agent, read the agent dock, and let agents
+  draw architecture diagrams with scratch_draw.
+icon: PenTool
+---
+
+Scratch is an infinite whiteboard you share with agents. You sketch, write and diagram on it, then ask an agent about what you selected. The agent draws its answer back beside your drawing. This page covers drawing, working with agents on a board, and how boards are saved.
+
+## Open Scratch
+
+- Click the notebook icon before **New Chat** for the full-page board.
+- Pick **Scratch** from the right panel's list, or press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>S</kbd> (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd> on Windows and Linux), to open it beside the chat.
+- Run **Open Scratch**, **Open Scratch Beside Chat** or **New Scratch Board** from the Command Palette.
+- Type `/scratch` in the composer. In a chat that already has turns, it starts a new chat.
+
+The **Boards** list holds every board, with **Search boards**, folders (**New Folder**, **New Board in Folder**), **Pin**, **Rename**, **Archive** and **Delete Board**.
+
+## Draw
+
+| Tool | How it works |
+| --- | --- |
+| **Select** | Click or drag a box to select. |
+| **Hand** | Drag to move the board. Scroll to pan, pinch or <kbd>⌘</kbd> scroll to zoom. Holding <kbd>Space</kbd> while dragging also moves the board. |
+| **Shapes** | Rectangle, ellipse, diamond and more. Drag to size, or click to place. <kbd>Shift</kbd> keeps proportions, <kbd>Alt</kbd> draws from the centre. |
+| **Arrow**, **Line** | Drag for a connector, or click to start one point by point. End on a shape to attach it. |
+| **Draw** | Freehand. Pen pressure works with a stylus. |
+| **Text** | Click to write. Markdown shortcuts work as you type. |
+| **Sticky note**, **Image**, **Frame** | Notes, pictures, and frames whose contents move with them. |
+| **Eraser** | Drag across what to erase. |
+| **Laser pointer** | Point things out. The trail fades away. |
+
+The board has a hand-drawn style. One **Properties** row sets colours, stroke, arrowheads, text, opacity and arrange. **Keep tool** keeps the tool after drawing.
+
+### Library and icons
+
+**Insert from library** adds shapes from sets such as **Basics**, **Flowchart** and **System design** (service, database, queue, cache, load balancer and more). **Add to library** saves a selection to **Your library**. The icon search covers shapes and icons from Aria Icons, for example "postgres", "kubernetes" or "aws lambda".
+
+### Diagrams from Mermaid
+
+**Diagram from Mermaid** takes a pasted flowchart. Nodes become shapes and edges become connectors you can keep editing, with elbow connectors that route around each other and swimlanes for subgraphs. **Diagram as Mermaid** copies a diagram back out.
+
+### Excalidraw
+
+Boards hold Excalidraw drawings, and you can paste shapes copied from Excalidraw. Images are left out when Excalidraw did not put their pictures on the clipboard.
+
+### Useful actions
+
+| Action | Notes |
+| --- | --- |
+| Copy, cut, paste | <kbd>⌘</kbd><kbd>C</kbd>, <kbd>⌘</kbd><kbd>X</kbd>, <kbd>⌘</kbd><kbd>V</kbd>. **Copy as PNG**, **Copy as SVG** and **Copy as text** are in the menu. |
+| **Copy Style** / **Paste Style** | Moves a look from one shape to another. |
+| **Group**, **Align**, **Distribute**, **Tidy Up** | Arrange a selection. |
+| **Wrap selection in frame** | Puts a frame around it. |
+| **Lock** | Stops a shape from moving. |
+| **Find on Board** | Searches the board's text. |
+| **Zoom to Fit**, **Zoom to selection** | Navigation. A minimap (**Show overview**) shows the whole board. |
+| **Highlight Connections** | Hovering a shape greys out everything not connected to it. |
+| **Keyboard Shortcuts** | Lists every shortcut. |
+
+## Work with agents
+
+### Ask Agent
+
+<Steps>
+<Step>
+Select part of the board, or nothing for the whole board.
+</Step>
+<Step>
+Choose **Ask Agent**, or press <kbd>⌘</kbd><kbd>Enter</kbd>.
+</Step>
+<Step>
+Say what the agent should do, for example "Build this UI" or "Review this architecture". With nothing selected you can ask it to make something, such as "Sketch a sign-up flow", and it draws on a free spot of the board.
+</Step>
+<Step>
+The agent reads the board and draws back into a titled frame. A dashed outline with a chip marks each run.
+</Step>
+</Steps>
+
+Drag a chip to move the whole diagram. Click it to open the run's chat in the dock. **Hide outline** and **Remove Outline** clean up when you are done.
+
+### The agent dock
+
+The dock at the bottom of the board holds the run's chat. It opens with only the text box.
+
+- **Worked for…** shows the transcript.
+- **Collapse to Chip** folds the dock away.
+- A press on the board closes the dock.
+
+Each run is its own chat thread, and every chat from one board shares one project. **Agents on this board** lists them with their state, such as **Working**, **Needs you** or **Ready**.
+
+### Comments
+
+Turn on comments, then click something to comment on it, drag a box round several things, or click an empty spot. Comments wait as numbered pins and go to an agent together with **Send**.
+
+### Diagrams agents draw
+
+Agents read and draw with two tools:
+
+| Tool | What it does |
+| --- | --- |
+| `scratch_read` | Reads a board, or the selection. |
+| `scratch_draw` | Draws icon-card architecture diagrams: groups, cards and numbered links routed around boxes. It also draws pages and free-form sketches, shown in the chat. |
+
+Turn both off with `volt.scratch.agentTools`.
+
+### Boards in a chat
+
+- Mention a board with `@` in the composer to attach it to a message.
+- **Send Board to Agent** and **Start a chat with this** start a chat from a board.
+- A row in the chat toolbar opens the chat's board.
+
+## Saving, versions and files
+
+Boards save on their own across windows.
+
+- **Version History** restores an earlier version of a board. Scratch keeps one every ten minutes while you work (`volt.scratch.snapshotMinutes`).
+- A deleted board moves to the trash for 30 days (`volt.scratch.trashDays`). You can undo right after.
+- **Save Board as File** saves the board to a file. Your edits keep the file up to date, and opening the file shows the board.
+- **Export as PNG**, **Export as SVG** and **Export Selection** make pictures.
+
+## Settings
+
+These are on the **Canvas & Scratch** settings page.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.scratch.enabled` | `true` | Show Scratch, the whiteboard, in the home bar and the sidebar rail. |
+| `volt.scratch.agentTools` | `true` | Let agents read Scratch boards and draw diagrams on them (`scratch_read`, `scratch_draw`). |
+| `volt.scratch.hideChatsList` | `true` | Put the chats list away while Scratch is open, and bring it back on leaving. |
+| `volt.scratch.highlightConnections` | `true` | Hovering a shape greys out everything not connected to it. Hovering a connector keeps only what it joins. |
+| `volt.scratch.newBoard.theme` | `auto` | The look of new boards: `auto`, `light` or `dark`. Auto follows the Volt theme. |
+| `volt.scratch.newBoard.grid` | `dots` | The grid new boards show: `dots`, `lines` or `none`. |
+| `volt.scratch.newBoard.background` | `#ffffff` | The background colour of new boards. Dark boards invert it. |
+| `volt.scratch.newBoard.snapToObjects` | `true` | New boards snap moved elements to the edges and centres of others. |
+| `volt.scratch.newBoard.snapToGrid` | `false` | New boards snap elements to the grid. |
+| `volt.scratch.snapshotMinutes` | `10` | Minutes of editing between the versions Volt keeps of each board: `0`, `5`, `10`, `30` or `60`. `0` keeps none besides the one a session starts from. |
+| `volt.scratch.trashDays` | `30` | Days a deleted board stays in the trash: `7`, `30`, `90` or `365`. |
+
+## Next steps
+
+<Cards>
+  <Card title="Canvas" href="/docs/workspace/canvas" description="Live screens and documents agents design." />
+  <Card title="Notes" href="/docs/workspace/notes" description="Rich notes with drawings." />
+  <Card title="Side chats and subagents" href="/docs/agents/side-chats-and-subagents" description="How runs from a board become chats." />
+</Cards>

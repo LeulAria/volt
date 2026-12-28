@@ -1,0 +1,123 @@
+---
+title: Artifacts
+description: >-
+  Artifacts are the versioned documents, spreadsheets, slides, images, videos and audio that agents
+  produce in Volt: the Artifacts list under each chat, preview and source, version history, Compare
+  Versions, Restore, Play for HTML, and Export as PowerPoint for decks.
+icon: Package
+---
+
+<Callout type="info" title="New">
+  Arrives in the next release.
+</Callout>
+
+When an agent produces a file you would hand to someone, such as a report, a sheet, a deck, a picture or a video, Volt keeps it as an artifact with every version. This page covers where artifacts are listed, previewing and editing them, version history, comments, and export.
+
+## What counts as an artifact
+
+At the end of each turn Volt looks at what changed on disk while the turn ran, whoever wrote it: an edit tool, a script, a renderer the agent started, or a subagent. It keeps the agent's own output files, plus files outside the project that the turn names.
+
+- One turn makes one version of a file: its last state. The edits on the way there are in the transcript.
+- Versions are stored in Volt's own data folder. The project is not changed.
+
+Artifacts are grouped by kind: **Documents** (such as Markdown, Word and text), **Spreadsheets** (such as Excel), **Presentations** (such as PowerPoint), **Images**, **Videos**, **Audio** and **Other**.
+
+## Where artifacts are listed
+
+- **In the reply.** A turn that produced artifacts shows a card for them. Click one to open it.
+- **In the sidebar.** The **Artifacts** fold under a chat lists every artifact of that chat, with a count such as "3 Artifacts". **Hide Artifacts** and **Show Artifacts** toggle the fold.
+
+The fold's menu changes the list:
+
+| Option | Choices |
+| --- | --- |
+| Grouping | **Group by Folder**, **Group by Type**, **Flat List** |
+| Sorting | **Sort by Last Changed**, **Sort by Name**, **Sort by Type** |
+
+Right-click an artifact for **Open**, **Play** (HTML), **View Version History**, **Compare with Current**, **Rename**, **Download**, **Reveal in Finder** (**Reveal in File Explorer** on Windows), **Open in Default App** and **Delete**.
+
+<Callout type="info" title="Rename and delete">
+  **Rename** renames the file in the project, and its versions stay with it. **Delete Artifact** deletes every stored
+  version for good. Tick **Also move the file to the Trash** to remove the file too.
+</Callout>
+
+## Preview and edit
+
+An artifact opens in its own editor.
+
+- **Show Preview** and **Show Source** switch between the rendered file and its text.
+- Markdown and office documents can be edited in place. Edits go to the file as you make them, and become a version when you save, stop for a while or leave the tab.
+- Spreadsheets show their sheets. Very large sheets show their first rows only. **Export Sheet as CSV** saves one sheet.
+- Slide decks show "Slide 2 of 12" with previous and next.
+- **Edit as** another format saves a copy beside the file in that format and opens it. The original stays as it is.
+
+### Play an HTML page
+
+**Play** opens an HTML artifact as a running page instead of its source.
+
+## Version history
+
+**Version History** lists the versions, newest first. Each row says where it came from: **Initial generation**, **Updated**, **Edited in Volt**, **Edited outside the chat**, **Restored from** a version, or **Converted from** a format.
+
+| Action | What it does |
+| --- | --- |
+| **Open** a version | Shows that version. |
+| **Compare Versions** / **Compare with** | Shows two versions side by side. **Stop Comparing** returns. **Before the agent's changes** compares with the file as it was. |
+| **Restore This Version** | Makes that version current again, as a new version. |
+| **Download** | Saves a copy of that version. |
+| **Delete Version** | Deletes one stored version. The file and its other versions are not affected. |
+
+### How It Was Made
+
+Under the version list, **How It Was Made** says who made the version on show, from what **Request**, step by step, and what its **Checks** said: **Passed** or **Not checked**.
+
+If the file is no longer in the project, the editor says so. Restore a version to bring it back.
+
+## Comment on an artifact
+
+Comments work as they do in the browser.
+
+<Steps>
+<Step>
+Select part of the artifact, or turn on **Select to Comment** and click it.
+</Step>
+<Step>
+Write the comment, or use **Ask the Agent About This**.
+</Step>
+<Step>
+Send it now, or with the others in the batch using **Send comments to the agent**. The comments go to the artifact's chat, which opens if it is not on screen.
+</Step>
+</Steps>
+
+The box at the bottom ("Describe a change, @ for tools") sends a change request for the whole artifact.
+
+## Export
+
+| Action | Result |
+| --- | --- |
+| **Download** / **Download as** | A copy in the current format or one of **Other Formats**. **Download as MD** for documents. |
+| **Export as PDF**, **Print as PDF** | A PDF. Printing needs the Volt desktop app. |
+| **Export as PowerPoint** | A `.pptx` of a slide deck. |
+| **Save as Artifact** | Keeps a file as an artifact. |
+
+### Export a deck as PowerPoint
+
+**Export as PowerPoint** works on slide decks (reveal.js pages). The slides in the saved file are pictures of the deck, so they look the same in PowerPoint and Keynote. It needs the Volt desktop app with Motion and 3D turned on. See [Motion](/docs/tools/motion).
+
+## What agents use
+
+Agents work with office files through `office_read`, `office_edit`, `office_file` and `office_help`. Nothing registers artifacts: Volt finds them from what a turn wrote.
+
+## Settings
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.artifacts.enabled` | `true` | Keep every version of the documents, sheets, slides, images, videos and audio agents produce, and list them under each chat. Versions are stored in Volt's own data folder; the project is not changed. |
+
+## Next steps
+
+<Cards>
+  <Card title="Canvas" href="/docs/workspace/canvas" description="Documents and decks laid out as pages." />
+  <Card title="Studio" href="/docs/tools/studio" description="Edit video and audio artifacts." />
+  <Card title="Changes and review" href="/docs/workspace/changes-and-review" description="Review code changes, which are not artifacts." />
+</Cards>

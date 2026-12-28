@@ -1,0 +1,102 @@
+---
+title: Sound
+description: >-
+  Volt's soundscape: music that follows what your agents do, cues when an agent needs you or a turn
+  ends, soundscapes, your own audio files, and the Sound settings.
+icon: AudioLines
+---
+
+Volt can play a soundscape while you work. The music follows your agents: it changes as they read,
+write, browse or delegate, and short cues tell you when an agent needs you, a turn finished or a
+turn failed. This page covers the player, the soundscapes, where the music comes from and every
+Sound setting.
+
+## The player
+
+The player sits in the title bar. Use it to play or pause the music. Playing or pausing there
+changes `volt.sound.enabled`, so the choice holds after a restart.
+
+These commands are in the Command Palette (<kbd>⌘</kbd><kbd>⇧</kbd><kbd>P</kbd>, or
+<kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>P</kbd> on Windows and Linux):
+
+| Command | What it does |
+| --- | --- |
+| Play or Pause Sound | Starts or stops the music. |
+| Mute or Unmute Sound | Mutes the music and the cues, and keeps their volumes. |
+| Next Soundscape | Switches to the next soundscape. |
+| Add an Audio File | Adds a track of your own to the library. |
+
+## Cues
+
+Three short cues play on top of the music:
+
+- an agent needs you,
+- a turn finished,
+- a turn failed.
+
+Set their loudness with **Cue volume** (`volt.sound.cueVolume`). At 0 they are off; the music is not
+affected.
+
+## Soundscapes
+
+A soundscape is the style of the music. Chats play the default soundscape unless they have one of
+their own.
+
+| Soundscape | Sound |
+| --- | --- |
+| Daylight | Felt piano over warm pads. |
+| Dusk | Lower and darker, with slow strings. |
+| Open Air | Moving air, bowed glass and a little piano. |
+| Deep Focus | Pads and a soft pulse. No melody. |
+| Cinema | Strings to the front, wide and slow. |
+
+## Where the music comes from
+
+Pick the source in **Settings > Sound** or with `volt.sound.source`:
+
+<Tabs items={["Composed by Volt", "Your audio files", "Generated tracks"]}>
+<Tab value="Composed by Volt">
+The default. Volt composes and plays the music on this computer as you work. It never repeats and
+needs no network.
+</Tab>
+<Tab value="Your audio files">
+Audio files you added in **Settings > Sound** with **Add File**. Volt checks each file before it
+uses it.
+</Tab>
+<Tab value="Generated tracks">
+Tracks you generated in **Settings > Sound**. Describe the track, then **Generate**; Volt asks you to
+confirm before it uses a paid service, and shows the cost. Generating needs a key for the service
+(**Add Key**).
+</Tab>
+</Tabs>
+
+<Callout type="info" title="Without usable tracks">
+If the source you picked has no usable tracks, Volt composes the music instead.
+</Callout>
+
+## Quiet moments
+
+- **Rest.** After a set number of minutes with no running agent, the music fades out until the next
+  agent starts (`volt.sound.restAfterMinutes`, 10 by default, 0 keeps it playing).
+- **Voices first.** While Volt reads aloud or a video plays, the music gets quieter. While you
+  dictate or are in a voice call, it stops (`volt.sound.quietForVoices`).
+
+## Settings
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.sound.enabled` | `true` | Play Volt's soundscape. Play and pause in the title bar change this. |
+| `volt.sound.volume` | `50` | How loud the music is, 0 to 100. |
+| `volt.sound.cueVolume` | `60` | How loud the three cues are, 0 to 100. 0 turns them off. |
+| `volt.sound.muted` | `false` | Mute the music and the cues, keeping their volumes. |
+| `volt.sound.soundscape` | Daylight | The soundscape chats play unless they have one of their own. |
+| `volt.sound.source` | `procedural` | Where the music comes from: `procedural` (composed by Volt), `library` (your audio files) or `ai` (generated tracks). |
+| `volt.sound.restAfterMinutes` | `10` | Minutes without a running agent before the music fades out. 0 keeps it playing. |
+| `volt.sound.quietForVoices` | `true` | Lower the music while Volt reads aloud or a video plays; stop it while you dictate or are in a voice call. |
+
+## Next steps
+
+<Cards>
+  <Card title="Voice" href="/docs/agents/voice" description="Dictation, voice chat and Read Aloud." />
+  <Card title="Settings reference" href="/docs/customize/settings" description="Every Volt settings page and setting." />
+</Cards>

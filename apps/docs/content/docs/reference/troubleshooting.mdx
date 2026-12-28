@@ -1,0 +1,137 @@
+---
+title: Troubleshooting
+description: >-
+  Fixes for common Volt problems: installing and updating, agents and models, the sandbox, the agent
+  server, cloud machines, Volt Relay and volt-run. Where the logs are, and how to get help.
+icon: LifeBuoy
+---
+
+This page lists common problems by area with their fixes, then says where Volt keeps its logs and how to report a
+problem.
+
+## Installing and updating
+
+| What you see | What to do |
+| --- | --- |
+| *"Volt" Not Opened*, or no **Restart to Update**, on a Mac | You have 0.0.3 or older, which was not signed. Download the new version once and replace the app. |
+| The icon bounces and nothing opens | You may have the wrong build. Use `arm64` on Apple silicon and `x64` on Intel. Check with `uname -m`. |
+| `volt: command not found` | Run **Shell Command: Install 'volt' command in PATH** in Volt, then open a new terminal. |
+| Windows blocks the installer | Click **More info**, then **Run anyway**. The Windows installers are not code-signed yet. |
+
+The [install guide](/docs/get-started/install) has the full list.
+
+## Agents and models
+
+| What you see | What to do |
+| --- | --- |
+| No model to pick in a new chat | Connect an agent in **Volt Settings**: an agent CLI you are signed in to, an API key or a local model. See [Models and providers](/docs/agents/models-and-providers). |
+| An agent CLI is not found | Install it and sign in the way that tool documents, and make sure it is on your `PATH`. Then restart Volt. |
+| A chat reads **At usage limit** | Your plan with that provider is used up for now. Switch model, or sign in to a second Claude account and let Volt move to it. See [Accounts](/docs/agents/accounts). |
+| An MCP server shows **Needs sign-in** or an error | Hover it to see why. A server that wants a sign-in says so. |
+| Queued messages are not sent | The queue is paused, or the last run failed. Resume the queue from the queued messages card. See [Queue and steering](/docs/agents/queue-and-steering). |
+| An agent says it is done and you doubt it | Open the Turn audit under the reply. It matches each claim against what the turn ran. |
+| The agent keeps asking before every step | The chat is in Supervised. Pick another [access mode](/docs/security/access-and-permissions) or choose **Always Allow** on the prompt. |
+
+## Sandbox
+
+| What you see | What to do |
+| --- | --- |
+| A command fails inside a chat that works in your terminal | The chat is sandboxed. Look at the **Volt Guard** card in the chat, which says what was refused, and check the chat's sandbox level and network. |
+| "Blocked write to ..." | Choose **Allow Folder** on the card to let this chat write there. |
+| "Blocked `<host>`" | Choose **Allow Once** or **Allow for This Chat**, or turn the chat's network access on. |
+| A package install fails with the network off | Turn **Network access** on for the chat. Package registries are then reachable without asking. |
+| `git commit` works but hooks or `.git/config` cannot be changed | By design. A sandboxed chat cannot change git config, hooks or editor configs. Make that change yourself. |
+| The agent cannot read `.env` or `~/.ssh` | By design. Credential files are denied in every sandboxed chat. |
+| A card stopped offering to allow something | It was refused twice or asked too often. Review it in **Settings > Access**. |
+| The agent does not start: "`~/.volt/sandbox.json` has an error" | Fix the JSON at the line named. Volt does not start a sandboxed process without rules you asked for. |
+| The sandbox does not start on Linux | Install bubblewrap 0.12 or newer, plus `socat`. On Ubuntu 24.04 and later, allow unprivileged user namespaces for `bwrap`. |
+| The sandbox does not start in a container | Run the container with `--security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt systempaths=unconfined`. |
+| `pip3` or another `/usr/bin` shim fails on macOS | Some Xcode shims need a system service the sandbox denies. Use the tool from Homebrew or a version manager. |
+| There is no sandbox on Windows | The sandbox is off on Windows for now. |
+| You need to work around it now | Choose **Run Outside Sandbox** on the card, type `off`, and choose **Turn Off Sandbox**. This affects that chat only. |
+
+See [Sandbox](/docs/security/sandbox) for the full model.
+
+## Agent server
+
+The agent server runs your chats outside the window. Most "chat is not loading" problems are there.
+
+| What you see | What to do |
+| --- | --- |
+| "The Volt agent server did not start" | Read `agent-server.log` (see [Logs](#logs)). The last lines name the cause. |
+| Chats do not load, or a window stays disconnected | Run `npx volt-run status` to see whether the server is running and from which build. Then `npx volt-run stop` and reopen Volt. |
+| The port is taken | The server prefers one port per profile in the range 47100 to 47899. Stop the other process, or start with `npx volt-run --port <n>`. |
+| You want to watch the server | Run `npx volt-run --verbose`, which prints the server's log as it runs. |
+
+## Cloud machines and Volt Relay
+
+[Cloud machines](/docs/remote/cloud-machines) maps every setup check to its fix. The short version:
+
+| What you see | What to do |
+| --- | --- |
+| **AWS CLI**: Not installed | `brew install awscli`, then **Check Again**. |
+| **Signed in to AWS**: No credentials or Session expired | `aws login`, `aws sso login` or `aws configure`, then **Check Again**. |
+| **Volt Relay**: Not reachable or Needs an update | Check that the relay is running at a public `https` address, and update it to your Volt's version. |
+| **Tailnet join key**: Not set | Add a Tailscale OAuth client or paste an auth key. |
+| A machine is still billing | Stop or terminate it in **Fleet > Machines**. A machine with the lifetime **Never** has no timer. |
+| A runner does not appear | Check `VOLT_RELAY_URL` and the pairing code. A code is valid for 15 minutes: make another with `volt-relay pair --runner`. |
+| A relay pairing link is refused | It expired. Run `volt-relay pair` and paste the new link into **Connect to Relay…**. |
+
+## Web and phone
+
+| What you see | What to do |
+| --- | --- |
+| A phone cannot reach your computer | Start with `npx volt-run --host 0.0.0.0`, and put both devices on the same network. |
+| A pairing code is refused | Codes are valid for 10 minutes. Make a new one with `npx volt-run pair`. |
+| `volt-run` downloads a build though Volt is installed | The installed Volt is older than 0.0.6 and cannot sign a browser in. Update Volt. |
+| `volt-run` fails to start on a bare Linux server | Install the desktop libraries: `sudo apt install libgtk-3-0 libnss3 libgbm1 libasound2`. |
+| You want the downloaded builds gone | `npx volt-run clean`. |
+
+## Extensions
+
+| What you see | What to do |
+| --- | --- |
+| An extension is missing from the marketplace | Volt installs from [Open VSX](https://open-vsx.org). Extensions that are only on Microsoft's marketplace are not there. |
+| An extension stays off | Volt could not sandbox it, or its files changed since install. Choose **Run Without Sandbox** if you trust it, or reinstall it. |
+| An update is held | The publisher changed, its verification got worse, or it added permissions. Review and approve the update. |
+
+## Logs
+
+| Log | Where |
+| --- | --- |
+| Agent server | `agent-server.log` in the `logs` folder of the user data folder |
+| Window, extension host and other editor logs | The same `logs` folder. Run **Developer: Open Logs Folder** from the Command Palette. |
+| Agent server files (token, runtime info) | `agentServer` in the user data folder |
+
+On a Mac the user data folder is `~/Library/Application Support/Volt`. Each release channel has its own.
+`npx volt-run status` prints the log's path for the current profile.
+
+<Callout type="warn" title="Before you share a log">
+  Logs can hold file paths and command output. Read a log and remove anything private before you attach it to an issue.
+</Callout>
+
+## Start again with a clean profile
+
+To check whether a problem comes from your settings or data, start Volt with a separate, empty profile. Nothing in
+your real profile is touched.
+
+```sh
+volt --user-data-dir /tmp/volt-clean
+```
+
+A profile has its own settings, chats, agent server, port and token.
+
+## Get help
+
+- [Open an issue](https://github.com/LeulAria/volt/issues/new/choose) with your system, chip and Volt version (**Volt > About Volt**).
+- Ask on [Discord](https://discord.gg/SJ97jqDVN).
+- For a security problem, follow [SECURITY.md](https://github.com/LeulAria/volt/blob/main/SECURITY.md) instead of opening a public issue.
+
+## Next steps
+
+<Cards>
+  <Card title="FAQ" href="/docs/reference/faq" description="Short answers to common questions." />
+  <Card title="Sandbox" href="/docs/security/sandbox" description="Why a command was blocked, and how to allow it." />
+  <Card title="Command line" href="/docs/reference/cli" description="volt-run status, stop, pair and clean." />
+  <Card title="Install" href="/docs/get-started/install" description="Install and update Volt." />
+</Cards>

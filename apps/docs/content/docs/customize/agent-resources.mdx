@@ -1,0 +1,78 @@
+---
+title: Agent Resources
+description: >-
+  Agent Resources is one page for every agent's instructions, skills, MCP servers and plugins
+  across global and workspace scopes, with Volt's Harness settings and a built-in marketplace.
+icon: Boxes
+---
+
+This page explains the **Agent Resources** page: where to find it, how it groups what your agents load, and how to
+search, scope and extend it.
+
+Claude Code, Codex, Cursor and Volt's own agent each keep instructions, skills and MCP servers in their own folders.
+Agent Resources puts them on one page, so you can inspect, configure and extend your agents without hunting through
+dot folders.
+
+## Open Agent Resources
+
+- Run **Open Agent Resources** from the Command Palette, <kbd>⇧</kbd><kbd>⌘</kbd><kbd>P</kbd> (Windows, Linux: <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>P</kbd>).
+- Or use the Agent Resources section in the chat's side toolbar.
+- It is also under **Manage**.
+
+The page opens as a tab titled **Agent Resources**. **Back** returns to where you were.
+
+## What it shows
+
+| Group | What it lists |
+| --- | --- |
+| Instructions | The instruction files each agent reads, such as `AGENTS.md` and `CLAUDE.md`. |
+| Skills | Skills from every agent's skills folder. See [Skills and plugins](/docs/customize/skills-and-plugins#skills). |
+| MCP servers | Servers from each agent's MCP configuration. See [MCP servers](/docs/customize/mcp-servers). |
+| Plugins | Installed plugins and what each brings. |
+| **Harness** | The control center for Volt's own agent settings. |
+
+Resources are found by what they are and where they live, whichever agent they were written for. Hover a resource to
+see its file tree.
+
+## Scopes
+
+| Scope | What it holds |
+| --- | --- |
+| **Global** | Resources in your home folder. They apply to every project. |
+| Workspace | Resources in the open folder. They apply to that project. |
+
+Use **Scope** to choose which scopes are listed. With no folder open, the page reads "Open a folder to see its
+workspace resources", and the global ones are still listed.
+
+## Search and filter
+
+| Box | What it searches |
+| --- | --- |
+| **Search by name, path or description** | The resources you already have. |
+| **Search skills.sh and marketplaces** | Skills and plugins you can add. Claude's official plugin marketplace is built in. Search ranks names first, and **Added** shows right after an install. |
+
+The files sidebar has a filter for agent resources, so you can see the same files in the Explorer.
+
+## The Harness
+
+**Harness** is the control center for Volt's own agent: the settings that shape how it works, in one place. It is also
+a section of [Skills & Plugins](/docs/customize/skills-and-plugins).
+
+## Agent Resources and Skills & Plugins
+
+Both pages manage what agents load. Use the one that fits the task.
+
+| You want to | Use |
+| --- | --- |
+| See every resource for every agent, by where it lives | **Agent Resources** |
+| Create or edit a skill, rule, command or memory | [**Skills & Plugins**](/docs/customize/skills-and-plugins) |
+| Add or fix an MCP server | [**Skills & Plugins > MCPs**](/docs/customize/mcp-servers) |
+| Check hook runs | **Skills & Plugins > Hooks**, **Execution Log** |
+
+## Next steps
+
+<Cards>
+  <Card title="Skills and plugins" href="/docs/customize/skills-and-plugins" description="Create skills, rules, commands, hooks and memories." />
+  <Card title="MCP servers" href="/docs/customize/mcp-servers" description="Add servers and approve a project's own." />
+  <Card title="Models and providers" href="/docs/agents/models-and-providers" description="Connect the agents whose resources are listed here." />
+</Cards>

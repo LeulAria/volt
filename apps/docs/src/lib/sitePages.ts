@@ -100,7 +100,7 @@ export const PRIVACY_PAGE: InfoPage = {
   title: "Privacy.",
   description:
     "What this website and the Volt app collect: no cookies or ads on the site, aggregated page-view counts, and no telemetry from the app.",
-  updated: "2026-11-02",
+  updated: "2026-12-27",
   sections: [
     {
       heading: "In short",
@@ -115,6 +115,7 @@ export const PRIVACY_PAGE: InfoPage = {
         "Page views are counted with Vercel Web Analytics. It uses no cookies; a visitor is told apart by a hash of the request that is discarded after 24 hours. It records the page, the referring site, your country and region, your browser, operating system and device type, and we only see aggregated numbers.",
       ],
       items: [
+        "**Log in.** The [login page](/login) keeps the address of your Volt in your browser's local storage, so you don't type it again. It is not sent to us.",
         "**GitHub.** The download page and the header ask GitHub's public API for the latest releases and the star count, straight from your browser, so GitHub sees that request. The release list is kept in your browser's session storage for 10 minutes. Downloads and the install script come from GitHub Releases and raw.githubusercontent.com. See [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).",
       ],
     },
@@ -144,6 +145,63 @@ export const INFO_PAGES: readonly InfoPage[] = [
   CONTACT_PAGE,
   PRIVACY_PAGE,
 ];
+
+/** /login: Google sign-in for a list of your Volts (kept at /account), or an address that sends you to your own Volt's sign-in page. */
+export const LOGIN_PAGE = {
+  path: "/login",
+  eyebrow: "Log in",
+  title: "Log in to your Volt.",
+  description:
+    "Sign in with Google to keep your Volt addresses in one place, or enter one address and continue at that Volt's own sign-in page.",
+  updated: "2026-12-28",
+  command: "npx volt-run",
+  localAddress: "http://localhost:3000",
+  docsPath: "/docs/remote/web-and-phone",
+  ways: [
+    {
+      title: "Run Volt in your browser",
+      body: "Start Volt on this computer with one command, then open the address it prints. It is usually `http://localhost:3000`.",
+    },
+    {
+      title: "Through Volt Relay",
+      body: "Open your relay's address and sign in with the code from Volt on your Mac, in **Settings > Devices**.",
+    },
+  ],
+} as const;
+
+export function loginMarkdown(): string {
+  const [local, relay] = LOGIN_PAGE.ways;
+  return `# ${LOGIN_PAGE.title.replace(/\.$/, "")}
+
+${LOGIN_PAGE.description}
+
+_Last updated ${LOGIN_PAGE.updated}._
+
+## Sign in with Google
+
+[Continue with Google](${LOGIN_PAGE.path}) to get an account page at \`/account\` that lists your Volt addresses, each with an Open button. The site stores your name, email, picture and those addresses, and nothing from your Volt: your code and chats stay there, and each Volt still asks for its own access code.
+
+## Open your Volt
+
+Go to your Volt's address in a browser, for example \`https://your-relay.example.com\` or \`${LOGIN_PAGE.localAddress}\`. The page at \`/\` asks for your access code, and the workbench is at \`/code/\`. The [login page](${LOGIN_PAGE.path}) remembers the address in your browser and takes you there; without an account, nothing is sent to this site.
+
+## ${local.title}
+
+${local.body}
+
+\`\`\`bash
+${LOGIN_PAGE.command}
+\`\`\`
+
+## ${relay.title}
+
+${relay.body}
+
+More in [Volt on the web and your phone](${LOGIN_PAGE.docsPath}).
+
+${SITE_LINKS_MARKDOWN}
+`;
+}
 
 /** Every donation goes through GitHub Sponsors; tiers link here with `frequency` and `amount`. */
 export const SPONSOR_URL = `https://github.com/sponsors/${gitConfig.user}`;
@@ -279,7 +337,7 @@ export function infoPageMarkdown(page: InfoPage): string {
 
 const SITE_LINKS_MARKDOWN = `## More
 
-- [Home](/index.md) · [Download](/download.md) · [Changelog](/changelog.md) · [Docs](/docs) · [About](/about.md) · [Contact](/contact.md) · [Privacy](/privacy.md) · [Support](/donors.md)
+- [Home](/index.md) · [Download](/download.md) · [Changelog](/changelog.md) · [Docs](/docs) · [About](/about.md) · [Contact](/contact.md) · [Privacy](/privacy.md) · [Support](/donors.md) · [Log in](/login.md)
 - Every docs page as Markdown: [/llms.txt](/llms.txt), or all of them in one file: [/llms-full.txt](/llms-full.txt)
 - MCP server for agents: \`POST /api/mcp\` (Streamable HTTP)`;
 
@@ -319,7 +377,7 @@ ${appName} doesn't sell tokens. Plug in Claude Code, Codex, OpenCode, Cursor, Gr
 
 ## Get started with ${appName}
 
-macOS, Windows and Linux. Get the latest build from the [download page](/download.md) or [GitHub Releases](${SITE_REPO_URL}/releases/latest), The [install guide](/docs/install) covers every platform.
+macOS, Windows and Linux. Get the latest build from the [download page](/download.md) or [GitHub Releases](${SITE_REPO_URL}/releases/latest), The [install guide](/docs/get-started/install) covers every platform.
 
 ${SITE_LINKS_MARKDOWN}
 `;

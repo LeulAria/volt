@@ -1,0 +1,154 @@
+---
+title: Terminals, background tasks and Run
+description: >-
+  How terminals work in a Volt chat: terminal chips and the Terminals tab, background commands,
+  watched tasks, job waits and timers, Run Script, and running and debugging your app from the
+  agent window with launch configs and a device picker.
+icon: SquareTerminal
+---
+
+Agents run commands in terminals that belong to their chat, and you can run your project's scripts from the same place. This page covers the chat's terminals, the background work Volt tracks for an agent, and Run and Debug in the agent window.
+
+## Chat terminals
+
+Each chat has its own terminals. They run in the agent server, so they keep going when a window closes or reloads.
+
+### Terminal chips
+
+A command an agent leaves running shows as a chip above the composer. Click the chip to open it in the chat's **Terminals** tab as a read-only terminal that follows the output.
+
+A chip's tooltip says where the command came from, for example "started by the agent" or "Run by the agent in the background". The chip's menu has:
+
+| Item | What it does |
+| --- | --- |
+| **Open Terminal** | Opens it in the Terminals tab. |
+| **Move into Its Own Tab** | Gives the terminal its own tab in the right panel. |
+| **Copy Command** | Copies the command line. |
+| **Kill Terminal** | Stops the process. |
+
+### The Terminals tab
+
+Open it from the right panel's list (**Terminal**), or with <kbd>⌃</kbd><kbd>⌥</kbd><kbd>T</kbd> (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>T</kbd> on Windows and Linux). The tab lists the chat's terminals on one side and shows the selected one beside it.
+
+Closing your own terminals asks before it terminates running processes. Terminals the agent started keep running.
+
+### When a terminal opens by itself
+
+By default a terminal that an agent or Run Script starts runs in the background. You open it from its chip or from Run Script. Turn on `volt.agent.terminals.openOnStart` to open a terminal as soon as it starts.
+
+<Callout type="info" title="New">
+  The `volt.agent.terminals.openOnStart` setting arrives in the next release. In 0.0.7 the Terminals tab opens by itself
+  once, when an agent starts a terminal.
+</Callout>
+
+### Terminals and the sandbox
+
+In a sandboxed chat, the chat's terminals run inside its sandbox. A terminal that cannot be sandboxed is not started, and Volt says why. If you run a command that a sandboxed agent wrote in your own terminal, Volt asks first: it runs with your full access.
+
+## Background work
+
+The chat's side toolbar has **Progress** and **Background** sections that list what the chat is waiting on.
+
+### Watched tasks
+
+With the `task_watch` tool an agent runs a long command, such as a build, a bundle or `docker build`, and gets control back at once. A live card shows each watch with its output and attempts.
+
+- On a failure, Volt wakes the agent with the error and runs the command again after its fix.
+- Volt stops after 3 identical failures ("Stuck on the same error"), 5 attempts or 2 hours.
+- **Run Again** runs the command again yourself. **Stop Watching** ends the watch.
+
+### Job waits
+
+With `watch_job` an idle agent hands Volt a check for a long build, benchmark or deploy. Volt runs the check on a timer, shows a **Watching job** row and wakes the agent when the job ends. **Stop waiting** ends the wait: the job keeps running, and the agent is not told when it ends.
+
+### Timers
+
+With `timer_set` an agent sets a timer that shows a live countdown and sends the agent its note when it fires: once, repeating, or after a list of waits. **Cancel Timer** stops it for good.
+
+### Progress
+
+For work with several stages, the agent's `progress` tool shows how far it has got. **Hide This Progress** removes a list you do not need.
+
+## Run Script
+
+<Callout type="info" title="New">
+  The Run Script popup with My Executions arrives in the next release. Run rows for scripts and launch configs are in
+  0.0.7.
+</Callout>
+
+**Run Script** in the chat's side toolbar (under "On &lt;project&gt;") opens a popup of everything Volt can run for the project.
+
+| Group | What it lists |
+| --- | --- |
+| **Scripts** | Detected npm, pnpm and yarn scripts, and Flutter, Expo, React Native, Django, Go and Cargo commands. |
+| **My Executions** | Commands you saved yourself. |
+| **launch.json** | Your launch configurations. |
+| **Debuggers** | Recent debug configurations and extension debuggers. |
+| **Run by the Agent** | The agent's own terminal commands, listed first. |
+
+Type to filter. When nothing matches, add it as an execution or let AI write it.
+
+### Add your own execution
+
+<Steps>
+<Step>
+Choose **Add Execution**.
+</Step>
+<Step>
+Type a command or pick a script to start from, select the folder it runs in, and name it. **Generate with AI** writes the command from a description such as "Start the development server".
+</Step>
+<Step>
+Choose what happens with the result: run the command and show the result, or run it and call the agent back in the chat with its output.
+</Step>
+<Step>
+Press **Save and Run**, or **Run Once** to run it without keeping it.
+</Step>
+</Steps>
+
+### While something runs
+
+The row shows the run's name. From it you can **Show Output**, **Stop**, **Restart** or run something else. Flutter runs add **Hot Reload** and **Hot Restart**. A local address the run prints has **Open in Volt's Browser** and **Copy URL**.
+
+### Let the agent run it
+
+**Let Agent Debug and Run the App** hands the job to the chat's agent: it finds how the project runs, starts it, and fixes what stops it.
+
+## Run and debug in the agent window
+
+You can debug without switching to the IDE layout.
+
+- **Launch configurations.** `launch.json` entries are run rows. **Add Configuration** writes a new entry.
+- **Debug toolbar.** While you debug, the toolbar sits under Run in the side toolbar, or floats in the title bar when the side toolbar is collapsed. **Show the Debug Console** opens the console.
+- **Extension status items.** Status bar items that extensions add, such as Live Server's Go Live or the Flutter device, show under Run.
+
+### Device picker
+
+Flutter, React Native and Expo projects get a device row. **Select a Device to Run On** lists **Simulators**, **Emulators**, **Offline Emulators** and **Volt Browser**. **Run on Another Device** starts a second run. With `volt.agent.run.showInVolt` on, the simulator or emulator a run starts shows in Volt's device panel beside the chat. See [Devices](/docs/workspace/devices).
+
+### Commands
+
+| Command | What it does |
+| --- | --- |
+| **Volt: Run Project** | Starts the project the way it was last run. |
+| **Volt: Select How to Run the Project** | Picks the script or configuration. |
+| **Volt: Select a Device to Run On** | Opens the device picker. |
+| **Volt: Let Agent Debug and Run the App** | Asks the chat's agent to run it. |
+
+## Settings
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.agent.terminals.openOnStart` | `false` | Open a terminal as soon as an agent or Run Script starts it. Off, it runs in the background: open it from its chip above the composer, or from Run Script. |
+| `volt.terminal.highlightOutput` | `true` | Color errors, warnings, paths, links, text in quotes and numbers in terminal output that has no colors of its own. |
+| `volt.agent.run.showInVolt` | `true` | Show simulators and emulators that a run, a debug session or an agent starts in Volt's device panel beside the chat, and open local pages in Volt's browser instead of the system browser. |
+| `volt.agent.run.extensionStatusItems` | `true` | Show the status bar items extensions add under Run in the chat side toolbar. |
+| `volt.agent.statusBar.visible` | `false` | Show the status bar at the bottom of the agent window, as in the IDE layout. |
+
+## Next steps
+
+<Cards>
+  <Card title="Browser" href="/docs/workspace/browser" description="Where local pages from a run open." />
+  <Card title="Devices" href="/docs/workspace/devices" description="Simulators and emulators beside the chat." />
+  <Card title="Sandbox" href="/docs/security/sandbox" description="What a chat's terminals can reach." />
+  <Card title="Automations" href="/docs/tools/automations" description="Run agents on a schedule." />
+</Cards>

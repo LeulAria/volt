@@ -90,12 +90,19 @@ export function AppleIcon({ className }: { className?: string }) {
   );
 }
 
-export function InstallCommand({ className }: { className?: string }) {
+export function InstallCommand({
+  className,
+  command = INSTALL_CURL,
+}: {
+  className?: string;
+  /** The command shown and copied; the install script by default. */
+  command?: string;
+}) {
   const [copied, setCopied] = useState(false);
 
   async function copyInstall() {
     try {
-      await navigator.clipboard.writeText(INSTALL_CURL);
+      await navigator.clipboard.writeText(command);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -113,7 +120,7 @@ export function InstallCommand({ className }: { className?: string }) {
       <span className="shrink-0 font-mono text-emerald-400/90">&gt;_</span>
       <div className="min-w-0 flex-1 overflow-hidden [mask-image:linear-gradient(90deg,#000_72%,transparent)]">
         <code className="block whitespace-nowrap pr-6 font-mono">
-          {INSTALL_CURL}
+          {command}
         </code>
       </div>
       <button

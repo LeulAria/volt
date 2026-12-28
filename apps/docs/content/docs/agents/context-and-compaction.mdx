@@ -1,0 +1,152 @@
+---
+title: Context and compaction
+description: >-
+  Read the context meter in a Volt chat, see what fills the context window (system prompt, tools,
+  rules, skills, MCP, conversation), compact a long chat, hand a chat to another model, and set a
+  chat budget in dollars.
+icon: Gauge
+---
+
+A model can only see a fixed amount of text at once: its context window. This page shows how to see how full it is, what
+Volt puts in it, how compaction frees room, and how budgets keep a long chat from spending more than you want.
+
+## The context meter
+
+The meter under the composer shows **Context usage** as used tokens out of the model's window. Click it to open the
+**Context Usage** card over the chat.
+
+The card splits the window into what fills it.
+
+| Part | What it is |
+| --- | --- |
+| **System prompt** | The agent's base instructions. |
+| **Tool definitions** | The tools the agent can call. |
+| **Rules** | Project instructions and rules, such as `AGENTS.md` and `CLAUDE.md`. The card counts them. |
+| **Skills** | The skills available to the chat. |
+| **MCP & dynamic tools** | Tools from connected MCP servers. The card counts the servers. |
+| **Subagent definitions** | File-defined subagents the agent can start. |
+| **Conversation** | Your messages, the replies and tool results. After a compaction this shows as **Summarized conversation**. |
+
+The card also separates **Prompt & tools**, the **Current prompt** and the **Last reply**, and lists the models used in
+the chat.
+
+<Callout type="info" title="Why a new chat is not empty">
+  The system prompt, tool definitions, rules, skills and MCP tools are sent with every request, so a chat uses part of
+  its window before you type anything. Fewer MCP servers and shorter rule files leave more room for the conversation.
+</Callout>
+
+### Session usage
+
+Next to the context meter, **Session usage** shows the tokens the chat has used in total, and its cost when Volt has a
+price for the model. With a budget set, it reads as spent out of the budget.
+
+## Compaction
+
+Compaction replaces the older part of a conversation with a summary, so the chat can go on in a smaller window. While it
+runs, the meter reads **Compacting context**.
+
+### Compact by hand
+
+Run **Compact Context** from the command palette (category **Volt Agent**), or click **Compact context** on the meter.
+Volt uses the agent's own `/compact` when it has one, and otherwise writes a handoff summary and continues in a fresh
+session.
+
+### Compact first
+
+When the context window is 80% full, the composer offers **Compact first**. A click arms it: your next message compacts
+the conversation first, then is sent.
+
+### Old chats
+
+Resending the whole history of a large chat costs the most after the provider's prompt cache has expired. With
+**Compact old chats before resuming them** on, a chat with 100K tokens or more that sat idle for over an hour is
+compacted before your next message. The switch is on the **Composer** page of Volt Settings, under **Chats**.
+
+### Settings
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.agent.compactChipThreshold` | `80` | How full the context window must be (percent, 1 to 100) before the composer offers **Compact first**. |
+| `volt.agent.compactOldThreads` | `false` | Compact a large chat (100K tokens or more) before sending into it after it sat idle for over an hour. |
+| `volt.agent.promptCacheKeepAlive` | `true` | Keep Claude's prompt cache warm while a run waits. Claude keeps a chat's prompt cached for five minutes; when a long command, a delegated task or your approval holds the run longer, Volt reads the prompt again shortly before it expires (at most six times per wait), so the next step costs a tenth of the input price instead of a full rewrite of the cache. |
+
+## Moving a chat to another model
+
+When you change a chat's model or provider, or fork a chat, the new model has not seen the conversation. Volt writes a
+handoff: recent turns go verbatim, older ones condensed.
+
+| Setting | Description |
+| --- | --- |
+| `volt.agent.handoff.budgetPercent` | The share of the new model's context window the conversation handoff may take, from 1 to 50 percent. Never more than a third of the window. |
+| `volt.agent.handoff.maxTokens` | The most tokens a conversation handoff to another model may take, whatever its context window. |
+
+The same handoff is used by **Send in new chat** in the [queue](/docs/agents/queue-and-steering#edit-the-queue), which
+sends a message in a new chat with the conversation handed over condensed.
+
+## Chat budgets
+
+A budget is an amount of money a chat may spend before Volt asks you. It never stops work that is already running.
+
+### Set a budget
+
+Set `volt.agent.chatBudgetUsd` to an amount in US dollars. The cost is the agent's reported cost, else list price, and
+includes what the chat's Volt subagents reported.
+
+```json
+{
+  "volt.agent.chatBudgetUsd": 5
+}
+```
+
+### When the budget is reached
+
+A card appears above the composer: **Budget reached**, with the amount spent and the question of whether to continue.
+
+| Situation | What waits |
+| --- | --- |
+| You were typing | Your message is still in the composer. **Continue** sends it. |
+| A reply is running | Nothing was stopped. The current reply goes on and your queued messages wait. |
+| The chat is idle | Nothing was stopped. Your next message waits for your answer. |
+
+- **Continue** goes on. Volt asks again at a higher amount, which the card names.
+- **Change Budget** sets a new amount.
+- **Dismiss** closes the card.
+
+### Budget settings
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.agent.chatBudgetUsd` | `0` | A budget for one chat, in US dollars. When a chat's total cost passes this amount, Volt asks above the composer whether to go on: the running turn is never stopped, and the next message and queued ones wait for your answer. `0` is off. |
+| `volt.agent.multitask.budgetUsd` | `0` | What the subagents of one request may spend together, in US dollars. When it is reached, the chat and the subagents already running keep working, and subagents not started yet wait for your answer. |
+| `volt.agent.multitask.budgetTokens` | `0` | The same limit in tokens (input, output and cache writes; cache reads are not counted), for models Volt has no price for. |
+
+## Common questions
+
+<Accordions>
+<Accordion title="Does compaction lose my conversation?">
+
+The transcript you see stays in the chat. What changes is what the model is sent: a summary of the older part instead
+of every message.
+
+</Accordion>
+<Accordion title="Why did the chat ask to continue when nothing was wrong?">
+
+It reached its budget. Nothing was stopped. Choose **Continue**, or **Change Budget** to raise the amount.
+
+</Accordion>
+<Accordion title="Why is the cost missing for a model?">
+
+Volt has no price for it. Use `volt.agent.multitask.budgetTokens` to limit subagents by tokens instead, and set prices
+for the model on the [Usage](/docs/agents/usage#cost-estimates) page.
+
+</Accordion>
+</Accordions>
+
+## Next steps
+
+<Cards>
+  <Card title="Usage" href="/docs/agents/usage" description="Tokens, cache hits and cost across every chat." />
+  <Card title="Models and providers" href="/docs/agents/models-and-providers" description="Choose a larger context window for a model." />
+  <Card title="MCP servers" href="/docs/customize/mcp-servers" description="Tools that add to every request." />
+  <Card title="Agent resources" href="/docs/customize/agent-resources" description="Rules, skills and subagent definitions." />
+</Cards>

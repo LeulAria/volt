@@ -1,0 +1,156 @@
+---
+title: Commits and pull requests
+description: >-
+  Commit, push and open a pull request from a Volt chat: the Commit, Push and PR control, Review
+  Draft Commits, branch names, linking and watching pull requests, merging, stacks, and the Pull
+  Requests page.
+icon: GitPullRequest
+---
+
+This page follows a change from reviewed edits to a merged pull request. It covers the git control in the chat, draft commits an agent proposes, how branches get their names, and the Pull Requests list and page.
+
+## The Commit, Push and PR control
+
+The chat's git control offers the next sensible step for the branch. Its menu, **Git Action Options**, lists the rest.
+
+| Action | What it does |
+| --- | --- |
+| **Commit** | Commits every change. The message is written for you. |
+| **Commit & Push** | Commits every change and pushes. |
+| **Commit, Push & PR** | Commits every change, pushes, and opens a pull request linked to this chat. |
+| **Push** / **Push Branch** | Pushes the branch's commits. |
+| **Push and Open PR** / **Create PR** | Pushes if needed and opens a pull request linked to this chat. |
+| **Pull** | Pulls the upstream's new commits. |
+| **Draft Commits** | Has the agent split the changes into commits for you to review. |
+| **Draft Commits and Push** | You review the agent's commits, then Volt pushes. |
+| **Draft Commits and Open PR** | You review the agent's commits, then Volt pushes and opens a pull request linked to this chat. |
+| **View PR** / **Open Pull Request** | Opens the chat's pull request. |
+| **Open Source Control** | Opens Source Control for the chat's repository. |
+
+The commit dialog reads "Review and confirm your commit. Leave the message empty to have it written for you." **Commit on New Branch** creates a feature branch first.
+
+<Callout type="info" title="Default branch">
+  On the default branch, Volt tells you so: pull requests usually come from a feature branch. Check out a feature branch,
+  or start the chat on a new worktree. With a detached HEAD, check out a branch before committing or opening a pull
+  request.
+</Callout>
+
+### When a hook fails
+
+If a pre-commit hook fails, the commit review shows the hook's real reason and offers **Commit Without Hooks**, which commits again with `git commit --no-verify`.
+
+## Review Draft Commits
+
+Agents split changes into Conventional Commits with the `propose_commits` tool. The proposal opens in the **Review Draft Commits** tray, where nothing is committed until you say so.
+
+<Steps>
+<Step>
+Choose **Generate Draft Commits** (or **Draft Commits**) in the git control, type `/draft-commit`, or ask the agent for draft commits. The tray opens at once with **Generating Drafts…** and **Stop Generating**.
+</Step>
+<Step>
+Tick the commits to keep with **Include this commit**. Inside a commit, **Include this file** and **Include this folder** pick its contents. One file can be split across commits by hunk, shown as "2 of 5 hunks".
+</Step>
+<Step>
+Open a commit to read its diff (**Open Changes**). **Edit commit message** changes the message (<kbd>⌘</kbd><kbd>Enter</kbd> saves, <kbd>Esc</kbd> cancels), and **Regenerate commit message** writes a new one.
+</Step>
+<Step>
+Files in no commit are listed under **Not in any commit**. **Commit these files too** adds them with their own message.
+</Step>
+<Step>
+Press **Commit**, **Commit & Push** or the pull request variant. Volt makes the commits one by one ("Committing 2 of 4…"). **Don't Commit** closes the review without committing.
+</Step>
+</Steps>
+
+**View as Tree** and **View as List** change how files are listed, **Collapse All** folds the commits, and **Minimize** folds the tray into a composer chip that **Show Draft Commits** reopens.
+
+<Callout type="info" title="When the review opens">
+  Agents open Review Draft Commits only when you ask for draft commits, use `/draft-commit` or ask to review them.
+  "Commit and open a PR" just commits. The **Commit, Push & PR** button still asks.
+</Callout>
+
+If a file changed after the commits were proposed, that commit is not made and Volt names the file.
+
+## Branch names
+
+- Branches Volt names for agents' work start with the prefix in `volt.git.branchPrefix` (`volt/` by default). That covers feature branches from Commit and Create PR, delegated tasks' worktrees and stacked branches.
+- A placeholder worktree branch gets a real name before its first commit. Agents rename it with `rename_branch`.
+- **Suggest branch names**: a sparkle on a chat's worktree branch offers four AI names from the chat, its commits and its changes. **Confirm** renames the branch and the chats on it. **Suggest Again** asks for new names.
+- The branch pill follows a rename or checkout made anywhere.
+
+## Create a pull request
+
+**Create Pull Request** opens a form with a base branch, a compare branch, a **Title** and a **Description** in Markdown (what changed, why, how it was tested). Volt can write the title and description from the branch's commits and diff, and **Create as draft** opens a draft.
+
+Unpushed commits are pushed first. Descriptions Volt writes from a chat get a **Why (by agent turn)** section: for each changed file, the request that led to the change and what the agent said before making it.
+
+### Code hosts
+
+Volt opens pull requests on GitHub, GitLab, Bitbucket, Gitea, Forgejo and Azure DevOps.
+
+- **GitHub** is read through the GitHub CLI (`gh`), with the accounts you are signed in to there. **Sign In with GitHub CLI** and **Get the GitHub CLI** appear when it is missing.
+- For another host, run **Sign In to a Code Host**, pick what kind of host it is, enter the server's address (such as `https://git.example.com`) and an access token.
+
+## Link a pull request to a chat
+
+A pull request made from a chat is linked to it. A link from `gh pr create` in a terminal links as soon as the URL prints.
+
+- **Link Pull Request to Chat** asks for a pull request URL, or its number in the chat's repository.
+- **Unlink from This Chat** removes the link. **Open Linked Chat** jumps from a pull request to its chat.
+- Type `#` in the composer to tag a pull request in a message.
+- `volt.pullRequests.linkDestination` decides whether pull request links in chats, terminals and editors open in Volt or in your browser.
+
+## Watch a pull request
+
+**Watch** on a linked pull request wakes the chat's agent when checks fail, a review comes in or the branch conflicts. The control reads **Watching**; click it to stop. Agents can start and stop a watch themselves with `watch_pull_request` and `unwatch_pull_request`. Only open pull requests can be watched.
+
+## Merge, update and fix
+
+| Action | Notes |
+| --- | --- |
+| **Merge**, **Squash and Merge**, **Rebase and Merge** | Hover an open pull request in the list for **Merge**. Hold <kbd>Shift</kbd> to skip the confirmation. **Merge Options** picks the method and **Delete Branch After Merge**. |
+| **Enable Auto-merge** | Merges once checks pass and reviews allow. **Disable Auto-merge** turns it off. |
+| **Update Branch**, **Update with Rebase** | Brings in the base branch's new commits. A rebase rewrites the branch on GitHub. |
+| **Fix Conflicts** / **Resolve Conflicts** | Shown instead of Merge when the branch conflicts. Sends the conflict to the chat's agent, or starts a new chat that merges the base in. |
+| **Fix Failing Checks** | Asks the chat's agent to fix the failing checks. **Re-run Failed Checks** re-runs failed GitHub Actions runs. |
+| **Ready for Review**, **Convert to Draft** | Switches a draft. A draft must be marked ready before it merges. |
+| **Close Pull Request**, **Reopen Pull Request** | Closes without merging, or reopens. |
+| **Request Review**, **Edit Labels** | Asks a user or `org/team` for a review, and edits labels. |
+| **Copy Link**, **Copy PR Number**, **Copy Checkout Command** | Copies the link, the number or `gh pr checkout`. |
+
+## Stacked pull requests
+
+**Stack Branch** adds a layer on top of the current branch. Its pull request targets that branch.
+
+- **Restack** moves each layer above a parent that changed onto it, and pushes the moved layers with `--force-with-lease`.
+- **Update Branches on GitHub** rebases each branch on GitHub onto the one below it, bottom first.
+- **Merge Stack** merges the stack from the bottom up to a layer you pick.
+
+## The Pull Requests list and page
+
+The **Pull Requests** icon in the sidebar swaps the chat list for a pull request list. The same list is a tab in the Explorer sidebar (<kbd>⌃</kbd><kbd>⌥</kbd><kbd>3</kbd>). **Show Pull Requests Dashboard** opens the full page.
+
+- **Search** matches numbers, titles, branches, authors, labels and status, ranked as you type. Qualifiers such as `author:` (or `@`), `label:` and `branch:` narrow it, and **Use Regular Expression** switches to a regex.
+- **Filter and Sort** groups and orders the list and filters by status, checks, review, involvement, author, label, size, updated, **Has Conflicts** and **Linked to Chats**. Filters are saved. **Reset Filters** clears them.
+- A repository menu picks the project. The list loads more as you scroll.
+- Opening a pull request shows it with its own sidebar and **Back to Pull Requests**. See [Review a pull request](/docs/workspace/pr-review).
+
+## Settings
+
+These are on **Settings > Git & PRs**.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.git.branchPrefix` | `volt/` | What the branches Volt names for agents' work start with. Empty for none. |
+| `volt.git.commitAttribution` | `true` | Ends the commits Volt writes (Commit, Commit & Push, Create PR) with a `Made-with: Volt` trailer. |
+| `volt.git.pullRequestAttribution` | `true` | Ends the description of pull requests Volt opens with a "Made with Volt" line. |
+| `volt.agent.pullRequest.includeTurnReasons` | `true` | Adds the "Why (by agent turn)" section to pull request descriptions Volt writes from a chat. |
+| `volt.pullRequests.linkDestination` | `volt` | Where pull request links open: `volt` (Volt's pull request view) or `browser` (the default browser). |
+
+## Next steps
+
+<Cards>
+  <Card title="Review a pull request" href="/docs/workspace/pr-review" description="AI Summary, Deep Dive, Visualizer, Tests and review comments." />
+  <Card title="Changes and review" href="/docs/workspace/changes-and-review" description="Keep or undo edits before you commit." />
+  <Card title="Git Graph" href="/docs/workspace/git-graph" description="History, blame and agent attribution." />
+  <Card title="Worktrees and run groups" href="/docs/agents/worktrees-and-run-groups" description="One branch and checkout per chat." />
+</Cards>

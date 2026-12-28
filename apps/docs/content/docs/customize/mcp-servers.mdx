@@ -1,0 +1,190 @@
+---
+title: MCP servers
+description: >-
+  Add MCP servers to Volt, approve a project's own servers with the Allow / Don't Allow card, use
+  .mcp.json files, fix servers that fail to connect, and let outside agents drive Volt over MCP.
+icon: Plug
+---
+
+This page shows how to connect Model Context Protocol (MCP) servers to your agents, how Volt asks before it runs a
+server that comes with a project, and how agents outside Volt can use Volt over MCP.
+
+## How MCP fits in Volt
+
+| Kind | What it is |
+| --- | --- |
+| Your MCP servers | Servers you add for your agents: a command Volt starts, or a URL it connects to. |
+| A project's MCP servers | Servers a repository defines in its own files. Volt asks before it starts one. |
+| Volt's own tools | Volt gives agents its tools (the in-app browser, code navigation, terminals, tests and more) through a built-in MCP server. You do not set it up. See [Host tools](/docs/reference/host-tools). |
+| Volt as a server for outside agents | Agents outside Volt can list, read, message and start your chats over MCP, once you allow it. |
+
+Whether an agent may use MCP at all depends on its mode. **Agent** mode allows it, and **Ask** mode does not. See
+[Modes and access](/docs/agents/modes-and-access).
+
+## Add an MCP server
+
+<Steps>
+<Step>
+
+### Open the MCPs section
+
+Open **Skills & Plugins** from the sidebar's icon column and select **MCPs**.
+
+</Step>
+<Step>
+
+### Add the server
+
+Choose **New MCP Server**, or **Add a Custom MCP Server**, and fill in how to reach it: a command with its arguments
+and environment, or a URL with its headers. You can also add one from the marketplace with **Browse Marketplace**.
+
+</Step>
+<Step>
+
+### Check its status
+
+| Status | Meaning |
+| --- | --- |
+| **Starts with the next chat that needs its tools** | Volt has not started it yet. |
+| **Starting…** | It is starting. |
+| **Running**, **Connected** | It is ready. **Used by** names the agents using it. |
+| **Needs Attention** | It could not connect. **Authenticate** signs in when it needs a sign-in. |
+| **Failed to start** | Hover the row to see why. |
+| **Disabled in** a scope | It is turned off there. |
+
+**Show Config** opens the file that defines the server.
+
+</Step>
+</Steps>
+
+## Project MCP files
+
+Volt reads the MCP files other tools already use, so a project needs no second setup.
+
+| File | Written for | Key |
+| --- | --- | --- |
+| `.mcp.json` | Claude Code | `mcpServers` |
+| `.cursor/mcp.json` | Cursor | `mcpServers` |
+| `.vscode/mcp.json` | VS Code | `servers` |
+
+```json
+{
+  "mcpServers": {
+    "docs": {
+      "command": "npx",
+      "args": ["-y", "@example/docs-mcp"],
+      "env": { "DOCS_TOKEN": "${DOCS_TOKEN}" }
+    }
+  }
+}
+```
+
+Servers can also be configured in your home folder, where they apply to every project.
+
+## Approve a project's MCP server
+
+A cloned repository can define an MCP server, and a server runs as you. So Volt does not start a project's server
+until you allow it. A card appears above the composer.
+
+| On the card | What it tells you |
+| --- | --- |
+| **Allow** *name* **to run?** | The server's name, and that it comes from this project. |
+| **Type**, **Command**, **Arguments**, **Working folder**, **Environment** | For a server Volt starts: exactly what will run. |
+| **URL**, **Headers** | For a remote server: the address your agents send requests to. |
+| **Runs as you, with access to your files and network** | What allowing it means. |
+| **Network in a sandbox** | What the server can reach when the chat is sandboxed. |
+| **1 of** *n* | More servers are waiting. |
+
+Choose **Allow** to start it, or **Don't Allow** to leave it off.
+
+<Callout type="warn" title="Read the command before you allow it">
+  An MCP server that Volt starts is a program on your computer. Allow one only when you trust the repository and
+  recognize the command.
+</Callout>
+
+### When Volt asks again
+
+| The card says | Why |
+| --- | --- |
+| *name* **changed. Allow it again?** | The server's definition changed since you approved it, for example the value of an environment variable or a header. |
+| **You approved this before, but the folder is no longer trusted.** | The approval was tied to a trusted folder. |
+| **Trust the folder?** | Volt starts a project's MCP servers only in folders you trust. Trusting a folder also lets its tasks, hooks and other configuration run. |
+| **Not found on PATH** | The command is not installed. |
+
+## MCP servers in sandboxed chats
+
+In a sandboxed chat, the MCP servers Volt starts for that chat run inside the chat's sandbox, under Volt's supervisor.
+The supervisor restarts them after a crash, stops idle ones and ends them when Volt quits.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.sandbox.supervisor.enabled` | `true` | Run long-lived sandboxed hosts, including the MCP servers Volt starts for sandboxed chats, under Volt's supervisor. When off, MCP servers start outside the sandbox. |
+
+See [Sandbox](/docs/security/sandbox).
+
+## Let outside agents use Volt
+
+Claude Code, Codex, Cursor and other agents running outside Volt can list, read, message and start your chats over
+MCP. This is off until you turn it on, and it needs the Volt desktop app.
+
+<Steps>
+<Step>
+
+### Turn it on
+
+In **Settings > Connected agents**, turn on **Allow outside agents**. The page then reads **Listening on** with the
+address. Only programs on this computer can reach it unless you add a public address.
+
+</Step>
+<Step>
+
+### Connect an agent
+
+Under **Connect an agent**, copy the setup for your agent and run it. It opens a browser tab to sign in, and Volt asks
+you to allow it.
+
+</Step>
+<Step>
+
+### Review connected agents
+
+**Connected** lists each agent with when it was last used and how many calls it made. An agent's name reads
+**unverified name** because the agent chose it when it registered, and Volt cannot check it. **Revoke** removes its
+access right away. It can connect again later, but it has to be approved again.
+
+</Step>
+</Steps>
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.externalMcp.enabled` | `false` | Let agents outside Volt list, read, message and start your chats over MCP. Each agent asks you first. |
+| `volt.externalMcp.port` | `47651` | The loopback port of the server. Connected agents keep this address, so change it only if another program uses it. |
+| `volt.externalMcp.publicUrl` | `""` | An `https` tunnel to the server (cloudflared, ngrok, Tailscale Funnel), for agents that cannot reach this computer, such as ChatGPT and Claude connectors. Empty keeps it on this computer. |
+
+## Troubleshooting
+
+<Accordions>
+  <Accordion title="A server reads Needs Attention">
+    It could not connect, and may need authentication. Choose **Authenticate**. A server that wants a sign-in reads
+    "Needs sign-in" on hover.
+  </Accordion>
+  <Accordion title="A server reads Failed to start">
+    Hover the row to see why. If the card said **Not found on PATH**, install the command, then start a new chat.
+  </Accordion>
+  <Accordion title="A project's server never starts">
+    Look for the approval card above the composer, and check that the folder is trusted. Volt starts a project's MCP
+    servers only in folders you trust.
+  </Accordion>
+  <Accordion title="An agent does not see MCP tools">
+    Check the chat's mode. **Ask** mode does not allow MCP.
+  </Accordion>
+</Accordions>
+
+## Next steps
+
+<Cards>
+  <Card title="Skills and plugins" href="/docs/customize/skills-and-plugins" description="Skills, rules, hooks and plugins on the same page." />
+  <Card title="Host tools" href="/docs/reference/host-tools" description="The tools Volt gives every agent." />
+  <Card title="Access and permissions" href="/docs/security/access-and-permissions" description="What an agent may do, and how approvals are saved." />
+  <Card title="Volt Client" href="/docs/tools/volt-client" description="Send MCP requests by hand to test a server." />
+</Cards>

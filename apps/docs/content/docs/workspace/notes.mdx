@@ -1,0 +1,89 @@
+---
+title: Notes
+description: >-
+  The Notes page in Volt: rich text notes with checklists, tables, images and drawings, pinned
+  notes and search, sending a note to a chat, editing an agent's plan with Edit in Notes, and how
+  agents read and write notes.
+icon: NotebookPen
+---
+
+Notes is a page for rich notes that you and your agents both read and write. This page covers writing a note, drawings, sending a note to a chat, editing a plan in Notes, and export.
+
+## Open Notes
+
+- Run **Open Notes** for the full page, or **Open Notes Beside Chat** to keep the chat in view.
+- Click a note card in a chat. It opens the note beside the chat.
+
+The **Notes List** groups notes by **Pinned**, **Today**, **Yesterday**, **Previous 7 Days**, **Previous 30 Days** and **Older**. **Search notes** filters the list, and **New Note** starts one. **Open as Full Page** moves a note from the side to the whole window.
+
+## Write a note
+
+The first line is the **Title**. The formatting menu covers:
+
+| Group | Options |
+| --- | --- |
+| **Text Style** | **Title**, **Heading**, **Subheading**, **Body**, **Monospaced**, **Quote**. |
+| Lists | **Bulleted List**, **Numbered List**, **Checklist**, with **Indent More** and **Indent Less**. |
+| Inline | **Bold**, **Italic**, **Underline**, **Strikethrough**, **Inline Code**, **Link**. |
+| Colour | **Text Colour** and **Highlight** in gray, red, orange, yellow, green, blue and purple. |
+| **Typeface** | **Default**, **Serif**, **Mono** or **Handwritten**. |
+| **Text Size** | **Small**, **Normal**, **Large** or **Huge**. |
+| **Alignment** | **Left**, **Centre** or **Right**. |
+| **Letter Case** | **UPPERCASE**, **lowercase**, **Sentence case**, **Capitalize Each Word**. |
+| Blocks | **Table**, **Divider**, code, **Image**. |
+
+**Pin Note** keeps a note at the top of the list. **Delete Note** removes it, with **Undo** right after.
+
+### Images
+
+**Add Images** puts pictures in a note. **View and Mark Up** opens one in the image viewer.
+
+### Drawings
+
+**Drawing** adds a drawing block to a note. Double-click an empty drawing to draw, or choose **Edit Drawing**. The drawing opens on a board, and everything on that board shows in the note.
+
+## Send a note to a chat
+
+| Action | What it does |
+| --- | --- |
+| **Add Note to Chat** | Attaches the whole note to the chat beside it. |
+| **Add Selection to Chat** | Attaches only the selected part. |
+| **Send to New Chat** | Starts a new chat with the note. It starts now, and you stay in Notes. |
+| **Implement as a Plan** | A new chat builds what the note describes. |
+
+When you send, you choose **Whole note** or the selection, and where it goes: into the chat beside the note, or to a new chat, either started now or as a draft to add to.
+
+## Edit a plan in Notes
+
+A plan an agent proposes can be edited as a note.
+
+<Steps>
+<Step>
+On a plan card in a chat, choose **Edit in Notes** (command: **Open Plan in Notes**).
+</Step>
+<Step>
+Edit the plan. The note is marked "Plan from a chat. What you change here changes the plan there."
+</Step>
+<Step>
+Choose **Approve & Implement** to start it. **Open Chat** returns to the chat.
+</Step>
+</Steps>
+
+If the chat the plan came from is no longer open, use **Send** to start a new chat with it.
+
+## Notes and agents
+
+Agents write notes with `note_write` and read them with `note_read`. When an agent writes a note, the chat shows a note card that opens the note beside the chat.
+
+## Copy and export
+
+- **Copy as Markdown** copies the note.
+- **Export Note** and **Export as Markdown** save it as a Markdown file.
+
+## Next steps
+
+<Cards>
+  <Card title="Modes and access" href="/docs/agents/modes-and-access" description="Plan mode and the plan card." />
+  <Card title="Scratch board" href="/docs/workspace/scratch" description="The whiteboard behind a note's drawings." />
+  <Card title="Artifacts" href="/docs/workspace/artifacts" description="Versioned files agents produce." />
+</Cards>

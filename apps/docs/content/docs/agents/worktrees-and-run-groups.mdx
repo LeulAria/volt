@@ -1,0 +1,194 @@
+---
+title: Worktrees and run groups
+description: >-
+  Give a Volt chat its own Git worktree so parallel agents do not collide, see where worktrees live
+  and how cleanup limits work, run setup commands, and compare 2 to 4 models on one prompt and pick
+  a winner.
+icon: GitBranch
+---
+
+This page explains how to keep parallel agents apart with Git worktrees, how Volt stores and cleans them up, and how to
+run the same prompt on several models as a model comparison.
+
+## A worktree for a chat
+
+By default a chat works in your project's checkout. Two chats in the same checkout edit the same files. Give a chat its
+own Git worktree and it gets its own folder and branch, so its edits stay separate until you merge them.
+
+### Start a chat in a worktree
+
+<Steps>
+<Step>
+
+Open a new chat in a project that is a Git repository with at least one commit. A repository with no commits shows
+**This repository has no commits yet. Make a first commit to use a worktree.**
+
+</Step>
+<Step>
+
+In the branch control under the composer, choose **Worktree** instead of **Local**, or pick **New Worktree**. A new
+worktree is a new branch from `HEAD`.
+
+</Step>
+<Step>
+
+Send your first message. Volt creates the worktree and runs the project's setup commands. The setup card shows
+**Creating worktree**, then **Setting up 1/3** and so on for each command. If a command fails you see **Setup failed**
+and a **Retry** button.
+
+</Step>
+</Steps>
+
+Afterwards the branch control reads **Runs in a worktree** with the branch name. A chat in your checkout reads
+**Runs in your checkout**. Click the control to copy the branch name.
+
+### Move a running chat to a worktree
+
+Run **Move Chat to Worktree…** from the command palette to move an existing chat. Choose where it goes, then which
+uncommitted changes come along.
+
+| Question | Choices |
+| --- | --- |
+| **Move the chat to…** | **New worktree** (a new branch from `HEAD`), an existing worktree of the project, or **Project checkout**. |
+| **Which uncommitted changes come along?** | **Only this chat's files** (recommended), **All uncommitted changes**, or **Nothing, just the chat**. |
+
+If the agent is in the middle of a turn, the chat moves when its current turn ends.
+
+### Setup commands
+
+A fresh worktree has no installed dependencies. Put the commands that prepare one in `.volt/worktrees.json` in the
+project. Volt also reads `.cursor/worktrees.json`, and uses its own file first.
+
+```json title=".volt/worktrees.json"
+{
+  "setup-worktree": ["npm ci", "npm run build"]
+}
+```
+
+| Key | Used on |
+| --- | --- |
+| `setup-worktree` | Every platform, unless a platform key below is set. |
+| `setup-worktree-unix` | macOS and Linux. |
+| `setup-worktree-windows` | Windows. |
+
+A value is a list of commands, one per entry, or a single string with the path of a script.
+
+## Where worktrees live
+
+Volt creates worktrees in `~/.volt/worktrees`, across all projects. They are ordinary Git worktrees: they are listed
+with Branches, Remotes, Tags, Stashes and Commits in Source Control, and you can open one in a terminal.
+
+## Cleanup and limits
+
+Volt periodically removes old worktrees to free disk space. Older worktrees are removed first.
+
+- Worktrees with uncommitted changes or a running agent are never removed.
+- A chat gets its worktree back from its branch on the next message.
+
+Set the limits on the **Worktrees** page of Volt Settings, under **Cleanup**.
+
+| Setting | Label | Default | Description |
+| --- | --- | --- | --- |
+| `volt.worktrees.maxCount` | **Max Worktrees** | `25` | Maximum number of Volt-managed worktrees to retain across all projects. From 1 to 500. |
+| `volt.worktrees.maxTotalSizeGB` | **Max Total Size (GB)** | `50` | Maximum total size in GB across all Volt-managed worktrees. `0` disables the size limit. |
+
+To see each worktree's size and which chat it belongs to, choose **Open Storage** on the same page. On the **Storage**
+page, **Agent worktrees** has a clean action that removes clean worktrees of archived chats. Worktrees with uncommitted
+changes stay.
+
+## Merging a worktree back
+
+A worktree's work is on its own branch. Bring it back the way you would any branch: commit in the chat, then merge the
+branch or open a pull request. See [Commits and pull requests](/docs/workspace/commits-and-pull-requests).
+
+[Fleet](/docs/tools/fleet) warns you when two chats change the same file or work in the same checkout.
+
+## Compare models
+
+A model comparison sends one prompt to two, three or four models. Each run gets its own worktree, so the runs cannot
+overwrite each other.
+
+<Steps>
+<Step>
+
+### Pick the models
+
+Open the model picker under the composer and pick 2 to 4 models. The picker reads
+**Pick 2 to 4 models · each runs in its own worktree**. You can also run **Compare Models** from the command palette.
+
+</Step>
+<Step>
+
+### Send the prompt
+
+Volt creates a worktree for each model and starts the runs. The comparison opens in its own tab, named **Compare** and
+your prompt. Run **Open Model Comparison** from the command palette to get back to it.
+
+</Step>
+<Step>
+
+### Compare the runs
+
+The **Overview** shows each run with its state and these columns: **Time**, **Tokens**, **Cost**, **Files** and
+**Lines**. For each run you can **Open chat**, or open its diff against the base branch. Tick two runs to diff them
+against each other. **Refresh changes** reads the diffs again.
+
+</Step>
+<Step>
+
+### Follow up
+
+**Send follow-up** goes to one run, to the selected run, or to all runs.
+
+</Step>
+<Step>
+
+### Pick a winner
+
+Choose **Pick winner** on the run you want to keep. It is available once the run stops working. Then choose what
+happens to its changes.
+
+| Choice | Result |
+| --- | --- |
+| **Check out its branch** | The changes are committed on the run's branch, and the project checks that branch out. |
+| **Merge into the base branch** | The changes are committed on the run's branch and merged into the base branch. |
+| **Open a pull request** | The changes are committed on the run's branch, then the pull request form opens. |
+
+The other runs are archived. Tick **Also delete their worktrees and branches** to remove them too.
+
+</Step>
+</Steps>
+
+<Callout type="warn" title="Deleting worktrees loses uncommitted work">
+  Uncommitted changes in a deleted worktree are lost.
+</Callout>
+
+### Run states
+
+| State | Meaning |
+| --- | --- |
+| **Creating worktree**, **Setting up** | The run's worktree is being prepared. |
+| **Setup failed**, **Setup stopped** | A setup command failed or was stopped. **Retry** runs setup again. |
+| **Starting**, **Working** | The agent is running. |
+| **Needs input** | The agent is waiting for you. |
+| **Paused**, **Interrupted**, **Stopped**, **Failed** | The run is not working. You can pick it as the winner or follow up. |
+| **Done** | The run finished. |
+| **Winner** | The run you picked. |
+
+### Comparison commands
+
+| Command | What it does |
+| --- | --- |
+| **Compare Models** | Starts a comparison. |
+| **Open Model Comparison** | Opens a comparison's tab. |
+| **Stop Every Run in a Model Comparison** | The same as **Stop all** in the tab. |
+| **Archive Model Comparison** | Archives the comparison. |
+
+## Next steps
+
+<Cards>
+  <Card title="Side chats and subagents" href="/docs/agents/side-chats-and-subagents" description="Other ways to run several agents." />
+  <Card title="Commits and pull requests" href="/docs/workspace/commits-and-pull-requests" description="Commit a worktree's work and open a pull request." />
+  <Card title="Git graph" href="/docs/workspace/git-graph" description="See worktree branches in the commit graph." />
+  <Card title="Fleet" href="/docs/tools/fleet" description="Spot chats that collide." />
+</Cards>

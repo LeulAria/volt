@@ -1,0 +1,13 @@
+{
+  "title": "Tools",
+  "pages": [
+    "volt-client",
+    "studio",
+    "motion",
+    "automations",
+    "workflows",
+    "fleet",
+    "tickets",
+    "sound"
+  ]
+}

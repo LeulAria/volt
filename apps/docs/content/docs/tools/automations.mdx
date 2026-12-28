@@ -1,0 +1,265 @@
+---
+title: Automations
+description: >-
+  Automations are always-on agents that run on a schedule, on an event from your tools, or as a workflow: the List, Day,
+  Week and Month calendar, cron and every-few-minutes schedules, webhook triggers, the instructions box, run history
+  and standing orders.
+icon: CalendarClock
+---
+
+This page covers the Automations page: creating an automation, its triggers and schedules, the instructions box, the
+tools a run can use, the calendar views, run history, and standing orders that a chat sets up for itself.
+
+An automation is an agent that runs on its own: on a schedule, on an event from your tools, or as a
+[workflow](/docs/tools/workflows).
+
+## Open Automations
+
+- Click the **Automations** icon in the sidebar's icon column. The chat list is swapped for the automations list, with
+  **New Automation**.
+- Or click **+** in the right panel's tab bar and choose **Automations** to open it as a tab beside a chat. The
+  shortcut is <kbd>⌃</kbd><kbd>⌥</kbd><kbd>A</kbd> (Windows and Linux: <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>A</kbd>).
+
+The page has a summary of active automations and runs today, a search box, a **Filter** menu, the view switch (**List**,
+**Day**, **Week**, **Month**), **Workflows**, and **New Automation**.
+
+## Create an automation
+
+<Steps>
+<Step>
+
+### Start
+
+Click **New Automation**, or pick one under **Start from a template**. Templates come in categories such as Docs &
+Release, Team Updates and Monitoring.
+
+</Step>
+<Step>
+
+### Name it and pick where it works
+
+Type a **Name**. Choose a repository with **Select repository**, or **No Repository**: then each run gets its own
+empty folder.
+
+</Step>
+<Step>
+
+### Add a trigger
+
+Under **Triggers** (when it runs), click **Add Trigger** and choose a schedule or an event. Without a trigger the
+automation does not run on its own. **Run Now** works either way.
+
+</Step>
+<Step>
+
+### Write the instructions
+
+Under **Agent Instructions** (what the agent does), describe the job. Pick the **Mode** and the **Model**.
+
+</Step>
+<Step>
+
+### Choose tools
+
+Under **Tools** (what it can use), add what the run may use.
+
+</Step>
+<Step>
+
+### Save and switch it on
+
+Click **Save**, or press <kbd>⌘</kbd><kbd>S</kbd> (<kbd>Ctrl</kbd><kbd>S</kbd>). The button shows **Saved**. Turn the
+**Active** switch on. An inactive automation shows on the calendar with "Inactive: switch it on to run".
+
+</Step>
+</Steps>
+
+The **More actions** menu has **Duplicate**, **Copy as JSON** and **Delete**.
+
+## Triggers
+
+### Schedules
+
+| Schedule | How to set it |
+| --- | --- |
+| Every few minutes | **Repeat every**, from the **Minutes** and **Hours** lists (1 minute to 12 hours), or **Custom**: type `7`, `90 min` or `2h`. Minutes by default, from 1 minute to 7 days. |
+| Every hour | **Every hour** at a **Minute**. |
+| Every day | **Every day** at a **Time**, on the **Days** you pick. |
+| Cron | A cron expression, or one of the **Cron presets**. |
+| Once | **Once on** a **Date** and **Time**. After its time has passed it does not run again. |
+
+A cron expression has five fields: minute, hour, day-of-month, month and day-of-week, in the trigger's time zone.
+
+```text
+*/5 * * * *     every 5 minutes
+0 9 * * 1-5     at 09:00, Monday to Friday
+@daily          once a day at midnight
+```
+
+Each schedule has a **Time zone**: **Local**, one of the **Common** zones, or any from **All Time Zones**. The row
+previews the next run ("Next: ..."), or says **Never runs**.
+
+### Events
+
+An event trigger starts a run when one of your tools sends a webhook. Volt gives the trigger a URL and, for most
+providers, a signing secret.
+
+| Provider | Where to set it up |
+| --- | --- |
+| GitHub | Settings → Webhooks → Add webhook. Paste the URL, content type `application/json`, the secret, and pick the events (or Send me everything). |
+| GitLab | Settings → Webhooks → Add new webhook. Paste the URL and tick Merge request, Comments, Push and Pipeline events. GitLab sends its secret token as is, not a signature; to check it, add `headers.x-gitlab-token = <token>` under **Only when**. |
+| Slack | Slack app: Event Subscriptions → Request URL (Volt answers the challenge), subscribe to `message.channels`, `reaction_added` or `channel_created`. The signing secret is under Basic Information. |
+| Microsoft Teams | Create an Outgoing Webhook with the URL; its security token goes in the secret. Or a Microsoft Graph subscription to channel messages. |
+| Sentry | Settings → Developer Settings → Internal Integration. Set the Webhook URL and enable Issue alerts; the client secret signs requests. |
+| Jira | Settings → System → WebHooks → Create a WebHook. Paste the URL, pick Issue, Comment or Sprint events, and set a secret; Jira signs with it in `X-Hub-Signature`. |
+| Confluence, Bitbucket | Confluence: Settings → Webhooks. Bitbucket: Repository settings → Webhooks, with Pull request and Push events. A secret signs requests in `X-Hub-Signature`. |
+| Linear | Settings → API → Webhooks → New webhook. Resource types Issues and Cycles; copy its signing secret. |
+| PagerDuty | Integrations → Generic Webhooks (v3). Add the URL, choose incident events, and copy the signing secret. |
+| Webhook | POST JSON to the URL from anything. With a secret, sign the body as HMAC-SHA256 in `X-Volt-Signature: sha256=<hex>`. |
+
+Use `{{payload.field}}` in the instructions to insert a value of the webhook that started the run. **Insert a webhook
+field** in the instructions box does it for you.
+
+<Callout type="info" title="Webhooks need a public address">
+  A webhook has to reach your computer. Webhook triggers go through [Volt Relay](/docs/remote/relay).
+</Callout>
+
+## The instructions box
+
+The instructions box works like the chat composer. Its placeholder reads "Describe what the agent should do. Type / for
+skills, MCP and snippets, @ for tools".
+
+| Control | What it does |
+| --- | --- |
+| `/` | Inserts a skill, an MCP server or an automation snippet. A `/skill` in the instructions loads that skill when the run starts. |
+| `@` | Inserts a tool. |
+| **Insert** | The same choices as a menu: **Skill**, **MCP Server**, **Tool**, **Payload Value** and **Snippet**. |
+| **Mode** | **Agent** (plan, build and edit end to end), **Plan** (write an implementation plan, change nothing) or **Ask** (answer questions without making edits). |
+| **Model** | A model, or **Auto** to run on the default model. |
+| **Workflow** | **None** (runs send these instructions to the agent) or a workflow. With a workflow, the instructions become its task input. **Open in Builder** opens it. |
+| **Voice** | Dictate the instructions. |
+
+Automation snippets add a common sentence to the instructions:
+
+- **Keep a memory across runs**
+- **End with a short report**
+- **Open a PR only when confident**
+- **Stay quiet when nothing is found**
+- **Insert a webhook field**
+
+## Tools
+
+| Tool | What a run can do with it |
+| --- | --- |
+| **Memories** | Keep notes from one run to the next. |
+| **MCP Server** | Use an MCP server from the project or your home folder. **New Connection** adds one. See [MCP servers](/docs/customize/mcp-servers). |
+| **Pull Request** | Open a pull request, with **Reviewers**. |
+| **PR Comment** | Comment on a pull request. |
+| **Send to Slack** | Post a message to Slack. |
+| **Read Public Slack Channels** | Read public Slack channels. |
+| **Send to Microsoft Teams** | Post a message to Teams. |
+| **Read Microsoft Teams Channels** | Read Teams channels. |
+
+## The calendar
+
+Switch views with **List**, **Day**, **Week** and **Month**.
+
+| View | What it shows |
+| --- | --- |
+| **List** | Every automation with its trigger, tools, status and a Next Run column. |
+| **Day** | A lane per automation, with runs coloured by result. |
+| **Week** | An hour grid. |
+| **Month** | A six-week grid. Weekly and monthly cron schedules show on the right days. A busy day shows how many more runs it has. |
+
+Click an empty time to schedule a new automation, a template, or another time for an existing one. Click a run to open
+it.
+
+Runs on the calendar are **Scheduled**, **Queued**, **Running**, **Succeeded**, **Failed**, **Stopped**, **Skipped** or
+**Waiting for a usage limit**. A run that opened a pull request shows "Opened PR".
+
+### Keyboard
+
+| Key | Action |
+| --- | --- |
+| <kbd>←</kbd> <kbd>→</kbd> | Previous or next day, week or month |
+| <kbd>T</kbd> | Today |
+| <kbd>D</kbd> <kbd>W</kbd> <kbd>M</kbd> | Day, Week or Month view |
+| <kbd>+</kbd> <kbd>-</kbd> | Zoom in or out |
+
+### Filter
+
+**Filter automations** picks which automations the calendar shows, with **Show all** and **Include inactive
+automations**. On the list, **Filter by** narrows by **Status**, **Trigger** and **Tools**, and **Clear Filters** resets
+it.
+
+## Runs
+
+Each run is a chat, so you can read what the agent did and reply to it.
+
+- **Run Now** runs an automation once now.
+- **Run History** on an automation lists its runs. **All Runs** lists every automation's runs, newest first, with
+  totals for successful and failed runs in the last 24 hours and 7 days.
+- Columns are **Automation**, **Trigger**, **Triggered**, **Tools**, **Status** and **Duration**. **Search runs...**
+  and **Filter** narrow the list.
+- Click a run to open its chat. **Stop run** stops one, and **Stop All Runs** stops them all.
+
+A failed run also shows in **Needs you** on the [Fleet](/docs/tools/fleet) page.
+
+## Standing orders
+
+A standing order is an automation a chat sets up for itself. Say it in a prompt, for example "send a status here every
+10 minutes", and Volt turns it into an automation that targets that chat.
+
+Standing orders show in a strip in the chat with:
+
+| Part | Meaning |
+| --- | --- |
+| Schedule and next run | "next in 4m", or "due now" |
+| Last result | "ok 10m ago", "failed 2h ago", "stopped", "running" or "not run yet" |
+| Where it writes | In this chat, in another chat, or "new chat each run" |
+| **Run Now** | Runs it once now. |
+| **Pause**, **Resume** | Keeps it for later without running it. |
+| **Stop** | It will not run again and is removed from Automations. Chats its runs wrote in stay. To keep it for later, pause it instead. |
+
+<Callout type="warn" title="Sandboxed chats">
+  A sandboxed chat cannot create standing orders. See [Sandbox](/docs/security/sandbox).
+</Callout>
+
+## Automations and workflows
+
+An automation either sends its instructions to an agent, or runs a workflow. Click **Workflows** on the Automations
+page to open the workflow library. A workflow with a schedule or event trigger is carried out by a linked automation,
+so there is one scheduler and one webhook path for both. See [Workflows](/docs/tools/workflows).
+
+## Where automations run
+
+Automations run in the agent server, so they keep going when the agent window is closed. See
+[Architecture](/docs/reference/architecture).
+
+## Common questions
+
+<Accordions>
+<Accordion title="Why did my automation not run?">
+  Check that **Active** is on, that it has a trigger, and what the schedule row previews as the next run. A one-time
+  schedule whose time has passed does not run again. A run can also wait for a usage limit.
+</Accordion>
+<Accordion title="What is the shortest schedule?">
+  One minute. "Every few minutes" offers 1 minute to 12 hours, and **Custom** takes up to 7 days.
+</Accordion>
+<Accordion title="Can a run open a pull request?">
+  Yes, with the **Pull Request** tool. The snippet **Open a PR only when confident** tells the agent to hold back when
+  it is unsure.
+</Accordion>
+<Accordion title="How do I keep an automation but stop it for now?">
+  Turn **Active** off. For a standing order, choose **Pause**.
+</Accordion>
+</Accordions>
+
+## Next steps
+
+<Cards>
+  <Card title="Workflows" href="/docs/tools/workflows" description="Chain agents, checks and git steps on a canvas." />
+  <Card title="Fleet" href="/docs/tools/fleet" description="See every agent and answer what waits on you." />
+  <Card title="Relay" href="/docs/remote/relay" description="Give webhook triggers a public address." />
+  <Card title="Skills and plugins" href="/docs/customize/skills-and-plugins" description="Skills you can load from an automation's instructions." />
+</Cards>

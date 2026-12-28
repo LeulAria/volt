@@ -1,0 +1,109 @@
+---
+title: Canvas
+description: >-
+  Volt's design canvas: agents design UI screens and flows you pan, play and comment on, and lay out
+  documents, slide decks and posts as pages you export to PDF or PNG, with kept versions and
+  Restore.
+icon: Frame
+---
+
+The canvas is a board of live screens that agents design and you comment on. It also lays out documents: proposals, reports, decks and posts. This page covers both uses, commenting, versions and export.
+
+## Open a canvas
+
+A canvas starts when an agent makes one. Ask for a design, a set of screens or a document, and the reply shows a canvas card.
+
+- Click the card, or **Open Canvas Beside the Chat**, to open it in a tab beside the chat.
+- Pick **Canvas** from the right panel's list, or press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>V</kbd> (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>V</kbd> on Windows and Linux).
+- Mention a canvas with `@` in the composer to attach it to a message.
+
+Each canvas has one agent chat. **Show the chat** and **Go to the chat** jump to it, and the Designs list holds every canvas. From a screen or mockup gallery, **Open on Canvas** moves the mockups onto one.
+
+## Screens and flows
+
+A design canvas holds frames: rendered pages in device frames, linked by flow arrows. While the agent works, the card reads "Designing 3 screens".
+
+| Action | What it does |
+| --- | --- |
+| Pan and zoom | Click the canvas, then scroll to pan and <kbd>⌘</kbd> scroll to zoom. **Zoom to Fit**, **Zoom to Selection** and **Zoom to 100%** are in the toolbar, with a **Minimap**. |
+| **Play prototype** | Click through the screens. <kbd>Esc</kbd> stops. |
+| **Full Screen** | Shows one frame at full size. <kbd>Esc</kbd> exits. |
+| **Device Frames**, **Flow Arrows** | Show or hide the frames and the links. |
+| **Light** / **Dark** | The look frames open in. `volt.canvas.frameTheme` sets the default. |
+| **Design the Next Screen** | Asks the agent for the screen that comes after this one, added next to it and linked. |
+| **Make Variations** | Asks for three different variations of a screen, side by side, with a recommendation. |
+| **Copy HTML**, **Save as HTML File** | Takes a screen's markup out. |
+| **Open on the Scratch Board** | Sends a picture to Scratch. |
+
+## Documents, decks and pages
+
+The same canvas lays out documents as pages: A4, Letter, 16:9 slide or square. They are drawn as a spread on light paper and print at their size. Pages stream in as sheets while the agent writes them ("Laying out 4 pages").
+
+- The **Pages** menu jumps to a page.
+- **All Pages** shows the spread. **One Page** shows a single page with **Previous Page** and **Next Page** (<kbd>←</kbd> and <kbd>→</kbd>).
+- **Fit** and **Fill** set how a page fills the pane.
+
+### Export
+
+The **Export** menu offers:
+
+| Item | Result |
+| --- | --- |
+| **Export as PDF** | A PDF of every page. |
+| **PDF of This Page** | One page. |
+| **PNG of This Page** | One picture. |
+| **PNG of Every Page** | A folder of pictures. |
+
+After an export, **Show in Folder** reveals the file. Export works in the Volt desktop app. Agents export with `canvas_export`, which saves into the project by default.
+
+## Comment on a design
+
+<Steps>
+<Step>
+Press <kbd>C</kbd>, then click an element in a screen or drag over a region. **Select Parent** climbs to the element around it.
+</Step>
+<Step>
+Write the comment. <kbd>Enter</kbd> adds it to the batch, and <kbd>⌘</kbd><kbd>Enter</kbd> sends it now.
+</Step>
+<Step>
+With **Batch edits**, annotations collect as numbered pins. **Send N to Agent** sends them together.
+</Step>
+</Steps>
+
+The **Comments** list shows every comment with **Resolve**, **Reopen** and **Delete**. **Ask in Chat** asks a question about a screen without changing it. If the canvas's chat is not open, the message is copied so you can paste it in the chat that made the canvas.
+
+## Versions
+
+Every kept version of a canvas is in the **Versions** menu, labelled v1, v2 and so on, with the newest marked **Latest**.
+
+- Picking an older version opens it read-only ("Viewing v2"). **Back to Latest** returns.
+- **Restore** brings an older version back. A restore lands as a new version, so nothing newer is lost.
+
+## What agents use
+
+| Tool | What it does |
+| --- | --- |
+| `canvas_render` | Makes a canvas of screens or pages. |
+| `canvas_update` | Changes screens or pages on a canvas. |
+| `canvas_read` | Reads a canvas and your comments. |
+| `canvas_export` | Exports pages as PDF or PNG. |
+
+Rendered pages can use a built-in UI kit for devices, flows and prototypes.
+
+## Settings
+
+These are on the **Canvas & Scratch** settings page.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.canvas.enabled` | `true` | Let agents show design canvases: boards of live screens you pan, play and comment on (`canvas_render`, `canvas_update`, `canvas_read`). |
+| `volt.canvas.frameTheme` | `auto` | The look canvas frames open in when the agent fixed none: `auto`, `light` or `dark`. Auto follows the Volt theme. |
+| `volt.canvas.openBeside` | `false` | Open a new design canvas in a tab beside the chat as well as in the reply. |
+
+## Next steps
+
+<Cards>
+  <Card title="Artifacts" href="/docs/workspace/artifacts" description="Versioned documents, sheets and decks agents produce." />
+  <Card title="Scratch board" href="/docs/workspace/scratch" description="A freehand whiteboard shared with agents." />
+  <Card title="Browser" href="/docs/workspace/browser" description="Comment on a running page the same way." />
+</Cards>

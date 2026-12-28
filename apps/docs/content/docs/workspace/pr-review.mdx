@@ -1,0 +1,151 @@
+---
+title: Review a pull request
+description: >-
+  Read and review a pull request inside Volt: the PR view, AI Summary, the Code diff and review
+  comments, Deep Dive, the Visualizer, the Tests tab with proof recordings, review skills, and
+  automatic review.
+icon: GitPullRequestArrow
+---
+
+A pull request opens inside Volt as its own view. This page covers what each part of that view does, how to comment and submit a review, and the AI tools that help you read a change: AI Summary, Deep Dive, the Visualizer, and the Tests tab.
+
+## Open a pull request
+
+- Click a row in the **Pull Requests** list or page. See [Commits and pull requests](/docs/workspace/commits-and-pull-requests#the-pull-requests-list-and-page).
+- Click a pull request link in a chat, terminal or editor. `volt.pullRequests.linkDestination` decides whether links open in Volt or in your browser.
+- Use the chat's **View PR** control, or the command **Open the Chat's Pull Request**.
+
+The view has **Back to Pull Requests**, the title and branches, and **Open on GitHub**. GitHub is fully supported. GitLab, Bitbucket, Gitea, Forgejo and Azure DevOps have reading support.
+
+## Summary
+
+The summary shows the description, reviewers, labels, the newest commits (**Show All** for the rest) and the checks as a list.
+
+| Section | What it shows |
+| --- | --- |
+| **Merge readiness** | Whether the pull request can merge: conflicts, required reviews, failing checks, or out of date with the base. |
+| **GitHub Checks** | What the repository's CI reported on the latest commit. **Open Logs**, **Open Checks on GitHub**, **Re-run Failed** and **Fix Failing Checks**. |
+| **Timeline** | Comments, reviews and commits in order. Leave a comment with <kbd>⌘</kbd><kbd>Enter</kbd>. |
+| **Review** | Findings from Volt's review agent. See [Automatic review](#automatic-review). |
+
+### AI Summary
+
+**AI Summary** summarizes the pull request with the model you pick. **Summarize Again** refreshes it. If no model is set up, the view asks you to set one up in Settings.
+
+In the Files list, a per-file summary mode shows one line per file instead of its code, written by the model and the review skill you pick.
+
+## The Code diff
+
+The **Code** tab shows the changed files.
+
+- **Mark as Viewed** ticks a file off, and the header counts how many are viewed.
+- Filter the files by kind, such as code first, then tests, then docs and config.
+- Pick **All commits** or one commit to see just its changes.
+- **Open in Diff Editor** and **Open in Code** open a file outside the view. **Open the Diff on GitHub** opens the page there.
+
+### Review comments
+
+<Steps>
+<Step>
+Select lines in the diff and choose **Comment**. Threads show **Reply**, **Resolve** and **Unresolve**, and outdated threads are marked.
+</Step>
+<Step>
+Choose **Submit Review**, write an optional summary, and pick **Comment**, **Approve** or **Request Changes**. You can't approve or request changes on your own pull request.
+</Step>
+</Steps>
+
+### Comments for the agent
+
+**Comment for the Agent** leaves a note on the selected lines, or on a file's changes, for the agent instead of GitHub. **Send to the Agent** sends the comments to the linked chat with the pull request's branch and commits. With no linked chat, the comments are copied so you can paste them.
+
+**Fix This with Agent** and **Fix in Chat** hand a finding, a failing check or a selection to the chat's agent.
+
+## Deep Dive
+
+<Callout type="info" title="New">
+  Arrives in the next release.
+</Callout>
+
+**Deep Dive** opens a review chat beside the pull request, with an agent that knows its files and changes. The panel is titled "Deep Dive · #123".
+
+- Ask anything about the change. **Ask About This** on a file asks the Deep Dive chat about that file's change, and **Explain This PR** starts with a walk through the diff and what to read closely.
+- **Follow in Chat**: while following, the diff scrolls to the files the agent names.
+- **Start Over in a New Chat** begins a fresh review chat.
+
+## Visualizer
+
+The **Visualizer** shows the change as an architecture map, then lets you go into any component, file or function. Each level is generated when you open it.
+
+- **Generate Map** draws the first level. **Map Again** and **Regenerate this level** ask the model again.
+- **Changed only** hides what the pull request does not change.
+- **Isolate** shows only the selected node and what it connects to, and **Hide** hides it.
+- A node lists its files and relations. **Show the Code** opens its change in the Code tab.
+- **Review order** steps through the nodes in the order to review them.
+
+## Tests
+
+<Callout type="info" title="New">
+  Arrives in the next release.
+</Callout>
+
+The **Tests** tab plans and runs checks for the pull request with a review agent. The agent works in a temporary worktree of the head.
+
+### Coverage and recommendations
+
+**Analyze Coverage** writes a **Testing Map**: which suites cover the change, what each verifies, how to run them and what is left untested. It also lists **What It Can Affect** beyond the change's own lines and the **Recommended Checks**, and flags code that changed without any test change. You pick which checks run.
+
+### Verification lanes
+
+The kind of project decides the lanes. Volt finds it from the changed files, and you can change it.
+
+| Lane | What a run does |
+| --- | --- |
+| **Repository Tests** | Runs the repository's own suites on the head: the changed tests first, then the suites that cover the changed code. |
+| **Browser End-to-End** | Clicks and types through every changed flow in Volt's browser, with assertions on what the user sees. |
+| **Visual QA** | Records the changed screens at phone, tablet and desktop sizes. A critic per screen looks for overlaps, clipping, overflow, contrast and console errors. |
+| **API** | Writes a `.http` file with one request per endpoint and a test in each, sends every request and reports what came back. **Open in Volt Client** replays any of them. |
+| **Command Line End-to-End** | Drives the changed commands in a tmux session and checks output, exit codes and error messages. |
+| **Services in Containers** | Runs integration tests against real databases and queues started in throwaway containers, then removes them. |
+| **Data and Volume** | Runs the changed data code over empty, typical, edge-value and malformed data sets, and a large set to show time and memory. |
+| **Simulator & Emulator** | Builds the mobile app, boots an iOS simulator or Android emulator inside Volt and drives the changed screens. |
+| **Hardware Simulation** | Builds firmware with its toolchain and runs it in an emulator. What needs the physical board is listed. |
+
+**Run All** runs every lane one after another, and **Run Selected** runs the ticked ones. Choose **Run and Auto-fix** to have the agent fix what it finds and check each fix, or **Run, Report Only** to pick what to fix yourself. Failures come with their assertion and `file:line`, and **Fix Failures** hands them to the agent.
+
+### Proof recordings
+
+**Record Proof** makes videos and screenshots that show the change working, so you can review it without running it: a walkthrough video, screenshots at phone, tablet and desktop, or the bug on the base and gone on the head. A video opens in the Video Editor beside the chat. **Reveal the Proofs Folder** shows the files.
+
+## Review skills
+
+<Callout type="info" title="New">
+  Arrives in the next release.
+</Callout>
+
+**Review Skills** opens a panel beside the pull request to make, browse or edit skills. AI Summary, the Tests tab and the Visualizer each use a review skill. Volt ships its own for each, and **New Review Skill** writes one of yours. **Edit This Skill** opens the one in use.
+
+## Automatic review
+
+Volt can run a review agent on a pull request's head, in its own worktree, and list the findings in the pull request's **Review** section.
+
+- **Review Now** reviews the current head once.
+- Each finding has **Fix This**, **Won't fix** and **Show in the code**. **Fix Review Findings** sends all open findings to the chat's agent.
+- With `volt.pullRequests.postReviewComments` on, **Post as Review Comments** posts the open findings to GitHub as one review with a comment on each line.
+
+## Settings
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.pullRequests.autoReview` | `off` | `off`: no automatic review. `mine`: review the pull requests you opened when their head changes. `all`: review every open pull request linked to a chat when its head changes. |
+| `volt.pullRequests.reviewModel` | empty | The model that reviews pull requests (its catalog ref). Empty uses the linked chat's model. |
+| `volt.pullRequests.postReviewComments` | `false` | Shows **Post as Review Comments** under a pull request's review. |
+| `volt.pullRequests.linkDestination` | `volt` | Where pull request links open: `volt` or `browser`. |
+
+## Next steps
+
+<Cards>
+  <Card title="Commits and pull requests" href="/docs/workspace/commits-and-pull-requests" description="Create, link, watch and merge pull requests." />
+  <Card title="Volt Client" href="/docs/tools/volt-client" description="Replay the API lane's requests." />
+  <Card title="Skills and plugins" href="/docs/customize/skills-and-plugins" description="Where review skills live." />
+  <Card title="Devices" href="/docs/workspace/devices" description="Simulators and emulators the test lanes use." />
+</Cards>

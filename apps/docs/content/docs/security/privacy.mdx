@@ -1,0 +1,96 @@
+---
+title: Privacy
+description: >-
+  What leaves your computer when you use Volt: prompts, tab prediction, update checks and extension
+  requests. Volt has no telemetry endpoint. Also where chats, settings and logs are stored locally.
+icon: ShieldCheck
+---
+
+This page explains what Volt sends over the network, what it never sends, and what it stores on your computer.
+
+## No telemetry
+
+Volt ships with no telemetry endpoint. It does not phone home, and it has no account of its own. What leaves your
+machine is what you choose to send.
+
+## What leaves your computer
+
+| What | Where it goes | When |
+| --- | --- | --- |
+| Prompts, file contents, tool results and browser snapshots | The model provider or agent CLI you selected for that chat | When you send a message |
+| The code around your cursor, imports, diagnostics, recent edits and a truncated clipboard | The model you picked for tab prediction | While you type, with tab prediction on (the default) |
+| A request for a JSON file, with no account or machine identifier | The update feed on GitHub | In release builds, to check for a new version |
+| Requests to GitHub's API | GitHub | When you add a project from GitHub |
+| Extension searches and installs | [Open VSX](https://open-vsx.org) | When you browse or install extensions |
+| Usage lookups | The usage endpoints of the agents you signed in to | To show your plan's usage |
+| A request for a public price list | The price list's host | To estimate token costs |
+
+Development builds never check for updates.
+
+### Keep everything local
+
+Local models (Ollama, LM Studio) keep prompts and code on your machine. To keep a repository's source from leaving it:
+
+1. Pick a local model for the chat.
+2. Turn off [tab prediction](/docs/agents/tab-prediction) in **Volt Settings**, or point it at a local model.
+
+## Tab prediction
+
+Tab prediction is on by default. It is off for `.env*` files, lockfiles and `secrets*` files by default, and you can
+turn the feature off in **Volt Settings**.
+
+## Remote features
+
+These send data only after you set them up.
+
+| Feature | What goes where |
+| --- | --- |
+| [Web and phone](/docs/remote/web-and-phone) | Your chats, to the browsers and devices you paired, from the agent server on your computer |
+| [Volt Relay](/docs/remote/relay) | Webhooks and task briefs, through a relay you host yourself |
+| [Cloud machines](/docs/remote/cloud-machines) | The task brief and the code, to machines in your own AWS account |
+
+## Agent CLIs have their own behavior
+
+An agent CLI such as Claude Code or Codex is its vendor's software. It may make its own telemetry and background calls.
+In a sandboxed chat those calls are refused like any host the chat has not allowed, and logged without a prompt. Each
+vendor's privacy policy covers what its tool and its models do with your prompts.
+
+## What is stored on your computer
+
+| Data | Where |
+| --- | --- |
+| Volt's own data: sandbox policy, trust and grant stores, downloaded runtimes | `~/.volt` |
+| Settings, chat history and the agent server's files | The user data folder: `~/Library/Application Support/Volt` on a Mac |
+| Logs, including `agent-server.log` | `logs` in the user data folder |
+| API keys | OS secret storage. See [Credentials](/docs/security/credentials). |
+| Git checkpoints | Hidden refs (`refs/volt/*`) in your repository |
+
+- Each release channel (Stable, Beta, Nightly) is its own app with its own data folder.
+- Git checkpoints are built with a private index. They never alter your index, working tree or branches, and they skip oversized files and dependency folders such as `node_modules`.
+- Agent and shell processes are owned by the window that started them, and end when it reloads or closes.
+
+## Extensions
+
+Extensions come from Open VSX. Third-party extensions run in a sandboxed extension host by default on macOS and Linux.
+See [Access and permissions](/docs/security/access-and-permissions#extensions).
+
+## Supply chain
+
+- Dependencies are locked in `package-lock.json`.
+- When an ACP adapter is not installed, Volt launches a pinned version of it through `npx`.
+- Built-in extensions are pinned by version and checksum.
+- `npx volt-run` checks a downloaded build's SHA-256 against the checksums the package was published with.
+
+## Report a security problem
+
+Do not open a public issue. Follow [SECURITY.md](https://github.com/LeulAria/volt/blob/main/SECURITY.md), which also
+describes the trust model in full.
+
+## Next steps
+
+<Cards>
+  <Card title="Sandbox" href="/docs/security/sandbox" description="How Volt confines an agent on macOS and Linux." />
+  <Card title="Access and permissions" href="/docs/security/access-and-permissions" description="Access modes, approvals and rules." />
+  <Card title="Credentials" href="/docs/security/credentials" description="Where keys and sign-ins are kept." />
+  <Card title="Settings" href="/docs/customize/settings" description="Every Volt setting, including tab prediction." />
+</Cards>

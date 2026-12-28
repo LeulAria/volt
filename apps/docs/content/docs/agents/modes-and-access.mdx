@@ -1,0 +1,140 @@
+---
+title: Modes and access
+description: >-
+  The five composer modes in Volt (Agent, Plan, Ask, Debug, Multitask) and the four access modes
+  (Supervised, Auto-accept edits, Auto, Full access): what each allows, how approvals work, and how
+  agents ask you questions.
+icon: ShieldCheck
+---
+
+Two separate choices decide what an agent may do in a chat. The **mode** says what kind of work the turn is. The
+**access mode** says what the agent may do without asking you first. This page explains both, and the approval and
+question cards you see when an agent needs you.
+
+## Modes
+
+The composer has five modes.
+
+| Mode | Writes files | Runs commands | Uses MCP servers | Use it to |
+| --- | --- | --- | --- | --- |
+| **Agent** | Yes | Yes | Yes | Read, edit and run commands, within the chat's access mode. |
+| **Plan** | No | No | Yes | Get a plan card you approve, revise, edit or save before anything runs. |
+| **Ask** | No | No | No | Get answers about the code without changing anything. |
+| **Debug** | Yes | Yes | Yes | Track down a bug. Agents can use the debugger: breakpoints and stepping through code. |
+| **Multitask** | Yes | Yes | Yes | Run messages in parallel, each as its own agent. |
+
+The same table is on the **Modes** page of Volt Settings, which shows **Writes**, **Terminal** and **MCP** for each
+mode.
+
+### Use a skill as a mode
+
+In the `/` menu, press <kbd>⌥</kbd><kbd>Enter</kbd> (<kbd>Alt</kbd><kbd>Enter</kbd> on Windows and Linux) on a skill
+to use it as the mode for the chat, instead of adding it to one message. See
+[Skills and plugins](/docs/customize/skills-and-plugins).
+
+### Plan mode
+
+In Plan mode the agent cannot edit files or run shell commands. It proposes a plan card. The card waits as
+**Awaiting approval** until you choose **Approve**, and then shows when you approved it. You can also revise the plan,
+edit it, or save it.
+
+### Multitask mode
+
+Multitask sends each message to its own agent, so several run at once. You can also start it from the queue with
+**Start Multitasking**. See [Queue and steering](/docs/agents/queue-and-steering#start-multitasking) and
+[Side chats and subagents](/docs/agents/side-chats-and-subagents#multitask-agents).
+
+## Access modes
+
+The access picker under the composer sets the chat's access mode.
+
+| Access mode | What it does |
+| --- | --- |
+| **Supervised** | Ask before commands and file changes. |
+| **Auto-accept edits** | Auto-approve edits, ask before other actions. |
+| **Auto** | Supported providers approve routine actions; others still ask. |
+| **Full access** | Allows commands and edits without prompts. This is the default. |
+
+<Callout type="info" title="Access mode and sandbox are two things">
+  The access mode decides when the agent asks you. The sandbox decides what the agent's process can reach at all, even
+  under **Full access**. A chat can have Full access and still be confined to its project by the sandbox.
+</Callout>
+
+### What the access picker shows
+
+The picker's label reads **Permissions**, followed by the sandbox level when one is on.
+
+| Row | Choices | Meaning |
+| --- | --- | --- |
+| **Sandbox** | **Off** | The agent runs with your permissions. |
+| | **Workspace write** | Writes stay in this project, its worktree and temp folders. |
+| | **Read-only** | Nothing is written except temp folders and folders you allow. |
+| **Network access** | On | Package registries, the agent's API and the hosts you allow. |
+| | Off | Only the agent's own API and the hosts you allow. |
+
+OS sandboxing is not available on Windows yet. The full model is in [Sandbox](/docs/security/sandbox).
+
+### Project rules and saved approvals
+
+Volt Settings has a **Security** page for what the agent is allowed to run.
+
+- **Project rules.** Explicit deny rules still win under **Full access**. The format is `action resource effect`.
+- **Saved approvals.** The always-allow rules you created from approval prompts. **Revoke** removes one.
+- **Recent decisions.** The access decisions recorded in this session.
+
+See [Access and permissions](/docs/security/access-and-permissions).
+
+## Approvals
+
+When the access mode requires it, the agent stops and waits for you before a command or a file change. The chat's row
+in the sidebar reads **Needs your approval to continue**, and a chat that is working in the **Working** section comes
+back to the top of the list.
+
+### MCP server approval
+
+A project's MCP servers do not start until you allow them. The **MCP server approval** card shows the server's
+**Type**, **Command**, **Arguments**, **Working folder**, **Environment**, and for an HTTP server its **URL** and
+**Headers**.
+
+| Card | When you see it |
+| --- | --- |
+| **Allow the server to run?** | The first time a project's MCP server would start. A command server runs as you, with access to your files and network. |
+| **The server changed. Allow it again?** | The server's definition changed, for example the value of an environment variable or header. |
+| **Trust the folder?** | Volt starts a project's MCP servers only in folders you trust. Trusting a folder also lets its tasks, hooks and other configuration run. |
+
+Choose **Allow** or **Don't Allow**. See [MCP servers](/docs/customize/mcp-servers).
+
+### Destructive actions and the turn audit
+
+| Setting | Description |
+| --- | --- |
+| `volt.agent.audit.confirmDestructive` | Confirmation for destructive side effects. |
+| `volt.agent.audit.turnAudit` | The turn audit card under each finished reply, which matches the answer's claims against what the turn ran and lists what no checkpoint undoes, such as pushes and deploys. |
+
+## Questions from the agent
+
+An agent can ask you a structured question instead of guessing. The questions appear in a **Questions** tray above the
+composer.
+
+- Each question lists choices. One may be marked **Recommended**.
+- Choose **Other...** to type your own answer.
+- With several questions, use **Previous question** and **Next question**, or **Next** and **Continue**, to move through
+  them. The tray shows your position, for example "2 of 3".
+- **Attach files** adds files to an answer. You can also paste or drop them into the tray.
+- **Skip** passes over one question.
+- **Minimize** folds the tray so you can read the chat. **Show the questions the agent is waiting on** opens it again.
+- **Dismiss** closes the tray. The agent continues without your answers.
+
+<Callout type="info" title="Budget questions">
+  Volt uses a similar card above the composer when a chat or its subagents reach a spending budget. See
+  [Context and compaction](/docs/agents/context-and-compaction#chat-budgets).
+</Callout>
+
+## Next steps
+
+<Cards>
+  <Card title="Sandbox" href="/docs/security/sandbox" description="What a sandboxed agent can read, write and reach." />
+  <Card title="Access and permissions" href="/docs/security/access-and-permissions" description="Rules, saved approvals and recent decisions." />
+  <Card title="The composer" href="/docs/agents/composer" description="Where the mode, access and model pickers live." />
+  <Card title="Changes and review" href="/docs/workspace/changes-and-review" description="Keep or undo what an agent changed." />
+</Cards>

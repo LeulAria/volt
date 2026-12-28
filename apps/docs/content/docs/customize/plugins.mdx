@@ -1,0 +1,331 @@
+---
+title: Plugins for developers
+description: >-
+  Build a Volt extension with the vscode.volt API: add agent tools, buttons, chips, views
+  (voltViews, voltSlotItems) and settings pages, declare capabilities, and run in the sandbox.
+icon: Blocks
+---
+
+This page is for developers who want to extend Volt itself: add tools agents can call, put buttons and panels in the
+agent window, and add pages to Volt Settings.
+
+A Volt extension is a normal VS Code extension. It installs from Open VSX, a `.vsix` or a folder, and it can use every
+VS Code API. Running in Volt, it also gets `vscode.volt`. Volt's own features are built the same way, as built-in
+extensions in the `extensions/volt-*` folders of the repository.
+
+<Callout type="info" title="Looking for skills and marketplace plugins?">
+  Bundles of skills, rules and MCP servers are covered in [Skills and plugins](/docs/customize/skills-and-plugins).
+  This page is about extensions with code.
+</Callout>
+
+## What an extension can add
+
+| Contribution | `package.json` key | What the user sees |
+| --- | --- | --- |
+| Agent tools | `contributes.voltTools` | Tools agents can call. A call activates the extension. |
+| Views | `contributes.voltViews` | Webviews in the right panel, a page, a popover and other places. |
+| Buttons, chips and menus | `contributes.voltSlotItems` | Items in the window's slots. A click opens a view, runs a command or shows a menu. |
+| Settings pages | `contributes.voltSettingsPages` | The extension's settings drawn as Volt's own rows, under **Plugins** in Volt Settings. |
+| Capabilities | `contributes.voltCapabilities` | What the extension may do. Volt shows them at install and asks before the sensitive ones. |
+
+The user decides where your UI sits. They can drag any item to another slot, right-click it to move it, open its view
+somewhere else or hide it, or arrange everything in **Settings > Plugin Layout**. Their choices beat your defaults.
+
+## Create an extension
+
+<Steps>
+<Step>
+
+### Turn on the Volt API
+
+Add `"enabledApiProposals": ["volt"]` to `package.json`. That is all it takes, including for extensions installed
+from Open VSX.
+
+```jsonc
+{
+  "name": "notes",
+  "publisher": "acme",
+  "engines": { "vscode": "^1.105.0", "volt": "^1.0.0" },
+  "main": "./out/extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "enabledApiProposals": ["volt"],
+  "contributes": {
+    "voltTools": [{
+      "name": "notes_search",
+      "class": "reads",
+      "title": "Searched notes",
+      "description": "Search the team's notes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "query": { "type": "string" } },
+        "required": ["query"]
+      }
+    }],
+    "voltCapabilities": {
+      "required": [
+        { "id": "tools.register", "class": "low" },
+        { "id": "files.read:workspace", "class": "low" }
+      ],
+      "optional": [
+        { "id": "agents.send", "class": "medium", "reason": "Posts search results to the chat you pick." }
+      ]
+    }
+  }
+}
+```
+
+A tool name is `snake_case` and unique, and never one of Volt's own tool names.
+
+</Step>
+<Step>
+
+### Add the types
+
+Copy [`apps/volt-extension-api/vscode.proposed.volt.d.ts`](https://github.com/LeulAria/volt/blob/main/apps/volt-extension-api/vscode.proposed.volt.d.ts)
+into your project next to `@types/vscode`, or add it to `files` in `tsconfig.json`.
+
+</Step>
+<Step>
+
+### Check for Volt before you use it
+
+Outside Volt, in VS Code, there is no `vscode.volt`.
+
+```ts
+const volt = (vscode as Partial<typeof vscode>).volt;
+if (!volt) {
+  return;
+}
+```
+
+</Step>
+<Step>
+
+### Run it
+
+Run your extension with **Run Extension** in Volt, or install its folder or `.vsix` from the Extensions view
+(`npx @vscode/vsce package` builds the `.vsix`). `vscode.volt` works the same in both.
+
+</Step>
+</Steps>
+
+## Put UI in the window
+
+### Slots: where items go
+
+| Slot | Where |
+| --- | --- |
+| `sidebar.header` | The icon row at the top of the agent list, right of Search |
+| `sidebar.footer` | The icon row at the bottom left |
+| `activityBar.top`, `activityBar.bottom` | The icon column at the left edge. It shows once it holds something. |
+| `titlebar.left` | Top left, after VOLT and the back and forward arrows |
+| `titlebar.center` | The chat's title bar |
+| `titlebar.right` | The top right corner, after the files sidebar and right panel toggles |
+| `filesSidebar.header` | The files sidebar's tab row |
+| `chat.toolbar` | The icon column at the chat's right edge |
+| `chat.dock` | That toolbar's menu, under **Plugins** |
+| `composer.chips` | The chips row above the composer |
+| `rightPanel.launcher` | The list the empty right panel shows |
+
+### Views: where a view opens
+
+| `location` | What the user sees | Size |
+| --- | --- | --- |
+| `rightPanel` | A tab in the chat's right panel | What the user gives it |
+| `filesSidebar` | The files sidebar on the right, in place of Explorer | What the user gives it |
+| `page` | A page over the chat, like Pull Requests | What the user gives it |
+| `popover` | A popover under the button that opened it | 360px wide (280 to 480), 420px high (160 to 560) |
+| `aboveComposer` | A card above the composer, in every chat | The chat's column wide, 160px high (72 to 320) |
+| `sidebarSection` | A folding section in the left sidebar, above its footer | The sidebar's width, 200px high (96 to 400) |
+
+`locations` limits where the user may move a view. The default is everywhere. A view asks for another size with
+`"size": { "width": 360, "height": 240 }`, and Volt keeps it inside the bounds above.
+
+### Declare views, items and a settings page
+
+```jsonc
+{
+  "enabledApiProposals": ["volt"],
+  "contributes": {
+    "configuration": {
+      "properties": {
+        "prPilot.pollSeconds": { "type": "number", "default": 30, "description": "..." }
+      }
+    },
+    "voltViews": [
+      { "id": "prPilot.panel", "title": "PR & CI", "icon": "aria:lucide:git-pull-request", "location": "rightPanel" },
+      { "id": "prPilot.checks", "title": "Checks", "icon": "aria:lucide:list-checks", "location": "popover" }
+    ],
+    "voltSlotItems": [
+      { "id": "prPilot.chip", "label": "PR", "kind": "chip", "slot": "composer.chips", "view": "prPilot.checks" },
+      { "id": "prPilot.open", "label": "PR & CI", "slot": "titlebar.center", "view": "prPilot.panel" },
+      {
+        "id": "prPilot.menu", "label": "PR Pilot", "kind": "menu", "slot": "chat.dock",
+        "menu": [
+          { "label": "Open PR & CI", "view": "prPilot.panel" },
+          { "label": "Link a Pull Request...", "command": "prPilot.linkPr" }
+        ]
+      }
+    ],
+    "voltSettingsPages": [
+      { "id": "prPilot", "label": "PR Pilot", "icon": "aria:lucide:git-pull-request", "settings": ["prPilot."] }
+    ]
+  }
+}
+```
+
+| Field | Values |
+| --- | --- |
+| `kind` | `button` (an icon, with the label as its tooltip), `chip` (icon and label) or `menu` (a chip that lists `menu`). |
+| A click | Toggles `view` where the user placed it, else runs `command` with the chat in front, else shows `menu`. |
+| `icon` | `aria:<set>:<name>` from [Aria Icons](https://icons.leularia.com), `codicon:<id>`, or an `.svg` in the extension. |
+| `settings` | Exact setting keys, or prefixes ending in a dot. |
+
+You fill a view with VS Code's own `vscode.window.registerWebviewViewProvider`. Any web UI works: plain HTML, React or
+Svelte. The view's extension activates when Volt first shows it.
+
+Without `voltSettingsPages`, a plugin with UI and settings gets a page named after it. Values are written to the
+user's `settings.json`, so `vscode.workspace.getConfiguration` reads them.
+
+### Match Volt's look
+
+Every plugin webview gets the Volt kit: Volt's type, spacing, buttons and lists as CSS classes, in the theme's colors.
+Volt puts it first in the page's `<head>`, so it needs no Content-Security-Policy change.
+
+```html
+<main class="volt-view">
+  <section class="volt-section">
+    <header class="volt-section-header">
+      <span class="volt-title">Checks</span>
+    </header>
+    <ul class="volt-list">
+      <li>
+        <button class="volt-row">
+          <span class="volt-dot error"></span>
+          <span class="volt-row-label volt-row-main">CI / test</span>
+          <span class="volt-row-meta volt-tone-error">failure</span>
+        </button>
+      </li>
+    </ul>
+  </section>
+</main>
+```
+
+| Part | Kit classes |
+| --- | --- |
+| Groups | `volt-section`, `volt-section-header`, `volt-title`, `volt-section-body` |
+| Lists | `volt-list`, `volt-row`, `volt-row-main`, `volt-row-label`, `volt-row-description`, `volt-row-meta`, `volt-row-actions` |
+| Buttons | `volt-button` with `primary`, `ghost`, `danger` or `small`, inside `volt-actions` |
+| Icon buttons | `volt-icon-button` in `volt-toolbar` |
+| Text | `volt-small`, `volt-muted`, `volt-caption`, `volt-strong`, `volt-mono`, `volt-ellipsis` |
+| Status | `volt-dot` and `volt-badge` with `error`, `warning`, `success` or `info` |
+| Fields | `volt-input`, `volt-textarea` |
+| Empty and loading | `volt-empty` |
+
+The kit is one CSS cascade layer, `@layer volt-kit`, so any rule in your own CSS beats it. To turn it off for a page,
+add `<meta name="volt-kit" content="off">` to its `<head>`. Every look token is also available as a CSS variable,
+`--volt-look-<id>`, next to the `--vscode-*` colors.
+
+## The vscode.volt API
+
+Every function returns a `Thenable` unless noted.
+
+| Namespace | What it does | Example capability |
+| --- | --- | --- |
+| `volt.chats` | List chats, read the chat in front, send a message, pick a model with Volt's model picker. | `agents.read:current`, `agents.read:any`, `agents.send` |
+| `volt.tools` | Register the tools declared in `voltTools`. | `tools.register` |
+| `volt.storage` | JSON values per profile, private to the extension. | None |
+| `volt.settings` | Read and update your own `contributes.configuration` keys. | `config.own` |
+| `volt.memory` | Notes every later chat recalls, whatever the provider. | `agents.read:any` |
+| `volt.browser` | Open and read pages in the in-app browser. | `browser.drive`, `browser.read` |
+| `volt.visuals` | Show a chart in the chat from a tool. | `ui.contribute` |
+| `volt.automations` | List and schedule automations. | `automations.schedule` |
+| `volt.skills` | List the skills, subagents, rules, commands, hooks, MCP servers and plugins agents load. | `agents.read:any` |
+| `volt.remoteDevices` | Open **Settings > Devices**, or **Add Device** on it. | `ui.contribute` |
+| `volt.usage` | Read usage: sessions, cost and tokens by model. | `usage.report` |
+| `volt.pullRequests` | List the pull requests linked to a chat. | `hosting.read` |
+| `volt.gitGraph` | Open the Git Graph on a query or commit, or ask an agent about a commit. | `git.read`, `agents.send` |
+| `volt.code` | Search code and find symbols with Volt's index. | `files.read:workspace` |
+| `volt.agentResources` | List agent resource files by group and ecosystem. | `files.read:workspace` |
+
+The full reference with signatures is
+[`docs/volt/extension-api.md`](https://github.com/LeulAria/volt/blob/main/docs/volt/extension-api.md), and the UI
+guide is [`docs/volt/plugin-ui.md`](https://github.com/LeulAria/volt/blob/main/docs/volt/plugin-ui.md).
+
+## Capabilities and consent
+
+Every `vscode.volt` call needs a capability. Volt decides from the method and its target, never from anything the call
+carries about who it is.
+
+| Class | Examples | For a third-party extension |
+| --- | --- | --- |
+| None | `storage.own`, `config.own`, `ui.contribute` | Always allowed |
+| Low | `tools.register`, `agents.read:current`, `usage.report`, `files.read:workspace`, `net.connect` | Allowed while enabled, when declared |
+| Medium | `agents.read:any`, `agents.send`, `browser.read`, `hosting.read`, `git.read`, `files.write` | Asked once, when declared |
+| High | `agents.create`, `agents.context`, `browser.drive`, `automations.schedule` | Asked once, when declared |
+| Critical | `spawn.unsandboxed`, `secrets.read`, `desktop.control`, `full` | Never through the API |
+
+- **Undeclared** capabilities are refused. Nothing is asked.
+- **Consent.** The first call that needs a declared medium or high capability opens a Volt dialog with Volt's description of the capability, then your `reason`, marked "The extension says". **Don't Allow** has focus.
+- **Refusals** reject with an error named `VoltCapabilityError` that carries `capability`, `target` and `deniedBy`.
+
+```ts
+try {
+  await volt.chats.send(chatId, 'Run the tests');
+} catch (err) {
+  const refusal = err as Partial<vscode.volt.CapabilityError>;
+  if (refusal.name === 'VoltCapabilityError') {
+    console.log(`Volt refused ${refusal.capability} (${refusal.deniedBy})`);
+  }
+}
+```
+
+## Sandboxed extensions
+
+On macOS and Linux, every third-party extension with code runs in an extension host of its own, inside Volt's sandbox,
+by default.
+
+| A sandboxed extension | |
+| --- | --- |
+| Reads | Its own folder and storage, your toolchains and a trusted workspace |
+| Writes | Only its storage |
+| Network | No network except hosts you allow. Its webviews reach only the hosts it declares with `net.connect`. |
+| Links | Links it opens outside Volt ask first |
+
+An extension Volt cannot sandbox stays off until the user chooses **Run Without Sandbox**.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.extensions.sandboxMode` | `required` | Which third-party extensions run in a sandbox: `required` (every one with code) or `optIn`. Applies after a window reload. |
+| `volt.extensions.sandboxed` | `[]` | Extensions to sandbox under `optIn`, by id (`publisher.name`). |
+| `volt.extensions.runWithoutSandbox` | `[]` | Extensions the user chose to run without the sandbox. |
+| `volt.extensions.sandboxKillSwitch` | `false` | Switches the extension sandbox off. Extensions that would run in it stay off and each asks whether to run without it. |
+
+### Install review and integrity
+
+Volt reviews an extension before its code runs, and again on every update.
+
+- **The install sheet** lists what the extension declares in `voltCapabilities`, by class, and what the install-time code scan found in its JavaScript.
+- **Integrity.** Volt records a SHA-256 of every file it unpacked in `~/.volt/trust/extensions.lock.json` and checks them before the window starts extensions.
+- **Updates are held** for the user when the publisher's identity changed, the signature check got worse, or the new version declares Volt capabilities the installed one did not.
+
+See [Sandbox](/docs/security/sandbox) for the model behind this.
+
+## Examples
+
+| Example | What it shows |
+| --- | --- |
+| [`volt-hello`](https://github.com/LeulAria/volt/tree/main/docs/volt/examples/volt-hello) | Registers a tool, listens for turn events and uses memory. |
+| [`volt-pr-pilot`](https://github.com/LeulAria/volt/tree/main/docs/volt/examples/volt-pr-pilot) | Links a chat to its pull request and CI with a live chip, a PR & CI panel, a checks popover, per-chat notes, the model picker and a settings page. |
+
+You can also have an agent build one. **Customize Volt > Playground** builds and installs a draft as an extension. See
+[Customize Volt](/docs/customize/customize-volt#build-your-own-in-the-playground).
+
+## Next steps
+
+<Cards>
+  <Card title="Customize Volt" href="/docs/customize/customize-volt" description="Slots, Plugin Layout and the Playground from the user's side." />
+  <Card title="Sandbox" href="/docs/security/sandbox" description="How Volt confines chats and extensions." />
+  <Card title="Architecture" href="/docs/reference/architecture" description="The agent server, windows and extension hosts." />
+  <Card title="Host tools" href="/docs/reference/host-tools" description="The tools Volt gives agents, which yours sit beside." />
+</Cards>

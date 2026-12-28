@@ -1,0 +1,302 @@
+---
+title: Host tools
+description: >-
+  Reference of the tools Volt gives agents over MCP: browser_*, device_*, terminal_*, thread_*, ui_*,
+  canvas_*, scratch_*, studio_*, media_inspect, ask_question, progress, watch_job, delegate_task and
+  more, with what each one does and how the sandbox treats it.
+icon: Wrench
+---
+
+This page lists Volt's host tools: the tools every agent gets from Volt, whichever model or agent CLI runs the chat.
+Each table gives the tool's name, what it does, and its sandbox class.
+
+## How agents get these tools
+
+Volt serves the tools from an MCP server on `127.0.0.1`. An agent CLI connects to it as it would to any MCP server, and
+a native model gets the same tools directly. You do not configure anything. See
+[Architecture](/docs/reference/architecture#the-host-tools-bridge).
+
+- Agents that load tools on demand see a short list first and find the rest with `tool_find`.
+- Every call goes through the [tool engine](/docs/reference/architecture#the-tool-engine), then the sandbox gate, the access mode and your approvals.
+- The **Sandbox** column says how a sandboxed chat is treated. The classes are explained on the [Sandbox](/docs/security/sandbox#host-tools) page.
+
+| Class | In a sandboxed chat |
+| --- | --- |
+| `safe` | Runs |
+| `browser` | Runs, with pages judged by the chat's network rules |
+| `reads` / `writes` | Only where the chat may read or write |
+| `network` | Only with the chat's network on |
+| `sandboxed` | Runs inside the chat's sandbox |
+| `spawns` / `delegates` | The other chat must be sandboxed at least as strictly |
+| `persists`, `reads-other`, `escapes` | Refused |
+
+## Tools about tools
+
+| Tool | What it does | Sandbox |
+| --- | --- | --- |
+| `tool_find` | Finds the right tool for a job: ranks Volt's tools, your skills and installed command line programs | `safe` |
+| `tool_batch` | Runs several Volt tools in one call, in parallel where they do not depend on each other | `safe` |
+| `tool_output` | Reads more of a result that was too long to return whole | `safe` |
+| `tool_report` | Shows how tools have been used: calls, failures by cause, time and repeats | `safe` |
+
+## Questions, plans and progress
+
+| Tool | What it does | Sandbox |
+| --- | --- | --- |
+| `ask_question` | Asks you one or more multiple-choice questions and waits for the answers | `safe` |
+| `await_answers` | Keeps waiting for answers to an `ask_question` call that is still open | `safe` |
+| `propose_plan` | Presents an implementation plan for you to approve, revise or edit | `safe` |
+| `progress` | Shows where a long piece of work stands, at the top of the chat's side toolbar | `safe` |
+| `tasks_meta` | Tells Volt how the agent's to-do list may be worked | `safe` |
+| `attach_proof` | Puts a proof card on the reply: a screenshot of the in-app browser page, or a recorded clip | `reads` |
+| `workspace_status` | Reads what you have open beside the chat: tabs, simulator, browser, terminals, git | `reads` |
+
+## Browser
+
+Tools for the chat's [in-app browser](/docs/workspace/browser). All are class `browser`.
+
+| Tool | What it does |
+| --- | --- |
+| `browser_navigate` | Opens a URL in the chat's in-app browser and waits for it to load |
+| `browser_status` | One cheap look at the browser and what is running: URL, title, load state, console errors, local servers |
+| `browser_snapshot` | Reads the page as an accessibility tree with roles, names, states and refs |
+| `browser_screenshot` | Takes a screenshot of the page or one element |
+| `browser_act` | Runs a whole flow in one call: fill forms, click through pages, check results |
+| `browser_run` | Applies file edits, reloads, then runs steps and assertions, all in one call |
+| `browser_click`, `browser_type`, `browser_press_key`, `browser_hover`, `browser_select_option`, `browser_scroll` | Single interactions with a real mouse or keyboard event |
+| `browser_wait_for` | Waits until text appears or disappears, or for a number of seconds |
+| `browser_evaluate` | Evaluates a JavaScript expression in the page |
+| `browser_console_messages` | Returns console messages and uncaught errors since the last navigation |
+| `browser_network` | Lists the page's network requests, failed ones first |
+| `browser_devtools` | Reads the page's DevTools data in one call |
+| `browser_mock` | Fakes network responses to test loading, empty and error states |
+| `browser_emulate` | Emulates color scheme, reduced motion, network speed and similar conditions |
+| `browser_resize` | Sets the viewport size to test responsive layouts |
+| `browser_audit` | Audits the page for accessibility and similar findings, with refs and selectors |
+| `browser_compare_image` | Pixel-diffs the page against a design image (class `reads`) |
+| `browser_navigate_back`, `browser_reload` | Goes back, or reloads the page |
+| `browser_import_cookies` | Asks you to import sign-ins from another browser. The agent never sees cookie values. Refused for sandboxed chats. |
+
+## Playgrounds and visuals in the reply
+
+| Tool | What it does | Sandbox |
+| --- | --- | --- |
+| `playground_create`, `playground_update`, `playground_list`, `playground_delete` | Throwaway pages or mini-sites served on loopback and opened in the in-app browser | `safe` |
+| `render_chart` | Shows charts inline in the chat | `safe` |
+| `html_render` | Shows a self-contained HTML page live in the reply | `reads` |
+| `html_preview` | Renders an HTML page offscreen and returns a screenshot | `reads` |
+| `mockups_render` | Shows design alternatives side by side for you to pick one | `safe` |
+| `screens_capture` | Captures an app's screens and shows them as a gallery | `reads` |
+
+## Live components (ui_*)
+
+Native Volt components an agent can draw in its reply. All are class `safe`.
+
+| Tool | What it does |
+| --- | --- |
+| `ui_components` | Lists the components `ui_render` draws, or one component's props, events and an example |
+| `ui_render` | Shows components in the reply as one surface |
+| `ui_update` | Changes components already shown, by id |
+| `ui_activity` | Starts or moves a piece of work shown as an activity row |
+| `ui_ask` | Asks you one question inside the reply, with components for context |
+| `ui_await` | Returns what you did with the chat's components since the last call |
+| `ui_read` | Reads a surface as it stands now, including what you set |
+
+## Canvas, Scratch and Notes
+
+| Tool | What it does | Sandbox |
+| --- | --- | --- |
+| `canvas_render` | Shows a [design canvas](/docs/workspace/canvas): a board of live screens you pan, zoom and resize | `reads` |
+| `canvas_update` | Changes a design canvas | `reads` |
+| `canvas_read` | Reads a canvas: frames, links and open comments | `safe` |
+| `canvas_export` | Writes a canvas to a PDF or PNG files | `writes` |
+| `scratch_draw` | Draws on your [Scratch](/docs/workspace/scratch) whiteboard | `safe` |
+| `scratch_read` | Reads the Scratch board: text, shapes and connectors | `safe` |
+| `note_write` | Writes a document in a [note](/docs/workspace/notes) beside the chat | `safe` |
+| `note_read` | Reads a note as Markdown, as it is now | `safe` |
+
+## Studio, video and Motion
+
+| Tool | What it does | Sandbox |
+| --- | --- | --- |
+| `studio_open` | Opens a [Volt Studio](/docs/tools/studio) project (`.voltstudio`), or makes one from media files | `reads` |
+| `studio_read` | Returns a Studio project as JSON: tracks, clips, effects, keyframes | `reads` |
+| `studio_capabilities` | Lists every operation, effect and transition `studio_apply` takes | `safe` |
+| `studio_apply` | Edits a project: a batch of operations applied together or not at all | `reads` |
+| `studio_history` | Lists, undoes or reverts changes, and saves or restores checkpoints | `reads` |
+| `studio_render` | Renders the composed timeline | `reads` |
+| `studio_analyze` | Measures the mix: loudness, loudness range and true peak | `reads` |
+| `video_suggest_cuts` | Proposes parts of a video to cut | `reads` |
+| `video_edit_read` | Reads the current edit of a video in the video tab | `reads` |
+| `video_edit_apply` | Edits a video directly: remove parts, crop, mute | `reads` |
+| `motion_guide` | Returns Volt's creative standards for [Motion](/docs/tools/motion), one topic at a time | `safe` |
+| `motion_assets` | Finds real assets for films, images and decks | `browser` |
+| `motion_open` | Shows a film or scene beside the chat | `writes` |
+| `motion_render` | Draws a film or scene | `writes` |
+
+## Files, images and office documents
+
+| Tool | What it does | Sandbox |
+| --- | --- | --- |
+| `media_inspect` | Looks into a video, PDF or image: facts, frames and pages | `reads` |
+| `image_inspect` | Reads exact values from an image: size, colors and positions | `reads` |
+| `office_help` | Says what `office_edit` and `office_read` can do with a format | `safe` |
+| `office_read` | Reads a workbook, deck, Word document or PDF as structured data | `reads` |
+| `office_edit` | Edits an Excel, PowerPoint or Word file | `writes` |
+| `office_file` | Shows, versions, compares, restores or exports an office file | `writes` |
+
+## Code search and code intelligence
+
+| Tool | What it does | Sandbox |
+| --- | --- | --- |
+| `instant_grep` | Regex or literal search over the project, answered from Volt's local index | `reads` |
+| `find_symbol` | Finds where functions, classes, types and constants are declared | `reads` |
+| `find_files` | Finds a file by a fuzzy name or path | `reads` |
+| `code_nav` | References, callers, implementations and symbol bodies from the editor's language servers | `reads` |
+| `diagnostics` | Type and lint errors for files | `reads` |
+| `code_action` | Applies editor code actions such as rename | `writes` |
+
+## Terminals, jobs and timers
+
+| Tool | What it does | Sandbox |
+| --- | --- | --- |
+| `terminal_start` | Starts a long-running process in a [terminal](/docs/workspace/terminals-and-run) you can watch | `sandboxed` |
+| `terminal_send` | Types into a managed terminal | `sandboxed` |
+| `terminal_stop` | Stops a managed terminal's process and everything it started | `sandboxed` |
+| `terminal_list` | Lists the chat's managed terminals with status, exit code and URLs | `safe` |
+| `terminal_output` | Reads a managed terminal's output | `safe` |
+| `terminal_wait` | Waits until a terminal prints a match, becomes ready, exits or times out | `safe` |
+| `watch_job` | Tells Volt how to check a job the agent left running, so Volt wakes it when the job ends | `sandboxed` |
+| `unwatch_job` | Stops watching a job. The job keeps running. | `safe` |
+| `task_watch` | Runs a long command that finishes on its own, such as a mobile build, and re-runs it | `escapes` |
+| `task_watch_status`, `task_watch_stop` | Reads or stops a watched task | `safe` |
+| `timer_set` | Asks Volt to call the agent back later in this chat | `sandboxed` |
+| `timer_list`, `timer_cancel` | Lists or cancels the chat's timers | `safe` |
+| `docker_ensure` | Makes sure Docker is usable: finds the CLI, checks the daemon, starts it if needed | `sandboxed` |
+
+## Editor: tests, debugger, tasks and ide
+
+| Tool | What it does | Sandbox |
+| --- | --- | --- |
+| `tests` | Runs tests with the editor's test runner and returns structured failures | `sandboxed` |
+| `debug` | Drives the editor's debugger: breakpoints, stepping, variables | `escapes` |
+| `tasks` | Runs the editor's tasks (`tasks.json` and detected scripts) | `escapes` |
+| `ide` | A gateway to more editor capabilities, by capability and op, including the [HTTP client](/docs/tools/volt-client) | By op |
+
+## Devices
+
+Tools for iOS simulators and Android emulators. See [Devices](/docs/workspace/devices).
+
+| Tool | What it does | Sandbox |
+| --- | --- | --- |
+| `device_list` | Lists simulators, emulators and devices | `safe` |
+| `device_boot`, `device_shutdown` | Boots or shuts down a simulator or emulator | `safe` |
+| `device_snapshot` | Reads the screen as an accessibility tree | `safe` |
+| `device_screenshot` | Screenshots a booted device | `safe` |
+| `device_act` | Runs several steps in one call, targeting what the screen says | `safe` |
+| `device_tap`, `device_swipe`, `device_type`, `device_press_button` | Single interactions | `safe` |
+| `device_set_posture` | Folds or unfolds an Android foldable emulator | `safe` |
+| `device_install_app` | Installs a build on the device | `escapes` |
+| `device_launch_app` | Launches an app on the device | `escapes` |
+
+## Desktop and screen capture
+
+| Tool | What it does | Sandbox |
+| --- | --- | --- |
+| `window_list` | Lists the windows and screens that can be captured | `safe` |
+| `window_capture` | Screenshots one window or screen | `escapes` |
+| `window_record_start` | Starts a video recording of one window or screen | `escapes` |
+| `window_record_stop` | Stops a recording and returns the saved file | `safe` |
+| `desktop_apps` | Lists the apps running on your computer | `escapes` |
+| `desktop_snapshot` | Reads an app window as an accessibility tree | `escapes` |
+| `desktop_act` | Drives a native app by what its controls say | `escapes` |
+| `app_open` | Opens a desktop app, file or URL with the system | `escapes` |
+
+## Subagents
+
+See [Side chats and subagents](/docs/agents/side-chats-and-subagents).
+
+| Tool | What it does | Sandbox |
+| --- | --- | --- |
+| `list_models` | Lists the agents and models Volt can run delegated tasks on | `safe` |
+| `delegate_task` | Runs work on a subagent in its own chat. The report comes back to the caller. | `spawns` |
+| `task_status` | Reads a delegated task: status, what it is doing, files changed, spend | `safe` |
+| `wait_tasks` | Waits for delegated tasks and returns their reports | `safe` |
+| `message_task` | Sends a finished task a follow-up in its own chat | `spawns` |
+| `cancel_task` | Stops a queued or running delegated task | `safe` |
+| `handoff` | Hands the rest of the conversation to another model | `safe` |
+
+## Teams and other machines
+
+| Tool | What it does | Sandbox |
+| --- | --- | --- |
+| `orchestra_status` | Shows what the chat can orchestrate: agents, models, machines, budget | `safe` |
+| `spawn_team` | Starts a team of agents, from any mix of providers, working toward one goal | `spawns` |
+| `team_send` | Sends a message to teammates | `delegates` |
+| `team_board` | The team's shared board of work items and notes | `reads-other` (own team allowed) |
+| `council` | Asks several models from different providers to decide a hard question together | `spawns` |
+| `machine_run` | Runs a task on one of your remote runners | `escapes` |
+
+## Other chats, queues and worktrees
+
+| Tool | What it does | Sandbox |
+| --- | --- | --- |
+| `orchestrator_capabilities` | Says what this chat can orchestrate: its id, project, checkout and models | `safe` |
+| `fleet_status` | Everything running in Volt: projects, chats, ports | `safe` (own chats only) |
+| `fleet_find` | Finds chats that changed matching files or discussed a request | `safe` (own chats only) |
+| `thread_list` | Lists chats, most recently active first | `safe` (own chats only) |
+| `thread_read` | Reads a chat's status, queue and messages | `reads-other` |
+| `thread_search` | Searches what earlier chats said | `reads-other` |
+| `thread_inspect` | Reads a chat's environment: terminals, changed files, browser page | `reads-other` |
+| `thread_wait` | Waits until chats finish their turn or need you | `reads-other` |
+| `thread_send` | Sends a message to another chat or group | `delegates` |
+| `thread_launch` | Starts a new top-level chat with a first message | `spawns` |
+| `thread_fork` | Copies a chat's conversation into a new chat | `spawns` |
+| `thread_merge_back` | Tells the original chat what a fork changed | `escapes` |
+| `thread_interrupt` | Stops another chat's running turn | `safe` |
+| `thread_update` | Renames, pins, archives, settles or snoozes a chat | `safe` |
+| `thread_configure` | Moves another chat to a different model | `safe` |
+| `thread_group` | Named groups of chats that belong to one effort | `safe` |
+| `queue_list` | Reads a chat's [queued messages](/docs/agents/queue-and-steering) | `reads-other` |
+| `queue_edit`, `queue_send_now`, `queue_resume` | Changes, delivers or resumes queued messages | `delegates` |
+| `queue_cancel`, `queue_reorder` | Removes or reorders queued messages | `safe` |
+| `worktree_list` | Lists the project's git [worktrees](/docs/agents/worktrees-and-run-groups) and the chat using each | `safe` |
+| `worktree_status` | Says where a chat works and what is uncommitted | `reads-other` |
+| `worktree_handoff` | Moves a chat to another checkout | `escapes` |
+
+## Git, pull requests and tickets
+
+| Tool | What it does | Sandbox |
+| --- | --- | --- |
+| `propose_commits`, `await_commits` | Proposes commits. Volt commits only after you approve. | `safe` |
+| `rename_branch` | Renames the branch | `escapes` |
+| `link_pull_request`, `unlink_pull_request`, `list_thread_pull_requests` | Links pull requests to the chat | `safe` |
+| `watch_pull_request`, `unwatch_pull_request` | Watches a pull request for changes | `safe` |
+| `stack_status` | Reads a stack of branches | `safe` |
+| `stack_branch`, `restack_stack` | Creates a stack layer, or rebases and pushes a stack | `escapes` |
+| `link_ticket`, `unlink_ticket`, `read_ticket`, `list_tickets` | Links and reads [tickets](/docs/tools/tickets) with your tracker login | `safe` |
+| `create_ticket`, `update_ticket`, `comment_ticket`, `link_ticket_pull_request`, `link_tickets` | Changes a ticket in its tracker. Volt asks you first. | `network` |
+| `delete_ticket` | Deletes a ticket. Always asks you. | `network` |
+
+## Memory, skills and automations
+
+| Tool | What it does | Sandbox |
+| --- | --- | --- |
+| `memory_list`, `memory_read` | Lists or reads the notes Volt keeps across chats | `safe` |
+| `memory_write`, `memory_delete` | Saves or deletes a note that later chats recall | `persists` |
+| `skill_write` | Saves a procedure that worked as a [skill](/docs/customize/skills-and-plugins) | `persists` |
+| `automation`, `manage_automations` | Creates and manages [automations](/docs/tools/automations) | By action |
+
+<Callout type="info" title="This list changes between releases">
+  The list is generated from `hostTools.ts` and `hostToolSandbox.ts` on `main`. A release may not have every tool. An
+  agent can call `tool_find` to see what its build offers.
+</Callout>
+
+## Next steps
+
+<Cards>
+  <Card title="Sandbox" href="/docs/security/sandbox" description="How each tool class is treated in a sandboxed chat." />
+  <Card title="Architecture" href="/docs/reference/architecture" description="The MCP bridge and the tool engine." />
+  <Card title="MCP servers" href="/docs/customize/mcp-servers" description="Add your own tools beside Volt's." />
+  <Card title="Browser" href="/docs/workspace/browser" description="The in-app browser the browser_* tools drive." />
+</Cards>

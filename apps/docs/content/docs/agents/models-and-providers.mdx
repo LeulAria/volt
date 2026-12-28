@@ -1,0 +1,231 @@
+---
+title: Models and providers
+description: >-
+  Every coding agent and model provider Volt supports (Claude, Codex, Cursor, Grok, OpenCode, Gemini,
+  OpenAI, Ollama and more), how to install, sign in and update them, and how to choose a model,
+  reasoning effort and the default model.
+icon: Cpu
+---
+
+Volt does not ship its own model. It runs the coding agents you already have, and models you reach with an API key or a
+local server. This page lists what is supported and shows how to set each one up in **Settings > Providers & Models**.
+
+## Two kinds of provider
+
+| Kind | What it uses | Listed under |
+| --- | --- | --- |
+| A coding agent | The agent's own command-line tool, sign-in and plan. Volt talks to it with the [Agent Client Protocol](https://agentclientprotocol.com) over stdio. | **Coding agents** |
+| A model | An API key or a local server, driven by Volt's own tool loop. | **API & local models** |
+
+Volt finds a coding agent on your `PATH` and does not store its credentials. API keys are saved in the OS keychain, never
+in `settings.json`.
+
+## Coding agents
+
+| Agent | Command | Sign-in | Notes |
+| --- | --- | --- | --- |
+| **Claude** (Claude Code) | `claude` | `claude auth login` | |
+| **Codex** | `codex` | `codex login` | |
+| **Cursor** | `cursor-agent` | `cursor-agent login` | Early Access |
+| **Grok** | `grok` | `grok login` | Early Access |
+| **OpenCode** | `opencode` | `opencode auth login` | |
+| **Pi** | `pi` | Run `pi`, then type `/login` | Early Access |
+| **Antigravity** | `agy` | Run `agy`; the first run signs in through the browser | |
+| **Kimi Code** | `kimi` | Run `kimi`, then type `/login` | |
+| **Muse Code** | `muse` | Run `muse`, then type `/login` | macOS and Linux |
+| **fx** | `fx` | `fx login` | Early Access. macOS and Linux |
+
+You can also add any other agent that speaks the Agent Client Protocol. See [Add a custom agent](#add-a-custom-agent).
+
+### Install commands
+
+The **Install** button runs the vendor's own installer in a terminal. These are the commands it runs.
+
+<Tabs items={["macOS and Linux", "Windows"]}>
+<Tab value="macOS and Linux">
+
+| Agent | Command |
+| --- | --- |
+| Claude | `curl -fsSL https://claude.ai/install.sh \| bash` |
+| Codex | `npm install -g @openai/codex` |
+| Cursor | `curl https://cursor.com/install -fsS \| bash` |
+| OpenCode | `curl -fsSL https://opencode.ai/v2/install \| bash` |
+| Pi | `curl -fsSL https://pi.dev/install.sh \| sh` |
+| Antigravity | `curl -fsSL https://antigravity.google/cli/install.sh \| bash` |
+| Kimi Code | `curl -fsSL https://code.kimi.com/kimi-code/install.sh \| bash` |
+| Muse Code | `curl -fsSL https://dev.meta.ai/install.sh \| sh` |
+| fx | `curl -fsSL https://fx.sh/setup.sh \| bash` |
+
+</Tab>
+<Tab value="Windows">
+
+| Agent | Command |
+| --- | --- |
+| Claude | `irm https://claude.ai/install.ps1 \| iex` (run through PowerShell) |
+| Codex | `npm install -g @openai/codex` |
+| Cursor | `irm 'https://cursor.com/install?win32=true' \| iex` (run through PowerShell) |
+| OpenCode | `npm install -g @opencode/cli` |
+| Pi | `npm install -g --ignore-scripts @earendil-works/pi-coding-agent` |
+| Antigravity | `irm https://antigravity.google/cli/install.ps1 \| iex` (run through PowerShell) |
+| Kimi Code | `irm https://code.kimi.com/kimi-code/install.ps1 \| iex` (run through PowerShell) |
+
+</Tab>
+</Tabs>
+
+Grok has no install command in Volt. Its row shows **Install Guide**, which opens the official page.
+
+## API and local models
+
+| Provider | Needs | Default address |
+| --- | --- | --- |
+| **Anthropic** | An API key (`sk-ant-…`) | `https://api.anthropic.com` |
+| **OpenAI** | An API key (`sk-…`) | `https://api.openai.com/v1` |
+| **OpenRouter** | An API key (`sk-or-…`) | `https://openrouter.ai/api/v1` |
+| **Gemini** | An API key (`AIza…`) | `https://generativelanguage.googleapis.com` |
+| **Ollama** | Ollama running on this machine | `http://127.0.0.1:11434` |
+| **LM Studio** | LM Studio running on this machine | `http://127.0.0.1:1234/v1` |
+| **OpenAI compatible** | A base URL. The key is optional. | None |
+
+## Set up a provider
+
+<Steps>
+<Step>
+
+### Open Providers & Models
+
+Open Volt Settings and choose **Providers & Models**. The list on the left has two groups, **Coding agents** and
+**API & local models**. Use **Filter providers and models** to find one. The overview counts how many providers are
+ready and how many need setup.
+
+</Step>
+<Step>
+
+### Install or add a key
+
+Pick a provider. What you do next depends on its status.
+
+| Status | What to do |
+| --- | --- |
+| **Not installed** | Choose **Install**. Volt runs the install command in a terminal. If it fails, **Retry Install** runs it again. |
+| **Installed · not signed in** | Choose **Sign In**. Volt opens the agent's sign-in in a terminal and shows **Waiting for sign-in in the terminal…**. |
+| **Not set** (API key) | Choose **Add Key** and paste the key. It is saved in the OS keychain. **Replace Key** changes it later. |
+| **Not running on this machine** | Start the local app (Ollama or LM Studio). **Download** opens its download page. |
+| **Can't be reached** | Check the **Base URL** under **Connection**. |
+| **Signed in** / **Running** / **Ready** | Nothing. Its models are in the model picker. |
+
+</Step>
+<Step>
+
+### Choose which models show in the picker
+
+Open the provider's **Models** list. Each model has a switch, **Show in the model picker**. **Enable all** and
+**Disable all** change every model at once. A provider's own switch hides all of its models:
+**Off · hidden from the model picker**.
+
+</Step>
+</Steps>
+
+### Update an agent
+
+<Callout type="info" title="New">
+  The Update button arrives in the next release.
+</Callout>
+
+An installed coding agent has an **Update** button. It runs the agent's own updater, or its installer again when the
+vendor documents updating that way.
+
+| Agent | Update command |
+| --- | --- |
+| Claude | `claude update` |
+| Codex | `npm install -g @openai/codex@latest` |
+| Cursor | `cursor-agent update` |
+| OpenCode | `opencode upgrade` |
+| Others | The install command again |
+
+While it runs the row shows **Updating…**. If it stops early you see **The update did not finish.** and
+**Retry Update**.
+
+### Add a custom agent
+
+Choose **Add custom agent** and fill in the **Connection** fields.
+
+| Field | What to enter |
+| --- | --- |
+| **Name** | How the agent shows in the list and the model picker. |
+| **Command** | An executable on your `PATH`, or a full path. |
+| **Args** | Separated by spaces. Most agents start their ACP server with `acp`. |
+| **Working directory** | Where the agent starts. Empty: the chat's project. |
+
+**Save** restarts the agent with these settings on its next chat.
+
+### Add an API provider
+
+Choose **Add API provider** to add another endpoint. Set a **Name**, a **Base URL** (a proxy, a gateway or another
+port; empty uses the provider's default) and an **API key**. Saving reloads the model list.
+
+### Health checks
+
+Volt re-checks versions, sign-in and model lists in the background. **Health check interval** sets how often:
+**Manual only**, every few minutes, or **Every hour**. **Check providers now** runs the check at once.
+
+## Choose a model
+
+Pick the model for a message in the model picker under the composer. The picker lists every model you left switched on
+in **Providers & Models**. You can change the model in the middle of a chat: Volt hands the conversation to the new
+model, with recent turns verbatim and older ones condensed. See
+[Context and compaction](/docs/agents/context-and-compaction#moving-a-chat-to-another-model).
+
+To run one prompt on several models at once, see
+[Worktrees and run groups](/docs/agents/worktrees-and-run-groups#compare-models).
+
+## Reasoning effort and model options
+
+A model's options are in the composer's model menu and on the model's page in **Providers & Models** under
+**Request defaults**. Both edit the same values.
+
+| Option | What it controls |
+| --- | --- |
+| **Effort** | How hard the model thinks before it answers: **Low**, **Medium**, **High**, **Extra High** and, where the model offers it, **Max**. **Auto** lets Volt pick per message. |
+| **Context** | How much of the conversation the model can see at once, for example **200K** or **1M**. Larger windows can cost more. |
+| **Fast mode** | Faster output at a higher price, where the provider offers it: **Standard** or **Fast**. |
+| **Reasoning** | Extended thinking before the reply. |
+
+For API and local models, **Sampling** adds three more values that are sent with every request. Leave a field empty for
+the provider's default.
+
+| Field | Range | Notes |
+| --- | --- | --- |
+| **Temperature** | 0 to 2 | Lower is steadier and more literal, higher is more varied. |
+| **Top P** | 0 to 1 | Samples only from the likeliest tokens that add up to this share. |
+| **Max output tokens** | A whole number | Caps how long one reply can be. The model's own limit still applies. |
+
+<Callout type="info" title="Provider rules">
+  Claude takes one of temperature and top P, up to 1, and neither while extended thinking is on. OpenAI's reasoning
+  models do not take temperature or top P, so Volt leaves them out.
+</Callout>
+
+For a coding agent's model, Volt may show **The agent chooses its own settings for this model.**
+
+## The default model and other jobs
+
+A model's page has a **Use for** section: where Volt runs this model besides the chats you start on it.
+
+| Switch | Effect |
+| --- | --- |
+| **Default for new chats** | New chats start on this model. A project's own default still wins. |
+| **Chat titles and generated text** | This model names chats. Off: each chat names itself with its own model. |
+| **Commit messages and pull requests** | This model writes them. Off: the text generation model writes them. |
+| **Tab predictions** | This model writes the ghost text. Off: predictions follow the composer's model. See [Tab prediction](/docs/agents/tab-prediction). |
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.agent.defaultModel` | `""` | The model new chats start on. Empty uses the model you picked last. A project's own default model wins over this. |
+
+## Next steps
+
+<Cards>
+  <Card title="Accounts" href="/docs/agents/accounts" description="Several Claude accounts, and subscriptions compared with API keys." />
+  <Card title="Usage" href="/docs/agents/usage" description="See what your agents spend and when limits reset." />
+  <Card title="Credentials" href="/docs/security/credentials" description="Where keys and sign-ins are kept." />
+  <Card title="Troubleshooting" href="/docs/reference/troubleshooting" description="When an agent will not start or sign in." />
+</Cards>

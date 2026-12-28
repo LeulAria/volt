@@ -1,24 +1,27 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "@/lib/cn";
 import { gitConfig } from "@/lib/shared";
+import { useSiteSession } from "@/lib/siteSession";
 import { formatStars, useGithubStars } from "@/lib/useGithubStars";
 import {
   GITHUB_RELEASES_URL,
   latestVersion,
   useReleases,
 } from "@/lib/useReleases";
-import { DISCORD_URL, DiscordIcon, focusRing, GithubMarkIcon } from "./install";
+import { Avatar } from "./accountBits";
+import { focusRing, GithubMarkIcon } from "./install";
 import { SiteMenu } from "./siteMenu";
 
-const PILL =
-  "inline-flex h-6 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] px-2.5 leading-none text-[12px] font-medium text-white/70 backdrop-blur-xl transition-colors duration-150 hover:border-white/25 hover:bg-white/10 hover:text-white";
+const LOGIN =
+  "inline-flex h-6 items-center justify-center rounded-[6px] border border-white/20 px-2.5 leading-none text-[12px] font-semibold text-white/85 transition-colors duration-150 hover:border-white/35 hover:bg-white/5 hover:text-white";
 const TEXT_LINK =
   "inline-flex h-6 items-center justify-center rounded-md px-2 leading-none text-[12px] font-medium text-white/65 transition-colors duration-150 hover:text-white";
 
-/** The Volt bolt, the beta label with the newest GitHub release, Changelog / Download / Support as text links, and the Discord / GitHub pills (GitHub with its live star count). Below md the text links move into the menu sheet. */
+/** The Volt bolt, the beta label with the newest GitHub release, Docs / Changelog / Download / Support as text links, the Log in button (your avatar and name, linking to /account, once signed in) and the GitHub icon (its star count is in the tooltip). Below md the text links move into the menu sheet. */
 export function SiteHeader({ className }: { className?: string }) {
   const version = latestVersion(useReleases());
   const stars = useGithubStars();
+  const user = useSiteSession();
   return (
     <header
       className={cn(
@@ -67,6 +70,13 @@ export function SiteHeader({ className }: { className?: string }) {
         ) : null}
       </a>
       <Link
+        to="/docs/$"
+        params={{ _splat: "" }}
+        className={`${TEXT_LINK} max-md:hidden ${focusRing}`}
+      >
+        Docs
+      </Link>
+      <Link
         to="/changelog"
         className={`${TEXT_LINK} max-md:hidden ${focusRing}`}
       >
@@ -81,64 +91,46 @@ export function SiteHeader({ className }: { className?: string }) {
       <Link to="/donors" className={`${TEXT_LINK} max-md:hidden ${focusRing}`}>
         Support
       </Link>
-      <a
-        href={DISCORD_URL}
-        target="_blank"
-        rel="noreferrer"
-        title="Volt on Discord"
-        aria-label="Volt on Discord"
-        className={`group gap-1.5 ${PILL} ${focusRing}`}
-      >
-        <DiscordIcon className="size-3.5 shrink-0 opacity-80 transition-opacity group-hover:opacity-100" />
-        <span className="max-sm:sr-only">Discord</span>
-      </a>
+      {user ? (
+        <Link
+          to="/account"
+          title={`Your account: ${user.email}`}
+          className={`inline-flex h-6 max-w-[160px] items-center gap-1.5 rounded-full border border-white/20 py-0 pr-2.5 pl-0.5 text-[12px] font-semibold leading-none text-white/85 transition-colors duration-150 hover:border-white/35 hover:bg-white/5 hover:text-white ${focusRing}`}
+        >
+          <Avatar user={user} className="size-[18px] text-[10px]" />
+          <span className="truncate max-sm:hidden">
+            {user.name.split(" ")[0] || user.email}
+          </span>
+          <span className="sm:hidden">Account</span>
+        </Link>
+      ) : (
+        <Link
+          to="/login"
+          title="Log in to your Volt"
+          className={`${LOGIN} ${focusRing}`}
+        >
+          Log in
+        </Link>
+      )}
       <a
         href={`https://github.com/${gitConfig.user}/${gitConfig.repo}`}
         target="_blank"
         rel="noreferrer"
-        title="Volt on GitHub"
+        title={
+          stars === null
+            ? "Volt on GitHub"
+            : `Volt on GitHub · ${formatStars(stars)} ${stars === 1 ? "star" : "stars"}`
+        }
         aria-label={
           stars === null
             ? "Volt on GitHub"
             : `Volt on GitHub, ${stars.toLocaleString("en-US")} stars`
         }
-        className={`group gap-1.5 ${PILL} ${focusRing}`}
+        className={`inline-grid size-6 place-items-center rounded-md text-white/65 transition-colors duration-150 hover:text-white ${focusRing}`}
       >
-        <GithubMarkIcon className="size-3.5 shrink-0 opacity-80 transition-opacity group-hover:opacity-100" />
-        <span className="max-sm:sr-only">GitHub</span>
-        {stars !== null ? (
-          <>
-            <span
-              className="inline-block h-2.5 w-px shrink-0 self-center bg-white/20"
-              aria-hidden
-            />
-            <span
-              className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold tracking-normal text-white/55"
-              aria-hidden
-            >
-              <StarIcon className="size-2.5" />
-              {formatStars(stars)}
-            </span>
-          </>
-        ) : null}
+        <GithubMarkIcon className="size-4" />
       </a>
       <SiteMenu version={version} stars={stars} />
     </header>
-  );
-}
-
-function StarIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 16 16"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden
-    >
-      <path
-        fill="currentColor"
-        d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"
-      />
-    </svg>
   );
 }

@@ -6,6 +6,7 @@ import react from "@vitejs/plugin-react";
 import mdx from "fumadocs-mdx/vite";
 import { nitro } from "nitro/vite";
 import { defineConfig, type Plugin } from "vite";
+import { DOCS_REDIRECTS } from "./src/lib/docsSections";
 
 const SILENT_WARNINGS = new Set([
   "MODULE_LEVEL_DIRECTIVE",
@@ -45,7 +46,7 @@ const WANTS_MARKDOWN = [
 const MARKDOWN_ROUTES = [
   { src: "^/$", has: WANTS_MARKDOWN, dest: "/index.md" },
   {
-    src: "^/(download|changelog|about|contact|privacy|donors)/?$",
+    src: "^/(download|changelog|about|contact|privacy|donors|login)/?$",
     has: WANTS_MARKDOWN,
     dest: "/$1.md",
   },
@@ -61,6 +62,15 @@ const MARKDOWN_ROUTES = [
     continue: true,
   },
 ];
+
+/** Pages that moved into sections: the old address answers with a permanent redirect. */
+const DOCS_REDIRECT_ROUTES = Object.entries(DOCS_REDIRECTS).map(
+  ([from, to]) => ({
+    src: `^/docs/${from}/?$`,
+    status: 308,
+    headers: { Location: `/docs/${to}` },
+  }),
+);
 
 export default defineConfig({
   server: {
@@ -102,6 +112,7 @@ export default defineConfig({
         { path: "/contact" },
         { path: "/privacy" },
         { path: "/donors" },
+        { path: "/login" },
         // Markdown versions of the site's pages, for agents (src/lib/agentMarkdown.ts). Not /index.md:
         // the home page has no prerendered index.html, so a static index.md would be what Vercel serves
         // at `/` to browsers too. The server function answers /index.md instead.
@@ -111,6 +122,7 @@ export default defineConfig({
         { path: "/contact.md" },
         { path: "/privacy.md" },
         { path: "/donors.md" },
+        { path: "/login.md" },
         { path: "/sitemap.xml" },
         { path: "/openapi.json" },
       ],
@@ -123,7 +135,12 @@ export default defineConfig({
       noExternals: ["tslib"],
       // Vercel serves prerendered pages before any function runs, so content negotiation happens in its
       // router: these routes come before Nitro's own (defu puts them first) and its filesystem phase.
-      vercel: { config: { version: 3, routes: MARKDOWN_ROUTES } },
+      vercel: {
+        config: {
+          version: 3,
+          routes: [...DOCS_REDIRECT_ROUTES, ...MARKDOWN_ROUTES],
+        },
+      },
       rolldownConfig: {
         // The server bundle pulls in framer-motion, Radix, and next-themes, which all start with
         // `"use client"`. That directive means nothing on the server, so rolldown's notice about

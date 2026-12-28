@@ -872,3 +872,558 @@ html:has(body[data-scroll-locked]) {
   @apply flex h-[88px] shrink-0 items-center gap-3 border-r border-white/[0.07] px-10 text-[15px] font-medium whitespace-nowrap text-white/55 transition-colors duration-300 hover:text-white;
 }
 
+
+/* ---------------------------------------------------------------------------------------------
+   Docs (/docs/**): reading styles for the article, in both themes. The layout itself (sidebar,
+   breadcrumb, "On this page", previous/next) is fumadocs'; this sets the type, tables, keycaps and
+   callouts. Colours come from fumadocs' --color-fd-* tokens, so light and dark follow the theme.
+   --------------------------------------------------------------------------------------------- */
+
+:root {
+  --docs-link: #005fb8;
+  --docs-info: #0969da;
+  --docs-tip: #1a7f37;
+  --docs-warning: #9a6700;
+  --docs-error: #cf222e;
+}
+
+.dark {
+  --docs-link: #4daafc;
+  --docs-info: #4daafc;
+  --docs-tip: #4ac26b;
+  --docs-warning: #d8a22a;
+  --docs-error: #ff7b72;
+}
+
+/* Title and lead */
+.docs-article h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.docs-lead {
+  font-size: 1.125rem;
+  line-height: 1.6;
+  margin-bottom: 0;
+}
+
+/* Body text: 16px, with headings that read as an outline */
+.docs-body {
+  font-size: 16px;
+  line-height: 1.7;
+}
+
+.docs-body :where(h2):not(:where(.not-prose, .not-prose *)) {
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin-top: 2.4em;
+  margin-bottom: 0.7em;
+  padding-bottom: 0.35em;
+  border-bottom: 1px solid var(--color-fd-border);
+}
+
+.docs-body :where(h3):not(:where(.not-prose, .not-prose *)) {
+  font-size: 1.2rem;
+  font-weight: 600;
+  margin-top: 1.9em;
+  margin-bottom: 0.5em;
+}
+
+.docs-body :where(h4):not(:where(.not-prose, .not-prose *)) {
+  font-size: 1rem;
+  font-weight: 600;
+  margin-top: 1.6em;
+}
+
+.docs-body :where(a):not(:where(.not-prose, .not-prose *, [data-card], h1 a, h2 a, h3 a, h4 a)) {
+  color: var(--docs-link);
+  font-weight: 500;
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, var(--docs-link) 35%, transparent);
+  text-underline-offset: 3px;
+}
+
+.docs-body :where(a):not(:where(.not-prose, .not-prose *, [data-card], h1 a, h2 a, h3 a, h4 a)):hover {
+  text-decoration-color: currentColor;
+}
+
+/* Inline code: a quiet chip, so setting IDs stand out without shouting */
+.docs-body :where(:not(pre) > code):not(:where(.not-prose, .not-prose *)) {
+  font-size: 0.875em;
+  padding: 0.12em 0.36em;
+  border-radius: 5px;
+  border: 1px solid var(--color-fd-border);
+  background: var(--color-fd-muted);
+  overflow-wrap: anywhere;
+}
+
+/* Tables: full width, a header row, rules between rows, no zebra */
+.docs-body :where(table):not(:where(.not-prose, .not-prose *)) {
+  width: 100%;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 8px;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  margin-top: 1.4em;
+  margin-bottom: 1.6em;
+}
+
+.docs-body :where(thead th):not(:where(.not-prose, .not-prose *)) {
+  text-align: start;
+  font-weight: 600;
+  font-size: 0.875rem;
+  color: var(--color-fd-foreground);
+  background: var(--color-fd-muted);
+  padding: 0.6rem 0.85rem;
+  border: 0;
+  border-bottom: 1px solid var(--color-fd-border);
+  white-space: nowrap;
+}
+
+.docs-body :where(tbody td):not(:where(.not-prose, .not-prose *)) {
+  padding: 0.6rem 0.85rem;
+  border: 0;
+  border-bottom: 1px solid var(--color-fd-border);
+  vertical-align: top;
+  background: transparent;
+}
+
+.docs-body :where(tbody tr:last-child td):not(:where(.not-prose, .not-prose *)) {
+  border-bottom: 0;
+}
+
+/* Keycaps: <kbd>⌘</kbd><kbd>K</kbd> */
+.docs-body :where(kbd):not(:where(.not-prose, .not-prose *)),
+.docs-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.6em;
+  height: 1.6em;
+  padding: 0 0.4em;
+  font-family: var(--font-sans);
+  font-size: 0.8125em;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--color-fd-foreground);
+  background: var(--color-fd-background);
+  border: 1px solid var(--color-fd-border);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  box-shadow: none;
+  vertical-align: 0.08em;
+}
+
+.docs-body :where(kbd + kbd):not(:where(.not-prose, .not-prose *)) {
+  margin-inline-start: 0.2em;
+}
+
+/* Callouts: a tinted box with the kind's icon. No accent stripe. */
+.docs-callout {
+  --callout: var(--docs-info);
+  display: flex;
+  gap: 0.75rem;
+  margin: 1.5em 0;
+  padding: 0.85rem 1rem;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--callout) 28%, var(--color-fd-border));
+  background: color-mix(in srgb, var(--callout) 7%, var(--color-fd-background));
+}
+
+.docs-callout-tip,
+.docs-callout-success {
+  --callout: var(--docs-tip);
+}
+
+.docs-callout-warning {
+  --callout: var(--docs-warning);
+}
+
+.docs-callout-error {
+  --callout: var(--docs-error);
+}
+
+.docs-callout-icon {
+  flex: none;
+  display: inline-flex;
+  height: 1.6em;
+  align-items: center;
+  color: var(--callout);
+}
+
+.docs-callout-icon svg {
+  width: 1.15em;
+  height: 1.15em;
+}
+
+.docs-callout-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.docs-callout-title {
+  margin: 0 0 0.2em !important;
+  font-weight: 600;
+  color: var(--color-fd-foreground);
+}
+
+.docs-callout-text {
+  color: var(--color-fd-foreground);
+}
+
+.docs-callout-text > :first-child {
+  margin-top: 0;
+}
+
+.docs-callout-text > :last-child {
+  margin-bottom: 0;
+}
+
+/* ---------------------------------------------------------------------------------------------
+   Docs sidebar. fumadocs lays it out (#nd-sidebar on desktop, #nd-sidebar-mobile for the drawer);
+   the rows are ours (components/docs/sidebar.tsx): section labels that fold, 32px page rows, and
+   the open page filled in the link colour. No stripe on the left of the open row.
+   --------------------------------------------------------------------------------------------- */
+
+:is(#nd-sidebar, #nd-sidebar-mobile) {
+  --docs-nav-row: 2rem;
+  --docs-nav-active: var(--docs-link);
+}
+
+#nd-sidebar-mobile {
+  /* Fingers need taller rows than a pointer does. */
+  --docs-nav-row: 2.375rem;
+}
+
+/* Search box at the top */
+#nd-sidebar [data-search-full] {
+  height: 2.125rem;
+  padding: 0 0.375rem 0 0.625rem;
+  border-radius: 0.5rem;
+  color: var(--color-fd-muted-foreground);
+  background: var(--color-fd-background);
+  box-shadow: 0 1px 1px rgb(0 0 0 / 0.03);
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+#nd-sidebar [data-search-full]:hover {
+  color: var(--color-fd-foreground);
+  background: var(--color-fd-background);
+  border-color: color-mix(in srgb, var(--color-fd-foreground) 22%, var(--color-fd-border));
+}
+
+#nd-sidebar [data-search-full] kbd {
+  min-width: 1.25rem;
+  padding: 0 0.3125rem;
+  font-family: inherit;
+  font-size: 0.6875rem;
+  line-height: 1.25rem;
+  text-align: center;
+  border-radius: 0.3125rem;
+  background: var(--color-fd-muted);
+}
+
+/* The scrolling list */
+:is(#nd-sidebar, #nd-sidebar-mobile) [data-radix-scroll-area-viewport] {
+  padding: 0.5rem 0.75rem 1.5rem;
+  scroll-padding-block: 3rem;
+}
+
+.docs-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-top: 0.125rem;
+}
+
+.docs-nav-nested {
+  padding-inline-start: 1.5rem;
+}
+
+/* Rows: pages and nested groups */
+.docs-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: var(--docs-nav-row);
+  padding: 0.3125rem 0.625rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  text-align: start;
+  color: color-mix(in srgb, var(--color-fd-foreground) 72%, var(--color-fd-muted-foreground));
+  border-radius: 0.5rem;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+
+#nd-sidebar-mobile .docs-nav-item {
+  font-size: 0.9375rem;
+}
+
+.docs-nav-item:hover {
+  color: var(--color-fd-foreground);
+  background: color-mix(in srgb, var(--color-fd-foreground) 6%, transparent);
+}
+
+.docs-nav-item:active {
+  background: color-mix(in srgb, var(--color-fd-foreground) 9%, transparent);
+}
+
+.docs-nav-item[data-active='true'] {
+  font-weight: 500;
+  color: var(--docs-nav-active);
+  background: color-mix(in srgb, var(--docs-nav-active) 11%, transparent);
+}
+
+.docs-nav-item[data-active='true']:hover {
+  background: color-mix(in srgb, var(--docs-nav-active) 16%, transparent);
+}
+
+:is(.docs-nav-item, .docs-nav-heading, .docs-nav-version):focus-visible,
+#nd-sidebar [data-search-full]:focus-visible {
+  outline: 2px solid var(--docs-nav-active);
+  outline-offset: 1px;
+}
+
+.docs-nav-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The icon column: one width for every row, so labels line up */
+.docs-nav-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1rem;
+  height: 1rem;
+  color: var(--color-fd-muted-foreground);
+  opacity: 0.85;
+  transition:
+    color 0.12s ease,
+    opacity 0.12s ease;
+}
+
+.docs-nav-icon > span {
+  display: contents;
+}
+
+.docs-nav-icon svg {
+  width: 0.9375rem;
+  height: 0.9375rem;
+  stroke-width: 1.75;
+}
+
+.docs-nav-item:hover .docs-nav-icon {
+  color: var(--color-fd-foreground);
+  opacity: 1;
+}
+
+.docs-nav-item[data-active='true'] .docs-nav-icon {
+  color: var(--docs-nav-active);
+  opacity: 1;
+}
+
+/* The arrow of a row or label that folds */
+:is(.docs-nav-item, .docs-nav-heading) > svg[data-icon] {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-inline-start: auto;
+  color: var(--color-fd-muted-foreground);
+  transition:
+    transform 0.2s ease,
+    opacity 0.15s ease;
+}
+
+/* "Docs home", above the sections */
+.docs-nav-home {
+  font-weight: 500;
+  color: var(--color-fd-foreground);
+}
+
+/* Sections: a label, then its pages */
+.docs-nav-section {
+  margin-top: 1.125rem;
+}
+
+.docs-nav-section:first-child {
+  margin-top: 0;
+}
+
+.docs-nav-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 1.75rem;
+  padding: 0.25rem 0.625rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1rem;
+  letter-spacing: 0.07em;
+  text-align: start;
+  text-transform: uppercase;
+  color: var(--color-fd-muted-foreground);
+  border-radius: 0.5rem;
+  cursor: pointer;
+  transition: color 0.12s ease;
+}
+
+.docs-nav-heading:hover,
+.docs-nav-section:has([data-active='true']) > .docs-nav-heading {
+  color: var(--color-fd-foreground);
+}
+
+.docs-nav-heading .docs-nav-icon {
+  color: inherit;
+  opacity: 1;
+}
+
+/* A label's arrow shows when it is pointed at, focused, or folded shut */
+.docs-nav-heading > svg[data-icon] {
+  opacity: 0;
+}
+
+.docs-nav-heading:is(:hover, :focus-visible, [data-state='closed']) > svg[data-icon] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .docs-nav-heading > svg[data-icon] {
+    opacity: 1;
+  }
+}
+
+.docs-nav-separator {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin-top: 1.125rem;
+  padding: 0.25rem 0.625rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--color-fd-muted-foreground);
+}
+
+/* Footer: the version, under fumadocs' row of links and the theme switch */
+.docs-nav-version {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.375rem;
+  padding: 0.3125rem 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  color: var(--color-fd-muted-foreground);
+  border-radius: 0.5rem;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.docs-nav-version:hover {
+  color: var(--color-fd-foreground);
+  background: color-mix(in srgb, var(--color-fd-foreground) 6%, transparent);
+}
+
+.docs-nav-version svg {
+  flex: none;
+  width: 0.8125rem;
+  height: 0.8125rem;
+}
+
+.docs-nav-version-hint {
+  margin-inline-start: auto;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.docs-nav-version:is(:hover, :focus-visible) .docs-nav-version-hint {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .docs-nav-item,
+  .docs-nav-icon,
+  .docs-nav-heading,
+  .docs-nav-version,
+  :is(.docs-nav-item, .docs-nav-heading) > svg[data-icon] {
+    transition: none;
+  }
+}
+
+/* Search results: matched words */
+[role='dialog'] mark {
+  color: inherit;
+  background: color-mix(in srgb, var(--docs-info) 22%, transparent);
+  border-radius: 3px;
+  padding: 0 1px;
+}
+
+/* Landing showcase (agentShowcase.tsx): the light that follows the pointer, and the lightbox's entry. */
+.showcase-glow {
+  position: absolute;
+  inset: 0;
+  /* over the card's own background, under its panels */
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  background: radial-gradient(
+    340px circle at var(--mx, 50%) var(--my, 0%),
+    rgba(0, 153, 255, 0.55),
+    rgba(0, 153, 255, 0.12) 45%,
+    transparent 70%
+  );
+}
+@media (hover: hover) and (pointer: fine) {
+  .showcase-card:hover > .showcase-glow {
+    opacity: 1;
+  }
+  .showcase-card:hover {
+    box-shadow: 0 24px 60px -30px rgba(0, 153, 255, 0.35);
+  }
+}
+.showcase-card {
+  transition: box-shadow 0.35s ease;
+}
+.showcase-dialog[open] {
+  animation: showcase-dialog-in 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.showcase-dialog[open]::backdrop {
+  animation: fadeIn 0.25s ease;
+}
+.showcase-dialog-shot {
+  animation: fadeIn 0.3s ease;
+}
+@keyframes showcase-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.975);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .showcase-dialog[open],
+  .showcase-dialog[open]::backdrop,
+  .showcase-dialog-shot {
+    animation: none;
+  }
+}

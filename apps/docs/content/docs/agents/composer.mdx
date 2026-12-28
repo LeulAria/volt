@@ -1,0 +1,152 @@
+---
+title: The composer
+description: >-
+  Write prompts in the Volt composer: @ mentions for files, folders, terminals, chats and browser,
+  # for pull requests, / for skills, image and file attachments with size limits, pasted text,
+  dictation, the model picker and prompt history.
+icon: PenLine
+---
+
+The composer is the prompt box at the bottom of a chat. This page covers everything you can put in a message and every
+control around the box.
+
+## Send a message
+
+| Key | When the agent is idle | When the agent is working |
+| --- | --- | --- |
+| <kbd>Enter</kbd> | Sends the message. | Adds the message to the [queue](/docs/agents/queue-and-steering). |
+| <kbd>⌘</kbd><kbd>Enter</kbd> (<kbd>Ctrl</kbd><kbd>Enter</kbd>) | Sends the message. | **Steer** when the agent takes messages between steps, otherwise **Send now**, which stops the agent and sends this prompt first. |
+
+A message can hold up to 120,000 characters. Larger text goes in as an attachment, see [Pasted text](#pasted-text).
+
+## Mention context with @
+
+Type `@` to open the mention menu, **Files, Chats and More**. Type to search, press <kbd>Enter</kbd> to add the
+highlighted item, and <kbd>Esc</kbd> to go back.
+
+| Section | What you can add |
+| --- | --- |
+| **Files & Folders** | A file or a folder from the project. Recent files are listed first. You can also search this computer (**This Mac** or **This PC**) and your home folder. |
+| **Agents** | Models, a team, a council. |
+| **Machines** | Where the work runs: this computer or [another machine](/docs/remote/cloud-machines). |
+| **Devices** | iOS Simulators, Android Emulators and Connected Devices. See [Devices](/docs/workspace/devices). |
+| **Terminals** | An open terminal and its output. |
+| **Chats** | Another chat in this project. |
+| **Scratch Boards** | A [Scratch](/docs/workspace/scratch) board. |
+| **Canvases** | A design [canvas](/docs/workspace/canvas). |
+| **Branch** | The current branch diff. |
+| **Browser** | The in-app browser. **Enable browser tools** turns its tools on for the chat. |
+| **MCP** | Project and user MCP servers, with their state: **Ready**, **Needs sign-in**, **Error** or **Connecting...**. |
+
+You can also add a selection from an editor or a terminal with **Add to Chat**:
+<kbd>⌘</kbd><kbd>L</kbd> (<kbd>Ctrl</kbd><kbd>L</kbd>). Text added from a terminal is marked as copied from that
+terminal.
+
+| Command | macOS | Windows and Linux |
+| --- | --- | --- |
+| **Add to Chat** | <kbd>⌘</kbd><kbd>L</kbd> | <kbd>Ctrl</kbd><kbd>L</kbd> |
+| **Add File to Volt Chat** | <kbd>⌘</kbd><kbd>⌥</kbd><kbd>⇧</kbd><kbd>A</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>A</kbd> |
+| **Add File to New Volt Chat** | <kbd>⌘</kbd><kbd>⌥</kbd><kbd>⇧</kbd><kbd>N</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>N</kbd> |
+
+## Tag a pull request with #
+
+Type `#` to tag a pull request. The agent gets the pull request as context. See
+[Pull request review](/docs/workspace/pr-review).
+
+## Skills and commands with /
+
+Type `/` to open **Skills and commands**. Pick one to add it to the message. Press
+<kbd>⌥</kbd><kbd>Enter</kbd> (<kbd>Alt</kbd><kbd>Enter</kbd>) to use it as the chat's mode instead. Hover a skill to
+see its card. See [Skills and plugins](/docs/customize/skills-and-plugins).
+
+## The Add menu
+
+The plus button opens the **Add** menu, with a search box for skills, context and chats.
+
+| Item | What it does |
+| --- | --- |
+| **Project Files** | Mention a file or folder. |
+| **Upload from Computer** | Images, videos, PDFs, any file. |
+| **Notes** | Write, plan and draw on a page. See [Notes](/docs/workspace/notes). |
+| **File** | View or edit a file in a tab. |
+| **Terminal**, **Browser** | Open one beside the chat, or add it to the message. |
+| **Model** | Choose the model. |
+| **MCP** | MCP servers for this chat. |
+| **Automate** | Start an [automation](/docs/tools/automations). |
+
+Items that open a surface offer **Add to Message** and **Open Beside the Chat**.
+
+## Attachments
+
+Drop, paste or upload files into the composer. **Attach Images to Chat** is also in the command palette.
+
+| Kind | Limit | What happens |
+| --- | --- | --- |
+| Images | PNG, JPEG, WebP and GIF are sent as images | Another image format is converted to JPEG when possible, and attached as a file otherwise. |
+| Files | Up to 50 MB each | A larger file inside your project is referenced at its location instead of attached. |
+| Videos | Up to 256 MB can be previewed and trimmed | A larger video is referenced at its location instead. |
+
+Click an attachment to open it. Click an image to open the image viewer, where the pencil lets you comment on it.
+
+### Pasted text
+
+Text you paste that is at least 32 KB becomes a **Pasted text** attachment instead of filling the composer. Click it to
+preview it. **Paste as Text** puts the text back into the message in place of the attachment, and **Open in Editor**
+opens it in a tab. <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd> always pastes as text.
+
+## Controls under the composer
+
+| Control | What it does |
+| --- | --- |
+| Mode picker | Chooses **Agent**, **Plan**, **Ask**, **Debug** or **Multitask**. See [Modes and access](/docs/agents/modes-and-access). |
+| Access picker | Shows **Permissions** and the sandbox level. See [Modes and access](/docs/agents/modes-and-access#access-modes). |
+| Model picker | Chooses the model, its effort and other options. Pick 2 to 4 models to [compare them](/docs/agents/worktrees-and-run-groups#compare-models). |
+| Branch | Shows the chat's branch and whether it **Runs in a worktree** or **Runs in your checkout**. Click to copy the branch name. |
+| Context meter | Shows **Context usage**. See [Context and compaction](/docs/agents/context-and-compaction). |
+| Mic | Starts dictation. It reads **Stop dictation** while it listens. See [Voice](/docs/agents/voice#dictation). |
+| Waveform | **Start voice chat**. Shown in an empty composer. See [Voice](/docs/agents/voice#voice-chat). |
+| **Send** / **Stop** | Sends the message, or stops the agent while it works. |
+
+## Tab prediction
+
+While you type, Volt can show the rest of the word, the next words and the rest of the sentence as ghost text. Press
+<kbd>Tab</kbd> to accept. After a reply, a next-message suggestion can appear with a **Tab** chip. See
+[Tab prediction](/docs/agents/tab-prediction).
+
+## Prompt history
+
+Press <kbd>↑</kbd> in an empty composer to load your previous prompts, newest first. <kbd>↓</kbd> goes back to newer
+ones and then to the text you were typing.
+
+## What the agent reads on its own
+
+You do not need to mention these. Volt picks them up for every chat in the project.
+
+- **Project instructions.** `AGENTS.md`, `CLAUDE.md`, `.volt/AGENTS.md`, `.cursorrules` and
+  `.github/copilot-instructions.md`.
+- **MCP servers.** Servers in `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json` or `.volt/mcp.json`, once you allow
+  them.
+- **Pinned rules.** A rule you state in a prompt, such as "never touch the migrations folder", shows above the composer
+  and each turn is checked against it.
+
+## Settings
+
+These are on the **Composer** page of Volt Settings, under **Prompt box**, and in `settings.json`.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.agent.composer.promptHistory` | `true` | Press Arrow Up in an empty agent composer to load your previous prompts. Arrow Down goes back to newer ones and then to the text you were typing. |
+| `volt.agent.composer.restoreUnsentDraft` | `false` | When a new chat was left with text that was never sent, **New Agent** opens that chat again with the text still in the composer. |
+| `volt.agent.composer.largePasteKB` | `32` | Text pasted into the composer that is at least this many KB becomes a **Pasted text** attachment. `0` keeps pastes inline. |
+| `volt.agent.defaultModel` | `""` | The model new chats start on. Empty uses the model you picked last. A project's own default model wins over this. |
+
+Dictation settings are listed in [Voice](/docs/agents/voice#dictation-settings).
+
+## Next steps
+
+<Cards>
+  <Card title="Queue and steering" href="/docs/agents/queue-and-steering" description="What happens to messages you send while the agent works." />
+  <Card title="Modes and access" href="/docs/agents/modes-and-access" description="What each mode and access mode allows." />
+  <Card title="Tab prediction" href="/docs/agents/tab-prediction" description="Ghost text in the composer and in editors." />
+  <Card title="Voice" href="/docs/agents/voice" description="Dictate a prompt or talk to your agents on a call." />
+</Cards>

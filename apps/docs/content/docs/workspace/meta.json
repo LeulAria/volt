@@ -1,0 +1,16 @@
+{
+  "title": "Workspace",
+  "pages": [
+    "changes-and-review",
+    "commits-and-pull-requests",
+    "pr-review",
+    "git-graph",
+    "terminals-and-run",
+    "browser",
+    "devices",
+    "scratch",
+    "canvas",
+    "notes",
+    "artifacts"
+  ]
+}

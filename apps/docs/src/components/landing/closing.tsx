@@ -348,7 +348,7 @@ export function ClosingCta() {
           <InstallCommand />
           <Link
             to="/docs/$"
-            params={{ _splat: "install" }}
+            params={{ _splat: "get-started/install" }}
             className="mt-4 inline-block text-[13px] text-white/50 underline underline-offset-4 transition-colors hover:text-white"
           >
             Install guide
@@ -383,7 +383,14 @@ export function SiteFooter() {
         <nav className="flex flex-wrap gap-x-6 gap-y-2 md:ml-8">
           <Link
             to="/docs/$"
-            params={{ _splat: "install" }}
+            params={{ _splat: "" }}
+            className="transition-colors hover:text-white"
+          >
+            Docs
+          </Link>
+          <Link
+            to="/docs/$"
+            params={{ _splat: "get-started/install" }}
             className="transition-colors hover:text-white"
           >
             Install guide
@@ -406,30 +413,33 @@ export function SiteFooter() {
           <Link to="/donors" className="transition-colors hover:text-white">
             Support
           </Link>
+          <Link to="/login" className="transition-colors hover:text-white">
+            Log in
+          </Link>
           <a href="/llms.txt" className="transition-colors hover:text-white">
             llms.txt
           </a>
-        </nav>
-        <div className="flex items-center gap-4 md:ml-auto">
-          <span>© {new Date().getFullYear()} Volt</span>
           <a
             href={DISCORD_URL}
             target="_blank"
             rel="noreferrer"
-            aria-label="Volt on Discord"
-            className="transition-colors hover:text-white"
+            className="inline-flex items-center gap-1.5 transition-colors hover:text-white"
           >
-            <DiscordIcon className="size-4" />
+            <DiscordIcon className="size-3.5" />
+            Discord
           </a>
           <a
             href={REPO_URL}
             target="_blank"
             rel="noreferrer"
-            aria-label="Volt on GitHub"
-            className="transition-colors hover:text-white"
+            className="inline-flex items-center gap-1.5 transition-colors hover:text-white"
           >
-            <GithubMarkIcon className="size-4" />
+            <GithubMarkIcon className="size-3.5" />
+            GitHub
           </a>
+        </nav>
+        <div className="flex items-center gap-4 md:ml-auto">
+          <span>© {new Date().getFullYear()} Volt</span>
         </div>
       </div>
     </footer>

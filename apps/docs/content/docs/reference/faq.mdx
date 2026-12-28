@@ -1,0 +1,156 @@
+---
+title: FAQ
+description: >-
+  Frequently asked questions about Volt: accounts and pricing, supported agents and models, VS Code
+  extensions, platforms, the sandbox, privacy, undoing agent changes, and using Volt on a phone.
+icon: CircleHelp
+---
+
+This page gives short answers to the questions people ask most, with links to the pages that cover each in full.
+
+## General
+
+<Accordions>
+<Accordion title="What is Volt?">
+Volt is an open-source development environment for working with AI agents, built on the VS Code core. It adds an agent
+window, chats that run agent CLIs or models, review tools, an in-app browser and more around the editor. See the
+[overview](/docs).
+</Accordion>
+<Accordion title="Does Volt sell tokens or need an account?">
+No. Volt uses the sign-in of the agent tools you already have, an API key, or a local model. Volt has no account of its
+own.
+</Accordion>
+<Accordion title="Which platforms are supported?">
+macOS is the platform Volt is developed and tested on. Windows and Linux builds come from the same pipeline but have had
+little testing. The OS sandbox works on macOS and Linux and is off on Windows.
+</Accordion>
+<Accordion title="Do my VS Code extensions work?">
+Volt is built on the VS Code core and installs extensions from [Open VSX](https://open-vsx.org). Extensions that are
+only on Microsoft's marketplace are not there.
+</Accordion>
+<Accordion title="Can I run Stable, Beta and Nightly together?">
+Yes. Each channel is its own app with its own data folder.
+</Accordion>
+<Accordion title="Is Volt open source?">
+Yes. The source is on [GitHub](https://github.com/LeulAria/volt) under the MIT license. Everything Volt does not add
+is the VS Code core, kept close to upstream.
+</Accordion>
+</Accordions>
+
+## Agents and models
+
+<Accordions>
+<Accordion title="Which agents and models can I use?">
+Agent CLIs you are signed in to, such as Claude Code and Codex, which Volt runs over the Agent Client Protocol. Also
+models from an API key, and local models through Ollama or LM Studio. See
+[Models and providers](/docs/agents/models-and-providers).
+</Accordion>
+<Accordion title="Does Volt store my Claude or Codex login?">
+No. Your plan and credentials stay with the tool. Volt launches the CLI and does not copy its login. See
+[Credentials](/docs/security/credentials).
+</Accordion>
+<Accordion title="What happens when I reach a usage limit?">
+The chat reads **At usage limit**. Switch model, or sign in to a second Claude account and let Volt move to it. See
+[Accounts](/docs/agents/accounts) and [Usage](/docs/agents/usage).
+</Accordion>
+<Accordion title="Can an agent start other agents?">
+Yes. An agent can delegate work to subagents, start a team from several providers, or ask a council of models to decide
+a question. See [Side chats and subagents](/docs/agents/side-chats-and-subagents).
+</Accordion>
+<Accordion title="Can I send a message while the agent is working?">
+Yes. A message you send during a turn is queued, or delivered into the running turn when the agent takes messages
+mid-turn. See [Queue and steering](/docs/agents/queue-and-steering).
+</Accordion>
+<Accordion title="What tools does Volt give an agent?">
+A browser, terminals, simulators, code search, the test runner, charts, canvases, Studio and more, served over MCP. See
+[Host tools](/docs/reference/host-tools).
+</Accordion>
+</Accordions>
+
+## Safety and control
+
+<Accordions>
+<Accordion title="Can I undo what an agent did?">
+Yes, for files in your project. Every edit is pending until you keep it, and each turn has a checkpoint you can restore.
+A checkpoint does not undo a push, a deploy or a database write. See
+[Changes and review](/docs/workspace/changes-and-review).
+</Accordion>
+<Accordion title="What can a sandboxed agent touch?">
+It writes only in its project, temp folders and folders you allowed. It cannot read your credentials (`~/.ssh`,
+`~/.aws`, `.env` files and similar), and it cannot change git config, git hooks or editor and agent configs. See
+[Sandbox](/docs/security/sandbox).
+</Accordion>
+<Accordion title="What is the difference between the access mode and the sandbox?">
+The access mode decides whether Volt asks you before the agent acts. The sandbox decides what the agent's processes can
+touch once they run. See [Access and permissions](/docs/security/access-and-permissions).
+</Accordion>
+<Accordion title="Why was a command blocked?">
+The chat's sandbox refused a file, a host or a program. The **Volt Guard** card in the chat says what and why, and
+offers **Allow Folder**, **Allow Once** or **Allow for This Chat**.
+</Accordion>
+<Accordion title="How do I turn the sandbox off for one chat?">
+Set the chat's sandbox level to **Off** in the access picker, or choose **Run Outside Sandbox** on a Volt Guard card
+and type `off` to confirm. The agent then runs with your permissions.
+</Accordion>
+<Accordion title="Is Full access dangerous?">
+Full access means Volt does not ask before commands and edits. With the sandbox on, the agent is still confined to its
+project. With the sandbox off, it runs as you. A short hard-deny list and your own deny rules hold in every mode.
+</Accordion>
+<Accordion title="Can a repository I cloned change what agents may do?">
+A repository's `.volt/sandbox.json` can only narrow the sandbox, never widen it. Its MCP servers start only after you
+approve each one. Its instruction files are given to the model, so read them before the first chat.
+</Accordion>
+</Accordions>
+
+## Privacy and data
+
+<Accordions>
+<Accordion title="Does Volt collect telemetry?">
+No. Volt ships with no telemetry endpoint. See [Privacy](/docs/security/privacy).
+</Accordion>
+<Accordion title="What leaves my computer?">
+Prompts, file contents and tool results go to the model or agent you selected. Tab prediction sends the code around
+your cursor to the model you picked for it. Release builds check an update feed on GitHub, and extensions come from
+Open VSX.
+</Accordion>
+<Accordion title="Where is my data?">
+In `~/.volt`, and in `~/Library/Application Support/Volt` on a Mac. API keys are in OS secret storage, not in settings
+files.
+</Accordion>
+<Accordion title="Can I keep my code fully local?">
+Yes. Use a local model for the chat, and turn off tab prediction or point it at a local model.
+</Accordion>
+</Accordions>
+
+## Remote and cloud
+
+<Accordions>
+<Accordion title="Can I use Volt in a browser?">
+Yes. Run `npx volt-run`. It starts Volt's agent server and opens the same workbench in a browser tab, with the same
+chats as the app. See [Web and phone](/docs/remote/web-and-phone).
+</Accordion>
+<Accordion title="Can I follow my agents from a phone?">
+Yes. Start with `npx volt-run --host 0.0.0.0` and open the pairing link or scan the QR code. A pairing code is valid for
+10 minutes. Remove a device in **Volt Settings > Devices**.
+</Accordion>
+<Accordion title="Do chats keep running when I close the window?">
+Chats run in the agent server, a process outside the window, so a window reload or close does not stop them. See
+[Architecture](/docs/reference/architecture#the-agent-server).
+</Accordion>
+<Accordion title="What is Volt Relay?">
+A small server you host yourself. It holds webhooks while Volt is offline and passes tasks to runners on other
+machines. See [Volt Relay](/docs/remote/relay).
+</Accordion>
+<Accordion title="Where do cloud machines run, and who pays?">
+In your own AWS account, at your cost. Volt starts and stops them for you. Your AWS keys stay encrypted on your
+computer. See [Cloud machines](/docs/remote/cloud-machines).
+</Accordion>
+</Accordions>
+
+## Still stuck
+
+<Cards>
+  <Card title="Troubleshooting" href="/docs/reference/troubleshooting" description="Fixes by area, and where the logs are." />
+  <Card title="Discord" href="https://discord.gg/SJ97jqDVN" description="Ask the community." />
+  <Card title="Open an issue" href="https://github.com/LeulAria/volt/issues/new/choose" description="Report a bug with your system and Volt version." />
+</Cards>

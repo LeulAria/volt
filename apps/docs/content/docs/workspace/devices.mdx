@@ -1,0 +1,125 @@
+---
+title: Devices
+description: >-
+  Use iOS Simulators and Android Emulators inside Volt: the device preview beside a chat, the
+  /device menu, per-chat devices, 3D frames and device controls, remote machines over SSH, and the
+  device tools agents use.
+icon: Smartphone
+---
+
+Volt shows iOS simulators and Android emulators inside the window, next to the chat whose agent uses them. This page covers picking a device, the preview and its controls, how devices belong to chats, and devices on another machine.
+
+## Requirements
+
+Volt lists the simulators and emulators already installed on the computer. With none, the picker says so: install Xcode's iOS Simulator or Android Studio's emulator, or ask the agent to set one up.
+
+Touches and typing on iOS simulators use AXe. When it is missing, the device panel offers **Install AXe**, which installs it with Homebrew.
+
+## Pick a device
+
+<Tabs items={["From the composer", "From the right panel", "By asking"]}>
+<Tab value="From the composer">
+Type `/device` in the composer. The menu lists iOS Simulators, Android Emulators and connected devices.
+</Tab>
+<Tab value="From the right panel">
+Pick **Device** from the right panel's list, or press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>D</kbd> (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>D</kbd> on Windows and Linux). **Choose a Device** lists what is available, with **Search devices** and **Refresh Devices**. A device that is shut down offers **Boot**.
+</Tab>
+<Tab value="By asking">
+Ask "Run the app on iOS". Volt asks which device as the turn starts.
+</Tab>
+</Tabs>
+
+You can also run **Open Device Preview (iOS Simulator / Android Emulator)** from the Command Palette, or **Open iOS Simulator / Android Emulator** from the browser's menu.
+
+## The device preview
+
+The preview streams the device's screen live. Click to tap, drag to swipe, and type to send keys. If the live view stops, Volt shows screenshots instead and says why.
+
+Android emulators boot without their own window, and Simulator.app stays hidden while Volt shows the simulator.
+
+### Controls rail
+
+| Control | What it does |
+| --- | --- |
+| **Home**, **Back**, **Recents** | The device's navigation buttons. |
+| **Rotate Device** | Portrait and landscape. |
+| **Switch Device to Dark Mode** / **Light Mode** | The device's appearance. |
+| **Device Text Size** | **Small**, **Default**, **Large** or **Extra Large**. |
+| **Screenshot to Chat** | Attaches a screenshot to the chat. With no chat open it goes to the clipboard. |
+| **3D View** / **Flat View** | A 3D frame of the device, or the flat screen. |
+| **Volume Up**, **Volume Down**, **Power Button**, **Lock**, **Siri** | Hardware buttons. |
+
+**More Device Actions** adds **Install App…**, **Launch App or URL…** (a bundle id such as `com.apple.mobilesafari`, a package name or a URL), **Record Window…**, **Shut Down** and **Power Off Device**.
+
+### 3D frames and foldables
+
+Every iPhone, iPad and Android phone, tablet and foldable has a 3D frame. Drag the screen to touch it, and drag outside it or swipe with two fingers to turn the device. Foldables add **Fold Device** and **Unfold Device**, and the **Device stance** menu has stances such as **Half Open**, **Book**, **Laptop Stand** and **Tent Stand**. **Attach Magic Keyboard** and **Detach Magic Keyboard** appear for devices that take one.
+
+### Float the device
+
+**Float Device over Chat** shows the running device over the conversation when the right panel is closed. **Minimize Mini Device** and **Hide Mini Device** put it away, and **Show in Right Panel** docks it again. Several devices can be open as tabs.
+
+## Devices belong to chats
+
+A device preview opens only beside the chat whose agent used the device, and never in another project's window. While an agent drives it, the preview says **Agent is using this device**.
+
+A chat keeps the device it picked. In a project with a device row, the row shows "this chat's device" and **Show it** brings the preview forward. See [Run and debug](/docs/workspace/terminals-and-run#device-picker).
+
+## Run your app on a device
+
+Flutter, React Native and Expo projects get a device row and picker under Run in the chat's side toolbar, with booted and offline simulators and emulators and **Volt Browser**. With `volt.agent.run.showInVolt` on, a simulator or emulator that a run, a debug session or an agent starts shows in Volt's device panel.
+
+## Devices on another machine
+
+The device picker has **Remote Machines…** and **Add Remote Machine…** for simulators and emulators on a machine you reach over SSH. Hosts are stored in `volt.devices.remoteHosts`.
+
+```json
+{
+  "volt.devices.remoteHosts": [
+    {
+      "name": "Mac mini",
+      "host": "me@mac-mini.local",
+      "identityFile": "~/.ssh/id_ed25519"
+    }
+  ]
+}
+```
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `host` | Yes | `host`, `user@host` or `user@host:port`. |
+| `name` | No | Name shown in Volt. |
+| `user` | No | The SSH user. |
+| `port` | No | The SSH port. |
+| `identityFile` | No | Private key file (`ssh -i`), as an absolute path or one under `~/`. |
+| `androidSdk` | No | Android SDK folder on that machine, if not `~/Library/Android/sdk` or on its `PATH`. |
+
+<Callout type="warn" title="User settings only">
+  Volt reads `volt.devices.remoteHosts` from your user settings only. Hosts listed in a workspace's settings are
+  ignored, and Volt shows a notice with **Copy to User Settings** so a project cannot make Volt connect somewhere.
+</Callout>
+
+## What agents can do on a device
+
+| Tools | Use |
+| --- | --- |
+| `device_list`, `device_boot`, `device_shutdown` | Find, start and stop devices. |
+| `device_install_app`, `device_launch_app` | Install and open an app. |
+| `device_snapshot`, `device_screenshot` | Read the screen and its UI elements. |
+| `device_tap`, `device_swipe`, `device_type`, `device_press_button`, `device_act` | Act on the device. |
+| `device_set_posture` | Fold or unfold a foldable. |
+
+## Settings
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.agent.run.showInVolt` | `true` | Show simulators and emulators that a run, a debug session or an agent starts in Volt's device panel beside the chat. |
+| `volt.devices.remoteHosts` | `[]` | Remote machines whose simulators and emulators Volt lists, reached over SSH. Read from user settings only. |
+
+## Next steps
+
+<Cards>
+  <Card title="Terminals and Run" href="/docs/workspace/terminals-and-run" description="Run and debug the app on a device." />
+  <Card title="Browser" href="/docs/workspace/browser" description="The in-app browser for web apps." />
+  <Card title="Review a pull request" href="/docs/workspace/pr-review" description="The Simulator and Emulator test lane." />
+</Cards>

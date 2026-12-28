@@ -1,0 +1,447 @@
+---
+title: Cloud machines
+description: >-
+  Run Volt chats on other machines: set up AWS step by step, choose Volt Relay or Tailscale, launch
+  a machine from Volt, and stop it when you are done. Or connect a computer you already own.
+icon: Cloud
+---
+
+import { Step, Steps } from "fumadocs-ui/components/steps";
+
+This page shows how to run a chat on a machine other than the one in front of you.
+
+Volt can launch a machine in your own AWS account and run the agent there, or use a computer you already own. You watch
+and steer the chat from Volt on your Mac, the web or your phone.
+
+| Where the chat runs | What you need | Cost |
+| --- | --- | --- |
+| A new AWS machine | An AWS account, the AWS CLI, and Volt Relay or Tailscale | AWS bills the machine while it runs |
+| A computer you own (Mac, PC or server) | Node.js 20 or newer on that computer | None |
+
+<Callout>
+  Cloud machines are newer than Volt 0.0.7. They are in the source on `main` and arrive in the next release. The steps
+  below are written for a Mac.
+</Callout>
+
+## Before you start
+
+You need three things for an AWS machine:
+
+1. **An AWS account** you can sign in to, with permission to launch EC2 instances. [Permissions](#3-check-your-permissions) lists the exact actions.
+2. **The AWS CLI, version 2**, installed and signed in on your Mac.
+3. **A way for the machine to connect back**: a [Volt Relay](/docs/remote/relay) you host, or a [Tailscale](https://tailscale.com) account.
+
+Setting this up takes about ten minutes the first time. After that, a launch is three clicks.
+
+## Part 1: Get AWS ready
+
+Do these steps in a terminal on your Mac.
+
+<Steps>
+<Step>
+
+### 1. Install the AWS CLI
+
+```bash
+brew install awscli
+```
+
+No Homebrew? Download the installer from [aws.amazon.com/cli](https://aws.amazon.com/cli/). Then check the version:
+
+```bash
+aws --version
+```
+
+You should see `aws-cli/2.` followed by a version number.
+
+</Step>
+<Step>
+
+### 2. Sign in
+
+Pick the one that matches how you sign in to AWS.
+
+| You have | Run |
+| --- | --- |
+| A normal AWS console sign-in, and AWS CLI 2.32 or newer | `aws login` |
+| IAM Identity Center (SSO), common at companies | `aws configure sso`, then `aws sso login` when the session expires |
+| An access key ID and secret access key | `aws configure` |
+
+Then confirm who you are signed in as:
+
+```bash
+aws sts get-caller-identity
+```
+
+It prints your account number and user. If it prints an error, the sign-in did not work. Run the sign-in command again.
+
+Set the region where machines should launch:
+
+```bash
+aws configure set region us-east-1
+```
+
+<Callout>
+  If you use a named profile, add `--profile <name>` to these commands and pick the same profile in Volt later.
+</Callout>
+
+</Step>
+<Step>
+
+### 3. Check your permissions
+
+The AWS user you signed in as needs these actions. An administrator has them all.
+
+| Action | Why Volt needs it |
+| --- | --- |
+| `ec2:DescribeInstanceTypes`, `ec2:DescribeInstanceTypeOfferings` | To list machine sizes and prices in your region |
+| `ec2:RunInstances`, `ec2:CreateTags` | To launch the machine and tag it |
+| `ssm:GetParameter` | To look up the Ubuntu image the machine starts from |
+| `iam:CreateRole` | To create the role each machine runs with. This cannot be tested ahead of time, so the first launch tells you |
+| `scheduler:CreateSchedule`, and `iam:PassRole` to `scheduler.amazonaws.com` | Optional. Lets AWS end a machine at its expiry even when Volt is closed |
+
+If you cannot get these on your own user, use the **CloudFormation role** instead. A stack named `volt-fabric` creates a
+narrow role only for Volt's machines, and Volt signs in to that role. Someone who may create IAM roles deploys it once.
+[Part 2](#part-2-set-up-volt) shows where.
+
+</Step>
+</Steps>
+
+## Part 2: Set up Volt
+
+<Steps>
+<Step>
+
+### 1. Open the setup
+
+Use any of these:
+
+- **Fleet > Machines > Add a Machine > New AWS Machine**
+- **Run on** under the composer, then **New AWS Machine**
+- **Volt Settings > Cloud Machines > Check setup**
+
+Until setup is complete, Volt opens **Set Up AWS Machines**. It lists each check as **Done** or **To do**, and tells you
+how many steps are left. Pick a step to fix it, then choose **Check Again**.
+
+</Step>
+<Step>
+
+### 2. Choose how Volt signs in to AWS
+
+Under **Connect AWS**, pick one:
+
+| Option | What it does | Choose it when |
+| --- | --- | --- |
+| **AWS CLI** | Uses the CLI as it is signed in on this Mac: a profile, SSO or `aws login`. Pick the **Profile** Volt runs as. | You did Part 1. This is the usual choice. |
+| **CloudFormation role** | A stack creates a narrow role scoped to Volt's resources, and Volt signs in to it. | Your own user lacks the permissions above, or you want Volt limited to its own machines. |
+| **Access keys** | An access key ID and secret access key you paste. They are kept encrypted on this Mac. | You have keys and no CLI sign-in. |
+
+For the CloudFormation role, choose **Deploy with AWS CLI** to create the stack from Volt. It needs the CLI signed in as
+a user who may create IAM roles and takes a minute or two. Or choose **Save Template**, then upload that file in the AWS
+Console's CloudFormation page.
+
+</Step>
+<Step>
+
+### 3. Choose how machines connect
+
+A new machine has no inbound network rules. It connects out to you, through **Volt Relay** or **Tailscale**. Pick one
+under **How machines connect**.
+
+| | Volt Relay | Tailscale |
+| --- | --- | --- |
+| What you need | A Volt Relay you host at a public `https` address | A Tailscale account, Tailscale running on this Mac, and a join key |
+| Accounts elsewhere | None | Tailscale |
+| How the machine works | As a runner that takes chats from the relay | As a full Volt server on your tailnet |
+| Run a chat on it | Yes | Yes |
+| Open a window on the machine | No | Yes |
+| Terminal on the machine | No | Yes |
+| Forwarded ports | No | Yes |
+| Agent sign-in on the machine | Not delivered by Volt yet. See [Limits](#limits) | Set up on the machine |
+
+If you set neither, Volt uses Tailscale when a join key is already saved, and Volt Relay otherwise. Volt only shows the
+checks of the way in use.
+
+Follow [Connect with Volt Relay](#connect-with-volt-relay) or [Connect with Tailscale](#connect-with-tailscale) below,
+then come back.
+
+</Step>
+<Step>
+
+### 4. Set the defaults
+
+Under **Defaults**:
+
+- **Default region**: where new machines launch unless a launch names another.
+- **Default lifetime**: how long a new machine runs before it stops itself. **Never** keeps it running until you stop it.
+
+You can change both for a single launch.
+
+</Step>
+<Step>
+
+### 5. Check again
+
+Choose **Check Again**. When every required check passes, the setup reads **Setup is complete** and the settings page
+reads **Ready to launch**.
+
+</Step>
+</Steps>
+
+## Connect with Volt Relay
+
+Volt Relay needs no Tailscale. The machine connects out to your relay over TLS and pairs with a single-use code.
+
+<Steps>
+<Step>
+
+### Run a relay at a public https address
+
+Follow [Volt Relay](/docs/remote/relay). The relay must be reachable from AWS, so `localhost` or a private address will not do.
+It must also be a current build, because a new machine installs its runner from the relay.
+
+</Step>
+<Step>
+
+### Connect Volt to it
+
+In **Volt Settings > Cloud Machines**, choose **Connect to Volt Relay** and paste the pairing link the relay printed.
+
+</Step>
+<Step>
+
+### Check
+
+Choose **Check Again**. The **Volt Relay** check shows the relay's address when it is ready.
+
+</Step>
+</Steps>
+
+## Connect with Tailscale
+
+Tailscale puts the machine on your tailnet, the private network of your own devices.
+
+<Steps>
+<Step>
+
+### Install Tailscale on this Mac and sign in
+
+Get it from [tailscale.com/download](https://tailscale.com/download), open it and connect.
+
+</Step>
+<Step>
+
+### Allow the machine tag in your tailnet policy
+
+Volt's machines join with the tag `tag:volt-worker`. Your tailnet policy must define that tag and let you SSH to it as
+the users `volt` and `ubuntu`. Open [Access controls](https://login.tailscale.com/admin/acls/file) in the Tailscale
+admin console and add:
+
+```json
+{
+  "tagOwners": {
+    "tag:volt-worker": ["autogroup:admin"]
+  },
+  "ssh": [
+    {
+      "action": "accept",
+      "src": ["autogroup:member"],
+      "dst": ["tag:volt-worker"],
+      "users": ["volt", "ubuntu"]
+    }
+  ]
+}
+```
+
+If your policy already has `tagOwners` or `ssh`, add these entries to the existing sections instead of replacing them.
+
+</Step>
+<Step>
+
+### Give Volt a join key
+
+Pick one under **How machines join your tailnet**.
+
+**OAuth client (recommended).** Saved once. Volt makes a single-use key for each machine.
+
+1. In the Tailscale admin console, open **Settings > OAuth clients** and create a client.
+2. Give it the **Auth Keys** scope with write access, and the tag `tag:volt-worker`.
+3. Paste the client ID and the client secret (it starts with `tskey-client-`) in Volt and choose **Save OAuth Client**.
+
+**One-off auth key.** Quickest. Only the next machine uses it, so you make a new one for each launch.
+
+1. Open [Settings > Keys](https://login.tailscale.com/admin/settings/keys) and choose **Generate auth key**.
+2. Set **Reusable** off, **Ephemeral** on and **Pre-approved** on, and add the tag `tag:volt-worker`.
+3. Copy the key (it starts with `tskey-auth-`), paste it in Volt and choose **Save Auth Key**.
+
+Both are kept encrypted on this Mac.
+
+</Step>
+</Steps>
+
+## Part 3: Launch a machine
+
+<Steps>
+<Step>
+
+### 1. Start a new machine
+
+Pick **New AWS Machine** in **Run on** under the composer, or in **Fleet > Machines > Add a Machine**.
+
+</Step>
+<Step>
+
+### 2. Choose a size
+
+Search the sizes with their prices in your region, for example `t4g.large`, `8 GiB` or `gpu`. When you start from a
+prompt, Volt marks a size as **Recommended for this prompt**.
+
+</Step>
+<Step>
+
+### 3. Check the region and lifetime
+
+| Lifetime | What happens |
+| --- | --- |
+| **Never** (the default) | The machine runs, and bills, until you remove it. |
+| **1 to 24 hours** | The machine stops itself when the time is up. |
+
+</Step>
+<Step>
+
+### 4. Launch and watch the progress
+
+Volt shows each stage as it happens:
+
+| Stage | With Tailscale | With Volt Relay |
+| --- | --- | --- |
+| 1 | Launch instance | Launch instance |
+| 2 | Boot | Boot |
+| 3 | Join your tailnet | Connect to Volt Relay |
+| 4 | Install Volt | Install Volt |
+| 5 | Start Volt server | Start relay runner |
+| 6 | Ready | Ready |
+
+A first start took about two minutes in our test on a `t4g.large`. Most of that is installing packages.
+
+</Step>
+<Step>
+
+### 5. Use it
+
+The agent runs on the machine. Follow the chat from Volt on your Mac, the web or your phone, the same as a chat on this
+Mac. When a chat on a machine made changes, **Bring Code to This Mac** applies them to your local project.
+
+On a Tailscale machine, **Open Window** opens a Volt window on the machine.
+
+</Step>
+</Steps>
+
+## Stop or remove a machine
+
+Machines are listed in **Fleet > Machines** and in **Volt Settings > Cloud Machines**.
+
+| Action | What it does |
+| --- | --- |
+| **Stop** | Stops the machine. **Resume** starts it again. |
+| **Extend 1h** | Adds an hour to a machine with a lifetime. |
+| **Terminate**, or **Remove** in Fleet | Ends the machine for good. |
+| **Remove All** | Removes every machine that is running or stopped. |
+| **Open in AWS Console** | Shows the instance in AWS. |
+
+<Callout type="warn">
+  A machine with the lifetime **Never** has no timer. It bills until you stop or terminate it. Check **Fleet > Machines**
+  when you finish for the day.
+</Callout>
+
+## Costs
+
+Machines run in your AWS account, and AWS bills you directly. Volt adds no charge.
+
+- The size picker shows each size's hourly price in your region. As an example, a `t4g.large` in `us-east-1` was $0.0672 an hour in December 2026.
+- **Fleet > Machines** shows what was spent, the machine hours and a history of past machines.
+- The figures are hours × hourly price. They are an estimate, not your AWS bill.
+- A machine with a lifetime powers itself off at its expiry. With the optional scheduler permission, AWS also ends it when Volt is closed.
+
+## Limits
+
+- **Relay machines have no window, terminal or port forwarding.** They take chats as runners. Use Tailscale when you need those.
+- **Agent sign-in is not delivered to relay machines yet.** Volt does not copy your Claude or Codex sign-in to a relay machine, so its agent has no credentials until you provide them on that machine. This is being worked on.
+- **Credentials stay out of the machine's setup.** Each machine gets a one-off key. Your credentials are not put in machine images, user-data or logs.
+
+## Connect your own computer
+
+Any Mac, PC or server can run chats. It needs no AWS account and costs nothing.
+
+<Steps>
+<Step>
+
+### Start Volt on the other computer
+
+```bash
+npx volt-run --host 0.0.0.0
+```
+
+</Step>
+<Step>
+
+### Open its pairing link
+
+The command prints a pairing link. Open it on the Mac where you use Volt. **Fleet > Machines > Add a Machine >
+Connect a Computer** copies the command for you.
+
+</Step>
+</Steps>
+
+The computer then appears in **Fleet > Machines** under **Connected Computers**. See [Web and phone](/docs/remote/web-and-phone)
+for more on `volt-run`.
+
+## Troubleshooting
+
+Open **Check setup** and find the check that needs attention. Each row below is one check, by its name in Volt.
+
+### AWS checks
+
+| Check | What you see | Fix |
+| --- | --- | --- |
+| **AWS CLI** | Not installed | Run `brew install awscli`, then **Check Again**. |
+| **Signed in to AWS** | No credentials | Run `aws login` (CLI 2.32 or newer) or `aws configure`, or `aws configure sso` for IAM Identity Center. Then **Check Again**. |
+| **Signed in to AWS** | Session expired | Run `aws login`, or `aws sso login` on an older CLI. Add `--profile <name>` if you use a profile. |
+| **Signed in to AWS** | Failed | Read the message under the check. Confirm with `aws sts get-caller-identity` in a terminal. With access keys, paste the access key ID and secret again. |
+| **Region** | A region you did not expect | Run `aws configure set region us-east-1`, or change **Default region** in Volt. |
+| **List instance types** | Denied | Allow `ec2:DescribeInstanceTypes` and `ec2:DescribeInstanceTypeOfferings` for your AWS user, or use the CloudFormation role. |
+| **Launch instances** | Denied or Failed | A dry run of `ec2:RunInstances` was refused; nothing is launched by the check. Allow `ec2:RunInstances`, `ec2:CreateTags` and `ssm:GetParameter`, or use the CloudFormation role. |
+| **Role for each machine** | Checked at first launch | Nothing to do now. If the first launch is denied `iam:CreateRole`, allow it or use the CloudFormation role. |
+| **Role for each machine** | Role missing | With the CloudFormation role, the stack did not create `VoltFabricWorker`. Deploy the stack again. |
+| **Volt stack (CloudFormation)** | Not created | Choose **Deploy with AWS CLI** under **Connect AWS**, or upload the template in the AWS Console. Only needed with the CloudFormation role. |
+| **Volt stack (CloudFormation)** | Denied | Your AWS user may not use CloudFormation. Ask the account owner to create the `volt-fabric` stack from the template, or connect with the AWS CLI instead. |
+| **Stop timer outside this Mac** | Denied or Skipped | Optional. Allow `scheduler:CreateSchedule` and `iam:PassRole` to `scheduler.amazonaws.com`, or use the CloudFormation role. Without it, a machine with a lifetime still powers itself off, and Volt ends it while Volt is open. |
+
+### Volt Relay checks
+
+| Check | What you see | Fix |
+| --- | --- | --- |
+| **Volt Relay** | Not connected | Run a relay on a server you own, then choose **Connect to Volt Relay** and paste its pairing link. |
+| **Volt Relay** | The relay's address, marked as failing | A machine in AWS cannot reach that address. Put the relay behind a public `https` address, set `VOLT_RELAY_PUBLIC_URL` to it, and connect Volt to that address. |
+| **Volt Relay** | Not reachable | The relay did not answer from this Mac. Check that it is running and that the address is right. |
+| **Volt Relay** | Needs an update | The relay answers but does not offer the runner files a new machine installs. Update the relay to your Volt's version. |
+
+### Tailscale checks
+
+| Check | What you see | Fix |
+| --- | --- | --- |
+| **Tailscale on this computer** | Not installed | Install Tailscale from [tailscale.com/download](https://tailscale.com/download) and sign in. |
+| **Tailscale on this computer** | Not connected | Open Tailscale and connect. |
+| **Tailnet join key** | Not set | Add an OAuth client or paste an auth key. See [Give Volt a join key](#give-volt-a-join-key). |
+| **Tailnet join key** | Auth key (next launch) | Working as intended. The key is used by the next launch only, so add a new one afterwards, or switch to an OAuth client. |
+| **Tailnet policy has tag:volt-worker** | Not checked | Volt cannot read your policy. Make sure it has the `tagOwners` and `ssh` entries from [Connect with Tailscale](#connect-with-tailscale). |
+
+### Other problems
+
+| Problem | Fix |
+| --- | --- |
+| The size list says **No sizes. Check your AWS setup.** | The **List instance types** check is failing, or the region has no offerings for that search. Open **Check setup**. |
+| A launch stops at **Join your tailnet** | The join key was already used, expired, or lacks the tag `tag:volt-worker`, or the policy has no `tagOwners` entry for it. |
+| A launch stops at **Connect to Volt Relay** | The relay is not reachable from AWS. Open its address from a network outside your own. |
+| A chat on a relay machine cannot reach a model | See [Limits](#limits): agent sign-in is not delivered to relay machines yet. |
+| You are not sure anything is still running | Open **Fleet > Machines**, or the EC2 page of the AWS Console for your region. |

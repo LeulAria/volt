@@ -1,0 +1,104 @@
+---
+title: Git Graph
+description: >-
+  Browse commit history in Volt's Git Graph tab: search and filter commits, pick a date range, see
+  which agent wrote a commit, read inline blame, and ask an agent to explain or review a commit.
+icon: GitBranch
+---
+
+The Git Graph tab shows a repository's history as a table with a graph. This page covers opening it, finding commits, reading a commit's details, inline blame, and the agent actions on commits and lines.
+
+## Open the graph
+
+- Press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>G</kbd>.
+- Pick **Git Graph** from the right panel's list or the empty editor's list.
+- Run **Open Git Graph** or **Open Git Graph Beside Chat** from the Command Palette.
+
+The graph needs a folder with a Git repository. Without one it says "Open a folder with a Git repository to see its graph."
+
+## Read the table
+
+Each row is a commit. An **Uncommitted changes** row sits at the top when the working tree has changes.
+
+| Column | Shows |
+| --- | --- |
+| **Graph** | The branch lines. |
+| **Branch / Tag** | The refs that point at the commit. |
+| **Commit Message** | The subject line. |
+| **Agent** | The logo of the agent that wrote the commit, read from its `Co-authored-by` trailer. |
+| **Changes** | Files changed, insertions and deletions. |
+| **Author** | Who made the commit. |
+| **Date** | When. |
+| **SHA** | The short id, with **Copy commit SHA**. |
+
+The toolbar has **Fetch**, **Pull**, **Push**, **Refresh** and **Create Branch**.
+
+## Find commits
+
+### Scope
+
+The scope menu picks which history is drawn: **Current Branch** (with its upstream and base), or **All Branches**. Volt remembers the choice.
+
+### Search
+
+**Search commits** matches the message and SHA, and takes qualifiers:
+
+| Qualifier | Example | Matches |
+| --- | --- | --- |
+| `author:` | `author:name` | Commits by that author. |
+| `path:` | `path:src/app.ts` | Commits that touch that path. |
+| `after:` | `after:2026-10-01` | Commits after that day. |
+| `before:` | `before:2026-11-01` | Commits before that day. |
+
+### Date range
+
+- The date menu offers **Last Hour**, **Last 24 Hours**, **Last 7 Days**, **Last 30 Days**, **Last 90 Days**, **All Time** and **Custom Range**, which picks days on a calendar.
+- The **activity strip** above the table charts commits over time. Drag across it to select a range. <kbd>Esc</kbd> on the timeline clears the range.
+
+## Commit details
+
+Click a commit to open its details: the message, author, parents, refs and files. If the commit's trailer names an agent, the details say **Written with** and the agent.
+
+- **Open Changes** opens a file's diff, and a commit's every diff opens together.
+- Select two commits and choose **Open Changes Between** to compare them.
+- **Revert Commit** reverts the commit.
+- **Copy commit SHA** copies the id.
+
+## Ask an agent about a commit
+
+| Action | What it does |
+| --- | --- |
+| **Explain with Agent** | A side chat describes the commit like a pull request: files, summary, hunk by hunk. |
+| **Review with Agent** | A side chat reviews the commit: findings with file and line evidence, and tests to run. |
+| **Ask Agent About Commit** | Starts a chat with the commit attached and your question. |
+
+If a chat cannot be opened, the prompt is copied so you can paste it into a chat.
+
+## Inline blame
+
+Inline blame is on by default (`git.blame.editorDecoration.enabled`). Its hover has links to the agent, the branch and the history. Agent logos in blame come from the same `Co-authored-by` trailers as the graph.
+
+From an editor you can also run:
+
+| Command | What it does |
+| --- | --- |
+| **Open File History** | The graph, filtered to the file. |
+| **Open Line History** | The graph, filtered to the selected lines. |
+| **Explain Lines with Agent** | Asks an agent why the selected lines look the way they do. |
+| **Open in Git Graph** | Reveals a commit in the graph. |
+
+## Attribution on commits Volt writes
+
+Commits Volt writes end with a `Made-with: Volt` trailer when `volt.git.commitAttribution` is on (the default). See [Commits and pull requests](/docs/workspace/commits-and-pull-requests#settings).
+
+## Git views in Source Control
+
+Branches, Remotes, Tags, Worktrees, Stashes and Commits sit in Source Control. From them you can check out, merge, rebase, rename, delete, publish, fetch, push tags and open or remove worktrees. Commits have checkout, branch here, tag here and cherry-pick. Source Control shows only the chat's own repository.
+
+## Next steps
+
+<Cards>
+  <Card title="Changes and review" href="/docs/workspace/changes-and-review" description="Review what an agent changed before it becomes a commit." />
+  <Card title="Commits and pull requests" href="/docs/workspace/commits-and-pull-requests" description="Commit, push and open a pull request." />
+  <Card title="Side chats and subagents" href="/docs/agents/side-chats-and-subagents" description="Where Explain and Review answers open." />
+</Cards>

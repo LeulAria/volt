@@ -1,0 +1,499 @@
+---
+title: Settings reference
+description: >-
+  The complete Volt settings reference: every Volt Settings page, what it controls, and every
+  volt.* setting ID with its default value, for the Settings editor and settings.json.
+icon: Settings
+---
+
+This page lists every page of Volt Settings and every `volt.*` setting, with its default and what it does. Use the
+search box at the top of the docs to jump to a setting by its ID.
+
+## Open Volt Settings
+
+- Choose **Settings** at the bottom of the sidebar's icon column.
+- Or run **Volt Settings** from the Command Palette, <kbd>⇧</kbd><kbd>⌘</kbd><kbd>P</kbd> (Windows, Linux: <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>P</kbd>).
+
+Volt Settings is one page with a list on the left and **Search Settings** at the top. **Back** closes it.
+
+| Group in the list | Pages |
+| --- | --- |
+| Top | [General](#general), [Usage](#usage), [Providers & Models](#providers--models), [Appearance](#appearance), [Customize Volt](#customize-volt), [Automations](#automations), [Skills & Plugins](#skills--plugins) |
+| **Volt** | [Modes](#modes), [Composer](#composer), [Tab & Prediction](#tab--prediction), [Voice](#voice), [Sound](#sound), [Code Intelligence](#code-intelligence), [Canvas & Scratch](#canvas--scratch), [Beta](#beta), [Security](#security), [Access](#access), [Connected agents](#connected-agents), [Devices](#devices), [Cloud Machines](#cloud-machines), [Orchestration](#orchestration), [Projects](#projects), [Git & PRs](#git--prs), [Integrations](#integrations), [Worktrees](#worktrees), [Storage](#storage) |
+| **Plugins** | [Plugin Layout](#plugin-layout), then one page for each plugin that has settings |
+| **All Settings** | Every VS Code and extension setting, by category |
+
+## Edit settings by ID
+
+Every setting on this page has an ID such as `volt.chat.width`. You can set it three ways:
+
+- **On its page** in Volt Settings, when it has a control there.
+- **In the Settings editor**, under **All Settings**. Search for the ID.
+- **In `settings.json`**. Run **Preferences: Open User Settings (JSON)** from the Command Palette.
+
+```jsonc
+{
+  // Wider chats, and a budget of 5 US dollars for each chat.
+  "volt.chat.width": "wide",
+  "volt.agent.chatBudgetUsd": 5
+}
+```
+
+Volt is built on the VS Code core, so VS Code's own settings (`editor.*`, `workbench.*`, `terminal.*`) and every
+extension's settings work as they do in VS Code. Workspace settings in `.vscode/settings.json` apply to one project.
+
+<Callout type="info" title="API keys are not settings">
+  API keys are stored in the operating system's secret storage, never in `settings.json`.
+</Callout>
+
+## General
+
+App-wide choices that apply to every chat.
+
+| Row | What it sets |
+| --- | --- |
+| **Default model** | The model a new chat starts on. **Last used** keeps whatever you picked most recently. A project's own default wins. |
+| **Default access** | The access mode a new chat starts in. See [Modes and access](/docs/agents/modes-and-access). |
+| **Text generation model** | Used for chat titles and other generated text. **Follow chat** runs each one on the model the chat uses. |
+| **Git text model** | Used for AI commit messages and pull request titles and descriptions. |
+| **Lid-Closed Mode** | Agents keep working when you close the laptop lid. **Set Up…** asks for the one-time approval. |
+| **Stay awake while agents work** | The computer does not go to sleep while an agent is working. |
+| **Updates** | The installed version and **Check for Updates**. |
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.agent.defaultModel` | `""` | The model new chats start on. Empty uses the model you picked last. A project's own default model wins over this. |
+| `volt.awake.whileAgentsWork` | `true` | Keep the computer from going to sleep while an agent is working, and for a short while after. |
+| `volt.awake.lidClosedMode` | `true` | Lid-Closed Mode: agents keep working when you close the laptop lid. It lets go when agents finish, when the battery runs low, if the computer gets too hot, or after the time limit. On macOS it needs a one-time administrator approval. |
+| `volt.awake.graceMinutes` | `2` | Minutes the computer stays awake after the last agent finishes, so queued messages and subagent reports still land. 0 to 60. |
+| `volt.awake.maxHours` | `0` | Lid-Closed Mode lets the computer sleep after agents have worked this many hours without a break. `0` never does. |
+| `volt.awake.batteryFloorPercent` | `20` | On battery, Lid-Closed Mode lets the computer sleep below this charge. `0` turns the floor off. |
+| `volt.agentServer.enabled` | `true` | Run agents in the Volt agent server, a background process, so they keep working while a window reloads or closes. The server stops on its own after 15 minutes with no window open and nothing left to do. Takes effect after a restart. |
+| `volt.window.keepNextWindowReady` | `true` | Keeps the next window loaded out of sight, so New Window and Open in New Window show at once. Uses the memory of one more window. |
+| `volt.setup.showOnFirstLaunch` | `true` | Show the agent and project setup the first time the agent window opens. **Volt: Set Up Agents and Projects** brings it back. |
+
+<Callout type="warn" title="Lid-Closed Mode">
+  Use Lid-Closed Mode on a hard, ventilated surface, never in a bag.
+</Callout>
+
+### Notifications
+
+These settings have no row on a Volt Settings page. Set them by ID.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.notifications.threadFinished` | `off` | Show a system notification when an agent chat finishes or fails: `off`, `whenUnfocused` or `always`. |
+| `volt.notifications.needsInput` | `true` | Also notify when a chat waits for your approval or an answer. Follows the setting above. |
+| `volt.notifications.sound` | `chime` | The sound played with a chat notification: `none`, `system`, `chime`, `ping` or `bell`. |
+| `volt.notifications.badge` | `true` | Count chats that finished while you were not looking at them on the app icon. |
+
+## Usage
+
+What your agents cost at API prices, the tokens they used, and how much of each plan's limits is left. See
+[Usage](/docs/agents/usage).
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.agent.chatBudgetUsd` | `0` | A budget for one chat, in US dollars. When a chat's total cost passes this amount, Volt asks above the composer whether to go on. The running turn is never stopped. `0` is off. |
+| `volt.agent.autoResumeAfterLimit` | `true` | When a provider's usage limit stops a chat, continue it on its own once the limit resets. |
+| `volt.agent.stopAtClaudeLimit` | `true` | When Claude's usage limit stops a chat, stop there: the chat does not continue on its own, and its Claude subagents are stopped. Resume from the chat's banner. |
+| `volt.claude.accountSwitching` | `manual` | How Volt picks which saved Claude account Claude Code is signed in to: `manual` or `auto`. |
+| `volt.claude.autoSwitchThreshold` | `90` | With automatic switching on, the percent of the session or weekly limit at which Volt moves to another account. 50 to 99. |
+
+## Providers & Models
+
+Agent CLIs, API keys and local models. See [Models and providers](/docs/agents/models-and-providers) and
+[Accounts](/docs/agents/accounts).
+
+## Appearance
+
+The color theme, light and dark mode, file icons, the chat background, how conversations look, tint, fonts and motion.
+[Appearance](/docs/customize/appearance) walks through each control.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.theme.contrast` | `0` | Contrast on top of the color theme, from -100 (softer) to 100 (stronger). `0` shows the theme as made. |
+| `volt.agent.toolCallDensity` | `compact` | How much detail agent chats show for tool calls: `compact`, `standard` or `detailed`. |
+| `volt.agent.codeBlockWordWrap` | `false` | Wrap long lines in agent conversation code blocks. |
+| `volt.agent.themedDiffBackgrounds` | `true` | Use the color theme's diff colors as line backgrounds in inline code diffs. |
+| `volt.appearance.uiFontFamily` | `""` | The interface font family. Empty uses the system font. |
+| `volt.appearance.tintHue` | `220` | The hue of the tint mixed into Volt's surfaces, 0 to 360. |
+| `volt.appearance.tintIntensity` | `0` | How strongly the tint is applied, in percent. `0` turns it off. |
+| `volt.appearance.reduceTransparency` | `false` | Replace translucent surfaces with opaque backgrounds. |
+| `volt.appearance.windowTransparency` | `false` | Show the desktop through the agent window's sidebar (macOS vibrancy, Windows acrylic). Uses more GPU memory. |
+| `volt.chat.width` | `default` | How wide the chat transcript and composer may grow: `narrow` (600px), `default` (728px), `wide` (960px), `full`, or a width in pixels from 480 to 2400. |
+| `volt.agent.sidebar.compactList` | `false` | Show the agent sidebar's chats as a denser list. |
+| `volt.agent.statusBar.visible` | `false` | Show the status bar at the bottom of the agent window, as in the IDE layout. |
+| `volt.agent.editor.lineNumbers` | `false` | Show line numbers in the agent text area. |
+
+## Customize Volt
+
+The layout and look of the agent window, the Playground, and the sizes and spacing tokens. See
+[Customize Volt](/docs/customize/customize-volt).
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.customize.layout` | `volt/default` | How the agent window is arranged: `volt/default`, `volt/focus`, `volt/review`, `volt/vscode`, `home/<name>` for a file in `~/.volt/customize/layouts`, or `<extension id>/<id>`. |
+| `volt.customize.look` | `""` | A look over the layout: `volt/soft`, `volt/compact`, `volt/square`, `home/<name>` for a file in `~/.volt/customize/looks`, or `<extension id>/<id>`. Empty uses the layout's own. |
+| `volt.look.*` | Per token | One setting for each size and spacing token. [Look tokens](/docs/customize/appearance#look-tokens) lists all of them. |
+
+## Automations
+
+Automations opens from this list and from the sidebar's icon column. See [Automations](/docs/tools/automations).
+
+## Skills & Plugins
+
+Plugins, MCP servers, skills, subagents, rules, commands, hooks and memories. See
+[Skills and plugins](/docs/customize/skills-and-plugins) and [MCP servers](/docs/customize/mcp-servers).
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.agent.hooks.enabled` | `true` | Run hooks from `.volt/hooks.json` (in the project and in the home folder) around the agent's tool calls, prompts and stops. Project hooks only run in trusted workspaces. |
+| `volt.agent.hooks.thirdParty` | `true` | Also run hooks configured for Claude Code (`.claude/settings.json`) and Cursor (`.cursor/hooks.json`), and the hooks of installed plugins, when Volt's own agent works. |
+
+## Modes
+
+What the agent is allowed to do. Each mode shows whether **Writes**, **Terminal** and **MCP** are allowed.
+
+| Mode | What it does |
+| --- | --- |
+| **Agent** | Writes files, runs terminal commands, and uses MCP. |
+| **Plan** | Read-only reasoning. No file writes or terminal. |
+| **Ask** | Fast Q&A. No writes, terminal, or MCP. |
+| **Debug** | Reasoning with writes and terminal for diagnosing failures. |
+| **Multitask** | Balanced routing for parallel work. Writes and terminal are allowed. |
+
+You pick the model in the composer. See [Modes and access](/docs/agents/modes-and-access).
+
+## Composer
+
+How the prompt box behaves, and what chats do on their own.
+
+| Row | What it sets |
+| --- | --- |
+| **Load previous prompts with Arrow Up** | <kbd>↑</kbd> in an empty composer brings back what you sent before, newest first. |
+| **Keep unsent text for a new chat** | **New Agent** opens a new chat you left with unsent text again. |
+| **Keep working until done** | Volt restarts a chat's work when it stops part way. |
+| **Continue after a restart** | **Delegated tasks**, **Every chat** or **Nothing**. Everything else shows **Resume**. |
+| **Resume chats when usage limits reset** | A chat stopped by a usage limit waits with a countdown and continues when the limit resets. |
+| **Compact old chats before resuming them** | A chat with 100K tokens or more that sat idle for over an hour is compacted before your next message. |
+| **Working section** | Busy chats fold into a **Working** section in the sidebar. |
+| **Settle idle chats** | Moves a chat to **Settled** after it goes this long without a message from you. |
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.agent.composer.promptHistory` | `true` | Press Arrow Up in an empty agent composer to load your previous prompts. |
+| `volt.agent.composer.restoreUnsentDraft` | `false` | When a new chat was left with text that was never sent, New Agent opens that chat again with the text still in the composer. |
+| `volt.agent.composer.largePasteKB` | `32` | Pasted text of at least this many KB becomes a "Pasted text" attachment. `0` keeps pastes inline. |
+| `volt.agent.keepWorking` | `true` | Keep agents working until the task is done. Volt restarts stopped work after 15 seconds, then waits longer each time, at most 30 minutes apart. |
+| `volt.agent.resumeAfterRestart` | `all` | What continues on its own when Volt restarts while agents are working: `off`, `subagents` or `all`. |
+| `volt.agent.compactOldThreads` | `false` | Compact a large chat (100K tokens or more) before sending into it after it sat idle for over an hour. |
+| `volt.agent.compactChipThreshold` | `80` | How full the context window must be, in percent, before the composer offers "Compact first". |
+| `volt.agent.handoff.budgetPercent` | `15` | When a chat moves to another model or provider, the share of the new model's context window the conversation handoff may take. 1 to 50. |
+| `volt.agent.handoff.maxTokens` | `32000` | The most tokens a conversation handoff to another model may take. At least 2000. |
+| `volt.agent.home.workingSection` | `true` | Move chats that are working, or waiting on their subagents, into a collapsed Working section. |
+| `volt.agent.home.autoSettleDays` | `3` | Move a chat to Settled after it sits this many days without a message from you. `0` turns this off. |
+
+### Finishing work
+
+These settings decide how Volt checks an agent's work. Set them by ID.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.agent.evidenceGate` | `substantial` | Proof of done: when an agent says it has finished, Volt checks each item of "done" against what ran after its last edit. `substantial`, `always` or `off`. |
+| `volt.agent.proofReview` | `true` | Get a second opinion before a substantial run finishes: one small request reads the request and the diff with a clean context. |
+| `volt.agent.audit.turnAudit` | `true` | Show an audit under each finished reply: every claim with the command that proves it or "no evidence", and what the turn did that a checkpoint cannot undo. |
+| `volt.agent.learnFromRuns` | `true` | After a long run, Volt keeps at most one lesson backed by what happened as a project memory. |
+| `volt.agent.promptCacheKeepAlive` | `true` | Keep Claude's prompt cache warm while a run waits on a long command, a delegated task or your approval. |
+| `volt.agent.trajectory.enabled` | `true` | Records every model request of the agents Volt runs itself, in memory, for the Trajectory panel. Nothing is saved to disk or sent anywhere. |
+| `volt.agent.tools.engine` | `true` | Repairs, shares and explains the calls agents make to Volt's tools, and keeps very long results out of their context. |
+| `volt.agent.tools.slimLists` | `true` | Gives agents that show their model every tool at once a short description of the less common tools. |
+| `volt.agent.ide.autoOpenTabs` | `true` | When an agent uses the IDE (tests, debugger, git, notebooks, Docker), open what it works on as a tab beside the chat. |
+| `volt.artifacts.enabled` | `true` | Keep every version of the documents, sheets, slides, images, videos and audio agents produce, and list them under each chat. |
+
+### Terminals and run
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.agent.terminals.openOnStart` | `false` | Open a terminal as soon as an agent or Run Script starts it. Off, it runs in the background. |
+| `volt.terminal.highlightOutput` | `true` | Color errors, warnings, paths, links, text in quotes and numbers in terminal output that has no colors of its own. |
+| `volt.agent.run.showInVolt` | `true` | Show simulators and emulators that a run starts in Volt's device panel, and open local pages in Volt's browser instead of the system browser. |
+| `volt.agent.run.extensionStatusItems` | `true` | Show the status bar items extensions add under **Run** in the chat side toolbar. |
+| `volt.testing.runner` | `auto` | Volt's built-in test runner: `auto`, `always` or `off`. |
+| `volt.http.collectionsFolder` | `http` | The folder, inside a project, where the [Volt Client](/docs/tools/volt-client) writes new collections, environments and imports. |
+
+## Tab & Prediction
+
+Ghost text wherever you type: code in any editor, the next words in the agent composer. <kbd>Tab</kbd> accepts. See
+[Tab prediction](/docs/agents/tab-prediction).
+
+| Row | What it sets |
+| --- | --- |
+| **Prediction model** | Writes the ghost text in editors and in the composer, and cleans up dictation. **Auto** uses the fastest model of the composer's provider. |
+| **Volt Tab** | Context-aware, multi-line suggestions around your cursor based on recent edits. |
+| **Partial Accepts** | Accept the next word of a suggestion with <kbd>⌘</kbd><kbd>→</kbd>. |
+| **Suggestions While Commenting** | Allow Tab to trigger while in a comment region. |
+| **Whitespace-Only Suggestions** | Suggest edits like new lines and indentation that modify whitespace only. |
+| **Imports** | Automatically import necessary modules for TypeScript. |
+| **Auto Import for Python** | Auto import for Python. This is a beta feature. |
+| **Ignored Files** | Glob patterns for files where Volt Tab will not suggest, for example `*.md, **/generated/**`. |
+| **Prediction mode** | **Eager** predicts while you type. **Subtle** only predicts on the explicit trigger (`Alt+\`). |
+| **Debounce** | Extra wait, in milliseconds, before a model request is sent. |
+| **Predict the message** | Ghost text in the agent composer. |
+| **Pause before the model** | How long the typing stops before the prediction model is asked to finish the sentence. |
+
+## Voice
+
+How Volt speaks and listens: voice chat with your agents, replies read aloud, the voices that run on this computer,
+and dictation. See [Voice](/docs/agents/voice).
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.voiceChat.enabled` | `true` | Show **Start voice chat** (the waveform button) in an empty composer. |
+| `volt.voiceChat.provider` | `auto` | Who hears and speaks in voice chats: `auto`, `xai`, `openai`, `custom` or `local`. The API key stays on this computer. |
+| `volt.voiceChat.voice` | `ara` | Default voice for voice chats. |
+| `volt.voiceChat.speed` | `1` | How quickly the voice speaks in voice chats. |
+| `volt.voiceChat.language` | `auto` | Language used in voice chats: `auto`, or a code such as `en`, `de` or `pt-BR`. |
+| `volt.voiceChat.customUrl` | `""` | The `ws://` or `wss://` URL of a custom realtime voice server (provider `custom`). |
+| `volt.agent.readAloud.voice` | `""` | The voice that reads a reply aloud: a downloaded voice such as `supertonic:f1`, a system voice by name, or `system`. Empty uses the first downloaded voice, else the system's default. |
+| `volt.agent.readAloud.speed` | `1` | How fast a reply is read aloud, 0.5 to 2. |
+| `volt.agent.composer.voice.engine` | `auto` | Where dictation in the agent composer is transcribed: `auto`, `openai`, `system` or `endpoint`. |
+| `volt.agent.composer.voice.realtimeModel` | `gpt-4o-transcribe` | The OpenAI realtime transcription model dictation uses. |
+| `volt.agent.composer.voice.transcriptionEndpoint` | `""` | Base URL of an OpenAI-compatible speech-to-text server, such as `http://localhost:8000/v1`. |
+| `volt.agent.composer.voice.transcriptionModel` | `whisper-1` | The transcription model sent to the speech-to-text endpoint. |
+
+## Sound
+
+Volt's soundscape, which follows what your agents do, and the three cues. See [Sound](/docs/tools/sound).
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.sound.enabled` | `true` | Play Volt's soundscape. Play and pause in the title bar's player change this. |
+| `volt.sound.volume` | `50` | How loud the music is, 0 to 100. |
+| `volt.sound.cueVolume` | `60` | How loud the three cues are: an agent needs you, a turn finished, a turn failed. `0` turns them off. |
+| `volt.sound.muted` | `false` | Mute the music and the cues, keeping their volumes. |
+| `volt.sound.soundscape` | `daylight` | The soundscape chats play unless they have one of their own. |
+| `volt.sound.source` | `procedural` | Where the music comes from: `procedural`, `library` or `ai`. Without usable tracks, Volt composes it. |
+| `volt.sound.restAfterMinutes` | `10` | Minutes without a running agent after which the music fades out. `0` keeps it playing. |
+| `volt.sound.quietForVoices` | `true` | Lower the music while Volt reads aloud or a video plays, and stop it while you dictate or are in a voice call. |
+
+## Code Intelligence
+
+The local code index, language servers for agents, and compact command output.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.codeIntelligence.index.enabled` | `true` | Index repositories so agents' searches answer instantly. The index is stored locally and kept fresh as files change. |
+| `volt.codeIntelligence.index.hierarchicalIgnore` | `false` | Apply `.voltignore` and `.cursorignore` files in subfolders too, not only at the project root. |
+| `volt.codeIntelligence.index.ignoreSymlinks` | `false` | Do not follow symbolic links when listing a project's files for the index. |
+| `volt.codeIntelligence.retrieval.enabled` | `true` | Before the agent starts, search the project for the files, symbols and errors your message names and give it the best matches. |
+| `volt.codeIntelligence.lsp.enabled` | `true` | Let agents use language servers for diagnostics and code navigation. Off, they use the code index instead. |
+| `volt.codeIntelligence.lsp.worktrees` | `false` | Let agents use language servers in their worktree checkouts. |
+| `volt.codeIntelligence.lsp.maxLocalWorkspaces` | `3` | How many local projects keep their language servers running at once. 1 to 20. |
+| `volt.codeIntelligence.lsp.maxRemoteWorkspaces` | `3` | How many remote projects (SSH, containers) keep their language servers running at once. 1 to 20. |
+| `volt.codeIntelligence.rtk.enabled` | `true` | Run the agent's shell commands through [RTK](https://github.com/rtk-ai/rtk) when it is installed, so `git status`, test runners and linters print compact output. |
+| `volt.codeIntelligence.rtk.exclude` | `[]` | Commands RTK never rewrites, by their first words. |
+| `volt.codeIntelligence.fff.mode` | `off` | Fuzzy file search with [FFF](https://github.com/dmtrKovalenko/fff): `auto` or `off`. |
+| `volt.codeIntelligence.fff.path` | `""` | Path to an `fff-mcp` binary to use instead of the one Volt installs or finds on `PATH`. |
+
+## Canvas & Scratch
+
+Scratch is your whiteboard beside the chats, where agents can draw diagrams back. The design canvas is the board of
+live screens agents show for UI work. See [Scratch](/docs/workspace/scratch) and [Canvas](/docs/workspace/canvas).
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.scratch.enabled` | `true` | Show Scratch in the home bar and the sidebar rail. |
+| `volt.scratch.agentTools` | `true` | Let agents read Scratch boards and draw diagrams on them (`scratch_read`, `scratch_draw`). |
+| `volt.scratch.hideChatsList` | `true` | Put the chats list away while Scratch is open, and bring it back on leaving. |
+| `volt.scratch.highlightConnections` | `true` | Hovering a shape greys out everything not connected to it. |
+| `volt.scratch.newBoard.theme` | `auto` | The look of new Scratch boards: `auto`, `light` or `dark`. |
+| `volt.scratch.newBoard.grid` | `dots` | The grid new Scratch boards show: `dots`, `lines` or `none`. |
+| `volt.scratch.newBoard.background` | `#ffffff` | The background colour of new Scratch boards. |
+| `volt.scratch.newBoard.snapToObjects` | `true` | New boards snap moved elements to the edges and centres of others. |
+| `volt.scratch.newBoard.snapToGrid` | `false` | New boards snap elements to the grid. |
+| `volt.scratch.snapshotMinutes` | `10` | Minutes of editing between the versions Volt keeps of each board: 0, 5, 10, 30 or 60. |
+| `volt.scratch.trashDays` | `30` | Days a deleted board stays in the trash: 7, 30, 90 or 365. |
+| `volt.canvas.enabled` | `true` | Let agents show design canvases (`canvas_render`, `canvas_update`, `canvas_read`). |
+| `volt.canvas.frameTheme` | `auto` | The look canvas frames open in when the agent fixed none: `auto`, `light` or `dark`. |
+| `volt.canvas.openBeside` | `false` | Open a new design canvas in a tab beside the chat as well as in the reply. |
+
+## Beta
+
+**Update Access** picks the update channel: **Default**, **Stable**, **Beta** or **Nightly**. Another channel installs
+as its own app beside this one, with its own settings.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `update.releaseChannel` | `default` | `default` follows the channel this app was built for. Also `stable`, `beta` or `nightly`. |
+
+## Security
+
+Where keys are stored and what the agent is allowed to run: **Secrets**, **Project rules**, **Saved approvals** and
+**Recent decisions**. A project rule has an **Action**, a **Resource** and an **Effect** (**Deny**, **Ask** or
+**Allow**). Explicit deny rules still win under Full access. See [Sandbox](/docs/security/sandbox) and
+[Access and permissions](/docs/security/access-and-permissions).
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.sandbox.supervisor.enabled` | `true` | Run long-lived sandboxed hosts (plugin hosts, helpers, and the MCP servers Volt starts for sandboxed chats) under Volt's supervisor. |
+| `volt.sandbox.networkBroker` | `broker` | How a sandboxed chat with its network off reaches the hosts it is allowed: `broker` or `legacy`. |
+| `volt.sandbox.policyAuthority.mode` | `enforce` | Whether Volt's single permission decision function decides (`enforce`), or only runs alongside the earlier rules (`shadow`). |
+| `volt.extensions.sandboxMode` | `required` | Which third-party extensions Volt runs in a sandbox: `required` or `optIn`. Applies after a window reload. |
+| `volt.extensions.sandboxed` | `[]` | Extensions Volt runs in a sandbox, by id (`publisher.name`), under `optIn`. |
+| `volt.extensions.runWithoutSandbox` | `[]` | Extensions you chose to run without the sandbox. |
+| `volt.extensions.sandboxKillSwitch` | `false` | Switch the extension sandbox off. Extensions that would run in a sandbox stay off instead, and each asks whether to run without it. |
+| `volt.plugins.sandboxedHosts` | `true` | Run Volt's own plugins in sandboxed plugin hosts. |
+| `volt.plugins.unsandboxedFallback` | `ask` | When this system cannot sandbox at all, whether Volt's own plugins run without one: `ask`, `allow` or `deny`. |
+
+## Access
+
+What extensions, Volt's built-in features and chats may do beyond their sandbox, and what they did lately.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.browser.allowAgents` | `true` | Let agents open, read and click in the in-app browser. Each chat can still turn browser access on or off from the browser's menu. |
+| `volt.browser.agentCookieImport` | `ask` | Whether an agent may ask to import your cookies for a site from another browser into the in-app browser: `ask`, `allow` or `off`. Agents never see the cookies. |
+| `volt.computerUse.enabled` | `true` | Let agents read and drive other apps on this computer with the `desktop_*` tools. Each chat still asks before it takes control. |
+
+## Connected agents
+
+Let Claude Code, Codex, Cursor and other agents outside Volt run your chats over MCP, and see or revoke the ones you
+allowed. See [MCP servers](/docs/customize/mcp-servers#let-outside-agents-use-volt).
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.externalMcp.enabled` | `false` | Let agents outside Volt list, read, message and start your chats over MCP. Each agent asks you first. The server listens on this computer only. |
+| `volt.externalMcp.port` | `47651` | The loopback port of Volt's MCP server for outside agents. |
+| `volt.externalMcp.publicUrl` | `""` | An `https` address (a tunnel such as cloudflared, ngrok or Tailscale Funnel) that forwards to the server. Empty: loopback only. |
+
+## Devices
+
+Phones and browsers that reach this computer's chats, files and terminals: pair a new one, rename or remove the
+others. See [Remote devices](/docs/remote/remote-devices).
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.devices.remoteHosts` | `[]` | Other machines whose iOS simulators and Android emulators Volt and its agents can use, reached with `ssh` using keys. Each entry has a `name` and a `host` (`host`, `user@host` or `user@host:port`), and optionally `user`, `port` and `identityFile`. Only read from user settings. |
+| `volt.mobile.keyBar.enabled` | `true` | On a phone, show a bar of programming keys above the on-screen keyboard while an editor or a terminal has focus. |
+| `volt.mobile.keyBar.keys` | A default set | The keys on that bar, left to right. Named keys include `esc`, `tab`, `ctrl`, `alt`, `shift`, the arrows, `undo`, `redo` and `commands`. `command:<id>` runs a command. |
+
+## Cloud Machines
+
+AWS sign-in, how machines connect, defaults and running machines. The page has no `volt.*` settings. Its choices are
+kept with your AWS and relay connection. See [Cloud machines](/docs/remote/cloud-machines).
+
+## Orchestration
+
+Teams of agents from any provider, councils that decide together, and the machines their work runs on. The page
+measures this computer (**Measure**) to know how many agents it runs at once.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.agent.multitask.maxParallel` | `0` | How many multitask agents and subagents one chat runs at once. `0` follows what Volt measured for this machine. |
+| `volt.agent.multitask.maxParallelTotal` | `0` | How many run at once across all chats. `0` follows this machine. |
+| `volt.agent.multitask.maxPerCall` | `8` | How many subagents an agent can start in one `delegate_task` call. 1 to 32. |
+| `volt.orchestra.maxAgentsPerRequest` | `100` | The most agents one request may start as a team or council. 1 to 500. |
+| `volt.agent.multitask.budgetUsd` | `0` | What the subagents of one request may spend together, in US dollars. When it is reached, Volt asks whether to go on. `0` is off. |
+| `volt.agent.multitask.budgetTokens` | `0` | The same limit in tokens, for models Volt has no price for. `0` turns it off. |
+| `volt.agent.multitask.sandbox` | `inherit` | How subagents are sandboxed: `inherit` or `confine`. |
+| `volt.agent.multitask.warmSubagents` | `true` | Start the subagents' agents while a chat is still writing its `delegate_task` call. |
+| `volt.agent.multitask.roleModels` | `{}` | The model for each subagent role. |
+| `volt.orchestra.council.participants` | `[]` | The models a council asks when the request names none. Empty: one model of each connected provider, at most four. |
+| `volt.orchestra.council.moderator` | `""` | The model that writes a council's final decision. Empty: the chat's own model. |
+| `volt.orchestra.machineCapacity` | `null` | What Volt measured for this machine. **Measure again** on the page rewrites it. |
+
+## Projects
+
+What new chats in each project start with, its worktree setup and its agents' environment.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.projects.cloneDirectory` | `""` | Folder that clones go into. Empty uses the last folder you cloned into, else `~/code` or a similar folder, else `~/Volt`. |
+| `volt.projects.showHiddenFolders` | `false` | Show hidden folders in the Add Project folder picker. |
+| `volt.projects.folderPickerShowFiles` | `true` | Show files, dimmed, next to the folders in Volt's folder picker. |
+| `volt.projects.deepSearchRoots` | `["~"]` | Folders that "Search all folders" looks through. |
+| `volt.projects.deepSearchMaxDepth` | `5` | How many folder levels "Search all folders" goes down. 1 to 10. |
+
+## Git & PRs
+
+Where pull requests open, how Volt marks the commits and pull requests it makes, what its branches are called, and
+the code hosts it works with. See [Commits and pull requests](/docs/workspace/commits-and-pull-requests).
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.pullRequests.linkDestination` | `volt` | Where pull request links open: `volt` (**Inside Volt**) or `browser` (**Default Browser**). |
+| `volt.pullRequests.autoReview` | `off` | Runs a review agent on a pull request's head, in its own worktree: `off`, `mine` (**My Pull Requests**) or `all` (**All Linked**). |
+| `volt.pullRequests.reviewModel` | `""` | The model that reviews pull requests. Empty uses the linked chat's model. |
+| `volt.pullRequests.postReviewComments` | `false` | Shows **Post as Review Comments** under a pull request's review. |
+| `volt.agent.pullRequest.includeTurnReasons` | `true` | Adds a "Why (by agent turn)" section to the pull request descriptions Volt writes from a chat. |
+| `volt.git.commitAttribution` | `true` | Ends the commits Volt writes with a `Made-with: Volt` trailer. |
+| `volt.git.pullRequestAttribution` | `true` | Ends the description of pull requests Volt opens with a "Made with Volt" line. |
+| `volt.git.branchPrefix` | `volt/` | What the branches Volt names for agents' work start with. Empty for none. |
+
+## Integrations
+
+Connect the issue trackers your team uses. Volt lists their issues, starts agents on them, and keeps each ticket in
+step with the work. See [Tickets](/docs/tools/tickets).
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.tickets.automation.startMovesToInProgress` | `false` | When an agent starts on a ticket, move the ticket to the tracker's first in-progress status. |
+| `volt.tickets.automation.linkPullRequests` | `true` | When a ticket's chat opens a pull request, record the pull request on the ticket. |
+| `volt.tickets.automation.mergeMovesToDone` | `false` | When that pull request merges, move the ticket to the tracker's first done status. |
+| `volt.tickets.automation.commentOnFailure` | `false` | When an agent run fails, leave the ticket open and comment that the run failed. |
+| `volt.tickets.agentWrites` | `ask` | Whether agents may change tickets in their tracker: `ask`, `allow` or `never`. |
+| `volt.tickets.branchTemplate` | `{type}/{id}-{title}` | The name of a branch made from a ticket. |
+| `volt.tickets.oauthClients` | `{}` | Client ids of OAuth apps registered for browser sign-in, by tracker (`linear`, `gitlab`, `jira`). |
+
+## Worktrees
+
+Checkouts Volt makes in `~/.volt/worktrees` for chats that run in a new worktree. Volt periodically removes old
+worktrees to free disk space. See [Worktrees and run groups](/docs/agents/worktrees-and-run-groups).
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.worktrees.maxCount` | `25` | Maximum number of Volt-managed worktrees to retain across all projects. Older worktrees are removed first. Ones with uncommitted changes or a running agent stay. 1 to 500. |
+| `volt.worktrees.maxTotalSizeGB` | `50` | Maximum total size in GB across all Volt-managed worktrees. `0` disables the size limit. |
+
+## Storage
+
+What Volt keeps on this machine, and what can go. Nothing in use is removed. The page shows each worktree's size and
+which chat it belongs to.
+
+## Plugin Layout
+
+Choose where each button, chip and view sits. **Reset Layout** puts every button and view back where Volt and its
+plugins put them. See [Customize Volt](/docs/customize/customize-volt#move-and-hide-buttons).
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.layout.slots` | `{}` | Where you moved buttons, chips and menus: slot id to item ids, in order. Wins over the layout's `slots`. |
+| `volt.layout.views` | `{}` | Where each plugin view opens: view id to `rightPanel`, `filesSidebar`, `page`, `popover`, `aboveComposer` or `sidebarSection`. |
+| `volt.layout.icons` | `{}` | Icons you picked for plugin buttons and views: id to `aria:<set>:<name>` or `codicon:<id>`. |
+
+## Diagnostics and tracing
+
+These settings have no page. Set them by ID.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.tracing.enabled` | `false` | Send OpenTelemetry traces (agent turns and their tool calls, window startup, git operations, update checks) to the collector below. Nothing is sent while this is off. Traces include tool titles and file paths, never prompts or replies. |
+| `volt.tracing.otlpEndpoint` | `http://localhost:4318` | Base URL of the OTLP/HTTP collector. Spans are posted as JSON to `/v1/traces` under it. |
+| `volt.tracing.headers` | `{}` | Extra HTTP headers sent with every export, for example an API key. |
+| `volt.tracing.sampleRate` | `1` | Share of traces to keep, from 0 to 1. |
+| `volt.diagnostics.eventLoopStallThreshold` | `300` | Log event-loop stalls at least this many milliseconds long to the Volt Diagnostics output. `0` turns it off. |
+
+## Where your data is
+
+Your settings, chats and projects live in `~/.volt`, and in `~/Library/Application Support/Volt` on a Mac. They carry
+over when you update. Beta and Nightly keep their own folders, `~/.volt-beta` and `~/.volt-nightly`.
+
+## Next steps
+
+<Cards>
+  <Card title="Appearance" href="/docs/customize/appearance" description="Themes, the chat background, fonts and look tokens." />
+  <Card title="Customize Volt" href="/docs/customize/customize-volt" description="Layouts, looks, slots and the Playground." />
+  <Card title="Skills and plugins" href="/docs/customize/skills-and-plugins" description="Give agents skills, rules, hooks and plugins." />
+  <Card title="Sandbox" href="/docs/security/sandbox" description="What each chat can read, write and reach." />
+</Cards>

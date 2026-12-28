@@ -308,7 +308,7 @@ export function docsPageMeta(opts: {
 }
 
 export function docsPageLinks(slugPath: string): HeadLink[] {
-  // /docs/install → /llms.mdx/docs/install/content.md (the llms.mdx route), /docs → /llms.mdx/docs/content.md
+  // /docs/tools/fleet → /llms.mdx/docs/tools/fleet/content.md (the llms.mdx route), /docs → /llms.mdx/docs/content.md
   const markdown = `${docsContentRoute}${slugPath.slice(docsRoute.length)}/content.md`;
   return [
     { rel: "canonical", href: absoluteUrl(slugPath) },

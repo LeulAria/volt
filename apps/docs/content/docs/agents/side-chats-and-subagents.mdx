@@ -1,0 +1,169 @@
+---
+title: Side chats and subagents
+description: >-
+  Open a side chat beside the main chat, let an agent delegate tasks to subagents, run multitask
+  agents in parallel, and set the orchestration limits, budgets, role models and sandbox for
+  subagents in Volt.
+icon: Network
+---
+
+One chat can involve more than one agent. This page covers the three ways that happens: a side chat you open yourself,
+subagents an agent starts with `delegate_task`, and multitask agents that run your messages in parallel. It also lists
+the settings that limit how many agents run and what they may spend.
+
+## Side chats
+
+A side chat is a second conversation beside the one you are in. Use it to ask something without interrupting the main
+chat.
+
+| Command | What it does |
+| --- | --- |
+| **New Side Chat** | Opens a side chat beside the current chat. The shortcut is <kbd>⌃</kbd><kbd>⌥</kbd><kbd>N</kbd> on macOS and <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>N</kbd> on Windows and Linux. |
+| **Add to Side Chat** | Adds what you selected in the chat to the side chat. |
+
+Side chats are listed as normal rows in the sidebar, under their project, and in a **Side Chats** fold under the chat
+they belong to.
+
+## Subagents
+
+An agent can delegate part of its work to subagents. Each subagent is its own agent session with its own task.
+
+### What a delegated task carries
+
+Each delegated task has a handoff contract: a goal, constraints, the files it owns, and when it is done. The subagent
+reports back under fixed headings, and the parent chat continues when the reports arrive. While it waits, the parent's
+row in the sidebar reads **Waiting on its subagents**.
+
+### Where subagents appear
+
+- **In the sidebar.** A chat with subagents has a **Subagents** fold under its row. The row shows
+  **1 subagent at work** or the number at work.
+- **In the chat's side toolbar.** Each subagent has a row you can open to read its chat.
+- **Above the composer.** A bar shows **1 subagent running** or the number running, with **Stop all** and **Resume**.
+- **In the review.** Each subagent's changes show up in the turn's review, and the turns view lists what each
+  subagent changed.
+
+### Steer, resume and retry
+
+| Action | Applies to |
+| --- | --- |
+| Read its chat | Every subagent. Chats of a coding agent's own subagents (Claude, Codex, Cursor) are read-only. |
+| **Send a follow-up to this agent** | A Volt subagent. |
+| **Stop** | A running subagent. **Stop all** stops every running subagent of the chat. |
+| Resume | A Volt subagent that failed, was stopped or was cut off. |
+| Retry | A coding agent's own subagent that failed. |
+
+### Run a task in a subagent yourself
+
+When an agent marks a task in its Tasks card as independent, the task has **Run in subagent** and
+**Run in new chat**. Another agent takes it with a brief.
+
+## Multitask agents
+
+Multitask runs your own messages in parallel, each as its own agent. Start it in one of two ways.
+
+- Choose the **Multitask** mode in the composer. See [Modes and access](/docs/agents/modes-and-access#modes).
+- Queue several messages and choose **Start Multitasking**. See
+  [Queue and steering](/docs/agents/queue-and-steering#start-multitasking).
+
+Multitask agents are listed in the chat's side toolbar with the subagents.
+
+<Callout type="warn" title="Parallel agents in one checkout">
+  Agents that share a checkout can overwrite each other's edits. Volt warns you with **Agents editing the same files**.
+  Give parallel work its own [worktree](/docs/agents/worktrees-and-run-groups) to keep it apart.
+</Callout>
+
+## The Orchestration page
+
+**Settings > Orchestration** controls how many agents run at once on this machine.
+
+- Volt measures the machine on first launch, from memory and cores, and keeps two numbers: how many agents it runs at
+  once comfortably, and how many at most.
+- **Measure again** repeats the measurement. The same action is in the command palette as
+  **Measure How Many Agents This Machine Can Run**.
+- A request for more agents at once than the comfortable number asks you how many to run at a time.
+
+### Limits
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.agent.multitask.maxParallel` | `0` | How many multitask agents and subagents one chat runs at once. More wait their turn and start as others finish. `0`: what this machine runs comfortably, as Volt measured it. |
+| `volt.agent.multitask.maxParallelTotal` | `0` | How many multitask agents and subagents run at once across all chats. Never fewer than one chat's limit. `0`: the most this machine can run. |
+| `volt.agent.multitask.maxPerCall` | | How many multitask agents or subagents an agent can start in one `delegate_task` call. It starts the rest once those report. |
+| `volt.orchestra.maxAgentsPerRequest` | | The most agents one request may start as a team or council. They run as many at a time as the machine allows; the rest wait their turn. |
+| `volt.orchestra.machineCapacity` | `null` | The measured capacity: `recommended` and `max`. Edit them to change the numbers. Machine scope. |
+| `volt.agent.multitask.warmSubagents` | `true` | Start the subagents' agents while a chat is still writing its `delegate_task` call, so subagents started together do not each wait for an agent to start. Up to three extra agent processes run for at most 90 seconds. |
+
+### Budgets
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.agent.multitask.budgetUsd` | `0` | What the subagents of one request may spend together, in US dollars (the agent's reported cost, else list price). When it is reached, Volt asks above the composer whether to go on: the chat and the subagents already running keep working, and subagents not started yet wait for your answer. |
+| `volt.agent.multitask.budgetTokens` | `0` | The same limit in tokens (input, output and cache writes; cache reads are not counted), for models Volt has no price for. `0` turns it off. |
+
+### Models by role
+
+`volt.agent.multitask.roleModels` sets the model a subagent runs on when its agent asks for `model: "auto"`. Values are
+models as the model picker names them.
+
+```json
+{
+  "volt.agent.multitask.roleModels": {
+    "default": "Sonnet 5.5",
+    "research": "claude-code:claude-haiku-5-5",
+    "review": "codex:gpt-6-sol"
+  }
+}
+```
+
+| Role | Used for |
+| --- | --- |
+| `default` | Roles not listed. |
+| `research` | Research tasks (read-only). |
+| `review` | Reviews (read-only). A model from another vendor than the one that wrote the code gives a real second opinion. |
+| `implementation` | Implementation tasks. |
+| `test` | Test tasks. |
+| `design` | UI and design tasks. |
+| `general` | General tasks. |
+
+A role without an entry uses `default`, else the chat's model.
+
+### Sandbox for subagents
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.agent.multitask.sandbox` | `inherit` | How subagents are sandboxed, for agents that run in the OS sandbox (Claude Code, Codex, Cursor and other ACP agents). |
+
+| Value | Meaning |
+| --- | --- |
+| `inherit` | A subagent is never sandboxed less than the chat that started it: the stricter level, network only when both allow it, and only the folders and hosts the parent has. |
+| `confine` | As `inherit`, and every subagent is at least confined to its checkout, even when the parent chat runs without a sandbox. Research and review subagents run read-only. |
+
+## Teams and councils
+
+A request can start a team of agents, or a council that asks several models the same question and has a moderator write
+the final decision. Mention them from the `@` menu under **Agents**.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.orchestra.council.participants` | `[]` | The models a council asks when the request names none, as the model picker names them. Empty: one model of each connected provider, at most four. |
+| `volt.orchestra.council.moderator` | `""` | The model that writes a council's final decision when the request names none. Empty: the chat's own model. |
+
+## After a restart
+
+`volt.agent.resumeAfterRestart` decides what continues on its own when Volt restarts while agents are working.
+
+| Value | Meaning |
+| --- | --- |
+| `off` | Nothing continues by itself. Interrupted chats and delegated tasks show **Resume**. |
+| `subagents` | Delegated tasks that were running continue, so the chat waiting for their reports gets them. Your own chats show **Resume**. |
+| `all` (default) | Every chat and delegated task that was running continues at once, from its last finished step. |
+
+## Next steps
+
+<Cards>
+  <Card title="Worktrees and run groups" href="/docs/agents/worktrees-and-run-groups" description="Keep parallel agents in separate checkouts." />
+  <Card title="Fleet" href="/docs/tools/fleet" description="Watch every running agent in one place." />
+  <Card title="Sandbox" href="/docs/security/sandbox" description="How chats and subagents are confined." />
+  <Card title="Usage" href="/docs/agents/usage" description="What your agents and subagents cost." />
+</Cards>

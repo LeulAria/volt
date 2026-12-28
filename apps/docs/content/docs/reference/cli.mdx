@@ -1,0 +1,211 @@
+---
+title: Command line
+description: >-
+  Reference for Volt's command line tools: the volt command, npx volt-run and its options, and the
+  volt-relay and volt-runner commands with their environment variables.
+icon: Terminal
+---
+
+This page is the reference for the four command line programs that come with Volt: `volt`, `volt-run`, `volt-relay`
+and `volt-runner`.
+
+| Command | What it is for |
+| --- | --- |
+| `volt` | Open files and folders in the Volt app from a terminal |
+| `npx volt-run` | Start Volt's agent server and open Volt in a browser |
+| `volt-relay` | Run a self-hosted Volt Relay |
+| `volt-runner` | Run Volt tasks for a relay on another machine |
+
+## volt
+
+`volt` is the app's command line launcher. Volt is built on the VS Code core, so it takes the same options as the
+`code` command.
+
+### Install the command
+
+<Steps>
+<Step>
+Open the Command Palette with <kbd>⇧</kbd><kbd>⌘</kbd><kbd>P</kbd> (Windows, Linux: <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>P</kbd>).
+</Step>
+<Step>
+Run **Shell Command: Install 'volt' command in PATH**.
+</Step>
+<Step>
+Open a new terminal and run `volt --version`.
+</Step>
+</Steps>
+
+### Common uses
+
+```sh
+volt .                          # open the current folder
+volt path/to/file.ts            # open a file
+volt --goto src/app.ts:42:7     # open a file at a line and column
+volt --diff a.txt b.txt         # compare two files
+volt --new-window .             # open in a new window
+volt --wait notes.md            # wait until the file is closed (for use as $EDITOR)
+```
+
+| Option | Description |
+| --- | --- |
+| `-n`, `--new-window` | Open a new window |
+| `-r`, `--reuse-window` | Open in the last active window |
+| `-g`, `--goto <file:line[:column]>` | Open a file at a position |
+| `-d`, `--diff <file> <file>` | Compare two files |
+| `-w`, `--wait` | Wait for the files to be closed before returning |
+| `--user-data-dir <dir>` | Use another user data folder (a separate profile, with its own agent server) |
+| `--list-extensions` | List installed extensions |
+| `--install-extension <id>` | Install an extension from Open VSX |
+| `-v`, `--version` | Print the version |
+| `-h`, `--help` | Print every option |
+
+Run `volt --help` for the full list in your build.
+
+## volt-run
+
+`npx volt-run` starts Volt on your computer and opens it in a browser tab, with the same agents, chats, files,
+terminals and git as the app. It needs Node.js 20 or newer. See [Web and phone](/docs/remote/web-and-phone) for the
+guide.
+
+### How it picks what to run
+
+1. **Volt is already running.** It opens that agent server. This takes under 100 ms.
+2. **Volt is installed** (`/Applications/Volt.app`, `~/.local/share/volt`, `%LOCALAPPDATA%\Programs\Volt`). It runs the server from there.
+3. **Otherwise** it downloads Volt once from its GitHub release, checks the SHA-256, and keeps it in `~/.volt/runtime`.
+
+Your chats and settings are the Volt app's own profile, so what you start in the browser is in the app too.
+
+### Commands
+
+```text
+npx volt-run              start Volt and open it (the default)
+npx volt-run stop         stop Volt's agent server
+npx volt-run status       whether Volt is running, where, and from which build
+npx volt-run pair         a pairing code and link for a phone or another computer
+npx volt-run clean        delete the builds volt-run downloaded
+```
+
+### Options
+
+| Option | Description |
+| --- | --- |
+| `-p`, `--port <n>` | Listen on this port. Default: the profile's own, in the range 47100 to 47899. |
+| `--host <addr>` | Listen on this address. `0.0.0.0` lets phones and other computers on your network pair. |
+| `--no-open` | Do not open the browser |
+| `-d`, `--detach` | Start in the background and return. It stops by itself after 15 minutes with no browser or window. |
+| `--profile <dir>` | Use another Volt profile |
+| `--app <path>` | Run this Volt build: `Volt.app`, an install folder or a Volt checkout |
+| `--download` | Use a downloaded build even when Volt is installed |
+| `--release <v>` | Download this Volt version, or `latest` |
+| `--channel <c>` | `stable`, `beta` or `nightly` |
+| `--verbose` | Print the agent server's log as it runs |
+
+| Environment variable | Description |
+| --- | --- |
+| `BROWSER=none` | Never open a browser |
+| `VOLT_RUN_CACHE` | Where downloaded builds are kept |
+
+In the foreground, <kbd>Ctrl</kbd><kbd>C</kbd> stops Volt. It saves your chats first.
+
+### Examples
+
+Let a phone on the same network pair. This prints a pairing link and a QR code:
+
+```sh
+npx volt-run --host 0.0.0.0
+```
+
+Make a new pairing code. Each one is valid for 10 minutes:
+
+```sh
+npx volt-run pair
+```
+
+Use Volt on a server you reach over SSH:
+
+```sh
+ssh -L 47100:127.0.0.1:47100 you@server
+npx volt-run --port 47100 --no-open      # on the server
+# then open http://127.0.0.1:47100/ on your computer
+```
+
+<Callout type="info" title="Linux servers">
+  Volt's Electron needs the desktop libraries even without a window. On Debian or Ubuntu run
+  `sudo apt install libgtk-3-0 libnss3 libgbm1 libasound2`. On Fedora run
+  `sudo dnf install gtk3 nss mesa-libgbm alsa-lib`.
+</Callout>
+
+### Requirements
+
+- Node.js 20 or newer.
+- macOS, Windows or Linux, on x64 or arm64. Linux also runs on armhf.
+- Volt 0.0.6 or newer. An older installed Volt cannot sign a browser in, so `volt-run` downloads a newer build instead.
+
+## volt-relay
+
+`volt-relay` is a small self-hosted relay. It holds webhooks while Volt is offline, passes tasks to runners and lists
+machines. See [Volt Relay](/docs/remote/relay) for setup.
+
+```text
+volt-relay serve                                   start the relay
+volt-relay pair [--runner] [--name NAME]           make a one-time pairing code and link
+volt-relay sign --secret S [--github] FILE         print the signature header value for a test delivery
+```
+
+| Environment variable | Default | Description |
+| --- | --- | --- |
+| `VOLT_RELAY_PORT` | `8787` | The port to listen on |
+| `VOLT_RELAY_HOST` | `0.0.0.0` | The address to listen on |
+| `VOLT_RELAY_DATA` | `./relay-data` | Where the relay keeps its data |
+| `VOLT_RELAY_PUBLIC_URL` | The request's `Host` | The origin used in hook URLs and pairing links |
+| `VOLT_RELAY_ENROLL_KEY` | None | A shared secret that lets runners join without a pairing code |
+| `VOLT_RELAY_HOLD_DAYS` | `7` | How long held webhooks wait for Volt before they expire |
+| `VOLT_RELAY_ADMIN_TOKEN` | Generated into `<data>/admin-token` | The admin token `volt-relay pair` uses |
+| `VOLT_RELAY_NAME` | None | A name for the relay |
+
+When no Volt is paired yet, `volt-relay serve` prints a pairing link that is valid for 15 minutes. In Volt, run
+**Connect to Relay…** and paste it. `volt-relay pair` makes another.
+
+## volt-runner
+
+`volt-runner` runs Volt tasks for a relay. Start it on the machine that should do the work.
+
+```sh
+VOLT_RELAY_URL=https://relay.example.com \
+VOLT_RELAY_PAIRING_CODE=<code from volt-relay pair --runner> \
+volt-runner
+```
+
+| Environment variable | Default | Description |
+| --- | --- | --- |
+| `VOLT_RELAY_URL` | Required | The relay, for example `https://relay.example.com` |
+| `VOLT_RELAY_TOKEN` | None | A runner token. Or pair once with one of the next two. |
+| `VOLT_RELAY_PAIRING_CODE` | None | A code from `volt-relay pair --runner` |
+| `VOLT_RELAY_ENROLL_KEY` | None | The relay's enrollment key |
+| `VOLT_RUNNER_NAME` | The hostname | Shown in Volt's machine picker |
+| `VOLT_RUNNER_DATA` | `~/.volt-runner` | Where the token and machine id are kept |
+| `VOLT_RUNNER_WORK` | `<data>/work` | Where checkouts go |
+| `VOLT_RUNNER_MAX_PARALLEL` | `1` | Tasks at once |
+| `VOLT_RUNNER_TIMEOUT_MIN` | `30` | Minutes per task |
+| `VOLT_RUNNER_LABELS` | None | Comma-separated labels, shown in Volt |
+| `VOLT_RUNNER_GIT_PUSH` | Off | Set to `1` to push result branches to the task's git remote |
+| `VOLT_RUNNER_SANDBOX` | `auto` | `auto`: run agents in Volt's OS sandbox where it loads (macOS, Linux with bubblewrap). `required`: refuse to start without it. `off`: never. |
+| `VOLT_RUNNER_SANDBOX_OUT` | This checkout's | A Volt build's `out` folder |
+
+Agent credentials stay on the runner's machine:
+
+| Agent | Credential |
+| --- | --- |
+| Claude Code | `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN_FILE` or `ANTHROPIC_API_KEY` |
+| Codex | `OPENAI_API_KEY` or `~/.codex/auth.json` |
+
+`volt-runner --help` prints this list.
+
+## Next steps
+
+<Cards>
+  <Card title="Web and phone" href="/docs/remote/web-and-phone" description="Use Volt in a browser or on a phone with volt-run." />
+  <Card title="Volt Relay" href="/docs/remote/relay" description="Host a relay and connect runners." />
+  <Card title="Install" href="/docs/get-started/install" description="Install the app on macOS, Windows or Linux." />
+  <Card title="Troubleshooting" href="/docs/reference/troubleshooting" description="Fixes for common problems." />
+</Cards>

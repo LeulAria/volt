@@ -1,0 +1,168 @@
+---
+title: Skills and plugins
+description: >-
+  Give Volt agents skills (SKILL.md), rules, commands, subagents, hooks and memories, install
+  plugins from the marketplace, and manage them by scope on the Skills & Plugins page.
+icon: Puzzle
+---
+
+This page shows how to extend what your agents know and do: write a skill, install a plugin, and manage rules,
+commands, hooks and memories on the **Skills & Plugins** page.
+
+## Open Skills & Plugins
+
+- Choose the **Skills & Plugins** icon in the sidebar's icon column. It swaps the chat list for a tree of plugins, MCP servers, skills, rules and hooks, and each one opens beside it.
+- Or choose **Settings > Skills & Plugins**.
+
+**Search Plugins, Skills, MCPs...** at the top filters every section.
+
+| Section | What it lists |
+| --- | --- |
+| **Overview** | Everything loaded, at a glance. |
+| **Instructions & Rules** | Instruction files and rules your agents read. |
+| **Harness** | Volt's own agent settings. |
+| **Plugins** | Installed plugins. Each can bring skills, rules, commands and MCP servers. |
+| **MCPs** | MCP servers. See [MCP servers](/docs/customize/mcp-servers). |
+| **Skills** | Skills an agent can load. |
+| **Subagents** | Subagent definitions. |
+| **Rules** | Rules. |
+| **Commands** | Slash commands. |
+| **Hooks** | Commands that run before or after the agent's actions, with an **Execution Log**. |
+| **Memories** | Notes Volt recalls in every chat. |
+
+### Scopes
+
+Every item belongs to a scope. The **Scope** menu chooses which scopes the page shows.
+
+| Scope | Where it lives | Who gets it |
+| --- | --- | --- |
+| **User** | Your home folder | Every project on this computer |
+| A workspace | That project's folder | Chats in that project |
+| **Plugin** | Inside an installed plugin | Wherever the plugin is enabled |
+
+An item that comes from a plugin reads **Managed by** with the plugin's name. **View Options** sorts by **Name** or
+**Source** and has **Show Descriptions** and **Refresh**. Right-click an item for **Open**, **Reveal in Finder**,
+**Copy Path** and **Delete**.
+
+## Skills
+
+A skill is a folder with a `SKILL.md` file: a name, a description and instructions. An agent loads a skill when the
+task matches its description, and you can call one yourself with `/<name>` in the composer.
+
+### Where skills live
+
+| Scope | Folder |
+| --- | --- |
+| This project | `.volt/skills/<name>/SKILL.md` in the repository |
+| Personal | `~/.volt/skills/<name>/SKILL.md` |
+
+Volt also reads skills written for other agents, in the project and in your home folder: `.agents/skills`,
+`.claude/skills`, `.cursor/skills` and `.codex/skills`. Use `.agents/skills` when you want to share a skill with
+other agents.
+
+### Create a skill
+
+<Steps>
+<Step>
+
+### Start a new skill
+
+In **Skills & Plugins > Skills**, choose **New** and pick a scope. Enter a name, for example `my-custom-skill`.
+
+</Step>
+<Step>
+
+### Write SKILL.md
+
+Volt opens the skill's `SKILL.md` for editing. Give it a name, a one-line description that says when to use it, and
+the instructions.
+
+```md
+---
+name: release-notes
+description: Write release notes from the commits since the last tag. Use when asked to draft a release.
+---
+
+1. List the commits since the last tag.
+2. Group them by feature, fix and breaking change.
+3. Write one plain sentence for each.
+```
+
+</Step>
+<Step>
+
+### Use it
+
+Type `/release-notes` in the composer, or describe the task and let the agent pick the skill.
+
+</Step>
+</Steps>
+
+<Callout type="info" title="Agents can save skills too">
+  An agent can save a skill for you: personal by default, which applies to every project on this machine, or for this
+  project only.
+</Callout>
+
+### Add a skill from the marketplace
+
+Choose **Browse Marketplace**, search, and choose **Add**. Pick the scope under **Add the skill for**. Volt confirms
+with the command to use, such as `/release-notes`.
+
+## Plugins
+
+A plugin is a bundle. Installing one adds its skills, rules, commands and MCP servers, and they are available in new
+chats. Claude's official plugin marketplace is built in.
+
+| To | Do this |
+| --- | --- |
+| Install a plugin | **Browse Marketplace**, find the plugin, **Add**. It reads **Added**, then **Installed**. |
+| See what a plugin brings | Select it under **Plugins**. |
+| Remove a plugin | **Remove**. Its skills, rules, commands and MCP servers stop loading, and the folder is moved to the trash. |
+
+<Callout type="info" title="Plugins and extensions are different things">
+  The plugins on this page are bundles of agent resources. To add buttons, views and settings pages to the Volt
+  window, you write an extension. See [Plugins for developers](/docs/customize/plugins).
+</Callout>
+
+## Rules, commands and subagents
+
+Each section has **New**, which asks for a name and creates the file in the scope you pick. Deleting moves the file to
+the trash. When one file defines several entries, deleting it removes all of them.
+
+## Hooks
+
+Hooks run a command before or after the agent's actions: around its tool calls, prompts and stops. Hooks from Volt,
+Cursor and Claude Code all run.
+
+| Source | File |
+| --- | --- |
+| Volt | `.volt/hooks.json`, in the project and in the home folder |
+| Claude Code | `.claude/settings.json` |
+| Cursor | `.cursor/hooks.json` |
+| Plugins | The hooks of installed plugins |
+
+Project hooks only run in trusted workspaces. The **Execution Log** lists each run with its result: **OK**,
+**Blocked**, **Rewrote**, **Follow-up** or **Error**, and an exit code or a timeout when it failed.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.agent.hooks.enabled` | `true` | Run hooks from `.volt/hooks.json` around the agent's tool calls, prompts and stops. |
+| `volt.agent.hooks.thirdParty` | `true` | Also run hooks configured for Claude Code and Cursor, and the hooks of installed plugins, when Volt's own agent works. |
+
+## Memories
+
+A memory is something Volt should recall in every chat.
+
+- **New note** asks for a short name, then the fact and why it matters. For example: name "Prefers small diffs", fact "Split large refactors; reviews stall otherwise."
+- **Import from another assistant** copies `CLAUDE.md`, `AGENTS.md` and Claude Code memory notes into Volt memory. You pick the files, and the originals stay as they are.
+
+Volt can also keep a lesson on its own after a long run. The setting is `volt.agent.learnFromRuns`, on by default.
+
+## Next steps
+
+<Cards>
+  <Card title="MCP servers" href="/docs/customize/mcp-servers" description="Connect tools and data to your agents over MCP." />
+  <Card title="Agent Resources" href="/docs/customize/agent-resources" description="One page for every agent's instructions, skills, MCP servers and plugins." />
+  <Card title="Plugins for developers" href="/docs/customize/plugins" description="Build an extension that adds UI and tools to Volt." />
+  <Card title="Automations" href="/docs/tools/automations" description="Run skills on a schedule." />
+</Cards>
