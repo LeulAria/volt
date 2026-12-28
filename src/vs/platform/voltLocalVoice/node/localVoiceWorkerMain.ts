@@ -16,7 +16,8 @@ import { lexiconSpeech, lexiconWords } from '../common/lexiconSpeech.js';
 import { spokenCode } from '../common/spokenCode.js';
 import { ILocalVoiceRequest, ILocalVoiceWorker, isLocalVoiceModel, LOCAL_VOICE_KEPT_TEXT, LOCAL_VOICE_MODELS, LOCAL_VOICE_WORKER_CHANNEL, localVoice, LocalVoiceModelId, trimSilence } from '../common/voltLocalVoice.js';
 
-// The local voice process: started by VoltLocalVoiceMainService for a reading, stopped when idle.
+// The local voice process: started by VoltLocalVoiceService for a reading (a utility process on the
+// desktop, a forked Node process in the agent server), stopped when idle.
 // It loads the downloaded sherpa-onnx addon and one speech model (Kokoro holds about 500 MB).
 
 interface ISherpaAudio {

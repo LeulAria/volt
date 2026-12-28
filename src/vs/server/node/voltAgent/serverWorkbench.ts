@@ -41,6 +41,9 @@ import { IVoltGitService, VOLT_GIT_CHANNEL_NAME } from '../../../platform/voltGi
 import { IVoltCodeIndexService, VOLT_CODE_INDEX_CHANNEL_NAME } from '../../../platform/voltCodeIndex/common/voltCodeIndex.js';
 import { VOLT_EDITOR_IMPORT_CHANNEL_NAME } from '../../../platform/voltEditorImport/common/voltEditorImport.js';
 import { VoltEditorImportService } from '../../../platform/voltEditorImport/node/voltEditorImportService.js';
+import { VOLT_LOCAL_VOICE_CHANNEL_NAME } from '../../../platform/voltLocalVoice/common/voltLocalVoice.js';
+import { nodeLocalVoiceHost } from '../../../platform/voltLocalVoice/node/voltLocalVoiceNodeHost.js';
+import { VoltLocalVoiceService } from '../../../platform/voltLocalVoice/node/voltLocalVoiceService.js';
 import { VOLT_SKILLS_DIRECTORY_CHANNEL_NAME } from '../../../platform/voltMarketplace/common/voltMarketplace.js';
 import { VoltSkillsDirectoryService } from '../../../platform/voltMarketplace/node/voltSkillsDirectoryService.js';
 import { VOLT_SOURCE_CONTROL_HOSTS_SETTING } from '../../../platform/voltPullRequests/common/voltPrHosts.js';
@@ -551,6 +554,8 @@ export class ServerWorkbench extends Disposable {
 		socketServer.registerChannel(VOLT_USAGE_CHANNEL_NAME, ProxyChannel.fromService(usage, store));
 		// Voice chat in the browser: the same keys and call transcripts as the desktop (one folder per machine).
 		socketServer.registerChannel(VOLT_VOICE_CHAT_CHANNEL_NAME, ProxyChannel.fromService(this.voiceChat, store));
+		// Downloaded voices, from the folder the desktop uses (~/.volt/voices): the engine runs here and the page plays what it makes.
+		socketServer.registerChannel(VOLT_LOCAL_VOICE_CHANNEL_NAME, ProxyChannel.fromService(store.add(new VoltLocalVoiceService(nodeLocalVoiceHost(this.logService), this.logService)), store));
 		// The same saved Claude accounts as the desktop (one store per machine). Automatic switching
 		// stays with the desktop's main process, so two processes never switch at once.
 		const accounts = store.add(new VoltAccountsService({ autoSwitch: false }, this.configurationService, this.logService, usage));
