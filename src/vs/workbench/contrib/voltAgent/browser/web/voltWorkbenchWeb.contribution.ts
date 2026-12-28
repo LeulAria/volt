@@ -39,7 +39,7 @@ import { IVoltAwakeService, VOLT_AWAKE_CHANNEL_NAME } from '../../../../../platf
 import { IVoltDesktopService, VOLT_DESKTOP_CHANNEL_NAME } from '../../../../../platform/voltDesktop/common/voltDesktop.js';
 import { IVoltSystemStats, VOLT_SYSTEM_STATS_CHANNEL_NAME } from '../../../../../platform/native/common/voltSystemStats.js';
 import { IVoltBrowserService } from '../../../../../platform/voltBrowser/common/voltBrowser.js';
-import { IVoltExternalMcpService } from '../../../../../platform/voltExternalMcp/common/voltExternalMcp.js';
+import { IVoltExternalMcpService, VOLT_EXTERNAL_MCP_CHANNEL_NAME } from '../../../../../platform/voltExternalMcp/common/voltExternalMcp.js';
 import { IVoltFsBrowseService, VOLT_FS_BROWSE_CHANNEL_NAME } from '../../../../../platform/voltFsBrowse/common/voltFsBrowse.js';
 import { RequestChannelClient } from '../../../../../platform/request/common/requestIpc.js';
 import { IVoltHttpLoad, VOLT_HTTP_LOAD_CHANNEL_NAME } from '../../../../../platform/voltHttp/common/voltHttpLoad.js';
@@ -112,6 +112,7 @@ import '../../../../services/voltRuntime/browser/orchestration/agentOrchestraSer
 import '../orchestration/agentWorkspaceMover.js';
 import '../orchestration/agentMoveChat.contribution.js';
 import '../devices/agentDevices.contribution.js';
+import '../externalMcp/externalMcpWindow.contribution.js';
 
 /** What the agent server put in the page's configuration. */
 interface IVoltPageConfiguration {
@@ -270,7 +271,8 @@ registerSingleton(IVoltSpeechService, WebSpeechService, InstantiationType.Delaye
 // The downloaded voices speak on the computer and play in this tab; with none downloaded the browser's own voices read.
 registerServerService(IVoltLocalVoiceService, VOLT_LOCAL_VOICE_CHANNEL_NAME);
 registerDesktopOnly(IVoltBrowserService, localize('volt.web.browser', "The in-app browser"));
-registerDesktopOnly(IVoltExternalMcpService, localize('volt.web.externalMcp', "Connecting other agents"));
+// Connected agents: the agent server hosts Volt's MCP server for outside agents; this page answers and asks.
+registerServerService(IVoltExternalMcpService, VOLT_EXTERNAL_MCP_CHANNEL_NAME);
 
 // The machine's memory and cores, from the agent server (Settings > Orchestration sizes agent runs by them).
 registerMachineCapacity(async accessor => {

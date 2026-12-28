@@ -20,6 +20,9 @@ import { IServerChannel, ProxyChannel } from '../../../base/parts/ipc/common/ipc
 import { IServerMachine, registerServerMachine } from './serverMachine.js';
 import { IConfigurationService } from '../../../platform/configuration/common/configuration.js';
 import { parseArgs } from '../../../platform/environment/node/argv.js';
+import { VOLT_EXTERNAL_MCP_CHANNEL_NAME } from '../../../platform/voltExternalMcp/common/voltExternalMcp.js';
+import { externalMcpChannel } from '../../../platform/voltExternalMcp/node/voltExternalMcpChannel.js';
+import { EXTERNAL_MCP_FILE_NAME, VoltExternalMcpServer } from '../../../platform/voltExternalMcp/node/voltExternalMcpServer.js';
 import { ILogService } from '../../../platform/log/common/log.js';
 import product from '../../../platform/product/common/product.js';
 import { RemoteAgentConnectionContext } from '../../../platform/remote/common/remoteAgentEnvironment.js';
@@ -608,6 +611,10 @@ export class ServerWorkbench extends Disposable {
 		socketServer.registerChannel(VOLT_HTTP_LOAD_CHANNEL_NAME, ProxyChannel.fromService(store.add(new VoltHttpLoadService()), store));
 		// Lid-Closed Mode, desktop computer use and the System meters: the desktop main process's work, on this computer.
 		this.machine = registerServerMachine(socketServer, userDataDir, this.logService, store);
+		// Connected agents: Volt's MCP server for outside agents, on loopback as the desktop app hosts it (which may run beside this server).
+		const externalMcp = externalMcpChannel<RemoteAgentConnectionContext>(store.add(new VoltExternalMcpServer(this.logService, { file: join(userDataDir, EXTERNAL_MCP_FILE_NAME), shared: true })), store);
+		store.add(socketServer.onDidRemoveConnection(connection => externalMcp.release(connection.ctx)));
+		socketServer.registerChannel(VOLT_EXTERNAL_MCP_CHANNEL_NAME, externalMcp.channel);
 	}
 
 	/**
