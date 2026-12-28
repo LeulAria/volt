@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sendConnectPage } from './connectPage.mjs';
 import { Relay, WEBHOOK_BODY_LIMIT } from './relay.mjs';
 import { clampInt, HttpError, publicBase, readBody, readJson, sendJson } from './util.mjs';
 
@@ -30,12 +31,69 @@ export function runnerBundle() {
  * twin for proxies that buffer streams. See PROTOCOL.md.
  */
 export async function startRelayServer(options) {
+	const handler = await createRelayHandler(options);
+	const { relay } = handler;
+	const server = http.createServer(handler.serve);
+
+	await new Promise((resolve, reject) => {
+		server.once('error', reject);
+		server.listen(options.port ?? 8787, options.host ?? '0.0.0.0', resolve);
+	});
+	const address = server.address();
+	return {
+		relay,
+		server,
+		port: typeof address === 'object' && address ? address.port : options.port,
+		async close() {
+			handler.close();
+			await new Promise(resolve => server.close(resolve));
+			server.closeAllConnections?.();
+			await relay.store.saving;
+		},
+	};
+}
+
+/** What a handler wrote, kept until its changes are stored: a replayed handler answers once. */
+class RecordedResponse {
+	headersSent = false;
+	writeHead(status, headers) {
+		this.status = status;
+		this.headers = headers;
+		return this;
+	}
+	end(body) {
+		this.body = body;
+	}
+	replay(res) {
+		res.writeHead(this.status ?? 200, this.headers);
+		res.end(this.body);
+	}
+}
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/**
+ * The relay as a request handler, `serve(req, res)`, without a listening server: `volt-relay
+ * serve` puts it behind `http.createServer`, a serverless host (api/index.mjs) calls it per request.
+ *
+ * With a transactional store (LibsqlStore: several instances, one database) a request runs as one
+ * change of the state and is answered once that change is stored, and nothing waits in memory:
+ * event streams, long polls and runner claims poll the database every `pollIntervalMs`. Options
+ * for such hosts: `maxWaitMs` caps long polls and claims, `streamMaxMs` ends an event stream so the
+ * client reconnects before the host's time limit, `trustProxy` reads the caller from
+ * `x-forwarded-for`.
+ */
+export async function createRelayHandler(options) {
 	const relay = new Relay(options);
 	await relay.init();
 	const streams = new Set();
+	const shared = relay.store.transactional === true;
+	const pollIntervalMs = options.pollIntervalMs ?? 1000;
+	const maxWaitSec = Math.max(1, Math.floor((options.maxWaitMs ?? 55_000) / 1000));
+	let closed = false;
 
-	const server = http.createServer((req, res) => {
-		handle(req, res).catch(err => {
+	function serve(req, res) {
+		return (shared ? serveShared(req, res) : handle(req, res, run => run(res))).catch(err => {
 			const status = err instanceof HttpError ? err.status : 500;
 			if (status === 500) {
 				console.error('[relay]', req.method, req.url, err);
@@ -46,9 +104,35 @@ export async function startRelayServer(options) {
 				res.destroy();
 			}
 		});
-	});
+	}
 
-	async function handle(req, res) {
+	async function serveShared(req, res) {
+		// Read the body before taking the store's turn, so a slow upload holds nobody up.
+		const upload = req.method === 'PUT' && /^\/api\/blobs\/?(\?|$)/.test(req.url ?? '');
+		const limit = upload ? relay.options.maxBlobBytes : 8 * 1024 * 1024;
+		try {
+			req.voltBody = await readBody(req, limit);
+		} catch (err) {
+			throw upload && err instanceof HttpError && err.status === 413 ? new HttpError(413, `Blobs are limited to ${limit} bytes on this relay.`) : err;
+		}
+		let recorded;
+		let later;
+		await relay.run(() => {
+			recorded = new RecordedResponse();
+			later = undefined;
+			relay.sweepIfDue();
+			return handle(req, recorded, run => {
+				later = run;
+			});
+		});
+		return later ? later(res) : recorded.replay(res);
+	}
+
+	/**
+	 * Routes one request. `res` may be a recording; a route that streams or waits passes its work
+	 * to `defer`, which runs it on the real response once the request's own changes are stored.
+	 */
+	async function handle(req, res, defer) {
 		const url = new URL(req.url ?? '/', 'http://relay');
 		const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
 		const query = Object.fromEntries(url.searchParams);
@@ -65,6 +149,13 @@ export async function startRelayServer(options) {
 		if (method === 'GET' && parts.length === 1 && parts[0] === 'runner.json') {
 			return sendJson(res, 200, runnerBundle());
 		}
+		// A computer's fixed link: the page, and where the computer is now (read by the page and the phone app).
+		if (method === 'GET' && parts[0] === 'c' && parts.length === 2) {
+			if (parts[1].endsWith('.json')) {
+				return sendJson(res, 200, relay.findAddress(parts[1].slice(0, -5)), { 'access-control-allow-origin': '*' });
+			}
+			return sendConnectPage(res);
+		}
 		if (parts[0] === 'h' && parts.length === 2) {
 			if (!['POST', 'PUT', 'PATCH'].includes(method)) {
 				throw new HttpError(405, 'Webhooks are POST (or PUT/PATCH).');
@@ -78,7 +169,8 @@ export async function startRelayServer(options) {
 			return sendJson(res, result.status, result.body);
 		}
 		if (method === 'POST' && parts[0] === 'api' && parts[1] === 'pair' && parts.length === 2) {
-			const result = await relay.pair(await readJson(req), req.socket.remoteAddress ?? 'unknown');
+			const forwarded = options.trustProxy ? String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() : '';
+			const result = await relay.pair(await readJson(req), forwarded || req.socket?.remoteAddress || 'unknown');
 			return sendJson(res, 200, { ...result, relay: relay.info(base) });
 		}
 
@@ -130,11 +222,16 @@ export async function startRelayServer(options) {
 				await relay.revokeDevice(id);
 				return sendJson(res, 200, { ok: true });
 			case 'GET /events':
-				return openStream(req, res, Number(query.after ?? req.headers['last-event-id'] ?? 0));
+				return defer(out => openStream(req, out, Number(query.after ?? req.headers['last-event-id'] ?? 0) || 0));
 			case 'GET /events/poll':
-				return poll(res, Number(query.after ?? 0), clampInt(query.timeout, 0, 55, 25) * 1000);
+				return defer(out => poll(out, Number(query.after ?? 0) || 0, clampInt(query.timeout, 0, maxWaitSec, Math.min(25, maxWaitSec)) * 1000));
 			case 'POST /heartbeat':
 				return sendJson(res, 200, await relay.heartbeat(device, await readJson(req)));
+			case 'PUT /address':
+				return sendJson(res, 200, await relay.publishAddress(device, await readJson(req), base));
+			case 'DELETE /address':
+				await relay.clearAddress(device);
+				return sendJson(res, 200, { ok: true });
 			case 'GET /machines':
 				return sendJson(res, 200, { machines: relay.listMachines(), now: Date.now() });
 			case 'GET /hooks':
@@ -152,10 +249,11 @@ export async function startRelayServer(options) {
 			case 'PUT /blobs':
 				return sendJson(res, 200, await relay.putBlob(device, req, query));
 			case 'GET /blobs/:id': {
-				const { blob, path } = relay.getBlob(id);
-				res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': blob.size, 'x-sha256': blob.sha256 });
-				fs.createReadStream(path).pipe(res);
-				return;
+				const { blob, file } = relay.getBlob(id);
+				return defer(out => {
+					out.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': blob.size, 'x-sha256': blob.sha256 });
+					relay.store.readStream(file).on('error', () => out.destroy()).pipe(out);
+				});
 			}
 			case 'POST /tasks':
 				return sendJson(res, 200, await relay.createTask(device, await readJson(req)));
@@ -173,8 +271,11 @@ export async function startRelayServer(options) {
 			case 'POST /runner/claim': {
 				runnerOnly();
 				const body = await readJson(req);
-				const wait = clampInt(query.wait, 0, 55, 25) * 1000;
-				const task = await relay.claimTask(device, body, wait);
+				const wait = clampInt(query.wait, 0, maxWaitSec, Math.min(25, maxWaitSec)) * 1000;
+				const task = await relay.claimTask(device, body, shared ? 0 : wait);
+				if (!task && shared && wait > 0) {
+					return defer(out => claimLater(out, device.id, body, wait));
+				}
 				return task ? sendJson(res, 200, { task }) : sendJson(res, 200, { task: null });
 			}
 			case 'POST /runner/tasks/:id/events':
@@ -187,7 +288,8 @@ export async function startRelayServer(options) {
 		throw new HttpError(404, `No route ${method} ${url.pathname}.`);
 	}
 
-	function openStream(req, res, after) {
+	async function openStream(req, res, after) {
+		const first = await relay.store.readEvents(after);
 		res.writeHead(200, {
 			'content-type': 'text/event-stream; charset=utf-8',
 			'cache-control': 'no-store, no-transform',
@@ -195,32 +297,92 @@ export async function startRelayServer(options) {
 			connection: 'keep-alive',
 		});
 		res.write(`retry: 3000\n: volt relay ${relay.state.relayId}\n\n`);
-		const send = event => res.write(`id: ${event.seq}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
-		const backlog = relay.store.eventsAfter(after);
-		if (backlog === undefined) {
-			res.write(`id: ${relay.state.seq}\nevent: resync\ndata: ${JSON.stringify({ type: 'resync', seq: relay.state.seq })}\n\n`);
+		let cursor = Math.min(after, first.seq);
+		const send = event => {
+			cursor = Math.max(cursor, event.seq);
+			res.write(`id: ${event.seq}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+		};
+		const resync = seq => {
+			cursor = seq;
+			res.write(`id: ${seq}\nevent: resync\ndata: ${JSON.stringify({ type: 'resync', seq })}\n\n`);
+		};
+		if (first.events === undefined) {
+			resync(first.seq);
 		} else {
-			backlog.forEach(send);
+			first.events.forEach(send);
 		}
-		const unsubscribe = relay.store.subscribe(send);
-		// A comment every 15s keeps NATs and proxies from closing an idle stream.
-		const ping = setInterval(() => res.write(`: ping ${Date.now()}\n\n`), 15_000);
 		const stream = { res, close: () => res.end() };
 		streams.add(stream);
-		req.on('close', () => {
-			clearInterval(ping);
-			unsubscribe();
+		// Some hosts stop a request after a few minutes: end the stream first, the client resumes from its last event.
+		const lifetime = options.streamMaxMs ? setTimeout(() => res.end(), options.streamMaxMs) : undefined;
+		lifetime?.unref?.();
+		if (!shared) {
+			const unsubscribe = relay.store.subscribe(send);
+			// A comment every 15s keeps NATs and proxies from closing an idle stream.
+			const ping = setInterval(() => res.write(`: ping ${Date.now()}\n\n`), 15_000);
+			res.on('close', () => {
+				clearInterval(ping);
+				clearTimeout(lifetime);
+				unsubscribe();
+				streams.delete(stream);
+			});
+			return;
+		}
+		let open = true;
+		res.on('close', () => {
+			open = false;
+			clearTimeout(lifetime);
 			streams.delete(stream);
 		});
+		let pinged = Date.now();
+		while (open && !closed && !res.writableEnded) {
+			await sleep(pollIntervalMs);
+			if (!open || closed || res.writableEnded) {
+				break;
+			}
+			const next = await relay.store.readEvents(cursor);
+			if (!open || res.writableEnded) {
+				break;
+			}
+			if (next.events === undefined) {
+				resync(next.seq);
+			} else {
+				next.events.forEach(send);
+			}
+			if (Date.now() - pinged >= 15_000) {
+				pinged = Date.now();
+				res.write(`: ping ${pinged}\n\n`);
+			}
+		}
 	}
 
-	function poll(res, after, timeout) {
-		const backlog = relay.store.eventsAfter(after);
+	async function poll(res, after, timeout) {
+		const { events: backlog, seq } = await relay.store.readEvents(after);
 		if (backlog === undefined) {
-			return sendJson(res, 200, { events: [{ type: 'resync', seq: relay.state.seq }], seq: relay.state.seq });
+			return sendJson(res, 200, { events: [{ type: 'resync', seq }], seq });
 		}
 		if (backlog.length || timeout === 0) {
-			return sendJson(res, 200, { events: backlog, seq: relay.state.seq });
+			return sendJson(res, 200, { events: backlog, seq });
+		}
+		if (shared) {
+			let open = true;
+			res.on('close', () => {
+				open = false;
+			});
+			const deadline = Date.now() + timeout;
+			for (; ;) {
+				await sleep(Math.max(1, Math.min(pollIntervalMs, deadline - Date.now())));
+				if (!open) {
+					return;
+				}
+				const next = await relay.store.readEvents(after);
+				if (next.events === undefined) {
+					return sendJson(res, 200, { events: [{ type: 'resync', seq: next.seq }], seq: next.seq });
+				}
+				if (next.events.length || Date.now() >= deadline || closed) {
+					return sendJson(res, 200, { events: next.events, seq: next.seq });
+				}
+			}
 		}
 		let done = false;
 		const finish = () => {
@@ -241,23 +403,44 @@ export async function startRelayServer(options) {
 		});
 	}
 
-	await new Promise((resolve, reject) => {
-		server.once('error', reject);
-		server.listen(options.port ?? 8787, options.host ?? '0.0.0.0', resolve);
-	});
-	const address = server.address();
+	/** A runner's long poll on a shared store: look again every interval, each look its own change. */
+	async function claimLater(res, deviceId, body, wait) {
+		let open = true;
+		res.on('close', () => {
+			open = false;
+		});
+		const deadline = Date.now() + wait;
+		while (open && !closed && Date.now() < deadline) {
+			await sleep(Math.max(1, Math.min(pollIntervalMs, deadline - Date.now())));
+			if (!open) {
+				return;
+			}
+			const task = await relay.run(() => {
+				const device = relay.state.devices.find(candidate => candidate.id === deviceId && !candidate.revokedAt);
+				if (!device) {
+					throw new HttpError(401, 'Unknown or revoked token.');
+				}
+				relay.sweepIfDue();
+				return relay.claimTask(device, body, 0);
+			});
+			if (task) {
+				return sendJson(res, 200, { task });
+			}
+		}
+		if (open) {
+			sendJson(res, 200, { task: null });
+		}
+	}
+
 	return {
 		relay,
-		server,
-		port: typeof address === 'object' && address ? address.port : options.port,
-		async close() {
+		serve,
+		close() {
+			closed = true;
 			relay.close();
 			for (const stream of streams) {
 				stream.close();
 			}
-			await new Promise(resolve => server.close(resolve));
-			server.closeAllConnections?.();
-			await relay.store.saving;
 		},
 	};
 }

@@ -13,7 +13,7 @@ import { IAgentCloudTasksService } from '../../../../services/voltRuntime/browse
 import { cloudTaskHasResult, cloudTaskStatusText, ICloudTask, isCloudTaskActive } from '../../../../services/voltRuntime/common/cloud/cloudTasks.js';
 import { IVoltMenuItem, showVoltMenu } from '../ui/menu/voltMenu.js';
 
-type CloudTaskAction = 'diff' | 'apply' | 'cancel' | 'remove';
+export type CloudTaskAction = 'diff' | 'apply' | 'cancel' | 'remove';
 
 /**
  * The menu of a cloud task in the sidebar: its status, then what it can do. Open diff shows the
@@ -68,7 +68,8 @@ export class AgentCloudTaskMenu {
 		});
 	}
 
-	private async run(task: ICloudTask, action: CloudTaskAction): Promise<void> {
+	/** One of the menu's actions, also run by the result card in the task's chat. Errors are shown, not thrown. */
+	async run(task: ICloudTask, action: CloudTaskAction): Promise<void> {
 		try {
 			switch (action) {
 				case 'diff':

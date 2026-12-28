@@ -113,7 +113,7 @@ export class DevicesPage implements IDevicesPage {
 		host.settingRow(
 			group,
 			localize('devices.add', "Add a phone or browser"),
-			localize('devices.addDesc', "Scan a QR code with your phone or open a link in any browser. Connect over this Wi-Fi, Tailscale, a Cloudflare tunnel or SSH."),
+			localize('devices.addDesc', "Scan a QR code with your phone or open a link in any browser. Connect over this Wi-Fi, Volt Relay, Tailscale, a Cloudflare tunnel or SSH."),
 			control => {
 				const add = host.store.add(createVoltButton(control, 'primary'));
 				add.label = localize('devices.addButton', "Add Device");
@@ -154,6 +154,32 @@ export class DevicesPage implements IDevicesPage {
 			} else {
 				setUp(control, 'lan');
 			}
+		});
+
+		const relay = status.relay;
+		const relayText = !relay?.paired
+			? localize('devices.relayMissing', "Not connected. One link for this computer that works from any network.")
+			: relay.state === 'on'
+				? localize('devices.relayOn', "On. Your link through {0} leads to this computer.", relay.host ?? '')
+				: relay.state === 'starting'
+					? localize('devices.relayStarting', "Starting…")
+					: relay.state === 'error'
+						? relay.error ?? localize('devices.tunnelError', "Stopped with an error.")
+						: localize('devices.relayOff', "Connected to {0}. Turn on your link to use it for devices.", relay.host ?? '');
+		host.settingRow(group, localize('devices.relay', "Volt Relay"), relayText, control => {
+			if (!relay || relay.state === 'off') {
+				setUp(control, 'relay');
+				return;
+			}
+			if (relay.state === 'error') {
+				setUp(control, 'relay', localize('devices.fix', "Fix"));
+			}
+			const off = host.store.add(createVoltButton(control, 'secondary'));
+			off.label = localize('devices.turnOff', "Turn Off");
+			host.store.add(off.onDidClick(async () => {
+				await client.call('connect.stop', 'relay').catch(err => this.dialogs.error(toErrorMessage(err)));
+				host.rerender();
+			}));
 		});
 
 		const tailscale = status.tailscale;

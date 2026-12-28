@@ -71,6 +71,13 @@ export interface ICloudSetupStatus {
 	readonly via: CloudConnectVia;
 	/** The relay this Volt is paired with, as the windows last reported it. */
 	readonly relay: { readonly url?: string; readonly reachable: boolean };
+	/** Whether a Claude setup-token is saved for new Volt Relay machines (never the token). */
+	readonly claude: { readonly token: boolean };
+	/**
+	 * The desktop view of new machines (TailRemote, over the tailnet): whether the user wants it, and
+	 * whether a launch can give it (a tailnet join key is set). Machines get it when both hold.
+	 */
+	readonly desktop?: { readonly enabled: boolean; readonly available: boolean };
 	/** The checks of the way in use only. */
 	readonly checks: readonly ICloudSetupCheck[];
 	/** Every non-optional check passed. */
@@ -135,6 +142,11 @@ export interface ICloudMachine {
 	/** Its tailnet name; with Volt Relay, the name its runner takes on the relay. */
 	readonly tailnetHost?: string;
 	readonly tailnetIp?: string;
+	/**
+	 * Launched with a desktop view: a headless desktop session streamed by TailRemote, reachable at
+	 * `tailnetHost` from devices on the same tailnet. A Volt Relay machine with it is on the tailnet too.
+	 */
+	readonly desktop?: boolean;
 	readonly serverPort?: number;
 	/** The folder chats use on the machine, e.g. /home/volt/work. */
 	readonly workspacePath?: string;
@@ -177,6 +189,8 @@ export interface ICloudLaunchRequest {
 	 * /api/pairings). Kept encrypted until it is in SSM; never in the machine's record.
 	 */
 	readonly relayPairingCode?: string;
+	/** The desktop view for this machine; unset: the setting (on by default). It needs a tailnet join key either way. */
+	readonly desktop?: boolean;
 	/** Same token, same machine: a retried launch never starts a second VM. */
 	readonly idempotencyToken: string;
 }
@@ -202,6 +216,14 @@ export interface ICloudMachineConnection {
 	/** The machine's tailnet name, for display and dev-server URLs. */
 	readonly host: string;
 	readonly tailnetIp: string;
+}
+
+/** Where a machine's desktop shows: a page on the tailnet, so this computer must be on it. */
+export interface ICloudDesktopAccess {
+	/** TailRemote's page on the machine's tailnet name, with its token when it uses one. Open it as a top-level page (it refuses frames). */
+	readonly url: string;
+	/** The machine's tailnet name, e.g. `volt-w3f9a1c.tail1234.ts.net`. */
+	readonly host: string;
 }
 
 /**
@@ -246,8 +268,16 @@ export interface IVoltCloudService {
 	setTailscaleOAuthClient(clientId: string, clientSecret: string): Promise<ICloudSetupStatus>;
 	/** One one-off key for the next launch only. */
 	setTailscaleAuthKey(authKey: string): Promise<ICloudSetupStatus>;
+	/**
+	 * The user's Claude setup-token (from `claude setup-token`) for new Volt Relay machines, kept
+	 * encrypted on this computer; undefined removes it. Each launch puts it in SSM for that machine
+	 * only, which reads it once for its runner.
+	 */
+	setClaudeToken(token: string | undefined): Promise<ICloudSetupStatus>;
 	/** Volt Relay or Tailscale for new machines. Machines that already run keep their way. */
 	setConnectVia(via: CloudConnectVia): Promise<ICloudSetupStatus>;
+	/** Whether new machines get a desktop view (TailRemote over the tailnet) when a tailnet join key is set. On by default. */
+	setDesktopView(enabled: boolean): Promise<ICloudSetupStatus>;
 	/** The relay this Volt is paired with (its URL only, never a token), reported by a window. */
 	setRelay(url: string | undefined): Promise<ICloudSetupStatus>;
 	/** A window saw the machine's runner on the relay (online or not). Volt Relay machines only. */
@@ -267,6 +297,12 @@ export interface IVoltCloudService {
 	terminate(id: string): Promise<ICloudMachine>;
 	extend(id: string, hours: number): Promise<ICloudMachine>;
 	connection(id: string): Promise<ICloudMachineConnection | undefined>;
+	/**
+	 * The page that shows a machine's desktop (TailRemote), for a machine launched with a desktop view.
+	 * Reads TailRemote's own link over Tailscale SSH. Throws, in the user's terms, when Tailscale is
+	 * not connected on this computer, the machine is not on the tailnet, or its desktop is not up.
+	 */
+	desktopAccess(id: string): Promise<ICloudDesktopAccess>;
 	/** A fresh single-use ticket (60 s) for one more tunnel connection. */
 	tunnelTicket(id: string): Promise<string>;
 	/** Whether an agent's CLI on the machine is signed in (Claude Code: `claude auth status`). */

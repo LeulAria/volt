@@ -39,6 +39,7 @@ import { onDisk } from '../review/agentScmRepository.js';
 import { IVoltMenuItem, IVoltMenuSection, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { IAgentCloudMachinesService, MachinePick, machinesMenuSection } from '../cloud/agentCloudMachines.js';
 import { createAwsIcon } from '../cloud/cloudIcons.js';
+import { cloudRunnerLabel, isEndedCloudRunner } from './agentLandingModel.js';
 import { IMachineRunTarget, isMachineStarting, machineLabel, machineRunStorageKey, machineSendBlock, machineStateLabel, parseMachineRunTarget } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
 import { showAgentProjectMenu } from './agentHomeWorkspaceActions.js';
 import { landingWorkspaceName } from './agentLandingModel.js';
@@ -464,9 +465,26 @@ export class AgentLandingChrome extends Disposable {
 		// The branch button shows the worktree's branch only in Worktree mode.
 		this.renderBranch();
 		if (cloud && this.cloudMachine !== CLOUD_AUTO) {
+			const picked = this.cloudMachine;
 			void this.cache.read(this.runnersQuery()).then(runners => {
-				const machine = runners?.find(candidate => candidate.id === this.cloudMachine);
-				this.envLabel.textContent = machine ? `${localize('voltAgent.env.cloud', "Cloud")} · ${machine.name}` : this.envLabel.textContent;
+				const runner = runners?.find(candidate => candidate.id === picked);
+				// Another runner or place may have been picked while the list was read.
+				if (!runners || this.runOn !== 'cloud' || this.cloudMachine !== picked) {
+					return;
+				}
+				// Its machine was removed: a message sent there would wait forever, so the chat runs here again.
+				if (!runner || isEndedCloudRunner(runner, this.machines.machines())) {
+					this.storageService.remove(cloudMachineStorageKey(this.sessionContext.activeProject?.id), StorageScope.APPLICATION);
+					this.storageService.store(agentRunOnStorageKey(this.sessionContext.activeProject?.id), 'same-branch', StorageScope.APPLICATION, StorageTarget.USER);
+					this.renderEnvironment();
+					return;
+				}
+				// A Volt cloud machine's runner reads as the machine does everywhere else: AWS and its size.
+				const aws = cloudRunnerLabel(runner.name, this.machines.machines());
+				this.envLabel.textContent = aws ?? `${localize('voltAgent.env.cloud', "Cloud")} · ${runner.name}`;
+				if (aws && !this.worktreeNeedsCommit()) {
+					this.envIcon.replaceChildren(createAwsIcon(14));
+				}
 			}, () => undefined);
 		}
 	}
@@ -504,7 +522,9 @@ export class AgentLandingChrome extends Disposable {
 		const repo = this.hasRepository();
 		const unborn = !!this.branch.unborn;
 		// Runners and their load come from the relay; without a connection the Cloud section offers to connect.
-		const runners = await this.cache.read(this.runnersQuery()).catch(() => undefined);
+		const cloudMachines = this.machines.machines();
+		// A runner whose cloud machine ended never comes back: it is left out.
+		const runners = (await this.cache.read(this.runnersQuery()).catch(() => undefined))?.filter(runner => !isEndedCloudRunner(runner, cloudMachines));
 		const cloudItem = (machineId: string, label: string, extra: Partial<IVoltMenuItem<RunOnPick>> = {}): IVoltMenuItem<RunOnPick> => ({
 			id: `cloud:${machineId}`,
 			label,
@@ -521,10 +541,10 @@ export class AgentLandingChrome extends Disposable {
 				title: localize('voltAgent.env.cloudTitle', "Cloud"),
 				items: [
 					cloudItem(CLOUD_AUTO, localize('voltAgent.env.cloudAuto', "Auto (least loaded)"), {
-						icon: Codicon.sparkle,
+						icon: Codicon.cloud,
 						detail: localize('voltAgent.env.cloudAutoDetail', "The runner with the most free capacity"),
 					}),
-					...runners.map(machine => cloudRunnerItem(machine, cloudItem)),
+					...runners.map(machine => cloudRunnerItem(machine, cloudItem, cloudRunnerLabel(machine.name, cloudMachines))),
 				],
 				emptyMessage: localize('voltAgent.env.noRunners', "No runners yet. Start volt-runner and it shows up here."),
 			};
@@ -634,11 +654,12 @@ export class AgentLandingChrome extends Disposable {
 type RunOnPick = { readonly runOn: AgentRunOn; readonly machineId?: string } | { readonly connect: true } | { readonly machine: MachinePick };
 
 /** One runner in the Cloud section: its load bars, and why it cannot take the chat's agent when it cannot. */
-function cloudRunnerItem(machine: IRelayMachine, item: (machineId: string, label: string, extra?: Partial<IVoltMenuItem<RunOnPick>>) => IVoltMenuItem<RunOnPick>): IVoltMenuItem<RunOnPick> {
+function cloudRunnerItem(machine: IRelayMachine, item: (machineId: string, label: string, extra?: Partial<IVoltMenuItem<RunOnPick>>) => IVoltMenuItem<RunOnPick>, aws?: string): IVoltMenuItem<RunOnPick> {
 	const eligible = machine.online && (canTakeAgent(machine, 'codex') || canTakeAgent(machine, 'claude'));
 	const reason = machine.placement?.codex?.reason ?? machine.placement?.claude?.reason;
 	return item(machine.id, machine.name, {
-		icon: Codicon.server,
+		// A Volt cloud machine's runner carries the AWS mark, as its chip does once picked.
+		icon: aws ? () => createAwsIcon(14) : Codicon.server,
 		detail: describeMachineLoad(machine),
 		load: { cpu: cpuPressure(machine.load), memory: memoryPressure(machine.load) },
 		disabled: !eligible,

@@ -126,7 +126,8 @@ import { AgentModelPicker, type IModelOption } from '../picker/agentModelPicker.
 import { cliLoginForNotice } from '../../../../services/voltRuntime/browser/agents/cliAgents.js';
 import { createBrandIcon, providerFamilyLabel } from '../../../../services/voltRuntime/browser/providers/providerBrands.js';
 import { IAgentCloudTasksService } from '../../../../services/voltRuntime/browser/cloud/agentCloudTasksService.js';
-import { CLOUD_AUTO, cloudAgentForFamily, cloudMachineStorageKey, normalizeCloudMachine } from '../../../../services/voltRuntime/common/cloud/cloudTasks.js';
+import { AgentCloudTaskMenu } from '../cloud/agentCloudTaskMenu.js';
+import { CLOUD_AUTO, cloudAgentForFamily, cloudMachineStorageKey, cloudTaskHasResult, normalizeCloudMachine } from '../../../../services/voltRuntime/common/cloud/cloudTasks.js';
 import { VOLT_CLOUD_RUN_PROMPT_COMMAND_ID } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
 import { splitModelDisplayName } from '../../../../services/voltRuntime/common/models/modelOptions.js';
 import { IAgentCustomizeService, IAgentSlashItem } from '../customize/agentCustomizeService.js';
@@ -163,6 +164,7 @@ import { completeStreamingBlocks } from './agentSessionController.js';
 import { AgentSurfaceHost, agentSideChatParents } from '../workspace/agentSurfaceHost.js';
 import { nativeScrollerTakesWheel, prefersReducedMotion, ThreadFollow } from './agentThreadScroll.js';
 import { openAgentPanel } from '../workspace/agentPanels.js';
+import { AgentPhoneChip } from '../composer/agentPhoneChip.js';
 import { AgentComposerChips, shouldOfferScrollToBottom } from '../composer/agentComposerChips.js';
 import { AgentPendingChanges, MINI_FILE_DIFF_VIEWER_ENABLED } from '../composer/agentPendingChanges.js';
 import { FRESH_TEXT_CLASS, FRESH_TEXT_STEP_MS, FreshTextTracker, settleFreshText } from '../chrome/agentFreshText.js';
@@ -237,6 +239,8 @@ import { InputFirstGate, STREAM_FRAME_RESERVE_MS, TextFrameClock } from './agent
 import { AgentTooltip, setAgentTooltip, setIconButtonTooltip } from '../chrome/agentTooltip.js';
 import { renderHandoffDivider } from '../chrome/agentHandoffDivider.js';
 import { OPEN_PULL_REQUEST_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
+import { AgentPullRequestMentionCards } from '../pullRequests/agentPullRequestHoverCard.js';
+import { IAgentPullRequestService } from '../pullRequests/agentPullRequestService.js';
 import { pullRequestOpenTarget } from '../composer/agentPullRequestMentions.js';
 import { NEW_AUTOMATION_COMMAND_ID, OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.js';
 import { createModeIcon, ModeIconId } from '../chrome/agentModeIcons.js';
@@ -1469,6 +1473,10 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.threadInner = this.threadView.inner;
 		this.threadCards = this._register(this.instantiationService.createInstance(AgentThreadCards, () => this.threadContent, () => this.messages, () => this.scheduleScrollSync()));
 		this._register(settleFreshText(this.threadInner));
+		// Desktop only: a pull request linked in a reply shows what it is on hover.
+		if (this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IAgentPullRequestService))) {
+			this._register(this.instantiationService.createInstance(AgentPullRequestMentionCards, this.threadInner));
+		}
 		// Scroll events do not bubble: caught on the way down, noted a moment later (never per frame).
 		this._register(addDisposableListener(this.container, 'scroll', e => this.onInnerScroll(e.target), { capture: true, passive: true }));
 		// The status line's shimmer (and the to-do card's) is stepped from late frames too.
@@ -1716,6 +1724,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.pluginViewsSlot = this._register(this.instantiationService.createInstance(AgentComposerTraySlot, 'volt.pluginViews', () => this.layoutInputEditor()));
 		this.composerChips = this._register(this.instantiationService.createInstance(AgentComposerChips, {
 			commitReview: this.commitReviewSlot.chip,
+			phone: this._register(this.instantiationService.createInstance(AgentPhoneChip)),
 			agentRun: { element: subagentChip, get visible() { return !subagentChip.classList.contains('hidden'); }, onDidChange: this.onDidChangeSubagentChip.event },
 			onChangesClick: () => void this.openSessionChanges(),
 			onTerminalClick: () => this.surfaceHost.openTerminal(),
@@ -4895,7 +4904,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		};
 		const syncUserPromptClamp = () => {
 			if (message.promptExpanded) {
-				if (text.scrollHeight > 28) {
+				if (text.scrollHeight > 30) {
 					bubble.classList.add('multiline');
 				}
 				bubble.classList.remove('clamped');
@@ -4913,7 +4922,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 				// measure on the next draw instead of caching "fits" and showing a long brief whole.
 				return;
 			}
-			const measured = { width: this.layoutWidth, text: message.text, multiline: height > 28, clamped: height > 22 * 2 + 1 };
+			const measured = { width: this.layoutWidth, text: message.text, multiline: height > 30, clamped: height > 24 * 2 + 1 };
 			this.promptClamps.set(message, measured);
 			applyClamp(measured.multiline, measured.clamped);
 		};
@@ -5223,6 +5232,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.stickToBottom = false;
 		this.suppressEditDismiss = true;
 		this.captureEditAnchor(turn);
+		const pill = turn.querySelector<HTMLElement>('.volt-agent-bubble')?.getBoundingClientRect();
 		this.editingUserIndex = index;
 		this.editMentionController?.clear();
 		if (this.editModel && !this.editModel.isDisposed()) {
@@ -5239,8 +5249,44 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.syncComposerPlacement();
 		this.layoutEditEditor();
 		this.applyEditAnchor(turn);
+		this.growEditBoxFrom(turn, pill);
 		this.focusEditEditor();
 		this.scheduleThreadPinRelease(turn);
+	}
+
+	/**
+	 * The edit box opens out of the pill it replaces: it starts cut to the pill's shape at its top-right
+	 * corner and grows to its own size. A clip, not a scale, so the text never stretches and the editor
+	 * measures its real size throughout.
+	 */
+	private growEditBoxFrom(turn: HTMLElement, pill: DOMRect | undefined): void {
+		const box = turn.querySelector<HTMLElement>('.volt-agent-edit-slot .volt-agent-input-box');
+		if (!box || !pill?.width || getWindow(box).matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			return;
+		}
+		const to = box.getBoundingClientRect();
+		const left = Math.max(0, to.width - pill.width);
+		const bottom = Math.max(0, to.height - pill.height);
+		if (!to.width || (!left && !bottom)) {
+			return;
+		}
+		const radius = getWindow(box).getComputedStyle(box).borderTopLeftRadius || '20px';
+		box.animate([
+			{ clipPath: `inset(0 0 ${bottom}px ${left}px round ${radius})`, transform: 'scale(0.985)', opacity: 0.6 },
+			{ clipPath: `inset(0 0 0 0 round ${radius})`, transform: 'none', opacity: 1 },
+		], { duration: 220, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+	}
+
+	/** The pill settles back in after an edit is dropped. */
+	private settlePill(turn: HTMLElement): void {
+		const bubble = turn.querySelector<HTMLElement>('.volt-agent-bubble');
+		if (!bubble || getWindow(bubble).matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			return;
+		}
+		bubble.animate([
+			{ transform: 'scale(1.04)', opacity: 0.6 },
+			{ transform: 'none', opacity: 1 },
+		], { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
 	}
 
 	private onEditPointerDown(e: PointerEvent): void {
@@ -5302,6 +5348,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			turn.classList.remove('editing');
 			this.renderUserTurn(turn, message, index);
 			this.applyEditAnchor(turn);
+			this.settlePill(turn);
 		} else {
 			this.renderThread(false);
 		}
@@ -6110,6 +6157,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}, wait);
 	}
 
+	private cloudTaskMenu: AgentCloudTaskMenu | undefined;
+
 	private renderProviderNotice(parent: HTMLElement, part: Extract<TranscriptRow, { kind: 'notice' }>, message: IAgentAssistantMessage): void {
 		if (part.sandbox && !message.blockState[`tr:dismiss:${part.id}`]?.expanded) {
 			this.renderSandboxTray(parent, part.sandbox, part.id, message, part.repeats);
@@ -6117,6 +6166,10 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}
 		if (part.supervision && !message.blockState[`tr:dismiss:${part.id}`]?.expanded) {
 			this.renderSupervisionTray(parent, part, part.supervision, message);
+			return;
+		}
+		if (part.cloudTask) {
+			this.renderCloudResult(parent, part, part.cloudTask);
 			return;
 		}
 		const notice = append(parent, $(`.volt-agent-provider-notice.severity-${part.severity}`));
@@ -6127,6 +6180,49 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			this.setSearchableText(detail, part.description);
 		}
 		this.renderLoginChip(parent, part);
+	}
+
+	/**
+	 * What a cloud task changed, at the end of its turn: the files with their line counts, and the
+	 * task's own actions while the relay still has it (Open Diff, Apply Locally). The lines come from
+	 * the transcript, so the card reads the same after the task left the list.
+	 */
+	private renderCloudResult(parent: HTMLElement, part: Extract<TranscriptRow, { kind: 'notice' }>, taskId: string): void {
+		const task = this.cloudTasks.tasks.find(candidate => candidate.id === taskId);
+		const tray = append(parent, $('.volt-agent-run-tray.cloud-result'));
+		const head = append(tray, $('.volt-agent-run-tray-head'));
+		append(head, $('span.volt-agent-run-tray-icon')).appendChild(renderIcon(Codicon.cloud));
+		this.setSearchableText(append(head, $('span.volt-agent-run-tray-title')), part.title);
+		const branch = task?.result?.branch;
+		if (branch) {
+			this.setSearchableText(append(head, $('span.volt-agent-cloud-result-branch')), branch);
+		}
+		const files = (part.description ?? '').split('\n').filter(Boolean);
+		if (files.length) {
+			const list = append(tray, $('.volt-agent-cloud-result-files'));
+			for (const line of files) {
+				const match = /^(.*?)\s{2}(\+\d+) (−\d+)$/.exec(line);
+				const row = append(list, $('.volt-agent-cloud-result-file'));
+				this.setSearchableText(append(row, $('span.volt-agent-cloud-result-path')), match ? match[1] : line);
+				if (match) {
+					append(row, $('span.volt-agent-cloud-result-added')).textContent = match[2];
+					append(row, $('span.volt-agent-cloud-result-removed')).textContent = match[3];
+				}
+			}
+		}
+		if (!task) {
+			return;
+		}
+		const hasResult = cloudTaskHasResult(task);
+		if (!hasResult && !task.result?.patchBlob) {
+			return;
+		}
+		const actions = append(tray, $('.volt-agent-run-tray-actions'));
+		const menu = this.cloudTaskMenu ??= this.instantiationService.createInstance(AgentCloudTaskMenu);
+		if (hasResult) {
+			this.appendTrayButton(actions, localize('voltAgent.cloud.applyLocally', "Apply Locally"), localize('voltAgent.cloud.applyDetail', "A new worktree on {0}", task.result?.branch ?? ''), 'primary', () => void menu.run(task, 'apply'));
+		}
+		this.appendTrayButton(actions, localize('voltAgent.cloud.openDiff', "Open Diff"), localize('voltAgent.cloud.openDiffHint', "The patch the runner made, in an editor"), 'secondary', () => void menu.run(task, 'diff'));
 	}
 
 	/** White pill under a sign-in card. Click opens a terminal and runs that CLI's login. */

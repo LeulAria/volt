@@ -89,6 +89,8 @@ export interface IPairingHttpContext {
 	readonly viaNetwork?: boolean;
 	/** Base URLs of the tunnels that are up, added to pairing links. */
 	readonly tunnelUrls?: () => readonly { readonly via: VoltTunnelKind; readonly url: string }[];
+	/** This computer's fixed link on Volt Relay, while it leads here. */
+	readonly relayLink?: () => string | undefined;
 	/** The network listener: its port and its certificate's pin, put into pairing links. */
 	readonly tls?: { readonly port: number; readonly fingerprint: string; readonly fingerprintHex: string };
 }
@@ -299,13 +301,19 @@ export class ServerPairing extends Disposable {
 		const expiresAt = this.now() + CODE_TTL_MS;
 		this.codes.set(code, expiresAt);
 		const pairPath = `/pair#code=${code}`;
-		// Network links use the plain listener, which every client (the phone app included) can reach.
-		// The TLS listener's pin is returned beside them for clients that pin it.
+		// Network links use the plain listener, which any browser opens without a certificate warning.
+		// They also name the TLS listener and its pin: the phone app sends tokens only over that pinned
+		// connection, so one QR code works for both.
+		const pinned = ctx.tls ? `&tls=${ctx.tls.port}&fp=${encodeURIComponent(ctx.tls.fingerprint)}` : '';
 		const urls: IVoltPairingUrl[] = ctx.network
-			? reachableAddresses().filter(a => a.kind !== 'loopback').map(a => ({ kind: a.kind, url: `http://${a.ip}:${ctx.port}${pairPath}` }))
+			? reachableAddresses().filter(a => a.kind !== 'loopback').map(a => ({ kind: a.kind, url: `http://${a.ip}:${ctx.port}${pairPath}${pinned}` }))
 			: [];
 		for (const tunnel of ctx.tunnelUrls?.() ?? []) {
 			urls.push({ kind: 'public', url: `${tunnel.url}${pairPath}`, via: tunnel.via });
+		}
+		const relayLink = ctx.relayLink?.();
+		if (relayLink) {
+			urls.push({ kind: 'public', url: `${relayLink}#code=${code}`, via: 'relay' });
 		}
 		return {
 			code,

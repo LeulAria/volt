@@ -3,9 +3,11 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import '../browser/media/voltCloudFlow.css';
 import { Codicon } from '../../../../base/common/codicons.js';
 import { toErrorMessage } from '../../../../base/common/errorMessage.js';
 import { DisposableStore } from '../../../../base/common/lifecycle.js';
+import { removeAnsiEscapeCodes } from '../../../../base/common/strings.js';
 import { ThemeIcon } from '../../../../base/common/themables.js';
 import { URI } from '../../../../base/common/uri.js';
 import { localize } from '../../../../nls.js';
@@ -16,8 +18,11 @@ import { INotificationService } from '../../../../platform/notification/common/n
 import { IOpenerService } from '../../../../platform/opener/common/opener.js';
 import { IQuickInputButton, IQuickInputService, IQuickPickItem, IQuickPickSeparator } from '../../../../platform/quickinput/common/quickInput.js';
 import { IStorageService, StorageScope } from '../../../../platform/storage/common/storage.js';
-import { CloudConnectMethod, CloudConnectVia, ICloudInstanceType, ICloudSetupCheck, ICloudSetupStatus, IVoltCloudService } from '../../../../platform/voltCloud/common/voltCloud.js';
+import { CloudConnectMethod, CloudConnectVia, CloudInstanceCategory, ICloudInstanceType, ICloudSetupCheck, ICloudSetupStatus, IVoltCloudService } from '../../../../platform/voltCloud/common/voltCloud.js';
 import { connectViaDescription, connectViaLabel, VOLT_RELAY_CONNECT_COMMAND, categoryLabel, describeInstanceType, formatHourly, groupInstanceTypes, normalizeLifetimeHours, VOLT_CLOUD_DEFAULT_HOURS_STORAGE_KEY, VOLT_CLOUD_LIFETIME_HOURS, VOLT_CLOUD_LIFETIME_NEVER } from '../../../services/voltRuntime/common/cloud/cloudMachines.js';
+import { awsIconDataUri, brandIconDataUri, cloudFormationIconDataUri, serverIconDataUri } from '../browser/cloud/cloudIcons.js';
+import { findClaudeSetupToken, isClaudeSetupToken } from '../../../../platform/voltCloud/common/cloudBootstrap.js';
+import { ITerminalInstance, ITerminalService } from '../../terminal/browser/terminal.js';
 
 /** What the popover ends with: the size, where and for how long. `hours` 0: until it is removed. */
 export interface INewMachineChoice {
@@ -41,7 +46,84 @@ const TAILSCALE_OAUTH_URL = 'https://login.tailscale.com/admin/settings/oauth';
 const TAILSCALE_DOWNLOAD_URL = 'https://tailscale.com/download';
 const AWS_CLI_INSTALL_URL = 'https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html';
 const DEVICE_AGENT_COMMAND = 'npx volt-run --host 0.0.0.0';
+const CLAUDE_SETUP_TOKEN_COMMAND = 'claude setup-token';
 const REGIONS = ['us-east-1', 'us-east-2', 'us-west-2', 'eu-west-1', 'eu-central-1', 'ap-southeast-1', 'ap-northeast-1'];
+
+type IconTone = 'ok' | 'error' | 'warn' | 'accent' | 'muted';
+
+/** A row's icon: a codicon in the list's icon column, so every row lines up, in the tone of what it says. */
+function icon(codicon: ThemeIcon, tone?: IconTone): string {
+	return `${ThemeIcon.asClassName(codicon)} volt-qp-icon${tone ? ` volt-qp-${tone}` : ''}`;
+}
+
+/** The AWS mark for a row that stands for the provider. An image: one fill per theme. */
+function awsIconPath(): { dark: URI; light: URI } {
+	return { dark: URI.parse(awsIconDataUri('#d4d4d4')), light: URI.parse(awsIconDataUri('#3b3b3b')) };
+}
+
+type IconPath = { dark: URI; light: URI };
+
+/** The server mark of the size step. */
+function serverIconPath(): IconPath {
+	return { dark: URI.parse(serverIconDataUri('#ffffff')), light: URI.parse(serverIconDataUri('#3b3b3b')) };
+}
+
+/** The AWS CloudFormation mark: its own colours, the same in both themes. */
+function cloudFormationIconPath(): IconPath {
+	const uri = URI.parse(cloudFormationIconDataUri());
+	return { dark: uri, light: uri };
+}
+
+/** A provider's brand mark (Claude, Codex); undefined when it has none that fits an image. */
+function brandIconPath(providerId: string): IconPath | undefined {
+	const dark = brandIconDataUri(providerId, '#d4d4d4');
+	const light = brandIconDataUri(providerId, '#3b3b3b');
+	return dark && light ? { dark: URI.parse(dark), light: URI.parse(light) } : undefined;
+}
+
+/** A row about Claude: its mark, or a key where the mark cannot be drawn. */
+function claudeIcon(): { iconPath: IconPath } | { iconClass: string } {
+	const iconPath = brandIconPath('claude');
+	return iconPath ? { iconPath } : { iconClass: icon(Codicon.key) };
+}
+
+/** A check whose row shows what it is about and not its state: the state then follows the label. */
+function checkBrandIcon(check: ICloudSetupCheck): IconPath | undefined {
+	switch (check.id) {
+		case 'cloudformation.stack': return cloudFormationIconPath();
+		case 'claude.token': return brandIconPath('claude');
+		default: return undefined;
+	}
+}
+
+const CATEGORY_ICONS: Record<CloudInstanceCategory, ThemeIcon> = {
+	burstable: Codicon.pulse,
+	general: Codicon.server,
+	compute: Codicon.chip,
+	memory: Codicon.layers,
+	storage: Codicon.database,
+	gpu: Codicon.circuitBoard,
+};
+
+/**
+ * Rows drawn as bars while a list loads (voltCloudFlow.css), laid out as the rows that follow: an
+ * icon, a name, a description. Never a choice. `loading` is what a screen reader hears for them.
+ */
+function skeletonItems(count: number, loading: string): IQuickPickItem[] {
+	const rows: IQuickPickItem[] = [];
+	for (let i = 0; i < count; i++) {
+		rows.push({
+			label: '\u00a0',
+			ariaLabel: loading,
+			iconClass: 'volt-qp-skeleton-icon',
+			iconClasses: ['volt-qp-skeleton', `volt-qp-skeleton-${i % 4}`],
+			alwaysShow: true,
+			pickable: false,
+			noHover: true,
+		});
+	}
+	return rows;
+}
 
 interface IActionItem extends IQuickPickItem {
 	readonly action: string;
@@ -56,6 +138,10 @@ interface IPickOptions<T extends IQuickPickItem> {
 	readonly placeholder: string;
 	/** The placeholder while the items load. */
 	readonly loading?: string;
+	/** How many placeholder rows stand in for the list while it loads; none when it is there at once. */
+	readonly skeleton?: number;
+	/** No hover repeating a row's description and detail: the rows show them. */
+	readonly noHover?: boolean;
 	/** While it loads, the popover shows its progress bar. `auto`: answer with this item without asking. */
 	readonly items: Promise<{ readonly items: readonly (T | IQuickPickSeparator)[]; readonly active?: T; readonly auto?: T }>;
 	readonly back?: boolean;
@@ -113,6 +199,8 @@ function canLaunch(setup: ICloudSetupStatus): boolean {
 export class NewMachineFlow {
 
 	private totalSteps = 2;
+	/** The terminal `claude setup-token` runs in, while it is open. */
+	private claudeShell: ITerminalInstance | undefined;
 
 	constructor(
 		@IVoltCloudService private readonly cloud: IVoltCloudService,
@@ -123,6 +211,7 @@ export class NewMachineFlow {
 		@IClipboardService private readonly clipboard: IClipboardService,
 		@ICommandService private readonly commands: ICommandService,
 		@IVoltRelayService private readonly relay: IVoltRelayService,
+		@ITerminalService private readonly terminals: ITerminalService,
 	) { }
 
 	async run(options: INewMachineFlowOptions = {}): Promise<INewMachineChoice | undefined> {
@@ -153,13 +242,15 @@ export class NewMachineFlow {
 				items: [
 					{
 						action: 'copy',
-						label: `$(copy) ${localize('voltCloud.connect.copy', "Copy the Command")}`,
+						label: localize('voltCloud.connect.copy', "Copy the Command"),
+						iconClass: icon(Codicon.copy),
 						description: DEVICE_AGENT_COMMAND,
 						detail: localize('voltCloud.connect.copyDetail', "Run it on the other computer, then open its pairing link on this one."),
 					},
 					{
 						action: 'method',
-						label: `$(vm) ${localize('voltCloud.connect.method', "Use Volt Device Agent Instead of AWS")}`,
+						label: localize('voltCloud.connect.method', "Use Volt Device Agent Instead of AWS"),
+						iconClass: icon(Codicon.deviceDesktop),
 						detail: localize('voltCloud.connect.methodDetail', "Machines are your own computers. No AWS account is needed."),
 					},
 				],
@@ -188,7 +279,8 @@ export class NewMachineFlow {
 			const loading = pending;
 			const continueItem: IActionItem = {
 				action: 'continue',
-				label: `$(arrow-right) ${localize('voltCloud.new.continue', "Choose a Size")}`,
+				label: localize('voltCloud.new.continue', "Choose a Size"),
+				iconPath: serverIconPath(),
 				description: localize('voltCloud.new.continueDetail', "Setup is complete"),
 			};
 			const picked = await this.pick<IActionItem>({
@@ -196,14 +288,18 @@ export class NewMachineFlow {
 				step: this.totalSteps === 3 ? 1 : undefined,
 				totalSteps: this.totalSteps === 3 ? 3 : undefined,
 				placeholder: localize('voltCloud.new.setupPlaceholder', "Pick a step to fix it"),
-				loading: localize('voltCloud.new.checkingSetup', "Checking AWS and how machines connect"),
+				loading: localize('voltCloud.new.checkingSetup', "Checking AWS and how machines connect…"),
+				skeleton: 6,
+				noHover: true,
 				items: loading.then(status => {
 					setup = status;
 					const ready = canLaunch(status);
 					if (!ready) {
 						this.totalSteps = 3;
 					}
-					if (ready && auto) {
+					// A relay machine without a Claude token would start with Claude signed out: show the list, with that row, once.
+					const claudeMissing = status.checks.some(check => check.id === 'claude.token' && !check.ok);
+					if (ready && auto && !claudeMissing) {
 						return { items: [continueItem], auto: continueItem };
 					}
 					const items = this.setupItems(status, ready ? continueItem : undefined);
@@ -237,13 +333,19 @@ export class NewMachineFlow {
 	}
 
 	private setupItems(setup: ICloudSetupStatus, continueItem: IActionItem | undefined): (IActionItem | IQuickPickSeparator)[] {
-		const row = (check: ICloudSetupCheck): IActionItem => ({
-			action: 'check',
-			check,
-			label: `$(${check.ok ? 'pass' : check.optional ? 'warning' : 'error'}) ${check.label}`,
-			description: check.detail,
-			detail: check.ok ? undefined : check.fix,
-		});
+		const row = (check: ICloudSetupCheck): IActionItem => {
+			const state = check.ok ? Codicon.passFilled : check.optional ? Codicon.warning : Codicon.error;
+			const brand = checkBrandIcon(check);
+			return {
+				action: 'check',
+				check,
+				// A row with a brand mark keeps its state beside the name.
+				label: brand ? `${check.label} $(${state.id})` : check.label,
+				...(brand ? { iconPath: brand } : { iconClass: icon(state, check.ok ? 'ok' : check.optional ? 'warn' : 'error') }),
+				description: check.detail,
+				detail: check.ok ? undefined : check.fix,
+			};
+		};
 		const blocking = setup.checks.filter(check => !check.ok && !check.optional);
 		const warnings = setup.checks.filter(check => !check.ok && check.optional);
 		const passed = setup.checks.filter(check => check.ok);
@@ -254,7 +356,8 @@ export class NewMachineFlow {
 		if (setup.method === 'deviceAgent') {
 			items.push({
 				action: 'method',
-				label: `$(error) ${localize('voltCloud.new.needsAws', "Choose how Volt signs in to AWS")}`,
+				label: localize('voltCloud.new.needsAws', "Choose how Volt signs in to AWS"),
+				iconClass: icon(Codicon.error, 'error'),
 				description: localize('voltCloud.new.needsAwsDetail', "Volt Device Agent is selected"),
 				detail: localize('voltCloud.new.needsAwsFix', "A new AWS machine needs an AWS sign-in: the AWS CLI, access keys or the CloudFormation role."),
 			});
@@ -270,20 +373,24 @@ export class NewMachineFlow {
 		}
 		items.push(
 			{ type: 'separator', label: localize('voltCloud.new.settings', "Settings") },
-			{ action: 'method', label: `$(key) ${localize('voltCloud.new.signIn', "AWS Sign-In")}`, description: setup.method === 'cli' && setup.identity?.profile ? `${methodLabel(setup.method)} · ${setup.identity.profile}` : methodLabel(setup.method) },
-			{ action: 'via', label: `$(plug) ${localize('voltCloud.new.via', "How Machines Connect")}`, description: connectViaLabel(setup.via) },
+			{ action: 'method', label: localize('voltCloud.new.signIn', "AWS Sign-In"), iconPath: awsIconPath(), description: setup.method === 'cli' && setup.identity?.profile ? `${methodLabel(setup.method)} · ${setup.identity.profile}` : methodLabel(setup.method) },
+			{ action: 'via', label: localize('voltCloud.new.via', "How Machines Connect"), iconClass: icon(Codicon.plug), description: connectViaLabel(setup.via) },
+			...(setup.via === 'relay' ? [{
+				action: 'claude', label: localize('voltCloud.new.claude', "Claude on Machines"), ...claudeIcon(),
+				description: setup.claude?.token ? localize('voltCloud.new.claudeSaved', "Setup token saved") : localize('voltCloud.new.claudeNone', "Not signed in"),
+			} satisfies IActionItem] : []),
 			setup.via === 'relay'
 				? {
-					action: 'relay', label: `$(broadcast) ${localize('voltCloud.new.relay', "Volt Relay")}`,
+					action: 'relay', label: localize('voltCloud.new.relay', "Volt Relay"), iconClass: icon(Codicon.cloud),
 					description: setup.relay.url?.replace(/^https?:\/\//, '') ?? localize('voltCloud.new.relayNone', "Not connected"),
 				}
 				: {
-					action: 'tailscale', label: `$(link) ${localize('voltCloud.new.tailscaleJoin', "Tailscale Key")}`,
+					action: 'tailscale', label: localize('voltCloud.new.tailscaleJoin', "Tailscale Key"), iconClass: icon(Codicon.key),
 					description: setup.tailscale.join === 'oauthClient' ? localize('voltCloud.new.joinOAuth', "OAuth client")
 						: setup.tailscale.join === 'authKey' ? localize('voltCloud.new.joinKey', "Auth key")
 							: localize('voltCloud.new.joinNone', "Not set"),
 				},
-			{ action: 'recheck', label: `$(refresh) ${localize('voltCloud.new.checkAgain', "Check Again")}` },
+			{ action: 'recheck', label: localize('voltCloud.new.checkAgain', "Check Again"), iconClass: icon(Codicon.refresh) },
 		);
 		return items;
 	}
@@ -301,8 +408,13 @@ export class NewMachineFlow {
 				return this.viaStep(setup);
 			case 'relay':
 				return this.relayStep();
+			case 'claude':
+				return this.claudeStep(setup);
 		}
 		const check = item.check;
+		if (check?.id === 'claude.token') {
+			return this.claudeStep(setup);
+		}
 		if (!check || check.ok) {
 			return undefined;
 		}
@@ -335,9 +447,10 @@ export class NewMachineFlow {
 
 	/** Volt Relay or Tailscale for new machines. */
 	private async viaStep(setup: ICloudSetupStatus): Promise<INext | undefined> {
-		const row = (via: CloudConnectVia, icon: string): IActionItem => ({
+		const row = (via: CloudConnectVia, codicon: ThemeIcon): IActionItem => ({
 			action: 'via', value: via,
-			label: `$(${icon}) ${connectViaLabel(via)}`,
+			label: connectViaLabel(via),
+			iconClass: via === setup.via ? icon(codicon, 'accent') : icon(codicon),
 			description: via === setup.via ? localize('voltCloud.new.viaCurrent', "Selected") : undefined,
 			detail: via === 'relay' && !setup.relay.url
 				? localize('voltCloud.new.viaRelayNone', "No Tailscale. Run volt-relay on a server you own, then connect Volt to it here.")
@@ -348,7 +461,7 @@ export class NewMachineFlow {
 			...this.fixStep,
 			placeholder: localize('voltCloud.new.viaPlaceholder', "How a new machine reaches this Mac"),
 			back: true,
-			items: Promise.resolve({ items: [row('relay', 'broadcast'), row('tailscale', 'link')] }),
+			items: Promise.resolve({ items: [row('relay', Codicon.cloud), row('tailscale', Codicon.lock)] }),
 		});
 		if (picked === BACK || !picked) {
 			return undefined;
@@ -369,6 +482,177 @@ export class NewMachineFlow {
 		return state?.url ? next(this.cloud.setRelay(state.url)) : undefined;
 	}
 
+	/**
+	 * Claude Code on Volt Relay machines: a setup-token from `claude setup-token`, saved encrypted on
+	 * this computer. Each launch hands it to that machine once, through SSM.
+	 */
+	private async claudeStep(setup: ICloudSetupStatus): Promise<INext | undefined> {
+		const title = localize('voltCloud.new.claudeTitle', "Claude on New Machines");
+		for (; ;) {
+			const items: IActionItem[] = [
+				{
+					action: 'paste',
+					label: setup.claude?.token ? localize('voltCloud.new.claudeReplace', "Replace the Setup Token") : localize('voltCloud.new.claudePaste', "Paste a Setup Token"),
+					...claudeIcon(),
+					description: 'sk-ant-oat01-…',
+					detail: localize('voltCloud.new.claudePasteDetail', "Kept encrypted on this Mac. Each new machine gets it once, through SSM, and its runner signs Claude Code in with it."),
+				},
+				{
+					action: 'create',
+					label: localize('voltCloud.new.claudeCreate', "Create One in a Terminal…"),
+					iconClass: icon(Codicon.terminal),
+					description: CLAUDE_SETUP_TOKEN_COMMAND,
+					detail: localize('voltCloud.new.claudeCreateDetail', "Runs claude setup-token: sign in with your Claude account, copy the token it prints, then paste it here."),
+				},
+			];
+			if (setup.claude?.token) {
+				items.push({
+					action: 'remove',
+					label: localize('voltCloud.new.claudeRemove', "Remove the Saved Token"),
+					iconClass: icon(Codicon.trash),
+					detail: localize('voltCloud.new.claudeRemoveDetail', "New machines start with Claude signed out. Machines already running keep theirs until they end."),
+				});
+			}
+			const picked = await this.pick<IActionItem>({
+				title,
+				...this.fixStep,
+				placeholder: localize('voltCloud.new.claudePlaceholder', "How Claude Code signs in on a new machine"),
+				back: true,
+				items: Promise.resolve({ items }),
+			});
+			if (picked === BACK || !picked) {
+				return undefined;
+			}
+			if (picked.action === 'remove') {
+				return next(this.cloud.setClaudeToken(undefined));
+			}
+			if (picked.action === 'create') {
+				const created = await this.createClaudeToken(title);
+				if (created === BACK) {
+					continue;
+				}
+				if (!created) {
+					return undefined;
+				}
+				if (created !== 'paste') {
+					this.notifications.info(localize('voltCloud.new.claudeCaptured', "Claude setup token saved for new machines. It stays encrypted on this Mac."));
+					return next(this.cloud.setClaudeToken(created));
+				}
+			}
+			const token = await this.input({
+				title,
+				...this.fixStep,
+				prompt: localize('voltCloud.new.claudePrompt', "Paste the token claude setup-token printed. It is kept encrypted on this Mac."),
+				placeholder: 'sk-ant-oat01-…',
+				password: true,
+				validate: value => isClaudeSetupToken(value.replace(/\s+/g, '')) ? undefined : localize('voltCloud.new.claudeInvalid', "A setup token starts with sk-ant-oat and has nothing after it"),
+			});
+			// Pasted, or given up: the terminal that printed the token goes either way.
+			this.closeClaudeShell();
+			if (token === BACK) {
+				continue;
+			}
+			return token ? next(this.cloud.setClaudeToken(token)) : undefined;
+		}
+	}
+
+	/**
+	 * Runs `claude setup-token` in a terminal and waits on it: the token is taken from the terminal
+	 * the moment Claude prints it, so nothing has to be copied. Resolves the token, 'paste' when the
+	 * user would rather paste it, BACK, or undefined when dismissed.
+	 */
+	private closeClaudeShell(): void {
+		const shell = this.claudeShell;
+		this.claudeShell = undefined;
+		if (shell && !shell.isDisposed) {
+			shell.clearBuffer();
+			shell.dispose();
+		}
+	}
+
+	private async createClaudeToken(title: string): Promise<string | 'paste' | Back | undefined> {
+		let terminal: ITerminalInstance | undefined;
+		try {
+			terminal = await this.terminals.createTerminal({
+				// Transient: the terminal prints the token, so a window reload must not bring it back.
+				config: { name: localize('voltCloud.new.claudeTerminal', "Claude setup token"), isTransient: true },
+			});
+			this.claudeShell = terminal;
+			this.terminals.setActiveInstance(terminal);
+			await this.terminals.revealActiveTerminal();
+			terminal.sendText(CLAUDE_SETUP_TOKEN_COMMAND, true);
+		} catch {
+			await this.clipboard.writeText(CLAUDE_SETUP_TOKEN_COMMAND);
+			this.notifications.info(localize('voltCloud.new.claudeCopied', "Copied {0}. Run it in a terminal, then paste the token here.", CLAUDE_SETUP_TOKEN_COMMAND));
+			return 'paste';
+		}
+		const shell = terminal;
+		return new Promise(resolve => {
+			const store = new DisposableStore();
+			const picker = store.add(this.quickInput.createQuickPick<IActionItem>());
+			picker.title = title;
+			picker.step = this.fixStep.step;
+			picker.totalSteps = this.fixStep.totalSteps;
+			picker.placeholder = localize('voltCloud.new.claudeWaiting', "Sign in with Claude in your browser. Volt picks up the token when the terminal prints it.");
+			picker.ignoreFocusOut = true;
+			picker.sortByLabel = false;
+			picker.busy = true;
+			picker.buttons = [this.quickInput.backButton];
+			picker.items = [
+				{
+					action: 'paste',
+					label: localize('voltCloud.new.claudeDonePaste', "Done, Paste the Token"),
+					...claudeIcon(),
+					detail: localize('voltCloud.new.claudeDonePasteDetail', "When the terminal shows the token but Volt did not pick it up."),
+				},
+				{
+					action: 'show',
+					label: localize('voltCloud.new.claudeShow', "Show the Terminal"),
+					iconClass: icon(Codicon.terminal),
+					detail: localize('voltCloud.new.claudeShowDetail', "Where claude setup-token runs and prints the sign-in link."),
+				},
+			];
+			let done = false;
+			const finish = (value: string | 'paste' | Back | undefined) => {
+				if (!done) {
+					done = true;
+					resolve(value);
+					store.dispose();
+					// Kept only for a paste: the token is read off it. Any other way out ends it.
+					if (value !== 'paste') {
+						this.closeClaudeShell();
+					}
+				}
+			};
+			// The last few KB of what Claude printed, without escape codes: the token is near the end.
+			let output = '';
+			store.add(shell.onData(data => {
+				output = (output + removeAnsiEscapeCodes(data)).slice(-16_384);
+				const token = findClaudeSetupToken(output);
+				if (token) {
+					// Saved now: the token does not stay on screen, or in the terminal's scrollback.
+					finish(token);
+				}
+			}));
+			store.add(shell.onExit(() => {
+				picker.busy = false;
+				picker.placeholder = localize('voltCloud.new.claudeExited', "claude setup-token ended. Paste the token if it printed one.");
+			}));
+			store.add(picker.onDidAccept(() => {
+				const item = picker.selectedItems[0] ?? picker.activeItems[0];
+				if (item?.action === 'paste') {
+					finish('paste');
+				} else if (item?.action === 'show') {
+					this.terminals.setActiveInstance(shell);
+					void this.terminals.revealActiveTerminal();
+				}
+			}));
+			store.add(picker.onDidTriggerButton(() => finish(BACK)));
+			store.add(picker.onDidHide(() => finish(undefined)));
+			picker.show();
+		});
+	}
+
 	/** How new machines join the tailnet: a pasted auth key, or an OAuth client that mints one per machine. */
 	private async tailscaleStep(): Promise<INext | undefined> {
 		const title = localize('voltCloud.new.tailscaleTitle', "Tailscale Key for New Machines");
@@ -382,18 +666,21 @@ export class NewMachineFlow {
 					items: [
 						{
 							action: 'authKey',
-							label: `$(key) ${localize('voltCloud.new.pasteKey', "Paste an Auth Key")}`,
+							label: localize('voltCloud.new.pasteKey', "Paste an Auth Key"),
+							iconClass: icon(Codicon.key),
 							description: 'tskey-auth-…',
 							detail: localize('voltCloud.new.pasteKeyDetail', "Quickest. One key, used for the next machine."),
 						},
 						{
 							action: 'createKey',
-							label: `$(link-external) ${localize('voltCloud.new.createKey', "Create One in Tailscale…")}`,
+							label: localize('voltCloud.new.createKey', "Create One in Tailscale…"),
+							iconClass: icon(Codicon.linkExternal),
 							detail: localize('voltCloud.new.createKeyDetail', "Opens Settings > Keys. Choose Generate auth key, copy it, then paste it here."),
 						},
 						{
 							action: 'oauth',
-							label: `$(shield) ${localize('voltCloud.new.oauth', "Use an OAuth Client")}`,
+							label: localize('voltCloud.new.oauth', "Use an OAuth Client"),
+							iconClass: icon(Codicon.verified),
 							detail: localize('voltCloud.new.oauthDetail', "Set once. Volt makes a one-off key for every machine (scope auth_keys, tag:volt-worker)."),
 						},
 					],
@@ -451,19 +738,19 @@ export class NewMachineFlow {
 				items: Promise.resolve({
 					items: [
 						{
-							action: 'cli', label: `$(terminal) ${localize('voltCloud.new.cli', "AWS CLI Profile")}`, description: current('cli'),
+							action: 'cli', label: localize('voltCloud.new.cli', "AWS CLI Profile"), iconClass: icon(Codicon.terminal), description: current('cli'),
 							detail: localize('voltCloud.new.cliDetail', "Uses the AWS CLI as it is signed in on this Mac: a profile, SSO or aws login."),
 						},
 						{
-							action: 'cloudformation', label: `$(shield) ${localize('voltCloud.new.stack', "CloudFormation Role")}`, description: current('cloudformation') ?? localize('voltCloud.new.recommended', "Recommended"),
+							action: 'cloudformation', label: localize('voltCloud.new.stack', "CloudFormation Role"), iconPath: cloudFormationIconPath(), description: current('cloudformation') ?? localize('voltCloud.new.recommended', "Recommended"),
 							detail: localize('voltCloud.new.stackDetail', "A stack makes a narrow role only for Volt's machines; Volt signs in to it."),
 						},
 						{
-							action: 'accessKeys', label: `$(key) ${localize('voltCloud.new.keys', "Access Keys")}`, description: current('accessKeys'),
+							action: 'accessKeys', label: localize('voltCloud.new.keys', "Access Keys"), iconClass: icon(Codicon.key), description: current('accessKeys'),
 							detail: localize('voltCloud.new.keysDetail', "An access key ID and secret you paste. Kept encrypted on this Mac."),
 						},
 						{
-							action: 'deviceAgent', label: `$(vm) ${localize('voltCloud.new.device', "Volt Device Agent")}`, description: current('deviceAgent'),
+							action: 'deviceAgent', label: localize('voltCloud.new.device', "Volt Device Agent"), iconClass: icon(Codicon.deviceDesktop), description: current('deviceAgent'),
 							detail: localize('voltCloud.new.deviceDetail', "A computer you already own runs Volt. No AWS account, and no new AWS machines."),
 						},
 					],
@@ -520,8 +807,8 @@ export class NewMachineFlow {
 	private async profileStep(setup: ICloudSetupStatus): Promise<string | Back | undefined> {
 		const active = setup.method === 'cli' ? setup.identity?.profile ?? '' : undefined;
 		const items: IActionItem[] = [
-			{ action: 'profile', value: '', label: localize('voltCloud.new.defaultProfile', "Default"), description: localize('voltCloud.new.defaultProfileDetail', "The CLI's own default credentials") },
-			...setup.profiles.filter(profile => profile !== 'default').map(profile => ({ action: 'profile', value: profile, label: profile })),
+			{ action: 'profile', value: '', label: localize('voltCloud.new.defaultProfile', "Default"), iconClass: icon(Codicon.account), description: localize('voltCloud.new.defaultProfileDetail', "The CLI's own default credentials") },
+			...setup.profiles.filter(profile => profile !== 'default').map(profile => ({ action: 'profile', value: profile, label: profile, iconClass: icon(Codicon.account) })),
 		];
 		const picked = await this.pick<IActionItem>({
 			title: localize('voltCloud.new.profileTitle', "AWS CLI Profile"),
@@ -545,15 +832,15 @@ export class NewMachineFlow {
 				items: Promise.resolve({
 					items: [
 						{
-							action: 'deploy', label: `$(cloud-upload) ${localize('voltCloud.new.stackDeploy', "Create the Stack with the AWS CLI")}`,
+							action: 'deploy', label: localize('voltCloud.new.stackDeploy', "Create the Stack with the AWS CLI"), iconClass: icon(Codicon.cloudUpload),
 							detail: localize('voltCloud.new.stackDeployDetail', "Needs the AWS CLI signed in as a user who may create IAM roles. Takes a minute or two."),
 						},
 						{
-							action: 'console', label: `$(link-external) ${localize('voltCloud.new.stackConsole', "Create It in the AWS Console…")}`,
+							action: 'console', label: localize('voltCloud.new.stackConsole', "Create It in the AWS Console…"), iconClass: icon(Codicon.linkExternal),
 							detail: localize('voltCloud.new.stackConsoleDetail', "Opens CloudFormation with the stack's name filled in; upload the template Volt wrote."),
 						},
 						{
-							action: 'use', label: `$(check) ${localize('voltCloud.new.stackUse', "Use the Stack")}`,
+							action: 'use', label: localize('voltCloud.new.stackUse', "Use the Stack"), iconClass: icon(Codicon.pass),
 							detail: localize('voltCloud.new.stackUseDetail', "The stack exists: sign in through its role."),
 						},
 					],
@@ -587,13 +874,20 @@ export class NewMachineFlow {
 
 	private async sizeStep(setup: ICloudSetupStatus, prompt: string | undefined): Promise<ICloudInstanceType | Back | undefined> {
 		interface ISizeItem extends IQuickPickItem { readonly size: ICloudInstanceType }
-		const item = (size: ICloudInstanceType, detail?: string): ISizeItem => ({ size, label: size.type, description: describeInstanceType(size), detail });
+		const item = (size: ICloudInstanceType, recommended?: string): ISizeItem => ({
+			size,
+			label: size.type,
+			...(recommended === undefined ? { iconClass: icon(CATEGORY_ICONS[size.category] ?? Codicon.vm) } : { iconPath: serverIconPath() }),
+			description: describeInstanceType(size),
+			detail: recommended || undefined,
+		});
 		const picked = await this.pick<ISizeItem>({
 			title: localize('voltCloud.new.sizeTitle', "New AWS Machine: Size"),
 			step: this.totalSteps - 1,
 			totalSteps: this.totalSteps,
 			placeholder: localize('voltCloud.new.sizePlaceholder', "Search sizes (t4g.large, 8 GiB, gpu)"),
-			loading: localize('voltCloud.new.loadingSizes', "Loading sizes and prices in {0}", setup.region),
+			loading: localize('voltCloud.new.loadingSizes', "Loading sizes and prices in {0}…", setup.region),
+			skeleton: 8,
 			back: true,
 			items: Promise.all([
 				this.cloud.listInstanceTypes(setup.region),
@@ -624,30 +918,40 @@ export class NewMachineFlow {
 		let hours = normalizeLifetimeHours(this.storage.getNumber(VOLT_CLOUD_DEFAULT_HOURS_STORAGE_KEY, StorageScope.APPLICATION));
 		const title = localize('voltCloud.new.reviewTitle', "New AWS Machine: Region and Lifetime");
 		const step = { step: this.totalSteps, totalSteps: this.totalSteps };
+		/** A region change under way: the list waits for the size's price there. */
+		let checking: Promise<void> | undefined;
 		for (; ;) {
-			const price = formatHourly(type.pricePerHour);
-			const ends = hours === VOLT_CLOUD_LIFETIME_NEVER
-				? localize('voltCloud.new.endsNever', "runs until you remove it")
-				: localize('voltCloud.new.endsAfter', "ends after {0}", lifetimeLabel(hours));
-			const launch: IActionItem = {
-				action: 'launch',
-				label: `$(rocket) ${localize('voltCloud.new.launch', "Launch {0} in {1}", type.type, region)}`,
-				description: price ? localize('voltCloud.new.about', "about {0}", price) : undefined,
-				detail: localize('voltCloud.new.launchDetail', "{0} · {1}. AWS bills it by the hour.", describeInstanceType(type), ends),
-			};
+			let launch: IActionItem | undefined;
+			const pending = checking;
+			checking = undefined;
 			const choice = await this.pick<IActionItem>({
 				title,
 				...step,
 				placeholder: localize('voltCloud.new.reviewPlaceholder', "Launch, or change the region or the lifetime"),
+				loading: pending ? localize('voltCloud.new.checkingRegion', "Checking the size and its price in the new region…") : undefined,
+				skeleton: pending ? 3 : undefined,
 				back: true,
-				items: Promise.resolve({
-					items: [
-						launch,
-						{ type: 'separator' },
-						{ action: 'region', label: `$(globe) ${localize('voltCloud.new.region', "Region")}`, description: region },
-						{ action: 'lifetime', label: `$(watch) ${localize('voltCloud.new.lifetime', "Lifetime")}`, description: lifetimeLabel(hours) },
-					],
-					active: launch,
+				items: (pending ?? Promise.resolve()).then(() => {
+					const price = formatHourly(type.pricePerHour);
+					const ends = hours === VOLT_CLOUD_LIFETIME_NEVER
+						? localize('voltCloud.new.endsNever', "runs until you remove it")
+						: localize('voltCloud.new.endsAfter', "ends after {0}", lifetimeLabel(hours));
+					launch = {
+						action: 'launch',
+						label: localize('voltCloud.new.launch', "Launch {0} in {1}", type.type, region),
+						iconClass: icon(Codicon.rocket, 'accent'),
+						description: price ? localize('voltCloud.new.about', "about {0}", price) : undefined,
+						detail: localize('voltCloud.new.launchDetail', "{0} · {1}. AWS bills it by the hour.", describeInstanceType(type), ends),
+					};
+					return {
+						items: [
+							launch,
+							{ type: 'separator', label: localize('voltCloud.new.options', "Options") },
+							{ action: 'region', label: localize('voltCloud.new.region', "Region"), iconClass: icon(Codicon.globe), description: region },
+							{ action: 'lifetime', label: localize('voltCloud.new.lifetime', "Lifetime"), iconClass: icon(Codicon.watch), description: lifetimeLabel(hours) },
+						],
+						active: launch,
+					};
 				}),
 			});
 			if (choice === BACK) {
@@ -662,7 +966,9 @@ export class NewMachineFlow {
 			if (choice.action === 'lifetime') {
 				const items: IActionItem[] = VOLT_CLOUD_LIFETIME_HOURS.map(value => ({
 					action: 'hours', value: String(value), label: lifetimeLabel(value),
+					iconClass: value === VOLT_CLOUD_LIFETIME_NEVER ? icon(Codicon.circleSlash) : icon(Codicon.watch),
 					description: value === VOLT_CLOUD_LIFETIME_NEVER ? localize('voltCloud.new.neverDetail', "It runs, and bills, until you remove it") : undefined,
+					detail: undefined,
 				}));
 				const lifetime = await this.pick<IActionItem>({
 					title: localize('voltCloud.new.lifetimeTitle', "Lifetime"), ...step, back: true,
@@ -678,7 +984,9 @@ export class NewMachineFlow {
 			}
 			const regions: IActionItem[] = (REGIONS.includes(setup.region) ? REGIONS : [setup.region, ...REGIONS]).map(value => ({
 				action: 'region', value, label: value,
+				iconClass: value === region ? icon(Codicon.location, 'accent') : icon(Codicon.globe),
 				description: value === setup.region ? localize('voltCloud.new.defaultRegion', "Default") : undefined,
+				detail: undefined,
 			}));
 			const moved = await this.pick<IActionItem>({
 				title: localize('voltCloud.new.regionTitle', "Region"), ...step, back: true,
@@ -691,18 +999,20 @@ export class NewMachineFlow {
 			if (moved === BACK || !moved.value || moved.value === region) {
 				continue;
 			}
-			// The size's price, and whether it exists at all, depend on the region.
-			try {
-				const there = (await this.cloud.listInstanceTypes(moved.value)).find(candidate => candidate.type === type.type);
+			// The size's price, and whether it exists at all, depend on the region. The next list waits for it.
+			const target = moved.value;
+			const wanted = type.type;
+			checking = this.cloud.listInstanceTypes(target).then(types => {
+				const there = types.find(candidate => candidate.type === wanted);
 				if (!there) {
-					this.notifications.warn(localize('voltCloud.new.notInRegion', "{0} is not offered in {1}.", type.type, moved.value));
-					continue;
+					this.notifications.warn(localize('voltCloud.new.notInRegion', "{0} is not offered in {1}.", wanted, target));
+					return;
 				}
 				type = there;
-				region = moved.value;
-			} catch (error) {
-				this.notifications.error(localize('voltCloud.new.sizesFailed', "Could not list the sizes in {0}: {1}", moved.value, toErrorMessage(error)));
-			}
+				region = target;
+			}, error => {
+				this.notifications.error(localize('voltCloud.new.sizesFailed', "Could not list the sizes in {0}: {1}", target, toErrorMessage(error)));
+			});
 		}
 	}
 
@@ -722,7 +1032,12 @@ export class NewMachineFlow {
 			picker.matchOnDetail = true;
 			picker.sortByLabel = false;
 			picker.buttons = o.back ? [this.quickInput.backButton] : [];
-			picker.busy = true;
+			// One loading indicator: the placeholder rows when the popover has them, the progress bar otherwise.
+			picker.busy = !o.skeleton;
+			// A new popover shows the rows of the one before it until it gets its own: give it rows now,
+			// placeholders while the list loads.
+			const placeholders = o.skeleton ? skeletonItems(o.skeleton, o.loading ?? o.placeholder) as T[] : [];
+			picker.items = placeholders;
 			let done = false;
 			const finish = (settle: () => void) => {
 				if (!done) {
@@ -733,7 +1048,7 @@ export class NewMachineFlow {
 			};
 			store.add(picker.onDidAccept(() => {
 				const item = picker.selectedItems[0] ?? picker.activeItems[0];
-				if (item) {
+				if (item && !placeholders.includes(item)) {
 					finish(() => resolve(item));
 				}
 			}));
@@ -750,6 +1065,13 @@ export class NewMachineFlow {
 					return;
 				}
 				picker.placeholder = o.placeholder;
+				if (o.noHover) {
+					for (const item of loaded.items) {
+						if (item.type !== 'separator') {
+							item.noHover = true;
+						}
+					}
+				}
 				picker.items = loaded.items;
 				if (loaded.active) {
 					picker.activeItems = [loaded.active];

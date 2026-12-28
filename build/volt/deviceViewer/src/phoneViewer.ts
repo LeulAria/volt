@@ -1,8 +1,6 @@
 import {
-  AmbientLight,
   Box3,
   CanvasTexture,
-  DirectionalLight,
   LinearFilter,
   Matrix4,
   PerspectiveCamera,
@@ -30,6 +28,7 @@ import { createDeviceFraming } from "./deviceFraming.ts";
 import { nearestDeviceView } from "./deviceViewSnap.ts";
 import type { DeviceScreenSize } from "./stream.ts";
 import { IOS_PHONE_SHAPE, type DeviceShapeProfile } from "./shapeProfile.ts";
+import { createStudio, sharpenModelTextures } from "./studio.ts";
 
 export interface PhoneViewer {
   readonly setModel: (source: DeviceModelSource | null) => void;
@@ -58,6 +57,11 @@ export function createPhoneViewer(options: {
   readonly source: HTMLCanvasElement;
   readonly onUnavailable: () => void;
   readonly onModelError?: (cause: unknown) => void;
+  /**
+   * Volt: the final body is in the scene: the model once parsed, or the procedural body when there
+   * is no model or it failed. The preview stays hidden until then.
+   */
+  readonly onReady?: (() => void) | undefined;
   readonly onFramingAspect?: (aspect: number) => void;
   readonly profile?: DeviceShapeProfile;
   readonly model?: DeviceModelSource | null;
@@ -70,10 +74,12 @@ export function createPhoneViewer(options: {
     antialias: true,
     powerPreference: "low-power",
   });
-  renderer.outputColorSpace = SRGBColorSpace;
+  const textureAnisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   const makeTexture = () => {
     const next = new CanvasTexture(options.source);
     next.colorSpace = SRGBColorSpace;
+    // Without mipmaps: building them for every streamed frame would cost more than it shows.
+    next.anisotropy = textureAnisotropy;
     next.minFilter = LinearFilter;
     next.magFilter = LinearFilter;
     next.generateMipmaps = false;
@@ -85,14 +91,16 @@ export function createPhoneViewer(options: {
   const scene = new Scene();
   const camera = new PerspectiveCamera(32, 1, 0.1, 30);
   camera.position.z = 5.5;
-  const ambient = new AmbientLight(0xffffff, 2.4);
-  const key = new DirectionalLight(0xe4edff, 5);
-  key.position.set(-3, 4, 5);
-  const rim = new DirectionalLight(0xffffff, 4);
-  rim.position.set(3, 1, -3);
-  const fill = new DirectionalLight(0x9facd4, 2);
-  fill.position.set(-2, -2, -4);
-  scene.add(ambient, key, rim, fill);
+  const studio = (() => {
+    try {
+      return createStudio(renderer, scene);
+    } catch (cause) {
+      texture.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+      throw cause;
+    }
+  })();
 
   let screen: DeviceScreenSize | null = null;
   let layout = phoneDisplayLayout(screen, options.source.width, options.source.height);
@@ -159,6 +167,7 @@ export function createPhoneViewer(options: {
       performance.now(),
       immediate,
     );
+    studio.updateShadow(phone.root);
     applyCamera();
   };
   const applyCamera = () => {
@@ -281,8 +290,12 @@ export function createPhoneViewer(options: {
   };
   const modelSlot = createDeviceModelSlot({
     load: loadDeviceModel,
-    onError: options.onModelError,
+    onError: (cause) => {
+      options.onModelError?.(cause);
+      if (!disposed) options.onReady?.();
+    },
     install(model) {
+      if (model && !disposed) sharpenModelTextures(model.asset, renderer);
       const next = disposed
         ? null
         : model
@@ -304,6 +317,7 @@ export function createPhoneViewer(options: {
       applyPose();
       fit(true);
       scheduler.invalidate();
+      if (model && !disposed) options.onReady?.();
     },
   });
   const accessorySlot = createDeviceModelSlot({
@@ -336,6 +350,10 @@ export function createPhoneViewer(options: {
   options.canvas.addEventListener("webglcontextlost", contextLost);
   applyPose();
   modelSlot.set(options.model ?? null);
+  if (!options.model)
+    queueMicrotask(() => {
+      if (!disposed) options.onReady?.();
+    });
   setAccessory(options.accessory ?? null);
   return {
     setModel(source) {
@@ -430,6 +448,7 @@ export function createPhoneViewer(options: {
       scene.remove(phone.root);
       if (!hadImported) phone.dispose();
       texture.dispose();
+      studio.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
     },

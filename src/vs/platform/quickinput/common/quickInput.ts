@@ -70,6 +70,11 @@ export interface IQuickPickItem extends IQuickItem {
 	 * The tooltip for the quick pick item.
 	 */
 	tooltip?: string | IMarkdownString;
+	/**
+	 * Volt: no hover on this item's description and detail (the default when it has no `tooltip`).
+	 * For lists whose rows already show that text in full.
+	 */
+	noHover?: boolean;
 	highlights?: IQuickPickItemHighlights;
 	/**
 	 * Allows to show a keybinding next to the item to indicate

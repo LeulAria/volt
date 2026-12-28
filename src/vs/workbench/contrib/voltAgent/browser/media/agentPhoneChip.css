@@ -1,0 +1,262 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* "Steer from your phone" (agentPhoneChip.ts): the chip in the row above the composer and its card.
+ * Fixed over the see-through window, so the card is opaque and has no backdrop-filter
+ * (volt-transparent-window). */
+
+.volt-agent-composer-chip.phone > .codicon.codicon-device-mobile {
+	font-size: 14px;
+	color: inherit;
+}
+
+.volt-agent-composer-chip.phone:hover,
+.volt-agent-composer-chip.phone.open {
+	color: var(--vscode-foreground);
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, var(--volt-composer-bg, #222222));
+}
+
+.volt-phone-card {
+	position: fixed;
+	/* Over context-view menus (2575), under the agent tooltip (2700). */
+	z-index: 2600;
+	width: 300px;
+	max-width: calc(100vw - 16px);
+	box-sizing: border-box;
+	padding: 8px;
+	border-radius: 14px;
+	background: #1c1c1c;
+	color: var(--vscode-foreground);
+	box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 12px 32px rgba(0, 0, 0, 0.4);
+	font-size: 13px;
+	line-height: 19px;
+	cursor: default;
+	animation: volt-phone-card-in 160ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+@keyframes volt-phone-card-in {
+	from { opacity: 0; transform: translateY(6px); }
+}
+
+.monaco-workbench.vs .volt-phone-card,
+.monaco-workbench.hc-light .volt-phone-card {
+	background: var(--vscode-editor-background, #ffffff);
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.1), 0 12px 32px rgba(0, 0, 0, 0.16);
+}
+
+/* A dusk sky over two ridges; the QR code (or the phone) stands in front. */
+
+.volt-phone-scene {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 200px;
+	overflow: hidden;
+	border-radius: 8px;
+	background: linear-gradient(180deg, #274b74 0%, #5d7ea3 34%, #c79a9c 66%, #e8a879 100%);
+}
+
+.volt-phone-scene > .sun {
+	position: absolute;
+	right: 26px;
+	bottom: 34px;
+	width: 120px;
+	height: 120px;
+	border-radius: 50%;
+	background: radial-gradient(circle, rgba(255, 214, 160, 0.85) 0%, rgba(255, 170, 110, 0.35) 38%, transparent 70%);
+}
+
+.volt-phone-scene > .ridge {
+	position: absolute;
+	inset: auto 0 0 0;
+}
+
+.volt-phone-scene > .ridge.far {
+	height: 74px;
+	background: linear-gradient(180deg, #7c4f4c, #4d3338);
+	clip-path: polygon(0 62%, 12% 44%, 22% 52%, 36% 20%, 48% 40%, 60% 28%, 74% 50%, 86% 34%, 100% 56%, 100% 100%, 0 100%);
+}
+
+.volt-phone-scene > .ridge.near {
+	height: 48px;
+	background: linear-gradient(180deg, #2b2a2c, #171618);
+	clip-path: polygon(0 40%, 14% 58%, 28% 30%, 44% 56%, 58% 36%, 72% 62%, 88% 30%, 100% 48%, 100% 100%, 0 100%);
+}
+
+.volt-phone-scene > .tile {
+	position: relative;
+	box-sizing: border-box;
+	padding: 6px;
+	border-radius: 12px;
+	background: #fff;
+	box-shadow: 0 14px 34px rgba(10, 10, 20, 0.42);
+}
+
+.volt-phone-scene .volt-qr {
+	position: relative;
+}
+
+.volt-phone-scene .volt-qr svg {
+	display: block;
+}
+
+.volt-phone-scene .volt-qr-logo {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: #fff;
+	transform: translate(-50%, -50%);
+}
+
+.volt-phone-scene > .dismiss {
+	position: absolute;
+	top: 6px;
+	right: 6px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border: none;
+	border-radius: 11px;
+	background: rgba(0, 0, 0, 0.32);
+	color: #fff;
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 120ms ease;
+}
+
+.volt-phone-card:hover .volt-phone-scene > .dismiss,
+.volt-phone-scene > .dismiss:focus-visible {
+	opacity: 1;
+}
+
+.volt-phone-scene > .dismiss:hover {
+	background: rgba(0, 0, 0, 0.55);
+}
+
+.volt-phone-scene > .dismiss > .codicon.codicon-close {
+	font-size: 12px;
+	color: #fff;
+}
+
+/* Paired */
+
+.volt-phone-scene > .done {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 68px;
+	height: 68px;
+	border-radius: 34px;
+	background: #fff;
+	box-shadow: 0 14px 34px rgba(10, 10, 20, 0.42);
+}
+
+.volt-phone-scene > .done > .codicon.codicon-check {
+	font-size: 34px;
+	color: #1f9d45;
+}
+
+/* The phone, before there is a code */
+
+.volt-phone-scene > .phone {
+	position: absolute;
+	top: 26px;
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+	width: 112px;
+	height: 212px;
+	padding: 24px 9px 9px;
+	border: 3px solid #1b1b1d;
+	border-radius: 20px;
+	background: #f6f5f3;
+	box-shadow: 0 0 0 1px #56565c, 0 18px 40px rgba(10, 10, 20, 0.5);
+}
+
+.volt-phone-scene > .phone > .island {
+	position: absolute;
+	top: 6px;
+	left: 50%;
+	width: 32px;
+	height: 9px;
+	border-radius: 5px;
+	background: #111;
+	transform: translateX(-50%);
+}
+
+.volt-phone-scene > .phone > .bubble {
+	width: 72%;
+	height: 22px;
+	border-radius: 8px;
+	background: #e4e2de;
+}
+
+.volt-phone-scene > .phone > .bubble.mine {
+	align-self: flex-end;
+	width: 60%;
+	background: #2b2b2e;
+}
+
+.volt-phone-scene > .phone > .line {
+	width: 86%;
+	height: 5px;
+	border-radius: 3px;
+	background: #d3d0cb;
+}
+
+.volt-phone-scene > .phone > .line.short {
+	width: 54%;
+}
+
+.volt-phone-scene > .phone.waiting {
+	animation: volt-phone-waiting 1.4s ease-in-out infinite;
+}
+
+@keyframes volt-phone-waiting {
+	50% { opacity: 0.7; }
+}
+
+.volt-phone-card > .title {
+	margin: 12px 6px 0;
+	font-size: 14px;
+	line-height: 20px;
+	font-weight: 500;
+}
+
+.volt-phone-card > .detail {
+	margin: 2px 6px 0;
+	font-size: 12.5px;
+	line-height: 18px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-phone-card > .buttons {
+	display: flex;
+	gap: 8px;
+	margin-top: 12px;
+}
+
+.volt-phone-card > .buttons > .volt-button {
+	flex: 1;
+	justify-content: center;
+	height: 30px;
+	border-radius: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-phone-card,
+	.volt-phone-scene > .phone.waiting {
+		animation: none;
+	}
+}

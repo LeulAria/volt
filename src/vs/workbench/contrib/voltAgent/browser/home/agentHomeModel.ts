@@ -166,6 +166,8 @@ export interface IAgentHomeTreeOptions {
 	readonly keep?: string;
 	/** What each session's linked pull requests add up to, for the PR filter. Absent: "No PR". */
 	readonly prTags?: ReadonlyMap<string, AgentHomePrFilter>;
+	/** Chat id to the cloud machine it launched, for the Environment filter's machines. Chats copied from a machine name theirs. */
+	readonly chatMachines?: ReadonlyMap<string, string>;
 	/** Run groups: each replaces its runs' rows with one row that folds out into them. */
 	readonly runGroups?: readonly IAgentHomeRunGroup[];
 	/** Fold busy chats into a collapsed Working shelf below the active list (`volt.agent.home.workingSection`). */
@@ -645,7 +647,7 @@ function buildHomeTree(
 	}
 	const unique = uniqueHomeFolders(folders);
 	const workspaceFileIds = new Set(unique.flatMap(folder => folder.workspace && folder.workspaceId ? [folder.workspaceId] : []));
-	const visible = sessions.filter(session => sessionPassesHomeFilters(session, view, workspaceFileIds, options.prTags));
+	const visible = sessions.filter(session => sessionPassesHomeFilters(session, view, workspaceFileIds, options.prTags, options.chatMachines));
 	const active = visible.filter(session => sessionHomeShelf(session) === 'active');
 	const sort = (list: readonly IAgentSessionMeta[]) => sortSessionsForHome(list, view.chatOrder, options.manualOrder);
 	const chatGroups = options.chatGroups ?? [];

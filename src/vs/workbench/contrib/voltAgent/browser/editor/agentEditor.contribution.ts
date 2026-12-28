@@ -79,6 +79,7 @@ import {
 	VoltBrowserEditorInputSerializer,
 } from '../preview/browserEditorInput.js';
 import { CAPTURE_BROWSER_SNAPSHOT_COMMAND_ID } from '../../../../services/voltRuntime/common/hostTools.js';
+import { STEER_FROM_PHONE_SETTING } from '../composer/agentPhoneChip.js';
 import { AGENT_SIDE_PANEL_ID } from '../../../../browser/parts/titlebar/agentLayoutChrome.js';
 import {
 	AGENT_EDITOR_ID,
@@ -148,6 +149,11 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
 			type: 'boolean',
 			default: false,
 			description: localize('voltAgent.lineNumbers', "Show line numbers in the agent text area."),
+		},
+		[STEER_FROM_PHONE_SETTING]: {
+			type: 'boolean',
+			default: true,
+			description: localize('voltAgent.steerFromPhone', "Offer \"Steer from your phone\" above the text area of a chat underway, with a QR code that pairs your phone."),
 		},
 	},
 });

@@ -46,6 +46,8 @@ const HELD_POLL_MS = 60_000;
 const INFLIGHT_MS = 150_000;
 /** The stream sends a comment every 15 s; silence this long means a dead connection. */
 const STREAM_IDLE_MS = 45_000;
+/** A stream that the relay ends after at least this long is resumed at once (a serverless relay's time limit), not treated as an outage. */
+const STREAM_RESUME_MIN_MS = 10_000;
 const LOCAL_BODY_LIMIT = 1024 * 1024;
 /** Deliveries one local hook takes per minute (the relay's limit too). */
 const LOCAL_RATE_PER_MINUTE = 60;
@@ -282,6 +284,10 @@ export class VoltRelayService extends Disposable implements IVoltRelayService {
 						buffer = buffer.slice(end + 2);
 						this.onStreamBlock(block);
 					}
+				}
+				// A relay on a serverless host ends its stream every few minutes: resume from the last event, still online.
+				if (generation === this.generation && !abort.signal.aborted && Date.now() - (this.state.connectedAt ?? 0) >= STREAM_RESUME_MIN_MS) {
+					continue;
 				}
 				throw new Error('The relay closed the event stream.');
 			} catch (err) {
@@ -728,14 +734,18 @@ function defaultDeviceName(): string {
 
 async function fetchJson(url: string, options: { method?: string; token?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<Record<string, unknown>> {
 	let response: Response;
+	const method = (options.method ?? 'GET').toUpperCase();
+	// A call through the agent server's protocol turns a missing body into null; GET and HEAD never
+	// carry one (fetch throws "Request with GET/HEAD method cannot have body").
+	const hasBody = options.body !== undefined && options.body !== null && method !== 'GET' && method !== 'HEAD';
 	try {
 		response = await fetch(url, {
-			method: options.method ?? 'GET',
+			method,
 			headers: {
 				...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
-				...(options.body !== undefined ? { 'content-type': 'application/json' } : {}),
+				...(hasBody ? { 'content-type': 'application/json' } : {}),
 			},
-			...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+			...(hasBody ? { body: JSON.stringify(options.body) } : {}),
 			signal: options.signal ?? AbortSignal.timeout(30_000),
 		});
 	} catch (err) {

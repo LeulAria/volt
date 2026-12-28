@@ -67,6 +67,7 @@ import { VoltHostMcpService } from '../../../platform/voltHostMcp/node/voltHostM
 import { IVoltStdioService } from '../../../platform/voltStdio/common/voltStdio.js';
 import { VoltStdioService } from '../../../platform/voltStdio/node/voltStdioService.js';
 import { AgentTurnHostContribution } from '../../../workbench/contrib/voltAgent/browser/orchestration/agentTurnHost.js';
+import { CloudTaskChats } from '../../../workbench/contrib/voltAgent/browser/cloud/cloudTaskChats.js';
 import { HarnessSubagentChats } from '../../../workbench/contrib/voltAgent/browser/orchestration/harnessSubagentChats.js';
 import { AgentThreadToolService } from '../../../workbench/contrib/voltAgent/browser/orchestration/agentThreadToolService.js';
 import { IAgentChatForkService } from '../../../workbench/contrib/voltAgent/browser/orchestration/agentChatFork.js';
@@ -131,6 +132,7 @@ import { importDesktopStorage, ServerCommandService, ServerConsoleLogger, Server
 import { ServerSessionHost } from './serverSessionHost.js';
 import { ServerTerminals } from './serverTerminals.js';
 import { ServerRelay } from './serverRelay.js';
+import { ServerRelayAddress } from './serverRelayAddress.js';
 import { IVoltRelayService } from '../../../platform/voltRelay/common/voltRelay.js';
 import { VoltRelayService } from '../../../platform/voltRelay/node/voltRelayService.js';
 import { AutomationHookSync, hookedTriggers } from '../../../workbench/contrib/voltAgent/browser/automations/automationHookSync.js';
@@ -419,6 +421,8 @@ export async function main(argv: string[]): Promise<void> {
 	disposables.add(instantiationService.createInstance(AgentTurnHostContribution));
 	// Harness subagents' chats are written here, where their parent's run streams and the transcripts live.
 	const subagentChats = disposables.add(instantiationService.createInstance(HarnessSubagentChats));
+	// A cloud task is written into the chat that sent it, from the relay's log of it.
+	disposables.add(instantiationService.createInstance(CloudTaskChats));
 	disposables.add(protocol.registerMethod('subagents.draw', (_ctx, taskId) => subagentChats.draw(String(taskId))));
 	// Moves to another checkout run here: a window's mover does not reach the server's orchestrator.
 	disposables.add(instantiationService.createInstance(AgentWorkspaceMover));
@@ -599,26 +603,46 @@ export async function main(argv: string[]): Promise<void> {
 			throw err;
 		}),
 	}));
-	httpContext = { ...httpContext, tunnelUrls: () => tunnels.urls() };
+	const relayAddress = disposables.add(new ServerRelayAddress({
+		dir: paths.dir,
+		environmentId: () => pairing.environmentId,
+		label: machineLabel(),
+		relay,
+		tunnel: { onDidChange: tunnels.onDidChange, current: () => tunnels.current('cloudflare'), start: () => tunnels.start('cloudflare'), stop: () => tunnels.stop('cloudflare') },
+		logService,
+	}));
+	httpContext = { ...httpContext, tunnelUrls: () => tunnels.urls(), relayLink: () => relayAddress.url() };
 	disposables.add(protocol.registerMethods('connect', {
-		status: ctx => {
+		status: async ctx => {
 			ownerOnly(ctx.client.role);
-			return tunnels.status();
+			return { ...await tunnels.status(), relay: relayAddress.status() };
 		},
 		listener: ctx => {
 			ownerOnly(ctx.client.role);
 			return tunnels.ensureListener();
 		},
-		start: (ctx, kind, options) => {
+		start: async (ctx, kind, options) => {
 			ownerOnly(ctx.client.role);
+			if (kind === 'relay') {
+				return relayAddress.start();
+			}
 			if (kind !== 'cloudflare' && kind !== 'ssh') {
 				throw new Error(`Unknown tunnel: ${String(kind)}`);
+			}
+			if (kind === 'cloudflare') {
+				await relayAddress.tunnelTaken(false);
 			}
 			return tunnels.start(kind, options as IVoltSshTunnelOptions | undefined);
 		},
 		stop: async (ctx, kind) => {
 			ownerOnly(ctx.client.role);
-			if (kind === 'cloudflare' || kind === 'ssh') {
+			if (kind === 'relay') {
+				await relayAddress.stop();
+			} else if (kind === 'cloudflare' || kind === 'ssh') {
+				if (kind === 'cloudflare') {
+					// Without the tunnel the relay's link leads nowhere.
+					await relayAddress.tunnelTaken(true);
+				}
 				await tunnels.stop(kind);
 			}
 			return true;
@@ -644,7 +668,7 @@ export async function main(argv: string[]): Promise<void> {
 		httpContext = { ...httpContext, tls: { port: tlsPort, fingerprint: identity.fingerprint, fingerprintHex: identity.fingerprintHex } };
 		logService.info(`[volt agent server] devices on the network connect to https://${args.host}:${tlsPort} (certificate SHA-256 ${identity.fingerprintHex})`);
 	}
-	void tunnels.resume().catch(err => logService.warn('[volt agent server] could not start the saved tunnels', err));
+	void tunnels.resume().catch(err => logService.warn('[volt agent server] could not start the saved tunnels', err)).then(() => relayAddress.resume()).catch(err => logService.warn('[volt agent server] could not restore the relay link', err));
 	const info: IAgentServerRuntimeInfo = {
 		version: 1,
 		pid: process.pid,

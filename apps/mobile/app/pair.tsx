@@ -4,9 +4,13 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { Redirect, useLocalSearchParams } from 'expo-router';
+import { pairingLinkParam } from '../src/state/pairingLink';
 
-/** `volt://pair?url=<pairing link>`: confirmed on the connect screen before anything is sent. */
+/**
+ * `volt://pair?url=<pairing link>`: confirmed on the connect screen before anything is sent. A deep
+ * link is sent there directly (`+native-intent`); this covers a navigation to `/pair` from inside the app.
+ */
 export default function PairLink() {
-	const { url } = useLocalSearchParams<{ url?: string }>();
-	return <Redirect href={url ? { pathname: '/connect', params: { link: url } } : '/connect'} />;
+	const link = pairingLinkParam(useLocalSearchParams<{ url?: string; '#'?: string }>());
+	return <Redirect href={link ? { pathname: '/connect', params: { link } } : '/connect'} />;
 }

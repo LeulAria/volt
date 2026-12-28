@@ -178,6 +178,76 @@
 	display: none;
 }
 
+/*
+ * The framed phone as hardware: the shared frame (browserEditor.css) gives the layout; here its rim
+ * becomes lit metal around a black display border, over a layered shadow. Scoped to the device
+ * preview, so the browser's device toolbar keeps its own look. Nothing here changes the frame's
+ * box, which pointer mapping and scaling measure.
+ */
+.volt-device-flat.framed .volt-device-body {
+	background: #030304;
+	box-shadow:
+		inset 0 0 0 1px #000,
+		inset 0 0 2px 1.5px rgba(255, 255, 255, 0.09),
+		0 2px 5px 3px rgba(0, 0, 0, 0.24),
+		0 14px 28px -4px rgba(0, 0, 0, 0.3),
+		0 38px 70px -12px rgba(0, 0, 0, 0.42);
+}
+
+/* The rim: light from the upper left, caught again on the lower right edge. Under the body. */
+.volt-device-flat.framed .volt-device-body::before {
+	content: '';
+	position: absolute;
+	inset: -4px;
+	z-index: -1;
+	border-radius: calc(var(--volt-device-radius) + 4px);
+	background: linear-gradient(
+		128deg,
+		color-mix(in srgb, var(--volt-device-finish) 38%, #fff) 0%,
+		color-mix(in srgb, var(--volt-device-finish) 82%, #fff) 14%,
+		var(--volt-device-finish) 36%,
+		color-mix(in srgb, var(--volt-device-finish) 68%, #000) 58%,
+		var(--volt-device-finish) 80%,
+		color-mix(in srgb, var(--volt-device-finish) 52%, #fff) 100%
+	);
+	box-shadow:
+		inset 0 0 0 0.75px rgba(255, 255, 255, 0.26),
+		inset 0 0 1.5px 1.5px rgba(0, 0, 0, 0.22),
+		0 0 0 0.5px rgba(0, 0, 0, 0.55);
+}
+
+/* Keys: rounded caps standing out of the rim, shaded across their depth. */
+.volt-device-flat.framed .volt-device-button {
+	box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+.volt-device-flat.framed .volt-device-button.left {
+	left: -7px;
+	width: 4px;
+	border-radius: 2.5px 0 0 2.5px;
+	background: linear-gradient(90deg, color-mix(in srgb, var(--volt-device-finish) 50%, #fff), var(--volt-device-finish) 45%, color-mix(in srgb, var(--volt-device-finish) 50%, #000));
+}
+
+.volt-device-flat.framed .volt-device-button.right {
+	right: -7px;
+	width: 4px;
+	border-radius: 0 2.5px 2.5px 0;
+	background: linear-gradient(270deg, color-mix(in srgb, var(--volt-device-finish) 70%, #fff), var(--volt-device-finish) 45%, color-mix(in srgb, var(--volt-device-finish) 50%, #000));
+}
+
+.volt-device-flat.framed .volt-device-button.top {
+	top: -7px;
+	height: 4px;
+	border-radius: 2.5px 2.5px 0 0;
+	background: linear-gradient(180deg, color-mix(in srgb, var(--volt-device-finish) 50%, #fff), var(--volt-device-finish) 45%, color-mix(in srgb, var(--volt-device-finish) 50%, #000));
+}
+
+/* The lit area ends in a hairline of black, and shows black until the first frame. */
+.volt-device-flat.framed .volt-device-display {
+	background: #000;
+	box-shadow: 0 0 0 0.75px #000;
+}
+
 /* The 3D view draws from the flat screen's canvas, so the flat one stays laid out but unseen. */
 .volt-device-stage.three-d .volt-device-flat {
 	visibility: hidden;

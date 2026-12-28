@@ -298,7 +298,7 @@ export type AgentSegment =
 	 * Provider or harness status. `supervision` marks a run supervisor's finding (a loop, a stall,
 	 * a budget stop): the transcript draws it as a tray with actions instead of a plain line.
 	 */
-	| { kind: 'notice'; severity: 'info' | 'warning' | 'error'; title: string; description?: string; supervision?: SupervisionKind; sandbox?: ISandboxDenial; /** How often the same refusal came (one card counts them). */ repeats?: number; rateLimit?: IVoltRateLimitReading }
+	| { kind: 'notice'; severity: 'info' | 'warning' | 'error'; title: string; description?: string; supervision?: SupervisionKind; sandbox?: ISandboxDenial; /** How often the same refusal came (one card counts them). */ repeats?: number; rateLimit?: IVoltRateLimitReading; /** The cloud task whose result this is: drawn as its result card (files, Open Diff, Apply Locally). */ cloudTask?: string }
 	/** The agent compacted the conversation here: a divider while it summarizes, then what it kept. */
 	| { kind: 'compaction'; compaction: IAgentCompaction };
 

@@ -67,7 +67,7 @@ export type TranscriptRow =
 	| { readonly kind: 'subagent'; readonly id: string; readonly tool: IToolBlock; readonly live: boolean }
 	/** Subagents started one after another: one card ("3 subagents · 2 working"). */
 	| { readonly kind: 'subagents'; readonly id: string; readonly items: readonly { readonly id: string; readonly tool: IToolBlock; readonly live: boolean }[]; readonly live: boolean }
-	| { readonly kind: 'notice'; readonly id: string; readonly severity: 'info' | 'warning' | 'error'; readonly title: string; readonly description?: string; readonly supervision?: SupervisionKind; readonly sandbox?: ISandboxDenial; readonly repeats?: number }
+	| { readonly kind: 'notice'; readonly id: string; readonly severity: 'info' | 'warning' | 'error'; readonly title: string; readonly description?: string; readonly supervision?: SupervisionKind; readonly sandbox?: ISandboxDenial; readonly repeats?: number; readonly cloudTask?: string }
 	/** The pictures the media tools gave the agent (a contact sheet of frames, a rendered frame), under the steps that made them. */
 	| { readonly kind: 'media'; readonly id: string; readonly items: readonly IAgentActivityItem[] }
 	/** A message the user sent into the running turn ("Steer"); the agent read it between steps. */
@@ -208,7 +208,7 @@ export function buildTranscriptRows(segments: readonly AgentSegment[] | undefine
 				}
 				flushReply();
 				flushSteps();
-				rows.push({ kind: 'notice', id: `notice-${textIndex++}`, severity: segment.severity, title: segment.title, ...(segment.description ? { description: segment.description } : {}), ...(segment.supervision ? { supervision: segment.supervision } : {}), ...(segment.sandbox ? { sandbox: segment.sandbox } : {}), ...(segment.repeats && segment.repeats > 1 ? { repeats: segment.repeats } : {}) });
+				rows.push({ kind: 'notice', id: `notice-${textIndex++}`, severity: segment.severity, title: segment.title, ...(segment.description ? { description: segment.description } : {}), ...(segment.supervision ? { supervision: segment.supervision } : {}), ...(segment.sandbox ? { sandbox: segment.sandbox } : {}), ...(segment.repeats && segment.repeats > 1 ? { repeats: segment.repeats } : {}), ...(segment.cloudTask ? { cloudTask: segment.cloudTask } : {}) });
 				break;
 			case 'text':
 				for (const chunk of partitionAssistantText(segment.text)) {

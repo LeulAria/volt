@@ -70,6 +70,11 @@ export class HttpError extends Error {
 
 /** Reads a request body up to `limit` bytes; throws 413 past it. */
 export function readBody(req, limit) {
+	// A body read ahead of time (a replayed handler, or a host that buffers it before the handler runs).
+	const ready = req.voltBody ?? bufferedBody(req);
+	if (ready) {
+		return ready.length > limit ? Promise.reject(new HttpError(413, `Body is larger than ${limit} bytes.`)) : Promise.resolve(ready);
+	}
 	return new Promise((resolve, reject) => {
 		const chunks = [];
 		let size = 0;
@@ -90,6 +95,18 @@ export function readBody(req, limit) {
 		req.on('end', () => !failed && resolve(Buffer.concat(chunks)));
 		req.on('error', err => !failed && reject(err));
 	});
+}
+
+/** The body a serverless host already read off the stream (`rawBody`, or its parsed `body`), if any. */
+function bufferedBody(req) {
+	if (!req.readableEnded && !req.complete) {
+		return undefined;
+	}
+	const body = Buffer.isBuffer(req.rawBody) || typeof req.rawBody === 'string' ? req.rawBody : req.readableEnded ? req.body : undefined;
+	if (body === undefined || body === null) {
+		return req.readableEnded ? Buffer.alloc(0) : undefined;
+	}
+	return Buffer.isBuffer(body) ? body : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body));
 }
 
 export async function readJson(req, limit = 2 * 1024 * 1024) {

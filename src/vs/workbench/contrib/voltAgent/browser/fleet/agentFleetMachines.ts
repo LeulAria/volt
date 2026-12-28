@@ -14,23 +14,90 @@ import { Emitter, Event } from '../../../../../base/common/event.js';
 import { Disposable, DisposableStore } from '../../../../../base/common/lifecycle.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { localize } from '../../../../../nls.js';
+import { IClipboardService } from '../../../../../platform/clipboard/common/clipboardService.js';
 import { IDialogService } from '../../../../../platform/dialogs/common/dialogs.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { WorkbenchList } from '../../../../../platform/list/browser/listService.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
-import type { ICloudInstanceType, ICloudMachine, ICloudMachineChat } from '../../../../../platform/voltCloud/common/voltCloud.js';
-import { formatHourly, formatHours, formatRemaining, formatRunDuration, formatUsd, isEndedMachine, isMachineStarting, isMachineUsable, machineLabel, machineRunCost, machineRunEnd, machineRunStart, machineStateLabel, machineTotals } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
+import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
+import type { CloudMachineState, ICloudInstanceType, ICloudMachine, ICloudMachineChat } from '../../../../../platform/voltCloud/common/voltCloud.js';
+import { connectViaLabel, describeInstanceType, formatHourly, formatHours, formatRemaining, formatRunDuration, formatUsd, isEndedMachine, isMachineStarting, isMachineUsable, machineLabel, machineRunCost, machineRunEnd, machineRunStart, machineStateLabel, machineTotals } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { createVoltButton } from '../chrome/voltButton.js';
 import { IAgentCloudMachinesService } from '../cloud/agentCloudMachines.js';
 import { createAwsIcon } from '../cloud/cloudIcons.js';
 
-/** Fleet's row height (.volt-fleet-row). */
-const ROW_HEIGHT = 50;
+/** A machine's row (.volt-fleet-machine-row): a name line and a line of facts. */
+const ROW_HEIGHT = 56;
 /** A chat in the details panel. */
 const CHAT_ROW_HEIGHT = 36;
 /** Time left and cost so far move on while the tab is open. */
 const CLOCK_MS = 30_000;
+/** Profile storage: the status the lists are filtered by, kept between windows and restarts. */
+const STATUS_FILTER_STORAGE_KEY = 'volt.fleet.machines.statusFilter';
+/** How long a copy button shows its check. */
+const COPIED_MS = 1200;
+
+/** What a state pill's dot says: its colour, and whether it turns. */
+type MachineTone = 'starting' | 'ready' | 'idle' | 'stopping' | 'failed' | 'ended';
+
+function machineTone(state: CloudMachineState): MachineTone {
+	if (state === 'failed') {
+		return 'failed';
+	}
+	if (state === 'terminated' || state === 'stopped') {
+		return 'ended';
+	}
+	if (state === 'terminating' || state === 'stopping') {
+		return 'stopping';
+	}
+	if (isMachineStarting(state)) {
+		return 'starting';
+	}
+	return state === 'idle' ? 'idle' : 'ready';
+}
+
+/** The filter above the lists. Active is every machine still running: starting, ready, working, idle, or on its way down. */
+type MachineStatusFilter = 'all' | 'active' | 'stopped' | 'terminated' | 'failed';
+const STATUS_FILTERS: readonly MachineStatusFilter[] = ['all', 'active', 'stopped', 'terminated', 'failed'];
+
+function machineStatus(state: CloudMachineState): Exclude<MachineStatusFilter, 'all'> {
+	return state === 'failed' || state === 'terminated' || state === 'stopped' ? state : 'active';
+}
+
+function statusFilterLabel(filter: MachineStatusFilter): string {
+	switch (filter) {
+		case 'all': return localize('voltFleet.machines.filter.all', "All");
+		case 'active': return localize('voltFleet.machines.filter.active', "Active");
+		case 'stopped': return localize('voltFleet.machines.filter.stopped', "Stopped");
+		case 'terminated': return localize('voltFleet.machines.filter.terminated', "Terminated");
+		case 'failed': return localize('voltFleet.machines.filter.failed', "Failed");
+	}
+}
+
+interface IStatePill {
+	readonly el: HTMLElement;
+	readonly text: HTMLElement;
+}
+
+/** A state with its dot: the same pill in a row and in the details panel. The dot is an element, so it can turn. */
+function createStatePill(parent: HTMLElement): IStatePill {
+	const el = append(parent, $('span.volt-fleet-machine-pill'));
+	append(el, $('span.dot'));
+	return { el, text: append(el, $('span.text')) };
+}
+
+function setStatePill(pill: IStatePill, state: { readonly label: string; readonly tone: MachineTone; readonly tip?: string } | undefined): void {
+	pill.el.className = `volt-fleet-machine-pill${state ? ` ${state.tone}` : ''}`;
+	pill.el.style.display = state ? '' : 'none';
+	pill.text.textContent = state?.label ?? '';
+	setAgentTooltip(pill.el, state?.tip);
+}
+
+/** The provider's mark: AWS today. A second provider gets its mark here, and every list and panel follows. */
+function providerMark(provider: ICloudMachine['provider'], size = 16): Element {
+	return provider === 'aws' ? createAwsIcon(size) : renderIcon(Codicon.deviceDesktop);
+}
 
 /** What the Machines tab needs from the Fleet page. */
 export interface IFleetMachinesHost {
@@ -53,13 +120,16 @@ interface IMachineRow {
 	/** `aws` draws the AWS mark; anything else is a codicon. */
 	readonly icon: 'aws' | ThemeIcon;
 	readonly name: string;
-	readonly badge?: string;
-	readonly badgeTip?: string;
-	readonly tone?: 'active' | 'error';
-	readonly description: string;
-	/** Quiet readouts on the right, e.g. duration and cost. */
-	readonly meta: readonly { readonly text: string; readonly tip?: string }[];
+	readonly pill?: { readonly label: string; readonly tone: MachineTone; readonly tip?: string };
+	/** The second line as a sentence, for the rows that add a machine. */
+	readonly description?: string;
+	/** The second line as facts, each behind its icon: region, time left, price, size. */
+	readonly facts: readonly IRowFact[];
+	/** Figures on the right; `strong` is the one the row is read for (what it cost). */
+	readonly figures: readonly { readonly text: string; readonly tip?: string; readonly strong?: boolean }[];
 	readonly actions: readonly IMachineAction[];
+	/** The actions show with the pointer or the focus on the row, not all the time (History). */
+	readonly quietActions?: boolean;
 	/** `anchor` is the row's element, for a menu that drops from it. */
 	open?(anchor: HTMLElement): void;
 }
@@ -75,14 +145,21 @@ interface IChatRow {
 	open(): void;
 }
 
+interface IRowFact {
+	readonly icon: ThemeIcon;
+	readonly text: string;
+	readonly tip?: string;
+}
+
 type IRow = IMachineRow;
 
 interface IMachineTemplate {
 	readonly tile: HTMLElement;
+	readonly row: HTMLElement;
 	readonly name: HTMLElement;
-	readonly badge: HTMLElement;
-	readonly description: HTMLElement;
-	readonly meta: HTMLElement;
+	readonly pill: IStatePill;
+	readonly facts: HTMLElement;
+	readonly figures: HTMLElement;
 	readonly actions: HTMLElement;
 	readonly store: DisposableStore;
 }
@@ -106,7 +183,7 @@ class ChatDelegate implements IListVirtualDelegate<IChatRow> {
 }
 
 function rowAriaLabel(row: IRow): string {
-	return [row.name, row.badge, row.description, ...row.meta.map(item => item.text)].filter(Boolean).join(', ');
+	return [row.name, row.pill?.label, row.description, ...row.facts.map(item => item.text), ...row.figures.map(item => item.text)].filter(Boolean).join(', ');
 }
 
 interface IChatTemplate {
@@ -151,32 +228,40 @@ class MachineRenderer implements IListRenderer<IMachineRow, IMachineTemplate> {
 		const copy = append(row, $('.volt-customize-row-copy'));
 		const line = append(copy, $('.volt-customize-row-line'));
 		const name = append(line, $('span.name'));
-		const badge = append(line, $('span.volt-customize-badge.volt-fleet-state'));
-		const description = append(copy, $('span.description'));
+		const pill = createStatePill(line);
+		const facts = append(copy, $('span.volt-fleet-machine-facts'));
 		const trailing = append(row, $('.volt-fleet-trailing'));
-		const meta = append(trailing, $('span.volt-fleet-machine-meta'));
+		const figures = append(trailing, $('span.volt-fleet-machine-meta'));
 		const actions = append(trailing, $('.volt-fleet-actions'));
-		return { tile, name, badge, description, meta, actions, store: new DisposableStore() };
+		return { row, tile, name, pill, facts, figures, actions, store: new DisposableStore() };
 	}
 
 	renderElement(row: IMachineRow, _index: number, t: IMachineTemplate): void {
 		t.store.clear();
 		clearNode(t.tile);
-		t.tile.className = `volt-customize-tile${row.tone ? ` volt-fleet-machine-${row.tone}` : ''}`;
-		t.tile.appendChild(row.icon === 'aws' ? createAwsIcon(16) : renderIcon(row.icon));
+		t.tile.appendChild(row.icon === 'aws' ? providerMark('aws') : renderIcon(row.icon));
+		t.row.classList.toggle('quiet-actions', !!row.quietActions);
 		t.name.textContent = row.name;
-		t.badge.textContent = row.badge ?? '';
-		t.badge.style.display = row.badge ? '' : 'none';
-		setAgentTooltip(t.badge, row.badgeTip);
-		t.description.textContent = row.description;
+		setStatePill(t.pill, row.pill);
 
-		clearNode(t.meta);
-		for (const item of row.meta) {
-			const el = append(t.meta, $('span.volt-fleet-when'));
+		clearNode(t.facts);
+		if (row.description) {
+			t.facts.textContent = row.description;
+		}
+		for (const fact of row.facts) {
+			const el = append(t.facts, $('span.fact'));
+			el.appendChild(renderIcon(fact.icon));
+			append(el, $('span')).textContent = fact.text;
+			setAgentTooltip(el, fact.tip);
+		}
+
+		clearNode(t.figures);
+		for (const item of row.figures) {
+			const el = append(t.figures, $(`span.volt-fleet-when${item.strong ? '.strong' : ''}`));
 			el.textContent = item.text;
 			setAgentTooltip(el, item.tip);
 		}
-		t.meta.style.display = row.meta.length ? '' : 'none';
+		t.figures.style.display = row.figures.length ? '' : 'none';
 
 		clearNode(t.actions);
 		for (const action of row.actions) {
@@ -215,6 +300,7 @@ interface IStatCell {
 }
 
 interface IGroup {
+	readonly el: HTMLElement;
 	readonly title: HTMLElement;
 	readonly count: HTMLElement;
 	readonly empty: HTMLElement;
@@ -233,9 +319,9 @@ interface IDetail {
 	readonly el: HTMLElement;
 	readonly mark: HTMLElement;
 	readonly name: HTMLElement;
-	readonly state: HTMLElement;
-	readonly stateText: HTMLElement;
+	readonly pill: IStatePill;
 	readonly facts: HTMLElement;
+	readonly factStore: DisposableStore;
 	readonly chatCount: HTMLElement;
 	readonly chatsEmpty: HTMLElement;
 	readonly chatsHost: HTMLElement;
@@ -248,8 +334,16 @@ interface IDetail {
 interface IFact {
 	readonly label: string;
 	readonly value: string;
-	/** An id or a host name: monospace, and selectable to copy. */
+	/** An id or a host name: monospace, selectable, with a button that copies it. */
 	readonly mono?: boolean;
+	readonly tone?: 'error';
+}
+
+/** The panel's facts under one heading: Overview, Time, Cost, Identity. */
+interface IFactSection {
+	readonly title: string;
+	readonly icon: ThemeIcon;
+	readonly facts: readonly IFact[];
 }
 
 type StatKey = 'running' | 'spent' | 'hours' | 'month' | 'machines';
@@ -281,6 +375,20 @@ export class AgentFleetMachines extends Disposable {
 	private types: ReadonlyMap<string, ICloudInstanceType> | undefined;
 	private typesAsked = false;
 	private removingAll = false;
+	/** The status the lists are filtered by; stored, so it is the same the next time the tab opens. */
+	private statusFilter: MachineStatusFilter;
+	/**
+	 * The provider the lists are filtered by. Nothing sets it yet: every machine is AWS. A control for
+	 * it belongs beside the status filter once `providers` (see paint) holds more than one.
+	 */
+	private providerFilter: ICloudMachine['provider'] | undefined;
+	private readonly filterBar: HTMLElement;
+	private readonly filterChips = new Map<MachineStatusFilter, HTMLButtonElement>();
+	private readonly filterCounts = new Map<MachineStatusFilter, HTMLElement>();
+	private filterShown: string | undefined;
+	/** Shown in place of both lists when the filter leaves them empty. */
+	private readonly noMatch: HTMLElement;
+	private readonly noMatchText: HTMLElement;
 
 	private readonly _onDidPaint = this._register(new Emitter<void>());
 	/** Its height may have changed: the page measures its scroll area again. */
@@ -298,9 +406,13 @@ export class AgentFleetMachines extends Disposable {
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
 		@IDialogService private readonly dialogs: IDialogService,
 		@INotificationService private readonly notifications: INotificationService,
+		@IStorageService private readonly storage: IStorageService,
+		@IClipboardService private readonly clipboard: IClipboardService,
 	) {
 		super();
 		this.rootEl = parent.closest<HTMLElement>('.volt-fleet-page');
+		const stored = this.storage.get(STATUS_FILTER_STORAGE_KEY, StorageScope.PROFILE);
+		this.statusFilter = STATUS_FILTERS.find(filter => filter === stored) ?? 'all';
 
 		const statsEl = append(parent, $('.volt-fleet-stats.volt-fleet-machines-stats'));
 		statsEl.setAttribute('role', 'group');
@@ -322,14 +434,35 @@ export class AgentFleetMachines extends Disposable {
 		stat('month', Codicon.calendar, localize('voltFleet.machines.stat.month', "This Month"));
 		stat('machines', Codicon.vm, localize('voltFleet.machines.stat.machines', "Machines"));
 
-		this.running = this.group(parent, localize('voltFleet.machines.running', "Running"), localize('voltFleet.machines.runningEmpty', "No machine is running."), {
+		// Status filter: one choice, over Running and History both.
+		this.filterBar = append(parent, $('.volt-fleet-machines-filter'));
+		this.filterBar.setAttribute('role', 'group');
+		this.filterBar.setAttribute('aria-label', localize('voltFleet.machines.filter', "Filter machines by status"));
+		// The pull requests page's chips: one per status, each with how many machines it would list.
+		const chips = append(this.filterBar, $('.volt-customize-chips'));
+		for (const id of STATUS_FILTERS) {
+			const chip = append(chips, $('button.volt-customize-chip')) as HTMLButtonElement;
+			chip.type = 'button';
+			append(chip, $('span.label')).textContent = statusFilterLabel(id);
+			this.filterCounts.set(id, append(chip, $('span.count')));
+			chip.classList.toggle('active', id === this.statusFilter);
+			chip.setAttribute('aria-pressed', String(id === this.statusFilter));
+			this._register(addDisposableListener(chip, EventType.CLICK, () => this.setStatusFilter(id)));
+			this.filterChips.set(id, chip);
+		}
+
+		this.running = this.group(parent, localize('voltFleet.machines.running', "Running"), Codicon.vm, localize('voltFleet.machines.runningEmpty', "No machine is running."), {
 			icon: Codicon.trash,
 			label: localize('voltFleet.machines.removeAll', "Remove All"),
 			tooltip: localize('voltFleet.machines.removeAllTip', "Remove every machine that is running or stopped"),
 			run: () => void this.removeAll(),
 		});
-		this.history = this.group(parent, localize('voltFleet.machines.history', "History"), localize('voltFleet.machines.historyEmpty', "Machines you launch show here with what they cost."));
-		this.computers = this.group(parent, localize('voltFleet.machines.add', "Add a Machine"), '');
+		this.history = this.group(parent, localize('voltFleet.machines.history', "History"), Codicon.history, localize('voltFleet.machines.historyEmpty', "Machines you launch show here with what they cost."));
+		this.noMatch = append(parent, $('.volt-customize-section.volt-fleet-machines-section.volt-fleet-machines-empty.no-match'));
+		append(this.noMatch, $('span.icon')).appendChild(renderIcon(Codicon.filter));
+		this.noMatchText = append(this.noMatch, $('span.text'));
+		this.noMatch.style.display = 'none';
+		this.computers = this.group(parent, localize('voltFleet.machines.add', "Add a Machine"), undefined, '');
 		// Beside the scrolling column, under the header: the page's own box, not the column's.
 		this.detail = this.createDetail(parent.closest<HTMLElement>('.volt-customize') ?? parent);
 
@@ -340,7 +473,16 @@ export class AgentFleetMachines extends Disposable {
 		}));
 	}
 
-	private group(parent: HTMLElement, title: string, emptyText: string, action?: IMachineAction): IGroup {
+	private setStatusFilter(filter: MachineStatusFilter): void {
+		if (this.statusFilter === filter) {
+			return;
+		}
+		this.statusFilter = filter;
+		this.storage.store(STATUS_FILTER_STORAGE_KEY, filter, StorageScope.PROFILE, StorageTarget.USER);
+		this.paint();
+	}
+
+	private group(parent: HTMLElement, title: string, emptyIcon: ThemeIcon | undefined, emptyText: string, action?: IMachineAction): IGroup {
 		const el = append(parent, $('.volt-customize-section.volt-fleet-machines-section'));
 		const head = append(el, $('.volt-customize-section-header'));
 		const heading = append(head, $('h3.volt-customize-section-title'));
@@ -357,8 +499,13 @@ export class AgentFleetMachines extends Disposable {
 			actionEl = control.element;
 			actionEl.style.display = 'none';
 		}
-		const empty = append(el, $('.volt-customize-message.volt-fleet-empty'));
-		empty.textContent = emptyText;
+		// An icon and one line, in the card's place.
+		const empty = append(el, $('.volt-fleet-machines-empty'));
+		if (emptyIcon) {
+			append(empty, $('span.icon')).appendChild(renderIcon(emptyIcon));
+		}
+		append(empty, $('span.text')).textContent = emptyText;
+		empty.style.display = 'none';
 		const card = append(el, $('.volt-customize-card'));
 		const host = append(card, $('.volt-fleet-list'));
 		const list = this._register(this.instantiationService.createInstance(WorkbenchList<IRow>, 'voltFleetMachines', host, new MachineDelegate(), [new MachineRenderer()], {
@@ -380,20 +527,18 @@ export class AgentFleetMachines extends Disposable {
 			this.syncSelection();
 		}));
 		this._register(addDisposableListener(host, EventType.KEY_DOWN, e => this.onEscape(e)));
-		return { title: titleEl, count, empty, card, host, list, action: actionEl, rows: [], height: 0, shown: undefined };
+		return { el, title: titleEl, count, empty, card, host, list, action: actionEl, rows: [], height: 0, shown: undefined };
 	}
 
 	private createDetail(parent: HTMLElement): IDetail {
-		const el = append(parent, $('.volt-fleet-machines-detail'));
+		const el = append(parent, $('.volt-fleet-machines-detail.volt-fleet-machine-detail'));
 		el.setAttribute('role', 'complementary');
 		el.setAttribute('aria-label', localize('voltFleet.machines.details', "Machine details"));
 		const body = append(el, $('.volt-fleet-machines-detail-body'));
 		const head = append(body, $('.head'));
 		const mark = append(head, $('span.mark'));
 		const name = append(head, $('span.name'));
-		const state = append(head, $('span.state'));
-		append(state, $('span.dot'));
-		const stateText = append(state, $('span'));
+		const pill = createStatePill(head);
 		append(head, $('span.spacer'));
 		const close = append(head, $('button.volt-customize-icon-button.close')) as HTMLButtonElement;
 		close.type = 'button';
@@ -401,12 +546,18 @@ export class AgentFleetMachines extends Disposable {
 		close.appendChild(renderIcon(Codicon.close));
 		this._register(addDisposableListener(close, EventType.CLICK, () => this.select(undefined, true)));
 
+		// What can be done with it, under its name: found before the facts, whatever their length.
+		const actions = append(body, $('.volt-fleet-machines-detail-actions'));
+		actions.setAttribute('role', 'toolbar');
+		actions.setAttribute('aria-label', localize('voltFleet.machines.actions', "Machine actions"));
 		const facts = append(body, $('.facts'));
 		const chatsTitle = append(body, $('h4.section'));
+		append(chatsTitle, $('span.icon')).appendChild(renderIcon(Codicon.commentDiscussion));
 		append(chatsTitle, $('span')).textContent = localize('voltFleet.machines.chats', "Chats");
 		const chatCount = append(chatsTitle, $('span.count'));
-		const chatsEmpty = append(body, $('p.none'));
-		chatsEmpty.textContent = localize('voltFleet.machines.noChats', "No chats recorded");
+		const chatsEmpty = append(body, $('.volt-fleet-machines-empty.none'));
+		append(chatsEmpty, $('span.icon')).appendChild(renderIcon(Codicon.comment));
+		append(chatsEmpty, $('span.text')).textContent = localize('voltFleet.machines.noChats', "No chats recorded");
 		const chatsHost = append(body, $('.volt-fleet-machines-detail-chats'));
 		const chats = this._register(this.instantiationService.createInstance(WorkbenchList<IChatRow>, 'voltFleetMachineChats', chatsHost, new ChatDelegate(), [new ChatRenderer()], {
 			identityProvider: { getId: (row: IChatRow) => row.id },
@@ -421,9 +572,8 @@ export class AgentFleetMachines extends Disposable {
 		}));
 		this._register(chats.onDidOpen(e => e.element?.open()));
 
-		const actions = append(el, $('.volt-fleet-machines-detail-actions'));
 		this._register(addDisposableListener(el, EventType.KEY_DOWN, e => this.onEscape(e)));
-		return { el, mark, name, state, stateText, facts, chatCount, chatsEmpty, chatsHost, chats, actions, actionStore: this._register(new DisposableStore()), shown: undefined };
+		return { el, mark, name, pill, facts, factStore: this._register(new DisposableStore()), chatCount, chatsEmpty, chatsHost, chats, actions, actionStore: this._register(new DisposableStore()), shown: undefined };
 	}
 
 	private onEscape(e: KeyboardEvent): void {
@@ -476,8 +626,9 @@ export class AgentFleetMachines extends Disposable {
 			// Asked again the next time a size or a price is needed.
 			this.typesAsked = false;
 		}
-		if (this.visible && this.selected) {
-			this.paintDetail(Date.now());
+		if (this.visible && this.types) {
+			// Rows and the panel both show a size's vCPUs and memory.
+			this.paint();
 		}
 		return this.types;
 	}
@@ -534,15 +685,38 @@ export class AgentFleetMachines extends Disposable {
 		const cloud = all.filter(machine => machine.provider !== 'device');
 		const devices = all.filter(machine => machine.provider === 'device' && !isEndedMachine(machine.state));
 		const live = cloud.filter(machine => !isEndedMachine(machine.state));
-		const ended = cloud.filter(machine => isEndedMachine(machine.state))
+		if (cloud.length && !this.types && !this.typesAsked) {
+			// For each row's vCPUs and memory; the rows paint again when the sizes arrive.
+			void this.loadTypes();
+		}
+
+		// More than one provider is when a provider filter earns its place; with one it would only take room.
+		const providers = new Set(cloud.map(machine => machine.provider));
+		if (this.providerFilter && !providers.has(this.providerFilter)) {
+			this.providerFilter = undefined;
+		}
+		const ofProvider = this.providerFilter ? cloud.filter(machine => machine.provider === this.providerFilter) : cloud;
+		this.paintFilter(ofProvider);
+		const filter = this.statusFilter;
+		const listed = filter === 'all' ? ofProvider : ofProvider.filter(machine => machineStatus(machine.state) === filter);
+		const shownLive = listed.filter(machine => !isEndedMachine(machine.state));
+		const shownEnded = listed.filter(machine => isEndedMachine(machine.state))
 			.sort((a, b) => machineRunEnd(b, now) - machineRunEnd(a, now));
 
 		this.paintStats(cloud, live, now);
 		if (this.running.action) {
 			this.running.action.style.display = live.length && !this.removingAll ? '' : 'none';
 		}
-		this.setGroup(this.running, live.map(machine => this.runningRow(machine, now)));
-		this.setGroup(this.history, ended.map(machine => this.historyRow(machine, now)));
+		this.setGroup(this.running, shownLive.map(machine => this.runningRow(machine, now)));
+		this.setGroup(this.history, shownEnded.map(machine => this.historyRow(machine, now)));
+		// Filtered: a list with nothing in it leaves, and one line says so when both are empty.
+		const filtered = filter !== 'all' || !!this.providerFilter;
+		this.running.el.style.display = filtered && !shownLive.length ? 'none' : '';
+		this.history.el.style.display = filtered && !shownEnded.length ? 'none' : '';
+		this.noMatch.style.display = filtered && !listed.length ? '' : 'none';
+		this.noMatchText.textContent = this.noMatchLabel(filter);
+		// Nothing launched yet: there is nothing to filter.
+		this.filterBar.style.display = cloud.length ? '' : 'none';
 		this.computers.title.textContent = devices.length
 			? localize('voltFleet.machines.computers', "Connected Computers")
 			: localize('voltFleet.machines.add', "Add a Machine");
@@ -550,6 +724,39 @@ export class AgentFleetMachines extends Disposable {
 		this.paintDetail(now);
 		this.syncSelection();
 		this._onDidPaint.fire();
+	}
+
+	/** Each status with how many machines are in it; the labels are rewritten only when a count changes. */
+	private paintFilter(machines: readonly ICloudMachine[]): void {
+		const counts = new Map<MachineStatusFilter, number>([['all', machines.length]]);
+		for (const machine of machines) {
+			const status = machineStatus(machine.state);
+			counts.set(status, (counts.get(status) ?? 0) + 1);
+		}
+		const shown = STATUS_FILTERS.map(id => counts.get(id) ?? 0).join(',');
+		if (shown !== this.filterShown) {
+			this.filterShown = shown;
+			for (const [id, el] of this.filterCounts) {
+				const count = counts.get(id) ?? 0;
+				el.textContent = String(count);
+				el.classList.toggle('zero', !count);
+				el.parentElement?.setAttribute('aria-label', localize('voltFleet.machines.filter.aria', "{0}, {1}", statusFilterLabel(id), count));
+			}
+		}
+		for (const [id, chip] of this.filterChips) {
+			chip.classList.toggle('active', id === this.statusFilter);
+			chip.setAttribute('aria-pressed', String(id === this.statusFilter));
+		}
+	}
+
+	private noMatchLabel(filter: MachineStatusFilter): string {
+		switch (filter) {
+			case 'active': return localize('voltFleet.machines.none.active', "No machine is active.");
+			case 'stopped': return localize('voltFleet.machines.none.stopped', "No machine is stopped.");
+			case 'terminated': return localize('voltFleet.machines.none.terminated', "No machine was terminated.");
+			case 'failed': return localize('voltFleet.machines.none.failed', "No machine failed.");
+			case 'all': return localize('voltFleet.machines.none.all', "No machines.");
+		}
 	}
 
 	/** Shows or hides the panel and gives the column the room that is left. */
@@ -575,38 +782,54 @@ export class AgentFleetMachines extends Disposable {
 		}
 		const ended = isEndedMachine(machine.state);
 		const usable = isMachineUsable(machine.state);
-		const tone = machine.state === 'failed' ? 'error' : !ended && (usable || isMachineStarting(machine.state)) ? 'active' : '';
-		const facts = this.facts(machine, ended, now);
+		const tone = machineTone(machine.state);
+		const sections = this.factSections(machine, ended, now);
 		const chats = this.chatRows(machine);
 		const busy = this.busy.has(machine.id);
 		const type = machine.provider === 'aws' ? machine.instanceType : undefined;
-		const actions: (IMachineAction & { readonly primary?: boolean })[] = [];
+		const actions: IMachineAction[] = [];
 		if (ended) {
 			if (type && !busy) {
-				actions.push({ icon: Codicon.debugRerun, label: localize('voltFleet.machines.launchAgain', "Launch Again"), primary: true, run: () => void this.launchAgain(machine, type) });
+				actions.push({ icon: Codicon.debugRerun, label: localize('voltFleet.machines.launchAgain', "Launch Again"), tooltip: localize('voltFleet.machines.launchAgainTip', "Launch a new {0}", type), run: () => void this.launchAgain(machine, type) });
 			}
 		} else {
-			if (usable) {
-				actions.push({ icon: Codicon.linkExternal, label: localize('voltFleet.machines.openWindow', "Open Window"), primary: true, run: () => void this.open(machine) });
+			// A Volt Relay machine has no window: it only takes Run on tasks.
+			if (usable && machine.via !== 'relay') {
+				actions.push({ icon: Codicon.linkExternal, label: localize('voltFleet.machines.openWindow', "Open Window"), tooltip: localize('voltFleet.machines.openWindowTip', "Open a window connected to this machine"), run: () => void this.open(machine) });
+			}
+			if (usable && machine.desktop) {
+				actions.push(this.desktopAction(machine));
 			}
 			if (machine.state !== 'terminating' && !busy) {
-				actions.push({ icon: Codicon.trash, label: localize('voltFleet.machines.removeEllipsis', "Remove…"), run: () => void this.remove(machine) });
+				actions.push({ icon: Codicon.trash, label: localize('voltFleet.machines.removeEllipsis', "Remove…"), tooltip: localize('voltFleet.machines.removeTip', "Bring its work here if you want it, then terminate it"), run: () => void this.remove(machine) });
 			}
 		}
 
-		const shown = JSON.stringify([machine.id, machineLabel(machine), machine.state, tone, facts, chats.map(chat => [chat.id, chat.title, chat.note, chat.when]), actions.map(action => action.label)]);
+		const stateLabel = machineStateLabel(machine.state, machine.via);
+		const shown = JSON.stringify([machine.id, machine.provider, machineLabel(machine), stateLabel, tone, sections, chats.map(chat => [chat.id, chat.title, chat.note, chat.when]), actions.map(action => action.label)]);
 		if (shown !== d.shown) {
 			d.shown = shown;
 			clearNode(d.mark);
-			d.mark.appendChild(createAwsIcon(16));
+			d.mark.appendChild(providerMark(machine.provider));
 			d.name.textContent = machineLabel(machine);
-			d.state.className = `state${tone ? ` ${tone}` : ''}`;
-			d.stateText.textContent = machineStateLabel(machine.state);
+			setAgentTooltip(d.name, machine.name === machineLabel(machine) ? undefined : machine.name);
+			setStatePill(d.pill, { label: stateLabel, tone, tip: machine.error });
 
+			d.factStore.clear();
 			clearNode(d.facts);
-			for (const fact of facts) {
-				append(d.facts, $('span.label')).textContent = fact.label;
-				append(d.facts, $(`span.value${fact.mono ? '.mono' : ''}`)).textContent = fact.value;
+			for (const section of sections) {
+				const title = append(d.facts, $('h4.section'));
+				append(title, $('span.icon')).appendChild(renderIcon(section.icon));
+				append(title, $('span')).textContent = section.title;
+				const grid = append(d.facts, $('.grid'));
+				for (const fact of section.facts) {
+					append(grid, $('span.label')).textContent = fact.label;
+					const value = append(grid, $(`span.value${fact.mono ? '.mono' : ''}${fact.tone ? `.${fact.tone}` : ''}`));
+					append(value, $('span.text')).textContent = fact.value;
+					if (fact.mono) {
+						this.copyButton(value, fact.label, fact.value, d.factStore);
+					}
+				}
 			}
 
 			d.chatCount.textContent = chats.length ? String(chats.length) : '';
@@ -620,9 +843,10 @@ export class AgentFleetMachines extends Disposable {
 			d.actionStore.clear();
 			clearNode(d.actions);
 			for (const action of actions) {
-				const control = d.actionStore.add(createVoltButton(d.actions, action.primary ? 'primary' : 'outline', { supportIcons: true }));
+				const control = d.actionStore.add(createVoltButton(d.actions, 'outline', { supportIcons: true }));
 				control.label = `$(${action.icon.id}) ${action.label}`;
 				control.element.classList.add('volt-fleet-button');
+				setAgentTooltip(control.element, action.tooltip);
 				d.actionStore.add(control.onDidClick(() => action.run()));
 			}
 			d.actions.style.display = actions.length ? '' : 'none';
@@ -635,32 +859,72 @@ export class AgentFleetMachines extends Disposable {
 		}
 	}
 
-	private facts(machine: ICloudMachine, ended: boolean, now: number): IFact[] {
-		const facts: IFact[] = [{ label: localize('voltFleet.machines.fact.state', "State"), value: machineStateLabel(machine.state) }];
-		const add = (label: string, value: string | undefined, mono?: boolean) => {
-			if (value) {
-				facts.push({ label, value, mono });
+	/** A small button after an id or a host name: copies it, and shows a check for a moment. */
+	private copyButton(parent: HTMLElement, label: string, value: string, store: DisposableStore): void {
+		const button = append(parent, $('button.volt-customize-icon-button.copy')) as HTMLButtonElement;
+		button.type = 'button';
+		const title = localize('voltFleet.machines.copy', "Copy {0}", label);
+		button.setAttribute('aria-label', title);
+		setAgentTooltip(button, title);
+		button.appendChild(renderIcon(Codicon.copy));
+		const reset = store.add(new RunOnceScheduler(() => {
+			clearNode(button);
+			button.appendChild(renderIcon(Codicon.copy));
+			button.classList.remove('copied');
+		}, COPIED_MS));
+		store.add(addDisposableListener(button, EventType.CLICK, e => {
+			EventHelper.stop(e, true);
+			void this.clipboard.writeText(value).then(() => {
+				clearNode(button);
+				button.appendChild(renderIcon(Codicon.check));
+				button.classList.add('copied');
+				reset.schedule();
+			});
+		}));
+	}
+
+	/** "2 vCPU · 4 GiB", once the sizes are known. */
+	private sizeText(machine: ICloudMachine): string | undefined {
+		const size = machine.instanceType ? this.types?.get(machine.instanceType) : undefined;
+		// The size's own line, less its price: the price has its own place.
+		return size ? describeInstanceType({ ...size, pricePerHour: undefined }) : undefined;
+	}
+
+	private factSections(machine: ICloudMachine, ended: boolean, now: number): IFactSection[] {
+		const sections: IFactSection[] = [];
+		const section = (title: string, icon: ThemeIcon, entries: readonly (IFact | { readonly label: string; readonly value: string | undefined })[]) => {
+			const facts = entries.filter((fact): fact is IFact => !!fact.value);
+			if (facts.length) {
+				sections.push({ title, icon, facts });
 			}
 		};
-		add(localize('voltFleet.machines.fact.error', "Error"), machine.error);
-		add(localize('voltFleet.machines.fact.region', "Region"), machine.region);
-		const size = machine.instanceType ? this.types?.get(machine.instanceType) : undefined;
-		add(localize('voltFleet.machines.fact.size', "Size"), size ? localize('voltFleet.machines.fact.sizeValue', "{0} vCPU · {1} GiB", size.vcpus, size.memoryGiB) : undefined);
-		add(localize('voltFleet.machines.fact.price', "Price"), formatHourly(machine.pricePerHour));
 		const start = machineRunStart(machine);
-		add(localize('voltFleet.machines.fact.launched', "Launched"), new Date(start).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }));
 		const duration = formatRunDuration(machineRunEnd(machine, now) - start);
-		if (ended) {
-			add(localize('voltFleet.machines.fact.ranFor', "Ran for"), duration);
-		} else {
-			add(localize('voltFleet.machines.fact.runningFor', "Running for"), duration);
-			add(localize('voltFleet.machines.fact.timeLeft', "Time left"), machine.expiresAt ? formatRemaining(machine.expiresAt - now) : undefined);
-		}
 		const cost = machineRunCost(machine, now);
-		add(localize('voltFleet.machines.fact.cost', "Estimated cost"), cost.usd === undefined ? undefined : formatUsd(cost.usd));
-		add(localize('voltFleet.machines.fact.instance', "Instance ID"), machine.instanceId, true);
-		add(localize('voltFleet.machines.fact.host', "Host name"), machine.tailnetHost, true);
-		return facts;
+		section(localize('voltFleet.machines.section.overview', "Overview"), Codicon.info, [
+			{ label: localize('voltFleet.machines.fact.state', "State"), value: machineStateLabel(machine.state, machine.via) },
+			{ label: localize('voltFleet.machines.fact.error', "Error"), value: machine.error, tone: 'error' },
+			{ label: localize('voltFleet.machines.fact.region', "Region"), value: machine.region },
+			{ label: localize('voltFleet.machines.fact.size', "Size"), value: this.sizeText(machine) },
+			{ label: localize('voltFleet.machines.fact.price', "Price"), value: formatHourly(machine.pricePerHour) },
+			{ label: localize('voltFleet.machines.fact.connection', "Connection"), value: machine.via ? connectViaLabel(machine.via) : undefined },
+		]);
+		section(localize('voltFleet.machines.section.time', "Time"), Codicon.watch, [
+			{ label: localize('voltFleet.machines.fact.launched', "Launched"), value: new Date(start).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) },
+			ended
+				? { label: localize('voltFleet.machines.fact.ranFor', "Ran for"), value: duration }
+				: { label: localize('voltFleet.machines.fact.runningFor', "Running for"), value: duration },
+			{ label: localize('voltFleet.machines.fact.timeLeft', "Time left"), value: !ended && machine.expiresAt ? formatRemaining(machine.expiresAt - now) : undefined },
+		]);
+		section(localize('voltFleet.machines.section.cost', "Cost"), Codicon.creditCard, [
+			{ label: localize('voltFleet.machines.fact.cost', "Estimated cost"), value: cost.usd === undefined ? undefined : formatUsd(cost.usd) },
+		]);
+		section(localize('voltFleet.machines.section.identity', "Identity"), Codicon.tag, [
+			{ label: localize('voltFleet.machines.fact.instance', "Instance ID"), value: machine.instanceId, mono: true },
+			{ label: localize('voltFleet.machines.fact.host', "Host name"), value: machine.tailnetHost, mono: true },
+			{ label: localize('voltFleet.machines.fact.desktop', "Desktop view"), value: machine.desktop ? localize('voltFleet.machines.fact.desktopOn', "TailRemote, on your tailnet") : undefined },
+		]);
+		return sections;
 	}
 
 	private paintStats(cloud: readonly ICloudMachine[], live: readonly ICloudMachine[], now: number): void {
@@ -701,27 +965,48 @@ export class AgentFleetMachines extends Disposable {
 		};
 	}
 
+	/** Region and size: the same two facts on a running row and a history row. */
+	private placeFacts(machine: ICloudMachine): IRowFact[] {
+		const facts: IRowFact[] = [];
+		if (machine.region) {
+			facts.push({ icon: Codicon.globe, text: machine.region, tip: localize('voltFleet.machines.regionTip', "Region") });
+		}
+		const size = this.sizeText(machine);
+		if (size) {
+			facts.push({ icon: Codicon.vm, text: size, tip: localize('voltFleet.machines.sizeTip', "Size") });
+		}
+		return facts;
+	}
+
 	private runningRow(machine: ICloudMachine, now: number): IMachineRow {
-		const starting = isMachineStarting(machine.state);
 		const usable = isMachineUsable(machine.state);
-		const left = machine.expiresAt ? localize('voltFleet.machines.left', "{0} left", formatRemaining(machine.expiresAt - now)) : undefined;
 		const cost = this.costText(machine, now);
+		const hourly = formatHourly(machine.pricePerHour);
+		const facts: IRowFact[] = [];
+		if (machine.expiresAt) {
+			facts.push({ icon: Codicon.watch, text: localize('voltFleet.machines.left', "{0} left", formatRemaining(machine.expiresAt - now)), tip: localize('voltFleet.machines.leftTip', "It is terminated when this runs out") });
+		}
+		if (hourly) {
+			facts.push({ icon: Codicon.creditCard, text: hourly, tip: localize('voltFleet.machines.priceTip', "Price per hour") });
+		}
 		const actions: IMachineAction[] = [];
-		if (usable) {
-			actions.push({ icon: Codicon.linkExternal, label: localize('voltFleet.machines.openWindow', "Open Window"), run: () => void this.open(machine) });
+		if (usable && machine.via !== 'relay') {
+			actions.push({ icon: Codicon.linkExternal, label: localize('voltFleet.machines.openWindow', "Open Window"), tooltip: localize('voltFleet.machines.openWindowTip', "Open a window connected to this machine"), run: () => void this.open(machine) });
+		}
+		if (usable && machine.desktop) {
+			actions.push(this.desktopAction(machine));
 		}
 		if (machine.state !== 'terminating' && !this.busy.has(machine.id)) {
-			actions.push({ icon: Codicon.trash, label: localize('voltFleet.machines.remove', "Remove"), run: () => void this.remove(machine) });
+			actions.push({ icon: Codicon.trash, label: localize('voltFleet.machines.remove', "Remove"), tooltip: localize('voltFleet.machines.removeTip', "Bring its work here if you want it, then terminate it"), run: () => void this.remove(machine) });
 		}
 		return {
 			kind: 'machine',
 			id: machine.id,
 			icon: 'aws',
 			name: machineLabel(machine),
-			badge: machineStateLabel(machine.state),
-			tone: starting || usable ? 'active' : undefined,
-			description: [left, formatHourly(machine.pricePerHour), machine.region].filter(Boolean).join(' · '),
-			meta: [...this.chatCount(machine), ...(cost ? [cost] : [])],
+			pill: { label: machineStateLabel(machine.state, machine.via), tone: machineTone(machine.state) },
+			facts: [...facts, ...this.placeFacts(machine)],
+			figures: [...this.chatCount(machine), ...(cost ? [{ ...cost, strong: true }] : [])],
 			actions,
 			open: () => this.select(machine.id),
 		};
@@ -747,12 +1032,15 @@ export class AgentFleetMachines extends Disposable {
 			id: machine.id,
 			icon: 'aws',
 			name: machineLabel(machine),
-			badge: machine.state === 'terminated' ? undefined : machineStateLabel(machine.state),
-			badgeTip: machine.error,
-			tone: machine.state === 'failed' ? 'error' : undefined,
-			description: [when, machine.region].filter(Boolean).join(' · '),
-			meta: [...this.chatCount(machine), { text: duration, tip: localize('voltFleet.machines.durationTip', "Ran for {0}", duration) }, ...(cost ? [cost] : [])],
+			pill: { label: machineStateLabel(machine.state, machine.via), tone: machineTone(machine.state), tip: machine.error },
+			facts: [
+				{ icon: Codicon.calendar, text: when, tip: localize('voltFleet.machines.launchedTip', "Launched") },
+				{ icon: Codicon.watch, text: duration, tip: localize('voltFleet.machines.durationTip', "Ran for {0}", duration) },
+				...this.placeFacts(machine),
+			],
+			figures: [...this.chatCount(machine), ...(cost ? [{ ...cost, strong: true }] : [])],
 			actions,
+			quietActions: true,
 			open: () => this.select(machine.id),
 		};
 	}
@@ -802,10 +1090,10 @@ export class AgentFleetMachines extends Disposable {
 			id: machine.id,
 			icon: Codicon.deviceDesktop,
 			name: machine.name,
-			badge: machineStateLabel(machine.state),
-			tone: usable ? 'active' : undefined,
+			pill: { label: machineStateLabel(machine.state, machine.via), tone: machineTone(machine.state) },
 			description: localize('voltFleet.machines.yourComputer', "Your computer · no cost"),
-			meta: [],
+			facts: [],
+			figures: [],
 			actions: usable ? [{ icon: Codicon.linkExternal, label: localize('voltFleet.machines.openWindow', "Open Window"), run: () => void this.open(machine) }] : [],
 			open: usable ? () => void this.open(machine) : undefined,
 		};
@@ -818,7 +1106,8 @@ export class AgentFleetMachines extends Disposable {
 			icon: 'aws',
 			name: localize('voltFleet.machines.newAws', "New AWS Machine…"),
 			description: localize('voltFleet.machines.newAwsDetail', "Launch a machine in your AWS account, billed by the hour"),
-			meta: [],
+			facts: [],
+			figures: [],
 			actions: [],
 			open: () => void this.newAws(),
 		};
@@ -845,7 +1134,8 @@ export class AgentFleetMachines extends Disposable {
 			icon: Codicon.plus,
 			name: localize('voltFleet.machines.connect', "Connect a Computer…"),
 			description: localize('voltFleet.machines.connectDetail', "Run chats on your own Mac, PC or server"),
-			meta: [],
+			facts: [],
+			figures: [],
 			actions: [],
 			open: () => void this.machines.connectComputer(),
 		};
@@ -856,7 +1146,7 @@ export class AgentFleetMachines extends Disposable {
 		group.count.textContent = count ? String(count) : '';
 		group.empty.style.display = rows.length || !group.empty.textContent ? 'none' : '';
 		group.card.style.display = rows.length ? '' : 'none';
-		const shown = JSON.stringify(rows.map(row => [row.id, row.name, row.badge, row.badgeTip, row.tone, row.description, row.meta, row.actions.map(action => action.label), !!row.open]));
+		const shown = JSON.stringify(rows.map(row => [row.id, row.name, row.pill, row.description, row.facts.map(fact => [fact.icon.id, fact.text, fact.tip]), row.figures, row.actions.map(action => action.label), !!row.open]));
 		if (shown === group.shown) {
 			return;
 		}
@@ -870,6 +1160,25 @@ export class AgentFleetMachines extends Disposable {
 		if (focused !== undefined && focused < rows.length) {
 			group.list.setFocus([focused]);
 		}
+	}
+
+	private desktopAction(machine: ICloudMachine): IMachineAction {
+		return {
+			icon: Codicon.vm,
+			label: localize('voltFleet.machines.openDesktop', "Open Desktop"),
+			tooltip: localize('voltFleet.machines.openDesktopTip', "See and control this machine's desktop in the browser (TailRemote). Needs Tailscale connected on this computer, on the same tailnet"),
+			run: () => void this.openDesktop(machine),
+		};
+	}
+
+	private async openDesktop(machine: ICloudMachine): Promise<void> {
+		await this.during(machine.id, async () => {
+			try {
+				await this.machines.openDesktop(machine.id);
+			} catch (error) {
+				this.notifications.error(localize('voltFleet.machines.openDesktopFailed', "Could not open the desktop of {0}: {1}", machineLabel(machine), toErrorMessage(error)));
+			}
+		});
 	}
 
 	private async open(machine: ICloudMachine): Promise<void> {

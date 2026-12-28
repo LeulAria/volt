@@ -78,6 +78,8 @@ const TLS_HANDSHAKE_FAILED = 1015;
 const HEARTBEAT_EVERY_MS = 15_000;
 /** Silence after which a ping goes out; twice that and the socket is replaced. */
 const SILENCE_PING_MS = 25_000;
+/** A call sent after this much silence is followed by a quick ping. */
+const STALE_BEFORE_SEND_MS = 10_000;
 
 /**
  * Delay before attempt `n` (0-based): the ceiling doubles from `initialMs` to `maxMs` and the delay
@@ -527,6 +529,11 @@ export class VoltConnection {
 		}
 		call.sent = true;
 		socket.send(JSON.stringify({ t: 'call', id: call.id, method: call.method, params: call.params }));
+		// A tunnel that went away leaves the socket looking open: after a quiet spell, find out now
+		// rather than letting what the user just sent wait for the next heartbeat.
+		if (Date.now() - this.lastFrameAt > STALE_BEFORE_SEND_MS) {
+			this.ping(4_000);
+		}
 	}
 
 	private ensureHeartbeat(): void {
@@ -565,14 +572,21 @@ export class VoltConnection {
 		}
 		this.pinging = true;
 		const socket = this.socket;
-		this.call('server.info', [], { timeoutMs, requireOpen: true })
-			.catch(err => {
-				if (this.socket === socket && err instanceof RemoteError && err.code === 'Timeout') {
-					this.options.log?.('[volt] no answer to a ping; reconnecting');
-					this.drop('retry');
-				}
-			})
-			.finally(() => this.pinging = false);
+		// Its own timer: call deadlines are only looked at on the heartbeat, up to 15 s late. Any frame
+		// from the server counts as an answer.
+		const askedAt = Date.now();
+		const timer = setTimeout(() => {
+			if (this.socket === socket && this.isOpen && this.lastFrameAt < askedAt) {
+				this.options.log?.('[volt] no answer to a ping; reconnecting');
+				this.drop('retry');
+			}
+		}, timeoutMs);
+		this.call('server.info', [], { timeoutMs: timeoutMs + HEARTBEAT_EVERY_MS, requireOpen: true })
+			.catch(() => undefined)
+			.finally(() => {
+				clearTimeout(timer);
+				this.pinging = false;
+			});
 	}
 
 	//#endregion

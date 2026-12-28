@@ -20,9 +20,31 @@ export const CLOUD_SERVER_TOKEN_FILE = '/home/volt/.config/volt-server/agentServ
 export const CLOUD_JOIN_KEY_PARAMETER = 'ts-authkey';
 /** The SSM parameter a Volt Relay machine reads its single-use pairing code from. */
 export const CLOUD_RELAY_CODE_PARAMETER = 'relay-code';
+/** The SSM parameter a Volt Relay machine reads the user's Claude setup-token from, when they gave one. */
+export const CLOUD_CLAUDE_TOKEN_PARAMETER = 'claude-token';
+/** Where the runner finds that token (0600, the agent's user): its CLAUDE_CODE_OAUTH_TOKEN_FILE. */
+export const CLOUD_CLAUDE_TOKEN_FILE = '/home/volt/.volt-runner/claude-token';
 /** Where the relay runner lives on the machine, and where it keeps its token. */
 export const CLOUD_RUNNER_DIR = '/home/volt/.volt/runner';
 export const CLOUD_RUNNER_DATA_DIR = '/home/volt/.volt-runner';
+/**
+ * The desktop view: TailRemote (https://github.com/LewisOrton/tailremote, AGPL-3.0, installed from
+ * its own release, never linked into Volt) streaming a headless Sway session to a browser on the
+ * same tailnet. Its engine only talks to Tailscale addresses, so it needs the tailnet.
+ */
+export const TAILREMOTE_VERSION = '2.5.0';
+/** SHA-256 of that release's .deb by Volt architecture, from its GitHub release page. */
+export const TAILREMOTE_SHA256: { readonly arm64: string; readonly x64: string } = {
+	arm64: '2ed230fa9826ab986533fe3112faeb96f71a5825c0c0995d61310ed9b336d951',
+	x64: 'b585bbd644601b1de4b0032b5c5040f60c0bc4d733576f57d358b385742bc1f4',
+};
+/** TailRemote's page: 7443 over Tailscale (HTTPS), 7444 in its direct mode (a token in the link). */
+export const CLOUD_DESKTOP_PORT = 7443;
+export const CLOUD_DESKTOP_DIRECT_PORT = 7444;
+/** How far the desktop view is: "installing", "ready" or "failed:<why>". World-readable, no secret. */
+export const CLOUD_DESKTOP_STATE_FILE = '/var/lib/volt-cloud/desktop';
+/** What TailRemote printed about itself (its link, with its token when it has one). 0600, the agent's user. */
+export const CLOUD_DESKTOP_ACCESS_FILE = '/home/volt/.volt-desktop/access';
 export const VOLT_RELEASE_FEED = 'https://raw.githubusercontent.com/LeulAria/VOLT/volt-update-feed';
 
 export interface ICloudBootstrapOptions {
@@ -43,6 +65,19 @@ export interface ICloudBootstrapOptions {
 	 * origin) using the single-use code at `<paramPrefix>/relay-code`, and takes work from it.
 	 */
 	readonly relayUrl?: string;
+	/**
+	 * With `relayUrl`: the user's Claude setup-token waits at `<paramPrefix>/claude-token`. The
+	 * machine reads it once into a file only the agent's user reads, deletes it from SSM, and the
+	 * runner gives it to Claude Code. Without it the runner reports Claude as not signed in.
+	 */
+	readonly claudeToken?: boolean;
+	/**
+	 * A desktop view: the machine runs a headless Sway session and TailRemote, reachable from the
+	 * tailnet only. With `relayUrl` the machine then ALSO joins the tailnet (the relay keeps its
+	 * tasks), with the join key at `<paramPrefix>/ts-authkey`; if that fails the machine still
+	 * starts, without a desktop. Nothing here can fail the machine.
+	 */
+	readonly desktop?: boolean;
 }
 
 // Each kind of credential that has ever been near this code. Global, for redaction.
@@ -57,6 +92,41 @@ const CREDENTIAL_PATTERNS: readonly { readonly name: string; readonly pattern: R
 	{ name: 'GitHub token', pattern: /\bghp_[A-Za-z0-9]{20,}\b/g },
 	{ name: 'GitHub fine-grained token', pattern: /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g },
 ];
+
+/**
+ * Whether a value has the shape of a token from `claude setup-token` ("sk-ant-oat01-…"), with nothing
+ * glued on. Reading one off Claude's terminal UI once picked up the next words, and the machine got a 401.
+ */
+export function isClaudeSetupToken(value: string): boolean {
+	return /^sk-ant-oat\d{2}-[A-Za-z0-9_-]{40,400}$/.test(value);
+}
+
+/**
+ * The setup-token in what `claude setup-token` printed to a terminal (escape codes already removed),
+ * or undefined. Claude's terminal UI breaks a token wider than the terminal across lines, so a line
+ * made only of token characters right after it is part of it. The words around it never are.
+ */
+export function findClaudeSetupToken(output: string): string | undefined {
+	const lines = output.replace(/\r/g, '').split('\n');
+	let found: string | undefined;
+	for (let i = 0; i < lines.length; i++) {
+		const start = /sk-ant-oat\d{2}-[A-Za-z0-9_-]*/.exec(lines[i]);
+		if (!start) {
+			continue;
+		}
+		let token = start[0];
+		// Wrapped only when the token runs to the end of its line.
+		if (lines[i].slice(start.index + token.length).trim() === '') {
+			for (let j = i + 1; j < lines.length && /^[A-Za-z0-9_-]+$/.test(lines[j].trim()); j++) {
+				token += lines[j].trim();
+			}
+		}
+		if (isClaudeSetupToken(token)) {
+			found = token;
+		}
+	}
+	return found;
+}
 
 /** The kinds of credential a text looks like it holds (their names, never their values). */
 export function scanForCredentials(text: string): string[] {
@@ -85,11 +155,147 @@ export function redactCredentials(text: string, secrets: readonly string[] = [])
 	return redacted;
 }
 
+/**
+ * The page to open for a machine's desktop, from what TailRemote printed on the machine (`tailremote
+ * url` / `status`). Only a link to the machine itself (one of `hosts`: its tailnet names and
+ * addresses) on one of TailRemote's ports is taken, since the text comes from the machine; a link
+ * with a token wins. Nothing usable: TailRemote's page on the tailnet name.
+ */
+export function desktopViewerUrl(output: string, hosts: readonly string[], fallbackHost: string): string {
+	const known = new Set(hosts.filter(Boolean).map(host => host.toLowerCase()));
+	let best: { url: string; score: number } | undefined;
+	for (const match of output.matchAll(/https?:\/\/[^\s"'<>\x1b]+/g)) {
+		let url: URL;
+		try {
+			url = new URL(match[0].replace(/[.,;)\]]+$/, ''));
+		} catch {
+			continue;
+		}
+		const port = Number(url.port);
+		if (!known.has(url.hostname.toLowerCase()) || (port !== CLOUD_DESKTOP_PORT && port !== CLOUD_DESKTOP_DIRECT_PORT) || url.username || url.password) {
+			continue;
+		}
+		const score = (url.search.length > 1 || url.hash.length > 1 ? 2 : 0) + (url.protocol === 'https:' ? 1 : 0);
+		if (!best || score > best.score) {
+			best = { url: url.toString(), score };
+		}
+	}
+	return best?.url ?? `https://${fallbackHost}:${CLOUD_DESKTOP_PORT}/`;
+}
+
 function checked(name: string, value: string, pattern: RegExp): string {
 	if (!pattern.test(value)) {
 		throw new Error(`Cloud bootstrap: "${name}" has characters a worker script may not contain.`);
 	}
 	return value;
+}
+
+/**
+ * The last step of a machine with a desktop view, after it is ready for work: a headless Sway
+ * session as a systemd user unit of the agent's user, and the pinned TailRemote streaming it.
+ * Verified by hand on Ubuntu 24.04 arm64 (2026-12-27, TailRemote 2.5.1): HEADLESS-1 at 1920x1080,
+ * software x264, PipeWire and the wlr portal. Every failure is written to the state file and the
+ * script goes on.
+ */
+function desktopBlock(): string {
+	const user = CLOUD_AGENT_USER;
+	const home = `/home/${user}`;
+	const asUser = (command: string) => `runuser -l ${user} -c 'export XDG_RUNTIME_DIR=/run/user/$(id -u); ${command}'`;
+	return `
+# 6. Desktop view: TailRemote ${TAILREMOTE_VERSION} on a headless Sway session. Optional.
+desktop() { echo "$1" > ${CLOUD_DESKTOP_STATE_FILE}.tmp && chmod 644 ${CLOUD_DESKTOP_STATE_FILE}.tmp && mv ${CLOUD_DESKTOP_STATE_FILE}.tmp ${CLOUD_DESKTOP_STATE_FILE}; step "desktop: $1"; }
+desktop_fail() { desktop "failed:$1"; desktop_net=; }
+if [ -n "$desktop_net" ]; then
+	desktop "installing"
+	apt-get install -y -q --no-install-recommends sway foot xwayland pipewire wireplumber \\
+		xdg-desktop-portal xdg-desktop-portal-wlr dbus-user-session fonts-dejavu-core >/dev/null 2>&1 \\
+		|| desktop_fail "the desktop packages did not install"
+else
+	desktop "failed:the machine did not join your tailnet"
+fi
+if [ -n "$desktop_net" ]; then
+	# The pinned release, checked against its SHA-256 before it is installed.
+	case "$arch" in
+		arm64) deb=tailremote-arm64.deb; sum=${TAILREMOTE_SHA256.arm64} ;;
+		*) deb=tailremote-amd64.deb; sum=${TAILREMOTE_SHA256.x64} ;;
+	esac
+	pkg="$(mktemp -d)/tailremote.deb"
+	if ! curl -fsSL -o "$pkg" "https://github.com/LewisOrton/tailremote/releases/download/v${TAILREMOTE_VERSION}/$deb"; then
+		desktop_fail "the TailRemote download failed"
+	elif ! echo "$sum  $pkg" | sha256sum -c - >/dev/null 2>&1; then
+		desktop_fail "the TailRemote download does not match its SHA-256"
+	elif ! apt-get install -y -q "$pkg" >/dev/null 2>&1; then
+		desktop_fail "TailRemote did not install"
+	fi
+	rm -rf "$(dirname "$pkg")"
+fi
+if [ -n "$desktop_net" ]; then
+	# TailRemote publishes its page inside the tailnet with Tailscale Serve, as the agent's user.
+	# Never Funnel: nothing of the desktop is reachable from the internet.
+	tailscale set --operator=${user} >/dev/null 2>&1 || step "desktop: could not let ${user} use Tailscale Serve"
+	install -d -o ${user} -g ${user} ${home}/.config/sway ${home}/.config/xdg-desktop-portal-wlr \\
+		${home}/.config/systemd/user/tailremote-host.service.d
+	install -d -m 700 -o ${user} -g ${user} $(dirname ${CLOUD_DESKTOP_ACCESS_FILE})
+	cat > ${home}/.config/sway/config <<'EOF'
+# Volt desktop view: one virtual screen, a terminal in the work folder.
+output HEADLESS-1 resolution 1920x1080 position 0 0 bg #1e1e1e solid_color
+default_border pixel 1
+# Hand the session to the user's services (PipeWire, the portal), then start TailRemote in it.
+exec sh -c 'dbus-update-activation-environment --systemd WAYLAND_DISPLAY SWAYSOCK XDG_CURRENT_DESKTOP=sway; systemctl --user try-restart xdg-desktop-portal.service xdg-desktop-portal-wlr.service; systemctl --user restart tailremote-host.service'
+exec foot --working-directory=${CLOUD_WORKSPACE_PATH}
+EOF
+	# The portal would ask which screen to share; there is one, and nobody to ask.
+	cat > ${home}/.config/xdg-desktop-portal-wlr/config <<'EOF'
+[screencast]
+chooser_type=none
+output_name=HEADLESS-1
+max_fps=60
+EOF
+	cat > ${home}/.config/systemd/user/volt-desktop.service <<'EOF'
+[Unit]
+Description=Volt desktop view: headless Sway session
+After=pipewire.service
+
+[Service]
+Environment=WLR_BACKENDS=headless
+Environment=WLR_LIBINPUT_NO_DEVICES=1
+Environment=WLR_RENDERER=pixman
+Environment=XDG_CURRENT_DESKTOP=sway
+Environment=XDG_SESSION_TYPE=wayland
+ExecStart=/usr/bin/sway
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
+EOF
+	cat > ${home}/.config/systemd/user/tailremote-host.service.d/volt.conf <<'EOF'
+[Unit]
+After=volt-desktop.service
+Wants=volt-desktop.service
+EOF
+	chown -R ${user}:${user} ${home}/.config/sway ${home}/.config/xdg-desktop-portal-wlr ${home}/.config/systemd
+	${CLOUD_GUARD_COMMAND}
+	# Sway starts TailRemote once its session is up (the exec in its config); the unit is enabled for later boots.
+	${asUser('systemctl --user daemon-reload && systemctl --user enable --now pipewire.socket wireplumber.service >/dev/null 2>&1; systemctl --user enable tailremote-host.service >/dev/null 2>&1; systemctl --user enable --now volt-desktop.service')} \\
+		|| desktop_fail "the desktop session did not start"
+fi
+if [ -n "$desktop_net" ]; then
+	for _ in $(seq 1 30); do
+		${asUser('systemctl --user is-active --quiet tailremote-host.service')} && break
+		sleep 2
+	done
+	if ${asUser('systemctl --user is-active --quiet tailremote-host.service')}; then
+		sleep 3
+		# What TailRemote says about itself (its link, and its token when it has one): the agent's user only.
+		(umask 077; ${asUser('tailremote status 2>&1; tailremote url 2>/dev/null')} > ${CLOUD_DESKTOP_ACCESS_FILE})
+		chown ${user}:${user} ${CLOUD_DESKTOP_ACCESS_FILE}; chmod 600 ${CLOUD_DESKTOP_ACCESS_FILE}
+		desktop "ready"
+	else
+		desktop_fail "TailRemote did not start"
+	fi
+fi
+`;
 }
 
 /**
@@ -122,6 +328,18 @@ export function bootstrapScript(o: ICloudBootstrapOptions): string {
 	const seconds = Math.round(o.hours * 3600);
 	const relay = o.relayUrl === undefined ? undefined : checked('relayUrl', o.relayUrl, /^https:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?(?:\/[A-Za-z0-9._~/-]*)?$/).replace(/\/+$/, '');
 
+	const desktop = !!o.desktop;
+	// The tailnet join key: read once from SSM into tmpfs ("$key"), then deleted there.
+	const readJoinKey = (tries: number) => `for _ in $(seq 1 ${tries}); do
+	if (umask 077; aws ssm get-parameter --region ${region} --name "${param}/${CLOUD_JOIN_KEY_PARAMETER}" --with-decryption \\
+			--query Parameter.Value --output text > "$key" 2>/dev/null) && [ -s "$key" ]; then
+		aws ssm delete-parameter --region ${region} --name "${param}/${CLOUD_JOIN_KEY_PARAMETER}" >/dev/null 2>&1 \\
+			&& step "join key read and deleted from SSM"
+		break
+	fi
+	sleep 2
+done`;
+
 	// Steps 2 and 3: how the machine connects back.
 	const connect = relay === undefined ? `# 2. Tailscale (its install script adds the official apt repository) and the AWS CLI (snap).
 export DEBIAN_FRONTEND=noninteractive
@@ -135,15 +353,7 @@ step "$(tailscale version | head -1), $(aws --version 2>&1 | cut -d' ' -f1)"
 install -d -m 700 /run/volt-cloud
 key=/run/volt-cloud/${CLOUD_JOIN_KEY_PARAMETER}
 stage "waiting for the join key"
-for _ in $(seq 1 600); do
-	if (umask 077; aws ssm get-parameter --region ${region} --name "${param}/${CLOUD_JOIN_KEY_PARAMETER}" --with-decryption \\
-			--query Parameter.Value --output text > "$key" 2>/dev/null) && [ -s "$key" ]; then
-		aws ssm delete-parameter --region ${region} --name "${param}/${CLOUD_JOIN_KEY_PARAMETER}" >/dev/null 2>&1 \\
-			&& step "join key read and deleted from SSM"
-		break
-	fi
-	sleep 2
-done
+${readJoinKey(600)}
 joined=
 if [ -s "$key" ]; then
 	tailscale up --auth-key="file:$key" --ssh --hostname="${host}" >/dev/null 2>&1 && joined=1
@@ -151,7 +361,7 @@ fi
 shred -u "$key" 2>/dev/null || rm -f "$key"
 [ -n "$joined" ] || fail "could not join the tailnet"
 stage "joined"
-
+${desktop ? 'desktop_net=1\n' : ''}
 ` : `# 2. The AWS CLI (snap). This machine joins no tailnet: it connects out to a Volt Relay.
 export DEBIAN_FRONTEND=noninteractive
 for attempt in 1 2 3; do snap install aws-cli --classic >/dev/null && break; sleep 3; done
@@ -190,7 +400,21 @@ fi
 shred -u "$code" 2>/dev/null || rm -f "$code"
 [ -s "$token" ] || fail "could not pair with the relay"
 stage "joined"
-
+${desktop ? `
+# 3b. Desktop view: this machine also joins your tailnet, which is the only network its desktop
+#     answers on. The relay keeps its tasks. Not joining costs the desktop, never the machine.
+desktop_net=
+for attempt in 1 2 3; do curl -fsSL https://tailscale.com/install.sh | sh >/dev/null && break; sleep 3; done
+if command -v tailscale >/dev/null; then
+	key=/run/volt-cloud/${CLOUD_JOIN_KEY_PARAMETER}
+${readJoinKey(60)}
+	if [ -s "$key" ]; then
+		tailscale up --auth-key="file:$key" --ssh --hostname="${host}" >/dev/null 2>&1 && desktop_net=1
+	fi
+	shred -u "$key" 2>/dev/null || rm -f "$key"
+fi
+[ -n "$desktop_net" ] && step "joined the tailnet for the desktop view" || step "desktop view: could not join the tailnet (continuing without it)"
+` : ''}
 `;
 
 	// The last step: what answers once everything is installed.
@@ -235,7 +459,20 @@ rm -f /run/volt-cloud/runner.json
 [ -s "$runner/bin/volt-runner.mjs" ] || fail "the relay's runner is incomplete"
 install -m 600 "$token" "$data/token"
 shred -u "$token" 2>/dev/null || rm -f "$token"
-echo "${host}" > "$data/machine-id"
+${o.claudeToken ? `# Claude: the user's own setup-token, put in SSM before the launch. Read once into a file only
+# the agent's user reads (the runner's CLAUDE_CODE_OAUTH_TOKEN_FILE), then deleted from SSM.
+claude=${CLOUD_CLAUDE_TOKEN_FILE}
+for _ in $(seq 1 30); do
+	if (umask 077; aws ssm get-parameter --region ${region} --name "${param}/${CLOUD_CLAUDE_TOKEN_PARAMETER}" --with-decryption \\
+			--query Parameter.Value --output text > "$claude" 2>/dev/null) && [ -s "$claude" ]; then
+		aws ssm delete-parameter --region ${region} --name "${param}/${CLOUD_CLAUDE_TOKEN_PARAMETER}" >/dev/null 2>&1 \\
+			&& step "Claude token read and deleted from SSM"
+		break
+	fi
+	sleep 2
+done
+[ -s "$claude" ] || { rm -f "$claude"; step "no Claude token: Claude Code is not signed in on this machine"; }
+` : ''}echo "${host}" > "$data/machine-id"
 chown -R ${CLOUD_AGENT_USER}:${CLOUD_AGENT_USER} "$runner" "$data"
 cat > /home/${CLOUD_AGENT_USER}/.config/systemd/user/volt-runner.service <<EOF
 [Unit]
@@ -248,7 +485,8 @@ Environment=VOLT_RUNNER_NAME=${host}
 Environment=VOLT_RUNNER_DATA=$data
 Environment=VOLT_RUNNER_WORK=${CLOUD_WORKSPACE_PATH}
 Environment=VOLT_RUNNER_SANDBOX_OUT=$(dirname "$main")
-WorkingDirectory=$runner
+${o.claudeToken ? `Environment=CLAUDE_CODE_OAUTH_TOKEN_FILE=${CLOUD_CLAUDE_TOKEN_FILE}
+` : ''}WorkingDirectory=$runner
 ExecStart=/usr/bin/node $runner/bin/volt-runner.mjs
 Restart=on-failure
 RestartSec=5
@@ -284,7 +522,13 @@ if id ${CLOUD_AGENT_USER} >/dev/null 2>&1; then
 	iptables  -C OUTPUT -d 169.254.169.254 -m owner --uid-owner ${CLOUD_AGENT_USER} -j REJECT 2>/dev/null || iptables  -A OUTPUT -d 169.254.169.254 -m owner --uid-owner ${CLOUD_AGENT_USER} -j REJECT
 	ip6tables -C OUTPUT -d fd00:ec2::254   -m owner --uid-owner ${CLOUD_AGENT_USER} -j REJECT 2>/dev/null || ip6tables -A OUTPUT -d fd00:ec2::254   -m owner --uid-owner ${CLOUD_AGENT_USER} -j REJECT
 fi
-expiry=$(cat ${CLOUD_EXPIRY_FILE} 2>/dev/null || echo 0)
+${o.desktop ? `# Desktop view: its page answers on the tailnet and on loopback (Tailscale Serve) only.
+for fw in iptables ip6tables; do
+	for rule in "-i lo -j ACCEPT" "-i tailscale0 -j ACCEPT" "-j REJECT"; do
+		$fw -C INPUT -p tcp -m multiport --dports ${CLOUD_DESKTOP_PORT},${CLOUD_DESKTOP_DIRECT_PORT} $rule 2>/dev/null || $fw -A INPUT -p tcp -m multiport --dports ${CLOUD_DESKTOP_PORT},${CLOUD_DESKTOP_DIRECT_PORT} $rule
+	done
+done
+` : ''}expiry=$(cat ${CLOUD_EXPIRY_FILE} 2>/dev/null || echo 0)
 systemctl stop volt-cloud-expiry.timer 2>/dev/null
 systemctl reset-failed volt-cloud-expiry.service 2>/dev/null
 if [ "$expiry" -le 0 ]; then exit 0; fi
@@ -329,18 +573,22 @@ step "node $(node -v)"
 BWRAP_VERSION=0.13.1
 stage "installing: bubblewrap \${BWRAP_VERSION}"
 BWRAP_SHA256=0e85c8702248b8dd64144f594147553650cdd0e4c951690345faace79c217c4d
-apt-get install -y -q --no-install-recommends meson ninja-build libcap-dev pkg-config gcc >/dev/null 2>&1 || fail "bubblewrap build tools did not install"
+# libc6-dev: without its headers gcc (installed without recommends) "cannot compile programs".
+apt-get install -y -q --no-install-recommends meson ninja-build libcap-dev pkg-config gcc libc6-dev >/dev/null 2>&1 || fail "bubblewrap build tools did not install"
+# Each command is chained: \`set -e\` is ignored in a subshell on the left of ||, so a failed
+# meson setup used to fall through to ninja and report the wrong error. Meson's own output goes
+# to the console on failure.
+BWRAP_BUILD="$(mktemp -d)"
 (
-	set -e
-	cd "$(mktemp -d)"
-	curl -fsSL -o bwrap.tar.xz "https://github.com/containers/bubblewrap/releases/download/v\${BWRAP_VERSION}/bubblewrap-\${BWRAP_VERSION}.tar.xz"
-	echo "\${BWRAP_SHA256}  bwrap.tar.xz" | sha256sum -c - >/dev/null
-	tar -xf bwrap.tar.xz
-	cd "bubblewrap-\${BWRAP_VERSION}"
-	meson setup _build --prefix=/usr -Dman=disabled -Dtests=false >/dev/null
-	ninja -C _build >/dev/null
+	cd "$BWRAP_BUILD" &&
+	curl -fsSL -o bwrap.tar.xz "https://github.com/containers/bubblewrap/releases/download/v\${BWRAP_VERSION}/bubblewrap-\${BWRAP_VERSION}.tar.xz" &&
+	echo "\${BWRAP_SHA256}  bwrap.tar.xz" | sha256sum -c - >/dev/null &&
+	tar -xf bwrap.tar.xz &&
+	cd "bubblewrap-\${BWRAP_VERSION}" &&
+	meson setup _build --prefix=/usr -Dman=disabled -Dtests=false >"$BWRAP_BUILD/meson.log" 2>&1 &&
+	ninja -C _build >>"$BWRAP_BUILD/meson.log" 2>&1 &&
 	install -m 0755 _build/bwrap /usr/bin/bwrap
-) || fail "bubblewrap \${BWRAP_VERSION} did not build"
+) || { tail -n 20 "$BWRAP_BUILD/meson.log" 2>/dev/null; fail "bubblewrap \${BWRAP_VERSION} did not build"; }
 step "$(/usr/bin/bwrap --version)"
 
 # bubblewrap needs an AppArmor profile on Ubuntu 24.04 (unprivileged user namespaces are restricted).
@@ -386,7 +634,7 @@ missing=$(ldd "$electron" | awk '/not found/ {print $1}' | tr '\\n' ' ')
 [ -z "$missing" ] || step "MISSING LIBRARIES: $missing"
 
 ${start}stage "ready"
-step "bootstrap finished"
+${desktop ? desktopBlock() : ''}step "bootstrap finished"
 `;
 	const found = scanForCredentials(script);
 	if (found.length) {

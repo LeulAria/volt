@@ -15,7 +15,7 @@
 .volt-remote-intro.volt-add-device {
 	--add-device-pad: 24px;
 	/* One height for every connection, so switching never moves the card: the steps scroll inside. */
-	--add-device-height: 720px;
+	--add-device-height: 772px;
 	width: min(820px, 100%);
 	height: min(var(--add-device-height), 100%);
 	overflow: hidden;
@@ -285,6 +285,12 @@
 	line-height: 16px;
 	font-weight: 600;
 	color: var(--vscode-descriptionForeground);
+}
+
+/* The relay's row wears the Volt mark, which brings its own tile. */
+.volt-remote-intro.volt-add-device .volt-connect-icon:has(> .volt-mark) {
+	background: none;
+	border: none;
 }
 
 /* The list: rows edge to edge across the column (volt-lists skill), hairlines to both edges. */
@@ -710,7 +716,7 @@
 
 @container (max-width: 860px) {
 	.volt-remote-intro.volt-add-device {
-		--add-device-height: 860px;
+		--add-device-height: 912px;
 		width: min(560px, 100%);
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: auto minmax(0, 1fr);

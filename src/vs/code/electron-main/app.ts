@@ -372,7 +372,9 @@ export class CodeApplication extends Disposable {
 
 			// Project sessions (and the window kept for the next New Window) render into views of their own inside a browser window
 			for (const window of withSpareWindow(this.windowsMainService)) {
-				if (!window.webContents.isDestroyed() && frame.processId === window.webContents.mainFrame.processId) {
+				// A view that just closed has no webContents: throwing here would leave the request, and the page, hanging.
+				const webContents: Electron.WebContents | undefined = window.webContents;
+				if (webContents && !webContents.isDestroyed() && frame.processId === webContents.mainFrame.processId) {
 					return true;
 				}
 			}
@@ -392,7 +394,9 @@ export class CodeApplication extends Disposable {
 
 			// Check to see if the request comes from one of the main editor windows.
 			for (const window of withSpareWindow(this.windowsMainService)) {
-				if (!window.webContents.isDestroyed() && frame.processId === window.webContents.mainFrame.processId) {
+				// A view that just closed has no webContents: throwing here would leave the request, and the page, hanging.
+				const webContents: Electron.WebContents | undefined = window.webContents;
+				if (webContents && !webContents.isDestroyed() && frame.processId === webContents.mainFrame.processId) {
 					return true;
 				}
 			}

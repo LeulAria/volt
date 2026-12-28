@@ -621,6 +621,8 @@
 .volt-agent-user-row {
 	display: flex;
 	align-items: center;
+	/* A sent message is a pill at the right edge of the column, as wide as its text. */
+	justify-content: flex-end;
 	gap: 8px;
 	width: 100%;
 	min-width: 0;
@@ -633,19 +635,27 @@
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	flex: 1;
-	width: 100%;
+	flex: 0 1 auto;
+	width: auto;
+	max-width: 80%;
 	min-width: 0;
 	min-height: 0;
-	border: 1px solid rgba(255, 255, 255, 0.1);
+	border: 0;
 	/* Same corners as the edit composer it turns into (.volt-agent-edit-slot .volt-agent-input-box). */
-	border-radius: var(--volt-look-chat-user-bubble-radius, 8px) !important;
+	border-radius: var(--volt-look-chat-user-bubble-radius, 20px) !important;
 	background: var(--volt-user-bubble-bg);
 	padding: var(--volt-look-chat-user-bubble-padding-y, 8px) var(--volt-look-chat-user-bubble-padding-x, 12px);
-	box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
 	box-sizing: border-box;
-	overflow: hidden;
+	/* Rewind sits outside the pill, to its left, so the pill is not clipped. */
+	overflow: visible;
 	isolation: isolate;
+	transition: background-color 120ms ease;
+	transform-origin: top right;
+}
+
+/* Stop holds the right end of the running prompt: the text makes room for it. */
+.volt-agent-turn.user.running .volt-agent-bubble {
+	padding-right: 38px;
 }
 
 .volt-agent-turn.user.stuck .volt-agent-bubble {
@@ -657,8 +667,6 @@
 .monaco-workbench.hc-light .volt-agent-turn.user .volt-agent-bubble {
 	--volt-user-bubble-bg: rgba(236, 236, 236, 0.82);
 	background: var(--volt-user-bubble-bg);
-	border-color: rgba(0, 0, 0, 0.12);
-	box-shadow: none;
 }
 
 .monaco-workbench.vs .volt-agent-turn.user.stuck .volt-agent-bubble,
@@ -685,8 +693,8 @@
  * Centred on the last text line, beside Read more: the bubble's 8px padding less half of (24px - the 22px line). */
 .volt-agent-user-stop {
 	position: absolute;
-	right: 5px;
-	bottom: 7px;
+	right: 8px;
+	bottom: 8px;
 	z-index: 3;
 	width: 24px;
 	height: 24px;
@@ -733,12 +741,11 @@
 }
 
 .volt-agent-turn.user.editable .volt-agent-bubble:hover {
-	border-color: rgba(255, 255, 255, 0.12);
+	background: color-mix(in srgb, var(--vscode-foreground) 4%, var(--volt-user-bubble-bg));
 }
 
-.monaco-workbench.vs .volt-agent-turn.user.editable .volt-agent-bubble:hover,
-.monaco-workbench.hc-light .volt-agent-turn.user.editable .volt-agent-bubble:hover {
-	border-color: rgba(0, 0, 0, 0.12);
+.volt-agent-turn.user.editable.stuck .volt-agent-bubble:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 4%, var(--volt-surface-raised-solid)) !important;
 }
 
 .volt-agent-turn.user.editing {
@@ -749,6 +756,9 @@
 	max-width: 728px;
 	max-height: 200px;
 	margin: 0 auto;
+	/* The edit box opens from the pill, at the right edge, and takes most of the column. */
+	padding-left: 18%;
+	box-sizing: border-box;
 	overflow: hidden;
 }
 
@@ -790,13 +800,14 @@
 	margin: 0 !important;
 	padding: 8px 10px !important;
 	border: 1px solid rgba(255, 255, 255, 0.1) !important;
-	border-radius: var(--volt-look-chat-user-bubble-radius, 8px) !important;
+	border-radius: var(--volt-look-chat-user-bubble-radius, 20px) !important;
 	background: var(--volt-surface-raised) !important;
 	box-shadow: none !important;
 	backdrop-filter: none !important;
 	-webkit-backdrop-filter: none !important;
 	outline: none !important;
 	box-sizing: border-box;
+	transform-origin: top right;
 	overflow: hidden !important;
 }
 
@@ -1044,10 +1055,10 @@
 .volt-agent-turn.user .volt-agent-text {
 	white-space: pre-wrap;
 	font-size: 14px;
-	line-height: 22px;
-	font-weight: 300;
+	line-height: 24px;
+	font-weight: 400;
 	display: block;
-	min-height: 22px;
+	min-height: 24px;
 }
 
 .volt-agent-user-clip {
@@ -1085,11 +1096,11 @@
 	line-clamp: 2;
 	overflow: hidden;
 	-webkit-mask:
-		linear-gradient(#000, #000) top / 100% calc(100% - 22px) no-repeat,
-		linear-gradient(to left, transparent 92px, #000 124px) bottom / 100% 22px no-repeat;
+		linear-gradient(#000, #000) top / 100% calc(100% - 24px) no-repeat,
+		linear-gradient(to left, transparent 92px, #000 124px) bottom / 100% 24px no-repeat;
 	mask:
-		linear-gradient(#000, #000) top / 100% calc(100% - 22px) no-repeat,
-		linear-gradient(to left, transparent 92px, #000 124px) bottom / 100% 22px no-repeat;
+		linear-gradient(#000, #000) top / 100% calc(100% - 24px) no-repeat,
+		linear-gradient(to left, transparent 92px, #000 124px) bottom / 100% 24px no-repeat;
 }
 
 .volt-agent-user-read-more {
@@ -1097,7 +1108,7 @@
 	position: absolute;
 	right: 0;
 	bottom: 0;
-	height: 22px;
+	height: 24px;
 	align-items: center;
 	gap: 5px;
 	margin: 0;
@@ -1108,7 +1119,7 @@
 	font: inherit;
 	font-size: 12px;
 	font-weight: 500;
-	line-height: 22px;
+	line-height: 24px;
 	opacity: 0.7;
 	cursor: pointer;
 }
@@ -1133,22 +1144,6 @@
 
 .volt-agent-turn.user .volt-agent-bubble.clamped .volt-agent-user-read-more {
 	display: inline-flex;
-}
-
-/* Stop (while the prompt runs) or Rewind holds the corner, so Read more (and its fade) sits left of it. */
-.volt-agent-turn.user.running .volt-agent-bubble.clamped .volt-agent-user-read-more,
-.volt-agent-turn.user.has-rewind .volt-agent-bubble.clamped .volt-agent-user-read-more {
-	right: 24px;
-}
-
-.volt-agent-turn.user.running .volt-agent-bubble.clamped .volt-agent-text,
-.volt-agent-turn.user.has-rewind .volt-agent-bubble.clamped .volt-agent-text {
-	-webkit-mask:
-		linear-gradient(#000, #000) top / 100% calc(100% - 22px) no-repeat,
-		linear-gradient(to left, transparent 116px, #000 148px) bottom / 100% 22px no-repeat;
-	mask:
-		linear-gradient(#000, #000) top / 100% calc(100% - 22px) no-repeat,
-		linear-gradient(to left, transparent 116px, #000 148px) bottom / 100% 22px no-repeat;
 }
 
 .volt-agent-turn.user .volt-agent-text > .volt-agent-searchable {
@@ -1366,23 +1361,23 @@ pre.volt-agent-searchable {
 	display: flex;
 	align-items: center;
 	justify-content: flex-start;
-	gap: 2px;
+	gap: 6px;
 	width: 100%;
-	margin-top: 4px;
-	min-height: 22px;
+	margin-top: 8px;
+	min-height: 24px;
 }
 
 .volt-agent-ago {
-	font-size: 11px;
-	line-height: 22px;
-	color: var(--vscode-descriptionForeground);
-	margin-left: 6px;
+	font-size: 14px;
+	line-height: 24px;
+	color: var(--volt-md-fg-tertiary, var(--vscode-descriptionForeground));
+	margin-left: 8px;
 	margin-right: 2px;
 }
 
 .volt-agent-footer-btn {
 	width: 20px;
-	height: 22px;
+	height: 24px;
 	padding: 0;
 	border: 0;
 	border-radius: 4px;
@@ -1416,7 +1411,7 @@ pre.volt-agent-searchable {
 }
 
 .volt-agent-footer-btn .codicon {
-	font-size: 14px;
+	font-size: 16px;
 }
 
 .volt-agent-footer-btn .volt-agent-svg-icon,
@@ -6017,9 +6012,11 @@ pre.volt-agent-searchable {
 	display: flex;
 	align-items: center;
 	justify-content: flex-start;
-	flex-wrap: wrap;
+	/* One row, always: the long names (project, branch, runner) give way with an ellipsis. */
+	flex-wrap: nowrap;
 	gap: 2px;
 	width: 100%;
+	min-width: 0;
 	max-width: 720px;
 	margin: 0 auto 10px;
 	padding: 0 4px;
@@ -6040,6 +6037,8 @@ pre.volt-agent-searchable {
 	align-items: center;
 	gap: 4px;
 	height: 22px;
+	flex: 0 1 auto;
+	min-width: 0;
 	max-width: 220px;
 	padding: 0 6px;
 	border: 0;
@@ -6055,13 +6054,17 @@ pre.volt-agent-searchable {
 	border-radius: 6px;
 }
 
-/* The permissions picker joins the row in a new chat (agentEditor.ts placeAccess). */
+/* The permissions picker joins the row in a new chat (agentEditor.ts placeAccess). Short: it keeps its width. */
 .volt-agent-landing-chrome .volt-agent-status-access {
+	flex: 0 0 auto;
+	white-space: nowrap;
 	padding: 0 6px;
 	color: color-mix(in srgb, var(--vscode-foreground) 68%, transparent);
 }
 
 .volt-agent-landing-pick .label {
+	flex: 0 1 auto;
+	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -6092,6 +6095,11 @@ pre.volt-agent-searchable {
 
 .volt-agent-landing-pick .trigger-icon .codicon {
 	font-size: 13px;
+}
+
+.volt-agent-landing-pick .trigger-icon .volt-aws-icon {
+	display: block;
+	flex-shrink: 0;
 }
 
 /* This Mac: the same 13px as the access trigger's lock. */
@@ -11339,8 +11347,9 @@ pre.volt-agent-searchable {
 	align-items: center;
 	justify-content: center;
 	position: absolute;
-	right: 5px;
-	bottom: 9px;
+	/* Outside the pill, to its left, centred on the last text line (8px padding plus half of 24px - 20px). */
+	right: calc(100% + 6px);
+	bottom: 10px;
 	z-index: 3;
 	visibility: hidden;
 }

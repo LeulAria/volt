@@ -397,6 +397,11 @@ export class ServerTunnels extends Disposable {
 		return [...this.runners.values()].map(runner => runner.current).filter(status => status.state === 'on' && !!status.url).map(status => ({ via: status.kind, url: status.url! }));
 	}
 
+	/** The state of one tunnel, undefined when it is off. */
+	current(kind: VoltTunnelKind): IVoltTunnelStatus | undefined {
+		return this.runners.get(kind)?.current;
+	}
+
 	async status(): Promise<IVoltConnectStatus> {
 		const probes = await this.probe();
 		const tunnels: IVoltTunnelStatus[] = (['cloudflare', 'ssh'] as const).map(kind => this.runners.get(kind)?.current
@@ -529,7 +534,7 @@ export class ServerTunnels extends Disposable {
 				}
 				return last.replace(/^\S+\s+(ERR|WRN|INF)\s+/, '').trim();
 			},
-			check: async url => await this.reaches(url, 8, 3_000, true)
+			check: async url => await this.reaches(url, 16, 1_500, true)
 				? { reachable: true }
 				: { reachable: false, note: 'Cloudflare does not answer at this address yet. Wait a minute, or stop the tunnel and start it again.' },
 		};

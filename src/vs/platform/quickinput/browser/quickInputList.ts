@@ -475,7 +475,7 @@ class QuickPickItemElementRenderer extends BaseQuickInputListRenderer<QuickPickI
 		// if we have a tooltip, that will be the hover,
 		// with the saneDescription as fallback if it
 		// is defined
-		if (!element.saneTooltip && element.saneDescription) {
+		if (!element.saneTooltip && !mainItem.noHover && element.saneDescription) {
 			descriptionTitle = {
 				markdown: {
 					value: escape(element.saneDescription),
@@ -504,7 +504,7 @@ class QuickPickItemElementRenderer extends BaseQuickInputListRenderer<QuickPickI
 		if (element.saneDetail) {
 			let title: IManagedHoverTooltipMarkdownString | undefined;
 			// If we have a tooltip, we want that to be shown and not any other hover
-			if (!element.saneTooltip) {
+			if (!element.saneTooltip && !mainItem.noHover) {
 				title = {
 					markdown: {
 						value: escape(element.saneDetail),

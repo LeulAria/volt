@@ -1,13 +1,10 @@
 import {
-  BoxGeometry,
-  CircleGeometry,
   CylinderGeometry,
   ExtrudeGeometry,
   Group,
   Mesh,
   MeshBasicMaterial,
-  MeshPhysicalMaterial,
-  MeshStandardMaterial,
+  type MeshPhysicalMaterial,
   PlaneGeometry,
   Raycaster,
   Shape,
@@ -17,7 +14,19 @@ import {
   type Camera,
   type Texture,
 } from "three";
+import {
+  createButton,
+  createFlash,
+  createHardwareMaterials,
+  createLens,
+  loft,
+  placeOnEdge,
+  roundedShape,
+  roundOver,
+} from "./hardware.ts";
 import type { PhoneDisplayLayout } from "./phoneScene.ts";
+import { DEVICE_FINISHES } from "./shapeProfile.ts";
+import { addScreenGlass } from "./studio.ts";
 
 const HEIGHT = 2.2;
 const DEPTH = 0.075;
@@ -42,43 +51,30 @@ function panelPath(
   const bottom = -HEIGHT / 2 + inset;
   const top = HEIGHT / 2 - inset;
   const path = new Shape();
+  // Circle-like arcs: a cubic's handles at 0.552 of the radius.
+  const pull = radius * (1 - 0.5523);
   if (side === "left") {
     path.moveTo(left + radius, bottom);
     path.lineTo(right, bottom);
     path.lineTo(right, top);
     path.lineTo(left + radius, top);
-    path.quadraticCurveTo(left, top, left, top - radius);
+    path.bezierCurveTo(left + pull, top, left, top - pull, left, top - radius);
     path.lineTo(left, bottom + radius);
-    path.quadraticCurveTo(left, bottom, left + radius, bottom);
+    path.bezierCurveTo(left, bottom + pull, left + pull, bottom, left + radius, bottom);
   } else {
     path.moveTo(left, bottom);
     path.lineTo(right - radius, bottom);
-    path.quadraticCurveTo(right, bottom, right, bottom + radius);
+    path.bezierCurveTo(right - pull, bottom, right, bottom + pull, right, bottom + radius);
     path.lineTo(right, top - radius);
-    path.quadraticCurveTo(right, top, right - radius, top);
+    path.bezierCurveTo(right, top - pull, right - pull, top, right - radius, top);
     path.lineTo(left, top);
   }
   path.closePath();
   return path;
 }
 
-function roundedRectPath(width: number, height: number, radius: number) {
-  const path = new Shape();
-  path.moveTo(-width / 2 + radius, -height / 2);
-  path.lineTo(width / 2 - radius, -height / 2);
-  path.quadraticCurveTo(width / 2, -height / 2, width / 2, -height / 2 + radius);
-  path.lineTo(width / 2, height / 2 - radius);
-  path.quadraticCurveTo(width / 2, height / 2, width / 2 - radius, height / 2);
-  path.lineTo(-width / 2 + radius, height / 2);
-  path.quadraticCurveTo(-width / 2, height / 2, -width / 2, height / 2 - radius);
-  path.lineTo(-width / 2, -height / 2 + radius);
-  path.quadraticCurveTo(-width / 2, -height / 2, -width / 2 + radius, -height / 2);
-  path.closePath();
-  return path;
-}
-
 function coverPath(halfWidth: number) {
-  return roundedRectPath(halfWidth - INSET * 2 - 0.02, HEIGHT - INSET * 2 - 0.04, 0.07);
+  return roundedShape(halfWidth - INSET * 2 - 0.02, HEIGHT - INSET * 2 - 0.04, 0.07);
 }
 
 export function createAndroidFoldScene(
@@ -95,57 +91,15 @@ export function createAndroidFoldScene(
   const left = new Group();
   const right = new Group();
   orientation.add(left, right);
-  const frameMetal = new MeshStandardMaterial({
-    color: 0xa3abb2,
-    metalness: 0.9,
-    roughness: 0.28,
-  });
-  const polishedMetal = new MeshStandardMaterial({
-    color: 0xc4cad0,
-    metalness: 0.95,
-    roughness: 0.16,
-  });
-  const bezel = new MeshPhysicalMaterial({
-    color: 0x0b0d10,
-    metalness: 0.1,
-    roughness: 0.2,
-    clearcoat: 1,
-  });
-  const backGlass = new MeshPhysicalMaterial({
-    color: 0x2c3237,
-    metalness: 0.35,
-    roughness: 0.52,
-    clearcoat: 0.4,
-    clearcoatRoughness: 0.6,
-  });
-  const island = new MeshPhysicalMaterial({
-    color: 0x1a1e22,
-    metalness: 0.55,
-    roughness: 0.3,
-    clearcoat: 1,
-  });
-  const lensMaterial = new MeshPhysicalMaterial({
-    color: 0x061022,
-    metalness: 0.6,
-    roughness: 0.1,
-    clearcoat: 1,
-  });
-  const flashMaterial = new MeshBasicMaterial({ color: 0xf2ead6 });
+  const hardware = createHardwareMaterials(DEVICE_FINISHES.pixelObsidian);
+  const frameMetal = hardware.metal;
+  const polishedMetal = hardware.polish;
+  const bezel = hardware.bezel;
+  const backGlass = hardware.back;
   const displayMaterial = new MeshBasicMaterial({ map: texture, toneMapped: false });
   const hitMaterial = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   const coverMaterial = new MeshBasicMaterial({ map: texture, toneMapped: false });
-  const materials = [
-    frameMetal,
-    polishedMetal,
-    bezel,
-    backGlass,
-    island,
-    lensMaterial,
-    flashMaterial,
-    displayMaterial,
-    hitMaterial,
-    coverMaterial,
-  ];
+  const materials = [hardware, displayMaterial, hitMaterial, coverMaterial];
 
   left.position.z = PIVOT_Z;
   const leftBody = new Group();
@@ -159,8 +113,8 @@ export function createAndroidFoldScene(
         bevelEnabled: true,
         bevelSize: BEVEL,
         bevelThickness: BEVEL,
-        bevelSegments: 3,
-        curveSegments: 12,
+        bevelSegments: 5,
+        curveSegments: 20,
       }),
       frameMetal,
     );
@@ -199,11 +153,22 @@ export function createAndroidFoldScene(
   const screenPositions = screenGeometry.getAttribute("position");
   const screenUvs = screenGeometry.getAttribute("uv");
   const baseX = new Float32Array(screenPositions.count);
+  const rows = 48;
+  const cornerRows = 10;
   for (let i = 0; i < screenPositions.count; i++) {
-    const y = screenPositions.getY(i);
     const outerX = screenWidth / 2;
     const outerY = screenHeight / 2;
     const radius = 0.076;
+    // The first and last rows step around the corner's arc, so it is round rather than cut off.
+    const row = Math.floor(i / 41);
+    const fromEdge = Math.min(row, rows - row);
+    const straight = outerY - radius;
+    const reach =
+      fromEdge < cornerRows
+        ? straight + radius * Math.cos((fromEdge / cornerRows) * (Math.PI / 2))
+        : straight * (1 - (fromEdge - cornerRows) / (rows / 2 - cornerRows));
+    const y = row <= rows / 2 ? reach : -reach;
+    screenPositions.setY(i, y);
     const cornerY = Math.max(0, Math.abs(y) - (outerY - radius));
     const limit = outerX - radius + Math.sqrt(Math.max(0, radius * radius - cornerY * cornerY));
     const x = Math.max(-limit, Math.min(limit, screenPositions.getX(i)));
@@ -214,6 +179,8 @@ export function createAndroidFoldScene(
   const innerSurface = new Mesh(screenGeometry, displayMaterial);
   innerSurface.name = "continuous-inner-screen";
   orientation.add(innerSurface);
+  // Shares the folding surface, so its reflections bend with it.
+  const innerGlass = addScreenGlass(innerSurface, 0.0012, screenGeometry);
   const spineSlack = 0.15;
   const spine = new Mesh(
     new CylinderGeometry(
@@ -237,6 +204,7 @@ export function createAndroidFoldScene(
   cover.position.set(-halfWidth / 2, 0, -DEPTH / 2 - 0.003);
   cover.rotation.y = Math.PI;
   leftBody.add(cover);
+  const coverGlass = addScreenGlass(cover, 0.0012);
 
   const rearCamera = new Group();
   rearCamera.name = "rear-camera";
@@ -249,48 +217,44 @@ export function createAndroidFoldScene(
   );
   rearCamera.rotation.y = Math.PI;
   right.add(rearCamera);
-  const plateDepth = 0.02;
+  const plateFront = 0.026;
   const plate = new Mesh(
-    new ExtrudeGeometry(roundedRectPath(islandWidth, islandHeight, 0.07), {
-      depth: plateDepth,
-      bevelEnabled: true,
-      bevelSize: 0.008,
-      bevelThickness: 0.006,
-      bevelSegments: 3,
-      curveSegments: 12,
-    }),
-    island,
+    loft(
+      islandWidth,
+      islandHeight,
+      0.07,
+      [
+        [-0.004, -0.001],
+        [0, 0.004],
+        ...roundOver(0, plateFront - 0.008, 0.008, 0.008),
+        [0.01, plateFront],
+        [0.02, plateFront],
+      ],
+      true,
+    ),
+    hardware.plateau,
   );
   plate.name = "camera-plate";
   rearCamera.add(plate);
-  const plateFront = plateDepth + 0.006;
   for (const [x, radius] of [
-    [-0.14, 0.05],
-    [-0.01, 0.05],
-    [0.105, 0.036],
+    [-0.145, 0.05],
+    [-0.015, 0.05],
+    [0.1, 0.038],
   ] as const) {
-    const ring = new Mesh(
-      new CylinderGeometry(radius + 0.012, radius + 0.012, 0.012, 32),
-      frameMetal,
-    );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.set(x, 0, plateFront + 0.004);
-    rearCamera.add(ring);
-    const lens = new Mesh(new CircleGeometry(radius, 32), lensMaterial);
-    lens.name = "camera-lens";
-    lens.position.set(x, 0, plateFront + 0.0105);
+    const lens = createLens(radius, 0.012, true, hardware);
+    lens.position.set(x, 0, plateFront);
     rearCamera.add(lens);
   }
-  const flash = new Mesh(new CircleGeometry(0.018, 20), flashMaterial);
-  flash.position.set(0.185, 0.045, plateFront + 0.0005);
+  const flash = createFlash(0.016, hardware);
+  flash.position.set(0.185, 0.045, plateFront + 0.0008);
   rearCamera.add(flash);
 
   for (const [y, length] of [
     [0.52, 0.16],
     [0.2, 0.3],
   ] as const) {
-    const key = new Mesh(new BoxGeometry(0.02, length, DEPTH * 0.45), frameMetal);
-    key.position.set(halfWidth + 0.008, y, 0);
+    const key = createButton(length, DEPTH * 0.45, false, hardware);
+    placeOnEdge(key, "right", y, halfWidth * 2, HEIGHT, 0);
     right.add(key);
   }
 
@@ -329,6 +293,7 @@ export function createAndroidFoldScene(
       }
     }
     screenPositions.needsUpdate = true;
+    screenGeometry.computeVertexNormals();
     screenGeometry.computeBoundingBox();
     screenGeometry.computeBoundingSphere();
     updateVisibleScreen();
@@ -393,6 +358,8 @@ export function createAndroidFoldScene(
       return activeLayout.rotation === Math.PI ? { x: 1 - across, y: 1 - v } : { x: across, y: v };
     },
     dispose() {
+      innerGlass.dispose();
+      coverGlass.dispose();
       root.traverse((object) => {
         if (object instanceof Mesh) object.geometry.dispose();
       });

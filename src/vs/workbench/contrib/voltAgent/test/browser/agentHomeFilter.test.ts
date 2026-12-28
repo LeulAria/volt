@@ -9,16 +9,23 @@ import {
 	anyHomeFilterActive,
 	defaultAgentHomeViewState,
 	groupingLabel,
+	isCloudShown,
+	isEnvironmentFilterActive,
+	isMachineShown,
 	isStatusFilterActive,
 	placeChatInOrder,
 	reviveAgentHomeViewState,
 	reviveManualChatOrder,
 	serializeAgentHomeViewState,
+	sessionEnvironmentTag,
+	sessionMachineId,
 	sessionPassesHomeFilters,
 	sessionPrimaryStatus,
 	sessionSourceTag,
 	sessionStatusTags,
 	sortSessionsForHome,
+	toggleCloudFilter,
+	toggleMachineFilter,
 	updatedBucketId,
 } from '../../browser/home/agentHomeFilter.js';
 import { IAgentSessionMeta } from '../../../../services/voltRuntime/common/history/agentHistory.js';
@@ -202,5 +209,72 @@ suite('Agent home filter model', () => {
 		assert.deepStrictEqual(reviveManualChatOrder({ a: 1 }), []);
 		const state = reviveAgentHomeViewState(serializeAgentHomeViewState({ ...defaultAgentHomeViewState(), chatOrder: 'manual' }));
 		assert.strictEqual(state.chatOrder, 'manual');
+	});
+
+	test('a chat belongs to the machine it was copied from, or the one it launched', () => {
+		const copied = session({ id: 'copied', machine: { id: 'w111111', label: 'AWS · t4g.medium' } });
+		const launcher = session({ id: 'launcher' });
+		const chatMachines = new Map([['launcher', 'w222222']]);
+		assert.strictEqual(sessionMachineId(copied, chatMachines), 'w111111');
+		assert.strictEqual(sessionMachineId(launcher, chatMachines), 'w222222');
+		assert.strictEqual(sessionMachineId(launcher), undefined);
+		assert.strictEqual(sessionEnvironmentTag(copied), 'cloud');
+		assert.strictEqual(sessionEnvironmentTag(launcher, chatMachines), 'cloud');
+		assert.strictEqual(sessionEnvironmentTag(session()), 'local');
+	});
+
+	test('the Environment filter hides one machine and leaves the rest', () => {
+		const a = session({ id: 'a', machine: { id: 'w111111', label: 'a' } });
+		const b = session({ id: 'b', machine: { id: 'w222222', label: 'b' } });
+		const local = session({ id: 'local' });
+		const listed = ['w111111', 'w222222'];
+		const all = defaultAgentHomeViewState();
+		assert.ok([a, b, local].every(item => sessionPassesHomeFilters(item, all)));
+		assert.ok(isCloudShown(all, listed) && !isEnvironmentFilterActive(all));
+
+		const withoutA = toggleMachineFilter(all, 'w111111', listed);
+		assert.ok(!sessionPassesHomeFilters(a, withoutA));
+		assert.ok(sessionPassesHomeFilters(b, withoutA) && sessionPassesHomeFilters(local, withoutA));
+		assert.ok(!isMachineShown(withoutA, 'w111111') && isMachineShown(withoutA, 'w222222'));
+		assert.ok(!isCloudShown(withoutA, listed), 'Cloud (All) reads unchecked with a machine hidden');
+		assert.ok(isEnvironmentFilterActive(withoutA) && anyHomeFilterActive(withoutA));
+		assert.deepStrictEqual(toggleMachineFilter(withoutA, 'w111111', listed).hiddenMachines.size, 0, 'checking it again shows it');
+
+		// Unchecking the last machine that shows is Cloud off, with nothing left hidden for later.
+		const none = toggleMachineFilter(withoutA, 'w222222', listed);
+		assert.ok(!none.environment.has('cloud') && none.hiddenMachines.size === 0);
+		assert.ok(!sessionPassesHomeFilters(a, none) && !sessionPassesHomeFilters(b, none) && sessionPassesHomeFilters(local, none));
+
+		// From Cloud off, checking one machine shows that machine alone.
+		const onlyB = toggleMachineFilter(none, 'w222222', listed);
+		assert.ok(sessionPassesHomeFilters(b, onlyB) && !sessionPassesHomeFilters(a, onlyB));
+
+		// Cloud (All) turns every machine back on, then cloud chats off.
+		const everything = toggleCloudFilter(onlyB, listed);
+		assert.ok(sessionPassesHomeFilters(a, everything) && sessionPassesHomeFilters(b, everything));
+		const off = toggleCloudFilter(everything, listed);
+		assert.ok(!off.environment.has('cloud') && sessionPassesHomeFilters(local, off) && !sessionPassesHomeFilters(a, off));
+	});
+
+	test('a chat that launched a machine is filtered with that machine', () => {
+		const launcher = session({ id: 'launcher' });
+		const chatMachines = new Map([['launcher', 'w222222']]);
+		const hidden = toggleMachineFilter(defaultAgentHomeViewState(), 'w222222', ['w111111', 'w222222']);
+		assert.ok(!sessionPassesHomeFilters(launcher, hidden, undefined, undefined, chatMachines));
+		assert.ok(sessionPassesHomeFilters(launcher, hidden), 'without the map it is a chat of this computer');
+		const localOff = { ...defaultAgentHomeViewState(), environment: new Set(['cloud' as const]) };
+		assert.ok(sessionPassesHomeFilters(launcher, localOff, undefined, undefined, chatMachines));
+		assert.ok(!sessionPassesHomeFilters(launcher, localOff));
+	});
+
+	test('hidden machines are stored with the view, and an older view hides none', () => {
+		const hidden = toggleMachineFilter(defaultAgentHomeViewState(), 'w111111', ['w111111', 'w222222']);
+		const json = JSON.parse(JSON.stringify(serializeAgentHomeViewState(hidden)));
+		assert.deepStrictEqual(json.hiddenMachines, ['w111111']);
+		assert.deepStrictEqual([...reviveAgentHomeViewState(json).hiddenMachines], ['w111111']);
+		const { hiddenMachines: _dropped, ...older } = json;
+		assert.strictEqual(reviveAgentHomeViewState(older).hiddenMachines.size, 0);
+		assert.deepStrictEqual([...reviveAgentHomeViewState({ ...json, hiddenMachines: ['w1', 7, null] }).hiddenMachines], ['w1']);
+		assert.strictEqual(defaultAgentHomeViewState().hiddenMachines.size, 0);
 	});
 });

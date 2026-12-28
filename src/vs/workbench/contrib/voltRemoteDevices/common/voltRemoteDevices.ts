@@ -17,8 +17,8 @@ import type { IInstantiationService } from '../../../../platform/instantiation/c
 
 export const REMOTE_DEVICES_FEATURE_ID = 'remoteDevices';
 
-/** How a device connects: on this network, over Tailscale, through a Cloudflare tunnel, or SSH. */
-export type VoltConnectionKind = 'lan' | 'tailscale' | 'cloudflare' | 'ssh';
+/** How a device connects: on this network, through Volt Relay, over Tailscale, through a Cloudflare tunnel, or SSH. */
+export type VoltConnectionKind = 'lan' | 'relay' | 'tailscale' | 'cloudflare' | 'ssh';
 
 /** What Volt Settings lends the page to draw with (its rows, groups and labels). */
 export interface IDevicesPageHost {
@@ -42,4 +42,6 @@ export interface IDevicesPage {
 /** What the loaded module gives core (`IVoltFeatureModuleService.activate('remoteDevices')`). */
 export interface IVoltRemoteDevicesModule {
 	createDevicesPage(instantiationService: IInstantiationService, host: IDevicesPageHost): IDevicesPage;
+	/** Add Device on its own, over whatever the window shows. */
+	showAddDevice(instantiationService: IInstantiationService, container: HTMLElement, kind?: VoltConnectionKind): void;
 }

@@ -263,7 +263,7 @@ export interface IVoltPairingUrl {
 	readonly kind: VoltRouteKind;
 	readonly url: string;
 	/** Reached through this tunnel rather than one of the machine's own addresses. */
-	readonly via?: VoltTunnelKind;
+	readonly via?: VoltTunnelKind | 'relay';
 }
 
 export interface IVoltPairingCode {
@@ -304,6 +304,18 @@ export interface IVoltTunnelStatus {
 	readonly ssh?: IVoltSshTunnelOptions;
 }
 
+/** This computer's fixed link on Volt Relay, which always leads to its current tunnel. */
+export interface IVoltRelayConnectStatus {
+	/** This Volt is connected to a relay. */
+	readonly paired: boolean;
+	readonly host?: string;
+	readonly name?: string;
+	readonly state: 'off' | 'starting' | 'on' | 'error';
+	/** The link while it is on, without a pairing code. */
+	readonly link?: string;
+	readonly error?: string;
+}
+
 /** Everything the Add Device dialog needs to offer each way of connecting. */
 export interface IVoltConnectStatus {
 	/** The server listens on the network (Wi-Fi and Tailscale need it; tunnels do not). */
@@ -328,6 +340,8 @@ export interface IVoltConnectStatus {
 	/** `Host` entries from ~/.ssh/config, without patterns. */
 	readonly sshHosts: readonly string[];
 	readonly tunnels: readonly IVoltTunnelStatus[];
+	/** Missing from a server older than this. */
+	readonly relay?: IVoltRelayConnectStatus;
 }
 
 export interface IVoltPairedDevice {

@@ -1,0 +1,24 @@
+{
+	"$schema": "https://openapi.vercel.sh/vercel.json",
+	"framework": null,
+	"regions": [
+		"dub1"
+	],
+	"build": {
+		"env": {
+			"NODEJS_HELPERS": "0"
+		}
+	},
+	"functions": {
+		"api/index.mjs": {
+			"maxDuration": 300,
+			"includeFiles": "{bin,src}/**"
+		}
+	},
+	"rewrites": [
+		{
+			"source": "/(.*)",
+			"destination": "/api/index?__path=/$1"
+		}
+	]
+}

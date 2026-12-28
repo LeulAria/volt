@@ -14,6 +14,7 @@ import { harnessSubagentChatId } from '../../../../services/voltRuntime/common/o
 import { IAgentOrchestratorService } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
 import { openAgentPanel } from '../workspace/agentPanels.js';
 import { revealAgentSideChat } from '../workspace/agentSurfaceHost.js';
+import { CloudTaskChats } from '../cloud/cloudTaskChats.js';
 import { HarnessSubagentChats } from './harnessSubagentChats.js';
 
 export const IAgentSubagentChatService = createDecorator<IAgentSubagentChatService>('voltAgentSubagentChatService');
@@ -46,6 +47,10 @@ class AgentSubagentChatService extends Disposable implements IAgentSubagentChatS
 	) {
 		super();
 		this.writer = agentServerEnabled(configurationService) ? undefined : this._register(instantiationService.createInstance(HarnessSubagentChats));
+		// Cloud tasks' chats are written by the same rule: here when agents run in this window.
+		if (!agentServerEnabled(configurationService)) {
+			this._register(instantiationService.createInstance(CloudTaskChats));
+		}
 	}
 
 	async open(parentSessionId: string, taskId: string): Promise<void> {

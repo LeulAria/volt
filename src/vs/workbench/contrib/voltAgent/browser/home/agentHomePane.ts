@@ -127,12 +127,13 @@ import {
 	reviveManualChatOrder,
 	serializeAgentHomeViewState,
 	sessionFolders,
+	sessionMachineId,
 	sessionPrimaryStatus,
 	sortSessionsForHome,
 	effectiveSubGrouping,
 	withGrouping,
 } from './agentHomeFilter.js';
-import { showAgentHomeFilterMenu } from './agentHomeFilterMenu.js';
+import { IAgentHomeFilterMachine, showAgentHomeFilterMenu } from './agentHomeFilterMenu.js';
 import { showAgentHomeNewChatMenu } from './agentHomeNewChatMenu.js';
 import {
 	AGENT_HOME_GROUP_EXPAND_ALL,
@@ -2534,7 +2535,10 @@ export class AgentHomePane extends Disposable {
 				this.openFromKeyboard(element.session.id);
 				return;
 			}
-			void this.activate(element).finally(() => {
+			// A cloud task's menu opens at its row, not at the corner of the pane.
+			const row = (e.browserEvent?.target instanceof HTMLElement ? e.browserEvent.target.closest<HTMLElement>('.monaco-list-row') : null)
+				?? tree.getHTMLElement().querySelector<HTMLElement>('.monaco-list-row.focused') ?? undefined;
+			void this.activate(element, row).finally(() => {
 				if (element.type === 'newChat' || element.type === 'action' || element.type === 'more' || element.type === 'empty') {
 					tree.setSelection([]);
 					tree.setFocus([]);
@@ -2566,6 +2570,14 @@ export class AgentHomePane extends Disposable {
 					return;
 				}
 				this.showSessionMenu(element.session, anchor);
+				return;
+			}
+			if (element?.type === 'cloud') {
+				e.browserEvent.preventDefault();
+				e.browserEvent.stopPropagation();
+				const target = e.browserEvent.target;
+				const row = isHTMLElement(e.anchor) ? e.anchor : isHTMLElement(target) ? target.closest<HTMLElement>('.monaco-list-row') : undefined;
+				this.cloudMenu.show(element.task, row ?? this.cloudAnchor);
 				return;
 			}
 			if (element?.type === 'sessionItem' && element.kind.startsWith('artifact')) {
@@ -4887,7 +4899,50 @@ export class AgentHomePane extends Disposable {
 			setWorkingSection: on => void pane.configurationService.updateValue(AGENT_HOME_WORKING_SECTION_SETTING, on),
 			collapseAll: () => pane.collapseAll(),
 			markAllAsRead: () => pane.markAllAsRead(),
+			get machines() {
+				return pane.filterMachines();
+			},
 			...(pane.scoped ? {} : { newGroup: () => pane.newChatGroup() }),
+		});
+	}
+
+	/** Chat id to the cloud machine it launched. Empty in a machine's own window: every chat there is that machine's. */
+	private chatMachines(): Map<string, string> {
+		const map = new Map<string, string>();
+		if (this.cloudMachines.windowMachineId) {
+			return map;
+		}
+		for (const machine of this.cloudMachines.machines()) {
+			if (machine.chatId && machine.provider !== 'device') {
+				map.set(machine.chatId, machine.id);
+			}
+		}
+		return map;
+	}
+
+	/** The cloud machines that have chats in this list, newest chat first, for the Environment filter. */
+	private filterMachines(): IAgentHomeFilterMachine[] {
+		const chatMachines = this.chatMachines();
+		const found = new Map<string, { label: string; stamp: number }>();
+		for (const session of this.history.list({ includeArchived: this.viewState.archived === 'show', inWindow: true })) {
+			const id = sessionMachineId(session, chatMachines);
+			if (!id) {
+				continue;
+			}
+			const stamp = session.updatedAt || session.createdAt;
+			const known = found.get(id);
+			if (!known) {
+				found.set(id, { label: session.machine?.label ?? id, stamp });
+			} else if (stamp > known.stamp) {
+				known.stamp = stamp;
+			}
+		}
+		return [...found].sort((a, b) => b[1].stamp - a[1].stamp).map(([id, entry]) => {
+			const machine = this.cloudMachines.machine(id);
+			// "AWS · t4g.medium · volt-w9b14fa": two machines of one size are told apart by the name.
+			const name = machine ? machineLabel(machine) : entry.label;
+			const host = machine?.tailnetHost ?? id;
+			return { id, label: name.includes(host) ? name : `${name} · ${host}`, provider: machine?.provider === 'device' ? 'device' : 'aws' };
 		});
 	}
 
@@ -5530,7 +5585,7 @@ export class AgentHomePane extends Disposable {
 		}
 	}
 
-	private async activate(element: AgentHomeElement): Promise<void> {
+	private async activate(element: AgentHomeElement, row?: HTMLElement): Promise<void> {
 		switch (element.type) {
 			case 'newChat':
 				await this.startChat({ kind: 'active' });
@@ -5546,7 +5601,12 @@ export class AgentHomePane extends Disposable {
 			case 'cloudHeader':
 				return;
 			case 'cloud':
-				this.cloudMenu.show(element.task, this.cloudAnchor);
+				// A task reads as the chat that sent it; one sent before chats kept them has only its menu.
+				if (element.task.origin.chatId) {
+					await this.openChat(element.task.origin.chatId);
+				} else {
+					this.cloudMenu.show(element.task, row ?? this.cloudAnchor);
+				}
 				return;
 			case 'folder':
 				await this.openProject(element);
@@ -5840,7 +5900,7 @@ export class AgentHomePane extends Disposable {
 			.filter(group => !this.scoped || (!!scope && sessionInProject(group.session, scope.root) && matches(group.session)));
 		this.live = agentHomeLiveWork(this.orchestrator.getState());
 		const groupMembers = new Map<string, readonly string[]>();
-		const tree = this.withSessionItems([...(this.scoped ? [] : buildCloudHomeNodes(this.cloud.tasks)), ...buildAgentHomeTree(folders, sessions, this.viewState, { repos: this.repos, limits: this.limits, keep: shownAgentChat(), prTags, runGroups, workingShelf: this.workingSection, live: this.live, manualOrder: this.manualOrder, groupMembers, chatGroups: this.chatGroups })]);
+		const tree = this.withSessionItems([...(this.scoped ? [] : buildCloudHomeNodes(this.cloud.tasks)), ...buildAgentHomeTree(folders, sessions, this.viewState, { repos: this.repos, limits: this.limits, keep: shownAgentChat(), prTags, chatMachines: this.chatMachines(), runGroups, workingShelf: this.workingSection, live: this.live, manualOrder: this.manualOrder, groupMembers, chatGroups: this.chatGroups })]);
 		this.groupMembers = groupMembers;
 		const reinsert = this.builtTwoLine !== undefined && this.builtTwoLine !== this.twoLine;
 		this.builtTwoLine = this.twoLine;

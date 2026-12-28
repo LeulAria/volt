@@ -1008,20 +1008,15 @@
 	color: inherit;
 }
 
-.volt-fleet-machine-row {
+/* Two lines: the name with its state, then its facts. */
+.volt-fleet-row.volt-fleet-machine-row {
+	height: 56px;
+	gap: 12px;
 	cursor: default;
 }
 
 .volt-fleet-machine-row .volt-customize-tile .volt-aws-icon {
 	display: block;
-}
-
-.volt-fleet-machine-row .volt-customize-tile.volt-fleet-machine-active {
-	color: var(--vscode-progressBar-background, #0078d4);
-}
-
-.volt-fleet-machine-row .volt-customize-tile.volt-fleet-machine-error {
-	color: var(--vscode-errorForeground, #f14c4c);
 }
 
 /* Duration, then cost: figures in a column so rows line up. */
@@ -1330,4 +1325,322 @@
 .volt-fleet-page .volt-fleet-process-detail .section .copy .codicon {
 	font-size: 13px;
 	color: inherit;
+}
+
+/*
+ * Machines tab: the state pill, a row's line of facts, the status filter, the empty states and the
+ * details panel's sections. The pill's dot is an element, so the one that turns is HTML, not SVG.
+ */
+.volt-fleet-machine-pill {
+	--volt-fleet-pill-tone: var(--volt-customize-muted);
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 20px;
+	padding: 0 8px 0 7px;
+	border-radius: 7px;
+	box-sizing: border-box;
+	background: color-mix(in srgb, var(--volt-fleet-pill-tone) 13%, transparent);
+	color: color-mix(in srgb, var(--vscode-foreground, #e6e6e6) 82%, transparent);
+	font-size: 11.5px;
+	line-height: 1;
+	white-space: nowrap;
+}
+
+.volt-fleet-machine-pill > .dot {
+	flex: none;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	box-sizing: border-box;
+	background: var(--volt-fleet-pill-tone);
+}
+
+.volt-fleet-machine-pill.ready {
+	--volt-fleet-pill-tone: var(--vscode-testing-iconPassed, #3fb950);
+}
+
+.volt-fleet-machine-pill.stopping {
+	--volt-fleet-pill-tone: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.volt-fleet-machine-pill.failed {
+	--volt-fleet-pill-tone: var(--vscode-errorForeground, #f14c4c);
+}
+
+.volt-fleet-machine-pill.starting {
+	--volt-fleet-pill-tone: var(--vscode-progressBar-background, #0078d4);
+}
+
+/* Starting: a ring that turns. */
+.volt-fleet-machine-pill.starting > .dot {
+	width: 9px;
+	height: 9px;
+	border: 1.5px solid color-mix(in srgb, var(--volt-fleet-pill-tone) 28%, transparent);
+	border-top-color: var(--volt-fleet-pill-tone);
+	background: transparent;
+	animation: volt-fleet-machine-turn 900ms linear infinite;
+}
+
+/* Idle, stopped, terminated: nothing is happening, so nothing is tinted. */
+.volt-fleet-machine-pill.idle,
+.volt-fleet-machine-pill.ended {
+	background: var(--volt-customize-pill);
+	color: var(--volt-customize-muted);
+}
+
+.volt-fleet-machine-pill.ended > .dot {
+	border: 1px solid var(--volt-fleet-pill-tone);
+	background: transparent;
+}
+
+@keyframes volt-fleet-machine-turn {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-fleet-machine-pill.starting > .dot {
+		animation: none;
+	}
+}
+
+.volt-fleet-machine-row .volt-customize-row-copy {
+	gap: 3px;
+}
+
+.volt-fleet-machine-row .volt-customize-row-line {
+	gap: 8px;
+}
+
+.volt-fleet-machine-row .volt-customize-row-copy .name {
+	font-weight: 500;
+}
+
+/* Region, time left, price, size: each behind its icon. They give way from the right when the row is narrow. */
+.volt-fleet-machine-facts {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--volt-customize-muted);
+	font-size: 12px;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.volt-fleet-machine-facts > .fact {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-fleet-machine-facts > .fact:last-child {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+}
+
+.volt-fleet-page .volt-fleet-machine-row .volt-fleet-machine-facts .codicon[class*='codicon-'] {
+	font-size: 12px;
+	color: inherit;
+	opacity: 0.85;
+}
+
+/* What the run cost: the figure the row is read for. */
+.volt-fleet-machine-meta > .strong {
+	color: var(--volt-customize-fg);
+	font-weight: 500;
+}
+
+/* History: Launch Again shows with the pointer or the focus on the row. It keeps its room, so nothing moves. */
+.volt-fleet-machine-row.quiet-actions .volt-fleet-actions {
+	opacity: 0;
+	transition: opacity 100ms ease;
+}
+
+.volt-fleet-list .monaco-list-row:hover .volt-fleet-machine-row.quiet-actions .volt-fleet-actions,
+.volt-fleet-list .monaco-list-row.focused .volt-fleet-machine-row.quiet-actions .volt-fleet-actions,
+.volt-fleet-list .monaco-list-row.selected .volt-fleet-machine-row.quiet-actions .volt-fleet-actions,
+.volt-fleet-machine-row.quiet-actions .volt-fleet-actions:focus-within {
+	opacity: 1;
+}
+
+/* The status filter, over Running and History. */
+.volt-fleet-machines-filter {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin: 18px 0 -6px;
+}
+
+.volt-fleet-tab-agents .volt-fleet-machines-filter {
+	display: none;
+}
+
+/* The chips are the pull requests page's (.volt-customize-chip); the count after the label is the only addition. */
+.volt-fleet-machines-filter .volt-customize-chip > .count {
+	color: var(--volt-customize-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-fleet-machines-filter .volt-customize-chip > .count.zero {
+	opacity: 0.6;
+}
+
+/* Nothing to list: an icon and one line, in the card's place. */
+.volt-fleet-machines-empty {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 44px;
+	padding: 0 14px;
+	border: 1px dashed var(--volt-customize-line);
+	border-radius: 12px;
+	box-sizing: border-box;
+	color: var(--volt-customize-muted);
+	font-size: 12.5px;
+	line-height: 1.4;
+}
+
+.volt-fleet-machines-empty > .icon {
+	flex: none;
+	display: inline-flex;
+}
+
+.volt-fleet-page .volt-fleet-machines-empty > .icon .codicon[class*='codicon-'] {
+	font-size: 14px;
+	color: inherit;
+	opacity: 0.85;
+}
+
+/* The details panel of a machine. The Agents tab's process panel shares the base rules above; these are the machine's own. */
+.volt-fleet-machine-detail .head {
+	gap: 10px;
+}
+
+.volt-fleet-machine-detail .head .mark {
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	border-radius: 7px;
+	background: var(--volt-customize-tile);
+	color: color-mix(in srgb, var(--vscode-foreground, #e6e6e6) 78%, transparent);
+}
+
+.volt-fleet-machine-detail .head .mark .volt-aws-icon {
+	display: block;
+}
+
+/* Under the name, not at the panel's foot: no rule above it and no padding of its own. */
+.volt-fleet-machine-detail .volt-fleet-machines-detail-actions {
+	margin-top: 14px;
+	padding: 0;
+	border-top: 0;
+}
+
+.volt-fleet-machine-detail .facts {
+	display: block;
+	margin-top: 0;
+}
+
+/* 13px throughout, as the workbench's own views. */
+.volt-fleet-page.volt-fleet-tab-machines .volt-fleet-machine-detail.shown,
+.volt-fleet-machine-detail .volt-fleet-machine-chat {
+	font-size: 13px;
+}
+
+/* Label, value: rows of one height, taller only where a value wraps. */
+.volt-fleet-machine-detail .facts > .grid {
+	display: grid;
+	grid-template-columns: 104px minmax(0, 1fr);
+	grid-auto-rows: minmax(24px, auto);
+	align-items: center;
+	gap: 0 12px;
+}
+
+.volt-fleet-machine-detail .facts .label {
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-fleet-machine-detail .facts .value {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 24px;
+}
+
+.volt-fleet-machine-detail .facts .value > .text {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.volt-fleet-machine-detail .facts .value.error {
+	color: var(--vscode-errorForeground, #f14c4c);
+	user-select: text;
+	-webkit-user-select: text;
+	cursor: text;
+}
+
+/* Copy, after an id or a host name: shows with the pointer on its line, or with the focus on it. */
+.volt-fleet-machine-detail .facts .value > .copy {
+	width: 22px;
+	height: 22px;
+	opacity: 0;
+	transition: opacity 100ms ease;
+}
+
+.volt-fleet-machine-detail .facts .value:hover > .copy,
+.volt-fleet-machine-detail .facts .value > .copy:focus-visible,
+.volt-fleet-machine-detail .facts .value > .copy.copied {
+	opacity: 1;
+}
+
+.volt-fleet-machine-detail .facts .value > .copy.copied {
+	color: var(--vscode-testing-iconPassed, #3fb950);
+}
+
+.volt-fleet-page .volt-fleet-machine-detail .facts .copy .codicon[class*='codicon-'] {
+	font-size: 13px;
+	color: inherit;
+}
+
+/* Overview, Time, Cost, Identity, Chats: quiet headings, each with its icon. */
+.volt-fleet-machine-detail .section {
+	align-items: center;
+	/* The hairline runs through the panel's 20px side padding to both edges; the title stays in line with the rows. */
+	margin: 16px -20px 4px;
+	padding: 0 20px 6px;
+	border-bottom: 1px solid var(--volt-customize-line);
+	color: var(--vscode-descriptionForeground);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 18px;
+}
+
+/* The chats list starts right under its hairline. */
+.volt-fleet-machine-detail .section:has(+ .volt-fleet-machines-empty + .volt-fleet-machines-detail-chats) {
+	margin-bottom: 0;
+}
+
+.volt-fleet-machine-detail .section > .icon {
+	flex: none;
+	display: inline-flex;
+}
+
+.volt-fleet-page .volt-fleet-machine-detail .section > .icon .codicon[class*='codicon-'] {
+	font-size: 13px;
+	color: inherit;
+}
+
+.volt-fleet-machine-detail .volt-fleet-machines-empty.none {
+	min-height: 28px;
+	padding: 0;
+	border: 0;
 }

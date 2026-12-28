@@ -1,0 +1,6 @@
+relay-data
+test
+node_modules
+Dockerfile
+Dockerfile.runner
+docker-compose.yml

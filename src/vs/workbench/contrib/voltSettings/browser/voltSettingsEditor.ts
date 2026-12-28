@@ -805,7 +805,7 @@ export class VoltSettingsEditor extends EditorPane {
 		// A page asked for by name is the screen a phone shows, not the list in front of it.
 		this.setPhoneDetail(true);
 		// `devices:add` (or `devices:add:cloudflare`) opens Devices with Add Device on top.
-		const add = /^devices:add(?::(lan|tailscale|cloudflare|ssh))?$/.exec(section);
+		const add = /^devices:add(?::(lan|relay|tailscale|cloudflare|ssh))?$/.exec(section);
 		if (add) {
 			section = 'devices';
 			// With Devices off, setSection opens General instead.

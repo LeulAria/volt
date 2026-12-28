@@ -17,6 +17,8 @@ export const enum CloudSecretKey {
 	TailscaleOAuthClientId = 'tailscale.oauthClientId',
 	TailscaleOAuthClientSecret = 'tailscale.oauthClientSecret',
 	TailscaleAuthKey = 'tailscale.authKey',
+	/** The user's Claude setup-token (`claude setup-token`), handed to each new Volt Relay machine. */
+	ClaudeToken = 'claude.setupToken',
 }
 
 /** The key of one machine's Volt server token. */

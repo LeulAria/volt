@@ -65,8 +65,8 @@
 
 .volt-agent-reply {
 	font-size: 14px;
-	line-height: 22px;
-	font-weight: 300;
+	line-height: 24px;
+	font-weight: 400;
 	color: var(--volt-md-fg);
 }
 
@@ -98,12 +98,12 @@
 }
 
 .volt-agent-markdown p {
-	margin: 4px 0 8px;
+	margin: 0 0 12px;
 }
 
 .volt-agent-markdown strong,
 .volt-agent-markdown b {
-	font-weight: 500;
+	font-weight: 600;
 }
 
 .volt-agent-markdown em {
@@ -136,20 +136,20 @@
 .volt-agent-markdown h5,
 .volt-agent-markdown h6 { font-size: 14px; line-height: 22px; }
 
-/* Lists: 30px indent, 8px between items, disc / circle / square by depth. */
+/* Lists: 24px indent, 6px between items, 12px to the next block, disc / circle / square by depth. */
 
 .volt-agent-markdown ul,
 .volt-agent-markdown ol {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
-	margin: 8px 0 18px;
-	padding: 0 0 0 30px;
+	gap: 6px;
+	margin: 0 0 12px;
+	padding: 0 0 0 24px;
 }
 
 .volt-agent-markdown li ul,
 .volt-agent-markdown li ol {
-	margin: 8px 0 0;
+	margin: 6px 0 0;
 }
 
 .volt-agent-markdown ul { list-style-type: disc; }
@@ -304,11 +304,11 @@
 	text-decoration: none;
 }
 
-/* Links: medium weight in the link colour, with the site's favicon. */
+/* Links: the body's weight in the link colour, with the site's favicon. */
 
 .volt-agent-markdown a {
 	color: var(--volt-md-link);
-	font-weight: 500;
+	font-weight: inherit;
 	text-decoration: none;
 	padding: 2px;
 	margin: 0 -2px;
@@ -332,6 +332,37 @@
 	object-fit: contain;
 }
 
+/* A pull request ("PR #21"): the pull request glyph in its state's colour, then the link (agentPullRequestHoverCard.ts shows it on hover). */
+
+.volt-agent-markdown a.volt-md-pr {
+	white-space: nowrap;
+}
+
+.volt-md-pr-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	margin: 0 4px 0 0;
+	vertical-align: -3px;
+	color: #3fb950;
+}
+
+.volt-md-pr-icon:has(.state-draft) { color: #8b949e; }
+.volt-md-pr-icon:has(.state-merged) { color: #a371f7; }
+.volt-md-pr-icon:has(.state-closed) { color: #f85149; }
+
+.volt-md-pr-icon .volt-pr-icon {
+	display: inline-flex;
+	color: inherit;
+}
+
+.volt-agent-markdown .volt-md-pr-icon .codicon[class*='codicon-'] {
+	font-size: 16px;
+	color: inherit;
+}
+
 /* Footnote references */
 
 .volt-agent-markdown sup {
@@ -344,7 +375,7 @@
 	margin: 0;
 }
 
-/* Tables: a 12px-radius bordered frame, 6/10 cell padding, 600-weight header (Cursor). */
+/* Tables: an 8px-radius bordered frame, 6/10 cell padding, a faintly filled medium-weight header. */
 
 .volt-agent-markdown .volt-agent-table-shell {
 	position: relative;
@@ -354,7 +385,7 @@
 .volt-agent-markdown .volt-agent-table-wrap {
 	margin: 12px 0;
 	border: 1px solid var(--volt-md-stroke);
-	border-radius: var(--volt-look-chat-table-radius, 12px);
+	border-radius: var(--volt-look-chat-table-radius, 8px);
 	overflow-x: auto;
 	overflow-y: hidden;
 }
@@ -388,9 +419,13 @@
 
 .volt-agent-markdown .volt-agent-table-wrap thead th,
 .volt-agent-markdown .volt-agent-table-wrap thead th .volt-agent-searchable {
-	font-weight: 600 !important;
+	font-weight: 500 !important;
 	white-space: nowrap;
 	color: var(--volt-md-fg);
+}
+
+.volt-agent-markdown .volt-agent-table-wrap thead th {
+	background: var(--volt-md-fill);
 }
 
 .volt-agent-markdown .volt-agent-table-wrap th[align='center'],
@@ -550,11 +585,11 @@
 }
 
 .volt-agent-markdown .volt-agent-table-wrap.fits.stuck thead th:first-child {
-	border-top-left-radius: calc(var(--volt-look-chat-table-radius, 12px) - 1px);
+	border-top-left-radius: calc(var(--volt-look-chat-table-radius, 8px) - 1px);
 }
 
 .volt-agent-markdown .volt-agent-table-wrap.fits.stuck thead th:last-child {
-	border-top-right-radius: calc(var(--volt-look-chat-table-radius, 12px) - 1px);
+	border-top-right-radius: calc(var(--volt-look-chat-table-radius, 8px) - 1px);
 }
 
 /* The column header of a table that fits (agentEditor.css `.volt-agent-table-wrap.fits`). */

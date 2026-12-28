@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { $, addDisposableListener, append, getWindow } from '../../../../../base/browser/dom.js';
+import { $, addDisposableListener, append, getWindow, isHTMLElement } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { Disposable, DisposableStore, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
@@ -11,6 +11,8 @@ import { localize } from '../../../../../nls.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IVoltPullRequest } from '../../../../../platform/voltPullRequests/common/voltPullRequests.js';
+import { parsePullRequestUrl, prKey } from '../../../../../platform/voltPullRequests/common/voltPullRequestParse.js';
+import { PR_MENTION_CLASS, PR_MENTION_URL_ATTRIBUTE } from '../blocks/agentMarkdown.js';
 import { blockedReason, IAgentPrLink, isOpenState, isReadyToMerge, visibleLinks } from '../../common/agentPullRequests.js';
 import { OPEN_PULL_REQUEST_COMMAND_ID } from './agentPullRequestCommands.js';
 import { orderPullRequestLinks, renderPullRequestList } from './agentPullRequestList.js';
@@ -18,7 +20,7 @@ import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { voltButtonClasses } from '../chrome/voltButton.js';
 import { CHANGES_ICON_PATH, createSurfaceStrokeIcon } from '../workspace/agentSurfaceMenu.js';
 import { IAgentPullRequestService } from './agentPullRequestService.js';
-import { checkIcon, checksLabel, iconSpan, mergePullRequest, prStateIcon, prStateLabel } from './agentPullRequestUi.js';
+import { ago, avatar, checkIcon, checksLabel, iconSpan, mergePullRequest, prStateIcon, prStateLabel } from './agentPullRequestUi.js';
 
 /** The pointer rests on the chip this long before the card opens. */
 const SHOW_DELAY_MS = 250;
@@ -262,5 +264,171 @@ export class AgentPullRequestHoverCard extends Disposable {
 		const above = rect.top - height - gap;
 		this.card.style.left = `${left}px`;
 		this.card.style.top = `${above >= 8 ? above : rect.bottom + gap}px`;
+	}
+}
+
+/**
+ * A pull request linked in a reply ("PR #21"), at a glance: its title, number and state, then who
+ * opened it, when and where. One card for every mention under `container`: replies redraw while
+ * they stream, so the mentions are found by their class as the pointer reaches them rather than
+ * bound one by one. Opaque, like the menus (see volt-transparent-window).
+ */
+export class AgentPullRequestMentionCards extends Disposable {
+
+	private readonly card: HTMLElement;
+	private anchor: HTMLElement | undefined;
+	private showHandle: number | undefined;
+	private hideHandle: number | undefined;
+	/** Counts the reads, so a slow one for a mention the pointer left never fills the card. */
+	private request = 0;
+
+	constructor(
+		private readonly container: HTMLElement,
+		@IAgentPullRequestService private readonly pullRequests: IAgentPullRequestService,
+	) {
+		super();
+		this.card = $('.volt-pr-hover-card.mention');
+		this.card.setAttribute('role', 'tooltip');
+		this._register(toDisposable(() => this.hide()));
+		this._register(addDisposableListener(container, 'mouseover', e => this.onPointer(e.target)));
+		this._register(addDisposableListener(container, 'mouseout', e => {
+			const mention = this.mentionAt(e.target);
+			if (mention && !(isHTMLElement(e.relatedTarget) && mention.contains(e.relatedTarget))) {
+				this.scheduleHide();
+			}
+		}));
+		// Clicking opens the pull request, and a scrolled reply leaves the card behind its mention.
+		this._register(addDisposableListener(container, 'mousedown', () => this.hide()));
+		this._register(addDisposableListener(container, 'scroll', () => this.hide(), { capture: true, passive: true }));
+		this._register(addDisposableListener(this.card, 'mouseenter', () => this.cancelHide()));
+		this._register(addDisposableListener(this.card, 'mouseleave', () => this.scheduleHide()));
+	}
+
+	private mentionAt(target: EventTarget | null): HTMLElement | undefined {
+		const mention = isHTMLElement(target) ? target.closest<HTMLElement>(`a.${PR_MENTION_CLASS}`) : null;
+		return mention && this.container.contains(mention) ? mention : undefined;
+	}
+
+	private onPointer(target: EventTarget | null): void {
+		const mention = this.mentionAt(target);
+		if (!mention) {
+			return;
+		}
+		this.cancelHide();
+		if (mention === this.anchor) {
+			return;
+		}
+		this.clearShow();
+		this.showHandle = getWindow(mention).setTimeout(() => {
+			this.showHandle = undefined;
+			void this.show(mention);
+		}, this.anchor ? 0 : SHOW_DELAY_MS);
+	}
+
+	private async show(mention: HTMLElement): Promise<void> {
+		const target = parsePullRequestUrl(mention.getAttribute(PR_MENTION_URL_ATTRIBUTE) ?? '');
+		if (!target || !mention.isConnected) {
+			return;
+		}
+		const request = ++this.request;
+		const known = this.pullRequests.snapshot(prKey(target.repo, target.number));
+		if (known) {
+			this.render(mention, known);
+		}
+		try {
+			// The cached read when there is one: hovering a mention never spends a request twice.
+			const pr = await this.pullRequests.detail({ repo: target.repo, number: target.number });
+			if (request === this.request && mention.isConnected && (!known || this.anchor === mention)) {
+				this.render(mention, pr);
+			}
+		} catch {
+			// Not signed in, a private repository, offline: the link still opens it.
+		}
+	}
+
+	private render(mention: HTMLElement, pr: IVoltPullRequest): void {
+		this.anchor = mention;
+		// The mention's own glyph follows the state (merged, closed), now that it is known.
+		const glyph = mention.querySelector<HTMLElement>('.volt-md-pr-icon');
+		if (glyph && glyph.dataset.state !== pr.state) {
+			glyph.dataset.state = pr.state;
+			glyph.replaceChildren();
+			iconSpan(glyph, prStateIcon(pr.state), `state-${pr.state}`);
+		}
+		const card = this.card;
+		card.replaceChildren();
+		card.setAttribute('aria-label', localize('voltPr.hoverAria', "Pull request #{0}: {1}", pr.number, pr.title));
+
+		const head = append(card, $('.volt-pr-mention-head'));
+		append(head, $('span.volt-pr-mention-title')).textContent = pr.title;
+		append(head, $('span.volt-pr-mention-number')).textContent = ` #${pr.number} `;
+		const state = append(head, $(`span.volt-pr-mention-state.state-${pr.state}`));
+		iconSpan(state, prStateIcon(pr.state), `state-${pr.state}`);
+		append(state, $('span')).textContent = prStateLabel(pr.state);
+
+		const meta = append(card, $('.volt-pr-mention-meta'));
+		const when = pr.state === 'merged' && pr.mergedAt
+			? localize('voltPr.mention.merged', "Merged {0} ago by", ago(pr.mergedAt))
+			: pr.state === 'closed' && pr.closedAt
+				? localize('voltPr.mention.closed', "Closed {0} ago, opened by", ago(pr.closedAt))
+				: localize('voltPr.mention.opened', "Opened {0} ago by", ago(pr.createdAt));
+		append(meta, $('span')).textContent = when;
+		const who = avatar(meta, pr.author.login, pr.author.avatarUrl, 16);
+		who.removeAttribute('title');
+		who.setAttribute('aria-label', pr.author.login);
+		append(meta, $('span')).textContent = localize('voltPr.mention.repo', "on {0}", pr.repo.name);
+
+		const host = mention.closest('.monaco-workbench') ?? getWindow(mention).document.body;
+		if (card.parentElement !== host) {
+			host.appendChild(card);
+		}
+		this.place(mention);
+	}
+
+	/** Under the mention, its left edge on the mention's, inside the window; above when there is no room below. */
+	private place(mention: HTMLElement): void {
+		const win = getWindow(mention);
+		// A mention that wraps has a box per line: the card belongs to the first.
+		const rect = mention.getClientRects()[0] ?? mention.getBoundingClientRect();
+		const width = this.card.offsetWidth;
+		const height = this.card.offsetHeight;
+		const gap = 6;
+		const left = Math.max(8, Math.min(rect.left, win.innerWidth - width - 8));
+		const below = rect.bottom + gap;
+		this.card.style.left = `${left}px`;
+		this.card.style.top = `${below + height <= win.innerHeight - 8 ? below : Math.max(8, rect.top - height - gap)}px`;
+	}
+
+	private scheduleHide(): void {
+		this.clearShow();
+		if (!this.anchor || this.hideHandle !== undefined) {
+			return;
+		}
+		this.hideHandle = getWindow(this.container).setTimeout(() => {
+			this.hideHandle = undefined;
+			this.hide();
+		}, HIDE_DELAY_MS);
+	}
+
+	private cancelHide(): void {
+		if (this.hideHandle !== undefined) {
+			getWindow(this.container).clearTimeout(this.hideHandle);
+			this.hideHandle = undefined;
+		}
+	}
+
+	private clearShow(): void {
+		if (this.showHandle !== undefined) {
+			getWindow(this.container).clearTimeout(this.showHandle);
+			this.showHandle = undefined;
+		}
+	}
+
+	private hide(): void {
+		this.clearShow();
+		this.cancelHide();
+		this.request++;
+		this.anchor = undefined;
+		this.card.remove();
 	}
 }

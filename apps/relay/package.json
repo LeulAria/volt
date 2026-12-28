@@ -16,5 +16,8 @@
 		"start": "node bin/volt-relay.mjs serve",
 		"runner": "node bin/volt-runner.mjs",
 		"test": "node --test test/*.test.mjs"
+	},
+	"dependencies": {
+		"@libsql/client": "^0.18.0"
 	}
 }

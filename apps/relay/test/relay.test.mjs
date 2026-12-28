@@ -35,6 +35,45 @@ async function pairClient(relay, name = 'Volt test') {
 	return paired.body.token;
 }
 
+describe('fixed links to computers', () => {
+	test('the link stays the same while the address behind it changes', async () => {
+		const relay = await start();
+		try {
+			const token = await pairClient(relay, 'My Mac');
+			assert.equal((await relay.call('PUT', '/api/address', { url: 'http://1.2.3.4', environmentId: 'env-abc' }, token)).status, 400);
+			assert.equal((await relay.call('PUT', '/api/address', { url: 'https://a.example.com', environmentId: 'env-abc' })).status, 401);
+			const first = await relay.call('PUT', '/api/address', { url: 'https://a.example.com/ignored', environmentId: 'env-abc', name: 'My Mac' }, token);
+			assert.equal(first.status, 200);
+			const path = new URL(first.body.link).pathname;
+			assert.match(path, /^\/c\/[\w-]{22}$/);
+			assert.deepEqual((await relay.call('GET', `${path}.json`)).body, { name: 'My Mac', environmentId: 'env-abc', url: 'https://a.example.com', online: true });
+			const second = await relay.call('PUT', '/api/address', { url: 'https://b.example.com', environmentId: 'env-abc' }, token);
+			assert.equal(second.body.link, first.body.link);
+			assert.equal((await relay.call('GET', `${path}.json`)).body.url, 'https://b.example.com');
+			const page = await fetch(`${relay.base}${path}`);
+			assert.match(page.headers.get('content-type'), /text\/html/);
+			assert.match(page.headers.get('content-security-policy'), /default-src 'none'/);
+			assert.equal((await relay.call('DELETE', '/api/address', undefined, token)).status, 200);
+			assert.deepEqual((await relay.call('GET', `${path}.json`)).body, { name: 'My Mac', environmentId: 'env-abc', url: null, online: false });
+			assert.equal((await relay.call('GET', '/c/nope.json')).status, 404);
+		} finally {
+			await relay.server.close();
+		}
+	});
+	test('a removed Volt takes its link with it', async () => {
+		const relay = await start();
+		try {
+			const token = await pairClient(relay);
+			const { link } = (await relay.call('PUT', '/api/address', { url: 'https://a.example.com', environmentId: 'env-abc' }, token)).body;
+			const { device } = (await relay.call('GET', '/api/me', undefined, token)).body;
+			await relay.call('DELETE', `/api/devices/${device.id}`, undefined, relay.server.relay.adminToken);
+			assert.equal((await relay.call('GET', `${new URL(link).pathname}.json`)).status, 404);
+		} finally {
+			await relay.server.close();
+		}
+	});
+});
+
 describe('signatures', () => {
 	const body = Buffer.from('{"action":"opened"}');
 	test('github round trip and mismatch', () => {

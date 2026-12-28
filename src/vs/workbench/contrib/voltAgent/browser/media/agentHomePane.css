@@ -3113,6 +3113,17 @@ html.volt-layout-agent-window body {
 	font-variant-numeric: tabular-nums;
 }
 
+/* Cloud task rows: the title first; the status (the task's latest step, often a long command)
+ * takes what is left and ends in an ellipsis instead of pushing the title out. */
+.volt-agent-home-row.is-cloud > .meta {
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 45%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 /* Cloud task rows: the status line takes the task's state (running, done, failed). */
 .volt-agent-home-row.is-cloud.cloud-active > .meta {
 	color: var(--vscode-charts-blue, var(--vscode-focusBorder, #3794ff));
@@ -5218,4 +5229,17 @@ html.volt-layout-agent-window body {
 .volt-agent-home-tree .volt-agent-home-pane.vertical:not(.chat-group) .volt-agent-home-pane-list .monaco-list-row .volt-agent-home-row.is-session.is-shifted.in-fold::after {
 	left: 1px;
 	box-shadow: 20px 0 0 0 var(--vscode-tree-indentGuidesStroke, color-mix(in srgb, var(--vscode-foreground) 20%, transparent));
+}
+
+/* A cloud machine's provider mark in the Environment filter, in the slot the other rows' icons take. */
+.volt-agent-home-filter-provider {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	height: 14px;
+}
+
+.volt-agent-home-filter-provider > svg {
+	display: block;
 }

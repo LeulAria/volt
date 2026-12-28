@@ -1277,6 +1277,8 @@ export class AgentFleetPage extends EditorPane {
 		this.filterBox = this._register(new InputBox(filterHost, this.contextViewService, {
 			placeholder: localize('voltFleet.filter', "Filter chats, subagents, queued messages and processes"),
 			ariaLabel: localize('voltFleet.filterAria', "Filter Fleet"),
+			// The placeholder says it already: no hover repeating it.
+			tooltip: '',
 			inputBoxStyles: defaultInputBoxStyles,
 		}));
 		this._register(this.filterBox.onDidChange(value => {
