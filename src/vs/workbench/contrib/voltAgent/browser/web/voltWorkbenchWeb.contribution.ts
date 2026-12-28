@@ -56,6 +56,7 @@ import { IVoltStdioService, VOLT_STDIO_CHANNEL_NAME } from '../../../../../platf
 import { IVoltStorageService, VOLT_STORAGE_CHANNEL_NAME } from '../../../../../platform/voltStorage/common/voltStorage.js';
 import { IVoltUsageService, VOLT_USAGE_CHANNEL_NAME } from '../../../../../platform/voltUsage/common/voltUsage.js';
 import { IVoltVoiceChatService, VOLT_VOICE_CHAT_CHANNEL_NAME } from '../../../../../platform/voltVoiceChat/common/voltVoiceChat.js';
+import { IVoltDevicesService, VOLT_DEVICES_CHANNEL_NAME, withPageStreamOrigin } from '../../../../../platform/voltDevices/common/voltDevices.js';
 import { mainWindow } from '../../../../../base/browser/window.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../../common/contributions.js';
 import { SIDE_BAR_BACKGROUND, TITLE_BAR_ACTIVE_BACKGROUND } from '../../../../common/theme.js';
@@ -105,6 +106,7 @@ import '../orchestration/agentThreadToolService.js';
 import '../../../../services/voltRuntime/browser/orchestration/agentOrchestraService.js';
 import '../orchestration/agentWorkspaceMover.js';
 import '../orchestration/agentMoveChat.contribution.js';
+import '../devices/agentDevices.contribution.js';
 
 /** What the agent server put in the page's configuration. */
 interface IVoltPageConfiguration {
@@ -207,6 +209,7 @@ registerServerService(IVoltPullRequestService, VOLT_PULL_REQUEST_CHANNEL_NAME);
 registerServerService(IVoltTicketService, VOLT_TICKET_CHANNEL_NAME);
 registerServerService(IVoltUsageService, VOLT_USAGE_CHANNEL_NAME);
 registerServerService(IVoltVoiceChatService, VOLT_VOICE_CHAT_CHANNEL_NAME);
+registerServerService(IVoltDevicesService, VOLT_DEVICES_CHANNEL_NAME, channel => withPageStreamOrigin(ProxyChannel.toService<IVoltDevicesService>(channel), mainWindow.location.origin));
 registerServerService(IVoltAccountsService, VOLT_ACCOUNTS_CHANNEL_NAME);
 registerServerService(IVoltSkillsDirectoryService, VOLT_SKILLS_DIRECTORY_CHANNEL_NAME);
 registerServerService(IVoltStorageService, VOLT_STORAGE_CHANNEL_NAME);
