@@ -32,7 +32,7 @@ import { IOpenerService } from '../../../../platform/opener/common/opener.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
 import { getInputBoxStyle } from '../../../../platform/theme/browser/defaultStyles.js';
 import { CloudConnectMethod, CloudConnectVia, ICloudMachine, ICloudSetupCheck, ICloudSetupStatus, IVoltCloudService } from '../../../../platform/voltCloud/common/voltCloud.js';
-import { connectViaDescription, connectViaLabel, VOLT_RELAY_CONNECT_COMMAND, describeMachine, isLiveMachine, isMachineUsable, machineLabel, normalizeLifetimeHours, VOLT_CLOUD_DEFAULT_HOURS_STORAGE_KEY, VOLT_CLOUD_LIFETIME_HOURS, VOLT_CLOUD_LIFETIME_NEVER, VOLT_CLOUD_OPEN_MACHINE_COMMAND_ID, VOLT_CLOUD_TERMINATE_COMMAND_ID } from '../../../services/voltRuntime/common/cloud/cloudMachines.js';
+import { connectViaDescription, connectViaLabel, describeMachineLink, VOLT_RELAY_CONNECT_COMMAND, describeMachine, isLiveMachine, isMachineUsable, machineLabel, normalizeLifetimeHours, VOLT_CLOUD_DEFAULT_HOURS_STORAGE_KEY, VOLT_CLOUD_LIFETIME_HOURS, VOLT_CLOUD_LIFETIME_NEVER, VOLT_CLOUD_OPEN_MACHINE_COMMAND_ID, VOLT_CLOUD_TERMINATE_COMMAND_ID } from '../../../services/voltRuntime/common/cloud/cloudMachines.js';
 import { settingsTextInputBackground, settingsTextInputBorder, settingsTextInputForeground } from '../../preferences/common/settingsEditorColorRegistry.js';
 import { createVoltButton, VoltButtonKind } from '../../voltAgent/browser/chrome/voltButton.js';
 import { createAwsIcon } from '../../voltAgent/browser/cloud/cloudIcons.js';
@@ -226,7 +226,7 @@ interface IMachineTemplate {
 }
 
 function describeMachineRow(machine: ICloudMachine): string {
-	return [describeMachine(machine, Date.now()), machine.region].filter(Boolean).join(' · ');
+	return [describeMachine(machine, Date.now()), machine.region, isLiveMachine(machine.state) ? describeMachineLink(machine) : undefined].filter(Boolean).join(' · ');
 }
 
 class MachineRenderer implements IListRenderer<ICloudMachine, IMachineTemplate> {
@@ -741,6 +741,7 @@ export class CloudMachinesPage extends Disposable {
 		this.host.sectionLabel(title);
 		const group = this.group();
 		this.radios<CloudConnectVia>(group, title, [
+			{ id: 'link', title: connectViaLabel('link'), badge: localize('voltCloud.badgeRecommended', "Recommended"), desc: connectViaDescription('link') },
 			{ id: 'relay', title: connectViaLabel('relay'), badge: localize('voltCloud.badgeNoTailscale', "No Tailscale"), desc: connectViaDescription('relay') },
 			{ id: 'tailscale', title: connectViaLabel('tailscale'), desc: connectViaDescription('tailscale') },
 		], setup.via, via => void this.run(undefined, async () => this.applySetup(await this.cloud.setConnectVia(via)), message => {
@@ -749,6 +750,10 @@ export class CloudMachinesPage extends Disposable {
 				this.host.rerender();
 			}
 		}));
+		if (setup.via === 'link') {
+			this.renderLink(group, setup);
+			return;
+		}
 		if (setup.via !== 'relay') {
 			return;
 		}
@@ -773,6 +778,47 @@ export class CloudMachinesPage extends Disposable {
 				}
 			},
 		);
+	}
+
+	/** Volt Link: where a new machine downloads the sidecar, its SHA-256, and the relays to fall back to. All public. */
+	private renderLink(group: HTMLElement, setup: ICloudSetupStatus): void {
+		const link = setup.link;
+		const set = !!link?.sidecarUrl && !!link.sidecarSha256;
+		this.host.settingRow(
+			group,
+			localize('voltCloud.linkSidecar', "Volt Link for new machines"),
+			link?.sidecarUrl
+				? link.sidecarUrl.replace(/^https:\/\//, '')
+				: localize('voltCloud.linkSidecarNone', "Not set. A new machine downloads Volt Link from an https address and checks its SHA-256."),
+			control => {
+				const value = append(control, $('span.volt-cloud-current'));
+				value.classList.toggle('set', set);
+				if (set) {
+					value.appendChild(renderIcon(Codicon.check));
+				}
+				append(value, $('span')).textContent = set ? localize('voltCloud.linkSet', "Set") : localize('voltCloud.linkNotSet', "See Check setup");
+			},
+		);
+		const form = append(group, $('.volt-cloud-form'));
+		append(form, $('.volt-cloud-form-title')).textContent = localize('voltCloud.linkFormTitle', "Where machines get Volt Link");
+		const submit = () => {
+			const sidecarUrl = url.value.trim();
+			const sidecarSha256 = sha.value.trim();
+			if (!sidecarUrl || !sidecarSha256) {
+				(sidecarUrl ? sha : url).focus();
+				return;
+			}
+			const list = relays.value.split(/[\s,]+/).map(relay => relay.trim()).filter(Boolean);
+			void this.run(save, async () => this.applySetup(await this.cloud.setLink({ sidecarUrl, sidecarSha256, relays: list })));
+		};
+		const url = this.input(form, localize('voltCloud.linkUrl', "Download address"), 'https://', false, submit);
+		const sha = this.input(form, localize('voltCloud.linkSha', "SHA-256"), '', false, submit);
+		const relays = this.input(form, localize('voltCloud.linkRelays', "Relays (optional, separated by spaces)"), 'https://', false, submit);
+		url.value = link?.sidecarUrl ?? '';
+		sha.value = link?.sidecarSha256 ?? '';
+		relays.value = (link?.relays ?? []).join(' ');
+		const save = this.button(append(form, $('.volt-settings-actions')), Codicon.check, localize('voltCloud.linkSave', "Save"));
+		this.host.store.add(save.onDidClick(submit));
 	}
 
 	/** The same flow as Run on > Connect to Volt Relay…; the page redraws when the relay is reported. */

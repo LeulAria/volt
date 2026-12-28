@@ -375,21 +375,27 @@ export class NewMachineFlow {
 			{ type: 'separator', label: localize('voltCloud.new.settings', "Settings") },
 			{ action: 'method', label: localize('voltCloud.new.signIn', "AWS Sign-In"), iconPath: awsIconPath(), description: setup.method === 'cli' && setup.identity?.profile ? `${methodLabel(setup.method)} · ${setup.identity.profile}` : methodLabel(setup.method) },
 			{ action: 'via', label: localize('voltCloud.new.via', "How Machines Connect"), iconClass: icon(Codicon.plug), description: connectViaLabel(setup.via) },
-			...(setup.via === 'relay' ? [{
+			...(setup.via === 'relay' || setup.via === 'link' ? [{
 				action: 'claude', label: localize('voltCloud.new.claude', "Claude on Machines"), ...claudeIcon(),
 				description: setup.claude?.token ? localize('voltCloud.new.claudeSaved', "Setup token saved") : localize('voltCloud.new.claudeNone', "Not signed in"),
 			} satisfies IActionItem] : []),
-			setup.via === 'relay'
+			setup.via === 'link'
 				? {
-					action: 'relay', label: localize('voltCloud.new.relay', "Volt Relay"), iconClass: icon(Codicon.cloud),
-					description: setup.relay.url?.replace(/^https?:\/\//, '') ?? localize('voltCloud.new.relayNone', "Not connected"),
+					// Its download address is set in Settings > Cloud Machines; here it only says how it stands.
+					action: 'recheck', label: localize('voltCloud.new.link', "Volt Link"), iconClass: icon(Codicon.link),
+					description: setup.link?.sidecarUrl && setup.link.sidecarSha256 ? localize('voltCloud.new.linkSet', "Direct and encrypted, no Tailscale") : localize('voltCloud.new.linkNone', "Set its download address in Settings"),
 				}
-				: {
-					action: 'tailscale', label: localize('voltCloud.new.tailscaleJoin', "Tailscale Key"), iconClass: icon(Codicon.key),
-					description: setup.tailscale.join === 'oauthClient' ? localize('voltCloud.new.joinOAuth', "OAuth client")
-						: setup.tailscale.join === 'authKey' ? localize('voltCloud.new.joinKey', "Auth key")
-							: localize('voltCloud.new.joinNone', "Not set"),
-				},
+				: setup.via === 'relay'
+					? {
+						action: 'relay', label: localize('voltCloud.new.relay', "Volt Relay"), iconClass: icon(Codicon.cloud),
+						description: setup.relay.url?.replace(/^https?:\/\//, '') ?? localize('voltCloud.new.relayNone', "Not connected"),
+					}
+					: {
+						action: 'tailscale', label: localize('voltCloud.new.tailscaleJoin', "Tailscale Key"), iconClass: icon(Codicon.key),
+						description: setup.tailscale.join === 'oauthClient' ? localize('voltCloud.new.joinOAuth', "OAuth client")
+							: setup.tailscale.join === 'authKey' ? localize('voltCloud.new.joinKey', "Auth key")
+								: localize('voltCloud.new.joinNone', "Not set"),
+					},
 			{ action: 'recheck', label: localize('voltCloud.new.checkAgain', "Check Again"), iconClass: icon(Codicon.refresh) },
 		);
 		return items;
@@ -445,13 +451,13 @@ export class NewMachineFlow {
 		return this.totalSteps === 3 ? { step: 1, totalSteps: 3 } : {};
 	}
 
-	/** Volt Relay or Tailscale for new machines. */
+	/** Volt Link, Volt Relay or Tailscale for new machines. */
 	private async viaStep(setup: ICloudSetupStatus): Promise<INext | undefined> {
 		const row = (via: CloudConnectVia, codicon: ThemeIcon): IActionItem => ({
 			action: 'via', value: via,
 			label: connectViaLabel(via),
 			iconClass: via === setup.via ? icon(codicon, 'accent') : icon(codicon),
-			description: via === setup.via ? localize('voltCloud.new.viaCurrent', "Selected") : undefined,
+			description: via === setup.via ? localize('voltCloud.new.viaCurrent', "Selected") : via === 'link' ? localize('voltCloud.new.viaRecommended', "Recommended") : undefined,
 			detail: via === 'relay' && !setup.relay.url
 				? localize('voltCloud.new.viaRelayNone', "No Tailscale. Run volt-relay on a server you own, then connect Volt to it here.")
 				: connectViaDescription(via),
@@ -461,12 +467,12 @@ export class NewMachineFlow {
 			...this.fixStep,
 			placeholder: localize('voltCloud.new.viaPlaceholder', "How a new machine reaches this Mac"),
 			back: true,
-			items: Promise.resolve({ items: [row('relay', Codicon.cloud), row('tailscale', Codicon.lock)] }),
+			items: Promise.resolve({ items: [row('link', Codicon.link), row('relay', Codicon.cloud), row('tailscale', Codicon.lock)] }),
 		});
 		if (picked === BACK || !picked) {
 			return undefined;
 		}
-		const via: CloudConnectVia = picked.value === 'relay' ? 'relay' : 'tailscale';
+		const via: CloudConnectVia = picked.value === 'link' ? 'link' : picked.value === 'relay' ? 'relay' : 'tailscale';
 		const status = this.cloud.setConnectVia(via);
 		if (via === 'relay' && !setup.relay.url) {
 			await status.catch(() => undefined);

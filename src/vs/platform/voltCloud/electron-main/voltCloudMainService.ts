@@ -21,16 +21,17 @@ import { IEncryptionMainService } from '../../encryption/common/encryptionServic
 import { IEnvironmentMainService } from '../../environment/electron-main/environmentMainService.js';
 import { ILogService } from '../../log/common/log.js';
 import { asArray, asNumber, asRecord, asString, at, reviveCatalog } from '../common/cloudCatalog.js';
-import { checksForVia, cloudRelayUrl, IRelayProbe, isConnectVia, RELAY_RUNNER_FILES_PATH, relayCheck, resolveConnectVia } from '../common/cloudConnect.js';
-import { bootstrapScript, CLOUD_ADMIN_USER, CLOUD_AGENT_USER, CLOUD_CLAUDE_TOKEN_PARAMETER, CLOUD_DESKTOP_ACCESS_FILE, CLOUD_DESKTOP_STATE_FILE, desktopViewerUrl, isClaudeSetupToken, CLOUD_EXPIRY_FILE, CLOUD_GUARD_COMMAND, CLOUD_JOIN_KEY_PARAMETER, CLOUD_RELAY_CODE_PARAMETER, CLOUD_SERVER_PORT, CLOUD_SERVER_TOKEN_FILE, CLOUD_STAGE_FILE, CLOUD_WORKSPACE_PATH, redactCredentials, scanForCredentials } from '../common/cloudBootstrap.js';
+import { checksForVia, cloudRelayUrl, describeLink, IRelayProbe, isConnectVia, isLinkSha256, linkChecks, linkRelays, linkSidecarUrl, parseLinkRelays, RELAY_RUNNER_FILES_PATH, relayCheck, resolveConnectVia } from '../common/cloudConnect.js';
+import { bootstrapScript, CLOUD_ADMIN_USER, CLOUD_AGENT_USER, CLOUD_CLAUDE_TOKEN_FILE, CLOUD_CLAUDE_TOKEN_PARAMETER, CLOUD_LINK_KEY_PARAMETER, ICloudBootstrapLink, CLOUD_DESKTOP_ACCESS_FILE, CLOUD_DESKTOP_STATE_FILE, desktopViewerUrl, isClaudeSetupToken, CLOUD_EXPIRY_FILE, CLOUD_GUARD_COMMAND, CLOUD_JOIN_KEY_PARAMETER, CLOUD_RELAY_CODE_PARAMETER, CLOUD_SERVER_PORT, CLOUD_SERVER_TOKEN_FILE, CLOUD_STAGE_FILE, CLOUD_WORKSPACE_PATH, redactCredentials, scanForCredentials } from '../common/cloudBootstrap.js';
 import { CLOUD_FABRIC_ENV, CLOUD_FABRIC_TAG, CLOUD_PARAMETER_ROOT, CLOUD_REAPER_ROLE, CLOUD_SCHEDULE_GROUP, CLOUD_STACK_NAME, CLOUD_WORKER_ROLE, cloudFormationTemplate, consoleUrl } from '../common/cloudFormation.js';
 import { canTransition, CloudLaunchStepId, CloudMachinePatch, failCurrentStep, isLaunchingState, isTerminalState, isUsableState, newLaunchSteps, stepActive, stepDone, stepNote, transition } from '../common/cloudLifecycle.js';
 import { recommendInstance } from '../common/cloudRecommend.js';
-import { CloudConnectMethod, CloudConnectVia, CloudMachineState, ICloudIdentity, ICloudInstanceType, ICloudLaunchRequest, ICloudLaunchStep, ICloudMachine, ICloudMachineConnection, ICloudRecommendation, ICloudSetupCheck, ICloudSetupStatus, IVoltCloudService, VOLT_TUNNEL_TICKET_QUERY, CloudAgent, ICloudAgentSignIn, ICloudMachineChat, ICloudFetchChatsResult, ICloudDesktopAccess } from '../common/voltCloud.js';
+import { CloudConnectMethod, CloudConnectVia, CloudMachineState, ICloudIdentity, ICloudInstanceType, ICloudLaunchRequest, ICloudLaunchStep, ICloudMachine, ICloudMachineConnection, ICloudRecommendation, ICloudSetupCheck, ICloudSetupStatus, IVoltCloudService, VOLT_TUNNEL_TICKET_QUERY, CloudAgent, ICloudAgentSignIn, ICloudMachineChat, ICloudFetchChatsResult, ICloudDesktopAccess, ICloudLinkSettings, ICloudMachineLink } from '../common/voltCloud.js';
 import { AwsCliError, fetchCatalog, findExecutable, IAwsOptions, IProcessResult, isAwsError, runAws, runProcess, toolPath } from '../node/awsCli.js';
 import { pinnedRequest } from '../../voltListeners/node/listenerTls.js';
 import { CloudSecretKey, CloudSecretStore, machineTokenKey, writeFileAtomic } from '../node/cloudSecrets.js';
 import { CloudTunnel } from '../node/cloudTunnel.js';
+import { CloudLink, CloudLinkConnection, linkSshArgs } from '../node/cloudLink.js';
 import { chatListScript, chatTarScript, parseChatList, planChatFetch } from '../common/cloudChats.js';
 import { importChatArchive } from '../node/cloudChatImport.js';
 import { findPeer, mintAuthKey, peerIPv4, TAILSCALE_WORKER_TAG, tailscaleStatus } from '../node/tailscale.js';
@@ -60,7 +61,20 @@ interface ISettings {
 	relayUrl?: string;
 	/** Whether new machines get a desktop view when a tailnet join key is set; unset: yes. */
 	desktop?: boolean;
+	/** Volt Link: where a new machine downloads the sidecar (https), its SHA-256, and the relays. All public. */
+	linkSidecarUrl?: string;
+	linkSidecarSha256?: string;
+	linkRelays?: string[];
 }
+
+/**
+ * Where a machine answers from this computer: its tailnet address, or (Volt Link) the loopback
+ * ports its link child listens on for the machine's sshd and its Volt server's TLS listener.
+ */
+type MachineAddress = string | { readonly machineId: string; readonly sshPort: number; readonly voltPort: number };
+
+const LOOPBACK = '127.0.0.1';
+const LINK_MACHINE_EXPIRY = 'A machine on Volt Link keeps the lifetime it was launched with (this computer has no administrator on it). Launch with Never to have no limit.';
 
 /** A relay runner that was online this recently still counts as online (windows report every few seconds). */
 const RELAY_ONLINE_MS = 45_000;
@@ -82,8 +96,10 @@ interface IMachineInternal {
 	adopted?: boolean;
 	/** Volt Relay machines: the relay the machine pairs with. */
 	relayUrl?: string;
-	/** Volt Relay machines: launched with the user's Claude setup-token (in SSM until the machine reads it). */
+	/** Volt Relay and Volt Link machines: launched with the user's Claude setup-token (in SSM until the machine reads it). */
 	claudeToken?: boolean;
+	/** Volt Link machines: the relays the machine was told to fall back to (public URLs). */
+	linkRelays?: string[];
 	/** Volt Relay machines with a desktop view: a tailnet join key was put in SSM for it. */
 	desktopKey?: boolean;
 	/** The tailnet address whose old SSH host key was dropped for this machine's desktop. */
@@ -143,6 +159,10 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 	/** This computer's chat history (`agentSessions`), where a machine's chats are brought. */
 	private readonly chatHistoryRoot: string;
 	private readonly secrets: CloudSecretStore;
+	/** This computer's side of Volt Link: its identity, and the sidecar that dials machines. */
+	private readonly linkHost: CloudLink;
+	/** One link child per Volt Link machine in use. */
+	private readonly links = new Map<string, Promise<CloudLinkConnection>>();
 
 	private settings: ISettings = {};
 	private readonly records = new Map<string, IMachineRecord>();
@@ -178,6 +198,7 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 		// The agent server on this computer keeps the chat history under the same user data folder.
 		this.chatHistoryRoot = join(environmentMainService.appSettingsHome.fsPath, 'agentSessions');
 		this.secrets = new CloudSecretStore(join(this.dir, 'secrets.json'), encryptionMainService);
+		this.linkHost = new CloudLink(join(this.dir, 'link'), CloudLink.sidecarPath(environmentMainService.appRoot));
 
 		this.loaded = this.load();
 		// Nothing here talks to AWS at start, except to look after machines that are still alive.
@@ -199,6 +220,10 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 					tunnel.dispose();
 				}
 				this.tunnels.clear();
+				for (const opening of this.links.values()) {
+					opening.then(link => link.dispose(), () => undefined);
+				}
+				this.links.clear();
 			}
 		});
 	}
@@ -218,6 +243,9 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 				via: isConnectVia(settings?.['via']) ? settings['via'] : undefined,
 				relayUrl: asString(settings?.['relayUrl']),
 				...(typeof settings?.['desktop'] === 'boolean' ? { desktop: settings['desktop'] } : {}),
+				linkSidecarUrl: asString(settings?.['linkSidecarUrl']),
+				linkSidecarSha256: asString(settings?.['linkSidecarSha256']),
+				linkRelays: linkRelays(asArray(settings?.['linkRelays']).filter((url): url is string => typeof url === 'string')),
 			};
 		} catch {
 			// no settings yet
@@ -272,6 +300,132 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 	private closeTunnel(id: string): void {
 		this.tunnels.get(id)?.dispose();
 		this.tunnels.delete(id);
+	}
+
+	// --- Volt Link
+
+	/** What new Volt Link machines install and fall back to: the test rig's environment, else the settings. */
+	private linkSettings(): ICloudLinkSettings {
+		const relays = process.env['VOLT_LINK_RELAYS'] !== undefined ? parseLinkRelays(process.env['VOLT_LINK_RELAYS']) : linkRelays(this.settings.linkRelays);
+		const sidecarUrl = process.env['VOLT_LINK_SIDECAR_URL'] || this.settings.linkSidecarUrl;
+		const sidecarSha256 = (process.env['VOLT_LINK_SIDECAR_SHA256'] || this.settings.linkSidecarSha256)?.trim().toLowerCase();
+		return { relays, ...(sidecarUrl ? { sidecarUrl } : {}), ...(sidecarSha256 ? { sidecarSha256 } : {}) };
+	}
+
+	private linkReady(): boolean {
+		const link = this.linkSettings();
+		return !!linkSidecarUrl(link.sidecarUrl) && isLinkSha256(link.sidecarSha256);
+	}
+
+	/** A Volt Link machine's SSH key and host key, in a folder of its own that only the user reads. */
+	private linkKeys(id: string): { readonly dir: string; readonly keyFile: string; readonly knownHostsFile: string } {
+		const dir = join(this.dir, 'keys', id);
+		return { dir, keyFile: join(dir, 'id_ed25519'), knownHostsFile: join(dir, 'known_hosts') };
+	}
+
+	/**
+	 * A new ed25519 key pair for one machine. The private half stays in its 0600 file here (ssh reads
+	 * it from there; it is never in a record, an argument or a log); the public half is returned.
+	 */
+	private async createSshKey(id: string): Promise<string> {
+		const { dir, keyFile } = this.linkKeys(id);
+		await fs.rm(dir, { recursive: true, force: true });
+		await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+		await fs.chmod(join(this.dir, 'keys'), 0o700);
+		const made = await runProcess('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', `volt-${id}`, '-f', keyFile], { timeoutMs: 20_000, env: { ...process.env, PATH: toolPath() } });
+		if (made.code !== 0) {
+			throw new Error(`The SSH key for the machine could not be made: ${redactCredentials(made.stderr.trim().split('\n').pop() ?? 'ssh-keygen failed')}`);
+		}
+		await fs.chmod(keyFile, 0o600);
+		const [type, key] = (await fs.readFile(`${keyFile}.pub`, 'utf8')).trim().split(/\s+/);
+		if (type !== 'ssh-ed25519' || !key) {
+			throw new Error('ssh-keygen did not make an ed25519 key.');
+		}
+		return `${type} ${key}`;
+	}
+
+	/** The machine's link child, started on first use. One that ended is replaced on the next call. */
+	private link(id: string): Promise<CloudLinkConnection> {
+		const existing = this.links.get(id);
+		if (existing) {
+			return existing;
+		}
+		const open = async (): Promise<CloudLinkConnection> => {
+			const record = this.record(id);
+			const linkId = record.machine.link?.id;
+			if (!linkId || this.disposed) {
+				throw new Error('This machine has no Volt Link.');
+			}
+			const label = `Volt on ${hostname().replace(/\.local$/, '').replace(/[^A-Za-z0-9 ._-]/g, '').slice(0, 50) || 'this computer'}`;
+			const connection = await this.linkHost.connect(linkId, record.internal.linkRelays ?? [], label, text => this.logService.info(`[volt cloud] ${id}: ${text}`));
+			if (this.links.get(id) !== opening) {
+				connection.dispose();
+				throw new Error('The machine is not running.');
+			}
+			connection.onDidChangePath(() => this.noteLink(id, connection));
+			connection.onDidClose(reason => {
+				if (this.links.get(id) === opening) {
+					this.logService.warn(`[volt cloud] ${id}: Volt Link ended: ${redactCredentials(reason)}`);
+					this.links.delete(id);
+					// Its loopback ports are gone with it; the next use dials again.
+					this.closeTunnel(id);
+					this.noteLink(id, undefined);
+				}
+			});
+			return connection;
+		};
+		const opening = open();
+		this.links.set(id, opening);
+		opening.catch(() => {
+			if (this.links.get(id) === opening) {
+				this.links.delete(id);
+			}
+		});
+		return opening;
+	}
+
+	private closeLink(id: string): void {
+		const opening = this.links.get(id);
+		this.links.delete(id);
+		opening?.then(link => link.dispose(), () => undefined);
+		this.closeTunnel(id);
+		this.noteLink(id, undefined);
+	}
+
+	/** Keeps the machine's record in step with its link ("direct, 23 ms"). Small moves of the round trip are not written. */
+	private noteLink(id: string, connection: CloudLinkConnection | undefined): void {
+		const record = this.records.get(id);
+		const before = record?.machine.link;
+		if (!record || !before || this.disposed) {
+			return;
+		}
+		const path = connection?.path;
+		const rttMs = path && connection?.rttMs !== undefined ? Math.round(connection.rttMs) : undefined;
+		if (before.path === path && (rttMs === before.rttMs || (rttMs !== undefined && before.rttMs !== undefined && Math.abs(rttMs - before.rttMs) < Math.max(5, before.rttMs * 0.2)))) {
+			return;
+		}
+		const next: ICloudMachineLink = { id: before.id, ...(path ? { path } : {}), ...(rttMs !== undefined ? { rttMs } : {}) };
+		this.change(id, machine => ({ ...machine, link: next })).catch(error => this.logService.warn(`[volt cloud] ${id}: could not record its link: ${message(error)}`));
+	}
+
+	/** Where a machine answers. Throws, in the user's terms, when it does not (or has no way in). */
+	private async address(id: string, states: (state: CloudMachineState) => boolean = isUsableState): Promise<MachineAddress> {
+		const machine = this.record(id).machine;
+		if (machine.via === 'relay') {
+			throw new Error(RELAY_MACHINE);
+		}
+		if (!states(machine.state)) {
+			throw new Error('The machine is not running.');
+		}
+		if (machine.via === 'link') {
+			const link = await this.link(id);
+			const [sshPort, voltPort] = await Promise.all([link.port('ssh'), link.port('volt')]);
+			return { machineId: id, sshPort, voltPort };
+		}
+		if (!machine.tailnetIp) {
+			throw new Error('The machine is not running.');
+		}
+		return machine.tailnetIp;
 	}
 
 	private move(id: string, next: CloudMachineState, patch?: CloudMachinePatch, internal?: Partial<IMachineInternal>): Promise<ICloudMachine> {
@@ -481,19 +635,28 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 
 		// The relay: a machine with no inbound rule connects out to it.
 		const join = hasOAuth ? 'oauthClient' : hasAuthKey ? 'authKey' : undefined;
-		const via = resolveConnectVia(this.settings.via, join);
+		const via = resolveConnectVia(this.settings.via, join, this.linkReady());
 		const relayUrl = this.settings.relayUrl;
 		const probe = via === 'relay' && cloudRelayUrl(relayUrl) ? await this.probeRelay(cloudRelayUrl(relayUrl)!) : undefined;
 		checks.push(relayCheck(relayUrl, probe, !needsAws));
+		// Volt Link: the sidecar on this computer, and the one a new machine downloads.
+		const linkSettings = this.linkSettings();
+		checks.push(...linkChecks(linkSettings, { found: await this.linkHost.available(), path: this.linkHost.sidecar }, !needsAws));
 		// Claude on a relay machine: the runner has no window to sign in from, so it takes a setup-token.
+		// On a Volt Link machine the token is optional: signing in from the machine's window works too.
 		const hasClaudeToken = await this.secrets.has(CloudSecretKey.ClaudeToken);
-		if (via === 'relay') {
+		if (via === 'relay' || via === 'link') {
 			checks.push({
 				id: 'claude.token', label: 'Claude on new machines', ok: hasClaudeToken, optional: true,
 				detail: hasClaudeToken ? 'Setup token saved' : 'Not signed in',
 				...(hasClaudeToken
-					? { help: 'Each new machine gets this token once, through SSM, for its runner. Claude Code runs there signed in to your account.' }
-					: { fix: 'Add a Claude token (claude setup-token)', help: 'Run "claude setup-token" in a terminal, sign in, and paste the token it prints. Each new machine gets it once, through SSM. Without it, Run on lists the machine with Claude signed out.' }),
+					? { help: `Each new machine gets this token once, through SSM, for its ${via === 'link' ? 'Volt server' : 'runner'}. Claude Code runs there signed in to your account.` }
+					: {
+						fix: 'Add a Claude token (claude setup-token)',
+						help: via === 'link'
+							? 'Run "claude setup-token" in a terminal, sign in, and paste the token it prints. Each new machine gets it once, through SSM. Without it you sign in to Claude from the machine\'s window.'
+							: 'Run "claude setup-token" in a terminal, sign in, and paste the token it prints. Each new machine gets it once, through SSM. Without it, Run on lists the machine with Claude signed out.',
+					}),
 			});
 		}
 
@@ -544,6 +707,7 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 			tailscale: { installed: tailscale.installed, running: tailscale.running, ...(tailscale.tailnet ? { tailnet: tailscale.tailnet } : {}), join },
 			via,
 			relay: { ...(relayUrl ? { url: relayUrl } : {}), reachable: !!probe?.reachable },
+			link: linkSettings,
 			claude: { token: hasClaudeToken },
 			desktop: { enabled: wantsDesktop, available: !!join },
 			checks: used,
@@ -573,9 +737,38 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 	async setConnectVia(via: CloudConnectVia): Promise<ICloudSetupStatus> {
 		await this.loaded;
 		if (!isConnectVia(via)) {
-			throw new Error('Machines connect through Volt Relay or Tailscale.');
+			throw new Error('Machines connect over Volt Link, through Volt Relay or over Tailscale.');
 		}
 		await this.saveSettings({ via });
+		return this.invalidate();
+	}
+
+	async setLink(link: { readonly relays?: readonly string[]; readonly sidecarUrl?: string; readonly sidecarSha256?: string }): Promise<ICloudSetupStatus> {
+		await this.loaded;
+		const change: Partial<ISettings> = {};
+		if (typeof link?.sidecarUrl === 'string') {
+			const url = link.sidecarUrl.trim();
+			if (url && !linkSidecarUrl(url)) {
+				throw new Error('The Volt Link download must be an https address of a file, without a query or credentials.');
+			}
+			change.linkSidecarUrl = url || undefined;
+		}
+		if (typeof link?.sidecarSha256 === 'string') {
+			const sha = link.sidecarSha256.trim().toLowerCase();
+			if (sha && !isLinkSha256(sha)) {
+				throw new Error('That is not a SHA-256 (64 hex characters).');
+			}
+			change.linkSidecarSha256 = sha || undefined;
+		}
+		if (Array.isArray(link?.relays)) {
+			const given = [...new Set(link.relays.map(url => String(url).trim().replace(/\/+$/, '')).filter(Boolean))];
+			const usable = linkRelays(given);
+			if (usable.length !== given.length) {
+				throw new Error('A Volt Link relay is an https address (at most four).');
+			}
+			change.linkRelays = usable;
+		}
+		await this.saveSettings(change);
 		return this.invalidate();
 	}
 
@@ -851,9 +1044,16 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 			throw new Error(`${request.instanceType} is not an instance type Volt offers in ${region}.`);
 		}
 		const hasJoin = await this.secrets.has(CloudSecretKey.TailscaleOAuthClientSecret) || await this.secrets.has(CloudSecretKey.TailscaleAuthKey);
-		const via = resolveConnectVia(this.settings.via, hasJoin ? 'authKey' : undefined);
+		const via = resolveConnectVia(this.settings.via, hasJoin ? 'authKey' : undefined, this.linkReady());
 		const relayUrl = via === 'relay' ? cloudRelayUrl(this.settings.relayUrl) : undefined;
-		if (via === 'relay') {
+		if (via === 'link') {
+			if (!this.linkReady()) {
+				throw new Error('Machines connect over Volt Link, and Volt does not know where a new machine downloads it. Enter the Volt Link download address and its SHA-256 in Settings > Cloud Machines, or switch to Volt Relay or Tailscale there.');
+			}
+			if (!await this.linkHost.available()) {
+				throw new Error(`Volt Link was not found on this computer (${this.linkHost.sidecar}). Reinstall Volt, or switch to Volt Relay or Tailscale in Settings > Cloud Machines.`);
+			}
+		} else if (via === 'relay') {
 			if (!relayUrl) {
 				throw new Error(this.settings.relayUrl
 					? `A machine in AWS cannot reach ${this.settings.relayUrl}: the relay needs a public https address.`
@@ -872,7 +1072,8 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 		}
 
 		// The desktop view needs the tailnet: a relay machine gets it only when a join key is set.
-		const desktop = hasJoin && (request.desktop ?? this.settings.desktop ?? true);
+		// A Volt Link machine is on no tailnet, so it has no desktop view.
+		const desktop = via !== 'link' && hasJoin && (request.desktop ?? this.settings.desktop ?? true);
 		let id: string;
 		do {
 			id = `w${randomBytes(3).toString('hex')}`;
@@ -899,7 +1100,7 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 		if (via === 'relay' && request.relayPairingCode) {
 			await this.secrets.set(relayCodeKey(id), request.relayPairingCode);
 		}
-		const claudeToken = !!relayUrl && await this.secrets.has(CloudSecretKey.ClaudeToken);
+		const claudeToken = (!!relayUrl || via === 'link') && await this.secrets.has(CloudSecretKey.ClaudeToken);
 		this.records.set(id, { machine, internal: { idempotencyToken: request.idempotencyToken, arch: type.arch, diskGiB, hours, ...(relayUrl ? { relayUrl } : {}), ...(claudeToken ? { claudeToken } : {}), ...(desktop && relayUrl ? { desktopKey: true } : {}) } });
 		await this.persist();
 		this._onDidChangeMachine.fire(machine);
@@ -945,6 +1146,8 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 	}
 
 	private async runLaunch(id: string): Promise<void> {
+		/** A Volt Link machine's key, from its making until it is in SSM. */
+		let linkKey: Buffer | undefined;
 		try {
 			const record = this.expect(id, state => state === 'requested');
 			const { machine, internal } = record;
@@ -965,14 +1168,29 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 			if (!desktop && machine.desktop) {
 				await this.change(id, current => ({ ...current, desktop: false }), { desktopKey: false });
 			}
+			// Volt Link: the machine's key is made here, so this computer knows the endpoint id it will dial
+			// before the machine exists. Only that id (public) is kept; the key goes to SSM and nowhere else.
+			let link: ICloudBootstrapLink | undefined;
+			if (machine.via === 'link') {
+				const settings = this.linkSettings();
+				const sidecarUrl = linkSidecarUrl(settings.sidecarUrl);
+				if (!sidecarUrl || !isLinkSha256(settings.sidecarSha256)) {
+					throw new Error('Volt does not know where a new machine downloads Volt Link. Enter its address and SHA-256 in Settings > Cloud Machines.');
+				}
+				const [ownerId, made, sshPublicKey] = await Promise.all([this.linkHost.id(), this.linkHost.newMachineKey(), this.createSshKey(id)]);
+				linkKey = made.key;
+				link = { ownerId, relays: settings.relays, sidecarUrl, sidecarSha256: settings.sidecarSha256, sshPublicKey };
+				await this.change(id, current => ({ ...current, link: { id: made.id } }), { linkRelays: [...settings.relays] });
+				this.expect(id, state => state === 'provisioning');
+			}
 			const [ami, vpc, who, joinKey, claudeToken] = await Promise.all([
 				this.ubuntuImage(region, internal.arch ?? 'arm64'),
 				this.aws(['ec2', 'describe-vpcs', '--filters', 'Name=isDefault,Values=true'], { region }).then(answer => asString(at(asArray(at(answer, 'Vpcs'))[0], 'VpcId'))),
 				this.aws(['sts', 'get-caller-identity'], { region }),
-				internal.relayUrl ? this.relayCode(id) : this.joinKey(id),
-				internal.relayUrl && internal.claudeToken ? this.secrets.get(CloudSecretKey.ClaudeToken) : Promise.resolve(undefined),
+				internal.relayUrl ? this.relayCode(id) : linkKey ? Promise.resolve(linkKey.toString('base64')) : this.joinKey(id),
+				internal.claudeToken ? this.secrets.get(CloudSecretKey.ClaudeToken) : Promise.resolve(undefined),
 			]);
-			const keyParameter = internal.relayUrl ? CLOUD_RELAY_CODE_PARAMETER : CLOUD_JOIN_KEY_PARAMETER;
+			const keyParameter = internal.relayUrl ? CLOUD_RELAY_CODE_PARAMETER : link ? CLOUD_LINK_KEY_PARAMETER : CLOUD_JOIN_KEY_PARAMETER;
 			if (!vpc) {
 				throw new Error(`${region} has no default VPC. Create one with "aws ec2 create-default-vpc --region ${region}", or pick another region.`);
 			}
@@ -996,13 +1214,17 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 				throw new Error('AWS did not return the security group.');
 			}
 			await this.change(id, current => current, { securityGroupId });
+			// The link key is in SSM now; this computer keeps none of it.
+			linkKey?.fill(0);
 			// A pasted key is for one launch: it is in SSM now, where only this machine's role reads it.
-			await this.secrets.delete(internal.relayUrl ? relayCodeKey(id) : CloudSecretKey.TailscaleAuthKey);
+			if (!link) {
+				await this.secrets.delete(internal.relayUrl ? relayCodeKey(id) : CloudSecretKey.TailscaleAuthKey);
+			}
 			if (desktopKey) {
 				await this.secrets.delete(CloudSecretKey.TailscaleAuthKey);
 			}
 
-			const script = bootstrapScript({ workerId: id, host: names.host, region, paramPrefix: names.paramPrefix, hours: machine.expiresAt === undefined ? 0 : Math.max(0.05, (machine.expiresAt - Date.now()) / 3600_000), port: machine.serverPort, ...(internal.relayUrl ? { relayUrl: internal.relayUrl } : {}), ...(claudeToken ? { claudeToken: true } : {}), ...(desktop ? { desktop: true } : {}) });
+			const script = bootstrapScript({ workerId: id, host: names.host, region, paramPrefix: names.paramPrefix, hours: machine.expiresAt === undefined ? 0 : Math.max(0.05, (machine.expiresAt - Date.now()) / 3600_000), port: machine.serverPort, ...(internal.relayUrl ? { relayUrl: internal.relayUrl } : {}), ...(link ? { link } : {}), ...(claudeToken ? { claudeToken: true } : {}), ...(desktop ? { desktop: true } : {}) });
 			if (scanForCredentials(script).length || script.includes(joinKey) || (claudeToken && script.includes(claudeToken)) || (desktopKey && script.includes(desktopKey))) {
 				throw new Error('The worker script looks like it holds a credential; nothing was launched.');
 			}
@@ -1019,6 +1241,8 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 			await this.watchLaunch(id);
 		} catch (error) {
 			await this.fail(id, error);
+		} finally {
+			linkKey?.fill(0);
 		}
 	}
 
@@ -1141,7 +1365,7 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 				}
 				return state === 'running' ? true : undefined;
 			});
-			await this.steps(id, steps => stepActive(stepDone(steps, CloudLaunchStepId.Boot), CloudLaunchStepId.Join, record.machine.via === 'relay' ? 'Waiting for the machine to pair with your relay' : 'Waiting for the machine on your tailnet'));
+			await this.steps(id, steps => stepActive(stepDone(steps, CloudLaunchStepId.Boot), CloudLaunchStepId.Join, record.machine.via === 'relay' ? 'Waiting for the machine to pair with your relay' : record.machine.via === 'link' ? 'Waiting for the machine over Volt Link' : 'Waiting for the machine on your tailnet'));
 			await this.move(id, 'joining');
 		}
 
@@ -1149,7 +1373,25 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 		if (record.machine.via === 'relay') {
 			return this.watchRelayLaunch(id, region, names.paramPrefix);
 		}
-		if (record.machine.state === 'joining') {
+		const viaLink = record.machine.via === 'link';
+		if (viaLink && record.machine.state === 'joining') {
+			// The machine installs the sidecar, reads its key and serves; this computer dials its endpoint id.
+			const parameter = `${names.paramPrefix}/${CLOUD_LINK_KEY_PARAMETER}`;
+			let keyGone = false;
+			await this.poll(id, launching, 3_000, 12 * 60_000, 'This computer could not reach the machine over Volt Link in 12 minutes. Check that the Volt Link download address and its SHA-256 are right, and that this computer is online.', async () => {
+				const link = await this.link(id);
+				if (!link.path) {
+					return undefined;
+				}
+				// The machine deletes the key right after reading it; connected with the key still there is not done.
+				keyGone ||= await this.aws(['ssm', 'get-parameter', '--name', parameter], { region }).then(() => false, error => isAwsError(error, 'notFound'));
+				return keyGone ? true : undefined;
+			});
+			const link = await this.link(id);
+			const seen: ICloudMachineLink = { id: this.record(id).machine.link?.id ?? '', ...(link.path ? { path: link.path } : {}), ...(link.rttMs !== undefined ? { rttMs: Math.round(link.rttMs) } : {}) };
+			await this.change(id, machine => ({ ...machine, link: seen, steps: stepActive(stepDone(machine.steps, CloudLaunchStepId.Join, describeLink(seen)), CloudLaunchStepId.Install) }));
+			await this.move(id, 'installing');
+		} else if (record.machine.state === 'joining') {
 			const parameter = `${names.paramPrefix}/${CLOUD_JOIN_KEY_PARAMETER}`;
 			let keyGone = false;
 			const ip = await this.poll(id, launching, 3_000, 10 * 60_000, `The machine did not join your tailnet in 10 minutes. Check that the tailnet policy defines ${TAILSCALE_WORKER_TAG} and that the key was single-use, ephemeral, pre-approved and tagged.`, async () => {
@@ -1168,17 +1410,24 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 		}
 
 		record = this.expect(id, launching);
-		const ip = record.machine.tailnetIp;
-		if (!ip) {
+		const tailnetIp = record.machine.tailnetIp;
+		if (!viaLink && !tailnetIp) {
 			throw new Error('The machine has no tailnet address.');
 		}
+		/** Asked each time: a link child that restarted listens on other ports. */
+		const where = (): Promise<MachineAddress | undefined> => viaLink ? this.address(id, launching).catch(() => undefined) : Promise.resolve(tailnetIp);
 		if (record.machine.steps.find(step => step.id === CloudLaunchStepId.Install)?.state !== 'done') {
 			let shown = '';
 			await this.poll(id, launching, 5_000, 15 * 60_000, 'Volt was not installed on the machine in 15 minutes.', async () => {
+				const at = await where();
+				if (at === undefined) {
+					return undefined;
+				}
 				// The agent's user appears partway through; until then the admin user reads the file.
-				let result = await this.ssh(CLOUD_AGENT_USER, ip, `cat ${CLOUD_STAGE_FILE}`);
-				if (result.code !== 0) {
-					result = await this.ssh(CLOUD_ADMIN_USER, ip, `cat ${CLOUD_STAGE_FILE}`);
+				// (Over Volt Link the agent's user is there first, and is the only one this computer signs in as.)
+				let result = await this.ssh(CLOUD_AGENT_USER, at, `cat ${CLOUD_STAGE_FILE}`);
+				if (result.code !== 0 && typeof at === 'string') {
+					result = await this.ssh(CLOUD_ADMIN_USER, at, `cat ${CLOUD_STAGE_FILE}`);
 				}
 				const stage = result.code === 0 ? result.stdout.trim().split('\n').pop()?.trim() ?? '' : '';
 				if (stage.startsWith('failed:')) {
@@ -1198,9 +1447,16 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 		}
 
 		const port = this.record(id).machine.serverPort ?? CLOUD_SERVER_PORT;
-		await this.readServerAccess(id, ip, port);
-		await this.poll(id, launching, 1_000, 60_000, 'The Volt server on the machine did not answer.', async () => await this.healthy(id, ip) ? true : undefined);
-		await this.change(id, machine => ({ ...machine, steps: stepDone(stepDone(machine.steps, CloudLaunchStepId.Server, `${ip}:${this.record(id).internal.tlsPort ?? port}`), CloudLaunchStepId.Ready) }));
+		const at = await where();
+		if (at === undefined) {
+			throw new Error('This computer lost the machine\'s Volt Link while it was being set up.');
+		}
+		await this.readServerAccess(id, at, port);
+		await this.poll(id, launching, 1_000, 60_000, 'The Volt server on the machine did not answer.', async () => {
+			const now = await where();
+			return now !== undefined && await this.healthy(id, now) ? true : undefined;
+		});
+		await this.change(id, machine => ({ ...machine, steps: stepDone(stepDone(machine.steps, CloudLaunchStepId.Server, viaLink ? `Volt Link, ${describeLink(machine.link)}` : `${tailnetIp}:${this.record(id).internal.tlsPort ?? port}`), CloudLaunchStepId.Ready) }));
 		await this.move(id, 'ready');
 	}
 
@@ -1242,15 +1498,21 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 	 * Tailscale SSH signs the user in by tailnet identity: no key, no password. Host keys go to a
 	 * file of Volt's own, so ~/.ssh is never touched.
 	 */
-	private sshArgs(user: string, ip: string): string[] {
+	private sshArgs(user: string, at: MachineAddress): string[] {
+		if (typeof at !== 'string') {
+			// Volt Link: the machine's sshd through the link's loopback port, with the machine's own key.
+			const { keyFile, knownHostsFile } = this.linkKeys(at.machineId);
+			return linkSshArgs({ machineId: at.machineId, port: at.sshPort, keyFile, knownHostsFile, user });
+		}
+		const ip = at;
 		return ['-o', `UserKnownHostsFile=${this.knownHostsFile}`, '-o', 'StrictHostKeyChecking=accept-new', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'LogLevel=ERROR', `${user}@${ip}`];
 	}
 
-	private ssh(user: string, ip: string, command: string, timeoutMs: number = 25_000): Promise<IProcessResult> {
+	private ssh(user: string, ip: MachineAddress, command: string, timeoutMs: number = 25_000): Promise<IProcessResult> {
 		return runProcess('ssh', [...this.sshArgs(user, ip), command], { timeoutMs, env: { ...process.env, PATH: toolPath() } });
 	}
 
-	private async sshOrThrow(user: string, ip: string, command: string, what: string, timeoutMs?: number): Promise<string> {
+	private async sshOrThrow(user: string, ip: MachineAddress, command: string, what: string, timeoutMs?: number): Promise<string> {
 		const result = await this.ssh(user, ip, command, timeoutMs);
 		if (result.code !== 0) {
 			throw new Error(`${what}: ${redactCredentials(result.stderr.trim().split('\n').pop() ?? '') || 'the machine did not answer over SSH'}`);
@@ -1270,7 +1532,7 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 	 * tunnel's session, the workbench server's connection token, the TLS port and the certificate's
 	 * SHA-256. The pairing code is made and spent on the machine's own loopback, in one command.
 	 */
-	private async readServerAccess(id: string, ip: string, port: number): Promise<void> {
+	private async readServerAccess(id: string, ip: MachineAddress, port: number): Promise<void> {
 		const dir = CLOUD_SERVER_TOKEN_FILE.slice(0, CLOUD_SERVER_TOKEN_FILE.lastIndexOf('/'));
 		// How the machine's Devices list names this computer.
 		const label = `Volt on ${hostname().replace(/\.local$/, '').replace(/[^A-Za-z0-9 ._-]/g, '').slice(0, 60) || 'this computer'}`;
@@ -1305,14 +1567,16 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 	}
 
 	/** The server answers `/health` with its own token, over TLS with the pinned certificate. */
-	private async healthy(id: string, ip: string): Promise<boolean> {
+	private async healthy(id: string, ip: MachineAddress): Promise<boolean> {
 		const { tlsPort, pin } = this.record(id).internal;
 		const token = await this.secrets.get(machineTokenKey(id));
 		if (!token || !tlsPort || !pin) {
 			return false;
 		}
 		try {
-			const response = await pinnedRequest(`https://${ip}:${tlsPort}/health`, pin, { headers: { Authorization: `Bearer ${token}` }, timeoutMs: 5_000 });
+			// Volt Link: the same TLS listener and the same pin, through the link's loopback port.
+			const authority = typeof ip === 'string' ? `${ip}:${tlsPort}` : `${LOOPBACK}:${ip.voltPort}`;
+			const response = await pinnedRequest(`https://${authority}/health`, pin, { headers: { Authorization: `Bearer ${token}` }, timeoutMs: 5_000 });
 			return response.status === 200;
 		} catch {
 			return false;
@@ -1421,6 +1685,7 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 			const region = machine.region;
 			const instanceId = machine.instanceId;
 			await this.move(id, 'stopping');
+			this.closeLink(id);
 			try {
 				await this.aws(['ec2', 'stop-instances', '--instance-ids', instanceId], { region });
 				await this.poll(id, state => state === 'stopping', 4_000, 5 * 60_000, 'The instance did not stop in 5 minutes.', async () => await this.instanceState(region, instanceId) === 'stopped' ? true : undefined);
@@ -1454,6 +1719,26 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 					await this.poll(id, resuming, 2_000, 5 * 60_000, 'The machine\'s runner did not come back online on your relay.', async () => this.relayRunnerOnline(id) ? true : undefined);
 					return await this.move(id, 'ready');
 				}
+				const port = machine.serverPort ?? CLOUD_SERVER_PORT;
+				if (machine.via === 'link') {
+					// Its link key and its sidecar unit are on its disk: it serves again by itself.
+					this.closeLink(id);
+					await this.poll(id, resuming, 2_000, 5 * 60_000, 'This computer could not reach the machine over Volt Link after it started.', async () => (await this.link(id)).path ? true : undefined);
+					await this.poll(id, resuming, 2_000, 2 * 60_000, 'The Volt server on the machine did not answer after resuming.', async () => {
+						const at = await this.address(id, resuming).catch(() => undefined);
+						if (at === undefined) {
+							return undefined;
+						}
+						if (await this.healthy(id, at)) {
+							return true;
+						}
+						if (!this.record(id).internal.pin || !await this.secrets.has(deviceTokenKey(id))) {
+							await this.readServerAccess(id, at, port).catch(() => undefined);
+						}
+						return undefined;
+					});
+					return await this.move(id, 'ready');
+				}
 				const host = machine.tailnetHost ?? this.names(id).host;
 				// An ephemeral node that was offline for long is removed from the tailnet and cannot return.
 				const ip = await this.poll(id, resuming, 3_000, 4 * 60_000, 'The machine did not come back to your tailnet. Tailscale removes an ephemeral machine that was offline for a while; terminate this one and launch a new one.', async () => {
@@ -1464,7 +1749,6 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 					await this.forgetHostKey(ip);
 					await this.change(id, current => ({ ...current, tailnetIp: ip }));
 				}
-				const port = machine.serverPort ?? CLOUD_SERVER_PORT;
 				await this.poll(id, resuming, 2_000, 2 * 60_000, 'The Volt server on the machine did not answer after resuming.', async () => {
 					if (await this.healthy(id, ip)) {
 						return true;
@@ -1518,6 +1802,7 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 		};
 
 		try {
+			this.closeLink(id);
 			// Leave the tailnet first, so the node disappears at once instead of when it times out.
 			if (machine.tailnetIp && !internal.adopted) {
 				await this.ssh(CLOUD_ADMIN_USER, machine.tailnetIp, 'sudo tailscale logout', 12_000);
@@ -1572,7 +1857,9 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 
 			// Everything else made for it.
 			if (ownsNamedResources) {
-				await gone('join key', ['ssm', 'delete-parameter', '--name', `${names.paramPrefix}/${machine.via === 'relay' ? CLOUD_RELAY_CODE_PARAMETER : CLOUD_JOIN_KEY_PARAMETER}`], { region });
+				await gone('join key', ['ssm', 'delete-parameter', '--name', `${names.paramPrefix}/${machine.via === 'relay' ? CLOUD_RELAY_CODE_PARAMETER : machine.via === 'link' ? CLOUD_LINK_KEY_PARAMETER : CLOUD_JOIN_KEY_PARAMETER}`], { region });
+				// A Volt Link machine's SSH key and host key: of no use without the machine.
+				await fs.rm(this.linkKeys(id).dir, { recursive: true, force: true });
 				if (internal.desktopKey) {
 					await gone('tailnet join key', ['ssm', 'delete-parameter', '--name', `${names.paramPrefix}/${CLOUD_JOIN_KEY_PARAMETER}`], { region });
 				}
@@ -1648,6 +1935,10 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 				// Its own poweroff timer cannot be moved without a way in.
 				throw new Error('A machine on Volt Relay keeps the lifetime it was launched with. Launch with Never to have no limit.');
 			}
+			if (machine.via === 'link') {
+				// Moving the timer takes root, and this computer signs in as the agent's user only.
+				throw new Error(LINK_MACHINE_EXPIRY);
+			}
 			// Never more than MAX_HOURS ahead of now.
 			const expiresAt = Math.min(Math.max(machine.expiresAt, Date.now()) + hours * 3600_000, Date.now() + MAX_HOURS * 3600_000);
 			// The machine's own timer first: if it cannot be moved, the old deadline stands.
@@ -1682,8 +1973,14 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 	private async tunnel(id: string): Promise<{ readonly tunnel: CloudTunnel; readonly port: number } | undefined> {
 		await this.loaded;
 		const record = this.records.get(id);
-		const ip = record?.machine.tailnetIp;
-		if (!record || !ip || !isUsableState(record.machine.state)) {
+		if (!record || record.machine.via === 'relay' || !isUsableState(record.machine.state)) {
+			return undefined;
+		}
+		const ip = await this.address(id).catch(error => {
+			this.logService.warn(`[volt cloud] ${id} cannot be reached: ${message(error)}`);
+			return undefined;
+		});
+		if (ip === undefined) {
 			return undefined;
 		}
 		let tunnel = this.tunnels.get(id);
@@ -1698,7 +1995,7 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 				return undefined;
 			}
 			// Another call may have made it while this one read the secrets.
-			tunnel = this.tunnels.get(id) ?? new CloudTunnel({ host: ip, port: tlsPort, pin, deviceToken }, undefined, () => this.logService.error(`[volt cloud] ${id}: certificate changed; the connection was refused. Terminate the machine and launch a new one.`));
+			tunnel = this.tunnels.get(id) ?? new CloudTunnel(typeof ip === 'string' ? { host: ip, port: tlsPort, pin, deviceToken } : { host: LOOPBACK, port: ip.voltPort, pin, deviceToken }, undefined, () => this.logService.error(`[volt cloud] ${id}: certificate changed; the connection was refused. Terminate the machine and launch a new one.`));
 			this.tunnels.set(id, tunnel);
 		}
 		const port = await tunnel.listen();
@@ -1712,7 +2009,9 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 		});
 		const machine = this.records.get(id)?.machine;
 		const [token, workbenchToken] = await Promise.all([this.secrets.get(machineTokenKey(id)), this.secrets.get(workbenchTokenKey(id))]);
-		if (!opened || !machine?.tailnetIp || !token || !workbenchToken) {
+		// A Volt Link machine has no address of its own here: everything goes through loopback forwards.
+		const tailnetIp = machine?.via === 'link' ? LOOPBACK : machine?.tailnetIp;
+		if (!opened || !machine || !tailnetIp || !token || !workbenchToken) {
 			return undefined;
 		}
 		return {
@@ -1722,8 +2021,8 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 			token,
 			workbenchToken,
 			workspacePath: machine.workspacePath ?? CLOUD_WORKSPACE_PATH,
-			host: machine.tailnetHost ?? machine.tailnetIp,
-			tailnetIp: machine.tailnetIp,
+			host: machine.tailnetHost ?? tailnetIp,
+			tailnetIp,
 		};
 	}
 
@@ -1750,7 +2049,13 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 		if (existing && existing.child.exitCode === null) {
 			return { localPort: existing.localPort };
 		}
-		const ip = this.machineIp(id);
+		const ip = await this.address(id);
+		if (typeof ip !== 'string') {
+			// Volt Link: one more loopback listener of the link child, for that one port of the machine.
+			const localPort = await (await this.link(id)).forward(remotePort, await freeLoopbackPort(remotePort));
+			this.logService.info(`[volt cloud] ${id}: port ${remotePort} forwarded to ${LOOPBACK}:${localPort} over Volt Link`);
+			return { localPort };
+		}
 		const localPort = await freeLoopbackPort(remotePort);
 		// Loopback on both ends: only this Mac reaches it, and only that one port of the machine.
 		const child = spawn('ssh', ['-N', '-o', 'ExitOnForwardFailure=yes', '-L', `127.0.0.1:${localPort}:127.0.0.1:${remotePort}`, ...this.sshArgs(CLOUD_AGENT_USER, ip)], { stdio: 'ignore', env: { ...process.env, PATH: toolPath() } });
@@ -1830,20 +2135,13 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 	/** Sign-ins waiting for the code from the provider's page, by machine. */
 	private readonly signIns = new Map<string, { readonly child: ReturnType<typeof spawn>; output: string; exited?: number }>();
 
-	private machineIp(id: string): string {
-		const machine = this.record(id).machine;
-		if (machine.via === 'relay') {
-			throw new Error(RELAY_MACHINE);
-		}
-		if (!machine.tailnetIp || !isUsableState(machine.state)) {
-			throw new Error('The machine is not running.');
-		}
-		return machine.tailnetIp;
-	}
-
 	async agentSignInStatus(id: string, _agent: CloudAgent): Promise<ICloudAgentSignIn> {
 		await this.loaded;
-		const result = await this.ssh(CLOUD_AGENT_USER, this.machineIp(id), 'claude auth status --json');
+		// A machine launched with a setup-token has it in a file of the agent's user, not in Claude's own store.
+		const withToken = this.record(id).internal.claudeToken && this.record(id).machine.via === 'link'
+			? `[ -s ${CLOUD_CLAUDE_TOKEN_FILE} ] && export CLAUDE_CODE_OAUTH_TOKEN="$(tr -d '[:space:]' < ${CLOUD_CLAUDE_TOKEN_FILE})"; `
+			: '';
+		const result = await this.ssh(CLOUD_AGENT_USER, await this.address(id), `${withToken}claude auth status --json`);
 		try {
 			const status = asRecord(JSON.parse(result.stdout));
 			const signedIn = status?.loggedIn === true;
@@ -1856,7 +2154,7 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 
 	async beginAgentSignIn(id: string, agent: CloudAgent): Promise<{ readonly url: string; readonly needsCode: boolean }> {
 		await this.loaded;
-		const ip = this.machineIp(id);
+		const ip = await this.address(id);
 		await this.cancelAgentSignIn(id, agent);
 		// `claude auth login` wants a terminal: -tt gives it one on the machine. Its output carries the
 		// sign-in page; it then waits for the code that page shows. Nothing here is logged.
@@ -1928,11 +2226,7 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 
 	async fetchWorkspace(id: string, remotePath: string, localPath: string): Promise<{ readonly localPath: string; readonly head: string; readonly files: number }> {
 		await this.loaded;
-		const machine = this.record(id).machine;
-		const ip = machine.tailnetIp;
-		if (!ip || !isUsableState(machine.state)) {
-			throw new Error(machine.via === 'relay' ? RELAY_MACHINE : 'The machine is not running.');
-		}
+		const ip = await this.address(id);
 		if (!/^\/[\w./@+ -]*$/.test(remotePath) || remotePath.split('/').includes('..')) {
 			throw new Error('The folder on the machine must be an absolute path.');
 		}
@@ -1998,9 +2292,8 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 
 	async workspaceStatus(id: string, remotePath: string): Promise<{ readonly uncommitted: number; readonly unpushed: number; readonly hasRemote: boolean } | undefined> {
 		await this.loaded;
-		const machine = this.record(id).machine;
-		const ip = machine.tailnetIp;
-		if (!ip || !isUsableState(machine.state) || !/^\/[\w./@+ -]*$/.test(remotePath) || remotePath.split('/').includes('..')) {
+		const ip = await this.address(id).catch(() => undefined);
+		if (ip === undefined || !/^\/[\w./@+ -]*$/.test(remotePath) || remotePath.split('/').includes('..')) {
 			return undefined;
 		}
 		// Three lines: changed files, commits on no remote branch, remotes.
@@ -2021,10 +2314,7 @@ export class VoltCloudMainService extends Disposable implements IVoltCloudServic
 	async fetchChats(id: string, chatIds?: readonly string[]): Promise<ICloudFetchChatsResult> {
 		await this.loaded;
 		const machine = this.record(id).machine;
-		const ip = machine.tailnetIp;
-		if (!ip || !isUsableState(machine.state)) {
-			throw new Error(machine.via === 'relay' ? RELAY_MACHINE : 'The machine is not running.');
-		}
+		const ip = await this.address(id);
 		if (chatIds && !Array.isArray(chatIds)) {
 			throw new Error('The chats to copy must be a list of ids.');
 		}

@@ -28,6 +28,11 @@ export type CloudConnectMethod =
 
 /** How a new machine connects back to this computer. */
 export type CloudConnectVia =
+	/**
+	 * Volt Link: this computer and the machine talk directly, end-to-end encrypted, through the
+	 * `volt-link` sidecar (a relay only when no direct path opens). No Tailscale, no account. Recommended.
+	 */
+	| 'link'
 	/** The machine connects out to the user's Volt Relay over TLS and pairs with a single-use code. No Tailscale. */
 	| 'relay'
 	/** The machine joins the user's tailnet; Volt reaches its server over it. */
@@ -71,7 +76,9 @@ export interface ICloudSetupStatus {
 	readonly via: CloudConnectVia;
 	/** The relay this Volt is paired with, as the windows last reported it. */
 	readonly relay: { readonly url?: string; readonly reachable: boolean };
-	/** Whether a Claude setup-token is saved for new Volt Relay machines (never the token). */
+	/** Volt Link: where a new machine gets the sidecar, and the relays it may fall back to. No secret. */
+	readonly link?: ICloudLinkSettings;
+	/** Whether a Claude setup-token is saved for new Volt Relay and Volt Link machines (never the token). */
 	readonly claude: { readonly token: boolean };
 	/**
 	 * The desktop view of new machines (TailRemote, over the tailnet): whether the user wants it, and
@@ -83,6 +90,26 @@ export interface ICloudSetupStatus {
 	/** Every non-optional check passed. */
 	readonly ready: boolean;
 	readonly checkedAt: number;
+}
+
+/** What a new Volt Link machine installs the sidecar from. All public. */
+export interface ICloudLinkSettings {
+	/** Relay URLs (https) both ends use when no direct path opens; empty: the sidecar's default relays. */
+	readonly relays: readonly string[];
+	/** The https address of the `volt-link` sidecar tarball. */
+	readonly sidecarUrl?: string;
+	/** SHA-256 of that tarball, 64 hex characters. */
+	readonly sidecarSha256?: string;
+}
+
+/** A Volt Link machine's link, as this computer last saw it. Its endpoint id is public. */
+export interface ICloudMachineLink {
+	/** The machine's link endpoint id. */
+	readonly id: string;
+	/** `direct`: peer to peer. `relay`: through a relay, still end-to-end encrypted. Unset: not connected. */
+	readonly path?: 'direct' | 'relay';
+	/** Round trip in milliseconds on that path. */
+	readonly rttMs?: number;
 }
 
 export type CloudInstanceCategory = 'burstable' | 'general' | 'compute' | 'memory' | 'storage' | 'gpu';
@@ -142,6 +169,8 @@ export interface ICloudMachine {
 	/** Its tailnet name; with Volt Relay, the name its runner takes on the relay. */
 	readonly tailnetHost?: string;
 	readonly tailnetIp?: string;
+	/** Volt Link machines: the machine's endpoint id and the path in use ("direct, 23 ms"). */
+	readonly link?: ICloudMachineLink;
 	/**
 	 * Launched with a desktop view: a headless desktop session streamed by TailRemote, reachable at
 	 * `tailnetHost` from devices on the same tailnet. A Volt Relay machine with it is on the tailnet too.
@@ -215,6 +244,7 @@ export interface ICloudMachineConnection {
 	readonly workspacePath: string;
 	/** The machine's tailnet name, for display and dev-server URLs. */
 	readonly host: string;
+	/** The machine's tailnet address; `127.0.0.1` for a Volt Link machine (everything goes through loopback forwards). */
 	readonly tailnetIp: string;
 }
 
@@ -269,13 +299,18 @@ export interface IVoltCloudService {
 	/** One one-off key for the next launch only. */
 	setTailscaleAuthKey(authKey: string): Promise<ICloudSetupStatus>;
 	/**
-	 * The user's Claude setup-token (from `claude setup-token`) for new Volt Relay machines, kept
+	 * The user's Claude setup-token (from `claude setup-token`) for new Volt Relay and Volt Link machines, kept
 	 * encrypted on this computer; undefined removes it. Each launch puts it in SSM for that machine
 	 * only, which reads it once for its runner.
 	 */
 	setClaudeToken(token: string | undefined): Promise<ICloudSetupStatus>;
-	/** Volt Relay or Tailscale for new machines. Machines that already run keep their way. */
+	/** Volt Link, Volt Relay or Tailscale for new machines. Machines that already run keep their way. */
 	setConnectVia(via: CloudConnectVia): Promise<ICloudSetupStatus>;
+	/**
+	 * Volt Link: where new machines download the sidecar (https, with its SHA-256) and the relays to
+	 * fall back to. An omitted field keeps its value; an empty string or list clears it.
+	 */
+	setLink(link: { readonly relays?: readonly string[]; readonly sidecarUrl?: string; readonly sidecarSha256?: string }): Promise<ICloudSetupStatus>;
 	/** Whether new machines get a desktop view (TailRemote over the tailnet) when a tailnet join key is set. On by default. */
 	setDesktopView(enabled: boolean): Promise<ICloudSetupStatus>;
 	/** The relay this Volt is paired with (its URL only, never a token), reported by a window. */
@@ -318,7 +353,7 @@ export interface IVoltCloudService {
 	cancelAgentSignIn(id: string, agent: CloudAgent): Promise<void>;
 	/**
 	 * Makes one of the machine's loopback ports reachable on this Mac's loopback (the same port when
-	 * it is free), over Tailscale SSH, as VS Code Remote forwards ports. Only the port asked for; the
+	 * it is free), over Tailscale SSH (Volt Link machines: over the link), as VS Code Remote forwards ports. Only the port asked for; the
 	 * machine routes nothing else.
 	 */
 	forwardPort(id: string, remotePort: number): Promise<{ readonly localPort: number }>;

@@ -5,7 +5,7 @@
 
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
-import { bootstrapScript, CLOUD_CLAUDE_TOKEN_FILE, CLOUD_DESKTOP_ACCESS_FILE, CLOUD_DESKTOP_STATE_FILE, desktopViewerUrl, findClaudeSetupToken, isClaudeSetupToken, scanForCredentials, TAILREMOTE_SHA256, TAILREMOTE_VERSION } from '../../common/cloudBootstrap.js';
+import { bootstrapScript, CLOUD_CLAUDE_ENV_COMMAND, CLOUD_CLAUDE_TOKEN_FILE, CLOUD_LINK_KEY_FILE, CLOUD_DESKTOP_ACCESS_FILE, CLOUD_DESKTOP_STATE_FILE, desktopViewerUrl, findClaudeSetupToken, isClaudeSetupToken, scanForCredentials, TAILREMOTE_SHA256, TAILREMOTE_VERSION } from '../../common/cloudBootstrap.js';
 
 suite('Volt cloud: bootstrap script', () => {
 	ensureNoDisposablesAreLeakedInTestSuite();
@@ -118,6 +118,100 @@ suite('Volt cloud: bootstrap script', () => {
 		const block = text.slice(text.indexOf('# 6. Desktop view'));
 		assert.ok(!/\bfail "/.test(block));
 		assert.ok(block.trimEnd().endsWith('step "bootstrap finished"'));
+	});
+
+	// Public values only: an endpoint id, a sidecar address with its SHA-256, and a PUBLIC ssh key.
+	const LINK = {
+		ownerId: 'ab'.repeat(32),
+		sidecarUrl: 'https://downloads.example.com/volt-link/volt-link-0.1.0.tgz',
+		sidecarSha256: '0123456789abcdef'.repeat(4),
+		sshPublicKey: `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI${'Fq7'.repeat(14)}x`,
+	};
+
+	test('a Volt Link machine has no Tailscale and no relay: it serves a link to its owner only', () => {
+		const text = bootstrapScript({ ...BASE, link: { ...LINK, relays: ['https://relay.example.com/'] } });
+		assert.ok(!/tailscale|tskey|volt-runner|relay-code/i.test(text), 'no tailnet, no relay runner');
+		// The key: from SSM into tmpfs, deleted there, decoded into a 0600 file of the agent's user, shredded.
+		const read = text.indexOf('--name "/volt/test/link-key" --with-decryption');
+		const deleted = text.indexOf('delete-parameter --region us-east-1 --name "/volt/test/link-key"');
+		const decoded = text.indexOf(`(umask 077; base64 -d "$key" > ${CLOUD_LINK_KEY_FILE})`);
+		const shredded = text.indexOf('shred -u "$key"', decoded);
+		assert.ok(read >= 0 && read < deleted && deleted < decoded && decoded < shredded, 'read once, deleted, decoded, shredded');
+		assert.ok(text.includes('key=/run/volt-cloud/link-key'), 'into tmpfs');
+		assert.ok(text.includes(`chown volt:volt ${CLOUD_LINK_KEY_FILE}`) && text.includes(`chmod 600 ${CLOUD_LINK_KEY_FILE}`));
+		assert.ok(text.includes(`-eq 32 ] && linked=1`), 'a key is 32 bytes');
+		// The sidecar: https only, checked before anything of it runs, no install scripts.
+		const download = text.indexOf(`curl -fsSL --proto '=https' --tlsv1.2 -o "$pkg" "${LINK.sidecarUrl}"`);
+		const check = text.indexOf(`echo "${LINK.sidecarSha256}  $pkg" | sha256sum -c -`);
+		const unpack = text.indexOf('tar -xzf "$pkg"');
+		const install = text.indexOf('npm install --omit=dev --ignore-scripts');
+		assert.ok(download >= 0 && download < check && check < unpack && unpack < install, 'download, check, unpack, install');
+		// The unit: the agent's user, the Volt server's TLS listener, the owner and nobody else.
+		const unit = text.slice(text.indexOf("cat > /etc/systemd/system/volt-link.service <<'EOF'"), text.indexOf('systemctl enable --now volt-link.service'));
+		assert.ok(unit.includes('User=volt') && unit.includes('Restart=always'));
+		assert.ok(unit.includes(`serve --dir /home/volt/.volt-link --key-file ${CLOUD_LINK_KEY_FILE} --forward 127.0.0.1:47802 --trust ${LINK.ownerId}:volt,ssh,ports --relay https://relay.example.com --name volt-wtest01`));
+		assert.strictEqual((unit.match(/--trust /g) ?? []).length, 1, 'one trusted peer');
+		assert.ok(!/--forward (?!127\.0\.0\.1:)/.test(unit), 'loopback only');
+		// SSH: the public key, for the agent's user only.
+		assert.ok(text.includes(`echo "${LINK.sshPublicKey}" > /home/volt/.ssh/authorized_keys`));
+		assert.ok(!text.includes('/home/ubuntu/.ssh'), 'the admin user gets no key');
+		// The link is up before the long installs, and the Volt server keeps its flags.
+		assert.ok(text.indexOf('stage "joined"') < text.indexOf('stage "installing: system packages"'));
+		assert.ok(text.includes('--user-data-dir %h/.config/volt-server --host 0.0.0.0 --port 47800'));
+		assert.ok(text.trimEnd().endsWith('step "bootstrap finished"'));
+		assert.deepStrictEqual(scanForCredentials(text), []);
+	});
+
+	test('a Volt Link script holds no secret, and refuses one', () => {
+		const text = bootstrapScript({ ...BASE, link: LINK });
+		assert.ok(!/PRIVATE KEY|sk-ant-|--secret|--code/.test(text));
+		assert.ok(!text.includes('--relay '), 'no relay given: the sidecar uses its defaults');
+		// A private key handed in by mistake never reaches a script.
+		const privateKey = ['-----BEGIN OPENSSH', 'PRIVATE KEY-----'].join(' ');
+		assert.throws(() => bootstrapScript({ ...BASE, link: { ...LINK, sshPublicKey: privateKey } }), /link\.sshPublicKey/);
+		assert.throws(() => bootstrapScript({ ...BASE, link: { ...LINK, sshPublicKey: `${LINK.sshPublicKey} me@mac; id` } }), /link\.sshPublicKey/);
+	});
+
+	test('a Volt Link sidecar address is https only, and nothing in it can break out of the script', () => {
+		for (const sidecarUrl of ['http://downloads.example.com/volt-link.tgz', 'ftp://downloads.example.com/volt-link.tgz', 'https://downloads.example.com/$(id).tgz', 'https://downloads.example.com/a b.tgz', 'https://u:p@downloads.example.com/x.tgz', 'https://downloads.example.com/x.tgz?sig=1', 'https://downloads.example.com/x.tgz"; rm -rf /']) {
+			assert.throws(() => bootstrapScript({ ...BASE, link: { ...LINK, sidecarUrl } }), /link\.sidecarUrl/, sidecarUrl);
+		}
+		for (const sidecarSha256 of ['', 'abc', 'g'.repeat(64), 'A'.repeat(64), `${'a'.repeat(64)} x`]) {
+			assert.throws(() => bootstrapScript({ ...BASE, link: { ...LINK, sidecarSha256 } }), /link\.sidecarSha256/, sidecarSha256);
+		}
+		for (const relay of ['http://relay.example.com', 'https://relay.example.com/$(id)', 'https://relay.example.com --trust x']) {
+			assert.throws(() => bootstrapScript({ ...BASE, link: { ...LINK, relays: [relay] } }), /link\.relays/, relay);
+		}
+	});
+
+	test('the owner of a Volt Link machine is an endpoint id and nothing else', () => {
+		assert.ok(bootstrapScript({ ...BASE, link: { ...LINK, ownerId: 'a2'.repeat(26) } }).includes(`--trust ${'a2'.repeat(26)}:volt,ssh,ports`), 'base32 form');
+		for (const ownerId of ['', 'abc', 'AB'.repeat(32), `${'ab'.repeat(32)}:volt`, `${'ab'.repeat(31)}a `, `${'ab'.repeat(32)} --trust ${'cd'.repeat(32)}`, 'ab'.repeat(33)]) {
+			assert.throws(() => bootstrapScript({ ...BASE, link: { ...LINK, ownerId } }), /link\.ownerId/, ownerId);
+		}
+	});
+
+	test('Volt Link is not combined with Volt Relay or a desktop view', () => {
+		assert.throws(() => bootstrapScript({ ...BASE, link: LINK, relayUrl: 'https://relay.example.com' }), /not both/);
+		assert.throws(() => bootstrapScript({ ...BASE, link: LINK, desktop: true }), /desktop view/);
+	});
+
+	test('a Volt Link machine with a Claude token gives it to its Volt server from a file', () => {
+		const text = bootstrapScript({ ...BASE, link: LINK, claudeToken: true });
+		const read = text.indexOf('--name "/volt/test/claude-token" --with-decryption');
+		const unit = text.indexOf('cat > /home/volt/.config/systemd/user/volt-server.service');
+		assert.ok(read >= 0 && read < unit, 'read before the server starts');
+		assert.ok(text.includes('delete-parameter --region us-east-1 --name "/volt/test/claude-token"'), 'deleted once read');
+		assert.ok(text.includes(`Environment=CLAUDE_CODE_OAUTH_TOKEN_FILE=${CLOUD_CLAUDE_TOKEN_FILE}`));
+		assert.ok(text.includes(`ExecStart=${CLOUD_CLAUDE_ENV_COMMAND} $electron --disable-sigusr1`), 'the server starts through the wrapper');
+		assert.ok(text.includes('file="${CLAUDE_CODE_OAUTH_TOKEN_FILE:-}"'), 'the wrapper reads the file named in its environment');
+		assert.ok(!/CLAUDE_CODE_OAUTH_TOKEN=(?!"\$\(tr )/.test(text), 'the token is never written into the script or a unit');
+		assert.ok(text.includes('chown volt:volt "$claude" && chmod 600 "$claude"'));
+		assert.deepStrictEqual(scanForCredentials(text), []);
+		// Without a token: no wrapper, and the interactive sign-in is what there is.
+		const plain = bootstrapScript({ ...BASE, link: LINK });
+		assert.ok(!plain.includes('claude-token') && !plain.includes(CLOUD_CLAUDE_ENV_COMMAND));
+		assert.ok(plain.includes('ExecStart=$electron --disable-sigusr1'));
 	});
 
 	test('the viewer link is TailRemote\'s own, and only when it points at the machine', () => {

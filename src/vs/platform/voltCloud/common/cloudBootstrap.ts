@@ -24,6 +24,20 @@ export const CLOUD_RELAY_CODE_PARAMETER = 'relay-code';
 export const CLOUD_CLAUDE_TOKEN_PARAMETER = 'claude-token';
 /** Where the runner finds that token (0600, the agent's user): its CLAUDE_CODE_OAUTH_TOKEN_FILE. */
 export const CLOUD_CLAUDE_TOKEN_FILE = '/home/volt/.volt-runner/claude-token';
+/**
+ * With a Claude token, the Volt server of a Volt Link machine starts through this: it hands the
+ * token in that file to Claude Code as CLAUDE_CODE_OAUTH_TOKEN (environment, never an argument).
+ */
+export const CLOUD_CLAUDE_ENV_COMMAND = '/usr/local/bin/volt-claude-env';
+/** The SSM parameter a Volt Link machine reads its link key from (32 bytes, base64). */
+export const CLOUD_LINK_KEY_PARAMETER = 'link-key';
+/** The link's state on the machine (0700, the agent's user) and its key (32 raw bytes, 0600). */
+export const CLOUD_LINK_DIR = '/home/volt/.volt-link';
+export const CLOUD_LINK_KEY_FILE = '/home/volt/.volt-link/link.key';
+/** Where the `volt-link` sidecar is unpacked (root's, read-only to the agent's user). */
+export const CLOUD_LINK_INSTALL_DIR = '/opt/volt-link';
+/** What this computer may open on the machine: its Volt server, its sshd and its loopback ports. */
+export const CLOUD_LINK_GRANTS = 'volt,ssh,ports';
 /** Where the relay runner lives on the machine, and where it keeps its token. */
 export const CLOUD_RUNNER_DIR = '/home/volt/.volt/runner';
 export const CLOUD_RUNNER_DATA_DIR = '/home/volt/.volt-runner';
@@ -66,9 +80,15 @@ export interface ICloudBootstrapOptions {
 	 */
 	readonly relayUrl?: string;
 	/**
-	 * With `relayUrl`: the user's Claude setup-token waits at `<paramPrefix>/claude-token`. The
-	 * machine reads it once into a file only the agent's user reads, deletes it from SSM, and the
-	 * runner gives it to Claude Code. Without it the runner reports Claude as not signed in.
+	 * Set: the machine joins no tailnet and pairs with no relay. It runs the `volt-link` sidecar with
+	 * the key at `<paramPrefix>/link-key`, serving its Volt server, sshd and loopback ports to
+	 * `ownerId` only. Not with `relayUrl` or `desktop`.
+	 */
+	readonly link?: ICloudBootstrapLink;
+	/**
+	 * With `relayUrl` or `link`: the user's Claude setup-token waits at `<paramPrefix>/claude-token`.
+	 * The machine reads it once into a file only the agent's user reads, deletes it from SSM, and the
+	 * runner (the Volt server, with `link`) gives it to Claude Code. Without it Claude is not signed in.
 	 */
 	readonly claudeToken?: boolean;
 	/**
@@ -78,6 +98,20 @@ export interface ICloudBootstrapOptions {
 	 * starts, without a desktop. Nothing here can fail the machine.
 	 */
 	readonly desktop?: boolean;
+}
+
+/** What a Volt Link machine is told at launch. Every field is public: no key is among them. */
+export interface ICloudBootstrapLink {
+	/** The link endpoint id of the computer that launches the machine: the only peer it trusts. */
+	readonly ownerId: string;
+	/** Relay URLs (https) for when no direct path opens; none: the sidecar's default relays. */
+	readonly relays?: readonly string[];
+	/** The sidecar tarball, https only. */
+	readonly sidecarUrl: string;
+	/** Its SHA-256, 64 hex characters: checked before anything of it runs. */
+	readonly sidecarSha256: string;
+	/** The ed25519 PUBLIC key ("ssh-ed25519 AAAA...") that may sign in as the agent's user. */
+	readonly sshPublicKey: string;
 }
 
 // Each kind of credential that has ever been near this code. Global, for redaction.
@@ -311,6 +345,11 @@ fi
  * place (same SSM path, same rules) and is traded for the runner's token at once, since a code
  * lives 15 minutes. The last step starts the relay runner instead of the Volt server; the runner
  * coming online on the relay is how Volt sees the machine is ready.
+ *
+ * With `link` there is no Tailscale either: the machine's link key takes the join key's place (same
+ * SSM path, same rules), the `volt-link` sidecar serves the Volt server's TLS listener, sshd and the
+ * machine's loopback ports to the launching computer's endpoint id only, and the Volt server starts
+ * as on a tailnet machine. Only public values are in the script: ids, a public ssh key, addresses.
  */
 export function bootstrapScript(o: ICloudBootstrapOptions): string {
 	const worker = checked('workerId', o.workerId, /^[a-z0-9-]{1,32}$/);
@@ -328,20 +367,141 @@ export function bootstrapScript(o: ICloudBootstrapOptions): string {
 	const seconds = Math.round(o.hours * 3600);
 	const relay = o.relayUrl === undefined ? undefined : checked('relayUrl', o.relayUrl, /^https:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?(?:\/[A-Za-z0-9._~/-]*)?$/).replace(/\/+$/, '');
 
+	const httpsUrl = /^https:\/\/[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::\d{1,5})?(?:\/[A-Za-z0-9._~%+/-]*)?$/;
+	const link = o.link === undefined ? undefined : {
+		ownerId: checked('link.ownerId', o.link.ownerId, /^(?:[0-9a-f]{64}|[a-z2-7]{52})$/),
+		sidecarUrl: checked('link.sidecarUrl', o.link.sidecarUrl, httpsUrl),
+		sidecarSha256: checked('link.sidecarSha256', o.link.sidecarSha256, /^[0-9a-f]{64}$/),
+		sshPublicKey: checked('link.sshPublicKey', o.link.sshPublicKey, /^ssh-ed25519 [A-Za-z0-9+/]{60,100}={0,2}$/),
+		relays: (o.link.relays ?? []).map(url => checked('link.relays', url, httpsUrl).replace(/\/+$/, '')),
+	};
+	if (link && relay !== undefined) {
+		throw new Error('Cloud bootstrap: a machine connects over Volt Link or through Volt Relay, not both.');
+	}
+	if (link && o.desktop) {
+		throw new Error('Cloud bootstrap: the desktop view needs the tailnet; a Volt Link machine has none.');
+	}
+
 	const desktop = !!o.desktop;
-	// The tailnet join key: read once from SSM into tmpfs ("$key"), then deleted there.
-	const readJoinKey = (tries: number) => `for _ in $(seq 1 ${tries}); do
-	if (umask 077; aws ssm get-parameter --region ${region} --name "${param}/${CLOUD_JOIN_KEY_PARAMETER}" --with-decryption \\
+	// A key in SSM: read once into tmpfs ("$key"), then deleted there. By default the tailnet join key.
+	const readJoinKey = (tries: number, parameter: string = CLOUD_JOIN_KEY_PARAMETER, what: string = 'join key') => `for _ in $(seq 1 ${tries}); do
+	if (umask 077; aws ssm get-parameter --region ${region} --name "${param}/${parameter}" --with-decryption \\
 			--query Parameter.Value --output text > "$key" 2>/dev/null) && [ -s "$key" ]; then
-		aws ssm delete-parameter --region ${region} --name "${param}/${CLOUD_JOIN_KEY_PARAMETER}" >/dev/null 2>&1 \\
-			&& step "join key read and deleted from SSM"
+		aws ssm delete-parameter --region ${region} --name "${param}/${parameter}" >/dev/null 2>&1 \\
+			&& step "${what} read and deleted from SSM"
 		break
 	fi
 	sleep 2
 done`;
 
+	// Claude: the user's own setup-token, put in SSM before the launch. Read once into a file only
+	// the agent's user reads, then deleted from SSM.
+	const readClaudeToken = `claude=${CLOUD_CLAUDE_TOKEN_FILE}
+for _ in $(seq 1 30); do
+	if (umask 077; aws ssm get-parameter --region ${region} --name "${param}/${CLOUD_CLAUDE_TOKEN_PARAMETER}" --with-decryption \\
+			--query Parameter.Value --output text > "$claude" 2>/dev/null) && [ -s "$claude" ]; then
+		aws ssm delete-parameter --region ${region} --name "${param}/${CLOUD_CLAUDE_TOKEN_PARAMETER}" >/dev/null 2>&1 \\
+			&& step "Claude token read and deleted from SSM"
+		break
+	fi
+	sleep 2
+done
+[ -s "$claude" ] || { rm -f "$claude"; step "no Claude token: Claude Code is not signed in on this machine"; }
+`;
+	const linkClaude = !!link && !!o.claudeToken;
+
+	// Steps 2 and 3 of a Volt Link machine. The link comes up before the long installs, so the
+	// computer that launched the machine can watch the rest over it.
+	const linkConnect = link === undefined ? '' : `# 2. The AWS CLI (snap) and Node.js 20 or newer (the sidecar runs on it). This machine joins no
+#    tailnet and pairs with no relay.
+export DEBIAN_FRONTEND=noninteractive
+for attempt in 1 2 3; do snap install aws-cli --classic >/dev/null && break; sleep 3; done
+command -v aws >/dev/null || fail "the AWS CLI did not install"
+node_ok() { command -v node >/dev/null 2>&1 && [ "$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)" -ge 20 ]; }
+if ! node_ok; then
+	for attempt in 1 2 3; do
+		curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null 2>&1 && apt-get install -y -q nodejs >/dev/null 2>&1 && break
+		sleep 3
+	done
+fi
+node_ok || fail "Node.js did not install"
+step "$(aws --version 2>&1 | cut -d' ' -f1), node $(node -v)"
+
+# 3. Volt Link: this machine serves its Volt server, its sshd and its loopback ports to one peer,
+#    the Volt that launched it, end-to-end encrypted. It connects out; nothing is opened to the internet.
+#    The agent's user exists from here on (the link runs as it): no sudo, no instance metadata.
+id ${CLOUD_AGENT_USER} >/dev/null 2>&1 || useradd --create-home --shell /bin/bash ${CLOUD_AGENT_USER}
+${CLOUD_GUARD_COMMAND}
+install -d -m 700 /run/volt-cloud
+# The sidecar: https only, and checked against its SHA-256 before anything of it runs.
+stage "installing: Volt Link"
+pkg=/run/volt-cloud/volt-link.tgz
+for attempt in 1 2 3; do curl -fsSL --proto '=https' --tlsv1.2 -o "$pkg" "${link.sidecarUrl}" && break; sleep 3; done
+[ -s "$pkg" ] || fail "the Volt Link download failed"
+echo "${link.sidecarSha256}  $pkg" | sha256sum -c - >/dev/null 2>&1 || fail "the Volt Link download does not match its SHA-256"
+unpacked="$(mktemp -d)"
+tar -xzf "$pkg" -C "$unpacked" --no-same-owner || fail "the Volt Link download did not unpack"
+rm -f "$pkg"
+# An npm tarball keeps its files under package/; a plain one has them at the top.
+src="$unpacked"
+[ -f "$src/package.json" ] || src="$(dirname "$(find "$unpacked" -mindepth 2 -maxdepth 2 -name package.json | head -1)")"
+[ -f "$src/bin/volt-link.mjs" ] || fail "the Volt Link download is incomplete"
+rm -rf ${CLOUD_LINK_INSTALL_DIR}
+install -d -m 755 ${CLOUD_LINK_INSTALL_DIR}
+cp -R "$src/." ${CLOUD_LINK_INSTALL_DIR}/
+rm -rf "$unpacked"
+# Its one dependency is a pinned prebuilt binding: no install script has to run.
+(cd ${CLOUD_LINK_INSTALL_DIR} && npm install --omit=dev --ignore-scripts --no-fund --no-audit >/dev/null 2>&1) || fail "the Volt Link dependencies did not install"
+chown -R root:root ${CLOUD_LINK_INSTALL_DIR}
+chmod -R a+rX,go-w ${CLOUD_LINK_INSTALL_DIR}
+
+# The link key: wait for it in SSM, read it once into tmpfs, delete it there. Never an argument.
+key=/run/volt-cloud/${CLOUD_LINK_KEY_PARAMETER}
+stage "waiting for the link key"
+${readJoinKey(600, CLOUD_LINK_KEY_PARAMETER, 'link key')}
+install -d -m 700 -o ${CLOUD_AGENT_USER} -g ${CLOUD_AGENT_USER} ${CLOUD_LINK_DIR}
+linked=
+if [ -s "$key" ]; then
+	(umask 077; base64 -d "$key" > ${CLOUD_LINK_KEY_FILE}) 2>/dev/null && [ "$(stat -c %s ${CLOUD_LINK_KEY_FILE})" -eq 32 ] && linked=1
+fi
+shred -u "$key" 2>/dev/null || rm -f "$key"
+[ -n "$linked" ] || { rm -f ${CLOUD_LINK_KEY_FILE}; fail "could not read the link key"; }
+chown ${CLOUD_AGENT_USER}:${CLOUD_AGENT_USER} ${CLOUD_LINK_KEY_FILE}
+chmod 600 ${CLOUD_LINK_KEY_FILE}
+
+# SSH for the agent's user: one PUBLIC key, whose private half never leaves the computer that launched
+# this machine. sshd is reached through the link only: the security group has no inbound rule.
+install -d -m 700 -o ${CLOUD_AGENT_USER} -g ${CLOUD_AGENT_USER} /home/${CLOUD_AGENT_USER}/.ssh
+echo "${link.sshPublicKey}" > /home/${CLOUD_AGENT_USER}/.ssh/authorized_keys
+chown ${CLOUD_AGENT_USER}:${CLOUD_AGENT_USER} /home/${CLOUD_AGENT_USER}/.ssh/authorized_keys
+chmod 600 /home/${CLOUD_AGENT_USER}/.ssh/authorized_keys
+
+cat > /etc/systemd/system/volt-link.service <<'EOF'
+[Unit]
+Description=Volt Link
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=${CLOUD_AGENT_USER}
+Group=${CLOUD_AGENT_USER}
+WorkingDirectory=${CLOUD_LINK_INSTALL_DIR}
+ExecStart=/usr/bin/env node ${CLOUD_LINK_INSTALL_DIR}/bin/volt-link.mjs serve --dir ${CLOUD_LINK_DIR} --key-file ${CLOUD_LINK_KEY_FILE} --forward 127.0.0.1:${port + 2} --trust ${link.ownerId}:${CLOUD_LINK_GRANTS}${link.relays.map(url => ` --relay ${url}`).join('')} --name ${host}
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable --now volt-link.service >/dev/null 2>&1 || fail "Volt Link did not start"
+stage "joined"
+
+`;
+
 	// Steps 2 and 3: how the machine connects back.
-	const connect = relay === undefined ? `# 2. Tailscale (its install script adds the official apt repository) and the AWS CLI (snap).
+	const connect = link !== undefined ? linkConnect : relay === undefined ? `# 2. Tailscale (its install script adds the official apt repository) and the AWS CLI (snap).
 export DEBIAN_FRONTEND=noninteractive
 for attempt in 1 2 3; do curl -fsSL https://tailscale.com/install.sh | sh >/dev/null && break; sleep 3; done
 command -v tailscale >/dev/null || fail "tailscale did not install"
@@ -419,6 +579,28 @@ fi
 
 	// The last step: what answers once everything is installed.
 	const start = relay === undefined ? `stage "installing: starting the Volt server"
+${linkClaude ? `# Claude: the user's own setup-token, put in SSM before the launch. Read once into a file only
+# the agent's user reads, then deleted from SSM. The Volt server starts through a wrapper that
+# gives it to Claude Code in the environment, so agents are signed in with nobody at a terminal.
+install -d -m 700 -o ${CLOUD_AGENT_USER} -g ${CLOUD_AGENT_USER} $(dirname ${CLOUD_CLAUDE_TOKEN_FILE})
+${readClaudeToken}[ -s "$claude" ] && chown ${CLOUD_AGENT_USER}:${CLOUD_AGENT_USER} "$claude" && chmod 600 "$claude"
+cat > ${CLOUD_CLAUDE_ENV_COMMAND} <<'EOF'
+#!/bin/bash
+# Runs a command with the Claude setup-token of CLAUDE_CODE_OAUTH_TOKEN_FILE in its environment.
+file="\${CLAUDE_CODE_OAUTH_TOKEN_FILE:-}"
+if [ -n "$file" ] && [ -s "$file" ]; then
+	CLAUDE_CODE_OAUTH_TOKEN="$(tr -d '[:space:]' < "$file")"
+	export CLAUDE_CODE_OAUTH_TOKEN
+fi
+exec "$@"
+EOF
+chmod 755 ${CLOUD_CLAUDE_ENV_COMMAND}
+` : ''}# Volt 0.0.7 and older crash when a TLS connection is handed to the extension host. Until a
+# release carries the fix, such a build passes every connection through a pipe instead.
+if grep -q '_canSendSocket=!fr||!this._environmentService.args\\["socket-path"\\]' "$main" 2>/dev/null; then
+	sed -i.orig 's/_canSendSocket=!fr||!this\\._environmentService\\.args\\["socket-path"\\]/_canSendSocket=!1/' "$main" \\
+		&& step "this Volt build: TLS connections go to the extension host through a pipe"
+fi
 cat > /home/${CLOUD_AGENT_USER}/.config/systemd/user/volt-server.service <<EOF
 [Unit]
 Description=Volt agent server
@@ -428,8 +610,9 @@ After=network-online.target
 Environment=ELECTRON_RUN_AS_NODE=1
 Environment=VOLT_AGENT_SERVER_IDLE_EXIT=0
 Environment=NODE_COMPILE_CACHE=%h/.config/volt-server/compile-cache
-WorkingDirectory=$approot
-ExecStart=$electron --disable-sigusr1 $main --user-data-dir %h/.config/volt-server --host 0.0.0.0 --port ${port}
+${linkClaude ? `Environment=CLAUDE_CODE_OAUTH_TOKEN_FILE=${CLOUD_CLAUDE_TOKEN_FILE}
+` : ''}WorkingDirectory=$approot
+ExecStart=${linkClaude ? `${CLOUD_CLAUDE_ENV_COMMAND} ` : ''}$electron --disable-sigusr1 $main --user-data-dir %h/.config/volt-server --host 0.0.0.0 --port ${port}
 Restart=on-failure
 RestartSec=2
 OOMScoreAdjust=-500
@@ -461,18 +644,7 @@ install -m 600 "$token" "$data/token"
 shred -u "$token" 2>/dev/null || rm -f "$token"
 ${o.claudeToken ? `# Claude: the user's own setup-token, put in SSM before the launch. Read once into a file only
 # the agent's user reads (the runner's CLAUDE_CODE_OAUTH_TOKEN_FILE), then deleted from SSM.
-claude=${CLOUD_CLAUDE_TOKEN_FILE}
-for _ in $(seq 1 30); do
-	if (umask 077; aws ssm get-parameter --region ${region} --name "${param}/${CLOUD_CLAUDE_TOKEN_PARAMETER}" --with-decryption \\
-			--query Parameter.Value --output text > "$claude" 2>/dev/null) && [ -s "$claude" ]; then
-		aws ssm delete-parameter --region ${region} --name "${param}/${CLOUD_CLAUDE_TOKEN_PARAMETER}" >/dev/null 2>&1 \\
-			&& step "Claude token read and deleted from SSM"
-		break
-	fi
-	sleep 2
-done
-[ -s "$claude" ] || { rm -f "$claude"; step "no Claude token: Claude Code is not signed in on this machine"; }
-` : ''}echo "${host}" > "$data/machine-id"
+${readClaudeToken}` : ''}echo "${host}" > "$data/machine-id"
 chown -R ${CLOUD_AGENT_USER}:${CLOUD_AGENT_USER} "$runner" "$data"
 cat > /home/${CLOUD_AGENT_USER}/.config/systemd/user/volt-runner.service <<EOF
 [Unit]

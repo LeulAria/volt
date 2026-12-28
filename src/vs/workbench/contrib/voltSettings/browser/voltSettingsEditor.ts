@@ -805,7 +805,7 @@ export class VoltSettingsEditor extends EditorPane {
 		// A page asked for by name is the screen a phone shows, not the list in front of it.
 		this.setPhoneDetail(true);
 		// `devices:add` (or `devices:add:cloudflare`) opens Devices with Add Device on top.
-		const add = /^devices:add(?::(lan|relay|tailscale|cloudflare|ssh))?$/.exec(section);
+		const add = /^devices:add(?::(link|lan|relay|tailscale|cloudflare|ssh))?$/.exec(section);
 		if (add) {
 			section = 'devices';
 			// With Devices off, setSection opens General instead.
@@ -1013,7 +1013,7 @@ export class VoltSettingsEditor extends EditorPane {
 			case 'cloud': {
 				this.pageHead(
 					localize('voltSettings.cloudMachines', "Cloud Machines"),
-					localize('voltSettings.cloudMachinesLead', "Volt launches disposable machines in your AWS account, runs agents on them and connects to them over your tailnet."),
+					localize('voltSettings.cloudMachinesLead', "Volt launches disposable machines in your AWS account, runs agents on them and connects to them over Volt Link, your relay or your tailnet."),
 				);
 				const generation = this.renderGeneration;
 				this.cloudPage ??= this._register(new CloudMachinesPage(this.instantiationService, {

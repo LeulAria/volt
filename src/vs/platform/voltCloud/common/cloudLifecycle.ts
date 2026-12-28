@@ -5,7 +5,7 @@
 
 // A cloud machine's life as a state machine, and the steps the launch shows. Pure.
 
-import type { CloudMachineState, ICloudLaunchStep, ICloudMachine } from './voltCloud.js';
+import type { CloudConnectVia, CloudMachineState, ICloudLaunchStep, ICloudMachine } from './voltCloud.js';
 
 const ALL_STATES: readonly CloudMachineState[] = [
 	'requested', 'provisioning', 'booting', 'joining', 'installing',
@@ -114,8 +114,14 @@ const RELAY_STEP_LABELS: Partial<Record<string, string>> = {
 	[CloudLaunchStepId.Server]: 'Start relay runner',
 };
 
-export function newLaunchSteps(via?: 'relay' | 'tailscale'): ICloudLaunchStep[] {
-	return LAUNCH_STEPS.map(step => ({ id: step.id, label: (via === 'relay' ? RELAY_STEP_LABELS[step.id] : undefined) ?? step.label, state: 'pending' }));
+/** With Volt Link the machine joins no tailnet: this computer connects to it over the link. */
+const LINK_STEP_LABELS: Partial<Record<string, string>> = {
+	[CloudLaunchStepId.Join]: 'Connect over Volt Link',
+};
+
+export function newLaunchSteps(via?: CloudConnectVia): ICloudLaunchStep[] {
+	const labels = via === 'relay' ? RELAY_STEP_LABELS : via === 'link' ? LINK_STEP_LABELS : undefined;
+	return LAUNCH_STEPS.map(step => ({ id: step.id, label: labels?.[step.id] ?? step.label, state: 'pending' }));
 }
 
 function setStep(steps: readonly ICloudLaunchStep[], id: string, change: (step: ICloudLaunchStep) => ICloudLaunchStep): ICloudLaunchStep[] {

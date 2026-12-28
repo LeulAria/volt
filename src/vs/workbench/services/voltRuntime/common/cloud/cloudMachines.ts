@@ -124,19 +124,30 @@ const STATE_LABELS: Record<CloudMachineState, string> = {
 
 /** `via`: how the machine connects, so "joining" names the relay instead of the tailnet. */
 export function machineStateLabel(state: CloudMachineState, via?: CloudConnectVia): string {
-	return state === 'joining' && via === 'relay' ? 'Connecting to Volt Relay' : STATE_LABELS[state];
+	return state === 'joining' && via === 'relay' ? 'Connecting to Volt Relay' : state === 'joining' && via === 'link' ? 'Connecting over Volt Link' : STATE_LABELS[state];
 }
 
-/** "Volt Relay" / "Tailscale" */
+/** "Volt Link" / "Volt Relay" / "Tailscale" */
 export function connectViaLabel(via: CloudConnectVia): string {
-	return via === 'relay' ? 'Volt Relay' : 'Tailscale';
+	return via === 'link' ? 'Volt Link' : via === 'relay' ? 'Volt Relay' : 'Tailscale';
 }
 
 /** One line under each choice of how machines connect. */
 export function connectViaDescription(via: CloudConnectVia): string {
-	return via === 'relay'
-		? 'No Tailscale. The machine connects out to your relay over TLS and takes work from Run on.'
-		: 'The machine joins your tailnet. Opens as its own window, with terminal and ports.';
+	return via === 'link'
+		? 'No Tailscale, no account. This Mac and the machine connect directly, end-to-end encrypted. Opens as its own window, with terminal and ports.'
+		: via === 'relay'
+			? 'No Tailscale. The machine connects out to your relay over TLS and takes work from Run on.'
+			: 'The machine joins your tailnet. Opens as its own window, with terminal and ports.';
+}
+
+/** "Volt Link: direct, 23 ms", for a Volt Link machine that is connected; undefined otherwise. */
+export function describeMachineLink(machine: Pick<ICloudMachine, 'via' | 'link'>): string | undefined {
+	const link = machine.via === 'link' ? machine.link : undefined;
+	if (!link?.path) {
+		return undefined;
+	}
+	return `Volt Link: ${link.path}${typeof link.rttMs === 'number' ? `, ${Math.round(link.rttMs)} ms` : ''}`;
 }
 
 /**
