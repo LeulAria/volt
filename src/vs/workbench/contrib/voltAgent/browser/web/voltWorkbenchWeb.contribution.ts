@@ -35,7 +35,9 @@ import { IThemeService } from '../../../../../platform/theme/common/themeService
 import { IVoltAccountsService, VOLT_ACCOUNTS_CHANNEL_NAME } from '../../../../../platform/voltAccounts/common/voltAccounts.js';
 import { IWebSocketLike } from '../../../../../platform/voltAgentServer/common/connection.js';
 import { WORKBENCH_TOPICS } from '../../../../../platform/voltAgentServer/common/protocol.js';
-import { IVoltAwakeService } from '../../../../../platform/voltAwake/common/voltAwake.js';
+import { IVoltAwakeService, VOLT_AWAKE_CHANNEL_NAME } from '../../../../../platform/voltAwake/common/voltAwake.js';
+import { IVoltDesktopService, VOLT_DESKTOP_CHANNEL_NAME } from '../../../../../platform/voltDesktop/common/voltDesktop.js';
+import { IVoltSystemStats, VOLT_SYSTEM_STATS_CHANNEL_NAME } from '../../../../../platform/native/common/voltSystemStats.js';
 import { IVoltBrowserService } from '../../../../../platform/voltBrowser/common/voltBrowser.js';
 import { IVoltExternalMcpService } from '../../../../../platform/voltExternalMcp/common/voltExternalMcp.js';
 import { IVoltFsBrowseService, VOLT_FS_BROWSE_CHANNEL_NAME } from '../../../../../platform/voltFsBrowse/common/voltFsBrowse.js';
@@ -92,6 +94,9 @@ import { RemoteAgentTerminalsService } from '../terminals/remoteAgentTerminals.j
 import { RemoteAgentRunGroupService } from '../runGroups/remoteAgentRunGroupService.js';
 import { IAgentRunGroupService } from '../../../../services/voltRuntime/common/runGroups/runGroups.js';
 import { setComputerName } from '../usage/agentComputerName.js';
+import { registerSystemStatsReader } from '../chrome/agentDockMeters.js';
+import { VoltAwakeWindow } from '../awake/voltAwakeWindow.js';
+import '../desktop/agentDesktop.contribution.js';
 import { IVoltCanvasService, VoltCanvasService } from '../visuals/canvas/canvasService.js';
 import { AGENT_BADGE_SETTING } from '../../common/agentThreadAttention.js';
 
@@ -246,7 +251,17 @@ function registerDesktopOnly<T>(id: ServiceIdentifier<T>, what: string, answers:
 	registerSingleton(id, DesktopOnly as unknown as new (...services: BrandedService[]) => T, InstantiationType.Delayed);
 }
 
-registerDesktopOnly(IVoltAwakeService, localize('volt.web.awake', "Lid-Closed Mode"));
+// Lid-Closed Mode, desktop computer use (the desktop_* tools) and the System meters: the agent server does on its
+// computer what the desktop's main process does, with the same code.
+registerServerService(IVoltAwakeService, VOLT_AWAKE_CHANNEL_NAME);
+registerServerService(IVoltDesktopService, VOLT_DESKTOP_CHANNEL_NAME);
+registerSystemStatsReader(accessor => {
+	const connection = accessor.get(IRemoteAgentService).getConnection();
+	if (!connection) {
+		throw new Error(localize('volt.web.noStats', "The agent server is not connected."));
+	}
+	return ProxyChannel.toService<IVoltSystemStats>(connection.getChannel(VOLT_SYSTEM_STATS_CHANNEL_NAME)).getOSStatistics(true);
+});
 // Dictation listens through the browser's own speech recognition.
 registerSingleton(IVoltSpeechService, WebSpeechService, InstantiationType.Delayed);
 // The downloadable voices run on the desktop app's machine; a browser tab reads with the browser's own.
@@ -404,6 +419,23 @@ class WebBadgeContribution extends Disposable implements IWorkbenchContribution 
 }
 
 registerWorkbenchContribution2(WebBadgeContribution.ID, WebBadgeContribution, WorkbenchPhase.AfterRestored);
+
+/**
+ * This page's part of Lid-Closed Mode (see VoltAwakeWindow): the agents run in the agent server, so the page only
+ * reports the chats it sees working; the server keys the lease by this page's connection and reads the computer's own
+ * battery (this device's is not the computer's).
+ */
+class WebAwakeContribution extends Disposable implements IWorkbenchContribution {
+
+	static readonly ID = 'workbench.contrib.voltWebAwake';
+
+	constructor(@IInstantiationService instantiationService: IInstantiationService) {
+		super();
+		this._register(instantiationService.createInstance(VoltAwakeWindow, { windowId: 0, reportsBattery: false }));
+	}
+}
+
+registerWorkbenchContribution2(WebAwakeContribution.ID, WebAwakeContribution, WorkbenchPhase.AfterRestored);
 
 // The desktop's command: the agent server's log is a file on the computer, which this page reads.
 registerAction2(class extends Action2 {

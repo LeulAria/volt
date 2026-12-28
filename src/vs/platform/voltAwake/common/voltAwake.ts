@@ -245,3 +245,47 @@ export function formatKeyValues(map: ReadonlyMap<string, string>): string {
 }
 
 //#endregion
+
+//#region Power source (read by the agent server, which has no Electron powerMonitor)
+
+export interface IAwakePowerReading {
+	readonly onBattery: boolean;
+	/** 0-100; undefined on a computer without a battery. */
+	readonly batteryPercent: number | undefined;
+}
+
+/** `pmset -g batt`: the power source and the internal battery's charge. */
+export function parsePmsetBattery(output: string): IAwakePowerReading {
+	const percent = /InternalBattery[^\n]*?\b(\d{1,3})%/.exec(output)?.[1];
+	return {
+		onBattery: /drawing from 'Battery Power'/i.test(output),
+		batteryPercent: percent === undefined ? undefined : Math.min(100, Number(percent)),
+	};
+}
+
+/** Linux: the `status` and `capacity` files of each battery under /sys/class/power_supply. */
+export function parseSysfsBatteries(batteries: readonly { readonly status: string; readonly capacity: string }[]): IAwakePowerReading {
+	let onBattery = false;
+	let percent: number | undefined;
+	for (const battery of batteries) {
+		if (/^discharging/i.test(battery.status.trim())) {
+			onBattery = true;
+		}
+		const capacity = Number(battery.capacity.trim());
+		if (battery.capacity.trim() && Number.isFinite(capacity)) {
+			percent = percent === undefined ? capacity : Math.min(percent, capacity);
+		}
+	}
+	return { onBattery, batteryPercent: percent === undefined ? undefined : Math.min(100, Math.max(0, Math.round(percent))) };
+}
+
+/** Windows: `<BatteryStatus> <EstimatedChargeRemaining>` of Win32_Battery (status 1 is discharging); empty without a battery. */
+export function parseWin32Battery(output: string): IAwakePowerReading {
+	const match = /(\d+)\s+(\d+)/.exec(output);
+	if (!match) {
+		return { onBattery: false, batteryPercent: undefined };
+	}
+	return { onBattery: match[1] === '1', batteryPercent: Math.min(100, Number(match[2])) };
+}
+
+//#endregion

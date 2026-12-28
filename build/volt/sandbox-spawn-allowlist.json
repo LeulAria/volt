@@ -194,10 +194,18 @@
 		{
 			"file": "src/vs/platform/native/electron-main/nativeHostMainService.ts",
 			"kind": "child_process",
-			"count": 4,
+			"count": 3,
 			"owner": "core",
 			"reason": "user-action",
-			"why": "Installs or removes the shell command and reads the computer name, at the user's request; reads memory use with the fixed /usr/bin/vm_stat (no arguments) while the chat's System meters show."
+			"why": "Installs or removes the shell command and reads the computer name, at the user's request."
+		},
+		{
+			"file": "src/vs/platform/native/node/voltOsStatistics.ts",
+			"kind": "child_process",
+			"count": 1,
+			"owner": "core",
+			"reason": "user-action",
+			"why": "Reads memory use with the fixed /usr/bin/vm_stat (no arguments) while the chat's System meters show (the app's main process, and the agent server for browser pages)."
 		},
 		{
 			"file": "src/vs/platform/remote/node/wsl.ts",
@@ -344,6 +352,14 @@
 			"why": "Lid-Closed Mode the user turned on: systemd-inhibit."
 		},
 		{
+			"file": "src/vs/platform/voltAwake/node/awakeServerPower.ts",
+			"kind": "child_process",
+			"count": 1,
+			"owner": "awake",
+			"reason": "user-action",
+			"why": "Keeping the computer awake while agents work, in the agent server: the fixed idle blocker (caffeinate, systemd-inhibit, PowerShell)."
+		},
+		{
 			"file": "src/vs/platform/voltAwake/node/awakeWin32.ts",
 			"kind": "child_process",
 			"count": 1,
@@ -400,7 +416,7 @@
 			"why": "Volt's bundled ripgrep for search tools."
 		},
 		{
-			"file": "src/vs/platform/voltDesktop/electron-main/voltDesktopMainService.ts",
+			"file": "src/vs/platform/voltDesktop/node/voltDesktopService.ts",
 			"kind": "child_process",
 			"count": 2,
 			"owner": "desktop",

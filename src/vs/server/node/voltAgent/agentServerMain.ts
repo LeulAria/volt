@@ -683,6 +683,7 @@ export async function main(argv: string[]): Promise<void> {
 		server.close();
 		try {
 			await lifecycleService.shutdown();
+			await workbench.releaseMachine();
 			// Its terminals stop with the server: the next one lists them as stopped, restartable.
 			await terminals.saveRecords();
 			await editsJournal.flush();

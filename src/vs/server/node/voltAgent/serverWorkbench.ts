@@ -17,6 +17,7 @@ import { Disposable, DisposableStore, toDisposable } from '../../../base/common/
 import { FileAccess } from '../../../base/common/network.js';
 import { dirname, extname, isAbsolute, join, normalize, sep } from '../../../base/common/path.js';
 import { IServerChannel, ProxyChannel } from '../../../base/parts/ipc/common/ipc.js';
+import { IServerMachine, registerServerMachine } from './serverMachine.js';
 import { IConfigurationService } from '../../../platform/configuration/common/configuration.js';
 import { parseArgs } from '../../../platform/environment/node/argv.js';
 import { ILogService } from '../../../platform/log/common/log.js';
@@ -508,6 +509,13 @@ export class ServerWorkbench extends Disposable {
 
 	private _voiceChat: VoltVoiceChatService | undefined;
 
+	private machine: IServerMachine | undefined;
+
+	/** Before the server stops: the computer may sleep again. */
+	async releaseMachine(): Promise<void> {
+		await this.machine?.release();
+	}
+
 	/** Volt's machine-side services, for the workbench windows (the desktop gets them from its main process). */
 	private registerChannels(socketServer: SocketServer<RemoteAgentConnectionContext>): void {
 		const store = this._register(new DisposableStore());
@@ -569,6 +577,8 @@ export class ServerWorkbench extends Disposable {
 		socketServer.registerChannel(VOLT_HTTP_TRANSPORT_CHANNEL_NAME, new RequestChannel(new VoltHttpNodeTransport() as unknown as IRequestService));
 		socketServer.registerChannel(VOLT_HTTP_STREAMS_CHANNEL_NAME, ProxyChannel.fromService(store.add(new VoltHttpStreamsService()), store));
 		socketServer.registerChannel(VOLT_HTTP_LOAD_CHANNEL_NAME, ProxyChannel.fromService(store.add(new VoltHttpLoadService()), store));
+		// Lid-Closed Mode, desktop computer use and the System meters: the desktop main process's work, on this computer.
+		this.machine = registerServerMachine(socketServer, userDataDir, this.logService, store);
 	}
 
 	/**
