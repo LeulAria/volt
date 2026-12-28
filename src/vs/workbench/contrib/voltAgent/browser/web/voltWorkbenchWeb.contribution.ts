@@ -35,11 +35,13 @@ import { IThemeService } from '../../../../../platform/theme/common/themeService
 import { IVoltAccountsService, VOLT_ACCOUNTS_CHANNEL_NAME } from '../../../../../platform/voltAccounts/common/voltAccounts.js';
 import { IWebSocketLike } from '../../../../../platform/voltAgentServer/common/connection.js';
 import { WORKBENCH_TOPICS } from '../../../../../platform/voltAgentServer/common/protocol.js';
-import { IVoltAwakeService } from '../../../../../platform/voltAwake/common/voltAwake.js';
 import { IVoltCloudService, machineIdOfProxyPath, VOLT_SESSION_SOCKET_TOKEN } from '../../../../../platform/voltCloud/common/voltCloud.js';
 import { RemoteVoltCloudService } from '../../../../services/voltAgentServer/common/remoteVoltCloudService.js';
+import { IVoltAwakeService, VOLT_AWAKE_CHANNEL_NAME } from '../../../../../platform/voltAwake/common/voltAwake.js';
+import { IVoltDesktopService, VOLT_DESKTOP_CHANNEL_NAME } from '../../../../../platform/voltDesktop/common/voltDesktop.js';
+import { IVoltSystemStats, VOLT_SYSTEM_STATS_CHANNEL_NAME } from '../../../../../platform/native/common/voltSystemStats.js';
 import { IVoltBrowserService } from '../../../../../platform/voltBrowser/common/voltBrowser.js';
-import { IVoltExternalMcpService } from '../../../../../platform/voltExternalMcp/common/voltExternalMcp.js';
+import { IVoltExternalMcpService, VOLT_EXTERNAL_MCP_CHANNEL_NAME } from '../../../../../platform/voltExternalMcp/common/voltExternalMcp.js';
 import { IVoltFsBrowseService, VOLT_FS_BROWSE_CHANNEL_NAME } from '../../../../../platform/voltFsBrowse/common/voltFsBrowse.js';
 import { RequestChannelClient } from '../../../../../platform/request/common/requestIpc.js';
 import { IVoltHttpLoad, VOLT_HTTP_LOAD_CHANNEL_NAME } from '../../../../../platform/voltHttp/common/voltHttpLoad.js';
@@ -53,11 +55,12 @@ import { IVoltPullRequestService, VOLT_PULL_REQUEST_CHANNEL_NAME } from '../../.
 import { IVoltTicketService, VOLT_TICKET_CHANNEL_NAME } from '../../../../../platform/voltTickets/common/voltTickets.js';
 import { IVoltRelayService } from '../../../../../platform/voltRelay/common/voltRelay.js';
 import { IVoltSpeechService } from '../../../../../platform/voltSpeech/common/voltSpeech.js';
-import { ILocalVoiceState, IVoltLocalVoiceService } from '../../../../../platform/voltLocalVoice/common/voltLocalVoice.js';
+import { IVoltLocalVoiceService, VOLT_LOCAL_VOICE_CHANNEL_NAME } from '../../../../../platform/voltLocalVoice/common/voltLocalVoice.js';
 import { IVoltStdioService, VOLT_STDIO_CHANNEL_NAME } from '../../../../../platform/voltStdio/common/voltStdio.js';
 import { IVoltStorageService, VOLT_STORAGE_CHANNEL_NAME } from '../../../../../platform/voltStorage/common/voltStorage.js';
 import { IVoltUsageService, VOLT_USAGE_CHANNEL_NAME } from '../../../../../platform/voltUsage/common/voltUsage.js';
 import { IVoltVoiceChatService, VOLT_VOICE_CHAT_CHANNEL_NAME } from '../../../../../platform/voltVoiceChat/common/voltVoiceChat.js';
+import { IVoltDevicesService, VOLT_DEVICES_CHANNEL_NAME, withPageStreamOrigin } from '../../../../../platform/voltDevices/common/voltDevices.js';
 import { mainWindow } from '../../../../../base/browser/window.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../../common/contributions.js';
 import { SIDE_BAR_BACKGROUND, TITLE_BAR_ACTIVE_BACKGROUND } from '../../../../common/theme.js';
@@ -94,6 +97,9 @@ import { RemoteAgentTerminalsService } from '../terminals/remoteAgentTerminals.j
 import { RemoteAgentRunGroupService } from '../runGroups/remoteAgentRunGroupService.js';
 import { IAgentRunGroupService } from '../../../../services/voltRuntime/common/runGroups/runGroups.js';
 import { setComputerName } from '../usage/agentComputerName.js';
+import { registerSystemStatsReader } from '../chrome/agentDockMeters.js';
+import { VoltAwakeWindow } from '../awake/voltAwakeWindow.js';
+import '../desktop/agentDesktop.contribution.js';
 import { IVoltCanvasService, VoltCanvasService } from '../visuals/canvas/canvasService.js';
 import { AGENT_BADGE_SETTING } from '../../common/agentThreadAttention.js';
 
@@ -109,6 +115,8 @@ import '../orchestration/agentWorkspaceMover.js';
 import '../orchestration/agentMoveChat.contribution.js';
 // Cloud machines, as on the desktop (after the agent window's null implementation)
 import '../cloud/voltCloud.contribution.js';
+import '../devices/agentDevices.contribution.js';
+import '../externalMcp/externalMcpWindow.contribution.js';
 
 /** What the agent server put in the page's configuration. */
 interface IVoltPageConfiguration {
@@ -211,6 +219,7 @@ registerServerService(IVoltPullRequestService, VOLT_PULL_REQUEST_CHANNEL_NAME);
 registerServerService(IVoltTicketService, VOLT_TICKET_CHANNEL_NAME);
 registerServerService(IVoltUsageService, VOLT_USAGE_CHANNEL_NAME);
 registerServerService(IVoltVoiceChatService, VOLT_VOICE_CHAT_CHANNEL_NAME);
+registerServerService(IVoltDevicesService, VOLT_DEVICES_CHANNEL_NAME, channel => withPageStreamOrigin(ProxyChannel.toService<IVoltDevicesService>(channel), mainWindow.location.origin));
 registerServerService(IVoltAccountsService, VOLT_ACCOUNTS_CHANNEL_NAME);
 registerServerService(IVoltSkillsDirectoryService, VOLT_SKILLS_DIRECTORY_CHANNEL_NAME);
 registerServerService(IVoltStorageService, VOLT_STORAGE_CHANNEL_NAME);
@@ -282,13 +291,24 @@ function registerDesktopOnly<T>(id: ServiceIdentifier<T>, what: string, answers:
 	registerSingleton(id, DesktopOnly as unknown as new (...services: BrandedService[]) => T, InstantiationType.Delayed);
 }
 
-registerDesktopOnly(IVoltAwakeService, localize('volt.web.awake', "Lid-Closed Mode"));
+// Lid-Closed Mode, desktop computer use (the desktop_* tools) and the System meters: the agent server does on its
+// computer what the desktop's main process does, with the same code.
+registerServerService(IVoltAwakeService, VOLT_AWAKE_CHANNEL_NAME);
+registerServerService(IVoltDesktopService, VOLT_DESKTOP_CHANNEL_NAME);
+registerSystemStatsReader(accessor => {
+	const connection = accessor.get(IRemoteAgentService).getConnection();
+	if (!connection) {
+		throw new Error(localize('volt.web.noStats', "The agent server is not connected."));
+	}
+	return ProxyChannel.toService<IVoltSystemStats>(connection.getChannel(VOLT_SYSTEM_STATS_CHANNEL_NAME)).getOSStatistics(true);
+});
 // Dictation listens through the browser's own speech recognition.
 registerSingleton(IVoltSpeechService, WebSpeechService, InstantiationType.Delayed);
-// The downloadable voices run on the desktop app's machine; a browser tab reads with the browser's own.
-registerDesktopOnly(IVoltLocalVoiceService, localize('volt.web.localVoice', "Downloaded voices"), { getStates: (): Promise<ILocalVoiceState[]> => Promise.resolve([]), warm: (): Promise<void> => Promise.resolve() });
+// The downloaded voices speak on the computer and play in this tab; with none downloaded the browser's own voices read.
+registerServerService(IVoltLocalVoiceService, VOLT_LOCAL_VOICE_CHANNEL_NAME);
 registerDesktopOnly(IVoltBrowserService, localize('volt.web.browser', "The in-app browser"));
-registerDesktopOnly(IVoltExternalMcpService, localize('volt.web.externalMcp', "Connecting other agents"));
+// Connected agents: the agent server hosts Volt's MCP server for outside agents; this page answers and asks.
+registerServerService(IVoltExternalMcpService, VOLT_EXTERNAL_MCP_CHANNEL_NAME);
 
 // The machine's memory and cores, from the agent server (Settings > Orchestration sizes agent runs by them).
 registerMachineCapacity(async accessor => {
@@ -440,6 +460,23 @@ class WebBadgeContribution extends Disposable implements IWorkbenchContribution 
 }
 
 registerWorkbenchContribution2(WebBadgeContribution.ID, WebBadgeContribution, WorkbenchPhase.AfterRestored);
+
+/**
+ * This page's part of Lid-Closed Mode (see VoltAwakeWindow): the agents run in the agent server, so the page only
+ * reports the chats it sees working; the server keys the lease by this page's connection and reads the computer's own
+ * battery (this device's is not the computer's).
+ */
+class WebAwakeContribution extends Disposable implements IWorkbenchContribution {
+
+	static readonly ID = 'workbench.contrib.voltWebAwake';
+
+	constructor(@IInstantiationService instantiationService: IInstantiationService) {
+		super();
+		this._register(instantiationService.createInstance(VoltAwakeWindow, { windowId: 0, reportsBattery: false }));
+	}
+}
+
+registerWorkbenchContribution2(WebAwakeContribution.ID, WebAwakeContribution, WorkbenchPhase.AfterRestored);
 
 // The desktop's command: the agent server's log is a file on the computer, which this page reads.
 registerAction2(class extends Action2 {
