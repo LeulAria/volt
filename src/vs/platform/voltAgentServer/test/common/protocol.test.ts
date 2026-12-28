@@ -10,7 +10,7 @@ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/c
 import { CollectionMirror, ReplicatedCollection } from '../../common/collections.js';
 import { AgentServerConnection, backoffDelay, DEFAULT_BACKOFF, IAgentServerWelcomeEvent, IWebSocketLike } from '../../common/connection.js';
 import { AgentServerCloseCode, AgentServerTopic, IAgentServerEvent, ICollectionDelta } from '../../common/protocol.js';
-import { AgentServerProtocol, IServerSocket, tokensEqual, UNHEARD_GRACE_MS } from '../../common/protocolServer.js';
+import { AgentServerProtocol, IAgentServerAuth, IServerSocket, tokensEqual, UNHEARD_GRACE_MS } from '../../common/protocolServer.js';
 
 const tick = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 
@@ -103,6 +103,8 @@ class FakeClientSocket implements IWebSocketLike {
 /** Routes new sockets to whichever protocol instance is "listening" (swap it to simulate a restart). */
 class FakeNetwork {
 	server: AgentServerProtocol | undefined;
+	/** Who the sockets' upgrade requests were signed in as (a browser's session cookie), if anyone. */
+	session: { readonly auth: IAgentServerAuth; readonly sessionToken: string } | undefined;
 	readonly sockets: FakeClientSocket[] = [];
 
 	createSocket = (_url: string): IWebSocketLike => {
@@ -115,7 +117,7 @@ class FakeNetwork {
 				return;
 			}
 			socket.readyState = 1;
-			server.accept(socket.server);
+			server.accept(socket.server, this.session);
 			socket.onopen?.({});
 		});
 		return socket;
@@ -375,6 +377,30 @@ suite('Agent server protocol', () => {
 		assert.strictEqual(failure.code, AgentServerCloseCode.Unauthorized);
 		assert.strictEqual(client.welcomes.length, 0);
 		client.connection.dispose();
+	});
+
+	test('a page with no token is who its session cookie says, and only with a session', async () => {
+		const network = new FakeNetwork();
+		const { protocol } = startServer(store, network, 'e1');
+		const roles: string[] = [];
+		store.add(protocol.registerMethods('who', { am: ctx => { roles.push(ctx.client.role); return ctx.client.role; } }));
+
+		// No session on the upgrade: the placeholder is just a wrong token.
+		const stranger = connectClient(store, network, { token: 'page-session' });
+		const failure = await new Promise<{ code: number }>(resolve => store.add(stranger.connection.onDidFail(resolve)));
+		assert.strictEqual(failure.code, AgentServerCloseCode.Unauthorized);
+		stranger.connection.dispose();
+
+		network.session = { auth: { role: 'device', deviceId: 'd1' }, sessionToken: 'page-session' };
+		const page = connectClient(store, network, { token: 'page-session' });
+		assert.strictEqual(await page.connection.call('who.am'), 'device', 'the session\'s role, not the owner\'s');
+		page.connection.dispose();
+
+		// A session does not make any other token good.
+		const guess = connectClient(store, network, { token: 'guess' });
+		assert.strictEqual((await new Promise<{ code: number }>(resolve => store.add(guess.connection.onDidFail(resolve)))).code, AgentServerCloseCode.Unauthorized);
+		guess.connection.dispose();
+		assert.deepStrictEqual(roles, ['device']);
 	});
 
 	test('token comparison and backoff bounds', () => {

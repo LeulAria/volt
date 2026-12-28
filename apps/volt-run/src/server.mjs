@@ -111,22 +111,40 @@ export async function writeNetworkAccess(paths, network) {
 /** Variables from a Volt or VS Code terminal that would point the server at the wrong app. */
 const INHERITED = /^(VSCODE_|ELECTRON_)/;
 
+
+/** The young generation's cap while chats stream (NODE_HELPER_MAX_SEMI_SPACE_MB in src/vs/base/node/voltNodeHelperHeap.ts). */
+const MAX_SEMI_SPACE_MB = 4;
+
 /**
- * Starts the agent server: Volt's Electron in Node mode (native modules match the build), in its
- * own process group, logging to the profile's agent-server.log.
- * @param {{ runtime: import('./runtime.mjs').IRuntime, paths: ReturnType<import('./paths.mjs').agentServerPaths>, host?: string, port?: number, keepAlive: boolean }} o
- * @returns {Promise<import('node:child_process').ChildProcess>}
+ * The server's command line, as Volt's windows start it (agentServerProgram in agentServerLauncher.ts):
+ * SIGUSR1 from any local process would open an inspector on the server, so it is off unless a
+ * checkout asks for it with VOLT_AGENT_SERVER_INSPECT=1; --expose-gc lets a quiet server give memory back.
+ * @param {{ runtime: import('./runtime.mjs').IRuntime, userDataDir: string, host?: string, port?: number, log?: string, env?: NodeJS.ProcessEnv }} o
  */
-export async function startServer(o) {
-	const { runtime, paths } = o;
-	// SIGUSR1 from any local process would open an inspector on the server (spec B-19); dev keeps it for debugging.
-	const args = [...(runtime.dev ? [] : ['--disable-sigusr1']), path.join(runtime.appRoot, 'out', 'volt-agent-server-main.js'), '--user-data-dir', paths.userDataDir];
-	if (o.host) {
+export function serverArgs(o) {
+	const debuggable = o.runtime.dev && (o.env ?? process.env).VOLT_AGENT_SERVER_INSPECT === '1';
+	const args = [...(debuggable ? [] : ['--disable-sigusr1']), '--expose-gc', `--max-semi-space-size=${MAX_SEMI_SPACE_MB}`, path.join(o.runtime.appRoot, 'out', 'volt-agent-server-main.js'), '--user-data-dir', o.userDataDir];
+	if (o.host && !isLoopbackHost(o.host)) {
 		args.push('--host', o.host);
 	}
 	if (o.port) {
 		args.push('--port', String(o.port));
 	}
+	if (o.log) {
+		args.push('--log', o.log);
+	}
+	return args;
+}
+
+/**
+ * Starts the agent server: Volt's Electron in Node mode (native modules match the build), in its
+ * own process group, logging to the profile's agent-server.log.
+ * @param {{ runtime: import('./runtime.mjs').IRuntime, paths: ReturnType<import('./paths.mjs').agentServerPaths>, host?: string, port?: number, log?: string, keepAlive: boolean }} o
+ * @returns {Promise<import('node:child_process').ChildProcess>}
+ */
+export async function startServer(o) {
+	const { runtime, paths } = o;
+	const args = serverArgs({ runtime, userDataDir: paths.userDataDir, host: o.host, port: o.port, log: o.log });
 	/** @type {NodeJS.ProcessEnv} */
 	const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !INHERITED.test(key)));
 	env.ELECTRON_RUN_AS_NODE = '1';

@@ -62,7 +62,10 @@ is optional: the address form on the login page works without one.
 npx volt-run --host 0.0.0.0
 ```
 
-This listens on your network and prints a pairing link and a QR code.
+This listens on your network and prints a pairing link and a QR code. For a device on another network, open a tunnel
+instead: `npx volt-run --tunnel cloudflare` (a private https link, no account needed, with `cloudflared` installed) or
+`npx volt-run --ssh you@server.example.com` (through a server you can SSH into). These are the ways Add a Device offers
+in Volt, with the same links and code.
 
 </Step>
 <Step>
@@ -84,17 +87,19 @@ npx volt-run pair
 </Step>
 </Steps>
 
-Remove a paired device in **Settings > Devices** in Volt. A paired device is pinned by its certificate fingerprint, which
+List paired devices with `npx volt-run devices` and remove one with `npx volt-run devices remove <id>`, or use
+**Settings > Devices** in Volt. A paired device is pinned by its certificate fingerprint, which
 the Add Device window shows.
 
 ### A computer you reach over SSH
 
-Forward the port instead of opening it to the network, and sign in as yourself:
+Forward the port instead of opening it to the network, and pair your own browser:
 
 ```bash
-ssh -L 47100:127.0.0.1:47100 you@server
 npx volt-run --port 47100 --no-open      # on the server
-# then open http://127.0.0.1:47100/ on your computer
+npx volt-run pair                        # on the server: the code
+ssh -L 47100:127.0.0.1:47100 you@server  # on your computer
+# then open http://127.0.0.1:47100/ on your computer and type the code
 ```
 
 On a bare Linux server, Volt needs the desktop libraries even without a window:
@@ -113,17 +118,25 @@ voice chat: the phone runs only the audio, and the agent server on your computer
 ## Commands
 
 ```text
-npx volt-run              start Volt and open it (the default)
-npx volt-run stop         stop Volt's agent server
-npx volt-run status       whether Volt is running, where, and from which build
-npx volt-run pair         a pairing code and link for a phone or another computer
-npx volt-run clean        delete the builds volt-run downloaded
+npx volt-run                      start Volt and open it (the default)
+npx volt-run stop                 stop Volt's agent server
+npx volt-run status               whether Volt is running, where, from which build, its tunnels and devices
+npx volt-run pair                 a QR code, link and pairing code for a phone or another computer
+npx volt-run tunnel [kind]        open a tunnel (cloudflare or ssh); with no kind, show the tunnels
+npx volt-run tunnel stop [kind]   close the tunnels, or one of them
+npx volt-run devices              list paired devices
+npx volt-run devices remove <id>  remove a paired device
+npx volt-run clean                delete the builds volt-run downloaded
 ```
 
 | Option | What it does |
 | --- | --- |
 | `-p, --port <n>` | Listen on this port. The default is the profile's own, between 47100 and 47899. |
-| `--host <addr>` | Listen on this address. `0.0.0.0` lets phones and other computers on your network pair. |
+| `--host <addr>` | Listen on this address. `0.0.0.0` lets phones and computers on your Wi-Fi or tailnet pair. |
+| `--tunnel <kind>` | With `start` or `pair`: open a tunnel first, `cloudflare` or `ssh`. |
+| `--ssh <target>` | The server for an SSH tunnel: `you@server`, `host:2222` or a `Host` from `~/.ssh/config`. |
+| `--ssh-port <n>` | The port devices open on that server. The default is 8799. |
+| `--ssh-url <url>` | What devices open when it is not `http://<server>:<port>`. |
 | `--no-open` | Do not open the browser. |
 | `-d, --detach` | Start in the background and return. It stops by itself after 15 minutes with no browser or window. |
 | `--profile <dir>` | Use another Volt profile. |
@@ -131,6 +144,7 @@ npx volt-run clean        delete the builds volt-run downloaded
 | `--download` | Use a downloaded build even when Volt is installed. |
 | `--release <v>` | Download this Volt version, or `latest`. |
 | `--channel <c>` | `stable`, `beta` or `nightly`. |
+| `--log <level>` | The agent server's log level: `trace`, `debug`, `info`, `warn`, `error`, `critical` or `off`. |
 | `--verbose` | Print the agent server's log as it runs. |
 
 In the foreground, <kbd>Ctrl</kbd> <kbd>C</kbd> stops Volt. It saves your chats first. `BROWSER=none` never opens a

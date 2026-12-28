@@ -3,17 +3,40 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { fromProxiedPath, toProxiedPath } from '../../../../../platform/voltBrowser/common/browserEngine.js';
+
+let engineFrameFactory: ((doc: Document) => HTMLElement | undefined) | undefined;
+
 /**
- * The preview's page in a browser tab, where Electron's `<webview>` does not exist: an iframe that
- * answers the same calls and events the preview uses to show a page (load, back and forward,
- * reload, title, loading state). Scripting the page, input automation, screenshots and devtools
- * stay with the desktop app (the preview checks for those before it calls them).
+ * The workbench in a browser tab sets how a page is shown by the computer's browser engine
+ * (browserEngineFrame.ts). The factory answers undefined when this computer cannot run it.
+ */
+export function setBrowserEngineFrameFactory(factory: ((doc: Document) => HTMLElement | undefined) | undefined): void {
+	engineFrameFactory = factory;
+}
+
+/** Whether pages run in the computer's browser engine here (scripting, input and screenshots work as on the desktop). */
+export function hasBrowserEngineFrame(): boolean {
+	return !!engineFrameFactory;
+}
+
+/**
+ * The preview's page in a browser tab, where Electron's `<webview>` does not exist. With the
+ * computer's browser engine it is that engine's page, drawn here, and everything the desktop's
+ * page does works. Without it (the engine cannot start on that computer) it is an iframe that
+ * answers the calls and events the preview uses to show a page (load, back and forward, reload,
+ * title, loading state); scripting the page, input automation, screenshots and devtools are then
+ * not there (the preview checks for those before it calls them).
  *
- * A page on the server's own machine (`localhost:5173`) is asked for at the address this page came
- * from when the browser is elsewhere (a phone on the Wi-Fi), so a dev server listening on the
- * network shows up there too.
+ * In the iframe, a page on the server's own machine (`localhost:5173`) is asked for through the
+ * agent server (`/proxy/5173/`) when the browser is elsewhere (a phone, another computer), so a dev
+ * server that listens on loopback only shows up there too.
  */
 export function createBrowserFrame(doc: Document): HTMLElement {
+	const engineFrame = engineFrameFactory?.(doc);
+	if (engineFrame) {
+		return engineFrame;
+	}
 	const frame = doc.createElement('iframe');
 	frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads');
 	frame.setAttribute('allow', 'clipboard-read; clipboard-write; fullscreen; camera; microphone; geolocation');
@@ -46,8 +69,10 @@ export function createBrowserFrame(doc: Document): HTMLElement {
 		loading = false;
 		// Same-origin pages can tell where a link took them.
 		try {
-			const href = frame.contentWindow?.location.href;
-			if (href && href !== 'about:blank' && href !== frame.src) {
+			const location = frame.contentWindow?.location;
+			// A proxied page's address is the local one it stands for.
+			const href = location ? (location.origin === doc.defaultView?.location.origin ? fromProxiedPath(location.pathname + location.search + location.hash) : undefined) ?? location.href : undefined;
+			if (href && href !== 'about:blank' && href !== current) {
 				current = href;
 				if (history[index] !== href) {
 					history.splice(index + 1, history.length, href);
@@ -109,17 +134,11 @@ export function createBrowserFrame(doc: Document): HTMLElement {
 	return frame;
 }
 
-/** `localhost` is the server's; a browser on another device reaches it at the page's own host. */
+/** `localhost` is the server's; a browser on another device reaches it through the agent server's proxy. */
 function reachable(url: string, doc: Document): string {
-	try {
-		const target = new URL(url);
-		const page = doc.defaultView?.location;
-		if (!page || !/^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])$/.test(target.hostname) || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(page.hostname)) {
-			return url;
-		}
-		target.hostname = page.hostname;
-		return target.toString();
-	} catch {
+	const page = doc.defaultView?.location;
+	if (!page || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(page.hostname)) {
 		return url;
 	}
+	return toProxiedPath(url) ?? url;
 }

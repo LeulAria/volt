@@ -194,10 +194,18 @@
 		{
 			"file": "src/vs/platform/native/electron-main/nativeHostMainService.ts",
 			"kind": "child_process",
-			"count": 4,
+			"count": 3,
 			"owner": "core",
 			"reason": "user-action",
-			"why": "Installs or removes the shell command and reads the computer name, at the user's request; reads memory use with the fixed /usr/bin/vm_stat (no arguments) while the chat's System meters show."
+			"why": "Installs or removes the shell command and reads the computer name, at the user's request."
+		},
+		{
+			"file": "src/vs/platform/native/node/voltOsStatistics.ts",
+			"kind": "child_process",
+			"count": 1,
+			"owner": "core",
+			"reason": "user-action",
+			"why": "Reads memory use with the fixed /usr/bin/vm_stat (no arguments) while the chat's System meters show (the app's main process, and the agent server for browser pages)."
 		},
 		{
 			"file": "src/vs/platform/remote/node/wsl.ts",
@@ -344,6 +352,14 @@
 			"why": "Lid-Closed Mode the user turned on: systemd-inhibit."
 		},
 		{
+			"file": "src/vs/platform/voltAwake/node/awakeServerPower.ts",
+			"kind": "child_process",
+			"count": 1,
+			"owner": "awake",
+			"reason": "user-action",
+			"why": "Keeping the computer awake while agents work, in the agent server: the fixed idle blocker (caffeinate, systemd-inhibit, PowerShell)."
+		},
+		{
 			"file": "src/vs/platform/voltAwake/node/awakeWin32.ts",
 			"kind": "child_process",
 			"count": 1,
@@ -358,6 +374,14 @@
 			"owner": "browser",
 			"reason": "user-action",
 			"why": "Imports cookies from the user's browser when they ask for it (fixed helper commands)."
+		},
+		{
+			"file": "src/vs/platform/voltBrowser/node/browserEngineHost.ts",
+			"kind": "child_process",
+			"count": 1,
+			"owner": "browser",
+			"reason": "supervisor",
+			"why": "The agent server starts Volt's own Electron binary as the in-app browser's engine for the web workbench (execPath and arguments come from the server, plus fixed Linux display flags); it reaches it over a private pipe with a random token."
 		},
 		{
 			"file": "src/vs/platform/voltBrowser/node/browserPlaygrounds.ts",
@@ -384,6 +408,22 @@
 			"why": "Screen capture helper with fixed arguments; refused for sandboxed chats at the host tool gate."
 		},
 		{
+			"file": "src/vs/platform/voltCloud/node/awsCli.ts",
+			"kind": "child_process",
+			"count": 1,
+			"owner": "cloud",
+			"reason": "user-action",
+			"why": "Runs the aws, ssh, tar and tailscale CLIs for the cloud machine commands the user gives (launch, stop, connect, fetch): an argument list without a shell, the user's own AWS profile."
+		},
+		{
+			"file": "src/vs/platform/voltCloud/node/voltCloudService.ts",
+			"kind": "child_process",
+			"count": 3,
+			"owner": "cloud",
+			"reason": "user-action",
+			"why": "ssh to the user's own cloud machine, for what they ask in the cloud UI: a loopback-to-loopback port forward, Claude's sign-in there, and copying work and chats back (git bundle and tar streamed to a private temp file). The audit counts three of the four ssh calls: a `/*` inside a refspec string hides the chat archive one from its comment stripper."
+		},
+		{
 			"file": "src/vs/platform/voltCodeIndex/node/fffEngine.ts",
 			"kind": "child_process",
 			"count": 2,
@@ -400,7 +440,7 @@
 			"why": "Volt's bundled ripgrep for search tools."
 		},
 		{
-			"file": "src/vs/platform/voltDesktop/electron-main/voltDesktopMainService.ts",
+			"file": "src/vs/platform/voltDesktop/node/voltDesktopService.ts",
 			"kind": "child_process",
 			"count": 2,
 			"owner": "desktop",
@@ -472,7 +512,15 @@
 			"why": "A load test the user started in Volt Client: the request generator runs in a worker thread made from its own source, off the main thread."
 		},
 		{
-			"file": "src/vs/platform/voltLocalVoice/electron-main/voltLocalVoiceMainService.ts",
+			"file": "src/vs/platform/voltLocalVoice/node/voltLocalVoiceNodeHost.ts",
+			"kind": "child_process",
+			"count": 1,
+			"owner": "local-voice",
+			"reason": "supervisor",
+			"why": "The agent server forks Volt's own speech engine entry (localVoiceWorkerMain) to read aloud for the web workbench, as the desktop starts it in a utility process."
+		},
+		{
+			"file": "src/vs/platform/voltLocalVoice/node/voltLocalVoiceService.ts",
 			"kind": "child_process",
 			"count": 1,
 			"owner": "local-voice",
@@ -502,6 +550,14 @@
 			"owner": "relay",
 			"reason": "supervisor",
 			"why": "Reads the battery state (pmset) for host load reports."
+		},
+		{
+			"file": "src/vs/platform/voltRenderHelper/node/renderHelper.ts",
+			"kind": "child_process",
+			"count": 1,
+			"owner": "visuals",
+			"reason": "supervisor",
+			"why": "The agent server starts Volt's own Electron binary as its render helper (app folder and a profile folder of its own) so agents' visual tools work on the web; it talks to it over the IPC pipe it was started with."
 		},
 		{
 			"file": "src/vs/platform/voltSandbox/node/bubblewrapBackend.ts",
@@ -606,6 +662,14 @@
 			"owner": "storage",
 			"reason": "supervisor",
 			"why": "Measures disk use of Volt's own worktrees and checkouts with /usr/bin/du (through /usr/bin/nice): fixed program paths, an empty environment, paths Volt lists itself; nothing a chat wrote is run."
+		},
+		{
+			"file": "src/vs/platform/voltTickets/node/voltTicketService.ts",
+			"kind": "child_process",
+			"count": 1,
+			"owner": "tickets",
+			"reason": "supervisor",
+			"why": "Reads the user's gh or glab login token for a tracker host (fixed arguments: `auth token` or `config get token`, the host checked as a server name) so tickets load without a second sign-in."
 		},
 		{
 			"file": "src/vs/platform/voltUsage/node/usageAccounts.ts",

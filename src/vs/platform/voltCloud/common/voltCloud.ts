@@ -263,6 +263,35 @@ export interface ICloudDesktopAccess {
  */
 export const VOLT_TUNNEL_TICKET_QUERY = 'voltTicket';
 
+/**
+ * Volt in a browser opens a machine under this path of the agent server it is signed in to
+ * (`/machine/<id>/code/`): the server forwards to the machine over the pinned connection and signs
+ * the requests in itself, so the page never holds the machine's session.
+ */
+export const VOLT_MACHINE_PROXY_PATH = '/machine';
+
+/** The path a proxied machine's workbench is under in the browser (`/machine/<id>/code`), as the proxy tells the machine. */
+export const VOLT_MACHINE_PROXY_PREFIX_HEADER = 'X-Forwarded-Prefix';
+
+/** The machine a page under `/machine/<id>/` shows, from its path. */
+export function machineIdOfProxyPath(pathname: string | undefined): string | undefined {
+	return /^\/machine\/(w[0-9a-f]{6})(?:\/|$)/.exec(pathname ?? '')?.[1];
+}
+
+/**
+ * The agent socket's token of a page whose server knows it by its session cookie alone (a machine's
+ * page behind the proxy, and that page's connection home): the socket's upgrade carried the cookie.
+ */
+export const VOLT_SESSION_SOCKET_TOKEN = 'volt-session-cookie';
+
+/** The methods of {@link IVoltCloudService} a browser page may call on the agent server (the owner's only). */
+export const VOLT_CLOUD_REMOTE_METHODS: readonly (keyof IVoltCloudService)[] = [
+	'getSetup', 'setMethod', 'setAccessKeys', 'setTailscaleOAuthClient', 'setTailscaleAuthKey', 'setConnectVia', 'setRelay', 'noteRelayRunner',
+	'cloudFormation', 'deployCloudFormation', 'listInstanceTypes', 'recommend', 'listMachines', 'launch', 'stop', 'resume', 'terminate', 'extend',
+	'agentSignInStatus', 'beginAgentSignIn', 'completeAgentSignIn', 'cancelAgentSignIn', 'fetchWorkspace', 'workspaceStatus', 'noteChats', 'fetchChats',
+	'setClaudeToken', 'setLink', 'setDesktopView', 'desktopAccess',
+];
+
 /** Agents whose CLI signs in on the machine itself, with the provider's own flow. */
 export type CloudAgent = 'claude';
 

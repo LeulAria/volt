@@ -3,48 +3,50 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { Emitter, Event } from '../../../../base/common/event.js';
-import { Disposable, DisposableStore } from '../../../../base/common/lifecycle.js';
-import { Schemas } from '../../../../base/common/network.js';
-import { URI } from '../../../../base/common/uri.js';
-import { generateUuid } from '../../../../base/common/uuid.js';
-import { localize, localize2 } from '../../../../nls.js';
-import { CommandsRegistry, ICommandService } from '../../../../platform/commands/common/commands.js';
-import { Action2, registerAction2 } from '../../../../platform/actions/common/actions.js';
-import { ContextKeyExpr } from '../../../../platform/contextkey/common/contextkey.js';
-import { IDialogService, IFileDialogService } from '../../../../platform/dialogs/common/dialogs.js';
-import { RemoteNameContext } from '../../../common/contextkeys.js';
-import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
-import { IInstantiationService, ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
-import { ILogService } from '../../../../platform/log/common/log.js';
-import { INotificationService, Severity } from '../../../../platform/notification/common/notification.js';
-import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
-import { IQuickInputService, IQuickPickItem } from '../../../../platform/quickinput/common/quickInput.js';
-import { IOpenerService } from '../../../../platform/opener/common/opener.js';
-import { Codicon } from '../../../../base/common/codicons.js';
-import { ThemeIcon } from '../../../../base/common/themables.js';
-import { ICloudInstanceType, ICloudMachine, ICloudMachineChat, ICloudRecommendation, ICloudSetupStatus, IVoltCloudService, machineAuthority, machineIdOfAuthority } from '../../../../platform/voltCloud/common/voltCloud.js';
-import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
-import { IEditorService } from '../../../services/editor/common/editorService.js';
-import { IWorkbenchEnvironmentService } from '../../../services/environment/common/environmentService.js';
-import { IHostService } from '../../../services/host/browser/host.js';
-import { describeMachine, machineHasWindow, relayPairingError, IMachineRunTarget, isLiveMachine, isMachineStarting, isMachineUsable, launchProgress, machineLabel, normalizeLifetimeHours, VOLT_CLOUD_CONNECT_COMPUTER_COMMAND_ID, VOLT_CLOUD_DEFAULT_HOURS_STORAGE_KEY, VOLT_CLOUD_NEW_MACHINE_COMMAND_ID, VOLT_CLOUD_OPEN_MACHINE_COMMAND_ID, VOLT_CLOUD_RESOLVE_COMMAND_ID, VOLT_CLOUD_RUN_PROMPT_COMMAND_ID, VOLT_CLOUD_SETUP_COMMAND_ID, VOLT_CLOUD_TERMINATE_COMMAND_ID, VOLT_CLOUD_TICKET_COMMAND_ID } from '../../../services/voltRuntime/common/cloud/cloudMachines.js';
-import { IAgentRuntimeService, OPEN_VOLT_SETTINGS_COMMAND_ID } from '../../../services/voltRuntime/common/runtime.js';
-import { IAgentCloudMachinesService } from '../browser/cloud/agentCloudMachines.js';
-import { AgentEditor } from '../browser/editor/agentEditor.js';
-import { NEW_AGENT_COMMAND_ID, OPEN_AGENT_COMMAND_ID } from '../browser/editor/agentEditorInput.js';
-import { MarkdownString } from '../../../../base/common/htmlContent.js';
-import { setBrowserLocalUrlResolver } from '../browser/preview/browserEditor.js';
-import { OPEN_BROWSER_COMMAND_ID } from '../browser/preview/browserEditorInput.js';
-import { IAgentProgressService } from '../browser/jobs/agentProgress.js';
-import { IVoltSessionContextService } from '../../../services/voltRuntime/common/sessionContext.js';
-import { IAgentHistoryService } from '../../../services/voltRuntime/common/history/agentHistory.js';
-import { RunOnceScheduler } from '../../../../base/common/async.js';
+import { mainWindow } from '../../../../../base/browser/window.js';
+import { Emitter, Event } from '../../../../../base/common/event.js';
+import { isWeb } from '../../../../../base/common/platform.js';
+import { Disposable, DisposableStore } from '../../../../../base/common/lifecycle.js';
+import { Schemas } from '../../../../../base/common/network.js';
+import { URI } from '../../../../../base/common/uri.js';
+import { generateUuid } from '../../../../../base/common/uuid.js';
+import { localize, localize2 } from '../../../../../nls.js';
+import { CommandsRegistry, ICommandService } from '../../../../../platform/commands/common/commands.js';
+import { Action2, registerAction2 } from '../../../../../platform/actions/common/actions.js';
+import { ContextKeyExpr } from '../../../../../platform/contextkey/common/contextkey.js';
+import { IDialogService, IFileDialogService } from '../../../../../platform/dialogs/common/dialogs.js';
+import { RemoteNameContext } from '../../../../common/contextkeys.js';
+import { InstantiationType, registerSingleton } from '../../../../../platform/instantiation/common/extensions.js';
+import { IInstantiationService, ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
+import { ILogService } from '../../../../../platform/log/common/log.js';
+import { INotificationService, Severity } from '../../../../../platform/notification/common/notification.js';
+import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
+import { IQuickInputService, IQuickPickItem } from '../../../../../platform/quickinput/common/quickInput.js';
+import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
+import { Codicon } from '../../../../../base/common/codicons.js';
+import { ThemeIcon } from '../../../../../base/common/themables.js';
+import { ICloudInstanceType, ICloudMachine, ICloudMachineChat, ICloudRecommendation, ICloudSetupStatus, IVoltCloudService, machineAuthority, machineIdOfAuthority, machineIdOfProxyPath, VOLT_MACHINE_PROXY_PATH } from '../../../../../platform/voltCloud/common/voltCloud.js';
+import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../../common/contributions.js';
+import { IEditorService } from '../../../../services/editor/common/editorService.js';
+import { IWorkbenchEnvironmentService } from '../../../../services/environment/common/environmentService.js';
+import { IHostService } from '../../../../services/host/browser/host.js';
+import { describeMachine, machineHasWindow, relayPairingError, IMachineRunTarget, isLiveMachine, isMachineStarting, isMachineUsable, launchProgress, machineLabel, normalizeLifetimeHours, VOLT_CLOUD_CONNECT_COMPUTER_COMMAND_ID, VOLT_CLOUD_DEFAULT_HOURS_STORAGE_KEY, VOLT_CLOUD_NEW_MACHINE_COMMAND_ID, VOLT_CLOUD_OPEN_MACHINE_COMMAND_ID, VOLT_CLOUD_RESOLVE_COMMAND_ID, VOLT_CLOUD_RUN_PROMPT_COMMAND_ID, VOLT_CLOUD_SETUP_COMMAND_ID, VOLT_CLOUD_TERMINATE_COMMAND_ID, VOLT_CLOUD_TICKET_COMMAND_ID } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
+import { IAgentRuntimeService, OPEN_VOLT_SETTINGS_COMMAND_ID } from '../../../../services/voltRuntime/common/runtime.js';
+import { IAgentCloudMachinesService } from './agentCloudMachines.js';
+import { AgentEditor } from '../editor/agentEditor.js';
+import { NEW_AGENT_COMMAND_ID, OPEN_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
+import { MarkdownString } from '../../../../../base/common/htmlContent.js';
+import { setBrowserLocalUrlResolver } from '../preview/browserEditor.js';
+import { IAgentProgressService } from '../jobs/agentProgress.js';
+import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
+import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
+import { RunOnceScheduler } from '../../../../../base/common/async.js';
 import { NewMachineFlow } from './voltCloudNewMachine.js';
-import { showRemoveMachineDialog } from '../browser/cloud/cloudRemoveDialog.js';
-import { ILayoutService } from '../../../../platform/layout/browser/layoutService.js';
-import { IVoltRelayService } from '../../../../platform/voltRelay/common/voltRelay.js';
-import { relayRunnerOf } from '../../../../platform/voltCloud/common/cloudConnect.js';
+import { IVoltRelayService } from '../../../../../platform/voltRelay/common/voltRelay.js';
+import { relayRunnerOf } from '../../../../../platform/voltCloud/common/cloudConnect.js';
+import { OPEN_BROWSER_COMMAND_ID } from '../preview/browserEditorInput.js';
+import { showRemoveMachineDialog } from './cloudRemoveDialog.js';
+import { ILayoutService } from '../../../../../platform/layout/browser/layoutService.js';
 
 /** A prompt waiting for a machine window to open: that window sends it as its first chat's first turn. */
 function pendingPromptKey(machineId: string): string {
@@ -93,11 +95,18 @@ function machineSummaryLine(machine: ICloudMachine, status: IWorkspaceStatus, no
 const INSTANCE_TYPES_TTL_MS = 10 * 60_000;
 const DEFAULT_WORKSPACE = '/home/volt/work';
 
+/** A machine's workbench in a browser: a path of the agent server the page is signed in to. */
+function machinePageUrl(id: string, folder: string): string {
+	return `${VOLT_MACHINE_PROXY_PATH}/${id}/code/?folder=${encodeURIComponent(folder)}`;
+}
+
 /**
- * The agent window's view of the main process's cloud machines: launches with their steps in the
- * chat's side toolbar, and machine windows (VS Code remote windows on `volt-machine+<id>`).
+ * The agent window's view of the cloud machines its host owns (the desktop's main process, or the
+ * agent server for Volt in a browser): launches with their steps in the chat's side toolbar, and
+ * machine windows (VS Code remote windows on `volt-machine+<id>` on the desktop, a tab under the
+ * agent server's `/machine/<id>/` in a browser).
  */
-class DesktopAgentCloudMachines extends Disposable implements IAgentCloudMachinesService {
+class AgentCloudMachines extends Disposable implements IAgentCloudMachinesService {
 
 	declare readonly _serviceBrand: undefined;
 	readonly available = true;
@@ -118,7 +127,7 @@ class DesktopAgentCloudMachines extends Disposable implements IAgentCloudMachine
 		@IStorageService private readonly storageService: IStorageService,
 		@ICommandService private readonly commandService: ICommandService,
 		@IDialogService private readonly dialogService: IDialogService,
-		@IWorkbenchEnvironmentService environmentService: IWorkbenchEnvironmentService,
+		@IWorkbenchEnvironmentService private readonly environmentService: IWorkbenchEnvironmentService,
 		@ILogService private readonly logService: ILogService,
 		@INotificationService private readonly notificationService: INotificationService,
 		@IFileDialogService private readonly fileDialogService: IFileDialogService,
@@ -126,9 +135,10 @@ class DesktopAgentCloudMachines extends Disposable implements IAgentCloudMachine
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
 		@IVoltRelayService private readonly relay: IVoltRelayService,
 		@ILayoutService private readonly layoutService: ILayoutService,
+		@IQuickInputService private readonly quickInputService: IQuickInputService,
 	) {
 		super();
-		this.windowMachineId = machineIdOfAuthority(environmentService.remoteAuthority);
+		this.windowMachineId = machineIdOfAuthority(environmentService.remoteAuthority) ?? (isWeb ? machineIdOfProxyPath(mainWindow.location.pathname) : undefined);
 		this._register(cloud.onDidChangeMachine(machine => this.upsert(machine)));
 		this._register(cloud.onDidChangeSetup(() => this._onDidChange.fire()));
 		this._register(this.relayWatch);
@@ -256,6 +266,15 @@ class DesktopAgentCloudMachines extends Disposable implements IAgentCloudMachine
 		if (options?.prompt) {
 			this.storageService.store(pendingPromptKey(id), options.prompt, StorageScope.APPLICATION, StorageTarget.MACHINE);
 		}
+		if (isWeb) {
+			// A tab on the machine's workbench, through the agent server (which signs in for it).
+			const url = machinePageUrl(id, machine.workspacePath ?? DEFAULT_WORKSPACE);
+			if (!mainWindow.open(url, '_blank')) {
+				// Not opened from a click (a machine that just became ready): the browser wants one.
+				this.notificationService.prompt(Severity.Info, localize('voltCloud.openTab', "{0} is ready.", machineLabel(machine)), [{ label: localize('voltCloud.openTab.open', "Open Machine"), run: () => { mainWindow.open(url, '_blank'); } }]);
+			}
+			return;
+		}
 		const authority = machineAuthority(id);
 		await this.hostService.openWindow([{ folderUri: URI.from({ scheme: Schemas.vscodeRemote, authority, path: machine.workspacePath ?? DEFAULT_WORKSPACE }) }], { forceNewWindow: true, remoteAuthority: authority });
 	}
@@ -264,6 +283,51 @@ class DesktopAgentCloudMachines extends Disposable implements IAgentCloudMachine
 		// TailRemote's page refuses frames, so it opens as a page of its own in the in-app browser.
 		const { url } = await this.cloud.desktopAccess(id);
 		await this.commandService.executeCommand(OPEN_BROWSER_COMMAND_ID, url);
+	}
+
+	/**
+	 * Where a machine's code goes on this computer (in a browser: the computer the agent server runs
+	 * on). `ask` shows the picker; without it the folder is `<home>/<name>`.
+	 */
+	async localFolder(label: string, folderName: string, ask: boolean): Promise<string | undefined> {
+		if (isWeb && this.windowMachineId) {
+			// This tab's files are the machine's, so the folder at home is typed; the server resolves `~`.
+			const fallback = `~/${folderName}`;
+			if (!ask) {
+				return fallback;
+			}
+			const typed = await this.quickInputService.input({
+				title: localize('voltCloud.bringCode.pick', "Where should the code from {0} go?", label),
+				prompt: localize('voltCloud.bringCode.typed', "A folder on the computer Volt runs on (an absolute path, or one under ~/)"),
+				value: fallback,
+				ignoreFocusLost: true,
+			});
+			return typed?.trim() || undefined;
+		}
+		const scheme = isWeb ? Schemas.vscodeRemote : Schemas.file;
+		const home = await this.fileDialogService.defaultFolderPath(scheme);
+		const target = URI.joinPath(home, folderName);
+		if (!ask) {
+			return scheme === Schemas.file ? target.fsPath : target.path;
+		}
+		const picked = await this.fileDialogService.showSaveDialog({
+			title: localize('voltCloud.bringCode.pick', "Where should the code from {0} go?", label),
+			saveLabel: localize('voltCloud.bringCode.save', "Bring Code Here"),
+			defaultUri: target,
+			availableFileSystems: [scheme],
+		});
+		return picked ? (picked.scheme === Schemas.file ? picked.fsPath : picked.path) : undefined;
+	}
+
+	/** Opens a folder of this computer (in a browser: the agent server's) in a new window or tab. */
+	async openLocalFolder(path: string): Promise<void> {
+		if (!isWeb) {
+			await this.hostService.openWindow([{ folderUri: URI.file(path) }], { forceNewWindow: true, remoteAuthority: null });
+		} else if (this.windowMachineId) {
+			mainWindow.open(`/code/?folder=${encodeURIComponent(path)}`, '_blank');
+		} else {
+			await this.hostService.openWindow([{ folderUri: URI.from({ scheme: Schemas.vscodeRemote, authority: this.environmentService.remoteAuthority, path }) }], { forceNewWindow: true });
+		}
 	}
 
 	/** Every Terminate (Settings, Fleet, the command) goes through Remove's save-first dialog. */
@@ -400,19 +464,9 @@ class DesktopAgentCloudMachines extends Disposable implements IAgentCloudMachine
 		const label = machineLabel(machine);
 		const remotePath = machine.workspacePath ?? DEFAULT_WORKSPACE;
 		const folderName = `${remotePath.split('/').pop() || 'work'}-${machine.id}`;
-		const home = await this.fileDialogService.defaultFolderPath(Schemas.file);
-		let localPath = URI.joinPath(home, folderName).fsPath;
-		if (o.askFolder) {
-			const picked = await this.fileDialogService.showSaveDialog({
-				title: localize('voltCloud.bringCode.pick', "Where should the code from {0} go?", label),
-				saveLabel: localize('voltCloud.bringCode.save', "Bring Code Here"),
-				defaultUri: URI.joinPath(home, folderName),
-				availableFileSystems: [Schemas.file],
-			});
-			if (!picked) {
-				return false;
-			}
-			localPath = picked.fsPath;
+		const localPath = await this.localFolder(label, folderName, o.askFolder);
+		if (!localPath) {
+			return false;
 		}
 		const handle = this.notificationService.notify({ severity: Severity.Info, message: localize('voltCloud.save.working', "Saving the work on {0}: code, then chats…", label), progress: { infinite: true } });
 		const problems: string[] = [];
@@ -447,7 +501,7 @@ class DesktopAgentCloudMachines extends Disposable implements IAgentCloudMachine
 			const saved = code;
 			this.notificationService.prompt(Severity.Info, localize('voltCloud.save.done', "Saved from {0}: {1} files at {2} ({3}) and {4} chats in your history.", label, saved.files, saved.localPath, saved.head.slice(0, 7), chats), [{
 				label: localize('voltCloud.bringCode.open', "Open Folder"),
-				run: () => this.hostService.openWindow([{ folderUri: URI.file(saved.localPath) }], { forceNewWindow: true, remoteAuthority: null }),
+				run: () => this.openLocalFolder(saved.localPath),
 			}]);
 		}
 		return true;
@@ -507,7 +561,7 @@ class DesktopAgentCloudMachines extends Disposable implements IAgentCloudMachine
 	}
 }
 
-registerSingleton(IAgentCloudMachinesService, DesktopAgentCloudMachines, InstantiationType.Delayed);
+registerSingleton(IAgentCloudMachinesService, AgentCloudMachines, InstantiationType.Delayed);
 
 /**
  * Run on > a cloud machine, at send: the prompt goes to the machine's window as its first chat's
@@ -515,7 +569,7 @@ registerSingleton(IAgentCloudMachinesService, DesktopAgentCloudMachines, Instant
  * far it got); a size with no machine yet is launched first.
  */
 CommandsRegistry.registerCommand(VOLT_CLOUD_RUN_PROMPT_COMMAND_ID, async (accessor, args: { chatId: string; prompt: string; target?: IMachineRunTarget }) => {
-	const machines = accessor.get(IAgentCloudMachinesService) as DesktopAgentCloudMachines;
+	const machines = accessor.get(IAgentCloudMachinesService) as AgentCloudMachines;
 	const notifications = accessor.get(INotificationService);
 	const storage = accessor.get(IStorageService);
 	let machineId = args.target?.machineId;
@@ -770,14 +824,12 @@ export const VOLT_CLOUD_BRING_CODE_COMMAND_ID = 'volt.cloud.bringCode';
  */
 registerAction2(class extends Action2 {
 	constructor() {
-		super({ id: VOLT_CLOUD_BRING_CODE_COMMAND_ID, visibility: 'internal', title: localize2('voltCloud.bringCode', "Bring Code to This Mac"), category: localize2('volt', "Volt"), f1: true, precondition: ContextKeyExpr.regex(RemoteNameContext.key, /^volt-machine$/) });
+		super({ id: VOLT_CLOUD_BRING_CODE_COMMAND_ID, visibility: 'internal', title: localize2('voltCloud.bringCode', "Bring Code to This Mac"), category: localize2('volt', "Volt"), f1: true, precondition: isWeb && machineIdOfProxyPath(mainWindow.location.pathname) ? undefined : ContextKeyExpr.regex(RemoteNameContext.key, /^volt-machine$/) });
 	}
 	override async run(accessor: ServicesAccessor, target?: string): Promise<void> {
-		const machines = accessor.get(IAgentCloudMachinesService);
+		const machines = accessor.get(IAgentCloudMachinesService) as AgentCloudMachines;
 		const cloud = accessor.get(IVoltCloudService);
-		const fileDialogs = accessor.get(IFileDialogService);
 		const notifications = accessor.get(INotificationService);
-		const hostService = accessor.get(IHostService);
 		const sessionContext = accessor.get(IVoltSessionContextService);
 		const id = machines.windowMachineId;
 		if (!id) {
@@ -785,16 +837,7 @@ registerAction2(class extends Action2 {
 		}
 		const machine = machines.machine(id);
 		const remotePath = sessionContext.activeProject?.root.path ?? machine?.workspacePath ?? DEFAULT_WORKSPACE;
-		let localPath = target;
-		if (!localPath) {
-			const picked = await fileDialogs.showSaveDialog({
-				title: localize('voltCloud.bringCode.pick', "Where should the code from {0} go?", machine ? machineLabel(machine) : id),
-				saveLabel: localize('voltCloud.bringCode.save', "Bring Code Here"),
-				defaultUri: URI.joinPath(await fileDialogs.defaultFolderPath(Schemas.file), `${remotePath.split('/').pop() || 'work'}-${id}`),
-				availableFileSystems: [Schemas.file],
-			});
-			localPath = picked?.fsPath;
-		}
+		const localPath = target ?? await machines.localFolder(machine ? machineLabel(machine) : id, `${remotePath.split('/').pop() || 'work'}-${id}`, true);
 		if (!localPath) {
 			return;
 		}
@@ -804,7 +847,7 @@ registerAction2(class extends Action2 {
 			handle.close();
 			notifications.prompt(Severity.Info, localize('voltCloud.bringCode.done', "The code from {0} is on this Mac: {1} files at {2} ({3}).", machine ? machineLabel(machine) : id, result.files, result.localPath, result.head.slice(0, 7)), [{
 				label: localize('voltCloud.bringCode.open', "Open Folder"),
-				run: () => hostService.openWindow([{ folderUri: URI.file(result.localPath) }], { forceNewWindow: true, remoteAuthority: null }),
+				run: () => machines.openLocalFolder(result.localPath),
 			}]);
 		} catch (error) {
 			handle.close();
@@ -836,6 +879,10 @@ class MachineWindowContribution extends Disposable implements IWorkbenchContribu
 			setBrowserLocalUrlResolver(async url => {
 				const parsed = new URL(url);
 				const remotePort = Number(parsed.port || (parsed.protocol === 'https:' ? 443 : 80));
+				if (isWeb) {
+					// In a browser the machine's port is a path of the agent server, not a port of the browser's computer.
+					return `${mainWindow.location.origin}${VOLT_MACHINE_PROXY_PATH}/${id}/port/${remotePort}${parsed.pathname}${parsed.search}${parsed.hash}`;
+				}
 				const { localPort } = await this.cloud.forwardPort(id, remotePort);
 				parsed.hostname = '127.0.0.1';
 				parsed.port = String(localPort);

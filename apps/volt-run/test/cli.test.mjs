@@ -93,14 +93,14 @@ test('--host shares Volt on the network with a pairing code, and Volt keeps that
 	const s = await setup(t);
 	const run = await cliRun([...s.args, '--no-open', '-d', '--host', '0.0.0.0'], s.env);
 	assert.equal(run.code, 0, run.output);
-	assert.match(run.output, /Network:\s+http:\/\/192\.168\.1\.2:\d+\/pair#code=ABCDEFGH/);
-	assert.match(run.output, /Pairing code ABCD-EFGH/);
+	assert.match(run.output, /Same Wi-Fi:\s+http:\/\/192\.168\.1\.2:\d+\/pair#code=ABCDEFGH/);
+	assert.match(run.output, /Or enter the code ABCD EFGH/);
 	assert.deepEqual(await readJson(path.join(s.profile, 'agentServer', 'network.json')), { network: true });
 	assert.equal((await readJson(s.runtimeFile)).host, '0.0.0.0');
 
 	const pair = await cliRun(['pair', '--profile', s.profile], s.env);
 	assert.equal(pair.code, 0, pair.output);
-	assert.match(pair.output, /Pairing code ABCD-EFGH/);
+	assert.match(pair.output, /Or enter the code ABCD EFGH/);
 
 	// Back to this computer only: the running server is restarted on loopback.
 	const local = await cliRun([...s.args, '--no-open', '-d', '--host', '127.0.0.1'], s.env);
@@ -161,4 +161,91 @@ test('stop, status and pair when nothing runs', async t => {
 	assert.match(pair.output, /Volt is not running/);
 	const version = await cliRun(['--version'], s.env);
 	assert.match(version.output, /^volt-run \d+\.\d+\.\d+/);
+});
+
+test('the server starts with the flags Volt\'s own windows start it with', async t => {
+	const s = await setup(t);
+	const run = await cliRun([...s.args, '--no-open', '-d', '--log', 'debug'], s.env);
+	assert.equal(run.code, 0, run.output);
+	const info = await readJson(s.runtimeFile);
+	assert.deepEqual(info.execArgv, ['--disable-sigusr1', '--expose-gc', '--max-semi-space-size=4']);
+	assert.deepEqual(info.argv, ['--user-data-dir', s.profile, '--log', 'debug']);
+	await cliRun(['stop', '--profile', s.profile], s.env);
+});
+
+test('--tunnel opens a tunnel and pairs through it without listening on the network', async t => {
+	const s = await setup(t);
+	const run = await cliRun([...s.args, '--no-open', '-d', '--tunnel', 'cloudflare'], s.env);
+	assert.equal(run.code, 0, run.output);
+	assert.match(run.output, /Cloudflare Tunnel:\s+https:\/\/quick-fake-words\.trycloudflare\.com\/pair#code=ABCDEFGH/);
+	assert.match(run.output, /Or enter the code ABCD EFGH/);
+	assert.match(run.output, /keeps running in the background\. "npx volt-run stop" stops it\./);
+	assert.equal((await readJson(s.runtimeFile)).host, '127.0.0.1');
+
+	const status = await cliRun(['status', '--profile', s.profile], s.env);
+	assert.match(status.output, /Tunnel\s+Cloudflare Tunnel {2}on {2}https:\/\/quick-fake-words\.trycloudflare\.com/);
+	assert.match(status.output, /Devices\s+2 paired, 1 connected/);
+
+	const ssh = await cliRun(['tunnel', 'ssh', '--ssh', 'me@box.example.com', '--ssh-port', '9000', '--profile', s.profile], s.env);
+	assert.equal(ssh.code, 0, ssh.output);
+	assert.match(ssh.output, /SSH Tunnel:\s+http:\/\/box\.example\.com:9000\/pair#code=ABCDEFGH/);
+
+	const list = await cliRun(['tunnel', '--profile', s.profile], s.env);
+	assert.match(list.output, /Cloudflare Tunnel {2}on/);
+	assert.match(list.output, /SSH Tunnel\s+on {2}http:\/\/box\.example\.com:9000/);
+
+	const stopOne = await cliRun(['tunnel', 'stop', 'ssh', '--profile', s.profile], s.env);
+	assert.match(stopOne.output, /Closed the SSH Tunnel\./);
+	const stopAll = await cliRun(['tunnel', 'stop', '--profile', s.profile], s.env);
+	assert.match(stopAll.output, /Closed the Cloudflare Tunnel\./);
+	assert.match((await cliRun(['tunnel', 'stop', '--profile', s.profile], s.env)).output, /No tunnel is open\./);
+
+	// No server saved for the SSH tunnel: it says what to pass.
+	const bare = await cliRun(['tunnel', 'ssh', '--profile', s.profile], s.env);
+	assert.equal(bare.code, 1);
+	assert.match(bare.output, /--ssh you@server\.example\.com/);
+	await cliRun(['stop', '--profile', s.profile], s.env);
+});
+
+test('a tunnel that cannot open leaves Volt running and says why', async t => {
+	const s = await setup(t);
+	const run = await cliRun([...s.args, '--no-open', '-d', '--tunnel', 'cloudflare'], { ...s.env, FAKE_SERVER_NO_CLOUDFLARED: '1' });
+	assert.equal(run.code, 0, run.output);
+	assert.match(run.output, /cloudflared is not installed/);
+	assert.ok(isAlive((await readJson(s.runtimeFile)).pid));
+	const pair = await cliRun(['pair', '--tunnel', 'cloudflare', '--profile', s.profile], s.env);
+	assert.equal(pair.code, 1);
+	assert.match(pair.output, /cloudflared is not installed/);
+	await cliRun(['stop', '--profile', s.profile], s.env);
+});
+
+test('devices lists paired devices and removes one', async t => {
+	const s = await setup(t);
+	assert.equal((await cliRun([...s.args, '--no-open', '-d'], s.env)).code, 0);
+	const list = await cliRun(['devices', '--profile', s.profile], s.env);
+	assert.equal(list.code, 0, list.output);
+	assert.match(list.output, /aaaa1111 {2}Pixel 9\s+Phone, Android 16\s+seen 2 min ago/);
+	assert.match(list.output, /bbbb2222 {2}Work laptop\s+Browser, Chrome\s+connected/);
+	// This computer's own browser session is not a paired device.
+	assert.doesNotMatch(list.output, /Browser on Test/);
+
+	assert.match((await cliRun(['devices', 'remove', 'zzzz', '--profile', s.profile], s.env)).output, /No paired device "zzzz"/);
+	const removed = await cliRun(['devices', 'remove', 'aaaa', '--profile', s.profile], s.env);
+	assert.equal(removed.code, 0, removed.output);
+	assert.match(removed.output, /Removed Pixel 9\./);
+	assert.doesNotMatch((await cliRun(['devices', '--profile', s.profile], s.env)).output, /Pixel 9/);
+	const byName = await cliRun(['devices', 'remove', 'work laptop', '--profile', s.profile], s.env);
+	assert.match(byName.output, /Removed Work laptop\./);
+	assert.match((await cliRun(['devices', '--profile', s.profile], s.env)).output, /No paired devices\./);
+	await cliRun(['stop', '--profile', s.profile], s.env);
+});
+
+test('"stop" from another terminal ends a foreground run without an error', async t => {
+	const s = await setup(t);
+	const run = cli([...s.args, '--no-open'], s.env);
+	await run.waitFor('Press Ctrl+C to stop Volt.');
+	assert.equal((await cliRun(['stop', '--profile', s.profile], s.env)).code, 0);
+	assert.equal(await run.exited, 0);
+	assert.match(run.output(), /Volt's agent server was stopped\./);
+	assert.doesNotMatch(run.output(), /volt-run:/);
 });

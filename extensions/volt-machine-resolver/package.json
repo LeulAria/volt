@@ -1,9 +1,9 @@
 {
-  "name": "volt-machine-resolver",
+  "name": "machine-resolver",
   "displayName": "Volt: Cloud Machines",
   "description": "Opens a window on a Volt cloud machine: files, terminals and extensions run there, over Volt's own connection.",
   "version": "0.0.1",
-  "publisher": "vscode",
+  "publisher": "volt",
   "license": "MIT",
   "private": true,
   "engines": {

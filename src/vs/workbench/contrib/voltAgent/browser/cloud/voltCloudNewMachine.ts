@@ -3,26 +3,26 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import '../browser/media/voltCloudFlow.css';
-import { Codicon } from '../../../../base/common/codicons.js';
-import { toErrorMessage } from '../../../../base/common/errorMessage.js';
-import { DisposableStore } from '../../../../base/common/lifecycle.js';
-import { removeAnsiEscapeCodes } from '../../../../base/common/strings.js';
-import { ThemeIcon } from '../../../../base/common/themables.js';
-import { URI } from '../../../../base/common/uri.js';
-import { localize } from '../../../../nls.js';
-import { IClipboardService } from '../../../../platform/clipboard/common/clipboardService.js';
-import { ICommandService } from '../../../../platform/commands/common/commands.js';
-import { IVoltRelayService } from '../../../../platform/voltRelay/common/voltRelay.js';
-import { INotificationService } from '../../../../platform/notification/common/notification.js';
-import { IOpenerService } from '../../../../platform/opener/common/opener.js';
-import { IQuickInputButton, IQuickInputService, IQuickPickItem, IQuickPickSeparator } from '../../../../platform/quickinput/common/quickInput.js';
-import { IStorageService, StorageScope } from '../../../../platform/storage/common/storage.js';
-import { CloudConnectMethod, CloudConnectVia, CloudInstanceCategory, ICloudInstanceType, ICloudSetupCheck, ICloudSetupStatus, IVoltCloudService } from '../../../../platform/voltCloud/common/voltCloud.js';
-import { connectViaDescription, connectViaLabel, VOLT_RELAY_CONNECT_COMMAND, categoryLabel, describeInstanceType, formatHourly, groupInstanceTypes, normalizeLifetimeHours, VOLT_CLOUD_DEFAULT_HOURS_STORAGE_KEY, VOLT_CLOUD_LIFETIME_HOURS, VOLT_CLOUD_LIFETIME_NEVER } from '../../../services/voltRuntime/common/cloud/cloudMachines.js';
-import { awsIconDataUri, brandIconDataUri, cloudFormationIconDataUri, serverIconDataUri } from '../browser/cloud/cloudIcons.js';
-import { findClaudeSetupToken, isClaudeSetupToken } from '../../../../platform/voltCloud/common/cloudBootstrap.js';
-import { ITerminalInstance, ITerminalService } from '../../terminal/browser/terminal.js';
+import { Codicon } from '../../../../../base/common/codicons.js';
+import { toErrorMessage } from '../../../../../base/common/errorMessage.js';
+import { DisposableStore } from '../../../../../base/common/lifecycle.js';
+import { ThemeIcon } from '../../../../../base/common/themables.js';
+import { URI } from '../../../../../base/common/uri.js';
+import { localize } from '../../../../../nls.js';
+import { IClipboardService } from '../../../../../platform/clipboard/common/clipboardService.js';
+import { ICommandService } from '../../../../../platform/commands/common/commands.js';
+import { IVoltRelayService } from '../../../../../platform/voltRelay/common/voltRelay.js';
+import { INotificationService } from '../../../../../platform/notification/common/notification.js';
+import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
+import { IQuickInputButton, IQuickInputService, IQuickPickItem, IQuickPickSeparator } from '../../../../../platform/quickinput/common/quickInput.js';
+import { IStorageService, StorageScope } from '../../../../../platform/storage/common/storage.js';
+import { CloudConnectMethod, CloudConnectVia, ICloudInstanceType, ICloudSetupCheck, ICloudSetupStatus, IVoltCloudService, CloudInstanceCategory } from '../../../../../platform/voltCloud/common/voltCloud.js';
+import { connectViaDescription, connectViaLabel, VOLT_RELAY_CONNECT_COMMAND, categoryLabel, describeInstanceType, formatHourly, groupInstanceTypes, normalizeLifetimeHours, VOLT_CLOUD_DEFAULT_HOURS_STORAGE_KEY, VOLT_CLOUD_LIFETIME_HOURS, VOLT_CLOUD_LIFETIME_NEVER } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
+import '../media/voltCloudFlow.css';
+import { removeAnsiEscapeCodes } from '../../../../../base/common/strings.js';
+import { awsIconDataUri, brandIconDataUri, cloudFormationIconDataUri, serverIconDataUri } from './cloudIcons.js';
+import { findClaudeSetupToken, isClaudeSetupToken } from '../../../../../platform/voltCloud/common/cloudBootstrap.js';
+import { ITerminalInstance, ITerminalService } from '../../../terminal/browser/terminal.js';
 
 /** What the popover ends with: the size, where and for how long. `hours` 0: until it is removed. */
 export interface INewMachineChoice {

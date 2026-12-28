@@ -49,6 +49,10 @@ exports.keyboardMaps = [
 exports.code = [
 	// Volt: 'vs/code/electron-main/main' is its own bundle, loaded by ./src/main.js once the launch window is open
 	createModuleDescription('vs/code/electron-main/main'),
+	// Volt: the in-app browser's engine process for the web workbench, loaded by ./src/main.js instead of the app
+	createModuleDescription('vs/platform/voltBrowser/electron-main/browserEngineMain'),
+	// Volt: the agent server's render helper, loaded by ./src/main.js instead of the app when it is started as one
+	createModuleDescription('vs/platform/voltRenderHelper/electron-main/renderHelperMain'),
 	// 'vs/code/node/cli' is not included here because it comes in via ./src/cli.js
 	createModuleDescription('vs/code/node/cliProcessMain'),
 	createModuleDescription('vs/code/electron-utility/sharedProcess/sharedProcessMain'),

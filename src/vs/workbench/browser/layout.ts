@@ -50,7 +50,7 @@ import { IBannerService } from '../services/banner/browser/bannerService.js';
 import { IPaneCompositePartService } from '../services/panecomposite/browser/panecomposite.js';
 import { AuxiliaryBarPart } from './parts/auxiliarybar/auxiliaryBarPart.js';
 import { LAYOUT_MODE_CHROME_EVENT, stampLayoutModeChrome } from './parts/titlebar/agentLayoutChrome.js';
-import { AGENT_SIDEBAR_RAIL_CLASS, AGENT_SIDEBAR_RAIL_EVENT, AGENT_SIDEBAR_RAIL_KEY, AGENT_SIDEBAR_RAIL_WIDTH, AGENT_STATUS_BAR_VISIBLE_KEY, AGENT_TOOLS_VISIBILITY_EVENT, agentNeedsSidebarDrawer, agentStartupSidebarWidth, isNewEmptyWindow, LAYOUT_MODE_STORAGE_KEY, markNewEmptyWindowSidebarHidden, readAgentLeftSidebarHidden, readStoredLayoutModeValue } from './parts/titlebar/layoutModeStartup.js';
+import { AGENT_SIDEBAR_RAIL_CLASS, AGENT_SIDEBAR_RAIL_EVENT, AGENT_SIDEBAR_RAIL_KEY, AGENT_SIDEBAR_RAIL_WIDTH, AGENT_STATUS_BAR_VISIBLE_KEY, AGENT_TOOLS_VISIBILITY_EVENT, agentNeedsSidebarDrawer, agentSavedSidebarWidth, agentStartupSidebarWidth, agentWindowKeepsOwnSidebarChoice, clearWindowSidebarHidden, isNewEmptyWindow, LAYOUT_MODE_STORAGE_KEY, markNewEmptyWindowSidebarHidden, readAgentLeftSidebarHidden, readStoredLayoutModeValue } from './parts/titlebar/layoutModeStartup.js';
 import { ITelemetryService } from '../../platform/telemetry/common/telemetry.js';
 import { IAuxiliaryWindowService } from '../services/auxiliaryWindow/browser/auxiliaryWindowService.js';
 import { IVoltWindowScopeService } from '../services/voltWindowScope/common/voltWindowScope.js';
@@ -141,6 +141,7 @@ export const TITLE_BAR_SETTINGS = [
 
 /** Set once the agent list's saved width gave way to the narrower default (see primeLayoutMode). */
 const AGENT_SIDEBAR_NARROW_DEFAULT_KEY = 'volt.agent.sidebar.narrowDefault';
+const AGENT_SIDEBAR_PHONE_WIDTH_FIXED_KEY = 'volt.agent.sidebar.phoneWidthFixed';
 
 const DEFAULT_EMPTY_WINDOW_DIMENSIONS = new Dimension(DEFAULT_EMPTY_WINDOW_SIZE.width, DEFAULT_EMPTY_WINDOW_SIZE.height);
 const DEFAULT_WORKSPACE_WINDOW_DIMENSIONS = new Dimension(DEFAULT_WORKSPACE_WINDOW_SIZE.width, DEFAULT_WORKSPACE_WINDOW_SIZE.height);
@@ -839,8 +840,14 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 			}
 		}
 
-		if (isNewEmptyWindow(this.storageService, this.contextService.getWorkbenchState() === WorkbenchState.EMPTY)) {
-			markNewEmptyWindowSidebarHidden(this.storageService);
+		if (agentWindowKeepsOwnSidebarChoice(isWeb, !!this.voltWindowScope?.scope)) {
+			if (isNewEmptyWindow(this.storageService, this.contextService.getWorkbenchState() === WorkbenchState.EMPTY)) {
+				markNewEmptyWindowSidebarHidden(this.storageService);
+			}
+		} else {
+			// The browser's window is the app's main window, not a New Window: it opens with the list
+			// as the desktop's main window does, and drops a closed list an earlier build saved for it.
+			clearWindowSidebarHidden(this.storageService);
 		}
 		const hideLeftSidebar = readAgentLeftSidebarHidden(this.storageService);
 		const windowWidth = this._mainContainerDimension?.width ?? 0;
@@ -855,8 +862,15 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 		if (!narrowed) {
 			this.storageService.store(AGENT_SIDEBAR_NARROW_DEFAULT_KEY, true, StorageScope.PROFILE, StorageTarget.MACHINE);
 		}
+		// The browser at a phone's width used to save the list capped to that window (its minimum):
+		// once, such a width gives way to the default; a width dragged after that is kept.
+		const phoneCapped = isWeb && !this.storageService.getBoolean(AGENT_SIDEBAR_PHONE_WIDTH_FIXED_KEY, StorageScope.PROFILE, false);
+		if (phoneCapped) {
+			this.storageService.store(AGENT_SIDEBAR_PHONE_WIDTH_FIXED_KEY, true, StorageScope.PROFILE, StorageTarget.MACHINE);
+		}
+		const chosenWidth = (phoneCapped && storedWidth <= AuxiliaryBarPart.AGENT_MIN_WIDTH) || storedWidth === 400 || AuxiliaryBarPart.AGENT_PREVIOUS_OPEN_WIDTHS.includes(storedWidth) || (!narrowed && storedWidth > AuxiliaryBarPart.AGENT_OPEN_WIDTH) ? AuxiliaryBarPart.AGENT_OPEN_WIDTH : storedWidth;
 		const openWidth = rail ? AGENT_SIDEBAR_RAIL_WIDTH : agentStartupSidebarWidth(
-			storedWidth === 400 || AuxiliaryBarPart.AGENT_PREVIOUS_OPEN_WIDTHS.includes(storedWidth) || (!narrowed && storedWidth > AuxiliaryBarPart.AGENT_OPEN_WIDTH) ? AuxiliaryBarPart.AGENT_OPEN_WIDTH : storedWidth,
+			chosenWidth,
 			false,
 			{
 				min: AuxiliaryBarPart.AGENT_MIN_WIDTH,
@@ -864,6 +878,11 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 				fallback: AuxiliaryBarPart.AGENT_DEFAULT_WIDTH,
 			},
 		);
+		// A window that opens too narrow for the column (a phone, the list is a drawer there) caps
+		// what it shows, not what is saved: the column's own width is kept for a wider window.
+		if (!rail && agentNeedsSidebarDrawer(windowWidth, AuxiliaryBarPart.AGENT_DEFAULT_WIDTH, false)) {
+			this.agentColumnWidth = agentSavedSidebarWidth(chosenWidth, { min: AuxiliaryBarPart.AGENT_MIN_WIDTH, fallback: AuxiliaryBarPart.AGENT_OPEN_WIDTH });
+		}
 		this.stateModel.setRuntimeValue(LayoutStateKeys.ACTIVITYBAR_HIDDEN, true);
 		this.stateModel.setRuntimeValue(LayoutStateKeys.SIDEBAR_HIDDEN, true);
 		this.stateModel.setRuntimeValue(LayoutStateKeys.STATUSBAR_HIDDEN, true);
@@ -2501,7 +2520,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 				// Before the first layout the grid has not sized the view; the saved width is the one to keep.
 				const width = this.initialized
 					? this.workbenchGrid.getViewSize(this.auxiliaryBarPartView).width
-					: this.stateModel.getInitializationValue(LayoutStateKeys.AUXILIARYBAR_SIZE);
+					: this.agentColumnWidth ?? this.stateModel.getInitializationValue(LayoutStateKeys.AUXILIARYBAR_SIZE);
 				this.agentColumnWidth = width >= AuxiliaryBarPart.AGENT_MIN_WIDTH ? width : undefined;
 			}
 			this.setAuxiliaryBarHidden(true, true);

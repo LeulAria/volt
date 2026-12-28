@@ -7,7 +7,7 @@
 // `npx volt-run`: Volt in a browser tab. It opens the profile's agent server when one is running
 // (Volt's desktop app starts the same one), or starts it from the installed Volt or a downloaded
 // build, then opens the browser workbench the server serves. On loopback the browser signs in by
-// itself; with --host, phones and other computers pair with a code.
+// itself; with --host or --tunnel, phones and other computers pair with a QR code or a code.
 
 import { promises as fs, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -19,6 +19,7 @@ import { agentServerPaths, channelProduct, runtimeCacheDir, tildify, userDataDir
 import { MIN_RUNTIME_VERSION, targetId } from './release.mjs';
 import { cachedRuntimes, locate, resolveRuntime } from './runtime.mjs';
 import { browserSupport, createLocalLink, createPairingCode, findServer, isAlive, isLoopbackHost, localBase, logTail, readNetworkAccess, readServerFiles, RESTART_EXIT_CODE, startServer, stopServer, waitForServer, writeNetworkAccess } from './server.mjs';
+import { withServer } from './socket.mjs';
 import { ARROW, bold, CHECK, cyan, dim, formatBytes, formatDuration, green, qrLines, red, Status, yellow } from './ui.mjs';
 
 function readJson(file) {
@@ -62,27 +63,95 @@ function buildLocation(appRoot) {
 	return tildify(app?.[1] ?? appRoot ?? 'unknown');
 }
 
-/** `ABCD-EFGH` */
+/** `ABCD EFGH`, as Add a Device shows it. */
 function formatCode(code) {
-	return code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
+	return code.replace(/(.{4})(?=.)/g, '$1 ');
 }
 
-const URL_LABELS = { lan: 'Network', tailnet: 'Tailscale', public: 'Tunnel' };
+/** What Add a Device calls each way a device connects. */
+const TUNNEL_LABELS = { cloudflare: 'Cloudflare Tunnel', ssh: 'SSH Tunnel' };
+function routeLabel(link) {
+	return TUNNEL_LABELS[link.via] ?? (link.kind === 'tailnet' ? 'Tailscale' : link.kind === 'lan' ? 'Same Wi-Fi' : 'Link');
+}
 
-/** The pairing code, its links for other devices and a QR code of the first one. */
-async function printPairing(pairing) {
-	const links = pairing.urls.filter(link => link.kind !== 'loopback');
+const linkRow = (label, url, width) => out(`  ${cyan(ARROW)}  ${bold(`${label}:`.padEnd(width + 2))}${cyan(url)}`);
+/** The links of a pairing code that other devices open, and how wide their labels are (with "Local"). */
+const deviceLinks = pairing => (pairing?.urls ?? []).filter(link => link.kind !== 'loopback');
+const labelWidth = pairing => Math.max(5, ...deviceLinks(pairing).map(link => routeLabel(link).length));
+
+/**
+ * What Add a Device shows: a link for each way the server can be reached, the QR code of one of
+ * them (the tunnel just opened, else the first, which the server lists best first), the code to
+ * type instead, and the certificate's fingerprint when the link pins it.
+ * @param {{ code: string, expiresAt: number, urls: { kind: string, url: string, via?: string }[], fingerprint?: string }} pairing
+ * @param {string} [prefer] the tunnel whose link the QR code carries
+ */
+async function printPairing(pairing, prefer) {
+	const links = deviceLinks(pairing);
 	for (const link of links) {
-		out(`  ${cyan(ARROW)}  ${bold(`${URL_LABELS[link.kind] ?? 'Link'}:`.padEnd(11))}${cyan(link.url)}`);
+		linkRow(routeLabel(link), link.url, labelWidth(pairing));
 	}
-	const minutes = Math.max(1, Math.round((pairing.expiresAt - Date.now()) / 60_000));
-	out(`     ${dim(`Pairing code ${bold(formatCode(pairing.code))}, valid for ${minutes} minutes ("npx volt-run pair" makes another)`)}`);
-	if (links.length && process.stdout.isTTY) {
+	const scan = links.find(link => link.via === prefer) ?? links[0];
+	if (scan && process.stdout.isTTY) {
 		out();
-		for (const line of await qrLines(links[0].url)) {
+		for (const line of await qrLines(scan.url)) {
 			out(`     ${line}`);
 		}
+		out();
+		out(`     ${dim(`Scan with your phone's camera${links.length > 1 ? ` (${routeLabel(scan)})` : ''}`)}`);
 	}
+	const minutes = Math.max(1, Math.round((pairing.expiresAt - Date.now()) / 60_000));
+	out(`     ${dim('Or enter the code')} ${bold(formatCode(pairing.code))}  ${dim(`valid for ${minutes} minutes; "npx volt-run pair" makes another`)}`);
+	if (pairing.fingerprint && scan?.url.includes('&fp=')) {
+		out(`     ${dim(`Certificate SHA-256 ${pairing.fingerprint}`)}`);
+	}
+}
+
+const sameSsh = (a, b) => !!a && a.target === b.target && a.remotePort === b.remotePort && (a.publicUrl ?? '') === (b.publicUrl ?? '');
+
+/** A call the running Volt doesn't know: it is older than the feature. */
+function tooOld(err, what) {
+	return /unknown method|no such method|not found/i.test(err.message) ? new Error(`This Volt can't ${what} from volt-run yet. Update Volt, or use Volt's Settings > Devices.`) : err;
+}
+
+/**
+ * Opens a tunnel the way Add a Device does (the server runs cloudflared or ssh -R and keeps it up),
+ * and waits until it has an address.
+ * @returns {Promise<{ kind: string, state: string, url: string, note?: string, reachable?: boolean }>}
+ */
+function openTunnel(base, token, o) {
+	const kind = o.tunnel;
+	return withServer(base, token, async server => {
+		const tunnelOf = async () => (await server.call('connect.status')).tunnels.find(tunnel => tunnel.kind === kind);
+		const connect = await server.call('connect.status').catch(err => {
+			throw tooOld(err, 'open tunnels');
+		});
+		const current = connect.tunnels.find(tunnel => tunnel.kind === kind);
+		if (current?.state === 'on' && current.url && (!o.ssh || sameSsh(current.ssh, o.ssh))) {
+			return current;
+		}
+		if (kind === 'cloudflare' && !connect.cloudflared.installed) {
+			throw new Error(`cloudflared is not installed. It is a small free tool from Cloudflare, no account needed: ${process.platform === 'darwin' ? '"brew install cloudflared", or ' : ''}https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/. Then run this again.`);
+		}
+		const ssh = kind === 'ssh' ? o.ssh ?? current?.ssh : undefined;
+		if (kind === 'ssh' && !ssh) {
+			throw new Error('Say which server the SSH tunnel goes through: --ssh you@server.example.com (and --ssh-port for the port devices open there).');
+		}
+		status.set(kind === 'ssh' ? `Connecting to ${ssh.target}` : 'Opening a tunnel through Cloudflare');
+		await server.call('connect.start', kind, ssh);
+		const deadline = Date.now() + 60_000;
+		while (Date.now() < deadline) {
+			const tunnel = await tunnelOf();
+			if (tunnel?.state === 'on' && tunnel.url) {
+				return tunnel;
+			}
+			if (tunnel?.state === 'error' || tunnel?.state === 'off') {
+				throw new Error(`The ${TUNNEL_LABELS[kind]} stopped${tunnel.error ? `: ${tunnel.error}` : '.'}`);
+			}
+			await sleep(300);
+		}
+		throw new Error(`The ${TUNNEL_LABELS[kind]} did not open in a minute. "npx volt-run tunnel" shows where it is.`);
+	});
 }
 
 async function start(o) {
@@ -118,6 +187,9 @@ async function start(o) {
 		// Volt's windows start the server the way this says: they keep it listening where you asked.
 		await writeNetworkAccess(paths, network);
 	}
+	if (running && o.log) {
+		notes.push('--log applies when volt-run starts the agent server; this one was already running.');
+	}
 	if (running && (o.app || o.download || o.release)) {
 		notes.push(`Volt was already running from ${buildLocation(running.info.appRoot)}; --app, --download and --release apply once it is stopped ("npx volt-run stop").`);
 	}
@@ -152,7 +224,7 @@ async function start(o) {
 		status.set(`Starting Volt${runtime.version ? ` ${runtime.version}` : ''}`);
 		const previousPid = (await readServerFiles(paths))?.info.pid;
 		logOffset = await fs.stat(paths.logFile).then(stat => stat.size, () => 0);
-		child = await startServer({ runtime, paths, host, port: o.port, keepAlive: !o.detach });
+		child = await startServer({ runtime, paths, host, port: o.port, log: o.log, keepAlive: !o.detach });
 		running = await waitForServer(paths, { child, previousPid });
 		owned = true;
 	}
@@ -169,7 +241,16 @@ async function start(o) {
 			: `Volt${version ? ` ${version}` : ''} at ${buildLocation(running.info.appRoot)} can't sign a browser in (that needs Volt ${MIN_RUNTIME_VERSION} or newer). Update Volt, or quit it and run npx volt-run again.`);
 	}
 	const listensOnNetwork = !isLoopbackHost(running.info.host);
-	const pairing = listensOnNetwork ? await createPairingCode(base, running.token) : undefined;
+	let tunnel;
+	if (o.tunnel) {
+		try {
+			tunnel = await openTunnel(base, running.token, o);
+		} catch (err) {
+			// Volt itself is up: say why the tunnel is not, and carry on.
+			notes.push(err.message);
+		}
+	}
+	const pairing = listensOnNetwork || tunnel ? await createPairingCode(base, running.token) : undefined;
 	status.done();
 
 	const url = `${base}/`;
@@ -179,9 +260,12 @@ async function start(o) {
 	out();
 	out(`  ${bold(`Volt${version ? ` ${version}` : ''}`)}  ${owned ? dim(`ready in ${formatDuration(performance.now() - started)}`) : dim('already running')}`);
 	out();
-	out(`  ${cyan(ARROW)}  ${bold('Local:'.padEnd(11))}${cyan(url)}`);
+	linkRow('Local', url, labelWidth(pairing));
 	if (pairing) {
-		await printPairing(pairing);
+		await printPairing(pairing, tunnel?.kind);
+		if (tunnel?.note) {
+			notes.push(tunnel.note);
+		}
 	} else if (listensOnNetwork) {
 		out(`     ${dim('Pair a phone or another computer with "npx volt-run pair".')}`);
 	}
@@ -200,7 +284,7 @@ async function start(o) {
 	if (!owned || o.detach) {
 		if (owned) {
 			child.unref();
-			out(`  ${dim(listensOnNetwork
+			out(`  ${dim(listensOnNetwork || tunnel
 				? 'Volt keeps running in the background. "npx volt-run stop" stops it.'
 				: 'Volt keeps running in the background, and stops by itself after 15 minutes with no browser or window. "npx volt-run stop" stops it now.')}`);
 		} else {
@@ -215,7 +299,7 @@ async function start(o) {
 		followLog(paths.logFile, logOffset);
 	}
 	// Same address, so the open tabs reconnect to the new server.
-	const restart = () => startServer({ runtime, paths, host, port: running.info.port, keepAlive: true });
+	const restart = () => startServer({ runtime, paths, host, port: running.info.port, log: o.log, keepAlive: true });
 	return foreground(child, running, paths, restart);
 }
 
@@ -269,6 +353,12 @@ function foreground(child, running, paths, restart) {
 			const next = await findServer(paths);
 			if (next && next.info.pid !== running.info.pid) {
 				out(`${yellow('Another Volt took over the agent server')} (${buildLocation(next.info.appRoot)}). Your browser reconnects to it at ${cyan(`${localBase(next.info)}/`)}.`);
+				resolve(0);
+				return;
+			}
+			if (code === 0) {
+				// Stopped on purpose ("npx volt-run stop" elsewhere, or Volt replacing it): nothing went wrong.
+				out(`  ${dim('Volt\'s agent server was stopped.')}`);
 				resolve(0);
 				return;
 			}
@@ -337,10 +427,18 @@ async function statusCommand(o) {
 		out(`${green('●')} ${bold(`Volt${version ? ` ${version}` : ''} is running`)}`);
 		out();
 		row('Open', cyan(`${base}/`));
-		row('Listens', `${info.host}:${info.port}${isLoopbackHost(info.host) ? dim(' (this computer only)') : dim(' (phones and computers on your network can pair)')}`);
+		row('Listens', `${info.host}:${info.port}${isLoopbackHost(info.host) ? dim(' (this computer only)') : dim(` (phones and computers on your network can pair${info.tlsPort ? `; TLS on ${info.tlsPort}` : ''})`)}`);
 		row('Server', `pid ${info.pid}, up ${formatDuration(Date.now() - info.startedAt)}`);
 		row('Runtime', buildLocation(info.appRoot));
 		row('Browser', support.signIn ? 'signs in on this computer' : yellow(`can't sign in (needs Volt ${MIN_RUNTIME_VERSION})`));
+		const remote = await withServer(base, running.token, async server => ({ connect: await server.call('connect.status'), devices: await server.call('pairing.devices') })).catch(() => undefined);
+		for (const tunnel of remote?.connect.tunnels.filter(tunnel => tunnel.state !== 'off') ?? []) {
+			row('Tunnel', tunnelText(tunnel));
+		}
+		if (remote) {
+			const devices = remote.devices.filter(device => device.role !== 'owner');
+			row('Devices', devices.length ? `${devices.length} paired, ${devices.filter(device => device.connected).length} connected ${dim('("npx volt-run devices")')}` : dim('none paired'));
+		}
 		row('Profile', tildify(profile));
 		row('Log', tildify(paths.logFile));
 	}
@@ -360,25 +458,114 @@ function safeTarget() {
 	}
 }
 
-async function pairCommand(o) {
+function tunnelText(tunnel) {
+	const state = tunnel.state === 'on' ? green('on') : tunnel.state === 'starting' ? yellow('starting') : tunnel.state === 'error' ? red('stopped') : dim('off');
+	const where = tunnel.url ? `  ${cyan(tunnel.url)}` : tunnel.ssh ? dim(`  ${tunnel.ssh.target}:${tunnel.ssh.remotePort}`) : '';
+	const why = tunnel.state === 'error' && tunnel.error ? `  ${tunnel.error}` : tunnel.note ? dim(`  ${tunnel.note}`) : '';
+	return `${(TUNNEL_LABELS[tunnel.kind] ?? tunnel.kind).padEnd(17)}  ${state}${where}${why}`;
+}
+
+async function runningServer(o, hint) {
 	const { paths } = context(o);
 	const running = await findServer(paths);
 	if (!running) {
-		throw new Error('Volt is not running. Start it with "npx volt-run --host 0.0.0.0" so phones and other computers on your network can reach it.');
+		throw new Error(`Volt is not running. ${hint}`);
 	}
-	const pairing = await createPairingCode(localBase(running.info), running.token);
+	return { ...running, base: localBase(running.info) };
+}
+
+async function pairCommand(o) {
+	const running = await runningServer(o, 'Start it with "npx volt-run --host 0.0.0.0" for devices on your Wi-Fi or tailnet, or "npx volt-run --tunnel cloudflare" for any network.');
+	const tunnel = o.tunnel ? await openTunnel(running.base, running.token, o) : undefined;
+	const pairing = await createPairingCode(running.base, running.token);
+	status.done();
 	if (!pairing) {
 		throw new Error(`This Volt can't make pairing codes for volt-run (that needs Volt ${MIN_RUNTIME_VERSION}). Pair from Volt instead: Settings > Devices.`);
 	}
 	out();
-	await printPairing(pairing);
-	if (!pairing.urls.some(link => link.kind !== 'loopback')) {
+	await printPairing(pairing, tunnel?.kind);
+	if (tunnel?.note) {
+		out();
+		out(`  ${yellow(tunnel.note)}`);
+	}
+	if (!deviceLinks(pairing).length) {
+		out(`     ${dim(`On this computer, open ${cyan(`${running.base}/`)} and enter it.`)}`);
 		out();
 		out(`  ${yellow('Volt only listens on this computer, so other devices can\'t reach it yet.')}`);
-		out(`  ${dim('Restart it with "npx volt-run --host 0.0.0.0", or open a tunnel in Volt: Settings > Devices.')}`);
+		out(`  ${dim('Open a tunnel with "npx volt-run pair --tunnel cloudflare", or restart Volt on your network with "npx volt-run --host 0.0.0.0".')}`);
 	}
 	out();
 	return 0;
+}
+
+async function tunnelCommand(o) {
+	const running = await runningServer(o, 'Start it and a tunnel together with "npx volt-run --tunnel cloudflare".');
+	if (o.action === 'start') {
+		return pairCommand(o);
+	}
+	if (o.action === 'stop') {
+		const stopped = await withServer(running.base, running.token, async server => {
+			const tunnels = (await server.call('connect.status')).tunnels.filter(tunnel => tunnel.state !== 'off' && (!o.target || tunnel.kind === o.target));
+			for (const tunnel of tunnels) {
+				await server.call('connect.stop', tunnel.kind);
+			}
+			return tunnels;
+		}).catch(err => {
+			throw tooOld(err, 'close tunnels');
+		});
+		out(stopped.length ? `${green(CHECK)} Closed ${stopped.map(tunnel => `the ${TUNNEL_LABELS[tunnel.kind]}`).join(' and ')}. Devices paired through ${stopped.length === 1 ? 'it' : 'them'} stay paired.` : 'No tunnel is open.');
+		return 0;
+	}
+	const connect = await withServer(running.base, running.token, server => server.call('connect.status')).catch(err => {
+		throw tooOld(err, 'show tunnels');
+	});
+	out();
+	for (const tunnel of connect.tunnels) {
+		out(`  ${tunnelText(tunnel)}`);
+	}
+	out();
+	if (!connect.cloudflared.installed) {
+		out(`  ${dim('cloudflared is not installed; a Cloudflare tunnel needs it.')}`);
+	}
+	out(`  ${dim('"npx volt-run tunnel cloudflare" opens one and shows its QR code; "npx volt-run tunnel stop" closes them.')}`);
+	out();
+	return 0;
+}
+
+const DEVICE_KINDS = { web: 'Browser', tablet: 'Tablet', mobile: 'Phone' };
+
+async function devicesCommand(o) {
+	const running = await runningServer(o, 'Start it with "npx volt-run".');
+	return withServer(running.base, running.token, async server => {
+		const devices = (await server.call('pairing.devices')).filter(device => device.role !== 'owner');
+		if (o.action === 'remove') {
+			const wanted = o.target.toLowerCase();
+			const matches = devices.filter(device => device.id.toLowerCase().startsWith(wanted) || device.label.toLowerCase() === wanted);
+			if (matches.length !== 1) {
+				throw new Error(matches.length ? `"${o.target}" matches ${matches.length} devices. Use more of the id ("npx volt-run devices" lists them).` : `No paired device "${o.target}". "npx volt-run devices" lists them.`);
+			}
+			await server.call('pairing.revoke', matches[0].id);
+			out(`${green(CHECK)} Removed ${matches[0].label}. It is signed out and can't reconnect without a new code.`);
+			return 0;
+		}
+		if (!devices.length) {
+			out('No paired devices. "npx volt-run pair" pairs one.');
+			return 0;
+		}
+		out();
+		const width = Math.min(32, Math.max(...devices.map(device => device.label.length)));
+		for (const device of devices) {
+			const seen = device.connected ? green('connected') : dim(device.lastSeenAt ? `seen ${formatDuration(Date.now() - device.lastSeenAt)} ago` : 'never connected');
+			const what = [DEVICE_KINDS[device.kind] ?? 'Phone', device.model, device.os].filter(Boolean).join(', ');
+			out(`  ${dim(device.id.slice(0, 8))}  ${bold(device.label.padEnd(width))}  ${what.padEnd(22)}  ${seen}`);
+		}
+		out();
+		out(`  ${dim('"npx volt-run devices remove <id>" removes one.')}`);
+		out();
+		return 0;
+	}).catch(err => {
+		throw tooOld(err, 'list devices');
+	});
 }
 
 async function cleanCommand(o) {
@@ -443,6 +630,8 @@ async function main(argv) {
 			case 'stop': return await stopCommand(o);
 			case 'status': return await statusCommand(o);
 			case 'pair': return await pairCommand(o);
+			case 'tunnel': return await tunnelCommand(o);
+			case 'devices': return await devicesCommand(o);
 			case 'clean': return await cleanCommand(o);
 			default: return await start(o);
 		}

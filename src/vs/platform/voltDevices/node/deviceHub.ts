@@ -21,6 +21,9 @@ const READY_TIMEOUT = 30_000;
 const INSTALL_TIMEOUT = 240_000;
 const ATTACH_TIMEOUT = 60_000;
 
+/** The only page origin the hub's proxy takes sockets and writes from: Volt's desktop window. */
+export const DEVICE_HUB_WINDOW_ORIGIN = 'vscode-file://vscode-app';
+
 /**
  * Expo's device hub (MIT, https://github.com/expo/expo-device-hub), run as a child on a loopback
  * port. Its serve-sim streams an iOS simulator's screens as H.264 (both displays of an iPhone Duo)
@@ -267,7 +270,7 @@ export class DeviceHub {
 				return match ? { secret: match[1], via: 'path' } : undefined;
 			},
 			verify: candidate => secretsEqual(candidate, secret) || undefined,
-			browserOrigins: ['vscode-file://vscode-app'],
+			browserOrigins: [DEVICE_HUB_WINDOW_ORIGIN],
 		});
 		const cors = (req: IncomingMessage): Record<string, string> => req.headers.origin ? {
 			'access-control-allow-origin': req.headers.origin,

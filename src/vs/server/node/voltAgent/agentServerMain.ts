@@ -133,6 +133,8 @@ import { ServerSessionHost } from './serverSessionHost.js';
 import { ServerTerminals } from './serverTerminals.js';
 import { ServerRelay } from './serverRelay.js';
 import { ServerRelayAddress } from './serverRelayAddress.js';
+import { ServerCloud } from './serverCloud.js';
+import { VOLT_SESSION_SOCKET_TOKEN } from '../../../platform/voltCloud/common/voltCloud.js';
 import { IVoltRelayService } from '../../../platform/voltRelay/common/voltRelay.js';
 import { VoltRelayService } from '../../../platform/voltRelay/node/voltRelayService.js';
 import { AutomationHookSync, hookedTriggers } from '../../../workbench/contrib/voltAgent/browser/automations/automationHookSync.js';
@@ -431,12 +433,13 @@ export async function main(argv: string[]): Promise<void> {
 	// The browser menu's per-chat "Let Agents Use the Browser" lives in a window's storage: it sends its copy.
 	instantiationService.invokeFunction(accessor => {
 		const browserAccess = accessor.get(IVoltBrowserAccessService);
-		disposables.add(protocol.registerMethod('browserAccess.setChoices', (ctx, choices) => {
+		disposables.add(protocol.registerMethod('browserAccess.setChoices', (ctx, choices, merge) => {
 			// A paired phone must not lift a block the user set on this computer.
 			if (ctx.client.role !== 'owner') {
 				throw Object.assign(new Error('Only Volt on this computer can change browser access.'), { code: 'Forbidden' });
 			}
-			const next: Record<string, boolean> = {};
+			// A browser tab keeps its own copy, which knows only the chats changed in it: those are laid over what is here.
+			const next: Record<string, boolean> = merge === true ? { ...browserAccess.chatChoices() } : {};
 			for (const [sessionId, allowed] of Object.entries(choices && typeof choices === 'object' && !Array.isArray(choices) ? choices : {})) {
 				if (typeof allowed === 'boolean') {
 					next[sessionId] = allowed;
@@ -542,8 +545,17 @@ export async function main(argv: string[]): Promise<void> {
 		voiceChat,
 		pullRequests,
 		plugins: stdioService,
+		ownPorts: () => [httpContext.port, httpContext.tls?.port, tunnelPort].filter((port): port is number => !!port),
 	}));
 	httpContext = { ...httpContext, workbench: workbench.available };
+	// Cloud machines for Volt in a browser: the desktop's service, kept in the server's own folder.
+	const cloud = disposables.add(new ServerCloud(protocol, {
+		dir: join(paths.dir, 'voltCloud'),
+		chatHistoryRoot: join(args.userDataDir, 'User', 'agentSessions'),
+		secrets: secretStorage,
+		appRoot,
+		isOwner: req => workbench.sessionAuth(req)?.role === 'owner',
+	}, logService));
 	// Pages, diagrams and formulas for the phone and browser apps, and KaTeX's files for them.
 	const render = disposables.add(new ServerRender(protocol, history, logService));
 	// The names each listener answers to. Any other Host (a DNS-rebound name pointing a web page at
@@ -557,12 +569,16 @@ export async function main(argv: string[]): Promise<void> {
 	// that: a page on another site reaches a listener only under its own host name.
 	const linkLoopbackHosts = (): string[] => tunnels.current('link')?.state === 'on' ? ['127.0.0.1', 'localhost'] : [];
 	const tunnelHosts = (): IHostRule => ({ names: [...loopbackHostNames(tunnelPort), ...linkLoopbackHosts(), ...tunnels.urls().map(tunnel => hostOf(tunnel.url)).filter((host): host is string => !!host)] });
-	const onUpgrade = (hosts: () => IHostRule) => (req: http.IncomingMessage, socket: Socket) => {
+	const onUpgrade = (hosts: () => IHostRule) => (req: http.IncomingMessage, socket: Socket, head: Buffer) => {
 		if (!hostAllowed(req.headers.host, hosts())) {
 			ListenerAuth.rejectUpgrade(socket, { ok: false, status: 403, error: 'host_not_allowed' });
 			return;
 		}
 		const url = new URL(req.url ?? '/', 'http://localhost');
+		// A cloud machine's workbench and sockets, for the owner's browser (the machine's session stays here).
+		if (cloud.handleUpgrade(req, socket, head)) {
+			return;
+		}
 		if (url.pathname !== '/ws' && workbench.handleUpgrade(req, socket)) {
 			return;
 		}
@@ -572,12 +588,18 @@ export async function main(argv: string[]): Promise<void> {
 		}
 		const ws = acceptWebSocket(req, socket);
 		if (ws) {
-			protocol.accept(ws);
+			// A page that was given no token (a machine's page behind another Volt's proxy, and that
+			// page's connection home) is known by the session cookie its own origin sent with the upgrade.
+			const session = req.headers.origin && req.headers.origin !== 'vscode-file://vscode-app' ? workbench.sessionAuth(req) : undefined;
+			protocol.accept(ws, session ? { auth: session, sessionToken: VOLT_SESSION_SOCKET_TOKEN } : undefined);
 		}
 	};
 	const serve = (context: () => IPairingHttpContext, hosts: () => IHostRule) => (req: http.IncomingMessage, res: http.ServerResponse) => {
 		if (!hostAllowed(req.headers.host, hosts())) {
 			ListenerAuth.reject(res, { ok: false, status: 403, error: 'host_not_allowed' });
+			return;
+		}
+		if (cloud.handleHttp(req, res)) {
 			return;
 		}
 		void serveHttp(req, res, token, epoch, pairing, workbench, render, context(), usage, logService);
@@ -716,6 +738,7 @@ export async function main(argv: string[]): Promise<void> {
 		server.close();
 		try {
 			await lifecycleService.shutdown();
+			await workbench.releaseMachine();
 			// Its terminals stop with the server: the next one lists them as stopped, restartable.
 			await terminals.saveRecords();
 			await editsJournal.flush();

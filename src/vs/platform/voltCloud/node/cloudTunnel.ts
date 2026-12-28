@@ -42,6 +42,108 @@ function headerObject(pairs: readonly string[]): Record<string, string | string[
 	return headers;
 }
 
+/** What a forwarded request adds or changes on its way to the machine and back. */
+export interface IMachineForwardOptions {
+	/** Told of the connection to the machine, to close it with the forwarder. */
+	readonly track?: (socket: Duplex) => void;
+	/** Headers added for the machine (a proxy's `X-Forwarded-Prefix`); the request's own of that name are dropped. */
+	readonly headers?: Readonly<Record<string, string>>;
+	/** A redirect the machine answers with, as the browser must follow it (a proxy's path prefix). */
+	readonly location?: (location: string) => string;
+}
+
+/** The pinned TLS connection to the machine's server. */
+export function connectMachine(target: ICloudTunnelTarget, onPinMismatch?: () => void) {
+	return connectPinned(target.host, target.port, target.pin).catch(error => {
+		if (error instanceof PinMismatchError) {
+			onPinMismatch?.();
+		}
+		throw error;
+	});
+}
+
+/**
+ * The request's headers as the machine must see them: its own Host and Origin (it accepts a
+ * page's request only from its own origin) and exactly one cookie, the session.
+ */
+function machineHeaders(target: ICloudTunnelTarget, req: http.IncomingMessage, extra: Readonly<Record<string, string>> = {}): string[] {
+	const authority = `${target.host}:${target.port}`;
+	const added = new Set(Object.keys(extra).map(name => name.toLowerCase()));
+	const headers: string[] = [];
+	for (let i = 0; i + 1 < req.rawHeaders.length; i += 2) {
+		const name = req.rawHeaders[i];
+		const lower = name.toLowerCase();
+		if (lower === 'host' || lower === 'cookie' || added.has(lower)) {
+			continue;
+		}
+		headers.push(name, lower === 'origin' ? `https://${authority}` : req.rawHeaders[i + 1]);
+	}
+	for (const [name, value] of Object.entries(extra)) {
+		headers.push(name, value);
+	}
+	headers.push('Host', authority, 'Cookie', `${SESSION_COOKIE}=${target.deviceToken}`);
+	return headers;
+}
+
+/** One HTTP request to the machine's server and its answer back, signed in with this computer's session. */
+export function forwardMachineRequest(connect: () => Promise<Duplex>, target: ICloudTunnelTarget, req: http.IncomingMessage, res: http.ServerResponse, path: string, options: IMachineForwardOptions = {}): void {
+	const fail = () => {
+		if (!res.headersSent) {
+			res.writeHead(502, { 'Content-Type': 'text/plain' });
+		}
+		res.end();
+	};
+	connect().then(upstream => {
+		options.track?.(upstream);
+		const forward = http.request({ createConnection: () => upstream, setHost: false, method: req.method, path, headers: headerObject(machineHeaders(target, req, options.headers)) }, answer => {
+			const headers: string[] = [];
+			for (let i = 0; i + 1 < answer.rawHeaders.length; i += 2) {
+				const lower = answer.rawHeaders[i].toLowerCase();
+				// A renewed session cookie would hand the device token to the window: it stays here.
+				if (lower === 'set-cookie') {
+					continue;
+				}
+				headers.push(answer.rawHeaders[i], lower === 'location' && options.location ? options.location(answer.rawHeaders[i + 1]) : answer.rawHeaders[i + 1]);
+			}
+			res.writeHead(answer.statusCode ?? 502, headers);
+			answer.pipe(res);
+			answer.once('end', () => upstream.end());
+		});
+		forward.once('error', () => {
+			upstream.destroy();
+			fail();
+		});
+		res.once('close', () => upstream.destroy());
+		req.pipe(forward);
+	}, fail);
+}
+
+/** A WebSocket upgrade to the machine's server, then bytes both ways. */
+export function forwardMachineUpgrade(connect: () => Promise<Duplex>, target: ICloudTunnelTarget, req: http.IncomingMessage, socket: Duplex, head: Buffer, path: string, options: IMachineForwardOptions = {}): void {
+	socket.once('error', () => socket.destroy());
+	connect().then(upstream => {
+		if (socket.destroyed) {
+			upstream.destroy();
+			return;
+		}
+		options.track?.(upstream);
+		const headers = machineHeaders(target, req, options.headers);
+		const lines = [`${req.method} ${path} HTTP/1.1`];
+		for (let i = 0; i + 1 < headers.length; i += 2) {
+			lines.push(`${headers[i]}: ${headers[i + 1]}`);
+		}
+		upstream.write(`${lines.join('\r\n')}\r\n\r\n`);
+		if (head.length) {
+			upstream.write(head);
+		}
+		upstream.once('error', () => socket.destroy());
+		upstream.once('close', () => socket.destroy());
+		socket.once('close', () => upstream.destroy());
+		upstream.pipe(socket);
+		socket.pipe(upstream);
+	}, () => socket.end('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n'));
+}
+
 export class CloudTunnel {
 
 	private readonly server: http.Server;
@@ -144,32 +246,8 @@ export class CloudTunnel {
 		return rest.length ? `${path}?${rest.join('&')}` : path;
 	}
 
-	/**
-	 * The request's headers as the machine must see them: its own Host and Origin (it accepts a
-	 * page's request only from its own origin) and exactly one cookie, the session.
-	 */
-	private headers(req: http.IncomingMessage): string[] {
-		const authority = `${this.target.host}:${this.target.port}`;
-		const headers: string[] = [];
-		for (let i = 0; i + 1 < req.rawHeaders.length; i += 2) {
-			const name = req.rawHeaders[i];
-			const lower = name.toLowerCase();
-			if (lower === 'host' || lower === 'cookie') {
-				continue;
-			}
-			headers.push(name, lower === 'origin' ? `https://${authority}` : req.rawHeaders[i + 1]);
-		}
-		headers.push('Host', authority, 'Cookie', `${SESSION_COOKIE}=${this.target.deviceToken}`);
-		return headers;
-	}
-
 	private connect() {
-		return connectPinned(this.target.host, this.target.port, this.target.pin).catch(error => {
-			if (error instanceof PinMismatchError) {
-				this.onPinMismatch?.();
-			}
-			throw error;
-		});
+		return connectMachine(this.target, this.onPinMismatch);
 	}
 
 	private onRequest(req: http.IncomingMessage, res: http.ServerResponse): void {
@@ -178,33 +256,7 @@ export class CloudTunnel {
 			res.writeHead(401, { 'Content-Type': 'text/plain', 'Connection': 'close' }).end('unauthorized');
 			return;
 		}
-		const fail = () => {
-			if (!res.headersSent) {
-				res.writeHead(502, { 'Content-Type': 'text/plain' });
-			}
-			res.end();
-		};
-		this.connect().then(upstream => {
-			this.track(upstream);
-			const forward = http.request({ createConnection: () => upstream, setHost: false, method: req.method, path, headers: headerObject(this.headers(req)) }, answer => {
-				const headers: string[] = [];
-				for (let i = 0; i + 1 < answer.rawHeaders.length; i += 2) {
-					// A renewed session cookie would hand the device token to the window: it stays here.
-					if (answer.rawHeaders[i].toLowerCase() !== 'set-cookie') {
-						headers.push(answer.rawHeaders[i], answer.rawHeaders[i + 1]);
-					}
-				}
-				res.writeHead(answer.statusCode ?? 502, headers);
-				answer.pipe(res);
-				answer.once('end', () => upstream.end());
-			});
-			forward.once('error', () => {
-				upstream.destroy();
-				fail();
-			});
-			res.once('close', () => upstream.destroy());
-			req.pipe(forward);
-		}, fail);
+		forwardMachineRequest(() => this.connect(), this.target, req, res, path, { track: socket => this.track(socket) });
 	}
 
 	private onUpgrade(req: http.IncomingMessage, socket: Socket, head: Buffer): void {
@@ -213,27 +265,6 @@ export class CloudTunnel {
 			socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
 			return;
 		}
-		socket.once('error', () => socket.destroy());
-		this.connect().then(upstream => {
-			if (socket.destroyed) {
-				upstream.destroy();
-				return;
-			}
-			this.track(upstream);
-			const headers = this.headers(req);
-			const lines = [`${req.method} ${path} HTTP/1.1`];
-			for (let i = 0; i + 1 < headers.length; i += 2) {
-				lines.push(`${headers[i]}: ${headers[i + 1]}`);
-			}
-			upstream.write(`${lines.join('\r\n')}\r\n\r\n`);
-			if (head.length) {
-				upstream.write(head);
-			}
-			upstream.once('error', () => socket.destroy());
-			upstream.once('close', () => socket.destroy());
-			socket.once('close', () => upstream.destroy());
-			upstream.pipe(socket);
-			socket.pipe(upstream);
-		}, () => socket.end('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n'));
+		forwardMachineUpgrade(() => this.connect(), this.target, req, socket, head, path, { track: socket => this.track(socket) });
 	}
 }

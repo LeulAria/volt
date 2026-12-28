@@ -1,6 +1,6 @@
 {
   "name": "code-oss-dev",
-  "version": "0.0.7",
+  "version": "0.0.8",
   "distro": "8fe74a88c38ca750162e20a6a180cbc319e63e65",
   "author": {
     "name": "Microsoft Corporation"
@@ -15,6 +15,7 @@
     "test-browser-no-install": "node test/unit/browser/index.js",
     "test-node": "mocha test/unit/node/index.js --delay --ui=tdd --timeout=5000 --exit",
     "test-volt-bun": "bun build/volt/bun/test.mjs",
+    "volt-web-parity": "node build/volt/webParity/webParity.mjs",
     "volt-run": "node apps/volt-run/src/cli.mjs",
     "volt-run:test": "npm --prefix apps/volt-run test",
     "volt-run:build": "npm --prefix apps/volt-run run build --",
