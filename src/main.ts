@@ -23,6 +23,17 @@ import { NativeParsedArgs } from './vs/platform/environment/common/argv.js';
 import { openEarlyWindow, planEarlyWindow } from './bootstrap-window.js';
 import { CODE_CACHE_PATH_APPLIED_KEY, EARLY_PAGE_WAIT_MS } from './vs/platform/windows/common/earlyWindow.js';
 
+// Volt: the agent server starts this binary as the in-app browser's engine for workbenches in a
+// browser tab (offscreen pages, nothing on screen). That process is not the app: it gets a profile
+// folder of its own before Electron is ready, and none of the app's own startup below runs in it
+// (Electron waits for this module before it is ready, so the module goes on to its end either way).
+const browserEngineData = process.env['VOLT_BROWSER_ENGINE_PIPE'] ? process.env['VOLT_BROWSER_ENGINE_DATA'] : undefined;
+if (browserEngineData) {
+	app.setPath('userData', browserEngineData);
+	app.disableHardwareAcceleration();
+	void import('./vs/platform/voltBrowser/electron-main/browserEngineMain.js').then(engine => engine.runBrowserEngine(), () => app.exit(4));
+}
+
 perf.mark('code/didStartMain');
 
 perf.mark('code/willLoadMainBundle', {
@@ -64,7 +75,9 @@ if (process.platform === 'win32') {
 		addUNCHostToAllowlist(userDataUNCHost); // enables to use UNC paths in userDataPath
 	}
 }
-app.setPath('userData', userDataPath);
+if (!browserEngineData) {
+	app.setPath('userData', userDataPath);
+}
 
 // Volt: a plain launch opens the window the last session left as soon as Electron is ready, before the main bundle
 // loads; the first code window adopts it (src/bootstrap-window.ts).
@@ -173,7 +186,7 @@ if (userLocale) {
  * order at ready. Not when the launch window opens: its page gets its files and its picture from this thread, and an
  * import running then delayed the page by about 60 ms (round 6); `startup` imports the bundle once the page has them.
  */
-const mainBundlePromise = nlsConfigurationPromise && !earlyWindowPlan ? importMainBundle(nlsConfigurationPromise) : undefined;
+const mainBundlePromise = nlsConfigurationPromise && !earlyWindowPlan && !browserEngineData ? importMainBundle(nlsConfigurationPromise) : undefined;
 
 async function importMainBundle(nlsConfiguration: Promise<INLSConfiguration>): Promise<typeof import('./vs/code/electron-main/main.js')> {
 	const nlsConfig = await nlsConfiguration;
@@ -200,6 +213,9 @@ if (process.platform === 'win32' || process.platform === 'linux') {
 
 // Load our code once ready
 app.once('ready', function () {
+	if (browserEngineData) {
+		return; // the browser engine, not the app (see the top of this file)
+	}
 	if (args['trace']) {
 		let traceOptions: Electron.TraceConfig | Electron.TraceCategoriesAndOptions;
 		if (args['trace-memory-infra']) {

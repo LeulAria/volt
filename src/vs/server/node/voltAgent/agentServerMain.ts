@@ -540,6 +540,7 @@ export async function main(argv: string[]): Promise<void> {
 		voiceChat,
 		pullRequests,
 		plugins: stdioService,
+		ownPorts: () => [httpContext.port, httpContext.tls?.port, tunnelPort].filter((port): port is number => !!port),
 	}));
 	httpContext = { ...httpContext, workbench: workbench.available };
 	// Cloud machines for Volt in a browser: the desktop's service, kept in the server's own folder.

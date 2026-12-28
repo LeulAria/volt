@@ -167,7 +167,7 @@ const bundleVSCodeTask = task.define('bundle-vscode', task.series(
 				// workbench loads its vendored diagram and device viewer libraries on first use (buildfile.workbenchDesktop).
 				keepSeparate: entryPoint => {
 					if (entryPoint === 'main') {
-						return /^\.\/vs\/code\/electron-main\/main\.js$/;
+						return /^\.\/vs\/(code\/electron-main\/main|platform\/voltBrowser\/electron-main\/browserEngineMain)\.js$/;
 					}
 					if (entryPoint === 'vs/workbench/workbench.desktop.main') {
 						return /\/vendor\/(beautifulMermaid|voltDeviceViewer)\.js$/;
