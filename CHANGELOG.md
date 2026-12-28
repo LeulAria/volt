@@ -8,6 +8,211 @@ Volt is built on VS Code (Code - OSS 1.105). Changes to that base come from upst
 Download a build from [Releases](https://github.com/LeulAria/volt/releases). From 0.0.4, Mac builds are signed with an Apple
 Developer ID and notarized.
 
+## [0.0.8] - 2026-12-28
+
+A release about where agents run and what they hand back. Cloud machines run a chat on a machine in your own AWS
+account or on a computer you already own, in a window whose files and terminals are the machine's, and Fleet gains a
+Machines tab with chat import. Tickets connect Linear, Jira, GitHub, GitLab and Trello to chats, and the pull request
+view gains test runs, Deep Dive and a Visualizer. Agents' output is kept as versioned artifacts, with office documents
+edited in Volt and decks exported as PowerPoint, Motion makes films, decks and 3D scenes from code, a soundscape
+follows your agents, and one tool engine stands between every model and Volt's tools. Volt in a browser has every
+desktop feature, `npx volt-run` opens tunnels and manages devices, and the documentation site is rebuilt.
+
+### Highlights
+
+- **Cloud machines.** Run a chat on a machine in your own AWS account, or on a computer you already own. Run on lists
+  your machines and New AWS Machine, with sizes grouped by family, live prices and the size that fits the prompt
+  marked. The chat opens in a window connected to the machine: its agent server, Explorer and terminals are the
+  machine's, and this computer's provider keys are never handed to it. A new machine has no inbound network rules and
+  connects out through Volt Relay or Tailscale.
+- **Machines in Fleet.** A Machines tab lists where chats can run besides this computer, with each machine's state,
+  region, size, price and running time. Bring a machine's chats home into this computer's history, and bring its code
+  home as a git bundle with its history.
+- **Tickets.** Connect Linear, Jira, GitHub, GitLab or Trello. Link a ticket to a chat, start an agent on an issue,
+  spin off linked chats, and browse issues as a list or a board on Fleet's Issues tab. An issue page shows its fields,
+  its chats and where the work stands: Not started, In progress, In review or Merged.
+- **Pull request review.** The PR view gains a Tests tab that plans and runs checks in a temporary worktree of the
+  head, Deep Dive to ask about the change and follow the agent through the diff, a Visualizer that draws the change as
+  an architecture map you can go into, and a panel of review skills.
+- **Artifacts and office documents.** Reports, sheets, decks, pictures and videos an agent produces are kept as
+  artifacts with every version, listed in the reply and under the chat. Word, Excel and PowerPoint files preview and
+  edit in Volt, versions compare and restore, and a deck exports as PowerPoint.
+- **Motion.** Agents make films, promo videos, product shots, decks on reveal.js, posters, social cards and 3D scenes
+  from code, show them live beside the chat, check them and render them to MP4, PNG or PDF.
+- **Sound.** A soundscape that follows what your agents do, composed on this computer, with cues when an agent needs
+  you, a turn finishes or a turn fails, your own audio files, and a player in the title bar.
+- **A tool engine.** Every tool call passes through one engine, whichever model made it: it puts right arguments that
+  can only be meant one way, answers a call that just failed twice the same way without running it again, retries a
+  dropped connection and keeps long results readable in parts.
+- **Volt in a browser has every desktop feature.** The web workbench (your Volt address, or `npx volt-run`) now has
+  the desktop's pages and tools, and `npx volt-run` opens Cloudflare and SSH tunnels, shows the pairing QR code Add a
+  Device shows, and lists and removes paired devices.
+- **New documentation site.** The docs are rebuilt into sections (Get Started, Agents and Chats, Workspace, Tools,
+  Remote and Cloud, Customize, Security, Reference), with a step-by-step cloud machines guide.
+
+### Added
+
+**Cloud machines**
+
+- Cloud machines are disposable EC2 instances that run Volt's own agent server. Volt launches them through the AWS
+  CLI with a persisted launch lifecycle, idempotency tokens and reconcile by tag, and checks user data for credentials
+  before it is sent.
+- Run on has a Cloud Machines section: the machines Volt launched, New AWS Machine, and Connect a Computer. Picking a
+  size launches it at once, and its steps show in the chat's side toolbar.
+- A machine window works like a VS Code remote window: files, terminals, search and port forwarding come from the
+  machine. `localhost` in its browser is the machine's, with each port forwarded to this computer when first opened.
+- Machines connect through Volt Relay or Tailscale. Volt uses Tailscale when a join key is saved and Volt Relay
+  otherwise, and a setup and launch popover walks through both.
+- Volt Settings has a Cloud Machines page: four ways to connect AWS (a CloudFormation role among them), Check Setup
+  with the exact fix for each failed check, your machines with their actions, and defaults.
+- A machine's lifetime can be a number of hours, with Extend 1h, or Never. A lifetime is enforced inside the machine
+  and by Volt.
+- Sign Claude in on the machine from a quick input at the top of its window, with no terminal.
+- Bring Code to This Mac clones the machine's project as a git bundle with its history. Only tracked changes are
+  committed on the way, so untracked files such as `.env` stay on the machine.
+- Fleet's Machines tab lists machines with State, Region, Size, Price, Launched and running time, and the dock shows
+  the machine a chat runs on.
+- Bring a machine's chats home: the archive is checked, unpacked into a private folder and copied into this
+  computer's chat history.
+- Each machine is reached through a loopback tunnel that speaks TLS pinned to the machine's certificate and admits
+  single-use tickets. Secrets are encrypted with the OS keychain, and machine records hold none.
+- New machines build bubblewrap 0.13.1 (checksum-pinned), since Volt's sandbox refuses Ubuntu 24.04's 0.9.0.
+
+**Tickets**
+
+- Volt: Connect Issue Tracker connects Linear, Jira, GitHub, GitLab or Trello. A connection's health reads Connected,
+  Sign-in expired, Rate limited, or Unreachable.
+- Link a Ticket to This Chat takes a ticket URL or a key such as `#12` or `ENG-12`. The agent reads it with the
+  `read_ticket` tool.
+- Several chats can work on one ticket. Each linked chat shows whether it is Working, Needs you, has a reply to read
+  or is Idle, and Spin Off starts another chat on the same ticket in the same project.
+- Fleet's Issues tab lists the issues of your connected trackers as a list or a board, and marks the ones an agent is
+  working on or waiting on you for.
+- The issue page changes status, assignee, priority, labels and the due date in place, and starts an agent on the
+  ticket.
+- Volt Settings has an Integrations page for tracker connections. Automation rules act on a ticket when work on it
+  starts, a pull request opens, it merges or it fails, and Volt recognizes a ticket in a chat's branch or pull request.
+
+**Pull requests**
+
+- Tests tab: a review agent plans and runs checks for the pull request, with coverage, recommendations and proof
+  recordings.
+- Deep Dive: ask anything about the change. Ask About This asks about one file, Explain This PR walks through the
+  diff, and Follow in Chat scrolls the diff to the files the agent names.
+- Visualizer: Generate Map draws the change as an architecture map, each level generated when you open it, with
+  Changed only, Isolate, Hide, Show the Code and a Review order.
+- A skills panel picks the review skill, and a per-file summary mode shows one line per file instead of its code.
+
+**Artifacts, office documents and Motion**
+
+- At the end of each turn Volt keeps the files the turn produced as artifacts, grouped as Documents, Spreadsheets,
+  Presentations, Images, Videos, Audio and Other. One turn makes one version of a file.
+- An artifact opens in its own editor with Show Preview and Show Source, View Version History, Compare with Current
+  and Restore. How It Was Made says which request and steps made a version and what its checks said.
+- Markdown and office documents are edited in place. Spreadsheets show their sheets with Export Sheet as CSV, and
+  slide decks step through their slides.
+- Export a deck as PowerPoint. Agents work with office files through `office_read`, `office_edit`, `office_file` and
+  `office_help`.
+- Comment on an artifact as in the browser: select part of it, write the comment or Ask the Agent About This, and
+  send the batch to the artifact's chat.
+- Motion: a piece is an `.html` file in your project that draws a film, a scene or a set of pages with code. Films
+  open in a player with a timeline, decks open as slides, and scenes open to play.
+- Motion templates cover films, decks, cards, brochures, product shots, worlds and games, with Three.js and
+  Babylon.js for 3D. A check reads a film whole and a deck slide by slide, and the agent fixes what it lists.
+
+**Fleet and the sidebar**
+
+- Background processes: things agents started that keep running are listed in Fleet with their state (Starting,
+  Running, Ready, Needs input, Agent is fixing it, Stopping), the chat, running time and exit code. A process that has
+  printed nothing for a while is marked quiet.
+- Ask about the fleet in an Ask panel, and agents read the fleet with `fleet_status`.
+- The sidebar's Chats, Pull Requests, Automations and Fleet icons carry a count badge of what you have not seen.
+- Fleet sits below Chats in the icon column.
+- A project's scripts are listed in the sidebar, found from its build tool or package manager (npm, Deno, Go, Cargo,
+  Python, Make, Just, Gradle, Maven, .NET, Flutter, Swift, Rails, Docker Compose and more).
+- Artifacts and surfaces have their own folds under a chat, and a side chat has its own icon.
+
+**Agents and chats**
+
+- Tool engine: argument repair, an answer for a call that just failed twice the same way, one run for two equal reads
+  made at once, a retry for a dropped connection, `tool_output` to read more of a long result, `tool_batch` to plan
+  batches and `tool_report` to measure tool use.
+- Tool calls draw in a new tool use view, block headers stay in view as you scroll a long reply, and documents an
+  agent wrote show as cards in the reply.
+- Agent questions are answered in a tray above the composer.
+- A run popup shows a run's steps, and a budget card asks what to do when a chat's budget is reached.
+- Models can be routed by role for subagents.
+- Run Script opens a popup with My Executions.
+- `volt.agent.terminals.openOnStart` opens a terminal as soon as an agent or Run Script starts it. Off, it runs in
+  the background and opens from its chip.
+- Terminal output is highlighted, and a chat remembers where you had scrolled to.
+
+**Sound**
+
+- The music changes as agents read, edit and run, and never repeats. Soundscapes set its style, per chat if you
+  like.
+- The source is Volt's own composer, audio files you add in Settings > Sound, or tracks you generate there.
+- Cue volume (`volt.sound.cueVolume`) sets the loudness of the three cues. The music rests after a set time with no
+  running agent and gets quieter while Volt reads aloud or a video plays.
+
+**Voice, Volt Client and settings**
+
+- Speech, the local voice line, voice chat and Read Aloud have updates to dictation, voices and the call tray.
+- Volt Client's AI composer can be collapsed, and stops a request that is running.
+- Providers have an Update button in settings, and the workspace trust dialog and setup are redrawn.
+
+**Web and mobile**
+
+- `npx volt-run --tunnel cloudflare` and `--ssh <server>` open the tunnels Add a Device offers, with
+  `npx volt-run tunnel` and `tunnel stop` to show and close them.
+- `npx volt-run pair` prints the links, QR code and code that Add a Device shows, and `npx volt-run devices` lists
+  paired devices and removes one.
+- `npx volt-run status` shows open tunnels and paired devices, and `--log <level>` sets the agent server's log level.
+- The phone app has a welcome screen.
+
+**Documentation**
+
+- The docs site is reorganized into sections with a new sidebar, callouts, steps, tabs and cards. Old URLs redirect
+  to their new paths.
+- New pages cover cloud machines, Volt Relay, remote devices, tickets, Motion, sound, artifacts and pull request
+  review.
+- The site has login and account pages with Google sign-in and a list of your Volt addresses, and a showcase grid.
+
+### Changed
+
+- New chats start with Full access, bounded by the chat's sandbox. Supervised was the default before. A default you
+  already picked stays.
+- The Usage list is a tree, with General holding its parts.
+- `npx volt-run` starts the agent server with the flags Volt's own windows use, and treats `localhost` as
+  `127.0.0.1`, so Volt's windows do not restart a server it started.
+- A foreground `npx volt-run` ends with exit code 0 when the server is stopped on purpose.
+- The agent server, the sandbox and the host MCP tools have updates for machine windows and artifacts.
+- `grill-me` and `grilling` agent skills are added to the repository, and new CSS variables are registered for the
+  build's checks.
+
+### Fixed
+
+- A remote window that reached a Volt server over its TLS listener crashed the whole server (SIGSEGV) as soon as the
+  extension host started. Such connections now use the pipe relay the server already uses on Windows.
+- Search on the docs site indexes page text only: self-closing components no longer show their attributes in
+  results.
+- The docs' SSH port-forward steps for `npx volt-run` now include the pairing code the address asks for.
+
+### Known limitations
+
+- macOS is the platform Volt is developed and tested on. Windows and Linux builds come from CI and have had little
+  testing.
+- Cloud machines launch from Volt on macOS, into AWS only, and need the AWS CLI signed in. A machine with the
+  lifetime Never bills until you stop or terminate it.
+- In a browser, a feature that needs the desktop app says so instead of running. Lid-Closed Mode is one.
+- The sandbox is off on Windows, and Windows has no sandboxed extension host.
+- Native models' `web_fetch` and `web_search` do not yet follow a chat's network rules.
+- Volt Studio does not render on Windows.
+- The downloaded voices have only been run on macOS.
+- Update-signing checks are in the code but not enforced until keys are pinned.
+- The iOS app is a simulator build (it runs in the iOS Simulator on Apple silicon) until iOS release signing is set up.
+  The Android app is signed for release, with an `.aab` for Google Play.
+
 ## [0.0.7] - 2026-12-16
 
 A sandbox around every new chat, agents you can check and steer, and new places to make things. New chats on macOS and
@@ -968,6 +1173,7 @@ mode, Git views for branches and worktrees, several Claude accounts, and a good 
 The first tagged build of Volt, which added the release pipeline with Stable, Beta and Nightly channels. It was never published to
 GitHub Releases.
 
+[0.0.8]: https://github.com/LeulAria/volt/releases/tag/v0.0.8
 [0.0.7]: https://github.com/LeulAria/volt/releases/tag/v0.0.7
 [0.0.6]: https://github.com/LeulAria/volt/releases/tag/v0.0.6
 [0.0.5]: https://github.com/LeulAria/volt/releases/tag/v0.0.5
