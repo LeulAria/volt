@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import '../media/agentFleetIssues.css';
-import { $, addDisposableListener, append, clearNode, EventHelper, EventType, getWindow } from '../../../../../base/browser/dom.js';
+import { $, addDisposableListener, append, clearNode, EventHelper, EventType, getActiveElement, getWindow, isHTMLElement, isMouseEvent } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { InputBox } from '../../../../../base/browser/ui/inputbox/inputBox.js';
 import { IListRenderer, IListVirtualDelegate } from '../../../../../base/browser/ui/list/list.js';
@@ -35,6 +35,7 @@ import { IVoltTrackerIssue, IVoltTrackerIssueQuery, VOLT_TRACKER_CAPABILITIES } 
 import { ICloudMachine } from '../../../../../platform/voltCloud/common/voltCloud.js';
 import { describeMachine, isLiveMachine, machineLabel, machineStateLabel } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
 import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
+import { startOfDay } from '../../common/agentIssueChanges.js';
 import { TICKET_WAIT_RANK, TICKET_WORKFLOW_GROUPS, TICKET_WORKFLOW_STAGES, TicketWorkflowGroup, TicketWorkflowStage } from '../../common/agentTickets.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { IAgentCloudMachinesService } from '../cloud/agentCloudMachines.js';
@@ -603,7 +604,7 @@ export class AgentFleetIssues extends Disposable {
 			openOnSingleClick: false,
 		}));
 		this._register(this.tree.onDidChangeSelection(e => {
-			if (e.browserEvent instanceof MouseEvent && e.elements[0]?.kind === 'issue' && this.root.classList.contains('details-hidden')) {
+			if (isMouseEvent(e.browserEvent) && e.elements[0]?.kind === 'issue' && this.root.classList.contains('details-hidden')) {
 				this.toggleDetails();
 			}
 		}));
@@ -633,7 +634,7 @@ export class AgentFleetIssues extends Disposable {
 		}));
 		this._register(this.tree.onContextMenu(e => {
 			if (e.element?.kind === 'issue') {
-				this.actions.menu(e.element.issue, e.anchor instanceof HTMLElement ? e.anchor : this.treeHost);
+				this.actions.menu(e.element.issue, isHTMLElement(e.anchor) ? e.anchor : this.treeHost);
 			}
 		}));
 
@@ -898,8 +899,17 @@ export class AgentFleetIssues extends Disposable {
 		if (!this.syncedEl) {
 			return;
 		}
+		// Rows from before a failed read stay, marked with their age: the one time the tab says it is behind.
+		const failed = [...this.lists.values()].filter(list => list.problem);
+		const stale = failed.length > 0 && !this.trackers.syncing;
+		this.syncedEl.classList.toggle('stale', stale);
 		if (this.trackers.syncing) {
 			this.syncedEl.textContent = localize('voltFleetIssues.syncing', "Syncing");
+			return;
+		}
+		if (stale) {
+			const from = Math.min(...failed.map(list => list.at ?? 0));
+			this.syncedEl.textContent = from ? localize('voltFleetIssues.staleSince', "Not refreshed for {0}", shortTime(Date.now() - from)) : localize('voltFleetIssues.stale', "Not refreshed");
 			return;
 		}
 		const last = Math.max(0, ...this.trackers.connections.map(connection => this.trackers.lastSyncedAt(connection.id) ?? 0));
@@ -982,10 +992,12 @@ export class AgentFleetIssues extends Disposable {
 		if (!this.visible) {
 			return;
 		}
+		// Whole days: the same query all day, so the list read last (also by an earlier run) shows at once.
+		const doneSince = startOfDay(Date.now() - DONE_WINDOW_MS);
 		for (const connection of this.trackers.connections) {
 			const queries: IVoltTrackerIssueQuery[] = [
 				{ connectionId: connection.id, assignee: 'me', states: ['open', 'started'], sort: 'updated', limit: 50 },
-				{ connectionId: connection.id, assignee: 'me', states: ['done'], sort: 'updated', updatedSince: Date.now() - DONE_WINDOW_MS, limit: 20 },
+				{ connectionId: connection.id, assignee: 'me', states: ['done'], sort: 'updated', updatedSince: doneSince, limit: 20 },
 			];
 			queries.forEach((query, index) => {
 				const list = this.trackers.query(query);
@@ -1289,7 +1301,7 @@ export class AgentFleetIssues extends Disposable {
 		}, { passive: true }));
 		this._register(list.onDidChangeFocus(e => e.elements[0] && this.select(e.elements[0].key)));
 		this._register(list.onDidOpen(e => e.element && this.open(e.element)));
-		this._register(list.onContextMenu(e => e.element && this.actions.menu(e.element, e.anchor instanceof HTMLElement ? e.anchor : host)));
+		this._register(list.onContextMenu(e => e.element && this.actions.menu(e.element, isHTMLElement(e.anchor) ? e.anchor : host)));
 		// A backlog card dropped on Agent starts an agent on it: the only move the board makes. Nothing
 		// happens before the drop, and the other columns take no drop at all.
 		if (stage !== 'agent') {
@@ -1854,7 +1866,7 @@ export class AgentFleetIssues extends Disposable {
 		}
 		if (this.prefs.board) {
 			for (const column of this.columns) {
-				if (column.list.getHTMLElement().contains(document.activeElement)) {
+				if (column.list.getHTMLElement().contains(getActiveElement())) {
 					return column.list.getFocusedElements()[0];
 				}
 			}
@@ -1964,7 +1976,7 @@ export class AgentFleetIssues extends Disposable {
 
 	private move(step: number): void {
 		if (this.prefs.board) {
-			const column = this.columns.find(item => item.list.getHTMLElement().contains(document.activeElement)) ?? this.columns[0];
+			const column = this.columns.find(item => item.list.getHTMLElement().contains(getActiveElement())) ?? this.columns[0];
 			if (step > 0) {
 				column.list.focusNext();
 			} else {

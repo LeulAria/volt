@@ -131,6 +131,11 @@
 	white-space: nowrap;
 }
 
+/* The last read failed: the rows shown are from before. */
+.volt-fleet-issues-synced.stale {
+	color: var(--vscode-editorWarning-foreground);
+}
+
 /* Connections: the trackers' marks and when they last answered; opens the list of them. */
 .volt-fleet-issues-conn {
 	display: inline-flex;
