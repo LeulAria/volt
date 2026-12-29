@@ -6,7 +6,7 @@
 import type { ToolEngine } from './toolIntel/toolEngine.js';
 import { TOOL_INTEL_TOOLS } from './toolIntel/toolIntelTools.js';
 import type { IAdminPolicy } from '../../../../platform/voltSandbox/common/authority.js';
-import { WORKSPACE_DETAIL_COMMAND_ID, WORKSPACE_FLEET_COMMAND_ID, WORKSPACE_SNAPSHOT_COMMAND_ID, WORKSPACE_STATUS_TOOL_NAME } from './harness/workspaceContext.js';
+import { AGENT_TICKETS_COMMAND_ID, WORKSPACE_DETAIL_COMMAND_ID, WORKSPACE_FLEET_COMMAND_ID, WORKSPACE_SNAPSHOT_COMMAND_ID, WORKSPACE_STATUS_TOOL_NAME } from './harness/workspaceContext.js';
 import { CancellationToken } from '../../../../base/common/cancellation.js';
 import { Event } from '../../../../base/common/event.js';
 import { IDisposable } from '../../../../base/common/lifecycle.js';
@@ -85,7 +85,7 @@ export const PREFLIGHT_BROWSER_COMMAND_ID = 'volt.browser.preflight';
  */
 export const AGENT_SERVER_WINDOW_COMMANDS: ReadonlySet<string> = new Set([
 	AUTOMATE_BROWSER_COMMAND_ID, BROWSER_PAGE_URL_COMMAND_ID, CAPTURE_BROWSER_SNAPSHOT_COMMAND_ID, PREFLIGHT_BROWSER_COMMAND_ID, WORKSPACE_SNAPSHOT_COMMAND_ID,
-	PEEK_BROWSER_COMMAND_ID, WORKSPACE_DETAIL_COMMAND_ID, WORKSPACE_FLEET_COMMAND_ID,
+	PEEK_BROWSER_COMMAND_ID, WORKSPACE_DETAIL_COMMAND_ID, WORKSPACE_FLEET_COMMAND_ID, AGENT_TICKETS_COMMAND_ID,
 ]);
 
 export interface IVoltBrowserPreflightRequest {
@@ -990,6 +990,7 @@ export const THREAD_TOOL_NAMES = [
 	'orchestrator_capabilities',
 	'fleet_status',
 	'fleet_find',
+	'volt_read',
 	'thread_inspect',
 	'thread_group',
 	'thread_list',
@@ -1023,7 +1024,8 @@ export function voltHostToolName(name?: string, title?: string): string | undefi
 			continue;
 		}
 		const tail = value.includes(':') ? value.slice(value.lastIndexOf(':') + 1).trim() : value;
-		for (const candidate of [value.replace(TOOL_PREFIX_RE, '').trim(), tail.replace(TOOL_PREFIX_RE, '').trim()]) {
+		// `tail` as written too: volt_read starts the way a server prefix does.
+		for (const candidate of [value.replace(TOOL_PREFIX_RE, '').trim(), tail.replace(TOOL_PREFIX_RE, '').trim(), tail]) {
 			const id = candidate.toLowerCase();
 			if (VOLT_HOST_TOOLS.some(tool => tool.name === id) || (PULL_REQUEST_TOOL_NAMES as readonly string[]).includes(id) || (TICKET_TOOL_NAMES as readonly string[]).includes(id) || (COMMIT_PLAN_TOOL_NAMES as readonly string[]).includes(id) || (VISUAL_TOOL_NAMES as readonly string[]).includes(id) || (AUTOMATION_TOOL_NAMES as readonly string[]).includes(id) || (DEVICE_TOOL_NAMES as readonly string[]).includes(id) || (CAPTURE_TOOL_NAMES as readonly string[]).includes(id) || (DESKTOP_TOOL_NAMES as readonly string[]).includes(id) || (THREAD_TOOL_NAMES as readonly string[]).includes(id) || (PLAYGROUND_TOOL_NAMES as readonly string[]).includes(id) || isMemoryToolName(id) || TERMINAL_READ_TOOL_NAMES.has(id) || id === WORKSPACE_STATUS_TOOL_NAME || isJobWatchToolName(id) || isTimerToolName(id) || isMediaInspectToolName(id) || isVideoEditToolName(id) || isStudioToolName(id) || isMotionToolName(id) || (OFFICE_TOOL_NAMES as readonly string[]).includes(id) || isProgressToolName(id) || isTasksMetaToolName(id) || isProofToolName(id) || isUiToolName(id) || isIdeToolName(id) || isOrchestraTool(id)) {
 				return canonicalHostToolName(id);

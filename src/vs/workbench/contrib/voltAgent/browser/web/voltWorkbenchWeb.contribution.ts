@@ -118,6 +118,7 @@ import { IVoltCanvasService, VoltCanvasService } from '../visuals/canvas/canvasS
 // What the desktop also loads (its main file imports these after the agent services).
 import '../pullRequests/agentPullRequests.contribution.js';
 import '../tickets/agentTickets.contribution.js';
+import '../tickets/agentTicketsForAgents.js';
 import '../links/voltLinks.contribution.js';
 import '../fleet/agentFleet.contribution.js';
 import '../trajectory/agentTrajectory.contribution.js';

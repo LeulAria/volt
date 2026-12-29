@@ -25,6 +25,14 @@ the button opens the Ask chat of the [Fleet](/docs/tools/fleet) page instead.
 
 It describes chats with four words: **Needs Attention**, **Working**, **Done** and **Draft**.
 
+## What it can look up
+
+Mission Control searches with `fleet_find` and opens what it finds with `volt_read`. Together they cover chats, tickets,
+artifacts, notes, automations, projects, memories and skills. Every result has a `volt://` link you can click.
+
+Tickets are read through an open Volt window, because the window holds your tracker sign-ins. With no window open,
+Mission Control says that tickets were not checked.
+
 ## Example: pick up where you left off
 
 You remember fixing a login bug last week, and it is back. You do not remember which project it was in.

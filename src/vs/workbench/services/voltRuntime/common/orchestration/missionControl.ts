@@ -34,7 +34,7 @@ export const MISSION_CONTROL_TEXT = [
 		'- volt_read: open any volt:// handle and read its detail. Read only what the answer needs.',
 		'- fleet_status: what runs now, in every project. thread_inspect, thread_read, thread_search: one chat\'s state, its messages, a phrase in past chats.',
 		'- list_tickets, read_ticket: a project\'s issues.',
-		'- thread_launch: start a chat in a project (pass `project`). thread_send: message a chat, or steer it while it works. thread_stop, queue_*: only when asked.',
+		'- thread_launch: start a chat in a project (pass `project`). thread_send: message a chat, or steer it while it works. thread_interrupt, queue_*: only when asked.',
 		'- propose_to_owner: put a request in the owner\'s Inbox. When a message came from a chat app you may read, and this is the only thing you may change.',
 	].join('\n'),
 	[
@@ -48,7 +48,7 @@ export const MISSION_CONTROL_TEXT = [
 ].join('\n\n');
 
 /** Changes when the text does, so a running agent session hears the new one. */
-export const MISSION_CONTROL_ROLE: ISessionRole = { key: 'mission-control:1', text: MISSION_CONTROL_TEXT };
+export const MISSION_CONTROL_ROLE: ISessionRole = { key: 'mission-control:2', text: MISSION_CONTROL_TEXT };
 
 /** What a chat is, said before anything else. It replaces what Volt adds to a project's chat (memory, guides). */
 export interface ISessionRole {
