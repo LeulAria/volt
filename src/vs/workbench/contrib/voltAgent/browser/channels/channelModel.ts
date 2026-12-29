@@ -112,7 +112,23 @@ export function forgetsPeople(fields: readonly IVoltChannelField[], values: Read
 
 //#endregion
 
+/** What to do right after the app connected, while Volt knows nobody in it. */
+export function channelNextStep(entry: Pick<IVoltChannelCatalogEntry, 'kind' | 'label'>): string {
+	switch (entry.kind) {
+		// Its messages are anonymous, so the host takes none of them.
+		case 'ntfy': return localize('voltChannels.nextAnonymous', "ntfy does not say who wrote a message, so Volt starts and changes nothing from this topic.");
+		// Codes are only given in direct messages, and Volt gets none there.
+		case 'twitch': return localize('voltChannels.nextNoDirect', "Volt gives its code only in direct messages, which it cannot receive on Twitch. So nobody can be approved yet, and Volt starts nothing from there.");
+	}
+	return localize('voltChannels.next', "Now write to Volt in a direct message in {0}. It answers with a code. Compare it under People, then approve yourself.", entry.label);
+}
+
 //#region People
+
+/** The code as the person sees it in the app. */
+export function channelCodeText(code: string): string {
+	return code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
+}
 
 export type PersonAction = 'approve' | 'block' | 'makeOwner' | 'makeMember' | 'projects';
 
@@ -137,7 +153,7 @@ export function sortPeople(people: readonly IVoltChannelMember[]): IVoltChannelM
 export function personDetail(person: IVoltChannelMember, projectName: (id: string) => string | undefined, time: (at: number) => string): string {
 	switch (person.state) {
 		case 'pending': return person.code
-			? localize('voltChannels.person.code', "Code {0}, works until {1}", person.code, time(person.codeExpiresAt ?? 0))
+			? localize('voltChannels.person.code', "Code {0}, works until {1}", channelCodeText(person.code), time(person.codeExpiresAt ?? 0))
 			: localize('voltChannels.person.pending', "Waiting");
 		case 'blocked': return localize('voltChannels.person.blocked', "Blocked");
 		case 'approved': {

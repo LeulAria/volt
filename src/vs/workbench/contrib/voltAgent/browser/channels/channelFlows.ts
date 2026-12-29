@@ -15,7 +15,7 @@ import { IVoltChannelCatalogEntry, IVoltChannelConnection, IVoltChannelMember, I
 import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { showCustomizeConfirmDialog } from '../customize/agentCustomizeDialogs.js';
 import { ChannelConnectDialog } from './channelConnectDialog.js';
-import { CHANNEL_GROUPS, channelBadges, channelDocsUrl, channelGroup, channelGroupLabel, channelStatus, personActions, PersonAction, personDetail, sortPeople } from './channelModel.js';
+import { CHANNEL_GROUPS, channelBadges, channelCodeText, channelDocsUrl, channelGroup, channelGroupLabel, channelStatus, personActions, PersonAction, personDetail, sortPeople } from './channelModel.js';
 
 interface IEntryItem extends IQuickPickItem {
 	readonly entry: IVoltChannelCatalogEntry;
@@ -244,7 +244,7 @@ export class ChannelFlows {
 		return (await this.quickInput.pick(items, {
 			title: `${escapeIcons(person.name)} (${escapeIcons(person.id)})`,
 			placeHolder: person.state === 'pending' && person.code
-				? localize('voltChannels.compareCode', "Approve only if they see the code {0}", person.code)
+				? localize('voltChannels.compareCode', "Approve only if they see the code {0}", channelCodeText(person.code))
 				: localize('voltChannels.actionPlaceholder', "Choose what to do"),
 		}))?.action;
 	}

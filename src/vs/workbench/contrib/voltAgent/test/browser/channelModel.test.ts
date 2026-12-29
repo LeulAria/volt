@@ -8,7 +8,7 @@ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/tes
 import { VOLT_CHANNEL_PROVIDERS } from '../../../../../platform/voltChannels/common/channelCatalog.js';
 import { IVoltChannelField } from '../../../../../platform/voltChannels/common/voltChannels.js';
 import { IVoltChannelMember } from '../../../../../platform/voltChannels/common/voltChannelsService.js';
-import { channelBadges, channelDocsUrl, channelGroup, channelRowNote, channelStatus, forgetsPeople, missingChannelField, personActions, personDetail, sortPeople } from '../../browser/channels/channelModel.js';
+import { channelBadges, channelDocsUrl, channelGroup, channelNextStep, channelRowNote, channelStatus, forgetsPeople, missingChannelField, personActions, personDetail, sortPeople } from '../../browser/channels/channelModel.js';
 
 suite('Volt Agent - chat apps', () => {
 
@@ -79,6 +79,11 @@ suite('Volt Agent - chat apps', () => {
 		], [false, true, false]);
 	});
 
+	test('after connecting, only an app that can approve people asks for a direct message', () => {
+		const silent = VOLT_CHANNEL_PROVIDERS.map(({ descriptor }) => descriptor).filter(descriptor => !/direct message in /.test(channelNextStep(descriptor)));
+		assert.deepStrictEqual(silent.map(({ kind }) => kind).sort(), ['ntfy', 'twitch']);
+	});
+
 	test('someone waiting can only be approved or blocked; owner comes after, from a member', () => {
 		assert.deepStrictEqual([
 			personActions(person({ state: 'pending' })),
@@ -93,7 +98,7 @@ suite('Volt Agent - chat apps', () => {
 		assert.deepStrictEqual(sortPeople(people).map(({ id }) => id), ['p', 'a', 'z', 'b']);
 		const detail = (extra: Partial<IVoltChannelMember>) => personDetail(person(extra), id => id === 'web' ? 'Website' : undefined, at => `t${at}`);
 		assert.deepStrictEqual([
-			detail({ state: 'pending', code: 'ABCD-2345', codeExpiresAt: 9 }),
+			detail({ state: 'pending', code: 'ABCD2345', codeExpiresAt: 9 }),
 			detail({ projects: ['web', 'gone'] }),
 			detail({}),
 			detail({ state: 'blocked' }),

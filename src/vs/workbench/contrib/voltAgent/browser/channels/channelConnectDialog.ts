@@ -19,7 +19,7 @@ import { IVoltChannelCatalogEntry, IVoltChannelConnection, IVoltChannelsService,
 import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { createVoltButton, VoltButtonKind } from '../chrome/voltButton.js';
 import { createVoltDropdown } from '../ui/dropdown/voltDropdown.js';
-import { CHANNEL_PEOPLE_COMMAND_ID, channelBadges, channelDocsUrl, channelStatus, forgetsPeople, missingChannelField, pendingPeople } from './channelModel.js';
+import { CHANNEL_PEOPLE_COMMAND_ID, channelBadges, channelDocsUrl, channelNextStep, channelStatus, forgetsPeople, missingChannelField, pendingPeople } from './channelModel.js';
 
 /**
  * One chat app: what to paste to connect it, and once it is connected, how it is doing. The same
@@ -256,7 +256,7 @@ export class ChannelConnectDialog extends Disposable {
 			const waiting = pendingPeople(state, this.entry.kind).length;
 			this.people.label = waiting ? localize('voltChannels.peopleWaiting', "People ({0} waiting)", waiting) : localize('voltChannels.people', "People");
 			const known = state.people.some(person => person.kind === this.entry.kind);
-			setText(this.next, status?.tone === 'ok' && !known ? localize('voltChannels.next', "Now write to Volt in a direct message in {0}. It answers with a code. Compare it under People, then approve yourself.", this.entry.label) : '');
+			setText(this.next, status?.tone === 'ok' && !known ? channelNextStep(this.entry) : '');
 			this.next.classList.toggle('hidden', !this.next.textContent);
 		}
 		this.people.element.classList.toggle('hidden', !connection);

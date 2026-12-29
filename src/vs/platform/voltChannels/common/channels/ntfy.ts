@@ -98,7 +98,7 @@ export const ntfyChannelProvider: IVoltChannelProvider = {
 	descriptor: {
 		kind: 'ntfy',
 		label: 'ntfy',
-		description: localize('voltChannels.ntfy.description', "Get Volt's messages as notifications on your phone and write back to the same topic. ntfy does not say who wrote, so a topic cannot approve anything."),
+		description: localize('voltChannels.ntfy.description', "Connects Volt to one ntfy topic. ntfy does not say who wrote a message, so Volt starts and approves nothing from it yet."),
 		transport: 'outbound',
 		fields: [
 			{ id: 'server', label: localize('voltChannels.ntfy.server', "Server address"), description: localize('voltChannels.ntfy.server.where', "ntfy.sh or your own server."), placeholder: 'https://ntfy.sh', default: 'https://ntfy.sh' },
