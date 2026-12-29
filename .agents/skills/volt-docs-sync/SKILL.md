@@ -72,7 +72,7 @@ Read `apps/docs/scripts/shots/README.md` for the exact usage of the tools, then:
    ```
 
 6. Run `node apps/docs/scripts/shots/manifest.mjs`. It writes each shot's size to `apps/docs/src/lib/docShots.json`. A `src`
-   that is not in that file renders nothing, with no error.
+   that is not in that file renders nothing, with no error. `npm run check:shots` in `apps/docs` finds those, and CI runs it.
 
 If you cannot run Volt where you are, write the docs anyway and say plainly that the screenshot is missing. Do not reuse
 an outdated shot to fill the gap.

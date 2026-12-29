@@ -458,6 +458,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run test:releases
 
+      - name: Screenshots exist
+        if: ${{ !cancelled() }}
+        run: npm run test:shots && npm run check:shots
+
       - name: Build
         if: ${{ !cancelled() }}
         run: npm run build

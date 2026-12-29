@@ -1,0 +1,16 @@
+[
+  {
+    "palette": "Preferences: Volt Settings",
+    "after": 2500
+  },
+  {
+    "click": "Plugin Layout",
+    "after": 1500
+  },
+  {
+    "move": [1100, 880]
+  },
+  {
+    "shot": "/private/tmp/vd-shots/raw/customize/plugins.png"
+  }
+]
