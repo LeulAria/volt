@@ -87,7 +87,8 @@ function Home() {
           fetchPriority="high"
           decoding="async"
           draggable={false}
-          className="pointer-events-none absolute inset-0 size-full select-none object-cover object-[31%_50%] md:object-center"
+          // dimmed into the page's black so the headline and the bolt drawing carry the hero
+          className="pointer-events-none absolute inset-0 size-full select-none object-cover object-[31%_50%] opacity-55 md:object-center"
         />
         <div className="hero-pixels" aria-hidden />
         <div className="home-grain" aria-hidden />
