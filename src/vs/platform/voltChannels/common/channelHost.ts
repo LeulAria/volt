@@ -689,8 +689,8 @@ export class ChannelHost extends Disposable {
 		const turnId = lost ? open.turnId : status.last!.turnId;
 		const key = outboxKey(chatId, turnId, 'result');
 		if (!this.outbox.settled(key)) {
-			const markdown = await this.resultOf(chatId, turnId, outcome);
-			await this.outbox.post(key, () => this.send(connection, binding, `${markdown}\n\n${this.openLink(chatId, lost ? undefined : turnId)}`));
+			const markdown = await this.resultOf(connection, chatId, turnId, outcome);
+			await this.outbox.post(key, () => this.send(connection, binding, markdown));
 		}
 		if (this.outbox.settled(key)) {
 			await this.update(chatId, { open: undefined });
@@ -700,15 +700,16 @@ export class ChannelHost extends Disposable {
 		}
 	}
 
-	private async resultOf(chatId: string, turnId: string, outcome: 'done' | 'failed' | 'cancelled' | 'lost'): Promise<string> {
+	/** Every result ends with Open in Volt: the renderer's own, else the one added here. */
+	private async resultOf(connection: Connection, chatId: string, turnId: string, outcome: 'done' | 'failed' | 'cancelled' | 'lost'): Promise<string> {
 		switch (outcome) {
-			case 'lost': return localize('voltChannels.lost', "Volt restarted before it could start this. Send it again.");
-			case 'cancelled': return localize('voltChannels.stopped', "Stopped in Volt.");
+			case 'lost': return `${localize('voltChannels.lost', "Volt restarted before it could start this. Send it again.")}\n\n${this.openLink(chatId)}`;
+			case 'cancelled': return `${localize('voltChannels.stopped', "Stopped in Volt.")}\n\n${this.openLink(chatId, turnId)}`;
 		}
-		const text = clipText((await this.options.render(chatId, turnId).catch(() => undefined))?.trim() ?? '', MAX_RESULT_CHARS);
-		return outcome === 'failed'
-			? [localize('voltChannels.failed', "**This did not finish.**"), text].filter(Boolean).join('\n\n')
-			: text || localize('voltChannels.done', "Done.");
+		const head = outcome === 'failed' ? `${localize('voltChannels.failed', "**This did not finish.**")}\n\n` : '';
+		const maxLength = connection.provider.descriptor.capabilities.maxLength - head.length;
+		const text = (await this.options.render(chatId, turnId, { maxLength, openUrl: this.options.chats.link(chatId, turnId) }).catch(() => undefined))?.trim();
+		return `${head}${text || [head ? '' : localize('voltChannels.done', "Done."), this.openLink(chatId, turnId)].filter(Boolean).join('\n\n')}`;
 	}
 
 	/** The first message about a piece of work, then the same message edited as it goes on. */

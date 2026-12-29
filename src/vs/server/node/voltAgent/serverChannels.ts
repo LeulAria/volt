@@ -29,10 +29,13 @@ import { createChannelIO } from '../../../platform/voltChannels/node/channelIO.j
 import { ChannelLeases } from '../../../platform/voltChannels/node/channelLease.js';
 import { SourceRateLimiter } from '../../../platform/voltListeners/node/listenerAuth.js';
 import { buildVoltOpenUrl, VOLT_LINK_SCHEMES } from '../../../platform/voltLinks/common/voltLinks.js';
+import type { IAgentAssistantMessage } from '../../../workbench/contrib/voltAgent/browser/editor/agentEditor.js';
 import { IAgentThreadSourceHost } from '../../../workbench/contrib/voltAgent/browser/orchestration/agentTurnHost.js';
+import { agentTurnResult } from '../../../workbench/contrib/voltAgent/browser/review/agentTurnResult.js';
 import { attachSessionToProject } from '../../../workbench/contrib/voltAgent/browser/workspace/agentShell.js';
 import { IAgentWorkspaceService } from '../../../workbench/contrib/voltAgent/browser/workspace/agentWorkspace.js';
 import { AGENT_DEFAULT_MODEL_SETTING } from '../../../workbench/contrib/voltAgent/common/agentComposerSettings.js';
+import { renderVoltTaskResultMarkdown } from '../../../workbench/contrib/voltAgent/common/voltTaskResult.js';
 import { IAccessRequest, PermissionAction } from '../../../workbench/services/voltRuntime/common/access/accessTypes.js';
 import { IAgentHistoryService } from '../../../workbench/services/voltRuntime/common/history/agentHistory.js';
 import { parseThreadOrigins, withThreadOrigin } from '../../../workbench/services/voltRuntime/common/orchestration/agentFleet.js';
@@ -49,7 +52,6 @@ const THREAD_ORIGINS_KEY = 'volt.agent.threadOrigins';
 const CODES_PER_SENDER = 3;
 const CODE_WINDOW_MS = 10 * 60_000;
 const CHANGE_DELAY_MS = 250;
-const MAX_PLAIN_RESULT_CHARS = 3_000;
 
 /** What Volt can take back (a checkpoint restores edits), or that changes nothing. */
 const REVERSIBLE_ACTIONS: ReadonlySet<PermissionAction> = new Set<PermissionAction>(['read', 'search', 'edit', 'web', 'question']);
@@ -254,11 +256,13 @@ class ServerChannelChats extends Disposable implements IChannelChats {
 		return buildVoltOpenUrl({ kind: 'session', id: chatId, ...(turnId ? { turn: turnId } : {}), env: this.environmentId }, scheme);
 	}
 
-	/** The turn's own reply, for as long as nothing renders a fuller result. */
-	readonly plainResult: ChannelResultRenderer = async (chatId, turnId) => {
+	/** What changed, the checks and the files, from the turn's transcript. */
+	readonly renderResult: ChannelResultRenderer = async (chatId, turnId, options) => {
 		const turns = (await this.history.readTranscript(chatId))?.turns ?? [];
 		const reply = (turns.find(turn => turn.id === turnId) ?? turns.at(-1))?.assistant;
-		return reply && clipText(reply.text.trim() || reply.summary || '', MAX_PLAIN_RESULT_CHARS);
+		const segments = (reply?.message as Partial<IAgentAssistantMessage> | undefined)?.segments;
+		const result = reply && agentTurnResult({ text: reply.text, summary: reply.summary, segments: Array.isArray(segments) ? segments : [] });
+		return result && renderVoltTaskResultMarkdown(result, options);
 	};
 }
 
@@ -279,7 +283,6 @@ export class ServerChannels extends Disposable {
 
 	private readonly host: ChannelHost;
 	private readonly store: ChannelStore;
-	private renderer: ChannelResultRenderer;
 
 	constructor(
 		protocol: AgentServerProtocol,
@@ -298,7 +301,6 @@ export class ServerChannels extends Disposable {
 		super();
 		const store = this.store = new ChannelStore(createChannelFiles(options.dir));
 		const chats = this._register(new ServerChannelChats(options.environmentId, () => store.bindings.map(binding => binding.chatId), history, orchestrator, runtime, sessionContext, workspace, configurationService, storageService, productService));
-		this.renderer = chats.plainResult;
 		const projects: IChannelProjects = {
 			resolve: handle => resolveProjectHandle(sessionContext.projects, handle),
 			get: id => {
@@ -311,7 +313,7 @@ export class ServerChannels extends Disposable {
 			providers: VOLT_CHANNEL_PROVIDERS,
 			chats,
 			projects,
-			render: (chatId, turnId) => this.renderer(chatId, turnId),
+			render: chats.renderResult,
 			secrets,
 			leases: new ChannelLeases(join(homedir(), '.volt', 'channel-leases')),
 			createIO: (memory, redact) => createChannelIO({ memory, redact, log }),
@@ -337,11 +339,6 @@ export class ServerChannels extends Disposable {
 
 	setMissionControl(handler: ChannelMissionControl | undefined): void {
 		this.host.setMissionControl(handler);
-	}
-
-	/** Replaces the plain result with a fuller one. */
-	setResultRenderer(renderer: ChannelResultRenderer): void {
-		this.renderer = renderer;
 	}
 
 	flush(): Promise<void> {

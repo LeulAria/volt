@@ -93,8 +93,15 @@ export interface IChannelChats {
 	link(chatId: string, turnId?: string): string;
 }
 
-/** A finished turn as Markdown, without the link (the host adds it). */
-export type ChannelResultRenderer = (chatId: string, turnId: string) => Promise<string | undefined>;
+export interface IChannelResultOptions {
+	/** The room the app leaves for the message. */
+	readonly maxLength: number;
+	/** Where Open in Volt goes. */
+	readonly openUrl: string;
+}
+
+/** A finished turn as Markdown that ends with Open in Volt. Undefined when there is nothing to tell. */
+export type ChannelResultRenderer = (chatId: string, turnId: string, options: IChannelResultOptions) => Promise<string | undefined>;
 
 export interface IChannelMissionControlRequest {
 	readonly kind: VoltChannelKind;

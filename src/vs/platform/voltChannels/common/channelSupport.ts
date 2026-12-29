@@ -206,16 +206,18 @@ export interface IMarkdownDialect {
 	link(text: string, url: string): string;
 }
 
-const INLINE = /`([^`\n]+)`|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^\n]+?)\*\*|~~([^\n]+?)~~|(?<![\w*])\*([^*\s][^*\n]*?)\*(?![\w*])|(?<!\w)_([^_\s][^_\n]*?)_(?!\w)/g;
+const INLINE = /\\([\\`*_~[\]<])|`([^`\n]+)`|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^\n]+?)\*\*|~~([^\n]+?)~~|(?<![\w*])\*([^*\s][^*\n]*?)\*(?![\w*])|(?<!\w)_([^_\s][^_\n]*?)_(?!\w)/g;
 
 function renderInline(text: string, dialect: IMarkdownDialect): string {
 	let result = '';
 	let last = 0;
 	for (const match of text.matchAll(INLINE)) {
-		const [whole, code, label, url, bold, strike, star, underscore] = match;
+		const [whole, literal, code, label, url, bold, strike, star, underscore] = match;
 		result += dialect.escape(text.slice(last, match.index));
 		last = match.index + whole.length;
-		if (code !== undefined) {
+		if (literal !== undefined) {
+			result += dialect.escape(literal);
+		} else if (code !== undefined) {
 			result += dialect.code(dialect.escape(code));
 		} else if (label !== undefined) {
 			result += dialect.link(dialect.escape(label), dialect.escape(url));

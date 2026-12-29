@@ -390,7 +390,7 @@ export class ChannelWorld extends Disposable {
 				resolve: handle => handle === 'shop' ? { id: 'p-shop', name: 'Shop' } : undefined,
 				get: id => id === 'p-shop' || id === 'p-volt' ? { id, name: id } : undefined,
 			},
-			render: async () => this.result,
+			render: async (_chatId, _turnId, { openUrl }) => this.result && `${this.result}\n\n[Open in Volt](${openUrl})`,
 			secrets: {
 				get: async key => this.secrets.get(key),
 				set: async (key, value) => { this.secrets.set(key, value); },

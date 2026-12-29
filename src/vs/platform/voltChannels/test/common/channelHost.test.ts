@@ -49,6 +49,20 @@ suite('Volt channels: host', () => {
 		assert.match(w.telegram.posted[1].text, /^All tests pass\.\n\n<a href="https:\/\/getvolt\.dev\/open#[^"]+">Open in Volt<\/a>$/);
 	});
 
+	test('every result ends with one Open in Volt link, also without a rendered text', async () => {
+		const result = async (text: string, outcome: 'done' | 'failed') => {
+			const w = await working();
+			w.result = text;
+			w.chats.finish('agent-1', outcome);
+			await until('a result', () => w.telegram.posted.length === 2);
+			return w.telegram.posted[1].text.replace(/<a href="https:\/\/getvolt\.dev\/open#[^"]+">/g, '<a>');
+		};
+		assert.strictEqual(await result('Renamed a\\_b\\*.', 'done'), 'Renamed a_b*.\n\n<a>Open in Volt</a>');
+		assert.strictEqual(await result('', 'done'), 'Done.\n\n<a>Open in Volt</a>');
+		assert.strictEqual(await result('Half of it.', 'failed'), '<b>This did not finish.</b>\n\nHalf of it.\n\n<a>Open in Volt</a>');
+		assert.strictEqual(await result('', 'failed'), '<b>This did not finish.</b>\n\n<a>Open in Volt</a>');
+	});
+
 	test('a handle names the project, and only "new task:" starts a second chat', async () => {
 		const w = await working();
 		w.telegram.message('new task: #shop add a cart');
