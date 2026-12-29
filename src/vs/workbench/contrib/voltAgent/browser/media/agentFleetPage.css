@@ -854,6 +854,12 @@
 	color: var(--vscode-editor-background, #181818);
 }
 
+/* Inbox with nothing waiting: how many finished, a quiet grey. */
+.volt-agent-footer-badge.neutral {
+	background: var(--vscode-badge-background);
+	color: var(--vscode-badge-foreground);
+}
+
 .volt-agent-footer-badge.hidden {
 	display: none;
 }
