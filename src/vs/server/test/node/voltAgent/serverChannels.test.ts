@@ -105,7 +105,9 @@ suite('Volt agent server: chat apps', () => {
 
 	test('a button never allows what cannot be undone', () => {
 		const allowed = (action: IAccessRequest['action'], risk: IAccessRequest['risk'], destructive = false) => isReversibleRequest({ action, risk, ...(destructive ? { destructive: 'deletes files' } : {}) });
-		assert.deepStrictEqual([allowed('edit', 'medium'), allowed('read', 'low'), allowed('shell', 'low')], [true, true, true]);
+		assert.deepStrictEqual([allowed('edit', 'medium'), allowed('read', 'low'), allowed('search', 'safe'), allowed('question', 'low')], [true, true, true, true]);
+		// A low risk does not make it something Volt can take back.
+		assert.deepStrictEqual([allowed('shell', 'low'), allowed('shell', 'safe'), allowed('web', 'safe'), allowed('web', 'medium')], [false, false, false, false]);
 		assert.deepStrictEqual([allowed('edit', 'medium', true), allowed('edit', 'high'), allowed('shell', 'medium'), allowed('read', 'critical'), allowed('shell', 'safe', true)], [false, false, false, false, false]);
 	});
 });

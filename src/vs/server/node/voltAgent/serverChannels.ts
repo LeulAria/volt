@@ -51,12 +51,12 @@ const CODES_PER_SENDER = 3;
 const CODE_WINDOW_MS = 10 * 60_000;
 const CHANGE_DELAY_MS = 250;
 
-/** What Volt can take back (a checkpoint restores edits), or that changes nothing. */
-const REVERSIBLE_ACTIONS: ReadonlySet<PermissionAction> = new Set<PermissionAction>(['read', 'search', 'edit', 'web', 'question']);
+/** What Volt can take back (a checkpoint restores edits), or that changes nothing. A web request may send something out. */
+const REVERSIBLE_ACTIONS: ReadonlySet<PermissionAction> = new Set<PermissionAction>(['read', 'search', 'edit', 'question']);
 
-/** Whether a button in a chat app may allow it. Everything else is reviewed in Volt. */
+/** Whether a button in a chat app may allow it. Everything else is reviewed in Volt, however low its risk. */
 export function isReversibleRequest(request: Pick<IAccessRequest, 'action' | 'risk' | 'destructive'>): boolean {
-	return !request.destructive && (request.risk === 'safe' || request.risk === 'low' || (request.risk === 'medium' && REVERSIBLE_ACTIONS.has(request.action)));
+	return !request.destructive && REVERSIBLE_ACTIONS.has(request.action) && (request.risk === 'safe' || request.risk === 'low' || request.risk === 'medium');
 }
 
 /** `My Project` is written `#my-project`. */
