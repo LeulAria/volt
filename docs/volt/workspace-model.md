@@ -254,3 +254,42 @@ Wave 2, after L0: **L1** column, Inbox, Tasks, Mission Control button, icons · 
 Wave 3: docs pages and captures from a running Volt.
 
 Shared files: `agentHomePane.ts` (L0, L1, L2 in that merge order), `agentHomeSections.ts` (L1, L6), `agentThreadTools.ts` (L2, then L8), `agentServerMain.ts` (L3, then L5's sync).
+
+---
+
+# Revision 3: fixes required by the second three-seat review
+
+Binding for the next round. The review read the merged code and the lane diffs; GPT 6.3 Astra and GPT-6 Luna could not run here (Cursor sign-in, Codex sandbox), so Volt ran it on Fable 5.2.
+
+## Security (block merge of the channel and project-space lanes)
+
+1. **Members stay in their project.** A member's `#handle` resolves only to the connection's default project or a per-person allowlist, enforced in `ChannelHost.begin`. Test: a member's `#other-project` is refused.
+2. **Buttons approve only what can be undone.** `REVERSIBLE_ACTIONS` drops `web`; a button is offered only for read, search, edit or question, at every risk level. Anything else is Review in Volt.
+3. **Pairing is member-first.** Codes only in direct messages, never in rooms. The first approval is always member. Owner promotion is a separate confirmation in Volt that shows the app and the stable id.
+4. **Sender names are escaped** in the `<channel_message>` wrapper and wherever they reach the agent or a message.
+5. **Asset validation.** `updateSpace` rejects credential folders and non-file schemes; `usable(extraReadRoots)` filters them too; `projectSpaces.update` is owner-only on the server API; a test asserts on the OS policy's `read` list. Read roots inside the home folder must still work (the real Seatbelt run on 2026-12-29 showed them dropped: fix and rerun `VOLT_SANDBOX_REQUIRED=1` mocha `sandboxReadRoots`).
+
+## Correctness
+
+6. Mission Control is index 0 of `activityBar.top` for saved layouts too (not merely before Inbox).
+7. Library replaces Skills & Plugins as an entry: `volt.customize` leaves Additional Views, and a saved `volt.customize` is read as `volt.library` at resolve time. Ids and commands stay.
+8. Mission Control runs in the agent server with its own scratch folder and system text; it is not the window's project-bound Fleet ask session. The channel host's `setMissionControl` is wired.
+9. A failed result post sends one plain "Finished. Open in Volt" under a second key and shows on the Connected row.
+10. Store eviction never removes an approved person or an open binding; a full store refuses the new record.
+11. One `#handle` resolver (`projectSpaces.ts`); the channel copies are deleted.
+12. `agentTurnResult` moves to `common/`; the server imports nothing from `browser/`.
+13. `renderResult` returns nothing when the turn id is missing.
+14. Reconnecting with unchanged values keeps the connection id (and its dedupe state).
+15. `volt://file` links always carry `project`.
+
+## Scale and polish
+
+16. Only bindings with an open turn are touched on `history.onDidChange`.
+17. The link handler registers eagerly but loads its body lazily.
+18. The Inbox badge counts only what needs you; done-unread is a dot.
+19. Column buttons use `aria-pressed` or `aria-current`, not both; the column has `role="toolbar"` and vertical orientation.
+20. The one-time hint names only the views that actually moved.
+
+## Order
+
+Channel apps beyond Telegram and Slack (lane L7) merge only after 1-4 land. Mission Control's agent (L8) starts after the icon column (L1) and project spaces (L5) merge.
