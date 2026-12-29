@@ -32,7 +32,7 @@ suite('Volt channels: host', () => {
 	test('a message starts one chat in the default project, and its thread steers it', async () => {
 		const w = await working();
 		const [start] = w.chats.started;
-		assert.deepStrictEqual({ project: start.project.id, title: start.title, origin: start.origin }, { project: 'p-volt', title: 'Fix the login test', origin: { kind: 'telegram', conversation: '1' } });
+		assert.deepStrictEqual({ project: start.project.id, title: start.title, origin: start.origin }, { project: 'p-volt', title: 'Fix the login test', origin: { kind: 'telegram', conversation: '1', person: '1' } });
 		assert.match(start.prompt.text, /^<channel_message app="Telegram" sender="Person 1" role="owner">\nFix the login test\n<\/channel_message>/);
 
 		w.telegram.message('Also the logout one');
@@ -149,6 +149,20 @@ suite('Volt channels: host', () => {
 		await until('steered', () => w.chats.sent.length === 3);
 		await w.idle();
 		assert.deepStrictEqual(w.chats.sent.slice(1).map(item => [item.chatId, item.prompt.sender.role]), [['agent-2', 'member'], ['agent-2', 'owner']]);
+	});
+
+	test('a member cannot take over someone else\'s thread with "new task:"', async () => {
+		const w = world();
+		await w.connectSlack();
+		w.slack.message('<@UBOT> fix the build', 'UOWNER', '10.1');
+		await until('a chat', () => w.chats.started.length === 1);
+		await w.idle();
+		w.slack.message('<@UBOT> new task: #shop drop the cart', 'UMEMBER', '10.2', { thread: '10.1' });
+		await until('refused', () => w.slack.posted.some(item => /Start your own in a new thread/.test(item.text)));
+		w.slack.message('and the lint errors', 'UOWNER', '10.3', { thread: '10.1' });
+		await until('steered', () => w.chats.sent.length === 1);
+		await w.idle();
+		assert.deepStrictEqual([w.chats.started.length, w.chats.sent[0].chatId], [1, 'agent-1']);
 	});
 
 	test('a button allows a reversible step once, for the owner only', async () => {

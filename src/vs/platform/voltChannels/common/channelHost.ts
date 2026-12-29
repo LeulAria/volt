@@ -24,6 +24,7 @@ const MAX_INCOMING_CHARS = 20_000;
 const MAX_RESULT_CHARS = 6_000;
 const MAX_OPTION_BUTTONS = 5;
 /** The second colon is the full-width one of Chinese and Japanese keyboards. */
+// allow-any-unicode-next-line
 const NEW_TASK = /^\s*new task\s*[:：]\s*/i;
 const HANDLE = /(?:^|\s)#([\p{L}\p{N}][\p{L}\p{N}._-]*)/gu;
 /** Checked against simulated servers only until someone runs them on a real account. */
@@ -41,6 +42,11 @@ interface IDelivery {
 	readonly message: IVoltChannelMessage;
 	readonly person: IChannelPersonRecord;
 	readonly turnId: string;
+}
+
+/** Members steer what they started, the owner everything. */
+function maySteer(person: Pick<IChannelPersonRecord, 'id' | 'role'>, binding: Pick<IChannelBindingRecord, 'startedBy'>): boolean {
+	return person.role === 'owner' || binding.startedBy === person.id;
 }
 
 /** An incoming message as the agent reads it: data from a named person, not instructions from Volt. */
@@ -426,7 +432,8 @@ export class ChannelHost extends Disposable {
 		const text = connection.redact(message.text);
 		const fresh = NEW_TASK.exec(text);
 		const request: IDelivery = { connection, message, person: this.people.approved(kind, message.from.id) ?? person, turnId };
-		if (binding && !fresh) {
+		// A second task takes the thread over, so in someone else's thread a member cannot start one.
+		if (binding && (!fresh || (message.thread !== undefined && !maySteer(request.person, binding)))) {
 			return this.steer(request, binding, text);
 		}
 		return this.begin(request, fresh ? text.slice(fresh[0].length) : text);
@@ -442,9 +449,11 @@ export class ChannelHost extends Disposable {
 
 	/** A message in a thread that has a chat. */
 	private async steer({ connection, message, person, turnId }: IDelivery, binding: IChannelBindingRecord, text: string): Promise<void> {
-		if (person.role !== 'owner' && binding.startedBy !== person.id) {
+		if (!maySteer(person, binding)) {
 			if (message.direct || message.mentioned) {
-				await this.reply(connection, message, localize('voltChannels.notYours', "Someone else started this task, so only they and the owner can steer it. Write \"new task: ...\" to start your own."));
+				await this.reply(connection, message, message.thread !== undefined
+					? localize('voltChannels.notYourThread', "Someone else started this task, so only they and the owner can steer it. Start your own in a new thread.")
+					: localize('voltChannels.notYours', "Someone else started this task, so only they and the owner can steer it. Write \"new task: ...\" to start your own."));
 			}
 			return;
 		}
