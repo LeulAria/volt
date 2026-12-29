@@ -12,6 +12,8 @@ import { SiteMenu } from "./siteMenu";
 const NAV_LINK = `rounded-md text-[15px] text-white/75 transition-colors duration-150 hover:text-white aria-[current=page]:text-white ${focusRing}`;
 /** The filled pill: Download on wide screens, Log in on a phone, which cannot run the download. */
 const PILL = `inline-flex h-9 items-center rounded-full bg-white px-[18px] text-[14.5px] font-medium text-[#0a0d0c] transition-colors duration-150 hover:bg-white/85 ${focusRing}`;
+/** Log in: the square-cornered button the rest of the site uses (6px, like Download and the sign-in page). */
+const LOGIN_BUTTON = `inline-flex h-9 items-center rounded-[6px] bg-white px-4 text-[14.5px] font-medium text-[#0a0d0c] transition-colors duration-150 hover:bg-white/85 ${focusRing}`;
 
 /** True once the page has moved, when the bar needs its own background. */
 function useScrolled() {
@@ -128,7 +130,7 @@ export function SiteHeader({ spacer = true }: { spacer?: boolean }) {
                 <Link to="/login" className={`${NAV_LINK} max-md:hidden`}>
                   Log in
                 </Link>
-                <Link to="/login" className={`${PILL} md:hidden`}>
+                <Link to="/login" className={`${LOGIN_BUTTON} md:hidden`}>
                   Log in
                 </Link>
               </>
