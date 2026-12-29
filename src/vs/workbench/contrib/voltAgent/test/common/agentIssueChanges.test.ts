@@ -7,7 +7,7 @@ import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { IVoltTrackerIssue, IVoltTrackerStatus } from '../../../../../platform/voltTickets/common/voltTrackers.js';
 import {
-	applyIssueChange, commonValue, IKnownIssueFields, inverseIssueChange, issueDropAction, matchIssueOption, mergeIssueChanges, offeredIssueStatus, PendingIssueChanges, startOfDay,
+	applyIssueChange, commonValue, IKnownIssueFields, inverseIssueChange, issueDropAction, matchIssueOption, mergeIssueChanges, mergeIssueOptions, offeredIssueStatus, PendingIssueChanges, startOfDay,
 } from '../../common/agentIssueChanges.js';
 
 const TODO: IVoltTrackerStatus = { id: 'todo', name: 'Todo', category: 'open' };
@@ -127,6 +127,7 @@ suite('Agent issue changes', () => {
 		assert.strictEqual(matchIssueOption(theirs, DOING)?.id, 'x1');
 		assert.strictEqual(matchIssueOption(theirs, DONE)?.id, 'x2');
 		assert.strictEqual(matchIssueOption(theirs, ANA), undefined);
+		assert.deepStrictEqual(mergeIssueOptions([STATUSES, theirs]).map(option => option.id), ['todo', 'doing', 'review', 'done', 'x2'], 'one menu entry per name');
 		assert.strictEqual(commonValue([1, 1], value => value), 1);
 		assert.strictEqual(commonValue([1, 2], value => value), undefined);
 	});

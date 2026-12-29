@@ -204,7 +204,7 @@ export class AgentFleetIssuePage extends Disposable {
 		this.linksCount = append(linksHead, $('span.section-count'));
 		const linksActions = append(linksHead, $('.section-actions'));
 		this.sectionButton(linksActions, Codicon.link, localize('voltFleetIssue.linkChat', "Link Chat"), () => { const issue = this.current(); if (issue) { void this.actions.linkChats(issue); } });
-		this.sectionButton(linksActions, createHomeNewChatIcon(), localize('voltFleetIssue.startAnother', "Start Agent"), () => { const issue = this.current(); if (issue) { this.actions.start(issue); } });
+		this.sectionButton(linksActions, createHomeNewChatIcon(), localize('voltFleetIssue.startAnother', "Start Agent"), () => { const issue = this.current(); if (issue) { void this.actions.start(issue); } });
 		this.linksHost = append(this.linksSection, $('.volt-fleet-issue-page-links'));
 		this.links = this._register(this.instantiationService.createInstance(WorkbenchList<LinkRow>, 'VoltFleetIssueLinks', this.linksHost, new LinkDelegate(), [new LinkRenderer()], {
 			identityProvider: { getId: (row: LinkRow) => `${row.kind}:${row.id}` },
@@ -266,11 +266,11 @@ export class AgentFleetIssuePage extends Disposable {
 			case 'Escape': return run(() => this.host.back());
 			case 'j': return run(() => this.host.step(1));
 			case 'k': return run(() => this.host.step(-1));
-			case 's': return run(() => void this.actions.pickStatus(issue));
-			case 'p': return run(() => void this.actions.pickPriority(issue));
-			case 'a': return run(() => void this.actions.pickAssignee(issue));
-			case 'i': return run(() => this.actions.assignToMe(issue));
-			case 'l': return run(() => void this.actions.pickLabels(issue));
+			case 's': return run(() => void this.actions.pickStatus([issue]));
+			case 'p': return run(() => void this.actions.pickPriority([issue]));
+			case 'a': return run(() => void this.actions.pickAssignee([issue]));
+			case 'i': return run(() => this.actions.assignToMe([issue]));
+			case 'l': return run(() => void this.actions.pickLabels([issue]));
 		}
 	}
 
@@ -469,7 +469,7 @@ export class AgentFleetIssuePage extends Disposable {
 		}
 		this.iconButton(this.bar, Codicon.link, localize('voltFleetIssue.copyLink', "Copy link"), () => void this.clipboard.writeText(issue.url), isMacintosh ? '\u2318\u21e7,' : 'Ctrl+Shift+,');
 		this.iconButton(this.bar, Codicon.linkExternal, localize('voltFleetIssue.openIn', "Open in {0}", VOLT_TICKET_PROVIDER_LABELS[issue.ref.provider]), () => void this.opener.open(URI.parse(issue.url), { openExternal: true }));
-		this.iconButton(this.bar, Codicon.ellipsis, localize('voltFleetIssue.more', "More actions"), anchor => this.actions.menu(issue, anchor));
+		this.iconButton(this.bar, Codicon.ellipsis, localize('voltFleetIssue.more', "More actions"), anchor => this.actions.menu([issue], anchor));
 	}
 
 	private markdown(parent: HTMLElement, body: string): void {
@@ -533,8 +533,8 @@ export class AgentFleetIssuePage extends Disposable {
 			pill.setAttribute('aria-label', `${change}: ${issue.stateName}`);
 			setAgentTooltip(pill, change, 'S');
 			append(pill, $('span.chevron')).appendChild(renderIcon(Codicon.chevronDown));
-			this.docStore.add(addDisposableListener(pill, EventType.CLICK, () => void this.actions.pickStatus(issue)));
-			this.docStore.add(addDisposableListener(pill, EventType.KEY_DOWN, e => (e.key === 'Enter' || e.key === ' ') && (EventHelper.stop(e, true), void this.actions.pickStatus(issue))));
+			this.docStore.add(addDisposableListener(pill, EventType.CLICK, () => void this.actions.pickStatus([issue])));
+			this.docStore.add(addDisposableListener(pill, EventType.KEY_DOWN, e => (e.key === 'Enter' || e.key === ' ') && (EventHelper.stop(e, true), void this.actions.pickStatus([issue]))));
 		}
 		if (ticket) {
 			const who = ticket.author || localize('voltFleetIssue.someone', "Someone");

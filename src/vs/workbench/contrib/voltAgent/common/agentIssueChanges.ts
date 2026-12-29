@@ -56,10 +56,9 @@ export function applyIssueChange<T extends IVoltTrackerIssue>(issue: T, change: 
 		next = { ...next, labelItems: items, labels: items.map(label => label.name) };
 	}
 	if (change.priorityId !== undefined) {
-		const { priority: _before, ...rest } = next;
 		const priority = change.priorityId === null ? undefined : known.priorities?.find(item => item.id === change.priorityId);
 		if (change.priorityId === null || priority) {
-			next = { ...rest, ...(priority ? { priority } : {}) } as T;
+			next = { ...next, priority };
 		}
 	}
 	if (change.grouping) {
@@ -69,8 +68,7 @@ export function applyIssueChange<T extends IVoltTrackerIssue>(issue: T, change: 
 		next = { ...next, groupings: id === null ? others : [...others, { kind, id, name: named?.name ?? id }] };
 	}
 	if (change.dueAt !== undefined) {
-		const { dueAt: _before, ...rest } = next;
-		next = { ...rest, ...(change.dueAt !== null ? { dueAt: change.dueAt } : {}) } as T;
+		next = { ...next, dueAt: change.dueAt ?? undefined };
 	}
 	return next;
 }
@@ -247,6 +245,22 @@ export function matchIssueOption<T extends IIssueOption>(options: readonly T[], 
 		?? (picked.login ? options.find(item => item.login?.toLowerCase() === picked.login!.toLowerCase()) : undefined)
 		?? (picked.category ? options.find(item => item.category === picked.category) : undefined)
 		?? (picked.rank !== undefined ? options.find(item => item.rank === picked.rank) : undefined);
+}
+
+/** The options of several issues in one menu: the same id or name in two trackers is one entry. */
+export function mergeIssueOptions<T extends IIssueOption>(lists: readonly (readonly T[])[]): T[] {
+	const ids = new Set<string>();
+	const names = new Set<string>();
+	const merged: T[] = [];
+	for (const option of lists.flat()) {
+		const name = option.name.trim().toLowerCase();
+		if (!ids.has(option.id) && !names.has(name)) {
+			merged.push(option);
+		}
+		ids.add(option.id);
+		names.add(name);
+	}
+	return merged;
 }
 
 /** What `value` is on every issue, or undefined when they differ (a menu then checks nothing). */

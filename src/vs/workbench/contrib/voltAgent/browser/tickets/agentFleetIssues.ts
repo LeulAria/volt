@@ -23,6 +23,7 @@ import { URI } from '../../../../../base/common/uri.js';
 import { localize } from '../../../../../nls.js';
 import { IClipboardService } from '../../../../../platform/clipboard/common/clipboardService.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
+import { IContextKey, IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
 import { IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { WorkbenchList, WorkbenchObjectTree } from '../../../../../platform/list/browser/listService.js';
@@ -45,6 +46,7 @@ import { OPEN_PULL_REQUEST_COMMAND_ID } from '../pullRequests/agentPullRequestCo
 import { IAgentPullRequestService } from '../pullRequests/agentPullRequestService.js';
 import { createVoltDropdown, IVoltDropdownOption } from '../ui/dropdown/voltDropdown.js';
 import { IVoltMenuItem, IVoltMenuSection, showVoltMenu } from '../ui/menu/voltMenu.js';
+import { FleetIssueCommand, FleetIssuesVisibleContext, setShownFleetIssues } from './agentFleetIssueCommands.js';
 import { AgentFleetIssuePage, IFleetIssuePageHost } from './agentFleetIssuePage.js';
 import { AgentFleetIssueActions, avatarHue, prLabel, BAD_WAITS, drawAvatars, drawGlyph, drawPipe, drawPriority, fleetIssueFor, IFleetIssue, initials, issueMeta, issuePlace, modelName, shortDate, shortTime, stageName } from './agentFleetIssueModel.js';
 import { IAgentTicketService } from './agentTicketService.js';
@@ -62,7 +64,7 @@ import { IAgentTrackerService, ITrackerIssueList, OPEN_TRACKER_INTEGRATIONS_COMM
  *
  * Keyboard, after Linear: J/K or arrows move, Enter opens, Space shows or hides the details,
  * Cmd+Enter takes the primary action, C creates, S/P/A/L change status, priority, assignee and
- * labels, I assigns to you, Cmd+B switches list and board, Cmd+. copies the key, / filters.
+ * labels (of every issue selected: Shift or Cmd click gathers them), I assigns to you, Cmd+B switches list and board, Cmd+. copies the key, / filters.
  */
 
 const GROUP_HEIGHT = 32;
@@ -492,6 +494,9 @@ export class AgentFleetIssues extends Disposable {
 		this.clock.schedule();
 	}, CLOCK_MS));
 
+	private readonly visibleContext: IContextKey<boolean>;
+	/** Makes the "Volt:" issue commands act on this tab while it shows. */
+	private readonly commandTarget = this._register(new MutableDisposable());
 	private search!: InputBox;
 	private syncedEl!: HTMLElement;
 	private prefs: IPrefs;
@@ -529,8 +534,11 @@ export class AgentFleetIssues extends Disposable {
 		@IContextViewService private readonly contextViewService: IContextViewService,
 		@IStorageService private readonly storage: IStorageService,
 		@IAgentCloudMachinesService private readonly machines: IAgentCloudMachinesService,
+		@IContextKeyService contextKeyService: IContextKeyService,
 	) {
 		super();
+		this.visibleContext = FleetIssuesVisibleContext.bindTo(contextKeyService);
+		this._register(toDisposable(() => this.visibleContext.reset()));
 		this.prefs = this.readPrefs();
 		this.root = append(parent, $('.volt-fleet-issues'));
 		this.root.tabIndex = -1;
@@ -584,7 +592,7 @@ export class AgentFleetIssues extends Disposable {
 		}));
 		this._register(this.links.onDidOpen(e => e.element?.open?.()));
 
-		const actions: IRowActions = { now: () => Date.now(), start: issue => this.actions.start(issue), machine: issue => this.machineOf(issue) };
+		const actions: IRowActions = { now: () => Date.now(), start: issue => void this.actions.start(issue), machine: issue => this.machineOf(issue) };
 		this.tree = this._register(this.instantiationService.createInstance(WorkbenchObjectTree<Row>, 'VoltFleetIssues', this.treeHost, new RowDelegate(), [new GroupRenderer(), new IssueRenderer(actions)], {
 			identityProvider: { getId: (row: Row) => row.id },
 			accessibilityProvider: {
@@ -594,7 +602,7 @@ export class AgentFleetIssues extends Disposable {
 					: `${groupName(row.group)}, ${row.count}`,
 			},
 			keyboardNavigationLabelProvider: { getKeyboardNavigationLabel: (row: Row) => row.kind === 'issue' ? `${row.issue.label} ${row.issue.title}` : groupName(row.group) },
-			multipleSelectionSupport: false,
+			multipleSelectionSupport: true,
 			horizontalScrolling: false,
 			renderIndentGuides: RenderIndentGuides.None,
 			indent: 0,
@@ -604,7 +612,8 @@ export class AgentFleetIssues extends Disposable {
 			openOnSingleClick: false,
 		}));
 		this._register(this.tree.onDidChangeSelection(e => {
-			if (isMouseEvent(e.browserEvent) && e.elements[0]?.kind === 'issue' && this.root.classList.contains('details-hidden')) {
+			// Shift and Cmd or Ctrl clicks gather issues; only a plain click asks for the details.
+			if (isMouseEvent(e.browserEvent) && !e.browserEvent.shiftKey && !e.browserEvent.metaKey && !e.browserEvent.ctrlKey && e.elements[0]?.kind === 'issue' && this.root.classList.contains('details-hidden')) {
 				this.toggleDetails();
 			}
 		}));
@@ -634,7 +643,9 @@ export class AgentFleetIssues extends Disposable {
 		}));
 		this._register(this.tree.onContextMenu(e => {
 			if (e.element?.kind === 'issue') {
-				this.actions.menu(e.element.issue, isHTMLElement(e.anchor) ? e.anchor : this.treeHost);
+				const { issue } = e.element;
+				const selected = this.selectedIssues();
+				this.actions.menu(selected.some(item => item.key === issue.key) ? selected : [issue], isHTMLElement(e.anchor) ? e.anchor : this.treeHost);
 			}
 		}));
 
@@ -671,7 +682,11 @@ export class AgentFleetIssues extends Disposable {
 			this.bind();
 			void this.tickets.projectTickets().then(() => this.repaint.schedule(), () => undefined);
 			this.clock.schedule();
+			this.visibleContext.set(true);
+			this.commandTarget.value = setShownFleetIssues(this);
 		} else {
+			this.visibleContext.set(false);
+			this.commandTarget.clear();
 			this.clock.cancel();
 			this.disposeLists();
 		}
@@ -925,6 +940,7 @@ export class AgentFleetIssues extends Disposable {
 		type Pick = { readonly run: () => void };
 		const issue = () => this.focusedIssue();
 		const onIssue = (action: (issue: IFleetIssue) => void) => () => { const target = issue(); if (target) { action(target); } };
+		const command = (id: FleetIssueCommand) => () => this.runCommand(id);
 		const item = (id: string, label: string, keybinding: string, run: () => void, icon?: ThemeIcon): IVoltMenuItem<Pick> => ({ id, label, keybinding, ...(icon ? { icon } : {}), data: { run } });
 		const sections: IVoltMenuSection<Pick>[] = [
 			{
@@ -939,17 +955,17 @@ export class AgentFleetIssues extends Disposable {
 			},
 			{
 				id: 'work', title: localize('voltFleetIssues.keys.work', "Agents"), items: [
-					item('primary', localize('voltFleetIssues.keys.primary', "Start agent, approve, fix or merge"), `${mod}${enter}`, onIssue(target => this.actions.primaryAction(target)?.run()), Codicon.play),
+					item('primary', localize('voltFleetIssues.keys.primary', "Start agent, approve, fix or merge"), `${mod}${enter}`, command('primary'), Codicon.play),
 					item('create', localize('voltFleetIssues.keys.create', "New issue"), 'C', () => this.openComposer(), Codicon.add),
 				],
 			},
 			{
 				id: 'edit', title: localize('voltFleetIssues.keys.edit', "Change the issue"), items: [
-					item('status', localize('voltFleetIssues.status', "Change Status"), 'S', onIssue(target => void this.actions.pickStatus(target)), Codicon.circleLarge),
-					item('priority', localize('voltFleetIssues.priority', "Change Priority"), 'P', onIssue(target => void this.actions.pickPriority(target)), Codicon.flame),
-					item('assignee', localize('voltFleetIssues.assignee', "Assign"), 'A', onIssue(target => void this.actions.pickAssignee(target)), Codicon.account),
-					item('me', localize('voltFleetIssues.keys.me', "Assign to me"), 'I', onIssue(target => this.actions.assignToMe(target)), Codicon.person),
-					item('labels', localize('voltFleetIssues.labels', "Labels"), 'L', onIssue(target => void this.actions.pickLabels(target)), Codicon.tag),
+					item('status', localize('voltFleetIssues.status', "Change Status"), 'S', command('status'), Codicon.circleLarge),
+					item('priority', localize('voltFleetIssues.priority', "Change Priority"), 'P', command('priority'), Codicon.flame),
+					item('assignee', localize('voltFleetIssues.assignee', "Assign"), 'A', command('assignee'), Codicon.account),
+					item('me', localize('voltFleetIssues.keys.me', "Assign to me"), 'I', command('assignToMe'), Codicon.person),
+					item('labels', localize('voltFleetIssues.labels', "Labels"), 'L', command('labels'), Codicon.tag),
 					item('delete', localize('voltFleetIssues.keys.delete', "Delete or close"), `${mod}${isMacintosh ? '\u232b' : 'Backspace'}`, onIssue(target => void this.actions.deleteIssue(target)), Codicon.trash),
 				],
 			},
@@ -1254,16 +1270,19 @@ export class AgentFleetIssues extends Disposable {
 			});
 		}
 		const focusedKey = this.tree.getFocus()[0]?.id;
+		const selectedKeys = this.selectedIssues().map(issue => issue.key);
 		this.tree.setChildren(null, children);
-		const keep = focusedKey ?? this.selectedKey;
-		const row = issues.find(issue => issue.key === keep);
-		if (row) {
-			const element = this.rowByKey.get(row.key);
-			if (element && this.tree.hasElement(element)) {
-				this.tree.setFocus([element]);
-				this.tree.setSelection([element]);
-			}
+		// The rows are new objects: focus and the whole selection go back to the same issues.
+		const rows = (keys: readonly (string | undefined)[]) => keys.flatMap(key => {
+			const row = key === undefined ? undefined : this.rowByKey.get(key);
+			return row && this.tree.hasElement(row) ? [row] : [];
+		});
+		const focused = rows([focusedKey ?? this.selectedKey]);
+		if (focused.length) {
+			this.tree.setFocus(focused);
 		}
+		const selected = rows(selectedKeys);
+		this.tree.setSelection(selected.length ? selected : focused);
 	}
 
 	private column(stage: TicketWorkflowStage, actions: IRowActions): IBoardColumn {
@@ -1301,7 +1320,7 @@ export class AgentFleetIssues extends Disposable {
 		}, { passive: true }));
 		this._register(list.onDidChangeFocus(e => e.elements[0] && this.select(e.elements[0].key)));
 		this._register(list.onDidOpen(e => e.element && this.open(e.element)));
-		this._register(list.onContextMenu(e => e.element && this.actions.menu(e.element, isHTMLElement(e.anchor) ? e.anchor : host)));
+		this._register(list.onContextMenu(e => e.element && this.actions.menu([e.element], isHTMLElement(e.anchor) ? e.anchor : host)));
 		// A backlog card dropped on Agent starts an agent on it: the only move the board makes. Nothing
 		// happens before the drop, and the other columns take no drop at all.
 		if (stage !== 'agent') {
@@ -1330,7 +1349,7 @@ export class AgentFleetIssues extends Disposable {
 			if (issue && issue.workflow.stage === 'backlog') {
 				e.preventDefault();
 				// The chat is made quietly: the card lands in Agent and the user opens the chat from it when ready.
-				this.actions.start(issue, { background: true });
+				void this.actions.start(issue, { background: true });
 			}
 		}));
 		return column;
@@ -1876,6 +1895,21 @@ export class AgentFleetIssues extends Disposable {
 		return row?.kind === 'issue' ? row.issue : this.selected();
 	}
 
+	/** The issues selected in the list, as it shows them. */
+	private selectedIssues(): IFleetIssue[] {
+		return this.tree.getSelection().flatMap(row => row?.kind === 'issue' ? [row.issue] : []);
+	}
+
+	/** What a key or command acts on: the selection when the focused issue is part of it, else the focused issue. */
+	private targets(): IFleetIssue[] {
+		const focused = this.focusedIssue();
+		if (!focused) {
+			return [];
+		}
+		const selected = this.page.visible || this.prefs.board ? [] : this.selectedIssues();
+		return selected.some(issue => issue.key === focused.key) ? selected : [focused];
+	}
+
 	private onKeyDown(e: KeyboardEvent): void {
 		const target = e.target as HTMLElement | null;
 		if (target?.closest('.volt-fleet-issue-composer') || (target && this.linksHost.contains(target))) {
@@ -1901,9 +1935,7 @@ export class AgentFleetIssues extends Disposable {
 		const issue = this.focusedIssue();
 		if (mod && e.key === 'Enter') {
 			EventHelper.stop(e, true);
-			if (issue) {
-				this.actions.primaryAction(issue)?.run();
-			}
+			this.runCommand('primary');
 			return;
 		}
 		if (mod && (e.key === 'Backspace' || e.key === 'Delete')) {
@@ -1939,19 +1971,11 @@ export class AgentFleetIssues extends Disposable {
 			action();
 		};
 		switch (e.key) {
-			case 'j':
-				return run(() => this.move(1));
-			case 'k':
-				return run(() => this.move(-1));
-			case ' ':
-				return run(() => this.toggleDetails());
-			case '/':
-				return run(() => {
-					this.search.focus();
-					this.search.select();
-				});
-			case 'c':
-				return run(() => this.openComposer());
+			case 'j': return run(() => this.runCommand('next'));
+			case 'k': return run(() => this.runCommand('previous'));
+			case ' ': return run(() => this.runCommand('details'));
+			case '/': return run(() => this.runCommand('filter'));
+			case 'c': return run(() => this.runCommand('create'));
 			case '?':
 				return run(() => this.showShortcuts(this.toolbar.querySelector<HTMLElement>('.volt-fleet-issues-icon') ?? this.toolbar));
 			case 'Escape':
@@ -1966,11 +1990,50 @@ export class AgentFleetIssues extends Disposable {
 			return;
 		}
 		switch (e.key) {
-			case 's': return run(() => void this.actions.pickStatus(issue));
-			case 'p': return run(() => void this.actions.pickPriority(issue));
-			case 'a': return run(() => void this.actions.pickAssignee(issue));
-			case 'i': return run(() => this.actions.assignToMe(issue));
-			case 'l': return run(() => void this.actions.pickLabels(issue));
+			case 's': return run(() => this.runCommand('status'));
+			case 'p': return run(() => this.runCommand('priority'));
+			case 'a': return run(() => this.runCommand('assignee'));
+			case 'i': return run(() => this.runCommand('assignToMe'));
+			case 'l': return run(() => this.runCommand('labels'));
+		}
+	}
+
+	/** A key or a "Volt:" command: what it changes, it changes on every issue selected. */
+	runCommand(command: FleetIssueCommand): void {
+		const targets = this.targets();
+		switch (command) {
+			case 'status': void this.actions.pickStatus(targets); break;
+			case 'priority': void this.actions.pickPriority(targets); break;
+			case 'assignee': void this.actions.pickAssignee(targets); break;
+			case 'assignToMe': this.actions.assignToMe(targets); break;
+			case 'labels': void this.actions.pickLabels(targets); break;
+			case 'primary': void this.actions.runPrimary(targets); break;
+			case 'open': {
+				const issue = this.focusedIssue();
+				if (issue) {
+					this.open(issue);
+				}
+				break;
+			}
+			case 'next':
+			case 'previous': {
+				const step = command === 'next' ? 1 : -1;
+				if (this.page.visible) {
+					this.stepPage(step);
+				} else {
+					this.move(step);
+				}
+				break;
+			}
+			case 'details': this.toggleDetails(); break;
+			case 'filter':
+				if (this.page.visible) {
+					this.back();
+				}
+				this.search.focus();
+				this.search.select();
+				break;
+			case 'create': this.openComposer(); break;
 		}
 	}
 
