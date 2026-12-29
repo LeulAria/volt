@@ -20,7 +20,7 @@ import { toWire } from '../../../platform/voltAgentServer/common/wire.js';
 import { VOLT_CHANNEL_PROVIDERS } from '../../../platform/voltChannels/common/channelCatalog.js';
 import { ChannelHost } from '../../../platform/voltChannels/common/channelHost.js';
 import { ChannelMissionControl, ChannelPending, ChannelResultRenderer, IChannelChats, IChannelChatStart, IChannelChatStatus, IChannelProject, IChannelProjects, IChannelPrompt } from '../../../platform/voltChannels/common/channelHostTypes.js';
-import { ChannelStore, VoltChannelRole } from '../../../platform/voltChannels/common/channelStore.js';
+import { ChannelStore, IChannelBindingRecord, VoltChannelRole } from '../../../platform/voltChannels/common/channelStore.js';
 import { clipText } from '../../../platform/voltChannels/common/channelSupport.js';
 import { VoltChannelKind } from '../../../platform/voltChannels/common/voltChannels.js';
 import { CHANNELS_CHANGED_NOTICE, IVoltChannelConnectOptions } from '../../../platform/voltChannels/common/voltChannelsService.js';
@@ -74,12 +74,17 @@ export function resolveProjectHandle(projects: readonly IVoltProjectRecord[], ha
 /** What changed, the checks and the files, from the turn's transcript, ending with Open in Volt. */
 export function channelResultRenderer(history: Pick<IAgentHistoryService, 'readTranscript'>): ChannelResultRenderer {
 	return async (chatId, turnId, options) => {
-		const turns = (await history.readTranscript(chatId))?.turns ?? [];
-		const reply = (turns.find(turn => turn.id === turnId) ?? turns.at(-1))?.assistant;
+		// Never another turn's text: it would be told as the result of this one.
+		const reply = (await history.readTranscript(chatId))?.turns.find(turn => turn.id === turnId)?.assistant;
 		const segments = (reply?.message as { readonly segments?: readonly AgentTurnSegment[] } | undefined)?.segments;
 		const result = reply && agentTurnResult({ text: reply.text, summary: reply.summary, segments: Array.isArray(segments) ? segments : [] });
 		return result && renderVoltTaskResultMarkdown(result, options);
 	};
+}
+
+/** The chats whose thread still waits for a result: every chat's history changes often, and a finished one has nothing to say. */
+export function chatsWithOpenWork(bindings: readonly IChannelBindingRecord[]): string[] {
+	return bindings.filter(binding => binding.open).map(binding => binding.chatId);
 }
 
 /** Volt's chats for the channel host: the same services the windows and the thread tools use, in process. */
@@ -96,8 +101,8 @@ class ServerChannelChats extends Disposable implements IChannelChats {
 
 	constructor(
 		private readonly environmentId: string,
-		/** The chats bound to a thread: history says that something changed, not which chat. */
-		private readonly bound: () => readonly string[],
+		/** The chats a thread waits on: history says that something changed, not which chat. */
+		private readonly waiting: () => readonly string[],
 		private readonly attachChat: IServerChannelsOptions['attachChat'],
 		@IAgentHistoryService private readonly history: IAgentHistoryService,
 		@IAgentOrchestratorService private readonly orchestrator: IAgentOrchestratorService,
@@ -110,8 +115,8 @@ class ServerChannelChats extends Disposable implements IChannelChats {
 		super();
 		this._register(orchestrator.onDidChange(change => this.touch([...change.threads.map(id => this.rootOf(id)), ...change.tasks.map(id => orchestrator.getState().tasks[id]?.rootId)])));
 		this._register(runtime.onDidChangeQuestions(id => this.touch([this.rootOf(id)])));
-		this._register(runtime.onDidChangeAccess(() => this.touch(this.bound())));
-		this._register(history.onDidChange(() => this.touch(this.bound())));
+		this._register(runtime.onDidChangeAccess(() => this.touch(this.waiting())));
+		this._register(history.onDidChange(() => this.touch(this.waiting())));
 	}
 
 	private touch(ids: readonly (string | undefined)[]): void {
@@ -303,7 +308,7 @@ export class ServerChannels extends Disposable {
 	) {
 		super();
 		const store = this.store = new ChannelStore(createChannelFiles(options.dir));
-		const chats = this._register(new ServerChannelChats(options.environmentId, () => store.bindings.map(binding => binding.chatId), options.attachChat, history, orchestrator, runtime, sessionContext, configurationService, storageService, productService));
+		const chats = this._register(new ServerChannelChats(options.environmentId, () => chatsWithOpenWork(store.bindings), options.attachChat, history, orchestrator, runtime, sessionContext, configurationService, storageService, productService));
 		const projects: IChannelProjects = {
 			resolve: handle => resolveProjectHandle(sessionContext.projects, handle),
 			get: id => {

@@ -23,7 +23,7 @@ import { IAgentHistoryService, IAgentSessionTranscript } from '../../../../workb
 import { IAgentOrchestratorService } from '../../../../workbench/services/voltRuntime/common/orchestration/orchestrator.js';
 import { IAgentRuntimeService } from '../../../../workbench/services/voltRuntime/common/runtime.js';
 import { IVoltProjectRecord, IVoltSessionContextService } from '../../../../workbench/services/voltRuntime/common/sessionContext.js';
-import { channelResultRenderer, isReversibleRequest, projectHandle, resolveProjectHandle, ServerChannels } from '../../../node/voltAgent/serverChannels.js';
+import { channelResultRenderer, chatsWithOpenWork, isReversibleRequest, projectHandle, resolveProjectHandle, ServerChannels } from '../../../node/voltAgent/serverChannels.js';
 
 suite('Volt agent server: chat apps', () => {
 
@@ -93,6 +93,19 @@ suite('Volt agent server: chat apps', () => {
 			`<a href="${w.chats.link('agent-1', w.chats.started[0].turnId).replace(/&/g, '&amp;')}">Open in Volt</a>`,
 		]);
 		assert.strictEqual(w.telegram.posted.length, 2);
+	});
+
+	test('a turn that is not in the transcript has no result, not the last turn\'s', async () => {
+		const transcript = { turns: [{ id: 'other', assistant: { type: 'agent', turn: 'other', at: 1, final: true, status: 'idle', text: 'Something else.' } }] } as unknown as IAgentSessionTranscript;
+		const render = channelResultRenderer({ readTranscript: async () => transcript });
+		const options = { maxLength: 1_000, openUrl: 'https://getvolt.dev/open' };
+		assert.strictEqual(await render('agent-1', 'missing', options), undefined);
+		assert.match((await render('agent-1', 'other', options))!, /^Something else\./);
+	});
+
+	test('a change in history touches only chats a thread waits on', () => {
+		const binding = (chatId: string, open: boolean) => ({ kind: 'slack' as const, conversation: 'C', chatId, startedBy: 'U', at: 1, ...(open ? { open: { turnId: 't' } } : {}) });
+		assert.deepStrictEqual(chatsWithOpenWork([binding('a', false), binding('b', true), binding('c', false)]), ['b']);
 	});
 
 	test('handles name one project or none', () => {
