@@ -472,6 +472,45 @@ suite('Volt channels: host', () => {
 		assert.strictEqual(w.telegram.posted.length, 2);
 	});
 
+	test('a refused result becomes one plain link, and the connection says so', async () => {
+		const w = await working();
+		const problem = async () => (await w.host.getState()).connections[0].problem;
+		w.telegram.failures.push({ method: 'sendMessage', status: 400 });
+		w.chats.finish('agent-1');
+		await until('the plain message', () => w.telegram.posted.length === 2);
+		await w.idle();
+		assert.match(w.telegram.posted[1].text, /^Finished\. <a href="[^"]+">Open in Volt<\/a>$/);
+		assert.match((await problem())!, /only got a link/);
+
+		w.chats.change('agent-1');
+		await w.idle();
+		await w.restart();
+		await w.clock.advance(60_000);
+		await w.idle();
+		assert.strictEqual(w.telegram.posted.length, 2);
+
+		// Neither got through: said once in the state, and not tried for ever.
+		w.telegram.message('Once more');
+		await until('steered', () => w.chats.sent.length === 1);
+		await w.idle();
+		const before = w.telegram.posted.length;
+		w.telegram.failures.push({ method: 'sendMessage', status: 400 }, { method: 'sendMessage', status: 400 });
+		w.chats.finish('agent-1');
+		await until('both refused', () => w.telegram.failures.length === 0);
+		await w.idle();
+		assert.match((await problem())!, /may not have arrived/);
+		assert.deepStrictEqual([w.telegram.posted.length, w.store.bindings[0].open], [before, undefined]);
+
+		// The next result that arrives clears it.
+		w.telegram.message('And again');
+		await until('steered again', () => w.chats.sent.length === 2);
+		await w.idle();
+		w.chats.finish('agent-1');
+		await until('a result', () => w.telegram.posted.some(item => item.text.startsWith('All tests pass.')));
+		await w.idle();
+		assert.strictEqual(await problem(), undefined);
+	});
+
 	test('archive says one closing line and keeps the thread; delete lets it go', async () => {
 		const w = await working();
 		w.chats.finish('agent-1');

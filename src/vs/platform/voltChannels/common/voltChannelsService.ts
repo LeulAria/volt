@@ -22,6 +22,8 @@ export interface IVoltChannelConnection {
 	readonly kind: VoltChannelKind;
 	readonly label: string;
 	readonly state: VoltChannelState;
+	/** Why the last result did not arrive as it should, to show next to the state. */
+	readonly problem?: string;
 	/** The project new work goes to when a message names none (a project's id). */
 	readonly defaultProject?: string;
 	/** The fields that are not secret, to fill the form again. */

@@ -91,6 +91,8 @@ interface IConnectionEvents {
 class Connection extends Disposable {
 
 	channel: IVoltChannel | undefined;
+	/** Why the last result did not arrive as it should; undefined when it did. */
+	problem: string | undefined;
 	private _state: VoltChannelState = { kind: 'connecting' };
 	private readonly lifetime = new CancellationTokenSource();
 	private readonly attempt = this._register(new MutableDisposable<DisposableStore>());
@@ -273,13 +275,17 @@ export class ChannelHost extends Disposable {
 		await this.start();
 		return {
 			available: true,
-			connections: this.store.connections.map((record): IVoltChannelConnection => ({
-				kind: record.kind,
-				label: this.options.providers.find(item => item.descriptor.kind === record.kind)?.descriptor.label ?? record.kind,
-				state: this.connections.get(record.kind)?.state ?? { kind: 'off' },
-				defaultProject: record.defaultProject,
-				values: record.values,
-			})),
+			connections: this.store.connections.map((record): IVoltChannelConnection => {
+				const connection = this.connections.get(record.kind);
+				return {
+					kind: record.kind,
+					label: this.options.providers.find(item => item.descriptor.kind === record.kind)?.descriptor.label ?? record.kind,
+					state: connection?.state ?? { kind: 'off' },
+					...(connection?.problem ? { problem: connection.problem } : {}),
+					defaultProject: record.defaultProject,
+					values: record.values,
+				};
+			}),
 			people: this.people.list().map(({ kind, id, name, role, state, code, codeExpiresAt, projects, at }) => ({ kind, id, name, role, state, code, codeExpiresAt, projects, at })),
 		};
 	}
@@ -741,11 +747,36 @@ export class ChannelHost extends Disposable {
 			const markdown = await this.resultOf(connection, chatId, turnId, outcome);
 			await this.outbox.post(key, () => this.send(connection, binding, markdown));
 		}
-		if (this.outbox.settled(key)) {
+		let last = key;
+		if (this.store.out(key)?.state === 'failed') {
+			// The app refused the message itself, so the same one again would fail too. This one has nothing to refuse.
+			last = outboxKey(chatId, turnId, 'result', 'plain');
+			const head = outcome === 'done' ? localize('voltChannels.finishedPlain', "Finished.") : localize('voltChannels.unfinishedPlain', "This did not finish.");
+			await this.outbox.post(last, () => this.send(connection, binding, `${head} ${this.openLink(chatId, turnId)}`));
+		}
+		this.setProblem(connection, this.problemOf(key, last));
+		if (this.outbox.settled(last)) {
 			await this.update(chatId, { open: undefined });
 			this.shown.delete(chatId);
 		} else {
 			this.retryLater(connection);
+		}
+	}
+
+	/** What the owner should know about the last result; undefined when it arrived. */
+	private problemOf(result: string, last: string): string | undefined {
+		if (this.store.out(last)?.state === 'sent') {
+			return result === last ? undefined : localize('voltChannels.resultRefused', "The app refused the last result, so the thread only got a link to it.");
+		}
+		return this.outbox.settled(last)
+			? localize('voltChannels.resultLost', "The last result may not have arrived. Open the task in Volt to see it.")
+			: localize('voltChannels.resultWaiting', "The last result could not be sent yet. Volt tries again.");
+	}
+
+	private setProblem(connection: Connection, problem: string | undefined): void {
+		if (connection.problem !== problem) {
+			connection.problem = problem;
+			this._onDidChange.fire();
 		}
 	}
 
