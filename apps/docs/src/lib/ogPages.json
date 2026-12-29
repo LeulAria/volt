@@ -1,0 +1,15 @@
+{
+  "/": {
+    "eyebrow": "",
+    "title": "The agentic development workspace."
+  },
+  "/download": { "eyebrow": "Download", "title": "Get Volt." },
+  "/changelog": { "eyebrow": "Changelog", "title": "What’s new in Volt." },
+  "/donors": { "eyebrow": "Supporters", "title": "Support Volt." },
+  "/login": { "eyebrow": "Account", "title": "Log in to your Volt." },
+  "/account": { "eyebrow": "Account", "title": "Your Volts." },
+  "/about": { "eyebrow": "About", "title": "About Volt." },
+  "/contact": { "eyebrow": "Contact", "title": "Get in touch." },
+  "/privacy": { "eyebrow": "Privacy", "title": "What we collect." },
+  "/docs": { "eyebrow": "Docs", "title": "Learn Volt." }
+}
