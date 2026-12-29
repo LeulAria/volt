@@ -21,7 +21,9 @@ import { IFileService } from '../../../../../platform/files/common/files.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
 import { IThemeService } from '../../../../../platform/theme/common/themeService.js';
+import { parseVoltLink } from '../../../../../platform/voltLinks/common/voltLinks.js';
 import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
+import { OPEN_VOLT_LINK_COMMAND_ID } from '../links/voltLinkActions.js';
 import { WebviewThemeDataProvider } from '../../../webview/browser/themeing.js';
 import { IWebviewElement, IWebviewService, WebviewContentPurpose } from '../../../webview/browser/webview.js';
 import type { IVisualBlock } from '../blocks/agentBlocks.js';
@@ -104,15 +106,20 @@ export interface IVisualHostContext {
 	readonly onPagePrompt?: (text: string, page: string, send: boolean) => void;
 }
 
-/** `volt://session/<id>`, `volt://file/<path>#L12-20`, a local path, or a web link. */
+/** A `volt://` link (`volt://session/<id>`, `volt://file/<path>#L12-20`), a local path, or a web link. */
 export function openVisualHref(href: string, ctx: IVisualHostContext): void {
-	const session = /^volt:\/\/session\/([^/?#]+)/i.exec(href);
-	if (session) {
-		const id = decodeURIComponent(session[1]);
-		ctx.instantiationService.invokeFunction(accessor => accessor.get(ICommandService).executeCommand(OPEN_AGENT_COMMAND, id));
+	const link = parseVoltLink(href);
+	if (link?.kind === 'file' && !link.project && !link.chat && !link.env) {
+		ctx.onOpenPath?.(link.path, link.line, link.endLine);
 		return;
 	}
-	const file = /^volt:\/\/file\/([^#]+)(?:#L(\d+)(?:-L?(\d+))?)?/i.exec(href) ?? /^(?:file:\/\/)?(\/[^#]+)(?:#L(\d+)(?:-L?(\d+))?)?$/i.exec(href);
+	if (link) {
+		const plainChat = link.kind === 'session' && !link.turn && !link.env;
+		ctx.instantiationService.invokeFunction(accessor => accessor.get(ICommandService).executeCommand(plainChat ? OPEN_AGENT_COMMAND : OPEN_VOLT_LINK_COMMAND_ID, plainChat ? link.id : href));
+		return;
+	}
+	// Agents also write absolute paths, after `volt://file/` too; a link from outside Volt can't carry one.
+	const file = /^volt:\/\/file\/((?:\/|[a-z]:[\\/])[^#]*)(?:#L(\d+)(?:-L?(\d+))?)?/i.exec(href) ??/^(?:file:\/\/)?(\/[^#]+)(?:#L(\d+)(?:-L?(\d+))?)?$/i.exec(href);
 	if (file) {
 		let path = file[1];
 		try {

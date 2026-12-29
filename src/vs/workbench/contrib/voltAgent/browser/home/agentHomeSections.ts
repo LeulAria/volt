@@ -37,7 +37,7 @@ import { openFileInPageToolsOnScreen } from '../workspace/agentSurfaceHost.js';
 import { OPEN_AGENT_CUSTOMIZE_COMMAND_ID } from '../editor/agentEditorInput.js';
 
 /** What the agent sidebar shows beside its icon column: the chats, or one section's list (like Linear). */
-export type AgentHomeSection = 'chats' | 'pullRequests' | 'automations' | 'usage' | 'extensions' | 'customize' | AgentHomeContainerSection;
+export type AgentHomeSection = 'chats' | 'inbox' | 'library' | 'pullRequests' | 'automations' | 'usage' | 'extensions' | 'customize' | AgentHomeContainerSection;
 
 /** An installed extension's own side bar (Containers, GitLens, ...), by its view container id. */
 export type AgentHomeContainerSection = `container:${string}`;
@@ -439,9 +439,9 @@ export class AgentHomeSections extends Disposable {
 					element: general,
 					collapsible: true,
 					collapsed: !generalOpen,
-					children: (['activity', 'breakdown', 'insights', 'accounts'] as const).map(kind => ({ element: { kind } as UsageNavView })),
+					children: (['activity', 'breakdown', 'insights', 'accounts'] as const).map(kind => ({ element: { kind } satisfies UsageNavView })),
 				},
-				...usageNav.providers.map(entry => ({ element: { kind: 'provider', provider: entry.provider } as UsageNavView })),
+				...usageNav.providers.map(entry => ({ element: { kind: 'provider', provider: entry.provider } satisfies UsageNavView })),
 			]);
 			select();
 		};
