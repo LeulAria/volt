@@ -1,36 +1,100 @@
 ---
 title: Microsoft Teams
-description: Mention Volt in a Teams channel or message it directly, with an Azure bot in your organization and a relay.
-icon: Users
+description: >-
+  Connect Microsoft Teams to Volt with an Azure Bot in your own tenant, a client secret and Volt Relay, and start chats
+  from channels and personal messages.
+icon: MessagesSquare
 ---
 
-Mention Volt in a channel or message it directly. Volt listens only to your own organization. Teams is a **Preview** and
-[needs a relay](/docs/tools/chat-apps#apps-that-need-a-relay).
+Mention the bot in a Teams channel, or write to it directly, and a Volt chat starts. Microsoft sends messages to a
+[Volt Relay](/docs/remote/relay) you host. The bot belongs to your organization, and Volt listens only to that organization.
+
+Teams is in preview. Pairing, projects and approvals work as on [Slack and Telegram](/docs/tools/slack-and-telegram).
 
 ## Set it up
 
-Create an Azure Bot in the Azure portal. Then run **Volt: Connect Chat App**, choose **Microsoft Teams** and fill in the
-values from the bot's **Configuration** page:
+You need a relay with a public `https` address, paired with Volt, an Azure subscription, and the right to add an app to Teams.
+The console steps are as of December 2026.
 
-| Field | Where it is |
+<Steps>
+<Step>
+
+### Create an Azure Bot
+
+In the [Azure portal](https://portal.azure.com), create an **Azure Bot**. Choose **Single Tenant** as its type and let Azure
+create the app ID.
+
+</Step>
+<Step>
+
+### Copy three values
+
+Open the bot's **Configuration** page. Copy the **Microsoft App ID** and the **App Tenant ID**. Choose **Manage Password > New
+client secret**, and copy its **Value**. The **Secret ID** beside it is not the secret.
+
+</Step>
+<Step>
+
+### Connect it in Volt
+
+Open **Library > Connected > Connect a Chat App** and pick **Microsoft Teams**.
+
+| Field in Volt | Value |
 | --- | --- |
-| **App ID** | Microsoft App ID. |
-| **Tenant ID** | App Tenant ID. |
-| **Client secret** | Manage Password > New client secret. Copy the Value, not the Secret ID. |
+| **App ID** | Microsoft App ID |
+| **Tenant ID** | App Tenant ID |
+| **Client secret** | The secret's **Value** |
 
-Choose **Connect** and copy the **Webhook address** into the bot's messaging endpoint. Turn on the Microsoft Teams channel
-for the bot and install its app in Teams. Then message it and
-[approve yourself](/docs/tools/chat-apps#connect-an-app).
+</Step>
+<Step>
 
-Teams signs each message for a limited time. If Volt was closed for longer than that, it refuses the message: send it
-again.
+### Set the endpoint and the channel
 
-## Example: ask about a release
+Back in **Configuration**, paste the relay address Volt shows as the **Messaging endpoint** and apply. Under **Channels**, add
+**Microsoft Teams**.
 
-In a project's channel, write:
+</Step>
+<Step>
+
+### Add it to Teams
+
+In the [Teams Developer Portal](https://dev.teams.microsoft.com), make an app with a **Bot** feature, enter the App ID, and
+tick the personal and team scopes. Install it for yourself, or download the package and upload it to your team.
+
+</Step>
+</Steps>
+
+The bot needs no Microsoft Graph permissions. It sees only messages that mention it or are sent to it.
+
+## Example: hand over a bug in a channel
 
 ```text
-@Volt #api List what changed since the last release, grouped by feature, for the release notes.
+@Volt #intranet the holiday calendar shows last year. Fix it and tell me what was wrong.
 ```
 
-The answer comes in the same thread, where you can ask for changes.
+The bot answers in the same thread, with buttons when it asks something. Name it in your replies there too, because Teams
+sends it only messages that mention it.
+
+## Limits
+
+- One organization. People from outside it get no answer.
+- A message holds 20,000 characters.
+- The client secret expires after the time you picked, 24 months at most.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| The secret is refused | Copy the **Value**, not the **Secret ID**. If you can't see it any more, make a new one. |
+| It worked for months, then stopped | The client secret expired. Make a new one and connect again. |
+| The app or tenant is not found | Check both IDs, and that the bot is **Single Tenant**. |
+| Messages do not arrive | Check the messaging endpoint, and that the Teams channel is added. |
+| You can't upload the app | An admin has to allow custom apps in the Teams admin center. |
+
+## Next steps
+
+<Cards>
+  <Card title="Volt Relay" href="/docs/remote/relay" description="Host the relay this app needs." />
+  <Card title="Slack and Telegram" href="/docs/tools/slack-and-telegram" description="Threads, pairing, projects and approvals." />
+  <Card title="Chat apps" href="/docs/tools/chat-apps" description="Every app and what it can do." />
+</Cards>

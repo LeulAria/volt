@@ -1,20 +1,87 @@
 ---
 title: Rocket.Chat
-description: Connect an account on your Rocket.Chat server, then mention it or message it to start a Volt chat.
-icon: Rocket
+description: >-
+  Connect a Rocket.Chat bot user to Volt with your server's address, a user ID and a personal access token, and start
+  chats from threads and direct messages.
+icon: MessagesSquare
 ---
 
-Mention Volt on your own Rocket.Chat server or message it directly. Rocket.Chat is a **Preview** and needs no relay.
+Volt answers on your Rocket.Chat server as a bot user. One thread is one chat.
+
+Rocket.Chat is in preview. Pairing, projects and approvals work as on
+[Slack and Telegram](/docs/tools/slack-and-telegram).
 
 ## Set it up
 
-1. Make an account for Volt on your server and sign in to it.
-2. In its account settings, make a **personal access token**. Copy the token and the user ID shown with it.
-3. Run **Volt: Connect Chat App**, choose **Rocket.Chat**, and enter the server's address, the user ID and the token.
-4. Choose **Connect**, message the account, and [approve yourself](/docs/tools/chat-apps#connect-an-app).
+The console steps are as of December 2026.
 
-## Example: explain some code
+<Steps>
+<Step>
+
+### Make the bot user
+
+An admin adds a user under **Administration > Users**, for example `volt`, with the role `bot`.
+
+</Step>
+<Step>
+
+### Make its token
+
+Sign in as that user. Open **Profile > Personal Access Tokens**, name a token and choose **Add**. Copy the token and the user
+ID. Rocket.Chat shows them once.
+
+If it asks, tick **Ignore Two Factor Authentication** for this token, because a program can't type a second code.
+
+</Step>
+<Step>
+
+### Connect it in Volt
+
+Open **Library > Connected > Connect a Chat App** and pick **Rocket.Chat**.
+
+| Field in Volt | Value |
+| --- | --- |
+| **Server address** | Your server, such as `https://chat.example.com` |
+| **User ID** | The bot's user ID, not its user name |
+| **Personal access token** | The token |
+
+</Step>
+<Step>
+
+### Add it to a channel
+
+Invite `@volt` to the channels where you want it.
+
+</Step>
+</Steps>
+
+The token can do what the bot user can do. The `bot` role is enough, so do not make it an admin.
+
+## Example: ask for a summary
 
 ```text
-@volt #billing How is the invoice number made, and can two invoices get the same one?
+@volt #api what changed in the public API since the last release? Three lines at most.
 ```
+
+The answer comes in a thread. Reply there with the next question.
+
+## Limits
+
+- There are no buttons. Reply with a number, and use **Review in Volt** for approvals.
+- A message holds 4,500 characters.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| The token is refused | Check that the user ID and the token were made together, and that it is not the user name. |
+| **Personal Access Tokens** is missing | The role needs the permission to create them. An admin gives it under **Permissions**. |
+| No answer in a channel | Invite the bot and name it with `@`. |
+| It keeps reconnecting | A proxy in front of the server must let WebSockets through. |
+
+## Next steps
+
+<Cards>
+  <Card title="Slack and Telegram" href="/docs/tools/slack-and-telegram" description="Threads, pairing, projects and approvals." />
+  <Card title="Chat apps" href="/docs/tools/chat-apps" description="Every app and what it can do." />
+</Cards>

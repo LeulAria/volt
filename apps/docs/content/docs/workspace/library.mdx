@@ -1,0 +1,83 @@
+---
+title: Library
+description: >-
+  The Library lists what your agents made, what they know and what is connected: artifacts, designs, boards, notes,
+  rules, memories, skills, plugins, MCP servers and chat apps.
+icon: Library
+---
+
+The Library is one list of things that outlive a chat: what agents made, what they know, and what Volt is connected to. It
+replaces the **Skills & Plugins** icon. That page is still there, beside the list.
+
+## Open the Library
+
+Click **Library** in the sidebar's icon column, or run **Volt: Show Library** from the command palette. The list takes the
+place of the chat list, and [Skills & Plugins](/docs/customize/skills-and-plugins) opens in the main area.
+
+## What is in it
+
+| Group | What it lists | A click |
+| --- | --- | --- |
+| **Made here** | **Artifacts**, **Designs**, **Scratch boards** and **Notes** | Opens it |
+| **What your agents know** | Rules, memories, skills, commands and subagents | Opens it on its page |
+| **Connected** | MCP servers, plugins, hooks and **Chat apps** | Opens its settings |
+
+A kind with nothing in it is not shown. Long lists end with **Show More** and the number left.
+
+### Made here
+
+Each row names the project and the chat it came from. Hover it and choose **Open Chat**, or right-click it, to go back to the
+conversation that made it.
+
+| Kind | See |
+| --- | --- |
+| Artifacts | [Artifacts](/docs/workspace/artifacts) |
+| Designs | [Canvas](/docs/workspace/canvas) |
+| Scratch boards | [Scratch](/docs/workspace/scratch) |
+| Notes | [Notes](/docs/workspace/notes) |
+
+### Connected
+
+A [chat app](/docs/tools/chat-apps) shows its account name when all is well, or its state:
+
+| State | Meaning |
+| --- | --- |
+| **Connecting** | Volt is signing in |
+| **Reconnecting** | The connection dropped, and Volt tries again by itself |
+| **Not working** | The app refused. Open it to read why. |
+| **Off** | You turned it off |
+
+**Connect a Chat App** adds one.
+
+## Example: find last week's spreadsheet
+
+An agent made a cost comparison, and you no longer know in which chat.
+
+1. Open **Library** and unfold **Made here > Artifacts**.
+2. Find `hosting-costs.xlsx`. The row names the project it is from.
+3. Click it to open the last version.
+4. The prices are old. Hover the row, choose **Open Chat** and write:
+
+   ```text
+   Look up this month's prices again and update the sheet. Keep the columns.
+   ```
+
+The new version is in the same place in the Library.
+
+## When something is missing
+
+| What you see | What to do |
+| --- | --- |
+| "Nothing made yet" | No agent has made a file you would keep. It fills by itself. |
+| "No rules, memories or skills yet" | Choose **Browse Skills & Plugins**, or [write a skill](/docs/customize/skills-and-plugins#create-a-skill). |
+| "Nothing connected" | Add an [MCP server](/docs/customize/mcp-servers) or a chat app. |
+| "Could not read ... Retry" | Click it to read that part again. The other groups still work. |
+
+## Next steps
+
+<Cards>
+  <Card title="Artifacts" href="/docs/workspace/artifacts" description="Versions, compare, restore and export." />
+  <Card title="Skills and plugins" href="/docs/customize/skills-and-plugins" description="The page beside the Library." />
+  <Card title="Chat apps" href="/docs/tools/chat-apps" description="Start chats from Slack, Telegram and more." />
+  <Card title="MCP servers" href="/docs/customize/mcp-servers" description="Give agents more tools." />
+</Cards>

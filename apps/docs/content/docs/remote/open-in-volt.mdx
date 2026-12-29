@@ -1,0 +1,105 @@
+---
+title: Open in Volt
+description: >-
+  Links that open a chat, file, artifact, ticket, pull request or the Inbox in Volt: the volt:// format, the
+  getvolt.dev/open page, and what happens on a phone, on another computer or when the target is gone.
+icon: Link
+---
+
+A Volt link opens one place in Volt. Paste it in Slack, a ticket or your notes. [Chat apps](/docs/tools/slack-and-telegram)
+end every result with one, as **Open in Volt**.
+
+A link only opens things. It can't send a message, run a command, approve anything or change a file, and it gives nobody
+access: the person who opens it needs their own access to that computer.
+
+## Copy a link
+
+| To link to | Do this |
+| --- | --- |
+| A chat | Right-click it in **Tasks** and choose **Copy Link**, or run **Copy Link to Chat** from the command palette. |
+| A file | Right-click its path in a chat and choose **Copy Link**. |
+| An artifact | Right-click it and choose **Copy Link**. |
+
+You get an address such as `https://getvolt.dev/open#...`, because most apps make only `https` addresses clickable.
+
+## What the page does
+
+1. It tries the Volt app.
+2. If the app does not come to the front in about two seconds, it asks "Didn't open?" and offers **Try Again**, **Open in
+   Browser** and **Get Volt**.
+3. **Open in Browser** lists the Volt addresses you saved, or shows how to start Volt in a browser. This device remembers the
+   choice. **Open in the Volt app instead** changes it back. It does not go to the chat itself yet.
+
+**The server never sees your link.** What it points to stands after the `#`. A browser keeps that part to itself, so
+getvolt.dev does not learn the chat, the file or the project. See [Privacy](/docs/security/privacy#links).
+
+## Where you open it
+
+| Where | What happens |
+| --- | --- |
+| The computer the chat is on | Volt opens it. In the IDE layout it switches to the Agent layout first. |
+| Another computer | Volt says that the chat is on another computer, and offers to open it there. |
+| A paired phone | Chats and files open in the app. Artifact and ticket links say to open them on your computer. |
+| A phone that is not paired | The app asks you to pair first, then goes on to the link. |
+| Inside Slack or Telegram | Their own browsers can't open other apps. The page says so and gives you the link to copy. |
+
+On a phone the page opens first and hands over to the app. Links that go straight to the app need a signed release that
+getvolt.dev names. On iOS these universal links wait for release signing.
+
+## When the target is gone
+
+| Volt says | Why |
+| --- | --- |
+| "This chat is no longer on this computer." | It was deleted. |
+| "The project of this link is not in Volt on this computer." | The project was removed or never added. |
+| "... is no longer in this project." | The file was moved or deleted. |
+| "This artifact is no longer on this computer." | It was deleted. If only that version is gone, Volt names it. |
+
+The message has **Go to Inbox**, and **Open Project** when Volt knows the project.
+
+## The link format
+
+Scripts and tools can write these links too.
+
+| Link | Opens |
+| --- | --- |
+| `volt://session/<chat id>` | A chat. `?turn=<turn id>` goes to one turn. |
+| `volt://file/<path>?project=<project id>#L12-L20` | A file in a project, with lines 12 to 20 selected |
+| `volt://artifact/<artifact id>?version=3` | An artifact, here version 3 |
+| `volt://ticket/<tracker>/<key>` | A ticket |
+| `volt://pr/<owner>/<repo>/<number>` | A pull request on GitHub |
+| `volt://project/<project id>` | A project |
+| `volt://inbox` | The Inbox |
+
+- `env=<computer id>` names the computer. Without it, the link means the computer you open it on.
+- A path is relative to the project. One that leads out of it, such as `../secrets`, is not opened.
+- Beta and Nightly use `volt-beta` and `volt-nightly` in place of `volt`, so the right app opens.
+- For the `https` form, encode the whole link and put it after `https://getvolt.dev/open#`.
+
+## Example: put the Inbox in your notes
+
+You start each day in a notes app. Add one line to your daily template:
+
+```text
+https://getvolt.dev/open#volt%3A%2F%2Finbox
+```
+
+Click it each morning, and Volt comes to the front with what needs you.
+
+## Example: hand a chat to your phone
+
+An agent works on a long migration, and you are leaving your desk. Your phone is paired.
+
+1. Right-click the chat in **Tasks** and choose **Copy Link**.
+2. Send the link to yourself in your notes app.
+3. On your phone, tap it. If the page opens inside the notes app, tap **Copy Link** and open it in your browser.
+4. The Volt app opens on that chat. Read the last reply and send the next message.
+
+## Next steps
+
+<Cards>
+  <Card title="Web and phone" href="/docs/remote/web-and-phone" description="Pair a phone, so links open there." />
+  <Card title="Slack and Telegram" href="/docs/tools/slack-and-telegram" description="Where most Volt links come from." />
+  <Card title="Inbox" href="/docs/agents/inbox" description="What needs you now." />
+  <Card title="Privacy" href="/docs/security/privacy" description="What leaves your computer." />
+</Cards>

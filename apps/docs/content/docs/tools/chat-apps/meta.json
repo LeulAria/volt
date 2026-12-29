@@ -1,14 +1,9 @@
 {
-  "title": "Chat apps",
+  "title": "Chat Apps",
   "pages": [
+    "index",
     "discord",
     "gmail",
-    "whatsapp",
-    "teams",
-    "googlechat",
-    "line",
-    "messenger",
-    "signal",
     "matrix",
     "mattermost",
     "zulip",
@@ -18,6 +13,12 @@
     "mastodon",
     "bluesky",
     "ntfy",
+    "signal",
+    "whatsapp",
+    "line",
+    "messenger",
+    "googlechat",
+    "teams",
     "imessage"
   ]
 }

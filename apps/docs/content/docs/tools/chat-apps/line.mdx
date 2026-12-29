@@ -1,29 +1,89 @@
 ---
 title: LINE
-description: Message Volt from LINE, alone or in a group, with a LINE Official Account and a relay.
+description: >-
+  Connect a LINE Official Account to Volt with a channel access token, a channel secret and Volt Relay, and start chats
+  from LINE.
 icon: MessageCircle
 ---
 
-Message Volt from LINE, alone or in a group. In a group, mention it. LINE is a **Preview** and
-[needs a relay](/docs/tools/chat-apps#apps-that-need-a-relay).
+Write to your LINE Official Account and a Volt chat starts. LINE sends messages to a [Volt Relay](/docs/remote/relay) you
+host.
+
+LINE is in preview. Pairing, projects and approvals work as on [Slack and Telegram](/docs/tools/slack-and-telegram).
 
 ## Set it up
 
-You need a LINE Official Account with the Messaging API turned on. Run **Volt: Connect Chat App**, choose **LINE** and fill
-in:
+You need a relay with a public `https` address, paired with Volt. The console steps are as of December 2026.
 
-| Field | Where it is |
+<Steps>
+<Step>
+
+### Make the channel
+
+Create a LINE Official Account and turn on the Messaging API for it. It then shows as a channel in the
+[LINE Developers Console](https://developers.line.biz/console/).
+
+</Step>
+<Step>
+
+### Copy the token and the secret
+
+On the **Messaging API** tab, under **Channel access token (long-lived)**, choose **Issue**. On the **Basic settings** tab,
+copy the **Channel secret**.
+
+</Step>
+<Step>
+
+### Connect it in Volt
+
+Open **Library > Connected > Connect a Chat App** and pick **LINE**.
+
+| Field in Volt | Value |
 | --- | --- |
-| **Channel access token** | LINE Developers Console > your channel > Messaging API > Channel access token (long-lived) > Issue. |
-| **Channel secret** | LINE Developers Console > your channel > Basic settings. |
+| **Channel access token** | The long-lived token |
+| **Channel secret** | The channel secret |
 
-Choose **Connect** and copy the **Webhook address** into the channel's **Messaging API** settings. Turn on **Use webhook**.
-Then message the account and [approve yourself](/docs/tools/chat-apps#connect-an-app).
+</Step>
+<Step>
 
-## Example: a small fix on the way home
+### Set the webhook
+
+On the **Messaging API** tab, paste the relay address Volt shows as the **Webhook URL**, turn on **Use webhook** and choose
+**Verify**. Turn off LINE's own auto-reply messages, or both answer. To use the bot in groups, allow it to join group chats.
+
+</Step>
+</Steps>
+
+The access token lets Volt send as the account. The channel secret lets Volt check that a message comes from LINE.
+
+## Example: get a build's result on LINE
 
 ```text
-#menu The Saturday opening hours are wrong. They are 10:00 to 16:00.
+#mobile run the release checks and tell me only what failed.
 ```
 
-LINE has no threads. Start your next message with `new task:` to begin another chat.
+The answer comes in the same LINE chat. To start another task there, write `new task: ...`.
+
+## Limits
+
+- Messages Volt sends count toward your LINE plan's monthly quota.
+- In a group, name the bot in every message.
+- A message holds 5,000 characters. No threads and no edited messages.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| **Verify** fails | Check the address and that the relay can be reached from the internet. |
+| The signature is refused | The channel secret is from another channel. Copy it again. |
+| The bot sends a standard greeting instead | Turn off auto-reply messages in the LINE Official Account Manager. |
+| Answers stop late in the month | The plan's quota is used up. Read the results in Volt, or change the plan. |
+| It can't be added to a group | Allow group chats on the **Messaging API** tab. |
+
+## Next steps
+
+<Cards>
+  <Card title="Volt Relay" href="/docs/remote/relay" description="Host the relay this app needs." />
+  <Card title="Slack and Telegram" href="/docs/tools/slack-and-telegram" description="Threads, pairing, projects and approvals." />
+  <Card title="Chat apps" href="/docs/tools/chat-apps" description="Every app and what it can do." />
+</Cards>

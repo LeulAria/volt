@@ -1,27 +1,98 @@
 ---
 title: Signal
-description: Start Volt chats from Signal through signal-cli running on your own computer.
-icon: Lock
+description: >-
+  Connect Volt to Signal through signal-cli on your own computer: register a number, run the daemon, and start chats
+  from direct messages and groups.
+icon: Shield
 ---
 
-Message a Signal number that Volt answers for. Volt talks to [signal-cli](https://github.com/AsamK/signal-cli) on your own
-computer. Signal is a **Preview** and needs no relay.
+Signal has no bot accounts. Volt uses [signal-cli](https://github.com/AsamK/signal-cli), an open source Signal client that
+runs on your computer with a phone number of its own.
+
+Signal is in preview. Pairing, projects and approvals work as on [Slack and Telegram](/docs/tools/slack-and-telegram).
 
 ## Set it up
 
-1. Install signal-cli and register a phone number with it. Give Volt a number of its own, not the one you use.
-2. Start it, and keep it running:
+<Steps>
+<Step>
+
+### Get a number for the bot
+
+Use a number that is not your own Signal number and can receive a text or a call. Registering a number in signal-cli signs it
+out of the Signal app.
+
+</Step>
+<Step>
+
+### Install and register signal-cli
+
+Install it as its README says; on a Mac, `brew install signal-cli`. Then register, with your number:
 
 ```bash
-signal-cli daemon --tcp
+signal-cli -a +15550100 register
+signal-cli -a +15550100 verify 123-456
 ```
 
-3. Run **Volt: Connect Chat App** and choose **Signal**. Enter the number with its country code. The address is
-   `127.0.0.1:7583` unless you changed it, and it has to be on this computer.
-4. Choose **Connect**, message the number, and [approve yourself](/docs/tools/chat-apps#connect-an-app).
+Signal often asks for a captcha first. The README shows how to pass it.
 
-## Example: check a build privately
+</Step>
+<Step>
+
+### Start the daemon
+
+```bash
+signal-cli -a +15550100 daemon --tcp 127.0.0.1:7583
+```
+
+Keep it running. It must listen on this computer only: anyone who reaches the port can send as this number.
+
+</Step>
+<Step>
+
+### Connect it in Volt
+
+Open **Library > Connected > Connect a Chat App** and pick **Signal**.
+
+| Field in Volt | Value |
+| --- | --- |
+| **Phone number** | The bot's number with its country code, such as `+15550100` |
+| **signal-cli address** | Leave `127.0.0.1:7583`. Volt accepts only an address on this computer. |
+
+</Step>
+</Steps>
+
+There are no tokens. The keys to the Signal account stay with signal-cli.
+
+## Example: a private line to your agents
+
+Pair in a direct message, then write:
 
 ```text
-#app Run the tests on main and tell me which ones fail. Don't fix anything.
+#api the staging database is slow. Look for queries without an index and list the three worst.
 ```
+
+Messages between your phone and your computer are end-to-end encrypted. The agent then reads the text, so it goes to the model
+you use, as in any chat.
+
+## Limits
+
+- In a group, name the bot with `@` in every message.
+- No threads, no buttons and no edited messages. Write `new task: ...` for another chat. Approvals open with **Review in Volt**.
+- A message holds 2,000 characters.
+- signal-cli is not made by Signal. Update it often, because old versions stop working.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| signal-cli is not running | Start the daemon. Volt connects by itself after that. |
+| The number is not known | The number in Volt and the one after `-a` must be the same, with the country code. |
+| Registering fails | Pass the captcha as the signal-cli README shows, then try again. |
+| Your phone's Signal was signed out | You registered your own number. Register it again in the app, and use another for the bot. |
+
+## Next steps
+
+<Cards>
+  <Card title="Slack and Telegram" href="/docs/tools/slack-and-telegram" description="Threads, pairing, projects and approvals." />
+  <Card title="Chat apps" href="/docs/tools/chat-apps" description="Every app and what it can do." />
+</Cards>

@@ -16,7 +16,7 @@ Volt Relay is a small server you host. It does three jobs:
 
 - **Machines.** Runners connect out to the relay and take tasks from Volt. A [cloud machine](/docs/remote/cloud-machines) can connect this way, with no Tailscale.
 - **Cloud tasks.** Volt sends a task to a runner through the relay and gets the result back.
-- **Webhooks.** The relay holds incoming webhooks while your Volt is offline, for 7 days by default. [Chat apps](/docs/tools/chat-apps#apps-that-need-a-relay) such as WhatsApp and Microsoft Teams reach Volt this way.
+- **Webhooks.** The relay holds incoming webhooks while your Volt is offline, for 7 days by default. Some [chat apps](/docs/tools/chat-apps) need this public address: WhatsApp, LINE, Messenger, Google Chat and Microsoft Teams. Slack and Telegram don't.
 
 The relay has no dependencies beyond Node.js. Its source is in
 [`apps/relay`](https://github.com/LeulAria/volt/tree/main/apps/relay) in the Volt repository.

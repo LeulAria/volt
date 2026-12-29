@@ -16,6 +16,9 @@ This page defines the terms the rest of the documentation uses, and says how the
 | --- | --- |
 | Project | A folder or repository you added to Volt. |
 | Chat | One conversation with an agent, tied to a project (or to none). |
+| Task | A chat plus what Volt knows about it: its state, changes and pull requests. **Tasks** lists them all. |
+| Inbox | Only the chats that need you or have finished. |
+| Library | What agents made, what they know and what is connected. |
 | Agent | The program that does the work: an agent CLI, or Volt's own tool loop around a model. |
 | Model | The language model the agent uses for a message. |
 | Provider | Where the agent or model comes from: a CLI sign-in, an API key or a local server. |
@@ -46,13 +49,20 @@ For example, a shop's website is in `shop-web` and its API in `shop-api`. In the
 Folder** and pick `shop-api`, then choose **Add Asset** and pick `brand-guide.pdf`. A chat in `shop-web` can now read the
 API's routes and the brand guide while it changes only the website.
 
-## Chats
+The handle names a project in few letters. Type `#shop` in the composer, or start a message with it in a
+[chat app](/docs/tools/slack-and-telegram), to say which project you mean.
+
+## Tasks and chats
 
 A chat is one conversation. It keeps its own agent, model, access mode, sandbox and (optionally) worktree. Chats run
 in parallel: you can start one, switch to another and come back.
 
+A task is that chat plus what Volt knows about it: whether it needs you, its changes, its pull requests and its ticket. So the
+list in the sidebar is called **Tasks**, and what you open from it is a chat. The [Inbox](/docs/agents/inbox) shows only the
+ones that need you or have finished.
+
 A chat in the list can be **Pinned**, **Snoozed**, moved to **Settled** when you are done with it, or archived. You
-can sort chats into groups and folders. See [Chats](/docs/agents/chats).
+can sort chats into groups and folders. See [Tasks and chats](/docs/agents/chats).
 
 Two related kinds of conversation hang off a chat:
 
@@ -192,6 +202,6 @@ full VS Code workbench with the chat in a side bar. See [IDE mode](/docs/get-sta
 
 <Cards>
   <Card title="Window tour" href="/docs/get-started/window-tour" description="Where each of these lives in the window." />
-  <Card title="Chats" href="/docs/agents/chats" description="Start, organize and find chats." />
+  <Card title="Tasks and chats" href="/docs/agents/chats" description="Start, organize and find chats." />
   <Card title="Architecture" href="/docs/reference/architecture" description="How the window, the agent server and agents fit together." />
 </Cards>

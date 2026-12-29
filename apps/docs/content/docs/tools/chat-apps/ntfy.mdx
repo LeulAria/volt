@@ -1,26 +1,85 @@
 ---
 title: ntfy
-description: Connect Volt to one ntfy topic, and what it cannot do yet because ntfy messages have no sender.
+description: >-
+  Connect an ntfy topic to Volt with a server address, a secret topic name and an optional access token, and know why
+  nobody should be approved through it.
 icon: Bell
 ---
 
-Volt can connect to one [ntfy](https://ntfy.sh) topic. ntfy does not say who wrote a message, so Volt starts nothing,
-steers nothing and approves nothing from a topic. It does not send your chats' results there yet either. ntfy is a
-**Preview** and needs no relay.
+[ntfy](https://ntfy.sh) sends notifications to a phone through a topic. Volt can post to a topic and listen to it.
 
-To start work from your phone, use [Telegram](/docs/tools/slack-and-telegram#connect-telegram).
+<Callout type="warn" title="ntfy does not say who wrote">
+  Every message in a topic looks the same, so Volt can't tell you from someone else who knows the topic. It can never approve
+  an action. If the topic shows a pairing code, **do not approve it**: you would let in everyone who knows the topic. To start
+  and steer chats, use another [chat app](/docs/tools/chat-apps).
+</Callout>
+
+ntfy is in preview.
 
 ## Set it up
 
-Run **Volt: Connect Chat App**, choose **ntfy** and fill in:
+<Steps>
+<Step>
 
-| Field | What to enter |
+### Choose a topic
+
+A topic needs no account. On the public server anyone who knows its name can read and write it, so treat the name as a
+password: long and random. Make one with:
+
+```bash
+openssl rand -hex 16
+```
+
+</Step>
+<Step>
+
+### Subscribe on your phone
+
+Install the ntfy app and subscribe to the topic.
+
+</Step>
+<Step>
+
+### Connect it in Volt
+
+Open **Library > Connected > Connect a Chat App** and pick **ntfy**.
+
+| Field in Volt | Value |
 | --- | --- |
-| Server | `https://ntfy.sh` unless you run your own. |
-| Topic | A long name nobody can guess. Who knows it can read it and write to it. |
-| Token | Optional: for a server that asks you to sign in. |
+| **Server address** | `https://ntfy.sh`, or your own server |
+| **Topic** | Up to 64 letters, digits, `-` and `_` |
+| **Access token** | Only for a reserved or protected topic. It starts with `tk_`. |
 
-## Example: check that your own server is reachable
+For a reserved topic, make the token in the ntfy web app under **Account > Access tokens**. It has the rights of that account,
+so use one that has only this topic.
 
-If you run your own ntfy server, connect it with a test topic. The Library row reads **Connected** when Volt can subscribe
-to it, or says what is wrong, such as a token the server refused.
+</Step>
+</Steps>
+
+## Example: use your own server
+
+Your company does not want messages on a public server. Run ntfy on your own, protect the topic for one user, and make that
+user a token. In Volt, enter `https://ntfy.example.com`, the topic and the token. Other people can't read the topic, even when
+they learn its name.
+
+## Limits
+
+- No approvals and no answer buttons. A button only opens a link.
+- A message holds 3,900 bytes.
+- No threads and no edited messages.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| The topic is refused | It is reserved. Add its access token, or pick another name. |
+| Volt connects, but the phone stays silent | Check that the phone has the same server and topic, and may show notifications. |
+| Strange messages in the topic | Someone else knows it. Choose a new name and connect again. |
+| Too many requests | The public server limits free use. Wait, or run your own. |
+
+## Next steps
+
+<Cards>
+  <Card title="Slack and Telegram" href="/docs/tools/slack-and-telegram" description="The apps to start with." />
+  <Card title="Chat apps" href="/docs/tools/chat-apps" description="Every app and what it can do." />
+</Cards>

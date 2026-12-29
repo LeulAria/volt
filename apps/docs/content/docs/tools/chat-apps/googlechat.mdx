@@ -1,32 +1,96 @@
 ---
 title: Google Chat
-description: Mention Volt in a Google Chat space or message it directly, with Google Workspace and a relay.
-icon: MessageSquare
+description: >-
+  Connect a Google Chat app to Volt with a service account key, an authentication audience and Volt Relay, and start
+  chats from spaces and direct messages in Google Workspace.
+icon: MessagesSquare
 ---
 
-Mention Volt in a space or message it directly. Google Chat needs Google Workspace. It is a **Preview** and
-[needs a relay](/docs/tools/chat-apps#apps-that-need-a-relay).
+Mention the app in a Google Chat space, or write to it directly, and a Volt chat starts. Google sends messages to a
+[Volt Relay](/docs/remote/relay) you host. It needs a Google Workspace account.
+
+Google Chat is in preview. Pairing, projects and approvals work as on [Slack and Telegram](/docs/tools/slack-and-telegram).
 
 ## Set it up
 
-Turn on the Google Chat API in a Google Cloud project. Then run **Volt: Connect Chat App**, choose **Google Chat** and fill
-in:
+You need a relay with a public `https` address, paired with Volt. The console steps are as of December 2026.
 
-| Field | Where it is |
+<Steps>
+<Step>
+
+### Turn on the API
+
+In the [Google Cloud console](https://console.cloud.google.com), pick or create a project and enable the **Google Chat API**.
+Note the **project number**.
+
+</Step>
+<Step>
+
+### Make a service account key
+
+In **IAM & Admin > Service Accounts**, create an account. It needs no roles. Open it, choose **Keys > Add key > Create new
+key** and take **JSON**.
+
+</Step>
+<Step>
+
+### Connect it in Volt
+
+Open **Library > Connected > Connect a Chat App** and pick **Google Chat**.
+
+| Field in Volt | Value |
 | --- | --- |
-| **Service account key** | Google Cloud console > IAM & Admin > Service Accounts > Keys > Add key > JSON. Paste the whole file. |
-| **Authentication audience** | The project number, or the relay address if you choose HTTP endpoint URL as the audience. |
+| **Service account key** | The whole content of the JSON file |
+| **Authentication audience** | The project number, or the relay address if you choose **HTTP endpoint URL** in the next step |
 
-Choose **Connect** and copy the **Webhook address**. In the Google Chat API's **Configuration**, enter it as the HTTP
-endpoint URL. Then message the app and [approve yourself](/docs/tools/chat-apps#connect-an-app).
+Delete the downloaded file afterwards.
 
-Google signs each message for a limited time. If Volt was closed for longer than that, it refuses the message: send it
-again.
+</Step>
+<Step>
 
-## Example: look into an alert
+### Configure the app
 
-In the space where your alerts arrive, write:
+On the Google Chat API's **Configuration** page, give the app a name, an avatar and a description. Leave it a Chat app, not a
+Google Workspace add-on. Turn on the interactive features, and allow direct messages and spaces.
+
+Under **Connection settings**, choose **HTTP endpoint URL** and paste the relay address Volt shows. Set **Authentication
+audience** to the same choice as in Volt. Under **Visibility**, add the people who may find it.
+
+</Step>
+</Steps>
+
+The key lets Volt send as the app. The audience lets Volt check that a message comes from Google and is meant for this app.
+
+## Example: ask from a project space
+
+Add the app to the space with `@Volt`, then write:
 
 ```text
-@Volt #api The orders job failed twice tonight. Read its code and tell me the likely cause.
+@Volt #crm the contact form drops the phone number. Find the cause and fix it, with a test.
 ```
+
+The answer comes in a thread under your message.
+
+## Limits
+
+- In a space, Google sends the app only messages that mention it. Name it in every message there, also in a thread.
+- Google Workspace only. Personal Google accounts can't make Chat apps.
+- A message holds 4,000 characters.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| The key is incomplete | Paste the whole file, from the first `{` to the last `}`. |
+| Google refuses the sign-in | Check your computer's clock. A few minutes off is enough to be refused. |
+| Google says the Chat API is off | Enable it in the same project as the service account. |
+| "Volt is not responding" in Google Chat | Check the relay address and that the audience is the same in both places. |
+| People can't find the app | Add them under **Visibility**. |
+
+## Next steps
+
+<Cards>
+  <Card title="Volt Relay" href="/docs/remote/relay" description="Host the relay this app needs." />
+  <Card title="Slack and Telegram" href="/docs/tools/slack-and-telegram" description="Threads, pairing, projects and approvals." />
+  <Card title="Chat apps" href="/docs/tools/chat-apps" description="Every app and what it can do." />
+</Cards>

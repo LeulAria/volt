@@ -1,27 +1,87 @@
 ---
 title: Mastodon
-description: Mention a Mastodon account of yours to start a Volt chat. Volt always answers privately.
-icon: AtSign
+description: >-
+  Connect a Mastodon bot account to Volt with a server address and an access token. Volt answers only in private
+  mentions, and a reply goes to the same chat.
+icon: MessagesSquare
 ---
 
-Mention Volt's account from your own and it starts a chat. Volt always answers privately, also when you wrote in public.
-Mastodon is a **Preview** and needs no relay.
+Mention the bot's account on Mastodon to start a chat. Volt always answers in a **private mention**, also when you wrote in
+public.
+
+Mastodon is in preview. Pairing, projects and approvals work as on [Slack and Telegram](/docs/tools/slack-and-telegram).
 
 ## Set it up
 
-1. Make an account for Volt on a server.
-2. Open **Preferences > Development** and add an application with the scopes `read:accounts`, `read:statuses`,
-   `read:notifications` and `write:statuses`. Copy its access token.
-3. Run **Volt: Connect Chat App**, choose **Mastodon**, and enter the server's address and the token.
-4. Choose **Connect**. Mention the account in a private mention and
-   [approve yourself](/docs/tools/chat-apps#connect-an-app).
+The console steps are as of December 2026.
 
-A private mention is not encrypted: the people who run the servers can read it.
+<Steps>
+<Step>
 
-## Example: act on a bug someone posted
+### Make a bot account
 
-Send Volt a private mention with what the post says:
+Register an account for the bot on a server that allows bots. In its profile settings, mark it as an automated account.
+
+</Step>
+<Step>
+
+### Make the token
+
+Signed in as the bot, open **Preferences > Development > New application**. Name it `Volt`, tick only the four scopes below
+and submit. Open the application and copy **Your access token**.
+
+</Step>
+<Step>
+
+### Connect it in Volt
+
+Open **Library > Connected > Connect a Chat App** and pick **Mastodon**.
+
+| Field in Volt | Value |
+| --- | --- |
+| **Server address** | The bot's server, such as `https://mastodon.social` |
+| **Access token** | The token |
+
+</Step>
+</Steps>
+
+## Scopes
+
+| Scope | Why |
+| --- | --- |
+| `read:accounts` | To know its own account |
+| `read:notifications` | To see mentions |
+| `read:statuses` | To read the post you reply to |
+| `write:statuses` | To answer |
+
+## Example: note an idea on the way home
+
+Pair first: send the bot a private mention and approve the code. Then write, again as a private mention:
 
 ```text
-@volt@example.social #app The emoji picker opens behind the keyboard on Android. Find the cause.
+@voltbot #blog Draft a post about our move to SQLite from the notes in docs/. Save it as a draft file.
 ```
+
+The result comes back as a private mention. Reply to it to go on in the same chat.
+
+## Limits
+
+- A post holds 500 characters, so results are short. The rest is behind **Open in Volt**.
+- A private mention is not encrypted. The admins of both servers can read it. Do not send secrets.
+- There are no buttons. Reply with a number, and use **Review in Volt** for approvals.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| The token is refused | Check the server address. A token works only on its own server. |
+| A scope is missing | Change the application's scopes, then regenerate the token and connect again. |
+| No pairing code | Send the mention with the visibility for mentioned people only. A public one gets no code. |
+| The answer does not arrive | Your server may limit or block the bot's server. Try an account on the same server. |
+
+## Next steps
+
+<Cards>
+  <Card title="Slack and Telegram" href="/docs/tools/slack-and-telegram" description="Threads, pairing, projects and approvals." />
+  <Card title="Chat apps" href="/docs/tools/chat-apps" description="Every app and what it can do." />
+</Cards>

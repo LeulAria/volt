@@ -1,15 +1,51 @@
 ---
 title: iMessage
-description: Why Volt does not connect to iMessage, and which apps to use on an iPhone instead.
-icon: MessageCircle
+description: >-
+  Why Volt can't connect iMessage: Apple has no public way for an app to receive messages. What to use instead on an
+  iPhone.
+icon: CircleOff
 ---
 
-Volt does not connect to iMessage. Apple has no public way for an app to receive messages. Reading the Messages
-database instead needs Full Disk Access and breaks with macOS updates. The app is listed as **Not available** so that you
-can find the reason.
+iMessage can't be connected. Volt lists it so you know why, and has no fields for it.
 
-## Example: use an iPhone anyway
+## Why not
 
-- [Telegram](/docs/tools/slack-and-telegram#connect-telegram) takes a few minutes and has buttons for approvals.
-- [Signal](/docs/tools/chat-apps/signal) keeps messages encrypted, and needs signal-cli on your computer.
-- [Web and phone](/docs/remote/web-and-phone) opens Volt itself on your phone.
+Apple has no public way for an app to **receive** iMessages.
+
+- The Messages app on a Mac can be scripted to send, but not to tell a program about a new message.
+- Reading its private database needs Full Disk Access, which gives a program your mail, messages and other private data too.
+  It also breaks when macOS changes the database.
+- Apple's Messages for Business is for companies that serve customers, and goes through approved providers.
+
+There is nothing to set up, and no permission or token to give. If Apple adds a public way, this page will change.
+
+## Example: the same thing on an iPhone
+
+You want to text your agents from your phone without another social network.
+
+1. Install Telegram, and connect a bot as on [Slack and Telegram](/docs/tools/slack-and-telegram#connect-telegram). It takes
+   about five minutes.
+2. Or use [Signal](/docs/tools/chat-apps/signal), when you want end-to-end encryption and can run signal-cli on your
+   computer.
+3. Pin the bot's conversation, and write to it as you would to a person:
+
+   ```text
+   #shop did the nightly tests pass?
+   ```
+
+You can also skip chat apps. [Pair your phone](/docs/remote/web-and-phone) and use Volt itself on it.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| iMessage can't be chosen in Volt | That is expected. Pick another app. |
+| A tool elsewhere promises an iMessage bot | It reads the private database or runs an unofficial client. Volt does neither. |
+
+## Next steps
+
+<Cards>
+  <Card title="Slack and Telegram" href="/docs/tools/slack-and-telegram" description="The apps to start with." />
+  <Card title="Web and phone" href="/docs/remote/web-and-phone" description="Use Volt itself on your phone." />
+  <Card title="Chat apps" href="/docs/tools/chat-apps" description="Every app and what it can do." />
+</Cards>

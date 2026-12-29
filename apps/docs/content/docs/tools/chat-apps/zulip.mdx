@@ -1,25 +1,87 @@
 ---
 title: Zulip
-description: Connect a Zulip bot to Volt. Each topic is one Volt chat.
+description: >-
+  Connect a Zulip bot to Volt with your organization's address, the bot's email and its API key. One topic is one
+  chat.
 icon: MessagesSquare
 ---
 
-Mention Volt in a Zulip channel or message it directly. Each topic is one Volt chat. Zulip is a **Preview** and needs no
-relay.
+Zulip sorts messages into topics, and in Volt one topic is one chat. Name the bot in a topic to start.
+
+Zulip is in preview. Pairing, projects and approvals work as on [Slack and Telegram](/docs/tools/slack-and-telegram).
 
 ## Set it up
 
-1. In Zulip, open **Personal settings > Bots** and add a bot. Copy its email and API key.
-2. Run **Volt: Connect Chat App**, choose **Zulip**, and enter your organization's address, the bot's email and the key.
-3. Choose **Connect**, message the bot, and [approve yourself](/docs/tools/chat-apps#connect-an-app).
-4. To use it in a channel, subscribe the bot to the channel.
+The console steps are as of December 2026.
 
-## Example: one topic per piece of work
+<Steps>
+<Step>
 
-In the channel `engineering`, start the topic "slow search" and write:
+### Add a bot
+
+In Zulip, open **Personal settings > Bots** and choose **Add a new bot**. Pick the type **Generic bot** and name it `Volt`.
+
+</Step>
+<Step>
+
+### Copy its email and API key
+
+Both are on the bot's card on the same page.
+
+</Step>
+<Step>
+
+### Connect it in Volt
+
+Open **Library > Connected > Connect a Chat App** and pick **Zulip**.
+
+| Field in Volt | Value |
+| --- | --- |
+| **Organization address** | Such as `https://example.zulipchat.com` |
+| **Bot email** | The bot's email, not yours |
+| **API key** | The bot's API key |
+
+</Step>
+<Step>
+
+### Subscribe it to a channel
+
+Add the bot as a subscriber of the channels where you want it.
+
+</Step>
+</Steps>
+
+A **Generic bot** can read and send messages like a normal user. An **Incoming webhook** bot can't read, so it does not work
+here.
+
+## Example: one topic for one bug
+
+In the channel `web`, start the topic `Footer overlaps on mobile`:
 
 ```text
-@**Volt** #shop Searching for one letter takes four seconds. Measure it, then make it faster.
+@**Volt** #shop the footer covers the last product on phones. Fix it and say how you checked.
 ```
 
-Everything you write to Volt in that topic goes to the same chat. Use a new topic for the next one.
+Everything about this bug stays in the topic, and in one chat.
+
+## Limits
+
+- There are no buttons. Reply with a number, and use **Review in Volt** for approvals.
+- A message holds 9,000 characters.
+- Renaming a topic makes it a new one for Volt. Name the bot again to go on.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| The key is refused | Check that the email and the key belong to the same bot. |
+| You can't add a bot | Your organization limits who may. Ask an administrator. |
+| No answer in a channel | Subscribe the bot to it and name it. |
+| Your own API key was used | Volt then answers as you. Connect again with the bot's. |
+
+## Next steps
+
+<Cards>
+  <Card title="Slack and Telegram" href="/docs/tools/slack-and-telegram" description="Threads, pairing, projects and approvals." />
+  <Card title="Chat apps" href="/docs/tools/chat-apps" description="Every app and what it can do." />
+</Cards>

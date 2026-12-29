@@ -1,31 +1,94 @@
 ---
 title: Twitch
-description: Connect a bot account to your Twitch channel's chat, and what it cannot do yet.
-icon: Tv
+description: >-
+  Connect a Twitch bot account to Volt with a user access token and a client ID: the scopes, the fields and the
+  current limit that nobody can pair from a public Twitch chat.
+icon: Radio
 ---
 
-Volt can connect a bot account to your Twitch channel's chat. Twitch is a **Preview** and needs no relay.
+Volt can read and answer in a Twitch channel's chat through a bot account.
 
-<Callout type="warn" title="Nobody can be approved yet">
-  Volt gives its approval code only in direct messages, never in a public chat, and it cannot receive direct messages on
-  Twitch. So nobody can be approved, and Volt starts nothing from Twitch yet.
+<Callout type="warn" title="You can't start chats from Twitch yet">
+  Volt gives a pairing code only in a direct message, and it does not read Twitch whispers. Nobody can be approved from
+  Twitch, so the bot connects but takes no requests. Use another [chat app](/docs/tools/chat-apps) to start work.
 </Callout>
 
-To start work from a chat app, use [Discord](/docs/tools/chat-apps/discord) or
-[Telegram](/docs/tools/slack-and-telegram#connect-telegram).
+Twitch is in preview.
 
 ## Set it up
 
-Run **Volt: Connect Chat App**, choose **Twitch** and fill in:
+The console steps are as of December 2026.
 
-| Field | What to enter |
+<Steps>
+<Step>
+
+### Make a bot account and an application
+
+Make a second Twitch account for the bot. In the [developer console](https://dev.twitch.tv/console), under **Applications**,
+register an application with the redirect address `http://localhost:3000`. Copy the **Client ID**, and make a **Client
+secret**.
+
+</Step>
+<Step>
+
+### Get a user token
+
+Install the [Twitch CLI](https://dev.twitch.tv/docs/cli/), run `twitch configure` with the ID and the secret, then sign in as
+the **bot account**:
+
+```bash
+twitch token -u -s 'chat:read chat:edit'
+```
+
+It prints an access token and a refresh token.
+
+</Step>
+<Step>
+
+### Connect it in Volt
+
+Open **Library > Connected > Connect a Chat App** and pick **Twitch**.
+
+| Field in Volt | Value |
 | --- | --- |
-| **Channel** | The name in `twitch.tv/name`. Separate several with commas. |
-| **Access token** | A user token of the bot account with the scopes `chat:read` and `chat:edit`. |
-| **Refresh token** | Optional. Without it you paste a new token when this one ends, after a few hours. |
-| **Client ID** and **Client secret** | Optional: from your app in the Twitch developer console. Volt needs the ID to renew the token. |
+| **Channel** | The channel's name, such as `yourchannel` |
+| **Access token** | The access token |
+| **Refresh token** | The refresh token, so Volt can renew it |
+| **Client ID** | From the application |
+| **Client secret** | From the application |
 
-## Example: check the bot account's token
+</Step>
+</Steps>
 
-Connect the account to your channel. The Library row reads **Connected** with the account's name, or says what is wrong,
-such as a missing scope.
+## Scopes
+
+| Scope | Why |
+| --- | --- |
+| `chat:read` | To read the channel's chat |
+| `chat:edit` | To answer in it |
+
+## Example: check the connection before a stream
+
+Connect the bot an hour before you go live and look at **Library > Connected**. The account's name means the token works.
+**Not working** means it was refused, and there is time to make a new one.
+
+## Limits
+
+- Twitch chat is public. Everyone who watches sees each message.
+- A message is one line of 480 characters.
+- No buttons and no edited messages.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| The token is refused | Make it with `-u` and both scopes, signed in as the bot account. |
+| It works for a few hours, then stops | Fill in the refresh token, the client ID and the client secret. |
+| The bot gives no pairing code | That is the limit above. |
+
+## Next steps
+
+<Cards>
+  <Card title="Slack and Telegram" href="/docs/tools/slack-and-telegram" description="The apps to start with." />
+  <Card title="Chat apps" href="/docs/tools/chat-apps" description="Every app and what it can do." />
+</Cards>

@@ -2,6 +2,7 @@
   "title": "Agents and Chats",
   "pages": [
     "chats",
+    "inbox",
     "models-and-providers",
     "accounts",
     "modes-and-access",
