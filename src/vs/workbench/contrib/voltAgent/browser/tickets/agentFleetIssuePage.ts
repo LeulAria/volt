@@ -396,7 +396,7 @@ export class AgentFleetIssuePage extends Disposable {
 		}
 		const { tracker, ticket } = this.detail(issue);
 		this.paintLinks(issue);
-		const signature = JSON.stringify([issue, issueMeta(issue, 0), this.cut(issue), tracker?.title, tracker?.body, tracker?.updatedAt, tracker?.commentCount, ticket?.body, ticket?.comments.length, ticket?.author, this.host.position(issue.key), Math.floor(Date.now() / 60_000)]);
+		const signature = JSON.stringify([issue, this.actions.offeredStatus(issue)?.id, issueMeta(issue, 0), this.cut(issue), tracker?.title, tracker?.body, tracker?.updatedAt, tracker?.commentCount, ticket?.body, ticket?.comments.length, ticket?.author, this.host.position(issue.key), Math.floor(Date.now() / 60_000)]);
 		if (signature === this.shown) {
 			return;
 		}

@@ -244,6 +244,15 @@ browser without Volt and wait 2 seconds.
 <Screenshot src="/docs/shots/tools/tickets-2.webp" alt="An issue's page with its description, details, chats and pull requests" caption="One issue, with the chats and pull requests that belong to it." />
 ```
 
+## tools/tickets-3
+
+`tools/tickets.mdx`, under **Move and assign many issues**. No scene: it needs a connected tracker with a few issues, one
+of them with a finished chat.
+
+```mdx
+<Screenshot src="/docs/shots/tools/tickets-3.webp" alt="The Issues tab grouped by status, with chat marks on the rows and one row offering Move to In Review" caption="Grouped by status: drag issues between groups, or take the offered move." />
+```
+
 ## tools/volt-client-2
 
 `tools/volt-client.mdx`, under **Scripts and tests**. Scene: `tools/volt-client-2.json`.

@@ -127,14 +127,36 @@ project, team or board of a connected tracker) to list its issues.
 | --- | --- |
 | **Filter issues** | Narrows the list as you type. |
 | **List**, **Board** | Shows issues as a list, or as a board with a column per status. |
-| **Group by** | Groups the list. |
+| **Group by** | **By progress** (needs you, agent working, in a pull request, backlog, done), **By status** (the tracker's own) or **By assignee**. |
 | **Sort by** | **Updated**, **Created** or **Priority**. |
 | **Filters** | **Anyone**, **Assigned to Me** or **Unassigned**; **Open** or **All, Including Closed**. |
 | New issue | Type a title, then press <kbd>Enter</kbd> to create it. With **Start agent** on, a chat opens with the new issue. |
 | **Refresh** | Reads the tracker again. |
 
-An issue row shows when "An agent is working on it" or "An agent is waiting on you", and how many agent sessions it
-has.
+An issue row has a mark for each chat on it: **Working**, **Needs Attention**, **Draft** or **Done**. Click a mark to open
+that chat. After the title comes the newest line of the chats' work, and the pull request shows as `#12`.
+
+When every chat on an issue has finished, the row offers the next status, such as **Move to In Review**, or the tracker's
+done status once a pull request merged. Volt never makes that move until you click it.
+
+If you are offline or a tracker does not answer, the issues read before stay, marked **Offline** or **Not refreshed**.
+With nothing to show, **Retry** reads the trackers again.
+
+### Move and assign many issues
+
+Select issues with <kbd>Shift</kbd> or <kbd>Cmd</kbd> (<kbd>Ctrl</kbd> on Windows and Linux) and click, then:
+
+- **Drag** them onto another group. By status, a drop changes the status. By assignee, it assigns them, and **No
+  assignee** clears it. By progress, a drop on **Agent working** drafts a chat on each, without sending it.
+- Press <kbd>S</kbd> for status, <kbd>P</kbd> for priority, <kbd>A</kbd> for assignee or <kbd>L</kbd> for labels.
+
+The change shows at once. If the tracker refuses it, the issue goes back and a notice offers **Retry**.
+
+### Example: hand out the week's issues
+
+1. Set **Group by** to **By assignee**.
+2. Click the first issue under **No assignee**, then <kbd>Shift</kbd>-click the fourth.
+3. Drag them onto your name. All four move there at once, and the tracker follows.
 
 **Ask about your issues** opens the Ask panel with questions such as "Which issues need me?", "Summarize the backlog"
 and "What's in review?".

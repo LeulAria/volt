@@ -107,12 +107,19 @@ export function groupRowsByStatus<T extends IGroupableIssue>(issues: readonly T[
 export function groupRowsByAssignee<T extends IGroupableIssue>(issues: readonly T[], people: readonly { readonly id: string; readonly name: string; readonly login?: string }[]): IIssueRowGroup<T>[] {
 	const buckets = new Map<string, { readonly option: IIssueOption; readonly issues: T[] }>();
 	const none: T[] = [];
+	// An account says "Ana Lee" where GitHub's assignees say "ana": the login makes them one person. Ids are only unique per tracker.
+	const known = new Map<string, { readonly option: IIssueOption; readonly issues: T[] }>();
 	const bucket = (user: { readonly id: string; readonly name: string; readonly login?: string }) => {
 		const id = user.name.trim().toLowerCase();
-		let found = buckets.get(id);
+		const login = user.login?.trim().toLowerCase();
+		let found = known.get(id) ?? (login ? known.get(login) : undefined);
 		if (!found) {
 			found = { option: { id: user.id, name: user.name, ...(user.login ? { login: user.login } : {}) }, issues: [] };
 			buckets.set(id, found);
+		}
+		known.set(id, found);
+		if (login) {
+			known.set(login, found);
 		}
 		return found;
 	};

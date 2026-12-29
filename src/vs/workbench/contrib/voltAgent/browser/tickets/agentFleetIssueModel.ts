@@ -24,7 +24,8 @@ import { IVoltTrackerContainerMeta, IVoltTrackerIssue, IVoltTrackerIssueChange, 
 import { IAgentHistoryService, IAgentSessionMeta } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { IAgentOrchestratorService } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
 import { IAgentPrLink, visibleLinks } from '../../common/agentPullRequests.js';
-import { commonValue, IIssueOption, matchIssueOption, mergeIssueOptions } from '../../common/agentIssueChanges.js';
+import { commonValue, IIssueOption, IssueDropAction, issueDropStatus, matchIssueOption, mergeIssueOptions, offeredIssueStatus } from '../../common/agentIssueChanges.js';
+import { IVoltTask, projectVoltTask } from '../../common/voltTask.js';
 import { ITicketWorkflow, looksLikeTesting, TICKET_WORKFLOW_STAGES, TicketWaitReason, ticketWorkflow, TicketWorkflowStage } from '../../common/agentTickets.js';
 import { OPEN_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
 import { composeInChat, sendInChat } from '../pullRequests/agentPullRequestUi.js';
@@ -61,8 +62,25 @@ export interface IFleetIssue {
 	readonly projectName?: string;
 	/** Its chats, the working ones first. */
 	readonly chats: readonly IAgentSessionMeta[];
+	/** The same chats as Volt shows a task everywhere: one of four states, the newest line, the pull requests. */
+	readonly tasks: readonly IVoltTask[];
 	readonly pullRequests: readonly IAgentPrLink[];
 	readonly workflow: ITicketWorkflow;
+}
+
+/** A chat's state as a mark, in the icons Volt's chat filters use. */
+export function taskStateIcon(state: IVoltTask['state']): ThemeIcon {
+	switch (state) {
+		case 'working': return ThemeIcon.modify(Codicon.loading, 'spin');
+		case 'needsAttention': return Codicon.warning;
+		case 'draft': return Codicon.edit;
+		case 'done': return Codicon.pass;
+	}
+}
+
+/** The newest line of the issue's work: what the working chat does, else how the newest chat ended. */
+export function issueResultLine(issue: IFleetIssue): string | undefined {
+	return issue.tasks.find(task => task.detail)?.detail?.replace(/\s+/g, ' ').trim().slice(0, 200) || undefined;
 }
 
 export function stageName(stage: TicketWorkflowStage): string {
@@ -244,9 +262,9 @@ export function chatPullRequests(chats: readonly IAgentSessionMeta[], pullReques
 	return links;
 }
 
-export function fleetIssueFor(source: IFleetIssueSource, tickets: IAgentTicketService, history: IAgentHistoryService, pullRequests: IAgentPullRequestService): IFleetIssue {
+/** `chats` are the issue's own, from an index when many issues are built at once. */
+export function fleetIssueFor(source: IFleetIssueSource, tickets: IAgentTicketService, history: IAgentHistoryService, pullRequests: IAgentPullRequestService, chats: readonly IAgentSessionMeta[] = ticketChats(source.summary.key, tickets, history)): IFleetIssue {
 	const { summary } = source;
-	const chats = ticketChats(summary.key, tickets, history);
 	const prs = chatPullRequests(chats, pullRequests);
 	const workflow = ticketWorkflow({
 		state: summary.state,
@@ -273,6 +291,7 @@ export function fleetIssueFor(source: IFleetIssueSource, tickets: IAgentTicketSe
 		...(source.root ? { root: source.root } : {}),
 		...(source.projectName ? { projectName: source.projectName } : {}),
 		chats,
+		tasks: chats.flatMap(chat => projectVoltTask(chat, { pullRequests: id => pullRequests.links(id) }) ?? []),
 		pullRequests: prs,
 		workflow,
 	};
@@ -393,6 +412,10 @@ export class AgentFleetIssueActions {
 		const { stage, wait } = issue.workflow;
 		const primary = this.primaryAction(issue);
 		const actions: IFleetIssueAction[] = [];
+		const offer = this.offerAction(issue);
+		if (offer) {
+			actions.push(offer);
+		}
 		if (wait === 'review' && chat) {
 			actions.push({ id: 'changes', label: localize('voltFleetIssues.requestChanges', "Request Changes"), icon: Codicon.comment, run: () => void this.instantiationService.invokeFunction(accessor => composeInChat(accessor, chat.id, '')) });
 		}
@@ -634,6 +657,58 @@ export class AgentFleetIssueActions {
 		};
 	}
 
+	/** Where the issue could go now that its chats have finished. Only offered: nothing moves until the user says so. */
+	offeredStatus(issue: IFleetIssue): IVoltTrackerStatus | undefined {
+		const connection = this.connectionOf(issue);
+		const container = issue.tracker?.container;
+		if (!issue.tracker || !connection || !container || !issue.chats.length || !VOLT_TRACKER_CAPABILITIES[connection.provider].supportsStatusUpdates) {
+			return undefined;
+		}
+		const statuses = this.trackers.knownContainerMeta(connection.id, container.id)?.statuses ?? [];
+		const started = new Set(issue.chats.filter(chat => chat.turnCount > 0).map(chat => chat.id));
+		return offeredIssueStatus(issue.tracker.status, issue.tasks.map(task => ({ state: task.state, started: started.has(task.id) })), issue.pullRequests.some(link => link.snapshot?.state === 'merged'), statuses);
+	}
+
+	private offerAction(issue: IFleetIssue): IFleetIssueAction | undefined {
+		const status = this.offeredStatus(issue);
+		return status && { id: 'offer', label: localize('voltFleetIssues.moveTo', "Move to {0}", status.name), icon: Codicon.arrowRight, run: () => void this.setField([issue], 'status', status) };
+	}
+
+	/** Whether the issue's tracker lets Volt change the field: what a drag asks before it takes a drop. */
+	canSet(issue: IFleetIssue, field: 'status' | 'assignee'): boolean {
+		const connection = this.connectionOf(issue);
+		return !!connection && VOLT_TRACKER_CAPABILITIES[connection.provider][field === 'status' ? 'supportsStatusUpdates' : 'supportsAssignees'];
+	}
+
+	/** Sets a status or an assignee already chosen (a drop, an offer), matched in each issue's own tracker; `null` takes the assignee off. */
+	async setField(issues: readonly IFleetIssue[], field: 'status' | 'assignee', option: IIssueOption | null): Promise<void> {
+		if (field === 'status') {
+			const able = this.able(issues, 'supportsStatusUpdates');
+			const status = this.statusField();
+			this.applyOption(able, option, await this.optionsOf(able, status.options), status);
+		} else {
+			const able = this.able(issues, 'supportsAssignees');
+			const assignee = this.assigneeField();
+			this.applyOption(able, option, option ? await this.optionsOf(able, assignee.options) : new Map(), assignee);
+		}
+	}
+
+	/** A drop on one of Volt's own groups: a chat drafted on each, or the tracker's first done or open status. */
+	async drop(issues: readonly IFleetIssue[], action: IssueDropAction): Promise<void> {
+		if (action === 'start') {
+			for (const issue of issues) {
+				await this.start(issue, { background: true });
+			}
+			return;
+		}
+		const able = this.able(issues, 'supportsStatusUpdates');
+		const options = await this.optionsOf(able, issue => this.statusesOf(issue));
+		void changeIssues(this.trackers, this.notifications, able.flatMap((issue): IIssueChangeRequest[] => {
+			const status = issueDropStatus(action, options.get(issue.key) ?? []);
+			return status ? [{ ref: issue.ref, label: issue.label, change: { statusId: status.id } }] : [];
+		}));
+	}
+
 	pickStatus(issues: readonly IFleetIssue[]): Promise<void> {
 		const able = this.able(issues, 'supportsStatusUpdates');
 		return this.pickOne(able, {
@@ -779,12 +854,14 @@ export class AgentFleetIssueActions {
 		type Pick = { readonly run: () => void };
 		const item = (id: string, label: string, icon: ThemeIcon, run: () => void, keybinding?: string): IVoltMenuItem<Pick> => ({ id, label, icon, ...(keybinding ? { keybinding } : {}), data: { run } });
 		const primary = this.primaryAction(issue);
+		const offer = this.offerAction(issue);
 		const chat = issue.chats[0];
 		const tracker = VOLT_TICKET_PROVIDER_LABELS[issue.ref.provider];
 		const sections: IVoltMenuSection<Pick>[] = [
 			{
 				id: 'work', items: [
 					...(primary ? [item('primary', primary.label, primary.icon, primary.run, isMacintosh ? '\u2318\u21b5' : 'Ctrl+Enter')] : []),
+					...(offer ? [item('offer', offer.label, offer.icon, offer.run)] : []),
 					...(issue.workflow.stage !== 'backlog' ? [item('another', localize('voltFleetIssues.another', "Start Another Agent"), Codicon.add, () => this.start(issue))] : []),
 					...(chat ? [item('chat', localize('voltFleetIssues.openChat', "Open Chat"), Codicon.commentDiscussion, () => this.openChat(chat.id), 'Enter')] : []),
 					item('ticket', localize('voltFleetIssues.openTicket2', "Open Ticket"), Codicon.issues, () => this.openIssue(issue)),
