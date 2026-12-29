@@ -204,6 +204,14 @@ browser without Volt and wait 2 seconds.
 <Screenshot src="/docs/shots/tools/automations-2.webp" alt="The Automations calendar with scheduled and finished runs" caption="Runs on the calendar." />
 ```
 
+## tools/mission-control
+
+`tools/mission-control.mdx`, in the introduction. No scene: it needs a signed-in agent and a few chats to ask about.
+
+```mdx
+<Screenshot src="/docs/shots/tools/mission-control.webp" alt="Mission Control in the main area, answering a question with links to two chats" caption="Mission Control: one chat for all of Volt." />
+```
+
 ## tools/motion
 
 `tools/motion.mdx`, in the introduction. Scene: `tools/motion.json`.

@@ -81,6 +81,7 @@ import { RemoteAgentRuntimeService } from '../../../../services/voltAgentServer/
 import { RemoteVoltHostToolService } from '../../../../services/voltAgentServer/common/remoteVoltHostToolService.js';
 import { IVoltChannelsService } from '../../../../../platform/voltChannels/common/voltChannelsService.js';
 import { RemoteVoltChannelsService } from '../../../../services/voltAgentServer/common/remoteVoltChannelsService.js';
+import { IVoltMissionControlService, RemoteVoltMissionControlService } from '../../../../services/voltAgentServer/common/voltMissionControlService.js';
 import { RemoteVoltRelayService } from '../../../../services/voltAgentServer/common/remoteVoltRelayService.js';
 import { RemoteVoltProjectSpacesService } from '../../../../services/voltAgentServer/common/remoteVoltProjectSpacesService.js';
 import { IVoltProjectSpacesService } from '../../../../services/voltRuntime/common/projectSpaces.js';
@@ -213,6 +214,7 @@ registerSingleton(IVoltArtifactStore, RemoteVoltArtifactStore, InstantiationType
 // The relay lives with the agents (webhook automations run with no window open), as on the desktop with the agent server on.
 registerSingleton(IVoltRelayService, RemoteVoltRelayService, InstantiationType.Delayed);
 registerSingleton(IVoltChannelsService, RemoteVoltChannelsService, InstantiationType.Delayed);
+registerSingleton(IVoltMissionControlService, RemoteVoltMissionControlService, InstantiationType.Delayed);
 setAgentSessionControlFactory((input, instantiationService) => instantiationService.createInstance(RemoteAgentSessionControl, input));
 
 //#endregion

@@ -76,7 +76,8 @@ import { IAgentRunGroupService } from '../../../workbench/services/voltRuntime/c
 import { AgentWorkspaceMover } from '../../../workbench/contrib/voltAgent/browser/orchestration/agentWorkspaceMover.js';
 import { CHECKPOINT_BEGIN_TURN_COMMAND_ID, IAgentCheckpointService } from '../../../workbench/contrib/voltAgent/browser/review/agentCheckpointService.js';
 import { IAgentEditsService } from '../../../workbench/contrib/voltAgent/browser/review/agentEditsService.js';
-import { attachSessionToProject } from '../../../workbench/contrib/voltAgent/browser/workspace/agentShell.js';
+import { AGENT_SCRATCH_WORKSPACE_ID, scratchProjectLabel } from '../../../workbench/contrib/voltAgent/browser/home/agentHomeWorkspace.js';
+import { attachSessionToProject, bindingFromProject } from '../../../workbench/contrib/voltAgent/browser/workspace/agentShell.js';
 import { IAgentWorkspaceService } from '../../../workbench/contrib/voltAgent/browser/workspace/agentWorkspace.js';
 import { ToolEngineConnection } from '../../../workbench/services/voltRuntime/browser/toolIntel/toolEngineConnection.js';
 import { VoltHostMcpBridge } from '../../../workbench/contrib/voltAgent/common/voltHostMcpBridge.js';
@@ -135,6 +136,7 @@ import { importDesktopStorage, ServerCommandService, ServerConsoleLogger, Server
 import { ServerSessionHost } from './serverSessionHost.js';
 import { ServerTerminals } from './serverTerminals.js';
 import { ServerChannels } from './serverChannels.js';
+import { ServerMissionControl } from './serverMissionControl.js';
 import { ServerRelay } from './serverRelay.js';
 import { ServerRelayAddress } from './serverRelayAddress.js';
 import { ServerCloud } from './serverCloud.js';
@@ -494,6 +496,18 @@ export async function main(argv: string[]): Promise<void> {
 		whenReady: automations.whenReady,
 		attachChat: (chatId, project) => instantiationService.invokeFunction(accessor => attachSessionToProject(accessor.get(IVoltSessionContextService), accessor.get(IAgentWorkspaceService), accessor.get(IAgentHistoryService), chatId, project)),
 	}));
+	// The one chat for all of Volt: here, so it answers with no window open.
+	disposables.add(new ServerMissionControl(protocol, {
+		dir: paths.dir,
+		bindScratch: (sessionId, folder) => instantiationService.invokeFunction(accessor => {
+			const sessionContext = accessor.get(IVoltSessionContextService);
+			const project = sessionContext.registerScratchProject(URI.file(folder), scratchProjectLabel());
+			if (sessionContext.bindSession(sessionId, project.id)) {
+				history.pinSessionWorkspace(sessionId, { id: AGENT_SCRATCH_WORKSPACE_ID, label: project.displayName, folders: [folder] });
+				accessor.get(IAgentWorkspaceService).bindProject(sessionId, bindingFromProject(project));
+			}
+		}),
+	}, history));
 	const ownerOnly = (role: string) => {
 		if (role !== 'owner') {
 			throw Object.assign(new Error('Only Volt on this computer can pair or remove devices.'), { code: 'Forbidden' });

@@ -90,6 +90,7 @@ import { CONFIRM_DESTRUCTIVE_SETTING, destructiveReason } from '../common/audit/
 import { formatPrimerFiles, IPrimerEntry, preflightPlan, PRIMER_SKIP_DIRS, primerCandidate, rankPrimerFiles, selectPrimerFiles } from '../common/harness/preflight.js';
 import { IWorkspaceSnapshot, WORKSPACE_SNAPSHOT_COMMAND_ID, workspaceContextKey, workspaceLeadText } from '../common/harness/workspaceContext.js';
 import { misroutedProjects, routeNote } from '../common/orchestration/agentFleet.js';
+import { sessionRole } from '../common/orchestration/missionControl.js';
 import { taskModelGuide } from '../common/orchestration/modelRouting.js';
 import { providerFamily } from './providers/providerFamily.js';
 import { INativeLoopMessage } from '../common/harness/nativeLoop.js';
@@ -3578,6 +3579,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		}
 		state.instructions = instructions;
 		const facts = this.environmentFacts(root);
+		const role = sessionRole(session.sessionId);
 		const tools = [...this.workspaceTools(session, state), ...mcpTools];
 		// After a move the model reads where it works now before the prompt.
 		const moved = session.moved?.model;
@@ -3592,9 +3594,10 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			projectInstructions,
 			rules: alwaysRules(instructions.rules),
 			skills: instructionsIndex(instructions.skills, instructions.rules),
-			memory: memoryContext,
+			memory: role ? undefined : memoryContext,
 			tools,
 		});
+		const systemPrompt = role ? `${role.text}\n\n${turn.prompt}` : turn.prompt;
 		const selected = tools.filter(tool => turn.toolNames.includes(tool.name));
 		// Hooks run around every call; the schemas sent to the model are the tools' own.
 		const registry = new Map(selected.map(tool => [tool.name, this.hooks.wrapTool(tool, hookContext)]));
@@ -3603,10 +3606,10 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		const schemas = toolSchemas(selected);
 		const contextWindow = item.capabilities.contextWindow || DEFAULT_MODEL_CAPABILITIES.contextWindow;
 		const serverClearsToolResults = profile.providerId === 'anthropic' && (!profile.endpoint?.baseURL || /^https:\/\/api\.anthropic\.com\/?$/.test(profile.endpoint.baseURL));
-		const system: INativeLoopMessage = { role: 'system', content: turn.prompt };
+		const system: INativeLoopMessage = { role: 'system', content: systemPrompt };
 		// Claude signs its reasoning over the system prompt and tools. When either changed since the
 		// last run (mode, date, rules, memory, MCP tools), replaying the old blocks would be rejected.
-		const prefix = promptPrefixKey(turn.prompt, schemas);
+		const prefix = promptPrefixKey(systemPrompt, schemas);
 		if (state.prefix !== prefix) {
 			if (dropBoundReasoning(transcript)) {
 				this.journal.invalidate(session.sessionId);
@@ -3653,7 +3656,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		let compactions = 0;
 		const compact = async (messages: INativeLoopMessage[], aggressive: boolean, prepared?: IPreparedCompaction) => {
 			const shrank = await this.compactNative(session, run, state, messages, {
-				provider, profile, apiKey, item, system: turn.prompt, contextWindow, aggressive, token: cancel, cached, ...(prepared ? { prepared } : {}),
+				provider, profile, apiKey, item, system: systemPrompt, contextWindow, aggressive, token: cancel, cached, ...(prepared ? { prepared } : {}),
 			});
 			if (shrank) {
 				compactions++;
@@ -3673,7 +3676,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 				compactions,
 				cts,
 				done: false,
-				summary: this.inContextSummary(messages.slice(), { files: state.ledger.summary(), todo: state.todo }, { provider, profile, apiKey, item, system: turn.prompt, token: cts.token, cached }),
+				summary: this.inContextSummary(messages.slice(), { files: state.ledger.summary(), todo: state.todo }, { provider, profile, apiKey, item, system: systemPrompt, token: cts.token, cached }),
 			};
 			void job.summary.finally(() => {
 				job.done = true;
@@ -3795,7 +3798,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 					// Old screenshots are pruned in batches, so the cached prompt prefix rarely changes.
 					let edited = pruneImages(messages) > 0;
 					if (step > 1 || messages.length > 2) {
-						let estimate = Math.max(state.promptTokens, estimateTokens(turn.prompt) + totalTokens(messages));
+						let estimate = Math.max(state.promptTokens, estimateTokens(systemPrompt) + totalTokens(messages));
 						// Anthropic's own API clears old tool results server-side; everyone else gets the same here.
 						if (!serverClearsToolResults) {
 							const before = messages.slice();
@@ -3805,7 +3808,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 								// What was cleared stays in storage, where search_history finds it.
 								void this.journal.archive(session.sessionId, before.filter((message, i) => message !== messages[i]
 									&& ((message.role === 'tool' && message.content !== messages[i].content) || (message.role === 'assistant' && message.toolCalls !== messages[i].toolCalls))));
-								estimate = Math.max(state.promptTokens - freed, estimateTokens(turn.prompt) + totalTokens(messages));
+								estimate = Math.max(state.promptTokens - freed, estimateTokens(systemPrompt) + totalTokens(messages));
 								this.logService.info(`[volt] cleared ${freed} tokens of old tool results in ${session.sessionId}`);
 							}
 						}
@@ -5189,7 +5192,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 	private askWorkspaceSnapshot(session: ISessionState, request: IVoltSendRequest, intent: IIntent): Promise<IWorkspaceSnapshot | undefined> | undefined {
 		// A subagent reports to another agent, not to the user looking at the window. "hi" or "thanks"
 		// needs no workspace either (~160 tokens): nothing is marked sent, so the next real request carries it.
-		if (session.subagent || intent.smallTalk || isCompactCommand(request.text) || isVoltNote(request.text)) {
+		if (session.subagent || sessionRole(session.sessionId) || intent.smallTalk || isCompactCommand(request.text) || isVoltNote(request.text)) {
 			return undefined;
 		}
 		return this.commandService.executeCommand<IWorkspaceSnapshot | undefined>(WORKSPACE_SNAPSHOT_COMMAND_ID, session.sessionId).catch(() => undefined);
@@ -5205,6 +5208,17 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 	/** What `buildAcpLead` reads, and nothing else: the lead is built on every turn's critical path. */
 	private async contextPackInput(session: ISessionState, mode: VoltMode, intent: IIntent, withMemory: boolean, indexed: Promise<boolean>): Promise<IContextPackInput> {
 		const root = this.executionRoot(session);
+		const role = sessionRole(session.sessionId);
+		if (role) {
+			// It works through Volt's tools and in no project: none of a project chat's notes or memory.
+			return {
+				role,
+				mode,
+				intent: { ...intent, groups: this.effectiveGroups(session, intent), uiWork: false, wantsPreview: false },
+				environment: this.environmentFacts(root),
+				...(session.pinnedRules?.length ? { pinnedRules: session.pinnedRules } : {}),
+			};
+		}
 		// A subagent's agent has only its profile's host tool groups: its notes name only those tools.
 		const groups = session.subagent ? SUBAGENT_HOST_TOOL_GROUPS[session.subagent] : undefined;
 		const has = (group: VoltHostToolGroup) => !groups || groups.includes(group);

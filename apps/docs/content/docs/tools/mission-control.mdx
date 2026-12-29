@@ -1,0 +1,43 @@
+---
+title: Mission Control
+description: >-
+  One chat that answers for all of Volt: it looks up your chats, tickets, notes, artifacts and automations, and starts
+  or steers chats in the right project.
+icon: RadioTower
+---
+
+Mission Control is one chat for everything in Volt. Ask it what is going on, where something was decided, or to get work
+started. It belongs to no project, and it starts knowing nothing: it looks things up in Volt and links what it found.
+
+## Open Mission Control
+
+Click **Mission Control**, the first icon in the column at the left edge, or run **Volt: Show Mission Control** from the
+command palette. It is the same chat every time, in every window.
+
+The chat lives in Volt's agent server. With **Volt Agent Server: Enabled** turned off there is no server to keep it, and
+the button opens the Ask chat of the [Fleet](/docs/tools/fleet) page instead.
+
+## How it answers
+
+- **A question** gets a short answer with links to the chats, tickets or notes it rests on. Click one to open it.
+- **Work to do** goes to a chat in the project it belongs to. Mission Control continues the chat that is already on it, or
+  starts one, and answers with its link: "started *Fix the login redirect* in #web".
+
+It describes chats with four words: **Needs Attention**, **Working**, **Done** and **Draft**.
+
+## Example: pick up where you left off
+
+You remember fixing a login bug last week, and it is back. You do not remember which project it was in.
+
+```text
+The login redirect loops again. Who fixed it last time, and is anything open about it?
+```
+
+Mission Control searches every project and answers with the chat that fixed it, the file it changed and the open ticket.
+Then tell it what to do:
+
+```text
+Continue that chat: it loops again when the session cookie is expired. Add a test for it.
+```
+
+It sends the message to that chat, and you follow the work there.

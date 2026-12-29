@@ -29,6 +29,7 @@ import { AgentTicketPageInput } from '../tickets/agentTicketPageInput.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { OPEN_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
 import { OPEN_MISSION_CONTROL_COMMAND_ID } from '../home/agentIconColumn.js';
+import { IVoltMissionControlService } from '../../../../services/voltAgentServer/common/voltMissionControlService.js';
 import { fleetAskSession, guideFleetAskSession } from './fleetAskSession.js';
 
 // Window side only: the board reads this window's chats and answers its requests.
@@ -60,11 +61,15 @@ registerAction2(class extends Action2 {
 	constructor() {
 		super({ id: OPEN_MISSION_CONTROL_COMMAND_ID, visibility: 'public', title: localize2('voltMissionControl.open', "Show Mission Control"), category: localize2('volt', "Volt"), f1: true });
 	}
-	/** The chat of Fleet's Ask panel, in the main area. */
+	/** The agent server's own chat, in the main area. A window that runs its agents itself shows Fleet's Ask chat. */
 	override async run(accessor: ServicesAccessor): Promise<void> {
 		const commandService = accessor.get(ICommandService);
-		const sessionId = fleetAskSession(accessor);
-		guideFleetAskSession(accessor, sessionId, 'agents');
+		const instantiationService = accessor.get(IInstantiationService);
+		const sessionId = await accessor.get(IVoltMissionControlService).session() ?? instantiationService.invokeFunction(inner => {
+			const id = fleetAskSession(inner);
+			guideFleetAskSession(inner, id, 'agents');
+			return id;
+		});
 		await commandService.executeCommand(OPEN_AGENT_COMMAND_ID, sessionId);
 	}
 });
