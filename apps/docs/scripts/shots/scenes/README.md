@@ -1,8 +1,12 @@
 # Scenes waiting to be captured
 
-One scene per shot a docs page names and `npm run check:shots` reports as missing: `scenes/<section>/<page>.json` makes
+Shots the docs should have but do not have yet: `scenes/<section>/<page>.json` makes
 `public/docs/shots/<section>/<page>.webp`. They were written from the code and have **not been run yet**, so expect to
-adjust a label or a wait. Delete a scene once its shot is committed.
+adjust a label or a wait.
+
+The pages do not name these shots, because `npm run check:shots` fails on a `<Screenshot>` with no image.
+[pending.md](pending.md) keeps each tag and the heading it goes under, and also lists the shots that still need a scene.
+Once a shot is captured, put its tag back, then delete its scene and its entry there.
 
 ```sh
 node apps/docs/scripts/shots/launch.mjs --port 9561 --root /private/tmp/vd-shots
