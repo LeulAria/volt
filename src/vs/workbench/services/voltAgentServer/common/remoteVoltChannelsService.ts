@@ -7,7 +7,7 @@ import { Emitter, Event } from '../../../../base/common/event.js';
 import { Disposable } from '../../../../base/common/lifecycle.js';
 import { localize } from '../../../../nls.js';
 import { VoltChannelKind } from '../../../../platform/voltChannels/common/voltChannels.js';
-import { CHANNELS_CHANGED_NOTICE, IVoltChannelCatalogEntry, IVoltChannelConnectOptions, IVoltChannelsService, IVoltChannelsState, VoltChannelRole } from '../../../../platform/voltChannels/common/voltChannelsService.js';
+import { CHANNELS_CHANGED_NOTICE, IVoltChannelCatalogEntry, IVoltChannelConnectOptions, IVoltChannelsService, IVoltChannelsState } from '../../../../platform/voltChannels/common/voltChannelsService.js';
 import { IAgentServerClientService } from './agentServerClient.js';
 
 /** Chat apps as a window sees them: the agent server holds the connections, so they work with no window open. */
@@ -53,12 +53,20 @@ export class RemoteVoltChannelsService extends Disposable implements IVoltChanne
 		return this.call('setDefaultProject', kind, projectId);
 	}
 
-	approve(kind: VoltChannelKind, personId: string, role: VoltChannelRole): Promise<void> {
-		return this.call('approve', kind, personId, role);
+	approve(kind: VoltChannelKind, personId: string): Promise<void> {
+		return this.call('approve', kind, personId);
 	}
 
-	approveCode(code: string, role: VoltChannelRole): Promise<void> {
-		return this.call('approveCode', code, role);
+	approveCode(code: string): Promise<void> {
+		return this.call('approveCode', code);
+	}
+
+	makeOwner(kind: VoltChannelKind, personId: string): Promise<void> {
+		return this.call('makeOwner', kind, personId);
+	}
+
+	makeMember(kind: VoltChannelKind, personId: string): Promise<void> {
+		return this.call('makeMember', kind, personId);
 	}
 
 	block(kind: VoltChannelKind, personId: string): Promise<void> {
@@ -102,6 +110,14 @@ export class UnavailableVoltChannelsService implements IVoltChannelsService {
 	}
 
 	approveCode(): Promise<void> {
+		return this.refuse();
+	}
+
+	makeOwner(): Promise<void> {
+		return this.refuse();
+	}
+
+	makeMember(): Promise<void> {
 		return this.refuse();
 	}
 

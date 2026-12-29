@@ -76,6 +76,9 @@ suite('Volt channels: host', () => {
 			assert.doesNotMatch(sender.name, /["<>\n]/);
 		}
 		assert.match(channelPrompt('Telegram', { name: 'O\'Brien & Co', role: 'owner' }, 'hi').text, /sender="O&#39;Brien &amp; Co"/);
+		// A long name is cut, never inside a character.
+		const { name } = channelPrompt('Telegram', { name: `a${'\u{1F600}'.repeat(200)}`, role: 'member' }, 'hi').sender;
+		assert.ok(name.length <= 60 && !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(name));
 	});
 
 	test('a name from the app is cleaned before the agent or Volt sees it', async () => {
@@ -175,11 +178,50 @@ suite('Volt channels: host', () => {
 		await w.idle();
 		assert.strictEqual(w.telegram.posted.length, 3);
 
-		await assert.rejects(w.host.approveCode('WRONG123', 'owner'));
-		await w.host.approveCode(pending.code!.toLowerCase(), 'member');
+		await assert.rejects(w.host.approveCode('WRONG123'));
+		await w.host.approveCode(pending.code!.toLowerCase());
 		w.telegram.message('Now run the tests', 7);
 		await until('a chat', () => w.chats.started.length === 1);
 		assert.strictEqual(w.chats.started[0].prompt.sender.role, 'member');
+	});
+
+	test('a stranger in a room gets no code, also when they name the bot', async () => {
+		const w = world();
+		await w.connectTelegram();
+		await w.connectSlack();
+		w.telegram.message('let me in', 7, { chat: -50, type: 'supergroup', mention: true });
+		w.slack.message('<@UBOT> let me in', 'USTRANGER', '10.1');
+		await w.idle();
+		assert.deepStrictEqual([w.telegram.posted.length, w.slack.posted.length, w.chats.started.length], [0, 0, 0]);
+		assert.ok(!(await w.host.getState()).people.some(person => person.state === 'pending'));
+		// Directly, they get one.
+		w.telegram.message('let me in', 7);
+		await until('a code', () => w.telegram.posted.length === 1);
+	});
+
+	test('approving makes a member; an owner takes a second step for someone approved', async () => {
+		const w = world();
+		await w.connectTelegram();
+		const role = async (id: string) => (await w.host.getState()).people.filter(person => person.id === id).map(person => `${person.state} ${person.role}`);
+		w.telegram.message('Hi', 7);
+		w.telegram.message('Hi', 8);
+		await until('two codes', () => w.telegram.posted.length === 2);
+		await w.idle();
+		await assert.rejects(w.host.setRole('telegram', '7', 'owner'), /Approve that person first/);
+		await w.host.approve('telegram', '7');
+		await w.host.approveCode((await w.host.getState()).people.find(person => person.id === '8')!.code!);
+		assert.deepStrictEqual([await role('7'), await role('8')], [['approved member'], ['approved member']]);
+
+		await w.host.setRole('telegram', '7', 'owner');
+		assert.deepStrictEqual(await role('7'), ['approved owner']);
+		await w.host.approve('telegram', '7');
+		assert.deepStrictEqual(await role('7'), ['approved owner']);
+		// Not by the id of another app, and not for someone blocked.
+		await assert.rejects(w.host.setRole('slack', '8', 'owner'));
+		await w.host.block('telegram', '7');
+		await assert.rejects(w.host.setRole('telegram', '7', 'owner'));
+		await w.host.approve('telegram', '7');
+		assert.deepStrictEqual(await role('7'), ['approved member']);
 	});
 
 	test('a code expires, and a blocked person hears nothing', async () => {
@@ -190,7 +232,7 @@ suite('Volt channels: host', () => {
 		await w.idle();
 		const code = (await w.host.getState()).people.find(person => person.id === '7')!.code!;
 		await w.clock.advance(CHANNEL_CODE_TTL_MS + 1);
-		await assert.rejects(w.host.approveCode(code, 'member'));
+		await assert.rejects(w.host.approveCode(code));
 		await w.host.block('telegram', '7');
 		w.telegram.message('Hi again', 7);
 		await w.idle();
@@ -284,7 +326,7 @@ suite('Volt channels: host', () => {
 		};
 		assert.deepStrictEqual(await press(async () => undefined), ['r1:allow']);
 		assert.deepStrictEqual(await press(w => w.clock.advance(CHANNEL_APPROVAL_TTL_MS + 1)), []);
-		assert.deepStrictEqual(await press(w => w.host.approve('telegram', '1', 'member')), []);
+		assert.deepStrictEqual(await press(w => w.host.setRole('telegram', '1', 'member')), []);
 		assert.deepStrictEqual(await press(w => w.host.block('telegram', '1').then(() => undefined)), []);
 		assert.deepStrictEqual(await press(async w => { w.chats.chats.get('agent-1')!.pending = [{ ...approval('r1'), args: '["edit","another file"]' } as ChannelPending]; }), []);
 		assert.deepStrictEqual(await press(async w => { w.chats.chats.get('agent-1')!.pending = [approval('r1', false)]; }), []);

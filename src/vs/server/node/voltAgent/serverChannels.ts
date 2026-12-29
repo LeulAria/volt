@@ -20,7 +20,7 @@ import { toWire } from '../../../platform/voltAgentServer/common/wire.js';
 import { VOLT_CHANNEL_PROVIDERS } from '../../../platform/voltChannels/common/channelCatalog.js';
 import { ChannelHost } from '../../../platform/voltChannels/common/channelHost.js';
 import { ChannelMissionControl, ChannelPending, ChannelResultRenderer, IChannelChats, IChannelChatStart, IChannelChatStatus, IChannelProject, IChannelProjects, IChannelPrompt } from '../../../platform/voltChannels/common/channelHostTypes.js';
-import { ChannelStore, IChannelBindingRecord, VoltChannelRole } from '../../../platform/voltChannels/common/channelStore.js';
+import { ChannelStore, IChannelBindingRecord } from '../../../platform/voltChannels/common/channelStore.js';
 import { clipText } from '../../../platform/voltChannels/common/channelSupport.js';
 import { VoltChannelKind } from '../../../platform/voltChannels/common/voltChannels.js';
 import { CHANNELS_CHANGED_NOTICE, IVoltChannelConnectOptions } from '../../../platform/voltChannels/common/voltChannelsService.js';
@@ -366,12 +366,6 @@ export class ServerChannels extends Disposable {
 			return value;
 		};
 		const kind = (value: unknown) => text(value) as VoltChannelKind;
-		const role = (value: unknown): VoltChannelRole => {
-			if (value !== 'owner' && value !== 'member') {
-				throw new Error('A role is owner or member.');
-			}
-			return value;
-		};
 		const { host } = this;
 		this._register(protocol.registerMethods('channels', {
 			catalog: ctx => {
@@ -396,13 +390,21 @@ export class ServerChannels extends Disposable {
 				ownerOnly(ctx);
 				return host.setDefaultProject(kind(app), typeof project === 'string' && project ? project : undefined);
 			},
-			approve: (ctx, app, person, as) => {
+			approve: (ctx, app, person) => {
 				ownerOnly(ctx);
-				return host.approve(kind(app), text(person), role(as));
+				return host.approve(kind(app), text(person));
 			},
-			approveCode: (ctx, code, as) => {
+			approveCode: (ctx, code) => {
 				ownerOnly(ctx);
-				return host.approveCode(text(code), role(as));
+				return host.approveCode(text(code));
+			},
+			makeOwner: (ctx, app, person) => {
+				ownerOnly(ctx);
+				return host.setRole(kind(app), text(person), 'owner');
+			},
+			makeMember: (ctx, app, person) => {
+				ownerOnly(ctx);
+				return host.setRole(kind(app), text(person), 'member');
 			},
 			block: (ctx, app, person) => {
 				ownerOnly(ctx);

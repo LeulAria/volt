@@ -67,10 +67,16 @@ export interface IVoltChannelsService {
 	/** Also forgets the app's people, threads and tokens. */
 	disconnect(kind: VoltChannelKind): Promise<void>;
 	setDefaultProject(kind: VoltChannelKind, projectId: string | undefined): Promise<void>;
-	/** Approves someone waiting, or changes a person's role. */
-	approve(kind: VoltChannelKind, personId: string, role: VoltChannelRole): Promise<void>;
+	/** Approves someone waiting, always as a member. */
+	approve(kind: VoltChannelKind, personId: string): Promise<void>;
 	/** The same, by the code the person reads out. */
-	approveCode(code: string, role: VoltChannelRole): Promise<void>;
+	approveCode(code: string): Promise<void>;
+	/**
+	 * Makes an approved person an owner: they steer every task and answer approvals. Confirm it with the
+	 * user first, showing the app and the stable id, since anyone can take any name.
+	 */
+	makeOwner(kind: VoltChannelKind, personId: string): Promise<void>;
+	makeMember(kind: VoltChannelKind, personId: string): Promise<void>;
 	block(kind: VoltChannelKind, personId: string): Promise<void>;
 }
 

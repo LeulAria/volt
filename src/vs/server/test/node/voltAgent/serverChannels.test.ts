@@ -53,7 +53,10 @@ suite('Volt agent server: chat apps', () => {
 		assert.deepStrictEqual((await call(owner, 'catalog') as IVoltChannelCatalogEntry[]).map(item => [item.kind, item.stage]), [['telegram', 'beta'], ['slack', 'beta']]);
 		assert.deepStrictEqual(await call(owner, 'getState') as IVoltChannelsState, { available: true, connections: [], people: [] });
 		await assert.rejects(call(owner, 'connect', 'telegram', {}), /needs a value/);
-		await assert.rejects(call(owner, 'approve', 'telegram', '1', 'admin'), /owner or member/);
+		// Whoever nobody approved cannot be let in or promoted, whatever else is passed.
+		await assert.rejects(call(owner, 'approve', 'telegram', '1', 'owner'), /not waiting/);
+		await assert.rejects(call(owner, 'makeOwner', 'telegram', '1'), /Approve that person first/);
+		await assert.rejects(call(owner, 'makeOwner', 'telegram'), /Expected text/);
 		assert.strictEqual(channels.active, false);
 		await channels.flush();
 		assert.deepStrictEqual(await fs.readdir(dir), []);

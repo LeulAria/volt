@@ -52,7 +52,7 @@ function maySteer(person: Pick<IChannelPersonRecord, 'id' | 'role'>, binding: Pi
 
 /** One line, at most {@link MAX_ATTRIBUTE_CHARS}, that cannot end the attribute or the tag it is in. */
 function attribute(value: string): string {
-	const line = value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_ATTRIBUTE_CHARS);
+	const line = clipText(value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim(), MAX_ATTRIBUTE_CHARS);
 	return line.replace(/[&<>"']/g, character => ATTRIBUTE_ESCAPES[character]);
 }
 
@@ -358,15 +358,23 @@ export class ChannelHost extends Disposable {
 		}
 	}
 
-	async approve(kind: VoltChannelKind, personId: string, role: VoltChannelRole): Promise<void> {
+	/** Lets someone in as a member. */
+	async approve(kind: VoltChannelKind, personId: string): Promise<void> {
 		await this.start();
-		await this.people.approve(kind, personId, role);
+		await this.people.approve(kind, personId);
 		this._onDidChange.fire();
 	}
 
-	async approveCode(code: string, role: VoltChannelRole): Promise<void> {
+	async approveCode(code: string): Promise<void> {
 		await this.start();
-		await this.people.approveCode(code, role);
+		await this.people.approveCode(code);
+		this._onDidChange.fire();
+	}
+
+	/** Makes an approved person an owner, or a member again. Volt asks before it calls this for an owner. */
+	async setRole(kind: VoltChannelKind, personId: string, role: VoltChannelRole): Promise<void> {
+		await this.start();
+		await this.people.setRole(kind, personId, role);
 		this._onDidChange.fire();
 	}
 
@@ -441,7 +449,8 @@ export class ChannelHost extends Disposable {
 		}
 		const person = this.people.approved(kind, message.from.id);
 		if (!person) {
-			if (addressed) {
+			// Never in a room: everyone there would read the code, and a stranger could make Volt post.
+			if (message.direct) {
 				await this.pair(connection, message);
 			}
 			return;

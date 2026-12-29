@@ -5,6 +5,7 @@
 
 import { localize } from '../../../nls.js';
 import { ChannelStore, IChannelPersonRecord, VoltChannelRole } from './channelStore.js';
+import { clipText } from './channelSupport.js';
 import { IVoltChannelPerson, VoltChannelKind } from './voltChannels.js';
 
 /** A code works this long. */
@@ -22,7 +23,7 @@ export interface IChannelPairingOptions {
 
 /** A name for a list or a prompt: one line, without the characters markup is made of. */
 export function safePersonName(name: string): string {
-	return name.replace(/[\p{Cc}\p{Cf}<>"`[\]()*_~\\]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Someone';
+	return clipText(name.replace(/[\p{Cc}\p{Cf}<>"`[\]()*_~\\]/gu, ' ').replace(/\s+/g, ' ').trim(), 60) || localize('voltChannels.someone', "Someone");
 }
 
 /**
@@ -65,26 +66,35 @@ export class ChannelPeople {
 		return kept ? code : undefined;
 	}
 
-	/** Approves the person whose code this is. */
-	async approveCode(code: string, role: VoltChannelRole): Promise<IChannelPersonRecord> {
+	/** Approves the person whose code this is, as a member. */
+	async approveCode(code: string): Promise<IChannelPersonRecord> {
 		const wanted = this.options.normalizeCode(code);
 		const person = this.list().find(item => item.state === 'pending' && !!item.code && this.options.normalizeCode(item.code) === wanted);
 		if (!person) {
 			throw new Error(localize('voltChannels.wrongCode', "That code is wrong or has expired. The person gets a new one with their next message."));
 		}
-		return this.set(person, 'approved', role);
+		return this.set(person, 'approved', 'member');
 	}
 
-	/** Approves (or changes the role of) someone in the list. */
-	approve(kind: VoltChannelKind, id: string, role: VoltChannelRole): Promise<IChannelPersonRecord> {
+	/** Approves someone in the list, always as a member. Who is approved already keeps their role. */
+	async approve(kind: VoltChannelKind, id: string): Promise<IChannelPersonRecord> {
 		const person = this.list().find(item => item.kind === kind && item.id === id);
 		if (!person) {
 			throw new Error(localize('voltChannels.notWaiting', "That person is not waiting any more. They get a new code with their next message."));
 		}
+		return person.state === 'approved' ? person : this.set(person, 'approved', 'member');
+	}
+
+	/** A second decision about someone approved, by the app's stable id: a name or a code is not enough to make an owner. */
+	async setRole(kind: VoltChannelKind, id: string, role: VoltChannelRole): Promise<IChannelPersonRecord> {
+		const person = this.approved(kind, id);
+		if (!person) {
+			throw new Error(localize('voltChannels.notApproved', "Approve that person first."));
+		}
 		return this.set(person, 'approved', role);
 	}
 
-	block(kind: VoltChannelKind, id: string): Promise<IChannelPersonRecord> {
+	async block(kind: VoltChannelKind, id: string): Promise<IChannelPersonRecord> {
 		const person = this.store.person(kind, id);
 		if (!person) {
 			throw new Error(localize('voltChannels.unknownPerson', "Volt does not know that person."));
