@@ -224,9 +224,9 @@ function own(bytes: Uint8Array): ArrayBuffer {
 	return copy.buffer;
 }
 
-export async function hmacSha256(secret: string, body: string): Promise<Uint8Array> {
+export async function hmacSha256(secret: string, body: string | Uint8Array): Promise<Uint8Array> {
 	const key = await globalThis.crypto.subtle.importKey('raw', own(utf8(secret)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-	return new Uint8Array(await globalThis.crypto.subtle.sign('HMAC', key, own(utf8(body))));
+	return new Uint8Array(await globalThis.crypto.subtle.sign('HMAC', key, own(typeof body === 'string' ? utf8(body) : body)));
 }
 
 /** A JWT signed with a service account's PKCS#8 key (RS256). */
@@ -248,7 +248,7 @@ export function sameSecret(a: string, b: string): boolean {
 }
 
 /** Whether `given` is the HMAC-SHA256 of the raw body, written the way the app writes it. */
-export async function isSignedBody(secret: string, body: string, given: string | undefined, encoding: 'hex' | 'base64', prefix = ''): Promise<boolean> {
+export async function isSignedBody(secret: string, body: string | Uint8Array, given: string | undefined, encoding: 'hex' | 'base64', prefix = ''): Promise<boolean> {
 	if (!secret || !given?.startsWith(prefix)) {
 		return false;
 	}
@@ -732,7 +732,8 @@ export abstract class VoltChannelBase extends Disposable implements IVoltChannel
 	private noteButtons(message: IVoltChannelOutgoing, sent: IVoltChannelSent, edited: boolean): void {
 		const buttons = (message.buttons ?? []).filter(button => button.action);
 		buttons.forEach(button => this.messageOfAction.set(button.action!, sent.messageId));
-		const actions = buttons.filter(button => !this.canShow(button)).map(button => button.action!);
+		const shown = this.shownButtons(message);
+		const actions = buttons.filter(button => !shown.includes(button)).map(button => button.action!);
 		for (const place of new Set([placeKey(message.conversation, message.thread), placeKey(message.conversation, sent.thread)])) {
 			if (actions.length) {
 				this.choices.set(place, { messageId: sent.messageId, actions });
@@ -750,9 +751,14 @@ export abstract class VoltChannelBase extends Disposable implements IVoltChannel
 
 	// #region Sending
 
+	/** The buttons the app shows as such. The others are written out, as links and numbered choices. */
+	private shownButtons(message: IVoltChannelOutgoing): IVoltChannelButton[] {
+		return (message.buttons ?? []).filter(button => this.canShow(button)).slice(0, this.limits.maxButtons ?? Infinity);
+	}
+
 	/** The messages one answer becomes, with the buttons on the last. */
 	protected parts(message: IVoltChannelOutgoing): IChannelPart[] {
-		const shown = (message.buttons ?? []).filter(button => this.canShow(button)).slice(0, this.limits.maxButtons ?? Infinity);
+		const shown = this.shownButtons(message);
 		const links = (message.buttons ?? []).filter(button => !shown.includes(button) && button.url).map(button => `[${button.label}](${button.url})`);
 		const choices = (message.buttons ?? []).filter(button => !shown.includes(button) && button.action).map(button => button.label);
 		const markdown = [message.markdown, links.join('\n'), choices.length ? `Reply with a number:\n${choices.map((choice, index) => `${index + 1}. ${choice}`).join('\n')}` : ''].filter(Boolean).join('\n\n');
@@ -1059,7 +1065,7 @@ export abstract class WebhookChannelBase extends VoltChannelBase {
 				this.io.log(`${this.label}: refused a delivery that was not signed by the app`);
 				return { status: 401 };
 			}
-			const body = parseJson(request.body);
+			const body = parseJson(request.rawBody ? new TextDecoder().decode(request.rawBody) : request.body);
 			if (!body) {
 				return { status: 400 };
 			}

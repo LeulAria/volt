@@ -84,6 +84,8 @@ export interface IVoltChannelRequest {
 	readonly query: Readonly<Record<string, string>>;
 	/** The body exactly as it arrived: the signature covers its bytes. */
 	readonly body: string;
+	/** The bytes of the body, where the host still has them: checked, and read, instead of `body`. */
+	readonly rawBody?: Uint8Array;
 	/** The relay checked the signature too. Channels still check it themselves, so a relay passes the signature header on. */
 	readonly verified?: boolean;
 }

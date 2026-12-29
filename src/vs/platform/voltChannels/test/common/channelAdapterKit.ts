@@ -9,7 +9,7 @@ import { Emitter } from '../../../../base/common/event.js';
 import { Disposable, DisposableStore } from '../../../../base/common/lifecycle.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
 import { Json, parseJson } from '../../common/channelKit.js';
-import { IVoltChannel, IVoltChannelAction, IVoltChannelIO, IVoltChannelMessage, IVoltChannelProvider, IVoltChannelSocket, IVoltChannelStream, VoltChannelState } from '../../common/voltChannels.js';
+import { IVoltChannel, IVoltChannelAction, IVoltChannelIO, IVoltChannelMessage, IVoltChannelProvider, IVoltChannelRequest, IVoltChannelSocket, IVoltChannelStream, VoltChannelState } from '../../common/voltChannels.js';
 
 /** Lets promises, WebCrypto and zero timers run. */
 export async function settle(rounds = 4): Promise<void> {
@@ -18,14 +18,14 @@ export async function settle(rounds = 4): Promise<void> {
 	}
 }
 
-export async function until(what: string, done: () => boolean): Promise<void> {
+export async function until(what: string | (() => string), done: () => boolean): Promise<void> {
 	for (let i = 0; i < 300; i++) {
 		if (done()) {
 			return;
 		}
 		await settle(1);
 	}
-	throw new Error(`did not happen: ${what}`);
+	throw new Error(`did not happen: ${typeof what === 'string' ? what : what()}`);
 }
 
 export interface ICall {
@@ -124,6 +124,8 @@ export class FakeNet extends Disposable implements IVoltChannelIO {
 	readonly kept = new Map<string, string>();
 	onSocket: ((socket: FakeSocket) => void) | undefined;
 	onStream: ((stream: FakeStream) => void) | undefined;
+	/** The channel on this internet, for apps that call it. */
+	channel: IVoltChannel | undefined;
 	private readonly queue: IReply[] = [];
 	private wake: (() => void) | undefined;
 
@@ -137,6 +139,12 @@ export class FakeNet extends Disposable implements IVoltChannelIO {
 	/** Later routes win, so a test can replace one. */
 	on(method: string, url: RegExp, reply: IReply | ((call: ICall, match: RegExpExecArray) => IReply | Promise<IReply>)): void {
 		this.routes.unshift({ method, url, reply: typeof reply === 'function' ? reply : () => reply });
+	}
+
+	/** The app calls the webhook. Returns the status it was answered with. */
+	async call(body: object | string, headers: Readonly<Record<string, string>>, more: Partial<IVoltChannelRequest> = {}): Promise<number> {
+		const answer = await this.channel!.receive!({ method: 'POST', query: {}, headers, body: typeof body === 'string' ? body : JSON.stringify(body), ...more });
+		return answer.status;
 	}
 
 	/** An answer for the next long poll. */
@@ -245,6 +253,7 @@ export class ChannelRun extends Disposable {
 	constructor(provider: IVoltChannelProvider, values: Readonly<Record<string, string>>, readonly net: FakeNet) {
 		super();
 		this.channel = this._register(provider.create(values, net));
+		net.channel = this.channel;
 		this._register(this.channel.onDidReceive(message => this.received.push(message)));
 		this._register(this.channel.onDidAct(action => this.acted.push(action)));
 		this._register(this.channel.onDidChangeState(state => this.states.push(state)));
@@ -252,7 +261,7 @@ export class ChannelRun extends Disposable {
 
 	async connected(): Promise<void> {
 		this.channel.start();
-		await until(`connected: ${JSON.stringify(this.channel.state)}`, () => this.channel.state.kind === 'connected');
+		await until(() => `connected: ${JSON.stringify(this.channel.state)}`, () => this.channel.state.kind === 'connected');
 		await settle();
 	}
 
@@ -383,7 +392,7 @@ export function adapterSuite(name: string, test_: IAdapterCase, more?: (start: (
 			const run = create();
 			test_.refuse(run.net);
 			run.channel.start();
-			await until(`an error: ${JSON.stringify(run.channel.state)}`, () => run.channel.state.kind === 'error');
+			await until(() => `an error: ${JSON.stringify(run.channel.state)}`, () => run.channel.state.kind === 'error');
 			const tries = () => run.net.calls.length + run.net.sockets.length + run.net.streams.length;
 			const before = tries();
 			await run.net.advance(3_600_000);
