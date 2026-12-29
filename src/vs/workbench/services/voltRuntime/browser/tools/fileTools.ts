@@ -44,6 +44,8 @@ export interface IFileToolHost {
 	readonly root: () => URI | undefined;
 	/** Readable roots outside the workspace, e.g. skill folders. */
 	readonly readRoots?: () => readonly URI[];
+	/** Folders outside the workspace the user gave this chat to edit, through its project. */
+	readonly writeRoots?: () => readonly URI[];
 	readonly ledger?: () => FileLedger | undefined;
 	readonly documents?: IToolDocuments;
 	/** Project rules whose globs match this file, attached the first time it is touched. */

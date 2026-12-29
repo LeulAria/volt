@@ -70,6 +70,8 @@ export interface IContextPackInput {
 	readonly sandboxed?: boolean;
 	/** Rules the user pinned on this chat, as written (see audit/pinnedRules). */
 	readonly pinnedRules?: readonly string[];
+	/** The project space the chat belongs to: names and refs only. `key` changes when the text does. */
+	readonly projectSpace?: { readonly key: string; readonly text: string };
 }
 
 export interface IEnvironmentFacts {
@@ -123,6 +125,10 @@ export function buildContextSections(input: IContextPackInput): IContextSection[
 	const pins = pinnedRulesNote((input.pinnedRules ?? []).map(text => ({ text })));
 	if (pins) {
 		sections.push({ id: 'pins', cacheable: false, text: pins });
+	}
+
+	if (input.projectSpace) {
+		sections.push({ id: 'space', cacheable: false, text: input.projectSpace.text });
 	}
 
 	if (input.taskBrief?.trim()) {

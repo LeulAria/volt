@@ -39,6 +39,8 @@ export interface IBuiltinToolServices {
 	readonly ledger?: () => FileLedger | undefined;
 	readonly documents?: IToolDocuments;
 	readonly readRoots?: () => readonly URI[];
+	/** Folders outside the workspace the user gave this chat to edit, through its project. */
+	readonly writeRoots?: () => readonly URI[];
 	readonly rulesFor?: (uri: URI) => string | undefined;
 	readonly codeIntel?: ICodeIntelHost;
 	/** Volt's unified search: the code index, FFF and ripgrep behind one API. */
@@ -65,6 +67,7 @@ export function createBuiltinTools(services: IBuiltinToolServices): IVoltTool[] 
 		fileService: services.fileService,
 		root: services.root,
 		readRoots: services.readRoots,
+		writeRoots: services.writeRoots,
 		ledger: services.ledger,
 		documents: services.documents,
 		rulesFor: services.rulesFor,

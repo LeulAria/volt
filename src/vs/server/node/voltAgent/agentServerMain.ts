@@ -114,6 +114,8 @@ import { IVoltHostToolService } from '../../../workbench/services/voltRuntime/co
 import { IAgentOrchestratorService } from '../../../workbench/services/voltRuntime/common/orchestration/orchestrator.js';
 import { IAgentRuntimeService } from '../../../workbench/services/voltRuntime/common/runtime.js';
 import { IVoltSessionContextService } from '../../../workbench/services/voltRuntime/common/sessionContext.js';
+import { IVoltProjectSpacesService } from '../../../workbench/services/voltRuntime/common/projectSpaces.js';
+import { VoltProjectSpacesService } from '../../../workbench/services/voltRuntime/common/projectSpacesService.js';
 import { RunModeTracker } from '../../../workbench/services/voltRuntime/common/hostSessionResolver.js';
 import { AgentServerApi, createCollections } from './serverApi.js';
 import { ServerVoice } from './serverVoice.js';
@@ -349,6 +351,7 @@ export async function main(argv: string[]): Promise<void> {
 	// The server has no windows: it keeps and lists every chat and project.
 	services.set(IVoltWindowScopeService, new SyncDescriptor(VoltWindowScopeService, [undefined, undefined, undefined]));
 	services.set(IVoltSessionContextService, new SyncDescriptor(VoltSessionContextService));
+	services.set(IVoltProjectSpacesService, new SyncDescriptor(VoltProjectSpacesService));
 	// Chat logs are on this machine's disk: a turn appends its records (synced) instead of rewriting the log.
 	setAgentHistoryAppender(appendDurably);
 	services.set(IAgentHistoryService, new SyncDescriptor(AgentHistoryService));
