@@ -3627,7 +3627,6 @@ export class AgentHomePane extends Disposable {
 			case 'volt.pullRequestsPage': return this.sectionItem(footer('pullRequests'), 'pullRequests');
 			case 'volt.automations': return this.sectionItem(footer('automations'), 'automations');
 			case 'volt.fleet': return footer('fleet');
-			case 'volt.customize': return this.sectionItem(footer('customize'), 'customize');
 			case 'volt.explorer': return filesView('explorer');
 			case 'volt.search': return filesView('search');
 			case 'volt.sourceControl': return filesView('scm');
@@ -3799,7 +3798,7 @@ export class AgentHomePane extends Disposable {
 	 * A footer action that also swaps the chats for its section's list, like Linear's sidebar; picking
 	 * it again brings the chats back. The page itself still opens beside it.
 	 */
-	private sectionItem<T extends { wire(button: HTMLButtonElement, store: DisposableStore): void }>(item: T, section: 'pullRequests' | 'automations' | 'customize'): T {
+	private sectionItem<T extends { wire(button: HTMLButtonElement, store: DisposableStore): void }>(item: T, section: 'pullRequests' | 'automations'): T {
 		const sections = this.sections;
 		if (!sections) {
 			return item;
@@ -7095,7 +7094,7 @@ registerAction2(class OpenLibraryAction extends Action2 {
 		super({ id: OPEN_LIBRARY_COMMAND_ID, visibility: 'public', title: localize2('voltAgent.library.open', "Show Library"), category: localize2('volt', "Volt"), f1: true });
 	}
 
-	/** Skills & Plugins, list and page, until Library has its own. */
+	/** The Library list in the sidebar, with the Skills & Plugins page beside it. */
 	override async run(accessor: ServicesAccessor): Promise<void> {
 		const commandService = accessor.get(ICommandService);
 		await showAgentPlace(accessor, 'library');

@@ -42,7 +42,6 @@ const ADDITIONAL_VIEW_ACTIONS: Readonly<Record<string, { readonly action: AgentF
 	'volt.fleet': { action: 'fleet' },
 	'volt.usage': { action: 'usage', section: 'usage' },
 	'volt.pullRequestsPage': { action: 'pullRequests', section: 'pullRequests' },
-	'volt.customize': { action: 'customize', section: 'customize' },
 };
 
 /** How many of the column's items fit in `available`, keeping room for "..." when it shows. */
