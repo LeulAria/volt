@@ -12,6 +12,7 @@ import { isLiveTaskState } from '../../../../services/voltRuntime/common/orchest
 import type { IOrchState } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
 import { canonicalProjectRoot, uriFromStoredRoot } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { isUsageLimitText } from '../../../../services/voltRuntime/common/acpNotices.js';
+import { AgentHomeSessionShelf, sessionHomeShelf } from '../../common/agentSessionStatus.js';
 import { combineDayAndTime, MINUTES_PER_DAY } from '../ui/dateTime/voltDateTime.js';
 import dayjs from '../ui/vendor/dayjs.js';
 import {
@@ -43,6 +44,9 @@ import { dominantRepoOwner, IAgentRepoInfo, repoDisplayName } from './agentRepoI
 import { isScratchSession, scratchProjectLabel } from './agentHomeWorkspace.js';
 import { chatGroupBucketId, childChatGroups, IAgentHomeChatGroup } from './agentHomeChatGroups.js';
 import { ICloudTask } from '../../../../services/voltRuntime/common/cloud/cloudTasks.js';
+
+export { sessionHomeShelf };
+export type { AgentHomeSessionShelf };
 
 export interface IAgentHomeFolder {
 	readonly uri: URI;
@@ -192,8 +196,6 @@ export const AGENT_HOME_WEEK_LIMIT = 7;
 /** Sentinel limit after Show more: reveal every remaining tab in that group. */
 export const AGENT_HOME_GROUP_EXPAND_ALL = Number.MAX_SAFE_INTEGER;
 
-export type AgentHomeSessionShelf = 'active' | 'settled' | 'snooze';
-
 /** Parking shelves below the active list (and below Working), in display order. */
 export const AGENT_HOME_SHELVES: readonly Exclude<AgentHomeSessionShelf, 'active'>[] = ['settled', 'snooze'];
 
@@ -260,17 +262,6 @@ export function sessionInWorkingShelf(session: IAgentSessionMeta, live?: AgentHo
 export function sortWorkingSessions(sessions: readonly IAgentSessionMeta[]): IAgentSessionMeta[] {
 	const sent = (session: IAgentSessionMeta) => Math.max(session.createdAt, session.lastUserPromptAt ?? session.lastPromptAt ?? 0);
 	return [...sessions].sort((a, b) => sent(b) - sent(a) || a.id.localeCompare(b.id));
-}
-
-/** Where a session lives in the agent home list. Snooze wins over settled. */
-export function sessionHomeShelf(session: IAgentSessionMeta): AgentHomeSessionShelf {
-	if (session.snoozed) {
-		return 'snooze';
-	}
-	if (session.settled) {
-		return 'settled';
-	}
-	return 'active';
 }
 
 export function compactSessionAge(updatedAt: number, now: number): string {

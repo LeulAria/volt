@@ -1,0 +1,12 @@
+[
+  {
+    "palette": "New Agent",
+    "after": 2000
+  },
+  {
+    "move": [1100, 880]
+  },
+  {
+    "shot": "/private/tmp/vd-shots/raw/get-started/install.png"
+  }
+]

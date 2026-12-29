@@ -218,12 +218,16 @@ A runner runs its agents in Volt's OS sandbox where it loads (macOS, and Linux w
 | Path | What it is |
 | --- | --- |
 | `apps/volt-run` | The `npx volt-run` launcher |
-| `apps/web` | The browser client |
 | `apps/mobile` | The phone app |
-| `apps/client-core` | Code the clients share |
+| `apps/mobile-widgets` | The phone app's widgets and Live Activities |
+| `apps/client-core` | The agent server protocol client the phone app uses |
 | `apps/relay` | Volt Relay and the runner |
+| `apps/volt-link` | Volt Link: a direct, encrypted connection between two of your devices |
+| `apps/volt-govern` | Volt Govern, the control plane a company hosts for its Volt users |
 | `apps/volt-extension-api` | The extension API package |
 | `apps/docs` | This documentation site |
+
+The browser client is not a separate app: the agent server serves the same workbench to browsers.
 
 ## Next steps
 

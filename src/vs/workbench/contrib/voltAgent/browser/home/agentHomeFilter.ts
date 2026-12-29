@@ -6,7 +6,11 @@
 import { isMacintosh, isWindows } from '../../../../../base/common/platform.js';
 import { localize } from '../../../../../nls.js';
 import { IAgentSessionMeta } from '../../../../services/voltRuntime/common/history/agentHistory.js';
+import { AgentHomeSessionStatus, AgentHomeStatusFilter, sessionPrimaryStatus, sessionStamp, sessionStatusTags } from '../../common/agentSessionStatus.js';
 import type { IAgentHomeFolder } from './agentHomeModel.js';
+
+export { sessionPrimaryStatus, sessionStamp, sessionStatusTags };
+export type { AgentHomeSessionStatus, AgentHomeStatusFilter };
 
 /** `group`: the groups the user made, each with its chats, then the chats in none. */
 export type AgentHomeGrouping = 'group' | 'repository' | 'workspace' | 'updated' | 'status' | 'environment';
@@ -18,7 +22,6 @@ export type AgentHomeChatOrder = 'updated' | 'status' | 'manual';
 export type AgentHomeGroupOrder = 'updated' | 'manual';
 /** `details`: each row's second line (project, branch, age; a ticket's chats) at all, whatever else is shown on it. */
 export type AgentHomeShowField = 'status' | 'updated' | 'environment' | 'pr' | 'workspace' | 'branch' | 'machine' | 'model' | 'summary' | 'details';
-export type AgentHomeStatusFilter = 'needsAttention' | 'unread' | 'working' | 'draft' | 'done';
 export type AgentHomePrFilter = 'draft' | 'open' | 'merged' | 'closed' | 'none';
 export type AgentHomeEnvironmentFilter = 'cloud' | 'local';
 export type AgentHomeSourceFilter = 'folder' | 'workspaceFile';
@@ -189,51 +192,9 @@ export function anyHomeFilterActive(state: IAgentHomeViewState): boolean {
 		|| isArchivedFilterActive(state);
 }
 
-export type AgentHomeSessionStatus = Exclude<AgentHomeStatusFilter, 'unread'>;
-
 /** Groupings that list agent tabs directly under fixed headers instead of under their project. */
 export function isFlatGrouping(grouping: AgentHomeGrouping): boolean {
 	return grouping === 'group' || grouping === 'updated' || grouping === 'status' || grouping === 'environment';
-}
-
-/**
- * Where a session stands, from the harness's point of view. A pending
- * approval or question outranks a live run; a failed or interrupted run needs
- * the user too. A stopped run is finished: the user chose to end it.
- */
-export function sessionPrimaryStatus(session: IAgentSessionMeta): AgentHomeSessionStatus {
-	if (session.attention) {
-		return 'needsAttention';
-	}
-	switch (session.status) {
-		case 'running':
-			return 'working';
-		case 'error':
-		case 'interrupted':
-			return 'needsAttention';
-		case 'done':
-		case 'cancelled':
-			return 'done';
-		case 'idle':
-			return session.turnCount === 0 || session.hasDraft ? 'draft' : 'done';
-		default: {
-			const unexpected: never = session.status;
-			return unexpected;
-		}
-	}
-}
-
-/** Every status filter a session answers to: its primary status, an unsent draft, unread. */
-export function sessionStatusTags(session: IAgentSessionMeta): readonly AgentHomeStatusFilter[] {
-	const primary = sessionPrimaryStatus(session);
-	const tags: AgentHomeStatusFilter[] = [primary];
-	if (session.hasDraft && primary !== 'draft') {
-		tags.push('draft');
-	}
-	if (session.unread) {
-		tags.push('unread');
-	}
-	return tags;
 }
 
 /** What a session's linked pull requests add up to (see agentPullRequests.ts sessionPrFilterTag), or "No PR". */
@@ -420,13 +381,6 @@ export function placeChatInOrder(order: readonly string[], group: readonly strin
 /** The Manual order as stored: chat ids, or nothing for a damaged entry. */
 export function reviveManualChatOrder(raw: unknown): string[] {
 	return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === 'string').slice(0, AGENT_HOME_MANUAL_ORDER_LIMIT) : [];
-}
-
-/** When the session last came to the user's attention: its last change, or the end of its snooze. */
-export function sessionStamp(session: IAgentSessionMeta): number {
-	// A thread back from snooze returns to the top of the inbox, the way snoozed mail does.
-	const changed = session.updatedAt || session.createdAt;
-	return session.wokeAt === undefined ? changed : Math.max(changed, session.wokeAt);
 }
 
 export const STATUS_BUCKET_ORDER: readonly AgentHomeSessionStatus[] = ['needsAttention', 'working', 'draft', 'done'];

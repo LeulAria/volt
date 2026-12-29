@@ -22,6 +22,7 @@ export * from './diff';
 export * from './languages';
 export * from './monacoTheme';
 export * from './ids';
+export * from './links';
 export * from './icons';
 export * from './brands';
 export * from './theme';

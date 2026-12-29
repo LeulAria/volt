@@ -530,7 +530,7 @@ export class ChannelHost extends Disposable {
 		// The thread belongs to the chat before the chat runs: a crash cannot leave work nobody hears of.
 		await this.store.setBinding({ kind: connection.kind, ...place, chatId, startedBy: person.id, at: this.options.now(), open: { turnId } });
 		try {
-			await chats.start({ chatId, turnId, title: titleOf(prompt.display), project, prompt, origin: { kind: connection.kind, ...place } });
+			await chats.start({ chatId, turnId, title: titleOf(prompt.display), project, prompt, origin: { kind: connection.kind, ...place, person: person.id } });
 		} catch (err) {
 			this.options.log(`${connection.kind}: a chat could not start (${err instanceof Error ? err.name : 'error'})`);
 			await this.store.removeBinding(chatId);

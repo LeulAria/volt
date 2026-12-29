@@ -174,7 +174,10 @@ class ServerChannelChats extends Disposable implements IChannelChats {
 		this.history.open(chatId).setMeta({ title, ...(model ? { model: model.label } : {}), mode: 'Agent' });
 		await this.orchestrator.dispatch({ type: 'thread.upsert', threadId: chatId, title, ...(model ? { modelRef: model.ref, modelLabel: model.label } : {}) });
 		const origins = parseThreadOrigins(this.storageService.get(THREAD_ORIGINS_KEY, StorageScope.APPLICATION));
-		this.storageService.store(THREAD_ORIGINS_KEY, JSON.stringify(withThreadOrigin(origins, { id: chatId, at: Date.now(), channel: origin })), StorageScope.APPLICATION, StorageTarget.MACHINE);
+		const { kind, ...place } = origin;
+		// The record is replaced whole: what it already says (who started it, what it builds on) stays.
+		const known = origins.find(item => item.id === chatId);
+		this.storageService.store(THREAD_ORIGINS_KEY, JSON.stringify(withThreadOrigin(origins, { at: Date.now(), ...known, id: chatId, source: { kind: 'channel', channel: kind, ...place } })), StorageScope.APPLICATION, StorageTarget.MACHINE);
 		const result = await this.orchestrator.submit(chatId, this.promptOf(prompt, origin.kind, { mode: 'Agent', ...(model ? { modelRef: model.ref } : {}) }), 'auto', turnId);
 		if (result.outcome === 'rejected') {
 			throw new Error('the chat refused the message');

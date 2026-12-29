@@ -37,7 +37,8 @@ export interface IChannelChatStart {
 	readonly title: string;
 	readonly project: IChannelProject;
 	readonly prompt: IChannelPrompt;
-	readonly origin: { readonly kind: VoltChannelKind; readonly conversation: string; readonly thread?: string };
+	/** `person` is the app's stable id of who asked. */
+	readonly origin: { readonly kind: VoltChannelKind; readonly conversation: string; readonly thread?: string; readonly person: string };
 }
 
 export interface IChannelChatStatus {

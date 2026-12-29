@@ -220,8 +220,6 @@ suite('Volt fleet: projects, servers, groups and routing', () => {
 		let origins = withThreadOrigin([], { id: 'agent-b', by: 'agent-a', context: ['agent-x'], at: 1 });
 		origins = withThreadOrigin(origins, { id: 'agent-c', by: 'agent-a', at: 2 });
 		assert.deepStrictEqual(parseThreadOrigins(JSON.stringify(origins)), origins);
-		const fromChannel = [{ id: 'agent-t', channel: { kind: 'slack', conversation: 'C1', thread: '1.2' }, at: 3 }, { id: 'agent-u', at: 4 }];
-		assert.deepStrictEqual(parseThreadOrigins(JSON.stringify([fromChannel[0], { ...fromChannel[1], channel: { kind: 'slack' } }])), fromChannel);
 		const forks = [{ id: 'agent-f', forkOf: 'agent-a' }];
 		const link = (id: string) => `<${id}>`;
 		assert.deepStrictEqual(describeRelations(relationsOf('agent-a', origins, forks), link), ['Forks of it: <agent-f>', 'Chats it started: <agent-b>, <agent-c>']);
@@ -229,6 +227,12 @@ suite('Volt fleet: projects, servers, groups and routing', () => {
 		assert.deepStrictEqual(describeRelations(relationsOf('agent-x', origins, forks), link), ['Chats that build on it: <agent-b>']);
 		assert.deepStrictEqual(describeRelations(relationsOf('agent-f', origins, forks), link), ['Forked from <agent-a>']);
 		assert.deepStrictEqual(describeRelations(relationsOf('agent-z', origins, forks), link), []);
+	});
+
+	test('a chat app thread a chat came from survives a round trip; a malformed one is dropped, not the record', () => {
+		const origins = withThreadOrigin([], { id: 'agent-b', source: { kind: 'channel', channel: 'slack', conversation: 'C1', thread: '17.2', person: 'U7' }, at: 1 });
+		assert.deepStrictEqual(parseThreadOrigins(JSON.stringify(origins)), origins);
+		assert.deepStrictEqual(parseThreadOrigins('[{"id":"a","at":1,"source":{"kind":"channel","channel":"slack"}},{"id":"b","at":2,"source":null}]'), [{ id: 'a', at: 1 }, { id: 'b', at: 2 }]);
 	});
 
 	test('two checkouts changing one file, and two chats working in one checkout, are both named', () => {

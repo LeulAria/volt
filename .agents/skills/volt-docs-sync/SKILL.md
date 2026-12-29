@@ -73,9 +73,12 @@ Read `apps/docs/scripts/shots/README.md` for the exact usage of the tools, then:
 
 6. Run `node apps/docs/scripts/shots/manifest.mjs`. It writes each shot's size to `apps/docs/src/lib/docShots.json`. A `src`
    that is not in that file renders nothing, with no error.
+7. Run `npm run check:shots` in `apps/docs`. It fails when a `<Screenshot>` has no image file or no entry in
+   `docShots.json`, or when `docShots.json` names a missing file. CI runs it too.
 
-If you cannot run Volt where you are, write the docs anyway and say plainly that the screenshot is missing. Do not reuse
-an outdated shot to fill the gap.
+If you cannot run Volt where you are, write the docs anyway, without the `<Screenshot>` tag (the check fails on a tag with no
+image), and say plainly that the screenshot is missing. Put a scene for it in `apps/docs/scripts/shots/scenes/` and its tag in
+`scenes/pending.md`, so a later capture pass can add it. Do not reuse an outdated shot to fill the gap.
 
 ### Privacy
 
@@ -92,6 +95,6 @@ Skills and MCP list your global `~/.claude`, `~/.cursor` and `~/.codex` files. C
 - [ ] The page has an `## Example: ...` section with a real scenario.
 - [ ] A fresh shot is in `apps/docs/public/docs/shots/`, in the page, and in `docShots.json`.
 - [ ] You opened each shot and it shows nothing private.
-- [ ] `cd apps/docs && npx tsc --noEmit && npm run build` passes.
+- [ ] `cd apps/docs && npm run check:shots && npx tsc --noEmit && npm run build` passes.
 - [ ] You looked at the page in a browser at desktop and mobile (375px) widths, and the shot renders at both.
 - [ ] The docs files are in the same commit or PR as the feature.
