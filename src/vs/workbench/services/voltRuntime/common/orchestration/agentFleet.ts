@@ -500,14 +500,36 @@ export function describeThreadGroup(group: IThreadGroup, line: (id: string) => I
 
 //#region Where a chat came from
 
-/** A chat another chat started (thread_launch), and the chats it was told to build on. */
+/** The chat app thread a chat was started from. */
+export interface IThreadChannelSource {
+	readonly kind: 'channel';
+	/** The app (`VoltChannelKind`: `slack`, `telegram`); a string, as an older build may read a newer app's name. */
+	readonly channel: string;
+	readonly conversation: string;
+	/** Absent when the app has no threads and the conversation is one. */
+	readonly thread?: string;
+	/** Who asked: the app's stable id for them, never the display name. */
+	readonly person: string;
+}
+
+/** A chat another chat started (thread_launch) or a chat app message did, and the chats it was told to build on. */
 export interface IThreadOrigin {
 	readonly id: string;
 	/** The chat that started it. */
 	readonly by?: string;
 	/** Chats it builds on (`context_threads`). */
 	readonly context?: readonly string[];
+	/** Where it came from, when that was outside Volt. */
+	readonly source?: IThreadChannelSource;
 	readonly at: number;
+}
+
+function parseThreadSource(raw: unknown): IThreadChannelSource | undefined {
+	const source = raw as Partial<IThreadChannelSource> | null | undefined;
+	if (source?.kind !== 'channel' || typeof source.channel !== 'string' || typeof source.conversation !== 'string' || typeof source.person !== 'string') {
+		return undefined;
+	}
+	return { kind: 'channel', channel: source.channel, conversation: source.conversation, ...(typeof source.thread === 'string' ? { thread: source.thread } : {}), person: source.person };
 }
 
 export const MAX_THREAD_ORIGINS = 400;
@@ -527,7 +549,8 @@ export function parseThreadOrigins(raw: string | undefined): IThreadOrigin[] {
 				return [];
 			}
 			const context = Array.isArray(record.context) ? record.context.filter((id): id is string => typeof id === 'string') : [];
-			return [{ id: record.id, ...(typeof record.by === 'string' ? { by: record.by } : {}), ...(context.length ? { context } : {}), at: typeof record.at === 'number' ? record.at : 0 }];
+			const source = parseThreadSource(record.source);
+			return [{ id: record.id, ...(typeof record.by === 'string' ? { by: record.by } : {}), ...(context.length ? { context } : {}), ...(source ? { source } : {}), at: typeof record.at === 'number' ? record.at : 0 }];
 		}).slice(-MAX_THREAD_ORIGINS);
 	} catch {
 		return [];
