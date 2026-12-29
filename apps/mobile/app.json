@@ -12,6 +12,7 @@
 		"ios": {
 			"bundleIdentifier": "com.voltadk.volt",
 			"supportsTablet": true,
+			"associatedDomains": ["applinks:getvolt.dev"],
 			"infoPlist": {
 				"NSCameraUsageDescription": "Volt scans the pairing code your computer shows, and takes photos you send to your agents.",
 				"NSPhotoLibraryUsageDescription": "Volt sends the photos and screenshots you pick to your agents.",
@@ -34,6 +35,20 @@
 			"predictiveBackGestureEnabled": true,
 			"permissions": [
 				"android.permission.CAMERA"
+			],
+			"intentFilters": [
+				{
+					"action": "VIEW",
+					"autoVerify": true,
+					"data": [
+						{
+							"scheme": "https",
+							"host": "getvolt.dev",
+							"path": "/open"
+						}
+					],
+					"category": ["BROWSABLE", "DEFAULT"]
+				}
 			]
 		},
 		"plugins": [
