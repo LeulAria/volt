@@ -50,6 +50,8 @@ cwebp -q 88 /tmp/vd/raw/workspace/scratch.png -o apps/docs/public/docs/shots/wor
 node apps/docs/scripts/shots/manifest.mjs
 ```
 
+`npm run check:shots` (in `apps/docs`, also run by CI) fails when a page names a shot that has no file or no manifest entry.
+
 Then add `<Screenshot src="/docs/shots/workspace/scratch.webp" alt="..." caption="..." />` to the page, with an `alt` that
 describes exactly what the shot shows. Look at every shot before committing (see Privacy in the skill).
 

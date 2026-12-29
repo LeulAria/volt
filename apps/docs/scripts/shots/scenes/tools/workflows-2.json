@@ -1,0 +1,16 @@
+[
+  {
+    "palette": "Show Workflows",
+    "after": 2500
+  },
+  {
+    "click": "Templates",
+    "after": 1500
+  },
+  {
+    "move": [1100, 880]
+  },
+  {
+    "shot": "/private/tmp/vd-shots/raw/tools/workflows-2.png"
+  }
+]
