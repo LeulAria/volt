@@ -1,0 +1,25 @@
+---
+title: Zulip
+description: Connect a Zulip bot to Volt. Each topic is one Volt chat.
+icon: MessagesSquare
+---
+
+Mention Volt in a Zulip channel or message it directly. Each topic is one Volt chat. Zulip is a **Preview** and needs no
+relay.
+
+## Set it up
+
+1. In Zulip, open **Personal settings > Bots** and add a bot. Copy its email and API key.
+2. Run **Volt: Connect Chat App**, choose **Zulip**, and enter your organization's address, the bot's email and the key.
+3. Choose **Connect**, message the bot, and [approve yourself](/docs/tools/chat-apps#connect-an-app).
+4. To use it in a channel, subscribe the bot to the channel.
+
+## Example: one topic per piece of work
+
+In the channel `engineering`, start the topic "slow search" and write:
+
+```text
+@**Volt** #shop Searching for one letter takes four seconds. Measure it, then make it faster.
+```
+
+Everything you write to Volt in that topic goes to the same chat. Use a new topic for the next one.

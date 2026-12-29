@@ -1,0 +1,27 @@
+---
+title: Discord
+description: Connect a Discord bot to Volt, then mention it in a server or message it directly to start a chat.
+icon: MessageCircle
+---
+
+Mention your bot in a server or message it directly. Each request gets its own thread. Discord is in **Beta** and needs no
+relay.
+
+## Set it up
+
+1. In the [Discord Developer Portal](https://discord.com/developers/applications), create an app and open **Bot**.
+2. Under **Privileged Gateway Intents**, turn on **Message Content Intent**.
+3. Choose **Reset Token** and copy the token.
+4. Invite the bot to your server. It needs to read and send messages, and to create threads and write in them.
+5. In Volt, run **Volt: Connect Chat App**, choose **Discord**, paste the **Bot token** and choose **Connect**.
+6. Message the bot directly and [approve yourself](/docs/tools/chat-apps#connect-an-app).
+
+## Example: start work from a server
+
+In your team's `#dev` channel, write:
+
+```text
+@Volt #website The footer links are broken on mobile. Fix them and tell me what was wrong.
+```
+
+Volt opens a thread for it. Write more in the thread to steer the agent, and read the result there.

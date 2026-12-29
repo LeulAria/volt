@@ -1,0 +1,22 @@
+---
+title: Mattermost
+description: Connect a bot account on your Mattermost server, then mention it or message it to start a Volt chat.
+icon: MessageSquare
+---
+
+Mention Volt on your own Mattermost server or message it directly. Mattermost is a **Preview** and needs no relay.
+
+## Set it up
+
+1. In Mattermost, open **Integrations > Bot Accounts** and add a bot. Copy its token.
+2. Add the bot to your team and to the channels where you want to use it.
+3. Run **Volt: Connect Chat App**, choose **Mattermost**, and enter the server's address and the token.
+4. Choose **Connect**, message the bot, and [approve yourself](/docs/tools/chat-apps#connect-an-app).
+
+## Example: hand over a review comment
+
+```text
+@volt #api Rename "getUsr" to "getUser" everywhere, and keep the old name working for one release.
+```
+
+Reply in the thread to steer the work.

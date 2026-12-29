@@ -1,0 +1,36 @@
+---
+title: Microsoft Teams
+description: Mention Volt in a Teams channel or message it directly, with an Azure bot in your organization and a relay.
+icon: Users
+---
+
+Mention Volt in a channel or message it directly. Volt listens only to your own organization. Teams is a **Preview** and
+[needs a relay](/docs/tools/chat-apps#apps-that-need-a-relay).
+
+## Set it up
+
+Create an Azure Bot in the Azure portal. Then run **Volt: Connect Chat App**, choose **Microsoft Teams** and fill in the
+values from the bot's **Configuration** page:
+
+| Field | Where it is |
+| --- | --- |
+| **App ID** | Microsoft App ID. |
+| **Tenant ID** | App Tenant ID. |
+| **Client secret** | Manage Password > New client secret. Copy the Value, not the Secret ID. |
+
+Choose **Connect** and copy the **Webhook address** into the bot's messaging endpoint. Turn on the Microsoft Teams channel
+for the bot and install its app in Teams. Then message it and
+[approve yourself](/docs/tools/chat-apps#connect-an-app).
+
+Teams signs each message for a limited time. If Volt was closed for longer than that, it refuses the message: send it
+again.
+
+## Example: ask about a release
+
+In a project's channel, write:
+
+```text
+@Volt #api List what changed since the last release, grouped by feature, for the release notes.
+```
+
+The answer comes in the same thread, where you can ask for changes.

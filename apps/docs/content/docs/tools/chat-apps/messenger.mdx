@@ -1,0 +1,31 @@
+---
+title: Messenger
+description: Message a Facebook Page of yours to start and steer Volt chats, with a Meta app and a relay.
+icon: MessageCircle
+---
+
+Message a Facebook Page of yours and Volt answers. Messenger is a **Preview** and
+[needs a relay](/docs/tools/chat-apps#apps-that-need-a-relay).
+
+## Set it up
+
+Create a Meta app with Messenger. Run **Volt: Connect Chat App**, choose **Messenger** and fill in:
+
+| Field | Where it is |
+| --- | --- |
+| **Page ID** | Meta App Dashboard > Messenger > Messenger API Settings, below the Page's name. |
+| **Page access token** | On the same page: Generate access tokens > Generate, next to the Page. |
+| **App secret** | Meta App Dashboard > App settings > Basic. |
+| **Verify token** | A long word you make up. |
+
+Choose **Connect** and copy the **Webhook address**. Under **Configure webhooks**, enter it with the same verify token, and
+subscribe the Page to `messages` and `messaging_postbacks`. Then message the Page and
+[approve yourself](/docs/tools/chat-apps#connect-an-app).
+
+## Example: change a page's text
+
+```text
+#website Replace the summer sale banner with "Back on 1 September".
+```
+
+Messenger has no threads. Start your next message with `new task:` to begin another chat.

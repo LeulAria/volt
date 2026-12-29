@@ -1,0 +1,90 @@
+---
+title: Slack and Telegram
+description: >-
+  Connect Slack or Telegram to Volt, approve yourself, and start and steer chats with a message. Both work behind any
+  router, with no relay.
+icon: MessageCircle
+---
+
+Write to Volt in Slack or Telegram to start a chat and follow it there. Both are in **Beta**. Volt connects out to them,
+so you need no public address.
+
+People, roles, projects and commands are the same in every app. See [Chat apps](/docs/tools/chat-apps).
+
+## Connect Telegram
+
+<Steps>
+<Step>
+
+In Telegram, write `/newbot` to **@BotFather** and follow its questions. It gives you a token.
+
+</Step>
+<Step>
+
+In Volt, run **Volt: Connect Chat App**, choose **Telegram**, paste the token and choose **Connect**.
+
+</Step>
+<Step>
+
+Write to your bot. Compare its code under **People** in Volt, then choose **Approve**.
+
+</Step>
+</Steps>
+
+## Connect Slack
+
+You need to be allowed to install apps in the workspace.
+
+<Steps>
+<Step>
+
+In Volt, run **Volt: Connect Chat App**, choose **Slack** and copy the **App manifest**.
+
+</Step>
+<Step>
+
+Open [api.slack.com/apps](https://api.slack.com/apps), create an app from a manifest and paste it. It sets the permissions
+Volt needs.
+
+</Step>
+<Step>
+
+Under **Basic Information > App-Level Tokens**, make a token with the scope `connections:write`. Paste it as the
+app-level token.
+
+</Step>
+<Step>
+
+Install the app to your workspace. Under **OAuth & Permissions**, copy the bot token and paste it too. Choose **Connect**.
+
+</Step>
+<Step>
+
+Write to Volt in a direct message in Slack. Compare its code under **People**, then choose **Approve**. To use Volt in a
+channel, invite it there and mention it.
+
+</Step>
+</Steps>
+
+If you write to Volt in Slack and no reply says that it started, send the message again. Slack does not repeat a message
+that arrived in the moment Volt stopped.
+
+## Example: hand a bug report to an agent
+
+1. A teammate you approved as a member posts in `#support-bugs`:
+
+```text
+@Volt Exporting an empty order list gives a 500. Reproduce it with a test, then fix it.
+```
+
+2. Volt answers in a thread and starts a chat in the default project.
+3. The teammate adds "It only happens with a date filter" in the thread. The agent gets it while it works.
+4. The agent asks for approval. The teammate cannot answer it, because only owners can. You choose **Allow Once**.
+5. The result is posted in the thread. You review the changes in Volt.
+
+## Next steps
+
+<Cards>
+  <Card title="Chat apps" href="/docs/tools/chat-apps" description="People, roles, projects and every other app." />
+  <Card title="Discord" href="/docs/tools/chat-apps/discord" description="The same in a Discord server." />
+</Cards>

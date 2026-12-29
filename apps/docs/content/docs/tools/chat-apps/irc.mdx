@@ -1,0 +1,30 @@
+---
+title: IRC
+description: Bring Volt to an IRC network. It hears only people who are logged in to an account.
+icon: Hash
+---
+
+Write to Volt on an IRC network. Anyone can take any nick, so Volt hears only people who are logged in to an account with
+the network. IRC is a **Preview** and needs no relay.
+
+## Set it up
+
+Run **Volt: Connect Chat App**, choose **IRC** and fill in:
+
+| Field | What to enter |
+| --- | --- |
+| Server and port | `irc.libera.chat` and `6697` unless you enter others. The connection uses TLS. |
+| Nick | The name Volt uses. |
+| Account and password | Optional: Volt's own account with the network. |
+| Channels | Optional: the channels Volt joins. |
+
+Choose **Connect**. Log in to your own account on the network, message Volt's nick, and
+[approve yourself](/docs/tools/chat-apps#connect-an-app).
+
+## Example: ask in a channel
+
+```text
+volt: #parser Why does the lexer skip form feeds? Point me to the line.
+```
+
+IRC has no threads and no buttons. Start a message with `new task:` to begin another chat, and answer approvals in Volt.

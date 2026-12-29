@@ -1,0 +1,23 @@
+{
+  "title": "Chat apps",
+  "pages": [
+    "discord",
+    "gmail",
+    "whatsapp",
+    "teams",
+    "googlechat",
+    "line",
+    "messenger",
+    "signal",
+    "matrix",
+    "mattermost",
+    "zulip",
+    "rocketchat",
+    "irc",
+    "twitch",
+    "mastodon",
+    "bluesky",
+    "ntfy",
+    "imessage"
+  ]
+}

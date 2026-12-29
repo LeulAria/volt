@@ -1,0 +1,32 @@
+---
+title: Google Chat
+description: Mention Volt in a Google Chat space or message it directly, with Google Workspace and a relay.
+icon: MessageSquare
+---
+
+Mention Volt in a space or message it directly. Google Chat needs Google Workspace. It is a **Preview** and
+[needs a relay](/docs/tools/chat-apps#apps-that-need-a-relay).
+
+## Set it up
+
+Turn on the Google Chat API in a Google Cloud project. Then run **Volt: Connect Chat App**, choose **Google Chat** and fill
+in:
+
+| Field | Where it is |
+| --- | --- |
+| **Service account key** | Google Cloud console > IAM & Admin > Service Accounts > Keys > Add key > JSON. Paste the whole file. |
+| **Authentication audience** | The project number, or the relay address if you choose HTTP endpoint URL as the audience. |
+
+Choose **Connect** and copy the **Webhook address**. In the Google Chat API's **Configuration**, enter it as the HTTP
+endpoint URL. Then message the app and [approve yourself](/docs/tools/chat-apps#connect-an-app).
+
+Google signs each message for a limited time. If Volt was closed for longer than that, it refuses the message: send it
+again.
+
+## Example: look into an alert
+
+In the space where your alerts arrive, write:
+
+```text
+@Volt #api The orders job failed twice tonight. Read its code and tell me the likely cause.
+```

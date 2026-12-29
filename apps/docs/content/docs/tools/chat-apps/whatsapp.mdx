@@ -1,0 +1,31 @@
+---
+title: WhatsApp
+description: Message a WhatsApp Business number of yours to start and steer Volt chats, through Meta's official Cloud API and a relay.
+icon: Phone
+---
+
+Message a WhatsApp Business number of yours and Volt answers. It uses Meta's official Cloud API. WhatsApp is a **Preview**
+and [needs a relay](/docs/tools/chat-apps#apps-that-need-a-relay).
+
+## Set it up
+
+Run **Volt: Connect Chat App**, choose **WhatsApp** and fill in:
+
+| Field | Where it is |
+| --- | --- |
+| **Phone number ID** | Meta App Dashboard > WhatsApp > API Setup, below the number. It is not the number itself. |
+| **Access token** | Business Settings > System users > Generate token. The one in API Setup ends after a day. |
+| **App secret** | Meta App Dashboard > App settings > Basic. |
+| **Verify token** | A long word you make up. |
+
+Choose **Connect** and copy the **Webhook address**. In the Meta App Dashboard, open **WhatsApp > Configuration >
+Webhook**, enter the address and the same verify token, and subscribe to `messages`. Then message the number and
+[approve yourself](/docs/tools/chat-apps#connect-an-app).
+
+## Example: two tasks in one conversation
+
+WhatsApp has no threads, so your messages go to the chat you started last. To start another one, write:
+
+```text
+new task: #blog Add a dark mode switch to the header.
+```

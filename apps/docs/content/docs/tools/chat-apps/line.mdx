@@ -1,0 +1,29 @@
+---
+title: LINE
+description: Message Volt from LINE, alone or in a group, with a LINE Official Account and a relay.
+icon: MessageCircle
+---
+
+Message Volt from LINE, alone or in a group. In a group, mention it. LINE is a **Preview** and
+[needs a relay](/docs/tools/chat-apps#apps-that-need-a-relay).
+
+## Set it up
+
+You need a LINE Official Account with the Messaging API turned on. Run **Volt: Connect Chat App**, choose **LINE** and fill
+in:
+
+| Field | Where it is |
+| --- | --- |
+| **Channel access token** | LINE Developers Console > your channel > Messaging API > Channel access token (long-lived) > Issue. |
+| **Channel secret** | LINE Developers Console > your channel > Basic settings. |
+
+Choose **Connect** and copy the **Webhook address** into the channel's **Messaging API** settings. Turn on **Use webhook**.
+Then message the account and [approve yourself](/docs/tools/chat-apps#connect-an-app).
+
+## Example: a small fix on the way home
+
+```text
+#menu The Saturday opening hours are wrong. They are 10:00 to 16:00.
+```
+
+LINE has no threads. Start your next message with `new task:` to begin another chat.

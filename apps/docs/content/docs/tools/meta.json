@@ -8,6 +8,8 @@
     "workflows",
     "fleet",
     "tickets",
+    "slack-and-telegram",
+    "chat-apps",
     "sound"
   ]
 }

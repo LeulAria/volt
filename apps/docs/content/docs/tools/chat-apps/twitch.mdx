@@ -1,0 +1,31 @@
+---
+title: Twitch
+description: Connect a bot account to your Twitch channel's chat, and what it cannot do yet.
+icon: Tv
+---
+
+Volt can connect a bot account to your Twitch channel's chat. Twitch is a **Preview** and needs no relay.
+
+<Callout type="warn" title="Nobody can be approved yet">
+  Volt gives its approval code only in direct messages, never in a public chat, and it cannot receive direct messages on
+  Twitch. So nobody can be approved, and Volt starts nothing from Twitch yet.
+</Callout>
+
+To start work from a chat app, use [Discord](/docs/tools/chat-apps/discord) or
+[Telegram](/docs/tools/slack-and-telegram#connect-telegram).
+
+## Set it up
+
+Run **Volt: Connect Chat App**, choose **Twitch** and fill in:
+
+| Field | What to enter |
+| --- | --- |
+| **Channel** | The name in `twitch.tv/name`. Separate several with commas. |
+| **Access token** | A user token of the bot account with the scopes `chat:read` and `chat:edit`. |
+| **Refresh token** | Optional. Without it you paste a new token when this one ends, after a few hours. |
+| **Client ID** and **Client secret** | Optional: from your app in the Twitch developer console. Volt needs the ID to renew the token. |
+
+## Example: check the bot account's token
+
+Connect the account to your channel. The Library row reads **Connected** with the account's name, or says what is wrong,
+such as a missing scope.

@@ -1,0 +1,118 @@
+---
+title: Chat apps
+description: >-
+  Start and steer Volt chats from Slack, Telegram, Discord and other chat apps: connecting an app, approving people,
+  owners and members, projects, threads and approvals.
+icon: MessagesSquare
+---
+
+Connect a chat app, and you can start work in Volt by writing a message. Volt answers in the same thread, and the chat is
+in your chat list like any other. Volt has to be running on your computer for work to happen.
+
+## Connect an app
+
+<Steps>
+<Step>
+
+Open **Library** and choose the app under **Connected**, or run **Volt: Connect Chat App** from the command palette.
+
+</Step>
+<Step>
+
+Fill in the form. Each field says where its value is in the app's console, and **Setup Guide** opens the app's page here.
+Choose a **Default project** if new work should go to one project. Then choose **Connect**.
+
+</Step>
+<Step>
+
+Write to Volt in a direct message in the app. It answers with a code that works for 10 minutes. Nothing you wrote is run
+yet.
+
+</Step>
+<Step>
+
+Choose **People** in Volt, compare the code, and choose **Approve**. To answer approvals from the app yourself, choose
+**Make Owner** for your own account next.
+
+</Step>
+</Steps>
+
+A dot on the **Library** icon means that someone waits for approval.
+
+### Which apps
+
+**Beta** and **Preview** say how far an app was checked. A preview app has not been tried with a real account yet.
+Twitch and ntfy connect, but cannot start work yet: their pages say why.
+
+| App | Stage | Connection |
+| --- | --- | --- |
+| [Slack and Telegram](/docs/tools/slack-and-telegram), [Discord](/docs/tools/chat-apps/discord) | Beta | Works behind any router |
+| [Gmail](/docs/tools/chat-apps/gmail), [Signal](/docs/tools/chat-apps/signal), [Matrix](/docs/tools/chat-apps/matrix), [Mattermost](/docs/tools/chat-apps/mattermost), [Zulip](/docs/tools/chat-apps/zulip), [Rocket.Chat](/docs/tools/chat-apps/rocketchat), [IRC](/docs/tools/chat-apps/irc), [Twitch](/docs/tools/chat-apps/twitch), [Mastodon](/docs/tools/chat-apps/mastodon), [Bluesky](/docs/tools/chat-apps/bluesky), [ntfy](/docs/tools/chat-apps/ntfy) | Preview | Works behind any router |
+| [WhatsApp](/docs/tools/chat-apps/whatsapp), [Microsoft Teams](/docs/tools/chat-apps/teams), [Google Chat](/docs/tools/chat-apps/googlechat), [LINE](/docs/tools/chat-apps/line), [Messenger](/docs/tools/chat-apps/messenger) | Preview | Needs a relay |
+| [iMessage](/docs/tools/chat-apps/imessage) | Not available | |
+
+### Apps that need a relay
+
+These apps send messages to a public web address. [Volt Relay](/docs/remote/relay) gives Volt one. Connect Volt to your
+relay first, and update a relay you set up earlier. After you connect the app, the dialog shows a **Webhook address** to
+copy into the app's console. The address is a password: who knows it can send to it.
+
+## Who may do what
+
+| Role | What they can do |
+| --- | --- |
+| Not approved | Gets a code in a direct message. Nothing they write is run. |
+| **Member** | Starts work in the default project and in their **Allowed Projects**. Steers only what they started. |
+| **Owner** | Starts and steers work in every project, and answers approvals. |
+| **Blocked** | Gets no answer. |
+
+Approving someone always makes them a member. **Make Owner** is a separate step with its own confirmation, because agents
+run commands on an owner's word. Volt knows people by the app's own account id, not by their name.
+
+## Write to Volt
+
+| You write | What happens |
+| --- | --- |
+| A message to Volt | Starts a chat in the default project. With no default project, Volt asks which one. |
+| `#my-project` in the message | Starts the chat in that project. |
+| A reply in the same thread | Goes to the same chat, also while it works. |
+| `new task: ...` | Starts another chat where the app has no threads. |
+
+When an agent needs approval, an owner can choose **Allow Once** or **Deny** in apps with buttons, or open the chat in
+Volt. A question from the agent is answered with a reply.
+
+## Manage an app
+
+Click a connected app in the Library to see its state, change its settings or choose **Save and Reconnect**. The row's
+menu has the rest.
+
+| Command | What it does |
+| --- | --- |
+| **Volt: Connect Chat App** | Connects an app, or opens one that is connected. |
+| **Volt: Chat App People** | Approves, blocks and changes people. |
+| **Volt: Set Chat App Default Project** | Picks where new work goes when a message names no project. |
+| **Volt: Disconnect Chat App** | Forgets the app's tokens, people and threads. Your chats stay. |
+
+If an app reads **Needs you**, its row says why, such as a token that was revoked. Connecting another server or account
+also makes Volt forget the people and threads of the one before.
+
+## Example: fix a bug from your phone
+
+1. Connect Telegram with `shop` as the default project, and make yourself an owner.
+2. On the train, write to your bot:
+
+```text
+The checkout button does nothing on Safari. Find out why, fix it and add a test.
+```
+
+3. The agent asks to run the tests. Choose **Allow Once**.
+4. The result arrives in the same conversation. At your desk, open the chat in Volt and review the changes.
+
+## Next steps
+
+<Cards>
+  <Card title="Slack and Telegram" href="/docs/tools/slack-and-telegram" description="The two quickest apps to set up." />
+  <Card title="Volt Relay" href="/docs/remote/relay" description="A public address for apps that need one." />
+  <Card title="Web and phone" href="/docs/remote/web-and-phone" description="Open Volt itself on another device." />
+  <Card title="Credentials" href="/docs/security/credentials" description="How Volt keeps tokens and keys." />
+</Cards>

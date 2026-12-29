@@ -1,0 +1,26 @@
+---
+title: ntfy
+description: Connect Volt to one ntfy topic, and what it cannot do yet because ntfy messages have no sender.
+icon: Bell
+---
+
+Volt can connect to one [ntfy](https://ntfy.sh) topic. ntfy does not say who wrote a message, so Volt starts nothing,
+steers nothing and approves nothing from a topic. It does not send your chats' results there yet either. ntfy is a
+**Preview** and needs no relay.
+
+To start work from your phone, use [Telegram](/docs/tools/slack-and-telegram#connect-telegram).
+
+## Set it up
+
+Run **Volt: Connect Chat App**, choose **ntfy** and fill in:
+
+| Field | What to enter |
+| --- | --- |
+| Server | `https://ntfy.sh` unless you run your own. |
+| Topic | A long name nobody can guess. Who knows it can read it and write to it. |
+| Token | Optional: for a server that asks you to sign in. |
+
+## Example: check that your own server is reachable
+
+If you run your own ntfy server, connect it with a test topic. The Library row reads **Connected** when Volt can subscribe
+to it, or says what is wrong, such as a token the server refused.

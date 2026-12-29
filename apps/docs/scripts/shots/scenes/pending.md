@@ -204,6 +204,14 @@ browser without Volt and wait 2 seconds.
 <Screenshot src="/docs/shots/tools/automations-2.webp" alt="The Automations calendar with scheduled and finished runs" caption="Runs on the calendar." />
 ```
 
+## tools/chat-apps
+
+`tools/chat-apps/index.mdx`, under **Connect an app**. Scene: `tools/chat-apps.json`.
+
+```mdx
+<Screenshot src="/docs/shots/tools/chat-apps.webp" alt="The list of chat apps Volt can connect, with their stage and whether they need a relay" caption="Volt: Connect Chat App lists every app." />
+```
+
 ## tools/motion
 
 `tools/motion.mdx`, in the introduction. Scene: `tools/motion.json`.

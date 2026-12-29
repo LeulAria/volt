@@ -1,0 +1,27 @@
+---
+title: Mastodon
+description: Mention a Mastodon account of yours to start a Volt chat. Volt always answers privately.
+icon: AtSign
+---
+
+Mention Volt's account from your own and it starts a chat. Volt always answers privately, also when you wrote in public.
+Mastodon is a **Preview** and needs no relay.
+
+## Set it up
+
+1. Make an account for Volt on a server.
+2. Open **Preferences > Development** and add an application with the scopes `read:accounts`, `read:statuses`,
+   `read:notifications` and `write:statuses`. Copy its access token.
+3. Run **Volt: Connect Chat App**, choose **Mastodon**, and enter the server's address and the token.
+4. Choose **Connect**. Mention the account in a private mention and
+   [approve yourself](/docs/tools/chat-apps#connect-an-app).
+
+A private mention is not encrypted: the people who run the servers can read it.
+
+## Example: act on a bug someone posted
+
+Send Volt a private mention with what the post says:
+
+```text
+@volt@example.social #app The emoji picker opens behind the keyboard on Android. Find the cause.
+```

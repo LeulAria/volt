@@ -1,0 +1,25 @@
+---
+title: Matrix
+description: Start Volt chats from an unencrypted Matrix room on any homeserver.
+icon: Grid3x3
+---
+
+Write to Volt from a Matrix room on any homeserver. It works in **unencrypted rooms only**, and many apps encrypt new
+direct chats, so turn that off when you make the room. Matrix is a **Preview** and needs no relay.
+
+## Set it up
+
+1. Make an account for Volt and sign in to it in Element.
+2. Copy its access token from **All settings > Help & About**.
+3. Run **Volt: Connect Chat App** and choose **Matrix**. Enter the token, and your homeserver if it is not
+   `https://matrix.org`.
+4. Choose **Connect**. Start an unencrypted direct chat with the account and
+   [approve yourself](/docs/tools/chat-apps#connect-an-app).
+
+## Example: work in a team room
+
+Invite the account to your team's room and mention it:
+
+```text
+@volt #docs The install page still names version 2. Update it and list the pages you changed.
+```

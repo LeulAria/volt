@@ -1,0 +1,27 @@
+---
+title: Signal
+description: Start Volt chats from Signal through signal-cli running on your own computer.
+icon: Lock
+---
+
+Message a Signal number that Volt answers for. Volt talks to [signal-cli](https://github.com/AsamK/signal-cli) on your own
+computer. Signal is a **Preview** and needs no relay.
+
+## Set it up
+
+1. Install signal-cli and register a phone number with it. Give Volt a number of its own, not the one you use.
+2. Start it, and keep it running:
+
+```bash
+signal-cli daemon --tcp
+```
+
+3. Run **Volt: Connect Chat App** and choose **Signal**. Enter the number with its country code. The address is
+   `127.0.0.1:7583` unless you changed it, and it has to be on this computer.
+4. Choose **Connect**, message the number, and [approve yourself](/docs/tools/chat-apps#connect-an-app).
+
+## Example: check a build privately
+
+```text
+#app Run the tests on main and tell me which ones fail. Don't fix anything.
+```
