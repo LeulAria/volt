@@ -209,7 +209,7 @@ class TelegramChannel extends VoltChannelBase {
 			}
 			for (const update of updates) {
 				try {
-					this.receive(update);
+					this.handleUpdate(update);
 				} catch (err) {
 					this.io.log(`could not read an update: ${this.describe(err)}`);
 				}
@@ -223,7 +223,7 @@ class TelegramChannel extends VoltChannelBase {
 		return message.is_topic_message && message.message_thread_id ? String(message.message_thread_id) : undefined;
 	}
 
-	private receive(update: ITelegramUpdate): void {
+	private handleUpdate(update: ITelegramUpdate): void {
 		const press = update.callback_query;
 		if (press) {
 			// Without an answer the button keeps spinning.
