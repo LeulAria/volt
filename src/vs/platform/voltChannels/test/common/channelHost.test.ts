@@ -139,6 +139,24 @@ suite('Volt channels: host', () => {
 		assert.deepStrictEqual([w.chats.started.length, w.chats.sent.length, w.telegram.posted.length], [1, 0, 1]);
 	});
 
+	test('connecting the same bot again keeps what it already took', async () => {
+		const w = await working();
+		const id = () => w.store.connections.find(item => item.kind === 'telegram')!.id;
+		const before = id();
+		for (const token of [TELEGRAM_TOKEN, '']) {
+			await w.host.connect('telegram', { token });
+			await w.whenConnected('telegram');
+			w.telegram.message('Fix the login test', 1, { id: 1 });
+			await w.idle();
+			assert.strictEqual(id(), before);
+		}
+		assert.deepStrictEqual([w.chats.started.length, w.chats.sent.length, w.store.connections[0].defaultProject], [1, 0, 'p-volt']);
+
+		// Another bot numbers its messages from the start again.
+		await w.host.connect('telegram', { token: `${TELEGRAM_TOKEN}2` });
+		assert.notStrictEqual(id(), before);
+	});
+
 	test('an unknown sender gets a code and nothing runs', async () => {
 		const w = world();
 		await w.connectTelegram();

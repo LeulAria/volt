@@ -287,8 +287,11 @@ export class ChannelHost extends Disposable {
 			const previous = this.store.connections.find(record => record.kind === kind);
 			const open: Record<string, string> = {};
 			const secrets: [string, string][] = [];
+			let sameSecrets = true;
 			for (const field of descriptor.fields) {
-				const value = (values[field.id] ?? '').trim() || (field.secret ? await this.options.secrets.get(secretKey(kind, field.id)) : field.default) || '';
+				const saved = field.secret ? await this.options.secrets.get(secretKey(kind, field.id)) : undefined;
+				const value = (values[field.id] ?? '').trim() || (field.secret ? saved : field.default) || '';
+				sameSecrets &&= !field.secret || value === (saved ?? '');
 				if (!value && !field.optional) {
 					throw new Error(localize('voltChannels.fieldMissing', "{0} needs a value: {1}.", descriptor.label, field.label));
 				}
@@ -301,7 +304,8 @@ export class ChannelHost extends Disposable {
 			if (options.defaultProject && !this.options.projects.get(options.defaultProject)) {
 				throw new Error(localize('voltChannels.noSuchProject', "That project is not open in Volt."));
 			}
-			if (previous && JSON.stringify(previous.values) !== JSON.stringify(open)) {
+			const sameValues = !!previous && JSON.stringify(previous.values) === JSON.stringify(open);
+			if (previous && !sameValues) {
 				// Another server: the ids of its people mean someone else.
 				await this.forget(kind);
 			}
@@ -309,7 +313,11 @@ export class ChannelHost extends Disposable {
 			for (const [field, value] of secrets) {
 				await this.options.secrets.set(secretKey(kind, field), value);
 			}
-			const record: IChannelConnectionRecord = { kind, id: this.options.randomId(), values: open, defaultProject: options.defaultProject ?? previous?.defaultProject, at: this.options.now() };
+			const defaultProject = options.defaultProject ?? previous?.defaultProject;
+			// The same bot keeps its id, and with it which deliveries were taken and how far it read.
+			const record: IChannelConnectionRecord = previous && sameValues && sameSecrets
+				? { ...previous, defaultProject }
+				: { kind, id: this.options.randomId(), values: open, defaultProject, at: this.options.now() };
 			await this.store.setConnection(record);
 			await this.open(record);
 		});
