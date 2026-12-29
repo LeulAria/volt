@@ -9,11 +9,11 @@ These images exist, but show the sidebar before the new icon column. Keep the ta
 
 | Shot | Page and heading | What it must show |
 | --- | --- | --- |
-| `get-started/window-tour` | `get-started/window-tour.mdx`, introduction | The icon column with Mission Control, Inbox, Tasks, Automations, Library, Extensions and the three dots |
+| `get-started/window-tour` | `get-started/window-tour.mdx`, introduction | The icon column with Inbox, Tasks, Fleet, Pull Requests, Automations, Library, Usage and Extensions, and no three dots |
 | `get-started/concepts` | `get-started/concepts.mdx`, introduction | The same column, with **Tasks** open |
 | `agents/chats` | `agents/chats.mdx`, introduction | **Tasks** selected, with chats in different states |
 | `customize/skills-and-plugins` | `customize/skills-and-plugins.mdx`, introduction | The Library list with the Skills & Plugins page beside it |
-| `tools/fleet` | `tools/fleet.mdx`, introduction | Fleet opened from the three dots |
+| `tools/fleet` | `tools/fleet.mdx`, introduction | Fleet opened from its icon in the column |
 
 ## agents/chats-2
 

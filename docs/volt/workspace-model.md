@@ -3,6 +3,8 @@
 Status: revision 2 (Fable 5.2), after a three-seat review. Revision 2 at the end wins where it differs. Base: `53e3a2adb8f`.
 Inputs: the owner's spec "Volt: one clear workspace, reachable from anywhere" (sections 1 to 11), the research notes on the interface model, and the owner's request for connectors, faster tickets, projects with several folders, and a master agent.
 
+**Changed by the owner after trying the column; this wins over everything below.** The column is Inbox, Tasks, Fleet, Pull Requests, Automations, Library, Usage, Extensions, with Settings at the bottom. There is no Mission Control button or command, and no note about icons that moved. Additional Views shows only while an icon is hidden or does not fit. The Inbox counts the chats that need you; Fleet's icon counts only background processes that ended unseen.
+
 The spec's sections 1 to 8 stand as written. This note decides what the spec left open, adds the parts the owner asked for that the spec does not cover, and sets the build order.
 
 ## 1. The model

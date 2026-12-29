@@ -76,8 +76,8 @@ Every button, chip and menu in the agent window sits in a slot. You can move Vol
 - **Settings > Plugin Layout** lists every button and view with its place and an icon picker.
 
 For example, to hide **Automations** from the sidebar's icon column, right-click the icon and choose **Hide**. It is then
-under **Additional Views** (the three dots). To bring it back, or to add **Fleet** or **Usage**, right-click an empty part
-of the column and check it.
+under **Additional Views** (the three dots), which shows while an icon is hidden or does not fit. To bring it back,
+right-click an empty part of the column and check it.
 
 ### Slots
 
@@ -99,14 +99,13 @@ of the column and check it.
 
 | Button | Item ID | What it does |
 | --- | --- | --- |
-| **Mission Control** | `volt.missionControl` | Opens Mission Control. It is first in the icon column until you move it. |
 | **Inbox** | `volt.inbox` | Shows only the chats that need you or have finished. |
 | **Tasks** | `volt.chats` | Shows every chat in the agent sidebar. |
-| **Fleet** | `volt.fleet` | Opens Fleet. Its badge counts the chats waiting on you. |
-| **Usage** | `volt.usage` | Opens Usage. Hovering it shows every account's limits. |
+| **Fleet** | `volt.fleet` | Opens Fleet. Its badge counts background processes that ended and you have not looked at. |
 | **Pull Requests page** | `volt.pullRequestsPage` | Opens the full-page Pull Requests view. |
 | **Automations** | `volt.automations` | Opens Automations. |
 | **Library** | `volt.library` | Shows what is installed, with the Skills & Plugins page beside it. A layout that names the old `volt.customize` places this button. |
+| **Usage** | `volt.usage` | Opens Usage. Hovering it shows every account's limits. |
 | **Extensions (sidebar)** | `volt.extensionsView` | Shows VS Code's Extensions in the agent sidebar. |
 | **Settings** | `volt.settings` | Opens Volt Settings. |
 | **New Chat** | `volt.newChat` | Starts a new chat. |
