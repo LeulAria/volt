@@ -8,7 +8,7 @@ import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { Disposable, DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { localize } from '../../../../../nls.js';
-import { CommandsRegistry, ICommandService } from '../../../../../platform/commands/common/commands.js';
+import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IVoltPluginUiService } from '../../../voltCustomize/browser/voltPluginUi.js';
@@ -21,9 +21,6 @@ import { IVoltMenuItem, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { AGENT_FOOTER_ACTIONS, AgentFooterAction } from './agentHomeFooterActions.js';
 import { AgentHomeSection, AgentHomeSections } from './agentHomeSections.js';
 import { watchRailCount } from './agentRailBadges.js';
-
-/** Mission Control's page; its icon stays out of the column while nothing registers the command. */
-export const OPEN_MISSION_CONTROL_COMMAND_ID = 'volt.missionControl.open';
 
 /** `gap` of the column's groups (agentHomePane.css). */
 const ITEM_GAP = 2;
@@ -203,7 +200,7 @@ export class AgentIconColumn extends Disposable {
 
 	/** Whether a view's feature is on, so a menu may offer it. */
 	isOn(id: string): boolean {
-		return this.features.isOn('item', id) && (id !== 'volt.missionControl' || !!CommandsRegistry.getCommand(OPEN_MISSION_CONTROL_COMMAND_ID));
+		return this.features.isOn('item', id);
 	}
 
 	/** The column's own items that no slot shows. */
@@ -250,11 +247,7 @@ export class AgentIconColumn extends Disposable {
 		more.classList.remove('hidden');
 		const style = getWindow(bar).getComputedStyle(bar);
 		const available = bar.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - bottom.offsetHeight - GROUP_GAP;
-		let visible = iconColumnVisibleCount(items.map(item => item.offsetHeight), ITEM_GAP, available, more.offsetHeight, hasViews);
-		// A line with nothing under it separates nothing.
-		if (visible > 0 && visible < items.length && items[visible - 1].classList.contains('volt-agent-activity-separator')) {
-			visible--;
-		}
+		const visible = iconColumnVisibleCount(items.map(item => item.offsetHeight), ITEM_GAP, available, more.offsetHeight, hasViews);
 		items.forEach((item, index) => item.classList.toggle('overflowed', index >= visible));
 		more.classList.toggle('hidden', !hasViews && visible >= items.length);
 		this.sync();

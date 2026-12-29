@@ -208,7 +208,7 @@ export class FleetAskPanel extends Disposable {
 			this.release();
 			return;
 		}
-		// Asked every time: Mission Control shows the same chat, and may have started it.
+		// Asked every time: another window shares the stored chat, and may have started a new one.
 		const sessionId = this.sessionId = this.instantiationService.invokeFunction(fleetAskSession);
 		if (this.chat && this.boundId === sessionId) {
 			this.layoutChat();

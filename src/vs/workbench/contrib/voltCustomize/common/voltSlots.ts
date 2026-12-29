@@ -42,7 +42,7 @@ export interface IVoltSlotItem {
 	readonly description: string;
 	/** Where Volt puts it; none: off screen until a layout places it. */
 	readonly defaultSlot?: VoltVisibleSlotId;
-	/** The item it goes right before in its default slot (or `VOLT_SLOT_START`), so a new item is not last in a layout the user arranged. */
+	/** The item it goes right before in its default slot, so a new item is not last in a layout the user arranged. */
 	readonly before?: string;
 	/** The extension that contributes it (plugin items only). */
 	readonly extensionId?: string;
@@ -71,15 +71,11 @@ export const VOLT_SLOTS: readonly IVoltSlot[] = [
 /** The slots that existed before plugins could add buttons: the ones layouts validate today. */
 const LAYOUT_SLOT_IDS: readonly VoltSlotId[] = ['sidebar.header', 'sidebar.footer', 'activityBar.top', 'activityBar.bottom', 'hidden'];
 
-/** As `before`: the item goes first in its default slot, whatever a layout or the user put there. */
-export const VOLT_SLOT_START = '$start';
-
 export const VOLT_SLOT_ITEMS: readonly IVoltSlotItem[] = [
 	{ id: 'volt.filter', label: 'Filter and sort', description: 'Filters and sorts the chat list.', defaultSlot: 'sidebar.header' },
 	{ id: 'volt.collapseAll', label: 'Collapse All', description: 'Folds every group and expanded row in the chat list.', defaultSlot: 'sidebar.header' },
 	{ id: 'volt.openWorkspace', label: 'Open Workspace', description: 'Opens a folder or repository as a project.', defaultSlot: 'sidebar.header' },
 	{ id: 'volt.newChat', label: 'New Chat', description: 'Starts a new chat.', defaultSlot: 'sidebar.header' },
-	{ id: 'volt.missionControl', label: 'Mission Control', description: 'Opens Mission Control, the master agent.', defaultSlot: 'activityBar.top', before: VOLT_SLOT_START },
 	{ id: 'volt.inbox', label: 'Inbox', description: 'Shows only the chats that need you or have finished. Its badge counts the ones that need you; a dot means only finished ones are there.', defaultSlot: 'activityBar.top', before: 'volt.chats' },
 	{ id: 'volt.chats', label: 'Tasks', description: 'Shows every chat in the agent sidebar.', defaultSlot: 'activityBar.top' },
 	{ id: 'volt.fleet', label: 'Fleet', description: 'Opens Fleet: the chats waiting on you and what every chat is doing. Its badge counts background processes that ended and you have not looked at.', defaultSlot: 'activityBar.top', before: 'volt.automations' },
@@ -186,10 +182,7 @@ export function resolveVoltSlotPlacement(slots: Readonly<Record<string, readonly
 			moveToAnchor(next);
 		}
 		const slot = placement[item.defaultSlot!];
-		if (item.before === VOLT_SLOT_START) {
-			slot.splice(slot.indexOf(item.id), 1);
-			slot.unshift(item.id);
-		} else if (item.before !== item.id && slot.includes(item.before!)) {
+		if (item.before !== item.id && slot.includes(item.before!)) {
 			slot.splice(slot.indexOf(item.id), 1);
 			slot.splice(slot.indexOf(item.before!), 0, item.id);
 		}

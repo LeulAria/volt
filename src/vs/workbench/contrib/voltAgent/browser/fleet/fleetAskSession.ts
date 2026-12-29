@@ -12,7 +12,7 @@ import { IAgentTicketService } from '../tickets/agentTicketService.js';
 import { attachSessionToProject } from '../workspace/agentShell.js';
 import { IAgentWorkspaceService } from '../workspace/agentWorkspace.js';
 
-/** The one chat that answers about every agent: the Fleet page's Ask panel and Mission Control show the same one. */
+/** The one chat that answers about every agent, in the Fleet page's Ask panel. */
 const SESSION_KEY = 'volt.fleet.ask.session';
 
 /** What the Fleet page shows beside the panel: the chat's questions are about it. */

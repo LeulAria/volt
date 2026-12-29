@@ -3289,15 +3289,6 @@ html.volt-layout-agent-window body {
 	display: none;
 }
 
-/* The hairline under Mission Control. */
-.volt-agent-activity-separator {
-	flex: none;
-	width: 20px;
-	height: 1px;
-	margin: 3px 0;
-	background: color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
-}
-
 /* Something new in a view "..." holds. */
 .volt-agent-activity-dot {
 	position: absolute;

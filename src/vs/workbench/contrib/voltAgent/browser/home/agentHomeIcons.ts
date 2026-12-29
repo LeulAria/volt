@@ -337,20 +337,6 @@ export function createHomePullRequestsIcon(): HTMLElement {
 	return createHomeStrokeIcon('pull-requests', AGENT_HOME_PULL_REQUESTS_ICON_PATHS, '1.5');
 }
 
-/** Mission Control: a sighting ring with four ticks around a centre point, the place everything is steered from. */
-export const AGENT_HOME_MISSION_CONTROL_ICON_PATHS = [
-	'M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14z',
-	'M12 2v5',
-	'M12 17v5',
-	'M2 12h5',
-	'M17 12h5',
-	'M12 11.5a.5.5 0 1 0 0 1a.5.5 0 1 0 0-1z',
-] as const;
-
-export function createHomeMissionControlIcon(): HTMLElement {
-	return createHomeStrokeIcon('mission-control', AGENT_HOME_MISSION_CONTROL_ICON_PATHS, '1.5');
-}
-
 /** Lucide inbox: what waits on you lands here. */
 export const AGENT_HOME_INBOX_ICON_PATHS = [
 	'M22 12h-6l-2 3h-4l-2-3H2',

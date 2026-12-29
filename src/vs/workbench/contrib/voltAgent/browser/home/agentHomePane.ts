@@ -87,7 +87,7 @@ import { OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.j
 import { AGENT_USAGE_INPUT_ID, OPEN_AGENT_USAGE_COMMAND_ID } from '../../../voltUsage/common/voltUsage.js';
 import { AGENT_FOOTER_ACTIONS, AgentFooterAction, wireAgentFooterAction } from './agentHomeFooterActions.js';
 import { attachRailBadge } from './agentRailBadges.js';
-import { AgentIconColumn, OPEN_MISSION_CONTROL_COMMAND_ID } from './agentIconColumn.js';
+import { AgentIconColumn } from './agentIconColumn.js';
 import { IAgentInboxService } from './agentInboxService.js';
 import { IAgentInboxEntry, keepsInboxRow, nextNeedsYouChat } from '../../common/agentInbox.js';
 import { OPEN_FLEET_COMMAND_ID } from '../fleet/agentFleetPageInput.js';
@@ -96,7 +96,7 @@ import { IVoltPluginUiService } from '../../../voltCustomize/browser/voltPluginU
 import { SEARCH_AGENT_CHATS_COMMAND_ID } from '../search/agentChatSearchService.js';
 import { moveChatGroup, addChatGroup, AGENT_HOME_CHAT_GROUPS_STORAGE_KEY, chatGroupIdOfBucket, chatGroupOf, chatGroupPath, IAgentHomeChatGroup, moveChatToGroup, removeChatGroup, renameChatGroup, reviveChatGroups } from './agentHomeChatGroups.js';
 import { generateUuid } from '../../../../../base/common/uuid.js';
-import { createHomeArtifactFolderIcon, createHomeArtifactsIcon, createHomeScratchIcon, createHomeSideChatsIcon, createHomeAutomationsIcon, createHomeCollapseAllIcon, createHomeFilterIcon, createHomeFolderIcon, createHomeFoldersIcon, createHomeNewChatIcon, createHomeOpenWorkspaceIcon, createHomeSearchIcon, createHomeStatusBadgeIcon, createHomeChatsIcon, createHomeMenuIcon, createHomeInboxIcon, createHomeLibraryIcon, createHomeMissionControlIcon } from './agentHomeIcons.js';
+import { createHomeArtifactFolderIcon, createHomeArtifactsIcon, createHomeScratchIcon, createHomeSideChatsIcon, createHomeAutomationsIcon, createHomeCollapseAllIcon, createHomeFilterIcon, createHomeFolderIcon, createHomeFoldersIcon, createHomeNewChatIcon, createHomeOpenWorkspaceIcon, createHomeSearchIcon, createHomeStatusBadgeIcon, createHomeChatsIcon, createHomeMenuIcon, createHomeInboxIcon, createHomeLibraryIcon } from './agentHomeIcons.js';
 import { OPEN_SCRATCH_BOARD_BESIDE_COMMAND_ID, OPEN_SCRATCH_BOARD_COMMAND_ID, ScratchBoardEditorInput } from '../scratchBoard/scratchBoardInput.js';
 import { IScratchBoardService } from '../scratchBoard/scratchBoardService.js';
 import { boardDisplayTitle } from '../../common/scratchBoard/scratchIndex.js';
@@ -1675,7 +1675,6 @@ export const OPEN_LIBRARY_COMMAND_ID = 'volt.library.open';
 
 /** The command an icon runs, for the shortcut in its tooltip; footer actions name their own. */
 const ICON_COLUMN_COMMANDS: Readonly<Record<string, string | undefined>> = {
-	'volt.missionControl': OPEN_MISSION_CONTROL_COMMAND_ID,
 	'volt.inbox': OPEN_INBOX_COMMAND_ID,
 	'volt.library': OPEN_LIBRARY_COMMAND_ID,
 };
@@ -3555,14 +3554,6 @@ export class AgentHomePane extends Disposable {
 					},
 				};
 			}
-			case 'volt.missionControl': {
-				if (!CommandsRegistry.getCommand(OPEN_MISSION_CONTROL_COMMAND_ID)) {
-					return undefined;
-				}
-				const label = localize('voltAgent.home.missionControl', "Mission Control");
-				// A chat in the main area: the sidebar stays on the place it shows.
-				return { label, icon: createHomeMissionControlIcon, wire: (button, store) => run(button, store, b => { void this.commandService.executeCommand(OPEN_MISSION_CONTROL_COMMAND_ID); b.blur(); }, label) };
-			}
 			case 'volt.inbox': {
 				const label = localize('voltAgent.home.inbox', "Inbox");
 				const sections = this.sections;
@@ -3957,13 +3948,6 @@ export class AgentHomePane extends Disposable {
 				}
 				marker.parentNode?.insertBefore(button, marker);
 				this.slotButtons.push(button);
-				// Mission Control opens a chat, the icons under it are places: a line between them.
-				if (id === 'volt.missionControl' && slot === 'activityBar.top' && placement[slot][0] === id && placement[slot].length > 1) {
-					const separator = $('.volt-agent-activity-separator');
-					separator.setAttribute('role', 'separator');
-					marker.parentNode?.insertBefore(separator, marker);
-					this.slotStore.add(toDisposable(() => separator.remove()));
-				}
 			}
 		};
 		place('sidebar.header', this.headerSlot);
