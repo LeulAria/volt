@@ -193,6 +193,7 @@ import { IVoltSpeechService, VOLT_SPEECH_CHANNEL_NAME } from '../../platform/vol
 import { VoltSpeechMainService } from '../../platform/voltSpeech/electron-main/voltSpeechMainService.js';
 import { IVoltLocalVoiceService, VOLT_LOCAL_VOICE_CHANNEL_NAME } from '../../platform/voltLocalVoice/common/voltLocalVoice.js';
 import { VoltLocalVoiceMainService } from '../../platform/voltLocalVoice/electron-main/voltLocalVoiceMainService.js';
+import { isVoltProjectFileLink } from '../../platform/voltLinks/common/voltLinks.js';
 import ErrorTelemetry from '../../platform/telemetry/electron-main/errorTelemetry.js';
 
 /**
@@ -1001,6 +1002,11 @@ export class CodeApplication extends Disposable {
 
 	private getWindowOpenableFromProtocolUrl(uri: URI): IWindowOpenable | undefined {
 		if (!uri.path) {
+			return undefined;
+		}
+
+		// A file in a Volt project: the window knows the project (contrib/voltAgent/browser/links)
+		if (uri.authority === Schemas.file && isVoltProjectFileLink(uri.toString())) {
 			return undefined;
 		}
 

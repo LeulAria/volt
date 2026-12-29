@@ -16,6 +16,7 @@
 		"release:ios": "node scripts/releaseBuild.mjs ios",
 		"release:android": "node scripts/releaseBuild.mjs android",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"test": "node --experimental-transform-types --no-warnings=ExperimentalWarning --import ../client-core/test/setup.mjs --test 'test/*.test.ts'",
 		"postinstall": "patch-package --error-on-fail && npm --prefix ../mobile-widgets install --omit=peer --no-package-lock --no-audit --no-fund --loglevel=error"
 	},
 	"dependencies": {

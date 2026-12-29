@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { buildVoltLink, parseVoltLink } from '../../../../../platform/voltLinks/common/voltLinks.js';
 import type { IVoltHostToolInfo, VoltThreadToolName } from '../hostTools.js';
 import type { IVoltCatalogItem } from '../providers.js';
 import type { OrchThreadStatusKind } from './orchestratorViews.js';
@@ -450,15 +451,9 @@ export function threadIdArg(value: unknown): string | undefined {
 	if (!raw) {
 		return undefined;
 	}
-	const link = /^volt:\/\/session\/([^/?#\s)]+)/i.exec(raw);
-	if (link) {
-		try {
-			return decodeURIComponent(link[1]);
-		} catch {
-			return link[1];
-		}
-	}
-	return raw;
+	// The link may end in the `)` of the Markdown it was copied from.
+	const link = parseVoltLink(/^[^\s)]*/.exec(raw)?.[0] ?? '');
+	return link?.kind === 'session' ? link.id : raw;
 }
 
 export type ThreadSendMode = 'auto' | 'queue' | 'steer' | 'interrupt';
@@ -626,7 +621,7 @@ export function describeThreadLine(info: IThreadLineInfo, now: number): string {
 
 export function threadLink(id: string, title: string): string {
 	const label = (title || 'Untitled chat').replace(/[[\]\n\r]/g, ' ').replace(/\s+/g, ' ').trim();
-	return `[${label}](volt://session/${encodeURIComponent(id)})`;
+	return `[${label}](${buildVoltLink({ kind: 'session', id })})`;
 }
 
 export function formatAgo(ms: number): string {

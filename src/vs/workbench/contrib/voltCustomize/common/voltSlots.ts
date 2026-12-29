@@ -42,6 +42,8 @@ export interface IVoltSlotItem {
 	readonly description: string;
 	/** Where Volt puts it; none: off screen until a layout places it. */
 	readonly defaultSlot?: VoltVisibleSlotId;
+	/** The item it goes right before in its default slot, so a new item is not last in a layout the user arranged. */
+	readonly before?: string;
 	/** The extension that contributes it (plugin items only). */
 	readonly extensionId?: string;
 	/** Its icon: `aria:<set>:<name>`, `codicon:<id>` or a path in the extension (plugin items only). */
@@ -129,8 +131,9 @@ export function defaultVoltSlotPlacement(): VoltSlotPlacement {
 
 /**
  * Where each item goes: the layout's lists first (unknown ids dropped, each item once, the first
- * mention wins), then every item it doesn't name in its own slot, in Volt's order. An item whose
- * feature is turned off (`isOn` says no) goes nowhere, whatever the layout says.
+ * mention wins), then every item it doesn't name in its own slot, in Volt's order, or right before
+ * its anchor (`before`) when that is in the slot. An item whose feature is turned off (`isOn` says
+ * no) goes nowhere, whatever the layout says.
  */
 export function resolveVoltSlotPlacement(slots: Readonly<Record<string, readonly string[]>> | undefined, isOn: (itemId: string) => boolean = () => true, extraItems: readonly IVoltSlotItem[] = [], userSlots?: Readonly<Record<string, readonly string[]>>): VoltSlotPlacement {
 	const placement = emptyVoltSlotPlacement();
@@ -149,10 +152,32 @@ export function resolveVoltSlotPlacement(slots: Readonly<Record<string, readonly
 			}
 		}
 	}
+	const anchored = new Map<string, IVoltSlotItem>();
 	for (const item of [...VOLT_SLOT_ITEMS, ...extraItems]) {
 		if (!placed.has(item.id) && item.defaultSlot && isOn(item.id)) {
 			placement[item.defaultSlot].push(item.id);
 			placed.add(item.id);
+			if (item.before) {
+				anchored.set(item.id, item);
+			}
+		}
+	}
+	// Once every item is in: an anchor may come later in Volt's order, or have an anchor of its own (which moves first).
+	const moveToAnchor = (item: IVoltSlotItem) => {
+		anchored.delete(item.id);
+		const next = anchored.get(item.before!);
+		if (next) {
+			moveToAnchor(next);
+		}
+		const slot = placement[item.defaultSlot!];
+		if (item.before !== item.id && slot.includes(item.before!)) {
+			slot.splice(slot.indexOf(item.id), 1);
+			slot.splice(slot.indexOf(item.before!), 0, item.id);
+		}
+	};
+	for (const item of [...anchored.values()]) {
+		if (anchored.has(item.id)) {
+			moveToAnchor(item);
 		}
 	}
 	return placement;

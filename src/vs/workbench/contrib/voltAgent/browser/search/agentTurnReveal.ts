@@ -10,6 +10,8 @@ export interface IAgentTurnReveal {
 	readonly turnId: string;
 	/** Seeds the chat's find widget, so the match is highlighted. Empty: only scroll to the turn. */
 	readonly find: string;
+	/** Highlights the turn for a moment (a link led here). */
+	readonly flash?: boolean;
 }
 
 /** A request older than this is for a chat that never opened. */

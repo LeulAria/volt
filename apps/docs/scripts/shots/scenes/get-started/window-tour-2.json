@@ -1,0 +1,16 @@
+[
+  {
+    "palette": "New Agent",
+    "after": 2000
+  },
+  {
+    "palette": "Toggle Right Panel",
+    "after": 2000
+  },
+  {
+    "move": [1100, 880]
+  },
+  {
+    "shot": "/private/tmp/vd-shots/raw/get-started/window-tour-2.png"
+  }
+]
