@@ -41,6 +41,7 @@ import { mergeBackNotice, MergeBackOutcome, turnsThroughId } from '../../../../s
 import { threadStatus } from '../../../../services/voltRuntime/common/orchestration/orchestratorViews.js';
 import { IAgentRunGroupService } from '../../../../services/voltRuntime/common/runGroups/runGroups.js';
 import { IAgentRuntimeService } from '../../../../services/voltRuntime/common/runtime.js';
+import { IVoltProjectSpacesService } from '../../../../services/voltRuntime/common/projectSpaces.js';
 import { canonicalProjectRoot, IVoltProjectRecord, IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { loadModelTranscript, OPEN_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
 import { AgentHistoryCodec } from '../history/agentHistoryCodec.js';
@@ -125,6 +126,7 @@ export class AgentThreadToolService extends Disposable implements IAgentChatFork
 		@IAgentChatSearchService private readonly chatSearch: IAgentChatSearchService,
 		@IFileService private readonly fileService: IFileService,
 		@IStorageService private readonly storage: IStorageService,
+		@IVoltProjectSpacesService private readonly projectSpaces: IVoltProjectSpacesService,
 	) {
 		super();
 		this._register(hostTools.registerToolProvider({
@@ -286,7 +288,7 @@ export class AgentThreadToolService extends Disposable implements IAgentChatFork
 		}
 		// By name, as the user says it ("the volt-server project").
 		const named = this.fileProjects();
-		const match = matchProject(named.map(project => ({ id: project.id, name: project.displayName, root: project.root.fsPath })), raw);
+		const match = matchProject(named.map(project => ({ id: project.id, name: project.displayName, root: project.root.fsPath, handle: this.projectSpaces.spaceOfProject(project.id)?.handle })), raw);
 		if (match.project) {
 			return named.find(project => project.id === match.project!.id);
 		}
@@ -294,6 +296,12 @@ export class AgentThreadToolService extends Disposable implements IAgentChatFork
 			throw new Error(`"${raw}" matches ${match.ambiguous.length} projects: ${match.ambiguous.slice(0, 6).map(project => `${project.name} (${project.root})`).join('; ')}. Pass the folder of the one you mean.`);
 		}
 		throw new Error(`No Volt project "${raw}". Pass "this", "all", or the name or folder of a project the user opened (fleet_status lists them).`);
+	}
+
+	/** ` (#shop)`: the project's handle after its name, or nothing for a project without one. */
+	private handleOf(projectId: string | undefined): string {
+		const handle = projectId ? this.projectSpaces.spaceOfProject(projectId)?.handle : undefined;
+		return handle ? ` (#${handle})` : '';
 	}
 
 	/** The projects on this machine's disk (not the scratch project, not remote folders). */
@@ -455,7 +463,7 @@ export class AgentThreadToolService extends Disposable implements IAgentChatFork
 		] : [
 			'## This chat',
 			`${threadLink(caller.id, caller.title)} · id ${caller.id} · ${current?.label ?? 'default model'} · ${caller.mode} mode${caller.subagent ? ' · a subagent (it reports to the chat that delegated to it; it cannot start top-level chats)' : ''}`,
-			`Project: ${project ? `${project.displayName} (${project.root.fsPath})` : 'none'} · checkout: ${meta?.worktreePath ? `worktree ${meta.worktreeBranch ?? ''} at ${meta.worktreePath}` : 'the project\'s main checkout'}`,
+			`Project: ${project ? `${project.displayName}${this.handleOf(project.id)} (${project.root.fsPath})` : 'none'} · checkout: ${meta?.worktreePath ? `worktree ${meta.worktreeBranch ?? ''} at ${meta.worktreePath}` : 'the project\'s main checkout'}`,
 		];
 		const lines = [
 			...head,
@@ -634,6 +642,7 @@ export class AgentThreadToolService extends Disposable implements IAgentChatFork
 				id: project.id,
 				name: project.displayName,
 				root: project.root.fsPath,
+				handle: this.projectSpaces.spaceOfProject(project.id)?.handle,
 				...(project.id === own?.id ? { self: true } : {}),
 				chats,
 				quiet: metas.length - chats.length,
@@ -802,7 +811,7 @@ export class AgentThreadToolService extends Disposable implements IAgentChatFork
 			lines.push(`## Chats (${shown.length}${ranked.length > shown.length ? ` of ${ranked.length}` : ''}, most relevant first)`);
 			for (const item of shown) {
 				const { meta } = item;
-				lines.push(describeThreadLine({ ...this.lineInfo(meta.id, caller, meta), project: meta.workspaceLabel }, now));
+				lines.push(describeThreadLine({ ...this.lineInfo(meta.id, caller, meta), project: meta.workspaceLabel && `${meta.workspaceLabel}${this.handleOf(meta.workspaceId)}` }, now));
 				const files = changed.get(meta.id);
 				if (files?.length) {
 					lines.push(`  changed: ${files.slice(0, 5).map(entry => `${shownPath(entry.path, this.folderOf(meta.id))} (${entry.verb}, turn ${entry.turns.at(-1)})`).join(', ')}${files.length > 5 ? ` and ${files.length - 5} more` : ''}`);
@@ -824,7 +833,7 @@ export class AgentThreadToolService extends Disposable implements IAgentChatFork
 			return terms.some(term => names.some(name => name === term || (term.length >= 4 && name.includes(term))));
 		});
 		if (named.length) {
-			lines.push('## Projects it names', ...named.slice(0, 6).map(project => `- ${project.displayName} (${project.root.fsPath})${project.id === own?.id ? ' · this chat\'s project' : ''}`), '');
+			lines.push('## Projects it names', ...named.slice(0, 6).map(project => `- ${project.displayName}${this.handleOf(project.id)} (${project.root.fsPath})${project.id === own?.id ? ' · this chat\'s project' : ''}`), '');
 		}
 
 		// Who listens: the ports the request names, and servers whose command or folder carries its words.

@@ -397,7 +397,7 @@ export class VoltSandboxLauncher extends Disposable {
 			launched = true;
 			// The folders above these are the ones a CLI or a tool probes by itself (quiet denials): the
 			// chat's, and temp's (`/private/var` above the macOS user temp folder).
-			const given = [...request.workspaceRoots, ...request.extraWritableRoots ?? [], ...host.tempDirs];
+			const given = [...request.workspaceRoots, ...request.extraWritableRoots ?? [], ...request.extraReadRoots ?? [], ...host.tempDirs];
 			const roots = [...new Set([...given, ...await Promise.all(given.map(root => fs.realpath(root).catch(() => root)))])];
 			const own = agentQuietPaths(request.providerId, host.home);
 			// The CLI's own housekeeping and looks at the home folder: logged, never a card (B-05).

@@ -29,6 +29,8 @@ import { IPredictorLaunch, PredictorAgent } from './prediction/predictorAgent.js
 import { normalizeCursorModelId } from '../common/harness/cursorQuota.js';
 import { IVoltSessionContextService } from '../common/sessionContext.js';
 import './sessionContextService.js';
+import { IVoltProjectSpacesService, readRootsNote } from '../common/projectSpaces.js';
+import '../common/projectSpacesService.js';
 import { ISearchService } from '../../search/common/search.js';
 import { evaluateAccess, memoKey } from '../common/access/accessBroker.js';
 import { DEFAULT_ACCESS_MODE, isVoltAccessMode, normalizeVoltAccessMode, VOLT_ACCESS_CHATS_STORAGE_KEY, VOLT_ACCESS_MODE_STORAGE_KEY, VOLT_ACCESS_PROJECT_RULES_STORAGE_KEY, VOLT_ACCESS_SAVED_RULES_STORAGE_KEY, VoltAccessMode } from '../common/access/accessModes.js';
@@ -503,6 +505,8 @@ interface ISessionState extends IVoltSession {
 	pinnedRules?: readonly string[];
 	/** The pinned rule set Volt's own model last read in a message; cleared when its context compacts. */
 	nativePinsKey?: string;
+	/** The project's other folders the native model was told about (readRootsNote). */
+	nativeSpaceKey?: string;
 }
 
 /** Native-model conversation state that outlives a single run. */
@@ -863,8 +867,11 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		@ICommandService private readonly commandService: ICommandService,
 		@IVoltTrajectoryService private readonly trajectory: IVoltTrajectoryService,
 		@IWorkspaceTrustManagementService private readonly workspaceTrust: IWorkspaceTrustManagementService,
+		@IVoltProjectSpacesService private readonly projectSpaces: IVoltProjectSpacesService,
 	) {
 		super();
+		// A folder added to or taken from a project changes its chats' sandboxes: shown at once, and a running agent restarts under it with its next turn.
+		this._register(projectSpaces.onDidChange(() => this._onDidChangeAccess.fire()));
 		this.codeIntel = this._register(createRuntimeCodeIntel(markerService, textModelService, languageFeaturesService, fileService));
 		// A chat's worktree's language servers are opt-in (Settings > Code Intelligence); a project the user opened is not a worktree.
 		this.codeIntel.setLspPolicy(lspPolicy(this.configurationService, uri => this.workspace.isInsideWorkspace(uri)));
@@ -1782,7 +1789,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		const settings = this.getSandboxSettings(sessionId);
 		if (!this.sandboxChats[sessionId]) {
 			// Pinned at the chat's first agent start: a later change of the default never moves a chat that ran.
-			this.sandboxChats = { ...this.sandboxChats, [sessionId]: settings };
+			this.sandboxChats = { ...this.sandboxChats, [sessionId]: this.storedSandbox(sessionId) };
 			this.storeSandbox();
 		}
 		if (settings.level === 'off') {
@@ -2643,7 +2650,14 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		return policy;
 	}
 
+	/** The chat's own settings, and what its project space lets it read as of now. */
 	getSandboxSettings(sessionId: string): IVoltSandboxSettings {
+		const settings = this.storedSandbox(sessionId);
+		const readable = settings.level === 'off' ? [] : this.projectSpaces.readRootsOfChat(sessionId);
+		return readable.length ? { ...settings, extraReadRoots: readable.map(root => root.fsPath) } : settings;
+	}
+
+	private storedSandbox(sessionId: string): IVoltSandboxSettings {
 		return this.sandboxChats[sessionId] ?? this.unpinnedSandbox(sessionId);
 	}
 
@@ -2666,7 +2680,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 	}
 
 	async setSandboxSettings(sessionId: string, settings: IVoltSandboxSettings): Promise<void> {
-		const before = this.getSandboxSettings(sessionId);
+		const before = this.storedSandbox(sessionId);
 		const next = normalizeSandboxSettings(settings);
 		this.sandboxChats = { ...this.sandboxChats, [sessionId]: next };
 		this.storeSandbox();
@@ -2682,7 +2696,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			this.mcpHost.releaseChat(sessionId);
 		}
 		const session = this.sessions.get(sessionId) as ISessionState | undefined;
-		if (added.length && session?.agentHandle && session.agentProviderId && session.agentSandboxKey === sandboxLaunchKey(next)) {
+		if (added.length && session?.agentHandle && session.agentProviderId && session.agentSandboxKey === this.sandboxKey(sessionId)) {
 			await this.agentProviders.get(session.agentProviderId)?.allowSandboxDomains?.(session.agentHandle, added).catch(err => this.logService.warn('[volt] could not allow hosts for the running agent', err));
 		}
 	}
@@ -3389,7 +3403,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			...(state ? {
 				ledger: () => state.ledger,
 				documents: this.toolDocuments,
-				readRoots: () => [...(state.instructions?.readRoots ?? []), ...state.logRoots],
+				readRoots: () => [...(state.instructions?.readRoots ?? []), ...state.logRoots, ...this.projectSpaces.readRootsOfChat(session.sessionId)],
 				rulesFor: uri => {
 					const rules = state.instructions?.rules;
 					const root = this.executionRoot(session);
@@ -3541,7 +3555,11 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		const pinsKey = session.pinnedRules?.length ? pinnedRulesKey(session.pinnedRules.map(text => ({ text }))) : undefined;
 		const pinsNote = pinsKey && pinsKey !== session.nativePinsKey ? pinnedRulesNote(session.pinnedRules!.map(text => ({ text }))) : undefined;
 		session.nativePinsKey = pinsKey;
-		const promptText = [request.text, pasted, hookNotes.length ? `<hook_context>\n${hookNotes.join('\n\n')}\n</hook_context>` : undefined, retrieved?.text, laneNote, proofNote, pinsNote ? `[Volt] ${pinsNote}` : undefined].filter(Boolean).join('\n\n');
+		// The project's other folders, the same way.
+		const spaceNote = readRootsNote(this.projectSpaces.readRootsOfChat(session.sessionId));
+		const newSpaceNote = spaceNote && spaceNote.key !== session.nativeSpaceKey ? spaceNote.text : undefined;
+		session.nativeSpaceKey = spaceNote?.key;
+		const promptText = [request.text, pasted, hookNotes.length ? `<hook_context>\n${hookNotes.join('\n\n')}\n</hook_context>` : undefined, retrieved?.text, laneNote, proofNote, pinsNote ? `[Volt] ${pinsNote}` : undefined, newSpaceNote ? `[Volt] ${newSpaceNote}` : undefined].filter(Boolean).join('\n\n');
 		// A chat started from another chat's queued message reads that chat condensed, not mirrored whole.
 		const continued = session.continuedFrom && !state.messages.length ? this.contextHandoff(session, item, false) : undefined;
 		this.syncNativeTranscript(session, state, promptText, images, continued?.text);
@@ -4360,6 +4378,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		state.ledger.invalidateReferences();
 		// The summary may have dropped the pinned rules: the next message carries them again.
 		session.nativePinsKey = undefined;
+		session.nativeSpaceKey = undefined;
 		state.promptTokens = estimateTokens(input.system) + totalTokens(messages);
 		this.emitEngine(session, run, {
 			type: 'context.compaction',
@@ -5189,7 +5208,9 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		// A subagent's agent has only its profile's host tool groups: its notes name only those tools.
 		const groups = session.subagent ? SUBAGENT_HOST_TOOL_GROUPS[session.subagent] : undefined;
 		const has = (group: VoltHostToolGroup) => !groups || groups.includes(group);
+		const projectSpace = readRootsNote(this.projectSpaces.readRootsOfChat(session.sessionId));
 		return {
+			...(projectSpace ? { projectSpace } : {}),
 			...(withMemory ? { memory: await raceTimeout(this.memory.context().catch(() => undefined), MEMORY_WAIT_MS) } : {}),
 			mode,
 			intent: { ...intent, groups: this.effectiveGroups(session, intent) },

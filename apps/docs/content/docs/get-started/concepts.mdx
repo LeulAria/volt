@@ -37,6 +37,14 @@ project: **New Chat Without Project**.
 
 A project does not need to be a Git repository, but worktrees, checkpoints, commits and pull requests do.
 
+A project can also span more than its own folder. **Folders and Assets** in **Project Settings** holds the project's
+name, its handle (such as `#shop`), and the other folders and files its chats may read. Chats work in the default folder
+and cannot change the others, also not from a shell command in a sandboxed chat.
+
+For example, a shop's website is in `shop-web` and its API in `shop-api`. In the settings of `shop-web`, choose **Add
+Folder** and pick `shop-api`, then choose **Add Asset** and pick `brand-guide.pdf`. A chat in `shop-web` can now read the
+API's routes and the brand guide while it changes only the website.
+
 ## Chats
 
 A chat is one conversation. It keeps its own agent, model, access mode, sandbox and (optionally) worktree. Chats run

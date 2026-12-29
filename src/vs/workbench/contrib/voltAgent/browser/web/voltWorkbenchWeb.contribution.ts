@@ -82,6 +82,8 @@ import { RemoteVoltHostToolService } from '../../../../services/voltAgentServer/
 import { IVoltChannelsService } from '../../../../../platform/voltChannels/common/voltChannelsService.js';
 import { RemoteVoltChannelsService } from '../../../../services/voltAgentServer/common/remoteVoltChannelsService.js';
 import { RemoteVoltRelayService } from '../../../../services/voltAgentServer/common/remoteVoltRelayService.js';
+import { RemoteVoltProjectSpacesService } from '../../../../services/voltAgentServer/common/remoteVoltProjectSpacesService.js';
+import { IVoltProjectSpacesService } from '../../../../services/voltRuntime/common/projectSpaces.js';
 import { RemoteVoltSessionContextService } from '../../../../services/voltAgentServer/common/remoteVoltSessionContextService.js';
 import { IVoltArtifactStore } from '../../../../../platform/voltArtifacts/common/voltArtifacts.js';
 import { RemoteVoltArtifactStore } from '../../../../services/voltAgentServer/common/remoteVoltArtifactStore.js';
@@ -200,6 +202,7 @@ registerSingleton(IAgentRuntimeService, RemoteAgentRuntimeService, Instantiation
 registerSingleton(IAgentOrchestratorService, RemoteAgentOrchestratorService, InstantiationType.Delayed);
 registerSingleton(IAgentHistoryService, RemoteAgentHistoryService, InstantiationType.Delayed);
 registerSingleton(IVoltSessionContextService, RemoteVoltSessionContextService, InstantiationType.Delayed);
+registerSingleton(IVoltProjectSpacesService, RemoteVoltProjectSpacesService, InstantiationType.Delayed);
 registerSingleton(IVoltHostToolService, RemoteVoltHostToolService, InstantiationType.Delayed);
 registerSingleton(IAgentCheckpointService, RemoteAgentCheckpointService, InstantiationType.Delayed);
 // The agents' terminals run in the agent server too; this page shows them attached to it.

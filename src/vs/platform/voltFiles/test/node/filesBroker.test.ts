@@ -212,6 +212,28 @@ suite('Volt files broker (I.2)', function () {
 		assert.deepStrictEqual(host.audit.events.filter(event => event.method === 'delete').map(event => event.decision), ['deny', 'allow', 'allow', 'deny', 'deny']);
 	});
 
+	test('a chat\'s read root opens exactly itself: never what lies beside a folder or a file, never a write, and nothing for one that holds the home folder', async () => {
+		const desk = join(home, 'desk');
+		const assets = join(desk, 'assets');
+		const brand = join(desk, 'brand.pdf');
+		await fs.mkdir(assets, { recursive: true });
+		await Promise.all([join(assets, 'logo.svg'), brand, join(desk, 'private.txt')].map(path => fs.writeFile(path, 'x')));
+		const withRoots = (extraReadRoots: string[]) => make({ scope: () => ({ roots: [ws], home, tmpdir: join(base, 'tmp'), platform: process.platform, chat: { level: 'workspace-write', network: false, extraReadRoots } }) });
+		const { context } = host.connect(CHAT);
+		const chat = withRoots([assets, brand]);
+		for (const path of [join(assets, 'logo.svg'), brand]) {
+			assert.strictEqual(await outcome(chat.open(context, { path, mode: 'read' })), 'ok', path);
+			assert.strictEqual(await outcome(chat.open(context, { path, mode: 'write' })), 'denied', `write ${path}`);
+			assert.strictEqual(await outcome(chat.delete(context, { path })), 'denied', `delete ${path}`);
+		}
+		assert.deepStrictEqual((await chat.list(context, { path: assets })).entries, [{ name: 'logo.svg', kind: 'file' }]);
+		assert.strictEqual(await outcome(chat.open(context, { path: join(desk, 'private.txt'), mode: 'read' })), 'denied', 'beside both roots');
+		assert.strictEqual(await outcome(chat.list(context, { path: desk })), 'denied', 'the folder above them');
+		for (const root of [home, base, '/']) {
+			assert.strictEqual(await outcome(withRoots([root]).open(context, { path: brand, mode: 'read' })), 'denied', root);
+		}
+	});
+
 	safeTest('RACE-1: a folder flipped to a symlink during 1,000 handle writes never sends a byte outside', async () => {
 		const { context } = host.connect(PLUGIN);
 		const dir = join(ws, 'dir');

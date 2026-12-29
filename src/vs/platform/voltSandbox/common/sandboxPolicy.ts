@@ -34,6 +34,11 @@ export interface IVoltSandboxSettings {
 	readonly network: boolean;
 	/** Folders the user allowed from a denial ("Allow this folder"), on top of the workspace. */
 	readonly extraWritableRoots?: readonly string[];
+	/**
+	 * Folders and files of the chat's project space outside its workspace: readable, never writable.
+	 * Derived from the space whenever the settings are asked for, never stored with them.
+	 */
+	readonly extraReadRoots?: readonly string[];
 	/** Hosts the user allowed from a blocked request while network is off. */
 	readonly allowedDomains?: readonly string[];
 	/**
@@ -54,6 +59,8 @@ export interface IVoltSandboxRequest {
 	readonly workspaceRoots: readonly string[];
 	/** Folders the user allowed from a denial. Writable at every level. */
 	readonly extraWritableRoots?: readonly string[];
+	/** Folders and files of the chat's project space outside its workspace. Readable at every level, never writable. */
+	readonly extraReadRoots?: readonly string[];
 	/** Extra hosts allowed while network is off. */
 	readonly allowedDomains?: readonly string[];
 	/** Loopback ports the agent must reach directly (Volt's MCP server). */
@@ -553,6 +560,17 @@ export function isPathInside(path: string, root: string): boolean {
 }
 
 /**
+ * The read-only roots a write rule must be told about: one below a temp folder would be writable
+ * without a deny. One that holds or is held by a folder the chat works in is left to that folder's
+ * own rules, and temp itself stays writable.
+ */
+function readOnlyRootsInTemp(readable: readonly string[], temp: readonly string[], owned: readonly string[]): string[] {
+	const plain = (path: string) => normalizeSandboxPath(path).replace(/^\/private(?=\/(?:tmp|var)(?:\/|$))/, '');
+	const inside = (path: string, root: string) => isPathInside(plain(path), plain(root));
+	return readable.filter(root => temp.some(dir => inside(root, dir)) && !temp.some(dir => inside(dir, root)) && !owned.some(own => inside(root, own) || inside(own, root)));
+}
+
+/**
  * The full plan for one agent process: the workspace (unless read-only), temp, the agent's own
  * state folders, and the denies that keep a sandboxed agent from planting code that runs later
  * outside the sandbox (git hooks, shell rc files, the CLI's own hook and MCP configs).
@@ -591,6 +609,7 @@ export function resolveSandboxPlan(request: IVoltSandboxRequest, host: ISandboxH
 		// Read-only holds even when the workspace sits below a writable folder (a repo in /tmp).
 		denySubpaths.push(...workspace.filter(root => !extra.some(allowed => isPathInside(root, allowed))));
 	}
+	denySubpaths.push(...readOnlyRootsInTemp(usable(request.extraReadRoots), ['/tmp', '/var/tmp', host.tmpdir], [...workspace, ...extra]));
 	for (const root of [...workspace, ...extra]) {
 		if (root.endsWith('/.git')) {
 			// A worktree's git common dir: its hooks and config run later, outside the sandbox, and
@@ -701,6 +720,7 @@ export function agentSandboxPolicy(request: IVoltSandboxRequest, host: IAgentSan
 	const usable = (paths: readonly string[] | undefined) => (paths ?? []).map(normalizeSandboxPath).filter(isAbsolute).filter(root => root !== '/' && !isPathInside(home, root));
 	const workspace = usable(request.workspaceRoots);
 	const extra = usable(request.extraWritableRoots);
+	const readable = usable(request.extraReadRoots);
 	const at = (relative: string) => `${home}/${relative}`;
 
 	const write = unique([
@@ -720,6 +740,7 @@ export function agentSandboxPolicy(request: IVoltSandboxRequest, host: IAgentSan
 		...agentSystemReadPaths(host.platform),
 		...HOME_TOOLCHAIN_PATHS.map(at),
 		...workspace,
+		...readable,
 		...footprint.readable.map(at),
 		// Its config: the overlay's read-only links, or (no overlay for this launch) the real folder.
 		...(plan ? plan.read : overlay ? [at(overlay.home)] : []),
@@ -745,6 +766,7 @@ export function agentSandboxPolicy(request: IVoltSandboxRequest, host: IAgentSan
 		// Read-only holds even when the workspace sits below a writable folder (a repo in /tmp).
 		protect.push(...workspace.filter(root => !extra.some(allowed => isPathInside(root, allowed))));
 	}
+	protect.push(...readOnlyRootsInTemp(readable, host.tempDirs, [...workspace, ...extra]));
 	// The user's own sandbox policy, which may widen: read-only even when the user lets the agent write `~/.volt`.
 	protect.push(at('.volt/sandbox.json'), ...agentStateProtections(home, footprint), ...(plan?.protect ?? []), ...PROTECTED_GIT_PATTERNS);
 	if (host.platform === 'darwin') {
@@ -955,6 +977,9 @@ export function sandboxLaunchKey(settings: IVoltSandboxSettings | undefined): st
 	const key: unknown[] = [settings.level, settings.network, [...(settings.extraWritableRoots ?? [])].sort()];
 	if (settings.listenPorts?.length) {
 		key.push([...settings.listenPorts].sort((a, b) => a - b));
+	}
+	if (settings.extraReadRoots?.length) {
+		key.push({ read: [...settings.extraReadRoots].sort() });
 	}
 	return JSON.stringify(key);
 }
