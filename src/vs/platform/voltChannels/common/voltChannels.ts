@@ -61,6 +61,11 @@ export interface IVoltChannelDescriptor {
 	readonly preview?: boolean;
 	/** Why it cannot be connected. The app is listed, without fields, so people find the reason. */
 	readonly unavailable?: string;
+	/**
+	 * No direct message reaches the bot, so someone new gets their code where they named it. Others can read
+	 * it there, which gives them nothing: a code only tells the owner, in Volt, which account wrote.
+	 */
+	readonly pairsInRooms?: boolean;
 	/** How a relay checks this app's deliveries before it holds them. Only with `transport: 'webhook'`. */
 	readonly webhook?: IVoltChannelWebhook;
 }

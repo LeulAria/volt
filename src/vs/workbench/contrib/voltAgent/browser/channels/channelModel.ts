@@ -113,12 +113,13 @@ export function forgetsPeople(fields: readonly IVoltChannelField[], values: Read
 //#endregion
 
 /** What to do right after the app connected, while Volt knows nobody in it. */
-export function channelNextStep(entry: Pick<IVoltChannelCatalogEntry, 'kind' | 'label'>): string {
+export function channelNextStep(entry: Pick<IVoltChannelCatalogEntry, 'kind' | 'label' | 'pairsInRooms'>): string {
 	switch (entry.kind) {
 		// Its messages are anonymous, so the host takes none of them.
 		case 'ntfy': return localize('voltChannels.nextAnonymous', "ntfy does not say who wrote a message, so Volt starts and changes nothing from this topic.");
-		// Codes are only given in direct messages, and Volt gets none there.
-		case 'twitch': return localize('voltChannels.nextNoDirect', "Volt gives its code only in direct messages, which it cannot receive on Twitch. So nobody can be approved yet, and Volt starts nothing from there.");
+	}
+	if (entry.pairsInRooms) {
+		return localize('voltChannels.nextInRoom', "Now name the bot in the chat of {0}. It answers there with a code. Compare it under People, then approve yourself.", entry.label);
 	}
 	return localize('voltChannels.next', "Now write to Volt in a direct message in {0}. It answers with a code. Compare it under People, then approve yourself.", entry.label);
 }

@@ -1,19 +1,19 @@
 ---
 title: Twitch
 description: >-
-  Connect a Twitch bot account to Volt with a user access token and a client ID: the scopes, the fields and the
-  current limit that nobody can pair from a public Twitch chat.
+  Connect a Twitch bot account to Volt with a user access token and a client ID: the scopes, the fields and how people
+  pair by naming the bot in a public Twitch chat.
 icon: Radio
 ---
 
 Volt can read and answer in a Twitch channel's chat through a bot account.
 
-<Callout type="warn" title="You can't start chats from Twitch yet">
-  Volt gives a pairing code only in a direct message, and it does not read Twitch whispers. Nobody can be approved from
-  Twitch, so the bot connects but takes no requests. Use another [chat app](/docs/tools/chat-apps) to start work.
+<Callout type="warn" title="Everything here is public">
+  Volt does not read Twitch whispers, so people pair in the channel's chat and everyone who watches sees the code, the
+  requests and the answers. Use another [chat app](/docs/tools/chat-apps) for private work.
 </Callout>
 
-Twitch is in preview.
+Twitch is in preview. Projects and roles work as on [Slack and Telegram](/docs/tools/slack-and-telegram).
 
 ## Set it up
 
@@ -60,6 +60,17 @@ Open **Library > Connected > Connect a Chat App** and pick **Twitch**.
 </Step>
 </Steps>
 
+## Pair people
+
+1. The person names the bot in the channel's chat, such as `@voltbot hello`. On Twitch this counts as the direct message other
+   apps need.
+2. The bot replies with a code. Nothing they wrote is run.
+3. In Volt, right-click **Twitch** under **Library > Connected**, choose **People**, pick the person with the same code and
+   choose **Approve**.
+
+Others can read the code, but it is no password: it only shows which person in the list wrote. Approve the entry with the code
+that the bot gave to the right account, and check the account's id before you choose **Make Owner**.
+
 ## Scopes
 
 | Scope | Why |
@@ -69,13 +80,14 @@ Open **Library > Connected > Connect a Chat App** and pick **Twitch**.
 
 ## Example: check the connection before a stream
 
-Connect the bot an hour before you go live and look at **Library > Connected**. The account's name means the token works.
-**Not working** means it was refused, and there is time to make a new one.
+Connect the bot an hour before you go live and look at **Library > Connected**. **Connected as** with
+the account's name means the token works. **Needs you** means it was refused, and there is time to make a new one.
 
 ## Limits
 
 - Twitch chat is public. Everyone who watches sees each message.
 - A message is one line of 480 characters.
+- Name the bot in every message, or reply to one of its messages.
 - No buttons and no edited messages.
 
 ## Troubleshooting
@@ -84,7 +96,7 @@ Connect the bot an hour before you go live and look at **Library > Connected**. 
 | --- | --- |
 | The token is refused | Make it with `-u` and both scopes, signed in as the bot account. |
 | It works for a few hours, then stops | Fill in the refresh token, the client ID and the client secret. |
-| The bot gives no pairing code | That is the limit above. |
+| The bot gives no pairing code | Name it with `@`. After a few codes it stays silent for a while, also when many people are waiting. |
 
 ## Next steps
 

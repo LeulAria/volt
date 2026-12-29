@@ -11,6 +11,7 @@ import { channelPrompt } from '../../common/channelHost.js';
 import { ChannelPending } from '../../common/channelHostTypes.js';
 import { CHANNEL_CODE_TTL_MS } from '../../common/channelPeople.js';
 import { ntfyChannelProvider } from '../../common/channels/ntfy.js';
+import { twitchChannelProvider } from '../../common/channels/twitch.js';
 import { ChannelStore } from '../../common/channelStore.js';
 import { IVoltChannelAction, IVoltChannelIO, IVoltChannelMessage, IVoltChannelProvider, VoltChannelKind } from '../../common/voltChannels.js';
 import { ChannelWorld, IPosted, MemoryFiles, SLACK_APP_TOKEN, SLACK_BOT_TOKEN, settle, TELEGRAM_TOKEN, until } from './channelTestKit.js';
@@ -609,13 +610,13 @@ suite('Volt channels: host', () => {
 	});
 
 	/** An app that only hands over what the test gives it. */
-	function fakeApp(kind: VoltChannelKind) {
+	function fakeApp(kind: VoltChannelKind, pairsInRooms = false) {
 		const received = disposables.add(new Emitter<IVoltChannelMessage>());
 		const acted = disposables.add(new Emitter<IVoltChannelAction>());
 		const posted: string[] = [];
 		const ios: IVoltChannelIO[] = [];
 		const provider: IVoltChannelProvider = {
-			descriptor: { ...ntfyChannelProvider.descriptor, kind, label: 'App', fields: [{ id: 'token', label: 'Token', secret: true }, { id: 'server', label: 'Server', optional: true }] },
+			descriptor: { ...ntfyChannelProvider.descriptor, kind, pairsInRooms, label: 'App', fields: [{ id: 'token', label: 'Token', secret: true }, { id: 'server', label: 'Server', optional: true }] },
 			create: (_values, io) => {
 				ios.push(io);
 				return {
@@ -647,6 +648,31 @@ suite('Volt channels: host', () => {
 		app.received.fire(message('3', false));
 		await until('a chat', () => w.chats.started.length === 1);
 		await w.idle();
+	});
+
+	test('an app without direct messages gives the code to who names the bot', async () => {
+		assert.strictEqual(twitchChannelProvider.descriptor.pairsInRooms, true);
+		const app = fakeApp('twitch', true);
+		const w = disposables.add(new ChannelWorld({ providers: [app.provider] }));
+		await w.host.connect('twitch', { token: 'secret-token' }, { defaultProject: 'p-volt' });
+		await settle();
+		const write = async (id: string, mentioned: boolean) => {
+			app.received.fire({ id, conversation: '#room', thread: mentioned ? id : undefined, direct: false, mentioned, from: { id: '7', name: 'Ann' }, text: 'Fix the login test', at: 0 });
+			await w.idle();
+		};
+		await write('1', false);
+		assert.deepStrictEqual([app.posted, (await w.host.getState()).people], [[], []]);
+
+		await write('2', true);
+		const [person] = (await w.host.getState()).people;
+		assert.deepStrictEqual([person.id, person.state, app.posted.length, w.chats.started.length], ['7', 'pending', 1, 0]);
+		assert.ok(app.posted[0].includes(`${person.code!.slice(0, 4)}-${person.code!.slice(4)}`));
+
+		await w.host.approve('twitch', '7');
+		await write('3', false);
+		assert.strictEqual(w.chats.started.length, 0);
+		await write('4', true);
+		assert.deepStrictEqual([w.chats.started.length, w.chats.started[0].prompt.sender.role], [1, 'member']);
 	});
 
 	test('renewed tokens survive a restart in the secret store, stay out of logs, and go with the connection', async () => {

@@ -180,7 +180,7 @@ export class ChannelFlows {
 				const people = sortPeople(state.people.filter(person => !kind || person.kind === kind));
 				pick.placeholder = people.length
 					? localize('voltChannels.peoplePlaceholder', "Choose someone to approve, block or change")
-					: localize('voltChannels.noPeople', "Nobody yet. Who writes to Volt in a direct message gets a code and shows up here.");
+					: localize('voltChannels.noPeople', "Nobody yet. Who writes to the bot and gets a code shows up here.");
 				const active = pick.activeItems[0]?.person;
 				const items: (IPersonItem | IQuickPickSeparator)[] = [];
 				let group: IVoltChannelMember['state'] | undefined;

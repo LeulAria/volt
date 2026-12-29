@@ -541,8 +541,8 @@ export class ChannelHost extends Disposable {
 		}
 		const person = this.people.approved(kind, message.from.id);
 		if (!person) {
-			// Never in a room: everyone there would read the code, and a stranger could make Volt post.
-			if (message.direct) {
+			// Not in a room, where a stranger could make Volt post, unless the app has no other place.
+			if (message.direct || (message.mentioned && connection.provider.descriptor.pairsInRooms)) {
 				await this.pair(connection, message);
 			}
 			return;

@@ -79,9 +79,10 @@ suite('Volt Agent - chat apps', () => {
 		], [false, true, false]);
 	});
 
-	test('after connecting, only an app that can approve people asks for a direct message', () => {
-		const silent = VOLT_CHANNEL_PROVIDERS.map(({ descriptor }) => descriptor).filter(descriptor => !/direct message in /.test(channelNextStep(descriptor)));
-		assert.deepStrictEqual(silent.map(({ kind }) => kind).sort(), ['ntfy', 'twitch']);
+	test('after connecting, the next step fits how people pair in the app', () => {
+		const others = VOLT_CHANNEL_PROVIDERS.map(({ descriptor }) => descriptor).filter(descriptor => !/direct message in /.test(channelNextStep(descriptor)));
+		assert.deepStrictEqual(others.map(({ kind }) => kind).sort(), ['ntfy', 'twitch']);
+		assert.match(channelNextStep({ kind: 'twitch', label: 'Twitch', pairsInRooms: true }), /name the bot in the chat of Twitch/);
 	});
 
 	test('someone waiting can only be approved or blocked; owner comes after, from a member', () => {
