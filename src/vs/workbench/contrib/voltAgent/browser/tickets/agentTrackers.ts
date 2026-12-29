@@ -60,7 +60,10 @@ export interface ITrackerIssueList extends IDisposable {
 	readonly refreshing: boolean;
 	readonly hasMore: boolean;
 	readonly total?: number;
+	/** Why the last read failed. `issues` then are from before (`at`). */
 	readonly problem?: string;
+	/** When `issues` were read (ms); they may be from an earlier run. */
+	readonly at?: number;
 	readonly onDidChange: Event<void>;
 	loadMore(): Promise<void>;
 	refresh(): Promise<void>;
@@ -102,12 +105,23 @@ export interface ITrackerChangeRecord {
 	readonly failed?: string;
 }
 
+/** Why a tracker refused a change, with all that was sent, so a retry sends the same. Changes sent as one reject with one error. */
+export class TrackerChangeError extends Error {
+	constructor(message: string, readonly change: IVoltTrackerIssueChange) {
+		super(message);
+	}
+}
+
 export interface IAgentTrackerService {
 	readonly _serviceBrand: undefined;
 
 	readonly whenReady: Promise<void>;
 
 	//#region Connections
+
+	/** Why the connections could not be read; `connections` then are the ones known before. */
+	readonly connectionsProblem: string | undefined;
+	reloadConnections(): Promise<void>;
 
 	readonly onDidChangeConnections: Event<void>;
 	/** Every connected tracker, in the order the tabs show them. Empty until `whenReady`. */
@@ -154,6 +168,8 @@ export interface IAgentTrackerService {
 	/** One issue in full: what is known now, and a read under way when it is stale. */
 	issue(ref: IVoltTicketRef): ITrackerRead<IVoltTrackerIssueDetail>;
 	readIssue(ref: IVoltTicketRef, force?: boolean): Promise<IVoltTrackerIssueDetail>;
+	/** The issue as Volt knows it, its details or else its row in a list. Never asks the tracker. */
+	knownIssue(ref: IVoltTicketRef): IVoltTrackerIssue | IVoltTrackerIssueDetail | undefined;
 	/** Ticket keys whose issue changed (read again, changed here, or changed by an agent). */
 	readonly onDidChangeIssues: Event<readonly string[]>;
 
@@ -162,9 +178,10 @@ export interface IAgentTrackerService {
 	//#region Changes
 
 	/**
-	 * Changes an issue. What the change will look like shows at once in every view (optimistic); if
-	 * the tracker refuses, the issue goes back and the promise rejects with why. `sessionId` names
-	 * the chat it is done for.
+	 * Changes an issue. What the change will look like shows at once in every view (optimistic), also
+	 * while earlier changes to it are unanswered: they are sent one after another, those waiting as
+	 * one. If the tracker refuses, that change alone goes back and the promise rejects with a
+	 * {@link TrackerChangeError}. `sessionId` names the chat it is done for.
 	 */
 	updateIssue(ref: IVoltTicketRef, change: IVoltTrackerIssueChange, source: TrackerChangeSource, sessionId?: string): Promise<IVoltTrackerIssueDetail>;
 	addComment(ref: IVoltTicketRef, body: string, source: TrackerChangeSource, sessionId?: string): Promise<void>;

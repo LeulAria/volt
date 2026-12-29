@@ -103,35 +103,104 @@ function sameIds(a: readonly string[], b: readonly string[]): boolean {
 
 //#region Changes under way
 
+/** Two changes to one issue as one, the second made after the first. Undefined: they move it in two different groupings and stay two. */
+export function mergeIssueChanges(first: IVoltTrackerIssueChange, second: IVoltTrackerIssueChange): IVoltTrackerIssueChange | undefined {
+	if (first.grouping && second.grouping && first.grouping.kind !== second.grouping.kind) {
+		return undefined;
+	}
+	const { addLabelIds: addedFirst = [], removeLabelIds: removedFirst = [], ...before } = first;
+	const { addLabelIds: addedSecond = [], removeLabelIds: removedSecond = [], ...after } = second;
+	const addLabelIds = [...new Set([...addedFirst.filter(id => !removedSecond.includes(id)), ...addedSecond])];
+	const removeLabelIds = [...new Set([...removedFirst.filter(id => !addedSecond.includes(id)), ...removedSecond])];
+	return {
+		...before,
+		...after,
+		...(addLabelIds.length ? { addLabelIds } : {}),
+		...(removeLabelIds.length ? { removeLabelIds } : {}),
+	};
+}
+
+export interface IPendingIssueChange {
+	readonly id: number;
+	/** Who makes it: only changes of one author become one. */
+	readonly author: string;
+	readonly change: IVoltTrackerIssueChange;
+	readonly sending: boolean;
+}
+
+const SETTLED_MAX = 500;
+
 /**
- * The changes sent and not answered yet, by issue, in the order they were made. A view shows the
- * tracker's last answer with these on top, so a refused change takes only itself back: a later
- * change, or a newer read of the issue, stays.
+ * The changes made and not answered yet, by issue, in the order they were made. One is sent at a
+ * time; those made while it is on its way become one change behind it. A view shows the tracker's
+ * last answer with these on top, so a refused change takes only itself back: a later change, or a
+ * newer read of the issue, stays.
  */
 export class PendingIssueChanges {
 
-	private readonly byKey = new Map<string, { readonly id: number; readonly change: IVoltTrackerIssueChange }[]>();
+	private readonly byKey = new Map<string, IPendingIssueChange[]>();
 	private next = 1;
+	private revision = 0;
+	/** When each issue's last change was answered, so a read asked before it cannot undo it. */
+	private readonly settled = new Map<string, number>();
 
-	begin(key: string, change: IVoltTrackerIssueChange): number {
-		const id = this.next++;
-		const list = this.byKey.get(key);
-		if (list) {
-			list.push({ id, change });
-		} else {
-			this.byKey.set(key, [{ id, change }]);
+	/** Shows the change at once. `merged`: it joined one still waiting, which is sent for both. */
+	add(key: string, change: IVoltTrackerIssueChange, author: string): { readonly id: number; readonly merged: boolean } {
+		const list = this.byKey.get(key) ?? [];
+		const last = list[list.length - 1];
+		const merged = last && !last.sending && last.author === author ? mergeIssueChanges(last.change, change) : undefined;
+		if (merged) {
+			this.byKey.set(key, [...list.slice(0, -1), { ...last, change: merged }]);
+			return { id: last.id, merged: true };
 		}
-		return id;
+		const id = this.next++;
+		this.byKey.set(key, [...list, { id, author, change, sending: false }]);
+		return { id, merged: false };
 	}
 
-	/** Answered or refused: it no longer shows on top. */
-	settle(key: string, id: number): void {
+	/** The change to send, with everything that joined it; nothing joins it from here on. */
+	send(key: string, id: number): IVoltTrackerIssueChange | undefined {
+		const list = this.byKey.get(key);
+		const entry = list?.find(item => item.id === id);
+		if (list && entry) {
+			this.byKey.set(key, list.map(item => item === entry ? { ...item, sending: true } : item));
+		}
+		return entry?.change;
+	}
+
+	/** Answered or refused: it no longer shows on top. An `answered` one also outranks every read asked before now. */
+	settle(key: string, id: number, answered: boolean): void {
 		const rest = this.byKey.get(key)?.filter(item => item.id !== id);
 		if (rest?.length) {
 			this.byKey.set(key, rest);
 		} else {
 			this.byKey.delete(key);
 		}
+		if (answered) {
+			this.outdate(key);
+		}
+	}
+
+	/** Every read of the issue asked before now is older than what the tracker last said. */
+	outdate(key: string): void {
+		this.settled.delete(key);
+		this.settled.set(key, ++this.revision);
+		for (const oldest of this.settled.keys()) {
+			if (this.settled.size <= SETTLED_MAX) {
+				break;
+			}
+			this.settled.delete(oldest);
+		}
+	}
+
+	/** Taken before a read is asked, for {@link outdated} when it answers. */
+	mark(): number {
+		return this.revision;
+	}
+
+	/** A read asked at `mark` may show the issue as it was before a change answered since. */
+	outdated(key: string, mark: number): boolean {
+		return (this.settled.get(key) ?? 0) > mark;
 	}
 
 	has(key: string): boolean {
@@ -222,6 +291,25 @@ export function issueDropAction(from: TicketWorkflowStage, to: TicketWorkflowGro
 		case 'backlog': return from === 'done' ? 'reopen' : undefined;
 		default: return undefined;
 	}
+}
+
+/**
+ * The status to offer once an issue's chats have finished: done when a pull request merged, else the
+ * tracker's review status. Undefined while a chat still works or waits, when the issue is closed or
+ * already there, and when the tracker has no such status. Only ever offered: the user makes the move.
+ */
+export function offeredIssueStatus(
+	current: Pick<IVoltTrackerStatus, 'id' | 'category'>,
+	chats: readonly { readonly state: string; readonly started: boolean }[],
+	merged: boolean,
+	statuses: readonly IVoltTrackerStatus[],
+): IVoltTrackerStatus | undefined {
+	const started = chats.filter(chat => chat.started);
+	if (!started.length || started.some(chat => chat.state !== 'done') || current.category === 'done' || current.category === 'canceled') {
+		return undefined;
+	}
+	const target = merged ? statuses.find(status => status.category === 'done') : statuses.find(status => status.category !== 'done' && status.category !== 'canceled' && /review/i.test(status.name));
+	return target?.id === current.id ? undefined : target;
 }
 
 /** The status a drop moves an issue to: the first of its kind the tracker allows from where it is. */
