@@ -11,7 +11,7 @@ import {
 	VOLT_BUILTIN_LAYOUTS, VOLT_BUILTIN_LOOKS, voltCustomizeOverrides, voltCustomizeSlug, voltLayoutStateKey, voltLayoutWindowState, VoltSettingScopeLookup,
 } from '../../common/voltCustomizeModel.js';
 import { clampVoltLookValue, VOLT_LOOK_TOKENS, voltLookCssVariable, voltLookCssVariables, voltLookTargetSetting, voltLookToken } from '../../common/voltLookTokens.js';
-import { defaultVoltSlotPlacement, IVoltSlotItem, movedVoltColumnViews, moveVoltSlotItem, resetVoltIconColumn, resolveVoltSlotPlacement, unplacedVoltSlotItems, VOLT_ADDITIONAL_VIEWS, VoltSlotService } from '../../common/voltSlots.js';
+import { defaultVoltSlotPlacement, IVoltSlotItem, moveVoltSlotItem, resetVoltIconColumn, resolveVoltSlotPlacement, unplacedVoltSlotItems, VOLT_ADDITIONAL_VIEWS, VoltSlotService } from '../../common/voltSlots.js';
 import { decodeVoltContextDrag, encodeVoltContextDrag, voltPartContext, voltPartIdFromContext } from '../../common/voltCustomizeContext.js';
 import { allVoltCustomizeParts } from '../../common/voltCustomizeParts.js';
 
@@ -271,14 +271,6 @@ suite('Volt customize: slots', () => {
 		const service = new VoltSlotService();
 		assert.ok(!service.items.some(item => item.id === 'volt.customize'), 'nothing offers it as a button');
 		service.dispose();
-	});
-
-	test('the views that moved for a user are the ones nobody placed', () => {
-		const moved = (user?: Record<string, string[]>, layout?: Record<string, string[]>) => movedVoltColumnViews(resolveVoltSlotPlacement(layout, () => true, [], user), user);
-		assert.deepStrictEqual(moved(), ['volt.fleet', 'volt.usage', 'volt.pullRequestsPage']);
-		assert.deepStrictEqual(moved({ 'activityBar.top': ['volt.fleet', 'volt.chats'], hidden: ['volt.usage'] }), ['volt.pullRequestsPage']);
-		assert.deepStrictEqual(moved(undefined, { 'sidebar.footer': ['volt.usage', 'volt.pullRequestsPage'] }), ['volt.fleet']);
-		assert.deepStrictEqual(moved({ 'activityBar.top': ['volt.pullRequestsPage', 'volt.usage', 'volt.fleet'] }), []);
 	});
 
 	test('a feature that is turned off leaves the column, and the rest keeps its order', () => {

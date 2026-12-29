@@ -2441,7 +2441,6 @@ export class AgentHomePane extends Disposable {
 				bottom: activityBottom,
 				sections: this.sections,
 				pluginUi: this.pluginUi,
-				footer: () => this.footer,
 				item: id => this.slotItem(id, true),
 				open: id => this.openSlotItem(id),
 			}));

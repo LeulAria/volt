@@ -3673,29 +3673,6 @@ html.volt-layout-agent-window body {
 	display: none;
 }
 
-/* Once, for who used Volt before: where Fleet, Usage and Pull Requests went. */
-.volt-agent-icon-column-hint {
-	display: flex;
-	flex: none;
-	align-items: center;
-	gap: 8px;
-	padding: 8px 12px 8px 16px;
-	border-top: 1px solid var(--vscode-sideBar-border, color-mix(in srgb, var(--vscode-foreground) 12%, transparent));
-	font-size: 12px;
-	line-height: 16px;
-	color: var(--vscode-descriptionForeground);
-}
-
-.volt-agent-icon-column-hint > .text {
-	flex: 1 1 auto;
-	min-width: 0;
-}
-
-.monaco-workbench .volt-agent-icon-column-hint > .volt-button.volt-button {
-	flex: none;
-	width: auto;
-}
-
 /* Section rows with a leading icon (Usage's models, installed skills and plugins). */
 .volt-agent-home-section-row > .icon {
 	display: flex;

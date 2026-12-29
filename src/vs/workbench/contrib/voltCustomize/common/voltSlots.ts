@@ -215,15 +215,6 @@ export function unplacedVoltSlotItems(placement: VoltSlotPlacement, isOn: (itemI
 	return VOLT_SLOT_ITEMS.filter(item => !placed.has(item.id) && !REPLACED_ITEMS.has(item.id) && isOn(item.id)).map(item => item.id);
 }
 
-/**
- * The views that left the icon column for its Additional Views menu for this user: Volt's column
- * held them before, no slot shows them now, and neither the user nor the layout says where they go.
- */
-export function movedVoltColumnViews(placement: VoltSlotPlacement, userSlots: Readonly<Record<string, readonly string[]>> | undefined): string[] {
-	const settled = new Set([...VOLT_SLOTS.flatMap(slot => placement[slot.id]), ...Object.values(userSlots ?? {}).flat()]);
-	return VOLT_ADDITIONAL_VIEWS.filter(id => !settled.has(id));
-}
-
 export function sameVoltSlotPlacement(a: VoltSlotPlacement, b: VoltSlotPlacement): boolean {
 	return VOLT_SLOTS.every(slot => (a[slot.id] ?? []).join('\n') === (b[slot.id] ?? []).join('\n'));
 }
