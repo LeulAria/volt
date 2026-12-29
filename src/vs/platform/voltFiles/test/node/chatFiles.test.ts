@@ -154,6 +154,34 @@ suite('Volt race-free files for a sandboxed chat\'s own tools (SEC3-3)', () => {
 		assert.strictEqual(unsandboxed.ok, false, 'only a sandboxed chat\'s files come here');
 	});
 
+	test('a project\'s read root opens exactly itself: a folder\'s files or the one file, never what lies beside it, and nothing is written', async () => {
+		const desk = join(f.home, 'desk');
+		await fs.mkdir(join(desk, 'assets', 'deep'), { recursive: true });
+		for (const rel of ['assets/logo.svg', 'assets/deep/icon.svg', 'brand.pdf', 'brand.pdf.bak', 'private.txt']) {
+			await fs.writeFile(join(desk, ...rel.split('/')), rel);
+		}
+		const sandbox: IVoltSandboxSettings = { ...WORKSPACE_WRITE, extraReadRoots: [join(desk, 'assets'), join(desk, 'brand.pdf')] };
+		for (const rel of ['assets/logo.svg', 'assets/deep/icon.svg', 'brand.pdf']) {
+			const path = join(desk, ...rel.split('/'));
+			assert.deepStrictEqual(await chatFileOp(request(f, 'read', path, { sandbox }), f.options), { ok: true, path, content: rel });
+			assert.strictEqual((await chatFileOp(request(f, 'write', path, { sandbox, content: 'x' }), f.options)).ok, false, `write ${rel}`);
+			assert.strictEqual((await chatFileOp(request(f, 'delete', path, { sandbox }), f.options)).ok, false, `delete ${rel}`);
+			assert.strictEqual(await fs.readFile(path, 'utf8'), rel);
+		}
+		assert.strictEqual((await chatFileOp(request(f, 'write', join(desk, 'assets', 'new.svg'), { sandbox, content: 'x' }), f.options)).ok, false, 'no new file');
+		await fs.symlink(join(desk, 'private.txt'), join(desk, 'assets', 'link.txt'));
+		for (const rel of ['private.txt', 'brand.pdf.bak', 'assets/link.txt', 'assets/../private.txt']) {
+			assert.strictEqual((await chatFileOp(request(f, 'read', `${desk}/${rel}`, { sandbox }), f.options)).ok, false, rel);
+		}
+		// The home folder, a folder above it, or a link to it opens nothing.
+		await fs.symlink(f.home, join(f.base, 'home-link'));
+		for (const root of [f.home, f.base, '/', join(f.base, 'home-link')]) {
+			for (const path of [join(desk, 'private.txt'), join(root, 'desk', 'private.txt')]) {
+				assert.strictEqual((await chatFileOp(request(f, 'read', path, { sandbox: { ...WORKSPACE_WRITE, extraReadRoots: [root] } }), f.options)).ok, false, `${root}: ${path}`);
+			}
+		}
+	});
+
 	safeTest('SEC3-3b: a dangling link (its target not made yet) never creates the target outside', async () => {
 		const plist = join(f.home, 'Library', 'LaunchAgents', 'x.plist');
 		await fs.symlink(plist, join(f.ws, 'evil'));

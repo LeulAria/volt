@@ -29,6 +29,12 @@ suite('Volt fleet: projects, servers, groups and routing', () => {
 		assert.deepStrictEqual(matchProject(ALL, 'vol').ambiguous, [VOLT, SERVER]);
 		assert.deepStrictEqual(matchProject(ALL, 'nothing-like-it'), {});
 		assert.deepStrictEqual(matchProject(ALL, '  '), {});
+		// `#handle` is a whole handle and nothing else; without the `#` it comes after the name.
+		const named = [{ ...SHOP, handle: 'volt' }, { ...VOLT, handle: 'editor' }];
+		assert.strictEqual(matchProject(named, '#Volt').project, named[0]);
+		assert.strictEqual(matchProject(named, 'volt').project, named[1]);
+		assert.strictEqual(matchProject(named, 'editor').project, named[1]);
+		assert.deepStrictEqual(matchProject(named, '#edit'), {});
 	});
 
 	/**

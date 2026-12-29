@@ -15,11 +15,43 @@ import { promises as fs } from 'fs';
 import { homedir, tmpdir } from 'os';
 import { join } from '../../../../base/common/path.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
+import { agentSandboxPolicy } from '../../common/sandboxPolicy.js';
 import { VoltSandboxLauncher } from '../../node/sandboxLauncher.js';
 import { SandboxedPtySession } from '../../node/sandboxPty.js';
+import { resolveSandboxPolicy, sandboxHostFacts } from '../../node/sandboxResolver.js';
 import { realSandboxAvailable } from './sandboxSuiteGate.js';
 
 const posix = process.platform !== 'win32';
+
+suite('Volt sandbox: read roots of a project space, resolved', () => {
+
+	ensureNoDisposablesAreLeakedInTestSuite();
+
+	(posix ? test : test.skip)('each is granted as itself; a link to the home folder or above it is dropped', async () => {
+		const base = await fs.realpath(await fs.mkdtemp(join(tmpdir(), 'volt-read-roots-resolve-')));
+		try {
+			const home = join(base, 'home');
+			const ws = join(home, 'ws');
+			const assets = join(home, 'desk', 'assets');
+			const brand = join(home, 'desk', 'brand.pdf');
+			const runTmp = join(base, 'run');
+			await Promise.all([ws, assets, runTmp].map(path => fs.mkdir(path, { recursive: true })));
+			await fs.writeFile(brand, 'x');
+			await fs.symlink(home, join(ws, 'home-link'));
+			await fs.symlink(base, join(ws, 'base-link'));
+			const facts = { ...await sandboxHostFacts(), home };
+			const read = async (extraReadRoots: string[]) => {
+				const policy = agentSandboxPolicy({ level: 'workspace-write', network: false, providerId: '', workspaceRoots: [ws], extraReadRoots }, { platform: process.platform, home, tempDirs: [], cacheDir: join(base, 'cache') });
+				return (await resolveSandboxPolicy(policy, { workspaceRoots: [ws], hostEnv: { PATH: '/usr/bin:/bin', HOME: home } }, facts, runTmp)).policy.read;
+			};
+			const without = new Set(await read([]));
+			assert.deepStrictEqual((await read([assets, brand])).filter(path => !without.has(path)), [assets, brand]);
+			assert.deepStrictEqual((await read([home, base, '/', join(ws, 'home-link'), join(ws, 'base-link')])).filter(path => !without.has(path)), []);
+		} finally {
+			await fs.rm(base, { recursive: true, force: true });
+		}
+	});
+});
 
 suite('Volt sandbox: read roots of a project space, for shell commands', function () {
 
@@ -104,6 +136,19 @@ suite('Volt sandbox: read roots of a project space, for shell commands', functio
 		assert.strictEqual(await fs.readFile(guide, 'utf8'), 'from-the-guide');
 		assert.strictEqual(await fs.readFile(brand, 'utf8'), 'from-the-brand');
 		assert.deepStrictEqual(await fs.readdir(docs), ['guide.md']);
+	});
+
+	test('what lies beside a folder or a file of the project is not readable, nor anything through a link to the home folder', async () => {
+		const guide = join(docs, 'guide.md');
+		const brand = join(root!, 'brand.txt');
+		const beside = await shell(`cat '${brand}' || echo denied-brand; ls '${root}' || echo denied-list; cat '${guide}'`, [docs]);
+		assert.ok(beside.includes('from-the-guide') && beside.includes('denied-brand') && beside.includes('denied-list') && !beside.includes('from-the-brand'), beside);
+		const file = await shell(`cat '${guide}' || echo denied-guide; cat '${brand}'`, [brand]);
+		assert.ok(file.includes('from-the-brand') && file.includes('denied-guide') && !file.includes('from-the-guide'), file);
+		const link = join(root!, 'home-link');
+		await fs.symlink(homedir(), link);
+		const linked = await shell(`cat '${brand}' || echo denied-brand`, [link, homedir()]);
+		assert.ok(linked.includes('denied-brand') && !linked.includes('from-the-brand'), linked);
 	});
 
 	test('without the project naming it, the folder is not readable', async () => {

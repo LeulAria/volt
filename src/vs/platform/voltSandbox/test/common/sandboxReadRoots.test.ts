@@ -32,6 +32,20 @@ suite('Volt sandbox: a project space\'s read roots', () => {
 		assert.deepStrictEqual(policy([HOME, '/', '/Users', 'relative']).read, policy([]).read);
 	});
 
+	test('a root adds exactly itself to what is readable, never the folder that holds it', () => {
+		const roots = [`${HOME}/Desktop/assets`, `${HOME}/Desktop/brand.pdf`];
+		const before = new Set(policy([]).read);
+		assert.deepStrictEqual(policy(roots).read.filter(path => !before.has(path)), roots);
+		const context: ISandboxPathContext = { roots: [`${HOME}/repo`], home: HOME, platform: 'darwin' };
+		const settings: IVoltSandboxSettings = { level: 'workspace-write', network: true, extraReadRoots: roots };
+		for (const path of [`${HOME}/Desktop`, `${HOME}/Desktop/private.txt`, `${HOME}/Desktop/assets-old/a.png`, `${HOME}/Desktop/brand.pdf.bak`]) {
+			assert.ok(brokerReadRefusal(settings, path, context), path);
+		}
+		for (const root of [HOME, HOME.toUpperCase(), '/Users', '/']) {
+			assert.ok(brokerReadRefusal({ ...settings, extraReadRoots: [root] }, `${HOME}/Desktop/private.txt`, context), root);
+		}
+	});
+
 	test('one in temp is protected there; temp and the chat\'s own folders stay writable', () => {
 		assert.ok(policy(['/tmp/assets']).protect.includes('/tmp/assets'));
 		assert.ok(policy(['/private/tmp/assets']).protect.includes('/private/tmp/assets'));

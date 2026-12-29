@@ -81,7 +81,8 @@ You get the fixes in your project. Nothing outside it was changed, and you saw e
 
 The agent reads the system's binaries and libraries, the toolchains on your `PATH` (for example `~/.cargo`, `~/.nvm`,
 `~/.pyenv`, `~/.bun`, Homebrew), your git settings, and its workspace. It also reads the other folders and assets of its
-project (**Project Settings** > **Folders and Assets**), and never writes them. The rest of your home folder is not
+project (**Project Settings** > **Folders and Assets**), and never writes them. A folder opens what is in it and a file
+opens only that file, not what lies beside it. Naming your home folder, or a folder above it, opens nothing. The rest of your home folder is not
 readable.
 
 ### Credentials it can never read or write

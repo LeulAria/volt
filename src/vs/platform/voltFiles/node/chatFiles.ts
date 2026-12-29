@@ -9,7 +9,7 @@ import { dirname, isAbsolute, normalize, sep } from '../../../base/common/path.j
 import { chatSubject } from '../../voltSandbox/common/principals.js';
 import type { IVoltChatFileRequest, IVoltChatFileResult } from '../../voltStdio/common/voltStdio.js';
 import { FilesAccess, filesPlan, IFilesScope } from '../common/filesBroker.js';
-import { ISafeOpenOptions, ISafeOpenRequest, realPathOfNearest, SafeOpenError, safeOpenRead, safeWriteFile } from './safeOpen.js';
+import { ISafeOpenOptions, ISafeOpenRequest, readRootFolders, realPathOfNearest, SafeOpenError, safeOpenRead, safeWriteFile } from './safeOpen.js';
 
 /**
  * Files Volt reads, writes and deletes for a sandboxed chat's own tools (a native model's file
@@ -78,8 +78,7 @@ async function run(request: IVoltChatFileRequest, options: IChatFileOptions): Pr
 		throw new SafeOpenError('floor', `${given} is not ${verb} for this sandboxed chat: ${refusal}`);
 	}
 	// The open's root: the deepest folder the rule allows that holds the file, as a real path (no symlink in it).
-	// A single file of the project is opened from its folder; the rule above and the floor below still judge the file itself.
-	const readable = access === 'read' ? (request.sandbox.extraReadRoots ?? []).flatMap(path => [path, dirname(path)]) : [];
+	const readable = access === 'read' ? await readRootFolders(request.sandbox.extraReadRoots ?? [], real, platform) : [];
 	const candidates = [...scope.roots, ...(request.sandbox.extraWritableRoots ?? []), ...readable, '/tmp', '/var/tmp', temp];
 	const roots = await Promise.all(candidates.map(root => isAbsolute(root) ? fs.realpath(root).catch(() => undefined) : Promise.resolve(undefined)));
 	const root = roots.filter((candidate): candidate is string => !!candidate && strictlyInside(real, candidate, platform)).sort((a, b) => b.length - a.length)[0];
