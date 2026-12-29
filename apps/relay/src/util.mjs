@@ -46,8 +46,11 @@ export function normalizePairingCode(code) {
 
 const SECRET_HEADER = /(authorization|cookie|token|secret|signature|password|api[-_]?key|x-hub-signature)/i;
 
-/** Headers worth keeping for a delivery: secrets are masked, hop-by-hop and proxy noise dropped. */
-export function redactHeaders(headers) {
+/**
+ * Headers worth keeping for a delivery: secrets are masked, hop-by-hop and proxy noise dropped.
+ * `forward` names headers kept whole, for a hook whose owner checks the sender's signature itself.
+ */
+export function redactHeaders(headers, forward = []) {
 	const out = {};
 	for (const [name, value] of Object.entries(headers ?? {})) {
 		const key = name.toLowerCase();
@@ -55,7 +58,7 @@ export function redactHeaders(headers) {
 			continue;
 		}
 		const text = Array.isArray(value) ? value.join(', ') : String(value ?? '');
-		out[key] = SECRET_HEADER.test(key) ? `[redacted ${text.length} chars]` : text.slice(0, 2000);
+		out[key] = forward.includes(key) ? text : SECRET_HEADER.test(key) ? `[redacted ${text.length} chars]` : text.slice(0, 2000);
 	}
 	return out;
 }

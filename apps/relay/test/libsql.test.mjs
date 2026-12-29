@@ -96,6 +96,33 @@ describe('relay on libSQL (two instances, one database)', () => {
 		assert.match(refused.body.error, /locked/);
 	});
 
+	test('chat app hooks: the signature reaches Volt whole, the app gets an empty 200, Meta can check the address', async () => {
+		const { a, b } = await pair(database('channels'));
+		const token = await pairClient(a);
+		const verifyTokenHash = crypto.createHash('sha256').update('my-word').digest('hex');
+		const hook = await a.call('PUT', '/api/hooks/channel-whatsapp-1', { name: 'WhatsApp', signature: { kind: 'none' }, channel: { forwardHeaders: ['x-hub-signature-256', 'cookie', 'Bad Name'], verifyTokenHash } }, token);
+		assert.deepEqual(hook.body.channel, { forwardHeaders: ['x-hub-signature-256'], verifies: true });
+		const hookPath = new URL(hook.body.url).pathname;
+
+		const check = (word, path = hookPath) => b.call('GET', `${path}?hub.mode=subscribe&hub.challenge=12345&hub.verify_token=${word}`);
+		const good = await check('my-word');
+		assert.deepEqual([good.status, String(good.body)], [200, '12345']);
+		assert.equal((await check('other')).status, 403);
+		assert.equal((await b.call('GET', hookPath)).status, 405);
+		// Other hooks answer no address check.
+		const plain = await a.call('PUT', '/api/hooks/hk-plain', {}, token);
+		assert.equal(plain.body.channel, undefined);
+		assert.equal((await check('', new URL(plain.body.url).pathname)).status, 403);
+
+		const sent = await b.call('POST', hookPath, '{"entry":[]}', undefined, { 'x-hub-signature-256': 'sha256=abc', authorization: 'Bearer private' });
+		assert.deepEqual([sent.status, sent.body], [200, {}]);
+		const [held] = (await a.call('GET', '/api/deliveries?hook=channel-whatsapp-1', undefined, token)).body.deliveries;
+		const claimed = (await a.call('POST', `/api/deliveries/${held.id}/claim`, {}, token)).body;
+		assert.equal(claimed.headers['x-hub-signature-256'], 'sha256=abc');
+		assert.match(claimed.headers.authorization, /redacted/);
+		assert.equal(claimed.body, '{"entry":[]}');
+	});
+
 	test('webhooks: held, deduped, claimed with their body, acked and redelivered across instances', async () => {
 		const { a, b } = await pair(database('hooks'));
 		const token = await pairClient(a);

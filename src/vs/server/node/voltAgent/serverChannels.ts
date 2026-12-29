@@ -27,6 +27,7 @@ import { CHANNELS_CHANGED_NOTICE, IVoltChannelConnectOptions } from '../../../pl
 import { createChannelFiles } from '../../../platform/voltChannels/node/channelFiles.js';
 import { createChannelIO } from '../../../platform/voltChannels/node/channelIO.js';
 import { ChannelLeases } from '../../../platform/voltChannels/node/channelLease.js';
+import { IVoltHeldDelivery } from '../../../platform/voltRelay/common/voltRelay.js';
 import { SourceRateLimiter } from '../../../platform/voltListeners/node/listenerAuth.js';
 import { buildVoltOpenUrl, VOLT_LINK_SCHEMES } from '../../../platform/voltLinks/common/voltLinks.js';
 import { AGENT_DEFAULT_MODEL_SETTING } from '../../../workbench/contrib/voltAgent/common/agentComposerSettings.js';
@@ -43,6 +44,7 @@ import { IVoltProjectSpacesService } from '../../../workbench/services/voltRunti
 import { IAgentQuestionRequest } from '../../../workbench/services/voltRuntime/common/questions.js';
 import { IAgentRuntimeService } from '../../../workbench/services/voltRuntime/common/runtime.js';
 import { IVoltProjectRecord, IVoltSessionContextService } from '../../../workbench/services/voltRuntime/common/sessionContext.js';
+import { ChannelRelay, IChannelRelayLink, isChannelDelivery } from './channelRelay.js';
 import { newCode, normalizePairingCode } from './serverPairing.js';
 
 const CHAT_ID_PREFIX = 'agent-';
@@ -279,6 +281,8 @@ export interface IServerChannelsOptions {
 	readonly whenReady: Promise<unknown>;
 	/** Puts a new chat in a project, the way the windows do. */
 	readonly attachChat: (chatId: string, project: IVoltProjectRecord) => void;
+	/** Brings the deliveries of apps that need a public address. */
+	readonly relay?: IChannelRelayLink;
 }
 
 /**
@@ -289,7 +293,8 @@ export interface IServerChannelsOptions {
 export class ServerChannels extends Disposable {
 
 	private readonly host: ChannelHost;
-	private readonly store: ChannelStore;
+	private relay: ChannelRelay | undefined;
+	private readonly early: IVoltHeldDelivery[] = [];
 
 	constructor(
 		protocol: AgentServerProtocol,
@@ -306,7 +311,7 @@ export class ServerChannels extends Disposable {
 		@ILogService logService: ILogService,
 	) {
 		super();
-		const store = this.store = new ChannelStore(createChannelFiles(options.dir));
+		const store = new ChannelStore(createChannelFiles(options.dir));
 		const chats = this._register(new ServerChannelChats(options.environmentId, () => chatsWithOpenWork(store.bindings), options.attachChat, history, orchestrator, runtime, sessionContext, configurationService, storageService, productService));
 		const log = (message: string) => logService.info(`[volt channels] ${message}`);
 		this.host = this._register(new ChannelHost(store, {
@@ -328,7 +333,16 @@ export class ServerChannels extends Disposable {
 		this._register(this.host.onDidChange(() => protocol.publish('server', { kind: CHANNELS_CHANGED_NOTICE })));
 		this.registerMethods(protocol);
 		// Reads the small files; connects only what the user connected before.
-		void options.whenReady.catch(() => undefined).then(() => this._store.isDisposed ? undefined : this.host.start())
+		void options.whenReady.catch(() => undefined).then(async () => {
+			if (this._store.isDisposed) {
+				return;
+			}
+			await this.host.start();
+			if (options.relay && !this._store.isDisposed) {
+				const relay = this.relay = this._register(new ChannelRelay(this.host, options.relay, secrets, log));
+				this.early.splice(0).forEach(delivery => relay.take(delivery));
+			}
+		})
 			.catch(err => logService.error('[volt channels] could not start', err instanceof Error ? err.message : 'unknown error'));
 	}
 
@@ -342,7 +356,20 @@ export class ServerChannels extends Disposable {
 	}
 
 	flush(): Promise<void> {
-		return this.store.flush();
+		return this.host.flush();
+	}
+
+	/** Takes a relay delivery when it is for a chat app. */
+	takeDelivery(delivery: IVoltHeldDelivery): boolean {
+		if (this.relay) {
+			return this.relay.take(delivery);
+		}
+		if (!isChannelDelivery(delivery)) {
+			return false;
+		}
+		// Volt is still starting.
+		this.early.push(delivery);
+		return true;
 	}
 
 	private registerMethods(protocol: AgentServerProtocol): void {
