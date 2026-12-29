@@ -23,7 +23,7 @@ import { WorkbenchList } from '../../../../../platform/list/browser/listService.
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
 import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
-import { IVoltTicket, VOLT_TICKET_PROVIDER_LABELS, voltTicketErrorMessage } from '../../../../../platform/voltTickets/common/voltTickets.js';
+import { IVoltTicket, VOLT_TICKET_PROVIDER_LABELS } from '../../../../../platform/voltTickets/common/voltTickets.js';
 import { IVoltTrackerIssueDetail, VOLT_TRACKER_CAPABILITIES } from '../../../../../platform/voltTickets/common/voltTrackers.js';
 import { renderMarkdownInto } from '../blocks/agentBlockRenderers.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
@@ -31,6 +31,7 @@ import { createVoltButton } from '../chrome/voltButton.js';
 import { createAgentScrollable } from '../editor/agentScrollable.js';
 import { createHomeNewChatIcon } from '../home/agentHomeIcons.js';
 import { OPEN_PULL_REQUEST_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
+import { changeIssues } from './agentIssueChangeNotice.js';
 import { AgentIssueCommentBox } from './agentIssueCommentBox.js';
 import { AgentIssueFields } from './agentIssueFields.js';
 import { AgentFleetIssueActions, BAD_WAITS, chatStateIcon, drawGlyph, IFleetIssue, issueMeta, issuePlace, modelName, shortTime, stageName } from './agentFleetIssueModel.js';
@@ -836,7 +837,7 @@ export class AgentFleetIssuePage extends Disposable {
 			this.editing.clear();
 			this.shown = undefined;
 			if (save && value && value !== before) {
-				this.trackers.updateIssue(issue.ref, { title: value }, 'user').catch(err => this.notifications.error(voltTicketErrorMessage(err)));
+				void changeIssues(this.trackers, this.notifications, [{ ref: issue.ref, label: issue.label, change: { title: value } }]);
 			}
 			this.paint();
 		};
@@ -885,7 +886,7 @@ export class AgentFleetIssuePage extends Disposable {
 			this.editing.clear();
 			this.shown = undefined;
 			if (keep && value.trim() !== before.trim()) {
-				this.trackers.updateIssue(issue.ref, { description: value }, 'user').catch(err => this.notifications.error(voltTicketErrorMessage(err)));
+				void changeIssues(this.trackers, this.notifications, [{ ref: issue.ref, label: issue.label, change: { description: value } }]);
 			}
 			this.paint();
 		};

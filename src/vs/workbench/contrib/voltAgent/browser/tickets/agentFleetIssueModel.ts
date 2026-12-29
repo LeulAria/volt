@@ -29,6 +29,7 @@ import { composeInChat, sendInChat } from '../pullRequests/agentPullRequestUi.js
 import { OPEN_PULL_REQUEST_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
 import { IAgentPullRequestService } from '../pullRequests/agentPullRequestService.js';
 import { IVoltMenuItem, IVoltMenuSection, showVoltMenu } from '../ui/menu/voltMenu.js';
+import { changeIssues } from './agentIssueChangeNotice.js';
 import { START_TICKET_CHAT_COMMAND_ID } from './agentTicketActions.js';
 import { IAgentTicketService } from './agentTicketService.js';
 import { CREATE_TICKET_BRANCH_COMMAND_ID, IAgentTrackerService, START_TICKET_AGENT_COMMAND_ID } from './agentTrackers.js';
@@ -509,7 +510,7 @@ export class AgentFleetIssueActions {
 	}
 
 	private change(issue: IFleetIssue, change: Parameters<IAgentTrackerService['updateIssue']>[1]): void {
-		this.trackers.updateIssue(issue.ref, change, 'user').catch(err => this.notifications.error(`${issue.label}: ${voltTicketErrorMessage(err)}`));
+		void changeIssues(this.trackers, this.notifications, [{ ref: issue.ref, label: issue.label, change }]);
 	}
 
 	async pickStatus(issue: IFleetIssue): Promise<void> {
