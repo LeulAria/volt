@@ -23,7 +23,7 @@ import {
 	parseToolFileChange,
 	lineChangeStats,
 	parseUnifiedDiff,
-} from '../../browser/review/fileChangePreviewModel.js';
+} from '../../common/fileChangePreviewModel.js';
 
 suite('FileChangePreview', () => {
 	ensureNoDisposablesAreLeakedInTestSuite();

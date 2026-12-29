@@ -76,6 +76,7 @@ import { IAgentRunGroupService } from '../../../workbench/services/voltRuntime/c
 import { AgentWorkspaceMover } from '../../../workbench/contrib/voltAgent/browser/orchestration/agentWorkspaceMover.js';
 import { CHECKPOINT_BEGIN_TURN_COMMAND_ID, IAgentCheckpointService } from '../../../workbench/contrib/voltAgent/browser/review/agentCheckpointService.js';
 import { IAgentEditsService } from '../../../workbench/contrib/voltAgent/browser/review/agentEditsService.js';
+import { attachSessionToProject } from '../../../workbench/contrib/voltAgent/browser/workspace/agentShell.js';
 import { IAgentWorkspaceService } from '../../../workbench/contrib/voltAgent/browser/workspace/agentWorkspace.js';
 import { ToolEngineConnection } from '../../../workbench/services/voltRuntime/browser/toolIntel/toolEngineConnection.js';
 import { VoltHostMcpBridge } from '../../../workbench/contrib/voltAgent/common/voltHostMcpBridge.js';
@@ -487,7 +488,12 @@ export async function main(argv: string[]): Promise<void> {
 	disposables.add(new ServerRelay(protocol, relay));
 	disposables.add(instantiationService.createInstance(AutomationHookSync));
 	// Chat apps (Telegram, Slack): nothing runs until one is connected.
-	const channels = disposables.add(instantiationService.createInstance(ServerChannels, protocol, { dir: paths.dir, environmentId: pairing.environmentId, whenReady: automations.whenReady }));
+	const channels = disposables.add(instantiationService.createInstance(ServerChannels, protocol, {
+		dir: paths.dir,
+		environmentId: pairing.environmentId,
+		whenReady: automations.whenReady,
+		attachChat: (chatId, project) => instantiationService.invokeFunction(accessor => attachSessionToProject(accessor.get(IVoltSessionContextService), accessor.get(IAgentWorkspaceService), accessor.get(IAgentHistoryService), chatId, project)),
+	}));
 	const ownerOnly = (role: string) => {
 		if (role !== 'owner') {
 			throw Object.assign(new Error('Only Volt on this computer can pair or remove devices.'), { code: 'Forbidden' });

@@ -42,9 +42,9 @@ suite('Volt agent server: chat apps', () => {
 			publish: () => 0,
 		} as unknown as AgentServerProtocol;
 		const quiet = { onDidChange: Event.None, onDidChangeQuestions: Event.None, onDidChangeAccess: Event.None, projects: [] };
-		const channels = disposables.add(new ServerChannels(protocol, { dir, environmentId: 'env', whenReady: Promise.resolve() },
+		const channels = disposables.add(new ServerChannels(protocol, { dir, environmentId: 'env', whenReady: Promise.resolve(), attachChat: () => undefined },
 			quiet as unknown as IAgentHistoryService, quiet as unknown as IAgentOrchestratorService, quiet as unknown as IAgentRuntimeService, quiet as unknown as IVoltSessionContextService,
-			{} as ConstructorParameters<typeof ServerChannels>[6], {} as IConfigurationService, {} as IStorageService, {} as IProductService, { get: async () => undefined } as unknown as ISecretStorageService, new NullLogService()));
+			{} as IConfigurationService, {} as IStorageService, {} as IProductService, { get: async () => undefined } as unknown as ISecretStorageService, new NullLogService()));
 		const call = async (ctx: IAgentServerCallContext, method: string, ...params: unknown[]) => methods.get(`channels.${method}`)!(ctx, ...params);
 
 		for (const method of methods.keys()) {

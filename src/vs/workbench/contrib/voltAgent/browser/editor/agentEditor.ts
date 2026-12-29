@@ -271,7 +271,7 @@ import { IAgentArtifactService } from '../artifacts/agentArtifactService.js';
 import { AgentTurnFilesTree, ITurnFilesMenuTarget } from './agentTurnFilesTree.js';
 import { fitImageStripToOneRow } from './agentMessageImageRow.js';
 import { DEFAULT_LABELS_CONTAINER, ResourceLabels } from '../../../../browser/labels.js';
-import { chooseFileChangeDiffStyle } from '../review/fileChangePreviewModel.js';
+import { chooseFileChangeDiffStyle } from '../../common/fileChangePreviewModel.js';
 import type { IAgentRevertPreviewFile } from '../review/agentCheckpointService.js';
 import { showAgentRevertPreview } from '../review/agentRevertPreview.js';
 import { VOLT_FONT_FAMILY } from '../../common/agentTypography.js';
@@ -6202,6 +6202,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		if (files.length) {
 			const list = append(tray, $('.volt-agent-cloud-result-files'));
 			for (const line of files) {
+				// allow-any-unicode-next-line
 				const match = /^(.*?)\s{2}(\+\d+) (−\d+)$/.exec(line);
 				const row = append(list, $('.volt-agent-cloud-result-file'));
 				this.setSearchableText(append(row, $('span.volt-agent-cloud-result-path')), match ? match[1] : line);

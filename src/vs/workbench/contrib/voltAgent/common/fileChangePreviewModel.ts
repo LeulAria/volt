@@ -3,16 +3,16 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { basename } from '../../../../../base/common/path.js';
-import { splitLines } from '../../../../../base/common/strings.js';
-import { URI } from '../../../../../base/common/uri.js';
-import { LineRange } from '../../../../../editor/common/core/ranges/lineRange.js';
-import { DateTimeout, SequenceDiff } from '../../../../../editor/common/diff/defaultLinesDiffComputer/algorithms/diffAlgorithm.js';
-import { DynamicProgrammingDiffing } from '../../../../../editor/common/diff/defaultLinesDiffComputer/algorithms/dynamicProgrammingDiffing.js';
-import { MyersDiffAlgorithm } from '../../../../../editor/common/diff/defaultLinesDiffComputer/algorithms/myersDiffAlgorithm.js';
-import { optimizeSequenceDiffs } from '../../../../../editor/common/diff/defaultLinesDiffComputer/heuristicSequenceOptimizations.js';
-import { LineSequence } from '../../../../../editor/common/diff/defaultLinesDiffComputer/lineSequence.js';
-import { normalizeCreatedFileDiff } from '../../../../services/voltRuntime/common/acpToolInput.js';
+import { basename } from '../../../../base/common/path.js';
+import { splitLines } from '../../../../base/common/strings.js';
+import { URI } from '../../../../base/common/uri.js';
+import { LineRange } from '../../../../editor/common/core/ranges/lineRange.js';
+import { DateTimeout, SequenceDiff } from '../../../../editor/common/diff/defaultLinesDiffComputer/algorithms/diffAlgorithm.js';
+import { DynamicProgrammingDiffing } from '../../../../editor/common/diff/defaultLinesDiffComputer/algorithms/dynamicProgrammingDiffing.js';
+import { MyersDiffAlgorithm } from '../../../../editor/common/diff/defaultLinesDiffComputer/algorithms/myersDiffAlgorithm.js';
+import { optimizeSequenceDiffs } from '../../../../editor/common/diff/defaultLinesDiffComputer/heuristicSequenceOptimizations.js';
+import { LineSequence } from '../../../../editor/common/diff/defaultLinesDiffComputer/lineSequence.js';
+import { normalizeCreatedFileDiff } from '../../../services/voltRuntime/common/acpToolInput.js';
 
 /** Show the whole change when added+removed lines stay under this. */
 export const FILE_CHANGE_PREVIEW_FULL_LIMIT = 12;

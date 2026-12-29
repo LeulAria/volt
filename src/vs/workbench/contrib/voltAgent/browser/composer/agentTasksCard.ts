@@ -12,7 +12,7 @@ import { localize } from '../../../../../nls.js';
 import { ITasksCard, ITasksCardDelegate, ITasksCardItem, ITodoOutcome } from '../chrome/agentTimeline.js';
 import { bindTruncatedHoverTooltip, setAgentTooltip } from '../chrome/agentTooltip.js';
 import { createVoltButton } from '../chrome/voltButton.js';
-import { formatChangeStats } from '../review/fileChangePreviewModel.js';
+import { formatChangeStats } from '../../common/fileChangePreviewModel.js';
 import { canDelegateTask, dropTaskLabel, moveTaskLabel, reorderableLabels } from './agentTasksModel.js';
 
 /** The one thing a finished to-do produced, opened beside the chat when its outcome is clicked. */

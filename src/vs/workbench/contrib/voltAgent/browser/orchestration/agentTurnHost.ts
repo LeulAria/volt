@@ -35,6 +35,9 @@ import { takePageContext } from '../visuals/agentVisualBridge.js';
 import { MAX_PINNED_RULES } from '../../../../services/voltRuntime/common/audit/pinnedRules.js';
 import { IAgentCheckpointService } from '../review/agentCheckpointService.js';
 import { openProgressNote, openProgressOf } from '../../../../services/voltRuntime/common/jobs/agentProgress.js';
+import type { IAgentThreadSourceHost } from '../../common/agentThreadSource.js';
+
+export type { IAgentThreadSourceHost } from '../../common/agentThreadSource.js';
 
 /** CLI agents whose access bridge makes them ask Volt before every edit and command under Supervised. */
 const ASKING_CLI_AGENTS = new Set(['claude-code', 'codex', 'opencode']);
@@ -47,23 +50,6 @@ export interface IAgentPromptHostOptions {
 	readonly worktreeTarget?: AgentWorktreeTarget;
 	/** The chat's pinned rules when the prompt was sent (possibly none), as written. */
 	readonly pinnedRules?: readonly string[];
-}
-
-/**
- * A prompt another chat's agent sent (thread_send), started (thread_launch) or forked into
- * (thread_fork), or a fork's changes merged back into it (thread_merge_back), carried as `host`: the
- * transcript shows it as that chat's message, not the user's. `continue`: the user's own queued
- * message, moved out of that chat into a new one.
- */
-export interface IAgentThreadSourceHost {
-	readonly fromThread: {
-		readonly id: string;
-		readonly title: string;
-		/** `voice`: a voice call's agent sent it (`id` is the call). */
-		readonly kind: 'message' | 'launch' | 'fork' | 'merge' | 'continue' | 'voice';
-		/** An agent outside Volt (OAuth MCP): `title` is its name and `id` is no chat. */
-		readonly external?: boolean;
-	};
 }
 
 export function threadSourceOf(host: unknown): IAgentThreadSourceHost['fromThread'] | undefined {

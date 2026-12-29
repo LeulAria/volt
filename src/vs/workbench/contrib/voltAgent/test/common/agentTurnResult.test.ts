@@ -5,18 +5,17 @@
 
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
-import { AgentSegment, createFileChangeBlock, createTerminalBlock } from '../../browser/blocks/agentBlocks.js';
-import { agentTurnResult } from '../../browser/review/agentTurnResult.js';
+import { AgentTurnSegment } from '../../common/agentFileChanges.js';
+import { agentTurnResult } from '../../common/agentTurnResult.js';
 
 suite('Agent turn result', () => {
 
 	ensureNoDisposablesAreLeakedInTestSuite();
 
-	let ids = 0;
-	const text = (value: string): AgentSegment => ({ kind: 'text', text: value });
-	const edit = (path: string): AgentSegment => ({ kind: 'block', block: createFileChangeBlock({ id: `f${++ids}`, path, verb: 'Edited', status: 'complete', additions: 2, deletions: 1 }) });
-	const run = (command: string, exitCode?: number): AgentSegment => ({ kind: 'block', block: createTerminalBlock({ id: `t${++ids}`, command, output: '', exitCode, status: 'complete' }) });
-	const checks = (...segments: AgentSegment[]) => agentTurnResult({ text: 'Done.', segments })!.checks.map(check => `${check.name}: ${check.passed}`);
+	const text = (value: string): AgentTurnSegment => ({ kind: 'text', text: value });
+	const edit = (path: string): AgentTurnSegment => ({ kind: 'block', block: { type: 'file', path, verb: 'Edited', additions: 2, deletions: 1 } });
+	const run = (command: string, exitCode?: number): AgentTurnSegment => ({ kind: 'block', block: { type: 'terminal', command, exitCode, status: 'complete' } });
+	const checks = (...segments: AgentTurnSegment[]) => agentTurnResult({ text: 'Done.', segments })!.checks.map(check => `${check.name}: ${check.passed}`);
 
 	test('says what the agent said last, not what it was about to do', () => {
 		const result = agentTurnResult({ text: 'I will look first. The login works again.', segments: [text('I will look first.'), edit('src/login.ts'), text('The login works again.'), run('npm test', 0)] })!;

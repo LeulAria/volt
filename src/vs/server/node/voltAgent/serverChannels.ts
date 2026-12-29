@@ -29,12 +29,10 @@ import { createChannelIO } from '../../../platform/voltChannels/node/channelIO.j
 import { ChannelLeases } from '../../../platform/voltChannels/node/channelLease.js';
 import { SourceRateLimiter } from '../../../platform/voltListeners/node/listenerAuth.js';
 import { buildVoltOpenUrl, VOLT_LINK_SCHEMES } from '../../../platform/voltLinks/common/voltLinks.js';
-import type { IAgentAssistantMessage } from '../../../workbench/contrib/voltAgent/browser/editor/agentEditor.js';
-import { IAgentThreadSourceHost } from '../../../workbench/contrib/voltAgent/browser/orchestration/agentTurnHost.js';
-import { agentTurnResult } from '../../../workbench/contrib/voltAgent/browser/review/agentTurnResult.js';
-import { attachSessionToProject } from '../../../workbench/contrib/voltAgent/browser/workspace/agentShell.js';
-import { IAgentWorkspaceService } from '../../../workbench/contrib/voltAgent/browser/workspace/agentWorkspace.js';
 import { AGENT_DEFAULT_MODEL_SETTING } from '../../../workbench/contrib/voltAgent/common/agentComposerSettings.js';
+import type { AgentTurnSegment } from '../../../workbench/contrib/voltAgent/common/agentFileChanges.js';
+import type { IAgentThreadSourceHost } from '../../../workbench/contrib/voltAgent/common/agentThreadSource.js';
+import { agentTurnResult } from '../../../workbench/contrib/voltAgent/common/agentTurnResult.js';
 import { renderVoltTaskResultMarkdown } from '../../../workbench/contrib/voltAgent/common/voltTaskResult.js';
 import { IAccessRequest, PermissionAction } from '../../../workbench/services/voltRuntime/common/access/accessTypes.js';
 import { IAgentHistoryService } from '../../../workbench/services/voltRuntime/common/history/agentHistory.js';
@@ -78,7 +76,7 @@ export function channelResultRenderer(history: Pick<IAgentHistoryService, 'readT
 	return async (chatId, turnId, options) => {
 		const turns = (await history.readTranscript(chatId))?.turns ?? [];
 		const reply = (turns.find(turn => turn.id === turnId) ?? turns.at(-1))?.assistant;
-		const segments = (reply?.message as Partial<IAgentAssistantMessage> | undefined)?.segments;
+		const segments = (reply?.message as { readonly segments?: readonly AgentTurnSegment[] } | undefined)?.segments;
 		const result = reply && agentTurnResult({ text: reply.text, summary: reply.summary, segments: Array.isArray(segments) ? segments : [] });
 		return result && renderVoltTaskResultMarkdown(result, options);
 	};
@@ -100,11 +98,11 @@ class ServerChannelChats extends Disposable implements IChannelChats {
 		private readonly environmentId: string,
 		/** The chats bound to a thread: history says that something changed, not which chat. */
 		private readonly bound: () => readonly string[],
+		private readonly attachChat: IServerChannelsOptions['attachChat'],
 		@IAgentHistoryService private readonly history: IAgentHistoryService,
 		@IAgentOrchestratorService private readonly orchestrator: IAgentOrchestratorService,
 		@IAgentRuntimeService private readonly runtime: IAgentRuntimeService,
 		@IVoltSessionContextService private readonly sessionContext: IVoltSessionContextService,
-		@IAgentWorkspaceService private readonly workspace: IAgentWorkspaceService,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@IStorageService private readonly storageService: IStorageService,
 		@IProductService private readonly productService: IProductService,
@@ -183,7 +181,7 @@ class ServerChannelChats extends Disposable implements IChannelChats {
 		}
 		const ref = this.configurationService.getValue<string>(AGENT_DEFAULT_MODEL_SETTING);
 		const model = ref ? this.runtime.listCatalog().find(item => item.ref === ref && item.enabled) : undefined;
-		attachSessionToProject(this.sessionContext, this.workspace, this.history, chatId, record);
+		this.attachChat(chatId, record);
 		this.history.open(chatId).setMeta({ title, ...(model ? { model: model.label } : {}), mode: 'Agent' });
 		await this.orchestrator.dispatch({ type: 'thread.upsert', threadId: chatId, title, ...(model ? { modelRef: model.ref, modelLabel: model.label } : {}) });
 		const origins = parseThreadOrigins(this.storageService.get(THREAD_ORIGINS_KEY, StorageScope.APPLICATION));
@@ -276,6 +274,8 @@ export interface IServerChannelsOptions {
 	readonly environmentId: string;
 	/** Settles when the rest of the server is up. */
 	readonly whenReady: Promise<unknown>;
+	/** Puts a new chat in a project, the way the windows do. */
+	readonly attachChat: (chatId: string, project: IVoltProjectRecord) => void;
 }
 
 /**
@@ -295,7 +295,6 @@ export class ServerChannels extends Disposable {
 		@IAgentOrchestratorService orchestrator: IAgentOrchestratorService,
 		@IAgentRuntimeService runtime: IAgentRuntimeService,
 		@IVoltSessionContextService sessionContext: IVoltSessionContextService,
-		@IAgentWorkspaceService workspace: IAgentWorkspaceService,
 		@IConfigurationService configurationService: IConfigurationService,
 		@IStorageService storageService: IStorageService,
 		@IProductService productService: IProductService,
@@ -304,7 +303,7 @@ export class ServerChannels extends Disposable {
 	) {
 		super();
 		const store = this.store = new ChannelStore(createChannelFiles(options.dir));
-		const chats = this._register(new ServerChannelChats(options.environmentId, () => store.bindings.map(binding => binding.chatId), history, orchestrator, runtime, sessionContext, workspace, configurationService, storageService, productService));
+		const chats = this._register(new ServerChannelChats(options.environmentId, () => store.bindings.map(binding => binding.chatId), options.attachChat, history, orchestrator, runtime, sessionContext, configurationService, storageService, productService));
 		const projects: IChannelProjects = {
 			resolve: handle => resolveProjectHandle(sessionContext.projects, handle),
 			get: id => {
