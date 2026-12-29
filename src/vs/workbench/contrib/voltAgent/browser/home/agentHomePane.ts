@@ -39,7 +39,7 @@ import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { localize, localize2 } from '../../../../../nls.js';
 import { KeyCode, KeyMod } from '../../../../../base/common/keyCodes.js';
 import { Action2, registerAction2 } from '../../../../../platform/actions/common/actions.js';
-import { ContextKeyExpr, RawContextKey } from '../../../../../platform/contextkey/common/contextkey.js';
+import { ContextKeyExpr, IContextKeyService, RawContextKey } from '../../../../../platform/contextkey/common/contextkey.js';
 import { InputFocusedContext } from '../../../../../platform/contextkey/common/contextkeys.js';
 import { KeybindingWeight } from '../../../../../platform/keybinding/common/keybindingsRegistry.js';
 import { IVoltMenuItem, showVoltMenu } from '../ui/menu/voltMenu.js';
@@ -76,7 +76,7 @@ import { createBrandIcon, providerFamilyLabel } from '../../../../services/voltR
 import { canonicalProjectRoot, IVoltProjectRecord, IVoltSessionContextService, sessionBelongsToProject, uriFromStoredRoot } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { IRecentFolder, IRecentWorkspace, IWorkspacesService, isRecentFolder, isRecentWorkspace } from '../../../../../platform/workspaces/common/workspaces.js';
 import { registerAgentHomeFooter } from './agentHomeFooter.js';
-import { AgentEditorInput, NEW_AGENT_COMMAND_ID, OPEN_AGENT_COMMAND_ID, OPEN_AGENT_CUSTOMIZE_COMMAND_ID, OPEN_AGENT_IN_NEW_WINDOW_COMMAND_ID, OPEN_PROJECT_IN_NEW_WINDOW_COMMAND_ID } from '../editor/agentEditorInput.js';
+import { AGENT_SIDE_PANEL_VIEW_ID, AgentEditorInput, NEW_AGENT_COMMAND_ID, OPEN_AGENT_COMMAND_ID, OPEN_AGENT_CUSTOMIZE_COMMAND_ID, OPEN_AGENT_IN_NEW_WINDOW_COMMAND_ID, OPEN_PROJECT_IN_NEW_WINDOW_COMMAND_ID } from '../editor/agentEditorInput.js';
 import { lastShownAgentChat, onDidChangeShownAgentChat, shownAgentChat } from '../editor/agentShownChat.js';
 import { onDidChangeSendingAgentChats, sendingAgentChats } from '../editor/agentSendingChats.js';
 import { OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.js';
@@ -84,6 +84,8 @@ import { AGENT_USAGE_INPUT_ID, OPEN_AGENT_USAGE_COMMAND_ID } from '../../../volt
 import { AGENT_FOOTER_ACTIONS, AgentFooterAction, wireAgentFooterAction } from './agentHomeFooterActions.js';
 import { attachRailBadge } from './agentRailBadges.js';
 import { AgentIconColumn, OPEN_MISSION_CONTROL_COMMAND_ID } from './agentIconColumn.js';
+import { IAgentInboxService } from './agentInboxService.js';
+import { IAgentInboxEntry, keepsInboxRow, nextNeedsYouChat } from '../../common/agentInbox.js';
 import { IAgentFleetBoardService } from '../fleet/agentFleetBoardService.js';
 import { OPEN_FLEET_COMMAND_ID } from '../fleet/agentFleetPageInput.js';
 import { emptyVoltSlotPlacement, IVoltSlotService, VoltSlotPlacement } from '../../../voltCustomize/common/voltSlots.js';
@@ -91,7 +93,7 @@ import { IVoltPluginUiService } from '../../../voltCustomize/browser/voltPluginU
 import { SEARCH_AGENT_CHATS_COMMAND_ID } from '../search/agentChatSearchService.js';
 import { moveChatGroup, addChatGroup, AGENT_HOME_CHAT_GROUPS_STORAGE_KEY, chatGroupIdOfBucket, chatGroupOf, chatGroupPath, IAgentHomeChatGroup, moveChatToGroup, removeChatGroup, renameChatGroup, reviveChatGroups } from './agentHomeChatGroups.js';
 import { generateUuid } from '../../../../../base/common/uuid.js';
-import { createHomeArtifactFolderIcon, createHomeArtifactsIcon, createHomeScratchIcon, createHomeSideChatsIcon, createHomeAutomationsIcon, createHomeCollapseAllIcon, createHomeFilterIcon, createHomeFolderIcon, createHomeFoldersIcon, createHomeNewChatIcon, createHomeOpenWorkspaceIcon, createHomeSearchIcon, createHomeStatusBadgeIcon, createHomeChatsIcon, createHomeMenuIcon, createHomeInboxIcon, createHomeLibraryIcon, createHomeMissionControlIcon, createHomeTasksIcon } from './agentHomeIcons.js';
+import { createHomeArtifactFolderIcon, createHomeArtifactsIcon, createHomeScratchIcon, createHomeSideChatsIcon, createHomeAutomationsIcon, createHomeCollapseAllIcon, createHomeFilterIcon, createHomeFolderIcon, createHomeFoldersIcon, createHomeNewChatIcon, createHomeOpenWorkspaceIcon, createHomeSearchIcon, createHomeStatusBadgeIcon, createHomeChatsIcon, createHomeMenuIcon, createHomeInboxIcon, createHomeLibraryIcon, createHomeMissionControlIcon } from './agentHomeIcons.js';
 import { OPEN_SCRATCH_BOARD_BESIDE_COMMAND_ID, OPEN_SCRATCH_BOARD_COMMAND_ID, ScratchBoardEditorInput } from '../scratchBoard/scratchBoardInput.js';
 import { IScratchBoardService } from '../scratchBoard/scratchBoardService.js';
 import { boardDisplayTitle } from '../../common/scratchBoard/scratchIndex.js';
@@ -126,10 +128,6 @@ import {
 	anyHomeFilterActive,
 	defaultAgentHomeViewState,
 	IAgentHomeViewState,
-	inboxChatIds,
-	isInboxSession,
-	keepsInboxRow,
-	nextNeedsYouChat,
 	placeChatInOrder,
 	reviveAgentHomeViewState,
 	reviveManualChatOrder,
@@ -147,6 +145,7 @@ import {
 	AGENT_HOME_GROUP_EXPAND_ALL,
 	AgentHomeActionId,
 	agentHomeLiveWork,
+	sameLiveWork,
 	AgentHomeSummaryTone,
 	AgentHomeWorkState,
 	AgentHomeElement,
@@ -1650,10 +1649,6 @@ function actionSpec(id: AgentHomeActionId): { readonly label: string; readonly i
 	}
 }
 
-function sameLiveWork(a: ReadonlyMap<string, AgentHomeWorkState>, b: ReadonlyMap<string, AgentHomeWorkState>): boolean {
-	return a.size === b.size && [...a].every(([id, state]) => b.get(id) === state);
-}
-
 function sameRepo(a: IAgentRepoInfo | undefined, b: IAgentRepoInfo | undefined): boolean {
 	return a?.id === b?.id && a?.name === b?.name && a?.owner === b?.owner && a?.branch === b?.branch && a?.root.toString() === b?.root.toString();
 }
@@ -1667,6 +1662,29 @@ const AGENT_HOME_PANES_STORAGE_KEY = 'volt.agent.home.panes';
 /** The same, for Related Chats in the right sidebar: its groups and filters are its own. */
 const RELATED_CHATS_PANES_STORAGE_KEY = 'volt.agent.relatedChats.panes';
 const RELATED_CHATS_VIEW_STORAGE_KEY = 'volt.agent.relatedChats.view';
+/** The same, for the Inbox, and where its groups were scrolled to. */
+const AGENT_INBOX_PANES_STORAGE_KEY = 'volt.agent.inbox.panes';
+const AGENT_INBOX_SCROLL_STORAGE_KEY = 'volt.agent.inbox.scroll';
+
+/** Which place the agent list shows ('inbox', 'chats', 'automations', 'library', ...). */
+export const VOLT_AGENT_PLACE_CONTEXT = new RawContextKey<string>('voltAgentPlace', 'chats', localize('voltAgentPlace', "The place the agent sidebar shows, such as inbox, chats or library."));
+export const OPEN_INBOX_COMMAND_ID = 'volt.inbox.open';
+export const OPEN_LIBRARY_COMMAND_ID = 'volt.library.open';
+
+/** The command an icon runs, for the shortcut in its tooltip; footer actions name their own. */
+const ICON_COLUMN_COMMANDS: Readonly<Record<string, string | undefined>> = {
+	'volt.missionControl': OPEN_MISSION_CONTROL_COMMAND_ID,
+	'volt.inbox': OPEN_INBOX_COMMAND_ID,
+	'volt.library': OPEN_LIBRARY_COMMAND_ID,
+};
+
+/** What Tasks and the Inbox each keep for themselves while the other one shows. */
+interface IAgentHomePlaceState {
+	readonly rowFolds: Map<string, boolean>;
+	readonly limits: Map<string, number>;
+	/** How far each group is scrolled, by pane id. */
+	readonly scroll: Map<string, number>;
+}
 
 /** An agent list's rows have the keyboard (set on each group's list): the row shortcuts apply. */
 export const AgentHomeListFocusContext = new RawContextKey<boolean>('voltAgentHomeListFocus', false);
@@ -2087,18 +2105,24 @@ export class AgentHomePane extends Disposable {
 	private iconColumn: AgentIconColumn | undefined;
 	/** The list shows only what needs the user or is new: the Inbox, with its own view and folds. */
 	private inbox = false;
-	/** The chats the Inbox listed at its last build: the one being read keeps its row. */
-	private inboxIds: ReadonlySet<string> = new Set();
+	private readonly inboxService: IAgentInboxService | undefined;
+	/** The chats the Inbox listed at its last build: the one being read keeps its row, where it was. */
+	private inboxShown: ReadonlyMap<string, IAgentInboxEntry> = new Map();
+	/** The chat that is still listed only because it is open. */
+	private inboxHeld: string | undefined;
 	/** "You're all caught up", over the empty Inbox. */
-	private inboxEmpty: HTMLElement | undefined;
-	/** Whether the panes on screen are the Inbox's: the two lists fold their groups apart. */
-	private panesInbox = false;
+	private inboxEmpty: { readonly element: HTMLElement; readonly title: HTMLElement; readonly detail: HTMLElement } | undefined;
+	private inboxMarkRead: HTMLButtonElement | undefined;
+	/** The folds, revealed rows and scroll of the place (Inbox or Tasks) not on screen. */
+	private otherPlace: IAgentHomePlaceState = { rowFolds: new Map(), limits: new Map(), scroll: new Map() };
+	/** Where each group's list is scrolled to once its rows are in. */
+	private scrollAfterBuild: ReadonlyMap<string, number> | undefined;
 	/** The groups, as Source Control's views: folded headers stack, open groups share the height. */
 	private readonly paneView: PaneView;
 	private readonly spacer: AgentHomeSpacerPane;
 	private panes: AgentHomeSectionPane[] = [];
 	/** Groups the user opened or folded, by pane id. */
-	private readonly paneExpanded: Map<string, boolean>;
+	private paneExpanded: Map<string, boolean>;
 	/** What the open groups were last sized for; sizes are set again only when it changes. */
 	private balanceKey = '';
 	private balanceQueued = false;
@@ -2107,7 +2131,7 @@ export class AgentHomePane extends Disposable {
 	/** Repository facts by folder path; filled in the background and applied on the next refresh. */
 	private readonly repos = new Map<string, IAgentRepoInfo>();
 	/** Rows revealed by "More", per group. */
-	private readonly limits = new Map<string, number>();
+	private limits = new Map<string, number>();
 	private readonly repoRefresh = this._register(new RunOnceScheduler(() => void this.refresh(), 50));
 	/** Events that land in the same frame (a chat switch fires several) share one rebuild. */
 	private readonly refreshFrame = this._register(new MutableDisposable());
@@ -2162,7 +2186,7 @@ export class AgentHomePane extends Disposable {
 	private readonly projectScripts = new Map<string, { readonly readAt: number; readonly groups: readonly IProjectScriptGroup[] }>();
 	private readonly projectScriptsReading = new Set<string>();
 	/** Whether each chat's row, and each fold under it, was last folded (see {@link foldKey}). */
-	private readonly rowFolds = new Map<string, boolean>();
+	private rowFolds = new Map<string, boolean>();
 	/** The files each chat produced, with their versions. */
 	private readonly artifacts: IAgentArtifactService;
 	private readonly artifactActions: IAgentArtifactActions;
@@ -2247,6 +2271,10 @@ export class AgentHomePane extends Disposable {
 		super();
 		this.scoped = !!options.scoped;
 		this.pluginUi = this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IVoltPluginUiService));
+		this.inboxService = this.scoped ? undefined : this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IAgentInboxService));
+		if (this.inboxService) {
+			this._register(this.inboxService.onDidChange(() => this.inbox && this.scheduleRefresh()));
+		}
 		livePanes.add(this);
 		this._register(toDisposable(() => livePanes.delete(this)));
 		this._register(this.attention.onDidChange(() => this.scheduleRefresh()));
@@ -2359,7 +2387,17 @@ export class AgentHomePane extends Disposable {
 
 		this.nav = append(this.element, $('.volt-agent-home-nav'));
 		this.installNav();
+		if (this.inboxService) {
+			this.installInboxTitle(append(this.element, $('.volt-agent-home-inbox-title')));
+		}
 		this.treeContainer = append(this.element, $('.volt-agent-home-tree'));
+		if (this.inboxService) {
+			const element = append(this.treeContainer, $('.volt-agent-home-inbox-empty'));
+			element.setAttribute('role', 'status');
+			this.inboxEmpty = { element, title: append(element, $('.title')), detail: append(element, $('.detail')) };
+			this.otherPlace = { ...this.otherPlace, scroll: this.readInboxScroll() };
+			this._register(this.storageService.onWillSaveState(() => this.storeInboxScroll()));
+		}
 		// A right-click on the list's empty space or a built-in group's header: New Chat and New Group. Chat rows,
 		// project rows and the user's own groups have shown their menu by now.
 		this._register(addDisposableListener(this.treeContainer, 'contextmenu', e => {
@@ -2382,9 +2420,27 @@ export class AgentHomePane extends Disposable {
 		// Pull Requests and Automations take the chats' place when their icon is picked (agentHomeSections.ts).
 		if (!this.scoped) {
 			this.sections = this._register(this.instantiationService.createInstance(AgentHomeSections, this.element));
+			const place = this.instantiationService.invokeFunction(accessor => VOLT_AGENT_PLACE_CONTEXT.bindTo(accessor.get(IContextKeyService)));
+			place.set(this.sections.section);
+			this._register(toDisposable(() => place.reset()));
 			this._register(this.sections.onDidChange(section => {
-				this.element.classList.toggle('in-section', section !== 'chats');
+				place.set(section);
+				// The Inbox is the chats list with a filter of its own, not a list in its place.
+				this.element.classList.toggle('in-section', section !== 'chats' && section !== 'inbox');
+				if (section === 'chats' || section === 'inbox') {
+					this.setInbox(section === 'inbox');
+				}
 				this.fitSidebarToSection(section);
+			}));
+			this.iconColumn = this._register(this.instantiationService.createInstance(AgentIconColumn, {
+				bar: this.activityBar,
+				topMarker: this.activityTopSlot,
+				bottom: activityBottom,
+				sections: this.sections,
+				pluginUi: this.pluginUi,
+				footer: () => this.footer,
+				item: id => this.slotItem(id, true),
+				open: id => this.openSlotItem(id),
 			}));
 			// An extension was installed, removed, or its side bar got its first view: the icon column follows.
 			this._register(this.sections.onDidChangeExtensionContainers(() => this.renderSlots()));
@@ -2397,6 +2453,10 @@ export class AgentHomePane extends Disposable {
 		this._register(addDisposableListener(this.treeContainer, 'mouseleave', e => {
 			if (!(e.relatedTarget instanceof Node && this.hover.domNode.contains(e.relatedTarget))) {
 				this.hover.cool();
+				// A row that stayed only because the pointer was on it can go.
+				if (this.inbox) {
+					this.scheduleRefresh();
+				}
 			}
 		}));
 		// Between the list and the footer, so the footer stays where it is.
@@ -3493,8 +3553,43 @@ export class AgentHomePane extends Disposable {
 					},
 				};
 			}
+			case 'volt.missionControl': {
+				if (!CommandsRegistry.getCommand(OPEN_MISSION_CONTROL_COMMAND_ID)) {
+					return undefined;
+				}
+				const label = localize('voltAgent.home.missionControl', "Mission Control");
+				// A chat in the main area: the sidebar stays on the place it shows.
+				return { label, icon: createHomeMissionControlIcon, wire: (button, store) => run(button, store, b => { void this.commandService.executeCommand(OPEN_MISSION_CONTROL_COMMAND_ID); b.blur(); }, label) };
+			}
+			case 'volt.inbox': {
+				const label = localize('voltAgent.home.inbox', "Inbox");
+				const sections = this.sections;
+				if (!sections || !this.inboxService) {
+					return undefined;
+				}
+				return {
+					label, icon: createHomeInboxIcon, wire: (button, store) => {
+						run(button, store, b => { setAgentSidebarIconsFolded(false); sections.show('inbox'); b.blur(); }, label);
+						this.syncSectionButton(button, store, sections, 'inbox');
+						attachRailBadge(button, 'inbox', label, this.instantiationService, store);
+					},
+				};
+			}
+			case 'volt.library': {
+				const label = localize('voltAgent.home.library', "Library");
+				const sections = this.sections;
+				if (!sections) {
+					return undefined;
+				}
+				return {
+					label, icon: createHomeLibraryIcon, wire: (button, store) => {
+						run(button, store, b => { void this.commandService.executeCommand(OPEN_LIBRARY_COMMAND_ID); b.blur(); }, label);
+						this.syncSectionButton(button, store, sections, 'library');
+					},
+				};
+			}
 			case 'volt.chats': {
-				const label = localize('voltAgent.home.chats', "Chats");
+				const label = localize('voltAgent.home.tasks', "Tasks");
 				const sections = this.sections;
 				return {
 					label, icon: createHomeNewChatIcon, wire: (button, store) => {
@@ -3503,8 +3598,6 @@ export class AgentHomePane extends Disposable {
 						if (sections) {
 							this.syncSectionButton(button, store, sections, 'chats');
 						}
-						// Chats that finished out of sight, counted in the icon's corner.
-						attachRailBadge(button, 'chats', label, this.instantiationService, store);
 					},
 				};
 			}
@@ -3540,6 +3633,151 @@ export class AgentHomePane extends Disposable {
 			case 'volt.extensions': return filesView('extensions');
 		}
 		return undefined;
+	}
+
+	/** Does what a click on a slot item's button does, for an item no slot shows ("..." in the icon column). */
+	private openSlotItem(id: string): void {
+		const item = this.slotItem(id, true);
+		if (item) {
+			const store = new DisposableStore();
+			const button = $('button') as HTMLButtonElement;
+			item.wire(button, store);
+			button.click();
+			store.dispose();
+		}
+	}
+
+	/** Shows a place in the sidebar, unfolding the list when only its icons show; false in a list without places. */
+	showSection(section: AgentHomeSection): boolean {
+		if (!this.sections) {
+			return false;
+		}
+		setAgentSidebarIconsFolded(false);
+		this.sections.show(section);
+		return true;
+	}
+
+	// ---- The Inbox: this list, only the chats that need the user or finished -------------------
+
+	private installInboxTitle(row: HTMLElement): void {
+		append(row, $('span.title')).textContent = localize('voltAgent.home.inbox', "Inbox");
+		const label = localize('voltAgent.home.filter.markAllRead', "Mark All as Read");
+		const button = this.inboxMarkRead = append(row, $('button.volt-agent-home-nav-action')) as HTMLButtonElement;
+		button.type = 'button';
+		button.setAttribute('aria-label', label);
+		setAgentTooltip(button, label);
+		button.appendChild(renderIcon(Codicon.checkAll));
+		this._register(addDisposableListener(button, 'click', e => {
+			e.preventDefault();
+			e.stopPropagation();
+			this.markAllAsRead();
+			button.blur();
+		}));
+	}
+
+	/** Switches the list between Tasks and the Inbox; each keeps its own view, folds and scroll. */
+	private setInbox(on: boolean): void {
+		if (this.inbox === on) {
+			return;
+		}
+		if (this.selection) {
+			this.stopSelecting();
+		}
+		this.hover.hide();
+		const entering = this.otherPlace;
+		this.otherPlace = { rowFolds: this.rowFolds, limits: this.limits, scroll: this.paneScroll() };
+		this.rowFolds = entering.rowFolds;
+		this.limits = entering.limits;
+		this.scrollAfterBuild = entering.scroll;
+		for (const pane of this.panes) {
+			this.paneView.removePane(pane);
+			pane.dispose();
+		}
+		this.panes = [];
+		this.inbox = on;
+		this.inboxShown = new Map();
+		this.inboxHeld = undefined;
+		this.viewState = this.readViewState();
+		this.keepGroupsInView();
+		this.paneExpanded = this.readPaneState();
+		this.builtSignature = undefined;
+		this.balanceKey = '';
+		this.rowBuiltFor = undefined;
+		this.element.classList.toggle('inbox', on);
+		this.element.classList.remove('inbox-empty');
+		void this.refresh();
+	}
+
+	/**
+	 * The Inbox's chats, with the rows that no longer qualify but stay for now, where they were: the
+	 * open chat's until the user moves to another, and the one under the pointer.
+	 */
+	private inboxEntries(service: IAgentInboxService, sessions: readonly IAgentSessionMeta[]): ReadonlyMap<string, IAgentInboxEntry> {
+		const entries = new Map(service.model.entries);
+		const shown = shownAgentChat();
+		const pointed = this.treeContainer.querySelector<HTMLElement>('.volt-agent-home-row[data-chat-id]:hover')?.dataset.chatId;
+		this.inboxHeld = undefined;
+		for (const id of new Set([shown, pointed])) {
+			const last = id === undefined ? undefined : this.inboxShown.get(id);
+			if (id === undefined || !last || entries.has(id)) {
+				continue;
+			}
+			const session = sessions.find(candidate => candidate.id === id);
+			if (session && keepsInboxRow(session, this.live.has(id))) {
+				entries.set(id, last);
+				if (id === shown) {
+					this.inboxHeld = id;
+				}
+			}
+		}
+		this.inboxShown = entries;
+		return entries;
+	}
+
+	private syncInboxEmpty(empty: boolean): void {
+		this.element.classList.toggle('inbox-empty', this.inbox && empty);
+		if (this.inboxMarkRead) {
+			this.inboxMarkRead.disabled = !this.inboxService?.model.done;
+		}
+		if (this.inbox && empty && this.inboxEmpty) {
+			// Chats are waiting, but the user's own filters hide them: that is not "caught up".
+			const filtered = this.inboxShown.size > 0;
+			this.inboxEmpty.title.textContent = filtered ? localize('voltAgent.home.inbox.filtered', "No chats match your filters") : localize('voltAgent.home.inbox.empty', "You're all caught up");
+			this.inboxEmpty.detail.textContent = filtered ? localize('voltAgent.home.inbox.filteredDetail', "Change them in Filter and sort.") : localize('voltAgent.home.inbox.emptyDetail', "Chats that need you or finish show up here.");
+		}
+	}
+
+	private paneScroll(): Map<string, number> {
+		return new Map(this.panes.flatMap(pane => pane.tree ? [[pane.id, pane.tree.scrollTop] as const] : []));
+	}
+
+	private readInboxScroll(): Map<string, number> {
+		try {
+			const parsed: unknown = JSON.parse(this.storageService.get(AGENT_INBOX_SCROLL_STORAGE_KEY, StorageScope.WORKSPACE, '{}'));
+			return new Map(Object.entries(parsed ?? {}).filter((entry): entry is [string, number] => typeof entry[1] === 'number'));
+		} catch {
+			return new Map();
+		}
+	}
+
+	private storeInboxScroll(): void {
+		const scroll = this.inbox ? this.scrollAfterBuild ?? this.paneScroll() : this.otherPlace.scroll;
+		this.storageService.store(AGENT_INBOX_SCROLL_STORAGE_KEY, JSON.stringify(Object.fromEntries(scroll)), StorageScope.WORKSPACE, StorageTarget.MACHINE);
+	}
+
+	/** The user's groups lead the list until they picked another grouping themselves. */
+	private keepGroupsInView(): void {
+		if (!this.inbox && this.chatGroups.length && !this.storedViewHasLevels()) {
+			this.viewState = withGrouping({ ...this.viewState, subGrouping: 'group' }, 'group');
+		}
+	}
+
+	private get viewStorageKey(): string {
+		return this.scoped ? RELATED_CHATS_VIEW_STORAGE_KEY : agentHomeViewStorageKey(this.inbox ? 'inbox' : undefined);
+	}
+
+	private get panesStorageKey(): string {
+		return this.scoped ? RELATED_CHATS_PANES_STORAGE_KEY : this.inbox ? AGENT_INBOX_PANES_STORAGE_KEY : AGENT_HOME_PANES_STORAGE_KEY;
 	}
 
 	/**
@@ -3585,6 +3823,11 @@ export class AgentHomePane extends Disposable {
 			const active = sections.section === section;
 			button.classList.toggle('active', active);
 			button.setAttribute('aria-pressed', String(active));
+			if (active) {
+				button.setAttribute('aria-current', 'page');
+			} else {
+				button.removeAttribute('aria-current');
+			}
 		};
 		store.add(sections.onDidChange(sync));
 		sync();
@@ -3685,6 +3928,11 @@ export class AgentHomePane extends Disposable {
 						setAgentTooltip(button, button.getAttribute('aria-label') ?? item.label);
 					}
 					button.setAttribute('data-volt-tooltip-placement', 'end');
+					const command = ICON_COLUMN_COMMANDS[id] ?? (footerAction && AGENT_FOOTER_ACTIONS[footerAction].command);
+					const shortcut = command && this.keybindingService.lookupKeybinding(command)?.getLabel();
+					if (shortcut) {
+						setAgentTooltip(button, item.label, shortcut, undefined, 'end');
+					}
 				}
 				if (pluginUi) {
 					pluginUi.makeDraggable(button, id, slot, this.slotStore);
@@ -3696,6 +3944,13 @@ export class AgentHomePane extends Disposable {
 				}
 				marker.parentNode?.insertBefore(button, marker);
 				this.slotButtons.push(button);
+				// Mission Control opens a chat, the icons under it are places: a line between them.
+				if (id === 'volt.missionControl' && slot === 'activityBar.top' && placement[slot][0] === id && placement[slot].length > 1) {
+					const separator = $('.volt-agent-activity-separator');
+					separator.setAttribute('role', 'separator');
+					marker.parentNode?.insertBefore(separator, marker);
+					this.slotStore.add(toDisposable(() => separator.remove()));
+				}
 			}
 		};
 		place('sidebar.header', this.headerSlot);
@@ -3719,6 +3974,9 @@ export class AgentHomePane extends Disposable {
 			}
 		}
 		this.placeUpdateButton(activity);
+		if (activity) {
+			this.iconColumn?.render(this.slotStore);
+		}
 	}
 
 	/**
@@ -4101,7 +4359,7 @@ export class AgentHomePane extends Disposable {
 	}
 
 	private storeView(): void {
-		this.storageService.store(this.scoped ? RELATED_CHATS_VIEW_STORAGE_KEY : AGENT_HOME_VIEW_STORAGE_KEY, JSON.stringify(serializeAgentHomeViewState(this.viewState)), StorageScope.PROFILE, StorageTarget.USER);
+		this.storageService.store(this.viewStorageKey, JSON.stringify(serializeAgentHomeViewState(this.viewState)), StorageScope.PROFILE, StorageTarget.USER);
 	}
 
 
@@ -4124,7 +4382,8 @@ export class AgentHomePane extends Disposable {
 	}
 
 	markAllAsRead(): void {
-		void this.history.markAllRead();
+		// Through the lifecycle service, which keeps an undo and shows its toast.
+		void this.lifecycle.markAllRead();
 	}
 
 	togglePin(session: IAgentSessionMeta): void {
@@ -4918,7 +5177,8 @@ export class AgentHomePane extends Disposable {
 			get machines() {
 				return pane.filterMachines();
 			},
-			...(pane.scoped ? {} : { newGroup: () => pane.newChatGroup() }),
+			...(pane.scoped || pane.inbox ? {} : { newGroup: () => pane.newChatGroup() }),
+			...(!pane.inbox && pane.iconColumn?.isOn('volt.fleet') ? { openFleet: () => void pane.commandService.executeCommand(OPEN_FLEET_COMMAND_ID) } : {}),
 		});
 	}
 
@@ -5085,6 +5345,10 @@ export class AgentHomePane extends Disposable {
 	 */
 	private syncShownRows(): void {
 		const shown = shownAgentChat();
+		if (this.inboxHeld !== undefined && this.inboxHeld !== shown) {
+			// The user moved on from a chat they have read: its row leaves the Inbox.
+			this.refreshNextFrame();
+		}
 		for (const row of this.element.querySelectorAll<HTMLElement>('.volt-agent-home-row.active-chat')) {
 			if (row.dataset.chatId !== shown) {
 				row.classList.remove('active-chat');
@@ -5916,7 +6180,13 @@ export class AgentHomePane extends Disposable {
 			.filter(group => !this.scoped || (!!scope && sessionInProject(group.session, scope.root) && matches(group.session)));
 		this.live = agentHomeLiveWork(this.orchestrator.getState());
 		const groupMembers = new Map<string, readonly string[]>();
-		const tree = this.withSessionItems([...(this.scoped ? [] : buildCloudHomeNodes(this.cloud.tasks)), ...buildAgentHomeTree(folders, sessions, this.viewState, { repos: this.repos, limits: this.limits, keep: shownAgentChat(), prTags, chatMachines: this.chatMachines(), runGroups, workingShelf: this.workingSection, live: this.live, manualOrder: this.manualOrder, groupMembers, chatGroups: this.chatGroups })]);
+		const inbox = this.inbox && this.inboxService ? this.inboxEntries(this.inboxService, sessions) : undefined;
+		// The Inbox lists chats one by one: no cloud tasks, run groups, Working shelf or groups of the user's.
+		const lists = inbox
+			? { inbox, runGroups: [], workingShelf: false, chatGroups: [] }
+			: { runGroups, workingShelf: this.workingSection, chatGroups: this.chatGroups };
+		const tree = this.withSessionItems([...(this.scoped || inbox ? [] : buildCloudHomeNodes(this.cloud.tasks)), ...buildAgentHomeTree(folders, sessions, this.viewState, { repos: this.repos, limits: this.limits, keep: shownAgentChat(), prTags, chatMachines: this.chatMachines(), live: this.live, manualOrder: this.manualOrder, groupMembers, ...lists })]);
+		this.syncInboxEmpty(!tree.length);
 		this.groupMembers = groupMembers;
 		const reinsert = this.builtTwoLine !== undefined && this.builtTwoLine !== this.twoLine;
 		this.builtTwoLine = this.twoLine;
@@ -5940,6 +6210,15 @@ export class AgentHomePane extends Disposable {
 		this.revealActiveNewChat();
 		this.syncFilterButton();
 		this.layout();
+		const scroll = this.scrollAfterBuild;
+		if (scroll && this.panes.length) {
+			this.scrollAfterBuild = undefined;
+			for (const pane of this.panes) {
+				if (pane.tree) {
+					pane.tree.scrollTop = scroll.get(pane.id) ?? 0;
+				}
+			}
+		}
 		const reveal = this.revealAfterBuild;
 		this.revealAfterBuild = undefined;
 		if (reveal !== undefined && reveal === shownAgentChat()) {
@@ -6605,7 +6884,7 @@ export class AgentHomePane extends Disposable {
 
 	onPaneExpansion(pane: AgentHomeSectionPane, open: boolean): void {
 		this.paneExpanded.set(pane.id, open);
-		this.storageService.store(this.scoped ? RELATED_CHATS_PANES_STORAGE_KEY : AGENT_HOME_PANES_STORAGE_KEY, JSON.stringify(Object.fromEntries(this.paneExpanded)), StorageScope.PROFILE, StorageTarget.USER);
+		this.storageService.store(this.panesStorageKey,JSON.stringify(Object.fromEntries(this.paneExpanded)), StorageScope.PROFILE, StorageTarget.USER);
 		// After the pane has given the split view its own size for the fold.
 		this.scheduleBalance();
 	}
@@ -6658,7 +6937,7 @@ export class AgentHomePane extends Disposable {
 
 	private readPaneState(): Map<string, boolean> {
 		try {
-			const raw = this.storageService.get(this.scoped ? RELATED_CHATS_PANES_STORAGE_KEY : AGENT_HOME_PANES_STORAGE_KEY, StorageScope.PROFILE);
+			const raw = this.storageService.get(this.panesStorageKey,StorageScope.PROFILE);
 			const parsed: unknown = raw ? JSON.parse(raw) : undefined;
 			if (parsed && typeof parsed === 'object') {
 				return new Map(Object.entries(parsed).filter((entry): entry is [string, boolean] => typeof entry[1] === 'boolean'));
@@ -6698,7 +6977,7 @@ export class AgentHomePane extends Disposable {
 
 	private readViewState(): IAgentHomeViewState {
 		try {
-			const raw = this.storageService.get(this.scoped ? RELATED_CHATS_VIEW_STORAGE_KEY : AGENT_HOME_VIEW_STORAGE_KEY, StorageScope.PROFILE);
+			const raw = this.storageService.get(this.viewStorageKey, StorageScope.PROFILE);
 			return raw ? reviveAgentHomeViewState(JSON.parse(raw)) : defaultAgentHomeViewState();
 		} catch {
 			return defaultAgentHomeViewState();
@@ -6769,6 +7048,57 @@ function focusedAgentRow(): { readonly pane: AgentHomePane; readonly session: IA
 
 /** In an agent list's rows, not typing in a field (a row's rename box, the search). */
 const agentRowShortcutWhen = ContextKeyExpr.and(AgentHomeListFocusContext, InputFocusedContext.negate());
+
+/** Opens the agent list on one of its places (Inbox, Library). */
+async function showAgentPlace(accessor: ServicesAccessor, section: AgentHomeSection): Promise<void> {
+	const views = accessor.get(IViewsService);
+	revealAgentSidePanel(accessor.get(IWorkbenchLayoutService));
+	await views.openView(AGENT_SIDE_PANEL_VIEW_ID, false);
+	for (const pane of livePanes) {
+		if (pane.showSection(section)) {
+			return;
+		}
+	}
+}
+
+registerAction2(class OpenInboxAction extends Action2 {
+	constructor() {
+		super({ id: OPEN_INBOX_COMMAND_ID, visibility: 'public', title: localize2('voltAgent.inbox.open', "Show Inbox"), category: localize2('volt', "Volt"), f1: true });
+	}
+
+	override run(accessor: ServicesAccessor): Promise<void> {
+		return showAgentPlace(accessor, 'inbox');
+	}
+});
+
+registerAction2(class OpenLibraryAction extends Action2 {
+	constructor() {
+		super({ id: OPEN_LIBRARY_COMMAND_ID, visibility: 'public', title: localize2('voltAgent.library.open', "Show Library"), category: localize2('volt', "Volt"), f1: true });
+	}
+
+	/** Skills & Plugins, list and page, until Library has its own. */
+	override async run(accessor: ServicesAccessor): Promise<void> {
+		const commandService = accessor.get(ICommandService);
+		await showAgentPlace(accessor, 'library');
+		await commandService.executeCommand(OPEN_AGENT_CUSTOMIZE_COMMAND_ID);
+	}
+});
+
+registerAction2(class NextChatThatNeedsYouAction extends Action2 {
+	constructor() {
+		// No default key: every free Cmd/Ctrl+Alt letter is a macOS shortcut or types a character on Windows and Linux (AltGr).
+		super({ id: 'volt.inbox.nextNeedsYou', visibility: 'public', title: localize2('voltAgent.inbox.next', "Go to Next Chat That Needs You"), category: localize2('volt', "Volt"), f1: true });
+	}
+
+	override async run(accessor: ServicesAccessor): Promise<void> {
+		const next = nextNeedsYouChat(accessor.get(IAgentInboxService).model.needsYou, shownAgentChat());
+		if (next) {
+			await accessor.get(ICommandService).executeCommand(OPEN_AGENT_COMMAND_ID, next);
+		} else {
+			accessor.get(INotificationService).status(localize('voltAgent.inbox.noNext', "No other chat needs you."), { hideAfter: 3000 });
+		}
+	}
+});
 
 registerAction2(class RenameAgentChatAction extends Action2 {
 	constructor() {

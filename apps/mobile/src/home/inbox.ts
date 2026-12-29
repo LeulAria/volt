@@ -26,13 +26,14 @@ function matches(item: IChatListItem, filter: InboxFilter): boolean {
 		case 'unread': return item.unread;
 		case 'working': return item.status === 'working' || item.status === 'queued';
 		case 'failed': return item.status === 'failed';
-		case 'all': return needsYou(item) || item.unread || item.status === 'failed';
+		case 'all': return needsYou(item) || item.status === 'failed' || (item.unread && item.status !== 'working' && item.status !== 'queued');
 	}
 }
 
 /**
  * The Inbox, by the desktop's rule: chats that need an answer, finished while you were away or
- * failed. Working chats have their own filter. What needs you comes first, then newest.
+ * failed. A chat that works again leaves, also while unread: Working is its own filter. What needs
+ * you comes first, then newest.
  */
 export function inboxItems(items: readonly IChatListItem[], filter: InboxFilter): IChatListItem[] {
 	return items

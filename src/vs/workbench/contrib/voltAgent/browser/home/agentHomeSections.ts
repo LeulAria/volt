@@ -194,6 +194,9 @@ export class AgentHomeSections extends Disposable {
 		if (section === 'pullRequests') {
 			this.title.textContent = localize('voltAgent.home.section.pullRequests', "Pull Requests");
 			this.showPullRequests();
+		} else if (section === 'library') {
+			this.title.textContent = localize('voltAgent.home.section.library', "Library");
+			this.showCustomize();
 		} else if (section === 'extensions') {
 			this.title.textContent = localize('voltAgent.home.section.extensions', "Extensions");
 			this.lend(EXTENSIONS_CONTAINER_ID, localize('voltAgent.home.section.extensionsUnavailable', "Extensions are open elsewhere."));

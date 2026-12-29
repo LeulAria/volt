@@ -226,9 +226,22 @@ suite('Volt customize: slots', () => {
 		assert.deepStrictEqual(placement['activityBar.top'], ['volt.missionControl', 'volt.inbox', 'volt.chats', 'volt.fleet', 'volt.automations', 'volt.library', 'volt.extensionsView']);
 	});
 
-	test('a saved column order from before keeps its place, and the new items follow it', () => {
-		const placement = resolveVoltSlotPlacement(undefined, () => true, [], { 'activityBar.top': ['volt.fleet', 'volt.chats'] });
-		assert.deepStrictEqual(placement['activityBar.top'], ['volt.fleet', 'volt.chats', ...pages.filter(id => id !== 'volt.chats')]);
+	test('a saved column order from before keeps its order, and the new items join their neighbours', () => {
+		const user = { 'activityBar.top': ['volt.fleet', 'volt.chats'] };
+		const placement = resolveVoltSlotPlacement(undefined, () => true, [], user);
+		assert.deepStrictEqual(placement['activityBar.top'], ['volt.fleet', 'volt.missionControl', 'volt.inbox', 'volt.chats', 'volt.automations', 'volt.library', 'volt.extensionsView']);
+		assert.deepStrictEqual(user, { 'activityBar.top': ['volt.fleet', 'volt.chats'] });
+		// Every page the column had before, in an order of the user's own.
+		const old = resolveVoltSlotPlacement(undefined, () => true, [], { 'activityBar.top': ['volt.extensionsView', 'volt.usage', 'volt.chats', 'volt.automations'] });
+		assert.deepStrictEqual(old['activityBar.top'], ['volt.library', 'volt.extensionsView', 'volt.usage', 'volt.missionControl', 'volt.inbox', 'volt.chats', 'volt.automations']);
+	});
+
+	test('a feature that is turned off leaves the column, and the rest keeps its order', () => {
+		const without = (...off: string[]) => resolveVoltSlotPlacement(undefined, id => !off.includes(id))['activityBar.top'];
+		assert.deepStrictEqual(without('volt.automations'), pages.filter(id => id !== 'volt.automations'));
+		assert.deepStrictEqual(without('volt.missionControl', 'volt.library'), ['volt.inbox', 'volt.chats', 'volt.automations', 'volt.extensionsView']);
+		// Library's neighbour is off: it goes last, still after Automations.
+		assert.deepStrictEqual(without('volt.extensionsView'), ['volt.missionControl', 'volt.inbox', 'volt.chats', 'volt.automations', 'volt.library']);
 	});
 
 	test('Reset Icon Column puts the column back and leaves the other slots alone', () => {

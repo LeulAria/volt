@@ -12,6 +12,7 @@ import { isLiveTaskState } from '../../../../services/voltRuntime/common/orchest
 import type { IOrchState } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
 import { canonicalProjectRoot, uriFromStoredRoot } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { isUsageLimitText } from '../../../../services/voltRuntime/common/acpNotices.js';
+import { AGENT_INBOX_GROUPS, AgentInboxGroup, IAgentInboxEntry } from '../../common/agentInbox.js';
 import { AgentHomeSessionShelf, sessionHomeShelf } from '../../common/agentSessionStatus.js';
 import { combineDayAndTime, MINUTES_PER_DAY } from '../ui/dateTime/voltDateTime.js';
 import dayjs from '../ui/vendor/dayjs.js';
@@ -187,6 +188,8 @@ export interface IAgentHomeTreeOptions {
 	readonly groupMembers?: Map<string, readonly string[]>;
 	/** Groups the user made: each lists its chats under its own header, out of their status groups. */
 	readonly chatGroups?: readonly IAgentHomeChatGroup[];
+	/** The Inbox: only these chats, before the view's own filters, under Needs You and Done when grouped by status. */
+	readonly inbox?: ReadonlyMap<string, IAgentInboxEntry>;
 }
 
 /** Agent tabs shown in a group before a "Show more" row. */
@@ -230,6 +233,10 @@ export function agentHomeLiveWork(state: Pick<IOrchState, 'threads' | 'tasks'>):
 		}
 	}
 	return live;
+}
+
+export function sameLiveWork(a: ReadonlyMap<string, AgentHomeWorkState>, b: ReadonlyMap<string, AgentHomeWorkState>): boolean {
+	return a.size === b.size && [...a].every(([id, state]) => b.get(id) === state);
 }
 
 /**
@@ -638,8 +645,16 @@ function buildHomeTree(
 	}
 	const unique = uniqueHomeFolders(folders);
 	const workspaceFileIds = new Set(unique.flatMap(folder => folder.workspace && folder.workspaceId ? [folder.workspaceId] : []));
-	const visible = sessions.filter(session => sessionPassesHomeFilters(session, view, workspaceFileIds, options.prTags, options.chatMachines));
-	const active = visible.filter(session => sessionHomeShelf(session) === 'active');
+	const inbox = options.inbox;
+	const visible = sessions.filter(session => (!inbox || inbox.has(session.id)) && sessionPassesHomeFilters(session, view, workspaceFileIds, options.prTags, options.chatMachines));
+	if (inbox && !visible.length) {
+		return [];
+	}
+	if (inbox && view.grouping === 'status') {
+		return inboxGroupNodes(visible, inbox, view, options);
+	}
+	// The Inbox has no shelves: a settled chat in it is asking something.
+	const active = inbox ? visible : visible.filter(session => sessionHomeShelf(session) === 'active');
 	const sort = (list: readonly IAgentSessionMeta[]) => sortSessionsForHome(list, view.chatOrder, options.manualOrder);
 	const chatGroups = options.chatGroups ?? [];
 	const groupOfChat = new Map<string, string>();
@@ -656,7 +671,7 @@ function buildHomeTree(
 	const split: IAgentHomeTreeOptions & AgentHomePaging = { ...options, sub };
 	options = split;
 	// Grouped by the user's groups, a chat stays in its group pinned or busy: it was put there by hand.
-	const pinned = byGroup ? [] : sort(active.filter(session => session.pinned));
+	const pinned = byGroup || inbox ? [] : sort(active.filter(session => session.pinned));
 	// Busy chats fold into Working and come back to the inbox when they finish, fail or need the user.
 	const busy = options.workingShelf && !byGroup
 		? active.filter(session => sessionInWorkingShelf(session, options.live?.get(session.id)))
@@ -668,7 +683,7 @@ function buildHomeTree(
 	const folded = new Set(working);
 	// Group, then Status: each group keeps its settled and snoozed chats, under those headers.
 	const shelvesInGroups = byGroup && subGrouping === 'status';
-	const unpinned = shelvesInGroups ? visible : byGroup ? active : active.filter(session => !session.pinned && !folded.has(session));
+	const unpinned = shelvesInGroups ? visible : byGroup || inbox ? active : active.filter(session => !session.pinned && !folded.has(session));
 	const filtered = anyHomeFilterActive(view);
 
 	const body: IAgentHomeNode[] = [];
@@ -709,7 +724,7 @@ function buildHomeTree(
 		const rest = sort(unpinned.filter(session => !groupOfChat.has(session.id)));
 		body.push(bucketNode(AGENT_HOME_NO_GROUP_ID, localize('voltAgent.home.noGroup', "No Group"), rest, options, { add: true, count: rest.length }));
 	}
-	const shelved = (shelf: Exclude<AgentHomeSessionShelf, 'active'>) => sort(visible.filter(session => sessionHomeShelf(session) === shelf && !ticketHomes.has(session)));
+	const shelved = (shelf: Exclude<AgentHomeSessionShelf, 'active'>) => inbox ? [] : sort(visible.filter(session => sessionHomeShelf(session) === shelf && !ticketHomes.has(session)));
 	// Status grouping lists Settled and Snooze as status headers after Done; elsewhere they fold at the bottom.
 	const shelvesAsBuckets = view.grouping === 'status';
 	if (byGroup) {
@@ -781,6 +796,25 @@ function buildHomeTree(
 
 	// Grouped by Group, a ticket's chats are its own group already; any other way, they still list under their ticket.
 	return byGroup ? tree : nestTicketChats(tree, chatGroups);
+}
+
+/** The Inbox by status: Needs You with the longest wait first, then Done with the newest first, unless the view picks another order. */
+function inboxGroupNodes(visible: readonly IAgentSessionMeta[], inbox: ReadonlyMap<string, IAgentInboxEntry>, view: IAgentHomeViewState, options: IAgentHomeTreeOptions): IAgentHomeNode[] {
+	const labels: Record<AgentInboxGroup, string> = {
+		needsYou: localize('voltAgent.home.inbox.needsYou', "Needs You"),
+		done: statusBucketLabel('done'),
+	};
+	const stamp = (session: IAgentSessionMeta) => inbox.get(session.id)?.stamp ?? sessionStamp(session);
+	return AGENT_INBOX_GROUPS.flatMap(group => {
+		const members = visible.filter(session => inbox.get(session.id)?.group === group);
+		if (!members.length) {
+			return [];
+		}
+		const sorted = view.chatOrder === 'updated'
+			? members.sort((a, b) => (group === 'needsYou' ? stamp(a) - stamp(b) : stamp(b) - stamp(a)) || a.id.localeCompare(b.id))
+			: sortSessionsForHome(members, view.chatOrder, options.manualOrder);
+		return [bucketNode(`inbox:${group}`, labels[group], sorted, { limits: options.limits, keep: options.keep }, {})];
+	});
 }
 
 /**

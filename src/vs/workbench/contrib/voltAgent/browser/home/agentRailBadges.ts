@@ -12,23 +12,24 @@ import { ICommandService } from '../../../../../platform/commands/common/command
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { IAutomationService } from '../../../../services/voltRuntime/common/automations/automations.js';
-import { IAgentHistoryService, IAgentSessionMeta } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { IVoltPullRequest } from '../../../../../platform/voltPullRequests/common/voltPullRequests.js';
-import { IAgentThreadAttentionService } from '../attention/agentThreadAttention.js';
 import { OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.js';
 import { OPEN_PULL_REQUESTS_PAGE_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
 import { IAgentPullRequestService } from '../pullRequests/agentPullRequestService.js';
-import { inboxChatIds, isInboxSession, sessionPrimaryStatus } from './agentHomeFilter.js';
-import { countUnreadChats, countUnseenAutomationRuns, countUnseenPullRequests, markPullRequestsSeen, railBadgeText, reviveRailPullRequestsSeen } from './agentRailSeen.js';
+import { IAgentInboxService } from './agentInboxService.js';
+import { countUnseenAutomationRuns, countUnseenPullRequests, markPullRequestsSeen, railBadgeText, reviveRailPullRequestsSeen } from './agentRailSeen.js';
 
 /** The sidebar icons that count what the user has not seen (Fleet keeps its own count, agentHomeFooterActions.ts). */
-export type AgentRailBadge = 'chats' | 'inbox' | 'pullRequests' | 'automations';
+export type AgentRailBadge = 'inbox' | 'pullRequests' | 'automations';
+
+/** Amber for what waits on the user, quiet for what is only news; none is the accent. */
+export type AgentRailBadgeTone = 'needs-you' | 'neutral';
 
 interface IRailCount {
 	readonly read: () => number;
 	/** The button's name while it counts something. */
 	readonly name: (count: number) => string;
-	readonly tone?: () => 'needs-you' | undefined;
+	readonly tone?: () => AgentRailBadgeTone | undefined;
 	readonly events: readonly Event<unknown>[];
 }
 
@@ -46,7 +47,7 @@ const seenEmitter = new Emitter<AgentRailBadge>();
  * The count badge on a sidebar icon: a small filled circle in its top corner, hidden at zero, with
  * the count in the button's name too. Returns the setter; `tone` picks the colour.
  */
-export function createRailBadge(button: HTMLButtonElement, label: string): (count: number, name?: string, tone?: 'needs-you') => void {
+export function createRailBadge(button: HTMLButtonElement, label: string): (count: number, name?: string, tone?: AgentRailBadgeTone) => void {
 	button.classList.add('volt-has-rail-badge');
 	const badge = append(button, $('span.volt-agent-footer-badge.hidden'));
 	badge.setAttribute('aria-hidden', 'true');
@@ -60,6 +61,7 @@ export function createRailBadge(button: HTMLButtonElement, label: string): (coun
 		badge.textContent = railBadgeText(count);
 		badge.classList.toggle('hidden', count <= 0);
 		badge.classList.toggle('needs-you', tone === 'needs-you');
+		badge.classList.toggle('neutral', tone === 'neutral');
 		button.setAttribute('aria-label', count > 0 && name ? name : label);
 	};
 }
@@ -74,36 +76,24 @@ export function attachRailBadge(button: HTMLButtonElement, kind: AgentRailBadge,
 }
 
 /** The same count without a badge of its own (the icon column's "..."): `onCount` gets it now and on every change. */
-export function watchRailCount(targetWindow: Window & typeof globalThis, kind: AgentRailBadge, label: string, instantiationService: IInstantiationService, store: DisposableStore, onCount: (count: number, name?: string, tone?: 'needs-you') => void): void {
+export function watchRailCount(targetWindow: Window & typeof globalThis, kind: AgentRailBadge, label: string, instantiationService: IInstantiationService, store: DisposableStore, onCount: (count: number, name?: string, tone?: AgentRailBadgeTone) => void): void {
 	const count: IRailCount | undefined = instantiationService.invokeFunction(accessor => {
 		const storage = accessor.get(IStorageService);
 		const commands = accessor.get(ICommandService);
 		switch (kind) {
-			case 'chats': {
-				const history = accessor.getIfExists(IAgentHistoryService);
-				const attention = accessor.getIfExists(IAgentThreadAttentionService);
-				if (!history) {
-					return undefined;
-				}
-				return {
-					read: () => countUnreadChats(history.list({ inWindow: true }), id => !!attention?.isUnread(id)),
-					name: (n: number) => n === 1 ? localize('voltAgent.rail.chatsUnreadOne', "{0}, 1 unread", label) : localize('voltAgent.rail.chatsUnread', "{0}, {1} unread", label, n),
-					events: [history.onDidChange, ...(attention ? [attention.onDidChange] : [])],
-				};
-			}
 			case 'inbox': {
-				const history = accessor.getIfExists(IAgentHistoryService);
-				const attention = accessor.getIfExists(IAgentThreadAttentionService);
-				if (!history) {
+				const inbox = accessor.getIfExists(IAgentInboxService);
+				if (!inbox) {
 					return undefined;
 				}
-				const isSubagent = (session: IAgentSessionMeta) => !!session.subagent || !!history.isSubagentSession?.(session.id);
-				const list = () => history.list({ inWindow: true });
+				// One count at a time: what needs the user, or with none of those what finished.
 				return {
-					read: () => inboxChatIds(list(), { isUnread: id => !!attention?.isUnread(id), parentOf: session => session.parentId ?? history.sessionParent(session.id), isSubagent }).size,
-					name: (n: number) => n === 1 ? localize('voltAgent.rail.inboxOne', "{0}, 1 chat", label) : localize('voltAgent.rail.inbox', "{0}, {1} chats", label, n),
-					tone: () => list().some(session => isSubagent(session) ? !!session.attention && !session.archived : isInboxSession(session) && sessionPrimaryStatus(session) === 'needsAttention') ? 'needs-you' : undefined,
-					events: [history.onDidChange, ...(attention ? [attention.onDidChange] : [])],
+					read: () => inbox.model.needsYou.length || inbox.model.done,
+					name: (n: number) => inbox.model.needsYou.length
+						? n === 1 ? localize('voltAgent.rail.inboxNeedsYouOne', "{0}, 1 needs you", label) : localize('voltAgent.rail.inboxNeedsYou', "{0}, {1} need you", label, n)
+						: localize('voltAgent.rail.inboxDone', "{0}, {1} done", label, n),
+					tone: () => inbox.model.needsYou.length ? 'needs-you' : 'neutral',
+					events: [inbox.onDidChange],
 				};
 			}
 			case 'automations': {

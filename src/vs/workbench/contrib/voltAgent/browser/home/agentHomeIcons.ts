@@ -337,9 +337,18 @@ export function createHomePullRequestsIcon(): HTMLElement {
 	return createHomeStrokeIcon('pull-requests', AGENT_HOME_PULL_REQUESTS_ICON_PATHS, '1.5');
 }
 
-/** Mission Control: the paper plane, stroked like the icon column's other pages. */
+/** Mission Control: a sighting ring with four ticks around a centre point, the place everything is steered from. */
+export const AGENT_HOME_MISSION_CONTROL_ICON_PATHS = [
+	'M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14z',
+	'M12 2v5',
+	'M12 17v5',
+	'M2 12h5',
+	'M17 12h5',
+	'M12 11.5a.5.5 0 1 0 0 1a.5.5 0 1 0 0-1z',
+] as const;
+
 export function createHomeMissionControlIcon(): HTMLElement {
-	return createHomeSvgIcon('mission-control', AGENT_HOME_NEW_CHAT_ICON_PATH, { strokeWidth: '1.5' });
+	return createHomeStrokeIcon('mission-control', AGENT_HOME_MISSION_CONTROL_ICON_PATHS, '1.5');
 }
 
 /** Lucide inbox: what waits on you lands here. */
@@ -350,19 +359,6 @@ export const AGENT_HOME_INBOX_ICON_PATHS = [
 
 export function createHomeInboxIcon(): HTMLElement {
 	return createHomeStrokeIcon('inbox', AGENT_HOME_INBOX_ICON_PATHS, '1.5');
-}
-
-/** Lucide list-checks for Tasks: every chat. */
-export const AGENT_HOME_TASKS_ICON_PATHS = [
-	'm3 17 2 2 4-4',
-	'm3 7 2 2 4-4',
-	'M13 6h8',
-	'M13 12h8',
-	'M13 18h8',
-] as const;
-
-export function createHomeTasksIcon(): HTMLElement {
-	return createHomeStrokeIcon('tasks', AGENT_HOME_TASKS_ICON_PATHS, '1.5');
 }
 
 /** Lucide library: books on a shelf. */
@@ -377,12 +373,14 @@ export function createHomeLibraryIcon(): HTMLElement {
 	return createHomeStrokeIcon('library', AGENT_HOME_LIBRARY_ICON_PATHS, '1.5');
 }
 
-/** Lucide layout-grid for Fleet: every chat side by side. */
+/** Fleet: three agents, linked. Many of them at work at once. */
 export const AGENT_HOME_FLEET_ICON_PATHS = [
-	'M4 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z',
-	'M15 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z',
-	'M15 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z',
-	'M4 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z',
+	'M12 2.5a3 3 0 1 0 0 6a3 3 0 1 0 0-6z',
+	'M5.5 15a3 3 0 1 0 0 6a3 3 0 1 0 0-6z',
+	'M18.5 15a3 3 0 1 0 0 6a3 3 0 1 0 0-6z',
+	'm10.5 8.1-3.5 7.3',
+	'm13.5 8.1 3.5 7.3',
+	'M8.5 18h7',
 ] as const;
 
 export function createHomeFleetIcon(): HTMLElement {
