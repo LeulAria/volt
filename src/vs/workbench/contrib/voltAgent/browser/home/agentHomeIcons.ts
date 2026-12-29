@@ -337,10 +337,50 @@ export function createHomePullRequestsIcon(): HTMLElement {
 	return createHomeStrokeIcon('pull-requests', AGENT_HOME_PULL_REQUESTS_ICON_PATHS, '1.5');
 }
 
-/** Lucide inbox for the footer's Fleet: what waits on you lands here. */
-export const AGENT_HOME_FLEET_ICON_PATHS = [
+/** Mission Control: a sighting ring with four ticks around a centre point, the place everything is steered from. */
+export const AGENT_HOME_MISSION_CONTROL_ICON_PATHS = [
+	'M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14z',
+	'M12 2v5',
+	'M12 17v5',
+	'M2 12h5',
+	'M17 12h5',
+	'M12 11.5a.5.5 0 1 0 0 1a.5.5 0 1 0 0-1z',
+] as const;
+
+export function createHomeMissionControlIcon(): HTMLElement {
+	return createHomeStrokeIcon('mission-control', AGENT_HOME_MISSION_CONTROL_ICON_PATHS, '1.5');
+}
+
+/** Lucide inbox: what waits on you lands here. */
+export const AGENT_HOME_INBOX_ICON_PATHS = [
 	'M22 12h-6l-2 3h-4l-2-3H2',
 	'M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z',
+] as const;
+
+export function createHomeInboxIcon(): HTMLElement {
+	return createHomeStrokeIcon('inbox', AGENT_HOME_INBOX_ICON_PATHS, '1.5');
+}
+
+/** Lucide library: books on a shelf. */
+export const AGENT_HOME_LIBRARY_ICON_PATHS = [
+	'm16 6 4 14',
+	'M12 6v14',
+	'M8 8v12',
+	'M4 4v16',
+] as const;
+
+export function createHomeLibraryIcon(): HTMLElement {
+	return createHomeStrokeIcon('library', AGENT_HOME_LIBRARY_ICON_PATHS, '1.5');
+}
+
+/** Fleet: three agents, linked. Many of them at work at once. */
+export const AGENT_HOME_FLEET_ICON_PATHS = [
+	'M12 2.5a3 3 0 1 0 0 6a3 3 0 1 0 0-6z',
+	'M5.5 15a3 3 0 1 0 0 6a3 3 0 1 0 0-6z',
+	'M18.5 15a3 3 0 1 0 0 6a3 3 0 1 0 0-6z',
+	'm10.5 8.1-3.5 7.3',
+	'm13.5 8.1 3.5 7.3',
+	'M8.5 18h7',
 ] as const;
 
 export function createHomeFleetIcon(): HTMLElement {

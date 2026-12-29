@@ -5,10 +5,14 @@
 
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
+import { InMemoryStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import {
+	AGENT_HOME_VIEW_STORAGE_KEY,
+	agentHomeViewStorageKey,
 	anyHomeFilterActive,
 	defaultAgentHomeViewState,
 	groupingLabel,
+	IAgentHomeViewState,
 	isCloudShown,
 	isEnvironmentFilterActive,
 	isMachineShown,
@@ -47,7 +51,7 @@ function session(extra: Partial<IAgentSessionMeta> = {}): IAgentSessionMeta {
 
 suite('Agent home filter model', () => {
 
-	ensureNoDisposablesAreLeakedInTestSuite();
+	const store = ensureNoDisposablesAreLeakedInTestSuite();
 
 	test('defaults match the screenshot defaults', () => {
 		const state = defaultAgentHomeViewState();
@@ -61,6 +65,20 @@ suite('Agent home filter model', () => {
 		assert.ok(state.environment.has('cloud') && state.environment.has('local'));
 		assert.strictEqual(state.archived, 'hide');
 		assert.strictEqual(groupingLabel(state.grouping), 'Status');
+	});
+
+	test('the Inbox and Tasks keep separate views across a reload', () => {
+		const storage = store.add(new InMemoryStorageService());
+		const write = (section: string, view: IAgentHomeViewState) => storage.store(agentHomeViewStorageKey(section), JSON.stringify(serializeAgentHomeViewState(view)), StorageScope.PROFILE, StorageTarget.USER);
+		const read = (section: string) => reviveAgentHomeViewState(JSON.parse(storage.get(agentHomeViewStorageKey(section), StorageScope.PROFILE, '{}')));
+		write('chats', { ...defaultAgentHomeViewState(), grouping: 'updated' });
+		const tasks = storage.get(AGENT_HOME_VIEW_STORAGE_KEY, StorageScope.PROFILE);
+		write('inbox', { ...defaultAgentHomeViewState(), status: new Set(['done' as const]) });
+		assert.strictEqual(storage.get(AGENT_HOME_VIEW_STORAGE_KEY, StorageScope.PROFILE), tasks, 'the Inbox never writes the Tasks view');
+		assert.strictEqual(read('chats').grouping, 'updated');
+		assert.strictEqual(read('chats').status.size, defaultAgentHomeViewState().status.size);
+		assert.deepStrictEqual([...read('inbox').status], ['done']);
+		assert.strictEqual(read('inbox').grouping, defaultAgentHomeViewState().grouping);
 	});
 
 	test('round-trips through storage json', () => {

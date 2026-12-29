@@ -64,6 +64,13 @@ export interface IAgentHomeViewStateJson {
 }
 
 export const AGENT_HOME_VIEW_STORAGE_KEY = 'volt.agent.home.view';
+/** The Inbox's own grouping, order and filters: changing them leaves Tasks as it was. */
+export const AGENT_INBOX_VIEW_STORAGE_KEY = 'volt.agent.inbox.view';
+
+/** Where the agent list keeps its view while it shows `section`. */
+export function agentHomeViewStorageKey(section: string | undefined): string {
+	return section === 'inbox' ? AGENT_INBOX_VIEW_STORAGE_KEY : AGENT_HOME_VIEW_STORAGE_KEY;
+}
 
 export const DEFAULT_AGENT_HOME_SHOW: readonly AgentHomeShowField[] = ['status', 'updated', 'environment', 'pr', 'workspace', 'branch', 'model', 'summary'];
 /**

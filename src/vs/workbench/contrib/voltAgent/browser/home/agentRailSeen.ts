@@ -13,6 +13,14 @@ export function railBadgeText(count: number): string {
 	return count > 9 ? '9+' : String(Math.max(0, Math.floor(count)));
 }
 
+/** Amber for what waits on the user; `dot` is a quiet dot with no number, for what is only news; none is the accent. */
+export type AgentRailBadgeTone = 'needs-you' | 'dot';
+
+/** The Inbox's badge: amber while chats need the user, else a dot while finished ones are unread. */
+export function inboxBadgeTone(needsYou: number, done: number): AgentRailBadgeTone | undefined {
+	return needsYou > 0 ? 'needs-you' : done > 0 ? 'dot' : undefined;
+}
+
 export interface IRailChat {
 	readonly id: string;
 	readonly unread?: boolean;

@@ -52,6 +52,8 @@ export interface IAgentHomeFilterMenuHost {
 	markAllAsRead(): void;
 	/** Makes a group for chats to be dragged into. Absent where the list has no such groups (Related Chats). */
 	newGroup?(): void;
+	/** Every chat side by side. Absent in Related Chats and while Fleet is off. */
+	openFleet?(): void;
 	/** The cloud machines that have chats in the list, each a row of the Environment filter. */
 	readonly machines?: readonly IAgentHomeFilterMachine[];
 }
@@ -146,6 +148,9 @@ export function showAgentHomeFilterMenu(
 				}, false, host.newGroup ? () => {
 					close();
 					host.newGroup?.();
+				} : undefined, host.openFleet ? () => {
+					close();
+					host.openFleet?.();
 				} : undefined);
 			};
 
@@ -223,6 +228,9 @@ function showAgentHomeFilterSheet(anchor: HTMLElement, host: IAgentHomeFilterMen
 			}, true, host.newGroup ? () => {
 				close();
 				host.newGroup?.();
+			} : undefined, host.openFleet ? () => {
+				close();
+				host.openFleet?.();
 			} : undefined);
 		}
 		sheet.layout();
@@ -264,6 +272,7 @@ function buildMainMenu(
 	onMarkRead: () => void,
 	touch = false,
 	onNewGroup?: () => void,
+	onOpenFleet?: () => void,
 ): void {
 	const view = host.view;
 	appendRow(menu, {
@@ -393,6 +402,15 @@ function buildMainMenu(
 		appendRow(menu, {
 			label: localize('voltAgent.home.filter.newGroup', "New Group"),
 			onClick: onNewGroup,
+			onHover: () => openFlyout(undefined),
+			store,
+			touch,
+		});
+	}
+	if (onOpenFleet) {
+		appendRow(menu, {
+			label: localize('voltAgent.home.filter.openFleet', "Open Fleet"),
+			onClick: onOpenFleet,
 			onHover: () => openFlyout(undefined),
 			store,
 			touch,

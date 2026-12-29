@@ -39,7 +39,7 @@ import { showAgentHomeWelcome } from './agentHomeWelcome.js';
 import { AgentLibraryTree, newLibraryViewState } from './agentLibraryTree.js';
 
 /** What the agent sidebar shows beside its icon column: the chats, or one section's list (like Linear). */
-export type AgentHomeSection = 'chats' | 'inbox' | 'library' | 'pullRequests' | 'automations' | 'usage' | 'extensions' | 'customize' | AgentHomeContainerSection;
+export type AgentHomeSection = 'chats' | 'inbox' | 'library' | 'pullRequests' | 'automations' | 'usage' | 'extensions' | AgentHomeContainerSection;
 
 /** An installed extension's own side bar (Containers, GitLens, ...), by its view container id. */
 export type AgentHomeContainerSection = `container:${string}`;
@@ -181,12 +181,16 @@ export class AgentHomeSections extends Disposable {
 		this.body.textContent = '';
 		this.actions.replaceChildren();
 		this.empty.classList.add('hidden');
-		this.element.classList.toggle('hidden', section === 'chats');
+		// The Inbox is the chat list itself, filtered (agentHomePane.ts).
+		this.element.classList.toggle('hidden', section === 'chats' || section === 'inbox');
 		// An extension's side bar keeps its views' headers (agentHomePane.css).
 		this.body.classList.toggle('multi-view', this.isContainerSection(section));
 		if (section === 'pullRequests') {
 			this.title.textContent = localize('voltAgent.home.section.pullRequests', "Pull Requests");
 			this.showPullRequests();
+		} else if (section === 'library') {
+			this.title.textContent = localize('voltAgent.home.section.library', "Library");
+			this.showLibrary();
 		} else if (section === 'extensions') {
 			this.title.textContent = localize('voltAgent.home.section.extensions', "Extensions");
 			this.lend(EXTENSIONS_CONTAINER_ID, localize('voltAgent.home.section.extensionsUnavailable', "Extensions are open elsewhere."));
@@ -196,12 +200,6 @@ export class AgentHomeSections extends Disposable {
 		} else if (section === 'automations') {
 			this.title.textContent = localize('voltAgent.home.section.automations', "Automations");
 			this.showAutomations();
-		} else if (section === 'customize') {
-			this.title.textContent = localize('voltAgent.home.section.library', "Library");
-			this.showCustomize();
-		} else if (section === 'library') {
-			this.title.textContent = localize('voltAgent.home.section.library', "Library");
-			this.showCustomize();
 		} else if (this.isContainerSection(section)) {
 			// The extension's own side bar, the same one the IDE layout shows.
 			const id = section.slice('container:'.length);
@@ -312,7 +310,7 @@ export class AgentHomeSections extends Disposable {
 	private readonly libraryState = newLibraryViewState();
 
 	/** What was made here, what the agents know and what is connected, as one tree (agentLibraryTree.ts). */
-	private showCustomize(): void {
+	private showLibrary(): void {
 		const store = this.content.value = new DisposableStore();
 		const library = store.add(this.instantiationService.createInstance(AgentLibraryTree, this.body, this.libraryState, (resource: URI) => this.openAsTab(resource)));
 		this.layoutContent = () => library.layout(this.body.clientHeight, this.body.clientWidth);

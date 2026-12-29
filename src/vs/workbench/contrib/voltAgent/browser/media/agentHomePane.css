@@ -3266,15 +3266,64 @@ html.volt-layout-agent-window body {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 28px;
-	height: 28px;
+	flex: none;
+	width: 32px;
+	height: 32px;
 	margin: 0;
 	padding: 0;
 	border: 0;
-	border-radius: 6px;
+	border-radius: 8px;
 	background: transparent;
 	color: var(--vscode-foreground);
 	cursor: pointer;
+	transition: background-color 120ms ease;
+}
+
+.monaco-reduce-motion .volt-agent-activity-item {
+	transition: none;
+}
+
+/* No room for it in a short window: "..." lists it. */
+.volt-agent-activity-bar-top > .overflowed,
+.volt-agent-activity-more.hidden {
+	display: none;
+}
+
+/* The hairline under Mission Control. */
+.volt-agent-activity-separator {
+	flex: none;
+	width: 20px;
+	height: 1px;
+	margin: 3px 0;
+	background: color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
+}
+
+/* Something new in a view "..." holds. */
+.volt-agent-activity-dot {
+	position: absolute;
+	top: 5px;
+	right: 5px;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--vscode-editorWarning-foreground);
+	pointer-events: none;
+}
+
+/* Only finished chats to read. */
+.volt-agent-activity-dot.quiet {
+	background: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-activity-dot.hidden {
+	display: none;
+}
+
+/* Where the column's right-click menu opens. */
+.volt-agent-icon-column-menu-anchor {
+	position: absolute;
+	width: 0;
+	height: 0;
 }
 
 .volt-agent-activity-item:hover,
@@ -3303,8 +3352,8 @@ html.volt-layout-agent-window body {
 /* 16px glyphs on 32px rounded buttons, like Linear, whichever way the item draws its icon. */
 .volt-agent-activity-item :is(svg, .volt-agent-svg-icon, .volt-usage-icon) {
 	flex-shrink: 0;
-	width: 14px;
-	height: 14px;
+	width: 16px;
+	height: 16px;
 }
 
 .volt-agent-activity-item svg :is(path, line, polyline, polygon, rect, circle, ellipse) {
@@ -3313,7 +3362,7 @@ html.volt-layout-agent-window body {
 }
 
 .volt-agent-activity-item .codicon {
-	font-size: 14px !important;
+	font-size: 16px !important;
 }
 
 /* An installed extension's side bar (Containers, GitLens, ...): its own image as a mask, so it
@@ -3471,7 +3520,7 @@ html.volt-layout-agent-window body {
 }
 
 /* Pull Requests / Automations in place of the chats (agentHomeSections.ts). */
-.volt-agent-home.in-section > :is(.volt-agent-home-nav, .volt-agent-home-tree, .volt-agent-home-select-bar, .volt-agent-home-plugin-sections) {
+.volt-agent-home.in-section > :is(.volt-agent-home-nav, .volt-agent-home-inbox-title, .volt-agent-home-tree, .volt-agent-home-select-bar, .volt-agent-home-plugin-sections) {
 	display: none !important;
 }
 
@@ -3557,6 +3606,94 @@ html.volt-layout-agent-window body {
 	color: var(--vscode-foreground);
 	background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
 	border-radius: 8px;
+}
+
+.volt-agent-activity-item:active,
+.volt-agent-activity-item.open {
+	background: color-mix(in srgb, var(--vscode-foreground) 18%, transparent);
+}
+
+/* The Inbox: the chats list with a title row of its own (agentHomePane.ts installInboxTitle). */
+.volt-agent-home-inbox-title {
+	display: none;
+	flex: none;
+	align-items: center;
+	gap: 2px;
+	padding: 6px 12px 4px 16px;
+	font-size: 13px;
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-home.inbox > .volt-agent-home-inbox-title {
+	display: flex;
+}
+
+.volt-agent-home-inbox-title > .title {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-agent-home-inbox-title > .volt-agent-home-nav-action:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-agent-home-inbox-title > .volt-agent-home-nav-action:disabled {
+	background: transparent;
+	opacity: 0.4;
+	cursor: default;
+}
+
+/* Its Filter and sort is in the title row. */
+.volt-agent-home.inbox > .volt-agent-home-nav .volt-agent-home-filter {
+	display: none;
+}
+
+.volt-agent-home-inbox-empty {
+	display: none;
+	padding: 40px 16px 0;
+	text-align: center;
+	font-size: 13px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-home-inbox-empty > .title {
+	margin-bottom: 4px;
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-home.inbox-empty > .volt-agent-home-tree > .volt-agent-home-inbox-empty {
+	display: block;
+}
+
+.volt-agent-home.inbox-empty > .volt-agent-home-tree > .monaco-pane-view {
+	display: none;
+}
+
+/* Once, for who used Volt before: where Fleet, Usage and Pull Requests went. */
+.volt-agent-icon-column-hint {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 12px 8px 16px;
+	border-top: 1px solid var(--vscode-sideBar-border, color-mix(in srgb, var(--vscode-foreground) 12%, transparent));
+	font-size: 12px;
+	line-height: 16px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-icon-column-hint > .text {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.monaco-workbench .volt-agent-icon-column-hint > .volt-button.volt-button {
+	flex: none;
+	width: auto;
 }
 
 /* Section rows with a leading icon (Usage's models, installed skills and plugins). */

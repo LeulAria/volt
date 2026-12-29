@@ -9,13 +9,13 @@ import {
 	countUnreadChats,
 	countUnseenAutomationRuns,
 	countUnseenPullRequests,
+	inboxBadgeTone,
 	IRailPullRequest,
 	markPullRequestsSeen,
 	pullRequestHasNews,
 	railBadgeText,
 	reviveRailPullRequestsSeen,
 } from '../../browser/home/agentRailSeen.js';
-
 function pr(extra: Partial<IRailPullRequest> = {}): IRailPullRequest {
 	return { key: 'github.com/a/b#1', state: 'open', checks: { state: 'success', failing: [] }, comments: 0, ...extra };
 }
@@ -23,6 +23,13 @@ function pr(extra: Partial<IRailPullRequest> = {}): IRailPullRequest {
 suite('Volt Agent - rail seen', () => {
 
 	ensureNoDisposablesAreLeakedInTestSuite();
+
+	test('the Inbox counts only what needs the user; finished chats are a dot, and never next to a count', () => {
+		assert.strictEqual(inboxBadgeTone(2, 0), 'needs-you');
+		assert.strictEqual(inboxBadgeTone(1, 5), 'needs-you');
+		assert.strictEqual(inboxBadgeTone(0, 5), 'dot');
+		assert.strictEqual(inboxBadgeTone(0, 0), undefined);
+	});
 
 	test('badge text caps at 9+', () => {
 		assert.deepStrictEqual([0, 1, 9, 10, 250].map(railBadgeText), ['0', '1', '9', '9+', '9+']);

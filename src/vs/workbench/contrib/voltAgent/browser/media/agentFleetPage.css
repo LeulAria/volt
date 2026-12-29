@@ -854,6 +854,18 @@
 	color: var(--vscode-editor-background, #181818);
 }
 
+/* Inbox with nothing waiting but finished chats to read: a quiet dot, no number. */
+.volt-agent-footer-badge.dot {
+	top: 5px;
+	right: 5px;
+	min-width: 0;
+	width: 6px;
+	height: 6px;
+	padding: 0;
+	border-radius: 50%;
+	background: var(--vscode-descriptionForeground);
+}
+
 .volt-agent-footer-badge.hidden {
 	display: none;
 }
