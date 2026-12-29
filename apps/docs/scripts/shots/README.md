@@ -52,3 +52,7 @@ node apps/docs/scripts/shots/manifest.mjs
 
 Then add `<Screenshot src="/docs/shots/workspace/scratch.webp" alt="..." caption="..." />` to the page, with an `alt` that
 describes exactly what the shot shows. Look at every shot before committing (see Privacy in the skill).
+
+Never link to a shot file (`<a href="/docs/shots/...">`): the build's prerender crawler follows the link, renders the
+image as a page and overwrites the static file with a broken text copy. After `npm run build`, `cmp` a few files in
+`public/docs/shots` against `.output/public/docs/shots`.

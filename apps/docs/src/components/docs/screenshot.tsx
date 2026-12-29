@@ -21,12 +21,9 @@ export function Screenshot({
   if (!size) return null;
   return (
     <figure className="docs-shot not-prose">
-      <a
-        href={src}
-        target="_blank"
-        rel="noreferrer"
-        className="docs-shot-frame"
-      >
+      {/* Not a link to the file: the build's prerender crawler follows links, fetches the image as a
+          page and overwrites the static file with a text copy (the live images broke that way). */}
+      <div className="docs-shot-frame">
         <img
           src={src}
           alt={alt}
@@ -35,7 +32,7 @@ export function Screenshot({
           loading="lazy"
           decoding="async"
         />
-      </a>
+      </div>
       {caption ? <figcaption>{caption}</figcaption> : null}
     </figure>
   );
