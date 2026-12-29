@@ -46,6 +46,8 @@ export interface IAgentArtifactService {
 	/** Resolves once the store's records are here. */
 	whenReady(): Promise<void>;
 	get(artifactId: string): IVoltArtifact | undefined;
+	/** Every artifact. Reads the store again when the first read failed; rejects when that fails too. */
+	listAll(): Promise<readonly IVoltArtifact[]>;
 	/** The artifacts any of these chats made or changed. */
 	ofSessions(sessionIds: readonly string[]): readonly IVoltArtifact[];
 	/** What one turn (a user message's id) of a chat left, each artifact at its last version of that turn. */
@@ -80,6 +82,8 @@ export class AgentArtifactService extends Disposable implements IAgentArtifactSe
 	/** By chat, made again after a change: the sidebar asks for every chat it lists. */
 	private bySession: Map<string, IVoltArtifact[]> | undefined;
 	private readonly ready: Promise<void>;
+	/** The store was read: `artifacts` is all there is. */
+	private loaded = false;
 
 	constructor(
 		@IVoltArtifactStore private readonly store: IVoltArtifactStore,
@@ -91,7 +95,21 @@ export class AgentArtifactService extends Disposable implements IAgentArtifactSe
 	) {
 		super();
 		this._register(store.onDidChange(change => this.apply(change)));
-		this.ready = store.list().then(all => this.apply({ changed: all, removed: [] }), err => logService.warn('[volt artifacts] could not read the artifacts', err));
+		this.ready = this.load().catch(err => logService.warn('[volt artifacts] could not read the artifacts', err));
+	}
+
+	private async load(): Promise<void> {
+		const all = await this.store.list();
+		this.loaded = true;
+		this.apply({ changed: all, removed: [] });
+	}
+
+	async listAll(): Promise<readonly IVoltArtifact[]> {
+		await this.ready;
+		if (!this.loaded) {
+			await this.load();
+		}
+		return [...this.artifacts.values()];
 	}
 
 	private apply(change: IVoltArtifactsChange): void {

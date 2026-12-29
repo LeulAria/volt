@@ -108,7 +108,18 @@ Transporter). The repository variable `IOS_EXPORT_METHOD` overrides it.
 
 The iOS profiles need the App Group `group.com.voltadk.volt` (Live Activities and widgets share it), one for
 `com.voltadk.volt` and one for its widget extension `com.voltadk.volt.widgets`, both for the distribution
-certificate's team.
+certificate's team. The app's own profile also needs the Associated Domains capability: `app.json` names
+`applinks:getvolt.dev`, so `https://getvolt.dev/open#…` links open the app. They work on iOS only once release
+signing is set up (Apple checks the team id), so until then the page opens the app with `volt://`.
+
+The website answers for both stores' link checks from its own environment (Vercel, project `apps/docs`):
+
+- `APPLE_TEAM_ID`: the team of the iOS profiles, for `/.well-known/apple-app-site-association`.
+- `ANDROID_CERT_SHA256`: the SHA-256 fingerprints of the Android signing certificates, comma separated, for
+  `/.well-known/assetlinks.json` (`apksigner verify --print-certs` prints it in the release log; add Google
+  Play's own app signing certificate when the app ships there).
+
+Without them the files answer 404 and the page uses `volt://`.
 
 ## npm package (`npx volt-run`)
 
