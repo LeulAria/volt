@@ -201,7 +201,7 @@ export function DownloadButtons({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        "flex w-full min-w-0 flex-nowrap items-center gap-2 sm:gap-2.5 md:w-max md:max-w-full",
+        "flex w-full min-w-0 flex-nowrap items-center gap-2.5 md:w-max md:max-w-full",
         className,
       )}
     >
@@ -214,7 +214,7 @@ export function DownloadButtons({ className }: { className?: string }) {
           e.preventDefault();
           setConfirming(true);
         }}
-        className={`inline-flex h-9 min-h-9 min-w-0 flex-1 items-center justify-center gap-2 rounded-[5px] bg-white px-2.5 font-sans text-xs font-semibold text-black transition-opacity duration-150 hover:opacity-90 sm:px-3 ${focusRing}`}
+        className={`inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-[5px] bg-white px-3 font-sans text-[13px] font-semibold text-black transition-opacity duration-150 hover:opacity-90 md:h-9 md:text-xs ${focusRing}`}
       >
         <span className="min-w-0 truncate sm:whitespace-nowrap">
           Download for {OS_NAME[primary]}

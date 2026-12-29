@@ -1,0 +1,154 @@
+{
+  "/docs/shots/agents/accounts.webp": [
+    970,
+    1148
+  ],
+  "/docs/shots/agents/chats.webp": [
+    2000,
+    1250
+  ],
+  "/docs/shots/agents/composer.webp": [
+    1192,
+    440
+  ],
+  "/docs/shots/agents/context-and-compaction.webp": [
+    480,
+    620
+  ],
+  "/docs/shots/agents/models-and-providers.webp": [
+    1240,
+    920
+  ],
+  "/docs/shots/agents/modes-and-access.webp": [
+    900,
+    800
+  ],
+  "/docs/shots/agents/side-chats-and-subagents.webp": [
+    2000,
+    1250
+  ],
+  "/docs/shots/agents/tab-prediction.webp": [
+    1520,
+    360
+  ],
+  "/docs/shots/agents/usage.webp": [
+    804,
+    954
+  ],
+  "/docs/shots/agents/voice.webp": [
+    1112,
+    834
+  ],
+  "/docs/shots/agents/worktrees-and-run-groups.webp": [
+    1240,
+    769
+  ],
+  "/docs/shots/customize/agent-resources.webp": [
+    1376,
+    1800
+  ],
+  "/docs/shots/customize/appearance.webp": [
+    2000,
+    1250
+  ],
+  "/docs/shots/customize/customize-volt.webp": [
+    2000,
+    1250
+  ],
+  "/docs/shots/customize/mcp-servers.webp": [
+    2000,
+    778
+  ],
+  "/docs/shots/customize/settings.webp": [
+    2000,
+    1250
+  ],
+  "/docs/shots/customize/skills-and-plugins.webp": [
+    2000,
+    778
+  ],
+  "/docs/shots/get-started/concepts.webp": [
+    2000,
+    1250
+  ],
+  "/docs/shots/get-started/quickstart.webp": [
+    2000,
+    1250
+  ],
+  "/docs/shots/get-started/window-tour.webp": [
+    2000,
+    1250
+  ],
+  "/docs/shots/remote/cloud-machines.webp": [
+    1030,
+    600
+  ],
+  "/docs/shots/remote/relay.webp": [
+    2000,
+    652
+  ],
+  "/docs/shots/remote/remote-devices.webp": [
+    2000,
+    638
+  ],
+  "/docs/shots/remote/web-and-phone.webp": [
+    2000,
+    1250
+  ],
+  "/docs/shots/security/access-and-permissions.webp": [
+    900,
+    800
+  ],
+  "/docs/shots/security/sandbox.webp": [
+    1600,
+    840
+  ],
+  "/docs/shots/tools/automations.webp": [
+    2000,
+    1250
+  ],
+  "/docs/shots/tools/fleet.webp": [
+    2000,
+    1250
+  ],
+  "/docs/shots/tools/studio.webp": [
+    1250,
+    820
+  ],
+  "/docs/shots/tools/volt-client.webp": [
+    1376,
+    1800
+  ],
+  "/docs/shots/tools/workflows.webp": [
+    2000,
+    1250
+  ],
+  "/docs/shots/workspace/artifacts.webp": [
+    1440,
+    900
+  ],
+  "/docs/shots/workspace/browser.webp": [
+    2000,
+    1250
+  ],
+  "/docs/shots/workspace/changes-and-review.webp": [
+    2000,
+    1250
+  ],
+  "/docs/shots/workspace/git-graph.webp": [
+    1376,
+    1120
+  ],
+  "/docs/shots/workspace/notes.webp": [
+    1376,
+    1120
+  ],
+  "/docs/shots/workspace/scratch.webp": [
+    2000,
+    1250
+  ],
+  "/docs/shots/workspace/terminals-and-run.webp": [
+    2000,
+    1250
+  ]
+}

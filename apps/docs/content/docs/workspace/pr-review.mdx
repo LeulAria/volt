@@ -7,7 +7,9 @@ description: >-
 icon: GitPullRequestArrow
 ---
 
-A pull request opens inside Volt as its own view. This page covers what each part of that view does, how to comment and submit a review, and the AI tools that help you read a change: AI Summary, Deep Dive, the Visualizer, and the Tests tab.
+A pull request opens inside Volt as its own view. You read the diff, comment and submit a review there, with tools that help you understand a change: **AI Summary**, **Deep Dive**, the **Visualizer** and the **Tests** tab.
+
+<Screenshot src="/docs/shots/workspace/pr-review.webp" alt="A pull request open in Volt, with its title, description, checks and merge readiness" caption="A pull request in Volt." />
 
 ## Open a pull request
 
@@ -63,7 +65,7 @@ Choose **Submit Review**, write an optional summary, and pick **Comment**, **App
 ## Deep Dive
 
 <Callout type="info" title="New">
-  Arrives in the next release.
+  New in Volt 0.0.8.
 </Callout>
 
 **Deep Dive** opens a review chat beside the pull request, with an agent that knows its files and changes. The panel is titled "Deep Dive · #123".
@@ -71,6 +73,35 @@ Choose **Submit Review**, write an optional summary, and pick **Comment**, **App
 - Ask anything about the change. **Ask About This** on a file asks the Deep Dive chat about that file's change, and **Explain This PR** starts with a walk through the diff and what to read closely.
 - **Follow in Chat**: while following, the diff scrolls to the files the agent names.
 - **Start Over in a New Chat** begins a fresh review chat.
+
+### Example: review 40 files you did not write
+
+A teammate moved sessions from cookies to tokens. You have half an hour.
+
+<Steps>
+<Step>
+Read the **AI Summary** to learn what the change is for.
+</Step>
+<Step>
+Open **Deep Dive**, turn on **Follow in Chat**, and choose **Explain This PR**. The diff scrolls to each file as the agent names it.
+</Step>
+<Step>
+Ask about the part that can hurt:
+
+```text
+What happens to people who are signed in when this deploys? Point me at the lines that
+handle an old cookie, or tell me there are none.
+```
+</Step>
+<Step>
+There are none. In the **Code** tab, select the line that reads the token, choose **Comment**, and write what you found in your own words.
+</Step>
+<Step>
+Tick the files you have read with **Mark as Viewed**. Then choose **Submit Review** and **Request Changes**.
+</Step>
+</Steps>
+
+Your teammate gets one precise comment on the right line, not "looks good to me" on 40 files.
 
 ## Visualizer
 
@@ -85,10 +116,12 @@ The **Visualizer** shows the change as an architecture map, then lets you go int
 ## Tests
 
 <Callout type="info" title="New">
-  Arrives in the next release.
+  New in Volt 0.0.8.
 </Callout>
 
 The **Tests** tab plans and runs checks for the pull request with a review agent. The agent works in a temporary worktree of the head.
+
+<Screenshot src="/docs/shots/workspace/pr-review-2.webp" alt="A pull request's Tests tab with its recommended checks and verification lanes" caption="The Tests tab: choose what to check, then run it." />
 
 ### Coverage and recommendations
 
@@ -116,10 +149,22 @@ The kind of project decides the lanes. Volt finds it from the changed files, and
 
 **Record Proof** makes videos and screenshots that show the change working, so you can review it without running it: a walkthrough video, screenshots at phone, tablet and desktop, or the bug on the base and gone on the head. A video opens in the Video Editor beside the chat. **Reveal the Proofs Folder** shows the files.
 
+### Example: check a pull request before you ask for a review
+
+Your own pull request changes the settings page. You want to find the problems before a reviewer does.
+
+1. Open the **Tests** tab and choose **Analyze Coverage**. The **Testing Map** says the save handler is covered and the new validation is not.
+2. Tick **Repository Tests**, **Browser End-to-End** and **Visual QA**, then **Run Selected**.
+3. Choose **Run, Report Only**, so nothing is changed behind your back.
+4. **Visual QA** reports that the Save button overlaps the footer at phone size. Choose **Fix Failures** to hand it to the agent.
+5. Run that lane again. When it passes, choose **Record Proof** and pick the walkthrough video.
+
+Reviewers can watch the change work before they read a line of it.
+
 ## Review skills
 
 <Callout type="info" title="New">
-  Arrives in the next release.
+  New in Volt 0.0.8.
 </Callout>
 
 **Review Skills** opens a panel beside the pull request to make, browse or edit skills. AI Summary, the Tests tab and the Visualizer each use a review skill. Volt ships its own for each, and **New Review Skill** writes one of yours. **Edit This Skill** opens the one in use.

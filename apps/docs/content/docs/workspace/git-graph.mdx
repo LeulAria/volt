@@ -6,7 +6,9 @@ description: >-
 icon: GitBranch
 ---
 
-The Git Graph tab shows a repository's history as a table with a graph. This page covers opening it, finding commits, reading a commit's details, inline blame, and the agent actions on commits and lines.
+The Git Graph tab shows a repository's history as a table with a graph. Use it to find when something changed, see which agent wrote it, and ask an agent why.
+
+<Screenshot src="/docs/shots/workspace/git-graph.webp" alt="The Git Graph tab with the commit timeline, branches, uncommitted changes and commit rows" caption="The Git Graph tab." />
 
 ## Open the graph
 
@@ -59,7 +61,9 @@ The scope menu picks which history is drawn: **Current Branch** (with its upstre
 
 Click a commit to open its details: the message, author, parents, refs and files. If the commit's trailer names an agent, the details say **Written with** and the agent.
 
-- **Open Changes** opens a file's diff, and a commit's every diff opens together.
+<Screenshot src="/docs/shots/workspace/git-graph-2.webp" alt="A commit's details in the Git Graph tab, with its message, author, parents and changed files" caption="A commit's details and files." />
+
+- **Open Changes** opens a file's diff, or all of a commit's diffs together.
 - Select two commits and choose **Open Changes Between** to compare them.
 - **Revert Commit** reverts the commit.
 - **Copy commit SHA** copies the id.
@@ -73,6 +77,38 @@ Click a commit to open its details: the message, author, parents, refs and files
 | **Ask Agent About Commit** | Starts a chat with the commit attached and your question. |
 
 If a chat cannot be opened, the prompt is copied so you can paste it into a chat.
+
+## Example: find the commit that broke checkout
+
+Checkout worked on Friday and is slow today. You know the folder, not the commit.
+
+<Steps>
+<Step>
+Open the graph, pick **Last 7 Days** in the date menu, and search:
+
+```text
+path:src/checkout
+```
+</Step>
+<Step>
+A few commits are left. Click one to read its message and files, and **Open Changes** to see the diff.
+</Step>
+<Step>
+One of them rewrote the price lookup. Choose **Ask Agent About Commit** and write:
+
+```text
+Checkout got slow after this. Does this commit add a request per cart line? Show me the
+lines, and suggest the smallest fix. Don't edit anything yet.
+```
+</Step>
+<Step>
+If the answer is yes and you need checkout fast now, choose **Revert Commit**. Then fix it properly in the chat.
+</Step>
+</Steps>
+
+## Example: ask why a line exists
+
+You are about to delete an odd `setTimeout`. Select the lines in the editor and run **Explain Lines with Agent**. The agent answers from the history of those lines, for example that the delay was added for a Safari focus bug. To check it yourself, run **Open Line History**: the graph shows only the commits that touched the selection.
 
 ## Inline blame
 

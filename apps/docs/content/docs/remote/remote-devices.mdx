@@ -10,6 +10,8 @@ You can use Volt from your phone, a tablet or another computer's browser while t
 running on this computer. **Add Device** picks how the device reaches this computer, then shows a
 code to scan. This page covers the five ways to connect, pairing, and managing devices.
 
+<Screenshot src="/docs/shots/remote/remote-devices.webp" alt="Fleet's Machines tab: running machines, spend and hours, and Add a Machine with New AWS Machine and Connect a Computer" caption="The Machines tab lists every machine chats can run on." />
+
 ## Steer a chat from your phone
 
 Once a chat is underway, **Steer from your phone** sits above the text area. Point at it, or click
@@ -19,6 +21,21 @@ agent's questions and send the next message from there.
 The card uses the best way that is already on, Volt Relay first. If none is, **Get Started** opens
 Add Device. To hide the chip, click the **×** on its card, or turn off
 `volt.agent.steerFromPhone` in Settings.
+
+<Screenshot src="/docs/shots/remote/remote-devices-2.webp" alt="The Steer from your phone card above the composer with a QR code" caption="Scan the code to follow this chat on your phone." />
+
+## Example: answer an agent while you are at lunch
+
+An agent is halfway through a migration and will need a decision from you soon.
+
+1. Before you leave, point at **Steer from your phone** above the text area and scan the code. Volt shows that your phone is paired.
+2. Check that the way you connect works away from home. **Volt Relay**, **Tailscale** and **Cloudflare Tunnel** do; **Same Wi-Fi** does not. **More Ways** on the card lists the others.
+3. Keep your computer awake and Volt running.
+4. When the agent asks, for example "Keep the old column or drop it?", answer on your phone. Then send the next step:
+
+> Keep the old column for now. Add a TODO with today's date, then run the migration tests.
+
+The agent carries on, and the same chat is on your computer when you are back.
 
 ## Add a device
 

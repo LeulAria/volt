@@ -34,6 +34,13 @@ Local models (Ollama, LM Studio) keep prompts and code on your machine. To keep 
 1. Pick a local model for the chat.
 2. Turn off [tab prediction](/docs/agents/tab-prediction) in **Volt Settings**, or point it at a local model.
 
+For example, a client contract says their code may not leave your laptop. You start Ollama, pick one of its models for
+the chat, turn tab prediction off and send:
+
+> Explain how invoices are calculated in `src/billing`, and list the cases that have no test.
+
+The prompt and the files the model reads go to Ollama on your computer, not to a model provider.
+
 ## Tab prediction
 
 Tab prediction is on by default. It is off for `.env*` files, lockfiles and `secrets*` files by default, and you can

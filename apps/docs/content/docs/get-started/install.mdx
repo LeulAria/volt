@@ -9,11 +9,13 @@ icon: ArrowDownToLine
 This page shows how to install Volt on each platform, open it for the first time, use it from the terminal, choose a
 release channel, update it and remove it.
 
+<Screenshot src="/docs/shots/get-started/install.webp" alt="A newly opened Volt window with the chat list on the left and an empty composer in the middle" caption="Volt on first launch, ready for a project and a prompt." />
+
 ## Platforms and downloads
 
 Volt is in public beta. Get the latest build from the [download page](/download) or from
 [GitHub Releases](https://github.com/LeulAria/volt/releases/latest). Files are named
-`volt-<channel>-<version>-<os>-<arch>.<ext>`, for example `volt-stable-0.0.7-darwin-arm64.dmg`.
+`volt-<channel>-<version>-<os>-<arch>.<ext>`, for example `volt-stable-0.0.8-darwin-arm64.dmg`.
 
 | Your computer | File to download |
 | --- | --- |
@@ -99,13 +101,13 @@ Volt starts from the Start menu, and the installer adds a `volt` command to your
 
 ```bash
 # Debian, Ubuntu
-sudo apt install ./volt-stable-0.0.7-linux-x64.deb
+sudo apt install ./volt-stable-0.0.8-linux-x64.deb
 
 # Fedora, RHEL, openSUSE
-sudo dnf install ./volt-stable-0.0.7-linux-x64.rpm
+sudo dnf install ./volt-stable-0.0.8-linux-x64.rpm
 
 # Any distribution, no root: unpack the tar.gz and run the volt binary inside
-tar xzf volt-stable-0.0.7-linux-x64.tar.gz
+tar xzf volt-stable-0.0.8-linux-x64.tar.gz
 ```
 
 Then run `volt` or `volt .`.
@@ -129,7 +131,7 @@ curl -fsSL https://raw.githubusercontent.com/LeulAria/VOLT/main/install.sh | bas
 
 | Variable | What it does |
 | --- | --- |
-| `VOLT_VERSION` | Installs that version, for example `VOLT_VERSION=0.0.7` |
+| `VOLT_VERSION` | Installs that version, for example `VOLT_VERSION=0.0.8` |
 | `VOLT_INSTALL_DIR` | Installs into that folder |
 
 [Read the script](https://github.com/LeulAria/volt/blob/main/install.sh) before you run it; it is short.
@@ -138,7 +140,7 @@ To do the same by hand on a Mac:
 
 ```bash
 ARCH=arm64          # use x64 on an Intel Mac
-VERSION=0.0.7
+VERSION=0.0.8
 
 curl -fL -o ~/Downloads/Volt.dmg \
   "https://github.com/LeulAria/volt/releases/download/v${VERSION}/volt-stable-${VERSION}-darwin-${ARCH}.dmg"
@@ -226,6 +228,29 @@ volt --help
 ```
 
 The [CLI reference](/docs/reference/cli) lists the rest.
+
+## Example: from a clean Mac to a first answer
+
+You have a new Mac, a Claude plan and a repository on GitHub.
+
+1. Install Volt from Terminal and open it:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/LeulAria/VOLT/main/install.sh | bash
+   open -a Volt
+   ```
+
+2. Press <kbd>⌘</kbd><kbd>,</kbd>, choose **Providers & Models** and pick **Claude**. It reads **Not installed**, so
+   choose **Install**, then **Sign In**. Both run in a terminal inside Volt.
+3. Press <kbd>⌘</kbd><kbd>⌥</kbd><kbd>A</kbd> for **Add Project** and pick your GitHub repository. The chat list shows
+   **Cloning** until it is ready.
+4. Press <kbd>⌘</kbd><kbd>N</kbd>, set the mode to **Ask** and send a question that changes nothing:
+
+   ```text
+   What does this project do, how do I run it, and which three files should I read first?
+   ```
+
+You get a summary based on the files the agent read, and you know the install, the sign-in and the project all work.
 
 ## Release channels
 

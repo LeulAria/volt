@@ -8,6 +8,8 @@ icon: BookOpen
 
 This page defines the terms the rest of the documentation uses, and says how they fit together.
 
+<Screenshot src="/docs/shots/get-started/concepts.webp" alt="A Volt window with projects and chats on the left, an open chat with its steps in the middle and the right panel beside it" caption="Projects, chats, a turn and its steps in one window." />
+
 ## At a glance
 
 | Term | Meaning |
@@ -77,7 +79,7 @@ Two separate choices shape what an agent does.
 | Choice | Options | Decides |
 | --- | --- | --- |
 | Mode | **Agent**, **Plan**, **Ask**, **Debug**, **Multitask** | What kind of work the turn is. Plan and Ask cannot edit files or run shell commands. |
-| Access | **Supervised** (default), **Auto-accept edits**, **Auto**, **Full access** | What the agent may do without asking you. |
+| Access | **Supervised**, **Auto-accept edits**, **Auto**, **Full access** (default) | What the agent may do without asking you. |
 
 See [Modes and access](/docs/agents/modes-and-access).
 
@@ -149,6 +151,28 @@ On macOS and Linux a new chat starts in a workspace-write OS sandbox (Seatbelt o
 Landlock on Linux). The chat's terminals, checks, workflows and MCP servers run inside it. A chat's sandbox is fixed
 at its first agent start. The sandbox limits what the chat can reach; the access mode decides what it must ask for.
 See [Sandbox](/docs/security/sandbox) and [Access and permissions](/docs/security/access-and-permissions).
+
+## Example: the words in one task
+
+You have a **project** called `shop-api`. Its checkout page rounds prices wrong, and you want it fixed without touching
+the branch you are working on.
+
+1. You start a **chat** in the project, set **Run on** to **New Worktree** and pick a **model**. The model comes from a
+   **provider** you already signed in to.
+2. You send one prompt:
+
+   ```text
+   Prices with three decimals round down at checkout. Find where we round, fix it, and add a test
+   with 10.005.
+   ```
+
+3. That starts a **turn**. Its **steps** appear in the reply: **Searching** for the rounding code, **Reading** the file,
+   **Editing** it, **Running** the tests.
+4. While it runs you wonder how the currency is stored. You ask in a **side chat**, so the turn is not interrupted.
+5. The turn ends. The edits are **pending**: you **Keep** the fix and **Undo** a comment you do not like. The
+   **checkpoint** from before the turn is there if you want everything back.
+6. The work sits on the **worktree**'s own branch. You commit it and open a pull request. Your own checkout never
+   changed.
 
 ## Layouts
 

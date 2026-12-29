@@ -7,8 +7,10 @@ description: >-
 icon: Clapperboard
 ---
 
-This page covers video in Volt: Volt Studio for projects with several clips, music, titles and effects on a timeline;
-the Video tab for cutting one file; and the tools agents use to see and edit both.
+Volt Studio is a video and audio editor you share with agents. Ask for a rough cut and refine it by hand, or cut it
+yourself and ask the agent to balance the sound. For cutting a single file, there is the simpler Video tab.
+
+<Screenshot src="/docs/shots/tools/studio.webp" alt="A Volt Studio project with the monitor, the media and inspector tabs, and a multitrack timeline" caption="A project in Volt Studio." />
 
 ## Two editors
 
@@ -47,6 +49,48 @@ In the Video tab, choose **Studio** (**Open in Studio: make a multitrack project
 Ask for the edit in a chat, for example "make a 30 second promo from the clips in `footage/`". The agent calls
 `studio_open` with the media files. They are laid end to end in a new project, which by default is saved beside the
 first media file.
+
+</Step>
+</Steps>
+
+## Example: cut a 30-second promo
+
+You have five clips from a product shoot and a music track in `footage/`.
+
+<Steps>
+<Step>
+
+Ask for a first cut:
+
+```text
+Make a 30 second promo from the clips in footage/. Open on the hands typing, end on the
+product shot. Cut on the beat of footage/music.mp3 and keep the music under the voice in
+interview.mov. Add one title at the start: "Meet Harbor". 16:9.
+```
+
+</Step>
+<Step>
+
+The project opens beside the chat with the clips, the music and the title on their own tracks. Press
+<kbd>Space</kbd> to watch it.
+
+</Step>
+<Step>
+
+The third shot drags. Use **Ripple trim** on its edge, so what follows moves up with it. This is your own edit, and it
+shows in **Activity** beside the agent's.
+
+</Step>
+<Step>
+
+Click **Checkpoint** before you try something bigger. Then click **Agent** and choose **Reframe for Phones (9:16)**.
+Turn on the **TikTok and Reels Safe Zone** guide to check that the title is not covered.
+
+</Step>
+<Step>
+
+Click **Export**. The video is written beside the project. For the wide version, restore the checkpoint and export
+again: an export gets a new name when the file already exists, so the first one stays.
 
 </Step>
 </Steps>
@@ -200,6 +244,8 @@ Click **Export** (**Render the project to a video file**). The toolbar shows "Ex
 Open a video file to play it. **Edit Video** opens the timeline editor for that file: cut, crop, mute, export, or ask
 the agent.
 
+<Screenshot src="/docs/shots/tools/studio-2.webp" alt="A video file open in the Video tab with its timeline and cut controls" caption="The Video tab: cut one file." />
+
 | Control | What it does |
 | --- | --- |
 | **In**, **Out** | **Mark In** and **Mark Out** start and end a selection at the current frame. **Clear Selection** removes it. |
@@ -223,6 +269,22 @@ to accept or reject one by one. **Remove All** and **Dismiss All** act on all of
 
 When you ask for the cut itself, the agent calls `video_edit_apply` to remove or restore ranges, and can export the
 result.
+
+### Example: clean up a screen recording
+
+You recorded a six-minute demo with long pauses and one false start.
+
+1. Open the recording and choose **Edit Video**.
+2. Ask in the chat beside it:
+
+```text
+Suggest cuts for this recording: pauses longer than two seconds, and the part where I
+start the export twice. Don't cut anything yet.
+```
+
+3. The suggestions show on the timeline, each with its reason. Play the ones you doubt. Reject the pause where the
+   audience needs time to read, and accept the rest.
+4. Choose **Export**. The shorter video is a new file beside the original, which is not changed.
 
 ### Add a frame or clip to a chat
 

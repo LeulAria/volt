@@ -6,6 +6,7 @@ import {
   ChevronRight,
   CircleUser,
   Heart,
+  LayoutGrid,
   LogIn,
   Menu,
   ScrollText,
@@ -27,7 +28,7 @@ const ROW = `group flex items-center gap-3 rounded-[12px] px-2.5 py-2 transition
 
 /**
  * The header's menu on narrow screens: a button that drops a sheet from the top with the pages the
- * header hides (Docs, Changelog, Download, Support), Log in and GitHub, each led by an icon.
+ * header hides (Features, Docs, Changelog, Download, Support), Log in and GitHub, each led by an icon.
  */
 export function SiteMenu({
   version,
@@ -82,9 +83,9 @@ export function SiteMenu({
         aria-expanded={open}
         aria-controls={sheetId}
         onClick={() => setOpen((value) => !value)}
-        className={`inline-grid size-6 place-items-center rounded-full border border-white/15 bg-white/[0.06] text-white/75 backdrop-blur-xl transition-colors duration-150 hover:border-white/25 hover:bg-white/10 hover:text-white md:hidden ${focusRing}`}
+        className={`inline-grid -mr-2.5 size-11 place-items-center rounded-full text-white/85 transition-colors duration-150 hover:text-white md:hidden ${focusRing}`}
       >
-        <Menu className="size-3.5" />
+        <Menu className="size-[22px]" strokeWidth={1.6} />
       </button>
       {hydrated
         ? createPortal(
@@ -115,34 +116,49 @@ export function SiteMenu({
                     : "-translate-y-[calc(100%+24px)] opacity-0",
                 )}
               >
-                <div className="flex items-center justify-between px-4 pt-4 sm:px-6 sm:pt-5">
+                <div className="flex h-16 items-center justify-between px-4 sm:px-6">
                   <Link
                     to="/"
                     onClick={close}
                     aria-label="Volt home"
-                    className={`inline-flex items-center rounded-md ${focusRing}`}
+                    className={`inline-flex items-center gap-2.5 rounded-md text-[19px] font-semibold tracking-[-0.03em] text-white ${focusRing}`}
                   >
                     <img
                       src="/volt-bolt.svg"
                       alt=""
                       width={360}
                       height={552}
-                      className="h-7 w-auto"
+                      className="h-6 w-auto"
                     />
+                    Volt
                   </Link>
                   <button
                     ref={closeRef}
                     type="button"
                     aria-label="Close menu"
                     onClick={close}
-                    className={`inline-grid size-8 place-items-center rounded-full text-white/60 transition-colors hover:bg-white/[0.08] hover:text-white ${focusRing}`}
+                    className={`inline-grid -mr-2.5 size-11 place-items-center rounded-full text-white/70 transition-colors hover:bg-white/[0.08] hover:text-white ${focusRing}`}
                   >
-                    <X className="size-[18px]" />
+                    <X className="size-[22px]" strokeWidth={1.6} />
                   </button>
                 </div>
 
-                <nav aria-label="Site" className="px-2 pt-4 pb-2 sm:px-4">
+                <nav aria-label="Site" className="px-2 pt-1 pb-2 sm:px-4">
                   <ul className="flex flex-col gap-0.5">
+                    <li>
+                      <Link
+                        to="/"
+                        hash="features"
+                        onClick={close}
+                        className={ROW}
+                      >
+                        <MenuRow
+                          icon={<LayoutGrid />}
+                          label="Features"
+                          hint="Everything Volt does, in pictures"
+                        />
+                      </Link>
+                    </li>
                     <li>
                       <Link
                         to="/docs/$"

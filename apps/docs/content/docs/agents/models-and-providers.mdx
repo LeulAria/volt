@@ -10,6 +10,8 @@ icon: Cpu
 Volt does not ship its own model. It runs the coding agents you already have, and models you reach with an API key or a
 local server. This page lists what is supported and shows how to set each one up in **Settings > Providers & Models**.
 
+<Screenshot src="/docs/shots/agents/models-and-providers.webp" alt="The model picker open over the composer, with provider tabs and the Claude models, one checked" caption="The model picker, open from the composer." />
+
 ## Two kinds of provider
 
 | Kind | What it uses | Listed under |
@@ -128,7 +130,7 @@ Open the provider's **Models** list. Each model has a switch, **Show in the mode
 ### Update an agent
 
 <Callout type="info" title="New">
-  The Update button arrives in the next release.
+  The Update button is new in Volt 0.0.8.
 </Callout>
 
 An installed coding agent has an **Update** button. It runs the agent's own updater, or its installer again when the
@@ -175,6 +177,8 @@ in **Providers & Models**. You can change the model in the middle of a chat: Vol
 model, with recent turns verbatim and older ones condensed. See
 [Context and compaction](/docs/agents/context-and-compaction#moving-a-chat-to-another-model).
 
+<Screenshot src="/docs/shots/agents/models-and-providers-2.webp" alt="The model picker open over the composer" caption="The model picker lists every model you left switched on." />
+
 To run one prompt on several models at once, see
 [Worktrees and run groups](/docs/agents/worktrees-and-run-groups#compare-models).
 
@@ -205,6 +209,39 @@ the provider's default.
 </Callout>
 
 For a coding agent's model, Volt may show **The agent chooses its own settings for this model.**
+
+## Example: plan with one model, build with another
+
+You want a careful model to think and a quicker one to type.
+
+1. Start a chat, pick your strongest model and set **Effort** to **High**. Choose **Plan** mode and send:
+
+   ```text
+   Plan how to add soft delete to the orders table: schema, queries that must filter, and the admin
+   screen. List the files you would change and what could break.
+   ```
+
+2. Read the plan. When it is right, open the model picker and choose a faster model.
+3. Switch the mode to **Agent** and send:
+
+   ```text
+   Build the plan above, schema first. Stop after the queries so I can review.
+   ```
+
+The second model gets the conversation as a handoff, with the recent turns word for word, so it knows the plan.
+
+## Example: chat with a local model and no key
+
+You want code to stay on your machine. Install and start Ollama, and pull a model that supports tool calls. In
+**Providers & Models**, **Ollama** changes from **Not running on this machine** to **Running**, and its models appear in
+the picker. Pick one, choose **Ask** mode and send:
+
+```text
+Explain what src/auth/session.ts does and where it is used.
+```
+
+The request goes to `127.0.0.1:11434` and nowhere else. If **Tab predictions** or another job uses a cloud model, that
+job still sends its own requests. See [Privacy](/docs/security/privacy).
 
 ## The default model and other jobs
 

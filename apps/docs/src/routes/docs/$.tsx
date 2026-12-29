@@ -15,17 +15,21 @@ import {
   DocsPage,
   DocsTitle,
   MarkdownCopyButton,
+  PageBreadcrumb,
   ViewOptionsPopover,
 } from "fumadocs-ui/layouts/docs/page";
 import { MessageSquareWarning, SquarePen } from "lucide-react";
 import { Suspense } from "react";
+import { DocsHomeIntro } from "@/components/docs/home";
+import { DocsPager } from "@/components/docs/pager";
 import {
   DocsSidebarFooter,
   docsSidebarComponents,
 } from "@/components/docs/sidebar";
+import { DocsTopBar } from "@/components/docs/topBar";
 import { getMDXComponents } from "@/components/mdx";
 import { DOCS_REDIRECTS } from "@/lib/docsSections";
-import { baseOptions } from "@/lib/layout.shared";
+import { docsOptions } from "@/lib/layout.shared";
 import { docsPageLinks, docsPageMeta, docsPagePath } from "@/lib/seo";
 import { gitConfig } from "@/lib/shared";
 import { getPageMarkdownUrl, source } from "@/lib/source";
@@ -90,6 +94,8 @@ const loader = createServerFn({
 
 /** Where the docs' MDX files live in the repository. */
 const DOCS_CONTENT_DIR = "apps/docs/content/docs";
+/** The docs home, in that folder. */
+const DOCS_HOME_FILE = "index.mdx";
 
 function LaunchLoopBadge() {
   return (
@@ -125,45 +131,74 @@ const clientLoader = browserCollections.docs.createClientLoader({
     const file = `${DOCS_CONTENT_DIR}/${path}`;
     const githubUrl = `${repoUrl}/blob/${gitConfig.branch}/${file}`;
     const editUrl = `${repoUrl}/edit/${gitConfig.branch}/${file}`;
+    const feedback = (
+      <div className="docs-feedback">
+        <a href={editUrl} target="_blank" rel="noreferrer noopener">
+          <SquarePen aria-hidden="true" />
+          Edit this page on GitHub
+        </a>
+        <a
+          href={`${repoUrl}/issues/new`}
+          target="_blank"
+          rel="noreferrer noopener"
+        >
+          <MessageSquareWarning aria-hidden="true" />
+          Report a problem with this page
+        </a>
+      </div>
+    );
+
+    // The docs home opens with its own title, search and three ways in, across the full width.
+    if (path === DOCS_HOME_FILE) {
+      return (
+        <DocsPage
+          full
+          className="docs-article docs-home max-w-[1168px]"
+          breadcrumb={{ enabled: false }}
+          tableOfContentPopover={{ enabled: false }}
+          footer={{ component: <LaunchLoopBadge /> }}
+        >
+          <DocsHomeIntro />
+          <DocsBody className="docs-body docs-home-body">
+            <MDX components={getMDXComponents()} />
+          </DocsBody>
+          {feedback}
+        </DocsPage>
+      );
+    }
+
     return (
       <DocsPage
         toc={toc}
-        className="docs-article max-w-[856px]"
-        breadcrumb={{ includeSeparator: true }}
-        tableOfContent={{ style: "clerk" }}
-        footer={{ children: <LaunchLoopBadge /> }}
+        className="docs-article max-w-[752px] xl:max-w-[784px]"
+        breadcrumb={{ enabled: false }}
+        footer={{
+          component: (
+            <>
+              <DocsPager />
+              <LaunchLoopBadge />
+            </>
+          ),
+        }}
       >
-        <DocsTitle>{frontmatter.title}</DocsTitle>
-        <DocsDescription className="docs-lead">
-          {frontmatter.description}
-        </DocsDescription>
-        <div className="flex flex-row flex-wrap items-center gap-2 border-b pb-5">
-          <MarkdownCopyButton markdownUrl={markdownUrl} />
-          <ViewOptionsPopover markdownUrl={markdownUrl} githubUrl={githubUrl} />
-        </div>
+        <header className="docs-head">
+          <PageBreadcrumb className="docs-eyebrow" />
+          <DocsTitle>{frontmatter.title}</DocsTitle>
+          <DocsDescription className="docs-lead">
+            {frontmatter.description}
+          </DocsDescription>
+          <div className="docs-actions">
+            <MarkdownCopyButton markdownUrl={markdownUrl} />
+            <ViewOptionsPopover
+              markdownUrl={markdownUrl}
+              githubUrl={githubUrl}
+            />
+          </div>
+        </header>
         <DocsBody className="docs-body">
           <MDX components={getMDXComponents()} />
         </DocsBody>
-        <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-2 border-t pt-5 text-sm text-fd-muted-foreground">
-          <a
-            href={editUrl}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="inline-flex items-center gap-1.5 transition-colors hover:text-fd-foreground"
-          >
-            <SquarePen className="size-3.5" aria-hidden="true" />
-            Edit this page on GitHub
-          </a>
-          <a
-            href={`${repoUrl}/issues/new`}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="inline-flex items-center gap-1.5 transition-colors hover:text-fd-foreground"
-          >
-            <MessageSquareWarning className="size-3.5" aria-hidden="true" />
-            Report a problem with this page
-          </a>
-        </div>
+        {feedback}
       </DocsPage>
     );
   },
@@ -177,20 +212,24 @@ function Page() {
   );
 
   return (
-    <DocsLayout
-      {...baseOptions()}
-      tree={pageTree}
-      sidebar={{
-        defaultOpenLevel: 1,
-        className: "docs-sidebar",
-        components: docsSidebarComponents,
-        footer: <DocsSidebarFooter />,
-      }}
-    >
-      <Link to={markdownUrl} hidden />
-      <Suspense>
-        {clientLoader.useContent(path, { markdownUrl, path })}
-      </Suspense>
-    </DocsLayout>
+    <div className="docs-shell">
+      <DocsTopBar />
+      <DocsLayout
+        {...docsOptions()}
+        tree={pageTree}
+        sidebar={{
+          defaultOpenLevel: 1,
+          collapsible: false,
+          className: "docs-sidebar",
+          components: docsSidebarComponents,
+          footer: <DocsSidebarFooter />,
+        }}
+      >
+        <Link to={markdownUrl} hidden />
+        <Suspense>
+          {clientLoader.useContent(path, { markdownUrl, path })}
+        </Suspense>
+      </DocsLayout>
+    </div>
   );
 }

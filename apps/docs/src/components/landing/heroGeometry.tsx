@@ -136,7 +136,8 @@ export function HeroGeometry() {
           ease: "none",
         });
 
-        // leaving the hero: the drawing turns a few degrees and dissolves, handing off to the spine
+        // leaving the hero: the drawing turns a few degrees and dissolves, handing off to the spine.
+        // It starts at scroll 0, so at rest the axes are exactly level whatever the screen's height.
         gsap.to(svg, {
           rotation: -6,
           scale: 1.08,
@@ -144,7 +145,7 @@ export function HeroGeometry() {
           ease: "none",
           scrollTrigger: {
             trigger: svg,
-            start: "center 40%",
+            start: 0,
             end: "bottom top",
             scrub: true,
           },

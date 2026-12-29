@@ -7,7 +7,9 @@ description: >-
 icon: FileDiff
 ---
 
-Every edit an agent makes is pending until you decide what happens to it. This page covers where the edits show up, how to keep or undo them, how to send a line back to the agent, and how checkpoints take the project back to an earlier point of a chat.
+Every edit an agent makes is pending until you decide what happens to it. You can keep or undo a single hunk, a file or everything, send a line back to the agent with a comment, or take the project back to an earlier message.
+
+<Screenshot src="/docs/shots/workspace/changes-and-review.webp" alt="A chat reply that ends with the Files Changed card, listing each file with its added and removed lines" caption="The Files Changed card at the end of a reply." />
 
 ## Where changes show up
 
@@ -62,7 +64,41 @@ You can decide at three levels. Undo puts the text back as it was before the age
 
 Review diffs have an undo button beside each hunk. It reverts that hunk and saves the file.
 
+## Example: keep only half of what an agent did
+
+You asked for one thing:
+
+```text
+Add a retry with backoff to fetchInvoices in src/api/invoices.ts.
+```
+
+The card says **3 Files Changed**: the retry, a test for it, and a tidy-up of `src/api/client.ts` you did not ask for.
+
+<Steps>
+<Step>
+Open the **Changes tab** and leave the scope on **Pending Changes**.
+</Step>
+<Step>
+Read the test. It is good, so choose **Keep File**.
+</Step>
+<Step>
+In `client.ts`, choose **Undo File**. The file goes back to how it was before the agent's edit.
+</Step>
+<Step>
+In `invoices.ts`, press **Keep** on the retry hunk and **Undo** on the hunk that only renames a variable.
+</Step>
+<Step>
+One line still bothers you. Hover it, click **Add to Chat**, and write:
+
+> Cap this at 30 seconds. Right now the fifth retry waits over a minute.
+</Step>
+</Steps>
+
+The agent changes that one line, and it is pending again for you to check. What is left in the project is the retry and its test, nothing else.
+
 ## The Changes tab
+
+<Screenshot src="/docs/shots/workspace/changes-and-review-2.webp" alt="The Changes tab beside a chat, with a diff, the scope menu and the Keep All and Undo All buttons" caption="The Changes tab beside the chat." />
 
 Open it from the right panel's list, the **+** menu, or with <kbd>⌃</kbd><kbd>⌥</kbd><kbd>C</kbd> (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>C</kbd> on Windows and Linux).
 
@@ -116,6 +152,21 @@ The files go back to how they were before that message. The chat stays as it is.
 </Steps>
 
 If you edited a file after the agent did, Volt asks whether to keep your edits (those files stay as they are) or overwrite them with the checkpoint.
+
+### Example: back out of a wrong turn
+
+Three messages ago you asked the agent to move state into a store. It has touched eleven files, and you now see the idea was wrong.
+
+1. Go to the message that started it, "Move the cart state into a store", and choose **Revert Changes Since This Message**.
+2. Check the list of files, then confirm with **Revert 11 Files**.
+3. Ask again, with what you learned:
+
+```text
+That approach made every component depend on the store. Keep the cart state in CartPage
+and pass it down. Only extract the price calculation into its own function.
+```
+
+The files are back where they were, and the chat still holds everything the agent found out, so it does not start from zero.
 
 ### Undo and redo turns
 

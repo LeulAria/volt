@@ -11,6 +11,8 @@ One chat can involve more than one agent. This page covers the three ways that h
 subagents an agent starts with `delegate_task`, and multitask agents that run your messages in parallel. It also lists
 the settings that limit how many agents run and what they may spend.
 
+<Screenshot src="/docs/shots/agents/side-chats-and-subagents.webp" alt="A chat that delegated work, with its subagents listed and their progress" caption="A chat with its subagents at work." />
+
 ## Side chats
 
 A side chat is a second conversation beside the one you are in. Use it to ask something without interrupting the main
@@ -23,6 +25,20 @@ chat.
 
 Side chats are listed as normal rows in the sidebar, under their project, and in a **Side Chats** fold under the chat
 they belong to.
+
+<Screenshot src="/docs/shots/agents/side-chats-and-subagents-2.webp" alt="A side chat open in the right panel beside the main chat" caption="A side chat, open beside the main one." />
+
+### Example: ask about the code while the agent changes it
+
+The main chat is halfway through a refactor and mentions an "idempotency key" you do not know. Select the sentence, choose
+**Add to Side Chat**, and ask there:
+
+```text
+What is this for in our code, and what happens if a client sends the same key twice?
+```
+
+You get the answer beside the main chat. The refactor does not stop, and the question does not become part of its
+conversation.
 
 ## Subagents
 
@@ -57,6 +73,31 @@ row in the sidebar reads **Waiting on its subagents**.
 
 When an agent marks a task in its Tasks card as independent, the task has **Run in subagent** and
 **Run in new chat**. Another agent takes it with a brief.
+
+### Example: split an audit across subagents
+
+You want the whole API checked for missing permission checks, which is too much for one pass. Say how to split it and what
+to report:
+
+```text
+Check every route under src/api for missing permission checks. Use one subagent per folder: orders,
+users and billing. They only read. Each reports the route, the file and line, and how sure it is.
+Then give me one list, worst first.
+```
+
+1. The chat starts three subagents and its row reads **Waiting on its subagents**.
+2. Open one from the side toolbar to read what it is doing. It is spending time on test files, so use **Send a follow-up
+   to this agent**:
+
+   ```text
+   Skip the test files.
+   ```
+
+3. When the reports arrive, the chat continues on its own and writes the combined list.
+4. Reply in the main chat with what to fix.
+
+To keep the cost down, set the `research` role to a smaller model in
+[`volt.agent.multitask.roleModels`](#models-by-role).
 
 ## Multitask agents
 

@@ -10,6 +10,8 @@ icon: ChartColumn
 The **Usage** page shows what your agents used: tokens, cost, and how close each account is to its limits. This page
 explains each view and where the numbers come from.
 
+<Screenshot src="/docs/shots/agents/usage.webp" alt="Usage charts: tokens per day split by kind, and each model's share of spend" caption="Usage: where the tokens and the spend went." />
+
 ## Open the Usage page
 
 Open Volt Settings and choose **Usage**. The page has a **General** view with four sections, and one page for each
@@ -81,6 +83,29 @@ Click a model to open its details and set your own prices for it. Rows that use 
 
 **What it was** splits the cost two ways: **Cost by type** and **Cost by speed**, where faster tiers show as premium.
 **Where it went** names which model handled what share.
+
+## Example: find out why this week cost more
+
+Your limits are filling faster than last week and you want to know why.
+
+1. Open **Usage** and set the **Range** to **7 days**. In **Activity**, find the tall day.
+2. Open **Breakdown** and choose **Day** for the rows to see its tokens and cost. Then choose **Model** to see which model
+   took the largest **Share**.
+3. Look at **Cache hit rate**. A low rate means much of the input was billed in full. Long chats you came back to after a
+   break are a common cause, because the provider's cache had expired.
+4. Act on what you found:
+   - One expensive model did small jobs. Pick a smaller one for them, or lower its **Effort**.
+   - Old, large chats. Turn on
+     [**Compact old chats before resuming them**](/docs/agents/context-and-compaction#old-chats).
+   - Subagents. Set a smaller model for them with
+     [role models](/docs/agents/side-chats-and-subagents#models-by-role).
+
+## Example: decide if a big task fits before the reset
+
+It is 3 pm and you want to start a large migration. In **Activity**, read the session lane. If it says **empty in** 40
+minutes and **Resets** in 3 hours, the task will probably stop part way. Start it after the reset, pick a model from
+another provider, or [switch accounts](/docs/agents/accounts#switch-by-hand). If it reads **Every limit is on pace**,
+go ahead.
 
 ## Accounts
 

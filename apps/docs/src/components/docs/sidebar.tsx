@@ -1,5 +1,6 @@
 "use client";
 import { usePathname } from "fumadocs-core/framework";
+import Link from "fumadocs-core/link";
 import type * as PageTree from "fumadocs-core/page-tree";
 import {
   SidebarFolder,
@@ -11,42 +12,18 @@ import {
 } from "fumadocs-ui/components/sidebar/base";
 import type { SidebarPageTreeComponents } from "fumadocs-ui/components/sidebar/page-tree";
 import { useTreePath } from "fumadocs-ui/contexts/tree";
-import {
-  BookOpen,
-  Bot,
-  Cloud,
-  Home,
-  LayoutPanelLeft,
-  type LucideIcon,
-  Rocket,
-  ShieldCheck,
-  SlidersHorizontal,
-  Tag,
-  Wrench,
-} from "lucide-react";
+import { ArrowUpLeft, Home, Tag } from "lucide-react";
 import type { ReactNode } from "react";
 import { appVersion, docsRoute } from "@/lib/shared";
 
 /**
- * The docs sidebar's rows. fumadocs lays the sidebar out (search box, scroll area, footer, the
- * mobile drawer) and calls these for each node of the page tree; the look is in app.css under
- * "Docs sidebar" (.docs-nav-*).
+ * The docs sidebar's rows. fumadocs lays the sidebar out (scroll area, footer, the mobile drawer)
+ * and calls these for each node of the page tree; the look is in app.css under "Docs sidebar"
+ * (.docs-nav-*).
  *
- * A top-level folder is a section: a small uppercase label with an icon that folds its pages.
- * A page is a 32px row; the open page has aria-current and a filled background.
+ * A top-level folder is a section: a plain label that folds its pages. A page is a 32px row; the
+ * open page has aria-current and a filled background.
  */
-
-/** Section folder (content/docs/<folder>) → its icon. */
-const SECTION_ICONS: Readonly<Record<string, LucideIcon>> = {
-  "get-started": Rocket,
-  agents: Bot,
-  workspace: LayoutPanelLeft,
-  tools: Wrench,
-  remote: Cloud,
-  customize: SlidersHorizontal,
-  security: ShieldCheck,
-  reference: BookOpen,
-};
 
 function trimSlash(url: string): string {
   return url.length > 1 && url.endsWith("/") ? url.slice(0, -1) : url;
@@ -54,25 +31,6 @@ function trimSlash(url: string): string {
 
 function isCurrent(url: string, pathname: string): boolean {
   return trimSlash(url) === trimSlash(pathname);
-}
-
-/** The content folder a section holds, read from its first page's address. */
-function sectionFolder(folder: PageTree.Folder): string | undefined {
-  const first = firstPageUrl(folder);
-  if (!first?.startsWith(`${docsRoute}/`)) return undefined;
-  return first.slice(docsRoute.length + 1).split("/")[0];
-}
-
-function firstPageUrl(folder: PageTree.Folder): string | undefined {
-  if (folder.index) return folder.index.url;
-  for (const child of folder.children) {
-    if (child.type === "page") return child.url;
-    if (child.type === "folder") {
-      const url = firstPageUrl(child);
-      if (url) return url;
-    }
-  }
-  return undefined;
 }
 
 /** A fixed 16px slot, so labels line up whether or not a page has an icon. */
@@ -88,7 +46,8 @@ function Item({ item }: { item: PageTree.Item }) {
   const pathname = usePathname();
   const depth = useFolderDepth();
   const active = isCurrent(item.url, pathname);
-  const isHome = depth === 0 && isCurrent(item.url, docsRoute);
+  // The docs home is with the site links on top (DocsSidebarLinks).
+  if (depth === 0 && isCurrent(item.url, docsRoute)) return null;
 
   return (
     <SidebarItem
@@ -96,10 +55,10 @@ function Item({ item }: { item: PageTree.Item }) {
       external={item.external}
       active={active}
       aria-current={active ? "page" : undefined}
-      className={isHome ? "docs-nav-item docs-nav-home" : "docs-nav-item"}
-      icon={<IconSlot>{isHome ? <Home /> : item.icon}</IconSlot>}
+      className="docs-nav-item"
+      icon={<IconSlot>{item.icon}</IconSlot>}
     >
-      <span className="docs-nav-label">{isHome ? "Docs home" : item.name}</span>
+      <span className="docs-nav-label">{item.name}</span>
     </SidebarItem>
   );
 }
@@ -117,7 +76,6 @@ function Folder({
   const inPath = path.includes(item);
 
   if (depth === 0) {
-    const SectionIcon = SECTION_ICONS[sectionFolder(item) ?? ""];
     return (
       <SidebarFolder
         active={inPath}
@@ -125,7 +83,6 @@ function Folder({
         className="docs-nav-section"
       >
         <SidebarFolderTrigger className="docs-nav-heading">
-          <IconSlot>{SectionIcon ? <SectionIcon /> : item.icon}</IconSlot>
           <span className="docs-nav-label">{item.name}</span>
         </SidebarFolderTrigger>
         <SidebarFolderContent>
@@ -181,6 +138,32 @@ export const docsSidebarComponents: SidebarPageTreeComponents = {
   Folder,
   Separator,
 };
+
+/** Above the sections: back to the site, and the docs home. */
+export function DocsSidebarLinks() {
+  const onHome = isCurrent(usePathname(), docsRoute);
+  return (
+    <div className="docs-nav-list">
+      <Link href="/" className="docs-nav-item">
+        <IconSlot>
+          <ArrowUpLeft />
+        </IconSlot>
+        <span className="docs-nav-label">Volt home</span>
+      </Link>
+      <Link
+        href={docsRoute}
+        className="docs-nav-item"
+        data-active={onHome}
+        aria-current={onHome ? "page" : undefined}
+      >
+        <IconSlot>
+          <Home />
+        </IconSlot>
+        <span className="docs-nav-label">Docs home</span>
+      </Link>
+    </div>
+  );
+}
 
 /** Under the footer's icon row: the version these docs describe, linked to what changed in it. */
 export function DocsSidebarFooter() {

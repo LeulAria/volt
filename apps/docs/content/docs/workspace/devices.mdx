@@ -7,7 +7,9 @@ description: >-
 icon: Smartphone
 ---
 
-Volt shows iOS simulators and Android emulators inside the window, next to the chat whose agent uses them. This page covers picking a device, the preview and its controls, how devices belong to chats, and devices on another machine.
+Volt shows iOS simulators and Android emulators inside the window, next to the chat whose agent uses them. You tap and type on the device yourself, and the agent can do the same to check its work.
+
+<Screenshot src="/docs/shots/workspace/devices.webp" alt="A running simulator in Volt's device panel beside a chat, with its controls rail" caption="A simulator beside the chat, with its controls." />
 
 ## Requirements
 
@@ -68,6 +70,43 @@ A chat keeps the device it picked. In a project with a device row, the row shows
 ## Run your app on a device
 
 Flutter, React Native and Expo projects get a device row and picker under Run in the chat's side toolbar, with booted and offline simulators and emulators and **Volt Browser**. With `volt.agent.run.showInVolt` on, a simulator or emulator that a run, a debug session or an agent starts shows in Volt's device panel.
+
+## Example: fix a layout that breaks with large text
+
+A user says the checkout button disappears on their phone. You suspect their text size.
+
+<Steps>
+<Step>
+Type `/device` in the composer and pick a small iPhone. Run the app from its row under Run.
+</Step>
+<Step>
+Go to the checkout screen in the preview and set **Device Text Size** to **Extra Large**. The button slides off the screen.
+</Step>
+<Step>
+Click **Screenshot to Chat**, and write:
+
+```text
+At Extra Large text the Pay button is pushed off screen. Keep it pinned to the bottom and
+let the order summary scroll. Then check it on this device at Default and Extra Large, in
+light and dark mode.
+```
+</Step>
+<Step>
+While the agent works, the preview says **Agent is using this device**. It taps through to checkout with `device_tap`, reads the screen with `device_snapshot`, and takes a screenshot of each state.
+</Step>
+</Steps>
+
+You get the fix and pictures of the states you asked for. Set the text size back to **Default** when you are done.
+
+## Example: try a flow on Android and iOS
+
+```text
+Run the app on a Pixel emulator and an iPhone simulator. On each, sign in with the test
+account in .env.test, add an item to the cart, and go back with the system gesture or
+button. Tell me where the two behave differently. Don't change code yet.
+```
+
+Both devices open as tabs beside the chat. The agent boots what is not running, does the same steps on each, and reports the differences with a screenshot for each one. Pick the ones worth fixing and answer in the same chat.
 
 ## Devices on another machine
 

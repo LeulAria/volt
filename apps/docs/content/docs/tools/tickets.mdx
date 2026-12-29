@@ -6,11 +6,13 @@ description: >-
 icon: Ticket
 ---
 
-This page covers tickets in Volt: connecting an issue tracker, linking a ticket to a chat, starting agents on a ticket,
-spinning off linked chats, the Issues tab in Fleet, and the page for one issue.
+Connect your issue tracker, and a ticket becomes something you can start an agent on. The chat knows the ticket, and
+the ticket's page shows its chats, branches and pull requests.
+
+<Screenshot src="/docs/shots/tools/tickets.webp" alt="The Issues tab in Fleet with a tracker's issues listed by status" caption="Your tracker's issues in Volt." />
 
 <Callout type="info" title="New">
-  Arrives in the next release.
+  New in Volt 0.0.8.
 </Callout>
 
 ## Connect an issue tracker
@@ -97,6 +99,27 @@ linked to the same ticket. Use it to split a ticket into parts that run side by 
 
 The chat has to be open in a project first: a spun-off chat works in the same project.
 
+### Example: split one ticket between two agents
+
+`ENG-42` asks for a CSV export: an API endpoint and a button that calls it.
+
+1. In the first chat, choose **Link a ticket** and type `ENG-42`. Then write:
+
+```text
+Read the ticket. Build only the API endpoint and its tests. Write the response format at
+the top of the pull request, because another agent builds the button against it.
+```
+
+2. Choose **Spin off a chat**. The new chat is already linked to `ENG-42`. Write:
+
+```text
+Build only the export button for this ticket. Expect GET /api/orders/export to return CSV,
+and mock it until the endpoint is merged.
+```
+
+3. Each chat shows the other under **Chats linked to this chat**, with **Working** or **Needs you**. The ticket's page
+   lists both branches and both pull requests.
+
 ## The Issues tab
 
 Open [Fleet](/docs/tools/fleet) and choose **Issues**, or run **Volt: Open Issues**. Pick a place on the left (a
@@ -121,6 +144,8 @@ and "What's in review?".
 ## The issue page
 
 Click an issue to open its page.
+
+<Screenshot src="/docs/shots/tools/tickets-2.webp" alt="An issue's page with its description, details, chats and pull requests" caption="One issue, with the chats and pull requests that belong to it." />
 
 | Part | What it shows |
 | --- | --- |
@@ -156,6 +181,20 @@ The page also tells you when a chat on the ticket is waiting on you or finished 
 **Open Chat**.
 
 **Open in** the tracker and **Copy Link** are in the page's menu.
+
+## Example: from a bug report to a pull request
+
+1. On the **Issues** tab, set **Filters** to **Assigned to Me** and **Sort by** to **Priority**.
+2. Open the top issue: "Dates are one day off for users in Sydney". Read the comments, then choose **Start Agent**.
+3. The chat already knows the ticket, so your message can be about how to work, not what the bug is:
+
+```text
+Write a failing test that shows the bug from the ticket first. Then fix it. If the same
+mistake exists elsewhere, list the places, but don't change them.
+```
+
+4. Review the changes and choose **Commit, Push & PR**. The issue page moves to **In review** and lists the pull request.
+5. After the merge it reads **Merged**. Set the **Status** to done from the same page once the fix is live.
 
 ## Next steps
 

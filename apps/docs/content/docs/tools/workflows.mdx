@@ -7,11 +7,10 @@ description: >-
 icon: Workflow
 ---
 
-This page covers Workflows: the library and its templates, the visual builder, every node you can add, the YAML file
-format, expressions, and how to simulate and run a workflow.
-
 A workflow is a graph of steps. Where an [automation](/docs/tools/automations) gives one agent a set of instructions, a
 workflow fixes the order: run an agent, run the tests, loop until they pass, ask for approval, open a pull request.
+
+<Screenshot src="/docs/shots/tools/workflows.webp" alt="The Workflows page with My Workflows, Templates, Import, Paste YAML and New Workflow" caption="The Workflows page." />
 
 ## Open Workflows
 
@@ -35,6 +34,8 @@ Each of your workflows shows its **Name**, **Trigger** (Manual, Scheduled, "Ever
 run**, and the automations that run it.
 
 ### Templates
+
+<Screenshot src="/docs/shots/tools/workflows-2.webp" alt="The Templates tab of the workflow library" caption="Templates to start from." />
 
 | Template | What it does |
 | --- | --- |
@@ -119,6 +120,136 @@ Click **Save**, then run it.
 
 </Step>
 </Steps>
+
+## Example: build a feature with tests, a review and a pull request
+
+You want an agent to work on its own, but nothing may reach a pull request until the tests pass and a second agent has
+looked at it.
+
+1. Open the **Templates** tab and pick **Implement, test and review loop**.
+2. Click **Simulate** to watch the order with sample data. Nothing is changed.
+3. Click **Save**, then run it. It asks for two inputs. For `task`, write:
+
+```text
+Add a "Copy link" button to the share dialog. Show "Copied" for two seconds after a click.
+```
+
+   For `testCommand`, keep `npm test` or type your own.
+
+4. The **Executions panel** shows each step as it runs. If the tests fail, their output goes to a fixing agent, up to
+   three times. If the reviewer asks for changes, the same loop runs again.
+
+You get an open pull request with the reviewer's summary in its description, or a run that says why it gave up. To have
+the last word yourself, insert an **Approval** node between **Review** and **Commit**.
+
+## Example: run a nightly test fixer
+
+Tests break while nobody is looking. This workflow runs them at 02:00 on weekdays. When they pass, it stops there. When
+they fail, an agent gets three tries, and only a passing fix becomes a pull request.
+
+Click **YAML** in a new workflow, choose **Paste a workflow**, and paste:
+
+```yaml title="nightly-test-fixer.yaml"
+version: 1
+id: nightly-test-fixer
+name: Nightly test fixer
+trigger:
+  type: schedule
+  cron: '0 2 * * 1-5'
+nodes:
+  - id: start
+    type: start
+    position: [0, 0]
+  - id: check
+    type: shell
+    name: Run tests
+    position: [340, 0]
+    config:
+      command: npm test
+      timeout: 15m
+  - id: healthy
+    type: end
+    name: All green
+    position: [680, -120]
+    config:
+      status: success
+      output: Tests pass
+  - id: branch
+    type: git_branch
+    name: New branch
+    position: [680, 60]
+    config:
+      name: 'volt/nightly-{{ run.id }}'
+  - id: retry
+    type: loop
+    name: Up to 3 fixes
+    position: [1020, 60]
+    config:
+      max: 3
+  - id: fix
+    type: agent
+    name: Fix
+    position: [1360, 0]
+    config:
+      prompt: |
+        Run `npm test` and fix what fails. Fix the code, not the tests:
+        do not skip, delete or loosen a test.
+      mode: Agent
+  - id: verify
+    type: shell
+    name: Run tests again
+    position: [1700, 0]
+    config:
+      command: npm test
+      timeout: 15m
+  - id: commit
+    type: git_commit
+    name: Commit
+    position: [2040, 0]
+    config:
+      message: 'fix: repair failing tests'
+  - id: push
+    type: git_push
+    name: Push
+    position: [2380, 0]
+  - id: pr
+    type: github_pr
+    name: Open pull request
+    position: [2720, 0]
+    config:
+      title: 'Nightly: repair failing tests'
+      body: '{{ nodes.fix.summary }}'
+  - id: done
+    type: end
+    name: Fixed
+    position: [3060, 0]
+    config:
+      status: success
+      output: '{{ nodes.pr.url }}'
+  - id: gave_up
+    type: end
+    name: Gave up
+    position: [1360, 200]
+    config:
+      status: failure
+      output: Still failing after 3 fixes
+edges:
+  - { from: start.next, to: check }
+  - { from: check.passed, to: healthy }
+  - { from: check.failed, to: branch }
+  - { from: branch.created, to: retry }
+  - { from: retry.repeat, to: fix }
+  - { from: retry.exhausted, to: gave_up }
+  - { from: fix.done, to: verify }
+  - { from: verify.passed, to: commit }
+  - { from: verify.failed, to: retry }
+  - { from: commit.committed, to: push }
+  - { from: push.pushed, to: pr }
+  - { from: pr.opened, to: done }
+```
+
+**Simulate** it, **Save** it, and turn **Active** on. In the morning you find one of three things in **Automations**,
+under runs: a short green run, a pull request to review, or a failed run whose log shows what the agent tried.
 
 ## Nodes
 

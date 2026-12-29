@@ -7,11 +7,10 @@ description: >-
 icon: Plug
 ---
 
-This page covers Volt Client, the API client built into Volt: how to open it, the ten kinds of request it sends, the
-`.http` file format, environments and variables, authorization, scripts and tests, the AI panels, and how agents use the
-same client through the `ide http` capability.
+Volt Client is the API client built into Volt. It sends ten kinds of request, from REST and GraphQL to gRPC and MQTT.
+Requests are files in your project, so you and your agents read, edit and send the same ones.
 
-Requests in Volt Client are files in your project. You and your agents read, edit and send the same ones.
+<Screenshot src="/docs/shots/tools/volt-client.webp" alt="Volt Client's start page with the request types (HTTP, GraphQL, AI, MCP, gRPC, WebSocket and more) and the test options" caption="Volt Client, ready for a new request." />
 
 ## Open Volt Client
 
@@ -66,6 +65,57 @@ Security Scan), and **Start**: **New Collection**, **New .http File** and **Impo
 | Save the request to its file | <kbd>⌘</kbd><kbd>S</kbd> (<kbd>Ctrl</kbd><kbd>S</kbd>) |
 | Send a message on an open connection | <kbd>⌘</kbd><kbd>Enter</kbd> (<kbd>Ctrl</kbd><kbd>Enter</kbd>) in the Message tab |
 | Open Volt Client beside the chat | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>H</kbd> (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd>) |
+
+## Example: from a cURL command to a saved, tested request
+
+A colleague sends you a cURL command for an endpoint that "sometimes returns nothing".
+
+<Steps>
+<Step>
+
+Open Volt Client, choose **New request**, and paste the command into the URL box:
+
+```bash
+curl 'https://staging.example.com/orders?status=paid' -H 'Authorization: Bearer abc123'
+```
+
+The method, URL, parameters and headers fill in.
+
+</Step>
+<Step>
+
+Press <kbd>⌘</kbd><kbd>Enter</kbd>. The response shows its status, time, size and body.
+
+</Step>
+<Step>
+
+Replace the token with `{{token}}` and put the real one in `http-client.private.env.json`, so it stays out of git.
+
+</Step>
+<Step>
+
+Choose **Generate Tests** and say what matters:
+
+```text
+The status is 200, orders is an array, and every order has an id and a total above 0.
+```
+
+Choose **Generate and Run**. The tests run on the response you already have.
+
+</Step>
+<Step>
+
+Press <kbd>⌘</kbd><kbd>S</kbd> to save the request in the project. Then choose **Add to Chat** and ask:
+
+```text
+This returns an empty list when a customer has only refunded orders. Find out why in our
+code, fix it, and send this request again to check.
+```
+
+</Step>
+</Steps>
+
+The agent sends the same request you did. Its sends show in **History**, with the tests' results.
 
 ## The ten request kinds
 
@@ -470,6 +520,8 @@ pm.test("status is 200", () => {
 });
 ```
 
+<Screenshot src="/docs/shots/tools/volt-client-2.webp" alt="A response in Volt Client with its test results, one row per test" caption="Test results beside the response." />
+
 Test results show with the response, one row per test. **Run Folder** and **Run Collection** send every request in order
 and show each status with its tests and the totals.
 
@@ -597,6 +649,18 @@ and Volt Client opens beside the chat without taking focus.
 
 A connection (gRPC, WebSocket, Socket.IO, SSE, MQTT) opened by an agent sends its messages, listens for a few seconds,
 closes, and returns every message.
+
+### Example: have an agent test an API it just wrote
+
+```text
+You just added the /coupons endpoints. Write http/coupons.http with one request for each:
+create, list, apply to a cart, and delete. Add a request for an expired coupon that must
+return 422. Use the local environment, chain the coupon id from the create request, put a
+test in each, and run the file. Fix the API until they all pass.
+```
+
+The agent writes the file and runs it, and each request and its answer show in **History**. You keep `coupons.http` in
+the repository: anyone can open it, pick the **staging** environment and choose **Run Collection** to check a deploy.
 
 ### Limits on agents
 

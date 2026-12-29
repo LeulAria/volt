@@ -6,11 +6,13 @@ import { TypeTable } from "fumadocs-ui/components/type-table";
 import defaultMdxComponents from "fumadocs-ui/mdx";
 import type { MDXComponents } from "mdx/types";
 import { Callout } from "@/components/docs/callout";
+import { Screenshot } from "@/components/docs/screenshot";
 
 /**
  * Every docs page can use these without importing them: the defaults (Callout, Cards/Card, code
  * blocks, tables, headings) plus Steps/Step, Tabs/Tab, Accordions/Accordion, Files/Folder/File and
- * TypeTable. Callout is the site's own (components/docs/callout.tsx).
+
+ * TypeTable, and Screenshot (components/docs/screenshot.tsx). Callout is the site's own (components/docs/callout.tsx).
  */
 export function getMDXComponents(components?: MDXComponents) {
   return {
@@ -21,6 +23,7 @@ export function getMDXComponents(components?: MDXComponents) {
     File,
     Files,
     Folder,
+    Screenshot,
     Step,
     Steps,
     Tab,

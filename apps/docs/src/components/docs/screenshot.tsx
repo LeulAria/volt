@@ -1,0 +1,42 @@
+import shots from "@/lib/docShots.json";
+
+const SIZES: Record<string, readonly number[]> = shots;
+
+/**
+ * A real screenshot of Volt in a docs page, in a quiet frame with an optional caption. Shots live in
+ * public/docs/shots/<section>/<name>.webp and are listed in src/lib/docShots.json
+ * (scripts/shots/manifest.mjs). A src that is not listed renders nothing, so a page can name a shot
+ * before it exists. See .claude/skills/volt-docs-sync for how shots are taken.
+ */
+export function Screenshot({
+  src,
+  alt,
+  caption,
+}: {
+  src: string;
+  alt: string;
+  caption?: string;
+}) {
+  const size = SIZES[src];
+  if (!size) return null;
+  return (
+    <figure className="docs-shot not-prose">
+      <a
+        href={src}
+        target="_blank"
+        rel="noreferrer"
+        className="docs-shot-frame"
+      >
+        <img
+          src={src}
+          alt={alt}
+          width={size[0]}
+          height={size[1]}
+          loading="lazy"
+          decoding="async"
+        />
+      </a>
+      {caption ? <figcaption>{caption}</figcaption> : null}
+    </figure>
+  );
+}

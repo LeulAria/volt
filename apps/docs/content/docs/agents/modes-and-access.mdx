@@ -11,6 +11,8 @@ Two separate choices decide what an agent may do in a chat. The **mode** says wh
 **access mode** says what the agent may do without asking you first. This page explains both, and the approval and
 question cards you see when an agent needs you.
 
+<Screenshot src="/docs/shots/agents/modes-and-access.webp" alt="The access picker open: Supervised, Auto-accept edits, Auto and Full access, then the sandbox levels and network access" caption="The access picker under the composer." />
+
 ## Modes
 
 The composer has five modes.
@@ -34,9 +36,19 @@ to use it as the mode for the chat, instead of adding it to one message. See
 
 ### Plan mode
 
-In Plan mode the agent cannot edit files or run shell commands. It proposes a plan card. The card waits as
-**Awaiting approval** until you choose **Approve**, and then shows when you approved it. You can also revise the plan,
-edit it, or save it.
+In Plan mode the agent cannot edit files or run shell commands. It proposes a plan card, and nothing is built until you
+choose.
+
+| Button | What it does |
+| --- | --- |
+| **Approve & implement** | The agent builds the plan in this chat. |
+| **Approve in a new worktree chat** | A new chat builds it in its own worktree. Shown when the chat can start one. |
+| **Revise** | Starts a message about the plan in the composer. Say what to change. |
+| **Edit** | Lets you change the plan's text in the card. **Save edit** keeps it. |
+| **Edit in Notes** | Opens the plan in [Notes](/docs/workspace/notes). |
+| **Save to .volt/plans** | Saves the plan as a file in the project. |
+
+Some agents show their own **Plan ready** card instead, with **Build** and **Keep planning**.
 
 ### Multitask mode
 
@@ -44,9 +56,43 @@ Multitask sends each message to its own agent, so several run at once. You can a
 **Start Multitasking**. See [Queue and steering](/docs/agents/queue-and-steering#start-multitasking) and
 [Side chats and subagents](/docs/agents/side-chats-and-subagents#multitask-agents).
 
+### Example: plan a risky change before any file moves
+
+You want to split a 2,000-line `billing.ts` and need to agree on the shape first.
+
+1. Choose **Plan** in the mode picker and send:
+
+   ```text
+   Split src/billing.ts into modules. Keep every export working for current callers. Show me the new
+   files, what goes in each, and the order you would do it in.
+   ```
+
+2. The agent reads the code and answers with a plan card. If it is unsure about something, the card lists it under
+   **Open questions**.
+3. Choose **Revise** and finish the message:
+
+   ```text
+   Keep tax rules in one file, and do not create an index file that re-exports everything.
+   ```
+
+4. The new plan is right. Choose **Approve & implement**. The edits come in as pending changes, as in any other turn.
+
+### Example: find a bug that only shows at run time
+
+A total is wrong, but only for some orders, and reading the code did not explain it. Choose **Debug** and send:
+
+```text
+Order 1042 in the seed data totals 0 instead of 59.90. Reproduce it in a test, set breakpoints in
+calculateTotal, and tell me which value goes wrong first. Then fix it.
+```
+
+The agent can stop at breakpoints and read real values instead of guessing from the source.
+
 ## Access modes
 
 The access picker under the composer sets the chat's access mode.
+
+<Screenshot src="/docs/shots/agents/modes-and-access-2.webp" alt="The access picker open under the composer, with the access modes and the sandbox rows" caption="The access picker sets what the agent may do without asking." />
 
 | Access mode | What it does |
 | --- | --- |
@@ -59,6 +105,14 @@ The access picker under the composer sets the chat's access mode.
   The access mode decides when the agent asks you. The sandbox decides what the agent's process can reach at all, even
   under **Full access**. A chat can have Full access and still be confined to its project by the sandbox.
 </Callout>
+
+### Which one to pick
+
+| Situation | Pick |
+| --- | --- |
+| A repository you do not know, or a script that touches real data | **Supervised**. You see each command before it runs. |
+| Everyday edits you will review as a diff anyway | **Auto-accept edits**. Only commands and other actions ask. |
+| A long task in a worktree, with the sandbox on | **Full access**. It does not stop to ask, and the sandbox limits what it can reach. |
 
 ### What the access picker shows
 

@@ -9,6 +9,8 @@ icon: Plug
 This page shows how to connect Model Context Protocol (MCP) servers to your agents, how Volt asks before it runs a
 server that comes with a project, and how agents outside Volt can use Volt over MCP.
 
+<Screenshot src="/docs/shots/customize/mcp-servers.webp" alt="The MCPs section of Skills and Plugins listing servers with their status" caption="Skills & Plugins > MCPs." />
+
 ## How MCP fits in Volt
 
 | Kind | What it is |
@@ -35,8 +37,9 @@ Open **Skills & Plugins** from the sidebar's icon column and select **MCPs**.
 
 ### Add the server
 
-Choose **New MCP Server**, or **Add a Custom MCP Server**, and fill in how to reach it: a command with its arguments
-and environment, or a URL with its headers. You can also add one from the marketplace with **Browse Marketplace**.
+Choose **New MCP Server**, then **User** for every project or a workspace for one project. Volt opens that scope's MCP
+file in the editor. Add an entry under `mcpServers` and save: a `command` with its `args` and `env`, or a `url` with
+its `headers`. You can also add a server from the marketplace with **Browse Marketplace**.
 
 </Step>
 <Step>
@@ -66,6 +69,7 @@ Volt reads the MCP files other tools already use, so a project needs no second s
 | `.mcp.json` | Claude Code | `mcpServers` |
 | `.cursor/mcp.json` | Cursor | `mcpServers` |
 | `.vscode/mcp.json` | VS Code | `servers` |
+| `.volt/mcp.json` | Volt | `mcpServers` |
 
 ```json
 {
@@ -79,12 +83,41 @@ Volt reads the MCP files other tools already use, so a project needs no second s
 }
 ```
 
-Servers can also be configured in your home folder, where they apply to every project.
+Servers in your home folder, in `~/.volt/mcp.json` or `~/.cursor/mcp.json`, apply to every project.
+
+## Example: give every chat current library docs
+
+Your agents keep writing code for an old version of a library. The Context7 server looks up current documentation, so
+you add it once for every project.
+
+1. Open **Skills & Plugins > MCPs** and choose **New MCP Server > User**.
+2. Add the server to the file Volt opens, and save:
+
+```json
+{
+  "mcpServers": {
+    "context7": {
+      "command": "npx",
+      "args": ["-y", "@upstash/context7-mcp"]
+    }
+  }
+}
+```
+
+3. The row reads **Starts with the next chat that needs its tools**. Start a new chat in **Agent** mode and send:
+
+> Use context7 to look up how middleware works in the version of Next.js this project uses, then fix
+> `src/middleware.ts`.
+
+The chat shows the agent's calls to the server as tool calls, and the row turns to **Running**. If it reads
+**Failed to start**, hover it to see why.
 
 ## Approve a project's MCP server
 
 A cloned repository can define an MCP server, and a server runs as you. So Volt does not start a project's server
 until you allow it. A card appears above the composer.
+
+<Screenshot src="/docs/shots/customize/mcp-servers-2.webp" alt="The approval card above the composer showing a project server's command and arguments, with Allow and Don't Allow" caption="Volt shows exactly what will run before it starts a project's server." />
 
 | On the card | What it tells you |
 | --- | --- |
@@ -160,6 +193,27 @@ access right away. It can connect again later, but it has to be approved again.
 | `volt.externalMcp.enabled` | `false` | Let agents outside Volt list, read, message and start your chats over MCP. Each agent asks you first. |
 | `volt.externalMcp.port` | `47651` | The loopback port of the server. Connected agents keep this address, so change it only if another program uses it. |
 | `volt.externalMcp.publicUrl` | `""` | An `https` tunnel to the server (cloudflared, ngrok, Tailscale Funnel), for agents that cannot reach this computer, such as ChatGPT and Claude connectors. Empty keeps it on this computer. |
+
+## Example: check on Volt's chats from Claude Code in a terminal
+
+You work in a plain terminal and want to know how the chats in Volt are doing without switching windows.
+
+1. In **Settings > Connected agents**, turn on **Allow outside agents**.
+2. Under **Connect an agent**, choose **Copy** for Claude Code and run it. With the default port it is:
+
+```bash
+claude mcp add --transport http --scope user volt http://127.0.0.1:47651/mcp
+claude mcp login volt
+```
+
+3. Volt asks **Allow Claude Code to use Volt?** and lists what it asks for, such as **Read chats** and **Message chats**. Choose **Allow**.
+4. In Claude Code, ask:
+
+> List my Volt chats that are waiting for me. For the one about the login bug, reply "yes, use the existing session
+> table".
+
+Claude Code lists the chats and sends the message. In Volt, the message shows as coming from the outside agent.
+**Revoke** in **Connected** ends its access.
 
 ## Troubleshooting
 

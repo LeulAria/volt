@@ -9,6 +9,7 @@ icon: ListOrdered
 You do not have to wait for an agent to finish before you write the next message. This page explains what happens to
 messages you send while a turn is running: the queue, steering, and stopping.
 
+
 ## Queue a message
 
 While the agent works, type the next message and press <kbd>Enter</kbd>. The message goes into the queue above the
@@ -30,6 +31,27 @@ depends on the agent.
 | **Send now** | Nothing is running. | Sends the next queued prompt. |
 
 When you steer a running chat, its Tasks card shows that the agent is updating the list until the new list arrives.
+
+## Example: correct the agent without starting over
+
+You asked for a date picker. Two minutes in, you see the agent **Running** `npm install` for a library you do not want.
+
+1. Type the correction and press <kbd>⌘</kbd><kbd>Enter</kbd> (<kbd>Ctrl</kbd><kbd>Enter</kbd>), not
+   <kbd>Enter</kbd>:
+
+   ```text
+   No new dependency. Use the Calendar component in src/components/ui and undo the install.
+   ```
+
+2. If the button reads **Steer**, the agent keeps its progress and reads this at its next step. If it reads
+   **Send now**, the turn stops and this prompt goes first.
+3. While it works, you think of the next job. This one can wait, so press <kbd>Enter</kbd> to queue it:
+
+   ```text
+   When the picker works, add keyboard support: arrows move by day, Page Up and Page Down by month.
+   ```
+
+The correction lands now, and the follow-up starts by itself when the turn ends.
 
 ## Edit the queue
 
@@ -70,7 +92,8 @@ Queue two or more messages.
 </Step>
 <Step>
 
-Tick the messages to run in parallel. The header shows how many are selected. Untick a message to keep it queued.
+Choose **Start Multitasking**. The queued messages get checkboxes, all ticked. Untick a message to keep it queued. Choose
+**Start Multitasking** again to go back.
 
 </Step>
 <Step>
@@ -80,10 +103,30 @@ Optionally choose **Configure** to choose the model each picked message runs wit
 </Step>
 <Step>
 
-Choose **Start Multitasking**. Every ticked message is sent now, each to its own agent running in parallel.
+Press **Send**. Every ticked message is sent now, each to its own agent running in parallel.
 
 </Step>
 </Steps>
+
+### Example: clear a list of small fixes at once
+
+While the agent works on something large, you queue three unrelated fixes, one message each:
+
+```text
+Add a loading state to the Export button.
+```
+
+```text
+The 404 page has no link home. Add one.
+```
+
+```text
+Rename "Log in" to "Sign in" everywhere users can see it.
+```
+
+They touch different files, so there is no reason to run them one by one. Choose **Start Multitasking**, leave all three
+ticked, and press **Send**. Each gets its own agent, and you review the edits together. Had two of them needed the same
+file, unticking one would keep it queued until later.
 
 The agents appear in the chat's side toolbar. See
 [Side chats and subagents](/docs/agents/side-chats-and-subagents#multitask-agents).
