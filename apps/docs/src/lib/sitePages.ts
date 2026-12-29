@@ -100,7 +100,7 @@ export const PRIVACY_PAGE: InfoPage = {
   title: "Privacy.",
   description:
     "What this website and the Volt app collect: no cookies or ads on the site, aggregated page-view counts, and no telemetry from the app.",
-  updated: "2026-12-27",
+  updated: "2026-12-29",
   sections: [
     {
       heading: "In short",
@@ -116,6 +116,7 @@ export const PRIVACY_PAGE: InfoPage = {
       ],
       items: [
         "**Log in.** The [login page](/login) keeps the address of your Volt in your browser's local storage, so you don't type it again. It is not sent to us.",
+        "**Links to Volt.** The [open page](/open) reads the chat or file a link names in your browser only; it is not sent to us or counted. If you choose between the app and the browser there, that choice is kept in your browser's local storage.",
         "**GitHub.** The download page and the header ask GitHub's public API for the latest releases and the star count, straight from your browser, so GitHub sees that request. The release list is kept in your browser's session storage for 10 minutes. Downloads and the install script come from GitHub Releases and raw.githubusercontent.com. See [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).",
       ],
     },
