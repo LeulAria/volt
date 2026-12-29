@@ -22,6 +22,8 @@ export interface IFleetProjectRef {
 	readonly name: string;
 	/** Its folder, as a file path. */
 	readonly root: string;
+	/** A project space's tag, without the `#`. */
+	readonly handle?: string;
 }
 
 /** macOS names /tmp and /var by their /private targets in process info. */
@@ -43,7 +45,7 @@ export function isPathInside(inner: string, outer: string): boolean {
 /**
  * The project an agent named: its folder path, its name as the sidebar shows it, its folder's
  * name, else the one project whose name contains the words. `ambiguous` lists the candidates when
- * several match equally well.
+ * several match equally well. `#handle` names a project space and nothing else.
  */
 export function matchProject<T extends IFleetProjectRef>(projects: readonly T[], value: string): { readonly project?: T; readonly ambiguous?: readonly T[] } {
 	const wanted = value.trim();
@@ -52,9 +54,12 @@ export function matchProject<T extends IFleetProjectRef>(projects: readonly T[],
 	}
 	const lower = wanted.toLowerCase();
 	const path = canonicalFsPath(wanted);
-	const tiers: ((project: T) => boolean)[] = [
+	const tiers: ((project: T) => boolean)[] = wanted.startsWith('#') ? [
+		project => project.handle?.toLowerCase() === lower.slice(1),
+	] : [
 		project => canonicalFsPath(project.root) === path || project.id === wanted,
 		project => project.name.toLowerCase() === lower,
+		project => project.handle?.toLowerCase() === lower,
 		project => baseName(project.root).toLowerCase() === lower,
 		project => project.name.toLowerCase().includes(lower) || baseName(project.root).toLowerCase().includes(lower),
 	];
