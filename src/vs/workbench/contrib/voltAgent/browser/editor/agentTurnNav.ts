@@ -242,11 +242,14 @@ export class AgentTurnNav extends Disposable {
 	layout(): void {
 		this.layoutFrame.clear();
 		const threadRect = this.thread.element.getBoundingClientRect();
-		// The rail lives in the room left of the transcript column: the sent card's edge, as the
-		// turn itself can bleed to the thread's edge while pinned. Read from the last exchange, which
-		// is always laid out: an older one off screen would be laid out just to answer this.
+		// The rail lives in the room left of the transcript column: a reply's edge, which is the
+		// centered column. Not the sent card's bubble: it sits at the right, so a short prompt put the
+		// rail in the middle of the reply text. Read from the last exchange, which is always laid out:
+		// an older one off screen would be laid out just to answer this.
 		const inner = this.thread.content;
-		const column = (inner.lastElementChild?.querySelector('.volt-agent-turn.user .volt-agent-bubble') ?? inner.querySelector('.volt-agent-turn.user .volt-agent-bubble') ?? inner.querySelector('.volt-agent-turn'))?.getBoundingClientRect();
+		const last = inner.lastElementChild;
+		const reply = last ? Array.from(last.children).find(child => child.classList.contains('volt-agent-turn') && !child.classList.contains('user')) : undefined;
+		const column = (reply ?? inner.querySelector('.volt-agent-turn:not(.user)') ?? inner.querySelector('.volt-agent-turn.user .volt-agent-bubble') ?? inner.querySelector('.volt-agent-turn'))?.getBoundingClientRect();
 		const gutter = column ? column.left - threadRect.left : 0;
 		const show = this.turns.length > 1 && gutter >= RAIL_WIDTH + 2 && threadRect.height > 0;
 		this.element.classList.toggle('hidden', !show);

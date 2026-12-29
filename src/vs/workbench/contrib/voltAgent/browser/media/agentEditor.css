@@ -526,16 +526,13 @@
 }
 
 /*
- * Sent cards pin to the top of the scroller with 10px above the bubble.
- * Horizontal margins keep the sticky box aligned with the scroller.
- * No negative top margin: sticky
- * offsets the margin edge, which left a strip above the card where scrolled
- * text showed through.
+ * Sent cards scroll away with their replies (the user asked for no pinned prompt). Not sticky, so
+ * AgentThreadView.syncStuckTurns never sees one displaced: nothing is marked `stuck`, no reply is
+ * faded under it, and sticky headers in replies pin at the very top. 10px above the bubble;
+ * horizontal margins keep the box aligned with the scroller.
  */
 .volt-agent-turn.user {
-	position: sticky;
-	top: 0;
-	z-index: 5;
+	position: relative;
 	width: auto;
 	max-width: none;
 	margin: 0 calc(-1 * var(--volt-look-chat-gutter, 20px)) -8px;
