@@ -19,7 +19,7 @@ import { IDisposable } from '../../../base/common/lifecycle.js';
 export type VoltChannelKind =
 	| 'telegram' | 'slack' | 'discord' | 'whatsapp' | 'gmail'
 	| 'matrix' | 'mattermost' | 'signal' | 'zulip' | 'rocketchat' | 'irc' | 'twitch'
-	| 'teams' | 'googlechat' | 'line' | 'imessage' | 'messenger' | 'instagram' | 'bluesky' | 'mastodon' | 'reddit' | 'x' | 'ntfy';
+	| 'teams' | 'googlechat' | 'line' | 'imessage' | 'messenger' | 'bluesky' | 'mastodon' | 'ntfy';
 
 /** One value the user pastes to connect (a token, an address). */
 export interface IVoltChannelField {
@@ -57,6 +57,43 @@ export interface IVoltChannelDescriptor {
 	readonly docs: string;
 	/** Something to paste in the app's console (Slack's app manifest). */
 	readonly manifest?: string;
+	/** An app Volt supports in an early form; the settings page says so. */
+	readonly preview?: boolean;
+	/** Why it cannot be connected. The app is listed, without fields, so people find the reason. */
+	readonly unavailable?: string;
+	/** How a relay checks this app's deliveries before it holds them. Only with `transport: 'webhook'`. */
+	readonly webhook?: IVoltChannelWebhook;
+}
+
+export interface IVoltChannelWebhook {
+	/** The header with the HMAC-SHA256 of the raw body. */
+	readonly signatureHeader: string;
+	readonly signaturePrefix: string;
+	readonly signatureEncoding: 'hex' | 'base64';
+	/** The field whose value is the signing secret. */
+	readonly secretField: string;
+	/** The field with the word the app sends once, in a GET, to check the address (Meta's verify token). */
+	readonly verifyField?: string;
+}
+
+/** A webhook delivery for {@link IVoltChannel.receive}. */
+export interface IVoltChannelRequest {
+	readonly method: string;
+	/** Names in lower case. */
+	readonly headers: Readonly<Record<string, string>>;
+	readonly query: Readonly<Record<string, string>>;
+	/** The body exactly as it arrived: the signature covers its bytes. */
+	readonly body: string;
+	/** The bytes of the body, where the host still has them: checked, and read, instead of `body`. */
+	readonly rawBody?: Uint8Array;
+	/** The relay checked the signature too. Channels still check it themselves, so a relay passes the signature header on. */
+	readonly verified?: boolean;
+}
+
+export interface IVoltChannelResponse {
+	readonly status: number;
+	/** Plain text. */
+	readonly body?: string;
 }
 
 export interface IVoltChannelPerson {
@@ -64,6 +101,8 @@ export interface IVoltChannelPerson {
 	readonly id: string;
 	readonly name: string;
 	readonly isBot?: boolean;
+	/** The app cannot tell who wrote (ntfy): `id` stands for the whole topic. Never pair it or treat it as the owner. */
+	readonly anonymous?: boolean;
 }
 
 export interface IVoltChannelMessage {
@@ -136,6 +175,8 @@ export interface IVoltChannel extends IDisposable {
 	send(message: IVoltChannelOutgoing, token?: CancellationToken): Promise<IVoltChannelSent>;
 	/** Changes a sent message in place; apps without `edit` send a new one. */
 	edit(messageId: string, message: IVoltChannelOutgoing, token?: CancellationToken): Promise<void>;
+	/** A delivery for an app with `transport: 'webhook'`: checked, answered, and reported through the events above. */
+	receive?(request: IVoltChannelRequest): Promise<IVoltChannelResponse>;
 }
 
 /** What a channel may use, so tests can stand in for the network and the clock. */
@@ -151,6 +192,8 @@ export interface IVoltChannelIO {
 	log(message: string): void;
 	/** Small state a channel needs after a restart (an update offset, a session to resume). */
 	readonly memory: { get(key: string): string | undefined; set(key: string, value: string | undefined): void };
+	/** The same, in the secret store: tokens an app renews by itself (Twitch, Bluesky). Without it they last until Volt restarts. */
+	readonly vault?: { get(key: string): string | undefined; set(key: string, value: string | undefined): void };
 }
 
 export interface IVoltChannelSocket {
@@ -162,6 +205,7 @@ export interface IVoltChannelSocket {
 }
 
 export interface IVoltChannelStream {
+	/** Text as it arrives, decoded as UTF-8 across chunks; not cut into lines, and line ends are kept. */
 	readonly onData: Event<string>;
 	readonly onClose: Event<void>;
 	write(data: string): void;
