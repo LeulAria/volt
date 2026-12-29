@@ -38,6 +38,8 @@ export interface IVoltChannelMember {
 	/** While pending: the code the person sees in the app, to compare. */
 	readonly code?: string;
 	readonly codeExpiresAt?: number;
+	/** Projects (ids) a member may start work in besides the app's default one. An owner may use every project. */
+	readonly projects?: readonly string[];
 	readonly at: number;
 }
 
@@ -77,6 +79,8 @@ export interface IVoltChannelsService {
 	 */
 	makeOwner(kind: VoltChannelKind, personId: string): Promise<void>;
 	makeMember(kind: VoltChannelKind, personId: string): Promise<void>;
+	/** Replaces the projects a member may name besides the app's default one. */
+	setPersonProjects(kind: VoltChannelKind, personId: string, projectIds: readonly string[]): Promise<void>;
 	block(kind: VoltChannelKind, personId: string): Promise<void>;
 }
 

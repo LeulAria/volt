@@ -69,6 +69,10 @@ export class RemoteVoltChannelsService extends Disposable implements IVoltChanne
 		return this.call('makeMember', kind, personId);
 	}
 
+	setPersonProjects(kind: VoltChannelKind, personId: string, projectIds: readonly string[]): Promise<void> {
+		return this.call('setPersonProjects', kind, personId, projectIds);
+	}
+
 	block(kind: VoltChannelKind, personId: string): Promise<void> {
 		return this.call('block', kind, personId);
 	}
@@ -118,6 +122,10 @@ export class UnavailableVoltChannelsService implements IVoltChannelsService {
 	}
 
 	makeMember(): Promise<void> {
+		return this.refuse();
+	}
+
+	setPersonProjects(): Promise<void> {
 		return this.refuse();
 	}
 

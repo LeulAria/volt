@@ -113,6 +113,49 @@ suite('Volt channels: host', () => {
 		assert.strictEqual(w.chats.started[1].project.id, 'p-shop');
 	});
 
+	test('a member stays in the app\'s project unless the owner allowed another', async () => {
+		const w = world();
+		await w.connectSlack();
+		w.slack.message('<@UBOT> #shop add a cart', 'UMEMBER', '10.1');
+		await until('refused', () => w.slack.posted.length === 1);
+		await w.idle();
+		assert.match(w.slack.posted[0].text, /^You cannot start work in that project from here\./);
+		assert.deepStrictEqual([w.chats.started.length, w.store.bindings.length], [0, 0]);
+
+		w.slack.message('<@UBOT> write docs', 'UMEMBER', '20.1');
+		w.slack.message('<@UBOT> #shop add a cart', 'UOWNER', '30.1');
+		await until('two chats', () => w.chats.started.length === 2);
+		await w.idle();
+		assert.deepStrictEqual(w.chats.started.map(item => item.project.id).sort(), ['p-shop', 'p-volt']);
+
+		await assert.rejects(w.host.setPersonProjects('slack', 'UMEMBER', ['p-gone']), /not open/);
+		await w.host.setPersonProjects('slack', 'UMEMBER', ['p-shop']);
+		assert.deepStrictEqual((await w.host.getState()).people.find(person => person.id === 'UMEMBER')!.projects, ['p-shop']);
+		w.slack.message('<@UBOT> #shop add a cart', 'UMEMBER', '40.1');
+		await until('allowed', () => w.chats.started.length === 3);
+		await w.idle();
+		assert.strictEqual(w.chats.started[2].project.id, 'p-shop');
+
+		// Blocking takes it back for good.
+		await w.host.block('slack', 'UMEMBER');
+		await w.host.approve('slack', 'UMEMBER');
+		w.slack.message('<@UBOT> #shop add a cart', 'UMEMBER', '50.1');
+		await until('refused again', () => w.slack.posted.filter(item => /cannot start work/.test(item.text)).length === 2);
+		assert.strictEqual(w.chats.started.length, 3);
+	});
+
+	test('mission control never answers a member', async () => {
+		const w = world();
+		await w.connectSlack();
+		await w.host.setDefaultProject('slack', undefined);
+		let asked = 0;
+		w.host.setMissionControl(async () => { asked++; return { project: 'p-shop' }; });
+		w.slack.message('<@UBOT> what is working?', 'UMEMBER', '10.1');
+		await until('a reply', () => w.slack.posted.length === 1);
+		assert.match(w.slack.posted[0].text, /Which project/);
+		assert.deepStrictEqual([asked, w.chats.started.length], [0, 0]);
+	});
+
 	test('without a project, mission control gets it, else the thread asks', async () => {
 		const w = world();
 		await w.connectTelegram();

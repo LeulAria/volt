@@ -21,9 +21,10 @@ import { IVoltChannelCatalogEntry, IVoltChannelsState } from '../../../../platfo
 import { IAccessRequest } from '../../../../workbench/services/voltRuntime/common/access/accessTypes.js';
 import { IAgentHistoryService, IAgentSessionTranscript } from '../../../../workbench/services/voltRuntime/common/history/agentHistory.js';
 import { IAgentOrchestratorService } from '../../../../workbench/services/voltRuntime/common/orchestration/orchestrator.js';
+import { allSpaces, IVoltProjectSpacesService, resolveProjectHandle } from '../../../../workbench/services/voltRuntime/common/projectSpaces.js';
 import { IAgentRuntimeService } from '../../../../workbench/services/voltRuntime/common/runtime.js';
 import { IVoltProjectRecord, IVoltSessionContextService } from '../../../../workbench/services/voltRuntime/common/sessionContext.js';
-import { channelResultRenderer, chatsWithOpenWork, isReversibleRequest, projectHandle, resolveProjectHandle, ServerChannels } from '../../../node/voltAgent/serverChannels.js';
+import { channelProjects, channelResultRenderer, chatsWithOpenWork, isReversibleRequest, ServerChannels } from '../../../node/voltAgent/serverChannels.js';
 
 suite('Volt agent server: chat apps', () => {
 
@@ -44,7 +45,7 @@ suite('Volt agent server: chat apps', () => {
 		const quiet = { onDidChange: Event.None, onDidChangeQuestions: Event.None, onDidChangeAccess: Event.None, projects: [] };
 		const channels = disposables.add(new ServerChannels(protocol, { dir, environmentId: 'env', whenReady: Promise.resolve(), attachChat: () => undefined },
 			quiet as unknown as IAgentHistoryService, quiet as unknown as IAgentOrchestratorService, quiet as unknown as IAgentRuntimeService, quiet as unknown as IVoltSessionContextService,
-			{} as IConfigurationService, {} as IStorageService, {} as IProductService, { get: async () => undefined } as unknown as ISecretStorageService, new NullLogService()));
+			{} as IVoltProjectSpacesService, {} as IConfigurationService, {} as IStorageService, {} as IProductService, { get: async () => undefined } as unknown as ISecretStorageService, new NullLogService()));
 		const call = async (ctx: IAgentServerCallContext, method: string, ...params: unknown[]) => methods.get(`channels.${method}`)!(ctx, ...params);
 
 		for (const method of methods.keys()) {
@@ -113,10 +114,12 @@ suite('Volt agent server: chat apps', () => {
 
 	test('handles name one project or none', () => {
 		const project = (id: string, displayName: string) => ({ id, displayName, root: `/${id}`, authority: '' }) as unknown as IVoltProjectRecord;
-		const projects = [project('a', 'My Shop'), project('b', 'api'), project('c', 'API')];
-		assert.strictEqual(projectHandle('  Café – Über.App '), 'cafe-uber-app');
-		assert.deepStrictEqual(resolveProjectHandle(projects, 'my-shop'), { id: 'a', name: 'My Shop' });
-		assert.deepStrictEqual([resolveProjectHandle(projects, 'api'), resolveProjectHandle(projects, 'nope'), resolveProjectHandle(projects, '-')], [undefined, undefined, undefined]);
+		const projects = [project('a', 'My Shop'), project('b', 'Café – Über.App')];
+		// The spaces' own resolver, so a handle means the same in a chat app as in Volt.
+		const { resolve, get } = channelProjects({ projects }, { resolveHandle: text => resolveProjectHandle(allSpaces([], projects), text) });
+		assert.deepStrictEqual(resolve('#my-shop add a cart'), { id: 'a', name: 'My Shop' });
+		assert.deepStrictEqual(resolve('fix the header in #cafe-uber-app'), { id: 'b', name: 'Café – Über.App' });
+		assert.deepStrictEqual([resolve('#nope add a cart'), resolve('add a cart'), resolve('issue #12'), get('gone')], [undefined, undefined, undefined, undefined]);
 	});
 
 	test('a button never allows what cannot be undone', () => {

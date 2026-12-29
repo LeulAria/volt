@@ -27,7 +27,6 @@ const MAX_OPTION_BUTTONS = 5;
 /** The second colon is the full-width one of Chinese and Japanese keyboards. */
 // allow-any-unicode-next-line
 const NEW_TASK = /^\s*new task\s*[:：]\s*/i;
-const HANDLE = /(?:^|\s)#([\p{L}\p{N}][\p{L}\p{N}._-]*)/gu;
 /** Checked against simulated servers only until someone runs them on a real account. */
 const BETA: ReadonlySet<VoltChannelKind> = new Set<VoltChannelKind>(['telegram', 'slack']);
 
@@ -48,6 +47,11 @@ interface IDelivery {
 /** Members steer what they started, the owner everything. */
 function maySteer(person: Pick<IChannelPersonRecord, 'id' | 'role'>, binding: Pick<IChannelBindingRecord, 'startedBy'>): boolean {
 	return person.role === 'owner' || binding.startedBy === person.id;
+}
+
+/** Members work in the app's own project and the ones the owner allowed them, the owner in every one. */
+function mayUse(person: Pick<IChannelPersonRecord, 'role' | 'projects'>, project: IChannelProject, defaultProject: string | undefined): boolean {
+	return person.role === 'owner' || project.id === defaultProject || !!person.projects?.includes(project.id);
 }
 
 /** One line, at most {@link MAX_ATTRIBUTE_CHARS}, that cannot end the attribute or the tag it is in. */
@@ -276,7 +280,7 @@ export class ChannelHost extends Disposable {
 				defaultProject: record.defaultProject,
 				values: record.values,
 			})),
-			people: this.people.list().map(({ kind, id, name, role, state, code, codeExpiresAt, at }) => ({ kind, id, name, role, state, code, codeExpiresAt, at })),
+			people: this.people.list().map(({ kind, id, name, role, state, code, codeExpiresAt, projects, at }) => ({ kind, id, name, role, state, code, codeExpiresAt, projects, at })),
 		};
 	}
 
@@ -375,6 +379,16 @@ export class ChannelHost extends Disposable {
 	async setRole(kind: VoltChannelKind, personId: string, role: VoltChannelRole): Promise<void> {
 		await this.start();
 		await this.people.setRole(kind, personId, role);
+		this._onDidChange.fire();
+	}
+
+	/** The projects a member may name besides the app's own. */
+	async setPersonProjects(kind: VoltChannelKind, personId: string, projectIds: readonly string[]): Promise<void> {
+		await this.start();
+		if (projectIds.some(id => !this.options.projects.get(id))) {
+			throw new Error(localize('voltChannels.noSuchProject', "That project is not open in Volt."));
+		}
+		await this.people.setProjects(kind, personId, projectIds);
 		this._onDidChange.fire();
 	}
 
@@ -541,14 +555,15 @@ export class ChannelHost extends Disposable {
 		}
 		const { projects } = this.options;
 		const prompt = channelPrompt(connection.label, person, text);
-		let project: IChannelProject | undefined;
-		for (const match of text.matchAll(HANDLE)) {
-			project ??= projects.resolve(match[1]);
-		}
 		// Read from the store: it may have been chosen after the app was connected.
 		const defaultProject = this.store.connections.find(item => item.kind === connection.kind)?.defaultProject;
-		project ??= defaultProject ? projects.get(defaultProject) : undefined;
-		if (!project && this.missionControl) {
+		let project = projects.resolve(text) ?? (defaultProject ? projects.get(defaultProject) : undefined);
+		if (project && !mayUse(person, project, defaultProject)) {
+			await this.reply(connection, message, localize('voltChannels.notYourProject', "You cannot start work in that project from here. Leave out the #name to use this app's own project, or ask the owner to allow it in Volt, under Library > Connected."));
+			return;
+		}
+		// It knows about every project, so it answers owners only.
+		if (!project && person.role === 'owner' && this.missionControl) {
 			const answer = await this.missionControl({ kind: connection.kind, person: { id: person.id, name: prompt.sender.name, role: person.role }, prompt });
 			if (answer && 'reply' in answer) {
 				await this.outbox.post(outboxKey(`mission:${connection.record.id}`, turnId, 'result'), () => this.send(connection, message, clipText(answer.reply, MAX_RESULT_CHARS)));

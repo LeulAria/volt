@@ -18,8 +18,8 @@ export interface IChannelProject {
 }
 
 export interface IChannelProjects {
-	/** The project a `#handle` names; undefined when none does, or more than one. */
-	resolve(handle: string): IChannelProject | undefined;
+	/** The project a message names with a `#handle`; undefined when it names none, or it is not clear which. */
+	resolve(text: string): IChannelProject | undefined;
 	get(id: string): IChannelProject | undefined;
 }
 

@@ -103,9 +103,19 @@ export class ChannelPeople {
 	}
 
 	private async set(person: IChannelPersonRecord, state: 'approved' | 'blocked', role: VoltChannelRole): Promise<IChannelPersonRecord> {
-		const next: IChannelPersonRecord = { kind: person.kind, id: person.id, name: person.name, role, state, at: this.options.now() };
+		const projects = person.state === 'approved' && state === 'approved' ? person.projects : undefined;
+		const next: IChannelPersonRecord = { kind: person.kind, id: person.id, name: person.name, role, state, ...(projects ? { projects } : {}), at: this.options.now() };
 		await this.store.setPerson(next);
 		return next;
+	}
+
+	/** Lets a member work in more projects than the app's own. Replaces what was allowed before. */
+	async setProjects(kind: VoltChannelKind, id: string, projects: readonly string[]): Promise<void> {
+		const person = this.approved(kind, id);
+		if (!person) {
+			throw new Error(localize('voltChannels.notApproved', "Approve that person first."));
+		}
+		await this.store.setPerson({ ...person, projects: projects.length ? [...new Set(projects)] : undefined });
 	}
 
 	/** Keeps the shown name in step; it never decides anything. */

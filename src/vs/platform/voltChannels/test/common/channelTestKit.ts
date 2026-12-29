@@ -387,7 +387,7 @@ export class ChannelWorld extends Disposable {
 			providers: [telegramChannel, slackChannel],
 			chats: this.chats,
 			projects: {
-				resolve: handle => handle === 'shop' ? { id: 'p-shop', name: 'Shop' } : undefined,
+				resolve: text => /(?:^|\s)#shop\b/.test(text) ? { id: 'p-shop', name: 'Shop' } : undefined,
 				get: id => id === 'p-shop' || id === 'p-volt' ? { id, name: id } : undefined,
 			},
 			render: async (_chatId, _turnId, { openUrl }) => this.result && `${this.result}\n\n[Open in Volt](${openUrl})`,

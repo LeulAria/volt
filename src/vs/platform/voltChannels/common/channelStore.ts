@@ -37,6 +37,8 @@ export interface IChannelPersonRecord {
 	/** While pending: the code the person was shown, and when it stops working. */
 	readonly code?: string;
 	readonly codeExpiresAt?: number;
+	/** Projects (ids) a member may start work in besides the app's own. An owner may use every project. */
+	readonly projects?: readonly string[];
 	readonly at: number;
 }
 
@@ -142,7 +144,8 @@ function hasText(item: unknown, ...keys: string[]): boolean {
 
 const VALID: Readonly<Record<Table, (item: unknown) => boolean>> = {
 	connections: item => hasText(item, 'kind', 'id') && !!(item as IChannelConnectionRecord).values && typeof (item as IChannelConnectionRecord).values === 'object',
-	people: item => hasText(item, 'kind', 'id', 'name') && ['owner', 'member'].includes((item as IChannelPersonRecord).role) && ['pending', 'approved', 'blocked'].includes((item as IChannelPersonRecord).state),
+	people: item => hasText(item, 'kind', 'id', 'name') && ['owner', 'member'].includes((item as IChannelPersonRecord).role) && ['pending', 'approved', 'blocked'].includes((item as IChannelPersonRecord).state)
+		&& ((item as IChannelPersonRecord).projects === undefined || (Array.isArray((item as IChannelPersonRecord).projects) && (item as IChannelPersonRecord).projects!.every(isText))),
 	bindings: item => hasText(item, 'kind', 'conversation', 'chatId', 'startedBy'),
 	ledger: item => hasText(item, 'id', 'channel', 'conversation', 'chatId', 'requestId', 'argsHash', 'senderId') && !!(item as IChannelLedgerRecord).choices,
 };

@@ -39,6 +39,7 @@ import { IAgentHistoryService } from '../../../workbench/services/voltRuntime/co
 import { parseThreadOrigins, withThreadOrigin } from '../../../workbench/services/voltRuntime/common/orchestration/agentFleet.js';
 import { IAgentOrchestratorService, IOrchPrompt, isOrchHold } from '../../../workbench/services/voltRuntime/common/orchestration/orchestrator.js';
 import { threadStatus } from '../../../workbench/services/voltRuntime/common/orchestration/orchestratorViews.js';
+import { IVoltProjectSpacesService } from '../../../workbench/services/voltRuntime/common/projectSpaces.js';
 import { IAgentQuestionRequest } from '../../../workbench/services/voltRuntime/common/questions.js';
 import { IAgentRuntimeService } from '../../../workbench/services/voltRuntime/common/runtime.js';
 import { IVoltProjectRecord, IVoltSessionContextService } from '../../../workbench/services/voltRuntime/common/sessionContext.js';
@@ -59,16 +60,13 @@ export function isReversibleRequest(request: Pick<IAccessRequest, 'action' | 'ri
 	return !request.destructive && REVERSIBLE_ACTIONS.has(request.action) && (request.risk === 'safe' || request.risk === 'low' || request.risk === 'medium');
 }
 
-/** `My Project` is written `#my-project`. */
-export function projectHandle(name: string): string {
-	return name.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
-}
-
-/** Existing projects by name. Project spaces will bring handles of their own. */
-export function resolveProjectHandle(projects: readonly IVoltProjectRecord[], handle: string): IChannelProject | undefined {
-	const wanted = projectHandle(handle);
-	const found = wanted ? projects.filter(project => projectHandle(project.displayName) === wanted) : [];
-	return found.length === 1 ? { id: found[0].id, name: found[0].displayName } : undefined;
+/** Projects as a message names them: `#handle` means the same here as everywhere else in Volt. */
+export function channelProjects(sessionContext: Pick<IVoltSessionContextService, 'projects'>, spaces: Pick<IVoltProjectSpacesService, 'resolveHandle'>): IChannelProjects {
+	const get = (id: string | undefined): IChannelProject | undefined => {
+		const project = sessionContext.projects.find(item => item.id === id);
+		return project && { id: project.id, name: project.displayName };
+	};
+	return { resolve: text => get(spaces.resolveHandle(text).space?.projectIds[0]), get };
 }
 
 /** What changed, the checks and the files, from the turn's transcript, ending with Open in Volt. */
@@ -300,6 +298,7 @@ export class ServerChannels extends Disposable {
 		@IAgentOrchestratorService orchestrator: IAgentOrchestratorService,
 		@IAgentRuntimeService runtime: IAgentRuntimeService,
 		@IVoltSessionContextService sessionContext: IVoltSessionContextService,
+		@IVoltProjectSpacesService spaces: IVoltProjectSpacesService,
 		@IConfigurationService configurationService: IConfigurationService,
 		@IStorageService storageService: IStorageService,
 		@IProductService productService: IProductService,
@@ -309,18 +308,11 @@ export class ServerChannels extends Disposable {
 		super();
 		const store = this.store = new ChannelStore(createChannelFiles(options.dir));
 		const chats = this._register(new ServerChannelChats(options.environmentId, () => chatsWithOpenWork(store.bindings), options.attachChat, history, orchestrator, runtime, sessionContext, configurationService, storageService, productService));
-		const projects: IChannelProjects = {
-			resolve: handle => resolveProjectHandle(sessionContext.projects, handle),
-			get: id => {
-				const project = sessionContext.projects.find(item => item.id === id);
-				return project && { id: project.id, name: project.displayName };
-			},
-		};
 		const log = (message: string) => logService.info(`[volt channels] ${message}`);
 		this.host = this._register(new ChannelHost(store, {
 			providers: VOLT_CHANNEL_PROVIDERS,
 			chats,
-			projects,
+			projects: channelProjects(sessionContext, spaces),
 			render: chats.renderResult,
 			secrets,
 			leases: new ChannelLeases(join(homedir(), '.volt', 'channel-leases')),
@@ -405,6 +397,10 @@ export class ServerChannels extends Disposable {
 			makeMember: (ctx, app, person) => {
 				ownerOnly(ctx);
 				return host.setRole(kind(app), text(person), 'member');
+			},
+			setPersonProjects: (ctx, app, person, projects) => {
+				ownerOnly(ctx);
+				return host.setPersonProjects(kind(app), text(person), (Array.isArray(projects) ? projects : []).map(text));
 			},
 			block: (ctx, app, person) => {
 				ownerOnly(ctx);
