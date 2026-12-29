@@ -236,7 +236,7 @@ browser without Volt and wait 2 seconds.
 
 ## tools/chat-apps
 
-`tools/chat-apps/index.mdx`, in the introduction. No scene: click **Connect a Chat App** in the Library.
+`tools/chat-apps/index.mdx`, in the introduction. Scene: `tools/chat-apps.json`.
 
 ```mdx
 <Screenshot src="/docs/shots/tools/chat-apps.webp" alt="The list of chat apps Volt can connect, opened from the Library" caption="Pick the app to connect." />
