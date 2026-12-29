@@ -349,6 +349,8 @@ export class Relay {
 			createdAt: hook.createdAt,
 			held: deliveries.filter(delivery => delivery.status === 'held' || delivery.status === 'delivered').length,
 			lastDeliveryAt: deliveries.at(-1)?.receivedAt,
+			// A chat app's hook. Volt also reads from this whether the relay is new enough for them.
+			...(hook.channel ? { channel: { forwardHeaders: hook.channel.forwardHeaders, verifies: !!hook.channel.verifyTokenHash } } : {}),
 		};
 	}
 
@@ -398,6 +400,14 @@ export class Relay {
 				toleranceSec: Number.isFinite(body.signature.toleranceSec) ? body.signature.toleranceSec : undefined,
 			};
 		}
+		if (body.channel && typeof body.channel === 'object') {
+			// A chat app: the owning Volt holds the app's secret and checks each delivery itself.
+			const forward = Array.isArray(body.channel.forwardHeaders) ? body.channel.forwardHeaders : [];
+			hook.channel = {
+				forwardHeaders: forward.filter(name => typeof name === 'string' && /^[a-z0-9-]{1,80}$/.test(name) && name !== 'cookie').slice(0, 5),
+				verifyTokenHash: /^[0-9a-f]{64}$/.test(body.channel.verifyTokenHash ?? '') ? body.channel.verifyTokenHash : undefined,
+			};
+		}
 		await this.store.save();
 		this.store.emit('hook', hook.id, this.hookView(hook));
 		return { ...this.hookView(hook), ...(token ? { url: `${base}/h/${token}` } : {}) };
@@ -419,6 +429,20 @@ export class Relay {
 			throw new HttpError(404, 'No such hook.');
 		}
 		return hook;
+	}
+
+	/** Meta's address check: answers the challenge when the caller knows the verify token. */
+	verifyHookAddress(token, query) {
+		const hash = sha256(token);
+		const hook = this.state.hooks.find(candidate => candidate.tokenHash === hash);
+		if (!hook) {
+			throw new HttpError(404, 'Unknown hook.');
+		}
+		const challenge = query['hub.challenge'] ?? '';
+		if (!hook.enabled || !hook.channel?.verifyTokenHash || !safeEqual(sha256(query['hub.verify_token'] ?? ''), hook.channel.verifyTokenHash) || !/^[\w-]{1,200}$/.test(challenge)) {
+			throw new HttpError(403, 'The verify token does not match.');
+		}
+		return challenge;
 	}
 
 	/**
@@ -493,7 +517,7 @@ export class Relay {
 		}
 		const delivery = { id: newId('dlv'), status: 'held', ...base };
 		await this.store.writeFile(`deliveries/${delivery.id}.json`, JSON.stringify({
-			headers: redactHeaders(headers),
+			headers: redactHeaders(headers, hook.channel?.forwardHeaders),
 			query: request.query,
 			body: request.body.toString('utf8'),
 		}));
@@ -505,6 +529,10 @@ export class Relay {
 		// A Teams outgoing webhook shows the reply in the channel.
 		if (hook.signature?.kind === 'teams') {
 			return { status: 200, body: { type: 'message', text: 'Volt received it; an automation is on it.' } };
+		}
+		// Chat apps show or act on what comes back (Google Chat posts it), and Meta wants a plain 200.
+		if (hook.channel) {
+			return { status: 200, body: {} };
 		}
 		return { status: 202, body: { id: delivery.id, status: 'held' } };
 	}

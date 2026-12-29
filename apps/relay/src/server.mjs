@@ -157,6 +157,11 @@ export async function createRelayHandler(options) {
 			return sendConnectPage(res);
 		}
 		if (parts[0] === 'h' && parts.length === 2) {
+			// Meta checks an address once, with a GET, before it delivers there.
+			if (method === 'GET' && query['hub.mode'] === 'subscribe') {
+				res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff' });
+				return res.end(relay.verifyHookAddress(parts[1], query));
+			}
 			if (!['POST', 'PUT', 'PATCH'].includes(method)) {
 				throw new HttpError(405, 'Webhooks are POST (or PUT/PATCH).');
 			}

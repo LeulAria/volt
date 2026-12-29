@@ -40,7 +40,7 @@ computer. It gives nobody access.
 ## Connect Slack
 
 Slack needs an app of your own in your workspace. The manifest below fills in its settings, and Socket Mode lets it reach
-Volt without a public address.
+Volt without a public address. Volt's connect dialog shows the same manifest with **Copy**, and **Setup Guide** opens this page.
 
 <Steps>
 <Step>
@@ -172,10 +172,12 @@ Nobody can use the bot until you let them in.
 
 1. The person sends the bot a **direct message**. In a channel it gives no codes.
 2. The bot answers with a code such as `ABCD-EFGH`. It is valid for 10 minutes. Nothing they wrote is run.
-3. In Volt, open **Library > Connected** and approve the code.
+3. In Volt, **Library** gets a dot in the icon column, and the app's row under **Connected** says **1 person waits for you**.
+   Right-click the row, choose **People**, pick the person with the same code and choose **Approve**, or **Block**.
 
-Everyone starts as a **member**. Making someone an **owner** is a second step that you confirm, with the app and the
-person's stable id in front of you. Do it for yourself.
+Everyone starts as a **member**. To let a member work in more than the default project, pick them under **People** and choose
+**Allowed Projects**. **Make Owner** is a second step that you confirm, with the app and the person's stable id in front of
+you. Do it for yourself. **Make Member** takes it back.
 
 | | Member | Owner |
 | --- | --- | --- |
@@ -194,7 +196,8 @@ Volt picks the project in this order:
    [Project Settings](/docs/get-started/concepts#projects).
 2. The connection's default project.
 
-Otherwise the bot asks which project it is for. A member who names a project you did not allow is refused.
+With neither, the bot asks which project it is for: start the message with its name, like `#shop`. To set the default, right-click
+the app under **Library > Connected** and choose **Set Default Project**. A member who names a project you did not allow is refused.
 
 ## Approvals
 
@@ -239,7 +242,7 @@ A colleague reports a bug in `#web`. You are an owner, and `#shop` is your proje
 
 | What you see | What to do |
 | --- | --- |
-| The bot does not answer at all | Check that Volt runs and the computer is awake. **Library > Connected** shows the connection: **Connecting**, **Reconnecting**, **Not working** or **Off**. |
+| The bot does not answer at all | Check that Volt runs and the computer is awake. **Library > Connected** shows the connection: **Connecting**, **Reconnecting**, **Needs you** with the reason, or **Off**. |
 | It answers in a direct message, not in a channel | Name it with `@`. In Slack, invite it to the channel first. |
 | The pairing code is refused | It was older than 10 minutes. Send the bot a new direct message. |
 | No new code comes | You asked too often, or too many people are waiting. Approve or wait, then try again. |

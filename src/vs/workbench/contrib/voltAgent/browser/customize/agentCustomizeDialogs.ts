@@ -157,6 +157,8 @@ export interface IAgentCustomizeConfirmOptions {
 	readonly message: string;
 	readonly confirmLabel: string;
 	readonly destructive?: boolean;
+	/** Starts on Cancel, and Enter presses the button that has the focus: a key held from before confirms nothing. */
+	readonly cautious?: boolean;
 }
 
 /** A confirm in the same style as the name dialog. Resolves true on Confirm. */
@@ -193,7 +195,10 @@ export function showCustomizeConfirmDialog(host: HTMLElement, options: IAgentCus
 				e.preventDefault();
 				e.stopPropagation();
 				finish(false);
-			} else if (e.key === 'Enter') {
+			} else if (e.key === 'Tab' && options.cautious) {
+				e.preventDefault();
+				(getActiveElement() === cancel ? confirm : cancel).focus();
+			} else if (e.key === 'Enter' && !options.cautious) {
 				e.preventDefault();
 				e.stopPropagation();
 				finish(true);
@@ -207,6 +212,6 @@ export function showCustomizeConfirmDialog(host: HTMLElement, options: IAgentCus
 				finish(false);
 			}
 		}));
-		confirm.focus();
+		(options.cautious ? cancel : confirm).focus();
 	});
 }

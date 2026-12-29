@@ -118,6 +118,16 @@ export interface IChannelSecrets {
 	delete(key: string): Promise<void>;
 }
 
+/** A connected app that has to be delivered to at a public address. */
+export interface IChannelWebhookApp {
+	readonly kind: VoltChannelKind;
+	readonly label: string;
+	/** The headers the app is recognized by; they must arrive unchanged. Lower case. */
+	readonly headers: readonly string[];
+	/** The word the app sends once to check the address. */
+	readonly verifyToken?: string;
+}
+
 export interface IChannelLease extends IDisposable {
 	/** Another Volt took it over. */
 	readonly onDidLose: Event<void>;
@@ -135,7 +145,7 @@ export interface IChannelHostOptions extends IChannelPairingOptions, IChannelLed
 	readonly render: ChannelResultRenderer;
 	readonly secrets: IChannelSecrets;
 	readonly leases: IChannelLeases;
-	/** `redact` takes the connection's tokens out of anything logged. */
-	readonly createIO: (memory: IVoltChannelIO['memory'], redact: (text: string) => string) => IVoltChannelIO;
+	/** `redact` takes the connection's tokens out of anything logged; `vault` keeps the tokens it renews by itself. */
+	readonly createIO: (memory: IVoltChannelIO['memory'], redact: (text: string) => string, vault: NonNullable<IVoltChannelIO['vault']>) => IVoltChannelIO;
 	readonly log: (message: string) => void;
 }

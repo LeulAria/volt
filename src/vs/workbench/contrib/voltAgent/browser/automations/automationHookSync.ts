@@ -55,6 +55,7 @@ export class AutomationHookSync extends Disposable {
 	private readonly synced = new Map<string, string>();
 	private relayChain: Promise<void> = Promise.resolve();
 	private lastLocal = '';
+	private takes: ((delivery: IVoltHeldDelivery) => boolean) | undefined;
 
 	constructor(
 		@IAutomationService private readonly automations: IAutomationService,
@@ -174,7 +175,15 @@ export class AutomationHookSync extends Disposable {
 		}
 	}
 
+	/** Offers each delivery to another part of Volt first (chat apps). It returns true for its own, answers those itself, and does not hold up the rest. */
+	setDeliveryHandler(handler: (delivery: IVoltHeldDelivery) => boolean): void {
+		this.takes = handler;
+	}
+
 	private async handle(delivery: IVoltHeldDelivery): Promise<void> {
+		if (this.takes?.(delivery)) {
+			return;
+		}
 		const found = hookedTriggers(this.automations.list()).find(entry => entry.hook.id === delivery.hookId);
 		if (!found) {
 			await this.relay.ackDelivery(delivery.id, delivery.source, { status: 'failed', error: 'No automation uses this hook.' });

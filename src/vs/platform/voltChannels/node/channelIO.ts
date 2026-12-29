@@ -16,6 +16,7 @@ export interface IChannelIOOptions {
 	readonly log: (message: string) => void;
 	readonly redact: (text: string) => string;
 	readonly memory: IVoltChannelIO['memory'];
+	readonly vault?: IVoltChannelIO['vault'];
 }
 
 /** The network and the clock for channels, in Node. */
@@ -36,6 +37,7 @@ export function createChannelIO(options: IChannelIOOptions): IVoltChannelIO {
 		delay: wait,
 		log: message => options.log(options.redact(message)),
 		memory: options.memory,
+		vault: options.vault,
 	};
 }
 

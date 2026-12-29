@@ -3578,6 +3578,7 @@ export class AgentHomePane extends Disposable {
 					label, icon: createHomeLibraryIcon, wire: (button, store) => {
 						run(button, store, b => { void this.commandService.executeCommand(OPEN_LIBRARY_COMMAND_ID); b.blur(); }, label);
 						this.syncSectionButton(button, store, sections, 'library');
+						attachRailBadge(button, 'library', label, this.instantiationService, store);
 					},
 				};
 			}

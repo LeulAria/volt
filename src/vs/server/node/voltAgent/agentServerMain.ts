@@ -486,14 +486,16 @@ export async function main(argv: string[]): Promise<void> {
 	void automations.whenReady.catch(err => logService.warn('[volt agent server] automations did not load', err));
 	// Webhook triggers run here: deliveries the relay held while nothing was connected, and ones posted to the local URL.
 	disposables.add(new ServerRelay(protocol, relay));
-	disposables.add(instantiationService.createInstance(AutomationHookSync));
-	// Chat apps (Telegram, Slack): nothing runs until one is connected.
+	const hookSync = disposables.add(instantiationService.createInstance(AutomationHookSync));
+	// Chat apps (Telegram, Slack, Discord and more): nothing runs until one is connected.
 	const channels = disposables.add(instantiationService.createInstance(ServerChannels, protocol, {
 		dir: paths.dir,
 		environmentId: pairing.environmentId,
 		whenReady: automations.whenReady,
 		attachChat: (chatId, project) => instantiationService.invokeFunction(accessor => attachSessionToProject(accessor.get(IVoltSessionContextService), accessor.get(IAgentWorkspaceService), accessor.get(IAgentHistoryService), chatId, project)),
+		relay,
 	}));
+	hookSync.setDeliveryHandler(delivery => channels.takeDelivery(delivery));
 	const ownerOnly = (role: string) => {
 		if (role !== 'owner') {
 			throw Object.assign(new Error('Only Volt on this computer can pair or remove devices.'), { code: 'Forbidden' });

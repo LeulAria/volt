@@ -18,13 +18,14 @@ import { IContextViewService } from '../../../../../platform/contextview/browser
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { WorkbenchObjectTree } from '../../../../../platform/list/browser/listService.js';
 import { artifactKindIcon } from '../artifacts/agentArtifactInput.js';
+import { CONNECT_CHANNEL_COMMAND_ID } from '../channels/channelModel.js';
 import { createCustomizationKindIcon } from '../chrome/agentModeIcons.js';
 import { setAgentTooltip, setAgentTruncationTooltip } from '../chrome/agentTooltip.js';
 import { NEW_AGENT_COMMAND_ID, OPEN_AGENT_COMMAND_ID, OPEN_AGENT_CUSTOMIZE_COMMAND_ID } from '../editor/agentEditorInput.js';
 import { IVoltMenuHandle, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { showAgentHomeWelcome } from './agentHomeWelcome.js';
 import { ILibraryItem, ILibraryTreeNode, isLibraryEmpty, LIBRARY_HEADINGS, LIBRARY_PAGE_SIZE, LibraryHeading, LibraryKind, libraryNodeAriaLabel, libraryNodeDetail, libraryNodeId, libraryNodeLabel, LibraryNode, librarySourcesToLoad, libraryTree } from './agentLibraryModel.js';
-import { AgentLibrarySources, CONNECT_CHANNEL_COMMAND_ID } from './agentLibrarySources.js';
+import { AgentLibrarySources } from './agentLibrarySources.js';
 
 /** How the user left the tree, kept by the sidebar while another section shows. */
 export interface IAgentLibraryViewState {

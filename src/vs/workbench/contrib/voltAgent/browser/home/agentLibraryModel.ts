@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { localize } from '../../../../../nls.js';
 import { VoltArtifactKind } from '../../../../../platform/voltArtifacts/common/voltArtifacts.js';
 import { AgentCustomizationKind, kindInfo } from '../customize/agentCustomize.js';
@@ -55,6 +56,15 @@ export interface ILibraryItem {
 	/** Something other than project and chat to say on the row: a connection's state. */
 	readonly note?: string;
 	readonly open: (preserveFocus: boolean) => unknown;
+	/** More to do with it, in the row's menu after Open. */
+	readonly actions?: readonly ILibraryItemAction[];
+}
+
+export interface ILibraryItemAction {
+	readonly id: string;
+	readonly label: string;
+	readonly icon: ThemeIcon;
+	readonly run: () => unknown;
 }
 
 export interface ILibrarySourceState {

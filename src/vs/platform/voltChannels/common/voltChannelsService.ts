@@ -18,12 +18,21 @@ export interface IVoltChannelCatalogEntry extends IVoltChannelDescriptor {
 	readonly stage: 'beta' | 'preview';
 }
 
+export interface IVoltChannelWebhookState {
+	/** The address to enter in the app's console. */
+	readonly url?: string;
+	/** Why deliveries do not arrive now. */
+	readonly problem?: string;
+}
+
 export interface IVoltChannelConnection {
 	readonly kind: VoltChannelKind;
 	readonly label: string;
 	readonly state: VoltChannelState;
 	/** Why the last result did not arrive as it should, to show next to the state. */
 	readonly problem?: string;
+	/** For an app that only delivers to a public address. */
+	readonly webhook?: IVoltChannelWebhookState;
 	/** The project new work goes to when a message names none (a project's id). */
 	readonly defaultProject?: string;
 	/** The fields that are not secret, to fill the form again. */

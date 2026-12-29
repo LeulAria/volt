@@ -4,12 +4,16 @@
  *--------------------------------------------------------------------------------------------*/
 
 import assert from 'assert';
+import { Emitter, Event } from '../../../../base/common/event.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
 import { CHANNEL_APPROVAL_TTL_MS } from '../../common/channelLedger.js';
 import { channelPrompt } from '../../common/channelHost.js';
 import { ChannelPending } from '../../common/channelHostTypes.js';
 import { CHANNEL_CODE_TTL_MS } from '../../common/channelPeople.js';
+import { ntfyChannelProvider } from '../../common/channels/ntfy.js';
+import { twitchChannelProvider } from '../../common/channels/twitch.js';
 import { ChannelStore } from '../../common/channelStore.js';
+import { IVoltChannelAction, IVoltChannelIO, IVoltChannelMessage, IVoltChannelProvider, VoltChannelKind } from '../../common/voltChannels.js';
 import { ChannelWorld, IPosted, MemoryFiles, SLACK_APP_TOKEN, SLACK_BOT_TOKEN, settle, TELEGRAM_TOKEN, until } from './channelTestKit.js';
 
 suite('Volt channels: host', () => {
@@ -603,6 +607,106 @@ suite('Volt channels: host', () => {
 		await until('refused', () => w.telegram.posted.some(item => /Too many tasks/.test(item.text)));
 		await w.idle();
 		assert.deepStrictEqual([w.chats.started.length, w.store.bindings.map(item => item.chatId)], [1, ['agent-1']]);
+	});
+
+	/** An app that only hands over what the test gives it. */
+	function fakeApp(kind: VoltChannelKind, pairsInRooms = false) {
+		const received = disposables.add(new Emitter<IVoltChannelMessage>());
+		const acted = disposables.add(new Emitter<IVoltChannelAction>());
+		const posted: string[] = [];
+		const ios: IVoltChannelIO[] = [];
+		const provider: IVoltChannelProvider = {
+			descriptor: { ...ntfyChannelProvider.descriptor, kind, pairsInRooms, label: 'App', fields: [{ id: 'token', label: 'Token', secret: true }, { id: 'server', label: 'Server', optional: true }] },
+			create: (_values, io) => {
+				ios.push(io);
+				return {
+					kind, state: { kind: 'connected', account: '@bot' }, onDidChangeState: Event.None, onDidReceive: received.event, onDidAct: acted.event,
+					start: () => undefined, dispose: () => undefined,
+					send: async message => { posted.push(message.markdown); return { messageId: String(posted.length) }; },
+					edit: async () => undefined, receive: async () => ({ status: 200 }),
+				};
+			},
+		};
+		return { provider, received, acted, posted, ios };
+	}
+
+	test('an anonymous sender is never paired or trusted', async () => {
+		const app = fakeApp('ntfy');
+		const w = disposables.add(new ChannelWorld({ providers: [app.provider] }));
+		await w.host.connect('ntfy', { token: 'topic-secret' }, { defaultProject: 'p-volt' });
+		await settle();
+		const message = (id: string, anonymous: boolean): IVoltChannelMessage => ({ id, conversation: 'topic', direct: true, mentioned: true, from: { id: 'topic', name: 'ntfy', anonymous }, text: 'Fix the login test', at: 0 });
+		app.received.fire(message('1', true));
+		await w.idle();
+		assert.deepStrictEqual([app.posted, (await w.host.getState()).people, w.chats.started.length], [[], [], 0]);
+
+		// Not even when that id was let in before.
+		await w.store.setPerson({ kind: 'ntfy', id: 'topic', name: 'ntfy', role: 'owner', state: 'approved', at: 0 });
+		app.received.fire(message('2', true));
+		await w.idle();
+		assert.strictEqual(w.chats.started.length, 0);
+		app.received.fire(message('3', false));
+		await until('a chat', () => w.chats.started.length === 1);
+		await w.idle();
+	});
+
+	test('an app without direct messages gives the code to who names the bot', async () => {
+		assert.strictEqual(twitchChannelProvider.descriptor.pairsInRooms, true);
+		const app = fakeApp('twitch', true);
+		const w = disposables.add(new ChannelWorld({ providers: [app.provider] }));
+		await w.host.connect('twitch', { token: 'secret-token' }, { defaultProject: 'p-volt' });
+		await settle();
+		const write = async (id: string, mentioned: boolean) => {
+			app.received.fire({ id, conversation: '#room', thread: mentioned ? id : undefined, direct: false, mentioned, from: { id: '7', name: 'Ann' }, text: 'Fix the login test', at: 0 });
+			await w.idle();
+		};
+		await write('1', false);
+		assert.deepStrictEqual([app.posted, (await w.host.getState()).people], [[], []]);
+
+		await write('2', true);
+		const [person] = (await w.host.getState()).people;
+		assert.deepStrictEqual([person.id, person.state, app.posted.length, w.chats.started.length], ['7', 'pending', 1, 0]);
+		assert.ok(app.posted[0].includes(`${person.code!.slice(0, 4)}-${person.code!.slice(4)}`));
+
+		await w.host.approve('twitch', '7');
+		await write('3', false);
+		assert.strictEqual(w.chats.started.length, 0);
+		await write('4', true);
+		assert.deepStrictEqual([w.chats.started.length, w.chats.started[0].prompt.sender.role], [1, 'member']);
+	});
+
+	test('renewed tokens survive a restart in the secret store, stay out of logs, and go with the connection', async () => {
+		const app = fakeApp('twitch');
+		const w: ChannelWorld = disposables.add(new ChannelWorld({
+			providers: [app.provider],
+			createIO: (memory, redact, vault) => ({
+				fetch: () => Promise.reject(new Error('not used')), socket: () => { throw new Error('not used'); }, connect: () => Promise.reject(new Error('not used')),
+				now: () => 0, delay: async () => undefined, log: text => w.logs.push(redact(text)), memory, vault,
+			}),
+		}));
+		const key = 'volt.channels.twitch.vault';
+		const reconnect = async (token: string) => { await w.host.connect('twitch', { token }); await settle(); };
+		await reconnect('first-token');
+		app.ios[0].vault!.set('tokens', JSON.stringify({ access: 'renewed-access', name: 'someone' }));
+		app.ios[0].log('failed with renewed-access for someone');
+		await w.idle();
+		assert.deepStrictEqual(w.logs.filter(line => line.startsWith('failed')), ['failed with [hidden] for someone']);
+		assert.deepStrictEqual(JSON.parse(w.secrets.get(key)!), { tokens: '{"access":"renewed-access","name":"someone"}' });
+
+		// The same account again keeps them; the old connection cannot write any more.
+		await reconnect('first-token');
+		assert.match(app.ios[1].vault!.get('tokens')!, /renewed-access/);
+		app.ios[0].vault!.set('tokens', 'late');
+		await w.idle();
+		assert.match(w.secrets.get(key)!, /renewed-access/);
+
+		// Another account starts clean.
+		await reconnect('second-token');
+		assert.deepStrictEqual([app.ios[2].vault!.get('tokens'), w.secrets.has(key)], [undefined, false]);
+
+		app.ios[2].vault!.set('tokens', 'again-renewed');
+		await w.host.disconnect('twitch');
+		assert.deepStrictEqual([...w.secrets.keys()], []);
 	});
 
 	test('the store keeps its size and refuses files of a newer Volt', async () => {

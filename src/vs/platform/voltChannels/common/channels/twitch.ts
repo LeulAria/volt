@@ -169,7 +169,7 @@ export const twitchChannelProvider: IVoltChannelProvider = {
 	descriptor: {
 		kind: 'twitch',
 		label: 'Twitch',
-		description: localize('voltChannels.twitch.description', "Mention a bot account in your Twitch chat. Answers are public and short."),
+		description: localize('voltChannels.twitch.description', "Mention a bot account in your Twitch chat. Codes, requests and answers are public and short."),
 		transport: 'outbound',
 		fields: [
 			{ id: 'channels', label: localize('voltChannels.twitch.channels', "Channel"), description: localize('voltChannels.twitch.channels.where', "The name in twitch.tv/name. Separate several with commas."), placeholder: 'my_channel' },
@@ -180,6 +180,7 @@ export const twitchChannelProvider: IVoltChannelProvider = {
 		],
 		capabilities: { edit: false, buttons: false, threads: true, maxLength: 480 },
 		docs: '/docs/tools/chat-apps/twitch',
+		pairsInRooms: true,
 		preview: true,
 	},
 	create: (values, io) => new TwitchChannel(values, io),
