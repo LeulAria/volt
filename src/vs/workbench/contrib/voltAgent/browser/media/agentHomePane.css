@@ -3310,6 +3310,11 @@ html.volt-layout-agent-window body {
 	pointer-events: none;
 }
 
+/* Only finished chats to read. */
+.volt-agent-activity-dot.quiet {
+	background: var(--vscode-descriptionForeground);
+}
+
 .volt-agent-activity-dot.hidden {
 	display: none;
 }

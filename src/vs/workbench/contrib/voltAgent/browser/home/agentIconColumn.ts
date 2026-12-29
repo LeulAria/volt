@@ -116,8 +116,8 @@ export class AgentIconColumn extends Disposable {
 
 	private more: HTMLButtonElement | undefined;
 	private current: HTMLElement | undefined;
-	/** What is new behind each view no slot shows. */
-	private readonly news = new Map<string, number>();
+	/** The views no slot shows with something new; `quiet` when that is only finished chats to read. */
+	private readonly news = new Map<string, 'counted' | 'quiet'>();
 	private hint: HTMLElement | undefined;
 
 	constructor(
@@ -185,13 +185,17 @@ export class AgentIconColumn extends Disposable {
 
 		this.news.clear();
 		const views = this.additionalViews();
-		const setNews = (id: string, count: number) => {
-			this.news.set(id, count);
+		const setNews = (id: string, count: number, quiet = false) => {
+			if (count > 0 || quiet) {
+				this.news.set(id, count > 0 ? 'counted' : 'quiet');
+			} else {
+				this.news.delete(id);
+			}
 			this.sync();
 		};
 		for (const [id, kind] of COUNTED_ITEMS) {
 			if (views.includes(id)) {
-				watchRailCount(getWindow(more), kind, '', this.instantiationService, store, count => setNews(id, count));
+				watchRailCount(getWindow(more), kind, '', this.instantiationService, store, (count, _name, tone) => setNews(id, count, tone === 'dot'));
 			}
 		}
 		if (views.includes('volt.fleet')) {
@@ -284,9 +288,12 @@ export class AgentIconColumn extends Disposable {
 		}
 		const overflowed = this.overflowed();
 		const views = this.additionalViews();
-		const news = [...this.news.values()].some(count => count > 0)
-			|| overflowed.some(item => !!item.querySelector('.volt-agent-footer-badge:not(.hidden)'));
-		more.querySelector('.volt-agent-activity-dot')?.classList.toggle('hidden', !news);
+		const counted = [...this.news.values()].includes('counted')
+			|| overflowed.some(item => !!item.querySelector('.volt-agent-footer-badge:not(.hidden, .dot)'));
+		const news = counted || this.news.size > 0 || overflowed.some(item => !!item.querySelector('.volt-agent-footer-badge.dot'));
+		const dot = more.querySelector('.volt-agent-activity-dot');
+		dot?.classList.toggle('hidden', !news);
+		dot?.classList.toggle('quiet', !counted);
 		const label = news ? localize('voltAgent.iconColumn.moreNews', "Additional Views, something new") : localize('voltAgent.iconColumn.more', "Additional Views");
 		if (more.getAttribute('aria-label') !== label) {
 			more.setAttribute('aria-label', label);

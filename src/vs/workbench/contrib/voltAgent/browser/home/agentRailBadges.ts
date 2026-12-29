@@ -22,13 +22,14 @@ import { countUnseenAutomationRuns, countUnseenPullRequests, markPullRequestsSee
 /** The sidebar icons that count what the user has not seen (Fleet keeps its own count, agentHomeFooterActions.ts). */
 export type AgentRailBadge = 'inbox' | 'pullRequests' | 'automations';
 
-/** Amber for what waits on the user, quiet for what is only news; none is the accent. */
-export type AgentRailBadgeTone = 'needs-you' | 'neutral';
+/** Amber for what waits on the user; `dot` is a quiet dot with no number, for what is only news; none is the accent. */
+export type AgentRailBadgeTone = 'needs-you' | 'dot';
 
 interface IRailCount {
 	readonly read: () => number;
-	/** The button's name while it counts something. */
+	/** The button's name while it shows a count or a dot. */
 	readonly name: (count: number) => string;
+	/** With `dot` the badge shows although the count is zero. */
 	readonly tone?: () => AgentRailBadgeTone | undefined;
 	readonly events: readonly Event<unknown>[];
 }
@@ -44,8 +45,8 @@ const SETTLE_MS = 200;
 const seenEmitter = new Emitter<AgentRailBadge>();
 
 /**
- * The count badge on a sidebar icon: a small filled circle in its top corner, hidden at zero, with
- * the count in the button's name too. Returns the setter; `tone` picks the colour.
+ * The count badge on a sidebar icon: a small filled circle in its top corner, hidden at zero (unless
+ * it is a dot), with the count in the button's name too. Returns the setter; `tone` picks the look.
  */
 export function createRailBadge(button: HTMLButtonElement, label: string): (count: number, name?: string, tone?: AgentRailBadgeTone) => void {
 	button.classList.add('volt-has-rail-badge');
@@ -58,12 +59,18 @@ export function createRailBadge(button: HTMLButtonElement, label: string): (coun
 			return;
 		}
 		shown = key;
-		badge.textContent = railBadgeText(count);
-		badge.classList.toggle('hidden', count <= 0);
+		const dot = tone === 'dot';
+		badge.textContent = dot ? '' : railBadgeText(count);
+		badge.classList.toggle('hidden', count <= 0 && !dot);
 		badge.classList.toggle('needs-you', tone === 'needs-you');
-		badge.classList.toggle('neutral', tone === 'neutral');
-		button.setAttribute('aria-label', count > 0 && name ? name : label);
+		badge.classList.toggle('dot', dot);
+		button.setAttribute('aria-label', (count > 0 || dot) && name ? name : label);
 	};
+}
+
+/** The Inbox's badge: amber while chats need the user, else a dot while finished ones are unread. */
+export function inboxBadgeTone(needsYou: number, done: number): AgentRailBadgeTone | undefined {
+	return needsYou > 0 ? 'needs-you' : done > 0 ? 'dot' : undefined;
 }
 
 /**
@@ -86,13 +93,12 @@ export function watchRailCount(targetWindow: Window & typeof globalThis, kind: A
 				if (!inbox) {
 					return undefined;
 				}
-				// One count at a time: what needs the user, or with none of those what finished.
+				// Only what needs the user is counted; what finished unread is a dot.
 				return {
-					read: () => inbox.model.needsYou.length || inbox.model.done,
-					name: (n: number) => inbox.model.needsYou.length
-						? n === 1 ? localize('voltAgent.rail.inboxNeedsYouOne', "{0}, 1 needs you", label) : localize('voltAgent.rail.inboxNeedsYou', "{0}, {1} need you", label, n)
-						: localize('voltAgent.rail.inboxDone', "{0}, {1} done", label, n),
-					tone: () => inbox.model.needsYou.length ? 'needs-you' : 'neutral',
+					read: () => inbox.model.needsYou.length,
+					name: (n: number) => n === 0 ? localize('voltAgent.rail.inboxFinished', "{0}, finished chats to read", label)
+						: n === 1 ? localize('voltAgent.rail.inboxNeedsYouOne', "{0}, 1 needs you", label) : localize('voltAgent.rail.inboxNeedsYou', "{0}, {1} need you", label, n),
+					tone: () => inboxBadgeTone(inbox.model.needsYou.length, inbox.model.done),
 					events: [inbox.onDidChange],
 				};
 			}
@@ -151,7 +157,9 @@ export function watchRailCount(targetWindow: Window & typeof globalThis, kind: A
 	}
 	const sync = () => {
 		const n = count.read();
-		onCount(n, n > 0 ? count.name(n) : undefined, n > 0 ? count.tone?.() : undefined);
+		const tone = count.tone?.();
+		const shows = n > 0 || tone === 'dot';
+		onCount(n, shows ? count.name(n) : undefined, shows ? tone : undefined);
 	};
 	const scheduler = store.add(new RunOnceScheduler(sync, SETTLE_MS));
 	for (const event of count.events) {
