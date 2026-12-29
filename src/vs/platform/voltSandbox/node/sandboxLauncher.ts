@@ -32,7 +32,7 @@ import { PrincipalRegistry } from './principalRegistry.js';
 import { IPreparedSandbox, SandboxManager } from './sandboxManager.js';
 import { HostStartResult, killTagged, SandboxSupervisor } from './supervisor.js';
 import { SandboxedExtensionHosts } from './extensionHostSandbox.js';
-import { sandboxHostFacts } from './sandboxResolver.js';
+import { realReadRoots, sandboxHostFacts } from './sandboxResolver.js';
 import { SandboxConfirmation } from './sandboxBackends.js';
 
 const execFileAsync = promisify(execFile);
@@ -339,6 +339,7 @@ export class VoltSandboxLauncher extends Disposable {
 		if (endpointPorts.length) {
 			request = { ...request, loopbackPorts: [...request.loopbackPorts ?? [], ...endpointPorts] };
 		}
+		request = await realReadRoots(request);
 		const host = await this.hostFacts();
 		// An agent this OS's sandbox cannot hold (a random listening port on macOS): refused before
 		// anything is prepared, with the reason the chat shows next to "Turn off sandbox for this chat".
@@ -433,7 +434,7 @@ export class VoltSandboxLauncher extends Disposable {
 		}
 		const host = await this.hostFacts();
 		// The server's own request: the chat's rules, without the chat's agent state.
-		const { stateKey: _stateKey, ...request } = launch.sandbox;
+		const { stateKey: _stateKey, ...request } = await realReadRoots(launch.sandbox);
 		const subject = chatSubject(launch.chatId);
 		const judgeAs = corePrincipal(`mcp-launch:${launch.chatId}`, subject, 'mcp');
 		/** What the policy files narrowed to, as of the latest compute: the resolver checks it at each (re)start. */

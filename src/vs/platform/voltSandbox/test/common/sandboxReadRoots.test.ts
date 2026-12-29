@@ -32,6 +32,15 @@ suite('Volt sandbox: a project space\'s read roots', () => {
 		assert.deepStrictEqual(policy([HOME, '/', '/Users', 'relative']).read, policy([]).read);
 	});
 
+	test('credentials are never on the read list, in any spelling, with the network on or off', () => {
+		for (const network of [false, true]) {
+			const before = policy([], { network }).read;
+			const roots = ['.ssh', '.ssh/keys', '.SSH', 'docs/../.ssh', '.aws', '.gnupg', '.config/gh', 'Library/Keychains', '.netrc', '.volt/accounts', 'app/.env'].map(name => `${HOME}/${name}`);
+			assert.deepStrictEqual(policy([...roots, '/Users/other/.ssh'], { network }).read, before);
+			assert.ok(policy([`${HOME}/.sshfs-notes`], { network }).read.includes(`${HOME}/.sshfs-notes`), 'only a whole name');
+		}
+	});
+
 	test('a root adds exactly itself to what is readable, never the folder that holds it', () => {
 		const roots = [`${HOME}/Desktop/assets`, `${HOME}/Desktop/brand.pdf`];
 		const before = new Set(policy([]).read);

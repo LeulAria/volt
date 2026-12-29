@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { posix } from '../../../base/common/path.js';
 import { IVoltSandboxPolicy, SANDBOX_POLICY_SCHEMA_VERSION } from './sandboxSchema.js';
 
 /**
@@ -164,6 +165,24 @@ export function protectedEditTarget(path: string): string | undefined {
 
 export function protectedEntries(root: '${workspace}'): string[] {
 	return [...PROTECTED_ROOT_NAMES.map(name => `${root}/${name}`), ...PROTECTED_GIT_PATTERNS];
+}
+
+/** A home folder by its usual place, for a caller that does not know this user's (and for other users'). */
+const USUAL_HOME = /^(?:\/(?:users|home)\/[^/]+|\/(?:var\/)?root|[a-z]:\/users\/[^/]+)(?=\/)/;
+
+/**
+ * Whether `path` is, or is inside, what {@link credentialDenyEntries} denies: a credential folder or
+ * file of `home` (or of any home in its usual place), or a secrets file by name. In any case, as
+ * macOS and Windows open `~/.SSH` too.
+ */
+export function isCredentialPath(path: string, home?: string): boolean {
+	const fold = (value: string) => posix.normalize(value.trim().replace(/\\/g, '/')).replace(/^\/(?=[a-z]:\/)/i, '').replace(/(?<=.)\/+$/, '').normalize('NFC').toLowerCase().replace(/^\/private(?=\/var\/)/, '');
+	const target = fold(path);
+	const homes = [home ? fold(home) : undefined, USUAL_HOME.exec(target)?.[0]];
+	if (homes.some(root => root && CREDENTIAL_HOME_PATHS.some(entry => `${target}/`.startsWith(`${root}/${entry.toLowerCase()}/`)))) {
+		return true;
+	}
+	return SECRET_FILE_PATTERNS.some(pattern => target.endsWith(pattern.slice('**'.length)));
 }
 
 /** Credential denies as `deny` entries. */

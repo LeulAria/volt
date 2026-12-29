@@ -95,6 +95,19 @@ export async function canonicalPath(path: string, realpath: Realpath = p => fs.r
 }
 
 /**
+ * A project space's read roots as the real paths behind them, before a policy is made of them: the
+ * rules about credentials, the home folder and temp go by the path, and a link would pass them
+ * under its own name. One that does not exist keeps its name (the resolver drops it).
+ */
+export async function realReadRoots<T extends { readonly extraReadRoots?: readonly string[] }>(request: T): Promise<T> {
+	if (!request.extraReadRoots?.length) {
+		return request;
+	}
+	const real = await Promise.all(request.extraReadRoots.map(async root => isAbsolute(root) ? (await canonicalPath(root)).path : root));
+	return { ...request, extraReadRoots: unique(real) };
+}
+
+/**
  * {@link canonicalPath} for one resolution: each path's answer is looked up once, and every lookup
  * of the run can be in flight together. A profile names a few hundred paths, most below the same
  * missing parents (`~/.config/…`); one at a time that was 560 `realpath` calls in a row for the

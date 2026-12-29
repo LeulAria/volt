@@ -126,6 +126,15 @@ export async function readRootFolders(roots: readonly string[], path: string, pl
 	return real.filter((root): root is string => !!root).map(root => fold(root) === fold(path) ? dirname(path) : root);
 }
 
+/** A chat's settings for judging a write: its read roots under the real path too, so a link into a temp folder stays read only. */
+export async function withRealReadRoots<T extends { readonly extraReadRoots?: readonly string[] }>(chat: T): Promise<T> {
+	if (!chat.extraReadRoots?.length) {
+		return chat;
+	}
+	const real = await Promise.all(chat.extraReadRoots.filter(root => isAbsolute(root)).map(root => fs.realpath(root).catch(() => root)));
+	return { ...chat, extraReadRoots: [...new Set([...chat.extraReadRoots, ...real])] };
+}
+
 function checkFloor(request: ISafeOpenRequest, finalPath: string): void {
 	const why = request.floor?.(finalPath);
 	if (why) {

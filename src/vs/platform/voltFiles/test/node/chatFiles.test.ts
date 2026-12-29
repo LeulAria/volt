@@ -173,6 +173,11 @@ suite('Volt race-free files for a sandboxed chat\'s own tools (SEC3-3)', () => {
 		for (const rel of ['private.txt', 'brand.pdf.bak', 'assets/link.txt', 'assets/../private.txt']) {
 			assert.strictEqual((await chatFileOp(request(f, 'read', `${desk}/${rel}`, { sandbox }), f.options)).ok, false, rel);
 		}
+		// Temp is writable to the chat, but not the root in it that a link names.
+		const shared = join(f.base, 'tmp', 'shared');
+		await fs.mkdir(shared, { recursive: true });
+		await fs.symlink(shared, join(desk, 'shared'));
+		assert.strictEqual((await chatFileOp(request(f, 'write', join(shared, 'a.txt'), { sandbox: { ...WORKSPACE_WRITE, extraReadRoots: [join(desk, 'shared')] }, content: 'x' }), f.options)).ok, false, 'a linked root in temp');
 		// The home folder, a folder above it, or a link to it opens nothing.
 		await fs.symlink(f.home, join(f.base, 'home-link'));
 		for (const root of [f.home, f.base, '/', join(f.base, 'home-link')]) {

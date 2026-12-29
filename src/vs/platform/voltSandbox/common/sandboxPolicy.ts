@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { AGENT_OVERLAYS, IAgentStatePlan } from './agentState.js';
-import { AGENT_CONFIG_NAMES, AGENT_ENV_INHERIT, agentSystemReadPaths, CREDENTIAL_HOME_PATHS, credentialDenyEntries, HOME_TOOLCHAIN_PATHS, isSecretEnvName, PROTECTED_GIT_PATTERNS, PROTECTED_ROOT_NAMES, XCRUN_CACHE } from './sandboxProfiles.js';
+import { AGENT_CONFIG_NAMES, AGENT_ENV_INHERIT, agentSystemReadPaths, CREDENTIAL_HOME_PATHS, credentialDenyEntries, HOME_TOOLCHAIN_PATHS, isCredentialPath, isSecretEnvName, PROTECTED_GIT_PATTERNS, PROTECTED_ROOT_NAMES, XCRUN_CACHE } from './sandboxProfiles.js';
 import { IVoltSandboxPolicy, SandboxDimension } from './sandboxSchema.js';
 
 /**
@@ -720,7 +720,8 @@ export function agentSandboxPolicy(request: IVoltSandboxRequest, host: IAgentSan
 	const usable = (paths: readonly string[] | undefined) => (paths ?? []).map(normalizeSandboxPath).filter(isAbsolute).filter(root => root !== '/' && !isPathInside(home, root));
 	const workspace = usable(request.workspaceRoots);
 	const extra = usable(request.extraWritableRoots);
-	const readable = usable(request.extraReadRoots);
+	// Never a credential folder: `~/.ssh` is not in the deny list below when the network is on.
+	const readable = usable(request.extraReadRoots).filter(root => !isCredentialPath(root, home));
 	const at = (relative: string) => `${home}/${relative}`;
 
 	const write = unique([
