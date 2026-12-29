@@ -32,6 +32,7 @@ import { disposableTimeout, RunOnceScheduler } from '../../../../../base/common/
 import { Action, IAction, Separator, SubmenuAction, toAction } from '../../../../../base/common/actions.js';
 import { isMacintosh } from '../../../../../base/common/platform.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
+import { COPY_CHAT_LINK_COMMAND_ID } from '../links/voltLinkActions.js';
 import { Disposable, DisposableMap, DisposableStore, dispose, IDisposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { basename } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
@@ -4806,6 +4807,7 @@ export class AgentHomePane extends Disposable {
 						] : []),
 						// A chat not sent yet has no stored title to rename.
 						item('rename', localize('voltAgent.home.rename', "Rename"), () => createHomeMenuIcon('rename'), RENAME_AGENT_CHAT_COMMAND_ID, () => this.startRename(session), !this.history.get(session.id)),
+						item('copyLink', localize('voltAgent.home.copyLink', "Copy Link"), Codicon.link, undefined, () => this.commandService.executeCommand(COPY_CHAT_LINK_COMMAND_ID, session.id), !this.history.get(session.id)),
 					],
 				},
 				// A chat in a group the user made: back out to the list, as Remove from Group on its right-click menu.
@@ -5270,6 +5272,7 @@ export class AgentHomePane extends Disposable {
 				new Action('volt.home.select', localize('voltAgent.home.openMultipleInNewWindow', "Open Multiple Chats in New Window…"), undefined, true, () => this.startSelecting(session)),
 			] : []),
 			this.renameAction(session),
+			new Action('volt.home.copyLink', localize('voltAgent.home.copyLink', "Copy Link"), undefined, !!this.history.get(session.id), () => this.commandService.executeCommand(COPY_CHAT_LINK_COMMAND_ID, session.id)),
 			new Action('volt.home.pin', session.pinned ? localize('voltAgent.home.unpin', "Unpin") : localize('voltAgent.home.pin', "Pin"), undefined, !session.archived, () => this.lifecycle.setPinned(session.id, !session.pinned)),
 			...(session.archived ? [] : this.chatGroupActions(session)),
 			new Separator(),

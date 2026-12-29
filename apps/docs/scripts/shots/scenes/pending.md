@@ -155,6 +155,15 @@ heading given here and delete its entry. "No scene" means a scene has to be writ
 <Screenshot src="/docs/shots/remote/cloud-machines-2.webp" alt="The size picker for a new AWS machine, listing sizes with their hourly prices" caption="Pick a size. Prices are for your region." />
 ```
 
+## remote/web-and-phone-2
+
+`remote/web-and-phone.mdx`, under **Links to a chat or a file**. No scene: open `/open#volt%3A%2F%2Finbox` on the site in a
+browser without Volt and wait 2 seconds.
+
+```mdx
+<Screenshot src="/docs/shots/remote/web-and-phone-2.webp" alt="The getvolt.dev open page: Didn't open? with Try Again, Open in Browser and Get Volt" caption="The page tries the Volt app first, then offers the other ways in." />
+```
+
 ## remote/remote-devices-2
 
 `remote/remote-devices.mdx`, under **Steer a chat from your phone**. No scene.

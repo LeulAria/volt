@@ -13,7 +13,10 @@ const config = getDefaultConfig(__dirname);
 const core = path.resolve(__dirname, '../client-core');
 const widgets = path.resolve(__dirname, '../mobile-widgets');
 
-config.watchFolders = [core, widgets];
+// client-core re-exports the desktop's volt:// link parser from here (it imports nothing).
+const links = path.resolve(__dirname, '../../src/vs/platform/voltLinks/common');
+
+config.watchFolders = [core, widgets, links];
 config.resolver.nodeModulesPaths = [path.resolve(__dirname, 'node_modules')];
 config.resolver.extraNodeModules = {
 	'@volt/client-core': core,

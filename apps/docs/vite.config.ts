@@ -75,6 +75,8 @@ const DOCS_REDIRECT_ROUTES = Object.entries(DOCS_REDIRECTS).map(
 export default defineConfig({
   server: {
     port: 3000,
+    // /open runs the desktop's own link parser (src/lib/voltOpen.ts).
+    fs: { allow: [".", "../../src/vs/platform/voltLinks/common"] },
   },
   plugins: [
     changelogSource(),
@@ -113,6 +115,7 @@ export default defineConfig({
         { path: "/privacy" },
         { path: "/donors" },
         { path: "/login" },
+        { path: "/open" },
         // Markdown versions of the site's pages, for agents (src/lib/agentMarkdown.ts). Not /index.md:
         // the home page has no prerendered index.html, so a static index.md would be what Vercel serves
         // at `/` to browsers too. The server function answers /index.md instead.

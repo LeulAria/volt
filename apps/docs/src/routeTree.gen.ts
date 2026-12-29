@@ -26,10 +26,13 @@ import { Route as LlmsFullDottxtRouteImport } from './routes/llms-full[.]txt'
 import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as LoginDotmdRouteImport } from './routes/login[.]md'
+import { Route as OpenRouteImport } from './routes/open'
 import { Route as OpenapiDotjsonRouteImport } from './routes/openapi[.]json'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as PrivacyDotmdRouteImport } from './routes/privacy[.]md'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as DotwellKnownAppleAppSiteAssociationRouteImport } from './routes/[.]well-known.apple-app-site-association'
+import { Route as DotwellKnownAssetlinksDotjsonRouteImport } from './routes/[.]well-known.assetlinks[.]json'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as ApiSearchRouteImport } from './routes/api/search'
 import { Route as ApiVoltsRouteImport } from './routes/api/volts'
@@ -122,6 +125,11 @@ const LoginDotmdRoute = LoginDotmdRouteImport.update({
   path: '/login.md',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OpenRoute = OpenRouteImport.update({
+  id: '/open',
+  path: '/open',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OpenapiDotjsonRoute = OpenapiDotjsonRouteImport.update({
   id: '/openapi.json',
   path: '/openapi.json',
@@ -142,6 +150,18 @@ const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DotwellKnownAppleAppSiteAssociationRoute =
+  DotwellKnownAppleAppSiteAssociationRouteImport.update({
+    id: '/.well-known/apple-app-site-association',
+    path: '/.well-known/apple-app-site-association',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const DotwellKnownAssetlinksDotjsonRoute =
+  DotwellKnownAssetlinksDotjsonRouteImport.update({
+    id: '/.well-known/assetlinks.json',
+    path: '/.well-known/assetlinks.json',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiMcpRoute = ApiMcpRouteImport.update({
   id: '/api/mcp',
   path: '/api/mcp',
@@ -191,10 +211,13 @@ export interface FileRoutesByFullPath {
   '/llms.txt': typeof LlmsDottxtRoute
   '/login': typeof LoginRoute
   '/login.md': typeof LoginDotmdRoute
+  '/open': typeof OpenRoute
   '/openapi.json': typeof OpenapiDotjsonRoute
   '/privacy': typeof PrivacyRoute
   '/privacy.md': typeof PrivacyDotmdRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/.well-known/apple-app-site-association': typeof DotwellKnownAppleAppSiteAssociationRoute
+  '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/search': typeof ApiSearchRoute
   '/api/volts': typeof ApiVoltsRoute
@@ -220,10 +243,13 @@ export interface FileRoutesByTo {
   '/llms.txt': typeof LlmsDottxtRoute
   '/login': typeof LoginRoute
   '/login.md': typeof LoginDotmdRoute
+  '/open': typeof OpenRoute
   '/openapi.json': typeof OpenapiDotjsonRoute
   '/privacy': typeof PrivacyRoute
   '/privacy.md': typeof PrivacyDotmdRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/.well-known/apple-app-site-association': typeof DotwellKnownAppleAppSiteAssociationRoute
+  '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/search': typeof ApiSearchRoute
   '/api/volts': typeof ApiVoltsRoute
@@ -250,10 +276,13 @@ export interface FileRoutesById {
   '/llms.txt': typeof LlmsDottxtRoute
   '/login': typeof LoginRoute
   '/login.md': typeof LoginDotmdRoute
+  '/open': typeof OpenRoute
   '/openapi.json': typeof OpenapiDotjsonRoute
   '/privacy': typeof PrivacyRoute
   '/privacy.md': typeof PrivacyDotmdRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/.well-known/apple-app-site-association': typeof DotwellKnownAppleAppSiteAssociationRoute
+  '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/search': typeof ApiSearchRoute
   '/api/volts': typeof ApiVoltsRoute
@@ -281,10 +310,13 @@ export interface FileRouteTypes {
     | '/llms.txt'
     | '/login'
     | '/login.md'
+    | '/open'
     | '/openapi.json'
     | '/privacy'
     | '/privacy.md'
     | '/sitemap.xml'
+    | '/.well-known/apple-app-site-association'
+    | '/.well-known/assetlinks.json'
     | '/api/mcp'
     | '/api/search'
     | '/api/volts'
@@ -310,10 +342,13 @@ export interface FileRouteTypes {
     | '/llms.txt'
     | '/login'
     | '/login.md'
+    | '/open'
     | '/openapi.json'
     | '/privacy'
     | '/privacy.md'
     | '/sitemap.xml'
+    | '/.well-known/apple-app-site-association'
+    | '/.well-known/assetlinks.json'
     | '/api/mcp'
     | '/api/search'
     | '/api/volts'
@@ -339,10 +374,13 @@ export interface FileRouteTypes {
     | '/llms.txt'
     | '/login'
     | '/login.md'
+    | '/open'
     | '/openapi.json'
     | '/privacy'
     | '/privacy.md'
     | '/sitemap.xml'
+    | '/.well-known/apple-app-site-association'
+    | '/.well-known/assetlinks.json'
     | '/api/mcp'
     | '/api/search'
     | '/api/volts'
@@ -369,10 +407,13 @@ export interface RootRouteChildren {
   LlmsDottxtRoute: typeof LlmsDottxtRoute
   LoginRoute: typeof LoginRoute
   LoginDotmdRoute: typeof LoginDotmdRoute
+  OpenRoute: typeof OpenRoute
   OpenapiDotjsonRoute: typeof OpenapiDotjsonRoute
   PrivacyRoute: typeof PrivacyRoute
   PrivacyDotmdRoute: typeof PrivacyDotmdRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  DotwellKnownAppleAppSiteAssociationRoute: typeof DotwellKnownAppleAppSiteAssociationRoute
+  DotwellKnownAssetlinksDotjsonRoute: typeof DotwellKnownAssetlinksDotjsonRoute
   ApiMcpRoute: typeof ApiMcpRoute
   ApiSearchRoute: typeof ApiSearchRoute
   ApiVoltsRoute: typeof ApiVoltsRoute
@@ -502,6 +543,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginDotmdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/open': {
+      id: '/open'
+      path: '/open'
+      fullPath: '/open'
+      preLoaderRoute: typeof OpenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/openapi.json': {
       id: '/openapi.json'
       path: '/openapi.json'
@@ -528,6 +576,20 @@ declare module '@tanstack/react-router' {
       path: '/sitemap.xml'
       fullPath: '/sitemap.xml'
       preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/.well-known/apple-app-site-association': {
+      id: '/.well-known/apple-app-site-association'
+      path: '/.well-known/apple-app-site-association'
+      fullPath: '/.well-known/apple-app-site-association'
+      preLoaderRoute: typeof DotwellKnownAppleAppSiteAssociationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/.well-known/assetlinks.json': {
+      id: '/.well-known/assetlinks.json'
+      path: '/.well-known/assetlinks.json'
+      fullPath: '/.well-known/assetlinks.json'
+      preLoaderRoute: typeof DotwellKnownAssetlinksDotjsonRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/mcp': {
@@ -593,10 +655,14 @@ const rootRouteChildren: RootRouteChildren = {
   LlmsDottxtRoute: LlmsDottxtRoute,
   LoginRoute: LoginRoute,
   LoginDotmdRoute: LoginDotmdRoute,
+  OpenRoute: OpenRoute,
   OpenapiDotjsonRoute: OpenapiDotjsonRoute,
   PrivacyRoute: PrivacyRoute,
   PrivacyDotmdRoute: PrivacyDotmdRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  DotwellKnownAppleAppSiteAssociationRoute:
+    DotwellKnownAppleAppSiteAssociationRoute,
+  DotwellKnownAssetlinksDotjsonRoute: DotwellKnownAssetlinksDotjsonRoute,
   ApiMcpRoute: ApiMcpRoute,
   ApiSearchRoute: ApiSearchRoute,
   ApiVoltsRoute: ApiVoltsRoute,
