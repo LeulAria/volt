@@ -1,0 +1,34 @@
+[
+  {
+    "palette": "New Agent",
+    "after": 2000
+  },
+  {
+    "palette": "Open Browser",
+    "after": 2500
+  },
+  {
+    "type": "localhost:3000"
+  },
+  {
+    "key": "Enter",
+    "after": 3000
+  },
+  {
+    "click": "Design Mode",
+    "after": 1200
+  },
+  {
+    "clickAt": [1100, 330],
+    "after": 1200
+  },
+  {
+    "type": "Make this button green"
+  },
+  {
+    "wait": 600
+  },
+  {
+    "shot": "/private/tmp/vd-shots/raw/workspace/browser-2.png"
+  }
+]

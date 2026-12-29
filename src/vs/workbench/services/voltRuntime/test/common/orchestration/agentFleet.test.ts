@@ -229,6 +229,12 @@ suite('Volt fleet: projects, servers, groups and routing', () => {
 		assert.deepStrictEqual(describeRelations(relationsOf('agent-z', origins, forks), link), []);
 	});
 
+	test('a chat app thread a chat came from survives a round trip; a malformed one is dropped, not the record', () => {
+		const origins = withThreadOrigin([], { id: 'agent-b', source: { kind: 'channel', channel: 'slack', conversation: 'C1', thread: '17.2', person: 'U7' }, at: 1 });
+		assert.deepStrictEqual(parseThreadOrigins(JSON.stringify(origins)), origins);
+		assert.deepStrictEqual(parseThreadOrigins('[{"id":"a","at":1,"source":{"kind":"channel","channel":"slack"}},{"id":"b","at":2,"source":null}]'), [{ id: 'a', at: 1 }, { id: 'b', at: 2 }]);
+	});
+
 	test('two checkouts changing one file, and two chats working in one checkout, are both named', () => {
 		assert.strictEqual(changedPath(' M src/a.ts'), 'src/a.ts');
 		assert.strictEqual(changedPath('R  old/name.ts -> new/name.ts'), 'new/name.ts');

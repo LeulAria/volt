@@ -1,0 +1,16 @@
+[
+  {
+    "palette": "Open Git Graph Beside Chat",
+    "after": 3000
+  },
+  {
+    "click": "feat(cart): subtotal and shipping",
+    "after": 1500
+  },
+  {
+    "move": [1100, 880]
+  },
+  {
+    "shot": "/private/tmp/vd-shots/raw/workspace/git-graph-2.png"
+  }
+]

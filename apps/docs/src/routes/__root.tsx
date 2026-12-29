@@ -42,7 +42,10 @@ function RootComponent() {
           <Outlet />
         </RootProvider>
         {/* Vercel Web Analytics (the React entry: this is TanStack Start, not Next.js) */}
-        <Analytics />
+        {/* What follows `#` stays in the browser: on /open it names a chat or a file. */}
+        <Analytics
+          beforeSend={(event) => ({ ...event, url: event.url.split("#")[0] })}
+        />
         <Scripts />
       </body>
     </html>

@@ -124,13 +124,16 @@ const ELEMENT_CSS = `
  * `<script type="application/volt-chart+json">` blocks render once the page has loaded. A wheel
  * the page uses (a panel in it that can still scroll that way, or its own handler) stays in the
  * page; the rest reaches the webview host, which hands it to the transcript.
+ *
+ * The page runs on its own, so it writes its two links by hand: the forms of `buildVoltLink`
+ * (`platform/voltLinks`), read back by `openVisualHref`.
  */
 function bootstrapScript(preview: boolean, kind: 'light' | 'dark', still: boolean): string {
 	return `(function(){var preview=${preview ? 'true' : 'false'},still=${still ? 'true' : 'false'},api=null;try{if(typeof acquireVsCodeApi==='function'){api=acquireVsCodeApi();}}catch(e){}
 function post(m){if(api){api.postMessage(m);}}
 function str(v){return typeof v==='string'?v:JSON.stringify(v);}
 var data,dataRead=false;function readData(){if(!dataRead){var el=document.getElementById('volt-data');if(el){dataRead=true;try{data=JSON.parse(el.textContent||'null');}catch(e){data=null;}}}return data===undefined?null:data;}
-window.volt={preview:preview,still:still,theme:'${kind}',get data(){return readData();},open:function(h){post({type:'volt-open',href:String(h)});},openFile:function(p,l){post({type:'volt-open',href:'volt://file/'+encodeURI(String(p))+(l?'#L'+l:'')});},openSession:function(id){post({type:'volt-open',href:'volt://session/'+encodeURIComponent(String(id))});},
+window.volt={preview:preview,still:still,theme:'${kind}',get data(){return readData();},open:function(h){post({type:'volt-open',href:String(h)});},openFile:function(p,l){post({type:'volt-open',href:'volt://file/'+encodeURI(String(p)).replace(/[#?]/g,encodeURIComponent)+(l?'#L'+l:'')});},openSession:function(id){post({type:'volt-open',href:'volt://session/'+encodeURIComponent(String(id))});},
 send:function(t){post({type:'volt-send',text:str(t)});},prompt:function(t){post({type:'volt-prompt',text:str(t)});},setContext:function(v){post({type:'volt-context',value:str(v)});},fullscreen:function(on){post({type:'volt-display',mode:on===false?'inline':'fullscreen'});},channel:function(c,p){post({type:'volt-channel',channel:String(c),payload:p});}};
 window.addEventListener('message',function(e){var d=e.data;if(d&&d.type==='volt-theme'&&typeof d.css==='string'){var s=document.getElementById('volt-visual-theme');if(s){s.textContent=d.css;}if(d.kind){window.volt.theme=d.kind;var c=document.getElementById('volt-visual-scheme');if(c){c.textContent=':root{color-scheme:'+d.kind+'}';}}}});
 function mount(){if(preview&&document.body&&!/vscode-(light|dark|high-contrast)/.test(document.body.className)){document.body.classList.add('vscode-${kind}');}if(window.VoltCharts){window.VoltCharts.mountAll(document,{animate:!preview&&!still,onOpen:window.volt.open});}}

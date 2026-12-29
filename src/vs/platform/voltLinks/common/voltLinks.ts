@@ -199,6 +199,15 @@ export function parseVoltOpenUrl(url: string): VoltLink | undefined {
 	return target ? parseVoltLink(target) : undefined;
 }
 
+/**
+ * Whether a link names a file in a project. `volt://file/<absolute path>` is also VS Code's form for a
+ * file on this disk; only a Volt link says which project, chat, computer or `#L` line it means.
+ */
+export function isVoltProjectFileLink(href: string): boolean {
+	const link = parseVoltLink(href);
+	return link?.kind === 'file' && !!(link.project || link.chat || link.env || link.line);
+}
+
 function decodeVoltOpenFragment(fragment: string): string | undefined {
 	try {
 		return decodeURIComponent(fragment);

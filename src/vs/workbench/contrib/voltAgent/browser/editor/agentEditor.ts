@@ -232,6 +232,7 @@ import { SHOW_AGENT_COMMANDS_COMMAND_ID } from './agentSessionCommands.js';
 import { IAgentWorkspaceService } from '../workspace/agentWorkspace.js';
 import { ILabelService } from '../../../../../platform/label/common/label.js';
 import { AgentFindWidget, CONTEXT_IN_AGENT_INPUT, IAgentFindHost } from './agentFindWidget.js';
+import { copyVoltLink, voltLinkPath } from '../links/voltLinkActions.js';
 import { IAgentTurnReveal, onDidRequestAgentTurnReveal, takeAgentTurnReveal } from '../search/agentTurnReveal.js';
 import { AgentScrollMemory } from './agentScrollMemory.js';
 import { AgentThreadView } from './agentThreadView.js';
@@ -7208,8 +7209,9 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		if (!anchor.isConnected) {
 			return;
 		}
-		type PathAction = 'play' | 'changes' | 'open' | 'editVideo' | 'editor' | 'pptx' | 'reveal' | 'copy';
+		type PathAction = 'play' | 'changes' | 'open' | 'editVideo' | 'editor' | 'pptx' | 'reveal' | 'copy' | 'copyLink';
 		const local = resource.scheme === Schemas.file;
+		const linkPath = voltLinkPath(this.surfaceHost.executionRoot(), resource);
 		const page = local && isPagePath(resource.path);
 		const revealLabel = this.revealInOsLabel();
 		const items: IVoltMenuItem<PathAction>[] = [
@@ -7223,6 +7225,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			...(page && !isWeb ? [{ id: 'pptx', label: localize('voltAgent.pathMenu.exportPowerPoint', "Export as PowerPoint"), icon: Codicon.export, data: 'pptx' as const }] : []),
 			...(local && !isWeb ? [{ id: 'reveal', label: revealLabel, icon: Codicon.folderOpened, data: 'reveal' as const }] : []),
 			{ id: 'copy', label: localize('voltAgent.pathMenu.copy', "Copy Path"), icon: Codicon.copy, data: 'copy' },
+			...(linkPath ? [{ id: 'copyLink', label: localize('voltAgent.pathMenu.copyLink', "Copy Link"), icon: Codicon.link, data: 'copyLink' as const }] : []),
 		];
 		const reveal = startLine ? { startLine, endLine } : undefined;
 		showVoltMenu<PathAction>(this.contextViewService, {
@@ -7266,6 +7269,11 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 						break;
 					case 'copy':
 						await this.clipboardService.writeText(local ? resource.fsPath : resource.toString());
+						break;
+					case 'copyLink':
+						if (linkPath) {
+							await this.instantiationService.invokeFunction(copyVoltLink, { kind: 'file', path: linkPath, project: this.sessionContext.bindingFor(this.sessionKey)?.projectId, chat: this.sessionKey, line: startLine, endLine });
+						}
 						break;
 				}
 			},
@@ -11264,6 +11272,10 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			}
 		}
 		turn?.scrollIntoView({ block: 'start', inline: 'nearest' });
+		if (turn && reveal.flash) {
+			turn.classList.add('volt-artifact-flash');
+			this.turnRevealTimer.value = disposableTimeout(() => turn.classList.remove('volt-artifact-flash'), 1200);
+		}
 	}
 
 	/**

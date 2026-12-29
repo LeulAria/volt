@@ -5,7 +5,7 @@
 
 import { errorMessage, formatCode, normalizeBaseUrl, normalizeCode, type PairingTarget, parsePairingLink, pinFingerprint } from '@volt/client-core';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { router, useLocalSearchParams } from 'expo-router';
+import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
@@ -13,6 +13,7 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { pairWith } from '../src/state/environments';
 import { pairingLinkParam } from '../src/state/pairingLink';
+import { takeHeldLink } from '../src/state/voltLink';
 import { useTheme } from '../src/theme/theme';
 import { Button, haptic, Icon, IconButton, T, Tap, VoltMark } from '../src/ui/core';
 
@@ -51,6 +52,7 @@ export default function Connect() {
 
 	// Opened by a link on a cold start, nothing is underneath to go back to.
 	const close = () => {
+		takeHeldLink();
 		if (router.canGoBack()) {
 			router.back();
 		} else {
@@ -74,6 +76,11 @@ export default function Connect() {
 				router.dismissAll();
 			}
 			router.replace('/');
+			// Pairing interrupted a link: on to what it names, with Home underneath.
+			const held = takeHeldLink();
+			if (held) {
+				router.push(held as Href);
+			}
 		} catch (err) {
 			haptic.error();
 			setError(errorMessage(err));
