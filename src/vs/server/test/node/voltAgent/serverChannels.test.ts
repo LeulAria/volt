@@ -51,7 +51,11 @@ suite('Volt agent server: chat apps', () => {
 		for (const method of methods.keys()) {
 			await assert.rejects(call(device, method.split('.')[1], 'telegram', '1', 'owner'), /Only Volt on this computer/);
 		}
-		assert.deepStrictEqual((await call(owner, 'catalog') as IVoltChannelCatalogEntry[]).map(item => [item.kind, item.stage]), [['telegram', 'beta'], ['slack', 'beta']]);
+		const catalog = await call(owner, 'catalog') as IVoltChannelCatalogEntry[];
+		assert.deepStrictEqual(catalog.map(item => item.kind), ['telegram', 'slack', 'discord', 'gmail', 'whatsapp', 'teams', 'googlechat', 'signal', 'matrix', 'mattermost', 'zulip', 'rocketchat', 'line', 'messenger', 'irc', 'twitch', 'mastodon', 'bluesky', 'ntfy', 'imessage']);
+		assert.deepStrictEqual(catalog.filter(item => item.stage === 'beta').map(item => item.kind), ['telegram', 'slack', 'discord']);
+		assert.deepStrictEqual(catalog.filter(item => item.unavailable).map(item => item.kind), ['imessage']);
+		await assert.rejects(call(owner, 'connect', 'imessage', {}), /no public way/);
 		assert.deepStrictEqual(await call(owner, 'getState') as IVoltChannelsState, { available: true, connections: [], people: [] });
 		await assert.rejects(call(owner, 'connect', 'telegram', {}), /needs a value/);
 		// Whoever nobody approved cannot be let in or promoted, whatever else is passed.

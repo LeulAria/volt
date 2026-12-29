@@ -135,7 +135,7 @@ export interface IChannelHostOptions extends IChannelPairingOptions, IChannelLed
 	readonly render: ChannelResultRenderer;
 	readonly secrets: IChannelSecrets;
 	readonly leases: IChannelLeases;
-	/** `redact` takes the connection's tokens out of anything logged. */
-	readonly createIO: (memory: IVoltChannelIO['memory'], redact: (text: string) => string) => IVoltChannelIO;
+	/** `redact` takes the connection's tokens out of anything logged; `vault` keeps the tokens it renews by itself. */
+	readonly createIO: (memory: IVoltChannelIO['memory'], redact: (text: string) => string, vault: NonNullable<IVoltChannelIO['vault']>) => IVoltChannelIO;
 	readonly log: (message: string) => void;
 }

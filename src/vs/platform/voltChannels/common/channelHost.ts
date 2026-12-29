@@ -15,6 +15,7 @@ import { ChannelOutbox, outboxKey } from './channelOutbox.js';
 import { ChannelPeople, safePersonName } from './channelPeople.js';
 import { ChannelStore, IChannelBindingRecord, IChannelConnectionRecord, IChannelPersonRecord, VoltChannelRole } from './channelStore.js';
 import { clipText, redactSecrets } from './channelSupport.js';
+import { ChannelVault } from './channelVault.js';
 import { IVoltChannel, IVoltChannelAction, IVoltChannelButton, IVoltChannelIO, IVoltChannelMessage, IVoltChannelProvider, IVoltChannelSent, VoltChannelKind, VoltChannelState } from './voltChannels.js';
 import { IVoltChannelCatalogEntry, IVoltChannelConnection, IVoltChannelConnectOptions, IVoltChannelsState } from './voltChannelsService.js';
 
@@ -28,7 +29,9 @@ const MAX_OPTION_BUTTONS = 5;
 // allow-any-unicode-next-line
 const NEW_TASK = /^\s*new task\s*[:：]\s*/i;
 /** Checked against simulated servers only until someone runs them on a real account. */
-const BETA: ReadonlySet<VoltChannelKind> = new Set<VoltChannelKind>(['telegram', 'slack']);
+const BETA: ReadonlySet<VoltChannelKind> = new Set<VoltChannelKind>(['telegram', 'slack', 'discord']);
+/** Where the tokens an app renews by itself are kept, next to its fields in the secret store. */
+const VAULT_FIELD = 'vault';
 
 /** Where a message goes. */
 interface IPlace {
@@ -105,6 +108,7 @@ class Connection extends Disposable {
 		readonly provider: IVoltChannelProvider,
 		private readonly values: Readonly<Record<string, string>>,
 		readonly secrets: readonly string[],
+		readonly vault: ChannelVault,
 		private readonly options: IChannelHostOptions,
 		store: ChannelStore,
 	) {
@@ -120,7 +124,7 @@ class Connection extends Disposable {
 				}
 				store.remember(prefix + key, value).catch(() => options.log(`${this.label}: could not save its position`));
 			},
-		}, text => this.redact(text));
+		}, text => this.redact(text), vault);
 	}
 
 	get kind(): VoltChannelKind {
@@ -140,7 +144,7 @@ class Connection extends Disposable {
 	}
 
 	redact(text: string): string {
-		return redactSecrets(text, this.secrets);
+		return redactSecrets(text, [...this.secrets, ...this.vault.tokens]);
 	}
 
 	private setState(state: VoltChannelState): void {
@@ -255,6 +259,7 @@ export class ChannelHost extends Disposable {
 			await Promise.all(keys.map(key => this.threads.queue(key, async () => undefined)));
 		}
 		await this.store.flush();
+		await Promise.all([...this.connections.values()].map(connection => connection.vault.whenSaved()));
 	}
 
 	//#region Settings
@@ -293,6 +298,9 @@ export class ChannelHost extends Disposable {
 	async connect(kind: VoltChannelKind, values: Readonly<Record<string, string>>, options: IVoltChannelConnectOptions = {}): Promise<void> {
 		await this.start();
 		const { descriptor } = this.provider(kind);
+		if (descriptor.unavailable) {
+			throw new Error(descriptor.unavailable);
+		}
 		await this.admin.queue(kind, async () => {
 			const previous = this.store.connections.find(record => record.kind === kind);
 			const open: Record<string, string> = {};
@@ -319,14 +327,18 @@ export class ChannelHost extends Disposable {
 				// Another server: the ids of its people mean someone else.
 				await this.forget(kind);
 			}
-			this.connections.deleteAndDispose(kind);
+			await this.close(kind);
 			for (const [field, value] of secrets) {
 				await this.options.secrets.set(secretKey(kind, field), value);
 			}
 			const defaultProject = options.defaultProject ?? previous?.defaultProject;
 			// The same bot keeps its id, and with it which deliveries were taken and how far it read.
-			const record: IChannelConnectionRecord = previous && sameValues && sameSecrets
-				? { ...previous, defaultProject }
+			const same = previous && sameValues && sameSecrets ? previous : undefined;
+			if (!same) {
+				await this.options.secrets.delete(secretKey(kind, VAULT_FIELD));
+			}
+			const record: IChannelConnectionRecord = same
+				? { ...same, defaultProject }
 				: { kind, id: this.options.randomId(), values: open, defaultProject, at: this.options.now() };
 			await this.store.setConnection(record);
 			await this.open(record);
@@ -337,8 +349,9 @@ export class ChannelHost extends Disposable {
 		await this.start();
 		const { descriptor } = this.provider(kind);
 		await this.admin.queue(kind, async () => {
-			this.connections.deleteAndDispose(kind);
+			await this.close(kind);
 			await this.forget(kind);
+			await this.options.secrets.delete(secretKey(kind, VAULT_FIELD));
 			for (const field of descriptor.fields) {
 				if (field.secret) {
 					await this.options.secrets.delete(secretKey(kind, field.id));
@@ -346,6 +359,13 @@ export class ChannelHost extends Disposable {
 			}
 		});
 		this._onDidChange.fire();
+	}
+
+	/** Ends the connection; the tokens it renewed are saved before anything else touches them. */
+	private async close(kind: VoltChannelKind): Promise<void> {
+		const vault = this.connections.get(kind)?.vault;
+		this.connections.deleteAndDispose(kind);
+		await vault?.close();
 	}
 
 	private async forget(kind: VoltChannelKind): Promise<void> {
@@ -422,7 +442,11 @@ export class ChannelHost extends Disposable {
 				secrets.push(value);
 			}
 		}
-		const connection = new Connection(record, provider, values, secrets, this.options, this.store);
+		const vault = await ChannelVault.open(secretKey(record.kind, VAULT_FIELD), this.options.secrets, message => this.options.log(`${record.kind}: ${message}`));
+		if (this._store.isDisposed) {
+			return;
+		}
+		const connection = new Connection(record, provider, values, secrets, vault, this.options, this.store);
 		this.connections.set(record.kind, connection);
 		connection.start({
 			changed: state => {
@@ -460,7 +484,8 @@ export class ChannelHost extends Disposable {
 		const addressed = message.direct || message.mentioned;
 		const binding = this.store.binding(kind, message.conversation, message.thread);
 		// In a room without threads everything would belong to the last task, so it has to name the bot.
-		if (message.from.isBot || (!addressed && !(binding && message.thread !== undefined))) {
+		// Nobody in particular sent an anonymous one (an ntfy topic): approving it would let in everyone who can post there.
+		if (message.from.isBot || message.from.anonymous || (!addressed && !(binding && message.thread !== undefined))) {
 			return;
 		}
 		const delivery = `${connection.record.id}:${message.id}`;
@@ -609,7 +634,7 @@ export class ChannelHost extends Disposable {
 	//#region Buttons
 
 	private async act(connection: Connection, action: IVoltChannelAction): Promise<void> {
-		if (!await this.store.take(`${connection.record.id}:action:${action.id}`)) {
+		if (action.from.anonymous || !await this.store.take(`${connection.record.id}:action:${action.id}`)) {
 			return;
 		}
 		const person = this.people.approved(connection.kind, action.from.id);

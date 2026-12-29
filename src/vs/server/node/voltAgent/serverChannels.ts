@@ -316,7 +316,7 @@ export class ServerChannels extends Disposable {
 			render: chats.renderResult,
 			secrets,
 			leases: new ChannelLeases(join(homedir(), '.volt', 'channel-leases')),
-			createIO: (memory, redact) => createChannelIO({ memory, redact, log }),
+			createIO: (memory, redact, vault) => createChannelIO({ memory, redact, vault, log }),
 			log,
 			now: () => Date.now(),
 			newCode,
