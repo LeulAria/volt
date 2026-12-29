@@ -39,7 +39,8 @@ A project does not need to be a Git repository, but worktrees, checkpoints, comm
 
 A project can also span more than its own folder. **Folders and Assets** in **Project Settings** holds the project's
 name, its handle (such as `#shop`), and the other folders and files its chats may read. Chats work in the default folder
-and cannot change the others, also not from a shell command in a sandboxed chat.
+and cannot change the others, also not from a shell command in a sandboxed chat. Folders and files that hold
+credentials, such as `~/.ssh`, can't be added, and a paired phone or browser can't change this list.
 
 For example, a shop's website is in `shop-web` and its API in `shop-api`. In the settings of `shop-web`, choose **Add
 Folder** and pick `shop-api`, then choose **Add Asset** and pick `brand-guide.pdf`. A chat in `shop-web` can now read the

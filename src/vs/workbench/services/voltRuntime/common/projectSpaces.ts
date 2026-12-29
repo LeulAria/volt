@@ -9,6 +9,7 @@ import { basename, isEqual, isEqualOrParent } from '../../../../base/common/reso
 import { URI } from '../../../../base/common/uri.js';
 import { localize } from '../../../../nls.js';
 import { createDecorator } from '../../../../platform/instantiation/common/instantiation.js';
+import { isCredentialPath } from '../../../../platform/voltSandbox/common/sandboxProfiles.js';
 import { VOLT_ACCESS_MODES, VoltAccessMode } from './access/accessModes.js';
 import { canonicalProjectRoot, IVoltProjectRecord, uriFromStoredRoot } from './sessionContext.js';
 
@@ -237,11 +238,19 @@ export function readRootsNote(roots: readonly URI[]): { readonly key: string; re
 	return { key: roots.map(root => root.toString()).sort().join('\n'), text };
 }
 
+/** What {@link updateSpace} checks folders and assets against. */
+export interface IVoltProjectSpaceHost {
+	/** This user's home folder. */
+	readonly home?: string;
+	readonly project?: (id: string) => IVoltProjectRecord | undefined;
+}
+
 /**
  * The stored list with `patch` applied to space `id` (stored from now on). `current` is every space
  * the user sees ({@link allSpaces}). Throws, in words for the user, when the change is not possible.
+ * A credential folder is refused as a folder and as an asset, and an asset is a file on this computer.
  */
-export function updateSpace(stored: readonly IVoltProjectSpace[], current: readonly IVoltProjectSpace[], id: string, patch: IVoltProjectSpacePatch): { readonly stored: IVoltProjectSpace[]; readonly space: IVoltProjectSpace } {
+export function updateSpace(stored: readonly IVoltProjectSpace[], current: readonly IVoltProjectSpace[], id: string, patch: IVoltProjectSpacePatch, host: IVoltProjectSpaceHost = {}): { readonly stored: IVoltProjectSpace[]; readonly space: IVoltProjectSpace } {
 	const before = current.find(space => space.id === id);
 	if (!before) {
 		throw new Error(localize('voltProjectSpaces.gone', "This project is no longer in Volt."));
@@ -266,6 +275,15 @@ export function updateSpace(stored: readonly IVoltProjectSpace[], current: reado
 		throw new Error(localize('voltProjectSpaces.tooManyFolders', "A project can have up to {0} folders.", MAX_SPACE_FOLDERS));
 	}
 	const assets = patch.assets === undefined ? before.assets : uniqueUris(patch.assets);
+	const remote = patch.assets && assets.find(asset => asset.scheme !== Schemas.file || !!asset.authority);
+	if (remote) {
+		throw new Error(localize('voltProjectSpaces.notAFile', "{0} is not a file or folder on this computer.", remote.toString(true)));
+	}
+	const folders = patch.projectIds === undefined ? [] : projectIds.slice(1).flatMap(projectId => host.project?.(projectId)?.root ?? []);
+	const secret = [...folders, ...(patch.assets ? assets : [])].find(root => root.scheme === Schemas.file && isCredentialPath(root.path, host.home));
+	if (secret) {
+		throw new Error(localize('voltProjectSpaces.credentials', "{0} holds credentials, so chats can't be given it.", secret.fsPath));
+	}
 	if (assets.length > MAX_SPACE_ASSETS) {
 		throw new Error(localize('voltProjectSpaces.tooManyAssets', "A project can have up to {0} assets.", MAX_SPACE_ASSETS));
 	}

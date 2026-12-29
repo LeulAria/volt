@@ -34,6 +34,7 @@ import { ServerClientTools } from './serverClientTools.js';
 import { IServerFileRoot, ServerFiles } from './serverFiles.js';
 import { ServerComposer } from './serverComposer.js';
 import { ServerGit } from './serverGit.js';
+import { registerProjectSpaces } from './serverProjectSpaces.js';
 import { ServerRunGroups } from './serverRunGroups.js';
 import { ServerTrajectory } from './serverTrajectory.js';
 import { IInstantiationService } from '../../../platform/instantiation/common/instantiation.js';
@@ -198,7 +199,7 @@ export class AgentServerApi extends Disposable {
 			return toWire(result);
 		}]))));
 		this._register(this.expose('projects', this.sessionContext, PROJECT_METHODS, () => this.publishProjects()));
-		this._register(this.expose('projectSpaces', this.projectSpaces, ['update'], () => this.publishProjects()));
+		this._register(registerProjectSpaces(this.protocol, this.projectSpaces, () => this.publishProjects()));
 		this._register(this.expose('checkpoints', this.checkpoints, CHECKPOINT_METHODS));
 		this._register(this.protocol.registerMethods('hostTools', {
 			invokeTool: (_ctx, name, args, call) => {

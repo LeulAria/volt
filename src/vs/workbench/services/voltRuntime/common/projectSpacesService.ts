@@ -8,6 +8,7 @@ import { Disposable, DisposableStore } from '../../../../base/common/lifecycle.j
 import { URI } from '../../../../base/common/uri.js';
 import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
+import { IPathService } from '../../path/common/pathService.js';
 import { allSpaces, IResolvedProjectHandle, IVoltProjectSpace, IVoltProjectSpacePatch, IVoltProjectSpacesService, parseSpaces, resolveProjectHandle, serializeSpaces, spaceReadRoots, updateSpace } from './projectSpaces.js';
 import { IVoltSessionContextService } from './sessionContext.js';
 
@@ -65,6 +66,7 @@ export class VoltProjectSpacesService extends AbstractProjectSpacesService {
 	constructor(
 		@IStorageService private readonly storageService: IStorageService,
 		@IVoltSessionContextService sessionContext: IVoltSessionContextService,
+		@IPathService private readonly pathService: IPathService,
 	) {
 		super(sessionContext);
 		// Another window's edit.
@@ -87,7 +89,10 @@ export class VoltProjectSpacesService extends AbstractProjectSpacesService {
 	/** Made on what storage holds now, so another window's edit of another space is kept. */
 	async update(id: string, patch: IVoltProjectSpacePatch): Promise<IVoltProjectSpace> {
 		const stored = this.stored();
-		const next = updateSpace(stored, allSpaces(stored, this.sessionContext.projects), id, patch);
+		const next = updateSpace(stored, allSpaces(stored, this.sessionContext.projects), id, patch, {
+			home: this.pathService.userHome({ preferLocal: true }).path,
+			project: projectId => this.sessionContext.getProject(projectId),
+		});
 		this.storageService.store(PROJECT_SPACES_KEY, serializeSpaces(next.stored), StorageScope.APPLICATION, StorageTarget.USER);
 		this.changed();
 		return next.space;

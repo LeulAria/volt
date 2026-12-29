@@ -8,8 +8,9 @@ import { Emitter } from '../../../../../base/common/event.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { InMemoryStorageService, StorageScope } from '../../../../../platform/storage/common/storage.js';
-import { allSpaces, handleFromName, IVoltProjectSpace, MAX_SPACE_HANDLE, normalizeHandle, parseSpaces, readRootsNote, resolveProjectHandle, serializeSpaces, spaceIdOfProject, spaceReadRoots, uniqueHandle, updateSpace } from '../../common/projectSpaces.js';
+import { allSpaces, handleFromName, IVoltProjectSpace, IVoltProjectSpacePatch, MAX_SPACE_HANDLE, normalizeHandle, parseSpaces, readRootsNote, resolveProjectHandle, serializeSpaces, spaceIdOfProject, spaceReadRoots, uniqueHandle, updateSpace } from '../../common/projectSpaces.js';
 import { PROJECT_SPACES_KEY, VoltProjectSpacesService } from '../../common/projectSpacesService.js';
+import { IPathService } from '../../../path/common/pathService.js';
 import { IVoltProjectRecord, IVoltSessionContextService } from '../../common/sessionContext.js';
 
 function project(id: string, displayName: string, path = `/code/${id}`, scratch = false): IVoltProjectRecord {
@@ -51,6 +52,21 @@ suite('Volt project spaces', () => {
 		assert.throws(() => updateSpace([], current, id, { name: '  ' }), /Enter a name/);
 		assert.throws(() => updateSpace([], current, id, { projectIds: ['b'] }), /default folder/);
 		assert.throws(() => updateSpace([], current, 'space-gone', { name: 'x' }), /no longer/);
+	});
+
+	test('credential folders and what is not a file here are refused, as a folder and as an asset', () => {
+		const projects = [project('a', 'Shop'), project('k', 'Keys', '/data/me/.aws'), project('b', 'Docs')];
+		const current = allSpaces([], projects);
+		const host = { home: '/data/me', project: (id: string) => projects.find(candidate => candidate.id === id) };
+		const update = (patch: IVoltProjectSpacePatch) => updateSpace([], current, spaceIdOfProject('a'), patch, host);
+		for (const path of ['/data/me/.ssh', '/data/me/.ssh/id_ed25519', '/data/me/.SSH', '/data/me/.aws', '/data/me/.gnupg', '/data/me/.config/gh', '/data/me/Library/Keychains', '/Users/other/.ssh', '/code/x/.env']) {
+			assert.throws(() => update({ assets: [URI.file('/x/ok.pdf'), URI.file(path)] }), /holds credentials/, path);
+		}
+		assert.throws(() => update({ projectIds: ['a', 'k'] }), /holds credentials/);
+		for (const uri of ['https://example.com/a.pdf', 'vscode-remote://ssh/x', 'untitled:x', 'file://server/share']) {
+			assert.throws(() => update({ assets: [URI.parse(uri)] }), /is not a file or folder on this computer/, uri);
+		}
+		assert.deepStrictEqual(update({ projectIds: ['a', 'b'], assets: [URI.file('/data/me/.config/theme'), URI.file('/data/me/docs')] }).space.assets.length, 2);
 	});
 
 	test('storage round-trips, and a broken entry does not cost the others', () => {
@@ -127,7 +143,8 @@ suite('Volt project spaces', () => {
 			getProject: (id: string) => projects.find(candidate => candidate.id === id),
 			bindingFor: (chat: string) => chat === 'chat' ? { projectId: 'a' } : undefined,
 		} as unknown as IVoltSessionContextService;
-		const service = store.add(new VoltProjectSpacesService(storage, context));
+		const paths = { userHome: () => URI.file('/data/me') } as unknown as IPathService;
+		const service = store.add(new VoltProjectSpacesService(storage, context, paths));
 		assert.strictEqual(service.spaceOfChat('chat')?.handle, 'shop');
 		assert.deepStrictEqual(service.readRootsOfChat('chat'), []);
 		assert.strictEqual(storage.get(PROJECT_SPACES_KEY, StorageScope.APPLICATION), undefined, 'nothing stored for a derived space');
@@ -135,12 +152,14 @@ suite('Volt project spaces', () => {
 		store.add(service.onDidChange(() => changes++));
 		await service.update(spaceIdOfProject('a'), { projectIds: ['a', 'b'] });
 		assert.strictEqual(changes, 1);
+		await assert.rejects(service.update(spaceIdOfProject('a'), { assets: [URI.file('/data/me/.ssh')] }), /holds credentials/);
+		assert.strictEqual(changes, 1, 'nothing stored');
 		assert.deepStrictEqual(service.readRootsOfChat('chat').map(root => root.path), ['/code/b']);
 		assert.deepStrictEqual(service.readRootsOfChat('other'), []);
 		projects.unshift(project('c', 'Shop'));
 		changedProjects.fire();
 		assert.deepStrictEqual(handles(service.spaces), { c: 'shop-2', a: 'shop', b: 'docs' });
 		assert.strictEqual(service.resolveHandle('#docs write it').space?.projectIds[0], 'b');
-		assert.strictEqual(store.add(new VoltProjectSpacesService(storage, context)).spaceOfProject('a')?.projectIds.length, 2, 'read back');
+		assert.strictEqual(store.add(new VoltProjectSpacesService(storage, context, paths)).spaceOfProject('a')?.projectIds.length, 2, 'read back');
 	});
 });
