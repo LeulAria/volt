@@ -3,14 +3,13 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { $, addDisposableListener, append, getWindow, isHTMLElement } from '../../../../../base/browser/dom.js';
+import { $, addDisposableListener, append, getWindow, isHTMLElement, runWhenWindowIdle } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
-import { IAction, Separator, toAction } from '../../../../../base/common/actions.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { Disposable, DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { localize } from '../../../../../nls.js';
 import { CommandsRegistry, ICommandService } from '../../../../../platform/commands/common/commands.js';
-import { IContextMenuService, IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
+import { IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
@@ -20,6 +19,7 @@ import { IVoltSlotService, VOLT_ADDITIONAL_VIEWS, VOLT_SLOT_ITEMS } from '../../
 import { OPEN_AGENT_USAGE_COMMAND_ID } from '../../../voltUsage/common/voltUsage.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { createVoltButton } from '../chrome/voltButton.js';
+import { IAgentFleetBoardService } from '../fleet/agentFleetBoardService.js';
 import { IAgentFleetProcessesService } from '../fleet/agentFleetProcesses.js';
 import { IVoltMenuItem, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { AGENT_FOOTER_ACTIONS, AgentFooterAction } from './agentHomeFooterActions.js';
@@ -83,7 +83,28 @@ export interface IAgentIconColumnHost {
 	readonly pluginUi: IVoltPluginUiService | undefined;
 	/** The one-time note goes above it. */
 	footer(): HTMLElement | undefined;
+	/** How the list names and draws an item; undefined when it can not show it. */
+	item(id: string): { readonly label: string; readonly icon: () => Element } | undefined;
+	/** Does what a press on the item's button does. */
+	open(id: string): void;
 }
+
+/** The items Volt puts in the column itself, top to bottom. */
+const COLUMN_ITEMS: readonly string[] = VOLT_SLOT_ITEMS.filter(item => item.defaultSlot === 'activityBar.top' || item.defaultSlot === 'activityBar.bottom').map(item => item.id);
+
+/** The place in the sidebar behind an item, for "..." to light up while a view it holds shows. */
+const COLUMN_ITEM_SECTIONS: Readonly<Record<string, AgentHomeSection>> = {
+	'volt.inbox': 'inbox',
+	'volt.chats': 'chats',
+	'volt.automations': 'automations',
+	'volt.library': 'library',
+	'volt.extensionsView': 'extensions',
+};
+
+/** What is new behind a view, by the item that shows it. */
+const COUNTED_ITEMS = [['volt.pullRequestsPage', 'pullRequests'], ['volt.inbox', 'inbox'], ['volt.automations', 'automations']] as const;
+
+type ColumnMenuPick = { readonly kind: 'toggle'; readonly id: string } | { readonly kind: 'reset' };
 
 type MoreMenuPick = { readonly kind: 'view'; readonly id: string } | { readonly kind: 'item'; readonly button: HTMLElement };
 
@@ -96,13 +117,13 @@ export class AgentIconColumn extends Disposable {
 
 	private more: HTMLButtonElement | undefined;
 	private current: HTMLElement | undefined;
-	private pullRequestNews = 0;
+	/** What is new behind each view no slot shows. */
+	private readonly news = new Map<string, number>();
 	private hint: HTMLElement | undefined;
 
 	constructor(
 		private readonly host: IAgentIconColumnHost,
 		@ICommandService private readonly commandService: ICommandService,
-		@IContextMenuService private readonly contextMenuService: IContextMenuService,
 		@IContextViewService private readonly contextViewService: IContextViewService,
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
 		@IStorageService private readonly storageService: IStorageService,
@@ -163,23 +184,39 @@ export class AgentIconColumn extends Disposable {
 			this.more = undefined;
 		}));
 
-		this.pullRequestNews = 0;
+		this.news.clear();
 		const views = this.additionalViews();
-		if (views.includes('volt.pullRequestsPage')) {
-			watchRailCount(getWindow(more), 'pullRequests', '', this.instantiationService, store, count => {
-				this.pullRequestNews = count;
-				this.sync();
-			});
+		const setNews = (id: string, count: number) => {
+			this.news.set(id, count);
+			this.sync();
+		};
+		for (const [id, kind] of COUNTED_ITEMS) {
+			if (views.includes(id)) {
+				watchRailCount(getWindow(more), kind, '', this.instantiationService, store, count => setNews(id, count));
+			}
 		}
-		const processes = views.includes('volt.fleet') ? this.fleetProcesses() : undefined;
-		if (processes) {
-			store.add(processes.onDidChange(() => this.sync()));
+		if (views.includes('volt.fleet')) {
+			this.watchFleet(getWindow(more), store, count => setNews('volt.fleet', count));
 		}
 		this.layout();
 	}
 
-	private fleetProcesses(): IAgentFleetProcessesService | undefined {
-		return this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IAgentFleetProcessesService));
+	/** Chats that wait on the user and background processes that ended unseen. First read when idle: the board starts with it. */
+	private watchFleet(targetWindow: Window & typeof globalThis, store: DisposableStore, onCount: (count: number) => void): void {
+		store.add(runWhenWindowIdle(targetWindow, () => {
+			const { board, processes } = this.instantiationService.invokeFunction(accessor => ({
+				board: accessor.getIfExists(IAgentFleetBoardService),
+				processes: accessor.getIfExists(IAgentFleetProcessesService),
+			}));
+			const read = () => onCount((board?.needsYouCount ?? 0) + (processes?.unseenCount ?? 0));
+			if (board) {
+				store.add(board.onDidChange(read));
+			}
+			if (processes) {
+				store.add(processes.onDidChange(read));
+			}
+			read();
+		}));
 	}
 
 	/** Whether a view's feature is on, so a menu may offer it. */
@@ -187,15 +224,16 @@ export class AgentIconColumn extends Disposable {
 		return this.features.isOn('item', id) && (id !== 'volt.missionControl' || !!CommandsRegistry.getCommand(OPEN_MISSION_CONTROL_COMMAND_ID));
 	}
 
-	/** The Additional Views no slot shows. */
+	/** The column's own items and Additional Views that no slot shows. */
 	private additionalViews(): string[] {
 		const placed = new Set(Object.entries(this.slotService.placement).flatMap(([slot, items]) => slot === 'hidden' ? [] : items));
-		return VOLT_ADDITIONAL_VIEWS.filter(id => !placed.has(id) && this.isOn(id));
+		return [...COLUMN_ITEMS, ...VOLT_ADDITIONAL_VIEWS].filter(id => !placed.has(id) && this.isOn(id) && (!!ADDITIONAL_VIEW_ACTIONS[id] || !!this.host.item(id)));
 	}
 
 	private openView(id: string): void {
 		const view = ADDITIONAL_VIEW_ACTIONS[id];
 		if (!view) {
+			this.host.open(id);
 			return;
 		}
 		if (view.section) {
@@ -247,9 +285,7 @@ export class AgentIconColumn extends Disposable {
 		}
 		const overflowed = this.overflowed();
 		const views = this.additionalViews();
-		const news = this.pullRequestNews > 0
-			// Chats that wait on the user are the Inbox's to count; Fleet adds only its finished processes.
-			|| (views.includes('volt.fleet') && (this.fleetProcesses()?.unseenCount ?? 0) > 0)
+		const news = [...this.news.values()].some(count => count > 0)
 			|| overflowed.some(item => !!item.querySelector('.volt-agent-footer-badge:not(.hidden)'));
 		more.querySelector('.volt-agent-activity-dot')?.classList.toggle('hidden', !news);
 		const label = news ? localize('voltAgent.iconColumn.moreNews', "Additional Views, something new") : localize('voltAgent.iconColumn.more', "Additional Views");
@@ -257,7 +293,7 @@ export class AgentIconColumn extends Disposable {
 			more.setAttribute('aria-label', label);
 		}
 		const section = this.host.sections.section;
-		more.classList.toggle('active', overflowed.some(item => item.classList.contains('active')) || views.some(id => ADDITIONAL_VIEW_ACTIONS[id]?.section === section));
+		more.classList.toggle('active', overflowed.some(item => item.classList.contains('active')) || views.some(id => (ADDITIONAL_VIEW_ACTIONS[id]?.section ?? COLUMN_ITEM_SECTIONS[id]) === section));
 		this.syncTabStops();
 	}
 
@@ -305,9 +341,10 @@ export class AgentIconColumn extends Disposable {
 				data: { kind: 'item', button },
 			};
 		});
-		const views = this.additionalViews().map((id): IVoltMenuItem<MoreMenuPick> => {
-			const action = AGENT_FOOTER_ACTIONS[ADDITIONAL_VIEW_ACTIONS[id].action];
-			return { id, label: action.label, icon: () => action.icon() as HTMLElement, data: { kind: 'view', id } };
+		const views = this.additionalViews().flatMap((id): IVoltMenuItem<MoreMenuPick>[] => {
+			const view = ADDITIONAL_VIEW_ACTIONS[id];
+			const item = view ? AGENT_FOOTER_ACTIONS[view.action] : this.host.item(id);
+			return item ? [{ id, label: item.label, icon: () => item.icon() as HTMLElement, data: { kind: 'view', id } }] : [];
 		});
 		showVoltMenu<MoreMenuPick>(this.contextViewService, {
 			anchor,
@@ -327,34 +364,58 @@ export class AgentIconColumn extends Disposable {
 	}
 
 	/** Every icon the column can hold, checked while it shows, and the way back to Volt's own order. */
-	private showColumnMenu(pluginUi: IVoltPluginUiService, anchor: { x: number; y: number }): void {
-		const placement = this.slotService.placement;
-		const shown = new Set([...placement['activityBar.top'], ...placement['activityBar.bottom']]);
-		const own = VOLT_SLOT_ITEMS.filter(item => item.defaultSlot === 'activityBar.top' || item.defaultSlot === 'activityBar.bottom').map(item => item.id);
-		const ids = [...own, ...VOLT_ADDITIONAL_VIEWS];
+	private showColumnMenu(pluginUi: IVoltPluginUiService, pointer: { x: number; y: number }): void {
+		const own = [...COLUMN_ITEMS, ...VOLT_ADDITIONAL_VIEWS];
 		const labels = new Map(this.slotService.items.map(item => [item.id, item.label]));
-		const toggle = (id: string): IAction => toAction({
-			id: `volt.iconColumn.toggle.${id}`,
-			label: ADDITIONAL_VIEW_ACTIONS[id] ? AGENT_FOOTER_ACTIONS[ADDITIONAL_VIEW_ACTIONS[id].action].label : labels.get(id) ?? id,
-			checked: shown.has(id),
-			run: () => {
-				if (shown.has(id)) {
-					return pluginUi.moveItem(id, 'hidden');
-				}
-				if (id === 'volt.settings') {
-					return pluginUi.moveItem(id, 'activityBar.bottom');
-				}
-				// Back where Volt has it: before the next of its neighbours that shows.
-				return pluginUi.moveItem(id, 'activityBar.top', ids.slice(ids.indexOf(id) + 1).find(next => placement['activityBar.top'].includes(next)));
+		const shownItems = () => [...this.slotService.placement['activityBar.top'], ...this.slotService.placement['activityBar.bottom']];
+		// Rows keep their place while the menu is open: an extension's item stays listed once unchecked.
+		const ids = [...own, ...shownItems().filter(id => !own.includes(id))].filter(id => this.isOn(id));
+		const toggle = (id: string): Promise<void> => {
+			if (shownItems().includes(id)) {
+				return pluginUi.moveItem(id, 'hidden');
+			}
+			if (id === 'volt.settings') {
+				return pluginUi.moveItem(id, 'activityBar.bottom');
+			}
+			// Back where Volt has it: before the next of its neighbours that shows.
+			const top = this.slotService.placement['activityBar.top'];
+			return pluginUi.moveItem(id, 'activityBar.top', own.includes(id) ? own.slice(own.indexOf(id) + 1).find(next => top.includes(next)) : undefined);
+		};
+		// The icons are drawn again with each change, so the menu holds on to a point in the column, not to an icon.
+		const { bar } = this.host;
+		const box = bar.getBoundingClientRect();
+		const anchor = append(bar, $('span.volt-agent-icon-column-menu-anchor'));
+		anchor.style.left = `${pointer.x - box.left}px`;
+		anchor.style.top = `${pointer.y - box.top}px`;
+		const menu = showVoltMenu<ColumnMenuPick>(this.contextViewService, {
+			anchor,
+			gap: 0,
+			ariaLabel: localize('voltAgent.iconColumn.menu', "Icon Column"),
+			sections: () => {
+				const shown = new Set(shownItems());
+				return [
+					{
+						id: 'views', items: ids.map((id): IVoltMenuItem<ColumnMenuPick> => ({
+							id,
+							label: ADDITIONAL_VIEW_ACTIONS[id] ? AGENT_FOOTER_ACTIONS[ADDITIONAL_VIEW_ACTIONS[id].action].label : labels.get(id) ?? id,
+							checked: shown.has(id),
+							keepOpen: true,
+							data: { kind: 'toggle', id },
+						})),
+					},
+					{ id: 'reset', items: [{ id: 'volt.iconColumn.reset', label: localize('voltAgent.iconColumn.reset', "Reset Icon Column"), data: { kind: 'reset' } }] },
+				];
 			},
-		});
-		this.contextMenuService.showContextMenu({
-			getAnchor: () => anchor,
-			getActions: () => [
-				...[...ids, ...[...shown].filter(id => !ids.includes(id))].filter(id => this.isOn(id)).map(toggle),
-				new Separator(),
-				toAction({ id: 'volt.iconColumn.reset', label: localize('voltAgent.iconColumn.reset', "Reset Icon Column"), run: () => pluginUi.resetIconColumn() }),
-			],
+			onPick: async item => {
+				const pick = item.data;
+				if (pick.kind === 'reset') {
+					await pluginUi.resetIconColumn();
+				} else {
+					await toggle(pick.id);
+					menu.refresh();
+				}
+			},
+			onHide: () => anchor.remove(),
 		});
 	}
 
@@ -375,7 +436,7 @@ export class AgentIconColumn extends Disposable {
 		}
 		const hint = this.hint = $('.volt-agent-icon-column-hint');
 		hint.setAttribute('role', 'status');
-		append(hint, $('span.text')).textContent = localize('voltAgent.iconColumn.hint', "Fleet, Usage, Pull Requests and Skills & Plugins are now under Additional Views (the three dots).");
+		append(hint, $('span.text')).textContent = localize('voltAgent.iconColumn.hint', "Fleet, Usage and Pull Requests moved to the ... menu.");
 		const button = this._register(createVoltButton(hint, 'ghost'));
 		button.label = localize('voltAgent.iconColumn.hintDone', "Got It");
 		this._register(button.onDidClick(() => this.dismissHint()));
