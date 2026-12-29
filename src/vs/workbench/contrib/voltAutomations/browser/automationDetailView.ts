@@ -109,7 +109,7 @@ function seededDraft(seed: IAutomationSeed | undefined, defaults: { readonly mod
 		const trigger: IAutomationTrigger = { id: newId('tr'), provider: 'schedule', event: scheduleKindOf(seed.schedule), schedule: seed.schedule };
 		triggers.splice(scheduled >= 0 ? scheduled : 0, scheduled >= 0 ? 1 : 0, trigger);
 	}
-	const tools: IAutomationTool[] = [{ id: newId('t'), kind: 'memories' }, ...(template?.tools ?? []).map(kind => ({ id: newId('t'), kind }))];
+	const tools: IAutomationTool[] = [{ id: newId('t'), kind: 'memories' }, ...(template?.tools ?? []).map(kind => ({ id: newId('t'), kind })), ...(seed?.tools ?? []).filter(tool => tool.kind !== 'memories')];
 	const modelRef = seed?.modelRef ?? defaults.modelRef;
 	return {
 		name: template?.title ?? localize('voltAutomations.untitled', "Untitled"),
@@ -120,6 +120,7 @@ function seededDraft(seed: IAutomationSeed | undefined, defaults: { readonly mod
 		tools,
 		...(modelRef ? { modelRef } : {}),
 		...(seed?.mode ? { mode: seed.mode } : {}),
+		...(seed?.workflowId ? { workflowId: seed.workflowId } : {}),
 		...(template ? { templateId: template.id } : {}),
 	};
 }

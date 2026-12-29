@@ -3549,6 +3549,10 @@ html.volt-layout-agent-window body {
 	height: 100%;
 }
 
+.volt-agent-home-section-list.hidden {
+	display: none;
+}
+
 .volt-agent-home-section-row {
 	display: flex;
 	align-items: center;
@@ -3757,6 +3761,40 @@ html.volt-layout-agent-window body {
 /* Items sit 4px inside their group (the tree's own step is the workbench's 8px setting). */
 .volt-agent-home-section-list .monaco-list-row[aria-level="2"] .monaco-tl-row > .monaco-tl-twistie {
 	padding-left: 12px !important;
+}
+
+/* The Library has one level more: heading, kind, item. */
+.volt-agent-home-section-list .monaco-list-row[aria-level="3"] .monaco-tl-row > .monaco-tl-twistie {
+	padding-left: 20px !important;
+}
+
+.volt-agent-home-section-list .monaco-list-row .volt-agent-library-row.quiet > .name {
+	color: var(--vscode-descriptionForeground);
+}
+
+/* A long project and chat give way to the item's name. */
+.volt-agent-library-row.item > .name {
+	flex: 0 1 auto;
+}
+
+.volt-agent-library-row.item > .state {
+	flex: 1 1 0;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+}
+
+.volt-agent-library-actions {
+	display: none;
+	flex: none;
+}
+
+.monaco-list-row:hover .volt-agent-library-row.has-chat > .volt-agent-library-actions,
+.monaco-list-row.focused .volt-agent-library-row.has-chat > .volt-agent-library-actions,
+.monaco-list-row.selected .volt-agent-library-row.has-chat > .volt-agent-library-actions {
+	display: block;
 }
 
 /* The chat list starts right under the search row, behind one hairline like the Settings search:

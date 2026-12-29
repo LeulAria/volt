@@ -191,6 +191,10 @@ export class AutomationsEditor extends EditorPane {
 				return;
 			}
 			this.show(route);
+			if (route.page === 'list') {
+				// What had the focus went with the page before: on to the first automation's instructions, or the row left.
+				this.page.value?.focus?.();
+			}
 		} finally {
 			this.navigating = false;
 		}
@@ -199,6 +203,11 @@ export class AutomationsEditor extends EditorPane {
 	private show(route: AutomationsRoute): void {
 		const input = this.input instanceof AutomationsEditorInput ? this.input : undefined;
 		if (input) {
+			// Back from an automation, by any way: its row is the selected one.
+			const from = input.route;
+			if (route.page === 'list' && !route.select && from.page === 'detail' && from.id) {
+				route = { ...route, select: from.id };
+			}
 			input.route = route;
 		}
 		this.page.clear();
