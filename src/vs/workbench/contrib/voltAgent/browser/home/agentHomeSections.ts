@@ -35,9 +35,12 @@ import { IVoltProject, IVoltProjectsService } from '../../../voltProjects/common
 import { trackLentPanesCollapsed } from '../review/agentChangesEditor.js';
 import { openFileInPageToolsOnScreen } from '../workspace/agentSurfaceHost.js';
 import { OPEN_AGENT_CUSTOMIZE_COMMAND_ID } from '../editor/agentEditorInput.js';
+import { automationSelectionAfter, automationsPageState } from '../automations/automationPageState.js';
+import { showAgentHomeWelcome } from './agentHomeWelcome.js';
+import { AgentLibraryTree, newLibraryViewState } from './agentLibraryTree.js';
 
 /** What the agent sidebar shows beside its icon column: the chats, or one section's list (like Linear). */
-export type AgentHomeSection = 'chats' | 'pullRequests' | 'automations' | 'usage' | 'extensions' | 'customize' | AgentHomeContainerSection;
+export type AgentHomeSection = 'chats' | 'inbox' | 'library' | 'pullRequests' | 'automations' | 'usage' | 'extensions' | 'customize' | AgentHomeContainerSection;
 
 /** An installed extension's own side bar (Containers, GitLens, ...), by its view container id. */
 export type AgentHomeContainerSection = `container:${string}`;
@@ -76,7 +79,8 @@ const CUSTOMIZE_KIND_ORDER: readonly AgentCustomizationKind[] = ['plugin', 'mcp'
 /**
  * The agent sidebar's sections. Pull Requests lists the projects (picking one shows its pull
  * requests on the page; an open pull request turns it into that project's list); Automations
- * lists the automations, or says there are none.
+ * lists the automations, or offers to make the first; Library lists what was made, connected and
+ * installed.
  * Styles: agentHomePane.css.
  */
 export class AgentHomeSections extends Disposable {
@@ -205,6 +209,9 @@ export class AgentHomeSections extends Disposable {
 		} else if (section === 'customize') {
 			this.title.textContent = localize('voltAgent.home.section.customize', "Skills & Plugins");
 			this.showCustomize();
+		} else if (section === 'library') {
+			this.title.textContent = localize('voltAgent.home.section.library', "Library");
+			this.showLibrary();
 		} else if (this.isContainerSection(section)) {
 			// The extension's own side bar, the same one the IDE layout shows.
 			const id = section.slice('container:'.length);
@@ -246,7 +253,8 @@ export class AgentHomeSections extends Disposable {
 		setAgentTooltip(create, label);
 		create.appendChild(renderIcon(Codicon.add));
 		store.add(addDisposableListener(create, 'click', () => void this.commandService.executeCommand(NEW_AUTOMATION_COMMAND_ID)));
-		const list = store.add(this.instantiationService.createInstance(WorkbenchList<IAutomation>, 'VoltAgentHomeAutomations', append(this.body, $('.volt-agent-home-section-list')), { getHeight: () => 28, getTemplateId: () => 'automation' }, [{
+		const listHost = append(this.body, $('.volt-agent-home-section-list'));
+		const list = store.add(this.instantiationService.createInstance(WorkbenchList<IAutomation>, 'VoltAgentHomeAutomations', listHost, { getHeight: () => 28, getTemplateId: () => 'automation' }, [{
 			templateId: 'automation',
 			renderTemplate: (row: HTMLElement): IAutomationTemplate => {
 				row.classList.add('volt-agent-home-section-row');
@@ -258,29 +266,65 @@ export class AgentHomeSections extends Disposable {
 			},
 			disposeTemplate: () => { },
 		}], {
+			identityProvider: { getId: (automation: IAutomation) => automation.id },
+			multipleSelectionSupport: false,
 			accessibilityProvider: {
-				getAriaLabel: (automation: IAutomation) => automation.name,
+				getAriaLabel: (automation: IAutomation) => automation.enabled ? automation.name : localize('voltAgent.home.section.automationOffAria', "{0}, off", automation.name),
 				getWidgetAriaLabel: () => localize('voltAgent.home.section.automationsAria', "Automations"),
 			},
 		}));
 		store.add(list.onDidOpen(e => e.element && void this.commandService.executeCommand(OPEN_AUTOMATIONS_COMMAND_ID, e.element.id)));
+		const welcome = store.add(new MutableDisposable());
+		let ready = false;
+		let known: string[] | undefined;
 		const refresh = () => {
-			const all = this.automations.list();
-			list.splice(0, list.length, [...all]);
-			if (all.length) {
-				this.empty.classList.add('hidden');
-			} else {
-				this.showEmpty(localize('voltAgent.home.section.noAutomations', "No automations"));
+			const all = [...this.automations.list()];
+			const state = automationsPageState({ ready, total: all.length, matches: all.length });
+			listHost.setAttribute('aria-busy', String(state === 'loading'));
+			listHost.classList.toggle('hidden', state === 'first');
+			if (state === 'loading') {
+				// Nothing is said until the automations are read: "none" would flash at everyone who has some.
+				return;
+			}
+			const selected = list.getSelectedElements().at(0)?.id;
+			list.splice(0, list.length, all);
+			const ids = all.map(automation => automation.id);
+			const index = ids.indexOf(automationSelectionAfter(known, ids, selected) ?? '');
+			list.setSelection(index >= 0 ? [index] : []);
+			if (index >= 0 && known && !known.length) {
+				list.setFocus([index]);
+			}
+			known = ids;
+			if (state !== 'first') {
+				welcome.clear();
+				this.layoutContent?.();
+			} else if (!welcome.value) {
+				welcome.value = showAgentHomeWelcome(this.body,
+					localize('voltAgent.home.section.automationsWelcome', "Say what should run by itself and when. It runs here, also while you are away."),
+					// The page asks for the first automation while there are none.
+					{ label: localize('voltAgent.home.section.firstAutomation', "Create an Automation"), commandId: OPEN_AUTOMATIONS_COMMAND_ID },
+					undefined, this.instantiationService, this.commandService);
 			}
 		};
 		store.add(this.automations.onDidChange(refresh));
 		void this.automations.whenReady.then(() => {
 			if (!store.isDisposed) {
+				ready = true;
 				refresh();
 			}
 		});
-		refresh();
 		this.layoutContent = () => list.layout(this.body.clientHeight, this.body.clientWidth);
+		refresh();
+		this.layoutContent();
+	}
+
+	private readonly libraryState = newLibraryViewState();
+
+	/** What the user has: made, connected and installed (agentLibraryTree.ts). */
+	private showLibrary(): void {
+		const store = this.content.value = new DisposableStore();
+		const library = store.add(this.instantiationService.createInstance(AgentLibraryTree, this.body, this.libraryState, (resource: URI) => this.openAsTab(resource)));
+		this.layoutContent = () => library.layout(this.body.clientHeight, this.body.clientWidth);
 		this.layoutContent();
 	}
 
@@ -439,9 +483,9 @@ export class AgentHomeSections extends Disposable {
 					element: general,
 					collapsible: true,
 					collapsed: !generalOpen,
-					children: (['activity', 'breakdown', 'insights', 'accounts'] as const).map(kind => ({ element: { kind } as UsageNavView })),
+					children: (['activity', 'breakdown', 'insights', 'accounts'] as const).map(kind => ({ element: { kind } satisfies UsageNavView })),
 				},
-				...usageNav.providers.map(entry => ({ element: { kind: 'provider', provider: entry.provider } as UsageNavView })),
+				...usageNav.providers.map(entry => ({ element: { kind: 'provider', provider: entry.provider } satisfies UsageNavView })),
 			]);
 			select();
 		};

@@ -38,8 +38,8 @@ export interface IWorkflowSeed {
 export type AutomationsView = 'list' | 'day' | 'week' | 'month';
 
 export type AutomationsRoute =
-	/** `date`: the day the calendar shows (start of day, local), today when absent. */
-	| { readonly page: 'list'; readonly view?: AutomationsView; readonly date?: number }
+	/** `date`: the day the calendar shows (start of day, local), today when absent. `select`: the automation whose row is selected. */
+	| { readonly page: 'list'; readonly view?: AutomationsView; readonly date?: number; readonly select?: string }
 	/** No `id`: a new automation, unsaved until Save. */
 	| { readonly page: 'detail'; readonly id?: string; readonly tab: 'settings' | 'runs'; readonly seed?: IAutomationSeed }
 	| { readonly page: 'runs' }

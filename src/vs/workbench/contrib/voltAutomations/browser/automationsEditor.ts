@@ -199,6 +199,11 @@ export class AutomationsEditor extends EditorPane {
 	private show(route: AutomationsRoute): void {
 		const input = this.input instanceof AutomationsEditorInput ? this.input : undefined;
 		if (input) {
+			// Back from an automation, by any way: its row is the selected one.
+			const from = input.route;
+			if (route.page === 'list' && !route.select && from.page === 'detail' && from.id) {
+				route = { ...route, select: from.id };
+			}
 			input.route = route;
 		}
 		this.page.clear();
