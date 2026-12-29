@@ -15,7 +15,9 @@ import { promises as fs } from 'fs';
 import { homedir, tmpdir } from 'os';
 import { join } from '../../../../base/common/path.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
+import { bubblewrapArgs, isInsidePath, landlockRules } from '../../common/bwrap.js';
 import { agentSandboxPolicy } from '../../common/sandboxPolicy.js';
+import { buildSeatbeltProfile } from '../../common/seatbelt.js';
 import { VoltSandboxLauncher } from '../../node/sandboxLauncher.js';
 import { SandboxedPtySession } from '../../node/sandboxPty.js';
 import { resolveSandboxPolicy, sandboxHostFacts } from '../../node/sandboxResolver.js';
@@ -40,12 +42,23 @@ suite('Volt sandbox: read roots of a project space, resolved', () => {
 			await fs.symlink(home, join(ws, 'home-link'));
 			await fs.symlink(base, join(ws, 'base-link'));
 			const facts = { ...await sandboxHostFacts(), home };
-			const read = async (extraReadRoots: string[]) => {
+			const resolve = async (extraReadRoots: string[]) => {
 				const policy = agentSandboxPolicy({ level: 'workspace-write', network: false, providerId: '', workspaceRoots: [ws], extraReadRoots }, { platform: process.platform, home, tempDirs: [], cacheDir: join(base, 'cache') });
-				return (await resolveSandboxPolicy(policy, { workspaceRoots: [ws], hostEnv: { PATH: '/usr/bin:/bin', HOME: home } }, facts, runTmp)).policy.read;
+				return (await resolveSandboxPolicy(policy, { workspaceRoots: [ws], hostEnv: { PATH: '/usr/bin:/bin', HOME: home } }, facts, runTmp)).policy;
 			};
+			const read = async (extraReadRoots: string[]) => (await resolve(extraReadRoots)).read;
 			const without = new Set(await read([]));
-			assert.deepStrictEqual((await read([assets, brand])).filter(path => !without.has(path)), [assets, brand]);
+			const granted = await resolve([assets, brand]);
+			assert.deepStrictEqual(granted.read.filter(path => !without.has(path)), [assets, brand]);
+			// What each backend is told: the roots by name, never the folder that holds them.
+			const desk = join(home, 'desk');
+			const profile = buildSeatbeltProfile(granted, { tag: 'read-roots' });
+			assert.ok(profile.includes(`(subpath "${assets}")`) && profile.includes(`(subpath "${brand}")`), profile);
+			assert.ok(!profile.includes(`"${desk}"`), profile);
+			const landlock = landlockRules(granted, { masks: [], writeFiles: [], reexpose: [], abi: 1 });
+			assert.deepStrictEqual(landlock.flatMap((value, i) => value === desk || isInsidePath(value, desk) ? [[landlock[i - 1], value]] : []), [['-r', assets], ['-r', brand]]);
+			const bwrap = bubblewrapArgs(granted, '/bin/true', [], { terminal: false, disableUserns: true, bridged: false, host: { rootLinks: [], masks: [], kinds: new Map(), reexpose: [] }, matches: { deny: [], protect: [], sockets: [] }, shell: '/bin/sh', sentinel: '/tmp/sentinel' });
+			assert.deepStrictEqual(bwrap.flatMap((value, i) => /^--(ro-)?bind/.test(value) && isInsidePath(bwrap[i + 2], desk) ? [[value, bwrap[i + 2]]] : []), [['--ro-bind-try', assets], ['--ro-bind-try', brand]]);
 			assert.deepStrictEqual((await read([home, base, '/', join(ws, 'home-link'), join(ws, 'base-link')])).filter(path => !without.has(path)), []);
 		} finally {
 			await fs.rm(base, { recursive: true, force: true });

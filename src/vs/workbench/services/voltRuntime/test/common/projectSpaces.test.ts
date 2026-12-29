@@ -92,6 +92,7 @@ suite('Volt project spaces', () => {
 				['#nope or #volt', '#nope or'],
 				['#12 in #volt', '#12 in'],
 				['`#shop-web` in #volt', '`#shop-web` in'],
+				['a stray ` here\n\n#volt and ` there', 'a stray ` here\n\nand ` there'],
 			]) {
 				assert.deepStrictEqual(resolve(text), { space: 'volt', rest, handle: text.includes('#Volt') ? 'Volt' : 'volt', candidates: [] }, text);
 			}
@@ -108,7 +109,7 @@ suite('Volt project spaces', () => {
 
 		test('nothing inside code, a URL, a path or a longer word', () => {
 			for (const text of [
-				'run `git log #volt` now', 'a ``b ` #volt`` c', '```\n#volt\n```', 'see:\n~~~sh\n#volt', 'https://example.com/a #', 'https://example.com/#volt', 'www.example.com/(#volt',
+				'run `git log #volt` now', 'a ``b ` #volt`` c', 'run `git log\n#volt` now', '```\n#volt\n```', 'see:\n~~~sh\n#volt', 'https://example.com/a #', 'https://example.com/#volt', 'www.example.com/(#volt',
 				'issue #123', 'C#volt', 'a#volt', '##volt', '#volt/src', '#volt.css', '#volt_x', '# volt', '',
 			]) {
 				assert.deepStrictEqual(resolve(text), { space: undefined, rest: text, handle: undefined, candidates: [] }, text);

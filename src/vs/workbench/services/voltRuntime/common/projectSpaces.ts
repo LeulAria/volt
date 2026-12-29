@@ -134,8 +134,8 @@ export interface IResolvedProjectHandle {
 	readonly candidates: readonly IVoltProjectSpace[];
 }
 
-/** Text a `#` means nothing in: fenced blocks (closed or not), inline code and URLs. */
-const NOT_PROSE = /(?<=^|\n)[ \t]*(```|~~~)[\s\S]*?(?:\n[ \t]*\1|$)|(`+)(?!`)[^\n]*?[^`\n]\2(?!`)|\b(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S+/gi;
+/** Text a `#` means nothing in: fenced blocks (closed or not), inline code (which may run over a line break, not over a blank line) and URLs. */
+const NOT_PROSE = /(?<=^|\n)[ \t]*(```|~~~)[\s\S]*?(?:\n[ \t]*\1|$)|(`+)(?!`)(?:[^\n]|\n(?![ \t]*\n))*?[^`]\2(?!`)|\b(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S+/gi;
 /** `#handle` at the start or after a space or an opening mark, and not going on as a path, a file name or a longer word. */
 // allow-any-unicode-next-line
 const MENTION = /(?<=^|[\s(\[{"'“‘,;:])#([a-z0-9][a-z0-9-]*)(?![\p{L}\p{N}_/\\#-]|\.[\p{L}\p{N}])/giu;
