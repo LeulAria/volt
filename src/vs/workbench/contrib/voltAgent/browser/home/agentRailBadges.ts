@@ -5,23 +5,32 @@
 
 import { $, append, getWindow, runWhenWindowIdle } from '../../../../../base/browser/dom.js';
 import { RunOnceScheduler } from '../../../../../base/common/async.js';
-import { Emitter } from '../../../../../base/common/event.js';
+import { Emitter, Event } from '../../../../../base/common/event.js';
 import { DisposableStore } from '../../../../../base/common/lifecycle.js';
 import { localize } from '../../../../../nls.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { IAutomationService } from '../../../../services/voltRuntime/common/automations/automations.js';
-import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
+import { IAgentHistoryService, IAgentSessionMeta } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { IVoltPullRequest } from '../../../../../platform/voltPullRequests/common/voltPullRequests.js';
 import { IAgentThreadAttentionService } from '../attention/agentThreadAttention.js';
 import { OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.js';
 import { OPEN_PULL_REQUESTS_PAGE_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
 import { IAgentPullRequestService } from '../pullRequests/agentPullRequestService.js';
+import { inboxChatIds, isInboxSession, sessionPrimaryStatus } from './agentHomeFilter.js';
 import { countUnreadChats, countUnseenAutomationRuns, countUnseenPullRequests, markPullRequestsSeen, railBadgeText, reviveRailPullRequestsSeen } from './agentRailSeen.js';
 
 /** The sidebar icons that count what the user has not seen (Fleet keeps its own count, agentHomeFooterActions.ts). */
-export type AgentRailBadge = 'chats' | 'pullRequests' | 'automations';
+export type AgentRailBadge = 'chats' | 'inbox' | 'pullRequests' | 'automations';
+
+interface IRailCount {
+	readonly read: () => number;
+	/** The button's name while it counts something. */
+	readonly name: (count: number) => string;
+	readonly tone?: () => 'needs-you' | undefined;
+	readonly events: readonly Event<unknown>[];
+}
 
 /** When the Automations page was last opened (epoch ms). */
 const AUTOMATIONS_SEEN_KEY = 'volt.agent.railSeen.automations';
@@ -61,7 +70,12 @@ export function createRailBadge(button: HTMLButtonElement, label: string): (coun
  * there when their page was last opened (in storage, so it holds across reloads).
  */
 export function attachRailBadge(button: HTMLButtonElement, kind: AgentRailBadge, label: string, instantiationService: IInstantiationService, store: DisposableStore): void {
-	const count = instantiationService.invokeFunction(accessor => {
+	watchRailCount(getWindow(button), kind, label, instantiationService, store, createRailBadge(button, label));
+}
+
+/** The same count without a badge of its own (the icon column's "..."): `onCount` gets it now and on every change. */
+export function watchRailCount(targetWindow: Window & typeof globalThis, kind: AgentRailBadge, label: string, instantiationService: IInstantiationService, store: DisposableStore, onCount: (count: number, name?: string, tone?: 'needs-you') => void): void {
+	const count: IRailCount | undefined = instantiationService.invokeFunction(accessor => {
 		const storage = accessor.get(IStorageService);
 		const commands = accessor.get(ICommandService);
 		switch (kind) {
@@ -74,6 +88,21 @@ export function attachRailBadge(button: HTMLButtonElement, kind: AgentRailBadge,
 				return {
 					read: () => countUnreadChats(history.list({ inWindow: true }), id => !!attention?.isUnread(id)),
 					name: (n: number) => n === 1 ? localize('voltAgent.rail.chatsUnreadOne', "{0}, 1 unread", label) : localize('voltAgent.rail.chatsUnread', "{0}, {1} unread", label, n),
+					events: [history.onDidChange, ...(attention ? [attention.onDidChange] : [])],
+				};
+			}
+			case 'inbox': {
+				const history = accessor.getIfExists(IAgentHistoryService);
+				const attention = accessor.getIfExists(IAgentThreadAttentionService);
+				if (!history) {
+					return undefined;
+				}
+				const isSubagent = (session: IAgentSessionMeta) => !!session.subagent || !!history.isSubagentSession?.(session.id);
+				const list = () => history.list({ inWindow: true });
+				return {
+					read: () => inboxChatIds(list(), { isUnread: id => !!attention?.isUnread(id), parentOf: session => session.parentId ?? history.sessionParent(session.id), isSubagent }).size,
+					name: (n: number) => n === 1 ? localize('voltAgent.rail.inboxOne', "{0}, 1 chat", label) : localize('voltAgent.rail.inbox', "{0}, {1} chats", label, n),
+					tone: () => list().some(session => isSubagent(session) ? !!session.attention && !session.archived : isInboxSession(session) && sessionPrimaryStatus(session) === 'needsAttention') ? 'needs-you' : undefined,
 					events: [history.onDidChange, ...(attention ? [attention.onDidChange] : [])],
 				};
 			}
@@ -130,16 +159,15 @@ export function attachRailBadge(button: HTMLButtonElement, kind: AgentRailBadge,
 	if (!count) {
 		return;
 	}
-	const set = createRailBadge(button, label);
 	const sync = () => {
 		const n = count.read();
-		set(n, n > 0 ? count.name(n) : undefined);
+		onCount(n, n > 0 ? count.name(n) : undefined, n > 0 ? count.tone?.() : undefined);
 	};
 	const scheduler = store.add(new RunOnceScheduler(sync, SETTLE_MS));
 	for (const event of count.events) {
-		store.add((event as (listener: () => void) => { dispose(): void })(() => scheduler.schedule()));
+		store.add(event(() => scheduler.schedule()));
 	}
 	store.add(seenEmitter.event(seen => seen === kind && sync()));
 	// The first count waits for an idle moment: reading every chat is not startup work.
-	store.add(runWhenWindowIdle(getWindow(button), sync));
+	store.add(runWhenWindowIdle(targetWindow, sync));
 }

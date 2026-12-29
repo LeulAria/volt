@@ -53,7 +53,7 @@ export interface IVoltSlotItem {
 export const VOLT_SLOTS: readonly IVoltSlot[] = [
 	{ id: 'sidebar.header', label: 'Sidebar header', description: 'The icon row at the top of the agent sidebar, right of Search.' },
 	{ id: 'sidebar.footer', label: 'Sidebar footer', description: 'The icon row at the bottom-left of the agent sidebar.' },
-	{ id: 'activityBar.top', label: 'Activity bar', description: 'VS Code\'s icon column at the left edge of the agent sidebar, from the top. Empty by default; the bar shows once either activity bar slot holds an item.' },
+	{ id: 'activityBar.top', label: 'Activity bar', description: 'VS Code\'s icon column at the left edge of the agent sidebar, from the top. The bar shows once either activity bar slot holds an item.' },
 	{ id: 'activityBar.bottom', label: 'Activity bar (bottom)', description: 'The bottom of the activity bar, like VS Code\'s Accounts and Manage.' },
 	{ id: 'titlebar.left', label: 'Title bar (left)', description: 'The top-left of the window, after VOLT and its back and forward arrows.' },
 	{ id: 'titlebar.center', label: 'Chat title bar', description: 'The chat\'s title bar, left of IDE and the panel toggles.' },
@@ -74,14 +74,18 @@ export const VOLT_SLOT_ITEMS: readonly IVoltSlotItem[] = [
 	{ id: 'volt.collapseAll', label: 'Collapse All', description: 'Folds every group and expanded row in the chat list.', defaultSlot: 'sidebar.header' },
 	{ id: 'volt.openWorkspace', label: 'Open Workspace', description: 'Opens a folder or repository as a project.', defaultSlot: 'sidebar.header' },
 	{ id: 'volt.newChat', label: 'New Chat', description: 'Starts a new chat.', defaultSlot: 'sidebar.header' },
-	{ id: 'volt.chats', label: 'Chats', description: 'Shows the chat list in the agent sidebar.', defaultSlot: 'activityBar.top' },
-	{ id: 'volt.fleet', label: 'Fleet', description: 'Opens Fleet: the chats waiting on you and what every chat is doing. Its badge counts the ones waiting.', defaultSlot: 'activityBar.top' },
-	{ id: 'volt.settings', label: 'Settings', description: 'Opens Volt Settings (the gear).', defaultSlot: 'activityBar.bottom' },
-	{ id: 'volt.usage', label: 'Usage', description: 'Opens Usage; hovering it shows every account\'s limits.', defaultSlot: 'activityBar.top' },
-	{ id: 'volt.pullRequestsPage', label: 'Pull Requests page', description: 'Opens the full-page Pull Requests view.', defaultSlot: 'activityBar.top' },
+	{ id: 'volt.missionControl', label: 'Mission Control', description: 'Opens Mission Control, the master agent.', defaultSlot: 'activityBar.top' },
+	{ id: 'volt.inbox', label: 'Inbox', description: 'Shows only the chats that need you or have something new to read. Its badge counts them.', defaultSlot: 'activityBar.top' },
+	{ id: 'volt.chats', label: 'Tasks', description: 'Shows every chat in the agent sidebar.', defaultSlot: 'activityBar.top' },
 	{ id: 'volt.automations', label: 'Automations', description: 'Opens Automations.', defaultSlot: 'activityBar.top' },
-	{ id: 'volt.customize', label: 'Skills & Plugins', description: 'Opens Skills & Plugins.', defaultSlot: 'activityBar.top' },
+	{ id: 'volt.library', label: 'Library', description: 'Shows your skills, plugins and other installed items.', defaultSlot: 'activityBar.top' },
 	{ id: 'volt.extensionsView', label: 'Extensions (sidebar)', description: 'Shows VS Code\'s Extensions in the agent sidebar.', defaultSlot: 'activityBar.top' },
+	{ id: 'volt.settings', label: 'Settings', description: 'Opens Volt Settings (the gear).', defaultSlot: 'activityBar.bottom' },
+	// No slot of their own: the icon column's Additional Views menu lists them until the user places them.
+	{ id: 'volt.fleet', label: 'Fleet', description: 'Opens Fleet: the chats waiting on you and what every chat is doing. Its badge counts the ones waiting.' },
+	{ id: 'volt.usage', label: 'Usage', description: 'Opens Usage; hovering it shows every account\'s limits.' },
+	{ id: 'volt.pullRequestsPage', label: 'Pull Requests page', description: 'Opens the full-page Pull Requests view.' },
+	{ id: 'volt.customize', label: 'Skills & Plugins', description: 'Opens Skills & Plugins.' },
 	// The files sidebar's views, as in VS Code's activity bar: a click opens the view in the files
 	// sidebar at the right edge, and clicking it again closes the sidebar.
 	{ id: 'volt.explorer', label: 'Explorer', description: 'Opens the Explorer in the files sidebar.' },
@@ -91,6 +95,9 @@ export const VOLT_SLOT_ITEMS: readonly IVoltSlotItem[] = [
 	{ id: 'volt.pullRequests', label: 'Pull Requests', description: 'Opens Pull Requests in the files sidebar (Source Control when the repository has no origin).' },
 	{ id: 'volt.extensions', label: 'Extensions', description: 'Opens Extensions in the files sidebar.' },
 ];
+
+/** What the icon column's Additional Views menu offers while no slot holds it. */
+export const VOLT_ADDITIONAL_VIEWS: readonly string[] = ['volt.fleet', 'volt.usage', 'volt.pullRequestsPage', 'volt.customize'];
 
 /** The activity bar VS Code ships with, for layouts that want it: views on top, Settings at the bottom. */
 export const VOLT_VSCODE_ACTIVITY_BAR = {
@@ -194,6 +201,23 @@ export function moveVoltSlotItem(placement: VoltSlotPlacement, userSlots: Readon
 	target.splice(index < 0 ? target.length : index, 0, itemId);
 	next[slot] = target;
 	return next;
+}
+
+/**
+ * The user's slots with the icon column back to Volt's own: its two lists go, and so does every
+ * mention of the items that belong in it (hidden, or moved to another slot). Undefined when no
+ * other move is left.
+ */
+export function resetVoltIconColumn(userSlots: Readonly<Record<string, readonly string[]>> | undefined): Record<string, string[]> | undefined {
+	const own = new Set([...VOLT_SLOT_ITEMS.filter(item => item.defaultSlot === 'activityBar.top' || item.defaultSlot === 'activityBar.bottom').map(item => item.id), ...VOLT_ADDITIONAL_VIEWS]);
+	const next: Record<string, string[]> = {};
+	for (const [slot, items] of Object.entries(userSlots ?? {})) {
+		const left = items.filter(item => !own.has(item));
+		if (slot !== 'activityBar.top' && slot !== 'activityBar.bottom' && (left.length || !items.length)) {
+			next[slot] = left;
+		}
+	}
+	return Object.keys(next).length ? next : undefined;
 }
 
 /**
