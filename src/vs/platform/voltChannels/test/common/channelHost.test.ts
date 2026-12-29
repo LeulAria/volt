@@ -454,6 +454,33 @@ suite('Volt channels: host', () => {
 		assert.strictEqual(text.match(/<\/?channel_message/g)?.length, 2);
 	});
 
+	test('a full store refuses someone new and never forgets an approved person or open work', async () => {
+		const store = new ChannelStore(new MemoryFiles(), { people: 2, bindings: 2 });
+		await store.load();
+		const person = (id: string, state: 'pending' | 'approved' | 'blocked') => store.setPerson({ kind: 'slack', id, name: id, role: 'member', state, at: 0 });
+		assert.deepStrictEqual([await person('a', 'approved'), await person('b', 'pending'), await person('c', 'blocked'), await person('d', 'pending')], [true, true, true, false]);
+		assert.deepStrictEqual(store.people.map(item => item.id), ['a', 'c']);
+		// Who is known can still change.
+		assert.strictEqual(await person('a', 'blocked'), true);
+
+		const binding = (chatId: string, open: boolean) => store.setBinding({ kind: 'slack', conversation: 'C', thread: chatId, chatId, startedBy: 'U', at: 0, ...(open ? { open: { turnId: 't' } } : {}) });
+		assert.deepStrictEqual([await binding('1', true), await binding('2', false), await binding('3', true), await binding('4', true)], [true, true, true, false]);
+		assert.deepStrictEqual(store.bindings.map(item => item.chatId), ['1', '3']);
+		assert.strictEqual(await binding('1', false), true);
+	});
+
+	test('a task that cannot be kept track of does not start, and its sender hears why', async () => {
+		const w = disposables.add(new ChannelWorld({}, { bindings: 1 }));
+		await w.connectTelegram();
+		w.telegram.message('Fix the login test');
+		await until('a chat', () => w.chats.started.length === 1);
+		await w.idle();
+		w.telegram.message('new task: write docs');
+		await until('refused', () => w.telegram.posted.some(item => /Too many tasks/.test(item.text)));
+		await w.idle();
+		assert.deepStrictEqual([w.chats.started.length, w.store.bindings.map(item => item.chatId)], [1, ['agent-1']]);
+	});
+
 	test('the store keeps its size and refuses files of a newer Volt', async () => {
 		const files = new MemoryFiles();
 		const store = new ChannelStore(files, { seen: 10, lines: 30, bindings: 3 });

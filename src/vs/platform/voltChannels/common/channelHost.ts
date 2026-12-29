@@ -495,7 +495,10 @@ export class ChannelHost extends Disposable {
 			? { ...binding.open, added: (binding.open.added ?? 0) + 1 }
 			: { turnId: before.activeTurnId ?? turnId, after: before.last?.turnId };
 		// On disk before the chat has it, so a restart in between still knows a result is due.
-		await this.store.setBinding({ ...binding, open });
+		if (!await this.store.setBinding({ ...binding, open })) {
+			await this.reply(connection, message, tooManyTasks());
+			return;
+		}
 		const outcome = await chats.send(binding.chatId, prompt, turnId);
 		if (outcome === 'rejected') {
 			await this.store.setBinding(binding);
@@ -556,7 +559,10 @@ export class ChannelHost extends Disposable {
 		const chatId = chats.newId();
 		const place: IPlace = message.thread === undefined ? { conversation: message.conversation } : { conversation: message.conversation, thread: message.thread };
 		// The thread belongs to the chat before the chat runs: a crash cannot leave work nobody hears of.
-		await this.store.setBinding({ kind: connection.kind, ...place, chatId, startedBy: person.id, at: this.options.now(), open: { turnId } });
+		if (!await this.store.setBinding({ kind: connection.kind, ...place, chatId, startedBy: person.id, at: this.options.now(), open: { turnId } })) {
+			await this.reply(connection, message, tooManyTasks());
+			return;
+		}
 		try {
 			await chats.start({ chatId, turnId, title: titleOf(prompt.display), project, prompt, origin: { kind: connection.kind, ...place, person: person.id } });
 		} catch (err) {
@@ -859,6 +865,10 @@ function secretKey(kind: VoltChannelKind, field: string): string {
 
 function threadKey(kind: VoltChannelKind, place: IPlace): string {
 	return JSON.stringify([kind, place.conversation, place.thread ?? null]);
+}
+
+function tooManyTasks(): string {
+	return localize('voltChannels.tooMany', "Too many tasks from chat apps are still open, so Volt did not start this. Try again when some have finished.");
 }
 
 function titleOf(text: string): string {

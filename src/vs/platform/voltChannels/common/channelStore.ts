@@ -157,6 +157,20 @@ function trim(map: Map<string, unknown> | Set<string>, max: number): void {
 	}
 }
 
+/** Drops the oldest items that may go until one more fits in `max`. False, with nothing dropped, when too few may. */
+function makeRoom<T>(items: T[], max: number, mayGo: (item: T) => boolean): boolean {
+	const excess = items.length + 1 - max;
+	if (excess <= 0) {
+		return true;
+	}
+	const going = new Set(items.filter(mayGo).slice(0, excess));
+	if (going.size < excess) {
+		return false;
+	}
+	items.splice(0, items.length, ...items.filter(item => !going.has(item)));
+	return true;
+}
+
 /**
  * What channels remember: small versioned tables, and one append-only log for what must be on disk
  * before anything happens (a delivery that was taken, a message about to go out). Every write goes
@@ -333,14 +347,14 @@ export class ChannelStore {
 		return this.tables.people.find(item => item.kind === kind && item.id === id);
 	}
 
-	setPerson(record: IChannelPersonRecord): Promise<void> {
-		this.put('people', record, item => item.kind === record.kind && item.id === record.id);
-		// Never at the cost of someone approved or blocked while a pending one can go.
-		while (this.tables.people.length > this.limits.people) {
-			const at = this.tables.people.findIndex(item => item.state === 'pending');
-			this.tables.people.splice(Math.max(0, at), 1);
+	/** False when the list is full of people the owner decided about: someone new is refused, nobody is forgotten. */
+	async setPerson(record: IChannelPersonRecord): Promise<boolean> {
+		if (!this.person(record.kind, record.id) && !makeRoom(this.tables.people, this.limits.people, item => item.state === 'pending')) {
+			return false;
 		}
-		return this.save('people');
+		this.put('people', record, item => item.kind === record.kind && item.id === record.id);
+		await this.save('people');
+		return true;
 	}
 
 	removePeople(match: (item: IChannelPersonRecord) => boolean): Promise<void> {
@@ -360,17 +374,18 @@ export class ChannelStore {
 		return this.tables.bindings.find(item => item.chatId === chatId);
 	}
 
-	setBinding(record: IChannelBindingRecord): Promise<void> {
+	/** False when every thread kept still waits for a result: a new one is refused, none is forgotten. */
+	async setBinding(record: IChannelBindingRecord): Promise<boolean> {
 		const at = this.tables.bindings.findIndex(item => item.chatId === record.chatId);
 		if (at >= 0) {
 			this.tables.bindings[at] = record;
-		} else {
+		} else if (makeRoom(this.tables.bindings, this.limits.bindings, item => !item.open)) {
 			this.tables.bindings.push(record);
+		} else {
+			return false;
 		}
-		while (this.tables.bindings.length > this.limits.bindings) {
-			this.tables.bindings.splice(Math.max(0, this.tables.bindings.findIndex(item => !item.open)), 1);
-		}
-		return this.save('bindings');
+		await this.save('bindings');
+		return true;
 	}
 
 	removeBinding(chatId: string): Promise<void> {

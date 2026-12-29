@@ -9,7 +9,7 @@ import { Disposable, DisposableStore } from '../../../../base/common/lifecycle.j
 import { buildVoltOpenUrl } from '../../../voltLinks/common/voltLinks.js';
 import { ChannelHost } from '../../common/channelHost.js';
 import { ChannelPending, IChannelChats, IChannelChatStart, IChannelChatStatus, IChannelHostOptions, IChannelPrompt } from '../../common/channelHostTypes.js';
-import { ChannelStore, IChannelFiles } from '../../common/channelStore.js';
+import { ChannelStore, IChannelFiles, IChannelStoreLimits } from '../../common/channelStore.js';
 import { slackChannel } from '../../common/channels/slack.js';
 import { telegramChannel } from '../../common/channels/telegram.js';
 import { IVoltChannelIO, IVoltChannelSocket } from '../../common/voltChannels.js';
@@ -366,14 +366,14 @@ export class ChannelWorld extends Disposable {
 	host!: ChannelHost;
 	store!: ChannelStore;
 
-	constructor(private readonly overrides: Partial<IChannelHostOptions> = {}) {
+	constructor(private readonly overrides: Partial<IChannelHostOptions> = {}, private readonly limits: Partial<IChannelStoreLimits> = {}) {
 		super();
 		this.boot();
 	}
 
 	private boot(): void {
 		const count = new Map<string, number>();
-		this.store = new ChannelStore(this.files);
+		this.store = new ChannelStore(this.files, this.limits);
 		this.host = this.run.add(new ChannelHost(this.store, {
 			now: this.clock.now,
 			newCode: () => `ABCD${String(1000 + ++this.ids)}`,

@@ -43,7 +43,7 @@ export class ChannelPeople {
 		return this.store.people.filter(person => person.state !== 'pending' || (person.codeExpiresAt ?? 0) > this.options.now());
 	}
 
-	/** The code to show a stranger, or undefined to say nothing (blocked, asked too often, or too many waiting). */
+	/** The code to show a stranger, or undefined to say nothing (blocked, asked too often, too many waiting, or no room). */
 	async codeFor(kind: VoltChannelKind, from: IVoltChannelPerson): Promise<string | undefined> {
 		const known = this.store.person(kind, from.id);
 		const source = `${kind}:${from.id}`;
@@ -61,8 +61,8 @@ export class ChannelPeople {
 			return waiting.code;
 		}
 		const code = this.options.newCode();
-		await this.store.setPerson({ kind, id: from.id, name: safePersonName(from.name), role: 'member', state: 'pending', code, codeExpiresAt: now + CHANNEL_CODE_TTL_MS, at: now });
-		return code;
+		const kept = await this.store.setPerson({ kind, id: from.id, name: safePersonName(from.name), role: 'member', state: 'pending', code, codeExpiresAt: now + CHANNEL_CODE_TTL_MS, at: now });
+		return kept ? code : undefined;
 	}
 
 	/** Approves the person whose code this is. */
