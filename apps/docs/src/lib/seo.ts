@@ -1,3 +1,4 @@
+import ogPages from "./ogPages.json";
 import { appName, docsContentRoute, docsRoute, gitConfig } from "./shared";
 import { SITE_DISCORD_URL as DISCORD_URL } from "./sitePages";
 
@@ -33,8 +34,6 @@ export const seo = {
     "local-first IDE",
     "desktop IDE",
   ].join(", "),
-  /** Social / OG image (path under `public/`) */
-  defaultOgImagePath: "/og-volt-ipad.jpg",
 } as const;
 
 export function absoluteUrl(path: string): string {
@@ -45,6 +44,34 @@ export function absoluteUrl(path: string): string {
 export function docsPagePath(slugs: string[]): string {
   if (slugs.length === 0) return docsRoute;
   return `${docsRoute}/${slugs.join("/")}`;
+}
+
+/** A page's share image, written by scripts/og/generate.mjs at the page's own path. */
+export function ogImagePath(path: string): string {
+  return `/og/${path === "/" ? "home" : path.replace(/^\/|\/$/g, "")}.png`;
+}
+
+/**
+ * The share image tags for a page. Every route with its own address uses them; the router keeps the
+ * deepest route's tag per name, so they replace the root's. Docs pages pass their `title`;
+ * the others have theirs in ogPages.json.
+ */
+export function ogImageMeta(path: string, title?: string) {
+  const known = (ogPages as Record<string, { title: string } | undefined>)[
+    path
+  ];
+  const image = absoluteUrl(ogImagePath(path));
+  const text = `${appName}: ${known?.title ?? title ?? seo.brandTitle}`;
+  return [
+    { property: "og:image", content: image },
+    { property: "og:image:type", content: "image/png" },
+    { property: "og:image:width", content: "1200" },
+    { property: "og:image:height", content: "630" },
+    { property: "og:image:alt", content: text },
+    { name: "twitter:card", content: "summary_large_image" },
+    { name: "twitter:image", content: image },
+    { name: "twitter:image:alt", content: text },
+  ];
 }
 
 /** Root layout: baseline tags; child routes add page-specific title/description/canonical. */
@@ -66,15 +93,11 @@ export function rootHeadMeta(): Array<
     { property: "og:site_name", content: appName },
     { property: "og:type", content: "website" },
     { property: "og:locale", content: "en_US" },
-    { name: "twitter:card", content: "summary_large_image" },
     { name: "twitter:title", content: seo.brandTitle },
     { name: "twitter:description", content: seo.homeDescription },
     { property: "og:title", content: seo.brandTitle },
     { property: "og:description", content: seo.homeDescription },
-    { property: "og:image", content: absoluteUrl(seo.defaultOgImagePath) },
-    { property: "og:image:width", content: "868" },
-    { property: "og:image:height", content: "868" },
-    { name: "twitter:image", content: absoluteUrl(seo.defaultOgImagePath) },
+    ...ogImageMeta("/"),
     { name: "application-name", content: appName },
   ];
 }
@@ -192,7 +215,7 @@ export function sitePageMeta(opts: {
     { property: "og:title", content: title },
     { property: "og:description", content: opts.description },
     { property: "og:url", content: url },
-    { property: "og:image", content: absoluteUrl(seo.defaultOgImagePath) },
+    ...ogImageMeta(opts.path),
     { property: "og:type", content: "website" },
     { name: "twitter:title", content: title },
     { name: "twitter:description", content: opts.description },
@@ -243,13 +266,10 @@ export function homeRouteMeta(): Array<
     { property: "og:title", content: title },
     { property: "og:description", content: desc },
     { property: "og:url", content: siteUrl },
-    { property: "og:image", content: absoluteUrl(seo.defaultOgImagePath) },
-    { property: "og:image:width", content: "868" },
-    { property: "og:image:height", content: "868" },
+    ...ogImageMeta("/"),
     { property: "og:type", content: "website" },
     { name: "twitter:title", content: title },
     { name: "twitter:description", content: desc },
-    { name: "twitter:image", content: absoluteUrl(seo.defaultOgImagePath) },
     { "script:ld+json": jsonLdOrganization() },
     { "script:ld+json": jsonLdWebSite() },
     { "script:ld+json": jsonLdSoftwareApplication() },
@@ -282,10 +302,7 @@ export function docsPageMeta(opts: {
     { property: "og:description", content: desc },
     { property: "og:url", content: url },
     { property: "og:type", content: "article" },
-    { property: "og:image", content: absoluteUrl(seo.defaultOgImagePath) },
-    { property: "og:image:width", content: "868" },
-    { property: "og:image:height", content: "868" },
-    { name: "twitter:card", content: "summary_large_image" },
+    ...ogImageMeta(opts.slugPath, opts.pageTitle),
     { name: "twitter:title", content: title },
     { name: "twitter:description", content: desc },
     {
@@ -332,9 +349,7 @@ export function downloadRouteMeta(): Array<
     { property: "og:title", content: title },
     { property: "og:description", content: desc },
     { property: "og:url", content: url },
-    { property: "og:image", content: absoluteUrl(seo.defaultOgImagePath) },
-    { property: "og:image:width", content: "868" },
-    { property: "og:image:height", content: "868" },
+    ...ogImageMeta("/download"),
     { property: "og:type", content: "website" },
     { name: "twitter:title", content: title },
     { name: "twitter:description", content: desc },
@@ -361,9 +376,7 @@ export function changelogRouteMeta(): Array<
     { property: "og:title", content: title },
     { property: "og:description", content: desc },
     { property: "og:url", content: url },
-    { property: "og:image", content: absoluteUrl(seo.defaultOgImagePath) },
-    { property: "og:image:width", content: "868" },
-    { property: "og:image:height", content: "868" },
+    ...ogImageMeta("/changelog"),
     { property: "og:type", content: "website" },
     { name: "twitter:title", content: title },
     { name: "twitter:description", content: desc },

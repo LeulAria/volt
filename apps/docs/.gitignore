@@ -18,3 +18,5 @@ node_modules
 .source
 # The local sign-in database (see AUTH-DEPLOY.md)
 .data
+# Share images, written by each build (scripts/og/generate.mjs)
+/public/og/

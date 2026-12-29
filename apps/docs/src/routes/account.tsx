@@ -21,6 +21,7 @@ import { focusRing } from "@/components/landing/install";
 import { HEADING_INSET } from "@/components/landing/primitives";
 import { SiteHeader } from "@/components/landing/siteHeader";
 import { cn } from "@/lib/cn";
+import { ogImageMeta } from "@/lib/seo";
 import { type SiteUser, signOut, useSiteSession } from "@/lib/siteSession";
 import { parseVoltAddress } from "@/lib/voltAddress";
 
@@ -30,6 +31,7 @@ export const Route = createFileRoute("/account")({
     meta: [
       { title: "Your account · Volt" },
       { name: "robots", content: "noindex" },
+      ...ogImageMeta("/account"),
     ],
   }),
 });
