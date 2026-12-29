@@ -26,16 +26,15 @@ import { OPEN_AGENT_USAGE_COMMAND_ID } from '../../../voltUsage/common/voltUsage
 import { usageNav, UsageNavView, usageNavViewKey } from '../../../voltUsage/common/voltUsageNav.js';
 import { NEW_AUTOMATION_COMMAND_ID, OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
-import { createCustomizationKindIcon } from '../chrome/agentModeIcons.js';
-import { AgentCustomizationKind, IAgentCustomization, kindInfo } from '../customize/agentCustomize.js';
-import { IAgentCustomizeService } from '../customize/agentCustomizeService.js';
 import { OPEN_PULL_REQUESTS_PAGE_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
 import { onDidChangePullRequestsPageFolder, onDidChangePullRequestsSidePanel, pullRequestsPageFolder, pullRequestsSidePanel } from '../pullRequests/agentPullRequestsViewState.js';
 import { IVoltProject, IVoltProjectsService } from '../../../voltProjects/common/projects.js';
 import { trackLentPanesCollapsed } from '../review/agentChangesEditor.js';
-import { openFileInPageToolsOnScreen } from '../workspace/agentSurfaceHost.js';
+import { agentToolsSessionOnScreen, openFileInPageToolsOnScreen, openInAgentTools } from '../workspace/agentSurfaceHost.js';
 import { OPEN_AGENT_CUSTOMIZE_COMMAND_ID } from '../editor/agentEditorInput.js';
 import { automationSelectionAfter, automationsPageState } from '../automations/automationPageState.js';
+import type { AutomationsRoute } from '../automations/automationRoutes.js';
+import { OPEN_AUTOMATIONS_ROUTE_COMMAND_ID } from '../../../voltAutomations/common/voltAutomations.js';
 import { showAgentHomeWelcome } from './agentHomeWelcome.js';
 import { AgentLibraryTree, newLibraryViewState } from './agentLibraryTree.js';
 
@@ -68,19 +67,11 @@ interface IIconRowTemplate extends IAutomationTemplate {
 	readonly icon: HTMLElement;
 }
 
-/** Skills & Plugins' tree: a kind with how many it holds, or one installed item. */
-type CustomizeNode =
-	| { readonly type: 'group'; readonly kind: AgentCustomizationKind; readonly count: number }
-	| { readonly type: 'item'; readonly kind: AgentCustomizationKind; readonly item: IAgentCustomization };
-
-/** The groups in the order they list. */
-const CUSTOMIZE_KIND_ORDER: readonly AgentCustomizationKind[] = ['plugin', 'mcp', 'skill', 'subagent', 'rule', 'command', 'hook', 'memory'];
-
 /**
  * The agent sidebar's sections. Pull Requests lists the projects (picking one shows its pull
  * requests on the page; an open pull request turns it into that project's list); Automations
- * lists the automations, or offers to make the first; Library lists what was made, connected and
- * installed.
+ * lists the automations, or offers to make the first; Library lists what was made here,
+ * what the agents know and what is connected.
  * Styles: agentHomePane.css.
  */
 export class AgentHomeSections extends Disposable {
@@ -104,7 +95,6 @@ export class AgentHomeSections extends Disposable {
 		@IViewDescriptorService private readonly viewDescriptorService: IViewDescriptorService,
 		@IAutomationService private readonly automations: IAutomationService,
 		@ICommandService private readonly commandService: ICommandService,
-		@IAgentCustomizeService private readonly customize: IAgentCustomizeService,
 		@IEditorService private readonly editorService: IEditorService,
 		@ITextEditorService private readonly textEditorService: ITextEditorService,
 		@IEditorGroupsService private readonly editorGroupsService: IEditorGroupsService,
@@ -207,11 +197,11 @@ export class AgentHomeSections extends Disposable {
 			this.title.textContent = localize('voltAgent.home.section.automations', "Automations");
 			this.showAutomations();
 		} else if (section === 'customize') {
-			this.title.textContent = localize('voltAgent.home.section.customize', "Skills & Plugins");
+			this.title.textContent = localize('voltAgent.home.section.library', "Library");
 			this.showCustomize();
 		} else if (section === 'library') {
 			this.title.textContent = localize('voltAgent.home.section.library', "Library");
-			this.showLibrary();
+			this.showCustomize();
 		} else if (this.isContainerSection(section)) {
 			// The extension's own side bar, the same one the IDE layout shows.
 			const id = section.slice('container:'.length);
@@ -300,10 +290,11 @@ export class AgentHomeSections extends Disposable {
 				this.layoutContent?.();
 			} else if (!welcome.value) {
 				welcome.value = showAgentHomeWelcome(this.body,
-					localize('voltAgent.home.section.automationsWelcome', "Say what should run by itself and when. It runs here, also while you are away."),
+					localize('voltAgent.home.section.automationsWelcome', "Say what should run by itself and when, and an agent does it on time."),
 					// The page asks for the first automation while there are none.
-					{ label: localize('voltAgent.home.section.firstAutomation', "Create an Automation"), commandId: OPEN_AUTOMATIONS_COMMAND_ID },
-					undefined, this.instantiationService, this.commandService);
+					{ label, commandId: OPEN_AUTOMATIONS_COMMAND_ID },
+					{ label: localize('voltAgent.home.section.automationTemplates', "Browse Templates"), commandId: OPEN_AUTOMATIONS_ROUTE_COMMAND_ID, args: [{ page: 'list', focus: 'templates' } satisfies AutomationsRoute] },
+					this.instantiationService, this.commandService);
 			}
 		};
 		store.add(this.automations.onDidChange(refresh));
@@ -320,8 +311,8 @@ export class AgentHomeSections extends Disposable {
 
 	private readonly libraryState = newLibraryViewState();
 
-	/** What the user has: made, connected and installed (agentLibraryTree.ts). */
-	private showLibrary(): void {
+	/** What was made here, what the agents know and what is connected, as one tree (agentLibraryTree.ts). */
+	private showCustomize(): void {
 		const store = this.content.value = new DisposableStore();
 		const library = store.add(this.instantiationService.createInstance(AgentLibraryTree, this.body, this.libraryState, (resource: URI) => this.openAsTab(resource)));
 		this.layoutContent = () => library.layout(this.body.clientHeight, this.body.clientWidth);
@@ -329,88 +320,19 @@ export class AgentHomeSections extends Disposable {
 	}
 
 	/**
-	 * What is installed, as a tree: a group per kind (Plugins, MCPs, Skills, Subagents, Rules, …)
-	 * with its count, folded until opened, and its items under it. Picking an item opens its file
-	 * as a tab in the right panel.
-	 */
-	private showCustomize(): void {
-		const store = this.content.value = new DisposableStore();
-		const tree = store.add(this.instantiationService.createInstance(WorkbenchObjectTree<CustomizeNode, void>, 'VoltAgentHomeCustomize', append(this.body, $('.volt-agent-home-section-list')), { getHeight: () => 28, getTemplateId: () => 'customization' }, [{
-			templateId: 'customization',
-			renderTemplate: (row: HTMLElement): IIconRowTemplate => {
-				row.classList.add('volt-agent-home-section-row');
-				return { icon: append(row, $('span.icon')), name: append(row, $('span.name')), state: append(row, $('span.state')) };
-			},
-			renderElement: (node: ITreeNode<CustomizeNode, void>, _index: number, template: IIconRowTemplate) => {
-				const element = node.element;
-				template.name.parentElement?.classList.toggle('group', element.type === 'group');
-				template.icon.replaceChildren(createCustomizationKindIcon(element.kind));
-				template.name.textContent = element.type === 'group' ? kindInfo(element.kind).plural : element.item.name;
-				template.state.textContent = element.type === 'group' ? String(element.count) : '';
-			},
-			disposeTemplate: () => { },
-		}], {
-			identityProvider: { getId: (node: CustomizeNode) => node.type === 'group' ? `group:${node.kind}` : `item:${node.item.resource.toString()}:${node.item.name}` },
-			multipleSelectionSupport: false,
-			horizontalScrolling: false,
-			accessibilityProvider: {
-				getAriaLabel: (node: CustomizeNode) => node.type === 'group' ? `${kindInfo(node.kind).plural}, ${node.count}` : `${node.item.name}, ${kindInfo(node.kind).label}`,
-				getWidgetAriaLabel: () => localize('voltAgent.home.section.customizeAria', "Installed skills and plugins"),
-			},
-		}));
-		store.add(tree.onDidOpen(e => {
-			if (e.element?.type === 'item') {
-				void this.openAsTab(e.element.item.resource);
-			}
-		}));
-		// A group stays open or folded as the user left it through rescans.
-		const opened = new Set<AgentCustomizationKind>();
-		store.add(tree.onDidChangeCollapseState(e => {
-			const element = e.node.element;
-			if (element?.type === 'group') {
-				if (e.node.collapsed) {
-					opened.delete(element.kind);
-				} else {
-					opened.add(element.kind);
-				}
-			}
-		}));
-		const refresh = (items: readonly IAgentCustomization[]) => {
-			if (store.isDisposed) {
-				return;
-			}
-			// What ships with Volt is not something the user installed.
-			const installed = items.filter(item => item.origin !== 'builtin');
-			const kinds = CUSTOMIZE_KIND_ORDER.filter(kind => installed.some(item => item.kind === kind));
-			tree.setChildren(null, kinds.map(kind => {
-				const ofKind = installed.filter(item => item.kind === kind).sort((a, b) => a.name.localeCompare(b.name));
-				return {
-					element: { type: 'group', kind, count: ofKind.length } satisfies CustomizeNode,
-					collapsible: true,
-					collapsed: !opened.has(kind),
-					children: ofKind.map(item => ({ element: { type: 'item', kind, item } satisfies CustomizeNode })),
-				};
-			}));
-			if (installed.length) {
-				this.empty.classList.add('hidden');
-			} else {
-				this.showEmpty(localize('voltAgent.home.section.noCustomizations', "Nothing installed"));
-			}
-		};
-		store.add(this.customize.onDidChange(() => refresh(this.customize.items)));
-		void this.customize.getItems().then(refresh, () => refresh([]));
-		this.layoutContent = () => tree.layout(this.body.clientHeight, this.body.clientWidth);
-		this.layoutContent();
-	}
-
-	/**
-	 * Opens a file as a tab in the Skills & Plugins page's own right panel, with the page beside it.
-	 * A chat on screen is left alone (its tabs are only the ones opened from it): the page is brought
-	 * up first. In the main area if the page cannot be shown.
+	 * Opens a file as a tab in the right panel beside what is on screen: the Skills & Plugins page, or
+	 * the chat. With neither, that page is brought up first. In the main area if it cannot be shown.
 	 */
 	private async openAsTab(resource: URI): Promise<void> {
 		if (openFileInPageToolsOnScreen(resource)) {
 			return;
+		}
+		if (agentToolsSessionOnScreen()) {
+			const opened = openInAgentTools(this.textEditorService.createTextEditor({ resource }), undefined, { pinned: true });
+			if (opened) {
+				await opened;
+				return;
+			}
 		}
 		await this.commandService.executeCommand(OPEN_AGENT_CUSTOMIZE_COMMAND_ID);
 		// The page has its size only once it is laid out.

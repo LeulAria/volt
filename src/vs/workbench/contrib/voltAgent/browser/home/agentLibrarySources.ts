@@ -10,41 +10,44 @@ import { basename } from '../../../../../base/common/path.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { localize } from '../../../../../nls.js';
 import { CommandsRegistry, ICommandService } from '../../../../../platform/commands/common/commands.js';
+import { createDecorator, IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
+import type { VoltChannelKind, VoltChannelState } from '../../../../../platform/voltChannels/common/voltChannels.js';
 import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { boardDisplayTitle } from '../../common/scratchBoard/scratchIndex.js';
 import { IAgentArtifactActions } from '../artifacts/agentArtifactActions.js';
 import { IAgentArtifactService } from '../artifacts/agentArtifactService.js';
 import { IAgentCustomizeService } from '../customize/agentCustomizeService.js';
-import { OPEN_NOTES_COMMAND_ID } from '../notes/notesInput.js';
+import { OPEN_NOTES_IN_TOOLS_COMMAND_ID } from '../notes/notesInput.js';
 import { IVoltNotesService } from '../notes/notesService.js';
-import { OPEN_SCRATCH_BOARD_COMMAND_ID } from '../scratchBoard/scratchBoardInput.js';
+import { OPEN_SCRATCH_BOARD_BESIDE_COMMAND_ID, OPEN_SCRATCH_BOARD_COMMAND_ID } from '../scratchBoard/scratchBoardInput.js';
 import { IScratchBoardService } from '../scratchBoard/scratchBoardService.js';
 import { IScratchSessionLinks } from '../scratchBoard/scratchSessionLinks.js';
 import { OPEN_CANVAS_COMMAND_ID } from '../visuals/canvas/canvasCard.js';
 import { IVoltCanvasService } from '../visuals/canvas/canvasService.js';
+import { agentToolsSessionOnScreen } from '../workspace/agentSurfaceHost.js';
 import { ILibraryItem, ILibrarySourceState, LIBRARY_SOURCES, LibrarySourceId } from './agentLibraryModel.js';
 
-/** Chat apps belong to another part of Volt, reached by its commands: without them there are none to list. */
-const LIST_CHANNELS_COMMAND_ID = 'volt.channels.list';
-export const OPEN_CHANNELS_COMMAND_ID = 'volt.channels.open';
+/** `(kind?: VoltChannelKind)`: connects a chat app, or opens the one connected. Registered where Volt has chat apps. */
+export const CONNECT_CHANNEL_COMMAND_ID = 'volt.channels.connect';
 
-/** What `volt.channels.list` answers. */
-interface IChannelConnection {
-	readonly id: string;
-	readonly kind: string;
-	readonly label: string;
-	readonly account?: string;
-	readonly state: 'connected' | 'connecting' | 'retrying' | 'error' | 'off';
+/** What the Library reads of the chat apps service. */
+interface ILibraryChannelsService {
+	readonly _serviceBrand: undefined;
+	readonly onDidChange: Event<void>;
+	getState(): Promise<{ readonly connections: readonly { readonly kind: VoltChannelKind; readonly label: string; readonly state: VoltChannelState }[] }>;
 }
+
+/** The chat apps service by its id: a window without chat apps has none registered, and none are listed. */
+const IVoltChannelsService = createDecorator<ILibraryChannelsService>('voltChannelsService');
 
 /** A first read quicker than this says nothing about loading. */
 const SLOW_MS = 400;
 
-function connectionNote(connection: IChannelConnection): string | undefined {
-	switch (connection.state) {
-		case 'connected': return connection.account;
+function connectionNote(state: VoltChannelState): string {
+	switch (state.kind) {
+		case 'connected': return state.account;
 		case 'connecting': return localize('voltAgent.library.connecting', "Connecting");
 		case 'retrying': return localize('voltAgent.library.retrying', "Reconnecting");
 		case 'error': return localize('voltAgent.library.connectionError', "Not working");
@@ -64,6 +67,7 @@ export class AgentLibrarySources extends Disposable {
 	private readonly reads = new Map<LibrarySourceId, number>();
 	private readonly slowTimer = this._register(new MutableDisposable());
 	private _slow = false;
+	private readonly channels: ILibraryChannelsService | undefined;
 
 	private readonly _onDidChange = this._register(new Emitter<void>());
 	readonly onDidChange: Event<void> = this._onDidChange.event;
@@ -81,6 +85,7 @@ export class AgentLibrarySources extends Disposable {
 		@IVoltSessionContextService private readonly sessionContext: IVoltSessionContextService,
 		@ICommandService private readonly commandService: ICommandService,
 		@ILogService private readonly logService: ILogService,
+		@IInstantiationService instantiationService: IInstantiationService,
 	) {
 		super();
 		this.states = Object.fromEntries(LIBRARY_SOURCES.map(source => [source, { status: 'idle', items: [] }])) as unknown as Record<LibrarySourceId, ILibrarySourceState>;
@@ -90,7 +95,11 @@ export class AgentLibrarySources extends Disposable {
 		this.rereadOn('boards', boards.onDidChangeIndex);
 		this.rereadOn('notes', notes.onDidChangeIndex);
 		this.rereadOn('customize', customize.onDidChange);
-		this.rereadOn('chatApps', Event.filter(CommandsRegistry.onDidRegisterCommand, id => id === LIST_CHANNELS_COMMAND_ID || id === OPEN_CHANNELS_COMMAND_ID, this._store));
+		this.channels = instantiationService.invokeFunction(accessor => accessor.getIfExists(IVoltChannelsService));
+		if (this.channels) {
+			this.rereadOn('chatApps', this.channels.onDidChange);
+		}
+		this.rereadOn('chatApps', Event.filter(CommandsRegistry.onDidRegisterCommand, id => id === CONNECT_CHANNEL_COMMAND_ID, this._store));
 
 		// A renamed or deleted chat changes only what the rows say: nothing is read for it.
 		const rename = this._register(new RunOnceScheduler(() => this.rebuild(), 500));
@@ -108,7 +117,7 @@ export class AgentLibrarySources extends Disposable {
 	}
 
 	get canConnectChatApp(): boolean {
-		return !!CommandsRegistry.getCommand(OPEN_CHANNELS_COMMAND_ID);
+		return !!CommandsRegistry.getCommand(CONNECT_CHANNEL_COMMAND_ID);
 	}
 
 	private rereadOn(source: LibrarySourceId, event: Event<unknown>): void {
@@ -175,11 +184,13 @@ export class AgentLibrarySources extends Disposable {
 				const [all] = await Promise.all([this.artifacts.listAll(), this.history.whenReady]);
 				return () => all.map(artifact => ({
 					id: artifact.id,
-					kind: artifact.kind,
+					kind: 'artifact',
+					artifact: artifact.kind,
 					label: artifact.name,
 					updatedAt: artifact.updatedAt,
 					...this.origin(artifact.sessionId, artifact.rootPath ? basename(artifact.rootPath) : undefined),
-					open: preserveFocus => this.artifactActions.open(artifact, {}, artifact.sessionId, preserveFocus),
+					// Beside the chat on screen, not in the tabs of the chat that made it.
+					open: preserveFocus => this.artifactActions.open(artifact, {}, agentToolsSessionOnScreen(), preserveFocus),
 				}));
 			}
 			case 'designs': {
@@ -211,7 +222,12 @@ export class AgentLibrarySources extends Disposable {
 						label: boardDisplayTitle(board),
 						updatedAt: board.edited,
 						...this.origin(chats.get(board.id), board.projectId ? this.projectName(board.projectId) : undefined),
-						open: () => this.commandService.executeCommand(OPEN_SCRATCH_BOARD_COMMAND_ID, board.id),
+						open: async () => {
+							// No chat named: only looking at a board does not make it this chat's own.
+							if (!await this.commandService.executeCommand<boolean>(OPEN_SCRATCH_BOARD_BESIDE_COMMAND_ID, undefined, board.id)) {
+								await this.commandService.executeCommand(OPEN_SCRATCH_BOARD_COMMAND_ID, board.id);
+							}
+						},
 					}));
 				};
 			}
@@ -224,23 +240,18 @@ export class AgentLibrarySources extends Disposable {
 					label: note.title.trim() || localize('voltAgent.library.untitledNote', "Untitled"),
 					updatedAt: note.edited,
 					...this.origin(note.sessionId ?? note.plan?.sessionId),
-					open: () => this.commandService.executeCommand(OPEN_NOTES_COMMAND_ID, note.id),
+					open: () => this.commandService.executeCommand(OPEN_NOTES_IN_TOOLS_COMMAND_ID, undefined, note.id),
 				}));
 			}
 			case 'chatApps': {
-				const all = CommandsRegistry.getCommand(LIST_CHANNELS_COMMAND_ID)
-					? await this.commandService.executeCommand<IChannelConnection[]>(LIST_CHANNELS_COMMAND_ID) ?? []
-					: [];
-				return () => all.map(connection => {
-					const note = connectionNote(connection);
-					return {
-						id: connection.id,
-						kind: 'chatApp',
-						label: connection.label,
-						...(note ? { note } : {}),
-						open: () => this.commandService.executeCommand(OPEN_CHANNELS_COMMAND_ID, connection.id),
-					};
-				});
+				const all = await this.channels?.getState();
+				return () => (all?.connections ?? []).map(connection => ({
+					id: connection.kind,
+					kind: 'chatApp',
+					label: connection.label,
+					note: connectionNote(connection.state),
+					open: () => this.canConnectChatApp ? this.commandService.executeCommand(CONNECT_CHANNEL_COMMAND_ID, connection.kind) : undefined,
+				}));
 			}
 			case 'customize': {
 				// What ships with Volt is not something the user installed.

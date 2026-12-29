@@ -161,11 +161,12 @@ registerAction2(class OpenFreshScratchBoardAction extends Action2 {
 /**
  * Opens `boardId` as a tab in the right panel of chat `sessionId` (on screen), with that chat's run
  * in view: the board's drawing sits beside the conversation that made it. False when no chat on
- * screen can show tabs.
+ * screen can show tabs. Without a `sessionId` it opens beside whatever is on screen and stays
+ * nobody's board: the Library only shows it.
  */
-export async function openScratchBoardBeside(accessor: ServicesAccessor, sessionId: string, boardId: string, frameId?: string): Promise<boolean> {
+export async function openScratchBoardBeside(accessor: ServicesAccessor, sessionId: string | undefined, boardId: string, frameId?: string): Promise<boolean> {
 	// The board beside a chat is that chat's board, after a restart too.
-	if (!isPseudoToolsSession(sessionId)) {
+	if (sessionId && !isPseudoToolsSession(sessionId)) {
 		accessor.get(IScratchSessionLinks).link(sessionId, boardId);
 	}
 	const input = accessor.get(IInstantiationService).createInstance(ScratchBoardEditorInput);
@@ -175,7 +176,7 @@ export async function openScratchBoardBeside(accessor: ServicesAccessor, session
 		return false;
 	}
 	await pane.openBoard(boardId);
-	if (pane.canvas?.model?.id === boardId) {
+	if (sessionId && pane.canvas?.model?.id === boardId) {
 		pane.focusRun(sessionId);
 	}
 	showFrame(pane, boardId, frameId);
@@ -189,7 +190,7 @@ registerAction2(class OpenScratchBoardBesideAction extends Action2 {
 
 	/** `frameId`: a drawing to select and bring into view (a picture of it was clicked in the chat). */
 	override async run(accessor: ServicesAccessor, sessionId?: unknown, boardId?: unknown, frameId?: unknown): Promise<boolean> {
-		return typeof sessionId === 'string' && typeof boardId === 'string' ? openScratchBoardBeside(accessor, sessionId, boardId, typeof frameId === 'string' ? frameId : undefined) : false;
+		return (sessionId === undefined || typeof sessionId === 'string') && typeof boardId === 'string' ? openScratchBoardBeside(accessor, sessionId, boardId, typeof frameId === 'string' ? frameId : undefined) : false;
 	}
 });
 

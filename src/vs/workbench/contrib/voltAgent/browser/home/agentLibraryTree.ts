@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { $, append } from '../../../../../base/browser/dom.js';
+import { $, append, isHTMLElement } from '../../../../../base/browser/dom.js';
 import { ActionBar } from '../../../../../base/browser/ui/actionbar/actionbar.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { IObjectTreeElement, ITreeNode, ITreeRenderer } from '../../../../../base/browser/ui/tree/tree.js';
@@ -14,15 +14,17 @@ import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { localize } from '../../../../../nls.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
-import { IContextMenuService } from '../../../../../platform/contextview/browser/contextView.js';
+import { IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { WorkbenchObjectTree } from '../../../../../platform/list/browser/listService.js';
+import { artifactKindIcon } from '../artifacts/agentArtifactInput.js';
 import { createCustomizationKindIcon } from '../chrome/agentModeIcons.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { NEW_AGENT_COMMAND_ID, OPEN_AGENT_COMMAND_ID, OPEN_AGENT_CUSTOMIZE_COMMAND_ID } from '../editor/agentEditorInput.js';
+import { IVoltMenuHandle, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { showAgentHomeWelcome } from './agentHomeWelcome.js';
 import { ILibraryItem, ILibraryTreeNode, isLibraryEmpty, LIBRARY_HEADINGS, LIBRARY_PAGE_SIZE, LibraryHeading, LibraryKind, libraryNodeAriaLabel, libraryNodeDetail, libraryNodeId, libraryNodeLabel, LibraryNode, librarySourcesToLoad, libraryTree } from './agentLibraryModel.js';
-import { AgentLibrarySources, OPEN_CHANNELS_COMMAND_ID } from './agentLibrarySources.js';
+import { AgentLibrarySources, CONNECT_CHANNEL_COMMAND_ID } from './agentLibrarySources.js';
 
 /** How the user left the tree, kept by the sidebar while another section shows. */
 export interface IAgentLibraryViewState {
@@ -37,13 +39,7 @@ export function newLibraryViewState(): IAgentLibraryViewState {
 
 function kindIcon(kind: LibraryKind): Element {
 	switch (kind) {
-		case 'document': return renderIcon(Codicon.file);
-		case 'spreadsheet': return renderIcon(Codicon.table);
-		case 'presentation': return renderIcon(Codicon.preview);
-		case 'image': return renderIcon(Codicon.fileMedia);
-		case 'video': return renderIcon(Codicon.deviceCameraVideo);
-		case 'audio': return renderIcon(Codicon.unmute);
-		case 'other': return renderIcon(Codicon.files);
+		case 'artifact': return renderIcon(Codicon.files);
 		case 'design': return renderIcon(Codicon.symbolColor);
 		case 'board': return renderIcon(Codicon.notebook);
 		case 'note': return renderIcon(Codicon.note);
@@ -55,7 +51,7 @@ function kindIcon(kind: LibraryKind): Element {
 function nodeIcon(node: LibraryNode): Element | undefined {
 	switch (node.type) {
 		case 'kind': return kindIcon(node.kind);
-		case 'item': return kindIcon(node.item.kind);
+		case 'item': return node.item.artifact ? renderIcon(artifactKindIcon(node.item.artifact)) : kindIcon(node.item.kind);
 		case 'connectChatApp': return renderIcon(Codicon.add);
 		case 'loading': return renderIcon(ThemeIcon.modify(Codicon.loading, 'spin'));
 		case 'error': return renderIcon(Codicon.warning);
@@ -120,8 +116,8 @@ class LibraryRowRenderer implements ITreeRenderer<LibraryNode, void, ILibraryRow
 }
 
 /**
- * The Library in the agent sidebar: what was made (with its project and chat), what is connected and
- * what is installed. The rows are decided in agentLibraryModel.ts and read by agentLibrarySources.ts.
+ * The Library in the agent sidebar: what was made here (with its project and chat), what the agents
+ * know, and what is connected. The rows are decided in agentLibraryModel.ts and read by agentLibrarySources.ts.
  * Styles: agentHomePane.css.
  */
 export class AgentLibraryTree extends Disposable {
@@ -130,6 +126,7 @@ export class AgentLibraryTree extends Disposable {
 	private readonly tree: WorkbenchObjectTree<LibraryNode, void>;
 	private readonly sources: AgentLibrarySources;
 	private readonly welcome = this._register(new MutableDisposable<IDisposable>());
+	private readonly menu = this._register(new MutableDisposable<IVoltMenuHandle>());
 
 	constructor(
 		private readonly parent: HTMLElement,
@@ -137,7 +134,7 @@ export class AgentLibraryTree extends Disposable {
 		openFile: (resource: URI) => unknown,
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
 		@ICommandService private readonly commandService: ICommandService,
-		@IContextMenuService private readonly contextMenuService: IContextMenuService,
+		@IContextViewService private readonly contextViewService: IContextViewService,
 	) {
 		super();
 		this.sources = this._register(instantiationService.createInstance(AgentLibrarySources, openFile));
@@ -158,12 +155,19 @@ export class AgentLibraryTree extends Disposable {
 			if (!item) {
 				return;
 			}
-			this.contextMenuService.showContextMenu({
-				getAnchor: () => e.anchor,
-				getActions: () => [
-					toAction({ id: 'voltAgent.library.open', label: localize('voltAgent.library.open', "Open"), run: () => item.open(false) }),
-					...(item.chat ? [toAction({ id: 'voltAgent.library.openChat', label: localize('voltAgent.library.openChat', "Open Chat"), run: () => this.openChat(item) })] : []),
-				],
+			const target = e.browserEvent.target;
+			const row = isHTMLElement(target) ? target.closest<HTMLElement>('.monaco-list-row') : null;
+			this.menu.value = showVoltMenu<'open' | 'chat'>(this.contextViewService, {
+				anchor: row ?? this.host.querySelector<HTMLElement>('.monaco-list-row.focused') ?? this.host,
+				ariaLabel: item.label,
+				sections: [{
+					id: 'main',
+					items: [
+						{ id: 'open', label: localize('voltAgent.library.open', "Open"), icon: Codicon.goToFile, data: 'open' },
+						...(item.chat ? [{ id: 'chat', label: localize('voltAgent.library.openChat', "Open Chat"), icon: Codicon.commentDiscussion, data: 'chat' as const }] : []),
+					],
+				}],
+				onPick: picked => picked.data === 'chat' ? this.openChat(item) : void item.open(false),
 			});
 		}));
 		this._register(this.tree.onDidChangeCollapseState(e => {
@@ -206,7 +210,7 @@ export class AgentLibraryTree extends Disposable {
 		this.host.classList.toggle('hidden', empty);
 		if (empty) {
 			this.welcome.value ??= showAgentHomeWelcome(this.parent,
-				localize('voltAgent.library.welcome', "What your agents make, the apps you connect and the skills and plugins you install are listed here."),
+				localize('voltAgent.library.welcome', "What your agents make, what they know and what you connect is listed here."),
 				{ label: localize('voltAgent.library.newChat', "New Chat"), commandId: NEW_AGENT_COMMAND_ID },
 				{ label: localize('voltAgent.library.browse', "Browse Skills & Plugins"), commandId: OPEN_AGENT_CUSTOMIZE_COMMAND_ID },
 				this.instantiationService, this.commandService);
@@ -232,7 +236,7 @@ export class AgentLibraryTree extends Disposable {
 				this.viewState.limits.set(node.kind, (this.viewState.limits.get(node.kind) ?? LIBRARY_PAGE_SIZE) + LIBRARY_PAGE_SIZE);
 				this.render();
 				return;
-			case 'connectChatApp': void this.commandService.executeCommand(OPEN_CHANNELS_COMMAND_ID); return;
+			case 'connectChatApp': void this.commandService.executeCommand(CONNECT_CHANNEL_COMMAND_ID); return;
 			case 'error': void this.sources.load(node.source); return;
 		}
 	}

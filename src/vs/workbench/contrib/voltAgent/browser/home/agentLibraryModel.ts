@@ -5,34 +5,33 @@
 
 import { localize } from '../../../../../nls.js';
 import { VoltArtifactKind } from '../../../../../platform/voltArtifacts/common/voltArtifacts.js';
-import { artifactGroupLabel } from '../artifacts/agentArtifactModel.js';
 import { AgentCustomizationKind, kindInfo } from '../customize/agentCustomize.js';
 
 /**
- * The Library's tree, decided here and drawn by agentLibraryTree.ts: three headings (Made,
- * Connected, Installed), the kinds under each, and what a heading says while it loads, when a part
- * of it could not be read, and when a kind has more than fits.
+ * The Library's tree, decided here and drawn by agentLibraryTree.ts: three headings (Made here,
+ * What your agents know, Connected), the kinds under each, and what a heading says while it loads,
+ * when a part of it could not be read, and when a kind has more than fits.
  */
 
-export type LibraryHeading = 'made' | 'connected' | 'installed';
+export type LibraryHeading = 'made' | 'known' | 'connected';
 
-export type LibraryKind = VoltArtifactKind | 'design' | 'board' | 'note' | 'chatApp' | AgentCustomizationKind;
+export type LibraryKind = 'artifact' | 'design' | 'note' | 'board' | 'chatApp' | AgentCustomizationKind;
 
 /** Where items come from. Each is read once, when a heading that shows it is first opened. */
 export type LibrarySourceId = 'artifacts' | 'designs' | 'boards' | 'notes' | 'chatApps' | 'customize';
 
-export const LIBRARY_HEADINGS: readonly LibraryHeading[] = ['made', 'connected', 'installed'];
+export const LIBRARY_HEADINGS: readonly LibraryHeading[] = ['made', 'known', 'connected'];
 
 const HEADING_KINDS: Readonly<Record<LibraryHeading, readonly LibraryKind[]>> = {
-	made: ['document', 'spreadsheet', 'presentation', 'design', 'board', 'note', 'image', 'video', 'audio', 'other'],
-	connected: ['chatApp', 'mcp'],
-	installed: ['plugin', 'skill', 'subagent', 'rule', 'command', 'hook', 'memory'],
+	made: ['artifact', 'design', 'note', 'board'],
+	known: ['rule', 'memory', 'skill', 'command', 'subagent'],
+	connected: ['mcp', 'plugin', 'hook', 'chatApp'],
 };
 
 export const HEADING_SOURCES: Readonly<Record<LibraryHeading, readonly LibrarySourceId[]>> = {
 	made: ['artifacts', 'designs', 'boards', 'notes'],
+	known: ['customize'],
 	connected: ['chatApps', 'customize'],
-	installed: ['customize'],
 };
 
 export const LIBRARY_SOURCES: readonly LibrarySourceId[] = ['artifacts', 'designs', 'boards', 'notes', 'chatApps', 'customize'];
@@ -45,6 +44,8 @@ export interface ILibraryItem {
 	readonly id: string;
 	readonly kind: LibraryKind;
 	readonly label: string;
+	/** What sort of file an artifact is, for its icon. */
+	readonly artifact?: VoltArtifactKind;
 	/** Made items list newest first by it; without it, by name. */
 	readonly updatedAt?: number;
 	/** The project it was made in. */
@@ -123,8 +124,9 @@ function headingChildren(heading: LibraryHeading, input: ILibraryTreeInput): ILi
 
 function kindRow(kind: LibraryKind, items: readonly ILibraryItem[], input: ILibraryTreeInput): ILibraryTreeNode | undefined {
 	const connect = kind === 'chatApp' && !!input.canConnectChatApp && input.sources.chatApps.status === 'ready';
-	if (!items.length && !connect) {
-		return undefined;
+	if (!items.length) {
+		// No chat app yet: the offer itself, not a group to open first.
+		return connect ? { node: { type: 'connectChatApp' } } : undefined;
 	}
 	const limit = input.limits?.get(kind) ?? LIBRARY_PAGE_SIZE;
 	const sorted = sortLibraryItems(items);
@@ -177,34 +179,26 @@ export function libraryNodeId(node: LibraryNode): string {
 
 function headingLabel(heading: LibraryHeading): string {
 	switch (heading) {
-		case 'made': return localize('voltAgent.library.made', "Made");
+		case 'made': return localize('voltAgent.library.madeHere', "Made here");
+		case 'known': return localize('voltAgent.library.known', "What your agents know");
 		case 'connected': return localize('voltAgent.library.connected', "Connected");
-		case 'installed': return localize('voltAgent.library.installed', "Installed");
 	}
 }
 
 function kindLabel(kind: LibraryKind): string {
 	switch (kind) {
-		case 'document':
-		case 'spreadsheet':
-		case 'presentation':
-		case 'image':
-		case 'video':
-		case 'audio':
-			return artifactGroupLabel(kind);
-		case 'other': return localize('voltAgent.library.otherFiles', "Other Files");
+		case 'artifact': return localize('voltAgent.library.artifacts', "Artifacts");
 		case 'design': return localize('voltAgent.library.designs', "Designs");
-		case 'board': return localize('voltAgent.library.boards', "Scratch Boards");
+		case 'board': return localize('voltAgent.library.boards', "Scratch boards");
 		case 'note': return localize('voltAgent.library.notes', "Notes");
-		case 'chatApp': return localize('voltAgent.library.chatApps', "Chat Apps");
-		case 'mcp': return localize('voltAgent.library.mcp', "MCP Servers");
+		case 'chatApp': return localize('voltAgent.library.chatApps', "Chat apps");
 		default: return kindInfo(kind).plural;
 	}
 }
 
 function sourceLabel(source: LibrarySourceId): string {
 	switch (source) {
-		case 'artifacts': return localize('voltAgent.library.source.artifacts', "files");
+		case 'artifacts': return localize('voltAgent.library.source.artifacts', "artifacts");
 		case 'designs': return localize('voltAgent.library.source.designs', "designs");
 		case 'boards': return localize('voltAgent.library.source.boards', "Scratch boards");
 		case 'notes': return localize('voltAgent.library.source.notes', "notes");
@@ -224,8 +218,8 @@ export function libraryNodeLabel(node: LibraryNode): string {
 		case 'error': return localize('voltAgent.library.error', "Could not read {0}. Retry", sourceLabel(node.source));
 		case 'empty': switch (node.heading) {
 			case 'made': return localize('voltAgent.library.emptyMade', "Nothing made yet");
+			case 'known': return localize('voltAgent.library.emptyKnown', "No rules, memories or skills yet");
 			case 'connected': return localize('voltAgent.library.emptyConnected', "Nothing connected");
-			case 'installed': return localize('voltAgent.library.emptyInstalled', "Nothing installed");
 		}
 	}
 }

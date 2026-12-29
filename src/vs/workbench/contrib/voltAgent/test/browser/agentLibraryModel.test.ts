@@ -29,24 +29,44 @@ suite('Agent library', () => {
 	test('files each kind under its heading and hides the empty ones', () => {
 		assert.deepStrictEqual(rows({
 			sources: sourcesOf({
-				artifacts: ready(item('image', 'logo'), item('document', 'brief')),
+				artifacts: ready(item('artifact', 'logo'), item('artifact', 'brief')),
+				designs: ready(item('design', 'home')),
+				boards: ready(item('board', 'sketch')),
 				notes: ready(item('note', 'plan')),
-				customize: ready(item('mcp', 'github'), item('skill', 'review')),
+				chatApps: ready(item('chatApp', 'slack')),
+				customize: ready(item('hook', 'lint'), item('plugin', 'figma'), item('mcp', 'github'), item('subagent', 'tester'), item('command', 'ship'), item('skill', 'review'), item('memory', 'tabs'), item('rule', 'style')),
 			})
 		}), [
 			'heading:made',
-			'  kind:document',
-			'    item:document:brief',
+			'  kind:artifact',
+			'    item:artifact:brief',
+			'    item:artifact:logo',
+			'  kind:design',
+			'    item:design:home',
 			'  kind:note',
 			'    item:note:plan',
-			'  kind:image',
-			'    item:image:logo',
+			'  kind:board',
+			'    item:board:sketch',
+			'heading:known',
+			'  kind:rule',
+			'    item:rule:style',
+			'  kind:memory',
+			'    item:memory:tabs',
+			'  kind:skill',
+			'    item:skill:review',
+			'  kind:command',
+			'    item:command:ship',
+			'  kind:subagent',
+			'    item:subagent:tester',
 			'heading:connected',
 			'  kind:mcp',
 			'    item:mcp:github',
-			'heading:installed',
-			'  kind:skill',
-			'    item:skill:review',
+			'  kind:plugin',
+			'    item:plugin:figma',
+			'  kind:hook',
+			'    item:hook:lint',
+			'  kind:chatApp',
+			'    item:chatApp:slack',
 		]);
 	});
 
@@ -61,8 +81,8 @@ suite('Agent library', () => {
 
 	test('a heading not read yet has no rows, and says it is loading only when that takes long', () => {
 		const sources = sourcesOf({ artifacts: { status: 'loading', items: [] } }, { status: 'idle', items: [] });
-		assert.deepStrictEqual(rows({ sources }), ['heading:made', 'heading:connected', 'heading:installed']);
-		assert.deepStrictEqual(rows({ sources, showLoading: true }), ['heading:made', '  loading:made', 'heading:connected', 'heading:installed']);
+		assert.deepStrictEqual(rows({ sources }), ['heading:made', 'heading:known', 'heading:connected']);
+		assert.deepStrictEqual(rows({ sources, showLoading: true }), ['heading:made', '  loading:made', 'heading:known', 'heading:connected']);
 	});
 
 	test('a read that failed offers a retry and keeps what was there', () => {
@@ -73,13 +93,13 @@ suite('Agent library', () => {
 
 	test('reading again keeps the rows without a loading row', () => {
 		assert.deepStrictEqual(rows({ sources: sourcesOf({ notes: { status: 'loading', items: [item('note', 'n')] } }), showLoading: true }).slice(0, 4), [
-			'heading:made', '  kind:note', '    item:note:n', 'heading:connected',
+			'heading:made', '  kind:note', '    item:note:n', 'heading:known',
 		]);
 	});
 
 	test('a heading with nothing in it says so', () => {
 		assert.deepStrictEqual(rows({ sources: sourcesOf({}) }), [
-			'heading:made', '  empty:made', 'heading:connected', '  empty:connected', 'heading:installed', '  empty:installed',
+			'heading:made', '  empty:made', 'heading:known', '  empty:known', 'heading:connected', '  empty:connected',
 		]);
 	});
 
@@ -91,10 +111,11 @@ suite('Agent library', () => {
 	});
 
 	test('offers to connect a chat app only where that is possible', () => {
-		const connected = (canConnectChatApp: boolean) => libraryTree({ sources: sourcesOf({ chatApps: ready() }), canConnectChatApp })[1].children;
-		assert.deepStrictEqual([connected(false), connected(true)], [
-			[{ node: { type: 'empty', heading: 'connected' } }],
-			[{ node: { type: 'kind', kind: 'chatApp', count: 0 }, children: [{ node: { type: 'connectChatApp' } }] }],
+		const connected = (canConnectChatApp: boolean, ...apps: ILibraryItem[]) => rows({ sources: sourcesOf({ chatApps: ready(...apps) }), canConnectChatApp }).slice(4).map(line => line.trim());
+		assert.deepStrictEqual([connected(false), connected(true), connected(true, item('chatApp', 'slack'))], [
+			['heading:connected', 'empty:connected'],
+			['heading:connected', 'connectChatApp'],
+			['heading:connected', 'kind:chatApp', 'item:chatApp:slack', 'connectChatApp'],
 		]);
 	});
 
@@ -103,10 +124,12 @@ suite('Agent library', () => {
 		assert.deepStrictEqual([
 			librarySourcesToLoad(new Set(), idle),
 			librarySourcesToLoad(new Set(['made'] as const), idle),
-			librarySourcesToLoad(new Set(['connected', 'installed'] as const), idle),
+			librarySourcesToLoad(new Set(['known'] as const), idle),
+			librarySourcesToLoad(new Set(['known', 'connected'] as const), idle),
 		], [
 			[],
 			['artifacts', 'designs', 'boards', 'notes'],
+			['customize'],
 			['chatApps', 'customize'],
 		]);
 	});
