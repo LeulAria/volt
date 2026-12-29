@@ -337,10 +337,52 @@ export function createHomePullRequestsIcon(): HTMLElement {
 	return createHomeStrokeIcon('pull-requests', AGENT_HOME_PULL_REQUESTS_ICON_PATHS, '1.5');
 }
 
-/** Lucide inbox for the footer's Fleet: what waits on you lands here. */
-export const AGENT_HOME_FLEET_ICON_PATHS = [
+/** Mission Control: the paper plane, stroked like the icon column's other pages. */
+export function createHomeMissionControlIcon(): HTMLElement {
+	return createHomeSvgIcon('mission-control', AGENT_HOME_NEW_CHAT_ICON_PATH, { strokeWidth: '1.5' });
+}
+
+/** Lucide inbox: what waits on you lands here. */
+export const AGENT_HOME_INBOX_ICON_PATHS = [
 	'M22 12h-6l-2 3h-4l-2-3H2',
 	'M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z',
+] as const;
+
+export function createHomeInboxIcon(): HTMLElement {
+	return createHomeStrokeIcon('inbox', AGENT_HOME_INBOX_ICON_PATHS, '1.5');
+}
+
+/** Lucide list-checks for Tasks: every chat. */
+export const AGENT_HOME_TASKS_ICON_PATHS = [
+	'm3 17 2 2 4-4',
+	'm3 7 2 2 4-4',
+	'M13 6h8',
+	'M13 12h8',
+	'M13 18h8',
+] as const;
+
+export function createHomeTasksIcon(): HTMLElement {
+	return createHomeStrokeIcon('tasks', AGENT_HOME_TASKS_ICON_PATHS, '1.5');
+}
+
+/** Lucide library: books on a shelf. */
+export const AGENT_HOME_LIBRARY_ICON_PATHS = [
+	'm16 6 4 14',
+	'M12 6v14',
+	'M8 8v12',
+	'M4 4v16',
+] as const;
+
+export function createHomeLibraryIcon(): HTMLElement {
+	return createHomeStrokeIcon('library', AGENT_HOME_LIBRARY_ICON_PATHS, '1.5');
+}
+
+/** Lucide layout-grid for Fleet: every chat side by side. */
+export const AGENT_HOME_FLEET_ICON_PATHS = [
+	'M4 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z',
+	'M15 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z',
+	'M15 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z',
+	'M4 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z',
 ] as const;
 
 export function createHomeFleetIcon(): HTMLElement {

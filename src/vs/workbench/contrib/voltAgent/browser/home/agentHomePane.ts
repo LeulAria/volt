@@ -83,12 +83,15 @@ import { OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.j
 import { AGENT_USAGE_INPUT_ID, OPEN_AGENT_USAGE_COMMAND_ID } from '../../../voltUsage/common/voltUsage.js';
 import { AGENT_FOOTER_ACTIONS, AgentFooterAction, wireAgentFooterAction } from './agentHomeFooterActions.js';
 import { attachRailBadge } from './agentRailBadges.js';
+import { AgentIconColumn, OPEN_MISSION_CONTROL_COMMAND_ID } from './agentIconColumn.js';
+import { IAgentFleetBoardService } from '../fleet/agentFleetBoardService.js';
+import { OPEN_FLEET_COMMAND_ID } from '../fleet/agentFleetPageInput.js';
 import { emptyVoltSlotPlacement, IVoltSlotService, VoltSlotPlacement } from '../../../voltCustomize/common/voltSlots.js';
 import { IVoltPluginUiService } from '../../../voltCustomize/browser/voltPluginUi.js';
 import { SEARCH_AGENT_CHATS_COMMAND_ID } from '../search/agentChatSearchService.js';
 import { moveChatGroup, addChatGroup, AGENT_HOME_CHAT_GROUPS_STORAGE_KEY, chatGroupIdOfBucket, chatGroupOf, chatGroupPath, IAgentHomeChatGroup, moveChatToGroup, removeChatGroup, renameChatGroup, reviveChatGroups } from './agentHomeChatGroups.js';
 import { generateUuid } from '../../../../../base/common/uuid.js';
-import { createHomeArtifactFolderIcon, createHomeArtifactsIcon, createHomeScratchIcon, createHomeSideChatsIcon, createHomeAutomationsIcon, createHomeCollapseAllIcon, createHomeFilterIcon, createHomeFolderIcon, createHomeFoldersIcon, createHomeNewChatIcon, createHomeOpenWorkspaceIcon, createHomeSearchIcon, createHomeStatusBadgeIcon, createHomeChatsIcon, createHomeMenuIcon } from './agentHomeIcons.js';
+import { createHomeArtifactFolderIcon, createHomeArtifactsIcon, createHomeScratchIcon, createHomeSideChatsIcon, createHomeAutomationsIcon, createHomeCollapseAllIcon, createHomeFilterIcon, createHomeFolderIcon, createHomeFoldersIcon, createHomeNewChatIcon, createHomeOpenWorkspaceIcon, createHomeSearchIcon, createHomeStatusBadgeIcon, createHomeChatsIcon, createHomeMenuIcon, createHomeInboxIcon, createHomeLibraryIcon, createHomeMissionControlIcon, createHomeTasksIcon } from './agentHomeIcons.js';
 import { OPEN_SCRATCH_BOARD_BESIDE_COMMAND_ID, OPEN_SCRATCH_BOARD_COMMAND_ID, ScratchBoardEditorInput } from '../scratchBoard/scratchBoardInput.js';
 import { IScratchBoardService } from '../scratchBoard/scratchBoardService.js';
 import { boardDisplayTitle } from '../../common/scratchBoard/scratchIndex.js';
@@ -119,9 +122,14 @@ import { SPIN_OFF_CHAT_COMMAND_ID } from '../tickets/agentTicketActions.js';
 import {
 	AGENT_HOME_VIEW_STORAGE_KEY,
 	AgentHomePrFilter,
+	agentHomeViewStorageKey,
 	anyHomeFilterActive,
 	defaultAgentHomeViewState,
 	IAgentHomeViewState,
+	inboxChatIds,
+	isInboxSession,
+	keepsInboxRow,
+	nextNeedsYouChat,
 	placeChatInOrder,
 	reviveAgentHomeViewState,
 	reviveManualChatOrder,
@@ -2075,6 +2083,16 @@ export class AgentHomePane extends Disposable {
 	private readonly slotStore = this._register(new DisposableStore());
 	private readonly treeContainer: HTMLElement;
 	private sections: AgentHomeSections | undefined;
+	/** "...", overflow, arrow keys and the menu of the icon column (the agent list only). */
+	private iconColumn: AgentIconColumn | undefined;
+	/** The list shows only what needs the user or is new: the Inbox, with its own view and folds. */
+	private inbox = false;
+	/** The chats the Inbox listed at its last build: the one being read keeps its row. */
+	private inboxIds: ReadonlySet<string> = new Set();
+	/** "You're all caught up", over the empty Inbox. */
+	private inboxEmpty: HTMLElement | undefined;
+	/** Whether the panes on screen are the Inbox's: the two lists fold their groups apart. */
+	private panesInbox = false;
 	/** The groups, as Source Control's views: folded headers stack, open groups share the height. */
 	private readonly paneView: PaneView;
 	private readonly spacer: AgentHomeSpacerPane;
@@ -2313,10 +2331,7 @@ export class AgentHomePane extends Disposable {
 		}));
 		if (!this.scoped) {
 			this.chatGroups = this.readChatGroups();
-			// Groups made before the list had levels showed above the status groups: keep them in view.
-			if (this.chatGroups.length && !this.storedViewHasLevels()) {
-				this.viewState = withGrouping({ ...this.viewState, subGrouping: 'group' }, 'group');
-			}
+			this.keepGroupsInView();
 			// Another window changed the groups: this one follows.
 			this._register(this.storageService.onDidChangeValue(StorageScope.PROFILE, AGENT_HOME_CHAT_GROUPS_STORAGE_KEY, this._store)(e => {
 				if (!e.external) {
@@ -2360,7 +2375,8 @@ export class AgentHomePane extends Disposable {
 				getActions: () => [
 					toAction({ id: 'volt.home.list.newChat', label: localize('voltAgent.home.newChat', "New Chat"), run: () => this.commandService.executeCommand(NEW_AGENT_COMMAND_ID) }),
 					toAction({ id: 'volt.home.list.newGroup', label: localize('voltAgent.home.chatGroup.new', "New Group"), run: () => this.newChatGroup() }),
-				],
+					...(this.iconColumn?.isOn('volt.fleet') ? [toAction({ id: 'volt.home.list.openFleet', label: localize('voltAgent.home.filter.openFleet', "Open Fleet"), run: () => this.commandService.executeCommand(OPEN_FLEET_COMMAND_ID) })] : []),
+				].filter(action => !this.inbox || action.id !== 'volt.home.list.newGroup'),
 			});
 		}));
 		// Pull Requests and Automations take the chats' place when their icon is picked (agentHomeSections.ts).

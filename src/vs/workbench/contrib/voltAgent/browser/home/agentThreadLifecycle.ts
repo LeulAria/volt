@@ -58,6 +58,8 @@ export interface IAgentThreadLifecycleService {
 	setSnoozed(sessionId: string, snoozed: boolean, until?: number): Promise<void>;
 	setArchived(sessionId: string, archived: boolean): Promise<void>;
 	setPinned(sessionId: string, pinned: boolean): Promise<void>;
+	/** Undo marks the same chats unread again. */
+	markAllRead(): Promise<void>;
 	/**
 	 * The user works in the chat again (sends, resumes its queue or a usage-limit park): it leaves
 	 * Settled and Archive, and the orchestrator lets it run. The hold lifts before this returns.
@@ -108,6 +110,18 @@ export class AgentThreadLifecycleService extends Disposable implements IAgentThr
 		return this.run(sessionId, pinned ? 'pin' : 'unpin', meta => !!meta.pinned !== pinned, () => this.history.setPinned(sessionId, pinned));
 	}
 
+	async markAllRead(): Promise<void> {
+		// Each Mark All as Read is one undo: it does not join the one before it.
+		this.stack.clear();
+		for (const meta of this.history.list()) {
+			if (meta.unread) {
+				this.stack.record('read', { sessionId: meta.id, title: meta.title, previous: sessionLifecycle(meta) }, Date.now());
+			}
+		}
+		this.sync();
+		await this.history.markAllRead();
+	}
+
 	bringBack(sessionId: string): Promise<void> {
 		// Lifted first: a prompt submitted right after must not queue behind the hold.
 		const unblocked = liftAgentHold(this.orchestrator, sessionId);
@@ -127,7 +141,11 @@ export class AgentThreadLifecycleService extends Disposable implements IAgentThr
 		}
 		// Newest first, so a chat touched twice ends where it started.
 		for (const item of [...entry.items].reverse()) {
-			await this.history.restoreLifecycle(item.sessionId, item.previous);
+			if (entry.action === 'read') {
+				await this.history.setUnread(item.sessionId, true);
+			} else {
+				await this.history.restoreLifecycle(item.sessionId, item.previous);
+			}
 		}
 		return true;
 	}

@@ -187,7 +187,8 @@ export class AgentHomeSections extends Disposable {
 		this.body.textContent = '';
 		this.actions.replaceChildren();
 		this.empty.classList.add('hidden');
-		this.element.classList.toggle('hidden', section === 'chats');
+		// The Inbox is the chat list itself, filtered (agentHomePane.ts).
+		this.element.classList.toggle('hidden', section === 'chats' || section === 'inbox');
 		// An extension's side bar keeps its views' headers (agentHomePane.css).
 		this.body.classList.toggle('multi-view', this.isContainerSection(section));
 		if (section === 'pullRequests') {

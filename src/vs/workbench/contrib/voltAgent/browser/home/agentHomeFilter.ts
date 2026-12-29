@@ -61,6 +61,13 @@ export interface IAgentHomeViewStateJson {
 }
 
 export const AGENT_HOME_VIEW_STORAGE_KEY = 'volt.agent.home.view';
+/** The Inbox's own grouping, order and filters: changing them leaves Tasks as it was. */
+export const AGENT_INBOX_VIEW_STORAGE_KEY = 'volt.agent.inbox.view';
+
+/** Where the agent list keeps its view while it shows `section`. */
+export function agentHomeViewStorageKey(section: string | undefined): string {
+	return section === 'inbox' ? AGENT_INBOX_VIEW_STORAGE_KEY : AGENT_HOME_VIEW_STORAGE_KEY;
+}
 
 export const DEFAULT_AGENT_HOME_SHOW: readonly AgentHomeShowField[] = ['status', 'updated', 'environment', 'pr', 'workspace', 'branch', 'model', 'summary'];
 /**
@@ -221,6 +228,78 @@ export function sessionPrimaryStatus(session: IAgentSessionMeta): AgentHomeSessi
 			return unexpected;
 		}
 	}
+}
+
+/**
+ * Whether a chat belongs in the Inbox: it waits on the user (an approval, a question, a failed or
+ * interrupted run) or has something new to read. `unread` adds what this window knows before history
+ * does. Subagent chats answer to their parent. Archived and snoozed chats were put away; a settled
+ * one comes back only to ask something.
+ */
+export function isInboxSession(session: IAgentSessionMeta, unread = false): boolean {
+	if (session.archived || session.subagent || session.snoozed) {
+		return false;
+	}
+	if (session.attention) {
+		return true;
+	}
+	if (session.settled) {
+		return false;
+	}
+	return unread || !!session.unread || sessionPrimaryStatus(session) === 'needsAttention';
+}
+
+export interface IInboxLookup {
+	isUnread(id: string): boolean;
+	/** The chat a side chat or subagent belongs to. */
+	parentOf(session: IAgentSessionMeta): string | undefined;
+	isSubagent(session: IAgentSessionMeta): boolean;
+}
+
+/**
+ * The rows the Inbox lists: top-level chats that belong there, and the ones whose side chat does or
+ * whose subagent is asking something (both are drawn under their chat).
+ */
+export function inboxChatIds(sessions: readonly IAgentSessionMeta[], lookup: IInboxLookup): Set<string> {
+	const byId = new Map(sessions.map(session => [session.id, session]));
+	const parentOf = (session: IAgentSessionMeta) => {
+		const parent = lookup.parentOf(session);
+		return parent && parent !== session.id ? byId.get(parent) : undefined;
+	};
+	const ids = new Set<string>();
+	for (const session of sessions) {
+		const subagent = lookup.isSubagent(session);
+		const belongs = subagent ? !!session.attention && !session.archived : isInboxSession(session, lookup.isUnread(session.id));
+		if (!belongs) {
+			continue;
+		}
+		let root = session;
+		const seen = new Set([session.id]);
+		for (let parent = parentOf(root); parent && !seen.has(parent.id); parent = parentOf(root)) {
+			seen.add(parent.id);
+			root = parent;
+		}
+		if (root === session) {
+			if (!subagent) {
+				ids.add(session.id);
+			}
+		} else if (!lookup.isSubagent(root) && !root.archived && !root.snoozed && (!root.settled || session.attention)) {
+			ids.add(root.id);
+		}
+	}
+	return ids;
+}
+
+/** Opening a chat reads it; its Inbox row stays until the user leaves the chat or puts it away. */
+export function keepsInboxRow(session: IAgentSessionMeta, shownChatId: string | undefined, previous: ReadonlySet<string>): boolean {
+	return session.id === shownChatId && previous.has(session.id) && !session.archived && !session.snoozed && !session.settled;
+}
+
+/** The chat after `current` among those that need the user (longest wait first), going round; undefined when no other does. */
+export function nextNeedsYouChat(chatIds: readonly string[], current: string | undefined): string | undefined {
+	const ids = [...new Set(chatIds)];
+	const next = ids[(current === undefined ? 0 : ids.indexOf(current) + 1) % Math.max(ids.length, 1)];
+	return next === current ? undefined : next;
 }
 
 /** Every status filter a session answers to: its primary status, an unsent draft, unread. */
