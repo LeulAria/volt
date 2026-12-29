@@ -47,6 +47,8 @@ interface ICached<T> {
 	at?: number;
 	reading?: Promise<T>;
 	problem?: string;
+	/** Kept from an earlier run with its long texts cut (see `cutCachedIssue`). */
+	cut?: boolean;
 }
 
 /** The query without the parts that say which page: two views on one query share its list. */
@@ -172,8 +174,8 @@ export class AgentTrackerService extends Disposable implements IAgentTrackerServ
 			list.pages = 1;
 			this.lists.set(list.key, list);
 		}
-		for (const { detail, at } of [...cache.details].reverse()) {
-			this.details.set(detail.key, { value: detail, at });
+		for (const { detail, at, cut } of [...cache.details].reverse()) {
+			this.details.set(detail.key, { value: detail, at, ...(cut ? { cut } : {}) });
 		}
 		for (const { connectionId, containerId, meta, at } of cache.metas) {
 			this.structure.set(['meta', connectionId, containerId].join('\n'), { value: meta, at });
@@ -194,7 +196,7 @@ export class AgentTrackerService extends Disposable implements IAgentTrackerServ
 				query: list.query, issues: list.issues, at: list.readAt,
 				...(list.total !== undefined ? { total: list.total } : {}), ...(list.cursor && list.pages === 1 ? { cursor: list.cursor } : {}),
 			}]),
-			details: [...this.details.values()].flatMap(entry => entry.value && entry.at !== undefined ? [{ detail: entry.value, at: entry.at }] : []),
+			details: [...this.details.values()].flatMap(entry => entry.value && entry.at !== undefined ? [{ detail: entry.value, at: entry.at, ...(entry.cut ? { cut: true } : {}) }] : []),
 			metas,
 		}), StorageScope.PROFILE, StorageTarget.MACHINE);
 	}
@@ -705,10 +707,11 @@ export class AgentTrackerService extends Disposable implements IAgentTrackerServ
 
 	issue(ref: IVoltTicketRef): ITrackerRead<IVoltTrackerIssueDetail> {
 		const entry = this.detailEntry(ticketKey(ref));
-		if (!entry.reading && (entry.at === undefined || Date.now() - entry.at >= ISSUE_FRESH_MS)) {
+		// A failed read waits its turn, so a page that repaints does not ask a tracker that is down over and over.
+		if (!entry.reading && (entry.at === undefined || (entry.cut && !entry.problem) || Date.now() - entry.at >= ISSUE_FRESH_MS)) {
 			void this.readIssue(ref, true).catch(() => undefined);
 		}
-		return { value: entry.value && this.shown(entry.value), loading: !!entry.reading, ...(entry.problem ? { problem: entry.problem } : {}), ...(entry.at !== undefined ? { at: entry.at } : {}) };
+		return { value: entry.value && this.shown(entry.value), loading: !!entry.reading, ...(entry.cut ? { cut: true } : {}), ...(entry.problem ? { problem: entry.problem } : {}), ...(entry.at !== undefined ? { at: entry.at } : {}) };
 	}
 
 	knownIssue(ref: IVoltTicketRef): IVoltTrackerIssue | IVoltTrackerIssueDetail | undefined {
@@ -748,7 +751,7 @@ export class AgentTrackerService extends Disposable implements IAgentTrackerServ
 		if (entry.reading) {
 			return entry.reading;
 		}
-		if (!force && entry.value && entry.at !== undefined && Date.now() - entry.at < ISSUE_FRESH_MS) {
+		if (!force && entry.value && !entry.cut && entry.at !== undefined && Date.now() - entry.at < ISSUE_FRESH_MS) {
 			return Promise.resolve(this.shown(entry.value));
 		}
 		const connectionId = this.connectionFor(ref)?.id ?? '';
@@ -772,6 +775,7 @@ export class AgentTrackerService extends Disposable implements IAgentTrackerServ
 	private storeDetail(key: string, detail: IVoltTrackerIssueDetail): void {
 		const entry = this.detailEntry(key);
 		entry.value = detail;
+		entry.cut = undefined;
 		entry.at = Date.now();
 		entry.problem = undefined;
 		this.replaceInLists(key, () => detail);

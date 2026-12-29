@@ -42,6 +42,8 @@ export interface ITrackerRead<T> {
 	/** A read is in flight. With a `value`, that value is from before and still shown. */
 	readonly loading: boolean;
 	readonly problem?: string;
+	/** `value` is from an earlier run with its long texts cut: show it, do not edit it. */
+	readonly cut?: boolean;
 	/** When `value` was read (ms). */
 	readonly at?: number;
 }

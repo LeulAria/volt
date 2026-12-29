@@ -58,7 +58,7 @@ export function applyIssueChange<T extends IVoltTrackerIssue>(issue: T, change: 
 	if (change.priorityId !== undefined) {
 		const priority = change.priorityId === null ? undefined : known.priorities?.find(item => item.id === change.priorityId);
 		if (change.priorityId === null || priority) {
-			next = { ...next, priority };
+			next = withField(next, 'priority', priority);
 		}
 	}
 	if (change.grouping) {
@@ -68,7 +68,16 @@ export function applyIssueChange<T extends IVoltTrackerIssue>(issue: T, change: 
 		next = { ...next, groupings: id === null ? others : [...others, { kind, id, name: named?.name ?? id }] };
 	}
 	if (change.dueAt !== undefined) {
-		next = { ...next, dueAt: change.dueAt ?? undefined };
+		next = withField(next, 'dueAt', change.dueAt ?? undefined);
+	}
+	return next;
+}
+
+/** A field that is cleared is gone, as trackers leave it out: an issue put back equals the one before. */
+function withField<T extends IVoltTrackerIssue, K extends 'priority' | 'dueAt'>(issue: T, field: K, value: IVoltTrackerIssue[K]): T {
+	const next = { ...issue, [field]: value };
+	if (value === undefined) {
+		delete (next as Partial<Record<K, unknown>>)[field];
 	}
 	return next;
 }

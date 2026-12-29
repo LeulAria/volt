@@ -396,7 +396,7 @@ export class AgentFleetIssuePage extends Disposable {
 		}
 		const { tracker, ticket } = this.detail(issue);
 		this.paintLinks(issue);
-		const signature = JSON.stringify([issue, issueMeta(issue, 0), tracker?.title, tracker?.body, tracker?.updatedAt, tracker?.commentCount, ticket?.body, ticket?.comments.length, ticket?.author, this.host.position(issue.key), Math.floor(Date.now() / 60_000)]);
+		const signature = JSON.stringify([issue, issueMeta(issue, 0), this.cut(issue), tracker?.title, tracker?.body, tracker?.updatedAt, tracker?.commentCount, ticket?.body, ticket?.comments.length, ticket?.author, this.host.position(issue.key), Math.floor(Date.now() / 60_000)]);
 		if (signature === this.shown) {
 			return;
 		}
@@ -485,6 +485,10 @@ export class AgentFleetIssuePage extends Disposable {
 		});
 	}
 
+	private cut(issue: IFleetIssue): boolean {
+		return !!this.trackers.connectionFor(issue.ref) && !!this.trackers.issue(issue.ref).cut;
+	}
+
 	private canEdit(issue: IFleetIssue): boolean {
 		const connection = this.trackers.connectionFor(issue.ref);
 		return !!connection && VOLT_TRACKER_CAPABILITIES[connection.provider].supportsStatusUpdates;
@@ -556,7 +560,8 @@ export class AgentFleetIssuePage extends Disposable {
 		} else {
 			append(desc, $('p.placeholder')).textContent = editable ? localize('voltFleetIssue.addDescription', "Add description\u2026") : localize('voltFleetIssue.noDescription', "No description.");
 		}
-		if (editable && ticket) {
+		// A description kept from an earlier run may be cut: saving it back would lose the rest, so it is edited once read again.
+		if (editable && ticket && !this.cut(issue)) {
 			desc.classList.add('editable');
 			desc.tabIndex = 0;
 			this.docStore.add(addDisposableListener(desc, EventType.DBLCLICK, () => this.editDescription(issue, desc, body)));

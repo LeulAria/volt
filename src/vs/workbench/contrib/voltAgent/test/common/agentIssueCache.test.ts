@@ -5,7 +5,7 @@
 
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
-import { IVoltTrackerConnection, IVoltTrackerIssue } from '../../../../../platform/voltTickets/common/voltTrackers.js';
+import { IVoltTrackerConnection, IVoltTrackerIssue, IVoltTrackerIssueDetail } from '../../../../../platform/voltTickets/common/voltTrackers.js';
 import { ICachedIssueList, IIssueCache, packIssueCache, parseIssueCache } from '../../common/agentIssueCache.js';
 
 const LINEAR: IVoltTrackerConnection = { id: 'linear:linear.app', provider: 'linear', host: 'linear.app', health: 'ok' } as IVoltTrackerConnection;
@@ -35,14 +35,30 @@ suite('Agent issue cache', () => {
 		assert.deepStrictEqual(parseIssueCache(packIssueCache(cache(lists))), cache(lists));
 	});
 
-	test('keeps the newest lists, and the first hundred issues of a long one without its cursor', () => {
+	test('a long issue keeps its first screen and newest comments, and says it was cut; a short one is kept whole', () => {
+		const detail = (id: string, body: string, comments: number): IVoltTrackerIssueDetail => ({
+			...issue(id), body, comments: Array.from({ length: comments }, (_, index) => ({ author: 'Ana', at: index, body: `${index}`.padEnd(900, '.') })), commentCount: comments,
+			pullRequests: [], children: [], transitions: [], activity: [],
+		});
+		const short = { detail: detail('A-1', 'Short', 0), at: 2 };
+		const [kept, cut] = parseIssueCache(packIssueCache(cache([], { details: [short, { detail: detail('A-2', 'x'.repeat(20_000), 9), at: 1 }] }))).details;
+		assert.deepStrictEqual(kept, short);
+		assert.deepStrictEqual([cut.cut, cut.detail.body.length, cut.detail.comments.map(comment => comment.at), cut.detail.comments[0].body.length, cut.detail.commentCount], [true, 2_001, [4, 5, 6, 7, 8], 501, 9]);
+	});
+
+	test('all of it stays far from what profile storage would feel', () => {
+		const lists = Array.from({ length: 30 }, (_, index) => list(index + 1, Array.from({ length: 100 }, (_item, id) => issue(`A-${id}`))));
+		assert.ok(packIssueCache(cache(lists)).length < 151_000);
+	});
+
+	test('keeps the newest lists, and the first page of a long one without its cursor', () => {
 		const lists = Array.from({ length: 30 }, (_, index) => list(index + 1, [issue(`A-${index}`)]));
 		const read = parseIssueCache(packIssueCache(cache(lists)));
-		assert.deepStrictEqual([read.lists.length, read.lists[0].at, read.lists[23].at], [24, 30, 7]);
+		assert.deepStrictEqual([read.lists.length, read.lists[0].at, read.lists[11].at], [12, 30, 19]);
 
 		const long = parseIssueCache(packIssueCache(cache([list(1, Array.from({ length: 150 }, (_, index) => issue(`A-${index}`)))]))).lists[0];
-		assert.strictEqual(long.issues.length, 100);
-		assert.strictEqual(long.cursor, undefined, 'the cursor would skip the fifty that were cut');
+		assert.strictEqual(long.issues.length, 50);
+		assert.strictEqual(long.cursor, undefined, 'the cursor would skip the hundred that were cut');
 	});
 
 	test('stays within its size; one long list does not keep shorter ones out', () => {
