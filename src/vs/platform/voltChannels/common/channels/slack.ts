@@ -318,7 +318,7 @@ class SlackChannel extends VoltChannelBase {
 			if (this.repeated(id)) {
 				return;
 			}
-			this.queue(() => this.receive(payload.event as ISlackEvent | undefined));
+			this.queue(() => this.handleEvent(payload.event as ISlackEvent | undefined));
 		} else if (frame.type === 'interactive' && !this.repeated(frame.envelope_id)) {
 			this.queue(() => this.act(payload as ISlackInteraction, frame.envelope_id as string));
 		}
@@ -354,7 +354,7 @@ class SlackChannel extends VoltChannelBase {
 		}
 	}
 
-	private async receive(event: ISlackEvent | undefined): Promise<void> {
+	private async handleEvent(event: ISlackEvent | undefined): Promise<void> {
 		if (!event?.channel || !event.ts || !event.user || event.bot_id || event.user === this.botUserId || (event.type !== 'message' && event.type !== 'app_mention')) {
 			return;
 		}
