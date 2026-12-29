@@ -17,13 +17,10 @@ import { OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.j
 import { OPEN_PULL_REQUESTS_PAGE_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
 import { IAgentPullRequestService } from '../pullRequests/agentPullRequestService.js';
 import { IAgentInboxService } from './agentInboxService.js';
-import { countUnseenAutomationRuns, countUnseenPullRequests, markPullRequestsSeen, railBadgeText, reviveRailPullRequestsSeen } from './agentRailSeen.js';
+import { AgentRailBadgeTone, countUnseenAutomationRuns, countUnseenPullRequests, inboxBadgeTone, markPullRequestsSeen, railBadgeText, reviveRailPullRequestsSeen } from './agentRailSeen.js';
 
 /** The sidebar icons that count what the user has not seen (Fleet keeps its own count, agentHomeFooterActions.ts). */
 export type AgentRailBadge = 'inbox' | 'pullRequests' | 'automations';
-
-/** Amber for what waits on the user; `dot` is a quiet dot with no number, for what is only news; none is the accent. */
-export type AgentRailBadgeTone = 'needs-you' | 'dot';
 
 interface IRailCount {
 	readonly read: () => number;
@@ -66,11 +63,6 @@ export function createRailBadge(button: HTMLButtonElement, label: string): (coun
 		badge.classList.toggle('dot', dot);
 		button.setAttribute('aria-label', (count > 0 || dot) && name ? name : label);
 	};
-}
-
-/** The Inbox's badge: amber while chats need the user, else a dot while finished ones are unread. */
-export function inboxBadgeTone(needsYou: number, done: number): AgentRailBadgeTone | undefined {
-	return needsYou > 0 ? 'needs-you' : done > 0 ? 'dot' : undefined;
 }
 
 /**

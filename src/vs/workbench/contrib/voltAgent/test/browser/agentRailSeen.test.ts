@@ -9,14 +9,13 @@ import {
 	countUnreadChats,
 	countUnseenAutomationRuns,
 	countUnseenPullRequests,
+	inboxBadgeTone,
 	IRailPullRequest,
 	markPullRequestsSeen,
 	pullRequestHasNews,
 	railBadgeText,
 	reviveRailPullRequestsSeen,
 } from '../../browser/home/agentRailSeen.js';
-import { inboxBadgeTone } from '../../browser/home/agentRailBadges.js';
-
 function pr(extra: Partial<IRailPullRequest> = {}): IRailPullRequest {
 	return { key: 'github.com/a/b#1', state: 'open', checks: { state: 'success', failing: [] }, comments: 0, ...extra };
 }
