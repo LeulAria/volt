@@ -3836,7 +3836,7 @@ export class AgentHomePane extends Disposable {
 		const sync = () => {
 			const active = sections.section === section;
 			button.classList.toggle('active', active);
-			button.setAttribute('aria-pressed', String(active));
+			// The place the sidebar is at, not a switch: aria-current alone, never with aria-pressed.
 			if (active) {
 				button.setAttribute('aria-current', 'page');
 			} else {
