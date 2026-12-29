@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { findLast } from '../../../base/common/arraysFind.js';
 import { Sequencer } from '../../../base/common/async.js';
 import { VoltChannelKind } from './voltChannels.js';
 
@@ -370,7 +371,7 @@ export class ChannelStore {
 
 	/** The newest chat of a thread: "new task:" in an app without threads puts a second one on it. */
 	binding(kind: VoltChannelKind, conversation: string, thread: string | undefined): IChannelBindingRecord | undefined {
-		return this.tables.bindings.findLast(item => item.kind === kind && item.conversation === conversation && item.thread === thread);
+		return findLast(this.tables.bindings, item => item.kind === kind && item.conversation === conversation && item.thread === thread);
 	}
 
 	bindingOf(chatId: string): IChannelBindingRecord | undefined {
