@@ -23,7 +23,7 @@ import { WorkbenchList } from '../../../../../platform/list/browser/listService.
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
 import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
-import { IVoltTicket, VOLT_TICKET_PROVIDER_LABELS, voltTicketErrorMessage } from '../../../../../platform/voltTickets/common/voltTickets.js';
+import { IVoltTicket, VOLT_TICKET_PROVIDER_LABELS } from '../../../../../platform/voltTickets/common/voltTickets.js';
 import { IVoltTrackerIssueDetail, VOLT_TRACKER_CAPABILITIES } from '../../../../../platform/voltTickets/common/voltTrackers.js';
 import { renderMarkdownInto } from '../blocks/agentBlockRenderers.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
@@ -31,6 +31,7 @@ import { createVoltButton } from '../chrome/voltButton.js';
 import { createAgentScrollable } from '../editor/agentScrollable.js';
 import { createHomeNewChatIcon } from '../home/agentHomeIcons.js';
 import { OPEN_PULL_REQUEST_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
+import { changeIssues } from './agentIssueChangeNotice.js';
 import { AgentIssueCommentBox } from './agentIssueCommentBox.js';
 import { AgentIssueFields } from './agentIssueFields.js';
 import { AgentFleetIssueActions, BAD_WAITS, chatStateIcon, drawGlyph, IFleetIssue, issueMeta, issuePlace, modelName, shortTime, stageName } from './agentFleetIssueModel.js';
@@ -203,7 +204,7 @@ export class AgentFleetIssuePage extends Disposable {
 		this.linksCount = append(linksHead, $('span.section-count'));
 		const linksActions = append(linksHead, $('.section-actions'));
 		this.sectionButton(linksActions, Codicon.link, localize('voltFleetIssue.linkChat', "Link Chat"), () => { const issue = this.current(); if (issue) { void this.actions.linkChats(issue); } });
-		this.sectionButton(linksActions, createHomeNewChatIcon(), localize('voltFleetIssue.startAnother', "Start Agent"), () => { const issue = this.current(); if (issue) { this.actions.start(issue); } });
+		this.sectionButton(linksActions, createHomeNewChatIcon(), localize('voltFleetIssue.startAnother', "Start Agent"), () => { const issue = this.current(); if (issue) { void this.actions.start(issue); } });
 		this.linksHost = append(this.linksSection, $('.volt-fleet-issue-page-links'));
 		this.links = this._register(this.instantiationService.createInstance(WorkbenchList<LinkRow>, 'VoltFleetIssueLinks', this.linksHost, new LinkDelegate(), [new LinkRenderer()], {
 			identityProvider: { getId: (row: LinkRow) => `${row.kind}:${row.id}` },
@@ -265,11 +266,11 @@ export class AgentFleetIssuePage extends Disposable {
 			case 'Escape': return run(() => this.host.back());
 			case 'j': return run(() => this.host.step(1));
 			case 'k': return run(() => this.host.step(-1));
-			case 's': return run(() => void this.actions.pickStatus(issue));
-			case 'p': return run(() => void this.actions.pickPriority(issue));
-			case 'a': return run(() => void this.actions.pickAssignee(issue));
-			case 'i': return run(() => this.actions.assignToMe(issue));
-			case 'l': return run(() => void this.actions.pickLabels(issue));
+			case 's': return run(() => void this.actions.pickStatus([issue]));
+			case 'p': return run(() => void this.actions.pickPriority([issue]));
+			case 'a': return run(() => void this.actions.pickAssignee([issue]));
+			case 'i': return run(() => this.actions.assignToMe([issue]));
+			case 'l': return run(() => void this.actions.pickLabels([issue]));
 		}
 	}
 
@@ -395,7 +396,7 @@ export class AgentFleetIssuePage extends Disposable {
 		}
 		const { tracker, ticket } = this.detail(issue);
 		this.paintLinks(issue);
-		const signature = JSON.stringify([issue, issueMeta(issue, 0), tracker?.title, tracker?.body, tracker?.updatedAt, tracker?.commentCount, ticket?.body, ticket?.comments.length, ticket?.author, this.host.position(issue.key), Math.floor(Date.now() / 60_000)]);
+		const signature = JSON.stringify([issue, this.actions.offeredStatus(issue)?.id, issueMeta(issue, 0), this.cut(issue), tracker?.title, tracker?.body, tracker?.updatedAt, tracker?.commentCount, ticket?.body, ticket?.comments.length, ticket?.author, this.host.position(issue.key), Math.floor(Date.now() / 60_000)]);
 		if (signature === this.shown) {
 			return;
 		}
@@ -468,7 +469,7 @@ export class AgentFleetIssuePage extends Disposable {
 		}
 		this.iconButton(this.bar, Codicon.link, localize('voltFleetIssue.copyLink', "Copy link"), () => void this.clipboard.writeText(issue.url), isMacintosh ? '\u2318\u21e7,' : 'Ctrl+Shift+,');
 		this.iconButton(this.bar, Codicon.linkExternal, localize('voltFleetIssue.openIn', "Open in {0}", VOLT_TICKET_PROVIDER_LABELS[issue.ref.provider]), () => void this.opener.open(URI.parse(issue.url), { openExternal: true }));
-		this.iconButton(this.bar, Codicon.ellipsis, localize('voltFleetIssue.more', "More actions"), anchor => this.actions.menu(issue, anchor));
+		this.iconButton(this.bar, Codicon.ellipsis, localize('voltFleetIssue.more', "More actions"), anchor => this.actions.menu([issue], anchor));
 	}
 
 	private markdown(parent: HTMLElement, body: string): void {
@@ -482,6 +483,10 @@ export class AgentFleetIssuePage extends Disposable {
 			languageService: this.languageService,
 			onOpenUrl: url => void this.opener.open(url),
 		});
+	}
+
+	private cut(issue: IFleetIssue): boolean {
+		return !!this.trackers.connectionFor(issue.ref) && !!this.trackers.issue(issue.ref).cut;
 	}
 
 	private canEdit(issue: IFleetIssue): boolean {
@@ -532,8 +537,8 @@ export class AgentFleetIssuePage extends Disposable {
 			pill.setAttribute('aria-label', `${change}: ${issue.stateName}`);
 			setAgentTooltip(pill, change, 'S');
 			append(pill, $('span.chevron')).appendChild(renderIcon(Codicon.chevronDown));
-			this.docStore.add(addDisposableListener(pill, EventType.CLICK, () => void this.actions.pickStatus(issue)));
-			this.docStore.add(addDisposableListener(pill, EventType.KEY_DOWN, e => (e.key === 'Enter' || e.key === ' ') && (EventHelper.stop(e, true), void this.actions.pickStatus(issue))));
+			this.docStore.add(addDisposableListener(pill, EventType.CLICK, () => void this.actions.pickStatus([issue])));
+			this.docStore.add(addDisposableListener(pill, EventType.KEY_DOWN, e => (e.key === 'Enter' || e.key === ' ') && (EventHelper.stop(e, true), void this.actions.pickStatus([issue]))));
 		}
 		if (ticket) {
 			const who = ticket.author || localize('voltFleetIssue.someone', "Someone");
@@ -555,7 +560,8 @@ export class AgentFleetIssuePage extends Disposable {
 		} else {
 			append(desc, $('p.placeholder')).textContent = editable ? localize('voltFleetIssue.addDescription', "Add description\u2026") : localize('voltFleetIssue.noDescription', "No description.");
 		}
-		if (editable && ticket) {
+		// A description kept from an earlier run may be cut: saving it back would lose the rest, so it is edited once read again.
+		if (editable && ticket && !this.cut(issue)) {
 			desc.classList.add('editable');
 			desc.tabIndex = 0;
 			this.docStore.add(addDisposableListener(desc, EventType.DBLCLICK, () => this.editDescription(issue, desc, body)));
@@ -836,7 +842,7 @@ export class AgentFleetIssuePage extends Disposable {
 			this.editing.clear();
 			this.shown = undefined;
 			if (save && value && value !== before) {
-				this.trackers.updateIssue(issue.ref, { title: value }, 'user').catch(err => this.notifications.error(voltTicketErrorMessage(err)));
+				void changeIssues(this.trackers, this.notifications, [{ ref: issue.ref, label: issue.label, change: { title: value } }]);
 			}
 			this.paint();
 		};
@@ -885,7 +891,7 @@ export class AgentFleetIssuePage extends Disposable {
 			this.editing.clear();
 			this.shown = undefined;
 			if (keep && value.trim() !== before.trim()) {
-				this.trackers.updateIssue(issue.ref, { description: value }, 'user').catch(err => this.notifications.error(voltTicketErrorMessage(err)));
+				void changeIssues(this.trackers, this.notifications, [{ ref: issue.ref, label: issue.label, change: { description: value } }]);
 			}
 			this.paint();
 		};

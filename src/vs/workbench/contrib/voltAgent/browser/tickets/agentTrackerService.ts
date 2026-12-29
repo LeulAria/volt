@@ -20,11 +20,16 @@ import {
 import { IHostService } from '../../../../services/host/browser/host.js';
 import {
 	IAgentTrackerService, ITrackerAutomationRules, ITrackerChangeRecord, ITrackerIssueList, ITrackerPinnedContainer, ITrackerRead, TRACKER_AUTOMATION_FAILURE_SETTING,
-	TRACKER_AUTOMATION_MERGE_SETTING, TRACKER_AUTOMATION_PR_LINK_SETTING, TRACKER_AUTOMATION_START_SETTING, TRACKER_OAUTH_CLIENTS_SETTING, TrackerChangeSource,
+	TRACKER_AUTOMATION_MERGE_SETTING, TRACKER_AUTOMATION_PR_LINK_SETTING, TRACKER_AUTOMATION_START_SETTING, TRACKER_OAUTH_CLIENTS_SETTING, TrackerChangeError, TrackerChangeSource,
 } from './agentTrackers.js';
+import { ICachedContainerMeta, packIssueCache, parseIssueCache } from '../../common/agentIssueCache.js';
+import { applyIssueChange, IKnownIssueFields, PendingIssueChanges } from '../../common/agentIssueChanges.js';
 
 const ACTIVE_CONNECTION_KEY = 'volt.tickets.activeConnection';
 const PINNED_KEY = 'volt.tickets.pinned';
+/** What the trackers last answered, for the next run to show at once. */
+const ISSUE_CACHE_KEY = 'volt.tickets.issueCache';
+const ISSUE_CACHE_SAVE_DELAY_MS = 5_000;
 
 const STRUCTURE_FRESH_MS = 10 * 60_000;
 const GROUPINGS_FRESH_MS = 2 * 60_000;
@@ -42,6 +47,8 @@ interface ICached<T> {
 	at?: number;
 	reading?: Promise<T>;
 	problem?: string;
+	/** Kept from an earlier run with its long texts cut (see `cutCachedIssue`). */
+	cut?: boolean;
 }
 
 /** The query without the parts that say which page: two views on one query share its list. */
@@ -61,11 +68,14 @@ class SharedIssueList {
 	total: number | undefined;
 	problem: string | undefined;
 	cursor: string | undefined;
+	/** When it was last asked for, answered or not. */
 	at: number | undefined;
+	/** When `issues` were read. */
+	readAt: number | undefined;
 	refs = 0;
 	/** Pages read so far. */
 	pages = 0;
-	/** Raised when the last view lets go: an answer to an older read is dropped. */
+	/** Raised when the connection goes: an answer to an older read is dropped. */
 	generation = 0;
 	reading: Promise<void> | undefined;
 	readonly onDidChange = new Emitter<void>();
@@ -95,6 +105,14 @@ export class AgentTrackerService extends Disposable implements IAgentTrackerServ
 	readonly whenReady: Promise<void>;
 
 	private known: readonly IVoltTrackerConnection[] = [];
+	connectionsProblem: string | undefined;
+	/** The user's changes not answered yet. Lists and details hold what the tracker said; views get these on top. */
+	private readonly pending = new PendingIssueChanges();
+	/** The answer each waiting change will get, shared by the changes that joined it. */
+	private readonly waiting = new Map<number, Promise<IVoltTrackerIssueDetail>>();
+	/** Issues being deleted: no list shows them. */
+	private readonly deleting = new Set<string>();
+	private readonly saveCache = this._register(new RunOnceScheduler(() => this.storeCache(), ISSUE_CACHE_SAVE_DELAY_MS));
 	private readonly structure = new Map<string, ICached<unknown>>();
 	private readonly details = new Map<string, ICached<IVoltTrackerIssueDetail>>();
 	private readonly lists = new Map<string, SharedIssueList>();
@@ -116,6 +134,13 @@ export class AgentTrackerService extends Disposable implements IAgentTrackerServ
 		@IProductService private readonly productService: IProductService,
 	) {
 		super();
+		this.loadCache();
+		this._register(this.storageService.onWillSaveState(() => {
+			if (this.saveCache.isScheduled()) {
+				this.saveCache.cancel();
+				this.storeCache();
+			}
+		}));
 		this.whenReady = this.loadConnections();
 		this._register(this.api.onDidChangeConnections(() => void this.loadConnections()));
 		// Lists on screen catch up once a minute, and at once when the window is looked at again.
@@ -134,22 +159,87 @@ export class AgentTrackerService extends Disposable implements IAgentTrackerServ
 		});
 	}
 
+	//#region Kept between runs
+
+	private loadCache(): void {
+		const cache = parseIssueCache(this.storageService.get(ISSUE_CACHE_KEY, StorageScope.PROFILE));
+		this.known = cache.connections;
+		// Oldest first, as if they had been read in that order.
+		for (const { query, issues, total, cursor, at } of [...cache.lists].reverse()) {
+			const list = new SharedIssueList(trackerQueryKey(query), query);
+			list.issues = issues;
+			list.total = total;
+			list.cursor = cursor;
+			list.at = list.readAt = at;
+			list.pages = 1;
+			this.lists.set(list.key, list);
+		}
+		for (const { detail, at, cut } of [...cache.details].reverse()) {
+			this.details.set(detail.key, { value: detail, at, ...(cut ? { cut } : {}) });
+		}
+		for (const { connectionId, containerId, meta, at } of cache.metas) {
+			this.structure.set(['meta', connectionId, containerId].join('\n'), { value: meta, at });
+		}
+	}
+
+	private storeCache(): void {
+		const metas: ICachedContainerMeta[] = [];
+		for (const [key, entry] of this.structure) {
+			const [kind, connectionId, containerId] = key.split('\n');
+			if (kind === 'meta' && entry.value !== undefined && entry.at !== undefined) {
+				metas.push({ connectionId, containerId, meta: entry.value as IVoltTrackerContainerMeta, at: entry.at });
+			}
+		}
+		this.storageService.store(ISSUE_CACHE_KEY, packIssueCache({
+			connections: this.known,
+			lists: [...this.lists.values()].flatMap(list => list.readAt === undefined ? [] : [{
+				query: list.query, issues: list.issues, at: list.readAt,
+				...(list.total !== undefined ? { total: list.total } : {}), ...(list.cursor && list.pages === 1 ? { cursor: list.cursor } : {}),
+			}]),
+			details: [...this.details.values()].flatMap(entry => entry.value && entry.at !== undefined ? [{ detail: entry.value, at: entry.at, ...(entry.cut ? { cut: true } : {}) }] : []),
+			metas,
+		}), StorageScope.PROFILE, StorageTarget.MACHINE);
+	}
+
+	private scheduleSave(): void {
+		if (!this.saveCache.isScheduled()) {
+			this.saveCache.schedule();
+		}
+	}
+
+	//#endregion
+
 	//#region Connections
 
 	get connections(): readonly IVoltTrackerConnection[] {
 		return this.known;
 	}
 
+	reloadConnections(): Promise<void> {
+		return this.loadConnections();
+	}
+
 	private async loadConnections(): Promise<void> {
 		let read: readonly IVoltTrackerConnection[];
 		try {
 			read = await this.api.connections();
-		} catch {
+		} catch (err) {
+			this.connectionsProblem = voltTicketErrorMessage(err);
+			this._onDidChangeConnections.fire();
 			return;
 		}
+		const failed = this.connectionsProblem !== undefined;
+		this.connectionsProblem = undefined;
 		const sorted = [...read].sort((a, b) => VOLT_TICKET_PROVIDERS.indexOf(a.provider) - VOLT_TICKET_PROVIDERS.indexOf(b.provider) || a.host.localeCompare(b.host));
 		if (JSON.stringify(sorted) !== JSON.stringify(this.known)) {
+			const gone = this.known.filter(before => !sorted.some(item => item.id === before.id));
 			this.known = sorted;
+			for (const connection of gone) {
+				this.dropCache(connection.id);
+			}
+			this.scheduleSave();
+			this._onDidChangeConnections.fire();
+		} else if (failed) {
 			this._onDidChangeConnections.fire();
 		}
 	}
@@ -241,7 +331,9 @@ export class AgentTrackerService extends Disposable implements IAgentTrackerServ
 			if (list.query.connectionId === connectionId) {
 				list.generation++;
 				list.issues = [];
-				list.at = undefined;
+				list.at = list.readAt = undefined;
+				list.reading = undefined;
+				list.loading = list.refreshing = false;
 				if (list.refs === 0) {
 					list.onDidChange.dispose();
 					this.lists.delete(key);
@@ -251,6 +343,7 @@ export class AgentTrackerService extends Disposable implements IAgentTrackerServ
 			}
 		}
 		this.synced.delete(connectionId);
+		this.scheduleSave();
 	}
 
 	//#endregion
@@ -365,6 +458,9 @@ export class AgentTrackerService extends Disposable implements IAgentTrackerServ
 			cache.value = value;
 			cache.at = Date.now();
 			cache.problem = undefined;
+			if (parts[0] === 'meta') {
+				this.scheduleSave();
+			}
 			return value;
 		}, err => {
 			cache.problem = voltTicketErrorMessage(err);
@@ -438,9 +534,11 @@ export class AgentTrackerService extends Disposable implements IAgentTrackerServ
 			void this.refreshList(list);
 		}
 		let disposed = false;
+		const shown = () => this.shownIssues(list);
 		return {
 			query: list.query,
-			get issues() { return list.issues; },
+			get issues() { return shown(); },
+			get at() { return list.readAt; },
 			get loading() { return list.loading; },
 			get refreshing() { return list.refreshing; },
 			get hasMore() { return !!list.cursor; },
@@ -452,15 +550,22 @@ export class AgentTrackerService extends Disposable implements IAgentTrackerServ
 			dispose: () => {
 				if (!disposed) {
 					disposed = true;
-					if (--list.refs === 0) {
-						// Nobody shows it: what is on its way is not worth keeping.
-						list.generation++;
-						list.reading = undefined;
-						list.loading = list.refreshing = false;
-					}
+					// What is on its way still fills the cache, for the next time it shows.
+					list.refs--;
 				}
 			},
 		};
+	}
+
+	/** The list as views see it: the tracker's rows with the changes not answered yet on top. */
+	private shownIssues(list: SharedIssueList): readonly IVoltTrackerIssue[] {
+		const issues = this.deleting.size ? list.issues.filter(issue => !this.deleting.has(issue.key)) : list.issues;
+		return this.pending.overlayAll(issues, issue => this.knownFields(issue));
+	}
+
+	/** Rows of a read asked at `mark`, without those a change or a deletion has overtaken since. */
+	private current(items: readonly IVoltTrackerIssue[], mark: number): readonly IVoltTrackerIssue[] {
+		return items.flatMap(item => this.pending.outdated(item.key, mark) ? this.details.get(item.key)?.value ?? [] : [item]);
 	}
 
 	private trimLists(): void {
@@ -468,7 +573,7 @@ export class AgentTrackerService extends Disposable implements IAgentTrackerServ
 			if (this.lists.size <= LISTS_MAX) {
 				break;
 			}
-			if (list.refs === 0) {
+			if (list.refs === 0 && !list.reading) {
 				list.onDidChange.dispose();
 				this.lists.delete(key);
 			}
@@ -491,25 +596,28 @@ export class AgentTrackerService extends Disposable implements IAgentTrackerServ
 			return list.reading;
 		}
 		const generation = list.generation;
-		list.loading = list.issues.length === 0 && list.at === undefined;
+		const mark = this.pending.mark();
+		list.loading = list.issues.length === 0 && list.readAt === undefined;
 		list.refreshing = !list.loading;
 		list.onDidChange.fire();
 		const reading = this.track(list.query.connectionId, this.api.issues(list.query)).then(page => {
 			if (generation !== list.generation) {
 				return;
 			}
+			const items = this.current(page.items, mark);
 			const first = new Set(page.items.map(item => item.key));
 			// Later pages stay when page one still meets them; a list that moved on entirely starts over.
 			if (list.pages > 1 && list.issues.some(item => first.has(item.key))) {
-				list.issues = [...page.items, ...list.issues.filter(item => !first.has(item.key))];
+				list.issues = [...items, ...list.issues.filter(item => !first.has(item.key))];
 			} else {
-				list.issues = page.items;
+				list.issues = items;
 				list.cursor = page.cursor;
 				list.pages = 1;
 			}
 			list.total = page.total;
 			list.problem = undefined;
-			list.at = Date.now();
+			list.at = list.readAt = Date.now();
+			this.scheduleSave();
 		}, err => {
 			if (generation === list.generation) {
 				list.problem = voltTicketErrorMessage(err);
@@ -534,6 +642,7 @@ export class AgentTrackerService extends Disposable implements IAgentTrackerServ
 			return;
 		}
 		const generation = list.generation;
+		const mark = this.pending.mark();
 		list.refreshing = true;
 		list.onDidChange.fire();
 		const reading = this.track(list.query.connectionId, this.api.issues({ ...list.query, cursor })).then(page => {
@@ -541,7 +650,7 @@ export class AgentTrackerService extends Disposable implements IAgentTrackerServ
 				return;
 			}
 			const have = new Set(list.issues.map(item => item.key));
-			list.issues = [...list.issues, ...page.items.filter(item => !have.has(item.key))];
+			list.issues = [...list.issues, ...this.current(page.items, mark).filter(item => !have.has(item.key))];
 			list.cursor = page.cursor && page.cursor !== cursor ? page.cursor : undefined;
 			list.pages++;
 			list.total = page.total ?? list.total;
@@ -598,10 +707,42 @@ export class AgentTrackerService extends Disposable implements IAgentTrackerServ
 
 	issue(ref: IVoltTicketRef): ITrackerRead<IVoltTrackerIssueDetail> {
 		const entry = this.detailEntry(ticketKey(ref));
-		if (!entry.reading && (entry.at === undefined || Date.now() - entry.at >= ISSUE_FRESH_MS)) {
+		// A failed read waits its turn, so a page that repaints does not ask a tracker that is down over and over.
+		if (!entry.reading && (entry.at === undefined || (entry.cut && !entry.problem) || Date.now() - entry.at >= ISSUE_FRESH_MS)) {
 			void this.readIssue(ref, true).catch(() => undefined);
 		}
-		return { value: entry.value, loading: !!entry.reading, ...(entry.problem ? { problem: entry.problem } : {}), ...(entry.at !== undefined ? { at: entry.at } : {}) };
+		return { value: entry.value && this.shown(entry.value), loading: !!entry.reading, ...(entry.cut ? { cut: true } : {}), ...(entry.problem ? { problem: entry.problem } : {}), ...(entry.at !== undefined ? { at: entry.at } : {}) };
+	}
+
+	knownIssue(ref: IVoltTicketRef): IVoltTrackerIssue | IVoltTrackerIssueDetail | undefined {
+		const key = ticketKey(ref);
+		const known = this.details.get(key)?.value ?? this.rowOf(key);
+		return known && this.shown(known);
+	}
+
+	private rowOf(key: string): IVoltTrackerIssue | undefined {
+		for (const list of this.lists.values()) {
+			const row = list.issues.find(item => item.key === key);
+			if (row) {
+				return row;
+			}
+		}
+		return undefined;
+	}
+
+	private shown<T extends IVoltTrackerIssue>(issue: T): T {
+		return this.pending.overlay(issue, item => this.knownFields(item));
+	}
+
+	/** What names a change to the issue: its own next statuses, then what its container has. */
+	private knownFields(issue: IVoltTrackerIssue): IKnownIssueFields {
+		const container = issue.container?.id;
+		const meta = container ? this.knownContainerMeta(issue.connectionId, container) : undefined;
+		return {
+			statuses: [...(this.details.get(issue.key)?.value?.transitions ?? []), ...(meta?.statuses ?? [])],
+			...(meta ? { labels: meta.labels, members: meta.members, priorities: meta.priorities } : {}),
+			...(container ? { groupings: kind => this.knownGroupings(issue.connectionId, container, kind) } : {}),
+		};
 	}
 
 	readIssue(ref: IVoltTicketRef, force?: boolean): Promise<IVoltTrackerIssueDetail> {
@@ -610,16 +751,17 @@ export class AgentTrackerService extends Disposable implements IAgentTrackerServ
 		if (entry.reading) {
 			return entry.reading;
 		}
-		if (!force && entry.value && entry.at !== undefined && Date.now() - entry.at < ISSUE_FRESH_MS) {
-			return Promise.resolve(entry.value);
+		if (!force && entry.value && !entry.cut && entry.at !== undefined && Date.now() - entry.at < ISSUE_FRESH_MS) {
+			return Promise.resolve(this.shown(entry.value));
 		}
 		const connectionId = this.connectionFor(ref)?.id ?? '';
+		const mark = this.pending.mark();
 		const reading = this.track(connectionId, this.api.issue(ref)).then(detail => {
-			// A change made meanwhile shows its own answer.
-			if (!this.changing.has(key)) {
+			// A change answered meanwhile shows its own answer.
+			if (!this.pending.outdated(key, mark)) {
 				this.storeDetail(key, detail);
 			}
-			return detail;
+			return this.shown(this.details.get(key)?.value ?? detail);
 		}, err => {
 			entry.problem = voltTicketErrorMessage(err);
 			entry.at = Date.now();
@@ -633,9 +775,21 @@ export class AgentTrackerService extends Disposable implements IAgentTrackerServ
 	private storeDetail(key: string, detail: IVoltTrackerIssueDetail): void {
 		const entry = this.detailEntry(key);
 		entry.value = detail;
+		entry.cut = undefined;
 		entry.at = Date.now();
 		entry.problem = undefined;
 		this.replaceInLists(key, () => detail);
+		this.scheduleSave();
+		this._onDidChangeIssues.fire([key]);
+	}
+
+	/** What views show of the issue changed, though the tracker said nothing new. */
+	private fireShown(key: string): void {
+		for (const list of this.lists.values()) {
+			if (list.issues.some(item => item.key === key)) {
+				list.onDidChange.fire();
+			}
+		}
 		this._onDidChangeIssues.fire([key]);
 	}
 
@@ -678,56 +832,6 @@ export class AgentTrackerService extends Disposable implements IAgentTrackerServ
 		return run;
 	}
 
-	/** The issue as the change will leave it, from what Volt knows of its container. */
-	private withChange<T extends IVoltTrackerIssue>(issue: T, change: IVoltTrackerIssueChange, detail: IVoltTrackerIssueDetail | undefined): T {
-		const connectionId = issue.connectionId;
-		const meta = issue.container ? this.knownContainerMeta(connectionId, issue.container.id) : undefined;
-		let next: T = issue;
-		if (change.title !== undefined) {
-			next = { ...next, title: change.title };
-		}
-		if (change.description !== undefined && 'body' in next) {
-			next = { ...next, body: change.description };
-		}
-		if (change.statusId !== undefined) {
-			const status = detail?.transitions.find(item => item.id === change.statusId) ?? meta?.statuses.find(item => item.id === change.statusId);
-			if (status) {
-				next = { ...next, status, state: status.category, stateName: status.name };
-			}
-		}
-		if (change.assigneeIds) {
-			const users = change.assigneeIds.map(id => meta?.members.find(user => user.id === id) ?? issue.assigneeUsers.find(user => user.id === id) ?? { id, name: id });
-			next = { ...next, assigneeUsers: users, assignees: users.map(user => user.name) };
-		}
-		if (change.addLabelIds?.length || change.removeLabelIds?.length) {
-			const removed = new Set(change.removeLabelIds ?? []);
-			const items = next.labelItems.filter(label => !removed.has(label.id));
-			for (const id of change.addLabelIds ?? []) {
-				const label = meta?.labels.find(item => item.id === id);
-				if (label && !items.some(item => item.id === id)) {
-					items.push(label);
-				}
-			}
-			next = { ...next, labelItems: items, labels: items.map(label => label.name) };
-		}
-		if (change.priorityId !== undefined) {
-			const { priority: _before, ...rest } = next;
-			const priority = change.priorityId === null ? undefined : meta?.priorities.find(item => item.id === change.priorityId);
-			next = (change.priorityId === null || priority ? { ...rest, ...(priority ? { priority } : {}) } : next) as T;
-		}
-		if (change.grouping) {
-			const { kind, id } = change.grouping;
-			const others = next.groupings.filter(item => item.kind !== kind);
-			const named = id !== null && issue.container ? this.knownGroupings(connectionId, issue.container.id, kind)?.find(item => item.id === id) : undefined;
-			next = { ...next, groupings: id === null ? others : [...others, { kind, id, name: named?.name ?? id }] };
-		}
-		if (change.dueAt !== undefined) {
-			const { dueAt: _before, ...rest } = next;
-			next = { ...rest, ...(change.dueAt !== null ? { dueAt: change.dueAt } : {}) } as T;
-		}
-		return next;
-	}
-
 	private describe(change: IVoltTrackerIssueChange, after: IVoltTrackerIssue): string {
 		const parts: string[] = [];
 		if (change.statusId !== undefined) {
@@ -760,44 +864,33 @@ export class AgentTrackerService extends Disposable implements IAgentTrackerServ
 
 	updateIssue(ref: IVoltTicketRef, change: IVoltTrackerIssueChange, source: TrackerChangeSource, sessionId?: string): Promise<IVoltTrackerIssueDetail> {
 		const key = ticketKey(ref);
-		return this.serialized(key, async () => {
-			const entry = this.detailEntry(key);
-			const before = entry.value;
-			// What each list showed, to put back if the tracker refuses.
-			const rows = new Map<SharedIssueList, IVoltTrackerIssue>();
-			for (const list of this.lists.values()) {
-				const row = list.issues.find(item => item.key === key);
-				if (row) {
-					rows.set(list, row);
-				}
-			}
-			let shown: IVoltTrackerIssue | undefined;
-			if (before) {
-				shown = entry.value = this.withChange(before, change, before);
-			}
-			this.replaceInLists(key, row => shown = this.withChange(row, change, before));
-			this._onDidChangeIssues.fire([key]);
+		const { id, merged } = this.pending.add(key, change, `${source}\n${sessionId ?? ''}`);
+		const joined = merged ? this.waiting.get(id) : undefined;
+		if (joined) {
+			this.fireShown(key);
+			return joined;
+		}
+		const answered = this.serialized(key, async () => {
+			this.waiting.delete(id);
+			const sent = this.pending.send(key, id) ?? change;
 			try {
-				const answer = await this.track(this.connectionFor(ref)?.id ?? '', this.api.updateIssue(ref, change));
+				const answer = await this.track(this.connectionFor(ref)?.id ?? '', this.api.updateIssue(ref, sent));
+				this.pending.settle(key, id, true);
 				this.storeDetail(key, answer);
-				this.record(ref, answer.label, this.describe(change, answer), source, sessionId);
+				this.record(ref, answer.label, this.describe(sent, answer), source, sessionId);
 				return answer;
 			} catch (err) {
 				const problem = voltTicketErrorMessage(err);
-				if (before) {
-					entry.value = before;
-				}
-				for (const [list, row] of rows) {
-					if (list.issues.some(item => item.key === key)) {
-						list.issues = list.issues.map(item => item.key === key ? row : item);
-						list.onDidChange.fire();
-					}
-				}
-				this._onDidChangeIssues.fire([key]);
-				this.record(ref, before?.label, shown ? this.describe(change, shown) : localize('voltTrackers.did.updated', "updated"), source, sessionId, problem);
-				throw new Error(problem);
+				this.pending.settle(key, id, false);
+				this.fireShown(key);
+				const before = this.details.get(key)?.value ?? this.rowOf(key);
+				this.record(ref, before?.label, before ? this.describe(sent, applyIssueChange(before, sent, this.knownFields(before))) : localize('voltTrackers.did.updated', "updated"), source, sessionId, problem);
+				throw new TrackerChangeError(problem, sent);
 			}
 		});
+		this.waiting.set(id, answered);
+		this.fireShown(key);
+		return answered;
 	}
 
 	/** Runs a change that the cache cannot show ahead of time, records it, and reads the issue again. */
@@ -856,14 +949,24 @@ export class AgentTrackerService extends Disposable implements IAgentTrackerServ
 		const deletes = VOLT_TRACKER_CAPABILITIES[ref.provider].supportsDelete;
 		const what = deletes ? localize('voltTrackers.did.deleted', "deleted")
 			: ref.provider === 'github' ? localize('voltTrackers.did.closedNotPlanned', "closed as not planned") : localize('voltTrackers.did.closed', "closed");
+		this.deleting.add(key);
+		this.fireShown(key);
 		return this.serialized(key, async () => {
 			const before = this.details.get(key)?.value;
-			// Where each list showed it, to put it back if the tracker refuses.
-			const rows = new Map<SharedIssueList, { readonly row: IVoltTrackerIssue; readonly index: number }>();
+			const label = (before ?? this.rowOf(key))?.label;
+			try {
+				await this.track(this.connectionFor(ref)?.id ?? '', this.api.deleteIssue(ref));
+			} catch (err) {
+				const problem = voltTicketErrorMessage(err);
+				this.deleting.delete(key);
+				this.fireShown(key);
+				this.record(ref, label, what, source, sessionId, problem);
+				throw new Error(problem);
+			}
+			this.deleting.delete(key);
+			this.pending.outdate(key);
 			for (const list of this.lists.values()) {
-				const index = list.issues.findIndex(item => item.key === key);
-				if (index >= 0) {
-					rows.set(list, { row: list.issues[index], index });
+				if (list.issues.some(item => item.key === key)) {
 					list.issues = list.issues.filter(item => item.key !== key);
 					if (list.total !== undefined) {
 						list.total = Math.max(0, list.total - 1);
@@ -871,25 +974,7 @@ export class AgentTrackerService extends Disposable implements IAgentTrackerServ
 					list.onDidChange.fire();
 				}
 			}
-			const label = before?.label ?? [...rows.values()][0]?.row.label;
-			this._onDidChangeIssues.fire([key]);
-			try {
-				await this.track(this.connectionFor(ref)?.id ?? '', this.api.deleteIssue(ref));
-			} catch (err) {
-				const problem = voltTicketErrorMessage(err);
-				for (const [list, { row, index }] of rows) {
-					if (!list.issues.some(item => item.key === key)) {
-						list.issues = [...list.issues.slice(0, index), row, ...list.issues.slice(index)];
-						if (list.total !== undefined) {
-							list.total++;
-						}
-						list.onDidChange.fire();
-					}
-				}
-				this._onDidChangeIssues.fire([key]);
-				this.record(ref, label, what, source, sessionId, problem);
-				throw new Error(problem);
-			}
+			this.scheduleSave();
 			this.record(ref, label, what, source, sessionId);
 			if (deletes) {
 				this.details.delete(key);

@@ -131,6 +131,11 @@
 	white-space: nowrap;
 }
 
+/* The last read failed: the rows shown are from before. */
+.volt-fleet-issues-synced.stale {
+	color: var(--vscode-editorWarning-foreground);
+}
+
 /* Connections: the trackers' marks and when they last answered; opens the list of them. */
 .volt-fleet-issues-conn {
 	display: inline-flex;
@@ -230,11 +235,17 @@
 	position: absolute;
 	inset: 0;
 	display: flex;
+	flex-direction: column;
 	align-items: center;
 	justify-content: center;
+	gap: 14px;
 	padding: 40px;
 	text-align: center;
 	pointer-events: none;
+}
+
+.volt-fleet-issues-empty .volt-button {
+	pointer-events: auto;
 }
 
 .volt-fleet-issues-empty[hidden] {
@@ -603,6 +614,82 @@
 .monaco-list-row:hover .volt-fleet-issue-row .meta.backlog,
 .monaco-list-row.focused .volt-fleet-issue-row .meta.backlog {
 	display: none;
+}
+
+/* The offer after a chat finished stands in place of the words; when those say something is wrong it waits for the pointer. */
+.volt-fleet-issue-row .start.move.offer:not([hidden]) {
+	display: inline-flex;
+}
+
+.volt-fleet-issue-row .start.move {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.volt-fleet-issue-row .start.move .label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-fleet-issue-row .meta[hidden] {
+	display: none;
+}
+
+/* The newest line of the chats' work, after the title, in what room is left. */
+.volt-fleet-issue-row .result {
+	flex: 1 1 0;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-size: 12.5px;
+	color: var(--volt-fi-faint);
+}
+
+/* One mark per chat, in the four states chats have everywhere. */
+.volt-fleet-issue-row .marks {
+	display: inline-flex;
+	align-items: center;
+	flex: none;
+	gap: 2px;
+	font-size: 11.5px;
+	color: var(--volt-fi-muted);
+}
+
+.volt-fleet-issue-row .mark {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	border-radius: 5px;
+	color: var(--volt-fi-muted);
+	cursor: pointer;
+}
+
+.volt-fleet-issue-row .mark:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+}
+
+.volt-fleet-issue-row .mark .codicon {
+	font-size: 14px;
+}
+
+.volt-fleet-issue-row .mark.working {
+	color: var(--volt-stage-agent);
+}
+
+.volt-fleet-issue-row .mark.needsAttention {
+	color: var(--volt-stage-test);
+}
+
+.volt-fleet-issue-row .mark.done {
+	color: var(--volt-stage-done);
+}
+
+.volt-fleet-issue-group .person {
+	display: inline-flex;
+	flex: none;
+	color: var(--volt-fi-muted);
 }
 
 .volt-fleet-issue-row .people,

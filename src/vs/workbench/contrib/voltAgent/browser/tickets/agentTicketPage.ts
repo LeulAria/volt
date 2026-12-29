@@ -5,7 +5,7 @@
 
 import '../media/agentCustomize.css';
 import '../media/agentTicketPage.css';
-import { $, addDisposableListener, append, clearNode, Dimension, EventHelper, EventType, getWindow } from '../../../../../base/browser/dom.js';
+import { $, addDisposableListener, append, clearNode, Dimension, EventHelper, EventType, getWindow, isHTMLElement } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { IListRenderer, IListVirtualDelegate } from '../../../../../base/browser/ui/list/list.js';
 import { DomScrollableElement } from '../../../../../base/browser/ui/scrollbar/scrollableElement.js';
@@ -54,6 +54,7 @@ import { IVoltMenuItem, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { SPIN_OFF_CHAT_COMMAND_ID, START_TICKET_CHAT_COMMAND_ID, ticketStateIcon } from './agentTicketActions.js';
 import { AGENT_TICKET_PAGE_EDITOR_ID, AgentTicketPageInput, IAgentTicketPageTarget } from './agentTicketPageInput.js';
 import { IAgentTicketService } from './agentTicketService.js';
+import { changeIssues } from './agentIssueChangeNotice.js';
 import { AgentIssueCommentBox } from './agentIssueCommentBox.js';
 import { AgentIssueFields } from './agentIssueFields.js';
 import { AgentIssueNavigator } from './agentIssueNavigator.js';
@@ -488,7 +489,7 @@ export class AgentTicketPage extends EditorPane {
 			if (!this.target || this.target.detailOnly || this.chatSessionId || this.prRow || e.defaultPrevented) {
 				return;
 			}
-			const inField = e.target instanceof HTMLElement && !!e.target.closest('input, textarea, [contenteditable="true"], .monaco-inputbox');
+			const inField = isHTMLElement(e.target) && !!e.target.closest('input, textarea, [contenteditable="true"], .monaco-inputbox');
 			if ((e.key === 'Escape' && !inField) || (e.key === 'ArrowLeft' && e.altKey)) {
 				EventHelper.stop(e, true);
 				this.browse();
@@ -563,7 +564,7 @@ export class AgentTicketPage extends EditorPane {
 		}));
 		// A chat here goes to its own thread; Show Here on its menu opens it inside the page instead.
 		this._register(this.chatsList.onDidOpen(e => e.element && this.goToChat(e.element.id)));
-		this._register(this.chatsList.onContextMenu(e => e.element && this.chatMenu(e.element, e.anchor instanceof HTMLElement ? e.anchor : this.chatsHost)));
+		this._register(this.chatsList.onContextMenu(e => e.element && this.chatMenu(e.element, isHTMLElement(e.anchor) ? e.anchor : this.chatsHost)));
 		this.chatsEmpty = append(this.rightEl, $('.volt-ticket-page-pane-empty'));
 		append(this.chatsEmpty, $('span')).textContent = localize('voltTicket.page.noChats', "No agent works on this ticket yet.");
 		const emptyActions = append(this.chatsEmpty, $('.volt-ticket-page-empty-actions'));
@@ -591,7 +592,7 @@ export class AgentTicketPage extends EditorPane {
 			},
 		}));
 		this._register(this.prsList.onDidOpen(e => e.element && this.openPullRequest(e.element)));
-		this._register(this.prsList.onContextMenu(e => e.element && this.prMenu(e.element, e.anchor instanceof HTMLElement ? e.anchor : this.prsHost)));
+		this._register(this.prsList.onContextMenu(e => e.element && this.prMenu(e.element, isHTMLElement(e.anchor) ? e.anchor : this.prsHost)));
 		this.createIssuePage();
 	}
 
@@ -1109,7 +1110,7 @@ export class AgentTicketPage extends EditorPane {
 		if (done && this.trackers.connectionFor(target.ref)) {
 			// The tracker's own done status, one click: optimistic, and nothing is deleted.
 			this.tool(tools, Codicon.check, localize('voltTicket.page.markDone', "Move to {0} in {1}", done.name, VOLT_TICKET_PROVIDER_LABELS[target.ref.provider]),
-				() => this.trackers.updateIssue(target.ref, { statusId: done.id }, 'user').catch(err => this.notificationService.error(voltTicketErrorMessage(err))));
+				() => void changeIssues(this.trackers, this.notificationService, [{ ref: target.ref, label: ticketLabel(target.ref), change: { statusId: done.id } }]));
 		}
 		this.tool(tools, Codicon.linkExternal, localize('voltTicket.page.openTracker', "Open in {0}", VOLT_TICKET_PROVIDER_LABELS[target.ref.provider]), () => summary?.url && void this.openerService.open(URI.parse(summary.url), { openExternal: true }));
 		this.tool(tools, Codicon.copy, localize('voltTicket.page.copyLink', "Copy Link"), () => summary?.url && void this.clipboardService.writeText(summary.url));
