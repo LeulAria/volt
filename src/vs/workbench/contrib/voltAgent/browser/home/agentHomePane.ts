@@ -3483,7 +3483,7 @@ export class AgentHomePane extends Disposable {
 			icon: AGENT_FOOTER_ACTIONS[action].icon,
 			footerAction: action,
 			// In the icon column every icon says its name; a feature's hover card (Usage's limits) is for the footer.
-			wire: (button: HTMLButtonElement, store: DisposableStore) => wireAgentFooterAction(button, action, this.commandService, store, this.instantiationService, !plain),
+			wire: (button: HTMLButtonElement, store: DisposableStore) => wireAgentFooterAction(button, action, this.commandService, store, this.instantiationService, !plain, !!this.inboxService),
 		});
 		const filesView = (view: AgentFilesSidebarView) => this.filesViewSlotItem(view);
 		switch (id) {

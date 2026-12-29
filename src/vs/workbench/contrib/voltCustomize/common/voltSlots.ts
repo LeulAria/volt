@@ -82,14 +82,13 @@ export const VOLT_SLOT_ITEMS: readonly IVoltSlotItem[] = [
 	{ id: 'volt.missionControl', label: 'Mission Control', description: 'Opens Mission Control, the master agent.', defaultSlot: 'activityBar.top', before: VOLT_SLOT_START },
 	{ id: 'volt.inbox', label: 'Inbox', description: 'Shows only the chats that need you or have finished. Its badge counts the ones that need you; a dot means only finished ones are there.', defaultSlot: 'activityBar.top', before: 'volt.chats' },
 	{ id: 'volt.chats', label: 'Tasks', description: 'Shows every chat in the agent sidebar.', defaultSlot: 'activityBar.top' },
+	{ id: 'volt.fleet', label: 'Fleet', description: 'Opens Fleet: the chats waiting on you and what every chat is doing. Its badge counts background processes that ended and you have not looked at.', defaultSlot: 'activityBar.top', before: 'volt.automations' },
+	{ id: 'volt.pullRequestsPage', label: 'Pull Requests page', description: 'Opens the full-page Pull Requests view.', defaultSlot: 'activityBar.top', before: 'volt.automations' },
 	{ id: 'volt.automations', label: 'Automations', description: 'Opens Automations.', defaultSlot: 'activityBar.top' },
 	{ id: 'volt.library', label: 'Library', description: 'Shows your skills, plugins and other installed items.', defaultSlot: 'activityBar.top', before: 'volt.extensionsView' },
+	{ id: 'volt.usage', label: 'Usage', description: 'Opens Usage; hovering it shows every account\'s limits.', defaultSlot: 'activityBar.top', before: 'volt.extensionsView' },
 	{ id: 'volt.extensionsView', label: 'Extensions (sidebar)', description: 'Shows VS Code\'s Extensions in the agent sidebar.', defaultSlot: 'activityBar.top' },
 	{ id: 'volt.settings', label: 'Settings', description: 'Opens Volt Settings (the gear).', defaultSlot: 'activityBar.bottom' },
-	// No slot of their own: the icon column's Additional Views menu lists them until the user places them.
-	{ id: 'volt.fleet', label: 'Fleet', description: 'Opens Fleet: the chats waiting on you and what every chat is doing. Its badge counts the ones waiting.' },
-	{ id: 'volt.usage', label: 'Usage', description: 'Opens Usage; hovering it shows every account\'s limits.' },
-	{ id: 'volt.pullRequestsPage', label: 'Pull Requests page', description: 'Opens the full-page Pull Requests view.' },
 	{ id: 'volt.customize', label: 'Skills & Plugins', description: 'The old name of `volt.library`: a layout that names it places Library.' },
 	// The files sidebar's views, as in VS Code's activity bar: a click opens the view in the files
 	// sidebar at the right edge, and clicking it again closes the sidebar.
@@ -100,9 +99,6 @@ export const VOLT_SLOT_ITEMS: readonly IVoltSlotItem[] = [
 	{ id: 'volt.pullRequests', label: 'Pull Requests', description: 'Opens Pull Requests in the files sidebar (Source Control when the repository has no origin).' },
 	{ id: 'volt.extensions', label: 'Extensions', description: 'Opens Extensions in the files sidebar.' },
 ];
-
-/** What the icon column's Additional Views menu offers while no slot holds it. */
-export const VOLT_ADDITIONAL_VIEWS: readonly string[] = ['volt.fleet', 'volt.usage', 'volt.pullRequestsPage'];
 
 /** Items another one took over: saved layouts keep the old id and it is read as the new one. */
 const REPLACED_ITEMS: ReadonlyMap<string, string> = new Map([['volt.customize', 'volt.library']]);
@@ -250,7 +246,7 @@ export function moveVoltSlotItem(placement: VoltSlotPlacement, userSlots: Readon
  * other move is left.
  */
 export function resetVoltIconColumn(userSlots: Readonly<Record<string, readonly string[]>> | undefined): Record<string, string[]> | undefined {
-	const own = new Set([...VOLT_SLOT_ITEMS.filter(item => item.defaultSlot === 'activityBar.top' || item.defaultSlot === 'activityBar.bottom').map(item => item.id), ...VOLT_ADDITIONAL_VIEWS, ...REPLACED_ITEMS.keys()]);
+	const own = new Set([...VOLT_SLOT_ITEMS.filter(item => item.defaultSlot === 'activityBar.top' || item.defaultSlot === 'activityBar.bottom').map(item => item.id), ...REPLACED_ITEMS.keys()]);
 	const next: Record<string, string[]> = {};
 	for (const [slot, items] of Object.entries(userSlots ?? {})) {
 		const left = items.filter(item => !own.has(item));

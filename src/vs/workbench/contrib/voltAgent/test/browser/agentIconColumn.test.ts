@@ -16,7 +16,7 @@ suite('Agent icon column', () => {
 	test('icons that do not fit leave room for "..."', () => {
 		assert.strictEqual(iconColumnVisibleCount(icons, 2, 134, 32, false), 4, 'all fit exactly, and "..." is not needed');
 		assert.strictEqual(iconColumnVisibleCount(icons, 2, 133, 32, false), 2, 'one pixel short: "..." takes a place too');
-		assert.strictEqual(iconColumnVisibleCount(icons, 2, 134, 32, true), 3, '"..." shows for the Additional Views');
+		assert.strictEqual(iconColumnVisibleCount(icons, 2, 134, 32, true), 3, '"..." shows for a hidden icon');
 		assert.strictEqual(iconColumnVisibleCount(icons, 2, 168, 32, true), 4);
 		assert.strictEqual(iconColumnVisibleCount(icons, 2, 20, 32, true), 0);
 		assert.strictEqual(iconColumnVisibleCount([], 2, 0, 32, false), 0);

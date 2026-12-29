@@ -13,10 +13,9 @@ import { IContextViewService } from '../../../../../platform/contextview/browser
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IVoltPluginUiService } from '../../../voltCustomize/browser/voltPluginUi.js';
 import { IVoltFeatureService } from '../../../voltCustomize/common/voltFeatures.js';
-import { IVoltSlotService, VOLT_ADDITIONAL_VIEWS, VOLT_SLOT_ITEMS } from '../../../voltCustomize/common/voltSlots.js';
+import { IVoltSlotService, VOLT_SLOT_ITEMS } from '../../../voltCustomize/common/voltSlots.js';
 import { OPEN_AGENT_USAGE_COMMAND_ID } from '../../../voltUsage/common/voltUsage.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
-import { IAgentFleetBoardService } from '../fleet/agentFleetBoardService.js';
 import { IAgentFleetProcessesService } from '../fleet/agentFleetProcesses.js';
 import { IVoltMenuItem, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { AGENT_FOOTER_ACTIONS, AgentFooterAction } from './agentHomeFooterActions.js';
@@ -31,7 +30,7 @@ const ITEM_GAP = 2;
 /** Least room between the top group and Settings. */
 const GROUP_GAP = 8;
 
-/** An Additional View: the footer action that names and draws it, and the list it shows in the sidebar. */
+/** A page's footer action, which names and draws it, and the list it shows in the sidebar. */
 const ADDITIONAL_VIEW_ACTIONS: Readonly<Record<string, { readonly action: AgentFooterAction; readonly section?: AgentHomeSection }>> = {
 	'volt.fleet': { action: 'fleet' },
 	'volt.usage': { action: 'usage', section: 'usage' },
@@ -100,9 +99,9 @@ type ColumnMenuPick = { readonly kind: 'toggle'; readonly id: string } | { reado
 type MoreMenuPick = { readonly kind: 'view'; readonly id: string } | { readonly kind: 'item'; readonly button: HTMLElement };
 
 /**
- * What the agent list's icon column does beyond its icons (agentHomePane.ts draws those): "..." with
- * the Additional Views and whatever a short window has no room for, one tab stop with arrow keys,
- * and the menu that picks which icons show.
+ * What the agent list's icon column does beyond its icons (agentHomePane.ts draws those): "..." while
+ * an icon is hidden or a short window has no room for it, one tab stop with arrow keys, and the menu
+ * that picks which icons show.
  */
 export class AgentIconColumn extends Disposable {
 
@@ -150,7 +149,7 @@ export class AgentIconColumn extends Disposable {
 		}));
 	}
 
-	/** Adds "..." after the icons just drawn; `store` ends with them. */
+	/** Adds "..." after the icons just drawn, shown only while it has something to list; `store` ends with them. */
 	render(store: DisposableStore): void {
 		const more = this.more = $('button.volt-agent-activity-item.volt-agent-activity-more.hidden') as HTMLButtonElement;
 		more.type = 'button';
@@ -191,21 +190,14 @@ export class AgentIconColumn extends Disposable {
 		this.layout();
 	}
 
-	/** Chats that wait on the user and background processes that ended unseen. First read when idle: the board starts with it. */
+	/** Background processes that ended unseen, as on Fleet's own icon (the chats that wait are the Inbox's count). First read when idle. */
 	private watchFleet(targetWindow: Window & typeof globalThis, store: DisposableStore, onCount: (count: number) => void): void {
 		store.add(runWhenWindowIdle(targetWindow, () => {
-			const { board, processes } = this.instantiationService.invokeFunction(accessor => ({
-				board: accessor.getIfExists(IAgentFleetBoardService),
-				processes: accessor.getIfExists(IAgentFleetProcessesService),
-			}));
-			const read = () => onCount((board?.needsYouCount ?? 0) + (processes?.unseenCount ?? 0));
-			if (board) {
-				store.add(board.onDidChange(read));
-			}
+			const processes = this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IAgentFleetProcessesService));
 			if (processes) {
-				store.add(processes.onDidChange(read));
+				store.add(processes.onDidChange(() => onCount(processes.unseenCount)));
+				onCount(processes.unseenCount);
 			}
-			read();
 		}));
 	}
 
@@ -214,10 +206,10 @@ export class AgentIconColumn extends Disposable {
 		return this.features.isOn('item', id) && (id !== 'volt.missionControl' || !!CommandsRegistry.getCommand(OPEN_MISSION_CONTROL_COMMAND_ID));
 	}
 
-	/** The column's own items and Additional Views that no slot shows. */
+	/** The column's own items that no slot shows. */
 	private additionalViews(): string[] {
 		const placed = new Set(Object.entries(this.slotService.placement).flatMap(([slot, items]) => slot === 'hidden' ? [] : items));
-		return [...COLUMN_ITEMS, ...VOLT_ADDITIONAL_VIEWS].filter(id => !placed.has(id) && this.isOn(id) && (!!ADDITIONAL_VIEW_ACTIONS[id] || !!this.host.item(id)));
+		return COLUMN_ITEMS.filter(id => !placed.has(id) && this.isOn(id) && (!!ADDITIONAL_VIEW_ACTIONS[id] || !!this.host.item(id)));
 	}
 
 	private openView(id: string): void {
@@ -358,7 +350,7 @@ export class AgentIconColumn extends Disposable {
 
 	/** Every icon the column can hold, checked while it shows, and the way back to Volt's own order. */
 	private showColumnMenu(pluginUi: IVoltPluginUiService, pointer: { x: number; y: number }): void {
-		const own = [...COLUMN_ITEMS, ...VOLT_ADDITIONAL_VIEWS];
+		const own = COLUMN_ITEMS;
 		const labels = new Map(this.slotService.items.map(item => [item.id, item.label]));
 		const shownItems = () => [...this.slotService.placement['activityBar.top'], ...this.slotService.placement['activityBar.bottom']];
 		// Rows keep their place while the menu is open: an extension's item stays listed once unchecked.
