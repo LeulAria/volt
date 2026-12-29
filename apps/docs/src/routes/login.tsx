@@ -149,7 +149,7 @@ function GoogleSignIn() {
           </div>
           <Link
             to="/account"
-            className={`inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-white px-5 text-[14px] font-medium text-[#0a0d0c] transition-colors hover:bg-white/85 ${focusRing}`}
+            className={`inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-[6px] bg-white px-5 text-[14px] font-medium text-[#0a0d0c] transition-colors hover:bg-white/85 ${focusRing}`}
           >
             Your Volts
             <ArrowRight className="size-4" />
@@ -181,7 +181,7 @@ function GoogleSignIn() {
         onClick={start}
         disabled={busy}
         aria-busy={busy}
-        className={`mt-5 inline-flex h-11 w-full shrink-0 items-center justify-center gap-2.5 rounded-full bg-white px-5 text-[14px] font-medium text-[#0a0d0c] transition-colors hover:bg-white/85 disabled:opacity-60 ${focusRing}`}
+        className={`mt-5 inline-flex h-11 w-full shrink-0 items-center justify-center gap-2.5 rounded-[6px] bg-white px-5 text-[14px] font-medium text-[#0a0d0c] transition-colors hover:bg-white/85 disabled:opacity-60 ${focusRing}`}
       >
         <GoogleMark className="size-[18px]" />
         {busy ? "Opening Google…" : "Continue with Google"}
@@ -260,7 +260,7 @@ function AddressForm() {
         />
         <button
           type="submit"
-          className={`inline-flex h-11 w-full shrink-0 items-center justify-center gap-2 rounded-full border border-white/20 px-5 text-[14px] font-medium text-white transition-colors hover:border-white/35 hover:bg-white/5 sm:w-auto ${focusRing}`}
+          className={`inline-flex h-11 w-full shrink-0 items-center justify-center gap-2 rounded-[6px] border border-white/20 px-5 text-[14px] font-medium text-white transition-colors hover:border-white/35 hover:bg-white/5 sm:w-auto ${focusRing}`}
         >
           Continue
           <ArrowRight className="size-4" />
