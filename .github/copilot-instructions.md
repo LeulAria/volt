@@ -64,6 +64,14 @@ You MUST check compilation output before running ANY script or declaring work co
 - Use the run test tool if you need to run tests. If that tool is not available, then you can use `scripts/test.sh` (or `scripts\test.bat` on Windows) for unit tests (add `--grep <pattern>` to filter tests) or `scripts/test-integration.sh` (or `scripts\test-integration.bat` on Windows) for integration tests (integration tests end with .integrationTest.ts or are in /extensions/).
 - Use `npm run valid-layers-check` to check for layering issues
 
+## Docs with every feature
+
+You MUST update the website docs in the same change whenever you add, change or remove a user-facing Volt feature (UI, command, setting, shortcut, agent tool). Refactors and internal changes don't need it.
+
+1. **Describe it** in the page that covers it under `apps/docs/content/docs/`, with a real use-case example
+2. **Capture a fresh screenshot** from a running Volt, never a mockup or an outdated shot
+3. **Follow** `.agents/skills/volt-docs-sync/SKILL.md` for the steps, the privacy rules and the checklist
+
 ## Coding Guidelines
 
 ### Indentation
