@@ -24,6 +24,7 @@ import { IAgentOrchestratorService } from '../../../workbench/services/voltRunti
 import { isLiveOnlyEvent } from '../../../workbench/services/voltRuntime/common/events.js';
 import { isPredictorTask } from '../../../workbench/services/voltRuntime/common/prediction/predictorSkill.js';
 import { IAgentRuntimeService } from '../../../workbench/services/voltRuntime/common/runtime.js';
+import { IVoltProjectSpacesService } from '../../../workbench/services/voltRuntime/common/projectSpaces.js';
 import { IVoltSessionContextService, uriFromStoredRoot } from '../../../workbench/services/voltRuntime/common/sessionContext.js';
 import { ServerArtifacts } from './serverArtifacts.js';
 import { ServerEditsJournal } from './serverEditsJournal.js';
@@ -128,6 +129,7 @@ export class AgentServerApi extends Disposable {
 		@IFileService private readonly fileService: IFileService,
 		@IVoltPullRequestService pullRequests: IVoltPullRequestService,
 		@IInstantiationService instantiationService: IInstantiationService,
+		@IVoltProjectSpacesService private readonly projectSpaces: IVoltProjectSpacesService,
 	) {
 		super();
 		this.runtimeRefresh = this._register(new RunOnceScheduler(() => this.publishRuntime(), 20));
@@ -196,6 +198,7 @@ export class AgentServerApi extends Disposable {
 			return toWire(result);
 		}]))));
 		this._register(this.expose('projects', this.sessionContext, PROJECT_METHODS, () => this.publishProjects()));
+		this._register(this.expose('projectSpaces', this.projectSpaces, ['update'], () => this.publishProjects()));
 		this._register(this.expose('checkpoints', this.checkpoints, CHECKPOINT_METHODS));
 		this._register(this.protocol.registerMethods('hostTools', {
 			invokeTool: (_ctx, name, args, call) => {
@@ -324,6 +327,7 @@ export class AgentServerApi extends Disposable {
 		this._register(this.orchestrator.onDidChange(change => this.publishOrchestrator(change)));
 		this._register(this.history.onDidChange(() => this.historyRefresh.schedule()));
 		this._register(this.sessionContext.onDidChangeProjects(() => this.publishProjects()));
+		this._register(this.projectSpaces.onDidChange(() => this.publishProjects()));
 		this._register(this.checkpoints.onDidChange(sessionId => this.publishCheckpoints(sessionId)));
 		this._register(this.orchestrator.onDidStop(threadId => this.protocol.publish('server', { kind: 'orch.stop', threadId })));
 		this._register(this.runtime.onDidChangeAgentBackgroundTask(task => this.protocol.publish('server', toWire({ kind: 'runtime.backgroundTask', task }))));
@@ -446,6 +450,7 @@ export class AgentServerApi extends Disposable {
 		this.col('projects').replace({
 			...Object.fromEntries(state.projects.map(project => [`project:${project.id}`, toWire(project)])),
 			bindings: state.bindings,
+			spaces: toWire(this.projectSpaces.spaces),
 		});
 	}
 

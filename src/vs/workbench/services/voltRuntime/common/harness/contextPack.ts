@@ -240,6 +240,9 @@ export function buildAcpLead(input: IContextPackInput, heard?: Set<string>): str
 	if (pins) {
 		note(`pins:${pinnedRulesKey((input.pinnedRules ?? []).map(text => ({ text })))}`, pins);
 	}
+	if (input.projectSpace) {
+		note(`space:${input.projectSpace.key}`, input.projectSpace.text);
+	}
 	const shaped = framingForShape(input.shape ?? input.intent.shape, input.intent.wantsWeb, { allowWrites });
 	// "hi", "thanks": nothing to frame, chart or keep inside the workspace (~400 tokens otherwise).
 	// The mode's contract still applies ("ok" in Plan mode changes nothing).

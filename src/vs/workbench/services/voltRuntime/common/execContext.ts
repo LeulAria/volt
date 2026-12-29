@@ -36,6 +36,7 @@ export function chatExecSandbox(settings: IVoltSandboxSettings | undefined, work
 		providerId,
 		workspaceRoots: [...workspaceRoots],
 		...(settings.extraWritableRoots?.length ? { extraWritableRoots: [...settings.extraWritableRoots] } : {}),
+		...(settings.extraReadRoots?.length ? { extraReadRoots: [...settings.extraReadRoots] } : {}),
 		...(settings.allowedDomains?.length ? { allowedDomains: [...settings.allowedDomains] } : {}),
 		// The ports the user granted the chat's dev servers: a native model's `npm run dev` listens like an agent CLI's.
 		...(settings.listenPorts?.length ? { listenPorts: [...settings.listenPorts] } : {}),

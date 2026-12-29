@@ -6,7 +6,7 @@
 import { randomBytes } from 'crypto';
 import { promises as fs } from 'fs';
 import { Disposable, toDisposable } from '../../../base/common/lifecycle.js';
-import { isAbsolute, normalize, sep } from '../../../base/common/path.js';
+import { dirname, isAbsolute, normalize, sep } from '../../../base/common/path.js';
 import { BrokerError, brokerEvaluate, ByteBudget, contextChain, IBroker, IBrokerAudit, IBrokerAuthority, IBrokerCallers } from '../../voltSandbox/common/broker.js';
 import { buildEntryGuard } from '../../voltGit/node/buildEntryGuard.js';
 import { ICallContext, IPrincipal, isFirstPartySubject } from '../../voltSandbox/common/principals.js';
@@ -359,7 +359,9 @@ export class FilesBroker extends Disposable implements IBroker {
 		}
 		brokerEvaluate(this.options.authority, { capability: capability!, target: target! }, context);
 		const fold = scope.platform === 'darwin' || scope.platform === 'win32';
-		const roots = [...scope.roots, ...scope.declaredRoots ?? [], ...scope.chat?.extraWritableRoots ?? [], ...(scope.tmpdir ? [scope.tmpdir] : []), '/tmp', '/var/tmp'];
+		// A single file of the project is opened from its folder; the plan above still judged the file itself.
+		const readable = mode === 'read' ? (scope.chat?.extraReadRoots ?? []).flatMap(root => [root, dirname(root)]) : [];
+		const roots = [...scope.roots, ...scope.declaredRoots ?? [], ...scope.chat?.extraWritableRoots ?? [], ...readable, ...(scope.tmpdir ? [scope.tmpdir] : []), '/tmp', '/var/tmp'];
 		const real = await Promise.all(roots.filter(root => isAbsolute(root)).map(root => fs.realpath(root).catch(() => undefined)));
 		const root = real.filter((candidate): candidate is string => !!candidate && candidate !== path && inside(path, candidate, fold)).sort((a, b) => b.length - a.length)[0];
 		if (!root) {

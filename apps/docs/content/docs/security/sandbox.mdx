@@ -80,7 +80,9 @@ You get the fixes in your project. Nothing outside it was changed, and you saw e
 ### Files it can read
 
 The agent reads the system's binaries and libraries, the toolchains on your `PATH` (for example `~/.cargo`, `~/.nvm`,
-`~/.pyenv`, `~/.bun`, Homebrew), your git settings, and its workspace. The rest of your home folder is not readable.
+`~/.pyenv`, `~/.bun`, Homebrew), your git settings, and its workspace. It also reads the other folders and assets of its
+project (**Project Settings** > **Folders and Assets**), and never writes them. The rest of your home folder is not
+readable.
 
 ### Credentials it can never read or write
 

@@ -150,7 +150,7 @@ export function groupingLabel(grouping: AgentHomeGrouping): string {
 	switch (grouping) {
 		case 'group': return localize('voltAgent.home.filter.group', "Group");
 		case 'repository': return 'Repository';
-		case 'workspace': return 'Workspace';
+		case 'workspace': return localize('voltAgent.home.filter.projects', "Projects");
 		case 'updated': return 'Updated';
 		case 'status': return 'Status';
 		case 'environment': return 'Environment';

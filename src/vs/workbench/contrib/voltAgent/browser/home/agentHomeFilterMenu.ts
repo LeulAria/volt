@@ -744,7 +744,7 @@ function groupingOptions(): { readonly id: AgentHomeGrouping; readonly label: st
 	return [
 		{ id: 'group', label: groupingLabel('group'), icon: () => Codicon.listTree },
 		{ id: 'repository', label: localize('voltAgent.home.filter.repository', "Repository"), icon: () => Codicon.folderLibrary },
-		{ id: 'workspace', label: localize('voltAgent.home.filter.workspace', "Workspace"), icon: () => createHomeFolderIcon() },
+		{ id: 'workspace', label: groupingLabel('workspace'), icon: () => createHomeFolderIcon() },
 		{ id: 'updated', label: localize('voltAgent.home.filter.updated', "Updated"), icon: () => Codicon.clock },
 		{ id: 'status', label: localize('voltAgent.home.filter.status', "Status"), icon: () => createHomeStatusIcon() },
 		{ id: 'environment', label: localize('voltAgent.home.filter.environment', "Environment"), icon: () => createHomeEnvironmentIcon() },

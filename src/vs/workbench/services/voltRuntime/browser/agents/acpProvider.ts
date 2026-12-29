@@ -1169,6 +1169,7 @@ export class AcpAgentProvider implements IAgentProvider {
 			providerId: this.id,
 			workspaceRoots: sandbox.workspaceRoots,
 			...(settings.extraWritableRoots?.length ? { extraWritableRoots: settings.extraWritableRoots } : {}),
+			...(settings.extraReadRoots?.length ? { extraReadRoots: settings.extraReadRoots } : {}),
 			...(settings.allowedDomains?.length ? { allowedDomains: settings.allowedDomains } : {}),
 			...(settings.listenPorts?.length ? { listenPorts: settings.listenPorts } : {}),
 			loopbackPorts: (this.hostTools?.getMcpServers(req.sessionId, hostToolOptions(req)) ?? []).map(server => loopbackPort(server.url)).filter((port): port is number => port !== undefined),

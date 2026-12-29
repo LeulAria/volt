@@ -4,458 +4,379 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { Event } from '../../../../base/common/event.js';
-import { isEqualOrParent, basename } from '../../../../base/common/resources.js';
+import { Schemas } from '../../../../base/common/network.js';
+import { basename, isEqual, isEqualOrParent } from '../../../../base/common/resources.js';
 import { URI } from '../../../../base/common/uri.js';
+import { localize } from '../../../../nls.js';
 import { createDecorator } from '../../../../platform/instantiation/common/instantiation.js';
-import { canonicalProjectRoot, uriFromStoredRoot } from './sessionContext.js';
+import { VOLT_ACCESS_MODES, VoltAccessMode } from './access/accessModes.js';
+import { canonicalProjectRoot, IVoltProjectRecord, uriFromStoredRoot } from './sessionContext.js';
 
 /**
- * A project space: several folders, files, links, artifacts, notes and boards under one name and one
- * `#handle`. It is extra to the folder projects of the chat list (`IVoltProjectRecord`), which keep
- * working on their own: a space points at folders, it never moves a chat or a folder.
+ * A project space: what the user calls a project, a default folder plus the other folders and files
+ * its chats may read. It is a record of its own beside the project registry: a chat still belongs
+ * to one {@link IVoltProjectRecord} and keeps it, and every registered project is a space without
+ * anything stored (see {@link allSpaces}).
  */
-
-export const PROJECT_SPACE_ITEM_KINDS = ['file', 'folder', 'link', 'artifact', 'note', 'board', 'design'] as const;
-export type VoltProjectSpaceItemKind = typeof PROJECT_SPACE_ITEM_KINDS[number];
-
-/** A file, page or document of the space: what it is, how to find it, and its name. Never its content. */
-export interface IVoltProjectSpaceItem {
-	readonly kind: VoltProjectSpaceItemKind;
-	/** `file` / `folder`: a URI. `link`: an http(s) URL. The others: the id its own service knows. */
-	readonly ref: string;
-	readonly label: string;
-}
-
-/** As the chat list's project icons (`VoltProjectIcon`), which checks it before drawing. */
-export type VoltProjectSpaceIcon =
-	| { readonly kind: 'monogram'; readonly letters?: string; readonly color?: string }
-	| { readonly kind: 'codicon'; readonly id: string; readonly color?: string }
-	| { readonly kind: 'image'; readonly dataUrl: string };
-
 export interface IVoltProjectSpace {
 	readonly id: string;
 	readonly name: string;
-	/** Unique, lower case, without the `#`. */
+	/** What the user types after `#`: lower case, `[a-z0-9-]`, unique. */
 	readonly handle: string;
-	readonly icon?: VoltProjectSpaceIcon;
-	/** The first is the primary: a chat started in the space works there. */
-	readonly folders: readonly URI[];
-	readonly items: readonly IVoltProjectSpaceItem[];
-	/**
-	 * Chats started in the space or added to it. Only these get its folders and its context. A chat
-	 * that merely runs in one of its folders is listed under it, and keeps the access it had.
-	 */
-	readonly chats: readonly string[];
-	/** What every chat of the space is told. */
-	readonly instructions?: string;
-	readonly createdAt: number;
-	readonly updatedAt: number;
+	/** Registered projects. The first is the default working folder; the others are read only. */
+	readonly projectIds: readonly string[];
+	/** Files and folders its chats may read and do not work in. */
+	readonly assets: readonly URI[];
+	readonly trackers: readonly IVoltProjectSpaceTracker[];
+	readonly defaults: IVoltProjectSpaceDefaults;
 }
 
-export interface IVoltProjectSpaceDraft {
-	readonly name: string;
-	readonly handle?: string;
-	readonly icon?: VoltProjectSpaceIcon;
-	readonly folders?: readonly URI[];
-	readonly items?: readonly IVoltProjectSpaceItem[];
-	readonly chats?: readonly string[];
-	readonly instructions?: string;
+export interface IVoltProjectSpaceTracker {
+	/** `github`, `linear`, ... */
+	readonly tracker: string;
+	/** What of it belongs to the space: a repository, a team key. */
+	readonly scope: string;
 }
 
-/** What to change; unset fields stay. `icon: null` goes back to the default icon. */
+/** What a new chat in the space starts with, where set. */
+export interface IVoltProjectSpaceDefaults {
+	readonly accessLevel?: VoltAccessMode;
+	readonly model?: string;
+	readonly machine?: string;
+}
+
+/** What {@link updateSpace} may change. The default folder, and so the id, never moves. */
 export interface IVoltProjectSpacePatch {
 	readonly name?: string;
 	readonly handle?: string;
-	readonly icon?: VoltProjectSpaceIcon | null;
-	readonly instructions?: string;
-	readonly addFolders?: readonly URI[];
-	readonly removeFolders?: readonly URI[];
-	readonly primaryFolder?: URI;
-	readonly addItems?: readonly IVoltProjectSpaceItem[];
-	readonly removeItems?: readonly Pick<IVoltProjectSpaceItem, 'kind' | 'ref'>[];
-	readonly addChats?: readonly string[];
-	readonly removeChats?: readonly string[];
+	/** Every folder of the space, the default one first. */
+	readonly projectIds?: readonly string[];
+	readonly assets?: readonly URI[];
+	readonly trackers?: readonly IVoltProjectSpaceTracker[];
+	readonly defaults?: IVoltProjectSpaceDefaults;
 }
 
 export const IVoltProjectSpacesService = createDecorator<IVoltProjectSpacesService>('voltProjectSpacesService');
 
-/** The spaces, one JSON file in the user data folder that every window and the agent server share. */
+/** The spaces, kept where the project registry is: with the agent server, every window, browser and phone sees the same ones. */
 export interface IVoltProjectSpacesService {
 	readonly _serviceBrand: undefined;
+
 	readonly onDidChange: Event<void>;
-	/** Resolves once the file was read. */
-	readonly whenReady: Promise<void>;
-	/** In the order they were made. Empty until {@link whenReady}. */
+	/** One per project the window lists, in the registry's order. */
 	readonly spaces: readonly IVoltProjectSpace[];
-	get(id: string): IVoltProjectSpace | undefined;
-	/** The space a chat was started in or added to; the latest one when it was added to several. */
+	/** The space `projectId` is the default folder of; undefined for a project Volt does not list (a scratch folder). */
+	spaceOfProject(projectId: string): IVoltProjectSpace | undefined;
+	/** The space a chat works in: the one its project is the default folder of. */
 	spaceOfChat(sessionId: string): IVoltProjectSpace | undefined;
-	create(draft: IVoltProjectSpaceDraft): Promise<IVoltProjectSpace>;
-	/** Throws for an unknown space or a handle another space has. */
+	/** Folders and files a chat may read, and never write, besides the folder it works in. */
+	readRootsOfChat(sessionId: string): readonly URI[];
+	resolveHandle(text: string): IResolvedProjectHandle;
 	update(id: string, patch: IVoltProjectSpacePatch): Promise<IVoltProjectSpace>;
-	/** Forgets the space. Its folders, files and chats stay where they are. */
-	remove(id: string): Promise<void>;
 }
 
 export const MAX_SPACE_NAME = 80;
 export const MAX_SPACE_HANDLE = 32;
-export const MAX_SPACE_INSTRUCTIONS = 4_000;
-const MAX_SPACES = 200;
-const MAX_FOLDERS = 32;
-const MAX_ITEMS = 500;
-const MAX_LABEL = 200;
-const MAX_REF = 4_000;
-const FILE_VERSION = 1;
-/** `project: "this"` and `project: "all"` mean something else to the tools. */
+export const MAX_SPACE_FOLDERS = 32;
+export const MAX_SPACE_ASSETS = 100;
+const MAX_SPACE_TRACKERS = 20;
+const MAX_FIELD = 200;
+
+/** `project: "this"` and `project: "all"` mean something else to the agent tools. */
 const RESERVED_HANDLES = new Set(['this', 'all', 'none']);
 
 //#region Handles
 
-/** `Shop Front 2.0` → `shop-front-2-0`. Never only digits: `#123` is a pull request. */
+/** `Shop Front 2.0` gives `shop-front-2-0`. Never only digits: `#123` is an issue or a pull request. */
 export function handleFromName(name: string): string {
 	const slug = name
 		.normalize('NFKD')
 		.replace(/\p{M}+/gu, '')
 		.toLowerCase()
-		.replace(/[^\p{L}\p{N}]+/gu, '-')
+		.replace(/[^a-z0-9]+/g, '-')
+		.replace(/^-+/, '')
 		.slice(0, MAX_SPACE_HANDLE)
-		.replace(/^-+|-+$/g, '');
+		.replace(/-+$/, '');
 	if (!slug) {
 		return 'project';
 	}
 	return /^\d+$/.test(slug) || RESERVED_HANDLES.has(slug) ? `project-${slug}`.slice(0, MAX_SPACE_HANDLE) : slug;
 }
 
-/** The handle as stored: without `#`, slugged. Empty input gives undefined. */
-export function normalizeHandle(value: string | undefined): string | undefined {
-	const raw = value?.trim().replace(/^#+/, '').trim();
+/** The handle as stored: without its `#`, slugged. Undefined when nothing was typed. */
+export function normalizeHandle(value: string): string | undefined {
+	const raw = value.trim().replace(/^#+/, '').trim();
 	return raw ? handleFromName(raw) : undefined;
 }
 
-/** `wanted`, or `wanted-2`, `wanted-3`, … when taken. */
-export function uniqueHandle(wanted: string, taken: Iterable<string>): string {
-	const used = new Set(taken);
-	if (!used.has(wanted)) {
+/** `wanted`, or `wanted-2`, `wanted-3`, ... when taken. */
+export function uniqueHandle(wanted: string, taken: ReadonlySet<string>): string {
+	if (!taken.has(wanted)) {
 		return wanted;
 	}
 	for (let n = 2; ; n++) {
 		const suffix = `-${n}`;
 		const next = wanted.slice(0, MAX_SPACE_HANDLE - suffix.length).replace(/-+$/, '') + suffix;
-		if (!used.has(next)) {
+		if (!taken.has(next)) {
 			return next;
 		}
 	}
 }
 
-/** The space `#handle` names (with or without the `#`). */
-export function spaceByHandle(spaces: readonly IVoltProjectSpace[], value: string): IVoltProjectSpace | undefined {
-	const handle = value.trim().replace(/^#/, '').toLowerCase();
-	return handle ? spaces.find(space => space.handle === handle) : undefined;
+export interface IResolvedProjectHandle {
+	/** Set only when a handle in the text is exactly this space's. */
+	readonly space?: IVoltProjectSpace;
+	/** The text without the mention that resolved; the whole text when none did. */
+	readonly rest: string;
+	/** The handle as typed, without `#`: the one that resolved, else the first one that did not. */
+	readonly handle?: string;
+	/** For a handle that did not resolve: the spaces it could be the start of, to ask the user which. */
+	readonly candidates: readonly IVoltProjectSpace[];
 }
 
-/** The spaces a message names as `#handle`, each once, in the order they are named. */
-export function spacesMentioned(spaces: readonly IVoltProjectSpace[], text: string): IVoltProjectSpace[] {
-	const found = new Set<IVoltProjectSpace>();
-	for (const match of text.matchAll(/(?:^|[\s(\[{"',;:])#([\p{L}\p{N}][\p{L}\p{N}-]*)/gu)) {
-		const space = spaceByHandle(spaces, match[1].replace(/-+$/, ''));
-		if (space) {
-			found.add(space);
+/** Text a `#` means nothing in: fenced blocks (closed or not), inline code and URLs. */
+const NOT_PROSE = /(?<=^|\n)[ \t]*(```|~~~)[\s\S]*?(?:\n[ \t]*\1|$)|(`+)(?!`)[^\n]*?[^`\n]\2(?!`)|\b(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S+/gi;
+/** `#handle` at the start or after a space or an opening mark, and not going on as a path, a file name or a longer word. */
+// allow-any-unicode-next-line
+const MENTION = /(?<=^|[\s(\[{"'“‘,;:])#([a-z0-9][a-z0-9-]*)(?![\p{L}\p{N}_/\\#-]|\.[\p{L}\p{N}])/giu;
+
+/**
+ * The project space a message names as `#handle`: the one resolver the composer, channels and
+ * Mission Control use. Only a whole handle resolves, never a prefix: starting work in a guessed
+ * project is worse than asking. The first mention that resolves wins.
+ */
+export function resolveProjectHandle(spaces: readonly IVoltProjectSpace[], text: string): IResolvedProjectHandle {
+	// Blanked, not cut, so positions stay those of the text.
+	const prose = text.replace(NOT_PROSE, match => match.replace(/[^\n]/g, '\u0000'));
+	let unknown: string | undefined;
+	for (const match of prose.matchAll(MENTION)) {
+		const typed = match[1].replace(/-+$/, '');
+		const handle = typed.toLowerCase();
+		if (/^\d+$/.test(handle)) {
+			continue;
 		}
+		const space = spaces.find(candidate => candidate.handle === handle);
+		if (space) {
+			return { space, rest: withoutMention(text, match.index, match.index + match[0].length), handle: typed, candidates: [] };
+		}
+		unknown ??= typed;
 	}
-	return [...found];
+	const prefix = unknown?.toLowerCase();
+	return {
+		rest: text,
+		...(unknown ? { handle: unknown } : {}),
+		candidates: prefix ? spaces.filter(space => space.handle.startsWith(prefix)) : [],
+	};
+}
+
+function withoutMention(text: string, start: number, end: number): string {
+	const before = text.slice(0, start);
+	let after = text.slice(end);
+	if (!before.trim()) {
+		// "#shop: fix the cart" asks to fix the cart.
+		after = after.replace(/^\s*[:,]\s*/, '');
+	}
+	if (!before || /\s$/.test(before)) {
+		after = after.replace(/^[ \t]+/, '');
+	}
+	return (before + after).trim();
 }
 
 //#endregion
 
-//#region Changing the list
+//#region The list
 
-function oneLine(value: string, max: number): string {
-	return value.replace(/[\s\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max);
+/** A space is identified by its default folder, so the first edit of an implicit one keeps its id. */
+export function spaceIdOfProject(projectId: string): string {
+	return `space-${projectId}`;
 }
 
-function folderKey(folder: URI): string {
-	return canonicalProjectRoot(folder).toString();
+/**
+ * Every listed project as a space: the stored record, or one derived from the project. Stored
+ * handles come first; derived ones are given out from the oldest project (the registry lists new
+ * ones first), so opening another folder of the same name never renames an existing `#handle`.
+ */
+export function allSpaces(stored: readonly IVoltProjectSpace[], projects: readonly IVoltProjectRecord[]): IVoltProjectSpace[] {
+	const spaces = new Map(stored.map(space => [space.projectIds[0], space]));
+	const taken = new Set(stored.map(space => space.handle));
+	const listed = projects.filter(project => !project.scratch);
+	for (const project of [...listed].reverse()) {
+		if (spaces.has(project.id)) {
+			continue;
+		}
+		const handle = uniqueHandle(handleFromName(project.displayName), taken);
+		taken.add(handle);
+		spaces.set(project.id, { id: spaceIdOfProject(project.id), name: oneLine(project.displayName, MAX_SPACE_NAME) || handle, handle, projectIds: [project.id], assets: [], trackers: [], defaults: {} });
+	}
+	return listed.map(project => spaces.get(project.id)!);
 }
 
-function mergeFolders(current: readonly URI[], added: readonly URI[]): URI[] {
-	const folders = new Map(current.map(folder => [folderKey(folder), folder]));
-	for (const folder of added) {
-		const root = canonicalProjectRoot(folder);
-		if (!folders.has(root.toString())) {
-			folders.set(root.toString(), root);
+/**
+ * What a space's chats may read besides its default folder: the other folders and the assets on
+ * this machine. Nothing inside the default folder, which they have already.
+ */
+export function spaceReadRoots(space: IVoltProjectSpace, project: (id: string) => IVoltProjectRecord | undefined): URI[] {
+	const own = project(space.projectIds[0])?.root;
+	const roots: URI[] = [];
+	for (const root of [...space.projectIds.slice(1).map(id => project(id)?.root), ...space.assets]) {
+		if (root && root.scheme === Schemas.file && !(own && isEqualOrParent(root, own)) && !roots.some(known => isEqual(known, root))) {
+			roots.push(root);
 		}
 	}
-	return [...folders.values()].slice(0, MAX_FOLDERS);
+	return roots;
 }
 
-function itemKey(item: Pick<IVoltProjectSpaceItem, 'kind' | 'ref'>): string {
-	return `${item.kind}:${item.ref}`;
-}
-
-/** A checked item; undefined for an unknown kind, an empty reference or a link that is not http(s). */
-export function normalizeSpaceItem(value: unknown): IVoltProjectSpaceItem | undefined {
-	if (!value || typeof value !== 'object') {
+/** What an agent is told about folders it may read outside its own; undefined when there are none. `key` changes with the text. */
+export function readRootsNote(roots: readonly URI[]): { readonly key: string; readonly text: string } | undefined {
+	if (!roots.length) {
 		return undefined;
 	}
-	const raw = value as { kind?: unknown; ref?: unknown; label?: unknown };
-	const kind = PROJECT_SPACE_ITEM_KINDS.find(candidate => candidate === raw.kind);
-	const ref = typeof raw.ref === 'string' ? raw.ref.trim() : '';
-	if (!kind || !ref || ref.length > MAX_REF || /[\u0000-\u001f]/.test(ref)) {
-		return undefined;
-	}
-	if (kind === 'link' && !/^https?:\/\/[^\s/]/i.test(ref)) {
-		return undefined;
-	}
-	const label = typeof raw.label === 'string' ? oneLine(raw.label, MAX_LABEL) : '';
-	return { kind, ref, label: label || defaultItemLabel(kind, ref) };
+	const shown = roots.slice(0, 12).map(root => root.fsPath);
+	const more = roots.length - shown.length;
+	const text = `This project also has folders and files outside this workspace. Read them when they help; do not change them: ${shown.join('; ')}${more > 0 ? `; and ${more} more` : ''}.`;
+	return { key: roots.map(root => root.toString()).sort().join('\n'), text };
 }
 
-function defaultItemLabel(kind: VoltProjectSpaceItemKind, ref: string): string {
-	try {
-		if (kind === 'file' || kind === 'folder') {
-			return basename(uriFromStoredRoot(ref)) || ref;
-		}
-		if (kind === 'link') {
-			const uri = URI.parse(ref);
-			return oneLine(`${uri.authority}${uri.path === '/' ? '' : uri.path}`, MAX_LABEL) || ref;
-		}
-	} catch {
-		// The reference itself names it.
+/**
+ * The stored list with `patch` applied to space `id` (stored from now on). `current` is every space
+ * the user sees ({@link allSpaces}). Throws, in words for the user, when the change is not possible.
+ */
+export function updateSpace(stored: readonly IVoltProjectSpace[], current: readonly IVoltProjectSpace[], id: string, patch: IVoltProjectSpacePatch): { readonly stored: IVoltProjectSpace[]; readonly space: IVoltProjectSpace } {
+	const before = current.find(space => space.id === id);
+	if (!before) {
+		throw new Error(localize('voltProjectSpaces.gone', "This project is no longer in Volt."));
 	}
-	return oneLine(ref, MAX_LABEL);
-}
-
-function mergeItems(current: readonly IVoltProjectSpaceItem[], added: readonly IVoltProjectSpaceItem[]): IVoltProjectSpaceItem[] {
-	const items = new Map(current.map(item => [itemKey(item), item]));
-	for (const value of added) {
-		const item = normalizeSpaceItem(value);
-		if (item) {
-			items.set(itemKey(item), item);
-		}
-	}
-	return [...items.values()].slice(0, MAX_ITEMS);
-}
-
-function instructionsOf(value: string | undefined): string | undefined {
-	return value?.trim().slice(0, MAX_SPACE_INSTRUCTIONS) || undefined;
-}
-
-export function createSpace(spaces: readonly IVoltProjectSpace[], draft: IVoltProjectSpaceDraft, id: string, now: number): { readonly spaces: IVoltProjectSpace[]; readonly space: IVoltProjectSpace } {
-	const name = oneLine(draft.name, MAX_SPACE_NAME);
+	const name = patch.name === undefined ? before.name : oneLine(patch.name, MAX_SPACE_NAME);
 	if (!name) {
-		throw new Error('A project needs a name.');
+		throw new Error(localize('voltProjectSpaces.noName', "Enter a name for the project."));
 	}
-	if (spaces.length >= MAX_SPACES) {
-		throw new Error(`There are already ${MAX_SPACES} projects. Remove one first.`);
-	}
-	const taken = spaces.map(space => space.handle);
-	const asked = normalizeHandle(draft.handle);
-	if (asked && taken.includes(asked)) {
-		throw new Error(`#${asked} is already the handle of another project.`);
-	}
-	const instructions = instructionsOf(draft.instructions);
-	const space: IVoltProjectSpace = {
-		id,
-		name,
-		handle: asked ?? uniqueHandle(handleFromName(name), taken),
-		...(draft.icon ? { icon: draft.icon } : {}),
-		folders: mergeFolders([], draft.folders ?? []),
-		items: mergeItems([], draft.items ?? []),
-		chats: [...new Set(draft.chats ?? [])],
-		...(instructions ? { instructions } : {}),
-		createdAt: now,
-		updatedAt: now,
-	};
-	return { spaces: [...spaces, space], space };
-}
-
-export function updateSpace(spaces: readonly IVoltProjectSpace[], id: string, patch: IVoltProjectSpacePatch, now: number): { readonly spaces: IVoltProjectSpace[]; readonly space: IVoltProjectSpace } {
-	const current = spaces.find(space => space.id === id);
-	if (!current) {
-		throw new Error('That project no longer exists.');
-	}
-	const name = patch.name === undefined ? current.name : oneLine(patch.name, MAX_SPACE_NAME);
-	if (!name) {
-		throw new Error('A project needs a name.');
-	}
-	const handle = patch.handle === undefined ? current.handle : normalizeHandle(patch.handle);
+	const handle = patch.handle === undefined ? before.handle : normalizeHandle(patch.handle);
 	if (!handle) {
-		throw new Error('A project needs a handle.');
+		throw new Error(localize('voltProjectSpaces.noHandle', "Enter a handle for the project."));
 	}
-	if (spaces.some(space => space.id !== id && space.handle === handle)) {
-		throw new Error(`#${handle} is already the handle of another project.`);
+	const owner = [...current, ...stored].find(space => space.id !== id && space.handle === handle);
+	if (owner) {
+		throw new Error(localize('voltProjectSpaces.handleTaken', "#{0} is already the handle of {1}.", handle, owner.name));
 	}
-	const goneFolders = new Set((patch.removeFolders ?? []).map(folderKey));
-	let folders = mergeFolders(current.folders.filter(folder => !goneFolders.has(folderKey(folder))), patch.addFolders ?? []);
-	if (patch.primaryFolder) {
-		const key = folderKey(patch.primaryFolder);
-		const primary = folders.find(folder => folderKey(folder) === key);
-		if (primary) {
-			folders = [primary, ...folders.filter(folder => folder !== primary)];
-		}
+	const projectIds = patch.projectIds === undefined ? before.projectIds : [...new Set(patch.projectIds)];
+	if (projectIds[0] !== before.projectIds[0]) {
+		throw new Error(localize('voltProjectSpaces.defaultFolder', "The project's default folder can't be changed or removed."));
 	}
-	const goneItems = new Set((patch.removeItems ?? []).map(itemKey));
-	const goneChats = new Set(patch.removeChats ?? []);
-	const instructions = patch.instructions === undefined ? current.instructions : instructionsOf(patch.instructions);
-	const icon = patch.icon === undefined ? current.icon : patch.icon ?? undefined;
+	if (projectIds.length > MAX_SPACE_FOLDERS) {
+		throw new Error(localize('voltProjectSpaces.tooManyFolders', "A project can have up to {0} folders.", MAX_SPACE_FOLDERS));
+	}
+	const assets = patch.assets === undefined ? before.assets : uniqueUris(patch.assets);
+	if (assets.length > MAX_SPACE_ASSETS) {
+		throw new Error(localize('voltProjectSpaces.tooManyAssets', "A project can have up to {0} assets.", MAX_SPACE_ASSETS));
+	}
 	const space: IVoltProjectSpace = {
 		id,
 		name,
 		handle,
-		...(icon ? { icon } : {}),
-		folders,
-		items: mergeItems(current.items.filter(item => !goneItems.has(itemKey(item))), patch.addItems ?? []),
-		chats: [...new Set([...current.chats.filter(chat => !goneChats.has(chat)), ...(patch.addChats ?? [])])],
-		...(instructions ? { instructions } : {}),
-		createdAt: current.createdAt,
-		updatedAt: now,
+		projectIds,
+		assets,
+		trackers: patch.trackers === undefined ? before.trackers : reviveTrackers(patch.trackers),
+		defaults: patch.defaults === undefined ? before.defaults : reviveDefaults(patch.defaults),
 	};
-	return { spaces: spaces.map(other => other.id === id ? space : other), space };
+	const known = stored.some(candidate => candidate.id === id);
+	return { stored: known ? stored.map(candidate => candidate.id === id ? space : candidate) : [...stored, space], space };
+}
+
+function oneLine(value: string, max: number): string {
+	return value.replace(/\s+/g, ' ').trim().slice(0, max).trim();
+}
+
+function uniqueUris(uris: readonly URI[]): URI[] {
+	const out: URI[] = [];
+	for (const uri of uris) {
+		const canonical = canonicalProjectRoot(uri);
+		if (!out.some(known => isEqual(known, canonical))) {
+			out.push(canonical);
+		}
+	}
+	return out;
+}
+
+/** What a folder or an asset is called in a list. */
+export function assetName(uri: URI): string {
+	return basename(uri) || uri.path;
 }
 
 //#endregion
 
-//#region The file
+//#region Storage
 
-/**
- * The spaces of a stored file. A damaged entry is left out; a handle two entries share (two
- * machines' files merged by hand) is made unique. Throws when the text is not such a file at all.
- */
-export function parseSpaces(text: string): IVoltProjectSpace[] {
-	if (!text.trim()) {
+export function serializeSpaces(stored: readonly IVoltProjectSpace[]): string {
+	return JSON.stringify(stored.map(space => ({ ...space, assets: space.assets.map(asset => asset.toString()) })));
+}
+
+/** The stored list read back. An entry that makes no sense is left out; the rest stay. */
+export function parseSpaces(text: string | undefined): IVoltProjectSpace[] {
+	let raw: unknown;
+	try {
+		raw = JSON.parse(text || '[]');
+	} catch {
 		return [];
 	}
-	const raw = JSON.parse(text) as { spaces?: unknown } | unknown[] | null;
-	const list = Array.isArray(raw) ? raw : raw && typeof raw === 'object' && Array.isArray(raw.spaces) ? raw.spaces : undefined;
-	if (!list) {
-		throw new Error('not a project spaces file');
-	}
 	const spaces: IVoltProjectSpace[] = [];
-	const ids = new Set<string>();
-	for (const value of list) {
-		const space = reviveSpace(value, spaces.map(other => other.handle));
-		if (space && !ids.has(space.id)) {
-			ids.add(space.id);
+	const taken = new Set<string>();
+	for (const item of Array.isArray(raw) ? raw : []) {
+		const space = reviveSpace(item, taken);
+		if (space && !spaces.some(known => known.id === space.id)) {
+			taken.add(space.handle);
 			spaces.push(space);
 		}
 	}
 	return spaces;
 }
 
-function reviveSpace(value: unknown, taken: readonly string[]): IVoltProjectSpace | undefined {
-	if (!value || typeof value !== 'object') {
+function reviveSpace(value: unknown, taken: ReadonlySet<string>): IVoltProjectSpace | undefined {
+	const raw = record(value);
+	const projectIds = [...new Set(strings(raw.projectIds))].slice(0, MAX_SPACE_FOLDERS);
+	if (!projectIds.length) {
 		return undefined;
 	}
-	const raw = value as Record<string, unknown>;
-	const name = typeof raw.name === 'string' ? oneLine(raw.name, MAX_SPACE_NAME) : '';
-	if (typeof raw.id !== 'string' || !raw.id || !name) {
-		return undefined;
-	}
-	const folders: URI[] = [];
-	for (const folder of Array.isArray(raw.folders) ? raw.folders : []) {
-		if (typeof folder === 'string' && folder) {
-			try {
-				folders.push(uriFromStoredRoot(folder));
-			} catch {
-				// Not a folder: left out.
-			}
-		}
-	}
-	const updatedAt = typeof raw.updatedAt === 'number' ? raw.updatedAt : 0;
-	const instructions = typeof raw.instructions === 'string' ? instructionsOf(raw.instructions) : undefined;
+	const named = typeof raw.name === 'string' ? oneLine(raw.name, MAX_SPACE_NAME) : '';
+	const handle = uniqueHandle((typeof raw.handle === 'string' ? normalizeHandle(raw.handle) : undefined) ?? handleFromName(named), taken);
 	return {
-		id: raw.id,
-		name,
-		handle: uniqueHandle(normalizeHandle(typeof raw.handle === 'string' ? raw.handle : undefined) ?? handleFromName(name), taken),
-		...(raw.icon && typeof raw.icon === 'object' ? { icon: raw.icon as VoltProjectSpaceIcon } : {}),
-		folders: mergeFolders([], folders),
-		items: mergeItems([], Array.isArray(raw.items) ? raw.items as IVoltProjectSpaceItem[] : []),
-		chats: [...new Set((Array.isArray(raw.chats) ? raw.chats : []).filter((chat): chat is string => typeof chat === 'string' && !!chat))],
-		...(instructions ? { instructions } : {}),
-		createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : updatedAt,
-		updatedAt,
+		id: spaceIdOfProject(projectIds[0]),
+		name: named || handle,
+		handle,
+		projectIds,
+		assets: uniqueUris(strings(raw.assets).flatMap(asset => {
+			try {
+				return [uriFromStoredRoot(asset)];
+			} catch {
+				return [];
+			}
+		})).slice(0, MAX_SPACE_ASSETS),
+		trackers: reviveTrackers(raw.trackers),
+		defaults: reviveDefaults(raw.defaults),
 	};
 }
 
-export function serializeSpaces(spaces: readonly IVoltProjectSpace[]): string {
-	return JSON.stringify({ version: FILE_VERSION, spaces: spaces.map(space => ({ ...space, folders: space.folders.map(folder => folder.toString()) })) }, undefined, '\t');
+function reviveTrackers(value: unknown): IVoltProjectSpaceTracker[] {
+	return (Array.isArray(value) ? value : []).flatMap((item): IVoltProjectSpaceTracker[] => {
+		const { tracker, scope } = record(item);
+		return typeof tracker === 'string' && tracker.trim() && typeof scope === 'string' ? [{ tracker: oneLine(tracker, MAX_FIELD), scope: oneLine(scope, MAX_FIELD) }] : [];
+	}).slice(0, MAX_SPACE_TRACKERS);
 }
 
-//#endregion
-
-//#region What a chat gets
-
-/** A folder project turned into a space: same name, that folder as the primary. */
-export function spaceDraftFromProject(project: { readonly root: URI; readonly displayName: string }): IVoltProjectSpaceDraft {
-	return { name: project.displayName, folders: [project.root] };
+function reviveDefaults(value: unknown): IVoltProjectSpaceDefaults {
+	const raw = record(value);
+	const accessLevel = VOLT_ACCESS_MODES.find(mode => mode === raw.accessLevel);
+	const text = (field: unknown) => typeof field === 'string' && field.trim() ? oneLine(field, MAX_FIELD) : undefined;
+	const model = text(raw.model);
+	const machine = text(raw.machine);
+	return { ...(accessLevel ? { accessLevel } : {}), ...(model ? { model } : {}), ...(machine ? { machine } : {}) };
 }
 
-/**
- * The folders a chat of the space may use besides its own: every folder the user added, without the
- * chat's checkout, its project's folder (a worktree chat leaves the main checkout alone) and anything
- * inside those.
- */
-export function spaceExtraFolders(space: Pick<IVoltProjectSpace, 'folders'>, own: readonly (URI | undefined)[]): URI[] {
-	const covered = own.filter((root): root is URI => !!root);
-	return space.folders.filter(folder => !covered.some(root => isEqualOrParent(folder, root)));
+function record(value: unknown): Record<string, unknown> {
+	return value && typeof value === 'object' ? value as Record<string, unknown> : {};
 }
 
-/** A space's listing stays under about 200 tokens however much it holds. */
-const CONTEXT_CHARS = 760;
-
-/**
- * What an agent is told about its space: names and references only, read when needed. The
- * instructions follow in full, since half an instruction misleads.
- */
-export function spaceContextBlock(space: IVoltProjectSpace): string {
-	const head = `This chat is in the project "${space.name}" (#${space.handle}). Its parts, by reference; read one only when the task needs it:`;
-	const lines = [
-		...space.folders.map((folder, index) => `- folder${index === 0 ? ' (primary)' : ''}: ${pathOrUrl(folder)}`),
-		...space.items.map(item => `- ${item.kind}: ${oneLine(item.label, 60)} (${shownRef(item)})`),
-	];
-	const shown: string[] = [];
-	let used = head.length;
-	for (const line of lines) {
-		const text = line.length > 180 ? `${line.slice(0, 179)}…` : line;
-		if (used + text.length + 1 > CONTEXT_CHARS - 60) {
-			break;
-		}
-		shown.push(text);
-		used += text.length + 1;
-	}
-	const left = lines.length - shown.length;
-	return [
-		head,
-		...shown,
-		...(left ? [`- and ${left} more: project_list with project "#${space.handle}"`] : []),
-		...(space.instructions ? [`Project instructions:\n${space.instructions}`] : []),
-	].join('\n');
-}
-
-/** Changes when what the agent is told changes, so a running chat hears it again only then. */
-export function spaceContextKey(space: IVoltProjectSpace): string {
-	const text = spaceContextBlock(space);
-	let hash = 0x811c9dc5;
-	for (let i = 0; i < text.length; i++) {
-		hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
-	}
-	return `${space.id}:${hash.toString(36)}`;
-}
-
-function pathOrUrl(uri: URI): string {
-	return uri.scheme === 'file' ? uri.fsPath : uri.toString();
-}
-
-/** An item's reference as an agent uses it: a path for files and folders. */
-export function shownRef(item: Pick<IVoltProjectSpaceItem, 'kind' | 'ref'>): string {
-	if (item.kind === 'file' || item.kind === 'folder') {
-		try {
-			return pathOrUrl(uriFromStoredRoot(item.ref));
-		} catch {
-			return item.ref;
-		}
-	}
-	return item.ref;
+function strings(value: unknown): string[] {
+	return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && !!item) : [];
 }
 
 //#endregion

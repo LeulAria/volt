@@ -35,6 +35,9 @@ import { RemoteAgentHistoryService } from '../../../services/voltAgentServer/com
 import { RemoteAgentOrchestratorService } from '../../../services/voltAgentServer/common/remoteAgentOrchestratorService.js';
 import { RemoteAgentRuntimeService } from '../../../services/voltAgentServer/common/remoteAgentRuntimeService.js';
 import { RemoteVoltHostToolService } from '../../../services/voltAgentServer/common/remoteVoltHostToolService.js';
+import { RemoteVoltProjectSpacesService } from '../../../services/voltAgentServer/common/remoteVoltProjectSpacesService.js';
+import { IVoltProjectSpacesService } from '../../../services/voltRuntime/common/projectSpaces.js';
+import { VoltProjectSpacesService } from '../../../services/voltRuntime/common/projectSpacesService.js';
 import { RemoteVoltSessionContextService } from '../../../services/voltAgentServer/common/remoteVoltSessionContextService.js';
 import { RemoteVoltTrajectoryService } from '../../../services/voltAgentServer/common/remoteVoltTrajectoryService.js';
 import { VoltTrajectoryService } from '../../../services/voltRuntime/browser/trajectoryService.js';
@@ -152,6 +155,7 @@ registerSingleton(IAgentRuntimeService, <never>eitherLocalOrRemote(AgentRuntimeS
 registerSingleton(IAgentOrchestratorService, <never>eitherLocalOrRemote(AgentOrchestratorService, RemoteAgentOrchestratorService), InstantiationType.Delayed);
 registerSingleton(IAgentHistoryService, <never>eitherLocalOrRemote(AgentHistoryService, RemoteAgentHistoryService), InstantiationType.Delayed);
 registerSingleton(IVoltSessionContextService, <never>eitherLocalOrRemote(VoltSessionContextService, RemoteVoltSessionContextService), InstantiationType.Delayed);
+registerSingleton(IVoltProjectSpacesService, <never>eitherLocalOrRemote(VoltProjectSpacesService, RemoteVoltProjectSpacesService), InstantiationType.Delayed);
 registerSingleton(IVoltHostToolService, <never>eitherLocalOrRemote(VoltHostToolService, RemoteVoltHostToolService), InstantiationType.Delayed);
 registerSingleton(IAgentCheckpointService, <never>eitherLocalOrRemote(AgentCheckpointService, RemoteAgentCheckpointService), InstantiationType.Delayed);
 // Agents' terminals run where the agents do: in the server they outlive this window, which shows them attached.

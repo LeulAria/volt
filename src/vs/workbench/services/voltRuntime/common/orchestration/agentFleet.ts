@@ -199,7 +199,7 @@ export function formatFleet(projects: readonly IFleetProject[], strays: readonly
 	const lines: string[] = [];
 	for (const project of projects) {
 		const ports = [...project.servers, ...project.chats.flatMap(chat => chat.servers ?? [])].map(server => server.port);
-		lines.push(`## ${project.name}${project.self ? ' (this chat\'s project)' : ''}`);
+		lines.push(`## ${project.name}${project.handle ? ` (#${project.handle})` : ''}${project.self ? ' (this chat\'s project)' : ''}`);
 		lines.push(`${project.root}${project.chatsHidden && !project.chats.length ? '' : ` · ${tally(project.chats)}`}${ports.length ? ` · listening on ${ports.map(port => `:${port}`).join(', ')}` : ' · no dev server listening'}`);
 		for (const server of project.servers) {
 			lines.push(`- Server in the main checkout: ${describeServer(server)}`);

@@ -104,6 +104,21 @@ export function projectRecords(cols: Collections): IProjectRecord[] {
 		.filter(project => !project.scratch);
 }
 
+/** A project as the user knows it: its `#handle`, its folders (the first is where chats work) and its assets. */
+export interface IProjectSpace {
+	readonly id: string;
+	readonly name: string;
+	readonly handle: string;
+	readonly projectIds: readonly string[];
+	readonly assets: readonly unknown[];
+}
+
+/** One per project. Empty from an agent server older than project spaces. */
+export function projectSpaces(cols: Collections): readonly IProjectSpace[] {
+	const spaces = col<unknown>(cols, 'projects')['spaces'];
+	return Array.isArray(spaces) ? spaces as IProjectSpace[] : [];
+}
+
 export function bindingsOf(cols: Collections): Readonly<Record<string, string>> {
 	const bindings = col<unknown>(cols, 'projects')['bindings'];
 	return (bindings && typeof bindings === 'object' ? bindings : {}) as Readonly<Record<string, string>>;
