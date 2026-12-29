@@ -4,20 +4,22 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { disposableTimeout, RunOnceScheduler } from '../../../../../base/common/async.js';
+import { Codicon } from '../../../../../base/common/codicons.js';
 import { Emitter, Event } from '../../../../../base/common/event.js';
 import { Disposable, MutableDisposable } from '../../../../../base/common/lifecycle.js';
 import { basename } from '../../../../../base/common/path.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { localize } from '../../../../../nls.js';
 import { CommandsRegistry, ICommandService } from '../../../../../platform/commands/common/commands.js';
-import { createDecorator, IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
+import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
-import type { VoltChannelKind, VoltChannelState } from '../../../../../platform/voltChannels/common/voltChannels.js';
+import { IVoltChannelsService } from '../../../../../platform/voltChannels/common/voltChannelsService.js';
 import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { boardDisplayTitle } from '../../common/scratchBoard/scratchIndex.js';
 import { IAgentArtifactActions } from '../artifacts/agentArtifactActions.js';
 import { IAgentArtifactService } from '../artifacts/agentArtifactService.js';
+import { CHANNEL_PEOPLE_COMMAND_ID, channelRowNote, CONNECT_CHANNEL_COMMAND_ID, DISCONNECT_CHANNEL_COMMAND_ID, SET_CHANNEL_PROJECT_COMMAND_ID } from '../channels/channelModel.js';
 import { IAgentCustomizeService } from '../customize/agentCustomizeService.js';
 import { OPEN_NOTES_IN_TOOLS_COMMAND_ID } from '../notes/notesInput.js';
 import { IVoltNotesService } from '../notes/notesService.js';
@@ -29,31 +31,8 @@ import { IVoltCanvasService } from '../visuals/canvas/canvasService.js';
 import { agentToolsSessionOnScreen } from '../workspace/agentSurfaceHost.js';
 import { ILibraryItem, ILibrarySourceState, LIBRARY_SOURCES, LibrarySourceId } from './agentLibraryModel.js';
 
-/** `(kind?: VoltChannelKind)`: connects a chat app, or opens the one connected. Registered where Volt has chat apps. */
-export const CONNECT_CHANNEL_COMMAND_ID = 'volt.channels.connect';
-
-/** What the Library reads of the chat apps service. */
-interface ILibraryChannelsService {
-	readonly _serviceBrand: undefined;
-	readonly onDidChange: Event<void>;
-	getState(): Promise<{ readonly connections: readonly { readonly kind: VoltChannelKind; readonly label: string; readonly state: VoltChannelState }[] }>;
-}
-
-/** The chat apps service by its id: a window without chat apps has none registered, and none are listed. */
-const IVoltChannelsService = createDecorator<ILibraryChannelsService>('voltChannelsService');
-
 /** A first read quicker than this says nothing about loading. */
 const SLOW_MS = 400;
-
-function connectionNote(state: VoltChannelState): string {
-	switch (state.kind) {
-		case 'connected': return state.account;
-		case 'connecting': return localize('voltAgent.library.connecting', "Connecting");
-		case 'retrying': return localize('voltAgent.library.retrying', "Reconnecting");
-		case 'error': return localize('voltAgent.library.connectionError', "Not working");
-		case 'off': return localize('voltAgent.library.off', "Off");
-	}
-}
 
 /**
  * Reads what the Library lists from the services that own it. A source is read when asked for, then
@@ -67,7 +46,8 @@ export class AgentLibrarySources extends Disposable {
 	private readonly reads = new Map<LibrarySourceId, number>();
 	private readonly slowTimer = this._register(new MutableDisposable());
 	private _slow = false;
-	private readonly channels: ILibraryChannelsService | undefined;
+	/** A window without chat apps has none registered, and none are listed. */
+	private readonly channels: IVoltChannelsService | undefined;
 
 	private readonly _onDidChange = this._register(new Emitter<void>());
 	readonly onDidChange: Event<void> = this._onDidChange.event;
@@ -245,13 +225,21 @@ export class AgentLibrarySources extends Disposable {
 			}
 			case 'chatApps': {
 				const all = await this.channels?.getState();
-				return () => (all?.connections ?? []).map(connection => ({
-					id: connection.kind,
-					kind: 'chatApp',
-					label: connection.label,
-					note: connectionNote(connection.state),
-					open: () => this.canConnectChatApp ? this.commandService.executeCommand(CONNECT_CHANNEL_COMMAND_ID, connection.kind) : undefined,
-				}));
+				return () => !all ? [] : all.connections.map((connection): ILibraryItem => {
+					const run = (command: string) => () => CommandsRegistry.getCommand(command) ? this.commandService.executeCommand(command, connection.kind) : undefined;
+					return {
+						id: connection.kind,
+						kind: 'chatApp',
+						label: connection.label,
+						note: channelRowNote(connection, all),
+						open: run(CONNECT_CHANNEL_COMMAND_ID),
+						actions: [
+							{ id: 'people', label: localize('voltAgent.library.people', "People"), icon: Codicon.organization, run: run(CHANNEL_PEOPLE_COMMAND_ID) },
+							{ id: 'defaultProject', label: localize('voltAgent.library.defaultProject', "Set Default Project"), icon: Codicon.folder, run: run(SET_CHANNEL_PROJECT_COMMAND_ID) },
+							{ id: 'disconnect', label: localize('voltAgent.library.disconnect', "Disconnect"), icon: Codicon.debugDisconnect, run: run(DISCONNECT_CHANNEL_COMMAND_ID) },
+						],
+					};
+				});
 			}
 			case 'customize': {
 				// What ships with Volt is not something the user installed.

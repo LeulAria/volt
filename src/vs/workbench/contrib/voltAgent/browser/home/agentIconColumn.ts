@@ -111,7 +111,7 @@ const COLUMN_ITEM_SECTIONS: Readonly<Record<string, AgentHomeSection>> = {
 };
 
 /** What is new behind a view, by the item that shows it. */
-const COUNTED_ITEMS = [['volt.pullRequestsPage', 'pullRequests'], ['volt.inbox', 'inbox'], ['volt.automations', 'automations']] as const;
+const COUNTED_ITEMS = [['volt.pullRequestsPage', 'pullRequests'], ['volt.inbox', 'inbox'], ['volt.library', 'library'], ['volt.automations', 'automations']] as const;
 
 type ColumnMenuPick = { readonly kind: 'toggle'; readonly id: string } | { readonly kind: 'reset' };
 

@@ -1,0 +1,130 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* The dialog for one chat app (channelConnectDialog.ts), on the card of agentCustomize.css. */
+.volt-customize-dialog.volt-channel-dialog {
+	display: flex;
+	flex-direction: column;
+	width: min(480px, calc(100vw - 32px));
+	max-height: calc(100vh - 64px);
+	outline: none;
+}
+
+.volt-channel-dialog > .volt-customize-dialog-body {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+}
+
+.volt-channel-dialog > .volt-customize-dialog-footer {
+	flex: none;
+	gap: 8px;
+	padding: 8px;
+}
+
+/* Over the buttons' own display. */
+.volt-customize-dialog.volt-channel-dialog .hidden {
+	display: none;
+}
+
+.volt-channel-dialog-badges,
+.volt-channel-dialog-hint {
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+	font-weight: 400;
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+}
+
+.volt-channel-dialog-badges {
+	margin-left: 8px;
+}
+
+.volt-channel-dialog-block {
+	display: block;
+	margin-top: 14px;
+}
+
+.volt-channel-dialog-label {
+	font-size: 12.5px;
+	font-weight: 500;
+}
+
+.volt-channel-dialog-block > .volt-customize-dialog-input,
+.volt-channel-dialog-block > .volt-dropdown {
+	margin: 5px 0 4px;
+}
+
+.volt-channel-dialog-form > .volt-channel-dialog-hint {
+	margin-top: 12px;
+}
+
+.volt-channel-dialog-status {
+	display: flex;
+	gap: 8px;
+	margin-top: 14px;
+	line-height: 1.45;
+}
+
+.volt-channel-dialog-status-words {
+	min-width: 0;
+}
+
+.volt-channel-dialog-dot {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	margin-top: 5px;
+	border-radius: 50%;
+	background: var(--vscode-descriptionForeground);
+}
+
+.volt-channel-dialog-status.ok > .volt-channel-dialog-dot {
+	background: var(--vscode-testing-iconPassed);
+}
+
+.volt-channel-dialog-status.needs-you > .volt-channel-dialog-dot {
+	background: var(--vscode-editorWarning-foreground);
+}
+
+.volt-channel-dialog-copy-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	margin-top: 6px;
+}
+
+.volt-channel-dialog-copy-row > code,
+.volt-channel-dialog-copy-row > pre {
+	flex: 1 1 0;
+	min-width: 0;
+	max-height: 120px;
+	box-sizing: border-box;
+	margin: 0;
+	padding: 6px 8px;
+	overflow: auto;
+	border-radius: 5px;
+	background: var(--vscode-input-background);
+	color: var(--vscode-input-foreground);
+	font-family: var(--monaco-monospace-font);
+	font-size: 11.5px;
+	line-height: 1.45;
+	user-select: text;
+}
+
+.volt-channel-dialog-copy-row > code {
+	overflow-wrap: anywhere;
+}
+
+.volt-channel-dialog-copy-row > pre:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+}
+
+.volt-channel-dialog-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 6px;
+}

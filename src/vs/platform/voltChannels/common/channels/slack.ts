@@ -57,7 +57,7 @@ const descriptor: IVoltChannelDescriptor = {
 		{ id: 'botToken', label: 'Bot token', description: 'OAuth & Permissions > Bot User OAuth Token, after you installed the app to your workspace.', placeholder: 'xoxb-...', secret: true },
 	],
 	capabilities: { edit: true, buttons: true, threads: true, maxLength: 7500 },
-	docs: 'https://getvolt.dev/docs/channels/slack',
+	docs: '/docs/tools/slack-and-telegram',
 	manifest: SLACK_MANIFEST,
 };
 

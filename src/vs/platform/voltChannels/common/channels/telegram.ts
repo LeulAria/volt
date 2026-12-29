@@ -26,7 +26,7 @@ const descriptor: IVoltChannelDescriptor = {
 		{ id: 'token', label: 'Bot token', description: 'Open @BotFather in Telegram, send /newbot, and copy the token it answers with.', placeholder: '123456789:AA...', secret: true },
 	],
 	capabilities: { edit: true, buttons: true, threads: true, maxLength: 3900 },
-	docs: 'https://getvolt.dev/docs/channels/telegram',
+	docs: '/docs/tools/slack-and-telegram',
 };
 
 interface ITelegramUser {

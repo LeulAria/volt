@@ -18,13 +18,14 @@ import { IContextViewService } from '../../../../../platform/contextview/browser
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { WorkbenchObjectTree } from '../../../../../platform/list/browser/listService.js';
 import { artifactKindIcon } from '../artifacts/agentArtifactInput.js';
+import { CONNECT_CHANNEL_COMMAND_ID } from '../channels/channelModel.js';
 import { createCustomizationKindIcon } from '../chrome/agentModeIcons.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { NEW_AGENT_COMMAND_ID, OPEN_AGENT_COMMAND_ID, OPEN_AGENT_CUSTOMIZE_COMMAND_ID } from '../editor/agentEditorInput.js';
 import { IVoltMenuHandle, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { showAgentHomeWelcome } from './agentHomeWelcome.js';
-import { ILibraryItem, ILibraryTreeNode, isLibraryEmpty, LIBRARY_HEADINGS, LIBRARY_PAGE_SIZE, LibraryHeading, LibraryKind, libraryNodeAriaLabel, libraryNodeDetail, libraryNodeId, libraryNodeLabel, LibraryNode, librarySourcesToLoad, libraryTree } from './agentLibraryModel.js';
-import { AgentLibrarySources, CONNECT_CHANNEL_COMMAND_ID } from './agentLibrarySources.js';
+import { ILibraryItem, ILibraryItemAction, ILibraryTreeNode, isLibraryEmpty, LIBRARY_HEADINGS, LIBRARY_PAGE_SIZE, LibraryHeading, LibraryKind, libraryNodeAriaLabel, libraryNodeDetail, libraryNodeId, libraryNodeLabel, LibraryNode, librarySourcesToLoad, libraryTree } from './agentLibraryModel.js';
+import { AgentLibrarySources } from './agentLibrarySources.js';
 
 /** How the user left the tree, kept by the sidebar while another section shows. */
 export interface IAgentLibraryViewState {
@@ -157,17 +158,16 @@ export class AgentLibraryTree extends Disposable {
 			}
 			const target = e.browserEvent.target;
 			const row = isHTMLElement(target) ? target.closest<HTMLElement>('.monaco-list-row') : null;
-			this.menu.value = showVoltMenu<'open' | 'chat'>(this.contextViewService, {
+			const actions: ILibraryItemAction[] = [
+				{ id: 'open', label: localize('voltAgent.library.open', "Open"), icon: Codicon.goToFile, run: () => item.open(false) },
+				...(item.chat ? [{ id: 'chat', label: localize('voltAgent.library.openChat', "Open Chat"), icon: Codicon.commentDiscussion, run: () => this.openChat(item) }] : []),
+				...(item.actions ?? []),
+			];
+			this.menu.value = showVoltMenu<ILibraryItemAction>(this.contextViewService, {
 				anchor: row ?? this.host.querySelector<HTMLElement>('.monaco-list-row.focused') ?? this.host,
 				ariaLabel: item.label,
-				sections: [{
-					id: 'main',
-					items: [
-						{ id: 'open', label: localize('voltAgent.library.open', "Open"), icon: Codicon.goToFile, data: 'open' },
-						...(item.chat ? [{ id: 'chat', label: localize('voltAgent.library.openChat', "Open Chat"), icon: Codicon.commentDiscussion, data: 'chat' as const }] : []),
-					],
-				}],
-				onPick: picked => picked.data === 'chat' ? this.openChat(item) : void item.open(false),
+				sections: [{ id: 'main', items: actions.map(action => ({ id: action.id, label: action.label, icon: action.icon, data: action })) }],
+				onPick: picked => void picked.data.run(),
 			});
 		}));
 		this._register(this.tree.onDidChangeCollapseState(e => {

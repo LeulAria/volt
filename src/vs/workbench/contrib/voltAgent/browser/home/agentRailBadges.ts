@@ -13,14 +13,16 @@ import { IInstantiationService } from '../../../../../platform/instantiation/com
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { IAutomationService } from '../../../../services/voltRuntime/common/automations/automations.js';
 import { IVoltPullRequest } from '../../../../../platform/voltPullRequests/common/voltPullRequests.js';
+import { IVoltChannelsService } from '../../../../../platform/voltChannels/common/voltChannelsService.js';
 import { OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.js';
+import { pendingPeople } from '../channels/channelModel.js';
 import { OPEN_PULL_REQUESTS_PAGE_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
 import { IAgentPullRequestService } from '../pullRequests/agentPullRequestService.js';
 import { IAgentInboxService } from './agentInboxService.js';
 import { AgentRailBadgeTone, countUnseenAutomationRuns, countUnseenPullRequests, inboxBadgeTone, markPullRequestsSeen, railBadgeText, reviveRailPullRequestsSeen } from './agentRailSeen.js';
 
 /** The sidebar icons that count what the user has not seen (Fleet keeps its own count, agentHomeFooterActions.ts). */
-export type AgentRailBadge = 'inbox' | 'pullRequests' | 'automations';
+export type AgentRailBadge = 'inbox' | 'library' | 'pullRequests' | 'automations';
 
 interface IRailCount {
 	readonly read: () => number;
@@ -92,6 +94,34 @@ export function watchRailCount(targetWindow: Window & typeof globalThis, kind: A
 						: n === 1 ? localize('voltAgent.rail.inboxNeedsYouOne', "{0}, 1 needs you", label) : localize('voltAgent.rail.inboxNeedsYou', "{0}, {1} need you", label, n),
 					tone: () => inboxBadgeTone(inbox.model.needsYou.length, inbox.model.done),
 					events: [inbox.onDidChange],
+				};
+			}
+			case 'library': {
+				const channels = accessor.getIfExists(IVoltChannelsService);
+				if (!channels) {
+					return undefined;
+				}
+				// People who wrote from a chat app and wait to be let in. The Inbox holds chats only.
+				let waiting: number | undefined;
+				const read = store.add(new Emitter<void>());
+				const refresh = () => channels.getState().then(state => {
+					waiting = pendingPeople(state).length;
+					if (!store.isDisposed) {
+						read.fire();
+					}
+				}, () => undefined);
+				store.add(channels.onDidChange(() => void refresh()));
+				return {
+					read: () => {
+						if (waiting === undefined) {
+							waiting = 0;
+							void refresh();
+						}
+						return waiting;
+					},
+					name: (n: number) => n === 1 ? localize('voltAgent.rail.libraryWaitingOne', "{0}, 1 person waits to use Volt from a chat app", label) : localize('voltAgent.rail.libraryWaiting', "{0}, {1} people wait to use Volt from a chat app", label, n),
+					tone: () => waiting ? 'dot' : undefined,
+					events: [read.event],
 				};
 			}
 			case 'automations': {
