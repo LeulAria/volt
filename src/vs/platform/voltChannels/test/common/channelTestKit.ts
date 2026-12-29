@@ -110,12 +110,12 @@ export class FakeTelegram {
 		this.wake.splice(0).forEach(wake => wake());
 	}
 
-	message(text: string, from = 1, options: { readonly chat?: number; readonly type?: string; readonly topic?: number; readonly id?: number; readonly mention?: boolean } = {}): number {
+	message(text: string, from = 1, options: { readonly chat?: number; readonly type?: string; readonly topic?: number; readonly id?: number; readonly mention?: boolean; readonly name?: string } = {}): number {
 		const id = options.id ?? ++this.messageId;
 		const body = options.mention ? `@volt_bot ${text}` : text;
 		this.push({
 			message: {
-				message_id: id, date: 1, text: body, chat: { id: options.chat ?? from, type: options.type ?? 'private' }, from: { id: from, first_name: `Person ${from}` },
+				message_id: id, date: 1, text: body, chat: { id: options.chat ?? from, type: options.type ?? 'private' }, from: { id: from, first_name: options.name ?? `Person ${from}` },
 				...(options.mention ? { entities: [{ type: 'mention', offset: 0, length: 9 }] } : {}),
 				...(options.topic ? { is_topic_message: true, message_thread_id: options.topic } : {}),
 			},

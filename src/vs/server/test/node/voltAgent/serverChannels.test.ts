@@ -16,13 +16,14 @@ import { IProductService } from '../../../../platform/product/common/productServ
 import { ISecretStorageService } from '../../../../platform/secrets/common/secrets.js';
 import { IStorageService } from '../../../../platform/storage/common/storage.js';
 import { AgentServerMethod, AgentServerProtocol, IAgentServerCallContext } from '../../../../platform/voltAgentServer/common/protocolServer.js';
+import { ChannelWorld, until } from '../../../../platform/voltChannels/test/common/channelTestKit.js';
 import { IVoltChannelCatalogEntry, IVoltChannelsState } from '../../../../platform/voltChannels/common/voltChannelsService.js';
 import { IAccessRequest } from '../../../../workbench/services/voltRuntime/common/access/accessTypes.js';
-import { IAgentHistoryService } from '../../../../workbench/services/voltRuntime/common/history/agentHistory.js';
+import { IAgentHistoryService, IAgentSessionTranscript } from '../../../../workbench/services/voltRuntime/common/history/agentHistory.js';
 import { IAgentOrchestratorService } from '../../../../workbench/services/voltRuntime/common/orchestration/orchestrator.js';
 import { IAgentRuntimeService } from '../../../../workbench/services/voltRuntime/common/runtime.js';
 import { IVoltProjectRecord, IVoltSessionContextService } from '../../../../workbench/services/voltRuntime/common/sessionContext.js';
-import { isReversibleRequest, projectHandle, resolveProjectHandle, ServerChannels } from '../../../node/voltAgent/serverChannels.js';
+import { channelResultRenderer, isReversibleRequest, projectHandle, resolveProjectHandle, ServerChannels } from '../../../node/voltAgent/serverChannels.js';
 
 suite('Volt agent server: chat apps', () => {
 
@@ -57,6 +58,41 @@ suite('Volt agent server: chat apps', () => {
 		await channels.flush();
 		assert.deepStrictEqual(await fs.readdir(dir), []);
 		await fs.rm(dir, { recursive: true, force: true });
+	});
+
+	test('a finished turn reaches the chat app as what changed, the checks, the files and Open in Volt', async () => {
+		const turn = (id: string, text: string, segments: unknown[]) => ({ id, assistant: { type: 'agent', turn: id, at: 1, final: true, status: 'idle', text, message: { kind: 'agent', segments } } });
+		let world: ChannelWorld | undefined;
+		const history = {
+			readTranscript: async (chatId: string) => chatId !== 'agent-1' ? undefined : {
+				turns: [
+					turn('older', 'Something else.', []),
+					turn(world!.chats.started[0].turnId, 'I will look first. Fixed the login test.', [
+						{ kind: 'text', text: 'I will look first.' },
+						{ kind: 'block', block: { type: 'file', id: 'f1', path: 'src/login.ts', verb: 'Edited', status: 'complete', additions: 3, deletions: 1, expanded: false } },
+						{ kind: 'block', block: { type: 'terminal', id: 't1', command: 'npm test', output: '', exitCode: 0, status: 'complete', expanded: false } },
+						{ kind: 'text', text: 'Fixed the login test.' },
+					]),
+				],
+			} as unknown as IAgentSessionTranscript,
+		};
+		const w = world = disposables.add(new ChannelWorld({ render: channelResultRenderer(history) }));
+		await w.connectTelegram();
+		w.telegram.message('Fix the login test');
+		await until('a chat', () => w.chats.started.length === 1);
+		await w.idle();
+		w.chats.finish('agent-1');
+		await until('a result', () => w.telegram.posted.length === 2);
+		await w.idle();
+		assert.deepStrictEqual(w.telegram.posted[1].text.split('\n'), [
+			'Fixed the login test.',
+			'',
+			'Checks: 1 passed',
+			'Files changed: 1 (<code>login.ts</code>)',
+			'',
+			`<a href="${w.chats.link('agent-1', w.chats.started[0].turnId).replace(/&/g, '&amp;')}">Open in Volt</a>`,
+		]);
+		assert.strictEqual(w.telegram.posted.length, 2);
 	});
 
 	test('handles name one project or none', () => {

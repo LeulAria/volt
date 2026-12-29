@@ -73,6 +73,17 @@ export function resolveProjectHandle(projects: readonly IVoltProjectRecord[], ha
 	return found.length === 1 ? { id: found[0].id, name: found[0].displayName } : undefined;
 }
 
+/** What changed, the checks and the files, from the turn's transcript, ending with Open in Volt. */
+export function channelResultRenderer(history: Pick<IAgentHistoryService, 'readTranscript'>): ChannelResultRenderer {
+	return async (chatId, turnId, options) => {
+		const turns = (await history.readTranscript(chatId))?.turns ?? [];
+		const reply = (turns.find(turn => turn.id === turnId) ?? turns.at(-1))?.assistant;
+		const segments = (reply?.message as Partial<IAgentAssistantMessage> | undefined)?.segments;
+		const result = reply && agentTurnResult({ text: reply.text, summary: reply.summary, segments: Array.isArray(segments) ? segments : [] });
+		return result && renderVoltTaskResultMarkdown(result, options);
+	};
+}
+
 /** Volt's chats for the channel host: the same services the windows and the thread tools use, in process. */
 class ServerChannelChats extends Disposable implements IChannelChats {
 
@@ -256,14 +267,7 @@ class ServerChannelChats extends Disposable implements IChannelChats {
 		return buildVoltOpenUrl({ kind: 'session', id: chatId, ...(turnId ? { turn: turnId } : {}), env: this.environmentId }, scheme);
 	}
 
-	/** What changed, the checks and the files, from the turn's transcript. */
-	readonly renderResult: ChannelResultRenderer = async (chatId, turnId, options) => {
-		const turns = (await this.history.readTranscript(chatId))?.turns ?? [];
-		const reply = (turns.find(turn => turn.id === turnId) ?? turns.at(-1))?.assistant;
-		const segments = (reply?.message as Partial<IAgentAssistantMessage> | undefined)?.segments;
-		const result = reply && agentTurnResult({ text: reply.text, summary: reply.summary, segments: Array.isArray(segments) ? segments : [] });
-		return result && renderVoltTaskResultMarkdown(result, options);
-	};
+	readonly renderResult = channelResultRenderer(this.history);
 }
 
 export interface IServerChannelsOptions {

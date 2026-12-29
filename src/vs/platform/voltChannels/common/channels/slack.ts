@@ -42,6 +42,11 @@ export const SLACK_MANIFEST = JSON.stringify({
 	},
 }, undefined, 2);
 
+/**
+ * Slack sends an event again unless it is acknowledged within three seconds, so Volt acknowledges it
+ * before it records it. If Volt stops in that moment the message is gone: Slack does not send it again
+ * and nobody runs it. The sender then sees no "started" reply, which is the sign to send it again.
+ */
 const descriptor: IVoltChannelDescriptor = {
 	kind: 'slack',
 	label: 'Slack',
@@ -302,6 +307,7 @@ class SlackChannel extends VoltChannelBase {
 			return;
 		}
 		// First, before anything that takes time: Slack waits three seconds and then sends it again.
+		// A stop between this and the host's record drops the message (see the descriptor).
 		socket.send(JSON.stringify({ envelope_id: frame.envelope_id }));
 		const payload = frame.payload as Record<string, unknown> | undefined;
 		if (!payload) {
