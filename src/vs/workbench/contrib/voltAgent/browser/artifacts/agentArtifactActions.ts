@@ -25,6 +25,7 @@ import { AgentArtifactInput, IArtifactView } from './agentArtifactInput.js';
 import { ArtifactGrouping, ArtifactSorting, versionDescription, versionsNewestFirst } from './agentArtifactModel.js';
 import { IAgentArtifactService } from './agentArtifactService.js';
 import { markdownPrintPage } from './artifactPrint.js';
+import { copyVoltLink } from '../links/voltLinkActions.js';
 import type { AgentOfficeView } from './agentOfficeView.js';
 import { IVoltVisualPreviewService } from '../../../../../platform/voltVisualPreview/common/voltVisualPreview.js';
 
@@ -276,6 +277,7 @@ class AgentArtifactActions implements IAgentArtifactActions {
 			[
 				...(isWeb ? [] : [toAction({ id: 'volt.artifacts.reveal', label: REVEAL_LABEL, run: () => this.reveal(artifact) })]),
 				toAction({ id: 'volt.artifacts.download', label: localize('voltArtifacts.menu.download', "Download"), run: () => this.download(artifact) }),
+				toAction({ id: 'volt.artifacts.copyLink', label: localize('voltArtifacts.menu.copyLink', "Copy Link"), run: () => this.instantiationService.invokeFunction(copyVoltLink, { kind: 'artifact', id: artifact.id }) }),
 				toAction({ id: 'volt.artifacts.rename', label: localize('voltArtifacts.menu.rename', "Rename"), run: () => this.rename(artifact) }),
 			],
 			[
