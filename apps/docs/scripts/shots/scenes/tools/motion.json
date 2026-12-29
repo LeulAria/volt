@@ -1,0 +1,31 @@
+[
+  {
+    "palette": "New Agent",
+    "after": 2000
+  },
+  {
+    "eval": "(document.querySelector('.volt-agent-input-box textarea, .volt-agent-input-box [contenteditable=true]')?.focus(), document.activeElement?.tagName)"
+  },
+  {
+    "type": "Make a 12 second launch film for Shopfront with Motion, in shopfront-film.html, and open it"
+  },
+  {
+    "eval": "(document.querySelector('.volt-agent-input-box .volt-agent-send')?.click(), true)"
+  },
+  {
+    "wait": 4000
+  },
+  {
+    "waitFor": "!/Working \\d|Generating/.test(document.querySelector('.monaco-workbench').innerText)",
+    "timeout": 300000
+  },
+  {
+    "wait": 1500
+  },
+  {
+    "move": [1100, 880]
+  },
+  {
+    "shot": "/private/tmp/vd-shots/raw/tools/motion.png"
+  }
+]

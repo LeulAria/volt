@@ -298,6 +298,48 @@ suite('Volt customize: slots', () => {
 		assert.deepStrictEqual(hidden['composer.chips'], []);
 	});
 
+	// `before` is read the same way for Volt's own items and extra ones; these stand in for a new built-in page.
+	const newPages: IVoltSlotItem[] = [
+		{ id: 'test.first', label: 'First', description: 'A new page above another new one', defaultSlot: 'activityBar.top', before: 'test.inbox' },
+		{ id: 'test.inbox', label: 'Inbox', description: 'A new page above Chats', defaultSlot: 'activityBar.top', before: 'volt.chats' },
+	];
+
+	test('a new user gets an anchored item right before its anchor', () => {
+		const placement = resolveVoltSlotPlacement(undefined, () => true, newPages);
+		assert.deepStrictEqual(placement['activityBar.top'], ['test.first', 'test.inbox', ...pages]);
+	});
+
+	test('in a saved layout an unplaced item joins its anchor, and the stored lists are left alone', () => {
+		const user = { 'activityBar.top': ['volt.usage', 'volt.chats', 'volt.fleet'] };
+		const placement = resolveVoltSlotPlacement(undefined, () => true, newPages, user);
+		assert.deepStrictEqual(placement['activityBar.top'].slice(0, 5), ['volt.usage', 'test.first', 'test.inbox', 'volt.chats', 'volt.fleet']);
+		assert.deepStrictEqual(user, { 'activityBar.top': ['volt.usage', 'volt.chats', 'volt.fleet'] });
+		// The layout's own place for it wins over the anchor.
+		const placed = resolveVoltSlotPlacement({ 'activityBar.top': ['volt.chats', 'test.inbox'] }, () => true, newPages);
+		assert.deepStrictEqual(placed['activityBar.top'].slice(0, 3), ['volt.chats', 'test.first', 'test.inbox']);
+	});
+
+	test('without its anchor in the slot, an item goes last as before', () => {
+		const inbox = [newPages[1]];
+		const rest = pages.filter(id => id !== 'volt.chats');
+		const elsewhere: Record<string, string[]>[] = [{ hidden: ['volt.chats'] }, { 'sidebar.header': ['volt.chats'] }];
+		for (const slots of elsewhere) {
+			assert.deepStrictEqual(resolveVoltSlotPlacement(slots, () => true, inbox)['activityBar.top'], [...rest, 'test.inbox']);
+		}
+		assert.deepStrictEqual(resolveVoltSlotPlacement(undefined, id => id !== 'volt.chats', inbox)['activityBar.top'], [...rest, 'test.inbox'], 'the anchor is turned off');
+	});
+
+	test('an anchored item that is turned off goes nowhere; anchors in a circle still place each item once', () => {
+		const off = resolveVoltSlotPlacement(undefined, id => id !== 'test.inbox', newPages);
+		assert.deepStrictEqual(off['activityBar.top'], [...pages, 'test.first']);
+		const circle: IVoltSlotItem[] = [
+			{ id: 'a', label: 'a', description: '', defaultSlot: 'titlebar.left', before: 'b' },
+			{ id: 'b', label: 'b', description: '', defaultSlot: 'titlebar.left', before: 'a' },
+			{ id: 'c', label: 'c', description: '', defaultSlot: 'titlebar.left', before: 'c' },
+		];
+		assert.deepStrictEqual([...resolveVoltSlotPlacement(undefined, () => true, circle)['titlebar.left']].sort(), ['a', 'b', 'c']);
+	});
+
 	test('the slot service adds plugin items and the user\'s moves to the layout\'s slots', () => {
 		const service = new VoltSlotService();
 		let changes = 0;
