@@ -375,8 +375,8 @@ registerAction2(class CopyChatLinkAction extends Action2 {
 		super({
 			id: COPY_CHAT_LINK_COMMAND_ID,
 			visibility: 'internal',
-			title: localize2('voltAgent.copyChatLink', "Copy Link"),
-			category: Categories.View,
+			title: localize2('voltAgent.copyChatLink', "Copy Link to Chat"),
+			category: localize2('voltAgent.linkCategory', "Volt"),
 			f1: true,
 			menu: { id: MenuId.EditorTitle, group: '2_volt_transcript', order: 5, when: ActiveEditorContext.isEqualTo(AGENT_EDITOR_ID) },
 		});

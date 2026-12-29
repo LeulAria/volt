@@ -3,8 +3,8 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { parseVoltLink } from '../../../../../platform/voltLinks/common/voltLinks.js';
-import type { IVoltHostToolInfo,VoltThreadToolName } from '../hostTools.js';
+import { buildVoltLink, parseVoltLink } from '../../../../../platform/voltLinks/common/voltLinks.js';
+import type { IVoltHostToolInfo, VoltThreadToolName } from '../hostTools.js';
 import type { IVoltCatalogItem } from '../providers.js';
 import type { OrchThreadStatusKind } from './orchestratorViews.js';
 import { IWorkspaceMoveSpec, parseWorkspaceMoveSpec, validateBranchName } from '../git/workspaceMove.js';
@@ -621,7 +621,7 @@ export function describeThreadLine(info: IThreadLineInfo, now: number): string {
 
 export function threadLink(id: string, title: string): string {
 	const label = (title || 'Untitled chat').replace(/[[\]\n\r]/g, ' ').replace(/\s+/g, ' ').trim();
-	return `[${label}](volt://session/${encodeURIComponent(id)})`;
+	return `[${label}](${buildVoltLink({ kind: 'session', id })})`;
 }
 
 export function formatAgo(ms: number): string {

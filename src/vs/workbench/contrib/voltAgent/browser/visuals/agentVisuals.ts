@@ -119,11 +119,11 @@ export function openVisualHref(href: string, ctx: IVisualHostContext): void {
 		return;
 	}
 	// Agents also write absolute paths, after `volt://file/` too; a link from outside Volt can't carry one.
-	const file = /^volt:\/\/file\/((?:\/|[a-z]:[\\/])[^#]*)(?:#L(\d+)(?:-L?(\d+))?)?/i.exec(href) ??/^(?:file:\/\/)?(\/[^#]+)(?:#L(\d+)(?:-L?(\d+))?)?$/i.exec(href);
+	const file = /^volt:\/\/file\/((?:\/|[a-z]:[\\/])[^#]*)(?:#L(\d+)(?:-L?(\d+))?)?/i.exec(href) ?? /^(?:file:\/\/)?(\/[^#]+)(?:#L(\d+)(?:-L?(\d+))?)?$/i.exec(href);
 	if (file) {
 		let path = file[1];
 		try {
-			path = decodeURI(path);
+			path = decodeURIComponent(path);
 		} catch {
 			// keep it as written
 		}
