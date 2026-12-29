@@ -507,7 +507,23 @@ export interface IThreadOrigin {
 	readonly by?: string;
 	/** Chats it builds on (`context_threads`). */
 	readonly context?: readonly string[];
+	/** The chat app thread it was started from. */
+	readonly channel?: IThreadChannelOrigin;
 	readonly at: number;
+}
+
+export interface IThreadChannelOrigin {
+	/** `telegram`, `slack`, … */
+	readonly kind: string;
+	readonly conversation: string;
+	readonly thread?: string;
+}
+
+function parseChannelOrigin(value: unknown): IThreadChannelOrigin | undefined {
+	const channel = value as Partial<IThreadChannelOrigin> | null | undefined;
+	return typeof channel?.kind === 'string' && typeof channel.conversation === 'string'
+		? { kind: channel.kind, conversation: channel.conversation, ...(typeof channel.thread === 'string' ? { thread: channel.thread } : {}) }
+		: undefined;
 }
 
 export const MAX_THREAD_ORIGINS = 400;
@@ -527,7 +543,8 @@ export function parseThreadOrigins(raw: string | undefined): IThreadOrigin[] {
 				return [];
 			}
 			const context = Array.isArray(record.context) ? record.context.filter((id): id is string => typeof id === 'string') : [];
-			return [{ id: record.id, ...(typeof record.by === 'string' ? { by: record.by } : {}), ...(context.length ? { context } : {}), at: typeof record.at === 'number' ? record.at : 0 }];
+			const channel = parseChannelOrigin(record.channel);
+			return [{ id: record.id, ...(typeof record.by === 'string' ? { by: record.by } : {}), ...(context.length ? { context } : {}), ...(channel ? { channel } : {}), at: typeof record.at === 'number' ? record.at : 0 }];
 		}).slice(-MAX_THREAD_ORIGINS);
 	} catch {
 		return [];

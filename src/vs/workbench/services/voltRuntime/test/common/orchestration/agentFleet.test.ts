@@ -220,6 +220,8 @@ suite('Volt fleet: projects, servers, groups and routing', () => {
 		let origins = withThreadOrigin([], { id: 'agent-b', by: 'agent-a', context: ['agent-x'], at: 1 });
 		origins = withThreadOrigin(origins, { id: 'agent-c', by: 'agent-a', at: 2 });
 		assert.deepStrictEqual(parseThreadOrigins(JSON.stringify(origins)), origins);
+		const fromChannel = [{ id: 'agent-t', channel: { kind: 'slack', conversation: 'C1', thread: '1.2' }, at: 3 }, { id: 'agent-u', at: 4 }];
+		assert.deepStrictEqual(parseThreadOrigins(JSON.stringify([fromChannel[0], { ...fromChannel[1], channel: { kind: 'slack' } }])), fromChannel);
 		const forks = [{ id: 'agent-f', forkOf: 'agent-a' }];
 		const link = (id: string) => `<${id}>`;
 		assert.deepStrictEqual(describeRelations(relationsOf('agent-a', origins, forks), link), ['Forks of it: <agent-f>', 'Chats it started: <agent-b>, <agent-c>']);

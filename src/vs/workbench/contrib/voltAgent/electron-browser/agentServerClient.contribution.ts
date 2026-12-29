@@ -61,6 +61,8 @@ import { ProxyChannel } from '../../../../base/parts/ipc/common/ipc.js';
 import { IVoltRelayService, VOLT_RELAY_CHANNEL_NAME } from '../../../../platform/voltRelay/common/voltRelay.js';
 import { IVoltArtifactStore, VOLT_ARTIFACTS_CHANNEL_NAME } from '../../../../platform/voltArtifacts/common/voltArtifacts.js';
 import { RemoteVoltArtifactStore } from '../../../services/voltAgentServer/common/remoteVoltArtifactStore.js';
+import { IVoltChannelsService } from '../../../../platform/voltChannels/common/voltChannelsService.js';
+import { RemoteVoltChannelsService, UnavailableVoltChannelsService } from '../../../services/voltAgentServer/common/remoteVoltChannelsService.js';
 import { RemoteVoltRelayService } from '../../../services/voltAgentServer/common/remoteVoltRelayService.js';
 import { WindowAgentRunGroupService } from '../browser/runGroups/agentRunGroupWindowService.js';
 import { RemoteAgentRunGroupService } from '../browser/runGroups/remoteAgentRunGroupService.js';
@@ -168,6 +170,7 @@ class MainProcessRelayService {
 
 // The relay lives with the agents: in the server, webhook automations run with no window open.
 registerSingleton(IVoltRelayService, <never>eitherLocalOrRemote(MainProcessRelayService, RemoteVoltRelayService), InstantiationType.Delayed);
+registerSingleton(IVoltChannelsService, <never>eitherLocalOrRemote(UnavailableVoltChannelsService, RemoteVoltChannelsService), InstantiationType.Delayed);
 
 /** The main process's artifact store, for windows that run their agents themselves. */
 class MainProcessArtifactStore {

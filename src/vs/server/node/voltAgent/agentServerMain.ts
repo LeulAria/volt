@@ -131,6 +131,7 @@ import { ServerEditsJournal } from './serverEditsJournal.js';
 import { importDesktopStorage, ServerCommandService, ServerConsoleLogger, ServerLifecycleService, ServerNotificationService, ServerPathService, ServerSearchService, ServerSecretStorageService, ServerStorageService, ServerTextModelService, serverTextFileService, ServerWorkspaceContextService, ServerWorkspaceTrustService } from './serverPlatformServices.js';
 import { ServerSessionHost } from './serverSessionHost.js';
 import { ServerTerminals } from './serverTerminals.js';
+import { ServerChannels } from './serverChannels.js';
 import { ServerRelay } from './serverRelay.js';
 import { ServerRelayAddress } from './serverRelayAddress.js';
 import { ServerCloud } from './serverCloud.js';
@@ -482,6 +483,8 @@ export async function main(argv: string[]): Promise<void> {
 	// Webhook triggers run here: deliveries the relay held while nothing was connected, and ones posted to the local URL.
 	disposables.add(new ServerRelay(protocol, relay));
 	disposables.add(instantiationService.createInstance(AutomationHookSync));
+	// Chat apps (Telegram, Slack): nothing runs until one is connected.
+	const channels = disposables.add(instantiationService.createInstance(ServerChannels, protocol, { dir: paths.dir, environmentId: pairing.environmentId, whenReady: automations.whenReady }));
 	const ownerOnly = (role: string) => {
 		if (role !== 'owner') {
 			throw Object.assign(new Error('Only Volt on this computer can pair or remove devices.'), { code: 'Forbidden' });
@@ -740,6 +743,9 @@ export async function main(argv: string[]): Promise<void> {
 			await lifecycleService.shutdown();
 			await workbench.releaseMachine();
 			// Its terminals stop with the server: the next one lists them as stopped, restartable.
+			// First, so no message arrives for chats that are being closed.
+			channels.dispose();
+			await channels.flush();
 			await terminals.saveRecords();
 			await editsJournal.flush();
 			await history.flushAll();
@@ -763,11 +769,13 @@ export async function main(argv: string[]): Promise<void> {
 		? 'an agent terminal is running'
 		: tunnels.active
 			? 'a tunnel is open for other devices'
-			: automations.list().some(automation => automation.enabled && automation.triggers.some(trigger => trigger.provider === 'schedule'))
-				? 'an automation is scheduled'
-				: hookedTriggers(automations.list()).some(({ automation }) => automation.enabled)
-					? 'an automation waits for webhooks'
-					: undefined;
+			: channels.active
+				? 'a chat app is connected'
+				: automations.list().some(automation => automation.enabled && automation.triggers.some(trigger => trigger.provider === 'schedule'))
+					? 'an automation is scheduled'
+					: hookedTriggers(automations.list()).some(({ automation }) => automation.enabled)
+						? 'an automation waits for webhooks'
+						: undefined;
 	disposables.add(stopWhenIdle({ clients: () => protocol.listClients().map(client => client.kind), onDidChangeClients: protocol.onDidChangeClients, runsIdle, orchestrator, network: args.host !== '127.0.0.1' && args.host !== 'localhost', busy, stop: () => void stop(0), logService }));
 	process.on('uncaughtException', err => logService.error('[volt agent server] uncaught exception', err));
 	process.on('unhandledRejection', err => logService.error('[volt agent server] unhandled rejection', err));

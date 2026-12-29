@@ -101,7 +101,8 @@ function hashToken(token: string): string {
 	return createHash('sha256').update(token).digest('hex');
 }
 
-function newCode(): string {
+/** A pairing code. Channels show the same kind of code to people who write to Volt from a chat app. */
+export function newCode(): string {
 	let code = '';
 	for (let i = 0; i < CODE_LENGTH; i++) {
 		code += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];

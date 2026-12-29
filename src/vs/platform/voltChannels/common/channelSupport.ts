@@ -5,7 +5,7 @@
 
 import { CancellationToken, CancellationTokenSource } from '../../../base/common/cancellation.js';
 import { Emitter } from '../../../base/common/event.js';
-import { Disposable, toDisposable } from '../../../base/common/lifecycle.js';
+import { Disposable, DisposableStore, toDisposable } from '../../../base/common/lifecycle.js';
 import { IVoltChannel, IVoltChannelAction, IVoltChannelIO, IVoltChannelMessage, IVoltChannelOutgoing, IVoltChannelSent, VoltChannelKind, VoltChannelState } from './voltChannels.js';
 
 /** What most channels share: hiding tokens, backoff, splitting long text and writing Markdown in an app's dialect. */
@@ -119,7 +119,13 @@ export abstract class VoltChannelBase extends Disposable implements IVoltChannel
 	protected async request(url: string, init: { readonly method?: string; readonly headers?: Readonly<Record<string, string>>; readonly body?: string }, timeoutMs: number, token: CancellationToken = CancellationToken.None): Promise<{ readonly status: number; readonly headers: { get(name: string): string | null }; readonly text: string }> {
 		const abort = new AbortController();
 		const timer = setTimeout(() => abort.abort(), timeoutMs);
-		const listeners = [this.alive, token].map(t => t.onCancellationRequested(() => abort.abort()));
+		const listeners = new DisposableStore();
+		for (const ends of [this.alive, token]) {
+			listeners.add(ends.onCancellationRequested(() => {
+				listeners.dispose();
+				abort.abort();
+			}));
+		}
 		try {
 			const response = await this.io.fetch(url, { ...init, signal: abort.signal });
 			return { status: response.status, headers: response.headers, text: await response.text() };
@@ -127,7 +133,7 @@ export abstract class VoltChannelBase extends Disposable implements IVoltChannel
 			throw new ChannelApiError(abort.signal.aborted ? 'No answer in time' : this.describe(err), 0);
 		} finally {
 			clearTimeout(timer);
-			listeners.forEach(listener => listener.dispose());
+			listeners.dispose();
 		}
 	}
 }

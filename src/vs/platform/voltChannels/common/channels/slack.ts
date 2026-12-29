@@ -240,7 +240,7 @@ class SlackChannel extends VoltChannelBase {
 					last = now;
 				}, SLEEP_CHECK_MS);
 				store.add({ dispose: () => { clearTimeout(hello); clearInterval(awake); } });
-				store.add(token.onCancellationRequested(() => resolve('closed')));
+				store.add(token.onCancellationRequested(() => { store.dispose(); resolve('closed'); }));
 				store.add(socket.onClose(() => resolve('closed')));
 				store.add(socket.onMessage(data => {
 					const frame = parseJsonObject(data);
