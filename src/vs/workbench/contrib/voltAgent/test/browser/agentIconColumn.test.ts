@@ -5,7 +5,7 @@
 
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
-import { iconColumnMove, iconColumnVisibleCount } from '../../browser/home/agentIconColumn.js';
+import { iconColumnHintText, iconColumnMove, iconColumnVisibleCount } from '../../browser/home/agentIconColumn.js';
 
 suite('Agent icon column', () => {
 
@@ -20,6 +20,13 @@ suite('Agent icon column', () => {
 		assert.strictEqual(iconColumnVisibleCount(icons, 2, 168, 32, true), 4);
 		assert.strictEqual(iconColumnVisibleCount(icons, 2, 20, 32, true), 0);
 		assert.strictEqual(iconColumnVisibleCount([], 2, 0, 32, false), 0);
+	});
+
+	test('the note names the views that moved, and there is none when nothing did', () => {
+		assert.strictEqual(iconColumnHintText([]), undefined);
+		assert.strictEqual(iconColumnHintText(['Usage']), 'Usage moved to the ... menu.');
+		assert.strictEqual(iconColumnHintText(['Fleet', 'Usage']), 'Fleet and Usage moved to the ... menu.');
+		assert.strictEqual(iconColumnHintText(['Fleet', 'Usage', 'Pull Requests']), 'Fleet, Usage and Pull Requests moved to the ... menu.');
 	});
 
 	test('arrow keys go round, Home and End to the ends, other keys nowhere', () => {

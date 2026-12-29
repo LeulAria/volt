@@ -15,7 +15,7 @@ import { IStorageService, StorageScope, StorageTarget } from '../../../../../pla
 import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { IVoltPluginUiService } from '../../../voltCustomize/browser/voltPluginUi.js';
 import { IVoltFeatureService } from '../../../voltCustomize/common/voltFeatures.js';
-import { IVoltSlotService, VOLT_ADDITIONAL_VIEWS, VOLT_SLOT_ITEMS } from '../../../voltCustomize/common/voltSlots.js';
+import { IVoltSlotService, movedVoltColumnViews, VOLT_ADDITIONAL_VIEWS, VOLT_SLOT_ITEMS } from '../../../voltCustomize/common/voltSlots.js';
 import { OPEN_AGENT_USAGE_COMMAND_ID } from '../../../voltUsage/common/voltUsage.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { createVoltButton } from '../chrome/voltButton.js';
@@ -29,7 +29,7 @@ import { watchRailCount } from './agentRailBadges.js';
 /** Mission Control's page; its icon stays out of the column while nothing registers the command. */
 export const OPEN_MISSION_CONTROL_COMMAND_ID = 'volt.missionControl.open';
 
-/** The note that some icons moved under Additional Views was read (or never needed). */
+/** The note that some icons moved under Additional Views was shown (or never needed). */
 const HINT_DISMISSED_KEY = 'volt.agent.iconColumn.hintDismissed';
 
 /** `gap` of the column's groups (agentHomePane.css). */
@@ -70,6 +70,16 @@ export function iconColumnMove(key: string, index: number, count: number): numbe
 		case 'Home': return count ? 0 : undefined;
 		case 'End': return count ? count - 1 : undefined;
 		default: return undefined;
+	}
+}
+
+/** What the one-time note says about the views that moved; undefined when none did. */
+export function iconColumnHintText(labels: readonly string[]): string | undefined {
+	switch (labels.length) {
+		case 0: return undefined;
+		case 1: return localize('voltAgent.iconColumn.hintOne', "{0} moved to the ... menu.", labels[0]);
+		case 2: return localize('voltAgent.iconColumn.hintTwo', "{0} and {1} moved to the ... menu.", labels[0], labels[1]);
+		default: return localize('voltAgent.iconColumn.hintMany', "{0} and {1} moved to the ... menu.", labels.slice(0, -1).join(', '), labels[labels.length - 1]);
 	}
 }
 
@@ -432,17 +442,21 @@ export class AgentIconColumn extends Disposable {
 		if (this._store.isDisposed || this.storageService.getBoolean(HINT_DISMISSED_KEY, StorageScope.PROFILE, false)) {
 			return;
 		}
-		if (!this.history.list().length) {
+		const moved = movedVoltColumnViews(this.slotService.placement, this.slotService.userSlots).filter(id => this.isOn(id));
+		const text = iconColumnHintText(moved.map(id => AGENT_FOOTER_ACTIONS[ADDITIONAL_VIEW_ACTIONS[id].action].label));
+		if (!text || !this.history.list().length) {
 			this.dismissHint();
 			return;
 		}
 		const footer = this.host.footer();
-		if (!footer || !this.additionalViews().length) {
+		if (!footer) {
 			return;
 		}
+		// Once: the next window does not show it again, read or not.
+		this.storageService.store(HINT_DISMISSED_KEY, true, StorageScope.PROFILE, StorageTarget.USER);
 		const hint = this.hint = $('.volt-agent-icon-column-hint');
 		hint.setAttribute('role', 'status');
-		append(hint, $('span.text')).textContent = localize('voltAgent.iconColumn.hint', "Fleet, Usage and Pull Requests moved to the ... menu.");
+		append(hint, $('span.text')).textContent = text;
 		const button = this._register(createVoltButton(hint, 'ghost'));
 		button.label = localize('voltAgent.iconColumn.hintDone', "Got It");
 		this._register(button.onDidClick(() => this.dismissHint()));
