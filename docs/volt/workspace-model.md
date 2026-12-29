@@ -1,6 +1,6 @@
 # Volt workspace model: one Task, four places, many doors
 
-Status: draft 1 (Fable 5.2), awaiting review. Base: `53e3a2adb8f`.
+Status: revision 2 (Fable 5.2), after a three-seat review. Revision 2 at the end wins where it differs. Base: `53e3a2adb8f`.
 Inputs: the owner's spec "Volt: one clear workspace, reachable from anywhere" (sections 1 to 11), the research notes on the interface model, and the owner's request for connectors, faster tickets, projects with several folders, and a master agent.
 
 The spec's sections 1 to 8 stand as written. This note decides what the spec left open, adds the parts the owner asked for that the spec does not cover, and sets the build order.
@@ -197,3 +197,60 @@ Each lane ends with: type check, lint on its diff, its unit tests, and a review.
 4. Lexical ranking for `volt_find`: enough for "what is failing in #volt right now" and "the chat where we fixed the relay"?
 5. Channel roles: is three the right number, and should a member's threads be visible to other members?
 6. Is the tier table honest enough, given that no adapter can be tested with a real account here?
+
+---
+
+# Revision 2: decisions after the three-seat review
+
+**This section wins wherever it differs from the text above.** The review was checked against the code; file and line references are from `main`.
+
+## What changed
+
+| # | Decision | Where |
+| --- | --- | --- |
+| 1 | **No new state names.** Keep the shipped four: Needs Attention, Working, Done, Draft (`statusBucketLabel`, `agentHomeFilter.ts`). "Blocked" mislabels a crashed run; snooze is a shelf, not a state. | §1 |
+| 2 | **Move the pure status code to `voltAgent/common/`** (`sessionPrimaryStatus`, `sessionStatusTags`, `sessionStamp`, `sessionHomeShelf`), re-exported from the old paths. `voltTask.ts` and the agent server need it, and `common/` may not import `browser/`. | §1 |
+| 3 | **A task has no stored id.** Three things are stored, keyed by root chat id: the chat's origin (`IThreadOrigin` / `withThreadOrigin` in `agentFleet.ts`, with a new channel kind), channel thread bindings, and the approval ledger. | §1, §4 |
+| 4 | **Mission Control stays the first column button** because the owner asked for exactly that. It is `volt.missionControl`, `defaultSlot: 'activityBar.top'`, first, hideable. It is **not a new agent**: it is `FleetAskPanel`'s pinned session (`fleet/fleetAskPanel.ts`) promoted to the main area and generalised. | §2, §6 |
+| 5 | **New slot items take an anchor.** `IVoltSlotItem.before?: string`, resolved in `resolveVoltSlotPlacement`, so a person with a saved layout gets Inbox above Tasks and Library after Automations instead of at the bottom. `volt.layout.slots` is never rewritten. | §2 |
+| 6 | **Additional Views is not a slot.** Fleet, Usage, Pull Requests page and Customize lose their `defaultSlot`; the `...` button lists every built-in column item that is not placed, plus what does not fit. No new `VoltSlotId`. | §2 |
+| 7 | **One attention badge.** Inbox carries it. Tasks carries none. A hidden view with news shows as a dot on `...`. All counts come from one memoised model updated on `history.onDidChange`, not one `history.list()` scan per badge. | §2, §3 |
+| 8 | **Inbox is the chats pane with a base predicate** (`isInboxSession`, ANDed before the person's filters in `buildHomeTree`), plus an in-pane hold set so an opened row stays until the person moves on. Its view state has its own key and is never written to `volt.agent.home.view`. | §3 |
+| 9 | **Library extends `showCustomize`** (`agentHomeSections.ts`), regrouped under three parents. No second tree. | §3 |
+| 10 | **Projects is the existing `workspace` grouping, labelled "Projects".** No new stored grouping value. | §3 |
+| 11 | **A project space is its own record**, `{ id, name, handle, projectIds, assets, trackers, defaults }`. `IVoltProjectRecord` and `projectIdForRoot` are untouched, and a chat that ran keeps its project. | §5 |
+| 12 | **`volt_find` is cut.** `fleet_find` gains kinds (tickets, artifacts, notes, automations, project spaces, memories, skills), and one new tool `volt_read(handle)` returns a capped detail for any `volt://` handle. | §6 |
+| 13 | **From a channel, Mission Control is read-only** plus one action, "propose to the owner", which becomes an Inbox row. Enforced in `confinedTo` (`agentThreadToolService.ts`), not in the prompt. | §4, §6 |
+| 14 | **Two roles: owner and member.** A member asks and steers only threads they started. No viewer. | §4 |
+| 15 | **Pairing runs the other way from device pairing.** The stranger receives the code; the owner approves it in Volt. Reuse `CODE_ALPHABET`, `normalizePairingCode`, `SourceRateLimiter` (`serverPairing.ts`). Rate-limit per sender, cap pending codes. | §4 |
+| 16 | **Durable channel stores.** `appendDurably` for seen deliveries and the outbox; versioned `writeFileAtomic` JSON for connections, people and bindings. Record a delivery before acting on it. Every outbound message has the key `(chatId, turnId, kind)`. Work is serialised per thread. | §4 |
+| 17 | **Approvals** are `(approvalId, senderId, threadId, expiresAt, argsHash)`, single use, ownership checked again at execution. A button carries only the approval id. | §4 |
+| 18 | **Binding rules.** A binding follows the root chat only. A fork is unbound. Archiving posts one closing line and keeps the binding. Deleting removes it. | §4 |
+| 19 | **One poller per bot.** A lease stops two agent servers polling the same token. The host starts lazily after `automations.whenReady`, and only when a connection exists. | §4 |
+| 20 | **Link scheme comes from `IProductService`** (`volt`, `volt-beta`, `volt-nightly`, `code-oss`). One `IURLHandler`. The existing producers move to the contract: `threadLink` and `threadIdArg` (`agentThreadTools.ts`), `agentVisualPage.ts`, `agentVisuals.ts`. | §10 |
+| 21 | **Tickets keep their keys.** `S`, `P`, `A`, `L`, `Enter`, `J`/`K`, `C` (New Issue) and `mod+Enter` (Start) already exist in `agentFleetIssues.ts`. The work is cache-first paint, optimistic actions with undo, drag to move, and task marks with result and pull request on each row. | §9 |
+| 22 | **Timeline is out of this round.** It is a new right panel surface, and the right panel is not to be touched. The result builder stays, because the channel result message needs it. | §7 |
+| 23 | **No "Bot" kind.** An automation with a channel trigger is the bot. | §8 |
+| 24 | **Commands and context keys.** `volt.inbox.open`, `volt.library.open`, `volt.missionControl.open`, and a context key for the active place. Every command title is prefixed "Volt:" and none uses a bare "Task". Tooltip for the place: "Tasks". | §2 |
+
+## Where the review was not followed
+
+- **Mission Control in the column** (the review wanted a pinned sidebar row): the owner asked for the top button.
+- **Cutting every channel beyond Telegram and Slack**: the owner asked for Discord, WhatsApp, Gmail and the other popular apps. They are built on the same host after Telegram and Slack pass, and labelled by how far they were checked: Telegram and Slack **Beta**, everything else **Preview**. No page claims an app was checked with a real account unless it was.
+
+## Risks to hold in view
+
+1. A channel message steering Mission Control with the owner's access (decision 13).
+2. A bot token reaching a JSON store, a log, or a result message that quotes tool output. Off macOS the server's secret store is a 0600 file, and the docs say so.
+3. A duplicate or lost message across a restart (decisions 16, 17).
+4. Open pairing in a public room used for spam (decision 15).
+5. A new build's stored view read by an older build (decision 5: nothing stored changes shape).
+
+## Build order
+
+Wave 0, alone: **L0** common move, `isInboxSession`, slot anchor, task projection, result builder.
+Wave 1, parallel: **L2** links · **L3** channel host, stores, Telegram, Slack · **L5** project spaces · **J** docs screenshot check.
+Wave 2, after L0: **L1** column, Inbox, Tasks, Mission Control button, icons · then **L6** Library and Automations first run · **L8** Mission Control · **L9** tickets · **L7** Connected rows and the rest of the adapters.
+Wave 3: docs pages and captures from a running Volt.
+
+Shared files: `agentHomePane.ts` (L0, L1, L2 in that merge order), `agentHomeSections.ts` (L1, L6), `agentThreadTools.ts` (L2, then L8), `agentServerMain.ts` (L3, then L5's sync).
