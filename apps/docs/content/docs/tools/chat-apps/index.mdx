@@ -1,0 +1,98 @@
+---
+title: Chat apps
+description: >-
+  Every chat app Volt can connect: Telegram, Slack, Discord, Gmail, Matrix, Mattermost, Zulip, WhatsApp, Teams and
+  more, which are beta or preview, which need Volt Relay, and why X, Reddit, Instagram and iMessage are left out.
+icon: MessagesSquare
+---
+
+A connected chat app lets you start a Volt chat by sending a message, and get its questions and its result back in the same
+place. This page lists the apps and what each can do.
+
+How a thread becomes a chat, pairing, members and owners, projects and approvals are the same everywhere. They are on
+[Slack and Telegram](/docs/tools/slack-and-telegram). Each page here covers what is different.
+
+## The apps
+
+**Beta** apps are the ones to start with. **Preview** apps were built from each vendor's documentation and tested against
+simulated servers, not yet against every real service. Expect rough edges, and tell us about them.
+
+| App | Stage | Needs Volt Relay | Threads | Buttons |
+| --- | --- | --- | --- | --- |
+| [Telegram](/docs/tools/slack-and-telegram#connect-telegram) | Beta | No | Topics | Yes |
+| [Slack](/docs/tools/slack-and-telegram#connect-slack) | Beta | No | Yes | Yes |
+| [Discord](/docs/tools/chat-apps/discord) | Beta | No | Yes | Yes |
+| [Gmail](/docs/tools/chat-apps/gmail) | Preview | No | Mail threads | No |
+| [Matrix](/docs/tools/chat-apps/matrix) | Preview | No | Yes | No |
+| [Mattermost](/docs/tools/chat-apps/mattermost) | Preview | No | Yes | No |
+| [Zulip](/docs/tools/chat-apps/zulip) | Preview | No | Topics | No |
+| [Rocket.Chat](/docs/tools/chat-apps/rocketchat) | Preview | No | Yes | No |
+| [IRC](/docs/tools/chat-apps/irc) | Preview | No | No | No |
+| [Twitch](/docs/tools/chat-apps/twitch) | Preview | No | Replies | No |
+| [Mastodon](/docs/tools/chat-apps/mastodon) | Preview | No | Replies | No |
+| [Bluesky](/docs/tools/chat-apps/bluesky) | Preview | No | No | No |
+| [ntfy](/docs/tools/chat-apps/ntfy) | Preview | No | No | Links only |
+| [Signal](/docs/tools/chat-apps/signal) | Preview | No | No | No |
+| [WhatsApp](/docs/tools/chat-apps/whatsapp) | Preview | Yes | No | Yes |
+| [LINE](/docs/tools/chat-apps/line) | Preview | Yes | No | Yes |
+| [Messenger](/docs/tools/chat-apps/messenger) | Preview | Yes | No | Yes |
+| [Google Chat](/docs/tools/chat-apps/googlechat) | Preview | Yes | Yes | Yes |
+| [Microsoft Teams](/docs/tools/chat-apps/teams) | Preview | Yes | Yes | Yes |
+| [iMessage](/docs/tools/chat-apps/imessage) | Not available | | | |
+
+- **Without buttons**, a question lists numbered options. Reply with the number or your own words. An approval always shows
+  **Review in Volt**.
+- **Without threads**, a direct message is one running conversation. Write `new task: ...` to start another chat. In a room,
+  name the bot in every message.
+
+## Connect one
+
+1. Open **Library** in the sidebar's icon column.
+2. Under **Connected**, choose **Connect a Chat App** and pick the app.
+3. Fill in the fields. Each app's page says where every value comes from.
+4. Send the bot a direct message and approve the code it answers with. See [Pair people](/docs/tools/slack-and-telegram#pair-people).
+
+## Apps that need Volt Relay
+
+WhatsApp, LINE, Messenger, Google Chat and Microsoft Teams deliver messages only to a public `https` address. Your
+computer has none, so they send to a [Volt Relay](/docs/remote/relay) you host, and Volt collects the messages from it. Volt
+checks the vendor's signature on every message itself.
+
+You paste the relay address Volt shows for the connection into the vendor's console. Set up and pair the relay first.
+
+The other apps connect outward from your computer and need no address.
+
+## Example: pick an app for a small team
+
+You are three people. Two use Slack all day, and one is often on the road.
+
+1. Connect **Slack** first. Everyone is already there, and threads keep each chat apart.
+2. Connect **Telegram** for the person who travels. Each app has its own people, so approve them there too.
+3. Leave both as members with one default project, `#shop`. Make only yourself an owner.
+4. From the train they send the bot:
+
+   ```text
+   Which open pull requests in this project fail their checks, and why? Do not change anything.
+   ```
+
+5. The answer comes back in Telegram. The chat itself is in your **Tasks** list.
+
+## Not offered
+
+| App | Why |
+| --- | --- |
+| X | The API bills for each use, and X limits what automated accounts may send. That makes a chat about private code costly and easy to block. |
+| Reddit | Reddit approves each use of its API in advance and is closing public access, as of December 2026. |
+| Instagram | Meta's messaging API works only for business and creator accounts, and only answers people who wrote first, for 24 hours in most cases. Its audience is a business's customers, not a team. |
+| iMessage | Apple has no public way for an app to receive messages. See [iMessage](/docs/tools/chat-apps/imessage). |
+
+Volt does not use unofficial clients for these. They break the service's terms and can cost you the account.
+
+## Next steps
+
+<Cards>
+  <Card title="Slack and Telegram" href="/docs/tools/slack-and-telegram" description="Threads, pairing, projects and approvals." />
+  <Card title="Volt Relay" href="/docs/remote/relay" description="Host the relay that webhook apps need." />
+  <Card title="Library" href="/docs/workspace/library" description="See and manage what is connected." />
+  <Card title="Credentials" href="/docs/security/credentials#chat-apps" description="Where each token is kept." />
+</Cards>

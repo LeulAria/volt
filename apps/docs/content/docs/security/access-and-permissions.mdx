@@ -72,6 +72,16 @@ When a rule says ask, the chat shows a card naming the action: **Run command:**,
   commands without asking is not stopped. Its commands still show in the Turn audit afterwards.
 </Callout>
 
+### Approvals from a chat app
+
+A connected [chat app](/docs/tools/slack-and-telegram#approvals) can show approvals too, with tighter limits:
+
+- Only a person you made an **owner** can approve. A member can't.
+- A button works only for what Volt can take back: reading, searching and editing files. A shell command or a push shows
+  **Review in Volt**, and you answer it in the chat.
+- A button works once and expires after 60 minutes. The request then still waits in Volt.
+- A message can't change the access mode, a rule or a permission.
+
 ## Example: look over a repository you do not trust yet
 
 You cloned a project from the internet and want to know what it does before it can change anything.

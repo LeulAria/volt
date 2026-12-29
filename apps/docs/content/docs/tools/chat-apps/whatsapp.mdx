@@ -1,0 +1,104 @@
+---
+title: WhatsApp
+description: >-
+  Connect WhatsApp to Volt with Meta's official Cloud API and Volt Relay: phone number ID, system user token, app
+  secret and webhook, plus the 24-hour rule.
+icon: MessageCircle
+---
+
+Write to a WhatsApp business number and a Volt chat starts. Volt uses Meta's official Cloud API, which sends messages to a
+[Volt Relay](/docs/remote/relay) you host.
+
+WhatsApp is in preview. Pairing, projects and approvals work as on [Slack and Telegram](/docs/tools/slack-and-telegram).
+
+## Set it up
+
+You need a relay with a public `https` address, paired with Volt, and a phone number that is not in use in the WhatsApp app.
+The console steps are as of December 2026.
+
+<Steps>
+<Step>
+
+### Make a Meta app
+
+In the [Meta App Dashboard](https://developers.facebook.com/apps), create an app and add **WhatsApp** to it. Under
+**WhatsApp > API Setup**, add your number, or use Meta's test number first. Copy the **Phone number ID**.
+
+</Step>
+<Step>
+
+### Make a lasting token
+
+In **Business Settings > System users**, add a system user, give it your app and the WhatsApp account, and choose **Generate
+token** with the two permissions below. The token on **API Setup** lasts about a day, so do not use that one.
+
+</Step>
+<Step>
+
+### Connect it in Volt
+
+Open **Library > Connected > Connect a Chat App** and pick **WhatsApp**.
+
+| Field in Volt | Value |
+| --- | --- |
+| **Phone number ID** | From **WhatsApp > API Setup**. It is not the phone number. |
+| **Access token** | The system user's token |
+| **App secret** | From **App settings > Basic** |
+| **Verify token** | A long word you make up |
+
+</Step>
+<Step>
+
+### Set the webhook
+
+In **WhatsApp > Configuration**, under **Webhook**, paste the relay address Volt shows and the same verify token. Choose
+**Verify and save**, then subscribe to `messages`.
+
+</Step>
+</Steps>
+
+## Permissions
+
+| Permission | Why |
+| --- | --- |
+| `whatsapp_business_messaging` | To send and receive messages |
+| `whatsapp_business_management` | To read the number's settings |
+
+The app secret lets Volt check that each message really comes from Meta.
+
+## Example: a question from a building site
+
+```text
+#planner did the import of this morning's CSV work? If not, tell me which rows failed.
+```
+
+Volt answers in the same WhatsApp conversation. If it has to ask, up to three options come as buttons.
+
+## Limits
+
+- **24 hours.** Meta lets a business answer only within 24 hours of the person's last message. If a chat finishes later, write
+  something to the bot, or read the result in Volt.
+- People only, no groups.
+- A message holds 4,096 characters. No threads and no edited messages.
+- Meta can bill for messages. See its price list.
+
+Volt does not use unofficial WhatsApp libraries. They break WhatsApp's terms, and the number can be banned.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| **Verify and save** fails | The verify token must be the same in both places, and the relay must be reachable from the internet. |
+| It worked, then stopped a day later | You used the token from **API Setup**. Make one for a system user. |
+| Messages do not arrive | Subscribe to `messages` in the webhook's fields. |
+| The signature is refused | The app secret is from another app. Copy it again. |
+| A result does not arrive | More than 24 hours passed. Write to the bot again. |
+| The test number does not answer you | Add your own number to the allowed recipients in **API Setup**. |
+
+## Next steps
+
+<Cards>
+  <Card title="Volt Relay" href="/docs/remote/relay" description="Host the relay this app needs." />
+  <Card title="Slack and Telegram" href="/docs/tools/slack-and-telegram" description="Threads, pairing, projects and approvals." />
+  <Card title="Chat apps" href="/docs/tools/chat-apps" description="Every app and what it can do." />
+</Cards>

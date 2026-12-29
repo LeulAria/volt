@@ -1,0 +1,84 @@
+---
+title: IRC
+description: >-
+  Connect Volt to an IRC network such as Libera Chat over TLS with a NickServ account, join channels, and start chats
+  by naming the bot or in a private message.
+icon: Hash
+---
+
+Volt joins IRC channels under its own nick. Name it in a channel or write it a private message to start a chat.
+
+IRC is in preview. Pairing, projects and approvals work as on [Slack and Telegram](/docs/tools/slack-and-telegram).
+
+## Set it up
+
+<Steps>
+<Step>
+
+### Register a nick for the bot
+
+In any IRC client, connect to the network with the nick you want for the bot. On Libera Chat, register it with:
+
+```text
+/msg NickServ REGISTER <password> <email>
+```
+
+Follow the mail that NickServ sends.
+
+</Step>
+<Step>
+
+### Connect it in Volt
+
+Open **Library > Connected > Connect a Chat App** and pick **IRC**.
+
+| Field in Volt | Value |
+| --- | --- |
+| **Server** | Such as `irc.libera.chat` |
+| **Port** | `6697`. Volt always uses TLS. |
+| **Nick** | The bot's name in channels |
+| **Account** | The NickServ account |
+| **Account password** | Its password. Leave it empty on a network without accounts. |
+| **Channels** | The channels to join, with commas: `#shop-dev, #shop-ops` |
+
+</Step>
+</Steps>
+
+## Who it listens to
+
+Anyone can take a free nick on IRC, so a nick proves nothing. Volt hears only people who are **logged in to an account** on
+the network, and pairs the account, not the nick. Others get a short notice.
+
+## Example: ask in a project channel
+
+Log in to your account, pair in a private message, then write in the channel:
+
+```text
+volt: #shop which tests are skipped, and since when?
+```
+
+IRC has no threads, so name the bot in every message in a channel. In a private message you do not have to.
+
+## Limits
+
+- No threads, no buttons and no edited messages. Approvals open with **Review in Volt**.
+- An answer holds 1,500 characters, split over several lines.
+- The network must support account tags, as Libera Chat does.
+- Everything in a public channel can be logged by anyone. Use a private message for private code.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| The account or password is refused | Check them by logging in with a normal client. |
+| The server has no account login (SASL) | Leave **Account password** empty, or use another server. |
+| The nick is not accepted | Pick one with letters, digits, `-` and `_`, starting with a letter. |
+| The bot is called `volt_` | The nick was taken. Free it with NickServ and connect again. |
+| It tells you to log in | Log in with `/msg NickServ IDENTIFY <account> <password>`. |
+
+## Next steps
+
+<Cards>
+  <Card title="Slack and Telegram" href="/docs/tools/slack-and-telegram" description="Threads, pairing, projects and approvals." />
+  <Card title="Chat apps" href="/docs/tools/chat-apps" description="Every app and what it can do." />
+</Cards>

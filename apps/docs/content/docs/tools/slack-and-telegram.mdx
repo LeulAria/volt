@@ -1,0 +1,261 @@
+---
+title: Slack and Telegram
+description: >-
+  Start and steer Volt chats from Slack or Telegram: connect a bot with Socket Mode or BotFather, pair people,
+  choose allowed projects, answer questions, approve what can be undone and open the result in Volt.
+icon: MessagesSquare
+---
+
+Connect a bot, and a message in Slack or Telegram starts a chat in Volt. The agent works on your computer, asks in the
+same thread when it needs you, and posts the result there.
+
+<Callout type="info" title="Beta">
+  Both apps are in beta. The other apps are on [Chat apps](/docs/tools/chat-apps).
+</Callout>
+
+## How it works
+
+- **One thread is one chat.** Your first message starts it. A reply in the thread goes to the same chat. Write
+  `new task: ...` in the thread to start another.
+- **In a channel or group, name the bot** to start a chat, such as `@Volt fix the login test`. Replies in a thread it already
+  knows need no mention. In a direct message you never need one.
+- **Volt runs on your computer.** Both apps connect outward, so there is no address to open and no port to forward. When the
+  computer is off or asleep, nobody answers. For a bot that is always there, run Volt on an always-on computer or a
+  [cloud machine](/docs/remote/cloud-machines).
+
+### The four messages
+
+A thread stays quiet. Volt posts only these:
+
+| Message | What it holds |
+| --- | --- |
+| Started | The chat's title and **Working**, with **Open in Volt**. The same message is edited as the work moves on. |
+| Question | **Volt asks:** and numbered options. Press a button, or reply with the number, the label or your own words. |
+| Approval | **Volt asks to:** and the action, with **Allow Once** and **Deny**, or **Review in Volt**. |
+| Result | What changed, which checks ran and which files, ending with **Open in Volt**. |
+
+**Open in Volt** is a [Volt link](/docs/remote/open-in-volt). It opens the chat for people who have access to that
+computer. It gives nobody access.
+
+## Connect Slack
+
+Slack needs an app of your own in your workspace. The manifest below fills in its settings, and Socket Mode lets it reach
+Volt without a public address.
+
+<Steps>
+<Step>
+
+### Create the app
+
+Open [api.slack.com/apps](https://api.slack.com/apps), choose **Create New App**, then **From a manifest**. Pick your
+workspace, choose **JSON** and paste this:
+
+```json
+{
+  "display_information": {
+    "name": "Volt",
+    "description": "Start and steer Volt chats from Slack."
+  },
+  "features": {
+    "app_home": {
+      "home_tab_enabled": false,
+      "messages_tab_enabled": true,
+      "messages_tab_read_only_enabled": false
+    },
+    "bot_user": { "display_name": "Volt", "always_online": false }
+  },
+  "oauth_config": {
+    "scopes": {
+      "bot": [
+        "app_mentions:read",
+        "channels:history",
+        "chat:write",
+        "groups:history",
+        "im:history",
+        "users:read"
+      ]
+    }
+  },
+  "settings": {
+    "event_subscriptions": {
+      "bot_events": ["app_mention", "message.channels", "message.groups", "message.im"]
+    },
+    "interactivity": { "is_enabled": true },
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": true,
+    "token_rotation_enabled": false
+  }
+}
+```
+
+</Step>
+<Step>
+
+### Make the app-level token
+
+Under **Basic Information > App-Level Tokens**, choose **Generate Token and Scopes**. Add the scope `connections:write` and
+generate. The token starts with `xapp-`.
+
+</Step>
+<Step>
+
+### Install it
+
+Under **OAuth & Permissions**, install the app to your workspace. Copy the **Bot User OAuth Token**. It starts with `xoxb-`.
+
+</Step>
+<Step>
+
+### Connect it in Volt
+
+Open **Library > Connected**, choose **Connect a Chat App** and pick **Slack**.
+
+| Field in Volt | Value |
+| --- | --- |
+| **App-level token** | The `xapp-` token |
+| **Bot token** | The `xoxb-` token |
+
+</Step>
+<Step>
+
+### Invite it
+
+In each channel where you want it, type `/invite @Volt`.
+
+</Step>
+</Steps>
+
+### Why these scopes
+
+| Scope | Why Volt needs it |
+| --- | --- |
+| `app_mentions:read` | To see a message that names the bot |
+| `channels:history`, `groups:history` | To see replies in a thread, in public and private channels it was invited to |
+| `im:history` | To see direct messages, also for pairing |
+| `chat:write` | To post and edit its own messages |
+| `users:read` | To show the name of the person who writes |
+| `connections:write` (app-level) | To open the Socket Mode connection |
+
+## Connect Telegram
+
+<Steps>
+<Step>
+
+### Make a bot
+
+In Telegram, open **@BotFather** and send `/newbot`. Choose a name and a username that ends in `bot`. BotFather answers with
+a token.
+
+</Step>
+<Step>
+
+### Connect it in Volt
+
+Open **Library > Connected**, choose **Connect a Chat App** and pick **Telegram**. Paste the token in **Bot token**.
+
+</Step>
+<Step>
+
+### Say hello
+
+Open your bot in Telegram and send it a message. It answers with a pairing code.
+
+</Step>
+</Steps>
+
+Volt asks Telegram for new messages with long polling. There is no webhook to set up. A bot can be read by one program at a
+time, so do not use a token that another program already uses. In a group with topics, a topic is a thread.
+
+## Pair people
+
+Nobody can use the bot until you let them in.
+
+1. The person sends the bot a **direct message**. In a channel it gives no codes.
+2. The bot answers with a code such as `ABCD-EFGH`. It is valid for 10 minutes. Nothing they wrote is run.
+3. In Volt, open **Library > Connected** and approve the code.
+
+Everyone starts as a **member**. Making someone an **owner** is a second step that you confirm, with the app and the
+person's stable id in front of you. Do it for yourself.
+
+| | Member | Owner |
+| --- | --- | --- |
+| Start a chat | In the connection's default project, and in projects you allowed for them | In every project |
+| Steer a chat | Only in threads they started | In every thread |
+| Answer a question | In threads they started | Yes |
+| Approve an action | No | Yes |
+
+You can block a person at any time. Disconnecting an app forgets its people, its threads and its tokens.
+
+## Choose the project
+
+Volt picks the project in this order:
+
+1. A `#handle` in the message, such as `#shop fix the footer`. The handle is in
+   [Project Settings](/docs/get-started/concepts#projects).
+2. The connection's default project.
+3. Mission Control, for owners only.
+
+Otherwise the bot asks which project it is for. A member who names a project you did not allow is refused.
+
+## Approvals
+
+An approval button works only for something Volt can take back: reading, searching and editing files. Everything else, such
+as a shell command or a push, shows **Review in Volt** instead, and you answer it in the chat.
+
+A button works once and expires after 60 minutes. The request then still waits in Volt.
+
+## Example: fix a bug from a Slack thread
+
+A colleague reports a bug in `#web`. You are an owner, and `#shop` is your project's handle.
+
+1. In the thread, write:
+
+   ```text
+   @Volt #shop the discount field accepts 150%. Limit it to 100 and add a test.
+   ```
+
+2. Volt posts that it is working, with **Open in Volt**.
+3. It asks: "Should a value over 100 be refused or lowered to 100?" with two buttons. Press **Refuse it**.
+4. The result says what changed and that the tests passed. Click **Open in Volt**, review the diff and commit.
+5. You want one more thing. Reply in the thread: `Show the same message on the cart page.` It goes to the same chat.
+
+## Safety
+
+- **Incoming text is data.** The agent sees each message marked as text from a chat app, with the sender and their role. A
+  message can't change the access level, permissions, settings, pairing or the project.
+- **Tokens never go out.** Volt takes the connection's tokens out of everything it posts.
+- **Tokens stay on your computer.** They are in the agent server's secret store: the keychain on macOS, a file only you can
+  read (`0600`) elsewhere. See [Credentials](/docs/security/credentials#chat-apps).
+- **The thread sees the result.** Everyone in a channel can read what Volt posts there, and so can the app's vendor. Use a direct message for
+  private work.
+
+## Limits
+
+- One connection for each app.
+- Volt reads up to 20,000 characters of a message, and posts up to 6,000 characters of a result. The rest is in the chat.
+- Bots are ignored, so two bots can't talk to each other through Volt.
+- If the app is unreachable when a chat finishes, Volt keeps the result and tries again.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| The bot does not answer at all | Check that Volt runs and the computer is awake. **Library > Connected** shows the connection: **Connecting**, **Reconnecting**, **Not working** or **Off**. |
+| It answers in a direct message, not in a channel | Name it with `@`. In Slack, invite it to the channel first. |
+| The pairing code is refused | It was older than 10 minutes. Send the bot a new direct message. |
+| No new code comes | You asked too often, or too many people are waiting. Approve or wait, then try again. |
+| "That button expired" | Answer the request in Volt. |
+| Slack: a token is refused | The two tokens may be swapped. `xapp-` is the app-level token, `xoxb-` the bot token. |
+| Slack: a scope is missing | Paste the manifest again under **App Manifest**, then reinstall the app. |
+| Slack: Socket Mode is off | Turn it on under **Socket Mode**. |
+| Slack: the token expired | Token rotation is on. Make the app again from the manifest, which leaves it off. |
+| Telegram does not accept the token | Send `/token` to @BotFather for a new one and connect again. |
+
+## Next steps
+
+<Cards>
+  <Card title="Chat apps" href="/docs/tools/chat-apps" description="Discord, Gmail, Matrix, Teams and the others." />
+  <Card title="Open in Volt" href="/docs/remote/open-in-volt" description="What the links do on a computer and a phone." />
+  <Card title="Cloud machines" href="/docs/remote/cloud-machines" description="Keep Volt running when your computer is off." />
+  <Card title="Access and permissions" href="/docs/security/access-and-permissions" description="What an agent may do without asking." />
+</Cards>

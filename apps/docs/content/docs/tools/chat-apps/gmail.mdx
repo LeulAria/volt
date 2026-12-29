@@ -1,0 +1,88 @@
+---
+title: Gmail
+description: >-
+  Start Volt chats by mail: connect Gmail with an app password, write to your address with +volt, and get questions
+  and results back in the same mail thread.
+icon: Mail
+---
+
+Send a mail to your own address with `+volt` in it, and Volt starts a chat. The answer comes back in the same mail thread.
+
+Gmail is in preview. Pairing, projects and approvals work as on [Slack and Telegram](/docs/tools/slack-and-telegram).
+
+## Set it up
+
+<Steps>
+<Step>
+
+### Turn on 2-Step Verification
+
+App passwords exist only for Google accounts with 2-Step Verification. Turn it on in your Google account under **Security**.
+
+</Step>
+<Step>
+
+### Make an app password
+
+Open [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords), name it `Volt` and choose **Create**.
+Copy the 16 letters. Google shows them once.
+
+</Step>
+<Step>
+
+### Connect it in Volt
+
+Open **Library > Connected > Connect a Chat App** and pick **Gmail**.
+
+| Field in Volt | Value |
+| --- | --- |
+| **Gmail address** | The account's address, such as `you@gmail.com` |
+| **App password** | The 16 letters |
+| **Word after the plus** | `volt`, or another word of letters, digits, `-` and `_` |
+
+</Step>
+</Steps>
+
+## What Volt can reach
+
+An app password opens the whole mailbox to the program that holds it. Google has no smaller one. Volt reads only mail in the
+inbox that is sent to `you+volt@gmail.com`, and leaves the rest alone. To keep them fully apart, use a second Gmail account
+for Volt.
+
+Volt reads with IMAP at `imap.gmail.com` and sends with SMTP at `smtp.gmail.com`, both encrypted.
+
+## Example: turn a customer's mail into a draft fix
+
+A customer writes that invoices show the wrong year. Forward the mail to `you+volt@gmail.com` and write on top:
+
+```text
+#billing Find the cause of this and propose a fix. Do not change anything yet.
+```
+
+The subject is part of the request. Volt answers in the thread with what it found. Reply `Go ahead with the first option.` and
+the same chat continues.
+
+## Limits
+
+- Only senders Gmail has verified are answered, so nobody can pose as you.
+- Automatic mail, such as newsletters and out-of-office replies, is ignored.
+- Only mail that arrives after you connect counts. After a break Volt catches up on at most 300 messages.
+- Attachments are ignored. Paste the text instead.
+- There are no buttons. Reply with a number to answer a question. Approvals open with **Review in Volt**.
+- A mail can't be edited, so progress is not updated.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| Google refuses the sign-in | Use the app password, not your normal one. Changing your Google password ends all app passwords, so make a new one. |
+| The app passwords page is missing | Turn on 2-Step Verification. A company or school account may not allow app passwords. |
+| No answer to a mail | Check that it went to the address with the plus and is in the inbox, not in Spam or archived by a filter. |
+| Mail from someone else gets no answer | Gmail could not verify the sender. Ask them to write from their own provider. |
+
+## Next steps
+
+<Cards>
+  <Card title="Slack and Telegram" href="/docs/tools/slack-and-telegram" description="Threads, pairing, projects and approvals." />
+  <Card title="Chat apps" href="/docs/tools/chat-apps" description="Every app and what it can do." />
+</Cards>

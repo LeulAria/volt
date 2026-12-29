@@ -1,0 +1,85 @@
+---
+title: Matrix
+description: >-
+  Connect a Matrix account to Volt with a homeserver address and an access token, use it in unencrypted rooms, and
+  start chats from threads or a room with only you and the bot.
+icon: Grid3x3
+---
+
+Volt signs in as a Matrix account you make for it. It answers in rooms it was invited to, and one thread is one chat.
+
+Matrix is in preview. Pairing, projects and approvals work as on [Slack and Telegram](/docs/tools/slack-and-telegram).
+
+## Set it up
+
+<Steps>
+<Step>
+
+### Make an account for the bot
+
+Register a new account on your homeserver, for example at [app.element.io](https://app.element.io) for `matrix.org`. Do not
+use your own: Volt would then answer as you.
+
+</Step>
+<Step>
+
+### Copy its access token
+
+Signed in to Element as the bot, open **All Settings > Help & About** and copy the **Access Token** near the bottom, as of
+December 2026. Then close the tab. **Do not log out**: that ends the token.
+
+</Step>
+<Step>
+
+### Connect it in Volt
+
+Open **Library > Connected > Connect a Chat App** and pick **Matrix**.
+
+| Field in Volt | Value |
+| --- | --- |
+| **Homeserver** | The server's address. The default is `https://matrix.org`. |
+| **Access token** | The token you copied |
+
+</Step>
+<Step>
+
+### Invite it
+
+Make a room with encryption **off** and invite the bot. Encryption can't be turned off later.
+
+</Step>
+</Steps>
+
+An access token gives full use of that account. Matrix has no smaller scopes for it, which is another reason for a separate
+account.
+
+## Example: a private room for quick questions
+
+Make an unencrypted room with only you and the bot. Volt treats a room with two members as a direct message, so you can pair
+there and never have to name it.
+
+```text
+#api Which endpoints have no rate limit? List them with the file and line.
+```
+
+## Limits
+
+- **Unencrypted rooms only.** In an encrypted room Volt says once that it can't read it.
+- There are no buttons. Reply with a number, and use **Review in Volt** for approvals.
+- A message holds 12,000 characters.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| The token is refused | The bot's Element session was logged out. Sign in again and copy the new token. |
+| "Volt cannot read encrypted rooms" | Make a new room with encryption off. Direct messages from Element are often encrypted by default. |
+| No answer in a room | Name the bot. With three or more members it answers only when named. |
+| The homeserver can't be reached | Use the full address with `https://`. It can differ from the part after `:` in your user name. |
+
+## Next steps
+
+<Cards>
+  <Card title="Slack and Telegram" href="/docs/tools/slack-and-telegram" description="Threads, pairing, projects and approvals." />
+  <Card title="Chat apps" href="/docs/tools/chat-apps" description="Every app and what it can do." />
+</Cards>

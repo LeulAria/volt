@@ -61,6 +61,18 @@ volt --wait notes.md            # wait until the file is closed (for use as $EDI
 
 Run `volt --help` for the full list in your build.
 
+### Open a Volt link
+
+A [Volt link](/docs/remote/open-in-volt) opens a chat, a file or the Inbox. Hand it to your system, not to `volt`:
+
+```sh
+open "volt://inbox"             # macOS
+xdg-open "volt://inbox"         # Linux
+start volt://inbox              # Windows, in Command Prompt
+```
+
+For example, end a long build script with `open "volt://inbox"` and Volt comes forward when the build is done.
+
 ## volt-run
 
 `npx volt-run` starts Volt on your computer and opens it in a browser tab, with the same agents, chats, files,

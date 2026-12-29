@@ -3,6 +3,18 @@
 The pages do not name these shots yet, because the images do not exist. Once a shot is captured, put its tag back under the
 heading given here and delete its entry. "No scene" means a scene has to be written first.
 
+## Shots to retake
+
+These images exist, but show the sidebar before the new icon column. Keep the tag and replace the image.
+
+| Shot | Page and heading | What it must show |
+| --- | --- | --- |
+| `get-started/window-tour` | `get-started/window-tour.mdx`, introduction | The icon column with Mission Control, Inbox, Tasks, Automations, Library, Extensions and the three dots |
+| `get-started/concepts` | `get-started/concepts.mdx`, introduction | The same column, with **Tasks** open |
+| `agents/chats` | `agents/chats.mdx`, introduction | **Tasks** selected, with chats in different states |
+| `customize/skills-and-plugins` | `customize/skills-and-plugins.mdx`, introduction | The Library list with the Skills & Plugins page beside it |
+| `tools/fleet` | `tools/fleet.mdx`, introduction | Fleet opened from the three dots |
+
 ## agents/chats-2
 
 `agents/chats.mdx`, under **Organize chats**. Scene: `agents/chats-2.json`.
@@ -17,6 +29,15 @@ heading given here and delete its entry. "No scene" means a scene has to be writ
 
 ```mdx
 <Screenshot src="/docs/shots/agents/composer-2.webp" alt="The mention menu open over the composer, listing files, chats, terminals and more" caption="Type @ to add files, chats, terminals and more." />
+```
+
+## agents/inbox
+
+`agents/inbox.mdx`, in the introduction. Scene: `agents/inbox.json`. It needs two chats that wait for an answer and one
+finished, unread chat.
+
+```mdx
+<Screenshot src="/docs/shots/agents/inbox.webp" alt="The Inbox with two chats under Needs You, one under Done, and a 2 on its icon" caption="The Inbox: what needs you first, then what finished." />
 ```
 
 ## agents/models-and-providers-2
@@ -107,6 +128,15 @@ heading given here and delete its entry. "No scene" means a scene has to be writ
 <Screenshot src="/docs/shots/customize/skills-and-plugins-2.webp" alt="The Hooks section with its Execution Log listing recent hook runs and their results" caption="The Execution Log shows what each hook did." />
 ```
 
+## get-started/concepts-2
+
+`get-started/concepts.mdx`, under **Projects**. No scene: open **Project Settings** of a project with one extra folder and one
+asset.
+
+```mdx
+<Screenshot src="/docs/shots/get-started/concepts-2.webp" alt="Folders and Assets in Project Settings, with the project's handle, a second folder and a PDF" caption="Folders and Assets: what a project's chats may also read." />
+```
+
 ## get-started/ide-mode
 
 `get-started/ide-mode.mdx`, in the introduction. Scene: `get-started/ide-mode.json`.
@@ -155,13 +185,13 @@ heading given here and delete its entry. "No scene" means a scene has to be writ
 <Screenshot src="/docs/shots/remote/cloud-machines-2.webp" alt="The size picker for a new AWS machine, listing sizes with their hourly prices" caption="Pick a size. Prices are for your region." />
 ```
 
-## remote/web-and-phone-2
+## remote/open-in-volt
 
-`remote/web-and-phone.mdx`, under **Links to a chat or a file**. No scene: open `/open#volt%3A%2F%2Finbox` on the site in a
+`remote/open-in-volt.mdx`, under **What the page does**. No scene: open `/open#volt%3A%2F%2Finbox` on the site in a
 browser without Volt and wait 2 seconds.
 
 ```mdx
-<Screenshot src="/docs/shots/remote/web-and-phone-2.webp" alt="The getvolt.dev open page: Didn't open? with Try Again, Open in Browser and Get Volt" caption="The page tries the Volt app first, then offers the other ways in." />
+<Screenshot src="/docs/shots/remote/open-in-volt.webp" alt="The getvolt.dev open page: Didn't open? with Try Again, Open in Browser and Get Volt" caption="The page tries the Volt app first, then offers the other ways in." />
 ```
 
 ## remote/remote-devices-2
@@ -204,12 +234,37 @@ browser without Volt and wait 2 seconds.
 <Screenshot src="/docs/shots/tools/automations-2.webp" alt="The Automations calendar with scheduled and finished runs" caption="Runs on the calendar." />
 ```
 
+## tools/chat-apps
+
+`tools/chat-apps/index.mdx`, in the introduction. No scene: click **Connect a Chat App** in the Library.
+
+```mdx
+<Screenshot src="/docs/shots/tools/chat-apps.webp" alt="The list of chat apps Volt can connect, opened from the Library" caption="Pick the app to connect." />
+```
+
 ## tools/motion
 
 `tools/motion.mdx`, in the introduction. Scene: `tools/motion.json`.
 
 ```mdx
 <Screenshot src="/docs/shots/tools/motion.webp" alt="A Motion film open in its player beside the chat, with a timeline under the picture" caption="A film in the Motion player, beside the chat that made it." />
+```
+
+## tools/slack-and-telegram
+
+`tools/slack-and-telegram.mdx`, under **Pair people**. No scene: it needs a connected bot and a person who wrote to it. Hide
+real names and ids.
+
+```mdx
+<Screenshot src="/docs/shots/tools/slack-and-telegram.webp" alt="A pairing request in Volt with the person's name and code" caption="Approve the code to let someone in." />
+```
+
+## tools/slack-and-telegram-2
+
+`tools/slack-and-telegram.mdx`, under **Example: fix a bug from a Slack thread**. No scene: take it in a Slack test workspace.
+
+```mdx
+<Screenshot src="/docs/shots/tools/slack-and-telegram-2.webp" alt="A Slack thread with a request to Volt, its working message, a question with two buttons and the result with Open in Volt" caption="One task, from the request to the result, in a Slack thread." />
 ```
 
 ## tools/sound
@@ -331,6 +386,22 @@ of them with a finished chat.
 
 ```mdx
 <Screenshot src="/docs/shots/workspace/git-graph-2.webp" alt="A commit's details in the Git Graph tab, with its message, author, parents and changed files" caption="A commit's details and files." />
+```
+
+## workspace/library
+
+`workspace/library.mdx`, in the introduction. Scene: `workspace/library.json`. It needs an artifact and a note.
+
+```mdx
+<Screenshot src="/docs/shots/workspace/library.webp" alt="The Library list with Made here, What your agents know and Connected, beside the Skills & Plugins page" caption="The Library, with Skills & Plugins beside it." />
+```
+
+## workspace/library-2
+
+`workspace/library.mdx`, under **Connected**. No scene: it needs a connected chat app and an MCP server.
+
+```mdx
+<Screenshot src="/docs/shots/workspace/library-2.webp" alt="The Connected group unfolded, with an MCP server, a connected chat app and Connect a Chat App" caption="Connected: servers, plugins, hooks and chat apps." />
 ```
 
 ## workspace/pr-review

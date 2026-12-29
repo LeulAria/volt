@@ -132,41 +132,11 @@ no longer reaches your computer.
 
 ## Links to a chat or a file
 
-A Volt link opens one place in Volt: a chat, a file at a line, an artifact, a ticket, a pull request or your inbox. Paste
-it in Slack, a ticket or your notes. A link only opens things. It can't send a message, run a command or change a file,
-and the person who opens it needs their own access to the computer it points to.
+Right-click a chat in **Tasks**, a file path in a chat, or an artifact, and choose **Copy Link**. The link opens that place in
+Volt on your computer. On a paired phone, chats and files open in the app; an unpaired phone asks you to pair first.
 
-| To link to | Do this |
-| --- | --- |
-| A chat | Right-click it in the chat list and choose **Copy Link**, or run **Copy Link to Chat** from the command palette. |
-| A file | Right-click its path in a chat and choose **Copy Link**. |
-| An artifact | Right-click it and choose **Copy Link**. |
-
-The link looks like `https://getvolt.dev/open#…`. The page tries the Volt app. If the app doesn't open, it offers
-**Try Again**, **Open in Browser** and **Get Volt**. When you choose **Open in Browser**, this device remembers it, and
-**Open in the Volt app instead** changes it back. **Open in Browser** lists the Volt addresses you saved, or shows how to
-start Volt in a browser. It doesn't go to the chat itself yet.
-
-The part after `#` names the chat or file. It stays in your browser and is not sent to getvolt.dev.
-
-- **Another computer.** When the link points to a chat on another computer, Volt says so and offers to open it there.
-- **A deleted chat or a closed project.** Volt says what is missing, with **Go to Inbox**, and **Open Project** when it knows the project.
-- **Slack and Telegram.** Their built-in browsers can't open other apps. The page says so and gives you the link to copy.
-- **On a phone that isn't paired.** The app asks you to pair first, then continues to the link.
-- **On a phone, files and chats open in the app.** Artifact and ticket links say to open them on your computer.
-
-On a phone, `https://getvolt.dev/open` links go straight to the app only once getvolt.dev lists the app's signing
-identity. On iOS these universal links wait for release signing. Until then the page opens first and hands over to the
-app.
-
-## Example: hand a chat to your phone
-
-An agent is working on a long migration and you are leaving your desk. Your phone is paired.
-
-1. Right-click the chat in the chat list and choose **Copy Link**.
-2. Send the link to yourself in the app you use for notes.
-3. On your phone, tap it. If the page opens in the notes app's own browser, tap **Copy Link** and open it in your browser.
-4. The Volt app opens on that chat. Read the last reply and send the next message.
+A link only opens things, and what it names is never sent to getvolt.dev. [Open in Volt](/docs/remote/open-in-volt) has the
+rest: other computers, missing chats, the link format, and an example that hands a chat to your phone.
 
 ## The phone app
 

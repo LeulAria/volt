@@ -55,6 +55,13 @@ These send data only after you set them up.
 | [Web and phone](/docs/remote/web-and-phone) | Your chats, to the browsers and devices you paired, from the agent server on your computer |
 | [Volt Relay](/docs/remote/relay) | Webhooks and task briefs, through a relay you host yourself |
 | [Cloud machines](/docs/remote/cloud-machines) | The task brief and the code, to machines in your own AWS account |
+| [Chat apps](/docs/tools/chat-apps) | The agent's questions, approvals and results, to the app you connected and everyone in that conversation. That company stores them under its own policy. |
+
+### Links
+
+A [Volt link](/docs/remote/open-in-volt) such as `https://getvolt.dev/open#...` names its chat or file after the `#`. A browser
+never sends that part, so getvolt.dev sees that the page was opened, not what the link points to. The app you paste the link
+in does store all of it. The link holds ids and paths, never a token.
 
 ## Agent CLIs have their own behavior
 
