@@ -34,7 +34,7 @@ import { isMacintosh } from '../../../../../base/common/platform.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { COPY_CHAT_LINK_COMMAND_ID } from '../links/voltLinkActions.js';
 import { Disposable, DisposableMap, DisposableStore, dispose, IDisposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
-import { basename } from '../../../../../base/common/resources.js';
+import { basename, extUriIgnorePathCase } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { localize, localize2 } from '../../../../../nls.js';
@@ -51,7 +51,7 @@ import { CommandsRegistry, ICommandService } from '../../../../../platform/comma
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IContextMenuService, IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
 import { FileKind, IFileService } from '../../../../../platform/files/common/files.js';
-import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
+import { IInstantiationService, ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IKeybindingService } from '../../../../../platform/keybinding/common/keybinding.js';
 import { ILayoutService } from '../../../../../platform/layout/browser/layoutService.js';
 import { ILabelService } from '../../../../../platform/label/common/label.js';
@@ -64,6 +64,9 @@ import { IQuickInputService } from '../../../../../platform/quickinput/common/qu
 import { EditorsOrder } from '../../../../common/editor.js';
 import { GroupsOrder, IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
+import { IWorkbenchLayoutService } from '../../../../services/layout/browser/layoutService.js';
+import { IViewsService } from '../../../../services/views/common/viewsService.js';
+import { revealAgentSidePanel } from '../../../../browser/parts/titlebar/layoutModeSwitch.js';
 import { IAgentHistoryService, IAgentSessionMeta } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { IAgentCloudTasksService } from '../../../../services/voltRuntime/browser/cloud/agentCloudTasksService.js';
 import { cloudTaskStatusText, cloudTaskTone, ICloudTask } from '../../../../services/voltRuntime/common/cloud/cloudTasks.js';
@@ -87,7 +90,6 @@ import { attachRailBadge } from './agentRailBadges.js';
 import { AgentIconColumn, OPEN_MISSION_CONTROL_COMMAND_ID } from './agentIconColumn.js';
 import { IAgentInboxService } from './agentInboxService.js';
 import { IAgentInboxEntry, keepsInboxRow, nextNeedsYouChat } from '../../common/agentInbox.js';
-import { IAgentFleetBoardService } from '../fleet/agentFleetBoardService.js';
 import { OPEN_FLEET_COMMAND_ID } from '../fleet/agentFleetPageInput.js';
 import { emptyVoltSlotPlacement, IVoltSlotService, VoltSlotPlacement } from '../../../voltCustomize/common/voltSlots.js';
 import { IVoltPluginUiService } from '../../../voltCustomize/browser/voltPluginUi.js';
@@ -197,7 +199,6 @@ import { prStateIcon } from '../pullRequests/agentPullRequestUi.js';
 import { AgentChangesEditorInput, OPEN_AGENT_CHANGES_COMMAND_ID } from '../review/agentChangesEditor.js';
 import { IAgentEditsService } from '../review/agentEditsService.js';
 import { ISCMRepository, ISCMService } from '../../../scm/common/scm.js';
-import { extUriIgnorePathCase } from '../../../../../base/common/resources.js';
 import { Iterable } from '../../../../../base/common/iterator.js';
 import { orderPullRequestLinks, renderPullRequestList } from '../pullRequests/agentPullRequestList.js';
 import { IAgentRunGroupService } from '../../../../services/voltRuntime/common/runGroups/runGroups.js';
@@ -2114,6 +2115,7 @@ export class AgentHomePane extends Disposable {
 	/** "You're all caught up", over the empty Inbox. */
 	private inboxEmpty: { readonly element: HTMLElement; readonly title: HTMLElement; readonly detail: HTMLElement } | undefined;
 	private inboxMarkRead: HTMLButtonElement | undefined;
+	private inboxFilter: HTMLButtonElement | undefined;
 	/** The folds, revealed rows and scroll of the place (Inbox or Tasks) not on screen. */
 	private otherPlace: IAgentHomePlaceState = { rowFolds: new Map(), limits: new Map(), scroll: new Map() };
 	/** Where each group's list is scrolled to once its rows are in. */
@@ -2613,7 +2615,7 @@ export class AgentHomePane extends Disposable {
 				return;
 			}
 			// A cloud task's menu opens at its row, not at the corner of the pane.
-			const row = (e.browserEvent?.target instanceof HTMLElement ? e.browserEvent.target.closest<HTMLElement>('.monaco-list-row') : null)
+			const row = (isHTMLElement(e.browserEvent?.target) ? e.browserEvent.target.closest<HTMLElement>('.monaco-list-row') : null)
 				?? tree.getHTMLElement().querySelector<HTMLElement>('.monaco-list-row.focused') ?? undefined;
 			void this.activate(element, row).finally(() => {
 				if (element.type === 'newChat' || element.type === 'action' || element.type === 'more' || element.type === 'empty') {
@@ -3662,6 +3664,18 @@ export class AgentHomePane extends Disposable {
 
 	private installInboxTitle(row: HTMLElement): void {
 		append(row, $('span.title')).textContent = localize('voltAgent.home.inbox', "Inbox");
+		const filterLabel = localize('voltAgent.inbox.filterAndSort', "Filter and Sort Inbox");
+		const filter = this.inboxFilter = append(row, $('button.volt-agent-home-nav-action.volt-agent-home-filter')) as HTMLButtonElement;
+		filter.type = 'button';
+		filter.setAttribute('aria-label', filterLabel);
+		filter.setAttribute('aria-haspopup', 'menu');
+		setAgentTooltip(filter, filterLabel);
+		filter.appendChild(createHomeFilterIcon());
+		this._register(addDisposableListener(filter, 'click', e => {
+			e.preventDefault();
+			e.stopPropagation();
+			this.openFilterMenu(filter);
+		}));
 		const label = localize('voltAgent.home.filter.markAllRead', "Mark All as Read");
 		const button = this.inboxMarkRead = append(row, $('button.volt-agent-home-nav-action')) as HTMLButtonElement;
 		button.type = 'button';
@@ -6887,7 +6901,7 @@ export class AgentHomePane extends Disposable {
 
 	onPaneExpansion(pane: AgentHomeSectionPane, open: boolean): void {
 		this.paneExpanded.set(pane.id, open);
-		this.storageService.store(this.panesStorageKey,JSON.stringify(Object.fromEntries(this.paneExpanded)), StorageScope.PROFILE, StorageTarget.USER);
+		this.storageService.store(this.panesStorageKey, JSON.stringify(Object.fromEntries(this.paneExpanded)), StorageScope.PROFILE, StorageTarget.USER);
 		// After the pane has given the split view its own size for the fold.
 		this.scheduleBalance();
 	}
@@ -6940,7 +6954,7 @@ export class AgentHomePane extends Disposable {
 
 	private readPaneState(): Map<string, boolean> {
 		try {
-			const raw = this.storageService.get(this.panesStorageKey,StorageScope.PROFILE);
+			const raw = this.storageService.get(this.panesStorageKey, StorageScope.PROFILE);
 			const parsed: unknown = raw ? JSON.parse(raw) : undefined;
 			if (parsed && typeof parsed === 'object') {
 				return new Map(Object.entries(parsed).filter((entry): entry is [string, boolean] => typeof entry[1] === 'boolean'));
@@ -6952,7 +6966,9 @@ export class AgentHomePane extends Disposable {
 	}
 
 	private syncFilterButton(): void {
-		this.navFilter?.classList.toggle('active', anyHomeFilterActive(this.viewState));
+		const active = anyHomeFilterActive(this.viewState);
+		this.navFilter?.classList.toggle('active', active);
+		this.inboxFilter?.classList.toggle('active', active);
 	}
 
 	private readManualOrder(): string[] {
@@ -7094,7 +7110,8 @@ registerAction2(class NextChatThatNeedsYouAction extends Action2 {
 	}
 
 	override async run(accessor: ServicesAccessor): Promise<void> {
-		const next = nextNeedsYouChat(accessor.get(IAgentInboxService).model.needsYou, shownAgentChat());
+		const inbox = accessor.getIfExists(IAgentInboxService);
+		const next = inbox && nextNeedsYouChat(inbox.model.needsYou, shownAgentChat());
 		if (next) {
 			await accessor.get(ICommandService).executeCommand(OPEN_AGENT_COMMAND_ID, next);
 		} else {
