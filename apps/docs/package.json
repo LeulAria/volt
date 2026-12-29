@@ -11,6 +11,8 @@
     "preview": "vite preview",
     "types:check": "fumadocs-mdx && tsc --noEmit",
     "test:releases": "node scripts/check-releases.mjs",
+    "check:shots": "node scripts/shots/check.mjs",
+    "test:shots": "node --test scripts/shots/check.test.mjs",
     "postinstall": "fumadocs-mdx",
     "lint": "biome check",
     "format": "biome format --write"

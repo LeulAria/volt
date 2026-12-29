@@ -1,0 +1,29 @@
+[
+  {
+    "palette": "View: Toggle Agent / IDE Layout",
+    "after": 4000
+  },
+  {
+    "key": "Cmd+P"
+  },
+  {
+    "type": "src/cart.js"
+  },
+  {
+    "wait": 900
+  },
+  {
+    "key": "Enter",
+    "after": 2000
+  },
+  {
+    "palette": "View: Show Explorer",
+    "after": 1500
+  },
+  {
+    "move": [1100, 880]
+  },
+  {
+    "shot": "/private/tmp/vd-shots/raw/get-started/ide-mode.png"
+  }
+]

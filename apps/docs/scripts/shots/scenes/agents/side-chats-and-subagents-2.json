@@ -1,0 +1,52 @@
+[
+  {
+    "palette": "New Agent",
+    "after": 2000
+  },
+  {
+    "eval": "(document.querySelector('.volt-agent-input-box textarea, .volt-agent-input-box [contenteditable=true]')?.focus(), document.activeElement?.tagName)"
+  },
+  {
+    "type": "Fix the SAVE20 bug in src/cart.js and run npm test"
+  },
+  {
+    "eval": "(document.querySelector('.volt-agent-input-box .volt-agent-send')?.click(), true)"
+  },
+  {
+    "wait": 4000
+  },
+  {
+    "waitFor": "!/Working \\d|Generating/.test(document.querySelector('.monaco-workbench').innerText)",
+    "timeout": 300000
+  },
+  {
+    "wait": 1500
+  },
+  {
+    "palette": "New Side Chat",
+    "after": 2500
+  },
+  {
+    "key": "Ctrl+Alt+N",
+    "after": 2500
+  },
+  {
+    "type": "What does applyCode do with an unknown code?"
+  },
+  {
+    "key": "Enter"
+  },
+  {
+    "wait": 4000
+  },
+  {
+    "waitFor": "!/Working \\d|Generating/.test(document.querySelector('.monaco-workbench').innerText)",
+    "timeout": 300000
+  },
+  {
+    "move": [1100, 880]
+  },
+  {
+    "shot": "/private/tmp/vd-shots/raw/agents/side-chats-and-subagents-2.png"
+  }
+]
