@@ -7,8 +7,10 @@ description: >-
 icon: Film
 ---
 
-This page covers Motion: the tools agents use to make moving and still pictures from a web page, what you can ask for,
-where the result shows, and how it is checked and rendered.
+With Motion, agents make films, decks, posters, social cards and 3D scenes from code. You ask in a chat, watch the
+piece live beside it, and get an MP4, a PNG or a PDF.
+
+<Screenshot src="/docs/shots/tools/motion.webp" alt="A Motion film open in its player beside the chat, with a timeline under the picture" caption="A film in the Motion player, beside the chat that made it." />
 
 <Callout type="info" title="New">
   New in Volt 0.0.8.
@@ -68,6 +70,50 @@ chat open, the note is kept with your comments.
 
 Rendered files are written beside the page with the same name: `promo.html` becomes `promo.mp4` for a video and
 `promo.png` for an image. Frames and contact sheets the agent renders to check its work show in the chat.
+
+## Example: a 15-second launch video from your real app
+
+Your app runs at `localhost:3000`, and you need a video for the launch post.
+
+<Steps>
+<Step>
+Say what it is for, what it must show and where the pictures come from:
+
+```text
+Make a 15 second launch video at promo/launch.html for our invoicing app. Capture the
+real screens from http://localhost:3000: the invoice list, then creating one. End on the
+line "Paid in two clicks" and our logo from public/logo.svg. No voice-over.
+```
+</Step>
+<Step>
+The agent captures your screens, starts from the `launch` template and opens the film beside the chat. Press play.
+</Step>
+<Step>
+At second 6 the text goes by too fast. Leave a note on the film at that moment:
+
+> Hold this line one second longer.
+</Step>
+<Step>
+When it feels right, ask:
+
+```text
+Run a check, fix what it finds, then render the video. Also give me a still of the last
+frame for the thumbnail.
+```
+</Step>
+</Steps>
+
+You get `promo/launch.mp4` and `promo/launch.png`. Next release, change one line in the same file and render it again.
+
+## Example: a deck from a document you already have
+
+```text
+Turn docs/q4-review.md into a 10-slide deck at decks/q4.html. One idea per slide. Draw
+the revenue table as a chart, and don't round the numbers. Then export it as a PDF.
+```
+
+The deck opens as slides you can step through. Point at a slide by its number: "Slide 4 has too many words. Keep the
+first sentence and drop the rest." Ask for the PDF again when you are done.
 
 ## The Motion tools
 

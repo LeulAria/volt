@@ -10,6 +10,8 @@ icon: Gauge
 A model can only see a fixed amount of text at once: its context window. This page shows how to see how full it is, what
 Volt puts in it, how compaction frees room, and how budgets keep a long chat from spending more than you want.
 
+<Screenshot src="/docs/shots/agents/context-and-compaction.webp" alt="The chat's side toolbar with the Context window meter at 16%, 31.5K of 200K tokens" caption="The side toolbar shows how full the context window is." />
+
 ## The context meter
 
 The meter under the composer shows **Context usage** as used tokens out of the model's window. Click it to open the
@@ -70,6 +72,25 @@ compacted before your next message. The switch is on the **Composer** page of Vo
 | `volt.agent.compactOldThreads` | `false` | Compact a large chat (100K tokens or more) before sending into it after it sat idle for over an hour. |
 | `volt.agent.promptCacheKeepAlive` | `true` | Keep Claude's prompt cache warm while a run waits. Claude keeps a chat's prompt cached for five minutes; when a long command, a delegated task or your approval holds the run longer, Volt reads the prompt again shortly before it expires (at most six times per wait), so the next step costs a tenth of the input price instead of a full rewrite of the cache. |
 
+## Example: start the next part of a long refactor with room to spare
+
+A chat has moved half of your app to a new router. The meter is at 82% and the composer offers **Compact first**.
+
+1. Click the meter. The **Context Usage** card shows that **Conversation** takes most of the window, so compacting will
+   help. If **MCP & dynamic tools** were the large part, turning off servers you do not need would help more.
+2. Click **Compact first**. It arms; nothing is sent yet.
+3. Write the next message. Repeat the rules that matter, because the model now works from a summary:
+
+   ```text
+   Next, move the settings pages. Same rules as before: keep every URL, no new dependencies, and run
+   the route tests after each page.
+   ```
+
+4. Press <kbd>Enter</kbd>. The meter reads **Compacting context**, then your message is sent.
+
+Afterwards the card shows **Summarized conversation** and the meter is lower. You can still scroll through the whole
+transcript.
+
 ## Moving a chat to another model
 
 When you change a chat's model or provider, or fork a chat, the new model has not seen the conversation. Volt writes a
@@ -111,6 +132,18 @@ A card appears above the composer: **Budget reached**, with the amount spent and
 - **Continue** goes on. Volt asks again at a higher amount, which the card names.
 - **Change Budget** sets a new amount.
 - **Dismiss** closes the card.
+
+### Example: cap an overnight task
+
+You leave an agent on a large cleanup and do not want a surprise in the morning. Set `volt.agent.chatBudgetUsd` to `5`,
+send the task, and queue the follow-up:
+
+```text
+Remove every unused export in src/. Work folder by folder and run the type-check after each one.
+```
+
+If the chat passes $5, the running reply still finishes. The queued message waits, and the card reads **This chat reached
+its $5.00 budget. Continue?** with the amount spent. Look at what it did, then choose **Continue** or leave it there.
 
 ### Budget settings
 

@@ -8,6 +8,8 @@ icon: Code
 
 This page explains Volt's two layouts, how to switch between them, and what stays the same when you do.
 
+<Screenshot src="/docs/shots/get-started/ide-mode.webp" alt="Volt in the IDE layout, with the Explorer, an open editor and the Agents side bar" caption="The IDE layout: the full VS Code workbench with your chats beside it." />
+
 ## Two layouts of one window
 
 | | Agent layout | IDE layout |
@@ -88,6 +90,25 @@ A chat opens as an editor tab, so you can split it beside code. Its tab has **Ne
 
 What does not carry over is the arrangement: the right panel, its tabs and the chat side toolbar belong to the agent
 layout, and editor groups belong to the IDE layout.
+
+## Example: hand a stack trace to the agent while you debug
+
+You are stepping through `parseInvoice.ts` in the IDE layout and see a value that should not be `undefined`.
+
+1. Select the lines that read the value and press <kbd>⌘</kbd><kbd>L</kbd> (<kbd>Ctrl</kbd><kbd>L</kbd>) for **Add to
+   Chat**. The selection goes into the composer.
+2. Type the question and press <kbd>Enter</kbd>:
+
+   ```text
+   lineItems is undefined here when the invoice has no rows. Find every caller that can pass that and
+   fix it at the source, not with a guard here.
+   ```
+
+3. Keep debugging. The chat runs in its own tab beside the code.
+4. When the edits arrive they show in the editor. Press <kbd>⌘</kbd><kbd>Y</kbd> (<kbd>Ctrl</kbd><kbd>Y</kbd>) to keep a
+   change, or <kbd>⌘</kbd><kbd>N</kbd> (<kbd>Ctrl</kbd><kbd>N</kbd>) to undo it.
+5. If the fix touched many files, run **Agent Mode** from the command palette and review them in the agent layout. It is
+   the same chat, with the same pending edits.
 
 ## When to use which
 

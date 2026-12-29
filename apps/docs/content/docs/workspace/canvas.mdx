@@ -7,7 +7,9 @@ description: >-
 icon: Frame
 ---
 
-The canvas is a board of live screens that agents design and you comment on. It also lays out documents: proposals, reports, decks and posts. This page covers both uses, commenting, versions and export.
+The canvas is a board of live screens that agents design and you comment on. Use it to settle how something looks before anyone writes the real code. It also lays out documents: proposals, reports, decks and posts.
+
+<Screenshot src="/docs/shots/workspace/canvas.webp" alt="A design canvas with several screens in device frames, linked by flow arrows" caption="Screens of one flow on a canvas." />
 
 ## Open a canvas
 
@@ -35,9 +37,44 @@ A design canvas holds frames: rendered pages in device frames, linked by flow ar
 | **Copy HTML**, **Save as HTML File** | Takes a screen's markup out. |
 | **Open on the Scratch Board** | Sends a picture to Scratch. |
 
+## Example: design an onboarding flow, then build it
+
+<Steps>
+<Step>
+Ask for the screens, and say what each one is for:
+
+```text
+Design a 3-screen onboarding for our habit tracker on a canvas, for iPhone: pick a goal,
+choose reminder times, and a summary with a Start button. Use the colours and type in
+src/theme.ts. Link the screens in order.
+```
+</Step>
+<Step>
+The card reads "Designing 3 screens". Click it, then **Play prototype** to click through the flow as a user would.
+</Step>
+<Step>
+The reminder screen feels heavy. Choose **Make Variations** on it. Three versions appear side by side, with the agent's recommendation.
+</Step>
+<Step>
+Press <kbd>C</kbd>, click the time picker in the one you like, and write "Use this one, but default to 8:00". Press <kbd>⌘</kbd><kbd>Enter</kbd> to send it.
+</Step>
+<Step>
+When it looks right, ask in the same chat:
+
+```text
+Build these screens in the app with our own components, using the second variation of the
+reminder screen.
+```
+</Step>
+</Steps>
+
+The agent reads the canvas with `canvas_read`, so it builds from the design you approved and not from a description of it.
+
 ## Documents, decks and pages
 
 The same canvas lays out documents as pages: A4, Letter, 16:9 slide or square. They are drawn as a spread on light paper and print at their size. Pages stream in as sheets while the agent writes them ("Laying out 4 pages").
+
+<Screenshot src="/docs/shots/workspace/canvas-2.webp" alt="A document laid out as a spread of pages on a canvas" caption="A document as pages, ready to export." />
 
 - The **Pages** menu jumps to a page.
 - **All Pages** shows the spread. **One Page** shows a single page with **Previous Page** and **Next Page** (<kbd>←</kbd> and <kbd>→</kbd>).
@@ -55,6 +92,17 @@ The **Export** menu offers:
 | **PNG of Every Page** | A folder of pictures. |
 
 After an export, **Show in Folder** reveals the file. Export works in the Volt desktop app. Agents export with `canvas_export`, which saves into the project by default.
+
+### Example: a client proposal as a PDF
+
+```text
+Lay out a 4-page A4 proposal on a canvas from notes/acme-call.md: a cover, the problem in
+their words, our plan with a timeline, and pricing. Keep every number from the notes.
+```
+
+Read it with **One Page** and <kbd>→</kbd>. Drag over the pricing table, comment "Add a yearly total row", and send it. Then open **Export** and choose **Export as PDF**. **Show in Folder** reveals the file to attach to your email.
+
+If the client prefers the earlier pricing, open **Versions**, pick that version and choose **Restore**.
 
 ## Comment on a design
 

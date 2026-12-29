@@ -7,7 +7,9 @@ description: >-
 icon: NotebookPen
 ---
 
-Notes is a page for rich notes that you and your agents both read and write. This page covers writing a note, drawings, sending a note to a chat, editing a plan in Notes, and export.
+Notes is a page for rich notes that you and your agents both read and write. Collect what you know in a note, then hand it to a chat when it is ready to become work.
+
+<Screenshot src="/docs/shots/workspace/notes.webp" alt="A note open beside the chat: the Release checklist the agent wrote, with its checklist" caption="A note the agent wrote, open beside the chat." />
 
 ## Open Notes
 
@@ -53,6 +55,29 @@ The first line is the **Title**. The formatting menu covers:
 
 When you send, you choose **Whole note** or the selection, and where it goes: into the chat beside the note, or to a new chat, either started now or as a draft to add to.
 
+### Example: turn call notes into a feature
+
+You take notes during a customer call:
+
+> **CSV export: call with Acme**
+>
+> - They export every Monday and paste it into Sheets
+> - Need: date range, only paid invoices, amounts without the currency sign
+> - Does not matter: PDF, scheduling
+> - [ ] Ask Sam whether refunds are separate rows
+
+1. After the call, tick off the question and write down the answer.
+2. Select the lines that matter and leave out the small talk.
+3. Choose **Implement as a Plan**. A new chat builds what the note describes, and you stay in Notes.
+
+To talk it over first, use **Add Selection to Chat** instead and ask:
+
+```text
+What is missing from this before you could build it? List questions only.
+```
+
+Copy the answers you settle on back into the note, so the next person finds them.
+
 ## Edit a plan in Notes
 
 A plan an agent proposes can be edited as a note.
@@ -74,6 +99,17 @@ If the chat the plan came from is no longer open, use **Send** to start a new ch
 ## Notes and agents
 
 Agents write notes with `note_write` and read them with `note_read`. When an agent writes a note, the chat shows a note card that opens the note beside the chat.
+
+### Example: have an agent write the handover
+
+At the end of a long chat:
+
+```text
+Write a note called "Billing migration: handover". What is done, what is left as a
+checklist, the commands to run it locally, and the two decisions we made and why.
+```
+
+A note card appears in the reply. Click it to read the note beside the chat, fix what is off, and choose **Pin Note**. Tomorrow, open a new chat, choose **Add Note to Chat**, and say "Continue with the first open item".
 
 ## Copy and export
 

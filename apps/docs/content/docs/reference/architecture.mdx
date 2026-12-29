@@ -68,6 +68,17 @@ flowchart LR
   main --> ext
 ```
 
+### Example: one message, from the composer and back
+
+You send "Fix the failing login test" to Claude Code in a sandboxed chat.
+
+1. The agent window sends the message to the agent server over the WebSocket.
+2. The orchestrator records it as an event, then starts the turn.
+3. `SandboxManager` starts Claude Code in the chat's sandbox, if it is not running yet. Volt passes it the message over ACP.
+4. Claude Code calls its model. The request goes through the network broker, which allows the agent's own API.
+5. Claude Code calls Volt's `tests` tool over MCP. The sandbox gate and the access broker check the call, and the tests run in the chat's sandbox.
+6. The reply, tool calls and edits stream back as numbered events. Every connected window, browser and phone shows them.
+
 ## The Electron main process
 
 The main process starts windows and hosts the platform services under `src/vs/platform`. Volt's services there

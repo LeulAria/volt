@@ -63,6 +63,28 @@ The agent server runs your chats outside the window. Most "chat is not loading" 
 | The port is taken | The server prefers one port per profile in the range 47100 to 47899. Stop the other process, or start with `npx volt-run --port <n>`. |
 | You want to watch the server | Run `npx volt-run --verbose`, which prints the server's log as it runs. |
 
+### Example: chats do not load after an update
+
+The window opens, but the chat list stays empty.
+
+1. See whether the server runs, and from which build:
+
+```sh
+npx volt-run status
+```
+
+2. Open the file on the **Log** line and read the last lines. They name the cause if the server failed.
+3. Stop the server. This also stops any agent that is still working:
+
+```sh
+npx volt-run stop
+```
+
+4. Reopen Volt. It starts the server again, and your chats load from the history on disk.
+
+If the list is still empty, [open an issue](https://github.com/LeulAria/volt/issues/new/choose) with the `status` output
+and the end of the log.
+
 ## Cloud machines and Volt Relay
 
 [Cloud machines](/docs/remote/cloud-machines) maps every setup check to its fix. The short version:

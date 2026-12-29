@@ -10,6 +10,8 @@ import { Step, Steps } from "fumadocs-ui/components/steps";
 
 This page shows how to run a chat on a machine other than the one in front of you.
 
+<Screenshot src="/docs/shots/remote/cloud-machines.webp" alt="The Machines page in Fleet with this computer, connected computers and AWS machines" caption="Fleet > Machines lists every machine your chats can run on." />
+
 Volt can launch a machine in your own AWS account and run the agent there, or use a computer you already own. You watch
 and steer the chat from Volt on your Mac, the web or your phone.
 
@@ -156,7 +158,7 @@ under **How machines connect**.
 | Open a window on the machine | No | Yes |
 | Terminal on the machine | No | Yes |
 | Forwarded ports | No | Yes |
-| Agent sign-in on the machine | Not delivered by Volt yet. See [Limits](#limits) | Set up on the machine |
+| Agent sign-in on the machine | Claude, with a saved setup token. See [Sign in to Claude on relay machines](#sign-in-to-claude-on-relay-machines) | Set up on the machine |
 
 If you set neither, Volt uses Tailscale when a join key is already saved, and Volt Relay otherwise. Volt only shows the
 checks of the way in use.
@@ -215,6 +217,15 @@ Choose **Check Again**. The **Volt Relay** check shows the relay's address when 
 
 </Step>
 </Steps>
+
+### Sign in to Claude on relay machines
+
+Save a Claude setup token once, and each new relay machine starts with Claude signed in.
+
+1. In **Set Up AWS Machines**, choose **Claude on Machines**.
+2. Choose **Create One in a Terminal…**, which runs `claude setup-token`, or **Paste a Setup Token** if you have one. It starts with `sk-ant-oat`.
+
+The check **Claude on new machines** then reads **Setup token saved**. The token is kept encrypted on this Mac.
 
 ## Connect with Tailscale
 
@@ -295,6 +306,8 @@ Pick **New AWS Machine** in **Run on** under the composer, or in **Fleet > Machi
 Search the sizes with their prices in your region, for example `t4g.large`, `8 GiB` or `gpu`. When you start from a
 prompt, Volt marks a size as **Recommended for this prompt**.
 
+<Screenshot src="/docs/shots/remote/cloud-machines-2.webp" alt="The size picker for a new AWS machine, listing sizes with their hourly prices" caption="Pick a size. Prices are for your region." />
+
 </Step>
 <Step>
 
@@ -336,6 +349,24 @@ On a Tailscale machine, **Open Window** opens a Volt window on the machine.
 </Step>
 </Steps>
 
+## Example: run a long refactor overnight
+
+A refactor will take hours, and you want to close your laptop. Run it on an AWS machine that stops by itself.
+
+1. In a new chat on your project, write the prompt:
+
+> Replace every use of `moment` in `src/` with `date-fns`. Work folder by folder, and run the tests after each one.
+> Finish with a list of the places where the output format could change.
+
+2. Open **Run on** under the composer and choose **New AWS Machine**.
+3. Pick the size marked **Recommended for this prompt**, or `t4g.large` for a mid-sized project.
+4. Set **Lifetime** to 12 hours, so a forgotten machine cannot bill for days, and launch.
+5. Wait for **Ready**. If the chat has not started on the machine, pick the machine in **Run on** and send.
+6. In the morning, open the chat, read the result and choose **Bring Code to This Mac**.
+7. Remove the machine in **Fleet > Machines** when you have the code.
+
+You get the changes in your local project, ready to review. Bring the code over before the lifetime ends.
+
 ## Stop or remove a machine
 
 Machines are listed in **Fleet > Machines** and in **Volt Settings > Cloud Machines**.
@@ -365,7 +396,7 @@ Machines run in your AWS account, and AWS bills you directly. Volt adds no charg
 ## Limits
 
 - **Relay machines have no window, terminal or port forwarding.** They take chats as runners. Use Tailscale when you need those.
-- **Agent sign-in is not delivered to relay machines yet.** Volt does not copy your Claude or Codex sign-in to a relay machine, so its agent has no credentials until you provide them on that machine. This is being worked on.
+- **Your own sign-ins are not copied to relay machines.** Claude works there with a [saved setup token](#sign-in-to-claude-on-relay-machines). Other agents need credentials you provide on that machine.
 - **Credentials stay out of the machine's setup.** Each machine gets a one-off key. Your credentials are not put in machine images, user-data or logs.
 
 ## Connect your own computer
@@ -442,5 +473,5 @@ Open **Check setup** and find the check that needs attention. Each row below is 
 | The size list says **No sizes. Check your AWS setup.** | The **List instance types** check is failing, or the region has no offerings for that search. Open **Check setup**. |
 | A launch stops at **Join your tailnet** | The join key was already used, expired, or lacks the tag `tag:volt-worker`, or the policy has no `tagOwners` entry for it. |
 | A launch stops at **Connect to Volt Relay** | The relay is not reachable from AWS. Open its address from a network outside your own. |
-| A chat on a relay machine cannot reach a model | See [Limits](#limits): agent sign-in is not delivered to relay machines yet. |
+| A chat on a relay machine cannot reach a model | Its agent is not signed in. For Claude, [save a setup token](#sign-in-to-claude-on-relay-machines) and launch a new machine. For other agents, see [Limits](#limits). |
 | You are not sure anything is still running | Open **Fleet > Machines**, or the EC2 page of the AWS Console for your region. |

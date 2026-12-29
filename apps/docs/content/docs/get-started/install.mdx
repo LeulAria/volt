@@ -9,6 +9,8 @@ icon: ArrowDownToLine
 This page shows how to install Volt on each platform, open it for the first time, use it from the terminal, choose a
 release channel, update it and remove it.
 
+<Screenshot src="/docs/shots/get-started/install.webp" alt="A newly opened Volt window with the chat list on the left and an empty composer in the middle" caption="Volt on first launch, ready for a project and a prompt." />
+
 ## Platforms and downloads
 
 Volt is in public beta. Get the latest build from the [download page](/download) or from
@@ -226,6 +228,29 @@ volt --help
 ```
 
 The [CLI reference](/docs/reference/cli) lists the rest.
+
+## Example: from a clean Mac to a first answer
+
+You have a new Mac, a Claude plan and a repository on GitHub.
+
+1. Install Volt from Terminal and open it:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/LeulAria/VOLT/main/install.sh | bash
+   open -a Volt
+   ```
+
+2. Press <kbd>⌘</kbd><kbd>,</kbd>, choose **Providers & Models** and pick **Claude**. It reads **Not installed**, so
+   choose **Install**, then **Sign In**. Both run in a terminal inside Volt.
+3. Press <kbd>⌘</kbd><kbd>⌥</kbd><kbd>A</kbd> for **Add Project** and pick your GitHub repository. The chat list shows
+   **Cloning** until it is ready.
+4. Press <kbd>⌘</kbd><kbd>N</kbd>, set the mode to **Ask** and send a question that changes nothing:
+
+   ```text
+   What does this project do, how do I run it, and which three files should I read first?
+   ```
+
+You get a summary based on the files the agent read, and you know the install, the sign-in and the project all work.
 
 ## Release channels
 

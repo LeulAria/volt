@@ -9,6 +9,8 @@ icon: Zap
 This page takes you from a fresh install to a first committed change. It takes about ten minutes and uses the names
 you see in the window.
 
+<Screenshot src="/docs/shots/get-started/quickstart.webp" alt="A finished first turn: the agent fixed a discount bug, ran the tests, and the Files Changed card lists cart.js" caption="Where this page ends up: a finished turn, ready to review." />
+
 ## Before you start
 
 - Volt is installed. If not, see [Install Volt](/docs/get-started/install).
@@ -84,7 +86,7 @@ of the window.
 | Branch | The branch to work on. Leave it as it is. |
 | **Run on** | Your computer (**This Mac** or **This PC**). **New Worktree** gives the chat an isolated copy of the repository instead. |
 | Model | The agent and model that answer. **Auto** lets Volt choose. |
-| Access | **Supervised**, the default. The agent asks before it does anything risky. |
+| Access | **Supervised**, so the agent asks before commands and file changes. The default is **Full access**, which does not ask. |
 
 </Step>
 <Step>
@@ -115,7 +117,7 @@ The reply streams in as steps. Each step says what the agent is doing: **Thinkin
 - **Stop** ends the turn.
 - Send another message while the agent works and it waits in the queue. See
   [Queue and steering](/docs/agents/queue-and-steering).
-- In **Supervised** access the agent stops and asks before a risky action. Answer in the chat.
+- In **Supervised** access the agent stops and asks before a command or a file change. Answer in the chat.
 - The **Progress** section of the side toolbar, at the right edge of the chat, shows the task list and background
   work.
 
@@ -124,6 +126,8 @@ When the turn ends, a chip above the composer says **Worked for** and how long i
 ## 5. Review the changes
 
 Every agent edit is pending until you decide.
+
+<Screenshot src="/docs/shots/get-started/quickstart-2.webp" alt="A diff of an agent's edit with Keep and Undo on the changed lines" caption="Each change waits for Keep or Undo." />
 
 <Steps>
 <Step>
@@ -193,6 +197,32 @@ opens the pull request form. See [Commits and pull requests](/docs/workspace/com
 </Steps>
 
 You can also commit from **Source Control** in the files sidebar, as in any VS Code editor.
+
+## Example: fix a failing test
+
+The same six steps on a real problem. `npm test` fails in `date.test.ts` and you do not know why.
+
+1. Start a chat in the project and choose **Agent** mode.
+2. Type `@`, pick the test file, and send:
+
+   ```text
+   @date.test.ts fails on "formats the last day of the month". Run it, find the cause, and fix the
+   code, not the test. Then run the whole suite.
+   ```
+
+3. Watch the steps. **Running** shows the failing output, **Reading** and **Editing** show the fix, and a second
+   **Running** shows the suite. In **Supervised** access, approve the test command when asked.
+4. Open the changed file under **Files Changed** and check the diff. Choose **Keep**.
+5. The fix is right but you want one more case. Send a follow-up in the same chat:
+
+   ```text
+   Add a test for February in a leap year.
+   ```
+
+6. Choose **Keep All**, click **Draft Commits**, read the message and click **Commit**.
+
+You end with a fix, a new test and a commit. The Turn audit card under the reply shows whether "all tests pass" matches
+what the turn ran.
 
 ## What to try next
 

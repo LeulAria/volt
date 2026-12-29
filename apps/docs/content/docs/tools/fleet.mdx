@@ -6,8 +6,10 @@ description: >-
 icon: LayoutGrid
 ---
 
-This page covers Fleet, the place to check on many agents at once: what each one is doing, what waits on you, which
-background processes they started, and the machines they run on.
+Fleet is the place to check on many agents at once: what each one is doing, what waits on you, which background
+processes they started, and the machines they run on.
+
+<Screenshot src="/docs/shots/tools/fleet.webp" alt="The Fleet page with its stats strip, the Needs you inbox and a row per agent" caption="Fleet: every agent on one page." />
 
 ## Open Fleet
 
@@ -51,6 +53,23 @@ The icon carries a count badge of what needs you, so you can see from any page t
 | **Failed** | The last run failed |
 
 Answer in place with **Allow**, **Deny** or a reply, without opening the chat. **Open Chat** takes you to it.
+
+## Example: clear the morning queue in five minutes
+
+You left six agents running last night. Open Fleet and read it from the top.
+
+1. The stats strip says **Needs you** 2, **Finished** 3, **Working** 1.
+2. The first row in **Needs you** is an **Approval**: an agent wants to run a migration on the local database. The
+   command is right, so press **Allow** in the row.
+3. The second is a **Question**: "Keep the old endpoint for one release?" Type the reply in place:
+
+   > Yes, keep it, and log a deprecation warning when it is called.
+
+4. Open the three finished chats one by one and review their changes.
+5. Under **Background processes**, a dev server from yesterday has **Failed**. Click it, read the output, and choose
+   **Ask Agent to Fix**. If you no longer need it, choose **Dismiss**.
+
+The badge on the **Fleet** icon is gone, and you opened only the chats that were worth opening.
 
 ## Agents
 
@@ -170,6 +189,17 @@ a window on it, **Launch Again** starts the same size again, and **Remove…** r
 | What failed today? | What's in review? |
 
 **New Chat** starts over, and **Close** hides the panel.
+
+### Example: find out who is touching what
+
+Before you start on the billing code, open **Ask** and type:
+
+```text
+Is any agent working on billing right now? Which files has it changed, and is it waiting
+on me?
+```
+
+If a chat is already on it, open that chat and add your request there. If not, start a new one in its own worktree.
 
 ## Agents can read the fleet too
 

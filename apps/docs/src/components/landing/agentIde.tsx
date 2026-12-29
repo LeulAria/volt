@@ -4,10 +4,10 @@ import { Reveal, SectionHeading } from "./primitives";
 
 const SHOTS = [
   {
-    src: "/volt-ipad-chat.jpg",
-    width: 868,
-    height: 868,
-    alt: "Volt on an iPad: the sidebar with workspaces and finished chats next to an agent conversation",
+    src: "/volt-ipad-sidebar.webp",
+    width: 1736,
+    height: 1736,
+    alt: "Volt on an iPad: a working chat folded open in the sidebar with its subagents, side chats, scripts and artifacts, next to the agent's conversation",
   },
   {
     src: "/volt-ipad-tools.jpg",

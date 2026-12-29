@@ -9,6 +9,8 @@ icon: Puzzle
 This page shows how to extend what your agents know and do: write a skill, install a plugin, and manage rules,
 commands, hooks and memories on the **Skills & Plugins** page.
 
+<Screenshot src="/docs/shots/customize/skills-and-plugins.webp" alt="Agent Resources open on Skills, listing installed skills with their files and scope" caption="Every installed skill, with its scope." />
+
 ## Open Skills & Plugins
 
 - Choose the **Skills & Plugins** icon in the sidebar's icon column. It swaps the chat list for a tree of plugins, MCP servers, skills, rules and hooks, and each one opens beside it.
@@ -108,6 +110,34 @@ Type `/release-notes` in the composer, or describe the task and let the agent pi
 Choose **Browse Marketplace**, search, and choose **Add**. Pick the scope under **Add the skill for**. Volt confirms
 with the command to use, such as `/release-notes`.
 
+## Example: a pull request checklist your whole team uses
+
+Reviews keep finding the same gaps: no test, no changelog line. Put the checklist in the repository, so every
+teammate's agent follows it.
+
+1. In **Skills & Plugins > Skills**, choose **New**, pick the workspace and name it `pr-ready`.
+2. Fill in the `SKILL.md` Volt opens:
+
+```md
+---
+name: pr-ready
+description: Check a branch before opening a pull request. Use when asked if work is ready for review.
+---
+
+1. Read the diff against main.
+2. Check that every changed behavior has a test. Name the ones that do not.
+3. Check that CHANGELOG.md has a line for each user-facing change.
+4. Run the test suite.
+5. Report what is missing. Do not fix anything until asked.
+```
+
+3. In a chat on your branch, send:
+
+> /pr-ready
+
+The agent answers with what is missing. Commit `.volt/skills/pr-ready/SKILL.md` and your team has the skill after the
+next pull.
+
 ## Plugins
 
 A plugin is a bundle. Installing one adds its skills, rules, commands and MCP servers, and they are available in new
@@ -148,6 +178,40 @@ Project hooks only run in trusted workspaces. The **Execution Log** lists each r
 | --- | --- | --- |
 | `volt.agent.hooks.enabled` | `true` | Run hooks from `.volt/hooks.json` around the agent's tool calls, prompts and stops. |
 | `volt.agent.hooks.thirdParty` | `true` | Also run hooks configured for Claude Code and Cursor, and the hooks of installed plugins, when Volt's own agent works. |
+
+### Example: block a command with a hook
+
+Your team publishes from CI only, so no agent should ever run `npm publish`.
+
+1. Create `.volt/hooks.json` in the project:
+
+```json
+{
+  "version": 1,
+  "hooks": {
+    "beforeShellExecution": [{ "command": ".volt/hooks/no-publish.sh" }]
+  }
+}
+```
+
+2. Create `.volt/hooks/no-publish.sh`. The hook gets the event as JSON on standard input, and exit code 2 blocks the command:
+
+```bash
+#!/bin/bash
+if grep -q 'npm publish'; then
+  echo "Publishing runs in CI only." >&2
+  exit 2
+fi
+```
+
+3. Make it executable with `chmod +x .volt/hooks/no-publish.sh`.
+4. Ask an agent to test it:
+
+> Run `npm publish --dry-run`.
+
+The command does not run, and the **Execution Log** under **Skills & Plugins > Hooks** shows the run as **Blocked**.
+
+<Screenshot src="/docs/shots/customize/skills-and-plugins-2.webp" alt="The Hooks section with its Execution Log listing recent hook runs and their results" caption="The Execution Log shows what each hook did." />
 
 ## Memories
 

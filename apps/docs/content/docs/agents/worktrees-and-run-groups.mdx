@@ -10,6 +10,8 @@ icon: GitBranch
 This page explains how to keep parallel agents apart with Git worktrees, how Volt stores and cleans them up, and how to
 run the same prompt on several models as a model comparison.
 
+<Screenshot src="/docs/shots/agents/worktrees-and-run-groups.webp" alt="A run group: one prompt running on several models, each in its own worktree, with their results side by side" caption="One prompt, several models, each in its own worktree." />
+
 ## A worktree for a chat
 
 By default a chat works in your project's checkout. Two chats in the same checkout edit the same files. Give a chat its
@@ -72,6 +74,25 @@ project. Volt also reads `.cursor/worktrees.json`, and uses its own file first.
 | `setup-worktree-windows` | Windows. |
 
 A value is a list of commands, one per entry, or a single string with the path of a script.
+
+## Example: fix a failing test while you keep coding
+
+You are in the middle of a feature with uncommitted changes when CI goes red on `main`.
+
+1. Press <kbd>⌘</kbd><kbd>N</kbd> (<kbd>Ctrl</kbd><kbd>N</kbd>) and pick **New Worktree**. The new branch starts from
+   `HEAD`, so your uncommitted work is not in it.
+2. Send:
+
+   ```text
+   The test "retries on 503" in http.test.ts fails on CI. Run it 20 times to reproduce it, find the
+   race, and fix it without raising the timeout.
+   ```
+
+3. The setup card runs `npm ci` from `.volt/worktrees.json`, then the agent starts. You go on typing in your own
+   checkout. Its test runs and edits happen in another folder.
+4. When the chat reads **Done**, review the change, commit it and open a pull request from its branch.
+
+Your feature branch, your open files and your uncommitted work were never touched.
 
 ## Where worktrees live
 
@@ -162,6 +183,32 @@ The other runs are archived. Tick **Also delete their worktrees and branches** t
 <Callout type="warn" title="Deleting worktrees loses uncommitted work">
   Uncommitted changes in a deleted worktree are lost.
 </Callout>
+
+<Screenshot src="/docs/shots/agents/worktrees-and-run-groups-2.webp" alt="A model comparison with one card per run showing time, tokens, cost, files and lines" caption="A model comparison: one prompt, several runs, side by side." />
+
+### Example: race three models on a refactor
+
+`useCheckout.ts` has grown to 600 lines and there is more than one good way to split it. Pick three models in the model
+picker and send one prompt to all of them:
+
+```text
+Split useCheckout.ts into smaller hooks. Do not change behavior or the component's props. All existing
+tests must pass without edits.
+```
+
+1. Wait until the runs read **Done**. In **Overview**, compare **Files** and **Lines** first. A run that changed far more
+   than the others needs a closer look.
+2. Tick the two best runs and diff them against each other.
+3. One has the better structure but kept a dead helper. Use **Send follow-up** on that run only:
+
+   ```text
+   Remove formatLegacyTotal, nothing calls it now.
+   ```
+
+4. Choose **Pick winner**, then **Open a pull request**. Tick **Also delete their worktrees and branches** to clean up the
+   other two.
+
+You pay for every run, so use this when the choice matters and not for small edits.
 
 ### Run states
 

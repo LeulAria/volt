@@ -8,8 +8,9 @@ icon: AudioLines
 
 Volt can play a soundscape while you work. The music follows your agents: it changes as they read,
 write, browse or delegate, and short cues tell you when an agent needs you, a turn finished or a
-turn failed. This page covers the player, the soundscapes, where the music comes from and every
-Sound setting.
+turn failed.
+
+<Screenshot src="/docs/shots/tools/sound.webp" alt="Volt's sound player opened from the title bar, with its soundscape and volume controls" caption="The sound player." />
 
 ## The player
 
@@ -37,10 +38,37 @@ Three short cues play on top of the music:
 Set their loudness with **Cue volume** (`volt.sound.cueVolume`). At 0 they are off; the music is not
 affected.
 
+### Example: know when to come back, without music
+
+You hand an agent a long refactor and go back to reading. You want to hear when it needs you, and
+nothing else.
+
+1. In **Settings > Sound**, set the music's volume to 0.
+2. Set **Cue volume** to about 70.
+3. Give the agent its task in a way that makes it stop at the right moments:
+
+```text
+Move the date helpers to src/lib/dates.ts and update every import. Ask me before you
+change a public function's signature.
+```
+
+One cue means it has a question or needs an approval. Another means the turn finished, and a third
+that it failed. You can tell which without looking at the screen.
+
+Or in `settings.json`:
+
+```json
+{
+  "volt.sound.volume": 0,
+  "volt.sound.cueVolume": 70
+}
+```
+
 ## Soundscapes
 
 A soundscape is the style of the music. Chats play the default soundscape unless they have one of
-their own.
+their own. To give a chat its own, use **Soundscape for This Chat** beside it in the player, and pick
+**Default** to go back.
 
 | Soundscape | Sound |
 | --- | --- |
@@ -49,6 +77,12 @@ their own.
 | Open Air | Moving air, bowed glass and a little piano. |
 | Deep Focus | Pads and a soft pulse. No melody. |
 | Cinema | Strings to the front, wide and slow. |
+
+### Example: tell two agents apart by ear
+
+One chat fixes production bugs, another writes docs. Give the first **Deep Focus** and leave the
+second on the default. When both run, Volt plays the soundscape of the chat that has its own, so you
+hear that the bug-fixing agent is at work.
 
 ## Where the music comes from
 

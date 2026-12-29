@@ -9,6 +9,8 @@ icon: MessageSquare
 A chat is one conversation with one agent in one project. This page covers the chat list in the sidebar: how to start a
 chat, how to keep the list tidy, and what the state on each row tells you.
 
+<Screenshot src="/docs/shots/agents/chats.webp" alt="The chat list with pinned chats, projects and chats in different states, beside an open chat" caption="The chat list: every chat, its project and what it is doing." />
+
 ## Start a chat
 
 <Steps>
@@ -90,12 +92,45 @@ acts on all of them, for example **Archive 3 Chats**.
 | **Auto-settle** | A switch on each chat. Turn it off to keep this chat out of automatic settling. |
 | **Archive Chat** / **Unarchive** | Moves the chat to **Archived**, or restores it from there. |
 
+<Screenshot src="/docs/shots/agents/chats-2.webp" alt="The right-click menu of a chat in the chat list" caption="Right-click a chat to pin, group, snooze, settle or archive it." />
+
 Groups have their own menu, **Group Actions**: **Rename Group**, **Move to Top** and **Delete Group**.
 
 <Callout type="info" title="Undo">
   Run **Undo Last Chat Settle, Snooze, Archive or Pin** from the command palette to take back the last of these
   actions. The sidebar also offers the undo after each one.
 </Callout>
+
+## Example: run a release day from the chat list
+
+You are shipping version 2.4 and have three jobs that do not depend on each other. Start one chat for each with
+<kbd>⌘</kbd><kbd>N</kbd> (<kbd>Ctrl</kbd><kbd>N</kbd>):
+
+```text
+Write release notes for 2.4 from the commits since the v2.3 tag. Group them by feature, fix and
+breaking change.
+```
+
+```text
+Find every place that still calls the deprecated /v1/orders endpoint and move it to /v2/orders.
+```
+
+```text
+Which of our dependencies have a major update available? List what each would break for us. Do not
+change anything.
+```
+
+Then use the list to keep up:
+
+1. Shift-click the three chats, right-click and choose **Move to Group**, then **New Group**. Name it `2.4`.
+2. Keep working elsewhere. A chat that finishes, fails or needs you comes back to the top, so you only look at the ones
+   that changed.
+3. The endpoint chat reads **Needs your approval to continue**. Open it and answer.
+4. The dependency list is useful, but not today. Right-click it, choose **Snooze…** and **Tomorrow**.
+5. The release notes are done. Copy them and choose **Settle**.
+
+The second job edits code. If another chat in the same project does too, start it in a
+[worktree](/docs/agents/worktrees-and-run-groups).
 
 ## Search chats
 

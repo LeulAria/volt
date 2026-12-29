@@ -10,6 +10,8 @@ import { Step, Steps } from "fumadocs-ui/components/steps";
 
 This page explains what Volt Relay is and how to run one.
 
+<Screenshot src="/docs/shots/remote/relay.webp" alt="The Connect to Volt Relay box asking for the link that volt-relay pair prints" caption="Paste the pairing link to connect to a relay." />
+
 Volt Relay is a small server you host. It does three jobs:
 
 - **Machines.** Runners connect out to the relay and take tasks from Volt. A [cloud machine](/docs/remote/cloud-machines) can connect this way, with no Tailscale.
@@ -141,5 +143,34 @@ Agent credentials stay on the runner's machine. The relay does not hold them.
 
 Once Volt is paired, the relay's runners appear under the relay in **Run on** under the composer. Pick one and the chat
 runs there. A runner has no window, terminal or port forwarding.
+
+## Example: use an office Linux box as a runner
+
+A Linux machine at the office sits idle. Make it take chats, two at a time, without opening a port on it.
+
+1. Where the relay runs, make a pairing code for a runner:
+
+```bash
+volt-relay pair --runner
+```
+
+2. On the Linux box, get the source as in [Run a relay](#run-a-relay), then start only the runner in `apps/relay`:
+
+```bash
+VOLT_RELAY_URL=https://relay.example.com \
+VOLT_RELAY_PAIRING_CODE=<the code> \
+VOLT_RUNNER_NAME=office-linux \
+VOLT_RUNNER_MAX_PARALLEL=2 \
+ANTHROPIC_API_KEY=<your key> \
+npm run runner
+```
+
+3. In Volt, open **Run on** under the composer, pick `office-linux` and send:
+
+> Run the full test suite, find the three slowest tests and make them faster without changing what they check.
+
+The agent works on the Linux box, and you follow the chat in Volt.
+
+## Launch AWS machines through the relay
 
 To launch AWS machines that connect through the relay, see [Cloud machines](/docs/remote/cloud-machines#connect-with-volt-relay).

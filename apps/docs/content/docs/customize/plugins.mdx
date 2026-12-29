@@ -9,6 +9,8 @@ icon: Blocks
 This page is for developers who want to extend Volt itself: add tools agents can call, put buttons and panels in the
 agent window, and add pages to Volt Settings.
 
+<Screenshot src="/docs/shots/customize/plugins.webp" alt="The Plugin Layout page listing buttons, chips and views with the slot each one sits in" caption="Users decide where your buttons and views sit in Settings > Plugin Layout." />
+
 A Volt extension is a normal VS Code extension. It installs from Open VSX, a `.vsix` or a folder, and it can use every
 VS Code API. Running in Volt, it also gets `vscode.volt`. Volt's own features are built the same way, as built-in
 extensions in the `extensions/volt-*` folders of the repository.
@@ -310,6 +312,43 @@ Volt reviews an extension before its code runs, and again on every update.
 - **Updates are held** for the user when the publisher's identity changed, the signature check got worse, or the new version declares Volt capabilities the installed one did not.
 
 See [Sandbox](/docs/security/sandbox) for the model behind this.
+
+## Example: run volt-hello and call its tool
+
+`volt-hello` is the smallest complete extension: one agent tool, one command and a listener for finished turns.
+
+1. Get the code and build it:
+
+```bash
+git clone https://github.com/LeulAria/volt.git
+cd volt/docs/volt/examples/volt-hello
+npm install
+npm run compile
+```
+
+2. In Volt, run **Developer: Install Extension from Location...** from the Command Palette and pick the `volt-hello` folder. Reload the window if Volt asks.
+3. In a chat, ask an agent to use the tool:
+
+> Use hello_remember to save that our staging database is read-only on Fridays.
+
+4. The tool needs `agents.context`, a high capability, so Volt asks you once. Allow it, and the note is saved as a project memory that later chats recall.
+5. Run **Hello Volt: Show Latest Chats** from the Command Palette to see the extension read your chats.
+
+The tool's class is `persists`, so a [sandboxed chat](/docs/security/sandbox#host-tools) is refused. Try it in a chat with the
+sandbox set to **Off**.
+
+The code that registers a tool is short:
+
+```ts
+context.subscriptions.push(
+  volt.tools.registerTool('notes_search', async (input, call) => {
+    const { query } = input as { query: string };
+    return { text: await searchNotes(query) };
+  })
+);
+```
+
+Return `{ error }` instead of `{ text }` to tell the agent what went wrong.
 
 ## Examples
 

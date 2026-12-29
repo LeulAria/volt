@@ -80,7 +80,9 @@ export default function DefaultSearchDialog(props: SharedProps) {
             <kbd className="docs-key">Esc</kbd>
             Close
           </span>
-          <span className="ms-auto">Titles, headings and page text</span>
+          <span className="ms-auto max-sm:hidden">
+            Titles, headings and page text
+          </span>
         </SearchDialogFooter>
       </SearchDialogContent>
     </SearchDialog>

@@ -9,6 +9,8 @@ icon: KeyRound
 This page explains how Volt decides whether an agent may act without asking you: the four access modes, the approval
 prompt, the rules you can save, and the limits that hold in every mode.
 
+<Screenshot src="/docs/shots/security/access-and-permissions.webp" alt="The access picker open in the composer with the Permissions and Sandbox sections" caption="The access picker sets both controls for a chat." />
+
 ## Two controls
 
 | Control | Decides | Where you set it |
@@ -25,12 +27,21 @@ prompt, the rules you can save, and the limits that hold in every mode.
 
 | Mode | What the picker says | Edits | Commands, git, MCP, browser, network, subagents |
 | --- | --- | --- | --- |
-| **Supervised** | Ask before commands and file changes. | Ask | Ask |
-| **Auto-accept edits** | Auto-approve edits, ask before other actions. | Allow | Ask |
-| **Auto** | Supported providers approve routine actions; others still ask. | Allow | Ask, unless the provider approves routine actions itself |
+| **Supervised** | Ask before commands and file changes. | Ask | Ask, except for routine actions |
+| **Auto-accept edits** | Auto-approve edits, ask before other actions. | Allow | Ask, except for routine actions |
+| **Auto** | Supported providers approve routine actions; others still ask. | Allow | Ask, except for routine actions. A provider that approves actions itself asks less |
 | **Full access** | Allows commands and edits without prompts. | Allow | Allow |
 
 Reading, searching, web lookups and questions to you are allowed in every mode.
+
+Routine actions are the low-risk ones. Volt rates each command before it runs:
+
+| Runs without asking | Asks |
+| --- | --- |
+| `ls`, `cat`, `rg` | `rm` |
+| `git status`, `git diff`, `git log` | `git push` |
+| `npm test`, `npm run lint`, `tsc`, `vitest`, `pytest` | `npm install` |
+| A dev server such as `npm run dev`, and local addresses | External addresses, MCP tools and subagents |
 
 - The mode is stored per chat. New chats copy your default.
 - **Plan** and **Ask** [modes](/docs/agents/modes-and-access) deny edits and shell commands outright, whatever the access mode.
@@ -44,6 +55,8 @@ Reading, searching, web lookups and questions to you are allowed in every mode.
 ## The approval prompt
 
 When a rule says ask, the chat shows a card naming the action: **Run command:**, **Edit:**, **Read:** or **Use tool:**.
+
+<Screenshot src="/docs/shots/security/access-and-permissions-2.webp" alt="An approval card in a chat naming a command, with buttons to run or skip it" caption="The agent waits until you answer." />
 
 | Button | What it does |
 | --- | --- |
@@ -61,6 +74,20 @@ When a rule says ask, the chat shows a card naming the action: **Run command:**,
   commands without asking is not stopped. Its commands still show in the Turn audit afterwards.
 </Callout>
 
+## Example: look over a repository you do not trust yet
+
+You cloned a project from the internet and want to know what it does before it can change anything.
+
+1. In a new chat, open the access picker. Under **Permissions** choose **Supervised**, and under **Sandbox** choose **Workspace write**.
+2. Send:
+
+> Explain what this project does and what its install scripts run. Then install the dependencies and run the tests.
+
+3. The agent reads the files without asking. At `npm install`, the card shows the command. Read it, then choose **Run** to allow it once, or **Skip**.
+4. `npm test` is routine, so it runs without a card. The sandbox still limits what it can touch.
+
+You get the explanation first, and nothing is installed until you allow it.
+
 ## Rules
 
 Rules layer on top of the mode's preset. A rule has an action, a resource pattern and an effect.
@@ -74,11 +101,22 @@ Rules layer on top of the mode's preset. A rule has an action, a resource patter
 | Layer | Where it lives |
 | --- | --- |
 | Preset | The access mode |
-| Project rules | **Volt Settings > Security > Project rules**, one rule per line as `action resource effect` |
+| Project rules | **Volt Settings > Security > Project rules**: rules you add with an **Action**, a **Resource** and an **Effect** |
 | Saved approvals | **Volt Settings > Security > Saved approvals**: what you chose **Always** for |
 | Session and mode | The chat's own grants, and the rules of Plan and Ask |
 
 Explicit deny rules still win under Full access.
+
+### Example: never let an agent publish a package
+
+Your chats use Full access, but releases go through CI.
+
+1. Open **Volt Settings > Security > Project rules**.
+2. Under **Add a rule**, set **Action** to `shell`, **Resource** to `npm publish*` and **Effect** to **Deny**.
+3. Choose **Add rule**.
+
+When an agent asks Volt to run `npm publish`, the chat shows **Blocked by** and the rule. **Recent decisions** on the
+same page lists it too. To undo an approval you saved earlier, choose **Revoke** under **Saved approvals**.
 
 ## The hard-deny list
 

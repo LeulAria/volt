@@ -9,6 +9,8 @@ icon: LayoutDashboard
 This page shows how to change the arrangement of the agent window: which layout and look it uses, where each button
 sits, and how to build your own version in the Playground.
 
+<Screenshot src="/docs/shots/customize/customize-volt.webp" alt="The Customize Volt page with the layout and look pickers and the Playground section" caption="Settings > Customize Volt." />
+
 Volt's look and the agent window's layout are files that you or your agent can change. Nothing changes until you pick
 something, and values you set yourself always win. For themes, fonts and the chat background, see
 [Appearance](/docs/customize/appearance).
@@ -186,6 +188,8 @@ shows the look's value as the default.
 The Playground opens a new window with its own chat. Ask for a change, such as "make the left sidebar blue", "hide the
 sidebar" or "rounder message box", and watch it happen in that window.
 
+<Screenshot src="/docs/shots/customize/customize-volt-2.webp" alt="A Playground window with its own chat and the Devtools tab listing the window's layers" caption="A Playground draft, with Devtools beside its chat." />
+
 <Steps>
 <Step>
 
@@ -227,6 +231,41 @@ The flask in the title bar opens the Playground's menu:
 
 </Step>
 </Steps>
+
+## Example: set the window up for reviewing
+
+You spend the afternoon reading what agents changed, and want the diff next to the chat with fewer icons around it.
+
+1. Run **Volt: Switch Layout…** and pick **Review**. Source Control opens in the files sidebar and the tools panel opens.
+2. Run **Volt: Switch Look…** and pick **Compact**, so more of the chat fits on screen.
+3. Right-click **Usage** in the sidebar's icon column and choose **Hide**.
+
+The same choice of layout and look in `settings.json`:
+
+```jsonc
+{
+  "volt.customize.layout": "volt/review",
+  "volt.customize.look": "volt/compact"
+}
+```
+
+Closed a panel by accident? **Reapply Layout** puts the panels back.
+
+## Example: design your own look by asking
+
+You want a calmer window but do not want to learn the token names.
+
+1. Run **Volt: Open Customize Playground**, choose **New customization…** and name it `Quiet`.
+2. In the Playground's chat, send:
+
+> Make the message box less round, use 15px text in the chat, add more space between turns, and hide Usage from the
+> sidebar.
+
+3. The Playground window changes as the agent edits the draft. To point at one part, drag its layer from **Layers** into the chat.
+4. Open the flask menu and choose **Review Changes** to read what it edited.
+5. Choose **Apply to My Volt**. Every window now uses `Quiet`. Edit the draft and apply again to update it.
+
+To go back, run **Volt: Reset Customizations**. Your files stay in `~/.volt/customize`.
 
 ## Commands
 

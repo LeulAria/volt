@@ -10,6 +10,8 @@ icon: Mic
 Volt can listen and speak in three ways: dictation writes your words into the composer, voice chat is a live call with
 your agents, and Read Aloud reads a reply to you. This page covers each one and the **Voice** page of Volt Settings.
 
+<Screenshot src="/docs/shots/agents/voice.webp" alt="A voice call with the chat's agent running in the chat" caption="A voice call with the chat's agent." />
+
 ## Dictation
 
 Click the mic in the composer and speak. Your words appear in the composer as you talk. The button reads
@@ -37,6 +39,22 @@ words and sends one message.
 With **Clean up dictation** on, the prediction model fixes punctuation, misheard names and spoken code (for example
 "agent editor dot ts" becomes `agentEditor.ts`) and drops filler words before the text goes in. When it takes more than
 a few seconds, the text goes in as heard. The model is the one set in [Tab prediction](/docs/agents/tab-prediction).
+
+### Example: dictate a prompt with file names in it
+
+Some prompts are quicker to say than to type. Click the mic and speak:
+
+> um so in agent editor dot ts the scroll position jumps when a new message comes in, uh, keep it where it is unless I'm
+> already at the bottom
+
+With **Clean up dictation** on, the composer gets something close to this:
+
+```text
+In agentEditor.ts the scroll position jumps when a new message comes in. Keep it where it is unless I'm
+already at the bottom.
+```
+
+Read it, fix anything it misheard, and press **Send**.
 
 ### Dictation settings
 
@@ -80,6 +98,21 @@ Use the tray to **Mute**, open **Settings**, **View transcript** or **Hang up**.
 
 The chat shows a card for each call, **Ongoing** or **Ended**, with its length. If you move to another chat during a
 call, **Return** takes you back to it. Voice chat works on desktop, on the web and in the phone app.
+
+<Screenshot src="/docs/shots/agents/voice-2.webp" alt="A voice chat in progress, with the call tray above the composer" caption="A voice chat in progress." />
+
+### Example: work through a bug away from the keyboard
+
+You are making coffee and want a flaky test looked at. Open the project's chat, click **Start voice chat** and say:
+
+> Run the upload tests ten times and tell me how often they fail.
+
+The voice sends that to the chat's agent. When the turn finishes, it tells you the result. You go on:
+
+> Find out why, but don't change anything yet.
+
+You hear the cause and say "go ahead and fix it". Back at your desk, choose **Hang up**. The work is in the chat like any
+other turn, with its edits waiting for you to keep or undo, and **View transcript** shows what was said.
 
 ### Voice models
 

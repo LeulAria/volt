@@ -77,7 +77,8 @@ function Home() {
         aria-hidden
         className="scroll-progress pointer-events-none fixed inset-x-0 top-0 z-50 h-px bg-[#ff8a5a]"
       />
-      <section className="home-shell relative min-h-dvh md:h-[100vh] md:overflow-hidden">
+      <SiteHeader spacer={false} />
+      <section className="home-shell relative min-h-dvh md:h-svh md:min-h-0 md:overflow-hidden">
         <img
           src="/hero-backdrop.webp"
           alt=""
@@ -95,22 +96,23 @@ function Home() {
           aria-hidden
           className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] h-40 bg-gradient-to-b from-transparent to-[#0a0d0c]"
         />
-        <div className="relative z-10 flex min-h-dvh flex-col md:h-[100vh] md:min-h-0 md:overflow-hidden">
-          <SiteHeader />
+        <div className="relative z-10 flex min-h-dvh flex-col md:h-svh md:min-h-0 md:overflow-hidden">
+          {/* the fixed header's room */}
+          <div aria-hidden className="h-16 shrink-0" />
 
-          <div className="relative z-0 flex min-h-0 flex-1 flex-col md:min-h-0 md:flex-1">
-            <div className="relative z-0 flex flex-1 items-center justify-center px-4 py-2 sm:px-5 sm:py-6 md:flex-none md:px-4 md:py-1">
-              <div className="relative">
-                {/* the drawing sits a little inside its slot */}
-                <div className="absolute inset-0 scale-[0.82]">
-                  <HeroGeometry />
-                </div>
-                {/* square slot the construction drawing scales into */}
-                <div className="relative mx-auto aspect-square size-[min(76vw,320px)] sm:size-[min(46vw,300px)] md:mx-0 md:size-auto md:h-[min(60vh,680px)] md:max-h-[min(92vw,680px)] md:w-auto md:max-w-[min(92vw,680px)] md:shrink-0" />
+          <div className="relative z-0 flex min-h-0 flex-1 flex-col">
+            {/* The room between the header and the wordmark. The drawing is centred in it and sized from
+                its height, so it never reaches either: its lines span 1.12x the box (89cqh). The
+                negative margin takes in the blank line above the wordmark. */}
+            {/* Below md the hero grows with its content, so the box has no height of its own to size
+                from (cqh reads 0 there): phones get a plain width and room for the drawing's lines. */}
+            <div className="relative z-0 -mb-8 flex min-h-[300px] flex-1 items-center justify-center md:min-h-0 md:[container-type:size]">
+              <div className="relative aspect-square w-[min(62vw,262px)] shrink-0 md:w-[min(75vw,49svh,680px,89cqh)]">
+                <HeroGeometry />
               </div>
             </div>
 
-            <div className="relative z-20 flex shrink-0 flex-col px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-1 max-md:mt-auto sm:px-6 sm:pb-10 md:-mt-[calc(min(60vh,680px)+0.5rem)] md:h-[calc(100vh-2.75rem)] md:justify-end md:px-10 md:pb-6 md:pt-0 lg:px-12">
+            <div className="relative z-20 flex shrink-0 flex-col px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-[max(2.5rem,env(safe-area-inset-bottom))] md:px-10 md:pb-[max(1.5rem,env(safe-area-inset-bottom))] lg:px-12">
               <div className="mx-auto w-full max-w-[1200px]">
                 <div className="flex flex-col">
                   <div className="min-w-0">
@@ -128,21 +130,22 @@ function Home() {
                         <div className="flex flex-col gap-2">
                           <span
                             data-hero-line
-                            className="mt-2 block max-w-xl text-balance text-[20px] leading-tight text-white sm:mt-1.5 sm:text-xl md:mt-2 md:text-[32px] md:leading-[1.1]"
+                            className="mt-2 block max-w-xl text-balance text-[20px] leading-tight tracking-[-0.02em] text-white md:text-[32px] md:leading-[1.15]"
                           >
                             The agentic development workspace.
                           </span>
                         </div>
                       </h1>
+                      {/* its name shares the wordmark's baseline and ends on the column's edge */}
                       <PhotoPlace
                         place={PLACES.axum}
                         compact
-                        className="absolute top-0 right-0 md:hidden"
+                        className="absolute top-5 -right-3 sm:top-7 md:hidden"
                       />
                     </div>
 
                     <div data-hero="rest">
-                      <div className="mt-4 w-full text-[14px] leading-relaxed text-white sm:mt-3 sm:text-sm md:text-[15px] md:leading-snug">
+                      <div className="mt-3 w-full text-[14px] leading-relaxed text-white md:text-[15px] md:leading-normal">
                         <p className="max-w-xl text-pretty">
                           Workspace, editor, Git, and terminal, unified in one
                           lightning-fast surface.
@@ -154,24 +157,25 @@ function Home() {
                   </div>
                 </div>
 
-                <div data-hero="rest" className="mt-6 w-full min-w-0 sm:mt-6">
-                  <div className="flex w-full min-w-0 flex-col gap-6 md:flex-row md:items-end md:justify-between md:gap-8">
-                    {/* Below md: 2 lines (curl, then platforms). md+: one line with curl capped at 300px */}
-                    <div className="flex w-full min-w-0 flex-col gap-3 md:flex-row md:items-end md:gap-3">
-                      <div className="flex w-full min-w-0 flex-col md:w-auto md:max-w-[300px] md:shrink-0">
-                        <div className="mb-1 w-fit text-[12.5px] font-medium text-white/45">
+                <div data-hero="rest" className="mt-6 w-full min-w-0">
+                  <div className="flex w-full min-w-0 items-end gap-8">
+                    {/* Below md: 2 lines (curl, then platforms), 44px controls. md+: one 36px line. */}
+                    <div className="flex w-full min-w-0 flex-col gap-2.5 md:w-auto md:shrink-0 md:flex-row md:items-end">
+                      <div className="flex w-full min-w-0 flex-col md:w-[300px] lg:w-[260px] xl:w-[300px]">
+                        <div className="mb-2 w-fit text-[12.5px] font-medium leading-none text-white/45">
                           Install
                         </div>
-                        <InstallCommand />
+                        <InstallCommand className="max-md:h-11 max-md:[&_button]:h-8" />
                       </div>
 
                       {/* Mac + Win + Linux — single row; Mac grows, platform icons fixed size */}
-                      <div className="w-full min-w-0 md:w-auto md:overflow-visible">
+                      <div className="w-full min-w-0 md:w-auto md:shrink-0">
                         <DownloadButtons />
                       </div>
                     </div>
 
-                    <div className="hidden w-full min-w-0 lg:block">
+                    {/* takes what the controls leave, and ends on the column's edge */}
+                    <div className="hidden min-w-0 flex-1 justify-end lg:flex">
                       <ComposerPrompt />
                     </div>
                   </div>
@@ -179,9 +183,12 @@ function Home() {
 
                 <p
                   data-hero="rest"
-                  className="mt-5 inline-flex max-w-xl items-center gap-2 text-pretty text-[12px] leading-relaxed text-white/40 sm:mt-4 sm:text-xs"
+                  className="mt-5 flex max-w-xl items-center gap-2 text-pretty text-[12px] leading-relaxed text-white/40 tabular-nums md:mt-4"
                 >
-                  <span className="relative inline-flex size-1.5" aria-hidden>
+                  <span
+                    className="relative inline-flex size-1.5 shrink-0"
+                    aria-hidden
+                  >
                     <span className="absolute inset-0 animate-ping rounded-full bg-[#3ecf8e] opacity-60" />
                     <span className="relative size-1.5 rounded-full bg-[#3ecf8e]" />
                   </span>
@@ -192,11 +199,12 @@ function Home() {
             </div>
           </div>
         </div>
-        {/* from md; from lg lifted over the composer row. Phones get it beside the wordmark. */}
+        {/* From md; from lg lifted over the composer row. Phones get it beside the wordmark. The link's
+            own 12px padding hangs outside the column, so the name ends on the column's edge. */}
         <PagePlace
           place={PLACES.axum}
           intro
-          className="max-md:hidden lg:bottom-[120px]"
+          className="max-md:hidden lg:bottom-[124px] [&_a]:-mr-3"
         />
       </section>
 

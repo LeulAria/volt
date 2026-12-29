@@ -9,6 +9,8 @@ icon: PanelsTopLeft
 This page names each part of the agent window and says what it is for, from left to right. The labels are the ones
 the window shows, so you can search for them.
 
+<Screenshot src="/docs/shots/get-started/window-tour.webp" alt="The whole Volt agent window: icon column, chat list, chat with composer, side toolbar and right panel" caption="The agent window with a chat and the right panel open." />
+
 ## Layout at a glance
 
 ```text
@@ -171,6 +173,8 @@ sections; a section shows only when the chat has something for it.
 
 The right panel holds tools as tabs. When it is empty it lists what you can open.
 
+<Screenshot src="/docs/shots/get-started/window-tour-2.webp" alt="The empty right panel listing the tools it can open" caption="The empty right panel lists every tool you can open." />
+
 | Tab | What it is | Open it (macOS) | Windows, Linux |
 | --- | --- | --- | --- |
 | **File** | An editor | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>F</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>F</kbd> |
@@ -221,6 +225,27 @@ The files sidebar is VS Code's side bar, at the right edge of the window. **Show
 ## Bottom panel
 
 **Open Bottom Panel** shows VS Code's panel under the chat: Terminal, Problems, Output and Debug Console.
+
+## Example: set up the window for front-end work
+
+You want the chat, the running page and the changes in view at the same time.
+
+1. Open a chat in your web project and press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>T</kbd>
+   (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>T</kbd>) for a **Terminal** tab. Start your dev server in it.
+2. Press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>B</kbd> (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>B</kbd>) for a
+   **Browser** tab and go to the dev server's address.
+3. Ask for the change in the composer:
+
+   ```text
+   The pricing cards overflow below 400 px. Stack them on small screens and keep the desktop layout.
+   ```
+
+4. Watch the page update in the **Browser** tab. Then press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>C</kbd>
+   (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>C</kbd>) for **Changes** and review the edit.
+5. Need more room? Run **Move Tools to Bottom** for a wide page under the chat, or **Toggle Tools Full Screen** to look
+   at the page alone.
+
+The tabs belong to this chat. They are listed under **Open Tabs** in the side toolbar.
 
 ## Move things around
 

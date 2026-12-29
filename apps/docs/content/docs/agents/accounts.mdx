@@ -9,6 +9,8 @@ icon: UserRound
 This page covers who pays for a chat: the sign-in a coding agent uses, the API key a model uses, and how to keep more
 than one Claude account and move between them.
 
+<Screenshot src="/docs/shots/agents/accounts.webp" alt="The Accounts section with saved Claude accounts, their session and weekly limits and the Switch button" caption="Saved Claude accounts, with how much of each limit is used." />
+
 ## Subscriptions and API keys
 
 | | Coding agent sign-in | API key |
@@ -110,6 +112,29 @@ Turn on **Switch automatically** to let Volt move Claude to another account near
 - **Switch at** sets how full the session or weekly limit gets before Volt moves on. Volt checks every 2 minutes.
 - You need a second account first. With one account, the switch explains that you should add another.
 - With it off, Claude stays on the account you pick.
+
+## Example: keep a long migration going past a session limit
+
+You have a personal and a work Claude account. A migration will take all afternoon, and the personal account is at 70% of
+its session limit.
+
+1. Open **Settings > Providers & Models**, pick **Claude** and choose **Add account** under **Accounts**. Sign in to the
+   work account in the terminal that opens.
+2. Turn on **Switch automatically** and set **Switch at** to a percentage below 100, so Volt moves before the limit stops
+   the chat.
+3. Start the work in a chat on a Claude model:
+
+   ```text
+   Move every test in packages/api from Jest to Vitest, one folder at a time. Run each folder's tests
+   before you go to the next.
+   ```
+
+4. When the personal account reaches the percentage, Volt moves Claude Code to the work account, if that one has more
+   left. The chat picks it up within about 30 seconds and carries on.
+5. Later, check **Last switch**. It names the account, the time and **automatically**.
+
+Remember that the switch is system-wide. `claude` in your own terminal now uses the work account too. Choose **Switch**
+on the personal account to go back.
 
 ## When a limit stops a chat
 

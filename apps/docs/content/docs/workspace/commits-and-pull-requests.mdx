@@ -7,7 +7,9 @@ description: >-
 icon: GitPullRequest
 ---
 
-This page follows a change from reviewed edits to a merged pull request. It covers the git control in the chat, draft commits an agent proposes, how branches get their names, and the Pull Requests list and page.
+Take a change from reviewed edits to a merged pull request without leaving the chat. Volt writes the commit message and the description, links the pull request to the chat, and can wake the agent when a check fails.
+
+<Screenshot src="/docs/shots/workspace/commits-and-pull-requests.webp" alt="The chat's git control with its menu open, listing Commit, Push and pull request actions" caption="Git Action Options in a chat." />
 
 ## The Commit, Push and PR control
 
@@ -43,6 +45,8 @@ If a pre-commit hook fails, the commit review shows the hook's real reason and o
 
 Agents split changes into Conventional Commits with the `propose_commits` tool. The proposal opens in the **Review Draft Commits** tray, where nothing is committed until you say so.
 
+<Screenshot src="/docs/shots/workspace/commits-and-pull-requests-2.webp" alt="The Review Draft Commits tray with several proposed commits, their files and the Commit button" caption="Review Draft Commits: tick what goes in, then commit." />
+
 <Steps>
 <Step>
 Choose **Generate Draft Commits** (or **Draft Commits**) in the git control, type `/draft-commit`, or ask the agent for draft commits. The tray opens at once with **Generating Drafts…** and **Stop Generating**.
@@ -69,6 +73,27 @@ Press **Commit**, **Commit & Push** or the pull request variant. Volt makes the 
 </Callout>
 
 If a file changed after the commits were proposed, that commit is not made and Volt names the file.
+
+### Example: split an afternoon of work into clean commits
+
+One chat fixed a bug, added a test and updated a dependency. You want three commits, not one.
+
+```text
+/draft-commit Keep the dependency update separate from the fix.
+```
+
+The tray fills with a proposal such as:
+
+| Commit | Files |
+| --- | --- |
+| `fix(cart): round totals after the discount` | `src/cart/total.ts` |
+| `test(cart): cover discounted totals` | `src/cart/total.test.ts` |
+| `chore(deps): update vite` | `package.json`, `package-lock.json` |
+
+1. Open the first commit and read its diff.
+2. The second message is vague, so choose **Edit commit message** and fix it.
+3. A stray `debug.log` sits under **Not in any commit**. Leave it there.
+4. Press **Commit & Push**. Volt makes the three commits in order, then pushes. `debug.log` stays uncommitted.
 
 ## Branch names
 
@@ -102,6 +127,21 @@ A pull request made from a chat is linked to it. A link from `gh pr create` in a
 ## Watch a pull request
 
 **Watch** on a linked pull request wakes the chat's agent when checks fail, a review comes in or the branch conflicts. The control reads **Watching**; click it to stop. Agents can start and stop a watch themselves with `watch_pull_request` and `unwatch_pull_request`. Only open pull requests can be watched.
+
+### Example: open a pull request and walk away
+
+The change is reviewed. CI takes twenty minutes, and you do not want to sit and watch it.
+
+1. Choose **Commit, Push & PR** in the git control. The pull request opens and is linked to the chat.
+2. Click **Watch** on it. The control reads **Watching**.
+3. Tell the agent what it may do on its own:
+
+```text
+If a check fails, fix it and push. If a reviewer asks for something that changes the API,
+don't do it yet: tell me first.
+```
+
+A lint check fails while you are away. Volt wakes the agent, which reads the failure, fixes it and pushes. You come back to a green pull request and a short note in the chat about what broke. If the repository allows it, **Enable Auto-merge** finishes the job once the reviews are in.
 
 ## Merge, update and fix
 

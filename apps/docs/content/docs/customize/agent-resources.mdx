@@ -9,9 +9,10 @@ icon: Boxes
 This page explains the **Agent Resources** page: where to find it, how it groups what your agents load, and how to
 search, scope and extend it.
 
+<Screenshot src="/docs/shots/customize/agent-resources.webp" alt="Agent Resources open on Agents, listing the subagents chats can hand work to" caption="Agent Resources, open on Agents." />
+
 Claude Code, Codex, Cursor and Volt's own agent each keep instructions, skills and MCP servers in their own folders.
-Agent Resources puts them on one page, so you can inspect, configure and extend your agents without hunting through
-dot folders.
+Agent Resources lists them all on one page, so you do not have to search through dot folders.
 
 ## Open Agent Resources
 
@@ -57,6 +58,38 @@ The files sidebar has a filter for agent resources, so you can see the same file
 
 **Harness** is the control center for Volt's own agent: the settings that shape how it works, in one place. It is also
 a section of [Skills & Plugins](/docs/customize/skills-and-plugins).
+
+## Example: find out why an agent ignores your instructions
+
+Your repository has a `CLAUDE.md`. Claude Code follows it, but Codex keeps using npm when the project uses pnpm.
+`AGENTS.md` is the file Codex, Cursor and Copilot share, and this repository has none.
+
+1. Open the project, then run **Open Agent Resources**.
+2. Look at **Load order** and choose the agent under **Harness**. It lists the instruction files that agent reads, in order. A file that does not exist reads **Not set**.
+3. Choose **Create** next to `AGENTS.md`, or **New instructions** and then `AGENTS.md`.
+4. Write the rules every agent should follow:
+
+```md
+# Project rules
+
+- Use pnpm, never npm or yarn.
+- Run `pnpm test` before you say a change is done.
+- Do not edit files in `src/generated`.
+```
+
+Then start a new Codex chat and check it:
+
+> Which package manager does this project use, and which file told you?
+
+Codex should answer pnpm and name `AGENTS.md`.
+
+## Example: reuse a skill in another project
+
+You wrote a skill in one project and want the same one in the project you have open.
+
+1. Find it with **Search by name, path or description**.
+2. Open its menu and choose **Copy to Workspace**. The copy belongs to the open project, so you can commit it for your team.
+3. To see how two versions differ later, choose **Compare With** in the same menu.
 
 ## Agent Resources and Skills & Plugins
 

@@ -7,7 +7,9 @@ description: >-
 icon: Globe
 ---
 
-The browser sits beside the chat, and agents can use it the way you do. This page covers browsing, how you and an agent share it, annotating a page for the agent, signing in with imported cookies, the developer tools, and how to turn agent access on or off.
+The browser sits beside the chat, and agents can use it the way you do. You watch your app while the agent changes it, point at what is wrong, and let the agent click through the page to check its own work.
+
+<Screenshot src="/docs/shots/workspace/browser.webp" alt="Volt's in-app browser showing a local web app beside the chat, with its toolbar and address box" caption="A local app in the browser, beside the chat that builds it." />
 
 ## Open the browser
 
@@ -51,6 +53,24 @@ An agent can navigate, click, type, take screenshots and read the console and ne
 - **The agent's own tab.** If you are typing, commenting or designing in a tab, the agent does not take it over. It opens its own tab underneath, titled **Agent · …**, with a notice: "The agent is working in its own tab, so it won't interrupt you". **View Agent Tab** shows it.
 - When the agent changed the app you are looking at, the tab offers **Refresh**.
 
+### Example: have the agent prove a form works
+
+The sign-up form was just rewritten, and you want more than "it should work now".
+
+```text
+Open http://localhost:3000/signup in the browser. Submit the form empty, then with a bad
+email, then with valid details. Check the error under each field, the console and the
+network request. Fix what fails, run the same steps again, and attach a screenshot of the
+success page.
+```
+
+1. The page opens beside the chat, and the tab says **The agent is using this browser**.
+2. The agent fills in and submits the form three times. Each step shows in the transcript as `browser_type`, `browser_click` or `browser_act`.
+3. It reads the console and the network, fixes the code, and repeats the check.
+4. The reply carries a proof card: the success page, with the page's console errors if it had any.
+
+To see how the form behaves when the server is down, add "also mock the sign-up API returning a 500". The agent does that with `browser_mock`, without touching your backend.
+
 ### Message Volt from the page
 
 The browser has a **Message Volt** box that sends a prompt to the chat without leaving the page.
@@ -58,6 +78,8 @@ The browser has a **Message Volt** box that sends a prompt to the chat without l
 ## Comment on a page
 
 **Design Mode** lets you point at part of a page and say what to change.
+
+<Screenshot src="/docs/shots/workspace/browser-2.webp" alt="Design Mode on a page, with an element picked and a comment being written for the agent" caption="Design Mode: pick an element, then say what to change." />
 
 <Steps>
 <Step>
@@ -81,6 +103,30 @@ Turn on **Batch edits** to collect annotations and send them together. Each one 
 - Sent annotations stay as numbered pins while **Keep Sent Pins on the Page** is on.
 - Clicking an annotation chip in the chat scrolls the page to its element. Holding the pointer on the chip does the same.
 - **Show All Comments** lists the page's comments, and **Resolve** closes one.
+
+### Example: fix three things on a pricing page at once
+
+You spot three small problems. Describing where each one is would take longer than fixing it.
+
+<Steps>
+<Step>
+Open the page, turn on **Design Mode**, then turn on **Batch edits**.
+</Step>
+<Step>
+Click each element and write one line:
+
+> **1**, the middle plan's button: Make this the filled style. The other two stay outlined.
+>
+> **2**, the price: Too close to the plan name. Match the spacing of the feature list.
+>
+> **3**, the FAQ heading: Same size as the other section headings.
+</Step>
+<Step>
+Click **Send 3 comments**.
+</Step>
+</Steps>
+
+The agent gets each comment with the component's name and a picture of what you picked, so "this" is never a guess. When it is done, choose **Refresh** if the tab offers it, and **Resolve** the comments you are happy with.
 
 ## Sign in with imported cookies
 

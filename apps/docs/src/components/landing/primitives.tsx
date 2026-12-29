@@ -10,7 +10,7 @@ export const HEADING_INSET = "pl-4 sm:pl-6 md:pl-8";
 
 /**
  * A photo behind a page's opening section, under the home hero's black and pixel grid
- * (.hero-pixels). It reaches up behind the header (44px, 48px from sm) to the top of the page
+ * (.hero-pixels). It reaches up behind the header (64px) to the top of the page
  * and fades into the page at the section's bottom edge. Goes first in a `relative` wrapper
  * around that section.
  */
@@ -28,7 +28,7 @@ export function PageBackdrop({
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute inset-x-0 -top-11 bottom-0 sm:-top-12"
+      className="pointer-events-none absolute inset-x-0 -top-16 bottom-0"
     >
       <img
         src={src}

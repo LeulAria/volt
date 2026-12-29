@@ -234,7 +234,7 @@ function ReleaseRail() {
     <nav
       aria-label="Releases"
       // level with the first entry's version line: its rule (1px) and top padding (64px)
-      className="pointer-events-auto sticky top-10 mt-[65px] w-fit"
+      className="pointer-events-auto sticky top-24 mt-[65px] w-fit"
     >
       <ol className="flex flex-col gap-0.5">
         {RELEASES.map((release) => {

@@ -7,7 +7,9 @@ description: >-
 icon: SquareTerminal
 ---
 
-Agents run commands in terminals that belong to their chat, and you can run your project's scripts from the same place. This page covers the chat's terminals, the background work Volt tracks for an agent, and Run and Debug in the agent window.
+Agents run commands in terminals that belong to their chat, and you can run your project's scripts from the same place. Long builds, dev servers and timers keep going in the background, and Volt wakes the agent when one needs it.
+
+<Screenshot src="/docs/shots/workspace/terminals-and-run.webp" alt="The bottom panel's Terminal running npm run dev beside the chat, with a terminal chip above the composer" caption="A chat's terminal running the dev server." />
 
 ## Chat terminals
 
@@ -69,12 +71,27 @@ With `timer_set` an agent sets a timer that shows a live countdown and sends the
 
 For work with several stages, the agent's `progress` tool shows how far it has got. **Hide This Progress** removes a list you do not need.
 
+### Example: a Docker build that fixes itself
+
+The image build takes eight minutes and has been failing since yesterday.
+
+```text
+Build the image with `docker build -t shop-api .` as a watched task. When it fails, fix
+the cause and let it run again. Don't change the base image without asking me.
+```
+
+A live card shows the build and its attempts. The first attempt stops at a missing system package. Volt wakes the agent with the error, the agent edits the `Dockerfile`, and the build runs again. You can keep talking to the agent meanwhile.
+
+If the same error comes back three times, the card says "Stuck on the same error" and stops. Read the output, tell the agent what you know, and press **Run Again**.
+
 ## Run Script
 
 <Callout type="info" title="New">
   The Run Script popup with My Executions is new in Volt 0.0.8. Run rows for scripts and launch configs are in
   0.0.7.
 </Callout>
+
+<Screenshot src="/docs/shots/workspace/terminals-and-run-2.webp" alt="The Run Script popup listing a project's scripts, saved executions and launch configurations" caption="Everything Volt can run for a project." />
 
 **Run Script** in the chat's side toolbar (under "On &lt;project&gt;") opens a popup of everything Volt can run for the project.
 
@@ -104,6 +121,23 @@ Choose what happens with the result: run the command and show the result, or run
 Press **Save and Run**, or **Run Once** to run it without keeping it.
 </Step>
 </Steps>
+
+### Example: a one-click database reset
+
+You reset the local database a few times a day, and always forget one of the steps.
+
+1. Open **Run Script** and choose **Add Execution**.
+2. Choose **Generate with AI** and describe it:
+
+```text
+Drop the local database, run the migrations, and load the demo data
+```
+
+3. Read the command it wrote. For an npm project it could be `npm run db:drop && npm run db:migrate && npm run db:seed`.
+4. Choose to run it and call the agent back with its output, so a failed migration goes straight to the agent.
+5. Press **Save and Run**.
+
+From now on it sits under **My Executions**.
 
 ### While something runs
 

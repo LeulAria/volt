@@ -9,6 +9,8 @@ icon: Palette
 This page covers the **Appearance** page of Volt Settings and the settings behind it: themes, the chat background,
 how conversations are drawn, colors, fonts and motion.
 
+<Screenshot src="/docs/shots/customize/appearance.webp" alt="The Appearance page of Volt Settings with the color theme, mode and chat background controls" caption="Settings > Appearance." />
+
 Open it from **Settings > Appearance**. For the arrangement of the window (sidebars, panels, buttons), see
 [Customize Volt](/docs/customize/customize-volt).
 
@@ -27,6 +29,8 @@ Volt ships with its own themes, and every VS Code theme you install shows up in 
 VS Code's default themes are included as well.
 
 ### Pick a theme
+
+<Screenshot src="/docs/shots/customize/appearance-2.webp" alt="The theme picker with a search box, themes grouped by light and dark, and the contrast control" caption="The theme picker previews each theme as you move through the list." />
 
 <Steps>
 <Step>
@@ -201,6 +205,34 @@ All values are pixels, except the line height.
   A look file can set any of these tokens for you. Values you set yourself in `volt.look.*` always win. See
   [Customize Volt](/docs/customize/customize-volt#looks-and-layouts-are-files).
 </Callout>
+
+## Example: light by day, dark by night
+
+You want Volt to follow your computer, with a theme you like for each half of the day.
+
+1. Open **Settings > Appearance** and set **Mode** to **System**.
+2. Choose **Color Theme**. Set **When light** to **Volt Light** and **When dark** to **Volt Dark Midnight**.
+3. If the dark theme looks too flat, raise **Contrast** in the picker a little.
+
+When your operating system switches to dark, Volt switches to **Volt Dark Midnight** by itself.
+
+## Example: make chats readable on a shared screen
+
+You are about to demo an agent in a meeting and people at the back need to read it. Run
+**Preferences: Open User Settings (JSON)** and add:
+
+```jsonc
+{
+  "volt.look.chat.fontSize": 18,
+  "volt.look.chat.inlineCodeFontSize": 16,
+  "volt.look.composer.inputPaddingY": 12,
+  "volt.chat.width": "wide",
+  "volt.appearance.reduceTransparency": true
+}
+```
+
+The change applies to every open window when you save. Afterwards, delete the lines, or choose **Reset** next to each
+token in **Settings > Customize Volt**.
 
 ## Next steps
 

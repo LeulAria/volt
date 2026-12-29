@@ -1,31 +1,15 @@
 import {
   ArrowUpRight,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Maximize2,
-  Minus,
-  Plus,
   X,
 } from "lucide-react";
-import {
-  motion,
-  useMotionValue,
-  useReducedMotion,
-  useSpring,
-} from "motion/react";
-import {
-  type PointerEvent as ReactPointerEvent,
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { motion, useReducedMotion } from "motion/react";
+import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { COLUMN } from "./geometry";
-import { EASE_OUT } from "./primitives";
 
 type Shot = {
   src: string;
@@ -37,7 +21,7 @@ type Shot = {
 
 type Card = {
   title: string;
-  /** What you would use it for, above the title. */
+  /** What you would use it for: the line above the title in the lightbox. */
   use: string;
   badge?: string;
   body: string;
@@ -46,7 +30,7 @@ type Card = {
   shot: Shot;
 };
 
-/** In the order they show: the two featured cards, the first screen of the grid, then the rest. */
+/** In the order they show; the first is the wide one. */
 const CARDS: Card[] = [
   {
     title: "Cloud machines",
@@ -55,10 +39,10 @@ const CARDS: Card[] = [
     body: "Run a chat on another machine. Launch one in your AWS account, pick its size, region and lifetime, and steer the agent from your Mac, the web or your phone. It connects back over Volt Relay or Tailscale.",
     docs: "/docs/remote/cloud-machines",
     shot: {
-      src: "/showcase/cloud-machines.png",
-      alt: "Volt's Machines tab: running machines, spend and hours this month, and Add a Machine with New AWS Machine and Connect a Computer",
-      width: 1600,
-      height: 975,
+      src: "/showcase/cloud-machine-running.webp",
+      alt: "Volt's Machines tab with one AWS machine running: Ready, 51 minutes left, $0.0336 an hour, with the month's spend and hours above it",
+      width: 1030,
+      height: 600,
     },
   },
   {
@@ -296,191 +280,114 @@ const CARDS: Card[] = [
   },
 ];
 
-/** The two cards in the wide row above the grid. */
-const FEATURED = 2;
-/** Grid cards on first view: with the featured row, nine in all. */
-const INITIAL = 7;
-/** Grid cards each "Load more" adds. */
-const BATCH = 6;
-const GRID_TOTAL = CARDS.length - FEATURED;
-
 const CARD = "rounded-[30px] bg-[#161616] p-[5px]";
 const PANEL = "rounded-[25px] bg-[#0c0e0d]";
 const FOCUS_RING =
-  "outline-none focus-visible:ring-2 focus-visible:ring-[#0099ff]/80";
+  "outline-none focus-visible:ring-2 focus-visible:ring-white/70";
 
-const QUERIES = ["(min-width: 1280px)", "(min-width: 768px)"] as const;
-
-function subscribeColumns(onChange: () => void) {
-  const lists = QUERIES.map((query) => window.matchMedia(query));
-  for (const list of lists) list.addEventListener("change", onChange);
-  return () => {
-    for (const list of lists) list.removeEventListener("change", onChange);
-  };
-}
-
-function readColumns() {
-  if (window.matchMedia(QUERIES[0]).matches) return 3;
-  return window.matchMedia(QUERIES[1]).matches ? 2 : 1;
-}
-
-/** Three columns from xl, two from md, one below. The server renders three, which stack on a phone. */
-function useColumns() {
-  return useSyncExternalStore(subscribeColumns, readColumns, () => 3);
-}
+/** Cards on first view: three full rows of three. "Load all" shows the rest. */
+const INITIAL = 9;
 
 /**
- * Masonry without measuring: each card goes to the column that is shortest so far, by the height its
- * screenshot's shape gives it. Cards keep their column when more are added, so "Load more" only appends.
+ * What the agent window shows while agents work: an even grid, three columns from lg, two from sm, a
+ * plain list below. Nine cards first, then all of them. Rows always come out full: collapsed, the
+ * ninth card is two wide on two columns; expanded, the last card is two wide on three columns
+ * (20 cards = 21 slots).
  */
-function distribute(count: number, columns: number) {
-  const heights = Array.from({ length: columns }, () => 0);
-  const out = Array.from({ length: columns }, () => [] as number[]);
-  for (let i = 0; i < count; i++) {
-    const index = FEATURED + i;
-    const { width, height } = CARDS[index].shot;
-    let target = 0;
-    for (let c = 1; c < columns; c++) {
-      if (heights[c] < heights[target] - 0.01) target = c;
-    }
-    out[target].push(index);
-    // the text panel is about six tenths of a column width
-    heights[target] += height / width + 0.6;
-  }
-  return out;
-}
-
-/** What the agent window shows while agents work: two featured cards over a masonry grid that loads more. */
 export function AgentShowcase() {
-  const columns = useColumns();
-  const [shown, setShown] = useState(INITIAL);
   const [open, setOpen] = useState<number | null>(null);
+  const [all, setAll] = useState(false);
   const gridId = useId();
-  const grid = useRef<HTMLDivElement>(null);
-  const more = useRef<HTMLButtonElement>(null);
-  /** The card to focus once the batch it came with has rendered. */
-  const focusNext = useRef<number | null>(null);
-  /** Cards before this index were there already, so only the new ones stagger in. */
-  const batchStart = useRef(0);
-
-  const layout = useMemo(() => distribute(shown, columns), [shown, columns]);
-  const left = GRID_TOTAL - shown;
-  const all = left <= 0;
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs after each change of the shown count
-  useEffect(() => {
-    const index = focusNext.current;
-    if (index === null) return;
-    focusNext.current = null;
-    grid.current
-      ?.querySelector<HTMLButtonElement>(`[data-card="${index}"]`)
-      ?.focus({ preventScroll: true });
-  }, [shown]);
+  const grid = useRef<HTMLUListElement>(null);
+  const shown = all ? CARDS : CARDS.slice(0, INITIAL);
 
   const toggle = () => {
     if (all) {
-      batchStart.current = 0;
-      setShown(INITIAL);
-      // the button rises with the grid: keep it on screen
+      setAll(false);
+      // the grid shrinks under the reader: bring the button back into view
       requestAnimationFrame(() =>
-        more.current?.scrollIntoView({ block: "center" }),
+        document
+          .getElementById(`${gridId}-more`)
+          ?.scrollIntoView({ block: "center" }),
       );
       return;
     }
-    batchStart.current = FEATURED + shown;
-    focusNext.current = FEATURED + shown;
-    setShown(Math.min(GRID_TOTAL, shown + BATCH));
+    setAll(true);
+    // the first new card takes focus, so keyboard users land on what just appeared
+    requestAnimationFrame(() =>
+      grid.current
+        ?.querySelectorAll<HTMLButtonElement>("button[data-card]")
+        [INITIAL]?.focus({ preventScroll: true }),
+    );
   };
 
   return (
     <section
+      id="features"
       aria-label="Agents, in the open"
       // opaque so the column guides stop at this section; the cards draw their own edges
-      className={cn(COLUMN, "relative bg-[#0a0d0c] py-24 md:py-32")}
+      className={cn(COLUMN, "relative bg-[#0a0d0c] py-20 md:py-32")}
     >
-      <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4 px-2">
-        <div>
-          <p className="text-[15px] leading-[1.2] text-[#949695] md:text-[18px]">
-            Agents, in the open
-          </p>
-          <h2 className="mt-2.5 text-balance text-[22px] font-medium leading-[1.2] tracking-[-0.01em] text-[#f7f9f8] md:mt-[14px] md:text-[26px]">
-            Watch every agent work, start to finish
-          </h2>
-        </div>
-        <p className="max-w-[400px] text-pretty text-[15px] leading-[1.6] text-[#8c8e8d] md:text-right">
-          {CARDS.length} parts of Volt, each a real screenshot. Select a card to
+      <div className="mx-auto max-w-[760px] text-center">
+        <p className="text-[14px] font-medium text-white/45 md:text-[15px]">
+          Agents, in the open
+        </p>
+        <h2 className="mt-3 text-balance text-[32px] font-semibold leading-[1.06] tracking-[-0.03em] text-white sm:text-[44px] md:text-[52px]">
+          Watch every agent work, start to finish
+        </h2>
+        <p className="mx-auto mt-5 max-w-[480px] text-balance text-[15px] leading-[1.6] text-white/50 md:text-[17px]">
+          {CARDS.length} parts of Volt, each a real screenshot. Select one to
           see it larger.
         </p>
       </div>
 
-      <div className="mt-8 grid gap-[21px] md:mt-[43px] md:grid-cols-[1.35fr_1fr]">
-        {CARDS.slice(0, FEATURED).map((card, index) => (
+      <ul
+        id={gridId}
+        ref={grid}
+        className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 md:mt-16 lg:grid-cols-3 lg:gap-5"
+      >
+        {shown.map((card, index) => (
           <ShowcaseCard
             key={card.title}
             card={card}
             index={index}
-            featured
-            delay={index * 0.1}
+            wide={
+              all
+                ? index === CARDS.length - 1 && "lg"
+                : index === INITIAL - 1 && "sm"
+            }
             onOpen={setOpen}
           />
         ))}
-      </div>
+      </ul>
 
-      <div
-        id={gridId}
-        ref={grid}
-        className="mt-[21px] flex flex-col items-start gap-[21px] md:flex-row"
-      >
-        {layout.map((column, c) => (
-          <div
-            // biome-ignore lint/suspicious/noArrayIndexKey: columns are positions, not items
-            key={c}
-            className="flex w-full min-w-0 flex-1 flex-col gap-[21px]"
-          >
-            {column.map((index) => (
-              <ShowcaseCard
-                key={CARDS[index].title}
-                card={CARDS[index]}
-                index={index}
-                delay={
-                  c * 0.07 +
-                  Math.max(0, index - Math.max(batchStart.current, FEATURED)) *
-                    0.04
-                }
-                onOpen={setOpen}
-              />
-            ))}
-          </div>
-        ))}
-      </div>
-
-      <div className="mt-10 flex flex-col items-center gap-3 md:mt-14">
+      <div className="mt-10 flex justify-center md:mt-14">
         <button
-          ref={more}
+          id={`${gridId}-more`}
           type="button"
           aria-expanded={all}
           aria-controls={gridId}
           onClick={toggle}
           className={cn(
             FOCUS_RING,
-            "group/more inline-flex h-11 items-center gap-2.5 rounded-full border border-white/15 bg-white/[0.03] pr-5 pl-4 text-[15px] font-medium text-[#f7f9f8] transition-[background-color,border-color,transform] duration-200 hover:border-white/30 hover:bg-white/[0.07] active:scale-[0.98] motion-reduce:transition-none",
+            "group/more inline-flex h-11 items-center gap-2 rounded-full border border-white/15 bg-white/[0.03] pr-4 pl-5 text-[15px] font-medium text-white transition-[background-color,border-color] duration-200 hover:border-white/30 hover:bg-white/[0.07]",
           )}
         >
-          <span className="grid size-5 place-items-center rounded-full bg-white/10 transition-transform duration-300 group-hover/more:rotate-90 motion-reduce:transition-none">
-            {all ? (
-              <Minus className="size-3.5" strokeWidth={2} />
-            ) : (
-              <Plus className="size-3.5" strokeWidth={2} />
-            )}
-          </span>
-          {all ? "Show less" : "Load more"}
+          {all ? "Show fewer" : "Load all"}
           {all ? null : (
-            <span className="text-[#8c8e8d] tabular-nums">{left} left</span>
+            <span className="text-white/45 tabular-nums">
+              {CARDS.length - INITIAL} more
+            </span>
           )}
+          <ChevronDown
+            aria-hidden
+            className={cn(
+              "size-4 text-white/60 transition-transform duration-300 motion-reduce:transition-none",
+              all && "rotate-180",
+            )}
+            strokeWidth={2}
+          />
         </button>
-        <p aria-live="polite" className="text-[13px] text-[#6f7170]">
-          Showing {FEATURED + Math.min(shown, GRID_TOTAL)} of {CARDS.length}
-        </p>
       </div>
 
       <Lightbox index={open} onChange={setOpen} />
@@ -488,149 +395,80 @@ export function AgentShowcase() {
   );
 }
 
-/** How far a card leans toward the pointer, in degrees. */
-const TILT = 2.4;
-const SPRING = { stiffness: 220, damping: 22, mass: 0.6 };
-
 function ShowcaseCard({
   card,
   index,
-  featured,
-  delay,
+  wide,
   onOpen,
 }: {
   card: Card;
   index: number;
-  featured?: boolean;
-  delay: number;
+  /** Two columns wide at that breakpoint, to keep the last row full. */
+  wide: false | "sm" | "lg";
   onOpen: (index: number) => void;
 }) {
   const reduce = useReducedMotion();
-  const surface = useRef<HTMLDivElement>(null);
-  const rotateX = useSpring(useMotionValue(0), SPRING);
-  const rotateY = useSpring(useMotionValue(0), SPRING);
-
-  // mouse only: a finger has no hover, and a touch would leave the card leaning
-  const onPointerMove = useCallback(
-    (event: ReactPointerEvent<HTMLDivElement>) => {
-      const el = surface.current;
-      if (!el || event.pointerType !== "mouse") return;
-      const box = el.getBoundingClientRect();
-      const x = (event.clientX - box.left) / box.width;
-      const y = (event.clientY - box.top) / box.height;
-      el.style.setProperty("--mx", `${(x * 100).toFixed(1)}%`);
-      el.style.setProperty("--my", `${(y * 100).toFixed(1)}%`);
-      if (reduce) return;
-      rotateX.set((0.5 - y) * 2 * TILT);
-      rotateY.set((x - 0.5) * 2 * TILT);
-    },
-    [reduce, rotateX, rotateY],
-  );
-
-  const onPointerLeave = useCallback(() => {
-    rotateX.set(0);
-    rotateY.set(0);
-  }, [rotateX, rotateY]);
-
   return (
-    <motion.article
-      initial={reduce ? false : { opacity: 0, y: 28 }}
+    <motion.li
+      initial={reduce ? false : { opacity: 0, y: 20 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "0px 0px -8% 0px" }}
-      transition={{ duration: 0.7, ease: EASE_OUT, delay }}
-      className="flex min-w-0 [perspective:1100px]"
+      viewport={{ once: true, margin: "0px 0px -6% 0px" }}
+      transition={{
+        duration: 0.7,
+        ease: [0.22, 1, 0.36, 1],
+        delay: (index % 3) * 0.06,
+      }}
+      className={cn(
+        "flex min-w-0",
+        wide === "sm" && "sm:max-lg:col-span-2",
+        wide === "lg" && "lg:col-span-2",
+      )}
     >
-      <motion.div
-        ref={surface}
-        onPointerMove={onPointerMove}
-        onPointerLeave={onPointerLeave}
-        whileHover={reduce ? undefined : { y: -4 }}
-        transition={{ duration: 0.35, ease: EASE_OUT }}
-        style={{ rotateX, rotateY }}
-        className={cn(
-          CARD,
-          "showcase-card group relative isolate flex w-full flex-col gap-[5px] will-change-transform",
-        )}
-      >
-        {/* light that follows the pointer: seen in the card's rim, between and around the panels */}
-        <span aria-hidden className="showcase-glow rounded-[30px]" />
-
-        <div
-          className={cn(
-            PANEL,
-            // not positioned: the title's button stretches to the card, not to this panel
-            "px-6 pt-5 pb-6 md:px-7 md:pt-6 md:pb-7",
-            featured && "md:px-8 md:pt-7",
-          )}
-        >
-          <p className="font-mono text-[11.5px] uppercase leading-none tracking-[0.08em] text-[#6f7170] transition-colors duration-300 group-hover:text-[#0099ff]">
-            {card.use}
-          </p>
-          <h3
-            className={cn(
-              "mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 font-medium leading-[1.2] tracking-[-0.01em] text-[#f9fbfa]",
-              featured
-                ? "text-[23px] md:text-[28px]"
-                : "text-[20px] md:text-[22px]",
-            )}
-          >
+      <div className="showcase-card relative isolate flex w-full min-w-0 flex-col gap-[5px] rounded-[30px] p-[5px]">
+        {/* not positioned: the title's button stretches to the card, not to this panel */}
+        <div className="showcase-panel rounded-[25px] px-5 py-4 lg:px-6 lg:py-5">
+          <h3 className="showcase-title flex min-h-6 items-center gap-2 text-[20px] font-semibold leading-[1.2] tracking-[-0.02em] lg:text-[21px]">
             <button
               type="button"
-              data-card={index}
               aria-haspopup="dialog"
               aria-label={`${card.title}: open the screenshot`}
+              data-card={index}
               onClick={() => onOpen(index)}
               // stretched over the whole card, so the card is one target with one name
-              className="text-left outline-none after:absolute after:inset-0 after:z-10 after:rounded-[30px] focus-visible:after:ring-2 focus-visible:after:ring-[#0099ff]/80"
+              className="cursor-pointer text-left outline-none after:absolute after:inset-0 after:z-10 after:rounded-[30px] focus-visible:after:ring-2 focus-visible:after:ring-white/80 focus-visible:after:ring-inset"
             >
               {card.title}
             </button>
             {card.badge ? (
-              <span className="inline-flex h-[22px] items-center rounded-full bg-[#0099ff] px-2.5 text-[12px] font-medium tracking-normal text-white">
-                {card.badge}
-              </span>
+              <span className={cn(BADGE, "showcase-badge")}>{card.badge}</span>
             ) : null}
+            <Maximize2
+              aria-hidden
+              className="showcase-icon ml-auto size-4 shrink-0"
+              strokeWidth={1.75}
+            />
           </h3>
-          <p
-            className={cn(
-              "mt-2.5 text-pretty leading-[1.65] text-[#8c8e8d]",
-              featured ? "text-[15px] md:text-[16px]" : "text-[14.5px]",
-            )}
-          >
-            {card.body}
-          </p>
         </div>
 
-        <div
-          className={cn(PANEL, "flex flex-1 p-3 md:p-4", featured && "md:p-5")}
-        >
-          <div className="relative w-full overflow-hidden rounded-[14px] ring-1 ring-white/[0.07]">
-            <img
-              src={card.shot.src}
-              alt={card.shot.alt}
-              width={card.shot.width}
-              height={card.shot.height}
-              loading="lazy"
-              decoding="async"
-              draggable={false}
-              className={cn(
-                "block h-auto w-full select-none transition-transform duration-[1400ms] ease-out group-hover:scale-[1.05] motion-reduce:transform-none motion-reduce:transition-none",
-                // the featured pair share a row: fill the taller of the two frames
-                featured && "md:h-full md:object-cover md:object-left-top",
-              )}
-            />
-            <span
-              aria-hidden
-              className="absolute top-2.5 right-2.5 grid size-8 translate-y-1 place-items-center rounded-full bg-black/60 text-white/90 opacity-0 ring-1 ring-white/15 backdrop-blur-md transition-[opacity,transform] duration-300 group-hover:translate-y-0 group-hover:opacity-100 group-has-[:focus-visible]:translate-y-0 group-has-[:focus-visible]:opacity-100 motion-reduce:transition-none"
-            >
-              <Maximize2 className="size-3.5" strokeWidth={2} />
-            </span>
-          </div>
+        <div className="showcase-stage h-[248px] flex-1 rounded-[25px] p-2.5 sm:h-[264px] lg:h-[292px]">
+          <img
+            src={card.shot.src}
+            alt={card.shot.alt}
+            width={card.shot.width}
+            height={card.shot.height}
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            className="showcase-shot size-full select-none rounded-[15px] object-cover object-left-top"
+          />
         </div>
-      </motion.div>
-    </motion.article>
+      </div>
+    </motion.li>
   );
 }
+
+const BADGE =
+  "inline-flex h-[22px] items-center whitespace-nowrap rounded-full px-2 text-[11.5px] font-medium tracking-normal";
 
 const ROUND_BUTTON =
   "grid size-9 place-items-center rounded-full bg-white/[0.08] text-white/85 transition-colors hover:bg-white/[0.16] hover:text-white";
@@ -713,7 +551,7 @@ function Lightbox({
             )}
           >
             <div className="flex items-center justify-between gap-3">
-              <p className="font-mono text-[11.5px] uppercase leading-none tracking-[0.08em] text-[#0099ff]">
+              <p className="text-[14px] leading-[1.4] text-white/55">
                 {card.use}
               </p>
               <button
@@ -731,7 +569,12 @@ function Lightbox({
             >
               {card.title}
               {card.badge ? (
-                <span className="inline-flex h-[22px] items-center rounded-full bg-[#0099ff] px-2.5 text-[12px] font-medium tracking-normal text-white">
+                <span
+                  className={cn(
+                    BADGE,
+                    "text-white/70 ring-1 ring-white/15 ring-inset",
+                  )}
+                >
                   {card.badge}
                 </span>
               ) : null}

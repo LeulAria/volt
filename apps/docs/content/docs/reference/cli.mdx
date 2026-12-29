@@ -150,6 +150,15 @@ npx volt-run devices remove <id>
 npx volt-run tunnel stop
 ```
 
+Find out why a phone stopped connecting. Check that Volt is running and where it listens, see whether the phone is still
+paired, then make a new code:
+
+```sh
+npx volt-run status     # Open, Listens, Tunnel, Devices and Log, one per line
+npx volt-run devices    # each device's id, name, and "connected" or when it was last seen
+npx volt-run pair       # a new code, if the phone is not in the list
+```
+
 Use Volt on a server you reach over SSH, by forwarding its port and pairing your own browser:
 
 ```sh

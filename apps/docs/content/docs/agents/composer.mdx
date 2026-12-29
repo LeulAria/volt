@@ -10,6 +10,8 @@ icon: PenLine
 The composer is the prompt box at the bottom of a chat. This page covers everything you can put in a message and every
 control around the box.
 
+<Screenshot src="/docs/shots/agents/composer.webp" alt="The composer in a new chat: a prompt typed in, the project, branch, Run on and access pickers above it, and the model picker below" caption="The composer, with its pickers around it." />
+
 ## Send a message
 
 | Key | When the agent is idle | When the agent is working |
@@ -23,6 +25,8 @@ A message can hold up to 120,000 characters. Larger text goes in as an attachmen
 
 Type `@` to open the mention menu, **Files, Chats and More**. Type to search, press <kbd>Enter</kbd> to add the
 highlighted item, and <kbd>Esc</kbd> to go back.
+
+<Screenshot src="/docs/shots/agents/composer-2.webp" alt="The mention menu open over the composer, listing files, chats, terminals and more" caption="Type @ to add files, chats, terminals and more." />
 
 | Section | What you can add |
 | --- | --- |
@@ -93,6 +97,35 @@ Click an attachment to open it. Click an image to open the image viewer, where t
 Text you paste that is at least 32 KB becomes a **Pasted text** attachment instead of filling the composer. Click it to
 preview it. **Paste as Text** puts the text back into the message in place of the attachment, and **Open in Editor**
 opens it in a tab. <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd> always pastes as text.
+
+## Example: report a bug with everything the agent needs
+
+The sign-up form shows an error, and the server log in your terminal has a stack trace. Instead of describing it, attach
+it.
+
+1. Paste a screenshot of the form into the composer. It becomes an image attachment. Click it, then the pencil, to
+   comment on the wrong part.
+2. Type `@`, choose **Terminals** and pick the one your server runs in. Its output goes with the message.
+3. Type `@` again and pick the form's file.
+4. Finish the sentence and press <kbd>Enter</kbd>:
+
+   ```text
+   Signing up with a plus sign in the email shows the error in the screenshot. The server's stack trace
+   is in the terminal I mentioned. Fix it in @SignUpForm.tsx or on the server, whichever is wrong, and
+   tell me which it was.
+   ```
+
+The agent starts from the real error and the right file, so it does not have to search or ask.
+
+## Example: continue work from another chat
+
+Yesterday's chat designed a caching layer. Today you want a new chat to build it without explaining it again. Type `@`,
+choose **Chats**, pick yesterday's chat, and send:
+
+```text
+Build the cache we settled on in that chat. Start with the read path only, and keep the public API the
+same.
+```
 
 ## Controls under the composer
 

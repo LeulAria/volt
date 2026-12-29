@@ -9,6 +9,8 @@ icon: Settings
 This page lists every page of Volt Settings and every `volt.*` setting, with its default and what it does. Use the
 search box at the top of the docs to jump to a setting by its ID.
 
+<Screenshot src="/docs/shots/customize/settings.webp" alt="Volt Settings with the list of pages on the left and the General page open" caption="Volt Settings, open on General." />
+
 ## Open Volt Settings
 
 - Choose **Settings** at the bottom of the sidebar's icon column.
@@ -45,6 +47,25 @@ extension's settings work as they do in VS Code. Workspace settings in `.vscode/
 <Callout type="info" title="API keys are not settings">
   API keys are stored in the operating system's secret storage, never in `settings.json`.
 </Callout>
+
+### Example: leave agents running while you are away
+
+You start a long task before lunch. You want the computer to stay awake, a notification when a chat finishes or needs
+you, and a question before a chat costs more than 10 US dollars. Run **Preferences: Open User Settings (JSON)** and add:
+
+```jsonc
+{
+  "volt.awake.whileAgentsWork": true,
+  "volt.awake.maxHours": 4,
+  "volt.notifications.threadFinished": "whenUnfocused",
+  "volt.notifications.needsInput": true,
+  "volt.agent.chatBudgetUsd": 10,
+  "volt.agent.autoResumeAfterLimit": true
+}
+```
+
+`volt.awake.maxHours` applies to Lid-Closed Mode. Passing the budget never stops the turn that is running: Volt asks
+above the composer whether to go on.
 
 ## General
 

@@ -30,6 +30,25 @@ a native model gets the same tools directly. You do not configure anything. See
 | `spawns` / `delegates` | The other chat must be sandboxed at least as strictly |
 | `persists`, `reads-other`, `escapes` | Refused |
 
+## Example: the tools behind one request
+
+You do not call these tools yourself. You describe the result, and the agent picks them:
+
+> The sign-up form accepts an empty email. Fix it, check it in the browser and show me a screenshot.
+
+A typical run looks like this. Each call shows in the chat:
+
+| Tool | What the agent does with it |
+| --- | --- |
+| `instant_grep` | Finds the form's code |
+| `terminal_start` | Starts the dev server in a terminal you can watch |
+| `browser_navigate` | Opens the sign-up page in the chat's in-app browser |
+| `browser_act` | Submits the form with an empty email and checks for the error message |
+| `tests` | Runs the form's tests |
+| `attach_proof` | Puts the screenshot on the reply |
+
+To steer the choice, name the tool or the check in your prompt, for example "use `browser_audit` on the page too".
+
 ## Tools about tools
 
 | Tool | What it does | Sandbox |

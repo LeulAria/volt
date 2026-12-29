@@ -11,6 +11,8 @@ Tab prediction is ghost text wherever you type: code in any editor, and the next
 <kbd>Tab</kbd> to accept. This page covers both places and every option on the **Tab & Prediction** page of Volt
 Settings.
 
+<Screenshot src="/docs/shots/agents/tab-prediction.webp" alt="The composer suggesting the next message as grey ghost text, with a Tab key hint" caption="Press Tab to take the suggested next message." />
+
 ## In the agent composer
 
 While you type to the agent, Volt predicts the message in two stages.
@@ -58,7 +60,24 @@ while typing fast.
 everywhere", and applies the edits in the open editor. When the prediction confidence is too low for a direct edit, or
 the model does not return a usable edit, the request is handed to the agent instead.
 
+### Example: add a field in several places
+
+You are adding `currency` to an `Order` type by hand.
+
+1. Add `currency: string;` to the type.
+2. Go to the function that builds an order and put the cursor after the last property. Volt Tab reads your recent edits,
+   so it can suggest the matching `currency` line. Press <kbd>Tab</kbd>.
+3. A longer suggestion is right at the start and wrong at the end. With **Partial Accepts** on, press
+   <kbd>⌘</kbd><kbd>→</kbd> (<kbd>Ctrl</kbd><kbd>→</kbd>) to take it word by word, and type the rest yourself.
+4. For the many places left, run **Volt: AI Edit** and type:
+
+   ```text
+   add currency: 'USD' to every order fixture in this file
+   ```
+
 ## The prediction model
+
+<Screenshot src="/docs/shots/agents/tab-prediction-2.webp" alt="The Tab and Prediction page of Volt Settings" caption="The Tab & Prediction page of Volt Settings." />
 
 **Prediction model** chooses the model that writes the ghost text in editors and in the agent composer. It also cleans
 up dictation.

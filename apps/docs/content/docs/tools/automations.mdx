@@ -7,11 +7,11 @@ description: >-
 icon: CalendarClock
 ---
 
-This page covers the Automations page: creating an automation, its triggers and schedules, the instructions box, the
-tools a run can use, the calendar views, run history, and standing orders that a chat sets up for itself.
-
 An automation is an agent that runs on its own: on a schedule, on an event from your tools, or as a
-[workflow](/docs/tools/workflows).
+[workflow](/docs/tools/workflows). Use one for work you would otherwise have to remember, such as a Monday summary, a
+nightly check or a first look at every new Sentry issue.
+
+<Screenshot src="/docs/shots/tools/automations.webp" alt="The Automations page with its stats, the List, Day, Week and Month views, and starter templates" caption="The Automations page." />
 
 ## Open Automations
 
@@ -75,6 +75,49 @@ Click **Save**, or press <kbd>⌘</kbd><kbd>S</kbd> (<kbd>Ctrl</kbd><kbd>S</kbd>
 </Steps>
 
 The **More actions** menu has **Duplicate**, **Copy as JSON** and **Delete**.
+
+## Example: a Monday summary of last week's work
+
+You write the same update every Monday. Let an agent write the first draft.
+
+| Field | Value |
+| --- | --- |
+| **Name** | Monday summary |
+| **Select repository** | Your app's repository |
+| **Add Trigger** | **Every day** at 08:30, with only Monday picked |
+| **Mode** | **Ask**, so it cannot edit files |
+| **Tools** | **Memories**, **Send to Slack** |
+
+Under **Agent Instructions**:
+
+```text
+Read the commits merged to main in the last 7 days. Write an update for the whole company:
+at most 6 bullets, what changed for customers first, no file names. Compare it with last
+week's note in your memory and don't repeat an item. Post it to #product-updates.
+```
+
+Click **Save**, then **Run Now** to see a real result before Monday. The run opens as a chat. If the tone is off, change
+the instructions and run it again. When you like it, turn **Active** on.
+
+## Example: a first look at every Sentry issue
+
+1. Create an automation on the repository that throws the errors, and click **Add Trigger**. Choose the Sentry event.
+2. Paste the trigger's URL and secret into Sentry, as the [table below](#events) says.
+3. Add the **Pull Request** tool, and write the instructions. **Insert a webhook field** puts in the placeholders for
+   you:
+
+```text
+A new Sentry issue came in: {{payload.data.issue.title}}
+
+Find the code that throws it and explain the cause in three sentences. If the fix is
+small and you can cover it with a test, open a draft pull request. If not, stop after the
+explanation.
+```
+
+4. Add the snippet **Open a PR only when confident**.
+
+Each new issue starts its own run. In **Run History** you see which ones ended with "Opened PR" and which only have an
+explanation to read. The field names depend on what the provider sends, so check them against a real webhook first.
 
 ## Triggers
 
@@ -164,6 +207,8 @@ Automation snippets add a common sentence to the instructions:
 
 Switch views with **List**, **Day**, **Week** and **Month**.
 
+<Screenshot src="/docs/shots/tools/automations-2.webp" alt="The Automations calendar with scheduled and finished runs" caption="Runs on the calendar." />
+
 | View | What it shows |
 | --- | --- |
 | **List** | Every automation with its trigger, tools, status and a Next Run column. |
@@ -220,6 +265,17 @@ Standing orders show in a strip in the chat with:
 | **Run Now** | Runs it once now. |
 | **Pause**, **Resume** | Keeps it for later without running it. |
 | **Stop** | It will not run again and is removed from Automations. Chats its runs wrote in stay. To keep it for later, pause it instead. |
+
+### Example: watch a rollout from the chat that shipped it
+
+```text
+Every 10 minutes, request https://example.com/health and check the error count in our
+logs. Write one line here. If errors go above 1%, say so clearly and suggest a rollback,
+but don't roll back yourself.
+```
+
+The strip shows the schedule with "next in 10m". A short line lands in the chat after each run, next to the work that
+caused the rollout. When it has been quiet for long enough, press **Stop**.
 
 <Callout type="warn" title="Sandboxed chats">
   A sandboxed chat cannot create standing orders. See [Sandbox](/docs/security/sandbox).

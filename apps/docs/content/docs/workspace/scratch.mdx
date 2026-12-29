@@ -7,7 +7,9 @@ description: >-
 icon: PenTool
 ---
 
-Scratch is an infinite whiteboard you share with agents. You sketch, write and diagram on it, then ask an agent about what you selected. The agent draws its answer back beside your drawing. This page covers drawing, working with agents on a board, and how boards are saved.
+Scratch is an infinite whiteboard you share with agents. You sketch, write and diagram on it, then ask an agent about what you selected. The agent draws its answer back beside your drawing.
+
+<Screenshot src="/docs/shots/workspace/scratch.webp" alt="A Scratch board with the checkout flow an agent drew: steps, decisions and a sticky note" caption="A Scratch board with an agent's diagram." />
 
 ## Open Scratch
 
@@ -80,6 +82,42 @@ The agent reads the board and draws back into a titled frame. A dashed outline w
 </Steps>
 
 Drag a chip to move the whole diagram. Click it to open the run's chat in the dock. **Hide outline** and **Remove Outline** clean up when you are done.
+
+<Screenshot src="/docs/shots/workspace/scratch-2.webp" alt="A diagram an agent drew on a Scratch board, inside a titled frame" caption="A diagram an agent drew back onto the board." />
+
+### Example: from a sketch to a working page
+
+You can picture a settings page but do not want to describe it in words.
+
+<Steps>
+<Step>
+Draw it roughly: a rectangle for the page, a narrow one for the menu, three boxes for the cards. Write "Profile", "Billing" and "Team" in the boxes. Add a sticky note: "Team is hidden on the free plan".
+</Step>
+<Step>
+Drag a box round all of it and press <kbd>⌘</kbd><kbd>Enter</kbd>.
+</Step>
+<Step>
+Write:
+
+```text
+Build this page at /settings with our existing Card and Sidebar components. Follow the
+sticky note. If something in the sketch is unclear, ask before you build.
+```
+</Step>
+</Steps>
+
+The agent reads the shapes, the labels and the note, and builds the page in the project. Click the run's chip to open its chat and see which files it changed.
+
+### Example: review an architecture before you build it
+
+Sketch the services you plan, or start from the **System design** shapes. Select the drawing, choose **Ask Agent**, and write:
+
+```text
+Review this architecture. What breaks first if the queue is down for ten minutes? Draw
+the version you would build next to mine, and number the changes.
+```
+
+A second diagram appears in its own frame beside yours, with numbered links. The reasons are in the run's chat. Keep what you agree with, connect it to your own drawing, and use **Copy as PNG** to put it in the design doc.
 
 ### The agent dock
 
