@@ -319,17 +319,18 @@ suite('Volt customize: slots', () => {
 
 	test('a new user gets an anchored item right before its anchor', () => {
 		const placement = resolveVoltSlotPlacement(undefined, () => true, newPages);
-		assert.deepStrictEqual(placement['activityBar.top'], ['test.first', 'test.inbox', ...pages]);
+		// Mission Control and Inbox share the anchor and come first in Volt's order.
+		assert.deepStrictEqual(placement['activityBar.top'], ['volt.missionControl', 'volt.inbox', 'test.first', 'test.inbox', ...pages.slice(2)]);
 	});
 
 	test('in a saved layout an unplaced item joins its anchor, and the stored lists are left alone', () => {
 		const user = { 'activityBar.top': ['volt.usage', 'volt.chats', 'volt.fleet'] };
 		const placement = resolveVoltSlotPlacement(undefined, () => true, newPages, user);
-		assert.deepStrictEqual(placement['activityBar.top'].slice(0, 5), ['volt.usage', 'test.first', 'test.inbox', 'volt.chats', 'volt.fleet']);
+		assert.deepStrictEqual(placement['activityBar.top'].slice(0, 7), ['volt.usage', 'volt.missionControl', 'volt.inbox', 'test.first', 'test.inbox', 'volt.chats', 'volt.fleet']);
 		assert.deepStrictEqual(user, { 'activityBar.top': ['volt.usage', 'volt.chats', 'volt.fleet'] });
 		// The layout's own place for it wins over the anchor.
 		const placed = resolveVoltSlotPlacement({ 'activityBar.top': ['volt.chats', 'test.inbox'] }, () => true, newPages);
-		assert.deepStrictEqual(placed['activityBar.top'].slice(0, 3), ['volt.chats', 'test.first', 'test.inbox']);
+		assert.deepStrictEqual(placed['activityBar.top'].slice(0, 5), ['volt.missionControl', 'volt.inbox', 'volt.chats', 'test.first', 'test.inbox']);
 	});
 
 	test('without its anchor in the slot, an item goes last as before', () => {
