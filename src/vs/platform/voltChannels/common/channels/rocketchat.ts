@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { CancellationToken } from '../../../../base/common/cancellation.js';
+import { localize } from '../../../../nls.js';
 import { ChannelFatalError, ChannelHttpError, escapeRegExp, IChannelPart, IChannelRequest, IChannelResponse, Json, list, muteMentions, parseJson, RecentMap, required, serverUrl, socketUrl, str, VoltChannelBase } from '../channelKit.js';
 import { IVoltChannelIO, IVoltChannelProvider, IVoltChannelSent } from '../voltChannels.js';
 
@@ -92,7 +93,7 @@ class RocketChatChannel extends VoltChannelBase {
 		}
 		const direct = await this.roomType(str(message.rid), givenType) === 'd';
 		const mentioned = direct || list(message.mentions).some(user => user._id === this.me!.id);
-		this.receive({
+		this.deliver({
 			id: str(message._id),
 			conversation: str(message.rid),
 			thread: str(message.tmid) || (mentioned && !direct ? str(message._id) : undefined),
@@ -119,15 +120,16 @@ export const rocketChatChannelProvider: IVoltChannelProvider = {
 	descriptor: {
 		kind: 'rocketchat',
 		label: 'Rocket.Chat',
-		description: 'Mention a bot user on your Rocket.Chat server, or message it directly.',
+		description: localize('voltChannels.rocketchat.description', "Mention a bot user on your Rocket.Chat server, or message it directly."),
 		transport: 'outbound',
 		fields: [
-			{ id: 'server', label: 'Server address', placeholder: 'https://chat.example.com' },
-			{ id: 'userId', label: 'User ID', description: 'Shown with the token.' },
-			{ id: 'token', label: 'Personal access token', description: 'Profile > Personal Access Tokens. It is shown once.', secret: true },
+			{ id: 'server', label: localize('voltChannels.rocketchat.server', "Server address"), placeholder: 'https://chat.example.com' },
+			{ id: 'userId', label: localize('voltChannels.rocketchat.userId', "User ID"), description: localize('voltChannels.rocketchat.userId.where', "Shown with the token.") },
+			{ id: 'token', label: localize('voltChannels.rocketchat.token', "Personal access token"), description: localize('voltChannels.rocketchat.token.where', "Profile > Personal Access Tokens. It is shown once."), secret: true },
 		],
 		capabilities: { edit: true, buttons: false, threads: true, maxLength: 4500 },
-		docs: 'channels/rocketchat',
+		docs: '/docs/tools/chat-apps/rocketchat',
+		preview: true,
 	},
 	create: (values, io) => new RocketChatChannel(values, io),
 };

@@ -9,7 +9,7 @@ import { CancellationError } from '../../../base/common/errors.js';
 import { Emitter } from '../../../base/common/event.js';
 import { Disposable, DisposableStore, toDisposable } from '../../../base/common/lifecycle.js';
 import { generateUuid } from '../../../base/common/uuid.js';
-import { IVoltChannel, IVoltChannelAction, IVoltChannelButton, IVoltChannelIO, IVoltChannelMessage, IVoltChannelOutgoing, IVoltChannelSent, VoltChannelKind, VoltChannelState } from './voltChannels.js';
+import { IVoltChannel, IVoltChannelAction, IVoltChannelButton, IVoltChannelIO, IVoltChannelMessage, IVoltChannelOutgoing, IVoltChannelRequest, IVoltChannelResponse, IVoltChannelSent, VoltChannelKind, VoltChannelState } from './voltChannels.js';
 
 /**
  * What the chat-app adapters share: the connect loop with backoff, HTTP that waits out rate limits,
@@ -111,11 +111,19 @@ export class StoredMap<T> {
 	}
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type Json = any;
+export interface IJsonNode {
+	readonly [key: string]: Json;
+	readonly [index: number]: Json;
+}
+
+/**
+ * Parsed JSON of unknown shape: any member can be named, and may be missing, so read it with `?.` and
+ * through `str`, `list`, `Number` or `typeof`.
+ */
+export type Json = IJsonNode | (string & IJsonNode) | (number & IJsonNode) | (boolean & IJsonNode);
 
 /** Undefined for anything that is not JSON: a proxy's HTML error page must not throw. */
-export function parseJson(text: string | undefined): Json {
+export function parseJson(text: string | undefined): Json | undefined {
 	if (!text) {
 		return undefined;
 	}
@@ -132,6 +140,10 @@ export function str(value: unknown): string {
 
 export function list(value: unknown): Json[] {
 	return Array.isArray(value) ? value : [];
+}
+
+export function strings(value: unknown): string[] {
+	return list(value).map(str);
 }
 
 export function form(values: Readonly<Record<string, string | undefined>>): string {
@@ -233,6 +245,63 @@ export function sameSecret(a: string, b: string): boolean {
 		difference |= (a.charCodeAt(i) || 0) ^ b.charCodeAt(i);
 	}
 	return difference === 0;
+}
+
+/** Whether `given` is the HMAC-SHA256 of the raw body, written the way the app writes it. */
+export async function isSignedBody(secret: string, body: string, given: string | undefined, encoding: 'hex' | 'base64', prefix = ''): Promise<boolean> {
+	if (!secret || !given?.startsWith(prefix)) {
+		return false;
+	}
+	const digest = await hmacSha256(secret, body);
+	return sameSecret(given.slice(prefix.length), encoding === 'hex' ? hex(digest) : toBase64(digest));
+}
+
+const KEYS_FRESH_MS = 24 * 3_600_000;
+const KEYS_RETRY_MS = 5 * 60_000;
+const CLOCK_SKEW_S = 300;
+
+/** Checks RS256 tokens against the public keys their issuer publishes (as JWKs). */
+export class JwtVerifier {
+	private keys: readonly Json[] = [];
+	private fetchedAt = -Infinity;
+
+	constructor(private readonly fetchKeys: () => Promise<readonly Json[]>, private readonly now: () => number) { }
+
+	/** The claims and the key that signed them; undefined for anything not signed, expired, or meant for someone else. */
+	async verify(jwt: string, issuer: string, audience: string): Promise<{ readonly claims: Json; readonly key: Json } | undefined> {
+		const [head, payload, signature, ...more] = jwt.split('.');
+		if (!head || !payload || !signature || more.length) {
+			return undefined;
+		}
+		let header: Json | undefined;
+		let claims: Json | undefined;
+		let signed: Uint8Array;
+		try {
+			header = parseJson(new TextDecoder().decode(fromBase64(head)));
+			claims = parseJson(new TextDecoder().decode(fromBase64(payload)));
+			signed = fromBase64(signature);
+		} catch {
+			return undefined;
+		}
+		const now = this.now() / 1000;
+		if (header?.alg !== 'RS256' || !str(header.kid) || claims?.iss !== issuer || claims.aud !== audience
+			|| !(Number(claims.exp) > now - CLOCK_SKEW_S) || Number(claims.nbf ?? claims.iat ?? 0) > now + CLOCK_SKEW_S) {
+			return undefined;
+		}
+		const find = () => this.keys.find(key => key?.kid === header.kid && key?.kty === 'RSA');
+		const age = this.now() - this.fetchedAt;
+		if (age > KEYS_FRESH_MS || (!find() && age > KEYS_RETRY_MS)) {
+			this.keys = await this.fetchKeys();
+			this.fetchedAt = this.now();
+		}
+		const key = find();
+		if (!key) {
+			return undefined;
+		}
+		const publicKey = await globalThis.crypto.subtle.importKey('jwk', { kty: 'RSA', n: str(key.n), e: str(key.e), alg: 'RS256', ext: true }, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+		const valid = await globalThis.crypto.subtle.verify('RSASSA-PKCS1-v1_5', publicKey, own(signed), own(utf8(`${head}.${payload}`)));
+		return valid ? { claims, key } : undefined;
+	}
 }
 
 export function hex(bytes: Uint8Array): string {
@@ -384,9 +453,12 @@ export function writeMarkdown(markdown: string, to: IMarkdownDialect): string {
 	return out.join(to.newline ?? '\n');
 }
 
-/** Stops `@all` and `@name` in an agent's text from notifying anyone, without changing how it looks. */
+/**
+ * Stops `@all` and `@name` in an agent's text from notifying anyone, without changing how it looks.
+ * An address keeps the `@` of its path (`https://example.social/@name`), so links still work.
+ */
 export function muteMentions(text: string): string {
-	return text.replace(/@(?=[\w*])/g, '@\u200B');
+	return text.replace(/https?:\/\/\S+|@(?=[\w*])/g, found => found === '@' ? '@\u200B' : found.replace(/(?<![\w/=])@(?=[\w*])/g, '@\u200B'));
 }
 
 function largest(low: number, high: number, fits: (n: number) => boolean): number {
@@ -485,12 +557,12 @@ export interface IChannelRequest {
 	/** Doing it twice changes nothing (a read, or a send with an idempotency key): network errors are retried. */
 	readonly safe?: boolean;
 	/** The app's error code in a refused call's body. */
-	readonly code?: (body: Json) => unknown;
+	readonly code?: (body: Json | undefined) => unknown;
 }
 
 export interface IChannelResponse {
 	readonly status: number;
-	readonly body: Json;
+	readonly body: Json | undefined;
 	readonly text: string;
 	readonly header: (name: string) => string | null;
 }
@@ -541,6 +613,10 @@ export abstract class VoltChannelBase extends Disposable implements IVoltChannel
 	private readonly editedAt = new RecentMap<number>(200);
 	private readonly sending = new Map<string, Promise<void>>();
 	private readonly sentAt = new RecentMap<number>(200);
+	/** What the numbers under a message stand for, by the place they can be answered in. */
+	private readonly choices = new RecentMap<{ readonly messageId: string; readonly actions: readonly string[] } | undefined>(200);
+	/** The message each button is on, for apps that report a press without it. */
+	private readonly messageOfAction = new RecentMap<string>(500);
 
 	constructor(readonly kind: VoltChannelKind, protected readonly label: string, protected readonly io: IVoltChannelIO, protected readonly limits: IChannelLimits) {
 		super();
@@ -634,14 +710,40 @@ export abstract class VoltChannelBase extends Disposable implements IVoltChannel
 		}
 	}
 
-	protected receive(message: IVoltChannelMessage): void {
-		if (!this.alive.isCancellationRequested && message.text.trim() && !message.from.isBot && this.seen.add(`m:${message.id}`)) {
-			this._onDidReceive.fire({ ...message, text: message.text.trim() });
+	protected deliver(message: IVoltChannelMessage): void {
+		const text = message.text.trim();
+		if (this.alive.isCancellationRequested || !text || message.from.isBot || !this.seen.add(`m:${message.id}`)) {
+			return;
+		}
+		const choices = /^\d{1,2}$/.test(text) ? this.choices.get(placeKey(message.conversation, message.thread)) : undefined;
+		const action = choices?.actions[Number(text) - 1];
+		if (choices && action && !message.from.anonymous) {
+			return this.act({ id: message.id, conversation: message.conversation, thread: message.thread, messageId: choices.messageId, from: message.from, action });
+		}
+		this._onDidReceive.fire({ ...message, text });
+	}
+
+	/** The message a button was sent on. */
+	protected messageOf(action: string): string {
+		return this.messageOfAction.get(action) ?? '';
+	}
+
+	/** Remembers what can be pressed, or answered with a number, on a message. */
+	private noteButtons(message: IVoltChannelOutgoing, sent: IVoltChannelSent, edited: boolean): void {
+		const buttons = (message.buttons ?? []).filter(button => button.action);
+		buttons.forEach(button => this.messageOfAction.set(button.action!, sent.messageId));
+		const actions = buttons.filter(button => !this.canShow(button)).map(button => button.action!);
+		for (const place of new Set([placeKey(message.conversation, message.thread), placeKey(message.conversation, sent.thread)])) {
+			if (actions.length) {
+				this.choices.set(place, { messageId: sent.messageId, actions });
+			} else if (edited && this.choices.get(place)?.messageId === sent.messageId) {
+				this.choices.set(place, undefined);
+			}
 		}
 	}
 
 	protected act(action: IVoltChannelAction): void {
-		if (!this.alive.isCancellationRequested && action.action && !action.from.isBot && this.seen.add(`a:${action.id}`)) {
+		if (!this.alive.isCancellationRequested && action.action && !action.from.isBot && !action.from.anonymous && this.seen.add(`a:${action.id}`)) {
 			this._onDidAct.fire({ ...action, messageId: this.firstOf.get(action.messageId) ?? action.messageId });
 		}
 	}
@@ -653,7 +755,7 @@ export abstract class VoltChannelBase extends Disposable implements IVoltChannel
 		const shown = (message.buttons ?? []).filter(button => this.canShow(button)).slice(0, this.limits.maxButtons ?? Infinity);
 		const links = (message.buttons ?? []).filter(button => !shown.includes(button) && button.url).map(button => `[${button.label}](${button.url})`);
 		const choices = (message.buttons ?? []).filter(button => !shown.includes(button) && button.action).map(button => button.label);
-		const markdown = [message.markdown, links.join('\n'), choices.length ? `Choose in Volt: ${choices.join(', ')}.` : ''].filter(Boolean).join('\n\n');
+		const markdown = [message.markdown, links.join('\n'), choices.length ? `Reply with a number:\n${choices.map((choice, index) => `${index + 1}. ${choice}`).join('\n')}` : ''].filter(Boolean).join('\n\n');
 		const measure = (text: string) => this.measure(text);
 		let texts = splitMarkdown(markdown, this.limits.maxLength, measure);
 		const maxParts = this.limits.maxParts ?? 20;
@@ -699,6 +801,7 @@ export abstract class VoltChannelBase extends Disposable implements IVoltChannel
 		if (more.length) {
 			this.rest.set(first!.messageId, more);
 		}
+		this.noteButtons(message, first!, false);
 		return first!;
 	}
 
@@ -773,6 +876,7 @@ export abstract class VoltChannelBase extends Disposable implements IVoltChannel
 			await this.patch!(id, { conversation: message.conversation, thread: message.thread, markdown: '…', buttons: [] }, this.alive);
 		}
 		this.rest.set(messageId, ids.slice(1));
+		this.noteButtons(message, { messageId, thread: message.thread }, true);
 	}
 
 	// #endregion
@@ -911,6 +1015,61 @@ export abstract class VoltChannelBase extends Disposable implements IVoltChannel
 	}
 
 	// #endregion
+}
+
+function placeKey(conversation: string, thread: string | undefined): string {
+	return JSON.stringify([conversation, thread ?? '']);
+}
+
+const CHECK_EVERY_MS = 3_600_000;
+
+/** An app that delivers to a public address. The channel checks each delivery itself, whoever passed it on. */
+export abstract class WebhookChannelBase extends VoltChannelBase {
+	/** Asks the app who this is, which also tests the token. */
+	protected abstract check(token: CancellationToken): Promise<string>;
+	/** Whether the app itself sent this. */
+	protected abstract isAuthentic(request: IVoltChannelRequest): Promise<boolean>;
+	protected abstract handle(body: Json): void | Promise<void>;
+	/** The word Meta's apps repeat in a GET when the address is set up. */
+	protected get verifyToken(): string | undefined {
+		return undefined;
+	}
+
+	protected async run(token: CancellationToken): Promise<void> {
+		while (!token.isCancellationRequested) {
+			this.connected(await this.check(token));
+			await this.wait(CHECK_EVERY_MS, token);
+		}
+	}
+
+	async receive(request: IVoltChannelRequest): Promise<IVoltChannelResponse> {
+		if (this.alive.isCancellationRequested) {
+			return { status: 503 };
+		}
+		if (request.method === 'GET' && this.verifyToken) {
+			const challenge = request.query['hub.challenge'] ?? '';
+			return request.query['hub.mode'] === 'subscribe' && sameSecret(request.query['hub.verify_token'] ?? '', this.verifyToken) && /^[\w-]{1,200}$/.test(challenge)
+				? { status: 200, body: challenge } : { status: 403 };
+		}
+		if (request.method !== 'POST') {
+			return { status: 405 };
+		}
+		try {
+			if (!await this.isAuthentic(request)) {
+				this.io.log(`${this.label}: refused a delivery that was not signed by the app`);
+				return { status: 401 };
+			}
+			const body = parseJson(request.body);
+			if (!body) {
+				return { status: 400 };
+			}
+			await this.handle(body);
+			return { status: 200, body: '{}' };
+		} catch {
+			// The app sends it again.
+			return { status: 503 };
+		}
+	}
 }
 
 export class RateLimitError extends Error {

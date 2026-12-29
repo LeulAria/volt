@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { CancellationToken } from '../../../../base/common/cancellation.js';
+import { localize } from '../../../../nls.js';
 import { ChannelFatalError, ChannelHttpError, IChannelPart, IChannelRequest, IChannelResponse, ISocketConnection, Json, list, newId, parseJson, RecentMap, required, str, VoltChannelBase } from '../channelKit.js';
 import { IVoltChannelButton, IVoltChannelIO, IVoltChannelPerson, IVoltChannelProvider, IVoltChannelSent } from '../voltChannels.js';
 
@@ -118,7 +119,7 @@ class DiscordChannel extends VoltChannelBase {
 		switch (frame.t) {
 			case 'READY':
 				this.me = { id: str(data.user?.id), name: str(data.user?.username) };
-				this.session = { id: str(data.session_id), url: /^wss:\/\/[\w.-]+\.discord\.gg/.test(str(data.resume_gateway_url)) ? data.resume_gateway_url : 'wss://gateway.discord.gg', seq: frame.s ?? null };
+				this.session = { id: str(data.session_id), url: /^wss:\/\/[\w.-]+\.discord\.gg/.test(str(data.resume_gateway_url)) ? str(data.resume_gateway_url) : 'wss://gateway.discord.gg', seq: typeof frame.s === 'number' ? frame.s : null };
 				return this.connected(this.me.name);
 			case 'RESUMED':
 				return this.connected(this.me?.name ?? 'Volt');
@@ -136,11 +137,11 @@ class DiscordChannel extends VoltChannelBase {
 		}
 	}
 
-	private learn(channel: Json): void {
-		const thread = THREAD_TYPES.includes(channel?.type);
-		this.channels.set(str(channel?.id), thread ? { parent: str(channel.parent_id) } : {});
+	private learn(channel: Json | undefined): void {
+		const thread = THREAD_TYPES.includes(Number(channel?.type));
+		this.channels.set(str(channel?.id), thread ? { parent: str(channel?.parent_id) } : {});
 		if (thread) {
-			this.threads.set(str(channel.id), true);
+			this.threads.set(str(channel?.id), true);
 		}
 	}
 
@@ -158,13 +159,13 @@ class DiscordChannel extends VoltChannelBase {
 
 	private async onMessage(data: Json): Promise<void> {
 		// Types 0 and 19 are what people write and reply; the others are "X joined" and such.
-		if (!this.me || !data?.author || data.author.id === this.me.id || data.author.bot || data.webhook_id || ![0, 19, undefined].includes(data.type)) {
+		if (!this.me || !data?.author || data.author.id === this.me.id || data.author.bot || data.webhook_id || ![0, 19].includes(Number(data.type ?? 0))) {
 			return;
 		}
 		const direct = !data.guild_id;
 		const mentioned = list(data.mentions).some(user => user.id === this.me!.id);
 		const place = await this.placeOf(str(data.channel_id), direct);
-		this.receive({
+		this.deliver({
 			id: str(data.id),
 			...place,
 			// A thread made from a message has the message's id: the answer opens it.
@@ -173,7 +174,7 @@ class DiscordChannel extends VoltChannelBase {
 			text: str(data.content).replace(new RegExp(`<@!?${this.me.id}>`, 'g'), ''),
 			direct,
 			mentioned: mentioned || direct,
-			at: Date.parse(data.timestamp) || this.io.now(),
+			at: Date.parse(str(data.timestamp)) || this.io.now(),
 		});
 	}
 
@@ -255,13 +256,13 @@ export const discordChannelProvider: IVoltChannelProvider = {
 	descriptor: {
 		kind: 'discord',
 		label: 'Discord',
-		description: 'Mention your bot in a server or message it directly. Each request gets its own thread.',
+		description: localize('voltChannels.discord.description', "Mention your bot in a server or message it directly. Each request gets its own thread."),
 		transport: 'outbound',
 		fields: [
-			{ id: 'token', label: 'Bot token', description: 'Developer Portal > your app > Bot > Reset Token.', secret: true },
+			{ id: 'token', label: localize('voltChannels.discord.token', "Bot token"), description: localize('voltChannels.discord.token.where', "Developer Portal > your app > Bot > Reset Token."), secret: true },
 		],
 		capabilities: { edit: true, buttons: true, threads: true, maxLength: 2000 },
-		docs: 'channels/discord',
+		docs: '/docs/tools/chat-apps/discord',
 	},
 	create: (values, io) => new DiscordChannel(values, io),
 };

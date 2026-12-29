@@ -4,7 +4,8 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { CancellationToken } from '../../../../base/common/cancellation.js';
-import { ChannelFatalError, ChannelHttpError, escapeRegExp, IChannelPart, IChannelRequest, IChannelResponse, Json, list, muteMentions, RecentMap, required, serverUrl, str, toBase64, VoltChannelBase } from '../channelKit.js';
+import { localize } from '../../../../nls.js';
+import { ChannelFatalError, ChannelHttpError, escapeRegExp, IChannelPart, IChannelRequest, IChannelResponse, Json, list, muteMentions, RecentMap, required, serverUrl, str, strings, toBase64, VoltChannelBase } from '../channelKit.js';
 import { IVoltChannelIO, IVoltChannelProvider, IVoltChannelSent } from '../voltChannels.js';
 
 /** https://zulip.com/api/register-queue, /get-events, /send-message */
@@ -29,7 +30,7 @@ class ZulipChannel extends VoltChannelBase {
 	}
 
 	protected async run(token: CancellationToken): Promise<void> {
-		let queue: Json;
+		let queue: Json | undefined;
 		try {
 			const me = (await this.api('GET', '/users/me', undefined, token)).body;
 			if (typeof me?.user_id !== 'number') {
@@ -41,11 +42,11 @@ class ZulipChannel extends VoltChannelBase {
 			throw error instanceof ChannelHttpError && error.status === 401 ? new ChannelFatalError('Zulip refused the bot email and API key. Copy both again from Personal settings > Bots.') : error;
 		}
 		this.connected(this.me.name);
-		let last = Number(queue.last_event_id);
+		let last = Number(queue?.last_event_id);
 		while (!token.isCancellationRequested) {
 			let events: Json[];
 			try {
-				events = list((await this.api('GET', `/events?queue_id=${encodeURIComponent(str(queue.queue_id))}&last_event_id=${last}`, { timeoutMs: 120_000 }, token)).body?.events);
+				events = list((await this.api('GET', `/events?queue_id=${encodeURIComponent(str(queue?.queue_id))}&last_event_id=${last}`, { timeoutMs: 120_000 }, token)).body?.events);
 			} catch (error) {
 				if (error instanceof ChannelHttpError && error.code === 'BAD_EVENT_QUEUE_ID') {
 					// It expired while the computer slept: a new one is registered.
@@ -56,7 +57,7 @@ class ZulipChannel extends VoltChannelBase {
 			for (const event of events) {
 				last = Math.max(last, Number(event.id));
 				if (event.type === 'message') {
-					await this.onMessage(event.message, list(event.flags));
+					await this.onMessage(event.message, strings(event.flags));
 				}
 			}
 		}
@@ -72,13 +73,13 @@ class ZulipChannel extends VoltChannelBase {
 	}
 
 	private async onMessage(message: Json, flags: readonly string[]): Promise<void> {
-		if (!this.me || !message || message.sender_id === this.me.id || await this.isBot(message.sender_id)) {
+		if (!this.me || !message || message.sender_id === this.me.id || await this.isBot(Number(message.sender_id))) {
 			return;
 		}
 		const privately = message.type === 'private' || message.type === 'direct';
 		const others = privately ? list(message.display_recipient).map(user => Number(user.id)).filter(id => id !== this.me!.id).sort((a, b) => a - b) : [];
 		const mention = new RegExp(`@\\*\\*${escapeRegExp(this.me.name)}(\\|\\d+)?\\*\\*`, 'g');
-		this.receive({
+		this.deliver({
 			id: str(message.id),
 			conversation: privately ? `${DIRECT}${others.join(',')}` : str(message.stream_id),
 			thread: privately ? undefined : str(message.subject),
@@ -111,15 +112,16 @@ export const zulipChannelProvider: IVoltChannelProvider = {
 	descriptor: {
 		kind: 'zulip',
 		label: 'Zulip',
-		description: 'Mention a bot in a channel or message it directly. Each topic is one task.',
+		description: localize('voltChannels.zulip.description', "Mention a bot in a channel or message it directly. Each topic is one task."),
 		transport: 'outbound',
 		fields: [
-			{ id: 'server', label: 'Organization address', placeholder: 'https://example.zulipchat.com' },
-			{ id: 'email', label: 'Bot email', description: 'Personal settings > Bots.', placeholder: 'volt-bot@example.zulipchat.com' },
-			{ id: 'key', label: 'API key', description: 'Next to the bot email.', secret: true },
+			{ id: 'server', label: localize('voltChannels.zulip.server', "Organization address"), placeholder: 'https://example.zulipchat.com' },
+			{ id: 'email', label: localize('voltChannels.zulip.email', "Bot email"), description: localize('voltChannels.zulip.email.where', "Personal settings > Bots."), placeholder: 'volt-bot@example.zulipchat.com' },
+			{ id: 'key', label: localize('voltChannels.zulip.key', "API key"), description: localize('voltChannels.zulip.key.where', "Next to the bot email."), secret: true },
 		],
 		capabilities: { edit: true, buttons: false, threads: true, maxLength: 9000 },
-		docs: 'channels/zulip',
+		docs: '/docs/tools/chat-apps/zulip',
+		preview: true,
 	},
 	create: (values, io) => new ZulipChannel(values, io),
 };

@@ -59,6 +59,8 @@ export interface IVoltChannelDescriptor {
 	readonly manifest?: string;
 	/** An app Volt supports in an early form; the settings page says so. */
 	readonly preview?: boolean;
+	/** Why it cannot be connected. The app is listed, without fields, so people find the reason. */
+	readonly unavailable?: string;
 	/** How a relay checks this app's deliveries before it holds them. Only with `transport: 'webhook'`. */
 	readonly webhook?: IVoltChannelWebhook;
 }
@@ -82,7 +84,7 @@ export interface IVoltChannelRequest {
 	readonly query: Readonly<Record<string, string>>;
 	/** The body exactly as it arrived: the signature covers its bytes. */
 	readonly body: string;
-	/** The relay already checked the signature (it does not pass the header on). Never set it from the request itself. */
+	/** The relay checked the signature too. Channels still check it themselves, so a relay passes the signature header on. */
 	readonly verified?: boolean;
 }
 
@@ -97,7 +99,7 @@ export interface IVoltChannelPerson {
 	readonly id: string;
 	readonly name: string;
 	readonly isBot?: boolean;
-	/** The app cannot tell who wrote (ntfy): `id` is the topic. Never pair it or treat it as the owner. */
+	/** The app cannot tell who wrote (ntfy): `id` stands for the whole topic. Never pair it or treat it as the owner. */
 	readonly anonymous?: boolean;
 }
 

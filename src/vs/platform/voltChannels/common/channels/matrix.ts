@@ -4,7 +4,8 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { CancellationToken } from '../../../../base/common/cancellation.js';
-import { ChannelFatalError, ChannelHttpError, escapeRegExp, HTML, IChannelPart, IChannelRequest, IChannelResponse, Json, list, newId, PLAIN, RecentMap, required, serverUrl, str, utf8Length, VoltChannelBase, writeMarkdown } from '../channelKit.js';
+import { localize } from '../../../../nls.js';
+import { ChannelFatalError, ChannelHttpError, escapeRegExp, HTML, IChannelPart, IChannelRequest, IChannelResponse, Json, list, newId, PLAIN, RecentMap, required, serverUrl, str, strings, utf8Length, VoltChannelBase, writeMarkdown } from '../channelKit.js';
 import { IVoltChannelIO, IVoltChannelProvider, IVoltChannelSent } from '../voltChannels.js';
 
 /** https://spec.matrix.org/latest/client-server-api/. Unencrypted rooms only. */
@@ -42,7 +43,7 @@ class MatrixChannel extends VoltChannelBase {
 			let since = this.io.memory.get('since');
 			if (!since) {
 				// The first time, what was written before Volt came is not for it.
-				since = str((await this.sync(undefined, token)).next_batch);
+				since = str((await this.sync(undefined, token))?.next_batch);
 				this.io.memory.set('since', since);
 			}
 			this.connected(this.me);
@@ -52,10 +53,10 @@ class MatrixChannel extends VoltChannelBase {
 				if (!next) {
 					throw new ChannelHttpError('Matrix sent an answer Volt does not understand.', 0);
 				}
-				for (const roomId of Object.keys(body.rooms?.invite ?? {})) {
+				for (const roomId of Object.keys(body?.rooms?.invite ?? {})) {
 					await this.api('POST', `/join/${encodeURIComponent(roomId)}`, { json: {} }, token).catch(() => this.io.log('Matrix: could not join a room'));
 				}
-				for (const [roomId, room] of Object.entries<Json>(body.rooms?.join ?? {})) {
+				for (const [roomId, room] of Object.entries<Json>(body?.rooms?.join ?? {})) {
 					await this.onRoom(roomId, room);
 				}
 				since = next;
@@ -69,7 +70,7 @@ class MatrixChannel extends VoltChannelBase {
 		}
 	}
 
-	private async sync(since: string | undefined, token: CancellationToken): Promise<Json> {
+	private async sync(since: string | undefined, token: CancellationToken): Promise<Json | undefined> {
 		const query = `filter=${encodeURIComponent(FILTER)}&timeout=${since ? 30_000 : 0}${since ? `&since=${encodeURIComponent(since)}` : ''}`;
 		return (await this.api('GET', `/sync?${query}`, { timeoutMs: 60_000 }, token)).body;
 	}
@@ -126,13 +127,13 @@ class MatrixChannel extends VoltChannelBase {
 			text = text.replace(/^(> .*\n)+\n/, '');
 		}
 		const direct = await this.isDirect(roomId);
-		const mentioned = list(content['m.mentions']?.user_ids).includes(this.me) || text.includes(this.me) || str(content.formatted_body).includes(`matrix.to/#/${this.me}`);
+		const mentioned = strings(content['m.mentions']?.user_ids).includes(this.me) || text.includes(this.me) || str(content.formatted_body).includes(`matrix.to/#/${this.me}`);
 		const thread = relation?.rel_type === 'm.thread' ? str(relation.event_id) : mentioned && !direct ? str(event.event_id) : undefined;
-		this.receive({
+		this.deliver({
 			id: str(event.event_id),
 			conversation: roomId,
 			thread,
-			from: { id: event.sender, name: event.sender.replace(/^@|:.*$/g, '') },
+			from: { id: str(event.sender), name: str(event.sender).replace(/^@|:.*$/g, '') },
 			text: mentioned ? text.replace(new RegExp(`^\\s*@?(${names})[:,]?\\s+`, 'i'), '').split(this.me).join('') : text,
 			direct,
 			mentioned: mentioned || direct,
@@ -167,14 +168,15 @@ export const matrixChannelProvider: IVoltChannelProvider = {
 	descriptor: {
 		kind: 'matrix',
 		label: 'Matrix',
-		description: 'Talk to Volt from Element or any Matrix app, in rooms without encryption.',
+		description: localize('voltChannels.matrix.description', "Talk to Volt from Element or any Matrix app, in rooms without encryption."),
 		transport: 'outbound',
 		fields: [
-			{ id: 'server', label: 'Homeserver', description: 'The server the bot account is on.', placeholder: 'https://matrix.org', default: 'https://matrix.org' },
-			{ id: 'token', label: 'Access token', description: 'Element, signed in as the bot: All Settings > Help & About > Access Token.', secret: true },
+			{ id: 'server', label: localize('voltChannels.matrix.server', "Homeserver"), description: localize('voltChannels.matrix.server.where', "The server the bot account is on."), placeholder: 'https://matrix.org', default: 'https://matrix.org' },
+			{ id: 'token', label: localize('voltChannels.matrix.token', "Access token"), description: localize('voltChannels.matrix.token.where', "Element, signed in as the bot: All Settings > Help & About > Access Token."), secret: true },
 		],
 		capabilities: { edit: true, buttons: false, threads: true, maxLength: 12_000 },
-		docs: 'channels/matrix',
+		docs: '/docs/tools/chat-apps/matrix',
+		preview: true,
 	},
 	create: (values, io) => new MatrixChannel(values, io),
 };

@@ -4,7 +4,8 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { CancellationToken } from '../../../../base/common/cancellation.js';
-import { ChannelFatalError, ChannelHttpError, escapeRegExp, IChannelPart, IChannelRequest, IChannelResponse, list, muteMentions, parseJson, parseRetryAfter, required, serverUrl, socketUrl, str, VoltChannelBase } from '../channelKit.js';
+import { localize } from '../../../../nls.js';
+import { ChannelFatalError, ChannelHttpError, escapeRegExp, IChannelPart, IChannelRequest, IChannelResponse, Json, muteMentions, parseJson, parseRetryAfter, required, serverUrl, socketUrl, str, strings, VoltChannelBase } from '../channelKit.js';
 import { IVoltChannelIO, IVoltChannelProvider, IVoltChannelSent } from '../voltChannels.js';
 
 /** https://developers.mattermost.com/api-documentation/ (websocket: api/v4/websocket) */
@@ -64,18 +65,18 @@ class MattermostChannel extends VoltChannelBase {
 		}, 90_000);
 	}
 
-	private onPosted(data: { readonly post?: string; readonly mentions?: string; readonly channel_type?: string; readonly sender_name?: string } | undefined): void {
-		const post = parseJson(data?.post);
-		const fromBot = [post?.props?.from_bot, post?.props?.from_webhook].some(value => value === 'true' || value === true);
+	private onPosted(data: Json | undefined): void {
+		const post = parseJson(str(data?.post));
+		const fromBot = [post?.props?.from_bot, post?.props?.from_webhook].some(value => String(value) === 'true');
 		// A type is set on system messages ("joined the channel").
 		if (!this.me || !post || post.user_id === this.me.id || fromBot || post.type) {
 			return;
 		}
 		const direct = data?.channel_type === 'D';
 		const name = new RegExp(`(^|[^\\w@])@${escapeRegExp(this.me.name)}(?![\\w-]|\\.\\w)`, 'gi');
-		const mentioned = direct || list(parseJson(data?.mentions)).includes(this.me.id) && name.test(str(post.message));
+		const mentioned = direct || strings(parseJson(str(data?.mentions))).includes(this.me.id) && name.test(str(post.message));
 		name.lastIndex = 0;
-		this.receive({
+		this.deliver({
 			id: str(post.id),
 			conversation: str(post.channel_id),
 			thread: str(post.root_id) || (mentioned && !direct ? str(post.id) : undefined),
@@ -102,14 +103,15 @@ export const mattermostChannelProvider: IVoltChannelProvider = {
 	descriptor: {
 		kind: 'mattermost',
 		label: 'Mattermost',
-		description: 'Mention a bot account on your Mattermost server, or message it directly.',
+		description: localize('voltChannels.mattermost.description', "Mention a bot account on your Mattermost server, or message it directly."),
 		transport: 'outbound',
 		fields: [
-			{ id: 'server', label: 'Server address', placeholder: 'https://chat.example.com' },
-			{ id: 'token', label: 'Bot token', description: 'Integrations > Bot Accounts > Add Bot Account. It is shown once.', secret: true },
+			{ id: 'server', label: localize('voltChannels.mattermost.server', "Server address"), placeholder: 'https://chat.example.com' },
+			{ id: 'token', label: localize('voltChannels.mattermost.token', "Bot token"), description: localize('voltChannels.mattermost.token.where', "Integrations > Bot Accounts > Add Bot Account. It is shown once."), secret: true },
 		],
 		capabilities: { edit: true, buttons: false, threads: true, maxLength: 4000 },
-		docs: 'channels/mattermost',
+		docs: '/docs/tools/chat-apps/mattermost',
+		preview: true,
 	},
 	create: (values, io) => new MattermostChannel(values, io),
 };
