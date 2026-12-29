@@ -26,6 +26,10 @@ import { AgentFleetPage } from './agentFleetPage.js';
 import './agentFleetProcessesService.js';
 import { AGENT_FLEET_PAGE_EDITOR_ID, AgentFleetPageInput, AgentFleetPageInputSerializer, OPEN_FLEET_COMMAND_ID } from './agentFleetPageInput.js';
 import { AgentTicketPageInput } from '../tickets/agentTicketPageInput.js';
+import { ICommandService } from '../../../../../platform/commands/common/commands.js';
+import { OPEN_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
+import { OPEN_MISSION_CONTROL_COMMAND_ID } from '../home/agentIconColumn.js';
+import { fleetAskSession, guideFleetAskSession } from './fleetAskSession.js';
 
 // Window side only: the board reads this window's chats and answers its requests.
 registerSingleton(IAgentFleetBoardService, AgentFleetBoardService, InstantiationType.Delayed);
@@ -49,6 +53,19 @@ registerAction2(class extends Action2 {
 			return;
 		}
 		await editorService.openEditor(existing ?? accessor.get(IInstantiationService).createInstance(AgentFleetPageInput), { pinned: true });
+	}
+});
+
+registerAction2(class extends Action2 {
+	constructor() {
+		super({ id: OPEN_MISSION_CONTROL_COMMAND_ID, visibility: 'public', title: localize2('voltMissionControl.open', "Show Mission Control"), category: localize2('volt', "Volt"), f1: true });
+	}
+	/** The chat of Fleet's Ask panel, in the main area. */
+	override async run(accessor: ServicesAccessor): Promise<void> {
+		const commandService = accessor.get(ICommandService);
+		const sessionId = fleetAskSession(accessor);
+		guideFleetAskSession(accessor, sessionId, 'agents');
+		await commandService.executeCommand(OPEN_AGENT_COMMAND_ID, sessionId);
 	}
 });
 
