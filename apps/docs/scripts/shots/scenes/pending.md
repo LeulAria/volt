@@ -232,14 +232,6 @@ browser without Volt and wait 2 seconds.
 <Screenshot src="/docs/shots/tools/automations-2.webp" alt="The Automations calendar with scheduled and finished runs" caption="Runs on the calendar." />
 ```
 
-## tools/chat-apps
-
-`tools/chat-apps/index.mdx`, in the introduction. Scene: `tools/chat-apps.json`.
-
-```mdx
-<Screenshot src="/docs/shots/tools/chat-apps.webp" alt="The list of chat apps Volt can connect, opened from the Library" caption="Pick the app to connect." />
-```
-
 ## tools/motion
 
 `tools/motion.mdx`, in the introduction. Scene: `tools/motion.json`.
@@ -384,14 +376,6 @@ of them with a finished chat.
 
 ```mdx
 <Screenshot src="/docs/shots/workspace/git-graph-2.webp" alt="A commit's details in the Git Graph tab, with its message, author, parents and changed files" caption="A commit's details and files." />
-```
-
-## workspace/library
-
-`workspace/library.mdx`, in the introduction. Scene: `workspace/library.json`. It needs an artifact and a note.
-
-```mdx
-<Screenshot src="/docs/shots/workspace/library.webp" alt="The Library list with Made here, What your agents know and Connected, beside the Skills & Plugins page" caption="The Library, with Skills & Plugins beside it." />
 ```
 
 ## workspace/library-2
