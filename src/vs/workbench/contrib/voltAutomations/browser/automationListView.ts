@@ -4,17 +4,24 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { $, addDisposableListener, append, clearNode, getWindow, isHTMLElement } from '../../../../base/browser/dom.js';
+import { status } from '../../../../base/browser/ui/aria/aria.js';
 import { renderIcon } from '../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { IntervalTimer, RunOnceScheduler } from '../../../../base/common/async.js';
 import { Codicon } from '../../../../base/common/codicons.js';
+import { toErrorMessage } from '../../../../base/common/errorMessage.js';
 import { Disposable, DisposableStore, MutableDisposable } from '../../../../base/common/lifecycle.js';
+import { generateUuid } from '../../../../base/common/uuid.js';
 import { localize } from '../../../../nls.js';
 import { IClipboardService } from '../../../../platform/clipboard/common/clipboardService.js';
 import { IContextViewService } from '../../../../platform/contextview/browser/contextView.js';
 import { IDialogService } from '../../../../platform/dialogs/common/dialogs.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
 import { INotificationService } from '../../../../platform/notification/common/notification.js';
-import { IAutomation, IAutomationService, isActiveRun, nextRunOf, runStats } from '../../../services/voltRuntime/common/automations/automations.js';
+import { IAgentRuntimeService } from '../../../services/voltRuntime/common/runtime.js';
+import { IVoltSessionContextService } from '../../../services/voltRuntime/common/sessionContext.js';
+import { formatTimeOfDay, IAutomation, IAutomationRepository, IAutomationService, isActiveRun, nextRunOf, runStats } from '../../../services/voltRuntime/common/automations/automations.js';
+import { automationSelectionAfter, automationsPageState, AutomationsPageState, firstAutomationDraft } from '../../voltAgent/browser/automations/automationPageState.js';
+import { VoltTimeField } from '../../voltAgent/browser/ui/dateTime/voltDateTimeFields.js';
 import { AUTOMATION_TEMPLATE_CATEGORIES, automationTemplate, AutomationTemplateCategory, IAutomationTemplate, templatesIn } from '../../../services/voltRuntime/common/automations/automationTemplates.js';
 import { providerLabel } from '../../../services/voltRuntime/common/automations/automationTriggers.js';
 import { setAgentTooltip } from '../../voltAgent/browser/chrome/agentTooltip.js';
@@ -62,8 +69,17 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 	private readonly calendarHost: HTMLElement;
 	private readonly builtIns: HTMLElement;
 	private readonly searchInput: HTMLInputElement;
+	private readonly tabsRow: HTMLElement;
+	/** Asks for the first automation: a sentence and a time. Built once, so what was typed survives a redraw. */
+	private readonly firstRun: HTMLElement;
+	private readonly firstSentence: HTMLTextAreaElement;
+	private readonly noMatch: HTMLElement;
+	private state: AutomationsPageState = 'loading';
 	private view: AutomationsView;
 	private date: number | undefined;
+	/** The automation whose row is selected. */
+	private selected: string | undefined;
+	private known: readonly string[] | undefined;
 	private readonly redraw = this._register(new RunOnceScheduler(() => this.renderDynamic(), 50));
 	/** "in 12 min" on the summary ages; one tick a minute keeps it true. */
 	private readonly summaryClock = this._register(new IntervalTimer());
@@ -77,8 +93,11 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 		@IDialogService private readonly dialogs: IDialogService,
 		@INotificationService private readonly notifications: INotificationService,
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
+		@IVoltSessionContextService private readonly sessionContext: IVoltSessionContextService,
+		@IAgentRuntimeService private readonly runtime: IAgentRuntimeService,
 	) {
 		super();
+		this.selected = route?.select;
 		// Back from an automation is a plain list route: the page comes back as it was left.
 		this.view = route?.view ?? lastView;
 		this.date = route?.date ?? lastDate;
@@ -95,7 +114,10 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 
 		this.summary = append(this.page, $('.volt-auto-stats.volt-auto-summary'));
 
-		const tabsRow = append(this.page, $('.volt-auto-tabs-row'));
+		this.firstRun = append(this.page, $('.volt-auto-card.volt-auto-first'));
+		this.firstSentence = this.renderFirstRun(this.firstRun);
+
+		const tabsRow = this.tabsRow = append(this.page, $('.volt-auto-tabs-row'));
 		this.viewTabs = pillTabs<AutomationsView>(tabsRow, VIEWS, this.view, this.store, view => this.setView(view), 'views');
 		VIEWS.forEach((view, index) => {
 			const tab = this.viewTabs.children[index];
@@ -112,10 +134,21 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 		this.searchInput = append(tabsRow, $('input.volt-auto-search')) as HTMLInputElement;
 		this.searchInput.placeholder = localize('voltAutomations.searchPlaceholder', "Search...");
 		this.searchInput.setAttribute('aria-label', localize('voltAutomations.searchAutomations', "Search automations"));
-		this.store.add(addDisposableListener(this.searchInput, 'input', () => this.view === 'list' ? this.renderTable() : this.calendar.value?.refresh()));
+		this.store.add(addDisposableListener(this.searchInput, 'input', () => this.renderAutomations()));
 
 		this.table = append(this.page, $('.volt-auto-card.volt-auto-table'));
+		this.table.setAttribute('role', 'grid');
+		this.table.setAttribute('aria-label', localize('voltAutomations.tab', "Automations"));
 		this.calendarHost = append(this.page, $('.volt-auto-calendar-host'));
+		this.noMatch = append(this.page, $('.volt-auto-card.volt-auto-no-match'));
+		const noMatchText = append(this.noMatch, $('span'));
+		noMatchText.setAttribute('role', 'status');
+		noMatchText.textContent = localize('voltAutomations.noneMatch', "No automations match.");
+		button(this.noMatch, 'volt-auto-outline-button.small', localize('voltAutomations.clearSearch', "Clear Search"), this.store, () => {
+			this.searchInput.value = '';
+			this.renderAutomations();
+			this.searchInput.focus();
+		});
 
 		append(this.page, $('.volt-auto-group-label')).textContent = localize('voltAutomations.fromVolt', "From Volt");
 		this.builtIns = append(this.page, $('.volt-auto-builtins'));
@@ -132,17 +165,103 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 		this.renderWorkflowsPromo(templates);
 
 		this._register(automations.onDidChange(() => this.redraw.schedule()));
-		this.applyView(false);
 		this.renderDynamic();
 	}
 
 	focus(): void {
-		if (this.calendar.value) {
+		if (this.state === 'first') {
+			this.firstSentence.focus();
+		} else if (this.state === 'list' && this.calendar.value) {
 			this.calendar.value.focus();
-		} else {
+		} else if (!this.focusSelected()) {
 			this.searchInput.focus();
 		}
 	}
+
+	//#region First automation
+
+	/** A sentence, a time, Create. More Options takes both to the full page. Returns the sentence's field. */
+	private renderFirstRun(card: HTMLElement): HTMLTextAreaElement {
+		const label = append(card, $('label.volt-auto-first-title')) as HTMLLabelElement;
+		label.textContent = localize('voltAutomations.firstTitle', "What should run by itself?");
+		const sentence = append(card, $('textarea.volt-auto-input')) as HTMLTextAreaElement;
+		sentence.id = 'volt-auto-first-sentence';
+		label.htmlFor = sentence.id;
+		sentence.rows = 2;
+		sentence.placeholder = localize('voltAutomations.firstPlaceholder', "Summarize yesterday's commits and flag anything risky");
+
+		const row = append(card, $('.volt-auto-first-row'));
+		append(row, $('span')).textContent = localize('voltAutomations.firstEveryDay', "Every day at");
+		const time = this.store.add(new VoltTimeField(append(row, $('span.volt-auto-once-field.time')), { value: 9 * 60, ariaLabel: localize('voltAutomations.firstTime', "Time it runs every day") }));
+		const repository = this.activeRepository();
+		if (repository) {
+			append(row, $('span.muted')).textContent = localize('voltAutomations.firstProject', "in {0}", repository.name);
+		}
+		append(row, $('span.volt-auto-spacer'));
+		button(row, 'volt-auto-outline-button', localize('voltAutomations.firstMore', "More Options"), this.store, () => this.host.navigate({
+			page: 'detail', tab: 'settings', seed: {
+				...(sentence.value.trim() ? { instructions: sentence.value.trim() } : {}),
+				schedule: { type: 'daily', time: formatTimeOfDay(time.value) },
+			}
+		}));
+
+		const invalid = (on: boolean) => {
+			sentence.classList.toggle('invalid', on);
+			sentence.setAttribute('aria-invalid', String(on));
+		};
+		const create = button(row, 'volt-auto-primary', localize('voltAutomations.firstCreate', "Create"), this.store, () => void run());
+		const run = async () => {
+			const modelRef = this.runtime.getActiveCatalogRef();
+			const draft = firstAutomationDraft({
+				sentence: sentence.value,
+				minutes: time.value,
+				newId: prefix => `${prefix}-${generateUuid().replace(/-/g, '').slice(0, 10)}`,
+				...(repository ? { repository } : {}),
+				...(modelRef ? { modelRef } : {}),
+			});
+			if (!draft) {
+				invalid(true);
+				sentence.focus();
+				return;
+			}
+			create.disabled = true;
+			try {
+				const made = await this.automations.create(draft);
+				if (this.store.isDisposed) {
+					return;
+				}
+				sentence.value = '';
+				this.selected = made.id;
+				// The row is there to see: not behind a calendar the page was left on.
+				this.view = lastView = 'list';
+				this.renderDynamic();
+				this.recordRoute();
+				this.host.scrollToTop();
+				this.focusSelected();
+				status(localize('voltAutomations.firstCreated', "{0} created. It runs every day at {1}.", made.name, formatTimeOfDay(time.value)));
+			} catch (error) {
+				this.notifications.error(localize('voltAutomations.firstFailed', "The automation could not be saved: {0}", toErrorMessage(error)));
+			} finally {
+				create.disabled = false;
+			}
+		};
+		this.store.add(addDisposableListener(sentence, 'input', () => invalid(false)));
+		this.store.add(addDisposableListener(sentence, 'keydown', e => {
+			if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.isComposing) {
+				e.preventDefault();
+				create.click();
+			}
+		}));
+		return sentence;
+	}
+
+	/** The project on screen, which the first automation runs in. */
+	private activeRepository(): IAutomationRepository | undefined {
+		const project = this.sessionContext.activeProject;
+		return project && !project.scratch ? { root: project.root.toString(), name: project.displayName } : undefined;
+	}
+
+	//#endregion
 
 	//#region Views
 
@@ -158,10 +277,9 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 	private applyView(record: boolean): void {
 		const view = this.view;
 		this.applyTabs();
-		this.page.classList.toggle('calendar-view', view !== 'list');
-		this.table.classList.toggle('hidden', view !== 'list');
-		this.calendarHost.classList.toggle('hidden', view === 'list');
-		if (view === 'list') {
+		this.page.classList.toggle('calendar-view', view !== 'list' && this.state !== 'first');
+		this.showParts();
+		if (view === 'list' || this.state === 'first') {
 			this.calendar.clear();
 			clearNode(this.calendarHost);
 			this.renderTable();
@@ -204,13 +322,42 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 	//#endregion
 
 	private renderDynamic(): void {
+		const ids = this.automations.list().map(automation => automation.id);
+		this.selected = automationSelectionAfter(this.known, ids, this.selected);
+		this.known = ids;
 		this.renderSummary();
 		this.renderBuiltIns();
+		this.renderAutomations();
+	}
+
+	/** The table or the calendar as the search leaves it, or what stands in for it. */
+	private renderAutomations(): void {
+		// The page is made once the automations are read (AutomationsEditor.setInput).
+		const state = automationsPageState({ ready: true, total: this.automations.list().length, matches: this.visible().length });
+		const before = this.state;
+		this.state = state;
+		if (before === 'loading' || (before === 'first') !== (state === 'first') || (this.view === 'list') !== !this.calendar.value) {
+			// The calendar is made only when there is something to put on it.
+			this.applyView(false);
+			return;
+		}
+		this.showParts();
 		if (this.view === 'list') {
 			this.renderTable();
 		} else {
 			this.calendar.value?.refresh();
+			this.host.relayout();
 		}
+	}
+
+	private showParts(): void {
+		const { state, view } = this;
+		this.firstRun.classList.toggle('hidden', state !== 'first');
+		this.summary.classList.toggle('hidden', state === 'first');
+		this.tabsRow.classList.toggle('hidden', state === 'first');
+		this.noMatch.classList.toggle('hidden', state !== 'noMatch');
+		this.table.classList.toggle('hidden', state !== 'list' || view !== 'list');
+		this.calendarHost.classList.toggle('hidden', state !== 'list' || view === 'list');
 	}
 
 	//#region Summary
@@ -333,33 +480,45 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 	}
 
 	private renderTable(): void {
+		// A redraw (a run started, a save landed) leaves the keyboard on its row.
+		const active = getWindow(this.table).document.activeElement;
+		const focused = isHTMLElement(active) && active.parentElement === this.table ? active.dataset.automation : undefined;
 		this.tableStore.clear();
 		clearNode(this.table);
-		if (this.view !== 'list') {
-			return;
-		}
-		const head = append(this.table, $('.volt-auto-row.head'));
-		for (const column of [localize('voltAutomations.colName', "Name"), localize('voltAutomations.colNextRun', "Next Run"), localize('voltAutomations.colCreatedBy', "Created By"), localize('voltAutomations.colStatus', "Status"), localize('voltAutomations.colTools', "Tools"), '']) {
-			append(head, $('span.cell')).textContent = column;
-		}
-		const rows = this.visible();
-		if (!rows.length) {
-			const empty = append(this.table, $('.volt-auto-empty.small'));
-			empty.textContent = this.searchInput.value.trim()
-				? localize('voltAutomations.noneMatch', "No automations match.")
-				: localize('voltAutomations.none', "No automations yet. Start from a template below or create one.");
+		if (this.view !== 'list' || this.state !== 'list') {
 			this.host.relayout();
 			return;
 		}
+		const head = append(this.table, $('.volt-auto-row.head'));
+		head.setAttribute('role', 'row');
+		for (const column of [localize('voltAutomations.colName', "Name"), localize('voltAutomations.colNextRun', "Next Run"), localize('voltAutomations.colCreatedBy', "Created By"), localize('voltAutomations.colStatus', "Status"), localize('voltAutomations.colTools', "Tools"), '']) {
+			const cell = append(head, $('span.cell'));
+			cell.setAttribute('role', 'columnheader');
+			cell.textContent = column;
+		}
 		const now = Date.now();
-		for (const automation of rows) {
+		for (const automation of this.visible()) {
 			const row = append(this.table, $('.volt-auto-row.item'));
 			row.tabIndex = 0;
+			row.dataset.automation = automation.id;
+			row.setAttribute('role', 'row');
+			row.classList.toggle('selected', automation.id === this.selected);
+			row.setAttribute('aria-selected', String(automation.id === this.selected));
 			const open = () => this.host.navigate({ page: 'detail', id: automation.id, tab: 'settings' });
 			this.tableStore.add(addDisposableListener(row, 'click', open));
 			this.tableStore.add(addDisposableListener(row, 'keydown', e => {
+				// Not from the row's own menu button.
+				if (e.target !== row) {
+					return;
+				}
 				if (e.key === 'Enter') {
 					open();
+				} else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+					const next = e.key === 'ArrowDown' ? row.nextElementSibling : row.previousElementSibling;
+					if (isHTMLElement(next) && next.dataset.automation) {
+						e.preventDefault();
+						next.focus();
+					}
 				}
 			}));
 			const name = append(row, $('span.cell.name'));
@@ -403,8 +562,24 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 			}
 			const actions = append(row, $('span.cell.actions'));
 			const more = iconButton(actions, Codicon.ellipsis, localize('voltAutomations.more', "More actions"), this.tableStore, () => this.showRowMenu(more, automation));
+			for (const cell of row.children) {
+				cell.setAttribute('role', 'gridcell');
+			}
+			if (automation.id === focused) {
+				row.focus({ preventScroll: true });
+			}
 		}
 		this.host.relayout();
+	}
+
+	private focusSelected(): boolean {
+		for (const row of this.table.children) {
+			if (isHTMLElement(row) && this.selected !== undefined && row.dataset.automation === this.selected) {
+				row.focus();
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private showRowMenu(anchor: HTMLElement, automation: IAutomation): void {
@@ -449,6 +624,11 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 						});
 						if (confirmed) {
 							await this.automations.delete(automation.id);
+							if (!this.store.isDisposed && !this.automations.list().length) {
+								// The last one: back to asking for the first.
+								this.renderDynamic();
+								this.focus();
+							}
 						}
 						return;
 					}
