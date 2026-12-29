@@ -304,6 +304,29 @@ export class JwtVerifier {
 	}
 }
 
+/** An access token that lasts an hour or so, asked for again shortly before it ends. */
+export class AccessToken {
+	private value: { readonly token: string; readonly until: number } | undefined;
+
+	constructor(private readonly ask: () => Promise<Json | undefined>, private readonly now: () => number) { }
+
+	async get(): Promise<string> {
+		if (!this.value || this.now() >= this.value.until) {
+			const answer = await this.ask();
+			const token = str(answer?.access_token);
+			if (!token) {
+				throw new Error('The answer held no access token.');
+			}
+			this.value = { token, until: this.now() + Math.max(60, (Number(answer?.expires_in) || 3600) - 300) * 1000 };
+		}
+		return this.value.token;
+	}
+
+	clear(): void {
+		this.value = undefined;
+	}
+}
+
 export function hex(bytes: Uint8Array): string {
 	return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
 }
