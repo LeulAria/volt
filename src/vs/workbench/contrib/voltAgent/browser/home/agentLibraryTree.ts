@@ -20,7 +20,7 @@ import { WorkbenchObjectTree } from '../../../../../platform/list/browser/listSe
 import { artifactKindIcon } from '../artifacts/agentArtifactInput.js';
 import { CONNECT_CHANNEL_COMMAND_ID } from '../channels/channelModel.js';
 import { createCustomizationKindIcon } from '../chrome/agentModeIcons.js';
-import { setAgentTooltip } from '../chrome/agentTooltip.js';
+import { setAgentTruncationTooltip } from '../chrome/agentTooltip.js';
 import { NEW_AGENT_COMMAND_ID, OPEN_AGENT_COMMAND_ID, OPEN_AGENT_CUSTOMIZE_COMMAND_ID } from '../editor/agentEditorInput.js';
 import { IVoltMenuHandle, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { showAgentHomeWelcome } from './agentHomeWelcome.js';
@@ -99,7 +99,8 @@ class LibraryRowRenderer implements ITreeRenderer<LibraryNode, void, ILibraryRow
 		const detail = libraryNodeDetail(node);
 		template.name.textContent = label;
 		template.state.textContent = detail;
-		setAgentTooltip(template.row, node.type === 'item' && detail ? `${label}\n${detail}` : label);
+		setAgentTruncationTooltip(template.name, label);
+		setAgentTruncationTooltip(template.state, detail);
 		template.actions.clear();
 		if (node.type === 'item' && chat) {
 			template.actions.push(toAction({
