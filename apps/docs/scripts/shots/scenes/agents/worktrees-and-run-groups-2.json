@@ -1,0 +1,20 @@
+[
+  {
+    "eval": "'Before this scene: pick two models in the model picker, send the SAVE20 prompt, and open the group'"
+  },
+  {
+    "click": "Compare Models",
+    "optional": true,
+    "after": 2500
+  },
+  {
+    "waitFor": "!/Working \\d|Generating/.test(document.querySelector('.monaco-workbench').innerText)",
+    "timeout": 300000
+  },
+  {
+    "move": [1100, 880]
+  },
+  {
+    "shot": "/private/tmp/vd-shots/raw/agents/worktrees-and-run-groups-2.png"
+  }
+]

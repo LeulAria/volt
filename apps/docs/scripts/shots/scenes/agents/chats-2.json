@@ -1,0 +1,36 @@
+[
+  {
+    "palette": "New Agent",
+    "after": 2000
+  },
+  {
+    "eval": "(document.querySelector('.volt-agent-input-box textarea, .volt-agent-input-box [contenteditable=true]')?.focus(), document.activeElement?.tagName)"
+  },
+  {
+    "type": "Fix the SAVE20 bug in src/cart.js and run npm test"
+  },
+  {
+    "eval": "(document.querySelector('.volt-agent-input-box .volt-agent-send')?.click(), true)"
+  },
+  {
+    "wait": 4000
+  },
+  {
+    "waitFor": "!/Working \\d|Generating/.test(document.querySelector('.monaco-workbench').innerText)",
+    "timeout": 300000
+  },
+  {
+    "wait": 1500
+  },
+  {
+    "eval": "(() => { const r = [...document.querySelectorAll('[role=treeitem], .monaco-list-row')].find(e => /SAVE20/i.test(e.innerText))?.getBoundingClientRect(); return r && [r.left + 60, r.top + r.height / 2]; })()"
+  },
+  {
+    "click": "Fix the SAVE20 bug",
+    "right": true,
+    "after": 900
+  },
+  {
+    "shot": "/private/tmp/vd-shots/raw/agents/chats-2.png"
+  }
+]

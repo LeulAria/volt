@@ -1,0 +1,25 @@
+[
+  {
+    "palette": "Volt: Open Customize Playground",
+    "after": 9000
+  },
+  {
+    "eval": "'The Playground is a second window: if this shot shows the main one, close or pick the target by title'"
+  },
+  {
+    "click": "Devtools",
+    "optional": true,
+    "after": 1500
+  },
+  {
+    "click": "Layers",
+    "optional": true,
+    "after": 1200
+  },
+  {
+    "move": [1100, 880]
+  },
+  {
+    "shot": "/private/tmp/vd-shots/raw/customize/customize-volt-2.png"
+  }
+]

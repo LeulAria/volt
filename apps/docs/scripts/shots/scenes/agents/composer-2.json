@@ -1,0 +1,18 @@
+[
+  {
+    "palette": "New Agent",
+    "after": 2000
+  },
+  {
+    "eval": "(document.querySelector('.volt-agent-input-box textarea, .volt-agent-input-box [contenteditable=true]')?.focus(), document.activeElement?.tagName)"
+  },
+  {
+    "type": "@"
+  },
+  {
+    "wait": 1500
+  },
+  {
+    "shot": "/private/tmp/vd-shots/raw/agents/composer-2.png"
+  }
+]

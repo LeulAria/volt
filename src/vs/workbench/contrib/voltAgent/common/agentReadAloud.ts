@@ -105,7 +105,7 @@ export function splitSpeech(text: string, max = 240): string[] {
 }
 
 /** A line's sentences; one longer than `max` is cut after a clause mark in its second half, else between two words. */
-function splitSentences(line: string, max: number): string[] {
+export function splitSentences(line: string, max: number): string[] {
 	const sentences: string[] = [];
 	// A sentence ends at a mark before a space; the dots inside `agentEditor.ts`, `3.5` or `e.g.` end nothing.
 	for (const sentence of line.match(/.+?(?:[.!?]+(?<!\b\w\.\w\.)(?=\s|$)|$)/g) ?? []) {
