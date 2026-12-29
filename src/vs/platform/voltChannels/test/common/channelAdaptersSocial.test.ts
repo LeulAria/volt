@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import assert from 'assert';
+import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
 import { parseJson, str } from '../../common/channelKit.js';
 import { blueskyChannelProvider } from '../../common/channels/bluesky.js';
 import { iMessageChannelProvider } from '../../common/channels/imessage.js';
@@ -145,6 +146,8 @@ adapterSuite('Signal', {
 });
 
 suite('Volt channel: iMessage', () => {
+	ensureNoDisposablesAreLeakedInTestSuite();
+
 	test('is listed with the reason it cannot connect', async () => {
 		const net = new FakeNet();
 		const run = new ChannelRun(iMessageChannelProvider, {}, net);

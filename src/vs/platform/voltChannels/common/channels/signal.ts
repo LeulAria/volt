@@ -20,6 +20,7 @@ function styled(markdown: string): { readonly text: string; readonly styles: str
 	// Private-use characters mark the ranges while the text is written, and are taken out after.
 	const names = ['BOLD', 'ITALIC', 'STRIKETHROUGH', 'MONOSPACE'];
 	const mark = (index: number) => (inner: string) => `${String.fromCharCode(0xE000 + index)}${inner}${String.fromCharCode(0xE010 + index)}`;
+	// allow-any-unicode-next-line
 	const written = writeMarkdown(markdown.replace(/[-]/g, ''), { ...PLAIN, bold: mark(0), heading: mark(0), italic: mark(1), strike: mark(2), code: mark(3), fence: mark(3) });
 	const starts: number[][] = names.map(() => []);
 	const styles: string[] = [];
