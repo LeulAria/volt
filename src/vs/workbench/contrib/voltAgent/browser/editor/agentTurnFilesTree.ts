@@ -26,7 +26,7 @@ import { IResourceLabel, ResourceLabels } from '../../../../browser/labels.js';
 import { isPagePath } from '../artifacts/agentPageActions.js';
 import { ITurnFileChange } from '../chrome/agentTimeline.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
-import { formatChangeStats } from '../review/fileChangePreviewModel.js';
+import { formatChangeStats } from '../../common/fileChangePreviewModel.js';
 
 type TurnFolderElement = { readonly type: 'folder'; readonly uri: URI; readonly name: string };
 type TurnFileElement = { readonly type: 'file'; readonly uri: URI; readonly file: ITurnFileChange };

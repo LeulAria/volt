@@ -10,7 +10,7 @@ import { isSnapshotActivity } from '../preview/browserSnapshot.js';
 import { ACP_STALL_NOTICE_TITLE } from '../../../../services/voltRuntime/common/harness/acpStall.js';
 import { BUDGET_NOTICE_TITLE, LOOP_NOTICE_TITLE } from '../../../../services/voltRuntime/common/harness/supervisor.js';
 import { AgentSegment, IAgentActivityItem, IFileChangeBlock, ITerminalBlock, isExploreTool, isPhantomFileBlock, splitMarkdownToBlocks, SupervisionKind } from '../blocks/agentBlocks.js';
-import { computeChangeStats, formatChangeStats, netFileEdit } from '../review/fileChangePreviewModel.js';
+import { computeChangeStats, formatChangeStats, netFileEdit } from '../../common/fileChangePreviewModel.js';
 import { isUsageLimitText } from '../../../../services/voltRuntime/common/acpNotices.js';
 import { isSandboxRefusedMessage } from '../../../../services/voltRuntime/common/access/sandboxRefusal.js';
 

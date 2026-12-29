@@ -24,7 +24,7 @@ import { fenceChartSpec } from '../blocks/agentMarkdown.js';
 import { adoptVisualFrames } from '../visuals/agentVisuals.js';
 import type { IFreshTextPart } from './agentFreshText.js';
 import { highlightCodeLines, LiveCodeCard, runnableShellCommand } from '../blocks/agentCodeBlock.js';
-import { computeFileChangePreview, IFileChangePreviewLine } from '../review/fileChangePreviewModel.js';
+import { computeFileChangePreview, IFileChangePreviewLine } from '../../common/fileChangePreviewModel.js';
 import { fileChangeSource, formatElapsed, ITodoChecklist } from './agentTimeline.js';
 import { ITranscriptStep, splitWorkedRows, stepsGroupTitle, subagentStatus, TranscriptRow } from './agentTranscript.js';
 import { ISubagentRowOptions, ISubagentView, renderCursorSubagentRow, renderSubagentGroup, SUBAGENT_GROUP_MIN, tickSubagentClocks } from './agentSubagents.js';

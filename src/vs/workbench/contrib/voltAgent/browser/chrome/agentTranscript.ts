@@ -11,7 +11,7 @@ import { isSnapshotActivity } from '../preview/browserSnapshot.js';
 import type { ISandboxDenial } from '../../../../../platform/voltSandbox/common/sandboxDenials.js';
 import { AgentBlock, AgentSegment, createPlanBlock, humanTerminalTitle, IAgentActivityItem, IAgentCompaction, IFileChangeBlock, ITerminalBlock, IToolBlock, isExploreTool, isPhantomFileBlock, isPlanTool, IVisualBlock, parsePlanToolInput, splitMarkdownToBlocks, SupervisionKind, terminalCommandLabels } from '../blocks/agentBlocks.js';
 import type { AgentToolDensity } from '../../common/agentAppearanceSettings.js';
-import { computeChangeStats } from '../review/fileChangePreviewModel.js';
+import { computeChangeStats } from '../../common/fileChangePreviewModel.js';
 import { isRetryNotice, isSignInNotice } from '../../../../services/voltRuntime/common/acpNotices.js';
 import { classifySupervisionNotice, fileChangeSource, partitionAssistantText } from './agentTimeline.js';
 import { CANVAS_RENDER_TOOL_NAME, CANVAS_UPDATE_TOOL_NAME, IMAGE_INSPECT_TOOL_NAME, RENDER_CHART_TOOL_NAME, SILENT_VISUAL_TOOL_NAMES, VISUAL_TOOL_NAMES } from '../../../../services/voltRuntime/common/hostTools.js';

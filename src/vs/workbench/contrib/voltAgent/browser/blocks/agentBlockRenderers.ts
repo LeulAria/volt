@@ -61,7 +61,7 @@ import { imageThumbClass } from '../composer/agentImageAttachments.js';
 import { AgentImageViewer, showAgentImageViewer } from '../composer/agentImageViewer.js';
 import type { ProofStatus } from '../../../../services/voltRuntime/common/harness/proofOfDone.js';
 import { FileChangePreview } from '../review/fileChangePreview.js';
-import { chooseFileChangeDiffStyle, formatChangeStats, type FileChangeDiffStyle } from '../review/fileChangePreviewModel.js';
+import { chooseFileChangeDiffStyle, formatChangeStats, type FileChangeDiffStyle } from '../../common/fileChangePreviewModel.js';
 import { fileChangeGroupTitle, fileChangeSource, ThreadPart } from '../chrome/agentTimeline.js';
 import { groupMarkdownChunks, splitMarkdownChunks } from '../chrome/agentTranscriptReuse.js';
 import { friendlyToolTitle } from './agentHostToolActivity.js';

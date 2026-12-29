@@ -25,7 +25,7 @@ import { carryTodoSteps, classifySupervisionNotice, stampTodoSteps } from '../ch
 import { agentMessagePlainText } from '../context/agentContextUsage.js';
 import { extractToolImage } from '../preview/browserSnapshot.js';
 import { extractHttpUrl, extractLocalPreviewUrl, sanitizeBrowserUrl } from '../preview/localPreview.js';
-import { computeChangeStats, fileChangeVerb, parseToolFileChange } from '../review/fileChangePreviewModel.js';
+import { computeChangeStats, fileChangeVerb, parseToolFileChange } from '../../common/fileChangePreviewModel.js';
 import { IAgentWorkspaceService } from '../workspace/agentWorkspace.js';
 import type { IAgentActivity, IAgentAssistantMessage, IAgentMessage, IAgentPromptDisplay, IAgentTurnSpend, IAgentUserMessage } from './agentEditor.js';
 
