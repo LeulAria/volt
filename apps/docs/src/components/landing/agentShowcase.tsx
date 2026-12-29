@@ -46,21 +46,8 @@ const CARDS: Card[] = [
     },
   },
   {
-    title: "Artifacts",
-    use: "Every file, every version",
-    badge: "New",
-    body: "Each document, deck, sheet or PDF an agent makes is kept with its versions, under the chat in the sidebar. Open one, compare two versions, or roll back.",
-    docs: "/docs/workspace/artifacts",
-    shot: {
-      src: "/showcase/artifacts-sidebar.png",
-      alt: "Volt's sidebar with a chat folded open: an Artifacts group listing a presentation, a proposal with versions 2 and 1, a spreadsheet and a PDF, above 4 files to review",
-      width: 1254,
-      height: 1034,
-    },
-  },
-  {
     title: "Studio",
-    use: "Cut a video with your agent",
+    use: "For editing video with agents",
     body: "A video and audio editor you share with your agents. They cut, trim and mix on the same timeline you edit, and you see every change.",
     docs: "/docs/tools/studio",
     shot: {
@@ -72,15 +59,76 @@ const CARDS: Card[] = [
   },
   {
     title: "Volt Client",
-    use: "Test an API where you write it",
+    use: "A Postman-like tool for agents",
     badge: "HTTP",
-    body: "An API client in the editor. Collections, environments, tests and load runs, and an agent that writes the request from one sentence.",
+    body: "Collections, environments, tests and load runs, like Postman, right in the editor. Agents write, send and test the requests too.",
     docs: "/docs/tools/volt-client",
     shot: {
       src: "/showcase/volt-client.png",
       alt: "Volt Client: a collection of requests, a request with its params, headers and body, and Edit with AI",
       width: 1640,
       height: 1110,
+    },
+  },
+  {
+    title: "Canvas",
+    use: "For sketching ideas, like Excalidraw",
+    body: "A hand-drawn whiteboard you share with agents. Sketch the idea, and the agent draws its diagrams on the same board.",
+    docs: "/docs/workspace/scratch",
+    shot: {
+      src: "/showcase/scratch.png",
+      alt: "A Volt Scratch board with a sketch and a diagram the agent drew",
+      width: 2040,
+      height: 1530,
+    },
+  },
+  {
+    title: "Design Canvas",
+    use: "Designing screens for agents, like Figma",
+    body: "Phone, tablet and desktop screens as frames on one canvas, linked into a flow you can play and comment on. Agents design on it, then build from it.",
+    docs: "/docs/workspace/canvas",
+    shot: {
+      src: "/showcase/design-canvas.webp",
+      alt: "Volt's design canvas with three phone screens an agent designed for a shop's checkout: cart, shipping and order confirmed",
+      width: 2000,
+      height: 1250,
+    },
+  },
+  {
+    title: "Workflows",
+    use: "Agent pipelines, like n8n",
+    body: "Draw a workflow on a canvas: a trigger, agent steps, checks and notifications. Simulate it, run it, or edit it as YAML.",
+    docs: "/docs/tools/workflows",
+    shot: {
+      src: "/showcase/workflow.png",
+      alt: "Volt's workflow builder: a canvas of connected steps, with Simulate, Run and YAML in the toolbar and the inspector beside it",
+      width: 1640,
+      height: 1111,
+    },
+  },
+  {
+    title: "Automations",
+    use: "Cron-style scheduled runs",
+    body: "Run an agent on a cron schedule, a webhook, or an event from GitHub, GitLab, Slack, Linear, Jira or Sentry.",
+    docs: "/docs/tools/automations",
+    shot: {
+      src: "/showcase/automations.png",
+      alt: "Volt's automation trigger menu: Scheduled, GitHub, GitLab, Slack, Microsoft Teams, Sentry, Linear, Jira and more, with GitHub's pull request events open",
+      width: 970,
+      height: 1148,
+    },
+  },
+  {
+    title: "Artifacts",
+    use: "Every file, every version",
+    badge: "New",
+    body: "Each document, deck, sheet or PDF an agent makes is kept with its versions, under the chat in the sidebar. Open one, compare two versions, or roll back.",
+    docs: "/docs/workspace/artifacts",
+    shot: {
+      src: "/showcase/artifacts-sidebar.png",
+      alt: "Volt's sidebar with a chat folded open: an Artifacts group listing a presentation, a proposal with versions 2 and 1, a spreadsheet and a PDF, above 4 files to review",
+      width: 1254,
+      height: 1034,
     },
   },
   {
@@ -96,30 +144,6 @@ const CARDS: Card[] = [
     },
   },
   {
-    title: "Scratch",
-    use: "Sketch it before you ask",
-    body: "A whiteboard before the chat. Sketch the idea and let the agent draw its diagrams on the same board.",
-    docs: "/docs/workspace/scratch",
-    shot: {
-      src: "/showcase/scratch.png",
-      alt: "A Volt Scratch board with a sketch and a diagram the agent drew",
-      width: 2040,
-      height: 1530,
-    },
-  },
-  {
-    title: "Workflows",
-    use: "Chain agents into a pipeline",
-    body: "Draw a workflow on a canvas: a trigger, agent steps, checks and notifications. Simulate it, run it, or edit it as YAML.",
-    docs: "/docs/tools/workflows",
-    shot: {
-      src: "/showcase/workflow.png",
-      alt: "Volt's workflow builder: a canvas of connected steps, with Simulate, Run and YAML in the toolbar and the inspector beside it",
-      width: 1640,
-      height: 1111,
-    },
-  },
-  {
     title: "Skills",
     use: "Teach every agent a new trick",
     badge: "skills.sh",
@@ -130,18 +154,6 @@ const CARDS: Card[] = [
       alt: "Volt's skills browser: a search for plugins, skills and MCPs, a Discover row, and the popular skills on skills.sh with Add buttons",
       width: 804,
       height: 954,
-    },
-  },
-  {
-    title: "Automations",
-    use: "Start an agent when a PR opens",
-    body: "Start an agent on a schedule, a webhook, or an event from GitHub, GitLab, Slack, Linear, Jira, or Sentry.",
-    docs: "/docs/tools/automations",
-    shot: {
-      src: "/showcase/automations.png",
-      alt: "Volt's automation trigger menu: Scheduled, GitHub, GitLab, Slack, Microsoft Teams, Sentry, Linear, Jira and more, with GitHub's pull request events open",
-      width: 970,
-      height: 1148,
     },
   },
   {
@@ -288,11 +300,19 @@ const FOCUS_RING =
 /** Cards on first view: three full rows of three. "Load all" shows the rest. */
 const INITIAL = 9;
 
+type Wide = false | "sm" | "lg" | "both";
+
+/** Where the last card goes two columns wide so its row ends full: two columns from sm, three from lg. */
+function lastWide(count: number): Wide {
+  const sm = count % 2 === 1;
+  const lg = count % 3 === 2;
+  return sm && lg ? "both" : sm ? "sm" : lg ? "lg" : false;
+}
+
 /**
  * What the agent window shows while agents work: an even grid, three columns from lg, two from sm, a
- * plain list below. Nine cards first, then all of them. Rows always come out full: collapsed, the
- * ninth card is two wide on two columns; expanded, the last card is two wide on three columns
- * (20 cards = 21 slots).
+ * plain list below. Nine cards first, then all of them. Rows always come out full: the last card
+ * goes two wide where the count leaves its row short (lastWide).
  */
 export function AgentShowcase() {
   const [open, setOpen] = useState<number | null>(null);
@@ -351,11 +371,7 @@ export function AgentShowcase() {
             key={card.title}
             card={card}
             index={index}
-            wide={
-              all
-                ? index === CARDS.length - 1 && "lg"
-                : index === INITIAL - 1 && "sm"
-            }
+            wide={index === shown.length - 1 ? lastWide(shown.length) : false}
             onOpen={setOpen}
           />
         ))}
@@ -404,7 +420,7 @@ function ShowcaseCard({
   card: Card;
   index: number;
   /** Two columns wide at that breakpoint, to keep the last row full. */
-  wide: false | "sm" | "lg";
+  wide: Wide;
   onOpen: (index: number) => void;
 }) {
   const reduce = useReducedMotion();
@@ -420,8 +436,8 @@ function ShowcaseCard({
       }}
       className={cn(
         "flex min-w-0",
-        wide === "sm" && "sm:max-lg:col-span-2",
-        wide === "lg" && "lg:col-span-2",
+        (wide === "sm" || wide === "both") && "sm:max-lg:col-span-2",
+        (wide === "lg" || wide === "both") && "lg:col-span-2",
       )}
     >
       <div className="showcase-card relative isolate flex w-full min-w-0 flex-col gap-[5px] rounded-[30px] p-[5px]">
