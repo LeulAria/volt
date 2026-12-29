@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { formatTimeOfDay, IAutomationDraft, IAutomationRepository, nameFromInstructions } from '../../../../services/voltRuntime/common/automations/automations.js';
+import { formatTimeOfDay, IAutomationDraft, IAutomationRepository, IAutomationTool, nameFromInstructions } from '../../../../services/voltRuntime/common/automations/automations.js';
 
 /**
  * What the Automations page and the sidebar's Automations list show. Pure, so the two always agree
@@ -58,6 +58,10 @@ export interface IFirstAutomationInput {
 	readonly minutes: number;
 	readonly repository?: IAutomationRepository;
 	readonly modelRef?: string;
+	readonly mode?: string;
+	readonly workflowId?: string;
+	/** Tools named in the sentence, beside Memories, which every automation starts with. */
+	readonly tools?: readonly Pick<IAutomationTool, 'kind' | 'server'>[];
 	readonly newId: (prefix: string) => string;
 }
 
@@ -77,7 +81,9 @@ export function firstAutomationDraft(input: IFirstAutomationInput): IAutomationD
 		enabled: true,
 		triggers: [{ id: input.newId('tr'), provider: 'schedule', event: 'daily', schedule: { type: 'daily', time: formatTimeOfDay(input.minutes) } }],
 		repositories: input.repository ? [input.repository] : [],
-		tools: [{ id: input.newId('t'), kind: 'memories' }],
+		tools: [{ kind: 'memories' as const }, ...(input.tools ?? []).filter(tool => tool.kind !== 'memories')].map(tool => ({ id: input.newId('t'), ...tool })),
 		...(input.modelRef ? { modelRef: input.modelRef } : {}),
+		...(input.mode ? { mode: input.mode } : {}),
+		...(input.workflowId ? { workflowId: input.workflowId } : {}),
 	};
 }

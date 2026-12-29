@@ -13,13 +13,14 @@ import { Disposable, DisposableStore, MutableDisposable } from '../../../../base
 import { generateUuid } from '../../../../base/common/uuid.js';
 import { localize } from '../../../../nls.js';
 import { IClipboardService } from '../../../../platform/clipboard/common/clipboardService.js';
+import { ICommandService } from '../../../../platform/commands/common/commands.js';
 import { IContextViewService } from '../../../../platform/contextview/browser/contextView.js';
 import { IDialogService } from '../../../../platform/dialogs/common/dialogs.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
 import { INotificationService } from '../../../../platform/notification/common/notification.js';
 import { IAgentRuntimeService } from '../../../services/voltRuntime/common/runtime.js';
 import { IVoltSessionContextService } from '../../../services/voltRuntime/common/sessionContext.js';
-import { formatTimeOfDay, IAutomation, IAutomationRepository, IAutomationService, isActiveRun, nextRunOf, runStats } from '../../../services/voltRuntime/common/automations/automations.js';
+import { formatTimeOfDay, IAutomation, IAutomationDraft, IAutomationRepository, IAutomationService, isActiveRun, nextRunOf, runStats } from '../../../services/voltRuntime/common/automations/automations.js';
 import { automationSelectionAfter, automationsPageState, AutomationsPageState, firstAutomationDraft } from '../../voltAgent/browser/automations/automationPageState.js';
 import { VoltTimeField } from '../../voltAgent/browser/ui/dateTime/voltDateTimeFields.js';
 import { AUTOMATION_TEMPLATE_CATEGORIES, automationTemplate, AutomationTemplateCategory, IAutomationTemplate, templatesIn } from '../../../services/voltRuntime/common/automations/automationTemplates.js';
@@ -28,7 +29,9 @@ import { setAgentTooltip } from '../../voltAgent/browser/chrome/agentTooltip.js'
 import { startOfDay } from '../../voltAgent/browser/ui/dateTime/voltDateTime.js';
 import { showVoltMenu } from '../../voltAgent/browser/ui/menu/voltMenu.js';
 import { AutomationCalendarView, CalendarView } from './automationCalendarView.js';
+import { AutomationComposer } from './automationComposer.js';
 import { automationJson } from './automationDetailView.js';
+import { OPEN_AGENT_CUSTOMIZE_COMMAND_ID } from '../../voltAgent/browser/editor/agentEditorInput.js';
 import { formatAge, formatNextShort, formatScheduleWhen } from '../../voltAgent/browser/automations/automationFormat.js';
 import { arrowUpRightIcon, clockIcon, providerIcon, templateIcon, toolKindIcon } from '../../voltAgent/browser/automations/automationIcons.js';
 import { AutomationsRoute, AutomationsView, IAutomationsHost, IAutomationsPage } from '../../voltAgent/browser/automations/automationRoutes.js';
@@ -48,6 +51,16 @@ const VIEWS: readonly { readonly id: AutomationsView; readonly label: string; re
 let lastView: AutomationsView = 'list';
 let lastDate: number | undefined;
 let lastCategory: AutomationTemplateCategory = 'popular';
+/** The first automation as typed so far, kept while the user looks at a workflow or a template. */
+let firstDraft: IAutomationDraft | undefined;
+
+function newFirstDraft(modelRef: string | undefined): IAutomationDraft {
+	return { name: '', instructions: '', enabled: true, triggers: [], repositories: [], tools: [], ...(modelRef ? { modelRef } : {}) };
+}
+
+function newId(prefix: string): string {
+	return `${prefix}-${generateUuid().replace(/-/g, '').slice(0, 10)}`;
+}
 
 /**
  * The Automations page: title with New Automation and Workflows, a summary strip, the automations
@@ -72,7 +85,12 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 	private readonly tabsRow: HTMLElement;
 	/** Asks for the first automation: a sentence and a time. Built once, so what was typed survives a redraw. */
 	private readonly firstRun: HTMLElement;
-	private readonly firstSentence: HTMLTextAreaElement;
+	private readonly firstStore = this._register(new DisposableStore());
+	private firstComposer: AutomationComposer;
+	private readonly newButton: HTMLElement;
+	private readonly builtInsLabel: HTMLElement;
+	private readonly templates: HTMLElement;
+	private startAtTemplates: boolean;
 	private readonly noMatch: HTMLElement;
 	private state: AutomationsPageState = 'loading';
 	private view: AutomationsView;
@@ -95,9 +113,11 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
 		@IVoltSessionContextService private readonly sessionContext: IVoltSessionContextService,
 		@IAgentRuntimeService private readonly runtime: IAgentRuntimeService,
+		@ICommandService private readonly commandService: ICommandService,
 	) {
 		super();
 		this.selected = route?.select;
+		this.startAtTemplates = route?.focus === 'templates';
 		// Back from an automation is a plain list route: the page comes back as it was left.
 		this.view = route?.view ?? lastView;
 		this.date = route?.date ?? lastDate;
@@ -110,12 +130,12 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 		const actions = append(head, $('.volt-auto-head-actions'));
 		const workflows = button(actions, 'volt-auto-outline-button', localize('voltAutomations.workflows', "Workflows"), this.store, () => host.navigate({ page: 'workflows' }), Codicon.typeHierarchy);
 		setAgentTooltip(workflows, localize('voltAutomations.workflowsHelp', "Chain agents, shell steps, checks and messages into a workflow"));
-		button(actions, 'volt-auto-primary', localize('voltAutomations.new', "New Automation"), this.store, () => host.navigate({ page: 'detail', tab: 'settings' }));
+		this.newButton = button(actions, 'volt-auto-primary', localize('voltAutomations.new', "New Automation"), this.store, () => host.navigate({ page: 'detail', tab: 'settings' }));
 
 		this.summary = append(this.page, $('.volt-auto-stats.volt-auto-summary'));
 
 		this.firstRun = append(this.page, $('.volt-auto-card.volt-auto-first'));
-		this.firstSentence = this.renderFirstRun(this.firstRun);
+		this.firstComposer = this.renderFirstRun(this.firstRun);
 
 		const tabsRow = this.tabsRow = append(this.page, $('.volt-auto-tabs-row'));
 		this.viewTabs = pillTabs<AutomationsView>(tabsRow, VIEWS, this.view, this.store, view => this.setView(view), 'views');
@@ -150,10 +170,11 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 			this.searchInput.focus();
 		});
 
-		append(this.page, $('.volt-auto-group-label')).textContent = localize('voltAutomations.fromVolt', "From Volt");
+		this.builtInsLabel = append(this.page, $('.volt-auto-group-label'));
+		this.builtInsLabel.textContent = localize('voltAutomations.fromVolt', "From Volt");
 		this.builtIns = append(this.page, $('.volt-auto-builtins'));
 
-		const templates = append(this.page, $('.volt-auto-templates'));
+		const templates = this.templates = append(this.page, $('.volt-auto-templates'));
 		append(templates, $('.volt-auto-group-label.templates')).textContent = localize('voltAutomations.templates', "Start from a template");
 		const grid = $('.volt-auto-template-grid');
 		pillTabs<AutomationTemplateCategory>(templates, AUTOMATION_TEMPLATE_CATEGORIES, lastCategory, this.store, category => {
@@ -169,8 +190,15 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 	}
 
 	focus(): void {
-		if (this.state === 'first') {
-			this.firstSentence.focus();
+		if (this.startAtTemplates) {
+			this.startAtTemplates = false;
+			// Once: a reload opens the page at its top.
+			this.recordRoute();
+			this.templates.querySelector<HTMLElement>('.volt-auto-template')?.focus({ preventScroll: true });
+			this.host.content.scrollTop += this.templates.getBoundingClientRect().top - this.host.content.getBoundingClientRect().top - 16;
+			this.host.relayout();
+		} else if (this.state === 'first') {
+			this.firstComposer.focus();
 		} else if (this.state === 'list' && this.calendar.value) {
 			this.calendar.value.focus();
 		} else if (!this.focusSelected()) {
@@ -180,27 +208,45 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 
 	//#region First automation
 
-	/** A sentence, a time, Create. More Options takes both to the full page. Returns the sentence's field. */
-	private renderFirstRun(card: HTMLElement): HTMLTextAreaElement {
-		const label = append(card, $('label.volt-auto-first-title')) as HTMLLabelElement;
-		label.textContent = localize('voltAutomations.firstTitle', "What should run by itself?");
-		const sentence = append(card, $('textarea.volt-auto-input')) as HTMLTextAreaElement;
-		sentence.id = 'volt-auto-first-sentence';
-		label.htmlFor = sentence.id;
-		sentence.rows = 2;
-		sentence.placeholder = localize('voltAutomations.firstPlaceholder', "Summarize yesterday's commits and flag anything risky");
+	/** The instructions box of an automation's own page, a time, Create. More Options takes it all to that page. */
+	private renderFirstRun(card: HTMLElement): AutomationComposer {
+		const store = this.firstStore;
+		store.clear();
+		clearNode(card);
+		const repository = this.activeRepository();
+		append(card, $('.volt-auto-first-title')).textContent = localize('voltAutomations.firstTitle', "What should run by itself?");
+		const composer = store.add(this.instantiationService.createInstance(AutomationComposer, card, {
+			draft: () => firstDraft ??= newFirstDraft(this.runtime.getActiveCatalogRef()),
+			update: patch => firstDraft = { ...(firstDraft ?? newFirstDraft(undefined)), ...patch },
+			addTool: tool => {
+				const draft = firstDraft ?? newFirstDraft(undefined);
+				if (!draft.tools.some(entry => entry.kind === tool.kind && (tool.kind !== 'mcp' || entry.server === tool.server))) {
+					firstDraft = { ...draft, tools: [...draft.tools, { id: newId('t'), ...tool }] };
+				}
+			},
+			mcpRoot: () => this.sessionContext.activeProject?.root,
+			newMcpServer: () => void this.commandService.executeCommand(OPEN_AGENT_CUSTOMIZE_COMMAND_ID),
+			// What was typed is kept (firstDraft) for when the user comes back.
+			newWorkflow: () => this.host.navigate({ page: 'workflow' }),
+			openWorkflow: id => this.host.navigate({ page: 'workflow', id }),
+			relayout: () => this.host.relayout(),
+		}));
+		const sentence = composer.input;
 
 		const row = append(card, $('.volt-auto-first-row'));
 		append(row, $('span')).textContent = localize('voltAutomations.firstEveryDay', "Every day at");
-		const time = this.store.add(new VoltTimeField(append(row, $('span.volt-auto-once-field.time')), { value: 9 * 60, ariaLabel: localize('voltAutomations.firstTime', "Time it runs every day") }));
-		const repository = this.activeRepository();
+		const time = store.add(new VoltTimeField(append(row, $('span.volt-auto-once-field.time')), { value: 9 * 60, ariaLabel: localize('voltAutomations.firstTime', "Time it runs every day") }));
 		if (repository) {
 			append(row, $('span.muted')).textContent = localize('voltAutomations.firstProject', "in {0}", repository.name);
 		}
 		append(row, $('span.volt-auto-spacer'));
-		button(row, 'volt-auto-outline-button', localize('voltAutomations.firstMore', "More Options"), this.store, () => this.host.navigate({
+		button(row, 'volt-auto-outline-button', localize('voltAutomations.firstMore', "More Options"), store, () => this.host.navigate({
 			page: 'detail', tab: 'settings', seed: {
 				...(sentence.value.trim() ? { instructions: sentence.value.trim() } : {}),
+				...(firstDraft?.modelRef ? { modelRef: firstDraft.modelRef } : {}),
+				...(firstDraft?.mode ? { mode: firstDraft.mode } : {}),
+				...(firstDraft?.workflowId ? { workflowId: firstDraft.workflowId } : {}),
+				...(firstDraft?.tools.length ? { tools: firstDraft.tools } : {}),
 				schedule: { type: 'daily', time: formatTimeOfDay(time.value) },
 			}
 		}));
@@ -209,15 +255,19 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 			sentence.classList.toggle('invalid', on);
 			sentence.setAttribute('aria-invalid', String(on));
 		};
-		const create = button(row, 'volt-auto-primary', localize('voltAutomations.firstCreate', "Create"), this.store, () => void run());
+		const create = button(row, 'volt-auto-primary', localize('voltAutomations.firstCreate', "Create"), store, () => void run());
 		const run = async () => {
-			const modelRef = this.runtime.getActiveCatalogRef();
+			const { modelRef, mode, workflowId, tools } = firstDraft ?? newFirstDraft(this.runtime.getActiveCatalogRef());
+			const minutes = time.value;
 			const draft = firstAutomationDraft({
 				sentence: sentence.value,
-				minutes: time.value,
-				newId: prefix => `${prefix}-${generateUuid().replace(/-/g, '').slice(0, 10)}`,
+				minutes,
+				newId,
+				tools: tools.map(({ kind, server }) => ({ kind, ...(server ? { server } : {}) })),
 				...(repository ? { repository } : {}),
 				...(modelRef ? { modelRef } : {}),
+				...(mode ? { mode } : {}),
+				...(workflowId ? { workflowId } : {}),
 			});
 			if (!draft) {
 				invalid(true);
@@ -227,10 +277,12 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 			create.disabled = true;
 			try {
 				const made = await this.automations.create(draft);
+				firstDraft = undefined;
 				if (this.store.isDisposed) {
 					return;
 				}
-				sentence.value = '';
+				// Blank again for when the last automation is deleted.
+				this.firstComposer = this.renderFirstRun(card);
 				this.selected = made.id;
 				// The row is there to see: not behind a calendar the page was left on.
 				this.view = lastView = 'list';
@@ -238,21 +290,21 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 				this.recordRoute();
 				this.host.scrollToTop();
 				this.focusSelected();
-				status(localize('voltAutomations.firstCreated', "{0} created. It runs every day at {1}.", made.name, formatTimeOfDay(time.value)));
+				status(localize('voltAutomations.firstCreated', "{0} created. It runs every day at {1}.", made.name, formatTimeOfDay(minutes)));
 			} catch (error) {
 				this.notifications.error(localize('voltAutomations.firstFailed', "The automation could not be saved: {0}", toErrorMessage(error)));
 			} finally {
 				create.disabled = false;
 			}
 		};
-		this.store.add(addDisposableListener(sentence, 'input', () => invalid(false)));
-		this.store.add(addDisposableListener(sentence, 'keydown', e => {
-			if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.isComposing) {
+		store.add(addDisposableListener(sentence, 'input', () => invalid(false)));
+		store.add(addDisposableListener(sentence, 'keydown', e => {
+			if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.isComposing && !e.defaultPrevented) {
 				e.preventDefault();
 				create.click();
 			}
 		}));
-		return sentence;
+		return composer;
 	}
 
 	/** The project on screen, which the first automation runs in. */
@@ -353,6 +405,10 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 	private showParts(): void {
 		const { state, view } = this;
 		this.firstRun.classList.toggle('hidden', state !== 'first');
+		// The form is the New Automation button, and Volt's own agents are among the templates right under it.
+		for (const element of [this.newButton, this.builtInsLabel, this.builtIns]) {
+			element.classList.toggle('hidden', state === 'first');
+		}
 		this.summary.classList.toggle('hidden', state === 'first');
 		this.tabsRow.classList.toggle('hidden', state === 'first');
 		this.noMatch.classList.toggle('hidden', state !== 'noMatch');

@@ -5,7 +5,7 @@
 
 import { Event } from '../../../../../base/common/event.js';
 import { IDisposable } from '../../../../../base/common/lifecycle.js';
-import type { AutomationSchedule } from '../../../../services/voltRuntime/common/automations/automations.js';
+import type { AutomationSchedule, IAutomationTool } from '../../../../services/voltRuntime/common/automations/automations.js';
 import type { IAgentPageCrumb } from '../customize/agentMarketplaceView.js';
 
 /** A new automation's starting point: a template, a prompt from a chat's composer, or a time picked on the calendar. */
@@ -19,6 +19,8 @@ export interface IAutomationSeed {
 	readonly schedule?: AutomationSchedule;
 	/** The workflow its runs execute (picked or just made in the builder). */
 	readonly workflowId?: string;
+	/** Tools named in the instructions, beside a template's own. */
+	readonly tools?: readonly IAutomationTool[];
 }
 
 /** A new workflow's starting point in the builder. */
@@ -38,8 +40,8 @@ export interface IWorkflowSeed {
 export type AutomationsView = 'list' | 'day' | 'week' | 'month';
 
 export type AutomationsRoute =
-	/** `date`: the day the calendar shows (start of day, local), today when absent. `select`: the automation whose row is selected. */
-	| { readonly page: 'list'; readonly view?: AutomationsView; readonly date?: number; readonly select?: string }
+	/** `date`: the day the calendar shows (start of day, local), today when absent. `select`: the automation whose row is selected. `focus`: what the page starts at, once. */
+	| { readonly page: 'list'; readonly view?: AutomationsView; readonly date?: number; readonly select?: string; readonly focus?: 'templates' }
 	/** No `id`: a new automation, unsaved until Save. */
 	| { readonly page: 'detail'; readonly id?: string; readonly tab: 'settings' | 'runs'; readonly seed?: IAutomationSeed }
 	| { readonly page: 'runs' }

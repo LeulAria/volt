@@ -13,6 +13,7 @@ import { createVoltButton } from '../chrome/voltButton.js';
 export interface IAgentHomeWelcomeAction {
 	readonly label: string;
 	readonly commandId: string;
+	readonly args?: readonly unknown[];
 }
 
 /**
@@ -28,9 +29,9 @@ export function showAgentHomeWelcome(parent: HTMLElement, text: string, primary:
 	append(content, $('p')).textContent = text;
 	const button = store.add(createVoltButton(append(content, $('.button-container')), 'primary'));
 	button.label = primary.label;
-	store.add(button.onDidClick(() => void commandService.executeCommand(primary.commandId)));
+	store.add(button.onDidClick(() => void commandService.executeCommand(primary.commandId, ...(primary.args ?? []))));
 	if (link) {
-		store.add(instantiationService.createInstance(Link, append(content, $('p')), { label: link.label, href: `command:${link.commandId}` }, { opener: () => void commandService.executeCommand(link.commandId) }));
+		store.add(instantiationService.createInstance(Link, append(content, $('p')), { label: link.label, href: `command:${link.commandId}` }, { opener: () => void commandService.executeCommand(link.commandId, ...(link.args ?? [])) }));
 	}
 	return store;
 }

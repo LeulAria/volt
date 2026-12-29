@@ -76,6 +76,16 @@ suite('Automations page states', () => {
 		});
 	});
 
+	test('loading becomes the form when there are none, and the list when there are some', () => {
+		const states = (total: number) => [false, true].map(ready => automationsPageState({ ready, total, matches: total }));
+		assert.deepStrictEqual([states(0), states(1)], [['loading', 'first'], ['loading', 'list']]);
+	});
+
+	test('keeps the mode, workflow and tools picked in the form, with Memories once', () => {
+		const draft = firstAutomationDraft({ sentence: 'Report', minutes: 0, newId, mode: 'Plan', workflowId: 'w', tools: [{ kind: 'memories' }, { kind: 'mcp', server: 'linear' }] });
+		assert.deepStrictEqual([draft?.mode, draft?.workflowId, draft?.tools], ['Plan', 'w', [{ id: 't-1', kind: 'memories' }, { id: 't-1', kind: 'mcp', server: 'linear' }]]);
+	});
+
 	test('makes nothing without a sentence', () => {
 		assert.strictEqual(firstAutomationDraft({ sentence: ' \n ', minutes: 0, newId }), undefined);
 	});

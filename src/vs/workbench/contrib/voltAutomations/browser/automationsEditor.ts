@@ -191,6 +191,10 @@ export class AutomationsEditor extends EditorPane {
 				return;
 			}
 			this.show(route);
+			if (route.page === 'list') {
+				// What had the focus went with the page before: on to the first automation's instructions, or the row left.
+				this.page.value?.focus?.();
+			}
 		} finally {
 			this.navigating = false;
 		}
