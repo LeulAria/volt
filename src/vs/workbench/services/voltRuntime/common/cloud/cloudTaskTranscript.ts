@@ -133,6 +133,7 @@ export function cloudEndEvents(turnId: string, task: Pick<ICloudTask, 'status' |
 	return events;
 }
 
+// allow-any-unicode-next-line
 /** The result card's heading: "3 files changed (+10 −2)", or that nothing changed. */
 export function cloudResultTitle(task: Pick<ICloudTask, 'result'>): string {
 	const result = task.result;
@@ -142,12 +143,14 @@ export function cloudResultTitle(task: Pick<ICloudTask, 'result'>): string {
 	}
 	const insertions = result.stats?.insertions ?? sum(result.files, file => file.insertions);
 	const deletions = result.stats?.deletions ?? sum(result.files, file => file.deletions);
+	// allow-any-unicode-next-line
 	return `${files} ${files === 1 ? 'file' : 'files'} changed (+${insertions} −${deletions})`;
 }
 
 /** The files as plain lines, kept in the transcript so the card reads the same once the relay forgot the task. */
 export function cloudResultDetail(task: Pick<ICloudTask, 'result'>, limit = 50): string {
 	const files = task.result?.noChanges ? [] : task.result?.files ?? [];
+	// allow-any-unicode-next-line
 	const lines = files.slice(0, limit).map(file => `${file.path}  +${file.insertions} −${file.deletions}`);
 	if (files.length > limit) {
 		lines.push(`and ${files.length - limit} more`);

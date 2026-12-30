@@ -39,10 +39,9 @@ import { onDisk } from '../review/agentScmRepository.js';
 import { IVoltMenuItem, IVoltMenuSection, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { IAgentCloudMachinesService, MachinePick, machinesMenuSection } from '../cloud/agentCloudMachines.js';
 import { createAwsIcon } from '../cloud/cloudIcons.js';
-import { cloudRunnerLabel, isEndedCloudRunner } from './agentLandingModel.js';
+import { cloudRunnerLabel, isEndedCloudRunner, landingWorkspaceName } from './agentLandingModel.js';
 import { IMachineRunTarget, isMachineStarting, machineLabel, machineRunStorageKey, machineSendBlock, machineStateLabel, parseMachineRunTarget } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
 import { showAgentProjectMenu } from './agentHomeWorkspaceActions.js';
-import { landingWorkspaceName } from './agentLandingModel.js';
 
 export interface IAgentBranchState {
 	readonly name?: string;

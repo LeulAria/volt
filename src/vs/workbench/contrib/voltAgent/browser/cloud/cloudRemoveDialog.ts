@@ -140,6 +140,7 @@ export function showRemoveMachineDialog(container: HTMLElement, o: IRemoveMachin
 			text.textContent = value;
 			text.title = tip ?? value;
 		};
+		// allow-any-unicode-next-line
 		const none = '–';
 		fact(localize('voltCloud.removeDialog.provider', "Provider"), provider.short, provider.name);
 		fact(localize('voltCloud.removeDialog.region', "Region"), machine.region ?? none);

@@ -1590,6 +1590,7 @@
 		"--volt-office-popover-foreground",
 		"--volt-office-selected",
 		"--volt-pipe-now",
+		"--volt-pr-mention-tone",
 		"--volt-pr-notice-tone",
 		"--volt-pr-verify-border",
 		"--volt-pr-verify-fail",
