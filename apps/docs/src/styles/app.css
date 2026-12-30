@@ -2894,15 +2894,12 @@ html.dark .docs-chat-icon-mono {
   border-radius: 14px;
   transition:
     transform 180ms ease,
-    border-color 180ms ease,
-    box-shadow 180ms ease;
+    border-color 180ms ease;
 }
+/* Hover: the border takes the section's colour and the card lifts a little; no shadow. */
 .docs-sc:hover {
   transform: translateY(-2px);
   border-color: color-mix(in srgb, var(--docs-tone) 45%, var(--color-fd-border));
-  box-shadow:
-    0 10px 28px -14px color-mix(in srgb, var(--docs-tone) 40%, transparent),
-    0 1px 2px color-mix(in srgb, var(--color-fd-foreground) 6%, transparent);
 }
 .docs-sc-title:focus-visible::after {
   outline: 2px solid color-mix(in srgb, var(--docs-tone) 60%, transparent);
