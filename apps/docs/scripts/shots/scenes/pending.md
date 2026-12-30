@@ -596,3 +596,14 @@ account with the demo repository's issues is enough).
 ```mdx
 <Screenshot src="/docs/shots/tools/tickets-4.webp" alt="Settings > Integrations: issue trackers with their logos, status pills and outlined Connect buttons" caption="Issue Trackers in Settings." />
 ```
+
+## agents/side-chats-and-subagents-4
+
+`agents/side-chats-and-subagents.mdx`, under **Several subagents at once**. Needs a chat where the agent starts four or
+more subagents (for example: "Split this into five independent tasks and run each in its own subagent"), shot while some
+are still working and the card is open.
+
+```mdx
+<Screenshot src="/docs/shots/agents/side-chats-and-subagents-4.webp" alt="A card of six subagents: a header with 3 of 6 done and a progress bar, and a list of rows with state icons, models and steps" caption="Several subagents in one card." />
+```
+

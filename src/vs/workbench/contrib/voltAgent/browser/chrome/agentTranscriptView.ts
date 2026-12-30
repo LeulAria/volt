@@ -1241,6 +1241,7 @@ function renderSubagentList(parent: HTMLElement, views: readonly ISubagentView[]
 	}
 	const group = renderSubagentGroup(holder, views, {
 		...subagentOptions(host),
+		instantiationService: host.ctx.instantiationService,
 		id,
 		expanded: host.isExpanded(id) ?? false,
 		onToggle: expanded => host.setExpanded(id, expanded),

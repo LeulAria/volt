@@ -55,6 +55,17 @@ under fixed headings, and the parent chat continues when the reports arrive. Unt
 | Above the composer | **1 subagent running** or the number running, with **Stop all** and **Resume**. |
 | Review | Each subagent's changes in the turn's review and the turns view. |
 
+### Several subagents at once
+
+When an agent starts four or more subagents together, the chat folds them into one card. Its header names how many there
+are and how far they got (**3 of 6 done · 1 needs input**), with the time since the first one started and a progress bar
+along its edge. Click the header to fold or open the card.
+
+Each agent is a row in a list. Its icon shows its state: a spinner while it works, a bell when it needs you, a check once
+it is done, a cross if it failed. The second line has the agent's mark, its model and the step it is on. Point at a row,
+or move to it with the keyboard, for **Open Chat** and **Stop** (or **Resume** on an agent that stopped). Click a row or
+press <kbd>Enter</kbd> to open its chat.
+
 ### Steer, resume and retry
 
 | Action | Applies to |

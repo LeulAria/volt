@@ -6,10 +6,18 @@
 import '../media/agentSubagents.css';
 import { $, addDisposableListener, append, getWindow, isHTMLButtonElement } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
+import { ActionBar } from '../../../../../base/browser/ui/actionbar/actionbar.js';
+import { IListRenderer, IListVirtualDelegate } from '../../../../../base/browser/ui/list/list.js';
+import { ProgressBar } from '../../../../../base/browser/ui/progressbar/progressbar.js';
+import { Action } from '../../../../../base/common/actions.js';
+import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { generateUuid } from '../../../../../base/common/uuid.js';
 import { localize } from '../../../../../nls.js';
+import type { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
+import { WorkbenchList } from '../../../../../platform/list/browser/listService.js';
+import { defaultProgressBarStyles } from '../../../../../platform/theme/browser/defaultStyles.js';
 import { createBrandIcon } from '../../../../services/voltRuntime/browser/providers/providerBrands.js';
 import { readableModelLabel } from '../../../../services/voltRuntime/common/models/modelMeta.js';
 import { buildTaskPrompt, modeForTaskRole, newTaskId } from '../../../../services/voltRuntime/common/orchestration/agentTasks.js';
@@ -365,18 +373,157 @@ export function subagentStateIcon(state: OrchAgentRowState) {
 /** Subagents started together fold into one header from this many on; fewer stay as plain rows. */
 export const SUBAGENT_GROUP_MIN = 4;
 
-/** Avatars in a group header, the last place taken by the "+N" bubble when there are more. */
-const GROUP_STACK_MAX = 4;
+/** A group's row: the status and title on the first line, the agent, model and step on the second. */
+const GROUP_ROW_HEIGHT = 40;
 
 export interface ISubagentGroupOptions extends ISubagentRowOptions {
 	readonly id: string;
 	readonly expanded: boolean;
 	readonly onToggle: (expanded: boolean) => void;
+	/** Makes the group's list (a WorkbenchList: keyboard, focus and the theme's list colours). */
+	readonly instantiationService: IInstantiationService;
+}
+
+/** The status codicon, as the Testing view draws it: a spinner, a bell, a pass, an error, a queued circle. */
+export function groupStatusIcon(state: OrchAgentRowState): ThemeIcon {
+	switch (state) {
+		case 'running': return ThemeIcon.modify(Codicon.loading, 'spin');
+		case 'waiting': return Codicon.bellDot;
+		case 'queued': return Codicon.circleLargeOutline;
+		case 'completed': return Codicon.passFilled;
+		case 'failed': return Codicon.error;
+		case 'cancelled': return Codicon.circleSlash;
+		case 'interrupted': return Codicon.debugDisconnect;
+	}
+}
+
+/** A row's second line after the agent: the step, led by the state when the state is the news ("Needs input: ..."). */
+export function groupRowDescription(view: Pick<ISubagentView, 'state' | 'stateLabel' | 'detail'>): string {
+	const lead = view.state === 'waiting' || view.state === 'failed' || view.state === 'queued' || view.state === 'cancelled' || view.state === 'interrupted';
+	if (lead) {
+		return view.detail ? localize('voltAgent.subagents.stateDetail', "{0}: {1}", view.stateLabel, view.detail) : view.stateLabel;
+	}
+	return view.detail ?? '';
+}
+
+class SubagentGroupDelegate implements IListVirtualDelegate<ISubagentView> {
+	getHeight(): number {
+		return GROUP_ROW_HEIGHT;
+	}
+	getTemplateId(): string {
+		return SubagentGroupRenderer.TEMPLATE_ID;
+	}
+}
+
+interface ISubagentGroupTemplate {
+	readonly row: HTMLElement;
+	readonly status: HTMLElement;
+	readonly title: HTMLElement;
+	readonly clock: HTMLElement;
+	readonly actions: ActionBar;
+	readonly mark: HTMLElement;
+	readonly model: HTMLElement;
+	readonly description: HTMLElement;
+	readonly store: DisposableStore;
+}
+
+class SubagentGroupRenderer implements IListRenderer<ISubagentView, ISubagentGroupTemplate> {
+	static readonly TEMPLATE_ID = 'voltSubagentGroup';
+	readonly templateId = SubagentGroupRenderer.TEMPLATE_ID;
+
+	constructor(private readonly options: ISubagentGroupOptions) { }
+
+	renderTemplate(container: HTMLElement): ISubagentGroupTemplate {
+		// The list's own row is `container`: the template draws inside it (its class must stay).
+		const row = append(container, $('.volt-subagent-item'));
+		const status = append(row, $('span.volt-subagent-item-status'));
+		const title = append(row, $('span.volt-subagent-item-title'));
+		const end = append(row, $('span.volt-subagent-item-end'));
+		const clock = append(end, $('span.volt-subagent-item-clock.volt-subagent-clock'));
+		// Inline actions, as Source Control's rows have them: shown on hover and focus, in the clock's place.
+		const actions = new ActionBar(append(end, $('.volt-subagent-item-actions')));
+		const line = append(row, $('span.volt-subagent-item-line'));
+		const mark = append(line, $('span.volt-subagent-item-mark'));
+		const model = append(line, $('span.volt-subagent-item-model'));
+		const description = append(line, $('span.volt-subagent-item-description'));
+		return { row, status, title, clock, actions, mark, model, description, store: new DisposableStore() };
+	}
+
+	renderElement(view: ISubagentView, _index: number, template: ISubagentGroupTemplate): void {
+		template.store.clear();
+		const { options } = this;
+		const write = options.setText ?? setText;
+		template.row.dataset.subagent = view.key;
+		template.row.dataset.state = view.state;
+		template.status.replaceChildren(renderIcon(groupStatusIcon(view.state)));
+		template.status.title = view.stateLabel;
+		write(template.title, view.title);
+		delete template.clock.dataset.startedAt;
+		delete template.clock.dataset.endedAt;
+		if (view.startedAt !== undefined) {
+			template.clock.dataset.startedAt = String(view.startedAt);
+			if (view.endedAt !== undefined) {
+				template.clock.dataset.endedAt = String(view.endedAt);
+			}
+		}
+		template.clock.textContent = elapsedText(view, Date.now());
+		template.mark.replaceChildren();
+		if (view.providerId) {
+			template.mark.appendChild(createBrandIcon(view.providerId, 12));
+		}
+		const secondary = view.modelLabel ?? view.kindLabel ?? '';
+		write(template.model, secondary);
+		const description = groupRowDescription(view);
+		write(template.description, description);
+		template.description.classList.toggle('after-model', !!secondary && !!description);
+
+		const actions: Action[] = [];
+		if (view.openable && options.onOpen) {
+			actions.push(new Action('voltSubagent.open', localize('voltAgent.subagent.openChat', "Open Chat"), ThemeIcon.asClassName(Codicon.commentDiscussion), true, async () => options.onOpen!(view)));
+		}
+		if (options.onResume && isResumableSubagent(view)) {
+			actions.push(new Action('voltSubagent.resume', localize('voltAgent.subagent.resumeHint', "Resume: it continues where it stopped"), ThemeIcon.asClassName(Codicon.debugContinue), true, async () => options.onResume!(view)));
+		}
+		if (options.onStop && view.cancellable && isLiveSubagentState(view.state)) {
+			actions.push(new Action('voltSubagent.stop', localize('voltAgent.subagent.stop', "Stop subagent"), ThemeIcon.asClassName(Codicon.stopCircle), true, async () => options.onStop!(view)));
+		}
+		for (const action of actions) {
+			template.store.add(action);
+		}
+		template.actions.clear();
+		template.actions.push(actions, { icon: true, label: false });
+		template.row.classList.toggle('has-actions', actions.length > 0);
+		if (options.tooltip) {
+			const onOpen = view.openable ? options.onOpen : undefined;
+			template.store.add(options.tooltip.bind(template.row, () => subagentHoverRows(view, Date.now()), { placement: 'above', variant: 'card', delay: 600, ...(onOpen ? { onClick: () => onOpen(view) } : {}) }));
+		}
+	}
+
+	disposeTemplate(template: ISubagentGroupTemplate): void {
+		template.actions.dispose();
+		template.store.dispose();
+	}
+}
+
+/** The header's description: how far the group is while any works ("3 of 6 done · 1 needs input"), else how it ended. */
+export function groupProgressLabel(views: readonly Pick<ISubagentView, 'state'>[]): string {
+	const live = views.filter(view => isLiveSubagentState(view.state)).length;
+	if (!live) {
+		return groupSummary(views);
+	}
+	const finished = views.length - live;
+	const parts = groupSummaryParts(views);
+	const head = finished
+		? localize('voltAgent.subagents.doneOf', "{0} of {1} done", finished, views.length)
+		: parts.find(part => part.state === 'running')?.label ?? parts[0].label;
+	const extra = parts.filter(part => part.state === 'waiting' || part.state === 'failed').map(part => part.label);
+	return [head, ...extra].join(' · ');
 }
 
 /**
- * Several subagents started together: one header ("3 subagents · 2 working", their marks
- * stacked, the longest clock) and a card with one row each, open by default while they work.
+ * Several subagents started together, drawn with VS Code's parts: a collapsible header (chevron,
+ * label, description, elapsed time) with the workbench progress bar along its foot, over a
+ * WorkbenchList of two-line rows with inline actions.
  */
 export function renderSubagentGroup(parent: HTMLElement, views: readonly ISubagentView[], options: ISubagentGroupOptions): HTMLElement {
 	const group = append(parent, $('.volt-subagent-group'));
@@ -386,23 +533,13 @@ export function renderSubagentGroup(parent: HTMLElement, views: readonly ISubage
 	const head = append(group, $('button.volt-subagent-group-head')) as HTMLButtonElement;
 	head.type = 'button';
 	head.setAttribute('aria-expanded', String(options.expanded));
-	const stack = append(head, $('span.volt-subagent-stack'));
-	const shown = views.length > GROUP_STACK_MAX ? GROUP_STACK_MAX - 1 : views.length;
-	for (const view of views.slice(0, shown)) {
-		renderSubagentAvatar(stack, view, 28);
-	}
-	if (views.length > shown) {
-		append(stack, $('span.volt-subagent-more')).textContent = `+${views.length - shown}`;
-	}
-	const text = append(head, $('span.volt-subagent-group-text'));
-	append(text, $('span.volt-subagent-group-title')).textContent = views.length === 1
+	append(head, $('span.volt-subagent-group-chevron')).appendChild(renderIcon(options.expanded ? Codicon.chevronDown : Codicon.chevronRight));
+	append(head, $('span.volt-subagent-group-title')).textContent = views.length === 1
 		? localize('voltAgent.subagents.one', "1 subagent")
 		: localize('voltAgent.subagents.many', "{0} subagents", views.length);
-	const summary = append(text, $('span.volt-subagent-group-summary'));
-	summary.textContent = groupSummary(views);
-	summary.classList.toggle('live', live.length > 0);
-	const tail = append(head, $('span.volt-subagent-tail'));
-	const clock = append(tail, $('span.volt-subagent-clock'));
+	const summary = append(head, $('span.volt-subagent-group-summary'));
+	summary.textContent = groupProgressLabel(views);
+	const clock = append(head, $('span.volt-subagent-group-clock.volt-subagent-clock'));
 	const started = views.map(view => view.startedAt).filter((at): at is number => at !== undefined);
 	if (started.length) {
 		const first = Math.min(...started);
@@ -413,50 +550,80 @@ export function renderSubagentGroup(parent: HTMLElement, views: readonly ISubage
 		}
 		clock.textContent = formatElapsed((ended ?? options.now) - first);
 	}
-	append(tail, $('span.volt-subagent-group-chevron')).appendChild(renderIcon(options.expanded ? Codicon.chevronUp : Codicon.chevronDown));
 	options.store.add(addDisposableListener(head, 'click', e => {
 		e.preventDefault();
 		e.stopPropagation();
 		options.onToggle(!options.expanded);
 	}));
-	if (options.expanded) {
-		const card = append(group, $('.volt-subagent-card'));
-		for (const view of views) {
-			renderSubagentRow(card, view, options);
+	// The workbench progress bar: endless while nothing has finished, then filling as agents finish.
+	if (live.length) {
+		const progress = options.store.add(new ProgressBar(append(group, $('.volt-subagent-group-progress')), defaultProgressBarStyles));
+		const finished = views.length - live.length;
+		if (finished) {
+			progress.total(views.length).worked(finished).show();
+		} else {
+			progress.infinite().show();
 		}
+	}
+	if (options.expanded && views.length) {
+		const host = append(group, $('.volt-subagent-list'));
+		const list = options.store.add(options.instantiationService.createInstance(WorkbenchList<ISubagentView>, `voltSubagentGroup:${options.id}`, host, new SubagentGroupDelegate(), [new SubagentGroupRenderer(options)], {
+			identityProvider: { getId: (view: ISubagentView) => view.key },
+			multipleSelectionSupport: false,
+			horizontalScrolling: false,
+			alwaysConsumeMouseWheel: false,
+			accessibilityProvider: {
+				getWidgetAriaLabel: () => localize('voltAgent.subagents.listAria', "Subagents"),
+				getAriaLabel: (view: ISubagentView) => [view.title, view.stateLabel, view.detail, view.modelLabel].filter(Boolean).join(', '),
+			},
+		}));
+		options.store.add(list.onDidOpen(e => {
+			if (e.element?.openable) {
+				options.onOpen?.(e.element);
+			}
+		}));
+		const height = views.length * GROUP_ROW_HEIGHT;
+		host.style.height = `${height}px`;
+		list.layout(height);
+		list.splice(0, 0, [...views]);
 	}
 	return group;
 }
 
-/** "3 working", "2 working · 1 needs input", "3 done", "2 done · 1 failed". */
-export function groupSummary(views: readonly Pick<ISubagentView, 'state'>[]): string {
+export interface ISubagentSummaryPart {
+	/** The state it counts; `cancelled` also counts interrupted ones ("stopped"). */
+	readonly state: 'running' | 'waiting' | 'queued' | 'completed' | 'failed' | 'cancelled';
+	readonly count: number;
+	readonly label: string;
+}
+
+/** The group's states with a count, in the order they read: working, needs input, queued, done, failed, stopped. */
+export function groupSummaryParts(views: readonly Pick<ISubagentView, 'state'>[]): ISubagentSummaryPart[] {
 	const count = (states: readonly OrchAgentRowState[]) => views.filter(view => states.includes(view.state)).length;
-	const parts: string[] = [];
+	const parts: ISubagentSummaryPart[] = [];
+	const add = (state: ISubagentSummaryPart['state'], value: number, label: string) => {
+		if (value) {
+			parts.push({ state, count: value, label });
+		}
+	};
 	const working = count(['running']);
 	const waiting = count(['waiting']);
 	const queued = count(['queued']);
 	const done = count(['completed']);
 	const failed = count(['failed']);
 	const stopped = count(['cancelled', 'interrupted']);
-	if (working) {
-		parts.push(localize('voltAgent.subagents.working', "{0} working", working));
-	}
-	if (waiting) {
-		parts.push(localize('voltAgent.subagents.waiting', "{0} needs input", waiting));
-	}
-	if (queued) {
-		parts.push(localize('voltAgent.subagents.queued', "{0} queued", queued));
-	}
-	if (done) {
-		parts.push(localize('voltAgent.subagents.done', "{0} done", done));
-	}
-	if (failed) {
-		parts.push(localize('voltAgent.subagents.failed', "{0} failed", failed));
-	}
-	if (stopped) {
-		parts.push(localize('voltAgent.subagents.stopped', "{0} stopped", stopped));
-	}
-	return parts.join(' · ');
+	add('running', working, localize('voltAgent.subagents.working', "{0} working", working));
+	add('waiting', waiting, localize('voltAgent.subagents.waiting', "{0} needs input", waiting));
+	add('queued', queued, localize('voltAgent.subagents.queued', "{0} queued", queued));
+	add('completed', done, localize('voltAgent.subagents.done', "{0} done", done));
+	add('failed', failed, localize('voltAgent.subagents.failed', "{0} failed", failed));
+	add('cancelled', stopped, localize('voltAgent.subagents.stopped', "{0} stopped", stopped));
+	return parts;
+}
+
+/** "3 working", "2 working · 1 needs input", "3 done", "2 done · 1 failed". */
+export function groupSummary(views: readonly Pick<ISubagentView, 'state'>[]): string {
+	return groupSummaryParts(views).map(part => part.label).join(' · ');
 }
 
 /**
