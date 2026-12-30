@@ -857,6 +857,7 @@
 	.volt-fleet-page .volt-fleet-kit-views {
 		overflow-x: auto;
 		scrollbar-width: none;
+		--volt-scrollbar: none;
 	}
 }
 
