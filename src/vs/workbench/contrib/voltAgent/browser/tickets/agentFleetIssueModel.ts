@@ -232,6 +232,41 @@ export function shortDate(at: number | undefined): string {
 	return date.toLocaleDateString(undefined, sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', year: 'numeric' });
 }
 
+/** A row's date: how long ago within a day ("1h"), else the day ("Dec 30", "Oct 2024"). */
+export function rowDate(at: number | undefined, now: number): string {
+	return at && now - at < 24 * 60 * 60 * 1000 ? shortTime(now - at) : shortDate(at);
+}
+
+/** What a row says is happening on an issue. Nothing when nothing is: a quiet issue has a quiet row. */
+export interface IFleetIssueNow {
+	readonly text: string;
+	readonly tone: 'active' | 'needs' | 'bad' | 'good' | 'quiet';
+}
+
+export function issueNow(issue: IFleetIssue, now: number): IFleetIssueNow | undefined {
+	switch (issue.workflow.wait) {
+		case 'approval':
+		case 'question':
+		case 'review': return { text: localize('voltFleetIssues.now.needsYou', "Needs you"), tone: 'needs' };
+		case 'stopped': return { text: localize('voltFleetIssues.now.stopped', "Stopped"), tone: 'bad' };
+		case 'checksFailed': return { text: localize('voltFleetIssues.now.checksFailed', "Checks failed"), tone: 'bad' };
+		case 'conflicts': return { text: localize('voltFleetIssues.now.conflicts', "Conflicts"), tone: 'bad' };
+		case 'changesRequested': return { text: localize('voltFleetIssues.now.changes', "Changes requested"), tone: 'bad' };
+		case 'mergeable': return { text: localize('voltFleetIssues.now.mergeable', "Ready to merge"), tone: 'good' };
+	}
+	const running = issue.chats.find(chat => chat.status === 'running');
+	if (running && issue.workflow.stage !== 'done') {
+		return {
+			text: running.lastPromptAt
+				? localize('voltFleetIssues.now.workingFor', "Working {0}", shortTime(Math.max(60_000, now - running.lastPromptAt)))
+				: localize('voltFleetIssues.now.working', "Working"),
+			tone: 'active',
+		};
+	}
+	const pr = openPullRequests(issue)[0];
+	return pr && issue.workflow.stage !== 'done' ? { text: localize('voltFleetIssues.now.pr', "PR {0}", prLabel(pr)), tone: 'quiet' } : undefined;
+}
+
 /** Where a ticket was read from: a tracker's list, a project's repository, or a chat's link. */
 export interface IFleetIssueSource {
 	readonly summary: IVoltTicketSummary;
@@ -862,6 +897,7 @@ export class AgentFleetIssueActions {
 				id: 'work', items: [
 					...(primary ? [item('primary', primary.label, primary.icon, primary.run, isMacintosh ? '\u2318\u21b5' : 'Ctrl+Enter')] : []),
 					...(offer ? [item('offer', offer.label, offer.icon, offer.run)] : []),
+					...this.secondaryActions(issue).filter(action => action.id === 'changes' || action.id === 'stop' || action.id === 'link').map(action => item(action.id, action.label, action.icon, action.run)),
 					...(issue.workflow.stage !== 'backlog' ? [item('another', localize('voltFleetIssues.another', "Start Another Agent"), Codicon.add, () => this.start(issue))] : []),
 					...(chat ? [item('chat', localize('voltFleetIssues.openChat', "Open Chat"), Codicon.commentDiscussion, () => this.openChat(chat.id), 'Enter')] : []),
 					item('ticket', localize('voltFleetIssues.openTicket2', "Open Ticket"), Codicon.issues, () => this.openIssue(issue)),
