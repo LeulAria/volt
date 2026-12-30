@@ -469,6 +469,7 @@
 
 .volt-agent-scrollable-content {
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 }
 
 .volt-agent-scrollable-content::-webkit-scrollbar {
@@ -2953,6 +2954,7 @@ pre.volt-agent-searchable {
 	min-width: 0;
 	max-width: 100%;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 }
 
 .volt-agent-block.terminal .volt-agent-term-body {
@@ -3026,6 +3028,7 @@ pre.volt-agent-searchable {
 	flex-direction: column;
 	gap: 10px;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 }
 
 .volt-agent-term-output {
@@ -6805,6 +6808,7 @@ pre.volt-agent-searchable {
 	padding: 2px 0 0 8px;
 	overflow-x: auto;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 }
 
 .volt-agent-provider-tabs::-webkit-scrollbar {
@@ -7907,6 +7911,7 @@ pre.volt-agent-searchable {
 	overflow: auto;
 	padding: 0 4px 12px;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 }
 
 .volt-agent-context-scroll::-webkit-scrollbar {
@@ -10507,6 +10512,7 @@ pre.volt-agent-searchable {
 	overflow-x: auto;
 	overflow-y: hidden;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 }
 
 .volt-agent-surface-tab-scroll::-webkit-scrollbar {

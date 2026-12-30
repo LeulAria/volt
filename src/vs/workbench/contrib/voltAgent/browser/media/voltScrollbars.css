@@ -1,0 +1,55 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * VS Code's scrollbar on everything that scrolls natively (chrome/voltScrollbars.ts). The native
+ * bars are hidden here; the element still scrolls. No backdrop-filter, and the layer holds only
+ * the bars: nothing in it scrolls or paints a fill.
+ */
+
+/* An element's own "no scrollbar" (a tab strip, a row of chips): not inherited by what scrolls inside it. */
+@property --volt-scrollbar {
+	syntax: '*';
+	inherits: false;
+}
+
+.monaco-workbench.volt-overlay-scrollbars *:not(select)::-webkit-scrollbar {
+	display: none;
+	width: 0;
+	height: 0;
+}
+
+/* Engines without ::-webkit-scrollbar (Firefox). */
+@supports not selector(::-webkit-scrollbar) {
+	.monaco-workbench.volt-overlay-scrollbars *:not(select) {
+		scrollbar-width: none;
+	}
+}
+
+.volt-overlay-scrollbar-layer {
+	position: fixed;
+	top: 0;
+	left: 0;
+	width: 0;
+	height: 0;
+	/* Over popups and menus too: what scrolls inside them gets its bar. */
+	z-index: 100000;
+	pointer-events: none;
+}
+
+/* The widget's box covers the element's scroll box; only its bars take the pointer. */
+.volt-overlay-scrollbar-layer > .monaco-scrollable-element.volt-overlay-scrollbar {
+	pointer-events: none;
+	background: none;
+	contain: layout style;
+}
+
+.volt-overlay-scrollbar-layer > .volt-overlay-scrollbar > .volt-overlay-scrollbar-content {
+	display: none;
+}
+
+.volt-overlay-scrollbar-layer > .volt-overlay-scrollbar > .scrollbar.visible {
+	pointer-events: auto;
+}

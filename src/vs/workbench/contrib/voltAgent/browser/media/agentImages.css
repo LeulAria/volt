@@ -739,7 +739,6 @@
 	max-height: 280px;
 	overflow-y: auto;
 	overscroll-behavior: contain;
-	scrollbar-width: thin;
 }
 
 /* Custom width: a number field with its unit, under the presets. */
@@ -870,7 +869,6 @@
 	box-sizing: border-box;
 	overflow-y: auto;
 	overscroll-behavior: contain;
-	scrollbar-width: thin;
 }
 
 .volt-agent-image-text-size {

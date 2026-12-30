@@ -117,6 +117,7 @@
 	overflow-x: auto;
 	overflow-y: hidden;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 }
 
 .volt-http-strip-tabs::-webkit-scrollbar {
@@ -1157,6 +1158,7 @@
 	min-width: 0;
 	overflow-x: auto;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 }
 
 .volt-http-tabs::-webkit-scrollbar,
@@ -1774,6 +1776,7 @@
 	margin-bottom: 6px;
 	overflow-x: auto;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 }
 
 .volt-http-script-bar > :not(.volt-http-spacer) {

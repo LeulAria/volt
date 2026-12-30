@@ -115,7 +115,7 @@ const ELEMENT_CSS = `
 :where(label){font-size:13px}
 :where(progress){height:6px}
 ::selection{background:color-mix(in srgb,var(--accent) 35%,transparent)}
-::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:10px;background:color-mix(in srgb,var(--foreground) 22%,transparent) padding-box}::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--foreground) 24%,transparent)}::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--foreground) 38%,transparent)}::-webkit-scrollbar-thumb:active{background:color-mix(in srgb,var(--foreground) 46%,transparent)}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
 `;
 
 /**

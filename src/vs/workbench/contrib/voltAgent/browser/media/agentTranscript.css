@@ -290,7 +290,6 @@ button.volt-tr-header:hover .volt-tr-chevron,
 .volt-tr-terminal-scroll {
 	max-height: 200px;
 	overflow: hidden auto;
-	scrollbar-width: thin;
 }
 
 .volt-tr-terminal-command,

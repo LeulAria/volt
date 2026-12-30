@@ -205,6 +205,9 @@ import './contrib/voltSecurity/browser/voltSecurity.contribution.js';
 // The code index service and its settings (the feature's own parts: contrib/voltCodeIntelligence, a module)
 import './services/voltRuntime/browser/codeIntelligence.contribution.js';
 
+// VS Code's scrollbar on everything that scrolls natively (desktop and web)
+import './contrib/voltAgent/browser/chrome/voltScrollbars.contribution.js';
+
 // New Agent editor
 import './contrib/voltAgent/browser/editor/agentEditor.contribution.js';
 import './contrib/voltAgent/browser/history/agentHistory.contribution.js';

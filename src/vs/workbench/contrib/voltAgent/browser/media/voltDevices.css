@@ -306,6 +306,7 @@
 	padding: 12px 8px 12px 0;
 	overflow-y: auto;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 	pointer-events: none;
 }
 

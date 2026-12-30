@@ -53,6 +53,7 @@
 	overflow-y: auto;
 	overflow-x: hidden;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 	gap: 6px;
 }
 

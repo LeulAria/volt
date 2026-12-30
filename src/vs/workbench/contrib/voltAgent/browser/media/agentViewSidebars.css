@@ -323,7 +323,6 @@
 	overflow-x: hidden;
 	overflow-y: auto;
 	overscroll-behavior: contain;
-	scrollbar-width: thin;
 }
 
 .monaco-workbench.volt-layout-agent .volt-agent-thread > .monaco-scrollable-element > .volt-agent-quick-open-actions.collapsed {
@@ -365,7 +364,6 @@
 	overflow-x: hidden;
 	overflow-y: auto;
 	overscroll-behavior: contain;
-	scrollbar-width: thin;
 	border-color: var(--vscode-menu-border, var(--vscode-widget-border, color-mix(in srgb, var(--vscode-foreground) 10%, transparent)));
 	border-radius: 10px;
 	background: var(--vscode-menu-background, var(--vscode-editorWidget-background));
@@ -524,7 +522,6 @@
 	max-height: 156px;
 	overflow-x: hidden;
 	overflow-y: auto;
-	scrollbar-width: thin;
 }
 
 .volt-agent-dock-tab-list > .volt-agent-dock-row > .volt-agent-dock-row-label {

@@ -849,20 +849,6 @@
 .volt-md-code-scroll {
 	overflow-x: auto;
 	overflow-y: hidden;
-	scrollbar-width: thin;
-}
-
-.volt-md-code-scroll::-webkit-scrollbar {
-	height: 6px;
-}
-
-.volt-md-code-scroll::-webkit-scrollbar-thumb {
-	background: transparent;
-	border-radius: 9999px;
-}
-
-.volt-md-code-block:hover .volt-md-code-scroll::-webkit-scrollbar-thumb {
-	background: var(--volt-md-fill);
 }
 
 /* Monaco body: the card paints the fill; the editor is see-through so indent and tokens match the workbench. */
