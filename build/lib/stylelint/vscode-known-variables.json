@@ -2104,7 +2104,8 @@
 		"--intro-pad",
 		"--intro-quiet",
 		"--intro-x",
-		"--intro-y"
+		"--intro-y",
+		"--volt-scrollbar-size"
 	],
 	"sizes": [
 		"--segmented-icon-toggle-cell-radius",

@@ -41,6 +41,7 @@ import { IAgentHistoryService, IAgentSessionMeta } from '../../../../services/vo
 import { IIssueOption, issueDropAction, startOfDay } from '../../common/agentIssueChanges.js';
 import { groupRowsByAssignee, groupRowsByStatus, IssueChatIndex } from '../../common/agentIssueRows.js';
 import { TICKET_WAIT_RANK, TICKET_WORKFLOW_GROUPS, TICKET_WORKFLOW_STAGES, TicketWorkflowGroup, TicketWorkflowStage } from '../../common/agentTickets.js';
+import { createHomeSearchIcon } from '../home/agentHomeIcons.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { IAgentCloudMachinesService } from '../cloud/agentCloudMachines.js';
 import { createVoltButton } from '../chrome/voltButton.js';
@@ -925,7 +926,8 @@ export class AgentFleetIssues extends Disposable {
 		}
 		const searchHost = append(end, $('.volt-fleet-issues-search'));
 		// Search, not "Filter": the Filter menu sits right beside it.
-		append(searchHost, $('span.lead')).appendChild(renderIcon(Codicon.search));
+		// The agent sidebar's Search: its own glyph and a borderless field.
+		append(searchHost, $('span.lead')).appendChild(createHomeSearchIcon());
 		this.search = this.toolbarStore.add(new InputBox(searchHost, this.contextViewService, {
 			placeholder: localize('voltFleetIssues.search', "Search issues"),
 			ariaLabel: localize('voltFleetIssues.search', "Search issues"),
@@ -2091,6 +2093,13 @@ export class AgentFleetIssues extends Disposable {
 	/** The statuses as pills under the title, the current one pressed: one click moves the issue in its tracker. */
 	private appendStatusPills(parent: HTMLElement, store: DisposableStore, issue: IFleetIssue, statuses: readonly IVoltTrackerStatus[]): void {
 		const row = append(parent, $('.volt-fleet-status-pills'));
+		// A mouse wheel turns the one row sideways when it runs past the panel.
+		store.add(addDisposableListener(row, EventType.MOUSE_WHEEL, (e: WheelEvent) => {
+			if (row.scrollWidth > row.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+				row.scrollLeft += e.deltaY;
+				e.preventDefault();
+			}
+		}, { passive: false }));
 		row.setAttribute('role', 'radiogroup');
 		row.setAttribute('aria-label', localize('voltFleetIssues.statusPills', "Status in {0}", VOLT_TICKET_PROVIDER_LABELS[issue.ref.provider]));
 		for (const status of statuses) {

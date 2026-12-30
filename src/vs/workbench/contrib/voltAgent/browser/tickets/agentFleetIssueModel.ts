@@ -31,7 +31,7 @@ import { OPEN_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
 import { composeInChat, sendInChat } from '../pullRequests/agentPullRequestUi.js';
 import { OPEN_PULL_REQUEST_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
 import { IAgentPullRequestService } from '../pullRequests/agentPullRequestService.js';
-import { IVoltMenuItem, IVoltMenuSection, showVoltMenu } from '../ui/menu/voltMenu.js';
+import { IVoltMenuHandle, IVoltMenuItem, IVoltMenuSection, IVoltSubmenu, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { changeIssues, IIssueChangeRequest } from './agentIssueChangeNotice.js';
 import { START_TICKET_CHAT_COMMAND_ID } from './agentTicketActions.js';
 import { IAgentTicketService } from './agentTicketService.js';
@@ -339,6 +339,9 @@ export interface IFleetIssueAction {
 }
 
 /** A field picked for one or many issues: its options per issue, what each has now, and the change a pick makes. */
+/** What a row of the issues' menus does when picked. */
+interface IMenuPick { readonly run: () => void }
+
 interface IPickedField<T extends IIssueOption> {
 	readonly title: string;
 	readonly placeHolder?: string;
@@ -822,13 +825,13 @@ export class AgentFleetIssueActions {
 	private menuOfMany(issues: readonly IFleetIssue[], anchor: HTMLElement): void {
 		type Pick = { readonly run: () => void };
 		const item = (id: string, label: string, icon: ThemeIcon, run: () => void, keybinding?: string): IVoltMenuItem<Pick> => ({ id, label, icon, ...(keybinding ? { keybinding } : {}), data: { run } });
-		showVoltMenu<Pick>(this.contextViewService, {
+		const handle: IVoltMenuHandle = showVoltMenu<Pick>(this.contextViewService, {
 			anchor,
 			width: 260,
 			ariaLabel: this.naming(issues),
 			sections: [
 				{ id: 'work', title: this.naming(issues), items: [item('primary', localize('voltFleetIssues.startAgents', "Start Agents"), Codicon.send, () => void this.runPrimary(issues))] },
-				{ id: 'edit', items: this.editItems(issues, item) },
+				{ id: 'edit', items: this.editItems(issues, () => handle) },
 				{
 					id: 'copy', items: [
 						item('copyKey', localize('voltFleetIssues.copyKeys', "Copy Keys"), Codicon.copy, () => void this.clipboard.writeText(issues.map(issue => issue.label).join('\n'))),
@@ -840,13 +843,104 @@ export class AgentFleetIssueActions {
 		});
 	}
 
-	private editItems<T>(issues: readonly IFleetIssue[], item: (id: string, label: string, icon: ThemeIcon, run: () => void, keybinding?: string) => T): T[] {
+	/**
+	 * Change Status, Priority, Assign and Labels, each with its choices in a flyout beside it (read
+	 * from each issue's own tracker when it opens); the keys S, P, A and L still open the pickers.
+	 */
+	private editItems(issues: readonly IFleetIssue[], handle: () => IVoltMenuHandle | undefined): IVoltMenuItem<IMenuPick>[] {
+		const statusAble = this.able(issues, 'supportsStatusUpdates');
+		const priorityAble = this.able(issues, 'supportsPriorities');
+		const assigneeAble = this.able(issues, 'supportsAssignees');
+		const labelsAble = this.able(issues, 'supportsLabels');
+		const mine = new Set(assigneeAble.map(issue => this.connectionOf(issue)?.account?.id));
+		const entry = (id: string, label: string, icon: ThemeIcon, keybinding: string, able: readonly IFleetIssue[], submenu: IVoltSubmenu<IMenuPick>): IVoltMenuItem<IMenuPick> => ({
+			id, label, icon, keybinding, ...(able.length ? { submenu } : { disabled: true }), data: { run: () => undefined },
+		});
 		return [
-			item('status', localize('voltFleetIssues.status', "Change Status"), Codicon.circleLarge, () => void this.pickStatus(issues), 'S'),
-			item('priority', localize('voltFleetIssues.priority', "Change Priority"), Codicon.flame, () => void this.pickPriority(issues), 'P'),
-			item('assignee', localize('voltFleetIssues.assignee', "Assign"), Codicon.account, () => void this.pickAssignee(issues), 'A'),
-			item('labels', localize('voltFleetIssues.labels', "Labels"), Codicon.tag, () => void this.pickLabels(issues), 'L'),
+			entry('status', localize('voltFleetIssues.status', "Change Status"), Codicon.circleLarge, 'S', statusAble, this.fieldSubmenu(statusAble, this.statusField())),
+			entry('priority', localize('voltFleetIssues.priority', "Change Priority"), Codicon.flame, 'P', priorityAble, this.fieldSubmenu<IVoltTrackerPriority>(priorityAble, {
+				none: localize('voltFleetIssues.noPriority', "No priority"),
+				options: async issue => (await this.metaOf(issue)).priorities,
+				current: issue => issue.tracker?.priority?.name ?? '',
+				change: priority => ({ priorityId: priority?.id ?? null }),
+			})),
+			entry('assignee', localize('voltFleetIssues.assignee', "Assign"), Codicon.account, 'A', assigneeAble, this.fieldSubmenu(assigneeAble, {
+				...this.assigneeField(),
+				none: localize('voltFleetIssues.unassigned', "No assignee"),
+				describe: user => mine.has(user.id) ? localize('voltFleetIssues.you', "you") : user.login,
+			})),
+			entry('labels', localize('voltFleetIssues.labels', "Labels"), Codicon.tag, 'L', labelsAble, this.labelsSubmenu(labelsAble, handle)),
 		];
+	}
+
+	/** One field's choices as a flyout: the current one checked; a pick sets it on every issue that has it. */
+	private fieldSubmenu<T extends IIssueOption>(issues: readonly IFleetIssue[], field: Pick<IPickedField<T>, 'options' | 'current' | 'change' | 'none' | 'describe'>): IVoltSubmenu<IMenuPick> {
+		let options: Promise<ReadonlyMap<string, readonly T[]>> | undefined;
+		return {
+			width: 240,
+			maxListHeight: 320,
+			emptyMessage: localize('voltFleetIssues.noOptions', "Nothing to choose from"),
+			sections: async () => {
+				options ??= this.optionsOf(issues, field.options);
+				const found = await options;
+				const all = mergeIssueOptions([...found.values()]);
+				const current = commonValue(issues, field.current)?.toLowerCase();
+				const choice = (id: string, label: string, option: T | null): IVoltMenuItem<IMenuPick> => ({
+					id, label,
+					...((option?.name ?? '').toLowerCase() === current ? { checked: true } : {}),
+					...(option && field.describe?.(option) ? { description: field.describe(option) } : {}),
+					data: { run: () => this.applyOption(issues, option, found, field) },
+				});
+				const items = [...(field.none ? [choice('none', field.none, null)] : []), ...all.map(option => choice(`option:${option.name}`, option.name, option))];
+				return [{ id: 'options', items }];
+			},
+		};
+	}
+
+	/** Labels as ticks in a flyout that stays open: a tick adds the label to every issue, an untick takes it off all. */
+	private labelsSubmenu(issues: readonly IFleetIssue[], handle: () => IVoltMenuHandle | undefined): IVoltSubmenu<IMenuPick> {
+		const own = new Map(issues.map(issue => [issue.key, new Set((issue.tracker?.labelItems.map(label => label.name) ?? issue.labels).map(name => name.toLowerCase()))]));
+		const having = (name: string) => issues.filter(issue => own.get(issue.key)?.has(name)).length;
+		let options: Promise<ReadonlyMap<string, readonly IVoltTrackerLabel[]>> | undefined;
+		return {
+			width: 240,
+			maxListHeight: 320,
+			search: { placeholder: localize('voltFleetIssues.labelsSearch', "Find a label") },
+			emptyMessage: localize('voltFleetIssues.noLabels', "No labels"),
+			sections: async query => {
+				options ??= this.optionsOf<IVoltTrackerLabel>(issues, async issue => (await this.metaOf(issue)).labels);
+				const found = await options;
+				const needle = query.trim().toLowerCase();
+				const items = mergeIssueOptions([...found.values()]).filter(label => !needle || label.name.toLowerCase().includes(needle)).map((label): IVoltMenuItem<IMenuPick> => {
+					const name = label.name.toLowerCase();
+					const count = having(name);
+					const on = count === issues.length;
+					return {
+						id: `label:${name}`, label: label.name, checked: on, keepOpen: true,
+						...(count && !on ? { description: localize('voltFleetIssues.onSome', "on {0} of {1}", count, issues.length) } : {}),
+						data: {
+							run: () => {
+								const requests: IIssueChangeRequest[] = [];
+								for (const issue of issues) {
+									const match = (found.get(issue.key) ?? []).find(item => item.name.toLowerCase() === name);
+									const has = own.get(issue.key)?.has(name);
+									if (match && on && has) {
+										requests.push({ ref: issue.ref, label: issue.label, change: { addLabelIds: [], removeLabelIds: [match.id] } });
+										own.get(issue.key)?.delete(name);
+									} else if (match && !on && !has) {
+										requests.push({ ref: issue.ref, label: issue.label, change: { addLabelIds: [match.id], removeLabelIds: [] } });
+										own.get(issue.key)?.add(name);
+									}
+								}
+								void changeIssues(this.trackers, this.notifications, requests);
+								handle()?.refresh();
+							},
+						},
+					};
+				});
+				return [{ id: 'labels', items }];
+			},
+		};
 	}
 
 	menu(issues: readonly IFleetIssue[], anchor: HTMLElement): void {
@@ -874,7 +968,7 @@ export class AgentFleetIssueActions {
 					item('ticket', localize('voltFleetIssues.openTicket2', "Open Ticket"), Codicon.issues, () => this.openIssue(issue)),
 				],
 			},
-			{ id: 'edit', items: this.editItems(issues, item) },
+			{ id: 'edit', items: this.editItems(issues, () => handle) },
 			{
 				id: 'copy', items: [
 					item('copyKey', localize('voltFleetIssues.copyKey', "Copy Key"), Codicon.copy, () => void this.clipboard.writeText(issue.label), isMacintosh ? '\u2318.' : 'Ctrl+.'),
@@ -889,7 +983,7 @@ export class AgentFleetIssueActions {
 				],
 			}] : []),
 		];
-		showVoltMenu<Pick>(this.contextViewService, {
+		const handle: IVoltMenuHandle = showVoltMenu<Pick>(this.contextViewService, {
 			anchor,
 			width: 260,
 			ariaLabel: `${issue.label} ${issue.title}`,

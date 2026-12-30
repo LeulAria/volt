@@ -66,41 +66,64 @@
 	color: var(--vscode-foreground);
 }
 
+/*
+ * Search, as the agent sidebar draws it: its own glyph and a borderless field on the toolbar, no
+ * box. The row lights on hover like a sidebar row; the caret says it has the keyboard.
+ */
 .volt-fleet-issues-search {
 	position: relative;
 	width: 200px;
 	min-width: 96px;
 	flex: 0 1 auto;
+	border-radius: 6px;
+}
+
+.volt-fleet-issues-search:hover {
+	background: var(--vscode-list-hoverBackground);
 }
 
 .volt-fleet-issues-search .monaco-inputbox {
 	height: 26px;
 	box-sizing: border-box;
+	border: none !important;
 	border-radius: 6px;
+	background: transparent !important;
+	outline: none !important;
+}
+
+.volt-fleet-issues-search .monaco-inputbox.synthetic-focus,
+.volt-fleet-issues-search .monaco-inputbox:focus-within {
+	outline: none !important;
 }
 
 /* Beats monaco's `.monaco-inputbox > .ibwrapper > .input` padding, so the text clears the icon. */
 .volt-fleet-issues-search .monaco-inputbox > .ibwrapper > input.input {
-	height: 24px;
+	height: 26px;
 	padding: 0 6px 0 28px;
-	font-size: 12.5px;
+	background: transparent !important;
+	color: var(--vscode-foreground) !important;
+	font-size: 13px;
 }
 
-/* The mark at the start of the field; clicks fall through to the input. */
+.volt-fleet-issues-search .monaco-inputbox > .ibwrapper > input.input::placeholder {
+	color: var(--vscode-input-placeholderForeground, var(--vscode-descriptionForeground));
+}
+
+/* The glyph at the start of the field; clicks fall through to the input. */
 .volt-fleet-issues-search .lead {
 	position: absolute;
-	left: 8px;
+	left: 7px;
 	top: 0;
 	bottom: 0;
 	z-index: 1;
 	display: grid;
 	place-items: center;
-	color: var(--volt-fi-faint);
+	color: var(--vscode-descriptionForeground);
 	pointer-events: none;
 }
 
 .volt-fleet-issues-search:focus-within .lead {
-	color: var(--volt-fi-muted);
+	color: var(--vscode-foreground);
 }
 
 .volt-fleet-issues-search .lead .volt-agent-svg-icon {
@@ -108,13 +131,10 @@
 }
 
 .volt-fleet-issues-search .lead .volt-agent-svg-icon svg {
-	width: 14px;
-	height: 14px;
+	width: 16px;
+	height: 16px;
 }
 
-.volt-fleet-issues-search .lead .volt-agent-svg-icon path {
-	stroke-width: 1.6;
-}
 
 .monaco-workbench .volt-button.volt-fleet-issues-new {
 	justify-content: center;
@@ -977,6 +997,8 @@
 	padding: 0 16px 16px;
 	overflow-x: hidden;
 	overflow-y: auto;
+	/* A narrow panel: a thinner VS Code bar (chrome/voltScrollbars.ts). */
+	--volt-scrollbar-size: 6px;
 }
 
 .volt-fleet-issue-detail > .scroll > .title {
@@ -1138,10 +1160,76 @@
 	outline-offset: -1px;
 }
 
+/* The description, set for reading: a softer ink, roomier lines, small quiet code. */
 .volt-fleet-issue-body .content {
 	font-size: 13px;
-	line-height: 20px;
+	line-height: 21px;
+	color: color-mix(in srgb, var(--vscode-foreground) 82%, transparent);
 	overflow-wrap: anywhere;
+}
+
+.volt-fleet-issue-body .content > :first-child {
+	margin-top: 0;
+}
+
+.volt-fleet-issue-body .content > :last-child {
+	margin-bottom: 0;
+}
+
+.volt-fleet-issue-body .content p {
+	margin: 0 0 10px;
+}
+
+.volt-fleet-issue-body .content strong {
+	font-weight: 600;
+	color: var(--vscode-foreground);
+}
+
+.volt-fleet-issue-body .content :is(h1, h2, h3, h4) {
+	margin: 14px 0 6px;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 20px;
+	color: var(--vscode-foreground);
+}
+
+.volt-fleet-issue-body .content :is(ul, ol) {
+	margin: 0 0 10px;
+	padding-left: 18px;
+}
+
+.volt-fleet-issue-body .content li {
+	margin: 2px 0;
+}
+
+.volt-fleet-issue-body .content :not(pre) > code {
+	padding: 1px 4px;
+	border-radius: 4px;
+	background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+	color: var(--vscode-foreground);
+	font-family: var(--monaco-monospace-font);
+	font-size: 11.5px;
+	-webkit-box-decoration-break: clone;
+	box-decoration-break: clone;
+}
+
+.volt-fleet-issue-body .content pre {
+	margin: 0 0 10px;
+	padding: 8px 10px;
+	overflow-x: auto;
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--vscode-foreground) 5%, transparent);
+	font-size: 11.5px;
+	line-height: 17px;
+}
+
+.volt-fleet-issue-body .content a {
+	color: var(--vscode-textLink-foreground);
+	text-decoration: none;
+}
+
+.volt-fleet-issue-body .content a:hover {
+	text-decoration: underline;
 }
 
 /* About ten lines, then Show more. */
@@ -1167,6 +1255,11 @@
 
 .volt-fleet-issue-body .more:hover {
 	text-decoration: underline;
+}
+
+/* A mouse click leaves no ring; the keyboard still gets one. */
+.volt-fleet-issue-body .more:focus {
+	outline: none;
 }
 
 .volt-fleet-issue-body .more:focus-visible {
@@ -2173,12 +2266,12 @@
 /* Table view (agentFleetIssueTable.ts): VS Code's table edge to edge, a header per column with its
  * icon and menu, square rows, and a footer with the count. */
 
+/* No top line of its own: the quick-filter bar above already ends on one (two read as a thick rule). */
 .volt-fleet-issues-table {
 	display: flex;
 	flex-direction: column;
 	flex: 1;
 	min-height: 0;
-	border-top: 1px solid var(--volt-fi-line);
 }
 
 .volt-fleet-issues-table[hidden] {
@@ -2472,11 +2565,22 @@
 }
 
 /* The panel's status pills: the tracker's statuses, the current one pressed. */
+/* One row; more statuses than fit scroll sideways (trackpad, or the wheel: appendStatusPills). */
 .volt-fleet-status-pills {
 	display: flex;
-	flex-wrap: wrap;
+	flex-wrap: nowrap;
 	gap: 6px;
-	margin-top: 12px;
+	margin: 12px -16px 0;
+	padding: 0 16px;
+	overflow-x: auto;
+	overflow-y: hidden;
+	scrollbar-width: none;
+	overscroll-behavior-x: contain;
+}
+
+.volt-fleet-status-pills .pill {
+	flex: none;
+	white-space: nowrap;
 }
 
 .volt-fleet-status-pills .pill {

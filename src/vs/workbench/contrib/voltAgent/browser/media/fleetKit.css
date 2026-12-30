@@ -256,6 +256,12 @@
 	white-space: nowrap;
 }
 
+/* Clear leads with an x, like a pill's remove. */
+.volt-fleet-kit-clear .codicon[class*='codicon-'] {
+	font-size: 14px;
+	color: inherit;
+}
+
 /* The kit's pieces set display; hidden must still hide them. */
 .volt-fleet-kit-chip[hidden],
 .volt-fleet-kit-clear[hidden],
