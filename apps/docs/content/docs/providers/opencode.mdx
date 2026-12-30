@@ -1,0 +1,116 @@
+---
+title: OpenCode
+description: >-
+  Use OpenCode in Volt with the model providers you connect to it: install the opencode CLI, sign in with opencode auth
+  login, verify, pick a model, update and fix common problems.
+icon: brand:opencode
+keywords: [opencode cli, opencode 2, opencode auth login, open source agent, multiple providers, install opencode]
+---
+
+**OpenCode** is a coding agent that brings models from several providers. Volt runs your own `opencode` command and uses
+the providers you signed in to there.
+
+## Install
+
+Choose **Install** in Volt, or run the same command yourself.
+
+<Tabs items={["macOS and Linux", "Windows"]}>
+<Tab value="macOS and Linux">
+
+```bash
+curl -fsSL https://opencode.ai/v2/install | bash
+```
+
+</Tab>
+<Tab value="Windows">
+
+```powershell
+npm install -g @opencode/cli
+```
+
+</Tab>
+</Tabs>
+
+<Callout type="warn" title="Replaces OpenCode 1">
+  The macOS and Linux command installs OpenCode 2 over an existing OpenCode 1. Volt works with both.
+</Callout>
+
+## Sign in
+
+```bash
+opencode auth login
+```
+
+Pick a provider and follow its prompts. Run it again to add another. The credentials stay with OpenCode.
+
+## Verify
+
+```bash
+opencode --version
+opencode auth list
+```
+
+`opencode auth list` names each provider you are signed in to.
+
+## Connect in Volt
+
+<Screenshot src="/docs/shots/providers/opencode.webp" alt="OpenCode's page in Providers & Models: its status, version, command and connection details" caption="OpenCode in Volt Settings › Providers & Models." />
+
+<Steps>
+<Step>
+
+Open **Volt Settings › Providers & Models** and pick **OpenCode**.
+
+</Step>
+<Step>
+
+Follow the status:
+
+| Status | Do this |
+| --- | --- |
+| **Not installed** | Choose **Install**. |
+| **Installed · not signed in** | Choose **Sign In** and connect a provider in the terminal. |
+| **Signed in**, or how many providers are connected | Nothing. OpenCode is ready. |
+
+</Step>
+<Step>
+
+Start a chat and pick an OpenCode model under the composer.
+
+</Step>
+</Steps>
+
+## Models and options
+
+The picker lists what OpenCode itself lists, across every provider you connected to it. To see the same list in a
+terminal:
+
+```bash
+opencode models
+```
+
+If the list is long, switch off the models you do not use under **Models**.
+
+## Update
+
+Choose **Update** on OpenCode's page, or run:
+
+```bash
+opencode upgrade
+```
+
+## Troubleshooting
+
+- **No models:** OpenCode is not signed in to any provider. Run `opencode auth login`, then choose
+  **Check providers now**.
+- **A provider's models are missing:** check that `opencode auth list` names it.
+- **Not installed, but `opencode` works in your terminal:** make sure it is on your `PATH`, then restart Volt.
+- **The install did not finish on Windows:** check that `npm --version` works, then choose **Retry Install**.
+
+## Next steps
+
+<Cards>
+  <Card title="Models and providers" href="/docs/agents/models-and-providers" description="Choose which models show in the picker." />
+  <Card title="OpenRouter" href="/docs/providers/openrouter" description="Many vendors behind one API key." />
+  <Card title="All providers" href="/docs/providers" description="Every agent and model Volt supports." />
+</Cards>

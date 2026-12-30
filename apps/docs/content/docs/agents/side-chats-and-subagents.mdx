@@ -1,63 +1,59 @@
 ---
 title: Side chats and subagents
 description: >-
-  Open a side chat beside the main chat, let an agent delegate tasks to subagents, run multitask
-  agents in parallel, and set the orchestration limits, budgets, role models and sandbox for
-  subagents in Volt.
+  Open a side chat beside the main chat, let an agent delegate tasks to subagents, run multitask agents in
+  parallel, and set limits, budgets, role models and the sandbox for subagents.
 icon: Network
+keywords: [delegate task, parallel agents, orchestration, multi agent, team, council, max agents, background agents]
 ---
 
-One chat can involve more than one agent. This page covers the three ways that happens: a side chat you open yourself,
-subagents an agent starts with `delegate_task`, and multitask agents that run your messages in parallel. It also lists
-the settings that limit how many agents run and what they may spend.
+One chat can involve several agents: a side chat you open, subagents an agent starts with `delegate_task`, and multitask
+agents that run your messages in parallel.
 
 <Screenshot src="/docs/shots/agents/side-chats-and-subagents.webp" alt="A chat that delegated work, with its subagents listed and their progress" caption="A chat with its subagents at work." />
 
 ## Side chats
 
-A side chat is a second conversation beside the one you are in. Use it to ask something without interrupting the main
-chat.
+A side chat is a second conversation beside the current one. Use it to ask something without interrupting the main chat.
 
 <Screenshot src="/docs/shots/agents/side-chats-and-subagents-2.webp" alt="A side chat open in the right panel beside the main chat" caption="A side chat, open beside the main one." />
 
 | Command | What it does |
 | --- | --- |
-| **New Side Chat** | Opens a side chat beside the current chat. The shortcut is <kbd>⌃</kbd><kbd>⌥</kbd><kbd>N</kbd> on macOS and <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>N</kbd> on Windows and Linux. |
-| **Add to Side Chat** | Adds what you selected in the chat to the side chat. |
+| **New Side Chat** | Opens a side chat: <kbd>⌃</kbd><kbd>⌥</kbd><kbd>N</kbd> on macOS, <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>N</kbd> on Windows and Linux. |
+| **Add to Side Chat** | Adds the text you selected in the chat to the side chat. |
 
-Side chats are listed as normal rows in the sidebar, under their project, and in a **Side Chats** fold under the chat
-they belong to.
+In the sidebar, side chats are listed under their project and in a **Side Chats** fold under the chat they belong to.
 
 ### Example: ask about the code while the agent changes it
 
 The main chat is halfway through a refactor and mentions an "idempotency key" you do not know. Select the sentence, choose
-**Add to Side Chat**, and ask there:
+**Add to Side Chat**, and ask:
 
 ```text
 What is this for in our code, and what happens if a client sends the same key twice?
 ```
 
-You get the answer beside the main chat. The refactor does not stop, and the question does not become part of its
-conversation.
+The answer appears beside the main chat. The refactor does not stop, and the question stays out of its conversation.
 
 ## Subagents
 
-An agent can delegate part of its work to subagents. Each subagent is its own agent session with its own task.
+An agent can delegate part of its work. Each subagent is its own agent session with its own task.
 
 ### What a delegated task carries
 
-Each delegated task has a handoff contract: a goal, constraints, the files it owns, and when it is done. The subagent
-reports back under fixed headings, and the parent chat continues when the reports arrive. While it waits, the parent's
-row in the sidebar reads **Waiting on its subagents**.
+Each task has a handoff contract: a goal, constraints, the files it owns, and when it is done. The subagent reports back
+under fixed headings, and the parent chat continues when the reports arrive. Until then its row reads
+**Waiting on its subagents**.
 
 ### Where subagents appear
 
-- **In the sidebar.** A chat with subagents has a **Subagents** fold under its row. The row shows
-  **1 subagent at work** or the number at work.
-- **In the chat's side toolbar.** Each subagent has a row you can open to read its chat.
-- **Above the composer.** A bar shows **1 subagent running** or the number running, with **Stop all** and **Resume**.
-- **In the review.** Each subagent's changes show up in the turn's review, and the turns view lists what each
-  subagent changed.
+| Place | What you see |
+| --- | --- |
+| Sidebar | A **Subagents** fold under the chat, and **1 subagent at work** or the number at work on its row. |
+| The chat's side toolbar | A row per subagent. Open it to read its chat. |
+| Above the composer | **1 subagent running** or the number running, with **Stop all** and **Resume**. |
+| Review | Each subagent's changes in the turn's review and the turns view. |
 
 ### Steer, resume and retry
 
@@ -65,19 +61,18 @@ row in the sidebar reads **Waiting on its subagents**.
 | --- | --- |
 | Read its chat | Every subagent. Chats of a coding agent's own subagents (Claude, Codex, Cursor) are read-only. |
 | **Send a follow-up to this agent** | A Volt subagent. |
-| **Stop** | A running subagent. **Stop all** stops every running subagent of the chat. |
+| **Stop** / **Stop all** | A running subagent, or every running subagent of the chat. |
 | Resume | A Volt subagent that failed, was stopped or was cut off. |
 | Retry | A coding agent's own subagent that failed. |
 
 ### Run a task in a subagent yourself
 
-When an agent marks a task in its Tasks card as independent, the task has **Run in subagent** and
-**Run in new chat**. Another agent takes it with a brief.
+A task the agent marked as independent in its Tasks card has **Run in subagent** and **Run in new chat**. Another agent
+takes it with a brief.
 
 ### Example: split an audit across subagents
 
-You want the whole API checked for missing permission checks, which is too much for one pass. Say how to split it and what
-to report:
+You want the whole API checked for missing permission checks. Say how to split it and what to report:
 
 ```text
 Check every route under src/api for missing permission checks. Use one subagent per folder: orders,
@@ -86,66 +81,67 @@ Then give me one list, worst first.
 ```
 
 1. The chat starts three subagents and its row reads **Waiting on its subagents**.
-2. Open one from the side toolbar to read what it is doing. It is spending time on test files, so use **Send a follow-up
-   to this agent**:
+2. Open one from the side toolbar. It spends time on test files, so use **Send a follow-up to this agent**:
 
    ```text
    Skip the test files.
    ```
 
-3. When the reports arrive, the chat continues on its own and writes the combined list.
+3. When the reports arrive, the chat writes the combined list on its own.
 4. Reply in the main chat with what to fix.
 
-To keep the cost down, set the `research` role to a smaller model in
-[`volt.agent.multitask.roleModels`](#models-by-role).
+To keep the cost down, set a smaller `research` model in [Models by role](#models-by-role).
 
 ## Multitask agents
 
-Multitask runs your own messages in parallel, each as its own agent. Start it in one of two ways.
+Multitask runs your own messages in parallel, each as its own agent. Start it in one of two ways:
 
-- Choose the **Multitask** mode in the composer. See [Modes and access](/docs/agents/modes-and-access#modes).
-- Queue several messages and choose **Start Multitasking**. See
-  [Queue and steering](/docs/agents/queue-and-steering#start-multitasking).
+- Choose the **Multitask** [mode](/docs/agents/modes-and-access#modes).
+- Queue several messages and choose [**Start Multitasking**](/docs/agents/queue-and-steering#start-multitasking).
 
 Multitask agents are listed in the chat's side toolbar with the subagents.
 
 <Callout type="warn" title="Parallel agents in one checkout">
   Agents that share a checkout can overwrite each other's edits. Volt warns you with **Agents editing the same files**.
-  Give parallel work its own [worktree](/docs/agents/worktrees-and-run-groups) to keep it apart.
+  Give parallel work its own [worktree](/docs/agents/worktrees-and-run-groups).
 </Callout>
 
 ## The Orchestration page
 
 **Settings > Orchestration** controls how many agents run at once on this machine.
 
-- Volt measures the machine on first launch, from memory and cores, and keeps two numbers: how many agents it runs at
-  once comfortably, and how many at most.
-- **Measure again** repeats the measurement. The same action is in the command palette as
-  **Measure How Many Agents This Machine Can Run**.
-- A request for more agents at once than the comfortable number asks you how many to run at a time.
+<Screenshot src="/docs/shots/agents/side-chats-and-subagents-3.webp" alt="The Orchestration page of Volt Settings, with how many agents this machine runs at once and the subagent limits" caption="Orchestration: how many agents run at once, and what they may spend." />
+
+On first launch Volt measures memory and cores and keeps two numbers: how many agents run comfortably, and how many at most.
+A request for more than the comfortable number asks how many to run at a time.
+
+**Measure again** repeats the measurement. The command is **Measure How Many Agents This Machine Can Run**.
 
 ### Limits
 
-| Setting | Default | Description |
+| Setting | Default | What it does |
 | --- | --- | --- |
-| `volt.agent.multitask.maxParallel` | `0` | How many multitask agents and subagents one chat runs at once. More wait their turn and start as others finish. `0`: what this machine runs comfortably, as Volt measured it. |
-| `volt.agent.multitask.maxParallelTotal` | `0` | How many multitask agents and subagents run at once across all chats. Never fewer than one chat's limit. `0`: the most this machine can run. |
-| `volt.agent.multitask.maxPerCall` | | How many multitask agents or subagents an agent can start in one `delegate_task` call. It starts the rest once those report. |
-| `volt.orchestra.maxAgentsPerRequest` | | The most agents one request may start as a team or council. They run as many at a time as the machine allows; the rest wait their turn. |
+| `volt.agent.multitask.maxParallel` | `0` | Multitask agents and subagents one chat runs at once. More wait their turn. `0`: what this machine runs comfortably. |
+| `volt.agent.multitask.maxParallelTotal` | `0` | The same across all chats. Never fewer than one chat's limit. `0`: the most this machine can run. |
+| `volt.agent.multitask.maxPerCall` | | Agents one `delegate_task` call can start. The rest start once those report. |
+| `volt.orchestra.maxAgentsPerRequest` | | The most agents one request may start as a team or council. As many run at a time as the machine allows; the rest wait. |
 | `volt.orchestra.machineCapacity` | `null` | The measured capacity: `recommended` and `max`. Edit them to change the numbers. Machine scope. |
-| `volt.agent.multitask.warmSubagents` | `true` | Start the subagents' agents while a chat is still writing its `delegate_task` call, so subagents started together do not each wait for an agent to start. Up to three extra agent processes run for at most 90 seconds. |
+| `volt.agent.multitask.warmSubagents` | `true` | Starts the subagents' agents while the chat is still writing its `delegate_task` call. Up to three extra agent processes run for at most 90 seconds. |
 
 ### Budgets
 
-| Setting | Default | Description |
+| Setting | Default | What it does |
 | --- | --- | --- |
-| `volt.agent.multitask.budgetUsd` | `0` | What the subagents of one request may spend together, in US dollars (the agent's reported cost, else list price). When it is reached, Volt asks above the composer whether to go on: the chat and the subagents already running keep working, and subagents not started yet wait for your answer. |
-| `volt.agent.multitask.budgetTokens` | `0` | The same limit in tokens (input, output and cache writes; cache reads are not counted), for models Volt has no price for. `0` turns it off. |
+| `volt.agent.multitask.budgetUsd` | `0` | What the subagents of one request may spend together, in US dollars (the agent's reported cost, else list price). `0` turns it off. |
+| `volt.agent.multitask.budgetTokens` | `0` | The same in tokens (input, output and cache writes; cache reads are not counted), for models Volt has no price for. `0` turns it off. |
+
+When a budget is reached, Volt asks above the composer whether to go on. The chat and running subagents keep working;
+subagents not started yet wait for your answer.
 
 ### Models by role
 
-`volt.agent.multitask.roleModels` sets the model a subagent runs on when its agent asks for `model: "auto"`. Values are
-models as the model picker names them.
+`volt.agent.multitask.roleModels` sets the model a subagent runs on when its agent asks for `model: "auto"`. Name models as
+the model picker does.
 
 ```json
 {
@@ -171,34 +167,33 @@ A role without an entry uses `default`, else the chat's model.
 
 ### Sandbox for subagents
 
-| Setting | Default | Description |
-| --- | --- | --- |
-| `volt.agent.multitask.sandbox` | `inherit` | How subagents are sandboxed, for agents that run in the OS sandbox (Claude Code, Codex, Cursor and other ACP agents). |
+`volt.agent.multitask.sandbox` sets how subagents are sandboxed, for agents that run in the OS sandbox (Claude Code, Codex,
+Cursor and other ACP agents).
 
 | Value | Meaning |
 | --- | --- |
-| `inherit` | A subagent is never sandboxed less than the chat that started it: the stricter level, network only when both allow it, and only the folders and hosts the parent has. |
-| `confine` | As `inherit`, and every subagent is at least confined to its checkout, even when the parent chat runs without a sandbox. Research and review subagents run read-only. |
+| `inherit` (default) | Never sandboxed less than the parent chat: the stricter level, network only when both allow it, and only the folders and hosts the parent has. |
+| `confine` | As `inherit`, and every subagent is at least confined to its checkout, even when the parent has no sandbox. Research and review subagents run read-only. |
 
 ## Teams and councils
 
-A request can start a team of agents, or a council that asks several models the same question and has a moderator write
-the final decision. Mention them from the `@` menu under **Agents**.
+A request can start a team of agents, or a council that asks several models the same question and has a moderator write the
+final decision. Mention them from the `@` menu under **Agents**.
 
-| Setting | Default | Description |
+| Setting | Default | What it does |
 | --- | --- | --- |
-| `volt.orchestra.council.participants` | `[]` | The models a council asks when the request names none, as the model picker names them. Empty: one model of each connected provider, at most four. |
-| `volt.orchestra.council.moderator` | `""` | The model that writes a council's final decision when the request names none. Empty: the chat's own model. |
+| `volt.orchestra.council.participants` | `[]` | The models a council asks when the request names none, named as in the model picker. Empty: one model of each connected provider, at most four. |
+| `volt.orchestra.council.moderator` | `""` | The model that writes the final decision when the request names none. Empty: the chat's own model. |
 
 ## After a restart
 
-`volt.agent.resumeAfterRestart` decides what continues on its own when Volt restarts while agents are working.
+`volt.agent.resumeAfterRestart` decides what continues when Volt restarts while agents are working.
 
 | Value | Meaning |
 | --- | --- |
-| `off` | Nothing continues by itself. Interrupted chats and delegated tasks show **Resume**. |
-| `subagents` | Delegated tasks that were running continue, so the chat waiting for their reports gets them. Your own chats show **Resume**. |
-| `all` (default) | Every chat and delegated task that was running continues at once, from its last finished step. |
+| `off` | Nothing. Interrupted chats and delegated tasks show **Resume**. |
+| `subagents` | Delegated tasks continue, so the chat waiting for their reports gets them. Your own chats show **Resume**. |
+| `all` (default) | Every running chat and delegated task continues at once, from its last finished step. |
 
 ## Next steps
 

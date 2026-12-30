@@ -1,21 +1,19 @@
 ---
 title: Sandbox
 description: >-
-  How Volt's OS sandbox confines an agent: Seatbelt on macOS, bubblewrap on Linux, sandbox levels,
-  the policy schema, protected files, network rules, denial cards and sandbox.json policy files.
+  What a sandboxed agent can read, write and reach on macOS (Seatbelt) and Linux (bubblewrap): sandbox levels,
+  network access, Volt Guard cards, protected files and sandbox.json policy files.
 icon: Box
+keywords: [blocked command, Volt Guard, network access off, isolate agent, Seatbelt, bubblewrap, sandbox.json, run outside sandbox]
 ---
 
-This page describes Volt's sandbox model: what a sandboxed chat can read, write and reach, how the sandbox is built on
-each operating system, how you widen or narrow it, and what it does not guarantee.
+On macOS and Linux a new chat starts inside an operating system sandbox. It limits what the agent's processes can read,
+write and reach, whatever you approved.
 
 <Screenshot src="/docs/shots/security/sandbox.webp" alt="A Volt Guard card in a chat: the sandbox blocked the agent from opening an app outside it, with Run Outside Sandbox and Skip" caption="A refused action shows up as a card you can answer." />
 
-## Overview
-
-On macOS and Linux a new chat starts inside an operating system sandbox. Volt wraps the whole agent process tree, not
-only the shell commands the agent runs, so the agent's own file tools are confined too. The commands Volt runs for the
-chat (terminals, checks, workflows, MCP servers, test runs and job checks) run inside the same sandbox.
+The sandbox wraps the whole agent process tree, so the agent's own file tools are confined too. Terminals, checks,
+workflows, MCP servers, test runs and job checks that Volt runs for the chat use the same sandbox.
 
 | | macOS | Linux | Windows |
 | --- | --- | --- | --- |
@@ -23,48 +21,71 @@ chat (terminals, checks, workflows, MCP servers, test runs and job checks) run i
 | To install | Nothing | `bubblewrap`, `socat`, `util-linux` | Not available yet |
 | Sandboxed extension host | Yes, by default | Yes, by default | No |
 
-<Callout type="warn" title="Windows">
-  The sandbox is off on Windows, and Windows has no sandboxed extension host. The access picker says "OS sandboxing
-  isn't available on Windows yet." Outside a sandbox, an agent you allow to run commands runs them as you. See
-  [Access and permissions](/docs/security/access-and-permissions).
+<Callout type="warn" title="Windows has no sandbox yet">
+  The access picker says "OS sandboxing isn't available on Windows yet." An agent you allow to run commands runs them as
+  you, so the [access mode](/docs/security/access-and-permissions) is the control you have.
 </Callout>
 
-The sandbox and the [access mode](/docs/security/access-and-permissions) are two separate controls. The access mode
-decides whether Volt asks before the agent acts. The sandbox decides what the agent's processes can touch after they
-start, whatever was approved.
+## Set the sandbox for a chat
 
-## Sandbox levels
+Open the access picker in the composer and choose a level under **Sandbox**. The
+[access mode](/docs/security/access-and-permissions) above it is separate: it decides whether Volt asks first.
 
-Each chat has a sandbox level and a network switch. You set both in the chat's access picker, under **Sandbox**.
-
-| Level | Label in the picker | What it means |
+| Level | Setting value | What it means |
 | --- | --- | --- |
-| `workspace-write` | **Workspace write** | Writes stay in this project, its worktree and temp folders. The default for new chats on macOS and Linux. |
-| `read-only` | **Read-only** | Nothing is written except temp folders and folders you allow. |
-| `off` | **Off** | The agent runs with your permissions. |
+| **Workspace write** | `workspace-write` | Writes stay in this project, its worktree and temp folders. The default for new chats on macOS and Linux. |
+| **Read-only** | `read-only` | Nothing is written except temp folders and folders you allow. |
+| **Off** | `off` | The agent runs with your permissions. |
 
 | Network access | What the agent's commands reach |
 | --- | --- |
 | Off | Only the agent's own API and the hosts you allow |
 | On | Package registries, the agent's API and the hosts you allow |
 
-- A chat's sandbox is fixed at its first agent start. Chats that already ran keep the level they had until you change it.
-- A changed level applies from the chat's next turn. The running turn keeps the agent process it started with.
-- If the sandbox cannot be set up, the agent does not start. Volt never falls back to running it unsandboxed by itself.
+- A chat's sandbox is fixed at its first agent start. Chats that already ran keep their level until you change it.
+- A change applies from the chat's next turn. The running turn keeps the process it started with.
+- If the sandbox cannot be set up, the agent does not start. Volt never falls back to running it unsandboxed.
+
+## When the sandbox blocks something
+
+A refused read, write, host or program shows in the chat as a **Volt Guard** card, such as "Blocked write to `<path>`"
+or "Blocked `<host>`". It says why and offers the actions that fit.
+
+| Button | What it does |
+| --- | --- |
+| **Allow Once** | Lets this run reach the host |
+| **Allow for This Chat** | Lets this chat reach the host until you revoke it in **Settings > Access** |
+| **Allow Folder** | Lets this chat write in that folder |
+| **Review Access** | Opens **Settings > Access**, where this chat's permissions are |
+| **Skip** | Leaves it blocked |
+| **Run Outside Sandbox** | Turns the sandbox off for this chat and retries the step |
+
+- **Allow Folder** refuses `/`, your home folder and its parents, system folders, credential folders, Volt's data and protected names.
+- A request refused twice or asked too often stops asking. Review it in **Settings > Access**.
+- The agent CLI's own housekeeping and telemetry calls are refused too, but logged instead of shown as cards.
+
+### Run outside the sandbox
+
+Choose **Run Outside Sandbox**, type `off` and choose **Turn Off Sandbox**. This turns the sandbox off for that chat only.
+
+<Callout type="warn" title="Before you turn it off">
+  Without the sandbox, the agent can change any file, use your credentials and reach any host. The access mode is the
+  only control left. Prefer **Allow Folder** or **Allow for This Chat**, which open one thing.
+</Callout>
 
 ## Example: let an agent work with the network off
 
-You want an agent to fix failing tests without prompts, and without reaching the internet.
+You want failing tests fixed without prompts, and without reaching the internet.
 
-1. In a new chat, open the access picker. Choose **Full access** under **Permissions** and **Workspace write** under **Sandbox**, and turn **Network access** off.
+1. In a new chat, open the access picker. Choose **Full access** and **Workspace write**, and turn **Network access** off.
 2. Send:
 
 > Run the tests, fix the failures in `src/`, and run them again until they pass.
 
-3. The agent edits and runs commands in the project without asking. If a test calls a real service, a **Volt Guard** card reads "Blocked" with the host's name.
-4. Choose **Skip** to keep the host blocked, **Allow Once** for this run, or **Allow for This Chat** if the tests need it.
+3. The agent edits and runs commands without asking. If a test calls a real service, a **Volt Guard** card names the host.
+4. Choose **Skip**, **Allow Once** for this run, or **Allow for This Chat** if the tests need it.
 
-You get the fixes in your project. Nothing outside it was changed, and you saw every host the tests tried to reach.
+You get the fixes in your project. Nothing outside it changed, and you saw every host the tests tried to reach.
 
 ## What a sandboxed agent can touch
 
@@ -79,18 +100,18 @@ You get the fixes in your project. Nothing outside it was changed, and you saw e
 
 ### Files it can read
 
-The agent reads the system's binaries and libraries, the toolchains on your `PATH` (for example `~/.cargo`, `~/.nvm`,
-`~/.pyenv`, `~/.bun`, Homebrew), your git settings, and its workspace. It also reads the other folders and assets of its
-project (**Project Settings** > **Folders and Assets**), and never writes them. A folder opens what is in it and a file
-opens only that file, not what lies beside it. Naming your home folder, or a folder above it, opens nothing. A folder
-or file that holds credentials (the list below) can't be added: for example, adding `~/.ssh` as an asset shows an error
-and saves nothing. The rest of your home folder is not readable.
+Its workspace, system binaries and libraries, your git settings, and the toolchains on your `PATH` (such as `~/.cargo`,
+`~/.nvm`, `~/.pyenv`, `~/.bun` and Homebrew). It also reads the other folders and assets of its project (**Project
+Settings** > **Folders and Assets**), and never writes them. A folder opens what is in it and a file opens only that file,
+not what lies beside it. Naming your home folder, or a folder above it, opens nothing. A folder or file that holds
+credentials (the list below) can't be added: for example, adding `~/.ssh` as an asset shows an error and saves nothing.
+The rest of your home folder is not readable.
 
 Only Volt on the computer itself changes a project's folders and assets. A paired phone or browser sees them.
 
 ### Credentials it can never read or write
 
-These paths are denied in every profile, even inside a writable folder:
+Denied in every profile, even inside a writable folder:
 
 | Kind | Examples |
 | --- | --- |
@@ -102,12 +123,11 @@ These paths are denied in every profile, even inside a writable folder:
 | Volt's own | `~/.volt/accounts`, `~/.volt/trust` |
 | Env files, at any depth | `.env`, `.env.local`, `.env.production`, `.env.*.local`, `.envrc` |
 
-With the chat's network on, only ssh's config, known hosts and public keys are readable in `~/.ssh`. With it off,
-nothing there is.
+One exception: with the chat's network on, ssh's config, known hosts and public keys in `~/.ssh` are readable.
 
 ### Files it can read but never change
 
-A sandboxed chat cannot plant a file that an unsandboxed tool runs later. These stay read-only inside the workspace:
+A sandboxed chat cannot plant a file that an unsandboxed tool runs later. These stay read-only in the workspace:
 
 | Kind | Examples |
 | --- | --- |
@@ -118,63 +138,31 @@ A sandboxed chat cannot plant a file that an unsandboxed tool runs later. These 
 | Agent configs | `.mcp.json`, `.claude/settings.json`, `.claude/hooks`, `.claude/skills`, `.codex/config.toml`, `.cursor/mcp.json`, `.gemini/settings.json`, `opencode.json` |
 | Volt configs | `.volt/hooks.json`, `.volt/mcp.json`, `.volt/worktrees.json`, `.volt/sandbox.json`, `volt.json` |
 
-Inside `.git`, writing is an allow list: only what commits, merges, rebases, fetches and stashes write (objects, refs,
-logs, the index, `HEAD` and lock files). Everything else in a git folder is read-only.
+Inside `.git`, only what commits, merges, rebases, fetches and stashes write is writable: objects, refs, logs, the index,
+`HEAD` and lock files.
 
 ### Environment variables
 
-The agent's environment is built from nothing. It gets locale, terminal and shell variables, `PATH`, `HOME`, and the
-variables that say where your toolchains live. Anything that looks like a secret is dropped: names containing `TOKEN`,
-`SECRET`, `PASSWORD`, `API_KEY` or `CREDENTIAL`, cloud and CI prefixes such as `AWS_`, `GITHUB_` and `NPM_`,
-`SSH_AUTH_SOCK`, `NODE_OPTIONS`, `LD_*` and `DYLD_*`. An agent keeps the keys it needs for its own API.
+The agent's environment is built from nothing.
 
-## Network rules
+| | Variables |
+| --- | --- |
+| Passed | Locale, terminal and shell variables, `PATH`, `HOME`, toolchain locations, and the keys the agent needs for its own API |
+| Dropped | Names containing `TOKEN`, `SECRET`, `PASSWORD`, `API_KEY` or `CREDENTIAL`; cloud and CI prefixes such as `AWS_`, `GITHUB_` and `NPM_`; `SSH_AUTH_SOCK`, `NODE_OPTIONS`, `LD_*`, `DYLD_*` |
 
-With network access off, the sandbox allows only loopback traffic to Volt's network broker, which lets through the
-agent's API hosts and the hosts you allowed. With it on, package registries are reachable without asking.
+### Network rules
+
+Traffic goes through Volt's network broker on loopback, which lets through the hosts the chat may reach.
 
 - Each run gets its own route and token on the broker.
 - The broker refuses private and special addresses and blocks DNS rebinding.
 - Filtering is by host name. Volt does not inspect TLS.
-- The agent may listen only on loopback ports you granted the chat. Its in-app browser opens local pages only on those ports when the network is off.
-- A sandboxed chat's in-app browser is a signed-out profile of its own, and its requests follow the chat's rules.
+- The agent may listen only on loopback ports you granted the chat. With the network off, its in-app browser opens local pages only on those ports.
+- The chat's in-app browser is a signed-out profile of its own, and its requests follow the chat's rules.
 
-| Setting | Default | Description |
-| --- | --- | --- |
-| `volt.sandbox.networkBroker` | `broker` | How a sandboxed chat with its network off reaches the hosts it is allowed. `legacy` is the earlier filtering proxy, kept for one release to roll back. Applies to runs started after the change. |
+## Customize the sandbox with sandbox.json
 
-## When the sandbox blocks something
-
-A refused read, write, host or program shows in the chat as a **Volt Guard** card, for example "Blocked write to
-`<path>`" or "Blocked `<host>`". The card says why and offers the actions that fit.
-
-| Button | What it does |
-| --- | --- |
-| **Allow Once** | Lets this run reach the host |
-| **Allow for This Chat** | Lets this chat reach the host until you revoke it in **Settings > Access** |
-| **Allow Folder** | Lets this chat write in that folder |
-| **Review Access** | Opens **Settings > Access**, where this chat's permissions are |
-| **Skip** | Leaves it blocked |
-| **Run Outside Sandbox** | Turns the sandbox off for this chat and retries the step |
-
-- **Allow Folder** refuses `/`, your home folder and its parents, system folders, credential folders, Volt's data and protected names.
-- A request that was refused twice or asked too often stops asking. Review it in **Settings > Access**.
-- The agent CLI's own background housekeeping and telemetry calls are still refused, but they are logged instead of shown as cards.
-
-### Run without the sandbox
-
-**Run Outside Sandbox** asks you to confirm first. The card reads: "Without the sandbox, the agent can change any file,
-use your credentials and reach any host." Type `off` and choose **Turn Off Sandbox**. The sandbox is then off for that
-chat only.
-
-<Callout type="warn" title="Before you turn it off">
-  With the sandbox off, the access mode is the only control left. Prefer **Allow Folder** or **Allow for This Chat**,
-  which open one thing instead of everything.
-</Callout>
-
-## Policy files
-
-Two optional JSON files adjust the sandbox. Both use the policy schema below.
+Two optional files adjust the sandbox. Both use the [policy schema](#policy-schema-version-1).
 
 | File | Trusted | May |
 | --- | --- | --- |
@@ -182,12 +170,12 @@ Two optional JSON files adjust the sandbox. Both use the policy schema below.
 | `<workspace root>/.volt/sandbox.json` | No | Narrow only |
 
 - Files are read at every launch. An edit applies to the next launch, not to a running agent.
-- An error in your own file refuses the launch and names the file and line. Volt never runs without rules you asked for.
+- An error in your own file refuses the launch and names the file and line.
 - An error in a repository's file is ignored with a warning, so a cloned repository cannot stop you from working.
 - What a file asked for and did not get is listed in the chat's Access menu: "Ignored from .volt/sandbox.json: ...".
-- Both files are protected paths. A sandboxed agent cannot modify, replace or remove them.
+- A sandboxed agent cannot modify, replace or remove either file.
 
-Your own file, opening one more folder and two hosts:
+Open one more folder and two hosts for yourself:
 
 ```json title="~/.volt/sandbox.json"
 {
@@ -197,7 +185,7 @@ Your own file, opening one more folder and two hosts:
 }
 ```
 
-A repository keeping agents out of its fixtures and its release script:
+### Example: keep agents out of customer fixtures
 
 ```json title=".volt/sandbox.json"
 {
@@ -210,7 +198,7 @@ A repository keeping agents out of its fixtures and its release script:
 }
 ```
 
-Commit that file and every teammate's sandboxed chats follow it. To check it, start a new chat and send:
+Commit the file and every teammate's sandboxed chats follow it. To check it, start a new chat and send:
 
 > List the files in `fixtures/customers`.
 
@@ -218,8 +206,8 @@ The sandbox refuses the read, and the agent reports that it cannot open the fold
 
 ## Policy schema (version 1)
 
-Every field is optional except `schemaVersion`. An absent field takes its most restrictive value. Unknown fields, type
-errors and malformed paths are errors. The files are strict JSON: no comments and no trailing commas.
+Only `schemaVersion` is required. An absent field takes its most restrictive value. Unknown fields, type errors and
+malformed paths are errors. The files are strict JSON: no comments, no trailing commas.
 
 ```json
 {
@@ -240,15 +228,30 @@ errors and malformed paths are errors. The files are strict JSON: no comments an
 }
 ```
 
-### Filesystem
+### Fields
 
-| Field | Meaning |
-| --- | --- |
-| `read` | Readable, with everything below. `/` means everything except `deny`. |
-| `write` | Writable and readable. Never `/`, `${home}`, `${system}` or `${path}`. |
-| `deny` | Neither readable nor writable, even inside `read` or `write`. |
-| `protect` | Readable, never writable. |
-| `unmask` | Lifts a built-in credential deny. Trusted layers only. |
+The last column says how a repository's file, which can only narrow, combines with the layers before it: the built-in
+profile, then your file.
+
+| Field | Meaning | When layers combine |
+| --- | --- | --- |
+| `filesystem.read` | Readable, with everything below. `/` means everything except `deny`. | Only entries provably inside an existing one |
+| `filesystem.write` | Writable and readable. Never `/`, `${home}`, `${system}` or `${path}`. | Only entries provably inside an existing one |
+| `filesystem.deny` | Neither readable nor writable, even inside `read` or `write` | Only grows |
+| `filesystem.protect` | Readable, never writable | Only grows |
+| `filesystem.unmask` | Lifts a built-in credential deny | Trusted layers only |
+| `network.mode` | `none`, `proxy` (only allowed hosts, through Volt) or `host` (unfiltered) | The strictest |
+| `network.allow` | In `proxy` mode: `example.com`, `*.example.com`, `example.com:8443`, an IP address, or `*` | Only hosts already covered |
+| `network.loopbackPorts` | Host loopback ports reachable directly | |
+| `network.listen` | Whether the workload may listen on loopback | Both must allow it |
+| `process.limits` | CPU seconds, memory, process count, file size, open files and wall clock | The minimum |
+| `env.inherit` | Host variables to copy. Nothing is inherited unless named. `["*"]` copies every variable that is not secret-like. | |
+| `env.set` | Variables to set | Only new variables that are not secret-like |
+| `host.unixSockets` | Unix sockets the workload may reach | |
+| `host.systemServices` | Whether OS services are reachable (macOS) | Both must allow it |
+| `bestEffort` | Dimensions allowed to run unenforced. The run is then reported as `partial`. | |
+
+### Path tokens
 
 | Token | Stands for |
 | --- | --- |
@@ -259,43 +262,8 @@ errors and malformed paths are errors. The files are strict JSON: no comments an
 | `${system}` | The platform's binaries, libraries, certificates and time zones |
 | `${path}` | The install prefixes of the programs on your `PATH` |
 
-`**/a/b` is allowed in `deny` and `protect` only, and means that entry at any depth below a root. Relative paths, `..`
+`**/a/b` works in `deny` and `protect` only, and means that entry at any depth below a root. Relative paths, `..`
 segments, trailing slashes and paths containing `"` or control characters are refused.
-
-### Network
-
-| Field | Meaning |
-| --- | --- |
-| `mode` | `none`, `proxy` (only allowed hosts, through Volt) or `host` (unfiltered) |
-| `allow` | In `proxy` mode: `example.com`, `*.example.com`, `example.com:8443`, an IP address, or `*` |
-| `loopbackPorts` | Host loopback ports reachable directly |
-| `listen` | Whether the workload may listen on loopback |
-
-### Process, environment and host
-
-| Field | Meaning |
-| --- | --- |
-| `process.limits` | CPU seconds, memory, process count, file size, open files and wall clock |
-| `env.inherit` | Host variables to copy. Nothing is inherited unless named. `["*"]` copies every variable that is not secret-like. |
-| `env.set` | Variables to set |
-| `host.unixSockets` | Unix sockets the workload may reach |
-| `host.systemServices` | Whether OS services are reachable (macOS) |
-| `bestEffort` | Dimensions allowed to run unenforced. The run is then reported as `partial`. |
-
-### How layers combine
-
-Policies are composed in order: the built-in profile, your file, then each repository's file. An untrusted layer can
-only narrow.
-
-| Field | Narrowing rule |
-| --- | --- |
-| `read`, `write` | Intersect: an entry survives only if it is provably inside an existing one |
-| `deny`, `protect` | Union: they only grow |
-| Network `mode` | The minimum of `none`, `proxy`, `host` |
-| Network `allow` | Only hosts covered by the hosts already allowed |
-| `listen`, `systemServices` | Both must allow it |
-| Limits | The minimum |
-| `env.set` | Only new variables that are not secret-like |
 
 ### Built-in profiles
 
@@ -307,70 +275,17 @@ only narrow.
 | Network | None | None | Proxy, empty allow list | Proxy with the agent's API hosts, or open when the chat's network is on |
 | Limits | 600 s wall clock, 300 s CPU, 1 GB files, 4096 open files, 512 processes | Same | Same | None (long-lived) |
 
-## How the sandbox is built
-
-`SandboxManager` (in `src/vs/platform/voltSandbox`) is the one place a sandboxed process starts. A run goes through
-these steps:
-
-<Steps>
-<Step>
-**Probe.** The manager probes the platform's backend once. If it is unavailable, the run is refused.
-</Step>
-<Step>
-**Enforcement check.** The policy's dimensions are compared with what the backend enforces. A dimension that is not
-enforced and not marked best effort refuses the run.
-</Step>
-<Step>
-**Resolve.** Tokens are expanded and every path is resolved to its real path. `/`, the home folder or a parent of it
-is refused as a write root. Git protections are added from the repository's real layout.
-</Step>
-<Step>
-**Launch and confirm.** The backend builds the Seatbelt profile or the bubblewrap arguments. The run counts as
-sandboxed only after the backend proves it from inside.
-</Step>
-<Step>
-**Terminate and clean up.** The whole process tree is killed on exit, timeout, cancel and shutdown, and the run's
-folder is removed.
-</Step>
-</Steps>
-
-<Tabs items={["macOS", "Linux", "Windows"]}>
-<Tab value="macOS">
-- **Mechanism:** Seatbelt, through `/usr/bin/sandbox-exec`, with a deny-by-default profile. Nothing to install.
-- **Agent CLIs** run with OS services allowed and explicit denies: writes outside the plan, credentials, unix sockets, the network (unless the chat's network is on), signals to other processes, Apple Events, LaunchServices, the pasteboard and preference writes.
-- **Denials** are read from the system log and attributed to the run.
-- **Process tree:** macOS has no PID namespace, so the kill covers the process group, descendants and tagged processes. This dimension is reported as partial.
-- Denies and protections match case-insensitively, because APFS is case-insensitive by default.
-</Tab>
-<Tab value="Linux">
-- **Mechanism:** bubblewrap with user, PID, IPC, UTS, cgroup and network namespaces, plus a seccomp filter that refuses mount, namespace, ptrace, keyring, bpf and similar system calls.
-- **Mounts:** a fresh `/proc` and `/dev`, empty temp folders, read-only system binds, then the writable binds, read-only re-binds for protections and masks for denies.
-- **Network:** a holder namespace runs `socat` bridges to Volt's proxy, and the sandbox joins it.
-- **Requirements:** `bubblewrap`, `socat` for network rules, `prlimit` from util-linux for limits, and unprivileged user namespaces. On Ubuntu 24.04 and later, AppArmor restricts user namespaces: install an AppArmor profile for `bwrap` or set `kernel.apparmor_restrict_unprivileged_userns=0`.
-- **Limit:** bubblewrap binds paths that exist at launch, so protections for paths created later are best effort.
-- Volt refuses old bubblewrap versions with a known vulnerability. Install bubblewrap 0.12 or newer.
-</Tab>
-<Tab value="Windows">
-The sandbox is off on Windows in the released app. Chats run with the sandbox level **Off**, and the
-[access mode](/docs/security/access-and-permissions) is the control you have.
-</Tab>
-</Tabs>
-
 ## Subagents and other chats
 
-- A chat started by a sandboxed chat (a subagent, a fork, a run group member) runs in a sandbox at least as strict as its parent's.
+- A chat started by a sandboxed chat (a [subagent](/docs/agents/side-chats-and-subagents), a fork, a run group member) is sandboxed at least as strictly as its parent.
 - A sandboxed chat can message another chat only when that chat is sandboxed at least as strictly.
-- Starting a subagent in a new worktree is refused for sandboxed chats, because worktree setup runs outside the sandbox.
-- Sandboxed chats cannot search or read other chats, and cannot create standing orders.
-
-| Setting | Default | Description |
-| --- | --- | --- |
-| `volt.agent.multitask.sandbox` | `inherit` | How subagents are sandboxed. `inherit`: never less than the chat that started it. `confine`: as inherit, and every subagent is at least confined to its checkout even when the parent runs without a sandbox; research and review subagents run read-only. |
+- A sandboxed chat cannot start a subagent in a new worktree, because worktree setup runs outside the sandbox.
+- A sandboxed chat cannot search or read other chats, or create standing orders.
 
 ## Host tools
 
-Volt's [host tools](/docs/reference/host-tools) run in Volt's own processes, outside the agent's sandbox. Each tool is
-classified, and a sandboxed chat gets only what its sandbox allows. A tool that is not classified is refused.
+Volt's [host tools](/docs/reference/host-tools) run in Volt's own processes, outside the agent's sandbox. Each tool has a
+class, and a sandboxed chat gets only what its sandbox allows. A tool with no class is refused.
 
 | Class | For a sandboxed chat |
 | --- | --- |
@@ -388,41 +303,76 @@ classified, and a sandboxed chat gets only what its sandbox allows. A tool that 
 
 ## Extensions and plugins
 
-Third-party extensions run in a sandboxed extension host by default on macOS and Linux, each in a host process of its
-own. An extension Volt cannot sandbox stays off until you choose **Run Without Sandbox**.
+On macOS and Linux, third-party extensions each run in a sandboxed host process of their own by default. An extension
+Volt cannot sandbox stays off until you choose **Run Without Sandbox**. See [Plugins](/docs/customize/plugins) for what a
+plugin may declare.
 
-| Setting | Default | Description |
+## Settings
+
+| Setting | Default | What it does |
 | --- | --- | --- |
-| `volt.extensions.sandboxMode` | `required` on macOS and Linux | Which third-party extensions run in a sandbox. `optIn`: only the extensions in `volt.extensions.sandboxed`. Windows reads this as `optIn`. Applies after a window reload. |
-| `volt.sandbox.supervisor.enabled` | `true` | Run long-lived sandboxed hosts (plugin hosts, helpers and the MCP servers Volt starts for sandboxed chats) under Volt's supervisor, which restarts them after a crash, stops idle ones and ends them when Volt quits. |
+| `volt.sandbox.networkBroker` | `broker` | How a sandboxed chat with its network off reaches allowed hosts. `legacy` is the earlier filtering proxy, kept for one release to roll back. Applies to runs started after the change. |
+| `volt.agent.multitask.sandbox` | `inherit` | How subagents are sandboxed. `inherit`: never less than the chat that started it. `confine`: also confined to its checkout at least, even when the parent has no sandbox; research and review subagents run read-only. |
+| `volt.extensions.sandboxMode` | `required` on macOS and Linux | Which third-party extensions run in a sandbox. `optIn`: only those in `volt.extensions.sandboxed`. Windows reads this as `optIn`. Applies after a window reload. |
+| `volt.sandbox.supervisor.enabled` | `true` | Runs long-lived sandboxed hosts (plugin hosts, helpers, and MCP servers for sandboxed chats) under a supervisor that restarts them after a crash, stops idle ones and ends them when Volt quits. |
 | `volt.plugins.unsandboxedFallback` | `ask` | When this system cannot sandbox at all, whether Volt's own plugins run without one: `ask`, `allow` or `deny`. Never applies when a sandbox exists but fails to start. |
 | `volt.sandbox.policyAuthority.mode` | `enforce` | Whether Volt's single permission decision function decides, or only runs alongside the earlier rules (`shadow`). |
 
-See [Plugins](/docs/customize/plugins) for what a plugin may declare.
+## How the sandbox is built
 
-## How it is tested
+`SandboxManager` (in `src/vs/platform/voltSandbox`) is the one place a sandboxed process starts.
 
-The sandbox has an adversarial test suite that runs real processes against canary files and checks that each escape
-attempt fails (`src/vs/platform/voltSandbox/test/node/sandboxSecurity.test.ts`). It runs in CI on Linux and macOS and
-fails if the sandbox is missing. A spawn audit (`build/volt/sandbox-spawn-allowlist.json`) lists every place in the
-code that starts a process, with an owner and a reason.
+| Step | What happens |
+| --- | --- |
+| 1. Probe | The platform's backend is probed once. If it is unavailable, the run is refused. |
+| 2. Check | A policy dimension the backend does not enforce, and that is not marked best effort, refuses the run. |
+| 3. Resolve | Tokens are expanded and paths become real paths. `/`, the home folder or its parents are refused as write roots. Git protections come from the repository's real layout. |
+| 4. Launch and confirm | The Seatbelt profile or bubblewrap arguments are built. The run counts as sandboxed only after the backend proves it from inside. |
+| 5. Clean up | The whole process tree is killed on exit, timeout, cancel and shutdown, and the run's folder is removed. |
+
+<Tabs items={["macOS", "Linux", "Windows"]}>
+<Tab value="macOS">
+- **Mechanism:** Seatbelt, with a deny-by-default profile.
+- **Agent CLIs** run with OS services allowed and explicit denies: writes outside the plan, credentials, unix sockets, the network (unless the chat's network is on), signals to other processes, Apple Events, LaunchServices, the pasteboard and preference writes.
+- **Denials** are read from the system log and attributed to the run.
+- **Process tree:** macOS has no PID namespace, so the kill covers the process group, descendants and tagged processes. This dimension is reported as partial.
+- Denies and protections match case-insensitively, because APFS is case-insensitive by default.
+</Tab>
+<Tab value="Linux">
+- **Mechanism:** bubblewrap with user, PID, IPC, UTS, cgroup and network namespaces, plus a seccomp filter that refuses mount, namespace, ptrace, keyring, bpf and similar system calls.
+- **Mounts:** a fresh `/proc` and `/dev`, empty temp folders, read-only system binds, then the writable binds, read-only re-binds for protections and masks for denies.
+- **Network:** a holder namespace runs `socat` bridges to Volt's proxy, and the sandbox joins it.
+- **Requirements:** bubblewrap 0.12 or newer (older versions with a known vulnerability are refused), `socat` for network rules, `prlimit` from util-linux for limits, and unprivileged user namespaces.
+- **Ubuntu 24.04 and later:** AppArmor restricts user namespaces. Install an AppArmor profile for `bwrap` or set `kernel.apparmor_restrict_unprivileged_userns=0`.
+</Tab>
+<Tab value="Windows">
+The sandbox is off in the released app. Chats run with the sandbox level **Off**.
+</Tab>
+</Tabs>
+
+An adversarial test suite runs real processes against canary files and checks that each escape attempt fails
+(`src/vs/platform/voltSandbox/test/node/sandboxSecurity.test.ts`). It runs in CI on Linux and macOS and fails if the
+sandbox is missing. `build/volt/sandbox-spawn-allowlist.json` lists every place in the code that starts a process, with an
+owner and a reason.
 
 ## Known limits
 
-- **The agent's own API channel.** Whatever the agent can read, the model can repeat to its provider. Credential denies limit what it can read.
-- **Not sandboxed on purpose:** your own terminal, and git and UI operations you start yourself.
-- **macOS:** a fully detached process can outlive its run. It stays inside the sandbox, so this is persistence, not an escape.
-- **Linux:** paths that do not exist at launch cannot be guarded, and without a delegated cgroup the memory limit is virtual memory.
-- **Language servers** run outside the sandbox. A sandboxed chat's code navigation answers only with files it may read.
-- **Native models' `web_fetch` and `web_search`** do not yet follow a chat's network rules.
-- **Protected files can enter through git history.** An agent can commit a protected file to a branch. Checking that branch out outside the sandbox creates the file.
-- **Remote machines.** A sandboxed chat cannot send work to another machine with `machine_run`.
+| Area | Limit |
+| --- | --- |
+| The agent's own API | Whatever the agent can read, the model can repeat to its provider. Credential denies limit what it can read. |
+| Not sandboxed on purpose | Your own terminal, and git and UI operations you start yourself |
+| macOS | A fully detached process can outlive its run. It stays inside the sandbox. |
+| Linux | Paths that do not exist at launch cannot be guarded, so protections for them are best effort. Without a delegated cgroup, the memory limit is virtual memory. |
+| Language servers | They run outside the sandbox. A sandboxed chat's code navigation answers only with files it may read. |
+| Native models | `web_fetch` and `web_search` do not yet follow a chat's network rules. |
+| Git history | An agent can commit a protected file to a branch. Checking that branch out outside the sandbox creates the file. |
+| Remote machines | A sandboxed chat cannot send work to another machine with `machine_run`. |
 
 ## Next steps
 
 <Cards>
-  <Card title="Access and permissions" href="/docs/security/access-and-permissions" description="Access modes, approvals and rules that decide when Volt asks you." />
-  <Card title="Credentials" href="/docs/security/credentials" description="Where API keys, provider sign-ins and cloud machine keys are kept." />
+  <Card title="Access and permissions" href="/docs/security/access-and-permissions" description="Decide when Volt asks you first." />
+  <Card title="Credentials" href="/docs/security/credentials" description="Where API keys, sign-ins and cloud keys are kept." />
   <Card title="Host tools" href="/docs/reference/host-tools" description="Every tool Volt gives an agent, by group." />
-  <Card title="Troubleshooting" href="/docs/reference/troubleshooting" description="Fixes for sandbox, agent and install problems." />
+  <Card title="Troubleshooting" href="/docs/reference/troubleshooting#sandbox" description="Fixes for blocked commands and sandbox startup." />
 </Cards>

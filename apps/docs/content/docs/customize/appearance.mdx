@@ -1,107 +1,72 @@
 ---
 title: Appearance
 description: >-
-  Change how Volt looks: color themes and the theme picker, light and dark mode, the chat
-  background, fonts, chat width, tint, transparency and the volt.look size and spacing tokens.
+  Change how Volt looks: color themes, dark and light mode, chat background, fonts, font size, chat
+  width, transparency, and the volt.look size and spacing tokens.
 icon: Palette
+keywords:
+  - theme
+  - dark mode
+  - light mode
+  - font size
+  - wallpaper
+  - colors
+  - transparency
+  - high contrast
 ---
 
-This page covers the **Appearance** page of Volt Settings and the settings behind it: themes, the chat background,
-how conversations are drawn, colors, fonts and motion.
+Change Volt's theme, chat background, fonts and motion in **Settings > Appearance**. To rearrange sidebars, panels and
+buttons, see [Customize Volt](/docs/customize/customize-volt).
 
-<Screenshot src="/docs/shots/customize/appearance.webp" alt="The Appearance page of Volt Settings with the color theme, mode and chat background controls" caption="Settings > Appearance." />
+## Pick a theme
 
-Open it from **Settings > Appearance**. For the arrangement of the window (sidebars, panels, buttons), see
-[Customize Volt](/docs/customize/customize-volt).
+Pick one from the **Color Theme** list beside **Settings > Appearance**. From anywhere else, type `/theme` in a chat's
+composer or run **Preferences: Color Theme** to open the theme picker.
 
-## Color themes
+<Screenshot src="/docs/shots/customize/appearance.webp" alt="The theme picker with a search box, a list of themes, the contrast slider and Import from VS Code" caption="The theme picker previews each theme as you move through the list." />
 
-Volt ships with its own themes, and every VS Code theme you install shows up in the same list.
-
-| Theme | Kind |
+| To | Do this |
 | --- | --- |
-| **Volt Dark** | Dark |
-| **Volt Dark Midnight** | Dark |
-| **Volt Dark High Contrast** | High contrast |
-| **Volt Light** | Light |
-| **Volt Light Colorblind (Beta)** | Light |
+| Preview, apply or cancel | <kbd>↑</kbd> and <kbd>↓</kbd>, <kbd>Enter</kbd>, <kbd>Esc</kbd>. |
+| Make text, icons and borders stand out more or less | Move **Contrast**, from -100 (softer) to 100 (stronger). 0 is the theme as made. The setting is `volt.theme.contrast`. |
+| Get more themes | **Browse more themes** opens theme extensions from [Open VSX](https://open-vsx.org). |
+| Bring your themes from VS Code or Cursor | **Import from VS Code…**, then pick the theme extensions to copy. |
 
-VS Code's default themes are included as well.
-
-### Pick a theme
-
-<Steps>
-<Step>
-
-### Open the theme picker
-
-Choose **Color Theme** in **Settings > Appearance**, or type `/theme` in a chat's composer.
-
-</Step>
-<Step>
-
-### Preview and apply
-
-The picker groups themes as **Light Themes**, **Dark Themes** and **High Contrast Themes**, with **Search themes** at
-the top. <kbd>↑</kbd> and <kbd>↓</kbd> preview a theme, <kbd>Enter</kbd> applies it and <kbd>Esc</kbd> cancels.
-
-<Screenshot src="/docs/shots/customize/appearance-2.webp" alt="The theme picker with a search box, themes grouped by light and dark, and the contrast control" caption="The theme picker previews each theme as you move through the list." />
-
-</Step>
-<Step>
-
-### Adjust the contrast
-
-**Contrast** in the picker moves text, icons, borders and the main surfaces apart or together, from -100 (softer) to
-100 (stronger). 0 shows the theme as its author made it. The setting is `volt.theme.contrast`.
-
-</Step>
-</Steps>
-
-### Get more themes
-
-- **Browse more themes** in the picker opens theme extensions. Extensions come from [Open VSX](https://open-vsx.org).
-- **Import from VS Code…** copies theme extensions and theme settings from VS Code or Cursor. Pick the theme extensions to copy, and they appear in the theme picker.
+Volt ships with **Volt Dark**, **Volt Dark Midnight**, **Volt Dark High Contrast**, **Volt Light** and
+**Volt Light Colorblind (Beta)**, plus VS Code's default themes. Every VS Code theme you install joins the same list,
+grouped as **Light Themes**, **Dark Themes** and **High Contrast Themes**.
 
 ### Light and dark mode
 
-**Mode** has three choices:
-
-| Choice | What it does |
+| **Mode** | What it does |
 | --- | --- |
-| **System** | Follows the operating system's light and dark setting, and switches between your dark and light themes. |
+| **System** | Follows the operating system. The picker then has a **When dark** and a **When light** theme. |
 | **Light** | Always your light theme. |
 | **Dark** | Always your dark theme. |
 
-With **System**, the picker has a **When dark** and a **When light** theme, so each mode keeps its own.
+## Set a chat background
 
-### File icons
-
-**File icons** sets the icons next to files in the explorer, changes and tabs. **None** hides them.
-
-## Chat background
-
-**Chat Background** is the picture shown behind a new chat in the agent window.
+**Chat Background** is the picture behind a new chat.
 
 | Control | What it does |
 | --- | --- |
-| **Picture** | Pick one of the built-in backgrounds, or **None**. |
-| **Custom**, **Upload** | Add your own picture: PNG, JPEG, WebP, GIF or BMP. Volt keeps a copy, so you can move or delete the original. **Replace** swaps it. |
+| **Picture** | A built-in background, or **None**. |
+| **Custom**, **Upload** | Your own PNG, JPEG, WebP, GIF or BMP. Volt keeps a copy. **Replace** swaps it. |
 | **Dim** | How much black, or white in a light theme, lies over a photo. Drawn backgrounds take less. |
-| **Pixel Grid** | See a photo through a grid of square pixels. Drawn backgrounds go without it. |
-| **Behind Conversations** | Keep the picture, darker, behind chats that have messages. |
+| **Pixel Grid** | Shows a photo through a grid of square pixels. Drawn backgrounds go without it. |
+| **Behind Conversations** | Keeps the picture, darker, behind chats that have messages. |
 
-## Agent conversations
+## Change how conversations look
 
 | Control | Setting | Default | What it does |
 | --- | --- | --- | --- |
-| **Tool Call Density** | `volt.agent.toolCallDensity` | `compact` | How much detail is shown for tool calls: **Compact**, **Standard** or **Detailed**. The page shows a preview of each. |
-| **Code Block Word Wrap** | `volt.agent.codeBlockWordWrap` | `false` | Wrap long lines in conversation code blocks. |
-| **Themed Diff Backgrounds** | `volt.agent.themedDiffBackgrounds` | `true` | Use the theme's diff colors as line backgrounds in inline code diffs. Off leaves the lines untinted, and the +/- markers keep their colors. |
+| **Tool Call Density** | `volt.agent.toolCallDensity` | `compact` | Detail shown for tool calls: **Compact**, **Standard** or **Detailed**, each with a preview. |
+| **Code Block Word Wrap** | `volt.agent.codeBlockWordWrap` | `false` | Wrap long lines in code blocks. |
+| **Themed Diff Backgrounds** | `volt.agent.themedDiffBackgrounds` | `true` | Tint lines in inline diffs with the theme's diff colors. The +/- markers always keep theirs. |
 
-## Chat width
+### Chat width
 
-`volt.chat.width` sets how wide the chat transcript and the composer may grow.
+`volt.chat.width` has no control on the page. Set it in `settings.json`; it applies to the transcript and the composer.
 
 | Value | Width |
 | --- | --- |
@@ -111,114 +76,37 @@ With **System**, the picker has a **When dark** and a **When light** theme, so e
 | `full` | The whole column |
 | A number | That many pixels, from 480 to 2400 |
 
-```jsonc
-{
-  "volt.chat.width": "wide"
-}
-```
-
-## Colors and transparency
+## Colors, fonts and motion
 
 | Control | Setting | Default | What it does |
 | --- | --- | --- | --- |
-| **Hue** | `volt.appearance.tintHue` | `220` | The hue of the tint mixed into Volt's surfaces, 0 to 360. |
-| **Intensity** | `volt.appearance.tintIntensity` | `0` | How strongly the tint is applied, in percent. 0 turns it off. |
-| **Reduce Transparency** | `volt.appearance.reduceTransparency` | `false` | Replace translucent surfaces with opaque backgrounds. |
-| **Window Transparency** | `volt.appearance.windowTransparency` | `false` | Show the desktop through the agent window's sidebar (macOS vibrancy, Windows acrylic). Uses more GPU memory. |
-
-## Fonts
+| **Hue** | `volt.appearance.tintHue` | `220` | The tint mixed into Volt's surfaces, 0 to 360. |
+| **Intensity** | `volt.appearance.tintIntensity` | `0` | The tint's strength in percent. 0 turns it off. |
+| **Reduce Transparency** | `volt.appearance.reduceTransparency` | `false` | Use opaque backgrounds. |
+| **Window Transparency** | `volt.appearance.windowTransparency` | `false` | Show the desktop through the sidebar (macOS vibrancy, Windows acrylic). Uses more GPU memory. |
 
 | Control | What it does |
 | --- | --- |
-| **UI Font Size** | Font size for the Volt interface. It scales the whole window. |
-| **Code Font Size** | Font size for code editors and diffs. |
-| **UI Font Family** | The interface typeface. **System font** is the default. The setting is `volt.appearance.uiFontFamily`, and empty means the system font. |
-| **Code Font Family** | The font for code editors and diffs: **Geist Mono**, **System monospace**, or a family you name. |
-| **Font Smoothing** | Use native macOS font anti-aliasing. |
-
-## High contrast and motion
-
-| Control | What it does |
-| --- | --- |
-| **Follow System High Contrast** | Switch to a high contrast theme when your OS is in a high contrast mode. |
-| **Reduce Motion** | Minimize interface animations: **System**, **On** or **Off**. **System** follows your OS preference. |
-
-## Look tokens
-
-Sizes and spacing in the agent window are tokens. Each token is a setting, `volt.look.<id>`, and a CSS variable,
-`--volt-look-<id in kebab case>`, that extensions can use. A change applies to every window at once.
-
-Edit them under **Sizes and spacing** in **Settings > Customize Volt**, or by ID in `settings.json`. A value you set
-yourself reads **(set by you)** and has a **Reset**.
-
-```jsonc
-{
-  "volt.look.chat.fontSize": 15,
-  "volt.look.composer.radius": 12
-}
-```
-
-### Chat
-
-| Setting | Default | Range | Description |
-| --- | --- | --- | --- |
-| `volt.look.chat.fontSize` | `14` | 10 to 24 | Text size of messages in the chat. |
-| `volt.look.chat.lineHeight` | `1.55` | 1 to 2.4 | Line height of messages, as a multiple of the text size. |
-| `volt.look.chat.gutter` | `20` | 0 to 96 | Space between the chat column and the window edges, also used by the composer. |
-| `volt.look.chat.turnGap` | `20` | 0 to 96 | Space between one exchange and the next sent message. |
-| `volt.look.chat.messageGap` | `6` | 0 to 48 | Space between the parts of one exchange. |
-| `volt.look.chat.userBubbleRadius` | `8` | 0 to 32 | Corner radius of your sent messages. |
-| `volt.look.chat.userBubblePaddingY` | `8` | 0 to 32 | Space above and below the text in your sent messages. |
-| `volt.look.chat.userBubblePaddingX` | `12` | 0 to 48 | Space left and right of the text in your sent messages. |
-| `volt.look.chat.cardRadius` | `12` | 0 to 32 | Corner radius of cards in the chat: tool cards, terminal blocks, changed files. |
-| `volt.look.chat.codeBlockRadius` | `3` | 0 to 32 | Corner radius of code blocks in answers. |
-| `volt.look.chat.tableRadius` | `12` | 0 to 32 | Corner radius of tables in answers. |
-| `volt.look.chat.inlineCodeRadius` | `5` | 0 to 16 | Corner radius of inline code in answers. |
-| `volt.look.chat.inlineCodeFontSize` | `12.5` | 8 to 24 | Text size of inline code in answers. |
-
-### Message box
-
-| Setting | Default | Range | Description |
-| --- | --- | --- | --- |
-| `volt.look.composer.radius` | `20` | 0 to 40 | Corner radius of the message box. |
-| `volt.look.composer.pillRadius` | `999` | 0 to 999 | Corner radius of the one-line follow-up message box. 999 draws a pill. |
-| `volt.look.composer.minHeight` | `40` | 28 to 120 | Smallest height of the one-line follow-up message box. |
-| `volt.look.composer.borderWidth` | `1` | 0 to 4 | Border width of the message box. |
-| `volt.look.composer.inputPaddingY` | `8` | 0 to 32 | Space above and below the text you type. |
-| `volt.look.composer.inputPaddingX` | `10` | 0 to 48 | Space left and right of the text you type. |
-| `volt.look.composer.chipHeight` | `30` | 20 to 48 | Height of the chips above the message box. |
-| `volt.look.composer.chipRadius` | `999` | 0 to 999 | Corner radius of the chips above the message box. |
-| `volt.look.composer.sendSize` | `26` | 18 to 48 | Size of the send button. |
-
-### Agent sidebar and title bar
-
-| Setting | Default | Range | Description |
-| --- | --- | --- | --- |
-| `volt.look.sidebar.fontSize` | `13` | 10 to 20 | Text size of rows in the agent sidebar. |
-| `volt.look.sidebar.rowGap` | `8` | 0 to 24 | Space between the icon and the text of a sidebar row. |
-| `volt.look.toolbar.buttonSize` | `28` | 20 to 44 | Size of the title bar and rail icon buttons. |
-| `volt.look.activityBar.width` | `48` | 32 to 72 | Width of the activity bar, shown when a layout puts items in it. Its icons scale with it. |
-
-All values are pixels, except the line height.
-
-<Callout type="info" title="Looks set the starting values">
-  A look file can set any of these tokens for you. Values you set yourself in `volt.look.*` always win. See
-  [Customize Volt](/docs/customize/customize-volt#looks-and-layouts-are-files).
-</Callout>
+| **UI Font Size** | Scales the whole window. |
+| **Code Font Size** | Text size in code editors and diffs. |
+| **UI Font Family** | The interface typeface, **System font** by default. The setting is `volt.appearance.uiFontFamily`; empty means the system font. |
+| **Code Font Family** | **Geist Mono**, **System monospace**, or a family you name. |
+| **Font Smoothing** | Native macOS font anti-aliasing. |
+| **Follow System High Contrast** | Switch to a high contrast theme when your OS does. |
+| **Reduce Motion** | Fewer animations: **System** (follows your OS), **On** or **Off**. |
+| **File icons** | Icons in the explorer, changes and tabs. **None** hides them. |
 
 ## Example: light by day, dark by night
 
-You want Volt to follow your computer, with a theme you like for each half of the day.
+1. In **Settings > Appearance**, set **Mode** to **System**.
+2. Open the theme picker with `/theme`. Set **When light** to **Volt Light** and **When dark** to **Volt Dark Midnight**.
+3. If the dark theme looks too flat, raise **Contrast** a little.
 
-1. Open **Settings > Appearance** and set **Mode** to **System**.
-2. Choose **Color Theme**. Set **When light** to **Volt Light** and **When dark** to **Volt Dark Midnight**.
-3. If the dark theme looks too flat, raise **Contrast** in the picker a little.
-
-When your operating system switches to dark, Volt switches to **Volt Dark Midnight** by itself.
+Volt now switches when your operating system does.
 
 ## Example: make chats readable on a shared screen
 
-You are about to demo an agent in a meeting and people at the back need to read it. Run
+You are about to demo an agent and people at the back need to read it. Run
 **Preferences: Open User Settings (JSON)** and add:
 
 ```jsonc
@@ -231,8 +119,58 @@ You are about to demo an agent in a meeting and people at the back need to read 
 }
 ```
 
-The change applies to every open window when you save. Afterwards, delete the lines, or choose **Reset** next to each
-token in **Settings > Customize Volt**.
+Every open window changes when you save. Afterwards, delete the lines, or choose **Reset** next to each token in
+**Settings > Customize Volt**.
+
+## Look tokens
+
+Sizes and spacing in the agent window are tokens. Each is a setting, `volt.look.<id>`, and a CSS variable for extensions,
+`--volt-look-<id in kebab case>`. Edit them under **Sizes and spacing** in **Settings > Customize Volt**, or in
+`settings.json`. Values are pixels, except the line height.
+
+A [look file](/docs/customize/customize-volt#looks-and-layouts-are-files) can set any token. A value you set yourself wins,
+reads **(set by you)** and has a **Reset**.
+
+### Chat
+
+| Setting | Default | Range | Description |
+| --- | --- | --- | --- |
+| `volt.look.chat.fontSize` | `14` | 10 to 24 | Message text size. |
+| `volt.look.chat.lineHeight` | `1.55` | 1 to 2.4 | Message line height, as a multiple of the text size. |
+| `volt.look.chat.gutter` | `20` | 0 to 96 | Space between the chat column and the window edges, also used by the composer. |
+| `volt.look.chat.turnGap` | `20` | 0 to 96 | Space between one exchange and the next sent message. |
+| `volt.look.chat.messageGap` | `6` | 0 to 48 | Space between the parts of one exchange. |
+| `volt.look.chat.userBubbleRadius` | `8` | 0 to 32 | Corner radius of your sent messages. |
+| `volt.look.chat.userBubblePaddingY` | `8` | 0 to 32 | Space above and below the text in them. |
+| `volt.look.chat.userBubblePaddingX` | `12` | 0 to 48 | Space left and right of the text in them. |
+| `volt.look.chat.cardRadius` | `12` | 0 to 32 | Corner radius of tool cards, terminal blocks and changed files. |
+| `volt.look.chat.codeBlockRadius` | `3` | 0 to 32 | Corner radius of code blocks. |
+| `volt.look.chat.tableRadius` | `12` | 0 to 32 | Corner radius of tables. |
+| `volt.look.chat.inlineCodeRadius` | `5` | 0 to 16 | Corner radius of inline code. |
+| `volt.look.chat.inlineCodeFontSize` | `12.5` | 8 to 24 | Text size of inline code. |
+
+### Message box
+
+| Setting | Default | Range | Description |
+| --- | --- | --- | --- |
+| `volt.look.composer.radius` | `20` | 0 to 40 | Corner radius. |
+| `volt.look.composer.pillRadius` | `999` | 0 to 999 | Corner radius of the one-line follow-up box. 999 draws a pill. |
+| `volt.look.composer.minHeight` | `40` | 28 to 120 | Smallest height of the one-line follow-up box. |
+| `volt.look.composer.borderWidth` | `1` | 0 to 4 | Border width. |
+| `volt.look.composer.inputPaddingY` | `8` | 0 to 32 | Space above and below the text you type. |
+| `volt.look.composer.inputPaddingX` | `10` | 0 to 48 | Space left and right of the text you type. |
+| `volt.look.composer.chipHeight` | `30` | 20 to 48 | Height of the chips above the box. |
+| `volt.look.composer.chipRadius` | `999` | 0 to 999 | Corner radius of those chips. |
+| `volt.look.composer.sendSize` | `26` | 18 to 48 | Size of the send button. |
+
+### Agent sidebar and title bar
+
+| Setting | Default | Range | Description |
+| --- | --- | --- | --- |
+| `volt.look.sidebar.fontSize` | `13` | 10 to 20 | Text size of sidebar rows. |
+| `volt.look.sidebar.rowGap` | `8` | 0 to 24 | Space between a row's icon and text. |
+| `volt.look.toolbar.buttonSize` | `28` | 20 to 44 | Size of the title bar and rail icon buttons. |
+| `volt.look.activityBar.width` | `48` | 32 to 72 | Width of the activity bar, shown when a layout puts items in it. Its icons scale with it. |
 
 ## Next steps
 

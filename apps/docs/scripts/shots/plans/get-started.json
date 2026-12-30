@@ -1,0 +1,491 @@
+{
+  "section": "get-started",
+  "shots": [
+    {
+      "id": "get-started/install",
+      "page": "get-started/install.mdx",
+      "alt": "A newly opened Volt window with the chat list on the left and an empty composer in the middle",
+      "caption": "Volt on first launch, ready for a project and a prompt.",
+      "scene": [
+        {
+          "key": "Cmd+N",
+          "after": 2500
+        },
+        {
+          "move": [1300, 120]
+        },
+        {
+          "wait": 700
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "get-started/install-2",
+      "page": "get-started/install.mdx",
+      "alt": "Volt's command palette with Shell Command: Install 'volt' command in PATH listed",
+      "caption": "Add the volt command from the command palette.",
+      "scene": [
+        {
+          "key": "Cmd+Shift+P",
+          "after": 600
+        },
+        {
+          "type": "Shell Command: Install"
+        },
+        {
+          "wait": 1200
+        },
+        {
+          "move": [1300, 800]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "get-started/concepts-2",
+      "page": "get-started/concepts.mdx",
+      "alt": "The Run on menu open under the composer, with This Mac checked and New Worktree below it",
+      "caption": "Run on decides where a chat works.",
+      "scene": [
+        {
+          "key": "Cmd+N",
+          "after": 2500
+        },
+        {
+          "click": "This Mac",
+          "after": 1500
+        },
+        {
+          "waitFor": "/New Worktree/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 20000
+        },
+        {
+          "move": [1300, 800]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "get-started/quickstart-3",
+      "page": "get-started/quickstart.mdx",
+      "alt": "The Open Workspace menu under the chat list header, with Local folders, New project, On This Mac and Git Repo",
+      "caption": "Open Workspace: a local folder, a new project or a Git repository.",
+      "scene": [
+        {
+          "key": "Cmd+N",
+          "after": 2500
+        },
+        {
+          "click": "Open Workspace",
+          "after": 1200
+        },
+        {
+          "move": [1300, 800]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "get-started/quickstart-4",
+      "page": "get-started/quickstart.mdx",
+      "alt": "The access menu open under the composer, listing Supervised, Auto-accept edits, Auto and Full access above the sandbox choices",
+      "caption": "Pick Supervised to approve each command and edit.",
+      "scene": [
+        {
+          "key": "Cmd+N",
+          "after": 2500
+        },
+        {
+          "click": "Full access",
+          "after": 1200
+        },
+        {
+          "move": [1300, 800]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "get-started/quickstart-2",
+      "page": "get-started/quickstart.mdx",
+      "alt": "A diff of an agent's edit with Keep and Undo on the changed lines",
+      "caption": "Each change waits for Keep or Undo.",
+      "scene": [
+        {
+          "key": "Cmd+N",
+          "after": 2500
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context"
+        },
+        {
+          "type": "Fix the SAVE20 bug in src/cart.js and run npm test"
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "wait": 8000
+        },
+        {
+          "waitFor": "/Files? Changed/.test(document.querySelector('.monaco-workbench').innerText) && !/Working \\d/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 240000
+        },
+        {
+          "wait": 2000
+        },
+        {
+          "click": "cart.js",
+          "in": ".volt-agent-turn-files-rows",
+          "after": 3000
+        },
+        {
+          "move": [700, 860]
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "get-started/quickstart-5",
+      "page": "get-started/quickstart.mdx",
+      "alt": "The commit review above the composer, with a drafted commit, its files and the Commit button",
+      "caption": "Check the drafted commits before you make them.",
+      "scene": [
+        {
+          "key": "Cmd+N",
+          "after": 2500
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context"
+        },
+        {
+          "type": "Add a formatPercent(n) helper to src/format.js and a test for it in test/format.test.js"
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "wait": 8000
+        },
+        {
+          "waitFor": "/Files? Changed/.test(document.querySelector('.monaco-workbench').innerText) && !/Working \\d/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 240000
+        },
+        {
+          "wait": 2000
+        },
+        {
+          "click": "Git Action Options",
+          "after": 1000
+        },
+        {
+          "click": "Generate Draft Commits",
+          "after": 5000
+        },
+        {
+          "waitFor": "!!document.querySelector('.volt-commit-plan-commit-icon') && !/Working \\d/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 180000
+        },
+        {
+          "move": [1300, 120]
+        },
+        {
+          "wait": 1200
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "get-started/window-tour-3",
+      "page": "get-started/window-tour.mdx",
+      "alt": "The Filter and sort menu open from the chat list header",
+      "caption": "Filter and sort the chat list.",
+      "scene": [
+        {
+          "key": "Cmd+N",
+          "after": 2500
+        },
+        {
+          "click": "Filter and sort",
+          "after": 1200
+        },
+        {
+          "move": [1300, 800]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "get-started/window-tour-4",
+      "page": "get-started/window-tour.mdx",
+      "alt": "The Show in side toolbar menu open beside a chat, with a check on each section that is shown",
+      "caption": "Pick the sections you want.",
+      "scene": [
+        {
+          "key": "Cmd+N",
+          "after": 2500
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context"
+        },
+        {
+          "type": "Which files hold the cart logic? Answer in two sentences."
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "wait": 8000
+        },
+        {
+          "waitFor": "/Worked for/.test(document.querySelector('.monaco-workbench').innerText) && !/Working \\d/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 240000
+        },
+        {
+          "click": "Show Chat Side Toolbar",
+          "optional": true,
+          "after": 1000
+        },
+        {
+          "eval": "document.querySelector('.volt-agent-dock-tune').click()"
+        },
+        {
+          "waitFor": "/Show in side toolbar/i.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 10000
+        },
+        {
+          "move": [700, 860]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "get-started/window-tour-2",
+      "page": "get-started/window-tour.mdx",
+      "alt": "The empty right panel listing the tools it can open",
+      "caption": "The empty right panel lists every tool you can open.",
+      "scene": [
+        {
+          "key": "Cmd+N",
+          "after": 2500
+        },
+        {
+          "click": "Open Right Panel",
+          "after": 2000
+        },
+        {
+          "move": [700, 860]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "get-started/window-tour-5",
+      "page": "get-started/window-tour.mdx",
+      "alt": "The files sidebar open at the right edge on its Explorer tab, showing the demo project's files beside the chat",
+      "caption": "The files sidebar on its Explorer tab.",
+      "scene": [
+        {
+          "key": "Cmd+N",
+          "after": 2500
+        },
+        {
+          "palette": "Agent: Show Explorer in Right Sidebar",
+          "after": 2500
+        },
+        {
+          "move": [700, 860]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "get-started/keyboard-shortcuts",
+      "page": "get-started/keyboard-shortcuts.mdx",
+      "alt": "The Keyboard Shortcuts editor in Volt, listing agent commands and their keys",
+      "caption": "Every Volt command and its key, in the Keyboard Shortcuts editor.",
+      "scene": [
+        {
+          "palette": "Preferences: Open Keyboard Shortcuts",
+          "after": 3000
+        },
+        {
+          "type": "agent"
+        },
+        {
+          "wait": 1500
+        },
+        {
+          "move": [700, 880]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "get-started/keyboard-shortcuts-2",
+      "page": "get-started/keyboard-shortcuts.mdx",
+      "alt": "The Keyboard Shortcuts editor filtered to Toggle Right Panel, with the box that waits for the new key combination",
+      "caption": "Press the new keys, then Enter.",
+      "scene": [
+        {
+          "palette": "Preferences: Open Keyboard Shortcuts",
+          "after": 3000
+        },
+        {
+          "key": "Cmd+A"
+        },
+        {
+          "type": "Toggle Right Panel"
+        },
+        {
+          "wait": 1500
+        },
+        {
+          "key": "Cmd+ArrowDown",
+          "after": 600
+        },
+        {
+          "key": "Enter",
+          "after": 1000
+        },
+        {
+          "waitFor": "/Press desired key combination/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 10000
+        },
+        {
+          "move": [700, 880]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "get-started/ide-mode-2",
+      "page": "get-started/ide-mode.mdx",
+      "alt": "The command palette with Toggle Agent / IDE Layout typed and the View command listed",
+      "caption": "Switch from the command palette in either layout.",
+      "scene": [
+        {
+          "key": "Cmd+N",
+          "after": 2500
+        },
+        {
+          "key": "Cmd+Shift+P",
+          "after": 600
+        },
+        {
+          "type": "Toggle Agent / IDE Layout"
+        },
+        {
+          "wait": 1200
+        },
+        {
+          "move": [1300, 800]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "get-started/ide-mode",
+      "page": "get-started/ide-mode.mdx",
+      "alt": "Volt in the IDE layout, with the Explorer, an open editor and the Agents side bar",
+      "caption": "The IDE layout: the full VS Code workbench with your chats beside it.",
+      "scene": [
+        {
+          "palette": "View: IDE Mode",
+          "after": 4000
+        },
+        {
+          "palette": "View: Show Explorer",
+          "after": 1500
+        },
+        {
+          "key": "Cmd+P",
+          "after": 600
+        },
+        {
+          "type": "src/cart.js"
+        },
+        {
+          "wait": 1500
+        },
+        {
+          "key": "Enter",
+          "after": 2500
+        },
+        {
+          "waitFor": "!!document.querySelector('.part.auxiliarybar')?.getBoundingClientRect().width",
+          "timeout": 10000
+        },
+        {
+          "move": [700, 860]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "get-started/ide-mode-3",
+      "page": "get-started/ide-mode.mdx",
+      "alt": "The IDE layout with cart.js open and a new agent chat open as an editor tab",
+      "caption": "A chat is an editor tab you can split beside code.",
+      "scene": [
+        {
+          "palette": "View: IDE Mode",
+          "after": 4000
+        },
+        {
+          "key": "Cmd+P",
+          "after": 600
+        },
+        {
+          "type": "src/cart.js"
+        },
+        {
+          "wait": 1500
+        },
+        {
+          "key": "Enter",
+          "after": 2500
+        },
+        {
+          "key": "Cmd+Shift+L",
+          "after": 3500
+        },
+        {
+          "move": [700, 860]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    }
+  ]
+}

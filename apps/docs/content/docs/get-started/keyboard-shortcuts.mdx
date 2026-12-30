@@ -4,37 +4,18 @@ description: >-
   Volt's default keybindings for chats, the composer, review, the right panel, tools and the chat
   list, for macOS, Windows and Linux, and how to change them.
 icon: Keyboard
+keywords: [hotkeys, key bindings, keymap, cheat sheet, rebind a key, change shortcut, keybindings.json]
 ---
 
-This page lists the keybindings Volt adds on top of VS Code, grouped by where they apply. Every VS Code shortcut
-still works.
+The keys Volt adds on top of VS Code, grouped by where they apply. Every VS Code shortcut still works, and you can
+[change any key](#change-a-key).
 
 <Screenshot src="/docs/shots/get-started/keyboard-shortcuts.webp" alt="The Keyboard Shortcuts editor in Volt, listing agent commands and their keys" caption="Every Volt command and its key, in the Keyboard Shortcuts editor." />
 
 On Windows and Linux, read <kbd>⌘</kbd> as <kbd>Ctrl</kbd>, <kbd>⌥</kbd> as <kbd>Alt</kbd> and <kbd>⇧</kbd> as
 <kbd>Shift</kbd> unless the table gives a different key.
 
-## Common workflows
 
-Three tasks you can do without the mouse. The keys are for macOS; the tables below have the Windows and Linux ones.
-
-**Ask about the code in front of you**
-
-1. Select the code in an editor and press <kbd>⌘</kbd><kbd>L</kbd> to add it to the chat.
-2. Type `Why is this awaited twice?` and press <kbd>Enter</kbd>.
-
-**Review a turn**
-
-1. Press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>C</kbd> to open **Changes** in the right panel, and open a changed file.
-2. Press <kbd>⌥</kbd><kbd>F5</kbd> to go to the next change. Press <kbd>⌘</kbd><kbd>Y</kbd> to keep it or
-   <kbd>⌘</kbd><kbd>N</kbd> to undo it.
-3. Press <kbd>⌘</kbd><kbd>Enter</kbd> to keep everything left in the file.
-
-**Tidy the chat list**
-
-1. Press <kbd>⌘</kbd><kbd>0</kbd> to focus the list and use the arrow keys to reach a chat.
-2. Press <kbd>F2</kbd> to rename it, or <kbd>⌘</kbd><kbd>⌫</kbd> to archive it.
-3. Archived the wrong one? Press <kbd>⌘</kbd><kbd>Z</kbd>.
 
 ## Essentials
 
@@ -207,7 +188,7 @@ Use it when a look or layout you applied leaves the window hard to use. See
 
 ## Commands without a default key
 
-These are in the command palette and can be given a key.
+Run these from the command palette, or [give them a key](#change-a-key).
 
 | Command | Area |
 | --- | --- |
@@ -221,34 +202,41 @@ These are in the command palette and can be given a key.
 | **Customize Volt**, **Switch Layout…**, **Switch Look…**, **Open Customize Playground** | Customize |
 | **Shell Command: Install 'volt' command in PATH** | Shell |
 
-## VS Code shortcuts and changing keys
+## Change a key
 
-Volt is built on the VS Code core, so VS Code's shortcuts work: the command palette
-(<kbd>⇧</kbd><kbd>⌘</kbd><kbd>P</kbd>), Quick Open (<kbd>⌘</kbd><kbd>P</kbd>), multi-cursor editing, the debugger keys
-and the rest. Where Volt uses the same key, Volt's binding applies only in its own context (for example
-<kbd>⌘</kbd><kbd>N</kbd> in the agent layout) and VS Code's applies elsewhere.
-
-To change a key:
-
-<Steps>
-<Step>
-
-Open the command palette and run **Preferences: Open Keyboard Shortcuts**.
-
-</Step>
-<Step>
-
-Search for the command by the name in these tables, for example "Toggle Right Panel".
-
-</Step>
-<Step>
-
-Double-click the row, press the new keys and press <kbd>Enter</kbd>.
-
-</Step>
-</Steps>
+1. Open the command palette and run **Preferences: Open Keyboard Shortcuts**.
+2. Search for the command by the name in these tables, for example "Toggle Right Panel".
+3. Double-click the row, press the new keys and press <kbd>Enter</kbd>.
 
 Keybindings you bring from VS Code in `keybindings.json` apply as they are.
+
+## VS Code shortcuts
+
+The command palette (<kbd>⇧</kbd><kbd>⌘</kbd><kbd>P</kbd>), Quick Open (<kbd>⌘</kbd><kbd>P</kbd>), multi-cursor
+editing, the debugger keys and the rest work as in VS Code. Where Volt uses the same key, its binding applies only in
+its own context (for example <kbd>⌘</kbd><kbd>N</kbd> in the agent layout) and VS Code's applies elsewhere.
+
+## Example: three tasks without the mouse
+
+The keys are for macOS; the tables above have the Windows and Linux ones.
+
+**Ask about the code in front of you**
+
+1. Select the code in an editor and press <kbd>⌘</kbd><kbd>L</kbd> to add it to the chat.
+2. Type `Why is this awaited twice?` and press <kbd>Enter</kbd>.
+
+**Review a turn**
+
+1. Press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>C</kbd> to open **Changes** in the right panel, and open a changed file.
+2. Press <kbd>⌥</kbd><kbd>F5</kbd> to go to the next change. Press <kbd>⌘</kbd><kbd>Y</kbd> to keep it or
+   <kbd>⌘</kbd><kbd>N</kbd> to undo it.
+3. Press <kbd>⌘</kbd><kbd>Enter</kbd> to keep everything left in the file.
+
+**Tidy the chat list**
+
+1. Press <kbd>⌘</kbd><kbd>0</kbd> to focus the list and use the arrow keys to reach a chat.
+2. Press <kbd>F2</kbd> to rename it, or <kbd>⌘</kbd><kbd>⌫</kbd> to archive it.
+3. Archived the wrong one? Press <kbd>⌘</kbd><kbd>Z</kbd>.
 
 ## Next steps
 

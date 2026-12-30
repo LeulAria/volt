@@ -1,0 +1,107 @@
+---
+title: Pi
+description: >-
+  Use the Pi coding agent in Volt with the model providers you connect to it: install the pi CLI, sign in with /login,
+  verify, pick a model, update and fix common problems.
+icon: brand:pi
+keywords: [pi.dev, pi coding agent, pi cli, pi login, install pi, multiple providers, early access]
+---
+
+**Pi** is a coding agent that works with several model providers. Volt runs your own `pi` command and uses the providers
+you signed in to there. Pi support is in **Early Access**.
+
+## Install
+
+Choose **Install** in Volt, or run the same command yourself.
+
+<Tabs items={["macOS and Linux", "Windows"]}>
+<Tab value="macOS and Linux">
+
+```bash
+curl -fsSL https://pi.dev/install.sh | sh
+```
+
+</Tab>
+<Tab value="Windows">
+
+```powershell
+npm install -g --ignore-scripts @earendil-works/pi-coding-agent
+```
+
+</Tab>
+</Tabs>
+
+## Sign in
+
+Pi signs in from its own prompt. Start it:
+
+```bash
+pi
+```
+
+Then type:
+
+```text
+/login
+```
+
+The credentials stay with Pi.
+
+## Verify
+
+```bash
+pi --version
+```
+
+## Connect in Volt
+
+<Screenshot src="/docs/shots/providers/pi.webp" alt="Pi's page in Providers & Models: its status, version, command and connection details" caption="Pi in Volt Settings › Providers & Models." />
+
+<Steps>
+<Step>
+
+Open **Volt Settings › Providers & Models** and pick **Pi**.
+
+</Step>
+<Step>
+
+Follow the status:
+
+| Status | Do this |
+| --- | --- |
+| **Not installed** | Choose **Install**. |
+| **Installed · not signed in** | Choose **Sign In**. Volt opens `pi` in a terminal; type `/login` there. |
+| **Signed in**, or how many providers are signed in through Pi | Nothing. Pi is ready. |
+
+</Step>
+<Step>
+
+Start a chat and pick a Pi model under the composer.
+
+</Step>
+</Steps>
+
+## Models and options
+
+The picker lists the models Pi reports for the providers you signed in to. Options show for the models that offer them.
+For the rest, Volt may show **The agent chooses its own settings for this model.**
+
+## Update
+
+Choose **Update** on Pi's page. It runs the install command again, and you can do the same in a terminal.
+
+## Troubleshooting
+
+- **Not installed, but `pi` works in your terminal:** make sure it is on your `PATH`, then restart Volt.
+- **The first chat does not start:** Volt reaches Pi through an adapter it starts with `npx`. Check that
+  `npx --version` works in a terminal.
+- **Installed · not signed in after you ran `pi`:** starting Pi does not sign you in. Type `/login` in it.
+- **No models:** sign in to a provider in Pi, then choose **Check providers now**.
+
+## Next steps
+
+<Cards>
+  <Card title="Models and providers" href="/docs/agents/models-and-providers" description="Model options and the default model." />
+  <Card title="OpenCode" href="/docs/providers/opencode" description="Another agent that brings several providers." />
+  <Card title="All providers" href="/docs/providers" description="Every agent and model Volt supports." />
+</Cards>

@@ -1,34 +1,24 @@
 ---
 title: Artifacts
 description: >-
-  Artifacts are the versioned documents, spreadsheets, slides, images, videos and audio that agents
-  produce in Volt: the Artifacts list under each chat, preview and source, version history, Compare
-  Versions, Restore, Play for HTML, and Export as PowerPoint for decks.
+  Find, preview, compare, restore and export the documents, spreadsheets, slides, images, videos and
+  audio your agents make. Volt keeps every version of each file.
 icon: Package
+keywords: [generated files, version history, restore a file, export pdf, powerpoint, pptx, excel, word document]
 ---
 
-<Callout type="info" title="New">
-  New in Volt 0.0.8.
-</Callout>
-
-When an agent produces a file you would hand to someone, such as a report, a sheet, a deck, a picture or a video, Volt keeps it as an artifact with every version. You can open any version, compare two, restore an old one, comment on it and export it.
+An artifact is a file an agent made for you to use or hand on: a report, a sheet, a deck, a picture, a video. Volt keeps every version, so you can compare, restore, comment on and export any of them. New in Volt 0.0.8.
 
 <Screenshot src="/docs/shots/workspace/artifacts.webp" alt="A chat folded open in the sidebar with its Artifacts group, listing README.md at version 2" caption="Artifacts sit under the chat that made them." />
 
-## What counts as an artifact
+## Find an artifact
 
-At the end of each turn Volt looks at what changed on disk while the turn ran, whoever wrote it: an edit tool, a script, a renderer the agent started, or a subagent. It keeps the agent's own output files, plus files outside the project that the turn names.
+- **In the reply.** A turn that made artifacts ends with a card for them. Click one to open it.
+- **In the sidebar.** The **Artifacts** fold under a chat lists all of them, with a count such as "3 Artifacts". **Hide Artifacts** and **Show Artifacts** toggle it.
 
-- One turn makes one version of a file: its last state. The edits on the way there are in the transcript.
-- Versions are stored in Volt's own data folder. The project is not changed.
-
-Artifacts are grouped by kind: **Documents** (such as Markdown, Word and text), **Spreadsheets** (such as Excel), **Presentations** (such as PowerPoint), **Images**, **Videos**, **Audio** and **Other**.
-
-## Where artifacts are listed
-
-- **In the reply.** A turn that produced artifacts shows a card for them. Click one to open it.
-- **In the sidebar.** The **Artifacts** fold under a chat lists every artifact of that chat, with a count such as "3 Artifacts". **Hide Artifacts** and **Show Artifacts** toggle the fold.
 - **In the Library.** **Library > Made here > Artifacts** lists the artifacts of all chats, with the project each is from. See [Library](/docs/workspace/library).
+
+<Screenshot src="/docs/shots/workspace/artifacts-3.webp" alt="A chat reply that ends with an artifact card for release-notes.md, with its version and buttons" caption="The artifact card in a reply." />
 
 The fold's menu changes the list:
 
@@ -39,76 +29,54 @@ The fold's menu changes the list:
 
 Right-click an artifact for **Open**, **Play** (HTML), **View Version History**, **Compare with Current**, **Rename**, **Copy Link** (a link that opens it in Volt), **Download**, **Reveal in Finder** (**Reveal in File Explorer** on Windows), **Open in Default App** and **Delete**.
 
-<Callout type="info" title="Rename and delete">
-  **Rename** renames the file in the project, and its versions stay with it. **Delete Artifact** deletes every stored
-  version for good. Tick **Also move the file to the Trash** to remove the file too.
+<Callout type="warn" title="Rename and delete">
+  **Rename** renames the file in the project; its versions stay with it. **Delete Artifact** deletes every stored version
+  for good. Tick **Also move the file to the Trash** to remove the file too.
 </Callout>
 
-## Example: write a report and ask for a second pass
+### What counts as an artifact
 
-You need a one-page incident report for people who were not on the call.
+When a turn ends, Volt checks what changed on disk, whoever wrote it: an edit tool, a script, a renderer or a subagent. It keeps the agent's own output files, plus files outside the project that the turn names.
 
-<Steps>
-<Step>
-Ask for the file by name, so there is no doubt about what to hand over:
-
-```text
-Read docs/incidents/2026-11-03.log and write docs/incident-report.md: one page for
-non-engineers. What broke, who was affected, how long, and what we changed.
-```
-</Step>
-<Step>
-The reply ends with a card for `incident-report.md`. Click it. The report opens rendered, as **Initial generation**.
-</Step>
-<Step>
-Select the paragraph that is too technical, choose **Ask the Agent About This**, and write:
-
-> Say this without the words "connection pool". One sentence.
-</Step>
-<Step>
-The agent edits the file, and the turn adds a second version, **Updated**. Open **Version History** and choose **Compare Versions** to see what moved.
-</Step>
-</Steps>
-
-You end up with one file in the project and both versions in Volt. If the first wording was better, choose **Restore This Version** on it.
+- One turn makes one version of a file: its last state. The edits on the way are in the transcript.
+- Versions live in Volt's own data folder. The project is not changed.
+- Kinds: **Documents** (Markdown, Word, text), **Spreadsheets** (Excel), **Presentations** (PowerPoint), **Images**, **Videos**, **Audio** and **Other**.
 
 ## Preview and edit
 
 An artifact opens in its own editor.
 
-- **Show Preview** and **Show Source** switch between the rendered file and its text.
-- Markdown and office documents can be edited in place. Edits go to the file as you make them, and become a version when you save, stop for a while or leave the tab.
-- Spreadsheets show their sheets. Very large sheets show their first rows only. **Export Sheet as CSV** saves one sheet.
-- Slide decks show "Slide 2 of 12" with previous and next.
-- **Edit as** another format saves a copy beside the file in that format and opens it. The original stays as it is.
+<Screenshot src="/docs/shots/workspace/artifacts-4.webp" alt="A Markdown artifact open as a rendered page in its own editor, with the version picker and toolbar above it" caption="A document, rendered." />
 
-### Play an HTML page
+| File | What you can do |
+| --- | --- |
+| Any text file | **Show Preview** and **Show Source** switch between the rendered file and its text. |
+| Markdown, office documents | Edit in place. Edits go to the file as you type, and become a version when you save, stop for a while or leave the tab. |
+| Spreadsheets | See each sheet. Very large sheets show their first rows only. **Export Sheet as CSV** saves one. |
+| Slide decks | Step through with previous and next ("Slide 2 of 12"). |
+| HTML pages | **Play** runs the page instead of showing its source. |
 
-**Play** opens an HTML artifact as a running page instead of its source.
+**Edit as** another format saves a copy beside the file in that format and opens it. The original stays as it is.
 
-## Version history
+## Compare and restore versions
 
-**Version History** lists the versions, newest first. Each row says where it came from: **Initial generation**, **Updated**, **Edited in Volt**, **Edited outside the chat**, **Restored from** a version, or **Converted from** a format.
+**Version History** lists the versions, newest first, and says where each came from: **Initial generation**, **Updated**, **Edited in Volt**, **Edited outside the chat**, **Restored from** a version, or **Converted from** a format.
 
 <Screenshot src="/docs/shots/workspace/artifacts-2.webp" alt="An artifact card in a chat listing its two versions, with the turn's diff of the file open beside it" caption="Version History, with two versions compared." />
 
 | Action | What it does |
 | --- | --- |
 | **Open** a version | Shows that version. |
-| **Compare Versions** / **Compare with** | Shows two versions side by side. **Stop Comparing** returns. **Before the agent's changes** compares with the file as it was. |
+| **Compare Versions** / **Compare with** | Shows two versions side by side. **Before the agent's changes** compares with the file as it was. **Stop Comparing** returns. |
 | **Restore This Version** | Makes that version current again, as a new version. |
 | **Download** | Saves a copy of that version. |
-| **Delete Version** | Deletes one stored version. The file and its other versions are not affected. |
+| **Delete Version** | Deletes one stored version. The file and its other versions stay. |
 
-### How It Was Made
-
-Under the version list, **How It Was Made** says who made the version on show, from what **Request**, step by step, and what its **Checks** said: **Passed** or **Not checked**.
+**How It Was Made**, under the list, shows who made the version, from what **Request**, step by step, and what its **Checks** said: **Passed** or **Not checked**.
 
 If the file is no longer in the project, the editor says so. Restore a version to bring it back.
 
 ## Comment on an artifact
-
-Comments work as they do in the browser.
 
 <Steps>
 <Step>
@@ -118,13 +86,13 @@ Select part of the artifact, or turn on **Select to Comment** and click it.
 Write the comment, or use **Ask the Agent About This**.
 </Step>
 <Step>
-Send it now, or with the others in the batch using **Send comments to the agent**. The comments go to the artifact's chat, which opens if it is not on screen.
+Send it now, or batch several and choose **Send comments to the agent**. They go to the artifact's chat, which opens if it is not on screen.
 </Step>
 </Steps>
 
-The box at the bottom ("Describe a change, @ for tools") sends a change request for the whole artifact.
+To change the whole artifact, use the box at the bottom ("Describe a change, @ for tools").
 
-## Export
+## Export or download
 
 | Action | Result |
 | --- | --- |
@@ -135,7 +103,35 @@ The box at the bottom ("Describe a change, @ for tools") sends a change request 
 
 ### Export a deck as PowerPoint
 
-**Export as PowerPoint** works on slide decks (reveal.js pages). The slides in the saved file are pictures of the deck, so they look the same in PowerPoint and Keynote. It needs the Volt desktop app with Motion and 3D turned on. See [Motion](/docs/tools/motion).
+**Export as PowerPoint** works on slide decks (reveal.js pages). The slides are saved as pictures, so they look the same in PowerPoint and Keynote. It needs the Volt desktop app with Motion and 3D turned on. See [Motion](/docs/tools/motion).
+
+## Example: write a report and ask for a second pass
+
+You need a one-page incident report for people who were not on the call.
+
+<Steps>
+<Step>
+Ask for the file by name:
+
+```text
+Read docs/incidents/2026-11-03.log and write docs/incident-report.md: one page for
+non-engineers. What broke, who was affected, how long, and what we changed.
+```
+</Step>
+<Step>
+Click the `incident-report.md` card in the reply. The report opens rendered, as **Initial generation**.
+</Step>
+<Step>
+Select the paragraph that is too technical, choose **Ask the Agent About This**, and write:
+
+> Say this without the words "connection pool". One sentence.
+</Step>
+<Step>
+The turn adds a second version, **Updated**. Open **Version History** and choose **Compare Versions** to see what moved.
+</Step>
+</Steps>
+
+If the first wording was better, choose **Restore This Version** on it.
 
 ## Example: turn a spreadsheet into a summary your team can open
 
@@ -145,21 +141,17 @@ region and one sheet of the 20 largest orders. Then write reports/october.md, fi
 bullets on what changed since September (exports/september-orders.csv).
 ```
 
-The turn makes two artifacts: `october.xlsx` under **Spreadsheets** and `october.md` under **Documents**.
-
-- Open the workbook to check the totals. **Export Sheet as CSV** saves one sheet for a tool that wants CSV.
-- Open the summary and choose **Export as PDF** to send it.
-- Next month, ask in the same chat for the November files. Each is a new artifact in the chat's **Artifacts** list.
+You get `october.xlsx` under **Spreadsheets** and `october.md` under **Documents**. Check the totals in the workbook, then choose **Export as PDF** on the summary to send it. Next month, ask in the same chat for the November files: each is a new artifact in its **Artifacts** list.
 
 ## What agents use
 
-Agents work with office files through `office_read`, `office_edit`, `office_file` and `office_help`. Nothing registers artifacts: Volt finds them from what a turn wrote.
+Agents work with office files through `office_read`, `office_edit`, `office_file` and `office_help`. They register nothing: Volt finds artifacts from what a turn wrote.
 
 ## Settings
 
-| Setting | Default | Description |
+| Setting | Default | What it does |
 | --- | --- | --- |
-| `volt.artifacts.enabled` | `true` | Keep every version of the documents, sheets, slides, images, videos and audio agents produce, and list them under each chat. Versions are stored in Volt's own data folder; the project is not changed. |
+| `volt.artifacts.enabled` | `true` | Keeps every version of the documents, sheets, slides, images, videos and audio agents produce, and lists them under each chat. |
 
 ## Next steps
 

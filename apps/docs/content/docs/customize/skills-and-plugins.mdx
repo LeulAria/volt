@@ -1,15 +1,23 @@
 ---
 title: Skills and plugins
 description: >-
-  Give Volt agents skills (SKILL.md), rules, commands, subagents, hooks and memories, install
-  plugins from the marketplace, and manage them by scope on the Skills & Plugins page.
+  Give agents skills (SKILL.md), rules, slash commands, subagents, hooks and memories, and install
+  plugins from the marketplace, for one project or for all of them.
 icon: Puzzle
+keywords:
+  - SKILL.md
+  - slash commands
+  - hooks
+  - memories
+  - rules
+  - subagents
+  - marketplace
+  - Claude plugins
 ---
 
-This page shows how to extend what your agents know and do: write a skill, install a plugin, and manage rules,
-commands, hooks and memories on the **Skills & Plugins** page.
+Extend what your agents know and do: write a skill, install a plugin, or add rules, commands, hooks and memories.
 
-<Screenshot src="/docs/shots/customize/skills-and-plugins.webp" alt="Agent Resources open on Skills, listing installed skills with their files and scope" caption="Every installed skill, with its scope." />
+<Screenshot src="/docs/shots/customize/skills-and-plugins.webp" alt="Agent Resources open on Skills, listing installed skills with their files and scope" caption="Installed skills in Agent Resources, with their scope." />
 
 ## Open Skills & Plugins
 
@@ -30,44 +38,37 @@ plugin in it to open that item on this page. See [Library](/docs/workspace/libra
 | **Overview** | Everything loaded, at a glance. |
 | **Instructions & Rules** | Instruction files and rules your agents read. |
 | **Harness** | Volt's own agent settings. |
-| **Plugins** | Installed plugins. Each can bring skills, rules, commands and MCP servers. |
-| **MCPs** | MCP servers. See [MCP servers](/docs/customize/mcp-servers). |
-| **Skills** | Skills an agent can load. |
-| **Subagents** | Subagent definitions. |
-| **Rules** | Rules. |
-| **Commands** | Slash commands. |
-| **Hooks** | Commands that run before or after the agent's actions, with an **Execution Log**. |
+| **Plugins** | Installed plugins and what each brings. |
+| **MCPs** | [MCP servers](/docs/customize/mcp-servers). |
+| **Skills**, **Subagents**, **Rules**, **Commands** | What an agent can load or you can call. |
+| **Hooks** | Commands that run around the agent's actions, with an **Execution Log**. |
 | **Memories** | Notes Volt recalls in every chat. |
+
+**View Options** sorts by **Name** or **Source**, and has **Show Descriptions** and **Refresh**. Right-click an item for
+**Open**, **Reveal in Finder**, **Copy Path** and **Delete**.
 
 ### Scopes
 
-Every item belongs to a scope. The **Scope** menu chooses which scopes the page shows.
+The **Scope** menu chooses which scopes the page shows.
 
 | Scope | Where it lives | Who gets it |
 | --- | --- | --- |
 | **User** | Your home folder | Every project on this computer |
 | A workspace | That project's folder | Chats in that project |
-| **Plugin** | Inside an installed plugin | Wherever the plugin is enabled |
-
-An item that comes from a plugin reads **Managed by** with the plugin's name. **View Options** sorts by **Name** or
-**Source** and has **Show Descriptions** and **Refresh**. Right-click an item for **Open**, **Reveal in Finder**,
-**Copy Path** and **Delete**.
+| **Plugin** | Inside an installed plugin, shown as **Managed by** its name | Wherever the plugin is enabled |
 
 ## Skills
 
-A skill is a folder with a `SKILL.md` file: a name, a description and instructions. An agent loads a skill when the
-task matches its description, and you can call one yourself with `/<name>` in the composer.
-
-### Where skills live
+A skill is a folder with a `SKILL.md`: a name, a description and instructions. An agent loads it when the task matches
+the description, and you can call it with `/<name>` in the composer.
 
 | Scope | Folder |
 | --- | --- |
-| This project | `.volt/skills/<name>/SKILL.md` in the repository |
+| This project | `.volt/skills/<name>/SKILL.md` |
 | Personal | `~/.volt/skills/<name>/SKILL.md` |
 
-Volt also reads skills written for other agents, in the project and in your home folder: `.agents/skills`,
-`.claude/skills`, `.cursor/skills` and `.codex/skills`. Use `.agents/skills` when you want to share a skill with
-other agents.
+Volt also reads `.agents/skills`, `.claude/skills`, `.cursor/skills` and `.codex/skills`, in the project and in your home
+folder. Use `.agents/skills` to share a skill with other agents.
 
 ### Create a skill
 
@@ -76,15 +77,14 @@ other agents.
 
 ### Start a new skill
 
-In **Skills & Plugins > Skills**, choose **New** and pick a scope. Enter a name, for example `my-custom-skill`.
+In **Skills & Plugins > Skills**, choose **New**, pick a scope and enter a name.
 
 </Step>
 <Step>
 
 ### Write SKILL.md
 
-Volt opens the skill's `SKILL.md` for editing. Give it a name, a one-line description that says when to use it, and
-the instructions.
+Volt opens the file. In the description, say when to use the skill.
 
 ```md
 ---
@@ -107,23 +107,19 @@ Type `/release-notes` in the composer, or describe the task and let the agent pi
 </Step>
 </Steps>
 
-<Callout type="info" title="Agents can save skills too">
-  An agent can save a skill for you: personal by default, which applies to every project on this machine, or for this
-  project only.
-</Callout>
+An agent can also save a skill for you: personal by default, or for this project only.
 
 ### Add a skill from the marketplace
 
-Choose **Browse Marketplace**, search, and choose **Add**. Pick the scope under **Add the skill for**. Volt confirms
-with the command to use, such as `/release-notes`.
+Choose **Browse Marketplace**, search, and choose **Add**. Pick the scope under **Add the skill for**. Volt confirms with
+the command to use, such as `/release-notes`.
 
 ## Example: a pull request checklist your whole team uses
 
-Reviews keep finding the same gaps: no test, no changelog line. Put the checklist in the repository, so every
-teammate's agent follows it.
+Reviews keep finding the same gaps: no test, no changelog line. Put the checklist in the repository.
 
 1. In **Skills & Plugins > Skills**, choose **New**, pick the workspace and name it `pr-ready`.
-2. Fill in the `SKILL.md` Volt opens:
+2. Fill in the `SKILL.md`:
 
 ```md
 ---
@@ -142,34 +138,34 @@ description: Check a branch before opening a pull request. Use when asked if wor
 
 > /pr-ready
 
-The agent answers with what is missing. Commit `.volt/skills/pr-ready/SKILL.md` and your team has the skill after the
-next pull.
+The agent answers with what is missing. Commit `.volt/skills/pr-ready/SKILL.md` and your team has the skill after the next
+pull.
 
 ## Plugins
 
-A plugin is a bundle. Installing one adds its skills, rules, commands and MCP servers, and they are available in new
-chats. Claude's official plugin marketplace is built in.
+A plugin bundles skills, rules, commands and MCP servers. They are available in new chats after you install it. Claude's
+official plugin marketplace is built in.
 
 | To | Do this |
 | --- | --- |
 | Install a plugin | **Browse Marketplace**, find the plugin, **Add**. It reads **Added**, then **Installed**. |
 | See what a plugin brings | Select it under **Plugins**. |
-| Remove a plugin | **Remove**. Its skills, rules, commands and MCP servers stop loading, and the folder is moved to the trash. |
+| Remove a plugin | **Remove**. What it brought stops loading, and its folder moves to the trash. |
 
 <Callout type="info" title="Plugins and extensions are different things">
-  The plugins on this page are bundles of agent resources. To add buttons, views and settings pages to the Volt
-  window, you write an extension. See [Plugins for developers](/docs/customize/plugins).
+  To add buttons, views and settings pages to the Volt window, write an extension. See
+  [Plugins for developers](/docs/customize/plugins).
 </Callout>
 
 ## Rules, commands and subagents
 
-Each section has **New**, which asks for a name and creates the file in the scope you pick. Deleting moves the file to
-the trash. When one file defines several entries, deleting it removes all of them.
+In each section, **New** asks for a name and creates the file in the scope you pick. Deleting moves the file to the trash,
+along with any other entries it defines.
 
 ## Hooks
 
-Hooks run a command before or after the agent's actions: around its tool calls, prompts and stops. Hooks from Volt,
-Cursor and Claude Code all run.
+Hooks run a command before or after the agent's tool calls, prompts and stops. Project hooks run only in trusted
+workspaces.
 
 | Source | File |
 | --- | --- |
@@ -178,17 +174,17 @@ Cursor and Claude Code all run.
 | Cursor | `.cursor/hooks.json` |
 | Plugins | The hooks of installed plugins |
 
-Project hooks only run in trusted workspaces. The **Execution Log** lists each run with its result: **OK**,
-**Blocked**, **Rewrote**, **Follow-up** or **Error**, and an exit code or a timeout when it failed.
+The **Execution Log** lists each run as **OK**, **Blocked**, **Rewrote**, **Follow-up** or **Error**, with an exit code or
+a timeout when it failed.
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `volt.agent.hooks.enabled` | `true` | Run hooks from `.volt/hooks.json` around the agent's tool calls, prompts and stops. |
-| `volt.agent.hooks.thirdParty` | `true` | Also run hooks configured for Claude Code and Cursor, and the hooks of installed plugins, when Volt's own agent works. |
+| `volt.agent.hooks.enabled` | `true` | Run hooks from `.volt/hooks.json`. |
+| `volt.agent.hooks.thirdParty` | `true` | Also run Claude Code, Cursor and plugin hooks when Volt's own agent works. |
 
 ### Example: block a command with a hook
 
-Your team publishes from CI only, so no agent should ever run `npm publish`.
+Your team publishes from CI only, so no agent should run `npm publish`.
 
 1. Create `.volt/hooks.json` in the project:
 
@@ -201,7 +197,7 @@ Your team publishes from CI only, so no agent should ever run `npm publish`.
 }
 ```
 
-2. Create `.volt/hooks/no-publish.sh`. The hook gets the event as JSON on standard input, and exit code 2 blocks the command:
+2. Create `.volt/hooks/no-publish.sh`. It gets the event as JSON on standard input, and exit code 2 blocks the command:
 
 ```bash
 #!/bin/bash
@@ -211,7 +207,7 @@ if grep -q 'npm publish'; then
 fi
 ```
 
-3. Make it executable with `chmod +x .volt/hooks/no-publish.sh`.
+3. Run `chmod +x .volt/hooks/no-publish.sh`.
 4. Ask an agent to test it:
 
 > Run `npm publish --dry-run`.
@@ -220,12 +216,12 @@ The command does not run, and the **Execution Log** under **Skills & Plugins > H
 
 ## Memories
 
-A memory is something Volt should recall in every chat.
+A memory is something Volt recalls in every chat.
 
-- **New note** asks for a short name, then the fact and why it matters. For example: name "Prefers small diffs", fact "Split large refactors; reviews stall otherwise."
-- **Import from another assistant** copies `CLAUDE.md`, `AGENTS.md` and Claude Code memory notes into Volt memory. You pick the files, and the originals stay as they are.
+- **New note** asks for a short name, then the fact and why it matters. For example: "Prefers small diffs", "Split large refactors; reviews stall otherwise."
+- **Import from another assistant** copies the `CLAUDE.md`, `AGENTS.md` and Claude Code memory notes you pick. The originals stay as they are.
 
-Volt can also keep a lesson on its own after a long run. The setting is `volt.agent.learnFromRuns`, on by default.
+Volt can also keep a lesson on its own after a long run. Turn that off with `volt.agent.learnFromRuns`.
 
 ## Next steps
 

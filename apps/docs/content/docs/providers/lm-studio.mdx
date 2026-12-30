@@ -1,0 +1,95 @@
+---
+title: LM Studio
+description: >-
+  Run local models in Volt with LM Studio and no API key: install it, start its local server, load a model, set the
+  address and fix common problems.
+icon: brand:lm-studio
+keywords: [lmstudio, local model, offline, no api key, private, local server, run locally, port 1234]
+---
+
+**LM Studio** runs models on your own machine and serves them to other apps. Volt finds its server without a key, and
+your prompts go to that local server.
+
+## What you need
+
+| | |
+| --- | --- |
+| App | LM Studio, from [lmstudio.ai/download](https://lmstudio.ai/download) |
+| Key | None |
+| Default Base URL | `http://127.0.0.1:1234/v1` |
+
+## Start the server
+
+<Steps>
+<Step>
+
+Install LM Studio and open it. In Volt, **Download** on LM Studio's page opens the same link.
+
+</Step>
+<Step>
+
+In LM Studio, download a model that supports tool calls and start the local server.
+
+</Step>
+<Step>
+
+Check that the server answers:
+
+```bash
+curl http://127.0.0.1:1234/v1/models
+```
+
+</Step>
+<Step>
+
+Open **Volt Settings › Providers & Models**, pick **LM Studio** and choose **Check providers now**. The status changes
+from **Not running on this machine** to **Running**.
+
+</Step>
+<Step>
+
+Start a chat and pick the model under the composer.
+
+</Step>
+</Steps>
+
+## Change the address
+
+<Screenshot src="/docs/shots/providers/lm-studio.webp" alt="LM Studio's page in Providers & Models: its status and the Base URL it connects to" caption="LM Studio in Volt Settings › Providers & Models." />
+
+If the server uses another port or machine, set **Base URL** under **Connection** and choose **Save**. Keep the `/v1` at
+the end.
+
+## Models
+
+The picker lists the models LM Studio's server reports. Turn off the ones you do not want under **Models**.
+
+Choose a model that supports tool calls. Volt needs them to read and edit files, and a model without them may refuse the
+request.
+
+## Sampling
+
+Open a model's page and find **Sampling**. An empty field uses LM Studio's default.
+
+| Field | Range |
+| --- | --- |
+| **Temperature** | 0 to 2 |
+| **Top P** | 0 to 1 |
+| **Max output tokens** | A whole number |
+
+## Troubleshooting
+
+- **Not running on this machine:** the app can be open with its server stopped. Start the server, then choose
+  **Check providers now**.
+- **Still not running:** compare the port in LM Studio with **Base URL**, and check that it ends in `/v1`.
+- **Running, but no models:** download a model in LM Studio, then choose **Check providers now**.
+- **The model forgets or cuts off long chats:** load it in LM Studio with a larger context length.
+- **The request fails, or the model never edits files:** it may not support tool calls. Pick another.
+
+## Next steps
+
+<Cards>
+  <Card title="Ollama" href="/docs/providers/ollama" description="Another way to run models on your machine." />
+  <Card title="Privacy" href="/docs/security/privacy" description="What leaves your machine, and when." />
+  <Card title="OpenAI compatible" href="/docs/providers/openai-compatible" description="Any other server with the same API." />
+</Cards>

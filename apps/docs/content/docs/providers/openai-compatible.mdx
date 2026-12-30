@@ -1,0 +1,118 @@
+---
+title: OpenAI compatible and custom agents
+description: >-
+  Connect any other model or agent to Volt: an OpenAI-compatible API, proxy, gateway or self-hosted server by base URL,
+  or a custom ACP agent by its command.
+icon: brand:openai-compatible
+keywords: [custom provider, base url, gateway, proxy, vllm, litellm, self-hosted, acp, agent client protocol, custom agent]
+---
+
+Use this page for anything without its own guide. Add a **model** by its address, or an **agent** by its command.
+
+| You have | Choose |
+| --- | --- |
+| A server that speaks OpenAI's Chat Completions API | [Add API provider](#add-an-api-provider) |
+| A command that speaks the [Agent Client Protocol](https://agentclientprotocol.com) (ACP) | [Add custom agent](#add-a-custom-agent) |
+
+## Add an API provider
+
+<Screenshot src="/docs/shots/providers/openai-compatible.webp" alt="The Add API provider form with OpenAI compatible picked: name, API key, base URL and model id" caption="Add OpenAI compatible with Add API provider." />
+
+<Steps>
+<Step>
+
+Open **Volt Settings › Providers & Models** and choose **Add API provider**.
+
+</Step>
+<Step>
+
+Set **Provider** to **OpenAI compatible** and fill in the fields.
+
+| Field | What to enter |
+| --- | --- |
+| **Name** | How it shows in the list and the model picker. |
+| **API key** | Your key. Optional: leave it empty if the server needs none. |
+| **Base URL** | The address up to and including the version, such as `https://gateway.example.com/v1`. |
+| **Model id** | Optional. |
+
+</Step>
+<Step>
+
+Choose **Connect**. Volt saves the key in the OS keychain and lists the models.
+
+</Step>
+<Step>
+
+Start a chat and pick one of them under the composer.
+
+</Step>
+</Steps>
+
+<Callout type="warn" title="Always set the Base URL">
+  This provider has no default of its own. Left empty, Volt tries `http://127.0.0.1:1234/v1`, LM Studio's address.
+</Callout>
+
+### Check the address first
+
+Volt reads models from `/models` and sends chats to `/chat/completions`, both under the **Base URL**. Test the first one:
+
+```bash
+curl https://gateway.example.com/v1/models -H "Authorization: Bearer $API_KEY"
+```
+
+### Models and sampling
+
+The picker lists what `/models` returns. For agent work, choose models that support tool calls. **Sampling** on a model's
+page sets **Temperature** (0 to 2), **Top P** (0 to 1) and **Max output tokens**. An empty field uses the server's
+default.
+
+## Add a custom agent
+
+<Screenshot src="/docs/shots/providers/openai-compatible-2.webp" alt="The Add custom agent form: name, command, args and working directory" caption="Any agent that speaks the Agent Client Protocol." />
+
+Install the agent and sign in to it in a terminal first. Volt does not do either for a custom agent.
+
+<Steps>
+<Step>
+
+In **Volt Settings › Providers & Models**, choose **Add custom agent**.
+
+</Step>
+<Step>
+
+Fill in the fields.
+
+| Field | What to enter |
+| --- | --- |
+| **Name** | How the agent shows in the list and the model picker. |
+| **Command** | An executable on your `PATH`, or a full path. |
+| **Args** | Separated by spaces. Most agents start their ACP server with `acp`, which Volt uses if you leave this empty. |
+| **Working directory** | Where the agent starts. Empty: the chat's project. |
+
+</Step>
+<Step>
+
+Choose **Connect**. The agent is now in the composer's model picker.
+
+</Step>
+</Steps>
+
+To change it later, edit the fields under **Connection** and choose **Save**. The new settings apply on its next chat.
+**Remove provider** at the foot of the page deletes it.
+
+## Troubleshooting
+
+- **Can't be reached:** run the `curl` command above. Check the port and that **Base URL** has the version part.
+- **No models reported yet:** the key was refused, or the server has no `/models`. Choose **Replace Key** or check the
+  server.
+- **The request fails, or the model never edits files:** the model or the server may not support tool calls.
+- **A custom agent does not start:** use a full path in **Command**, and check its docs for the argument that starts ACP.
+- **A custom agent has no model list:** it may pick its own model. Start a chat with it anyway.
+
+## Next steps
+
+<Cards>
+  <Card title="Models and providers" href="/docs/agents/models-and-providers" description="Model options and the default model." />
+  <Card title="LM Studio" href="/docs/providers/lm-studio" description="A local server with the same API." />
+  <Card title="Credentials" href="/docs/security/credentials" description="How keys are stored and sent." />
+</Cards>

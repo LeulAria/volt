@@ -4,14 +4,12 @@ description: >-
   Every part of the Volt agent window by name: the icon column, chat list, title bar, composer
   and its pickers, the chat side toolbar, the right panel tabs and the files sidebar.
 icon: PanelsTopLeft
+keywords: [interface, ui layout, what is this button, sidebar, panels, toolbar icons, move buttons, hide buttons]
 ---
 
-This page names each part of the agent window and says what it is for, from left to right. The labels are the ones
-the window shows, so you can search for them.
+Each part of the agent window, from left to right, with the labels the window shows.
 
 <Screenshot src="/docs/shots/get-started/window-tour.webp" alt="The whole Volt agent window: icon column, chat list, chat with composer, side toolbar and right panel" caption="The agent window with a chat and the right panel open." />
-
-## Layout at a glance
 
 ```text
 ┌──────┬────────────────┬──────────────────────────────┬──┬───────────────┬──────────────┐
@@ -26,12 +24,12 @@ the window shows, so you can search for them.
 └──────┴────────────────┴──────────────────────────────┴──┴───────────────┴──────────────┘
 ```
 
-The right panel and the files sidebar are closed until you open them. Nearly every button can be moved or hidden; see
-[Move things around](#move-things-around).
+The right panel and the files sidebar are closed until you open them. Nearly every button can be
+[moved or hidden](#move-things-around).
 
 ## Icon column
 
-The icon column is at the left edge. Each icon swaps what the chat list area shows, or opens a page.
+At the left edge. Each icon swaps what the chat list area shows, or opens a page.
 
 From the top:
 
@@ -64,9 +62,7 @@ the longest wait first, and three finished ones are below. Answer the two, read 
 
 ## Chat list
 
-**Tasks** opens the chat list. It shows your projects and the chats in each.
-
-### Header
+**Tasks** opens the chat list: your projects and the chats in each. The header has these buttons:
 
 | Button | What it does |
 | --- | --- |
@@ -82,7 +78,7 @@ the longest wait first, and three finished ones are below. Answer the two, read 
 | --- | --- |
 | **Pinned** | Chats you pinned. |
 | A project | That project's chats, with **New Chat** and **Project Actions** (including **Project Settings**) on the row. |
-| A group or folder you made | Chats you dragged in. **New Group**, **New Folder...**, **Rename Group**, **Move to Top** and **Delete Group** are in **Group Actions**. |
+| A group or folder you made | Chats you dragged in. **Group Actions** has **New Group**, **New Folder...**, **Rename Group**, **Move to Top** and **Delete Group**. |
 | **Snoozed** | Chats you snoozed until later. |
 | **Settled** | Chats you are done with. **Auto-settle** can move them for you. |
 | **Cloud** | Cloud machines. |
@@ -91,10 +87,10 @@ Within a group, chats can be dated **Today**, **Yesterday** and **Older**.
 
 ### A chat row
 
-A row shows the chat's name and state, such as **Thinking**, **Draft** or **Done**, and how many prompts are queued or
+A row shows the chat's name, its state (such as **Thinking**, **Draft** or **Done**), and how many prompts are queued or
 subagents are at work. Hover it for **Pin**, **Snooze**, **Settle**, **Archive** and **More Actions**.
 
-Expand a row to see what belongs to the chat, as folds:
+Expand a row to see what belongs to the chat:
 
 | Fold | What it lists |
 | --- | --- |
@@ -113,37 +109,31 @@ Expand a row to see what belongs to the chat, as folds:
 
 ### Several chats at once
 
-Shift-click or <kbd>⌘</kbd>-click (<kbd>Ctrl</kbd>-click) selects several chats. One menu then offers **Reply to N
+<kbd>⇧</kbd>-click or <kbd>⌘</kbd>-click (<kbd>Ctrl</kbd>-click) selects several chats. One menu then offers **Reply to N
 Chats**, **Open N Chats in New Window**, **Pin**, **Mark as Read**, **Move to Settled**, **Move to Group** and
 **Archive N Chats**.
 
-With the list focused: <kbd>F2</kbd> renames a chat, <kbd>⌘</kbd><kbd>⌫</kbd> (<kbd>Delete</kbd>) archives it, and
-<kbd>⇧</kbd><kbd>⌘</kbd><kbd>Enter</kbd> (<kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Enter</kbd>) opens it in a new window.
+With the list focused:
+
+| Action | macOS | Windows, Linux |
+| --- | --- | --- |
+| Rename a chat | <kbd>F2</kbd> | <kbd>F2</kbd> |
+| Archive it | <kbd>⌘</kbd><kbd>⌫</kbd> | <kbd>Delete</kbd> |
+| Open it in a new window | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Enter</kbd> | <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Enter</kbd> |
 
 ## Title bar
 
 | Part | What it does |
 | --- | --- |
-| **VOLT** and the back and forward arrows | **Go Back** and **Go Forward** through the chats and pages you visited. |
+| **VOLT** and the arrows | **Go Back** and **Go Forward** through the chats and pages you visited. |
 | The chat's title | The name of the open chat. |
 | **IDE** | **Switch to IDE Layout**. See [IDE mode](/docs/get-started/ide-mode). |
 | Panel toggles | **Show Chat Side Toolbar**, **Open Right Panel**, **Open Bottom Panel** and **Show Explorer Sidebar**. |
 
 ## Composer
 
-The composer is where you write. Above it is a row of chips; under it are the pickers.
-
-### Chips above the composer
-
-| Chip | When it shows | What it does |
-| --- | --- | --- |
-| **Worked for** | After a turn | How long the turn took. |
-| **Review**, **Keep All**, **Undo All** | While edits are pending | Decide on the turn's changes. |
-| **Draft Commits** | When there are changes to commit | Groups the changes into commits. |
-| **Push & Create PR** | When there is something to push | Pushes and opens the pull request form. |
-| **Compact** | As the context fills | Summarizes older turns to free context. |
-
-Pinned rules and the message queue also show above the composer when a chat has them.
+Where you write. In the text box, `@` mentions a file, folder, terminal, chat or branch, `#` tags a pull request and `/`
+opens commands. **Send** becomes **Stop** while the agent works. See [Composer](/docs/agents/composer).
 
 ### Pickers
 
@@ -161,13 +151,22 @@ Pinned rules and the message queue also show above the composer when a chat has 
   [Cloud machines](/docs/remote/cloud-machines).
 </Callout>
 
-Inside the text box, `@` mentions a file, folder, terminal, chat or branch, `#` tags a pull request and `/` opens
-commands. **Send** becomes **Stop** while the agent works. See [Composer](/docs/agents/composer).
+### Chips above the composer
+
+| Chip | When it shows | What it does |
+| --- | --- | --- |
+| **Worked for** | After a turn | How long the turn took. |
+| **Review**, **Keep All**, **Undo All** | While edits are pending | Decide on the turn's changes. |
+| **Draft Commits** | When there are changes to commit | Groups the changes into commits. |
+| **Push & Create PR** | When there is something to push | Pushes and opens the pull request form. |
+| **Compact first** | When the context is nearly full | Summarizes older turns before your next message is sent. |
+
+Pinned rules and the message queue also show here when a chat has them.
 
 ## Side toolbar
 
-The **Chat Side Toolbar** is the icon column at the right edge of the chat. Its icons open a menu with these
-sections; a section shows only when the chat has something for it.
+The **Chat Side Toolbar** is the icon column at the right edge of the chat. Its icons open a menu with these sections; a
+section shows only when the chat has something for it.
 
 | Section | What it shows |
 | --- | --- |
@@ -176,24 +175,27 @@ sections; a section shows only when the chat has something for it.
 | **Open Tabs** | The tabs open in the right panel. |
 | **Designs** | Canvas documents, opened beside the chat. |
 | **Scratch** | The chat's Scratch board. |
-| **Ticket** | The ticket linked to the chat. See [Tickets](/docs/tools/tickets). |
+| **Ticket** | The [ticket](/docs/tools/tickets) linked to the chat. |
 | **Pull requests** | The chat's pull requests, **All pull requests**, and **Suggest branch names**. |
-| **Run Script** | Your launch configurations and scripts. See [Terminals and run](/docs/workspace/terminals-and-run). |
+| **Run Script** | Your [launch configurations and scripts](/docs/workspace/terminals-and-run). |
 | **Automations** | Automations that target this chat. |
 | **Context** | How much of the model's context window the chat uses. |
 | **System** | **CPU**, **Memory** and **Disk** meters. Only in the desktop app. |
 | **Usage** | The chat's usage. |
 | **Plugins** | Buttons that plugins added. |
 
-**Choose what the side toolbar shows** at the bottom lets you turn sections on and off.
+To turn sections on and off, hover the toolbar and click **Choose what the side toolbar shows**.
 
 ## Right panel
 
-The right panel holds tools as tabs. When it is empty it lists what you can open.
+Holds tools as tabs. When it is empty it lists what you can open.
 
 <Screenshot src="/docs/shots/get-started/window-tour-2.webp" alt="The empty right panel listing the tools it can open" caption="The empty right panel lists every tool you can open." />
 
-| Tab | What it is | Open it (macOS) | Windows, Linux |
+Open or close it with **Toggle Right Panel**: <kbd>⌘</kbd><kbd>L</kbd> or <kbd>⌥</kbd><kbd>⌘</kbd><kbd>B</kbd>
+(<kbd>Ctrl</kbd><kbd>L</kbd> or <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>B</kbd>).
+
+| Tab | What it is | macOS | Windows, Linux |
 | --- | --- | --- | --- |
 | **File** | An editor | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>F</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>F</kbd> |
 | **Terminal** | A terminal | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>T</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>T</kbd> |
@@ -209,12 +211,9 @@ The right panel holds tools as tabs. When it is empty it lists what you can open
 | **Volt Client** | The HTTP and API client | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>H</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd> |
 | **New Side Chat** | A side chat | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>N</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>N</kbd> |
 
-**Toggle Right Panel** is <kbd>⌘</kbd><kbd>L</kbd> or <kbd>⌘</kbd><kbd>⌥</kbd><kbd>B</kbd> (<kbd>Ctrl</kbd><kbd>L</kbd>
-or <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>B</kbd>).
-
 ### Arrange the panel
 
-The layout menu on the panel moves it. Each choice is also a command:
+Use the layout menu on the panel, or a command:
 
 | Command | What it does |
 | --- | --- |
@@ -226,7 +225,7 @@ The layout menu on the panel moves it. Each choice is also a command:
 
 ## Files sidebar
 
-The files sidebar is VS Code's side bar, at the right edge of the window. **Show Explorer Sidebar** opens it.
+VS Code's side bar, at the right edge of the window. Open it with **Show Explorer Sidebar**.
 
 | Tab | What it shows |
 | --- | --- |
@@ -236,7 +235,7 @@ The files sidebar is VS Code's side bar, at the right edge of the window. **Show
 | **Pull Requests** | Pull requests for the repository (Source Control when the repository has no origin). |
 | **Related Chats** | Other chats that touch the same work. |
 
-**Run and Debug** and **Extensions** open here too. On macOS, <kbd>⌃</kbd><kbd>⌥</kbd><kbd>1</kbd> to
+**Run and Debug** and **Extensions** open here too. <kbd>⌃</kbd><kbd>⌥</kbd><kbd>1</kbd> to
 <kbd>⌃</kbd><kbd>⌥</kbd><kbd>5</kbd> show the tabs in order (Windows, Linux:
 <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>1</kbd> to <kbd>5</kbd>).
 
@@ -244,31 +243,10 @@ The files sidebar is VS Code's side bar, at the right edge of the window. **Show
 
 **Open Bottom Panel** shows VS Code's panel under the chat: Terminal, Problems, Output and Debug Console.
 
-## Example: set up the window for front-end work
-
-You want the chat, the running page and the changes in view at the same time.
-
-1. Open a chat in your web project and press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>T</kbd>
-   (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>T</kbd>) for a **Terminal** tab. Start your dev server in it.
-2. Press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>B</kbd> (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>B</kbd>) for a
-   **Browser** tab and go to the dev server's address.
-3. Ask for the change in the composer:
-
-   ```text
-   The pricing cards overflow below 400 px. Stack them on small screens and keep the desktop layout.
-   ```
-
-4. Watch the page update in the **Browser** tab. Then press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>C</kbd>
-   (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>C</kbd>) for **Changes** and review the edit.
-5. Need more room? Run **Move Tools to Bottom** for a wide page under the chat, or **Toggle Tools Full Screen** to look
-   at the page alone.
-
-The tabs belong to this chat. They are listed under **Open Tabs** in the side toolbar.
-
 ## Move things around
 
-Volt's buttons sit in named places, and you can drag any of them, including Volt's own, to another place or hide
-them. Plugins can add buttons and views to the same places.
+Drag any button, including Volt's own, to another place, or hide it. Plugins can add buttons and views to the same
+places.
 
 | Place | Where it is |
 | --- | --- |
@@ -285,8 +263,29 @@ them. Plugins can add buttons and views to the same places.
 | Right panel launcher | The list the empty right panel shows. |
 | Hidden | Items listed here are not shown. |
 
-See [Customize Volt](/docs/customize/customize-volt). **Reset Customizations** is
+See [Customize Volt](/docs/customize/customize-volt). To go back, run **Reset Customizations**:
 <kbd>⌥</kbd><kbd>⇧</kbd><kbd>⌘</kbd><kbd>Esc</kbd> (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>Esc</kbd>).
+
+## Example: set up the window for front-end work
+
+You want the chat, the running page and the changes in view at the same time.
+
+1. Open a chat in your web project and press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>T</kbd>
+   (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>T</kbd>) for a **Terminal** tab. Start your dev server in it.
+2. Press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>B</kbd> (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>B</kbd>) for a
+   **Browser** tab and go to the dev server's address.
+3. Ask for the change:
+
+   ```text
+   The pricing cards overflow below 400 px. Stack them on small screens and keep the desktop layout.
+   ```
+
+4. Watch the page update. Then press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>C</kbd>
+   (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>C</kbd>) for **Changes** and review the edit.
+5. Need more room? Run **Move Tools to Bottom** for a wide page under the chat, or **Toggle Tools Full Screen** to see
+   the page alone.
+
+The tabs belong to this chat and are listed under **Open Tabs** in the side toolbar.
 
 ## Next steps
 

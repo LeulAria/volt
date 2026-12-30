@@ -1,24 +1,22 @@
 ---
 title: Sound
 description: >-
-  Volt's soundscape: music that follows what your agents do, cues when an agent needs you or a turn
-  ends, soundscapes, your own audio files, and the Sound settings.
+  Play music that follows your agents and hear a cue when an agent needs you, a turn finishes or a turn fails: the
+  sound player, soundscapes, your own audio files, volume and mute.
 icon: AudioLines
+keywords: [notification sound, music, mute, volume, focus music, alert when agent is done, soundscape, audio]
 ---
 
-Volt can play a soundscape while you work. The music follows your agents: it changes as they read,
-write, browse or delegate, and short cues tell you when an agent needs you, a turn finished or a
-turn failed.
+Volt can play music that changes as your agents read, write, browse or delegate. Short cues tell you when an agent needs
+you, a turn finished or a turn failed.
 
 <Screenshot src="/docs/shots/tools/sound.webp" alt="Volt's sound player opened from the title bar, with its soundscape and volume controls" caption="The sound player." />
 
-## The player
+## Play or mute the sound
 
-The player sits in the title bar. Use it to play or pause the music. Playing or pausing there
-changes `volt.sound.enabled`, so the choice holds after a restart.
-
-These commands are in the Command Palette (<kbd>⌘</kbd><kbd>⇧</kbd><kbd>P</kbd>, or
-<kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>P</kbd> on Windows and Linux):
+Use the player in the title bar, or a command from the palette (<kbd>⌘</kbd><kbd>⇧</kbd><kbd>P</kbd>, or
+<kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>P</kbd> on Windows and Linux). Play and pause change `volt.sound.enabled`, so the
+choice holds after a restart.
 
 | Command | What it does |
 | --- | --- |
@@ -27,35 +25,16 @@ These commands are in the Command Palette (<kbd>⌘</kbd><kbd>⇧</kbd><kbd>P</k
 | Next Soundscape | Switches to the next soundscape. |
 | Add an Audio File | Adds a track of your own to the library. |
 
-## Cues
+## Hear when an agent needs you
 
-Three short cues play on top of the music:
-
-- an agent needs you,
-- a turn finished,
-- a turn failed.
-
-Set their loudness with **Cue volume** (`volt.sound.cueVolume`). At 0 they are off; the music is not
-affected.
+Three cues play on top of the music: an agent needs you, a turn finished, a turn failed. Set their loudness with **Cue
+volume** (`volt.sound.cueVolume`). At 0 they are off; the music is not affected.
 
 ### Example: know when to come back, without music
 
-You hand an agent a long refactor and go back to reading. You want to hear when it needs you, and
-nothing else.
+You hand an agent a long refactor and want to hear when it needs you, and nothing else.
 
-1. In **Settings > Sound**, set the music's volume to 0.
-2. Set **Cue volume** to about 70.
-3. Give the agent its task in a way that makes it stop at the right moments:
-
-```text
-Move the date helpers to src/lib/dates.ts and update every import. Ask me before you
-change a public function's signature.
-```
-
-One cue means it has a question or needs an approval. Another means the turn finished, and a third
-that it failed. You can tell which without looking at the screen.
-
-Or in `settings.json`:
+1. In **Settings > Sound**, set the music's volume to 0 and **Cue volume** to about 70. Or in `settings.json`:
 
 ```json
 {
@@ -64,11 +43,18 @@ Or in `settings.json`:
 }
 ```
 
-## Soundscapes
+2. Give the agent a task that makes it stop at the right moments:
 
-A soundscape is the style of the music. Chats play the default soundscape unless they have one of
-their own. To give a chat its own, use **Soundscape for This Chat** beside it in the player, and pick
-**Default** to go back.
+```text
+Move the date helpers to src/lib/dates.ts and update every import. Ask me before you
+change a public function's signature.
+```
+
+Each cue sounds different, so you know whether it has a question, finished or failed without looking.
+
+## Pick a soundscape
+
+A soundscape is the style of the music.
 
 | Soundscape | Sound |
 | --- | --- |
@@ -78,42 +64,30 @@ their own. To give a chat its own, use **Soundscape for This Chat** beside it in
 | Deep Focus | Pads and a soft pulse. No melody. |
 | Cinema | Strings to the front, wide and slow. |
 
+To give one chat its own, use **Soundscape for This Chat** beside it in the player. **Default** goes back.
+
 ### Example: tell two agents apart by ear
 
-One chat fixes production bugs, another writes docs. Give the first **Deep Focus** and leave the
-second on the default. When both run, Volt plays the soundscape of the chat that has its own, so you
-hear that the bug-fixing agent is at work.
+One chat fixes production bugs, another writes docs. Give the first **Deep Focus** and leave the second on the default.
+When both run, Volt plays the soundscape of the chat that has its own, so you hear that the bug-fixing agent is at work.
 
-## Where the music comes from
+## Choose where the music comes from
 
 Pick the source in **Settings > Sound** or with `volt.sound.source`:
 
-<Tabs items={["Composed by Volt", "Your audio files", "Generated tracks"]}>
-<Tab value="Composed by Volt">
-The default. Volt composes and plays the music on this computer as you work. It never repeats and
-needs no network.
-</Tab>
-<Tab value="Your audio files">
-Audio files you added in **Settings > Sound** with **Add File**. Volt checks each file before it
-uses it.
-</Tab>
-<Tab value="Generated tracks">
-Tracks you generated in **Settings > Sound**. Describe the track, then **Generate**; Volt asks you to
-confirm before it uses a paid service, and shows the cost. Generating needs a key for the service
-(**Add Key**).
-</Tab>
-</Tabs>
+| Source | What plays |
+| --- | --- |
+| Composed by Volt | The default. Volt composes the music on this computer as you work. It never repeats and needs no network. |
+| Your audio files | Files you added in **Settings > Sound** with **Add File**. Volt checks each file before it uses it. |
+| Generated tracks | Describe a track in **Settings > Sound**, then **Generate**. It needs a key for the service (**Add Key**). Volt shows the cost and asks you to confirm before it uses a paid service. |
 
-<Callout type="info" title="Without usable tracks">
-If the source you picked has no usable tracks, Volt composes the music instead.
-</Callout>
+If the source has no usable tracks, Volt composes the music instead.
 
-## Quiet moments
+## When the music gets quiet
 
-- **Rest.** After a set number of minutes with no running agent, the music fades out until the next
-  agent starts (`volt.sound.restAfterMinutes`, 10 by default, 0 keeps it playing).
-- **Voices first.** While Volt reads aloud or a video plays, the music gets quieter. While you
-  dictate or are in a voice call, it stops (`volt.sound.quietForVoices`).
+- **No agent running.** After `volt.sound.restAfterMinutes`, the music fades out until the next agent starts.
+- **Someone speaks.** It gets quieter while Volt reads aloud or a video plays, and stops while you dictate or are in a
+  voice call (`volt.sound.quietForVoices`).
 
 ## Settings
 

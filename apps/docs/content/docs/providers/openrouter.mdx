@@ -1,0 +1,97 @@
+---
+title: OpenRouter
+description: >-
+  Use models from many vendors in Volt with one OpenRouter API key: get a key, add it, keep the model list short, set
+  sampling and fix common problems.
+icon: brand:openrouter
+keywords: [openrouter api key, sk-or, many models, one key, model router, deepseek, qwen, pay per token]
+---
+
+**OpenRouter** gives you models from many vendors behind one API key, billed per token by OpenRouter.
+
+## What you need
+
+| | |
+| --- | --- |
+| Key | An OpenRouter API key (`sk-or-…`), from [openrouter.ai/keys](https://openrouter.ai/keys) |
+| Default Base URL | `https://openrouter.ai/api/v1` |
+
+## Add a key
+
+<Screenshot src="/docs/shots/providers/openrouter.webp" alt="The Add API provider form with OpenRouter picked: name, API key, base URL and model id" caption="Add OpenRouter with Add API provider." />
+
+<Steps>
+<Step>
+
+Open **Volt Settings › Providers & Models** and choose **Add API provider**.
+
+</Step>
+<Step>
+
+Set **Provider** to **OpenRouter** and paste the key in **API key**. Leave **Base URL** as it is.
+
+</Step>
+<Step>
+
+Choose **Connect**. Volt saves the key in the OS keychain and lists the models.
+
+</Step>
+<Step>
+
+Start a chat and pick one of them under the composer.
+
+</Step>
+</Steps>
+
+To change the key later, choose **Replace Key** on the provider's page.
+
+## Models
+
+Model ids name the vendor first, such as `anthropic/…` or `openai/…`. The list is long, so keep the picker short:
+
+<Steps>
+<Step>
+
+Open OpenRouter's page and choose **Disable all** under **Models**.
+
+</Step>
+<Step>
+
+Type a vendor or a model in **Filter models**.
+
+</Step>
+<Step>
+
+Turn on **Show in the model picker** for the few you use.
+
+</Step>
+</Steps>
+
+Choose models that support tool calls. Volt needs them to read and edit files, and a model without them may refuse the
+request.
+
+## Sampling
+
+Open a model's page and find **Sampling**. An empty field uses the provider's default.
+
+| Field | Range |
+| --- | --- |
+| **Temperature** | 0 to 2 |
+| **Top P** | 0 to 1 |
+| **Max output tokens** | A whole number |
+
+## Troubleshooting
+
+- **API key reads Not set:** choose **Add Key** and paste it.
+- **Only three models are listed:** OpenRouter did not return its list, so Volt shows a short built-in one. Check your
+  network and **Base URL**, then choose **Check providers now**.
+- **The request fails, or the model never edits files:** it may not support tool calls. Pick another.
+- **Can't be reached:** clear **Base URL** under **Connection** to go back to the default, and choose **Save**.
+
+## Next steps
+
+<Cards>
+  <Card title="Models and providers" href="/docs/agents/models-and-providers" description="Choose which models show in the picker." />
+  <Card title="Usage" href="/docs/agents/usage" description="An estimate of what your API models cost." />
+  <Card title="OpenCode" href="/docs/providers/opencode" description="A coding agent that brings several providers." />
+</Cards>

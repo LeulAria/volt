@@ -1,0 +1,210 @@
+{
+  "section": "remote",
+  "shots": [
+    {
+      "id": "remote/cloud-machines-3",
+      "page": "remote/cloud-machines.mdx",
+      "alt": "The How machines connect choices on the Cloud Machines page of Volt Settings",
+      "caption": "Choose how a new machine reaches you.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 2000
+        },
+        {
+          "click": "Volt",
+          "in": ".volt-settings-sidebar",
+          "after": 1500
+        },
+        {
+          "click": "Cloud Machines",
+          "in": ".volt-settings-inspect-list",
+          "after": 2000
+        },
+        {
+          "waitFor": "[...document.querySelectorAll('.volt-settings-main *')].some(e => !e.children.length && e.textContent.trim() === 'How machines connect')",
+          "timeout": 30000
+        },
+        {
+          "eval": "([...document.querySelectorAll('.volt-settings-main *')].find(e => !e.children.length && e.textContent.trim() === 'How machines connect').scrollIntoView({ block: 'start' }), true)"
+        },
+        {
+          "move": [1100, 120]
+        },
+        {
+          "wait": 500
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "remote/relay-2",
+      "page": "remote/relay.mdx",
+      "alt": "Add Device with Volt Relay selected and the step that asks for the relay's pairing link",
+      "caption": "Add Device can use your relay to reach this computer from a phone.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 2000
+        },
+        {
+          "click": "Volt",
+          "in": ".volt-settings-sidebar",
+          "after": 1500
+        },
+        {
+          "click": "Devices",
+          "in": ".volt-settings-inspect-list",
+          "after": 2000
+        },
+        {
+          "click": "Add Device",
+          "after": 2000
+        },
+        {
+          "click": "Turn On Remote Control",
+          "optional": true,
+          "after": 2000
+        },
+        {
+          "waitFor": "!!document.querySelector('.volt-add-device .volt-connect-list')",
+          "timeout": 20000
+        },
+        {
+          "click": "Volt Relay",
+          "in": ".volt-connect-list",
+          "after": 1500
+        },
+        {
+          "move": [20, 880]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "remote/remote-devices-2",
+      "page": "remote/remote-devices.mdx",
+      "alt": "The Steer from your phone card above the composer with a Get Started button",
+      "caption": "Before any way to connect is on, the card offers Get Started. After that it shows a QR code.",
+      "scene": [
+        {
+          "key": "Cmd+N",
+          "after": 2500
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context"
+        },
+        {
+          "type": "In two sentences, what does this project do?"
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "waitFor": "[...document.querySelectorAll('.monaco-workbench *')].some(e => !e.children.length && e.textContent.trim() === 'Steer from your phone' && e.getBoundingClientRect().width > 0)",
+          "timeout": 120000
+        },
+        {
+          "wait": 8000
+        },
+        {
+          "hover": "Steer from your phone"
+        },
+        {
+          "wait": 1200
+        },
+        {
+          "waitFor": "[...document.querySelectorAll('.monaco-workbench *')].some(e => !e.children.length && e.textContent.trim() === 'Get Started' && e.getBoundingClientRect().width > 0)",
+          "timeout": 10000
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "remote/remote-devices-3",
+      "page": "remote/remote-devices.mdx",
+      "alt": "The ways to connect in Add Device: Volt Link, Same Wi-Fi, Volt Relay, Tailscale, Cloudflare Tunnel and SSH Tunnel",
+      "caption": "Pick how the device reaches this computer.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 2000
+        },
+        {
+          "click": "Volt",
+          "in": ".volt-settings-sidebar",
+          "after": 1500
+        },
+        {
+          "click": "Devices",
+          "in": ".volt-settings-inspect-list",
+          "after": 2000
+        },
+        {
+          "click": "Add Device",
+          "after": 2000
+        },
+        {
+          "click": "Turn On Remote Control",
+          "optional": true,
+          "after": 2000
+        },
+        {
+          "waitFor": "!!document.querySelector('.volt-add-device .volt-connect-list')",
+          "timeout": 20000
+        },
+        {
+          "move": [20, 880]
+        },
+        {
+          "wait": 1000
+        }
+      ],
+      "clip": ".volt-connect-list"
+    },
+    {
+      "id": "remote/web-and-phone-2",
+      "page": "remote/web-and-phone.mdx",
+      "alt": "Add Device with Cloudflare Tunnel selected and its checklist, before the tunnel is started",
+      "caption": "Add Device in Volt offers the same tunnels as volt-run.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 2000
+        },
+        {
+          "click": "Volt",
+          "in": ".volt-settings-sidebar",
+          "after": 1500
+        },
+        {
+          "click": "Devices",
+          "in": ".volt-settings-inspect-list",
+          "after": 2000
+        },
+        {
+          "click": "Add Device",
+          "after": 2000
+        },
+        {
+          "click": "Turn On Remote Control",
+          "optional": true,
+          "after": 2000
+        },
+        {
+          "waitFor": "!!document.querySelector('.volt-add-device .volt-connect-list')",
+          "timeout": 20000
+        },
+        {
+          "click": "Cloudflare Tunnel",
+          "in": ".volt-connect-list",
+          "after": 1500
+        },
+        {
+          "move": [20, 880]
+        }
+      ],
+      "clip": null
+    }
+  ]
+}

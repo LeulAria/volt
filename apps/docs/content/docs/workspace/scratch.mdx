@@ -1,22 +1,22 @@
 ---
 title: Scratch board
 description: >-
-  Scratch is Volt's whiteboard for you and your agents: draw shapes, arrows, text and diagrams,
-  paste Mermaid, send a selection to an agent with Ask Agent, read the agent dock, and let agents
-  draw architecture diagrams with scratch_draw.
+  Sketch on Volt's whiteboard with your agents: draw shapes and arrows, paste Mermaid or Excalidraw,
+  ask an agent to build or review a drawing, and get architecture diagrams drawn back.
 icon: PenTool
+keywords: [whiteboard, excalidraw, mermaid, architecture diagram, flowchart, sketch, system design, drawing]
 ---
 
-Scratch is the canvas for sketching ideas, like Excalidraw: an infinite whiteboard you share with agents. You sketch, write and diagram on it, then ask an agent about what you selected. The agent draws its answer back beside your drawing.
+Scratch is an infinite whiteboard you share with agents, like Excalidraw. Sketch an idea, select it and ask an agent about it; the agent draws its answer back beside yours.
 
 <Screenshot src="/docs/shots/workspace/scratch.webp" alt="A Scratch board with the checkout flow an agent drew: steps, decisions and a sticky note" caption="A Scratch board with an agent's diagram." />
 
 ## Open Scratch
 
-- Click the notebook icon before **New Chat** for the full-page board.
-- Pick **Scratch** from the right panel's list, or press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>S</kbd> (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd> on Windows and Linux), to open it beside the chat.
-- Run **Open Scratch**, **Open Scratch Beside Chat** or **New Scratch Board** from the Command Palette.
-- Type `/scratch` in the composer. In a chat that already has turns, it starts a new chat.
+- **Full page:** click the notebook icon before **New Chat**, or run **Open Scratch**.
+- **Beside the chat:** pick **Scratch** from the right panel's list, press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>S</kbd> (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd> on Windows and Linux), or run **Open Scratch Beside Chat**.
+- **A new board:** run **New Scratch Board**.
+- **From the composer:** type `/scratch`. In a chat that already has turns, it starts a new chat.
 
 The **Boards** list holds every board, with **Search boards**, folders (**New Folder**, **New Board in Folder**), **Pin**, **Rename**, **Archive** and **Delete Board**.
 
@@ -25,7 +25,7 @@ The **Boards** list holds every board, with **Search boards**, folders (**New Fo
 | Tool | How it works |
 | --- | --- |
 | **Select** | Click or drag a box to select. |
-| **Hand** | Drag to move the board. Scroll to pan, pinch or <kbd>⌘</kbd> scroll to zoom. Holding <kbd>Space</kbd> while dragging also moves the board. |
+| **Hand** | Drag to move the board, or hold <kbd>Space</kbd> and drag. Scroll to pan, pinch or <kbd>⌘</kbd> scroll to zoom. |
 | **Shapes** | Rectangle, ellipse, diamond and more. Drag to size, or click to place. <kbd>Shift</kbd> keeps proportions, <kbd>Alt</kbd> draws from the centre. |
 | **Arrow**, **Line** | Drag for a connector, or click to start one point by point. End on a shape to attach it. |
 | **Draw** | Freehand. Pen pressure works with a stylus. |
@@ -34,37 +34,36 @@ The **Boards** list holds every board, with **Search boards**, folders (**New Fo
 | **Eraser** | Drag across what to erase. |
 | **Laser pointer** | Point things out. The trail fades away. |
 
-The board has a hand-drawn style. One **Properties** row sets colours, stroke, arrowheads, text, opacity and arrange. **Keep tool** keeps the tool after drawing.
+One **Properties** row sets colours, stroke, arrowheads, text, opacity and arrange. **Keep tool** keeps the tool after drawing. The board has a hand-drawn style.
 
-### Library and icons
+### Add shapes and icons
 
-**Insert from library** adds shapes from sets such as **Basics**, **Flowchart** and **System design** (service, database, queue, cache, load balancer and more). **Add to library** saves a selection to **Your library**. The icon search covers shapes and icons from Aria Icons, for example "postgres", "kubernetes" or "aws lambda".
+**Insert from library** adds shapes from sets such as **Basics**, **Flowchart** and **System design** (service, database, queue, cache, load balancer and more). **Add to library** saves a selection to **Your library**. The icon search covers shapes and Aria Icons, for example "postgres", "kubernetes" or "aws lambda".
 
-### Diagrams from Mermaid
+<Screenshot src="/docs/shots/workspace/scratch-3.webp" alt="The Scratch library open beside the board, with its shape sets and icon search" caption="Shapes and icons to drop on the board." />
 
-**Diagram from Mermaid** takes a pasted flowchart. Nodes become shapes and edges become connectors you can keep editing, with elbow connectors that route around each other and swimlanes for subgraphs. **Diagram as Mermaid** copies a diagram back out.
+### Paste Mermaid or Excalidraw
 
-### Excalidraw
+- **Diagram from Mermaid** turns a pasted flowchart into shapes and connectors you can edit. Connectors route around each other, and subgraphs become swimlanes. **Diagram as Mermaid** copies a diagram back out.
+- Paste shapes copied from Excalidraw. Images are left out when Excalidraw did not put their pictures on the clipboard.
 
-Boards hold Excalidraw drawings, and you can paste shapes copied from Excalidraw. Images are left out when Excalidraw did not put their pictures on the clipboard.
+<Screenshot src="/docs/shots/workspace/scratch-4.webp" alt="A Mermaid flowchart inserted on a Scratch board as editable shapes and connectors" caption="A Mermaid flowchart as editable shapes." />
 
-### Useful actions
+### Arrange and navigate
 
 | Action | Notes |
 | --- | --- |
-| Copy, cut, paste | <kbd>⌘</kbd><kbd>C</kbd>, <kbd>⌘</kbd><kbd>X</kbd>, <kbd>⌘</kbd><kbd>V</kbd>. **Copy as PNG**, **Copy as SVG** and **Copy as text** are in the menu. |
+| Copy, cut, paste | <kbd>⌘</kbd><kbd>C</kbd>, <kbd>⌘</kbd><kbd>X</kbd>, <kbd>⌘</kbd><kbd>V</kbd>. The menu has **Copy as PNG**, **Copy as SVG** and **Copy as text**. |
 | **Copy Style** / **Paste Style** | Moves a look from one shape to another. |
 | **Group**, **Align**, **Distribute**, **Tidy Up** | Arrange a selection. |
 | **Wrap selection in frame** | Puts a frame around it. |
 | **Lock** | Stops a shape from moving. |
 | **Find on Board** | Searches the board's text. |
-| **Zoom to Fit**, **Zoom to selection** | Navigation. A minimap (**Show overview**) shows the whole board. |
+| **Zoom to Fit**, **Zoom to selection** | Navigation. **Show overview** opens a minimap. |
 | **Highlight Connections** | Hovering a shape greys out everything not connected to it. |
 | **Keyboard Shortcuts** | Lists every shortcut. |
 
-## Work with agents
-
-### Ask Agent
+## Ask an agent about a drawing
 
 <Steps>
 <Step>
@@ -74,24 +73,42 @@ Select part of the board, or nothing for the whole board.
 Choose **Ask Agent**, or press <kbd>⌘</kbd><kbd>Enter</kbd>.
 </Step>
 <Step>
-Say what the agent should do, for example "Build this UI" or "Review this architecture". With nothing selected you can ask it to make something, such as "Sketch a sign-up flow", and it draws on a free spot of the board.
+Say what to do, for example "Build this UI" or "Review this architecture". With nothing selected, ask it to make something, such as "Sketch a sign-up flow".
 </Step>
 <Step>
-The agent reads the board and draws back into a titled frame. A dashed outline with a chip marks each run.
+The agent draws back into a titled frame on a free spot. A dashed outline with a chip marks each run.
 </Step>
 </Steps>
 
 <Screenshot src="/docs/shots/workspace/scratch-2.webp" alt="A diagram an agent drew on a Scratch board, inside a titled frame" caption="A diagram an agent drew back onto the board." />
 
-Drag a chip to move the whole diagram. Click it to open the run's chat in the dock. **Hide outline** and **Remove Outline** clean up when you are done.
+Drag a chip to move the whole diagram. Click it to open the run's chat in the dock. **Hide outline** and **Remove Outline** clean up.
 
-### Example: from a sketch to a working page
+### Follow runs in the dock
+
+The dock at the bottom of the board holds the run's chat. It opens with only the text box.
+
+- **Worked for…** shows the transcript.
+- **Collapse to Chip**, or a press on the board, puts it away.
+- **Agents on this board** lists each run with its state: **Working**, **Needs you** or **Ready**. Each run is its own chat, and all chats from one board share a project.
+
+### Comment on a board
+
+Turn on comments, then click something, drag a box round several things, or click an empty spot. Comments wait as numbered pins; **Send** sends them together.
+
+### Use a board in a chat
+
+- Type `@` in the composer to attach a board to a message.
+- **Send Board to Agent** and **Start a chat with this** start a chat from a board.
+- A row in the chat toolbar opens the chat's board.
+
+## Example: from a sketch to a working page
 
 You can picture a settings page but do not want to describe it in words.
 
 <Steps>
 <Step>
-Draw it roughly: a rectangle for the page, a narrow one for the menu, three boxes for the cards. Write "Profile", "Billing" and "Team" in the boxes. Add a sticky note: "Team is hidden on the free plan".
+Draw it roughly: a rectangle for the page, a narrow one for the menu, three boxes named "Profile", "Billing" and "Team". Add a sticky note: "Team is hidden on the free plan".
 </Step>
 <Step>
 Drag a box round all of it and press <kbd>⌘</kbd><kbd>Enter</kbd>.
@@ -106,75 +123,53 @@ sticky note. If something in the sketch is unclear, ask before you build.
 </Step>
 </Steps>
 
-The agent reads the shapes, the labels and the note, and builds the page in the project. Click the run's chip to open its chat and see which files it changed.
+The agent reads the shapes, labels and note, and builds the page in the project. Click the run's chip to see which files it changed.
 
-### Example: review an architecture before you build it
+## Example: review an architecture before you build it
 
-Sketch the services you plan, or start from the **System design** shapes. Select the drawing, choose **Ask Agent**, and write:
+Sketch the services, or start from the **System design** shapes. Select the drawing, choose **Ask Agent**, and write:
 
 ```text
 Review this architecture. What breaks first if the queue is down for ten minutes? Draw
 the version you would build next to mine, and number the changes.
 ```
 
-A second diagram appears in its own frame beside yours, with numbered links. The reasons are in the run's chat. Keep what you agree with, connect it to your own drawing, and use **Copy as PNG** to put it in the design doc.
+A second diagram appears in its own frame beside yours, with numbered links. The reasons are in the run's chat. Use **Copy as PNG** to put the result in the design doc.
 
-### The agent dock
+## Save, restore and export
 
-The dock at the bottom of the board holds the run's chat. It opens with only the text box.
+Boards save on their own across windows.
 
-- **Worked for…** shows the transcript.
-- **Collapse to Chip** folds the dock away.
-- A press on the board closes the dock.
+- **Version History** restores an earlier version. Scratch keeps one every ten minutes while you work (`volt.scratch.snapshotMinutes`).
+- A deleted board stays in the trash for 30 days (`volt.scratch.trashDays`). You can also undo right after.
+- **Save Board as File** saves the board to a file and keeps it up to date. Opening the file shows the board.
+- **Export as PNG**, **Export as SVG** and **Export Selection** make pictures.
 
-Each run is its own chat thread, and every chat from one board shares one project. **Agents on this board** lists them with their state, such as **Working**, **Needs you** or **Ready**.
-
-### Comments
-
-Turn on comments, then click something to comment on it, drag a box round several things, or click an empty spot. Comments wait as numbered pins and go to an agent together with **Send**.
-
-### Diagrams agents draw
-
-Agents read and draw with two tools:
+## What agents use
 
 | Tool | What it does |
 | --- | --- |
 | `scratch_read` | Reads a board, or the selection. |
-| `scratch_draw` | Draws icon-card architecture diagrams: groups, cards and numbered links routed around boxes. It also draws pages and free-form sketches, shown in the chat. |
+| `scratch_draw` | Draws icon-card architecture diagrams: groups, cards and numbered links routed around boxes. Also draws pages and free-form sketches, shown in the chat. |
 
 Turn both off with `volt.scratch.agentTools`.
 
-### Boards in a chat
-
-- Mention a board with `@` in the composer to attach it to a message.
-- **Send Board to Agent** and **Start a chat with this** start a chat from a board.
-- A row in the chat toolbar opens the chat's board.
-
-## Saving, versions and files
-
-Boards save on their own across windows.
-
-- **Version History** restores an earlier version of a board. Scratch keeps one every ten minutes while you work (`volt.scratch.snapshotMinutes`).
-- A deleted board moves to the trash for 30 days (`volt.scratch.trashDays`). You can undo right after.
-- **Save Board as File** saves the board to a file. Your edits keep the file up to date, and opening the file shows the board.
-- **Export as PNG**, **Export as SVG** and **Export Selection** make pictures.
-
 ## Settings
 
-These are on the **Canvas & Scratch** settings page.
+On the **Canvas & Scratch** settings page.
 
-| Setting | Default | Description |
+| Setting | Default | What it does |
 | --- | --- | --- |
-| `volt.scratch.enabled` | `true` | Show Scratch, the whiteboard, in the home bar and the sidebar rail. |
-| `volt.scratch.agentTools` | `true` | Let agents read Scratch boards and draw diagrams on them (`scratch_read`, `scratch_draw`). |
-| `volt.scratch.hideChatsList` | `true` | Put the chats list away while Scratch is open, and bring it back on leaving. |
+| `volt.scratch.enabled` | `true` | Shows Scratch in the home bar and the sidebar rail. |
+| `volt.scratch.agentTools` | `true` | Lets agents read boards and draw on them (`scratch_read`, `scratch_draw`). |
+| `volt.scratch.hideChatsList` | `true` | Puts the chats list away while Scratch is open, and brings it back on leaving. |
 | `volt.scratch.highlightConnections` | `true` | Hovering a shape greys out everything not connected to it. Hovering a connector keeps only what it joins. |
 | `volt.scratch.newBoard.theme` | `auto` | The look of new boards: `auto`, `light` or `dark`. Auto follows the Volt theme. |
 | `volt.scratch.newBoard.grid` | `dots` | The grid new boards show: `dots`, `lines` or `none`. |
 | `volt.scratch.newBoard.background` | `#ffffff` | The background colour of new boards. Dark boards invert it. |
 | `volt.scratch.newBoard.snapToObjects` | `true` | New boards snap moved elements to the edges and centres of others. |
 | `volt.scratch.newBoard.snapToGrid` | `false` | New boards snap elements to the grid. |
-| `volt.scratch.snapshotMinutes` | `10` | Minutes of editing between the versions Volt keeps of each board: `0`, `5`, `10`, `30` or `60`. `0` keeps none besides the one a session starts from. |
+| `volt.scratch.snapshotMinutes` | `10` | Minutes of editing between kept versions: `0`, `5`, `10`, `30` or `60`. `0` keeps only the one a session starts from. |
 | `volt.scratch.trashDays` | `30` | Days a deleted board stays in the trash: `7`, `30`, `90` or `365`. |
 
 ## Next steps

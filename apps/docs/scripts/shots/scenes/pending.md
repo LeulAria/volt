@@ -190,3 +190,339 @@ of them with a finished chat.
 ```mdx
 <Screenshot src="/docs/shots/workspace/pr-review-2.webp" alt="A pull request's Tests tab with its recommended checks and verification lanes" caption="The Tests tab: choose what to check, then run it." />
 ```
+
+## customize/appearance-3
+
+`customize/appearance.mdx`, under **Set a chat background**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/customize/appearance-3.webp" alt="The Chat Background section with Picture, Dim, Pixel Grid and Behind Conversations" caption="Pick a built-in picture or upload your own." />
+```
+
+## customize/customize-volt-3
+
+`customize/customize-volt.mdx`, under **Switch the layout**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/customize/customize-volt-3.webp" alt="The Switch Layout picker listing Volt, Focus, Review and VS Code" caption="Switch Layout… lists every layout." />
+```
+
+## customize/customize-volt-5
+
+`customize/customize-volt.mdx`, under **Switch the look**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/customize/customize-volt-5.webp" alt="The Switch Look picker listing None, Soft, Compact and Square" caption="Switch Look… lists every look." />
+```
+
+## customize/customize-volt-4
+
+`customize/customize-volt.mdx`, under **Plugin Layout**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/customize/customize-volt-4.webp" alt="The Plugin Layout page listing buttons, chips and menus with the place each one sits in" caption="Settings > Plugin Layout." />
+```
+
+## customize/mcp-servers-3
+
+`customize/mcp-servers.mdx`, under **Turn it on**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/customize/mcp-servers-3.webp" alt="The Connected agents page of Volt Settings with the Allow outside agents switch" caption="Settings > Connected agents." />
+```
+
+## customize/settings-2
+
+`customize/settings.mdx`, under **Open Volt Settings**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/customize/settings-2.webp" alt="Volt Settings with All Settings > Volt open and Volt's own pages listed" caption="All Settings > Volt lists Volt's own pages." />
+```
+
+## get-started/ide-mode-2
+
+`get-started/ide-mode.mdx`, under **Switch layouts**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/get-started/ide-mode-2.webp" alt="The command palette with Toggle Agent / IDE Layout typed and the View command listed" caption="Switch from the command palette in either layout." />
+```
+
+## get-started/ide-mode-3
+
+`get-started/ide-mode.mdx`, under **Use chats in the IDE layout**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/get-started/ide-mode-3.webp" alt="The IDE layout with cart.js open and a new agent chat open as an editor tab" caption="A chat is an editor tab you can split beside code." />
+```
+
+## get-started/install-2
+
+`get-started/install.mdx`, under **Use Volt from the terminal**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/get-started/install-2.webp" alt="Volt's command palette with Shell Command: Install 'volt' command in PATH listed" caption="Add the volt command from the command palette." />
+```
+
+## get-started/keyboard-shortcuts-2
+
+`get-started/keyboard-shortcuts.mdx`, under **Change a key**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/get-started/keyboard-shortcuts-2.webp" alt="The Keyboard Shortcuts editor filtered to Toggle Right Panel, with the box that waits for the new key combination" caption="Press the new keys, then Enter." />
+```
+
+## get-started/quickstart-3
+
+`get-started/quickstart.mdx`, under **2. Open a project**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/get-started/quickstart-3.webp" alt="The Open Workspace menu under the chat list header, with Local folders, New project, On This Mac and Git Repo" caption="Open Workspace: a local folder, a new project or a Git repository." />
+```
+
+## get-started/quickstart-4
+
+`get-started/quickstart.mdx`, under **3. Start a chat**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/get-started/quickstart-4.webp" alt="The access menu open under the composer, listing Supervised, Auto-accept edits, Auto and Full access above the sandbox choices" caption="Pick Supervised to approve each command and edit." />
+```
+
+## get-started/quickstart-5
+
+`get-started/quickstart.mdx`, under **6. Commit**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/get-started/quickstart-5.webp" alt="The commit review above the composer, with a drafted commit, its files and the Commit button" caption="Check the drafted commits before you make them." />
+```
+
+## get-started/window-tour-3
+
+`get-started/window-tour.mdx`, under **Chat list**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/get-started/window-tour-3.webp" alt="The Filter and sort menu open from the chat list header" caption="Filter and sort the chat list." />
+```
+
+## get-started/window-tour-4
+
+`get-started/window-tour.mdx`, under **Side toolbar**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/get-started/window-tour-4.webp" alt="The Show in side toolbar menu open beside a chat, with a check on each section that is shown" caption="Pick the sections you want." />
+```
+
+## get-started/window-tour-5
+
+`get-started/window-tour.mdx`, under **Files sidebar**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/get-started/window-tour-5.webp" alt="The files sidebar open at the right edge on its Explorer tab, showing the demo project's files beside the chat" caption="The files sidebar on its Explorer tab." />
+```
+
+## reference/cli
+
+`reference/cli.mdx`, under **Install the command**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/reference/cli.webp" alt="The Command Palette with Shell Command: Install 'volt' command in PATH selected" caption="Install the volt command from the Command Palette." />
+```
+
+## reference/host-tools
+
+`reference/host-tools.mdx`, under **Example: the tools behind one request**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/reference/host-tools.webp" alt="A chat reply with the tool calls the agent made listed above its answer" caption="Tool calls show in the chat as the agent works." />
+```
+
+## reference/troubleshooting
+
+`reference/troubleshooting.mdx`, under **Chats and agents**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/reference/troubleshooting.webp" alt="The access picker open above the composer, with Supervised, Auto-accept edits, Auto and Full access" caption="Change how often a chat asks in the access picker." />
+```
+
+## reference/troubleshooting-2
+
+`reference/troubleshooting.mdx`, under **Find the logs**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/reference/troubleshooting-2.webp" alt="The Command Palette with Developer: Open Logs Folder typed in and selected" caption="Open the logs folder from the Command Palette." />
+```
+
+## remote/cloud-machines-3
+
+`remote/cloud-machines.mdx`, under **Choose how machines connect**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/remote/cloud-machines-3.webp" alt="The How machines connect choices on the Cloud Machines page of Volt Settings" caption="Choose how a new machine reaches you." />
+```
+
+## remote/relay-2
+
+`remote/relay.mdx`, under **Reach this computer from your phone**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/remote/relay-2.webp" alt="Add Device with Volt Relay selected and the step that asks for the relay's pairing link" caption="Add Device can use your relay to reach this computer from a phone." />
+```
+
+## remote/remote-devices-3
+
+`remote/remote-devices.mdx`, under **Choose how it connects**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/remote/remote-devices-3.webp" alt="The ways to connect in Add Device: Volt Link, Same Wi-Fi, Volt Relay, Tailscale, Cloudflare Tunnel and SSH Tunnel" caption="Pick how the device reaches this computer." />
+```
+
+## remote/web-and-phone-2
+
+`remote/web-and-phone.mdx`, under **Let other devices reach your computer**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/remote/web-and-phone-2.webp" alt="Add Device with Cloudflare Tunnel selected and its checklist, before the tunnel is started" caption="Add Device in Volt offers the same tunnels as volt-run." />
+```
+
+## security/access-and-permissions-3
+
+`security/access-and-permissions.mdx`, under **Add an allow or deny rule**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/security/access-and-permissions-3.webp" alt="The Add a rule form on the Security page, filled in with shell, npm publish* and Deny" caption="A rule that stops agents from publishing a package." />
+```
+
+## security/access-and-permissions-4
+
+`security/access-and-permissions.mdx`, under **Extensions**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/security/access-and-permissions-4.webp" alt="The Access page of Volt Settings with the Permissions list" caption="Volt Settings > Access lists who may do what." />
+```
+
+## security/privacy
+
+`security/privacy.mdx`, under **Keep everything local**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/security/privacy.webp" alt="The Tab and Prediction page of Volt Settings with its on and off switch and options" caption="Volt Settings > Tab & Prediction." />
+```
+
+## security/sandbox-3
+
+`security/sandbox.mdx`, under **Set the sandbox for a chat**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/security/sandbox-3.webp" alt="The access picker open above the composer, with Off, Workspace write, Read-only and Network access under Sandbox" caption="The sandbox level and the network switch." />
+```
+
+## security/sandbox-4
+
+`security/sandbox.mdx`, under **Run outside the sandbox**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/security/sandbox-4.webp" alt="A Volt Guard card asking to type off to confirm, with the Turn Off Sandbox button" caption="Turning the sandbox off takes a typed confirmation." />
+```
+
+## tools/automations-3
+
+`tools/automations.mdx`, under **Add a trigger**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/tools/automations-3.webp" alt="The Add Trigger menu of a new automation with the Scheduled submenu open: Every few minutes, Hourly, Daily, Weekly, One time and Custom (cron)" caption="Pick when it runs." />
+```
+
+## tools/motion-2
+
+`tools/motion.mdx`, under **Watch it and leave notes**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/tools/motion-2.webp" alt="A deck made with Motion open as slides beside the chat that made it" caption="A deck opens as slides." />
+```
+
+## tools/sound-2
+
+`tools/sound.mdx`, under **Pick a soundscape**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/tools/sound-2.webp" alt="The Soundscape menu open in the sound player, listing Daylight, Dusk, Open Air, Deep Focus and Cinema" caption="Five soundscapes." />
+```
+
+## tools/studio-3
+
+`tools/studio.mdx`, under **Ask from Studio**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/tools/studio-3.webp" alt="The Agent menu open in Volt Studio, with ready requests such as Make a Rough Cut and Add Titles" caption="Ready requests in the Agent menu." />
+```
+
+## tools/volt-client-3
+
+`tools/volt-client.mdx`, under **Send a request**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/tools/volt-client-3.webp" alt="A GET request in Volt Client with its 200 response, time, size and JSON body" caption="A request and its response." />
+```
+
+## tools/volt-client-4
+
+`tools/volt-client.mdx`, under **The ten request kinds**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/tools/volt-client-4.webp" alt="The Kind of request menu open from the badge beside the URL box" caption="Change the kind from its badge." />
+```
+
+## tools/volt-client-5
+
+`tools/volt-client.mdx`, under **Import**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/tools/volt-client-5.webp" alt="The Import dialog with a pasted cURL command and the buttons Choose File, Cancel and Import" caption="Paste or drop what you have." />
+```
+
+## tools/workflows-3
+
+`tools/workflows.mdx`, under **Build a workflow**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/tools/workflows-3.webp" alt="The workflow builder with the Implement, test and review loop template as connected nodes on the canvas" caption="A workflow in the builder." />
+```
+
+## tools/workflows-4
+
+`tools/workflows.mdx`, under **Nodes**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/tools/workflows-4.webp" alt="The node panel open in the workflow builder with a search for shell" caption="Search for a node to add." />
+```
+
+## tools/workflows-5
+
+`tools/workflows.mdx`, under **Run a workflow**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/tools/workflows-5.webp" alt="A simulated run in the workflow builder with the Executions panel listing its steps" caption="A simulated run in the Executions panel." />
+```
+
+## workspace/browser-3
+
+`workspace/browser.mdx`, under **Browse**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/workspace/browser-3.webp" alt="The browser's More menu open over a page, with reload, zoom, appearance, screenshot and cookie items" caption="The browser's menu." />
+```
+
+## workspace/browser-4
+
+`workspace/browser.mdx`, under **Inspect a page and test sizes**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/workspace/browser-4.webp" alt="Responsive Design Mode in Volt's browser: a page in a sized viewport with width, height and rotate controls" caption="Check a page at phone or tablet size." />
+```
+
+## workspace/terminals-and-run-3
+
+`workspace/terminals-and-run.mdx`, under **Open a chat's terminals**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/workspace/terminals-and-run-3.webp" alt="The Terminals tab beside a chat, with the dev server the agent started and its output" caption="The Terminals tab." />
+```

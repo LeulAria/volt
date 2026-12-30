@@ -1,0 +1,570 @@
+{
+  "section": "tools",
+  "shots": [
+    {
+      "id": "tools/automations-2",
+      "page": "tools/automations.mdx",
+      "alt": "The Automations calendar with scheduled and finished runs",
+      "caption": "Runs on the calendar.",
+      "scene": [
+        {
+          "clickAt": [24, 174],
+          "after": 1500
+        },
+        {
+          "click": "Discard",
+          "optional": true,
+          "after": 500
+        },
+        {
+          "click": "Week",
+          "after": 1500
+        },
+        {
+          "move": [1100, 880]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "tools/automations-3",
+      "page": "tools/automations.mdx",
+      "alt": "The Add Trigger menu of a new automation with the Scheduled submenu open: Every few minutes, Hourly, Daily, Weekly, One time and Custom (cron)",
+      "caption": "Pick when it runs.",
+      "scene": [
+        {
+          "clickAt": [24, 174],
+          "after": 1500
+        },
+        {
+          "click": "Discard",
+          "optional": true,
+          "after": 500
+        },
+        {
+          "click": "New Automation",
+          "after": 1500
+        },
+        {
+          "click": "Add Trigger",
+          "after": 700
+        },
+        {
+          "hover": "Scheduled",
+          "after": 900
+        },
+        {
+          "waitFor": "document.body.innerText.includes('Custom (cron)')",
+          "timeout": 5000
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "tools/fleet-2",
+      "page": "tools/fleet.mdx",
+      "alt": "The Machines tab in Fleet with the rows New AWS Machine and Connect a Computer",
+      "caption": "Add a cloud machine or a computer you own.",
+      "scene": [
+        {
+          "palette": "Volt: Show Fleet",
+          "after": 2000
+        },
+        {
+          "click": "Machines",
+          "after": 1500
+        },
+        {
+          "waitFor": "document.body.innerText.includes('New AWS Machine')",
+          "timeout": 8000
+        },
+        {
+          "move": [1100, 880]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "tools/fleet-3",
+      "page": "tools/fleet.mdx",
+      "alt": "The Ask panel open beside the Agents tab, with the suggested questions What needs me?, List active chats and What failed today?",
+      "caption": "Ask in plain words.",
+      "scene": [
+        {
+          "palette": "Volt: Show Fleet",
+          "after": 2000
+        },
+        {
+          "click": "Agents",
+          "after": 1200
+        },
+        {
+          "click": "Ask about the Fleet",
+          "after": 1500
+        },
+        {
+          "waitFor": "document.body.innerText.includes('What needs me?')",
+          "timeout": 8000
+        },
+        {
+          "move": [700, 880]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "tools/sound",
+      "page": "tools/sound.mdx",
+      "alt": "Volt's sound player opened from the title bar, with its soundscape and volume controls",
+      "caption": "The sound player.",
+      "scene": [
+        {
+          "eval": "document.querySelector('.volt-sound-open').click()"
+        },
+        {
+          "wait": 1200
+        },
+        {
+          "move": [700, 880]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "tools/sound-2",
+      "page": "tools/sound.mdx",
+      "alt": "The Soundscape menu open in the sound player, listing Daylight, Dusk, Open Air, Deep Focus and Cinema",
+      "caption": "Five soundscapes.",
+      "scene": [
+        {
+          "eval": "document.querySelector('.volt-sound-open').click()"
+        },
+        {
+          "wait": 1200
+        },
+        {
+          "click": "Daylight",
+          "after": 900
+        },
+        {
+          "waitFor": "document.body.innerText.includes('Deep Focus')",
+          "timeout": 5000
+        },
+        {
+          "move": [700, 880]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "tools/tickets-3",
+      "page": "tools/tickets.mdx",
+      "alt": "The Linear sign-in step of Connect Issue Tracker, with Sign in with browser and API key",
+      "caption": "Choose how to sign in.",
+      "scene": [
+        {
+          "palette": "Volt: Connect Issue Tracker",
+          "after": 1500
+        },
+        {
+          "type": "Linear"
+        },
+        {
+          "wait": 500
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "waitFor": "document.body.innerText.includes('Sign in with browser')",
+          "timeout": 8000
+        },
+        {
+          "move": [700, 880]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "tools/volt-client-2",
+      "page": "tools/volt-client.mdx",
+      "alt": "A response in Volt Client with its test results, one row per test",
+      "caption": "Test results beside the response.",
+      "scene": [
+        {
+          "palette": "Volt Client: New HTTP Request",
+          "after": 2500
+        },
+        {
+          "click": "Import",
+          "after": 1000
+        },
+        {
+          "click": "Paste here, or drop a file",
+          "optional": true,
+          "after": 200
+        },
+        {
+          "eval": "document.querySelector('textarea.volt-http-import').focus()"
+        },
+        {
+          "type": "### List users\n# @name listUsers\nGET https://jsonplaceholder.typicode.com/users\n\n> {%\nclient.test(\"status is 200\", () => { client.assert(response.status === 200); });\nclient.test(\"returns ten users\", () => { client.assert(response.body.length === 10); });\n%}\n"
+        },
+        {
+          "click": "Import",
+          "in": ".volt-http-modal-foot",
+          "after": 2000
+        },
+        {
+          "clickMatch": "^(List users|listUsers)$",
+          "after": 1200
+        },
+        {
+          "key": "Cmd+Enter"
+        },
+        {
+          "waitFor": "/\\b200\\b/.test(document.body.innerText)",
+          "timeout": 20000
+        },
+        {
+          "clickMatch": "^Tests?( Results)?\\b",
+          "optional": true,
+          "after": 800
+        },
+        {
+          "move": [700, 880]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "tools/volt-client-3",
+      "page": "tools/volt-client.mdx",
+      "alt": "A GET request in Volt Client with its 200 response, time, size and JSON body",
+      "caption": "A request and its response.",
+      "scene": [
+        {
+          "palette": "Volt Client: New HTTP Request",
+          "after": 2500
+        },
+        {
+          "click": "New request",
+          "optional": true,
+          "after": 800
+        },
+        {
+          "click": "URL",
+          "in": ".volt-http-urlgroup",
+          "after": 300
+        },
+        {
+          "type": "https://jsonplaceholder.typicode.com/users"
+        },
+        {
+          "key": "Cmd+Enter"
+        },
+        {
+          "waitFor": "/\\b200\\b/.test(document.body.innerText)",
+          "timeout": 20000
+        },
+        {
+          "wait": 1000
+        },
+        {
+          "move": [700, 880]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "tools/volt-client-4",
+      "page": "tools/volt-client.mdx",
+      "alt": "The Kind of request menu open from the badge beside the URL box",
+      "caption": "Change the kind from its badge.",
+      "scene": [
+        {
+          "palette": "Volt Client: New HTTP Request",
+          "after": 2500
+        },
+        {
+          "click": "New request",
+          "optional": true,
+          "after": 800
+        },
+        {
+          "eval": "document.querySelector('.volt-http-urlgroup button').click()"
+        },
+        {
+          "waitFor": "!!document.querySelector('[aria-label=\"Kind of request\"]')",
+          "timeout": 5000
+        },
+        {
+          "wait": 600
+        },
+        {
+          "move": [700, 880]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "tools/volt-client-5",
+      "page": "tools/volt-client.mdx",
+      "alt": "The Import dialog with a pasted cURL command and the buttons Choose File, Cancel and Import",
+      "caption": "Paste or drop what you have.",
+      "scene": [
+        {
+          "palette": "Volt Client: New HTTP Request",
+          "after": 2500
+        },
+        {
+          "click": "Import",
+          "after": 1000
+        },
+        {
+          "eval": "document.querySelector('textarea.volt-http-import').focus()"
+        },
+        {
+          "type": "curl 'https://api.example.com/orders?status=paid' -H 'Accept: application/json'"
+        },
+        {
+          "wait": 600
+        },
+        {
+          "move": [700, 880]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "tools/workflows-2",
+      "page": "tools/workflows.mdx",
+      "alt": "The Templates tab of the workflow library",
+      "caption": "Templates to start from.",
+      "scene": [
+        {
+          "palette": "Agent: Show Workflows",
+          "after": 2000
+        },
+        {
+          "click": "Templates",
+          "after": 1500
+        },
+        {
+          "move": [1100, 880]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "tools/workflows-3",
+      "page": "tools/workflows.mdx",
+      "alt": "The workflow builder with the Implement, test and review loop template as connected nodes on the canvas",
+      "caption": "A workflow in the builder.",
+      "scene": [
+        {
+          "palette": "Agent: Show Workflows",
+          "after": 2000
+        },
+        {
+          "click": "Templates",
+          "after": 1200
+        },
+        {
+          "click": "Implement, test and review loop",
+          "after": 1200
+        },
+        {
+          "click": "Use Template",
+          "after": 3000
+        },
+        {
+          "move": [1100, 880]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "tools/workflows-4",
+      "page": "tools/workflows.mdx",
+      "alt": "The node panel open in the workflow builder with a search for shell",
+      "caption": "Search for a node to add.",
+      "scene": [
+        {
+          "palette": "Agent: Show Workflows",
+          "after": 2000
+        },
+        {
+          "click": "Templates",
+          "after": 1200
+        },
+        {
+          "click": "Implement, test and review loop",
+          "after": 1200
+        },
+        {
+          "click": "Use Template",
+          "after": 3000
+        },
+        {
+          "clickMatch": "^Add (a )?node$",
+          "after": 1000
+        },
+        {
+          "type": "shell"
+        },
+        {
+          "wait": 800
+        },
+        {
+          "move": [1100, 880]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "tools/workflows-5",
+      "page": "tools/workflows.mdx",
+      "alt": "A simulated run in the workflow builder with the Executions panel listing its steps",
+      "caption": "A simulated run in the Executions panel.",
+      "scene": [
+        {
+          "palette": "Agent: Show Workflows",
+          "after": 2000
+        },
+        {
+          "click": "Templates",
+          "after": 1200
+        },
+        {
+          "click": "Implement, test and review loop",
+          "after": 1200
+        },
+        {
+          "click": "Use Template",
+          "after": 3000
+        },
+        {
+          "click": "Simulate",
+          "after": 1500
+        },
+        {
+          "waitFor": "document.body.innerText.includes('Succeeded in')",
+          "timeout": 60000
+        },
+        {
+          "move": [1100, 880]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "tools/motion",
+      "page": "tools/motion.mdx",
+      "alt": "A Motion film open in its player beside the chat, with a timeline under the picture",
+      "caption": "A film in the Motion player, beside the chat that made it.",
+      "scene": [
+        {
+          "key": "Cmd+N",
+          "after": 2500
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context"
+        },
+        {
+          "type": "Open a Motion piece at promo/launch.html from the launch template with motion_open. Change nothing else. When it is open, reply with exactly: FILM IS OPEN"
+        },
+        {
+          "click": "Send",
+          "after": 2000
+        },
+        {
+          "waitFor": "(document.body.innerText.match(/FILM IS OPEN/g) || []).length > 1",
+          "timeout": 300000
+        },
+        {
+          "wait": 3000
+        },
+        {
+          "move": [700, 880]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "tools/motion-2",
+      "page": "tools/motion.mdx",
+      "alt": "A deck made with Motion open as slides beside the chat that made it",
+      "caption": "A deck opens as slides.",
+      "scene": [
+        {
+          "key": "Cmd+N",
+          "after": 2500
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context"
+        },
+        {
+          "type": "Open a Motion piece at decks/shopfront.html from the deck template with motion_open. Change nothing else. When it is open, reply with exactly: DECK IS OPEN"
+        },
+        {
+          "click": "Send",
+          "after": 2000
+        },
+        {
+          "waitFor": "(document.body.innerText.match(/DECK IS OPEN/g) || []).length > 1",
+          "timeout": 300000
+        },
+        {
+          "wait": 3000
+        },
+        {
+          "move": [700, 880]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "tools/studio-3",
+      "page": "tools/studio.mdx",
+      "alt": "The Agent menu open in Volt Studio, with ready requests such as Make a Rough Cut and Add Titles",
+      "caption": "Ready requests in the Agent menu.",
+      "scene": [
+        {
+          "key": "Cmd+N",
+          "after": 2500
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context"
+        },
+        {
+          "type": "Use ffmpeg to make three 4 second 1280x720 H.264 test clips with a tone in footage/ (gradients, mandelbrot, testsrc2). Then open them as a new Studio project footage/promo.voltstudio with studio_open. When it is open, reply with exactly: PROJECT IS OPEN"
+        },
+        {
+          "click": "Send",
+          "after": 2000
+        },
+        {
+          "waitFor": "!!document.querySelector('.volt-studio') && (document.body.innerText.match(/PROJECT IS OPEN/g) || []).length > 1",
+          "timeout": 300000
+        },
+        {
+          "wait": 3000
+        },
+        {
+          "click": "Agent",
+          "in": ".volt-studio",
+          "after": 900
+        },
+        {
+          "waitFor": "document.body.innerText.includes('Make a Rough Cut')",
+          "timeout": 5000
+        },
+        {
+          "move": [500, 880]
+        }
+      ],
+      "clip": null
+    }
+  ]
+}

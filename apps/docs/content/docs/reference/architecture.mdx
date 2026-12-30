@@ -1,24 +1,18 @@
 ---
 title: Architecture
 description: >-
-  How Volt is built: a VS Code fork with an Electron main process, the agent window, the agent server,
-  ACP providers such as Claude Code and Codex, the host MCP tools bridge, the tool engine, the
-  orchestrator, the sandbox, Volt Relay and cloud machines.
+  How Volt is built and what runs on your machine: the VS Code fork, the agent window, the agent server, ACP
+  agents such as Claude Code and Codex, the host MCP server, the sandbox, relay and runners.
 icon: Network
+keywords: [how it works, internals, processes, source code layout, contributing, ACP, orchestrator, agent server port]
 ---
 
-This page describes the processes Volt runs, what each one owns, and how a message travels from the composer to an
-agent and back. It is written for contributors and for anyone who wants to know what runs on their machine.
+Volt is a fork of the VS Code core (Code - OSS) with an agent window, a runtime for models and agent CLIs, and platform
+services around them.
 
-## The short version
-
-Volt is a fork of the VS Code core (Code - OSS). The editor, extension host, terminal and settings are VS Code's.
-Volt adds an agent window, a runtime that runs models and agent CLIs, and platform services around them. The rest is
-kept close to upstream so new VS Code releases can be merged.
-
-The workbench never embeds a provider SDK. The UI talks to a runtime service. The runtime decides which model or agent
-runs, asks the access broker before a tool touches your machine, and uses platform services for processes, git and the
-loopback MCP server that gives agents Volt's tools.
+The editor, extension host, terminal and settings are VS Code's, kept close to upstream so new releases can be merged. The
+workbench never embeds a provider SDK: the UI talks to a runtime service, which decides which model or agent runs and asks
+the access broker before a tool touches your machine.
 
 ## Processes and data flow
 
@@ -75,14 +69,13 @@ You send "Fix the failing login test" to Claude Code in a sandboxed chat.
 1. The agent window sends the message to the agent server over the WebSocket.
 2. The orchestrator records it as an event, then starts the turn.
 3. `SandboxManager` starts Claude Code in the chat's sandbox, if it is not running yet. Volt passes it the message over ACP.
-4. Claude Code calls its model. The request goes through the network broker, which allows the agent's own API.
+4. Claude Code calls its model through the network broker, which allows the agent's own API.
 5. Claude Code calls Volt's `tests` tool over MCP. The sandbox gate and the access broker check the call, and the tests run in the chat's sandbox.
 6. The reply, tool calls and edits stream back as numbered events. Every connected window, browser and phone shows them.
 
 ## The Electron main process
 
-The main process starts windows and hosts the platform services under `src/vs/platform`. Volt's services there
-include:
+It starts windows and hosts the platform services under `src/vs/platform`:
 
 | Service | What it does |
 | --- | --- |
@@ -119,8 +112,7 @@ The renderer is VS Code's workbench. Volt's UI lives in `src/vs/workbench/contri
 
 ## The runtime
 
-`src/vs/workbench/services/voltRuntime` is the runtime. It holds the providers, the ACP bridges, the native model
-loop, the access broker, the tools and the history.
+`src/vs/workbench/services/voltRuntime` holds everything that runs a model or an agent:
 
 | Part | What it does |
 | --- | --- |
@@ -134,18 +126,18 @@ loop, the access broker, the tools and the history.
 
 ### ACP providers
 
-Volt runs agent CLIs such as Claude Code and Codex as separate processes and talks to them over the Agent Client
-Protocol (ACP), JSON-RPC on the process's standard input and output. Your plan and sign-in stay with the CLI. When an
-ACP adapter is not installed, Volt launches a pinned version of it through `npx`.
+Volt runs agent CLIs such as [Claude Code](/docs/providers/claude) and [Codex](/docs/providers/codex) as separate processes
+and talks to them over the Agent Client Protocol (ACP): JSON-RPC on standard input and output.
 
-On macOS and Linux the agent's whole process tree runs inside the chat's [sandbox](/docs/security/sandbox). File
-operations the agent routes through Volt (ACP `fs/*`) are checked against the same policy.
+- Your plan and sign-in stay with the CLI.
+- When an ACP adapter is not installed, Volt launches a pinned version of it through `npx`.
+- On macOS and Linux the whole process tree runs inside the chat's [sandbox](/docs/security/sandbox). File operations the agent routes through Volt (ACP `fs/*`) are checked against the same policy.
 
 ### The host tools bridge
 
-Agents get Volt's tools through an MCP server bound to `127.0.0.1` on a random port. Each session gets its own bearer
-token and URL (`/mcp/<sessionId>`). A request needs the token, a loopback `Host` header and no `Origin` header, so web
-pages cannot call it. Every call is gated by the calling chat's sandbox, its mode and its approvals.
+Agents get Volt's tools through an MCP server on `127.0.0.1`, on a random port. Each session gets its own bearer token and
+URL (`/mcp/<sessionId>`). A request needs the token, a loopback `Host` header and no `Origin` header, so web pages cannot
+call it. Every call is gated by the calling chat's sandbox, its mode and its approvals.
 
 ### The tool engine
 
@@ -158,22 +150,25 @@ Every tool call passes through the tool engine, whichever model made it. It:
 - keeps a long result and returns its ends, with `tool_output` to read more;
 - plans batches (`tool_batch`) and measures tool use (`tool_report`).
 
-Permissions are not its business. Each call still goes through the sandbox gate, the mode and the approvals, and what
-they refuse is never retried or worked around.
+It does not decide permissions. What the sandbox gate, the mode or the approvals refuse is never retried or worked around.
 
 ### The orchestrator
 
-The orchestrator owns the state of every chat. Clients send typed commands. A decider turns a command and the current
-state into events, a projector folds events into state, and a scheduler derives follow-up events: dispatch the next
-queued prompt, start a queued subagent, wake a parent with its children's reports. Events are persisted before any
-side effect runs, so a crash between "decided" and "done" is visible and recoverable.
+The orchestrator owns the state of every chat, including subagents, teams (`spawn_team`), councils, run groups and queues.
 
-Subagents, teams (`spawn_team`), councils, run groups and queues are all orchestrator state.
+| Part | Job |
+| --- | --- |
+| Commands | What clients send, typed |
+| Decider | Turns a command and the current state into events |
+| Projector | Folds events into state |
+| Scheduler | Derives follow-up events: dispatch the next queued prompt, start a queued subagent, wake a parent with its children's reports |
+
+Events are persisted before any side effect runs, so a crash between "decided" and "done" is visible and recoverable.
 
 ## The agent server
 
-The agent server (`src/vs/server/node/voltAgent`) is the process that runs agents and keeps the chat history. It runs
-outside the window, so chats keep working when a window reloads or closes.
+The agent server (`src/vs/server/node/voltAgent`) runs agents and keeps the chat history. It runs outside the window, so
+chats keep working when a window reloads or closes.
 
 | Fact | Value |
 | --- | --- |
@@ -182,36 +177,38 @@ outside the window, so chats keep working when a window reloads or closes.
 | Port | Stable per profile, in the range 47100 to 47899 |
 | Protocol | JSON text frames over one WebSocket at `/ws` |
 | Token | A random value in a file only you can read |
+| Clients | The desktop agent window, the browser workbench from `npx volt-run`, and the phone app |
+| Also serves | The workbench to browsers, files, git, terminals, checkpoints, pairing and the relay connection |
 
-- **Clients.** The desktop agent window, the browser workbench that `npx volt-run` opens, and the phone app all connect to the same server.
 - **Ordering.** The server numbers every event. A client that sees a gap reconnects and resumes from the last event it applied, or reloads snapshots.
-- **Restarts.** A restarted server means clients reload. Durable state lives in the history and orchestrator files, not in the event log.
+- **Restarts.** Clients reload. Durable state lives in the history and orchestrator files, not in the event log.
 - **The network.** The server listens on your computer only, until you add a device or start it with `--host 0.0.0.0`. See [Web and phone](/docs/remote/web-and-phone).
-
-It also serves the workbench to browsers, files, git, terminals, checkpoints, pairing and the relay connection.
 
 ## The sandbox
 
-`SandboxManager` is the one place a sandboxed process starts. It probes the platform backend (Seatbelt on macOS,
-bubblewrap on Linux), resolves the policy to real paths, launches, waits for the backend to confirm, and kills the
-whole tree at the end. A network broker filters each run's traffic by host. A grant store records what you allowed.
-See [Sandbox](/docs/security/sandbox).
+`SandboxManager` is the one place a sandboxed process starts. It probes the platform backend, resolves the policy to real
+paths, launches, waits for the backend to confirm, and kills the whole tree at the end. A network broker filters each run's
+traffic by host, and a grant store records what you allowed. See
+[How the sandbox is built](/docs/security/sandbox#how-the-sandbox-is-built).
 
 ## The code index
 
-Volt keeps a local index of each project so agents search in milliseconds instead of re-reading files:
-`instant_grep` (regex or literal search from a trigram index), `find_symbol` (declarations by name) and `find_files`
-(fuzzy file names). A sandboxed chat searches a confined index and gets only what it may read.
+A local index of each project lets agents search in milliseconds instead of re-reading files. A sandboxed chat searches a
+confined index and gets only what it may read.
+
+| Tool | Searches |
+| --- | --- |
+| `instant_grep` | Regex or literal text, from a trigram index |
+| `find_symbol` | Declarations by name |
+| `find_files` | Fuzzy file names |
 
 ## Relay, runners and cloud machines
 
 | Piece | What it is |
 | --- | --- |
 | [Volt Relay](/docs/remote/relay) (`apps/relay`) | A small server you host. It holds webhooks while Volt is offline and passes tasks to runners. |
-| Runner (`volt-runner`) | Runs Volt tasks for a relay on another machine, with its own agent credentials |
+| Runner (`volt-runner`) | Runs Volt tasks for a relay on another machine, with its own agent credentials, in Volt's OS sandbox where it loads (macOS, and Linux with bubblewrap) |
 | [Cloud machines](/docs/remote/cloud-machines) (`voltCloud`) | AWS machines Volt starts in your account, reached over Tailscale or through a relay |
-
-A runner runs its agents in Volt's OS sandbox where it loads (macOS, and Linux with bubblewrap).
 
 ## Other apps in the repository
 

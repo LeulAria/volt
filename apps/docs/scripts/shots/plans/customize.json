@@ -1,0 +1,180 @@
+{
+  "section": "customize",
+  "shots": [
+    {
+      "id": "customize/appearance-2",
+      "page": "customize/appearance.mdx",
+      "alt": "The Appearance page of Volt Settings with the Mode control and the color theme list beside it",
+      "caption": "Settings > Appearance.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 2000
+        },
+        {
+          "click": "Appearance",
+          "in": ".volt-settings-sidebar",
+          "after": 1500
+        },
+        {
+          "move": [1100, 20]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "customize/appearance-3",
+      "page": "customize/appearance.mdx",
+      "alt": "The Chat Background section with Picture, Dim, Pixel Grid and Behind Conversations",
+      "caption": "Pick a built-in picture or upload your own.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 2000
+        },
+        {
+          "click": "Appearance",
+          "in": ".volt-settings-sidebar",
+          "after": 1500
+        },
+        {
+          "eval": "([...document.querySelectorAll('.volt-settings-main *')].find(e => !e.children.length && e.textContent.trim() === 'Chat Background').scrollIntoView({ block: 'start' }), true)"
+        },
+        {
+          "move": [1100, 20]
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "customize/customize-volt-3",
+      "page": "customize/customize-volt.mdx",
+      "alt": "The Switch Layout picker listing Volt, Focus, Review and VS Code",
+      "caption": "Switch Layout\u2026 lists every layout.",
+      "scene": [
+        {
+          "palette": "Volt: Switch Layout",
+          "after": 1500
+        },
+        {
+          "move": [1100, 800]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "customize/customize-volt-4",
+      "page": "customize/customize-volt.mdx",
+      "alt": "The Plugin Layout page listing buttons, chips and menus with the place each one sits in",
+      "caption": "Settings > Plugin Layout.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 2000
+        },
+        {
+          "click": "Plugin Layout",
+          "in": ".volt-settings-sidebar",
+          "after": 1500
+        },
+        {
+          "move": [1100, 20]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "customize/customize-volt-5",
+      "page": "customize/customize-volt.mdx",
+      "alt": "The Switch Look picker listing None, Soft, Compact and Square",
+      "caption": "Switch Look\u2026 lists every look.",
+      "scene": [
+        {
+          "palette": "Volt: Switch Look",
+          "after": 1500
+        },
+        {
+          "move": [1100, 800]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "customize/mcp-servers-3",
+      "page": "customize/mcp-servers.mdx",
+      "alt": "The Connected agents page of Volt Settings with the Allow outside agents switch",
+      "caption": "Settings > Connected agents.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 2000
+        },
+        {
+          "click": "Volt",
+          "in": ".volt-settings-sidebar",
+          "after": 1500
+        },
+        {
+          "click": "Connected agents",
+          "in": ".volt-settings-inspect-list",
+          "after": 1500
+        },
+        {
+          "move": [1100, 20]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "customize/plugins",
+      "page": "customize/plugins.mdx",
+      "alt": "The Views list on the Plugin Layout page, with the place each view opens in",
+      "caption": "Users decide where your buttons and views sit in Settings > Plugin Layout.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 2000
+        },
+        {
+          "click": "Plugin Layout",
+          "in": ".volt-settings-sidebar",
+          "after": 1500
+        },
+        {
+          "eval": "([...document.querySelectorAll('.volt-settings-main *')].find(e => !e.children.length && e.textContent.trim() === 'Views')?.scrollIntoView({ block: 'start' }), true)"
+        },
+        {
+          "move": [1100, 20]
+        },
+        {
+          "wait": 500
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "customize/settings-2",
+      "page": "customize/settings.mdx",
+      "alt": "Volt Settings with All Settings > Volt open and Volt's own pages listed",
+      "caption": "All Settings > Volt lists Volt's own pages.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 2000
+        },
+        {
+          "click": "Volt",
+          "in": ".volt-settings-sidebar",
+          "after": 1500
+        },
+        {
+          "move": [1100, 20]
+        }
+      ],
+      "clip": null
+    }
+  ]
+}

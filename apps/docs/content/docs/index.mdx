@@ -1,94 +1,47 @@
 ---
 title: Overview
 description: >-
-  What Volt is, where to start, the most common tasks, and how the Volt documentation is organized:
-  agents, workspace, tools, remote, settings, security and reference.
+  Volt documentation: install Volt, connect Claude Code, Codex or an API key, run and review agents, and find
+  every feature, setting and fix.
 icon: Rocket
+keywords: [getting started, documentation home, what is Volt, AI IDE, coding agents, docs map]
 ---
 
-This page says what Volt is, points you to the right section, and lists the tasks people look up most.
-
-## What Volt is
-
-Volt is an open-source AI coding workspace built on the VS Code core. The chat, the code, Git, a browser and a
-terminal share one window, and your extensions, themes, keybindings, language servers and debuggers come along. Volt
-is MIT licensed and in public beta.
-
-Volt does not sell tokens. It drives the agent tools you already use with the sign-in you already have, or a model you
-point it at.
-
-| What you get | In short |
-| --- | --- |
-| Agents in one window | Claude Code, Codex, OpenCode, Cursor (early access), Grok (early access), Antigravity, Kimi and any Agent Client Protocol agent, side by side. |
-| Direct model access | OpenAI, Anthropic, Gemini, OpenRouter, any OpenAI-compatible endpoint, Ollama and LM Studio, driven by Volt's own tool loop. |
-| Worktrees | A chat can have its own Git checkout, so parallel agents do not overwrite each other. |
-| Review | Every agent edit is pending until you keep or undo it, hunk by hunk. Each turn is checkpointed in Git. |
-| Browser and devices | An in-app browser the agent can drive and you can annotate, and device previews. |
-| Web and phone | Open Volt in a browser with `npx volt-run`, and pair a phone. |
-| Cloud machines | Run chats on a machine in your own AWS account or on another computer you own. |
-| Sandbox | On macOS and Linux a new chat runs in an OS sandbox, with access modes from Supervised to Full access. |
-
-<Callout type="info" title="Public beta">
-  Volt is below 1.0 and changes between releases. macOS is the platform Volt is developed and tested on; the Windows
-  and Linux builds come from the same pipeline but have had little testing. The [changelog](/changelog) lists what
-  changed in each release.
-</Callout>
-
-## Start here
+Volt is an open-source AI coding workspace on the VS Code core: agents, code, Git, a browser and a terminal in one window.
 
 <Cards>
-  <Card title="Get Started" href="/docs/get-started/install" description="Install Volt, run your first chat, and learn the window and its concepts." />
-  <Card title="Agents" href="/docs/agents/chats" description="Tasks and chats, the Inbox, models and providers, accounts, modes and access, the composer, subagents, worktrees and usage." />
+  <Card title="Get Started" href="/docs/get-started/install" description="Install Volt, run your first chat and learn the window." />
+  <Card title="Providers" href="/docs/providers" description="Set up Claude Code, Codex, Cursor, OpenCode, API keys and local models." />
+  <Card title="Agents" href="/docs/agents/chats" description="Tasks and chats, the Inbox, models, access, the composer, subagents, worktrees and usage." />
   <Card title="Workspace" href="/docs/workspace/changes-and-review" description="Review changes, commit, pull requests, terminals, the browser, devices, Scratch, Canvas, Notes and the Library." />
-  <Card title="Tools" href="/docs/tools/volt-client" description="Volt Client, Volt Studio, Motion, Automations, Workflows, Fleet, Tickets, Sound, Slack, Telegram and other chat apps." />
-  <Card title="Remote" href="/docs/remote/web-and-phone" description="Volt in a browser and on a phone, links that open in Volt, remote devices, Volt Relay and cloud machines." />
-  <Card title="Customize" href="/docs/customize/settings" description="Settings, appearance, Customize Volt, skills and plugins, MCP servers and agent resources." />
-  <Card title="Security" href="/docs/security/sandbox" description="The sandbox, access modes and permissions, credentials and privacy." />
-  <Card title="Reference" href="/docs/reference/architecture" description="Architecture, host tools, the CLI, troubleshooting and the FAQ." />
+  <Card title="Tools" href="/docs/tools/volt-client" description="Volt Client, Studio, Motion, Automations, Workflows, Fleet, Tickets, Sound and chat apps such as Slack and Telegram." />
+  <Card title="Remote" href="/docs/remote/web-and-phone" description="Volt in a browser or on a phone, links that open in Volt, remote devices, Volt Relay and cloud machines." />
+  <Card title="Customize" href="/docs/customize/settings" description="Settings, appearance, skills, plugins, MCP servers and agent resources." />
+  <Card title="Security" href="/docs/security/sandbox" description="The sandbox, permissions, credentials and privacy." />
+  <Card title="Reference" href="/docs/reference/troubleshooting" description="Troubleshooting, FAQ, the CLI, host tools and architecture." />
 </Cards>
 
 ## New to Volt
 
-Read these four pages in order. They take you from a download to a merged change.
+1. [Install Volt](/docs/get-started/install) on macOS, Windows or Linux.
+2. Follow the [quickstart](/docs/get-started/quickstart): open a project, pick an agent, send a prompt, review and commit.
+3. Learn the words in [Concepts](/docs/get-started/concepts): projects, chats, agents, models, providers, worktrees, turns and steps.
+4. Take the [window tour](/docs/get-started/window-tour) to name every part of the agent window.
 
-<Steps>
-<Step>
+## Connect a provider
 
-### Install Volt
+Volt does not sell tokens. It uses the sign-in you already have, or a model you point it at.
 
-[Install Volt](/docs/get-started/install) on macOS, Windows or Linux.
-
-</Step>
-<Step>
-
-### Run the quickstart
-
-The [quickstart](/docs/get-started/quickstart) opens a project, picks an agent and a model, sends a prompt, reviews
-the result and commits it.
-
-</Step>
-<Step>
-
-### Learn the words
-
-[Concepts](/docs/get-started/concepts) explains projects, chats, agents, models, providers, worktrees, turns and steps.
-
-</Step>
-<Step>
-
-### Tour the window
-
-The [window tour](/docs/get-started/window-tour) names every part of the agent window, so the rest of the docs make
-sense.
-
-</Step>
-</Steps>
+| Type | Guides |
+| --- | --- |
+| Agents | [Claude Code](/docs/providers/claude), [Codex](/docs/providers/codex), [Cursor](/docs/providers/cursor) (early access), [OpenCode](/docs/providers/opencode), [Antigravity](/docs/providers/antigravity), [Grok](/docs/providers/grok) (early access), [Kimi](/docs/providers/kimi), [Muse](/docs/providers/muse), [Pi](/docs/providers/pi), [fx](/docs/providers/fx), and any Agent Client Protocol agent |
+| API keys | [Anthropic](/docs/providers/anthropic), [OpenAI](/docs/providers/openai), [OpenRouter](/docs/providers/openrouter), [Gemini](/docs/providers/gemini), [any OpenAI-compatible endpoint](/docs/providers/openai-compatible) |
+| Local models | [Ollama](/docs/providers/ollama), [LM Studio](/docs/providers/lm-studio) |
 
 ## Popular tasks
 
 | I want to | Go to |
 | --- | --- |
-| Connect Claude Code, Codex or an API key | [Models and providers](/docs/agents/models-and-providers) |
 | Use more than one Claude account | [Accounts](/docs/agents/accounts) |
 | Decide what an agent may do without asking | [Modes and access](/docs/agents/modes-and-access) |
 | Queue a message or steer a running agent | [Queue and steering](/docs/agents/queue-and-steering) |
@@ -113,28 +66,16 @@ sense.
 | Learn a shortcut | [Keyboard shortcuts](/docs/get-started/keyboard-shortcuts) |
 | Fix a problem | [Troubleshooting](/docs/reference/troubleshooting) |
 
-## How the docs are organized
+To find anything by name, search from the top of the page. Setting IDs such as `volt.agent.chatBudgetUsd` and button names
+such as **Keep All** work too.
 
-The sidebar on the left has eight sections. Each page starts with one paragraph that says what it covers, and its
-headings are listed on the right.
-
-| Section | What it answers |
-| --- | --- |
-| **Get Started** | How do I install Volt and what am I looking at? |
-| **Agents** | How do I talk to agents, choose models and control what they do? |
-| **Workspace** | How do I review, commit and use the tools beside the chat? |
-| **Tools** | What are Volt Client, Studio, Automations, Workflows and Fleet, and how do I connect a chat app? |
-| **Remote** | How do I run Volt somewhere other than this window? |
-| **Customize** | Which settings exist, and how do I change how Volt looks and what agents can use? |
-| **Security** | What can an agent reach, and what leaves my computer? |
-| **Reference** | How is Volt built, and where are the lists: host tools, CLI, FAQ? |
-
-To find something by name, use search at the top of the page. It indexes every title, description and heading, so
-searching for a setting ID such as `volt.agent.chatBudgetUsd` or a button name such as **Keep All** finds its page.
+<Callout type="info" title="Public beta">
+  Volt is MIT licensed, below 1.0 and changes between releases. It is developed and tested on macOS; the Windows and Linux
+  builds have had little testing. The [changelog](/changelog) lists what changed.
+</Callout>
 
 ## Get help
 
 - Ask in [Discord](https://discord.gg/SJ97jqDVN).
-- [Open an issue](https://github.com/LeulAria/volt/issues/new/choose) on GitHub. The source is at
-  [github.com/LeulAria/volt](https://github.com/LeulAria/volt).
+- [Open an issue](https://github.com/LeulAria/volt/issues/new/choose) on [GitHub](https://github.com/LeulAria/volt).
 - Read [Troubleshooting](/docs/reference/troubleshooting) and the [FAQ](/docs/reference/faq).

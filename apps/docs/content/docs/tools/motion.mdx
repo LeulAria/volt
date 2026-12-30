@@ -1,14 +1,14 @@
 ---
 title: Motion
 description: >-
-  Motion is how Volt agents make films, promo videos, product shots, decks on reveal.js, posters, social cards and 3D
-  scenes with Three.js or Babylon.js from code, show them live beside the chat, check them and render them to MP4, PNG
-  or PDF.
+  Ask an agent for a promo video, product shot, reveal.js deck, poster, social cards or a Three.js or Babylon.js 3D
+  scene, watch it live beside the chat, and render it to MP4, PNG or PDF.
 icon: Film
+keywords: [make a video, launch video, presentation, slides, animation, social media images, 3d, motion graphics]
 ---
 
-With Motion, agents make films, decks, posters, social cards and 3D scenes from code. You ask in a chat, watch the
-piece live beside it, and get an MP4, a PNG or a PDF.
+With Motion, agents make films, decks, posters, social cards and 3D scenes from code. Ask in a chat, watch the piece
+live beside it, and get an MP4, a PNG or a PDF.
 
 <Screenshot src="/docs/shots/tools/motion.webp" alt="A Motion film open in its player beside the chat, with a timeline under the picture" caption="A film in the Motion player, beside the chat that made it." />
 
@@ -16,21 +16,24 @@ piece live beside it, and get an MP4, a PNG or a PDF.
   New in Volt 0.0.8.
 </Callout>
 
-## What Motion is
+A Motion piece is an `.html` file in your project, so you can read it, change it, commit it and ask for another pass. It
+reaches images, recordings, sounds and `.glb` models beside it by relative links.
 
-A Motion piece is an `.html` file in your project. The page draws a film, a scene or a set of pages with code, and
-files beside it (images, recordings, sounds, `.glb` models) are reached by relative links. Volt shows the page live
-beside the chat, steps its clock frame by frame to render it, and measures the result so the agent can fix what eyes
-miss.
+<Callout type="info" title="Motion or Studio?">
+  Motion makes pictures from code and assets. [Volt Studio](/docs/tools/studio) edits footage you already have. A film
+  rendered by Motion can go into a Studio project as a clip.
+</Callout>
 
-Because the piece is code in your project, you can read it, change it, commit it and ask for another pass.
+## Ask for a piece
 
-Motion is different from [Volt Studio](/docs/tools/studio). Studio edits footage you already have on a timeline. Motion
-makes pictures from nothing but code and assets. A film rendered by Motion can go into a Studio project as a clip.
+Say what you want in plain words:
 
-## What you can ask for
+- "Make a 15 second launch video for this app, using its real screens."
+- "Turn `docs/roadmap.md` into a deck and export it as a PDF."
+- "Make a set of five LinkedIn cards about the 0.0.7 release."
+- "Render a product shot of a ceramic mug on a walnut table."
 
-Ask in a chat, in plain words. The agent starts from a template, which is a complete working example it then changes.
+The agent starts from a template, a complete working example it then changes:
 
 | Template | What it makes |
 | --- | --- |
@@ -50,26 +53,19 @@ Ask in a chat, in plain words. The agent starts from a template, which is a comp
 | `world` | Land and sky |
 | `game` | Something to drive |
 
-Example prompts:
+## Watch it and leave notes
 
-- "Make a 15 second launch video for this app, using its real screens."
-- "Turn `docs/roadmap.md` into a deck and export it as a PDF."
-- "Make a set of five LinkedIn cards about the 0.0.7 release."
-- "Render a product shot of a ceramic mug on a walnut table."
+| Piece | How it opens beside the chat |
+| --- | --- |
+| Film | In a player with a timeline. Scrub it, play it, or open it at a given second. |
+| Scene or game | As the scene itself, to play. |
+| Deck | As its slides. |
 
-## Where results show
+Leave a note on a film and it goes to the chat beside it, so the agent knows which moment you mean. With no chat open,
+the note is kept with your comments.
 
-`motion_open` shows the piece beside the chat, live:
-
-- A **film** opens in a player with a timeline. Scrub it, play it, or open it at a given second.
-- A **scene** or **game** opens as the scene itself, to play.
-- A **deck** opens as its slides.
-
-You can leave a note on a film. The note goes to the chat beside it, so the agent knows which moment you mean. With no
-chat open, the note is kept with your comments.
-
-Rendered files are written beside the page with the same name: `promo.html` becomes `promo.mp4` for a video and
-`promo.png` for an image. Frames and contact sheets the agent renders to check its work show in the chat.
+Rendered files are written beside the page with the same name: `promo.html` becomes `promo.mp4` or `promo.png`. Frames
+and contact sheets the agent renders to check its work show in the chat.
 
 ## Example: a 15-second launch video from your real app
 
@@ -112,31 +108,44 @@ Turn docs/q4-review.md into a 10-slide deck at decks/q4.html. One idea per slide
 the revenue table as a chart, and don't round the numbers. Then export it as a PDF.
 ```
 
-The deck opens as slides you can step through. Point at a slide by its number: "Slide 4 has too many words. Keep the
-first sentence and drop the rest." Ask for the PDF again when you are done.
+Step through the slides and point at one by its number: "Slide 4 has too many words. Keep the first sentence and drop
+the rest." Then ask for the PDF again. Every slide exports as one PDF or as numbered PNGs.
+
+In a deck, a position counts slides from 0 instead of seconds. For pages you edit by hand, see
+[Canvas](/docs/workspace/canvas).
+
+## 3D with Three.js and Babylon.js
+
+The `world`, `game`, `product`, `shot` and `mechanism` templates are 3D scenes. Pages can import `three`,
+`three/addons/` and Volt's own stage kit under `volt/`. For a real object, the agent first uses `look` to see how it is
+built and what it is made of, then `find` and `get` for a model, a material or studio light.
 
 ## The Motion tools
 
 | Tool | What it does |
 | --- | --- |
 | `motion_guide` | Volt's creative standards, one short topic at a time: what makes each kind of work look like a studio made it, and how to produce it. |
-| `motion_assets` | Real things for films, images and decks: looks at reference pages, finds and downloads free CC0 models, materials and light, and captures a site or running app. |
-| `motion_open` | Shows a film or scene beside the chat. With a template and a path that does not exist yet, it first writes a working example there. |
+| `motion_assets` | Looks at reference pages, finds and downloads free CC0 models, materials and light, and captures a site or running app. |
+| `motion_open` | Shows a piece beside the chat. With a template and a path that does not exist yet, it first writes a working example there. |
 | `motion_render` | Draws the piece: a sheet of frames, a check, an image, a video, a play test or a site. |
+
+`motion_render` writes a file, so in a read-only mode it asks for approval first. See
+[Modes and access](/docs/agents/modes-and-access).
 
 ### Guides
 
-`motion_guide` gives the agent numbers and reasons, not rules. Topics by discipline are `ad`, `brand` (logo, identity),
-`post` (graphic art for X and feeds), `brochure` (print, PDF), `poster` (art, covers, wallpapers), `infographic`
-(diagrams), `type` and `color`. Topics by medium are `film` (video, promo, animation), `demo`, `cards`, `product`,
-`world`, `game` (Three.js, Babylon.js), `still`, `site`, `deck` (presentations on reveal.js), `document` and `sheet`.
-`direction` comes first for any creative job, and `bar` says what is accepted and what is redone.
+| Group | `motion_guide` topics |
+| --- | --- |
+| First, for any creative job | `direction` |
+| Discipline | `ad`, `brand` (logo, identity), `post` (graphic art for X and feeds), `brochure` (print, PDF), `poster` (art, covers, wallpapers), `infographic` (diagrams), `type`, `color` |
+| Medium | `film` (video, promo, animation), `demo`, `cards`, `product`, `world`, `game` (Three.js, Babylon.js), `still`, `site`, `deck` (reveal.js), `document`, `sheet` |
+| What is accepted and what is redone | `bar` |
 
 ### Assets
 
 | Operation | What it does |
 | --- | --- |
-| `look` | Opens up to 8 pages the agent found by web search and shows their largest photos in one picture, to study how a real object is built and lit before modelling it. To study, never to publish. |
+| `look` | Opens up to 8 pages the agent found by web search and shows their largest photos in one picture, to study how a real object is built and lit. To study, never to publish. |
 | `find`, `get` | Searches a free CC0 library of 3D models, scanned materials and photographed light, then downloads one into `assets/`, with textures at 1k, 2k (default) or 4k. |
 | `capture` | Takes a sharp picture of a site or running app, with the places of its parts, for a demo film or a mockup. Light or dark mode, the visible part or the whole page. |
 
@@ -146,40 +155,20 @@ first sentence and drop the rest." Ask for the PDF again when you are done.
 | --- | --- |
 | `sheet` | Labelled frames in one picture, at given seconds or spread evenly (9 by default, at most 24). The agent looks at it after every change. |
 | `check` | Measures what eyes miss. See below. |
-| `image` | One moment as a PNG, or pages as a PDF. A card set drawn as one wide picture can be cut into `card-1.png`, `card-2.png` and so on. A deck exports every slide as a PDF or numbered PNGs. |
-| `video` | An MP4. Scale 2 makes 4K of 1080p. Motion blur blends 8 moments into each frame by default. The sound is levelled to -14 LUFS by default. `draft` renders without blur and smaller. |
+| `image` | One moment as a PNG, or pages as a PDF. A card set drawn as one wide picture can be cut into `card-1.png`, `card-2.png` and so on. A deck exports every slide. |
+| `video` | An MP4. Scale 2 makes 4K of 1080p. By default, motion blur blends 8 moments into each frame and the sound is levelled to -14 LUFS. `draft` renders without blur and smaller. |
 | `play` | Runs a scene or game for a few seconds with scripted key presses and clicks, and reports how smoothly it ran. |
 | `site` | Writes the piece out as a site. |
 
 ### What a check measures
 
-- **A film** is read whole: type that cannot be read in time or against its ground, jumps, frozen parts, one speed,
-  broken loops, and sounds that miss their mark.
-- **A deck** is read slide by slide and as a whole: rhythm, titles and pictures.
-- **A still, card set or page** gets a design review for where it is seen: `feed` (cards, ads, posts), `print`
-  (brochure, poster on paper) or `screen` (slide, site, wallpaper). It flags type too small there, weak contrast, words
-  on a cut or at the edge, no hierarchy, too many colours or words, and filler.
+| Piece | What it flags |
+| --- | --- |
+| Film | Type that cannot be read in time or against its ground, jumps, frozen parts, one speed, broken loops, and sounds that miss their mark. |
+| Deck | Rhythm, titles and pictures, slide by slide and as a whole. |
+| Still, card set or page | Type too small, weak contrast, words on a cut or at the edge, no hierarchy, too many colours or words, and filler. Judged for where it is seen: `feed` (cards, ads, posts), `print` (brochure, poster on paper) or `screen` (slide, site, wallpaper). |
 
 The agent fixes what the check lists, or keeps a thing the design means and says so.
-
-## 3D with Three.js and Babylon.js
-
-Pages can import `three` and `three/addons/` and Volt's own stage kit under `volt/`. The `world`, `game`, `product`,
-`shot` and `mechanism` templates are 3D scenes. For a real object, the agent first uses `look` to see how it is built
-and what it is made of, then `find` and `get` for a model, a material or studio light.
-
-## Decks
-
-The `deck` template makes a presentation on reveal.js. Open it beside the chat to step through the slides, ask for
-changes slide by slide, and export every slide as one PDF or as numbered PNGs. In a deck, a position counts slides from
-0 instead of seconds.
-
-For documents and slides laid out as pages you edit by hand, see [Canvas](/docs/workspace/canvas).
-
-## Access
-
-`motion_render` writes a file, so in a read-only mode it asks for approval first. See
-[Modes and access](/docs/agents/modes-and-access).
 
 ## Next steps
 

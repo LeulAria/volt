@@ -1,0 +1,86 @@
+---
+title: OpenAI
+description: >-
+  Use GPT models in Volt with an OpenAI API key: get a key, add it, set the base URL, choose models, set temperature and
+  output limits, and fix common problems.
+icon: brand:openai
+keywords: [openai api key, gpt, chatgpt api, sk-, pay per token, reasoning models, api billing]
+---
+
+**OpenAI** calls OpenAI models directly with an API key, billed per token. To use a ChatGPT plan instead, use
+[Codex](/docs/providers/codex).
+
+## What you need
+
+| | |
+| --- | --- |
+| Key | An OpenAI API key (`sk-…`), from [platform.openai.com](https://platform.openai.com/api-keys) |
+| Default Base URL | `https://api.openai.com/v1` |
+
+## Add a key
+
+<Screenshot src="/docs/shots/providers/openai.webp" alt="The Add API provider form with OpenAI picked: name, API key, base URL and model id" caption="Add OpenAI with Add API provider." />
+
+<Steps>
+<Step>
+
+Open **Volt Settings › Providers & Models** and choose **Add API provider**.
+
+</Step>
+<Step>
+
+Set **Provider** to **OpenAI** and paste the key in **API key**. Leave **Base URL** as it is.
+
+</Step>
+<Step>
+
+Choose **Connect**. Volt saves the key in the OS keychain and lists the models.
+
+</Step>
+<Step>
+
+Start a chat and pick one of them under the composer.
+
+</Step>
+</Steps>
+
+To change the key later, choose **Replace Key** on the provider's page.
+
+## Change the Base URL
+
+To go through a proxy or a gateway, set **Base URL** under **Connection** and choose **Save**. The model list reloads.
+Empty uses the default. For a different service that speaks the same API, add
+[OpenAI compatible](/docs/providers/openai-compatible) instead.
+
+## Models
+
+The picker lists what your key can use. OpenAI also lists models that are not for chat; use **Filter models** and turn
+off the ones you do not want under **Models**.
+
+## Sampling
+
+Open a model's page and find **Sampling**. An empty field uses OpenAI's default.
+
+| Field | Range |
+| --- | --- |
+| **Temperature** | 0 to 2 |
+| **Top P** | 0 to 1 |
+| **Max output tokens** | A whole number |
+
+OpenAI's reasoning models do not take temperature or top P, so Volt leaves them out.
+
+## Troubleshooting
+
+- **API key reads Not set:** choose **Add Key** and paste it.
+- **Only four models are listed:** OpenAI did not return your list, so Volt shows a short built-in one. Check the key
+  with **Replace Key**, then choose **Check providers now**.
+- **Can't be reached:** check **Base URL** under **Connection**, and your network or proxy.
+- **You expected your ChatGPT plan to pay:** a key bills per token. Use [Codex](/docs/providers/codex).
+
+## Next steps
+
+<Cards>
+  <Card title="Codex" href="/docs/providers/codex" description="Use your ChatGPT plan through Codex." />
+  <Card title="OpenAI compatible" href="/docs/providers/openai-compatible" description="Any other endpoint with the same API." />
+  <Card title="Usage" href="/docs/agents/usage" description="An estimate of what your API models cost." />
+</Cards>

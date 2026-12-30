@@ -1,13 +1,14 @@
 ---
 title: Tasks and chats
 description: >-
-  Create, name, pin, group, snooze, settle, archive and search chats in the Tasks list, and read
-  what each chat state means: Working, Needs your approval, Done, Stopped and Draft.
+  Start, name, pin, group, snooze, settle, archive and search chats in the Tasks list, and read what each
+  chat state means: Working, Needs your approval, Done, Stopped and Draft.
 icon: MessageSquare
+keywords: [new chat, conversation, sidebar, chat history, rename chat, archive chat, chat status, resume chat]
 ---
 
-**Tasks** in the sidebar's icon column lists all your work. Each row is a task: a chat plus what Volt knows about it, such as
-its state, changes and pull requests. The conversation itself is still called a chat.
+A chat is one conversation with one agent in one project. **Tasks** in the sidebar's icon column lists every chat and
+what it is doing. Each row is a task: the chat plus what Volt knows about it, such as its state, changes and pull requests.
 
 This page covers how to start a chat, how to keep the list tidy, and what the state on each row tells you. For only the
 chats that need you, open the [Inbox](/docs/agents/inbox).
@@ -16,99 +17,75 @@ chats that need you, open the [Inbox](/docs/agents/inbox).
 
 ## Start a chat
 
-<Steps>
-<Step>
+1. **Add a project:** a folder on this computer, a Git URL or a GitHub repository. Chats are listed under their project.
+2. **Open a new chat** with <kbd>⌘</kbd><kbd>N</kbd> (<kbd>Ctrl</kbd><kbd>N</kbd> on Windows and Linux) or **New Agent** in
+   the command palette.
+3. **Pick a [model](/docs/agents/models-and-providers)** under the [composer](/docs/agents/composer), type what you want
+   and press <kbd>Enter</kbd>.
+4. **Review the result.** Every edit is pending until you keep or undo it. See
+   [Changes and review](/docs/workspace/changes-and-review).
 
-### Add a project
-
-Add a folder on this computer, a Git URL or a GitHub repository. Chats are listed under their project.
-
-</Step>
-<Step>
-
-### Open a new chat
-
-Press <kbd>⌘</kbd><kbd>N</kbd> (<kbd>Ctrl</kbd><kbd>N</kbd> on Windows and Linux), or run **New Agent** from the
-command palette. To chat without a project folder, run **New Chat Without Project**:
-<kbd>⌘</kbd><kbd>⌥</kbd><kbd>N</kbd> (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>N</kbd>).
-
-</Step>
-<Step>
-
-### Pick a model and send
-
-Choose the model in the model picker under the composer, type what you want and press <kbd>Enter</kbd>. See
-[Models and providers](/docs/agents/models-and-providers) and [The composer](/docs/agents/composer).
-
-</Step>
-<Step>
-
-### Review the result
-
-Every edit an agent makes is pending until you keep or undo it. See
-[Changes and review](/docs/workspace/changes-and-review).
-
-</Step>
-</Steps>
+To chat without a project folder, run **New Chat Without Project**: <kbd>⌘</kbd><kbd>⌥</kbd><kbd>N</kbd>
+(<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>N</kbd>).
 
 ## Chat states
 
-Each row in the chat list shows what its chat is doing.
-
 | State | What it means |
 | --- | --- |
-| **Working** | The agent is running a turn. The row shows how long it has worked. |
-| **Needs your approval to continue** | The agent is waiting for you to approve an action or answer a question. |
-| **Waiting on its subagents** | The chat delegated work and waits for the reports. The row also shows how many subagents are at work. |
+| **Working** | The agent is running a turn. The row shows for how long. |
+| **Needs your approval to continue** | The agent waits for an approval or an answer. |
+| **Waiting on its subagents** | The chat delegated work and waits for the reports. The row counts the subagents at work. |
 | **Done** | The last turn finished. |
-| **Stopped** | The last run was stopped. A row can also say that the last run stopped at a usage limit. |
-| **Draft** | The chat has text in its composer that was never sent. |
-| **Unread** | The chat has a reply you have not opened. The count is read out as "1 unread", "2 unread". |
+| **Stopped** | The last run was stopped. The row can also say it stopped at a usage limit. |
+| **Draft** | The composer has text that was never sent. |
+| **Unread** | A reply you have not opened, read out as "1 unread", "2 unread". |
 
 ## Sections in the chat list
 
-The list is a set of sections that fold on their own, like the panes in Source Control.
+Each section folds on its own. Drag a chat into **Settled**, **Working**, **Pinned** or **Snoozed** to move it.
 
 | Section | What goes there |
 | --- | --- |
-| **Pinned** | Chats you pinned. They stay here whatever their state. |
-| **Working** | Chats that are working or waiting on their subagents. A chat comes back to the top when it finishes, fails, or needs an approval or an answer. |
+| **Pinned** | Chats you pinned, whatever their state. |
+| **Working** | Chats that are working or waiting on subagents. A chat comes back to the top when it finishes, fails or needs you. |
 | **Settled** | Chats you are finished with for now, and chats that sat idle long enough to settle on their own. |
 | **Snoozed** | Chats hidden until a time you chose. |
 | **Archived** | Chats you archived. |
 | **Groups** | Your own named groups. |
 
-You can drag a chat into **Settled**, **Working**, **Pinned** or **Snoozed**.
-
 ## Organize chats
 
-Right-click a chat for these actions. Shift-click or <kbd>⌘</kbd>-click selects several chats first, and the menu then
-acts on all of them, for example **Archive 3 Chats**.
+Right-click a chat. To act on several, Shift-click or <kbd>⌘</kbd>-click them first; the menu then reads, for example,
+**Archive 3 Chats**.
 
 <Screenshot src="/docs/shots/agents/chats-2.webp" alt="The menu of a chat in the chat list, with Open in New Window, Rename, Copy Link and Archive" caption="Right-click a chat to pin, group, snooze, settle or archive it." />
 
 | Action | What it does |
 | --- | --- |
-| **Rename Chat** | Gives the chat a name of your own. Chats otherwise name themselves. |
+| **Rename** | Gives the chat your own name. Chats otherwise name themselves. |
 | **Pin** / **Unpin** | Keeps the chat in **Pinned**. |
-| **Move to Group** | Puts the chat in one of your groups. **New Group** asks for a group name, and **Remove from Group** takes the chat out again. |
-| **Snooze…** | Hides the chat until a time: **In 1 hour**, **In 3 hours**, **This evening**, **Tomorrow**, or a custom time with **Snooze for** and **Snooze until**. **Unsnooze** brings it back early. |
-| **Settle** / **Move to Settled** | Moves the chat to **Settled**. **Move Out of Settled** brings it back. |
-| **Auto-settle** | A switch on each chat. Turn it off to keep this chat out of automatic settling. |
+| **Move to Group** | Puts the chat in a group. **New Group** makes one, and **Remove from Group** takes the chat out. |
+| **Snooze…** / **Unsnooze** | Hides the chat until a time, or brings it back early. |
+| **Move to Settled** / **Move Out of Settled** | Moves the chat to **Settled** and back. |
+| **Auto-settle** | Turn it off to keep this chat out of automatic settling. |
 | **Copy Link** | Copies a link that opens this chat, for a message or a ticket. See [Open in Volt](/docs/remote/open-in-volt). |
-| **Archive Chat** / **Unarchive** | Moves the chat to **Archived**, or restores it from there. |
+| **Archive** / **Unarchive** | Moves the chat to **Archived**, or restores it. |
 
-Groups have their own menu, **Group Actions**: **Rename Group**, **Move to Top** and **Delete Group**.
+**Snooze…** offers **In 1 hour**, **In 3 hours**, **This evening**, **Tomorrow**, or a custom time with **Snooze for** and
+**Snooze until**.
+
+<Screenshot src="/docs/shots/agents/chats-3.webp" alt="The snooze menu of a chat, with times such as In 1 hour, In 3 hours and Tomorrow" caption="Snooze hides a chat until the time you pick." />
+
+A group's own menu, **Group Actions**, has **Rename Group**, **Move to Top** and **Delete Group**.
 
 <Callout type="info" title="Undo">
-  Run **Undo Last Chat Settle, Snooze, Archive or Pin** from the command palette to take back the last of these
-  actions. The sidebar also offers the undo after each one.
+  The sidebar offers an undo after each action. You can also run
+  **Undo Last Chat Settle, Snooze, Archive or Pin** from the command palette.
 </Callout>
 
 ## Example: run a release day from the chat list
 
-You are shipping version 2.4 and have three jobs that do not depend on each other. Start one chat for each with
-<kbd>⌘</kbd><kbd>N</kbd> (<kbd>Ctrl</kbd><kbd>N</kbd>):
+You are shipping version 2.4 and have three independent jobs. Start one chat for each:
 
 ```text
 Write release notes for 2.4 from the commits since the v2.3 tag. Group them by feature, fix and
@@ -124,24 +101,21 @@ Which of our dependencies have a major update available? List what each would br
 change anything.
 ```
 
-Then use the list to keep up:
-
-1. Shift-click the three chats, right-click and choose **Move to Group**, then **New Group**. Name it `2.4`.
-2. Keep working elsewhere. A chat that finishes, fails or needs you comes back to the top, so you only look at the ones
-   that changed.
+1. Shift-click the three chats, right-click, choose **Move to Group**, then **New Group**. Name it `2.4`.
+2. Keep working elsewhere. A chat that finishes, fails or needs you comes back to the top.
 3. The endpoint chat reads **Needs your approval to continue**. Open it and answer.
-4. The dependency list is useful, but not today. Right-click it, choose **Snooze…** and **Tomorrow**.
-5. The release notes are done. Copy them and choose **Settle**.
+4. The dependency list can wait: choose **Snooze…**, then **Tomorrow**.
+5. The release notes are done. Copy them and choose **Move to Settled**.
 
-The second job edits code. If another chat in the same project does too, start it in a
+The second job edits code. If another chat in the project does too, start it in a
 [worktree](/docs/agents/worktrees-and-run-groups).
 
 ## Search chats
 
-- **Search chats** in the sidebar filters the list. Inside a project, **Search this project's chats** searches only
-  that project.
-- Inside an open chat, press <kbd>⌘</kbd><kbd>F</kbd> (<kbd>Ctrl</kbd><kbd>F</kbd>) for **Find in Agent**. It supports
-  regular expressions, whole words and case-sensitive matching.
+- **All chats:** **Search chats** in the sidebar filters the list.
+- **One project:** **Search this project's chats** inside that project.
+- **One chat:** <kbd>⌘</kbd><kbd>F</kbd> (<kbd>Ctrl</kbd><kbd>F</kbd>) opens **Find in Agent**, with regular expressions,
+  whole words and case-sensitive matching.
 
 ## Move around in a chat
 
@@ -156,34 +130,28 @@ The second job edits code. If another chat in the same project does too, start i
 
 **Restart Agent Session** and **Show Agent Commands** are in the command palette under **Volt Agent**.
 
-## Drafts
-
-Text you type in a new chat and never send keeps the chat in the sidebar as a **Draft**. With
-`volt.agent.composer.restoreUnsentDraft` on, **New Agent** opens that draft again instead of starting another empty chat.
-
 ## Chats that keep going on their own
 
-Volt can continue a chat without you in three cases. Each has a setting, and all three are also on the **Composer** page
-of Volt Settings under **Chats**.
+Volt can continue a chat without you in three cases. The switches are on the **Composer** page of Volt Settings, under
+**Chats**.
 
-- **Keep working until done.** When a chat's work stops part way, Volt restarts it: after 15 seconds, then waiting
-  longer each time, at most 30 minutes apart. Stop the chat to end it.
-- **Continue after a restart.** When Volt restarts in the middle of a run, interrupted chats and delegated tasks carry
-  on. Everything else shows **Resume**.
-- **Resume chats when usage limits reset.** A chat stopped by a provider's usage limit waits with a countdown and
-  continues once the limit resets.
+| Switch | What happens |
+| --- | --- |
+| **Keep working until done** | When work stops part way, Volt restarts it after 15 seconds, then waits longer each time, at most 30 minutes. Stop the chat to end it. |
+| **Continue after a restart** | Chats and delegated tasks interrupted by a Volt restart carry on. Everything else shows **Resume**. |
+| **Resume chats when usage limits reset** | A chat stopped by a usage limit shows a countdown and continues after the reset. |
 
 ## Settings
 
-| Setting | Default | Description |
+| Setting | Default | What it does |
 | --- | --- | --- |
-| `volt.agent.home.workingSection` | `true` | Move chats that are working, or waiting on their subagents, into a collapsed **Working** section below the active list. Pinned chats stay pinned. |
-| `volt.agent.home.autoSettleDays` | `3` | Move a chat to **Settled** after it sits this many days without a message from you. Running chats, chats waiting on an approval, an answer or their subagents, unsent drafts, and chats with **Auto-settle** turned off stay put. `0` turns this off. |
-| `volt.agent.composer.restoreUnsentDraft` | `false` | When a new chat was left with text that was never sent, **New Agent** opens that chat again. Off: **New Agent** always starts a fresh chat, and every draft stays in the sidebar. |
-| `volt.agent.keepWorking` | `true` | Keep agents working until the task is done. |
-| `volt.agent.resumeAfterRestart` | `all` | What continues on its own when Volt restarts while agents are working: `off`, `subagents` or `all`. A turn continues through at most two restarts in a row. |
-| `volt.agent.autoResumeAfterLimit` | `true` | When a provider's usage limit stops a chat, continue it once the limit resets. Each chat's banner can cancel or ask for it. |
-| `volt.agent.stopAtClaudeLimit` | `true` | When Claude's usage limit stops a chat, stop there: the chat does not continue on its own, and its Claude subagents are stopped. Resume from the chat's banner. |
+| `volt.agent.home.workingSection` | `true` | Moves chats that are working or waiting on subagents into a collapsed **Working** section below the active list. Pinned chats stay pinned. |
+| `volt.agent.home.autoSettleDays` | `3` | Settles a chat after this many days without a message from you. `0` turns it off. Running chats, chats waiting on an approval, an answer or subagents, unsent drafts, and chats with **Auto-settle** off stay put. |
+| `volt.agent.composer.restoreUnsentDraft` | `false` | **New Agent** opens your unsent draft again. Off: it always starts a fresh chat, and every draft stays in the sidebar. |
+| `volt.agent.keepWorking` | `true` | Keeps agents working until the task is done. |
+| `volt.agent.resumeAfterRestart` | `all` | What continues after Volt restarts: `off`, `subagents` or `all`. A turn continues through at most two restarts in a row. |
+| `volt.agent.autoResumeAfterLimit` | `true` | Continues a chat once its usage limit resets. Each chat's banner can cancel or ask for it. |
+| `volt.agent.stopAtClaudeLimit` | `true` | At Claude's usage limit, the chat does not continue on its own and its Claude subagents are stopped. Resume from the chat's banner. |
 
 ## Next steps
 

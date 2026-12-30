@@ -59,7 +59,7 @@ function LoginPage() {
           >
             <div className={HEADING_INSET}>
               <Eyebrow>{LOGIN_PAGE.eyebrow}</Eyebrow>
-              <h1 className="mt-6 text-balance text-[40px] font-semibold leading-[1.02] tracking-[-0.035em] text-white sm:text-[56px] md:text-[68px]">
+              <h1 className="mt-6 text-balance text-[40px] font-medium leading-[1.02] tracking-[-0.03em] text-white sm:text-[56px] md:text-[68px]">
                 {LOGIN_PAGE.title}
               </h1>
               <p className="mt-5 max-w-xl text-pretty text-[15px] leading-[1.65] text-white md:text-[17px]">
@@ -83,7 +83,7 @@ function LoginPage() {
             id="no-address-title"
             className={cn(
               HEADING_INSET,
-              "text-[24px] font-semibold tracking-[-0.025em] text-white md:text-[30px]",
+              "text-[24px] font-medium tracking-[-0.025em] text-white md:text-[30px]",
             )}
           >
             No address yet?

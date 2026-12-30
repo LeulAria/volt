@@ -109,7 +109,7 @@ function Account({ user }: { user: SiteUser }) {
       <div className="mt-6 flex flex-wrap items-center gap-4">
         <Avatar user={user} className="size-14 text-[22px]" />
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-[28px] font-semibold leading-[1.1] tracking-[-0.03em] text-white sm:text-[34px]">
+          <h1 className="truncate text-[28px] font-medium leading-[1.1] tracking-[-0.03em] text-white sm:text-[34px]">
             {user.name || user.email}
           </h1>
           <p className="mt-1.5 truncate text-[14px] text-white/50">
@@ -129,7 +129,7 @@ function Account({ user }: { user: SiteUser }) {
 
       <YourVolts />
 
-      <h2 className="mt-16 text-[22px] font-semibold tracking-[-0.02em] text-white">
+      <h2 className="mt-16 text-[22px] font-medium tracking-[-0.02em] text-white">
         Connect this browser to your Volt
       </h2>
       <div className="mt-5 grid grid-cols-1 gap-px border border-white/[0.08] bg-white/[0.08] md:grid-cols-3">
@@ -259,7 +259,7 @@ function YourVolts() {
 
   return (
     <>
-      <h2 className="mt-14 text-[22px] font-semibold tracking-[-0.02em] text-white">
+      <h2 className="mt-14 text-[22px] font-medium tracking-[-0.02em] text-white">
         Your Volts
       </h2>
       <p className="mt-2 text-pretty text-[14px] leading-[1.65] text-white/55">

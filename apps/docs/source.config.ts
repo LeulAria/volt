@@ -1,8 +1,17 @@
-import { defineConfig, defineDocs } from "fumadocs-mdx/config";
+import {
+  defineConfig,
+  defineDocs,
+  frontmatterSchema,
+} from "fumadocs-mdx/config";
+import { z } from "zod";
 
 export const docs = defineDocs({
   dir: "content/docs",
   docs: {
+    // `keywords`: words people search for that are not in the title (fed to the search index)
+    schema: frontmatterSchema.extend({
+      keywords: z.array(z.string()).optional(),
+    }),
     postprocess: {
       includeProcessedMarkdown: true,
     },

@@ -18,7 +18,7 @@ import {
   PageBreadcrumb,
   ViewOptionsPopover,
 } from "fumadocs-ui/layouts/docs/page";
-import { MessageSquareWarning, SquarePen } from "lucide-react";
+import { ArrowDownToLine, MessageSquareWarning, SquarePen } from "lucide-react";
 import { Suspense } from "react";
 import { DocsHomeIntro } from "@/components/docs/home";
 import { DocsPager } from "@/components/docs/pager";
@@ -96,24 +96,8 @@ const loader = createServerFn({
 const DOCS_CONTENT_DIR = "apps/docs/content/docs";
 /** The docs home, in that folder. */
 const DOCS_HOME_FILE = "index.mdx";
-
-function LaunchLoopBadge() {
-  return (
-    <a
-      href="https://www.launchandloop.com/product/volt"
-      target="_blank"
-      rel="dofollow noopener"
-      className="mt-8 inline-block"
-    >
-      <img
-        src="https://www.launchandloop.com/api/badge/volt?theme=dark"
-        alt="Volt on Launch & Loop"
-        width={170}
-        height={46}
-      />
-    </a>
-  );
-}
+/** The install page, which has a download button under its description. */
+const DOCS_INSTALL_FILE = "get-started/install.mdx";
 
 const clientLoader = browserCollections.docs.createClientLoader({
   component(
@@ -156,7 +140,7 @@ const clientLoader = browserCollections.docs.createClientLoader({
           className="docs-article docs-home max-w-[1168px]"
           breadcrumb={{ enabled: false }}
           tableOfContentPopover={{ enabled: false }}
-          footer={{ component: <LaunchLoopBadge /> }}
+          footer={{ enabled: false }}
         >
           <DocsHomeIntro />
           <DocsBody className="docs-body docs-home-body">
@@ -172,14 +156,7 @@ const clientLoader = browserCollections.docs.createClientLoader({
         toc={toc}
         className="docs-article max-w-[752px] xl:max-w-[784px]"
         breadcrumb={{ enabled: false }}
-        footer={{
-          component: (
-            <>
-              <DocsPager />
-              <LaunchLoopBadge />
-            </>
-          ),
-        }}
+        footer={{ component: <DocsPager /> }}
       >
         <header className="docs-head">
           <PageBreadcrumb className="docs-eyebrow" />
@@ -187,6 +164,12 @@ const clientLoader = browserCollections.docs.createClientLoader({
           <DocsDescription className="docs-lead">
             {frontmatter.description}
           </DocsDescription>
+          {path === DOCS_INSTALL_FILE ? (
+            <Link to="/download" className="docs-head-download">
+              <ArrowDownToLine aria-hidden="true" className="size-4" />
+              Download Volt
+            </Link>
+          ) : null}
           <div className="docs-actions">
             <MarkdownCopyButton markdownUrl={markdownUrl} />
             <ViewOptionsPopover

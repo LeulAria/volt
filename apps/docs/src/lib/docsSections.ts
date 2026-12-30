@@ -4,6 +4,7 @@
  */
 export const DOCS_SECTIONS: readonly { folder: string; title: string }[] = [
   { folder: "get-started", title: "Get Started" },
+  { folder: "providers", title: "Providers" },
   { folder: "agents", title: "Agents and Chats" },
   { folder: "workspace", title: "Workspace" },
   { folder: "tools", title: "Tools" },

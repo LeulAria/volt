@@ -1,17 +1,14 @@
 ---
 title: Privacy
 description: >-
-  What leaves your computer when you use Volt: prompts, tab prediction, update checks and extension
-  requests. Volt has no telemetry endpoint. Also where chats, settings and logs are stored locally.
+  What leaves your computer when you use Volt, and when: prompts, tab prediction, update checks and extension
+  requests. Volt has no telemetry. Also where chats, settings and logs are stored.
 icon: ShieldCheck
+keywords: [telemetry, data collection, offline, keep code local, where is my data, chat history location, tracking]
 ---
 
-This page explains what Volt sends over the network, what it never sends, and what it stores on your computer.
-
-## No telemetry
-
-Volt ships with no telemetry endpoint. It does not phone home, and it has no account of its own. What leaves your
-machine is what you choose to send.
+Volt has no telemetry endpoint and no account of its own. What leaves your computer is what you choose to send to a model,
+plus the requests listed here.
 
 ## What leaves your computer
 
@@ -19,36 +16,13 @@ machine is what you choose to send.
 | --- | --- | --- |
 | Prompts, file contents, tool results and browser snapshots | The model provider or agent CLI you selected for that chat | When you send a message |
 | The code around your cursor, imports, diagnostics, recent edits and a truncated clipboard | The model you picked for tab prediction | While you type, with tab prediction on (the default) |
-| A request for a JSON file, with no account or machine identifier | The update feed on GitHub | In release builds, to check for a new version |
+| A request for a JSON file, with no account or machine identifier | The update feed on GitHub | In release builds, to check for a new version. Development builds never check. |
 | Requests to GitHub's API | GitHub | When you add a project from GitHub |
 | Extension searches and installs | [Open VSX](https://open-vsx.org) | When you browse or install extensions |
 | Usage lookups | The usage endpoints of the agents you signed in to | To show your plan's usage |
 | A request for a public price list | The price list's host | To estimate token costs |
 
-Development builds never check for updates.
-
-### Keep everything local
-
-Local models (Ollama, LM Studio) keep prompts and code on your machine. To keep a repository's source from leaving it:
-
-1. Pick a local model for the chat.
-2. Turn off [tab prediction](/docs/agents/tab-prediction) in **Volt Settings**, or point it at a local model.
-
-For example, a client contract says their code may not leave your laptop. You start Ollama, pick one of its models for
-the chat, turn tab prediction off and send:
-
-> Explain how invoices are calculated in `src/billing`, and list the cases that have no test.
-
-The prompt and the files the model reads go to Ollama on your computer, not to a model provider.
-
-## Tab prediction
-
-Tab prediction is on by default. It is off for `.env*` files, lockfiles and `secrets*` files by default, and you can
-turn the feature off in **Volt Settings**.
-
-## Remote features
-
-These send data only after you set them up.
+These [remote features](/docs/remote/web-and-phone) send data only after you set them up:
 
 | Feature | What goes where |
 | --- | --- |
@@ -63,11 +37,27 @@ A [Volt link](/docs/remote/open-in-volt) such as `https://getvolt.dev/open#...` 
 never sends that part, so getvolt.dev sees that the page was opened, not what the link points to. The app you paste the link
 in does store all of it. The link holds ids and paths, never a token.
 
-## Agent CLIs have their own behavior
+<Callout type="info" title="Agent CLIs have their own behavior">
+  Claude Code, Codex and other CLIs are their vendors' software and may make their own telemetry calls. A sandboxed chat
+  refuses those like any host you have not allowed, and logs them without a prompt. Each vendor's privacy policy covers
+  what its tool and models do with your prompts.
+</Callout>
 
-An agent CLI such as Claude Code or Codex is its vendor's software. It may make its own telemetry and background calls.
-In a sandboxed chat those calls are refused like any host the chat has not allowed, and logged without a prompt. Each
-vendor's privacy policy covers what its tool and its models do with your prompts.
+## Keep everything local
+
+1. Pick a local model for the chat, from [Ollama](/docs/providers/ollama) or [LM Studio](/docs/providers/lm-studio).
+2. Turn off [tab prediction](/docs/agents/tab-prediction) in **Volt Settings**, or point it at a local model.
+
+Tab prediction is off for `.env*` files, lockfiles and `secrets*` files by default.
+
+## Example: code that may not leave your laptop
+
+A client contract says their code stays on your machine. Start Ollama, pick one of its models for the chat, turn tab
+prediction off and send:
+
+> Explain how invoices are calculated in `src/billing`, and list the cases that have no test.
+
+The prompt and the files the model reads go to Ollama on your computer, not to a model provider.
 
 ## What is stored on your computer
 
@@ -80,19 +70,14 @@ vendor's privacy policy covers what its tool and its models do with your prompts
 | Git checkpoints | Hidden refs (`refs/volt/*`) in your repository |
 
 - Each release channel (Stable, Beta, Nightly) is its own app with its own data folder.
-- Git checkpoints are built with a private index. They never alter your index, working tree or branches, and they skip oversized files and dependency folders such as `node_modules`.
+- Checkpoints use a private index. They never alter your index, working tree or branches, and they skip oversized files and dependency folders such as `node_modules`.
 - Agent and shell processes are owned by the window that started them, and end when it reloads or closes.
 
-## Extensions
+## Extensions and supply chain
 
-Extensions come from Open VSX. Third-party extensions run in a sandboxed extension host by default on macOS and Linux.
-See [Access and permissions](/docs/security/access-and-permissions#extensions).
-
-## Supply chain
-
-- Dependencies are locked in `package-lock.json`.
+- Extensions come from Open VSX. Third-party ones run in a [sandboxed extension host](/docs/security/access-and-permissions#extensions) by default on macOS and Linux.
+- Dependencies are locked in `package-lock.json`. Built-in extensions are pinned by version and checksum.
 - When an ACP adapter is not installed, Volt launches a pinned version of it through `npx`.
-- Built-in extensions are pinned by version and checksum.
 - `npx volt-run` checks a downloaded build's SHA-256 against the checksums the package was published with.
 
 ## Report a security problem

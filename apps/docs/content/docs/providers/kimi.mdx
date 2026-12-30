@@ -1,0 +1,112 @@
+---
+title: Kimi Code
+description: >-
+  Use Moonshot AI's Kimi Code in Volt: install the kimi CLI on macOS, Linux or Windows, sign in with /login, verify,
+  pick a model, update and fix common problems.
+icon: brand:kimi
+keywords: [kimi cli, moonshot, kimi k2, kimi login, install kimi, moonshot ai agent]
+---
+
+**Kimi Code** is Moonshot AI's coding agent. Volt runs your own `kimi` command with its sign-in.
+
+## Install
+
+Choose **Install** in Volt, or run the same command yourself.
+
+<Tabs items={["macOS and Linux", "Windows"]}>
+<Tab value="macOS and Linux">
+
+```bash
+curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash
+```
+
+</Tab>
+<Tab value="Windows">
+
+Run it in PowerShell.
+
+```powershell
+irm https://code.kimi.com/kimi-code/install.ps1 | iex
+```
+
+</Tab>
+</Tabs>
+
+## Sign in
+
+Kimi Code signs in from its own prompt. Start it:
+
+```bash
+kimi
+```
+
+Then type:
+
+```text
+/login
+```
+
+The credential stays with Kimi Code.
+
+## Verify
+
+```bash
+kimi --version
+```
+
+## Connect in Volt
+
+<Screenshot src="/docs/shots/providers/kimi.webp" alt="Kimi Code's page in Providers & Models: its status, version, command and connection details" caption="Kimi Code in Volt Settings › Providers & Models." />
+
+<Steps>
+<Step>
+
+Open **Volt Settings › Providers & Models** and pick **Kimi Code**.
+
+</Step>
+<Step>
+
+Follow the status:
+
+| Status | Do this |
+| --- | --- |
+| **Not installed** | Choose **Install**. |
+| Installed, with a **Sign In** button | Choose **Sign In**. Volt opens `kimi` in a terminal; type `/login` there. |
+| **Signed in**, or **Kimi Code** as the plan | Nothing. Kimi Code is ready. |
+
+</Step>
+<Step>
+
+Start a chat and pick a Kimi model under the composer.
+
+</Step>
+</Steps>
+
+<Callout type="info" title="Sign In can stay visible">
+  Kimi Code has no command that tells Volt whether you are signed in, so the button can stay after you finish. If a chat
+  answers, you are signed in.
+</Callout>
+
+## Models and options
+
+The picker lists the models Kimi Code reports. Options show for the models that offer them. For the rest, Volt may show
+**The agent chooses its own settings for this model.**
+
+## Update
+
+Choose **Update** on Kimi Code's page. It runs the install command again, and you can do the same in a terminal.
+
+## Troubleshooting
+
+- **Not installed, but `kimi` works in your terminal:** make sure it is on your `PATH`, then restart Volt.
+- **A chat asks you to sign in:** run `kimi`, type `/login`, finish, then send the message again.
+- **No models:** the list shows up once Kimi Code is installed and signed in. Choose **Check providers now**.
+- **The install did not finish:** choose **Retry Install** to run it in a terminal and read the error.
+
+## Next steps
+
+<Cards>
+  <Card title="Models and providers" href="/docs/agents/models-and-providers" description="Model options and the default model." />
+  <Card title="Troubleshooting" href="/docs/reference/troubleshooting" description="When an agent will not start or sign in." />
+  <Card title="All providers" href="/docs/providers" description="Every agent and model Volt supports." />
+</Cards>

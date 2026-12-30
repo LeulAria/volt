@@ -24,7 +24,7 @@ const ORDER: readonly LineIconId[] = [
   "ollama",
   "notion",
   "chrome",
-  "grok",
+  "zapier",
   "terminal",
   "github",
   "llama",
@@ -77,6 +77,8 @@ export function playHeroIcons(
   map: (x: number, y: number) => Point,
   centre: Point,
   outline: { start: number; duration: number },
+  /** Called once the last icon has been taken in. */
+  onDone?: () => void,
 ) {
   const layer = svg.querySelector<SVGGElement>("[data-hero-icons]");
   if (!layer) return;
@@ -88,7 +90,10 @@ export function playHeroIcons(
   const size = window.matchMedia("(max-width: 767px)").matches ? 78 : 60;
 
   const tl = gsap.timeline({
-    onComplete: () => layer.setAttribute("display", "none"),
+    onComplete: () => {
+      layer.setAttribute("display", "none");
+      onDone?.();
+    },
   });
 
   nodes.forEach((node, i) => {
@@ -143,6 +148,82 @@ export function playHeroIcons(
     tl.kill();
     layer.removeAttribute("display");
     for (const node of nodes) node.setAttribute("opacity", "0");
+  };
+}
+
+/**
+ * After the opening: hovering the drawing brings the icons back to where they settled on the
+ * outline, popping in along it in the same order, and they fade again when the pointer leaves.
+ * Returns the cleanup.
+ */
+export function hoverHeroIcons(
+  svg: SVGSVGElement,
+  map: (x: number, y: number) => Point,
+) {
+  const layer = svg.querySelector<SVGGElement>("[data-hero-icons]");
+  const host = svg.parentElement;
+  if (!layer || !host) return () => {};
+  const nodes = Array.from(layer.children) as SVGGElement[];
+  const silhouette = pathOf(SILHOUETTE);
+  const length = silhouette.getTotalLength();
+  const size = window.matchMedia("(max-width: 767px)").matches ? 78 : 60;
+
+  const states = nodes.map((node, i) => {
+    const point = silhouette.getPointAtLength(
+      ((i + 1) / nodes.length) * length,
+    );
+    const end = map(point.x, point.y);
+    const s = { v: 0 };
+    const place = () => {
+      const scale = (size / 24) * (0.7 + 0.3 * s.v);
+      node.setAttribute(
+        "transform",
+        `translate(${end.x.toFixed(2)} ${end.y.toFixed(2)}) scale(${scale.toFixed(4)}) translate(-12 -12)`,
+      );
+      node.setAttribute("opacity", s.v.toFixed(3));
+    };
+    return { s, place };
+  });
+
+  const show = () => {
+    layer.removeAttribute("display");
+    gsap.to(
+      states.map((st) => st.s),
+      {
+        v: 1,
+        duration: 0.5,
+        ease: "power3.out",
+        stagger: 0.025,
+        overwrite: true,
+        onUpdate: () => {
+          for (const st of states) st.place();
+        },
+      },
+    );
+  };
+  const hide = () => {
+    gsap.to(
+      states.map((st) => st.s),
+      {
+        v: 0,
+        duration: 0.35,
+        ease: "power2.in",
+        stagger: 0.012,
+        overwrite: true,
+        onUpdate: () => {
+          for (const st of states) st.place();
+        },
+        onComplete: () => layer.setAttribute("display", "none"),
+      },
+    );
+  };
+
+  host.addEventListener("pointerenter", show);
+  host.addEventListener("pointerleave", hide);
+  return () => {
+    host.removeEventListener("pointerenter", show);
+    host.removeEventListener("pointerleave", hide);
+    gsap.killTweensOf(states.map((st) => st.s));
   };
 }
 

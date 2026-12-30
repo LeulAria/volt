@@ -1,0 +1,107 @@
+---
+title: Antigravity
+description: >-
+  Use Google Antigravity in Volt: install the agy CLI on macOS, Linux or Windows, sign in with your Google account in
+  the browser, verify, pick a model, update and fix common problems.
+icon: brand:antigravity
+keywords: [google antigravity, agy, gemini agent, google sign in, antigravity cli, install antigravity]
+---
+
+**Antigravity** is Google's coding agent. Its command is `agy`, and Volt runs it with your own sign-in. To use Gemini
+models with an API key instead, use [Gemini](/docs/providers/gemini).
+
+## Install
+
+Choose **Install** in Volt, or run the same command yourself.
+
+<Tabs items={["macOS and Linux", "Windows"]}>
+<Tab value="macOS and Linux">
+
+```bash
+curl -fsSL https://antigravity.google/cli/install.sh | bash
+```
+
+</Tab>
+<Tab value="Windows">
+
+Run it in PowerShell.
+
+```powershell
+irm https://antigravity.google/cli/install.ps1 | iex
+```
+
+</Tab>
+</Tabs>
+
+## Sign in
+
+There is no separate sign-in command. The first run signs in through the browser.
+
+```bash
+agy
+```
+
+The credential stays with Antigravity.
+
+## Verify
+
+```bash
+agy --version
+agy models
+```
+
+`agy models` prints the models Volt will list.
+
+## Connect in Volt
+
+<Screenshot src="/docs/shots/providers/antigravity.webp" alt="Antigravity's page in Providers & Models: its status, version, command and connection details" caption="Antigravity in Volt Settings › Providers & Models." />
+
+<Steps>
+<Step>
+
+Open **Volt Settings › Providers & Models** and pick **Antigravity**.
+
+</Step>
+<Step>
+
+Follow the status:
+
+| Status | Do this |
+| --- | --- |
+| **Not installed** | Choose **Install**. |
+| **Installed · not signed in** | Choose **Sign In**. Volt opens `agy` in a terminal; finish in the browser. |
+| **Signed in** | Nothing. Antigravity is ready. |
+
+</Step>
+<Step>
+
+Start a chat and pick an Antigravity model under the composer.
+
+</Step>
+</Steps>
+
+## Models and options
+
+The picker lists the models `agy models` reports. Options show for the models that offer them. For the rest, Volt may
+show **The agent chooses its own settings for this model.**
+
+## Update
+
+Choose **Update** on Antigravity's page. It runs the install command again, and you can do the same in a terminal.
+
+## Troubleshooting
+
+- **Not installed, but `agy` works in your terminal:** make sure it is on your `PATH`, then restart Volt. On Windows the
+  installer puts `agy.exe` in `%LOCALAPPDATA%\agy\bin`.
+- **Sign In still shows on Windows after you signed in:** Volt cannot read the sign-in state there. If `agy models`
+  lists models, you are ready.
+- **The browser did not open:** run `agy` in a terminal and follow what it prints.
+- **No models:** run `agy models`. If it is empty, sign in, then choose **Check providers now**.
+
+## Next steps
+
+<Cards>
+  <Card title="Gemini" href="/docs/providers/gemini" description="Use Gemini models with an API key." />
+  <Card title="Models and providers" href="/docs/agents/models-and-providers" description="Model options and the default model." />
+  <Card title="All providers" href="/docs/providers" description="Every agent and model Volt supports." />
+</Cards>

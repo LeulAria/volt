@@ -6,15 +6,15 @@ import { AgentFlow } from "@/components/landing/agentFlow";
 import { AgentIde } from "@/components/landing/agentIde";
 import { AgentShowcase } from "@/components/landing/agentShowcase";
 import { ClosingCta, SiteFooter } from "@/components/landing/closing";
+import { FeatureSpotlights } from "@/components/landing/featureSpotlights";
 import { Guides, SectionRule } from "@/components/landing/geometry";
 import { HeroGeometry } from "@/components/landing/heroGeometry";
-import { DownloadButtons, InstallCommand } from "@/components/landing/install";
+import { DownloadButtons, InstallTabs } from "@/components/landing/install";
 import { Models } from "@/components/landing/models";
 import { PagePlace, PhotoPlace, PLACES } from "@/components/landing/photoPlace";
+import { ProductTour } from "@/components/landing/productTour";
 import { SiteHeader } from "@/components/landing/siteHeader";
-import { VoltReveal } from "@/components/landing/voltReveal";
 import { WorkspaceScale } from "@/components/landing/workspaceScale";
-import { WaveField } from "@/components/waveField";
 import { gsap, REDUCED, SplitText, useGSAP } from "@/lib/gsap";
 import { homeRouteLinks, homeRouteMeta } from "@/lib/seo";
 import { downloadsLabel, latestVersion, useReleases } from "@/lib/useReleases";
@@ -87,12 +87,10 @@ function Home() {
           fetchPriority="high"
           decoding="async"
           draggable={false}
-          // dimmed into the page's black so the headline and the bolt drawing carry the hero
-          className="pointer-events-none absolute inset-0 size-full select-none object-cover object-[31%_50%] opacity-55 md:object-center"
+          // the same treatment as Changelog's backdrop: the photo at full strength under .hero-pixels
+          className="pointer-events-none absolute inset-0 size-full select-none object-cover object-[31%_50%] md:object-center"
         />
         <div className="hero-pixels" aria-hidden />
-        <div className="home-grain" aria-hidden />
-        <WaveField />
         <div
           aria-hidden
           className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] h-40 bg-gradient-to-b from-transparent to-[#0a0d0c]"
@@ -108,6 +106,8 @@ function Home() {
             {/* Below md the hero grows with its content, so the box has no height of its own to size
                 from (cqh reads 0 there): phones get a plain width and room for the drawing's lines. */}
             <div className="relative z-0 -mb-8 flex min-h-[300px] flex-1 items-center justify-center md:min-h-0 md:[container-type:size]">
+              {/* the glowing ring behind it (.hero-ring in app.css) */}
+              <div aria-hidden className="hero-ring" />
               <div className="relative aspect-square w-[min(62vw,262px)] shrink-0 md:w-[min(75vw,49svh,680px,89cqh)]">
                 <HeroGeometry />
               </div>
@@ -133,7 +133,7 @@ function Home() {
                             data-hero-line
                             className="mt-2 block max-w-xl text-balance text-[20px] leading-tight tracking-[-0.02em] text-white md:text-[32px] md:leading-[1.15]"
                           >
-                            The agentic development workspace.
+                            Your agentic IDE running 24/7.
                           </span>
                         </div>
                       </h1>
@@ -148,10 +148,10 @@ function Home() {
                     <div data-hero="rest">
                       <div className="mt-3 w-full text-[14px] leading-relaxed text-white md:text-[15px] md:leading-normal">
                         <p className="max-w-xl text-pretty">
-                          Workspace, editor, Git, and terminal, unified in one
-                          lightning-fast surface.
-                          <br className="hidden sm:block" /> AI agents handle
-                          the mechanics so you stay in flow.
+                          Run Claude Code, Codex and more side by side, locally
+                          or in the cloud.
+                          <br className="hidden sm:block" /> Plan, build, debug,
+                          design and ship with them in one workspace.
                         </p>
                       </div>
                     </div>
@@ -162,12 +162,11 @@ function Home() {
                   <div className="flex w-full min-w-0 items-end gap-8">
                     {/* Below md: 2 lines (curl, then platforms), 44px controls. md+: one 36px line. */}
                     <div className="flex w-full min-w-0 flex-col gap-2.5 md:w-auto md:shrink-0 md:flex-row md:items-end">
-                      <div className="flex w-full min-w-0 flex-col md:w-[300px] lg:w-[260px] xl:w-[300px]">
-                        <div className="mb-2 w-fit text-[12.5px] font-medium leading-none text-white/45">
-                          Install
-                        </div>
-                        <InstallCommand className="max-md:h-11 max-md:[&_button]:h-8" />
-                      </div>
+                      {/* npx (Volt in a browser) or desktop (the app's install script) */}
+                      <InstallTabs
+                        className="md:w-[300px] lg:w-[260px] xl:w-[300px]"
+                        boxClassName="max-md:h-11 max-md:[&_button]:h-8"
+                      />
 
                       {/* Mac + Win + Linux — single row; Mac grows, platform icons fixed size */}
                       <div className="w-full min-w-0 md:w-auto md:shrink-0">
@@ -209,15 +208,16 @@ function Home() {
         />
       </section>
 
-      <VoltReveal />
+      <ProductTour />
 
       <main className="relative">
         <Guides />
+        <Models />
+        <FeatureSpotlights />
         <AgentShowcase />
         <AgentFlow />
         <AgentIde />
         <WorkspaceScale />
-        <Models />
         <SectionRule className="-mt-px" />
         <ClosingCta />
         <SectionRule />

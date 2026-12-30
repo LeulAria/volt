@@ -1,29 +1,28 @@
 ---
 title: Access and permissions
 description: >-
-  Access modes (Supervised, Auto-accept edits, Auto, Full access), approval prompts, permission rules,
-  the hard-deny list, MCP server approval, agent questions and how host tools are gated.
+  Decide what an agent may do without asking: Supervised, Auto-accept edits, Auto and Full access, approval
+  prompts, allow and deny rules, saved approvals, and the actions Volt always blocks.
 icon: KeyRound
+keywords: [approve command, stop asking, always allow, permission rules, deny list, supervised, full access, revoke approval]
 ---
 
-This page explains how Volt decides whether an agent may act without asking you: the four access modes, the approval
-prompt, the rules you can save, and the limits that hold in every mode.
+The access mode decides whether an agent may act without asking you. Rules you save refine it, and a few limits hold in
+every mode.
 
 <Screenshot src="/docs/shots/security/access-and-permissions.webp" alt="The access picker open in the composer with the Permissions and Sandbox sections" caption="The access picker sets both controls for a chat." />
 
-## Two controls
-
 | Control | Decides | Where you set it |
 | --- | --- | --- |
-| Access mode | Whether Volt asks you before the agent reads, edits, runs, fetches or connects | The access picker in the composer, under **Permissions** |
-| [Sandbox](/docs/security/sandbox) | What the agent's processes can touch after they start | The same picker, under **Sandbox** |
+| Access mode | Whether Volt asks before the agent reads, edits, runs, fetches or connects | The access picker in the composer, under **Permissions** |
+| [Sandbox](/docs/security/sandbox) | What the agent's processes can touch once they run | The same picker, under **Sandbox** |
 
 <Callout type="warn" title="Approval is not containment">
-  The access mode is an approval policy. When you allow a command, it runs with the reach its sandbox gives it. With
-  the sandbox off, that is everything you can reach yourself.
+  A command you allow runs with the reach its sandbox gives it. With the sandbox off, that is everything you can reach
+  yourself.
 </Callout>
 
-## Access modes
+## Choose an access mode
 
 | Mode | What the picker says | Edits | Commands, git, MCP, browser, network, subagents |
 | --- | --- | --- | --- |
@@ -32,9 +31,8 @@ prompt, the rules you can save, and the limits that hold in every mode.
 | **Auto** | Supported providers approve routine actions; others still ask. | Allow | Ask, except for routine actions. A provider that approves actions itself asks less |
 | **Full access** | Allows commands and edits without prompts. | Allow | Allow |
 
-Reading, searching, web lookups and questions to you are allowed in every mode.
-
-Routine actions are the low-risk ones. Volt rates each command before it runs:
+Reading, searching, web lookups and questions to you are allowed in every mode. Volt rates each command before it runs,
+and routine ones do not ask:
 
 | Runs without asking | Asks |
 | --- | --- |
@@ -44,15 +42,15 @@ Routine actions are the low-risk ones. Volt rates each command before it runs:
 | A dev server such as `npm run dev`, and local addresses | External addresses, MCP tools and subagents |
 
 - The mode is stored per chat. New chats copy your default.
-- **Plan** and **Ask** [modes](/docs/agents/modes-and-access) deny edits and shell commands outright, whatever the access mode.
-- Agent CLIs that Volt runs also enforce their own permission systems. Volt maps its policy onto theirs where it can.
+- **Plan** and **Ask** [modes](/docs/agents/modes-and-access) deny edits and shell commands, whatever the access mode.
+- Agent CLIs also enforce their own permission systems. Volt maps its policy onto theirs where it can.
 
-<Callout type="info" title="New">
-  Up to Volt 0.0.7, Supervised was the default for new profiles and new chats. From 0.0.8 new chats start with
-  Full access, bounded by the chat's sandbox. A default you already picked stays.
+<Callout type="info" title="Default since 0.0.8">
+  New chats start with Full access, bounded by the chat's sandbox. Up to 0.0.7 the default was Supervised. A default you
+  already picked stays.
 </Callout>
 
-## The approval prompt
+## Answer an approval prompt
 
 When a rule says ask, the chat shows a card naming the action: **Run command:**, **Edit:**, **Read:** or **Use tool:**.
 
@@ -71,7 +69,7 @@ When a rule says ask, the chat shows a card naming the action: **Run command:**,
 
 <Callout type="info" title="A limit to know">
   The destructive-command confirmation applies when the agent asks Volt before it runs a command. A harness that runs
-  commands without asking is not stopped. Its commands still show in the Turn audit afterwards.
+  commands without asking is not stopped, but its commands show in the Turn audit afterwards.
 </Callout>
 
 ### Approvals from a chat app
@@ -86,32 +84,32 @@ A connected [chat app](/docs/tools/slack-and-telegram#approvals) can show approv
 
 ## Example: look over a repository you do not trust yet
 
-You cloned a project from the internet and want to know what it does before it can change anything.
+You cloned a project and want to know what it does before it can change anything.
 
-1. In a new chat, open the access picker. Under **Permissions** choose **Supervised**, and under **Sandbox** choose **Workspace write**.
+1. In a new chat, open the access picker. Choose **Supervised** under **Permissions** and **Workspace write** under **Sandbox**.
 2. Send:
 
 > Explain what this project does and what its install scripts run. Then install the dependencies and run the tests.
 
-3. The agent reads the files without asking. At `npm install`, the card shows the command. Read it, then choose **Run** to allow it once, or **Skip**.
-4. `npm test` is routine, so it runs without a card. The sandbox still limits what it can touch.
+3. The agent reads the files without asking. At `npm install` a card shows the command: choose **Run** to allow it once, or **Skip**.
+4. `npm test` is routine, so it runs without a card, inside the sandbox.
 
 You get the explanation first, and nothing is installed until you allow it.
 
-## Rules
+## Add an allow or deny rule
 
-Rules layer on top of the mode's preset. A rule has an action, a resource pattern and an effect.
+Rules layer on top of the mode. Open **Volt Settings > Security > Project rules** and fill in **Add a rule**.
 
 | Part | Values |
 | --- | --- |
-| Action | `read`, `search`, `edit`, `shell`, `git`, `mcp`, `browser`, `network`, `web`, `subagent`, `question` |
-| Resource | A path or command pattern with wildcards, for example `npm test*` or `**/migrations/**` |
-| Effect | `allow`, `ask` or `deny` |
+| **Action** | `read`, `search`, `edit`, `shell`, `git`, `mcp`, `browser`, `network`, `web`, `subagent`, `question` |
+| **Resource** | A path or command pattern with wildcards, for example `npm test*` or `**/migrations/**` |
+| **Effect** | **Allow**, **Ask** or **Deny** |
 
 | Layer | Where it lives |
 | --- | --- |
 | Preset | The access mode |
-| Project rules | **Volt Settings > Security > Project rules**: rules you add with an **Action**, a **Resource** and an **Effect** |
+| Project rules | **Volt Settings > Security > Project rules** |
 | Saved approvals | **Volt Settings > Security > Saved approvals**: what you chose **Always** for |
 | Session and mode | The chat's own grants, and the rules of Plan and Ask |
 
@@ -119,18 +117,20 @@ Explicit deny rules still win under Full access.
 
 ### Example: never let an agent publish a package
 
-Your chats use Full access, but releases go through CI.
-
 1. Open **Volt Settings > Security > Project rules**.
-2. Under **Add a rule**, set **Action** to `shell`, **Resource** to `npm publish*` and **Effect** to **Deny**.
+2. Set **Action** to `shell`, **Resource** to `npm publish*` and **Effect** to **Deny**.
 3. Choose **Add rule**.
 
-When an agent asks Volt to run `npm publish`, the chat shows **Blocked by** and the rule. **Recent decisions** on the
-same page lists it too. To undo an approval you saved earlier, choose **Revoke** under **Saved approvals**.
+When an agent asks Volt to run `npm publish`, the chat shows **Blocked by** and the rule. **Recent decisions** on the same
+page lists it too.
 
-## The hard-deny list
+### Undo a saved approval
 
-A short list of actions is denied in every mode, including Full access.
+Choose **Revoke** next to it under **Saved approvals**.
+
+## Actions that are always blocked
+
+These are denied in every mode, including Full access. `.env.example` stays readable.
 
 | Action | Denied |
 | --- | --- |
@@ -138,33 +138,24 @@ A short list of actions is denied in every mode, including Full access.
 | Read | `.env` and `.env.*` files, `.ssh` folders, `id_rsa*`, `*.pem` |
 | Edit | `.env` files, `.ssh` folders |
 
-`.env.example` stays readable.
-
-<Callout type="warn">
-  The hard-deny list matches patterns. It will not stop an agent from reaching the same outcome another way, so do not
-  treat it as a security boundary. The [sandbox](/docs/security/sandbox) is the boundary: it denies credential files
-  at the operating system level.
+<Callout type="warn" title="Not a security boundary">
+  This list matches patterns, so an agent could reach the same outcome another way. The
+  [sandbox](/docs/security/sandbox) is the boundary: it denies credential files at the operating system level.
 </Callout>
 
 ## MCP servers
 
-- A repository's MCP file (`.mcp.json`, `.volt/mcp.json`) starts a server only in a trusted folder, and only after you approved that exact server. Changing the server's definition asks again.
+- A repository's MCP file (`.mcp.json`, `.volt/mcp.json`) starts a server only in a trusted folder, after you approved that exact server. A changed definition asks again.
 - For a sandboxed chat, the server runs inside that chat's sandbox.
 - A sandboxed chat cannot write MCP config files, so it cannot add a server for later chats.
 - Calls to an MCP tool follow the `mcp` action of the access mode: they ask in Supervised and Auto-accept edits.
 
 See [MCP servers](/docs/customize/mcp-servers) for setup.
 
-## Questions from the agent
-
-An agent can ask you instead of guessing. The `ask_question` host tool shows one or more multiple-choice questions in
-the chat and waits for your answers. `propose_plan` presents a plan for you to approve, revise or edit. Both are
-allowed in every access mode and in sandboxed chats, because they only touch Volt's own UI.
-
 ## Host tools and the sandbox
 
-Volt's [host tools](/docs/reference/host-tools) run in Volt's process, not in the agent's sandbox, so Volt classifies
-every tool and gates each call for sandboxed chats. For example:
+Volt's [host tools](/docs/reference/host-tools) run in Volt's process, so Volt gives each one a class and gates every call
+from a sandboxed chat:
 
 | Tool | Class | In a sandboxed chat |
 | --- | --- | --- |
@@ -178,38 +169,36 @@ every tool and gates each call for sandboxed chats. For example:
 | `thread_read`, `thread_search` | `reads-other` | Refused, except for the caller's own chat |
 | `app_open`, `desktop_act`, `window_capture`, `debug`, `machine_run` | `escapes` | Refused |
 
-A tool that has no class is refused for sandboxed chats. The full table is on the [Sandbox](/docs/security/sandbox#host-tools) page.
+A tool with no class is refused. [Sandbox](/docs/security/sandbox#host-tools) explains every class.
 
+Questions and plans (`ask_question`, `propose_plan`) work in every access mode, because they only touch Volt's own UI.
 Some tools ask you whatever the mode:
 
-- `browser_import_cookies` shows a dialog naming the sites and the reason. The agent gets site names and counts, never cookie values. `volt.browser.agentCookieImport` sets ask, allow or off, and sandboxed chats are refused.
-- Tools that change a ticket in its tracker ask first. Deleting a ticket always asks.
-- `propose_commits` commits only after you approve the commits.
+| Tool | What it asks |
+| --- | --- |
+| `browser_import_cookies` | A dialog names the sites and the reason. The agent gets site names and counts, never cookie values. `volt.browser.agentCookieImport` sets ask, allow or off. Sandboxed chats are refused. |
+| Tools that change a ticket | Ask before the change. Deleting a ticket always asks. |
+| `propose_commits` | Commits only after you approve the commits |
 
 ## Extensions
 
-Volt reviews what a third-party extension may do.
+**Volt Settings > Access** shows what extensions, Volt's built-in features and chats may do beyond their sandbox, and what
+they did lately. Choose **Revoke** to take a grant back.
 
 - An extension whose files changed since install does not start.
 - An update waits for your approval when the publisher changes, the verified or signature status gets worse, or it adds permissions or high-risk code.
 - The install scan flags invisible code as high risk.
-- **Volt Settings > Access** shows what extensions, Volt's built-in features and chats may do beyond their sandbox, and what they did lately. Revoke a grant there.
+- Each built-in `volt.*` extension has a first-party ceiling: the most it may ever be granted, checked in CI against its manifest.
 
-Each built-in `volt.*` extension has a first-party ceiling: the most it may ever be granted, checked in CI against its manifest.
+## Work safely in an untrusted repository
 
-## Untrusted repositories
-
-Opening a repository and starting an agent is not the same as reading it.
-
-- Instruction files such as `AGENTS.md`, `CLAUDE.md`, `.volt/AGENTS.md`, `.cursorrules` and `.github/copilot-instructions.md` are given to the model as instructions.
-- Anything the agent reads, including web pages, issue text and tool output, can contain prompt injection.
-
-### Hardening checklist
+`AGENTS.md`, `CLAUDE.md`, `.volt/AGENTS.md`, `.cursorrules` and `.github/copilot-instructions.md` are given to the model as
+instructions. Web pages, issue text and tool output the agent reads can also contain prompt injection.
 
 1. Keep the sandbox on, and widen it per chat with **Allow Folder** or **Allow for This Chat**.
-2. Use Supervised for code you have not read.
-3. Use a [worktree](/docs/agents/worktrees-and-run-groups) when an agent works unattended, so it works on a checkout you can throw away.
-4. Review `AGENTS.md` and MCP configuration files in a repository before the first chat.
+2. Use **Supervised** for code you have not read.
+3. Use a [worktree](/docs/agents/worktrees-and-run-groups) for unattended work, so the agent changes a checkout you can throw away.
+4. Review `AGENTS.md` and MCP configuration files before the first chat.
 5. Keep Volt and your agent CLIs up to date.
 
 ## Next steps
