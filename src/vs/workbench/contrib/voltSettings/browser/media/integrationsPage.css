@@ -10,11 +10,101 @@
 	height: 16px;
 }
 
+/* One height for every tracker row: tile, name and status on one line, the description under it,
+ * the action at the right, all centred. Connected rows grow downwards with their accounts. */
+.volt-integrations .volt-git-host.volt-integrations-row {
+	align-items: center;
+	min-height: 64px;
+	box-sizing: border-box;
+	padding: 12px 16px;
+}
+
+.volt-integrations .volt-git-host.volt-integrations-row.connected {
+	align-items: flex-start;
+}
+
+.volt-integrations .volt-integrations-row .volt-git-host-icon {
+	width: 32px;
+	height: 32px;
+	border-radius: 8px;
+}
+
+.volt-integrations .volt-integrations-row.connected .volt-git-host-icon {
+	margin-top: 2px;
+}
+
+.volt-integrations .volt-integrations-row .volt-git-host-copy {
+	gap: 2px;
+}
+
+.volt-integrations .volt-integrations-row .volt-git-host-name {
+	min-height: 20px;
+	line-height: 20px;
+	min-width: 0;
+}
+
+.volt-integrations-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The pill keeps to one line whatever the name beside it. */
+.volt-integrations .volt-integrations-status {
+	flex: none;
+	white-space: nowrap;
+}
+
+.volt-integrations .volt-integrations-status.warn {
+	color: var(--vscode-editorWarning-foreground);
+	background: color-mix(in srgb, var(--vscode-editorWarning-foreground) 12%, transparent);
+}
+
+.volt-integrations .volt-integrations-row .volt-git-host-desc {
+	line-height: 18px;
+}
+
+.volt-integrations .volt-integrations-row.connected .volt-git-host-actions {
+	min-height: 36px;
+}
+
+/* An account: who and how on one line, its actions as outlined buttons under it. */
+.volt-integrations-connection {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: 4px;
+}
+
+.volt-integrations-connection + .volt-integrations-connection {
+	margin-top: 10px;
+	padding-top: 10px;
+	border-top: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.15));
+}
+
+.volt-integrations-account > .who {
+	color: var(--vscode-foreground);
+	font-weight: 500;
+}
+
+.volt-integrations-connection-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.volt-integrations-connection-actions .monaco-button,
+.volt-integrations .volt-integrations-row .volt-git-host-actions .monaco-button {
+	width: auto;
+	white-space: nowrap;
+}
+
 .volt-integrations-account {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	column-gap: 10px;
+	column-gap: 8px;
 	row-gap: 2px;
 }
 

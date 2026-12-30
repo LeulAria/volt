@@ -13,7 +13,8 @@
 .volt-pr-dock-links,
 .volt-pr-link-list,
 .volt-pr-checks-menu,
-.volt-prs-page {
+.volt-prs-page,
+.volt-prs-section {
 	--volt-pr-border: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
 	--volt-pr-surface: color-mix(in srgb, var(--vscode-foreground) 3%, transparent);
 	--volt-pr-surface-strong: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
@@ -42,7 +43,9 @@
 .monaco-workbench.vs .volt-pr-checks-menu,
 .monaco-workbench.hc-light .volt-pr-checks-menu,
 .monaco-workbench.vs .volt-prs-page,
-.monaco-workbench.hc-light .volt-prs-page {
+.monaco-workbench.hc-light .volt-prs-page,
+.monaco-workbench.vs .volt-prs-section,
+.monaco-workbench.hc-light .volt-prs-section {
 	--volt-pr-border: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
 	--volt-pr-surface: color-mix(in srgb, var(--vscode-foreground) 3%, transparent);
 	--volt-pr-surface-strong: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
@@ -5629,4 +5632,247 @@
 .monaco-workbench.monaco-reduce-motion .volt-pr-viz .volt-pr-viz-skeleton-edge {
 	animation: none;
 	opacity: 1;
+}
+
+/* The agent sidebar's Pull Requests section (agentPullRequestsSectionList.ts): search and filter
+ * on top, then the projects with their pull requests as a tree, edge to edge. */
+.volt-prs-section {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+}
+
+.volt-prs-section-toolbar {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 6px;
+	padding: 0 12px 8px 16px;
+}
+
+.volt-prs-section-search {
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	height: 26px;
+	padding: 0 4px 0 8px;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
+	border-radius: 6px;
+	background: var(--vscode-input-background);
+	color: var(--volt-pr-muted);
+}
+
+.volt-prs-section-search:focus-within {
+	border-color: var(--vscode-focusBorder);
+	color: var(--vscode-foreground);
+}
+
+.volt-prs-section-search > .glass {
+	display: inline-flex;
+	flex: none;
+}
+
+.volt-prs-section-search > input {
+	flex: 1 1 auto;
+	min-width: 0;
+	height: 100%;
+	padding: 0;
+	border: none;
+	outline: none;
+	background: transparent;
+	color: var(--vscode-input-foreground);
+	font: inherit;
+	font-size: 12px;
+}
+
+.volt-prs-section-search > input::placeholder {
+	color: var(--vscode-input-placeholderForeground);
+}
+
+.volt-prs-section-search > .clear {
+	display: none;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	padding: 0;
+	border: none;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--vscode-icon-foreground);
+	cursor: pointer;
+}
+
+.volt-prs-section-search.has-value > .clear {
+	display: inline-flex;
+}
+
+.volt-prs-section-search > .clear:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+}
+
+.volt-prs-section-search > .clear .codicon {
+	font-size: 12px;
+}
+
+.monaco-workbench .volt-button.volt-button-outline.volt-prs-section-filter {
+	flex: none;
+	width: auto;
+	min-width: 26px;
+	height: 26px;
+	padding: 0 6px;
+	border-radius: 6px;
+}
+
+.monaco-workbench .volt-button.volt-button-outline.volt-prs-section-filter.active,
+.monaco-workbench .volt-button.volt-button-outline.volt-prs-section-filter.open {
+	border-color: color-mix(in srgb, var(--vscode-focusBorder) 70%, transparent);
+	background: color-mix(in srgb, var(--vscode-focusBorder) 12%, transparent);
+}
+
+.volt-prs-section-filter > .badge:empty {
+	display: none;
+}
+
+.volt-prs-section-filter > .badge {
+	min-width: 14px;
+	height: 14px;
+	padding: 0 3px;
+	border-radius: 7px;
+	background: var(--vscode-badge-background);
+	color: var(--vscode-badge-foreground);
+	font-size: 10px;
+	line-height: 14px;
+	text-align: center;
+}
+
+.volt-prs-section > .volt-prs-section-tree {
+	flex: 1 1 auto;
+	min-height: 0;
+	height: auto;
+}
+
+.volt-prs-section > .volt-prs-section-tree.hidden {
+	display: none;
+}
+
+.volt-prs-section-repo > .state {
+	display: inline-flex;
+	align-items: center;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-prs-section-repo > .state .codicon {
+	font-size: 12px;
+}
+
+.volt-prs-section-pr {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	height: 100%;
+	padding: 5px 12px 0 0;
+	box-sizing: border-box;
+	font-size: 13px;
+}
+
+.volt-prs-section-pr > .glyph {
+	display: inline-flex;
+	flex: none;
+	padding-top: 1px;
+}
+
+.volt-prs-section-pr > .lines {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.volt-prs-section-pr .line {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	line-height: 16px;
+	white-space: nowrap;
+}
+
+.volt-prs-section-pr .line > .title {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-prs-section-pr .line > .number {
+	flex: none;
+	color: var(--volt-pr-muted);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-prs-section-pr .line.sub {
+	color: var(--volt-pr-muted);
+	font-size: 11px;
+}
+
+.volt-prs-section-pr .line.sub > .avatar {
+	display: inline-flex;
+	flex: none;
+}
+
+.volt-prs-section-pr .line.sub > .avatar .volt-pr-avatar {
+	font-size: 8px;
+}
+
+.volt-prs-section-pr .line.sub > .author {
+	flex: none;
+	max-width: 40%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-prs-section-pr .line.sub > .branch {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-family: var(--monaco-monospace-font);
+	font-size: 10.5px;
+}
+
+.volt-prs-section-pr .line.sub > .age {
+	flex: none;
+	margin-left: auto;
+}
+
+.volt-prs-section-pr .volt-pr-hit {
+	color: var(--vscode-list-highlightForeground);
+	font-weight: 600;
+}
+
+.volt-prs-section-empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	padding: 32px 16px 0;
+	text-align: center;
+	color: var(--vscode-descriptionForeground);
+	font-size: 13px;
+}
+
+.volt-prs-section-empty.hidden {
+	display: none;
+}
+
+.volt-prs-section-empty.no-projects > .monaco-button {
+	display: none;
 }

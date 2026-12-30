@@ -7,6 +7,8 @@ import './media/gitPage.css';
 import './media/integrationsPage.css';
 import { $, append, clearNode } from '../../../../base/browser/dom.js';
 import { RunOnceScheduler } from '../../../../base/common/async.js';
+import { Codicon } from '../../../../base/common/codicons.js';
+import { ThemeIcon } from '../../../../base/common/themables.js';
 import { fromNow } from '../../../../base/common/date.js';
 import { localize } from '../../../../nls.js';
 import { ICommandService } from '../../../../platform/commands/common/commands.js';
@@ -14,7 +16,7 @@ import { IConfigurationService } from '../../../../platform/configuration/common
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
 import { VOLT_TICKET_PROVIDER_LABELS, VOLT_TICKET_PROVIDERS, VoltTicketProvider } from '../../../../platform/voltTickets/common/voltTickets.js';
 import { IVoltTrackerConnection, VOLT_TRACKER_SHAPES } from '../../../../platform/voltTickets/common/voltTrackers.js';
-import { createVoltButton, VoltButtonKind } from '../../voltAgent/browser/chrome/voltButton.js';
+import { createVoltButton } from '../../voltAgent/browser/chrome/voltButton.js';
 import { connectTracker, disconnectTracker, trackerAccountLabel, trackerSignInHint } from '../../voltAgent/browser/tickets/agentTrackerConnect.js';
 import { trackerIcon } from '../../voltAgent/browser/tickets/agentTrackerIcons.js';
 import {
@@ -135,71 +137,69 @@ export class IntegrationsPage {
 		const store = this.kit.store;
 		for (const provider of VOLT_TICKET_PROVIDERS) {
 			const connections = this.trackers.connections.filter(connection => connection.provider === provider);
-			const row = append(list, $('.volt-git-host'));
-			append(row, $('.volt-git-host-icon')).appendChild(trackerIcon(provider));
+			const row = append(list, $(`.volt-git-host.volt-integrations-row${connections.length ? '.connected' : ''}`));
+			append(row, $('.volt-git-host-icon')).appendChild(trackerIcon(provider, { brand: true }));
 			const copy = append(row, $('.volt-git-host-copy'));
 			const name = append(copy, $('.volt-git-host-name'));
-			append(name, $('span')).textContent = VOLT_TICKET_PROVIDER_LABELS[provider];
+			// "Merge (Asana, ClickUp, ...)": the name stays short and the trackers behind it lead the description.
+			const fullLabel = VOLT_TICKET_PROVIDER_LABELS[provider];
+			const split = /^(.+?) \((.+)\)$/.exec(fullLabel);
+			const label = append(name, $('span.volt-integrations-name'));
+			label.textContent = split ? split[1] : fullLabel;
 			const healthy = connections.some(connection => connection.health === 'ok' || connection.health === 'unknown');
-			append(name, $(`span.volt-git-host-status${healthy ? '.on' : ''}`)).textContent = !connections.length
+			const status = !connections.length ? 'off' : healthy ? 'on' : 'warn';
+			append(name, $(`span.volt-git-host-status.volt-integrations-status${status === 'on' ? '.on' : status === 'warn' ? '.warn' : ''}`)).textContent = status === 'off'
 				? localize('voltIntegrations.notConnected', "Not connected")
-				: healthy ? localize('voltIntegrations.connected', "Connected") : localize('voltIntegrations.needsAttention', "Needs attention");
+				: status === 'on' ? localize('voltIntegrations.connected', "Connected") : localize('voltIntegrations.needsAttention', "Needs attention");
 			const actions = append(row, $('.volt-git-host-actions'));
-			const button = (label: string, kind: VoltButtonKind, run: () => Promise<unknown>) => {
-				const b = store.add(createVoltButton(actions, kind));
-				b.label = label;
+			const button = (parent: HTMLElement, label: string, icon: ThemeIcon, run: () => Promise<unknown>) => {
+				const b = store.add(createVoltButton(parent, 'outline', { supportIcons: true }));
+				b.label = `$(${icon.id}) ${label}`;
 				store.add(b.onDidClick(() => {
 					b.enabled = false;
 					void run().finally(() => b.enabled = true);
 				}));
 			};
 			if (!connections.length) {
-				append(copy, $('.volt-git-host-desc')).textContent = trackerSignInHint(provider);
-				button(localize('voltIntegrations.connect', "Connect"), 'secondary', () => this.instantiationService.invokeFunction(connectTracker, provider));
+				const hint = trackerSignInHint(provider);
+				append(copy, $('.volt-git-host-desc')).textContent = split ? localize('voltIntegrations.descWith', "{0} \u00b7 {1}", split[2], hint) : hint;
+				button(actions, localize('voltIntegrations.connect', "Connect"), Codicon.plug, () => this.instantiationService.invokeFunction(connectTracker, provider));
 				continue;
+			}
+			if (split) {
+				append(copy, $('.volt-git-host-desc')).textContent = split[2];
 			}
 			const plural = VOLT_TRACKER_SHAPES[provider].container.plural;
 			for (const connection of connections) {
-				const line = append(copy, $('.volt-git-host-account.volt-integrations-account'));
+				const account = append(copy, $('.volt-integrations-connection'));
+				const line = append(account, $('.volt-git-host-account.volt-integrations-account'));
 				append(line, $(`span.volt-integrations-dot.health-${connection.health}`));
 				const synced = this.trackers.lastSyncedAt(connection.id);
 				const left = connection.rateLimit && connection.rateLimit.remaining < 500 ? localize('voltIntegrations.requestsLeft', "{0} requests left", connection.rateLimit.remaining.toLocaleString()) : '';
-				append(line, $('span')).textContent = [
-					trackerAccountLabel(connection),
+				append(line, $('span.who')).textContent = trackerAccountLabel(connection);
+				append(line, $('span.how')).textContent = [
 					authText(connection),
 					connection.health === 'ok' && synced ? localize('voltIntegrations.synced', "synced {0}", fromNow(synced, true)) : healthText(connection),
 					left,
 				].filter(Boolean).join(' \u00b7 ');
-				const link = (label: string, run: () => unknown) => {
-					const a = append(line, $('a.volt-git-host-link')) as HTMLAnchorElement;
-					a.textContent = label;
-					a.tabIndex = 0;
-					a.role = 'button';
-					a.addEventListener('click', () => void run());
-					a.addEventListener('keydown', e => {
-						if (e.key === 'Enter' || e.key === ' ') {
-							e.preventDefault();
-							void run();
-						}
-					});
-				};
+				const tools = append(account, $('.volt-integrations-connection-actions'));
 				const pinned = this.trackers.pinned(connection.id).length;
-				link(pinned ? localize('voltIntegrations.pinnedCount', "{0} ({1})", plural, pinned) : localize('voltIntegrations.choose', "Choose {0}", plural),
+				button(tools, pinned ? localize('voltIntegrations.pinnedCount', "{0} ({1})", plural, pinned) : localize('voltIntegrations.choose', "Choose {0}", plural), Codicon.listSelection,
 					() => this.commandService.executeCommand(PICK_TRACKER_CONTAINERS_COMMAND_ID, connection.id));
 				if (connection.health === 'expired' && connection.auth !== 'cli') {
-					link(localize('voltIntegrations.reconnect', "Reconnect"), () => this.instantiationService.invokeFunction(connectTracker, provider));
+					button(tools, localize('voltIntegrations.reconnect', "Reconnect"), Codicon.key, () => this.instantiationService.invokeFunction(connectTracker, provider));
 				}
-				link(localize('voltIntegrations.check', "Check"), () => this.trackers.check(connection.id).catch(() => undefined));
+				button(tools, localize('voltIntegrations.check', "Check"), Codicon.refresh, () => this.trackers.check(connection.id).catch(() => undefined));
 				// The GitHub CLI's own login is not Volt's to remove.
 				if (!(connection.auth === 'cli' && connection.provider === 'github' && connection.host === 'github.com')) {
-					link(localize('voltIntegrations.disconnect', "Disconnect"), () => this.instantiationService.invokeFunction(disconnectTracker, connection.id));
+					button(tools, localize('voltIntegrations.disconnect', "Disconnect"), Codicon.debugDisconnect, () => this.instantiationService.invokeFunction(disconnectTracker, connection.id));
 				}
 				if (connection.problem && connection.health !== 'ok') {
-					append(copy, $('.volt-git-host-desc.volt-integrations-problem')).textContent = connection.problem;
+					append(account, $('.volt-git-host-desc.volt-integrations-problem')).textContent = connection.problem;
 				}
 			}
 			if (MANY_SERVERS.has(provider)) {
-				button(provider === 'jira' ? localize('voltIntegrations.addSite', "Add Site") : provider === 'merge' ? localize('voltIntegrations.addAccount', "Add Linked Account") : localize('voltIntegrations.addServer', "Add Server"), 'secondary', () => this.instantiationService.invokeFunction(connectTracker, provider));
+				button(actions, provider === 'jira' ? localize('voltIntegrations.addSite', "Add Site") : provider === 'merge' ? localize('voltIntegrations.addAccount', "Add Linked Account") : localize('voltIntegrations.addServer', "Add Server"), Codicon.add, () => this.instantiationService.invokeFunction(connectTracker, provider));
 			}
 		}
 	}

@@ -37,6 +37,21 @@ Run **Volt: Connect Issue Tracker** from the command palette, or choose **Connec
 | **Volt: Refresh Issues** | Reads the trackers again. |
 | **Volt: Disconnect Issue Tracker** | Removes a connection. |
 
+**Settings > Integrations** lists every tracker under **Issue Trackers** with its logo and a status pill: **Not connected**,
+**Connected** or **Needs attention**. A tracker you have not connected has a **Connect** button on the right. A connected one
+shows each account with how it signs in and when it last synced, and the account's actions as buttons under it:
+**Choose Projects** (or Repositories, Boards: the name follows the tracker), **Reconnect** when the sign-in expired,
+**Check** and **Disconnect**. Trackers that take more than one connection have **Add Server**, **Add Site** or **Add Linked
+Account** on the right.
+
+#### Example: add a second Jira site
+
+Your company moved part of its work to a new Jira site.
+
+1. Open **Settings > Integrations**. Jira shows **Connected** with your first site under it.
+2. Click **Add Site**, enter the new site's address, your email and an API token.
+3. A second account appears under Jira. Click its **Choose Projects** to pick which of its projects show in Issues.
+
 A connection is **Connected**, **Sign-in expired**, **Rate limited** (with until when), **Unreachable**, **Not working**
 or **Not checked yet**. The **Issue Trackers** status entry shows each account, its last sync and the last change Volt
 made on the tracker.

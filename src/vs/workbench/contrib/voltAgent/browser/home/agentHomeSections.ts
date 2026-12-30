@@ -26,9 +26,8 @@ import { OPEN_AGENT_USAGE_COMMAND_ID } from '../../../voltUsage/common/voltUsage
 import { usageNav, UsageNavView, usageNavViewKey } from '../../../voltUsage/common/voltUsageNav.js';
 import { NEW_AUTOMATION_COMMAND_ID, OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
-import { OPEN_PULL_REQUESTS_PAGE_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
-import { onDidChangePullRequestsPageFolder, onDidChangePullRequestsSidePanel, pullRequestsPageFolder, pullRequestsSidePanel } from '../pullRequests/agentPullRequestsViewState.js';
-import { IVoltProject, IVoltProjectsService } from '../../../voltProjects/common/projects.js';
+import { onDidChangePullRequestsSidePanel, pullRequestsSidePanel } from '../pullRequests/agentPullRequestsViewState.js';
+import { AgentPullRequestsSectionList } from '../pullRequests/agentPullRequestsSectionList.js';
 import { trackLentPanesCollapsed } from '../review/agentChangesEditor.js';
 import { agentToolsSessionOnScreen, openFileInPageToolsOnScreen, openInAgentTools } from '../workspace/agentSurfaceHost.js';
 import { OPEN_AGENT_CUSTOMIZE_COMMAND_ID } from '../editor/agentEditorInput.js';
@@ -98,7 +97,6 @@ export class AgentHomeSections extends Disposable {
 		@IEditorService private readonly editorService: IEditorService,
 		@ITextEditorService private readonly textEditorService: ITextEditorService,
 		@IEditorGroupsService private readonly editorGroupsService: IEditorGroupsService,
-		@IVoltProjectsService private readonly projects: IVoltProjectsService,
 	) {
 		super();
 		this.element = append(parent, $('.volt-agent-home-section.hidden'));
@@ -451,54 +449,10 @@ export class AgentHomeSections extends Disposable {
 		sync();
 	}
 
-	/** The projects' list in the Pull Requests section; the row of the project the page shows stays selected. */
+	/** The section's own list: search and filter over every project's pull requests (agentPullRequestsSectionList.ts). */
 	private showPullRequestProjects(): DisposableStore {
 		const store = new DisposableStore();
-		const list = store.add(this.instantiationService.createInstance(WorkbenchList<IVoltProject>, 'VoltAgentHomePullRequests', append(this.body, $('.volt-agent-home-section-list')), { getHeight: () => 28, getTemplateId: () => 'project' }, [{
-			templateId: 'project',
-			renderTemplate: (row: HTMLElement): IIconRowTemplate => {
-				row.classList.add('volt-agent-home-section-row');
-				return { icon: append(row, $('span.icon')), name: append(row, $('span.name')), state: append(row, $('span.state')) };
-			},
-			renderElement: (project: IVoltProject, _index: number, template: IIconRowTemplate) => {
-				template.icon.replaceChildren(renderIcon(Codicon.repo));
-				template.name.textContent = project.name;
-				template.state.textContent = '';
-			},
-			disposeTemplate: () => { },
-		}], {
-			identityProvider: { getId: (project: IVoltProject) => project.id },
-			multipleSelectionSupport: false,
-			accessibilityProvider: {
-				getAriaLabel: (project: IVoltProject) => `${project.name}, ${project.uri.fsPath}`,
-				getWidgetAriaLabel: () => localize('voltAgent.home.section.pullRequestsAria', "Projects"),
-			},
-		}));
-		store.add(toDisposable(() => list.getHTMLElement().parentElement?.remove()));
-		let rows: IVoltProject[] = [];
-		const select = () => {
-			const folder = pullRequestsPageFolder();
-			const index = folder ? rows.findIndex(project => project.uri.fsPath === folder) : -1;
-			list.setSelection(index >= 0 ? [index] : []);
-		};
-		const refresh = () => {
-			rows = this.projects.list().filter(project => project.uri.scheme === 'file' && project.state.kind !== 'cloning');
-			list.splice(0, list.length, rows);
-			select();
-			if (rows.length) {
-				this.empty.classList.add('hidden');
-			} else {
-				this.showEmpty(localize('voltAgent.home.section.noProjects', "No projects"));
-			}
-		};
-		store.add(this.projects.onDidChange(refresh));
-		store.add(onDidChangePullRequestsPageFolder(select));
-		store.add(list.onDidOpen(e => {
-			if (e.element) {
-				void this.commandService.executeCommand(OPEN_PULL_REQUESTS_PAGE_COMMAND_ID, { folder: e.element.uri.fsPath });
-			}
-		}));
-		refresh();
+		const list = store.add(this.instantiationService.createInstance(AgentPullRequestsSectionList, this.body));
 		this.layoutContent = () => list.layout(this.body.clientHeight, this.body.clientWidth);
 		this.layoutContent();
 		return store;

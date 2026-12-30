@@ -580,4 +580,19 @@ account with the demo repository's issues is enough).
 
 ```mdx
 <Screenshot src="/docs/shots/tools/slack-and-telegram.webp" alt="Telegram's form in the connect dialog: back arrow, Telegram logo and name with Beta and Works behind any router, the Bot token field and Connect" caption="Telegram's form, opened from the list of apps." />
+
+## workspace/commits-and-pull-requests-3
+
+`workspace/commits-and-pull-requests.mdx`, under **The sidebar's Pull Requests list**. Scene: `workspace/commits-and-pull-requests-3.json`.
+
+```mdx
+<Screenshot src="/docs/shots/workspace/commits-and-pull-requests-3.webp" alt="The sidebar's Pull Requests list: a search field and filter button above projects with their pull requests" caption="Search and filter pull requests across projects." />
+```
+
+## tools/tickets-3
+
+`tools/tickets.mdx`, under **Manage connections**. Scene: `tools/tickets-3.json`.
+
+```mdx
+<Screenshot src="/docs/shots/tools/tickets-3.webp" alt="Settings > Integrations: issue trackers with their logos, status pills and outlined Connect buttons" caption="Issue Trackers in Settings." />
 ```

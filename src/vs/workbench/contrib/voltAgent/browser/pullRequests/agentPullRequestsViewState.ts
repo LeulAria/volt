@@ -93,3 +93,27 @@ export function addPrCodeSelectionToChat(editorNode: HTMLElement, selection: IPr
 	}
 	return false;
 }
+
+let pendingPageOpen: { readonly folder: string; readonly number: number } | undefined;
+const pendingPageOpenEmitter = new Emitter<void>();
+
+/**
+ * A pull request picked in the agent sidebar's Pull Requests section: the page opens it once it
+ * shows `folder` and has read its list ({@link takePullRequestsPageOpen}).
+ */
+export function requestPullRequestsPageOpen(folder: string, number: number): void {
+	pendingPageOpen = { folder, number };
+	pendingPageOpenEmitter.fire();
+}
+
+/** The pull request asked for in `folder`, once: taking it clears it. */
+export function takePullRequestsPageOpen(folder: string | undefined, has: (number: number) => boolean): number | undefined {
+	if (!pendingPageOpen || pendingPageOpen.folder !== folder || !has(pendingPageOpen.number)) {
+		return undefined;
+	}
+	const { number } = pendingPageOpen;
+	pendingPageOpen = undefined;
+	return number;
+}
+
+export const onDidRequestPullRequestsPageOpen: Event<void> = pendingPageOpenEmitter.event;
