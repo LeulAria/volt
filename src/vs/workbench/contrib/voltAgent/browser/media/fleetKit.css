@@ -516,10 +516,11 @@
 	background: var(--volt-fleet-kit-good);
 }
 
+/* The current stop in the theme's progress colour, which every theme keeps bright (focusBorder can be grey). */
 .volt-fleet-kit-stepper .current .dot {
-	border-color: var(--volt-fleet-kit-accent);
+	border-color: var(--vscode-progressBar-background, #0e70c0);
 	box-shadow: inset 0 0 0 3px var(--vscode-editor-background, #1e1e1e);
-	background: var(--volt-fleet-kit-accent);
+	background: var(--vscode-progressBar-background, #0e70c0);
 }
 
 .volt-fleet-kit-stepper .bad .dot {

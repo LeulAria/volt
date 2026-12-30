@@ -55,7 +55,7 @@ import { createFleetBar, createFleetChipBar, createFleetIconButton, createFleetS
 import { FLEET_DONE_WINDOW_MS, FLEET_ISSUE_CHIPS, fleetGroupSummary, FleetIssueChip, fleetIssueStats, IFleetIssueFilters, isBugLabel, isFleetIssueListed, matchesFleetIssueChip, matchesFleetIssueFilters, NO_FLEET_ISSUE_FILTERS } from '../../common/agentFleetIssueStats.js';
 import { IAgentTicketService } from './agentTicketService.js';
 import { trackerIcon } from './agentTrackerIcons.js';
-import { createHomeFilterIcon, createHomeFolderIcon, createHomeNewChatIcon, createHomeNewIssueIcon } from '../home/agentHomeIcons.js';
+import { createHomeFolderIcon, createHomeNewChatIcon, createHomeNewIssueIcon } from '../home/agentHomeIcons.js';
 import { IAgentTrackerService, ITrackerIssueList, OPEN_TRACKER_INTEGRATIONS_COMMAND_ID, START_TICKET_AGENT_COMMAND_ID } from './agentTrackers.js';
 
 /**
@@ -340,7 +340,9 @@ class IssueRenderer implements ITreeRenderer<Row, void, IIssueTemplate> {
 		}
 		const issue = row.issue;
 		t.current = issue;
+		// An issue whose tracker has no priorities (GitHub) leaves the cell empty, not "no priority" dashes.
 		drawPriority(t.priority, issue.tracker?.priority?.rank, issue.tracker?.priority?.name);
+		t.priority.classList.toggle('absent', issue.tracker?.priority?.rank === undefined);
 		t.key.textContent = issue.label;
 		drawGlyph(t.glyph, issue.workflow.stage, issue.workflow.wait);
 		t.glyph.title = stageName(issue.workflow.stage);
@@ -781,6 +783,7 @@ export class AgentFleetIssues extends Disposable {
 			this.visibleContext.set(false);
 			this.commandTarget.clear();
 			this.clock.cancel();
+			this.filterMenu.clear();
 			this.disposeLists();
 		}
 	}
@@ -880,10 +883,11 @@ export class AgentFleetIssues extends Disposable {
 			menuButton(Codicon.listTree, this.groupings().find(item => item.id === this.groupBy)?.label ?? '', localize('voltFleetIssues.byAria', "Group by"), anchor => this.showGroupMenu(anchor));
 		}
 		const searchHost = append(end, $('.volt-fleet-issues-search'));
-		append(searchHost, $('span.lead')).appendChild(createHomeFilterIcon());
+		// Search, not "Filter": the Filter menu sits right beside it.
+		append(searchHost, $('span.lead')).appendChild(renderIcon(Codicon.search));
 		this.search = this.toolbarStore.add(new InputBox(searchHost, this.contextViewService, {
-			placeholder: localize('voltFleetIssues.filter', "Filter issues"),
-			ariaLabel: localize('voltFleetIssues.filter', "Filter issues"),
+			placeholder: localize('voltFleetIssues.search', "Search issues"),
+			ariaLabel: localize('voltFleetIssues.search', "Search issues"),
 			inputBoxStyles: defaultInputBoxStyles,
 		}));
 		this.search.value = this.filter;
@@ -1553,10 +1557,26 @@ export class AgentFleetIssues extends Disposable {
 	/** A column nothing on screen needs takes no room: priority when none is set, the place when all share one. */
 	private fitColumns(): void {
 		const shown = this.groups.flatMap(group => group.issues);
-		this.treeHost.classList.toggle('no-priority', !shown.some(issue => issue.tracker?.priority?.rank));
+		// Rank 0 is the most urgent: test for a rank, not a truthy one.
+		this.treeHost.classList.toggle('no-priority', !shown.some(issue => issue.tracker?.priority?.rank !== undefined));
 		this.treeHost.classList.toggle('no-place', new Set(shown.map(issue => issuePlace(issue)?.id)).size <= 1);
-		const longest = Math.min(14, Math.max(3, ...shown.map(issue => issue.label.length)));
-		this.treeHost.style.setProperty('--volt-fi-key-width', `${longest}ch`);
+		// Keys are in the UI font, where "WEB-38" is far wider than 6ch: measure them.
+		this.treeHost.style.setProperty('--volt-fi-key-width', `${this.keyWidth(shown.map(issue => issue.label))}px`);
+	}
+
+	private measure: CanvasRenderingContext2D | null | undefined;
+
+	/** The widest key as the row draws it (12px UI font), within 28-120px. */
+	private keyWidth(labels: readonly string[]): number {
+		if (this.measure === undefined) {
+			this.measure = ($('canvas') as HTMLCanvasElement).getContext('2d');
+		}
+		const ctx = this.measure;
+		if (!ctx) {
+			return Math.min(120, 8 * Math.max(4, ...labels.map(label => label.length)));
+		}
+		ctx.font = `12px ${getWindow(this.treeHost).getComputedStyle(this.treeHost).fontFamily}`;
+		return Math.min(120, Math.max(28, Math.ceil(Math.max(0, ...labels.map(label => ctx.measureText(label).width))) + 2));
 	}
 
 	private paintList(): void {
@@ -1976,6 +1996,8 @@ export class AgentFleetIssues extends Disposable {
 
 	/** Opens the issue on its own page in the tab, as Linear does; Esc comes back. */
 	private open(issue: IFleetIssue): void {
+		// A menu anchored to the list's bar would float over the page once the bar hides.
+		this.filterMenu.clear();
 		this.select(issue.key);
 		this.root.classList.add('page-open');
 		this.page.show(issue.key);

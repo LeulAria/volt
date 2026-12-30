@@ -92,10 +92,17 @@ export function appendIssueProgress(parent: HTMLElement, store: DisposableStore,
 	const shown = steps.find(step => step.stage === (options.picked ?? stage)) ?? steps[0];
 	const line = append(el, $('p.line-text'));
 	line.setAttribute('aria-live', 'polite');
-	append(line, $('span.name')).textContent = stageName(shown.stage);
+	// The step and since when on one line ("Review · 3h ago"), what it means on the next.
 	const when = shown.stage === stage && stage !== 'done' ? stepWhen(issue, stage, now) : undefined;
+	const head = append(line, $('span.head'));
+	append(head, $('span.name')).textContent = stageName(shown.stage);
+	if (when) {
+		append(head, $('span.when')).textContent = when;
+	}
 	const text = actions.stepLine(issue, shown.stage, shown.state, now);
-	append(line, $('span')).textContent = [when, text].filter(Boolean).map(part => ` · ${part}`).join('');
+	if (text) {
+		append(line, $('span.text')).textContent = text;
+	}
 	return el;
 }
 

@@ -488,6 +488,11 @@
 	display: none;
 }
 
+/* A tracker without priorities: the cell keeps its room so keys line up, and shows nothing. */
+.volt-fleet-issue-row .priority-cell .volt-fleet-priority.absent {
+	visibility: hidden;
+}
+
 .volt-fleet-issue-row .key {
 	grid-column: 3;
 	width: var(--volt-fi-key-width, 6ch);
@@ -985,16 +990,28 @@
 
 .volt-fleet-issue-progress .line-text {
 	display: flex;
-	flex-wrap: wrap;
-	gap: 0 8px;
+	flex-direction: column;
+	gap: 2px;
 	margin: 12px 0 0;
 	font-size: 12.5px;
+	line-height: 1.45;
 	color: var(--volt-fi-muted);
+}
+
+.volt-fleet-issue-progress .line-text .head {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
 }
 
 .volt-fleet-issue-progress .line-text .name {
 	font-weight: 600;
 	color: var(--vscode-foreground);
+}
+
+.volt-fleet-issue-progress .line-text .when::before {
+	content: '\00B7';
+	margin-right: 6px;
 }
 
 .volt-fleet-issue-actions {
