@@ -745,7 +745,9 @@ class StatusbarPart extends Part implements IStatusbarEntryContainer {
 			? `0 1px 0 ${backgroundColor}`
 			: '';
 		container.classList.toggle('matches-shell-background', this.isPaintedWithShellBackground(inactiveBackground ? STATUS_BAR_INACTIVE_BACKGROUND : background, isInactive));
-		const foregroundColor = this.getColor(styleOverride?.foreground ?? (this.contextService.getWorkbenchState() !== WorkbenchState.EMPTY ? STATUS_BAR_FOREGROUND : STATUS_BAR_NO_FOLDER_FOREGROUND)) || '';
+		// The agent layout paints the bar in its own see-through tone (agentHomePane.css): the theme's foreground
+		// is meant for the theme's fill (white on Light+'s blue) and would vanish on it.
+		const foregroundColor = agentLayout ? '' : this.getColor(styleOverride?.foreground ?? (this.contextService.getWorkbenchState() !== WorkbenchState.EMPTY ? STATUS_BAR_FOREGROUND : STATUS_BAR_NO_FOLDER_FOREGROUND)) || '';
 		container.style.color = foregroundColor;
 		const itemBorderColor = this.getColor(STATUS_BAR_ITEM_FOCUS_BORDER);
 

@@ -76,9 +76,8 @@ export const VOLT_SLOT_ITEMS: readonly IVoltSlotItem[] = [
 	{ id: 'volt.collapseAll', label: 'Collapse All', description: 'Folds every group and expanded row in the chat list.', defaultSlot: 'sidebar.header' },
 	{ id: 'volt.openWorkspace', label: 'Open Workspace', description: 'Opens a folder or repository as a project.', defaultSlot: 'sidebar.header' },
 	{ id: 'volt.newChat', label: 'New Chat', description: 'Starts a new chat.', defaultSlot: 'sidebar.header' },
-	{ id: 'volt.inbox', label: 'Inbox', description: 'Shows only the chats that need you or have finished. Its badge counts the ones that need you; a dot means only finished ones are there.', defaultSlot: 'activityBar.top', before: 'volt.chats' },
+	{ id: 'volt.fleet', label: 'Fleet', description: 'Opens Fleet: the chats waiting on you and what every chat is doing. Its badge counts background processes that ended and you have not looked at.', defaultSlot: 'activityBar.top', before: 'volt.chats' },
 	{ id: 'volt.chats', label: 'Tasks', description: 'Shows every chat in the agent sidebar.', defaultSlot: 'activityBar.top' },
-	{ id: 'volt.fleet', label: 'Fleet', description: 'Opens Fleet: the chats waiting on you and what every chat is doing. Its badge counts background processes that ended and you have not looked at.', defaultSlot: 'activityBar.top', before: 'volt.automations' },
 	{ id: 'volt.pullRequestsPage', label: 'Pull Requests page', description: 'Opens the full-page Pull Requests view.', defaultSlot: 'activityBar.top', before: 'volt.automations' },
 	{ id: 'volt.automations', label: 'Automations', description: 'Opens Automations.', defaultSlot: 'activityBar.top' },
 	{ id: 'volt.library', label: 'Library', description: 'Shows your skills, plugins and other installed items.', defaultSlot: 'activityBar.top', before: 'volt.extensionsView' },
@@ -95,6 +94,9 @@ export const VOLT_SLOT_ITEMS: readonly IVoltSlotItem[] = [
 	{ id: 'volt.pullRequests', label: 'Pull Requests', description: 'Opens Pull Requests in the files sidebar (Source Control when the repository has no origin).' },
 	{ id: 'volt.extensions', label: 'Extensions', description: 'Opens Extensions in the files sidebar.' },
 ];
+
+/** Icon column items Volt no longer has: saved layouts that name them resolve without them, and Reset Icon Column clears them. */
+const REMOVED_COLUMN_ITEMS: readonly string[] = ['volt.missionControl', 'volt.inbox'];
 
 /** Items another one took over: saved layouts keep the old id and it is read as the new one. */
 const REPLACED_ITEMS: ReadonlyMap<string, string> = new Map([['volt.customize', 'volt.library']]);
@@ -239,7 +241,7 @@ export function moveVoltSlotItem(placement: VoltSlotPlacement, userSlots: Readon
  * other move is left.
  */
 export function resetVoltIconColumn(userSlots: Readonly<Record<string, readonly string[]>> | undefined): Record<string, string[]> | undefined {
-	const own = new Set([...VOLT_SLOT_ITEMS.filter(item => item.defaultSlot === 'activityBar.top' || item.defaultSlot === 'activityBar.bottom').map(item => item.id), ...REPLACED_ITEMS.keys()]);
+	const own = new Set([...VOLT_SLOT_ITEMS.filter(item => item.defaultSlot === 'activityBar.top' || item.defaultSlot === 'activityBar.bottom').map(item => item.id), ...REPLACED_ITEMS.keys(), ...REMOVED_COLUMN_ITEMS]);
 	const next: Record<string, string[]> = {};
 	for (const [slot, items] of Object.entries(userSlots ?? {})) {
 		const left = items.filter(item => !own.has(item));

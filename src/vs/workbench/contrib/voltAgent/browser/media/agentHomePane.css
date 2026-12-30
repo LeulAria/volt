@@ -1965,6 +1965,21 @@ html.volt-layout-agent-window body {
 	height: calc(100% + var(--volt-agent-titlebar-height, 35px) + var(--volt-agent-banner-height, 0px)) !important;
 }
 
+/* VS Code's status bar along the bottom (volt.agent.statusBar.visible), the full width under the list
+ * and the chat. It takes the list's see-through tone, so the two read as one frame around the chat;
+ * statusbarPart.ts leaves the theme's fill and text colour to the IDE layout. A grid row, not a layer
+ * over the window, and nothing in it scrolls. */
+.monaco-workbench.volt-layout-agent .part.statusbar {
+	background-color: var(--volt-agent-sidebar-bg);
+	color: var(--vscode-descriptionForeground);
+	box-shadow: inset 0 1px 0 color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+}
+
+.monaco-workbench.volt-layout-agent .part.statusbar > .items-container > .statusbar-item:not(.warning-kind):not(.error-kind):not(.prominent-kind):not(.remote-kind):not(.offline-kind) a:hover:not(.disabled) {
+	background-color: var(--vscode-toolbar-hoverBackground) !important;
+	color: var(--vscode-foreground);
+}
+
 /* The banner's text starts where the chat does, not under the list. */
 .monaco-workbench.volt-layout-agent:not(.noauxiliarybar):not(.volt-agent-left-collapsed) .part.banner {
 	padding-left: var(--volt-agent-sidebar-width, 0px);

@@ -67,8 +67,20 @@ under fixed headings, and the parent chat continues when the reports arrive. Unt
 
 ### Run a task in a subagent yourself
 
-A task the agent marked as independent in its Tasks card has **Run in subagent** and **Run in new chat**. Another agent
-takes it with a brief.
+A task the agent marked as independent in its Tasks card has two small buttons at the end of its row. They show when you
+point at the row or move to it with the keyboard. Another agent takes the task with a brief.
+
+| Button | What happens |
+| --- | --- |
+| **Run in subagent** (an agent linked to two others) | A subagent does the task while this chat goes on. Its report comes back to this chat. |
+| **Run in new chat** (the paper plane, as on **New Chat**) | A chat of its own does the task, in the same checkout. |
+
+While the other agent starts, both buttons are dimmed. Then the row reads **Running in** and the agent's name; click it to
+open its chat. When it ends, the row reads **Done by** or **Stopped in**.
+
+For example, the Tasks card lists "Write tests for the date parser" while the chat still works on the parser. Point at that
+row and click **Run in subagent**. The row reads **Running in** with the subagent's name, and the chat keeps going on the
+parser.
 
 ### Example: split an audit across subagents
 

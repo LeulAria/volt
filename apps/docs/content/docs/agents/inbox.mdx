@@ -1,7 +1,7 @@
 ---
 title: Inbox
 description: >-
-  The Inbox lists only the chats that need you and the ones that finished: what its badge counts, how it is sorted,
+  The Inbox lists only the chats that need you and the ones that finished: how to open it, how it is sorted,
   filters, and Go to Next Chat That Needs You.
 icon: Inbox
 ---
@@ -9,12 +9,13 @@ icon: Inbox
 The Inbox answers one question: what should I look at now? It leaves out every chat that is working or that you have already
 read.
 
-<Screenshot src="/docs/shots/agents/inbox.webp" alt="The Inbox with two chats under Needs You, one finished chat under Done, and a 2 on its icon" caption="The Inbox: what needs you first, then what finished." />
+<Screenshot src="/docs/shots/agents/inbox.webp" alt="The Inbox with two chats under Needs You and one finished chat under Done" caption="The Inbox: what needs you first, then what finished." />
 
 ## Open the Inbox
 
-Click **Inbox** in the sidebar's icon column, or run **Volt: Show Inbox** from the command palette. The list takes the place of
-the chat list. **Tasks** brings all chats back.
+Run **Volt: Show Inbox** from the command palette, or open the `volt://inbox` [link](/docs/remote/open-in-volt). The list takes
+the place of the chat list. **Tasks** brings all chats back. The icon column has no Inbox icon: [**Fleet**](/docs/tools/fleet),
+at the top of the column, shows the same chats that wait on you under **Needs you**.
 
 ## What is in it
 
@@ -25,15 +26,7 @@ the chat list. **Tasks** brings all chats back.
 
 A chat you open stays in the list until you open another one, so it does not disappear while you read it.
 
-### The badge
-
-| On the icon | Meaning |
-| --- | --- |
-| A number | This many chats need you |
-| A grey dot | Nothing needs you, and there are finished chats to read |
-| Nothing | You're all caught up |
-
-Finished chats never raise the number. A `2` always means two agents are waiting.
+Finished chats never count as waiting: Fleet's **Needs you** lists only the agents that wait on you.
 
 ## Go to the next one
 
@@ -49,9 +42,9 @@ project and **Tasks** still shows everything. When a filter hides all chats, the
 
 ## Example: come back from lunch
 
-Nine chats are open, and the Inbox shows a `2`.
+Nine chats are open, and you want to answer what waits before you read what finished.
 
-1. Click **Inbox**. Two chats are under **Needs You**, three under **Done**.
+1. Run **Volt: Show Inbox**. Two chats are under **Needs You**, three under **Done**.
 2. Open the first. The agent asks to run `npm install`. Read the command and choose **Run**.
 3. Run **Go to Next Chat That Needs You**. This one asks a question: "Keep the old endpoint?" Answer:
 
@@ -59,7 +52,7 @@ Nine chats are open, and the Inbox shows a `2`.
    Yes, for one release. Log a warning when it is called.
    ```
 
-4. The number is gone. Open the three finished chats and review their changes.
+4. **Needs You** is empty. Open the three finished chats and review their changes.
 5. The Inbox says "You're all caught up". The four that still work are in **Tasks**.
 
 ## Inbox, Tasks or Fleet

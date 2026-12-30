@@ -10,6 +10,26 @@ These images exist, but show the sidebar before the new icon column. Keep the ta
 | Shot | Page and heading | What it must show |
 | --- | --- | --- |
 | `customize/skills-and-plugins` | `customize/skills-and-plugins.mdx`, introduction | The Library list with the Skills & Plugins page beside it |
+| `get-started/window-tour` | `get-started/window-tour.mdx`, introduction | The agent window with Fleet first in the icon column (no Inbox icon) and the status bar along the bottom |
+| `get-started/concepts` | `get-started/concepts.mdx`, introduction | The icon column with Fleet, Tasks, Pull Requests, Automations, Library, Usage and Extensions (no Inbox) |
+| `agents/inbox` | `agents/inbox.mdx`, introduction | The Inbox list (opened with Volt: Show Inbox), with Fleet first in the icon column and no Inbox icon |
+| `tools/fleet` | `tools/fleet.mdx`, introduction | Fleet, with its tray icon at the top of the icon column |
+
+## get-started/window-tour-2
+
+`get-started/window-tour.mdx`, under **Status bar**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/get-started/window-tour-2.webp" alt="The status bar along the bottom of the agent window with the branch, errors and warnings, and Issue Trackers" caption="VS Code's status bar under the chat list and the chat." />
+```
+
+## agents/side-chats-and-subagents-4
+
+`agents/side-chats-and-subagents.mdx`, under **Run a task in a subagent yourself**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/agents/side-chats-and-subagents-4.webp" alt="A Tasks card row with its Run in subagent and Run in new chat buttons and the Run in new chat tooltip" caption="Run a task in a subagent or a new chat from the Tasks card." />
+```
 
 ## agents/voice-2
 
