@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { formatTimeOfDay, IAutomationDraft, IAutomationRepository, IAutomationTool, nameFromInstructions } from '../../../../services/voltRuntime/common/automations/automations.js';
+import type { AutomationsView } from './automationRoutes.js';
 
 /**
  * What the Automations page and the sidebar's Automations list show. Pure, so the two always agree
@@ -35,6 +36,42 @@ export function automationsPageState(input: IAutomationsPageInput): AutomationsP
 		return 'first';
 	}
 	return input.matches ? 'list' : 'noMatch';
+}
+
+/** The parts of the Automations page that come and go. Its title, Workflows and the templates always show. */
+export interface IAutomationsPageParts {
+	/** List, Day, Week and Month. */
+	readonly viewTabs: boolean;
+	/** The search box and All Runs. */
+	readonly search: boolean;
+	readonly summary: boolean;
+	/** The form that asks for the first automation. */
+	readonly firstRun: boolean;
+	readonly newButton: boolean;
+	/** Volt's own agents. */
+	readonly builtIns: boolean;
+	readonly table: boolean;
+	readonly calendar: boolean;
+	readonly noMatch: boolean;
+}
+
+export function automationsPageParts(state: AutomationsPageState, view: AutomationsView): IAutomationsPageParts {
+	const some = state === 'list' || state === 'noMatch';
+	const firstRun = state === 'first' && view === 'list';
+	return {
+		viewTabs: state !== 'loading',
+		search: some,
+		summary: some,
+		firstRun,
+		// The form is the New Automation button.
+		newButton: !firstRun,
+		// With none yet they are among the templates right below.
+		builtIns: some,
+		table: state === 'list' && view === 'list',
+		// Also empty: a click on it schedules the first automation.
+		calendar: (state === 'list' || state === 'first') && view !== 'list',
+		noMatch: state === 'noMatch',
+	};
 }
 
 /**

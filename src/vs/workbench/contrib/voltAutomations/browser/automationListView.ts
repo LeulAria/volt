@@ -21,7 +21,7 @@ import { INotificationService } from '../../../../platform/notification/common/n
 import { IAgentRuntimeService } from '../../../services/voltRuntime/common/runtime.js';
 import { IVoltSessionContextService } from '../../../services/voltRuntime/common/sessionContext.js';
 import { formatTimeOfDay, IAutomation, IAutomationDraft, IAutomationRepository, IAutomationService, isActiveRun, nextRunOf, runStats } from '../../../services/voltRuntime/common/automations/automations.js';
-import { automationSelectionAfter, automationsPageState, AutomationsPageState, firstAutomationDraft } from '../../voltAgent/browser/automations/automationPageState.js';
+import { automationSelectionAfter, automationsPageParts, automationsPageState, AutomationsPageState, firstAutomationDraft } from '../../voltAgent/browser/automations/automationPageState.js';
 import { VoltTimeField } from '../../voltAgent/browser/ui/dateTime/voltDateTimeFields.js';
 import { AUTOMATION_TEMPLATE_CATEGORIES, automationTemplate, AutomationTemplateCategory, IAutomationTemplate, templatesIn } from '../../../services/voltRuntime/common/automations/automationTemplates.js';
 import { providerLabel } from '../../../services/voltRuntime/common/automations/automationTriggers.js';
@@ -82,6 +82,7 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 	private readonly calendarHost: HTMLElement;
 	private readonly builtIns: HTMLElement;
 	private readonly searchInput: HTMLInputElement;
+	private readonly allRuns: HTMLElement;
 	private readonly tabsRow: HTMLElement;
 	/** Asks for the first automation: a sentence and a time. Built once, so what was typed survives a redraw. */
 	private readonly firstRun: HTMLElement;
@@ -134,9 +135,6 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 
 		this.summary = append(this.page, $('.volt-auto-stats.volt-auto-summary'));
 
-		this.firstRun = append(this.page, $('.volt-auto-card.volt-auto-first'));
-		this.firstComposer = this.renderFirstRun(this.firstRun);
-
 		const tabsRow = this.tabsRow = append(this.page, $('.volt-auto-tabs-row'));
 		this.viewTabs = pillTabs<AutomationsView>(tabsRow, VIEWS, this.view, this.store, view => this.setView(view), 'views');
 		VIEWS.forEach((view, index) => {
@@ -146,7 +144,7 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 			}
 		});
 		append(tabsRow, $('span.volt-auto-spacer'));
-		const allRuns = append(tabsRow, $('a.volt-auto-all-runs'));
+		const allRuns = this.allRuns = append(tabsRow, $('a.volt-auto-all-runs'));
 		allRuns.tabIndex = 0;
 		append(allRuns, $('span')).textContent = localize('voltAutomations.allRuns', "All Runs");
 		allRuns.appendChild(arrowUpRightIcon());
@@ -155,6 +153,9 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 		this.searchInput.placeholder = localize('voltAutomations.searchPlaceholder', "Search...");
 		this.searchInput.setAttribute('aria-label', localize('voltAutomations.searchAutomations', "Search automations"));
 		this.store.add(addDisposableListener(this.searchInput, 'input', () => this.renderAutomations()));
+
+		this.firstRun = append(this.page, $('.volt-auto-card.volt-auto-first'));
+		this.firstComposer = this.renderFirstRun(this.firstRun);
 
 		this.table = append(this.page, $('.volt-auto-card.volt-auto-table'));
 		this.table.setAttribute('role', 'grid');
@@ -197,10 +198,10 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 			this.templates.querySelector<HTMLElement>('.volt-auto-template')?.focus({ preventScroll: true });
 			this.host.content.scrollTop += this.templates.getBoundingClientRect().top - this.host.content.getBoundingClientRect().top - 16;
 			this.host.relayout();
+		} else if (this.calendar.value && this.state !== 'noMatch') {
+			this.calendar.value.focus();
 		} else if (this.state === 'first') {
 			this.firstComposer.focus();
-		} else if (this.state === 'list' && this.calendar.value) {
-			this.calendar.value.focus();
 		} else if (!this.focusSelected()) {
 			this.searchInput.focus();
 		}
@@ -329,9 +330,9 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 	private applyView(record: boolean): void {
 		const view = this.view;
 		this.applyTabs();
-		this.page.classList.toggle('calendar-view', view !== 'list' && this.state !== 'first');
+		this.page.classList.toggle('calendar-view', view !== 'list');
 		this.showParts();
-		if (view === 'list' || this.state === 'first') {
+		if (view === 'list') {
 			this.calendar.clear();
 			clearNode(this.calendarHost);
 			this.renderTable();
@@ -388,8 +389,11 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 		const state = automationsPageState({ ready: true, total: this.automations.list().length, matches: this.visible().length });
 		const before = this.state;
 		this.state = state;
+		if (state === 'first') {
+			// The box is hidden now: text left in it would hide the first automation once it is made.
+			this.searchInput.value = '';
+		}
 		if (before === 'loading' || (before === 'first') !== (state === 'first') || (this.view === 'list') !== !this.calendar.value) {
-			// The calendar is made only when there is something to put on it.
 			this.applyView(false);
 			return;
 		}
@@ -403,17 +407,17 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 	}
 
 	private showParts(): void {
-		const { state, view } = this;
-		this.firstRun.classList.toggle('hidden', state !== 'first');
-		// The form is the New Automation button, and Volt's own agents are among the templates right under it.
-		for (const element of [this.newButton, this.builtInsLabel, this.builtIns]) {
-			element.classList.toggle('hidden', state === 'first');
-		}
-		this.summary.classList.toggle('hidden', state === 'first');
-		this.tabsRow.classList.toggle('hidden', state === 'first');
-		this.noMatch.classList.toggle('hidden', state !== 'noMatch');
-		this.table.classList.toggle('hidden', state !== 'list' || view !== 'list');
-		this.calendarHost.classList.toggle('hidden', state !== 'list' || view === 'list');
+		const parts = automationsPageParts(this.state, this.view);
+		const show = (on: boolean, ...elements: HTMLElement[]) => elements.forEach(element => element.classList.toggle('hidden', !on));
+		show(parts.viewTabs, this.tabsRow);
+		show(parts.search, this.searchInput, this.allRuns);
+		show(parts.summary, this.summary);
+		show(parts.firstRun, this.firstRun);
+		show(parts.newButton, this.newButton);
+		show(parts.builtIns, this.builtInsLabel, this.builtIns);
+		show(parts.table, this.table);
+		show(parts.calendar, this.calendarHost);
+		show(parts.noMatch, this.noMatch);
 	}
 
 	//#region Summary

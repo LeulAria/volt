@@ -5,7 +5,7 @@
 
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
-import { automationSelectionAfter, automationsPageState, firstAutomationDraft } from '../../browser/automations/automationPageState.js';
+import { automationSelectionAfter, automationsPageParts, automationsPageState, firstAutomationDraft } from '../../browser/automations/automationPageState.js';
 
 suite('Automations page states', () => {
 
@@ -29,6 +29,33 @@ suite('Automations page states', () => {
 			automationsPageState({ ready: true, total: 2, matches: 0 }),
 			automationsPageState({ ready: true, total: 2, matches: 1 }),
 		], ['noMatch', 'list']);
+	});
+
+	test('shows the view tabs from the start, with the form or an empty calendar under them', () => {
+		const shown = (...args: Parameters<typeof automationsPageParts>) => Object.entries(automationsPageParts(...args)).filter(([, on]) => on).map(([part]) => part);
+		assert.deepStrictEqual({
+			firstList: shown('first', 'list'),
+			firstDay: shown('first', 'day'),
+			firstWeek: shown('first', 'week'),
+			firstMonth: shown('first', 'month'),
+			listList: shown('list', 'list'),
+			listMonth: shown('list', 'month'),
+			noMatchList: shown('noMatch', 'list'),
+			noMatchWeek: shown('noMatch', 'week'),
+			loadingList: shown('loading', 'list'),
+			loadingWeek: shown('loading', 'week'),
+		}, {
+			firstList: ['viewTabs', 'firstRun'],
+			firstDay: ['viewTabs', 'newButton', 'calendar'],
+			firstWeek: ['viewTabs', 'newButton', 'calendar'],
+			firstMonth: ['viewTabs', 'newButton', 'calendar'],
+			listList: ['viewTabs', 'search', 'summary', 'newButton', 'builtIns', 'table'],
+			listMonth: ['viewTabs', 'search', 'summary', 'newButton', 'builtIns', 'calendar'],
+			noMatchList: ['viewTabs', 'search', 'summary', 'newButton', 'builtIns', 'noMatch'],
+			noMatchWeek: ['viewTabs', 'search', 'summary', 'newButton', 'builtIns', 'noMatch'],
+			loadingList: ['newButton'],
+			loadingWeek: ['newButton'],
+		});
 	});
 
 	test('from empty to the first save, a second one, and back after the last delete', () => {
