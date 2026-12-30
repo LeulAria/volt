@@ -10,6 +10,7 @@ These images exist, but show the sidebar before the new icon column. Keep the ta
 | Shot | Page and heading | What it must show |
 | --- | --- | --- |
 | `customize/skills-and-plugins` | `customize/skills-and-plugins.mdx`, introduction | The Library list with the Skills & Plugins page beside it |
+| `tools/chat-apps` | `tools/chat-apps/index.mdx`, introduction | The new Connect a chat app dialog: search field, Beta and Preview groups, a card per app with its logo and pills |
 
 ## agents/voice-2
 
@@ -525,4 +526,12 @@ of them with a finished chat.
 
 ```mdx
 <Screenshot src="/docs/shots/workspace/terminals-and-run-3.webp" alt="The Terminals tab beside a chat, with the dev server the agent started and its output" caption="The Terminals tab." />
+```
+
+## tools/slack-and-telegram
+
+`tools/slack-and-telegram.mdx`, under **The connect dialog**. No scene: open **Connect a Chat App** and click **Telegram**.
+
+```mdx
+<Screenshot src="/docs/shots/tools/slack-and-telegram.webp" alt="Telegram's form in the connect dialog: back arrow, Telegram logo and name with Beta and Works behind any router, the Bot token field and Connect" caption="Telegram's form, opened from the list of apps." />
 ```

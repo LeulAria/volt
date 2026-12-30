@@ -1690,6 +1690,8 @@
 		"--volt-agent-nav-drag-clearance",
 		"--volt-agent-window-radius",
 		"--volt-chip-width",
+		"--volt-channel-brand",
+		"--volt-channel-icon-size",
 		"--volt-home-bottom-fade",
 		"--volt-home-name-cover",
 		"--volt-md-code-line-height",

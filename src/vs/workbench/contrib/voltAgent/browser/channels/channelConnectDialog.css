@@ -3,33 +3,199 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-/* The dialog for one chat app (channelConnectDialog.ts), on the card of agentCustomize.css. */
+/*
+ * The chat apps' dialogs, on the card of agentCustomize.css: the list of apps (channelPickerDialog.ts)
+ * and one app's form (channelConnectDialog.ts). From the list, the form takes the list's place in the
+ * same overlay.
+ */
 .volt-customize-dialog.volt-channel-dialog {
 	display: flex;
 	flex-direction: column;
-	width: min(480px, calc(100vw - 32px));
+	width: min(520px, calc(100vw - 32px));
 	max-height: calc(100vh - 64px);
 	outline: none;
+	animation: volt-channel-dialog-in 140ms ease-out;
 }
 
-.volt-channel-dialog > .volt-customize-dialog-body {
+@keyframes volt-channel-dialog-in {
+	from { opacity: 0; transform: translateY(4px) scale(0.99); }
+	to { opacity: 1; transform: none; }
+}
+
+.volt-customize-dialog.volt-channel-dialog.hidden,
+.volt-customize-dialog.volt-channel-dialog .hidden {
+	display: none;
+}
+
+/* An app's logo: the theme's foreground on a faint tile, its brand colour when chosen or under the pointer. */
+.volt-channel-icon {
+	--volt-channel-icon-size: 32px;
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: var(--volt-channel-icon-size);
+	height: var(--volt-channel-icon-size);
+	box-sizing: border-box;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--vscode-foreground) 5%, transparent);
+	color: var(--vscode-foreground);
+	transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+.volt-channel-icon > svg {
+	width: 16px;
+	height: 16px;
+	fill: currentColor;
+}
+
+.volt-channel-icon > .codicon {
+	font-size: 16px;
+}
+
+.volt-channel-icon.selected,
+.volt-channel-card.active > .volt-channel-icon {
+	border-color: color-mix(in srgb, var(--volt-channel-brand, var(--vscode-foreground)) 28%, transparent);
+	background: color-mix(in srgb, var(--volt-channel-brand, var(--vscode-foreground)) 14%, transparent);
+	color: var(--volt-channel-brand, var(--vscode-foreground));
+}
+
+/* The badges as pills. */
+.volt-channel-pills {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+}
+
+.volt-channel-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 18px;
+	padding: 0 7px;
+	box-sizing: border-box;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	border-radius: 9px;
+	background: color-mix(in srgb, var(--vscode-foreground) 4%, transparent);
+	color: var(--vscode-descriptionForeground);
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1;
+	white-space: nowrap;
+}
+
+.volt-channel-pill > .codicon {
+	font-size: 11px;
+}
+
+.volt-channel-pill.beta {
+	border-color: color-mix(in srgb, var(--vscode-textLink-foreground) 35%, transparent);
+	background: color-mix(in srgb, var(--vscode-textLink-foreground) 12%, transparent);
+	color: var(--vscode-textLink-foreground);
+}
+
+.volt-channel-pill.unavailable {
+	border-style: dashed;
+}
+
+.volt-channel-pill.status > .dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--vscode-descriptionForeground);
+}
+
+.volt-channel-pill.status.ok {
+	color: var(--vscode-foreground);
+}
+
+.volt-channel-pill.status.ok > .dot {
+	background: var(--vscode-testing-iconPassed);
+}
+
+.volt-channel-pill.status.needsYou > .dot {
+	background: var(--vscode-editorWarning-foreground);
+}
+
+/* The form's header: back, logo, name with its pills, and what connecting gives. */
+.volt-channel-dialog-header {
+	display: flex;
+	flex: none;
+	align-items: flex-start;
+	gap: 12px;
+	padding: 18px 18px 0;
+}
+
+.volt-channel-dialog-header > .volt-channel-icon {
+	--volt-channel-icon-size: 40px;
+	border-radius: 10px;
+}
+
+.volt-channel-dialog-header > .volt-channel-icon > svg {
+	width: 20px;
+	height: 20px;
+}
+
+.monaco-workbench .volt-button.volt-channel-dialog-back {
+	flex: none;
+	width: 28px;
+	height: 28px;
+	margin: 6px -4px 0 -6px;
+	padding: 0;
+}
+
+.volt-channel-dialog-heading {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.volt-channel-dialog-heading > .volt-customize-dialog-title {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+	min-height: 22px;
+}
+
+.volt-channel-dialog-name {
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.volt-channel-dialog-description {
+	margin-top: 4px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12.5px;
+	line-height: 1.5;
+}
+
+.volt-channel-form > .volt-customize-dialog-body {
 	flex: 1 1 auto;
 	min-height: 0;
+	padding: 4px 18px 18px;
 	overflow-y: auto;
 }
 
 .volt-channel-dialog > .volt-customize-dialog-footer {
 	flex: none;
 	gap: 8px;
-	padding: 8px;
+	padding: 10px 12px 10px 10px;
 }
 
-/* Over the buttons' own display. */
-.volt-customize-dialog.volt-channel-dialog .hidden {
-	display: none;
+.monaco-workbench .volt-button.volt-channel-dialog-link {
+	padding: 0 8px;
+	color: var(--vscode-textLink-foreground);
 }
 
-.volt-channel-dialog-badges,
+.monaco-workbench .volt-button.volt-channel-dialog-link:hover {
+	color: var(--vscode-textLink-activeForeground, var(--vscode-textLink-foreground));
+	text-decoration: underline;
+	background: transparent;
+}
+
 .volt-channel-dialog-hint {
 	color: var(--vscode-descriptionForeground);
 	font-size: 12px;
@@ -38,13 +204,9 @@
 	overflow-wrap: anywhere;
 }
 
-.volt-channel-dialog-badges {
-	margin-left: 8px;
-}
-
 .volt-channel-dialog-block {
 	display: block;
-	margin-top: 14px;
+	margin-top: 16px;
 }
 
 .volt-channel-dialog-label {
@@ -54,7 +216,30 @@
 
 .volt-channel-dialog-block > .volt-customize-dialog-input,
 .volt-channel-dialog-block > .volt-dropdown {
-	margin: 5px 0 4px;
+	margin: 6px 0 5px;
+}
+
+.volt-channel-dialog-block > .volt-customize-dialog-input {
+	height: 30px;
+	padding: 0 9px;
+	border-radius: 6px;
+}
+
+.volt-channel-dialog-block > .volt-customize-dialog-input:focus {
+	border-color: var(--vscode-focusBorder);
+}
+
+.volt-channel-dialog-block > .volt-customize-dialog-input[aria-invalid="true"] {
+	border-color: color-mix(in srgb, var(--vscode-errorForeground) 70%, transparent);
+}
+
+.volt-channel-form .volt-customize-dialog-error {
+	display: flex;
+	gap: 6px;
+	margin-top: 14px;
+	padding: 7px 10px;
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--vscode-errorForeground) 10%, transparent);
 }
 
 .volt-channel-dialog-form > .volt-channel-dialog-hint {
@@ -64,7 +249,11 @@
 .volt-channel-dialog-status {
 	display: flex;
 	gap: 8px;
-	margin-top: 14px;
+	margin-top: 16px;
+	padding: 9px 11px;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--vscode-foreground) 3%, transparent);
 	line-height: 1.45;
 }
 
@@ -127,4 +316,158 @@
 	flex-wrap: wrap;
 	justify-content: flex-end;
 	gap: 6px;
+}
+
+/* The list of apps. */
+.volt-customize-dialog.volt-channel-dialog.volt-channel-picker {
+	width: min(640px, calc(100vw - 32px));
+	height: min(600px, calc(100vh - 64px));
+}
+
+.volt-channel-picker-header {
+	flex: none;
+	padding: 18px 18px 12px;
+	border-bottom: 1px solid color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+}
+
+.volt-channel-picker-header > .volt-customize-dialog-title {
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.volt-channel-search {
+	position: relative;
+	margin-top: 14px;
+}
+
+.volt-channel-search > .codicon {
+	position: absolute;
+	top: 50%;
+	left: 10px;
+	transform: translateY(-50%);
+	color: var(--vscode-descriptionForeground);
+	font-size: 14px;
+	pointer-events: none;
+}
+
+.volt-channel-search > .volt-customize-dialog-input {
+	height: 32px;
+	margin: 0;
+	padding: 0 10px 0 32px;
+	border-radius: 7px;
+}
+
+.volt-channel-search > .volt-customize-dialog-input:focus {
+	border-color: var(--vscode-focusBorder);
+}
+
+.volt-channel-search > .volt-customize-dialog-input::-webkit-search-cancel-button {
+	-webkit-appearance: none;
+}
+
+/* Room on the right for the overlay scrollbar, so it never lies on a card. */
+.volt-channel-picker-list {
+	flex: 1 1 auto;
+	min-height: 0;
+	padding: 4px 16px 16px 18px;
+	overflow-y: auto;
+}
+
+.volt-channel-picker-group-label {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	margin: 14px 2px 8px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 11.5px;
+	font-weight: 600;
+}
+
+.volt-channel-picker-group-label > .count {
+	font-weight: 400;
+	opacity: 0.8;
+}
+
+.volt-channel-picker-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+}
+
+.volt-channel-card {
+	display: flex;
+	align-items: flex-start;
+	gap: 11px;
+	min-width: 0;
+	padding: 11px 12px;
+	box-sizing: border-box;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+	border-radius: 9px;
+	background: color-mix(in srgb, var(--vscode-foreground) 2.5%, transparent);
+	cursor: pointer;
+	outline: none;
+	transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.volt-channel-card.active {
+	border-color: color-mix(in srgb, var(--vscode-foreground) 20%, transparent);
+	background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
+}
+
+.volt-channel-card:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-channel-card.unavailable {
+	opacity: 0.6;
+}
+
+.volt-channel-card-words {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	min-width: 0;
+}
+
+.volt-channel-card-top {
+	display: flex;
+	align-items: center;
+	min-height: 16px;
+}
+
+.volt-channel-card-name {
+	overflow: hidden;
+	font-size: 13px;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-channel-card-description {
+	display: -webkit-box;
+	overflow: hidden;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+	line-height: 1.4;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.volt-channel-picker-empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	padding: 56px 16px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12.5px;
+}
+
+.volt-channel-picker-empty > .codicon {
+	font-size: 20px;
+}
+
+.volt-channel-form .volt-customize-dialog-error:empty {
+	display: none;
 }
