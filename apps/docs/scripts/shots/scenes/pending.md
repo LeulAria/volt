@@ -33,7 +33,6 @@ These images exist, but show the sidebar before the new icon column. Keep the ta
 
 | `tools/fleet-2` | `tools/fleet.mdx`, under **Rows and groups** | The Issues board with the thinner column scrollbar in its own gutter, clear of the cards |
 
-| `tools/chat-apps` | `tools/chat-apps/index.mdx`, introduction | The new Connect a chat app dialog: search field, Beta and Preview groups, a card per app with its logo and pills |
 
 ## agents/voice-2
 
