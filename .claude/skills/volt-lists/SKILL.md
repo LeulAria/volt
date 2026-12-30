@@ -33,6 +33,7 @@ The user has asked for this many times. Do not make them ask again.
 
 ## Traps
 
+- **Never set `className` on the template's container.** `renderTemplate(container)` is handed the list's own `.monaco-list-row`. Assigning `container.className = ...` in `renderElement` wipes that class, so the row loses `position: absolute` and its hover, and with `position: relative` in your CSS the rows land at twice their spacing (the chat toolbar's Background list did). Append your own element inside the container and class that.
 - **List rows give the container no width.** Rows are absolutely placed, so a shrink-to-fit container (a hover card, a popup) collapses to its min-width. Give the container a set width when it holds a list (see `.volt-agent-tooltip.card.has-block`).
 - **The list needs a height.** Set the host's height to `rows × rowHeight` and call `list.layout(height)` before `list.splice(...)`, or nothing renders.
 - **A flex container's `gap` and padding come back as space above and below the list.** Cancel them on the list's wrapper with negative margins (`margin-top: -(gap + hairline margin)`, `margin-bottom: -(padding-bottom)` when last), not by removing the container's padding for its other rows.

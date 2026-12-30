@@ -134,9 +134,10 @@ class StepRenderer implements IListRenderer<IStepRow, IStepTemplate> {
 	private readonly templates = new Set<IStepTemplate>();
 
 	renderTemplate(container: HTMLElement): IStepTemplate {
-		container.classList.add('volt-agent-dock-step');
-		const mark = append(container, $('span.volt-agent-dock-step-mark'));
-		const body = append(container, $('.volt-agent-dock-step-body'));
+		// Its own element: the list owns the row's class and position.
+		const row = append(container, $('.volt-agent-dock-step'));
+		const mark = append(row, $('span.volt-agent-dock-step-mark'));
+		const body = append(row, $('.volt-agent-dock-step-body'));
 		const head = append(body, $('.volt-agent-dock-step-head'));
 		const label = append(head, $('span.volt-agent-dock-step-label'));
 		const clock = append(head, $('span.volt-agent-dock-step-clock'));
@@ -144,7 +145,7 @@ class StepRenderer implements IListRenderer<IStepRow, IStepTemplate> {
 		const note = append(detail, $('span.volt-agent-dock-step-note'));
 		const bar = append(detail, $('span.volt-agent-dock-step-bar'));
 		const fill = append(bar, $('i'));
-		const template: IStepTemplate = { row: container, mark, label, clock, note, fill, element: undefined };
+		const template: IStepTemplate = { row, mark, label, clock, note, fill, element: undefined };
 		this.templates.add(template);
 		return template;
 	}
@@ -269,16 +270,18 @@ class BackgroundRenderer implements IListRenderer<BackgroundRow, IBackgroundTemp
 	constructor(private readonly onStop: (row: BackgroundRow) => void) { }
 
 	renderTemplate(container: HTMLElement): IBackgroundTemplate {
-		container.classList.add('volt-agent-dock-bg-row');
-		const mark = append(container, $('span.volt-agent-dock-bg-mark'));
-		const title = append(container, $('span.volt-agent-dock-bg-title'));
-		const when = append(container, $('span.volt-agent-dock-bg-when'));
+		// Its own element: the list owns the row's class and position. Classed on the list's row,
+		// these rows lost `monaco-list-row` and sat at twice their spacing.
+		const row = append(container, $('.volt-agent-dock-bg-row'));
+		const mark = append(row, $('span.volt-agent-dock-bg-mark'));
+		const title = append(row, $('span.volt-agent-dock-bg-title'));
+		const when = append(row, $('span.volt-agent-dock-bg-when'));
 		// A span, not a button: the row is the list's. Shown on hover in place of the clock.
-		const stop = append(container, $('span.volt-agent-dock-bg-stop'));
+		const stop = append(row, $('span.volt-agent-dock-bg-stop'));
 		stop.setAttribute('role', 'button');
 		stop.appendChild(renderIcon(Codicon.close));
-		const fill = append(append(container, $('span.volt-agent-dock-bg-bar')), $('i'));
-		const template: IBackgroundTemplate = { row: container, mark, title, when, stop, fill, store: new DisposableStore(), element: undefined };
+		const fill = append(append(row, $('span.volt-agent-dock-bg-bar')), $('i'));
+		const template: IBackgroundTemplate = { row, mark, title, when, stop, fill, store: new DisposableStore(), element: undefined };
 		this.templates.add(template);
 		return template;
 	}
