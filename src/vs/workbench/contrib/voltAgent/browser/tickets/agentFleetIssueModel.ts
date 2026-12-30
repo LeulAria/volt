@@ -26,7 +26,7 @@ import { IAgentOrchestratorService } from '../../../../services/voltRuntime/comm
 import { IAgentPrLink, visibleLinks } from '../../common/agentPullRequests.js';
 import { commonValue, IIssueOption, IssueDropAction, issueDropStatus, matchIssueOption, mergeIssueOptions, offeredIssueStatus } from '../../common/agentIssueChanges.js';
 import { IVoltTask, projectVoltTask } from '../../common/voltTask.js';
-import { ITicketWorkflow, looksLikeTesting, TICKET_WORKFLOW_STAGES, TicketWaitReason, ticketWorkflow, TicketWorkflowStage } from '../../common/agentTickets.js';
+import { ITicketWorkflow, looksLikeTesting, TicketWaitReason, ticketWorkflow, TicketWorkflowStage } from '../../common/agentTickets.js';
 import { OPEN_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
 import { composeInChat, sendInChat } from '../pullRequests/agentPullRequestUi.js';
 import { OPEN_PULL_REQUEST_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
@@ -66,21 +66,6 @@ export interface IFleetIssue {
 	readonly tasks: readonly IVoltTask[];
 	readonly pullRequests: readonly IAgentPrLink[];
 	readonly workflow: ITicketWorkflow;
-}
-
-/** A chat's state as a mark, in the icons Volt's chat filters use. */
-export function taskStateIcon(state: IVoltTask['state']): ThemeIcon {
-	switch (state) {
-		case 'working': return ThemeIcon.modify(Codicon.loading, 'spin');
-		case 'needsAttention': return Codicon.warning;
-		case 'draft': return Codicon.edit;
-		case 'done': return Codicon.pass;
-	}
-}
-
-/** The newest line of the issue's work: what the working chat does, else how the newest chat ended. */
-export function issueResultLine(issue: IFleetIssue): string | undefined {
-	return issue.tasks.find(task => task.detail)?.detail?.replace(/\s+/g, ' ').trim().slice(0, 200) || undefined;
 }
 
 export function stageName(stage: TicketWorkflowStage): string {
@@ -186,20 +171,6 @@ export function drawGlyph(el: HTMLElement, stage: TicketWorkflowStage, wait?: Ti
 	el.setAttribute('aria-hidden', 'true');
 }
 
-export function drawPipe(el: HTMLElement, workflow: ITicketWorkflow): void {
-	if (el.childElementCount !== TICKET_WORKFLOW_STAGES.length) {
-		clearNode(el);
-		for (let i = 0; i < TICKET_WORKFLOW_STAGES.length; i++) {
-			append(el, $('i'));
-		}
-	}
-	const bad = workflow.wait && BAD_WAITS.has(workflow.wait);
-	el.className = `volt-fleet-pipe stage-${workflow.stage}${bad ? ' bad' : ''}`;
-	workflow.steps.forEach((step, index) => {
-		(el.children[index] as HTMLElement).className = step.state;
-	});
-}
-
 export function drawAvatars(el: HTMLElement, names: readonly string[]): void {
 	clearNode(el);
 	for (const name of names.slice(0, 2)) {
@@ -230,6 +201,41 @@ export function shortDate(at: number | undefined): string {
 	const date = new Date(at);
 	const sameYear = date.getFullYear() === new Date().getFullYear();
 	return date.toLocaleDateString(undefined, sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', year: 'numeric' });
+}
+
+/** A row's date: how long ago within a day ("1h"), else the day ("Dec 30", "Oct 2024"). */
+export function rowDate(at: number | undefined, now: number): string {
+	return at && now - at < 24 * 60 * 60 * 1000 ? shortTime(now - at) : shortDate(at);
+}
+
+/** What a row says is happening on an issue. Nothing when nothing is: a quiet issue has a quiet row. */
+export interface IFleetIssueNow {
+	readonly text: string;
+	readonly tone: 'active' | 'needs' | 'bad' | 'good' | 'quiet';
+}
+
+export function issueNow(issue: IFleetIssue, now: number): IFleetIssueNow | undefined {
+	switch (issue.workflow.wait) {
+		case 'approval':
+		case 'question':
+		case 'review': return { text: localize('voltFleetIssues.now.needsYou', "Needs you"), tone: 'needs' };
+		case 'stopped': return { text: localize('voltFleetIssues.now.stopped', "Stopped"), tone: 'bad' };
+		case 'checksFailed': return { text: localize('voltFleetIssues.now.checksFailed', "Checks failed"), tone: 'bad' };
+		case 'conflicts': return { text: localize('voltFleetIssues.now.conflicts', "Conflicts"), tone: 'bad' };
+		case 'changesRequested': return { text: localize('voltFleetIssues.now.changes', "Changes requested"), tone: 'bad' };
+		case 'mergeable': return { text: localize('voltFleetIssues.now.mergeable', "Ready to merge"), tone: 'good' };
+	}
+	const running = issue.chats.find(chat => chat.status === 'running');
+	if (running && issue.workflow.stage !== 'done') {
+		return {
+			text: running.lastPromptAt
+				? localize('voltFleetIssues.now.workingFor', "Working {0}", shortTime(Math.max(60_000, now - running.lastPromptAt)))
+				: localize('voltFleetIssues.now.working', "Working"),
+			tone: 'active',
+		};
+	}
+	const pr = openPullRequests(issue)[0];
+	return pr && issue.workflow.stage !== 'done' ? { text: localize('voltFleetIssues.now.pr', "PR {0}", prLabel(pr)), tone: 'quiet' } : undefined;
 }
 
 /** Where a ticket was read from: a tracker's list, a project's repository, or a chat's link. */
@@ -862,6 +868,7 @@ export class AgentFleetIssueActions {
 				id: 'work', items: [
 					...(primary ? [item('primary', primary.label, primary.icon, primary.run, isMacintosh ? '\u2318\u21b5' : 'Ctrl+Enter')] : []),
 					...(offer ? [item('offer', offer.label, offer.icon, offer.run)] : []),
+					...this.secondaryActions(issue).filter(action => action.id === 'changes' || action.id === 'stop' || action.id === 'link').map(action => item(action.id, action.label, action.icon, action.run)),
 					...(issue.workflow.stage !== 'backlog' ? [item('another', localize('voltFleetIssues.another', "Start Another Agent"), Codicon.add, () => this.start(issue))] : []),
 					...(chat ? [item('chat', localize('voltFleetIssues.openChat', "Open Chat"), Codicon.commentDiscussion, () => this.openChat(chat.id), 'Enter')] : []),
 					item('ticket', localize('voltFleetIssues.openTicket2', "Open Ticket"), Codicon.issues, () => this.openIssue(issue)),

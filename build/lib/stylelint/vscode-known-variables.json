@@ -1557,6 +1557,7 @@
 		"--volt-avatar-hue",
 		"--volt-fi-faint",
 		"--volt-fi-hover",
+		"--volt-fi-key-width",
 		"--volt-fi-line",
 		"--volt-fi-line-strong",
 		"--volt-fi-muted",

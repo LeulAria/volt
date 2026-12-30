@@ -5,8 +5,6 @@
 
 import { $, addDisposableListener, append, clearNode, EventHelper, EventType } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
-import { Orientation, Sash } from '../../../../../base/browser/ui/sash/sash.js';
-import { IListRenderer, IListVirtualDelegate } from '../../../../../base/browser/ui/list/list.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { fromNow } from '../../../../../base/common/date.js';
 import { Disposable, DisposableStore, MutableDisposable } from '../../../../../base/common/lifecycle.js';
@@ -19,22 +17,21 @@ import { localize } from '../../../../../nls.js';
 import { IClipboardService } from '../../../../../platform/clipboard/common/clipboardService.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
-import { WorkbenchList } from '../../../../../platform/list/browser/listService.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
 import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
-import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { IVoltTicket, VOLT_TICKET_PROVIDER_LABELS } from '../../../../../platform/voltTickets/common/voltTickets.js';
 import { IVoltTrackerIssueDetail, VOLT_TRACKER_CAPABILITIES } from '../../../../../platform/voltTickets/common/voltTrackers.js';
 import { renderMarkdownInto } from '../blocks/agentBlockRenderers.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { createVoltButton } from '../chrome/voltButton.js';
 import { createAgentScrollable } from '../editor/agentScrollable.js';
-import { createHomeNewChatIcon } from '../home/agentHomeIcons.js';
-import { OPEN_PULL_REQUEST_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
+import { appendFleetSection } from '../fleet/fleetKit.js';
+import { TicketWorkflowStage } from '../../common/agentTickets.js';
 import { changeIssues } from './agentIssueChangeNotice.js';
 import { AgentIssueCommentBox } from './agentIssueCommentBox.js';
 import { AgentIssueFields } from './agentIssueFields.js';
-import { AgentFleetIssueActions, BAD_WAITS, chatStateIcon, drawGlyph, IFleetIssue, issueMeta, issuePlace, modelName, shortTime, stageName } from './agentFleetIssueModel.js';
+import { AgentFleetIssueActions, IFleetIssue, issueMeta, issuePlace } from './agentFleetIssueModel.js';
+import { appendIssueActions, appendIssueProgress, FleetIssueWork } from './agentFleetIssueParts.js';
 import { IAgentTicketService } from './agentTicketService.js';
 import { trackerIcon } from './agentTrackerIcons.js';
 import { CREATE_TICKET_BRANCH_COMMAND_ID, IAgentTrackerService } from './agentTrackers.js';
@@ -54,61 +51,11 @@ export interface IFleetIssuePageHost {
 	showPlace?(issue: IFleetIssue): void;
 }
 
-type LinkRow =
-	| { readonly kind: 'chat'; readonly id: string; readonly title: string; readonly status: string; readonly attention?: string; readonly sub: string }
-	| { readonly kind: 'pr'; readonly id: string; readonly title: string; readonly url: string; readonly merged: boolean; readonly sub: string; readonly chatId?: string };
-
-const LINK_ROW_HEIGHT = 44;
-const PROPS_WIDTH_KEY = 'volt.fleetIssue.propsWidth';
-const PROPS_DEFAULT_WIDTH = 300;
-const PROPS_MIN_WIDTH = 220;
-const PROPS_MAX_WIDTH = 400;
-/** The issue column keeps at least this much when the right column is dragged wide. */
-const PROPS_MIN_CONTENT = 380;
-
-class LinkDelegate implements IListVirtualDelegate<LinkRow> {
-	getHeight(): number {
-		return LINK_ROW_HEIGHT;
-	}
-	getTemplateId(): string {
-		return LinkRenderer.ID;
-	}
-}
-
-interface ILinkTemplate {
-	readonly icon: HTMLElement;
-	readonly title: HTMLElement;
-	readonly sub: HTMLElement;
-}
-
-class LinkRenderer implements IListRenderer<LinkRow, ILinkTemplate> {
-	static readonly ID = 'voltFleetIssueLink';
-	readonly templateId = LinkRenderer.ID;
-
-	renderTemplate(container: HTMLElement): ILinkTemplate {
-		const row = append(container, $('.volt-fleet-issue-link'));
-		const icon = append(row, $('span.icon'));
-		const copy = append(row, $('.copy'));
-		return { icon, title: append(copy, $('.title')), sub: append(copy, $('.sub')) };
-	}
-
-	renderElement(row: LinkRow, _index: number, t: ILinkTemplate): void {
-		const icon = row.kind === 'chat' ? chatStateIcon({ status: row.status as never, attention: row.attention as never }) : row.merged ? Codicon.gitMerge : Codicon.gitPullRequest;
-		t.icon.className = `icon ${row.kind === 'chat' ? `chat-${row.attention ? 'waits' : row.status}` : row.merged ? 'pr-merged' : 'pr-open'}`;
-		t.icon.replaceChildren(renderIcon(icon));
-		t.title.textContent = row.title;
-		t.sub.textContent = row.sub;
-	}
-
-	disposeTemplate(): void { }
-}
-
 /**
- * An issue on its own page, Linear's way with what the ticket page knew: the place it lives in the
- * breadcrumb, the tracker and repository above a title to edit in place, who opened it, where the
- * work stands in Volt with the one decision it waits on, the activity as a timeline with a comment
- * box, and the tracker's fields, the branch, the project and the chats down the right. What was read
- * before shows at once; what is still on its way shows as its own shape.
+ * An issue on its own page, one centered column with the parts of the panel beside the list: a title
+ * to edit in place, where the work stands with the one decision it waits on, the tracker's fields, the
+ * description, the agents and pull requests, then the activity with a comment box. What was read before
+ * shows at once; what is still on its way shows as its own shape.
  */
 export class AgentFleetIssuePage extends Disposable {
 
@@ -116,16 +63,10 @@ export class AgentFleetIssuePage extends Disposable {
 	private readonly bar: HTMLElement;
 	private readonly scrollHost: HTMLElement;
 	private readonly inner: HTMLElement;
-	private readonly props: HTMLElement;
-	private readonly split: HTMLElement;
-	private readonly propsSash: Sash;
-	private propsWidth = PROPS_DEFAULT_WIDTH;
 	private readonly scroll;
+	private readonly fieldsHost: HTMLElement;
 	private readonly fields: AgentIssueFields;
-	private readonly linksSection: HTMLElement;
-	private readonly linksCount: HTMLElement;
-	private readonly linksHost: HTMLElement;
-	private readonly links: WorkbenchList<LinkRow>;
+	private readonly work: FleetIssueWork;
 	private readonly commentHost: HTMLElement;
 	private readonly commentBox: AgentIssueCommentBox;
 	private readonly barStore = this._register(new DisposableStore());
@@ -136,7 +77,8 @@ export class AgentFleetIssuePage extends Disposable {
 
 	private key: string | undefined;
 	private shown: string | undefined;
-	private linksShown: string | undefined;
+	/** The step of the stepper the user asked about, until another issue shows. */
+	private pickedStep: TicketWorkflowStage | undefined;
 	private readonly plain = new Map<string, IVoltTicket>();
 
 	get currentKey(): string | undefined {
@@ -159,7 +101,6 @@ export class AgentFleetIssuePage extends Disposable {
 		@IClipboardService private readonly clipboard: IClipboardService,
 		@INotificationService private readonly notifications: INotificationService,
 		@ILanguageService private readonly languageService: ILanguageService,
-		@IStorageService private readonly storage: IStorageService,
 	) {
 		super();
 		this.markdownRenderer = this.instantiationService.createInstance(MarkdownRenderer, {});
@@ -167,63 +108,24 @@ export class AgentFleetIssuePage extends Disposable {
 		this.root.tabIndex = -1;
 		this.root.hidden = true;
 		this.bar = append(this.root, $('.volt-fleet-issue-page-bar'));
-		const split = append(this.root, $('.volt-fleet-issue-page-split'));
 		// The scrollable wraps a box of fixed height; the column inside it is centered and capped.
 		this.scrollHost = $('.volt-fleet-issue-page-scroll');
 		this.inner = append(this.scrollHost, $('.volt-fleet-issue-page-inner'));
 		// A slim scrollbar: the page is reading, the bar only says where you are.
 		this.scroll = this._register(createAgentScrollable(this.scrollHost, { verticalScrollbarSize: 6 }));
-		append(split, this.scroll.getDomNode()).classList.add('volt-fleet-issue-page-content');
+		append(this.root, this.scroll.getDomNode()).classList.add('volt-fleet-issue-page-content');
 		// Code blocks, images and markdown settle after they are drawn: the scroll range follows the content's real height.
-		const resize = new ResizeObserver(() => this.scroll.scanDomNode());
+		const resize = new ResizeObserver(() => {
+			this.work.layout();
+			this.scroll.scanDomNode();
+		});
 		resize.observe(this.inner);
 		this._register({ dispose: () => resize.disconnect() });
 
-		this.props = append(split, $('.volt-fleet-issue-page-props'));
-		this.split = split;
-		// The right column's width is dragged on its edge (VS Code's sash; double-click resets it).
-		this.propsWidth = this.clampProps(this.storage.getNumber(PROPS_WIDTH_KEY, StorageScope.PROFILE, PROPS_DEFAULT_WIDTH));
-		this.props.style.width = `${this.propsWidth}px`;
-		this.propsSash = this._register(new Sash(split, { getVerticalSashLeft: () => split.clientWidth - this.propsWidth }, { orientation: Orientation.VERTICAL }));
-		let startWidth = this.propsWidth;
-		this._register(this.propsSash.onDidStart(() => startWidth = this.propsWidth));
-		this._register(this.propsSash.onDidChange(e => this.setPropsWidth(startWidth - (e.currentX - e.startX))));
-		this._register(this.propsSash.onDidReset(() => {
-			this.setPropsWidth(PROPS_DEFAULT_WIDTH);
-			this.storage.remove(PROPS_WIDTH_KEY, StorageScope.PROFILE);
-		}));
-		this._register(this.propsSash.onDidEnd(() => this.storage.store(PROPS_WIDTH_KEY, this.propsWidth, StorageScope.PROFILE, StorageTarget.USER)));
-		const details = append(this.props, $('.volt-fleet-issue-page-section'));
-		append(append(details, $('.section-head')), $('span.section-title')).textContent = localize('voltFleetIssue.details', "Details");
-		this.fields = this._register(this.instantiationService.createInstance(AgentIssueFields, details));
-
-		this.linksSection = append(this.props, $('.volt-fleet-issue-page-section.links'));
-		const linksHead = append(this.linksSection, $('.section-head'));
-		const linksTitle = append(linksHead, $('span.section-title'));
-		linksTitle.textContent = localize('voltFleetIssue.chats', "Chats");
-		this.linksCount = append(linksHead, $('span.section-count'));
-		const linksActions = append(linksHead, $('.section-actions'));
-		this.sectionButton(linksActions, Codicon.link, localize('voltFleetIssue.linkChat', "Link Chat"), () => { const issue = this.current(); if (issue) { void this.actions.linkChats(issue); } });
-		this.sectionButton(linksActions, createHomeNewChatIcon(), localize('voltFleetIssue.startAnother', "Start Agent"), () => { const issue = this.current(); if (issue) { void this.actions.start(issue); } });
-		this.linksHost = append(this.linksSection, $('.volt-fleet-issue-page-links'));
-		this.links = this._register(this.instantiationService.createInstance(WorkbenchList<LinkRow>, 'VoltFleetIssueLinks', this.linksHost, new LinkDelegate(), [new LinkRenderer()], {
-			identityProvider: { getId: (row: LinkRow) => `${row.kind}:${row.id}` },
-			multipleSelectionSupport: false,
-			horizontalScrolling: false,
-			setRowLineHeight: false,
-			accessibilityProvider: {
-				getWidgetAriaLabel: () => localize('voltFleetIssue.chatsAria', "Chats and pull requests"),
-				getAriaLabel: (row: LinkRow) => `${row.title}, ${row.sub}`,
-			},
-		}));
-		this._register(this.links.onDidOpen(e => {
-			const row = e.element;
-			if (row?.kind === 'chat') {
-				this.actions.openChat(row.id);
-			} else if (row?.kind === 'pr') {
-				void this.commands.executeCommand(OPEN_PULL_REQUEST_COMMAND_ID, row.url, row.chatId);
-			}
-		}));
+		// Made once and moved into each repaint, as the comment box is.
+		this.fieldsHost = $('.volt-fleet-issue-page-fields');
+		this.fields = this._register(this.instantiationService.createInstance(AgentIssueFields, this.fieldsHost));
+		this.work = this._register(this.instantiationService.createInstance(FleetIssueWork, this.actions));
 
 		this.commentHost = $('.volt-fleet-issue-page-comment');
 		this.commentBox = this._register(this.instantiationService.createInstance(AgentIssueCommentBox, this.commentHost));
@@ -274,31 +176,6 @@ export class AgentFleetIssuePage extends Disposable {
 		}
 	}
 
-	private clampProps(width: number): number {
-		const room = this.split?.clientWidth ? this.split.clientWidth - PROPS_MIN_CONTENT : PROPS_MAX_WIDTH;
-		return Math.round(Math.max(PROPS_MIN_WIDTH, Math.min(width, PROPS_MAX_WIDTH, Math.max(PROPS_MIN_WIDTH, room))));
-	}
-
-	private setPropsWidth(width: number): void {
-		this.propsWidth = this.clampProps(width);
-		this.props.style.width = `${this.propsWidth}px`;
-		this.propsSash.layout();
-		this.links.layout(this.links.length * LINK_ROW_HEIGHT, this.linksHost.clientWidth || undefined);
-		this.scroll.scanDomNode();
-	}
-
-	private sectionButton(parent: HTMLElement, icon: ThemeIcon | HTMLElement, label: string, run: () => void): void {
-		const button = append(parent, $('button.volt-fleet-issue-page-icon.small')) as HTMLButtonElement;
-		button.type = 'button';
-		button.appendChild(ThemeIcon.isThemeIcon(icon) ? renderIcon(icon) : icon);
-		button.setAttribute('aria-label', label);
-		setAgentTooltip(button, label);
-		this._register(addDisposableListener(button, EventType.CLICK, e => {
-			EventHelper.stop(e, true);
-			run();
-		}));
-	}
-
 	//#region Showing
 
 	show(key: string): void {
@@ -307,7 +184,7 @@ export class AgentFleetIssuePage extends Disposable {
 		this.root.hidden = false;
 		if (changed) {
 			this.shown = undefined;
-			this.linksShown = undefined;
+			this.pickedStep = undefined;
 			this.editing.clear();
 			const issue = this.host.issue(key);
 			const connected = !!issue && !!this.trackers.connectionFor(issue.ref);
@@ -339,15 +216,7 @@ export class AgentFleetIssuePage extends Disposable {
 			this.scroll.getDomNode().style.height = `${total - barHeight}px`;
 			this.scrollHost.style.height = `${total - barHeight}px`;
 		}
-		if (this.split.clientWidth) {
-			const width = this.clampProps(this.propsWidth);
-			if (width !== this.propsWidth) {
-				this.propsWidth = width;
-				this.props.style.width = `${width}px`;
-			}
-		}
-		this.propsSash.layout();
-		this.links.layout(this.links.length * LINK_ROW_HEIGHT, this.linksHost.clientWidth || undefined);
+		this.work.layout();
 		this.scroll.scanDomNode();
 	}
 
@@ -395,7 +264,7 @@ export class AgentFleetIssuePage extends Disposable {
 			return;
 		}
 		const { tracker, ticket } = this.detail(issue);
-		this.paintLinks(issue);
+		this.work.show(issue);
 		const signature = JSON.stringify([issue, this.actions.offeredStatus(issue)?.id, issueMeta(issue, 0), this.cut(issue), tracker?.title, tracker?.body, tracker?.updatedAt, tracker?.commentCount, ticket?.body, ticket?.comments.length, ticket?.author, this.host.position(issue.key), Math.floor(Date.now() / 60_000)]);
 		if (signature === this.shown) {
 			return;
@@ -425,8 +294,6 @@ export class AgentFleetIssuePage extends Disposable {
 	private paintBar(issue: IFleetIssue): void {
 		this.barStore.clear();
 		clearNode(this.bar);
-		this.iconButton(this.bar, Codicon.arrowLeft, localize('voltFleetIssue.back', "Back to {0}", this.host.backLabel), () => this.host.back(), 'Esc').classList.add('back');
-
 		const crumbs = append(this.bar, $('nav.crumbs'));
 		crumbs.setAttribute('aria-label', localize('voltFleetIssue.breadcrumb', "Breadcrumb"));
 		const crumb = (label: string, run: (() => void) | undefined, icon?: HTMLElement, tip?: string) => {
@@ -446,16 +313,12 @@ export class AgentFleetIssuePage extends Disposable {
 		};
 		const sep = () => append(crumbs, $('span.sep')).textContent = '/';
 		crumb(this.host.backLabel, () => this.host.back(), undefined, localize('voltFleetIssue.backTip', "Every issue"));
+		sep();
+		crumb(issue.label, undefined, trackerIcon(issue.ref.provider)).classList.add('here');
 		const place = issuePlace(issue);
 		if (place) {
-			sep();
-			crumb(place.label, this.host.showPlace ? () => this.host.showPlace!(issue) : undefined, trackerIcon(issue.ref.provider), this.host.showPlace ? localize('voltFleetIssue.placeTip', "The issues of {0}", place.label) : undefined);
+			crumb(place.label, this.host.showPlace ? () => this.host.showPlace!(issue) : undefined, undefined, this.host.showPlace ? localize('voltFleetIssue.placeTip', "The issues of {0}", place.label) : undefined).classList.add('place');
 		}
-		sep();
-		const here = crumb(issue.label, undefined);
-		here.classList.add('here');
-		const title = append(here, $('span.title'));
-		title.textContent = issue.title;
 
 		append(this.bar, $('.spacer'));
 		const { index, total } = this.host.position(issue.key);
@@ -469,7 +332,7 @@ export class AgentFleetIssuePage extends Disposable {
 		}
 		this.iconButton(this.bar, Codicon.link, localize('voltFleetIssue.copyLink', "Copy link"), () => void this.clipboard.writeText(issue.url), isMacintosh ? '\u2318\u21e7,' : 'Ctrl+Shift+,');
 		this.iconButton(this.bar, Codicon.linkExternal, localize('voltFleetIssue.openIn', "Open in {0}", VOLT_TICKET_PROVIDER_LABELS[issue.ref.provider]), () => void this.opener.open(URI.parse(issue.url), { openExternal: true }));
-		this.iconButton(this.bar, Codicon.ellipsis, localize('voltFleetIssue.more', "More actions"), anchor => this.actions.menu([issue], anchor));
+		this.iconButton(this.bar, Codicon.close, localize('voltFleetIssue.back', "Back to {0}", this.host.backLabel), () => this.host.back(), 'Esc');
 	}
 
 	private markdown(parent: HTMLElement, body: string): void {
@@ -504,17 +367,10 @@ export class AgentFleetIssuePage extends Disposable {
 		this.docStore.clear();
 		clearNode(this.inner);
 		const editable = this.canEdit(issue);
-		const place = issuePlace(issue);
 
-		// Where it lives, then the title with its number, then who opened it.
-		const where = append(this.inner, $('.volt-fleet-issue-page-where'));
-		where.appendChild(trackerIcon(issue.ref.provider));
-		append(where, $('span')).textContent = [VOLT_TICKET_PROVIDER_LABELS[issue.ref.provider], place?.label].filter(Boolean).join(' \u00b7 ');
-
-		const heading = append(this.inner, $('.volt-fleet-issue-page-heading'));
-		const title = append(heading, $('h1.volt-fleet-issue-page-title'));
+		// The same parts in the same order as the panel beside the list, then the activity.
+		const title = append(this.inner, $('h1.volt-fleet-issue-page-title'));
 		title.textContent = tracker?.title ?? issue.title;
-		append(heading, $('span.number')).textContent = issue.label;
 		if (editable) {
 			title.tabIndex = 0;
 			title.classList.add('editable');
@@ -524,25 +380,11 @@ export class AgentFleetIssuePage extends Disposable {
 		}
 
 		const byline = append(this.inner, $('.volt-fleet-issue-page-byline'));
-		const pill = append(byline, $(`span.state-pill.state-${issue.state}`));
-		const glyph = append(pill, $('span'));
-		drawGlyph(glyph, issue.state === 'done' ? 'done' : issue.state === 'started' ? 'agent' : issue.state === 'canceled' ? 'done' : 'backlog');
-		append(pill, $('span')).textContent = issue.stateName;
-		if (this.canEdit(issue)) {
-			// The pill is the status control: click (or Enter) opens the same picker as S.
-			pill.classList.add('editable');
-			pill.tabIndex = 0;
-			pill.setAttribute('role', 'button');
-			const change = localize('voltFleetIssue.changeStatus', "Change Status");
-			pill.setAttribute('aria-label', `${change}: ${issue.stateName}`);
-			setAgentTooltip(pill, change, 'S');
-			append(pill, $('span.chevron')).appendChild(renderIcon(Codicon.chevronDown));
-			this.docStore.add(addDisposableListener(pill, EventType.CLICK, () => void this.actions.pickStatus([issue])));
-			this.docStore.add(addDisposableListener(pill, EventType.KEY_DOWN, e => (e.key === 'Enter' || e.key === ' ') && (EventHelper.stop(e, true), void this.actions.pickStatus([issue]))));
-		}
 		if (ticket) {
 			const who = ticket.author || localize('voltFleetIssue.someone', "Someone");
 			append(byline, $('span.by')).textContent = [
+				// The status is a property below, but only a connected tracker has those.
+				...(this.trackers.connectionFor(issue.ref) ? [] : [issue.stateName]),
 				ticket.createdAt ? localize('voltFleetIssue.openedAgo', "{0} opened this {1}", who, fromNow(ticket.createdAt, true, true)) : localize('voltFleetIssue.opened', "{0} opened this", who),
 				ticket.commentCount === 1 ? localize('voltFleetIssue.oneComment', "1 comment") : localize('voltFleetIssue.comments', "{0} comments", ticket.commentCount),
 			].join(' \u00b7 ');
@@ -550,7 +392,19 @@ export class AgentFleetIssuePage extends Disposable {
 			this.skeleton(byline, ['220px']);
 		}
 
+		appendIssueProgress(this.inner, this.docStore, issue, this.actions, {
+			picked: this.pickedStep,
+			onPick: stage => {
+				this.pickedStep = stage;
+				this.shown = undefined;
+				this.paint();
+			},
+		});
+		appendIssueActions(this.inner, this.docStore, issue, this.actions);
+		this.inner.appendChild(this.fieldsHost);
+
 		const body = (ticket?.body ?? '').trim();
+		appendFleetSection(this.inner, localize('voltFleetIssues.description', "Description"));
 		const desc = append(this.inner, $('.volt-fleet-issue-page-desc'));
 		if (!ticket) {
 			desc.classList.add('loading');
@@ -576,88 +430,10 @@ export class AgentFleetIssuePage extends Disposable {
 			}
 		}
 
-		this.paintAgent(issue);
+		this.inner.appendChild(this.work.element);
+		this.work.layout();
 		this.paintActivity(issue, tracker, ticket);
 		this.scroll.scanDomNode();
-	}
-
-	/** Where the work stands in Volt: the six steps, what the current one means, and the decision it waits on. */
-	private paintAgent(issue: IFleetIssue): void {
-		const bad = !!issue.workflow.wait && BAD_WAITS.has(issue.workflow.wait);
-		const card = append(this.inner, $(`.volt-fleet-issue-page-agent.stage-${issue.workflow.stage}${bad ? '.bad' : ''}${issue.workflow.group === 'needsYou' ? '.waits' : ''}`));
-		const head = append(card, $('.head'));
-		const glyph = append(head, $('span'));
-		drawGlyph(glyph, issue.workflow.stage, issue.workflow.wait as never);
-		append(head, $('span.name')).textContent = stageName(issue.workflow.stage);
-		append(head, $('span.meta')).textContent = issueMeta(issue, Date.now());
-		append(head, $('span.spacer'));
-		const running = issue.chats.find(chat => chat.status === 'running');
-		if (running?.lastPromptAt) {
-			const live = append(head, $('span.live'));
-			append(live, $('span.pulse'));
-			append(live, $('span')).textContent = shortTime(Date.now() - running.lastPromptAt);
-		}
-
-		// The track: a node per step, joined; done ones filled, the current one ringed.
-		const track = append(card, $('.track'));
-		issue.workflow.steps.forEach((step, index) => {
-			const node = append(track, $(`.node.${step.state}${step.state === 'current' && bad ? '.bad' : ''}`));
-			if (index > 0) {
-				append(node, $(`span.join.${issue.workflow.steps[index - 1].state === 'done' && step.state !== 'todo' ? 'done' : 'todo'}`));
-			}
-			const dot = append(node, $('span.dot'));
-			if (step.state === 'done') {
-				dot.appendChild(renderIcon(Codicon.check));
-			}
-			append(node, $('span.label')).textContent = stageName(step.stage);
-			const line = this.actions.stepLine(issue, step.stage, step.state, Date.now());
-			if (line) {
-				setAgentTooltip(node, line);
-			}
-		});
-
-		const current = issue.workflow.steps.find(step => step.state === 'current');
-		const line = current ? this.actions.stepLine(issue, current.stage, current.state, Date.now()) : undefined;
-		if (line) {
-			// The notice sits under the card, outside its border; the card keeps the track and the actions.
-			const holder = append(this.inner, $(`.volt-fleet-issue-page-callout.stage-${issue.workflow.stage}${bad ? '.bad' : ''}`));
-			const callout = append(holder, $('.callout'));
-			callout.appendChild(renderIcon(bad ? Codicon.warning : issue.workflow.group === 'needsYou' ? Codicon.bellDot : running ? ThemeIcon.modify(Codicon.loading, 'spin') : Codicon.info));
-			append(callout, $('span')).textContent = line;
-		}
-
-		// The decision leads on its own; the rest sit together in one quiet segmented group.
-		const bar = append(card, $('.actions'));
-		const primary = this.actions.primaryAction(issue);
-		if (primary) {
-			const button = this.docStore.add(createVoltButton(bar, 'primary', { supportIcons: true }));
-			if (primary.icon === Codicon.send) {
-				// Starting or opening the drafted chat: the New Chat paper plane.
-				button.label = primary.label;
-				button.element.prepend(createHomeNewChatIcon());
-			} else {
-				button.label = `$(${primary.icon.id}) ${primary.label}`;
-			}
-			setAgentTooltip(button.element, primary.label, isMacintosh ? '\u2318\u21b5' : 'Ctrl+Enter');
-			this.docStore.add(button.onDidClick(primary.run));
-		}
-		const secondary = this.actions.secondaryActions(issue);
-		if (secondary.length) {
-			const group = append(bar, $('.group'));
-			group.setAttribute('role', 'group');
-			for (const action of secondary) {
-				const button = this.docStore.add(createVoltButton(group, 'ghost', { supportIcons: true }));
-				if (action.id === 'another') {
-					// A new agent is a new chat: the same glyph as New Chat.
-					button.label = action.label;
-					button.element.prepend(createHomeNewChatIcon());
-				} else {
-					button.label = `$(${action.icon.id}) ${action.label}`;
-				}
-				setAgentTooltip(button.element, action.label);
-				this.docStore.add(button.onDidClick(action.run));
-			}
-		}
 	}
 
 	private avatar(parent: HTMLElement, issue: IFleetIssue, author: string): void {
@@ -773,42 +549,6 @@ export class AgentFleetIssuePage extends Disposable {
 		}
 	}
 
-	private paintLinks(issue: IFleetIssue): void {
-		const now = Date.now();
-		const rows: LinkRow[] = [
-			...issue.chats.map((chat): LinkRow => ({
-				kind: 'chat',
-				id: chat.id,
-				title: chat.title || localize('voltFleetIssue.untitled', "Untitled chat"),
-				status: chat.status,
-				...(chat.attention ? { attention: chat.attention } : {}),
-				sub: [modelName(chat.model), chat.worktreeBranch, shortTime(now - chat.updatedAt)].filter(Boolean).join(' \u00b7 '),
-			})),
-			...issue.pullRequests.map((pr): LinkRow => ({
-				kind: 'pr',
-				id: pr.key,
-				title: `#${pr.number} ${pr.snapshot?.title ?? ''}`.trim(),
-				url: pr.url,
-				merged: pr.snapshot?.state === 'merged',
-				sub: [pr.snapshot?.state, pr.snapshot && pr.snapshot.checks.state !== 'none' ? localize('voltFleetIssue.checks', "checks {0}", pr.snapshot.checks.state) : undefined].filter(Boolean).join(' \u00b7 '),
-				...(issue.chats[0] ? { chatId: issue.chats[0].id } : {}),
-			})),
-		];
-		const signature = JSON.stringify(rows);
-		if (signature === this.linksShown) {
-			return;
-		}
-		this.linksShown = signature;
-		this.linksCount.textContent = issue.chats.length ? String(issue.chats.length) : '';
-		this.linksSection.classList.toggle('empty', !rows.length);
-		this.linksHost.style.height = `${rows.length * LINK_ROW_HEIGHT}px`;
-		this.links.splice(0, this.links.length, rows);
-		this.links.layout(rows.length * LINK_ROW_HEIGHT, this.linksHost.clientWidth || undefined);
-		if (!rows.length) {
-			clearNode(this.linksHost);
-		}
-	}
-
 	//#endregion
 
 	//#region Editing in place
@@ -876,7 +616,7 @@ export class AgentFleetIssuePage extends Disposable {
 		append(foot, $('span.spacer'));
 		const cancel = store.add(createVoltButton(foot, 'ghost'));
 		cancel.label = localize('voltFleetIssue.cancel', "Cancel");
-		const save = store.add(createVoltButton(foot, 'primary'));
+		const save = store.add(createVoltButton(foot, 'secondary'));
 		save.label = localize('voltFleetIssue.save', "Save");
 		desc.replaceWith(box);
 		const fit = () => {
