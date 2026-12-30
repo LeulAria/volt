@@ -1,0 +1,254 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * Volt dialogs: the workbench's custom dialogs (confirm, prompt, error, input), flat and quiet.
+ *
+ * - A 10px card with a 1px neutral ring and one soft shadow over a dim that fades in.
+ * - The severity icon stands on its own beside the title, in the colour the dialog sets inline; the
+ *   warning is Volt's rounded line triangle (a mask over the codicon). No tile, no glow.
+ * - Flat buttons in a footer under a hairline.
+ *
+ * Not with the Modern UI or its frosted glass (their own dialog frame and glass layer, whose corners
+ * must match the card's) or high contrast themes. No backdrop-filter: the
+ * agent layout window is transparent (macOS vibrancy) and a blur there stops Chromium clearing
+ * old pixels.
+ */
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) {
+	--volt-dialog-ring: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	--volt-dialog-divider: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+	--volt-dialog-radius: 10px;
+}
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-modal-block.dimmed {
+	background: rgba(0, 0, 0, 0.4);
+}
+
+.monaco-workbench.vs:not(.modern-ui):not(.modern-ui-frosted-glass) .monaco-dialog-modal-block.dimmed {
+	background: rgba(15, 23, 42, 0.24);
+}
+
+/* Card */
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-modal-block .dialog-shadow {
+	border-radius: var(--volt-dialog-radius);
+	box-shadow: 0 0 0 1px var(--volt-dialog-ring), 0 16px 40px rgba(0, 0, 0, 0.36) !important;
+}
+
+.monaco-workbench.vs:not(.modern-ui):not(.modern-ui-frosted-glass) .monaco-dialog-modal-block .dialog-shadow {
+	box-shadow: 0 0 0 1px var(--volt-dialog-ring), 0 16px 40px rgba(15, 23, 42, 0.16) !important;
+}
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box {
+	position: relative;
+	min-width: 440px;
+	padding: 0;
+	overflow: hidden;
+	border: none !important;
+	border-radius: var(--volt-dialog-radius);
+}
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box.align-vertical {
+	min-width: 360px;
+}
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.monaco-reduce-motion) .monaco-dialog-modal-block.dimmed {
+	animation: volt-dialog-dim-in 140ms ease-out;
+}
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.monaco-reduce-motion) .monaco-dialog-modal-block .dialog-shadow {
+	animation: volt-dialog-rise-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes volt-dialog-dim-in {
+	from { background-color: transparent; }
+}
+
+@keyframes volt-dialog-rise-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.monaco-workbench .monaco-dialog-modal-block.dimmed,
+	.monaco-workbench .monaco-dialog-modal-block .dialog-shadow {
+		animation: none !important;
+	}
+}
+
+/* Close button, top right */
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box .dialog-toolbar-row {
+	position: absolute;
+	top: 12px;
+	right: 12px;
+	height: auto;
+	padding: 0;
+	z-index: 1;
+}
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box .dialog-toolbar-row .action-label {
+	border-radius: 4px;
+	padding: 3px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box .dialog-toolbar-row .action-label:hover {
+	color: var(--vscode-foreground);
+}
+
+/* Message row: the icon on the title's line, the text beside it. */
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box .dialog-message-row {
+	align-items: flex-start;
+	padding: 20px 44px 0 20px;
+}
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box.align-vertical .dialog-message-row {
+	align-items: center;
+	padding: 24px 24px 0;
+}
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box .dialog-message-row > .dialog-icon.codicon:not(.no-codicon) {
+	flex: 0 0 20px;
+	width: 20px;
+	height: 22px;
+	font-size: 20px;
+	align-self: flex-start;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box.align-vertical .dialog-message-row > .dialog-icon.codicon:not(.no-codicon) {
+	flex: 0 0 28px;
+	width: 28px;
+	height: 28px;
+	font-size: 28px;
+	align-self: center;
+	margin-bottom: 12px;
+}
+
+/* The warning: Volt's line triangle, in the colour the dialog gives the icon. */
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box .dialog-message-row > .dialog-icon.codicon-warning::before {
+	content: '';
+	display: block;
+	width: 1em;
+	height: 1em;
+	background-color: currentColor;
+	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20.0429 21H3.95705C2.41902 21 1.45658 19.3364 2.22324 18.0031L10.2662 4.01533C11.0352 2.67792 12.9648 2.67791 13.7338 4.01532L21.7768 18.0031C22.5434 19.3364 21.581 21 20.0429 21Z'/%3E%3Cpath d='M12 9V13'/%3E%3Cpath d='M12 17.01L12.01 16.9989'/%3E%3C/svg%3E") center / contain no-repeat;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20.0429 21H3.95705C2.41902 21 1.45658 19.3364 2.22324 18.0031L10.2662 4.01533C11.0352 2.67792 12.9648 2.67791 13.7338 4.01532L21.7768 18.0031C22.5434 19.3364 21.581 21 20.0429 21Z'/%3E%3Cpath d='M12 9V13'/%3E%3Cpath d='M12 17.01L12.01 16.9989'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box .dialog-message-row > .dialog-icon.no-codicon {
+	display: none;
+}
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box:not(.align-vertical) .dialog-message-row .dialog-message-container {
+	padding-left: 12px;
+	padding-right: 0;
+}
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box:not(.align-vertical) .dialog-message-row > .dialog-icon.no-codicon + .dialog-message-container {
+	padding-left: 0;
+}
+
+/* Title */
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box .dialog-message-row .dialog-message-container .dialog-message {
+	min-height: 22px;
+	margin: 0 0 6px;
+	font-size: 14px;
+	line-height: 22px;
+	font-weight: 600;
+	color: var(--vscode-foreground);
+}
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box.align-vertical .dialog-message-row .dialog-message-container .dialog-message {
+	justify-content: center;
+}
+
+/* Detail */
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box .dialog-message-row .dialog-message-container .dialog-message-detail {
+	font-size: 13px;
+	line-height: 20px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box code {
+	padding: 1px 4px;
+	border-radius: 4px;
+	font-size: 0.92em;
+	background-color: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+}
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box .dialog-message-row .dialog-message-container .dialog-checkbox-row,
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box .dialog-message-row .dialog-message-container .dialog-message-input {
+	padding-top: 12px;
+	align-items: center;
+}
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box .dialog-message-row .dialog-message-container .dialog-message-input .monaco-inputbox {
+	border-radius: 6px;
+}
+
+/* Footer with the buttons, under a hairline. */
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box > .dialog-buttons-row {
+	margin-top: 20px;
+	padding: 12px 16px;
+	border-top: 1px solid var(--volt-dialog-divider);
+}
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box:not(.align-vertical) > .dialog-buttons-row > .dialog-buttons,
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box.align-vertical > .dialog-buttons-row > .dialog-buttons {
+	margin-left: 0;
+	gap: 8px;
+}
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box > .dialog-buttons-row > .dialog-buttons > .monaco-button,
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box > .dialog-buttons-row > .dialog-buttons > .monaco-button-dropdown {
+	margin: 0;
+}
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box > .dialog-buttons-row > .dialog-buttons .monaco-button {
+	min-width: 72px;
+	padding: 4px 14px;
+	line-height: 18px;
+	border-radius: 6px;
+	box-shadow: none;
+}
+
+/* Focus: a full rounded ring for the keyboard, nothing for a click or the dialog's own focus. */
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box > .dialog-buttons-row > .dialog-buttons .monaco-button:focus {
+	outline: none;
+}
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box > .dialog-buttons-row > .dialog-buttons .monaco-button:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 2px;
+}
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box > .dialog-buttons-row > .dialog-buttons > .monaco-button-dropdown {
+	border-radius: 6px;
+	overflow: hidden;
+}
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box > .dialog-buttons-row > .dialog-buttons > .monaco-button-dropdown > .monaco-text-button {
+	border-radius: 6px 0 0 6px;
+	min-width: 0;
+}
+
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box > .dialog-buttons-row > .dialog-buttons > .monaco-button-dropdown > .monaco-dropdown-button {
+	border-radius: 0 6px 6px 0;
+	min-width: 0;
+	padding: 4px 6px;
+}
+
+/* Custom footer (links under the buttons) */
+.monaco-workbench:not(.modern-ui):not(.modern-ui-frosted-glass):not(.hc-black):not(.hc-light) .monaco-dialog-box .dialog-footer-row {
+	margin-top: 0;
+	padding: 10px 20px 14px;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}

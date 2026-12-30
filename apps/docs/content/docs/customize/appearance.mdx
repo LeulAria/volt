@@ -96,6 +96,18 @@ grouped as **Light Themes**, **Dark Themes** and **High Contrast Themes**.
 | **Reduce Motion** | Fewer animations: **System** (follows your OS), **On** or **Off**. |
 | **File icons** | Icons in the explorer, changes and tabs. **None** hides them. |
 
+### Alerts and dialogs
+
+Notifications slide in at the bottom right as flat, opaque cards. Each one shows its kind with a colored icon (red for
+errors, amber for warnings, blue for info), and its buttons sit under the message. Confirmations such as **Save changes
+before closing?** open as a Volt dialog in every window: a card over a dimmed window, with the icon beside the title, the
+detail under it, and the buttons in a footer.
+
+<Screenshot src="/docs/shots/customize/appearance-4.webp" alt="A Volt dialog: a warning icon beside the title Discard 3 uncommitted changes?, the detail under it, and Cancel and Discard Changes buttons in a footer" caption="A confirmation dialog." />
+
+To use your operating system's own dialogs instead, set `window.dialogStyle` to `native` (default `custom`). High
+contrast themes keep the plain VS Code look for both notifications and dialogs.
+
 ## Example: light by day, dark by night
 
 1. In **Settings > Appearance**, set **Mode** to **System**.

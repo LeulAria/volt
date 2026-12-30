@@ -42,8 +42,10 @@ suite('Dialog corners', () => {
 			const surface = root.querySelector<HTMLElement>('.monaco-dialog-box')!;
 			const shadow = surface.parentElement!;
 			const targetWindow = getWindow(surface);
-			// Volt keeps its own 3px dialogs (dialog.css) while the Modern UI is off.
-			const expectedRadius = modern ? '8px' : '3px';
+			// Volt draws its own dialog (voltDialogs.css: 10px, a ring instead of a border) while the
+			// Modern UI and its glass are off; the glass keeps the 3px frame its paint layer matches.
+			const voltDialog = !modern && !glass;
+			const expectedRadius = modern ? '8px' : voltDialog ? '10px' : '3px';
 			const supportsGlass = CSS.supports('backdrop-filter', 'blur(12px)')
 				&& CSS.supports('background-color', 'color-mix(in srgb, black 92%, transparent)')
 				&& targetWindow.matchMedia('(prefers-reduced-transparency: no-preference) and (forced-colors: none)').matches;
@@ -66,7 +68,7 @@ suite('Dialog corners', () => {
 				paintRadius: glass && supportsGlass ? expectedRadius : undefined,
 				paintBorderWidth: glass && supportsGlass ? '0px' : undefined,
 				paintSize: glass && supportsGlass ? [surface.offsetWidth, surface.offsetHeight] : undefined,
-				surfaceBorderWidth: '1px',
+				surfaceBorderWidth: voltDialog ? '0px' : '1px',
 				matchingBounds: surface.getBoundingClientRect().toJSON(),
 			});
 

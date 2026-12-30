@@ -71,10 +71,11 @@
 
 /*
  * The agent layout window is transparent (macOS vibrancy): backdrop-filter there makes Chromium
- * stop clearing old pixels (black sidebar, scroll trails). Keep the toast flat and more opaque.
+ * stop clearing old pixels (black sidebar, scroll trails). Keep the toast flat and opaque, so the
+ * page under it never shows through its text.
  */
 .monaco-workbench.volt-layout-agent > .notifications-toasts .notification-toast-container > .notification-toast {
-	background: color-mix(in srgb, var(--vscode-notifications-background) 94%, transparent);
+	background: var(--vscode-notifications-background);
 	-webkit-backdrop-filter: none;
 	backdrop-filter: none;
 }
