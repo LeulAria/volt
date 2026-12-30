@@ -80,7 +80,7 @@ function Home() {
       <SiteHeader spacer={false} />
       <section className="home-shell relative min-h-dvh md:h-svh md:min-h-0 md:overflow-hidden">
         <img
-          src="/changelog-backdrop.webp"
+          src="/hero-backdrop.webp"
           alt=""
           width={1672}
           height={941}
@@ -139,7 +139,7 @@ function Home() {
                       </h1>
                       {/* its name shares the wordmark's baseline and ends on the column's edge */}
                       <PhotoPlace
-                        place={PLACES.lalibela}
+                        place={PLACES.axum}
                         compact
                         className="absolute top-5 -right-3 sm:top-7 md:hidden"
                       />
@@ -202,7 +202,7 @@ function Home() {
         {/* From md; from lg lifted over the composer row. Phones get it beside the wordmark. The link's
             own 12px padding hangs outside the column, so the name ends on the column's edge. */}
         <PagePlace
-          place={PLACES.lalibela}
+          place={PLACES.axum}
           intro
           className="max-md:hidden lg:bottom-[124px] [&_a]:-mr-3"
         />
