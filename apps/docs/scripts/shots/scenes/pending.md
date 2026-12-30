@@ -11,14 +11,6 @@ These images exist, but show the sidebar before the new icon column. Keep the ta
 | --- | --- | --- |
 | `customize/skills-and-plugins` | `customize/skills-and-plugins.mdx`, introduction | The Library list with the Skills & Plugins page beside it |
 
-## agents/composer-2
-
-`agents/composer.mdx`, under **Mention context with @**. Scene: `agents/composer-2.json`.
-
-```mdx
-<Screenshot src="/docs/shots/agents/composer-2.webp" alt="The mention menu open over the composer, listing files, chats, terminals and more" caption="Type @ to add files, chats, terminals and more." />
-```
-
 ## agents/voice-2
 
 `agents/voice.mdx`, under **Start a call**. No scene.
