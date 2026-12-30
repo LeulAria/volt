@@ -69,7 +69,7 @@ export interface IFleetViewTabs<T extends string = string> {
 	readonly element: HTMLElement;
 	readonly value: T;
 	setValue(id: T): void;
-	/** A count after the label; undefined hides it. */
+	/** A count after the label; undefined or 0 hides it. */
 	setCount(id: T, count: number | undefined): void;
 }
 
@@ -138,8 +138,9 @@ export function createFleetViewTabs<T extends string>(parent: HTMLElement, store
 		setCount: (id, n) => {
 			const tab = tabs.get(id);
 			if (tab) {
-				tab.count.hidden = n === undefined;
-				tab.count.textContent = n === undefined ? '' : String(n);
+				// A row of zeros says nothing: only views with something in them show a count.
+				tab.count.hidden = !n;
+				tab.count.textContent = n ? String(n) : '';
 			}
 		},
 	};
