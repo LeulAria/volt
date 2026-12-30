@@ -35,8 +35,9 @@ import { OPEN_VOLT_SETTINGS_COMMAND_ID } from '../../../services/voltRuntime/com
 import { NullVoltEditorImportService, NullVoltStorageService } from './nullServices.js';
 import { ProjectSettingsDialog } from './projectSettingsDialog.js';
 import { IVoltProjectSettingsService, ProjectDefaultModelContribution, VoltProjectSettingsService } from './projectSettingsService.js';
-import { VOLT_MANAGE_STORAGE_COMMAND_ID, VOLT_PROJECT_SETTINGS_COMMAND_ID, VOLT_SETUP_COMMAND_ID } from './settingsSections.js';
+import { VOLT_MANAGE_STORAGE_COMMAND_ID, VOLT_PROJECT_SETTINGS_COMMAND_ID, VOLT_SETUP_COMMAND_ID, VOLT_SHOW_INTRO_COMMAND_ID } from './settingsSections.js';
 import { SetupStep, VoltSetupWizard } from './setupWizard.js';
+import { INTRO_STEPS, IntroStep, VoltIntro } from './voltIntro.js';
 import { VoltWorktreeCleanupContribution } from './worktreeCleanup.js';
 
 // Desktop registers the main-process versions over these.
@@ -58,6 +59,16 @@ registerAction2(class extends Action2 {
 
 	override run(accessor: ServicesAccessor, step?: SetupStep): void {
 		accessor.get(IInstantiationService).createInstance(VoltSetupWizard).show(step === 'projects' || step === 'done' ? step : 'agents');
+	}
+});
+
+registerAction2(class extends Action2 {
+	constructor() {
+		super({ id: VOLT_SHOW_INTRO_COMMAND_ID, visibility: 'public', title: localize2('voltIntro.command', "Show Intro"), category, f1: true });
+	}
+
+	override run(accessor: ServicesAccessor, step?: IntroStep): void {
+		accessor.get(IInstantiationService).createInstance(VoltIntro).show(step && INTRO_STEPS.includes(step) ? step : 'welcome');
 	}
 });
 
@@ -119,13 +130,13 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
 			type: 'boolean',
 			default: true,
 			scope: ConfigurationScope.APPLICATION,
-			description: localize('voltSetup.showOnFirstLaunch', "Show the agent and project setup the first time the agent window opens. It opens once; \"Volt: Set Up Agents and Projects\" brings it back."),
+			description: localize('voltSetup.showOnFirstLaunch', "Show the intro (agents, projects, phone) the first time the agent window opens. It opens once; \"Volt: Show Intro\" brings it back."),
 		},
 	},
 });
 
 /**
- * Opens setup once, the first time the agent window shows on a machine with no chats yet.
+ * Opens the intro once, the first time the agent window shows on a machine with no chats yet.
  * Someone who already has chats is not new and never sees it unasked.
  *
  * "Once" is per machine, not per profile: besides application storage, a marker in ~/.volt
@@ -189,7 +200,7 @@ class VoltFirstRunContribution extends Disposable implements IWorkbenchContribut
 		if (this.history.list({ includeArchived: true }).some(session => session.turnCount > 0)) {
 			return;
 		}
-		this.instantiationService.createInstance(VoltSetupWizard).show('agents');
+		this.instantiationService.createInstance(VoltIntro).show('welcome');
 	}
 }
 

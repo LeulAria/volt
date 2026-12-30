@@ -38,7 +38,8 @@ You need macOS 11 or later.
 
 1. Download the `.dmg`: `darwin-arm64` for Apple silicon, `darwin-x64` for Intel. Not sure? Run `uname -m` in Terminal:
    `arm64` is Apple silicon, `x86_64` is Intel.
-2. Open the `.dmg` and drag **Volt** to **Applications**.
+2. Open the `.dmg`. Its window shows Axum at night with an arrow from **Volt** to **Applications**: drag Volt onto
+   Applications.
 3. Open Volt from Applications or Spotlight. From 0.0.4, builds are signed with an Apple Developer ID and notarized, so
    macOS opens them like any other app.
 
@@ -113,7 +114,30 @@ open -a Volt
 
 ## First launch
 
-Volt opens in the agent layout: a chat list on the left and a composer in the middle.
+The first time Volt opens on a computer, it shows a short intro over the whole window. It finds the agents you already
+have, brings in the projects you already work on, and ends on opening one. Every step can be skipped: click **Skip
+intro** or press <kbd>Esc</kbd>.
+
+<Screenshot src="/docs/shots/get-started/install-2.webp" alt="The Volt intro: Meet Volt, every agent in one workspace, with the Volt icon in the middle of a ring of agent icons, lines joining it to the agents installed on this computer" caption="The intro's first page. Agents installed here are joined to Volt." />
+
+| Step | What it does |
+| --- | --- |
+| **Meet Volt** | The agents Volt runs, around its icon. The ones installed here are joined to it. |
+| **Bring your agents** | Every agent CLI Volt supports, checked on this computer: **Connected**, **Needs sign-in** or **Not installed**. **Sign in** and **Set up** run the command in a terminal; the intro steps aside to a card in the corner and comes back when the check passes. **Re-detect** checks again. |
+| **Bring your work** | Recent folders from VS Code, Cursor, Windsurf and VSCodium. The most recent are ticked; **Choose which** shows them all. **Import** adds them as projects (the folders stay where they are). **This Mac**, **Git URL** and **GitHub** add one more. |
+| **Run them all at once** | How chats run side by side, each in its own worktree, with the diff, the tests and the page. |
+| **Your Mac, in your pocket** | How the phone follows a chat and answers approvals. |
+| **Pair to go remote** (optional) | **Add Device** opens the pairing window from Settings > Devices. Skip it with **Not now**. |
+| **You're all set** | What is ready (agents, projects, phone). **Open a project** picks a folder and starts a chat in it; **Explore first** closes the intro. |
+
+<kbd>Enter</kbd> presses the white button, and <kbd>←</kbd> <kbd>→</kbd> move between steps.
+
+<Screenshot src="/docs/shots/get-started/install-3.webp" alt="The intro's fourth page, Run them all at once: a list of four chats on their own branches, a diff with 24 tests passed and an Open PR button, and a browser preview marked Checkout works" caption="Run them all at once: every chat on its own branch." />
+
+The intro opens once per computer, and only when there are no chats yet. To see it again, run **Volt: Show Intro** from
+the Command Palette. To set up agents and projects in a small window instead, run **Volt: Set Up Agents and Projects**.
+
+To do the same by hand:
 
 1. **Connect an agent.** Open **Volt Settings** with <kbd>⌘</kbd><kbd>,</kbd> (<kbd>Ctrl</kbd><kbd>,</kbd>) and choose
    **Providers & Models**. Use an agent CLI you are signed in to, an API key, or a local model through Ollama or LM
@@ -176,11 +200,13 @@ You have a new Mac, a Claude plan and a repository on GitHub.
    open -a Volt
    ```
 
-2. Press <kbd>⌘</kbd><kbd>,</kbd>, choose **Providers & Models** and pick **Claude**. It reads **Not installed**, so
-   choose **Install**, then **Sign In**. Both run in a terminal inside Volt.
-3. Press <kbd>⌥</kbd><kbd>⌘</kbd><kbd>A</kbd> for **Add Project** and pick your GitHub repository. The chat list shows
-   **Cloning** until it is ready.
-4. Press <kbd>⌘</kbd><kbd>N</kbd>, set the mode to **Ask** and send a question that changes nothing:
+2. The intro opens. Press <kbd>Enter</kbd> for **Get started**. On **Bring your agents**, **Claude** reads **Not
+   installed**: click **Set up**. The install runs in a terminal while the intro waits in the corner, then comes back
+   with Claude marked **Needs sign-in**. Click **Sign in** and finish the login in the same way.
+3. Press <kbd>Enter</kbd> to continue. On **Bring your work**, click **GitHub** and pick your repository. The chat list
+   shows **Cloning** until it is ready.
+4. Continue to **You're all set** and click **Explore first**. Press <kbd>⌘</kbd><kbd>N</kbd>, set the mode to **Ask**
+   and send a question that changes nothing:
 
    ```text
    What does this project do, how do I run it, and which three files should I read first?

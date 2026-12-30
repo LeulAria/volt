@@ -1,0 +1,33 @@
+[
+  {
+    "size": [
+      1440,
+      900
+    ]
+  },
+  {
+    "palette": "Volt: Show Intro",
+    "after": 3500
+  },
+  {
+    "move": [
+      1420,
+      880
+    ]
+  },
+  {
+    "shot": "/tmp/vd/raw/get-started/install-intro.png"
+  },
+  {
+    "eval": "(() => { const intro = document.querySelector('.volt-intro'); for (let i = 0; i < 3; i++) { intro.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', keyCode: 39, bubbles: true })); } return 1; })()"
+  },
+  {
+    "wait": 2500
+  },
+  {
+    "shot": "/tmp/vd/raw/get-started/install-intro-2.png"
+  },
+  {
+    "key": "Escape"
+  }
+]

@@ -1,0 +1,1683 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * The first-run intro: a full-window page over the site's hero (Axum at night) under getvolt.dev's
+ * pixel grid. It is always dark, whatever the theme, like the site. The layer is opaque (the
+ * photo fills it), so the transparent agent window never shows through it. No backdrop-filter.
+ */
+
+.volt-intro {
+	--intro-pad: clamp(24px, 5vw, 64px);
+	--intro-line: rgba(255, 255, 255, 0.08);
+	--intro-card: rgba(15, 16, 18, 0.9);
+	--intro-muted: rgba(255, 255, 255, 0.62);
+	--intro-quiet: rgba(255, 255, 255, 0.42);
+	--intro-blue: #4d8dff;
+	--intro-green: #3fb950;
+	--intro-amber: #f5b544;
+	--intro-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+	position: fixed;
+	inset: 0;
+	z-index: 2500;
+	overflow: hidden;
+	background: #07090b;
+	color: #f4f4f5;
+	/* The site's font: the system UI font (SF Pro on a Mac). */
+	font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+	-webkit-font-smoothing: antialiased;
+	opacity: 0;
+	transition: opacity 320ms ease;
+	outline: none;
+	user-select: none;
+}
+
+.volt-intro.shown {
+	opacity: 1;
+}
+
+.volt-intro-open .notifications-toasts {
+	visibility: hidden;
+}
+
+.volt-intro.leaving {
+	opacity: 0;
+	pointer-events: none;
+}
+
+/* Backdrop: the photo, the pixel grid, then a shade so text reads. */
+
+.volt-intro-photo {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: 50% 42%;
+	pointer-events: none;
+	transform: scale(1.06);
+	transition: transform 1800ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.volt-intro.shown .volt-intro-photo {
+	transform: scale(1);
+}
+
+.volt-intro-pixels {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	background-color: rgba(0, 0, 0, 0.4);
+	background-image:
+		linear-gradient(90deg, rgba(0, 0, 0, 0.5) 1px, transparent 1px),
+		linear-gradient(rgba(0, 0, 0, 0.5) 1px, transparent 1px);
+	background-size: 6px 6px;
+}
+
+.volt-intro-shade {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	background:
+		linear-gradient(90deg, rgba(5, 7, 9, 0.6) 0%, rgba(5, 7, 9, 0.15) 55%, rgba(5, 7, 9, 0.35) 100%),
+		linear-gradient(180deg, rgba(5, 7, 9, 0.35) 0%, rgba(5, 7, 9, 0) 40%, rgba(5, 7, 9, 0.7) 100%);
+	transition: background-color 400ms ease;
+}
+
+/* Steps with lists and cards dim the photo further. */
+.volt-intro:is([data-step="agents"], [data-step="projects"], [data-step="parallel"], [data-step="phone"], [data-step="pair"]) .volt-intro-shade {
+	background-color: rgba(5, 7, 9, 0.45);
+}
+
+.volt-intro-frame {
+	position: absolute;
+	inset: 52px 0 0;
+	pointer-events: none;
+}
+
+.volt-intro-frame .guide {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 1px;
+	background: var(--intro-line);
+}
+
+.volt-intro-frame .guide.left {
+	left: max(12px, calc(50% - 640px));
+}
+
+.volt-intro-frame .guide.right {
+	right: max(12px, calc(50% - 640px));
+}
+
+/* The bar: the window's drag area, Volt's mark, where you are, Skip. */
+
+.volt-intro-bar {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	z-index: 2;
+	height: 52px;
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	padding: 0 150px 0 18px;
+	border-bottom: 1px solid var(--intro-line);
+	background: rgba(6, 8, 10, 0.45);
+	-webkit-app-region: drag;
+}
+
+.volt-intro.mac .volt-intro-bar {
+	padding: 0 18px 0 86px;
+}
+
+.volt-intro-brand {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	font-size: 14px;
+	font-weight: 500;
+	letter-spacing: -0.01em;
+}
+
+.volt-intro-bar-spacer {
+	flex: 1;
+}
+
+.volt-intro-counter {
+	font-size: 13.5px;
+	color: var(--intro-quiet);
+	font-variant-numeric: tabular-nums;
+	letter-spacing: 0.02em;
+}
+
+.volt-intro-skip {
+	-webkit-app-region: no-drag;
+	height: 30px;
+	padding: 0 12px;
+	border: none;
+	border-radius: 8px;
+	background: none;
+	color: rgba(255, 255, 255, 0.88);
+	font: inherit;
+	font-size: 14px;
+	cursor: pointer;
+}
+
+.volt-intro-skip:hover {
+	background: rgba(255, 255, 255, 0.08);
+}
+
+.volt-intro-skip:focus-visible {
+	outline: 2px solid rgba(255, 255, 255, 0.6);
+	outline-offset: 1px;
+}
+
+/* The page. */
+
+.volt-intro-stage {
+	position: absolute;
+	inset: 52px 0 0;
+	overflow-x: hidden;
+	overflow-y: auto;
+	scrollbar-width: thin;
+	scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+.volt-intro-step {
+	box-sizing: border-box;
+	max-width: 1280px;
+	min-height: 100%;
+	margin: 0 auto;
+	padding: clamp(28px, 6vh, 72px) var(--intro-pad) 48px;
+	display: flex;
+	flex-direction: column;
+}
+
+.volt-intro-head {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: end;
+	gap: 24px 40px;
+	padding-bottom: clamp(24px, 4vh, 40px);
+}
+
+.volt-intro-text {
+	min-width: 0;
+}
+
+.volt-intro-num {
+	margin-bottom: clamp(14px, 3vh, 28px);
+	font-size: 16px;
+	color: var(--intro-quiet);
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-intro-title {
+	margin: 0;
+	font-size: clamp(34px, min(4.6vw, 6.4vh), 66px);
+	font-weight: 600;
+	line-height: 1.04;
+	letter-spacing: -0.035em;
+	text-wrap: balance;
+}
+
+.volt-intro-title .quiet,
+.volt-intro-title .lead {
+	display: block;
+}
+
+.volt-intro-title .quiet {
+	color: var(--intro-quiet);
+}
+
+.volt-intro-title .lead {
+	color: #fff;
+}
+
+.volt-intro-sub {
+	max-width: 660px;
+	margin: clamp(14px, 2.4vh, 22px) 0 0;
+	font-size: 16.5px;
+	line-height: 1.55;
+	color: var(--intro-muted);
+	text-wrap: pretty;
+}
+
+.volt-intro-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+}
+
+.volt-intro-text > .volt-intro-actions {
+	margin-top: clamp(20px, 3.4vh, 32px);
+}
+
+.volt-intro-rule {
+	height: 1px;
+	margin: 0 calc(-1 * var(--intro-pad));
+	background: var(--intro-line);
+}
+
+.volt-intro-body {
+	flex: 1;
+	padding-top: clamp(20px, 4vh, 40px);
+	min-height: 0;
+}
+
+.volt-intro-body.center {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+/*
+ * The orbit steps fit the window: the page is the stage's height and the orbit takes what the
+ * head leaves, never less than a readable size.
+ */
+.volt-intro-step:is([data-step="welcome"], [data-step="done"]) {
+	height: 100%;
+	min-height: 620px;
+	padding-bottom: 24px;
+}
+
+.volt-intro-step:is([data-step="welcome"], [data-step="done"]) .volt-intro-body {
+	padding-top: 16px;
+}
+
+.volt-intro-body.narrow {
+	width: 100%;
+	max-width: 980px;
+	margin: 0 auto;
+}
+
+/* Buttons: pills, the primary one white like the site's. */
+
+.volt-intro .volt-intro-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	height: 42px;
+	padding: 0 20px;
+	border-radius: 999px;
+	font: inherit;
+	font-size: 15px;
+	font-weight: 500;
+	letter-spacing: -0.005em;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease;
+}
+
+.volt-intro .volt-intro-button:active:not(:disabled) {
+	transform: scale(0.98);
+}
+
+.volt-intro .volt-intro-button.volt-button-primary {
+	border: 1px solid #fff;
+	background: #fff;
+	color: #0a0b0c;
+}
+
+.volt-intro .volt-intro-button.volt-button-primary:hover:not(:disabled) {
+	background: #e8e8ea;
+	border-color: #e8e8ea;
+}
+
+.volt-intro .volt-intro-button.volt-button-secondary {
+	border: 1px solid rgba(255, 255, 255, 0.16);
+	background: rgba(10, 11, 13, 0.55);
+	color: #fff;
+}
+
+.volt-intro .volt-intro-button.volt-button-secondary:hover:not(:disabled) {
+	background: rgba(255, 255, 255, 0.09);
+	border-color: rgba(255, 255, 255, 0.24);
+}
+
+.volt-intro .volt-intro-button.volt-button-ghost {
+	border: 1px solid transparent;
+	background: none;
+	color: var(--intro-muted);
+}
+
+.volt-intro .volt-intro-button.volt-button-ghost:hover {
+	color: #fff;
+}
+
+.volt-intro .volt-intro-button:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.volt-intro .volt-intro-button:focus-visible {
+	outline: 2px solid rgba(255, 255, 255, 0.7);
+	outline-offset: 2px;
+}
+
+.volt-intro .volt-intro-button.small {
+	height: 30px;
+	padding: 0 14px;
+	font-size: 13.5px;
+}
+
+.volt-intro .volt-intro-button.wide {
+	width: 100%;
+	height: 48px;
+}
+
+.volt-intro .volt-intro-link {
+	height: auto;
+	padding: 2px 0;
+	gap: 5px;
+	border: none;
+	border-radius: 4px;
+	background: none;
+	color: #7aa7ff;
+	font-size: 14.5px;
+	font-weight: 400;
+}
+
+.volt-intro .volt-intro-link:hover {
+	color: #a3c2ff;
+}
+
+.volt-intro-enter {
+	margin-left: 2px;
+	font-size: 14px;
+	opacity: 0.5;
+}
+
+.volt-intro-spin .codicon {
+	animation: volt-intro-spin 1s linear infinite;
+}
+
+/* The orbit: Volt in the middle, the agents around it, wires to the ones ready here. */
+
+.volt-intro-orbit {
+	position: relative;
+	height: min(560px, 100%);
+	max-width: 92%;
+	min-height: 280px;
+	aspect-ratio: 1;
+	container-type: size;
+}
+
+.volt-intro-orbit .ring {
+	position: absolute;
+	border-radius: 50%;
+	pointer-events: none;
+}
+
+.volt-intro-orbit .ring.outer {
+	inset: 12%;
+	border: 1px dashed rgba(255, 255, 255, 0.12);
+}
+
+.volt-intro-orbit .ring.inner {
+	inset: 31%;
+	border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.volt-intro-orbit .center {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 30cqw;
+	height: 30cqw;
+	transform: translate(-50%, -50%);
+	display: grid;
+	place-items: center;
+}
+
+.volt-intro-orbit .center::before {
+	content: "";
+	position: absolute;
+	inset: -30%;
+	border-radius: 50%;
+	background: radial-gradient(circle, rgba(110, 150, 255, 0.26), rgba(110, 150, 255, 0) 62%);
+	pointer-events: none;
+}
+
+.volt-intro-orbit .center .volt-mark {
+	position: relative;
+	width: 100%;
+	height: 100%;
+	filter: drop-shadow(0 24px 48px rgba(0, 0, 0, 0.65));
+}
+
+.volt-intro-orbit .tile {
+	position: absolute;
+	left: var(--intro-x);
+	top: var(--intro-y);
+	width: 15cqw;
+	height: 15cqw;
+	transform: translate(-50%, -50%);
+	display: grid;
+	place-items: center;
+	border-radius: 24%;
+	background: rgba(17, 18, 20, 0.94);
+	border: 1px solid rgba(255, 255, 255, 0.07);
+	box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+	animation: volt-intro-float 6s ease-in-out var(--intro-float) infinite alternate;
+}
+
+.volt-intro-orbit .tile > * {
+	opacity: 0.5;
+	filter: grayscale(0.6);
+	transition: opacity 300ms ease, filter 300ms ease;
+}
+
+.volt-intro-orbit .tile.ready {
+	border-color: rgba(255, 255, 255, 0.14);
+}
+
+.volt-intro-orbit .tile.ready > * {
+	opacity: 1;
+	filter: none;
+}
+
+.volt-intro-orbit .wire {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 15.5cqw;
+	height: 2px;
+	margin-top: -1px;
+	transform-origin: 0 50%;
+	transform: rotate(var(--intro-angle)) translateX(15cqw);
+	background: linear-gradient(90deg, rgba(77, 141, 255, 0.95), rgba(77, 141, 255, 0.55));
+	pointer-events: none;
+}
+
+.volt-intro-orbit .wire::after {
+	content: "";
+	position: absolute;
+	right: -3px;
+	top: -2px;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--intro-blue);
+}
+
+.volt-intro-orbit .wire .pulse {
+	position: absolute;
+	inset: -3px 0;
+	background: radial-gradient(circle at 0 50%, #d6e4ff 0 2px, rgba(214, 228, 255, 0) 4px);
+	animation: volt-intro-pulse 3.6s ease-in-out infinite;
+}
+
+/* Cards in the scenes. */
+
+.volt-intro-card {
+	box-sizing: border-box;
+	border-radius: 16px;
+	background: var(--intro-card);
+	border: 1px solid rgba(255, 255, 255, 0.09);
+	box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+	overflow: hidden;
+}
+
+.volt-intro-card .card-bar {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 14px 16px;
+}
+
+.volt-intro-card .dots {
+	display: inline-flex;
+	gap: 7px;
+	flex-shrink: 0;
+}
+
+.volt-intro-card .dots i {
+	width: 11px;
+	height: 11px;
+	border-radius: 50%;
+	background: #ff5f57;
+}
+
+.volt-intro-card .dots i:nth-child(2) {
+	background: #febc2e;
+}
+
+.volt-intro-card .dots i:nth-child(3) {
+	background: #28c840;
+}
+
+.volt-intro-card .fake-button {
+	display: inline-flex;
+	align-items: center;
+	height: 32px;
+	padding: 0 16px;
+	border-radius: 999px;
+	border: 1px solid rgba(255, 255, 255, 0.16);
+	background: rgba(255, 255, 255, 0.04);
+	font-size: 14px;
+	font-weight: 500;
+}
+
+.volt-intro-card .fake-button.primary,
+.volt-intro-card.diff .fake-button {
+	background: #fff;
+	border-color: #fff;
+	color: #0a0b0c;
+}
+
+/* 02 Agents */
+
+.volt-intro-status {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	padding-bottom: 16px;
+	font-size: 15px;
+	color: var(--intro-muted);
+}
+
+.volt-intro .volt-intro-status .volt-intro-link {
+	color: var(--intro-muted);
+}
+
+.volt-intro .volt-intro-status .volt-intro-link:hover {
+	color: #fff;
+}
+
+.volt-intro-agents {
+	display: grid;
+	grid-template-columns: repeat(var(--intro-columns, 5), minmax(0, 1fr));
+	margin: 0 calc(-1 * var(--intro-pad));
+	border-top: 1px solid var(--intro-line);
+	border-bottom: 1px solid var(--intro-line);
+	background: rgba(9, 10, 12, 0.78);
+}
+
+.volt-intro-agent {
+	box-sizing: border-box;
+	min-height: 176px;
+	display: flex;
+	flex-direction: column;
+	padding: 22px 24px;
+	border-right: 1px solid var(--intro-line);
+	border-bottom: 1px solid var(--intro-line);
+	transition: background-color 160ms ease;
+}
+
+.volt-intro-agent:hover {
+	background: rgba(255, 255, 255, 0.025);
+}
+
+.volt-intro-agent .top {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.volt-intro-agent .icon {
+	display: grid;
+	place-items: center;
+	width: 34px;
+	height: 34px;
+}
+
+.volt-intro-agent.missing .icon,
+.volt-intro-agent.checking .icon {
+	opacity: 0.55;
+	filter: grayscale(0.5);
+}
+
+.volt-intro-agent .badge {
+	padding: 2px 8px;
+	border-radius: 999px;
+	border: 1px solid rgba(255, 255, 255, 0.14);
+	font-size: 11.5px;
+	color: var(--intro-muted);
+}
+
+.volt-intro-agent .name {
+	margin-top: 26px;
+	font-size: 17px;
+	font-weight: 500;
+	letter-spacing: -0.01em;
+}
+
+.volt-intro-agent.missing .name {
+	color: var(--intro-muted);
+}
+
+.volt-intro-agent .state {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 6px;
+	font-size: 14.5px;
+	color: var(--intro-muted);
+}
+
+.volt-intro-agent .dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: rgba(255, 255, 255, 0.35);
+	flex-shrink: 0;
+}
+
+.volt-intro-agent .dot.ready {
+	background: var(--intro-blue);
+}
+
+.volt-intro-agent .dot.warn {
+	background: var(--intro-amber);
+}
+
+.volt-intro-agent .dot.checking {
+	animation: volt-intro-blink 1.1s ease-in-out infinite alternate;
+}
+
+.volt-intro-agent .actions {
+	margin-top: 12px;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+/* 03 Projects */
+
+.volt-intro-sources {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+	gap: 14px;
+}
+
+.volt-intro-source {
+	padding: 18px 20px;
+	border-radius: 14px;
+	background: var(--intro-card);
+	border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.volt-intro-source .title {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 14.5px;
+	color: var(--intro-muted);
+}
+
+.volt-intro-source .count {
+	margin-top: 10px;
+	font-size: 18px;
+	font-weight: 500;
+}
+
+.volt-intro-folders {
+	margin-top: 14px;
+	padding: 8px;
+	border-radius: 14px;
+	background: var(--intro-card);
+	border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.volt-intro-folders.choosing {
+	max-height: 44vh;
+	overflow-y: auto;
+	scrollbar-width: thin;
+	scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+.volt-intro-folder {
+	display: grid;
+	grid-template-columns: 22px minmax(120px, 0.36fr) minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 16px;
+	width: 100%;
+	padding: 12px 14px;
+	border: none;
+	border-radius: 9px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-size: 15.5px;
+	text-align: left;
+	cursor: pointer;
+}
+
+.volt-intro-folder:hover:not(:disabled) {
+	background: rgba(255, 255, 255, 0.045);
+}
+
+.volt-intro-folder:focus-visible {
+	outline: 2px solid rgba(255, 255, 255, 0.5);
+	outline-offset: -2px;
+}
+
+.volt-intro-folder:disabled {
+	cursor: default;
+	opacity: 0.6;
+}
+
+.volt-intro-folder .check {
+	display: grid;
+	place-items: center;
+	width: 20px;
+	height: 20px;
+	box-sizing: border-box;
+	border-radius: 6px;
+	border: 1.5px solid rgba(255, 255, 255, 0.4);
+}
+
+.volt-intro-folder.checked .check {
+	background: #fff;
+	border-color: #fff;
+	color: #0a0b0c;
+}
+
+.volt-intro-folder .check .codicon {
+	font-size: 14px !important;
+	color: inherit !important;
+}
+
+.volt-intro-folder .name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 500;
+}
+
+.volt-intro-folder .path {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--intro-muted);
+	font-size: 14.5px;
+}
+
+.volt-intro-folder .tail {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	font-size: 13.5px;
+	color: var(--intro-quiet);
+}
+
+.volt-intro-more {
+	padding: 10px 14px 6px 52px;
+	font-size: 14.5px;
+	color: var(--intro-quiet);
+}
+
+.volt-intro-add {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 18px;
+	margin-top: 18px;
+	font-size: 14.5px;
+	color: var(--intro-quiet);
+}
+
+.volt-intro-result {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 18px;
+	font-size: 15.5px;
+	color: #9be29b;
+}
+
+.volt-intro-note {
+	margin-top: 14px;
+	font-size: 14px;
+	color: var(--intro-quiet);
+}
+
+/* 04 Parallel */
+
+.volt-intro-scene {
+	position: relative;
+	width: min(1120px, 100%);
+}
+
+.volt-intro-scene.parallel {
+	height: 460px;
+}
+
+.volt-intro-scene.parallel .chats {
+	position: absolute;
+	left: 0;
+	top: 64px;
+	z-index: 1;
+	width: 36%;
+	padding: 0 12px 12px;
+}
+
+.volt-intro-scene.parallel .chats .card-bar {
+	padding: 14px 6px 4px;
+}
+
+.volt-intro-card .card-caption {
+	padding: 6px 8px 10px;
+	font-size: 14.5px;
+	color: var(--intro-muted);
+}
+
+.volt-intro-card .chat-row {
+	display: grid;
+	grid-template-columns: 22px minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 12px;
+	padding: 12px 10px;
+	border-radius: 11px;
+}
+
+.volt-intro-card .chat-row.ready {
+	background: rgba(255, 255, 255, 0.055);
+}
+
+.volt-intro-card .chat-row .state-icon {
+	display: grid;
+	place-items: center;
+	color: var(--intro-blue);
+}
+
+.volt-intro-card .chat-row.ready .state-icon {
+	color: var(--intro-green);
+}
+
+.volt-intro-card .chat-row.ask .state-icon {
+	color: var(--intro-amber);
+}
+
+.volt-intro-card .chat-row.running .state-icon .codicon {
+	animation: volt-intro-spin 1.4s linear infinite;
+}
+
+.volt-intro-card .chat-row .title {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 15.5px;
+}
+
+.volt-intro-card .chat-row .meta {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: 3px;
+	font-family: var(--intro-mono);
+	font-size: 12.5px;
+	color: var(--intro-muted);
+	white-space: nowrap;
+}
+
+.volt-intro-card .chat-row .when {
+	font-family: var(--intro-mono);
+	font-size: 13px;
+	color: var(--intro-muted);
+}
+
+.volt-intro-card .chat-row.ready .when {
+	color: var(--intro-green);
+}
+
+.volt-intro-card .chat-row.ask .when {
+	color: var(--intro-amber);
+}
+
+.volt-intro-scene.parallel .diff {
+	position: absolute;
+	left: 37.5%;
+	top: 130px;
+	z-index: 2;
+	width: 38%;
+}
+
+.volt-intro-card .card-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 16px 18px;
+	font-family: var(--intro-mono);
+	font-size: 14px;
+}
+
+.volt-intro-card .card-head .stat {
+	display: flex;
+	gap: 8px;
+	font-size: 13px;
+}
+
+.volt-intro-card .add,
+.volt-intro-card .stat .add {
+	color: var(--intro-green);
+}
+
+.volt-intro-card .stat .del {
+	color: #f85149;
+}
+
+.volt-intro-card .code {
+	padding: 6px 0;
+	border-top: 1px solid var(--intro-line);
+	border-bottom: 1px solid var(--intro-line);
+	font-family: var(--intro-mono);
+	font-size: 13px;
+	line-height: 1.75;
+}
+
+.volt-intro-card .code .line {
+	display: flex;
+	gap: 10px;
+	padding: 0 18px;
+	white-space: pre;
+	overflow: hidden;
+	color: rgba(255, 255, 255, 0.82);
+}
+
+.volt-intro-card .code .line .sign {
+	width: 10px;
+	flex-shrink: 0;
+}
+
+.volt-intro-card .code .line.add {
+	background: rgba(63, 185, 80, 0.13);
+	color: #b4f1bd;
+}
+
+.volt-intro-card .code .line.del {
+	background: rgba(248, 81, 73, 0.13);
+	color: #ffb8b2;
+}
+
+.volt-intro-card .card-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 14px 18px;
+}
+
+.volt-intro-card .card-foot .tests {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	font-size: 14.5px;
+	color: var(--intro-muted);
+}
+
+.volt-intro-card .card-foot .tests .codicon {
+	color: var(--intro-green);
+}
+
+.volt-intro-scene.parallel .browser {
+	position: absolute;
+	right: 0;
+	top: 22px;
+	width: 36%;
+	height: 340px;
+}
+
+.volt-intro-card.browser .card-bar {
+	border-bottom: 1px solid var(--intro-line);
+}
+
+.volt-intro-card.browser .url {
+	flex: 1;
+	padding: 6px 12px;
+	border-radius: 8px;
+	background: rgba(255, 255, 255, 0.06);
+	font-family: var(--intro-mono);
+	font-size: 12.5px;
+	color: rgba(255, 255, 255, 0.8);
+}
+
+.volt-intro-card.browser .page {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 12px;
+	padding: 34px 20%;
+}
+
+.volt-intro-card.browser .page-logo {
+	width: 38px;
+	height: 38px;
+	margin-bottom: 8px;
+	border-radius: 11px;
+	background: #fff;
+}
+
+.volt-intro-card.browser .page-field {
+	width: 100%;
+	height: 32px;
+	box-sizing: border-box;
+	border-radius: 8px;
+	border: 1px solid rgba(255, 255, 255, 0.13);
+}
+
+.volt-intro-card.browser .page-submit {
+	width: 100%;
+	height: 34px;
+	border-radius: 8px;
+	background: #fff;
+}
+
+.volt-intro-card.browser .check-pill {
+	position: absolute;
+	right: 20px;
+	bottom: 52px;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 7px 14px;
+	border-radius: 999px;
+	background: #2f6df6;
+	color: #fff;
+	font-size: 14px;
+	box-shadow: 0 10px 30px rgba(47, 109, 246, 0.45);
+}
+
+/* 05 Phone */
+
+.volt-intro-scene.phone {
+	display: flex;
+	align-items: center;
+	gap: 0;
+	min-height: 480px;
+}
+
+.volt-intro-card.approval {
+	width: 46%;
+	flex-shrink: 0;
+}
+
+.volt-intro-card.approval .card-bar {
+	padding: 16px 20px;
+	border-bottom: 1px solid var(--intro-line);
+}
+
+.volt-intro-card.approval .card-bar .title {
+	font-size: 15.5px;
+	font-weight: 500;
+}
+
+.volt-intro-card.approval .card-bar .agent {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-family: var(--intro-mono);
+	font-size: 12.5px;
+	color: var(--intro-muted);
+}
+
+.volt-intro-card.approval .message {
+	margin: 0;
+	padding: 18px 22px 0;
+	font-size: 16px;
+	line-height: 1.5;
+}
+
+.volt-intro-card .approval-box {
+	margin: 18px 22px 22px;
+	padding: 16px 18px;
+	border-radius: 12px;
+	border: 1px solid rgba(245, 181, 68, 0.38);
+	background: rgba(245, 181, 68, 0.07);
+}
+
+.volt-intro-card .approval-title {
+	font-size: 15px;
+	font-weight: 500;
+	color: var(--intro-amber);
+}
+
+.volt-intro-card .approval-box code {
+	display: block;
+	margin: 10px 0 14px;
+	font-family: var(--intro-mono);
+	font-size: 14px;
+	color: rgba(255, 255, 255, 0.9);
+}
+
+.volt-intro-card .approval-buttons {
+	display: flex;
+	gap: 8px;
+}
+
+.volt-intro-remote {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	min-width: 60px;
+}
+
+.volt-intro-remote .dash {
+	flex: 1;
+	height: 2px;
+	background: repeating-linear-gradient(90deg, rgba(77, 141, 255, 0.75) 0 6px, transparent 6px 12px);
+	background-size: 24px 2px;
+	animation: volt-intro-dash 1.2s linear infinite;
+}
+
+.volt-intro-remote .pill {
+	padding: 4px 12px;
+	border-radius: 999px;
+	border: 1px solid rgba(77, 141, 255, 0.6);
+	background: rgba(77, 141, 255, 0.08);
+	color: #94b7ff;
+	font-family: var(--intro-mono);
+	font-size: 13px;
+}
+
+.volt-intro-phone {
+	flex-shrink: 0;
+	width: 300px;
+	height: 520px;
+	box-sizing: border-box;
+	border-radius: 48px;
+	border: 9px solid #1d1e21;
+	background: #0b0b0d;
+	box-shadow: 0 40px 90px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+	overflow: hidden;
+}
+
+.volt-intro-phone .screen {
+	padding: 12px 14px;
+}
+
+.volt-intro-phone .status {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 2px 10px 0;
+	font-size: 14.5px;
+	font-weight: 600;
+}
+
+.volt-intro-phone .island {
+	width: 92px;
+	height: 28px;
+	border-radius: 20px;
+	background: #000;
+}
+
+.volt-intro-phone .signal {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.volt-intro-phone .signal .codicon {
+	font-size: 13px !important;
+}
+
+.volt-intro-phone .battery {
+	width: 22px;
+	height: 11px;
+	box-sizing: border-box;
+	border-radius: 3px;
+	border: 1.5px solid rgba(255, 255, 255, 0.85);
+	box-shadow: inset 0 0 0 1.5px #0b0b0d, inset 14px 0 0 0 #fff;
+}
+
+.volt-intro-phone .notification {
+	display: flex;
+	gap: 10px;
+	margin-top: 14px;
+	padding: 12px;
+	border-radius: 18px;
+	background: rgba(44, 45, 49, 0.96);
+}
+
+.volt-intro-phone .notification .app {
+	flex-shrink: 0;
+}
+
+.volt-intro-phone .notification .text {
+	min-width: 0;
+	flex: 1;
+	font-size: 13.5px;
+	line-height: 1.35;
+}
+
+.volt-intro-phone .notification .head {
+	display: flex;
+	justify-content: space-between;
+	gap: 6px;
+}
+
+.volt-intro-phone .notification .head span {
+	color: rgba(255, 255, 255, 0.5);
+}
+
+.volt-intro-phone .notification .body {
+	color: rgba(255, 255, 255, 0.85);
+}
+
+.volt-intro-phone .phone-title {
+	margin: 18px 4px 2px;
+	font-size: 28px;
+	font-weight: 700;
+	letter-spacing: -0.02em;
+}
+
+.volt-intro-phone .phone-sub {
+	margin: 0 4px;
+	font-size: 14px;
+	color: rgba(255, 255, 255, 0.55);
+}
+
+.volt-intro-phone .phone-tiles {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px;
+	margin-top: 16px;
+}
+
+.volt-intro-phone .phone-tile {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	padding: 12px;
+	border-radius: 15px;
+	background: rgba(255, 255, 255, 0.05);
+	border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.volt-intro-phone .phone-tile span {
+	display: block;
+	margin-top: 18px;
+	font-size: 14px;
+}
+
+.volt-intro-phone .phone-tile em {
+	font-style: normal;
+	color: rgba(255, 255, 255, 0.55);
+}
+
+.volt-intro-phone .phone-tile.warn {
+	background: rgba(245, 181, 68, 0.1);
+	border-color: rgba(245, 181, 68, 0.38);
+}
+
+.volt-intro-phone .phone-tile.warn .codicon {
+	color: var(--intro-amber);
+}
+
+.volt-intro-phone .phone-tile.ok .codicon {
+	color: var(--intro-green);
+}
+
+/* 06 Pair */
+
+.volt-intro-scene.pair {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 22px;
+	flex-wrap: wrap;
+}
+
+.volt-intro-card.side {
+	width: 300px;
+	padding: 22px 24px;
+}
+
+.volt-intro-card.side .side-title {
+	font-size: 14.5px;
+	color: var(--intro-muted);
+}
+
+.volt-intro-card.side .side-line {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-top: 14px;
+	font-size: 16px;
+}
+
+.volt-intro-card.side.light {
+	background: #fff;
+	color: #0b0b0c;
+	border-color: #fff;
+}
+
+.volt-intro-card.side.light .side-title {
+	color: rgba(0, 0, 0, 0.5);
+}
+
+.volt-intro-card.side.light .codicon {
+	color: #0b0b0c !important;
+}
+
+.volt-intro-card.pair-card {
+	width: 420px;
+	padding: 26px;
+}
+
+.volt-intro-card .pair-title {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-bottom: 22px;
+	font-size: 18px;
+	font-weight: 500;
+}
+
+.volt-intro-card .pair-hint {
+	margin-top: 14px;
+	font-size: 14px;
+	color: var(--intro-muted);
+	text-align: center;
+}
+
+/* 07 Done */
+
+.volt-intro-summary {
+	align-self: start;
+	width: 380px;
+	border-radius: 14px;
+	background: var(--intro-card);
+	border: 1px solid rgba(255, 255, 255, 0.09);
+	overflow: hidden;
+}
+
+.volt-intro-summary .summary-row {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 15px 20px;
+	border-top: 1px solid var(--intro-line);
+}
+
+.volt-intro-summary .summary-row:first-child {
+	border-top: none;
+}
+
+.volt-intro-summary .mark {
+	display: grid;
+	place-items: center;
+	color: var(--intro-quiet);
+}
+
+.volt-intro-summary .summary-row.ok .mark {
+	color: var(--intro-green);
+}
+
+.volt-intro-summary .label {
+	flex: 1;
+	font-size: 16px;
+	font-weight: 500;
+}
+
+.volt-intro-summary .value {
+	font-size: 14.5px;
+	color: var(--intro-muted);
+}
+
+/* Away: while a terminal or Settings needs the window, the intro is a card in the corner. */
+
+.volt-intro-away {
+	display: none;
+}
+
+.volt-intro.away {
+	/* Above the toasts (2545), which come back while the intro steps aside. */
+	z-index: 2546;
+	/* Narrow enough to clear a centred modal (Add Device) on a 1440px window. */
+	inset: auto 16px 16px auto;
+	width: 288px;
+	height: auto;
+	border-radius: 14px;
+	background: #141518;
+	border: 1px solid rgba(255, 255, 255, 0.1);
+	box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+	user-select: text;
+}
+
+.volt-intro.away > :not(.volt-intro-away) {
+	display: none;
+}
+
+.volt-intro.away .volt-intro-away {
+	display: block;
+	padding: 16px;
+}
+
+.volt-intro-away .away-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	font-size: 15px;
+	font-weight: 500;
+}
+
+.volt-intro-away .away-command {
+	display: block;
+	margin-top: 12px;
+	padding: 8px 10px;
+	border-radius: 8px;
+	background: rgba(255, 255, 255, 0.06);
+	font-family: var(--intro-mono);
+	font-size: 12.5px;
+	word-break: break-all;
+}
+
+.volt-intro-away .away-detail {
+	margin-top: 10px;
+	font-size: 13.5px;
+	line-height: 1.45;
+	color: var(--intro-muted);
+}
+
+.volt-intro-away .away-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 14px;
+}
+
+/* Entrances: only when a step is first shown (`.enter`); redraws in place stay still. */
+
+.volt-intro-step.enter {
+	--intro-from: 22px;
+}
+
+.volt-intro-step.enter.back {
+	--intro-from: -22px;
+}
+
+.volt-intro-step.enter .volt-intro-text > *,
+.volt-intro-step.enter .volt-intro-head > .volt-intro-actions,
+.volt-intro-step.enter .volt-intro-summary {
+	animation: volt-intro-rise 620ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.volt-intro-step.enter .volt-intro-text > :nth-child(2) {
+	animation-delay: 60ms;
+}
+
+.volt-intro-step.enter .volt-intro-text > :nth-child(3) {
+	animation-delay: 120ms;
+}
+
+.volt-intro-step.enter .volt-intro-text > :nth-child(4),
+.volt-intro-step.enter .volt-intro-head > .volt-intro-actions,
+.volt-intro-step.enter .volt-intro-summary {
+	animation-delay: 180ms;
+}
+
+.volt-intro-step.enter .volt-intro-rule {
+	animation: volt-intro-draw 900ms cubic-bezier(0.2, 0.7, 0.2, 1) 120ms both;
+	transform-origin: 0 50%;
+}
+
+.volt-intro-step.enter .volt-intro-body {
+	animation: volt-intro-rise 720ms cubic-bezier(0.2, 0.7, 0.2, 1) 200ms both;
+}
+
+.volt-intro-step.enter .volt-intro-orbit .tile {
+	animation: volt-intro-pop 640ms cubic-bezier(0.2, 0.8, 0.2, 1.2) var(--intro-delay) both, volt-intro-float 6s ease-in-out var(--intro-float) infinite alternate;
+}
+
+.volt-intro-step.enter .volt-intro-orbit .center {
+	animation: volt-intro-pop-center 800ms cubic-bezier(0.2, 0.8, 0.2, 1.1) 100ms both;
+}
+
+.volt-intro-step.enter .volt-intro-orbit .wire {
+	animation: volt-intro-wire 700ms ease-out var(--intro-delay) both;
+}
+
+.volt-intro-step.enter .volt-intro-scene .volt-intro-card {
+	animation: volt-intro-rise 760ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.volt-intro-step.enter .volt-intro-scene .volt-intro-card:nth-child(2),
+.volt-intro-step.enter .volt-intro-scene .volt-intro-phone {
+	animation: volt-intro-rise 760ms cubic-bezier(0.2, 0.7, 0.2, 1) 160ms both;
+}
+
+.volt-intro-step.enter .volt-intro-scene .volt-intro-card:nth-child(3) {
+	animation-delay: 320ms;
+}
+
+.volt-intro-step.enter .volt-intro-card .chat-row {
+	animation: volt-intro-rise 520ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--intro-delay) both;
+}
+
+.volt-intro-step.enter .volt-intro-card.browser .check-pill {
+	animation: volt-intro-pop 520ms cubic-bezier(0.2, 0.8, 0.2, 1.3) 1100ms both;
+}
+
+.volt-intro-step.enter .volt-intro-agent {
+	animation: volt-intro-fade 500ms ease both;
+}
+
+@keyframes volt-intro-rise {
+	from { opacity: 0; translate: var(--intro-from, 0) 16px; }
+	to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes volt-intro-fade {
+	from { opacity: 0; }
+	to { opacity: 1; }
+}
+
+@keyframes volt-intro-draw {
+	from { scale: 0 1; }
+	to { scale: 1 1; }
+}
+
+@keyframes volt-intro-pop {
+	from { opacity: 0; scale: 0.82; }
+	to { opacity: 1; scale: 1; }
+}
+
+@keyframes volt-intro-pop-center {
+	from { opacity: 0; scale: 0.7; }
+	to { opacity: 1; scale: 1; }
+}
+
+@keyframes volt-intro-float {
+	from { translate: 0 0; }
+	to { translate: 0 -6px; }
+}
+
+@keyframes volt-intro-wire {
+	from { clip-path: inset(-4px 100% -4px 0); }
+	to { clip-path: inset(-4px -6px -4px 0); }
+}
+
+@keyframes volt-intro-pulse {
+	0% { transform: translateX(0); opacity: 0; }
+	15% { opacity: 1; }
+	70% { opacity: 1; }
+	100% { transform: translateX(100%); opacity: 0; }
+}
+
+@keyframes volt-intro-dash {
+	from { background-position: 0 0; }
+	to { background-position: 24px 0; }
+}
+
+@keyframes volt-intro-blink {
+	from { opacity: 0.25; }
+	to { opacity: 0.9; }
+}
+
+@keyframes volt-intro-spin {
+	to { transform: rotate(360deg); }
+}
+
+/* Small windows: the scenes stack instead of overlapping. */
+
+@media (max-width: 1180px) {
+	.volt-intro-agents {
+		--intro-columns: 4;
+	}
+}
+
+@media (max-width: 980px) {
+	.volt-intro-agents {
+		--intro-columns: 3;
+	}
+
+	.volt-intro-head {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.volt-intro-summary {
+		width: 100%;
+	}
+
+	.volt-intro-scene.parallel {
+		height: auto;
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+	}
+
+	.volt-intro-scene.parallel .volt-intro-card {
+		position: relative;
+		inset: auto;
+		width: 100%;
+	}
+
+	.volt-intro-card.browser .check-pill {
+		bottom: 20px;
+	}
+
+	.volt-intro-scene.phone {
+		flex-direction: column;
+		gap: 24px;
+	}
+
+	.volt-intro-card.approval {
+		width: 100%;
+	}
+
+	.volt-intro-remote {
+		display: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-intro,
+	.volt-intro *,
+	.volt-intro *::before,
+	.volt-intro *::after {
+		animation: none !important;
+		transition: none !important;
+	}
+}
