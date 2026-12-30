@@ -46,14 +46,6 @@ finished, unread chat.
 <Screenshot src="/docs/shots/agents/models-and-providers-2.webp" alt="The model picker open over the composer" caption="The model picker lists every model you left switched on." />
 ```
 
-## agents/modes-and-access-2
-
-`agents/modes-and-access.mdx`, under **Access modes**. Scene: `agents/modes-and-access-2.json`.
-
-```mdx
-<Screenshot src="/docs/shots/agents/modes-and-access-2.webp" alt="The access picker open under the composer, with the access modes and the sandbox rows" caption="The access picker sets what the agent may do without asking." />
-```
-
 ## agents/side-chats-and-subagents-2
 
 `agents/side-chats-and-subagents.mdx`, under **Side chats**. Scene: `agents/side-chats-and-subagents-2.json`.
@@ -86,14 +78,6 @@ finished, unread chat.
 <Screenshot src="/docs/shots/agents/worktrees-and-run-groups-2.webp" alt="A model comparison with one card per run showing time, tokens, cost, files and lines" caption="A model comparison: one prompt, several runs, side by side." />
 ```
 
-## customize/appearance-2
-
-`customize/appearance.mdx`, under **Pick a theme**. Scene: `customize/appearance-2.json`.
-
-```mdx
-<Screenshot src="/docs/shots/customize/appearance-2.webp" alt="The theme picker with a search box, themes grouped by light and dark, and the contrast control" caption="The theme picker previews each theme as you move through the list." />
-```
-
 ## customize/customize-volt-2
 
 `customize/customize-volt.mdx`, under **Build your own in the Playground**. Scene: `customize/customize-volt-2.json`.
@@ -108,14 +92,6 @@ finished, unread chat.
 
 ```mdx
 <Screenshot src="/docs/shots/customize/mcp-servers-2.webp" alt="The approval card above the composer showing a project server's command and arguments, with Allow and Don't Allow" caption="Volt shows exactly what will run before it starts a project's server." />
-```
-
-## customize/plugins
-
-`customize/plugins.mdx`, in the introduction. Scene: `customize/plugins.json`.
-
-```mdx
-<Screenshot src="/docs/shots/customize/plugins.webp" alt="The Plugin Layout page listing buttons, chips and views with the slot each one sits in" caption="Users decide where your buttons and views sit in Settings > Plugin Layout." />
 ```
 
 ## customize/skills-and-plugins-2
@@ -143,14 +119,6 @@ asset.
 <Screenshot src="/docs/shots/get-started/ide-mode.webp" alt="Volt in the IDE layout, with the Explorer, an open editor and the Agents side bar" caption="The IDE layout: the full VS Code workbench with your chats beside it." />
 ```
 
-## get-started/install
-
-`get-started/install.mdx`, in the introduction. Scene: `get-started/install.json`.
-
-```mdx
-<Screenshot src="/docs/shots/get-started/install.webp" alt="A newly opened Volt window with the chat list on the left and an empty composer in the middle" caption="Volt on first launch, ready for a project and a prompt." />
-```
-
 ## get-started/keyboard-shortcuts
 
 `get-started/keyboard-shortcuts.mdx`, in the introduction. Scene: `get-started/keyboard-shortcuts.json`.
@@ -165,14 +133,6 @@ asset.
 
 ```mdx
 <Screenshot src="/docs/shots/get-started/quickstart-2.webp" alt="A diff of an agent's edit with Keep and Undo on the changed lines" caption="Each change waits for Keep or Undo." />
-```
-
-## get-started/window-tour-2
-
-`get-started/window-tour.mdx`, under **Right panel**. Scene: `get-started/window-tour-2.json`.
-
-```mdx
-<Screenshot src="/docs/shots/get-started/window-tour-2.webp" alt="The empty right panel listing the tools it can open" caption="The empty right panel lists every tool you can open." />
 ```
 
 ## remote/cloud-machines-2
@@ -257,14 +217,6 @@ real names and ids.
 <Screenshot src="/docs/shots/tools/slack-and-telegram-2.webp" alt="A Slack thread with a request to Volt, its working message, a question with two buttons and the result with Open in Volt" caption="One task, from the request to the result, in a Slack thread." />
 ```
 
-## tools/sound
-
-`tools/sound.mdx`, in the introduction. Scene: `tools/sound.json`.
-
-```mdx
-<Screenshot src="/docs/shots/tools/sound.webp" alt="Volt's sound player opened from the title bar, with its soundscape and volume controls" caption="The sound player." />
-```
-
 ## tools/studio-2
 
 `tools/studio.mdx`, under **The Video tab**. Scene: `tools/studio-2.json`.
@@ -304,14 +256,6 @@ of them with a finished chat.
 
 ```mdx
 <Screenshot src="/docs/shots/tools/volt-client-2.webp" alt="A response in Volt Client with its test results, one row per test" caption="Test results beside the response." />
-```
-
-## tools/workflows-2
-
-`tools/workflows.mdx`, under **Templates**. Scene: `tools/workflows-2.json`.
-
-```mdx
-<Screenshot src="/docs/shots/tools/workflows-2.webp" alt="The Templates tab of the workflow library" caption="Templates to start from." />
 ```
 
 ## workspace/artifacts-2
