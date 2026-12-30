@@ -707,13 +707,24 @@
 	color: var(--volt-fi-muted);
 }
 
-/* The cards keep clear of the column's edge; the last one ends 8px above its foot (the card's own margin). */
+/* The cards keep clear of the column's edge; the last one ends 8px above its foot (the card's own margin).
+ * The right gutter is the scrollbar's: a thin overlay bar that never sits on a card. */
 .volt-fleet-issue-column .cards {
 	position: relative;
 	flex: 1;
 	min-height: 0;
-	padding: 0 8px;
+	padding: 0 0 0 8px;
 	overflow: hidden;
+}
+
+.volt-fleet-issue-column .cards .monaco-scrollable-element > .scrollbar.vertical {
+	width: 8px !important;
+}
+
+.volt-fleet-issue-column .cards .monaco-scrollable-element > .scrollbar.vertical > .slider {
+	left: 2px !important;
+	width: 4px !important;
+	border-radius: 2px;
 }
 
 .volt-fleet-issue-column .monaco-list-row {
@@ -796,8 +807,8 @@
 	flex-direction: column;
 	height: 106px;
 	box-sizing: border-box;
-	margin-bottom: 8px;
-	padding: 9px 11px;
+	margin: 0 8px 8px 0;
+	padding: 10px 12px;
 	border: 1px solid var(--volt-fi-line);
 	border-radius: 8px;
 	background: var(--volt-fi-raised);
@@ -2129,4 +2140,788 @@
 	border-radius: 50%;
 	background: var(--volt-label-color, var(--vscode-descriptionForeground));
 	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
+}
+
+/* Table view (agentFleetIssueTable.ts): VS Code's table edge to edge, a header per column with its
+ * icon and menu, square rows, and a footer with the count. */
+
+.volt-fleet-issues-table {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-height: 0;
+	border-top: 1px solid var(--volt-fi-line);
+}
+
+.volt-fleet-issues-table[hidden] {
+	display: none;
+}
+
+.volt-fleet-issues-table > .host {
+	flex: 1;
+	min-height: 0;
+}
+
+.volt-fleet-issues-table .monaco-table-th {
+	padding: 0;
+	border-bottom: 1px solid var(--volt-fi-line);
+	font-weight: 400;
+}
+
+.volt-fleet-issues-table .monaco-table-tr {
+	border-bottom: 1px solid var(--volt-fi-line);
+	box-sizing: border-box;
+}
+
+.volt-fleet-issues-table .monaco-table > .monaco-split-view2 {
+	border-bottom: 0;
+}
+
+.volt-fleet-issues-table .monaco-table-td,
+.volt-fleet-issues-table .monaco-table-th {
+	border-right: 1px solid var(--volt-fi-line);
+}
+
+.volt-fleet-issues-table .monaco-table-td:last-child,
+.volt-fleet-issues-table .monaco-table-th:last-child {
+	border-right: 0;
+}
+
+/* VS Code draws a line in each column sash; the cells' own borders already split them. */
+.volt-fleet-issues-table .monaco-table > .monaco-split-view2 .monaco-sash.vertical::before {
+	display: none;
+}
+
+.volt-fit-th {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	height: 100%;
+	padding: 0 10px 0 12px;
+	box-sizing: border-box;
+	border: 0;
+	background: transparent;
+	color: var(--volt-fi-muted);
+	font: inherit;
+	font-size: 12.5px;
+	text-align: left;
+	cursor: pointer;
+}
+
+.volt-fit-th:hover,
+.volt-fit-th.open {
+	background: var(--volt-fi-hover);
+	color: var(--vscode-foreground);
+}
+
+.volt-fit-th:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-fit-th .label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-fit-th .codicon {
+	flex: none;
+	font-size: 13px;
+}
+
+.volt-fit-th .chevron {
+	margin-left: auto;
+	opacity: 0;
+	font-size: 12px;
+}
+
+.volt-fit-th:hover .chevron,
+.volt-fit-th.open .chevron,
+.volt-fit-th:focus-visible .chevron {
+	opacity: 0.8;
+}
+
+.monaco-table-th.sorted .volt-fit-th {
+	color: var(--vscode-foreground);
+}
+
+.volt-fit-cell {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 100%;
+	min-width: 0;
+	padding: 0 12px;
+	box-sizing: border-box;
+	overflow: hidden;
+	white-space: nowrap;
+	font-size: 13px;
+}
+
+.volt-fit-cell .text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-fit-cell .muted,
+.volt-fit-cell > .codicon.muted {
+	color: var(--volt-fi-muted);
+}
+
+.volt-fit-cell .codicon {
+	flex: none;
+	font-size: 14px;
+}
+
+.volt-fit-cell .key {
+	flex: none;
+	font-size: 12px;
+	color: var(--volt-fi-faint);
+}
+
+.volt-fit-cell .more {
+	flex: none;
+	font-size: 12px;
+	color: var(--volt-fi-muted);
+}
+
+.volt-fit-cell .volt-fleet-avatar {
+	flex: none;
+}
+
+.monaco-table-tr.done .volt-fit-cell.col-title .title {
+	color: var(--volt-fi-muted);
+}
+
+/* The tracker's status: a dot in GitHub's colours. */
+.volt-fit-dot {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--vscode-descriptionForeground);
+}
+
+.volt-fit-dot.state-open { background: var(--vscode-charts-green, #3fbf75); }
+.volt-fit-dot.state-started { background: var(--vscode-charts-blue, #4c9df3); }
+.volt-fit-dot.state-done { background: var(--vscode-charts-purple, #a371f7); }
+
+/* What the agent is doing, as a soft pill in the row's tone. */
+.volt-fit-now {
+	min-width: 0;
+	padding: 1px 8px;
+	border-radius: 10px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-size: 12px;
+	line-height: 18px;
+	background: color-mix(in srgb, currentColor 13%, transparent);
+	color: var(--volt-fi-muted);
+}
+
+.volt-fit-now.active { color: var(--volt-stage-agent); }
+.volt-fit-now.needs { color: var(--vscode-editorWarning-foreground, #cca700); }
+.volt-fit-now.bad { color: var(--volt-stage-bad); }
+.volt-fit-now.good { color: var(--volt-stage-done); }
+
+.volt-fit-footer {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 12px;
+	height: 34px;
+	padding: 0 16px;
+	border-top: 1px solid var(--volt-fi-line);
+	font-size: 12.5px;
+	color: var(--volt-fi-muted);
+}
+
+.volt-fit-footer .count-cell {
+	display: inline-flex;
+	gap: 6px;
+}
+
+.volt-fit-footer .count {
+	color: var(--vscode-foreground);
+}
+
+.volt-fit-footer .spacer {
+	flex: 1;
+}
+
+/* The details beside the table: the table keeps its edge-to-edge rows. */
+.volt-fleet-issues.table .volt-fleet-issue-detail {
+	border-left: 1px solid var(--volt-fi-line);
+}
+
+/* "Added …" with Open and Undo, at the bottom right of the tab. */
+.volt-fleet-issues-toast {
+	position: absolute;
+	right: 16px;
+	bottom: 46px;
+	z-index: 25;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	max-width: min(520px, calc(100% - 32px));
+	height: 40px;
+	padding: 0 4px 0 12px;
+	box-sizing: border-box;
+	border: 1px solid var(--volt-fi-line-strong);
+	border-radius: 10px;
+	background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+	box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+	font-size: 13px;
+	animation: volt-fleet-toast-in 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@keyframes volt-fleet-toast-in {
+	from { opacity: 0; transform: translateY(6px); }
+	to { opacity: 1; transform: none; }
+}
+
+.volt-fleet-issues-toast > .codicon {
+	flex: none;
+	color: var(--volt-stage-done);
+}
+
+.volt-fleet-issues-toast .message {
+	min-width: 0;
+	margin: 0 8px 0 4px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-fleet-issues-toast .action {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 5px;
+	height: 30px;
+	padding: 0 10px;
+	border: 0;
+	border-left: 1px solid var(--volt-fi-line);
+	border-radius: 0;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font: inherit;
+	font-size: 12.5px;
+	cursor: pointer;
+}
+
+.volt-fleet-issues-toast .action:hover {
+	background: var(--volt-fi-hover);
+	border-radius: 6px;
+}
+
+.volt-fleet-issues-toast .action:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-fleet-issues-toast { animation: none; }
+}
+
+/* The panel's status pills: the tracker's statuses, the current one pressed. */
+.volt-fleet-status-pills {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-top: 12px;
+}
+
+.volt-fleet-status-pills .pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 26px;
+	padding: 0 10px 0 8px;
+	box-sizing: border-box;
+	border: 1px solid var(--volt-fi-line-strong);
+	border-radius: 13px;
+	background: transparent;
+	color: var(--volt-fi-muted);
+	font: inherit;
+	font-size: 12.5px;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.volt-fleet-status-pills .pill:hover {
+	background: var(--volt-fi-hover);
+	color: var(--vscode-foreground);
+}
+
+.volt-fleet-status-pills .pill.on {
+	border-color: color-mix(in srgb, var(--vscode-foreground) 32%, transparent);
+	background: var(--volt-fi-hover);
+	color: var(--vscode-foreground);
+	cursor: default;
+}
+
+.volt-fleet-status-pills .pill:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-fleet-status-pills .pill .codicon {
+	font-size: 12px;
+}
+
+/* New issue, two steps: a live preview on the left, the questions on the right. Opaque: the
+ * window behind can be transparent. */
+.volt-fleet-issue-composer-overlay.two-step-overlay {
+	align-items: center;
+	padding: 24px;
+	background: color-mix(in srgb, var(--vscode-editor-background) 70%, transparent);
+}
+
+.volt-fleet-issue-composer.two-step {
+	flex-direction: row;
+	width: min(1040px, 100%);
+	height: min(640px, 100%);
+	background: var(--vscode-editor-background);
+}
+
+.two-step > .preview {
+	display: flex;
+	flex: 1 1 46%;
+	align-items: center;
+	justify-content: center;
+	min-width: 0;
+	padding: 32px;
+	border-right: 1px solid var(--volt-fi-line);
+	background-color: color-mix(in srgb, var(--vscode-foreground) 2.5%, var(--vscode-editor-background));
+	background-image: radial-gradient(color-mix(in srgb, var(--vscode-foreground) 9%, transparent) 1px, transparent 1px);
+	background-size: 16px 16px;
+}
+
+.two-step .preview-card {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	width: min(380px, 100%);
+	padding: 18px 20px;
+	box-sizing: border-box;
+	border: 1px solid var(--volt-fi-line-strong);
+	border-radius: 12px;
+	background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+	box-shadow: 0 18px 40px rgba(0, 0, 0, 0.22);
+}
+
+.two-step .preview-card .where {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	font-size: 12.5px;
+	white-space: nowrap;
+}
+
+.two-step .preview-card .where .name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.two-step .muted {
+	color: var(--volt-fi-muted);
+}
+
+.two-step .preview-card .title-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+}
+
+.two-step .preview-card .title-row .volt-fleet-glyph {
+	flex: none;
+	margin-top: 3px;
+}
+
+.two-step .preview-card .title {
+	font-size: 16px;
+	font-weight: 600;
+	line-height: 1.35;
+	overflow-wrap: anywhere;
+}
+
+.two-step .preview-card .title.placeholder {
+	font-weight: 400;
+	color: var(--volt-fi-faint);
+}
+
+.two-step .preview-card .description {
+	display: -webkit-box;
+	-webkit-line-clamp: 3;
+	-webkit-box-orient: vertical;
+	margin: -4px 0 0 24px;
+	overflow: hidden;
+	font-size: 12.5px;
+	line-height: 1.5;
+	color: var(--volt-fi-muted);
+	white-space: pre-wrap;
+}
+
+.two-step .preview-card .props {
+	display: grid;
+	grid-template-columns: 76px 1fr;
+	row-gap: 10px;
+	padding-top: 12px;
+	border-top: 1px solid var(--volt-fi-line);
+	font-size: 12.5px;
+}
+
+.two-step .preview-card .prop {
+	display: contents;
+}
+
+.two-step .preview-card .prop .name {
+	color: var(--volt-fi-muted);
+	line-height: 20px;
+}
+
+.two-step .preview-card .prop .value {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+	line-height: 20px;
+	white-space: nowrap;
+}
+
+.two-step .preview-card .prop .value .codicon {
+	font-size: 13px;
+	color: var(--volt-fi-muted);
+}
+
+.two-step .preview-card .faces {
+	display: inline-flex;
+}
+
+.two-step .preview-card .faces .volt-fleet-avatar + .volt-fleet-avatar {
+	margin-left: -5px;
+	box-shadow: 0 0 0 2px var(--vscode-editorWidget-background, var(--vscode-editor-background));
+}
+
+.two-step .label-chip,
+.two-step .token {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 22px;
+	padding: 0 8px 0 6px;
+	box-sizing: border-box;
+	border: 1px solid var(--volt-fi-line-strong);
+	border-radius: 11px;
+	font-size: 12px;
+	white-space: nowrap;
+}
+
+.two-step > .side {
+	display: flex;
+	flex: 1 1 54%;
+	flex-direction: column;
+	min-width: 0;
+	padding: 20px 36px 28px;
+	box-sizing: border-box;
+}
+
+.two-step .side .top {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 12px;
+	height: 28px;
+}
+
+.two-step .side .progress {
+	display: flex;
+	flex: 1;
+	gap: 6px;
+	margin-left: 8px;
+}
+
+.two-step .side .back + .progress {
+	margin-left: 0;
+}
+
+.two-step .side .progress span {
+	flex: 1;
+	height: 3px;
+	border-radius: 2px;
+	background: var(--volt-fi-line-strong);
+	transition: background-color 160ms ease;
+}
+
+.two-step .side .progress span.on {
+	background: var(--vscode-foreground);
+}
+
+.two-step .side .step {
+	font-size: 12px;
+	color: var(--volt-fi-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.two-step .side .body {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 0;
+	min-height: 0;
+	padding: 28px 2px 0;
+	overflow-y: auto;
+	overflow-x: hidden;
+}
+
+.two-step .side h2 {
+	margin: 0;
+	font-size: 20px;
+	font-weight: 600;
+	letter-spacing: -0.2px;
+}
+
+.two-step .side .lead {
+	margin: 8px 0 0;
+	font-size: 13px;
+	line-height: 1.55;
+	color: var(--volt-fi-muted);
+}
+
+.two-step .side .field,
+.two-step .side .section {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: 22px;
+}
+
+.two-step .side .field-label {
+	font-size: 12.5px;
+	color: var(--volt-fi-muted);
+}
+
+.two-step .side input.line,
+.two-step .side input.text,
+.two-step .side textarea {
+	width: 100%;
+	box-sizing: border-box;
+	padding: 8px 12px;
+	border: 1px solid var(--volt-fi-line-strong);
+	border-radius: 8px;
+	outline: none;
+	background: var(--vscode-input-background, transparent);
+	color: var(--vscode-input-foreground, var(--vscode-foreground));
+	font: inherit;
+	font-size: 14px;
+	line-height: 1.45;
+	resize: none;
+}
+
+.two-step .side input.line {
+	height: 40px;
+}
+
+.monaco-workbench .two-step .side input:focus,
+.monaco-workbench .two-step .side textarea:focus {
+	outline: none;
+	border-color: var(--vscode-focusBorder);
+}
+
+.two-step .side input::placeholder,
+.two-step .side textarea::placeholder {
+	color: var(--volt-fi-faint);
+}
+
+.two-step .side .found {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	min-height: 22px;
+	margin-top: 14px;
+	font-size: 12.5px;
+}
+
+.two-step .side .found code,
+.two-step .side .keys kbd {
+	padding: 1px 6px;
+	border: 1px solid var(--volt-fi-line);
+	border-radius: 4px;
+	background: var(--volt-fi-hover);
+	font-family: var(--monaco-monospace-font, monospace);
+	font-size: 11.5px;
+}
+
+.two-step .side .keys {
+	margin: 22px 0 0;
+	font-size: 12.5px;
+	line-height: 1.9;
+	color: var(--volt-fi-muted);
+}
+
+.two-step .side .keys kbd {
+	margin-right: 3px;
+	color: var(--vscode-foreground);
+}
+
+.two-step .side .chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding: 0;
+}
+
+.two-step .side .pick {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 28px;
+	padding: 0 10px 0 4px;
+	box-sizing: border-box;
+	border: 1px solid var(--volt-fi-line);
+	border-radius: 14px;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font: inherit;
+	font-size: 12.5px;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.two-step .side .pick .volt-fleet-label-dot {
+	margin-left: 4px;
+}
+
+.two-step .side .pick:hover {
+	background: var(--volt-fi-hover);
+}
+
+.two-step .side .pick.on {
+	border-color: color-mix(in srgb, var(--vscode-foreground) 38%, transparent);
+	background: var(--volt-fi-hover);
+}
+
+.two-step .side .pick.more {
+	padding-left: 9px;
+	color: var(--volt-fi-muted);
+}
+
+.two-step .side .pick .codicon {
+	font-size: 12px;
+}
+
+.two-step .side .pick:focus-visible,
+.two-step .side .segment:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.two-step .side .segmented {
+	display: grid;
+	grid-auto-columns: 1fr;
+	grid-auto-flow: column;
+	gap: 6px;
+}
+
+.two-step .side .segment {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	height: 34px;
+	min-width: 0;
+	padding: 0 8px;
+	border: 1px solid var(--volt-fi-line);
+	border-radius: 8px;
+	background: transparent;
+	color: var(--volt-fi-muted);
+	font: inherit;
+	font-size: 12.5px;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.two-step .side .segment:hover {
+	background: var(--volt-fi-hover);
+	color: var(--vscode-foreground);
+}
+
+.two-step .side .segment.on {
+	border-color: color-mix(in srgb, var(--vscode-foreground) 38%, transparent);
+	background: var(--volt-fi-hover);
+	color: var(--vscode-foreground);
+}
+
+.two-step .side .agent-switch {
+	align-items: flex-start;
+	gap: 10px;
+	margin-top: 24px;
+	text-align: left;
+}
+
+.two-step .side .agent-switch .track {
+	flex: none;
+	margin-top: 2px;
+}
+
+.two-step .side .agent-switch .words {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.two-step .side .agent-switch .label {
+	color: var(--vscode-foreground);
+}
+
+.two-step .side .loading {
+	margin: 20px 0 0;
+	font-size: 12.5px;
+}
+
+.two-step .side .foot {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	gap: 8px;
+	padding: 16px 0 0;
+	border: 0;
+}
+
+.two-step .side .foot .problem {
+	margin: 0;
+	white-space: normal;
+}
+
+.two-step .side .foot .problem:empty {
+	display: none;
+}
+
+.two-step .side .foot .monaco-button.volt-fleet-issue-composer-create {
+	width: 100%;
+	height: 40px;
+	justify-content: center;
+	font-size: 13.5px;
+}
+
+.two-step .side .foot .volt-fleet-issue-composer-create .kbd {
+	margin-left: 10px;
+	padding: 0 5px;
+	border-radius: 4px;
+	font-size: 11px;
+	line-height: 16px;
+	background: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+/* A narrow window: the preview goes and the questions take the room. */
+@media (max-width: 760px) {
+	.two-step > .preview { display: none; }
 }
