@@ -1047,11 +1047,18 @@ html:has(body[data-scroll-locked]) {
 
 .docs-body :where(h2):not(:where(.not-prose, .not-prose *)) {
   font-size: 1.375rem;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.3;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   margin-top: 2.75rem;
   margin-bottom: 1rem;
+}
+
+/* On a page, each section opens on a hairline across the column, so the page reads in parts. */
+.docs-body:not(.docs-home-body) > :where(h2):not(:first-child) {
+  margin-top: 3rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--color-fd-border);
 }
 
 .docs-body :where(h3):not(:where(.not-prose, .not-prose *)) {
@@ -1091,7 +1098,19 @@ html:has(body[data-scroll-locked]) {
   overflow-wrap: anywhere;
 }
 
-/* Tables: full width, flush with the text, hairlines between rows, no box and no zebra */
+/*
+ * Tables: a card with rounded corners, the header on a faint band, hairlines between rows and a
+ * light on the row under the pointer. The first column names things, so it reads in the text's
+ * own colour; the rest is softer. fumadocs wraps each table in a scrolling div: that is the card.
+ */
+.docs-body :where(div:has(> table)):not(:where(.not-prose, .not-prose *)) {
+  margin-block: 1.25rem 1.75rem;
+  overflow: auto;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 12px;
+  background: var(--color-fd-card);
+}
+
 .docs-body :where(table):not(:where(.not-prose, .not-prose *)) {
   width: 100%;
   font-size: 0.9375rem;
@@ -1107,21 +1126,43 @@ html:has(body[data-scroll-locked]) {
 .docs-body :where(thead th):not(:where(.not-prose, .not-prose *)) {
   text-align: start;
   font-weight: 500;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.01em;
   color: var(--color-fd-muted-foreground);
-  background: transparent;
-  padding: 0.5rem 1.25rem 0.625rem 0;
+  background: color-mix(in srgb, var(--color-fd-foreground) 3%, transparent);
+  padding: 0.625rem 1rem;
   border: 0;
   border-bottom: 1px solid var(--color-fd-border);
   white-space: nowrap;
 }
 
 .docs-body :where(tbody td):not(:where(.not-prose, .not-prose *)) {
-  padding: 0.75rem 1.25rem 0.75rem 0;
+  padding: 0.75rem 1rem;
   border: 0;
   border-bottom: 1px solid var(--color-fd-border);
   vertical-align: top;
   background: transparent;
+  color: color-mix(in srgb, var(--color-fd-foreground) 76%, var(--color-fd-background));
+  transition: background-color 120ms ease;
+}
+
+.docs-body :where(tbody td:first-child):not(:where(.not-prose, .not-prose *)) {
+  min-width: 7.5rem;
+  color: var(--color-fd-foreground);
+  font-weight: 500;
+}
+
+/* A term that links to its page: the link colour is enough, the underline comes on hover. */
+.docs-body :where(tbody td:first-child a):not(:where(.not-prose, .not-prose *)) {
+  text-decoration-color: transparent;
+}
+
+.docs-body :where(tbody td:first-child a:hover):not(:where(.not-prose, .not-prose *)) {
+  text-decoration-color: currentColor;
+}
+
+.docs-body :where(tbody tr:hover td):not(:where(.not-prose, .not-prose *)) {
+  background: color-mix(in srgb, var(--color-fd-foreground) 2.5%, transparent);
 }
 
 .docs-body :where(tbody tr:last-child td):not(:where(.not-prose, .not-prose *)) {
