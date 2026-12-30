@@ -88,6 +88,38 @@ Click a field to change it: status, assignee (**Assign to me**), priority, label
 clears it). A field you cannot change says to connect the tracker first. The page's menu has **Open in** the tracker and
 **Copy Link**.
 
+Under the title, the steps **Backlog**, **Agent**, **Test**, **Review**, **Pull request** and **Done** show where the issue stands.
+Click a step to read what it means for this issue; click it again to go back to the current one. Beside **Start Agent**,
+the **More Actions** button (**⋯**) has the rest of the issue's actions.
+
+### Assignees
+
+The **Assignees** picker shows each person with their avatar: their picture from GitHub or the tracker when it has one,
+else their initials on a colour that stays the same for that person. **Assign to me** shows yours. Type to search by name
+or login. The **Assignees** row on the page shows the same avatars.
+
+### Create a branch
+
+**Create Branch** on the **Branch** row asks for the name in the same input as Source Control's **Create Branch...**. It is
+filled with the ticket's branch name (`volt.tickets.branchTemplate` after your branch prefix, `volt.git.branchPrefix`), with the part after the prefix
+selected, so you can keep it or type over it. The input says when the name is taken or git would refuse it, and when spaces
+will become dashes. Press <kbd>Enter</kbd> to make the branch and check it out.
+
+The branch is made in the ticket's own project: the project whose repository the issue belongs to, else the one Volt
+remembers for its team, project or board, else the only project. With several projects and no match, Volt asks which one
+and remembers it. If you have uncommitted changes, Volt asks first: they come along to the new branch, and nothing is
+stashed or discarded.
+
+### Example: start work on a bug by hand
+
+You want to fix "Crud for category" yourself before you give the rest to an agent.
+
+1. Open the issue and click the **Assignees** value. Choose **Assign to me**: your avatar shows on the row.
+2. Click **Create Branch**. The input shows `volt/feature/12-crud-for-category` with `feature/12-crud-for-category`
+   selected.
+3. Press <kbd>Enter</kbd>. Volt checks out the new branch in the repository of the issue and says
+   "Checked out volt/feature/12-crud-for-category for #12."
+
 ### Progress
 
 | State | Meaning |

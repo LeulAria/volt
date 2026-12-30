@@ -539,7 +539,10 @@ export class AgentFleetIssuePage extends Disposable {
 			const link = append(cell, $('a.volt-fleet-issue-page-action')) as HTMLAnchorElement;
 			link.textContent = localize('voltFleetIssue.createBranch', "Create Branch");
 			link.tabIndex = 0;
-			this.linkActions.add(addDisposableListener(link, EventType.CLICK, () => void this.commands.executeCommand(CREATE_TICKET_BRANCH_COMMAND_ID, { ref: issue.ref, ...(issue.root ? { root: issue.root } : {}) })));
+			link.role = 'button';
+			const create = () => void this.commands.executeCommand(CREATE_TICKET_BRANCH_COMMAND_ID, { ref: issue.ref, ...(issue.root ? { root: issue.root } : {}) });
+			this.linkActions.add(addDisposableListener(link, EventType.CLICK, create));
+			this.linkActions.add(addDisposableListener(link, EventType.KEY_DOWN, e => (e.key === 'Enter' || e.key === ' ') && (EventHelper.stop(e, true), create())));
 		});
 		const project = issue.projectName ?? issue.chats[0]?.workspaceLabel;
 		if (project) {

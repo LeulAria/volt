@@ -564,4 +564,11 @@ account with the demo repository's issues is enough).
 
 ```mdx
 <Screenshot src="/docs/shots/tools/fleet-5.webp" alt="The New issue box on its second step: a preview card on the left, and Create in, Title, Description, Assignees, Labels, Priority and Start an agent on it on the right" caption="New issue: type one line, check the details, create." />
+
+## tools/tickets-2
+
+`tools/tickets.mdx`, under **Assignees**. Scene: `tools/tickets-2.json`.
+
+```mdx
+<Screenshot src="/docs/shots/tools/tickets-2.webp" alt="An issue page with the step bar, Start Agent beside its outlined More Actions button, and the Assignees picker open with an avatar on each person" caption="The issue page with the Assignees picker open." />
 ```
