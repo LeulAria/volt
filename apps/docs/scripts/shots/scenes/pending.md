@@ -119,14 +119,6 @@ asset.
 <Screenshot src="/docs/shots/get-started/keyboard-shortcuts.webp" alt="The Keyboard Shortcuts editor in Volt, listing agent commands and their keys" caption="Every Volt command and its key, in the Keyboard Shortcuts editor." />
 ```
 
-## get-started/quickstart-2
-
-`get-started/quickstart.mdx`, under **5. Review the changes**. Scene: `get-started/quickstart-2.json`.
-
-```mdx
-<Screenshot src="/docs/shots/get-started/quickstart-2.webp" alt="A diff of an agent's edit with Keep and Undo on the changed lines" caption="Each change waits for Keep or Undo." />
-```
-
 ## remote/cloud-machines-2
 
 `remote/cloud-machines.mdx`, under **2. Choose a size**. No scene.
