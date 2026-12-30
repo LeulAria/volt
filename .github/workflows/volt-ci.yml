@@ -540,6 +540,13 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: apps/relay/package-lock.json
+
+      # The relay's database store needs @libsql/client.
+      - name: Install
+        working-directory: apps/relay
+        run: npm ci --no-audit --no-fund
 
       - name: Test
         working-directory: apps/relay
