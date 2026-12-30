@@ -3586,6 +3586,30 @@ html.volt-layout-agent-window body {
 	color: var(--vscode-descriptionForeground);
 }
 
+/* Automations: the trigger's mark first, the next run in the quieter tone at the end. */
+.volt-agent-home-automation-row > .state {
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	color: color-mix(in srgb, var(--vscode-foreground) 45%, transparent);
+}
+
+.volt-agent-home-automation-row.off > .icon,
+.volt-agent-home-automation-row.off > .name {
+	opacity: 0.55;
+}
+
+/* A run in progress: a small blue dot after the name. */
+.volt-agent-home-automation-row.live > .name::after {
+	content: '';
+	display: inline-block;
+	width: 6px;
+	height: 6px;
+	margin-left: 6px;
+	vertical-align: middle;
+	border-radius: 50%;
+	background: var(--vscode-progressBar-background);
+}
+
 .volt-agent-home-section-empty {
 	position: absolute;
 	inset: 40px 0 auto;

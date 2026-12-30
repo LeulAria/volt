@@ -6,6 +6,27 @@
 import { localize } from '../../../../../nls.js';
 import { addDays, dateTimeFormat, formatTimeLabel, minutesOfDay, startOfDay } from '../ui/dateTime/voltDateTime.js';
 
+/** For a narrow list: "in 5 min", "9:00 AM" (today), "Tomorrow", "Tue", "Oct 6". */
+export function formatNextCompact(at: number, now: number): string {
+	const delta = at - now;
+	if (delta >= 0 && delta < 60 * 60_000) {
+		return localize('voltAutomations.inMinutes', "in {0} min", Math.max(1, Math.round(delta / 60_000)));
+	}
+	const day = startOfDay(at);
+	const today = startOfDay(now);
+	if (day === today) {
+		return formatTimeLabel(minutesOfDay(at));
+	}
+	if (day === addDays(today, 1)) {
+		return localize('voltAutomations.tomorrow', "Tomorrow");
+	}
+	if (day > today && day < addDays(today, 7)) {
+		return dateTimeFormat(undefined, { weekday: 'short' }).format(at);
+	}
+	const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear();
+	return dateTimeFormat(undefined, sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' }).format(at);
+}
+
 /** "in 5 min", "today at 9:00 AM", "tomorrow at 9:00 AM", "Tue, Oct 6 at 9:00 AM". */
 export function formatScheduleWhen(at: number, now: number): string {
 	const delta = at - now;

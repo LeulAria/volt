@@ -20,7 +20,10 @@ import { IEditorGroupsService } from '../../../../services/editor/common/editorG
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { ITextEditorService } from '../../../../services/textfile/common/textEditorService.js';
 import { IPaneCompositePartService } from '../../../../services/panecomposite/browser/panecomposite.js';
-import { IAutomation, IAutomationService } from '../../../../services/voltRuntime/common/automations/automations.js';
+import { IAutomation, IAutomationService, isActiveRun, nextRunOf } from '../../../../services/voltRuntime/common/automations/automations.js';
+import { providerLabel } from '../../../../services/voltRuntime/common/automations/automationTriggers.js';
+import { formatNextCompact, formatScheduleWhen } from '../automations/automationFormat.js';
+import { clockIcon, providerIcon } from '../automations/automationIcons.js';
 import { createBrandIcon } from '../../../../services/voltRuntime/browser/providers/providerBrands.js';
 import { OPEN_AGENT_USAGE_COMMAND_ID } from '../../../voltUsage/common/voltUsage.js';
 import { usageNav, UsageNavView, usageNavViewKey } from '../../../voltUsage/common/voltUsageNav.js';
@@ -64,6 +67,11 @@ interface IAutomationTemplate {
 
 interface IIconRowTemplate extends IAutomationTemplate {
 	readonly icon: HTMLElement;
+}
+
+/** An automation's row: its trigger's mark, its name and its next run; the row itself for its states. */
+interface IAutomationRowTemplate extends IIconRowTemplate {
+	readonly row: HTMLElement;
 }
 
 /**
@@ -242,13 +250,27 @@ export class AgentHomeSections extends Disposable {
 		const listHost = append(this.body, $('.volt-agent-home-section-list'));
 		const list = store.add(this.instantiationService.createInstance(WorkbenchList<IAutomation>, 'VoltAgentHomeAutomations', listHost, { getHeight: () => 28, getTemplateId: () => 'automation' }, [{
 			templateId: 'automation',
-			renderTemplate: (row: HTMLElement): IAutomationTemplate => {
-				row.classList.add('volt-agent-home-section-row');
-				return { name: append(row, $('span.name')), state: append(row, $('span.state')) };
+			renderTemplate: (row: HTMLElement): IAutomationRowTemplate => {
+				row.classList.add('volt-agent-home-section-row', 'volt-agent-home-automation-row');
+				return { row, icon: append(row, $('span.icon')), name: append(row, $('span.name')), state: append(row, $('span.state')) };
 			},
-			renderElement: (automation: IAutomation, _index: number, template: IAutomationTemplate) => {
+			renderElement: (automation: IAutomation, _index: number, template: IAutomationRowTemplate) => {
+				// What starts it, as the Automations page marks it: a clock for a schedule, the event's mark, a bolt when only run by hand.
+				const provider = automation.triggers.find(trigger => trigger.provider === 'schedule')?.provider ?? automation.triggers[0]?.provider;
+				template.icon.replaceChildren(provider === 'schedule' ? clockIcon() : provider ? providerIcon(provider) : renderIcon(Codicon.zap));
+				setAgentTooltip(template.icon, provider ? providerLabel(provider) : localize('voltAgent.home.section.automationManual', "Manual"));
 				template.name.textContent = automation.name;
-				template.state.textContent = automation.enabled ? '' : localize('voltAgent.home.section.automationOff', "Off");
+				template.row.classList.toggle('off', !automation.enabled);
+				template.row.classList.toggle('live', automation.runs.some(isActiveRun));
+				// Its next run in a word ("9:00 AM", "Tomorrow"), or why there is none; the tooltip says it in full.
+				const now = Date.now();
+				const next = automation.enabled ? nextRunOf(automation) : undefined;
+				template.state.textContent = !automation.enabled
+					? localize('voltAgent.home.section.automationOff', "Off")
+					: next !== undefined
+						? formatNextCompact(next, now)
+						: automation.triggers.length ? localize('voltAgent.home.section.automationOnEvent', "On event") : localize('voltAgent.home.section.automationManual', "Manual");
+				setAgentTooltip(template.state, next !== undefined ? localize('voltAgent.home.section.automationNext', "Next run {0}", formatScheduleWhen(next, now)) : '');
 			},
 			disposeTemplate: () => { },
 		}], {
