@@ -185,8 +185,16 @@ button.volt-subagent-row:hover .volt-subagent-chevron { color: var(--vscode-fore
 
 /* A group (transcript) */
 
+/*
+ * One solid card, header and rows: the header used to sit bare on the chat, so a chat background
+ * (a photo, a drawn pattern) ran through its text while the rows under it had a fill.
+ */
 .volt-subagent-group {
 	margin: 6px 0 10px;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+	border-radius: 12px;
+	background: color-mix(in srgb, var(--vscode-foreground) 3%, var(--volt-agent-window-bg-base, #161616));
+	overflow: hidden;
 }
 
 .volt-subagent-group-head {
@@ -194,14 +202,19 @@ button.volt-subagent-row:hover .volt-subagent-chevron { color: var(--vscode-fore
 	align-items: center;
 	gap: 14px;
 	width: 100%;
-	padding: 4px 4px;
+	padding: 9px 12px 9px 10px;
 	border: 0;
 	background: transparent;
 	color: var(--vscode-foreground);
 	font: inherit;
 	text-align: left;
 	cursor: pointer;
-	border-radius: 8px;
+}
+
+.volt-subagent-group-head:hover,
+.volt-subagent-group-head:focus-visible {
+	background: color-mix(in srgb, var(--vscode-foreground) 3%, transparent);
+	outline: none;
 }
 
 .volt-subagent-group-head:hover .volt-subagent-group-chevron { color: var(--vscode-foreground); }
@@ -255,12 +268,10 @@ button.volt-subagent-row:hover .volt-subagent-chevron { color: var(--vscode-fore
 
 .volt-subagent-group-summary.live { color: #4c8dff; }
 
+/* The rows, under a hairline that runs the card's full width. */
 .volt-subagent-card {
-	margin-top: 8px;
 	padding: 4px;
-	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
-	border-radius: 12px;
-	background: color-mix(in srgb, var(--vscode-foreground) 2%, transparent);
+	border-top: 1px solid color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
 	display: flex;
 	flex-direction: column;
 }
