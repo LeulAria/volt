@@ -93,11 +93,21 @@ Send it. With a chat open, the annotation goes into that chat's composer.
 
 ### Send several comments at once
 
-Turn on **Batch edits** to collect annotations as numbered pins, then press **Send N comments** in the toolbar.
+Turn on **Batch edits**. Each annotation becomes a numbered pin on the page and joins a queue, and the toolbar shows a **Send** pill with how many are waiting.
 
-- Sent pins stay while **Keep Sent Pins on the Page** is on.
+<Screenshot src="/docs/shots/workspace/browser-5.webp" alt="Design Mode with three numbered pins on a page and the annotation queue open under the Send pill, listing each annotation with a small picture of its element" caption="The queue under the Send pill: one row per annotation." />
+
+| Control | What it does |
+| --- | --- |
+| **Send** | Sends every queued annotation to the chat as one message. They leave the queue and their pins leave the page. The message in the chat is the record. |
+| The arrow beside **Send** | Opens the queue: "3 edits", then a row per annotation with its number, a small picture of the element and your words. **+N** means it points at more than one element. |
+| A row in the queue | Opens that annotation on the page so you can change it. |
+| **×** on a row | Removes that annotation. |
+| **Clear All** | Empties the queue. |
+
+- Right-click a pin for **Edit Annotation**, **Send to Agent** (only that one), **Delete Annotation** and **Show Annotation Queue**.
 - Click an annotation chip in the chat, or hold the pointer on it, to scroll the page to its element.
-- **Show All Comments** lists the page's comments. **Resolve** closes one.
+- If there is no chat to take them, the annotations stay in the queue.
 
 ### Example: fix three things on a pricing page at once
 
@@ -115,11 +125,11 @@ Click each element and write one line:
 > **3**, the FAQ heading: Same size as the other section headings.
 </Step>
 <Step>
-Click **Send 3 comments**.
+Open the arrow beside **Send** to check the three rows, then click **Send**.
 </Step>
 </Steps>
 
-The agent gets each comment with the component's name and a picture, so "this" is never a guess. When it is done, choose **Refresh** if offered, and **Resolve** what you are happy with.
+The agent gets each comment with the component's name and a picture, so "this" is never a guess. The pins leave the page once sent. When the agent is done, choose **Refresh** if offered, and annotate again for anything it missed.
 
 ## Sign in with imported cookies
 

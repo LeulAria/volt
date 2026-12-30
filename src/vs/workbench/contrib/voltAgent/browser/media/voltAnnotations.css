@@ -3,10 +3,24 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-/* Batched design annotations: "(2) Send | v" in a toolbar, and the list under its arrow. */
+/*
+ * Queued design annotations: "(2) Send | v" in a toolbar, and the queue under its arrow. The pill
+ * wears the annotation accent (the colour of design mode), not the theme's button colour: it is
+ * the one coloured thing in the toolbar while annotations wait. Set on the window, so the queue
+ * (a menu outside the toolbar) has it too; a toolbar with its own colour sets it on the pill.
+ */
+.monaco-workbench {
+	--volt-annotations-bg: #60a5fa;
+	--volt-annotations-fg: #0b1220;
+}
+
+.monaco-workbench.vs,
+.monaco-workbench.hc-light {
+	--volt-annotations-bg: #2563eb;
+	--volt-annotations-fg: #ffffff;
+}
+
 .volt-annotations-send {
-	--volt-annotations-bg: var(--vscode-button-background, #3b82f6);
-	--volt-annotations-fg: var(--vscode-button-foreground, #fff);
 	display: inline-flex;
 	align-items: stretch;
 	flex: none;
@@ -39,12 +53,20 @@
 }
 
 .volt-annotations-send > .send {
-	padding: 0 10px 0 4px;
+	gap: 5px;
+	padding: 0 9px 0 4px;
 }
 
 .volt-annotations-send > .more {
-	padding: 0 7px 0 6px;
-	border-left: 1px solid color-mix(in srgb, var(--volt-annotations-fg) 28%, transparent);
+	justify-content: center;
+	width: 24px;
+	padding: 0;
+	border-left: 1px solid color-mix(in srgb, var(--volt-annotations-fg) 22%, transparent);
+}
+
+.volt-annotations-send > button:focus-visible {
+	outline: 1px solid var(--volt-annotations-fg);
+	outline-offset: -2px;
 }
 
 .volt-annotations-send > .more .codicon {
@@ -106,17 +128,73 @@
 	padding: 0 4px;
 	box-sizing: border-box;
 	border-radius: 999px;
-	background: var(--vscode-button-background, #3b82f6);
-	color: var(--vscode-button-foreground, #fff);
+	background: var(--volt-annotations-bg, var(--vscode-button-background, #3b82f6));
+	color: var(--volt-annotations-fg, var(--vscode-button-foreground, #fff));
 	font-size: 11px;
 	font-weight: 600;
 	font-variant-numeric: tabular-nums;
 }
 
-.volt-annotations-menu .volt-menu-action {
-	opacity: 0.7;
+/*
+ * The queue: a row per annotation. Its number, a small picture of what it points at, its words on
+ * one line, "+N" for more elements, and a remove button that shows with the pointer or the keyboard.
+ */
+.volt-annotations-menu .volt-menu-heading {
+	height: 32px;
+	padding: 0 6px 0 12px;
+	font-variant-numeric: tabular-nums;
 }
 
-.volt-annotations-menu .volt-menu-action:hover {
+.volt-annotations-menu .volt-menu-row.volt-menu-item {
+	gap: 8px;
+	padding-left: 12px;
+}
+
+.volt-annotations-menu .volt-menu-icon {
+	height: 18px;
+	opacity: 1;
+}
+
+.volt-annotation-lead {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+}
+
+.volt-annotation-thumb {
+	display: block;
+	flex: none;
+	width: 26px;
+	height: 18px;
+	border-radius: 3px;
+	object-fit: cover;
+	box-shadow: 0 0 0 1px color-mix(in srgb, var(--volt-annotations-bg) 32%, transparent);
+}
+
+/* The words take the row; the menu's own spacer would halve the room and cut them short. */
+.volt-annotations-menu .volt-menu-label {
+	flex: 1 1 auto;
+}
+
+.volt-annotations-menu .volt-menu-spacer {
+	display: none;
+}
+
+.volt-annotations-menu .volt-menu-badge {
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-annotations-menu .volt-menu-action {
+	opacity: 0;
+	transition: opacity 120ms ease;
+}
+
+.volt-annotations-menu .monaco-list-row:hover .volt-menu-action,
+.volt-annotations-menu .monaco-list-row.focused .volt-menu-action,
+.volt-annotations-menu.coarse .volt-menu-action {
+	opacity: 0.75;
+}
+
+.volt-annotations-menu .monaco-list-row .volt-menu-action:hover {
 	opacity: 1;
 }

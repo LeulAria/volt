@@ -35,12 +35,11 @@ suite('Browser comment store', () => {
 		assert.strictEqual(comments.pending({ sessionId: 'chat-1' }).length, 3);
 	});
 
-	test('takes only the ticked comments, as one message, and drops them from the batch', () => {
+	test('takes the queue as one message; sent comments leave it', () => {
 		const comments = store.add(new VoltBrowserComments());
 		const first = comments.add(init('tighter padding'));
 		const second = comments.add(init('bigger title'));
-		comments.update(second.id, { picked: false });
-		const message = comments.take({ viewId: 'tab-1' });
+		const message = comments.take({ viewId: 'tab-1' }, [first.id]);
 		assert.ok(message);
 		assert.deepStrictEqual(message.ids, [first.id]);
 		assert.ok(message.agentText.includes('Comment 1:'));
@@ -48,23 +47,50 @@ suite('Browser comment store', () => {
 		assert.ok(!message.agentText.includes('bigger title'));
 		// One annotation reads as itself.
 		assert.strictEqual(message.displayText, 'button tighter padding');
-		// Sent: it stays (its pin marks the element) but no longer goes with a message.
-		assert.strictEqual(comments.get(first.id)?.status, 'sent');
-		assert.deepStrictEqual(comments.pending({ viewId: 'tab-1' }), []);
-		comments.update(second.id, { picked: true });
+		// Sent: gone from the queue (and so from the page); the other one still waits.
+		assert.strictEqual(comments.get(first.id), undefined);
 		assert.deepStrictEqual(comments.pending({ viewId: 'tab-1' }).map(comment => comment.id), [second.id]);
 	});
 
-	test('a batch reads as a numbered list, and numbering goes on after it is sent', () => {
+	test('a batch reads as a numbered list, and an emptied queue numbers from 1 again', () => {
 		const comments = store.add(new VoltBrowserComments());
 		comments.add(init('tighter padding'));
 		comments.add(init('bigger title'));
 		const message = comments.take({ viewId: 'tab-1' });
 		assert.strictEqual(message?.displayText, '1. button tighter padding\n2. button bigger title');
 		assert.strictEqual(message?.mentions.length, 2);
-		assert.deepStrictEqual(comments.list({ viewId: 'tab-1' }).map(comment => comment.status), ['sent', 'sent']);
+		assert.deepStrictEqual(comments.list({ viewId: 'tab-1' }), []);
 		assert.strictEqual(comments.take({ viewId: 'tab-1' }), undefined);
-		assert.strictEqual(comments.add(init('third')).number, 3);
+		assert.strictEqual(comments.add(init('third')).number, 1);
+	});
+
+	test('a message that was not sent puts its comments back, in order, with their numbers', () => {
+		const comments = store.add(new VoltBrowserComments());
+		const first = comments.add(init('tighter padding'));
+		const second = comments.add(init('bigger title'));
+		const message = comments.take({ viewId: 'tab-1' })!;
+		const later = comments.add(init('added while it was sending'));
+		comments.restore(message);
+		assert.deepStrictEqual(comments.list({ viewId: 'tab-1' }).map(comment => comment.id), [first.id, second.id, later.id]);
+		// The one made while the queue was empty was number 1 too: it moves on to 3.
+		assert.deepStrictEqual([first.id, second.id, later.id].map(id => comments.get(id)?.number), [1, 2, 3]);
+		// Restoring twice adds nothing.
+		comments.restore(message);
+		assert.strictEqual(comments.list({ viewId: 'tab-1' }).length, 3);
+	});
+
+	test('clearing empties one tab\'s queue and leaves other tabs alone', () => {
+		const comments = store.add(new VoltBrowserComments());
+		comments.add(init('tighter padding'));
+		comments.add(init('bigger title'));
+		const elsewhere = comments.add(init('elsewhere', 'tab-2'));
+		let changes = 0;
+		store.add(comments.onDidChange(() => changes++));
+		comments.clear({ viewId: 'tab-1' });
+		assert.deepStrictEqual(comments.list({ viewId: 'tab-1' }), []);
+		assert.deepStrictEqual(comments.list({ viewId: 'tab-2' }).map(comment => comment.id), [elsewhere.id]);
+		comments.clear({ viewId: 'tab-1' });
+		assert.strictEqual(changes, 1);
 	});
 
 	test('comments on a file name the file and say to change it, not a page', () => {
@@ -73,21 +99,6 @@ suite('Browser comment store', () => {
 		const message = comments.take({ viewId: 'artifact:1' })!;
 		assert.ok(message.agentText.includes('/p/Model.xlsx') && message.agentText.includes('office_edit'));
 		assert.ok(!message.agentText.includes('in the browser'));
-	});
-
-	test('resolving sent comments leaves open ones and other tabs alone; archiving then drops them', () => {
-		const comments = store.add(new VoltBrowserComments());
-		const sent = comments.add(init('tighter padding'));
-		comments.take({ viewId: 'tab-1' });
-		const open = comments.add(init('bigger title'));
-		const elsewhere = comments.add(init('elsewhere', 'tab-2'));
-		comments.take({ viewId: 'tab-2' });
-		comments.resolveSent({ viewId: 'tab-1' });
-		assert.strictEqual(comments.get(sent.id)?.status, 'resolved');
-		assert.strictEqual(comments.get(open.id)?.status, 'open');
-		assert.strictEqual(comments.get(elsewhere.id)?.status, 'sent');
-		comments.archiveResolved({ viewId: 'tab-1' });
-		assert.deepStrictEqual(comments.list({ viewId: 'tab-1' }).map(comment => comment.id), [open.id]);
 	});
 
 	test('canvas: archiving marks resolved comments and leaves the rest', () => {

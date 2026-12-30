@@ -1952,9 +1952,7 @@
 	}
 
 	.monaco-list-row.selected .volt-agent-turns-actions,
-	.monaco-list-row.focused .volt-agent-turns-actions,
-	.monaco-list-row.selected .volt-comments-actions,
-	.monaco-list-row.focused .volt-comments-actions {
+	.monaco-list-row.focused .volt-agent-turns-actions {
 		display: block;
 	}
 

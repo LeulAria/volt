@@ -263,7 +263,6 @@ export class AgentArtifactComments extends Disposable {
 		if (text) {
 			this.keep(text, display);
 		}
-		const waiting = this.pending();
 		const message = this.comments.take({ viewId: this.viewId });
 		if (!message) {
 			return;
@@ -272,7 +271,7 @@ export class AgentArtifactComments extends Disposable {
 			return;
 		}
 		// No chat to take them: they wait again.
-		waiting.forEach(comment => this.comments.update(comment.id, { status: 'open' }));
+		this.comments.restore(message);
 		this.notificationService.info(localize('voltArtifacts.noChat', "Open a chat to send your comments to."));
 	}
 }
