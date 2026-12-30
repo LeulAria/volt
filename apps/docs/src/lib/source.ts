@@ -2,17 +2,23 @@ import { docs } from "collections/server";
 import { type InferPageType, loader } from "fumadocs-core/source";
 import { lucideIconsPlugin } from "fumadocs-core/source/lucide-icons";
 import { createElement } from "react";
+import { ChatAppIcon } from "@/components/docs/chatAppIcon";
 import { BrandIcon } from "@/components/docs/providerGrid";
 import { docsSectionTitle } from "./docsSections";
 import { docsContentRoute, docsRoute } from "./shared";
 
 type IconNode = { icon?: unknown };
 
-/** Resolves `brand:<id>` page icons to the provider's mark before the lucide plugin sees them. */
+/**
+ * Resolves `brand:<id>` page icons to the provider's mark and `chat:<id>` to a chat app's mark
+ * (public/icons/chat-apps/<id>.svg) before the lucide plugin sees them.
+ */
 function brandIconsPlugin() {
   const replace = <T extends IconNode>(node: T): T => {
     if (typeof node.icon === "string" && node.icon.startsWith("brand:")) {
       node.icon = createElement(BrandIcon, { id: node.icon.slice(6) });
+    } else if (typeof node.icon === "string" && node.icon.startsWith("chat:")) {
+      node.icon = createElement(ChatAppIcon, { id: node.icon.slice(5) });
     }
     return node;
   };
@@ -25,7 +31,7 @@ function brandIconsPlugin() {
 export const source = loader({
   source: docs.toFumadocsSource(),
   baseUrl: docsRoute,
-  // `icon: brand:<id>` (provider pages) is the provider's mark; any other name is a lucide icon
+  // `icon: brand:<id>` (provider pages) is the provider's mark, `chat:<id>` a chat app's; any other name is a lucide icon
   plugins: [brandIconsPlugin(), lucideIconsPlugin()],
   pageTree: {
     transformers: [

@@ -9,62 +9,64 @@ keywords: [getting started, documentation home, what is Volt, AI IDE, coding age
 
 Volt is an open-source AI coding workspace on the VS Code core: agents, code, Git, a browser and a terminal in one window.
 
-<Cards>
-  <Card title="Get Started" href="/docs/get-started/install" description="Install Volt, run your first chat and learn the window." />
-  <Card title="Providers" href="/docs/providers" description="Set up Claude Code, Codex, Cursor, OpenCode, API keys and local models." />
-  <Card title="Agents" href="/docs/agents/chats" description="Tasks and chats, the Inbox, models, access, the composer, subagents, worktrees and usage." />
-  <Card title="Workspace" href="/docs/workspace/changes-and-review" description="Review changes, commit, pull requests, terminals, the browser, devices, Scratch, Canvas, Notes and the Library." />
-  <Card title="Tools" href="/docs/tools/volt-client" description="Volt Client, Studio, Motion, Automations, Workflows, Fleet, Tickets, Sound and chat apps such as Slack and Telegram." />
-  <Card title="Remote" href="/docs/remote/web-and-phone" description="Volt in a browser or on a phone, links that open in Volt, remote devices, Volt Relay and cloud machines." />
-  <Card title="Customize" href="/docs/customize/settings" description="Settings, appearance, skills, plugins, MCP servers and agent resources." />
-  <Card title="Security" href="/docs/security/sandbox" description="The sandbox, permissions, credentials and privacy." />
-  <Card title="Reference" href="/docs/reference/troubleshooting" description="Troubleshooting, FAQ, the CLI, host tools and architecture." />
-</Cards>
+<SectionCards>
+  <SectionCard title="Get Started" href="/docs/get-started/install" icon="Rocket" tone="blue" description="Install Volt, run your first chat and learn the window." links={[["Install", "/docs/get-started/install"], ["Quickstart", "/docs/get-started/quickstart"], ["Window tour", "/docs/get-started/window-tour"]]} />
+  <SectionCard title="Providers" href="/docs/providers" icon="Plug" tone="violet" description="Set up Claude Code, Codex, Cursor, OpenCode, API keys and local models." links={[["Claude Code", "/docs/providers/claude"], ["Codex", "/docs/providers/codex"], ["Ollama", "/docs/providers/ollama"]]} />
+  <SectionCard title="Agents" href="/docs/agents/chats" icon="Bot" tone="green" description="Tasks and chats, the Inbox, models, access, the composer, subagents, worktrees and usage." links={[["Chats", "/docs/agents/chats"], ["Modes and access", "/docs/agents/modes-and-access"], ["Worktrees", "/docs/agents/worktrees-and-run-groups"]]} />
+  <SectionCard title="Workspace" href="/docs/workspace/changes-and-review" icon="AppWindow" tone="amber" description="Review changes, commit, pull requests, terminals, the browser, devices, Scratch, Canvas, Notes and the Library." links={[["Changes", "/docs/workspace/changes-and-review"], ["Pull requests", "/docs/workspace/commits-and-pull-requests"], ["Browser", "/docs/workspace/browser"]]} />
+  <SectionCard title="Tools" href="/docs/tools/volt-client" icon="Wrench" tone="pink" description="Volt Client, Studio, Motion, Automations, Workflows, Fleet, Tickets, Sound and chat apps such as Slack and Telegram." links={[["Automations", "/docs/tools/automations"], ["Fleet", "/docs/tools/fleet"], ["Chat apps", "/docs/tools/chat-apps"]]} />
+  <SectionCard title="Remote" href="/docs/remote/web-and-phone" icon="Globe" tone="cyan" description="Volt in a browser or on a phone, links that open in Volt, remote devices, Volt Relay and cloud machines." links={[["Web and phone", "/docs/remote/web-and-phone"], ["Relay", "/docs/remote/relay"], ["Cloud machines", "/docs/remote/cloud-machines"]]} />
+  <SectionCard title="Customize" href="/docs/customize/settings" icon="SlidersHorizontal" tone="orange" description="Settings, appearance, skills, plugins, MCP servers and agent resources." links={[["Settings", "/docs/customize/settings"], ["MCP servers", "/docs/customize/mcp-servers"], ["Skills", "/docs/customize/skills-and-plugins"]]} />
+  <SectionCard title="Security" href="/docs/security/sandbox" icon="ShieldCheck" tone="red" description="The sandbox, permissions, credentials and privacy." links={[["Sandbox", "/docs/security/sandbox"], ["Credentials", "/docs/security/credentials"], ["Privacy", "/docs/security/privacy"]]} />
+  <SectionCard title="Reference" href="/docs/reference/troubleshooting" icon="BookOpen" tone="indigo" description="Troubleshooting, FAQ, the CLI, host tools and architecture." links={[["Troubleshooting", "/docs/reference/troubleshooting"], ["FAQ", "/docs/reference/faq"], ["CLI", "/docs/reference/cli"]]} />
+</SectionCards>
 
 ## New to Volt
 
-1. [Install Volt](/docs/get-started/install) on macOS, Windows or Linux.
-2. Follow the [quickstart](/docs/get-started/quickstart): open a project, pick an agent, send a prompt, review and commit.
-3. Learn the words in [Concepts](/docs/get-started/concepts): projects, chats, agents, models, providers, worktrees, turns and steps.
-4. Take the [window tour](/docs/get-started/window-tour) to name every part of the agent window.
+<StartSteps>
+  <StartStep title="Install Volt" href="/docs/get-started/install" icon="Download">On macOS, Windows or Linux.</StartStep>
+  <StartStep title="Follow the quickstart" href="/docs/get-started/quickstart" icon="Rocket">Open a project, pick an agent, send a prompt, review and commit.</StartStep>
+  <StartStep title="Learn the words" href="/docs/get-started/concepts" icon="BookOpen">Projects, chats, agents, models, providers, worktrees, turns and steps.</StartStep>
+  <StartStep title="Take the window tour" href="/docs/get-started/window-tour" icon="Compass">Name every part of the agent window.</StartStep>
+</StartSteps>
 
 ## Connect a provider
 
 Volt does not sell tokens. It uses the sign-in you already have, or a model you point it at.
 
-| Type | Guides |
-| --- | --- |
-| Agents | [Claude Code](/docs/providers/claude), [Codex](/docs/providers/codex), [Cursor](/docs/providers/cursor) (early access), [OpenCode](/docs/providers/opencode), [Antigravity](/docs/providers/antigravity), [Grok](/docs/providers/grok) (early access), [Kimi](/docs/providers/kimi), [Muse](/docs/providers/muse), [Pi](/docs/providers/pi), [fx](/docs/providers/fx), and any Agent Client Protocol agent |
-| API keys | [Anthropic](/docs/providers/anthropic), [OpenAI](/docs/providers/openai), [OpenRouter](/docs/providers/openrouter), [Gemini](/docs/providers/gemini), [any OpenAI-compatible endpoint](/docs/providers/openai-compatible) |
-| Local models | [Ollama](/docs/providers/ollama), [LM Studio](/docs/providers/lm-studio) |
+<ProviderChips title="Agents" icon="Bot" ids={["claude", "codex", "cursor", "opencode", "antigravity", "grok", "kimi", "muse", "pi", "fx"]} early={["cursor", "grok"]} extra="Any Agent Client Protocol agent" />
+<ProviderChips title="API keys" icon="Plug" ids={["anthropic", "openai", "openrouter", "gemini", "openai-compatible"]} />
+<ProviderChips title="Local models" icon="Server" ids={["ollama", "lm-studio"]} />
 
 ## Popular tasks
 
-| I want to | Go to |
-| --- | --- |
-| Use more than one Claude account | [Accounts](/docs/agents/accounts) |
-| Decide what an agent may do without asking | [Modes and access](/docs/agents/modes-and-access) |
-| Queue a message or steer a running agent | [Queue and steering](/docs/agents/queue-and-steering) |
-| Run several agents on one repository | [Worktrees and run groups](/docs/agents/worktrees-and-run-groups) |
-| Keep or undo an agent's edits | [Changes and review](/docs/workspace/changes-and-review) |
-| Commit and open a pull request | [Commits and pull requests](/docs/workspace/commits-and-pull-requests) |
-| Let the agent use a browser | [Browser](/docs/workspace/browser) |
-| Send HTTP requests and test an API | [Volt Client](/docs/tools/volt-client) |
-| Edit video and audio with an agent | [Volt Studio](/docs/tools/studio) |
-| Run an agent on a schedule | [Automations](/docs/tools/automations) |
-| See only the chats that need me | [Inbox](/docs/agents/inbox) |
-| See every agent, process and machine | [Fleet](/docs/tools/fleet) |
-| Start a chat from Slack or Telegram | [Slack and Telegram](/docs/tools/slack-and-telegram) |
-| Find something an agent made | [Library](/docs/workspace/library) |
-| Share a link to a chat or a file | [Open in Volt](/docs/remote/open-in-volt) |
-| Use Volt from a browser or a phone | [Web and phone](/docs/remote/web-and-phone) |
-| Launch a machine in AWS | [Cloud machines](/docs/remote/cloud-machines) |
-| Add an MCP server | [MCP servers](/docs/customize/mcp-servers) |
-| Install a skill or a plugin | [Skills and plugins](/docs/customize/skills-and-plugins) |
-| Find a setting | [Settings](/docs/customize/settings) |
-| Understand what the sandbox blocks | [Sandbox](/docs/security/sandbox) |
-| Learn a shortcut | [Keyboard shortcuts](/docs/get-started/keyboard-shortcuts) |
-| Fix a problem | [Troubleshooting](/docs/reference/troubleshooting) |
+<TaskFinder
+  tasks={[
+    { task: "Use more than one Claude account", page: "Accounts", href: "/docs/agents/accounts", icon: "Users" },
+    { task: "Decide what an agent may do without asking", page: "Modes and access", href: "/docs/agents/modes-and-access", icon: "Shield" },
+    { task: "Queue a message or steer a running agent", page: "Queue and steering", href: "/docs/agents/queue-and-steering", icon: "ListOrdered" },
+    { task: "Run several agents on one repository", page: "Worktrees and run groups", href: "/docs/agents/worktrees-and-run-groups", icon: "GitBranch" },
+    { task: "Keep or undo an agent's edits", page: "Changes and review", href: "/docs/workspace/changes-and-review", icon: "GitCompare" },
+    { task: "Commit and open a pull request", page: "Commits and pull requests", href: "/docs/workspace/commits-and-pull-requests", icon: "GitPullRequest" },
+    { task: "Let the agent use a browser", page: "Browser", href: "/docs/workspace/browser", icon: "Globe" },
+    { task: "Send HTTP requests and test an API", page: "Volt Client", href: "/docs/tools/volt-client", icon: "Send" },
+    { task: "Edit video and audio with an agent", page: "Volt Studio", href: "/docs/tools/studio", icon: "Clapperboard" },
+    { task: "Run an agent on a schedule", page: "Automations", href: "/docs/tools/automations", icon: "CalendarClock" },
+    { task: "See only the chats that need me", page: "Inbox", href: "/docs/agents/inbox", icon: "Inbox" },
+    { task: "See every agent, process and machine", page: "Fleet", href: "/docs/tools/fleet", icon: "LayoutDashboard" },
+    { task: "Start a chat from Slack or Telegram", page: "Slack and Telegram", href: "/docs/tools/slack-and-telegram", icon: "MessagesSquare" },
+    { task: "Find something an agent made", page: "Library", href: "/docs/workspace/library", icon: "Library" },
+    { task: "Share a link to a chat or a file", page: "Open in Volt", href: "/docs/remote/open-in-volt", icon: "Link2" },
+    { task: "Use Volt from a browser or a phone", page: "Web and phone", href: "/docs/remote/web-and-phone", icon: "Smartphone" },
+    { task: "Launch a machine in AWS", page: "Cloud machines", href: "/docs/remote/cloud-machines", icon: "Cloud" },
+    { task: "Add an MCP server", page: "MCP servers", href: "/docs/customize/mcp-servers", icon: "Server" },
+    { task: "Install a skill or a plugin", page: "Skills and plugins", href: "/docs/customize/skills-and-plugins", icon: "Puzzle" },
+    { task: "Find a setting", page: "Settings", href: "/docs/customize/settings", icon: "Settings" },
+    { task: "Understand what the sandbox blocks", page: "Sandbox", href: "/docs/security/sandbox", icon: "ShieldCheck" },
+    { task: "Learn a shortcut", page: "Keyboard shortcuts", href: "/docs/get-started/keyboard-shortcuts", icon: "Keyboard" },
+    { task: "Fix a problem", page: "Troubleshooting", href: "/docs/reference/troubleshooting", icon: "LifeBuoy" },
+  ]}
+/>
 
 To find anything by name, search from the top of the page. Setting IDs such as `volt.agent.chatBudgetUsd` and button names
 such as **Keep All** work too.
