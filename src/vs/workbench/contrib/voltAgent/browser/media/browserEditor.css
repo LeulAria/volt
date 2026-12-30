@@ -1371,15 +1371,25 @@ the background paints a solid square) and keep the glyph in the accent. */
 	pointer-events: auto;
 }
 
-/* Solid, as the chips: over the page a see-through card loses its text (white page, light text). */
-.volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-queue-card {
+/*
+ * Solid, as the chips: over the page a see-through card loses its text (white page, light text).
+ * The Tasks and subagents cards too, closed or open: in the chat they have no fill while closed,
+ * which here put the page's text through their rows.
+ */
+.volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-queue-card,
+.volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-tasks-panel,
+.volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-agents-card > .volt-agent-work-section {
 	background: #222222;
 	border-color: rgba(255, 255, 255, 0.12);
 	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
 }
 
 .monaco-workbench.vs .volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-queue-card,
-.monaco-workbench.hc-light .volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-queue-card {
+.monaco-workbench.hc-light .volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-queue-card,
+.monaco-workbench.vs .volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-tasks-panel,
+.monaco-workbench.hc-light .volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-tasks-panel,
+.monaco-workbench.vs .volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-agents-card > .volt-agent-work-section,
+.monaco-workbench.hc-light .volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-agents-card > .volt-agent-work-section {
 	background: #ececec;
 	border-color: rgba(0, 0, 0, 0.12);
 	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.1);
@@ -1402,8 +1412,8 @@ the background paints a solid square) and keep the glyph in the accent. */
 }
 
 /*
- * See-through glass without `backdrop-filter` (it breaks the see-through window, and the page is a
- * webview in another process, so there is no copy to blur): a 60% fill with a light top sheen and edge.
+ * Solid: the transcript sits over a page (or a board) with its own text and lines, and a see-through
+ * card let them run through the reply. A light top sheen and edge keep it a floating card.
  */
 .volt-browser-dock-float {
 	width: min(var(--volt-dock-max), 90%);
@@ -1446,7 +1456,7 @@ the background paints a solid square) and keep the glyph in the accent. */
 .monaco-workbench.hc-light .volt-browser-dock-float {
 	background:
 		linear-gradient(to bottom, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 120px),
-		rgba(246, 246, 246, 0.6);
+		#f6f6f6;
 	border-color: rgba(0, 0, 0, 0.1);
 	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }

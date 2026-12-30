@@ -3079,10 +3079,15 @@
 	padding: 0 !important;
 }
 
-/* Solid, as the card: lines on the board must not show through the text. */
+/*
+ * Solid, as the card: lines on the board must not show through the text. The Tasks and subagents
+ * cards too, closed or open (in the chat they have no fill while closed).
+ */
 .sx-dock-chat .volt-agent-input-box,
 .sx-dock-chat .volt-agent-queue-card,
-.sx-dock-chat .volt-agent-running-card {
+.sx-dock-chat .volt-agent-running-card,
+.sx-dock-chat .volt-agent-tasks-panel,
+.sx-dock-chat .volt-agent-agents-card > .volt-agent-work-section {
 	background: var(--sx-dock-card-bg) !important;
 	box-shadow: var(--sx-dock-pill-shadow);
 }
