@@ -345,7 +345,7 @@ const SITE_LINKS_MARKDOWN = `## More
 export function homeMarkdown(): string {
   return `# ${appName}: the agentic development workspace
 
-Workspace, editor, Git and terminal, unified in one lightning-fast surface. AI agents handle the mechanics so you stay in flow.
+Run Claude Code, Codex and more side by side, locally or in the cloud. Plan, build, debug, design and ship with them in one workspace.
 
 ${appName} is available for macOS, Windows and Linux. [Download it](/download.md), or install from a terminal (macOS and Linux):
 

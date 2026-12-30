@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 import { gitConfig } from "@/lib/shared";
@@ -9,11 +10,9 @@ import { Avatar } from "./accountBits";
 import { focusRing, GithubMarkIcon } from "./install";
 import { SiteMenu } from "./siteMenu";
 
-const NAV_LINK = `rounded-md text-[15px] text-white/75 transition-colors duration-150 hover:text-white aria-[current=page]:text-white ${focusRing}`;
-/** The filled pill: Download on wide screens, Log in on a phone, which cannot run the download. */
-const PILL = `inline-flex h-9 items-center rounded-full bg-white px-[18px] text-[14.5px] font-medium text-[#0a0d0c] transition-colors duration-150 hover:bg-white/85 ${focusRing}`;
-/** Log in: the square-cornered button the rest of the site uses (6px, like Download and the sign-in page). */
-const LOGIN_BUTTON = `inline-flex h-9 items-center rounded-[6px] bg-white px-4 text-[14.5px] font-medium text-[#0a0d0c] transition-colors duration-150 hover:bg-white/85 ${focusRing}`;
+const NAV_LINK = `rounded-md text-[13.5px] font-medium text-white/75 transition-colors duration-150 hover:text-white aria-[current=page]:text-white ${focusRing}`;
+/** The filled, square-cornered button: Download on wide screens, Log in on a phone, which cannot run the download. */
+const BUTTON = `inline-flex h-9 items-center rounded-[6px] bg-white px-4 text-[13.5px] font-bold text-[#0a0d0c] transition-colors duration-150 hover:bg-white/85 ${focusRing}`;
 
 /** True once the page has moved, when the bar needs its own background. */
 function useScrolled() {
@@ -62,7 +61,7 @@ export function SiteHeader({ spacer = true }: { spacer?: boolean }) {
                 height={552}
                 className="h-6 w-auto"
               />
-              Volt
+              volt
             </Link>
             <nav
               aria-label="Site"
@@ -104,7 +103,7 @@ export function SiteHeader({ spacer = true }: { spacer?: boolean }) {
                   ? "Volt on GitHub"
                   : `Volt on GitHub, ${stars.toLocaleString("en-US")} stars`
               }
-              className={`inline-flex h-9 items-center gap-2 rounded-full text-[15px] text-white/75 transition-colors duration-150 hover:text-white max-md:hidden ${focusRing}`}
+              className={`inline-flex h-9 items-center gap-2 rounded-full text-[13.5px] font-medium text-white/75 transition-colors duration-150 hover:text-white max-md:hidden ${focusRing}`}
             >
               <GithubMarkIcon className="size-[19px] shrink-0" />
               {stars === null ? null : (
@@ -117,7 +116,7 @@ export function SiteHeader({ spacer = true }: { spacer?: boolean }) {
               <Link
                 to="/account"
                 title={`Your account: ${user.email}`}
-                className={`inline-flex max-w-[180px] items-center gap-2 rounded-full text-[15px] text-white/85 transition-colors duration-150 hover:text-white ${focusRing}`}
+                className={`inline-flex max-w-[180px] items-center gap-2 rounded-full text-[13.5px] font-medium text-white/85 transition-colors duration-150 hover:text-white ${focusRing}`}
               >
                 <Avatar user={user} className="size-7 text-[12px]" />
                 <span className="truncate max-sm:hidden">
@@ -130,12 +129,16 @@ export function SiteHeader({ spacer = true }: { spacer?: boolean }) {
                 <Link to="/login" className={`${NAV_LINK} max-md:hidden`}>
                   Log in
                 </Link>
-                <Link to="/login" className={`${LOGIN_BUTTON} md:hidden`}>
+                <Link to="/login" className={`${BUTTON} md:hidden`}>
                   Log in
                 </Link>
               </>
             )}
-            <Link to="/download" className={`${PILL} max-md:hidden`}>
+            <Link
+              to="/download"
+              className={`${BUTTON} gap-2 pl-3.5 max-md:hidden`}
+            >
+              <Download aria-hidden className="size-4" strokeWidth={2.25} />
               Download
             </Link>
             <SiteMenu version={version} stars={stars} />

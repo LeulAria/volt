@@ -2,6 +2,7 @@ import { useRef } from "react";
 import {
   DRAWING_START,
   HeroIcons,
+  hoverHeroIcons,
   playHeroIcons,
 } from "@/components/landing/heroIcons";
 import {
@@ -96,10 +97,17 @@ export function HeroGeometry() {
       const mm = gsap.matchMedia();
       mm.add(`not ${REDUCED}`, () => {
         // The opening: the icons settle on the bolt, and its outline takes them in as it draws.
-        const stopIcons = playHeroIcons(svg, map, HOLE, {
-          start: DRAWING_START + 0.3,
-          duration: 2.6,
-        });
+        // ...and once it has, hovering the drawing brings them back to where they settled.
+        let stopHover = () => {};
+        const stopIcons = playHeroIcons(
+          svg,
+          map,
+          HOLE,
+          { start: DRAWING_START + 0.3, duration: 2.6 },
+          () => {
+            stopHover = hoverHeroIcons(svg, map);
+          },
+        );
         const tl = gsap.timeline({
           delay: DRAWING_START,
           defaults: { ease: "power3.inOut", duration: 1.8 },
@@ -161,7 +169,10 @@ export function HeroGeometry() {
           },
         });
 
-        return stopIcons;
+        return () => {
+          stopIcons?.();
+          stopHover();
+        };
       });
     },
     { scope: ref, dependencies: [hydrated] },

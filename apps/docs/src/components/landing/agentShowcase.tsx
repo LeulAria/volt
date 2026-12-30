@@ -346,7 +346,10 @@ export function AgentShowcase() {
       id="features"
       aria-label="Agents, in the open"
       // opaque so the column guides stop at this section; the cards draw their own edges
-      className={cn(COLUMN, "relative bg-[#0a0d0c] py-20 md:py-32")}
+      className={cn(
+        COLUMN,
+        "relative bg-[#0a0d0c] pt-20 pb-12 md:pt-32 md:pb-20",
+      )}
     >
       <div className="mx-auto max-w-[760px] text-center">
         <p className="text-[14px] font-medium text-white/45 md:text-[15px]">
@@ -355,10 +358,6 @@ export function AgentShowcase() {
         <h2 className="mt-3 text-balance text-[32px] font-semibold leading-[1.06] tracking-[-0.03em] text-white sm:text-[44px] md:text-[52px]">
           Watch every agent work, start to finish
         </h2>
-        <p className="mx-auto mt-5 max-w-[480px] text-balance text-[15px] leading-[1.6] text-white/50 md:text-[17px]">
-          {CARDS.length} parts of Volt, each a real screenshot. Select one to
-          see it larger.
-        </p>
       </div>
 
       <ul

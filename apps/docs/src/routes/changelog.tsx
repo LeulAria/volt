@@ -48,14 +48,14 @@ function ChangelogPage() {
       <main className="relative">
         <Guides />
         <div className="relative">
-          <PageBackdrop src="/changelog-backdrop.webp" position="50% 30%" />
+          <PageBackdrop src="/hero-backdrop.webp" position="50% 45%" />
           <section
             // pb-32 on phones: room under the buttons for the place pin
             className={cn(COLUMN, "relative pt-20 pb-32 md:pt-28 md:pb-20")}
           >
             <div className={HEADING_INSET}>
               <Eyebrow>Changelog</Eyebrow>
-              <h1 className="mt-6 text-balance text-[40px] font-semibold leading-[1.02] tracking-[-0.035em] text-white sm:text-[56px] md:text-[68px]">
+              <h1 className="mt-6 text-balance text-[40px] font-medium leading-[1.02] tracking-[-0.03em] text-white sm:text-[56px] md:text-[68px]">
                 What's new in Volt.
               </h1>
               <p className="mt-5 max-w-xl text-pretty text-[15px] leading-[1.65] text-white md:text-[17px]">
@@ -65,7 +65,7 @@ function ChangelogPage() {
               <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 text-[13px]">
                 <Link
                   to="/download"
-                  className="inline-flex h-9 items-center rounded-full bg-white px-4 font-medium text-[#0a0d0c] transition-colors hover:bg-white/85"
+                  className="inline-flex h-9 items-center rounded-[6px] bg-white px-4 text-[13.5px] font-bold text-[#0a0d0c] transition-colors hover:bg-white/85"
                 >
                   Download the latest
                 </Link>
@@ -81,7 +81,7 @@ function ChangelogPage() {
               </div>
             </div>
           </section>
-          <PagePlace place={PLACES.lalibela} />
+          <PagePlace place={PLACES.axum} />
         </div>
         <div className="relative">
           {/* From lg, the versions run down the left of the entries. Above them, so the rail takes
@@ -168,7 +168,7 @@ function ReleaseEntry({
             </div>
             <h2
               id={`${id}-title`}
-              className="mt-4 text-balance text-[24px] font-semibold leading-[1.25] tracking-[-0.02em] text-white md:text-[28px]"
+              className="mt-4 text-balance text-[24px] font-medium leading-[1.25] tracking-[-0.02em] text-white md:text-[28px]"
             >
               {title ?? `Volt ${release.version}`}
             </h2>
