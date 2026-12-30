@@ -2537,3 +2537,553 @@ html {
   text-rendering: optimizeLegibility;
   font-optical-sizing: auto;
 }
+
+/* Chat apps' own marks in the docs sidebar (components/docs/chatAppIcon.tsx) */
+.docs-nav-icon img.docs-chat-icon {
+  width: 0.9375rem;
+  height: 0.9375rem;
+  object-fit: contain;
+}
+html.dark .docs-chat-icon-mono {
+  filter: invert(1);
+}
+
+/* ---------------------------------------------------------------------------------------------
+   Docs home (components/docs/homeSections.tsx): section cards, first steps, provider chips and
+   the task finder. Colours are fumadocs tokens plus one accent per card (--docs-tone).
+   --------------------------------------------------------------------------------------------- */
+
+/* Section cards: 3 × 3; at 2 columns the last card spans both, so none is left alone */
+/* each block sizes to the docs column, not the window (the sidebar takes part of it) */
+.docs-home-cq {
+  container-type: inline-size;
+}
+
+.docs-sc-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.875rem;
+  margin: 1.75rem 0 2.5rem;
+}
+@container (min-width: 460px) {
+  .docs-sc-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .docs-sc-grid > .docs-sc:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+@container (min-width: 680px) {
+  .docs-sc-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .docs-sc-grid > .docs-sc:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}
+
+.docs-sc {
+  --docs-tone: #3b82f6;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 1.125rem 1.125rem 1rem;
+  background: var(--color-fd-card);
+  border: 1px solid var(--color-fd-border);
+  border-radius: 14px;
+  transition:
+    transform 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+.docs-sc:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--docs-tone) 45%, var(--color-fd-border));
+  box-shadow:
+    0 10px 28px -14px color-mix(in srgb, var(--docs-tone) 40%, transparent),
+    0 1px 2px color-mix(in srgb, var(--color-fd-foreground) 6%, transparent);
+}
+.docs-sc-title:focus-visible::after {
+  outline: 2px solid color-mix(in srgb, var(--docs-tone) 60%, transparent);
+  outline-offset: 2px;
+}
+.docs-sc-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 0.875rem;
+}
+.docs-sc-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 10px;
+  color: var(--docs-tone);
+  background: color-mix(in srgb, var(--docs-tone) 13%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--docs-tone) 22%, transparent);
+}
+.docs-sc-icon svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  stroke-width: 1.85;
+}
+.docs-sc-arrow {
+  width: 1.05rem;
+  height: 1.05rem;
+  color: var(--color-fd-muted-foreground);
+  opacity: 0.55;
+  transition:
+    transform 180ms ease,
+    color 180ms ease,
+    opacity 180ms ease;
+}
+.docs-sc:hover .docs-sc-arrow {
+  color: var(--docs-tone);
+  opacity: 1;
+  transform: translate(2px, -2px);
+}
+.docs-sc-title {
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  color: var(--color-fd-foreground);
+  text-decoration: none;
+  outline: none;
+}
+/* the whole card is the title's link; the page links below sit above it */
+.docs-sc-title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.docs-sc-text {
+  margin: 0.3rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--color-fd-muted-foreground);
+  text-wrap: pretty;
+}
+.docs-sc-links {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: auto 0 0;
+  padding: 0.875rem 0 0;
+  list-style: none;
+}
+.docs-sc-links li {
+  margin: 0;
+  padding: 0;
+}
+.docs-sc-links a {
+  display: inline-flex;
+  align-items: center;
+  height: 1.5rem;
+  padding: 0 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-fd-muted-foreground);
+  text-decoration: none;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 999px;
+  background: var(--color-fd-background);
+  transition:
+    color 150ms ease,
+    border-color 150ms ease;
+}
+.docs-sc-links a:hover,
+.docs-sc-links a:focus-visible {
+  color: var(--docs-tone);
+  border-color: color-mix(in srgb, var(--docs-tone) 50%, var(--color-fd-border));
+}
+
+/* New to Volt: four numbered step cards joined by a line */
+.docs-ss {
+  counter-reset: docs-ss;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+  margin: 1.25rem 0 2.25rem;
+  padding: 0;
+  list-style: none;
+}
+@container (min-width: 460px) {
+  .docs-ss {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (min-width: 860px) {
+  .docs-ss {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.docs-ss-step {
+  counter-increment: docs-ss;
+  position: relative;
+  margin: 0;
+  padding: 0;
+}
+.docs-ss-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 1rem;
+  color: var(--color-fd-foreground);
+  text-decoration: none;
+  background: var(--color-fd-card);
+  border: 1px solid var(--color-fd-border);
+  border-radius: 12px;
+  transition:
+    border-color 180ms ease,
+    transform 180ms ease;
+}
+.docs-ss-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--docs-strong-border, var(--color-fd-ring));
+}
+.docs-ss-card:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--docs-link) 60%, transparent);
+  outline-offset: 2px;
+}
+.docs-ss-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.875rem;
+}
+.docs-ss-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-fd-background);
+  background: var(--color-fd-foreground);
+  border-radius: 999px;
+}
+.docs-ss-num::before {
+  content: counter(docs-ss);
+}
+.docs-ss-icon {
+  display: inline-flex;
+  color: var(--color-fd-muted-foreground);
+  transition: color 180ms ease;
+}
+.docs-ss-icon svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  stroke-width: 1.75;
+}
+.docs-ss-card:hover .docs-ss-icon {
+  color: var(--docs-link);
+}
+.docs-ss-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.docs-ss-arrow {
+  width: 0.9rem;
+  height: 0.9rem;
+  color: var(--color-fd-muted-foreground);
+  opacity: 0;
+  transform: translateX(-4px);
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease;
+}
+.docs-ss-card:hover .docs-ss-arrow,
+.docs-ss-card:focus-visible .docs-ss-arrow {
+  opacity: 1;
+  transform: none;
+}
+.docs-ss-text {
+  margin-top: 0.3rem;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--color-fd-muted-foreground);
+  text-wrap: pretty;
+}
+
+/* Connect a provider: a labelled row of logo chips per kind */
+.docs-pc {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.6rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--color-fd-border);
+}
+.docs-pc-wrap:has(+ :not(.docs-pc-wrap)) .docs-pc {
+  border-bottom: 1px solid var(--color-fd-border);
+  margin-bottom: 2.25rem;
+}
+@container (min-width: 560px) {
+  .docs-pc {
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+  }
+}
+.docs-pc-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding-top: 0.4rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-fd-foreground);
+}
+.docs-pc-label svg {
+  width: 0.95rem;
+  height: 0.95rem;
+  color: var(--color-fd-muted-foreground);
+}
+.docs-pc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.docs-pc-chips li {
+  margin: 0;
+  padding: 0;
+}
+.docs-pc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.125rem;
+  padding: 0 0.75rem 0 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-fd-foreground);
+  text-decoration: none;
+  background: var(--color-fd-card);
+  border: 1px solid var(--color-fd-border);
+  border-radius: 999px;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    transform 150ms ease;
+}
+a.docs-pc-chip:hover {
+  transform: translateY(-1px);
+  border-color: var(--docs-strong-border, var(--color-fd-ring));
+  background: color-mix(in srgb, var(--color-fd-foreground) 4%, var(--color-fd-card));
+}
+a.docs-pc-chip:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--docs-link) 60%, transparent);
+  outline-offset: 2px;
+}
+.docs-pc-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background: var(--color-fd-background);
+  box-shadow: inset 0 0 0 1px var(--color-fd-border);
+}
+.docs-pc-tag {
+  padding: 0.05rem 0.4rem;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--docs-warning);
+  background: color-mix(in srgb, var(--docs-warning) 12%, transparent);
+  border-radius: 999px;
+}
+.docs-pc-extra {
+  padding: 0 0.75rem;
+  color: var(--color-fd-muted-foreground);
+  background: transparent;
+  border-style: dashed;
+}
+
+/* Popular tasks: a filter box over two columns of rows */
+.docs-tf {
+  margin: 1.25rem 0 2rem;
+  overflow: hidden;
+  background: var(--color-fd-card);
+  border: 1px solid var(--color-fd-border);
+  border-radius: 14px;
+}
+.docs-tf-search {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  height: 2.875rem;
+  padding: 0 0.875rem;
+  border-bottom: 1px solid var(--color-fd-border);
+}
+.docs-tf-search:focus-within {
+  background: color-mix(in srgb, var(--color-fd-foreground) 3%, transparent);
+}
+.docs-tf-search-icon {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  color: var(--color-fd-muted-foreground);
+}
+.docs-tf-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  font: inherit;
+  font-size: 0.9375rem;
+  color: var(--color-fd-foreground);
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+.docs-tf-search input::placeholder {
+  color: var(--color-fd-muted-foreground);
+}
+.docs-tf-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.docs-tf-count {
+  flex: none;
+  font-size: 0.75rem;
+  color: var(--color-fd-muted-foreground);
+}
+.docs-tf-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  color: var(--color-fd-muted-foreground);
+  border-radius: 6px;
+}
+.docs-tf-clear:hover {
+  color: var(--color-fd-foreground);
+  background: color-mix(in srgb, var(--color-fd-foreground) 8%, transparent);
+}
+.docs-tf-clear svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+.docs-tf-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@container (min-width: 560px) {
+  .docs-tf-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .docs-tf-list li:nth-child(odd) {
+    border-right: 1px solid var(--color-fd-border);
+  }
+}
+.docs-tf-list li {
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--color-fd-border);
+  margin-bottom: -1px;
+}
+.docs-tf-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: 100%;
+  padding: 0.7rem 0.875rem;
+  color: var(--color-fd-foreground);
+  text-decoration: none;
+  transition: background-color 150ms ease;
+}
+.docs-tf-row:hover,
+.docs-tf-row:focus-visible {
+  background: color-mix(in srgb, var(--color-fd-foreground) 4%, transparent);
+  outline: none;
+}
+.docs-tf-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  color: var(--color-fd-muted-foreground);
+  background: var(--color-fd-background);
+  border: 1px solid var(--color-fd-border);
+  border-radius: 8px;
+  transition: color 150ms ease;
+}
+.docs-tf-icon svg {
+  width: 1rem;
+  height: 1rem;
+  stroke-width: 1.75;
+}
+.docs-tf-row:hover .docs-tf-icon {
+  color: var(--docs-link);
+}
+.docs-tf-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.docs-tf-task {
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.docs-tf-page {
+  font-size: 0.75rem;
+  color: var(--color-fd-muted-foreground);
+}
+.docs-tf-arrow {
+  width: 0.95rem;
+  height: 0.95rem;
+  flex: none;
+  color: var(--color-fd-muted-foreground);
+  opacity: 0.5;
+  transition:
+    transform 150ms ease,
+    opacity 150ms ease,
+    color 150ms ease;
+}
+.docs-tf-row:hover .docs-tf-arrow {
+  opacity: 1;
+  color: var(--docs-link);
+  transform: translateX(2px);
+}
+.docs-tf-empty {
+  margin: 0;
+  padding: 1.25rem 0.875rem;
+  font-size: 0.875rem;
+  color: var(--color-fd-muted-foreground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .docs-sc,
+  .docs-ss-card,
+  .docs-pc-chip {
+    transition: none;
+  }
+  .docs-sc:hover,
+  .docs-ss-card:hover,
+  a.docs-pc-chip:hover {
+    transform: none;
+  }
+}
