@@ -411,8 +411,11 @@ function sha1(text: string): string {
 function deepFreeze<T>(value: T): T {
 	if (value && typeof value === 'object' && !Object.isFrozen(value)) {
 		Object.freeze(value);
-		for (const item of Object.values(value as Record<string, unknown>)) {
-			deepFreeze(item);
+		// Most of a policy is lists of strings: walked in place, without a copy of each.
+		for (const item of Array.isArray(value) ? value as readonly unknown[] : Object.values(value as Record<string, unknown>)) {
+			if (item && typeof item === 'object') {
+				deepFreeze(item);
+			}
 		}
 	}
 	return value;
