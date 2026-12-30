@@ -57,7 +57,7 @@ function registerCommands(store: DisposableStore): void {
 
 		override async run(accessor: ServicesAccessor, automationId?: unknown, view?: unknown): Promise<void> {
 			const route: AutomationsRoute = typeof automationId === 'string' && accessor.get(IAutomationService).get(automationId)
-				? { page: 'detail', id: automationId, tab: view === 'runs' ? 'runs' : 'settings' }
+				? { page: 'detail', id: automationId, tab: view === 'settings' ? 'settings' : 'runs' }
 				: { page: 'list' };
 			await openAutomations(accessor, route);
 		}

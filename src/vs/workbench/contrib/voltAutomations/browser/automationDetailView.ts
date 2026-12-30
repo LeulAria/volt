@@ -350,7 +350,12 @@ export class AutomationDetailView extends Disposable implements IAutomationsPage
 		} else {
 			result = await this.automations.create(draft);
 			this.id = result.id;
-			this.host.setRoute({ page: 'detail', id: result.id, tab: this.tab });
+			this.saved = result;
+			this.draft = { ...configOf(result) };
+			this.baseline = JSON.stringify(configOf(this.draft));
+			// A new automation has nothing more to set up: show where its runs will land.
+			this.switchTab('runs');
+			return result;
 		}
 		if (result) {
 			this.saved = result;
@@ -456,10 +461,7 @@ export class AutomationDetailView extends Disposable implements IAutomationsPage
 		append(meta, $('span.volt-auto-meta-by')).textContent = localize('voltAutomations.by', "By {0}", this.saved?.createdBy ?? this.automations.creator());
 
 		this.tabsRow = append(this.page, $('.volt-auto-tabs-row.detail'));
-		pillTabs<Tab>(this.tabsRow, [
-			{ id: 'settings', label: localize('voltAutomations.settings', "Settings") },
-			{ id: 'runs', label: localize('voltAutomations.runHistory', "Run History") },
-		], this.tab, this.headStore, tab => this.switchTab(tab));
+		this.renderTabs();
 		append(this.tabsRow, $('span.volt-auto-spacer'));
 		this.toolbar = append(this.tabsRow, $('.volt-auto-tab-toolbar'));
 		this.body = append(this.page, $('.volt-auto-detail-body'));
@@ -467,21 +469,45 @@ export class AutomationDetailView extends Disposable implements IAutomationsPage
 		this.renderBody();
 	}
 
+	/** Run History first (where a saved automation opens), then Settings; a new one has no runs yet. */
+	private renderTabs(): void {
+		this.tabsRow.querySelector('.volt-auto-tabs')?.remove();
+		const tabs = pillTabs<Tab>(this.tabsRow, [
+			...(this.id ? [{ id: 'runs' as const, label: localize('voltAutomations.runHistory', "Run History") }] : []),
+			{ id: 'settings', label: localize('voltAutomations.settings', "Settings") },
+		], this.tab, this.headStore, tab => this.switchTab(tab));
+		this.tabsRow.prepend(tabs);
+	}
+
 	private switchTab(tab: Tab): void {
+		const firstRuns = tab === 'runs' && !this.tabsRow.querySelector('[data-tab="runs"]');
 		this.tab = tab;
 		if (this.id) {
 			this.host.setRoute({ page: 'detail', id: this.id, tab });
 		}
+		if (firstRuns) {
+			this.renderTabs();
+		}
+		this.syncTabs();
 		this.renderBar();
 		this.syncMeta();
 		this.renderBody();
 	}
 
-	/** The title bar's trail: the automation's name, then Runs on the Run History tab. */
+	/** Marks the current tab (a switch can come from code: Run Now, a save, a crumb). */
+	private syncTabs(): void {
+		for (const element of this.tabsRow.querySelectorAll<HTMLElement>('.volt-auto-tab')) {
+			const on = element.dataset.tab === this.tab;
+			element.classList.toggle('active', on);
+			element.setAttribute('aria-selected', String(on));
+		}
+	}
+
+	/** The title bar's trail: the automation's name, then Settings on the Settings tab of a saved one. */
 	private syncCrumbs(): void {
 		const name = this.draft.name.trim() || localize('voltAutomations.untitled', "Untitled");
-		this.host.setCrumbs(this.tab === 'runs'
-			? [{ label: name, run: () => this.switchTab('settings') }, { label: localize('voltAutomations.runs', "Runs") }]
+		this.host.setCrumbs(this.tab === 'settings' && this.id
+			? [{ label: name, run: () => this.switchTab('runs') }, { label: localize('voltAutomations.settings', "Settings") }]
 			: [{ label: name }]);
 	}
 
@@ -489,9 +515,8 @@ export class AutomationDetailView extends Disposable implements IAutomationsPage
 		this.barStore.clear();
 		clearNode(this.host.bar);
 		this.syncCrumbs();
-		// Back, at the bar's left: Run History returns to Settings, Settings to the list (which asks about unsaved changes).
-		const backLabel = this.tab === 'runs' ? localize('voltAutomations.backToSettings', "Back to Settings") : localize('voltAutomations.back', "Back to Automations");
-		iconButton(this.host.bar, Codicon.arrowLeft, backLabel, this.barStore, () => this.tab === 'runs' ? this.switchTab('settings') : this.host.navigate({ page: 'list' }), 'volt-auto-icon-button.volt-auto-back');
+		// Back, at the bar's left: to the list (which asks about unsaved changes).
+		iconButton(this.host.bar, Codicon.arrowLeft, localize('voltAutomations.back', "Back to Automations"), this.barStore, () => this.host.navigate({ page: 'list' }), 'volt-auto-icon-button.volt-auto-back');
 		const actions = append(this.host.bar, $('.volt-auto-bar-actions'));
 		if (this.tab === 'runs') {
 			this.saveButton = undefined;

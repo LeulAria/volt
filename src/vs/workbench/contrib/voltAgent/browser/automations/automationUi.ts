@@ -68,6 +68,7 @@ export function pillTabs<T extends string>(parent: HTMLElement, tabs: readonly {
 		element.type = 'button';
 		element.setAttribute('role', 'tab');
 		element.textContent = tab.label;
+		element.dataset.tab = tab.id;
 		element.classList.toggle('active', tab.id === active);
 		element.setAttribute('aria-selected', String(tab.id === active));
 		store.add(addDisposableListener(element, 'click', () => {

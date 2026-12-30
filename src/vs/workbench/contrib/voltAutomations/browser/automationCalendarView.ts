@@ -587,7 +587,7 @@ export class AutomationCalendarView extends Disposable {
 				trigger ? describeTrigger(trigger) : '',
 				automation.enabled ? '' : localize('voltAutomations.cal.inactiveNote', "Inactive: switch it on to run"),
 			],
-			open: () => this.options.host.navigate({ page: 'detail', id: automation.id, tab: 'settings' }),
+			open: () => this.options.host.navigate({ page: 'detail', id: automation.id, tab: 'runs' }),
 		};
 	}
 
@@ -601,7 +601,7 @@ export class AutomationCalendarView extends Disposable {
 				localize('voltAutomations.cal.repeatCount', "{0} more runs on this day, from {1}", repeat.count, clock(repeat.first)),
 				automation.enabled ? '' : localize('voltAutomations.cal.inactiveNote', "Inactive: switch it on to run"),
 			],
-			open: () => this.options.host.navigate({ page: 'detail', id: automation.id, tab: 'settings' }),
+			open: () => this.options.host.navigate({ page: 'detail', id: automation.id, tab: 'runs' }),
 		};
 	}
 
@@ -1620,7 +1620,7 @@ export class AutomationCalendarView extends Disposable {
 				this.options.host.navigate({ page: 'detail', tab: 'settings', seed: { schedule: pick.schedule, ...(pick.templateId ? { templateId: pick.templateId } : {}) } });
 				return;
 			case 'open':
-				this.options.host.navigate({ page: 'detail', id: pick.automationId, tab: 'settings' });
+				this.options.host.navigate({ page: 'detail', id: pick.automationId, tab: 'runs' });
 				return;
 			case 'add': {
 				const automation = this.automations.get(pick.automationId);
