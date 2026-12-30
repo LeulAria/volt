@@ -118,14 +118,6 @@ browser without Volt and wait 2 seconds.
 <Screenshot src="/docs/shots/tools/automations-2.webp" alt="The Automations calendar with scheduled and finished runs" caption="Runs on the calendar." />
 ```
 
-## tools/motion
-
-`tools/motion.mdx`, in the introduction. Scene: `tools/motion.json`.
-
-```mdx
-<Screenshot src="/docs/shots/tools/motion.webp" alt="A Motion film open in its player beside the chat, with a timeline under the picture" caption="A film in the Motion player, beside the chat that made it." />
-```
-
 ## tools/slack-and-telegram
 
 `tools/slack-and-telegram.mdx`, under **Pair people**. No scene: it needs a connected bot and a person who wrote to it. Hide
@@ -198,14 +190,6 @@ of them with a finished chat.
 
 ```mdx
 <Screenshot src="/docs/shots/workspace/changes-and-review-2.webp" alt="The Changes tab beside a chat, with a diff, the scope menu and the Keep All and Undo All buttons" caption="The Changes tab beside the chat." />
-```
-
-## workspace/commits-and-pull-requests-2
-
-`workspace/commits-and-pull-requests.mdx`, under **Review Draft Commits**. Scene: `workspace/commits-and-pull-requests-2.json`.
-
-```mdx
-<Screenshot src="/docs/shots/workspace/commits-and-pull-requests-2.webp" alt="The Review Draft Commits tray with several proposed commits, their files and the Commit button" caption="Review Draft Commits: tick what goes in, then commit." />
 ```
 
 ## workspace/devices
