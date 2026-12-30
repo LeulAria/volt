@@ -145,6 +145,9 @@
 	height: 28px;
 	margin: 6px -4px 0 -6px;
 	padding: 0;
+	/* The icon is the button's own codicon glyph: Volt's button font would draw it as a letter. */
+	font-family: codicon;
+	font-size: 16px;
 }
 
 .volt-channel-dialog-heading {

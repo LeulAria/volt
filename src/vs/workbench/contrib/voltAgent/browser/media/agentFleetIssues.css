@@ -334,6 +334,8 @@
 	border-radius: 50%;
 	font-size: 9px;
 	font-weight: 600;
+	/* A row's own line height (36px in the table) would push the letter out of the circle. */
+	line-height: 1;
 	letter-spacing: 0.2px;
 	color: #fff;
 	background: hsl(var(--volt-avatar-hue, 250) 38% 46%);
