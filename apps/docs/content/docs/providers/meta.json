@@ -1,0 +1,25 @@
+{
+  "title": "Providers",
+  "pages": [
+    "index",
+    "---Coding agents---",
+    "claude",
+    "codex",
+    "cursor",
+    "opencode",
+    "antigravity",
+    "grok",
+    "kimi",
+    "muse",
+    "pi",
+    "fx",
+    "---API and local models---",
+    "anthropic",
+    "openai",
+    "openrouter",
+    "gemini",
+    "ollama",
+    "lm-studio",
+    "openai-compatible"
+  ]
+}

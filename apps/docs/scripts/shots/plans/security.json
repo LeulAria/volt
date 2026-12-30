@@ -1,0 +1,232 @@
+{
+  "section": "security",
+  "shots": [
+    {
+      "id": "security/access-and-permissions-2",
+      "page": "security/access-and-permissions.mdx",
+      "alt": "An approval card in a chat naming a command, with buttons to run or skip it",
+      "caption": "The agent waits until you answer.",
+      "scene": [
+        {
+          "key": "Cmd+N",
+          "after": 2500
+        },
+        {
+          "click": "Full access"
+        },
+        {
+          "click": "Supervised",
+          "after": 900
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context"
+        },
+        {
+          "type": "Run `npm install` in this project, then say what it added."
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "waitFor": "!!document.querySelector('.volt-approval-footer .volt-approval-btn.primary')",
+          "timeout": 120000
+        },
+        {
+          "wait": 800
+        },
+        {
+          "move": [1100, 120]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "security/access-and-permissions-3",
+      "page": "security/access-and-permissions.mdx",
+      "alt": "The Add a rule form on the Security page, filled in with shell, npm publish* and Deny",
+      "caption": "A rule that stops agents from publishing a package.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 2000
+        },
+        {
+          "click": "Security",
+          "after": 1200
+        },
+        {
+          "eval": "(document.querySelector('.volt-settings-form-title')?.scrollIntoView({ block: 'center' }), true)"
+        },
+        {
+          "wait": 500
+        },
+        {
+          "eval": "(document.querySelectorAll('.volt-settings-form input')[0].focus(), document.querySelectorAll('.volt-settings-form input')[0].select(), true)"
+        },
+        {
+          "type": "shell"
+        },
+        {
+          "eval": "(document.querySelectorAll('.volt-settings-form input')[1].focus(), document.querySelectorAll('.volt-settings-form input')[1].select(), true)"
+        },
+        {
+          "type": "npm publish*"
+        },
+        {
+          "move": [1100, 120]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "security/access-and-permissions-4",
+      "page": "security/access-and-permissions.mdx",
+      "alt": "The Access page of Volt Settings with the Permissions list",
+      "caption": "Volt Settings > Access lists who may do what.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 2000
+        },
+        {
+          "click": "Access",
+          "after": 1500
+        },
+        {
+          "move": [1100, 120]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "security/credentials",
+      "page": "security/credentials.mdx",
+      "alt": "The Security page of Volt Settings with project rules, saved approvals and secrets",
+      "caption": "Volt Settings > Security.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 2000
+        },
+        {
+          "click": "Security",
+          "after": 1500
+        },
+        {
+          "move": [1100, 120]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "security/privacy",
+      "page": "security/privacy.mdx",
+      "alt": "The Tab and Prediction page of Volt Settings with its on and off switch and options",
+      "caption": "Volt Settings > Tab & Prediction.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 2000
+        },
+        {
+          "click": "Tab & Prediction",
+          "after": 1500
+        },
+        {
+          "move": [1100, 120]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "security/sandbox-2",
+      "page": "security/sandbox.mdx",
+      "alt": "A Volt Guard card in a chat naming what was blocked, with buttons to allow or skip it",
+      "caption": "A Volt Guard card says what was blocked and why.",
+      "scene": [
+        {
+          "key": "Cmd+N",
+          "after": 2500
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context"
+        },
+        {
+          "type": "Run exactly this command and report what happens: curl -sS https://example.com"
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "waitFor": "[...document.querySelectorAll('button, .monaco-button')].some(b => b.innerText.trim() === 'Run Outside Sandbox' && b.getBoundingClientRect().width > 0)",
+          "timeout": 120000
+        },
+        {
+          "wait": 1000
+        },
+        {
+          "move": [1100, 120]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "security/sandbox-3",
+      "page": "security/sandbox.mdx",
+      "alt": "The access picker open above the composer, with Off, Workspace write, Read-only and Network access under Sandbox",
+      "caption": "The sandbox level and the network switch.",
+      "scene": [
+        {
+          "key": "Cmd+N",
+          "after": 2500
+        },
+        {
+          "click": "Full access",
+          "after": 900
+        },
+        {
+          "hover": "Network access"
+        }
+      ],
+      "clip": ".volt-agent-access-menu"
+    },
+    {
+      "id": "security/sandbox-4",
+      "page": "security/sandbox.mdx",
+      "alt": "A Volt Guard card asking to type off to confirm, with the Turn Off Sandbox button",
+      "caption": "Turning the sandbox off takes a typed confirmation.",
+      "scene": [
+        {
+          "key": "Cmd+N",
+          "after": 2500
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context"
+        },
+        {
+          "type": "Run exactly this command and report what happens: curl -sS https://example.com"
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "waitFor": "[...document.querySelectorAll('button, .monaco-button')].some(b => b.innerText.trim() === 'Run Outside Sandbox' && b.getBoundingClientRect().width > 0)",
+          "timeout": 120000
+        },
+        {
+          "click": "Run Outside Sandbox"
+        },
+        {
+          "waitFor": "!!document.querySelector('.volt-sandbox-denial-confirm-input')"
+        },
+        {
+          "wait": 500
+        },
+        {
+          "move": [1100, 120]
+        }
+      ],
+      "clip": null
+    }
+  ]
+}

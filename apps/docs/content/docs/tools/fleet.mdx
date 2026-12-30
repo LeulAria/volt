@@ -1,24 +1,21 @@
 ---
 title: Fleet
 description: >-
-  Fleet is one page for every agent in Volt: the stats strip, the Needs you inbox of approvals and questions, the
-  Agents, Issues and Machines tabs, background processes, the Fleet badge and the Ask panel.
+  See every running agent on one page: approve requests and answer questions in Needs you, check background processes
+  and dev servers, browse issues, manage machines, and stop all agents.
 icon: LayoutGrid
+keywords: [agents overview, running agents, dashboard, approvals inbox, background processes, stop all agents, dev servers, monitor agents]
 ---
 
-Fleet is the place to check on many agents at once: what each one is doing, what waits on you, which background
-processes they started, and the machines they run on.
+Fleet shows all your agents on one page: what each is doing, what waits on you, the background processes they started,
+and the machines they run on.
 
 <Screenshot src="/docs/shots/tools/fleet.webp" alt="The Fleet page with its stats strip, the Needs you inbox and a row per agent" caption="Fleet: every agent on one page." />
 
 ## Open Fleet
 
-Click the **Fleet** icon in the sidebar's icon column, or run **Volt: Show Fleet** from the command palette. Fleet
-takes the whole window.
-
-The icon carries a count badge of what needs you, so you can see from any page that an agent is waiting.
-
-## The page
+Click the **Fleet** icon in the sidebar's icon column, or run **Volt: Show Fleet** from the command palette. The icon's
+badge counts what needs you.
 
 | Part | What it shows |
 | --- | --- |
@@ -41,9 +38,9 @@ The icon carries a count badge of what needs you, so you can see from any page t
 | **Subagents** | Subagents at work | "at work", with queued messages |
 | **Changed files** | Files agents changed | "in 3 checkouts" or "all clean" |
 
-## Needs you
+## Answer what needs you
 
-**Needs you** is an inbox of everything that waits on you. The longest wait comes first, and each row says since when.
+Each row in **Needs you** says what it waits for and since when.
 
 | Kind | Meaning |
 | --- | --- |
@@ -52,28 +49,12 @@ The icon carries a count badge of what needs you, so you can see from any page t
 | **Interrupted** | The last run was interrupted |
 | **Failed** | The last run failed |
 
-Answer in place with **Allow**, **Deny** or a reply, without opening the chat. **Open Chat** takes you to it.
+Answer in place with **Allow**, **Deny** or a reply. **Open Chat** takes you to the chat.
 
-## Example: clear the morning queue in five minutes
+## Check on agents
 
-You left six agents running last night. Open Fleet and read it from the top.
-
-1. The stats strip says **Needs you** 2, **Finished** 3, **Working** 1.
-2. The first row in **Needs you** is an **Approval**: an agent wants to run a migration on the local database. The
-   command is right, so press **Allow** in the row.
-3. The second is a **Question**: "Keep the old endpoint for one release?" Type the reply in place:
-
-   > Yes, keep it, and log a deprecation warning when it is called.
-
-4. Open the three finished chats one by one and review their changes.
-5. Under **Background processes**, a dev server from yesterday has **Failed**. Click it, read the output, and choose
-   **Ask Agent to Fix**. If you no longer need it, choose **Dismiss**.
-
-The badge on the **Fleet** icon is gone, and you opened only the chats that were worth opening.
-
-## Agents
-
-The **Agents** tab has one row per agent, with its task, project, model, changed files and state.
+The **Agents** tab has one row per agent, with its task, project, model, changed files and state. Chips count its
+subagents at work, queued messages and running background processes.
 
 | State | Meaning |
 | --- | --- |
@@ -89,26 +70,23 @@ The **Agents** tab has one row per agent, with its task, project, model, changed
 | **Failed**, **Interrupted** | The last run failed or was interrupted |
 | **Idle** | Nothing to do |
 
-A row also shows chips for subagents at work, messages waiting in its queue and background processes running.
-
 - Click a row to open the chat, or its details: changed files, queued messages and subagents at work.
 - **Stop This Agent** stops one chat.
-- **Stop All Agents** asks first ("Stop 4 agents?"). Every chat running a turn stops, with its subagents. Queued
-  messages stay queued.
+- **Stop All Agents** asks first ("Stop 4 agents?"), then stops every running chat and its subagents. Queued messages
+  stay queued.
 
 ### Overlap warnings
 
 Fleet warns you when agents may collide:
 
-- Two chats are working in the same checkout, so their edits land in the same files.
-- Two chats both changed the same file, so merging the two will conflict there.
+- Two chats work in the same checkout, so their edits land in the same files.
+- Two chats changed the same file, so merging them will conflict there.
 
-Give each chat its own worktree to avoid this. See
-[Worktrees and run groups](/docs/agents/worktrees-and-run-groups).
+Give each chat its own [worktree](/docs/agents/worktrees-and-run-groups) to avoid this.
 
-## Background processes
+## Manage background processes
 
-Things agents started that keep running are listed under **Background processes**.
+**Background processes** lists what agents started that keeps running.
 
 | Kind | What it is |
 | --- | --- |
@@ -119,11 +97,11 @@ Things agents started that keep running are listed under **Background processes*
 | **Timer** | A timer an agent set |
 
 A process is **Starting**, **Running**, **Ready**, **Needs input**, **Agent is fixing it**, **Stopping**,
-**Scheduled**, **Finished**, **Stopped** or **Failed** (with its exit code).
+**Scheduled**, **Finished**, **Stopped** or **Failed** (with its exit code). "Quiet" with a time means it has printed
+nothing for that long: it may be stuck, or waiting on something.
 
 Click a process for its details: **Chat**, **Kind**, **Running for**, **Started**, **Ended**, **Exit code**,
-**Attempt**, **Schedule**, **Progress**, **Address**, **Folder**, **Status**, **Check**, **Command** and its
-**Output**.
+**Attempt**, **Schedule**, **Progress**, **Address**, **Folder**, **Status**, **Check**, **Command** and **Output**.
 
 | Action | What it does |
 | --- | --- |
@@ -139,13 +117,10 @@ Click a process for its details: **Chat**, **Kind**, **Running for**, **Started*
 | **Stop Background** | Stops every background process, after you confirm with **Stop All**. Timers keep going. |
 | **Clear Finished** | Removes the ended ones from the list. |
 
-When a process has printed nothing for a while, Fleet marks it "quiet" with how long: it may be stuck, or waiting on
-something.
-
 ## Issues
 
 <Callout type="info" title="New">
-  New in Volt 0.0.8.
+  Issues, Machines and Ask are new in Volt 0.0.8.
 </Callout>
 
 The **Issues** tab lists the issues of your connected trackers, as a list or a board, and shows which have an agent
@@ -153,11 +128,9 @@ working on them. You can start an agent on an issue from here. See [Tickets and 
 
 ## Machines
 
-<Callout type="info" title="New">
-  New in Volt 0.0.8.
-</Callout>
-
 The **Machines** tab lists where chats can run besides this computer.
+
+<Screenshot src="/docs/shots/tools/fleet-2.webp" alt="The Machines tab in Fleet with the rows New AWS Machine and Connect a Computer" caption="Add a cloud machine or a computer you own." />
 
 | Part | What it shows |
 | --- | --- |
@@ -167,20 +140,17 @@ The **Machines** tab lists where chats can run besides this computer.
 | **History** | Past machines, with hours and an estimated cost |
 | **Add a Machine** | **New AWS Machine…** or **Connect a Computer…** |
 
-Click a machine for its details: **State**, **Region**, **Size** (vCPU and GiB), **Price**, **Launched**, **Running
-for**, **Time left**, **Estimated cost**, **Instance ID**, **Host name** and the **Chats** on it. **Open Window** opens
-a window on it, **Launch Again** starts the same size again, and **Remove…** removes it.
+Click a machine for its **State**, **Region**, **Size** (vCPU and GiB), **Price**, **Launched**, **Running for**, **Time
+left**, **Estimated cost**, **Instance ID**, **Host name** and **Chats**. **Open Window** opens a window on it, **Launch
+Again** starts the same size again, and **Remove…** removes it.
 
-[Cloud machines](/docs/remote/cloud-machines) has the full setup, and
-[Remote devices](/docs/remote/remote-devices) covers computers you own.
+Set them up in [Cloud machines](/docs/remote/cloud-machines) and [Remote devices](/docs/remote/remote-devices).
 
 ## Ask about the fleet
 
-<Callout type="info" title="New">
-  New in Volt 0.0.8.
-</Callout>
+**Ask** opens a panel where you ask about the fleet in plain words.
 
-**Ask** opens a panel where you ask a question about the fleet in plain words. It offers starting questions:
+<Screenshot src="/docs/shots/tools/fleet-3.webp" alt="The Ask panel open beside the Agents tab, with the suggested questions What needs me?, List active chats and What failed today?" caption="Ask in plain words." />
 
 | On the Agents tab | On the Issues tab |
 | --- | --- |
@@ -199,13 +169,33 @@ Is any agent working on billing right now? Which files has it changed, and is it
 on me?
 ```
 
-If a chat is already on it, open that chat and add your request there. If not, start a new one in its own worktree.
+If a chat is already on it, add your request there. If not, start a new one in its own worktree.
+
+## Example: clear the morning queue in five minutes
+
+You left six agents running last night. Read Fleet from the top.
+
+1. The stats strip says **Needs you** 2, **Finished** 3, **Working** 1.
+2. The first row is an **Approval**: an agent wants to run a migration on the local database. The command is right, so
+   press **Allow**.
+3. The second is a **Question**: "Keep the old endpoint for one release?" Reply in place:
+
+   > Yes, keep it, and log a deprecation warning when it is called.
+
+4. Open the three finished chats and review their changes.
+5. Under **Background processes**, yesterday's dev server has **Failed**. Click it, read the output, and choose **Ask
+   Agent to Fix**, or **Dismiss** if you no longer need it.
+
+The badge is gone, and you opened only the chats worth opening.
 
 ## Agents can read the fleet too
 
-Agents see the rest of Volt through tools: `fleet_status` lists every project with its chats, dev servers, ports,
-browser pages and running commands, and `fleet_find` finds the chats that changed or discussed something. A sandboxed
-chat cannot search or read other chats.
+| Tool | What it does |
+| --- | --- |
+| `fleet_status` | Lists every project with its chats, dev servers, ports, browser pages and running commands. |
+| `fleet_find` | Finds the chats that changed or discussed something. |
+
+A sandboxed chat cannot search or read other chats.
 
 ## Next steps
 

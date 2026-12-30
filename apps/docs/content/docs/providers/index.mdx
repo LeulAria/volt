@@ -1,0 +1,115 @@
+---
+title: Provider guides
+description: >-
+  Set up every coding agent and model Volt supports: Claude, Codex, Cursor, OpenCode, Antigravity, Grok, Kimi,
+  Muse, Pi, fx, Anthropic, OpenAI, OpenRouter, Gemini, Ollama and LM Studio.
+icon: LayoutGrid
+keywords: [supported providers, install agent, sign in, api key, local model, connect provider, setup guide, cli]
+---
+
+Volt runs the coding agents and models you already have. It does not hold your account: an agent's sign-in stays with
+the agent, and API keys are saved in the OS keychain.
+
+## Coding agents
+
+These use the agent's own command-line tool, sign-in and plan.
+
+<ProviderGrid group="agents" />
+
+## API and local models
+
+These use an API key or a server on your machine. Volt runs the tools itself.
+
+<ProviderGrid group="models" />
+
+## Supported providers
+
+| Provider | Command | Sign in | Install | Notes |
+| --- | --- | --- | --- | --- |
+| [Claude](/docs/providers/claude) | `claude` | `claude auth login` | **Install** in Volt | Claude Code |
+| [Codex](/docs/providers/codex) | `codex` | `codex login` | **Install** in Volt | |
+| [Cursor](/docs/providers/cursor) | `cursor-agent` | `cursor-agent login` | **Install** in Volt | Early Access |
+| [OpenCode](/docs/providers/opencode) | `opencode` | `opencode auth login` | **Install** in Volt | |
+| [Antigravity](/docs/providers/antigravity) | `agy` | Run `agy` | **Install** in Volt | The first run signs in through the browser |
+| [Grok](/docs/providers/grok) | `grok` | `grok login` | **Install Guide** opens the official page | Early Access |
+| [Kimi Code](/docs/providers/kimi) | `kimi` | Run `kimi`, then type `/login` | **Install** in Volt | |
+| [Muse Code](/docs/providers/muse) | `muse` | Run `muse`, then type `/login` | **Install** in Volt | macOS and Linux |
+| [Pi](/docs/providers/pi) | `pi` | Run `pi`, then type `/login` | **Install** in Volt | Early Access |
+| [fx](/docs/providers/fx) | `fx` | `fx login` | **Install** in Volt | Early Access. macOS and Linux |
+| [Anthropic](/docs/providers/anthropic) | None | API key (`sk-ant-…`) | Nothing to install | |
+| [OpenAI](/docs/providers/openai) | None | API key (`sk-…`) | Nothing to install | |
+| [OpenRouter](/docs/providers/openrouter) | None | API key (`sk-or-…`) | Nothing to install | |
+| [Gemini](/docs/providers/gemini) | None | API key (`AIza…`) | Nothing to install | |
+| [Ollama](/docs/providers/ollama) | None | No key | **Download** opens its page | Runs on your machine |
+| [LM Studio](/docs/providers/lm-studio) | None | No key | **Download** opens its page | Runs on your machine |
+| [OpenAI compatible](/docs/providers/openai-compatible) | None | API key, optional | Nothing to install | Any endpoint. Custom agents too |
+
+## Connect any provider
+
+<Screenshot src="/docs/shots/providers/index.webp" alt="Volt Settings › Providers & Models: the coding agents and local models on the left, and an overview of which ones need setup" caption="Providers & Models lists every provider and what each one needs." />
+
+These steps are for a coding agent. For a model, open its guide: you add a key or start a local server instead.
+
+<Steps>
+<Step>
+
+### Install the agent
+
+Run the install command from its guide, or choose **Install** in Volt.
+
+</Step>
+<Step>
+
+### Sign in outside Volt
+
+Run the agent's sign-in command in a terminal and finish it in the browser. **Sign In** in Volt opens the same command.
+
+</Step>
+<Step>
+
+### Verify in a terminal
+
+Ask for the version. If your shell finds the command, Volt can too.
+
+```bash
+claude --version
+```
+
+</Step>
+<Step>
+
+### Open Providers & Models
+
+Open **Volt Settings › Providers & Models** and pick the provider. If its status is old, choose
+**Check providers now**.
+
+</Step>
+<Step>
+
+### Pick a model
+
+Start a chat and choose one of its models in the picker under the composer.
+
+</Step>
+</Steps>
+
+## Choose a provider
+
+- **You pay for a plan** (Claude, ChatGPT, Cursor): use that vendor's coding agent. It bills to the plan.
+- **You pay per token:** add an API key for [Anthropic](/docs/providers/anthropic), [OpenAI](/docs/providers/openai) or
+  [Gemini](/docs/providers/gemini).
+- **You want many vendors behind one key:** use [OpenRouter](/docs/providers/openrouter).
+- **You want code to stay on your machine:** use [Ollama](/docs/providers/ollama) or
+  [LM Studio](/docs/providers/lm-studio).
+- **You have a gateway, or an agent not listed here:** see [OpenAI compatible](/docs/providers/openai-compatible).
+
+You can connect several and change the model in the middle of a chat.
+
+## Next steps
+
+<Cards>
+  <Card title="Models and providers" href="/docs/agents/models-and-providers" description="Effort, context, sampling and the default model." />
+  <Card title="Accounts" href="/docs/agents/accounts" description="Subscriptions compared with API keys." />
+  <Card title="Credentials" href="/docs/security/credentials" description="Where keys and sign-ins are kept." />
+  <Card title="Troubleshooting" href="/docs/reference/troubleshooting" description="When an agent will not start or sign in." />
+</Cards>

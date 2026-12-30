@@ -1,37 +1,37 @@
 ---
 title: Browser
 description: >-
-  Volt's in-app browser beside the chat: tabs the agent drives, the agent's own tab, Design Mode
-  comments and batch edits, importing cookies from Chrome, Safari or Firefox, developer tools,
-  responsive mode, and the browser tools agents use.
+  Open your app in Volt's in-app browser beside the chat, let an agent click through and test it,
+  comment on elements with Design Mode, import cookies to stay signed in, and use developer tools.
 icon: Globe
+keywords: [preview, localhost, web preview, annotate page, devtools, responsive mode, cookies, sign in, end-to-end test, screenshot]
 ---
 
-The browser sits beside the chat, and agents can use it the way you do. You watch your app while the agent changes it, point at what is wrong, and let the agent click through the page to check its own work.
+The browser sits beside the chat, and agents can use it the way you do. Watch your app change, point at what is wrong, and let the agent click through the page to check its own work.
 
 <Screenshot src="/docs/shots/workspace/browser.webp" alt="Volt's in-app browser showing a local web app beside the chat, with its toolbar and address box" caption="A local app in the browser, beside the chat that builds it." />
 
 ## Open the browser
 
 - Pick **Browser** from the right panel's list, or press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>B</kbd> (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>B</kbd> on Windows and Linux).
-- Click a local address a run or a debug session prints. With `volt.agent.run.showInVolt` on, local pages open in Volt's browser instead of the system browser.
+- Run **Open Browser** from the Command Palette.
+- Click a local address that a run or debug session prints. With `volt.agent.run.showInVolt` on, it opens here instead of your system browser.
 
-<Callout type="info" title="Nothing opens unasked">
-  Opening the right panel with no tabs lists what can open there. It does not open a browser. A browser tab appears when
-  you open one, when you click a local address, or when an agent uses the browser.
-</Callout>
+A tab appears only when you open one, click a local address, or an agent uses the browser. Opening the right panel with no tabs only lists what can open there.
 
 ## Browse
 
-The toolbar has **Back**, **Forward**, **Reload** and an address box ("Search or enter URL"). The star bookmarks a page, and **Show Bookmark Bar** keeps bookmarks under the toolbar.
+The toolbar has **Back**, **Forward**, **Reload** and an address box ("Search or enter URL"). The star bookmarks a page. **Show Bookmark Bar** keeps bookmarks under the toolbar.
 
-The browser's menu has:
+The **More** menu has the rest:
+
+<Screenshot src="/docs/shots/workspace/browser-3.webp" alt="The browser's More menu open over a page, with reload, zoom, appearance, screenshot and cookie items" caption="The browser's menu." />
 
 | Item | What it does |
 | --- | --- |
 | **Hard Reload** | Reloads without the cache. |
 | **Zoom In**, **Zoom Out**, **Reset Zoom** | Page zoom. |
-| **Appearance** | **Auto**, **Light** or **Dark** for the page. |
+| **Appearance** | **System**, **Light** or **Dark** for the page. |
 | **Take Screenshot** | Copies a screenshot to the clipboard. |
 | **Record Window…** | Records a clip. |
 | **Copy Current URL**, **Open in System Browser** | Hands the page to another browser. |
@@ -39,23 +39,26 @@ The browser's menu has:
 | **Import Cookies from Another Browser** | See [Sign in with imported cookies](#sign-in-with-imported-cookies). |
 | **Let Agents Use the Browser in This Chat** | See [Agent access](#agent-access). |
 
-Right-click a link for **Open Link in New Tab**, **Open Link in System Browser** and **Copy Link Address**, and an image for **Open Image in New Tab** and **Copy Image Address**.
+Right-click a link for **Open Link in New Tab**, **Open Link in System Browser** and **Copy Link Address**, or an image for **Open Image in New Tab** and **Copy Image Address**.
 
-### Float the browser
+### Move or float the browser
 
-**Float Preview over Chat** floats the browser over the conversation. A floating browser lays pages out at desktop width and scales them down, so sites show their desktop layout. **Open Separate Preview Window** moves it to its own window.
+- **Float Preview over Chat** floats it over the conversation. Pages are laid out at desktop width and scaled down.
+- **Open Separate Preview Window** moves it to its own window.
+- The right panel's expand button opens a layout menu: **Fill Window**, **Arrange Beside Chat**, move the panel to the left, right, top or bottom, or **Open in New Window**.
 
-## Share the browser with an agent
+## Let an agent use the browser
 
 An agent can navigate, click, type, take screenshots and read the console and network.
 
-- While an agent drives a tab, the tab says **The agent is using this browser**. **Take control** hands it back to you.
-- **The agent's own tab.** If you are typing, commenting or designing in a tab, the agent does not take it over. It opens its own tab underneath, titled **Agent · …**, with a notice: "The agent is working in its own tab, so it won't interrupt you". **View Agent Tab** shows it.
+- While it drives a tab, the tab says **The agent is using this browser**. **Take control** hands it back to you.
+- If you are typing, commenting or designing in a tab, the agent opens its own tab underneath, titled **Agent · …**. The notice reads "The agent is working in its own tab, so it won't interrupt you". **View Agent Tab** shows it.
 - When the agent changed the app you are looking at, the tab offers **Refresh**.
+- The **Message Volt** box on the page sends a prompt to the chat.
 
 ### Example: have the agent prove a form works
 
-The sign-up form was just rewritten, and you want more than "it should work now".
+The sign-up form was rewritten, and you want more than "it should work now".
 
 ```text
 Open http://localhost:3000/signup in the browser. Submit the form empty, then with a bad
@@ -65,28 +68,24 @@ success page.
 ```
 
 1. The page opens beside the chat, and the tab says **The agent is using this browser**.
-2. The agent fills in and submits the form three times. Each step shows in the transcript as `browser_type`, `browser_click` or `browser_act`.
-3. It reads the console and the network, fixes the code, and repeats the check.
-4. The reply carries a proof card: the success page, with the page's console errors if it had any.
+2. The agent submits the form three times. Each step shows in the transcript as `browser_type`, `browser_click` or `browser_act`.
+3. It reads the console and network, fixes the code, and repeats the check.
+4. The reply carries a proof card: the success page, with any console errors.
 
-To see how the form behaves when the server is down, add "also mock the sign-up API returning a 500". The agent does that with `browser_mock`, without touching your backend.
+To test a server failure, add "also mock the sign-up API returning a 500". The agent uses `browser_mock`, and your backend is not touched.
 
-### Message Volt from the page
+## Comment on a page with Design Mode
 
-The browser has a **Message Volt** box that sends a prompt to the chat without leaving the page.
-
-## Comment on a page
-
-**Design Mode** lets you point at part of a page and say what to change.
+Point at part of a page and say what to change.
 
 <Screenshot src="/docs/shots/workspace/browser-2.webp" alt="Design Mode on a page, with an element picked and a comment being written for the agent" caption="Design Mode: pick an element, then say what to change." />
 
 <Steps>
 <Step>
-Turn on **Design Mode** in the toolbar.
+Turn on **Design Mode** in the toolbar (<kbd>⌘</kbd><kbd>⇧</kbd><kbd>D</kbd>).
 </Step>
 <Step>
-Click an element, or drag to create an area. A pick is named after its React or Vue component and goes with a picture of what you chose. <kbd>↑</kbd> and <kbd>↓</kbd> climb to parent elements and back. Hold <kbd>Fn</kbd> to use the page normally.
+Click an element, or drag to create an area. A pick is named after its React or Vue component and comes with a picture. <kbd>↑</kbd> and <kbd>↓</kbd> climb to parent elements and back. Hold <kbd>Fn</kbd> to use the page normally.
 </Step>
 <Step>
 Describe the change. You can attach images, videos and files.
@@ -96,21 +95,19 @@ Send it. With a chat open, the annotation goes into that chat's composer.
 </Step>
 </Steps>
 
-### Batch edits
+### Send several comments at once
 
-Turn on **Batch edits** to collect annotations and send them together. Each one becomes a numbered pin on the page, and the toolbar's **Send N comments** button lists them.
+Turn on **Batch edits** to collect annotations as numbered pins, then press **Send N comments** in the toolbar.
 
-- Sent annotations stay as numbered pins while **Keep Sent Pins on the Page** is on.
-- Clicking an annotation chip in the chat scrolls the page to its element. Holding the pointer on the chip does the same.
-- **Show All Comments** lists the page's comments, and **Resolve** closes one.
+- Sent pins stay while **Keep Sent Pins on the Page** is on.
+- Click an annotation chip in the chat, or hold the pointer on it, to scroll the page to its element.
+- **Show All Comments** lists the page's comments. **Resolve** closes one.
 
 ### Example: fix three things on a pricing page at once
 
-You spot three small problems. Describing where each one is would take longer than fixing it.
-
 <Steps>
 <Step>
-Open the page, turn on **Design Mode**, then turn on **Batch edits**.
+Open the page, turn on **Design Mode**, then **Batch edits**.
 </Step>
 <Step>
 Click each element and write one line:
@@ -126,11 +123,11 @@ Click **Send 3 comments**.
 </Step>
 </Steps>
 
-The agent gets each comment with the component's name and a picture of what you picked, so "this" is never a guess. When it is done, choose **Refresh** if the tab offers it, and **Resolve** the comments you are happy with.
+The agent gets each comment with the component's name and a picture, so "this" is never a guess. When it is done, choose **Refresh** if offered, and **Resolve** what you are happy with.
 
 ## Sign in with imported cookies
 
-You can copy cookies from another browser so the sites you pick open signed in.
+Copy cookies from another browser so the sites you pick open signed in.
 
 <Steps>
 <Step>
@@ -149,63 +146,58 @@ Choose **Import**. Only the ticked sites' cookies are copied. macOS may ask you 
 
 ### When an agent asks for a sign-in
 
-An agent that needs a signed-in page asks with the `browser_import_cookies` tool. You get the same dialog, titled "Import sign-ins into the browser?", naming the sites and why. The agent gets only site names and counts, never cookie values. **Don't Import** declines.
+An agent that needs a signed-in page asks with `browser_import_cookies`. You get the same dialog, titled "Import sign-ins into the browser?", naming the sites and why. The agent sees only site names and counts, never cookie values. **Don't Import** declines. Sandboxed chats are refused.
 
 | `volt.browser.agentCookieImport` | What happens |
 | --- | --- |
-| `ask` (default) | Show the import dialog: you pick the browser, profile and sites, or decline. |
-| `allow` | Import the sites an agent asks for from the browser profile you allowed in the dialog, without asking. Asks when no profile was allowed. |
+| `ask` (default) | Shows the dialog: you pick the browser, profile and sites, or decline. |
+| `allow` | Imports the sites from the browser profile you allowed in the dialog, without asking. Asks when no profile was allowed. |
 | `off` | Agents can't ask. They are told to have you sign in yourself. |
 
-Sandboxed chats are refused.
+## Inspect a page and test sizes
 
-## Developer tools
+- **Toggle Developer Tools** and **Inspect Element** dock DevTools under the page in a resizable pane. **Close Developer Tools** hides it.
+- **Responsive Design Mode** shows the page at a chosen **Width** and **Height**, with **Rotate**, a **Viewport scale** and device presets (**Show Device Toolbar**). **Exit Responsive Design Mode** returns to the full pane.
 
-**Toggle Developer Tools** and **Inspect Element** dock DevTools under the page in a resizable pane. **Close Developer Tools** hides it.
-
-**Responsive Design Mode** shows the page at a chosen **Width** and **Height** with **Rotate**, a **Viewport scale** and device presets (**Show Device Toolbar**). **Exit Responsive Design Mode** returns to the full pane.
+<Screenshot src="/docs/shots/workspace/browser-4.webp" alt="Responsive Design Mode in Volt's browser: a page in a sized viewport with width, height and rotate controls" caption="Check a page at phone or tablet size." />
 
 ## Agent access
 
 | Control | Scope |
 | --- | --- |
-| `volt.browser.allowAgents` | Every chat. Off, the browser tools refuse with a message the agent sees. |
-| **Let Agents Use the Browser in This Chat** (browser menu) | One chat. It overrides the setting for that chat. |
+| `volt.browser.allowAgents` | Every chat. When off, the browser tools refuse with a message the agent sees. |
+| **Let Agents Use the Browser in This Chat** (browser menu) | One chat. Overrides the setting. |
 | **Let Agents Ask to Import Cookies** (browser menu) | Whether agents may ask for cookies. |
 
 In a sandboxed chat the browser follows the sandbox's network rules. If it cannot get them, nothing is loaded.
 
 ## What agents can do in the browser
 
-Agents work through browser tools. You do not call them yourself, but their names show in the transcript.
+You do not call these tools yourself, but their names show in the transcript.
 
 | Tools | Use |
 | --- | --- |
 | `browser_navigate`, `browser_navigate_back`, `browser_reload` | Open and move between pages. |
 | `browser_click`, `browser_type`, `browser_hover`, `browser_press_key`, `browser_scroll`, `browser_select_option` | Act on the page. |
 | `browser_snapshot`, `browser_screenshot` | Read the page. Screenshots come with a list of elements. |
-| `browser_console_messages`, `browser_network`, `browser_devtools`, `browser_evaluate` | Read the console and the network, and run checks. |
+| `browser_console_messages`, `browser_network`, `browser_devtools`, `browser_evaluate` | Read the console and network, and run checks. |
 | `browser_act`, `browser_run`, `browser_wait_for` | Run a multi-step check in one call. `browser_run` applies file edits first. |
-| `browser_emulate`, `browser_resize`, `browser_mock` | Emulate a network or a size, and mock API responses. |
-| `browser_audit`, `browser_compare_image` | Audit a page, and compare it against a design image. |
+| `browser_emulate`, `browser_resize`, `browser_mock` | Emulate a network or size, and mock API responses. |
+| `browser_audit`, `browser_compare_image` | Audit a page, and compare it with a design image. |
 | `browser_import_cookies` | Ask you for a sign-in. |
 | `playground_create`, `playground_update`, `playground_list`, `playground_delete` | Serve a throwaway page for a draft UI. |
 
 ### Proof
 
-With `attach_proof` an agent puts a screenshot or a clip of the page, with the page's console errors, on its reply as a proof card. **Comment on Frame** drops a frame into the composer.
+With `attach_proof` an agent puts a screenshot or clip of the page, with its console errors, on the reply as a proof card. **Comment on Frame** drops a frame into the composer.
 
 ## Settings
 
-| Setting | Default | Description |
+| Setting | Default | What it does |
 | --- | --- | --- |
-| `volt.browser.allowAgents` | `true` | Let agents open, read and click in the in-app browser. Each chat can still turn browser access on or off from the browser's menu. |
-| `volt.browser.agentCookieImport` | `ask` | `ask`, `allow` or `off`: what happens when an agent asks to import your cookies for a site. Agents never see the cookies, only how many were imported. |
-| `volt.agent.run.showInVolt` | `true` | Open local pages (a run's dev server, a localhost page an extension or debug session opens) in Volt's browser instead of the system browser. |
-
-## Panel layout
-
-The right panel's expand button opens a layout menu: **Fill Window**, **Arrange Beside Chat**, move the panel to the left, right, top or bottom, or **Open in New Window**.
+| `volt.browser.allowAgents` | `true` | Lets agents open, read and click in the browser. Each chat can override it from the browser's menu. |
+| `volt.browser.agentCookieImport` | `ask` | `ask`, `allow` or `off`: what happens when an agent asks to import your cookies for a site. |
+| `volt.agent.run.showInVolt` | `true` | Opens local pages (a run's dev server, a localhost page an extension or debug session opens) in Volt's browser. |
 
 ## Next steps
 

@@ -1,13 +1,14 @@
 ---
 title: Accounts
 description: >-
-  Sign in to providers in Volt, keep several Claude accounts and switch between them by hand or
-  automatically near a usage limit, and understand subscriptions compared with API keys.
+  Sign in to Claude, Codex and other coding agents in Volt, keep several Claude accounts, switch by hand or
+  automatically near a usage limit, and compare subscriptions with API keys.
 icon: UserRound
+keywords: [login, sign in, switch claude account, multiple accounts, subscription, api key billing, rate limit, extra usage]
 ---
 
-This page covers who pays for a chat: the sign-in a coding agent uses, the API key a model uses, and how to keep more
-than one Claude account and move between them.
+An account pays for a chat: a coding agent uses your sign-in and plan, an API model uses your key. You can save several
+Claude accounts and move between them.
 
 <Screenshot src="/docs/shots/agents/accounts.webp" alt="The Accounts section with saved Claude accounts, their session and weekly limits and the Switch button" caption="Saved Claude accounts, with how much of each limit is used." />
 
@@ -16,49 +17,28 @@ than one Claude account and move between them.
 | | Coding agent sign-in | API key |
 | --- | --- | --- |
 | Used by | Claude, Codex, Cursor, Grok, OpenCode and the other coding agents | Anthropic, OpenAI, OpenRouter, Gemini and OpenAI-compatible endpoints |
-| Billed as | The plan on that account, with the vendor's session and weekly limits | Per token, at the provider's prices |
-| Where the credential lives | With the agent's own command-line tool. Volt does not store it. | In the OS keychain. Never in `settings.json`. |
+| Billed as | The account's plan, with the vendor's session and weekly limits | Per token, at the provider's prices |
+| Stored | By the agent's own command-line tool, not by Volt | In the OS keychain, never in `settings.json` |
 | Set up with | **Sign In** on the provider's page | **Add Key** on the provider's page |
-| Limits shown in | [Usage](/docs/agents/usage), as session and weekly lanes | [Usage](/docs/agents/usage), as an API estimate |
+| In [Usage](/docs/agents/usage) | Session and weekly lanes | An API estimate |
 
 Local models (Ollama and LM Studio) need neither. They run on this machine.
 
 ## Sign in to a provider
 
-<Steps>
-<Step>
+1. Open Volt Settings and choose **Providers & Models**.
+2. Pick a coding agent that reads **Installed · not signed in** and choose **Sign In**.
+3. Finish the agent's own sign-in in the terminal and the browser. Pi, Kimi Code and Muse Code open in the terminal
+   instead: type `/login` there.
 
-Open Volt Settings and choose **Providers & Models**.
-
-</Step>
-<Step>
-
-Pick the provider. A coding agent that reads **Installed · not signed in** has a **Sign In** button.
-
-</Step>
-<Step>
-
-Choose **Sign In**. Volt opens the agent's own sign-in in a terminal. Finish it there and in the browser. For agents
-that sign in from their own prompt, such as Pi, Kimi Code and Muse Code, Volt opens the agent in a terminal and tells
-you to type `/login`.
-
-</Step>
-<Step>
-
-When the status turns to **Signed in**, the provider's page shows its **Account** and **Plan**, and its models appear in
-the model picker.
-
-</Step>
-</Steps>
-
-If a saved sign-in stops working, the page offers **Sign in again**. The sign-in commands for each agent are listed in
-[Models and providers](/docs/agents/models-and-providers#coding-agents).
+The status turns to **Signed in**, the page shows the **Account** and **Plan**, and the models appear in the model picker.
+If a saved sign-in stops working, choose **Sign in again**. Each agent's sign-in command is in its
+[provider guide](/docs/providers).
 
 ## Several Claude accounts
 
-You can sign in to more than one Claude account and move Claude Code between them. The **Accounts** section is on
-Claude's page in **Settings > Providers & Models**, and the same accounts are listed on the **Accounts** page of
-[Usage](/docs/agents/usage).
+The **Accounts** section is on Claude's page in **Settings > Providers & Models**. The same accounts are listed under
+**Accounts** in [Usage](/docs/agents/usage#claude-accounts).
 
 <Callout type="warn" title="Switching is system-wide">
   Switching changes the account Claude Code uses on this computer, in Volt and in the terminal. Running chats pick it up
@@ -67,61 +47,40 @@ Claude's page in **Settings > Providers & Models**, and the same accounts are li
 
 ### Add an account
 
-<Steps>
-<Step>
+1. In **Accounts**, choose **Add account**. Your current login stays as it is.
+2. Finish Claude's sign-in in the terminal and the browser. The button reads **Waiting for sign-in** until you do; click it
+   to cancel.
 
-In **Accounts**, choose **Add account**. Volt opens Claude's sign-in in a terminal. Your current login stays as it is.
-
-</Step>
-<Step>
-
-Finish the sign-in in the terminal and the browser. The button reads **Waiting for sign-in** until you do. Click it to
-cancel.
-
-</Step>
-<Step>
-
-The account appears in the list. You sign in to each account once.
-
-</Step>
-</Steps>
-
-If the sign-in does not finish in time, add the account again to retry.
+The account appears in the list. You sign in to each account once. If the sign-in times out, add the account again.
 
 ### What each account row shows
 
 | Part | Meaning |
 | --- | --- |
-| **In use** | This is the account Claude Code uses now. |
-| **Session** and **Week** | How much of the session limit and the weekly limit is used, with the time each resets and when Volt last checked. **Limits not read yet** means Volt has not read them. |
-| **Switch** | Makes this account Claude Code's account. |
-| **Sign In** | Shown when the saved sign-in expired. Signs in to this account again in a terminal. |
+| **In use** | The account Claude Code uses now. |
+| **Session** and **Week** | How much of each limit is used, when it resets and when Volt last checked. **Limits not read yet**: Volt has not read them. |
+| **Switch** | Makes this Claude Code's account. |
+| **Sign In** | Shown when the saved sign-in expired. Signs in again in a terminal. |
 | **Forget** | Removes the saved account from Volt. |
 
 ### Switch by hand
 
-Choose **Switch** on the account you want. Volt confirms that Claude Code now uses it. **Last switch** shows the account
-you moved to, when, and whether it was **by you** or **automatically**.
+Choose **Switch** on the account you want. **Last switch** shows the account you moved to, when, and whether it was
+**by you** or **automatically**.
 
 ### Switch automatically
 
-Turn on **Switch automatically** to let Volt move Claude to another account near a limit.
+Turn on **Switch automatically**. When the account in use reaches the **Switch at** percentage of its session or weekly
+limit, Volt moves Claude to the saved account with the most left. Volt checks every 2 minutes.
 
-- When the account in use reaches the **Switch at** percentage of its session or weekly limit, Volt moves Claude to the
-  saved account with the most left.
-- **Switch at** sets how full the session or weekly limit gets before Volt moves on. Volt checks every 2 minutes.
-- You need a second account first. With one account, the switch explains that you should add another.
-- With it off, Claude stays on the account you pick.
+You need a second account first. With the switch off, Claude stays on the account you pick.
 
 ## Example: keep a long migration going past a session limit
 
-You have a personal and a work Claude account. A migration will take all afternoon, and the personal account is at 70% of
-its session limit.
+A migration will take all afternoon, and your personal Claude account is at 70% of its session limit.
 
-1. Open **Settings > Providers & Models**, pick **Claude** and choose **Add account** under **Accounts**. Sign in to the
-   work account in the terminal that opens.
-2. Turn on **Switch automatically** and set **Switch at** to a percentage below 100, so Volt moves before the limit stops
-   the chat.
+1. Under **Accounts**, choose **Add account** and sign in to your work account.
+2. Turn on **Switch automatically** and set **Switch at** below 100, so Volt moves before the limit stops the chat.
 3. Start the work in a chat on a Claude model:
 
    ```text
@@ -129,21 +88,20 @@ its session limit.
    before you go to the next.
    ```
 
-4. When the personal account reaches the percentage, Volt moves Claude Code to the work account, if that one has more
-   left. The chat picks it up within about 30 seconds and carries on.
-5. Later, check **Last switch**. It names the account, the time and **automatically**.
+4. At that percentage, Volt moves Claude Code to the work account if it has more left. The chat picks it up within about
+   30 seconds and carries on.
+5. **Last switch** names the account, the time and **automatically**.
 
-Remember that the switch is system-wide. `claude` in your own terminal now uses the work account too. Choose **Switch**
-on the personal account to go back.
+`claude` in your own terminal now uses the work account too. Choose **Switch** on the personal account to go back.
 
 ## When a limit stops a chat
 
-A chat stopped by a provider's usage limit shows a banner. What happens next depends on two settings.
+The chat shows a banner. Two settings decide what happens next.
 
-| Setting | Default | Description |
+| Setting | Default | What it does |
 | --- | --- | --- |
-| `volt.agent.autoResumeAfterLimit` | `true` | Continue the chat on its own once the limit resets. Without a reset time, Volt checks again with a growing delay. Each chat's banner can cancel or ask for it. |
-| `volt.agent.stopAtClaudeLimit` | `true` | When Claude's usage limit stops a chat, stop there: the chat does not continue on its own or check again, and the Claude subagents still working in it are stopped, so Volt sends nothing more on the account. Resume from the chat's banner. |
+| `volt.agent.autoResumeAfterLimit` | `true` | Continues the chat once the limit resets. Without a reset time, Volt checks again with a growing delay. Each chat's banner can cancel or ask for it. |
+| `volt.agent.stopAtClaudeLimit` | `true` | At Claude's limit, the chat does not continue or check again on its own, and its Claude subagents are stopped, so Volt sends nothing more on the account. Resume from the chat's banner. |
 
 <Callout type="warn" title="Extra usage on Claude">
   Volt cannot turn off extra usage on your Claude account. With it on, Claude keeps going on credit without reporting a
@@ -155,14 +113,14 @@ A chat stopped by a provider's usage limit shows a banner. What happens next dep
 <Accordions>
 <Accordion title="Does Volt see my Claude or Codex password?">
 
-No. Sign-in runs in the agent's own command-line tool, in a terminal. Volt asks the tool whether it is signed in and
-does not store its credentials. See [Credentials](/docs/security/credentials).
+No. Sign-in runs in the agent's own command-line tool. Volt asks the tool whether it is signed in and does not store its
+credentials. See [Credentials](/docs/security/credentials).
 
 </Accordion>
 <Accordion title="Can I use an Anthropic API key and a Claude subscription at the same time?">
 
-Yes. They are separate providers in the model picker: Claude under **Coding agents** uses the subscription, and
-Anthropic under **API & local models** uses the key.
+Yes. In the model picker, Claude under **Coding agents** uses the subscription, and Anthropic under
+**API & local models** uses the key.
 
 </Accordion>
 <Accordion title="Does switching accounts interrupt a running chat?">
@@ -176,6 +134,6 @@ No. Running chats pick up the new account within about 30 seconds.
 
 <Cards>
   <Card title="Usage" href="/docs/agents/usage" description="Limits, resets and cost estimates for every account." />
-  <Card title="Models and providers" href="/docs/agents/models-and-providers" description="Install agents and add API keys." />
+  <Card title="Providers" href="/docs/providers" description="Install agents, sign in and add API keys." />
   <Card title="Credentials" href="/docs/security/credentials" description="Where Volt keeps keys and what it never stores." />
 </Cards>

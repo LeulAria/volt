@@ -1,0 +1,1006 @@
+{
+  "section": "workspace",
+  "shots": [
+    {
+      "id": "workspace/artifacts-3",
+      "page": "workspace/artifacts.mdx",
+      "alt": "A chat reply that ends with an artifact card for release-notes.md, with its version and buttons",
+      "caption": "The artifact card in a reply.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "optional": true,
+          "after": 2000
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context"
+        },
+        {
+          "type": "Write docs/release-notes.md: half a page of release notes for Shopfront 1.4, from the git history, with a heading and a short table of changes."
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "wait": 8000
+        },
+        {
+          "waitFor": "/Worked for \\d/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 300000
+        },
+        {
+          "wait": 3000
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "workspace/artifacts-4",
+      "page": "workspace/artifacts.mdx",
+      "alt": "A Markdown artifact open as a rendered page in its own editor, with the version picker and toolbar above it",
+      "caption": "A document, rendered.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "optional": true,
+          "after": 2000
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context"
+        },
+        {
+          "type": "Write docs/shipping-guide.md: a one-page guide for customers on shipping costs and the SAVE20 code, with headings and one table."
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "wait": 8000
+        },
+        {
+          "waitFor": "/Worked for \\d/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 300000
+        },
+        {
+          "wait": 3000
+        },
+        {
+          "click": "Preview",
+          "after": 3500
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "workspace/artifacts-2",
+      "page": "workspace/artifacts.mdx",
+      "alt": "An artifact's Version History with several versions, and two of them compared side by side",
+      "caption": "Version History, with two versions compared.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "optional": true,
+          "after": 2000
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context"
+        },
+        {
+          "type": "Write docs/returns-policy.md: a short returns policy for Shopfront, four sections of two sentences each."
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "wait": 8000
+        },
+        {
+          "waitFor": "/Worked for \\d/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 300000
+        },
+        {
+          "wait": 3000
+        },
+        {
+          "clickAt": [720, 830]
+        },
+        {
+          "type": "Make every section of docs/returns-policy.md one plain sentence."
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "wait": 8000
+        },
+        {
+          "waitFor": "/Worked for \\d/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 300000
+        },
+        {
+          "wait": 3000
+        },
+        {
+          "eval": "(() => { const all = [...document.querySelectorAll('.volt-artifact-card-row button[aria-label=\"Preview\"]')]; const b = all.pop(); b?.scrollIntoView({ block: 'center' }); b?.click(); return !!b })()"
+        },
+        {
+          "wait": 3500
+        },
+        {
+          "click": "Compare Versions",
+          "after": 2500
+        },
+        {
+          "eval": "(() => { if (document.querySelector('.volt-artifact-history-title')?.getBoundingClientRect().width) return 'open'; const b = [...document.querySelectorAll('button[aria-label=\"Version History\"], a[aria-label=\"Version History\"]')].filter(e => e.getBoundingClientRect().width && !e.closest('.volt-artifact-card-row')).pop(); b?.click(); return !!b })()"
+        },
+        {
+          "wait": 1500
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "workspace/browser-3",
+      "page": "workspace/browser.mdx",
+      "alt": "The browser's More menu open over a page, with reload, zoom, appearance, screenshot and cookie items",
+      "caption": "The browser's menu.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "optional": true,
+          "after": 2000
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context"
+        },
+        {
+          "type": "Start the shop with npm run dev as a background terminal, leave it running, then open http://localhost:3000 in the browser. Don't change any code."
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "wait": 8000
+        },
+        {
+          "waitFor": "/Worked for \\d/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 300000
+        },
+        {
+          "wait": 2000
+        },
+        {
+          "waitFor": "!!document.querySelector('webview')?.getBoundingClientRect().width",
+          "timeout": 20000
+        },
+        {
+          "eval": "(() => { const w = document.querySelector('webview').getBoundingClientRect(); const b = [...document.querySelectorAll('[aria-label=\"More\"]')].find(e => { const r = e.getBoundingClientRect(); return r.width && r.left >= w.left && r.bottom <= w.top + 8 }); b?.click(); return !!b })()"
+        },
+        {
+          "wait": 1200
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "workspace/browser-2",
+      "page": "workspace/browser.mdx",
+      "alt": "Design Mode on a page, with an element picked and a comment being written for the agent",
+      "caption": "Design Mode: pick an element, then say what to change.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "optional": true,
+          "after": 2000
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context"
+        },
+        {
+          "type": "Make sure the shop runs on http://localhost:3000 (npm run dev in a background terminal if it is not up), then open it in the browser. Don't change any code."
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "wait": 8000
+        },
+        {
+          "waitFor": "/Worked for \\d/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 300000
+        },
+        {
+          "wait": 2000
+        },
+        {
+          "waitFor": "!!document.querySelector('webview')?.getBoundingClientRect().width",
+          "timeout": 20000
+        },
+        {
+          "click": "Take control",
+          "optional": true,
+          "after": 800
+        },
+        {
+          "clickAt": [1317, 57],
+          "after": 1500
+        },
+        {
+          "clickAt": [1060, 200],
+          "after": 1500
+        },
+        {
+          "type": "Make this button full width and say how many are in the cart"
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "clip": [895, 0, 545, 900]
+    },
+    {
+      "id": "workspace/browser-4",
+      "page": "workspace/browser.mdx",
+      "alt": "Responsive Design Mode in Volt's browser: a page in a sized viewport with width, height and rotate controls",
+      "caption": "Check a page at phone or tablet size.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "optional": true,
+          "after": 2000
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context"
+        },
+        {
+          "type": "Make sure the shop runs on http://localhost:3000 (npm run dev in a background terminal if it is not up), then open it in the browser. Don't change any code."
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "wait": 8000
+        },
+        {
+          "waitFor": "/Worked for \\d/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 300000
+        },
+        {
+          "wait": 2000
+        },
+        {
+          "waitFor": "!!document.querySelector('webview')?.getBoundingClientRect().width",
+          "timeout": 20000
+        },
+        {
+          "click": "Take control",
+          "optional": true,
+          "after": 800
+        },
+        {
+          "click": "Responsive Design Mode",
+          "after": 2500
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "workspace/canvas-2",
+      "page": "workspace/canvas.mdx",
+      "alt": "A document laid out as a spread of pages on a canvas",
+      "caption": "A document as pages, ready to export.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "optional": true,
+          "after": 2000
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context"
+        },
+        {
+          "type": "Lay out a 4-page A4 proposal on a canvas for a Shopfront loyalty program: a cover, the problem, our plan with a timeline, and pricing. Use made-up example numbers."
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "wait": 10000
+        },
+        {
+          "waitFor": "/Worked for \\d/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 300000
+        },
+        {
+          "wait": 4000
+        },
+        {
+          "click": "Open Canvas Beside the Chat",
+          "after": 5000,
+          "optional": true
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 1000
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "workspace/changes-and-review-2",
+      "page": "workspace/changes-and-review.mdx",
+      "alt": "The Changes tab beside a chat, with a diff, the scope menu and the Keep All and Undo All buttons",
+      "caption": "The Changes tab beside the chat.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "optional": true,
+          "after": 2000
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context"
+        },
+        {
+          "type": "Fix the SAVE20 code in src/cart.js so it takes 20 percent off, and add a test for a $10 cart."
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "wait": 8000
+        },
+        {
+          "waitFor": "/Worked for \\d/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 300000
+        },
+        {
+          "wait": 2000
+        },
+        {
+          "click": "Review Changes",
+          "after": 3500
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 1000
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "workspace/changes-and-review-5",
+      "page": "workspace/changes-and-review.mdx",
+      "alt": "The revert preview listing the files that changed since a message, with the button that reverts them",
+      "caption": "See what goes back before you confirm.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "optional": true,
+          "after": 2000
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context"
+        },
+        {
+          "type": "Add an itemCount(items) function to src/cart.js, a test for it, and one line about it in README.md."
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "wait": 8000
+        },
+        {
+          "waitFor": "/Worked for \\d/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 300000
+        },
+        {
+          "wait": 2000
+        },
+        {
+          "eval": "(() => { const b = [...document.querySelectorAll('[aria-label=\"Revert Changes Since This Message\"]')].pop(); b?.scrollIntoView({ block: 'center' }); b?.click(); return !!b })()"
+        },
+        {
+          "wait": 2500
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "workspace/commits-and-pull-requests",
+      "page": "workspace/commits-and-pull-requests.mdx",
+      "alt": "The chat's git control with its menu open, listing Commit, Push and pull request actions",
+      "caption": "Git Action Options in a chat.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "optional": true,
+          "after": 2000
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context"
+        },
+        {
+          "type": "Add a Tote Bag for $18 to server/products.js."
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "wait": 8000
+        },
+        {
+          "waitFor": "/Worked for \\d/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 300000
+        },
+        {
+          "wait": 2000
+        },
+        {
+          "click": "Git Action Options",
+          "after": 1500
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "workspace/commits-and-pull-requests-2",
+      "page": "workspace/commits-and-pull-requests.mdx",
+      "alt": "The Review Draft Commits tray with several proposed commits, their files and the Commit button",
+      "caption": "Review Draft Commits: tick what goes in, then commit.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "optional": true,
+          "after": 2000
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context"
+        },
+        {
+          "type": "Add a Notebook for $9 to server/products.js, add a test in test/products.test.js that every price is above zero, and list the npm scripts in README.md. Then propose draft commits for me to review: one for the product, one for the test, one for the docs."
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "wait": 8000
+        },
+        {
+          "waitFor": "/Review Draft Commits/.test(document.querySelector('.monaco-workbench').innerText) && !/Working|Thinking|Generating Drafts/.test(document.querySelector('.monaco-workbench').innerText.slice(0,20000))",
+          "timeout": 300000
+        },
+        {
+          "wait": 2000
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "workspace/devices-2",
+      "page": "workspace/devices.mdx",
+      "alt": "The device picker open in the device panel, listing the iOS simulators and Android emulators on this computer",
+      "caption": "Choose a Device.",
+      "scene": [
+        {
+          "palette": "Open Device Preview",
+          "after": 5000
+        },
+        {
+          "click": "Choose a Device",
+          "optional": true,
+          "after": 1500
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "workspace/devices",
+      "page": "workspace/devices.mdx",
+      "alt": "A running simulator in Volt's device panel beside a chat, with its controls rail",
+      "caption": "A simulator beside the chat, with its controls.",
+      "scene": [
+        {
+          "palette": "Open Device Preview",
+          "after": 5000
+        },
+        {
+          "click": "Choose a Device",
+          "optional": true,
+          "after": 1500
+        },
+        {
+          "clickMatch": "^iPhone \\d+( Pro)?( Max)?\\b",
+          "after": 3000
+        },
+        {
+          "click": "Boot",
+          "optional": true,
+          "after": 3000
+        },
+        {
+          "waitFor": "!/Booting\u2026|Starting /.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 180000
+        },
+        {
+          "wait": 15000
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "workspace/devices-3",
+      "page": "workspace/devices.mdx",
+      "alt": "A running simulator shown in its 3D frame in the device panel",
+      "caption": "3D View.",
+      "scene": [
+        {
+          "palette": "Open Device Preview",
+          "after": 5000
+        },
+        {
+          "click": "Choose a Device",
+          "optional": true,
+          "after": 1500
+        },
+        {
+          "clickMatch": "^iPhone \\d+( Pro)?( Max)?\\b",
+          "optional": true,
+          "after": 3000
+        },
+        {
+          "click": "Boot",
+          "optional": true,
+          "after": 3000
+        },
+        {
+          "waitFor": "!/Booting\u2026|Starting /.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 180000
+        },
+        {
+          "wait": 10000
+        },
+        {
+          "click": "3D View",
+          "optional": true,
+          "after": 5000
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "workspace/git-graph-3",
+      "page": "workspace/git-graph.mdx",
+      "alt": "Git Graph with path:src/cart.js in the search box and only the commits that touch that file listed",
+      "caption": "Only the commits that touch one file.",
+      "scene": [
+        {
+          "palette": "Open Git Graph",
+          "after": 3000
+        },
+        {
+          "waitFor": "/feat\\(web\\): product grid/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 30000
+        },
+        {
+          "click": "Search commits"
+        },
+        {
+          "type": "path:src/cart.js"
+        },
+        {
+          "key": "Enter",
+          "after": 2500
+        },
+        {
+          "move": [700, 860]
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "workspace/git-graph-4",
+      "page": "workspace/git-graph.mdx",
+      "alt": "Git Graph's date menu open, from Last Hour to Custom Range",
+      "caption": "Pick a date range.",
+      "scene": [
+        {
+          "palette": "Open Git Graph",
+          "after": 3000
+        },
+        {
+          "waitFor": "/feat\\(web\\): product grid/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 30000
+        },
+        {
+          "click": "All Time",
+          "after": 1200
+        },
+        {
+          "move": [700, 860]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "workspace/git-graph-2",
+      "page": "workspace/git-graph.mdx",
+      "alt": "A commit's details in the Git Graph tab, with its message, author, parents and changed files",
+      "caption": "A commit's details and files.",
+      "scene": [
+        {
+          "palette": "Open Git Graph",
+          "after": 3000
+        },
+        {
+          "waitFor": "/feat\\(web\\): product grid/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 30000
+        },
+        {
+          "clickMatch": "^feat\\(cart\\): subtotal and shipping",
+          "after": 2500
+        },
+        {
+          "move": [700, 860]
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "workspace/notes-2",
+      "page": "workspace/notes.mdx",
+      "alt": "A note about CSV export on the Notes page, with the Text Style menu open from the formatting toolbar",
+      "caption": "Text styles in the formatting toolbar.",
+      "scene": [
+        {
+          "palette": "Agent: New Note",
+          "after": 2500
+        },
+        {
+          "type": "CSV export: call with Acme"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "type": "They export every Monday and paste it into Sheets."
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "type": "Need: a date range, only paid invoices, amounts without the currency sign."
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "type": "Does not matter: PDF, scheduling."
+        },
+        {
+          "wait": 800
+        },
+        {
+          "click": "Text Style",
+          "after": 1200
+        },
+        {
+          "move": [700, 800]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "workspace/notes-3",
+      "page": "workspace/notes.mdx",
+      "alt": "A note's Send menu open, with Send to New Chat, Open in New Chat and Implement as a Plan",
+      "caption": "Where a note can go.",
+      "scene": [
+        {
+          "palette": "Agent: New Note",
+          "after": 2500
+        },
+        {
+          "type": "Gift cards for Shopfront"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "type": "Sell $10, $25 and $50 cards from the product list."
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "type": "A card's code works at checkout like SAVE20, but takes off its own amount."
+        },
+        {
+          "wait": 800
+        },
+        {
+          "click": "Send",
+          "after": 1200
+        },
+        {
+          "move": [700, 800]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "workspace/scratch-3",
+      "page": "workspace/scratch.mdx",
+      "alt": "The Scratch library open beside the board, with its shape sets and icon search",
+      "caption": "Shapes and icons to drop on the board.",
+      "scene": [
+        {
+          "palette": "New Scratch Board",
+          "after": 3000
+        },
+        {
+          "clickMatch": "^Library$",
+          "optional": true,
+          "after": 1500
+        },
+        {
+          "eval": "(() => { if (/Flowchart/.test(document.querySelector('.monaco-workbench').innerText)) return 'open'; const b = [...document.querySelectorAll('[aria-label=\"Library\"], [aria-label=\"Library and icons\"]')].find(e => e.getBoundingClientRect().width); b?.click(); return !!b })()"
+        },
+        {
+          "wait": 2000
+        },
+        {
+          "move": [700, 860]
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "workspace/scratch-4",
+      "page": "workspace/scratch.mdx",
+      "alt": "A Mermaid flowchart inserted on a Scratch board as editable shapes and connectors",
+      "caption": "A Mermaid flowchart as editable shapes.",
+      "scene": [
+        {
+          "palette": "New Scratch Board",
+          "after": 3000
+        },
+        {
+          "click": "More tools",
+          "after": 1200
+        },
+        {
+          "click": "Diagram from Mermaid",
+          "after": 1200
+        },
+        {
+          "click": "Insert Diagram",
+          "after": 2000
+        },
+        {
+          "key": "Escape"
+        },
+        {
+          "move": [700, 860]
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "workspace/scratch-2",
+      "page": "workspace/scratch.mdx",
+      "alt": "A diagram an agent drew on a Scratch board, inside a titled frame",
+      "caption": "A diagram an agent drew back onto the board.",
+      "scene": [
+        {
+          "palette": "New Scratch Board",
+          "after": 3000
+        },
+        {
+          "click": "Ask Agent",
+          "after": 1200
+        },
+        {
+          "type": "Draw how this shop works: the browser, the Node server, the products list, the cart and the discount code, with numbered links."
+        },
+        {
+          "key": "Enter",
+          "after": 8000
+        },
+        {
+          "waitFor": "/Worked for \\d/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 300000
+        },
+        {
+          "wait": 3000
+        },
+        {
+          "key": "Escape"
+        },
+        {
+          "move": [700, 860]
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "workspace/terminals-and-run-3",
+      "page": "workspace/terminals-and-run.mdx",
+      "alt": "The Terminals tab beside a chat, with the dev server the agent started and its output",
+      "caption": "The Terminals tab.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "optional": true,
+          "after": 2000
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context"
+        },
+        {
+          "type": "Stop anything on port 3000, then start the shop with npm run dev as a background terminal and leave it running. Don't change any code."
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "wait": 8000
+        },
+        {
+          "waitFor": "/Worked for \\d/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 300000
+        },
+        {
+          "wait": 2000
+        },
+        {
+          "key": "Ctrl+Alt+T",
+          "after": 3000
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "workspace/terminals-and-run-2",
+      "page": "workspace/terminals-and-run.mdx",
+      "alt": "The Run Script popup listing a project's scripts, saved executions and launch configurations",
+      "caption": "Everything Volt can run for a project.",
+      "scene": [
+        {
+          "palette": "Select How to Run the Project",
+          "after": 3500
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "workspace/terminals-and-run-4",
+      "page": "workspace/terminals-and-run.mdx",
+      "alt": "Add Execution's first step: a box to type a command, with the project's scripts to start from",
+      "caption": "Add Execution.",
+      "scene": [
+        {
+          "palette": "Select How to Run the Project",
+          "after": 3500
+        },
+        {
+          "click": "Add Execution",
+          "after": 1800
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "clip": null
+    }
+  ]
+}

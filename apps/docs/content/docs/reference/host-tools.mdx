@@ -1,38 +1,16 @@
 ---
 title: Host tools
 description: >-
-  Reference of the tools Volt gives agents over MCP: browser_*, device_*, terminal_*, thread_*, ui_*,
-  canvas_*, scratch_*, studio_*, media_inspect, ask_question, progress, watch_job, delegate_task and
-  more, with what each one does and how the sandbox treats it.
+  Every tool Volt gives an agent over MCP, by group: browser_*, terminal_*, device_*, thread_*, ui_*, canvas_*,
+  studio_*, delegate_task, watch_job and more, with what each does and how the sandbox treats it.
 icon: Wrench
+keywords: [agent tools, MCP tools list, tool names, what can the agent do, browser automation, tool reference]
 ---
 
-This page lists Volt's host tools: the tools every agent gets from Volt, whichever model or agent CLI runs the chat.
-Each table gives the tool's name, what it does, and its sandbox class.
-
-## How agents get these tools
-
-Volt serves the tools from an MCP server on `127.0.0.1`. An agent CLI connects to it as it would to any MCP server, and
-a native model gets the same tools directly. You do not configure anything. See
-[Architecture](/docs/reference/architecture#the-host-tools-bridge).
-
-- Agents that load tools on demand see a short list first and find the rest with `tool_find`.
-- Every call goes through the [tool engine](/docs/reference/architecture#the-tool-engine), then the sandbox gate, the access mode and your approvals.
-- The **Sandbox** column says how a sandboxed chat is treated. The classes are explained on the [Sandbox](/docs/security/sandbox#host-tools) page.
-
-| Class | In a sandboxed chat |
-| --- | --- |
-| `safe` | Runs |
-| `browser` | Runs, with pages judged by the chat's network rules |
-| `reads` / `writes` | Only where the chat may read or write |
-| `network` | Only with the chat's network on |
-| `sandboxed` | Runs inside the chat's sandbox |
-| `spawns` / `delegates` | The other chat must be sandboxed at least as strictly |
-| `persists`, `reads-other`, `escapes` | Refused |
+Every agent gets these tools from Volt, whichever model or agent CLI runs the chat. There is nothing to configure, and you
+do not call them yourself: describe the result, and the agent picks the tools.
 
 ## Example: the tools behind one request
-
-You do not call these tools yourself. You describe the result, and the agent picks them:
 
 > The sign-up form accepts an empty email. Fix it, check it in the browser and show me a screenshot.
 
@@ -47,7 +25,30 @@ A typical run looks like this. Each call shows in the chat:
 | `tests` | Runs the form's tests |
 | `attach_proof` | Puts the screenshot on the reply |
 
+<Screenshot src="/docs/shots/reference/host-tools.webp" alt="A chat reply with the tool calls the agent made listed above its answer" caption="Tool calls show in the chat as the agent works." />
+
 To steer the choice, name the tool or the check in your prompt, for example "use `browser_audit` on the page too".
+
+## How agents get these tools
+
+Volt serves them from an MCP server on `127.0.0.1`. An agent CLI connects to it like any MCP server, and a native model
+gets the same tools directly. See [Architecture](/docs/reference/architecture#the-host-tools-bridge).
+
+- Agents that load tools on demand see a short list first and find the rest with `tool_find`.
+- Every call goes through the [tool engine](/docs/reference/architecture#the-tool-engine), then the sandbox gate, the access mode and your approvals.
+
+The **Sandbox** column in the tables below is the tool's class. [Sandbox](/docs/security/sandbox#host-tools) explains each
+one in full.
+
+| Class | In a sandboxed chat |
+| --- | --- |
+| `safe` | Runs |
+| `browser` | Runs, with pages judged by the chat's network rules |
+| `reads` / `writes` | Only where the chat may read or write |
+| `network` | Only with the chat's network on |
+| `sandboxed` | Runs inside the chat's sandbox |
+| `spawns` / `delegates` | The other chat must be sandboxed at least as strictly |
+| `persists`, `reads-other`, `escapes` | Refused |
 
 ## Tools about tools
 

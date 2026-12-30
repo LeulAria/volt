@@ -1,23 +1,23 @@
 ---
 title: Workflows
 description: >-
-  Workflows chain agents, shell commands, checks, git steps, HTTP requests and approvals in a visual node builder: the
-  workflow library and templates, the node catalog, the YAML format, expressions, simulating, running and execution
-  history.
+  Chain agents, shell commands, checks, git steps, HTTP requests and approvals in a visual node builder: templates, the
+  node catalog, the YAML format, expressions, simulating, running and execution history.
 icon: Workflow
+keywords: [n8n, pipeline, node editor, agent chain, ci automation, orchestration, yaml, approval step]
 ---
 
-Workflows chain agents into pipelines, like n8n. A workflow is a graph of steps. Where an [automation](/docs/tools/automations) gives one agent a set of instructions, a
-workflow fixes the order: run an agent, run the tests, loop until they pass, ask for approval, open a pull request.
+A workflow is a graph of steps, like n8n: run an agent, run the tests, loop until they pass, ask for approval, open a
+pull request. An [automation](/docs/tools/automations) gives one agent instructions; a workflow fixes the order.
 
 <Screenshot src="/docs/shots/tools/workflows.webp" alt="The Workflows page with My Workflows, Templates, Import, Paste YAML and New Workflow" caption="The Workflows page." />
 
 ## Open Workflows
 
-- Click **+** in the right panel's tab bar and choose **Workflows**. The shortcut is
-  <kbd>⌃</kbd><kbd>⌥</kbd><kbd>W</kbd> (Windows and Linux: <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>W</kbd>).
-- Click **Workflows** on the [Automations](/docs/tools/automations) page.
-- Run one of the commands from the command palette:
+- Click **+** in the right panel's tab bar and choose **Workflows**. Shortcut: <kbd>⌃</kbd><kbd>⌥</kbd><kbd>W</kbd>
+  (Windows and Linux: <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>W</kbd>).
+- Or click **Workflows** on the [Automations](/docs/tools/automations) page.
+- Or use the command palette:
 
 | Command | What it does |
 | --- | --- |
@@ -25,15 +25,11 @@ workflow fixes the order: run an agent, run the tests, loop until they pass, ask
 | **Agent: New Workflow…** | Opens the builder with a new workflow. |
 | **Agent: Run Workflow…** | Picks a workflow and runs it. |
 
-## The library
+The library has the tabs **My Workflows** and **Templates**, a search box, **Import**, **Paste YAML** and **New
+Workflow**. Each workflow shows its **Name**, **Trigger** (Manual, Scheduled, "Every 5 min" or an event), **Nodes**,
+**Last run**, and the automations that run it.
 
-The library has two tabs, **My Workflows** and **Templates**, a search box, and **Import**, **Paste YAML** and **New
-Workflow**.
-
-Each of your workflows shows its **Name**, **Trigger** (Manual, Scheduled, "Every 5 min" or an event), **Nodes**, **Last
-run**, and the automations that run it.
-
-### Templates
+## Start from a template
 
 <Screenshot src="/docs/shots/tools/workflows-2.webp" alt="The Templates tab of the workflow library" caption="Templates to start from." />
 
@@ -52,9 +48,8 @@ run**, and the automations that run it.
 
 ### Imported and community workflows
 
-A workflow that came from a community template or an import is marked **Unreviewed**. Volt asks before it runs for
-real, and a pasted or imported workflow lists the exact commands it would run before you accept it. The library shows
-what each workflow needs:
+These are marked **Unreviewed**, and Volt asks before one runs for real. A pasted or imported workflow lists the exact
+commands it would run before you accept it. The library shows what each workflow needs:
 
 | Permission | Meaning |
 | --- | --- |
@@ -65,27 +60,7 @@ what each workflow needs:
 | **Files** | Reads and writes files. |
 | **Messages** | Posts to Slack, Teams or email. |
 
-## The builder
-
-The builder is a canvas of nodes joined by edges, with a minimap.
-
-| Control | What it does |
-| --- | --- |
-| Name | **Name this workflow**. Click it to rename. |
-| **Add node** | Opens the node panel. Search nodes, triggers, skills and tools; <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>Enter</kbd> adds, <kbd>Esc</kbd> closes. **Add after** places it after the selected node, and **Insert into connection** places it on an edge. |
-| **Auto-layout** | Arranges the graph. |
-| **Undo**, **Redo** | Step through your edits. |
-| **Simulate** | Runs the graph with sample data, with no side effects. |
-| **YAML** | Shows the workflow as YAML, kept in sync with the canvas. |
-| **Executions panel** | Past and current runs, with logs. |
-| **Inspector panel** | The selected node's settings. |
-| **Save** | Saves the workflow. The status reads **Not saved yet**, **Unsaved changes**, **Saving** or **Saved**. |
-| **Active** | Runs the workflow on its trigger. |
-| Problems | **Valid**, or a count of errors and warnings. **Show problems** lists them. |
-
-Every save is a new revision, and earlier revisions stay in the workflow's history.
-
-### Build a workflow
+## Build a workflow
 
 <Steps>
 <Step>
@@ -101,7 +76,7 @@ them.
 </Step>
 <Step>
 
-Select a node and fill in its fields in the inspector. Fields can hold `{{ ... }}` templates.
+Select a node and fill in its fields in the inspector. Fields can hold `{{ ... }}` [templates](#expressions).
 
 </Step>
 <Step>
@@ -121,20 +96,33 @@ Click **Save**, then run it.
 </Step>
 </Steps>
 
+<Screenshot src="/docs/shots/tools/workflows-3.webp" alt="The workflow builder with the Implement, test and review loop template as connected nodes on the canvas" caption="A workflow in the builder." />
+
+| Control | What it does |
+| --- | --- |
+| Name | **Name this workflow**. Click it to rename. |
+| **Add node** | Opens the node panel. <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>Enter</kbd> adds, <kbd>Esc</kbd> closes. **Add after** places it after the selected node, and **Insert into connection** places it on an edge. |
+| **Auto-layout** | Arranges the graph. |
+| **Undo**, **Redo** | Step through your edits. |
+| **Simulate** | Runs the graph with sample data, with no side effects. |
+| **YAML** | Shows the workflow as YAML, kept in sync with the canvas. |
+| **Executions panel** | Past and current runs, with logs. |
+| **Inspector panel** | The selected node's settings. |
+| **Save** | Saves a new revision; earlier ones stay in the workflow's history. The status reads **Not saved yet**, **Unsaved changes**, **Saving** or **Saved**. |
+| **Active** | Runs the workflow on its trigger. |
+| Problems | **Valid**, or a count of errors and warnings. **Show problems** lists them. |
+
 ## Example: build a feature with tests, a review and a pull request
 
-You want an agent to work on its own, but nothing may reach a pull request until the tests pass and a second agent has
-looked at it.
+An agent works on its own, but nothing reaches a pull request until the tests pass and a second agent has looked at it.
 
 1. Open the **Templates** tab and pick **Implement, test and review loop**.
 2. Click **Simulate** to watch the order with sample data. Nothing is changed.
-3. Click **Save**, then run it. It asks for two inputs. For `task`, write:
+3. Click **Save**, then run it. For `testCommand`, keep `npm test` or type your own. For `task`, write:
 
 ```text
 Add a "Copy link" button to the share dialog. Show "Copied" for two seconds after a click.
 ```
-
-   For `testCommand`, keep `npm test` or type your own.
 
 4. The **Executions panel** shows each step as it runs. If the tests fail, their output goes to a fixing agent, up to
    three times. If the reviewer asks for changes, the same loop runs again.
@@ -144,10 +132,14 @@ the last word yourself, insert an **Approval** node between **Review** and **Com
 
 ## Example: run a nightly test fixer
 
-Tests break while nobody is looking. This workflow runs them at 02:00 on weekdays. When they pass, it stops there. When
-they fail, an agent gets three tries, and only a passing fix becomes a pull request.
+This workflow runs the tests at 02:00 on weekdays and stops there when they pass. When they fail, an agent gets three
+tries, and only a passing fix becomes a pull request.
 
-Click **YAML** in a new workflow, choose **Paste a workflow**, and paste:
+1. Click **YAML** in a new workflow, choose **Paste a workflow**, and paste the file below.
+2. **Simulate** it, **Save** it, and turn **Active** on.
+
+<Accordions>
+<Accordion title="nightly-test-fixer.yaml">
 
 ```yaml title="nightly-test-fixer.yaml"
 version: 1
@@ -248,10 +240,15 @@ edges:
   - { from: pr.opened, to: done }
 ```
 
-**Simulate** it, **Save** it, and turn **Active** on. In the morning you find one of three things in **Automations**,
-under runs: a short green run, a pull request to review, or a failed run whose log shows what the agent tried.
+</Accordion>
+</Accordions>
+
+In the morning, look in **Automations**, under runs: a short green run, a pull request to review, or a failed run whose
+log shows what the agent tried.
 
 ## Nodes
+
+<Screenshot src="/docs/shots/tools/workflows-4.webp" alt="The node panel open in the workflow builder with a search for shell" caption="Search for a node to add." />
 
 | Category | Nodes |
 | --- | --- |
@@ -267,8 +264,8 @@ under runs: a short green run, a pull request to review, or a failed run whose l
 | Outputs | **Notify**, **Log**, **Write File** |
 | Custom Tools | **Package Script** |
 
-The node panel also lists your skills ("Run the skill"), the tools of your MCP servers, and your other workflows ("Run
-this workflow and wait for it").
+The panel also lists your skills ("Run the skill"), the tools of your MCP servers, and your other workflows ("Run this
+workflow and wait for it").
 
 ### Settings every node has
 
@@ -289,13 +286,52 @@ this workflow and wait for it").
 | **Schedule** | On a cron schedule or every few minutes, with an optional time zone. |
 | Event | When a provider such as GitHub, Slack or a webhook sends an event, with optional filters on the payload. |
 
-Schedule and event triggers are carried out by a linked automation. **Back to automation** in the builder opens the
-automation that runs the workflow.
+A linked automation carries out schedule and event triggers. **Back to automation** in the builder opens it.
+
+## Run a workflow
+
+| How | What happens |
+| --- | --- |
+| **Simulate** | The graph runs with sample data and pinned outputs. Nothing is changed. |
+| Run in the builder | The workflow runs for real, step by step. |
+| **Agent: Run Workflow…** | Pick a workflow to run. A notice says it is running, with **Show**. |
+| From an automation | Pick it in the automation's **Workflow** picker. The automation's instructions become the workflow's task input. |
+| On its trigger | Turn **Active** on. |
+
+<Screenshot src="/docs/shots/tools/workflows-5.webp" alt="A simulated run in the workflow builder with the Executions panel listing its steps" caption="A simulated run in the Executions panel." />
+
+The engine checks the graph before it runs, retries nodes as their retry policy says, and can be cancelled. The
+**Executions panel** lists each run with its logs and steps: queued, running, success, failed, skipped, waiting or
+cancelled. Runs also show in **Automations**, under runs.
+
+| Limit | Value |
+| --- | --- |
+| Steps in one run | 200 by default, at most 2000 |
+| Nodes running at once | 4 by default |
+| Nested workflows | 5 deep |
+
+On macOS and Linux, a workflow started for a chat runs inside that chat's [sandbox](/docs/security/sandbox).
 
 ## The YAML format
 
-Click **YAML** to see or edit the workflow as text. The panel has **Format** (rewrite as canonical YAML), **Copy** and
-**Paste a workflow**. While the YAML has errors, the canvas keeps the last valid version.
+Click **YAML** to see or edit the workflow as text, with **Format** (rewrite as canonical YAML), **Copy** and **Paste a
+workflow**. While the YAML has errors, the canvas keeps the last valid version.
+
+| Key | Meaning |
+| --- | --- |
+| `version` | The schema version, `1`. |
+| `id` | A slug, unique among your workflows, and the file name. Lowercase letters, digits, `_` and `-`, starting with a letter, at most 64 characters. |
+| `name`, `description`, `tags` | How it shows in the library. |
+| `trigger` | `type` (`manual`, `schedule` or `event`), then `cron` or `everyMinutes` and `timezone` for a schedule, or `provider`, `event`, `option` and `filters` for an event. `samplePayload` feeds simulations. |
+| `inputs` | Named inputs, each with a `type` (`string`, `number`, `boolean` or `json`), a `description`, a `default` and `required`. |
+| `variables` | Initial run variables, read as `{{ vars.name }}`. Set Variables nodes change them during a run. |
+| `settings` | `concurrency`, `maxSteps`, `timeoutMs`, `repository` (the folder agent, shell and git nodes work in) and `modelRef` (the default model of agent nodes that set none). |
+| `nodes` | Each has an `id`, a `type`, an optional `name`, a `position` and a `config`. |
+| `edges` | Each joins `from` (a node and one of its output ports, as `node.port`) to a node. |
+| `groups` | Titled, coloured frames around nodes. |
+
+<Accordions>
+<Accordion title="Example file: uptime-check.yaml">
 
 ```yaml title="uptime-check.yaml"
 # Every 5 minutes: request a URL, and tell Slack when it is down or slow.
@@ -370,32 +406,17 @@ edges:
   - { from: down_alert.failed, to: down }
 ```
 
-### Top-level keys
-
-| Key | Meaning |
-| --- | --- |
-| `version` | The schema version, `1`. |
-| `id` | A slug, unique among your workflows, and the file name. Lowercase letters, digits, `_` and `-`, starting with a letter, at most 64 characters. |
-| `name`, `description`, `tags` | How it shows in the library. |
-| `trigger` | `type` (`manual`, `schedule` or `event`), then `cron` or `everyMinutes` and `timezone` for a schedule, or `provider`, `event`, `option` and `filters` for an event. `samplePayload` feeds simulations. |
-| `inputs` | Named inputs, each with a `type` (`string`, `number`, `boolean` or `json`), a `description`, a `default` and `required`. |
-| `variables` | Initial run variables, read as `{{ vars.name }}`. Set Variables nodes change them during a run. |
-| `settings` | `concurrency`, `maxSteps`, `timeoutMs`, `repository` (the folder agent, shell and git nodes work in) and `modelRef` (the default model of agent nodes that set none). |
-| `nodes` | Each has an `id`, a `type`, an optional `name`, a `position` and a `config`. |
-| `edges` | Each joins `from` (a node and one of its output ports, as `node.port`) to a node. |
-| `groups` | Titled, coloured frames around nodes. |
-
-### YAML that is supported
-
-Workflow files use a subset of YAML: comments, block maps and lists, flow lists and maps, plain and quoted scalars,
-and `|` and `>` block scalars. Anchors, aliases, tags, complex keys and multiple documents are refused with a clear
-error.
+</Accordion>
+<Accordion title="Which YAML is supported?">
+  A subset: comments, block maps and lists, flow lists and maps, plain and quoted scalars, and `|` and `>` block
+  scalars. Anchors, aliases, tags, complex keys and multiple documents are refused with a clear error.
+</Accordion>
+</Accordions>
 
 ## Expressions
 
-Node fields take `{{ ... }}` templates, and conditions take expressions. The language is small and safe: paths,
-literals, comparisons, arithmetic, `&&`, `||`, `!`, `?:`, `in`, and a fixed set of pure functions. It never runs
-arbitrary code.
+Node fields take `{{ ... }}` templates, and conditions take expressions: paths, literals, comparisons, arithmetic,
+`&&`, `||`, `!`, `?:`, `in`, and a fixed set of pure functions. They never run arbitrary code.
 
 | Name | What it holds |
 | --- | --- |
@@ -408,31 +429,6 @@ arbitrary code.
 | `run` | The run, such as `run.id` |
 
 Node ids may contain `-`, so write a subtraction with spaces: `vars.n - 1`.
-
-## Run a workflow
-
-| How | What happens |
-| --- | --- |
-| **Simulate** | The graph runs with sample data and pinned outputs. Nothing is changed. |
-| Run in the builder | The workflow runs for real, step by step. |
-| **Agent: Run Workflow…** | Pick a workflow to run. A notice says it is running, with **Show**. |
-| From an automation | Pick the workflow in the automation's **Workflow** picker. The automation's instructions become the workflow's task input. |
-| On its trigger | Turn **Active** on. |
-
-The engine checks the graph before it runs, retries nodes as their retry policy says, and can be cancelled. The
-**Executions panel** lists each run with its steps, their states (queued, running, success, failed, skipped, waiting,
-cancelled) and logs. A workflow's runs also show in **Automations**, under runs.
-
-### Limits
-
-| Limit | Value |
-| --- | --- |
-| Steps in one run | 200 by default, at most 2000 |
-| Nodes running at once | 4 by default |
-| Nested workflows | 5 deep |
-
-On macOS and Linux, a workflow started for a chat runs inside that chat's sandbox. See
-[Sandbox](/docs/security/sandbox).
 
 ## Common questions
 

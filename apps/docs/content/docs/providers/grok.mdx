@@ -1,0 +1,86 @@
+---
+title: Grok
+description: >-
+  Use xAI's Grok coding agent in Volt: open the official install guide, sign in with grok login, verify, pick a model
+  and effort, update and fix common problems.
+icon: brand:grok
+keywords: [xai, grok cli, grok build, grok login, x.ai, install grok, early access]
+---
+
+**Grok** is xAI's coding agent. Volt runs your own `grok` command with its sign-in. Grok support is in **Early Access**.
+
+## Install
+
+Volt has no install command for Grok. Its row shows **Install Guide**, which opens
+[xAI's official page](https://docs.x.ai/build/cli/reference). Follow it for your system, then come back to Volt.
+
+## Sign in
+
+```bash
+grok login
+```
+
+Finish the sign-in in the browser. The credential stays with Grok.
+
+## Verify
+
+```bash
+grok --version
+grok models
+```
+
+`grok models` prints the models Volt will list.
+
+## Connect in Volt
+
+<Screenshot src="/docs/shots/providers/grok.webp" alt="Grok's page in Providers & Models: its status, version, command and connection details" caption="Grok in Volt Settings › Providers & Models." />
+
+<Steps>
+<Step>
+
+Open **Volt Settings › Providers & Models** and pick **Grok**.
+
+</Step>
+<Step>
+
+Follow the status:
+
+| Status | Do this |
+| --- | --- |
+| **Not installed** | Choose **Install Guide** and install it from xAI's page. |
+| **Installed · not signed in** | Choose **Sign In** and finish in the terminal and browser. |
+| **Signed in** | Nothing. Grok is ready. |
+
+</Step>
+<Step>
+
+Start a chat and pick a Grok model under the composer.
+
+</Step>
+</Steps>
+
+## Models and options
+
+The picker lists the models `grok models` reports. Where Grok says which effort levels and context window a model has,
+Volt shows those too. See
+[Reasoning effort and model options](/docs/agents/models-and-providers#reasoning-effort-and-model-options).
+
+## Update
+
+Volt has no update command for Grok. Update it the way xAI's page describes, then choose **Check providers now**.
+
+## Troubleshooting
+
+- **Not installed after you installed it:** check that `grok --version` works in a new terminal and that `grok` is on
+  your `PATH`, then restart Volt.
+- **No models:** run `grok models`. If it is empty, run `grok login`, then choose **Check providers now**.
+- **The sign-in stopped working:** choose **Sign in again** at the foot of Grok's page.
+- **No Grok models in the picker:** turn on Grok's switch and the models under **Models**.
+
+## Next steps
+
+<Cards>
+  <Card title="Models and providers" href="/docs/agents/models-and-providers" description="Effort, model options and the default model." />
+  <Card title="Troubleshooting" href="/docs/reference/troubleshooting" description="When an agent will not start or sign in." />
+  <Card title="All providers" href="/docs/providers" description="Every agent and model Volt supports." />
+</Cards>

@@ -1,41 +1,86 @@
 ---
 title: Canvas
 description: >-
-  Volt's design canvas: agents design UI screens and flows you pan, play and comment on, and lay out
-  documents, slide decks and posts as pages you export to PDF or PNG, with kept versions and
-  Restore.
+  Have an agent design UI screens, flows, documents and slide decks on Volt's design canvas. Play the
+  prototype, comment on elements, restore versions, and export pages to PDF or PNG.
 icon: Frame
+keywords: [figma, mockup, prototype, wireframe, ui design, slide deck, proposal, export pdf, design screens]
 ---
 
-The design canvas is where agents design screens, like Figma: a board of live screens that agents design and you comment on. Use it to settle how something looks before anyone writes the real code. It also lays out documents: proposals, reports, decks and posts.
+The canvas is where agents design, like Figma: a board of live screens you pan, play and comment on. Use it to settle how something looks before anyone writes the real code, or to lay out proposals, reports, decks and posts.
 
 <Screenshot src="/docs/shots/workspace/canvas.webp" alt="The design canvas beside a chat: three phone screens an agent designed for a shop checkout, linked Cart, Shipping address, Order confirmed" caption="A checkout flow an agent designed, linked screen to screen." />
 
 ## Open a canvas
 
-A canvas starts when an agent makes one. Ask for a design, a set of screens or a document, and the reply shows a canvas card.
+Ask for a design, a set of screens or a document. The reply shows a canvas card.
 
-- Click the card, or **Open Canvas Beside the Chat**, to open it in a tab beside the chat.
+- Click the card, or **Open Canvas Beside the Chat**, to open it in a tab.
 - Pick **Canvas** from the right panel's list, or press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>V</kbd> (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>V</kbd> on Windows and Linux).
-- Mention a canvas with `@` in the composer to attach it to a message.
+- Type `@` in the composer to attach a canvas to a message.
+- From a screen or mockup gallery, **Open on Canvas** moves the mockups onto one.
 
-Each canvas has one agent chat. **Show the chat** and **Go to the chat** jump to it, and the Designs list holds every canvas. From a screen or mockup gallery, **Open on Canvas** moves the mockups onto one.
+Each canvas has one agent chat: **Show the chat** and **Go to the chat** jump to it. The Designs list holds every canvas.
 
-## Screens and flows
+## Work with screens and flows
 
-A design canvas holds frames: rendered pages in device frames, linked by flow arrows. While the agent works, the card reads "Designing 3 screens".
+Screens are rendered pages in device frames, linked by flow arrows. While the agent works, the card reads "Designing 3 screens".
 
 | Action | What it does |
 | --- | --- |
-| Pan and zoom | Click the canvas, then scroll to pan and <kbd>⌘</kbd> scroll to zoom. **Zoom to Fit**, **Zoom to Selection** and **Zoom to 100%** are in the toolbar, with a **Minimap**. |
+| Pan and zoom | Click the canvas, then scroll to pan and <kbd>⌘</kbd> scroll to zoom. The toolbar has **Zoom to Fit**, **Zoom to Selection**, **Zoom to 100%** and a **Minimap**. |
 | **Play prototype** | Click through the screens. <kbd>Esc</kbd> stops. |
 | **Full Screen** | Shows one frame at full size. <kbd>Esc</kbd> exits. |
-| **Device Frames**, **Flow Arrows** | Show or hide the frames and the links. |
+| **Device Frames**, **Flow Arrows** | Show or hide the frames and links. |
 | **Light** / **Dark** | The look frames open in. `volt.canvas.frameTheme` sets the default. |
-| **Design the Next Screen** | Asks the agent for the screen that comes after this one, added next to it and linked. |
-| **Make Variations** | Asks for three different variations of a screen, side by side, with a recommendation. |
+| **Design the Next Screen** | Asks for the screen that comes after this one, added next to it and linked. |
+| **Make Variations** | Asks for three variations side by side, with a recommendation. |
 | **Copy HTML**, **Save as HTML File** | Takes a screen's markup out. |
-| **Open on the Scratch Board** | Sends a picture to Scratch. |
+| **Open on the Scratch Board** | Sends a picture to [Scratch](/docs/workspace/scratch). |
+
+## Lay out documents and decks
+
+The same canvas lays out pages: A4, Letter, 16:9 slide or square. Pages show as a spread on light paper, print at their size, and stream in while the agent writes ("Laying out 4 pages").
+
+<Screenshot src="/docs/shots/workspace/canvas-2.webp" alt="A document laid out as a spread of pages on a canvas" caption="A document as pages, ready to export." />
+
+- The **Pages** menu jumps to a page.
+- **All Pages** shows the spread. **One Page** shows one, with **Previous Page** and **Next Page** (<kbd>←</kbd> and <kbd>→</kbd>).
+- **Fit** and **Fill** set how a page fills the pane.
+
+### Export to PDF or PNG
+
+| **Export** menu | Result |
+| --- | --- |
+| **PDF** | A PDF of every page. |
+| **PDF of This Page** | One page. |
+| **PNG of This Page** | One picture. |
+| **PNG of Every Page** | A folder of pictures. |
+
+**Show in Folder** reveals the file afterwards. Export works in the Volt desktop app. Agents export with `canvas_export`, which saves into the project by default.
+
+## Comment on a design
+
+<Steps>
+<Step>
+Press <kbd>C</kbd>, then click an element or drag over a region. **Select Parent** climbs to the element around it.
+</Step>
+<Step>
+Write the comment. <kbd>Enter</kbd> adds it to the batch, and <kbd>⌘</kbd><kbd>Enter</kbd> sends it now.
+</Step>
+<Step>
+With **Batch edits**, annotations collect as numbered pins. **Send N to Agent** sends them together.
+</Step>
+</Steps>
+
+The **Comments** list has **Resolve**, **Reopen** and **Delete**. **Ask in Chat** asks about a screen without changing it. If the canvas's chat is not open, the message is copied so you can paste it there.
+
+## Restore a version
+
+The **Versions** menu lists every kept version as v1, v2 and so on, with the newest marked **Latest**.
+
+- Pick an older version to open it read-only ("Viewing v2"). **Back to Latest** returns.
+- **Restore** brings it back as a new version, so nothing newer is lost.
 
 ## Example: design an onboarding flow, then build it
 
@@ -50,13 +95,13 @@ src/theme.ts. Link the screens in order.
 ```
 </Step>
 <Step>
-The card reads "Designing 3 screens". Click it, then **Play prototype** to click through the flow as a user would.
+Click the card, then **Play prototype** to go through the flow as a user would.
 </Step>
 <Step>
-The reminder screen feels heavy. Choose **Make Variations** on it. Three versions appear side by side, with the agent's recommendation.
+The reminder screen feels heavy. Choose **Make Variations** on it. Three versions appear, with the agent's recommendation.
 </Step>
 <Step>
-Press <kbd>C</kbd>, click the time picker in the one you like, and write "Use this one, but default to 8:00". Press <kbd>⌘</kbd><kbd>Enter</kbd> to send it.
+Press <kbd>C</kbd>, click the time picker in the one you like, and write "Use this one, but default to 8:00". Press <kbd>⌘</kbd><kbd>Enter</kbd>.
 </Step>
 <Step>
 When it looks right, ask in the same chat:
@@ -68,71 +113,27 @@ reminder screen.
 </Step>
 </Steps>
 
-The agent reads the canvas with `canvas_read`, so it builds from the design you approved and not from a description of it.
+The agent reads the canvas with `canvas_read`, so it builds from the design you approved, not a description of it.
 
-## Documents, decks and pages
-
-The same canvas lays out documents as pages: A4, Letter, 16:9 slide or square. They are drawn as a spread on light paper and print at their size. Pages stream in as sheets while the agent writes them ("Laying out 4 pages").
-
-<Screenshot src="/docs/shots/workspace/canvas-2.webp" alt="A document laid out as a spread of pages on a canvas" caption="A document as pages, ready to export." />
-
-- The **Pages** menu jumps to a page.
-- **All Pages** shows the spread. **One Page** shows a single page with **Previous Page** and **Next Page** (<kbd>←</kbd> and <kbd>→</kbd>).
-- **Fit** and **Fill** set how a page fills the pane.
-
-### Export
-
-The **Export** menu offers:
-
-| Item | Result |
-| --- | --- |
-| **Export as PDF** | A PDF of every page. |
-| **PDF of This Page** | One page. |
-| **PNG of This Page** | One picture. |
-| **PNG of Every Page** | A folder of pictures. |
-
-After an export, **Show in Folder** reveals the file. Export works in the Volt desktop app. Agents export with `canvas_export`, which saves into the project by default.
-
-### Example: a client proposal as a PDF
+## Example: a client proposal as a PDF
 
 ```text
 Lay out a 4-page A4 proposal on a canvas from notes/acme-call.md: a cover, the problem in
 their words, our plan with a timeline, and pricing. Keep every number from the notes.
 ```
 
-Read it with **One Page** and <kbd>→</kbd>. Drag over the pricing table, comment "Add a yearly total row", and send it. Then open **Export** and choose **Export as PDF**. **Show in Folder** reveals the file to attach to your email.
+1. Read it with **One Page** and <kbd>→</kbd>.
+2. Press <kbd>C</kbd>, drag over the pricing table, comment "Add a yearly total row", and send it.
+3. Open **Export** and choose **PDF**. **Show in Folder** reveals the file to attach to your email.
 
 If the client prefers the earlier pricing, open **Versions**, pick that version and choose **Restore**.
-
-## Comment on a design
-
-<Steps>
-<Step>
-Press <kbd>C</kbd>, then click an element in a screen or drag over a region. **Select Parent** climbs to the element around it.
-</Step>
-<Step>
-Write the comment. <kbd>Enter</kbd> adds it to the batch, and <kbd>⌘</kbd><kbd>Enter</kbd> sends it now.
-</Step>
-<Step>
-With **Batch edits**, annotations collect as numbered pins. **Send N to Agent** sends them together.
-</Step>
-</Steps>
-
-The **Comments** list shows every comment with **Resolve**, **Reopen** and **Delete**. **Ask in Chat** asks a question about a screen without changing it. If the canvas's chat is not open, the message is copied so you can paste it in the chat that made the canvas.
-
-## Versions
-
-Every kept version of a canvas is in the **Versions** menu, labelled v1, v2 and so on, with the newest marked **Latest**.
-
-- Picking an older version opens it read-only ("Viewing v2"). **Back to Latest** returns.
-- **Restore** brings an older version back. A restore lands as a new version, so nothing newer is lost.
 
 ## What agents use
 
 | Tool | What it does |
 | --- | --- |
 | `canvas_render` | Makes a canvas of screens or pages. |
-| `canvas_update` | Changes screens or pages on a canvas. |
+| `canvas_update` | Changes screens or pages. |
 | `canvas_read` | Reads a canvas and your comments. |
 | `canvas_export` | Exports pages as PDF or PNG. |
 
@@ -140,13 +141,13 @@ Rendered pages can use a built-in UI kit for devices, flows and prototypes.
 
 ## Settings
 
-These are on the **Canvas & Scratch** settings page.
+On the **Canvas & Scratch** settings page.
 
-| Setting | Default | Description |
+| Setting | Default | What it does |
 | --- | --- | --- |
-| `volt.canvas.enabled` | `true` | Let agents show design canvases: boards of live screens you pan, play and comment on (`canvas_render`, `canvas_update`, `canvas_read`). |
-| `volt.canvas.frameTheme` | `auto` | The look canvas frames open in when the agent fixed none: `auto`, `light` or `dark`. Auto follows the Volt theme. |
-| `volt.canvas.openBeside` | `false` | Open a new design canvas in a tab beside the chat as well as in the reply. |
+| `volt.canvas.enabled` | `true` | Lets agents show design canvases (`canvas_render`, `canvas_update`, `canvas_read`). |
+| `volt.canvas.frameTheme` | `auto` | The look frames open in when the agent fixed none: `auto`, `light` or `dark`. Auto follows the Volt theme. |
+| `volt.canvas.openBeside` | `false` | Opens a new canvas in a tab beside the chat as well as in the reply. |
 
 ## Next steps
 

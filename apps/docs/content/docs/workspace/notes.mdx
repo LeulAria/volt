@@ -1,26 +1,28 @@
 ---
 title: Notes
 description: >-
-  The Notes page in Volt: rich text notes with checklists, tables, images and drawings, pinned
-  notes and search, sending a note to a chat, editing an agent's plan with Edit in Notes, and how
-  agents read and write notes.
+  Write rich notes with checklists, tables, images and drawings, send a note to a chat, have an agent
+  build it as a plan, edit an agent's plan, and export notes as Markdown.
 icon: NotebookPen
+keywords: [notepad, checklist, todo list, meeting notes, edit plan, markdown export, handover, spec]
 ---
 
-Notes is a page for rich notes that you and your agents both read and write. Collect what you know in a note, then hand it to a chat when it is ready to become work.
+Notes are rich pages that you and your agents both read and write. Collect what you know, then hand the note to a chat when it is ready to become work.
 
 <Screenshot src="/docs/shots/workspace/notes.webp" alt="A note open beside the chat: the Release checklist the agent wrote, with its checklist" caption="A note the agent wrote, open beside the chat." />
 
 ## Open Notes
 
-- Run **Open Notes** for the full page, or **Open Notes Beside Chat** to keep the chat in view.
-- Click a note card in a chat. It opens the note beside the chat.
+- Run **Open Notes** for the full page, or **Open Notes Beside Chat** to keep the chat in view. **Open as Full Page** moves a note from the side to the whole window.
+- Click a note card in a chat to open that note beside it.
 
-The **Notes List** groups notes by **Pinned**, **Today**, **Yesterday**, **Previous 7 Days**, **Previous 30 Days** and **Older**. **Search notes** filters the list, and **New Note** starts one. **Open as Full Page** moves a note from the side to the whole window.
+The **Notes List** groups notes by **Pinned**, **Today**, **Yesterday**, **Previous 7 Days**, **Previous 30 Days** and **Older**. **Search notes** filters it, and **New Note** starts one.
 
 ## Write a note
 
-The first line is the **Title**. The formatting menu covers:
+The first line is the **Title**. The toolbar formats the rest:
+
+<Screenshot src="/docs/shots/workspace/notes-2.webp" alt="A note about CSV export on the Notes page, with the Text Style menu open from the formatting toolbar" caption="Text styles in the formatting toolbar." />
 
 | Group | Options |
 | --- | --- |
@@ -32,28 +34,25 @@ The first line is the **Title**. The formatting menu covers:
 | **Text Size** | **Small**, **Normal**, **Large** or **Huge**. |
 | **Alignment** | **Left**, **Centre** or **Right**. |
 | **Letter Case** | **UPPERCASE**, **lowercase**, **Sentence case**, **Capitalize Each Word**. |
-| Blocks | **Table**, **Divider**, code, **Image**. |
+| Blocks | **Table**, **Divider**, code, **Image**, **Drawing**. |
 
-**Pin Note** keeps a note at the top of the list. **Delete Note** removes it, with **Undo** right after.
-
-### Images
-
-**Add Images** puts pictures in a note. **View and Mark Up** opens one in the image viewer.
-
-### Drawings
-
-**Drawing** adds a drawing block to a note. Double-click an empty drawing to draw, or choose **Edit Drawing**. The drawing opens on a board, and everything on that board shows in the note.
+- **Images.** **Add Images** puts pictures in a note. **View and Mark Up** opens one in the image viewer.
+- **Drawings.** **Drawing** adds a drawing block. Double-click an empty one, or choose **Edit Drawing**, to draw on a board. Everything on the board shows in the note.
+- **Pin Note** keeps a note at the top of the list. **Delete Note** removes it, with **Undo** right after.
 
 ## Send a note to a chat
+
+Choose **Send** in the note. Select text first to send only that part.
+
+<Screenshot src="/docs/shots/workspace/notes-3.webp" alt="A note's Send menu open, with Send to New Chat, Open in New Chat and Implement as a Plan" caption="Where a note can go." />
 
 | Action | What it does |
 | --- | --- |
 | **Add Note to Chat** | Attaches the whole note to the chat beside it. |
 | **Add Selection to Chat** | Attaches only the selected part. |
-| **Send to New Chat** | Starts a new chat with the note. It starts now, and you stay in Notes. |
+| **Send to New Chat** | Starts a new chat with the note now. You stay in Notes. |
+| **Open in New Chat** | Opens a new chat with the note as a draft to add to. |
 | **Implement as a Plan** | A new chat builds what the note describes. |
-
-When you send, you choose **Whole note** or the selection, and where it goes: into the chat beside the note, or to a new chat, either started now or as a draft to add to.
 
 ### Example: turn call notes into a feature
 
@@ -67,10 +66,10 @@ You take notes during a customer call:
 > - [ ] Ask Sam whether refunds are separate rows
 
 1. After the call, tick off the question and write down the answer.
-2. Select the lines that matter and leave out the small talk.
+2. Select the lines that matter.
 3. Choose **Implement as a Plan**. A new chat builds what the note describes, and you stay in Notes.
 
-To talk it over first, use **Add Selection to Chat** instead and ask:
+To talk it over first, use **Add Selection to Chat** and ask:
 
 ```text
 What is missing from this before you could build it? List questions only.
@@ -78,9 +77,7 @@ What is missing from this before you could build it? List questions only.
 
 Copy the answers you settle on back into the note, so the next person finds them.
 
-## Edit a plan in Notes
-
-A plan an agent proposes can be edited as a note.
+## Edit an agent's plan
 
 <Steps>
 <Step>
@@ -90,17 +87,17 @@ On a plan card in a chat, choose **Edit in Notes** (command: **Open Plan in Note
 Edit the plan. The note is marked "Plan from a chat. What you change here changes the plan there."
 </Step>
 <Step>
-Choose **Approve & Implement** to start it. **Open Chat** returns to the chat.
+Choose **Approve & Implement** to start it. **Show Chat** returns to the chat.
 </Step>
 </Steps>
 
 If the chat the plan came from is no longer open, use **Send** to start a new chat with it.
 
-## Notes and agents
+## Have an agent write a note
 
-Agents write notes with `note_write` and read them with `note_read`. When an agent writes a note, the chat shows a note card that opens the note beside the chat.
+Agents write notes with `note_write` and read them with `note_read`. A note an agent writes shows as a card in the chat; click it to open the note beside the chat.
 
-### Example: have an agent write the handover
+### Example: a handover note
 
 At the end of a long chat:
 
@@ -109,7 +106,7 @@ Write a note called "Billing migration: handover". What is done, what is left as
 checklist, the commands to run it locally, and the two decisions we made and why.
 ```
 
-A note card appears in the reply. Click it to read the note beside the chat, fix what is off, and choose **Pin Note**. Tomorrow, open a new chat, choose **Add Note to Chat**, and say "Continue with the first open item".
+Click the note card, fix what is off, and choose **Pin Note**. Tomorrow, open a new chat, choose **Add Note to Chat**, and say "Continue with the first open item".
 
 ## Copy and export
 

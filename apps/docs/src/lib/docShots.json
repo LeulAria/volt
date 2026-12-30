@@ -3,29 +3,89 @@
     970,
     1148
   ],
+  "/docs/shots/agents/chats-3.webp": [
+    2880,
+    1800
+  ],
   "/docs/shots/agents/chats.webp": [
     2000,
     1250
+  ],
+  "/docs/shots/agents/composer-2.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/agents/composer-3.webp": [
+    2880,
+    1800
   ],
   "/docs/shots/agents/composer.webp": [
     1192,
     440
   ],
+  "/docs/shots/agents/context-and-compaction-2.webp": [
+    2880,
+    1800
+  ],
   "/docs/shots/agents/context-and-compaction.webp": [
     480,
     620
+  ],
+  "/docs/shots/agents/models-and-providers-2.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/agents/models-and-providers-3.webp": [
+    2880,
+    1800
   ],
   "/docs/shots/agents/models-and-providers.webp": [
     1240,
     920
   ],
+  "/docs/shots/agents/modes-and-access-2.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/agents/modes-and-access-3.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/agents/modes-and-access-4.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/agents/modes-and-access-5.webp": [
+    2880,
+    1800
+  ],
   "/docs/shots/agents/modes-and-access.webp": [
     900,
     800
   ],
+  "/docs/shots/agents/queue-and-steering-2.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/agents/queue-and-steering.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/agents/side-chats-and-subagents-2.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/agents/side-chats-and-subagents-3.webp": [
+    2880,
+    1800
+  ],
   "/docs/shots/agents/side-chats-and-subagents.webp": [
     2000,
     1250
+  ],
+  "/docs/shots/agents/tab-prediction-2.webp": [
+    2880,
+    1800
   ],
   "/docs/shots/agents/tab-prediction.webp": [
     1520,
@@ -35,9 +95,25 @@
     804,
     954
   ],
+  "/docs/shots/agents/voice-2.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/agents/voice-3.webp": [
+    2880,
+    1800
+  ],
   "/docs/shots/agents/voice.webp": [
     1112,
     834
+  ],
+  "/docs/shots/agents/worktrees-and-run-groups-3.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/agents/worktrees-and-run-groups-4.webp": [
+    2880,
+    1800
   ],
   "/docs/shots/agents/worktrees-and-run-groups.webp": [
     1240,
@@ -79,6 +155,82 @@
     2000,
     1250
   ],
+  "/docs/shots/providers/anthropic.webp": [
+    1440,
+    580
+  ],
+  "/docs/shots/providers/antigravity.webp": [
+    1440,
+    840
+  ],
+  "/docs/shots/providers/claude.webp": [
+    1440,
+    840
+  ],
+  "/docs/shots/providers/codex.webp": [
+    1440,
+    840
+  ],
+  "/docs/shots/providers/cursor.webp": [
+    1440,
+    840
+  ],
+  "/docs/shots/providers/fx.webp": [
+    1440,
+    840
+  ],
+  "/docs/shots/providers/gemini.webp": [
+    1440,
+    580
+  ],
+  "/docs/shots/providers/grok.webp": [
+    1440,
+    840
+  ],
+  "/docs/shots/providers/index.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/providers/kimi.webp": [
+    1440,
+    840
+  ],
+  "/docs/shots/providers/lm-studio.webp": [
+    1440,
+    840
+  ],
+  "/docs/shots/providers/muse.webp": [
+    1440,
+    840
+  ],
+  "/docs/shots/providers/ollama.webp": [
+    1440,
+    840
+  ],
+  "/docs/shots/providers/openai-compatible-2.webp": [
+    1440,
+    660
+  ],
+  "/docs/shots/providers/openai-compatible.webp": [
+    1440,
+    580
+  ],
+  "/docs/shots/providers/openai.webp": [
+    1440,
+    580
+  ],
+  "/docs/shots/providers/opencode.webp": [
+    1440,
+    840
+  ],
+  "/docs/shots/providers/openrouter.webp": [
+    1440,
+    580
+  ],
+  "/docs/shots/providers/pi.webp": [
+    1440,
+    840
+  ],
   "/docs/shots/remote/cloud-machines.webp": [
     1030,
     600
@@ -103,6 +255,10 @@
     1600,
     840
   ],
+  "/docs/shots/tools/automations-2.webp": [
+    2880,
+    1800
+  ],
   "/docs/shots/tools/automations.webp": [
     2000,
     1250
@@ -123,33 +279,121 @@
     2000,
     1250
   ],
+  "/docs/shots/workspace/artifacts-2.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/workspace/artifacts-3.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/workspace/artifacts-4.webp": [
+    2880,
+    1800
+  ],
   "/docs/shots/workspace/artifacts.webp": [
     1440,
     900
+  ],
+  "/docs/shots/workspace/browser-2.webp": [
+    1090,
+    1800
   ],
   "/docs/shots/workspace/browser.webp": [
     2000,
     1250
   ],
+  "/docs/shots/workspace/canvas-2.webp": [
+    2880,
+    1800
+  ],
   "/docs/shots/workspace/canvas.webp": [
     1376,
+    1800
+  ],
+  "/docs/shots/workspace/changes-and-review-2.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/workspace/changes-and-review-5.webp": [
+    2880,
     1800
   ],
   "/docs/shots/workspace/changes-and-review.webp": [
     2000,
     1250
   ],
+  "/docs/shots/workspace/commits-and-pull-requests.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/workspace/devices-2.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/workspace/devices-3.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/workspace/devices.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/workspace/git-graph-2.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/workspace/git-graph-3.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/workspace/git-graph-4.webp": [
+    2880,
+    1800
+  ],
   "/docs/shots/workspace/git-graph.webp": [
     1376,
     1120
+  ],
+  "/docs/shots/workspace/notes-2.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/workspace/notes-3.webp": [
+    2880,
+    1800
   ],
   "/docs/shots/workspace/notes.webp": [
     1376,
     1120
   ],
+  "/docs/shots/workspace/pr-review-3.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/workspace/pr-review.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/workspace/scratch-3.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/workspace/scratch-4.webp": [
+    2880,
+    1800
+  ],
   "/docs/shots/workspace/scratch.webp": [
     2000,
     1250
+  ],
+  "/docs/shots/workspace/terminals-and-run-2.webp": [
+    2880,
+    1800
+  ],
+  "/docs/shots/workspace/terminals-and-run-4.webp": [
+    2880,
+    1800
   ],
   "/docs/shots/workspace/terminals-and-run.webp": [
     2000,

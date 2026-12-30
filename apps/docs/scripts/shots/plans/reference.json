@@ -1,0 +1,107 @@
+{
+  "section": "reference",
+  "shots": [
+    {
+      "id": "reference/cli",
+      "page": "reference/cli.mdx",
+      "alt": "The Command Palette with Shell Command: Install 'volt' command in PATH selected",
+      "caption": "Install the volt command from the Command Palette.",
+      "scene": [
+        {
+          "key": "Cmd+Shift+P",
+          "after": 600
+        },
+        {
+          "type": "Shell Command: Install"
+        },
+        {
+          "wait": 1000
+        },
+        {
+          "move": [1200, 800]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "reference/host-tools",
+      "page": "reference/host-tools.mdx",
+      "alt": "A chat reply with the tool calls the agent made listed above its answer",
+      "caption": "Tool calls show in the chat as the agent works.",
+      "scene": [
+        {
+          "key": "Cmd+N",
+          "after": 2500
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context"
+        },
+        {
+          "type": "Use instant_grep to find where the cart total is computed, then run the tests and summarise both in two sentences."
+        },
+        {
+          "click": "Send",
+          "after": 4000
+        },
+        {
+          "waitFor": "![...document.querySelectorAll('[aria-label]')].some(e => /^Stop\\b/.test(e.getAttribute('aria-label')) && e.getBoundingClientRect().width > 0)",
+          "timeout": 180000
+        },
+        {
+          "wait": 1500
+        },
+        {
+          "clickMatch": "^(Ran|Explored|Searched|Used|Worked) .+",
+          "optional": true,
+          "after": 800
+        },
+        {
+          "move": [1100, 120]
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "reference/troubleshooting",
+      "page": "reference/troubleshooting.mdx",
+      "alt": "The access picker open above the composer, with Supervised, Auto-accept edits, Auto and Full access",
+      "caption": "Change how often a chat asks in the access picker.",
+      "scene": [
+        {
+          "key": "Cmd+N",
+          "after": 2500
+        },
+        {
+          "click": "Full access",
+          "after": 900
+        },
+        {
+          "hover": "Supervised"
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "reference/troubleshooting-2",
+      "page": "reference/troubleshooting.mdx",
+      "alt": "The Command Palette with Developer: Open Logs Folder typed in and selected",
+      "caption": "Open the logs folder from the Command Palette.",
+      "scene": [
+        {
+          "key": "Cmd+Shift+P",
+          "after": 600
+        },
+        {
+          "type": "Developer: Open Logs Folder"
+        },
+        {
+          "wait": 1000
+        },
+        {
+          "move": [1200, 800]
+        }
+      ],
+      "clip": null
+    }
+  ]
+}

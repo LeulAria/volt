@@ -1,57 +1,60 @@
 ---
 title: Web and phone
 description: >-
-  Open Volt in a browser with npx volt-run, sign in at your Volt address, and pair a phone or
-  another computer so you can follow and steer your agents from anywhere.
+  Open Volt in a browser with npx volt-run, sign in with a pairing code, and follow your agents from
+  a phone or another computer. Every volt-run command and option.
 icon: Smartphone
+keywords:
+  - browser
+  - volt-run
+  - web app
+  - mobile app
+  - Android
+  - iOS
+  - headless server
+  - pairing code
 ---
 
-import { Step, Steps } from "fumadocs-ui/components/steps";
-
-This page shows how to use Volt in a browser and on a phone.
+Use Volt in a browser tab or on your phone. Both connect to the agent server on your computer, so a chat you start in
+one is in the others.
 
 <Screenshot src="/docs/shots/remote/web-and-phone.webp" alt="The Remote Control prompt: pick up anywhere, private by design, pair in seconds, with Turn On Remote Control" caption="Turn on Remote Control to follow chats from a phone or browser." />
 
-Volt's agent server runs on your computer. It runs the agents and keeps the chat history. The desktop app, a browser tab
-and the phone app are all windows onto that same server, so a chat you start in one is in the others.
+## Open Volt in your browser
 
-## Volt in your browser
+You need Node.js 20 or newer.
 
 ```bash
 npx volt-run
 ```
 
-This starts Volt on your computer and opens it in a browser tab: your agents, chats, files, terminals and Git, in the
-same workbench as the Volt app. You need Node.js 20 or newer.
-
+Your agents, chats, files, terminals and Git open in the same workbench as the Volt app, with the same profile.
 `volt-run` takes the quickest way to a running server:
 
-1. **Volt is already running.** It opens that one. The Volt app starts the same server.
-2. **Volt is installed.** It runs the server from the installed app. Nothing is downloaded.
-3. **Otherwise** it downloads Volt once for your platform from its GitHub release, checks the SHA-256 and keeps it in `~/.volt/runtime`. Later starts skip the download.
-
-Your chats and settings are the Volt app's own, in the same profile.
+| When | What it does |
+| --- | --- |
+| Volt is running | Opens that server. |
+| Volt is installed | Runs the server from the installed app. Nothing is downloaded. |
+| Otherwise | Downloads Volt once from its GitHub release, checks the SHA-256 and keeps it in `~/.volt/runtime`. |
 
 ## Sign in
 
-- **On the same computer**, the browser signs in by itself.
-- **On another device**, you need your Volt address and a pairing code. Your Volt address is the address your agent server listens on, which `volt-run` prints. Open the pairing link, or open the address and enter the code on its sign-in page.
-
-Without a code nobody else gets in. Each code is valid for 10 minutes.
+On the same computer, the browser signs in by itself. On another device, open the pairing link, or open the Volt address
+that `volt-run` prints and enter the code. Nobody gets in without a code, and each is valid for 10 minutes.
 
 ### Keep your addresses at getvolt.dev
 
-You can sign in to this website with Google to keep a list of your Volt addresses.
+An optional account keeps a list of your Volt addresses.
 
 1. Open [getvolt.dev/login](/login) and choose **Continue with Google**.
 2. On your [account page](/account), add each Volt by name and address, for example your relay's address.
 3. From any browser, sign in and choose **Open** next to a Volt.
 
-Your Volt still asks for its own code. To get one, open **Settings > Devices > Add Device** in Volt. It shows a code and a
-QR code. Enter the code on your Volt's sign-in page, or scan the QR code with the phone app.
+Your Volt still asks for its own code. Get one from **Settings > Devices > Add Device**, as a code or a QR code for the
+phone app.
 
-The website stores your name, email, picture and the addresses you add. Your code and chats stay on your Volt. The account
-is optional: the address form on the login page works without one.
+The website stores your name, email, picture and the addresses you add. Your code and chats stay on your Volt. The
+address form on the login page works without an account.
 
 ## Pair a phone or another computer
 
@@ -60,42 +63,34 @@ is optional: the address form on the login page works without one.
 
 ### Let other devices reach your computer
 
-```bash
-npx volt-run --host 0.0.0.0
-```
+| The device is | Run |
+| --- | --- |
+| On your network | `npx volt-run --host 0.0.0.0` |
+| Anywhere, with `cloudflared` installed here | `npx volt-run --tunnel cloudflare` |
+| Anywhere, through a server you can SSH into | `npx volt-run --ssh you@server.example.com` |
 
-This listens on your network and prints a pairing link and a QR code. For a device on another network, open a tunnel
-instead: `npx volt-run --tunnel cloudflare` (a private https link, no account needed, with `cloudflared` installed) or
-`npx volt-run --ssh you@server.example.com` (through a server you can SSH into). These are the ways Add a Device offers
-in Volt, with the same links and code.
+Each prints a pairing link and a QR code. Volt's own [Add Device](/docs/remote/remote-devices#add-a-device) offers the
+same ways.
+
+<Screenshot src="/docs/shots/remote/web-and-phone-2.webp" alt="Add Device with Cloudflare Tunnel selected and its checklist, before the tunnel is started" caption="Add Device in Volt offers the same tunnels as volt-run." />
 
 </Step>
 <Step>
 
 ### Open the link or scan the code
 
-Open the link on the other device, or scan the QR code with the Volt phone app. That device is now paired. It can follow
-and steer your agents.
-
-</Step>
-<Step>
-
-### Make a new code when you need one
-
-```bash
-npx volt-run pair
-```
+Open the link on the other device, or scan the QR code with the Volt phone app. For a new code, run
+`npx volt-run pair`.
 
 </Step>
 </Steps>
 
-List paired devices with `npx volt-run devices` and remove one with `npx volt-run devices remove <id>`, or use
-**Settings > Devices** in Volt. A paired device is pinned by its certificate fingerprint, which
-the Add Device window shows.
+Manage paired devices with `npx volt-run devices`, or in **Settings > Devices**. A paired device is pinned by its
+certificate fingerprint, which the Add Device window shows.
 
 ### A computer you reach over SSH
 
-Forward the port instead of opening it to the network, and pair your own browser:
+Forward the port instead of opening it to the network:
 
 ```bash
 npx volt-run --port 47100 --no-open      # on the server
@@ -104,80 +99,86 @@ ssh -L 47100:127.0.0.1:47100 you@server  # on your computer
 # then open http://127.0.0.1:47100/ on your computer and type the code
 ```
 
-On a bare Linux server, Volt needs the desktop libraries even without a window:
-`sudo apt install libgtk-3-0 libnss3 libgbm1 libasound2` on Debian or Ubuntu, or
-`sudo dnf install gtk3 nss mesa-libgbm alsa-lib` on Fedora.
+A bare Linux server needs the desktop libraries, even without a window:
+
+```bash
+sudo apt install libgtk-3-0 libnss3 libgbm1 libasound2   # Debian, Ubuntu
+sudo dnf install gtk3 nss mesa-libgbm alsa-lib           # Fedora
+```
 
 ## Example: check on your agents from a train
 
 You leave with two agents still working, and your phone will be on mobile data. You need `cloudflared` installed.
 
-1. On your computer, open a tunnel and print a code:
-
-```bash
-npx volt-run pair --tunnel cloudflare
-```
-
-2. Scan the QR code with your phone. The code works for 10 minutes, so do this before you leave.
-3. On the train, open a chat, read what the agent did and send the next message.
-4. Back at your desk, check what is paired and close the tunnel:
+1. Before you leave, run `npx volt-run pair --tunnel cloudflare` and scan the QR code within 10 minutes.
+2. On the train, open a chat, read what the agent did and send the next message.
+3. Back at your desk, check what is paired and close the tunnel:
 
 ```bash
 npx volt-run devices
 npx volt-run tunnel stop
 ```
 
-`devices` lists each device with its id, its name and whether it is connected. After `tunnel stop`, the tunnel's address
-no longer reaches your computer.
+`devices` lists each device's id, name and whether it is connected. After `tunnel stop`, the address no longer reaches
+your computer.
 
 ## The phone app
 
-The phone app is the Volt workbench in a phone shell, with phone navigation, sheets and phone-sized rows. It includes
-voice chat: the phone runs only the audio, and the agent server on your computer runs the tools.
+The phone app is the Volt workbench with phone navigation, sheets and phone-sized rows. It includes
+[voice chat](/docs/agents/voice): the phone runs only the audio, and your computer runs the tools.
 
-- **Android:** the app is signed for release.
-- **iOS:** the app is a simulator build for now. It runs in the iOS Simulator on Apple silicon until iOS release signing is set up.
-- The web and phone apps do not draw live components in replies yet.
+| App | Status |
+| --- | --- |
+| Android | Signed for release. |
+| iOS | A simulator build for now. It runs in the iOS Simulator on Apple silicon until release signing is set up. |
+
+The web and phone apps do not draw live components in replies yet.
 
 ## Commands
 
-```text
-npx volt-run                      start Volt and open it (the default)
-npx volt-run stop                 stop Volt's agent server
-npx volt-run status               whether Volt is running, where, from which build, its tunnels and devices
-npx volt-run pair                 a QR code, link and pairing code for a phone or another computer
-npx volt-run tunnel [kind]        open a tunnel (cloudflare or ssh); with no kind, show the tunnels
-npx volt-run tunnel stop [kind]   close the tunnels, or one of them
-npx volt-run devices              list paired devices
-npx volt-run devices remove <id>  remove a paired device
-npx volt-run clean                delete the builds volt-run downloaded
-```
+| Command | What it does |
+| --- | --- |
+| `npx volt-run` | Start Volt and open it |
+| `npx volt-run stop` | Stop the agent server |
+| `npx volt-run status` | Show whether Volt is running, where, from which build, its tunnels and devices |
+| `npx volt-run pair` | Print a QR code, link and pairing code |
+| `npx volt-run tunnel [kind]` | Open a `cloudflare` or `ssh` tunnel; with no kind, show the tunnels |
+| `npx volt-run tunnel stop [kind]` | Close the tunnels, or one of them |
+| `npx volt-run devices` | List paired devices |
+| `npx volt-run devices remove <id>` | Remove a paired device |
+| `npx volt-run clean` | Delete the builds `volt-run` downloaded |
 
 | Option | What it does |
 | --- | --- |
 | `-p, --port <n>` | Listen on this port. The default is the profile's own, between 47100 and 47899. |
-| `--host <addr>` | Listen on this address. `0.0.0.0` lets phones and computers on your Wi-Fi or tailnet pair. |
+| `--host <addr>` | Listen on this address. `0.0.0.0` lets devices on your Wi-Fi or tailnet pair. |
 | `--tunnel <kind>` | With `start` or `pair`: open a tunnel first, `cloudflare` or `ssh`. |
 | `--ssh <target>` | The server for an SSH tunnel: `you@server`, `host:2222` or a `Host` from `~/.ssh/config`. |
 | `--ssh-port <n>` | The port devices open on that server. The default is 8799. |
 | `--ssh-url <url>` | What devices open when it is not `http://<server>:<port>`. |
 | `--no-open` | Do not open the browser. |
-| `-d, --detach` | Start in the background and return. It stops by itself after 15 minutes with no browser or window. |
+| `-d, --detach` | Start in the background and return. It stops after 15 minutes with no browser or window. |
 | `--profile <dir>` | Use another Volt profile. |
 | `--app <path>` | Run this Volt build: `Volt.app`, an install folder or a Volt checkout. |
 | `--download` | Use a downloaded build even when Volt is installed. |
 | `--release <v>` | Download this Volt version, or `latest`. |
 | `--channel <c>` | `stable`, `beta` or `nightly`. |
-| `--log <level>` | The agent server's log level: `trace`, `debug`, `info`, `warn`, `error`, `critical` or `off`. |
-| `--verbose` | Print the agent server's log as it runs. |
+| `--log <level>` | The server's log level: `trace`, `debug`, `info`, `warn`, `error`, `critical` or `off`. |
+| `--verbose` | Print the server's log as it runs. |
 
-In the foreground, <kbd>Ctrl</kbd> <kbd>C</kbd> stops Volt. It saves your chats first. `BROWSER=none` never opens a
-browser, and `VOLT_RUN_CACHE` moves the downloaded builds.
+In the foreground, <kbd>Ctrl</kbd><kbd>C</kbd> saves your chats and stops Volt. `BROWSER=none` never opens a browser, and
+`VOLT_RUN_CACHE` moves the downloaded builds.
 
 ## Requirements
 
 - Node.js 20 or newer.
 - macOS, Windows or Linux, on x64 or arm64. Linux also runs on armhf.
-- Volt 0.0.6 or newer. Older Volt apps cannot sign a browser in, so `volt-run` downloads a newer build instead.
+- Volt 0.0.6 or newer. Older apps cannot sign a browser in, so `volt-run` downloads a newer build.
 
-To run chats on that other computer rather than only view them from it, see [Cloud machines](/docs/remote/cloud-machines#connect-your-own-computer).
+## Next steps
+
+<Cards>
+  <Card title="Remote devices" href="/docs/remote/remote-devices" description="Pair and manage devices from Volt Settings." />
+  <Card title="Cloud machines" href="/docs/remote/cloud-machines#connect-your-own-computer" description="Run chats on that other computer, not only view them." />
+  <Card title="Volt Relay" href="/docs/remote/relay" description="One link that works from any network." />
+</Cards>

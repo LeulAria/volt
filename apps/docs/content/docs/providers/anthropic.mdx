@@ -1,0 +1,81 @@
+---
+title: Anthropic
+description: >-
+  Use Claude models in Volt with an Anthropic API key: get a key, add it, set the base URL, choose models, set
+  temperature and thinking, and fix common problems.
+icon: brand:anthropic
+keywords: [anthropic api key, sk-ant, claude api, pay per token, claude models, api billing, console]
+---
+
+**Anthropic** calls Claude models directly with an API key, billed per token. To use a Claude plan instead, use
+[Claude](/docs/providers/claude). You can have both: they are separate in the model picker.
+
+## What you need
+
+| | |
+| --- | --- |
+| Key | An Anthropic API key (`sk-ant-…`), from [console.anthropic.com](https://console.anthropic.com/settings/keys) |
+| Default Base URL | `https://api.anthropic.com` |
+
+## Add a key
+
+<Screenshot src="/docs/shots/providers/anthropic.webp" alt="The Add API provider form with Anthropic picked: name, API key, base URL and model id" caption="Add Anthropic with Add API provider." />
+
+<Steps>
+<Step>
+
+Open **Volt Settings › Providers & Models** and choose **Add API provider**.
+
+</Step>
+<Step>
+
+Set **Provider** to **Anthropic** and paste the key in **API key**. Leave **Base URL** empty.
+
+</Step>
+<Step>
+
+Choose **Connect**. Volt saves the key in the OS keychain and lists the models.
+
+</Step>
+<Step>
+
+Start a chat and pick one of them under the composer.
+
+</Step>
+</Steps>
+
+To change the key later, choose **Replace Key** on the provider's page.
+
+## Change the Base URL
+
+To go through a proxy or a gateway, set **Base URL** under **Connection** and choose **Save**. The model list reloads.
+Empty uses the default. Do not add `/v1`: Volt adds it.
+
+## Models
+
+The picker lists the Claude models your key can use. Turn off the ones you do not want under **Models**.
+
+## Sampling
+
+Open a model's page and find **Sampling**. An empty field uses Anthropic's default.
+
+- Claude takes **Temperature** or **Top P**, not both, and up to 1.
+- While extended thinking is on, it takes neither.
+- **Max output tokens** is at least 1,024.
+
+## Troubleshooting
+
+- **API key reads Not set:** choose **Add Key** and paste it.
+- **Models are listed but chats fail:** without a working key Volt still shows a short built-in list. Choose
+  **Replace Key**.
+- **The list looks too short:** Anthropic did not return yours. Check the key, your network and **Base URL**, then choose
+  **Check providers now**.
+- **You expected your Claude plan to pay:** a key bills per token. Pick a model under [Claude](/docs/providers/claude).
+
+## Next steps
+
+<Cards>
+  <Card title="Claude" href="/docs/providers/claude" description="Use your Claude plan through Claude Code." />
+  <Card title="Usage" href="/docs/agents/usage" description="An estimate of what your API models cost." />
+  <Card title="Credentials" href="/docs/security/credentials" description="How keys are stored and sent." />
+</Cards>
