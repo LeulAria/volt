@@ -23,6 +23,7 @@
 	--volt-auto-cal-grid-soft: color-mix(in srgb, var(--vscode-foreground) 3.5%, transparent);
 	--volt-auto-cal-mono: var(--monaco-monospace-font, ui-monospace, 'SF Mono', Menlo, monospace);
 	--volt-auto-cal-surface: var(--vscode-editorWidget-background, var(--vscode-editor-background, #1e1e1e));
+	--volt-auto-cal-now: #f2878f;
 	position: relative;
 	border: 1px solid var(--volt-auto-line);
 	border-radius: 12px;
@@ -37,6 +38,7 @@
 	--volt-auto-cal-ok: #3f8f24;
 	--volt-auto-cal-fail: #d33a4f;
 	--volt-auto-cal-run: #2563eb;
+	--volt-auto-cal-now: #e5484d;
 }
 
 .volt-auto-cal:focus-visible {
@@ -91,7 +93,7 @@
 	border-radius: 4px;
 	background: var(--volt-auto-fill);
 	color: var(--volt-auto-muted);
-	font-family: var(--volt-auto-cal-mono);
+	font-variant-numeric: tabular-nums;
 	font-size: 10.5px;
 	line-height: 15px;
 }
@@ -163,69 +165,147 @@
 	pointer-events: none;
 }
 
-/* ---- Hover card: one element, moved and refilled ---- */
+/* ---- Hover card: one element, moved and refilled; it takes the pointer, so its buttons work ---- */
 
 .volt-auto-cal-tip {
 	position: absolute;
 	top: 0;
 	left: 0;
 	z-index: 40;
-	min-width: 180px;
-	max-width: 300px;
-	padding: 10px 12px;
-	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 13%, transparent);
-	border-radius: 10px;
+	box-sizing: border-box;
+	width: 300px;
+	padding: 12px 14px 12px;
+	border-radius: 12px;
 	background: var(--volt-auto-cal-surface);
-	box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34), 0 1px 3px rgba(0, 0, 0, 0.2);
+	box-shadow:
+		0 0 0 1px color-mix(in srgb, var(--vscode-foreground) 12%, transparent),
+		0 12px 32px rgba(0, 0, 0, 0.36),
+		0 2px 6px rgba(0, 0, 0, 0.18);
 	color: var(--volt-auto-soft);
 	font-size: 12px;
 	line-height: 18px;
 	pointer-events: none;
 	opacity: 0;
 	visibility: hidden;
-	transition: opacity 80ms ease;
+	transition: opacity 90ms ease;
+}
+
+.monaco-workbench.vs .volt-auto-cal-tip,
+.monaco-workbench.hc-light .volt-auto-cal-tip {
+	box-shadow:
+		0 0 0 1px color-mix(in srgb, var(--vscode-foreground) 12%, transparent),
+		0 10px 28px rgba(0, 0, 0, 0.12),
+		0 1px 3px rgba(0, 0, 0, 0.06);
 }
 
 .volt-auto-cal-tip.visible {
 	opacity: 1;
 	visibility: visible;
+	pointer-events: auto;
 }
 
 .volt-auto-cal-tip .head {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	margin-bottom: 4px;
 	color: var(--volt-auto-fg);
 	font-size: 13px;
 	font-weight: 600;
+	line-height: 18px;
 }
 
-.volt-auto-cal-tip .head .mark {
-	width: 8px;
-	height: 8px;
-	border-radius: 50%;
-	background: var(--volt-auto-cal-tone);
-	flex-shrink: 0;
-}
-
-.volt-auto-cal-tip.plan .head .mark {
-	border-radius: 1px;
-	transform: rotate(45deg);
-}
-
-.volt-auto-cal-tip .line {
+.volt-auto-cal-tip .head .name {
+	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-.volt-auto-cal-tip .hint {
-	margin-top: 6px;
-	padding-top: 6px;
-	border-top: 1px solid var(--volt-auto-hair);
+/* The automation's own colour. */
+.volt-auto-cal-tip .head .dot {
+	flex-shrink: 0;
+	width: 10px;
+	height: 10px;
+	border-radius: 3px;
+	background: var(--volt-auto-cal-hue, var(--volt-auto-cal-plan));
+}
+
+/* What this block is: a run's outcome, or a planned slot. */
+.volt-auto-cal-tip .status {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	margin: 8px 0 2px;
+	color: var(--volt-auto-fg);
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-auto-cal-tip .status .mark {
+	flex-shrink: 0;
+	width: 7px;
+	height: 7px;
+	margin: 0 1.5px;
+	border-radius: 50%;
+	background: var(--volt-auto-cal-tone);
+}
+
+.volt-auto-cal-tip.plan .status .mark {
+	background: transparent;
+	box-shadow: inset 0 0 0 1.5px var(--volt-auto-cal-tone);
+}
+
+.volt-auto-cal-tip .line {
+	padding-left: 17px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 	color: var(--volt-auto-muted);
-	font-size: 11px;
+}
+
+.volt-auto-cal-tip .facts {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 4px 12px;
+	margin: 10px 0 0;
+	padding-top: 10px;
+	border-top: 1px solid var(--volt-auto-hair);
+}
+
+.volt-auto-cal-tip .facts dt {
+	color: var(--volt-auto-muted);
+}
+
+.volt-auto-cal-tip .facts dd {
+	margin: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--volt-auto-fg);
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-auto-cal-tip .facts dd.result.fail {
+	color: var(--volt-auto-cal-fail);
+}
+
+.volt-auto-cal-tip .actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 6px;
+	margin-top: 12px;
+}
+
+.volt-auto-cal-tip .actions .volt-button {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 26px;
+	padding: 0 10px;
+	font-size: 12px;
+}
+
+.volt-auto-cal-tip .actions .codicon {
+	font-size: 13px;
 }
 
 /* ---- Filter: one dropdown in the toolbar for which automations show ---- */
@@ -350,7 +430,7 @@
 	top: 13px;
 	transform: translateX(-50%);
 	color: var(--volt-auto-muted);
-	font-family: var(--volt-auto-cal-mono);
+	font-variant-numeric: tabular-nums;
 	font-size: 11px;
 	line-height: 15px;
 	letter-spacing: 0.03em;
@@ -679,7 +759,7 @@
 	background: var(--volt-auto-cal-surface);
 	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 	color: var(--volt-auto-fg);
-	font-family: var(--volt-auto-cal-mono);
+	font-variant-numeric: tabular-nums;
 	font-size: 12.5px;
 	font-weight: 500;
 	white-space: nowrap;
@@ -715,7 +795,7 @@
 	border-radius: 4px;
 	background: var(--volt-auto-cal-plan);
 	color: #fff;
-	font-family: var(--volt-auto-cal-mono);
+	font-variant-numeric: tabular-nums;
 	font-size: 11px;
 	line-height: 18px;
 	white-space: nowrap;
@@ -747,7 +827,6 @@
 	align-self: center;
 	padding-right: 10px;
 	color: var(--volt-auto-muted);
-	font-family: var(--volt-auto-cal-mono);
 	font-size: 10px;
 	text-align: right;
 }
@@ -928,8 +1007,27 @@
 	right: 10px;
 	transform: translateY(-50%);
 	color: var(--volt-auto-muted);
-	font-family: var(--volt-auto-cal-mono);
 	font-size: 10.5px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	transition: opacity 120ms ease;
+}
+
+.volt-auto-cal-week .wk-grid > .gutter span.covered {
+	opacity: 0;
+}
+
+/* The clock on the now line. */
+.volt-auto-cal-week .wk-grid > .gutter span.now {
+	right: 6px;
+	z-index: 1;
+	padding: 1px 5px;
+	border-radius: 4px;
+	background: var(--volt-auto-cal-now);
+	color: #fff;
+	font-weight: 600;
+	font-size: 10px;
+	line-height: 14px;
 }
 
 .volt-auto-cal-week .wk-col {
@@ -947,38 +1045,75 @@
 }
 
 .volt-auto-cal-week .wk-col.today {
-	background-color: color-mix(in srgb, var(--volt-auto-cal-plan) 4%, transparent);
+	background-color: color-mix(in srgb, var(--volt-auto-cal-plan) 6%, transparent);
 }
 
-/* A block in the automation's colour: a tint with an even hairline all round (never a one-sided rule); how it went in the corner. */
+.volt-auto-cal-week .wk-day.today {
+	background: color-mix(in srgb, var(--volt-auto-cal-plan) 6%, transparent);
+}
+
+/*
+ * A block: a soft fill in the automation's colour (no outline, no stripe), a dot for how it went
+ * (a ring while it is only planned), then the time and the name on one line; the name is cut first.
+ */
 .volt-auto-cal-week .wk-ev {
 	container-type: inline-size;
 	position: absolute;
 	z-index: 2;
+	display: flex;
+	align-items: center;
+	gap: 6px;
 	box-sizing: border-box;
-	padding: 0 18px 0 8px;
+	padding: 0 7px;
 	overflow: hidden;
-	border-radius: 5px;
-	background: color-mix(in srgb, var(--volt-auto-cal-hue) 15%, var(--volt-auto-cal-surface));
-	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--volt-auto-cal-hue) 38%, transparent);
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--volt-auto-cal-hue) 20%, var(--volt-auto-cal-surface));
 	color: var(--volt-auto-fg);
 	font-size: 11.5px;
 	line-height: 15px;
 	white-space: nowrap;
-	transition: background-color 100ms ease;
+	transition: background-color 100ms ease, box-shadow 100ms ease;
 }
 
 .volt-auto-cal-week .wk-ev:hover {
 	z-index: 20;
-	background: color-mix(in srgb, var(--volt-auto-cal-hue) 24%, var(--volt-auto-cal-surface));
+	background: color-mix(in srgb, var(--volt-auto-cal-hue) 30%, var(--volt-auto-cal-surface));
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+}
+
+.volt-auto-cal-week .wk-ev .dot {
+	flex-shrink: 0;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--volt-auto-cal-tone);
+}
+
+.volt-auto-cal-week .wk-ev.plan .dot {
+	width: 6px;
+	height: 6px;
+	background: transparent;
+	box-shadow: inset 0 0 0 1.5px var(--volt-auto-cal-hue);
+}
+
+.volt-auto-cal-week .wk-ev.run .dot {
+	animation: volt-auto-pulse 1.6s ease-in-out infinite;
 }
 
 .volt-auto-cal-week .wk-ev .text {
 	display: flex;
-	align-items: center;
-	gap: 6px;
-	height: 100%;
+	align-items: baseline;
+	gap: 5px;
+	flex: 1;
 	min-width: 0;
+}
+
+.volt-auto-cal-week .wk-ev .time {
+	flex-shrink: 0;
+	color: color-mix(in srgb, var(--volt-auto-cal-hue) 55%, var(--volt-auto-fg));
+	font-size: 10.5px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
 }
 
 .volt-auto-cal-week .wk-ev .name {
@@ -988,65 +1123,71 @@
 	font-weight: 500;
 }
 
-.volt-auto-cal-week .wk-ev .time {
-	flex-shrink: 0;
-	color: var(--volt-auto-soft);
-	font-family: var(--volt-auto-cal-mono);
-	font-size: 10px;
-	opacity: 0.85;
+/* A tall block: the dot and time on top, the name under them (two lines at most). */
+.volt-auto-cal-week .wk-ev.tall {
+	align-items: flex-start;
+	padding-top: 5px;
+}
+
+.volt-auto-cal-week .wk-ev.tall .dot {
+	margin-top: 4px;
 }
 
 .volt-auto-cal-week .wk-ev.tall .text {
 	flex-direction: column;
 	align-items: stretch;
-	justify-content: flex-start;
 	gap: 1px;
-	padding-top: 4px;
 }
 
-.volt-auto-cal-week .wk-ev.tall .time {
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.volt-auto-cal-week .wk-ev .state {
-	position: absolute;
-	top: 4px;
-	right: 4px;
-	display: flex;
-	color: var(--volt-auto-cal-tone);
-}
-
-.volt-auto-cal-week .wk-ev .state .codicon {
-	font-size: 11px;
-}
-
-.volt-auto-cal-week .wk-ev.run .state {
-	animation: volt-auto-pulse 1.6s ease-in-out infinite;
+.volt-auto-cal-week .wk-ev.tall .name {
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	white-space: normal;
 }
 
 .volt-auto-cal-week .wk-ev.fail {
-	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--volt-auto-cal-fail) 60%, transparent);
+	background: color-mix(in srgb, var(--volt-auto-cal-fail) 16%, var(--volt-auto-cal-surface));
 }
 
+.volt-auto-cal-week .wk-ev.fail:hover {
+	background: color-mix(in srgb, var(--volt-auto-cal-fail) 24%, var(--volt-auto-cal-surface));
+}
+
+.volt-auto-cal-week .wk-ev.fail .time {
+	color: var(--volt-auto-cal-fail);
+}
+
+/* Planned: lighter, with a hairline all round in its colour. */
 .volt-auto-cal-week .wk-ev.plan {
-	padding-left: 8px;
-	background: color-mix(in srgb, var(--volt-auto-cal-hue) 5%, var(--volt-auto-cal-surface));
-	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--volt-auto-cal-hue) 45%, transparent);
-	border: 1px dashed transparent;
+	background: color-mix(in srgb, var(--volt-auto-cal-hue) 9%, var(--volt-auto-cal-surface));
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--volt-auto-cal-hue) 30%, transparent);
 }
 
 .volt-auto-cal-week .wk-ev.plan:hover {
-	background: color-mix(in srgb, var(--volt-auto-cal-hue) 13%, var(--volt-auto-cal-surface));
+	background: color-mix(in srgb, var(--volt-auto-cal-hue) 16%, var(--volt-auto-cal-surface));
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--volt-auto-cal-hue) 45%, transparent), 0 2px 8px rgba(0, 0, 0, 0.18);
 }
 
 .volt-auto-cal-week .wk-ev.inactive {
-	opacity: 0.45;
+	opacity: 0.5;
 }
 
-/* A narrow one-line block keeps its name; the time is in its hover card. */
-@container (max-width: 104px) {
+.volt-auto-cal-week .wk-col.past .wk-ev.ok,
+.volt-auto-cal-week .wk-col.past .wk-ev.stop,
+.volt-auto-cal-week .wk-col.past .wk-ev.skip {
+	background: color-mix(in srgb, var(--volt-auto-cal-hue) 13%, var(--volt-auto-cal-surface));
+}
+
+/* Narrow: the dot and the name; the time is in the hover card. */
+@container (max-width: 92px) {
 	.volt-auto-cal-week .wk-ev:not(.tall) .time {
+		display: none;
+	}
+}
+
+@container (max-width: 40px) {
+	.volt-auto-cal-week .wk-ev .dot {
 		display: none;
 	}
 }
@@ -1058,19 +1199,19 @@
 	z-index: 30;
 	height: 2px;
 	margin-top: -1px;
-	background: var(--volt-auto-cal-plan);
+	background: var(--volt-auto-cal-now);
 	pointer-events: none;
 }
 
 .volt-auto-cal-week .wk-now::before {
 	content: '';
 	position: absolute;
-	top: -4px;
-	left: -5px;
-	width: 10px;
-	height: 10px;
+	top: -3px;
+	left: -4px;
+	width: 8px;
+	height: 8px;
 	border-radius: 50%;
-	background: var(--volt-auto-cal-plan);
+	background: var(--volt-auto-cal-now);
 }
 
 /* The half hour under the pointer, below the blocks. */
@@ -1084,8 +1225,9 @@
 	background: color-mix(in srgb, var(--volt-auto-cal-plan) 14%, transparent);
 	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--volt-auto-cal-plan) 45%, transparent);
 	color: var(--volt-auto-cal-plan);
-	font-family: var(--volt-auto-cal-mono);
 	font-size: 10.5px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
 	line-height: 14px;
 	pointer-events: none;
 }
@@ -1217,8 +1359,6 @@
 }
 
 .volt-auto-cal-month .mo-line.plan .mark {
-	border-radius: 1px;
-	transform: rotate(45deg);
 	background: transparent;
 	box-shadow: inset 0 0 0 1.5px var(--volt-auto-cal-hue);
 }
@@ -1246,7 +1386,6 @@
 .volt-auto-cal-month .mo-line .time {
 	flex-shrink: 0;
 	color: var(--volt-auto-muted);
-	font-family: var(--volt-auto-cal-mono);
 	font-size: 10px;
 	font-variant-numeric: tabular-nums;
 }
@@ -1317,13 +1456,13 @@
 
 .volt-auto-cal-month .mo-dots .extra {
 	color: var(--volt-auto-muted);
-	font-family: var(--volt-auto-cal-mono);
+	font-variant-numeric: tabular-nums;
 	font-size: 9.5px;
 }
 
 @media (prefers-reduced-motion: reduce) {
 	.volt-auto-cal-day .bar.run,
-	.volt-auto-cal-week .wk-ev.run .state {
+	.volt-auto-cal-week .wk-ev.run .dot {
 		animation: none;
 	}
 }
