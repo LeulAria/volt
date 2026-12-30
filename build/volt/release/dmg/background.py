@@ -29,6 +29,9 @@ APP_CENTER = (170, 190)
 APPS_CENTER = (490, 190)
 LABEL_Y = 352
 LABEL = 'Drag Volt to Applications to install'
+# Finder writes the icons' names in black under them (at text_size 13), whatever the appearance,
+# so each name sits on a light plate: (center x, center y, width, height) in points.
+NAME_PLATES = ((APP_CENTER[0], 265, 84, 22), (APPS_CENTER[0], 265, 124, 22))
 
 # The crop of the 1672x941 hero: its tall obelisk stands between the two icons.
 CROP_X, CROP_Y, CROP_W = 4, 80, 1036
@@ -138,11 +141,24 @@ def label(image: Image.Image, scale: int) -> Image.Image:
 	return Image.alpha_composite(Image.alpha_composite(image, shadow), layer)
 
 
+def name_plates(image: Image.Image, scale: int) -> Image.Image:
+	"""A light pill under each icon, so Finder's black icon names read on the night picture."""
+	layer = Image.new('RGBA', image.size, (0, 0, 0, 0))
+	draw = ImageDraw.Draw(layer)
+	for cx, cy, w, h in NAME_PLATES:
+		box = ((cx - w / 2) * scale, (cy - h / 2) * scale, (cx + w / 2) * scale, (cy + h / 2) * scale)
+		draw.rounded_rectangle(box, radius=h / 2 * scale, fill=(242, 242, 244, 232))
+	shadow = Image.new('RGBA', image.size, (0, 0, 0, 255))
+	shadow.putalpha(layer.getchannel('A').filter(ImageFilter.GaussianBlur(4 * scale)).point(lambda v: round(v * 0.35)))
+	return Image.alpha_composite(Image.alpha_composite(image, shadow), layer)
+
+
 def render(scale: int) -> Image.Image:
 	image = pixel_grid(photo(scale), scale)
 	image = glow(image, APP_CENTER, 78, scale, 46)
 	image = glow(image, APPS_CENTER, 78, scale, 46)
 	image = arrow(image, scale)
+	image = name_plates(image, scale)
 	image = label(image, scale)
 	return image.convert('RGB')
 
