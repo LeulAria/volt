@@ -9,6 +9,8 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 //   { "click": "Send", "in": ".css" }   ...inside a selector; "nth": 1 for the second match; "right": true;
 //                                       "optional": true goes on when it is not found
 //   { "clickAt": [x, y] }               clicks a point in CSS px
+//   { "clickMatch": "^feat\\(" }          clicks the smallest visible element whose text matches the regex
+//                                       ("optional": true goes on when nothing matches)
 //   { "hover": "Changes" }              moves the pointer onto it
 //   { "move": [x, y] }                  moves the pointer, e.g. off a row whose hover card would cover the shot
 //   { "type": "hello" }                 inserts text into the focused element
@@ -17,6 +19,10 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 //   { "waitFor": "!!document.querySelector('.x')", "timeout": 20000 }
 //   { "wait": 800 }
 //   { "shot": "public/docs/shots/workspace/scratch.png", "clip": ".selector" | [x, y, w, h], "pad": 0 }
+//   { "mark": "send", "find": "Send" | "selector": ".css" | "match": "^Ran \\d+ commands?$" }
+//                                       prints `MARK {"id","rect":[x,y,w,h],"size":[w,h]}` for the element
+//                                       (text match as in click, or a selector), so the tour script can
+//                                       place its hotspots on the shot that follows
 // Convert shots to WebP with `cwebp -q 90 in.png -o out.webp`, then run manifest.mjs.
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
@@ -80,6 +86,22 @@ const FIND = (text, within, nth) => `(() => {
   hits.sort((a, b) => a.width * a.height - b.width * b.height);
   const r = hits[${nth ?? 0}];
   return r ? [r.left + r.width / 2, r.top + r.height / 2] : null;
+})()`;
+
+/** The smallest visible element whose text matches a regular expression, as [x, y, w, h]. */
+const MATCH = (source) => `(() => {
+  const re = new RegExp(${JSON.stringify(source)});
+  const hits = [];
+  for (const el of document.querySelectorAll('*')) {
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height || el.children.length > 4) continue;
+    const s = getComputedStyle(el);
+    if (s.visibility === 'hidden' || s.display === 'none' || +s.opacity === 0) continue;
+    if (re.test((el.innerText || '').replace(/\\s+/g, ' ').trim())) hits.push(r);
+  }
+  hits.sort((a, b) => a.width * a.height - b.width * b.height);
+  const r = hits[0];
+  return r ? [r.left, r.top, r.width, r.height] : null;
 })()`;
 
 const MODS = { Alt: 1, Ctrl: 2, Cmd: 4, Meta: 4, Shift: 8 };
@@ -183,6 +205,19 @@ for (const step of scene) {
       });
     else await click(at, step.right);
     await sleep(step.after ?? 600);
+  } else if (step.clickMatch) {
+    let rect = null;
+    for (let i = 0; i < 25 && !rect; i++) {
+      rect = await evaluate(MATCH(step.clickMatch));
+      if (!rect) await sleep(200);
+    }
+    if (!rect) {
+      if (!step.optional) throw new Error(`no match: ${step.clickMatch}`);
+      console.log(`skipped, no match: ${step.clickMatch}`);
+      continue;
+    }
+    await click([rect[0] + rect[2] / 2, rect[1] + rect[3] / 2], step.right);
+    await sleep(step.after ?? 600);
   } else if (step.clickAt) {
     await click(step.clickAt, step.right);
     await sleep(step.after ?? 600);
@@ -199,6 +234,26 @@ for (const step of scene) {
       if (Date.now() > end) throw new Error(`timed out: ${step.waitFor}`);
       await sleep(300);
     }
+  } else if (step.mark) {
+    let rect = null;
+    for (let i = 0; i < 25 && !rect; i++) {
+      rect = await evaluate(
+        step.match
+          ? MATCH(step.match)
+          : step.selector
+            ? `(() => { const el = [...document.querySelectorAll(${JSON.stringify(step.selector)})].filter(e => e.getBoundingClientRect().width)[${step.nth ?? 0}]; const r = el?.getBoundingClientRect(); return r ? [r.left, r.top, r.width, r.height] : null })()`
+            : `(() => { const at = ${FIND(step.find, step.in, step.nth)}; if (!at) return null; let el = document.elementFromPoint(at[0], at[1]); const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height] })()`,
+      );
+      if (!rect) await sleep(200);
+    }
+    if (!rect && !step.optional)
+      throw new Error(
+        `mark not found: ${step.find ?? step.selector ?? step.match}`,
+      );
+    if (rect)
+      console.log(
+        `MARK ${JSON.stringify({ id: step.mark, rect: rect.map((n) => Math.round(n)), size })}`,
+      );
   } else if (step.wait) await sleep(step.wait);
   else if (step.shot) {
     await evaluate(OPAQUE);

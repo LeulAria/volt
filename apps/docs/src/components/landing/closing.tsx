@@ -11,16 +11,9 @@ import {
   DISCORD_URL,
   DiscordIcon,
   GithubMarkIcon,
-  InstallCommand,
+  InstallTabs,
   REPO_URL,
 } from "./install";
-import {
-  LINE_ICONS,
-  LineIcon,
-  type LineIconId,
-  MODEL_ICONS,
-  TOOL_ICONS,
-} from "./lineIcons";
 
 /* ------------------------------------------------------------------ */
 /* Closing construction                                                */
@@ -349,10 +342,10 @@ export function ClosingCta() {
           <ClosingDownload />
         </div>
         <div data-c-rest className="mt-10 w-full max-w-[420px]">
-          <div className="mb-2 text-[12.5px] font-medium text-white/45">
+          <div className="mb-3 text-[12.5px] font-medium text-white/45">
             Or install from a terminal
           </div>
-          <InstallCommand />
+          <InstallTabs />
           <Link
             to="/docs/$"
             params={{ _splat: "get-started/install" }}
@@ -380,109 +373,9 @@ function ClosingDownload() {
   );
 }
 
-/** The site's sign-off: the wordmark, the motto, and the models and tools drifting past each other. */
-function FooterSignOff() {
-  return (
-    <div className="relative z-10">
-      <div className={cn(COLUMN, "pt-16 pb-12 text-center md:pt-24 md:pb-16")}>
-        <div className="footer-wordmark-box lg:mx-5">
-          <Link
-            to="/download"
-            aria-label="Get Volt"
-            className="footer-wordmark"
-          >
-            getvolt
-          </Link>
-        </div>
-        <p className="mt-6 text-balance text-[18px] leading-snug tracking-[-0.01em] text-white/55 md:mt-8 md:text-[22px]">
-          Every model. Every tool. One workspace.
-        </p>
-      </div>
-      <FooterMarquee
-        label="Models Volt runs"
-        ids={MODEL_ICONS}
-        repeat={3}
-        seconds={85}
-      />
-      <FooterMarquee
-        label="Tools Volt replaces"
-        ids={TOOL_ICONS}
-        repeat={1}
-        seconds={90}
-        reverse
-      />
-    </div>
-  );
-}
-
-/**
- * One endless row. The track holds 2 × `repeat` copies of the list and slides by half its width, so
- * half a track (`repeat` copies) has to be wider than the widest screen. The copies are only added in
- * the browser: the server's HTML names each item once.
- */
-function FooterMarquee({
-  label,
-  ids,
-  repeat,
-  seconds,
-  reverse,
-}: {
-  label: string;
-  ids: LineIconId[];
-  repeat: number;
-  seconds: number;
-  reverse?: boolean;
-}) {
-  const hydrated = useHydrated();
-  const items = ids.map((id) => <FooterItem key={id} id={id} />);
-  return (
-    <div className="footer-marquee">
-      <div
-        className="footer-track"
-        data-loop={hydrated || undefined}
-        data-reverse={reverse || undefined}
-        style={{ animationDuration: `${seconds}s` }}
-      >
-        <ul aria-label={label} className="footer-list">
-          {items}
-        </ul>
-        {hydrated
-          ? Array.from({ length: repeat * 2 - 1 }, (_, i) => (
-              <ul
-                // biome-ignore lint/suspicious/noArrayIndexKey: identical copies for the loop
-                key={i}
-                aria-hidden
-                className="footer-list footer-copy"
-              >
-                {items}
-              </ul>
-            ))
-          : null}
-      </div>
-    </div>
-  );
-}
-
-function FooterItem({ id }: { id: LineIconId }) {
-  const icon: { label: string; in?: string } = LINE_ICONS[id];
-  return (
-    <li className="footer-item">
-      <LineIcon id={id} className="size-[22px] shrink-0" />
-      {icon.label}
-      {icon.in ? (
-        <span className="text-white/40 max-sm:hidden">
-          <span aria-hidden>→ </span>
-          {icon.in}
-        </span>
-      ) : null}
-    </li>
-  );
-}
-
 export function SiteFooter() {
   return (
     <footer>
-      <FooterSignOff />
       <FooterLinks />
     </footer>
   );

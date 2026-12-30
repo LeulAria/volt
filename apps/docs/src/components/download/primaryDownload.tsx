@@ -19,6 +19,7 @@ import {
 } from "@/lib/releases";
 import { GITHUB_RELEASES_URL, type ReleasesState } from "@/lib/useReleases";
 import { DownloadDialog } from "./downloadDialog";
+import { TryVoltButton } from "./tryVolt";
 
 const BUTTON =
   "inline-flex h-12 min-w-0 items-center justify-center gap-2.5 rounded-[6px] px-5 font-sans text-[14px] font-semibold transition-opacity duration-150 sm:h-14 sm:px-7 sm:text-[15px]";
@@ -36,6 +37,7 @@ export function PrimaryDownload({
   onArch,
   toDownloadPage = false,
   overPhoto = false,
+  tryQuickly = false,
   className,
 }: {
   state: ReleasesState;
@@ -48,6 +50,8 @@ export function PrimaryDownload({
   toDownloadPage?: boolean;
   /** On a photo backdrop: everything under the button in white, so it stays readable. */
   overPhoto?: boolean;
+  /** Adds "Quick Try" beside the button: the npx, pnpm, bunx and yarn commands. */
+  tryQuickly?: boolean;
   className?: string;
 }) {
   const platform = platformOf(os);
@@ -159,7 +163,10 @@ export function PrimaryDownload({
 
   return (
     <div className={cn("flex flex-col items-start", className)}>
-      <div className="flex flex-wrap items-center gap-3">{button}</div>
+      <div className="flex flex-wrap items-center gap-3">
+        {button}
+        {tryQuickly ? <TryVoltButton className={BUTTON} /> : null}
+      </div>
       <p
         aria-live="polite"
         className={cn(

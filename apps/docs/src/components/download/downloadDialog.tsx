@@ -1,5 +1,5 @@
 import { ArrowDownToLine, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { focusRing, OsIcon } from "@/components/landing/install";
 import { cn } from "@/lib/cn";
@@ -11,6 +11,7 @@ import {
   platformOf,
   type ReleaseAsset,
 } from "@/lib/releases";
+import { useDialog } from "./useDialog";
 
 /** What happens after the file lands, per platform. */
 const NEXT_STEPS: Record<ReleaseAsset["os"], string> = {
@@ -36,40 +37,14 @@ export function DownloadDialog({
   open: boolean;
   onClose: () => void;
 }) {
-  const [mounted, setMounted] = useState(open);
-  const [shown, setShown] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const confirm = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (open) {
-      setMounted(true);
-      const raf = requestAnimationFrame(() =>
-        requestAnimationFrame(() => setShown(true)),
-      );
-      return () => cancelAnimationFrame(raf);
-    }
-    setShown(false);
-    const timer = setTimeout(() => setMounted(false), 180);
-    return () => clearTimeout(timer);
-  }, [open]);
-
-  // While open: Escape closes, the page behind does not scroll, the Download button has focus.
-  useEffect(() => {
-    if (!mounted) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    const focus = setTimeout(() => confirm.current?.focus(), 30);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previous;
-      clearTimeout(focus);
-    };
-  }, [mounted, onClose]);
+  const { mounted, shown } = useDialog({
+    open,
+    onClose,
+    panel,
+    initialFocus: confirm,
+  });
 
   const download = useCallback(() => {
     window.location.assign(asset.url);

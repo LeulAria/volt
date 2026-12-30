@@ -108,34 +108,13 @@ export function ComposerPrompt() {
   const activeModelId = hoveredId && hoveredId !== "auto" ? hoveredId : selectedId;
   const activeModel = MODELS.find((model) => model.id === activeModelId) ?? selected;
 
-  function openPicker() {
-    setOpen((current) => {
-      const next = !current;
-      if (next) {
-        setFlyout(null);
-        setHoveredId(selectedId);
-        setQuery("");
-      }
-      return next;
-    });
-  }
-
   const picker = (
     <div className="relative shrink-0">
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={openPicker}
-        className={cn(
-          "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[12px] text-white/45 transition-colors duration-150",
-          "hover:bg-white/10 hover:text-white/75",
-          open && "bg-white/10 text-white/80",
-        )}
-      >
+      {/* a still label: the hero's composer is a picture of Volt, not a control */}
+      <span className="inline-flex cursor-default select-none items-center gap-1 px-1.5 py-0.5 text-[12px] text-white/45">
         <span className="whitespace-nowrap">{triggerLabel(selected, effort, fast)}</span>
         <ChevronDownIcon className="w-[10px] text-current" />
-      </button>
+      </span>
 
       {open ? (
         <div className="absolute right-0 bottom-[calc(100%+8px)] z-50 origin-bottom-right scale-[0.86]">

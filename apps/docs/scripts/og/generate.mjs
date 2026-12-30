@@ -325,6 +325,13 @@ const background = renderBackground();
 rmSync(OUT, { recursive: true, force: true });
 let largest = 0;
 for (const [path, page] of Object.entries(pages)) {
+  // The home page has a hand-made image: a real Volt window in a tilted tablet (scripts/og/home).
+  if (path === "/") {
+    const home = readFileSync(join(ROOT, "scripts/og/home/home.png"));
+    mkdirSync(OUT, { recursive: true });
+    writeFileSync(join(OUT, "home.png"), home);
+    continue;
+  }
   const svg = await satori(await pageCard(page), {
     width: W,
     height: H,

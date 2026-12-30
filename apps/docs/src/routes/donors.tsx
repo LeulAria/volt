@@ -50,7 +50,7 @@ const GRID =
 const PRIMARY = `inline-flex h-10 items-center justify-center gap-2 rounded-[6px] bg-white px-4 text-[13px] font-semibold text-black transition-opacity hover:opacity-90 ${focusRing}`;
 const SECONDARY = `inline-flex h-10 items-center justify-center gap-2 rounded-[6px] border border-white/20 px-4 text-[13px] font-semibold text-white transition-colors hover:border-white/35 hover:bg-white/5 ${focusRing}`;
 const H2 =
-  "text-[24px] font-semibold tracking-[-0.025em] text-white md:text-[30px]";
+  "text-[24px] font-medium tracking-[-0.025em] text-white md:text-[30px]";
 const LEAD = "mt-3 text-pretty text-[14.5px] leading-[1.65] text-white/50";
 
 const TIER_ICONS: Record<string, LucideIcon> = {
@@ -85,7 +85,7 @@ function DonorsPage() {
           >
             <div className={HEADING_INSET}>
               <Eyebrow>{DONORS_PAGE.eyebrow}</Eyebrow>
-              <h1 className="mt-6 text-balance text-[40px] font-semibold leading-[1.02] tracking-[-0.035em] text-white sm:text-[56px] md:text-[68px]">
+              <h1 className="mt-6 text-balance text-[40px] font-medium leading-[1.02] tracking-[-0.03em] text-white sm:text-[56px] md:text-[68px]">
                 {DONORS_PAGE.title}
                 <span className="block text-white/35">
                   {DONORS_PAGE.subtitle}
@@ -215,7 +215,7 @@ function TierCell({ tier }: { tier: DonationTier }) {
         ) : null}
       </div>
       <div className="mt-6 flex items-baseline gap-1.5">
-        <span className="text-[36px] font-semibold leading-none tracking-[-0.04em] text-white">
+        <span className="text-[36px] font-medium leading-none tracking-[-0.04em] text-white">
           {tier.amount === undefined ? "Any" : `$${tier.amount}`}
         </span>
         <span className="text-[13px] text-white/40">
