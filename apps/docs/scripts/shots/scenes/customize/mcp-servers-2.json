@@ -22,10 +22,7 @@
     "timeout": 60000
   },
   {
-    "move": [
-      1100,
-      880
-    ]
+    "move": [1100, 880]
   },
   {
     "shot": "/private/tmp/vd-shots/raw/customize/mcp-servers-2.png"

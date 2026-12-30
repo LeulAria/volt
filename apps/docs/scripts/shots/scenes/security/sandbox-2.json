@@ -25,10 +25,7 @@
     "wait": 800
   },
   {
-    "move": [
-      1100,
-      880
-    ]
+    "move": [1100, 880]
   },
   {
     "shot": "/private/tmp/vd-shots/raw/security/sandbox-2.png"
