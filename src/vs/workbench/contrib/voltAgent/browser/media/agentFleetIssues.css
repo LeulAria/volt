@@ -2215,9 +2215,24 @@
 	border-right: 0;
 }
 
-/* VS Code draws a line in each column sash; the cells' own borders already split them. */
+/*
+ * The cells' own borders split the columns, so a sash's line stays hidden at rest. While a column
+ * edge is pointed at or dragged it lights up, brighter than the borders, from the header's top to
+ * the table's foot (VS Code's own rule starts it under the header).
+ */
 .volt-fleet-issues-table .monaco-table > .monaco-split-view2 .monaco-sash.vertical::before {
-	display: none;
+	top: 0 !important;
+	height: 100% !important;
+	background: transparent;
+	border-left-color: transparent;
+}
+
+.volt-fleet-issues-table .monaco-table > .monaco-split-view2 .monaco-sash.vertical.hover::before {
+	border-left-color: color-mix(in srgb, var(--vscode-foreground) 40%, transparent);
+}
+
+.volt-fleet-issues-table .monaco-table > .monaco-split-view2 .monaco-sash.vertical.active::before {
+	border-left-color: color-mix(in srgb, var(--vscode-foreground) 60%, transparent);
 }
 
 .volt-fit-th {
