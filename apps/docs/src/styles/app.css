@@ -2914,21 +2914,16 @@ html.dark .docs-chat-icon-mono {
   justify-content: space-between;
   margin-bottom: 0.875rem;
 }
+/* Just the glyph in the section's colour: no tile, no ring around it. */
 .docs-sc-icon {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 10px;
   color: var(--docs-tone);
-  background: color-mix(in srgb, var(--docs-tone) 13%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--docs-tone) 22%, transparent);
 }
 .docs-sc-icon svg {
-  width: 1.125rem;
-  height: 1.125rem;
-  stroke-width: 1.85;
+  width: 1.375rem;
+  height: 1.375rem;
+  stroke-width: 1.75;
 }
 .docs-sc-arrow {
   width: 1.05rem;
