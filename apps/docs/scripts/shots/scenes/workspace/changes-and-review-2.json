@@ -1,36 +1,7 @@
 [
-  {
-    "palette": "New Agent",
-    "after": 2000
-  },
-  {
-    "eval": "(document.querySelector('.volt-agent-input-box textarea, .volt-agent-input-box [contenteditable=true]')?.focus(), document.activeElement?.tagName)"
-  },
-  {
-    "type": "Fix the SAVE20 bug in src/cart.js and run npm test"
-  },
-  {
-    "eval": "(document.querySelector('.volt-agent-input-box .volt-agent-send')?.click(), true)"
-  },
-  {
-    "wait": 4000
-  },
-  {
-    "waitFor": "!/Working \\d|Generating/.test(document.querySelector('.monaco-workbench').innerText)",
-    "timeout": 300000
-  },
-  {
-    "wait": 1500
-  },
-  {
-    "key": "Ctrl+Alt+C",
-    "after": 2500
-  },
-  {
-    "click": "Changes to show",
-    "after": 1000
-  },
-  {
-    "shot": "/private/tmp/vd-shots/raw/workspace/changes-and-review-2.png"
-  }
+  { "clickAt": [170, 295], "after": 2500 },
+  { "click": "Changes", "in": ".volt-agent-side-toolbar, [aria-label='Chat Side Toolbar']", "optional": true, "after": 1000 },
+  { "clickAt": [872, 221], "after": 4500 },
+  { "move": [1100, 880] }, { "wait": 1000 },
+  { "shot": "/private/tmp/vd-shots/raw/workspace/changes-and-review-2.png" }
 ]

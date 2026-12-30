@@ -38,14 +38,6 @@ finished, unread chat.
 <Screenshot src="/docs/shots/agents/inbox.webp" alt="The Inbox with two chats under Needs You, one under Done, and a 2 on its icon" caption="The Inbox: what needs you first, then what finished." />
 ```
 
-## agents/models-and-providers-2
-
-`agents/models-and-providers.mdx`, under **Choose a model**. Scene: `agents/models-and-providers-2.json`.
-
-```mdx
-<Screenshot src="/docs/shots/agents/models-and-providers-2.webp" alt="The model picker open over the composer" caption="The model picker lists every model you left switched on." />
-```
-
 ## agents/side-chats-and-subagents-2
 
 `agents/side-chats-and-subagents.mdx`, under **Side chats**. Scene: `agents/side-chats-and-subagents-2.json`.
@@ -109,14 +101,6 @@ asset.
 
 ```mdx
 <Screenshot src="/docs/shots/get-started/ide-mode.webp" alt="Volt in the IDE layout, with the Explorer, an open editor and the Agents side bar" caption="The IDE layout: the full VS Code workbench with your chats beside it." />
-```
-
-## get-started/keyboard-shortcuts
-
-`get-started/keyboard-shortcuts.mdx`, in the introduction. Scene: `get-started/keyboard-shortcuts.json`.
-
-```mdx
-<Screenshot src="/docs/shots/get-started/keyboard-shortcuts.webp" alt="The Keyboard Shortcuts editor in Volt, listing agent commands and their keys" caption="Every Volt command and its key, in the Keyboard Shortcuts editor." />
 ```
 
 ## remote/cloud-machines-2
@@ -320,12 +304,4 @@ of them with a finished chat.
 
 ```mdx
 <Screenshot src="/docs/shots/workspace/scratch-2.webp" alt="A diagram an agent drew on a Scratch board, inside a titled frame" caption="A diagram an agent drew back onto the board." />
-```
-
-## workspace/terminals-and-run-2
-
-`workspace/terminals-and-run.mdx`, under **Run Script**. Scene: `workspace/terminals-and-run-2.json`.
-
-```mdx
-<Screenshot src="/docs/shots/workspace/terminals-and-run-2.webp" alt="The Run Script popup listing a project's scripts, saved executions and launch configurations" caption="Everything Volt can run for a project." />
 ```
