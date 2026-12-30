@@ -146,6 +146,10 @@ const clientLoader = browserCollections.docs.createClientLoader({
           <DocsBody className="docs-body docs-home-body">
             <MDX components={getMDXComponents()} />
           </DocsBody>
+          {/* The home is the first page: Next leads on to Install Volt. */}
+          <div className="docs-home-pager">
+            <DocsPager />
+          </div>
           {feedback}
         </DocsPage>
       );

@@ -2896,6 +2896,104 @@ html.dark .docs-chat-icon-mono {
     transform 180ms ease,
     border-color 180ms ease;
 }
+/* Public beta (BetaNote): a card with the badge and version, what beta means, and the changelog. */
+.docs-beta {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  margin: 2.5rem 0 0;
+  padding: 1.25rem 1.375rem;
+  background: var(--color-fd-card);
+  border: 1px solid var(--color-fd-border);
+  border-radius: 14px;
+}
+.docs-beta-main {
+  flex: 1;
+  min-width: 0;
+}
+.docs-beta-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 1.5rem;
+  padding: 0 0.625rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, #10b981 12%, transparent);
+  color: #34d399;
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+html:not(.dark) .docs-beta-badge {
+  color: #047857;
+}
+.docs-beta-badge i {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 22%, transparent);
+}
+.docs-beta-text {
+  margin-top: 0.75rem;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--color-fd-muted-foreground);
+}
+.docs-beta-text p {
+  margin: 0;
+}
+.docs-beta-text strong {
+  font-weight: 600;
+  color: var(--color-fd-foreground);
+}
+.docs-beta-actions {
+  display: flex;
+  flex: none;
+  gap: 0.5rem;
+}
+.docs-beta-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 2.25rem;
+  padding: 0 0.875rem;
+  border-radius: 6px;
+  background: var(--color-fd-foreground);
+  color: var(--color-fd-background);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: opacity 150ms ease, background-color 150ms ease;
+}
+.docs-beta-button:hover {
+  opacity: 0.85;
+}
+.docs-beta-button.quiet {
+  background: transparent;
+  color: var(--color-fd-foreground);
+  box-shadow: inset 0 0 0 1px var(--color-fd-border);
+}
+.docs-beta-button.quiet:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--color-fd-foreground) 6%, transparent);
+}
+.docs-beta-button svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+@media (max-width: 640px) {
+  .docs-beta {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* The home's Next, under the help cards. */
+.docs-home-pager {
+  margin-top: 2.5rem;
+}
+
 /* Hover: the border takes the section's colour and the card lifts a little; no shadow. */
 .docs-sc:hover {
   transform: translateY(-2px);

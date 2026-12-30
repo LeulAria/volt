@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   BookOpen,
   Bot,
+  Bug,
   CalendarClock,
   Clapperboard,
   Cloud,
@@ -42,6 +43,7 @@ import {
 } from "lucide-react";
 import { type CSSProperties, type ReactNode, useId, useState } from "react";
 import { cn } from "@/lib/cn";
+import { appVersion, gitConfig } from "@/lib/shared";
 import { BrandIcon } from "./providerGrid";
 import { providerById } from "./providerLogos";
 
@@ -50,6 +52,7 @@ const ICONS: Record<string, LucideIcon> = {
   AppWindow,
   BookOpen,
   Bot,
+  Bug,
   CalendarClock,
   Clapperboard,
   Cloud,
@@ -146,7 +149,13 @@ export function SectionCard({
         </span>
         <ArrowUpRight aria-hidden className="docs-sc-arrow" />
       </div>
-      <Link href={href} className="docs-sc-title">
+      <Link
+        href={href}
+        className="docs-sc-title"
+        {...(/^https?:/.test(href)
+          ? { target: "_blank", rel: "noreferrer noopener" }
+          : {})}
+      >
         {title}
       </Link>
       <p className="docs-sc-text">{description}</p>
@@ -342,5 +351,40 @@ export function TaskFinder({ tasks }: { tasks: readonly PopularTask[] }) {
         </p>
       )}
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------------------------------- */
+/* Public beta                                                                                  */
+/* ------------------------------------------------------------------------------------------- */
+
+/** Where Volt stands, as a card: the beta badge with the version, what that means, and the changelog. */
+export function BetaNote({ children }: { children: ReactNode }) {
+  const repo = `https://github.com/${gitConfig.user}/${gitConfig.repo}`;
+  return (
+    <aside className="docs-beta not-prose" aria-label="Public beta">
+      <div className="docs-beta-main">
+        <span className="docs-beta-badge">
+          <i aria-hidden />
+          Public beta · v{appVersion}
+        </span>
+        <div className="docs-beta-text">{children}</div>
+      </div>
+      <div className="docs-beta-actions">
+        <Link href="/changelog" className="docs-beta-button">
+          Changelog
+          <ArrowRight aria-hidden />
+        </Link>
+        <a
+          href={`${repo}/releases`}
+          target="_blank"
+          rel="noreferrer noopener"
+          className="docs-beta-button quiet"
+        >
+          Releases
+          <ArrowUpRight aria-hidden />
+        </a>
+      </div>
+    </aside>
   );
 }

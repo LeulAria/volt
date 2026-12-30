@@ -7,6 +7,7 @@ import defaultMdxComponents from "fumadocs-ui/mdx";
 import type { MDXComponents } from "mdx/types";
 import { Callout } from "@/components/docs/callout";
 import {
+  BetaNote,
   ProviderChips,
   SectionCard,
   SectionCards,
@@ -31,6 +32,7 @@ export function getMDXComponents(components?: MDXComponents) {
     Accordions,
     Callout,
     File,
+    BetaNote,
     Files,
     Folder,
     ProviderChips,
