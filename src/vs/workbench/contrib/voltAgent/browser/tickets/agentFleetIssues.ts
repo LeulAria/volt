@@ -191,6 +191,18 @@ function chipName(chip: FleetIssueChip): string {
 	}
 }
 
+/** The chip's glyph, as on the Agents tab's chips. */
+function chipIcon(chip: FleetIssueChip): ThemeIcon {
+	switch (chip) {
+		case 'mine': return Codicon.account;
+		case 'needsYou': return Codicon.bell;
+		case 'working': return Codicon.pulse;
+		case 'noAgent': return Codicon.circleSlash;
+		case 'hasPr': return Codicon.gitPullRequest;
+		case 'bugs': return Codicon.bug;
+	}
+}
+
 //#endregion
 
 //#region List rows
@@ -617,7 +629,7 @@ export class AgentFleetIssues extends Disposable {
 			onClick: id => this.onStat(id),
 		});
 		this.chipBar = createFleetChipBar(strips, this._store, {
-			chips: FLEET_ISSUE_CHIPS.map(id => ({ id, label: chipName(id) })),
+			chips: FLEET_ISSUE_CHIPS.map(id => ({ id, label: chipName(id), icon: chipIcon(id) })),
 			ariaLabel: localize('voltFleetIssues.chips', "Quick filters"),
 			onToggle: id => this.toggleChip(id as FleetIssueChip),
 			onClear: () => this.clearFilters(),
