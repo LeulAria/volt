@@ -4513,9 +4513,16 @@ pre.volt-agent-searchable {
 .volt-agent-tasks-actions {
 	flex: none;
 	display: inline-flex;
-	gap: 2px;
+	align-items: center;
+	gap: 4px;
 	margin-left: auto;
 	opacity: 0;
+	transition: opacity 120ms ease-out;
+}
+
+/* After the time, the time already took the free space. */
+.volt-agent-tasks-time + .volt-agent-tasks-actions {
+	margin-left: 0;
 }
 
 .volt-agent-tasks-item:hover > .volt-agent-tasks-actions,
@@ -4523,15 +4530,36 @@ pre.volt-agent-searchable {
 	opacity: 1;
 }
 
-.monaco-workbench .volt-agent-tasks-actions .volt-button.volt-agent-tasks-action {
+.monaco-workbench .volt-agent-tasks-actions .volt-button.volt-button-outline.volt-agent-tasks-action {
 	width: 22px;
-	height: 22px;
+	height: 20px;
 	padding: 0;
-	border-radius: 4px;
+	gap: 0;
+	border-radius: 5px;
+	color: var(--vscode-icon-foreground);
+	transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out;
 }
 
-.volt-agent-tasks-card .volt-agent-tasks-actions .volt-agent-tasks-action .codicon {
-	font-size: 14px;
+.monaco-workbench .volt-agent-tasks-actions .volt-button.volt-button-outline.volt-agent-tasks-action:hover {
+	color: var(--vscode-foreground);
+}
+
+.monaco-workbench .volt-agent-tasks-actions .volt-button.volt-button-outline.volt-agent-tasks-action:active {
+	background: color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
+}
+
+.monaco-workbench .volt-agent-tasks-actions .volt-button.volt-agent-tasks-action.disabled {
+	opacity: 0.45;
+}
+
+.volt-agent-tasks-action > .volt-agent-svg-icon {
+	display: inline-flex;
+	pointer-events: none;
+}
+
+.volt-agent-tasks-action > .volt-agent-svg-icon > svg {
+	width: 14px;
+	height: 14px;
 }
 
 /* An open task the user can drag (or move with Alt+Up / Alt+Down). */

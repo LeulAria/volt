@@ -12,6 +12,7 @@ import { localize } from '../../../../../nls.js';
 import { ITasksCard, ITasksCardDelegate, ITasksCardItem, ITodoOutcome } from '../chrome/agentTimeline.js';
 import { bindTruncatedHoverTooltip, setAgentTooltip } from '../chrome/agentTooltip.js';
 import { createVoltButton } from '../chrome/voltButton.js';
+import { createHomeNewChatIcon, createHomeSubagentIcon } from '../home/agentHomeIcons.js';
 import { formatChangeStats } from '../../common/fileChangePreviewModel.js';
 import { canDelegateTask, dropTaskLabel, moveTaskLabel, reorderableLabels } from './agentTasksModel.js';
 
@@ -251,14 +252,18 @@ export class AgentTasksCard extends Disposable {
 		const box = append(row, $('span.volt-agent-tasks-actions'));
 		const starting = this.starting.has(item.label);
 		const add = (kind: 'subagent' | 'chat') => {
-			const tip = kind === 'subagent'
-				? localize('voltAgent.tasks.runInSubagent', "Run in subagent: another agent does this task in the same checkout while this one goes on")
-				: localize('voltAgent.tasks.runInChat', "Run in new chat: a chat beside this one does this task in the same checkout");
-			const button = this.listeners.add(createVoltButton(box, 'ghost', { supportIcons: true, ariaLabel: tip }));
-			button.label = kind === 'subagent' ? '$(hubot)' : '$(comment-discussion)';
-			button.element.classList.add('volt-agent-tasks-action');
+			const title = kind === 'subagent'
+				? localize('voltAgent.tasks.runInSubagent', "Run in subagent")
+				: localize('voltAgent.tasks.runInChat', "Run in new chat");
+			const detail = kind === 'subagent'
+				? localize('voltAgent.tasks.runInSubagentDetail', "Another agent takes it while this chat goes on")
+				: localize('voltAgent.tasks.runInChatDetail', "A chat of its own, in the same checkout");
+			const button = this.listeners.add(createVoltButton(box, 'outline', { ariaLabel: `${title}: ${detail}` }));
+			button.element.classList.add('volt-agent-tasks-action', kind);
+			// The sidebar's own icons: the paper plane of New Chat, and an agent handing work to two others.
+			button.element.appendChild(kind === 'subagent' ? createHomeSubagentIcon() : createHomeNewChatIcon());
 			button.enabled = !starting;
-			setAgentTooltip(button.element, tip);
+			setAgentTooltip(button.element, title, undefined, { label: detail });
 			this.listeners.add(button.onDidClick(e => {
 				e?.stopPropagation();
 				if (this.starting.has(item.label)) {

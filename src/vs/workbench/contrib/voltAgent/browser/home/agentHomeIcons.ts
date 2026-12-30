@@ -359,8 +359,8 @@ export function createHomeLibraryIcon(): HTMLElement {
 	return createHomeStrokeIcon('library', AGENT_HOME_LIBRARY_ICON_PATHS, '1.5');
 }
 
-/** Fleet: three agents, linked. Many of them at work at once. */
-export const AGENT_HOME_FLEET_ICON_PATHS = [
+/** Subagents: an agent on top and the two it hands work to, linked. */
+export const AGENT_HOME_SUBAGENT_ICON_PATHS = [
 	'M12 2.5a3 3 0 1 0 0 6a3 3 0 1 0 0-6z',
 	'M5.5 15a3 3 0 1 0 0 6a3 3 0 1 0 0-6z',
 	'M18.5 15a3 3 0 1 0 0 6a3 3 0 1 0 0-6z',
@@ -369,8 +369,8 @@ export const AGENT_HOME_FLEET_ICON_PATHS = [
 	'M8.5 18h7',
 ] as const;
 
-export function createHomeFleetIcon(): HTMLElement {
-	return createHomeStrokeIcon('fleet', AGENT_HOME_FLEET_ICON_PATHS, '1.5');
+export function createHomeSubagentIcon(): HTMLElement {
+	return createHomeStrokeIcon('subagent', AGENT_HOME_SUBAGENT_ICON_PATHS, '1.5');
 }
 
 /** Lucide rotate-cw for the footer's Check for Updates, stroked like the icons beside it. */
