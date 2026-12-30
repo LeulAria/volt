@@ -22,7 +22,7 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
 	properties: {
 		[AGENT_STATUS_BAR_VISIBLE_KEY]: {
 			type: 'boolean',
-			default: false,
+			default: true,
 			markdownDescription: localize('agentRun.statusBar', "Show the status bar at the bottom of the agent window, as in the IDE layout. Off, extensions' status bar items (Live Server's Go Live, the Flutter device) still show under Run in the chat side toolbar. `#workbench.statusBar.visible#` turned off hides it in both layouts."),
 			tags: ['statusBar'],
 		},

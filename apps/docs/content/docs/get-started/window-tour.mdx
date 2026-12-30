@@ -2,9 +2,9 @@
 title: Window tour
 description: >-
   Every part of the Volt agent window by name: the icon column, chat list, title bar, composer
-  and its pickers, the chat side toolbar, the right panel tabs and the files sidebar.
+  and its pickers, the chat side toolbar, the right panel tabs, the files sidebar and the status bar.
 icon: PanelsTopLeft
-keywords: [interface, ui layout, what is this button, sidebar, panels, toolbar icons, move buttons, hide buttons]
+keywords: [interface, ui layout, what is this button, sidebar, panels, toolbar icons, move buttons, hide buttons, status bar]
 ---
 
 Each part of the agent window, from left to right, with the labels the window shows.
@@ -21,7 +21,9 @@ Each part of the agent window, from left to right, with the labels the window sh
 │      │   chat         │                              │  │               │ Control ...) │
 │      │ Project B      │──────────────────────────────│t │               │              │
 │      │                │ Chips · Composer · pickers   │b │               │              │
-└──────┴────────────────┴──────────────────────────────┴──┴───────────────┴──────────────┘
+├──────┴────────────────┴──────────────────────────────┴──┴───────────────┴──────────────┤
+│ Status bar (branch, problems, Issue Trackers, extensions' items)                       │
+└────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 The right panel and the files sidebar are closed until you open them. Nearly every button can be
@@ -33,17 +35,15 @@ At the left edge. Each icon swaps what the chat list area shows, or opens a page
 
 From the top:
 
-1. **Inbox**: only the chats that need you or have finished. Its badge counts the ones that need you. A grey dot means nothing
-   needs you and there are finished chats to read. See [Inbox](/docs/agents/inbox).
+1. **Fleet** (the tray icon): one page for every agent, with what waits on you, its issues and machines. Its badge counts
+   background processes that ended and you have not looked at. See [Fleet](/docs/tools/fleet).
 2. **Tasks**: the chat list, with every chat. See [Tasks and chats](/docs/agents/chats).
-3. **Fleet**: one page for every agent, with its issues and machines. Its badge counts background processes that ended and
-   you have not looked at. See [Fleet](/docs/tools/fleet).
-4. **Pull Requests**: the pull request list, with the full page beside it. See [Review pull requests](/docs/workspace/pr-review).
-5. **Automations**: agents that run on a schedule, with **New Automation**. See [Automations](/docs/tools/automations).
-6. **Library**: what agents made, what they know and what is connected, with the **Skills & Plugins** page beside it. A dot means there is
+3. **Pull Requests**: the pull request list, with the full page beside it. See [Review pull requests](/docs/workspace/pr-review).
+4. **Automations**: agents that run on a schedule, with **New Automation**. See [Automations](/docs/tools/automations).
+5. **Library**: what agents made, what they know and what is connected, with the **Skills & Plugins** page beside it. A dot means there is
    something new, or someone in a chat app waits for your approval. See [Library](/docs/workspace/library).
-7. **Usage**: what you used and how much of each account's limit is left. See [Usage](/docs/agents/usage).
-8. **Extensions**: VS Code's Extensions view, in the sidebar.
+6. **Usage**: what you used and how much of each account's limit is left. See [Usage](/docs/agents/usage).
+7. **Extensions**: VS Code's Extensions view, in the sidebar.
 
 The rest of the column:
 
@@ -56,9 +56,9 @@ The rest of the column:
 Right-click an empty part of the column to pick which icons show, or choose **Reset Icon Column** to get Volt's own order
 back.
 
-For example, you come back from lunch with nine chats open. Click **Inbox**: two chats that ask something are on top,
-the longest wait first, and three finished ones are below. Answer the two, read the three, and the Inbox says
-"You're all caught up".
+For example, you come back from lunch with nine chats open. Click **Fleet**: **Needs you** on the **Agents** tab has the two
+chats that ask something, the longest wait first. Answer them there, then go back to **Tasks** for the rest. To list only the
+chats that wait or finished in the sidebar, run **Volt: Show Inbox** (see [Inbox](/docs/agents/inbox)).
 
 ## Chat list
 
@@ -242,6 +242,19 @@ VS Code's side bar, at the right edge of the window. Open it with **Show Explore
 ## Bottom panel
 
 **Open Bottom Panel** shows VS Code's panel under the chat: Terminal, Problems, Output and Debug Console.
+
+## Status bar
+
+VS Code's status bar runs along the bottom of the window, under the chat list and the chat. It has the same items as in the
+IDE layout: the chat's branch and sync, errors and warnings (click them for **Problems**), the
+[Issue Trackers](/docs/tools/tickets) status, and what your extensions add, such as Live Server's **Go Live**. Click an item
+to use it, and right-click the bar to choose which items show.
+
+For example, an agent finished a change and you want to know if it left errors. The bar shows `⊗ 2 ⚠ 0`. Click it and
+**Problems** opens under the chat with the two errors and their files.
+
+To hide the bar, open the chat side toolbar's tune menu and clear **Show bottom status bar**, or set
+`volt.agent.statusBar.visible` to `false`. `workbench.statusBar.visible` set to `false` hides it in both layouts.
 
 ## Move things around
 
