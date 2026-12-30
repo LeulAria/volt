@@ -1,0 +1,9 @@
+[
+  { "click": "Pull Requests", "after": 3000 },
+  { "move": [1100, 700] },
+  { "click": "Filter Pull Requests", "after": 800 },
+  { "click": "Merged", "after": 1500 },
+  { "key": "Escape", "after": 600 },
+  { "move": [1100, 700] },
+  { "shot": "/tmp/vd/raw/workspace/commits-and-pull-requests-3.png", "clip": { "x": 0, "y": 0, "width": 520, "height": 900 } }
+]

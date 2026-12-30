@@ -56,7 +56,7 @@ import { AgentPullRequestEditorInput } from './agentPullRequestEditorInput.js';
 import { IAgentPullRequestService } from './agentPullRequestService.js';
 import { AGENT_PULL_REQUESTS_PAGE_EDITOR_ID, AgentPullRequestsPageInput } from './agentPullRequestsPageInput.js';
 import { isPrTestsRunning, onDidChangePrTestsRunning } from './agentPullRequestTestsRunning.js';
-import { onDidChangePullRequestsPageFolder, pullRequestsPageFolder, pullRequestsSidePanel, setPullRequestsPageFolder, setPullRequestsSidePanel } from './agentPullRequestsViewState.js';
+import { onDidChangePullRequestsPageFolder, onDidRequestPullRequestsPageOpen, pullRequestsPageFolder, pullRequestsSidePanel, setPullRequestsPageFolder, setPullRequestsSidePanel, takePullRequestsPageOpen } from './agentPullRequestsViewState.js';
 import { buildPullRequestRow, fullListQuery, lineIcon, paintMatches, reasonClass, repoQuery } from './agentPullRequestsViewPane.js';
 import { ago, avatar, checkIcon, checksLabel, iconSpan, mergePullRequest, openPullRequest, prStateIcon, problemText, signInWithGh } from './agentPullRequestUi.js';
 import { AgentPullRequestView } from './agentPullRequestView.js';
@@ -402,6 +402,8 @@ export class AgentPullRequestsPage extends EditorPane {
 		this.view = view && view in VIEW_LABELS ? view as PageView : 'open';
 		this.filter = parsePrFilter(storage.get(FILTER_KEY, StorageScope.PROFILE));
 		this._register(this.pullRequests.onDidChange(() => this.repaint.schedule()));
+		// A pull request picked in the agent sidebar's Pull Requests section.
+		this._register(onDidRequestPullRequestsPageOpen(() => this.repaint.schedule()));
 		// A project added while the page is open joins the picker (and fills an empty page).
 		this._register(this.projects.onDidChange(() => {
 			if (this.input) {
@@ -1061,8 +1063,19 @@ export class AgentPullRequestsPage extends EditorPane {
 		this.paintChips();
 		this.paintList();
 		this.paintSidebar();
+		this.openRequested();
 		if (!this.loading && this.isVisible()) {
 			this.poll.schedule();
+		}
+	}
+
+	/** Opens the pull request the agent sidebar's section asked for, once this folder's list holds it. */
+	private openRequested(): void {
+		const all = this.all();
+		const number = all && takePullRequestsPageOpen(this.folder, n => all.some(pr => pr.number === n));
+		const pr = number !== undefined ? all?.find(candidate => candidate.number === number) : undefined;
+		if (pr && this.openKey !== pr.key) {
+			this.openPr(pr);
 		}
 	}
 

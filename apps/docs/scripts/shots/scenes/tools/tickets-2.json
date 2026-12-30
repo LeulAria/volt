@@ -1,0 +1,6 @@
+[
+  { "palette": "Preferences: Volt Settings", "after": 2500 },
+  { "click": "Integrations", "after": 2000 },
+  { "move": [1300, 120] },
+  { "shot": "/tmp/vd/raw/tools/tickets-2.png" }
+]

@@ -526,3 +526,19 @@ of them with a finished chat.
 ```mdx
 <Screenshot src="/docs/shots/workspace/terminals-and-run-3.webp" alt="The Terminals tab beside a chat, with the dev server the agent started and its output" caption="The Terminals tab." />
 ```
+
+## workspace/commits-and-pull-requests-3
+
+`workspace/commits-and-pull-requests.mdx`, under **The sidebar's Pull Requests list**. Scene: `workspace/commits-and-pull-requests-3.json`.
+
+```mdx
+<Screenshot src="/docs/shots/workspace/commits-and-pull-requests-3.webp" alt="The sidebar's Pull Requests list: a search field and filter button above projects with their pull requests" caption="Search and filter pull requests across projects." />
+```
+
+## tools/tickets-2
+
+`tools/tickets.mdx`, under **Manage connections**. Scene: `tools/tickets-2.json`.
+
+```mdx
+<Screenshot src="/docs/shots/tools/tickets-2.webp" alt="Settings > Integrations: issue trackers with their logos, status pills and outlined Connect buttons" caption="Issue Trackers in Settings." />
+```

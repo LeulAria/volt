@@ -158,6 +158,24 @@ A lint check fails while you are away. Volt wakes the agent, which fixes it and 
 
 Click the **Pull Requests** icon in the sidebar to swap the chat list for pull requests, or open the tab in the Explorer sidebar (<kbd>⌃</kbd><kbd>⌥</kbd><kbd>3</kbd>). **Show Pull Requests Dashboard** opens the full page.
 
+### The sidebar's Pull Requests list
+
+The **Pull Requests** icon in the sidebar shows every project with its pull requests under it, newest first. Each row has the state icon, the title and number, then the author, the branch and how long ago it changed.
+
+- **Search pull requests** filters as you type by title, number, branch or author, and lights the matched letters. <kbd>Esc</kbd> clears it, <kbd>Enter</kbd> opens the first match, <kbd>↓</kbd> moves into the list.
+- The filter button next to it picks the **State** (**Open**, **Draft**, **Merged**, **Closed**; Open and Draft to start with), the **Involvement** (**Mine**, **Review Requested**, **Created by Agents**, which means linked to a Volt chat) and the **Repository**. The button shows how many filters are on. Each window keeps its own filter.
+- A project with nothing that matches is hidden. If nothing matches at all, the list says so and offers **Clear Filters**, which also clears the search.
+- Click a project to show it on the Pull Requests page. Click a pull request to open it there.
+
+#### Example: find the pull requests waiting on your review
+
+You come back to three projects and want to know what needs your review.
+
+1. Click the **Pull Requests** icon in the sidebar.
+2. Open the filter button and check **Review Requested** under **Involvement**.
+3. Only the projects with pull requests waiting on you stay in the list. Type `auth` in the search to narrow them to the login work, then click one to review it.
+
+
 - **Search** matches numbers, titles, branches, authors, labels and status, ranked as you type. `author:` (or `@`), `label:` and `branch:` narrow it. **Use Regular Expression** switches to a regex.
 - **Filter and Sort** groups, orders and filters by status, checks, review, involvement, author, label, size, updated, **Has Conflicts** and **Linked to Chats**. Filters are saved; **Reset Filters** clears them.
 - A repository menu picks the project. The list loads more as you scroll.
