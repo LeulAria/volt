@@ -1,0 +1,11 @@
+[
+  { "palette": "Volt: Show Fleet", "after": 2000 },
+  { "click": "Issues", "after": 2000 },
+  { "click": "Table", "after": 1500 },
+  { "waitFor": "!!document.querySelector('.volt-fleet-issues-table .monaco-list-row')", "timeout": 15000 },
+  { "click": "Updated", "after": 800 },
+  { "click": "Descending", "after": 1000 },
+  { "clickAt": [420, 420], "after": 1500 },
+  { "move": [1100, 880] },
+  { "shot": "/private/tmp/vd-shots/raw/tools/fleet-4.png" }
+]

@@ -1,0 +1,10 @@
+[
+  { "palette": "Volt: Show Fleet", "after": 2000 },
+  { "click": "Issues", "after": 2000 },
+  { "key": "c", "after": 1200 },
+  { "type": "Checkout total ignores the SAVE20 code p2 #bug @me" },
+  { "wait": 800 },
+  { "key": "Enter", "after": 1500 },
+  { "move": [1100, 880] },
+  { "shot": "/private/tmp/vd-shots/raw/tools/fleet-5.png" }
+]

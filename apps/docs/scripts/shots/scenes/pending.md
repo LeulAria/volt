@@ -10,6 +10,7 @@ These images exist, but show the sidebar before the new icon column. Keep the ta
 | Shot | Page and heading | What it must show |
 | --- | --- | --- |
 | `customize/skills-and-plugins` | `customize/skills-and-plugins.mdx`, introduction | The Library list with the Skills & Plugins page beside it |
+| `tools/fleet-2` | `tools/fleet.mdx`, under **Rows and groups** | The Issues board with the thinner column scrollbar in its own gutter, clear of the cards |
 
 ## agents/voice-2
 
@@ -525,4 +526,21 @@ of them with a finished chat.
 
 ```mdx
 <Screenshot src="/docs/shots/workspace/terminals-and-run-3.webp" alt="The Terminals tab beside a chat, with the dev server the agent started and its output" caption="The Terminals tab." />
+```
+
+## tools/fleet-4
+
+`tools/fleet.mdx`, under **The table**. Scene: `tools/fleet-4.json`. Needs a connected tracker with issues (a GitHub
+account with the demo repository's issues is enough).
+
+```mdx
+<Screenshot src="/docs/shots/tools/fleet-4.webp" alt="Fleet's Issues tab as a table with Issue, Status, Priority, Repository, Assignee, Agent and Updated columns, sorted by Updated, and one issue open on the right with its status pills" caption="The table: sort or hide any column, click a row to see the issue." />
+```
+
+## tools/fleet-5
+
+`tools/fleet.mdx`, under **New issue**. Scene: `tools/fleet-5.json`. Needs a connected tracker that can create issues.
+
+```mdx
+<Screenshot src="/docs/shots/tools/fleet-5.webp" alt="The New issue box on its second step: a preview card on the left, and Create in, Title, Description, Assignees, Labels, Priority and Start an agent on it on the right" caption="New issue: type one line, check the details, create." />
 ```
