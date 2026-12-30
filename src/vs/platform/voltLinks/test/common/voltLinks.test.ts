@@ -19,6 +19,10 @@ suite('voltLinks', () => {
 			{ kind: 'ticket', tracker: 'github', key: 'LeulAria/volt#25' },
 			{ kind: 'pr', owner: 'LeulAria', repo: 'volt', number: 25 },
 			{ kind: 'project', id: 'p' },
+			{ kind: 'note', id: 'n1' },
+			{ kind: 'automation', id: 'auto 1', env: 'e' },
+			{ kind: 'memory', name: 'release/steps' },
+			{ kind: 'skill', name: 'volt-docs-sync' },
 			{ kind: 'inbox', env: 'e' },
 		];
 		assert.deepStrictEqual(links.map(link => parseVoltLink(buildVoltLink(link))), links);

@@ -135,6 +135,10 @@ suite('Volt host tool sandbox classes', () => {
 		assert.deepStrictEqual(hostToolSandboxUse('thread_read', { thread_id: 'volt://session/abc' }), { kind: 'reads-other', target: 'abc' });
 		assert.deepStrictEqual(hostToolSandboxUse('thread_read', {}), { kind: 'reads-other', target: undefined });
 		assert.deepStrictEqual(hostToolSandboxUse('thread_search', { query: 'x' }), { kind: 'reads-other', readsAnyChat: true });
+		assert.deepStrictEqual(hostToolSandboxUse('volt_read', { handle: 'volt://session/abc' }), { kind: 'reads-other', target: 'abc' });
+		for (const handle of ['volt://note/n1', 'volt://file/a.ts?project=p', 'nonsense', undefined]) {
+			assert.deepStrictEqual(hostToolSandboxUse('volt_read', { handle }), { kind: 'reads-other', readsAnyChat: true }, String(handle));
+		}
 		for (const name of ['memory_write', 'skill_write', 'memory_delete']) {
 			assert.strictEqual(kind(name), 'persists', name);
 		}

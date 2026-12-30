@@ -5,6 +5,7 @@
 
 import { motionOutput } from './motion/motionTools.js';
 import { chatCovers } from '../../../../platform/voltSandbox/common/authority.js';
+import { parseVoltLink } from '../../../../platform/voltLinks/common/voltLinks.js';
 import { chatSubject } from '../../../../platform/voltSandbox/common/principals.js';
 import { domainAllowed, isPathInside, IVoltSandboxSettings, SandboxStrategy, strategyAtLeast, VoltSandboxLevel } from '../../../../platform/voltSandbox/common/sandboxPolicy.js';
 import { ideSandboxInstead, ideToolSandboxUse } from './ide/ideSandbox.js';
@@ -257,6 +258,8 @@ export const HOST_TOOL_SANDBOX_CLASSES: Readonly<Record<string, HostToolSandboxC
 	fleet_status: 'safe',
 	// The same confined view: a sandboxed chat's search covers its own chats, the projects and the ports.
 	fleet_find: 'safe',
+	// What another chat said, and notes, tickets and files outside this chat.
+	volt_read: 'reads-other',
 	// Another chat's terminal output, changed files and browser page.
 	thread_inspect: 'reads-other',
 	// Names and membership only, as thread_list shows them.
@@ -491,6 +494,11 @@ export function hostToolSandboxUse(name: string, args: Readonly<Record<string, u
 			// `thread_ids` as the tool reads it: a list, JSON text of one, or a single id (SEC3-4).
 			const targets = [...stringList(args.thread_ids, 20).map(threadIdArg), threadIdArg(args.thread_id)].filter((id): id is string => !!id);
 			return { kind, ...(targets.length ? { targets } : { readsAnyChat: true }) };
+		}
+		case 'volt_read': {
+			// Its own chat only: every other link reaches past this chat (notes, tickets, any project's files).
+			const link = typeof args.handle === 'string' ? parseVoltLink(args.handle.trim()) : undefined;
+			return link?.kind === 'session' ? { kind, target: threadIdArg(link.id) ?? link.id } : { kind, readsAnyChat: true };
 		}
 		case 'thread_search':
 			return { kind, readsAnyChat: true };

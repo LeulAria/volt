@@ -182,6 +182,7 @@ import './contrib/voltAgent/electron-browser/voltImageClipboard.contribution.js'
 import './contrib/voltAgent/browser/pullRequests/agentPullRequests.contribution.js';
 import './contrib/voltAgent/browser/tickets/agentTickets.contribution.js';
 import './contrib/voltAgent/browser/channels/channels.contribution.js';
+import './contrib/voltAgent/browser/tickets/agentTicketsForAgents.js';
 import './contrib/voltAgent/browser/links/voltLinks.contribution.js';
 import './contrib/voltAgent/browser/fleet/agentFleet.contribution.js';
 import './contrib/voltAgent/browser/trajectory/agentTrajectory.contribution.js';

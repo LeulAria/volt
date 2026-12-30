@@ -85,7 +85,7 @@ test('what is absent waits for the computer, then is gone', () => {
 		assert.equal(linkStep(link, cols, false).kind, 'wait', href);
 		assert.equal(linkStep(link, cols, true).kind, 'missing', href);
 	}
-	for (const href of ['volt://artifact/a1', 'volt://ticket/linear/ENG-1']) {
+	for (const href of ['volt://artifact/a1', 'volt://ticket/linear/ENG-1', 'volt://note/n1', 'volt://automation/a1', 'volt://memory/m', 'volt://skill/s']) {
 		assert.equal(linkStep(parseVoltLink(href)!, cols, false).kind, 'missing', href);
 	}
 });

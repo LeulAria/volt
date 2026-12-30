@@ -261,7 +261,8 @@ See [Side chats and subagents](/docs/agents/side-chats-and-subagents).
 | --- | --- | --- |
 | `orchestrator_capabilities` | Says what this chat can orchestrate: its id, project, checkout and models | `safe` |
 | `fleet_status` | Everything running in Volt: projects, chats, ports | `safe` (own chats only) |
-| `fleet_find` | Finds chats that changed matching files or discussed a request | `safe` (own chats only) |
+| `fleet_find` | Finds chats that changed matching files or discussed a request, and matching tickets, artifacts, notes, automations, projects, memories and skills (`kinds` narrows it) | `safe` (own chats, projects and skills only) |
+| `volt_read` | Opens any `volt://` link and returns its detail, up to about 12,000 characters | `reads-other` |
 | `thread_list` | Lists chats, most recently active first | `safe` (own chats only) |
 | `thread_read` | Reads a chat's status, queue and messages | `reads-other` |
 | `thread_search` | Searches what earlier chats said | `reads-other` |

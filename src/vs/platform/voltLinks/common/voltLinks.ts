@@ -12,6 +12,10 @@
  *   volt://ticket/<tracker>/<key>?env=…
  *   volt://pr/<owner>/<repo>/<number>?env=…
  *   volt://project/<projectId>?env=…
+ *   volt://note/<noteId>?env=…
+ *   volt://automation/<automationId>?env=…
+ *   volt://memory/<name>?env=…
+ *   volt://skill/<name>?env=…
  *   volt://inbox?env=…
  *
  * `volt://chat/<id>` is the phone app's older name for `session`. The scheme is the release channel
@@ -28,6 +32,8 @@ export type VoltLinkTarget =
 	| { readonly kind: 'ticket'; readonly tracker: string; readonly key: string }
 	| { readonly kind: 'pr'; readonly owner: string; readonly repo: string; readonly number: number }
 	| { readonly kind: 'project'; readonly id: string }
+	| { readonly kind: 'note' | 'automation'; readonly id: string }
+	| { readonly kind: 'memory' | 'skill'; readonly name: string }
 	| { readonly kind: 'inbox' };
 
 export type VoltLink = VoltLinkTarget & {
@@ -117,6 +123,12 @@ function parseTarget(kind: string, segments: readonly string[], query: ReadonlyM
 		}
 		case 'project':
 			return single ? { kind: 'project', id: single } : undefined;
+		case 'note':
+		case 'automation':
+			return single ? { kind, id: single } : undefined;
+		case 'memory':
+		case 'skill':
+			return single ? { kind, name: single } : undefined;
 		case 'inbox':
 			return segments.length ? undefined : { kind: 'inbox' };
 	}
@@ -179,7 +191,13 @@ export function buildVoltLink(link: VoltLink, scheme: VoltLinkScheme = 'volt'): 
 			path = `pr/${encodeURIComponent(link.owner)}/${encodeURIComponent(link.repo)}/${link.number}`;
 			break;
 		case 'project':
-			path = `project/${encodeURIComponent(link.id)}`;
+		case 'note':
+		case 'automation':
+			path = `${link.kind}/${encodeURIComponent(link.id)}`;
+			break;
+		case 'memory':
+		case 'skill':
+			path = `${link.kind}/${encodeURIComponent(link.name)}`;
 			break;
 		case 'inbox':
 			path = 'inbox';

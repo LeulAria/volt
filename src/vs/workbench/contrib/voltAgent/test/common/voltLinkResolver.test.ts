@@ -49,6 +49,12 @@ suite('voltLinkResolver', () => {
 		assert.deepStrictEqual(resolveVoltLink({ kind: 'session', id: 'open', env: 'work-pc' }, state({ ownEnv: undefined })), { kind: 'open', chat: 'open', project: 'p2' }, 'unknown own id: looked for here');
 	});
 
+	test('notes, automations, memories and skills open without a chat or project', () => {
+		for (const link of [{ kind: 'note', id: 'n' }, { kind: 'automation', id: 'a' }, { kind: 'memory', name: 'm' }, { kind: 'skill', name: 's' }] as const) {
+			assert.deepStrictEqual(resolveVoltLink(link, state()), { kind: 'open' }, link.kind);
+		}
+	});
+
 	test('tickets', () => {
 		assert.deepStrictEqual(voltLinkTicketRef('github', 'o/r#12'), { provider: 'github', host: 'github.com', scope: 'o/r', id: '12' });
 		assert.deepStrictEqual(voltLinkTicketRef('linear', 'ENG-1'), { provider: 'linear', host: 'linear.app', id: 'ENG-1' });

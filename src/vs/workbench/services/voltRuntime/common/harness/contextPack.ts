@@ -72,6 +72,8 @@ export interface IContextPackInput {
 	readonly pinnedRules?: readonly string[];
 	/** The project space the chat belongs to: names and refs only. `key` changes when the text does. */
 	readonly projectSpace?: { readonly key: string; readonly text: string };
+	/** What the chat is (Mission Control), said before everything else. `key` changes when the text does. */
+	readonly role?: { readonly key: string; readonly text: string };
 }
 
 export interface IEnvironmentFacts {
@@ -95,6 +97,9 @@ export function buildContextSections(input: IContextPackInput): IContextSection[
 	const policy = modePolicy(input.mode);
 
 	sections.push({ id: 'identity', cacheable: true, text: identity() });
+	if (input.role) {
+		sections.push({ id: 'role', cacheable: true, text: input.role.text });
+	}
 	sections.push({ id: 'judgement', cacheable: true, text: judgement() });
 	sections.push({
 		id: 'mode', cacheable: true, text: [
@@ -234,6 +239,9 @@ export function buildAcpLead(input: IContextPackInput, heard?: Set<string>): str
 		}
 	};
 	const allowWrites = modePolicy(input.mode).allowWrites;
+	if (input.role) {
+		note(`role:${input.role.key}`, input.role.text);
+	}
 	// The chat's pinned rules come first. Their note id follows the rule set, so a changed set goes
 	// out again, and a compaction (which clears `heard`) sends them again with the other notes.
 	const pins = pinnedRulesNote((input.pinnedRules ?? []).map(text => ({ text })));

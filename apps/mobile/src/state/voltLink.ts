@@ -7,7 +7,7 @@ import { buildVoltLink, type Collections, historyOf, parseVoltLink, parseVoltOpe
 import { fromBase64Url, toBase64Url } from './pairingLink';
 
 /** What a link can name. `chat` is not here: `volt://chat/<id>` (widgets, notifications) is the chat screen's own route. */
-const LINK_KIND = /^volt(?:-[a-z]+)?:\/\/(?:session|file|artifact|ticket|pr|project|inbox)(?:[/?#]|$)/i;
+const LINK_KIND = /^volt(?:-[a-z]+)?:\/\/(?:session|file|artifact|ticket|pr|project|note|automation|memory|skill|inbox)(?:[/?#]|$)/i;
 
 function isOpenPage(url: string): boolean {
 	return url.toLowerCase().startsWith(VOLT_OPEN_PAGE) && /^(?:[/?#]|$)/.test(url.slice(VOLT_OPEN_PAGE.length));
@@ -97,6 +97,14 @@ export function linkStep(link: VoltLink, cols: Collections, live: boolean): Link
 			return missing('Artifacts open in Volt on your computer.');
 		case 'ticket':
 			return missing('Tickets open in Volt on your computer.');
+		case 'note':
+			return missing('Notes open in Volt on your computer.');
+		case 'automation':
+			return missing('This automation opens in Volt on your computer.');
+		case 'memory':
+			return missing('Memories open in Volt on your computer.');
+		case 'skill':
+			return missing('Skills open in Volt on your computer.');
 	}
 }
 
