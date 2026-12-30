@@ -1,6 +1,0 @@
-[
-  { "move": [154, 196] }, { "wait": 700 },
-  { "clickAt": [325, 196], "after": 1200 },
-  { "shot": "/private/tmp/vd-shots/raw/agents/chats-2.png" },
-  { "key": "Escape" }
-]

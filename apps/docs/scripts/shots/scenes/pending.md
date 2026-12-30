@@ -13,29 +13,12 @@ These images exist, but show the sidebar before the new icon column. Keep the ta
 | `customize/skills-and-plugins` | `customize/skills-and-plugins.mdx`, introduction | The Library list with the Skills & Plugins page beside it |
 | `tools/fleet` | `tools/fleet.mdx`, introduction | Fleet opened from its icon in the column |
 
-## agents/chats-2
-
-`agents/chats.mdx`, under **Organize chats**. Scene: `agents/chats-2.json`.
-
-```mdx
-<Screenshot src="/docs/shots/agents/chats-2.webp" alt="The right-click menu of a chat in the chat list" caption="Right-click a chat to pin, group, snooze, settle or archive it." />
-```
-
 ## agents/composer-2
 
 `agents/composer.mdx`, under **Mention context with @**. Scene: `agents/composer-2.json`.
 
 ```mdx
 <Screenshot src="/docs/shots/agents/composer-2.webp" alt="The mention menu open over the composer, listing files, chats, terminals and more" caption="Type @ to add files, chats, terminals and more." />
-```
-
-## agents/inbox
-
-`agents/inbox.mdx`, in the introduction. Scene: `agents/inbox.json`. It needs two chats that wait for an answer and one
-finished, unread chat.
-
-```mdx
-<Screenshot src="/docs/shots/agents/inbox.webp" alt="The Inbox with two chats under Needs You, one under Done, and a 2 on its icon" caption="The Inbox: what needs you first, then what finished." />
 ```
 
 ## agents/side-chats-and-subagents-2
@@ -126,14 +109,6 @@ browser without Volt and wait 2 seconds.
 
 ```mdx
 <Screenshot src="/docs/shots/remote/remote-devices-2.webp" alt="The Steer from your phone card above the composer with a QR code" caption="Scan the code to follow this chat on your phone." />
-```
-
-## security/access-and-permissions-2
-
-`security/access-and-permissions.mdx`, under **The approval prompt**. Scene: `security/access-and-permissions-2.json`.
-
-```mdx
-<Screenshot src="/docs/shots/security/access-and-permissions-2.webp" alt="An approval card in a chat naming a command, with buttons to run or skip it" caption="The agent waits until you answer." />
 ```
 
 ## security/sandbox-2
