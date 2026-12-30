@@ -1,6 +1,9 @@
 # Fleet redesign: one layout for Issues, Agents and Machines
 
-Status: building. Owner's request (2026-12-30): "this page looks shit, improve it", with references:
+Status: built 2026-12-30 (Issues, Agents and Machines on the kit; docs in `apps/docs/content/docs/tools/fleet.mdx`).
+Differences from the plan below: the Issues tab adds an "Agent working" quick filter; Merge from the panel is not
+offered (Volt has no merge feature); the issue page keeps its editable property rows; Machines has no disk meter
+(Volt Relay reports none). Owner's request (2026-12-30): "this page looks shit, improve it", with references:
 billables.app (Tasks, Workflows, Files, Meetings, Transactions), a sidebar with a second panel for
 hierarchy, the T3 Code thread details panel, and a delivery card with a stepper.
 
