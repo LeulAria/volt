@@ -48,7 +48,7 @@ function ChangelogPage() {
       <main className="relative">
         <Guides />
         <div className="relative">
-          <PageBackdrop src="/hero-backdrop.webp" position="50% 45%" />
+          <PageBackdrop src="/changelog-backdrop.webp" position="50% 30%" />
           <section
             // pb-32 on phones: room under the buttons for the place pin
             className={cn(COLUMN, "relative pt-20 pb-32 md:pt-28 md:pb-20")}
@@ -81,7 +81,7 @@ function ChangelogPage() {
               </div>
             </div>
           </section>
-          <PagePlace place={PLACES.axum} />
+          <PagePlace place={PLACES.lalibela} />
         </div>
         <div className="relative">
           {/* From lg, the versions run down the left of the entries. Above them, so the rail takes
