@@ -8,7 +8,9 @@ import './channelConnectDialog.css';
 import { $, addDisposableListener, append, getActiveElement, isHTMLElement } from '../../../../../base/browser/dom.js';
 import { Button } from '../../../../../base/browser/ui/button/button.js';
 import { disposableTimeout } from '../../../../../base/common/async.js';
+import { Codicon } from '../../../../../base/common/codicons.js';
 import { Disposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { localize } from '../../../../../nls.js';
 import { IClipboardService } from '../../../../../platform/clipboard/common/clipboardService.js';
@@ -19,7 +21,29 @@ import { IVoltChannelCatalogEntry, IVoltChannelConnection, IVoltChannelsService,
 import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { createVoltButton, VoltButtonKind } from '../chrome/voltButton.js';
 import { createVoltDropdown } from '../ui/dropdown/voltDropdown.js';
-import { CHANNEL_PEOPLE_COMMAND_ID, channelBadges, channelDocsUrl, channelNextStep, channelStatus, forgetsPeople, missingChannelField, pendingPeople } from './channelModel.js';
+import { renderChannelIcon } from './channelBrandIcons.js';
+import { CHANNEL_PEOPLE_COMMAND_ID, channelDocsUrl, channelNextStep, channelPills, channelStatus, forgetsPeople, IChannelPill, missingChannelField, pendingPeople } from './channelModel.js';
+
+/** When the form opens from the list of apps: it shows in the list's overlay, with a way back. */
+export interface IChannelFormHost {
+	readonly overlay: HTMLElement;
+	/** Back to the list of apps. */
+	back(): void;
+	/** Closes the list too. */
+	close(): void;
+}
+
+/** An app's badges as small pills. */
+export function renderChannelPills(parent: HTMLElement, pills: readonly IChannelPill[]): void {
+	for (const pill of pills) {
+		const element = append(parent, $(`span.volt-channel-pill.${pill.kind}`));
+		const icon = pill.kind === 'outbound' ? Codicon.globe : pill.kind === 'webhook' ? Codicon.radioTower : undefined;
+		if (icon) {
+			append(element, $(ThemeIcon.asCSSSelector(icon))).setAttribute('aria-hidden', 'true');
+		}
+		append(element, $('span')).textContent = pill.label;
+	}
+}
 
 /**
  * One chat app: what to paste to connect it, and once it is connected, how it is doing. The same
@@ -56,6 +80,7 @@ export class ChannelConnectDialog extends Disposable {
 		host: HTMLElement,
 		private readonly entry: IVoltChannelCatalogEntry,
 		state: IVoltChannelsState,
+		private readonly embed: IChannelFormHost | undefined,
 		@IVoltChannelsService private readonly channels: IVoltChannelsService,
 		@IVoltSessionContextService sessionContext: IVoltSessionContextService,
 		@IContextViewService contextViewService: IContextViewService,
@@ -68,24 +93,41 @@ export class ChannelConnectDialog extends Disposable {
 		this.editing = !this.connection || this.connection.state.kind === 'error';
 		this.defaultProject = this.connection?.defaultProject ?? '';
 
-		const overlay = append(host, $('.volt-customize-dialog-overlay'));
+		const overlay = embed?.overlay ?? append(host, $('.volt-customize-dialog-overlay'));
+		this.dialog = append(overlay, $('.volt-customize-dialog.volt-channel-dialog.volt-channel-form'));
 		this._register(toDisposable(() => {
+			// In the list's overlay the list puts focus back itself.
+			if (embed) {
+				this.dialog.remove();
+				return;
+			}
 			overlay.remove();
 			if (isHTMLElement(this.previousFocus) && this.previousFocus.isConnected) {
 				this.previousFocus.focus();
 			}
 		}));
-		this.dialog = append(overlay, $('.volt-customize-dialog.volt-channel-dialog'));
+		this.dialog.classList.toggle('embedded', !!embed);
 		this.dialog.setAttribute('role', 'dialog');
 		this.dialog.setAttribute('aria-modal', 'true');
 		this.dialog.setAttribute('aria-label', entry.label);
 		this.dialog.tabIndex = -1;
 
+		const header = append(this.dialog, $('.volt-channel-dialog-header'));
+		if (embed) {
+			const back = this.button(header, 'ghost', '', () => embed.back());
+			back.icon = Codicon.arrowLeft;
+			back.element.classList.add('volt-channel-dialog-back');
+			back.element.setAttribute('aria-label', localize('voltChannels.back', "Back to all chat apps"));
+			back.setTitle(localize('voltChannels.back', "Back to all chat apps"));
+		}
+		renderChannelIcon(header, entry.kind).classList.add('selected');
+		const heading = append(header, $('.volt-channel-dialog-heading'));
+		const title = append(heading, $('.volt-customize-dialog-title'));
+		append(title, $('span.volt-channel-dialog-name')).textContent = entry.label;
+		renderChannelPills(append(title, $('span.volt-channel-pills')), channelPills(entry));
+		append(heading, $('.volt-channel-dialog-description')).textContent = entry.description;
+
 		const body = append(this.dialog, $('.volt-customize-dialog-body'));
-		const title = append(body, $('.volt-customize-dialog-title'));
-		append(title, $('span')).textContent = entry.label;
-		append(title, $('span.volt-channel-dialog-badges')).textContent = channelBadges(entry);
-		append(body, $('.volt-customize-dialog-subtitle')).textContent = entry.description;
 
 		this.status = append(body, $('.volt-channel-dialog-status'));
 		this.status.setAttribute('role', 'status');
@@ -129,6 +171,7 @@ export class ChannelConnectDialog extends Disposable {
 			}
 			this._register(addDisposableListener(input, 'input', () => {
 				this.error.textContent = '';
+				input.removeAttribute('aria-invalid');
 				this.render();
 			}));
 			this.inputs.set(field.id, input);
@@ -162,9 +205,12 @@ export class ChannelConnectDialog extends Disposable {
 		this.error.setAttribute('role', 'alert');
 
 		const footer = append(this.dialog, $('.volt-customize-dialog-footer'));
-		this.button(footer, 'ghost', localize('voltChannels.setupGuide', "Setup Guide"), () => void openerService.open(URI.parse(channelDocsUrl(entry))));
+		const guide = this._register(createVoltButton(footer, 'ghost', { supportIcons: true, title: channelDocsUrl(entry) }));
+		guide.label = `$(book) ${localize('voltChannels.setupGuide', "Setup Guide")}`;
+		guide.element.classList.add('volt-channel-dialog-link');
+		this._register(guide.onDidClick(() => void openerService.open(URI.parse(channelDocsUrl(entry)))));
 		const buttons = append(footer, $('.volt-channel-dialog-buttons'));
-		this.close = this.button(buttons, 'secondary', '', () => this.dispose());
+		this.close = this.button(buttons, 'secondary', '', () => this.closeAll());
 		this.people = this.button(buttons, 'secondary', '', () => void commandService.executeCommand(CHANNEL_PEOPLE_COMMAND_ID, entry.kind));
 		this.edit = this.button(buttons, 'secondary', localize('voltChannels.edit', "Edit"), () => {
 			this.editing = true;
@@ -178,7 +224,7 @@ export class ChannelConnectDialog extends Disposable {
 			// What was typed is not lost to a click beside the dialog.
 			if (e.target === overlay && ![...this.inputs.values()].some(input => input.type === 'password' && input.value)) {
 				e.preventDefault();
-				this.dispose();
+				this.closeAll();
 			}
 		}));
 		this._register(channels.onDidChange(() => void this.refresh()));
@@ -186,6 +232,15 @@ export class ChannelConnectDialog extends Disposable {
 		this.focus();
 		// Something may have changed since the caller read it.
 		void this.refresh();
+	}
+
+	/** Closes the form, and the list it came from. */
+	private closeAll(): void {
+		if (this.embed) {
+			this.embed.close();
+		} else {
+			this.dispose();
+		}
 	}
 
 	private button(parent: HTMLElement, kind: VoltButtonKind, label: string, run: () => void): Button {
@@ -276,7 +331,9 @@ export class ChannelConnectDialog extends Disposable {
 		const missing = missingChannelField(this.entry.fields, values, !!this.connection);
 		if (missing) {
 			this.error.textContent = localize('voltChannels.missing', "Enter a value for {0}.", missing.label);
-			this.inputs.get(missing.id)?.focus();
+			const input = this.inputs.get(missing.id);
+			input?.setAttribute('aria-invalid', 'true');
+			input?.focus();
 			return;
 		}
 		this.busy = true;
@@ -321,7 +378,7 @@ export class ChannelConnectDialog extends Disposable {
 		if (e.key === 'Escape') {
 			e.preventDefault();
 			e.stopPropagation();
-			this.dispose();
+			this.closeAll();
 		} else if (e.key === 'Enter' && !e.isComposing && isHTMLElement(e.target) && e.target.tagName === 'INPUT') {
 			e.preventDefault();
 			e.stopPropagation();

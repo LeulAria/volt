@@ -33,6 +33,8 @@ These images exist, but show the sidebar before the new icon column. Keep the ta
 
 | `tools/fleet-2` | `tools/fleet.mdx`, under **Rows and groups** | The Issues board with the thinner column scrollbar in its own gutter, clear of the cards |
 
+| `tools/chat-apps` | `tools/chat-apps/index.mdx`, introduction | The new Connect a chat app dialog: search field, Beta and Preview groups, a card per app with its logo and pills |
+
 ## agents/voice-2
 
 `agents/voice.mdx`, under **Start a call**. No scene.
@@ -571,4 +573,11 @@ account with the demo repository's issues is enough).
 
 ```mdx
 <Screenshot src="/docs/shots/tools/tickets-2.webp" alt="An issue page with the step bar, Start Agent beside its outlined More Actions button, and the Assignees picker open with an avatar on each person" caption="The issue page with the Assignees picker open." />
+
+## tools/slack-and-telegram
+
+`tools/slack-and-telegram.mdx`, under **The connect dialog**. No scene: open **Connect a Chat App** and click **Telegram**.
+
+```mdx
+<Screenshot src="/docs/shots/tools/slack-and-telegram.webp" alt="Telegram's form in the connect dialog: back arrow, Telegram logo and name with Beta and Works behind any router, the Bot token field and Connect" caption="Telegram's form, opened from the list of apps." />
 ```

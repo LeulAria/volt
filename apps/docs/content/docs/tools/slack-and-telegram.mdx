@@ -37,6 +37,19 @@ A thread stays quiet. Volt posts only these:
 **Open in Volt** is a [Volt link](/docs/remote/open-in-volt). It opens the chat for people who have access to that
 computer. It gives nobody access.
 
+## The connect dialog
+
+**Connect a Chat App** opens one dialog for every app. It starts with the list: a search field and a card per app with its
+logo, **Beta** or **Preview**, and **Works behind any router** or **Needs a relay**. Apps you already connected come first,
+with their state, such as **Connected as @volt_bot**.
+
+Choosing a card turns the dialog into that app's form: its logo and name at the top, the fields, the **Default project**,
+**Setup Guide** (this page, or the app's own page) and **Connect**. The back arrow returns to the list; <kbd>Esc</kbd>
+closes the dialog.
+
+For example, to connect Telegram from the keyboard: choose **Connect a Chat App**, type `tele`, press <kbd>Enter</kbd>, paste
+the token and press <kbd>Enter</kbd> again.
+
 ## Connect Slack
 
 Slack needs an app of your own in your workspace. The manifest below fills in its settings, and Socket Mode lets it reach
@@ -108,7 +121,8 @@ Under **OAuth & Permissions**, install the app to your workspace. Copy the **Bot
 
 ### Connect it in Volt
 
-Open **Library > Connected**, choose **Connect a Chat App** and pick **Slack**.
+Open **Library > Connected** and choose **Connect a Chat App**. In the dialog, type `slack` in **Search chat apps** and
+press <kbd>Enter</kbd>, or click the **Slack** card. Slack's form opens in the same dialog.
 
 | Field in Volt | Value |
 | --- | --- |
@@ -151,7 +165,9 @@ a token.
 
 ### Connect it in Volt
 
-Open **Library > Connected**, choose **Connect a Chat App** and pick **Telegram**. Paste the token in **Bot token**.
+Open **Library > Connected**, choose **Connect a Chat App** and click the **Telegram** card. Paste the token in **Bot token**
+and choose **Connect**. If you press **Connect** with the field empty, the dialog says **Enter a value for Bot token.** and
+marks the field.
 
 </Step>
 <Step>

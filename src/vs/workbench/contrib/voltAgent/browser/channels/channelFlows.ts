@@ -15,11 +15,8 @@ import { IVoltChannelCatalogEntry, IVoltChannelConnection, IVoltChannelMember, I
 import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { showCustomizeConfirmDialog } from '../customize/agentCustomizeDialogs.js';
 import { ChannelConnectDialog } from './channelConnectDialog.js';
-import { CHANNEL_GROUPS, channelBadges, channelCodeText, channelDocsUrl, channelGroup, channelGroupLabel, channelStatus, personActions, PersonAction, personDetail, sortPeople } from './channelModel.js';
-
-interface IEntryItem extends IQuickPickItem {
-	readonly entry: IVoltChannelCatalogEntry;
-}
+import { ChannelPickerDialog } from './channelPickerDialog.js';
+import { channelCodeText, channelDocsUrl, channelStatus, personActions, PersonAction, personDetail, sortPeople } from './channelModel.js';
 
 interface IConnectionItem extends IQuickPickItem {
 	readonly connection: IVoltChannelConnection;
@@ -53,19 +50,29 @@ export class ChannelFlows {
 	connect(kind?: string): Promise<void> {
 		return this.guard(async state => {
 			const catalog = await this.channels.catalog();
-			const entry = kind ? catalog.find(item => item.kind === kind) : await this.pickEntry(catalog, state);
-			if (!entry) {
+			if (!kind) {
+				// The list of apps, then the chosen app's form in the same dialog. It ends itself when closed.
+				this.instantiationService.createInstance(ChannelPickerDialog, this.layout.activeContainer, catalog, state, (entry: IVoltChannelCatalogEntry) => this.available(entry));
 				return;
 			}
-			if (entry.unavailable) {
-				this.notifications.prompt(Severity.Info, localize('voltChannels.unavailableReason', "{0} is not available. {1}", entry.label, entry.unavailable), [
-					{ label: localize('voltChannels.readMore', "Read More"), run: () => void this.opener.open(channelDocsUrl(entry)) },
-				]);
+			const entry = catalog.find(item => item.kind === kind);
+			if (!entry || !this.available(entry)) {
 				return;
 			}
 			// It ends itself when closed.
-			this.instantiationService.createInstance(ChannelConnectDialog, this.layout.activeContainer, entry, state);
+			this.instantiationService.createInstance(ChannelConnectDialog, this.layout.activeContainer, entry, state, undefined);
 		});
+	}
+
+	/** Whether the app can be connected; if not, says why. */
+	private available(entry: IVoltChannelCatalogEntry): boolean {
+		if (entry.unavailable) {
+			this.notifications.prompt(Severity.Info, localize('voltChannels.unavailableReason', "{0} is not available. {1}", entry.label, entry.unavailable), [
+				{ label: localize('voltChannels.readMore', "Read More"), run: () => void this.opener.open(channelDocsUrl(entry)) },
+			]);
+			return false;
+		}
+		return true;
 	}
 
 	setDefaultProject(kind?: string): Promise<void> {
@@ -139,21 +146,6 @@ export class ChannelFlows {
 
 	private projects() {
 		return this.sessionContext.projects.filter(project => !project.scratch);
-	}
-
-	private async pickEntry(catalog: readonly IVoltChannelCatalogEntry[], state: IVoltChannelsState): Promise<IVoltChannelCatalogEntry | undefined> {
-		const items: (IEntryItem | IQuickPickSeparator)[] = [];
-		for (const group of CHANNEL_GROUPS) {
-			const entries = catalog.filter(entry => channelGroup(entry, state.connections) === group);
-			if (entries.length) {
-				items.push({ type: 'separator', label: channelGroupLabel(group) });
-				items.push(...entries.map(entry => {
-					const connection = state.connections.find(item => item.kind === entry.kind);
-					return { label: entry.label, description: connection ? channelStatus(connection).label : channelBadges(entry), detail: entry.description, entry };
-				}));
-			}
-		}
-		return (await this.quickInput.pick(items, { placeHolder: localize('voltChannels.connectPlaceholder', "Connect a chat app to start and steer chats from it"), matchOnDescription: true, matchOnDetail: true }))?.entry;
 	}
 
 	private async connection(state: IVoltChannelsState, kind: string | undefined, placeHolder: string): Promise<IVoltChannelConnection | undefined> {
