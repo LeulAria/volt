@@ -101,14 +101,6 @@ browser without Volt and wait 2 seconds.
 <Screenshot src="/docs/shots/security/sandbox-2.webp" alt="A Volt Guard card in a chat naming what was blocked, with buttons to allow or skip it" caption="A Volt Guard card says what was blocked and why." />
 ```
 
-## tools/automations-2
-
-`tools/automations.mdx`, under **The calendar**. Scene: `tools/automations-2.json`.
-
-```mdx
-<Screenshot src="/docs/shots/tools/automations-2.webp" alt="The Automations calendar with scheduled and finished runs" caption="Runs on the calendar." />
-```
-
 ## tools/slack-and-telegram
 
 `tools/slack-and-telegram.mdx`, under **Pair people**. No scene: it needs a connected bot and a person who wrote to it. Hide
