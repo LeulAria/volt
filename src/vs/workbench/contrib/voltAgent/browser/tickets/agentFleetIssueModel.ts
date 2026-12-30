@@ -26,7 +26,7 @@ import { IAgentOrchestratorService } from '../../../../services/voltRuntime/comm
 import { IAgentPrLink, visibleLinks } from '../../common/agentPullRequests.js';
 import { commonValue, IIssueOption, IssueDropAction, issueDropStatus, matchIssueOption, mergeIssueOptions, offeredIssueStatus } from '../../common/agentIssueChanges.js';
 import { IVoltTask, projectVoltTask } from '../../common/voltTask.js';
-import { ITicketWorkflow, looksLikeTesting, TICKET_WORKFLOW_STAGES, TicketWaitReason, ticketWorkflow, TicketWorkflowStage } from '../../common/agentTickets.js';
+import { ITicketWorkflow, looksLikeTesting, TicketWaitReason, ticketWorkflow, TicketWorkflowStage } from '../../common/agentTickets.js';
 import { OPEN_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
 import { composeInChat, sendInChat } from '../pullRequests/agentPullRequestUi.js';
 import { OPEN_PULL_REQUEST_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
@@ -66,21 +66,6 @@ export interface IFleetIssue {
 	readonly tasks: readonly IVoltTask[];
 	readonly pullRequests: readonly IAgentPrLink[];
 	readonly workflow: ITicketWorkflow;
-}
-
-/** A chat's state as a mark, in the icons Volt's chat filters use. */
-export function taskStateIcon(state: IVoltTask['state']): ThemeIcon {
-	switch (state) {
-		case 'working': return ThemeIcon.modify(Codicon.loading, 'spin');
-		case 'needsAttention': return Codicon.warning;
-		case 'draft': return Codicon.edit;
-		case 'done': return Codicon.pass;
-	}
-}
-
-/** The newest line of the issue's work: what the working chat does, else how the newest chat ended. */
-export function issueResultLine(issue: IFleetIssue): string | undefined {
-	return issue.tasks.find(task => task.detail)?.detail?.replace(/\s+/g, ' ').trim().slice(0, 200) || undefined;
 }
 
 export function stageName(stage: TicketWorkflowStage): string {
@@ -184,20 +169,6 @@ export function avatarHue(name: string): number {
 export function drawGlyph(el: HTMLElement, stage: TicketWorkflowStage, wait?: TicketWaitReason): void {
 	el.className = `volt-fleet-glyph stage-${stage}${wait && BAD_WAITS.has(wait) ? ' bad' : ''}`;
 	el.setAttribute('aria-hidden', 'true');
-}
-
-export function drawPipe(el: HTMLElement, workflow: ITicketWorkflow): void {
-	if (el.childElementCount !== TICKET_WORKFLOW_STAGES.length) {
-		clearNode(el);
-		for (let i = 0; i < TICKET_WORKFLOW_STAGES.length; i++) {
-			append(el, $('i'));
-		}
-	}
-	const bad = workflow.wait && BAD_WAITS.has(workflow.wait);
-	el.className = `volt-fleet-pipe stage-${workflow.stage}${bad ? ' bad' : ''}`;
-	workflow.steps.forEach((step, index) => {
-		(el.children[index] as HTMLElement).className = step.state;
-	});
 }
 
 export function drawAvatars(el: HTMLElement, names: readonly string[]): void {
