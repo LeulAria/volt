@@ -1,8 +1,0 @@
-[
-  { "click": "Tasks", "after": 1200 },
-  { "key": "Ctrl+Alt+G" }, { "wait": 3500 },
-  { "click": "feat(cart): subtotal and shipping", "after": 1500 },
-  { "move": [600, 880] }, { "wait": 1500 },
-  { "move": [610, 870] }, { "wait": 800 },
-  { "shot": "/private/tmp/vd-shots/raw/workspace/git-graph-2.png", "clip": [895, 0, 545, 900] }
-]

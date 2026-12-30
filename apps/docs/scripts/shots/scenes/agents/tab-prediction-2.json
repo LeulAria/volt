@@ -1,7 +1,0 @@
-[
-  { "palette": "Preferences: Volt Settings", "after": 2500 },
-  { "click": "Volt", "after": 1500 },
-  { "click": "Tab & Prediction", "after": 1500 },
-  { "move": [1100, 880] },
-  { "shot": "/private/tmp/vd-shots/raw/agents/tab-prediction-2.png" }
-]
