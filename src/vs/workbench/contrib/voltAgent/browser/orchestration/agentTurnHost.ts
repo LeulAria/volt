@@ -6,12 +6,12 @@
 import { Disposable } from '../../../../../base/common/lifecycle.js';
 import { basename } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
+import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
 import { localize } from '../../../../../nls.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../../common/contributions.js';
 import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
-import { resolveRunModelRef } from '../../../../services/voltRuntime/common/models/modelAccess.js';
 import { modePolicy, normalizeVoltMode, VoltMode } from '../../../../services/voltRuntime/common/modes.js';
 import { IAgentOrchestratorService, IOrchPrompt, IOrchStartTurnRequest } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
 import '../../../../services/voltRuntime/browser/orchestration/agentOrchestratorService.js';
@@ -35,6 +35,7 @@ import { takePageContext } from '../visuals/agentVisualBridge.js';
 import { MAX_PINNED_RULES } from '../../../../services/voltRuntime/common/audit/pinnedRules.js';
 import { IAgentCheckpointService } from '../review/agentCheckpointService.js';
 import { openProgressNote, openProgressOf } from '../../../../services/voltRuntime/common/jobs/agentProgress.js';
+import { runModelRef } from '../../common/agentRunModel.js';
 import type { IAgentThreadSourceHost } from '../../common/agentThreadSource.js';
 
 export type { IAgentThreadSourceHost } from '../../common/agentThreadSource.js';
@@ -110,6 +111,7 @@ export class AgentTurnHostContribution extends Disposable implements IWorkbenchC
 		@IAgentWorkspaceService private readonly workspace: IAgentWorkspaceService,
 		@ILogService private readonly logService: ILogService,
 		@IFileService private readonly fileService: IFileService,
+		@IConfigurationService private readonly configurationService: IConfigurationService,
 	) {
 		super();
 		this.codec = new AgentHistoryCodec(history);
@@ -169,13 +171,17 @@ export class AgentTurnHostContribution extends Disposable implements IWorkbenchC
 		}
 		// What the user typed runs on the composer's model (Auto: the runtime's). Everything Volt starts on
 		// its own (schedules, reviews, fixes, notifications, handoffs) names a model, else the chat's, else
-		// the last one the user picked; it never falls back to the catalog's first entry.
-		const typed = turn.kind === 'prompt' && !handoff && !fromThread && !automationRunOf(turn.prompt.host);
+		// the last one the user picked, else the default model, else an agent that is set up; it never
+		// falls back to the catalog's first entry.
+		const automation = automationRunOf(turn.prompt.host);
+		const typed = turn.kind === 'prompt' && !handoff && !fromThread && !automation;
 		const ref = typed
 			? turn.prompt.modelRef
-			: resolveRunModelRef({ explicit: turn.prompt.modelRef, chat: thread.modelRef, lastUsed: this.runtime.getActiveCatalogRef() }, this.runtime.listCatalog());
+			: runModelRef(this.runtime, this.configurationService, { explicit: turn.prompt.modelRef, chat: thread.modelRef, mode: normalizeVoltMode(mode) });
 		if (!typed && !ref) {
-			controller.endUnstartedTurn(turn.id, localize('agentTurnHost.noModel', "No model is set for this run. Pick a model for the chat, then send again."));
+			controller.endUnstartedTurn(turn.id, automation
+				? localize('agentTurnHost.noModelAutomation', "No model is connected, so this automation could not run. Connect one in Volt Settings > Providers & Models, then run it again.")
+				: localize('agentTurnHost.noModelConnected', "No model is connected for this run. Connect one in Volt Settings > Providers & Models, or pick a model for the chat, then send again."));
 			return undefined;
 		}
 		await this.beginCheckpoint(threadId, turn.id, ref, request.subagent === 'readonly' || !modePolicy(normalizeVoltMode(mode)).allowWrites);
