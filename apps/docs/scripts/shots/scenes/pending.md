@@ -135,14 +135,6 @@ real names and ids.
 <Screenshot src="/docs/shots/tools/slack-and-telegram-2.webp" alt="A Slack thread with a request to Volt, its working message, a question with two buttons and the result with Open in Volt" caption="One task, from the request to the result, in a Slack thread." />
 ```
 
-## tools/studio-2
-
-`tools/studio.mdx`, under **The Video tab**. Scene: `tools/studio-2.json`.
-
-```mdx
-<Screenshot src="/docs/shots/tools/studio-2.webp" alt="A video file open in the Video tab with its timeline and cut controls" caption="The Video tab: cut one file." />
-```
-
 ## tools/tickets
 
 `tools/tickets.mdx`, in the introduction. No scene.
@@ -166,14 +158,6 @@ of them with a finished chat.
 
 ```mdx
 <Screenshot src="/docs/shots/tools/tickets-3.webp" alt="The Issues tab grouped by status, with chat marks on the rows and one row offering Move to In Review" caption="Grouped by status: drag issues between groups, or take the offered move." />
-```
-
-## tools/volt-client-2
-
-`tools/volt-client.mdx`, under **Scripts and tests**. Scene: `tools/volt-client-2.json`.
-
-```mdx
-<Screenshot src="/docs/shots/tools/volt-client-2.webp" alt="A response in Volt Client with its test results, one row per test" caption="Test results beside the response." />
 ```
 
 ## workspace/browser-2

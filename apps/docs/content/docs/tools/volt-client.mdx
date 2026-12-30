@@ -514,6 +514,8 @@ The **Scripts** tab holds a pre-request script and a post-response script. Postm
 `pm.sendRequest` work, as do an `.http` file's `< {% %}` and `> {% %}` handlers. Scripts run in a worker, so a
 collection's code never runs in the window. A folder's or collection's scripts run for every request below it.
 
+<Screenshot src="/docs/shots/tools/volt-client-2.webp" alt="A response in Volt Client with its test results, one row per test" caption="Test results beside the response." />
+
 ```js title="Post-response"
 pm.test("status is 200", () => {
   pm.response.to.have.status(200);

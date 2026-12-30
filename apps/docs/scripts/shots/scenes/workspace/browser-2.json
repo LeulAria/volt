@@ -12,20 +12,20 @@
     "wait": 2500
   },
   {
-    "type": "localhost:3000"
+    "type": "localhost:3100"
   },
   {
     "key": "Enter",
     "after": 3000
   },
   {
-    "click": "Design Mode",
+    "click": "Design",
     "after": 1200
   },
   {
     "clickAt": [
-      1100,
-      330
+      1000,
+      265
     ],
     "after": 1200
   },
