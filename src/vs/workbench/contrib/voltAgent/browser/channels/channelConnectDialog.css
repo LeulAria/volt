@@ -27,7 +27,11 @@
 	display: none;
 }
 
-/* An app's logo: the theme's foreground on a faint tile, its brand colour when chosen or under the pointer. */
+/*
+ * An app's icon as the app shows it: a rounded tile in the brand's colour with a white glyph, or the
+ * logo in its own colours on a white tile, the same in every theme. IRC (no logo) keeps a faint tile
+ * with a codicon in the theme's foreground.
+ */
 .volt-channel-icon {
 	--volt-channel-icon-size: 32px;
 	display: inline-flex;
@@ -41,24 +45,35 @@
 	border-radius: 8px;
 	background: color-mix(in srgb, var(--vscode-foreground) 5%, transparent);
 	color: var(--vscode-foreground);
-	transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+	transition: box-shadow 120ms ease;
+}
+
+.volt-channel-icon.brand-tile {
+	border-color: transparent;
+	background: var(--volt-channel-brand);
+}
+
+.volt-channel-icon.light-tile {
+	border-color: rgba(0, 0, 0, 0.08);
+	background: #ffffff;
 }
 
 .volt-channel-icon > svg {
-	width: 16px;
-	height: 16px;
-	fill: currentColor;
+	width: 60%;
+	height: 60%;
+}
+
+.volt-channel-icon.light-tile > svg {
+	width: 66%;
+	height: 66%;
 }
 
 .volt-channel-icon > .codicon {
 	font-size: 16px;
 }
 
-.volt-channel-icon.selected,
 .volt-channel-card.active > .volt-channel-icon {
-	border-color: color-mix(in srgb, var(--volt-channel-brand, var(--vscode-foreground)) 28%, transparent);
-	background: color-mix(in srgb, var(--volt-channel-brand, var(--vscode-foreground)) 14%, transparent);
-	color: var(--volt-channel-brand, var(--vscode-foreground));
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--volt-channel-brand, var(--vscode-foreground)) 35%, transparent);
 }
 
 /* The badges as pills. */
@@ -132,11 +147,6 @@
 .volt-channel-dialog-header > .volt-channel-icon {
 	--volt-channel-icon-size: 40px;
 	border-radius: 10px;
-}
-
-.volt-channel-dialog-header > .volt-channel-icon > svg {
-	width: 20px;
-	height: 20px;
 }
 
 .monaco-workbench .volt-button.volt-channel-dialog-back {
