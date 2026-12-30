@@ -285,13 +285,11 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 				// Blank again for when the last automation is deleted.
 				this.firstComposer = this.renderFirstRun(card);
 				this.selected = made.id;
-				// The row is there to see: not behind a calendar the page was left on.
+				// Back on the list later shows the row, not a calendar the page was left on.
 				this.view = lastView = 'list';
-				this.renderDynamic();
-				this.recordRoute();
-				this.host.scrollToTop();
-				this.focusSelected();
 				status(localize('voltAutomations.firstCreated', "{0} created. It runs every day at {1}.", made.name, formatTimeOfDay(minutes)));
+				// Like saving one from its page: show where its runs will land.
+				this.host.navigate({ page: 'detail', id: made.id, tab: 'runs' });
 			} catch (error) {
 				this.notifications.error(localize('voltAutomations.firstFailed', "The automation could not be saved: {0}", toErrorMessage(error)));
 			} finally {
