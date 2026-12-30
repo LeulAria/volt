@@ -10,7 +10,6 @@ These images exist, but show the sidebar before the new icon column. Keep the ta
 | Shot | Page and heading | What it must show |
 | --- | --- | --- |
 | `customize/skills-and-plugins` | `customize/skills-and-plugins.mdx`, introduction | The Library list with the Skills & Plugins page beside it |
-| `tools/fleet` | `tools/fleet.mdx`, introduction | Fleet opened from its icon in the column |
 
 ## agents/composer-2
 
