@@ -15,7 +15,7 @@ const files = {
         name: "shopfront",
         version: "1.4.0",
         type: "module",
-        scripts: { dev: "node server/index.js", test: "node --test test/" },
+        scripts: { dev: "node server/index.js", test: "node --test test/*.test.js" },
       },
       null,
       2,
