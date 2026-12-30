@@ -106,6 +106,8 @@ export interface IAgentComposerChipsOptions {
 	readOnlyChat?: () => boolean;
 	/** The commit review shrunk to a chip ("Draft Commits 4"), just before Commit. */
 	commitReview?: IAgentComposerTerminalRuns;
+	/** "Steer from your phone", last in the row of a chat underway. */
+	phone?: IAgentComposerTerminalRuns;
 	dock?: boolean;
 }
 
@@ -449,6 +451,12 @@ export class AgentComposerChips extends Disposable {
 			}));
 		}
 
+		const phone = options.phone;
+		if (phone) {
+			this.element.appendChild(phone.element);
+			this._register(phone.onDidChange(() => this.render()));
+		}
+
 		this.scrollChip = append(this.element, $('button.volt-agent-composer-chip.scroll-bottom.hidden')) as HTMLButtonElement;
 		this.scrollChip.type = 'button';
 		this.scrollChip.setAttribute('aria-label', localize('voltAgent.scrollToBottom', "Scroll to bottom"));
@@ -699,7 +707,11 @@ export class AgentComposerChips extends Disposable {
 	}
 
 	hasVisibleChips(): boolean {
-		return this.hostOpen && !this.newChat && (this.hasStatus() || !!this.options.agentRun?.visible || this.hasChanges || this.showsGit() || this.runningTerminals > 0 || this.hasTerminalRuns() || !!this.options.limitRun?.visible || this.compactState !== 'hidden' || !!this.pr || !!this.agents);
+		return this.hostOpen && !this.newChat && (this.hasStatus() || !!this.options.agentRun?.visible || this.hasChanges || this.showsGit() || this.runningTerminals > 0 || this.hasTerminalRuns() || !!this.options.limitRun?.visible || this.compactState !== 'hidden' || !!this.pr || !!this.agents || this.showsPhone());
+	}
+
+	private showsPhone(): boolean {
+		return !!this.options.phone?.visible && !this.newChat && !this.options.readOnlyChat?.();
 	}
 
 	private showsGit(): boolean {
@@ -925,7 +937,9 @@ export class AgentComposerChips extends Disposable {
 		// An annotation queued from the browser shows even before the chat's first message.
 		const showPlugins = this.pluginChips.childElementCount > 0;
 		const showLead = this.leadChips.some(chip => chip.visible);
-		const visible = this.hostOpen && (this.newChat ? showComments || showPlugins || showLead : showLead || showPlugins || showLimit || showAgentRun || showCommitReview || showStatus || showComments || showMultitaskChip || showAgents || showRuns || showCompact || showChanges || showTerminals || showCommit || showPr || showScroll || !!this.scrollExit.value || !!this.changesExit.value || !!this.commitExit.value || !!this.prExit.value);
+		const showPhone = this.showsPhone();
+		this.options.phone?.element.classList.toggle('hidden', !showPhone);
+		const visible = this.hostOpen && (this.newChat ? showComments || showPlugins || showLead : showLead || showPlugins || showLimit || showAgentRun || showCommitReview || showStatus || showComments || showMultitaskChip || showAgents || showRuns || showCompact || showChanges || showTerminals || showCommit || showPr || showPhone || showScroll || !!this.scrollExit.value || !!this.changesExit.value || !!this.commitExit.value || !!this.prExit.value);
 		this.element.classList.toggle('is-visible', visible);
 		// A chat hosted in another chat's tools hides the row but keeps its terminals (agentEditor.css).
 		this.element.classList.toggle('has-terminal-runs', showRuns);
@@ -982,7 +996,7 @@ export class AgentComposerChips extends Disposable {
 		const commitReview = this.options.commitReview?.element;
 		// A multitask token in the input is not the row's: folding it would move it back into the row.
 		const multitask = this.options.multitaskInInput ? [] : [this.multitaskChip];
-		return [...this.leadChips.map(chip => chip.element), ...(limit ? [limit] : []), ...(agentRun ? [agentRun] : []), this.statusChip, this.agentsChip, ...(runs ? [runs] : []), this.commentsChip, ...multitask, this.compactChip, this.changesChip, this.terminalsChip, ...(commitReview ? [commitReview] : []), this.gitControl.element, this.prChip, this.pluginChips];
+		return [...this.leadChips.map(chip => chip.element), ...(limit ? [limit] : []), ...(agentRun ? [agentRun] : []), this.statusChip, this.agentsChip, ...(runs ? [runs] : []), this.commentsChip, ...multitask, this.compactChip, this.changesChip, this.terminalsChip, ...(commitReview ? [commitReview] : []), this.gitControl.element, this.prChip, this.pluginChips, ...(this.options.phone ? [this.options.phone.element] : [])];
 	}
 
 	/**
@@ -1096,7 +1110,7 @@ export class AgentComposerChips extends Disposable {
 
 	/** No status, changes, or terminal chip sits beside the arrow. */
 	private scrollChipIsAlone(): boolean {
-		return !this.hasStatus() && !this.hasChanges && !this.showsGit() && this.runningTerminals <= 0 && !this.hasTerminalRuns() && this.compactState === 'hidden' && !this.pr && !this.agents;
+		return !this.hasStatus() && !this.hasChanges && !this.showsGit() && this.runningTerminals <= 0 && !this.hasTerminalRuns() && this.compactState === 'hidden' && !this.pr && !this.agents && !this.showsPhone();
 	}
 
 	private updateScrollChip(show: boolean): void {

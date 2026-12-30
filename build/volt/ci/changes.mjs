@@ -35,9 +35,10 @@ export const areas = {
 		exclude: [releaseAndCiScripts],
 	},
 	cli: { include: [/^cli\//] },
-	docs: { include: [/^apps\/docs\//] },
+	// The site's /open page and the phone app import the desktop's link parser and run its fixture.
+	docs: { include: [/^apps\/docs\//, /^src\/vs\/platform\/voltLinks\//] },
 	// The app, the widgets it bundles and the client-core it imports, checked together.
-	mobile: { include: [/^apps\/mobile\//, /^apps\/mobile-widgets\//, /^apps\/client-core\//] },
+	mobile: { include: [/^apps\/mobile\//, /^apps\/mobile-widgets\//, /^apps\/client-core\//, /^src\/vs\/platform\/voltLinks\//] },
 	relay: { include: [/^apps\/relay\//] },
 	govern: { include: [/^apps\/volt-govern\//] },
 	// Workflows, actions and the scripts they run.

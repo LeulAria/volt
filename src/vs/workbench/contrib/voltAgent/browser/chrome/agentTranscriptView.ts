@@ -24,7 +24,7 @@ import { fenceChartSpec } from '../blocks/agentMarkdown.js';
 import { adoptVisualFrames } from '../visuals/agentVisuals.js';
 import type { IFreshTextPart } from './agentFreshText.js';
 import { highlightCodeLines, LiveCodeCard, runnableShellCommand } from '../blocks/agentCodeBlock.js';
-import { computeFileChangePreview, IFileChangePreviewLine } from '../review/fileChangePreviewModel.js';
+import { computeFileChangePreview, IFileChangePreviewLine } from '../../common/fileChangePreviewModel.js';
 import { fileChangeSource, formatElapsed, ITodoChecklist } from './agentTimeline.js';
 import { ITranscriptStep, splitWorkedRows, stepsGroupTitle, subagentStatus, TranscriptRow } from './agentTranscript.js';
 import { ISubagentRowOptions, ISubagentView, renderCursorSubagentRow, renderSubagentGroup, SUBAGENT_GROUP_MIN, tickSubagentClocks } from './agentSubagents.js';
@@ -41,6 +41,10 @@ export interface ITranscriptHost {
 	openFile(path: string, startLine?: number, endLine?: number): void;
 	/** Browser rows open their action detail, screenshot rows the image, read rows the file. */
 	openStepItem(item: IAgentActivityItem): void;
+	/** A media tool's picture as something an `<img>` can show (a stored one is read from disk); undefined when it is gone. */
+	resolveStepImage?(item: IAgentActivityItem): Promise<string | undefined>;
+	/** Opens the pictures of one media row in the image viewer, at `index`. */
+	openStepImages?(items: readonly IAgentActivityItem[], index: number): void;
 	/** Draws a shimmering status phrase (the tail "Reading store.js", "Planning next moves"). */
 	renderStatus(parent: HTMLElement, key: string, text: string): void;
 	renderBlock(parent: HTMLElement, block: AgentBlock): void;
@@ -179,7 +183,7 @@ function liveTailPhrase(rows: readonly TranscriptRow[], options: ITranscriptRend
 	}
 	const last = rows.at(-1);
 	// A running compaction shows its own progress; once it is done the agent goes on thinking.
-	if (!last || last.kind === 'steps' || last.kind === 'thought' || last.kind === 'subagent' || last.kind === 'subagents' || last.kind === 'steer'
+	if (!last || last.kind === 'steps' || last.kind === 'media' || last.kind === 'thought' || last.kind === 'subagent' || last.kind === 'subagents' || last.kind === 'steer'
 		|| (last.kind === 'compaction' && last.compaction.status !== 'running')
 		|| (last.kind === 'block' && last.block.type === 'visual' && !last.block.ref)) {
 		return tailPhrase(rows, options.status);
@@ -446,6 +450,8 @@ function rowSignature(row: TranscriptRow, host: ITranscriptHost): string {
 			return `${host.isExpanded(`dismiss:${row.id}`)}|${shapeOf(row)}`;
 		case 'steer':
 			return steerSignature(row);
+		case 'media':
+			return mediaSignature(row);
 		case 'compaction':
 			return `${host.isExpanded(row.id)}|${shapeOf(row.compaction)}`;
 		case 'block': {
@@ -659,6 +665,8 @@ function cachedRowSignature(row: TranscriptRow, host: ITranscriptHost, options: 
 			return row.compaction.status === 'running' ? undefined : hashString(JSON.stringify([row, host.isExpanded(row.id) ?? null]));
 		case 'steer':
 			return hashString(steerSignature(row));
+		case 'media':
+			return hashString(mediaSignature(row));
 		case 'block': {
 			const block = row.block;
 			if (block.type === 'visual' || isDiagramBlock(block)) {
@@ -720,6 +728,9 @@ function renderRow(parent: HTMLElement, row: TranscriptRow, host: ITranscriptHos
 		}
 		case 'steps':
 			renderStepsGroup(parent, row, host);
+			return;
+		case 'media':
+			renderMediaRow(parent, row, host);
 			return;
 		case 'thought':
 			renderThoughtRow(parent, row.id, row.step, row.live, host);
@@ -869,6 +880,56 @@ function renderThoughtRow(parent: HTMLElement, id: string, step: ITranscriptStep
 		const reasoning = append(body, $('.volt-tr-thinking.volt-agent-thinking-text'));
 		renderMarkdownInto(reasoning, text, host.ctx);
 	}
+}
+
+/** A picture by length and tail, not its megabyte of base64; a stored one by its reference. */
+function mediaSignature(row: Extract<TranscriptRow, { kind: 'media' }>): string {
+	return row.items.map(item => `${item.callId ?? ''}:${item.image?.length ?? 0}:${item.image?.slice(-48) ?? ''}:${item.detail ?? ''}`).join('|');
+}
+
+/**
+ * The pictures a media tool handed the agent (a contact sheet of frames, a page, a rendered
+ * frame), as thumbnails under the steps: what the agent is looking at while it edits.
+ */
+function renderMediaRow(parent: HTMLElement, row: Extract<TranscriptRow, { kind: 'media' }>, host: ITranscriptHost): void {
+	const strip = append(parent, $('.volt-tr-media'));
+	strip.classList.toggle('many', row.items.length > 1);
+	row.items.forEach((item, index) => {
+		const label = [item.label, item.detail].filter(Boolean).join(' ');
+		const shot = append(strip, $('button.volt-tr-media-shot')) as HTMLButtonElement;
+		shot.type = 'button';
+		shot.title = label;
+		shot.setAttribute('aria-label', localize('voltAgent.step.openPicture', "Open picture: {0}", label));
+		const img = append(shot, $('img')) as HTMLImageElement;
+		img.alt = label;
+		img.draggable = false;
+		img.decoding = 'async';
+		const show = (src: string | undefined) => {
+			if (src) {
+				img.src = src;
+			} else {
+				shot.remove();
+			}
+		};
+		if (item.image?.startsWith('data:') || !host.resolveStepImage) {
+			show(item.image);
+		} else {
+			shot.classList.add('loading');
+			void host.resolveStepImage(item).then(src => {
+				shot.classList.remove('loading');
+				show(src);
+			}, () => shot.remove());
+		}
+		host.store.add(addDisposableListener(shot, 'click', e => {
+			e.preventDefault();
+			e.stopPropagation();
+			if (host.openStepImages) {
+				host.openStepImages(row.items, index);
+			} else {
+				host.openStepItem(item);
+			}
+		}));
+	});
 }
 
 /** `card` draws a step with a body as a card that starts open (detailed density). */

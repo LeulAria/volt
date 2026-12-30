@@ -6,28 +6,24 @@
 import { Emitter, Event } from '../../../../../base/common/event.js';
 import { Disposable } from '../../../../../base/common/lifecycle.js';
 import { generateUuid } from '../../../../../base/common/uuid.js';
-import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { InstantiationType, registerSingleton } from '../../../../../platform/instantiation/common/extensions.js';
 import { createDecorator } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
-import { addRules, detectRules, IPinnedRule } from '../../../../services/voltRuntime/common/audit/pinnedRules.js';
-import { AGENT_PIN_RULES_SETTING } from '../../common/agentAuditSettings.js';
+import { addRules, IPinnedRule } from '../../../../services/voltRuntime/common/audit/pinnedRules.js';
 
 export const IAgentPinnedRulesService = createDecorator<IAgentPinnedRulesService>('agentPinnedRulesService');
 
 /**
- * The rules pinned on each chat. A rule is a sentence the user wrote, kept as an object: shown
- * above the composer, sent to the agent with its instructions (again after a compaction), and
- * checked against each finished turn. Kept with the profile, so a chat's rules follow it between
- * windows and restarts.
+ * The rules pinned on each chat. A rule is a sentence the user pinned with the Pin a Rule command,
+ * kept as an object: sent to the agent with its instructions (again after a compaction), and
+ * checked against each finished turn. Nothing is pinned from a prompt's text. Kept with the
+ * profile, so a chat's rules follow it between windows and restarts.
  */
 export interface IAgentPinnedRulesService {
 	readonly _serviceBrand: undefined;
 	/** A chat's rules changed (fires with the chat id). */
 	readonly onDidChange: Event<string>;
 	rules(chatId: string): readonly IPinnedRule[];
-	/** Pins the standing rules a prompt states, when the setting is on. Returns the ones it added. */
-	pinFromPrompt(chatId: string, turnId: string, prompt: string): readonly IPinnedRule[];
 	/** Pins a rule the user typed. Undefined when it is empty or already pinned. */
 	add(chatId: string, text: string): IPinnedRule | undefined;
 	remove(chatId: string, ruleId: string): void;
@@ -54,7 +50,6 @@ export class AgentPinnedRulesService extends Disposable implements IAgentPinnedR
 
 	constructor(
 		@IStorageService private readonly storage: IStorageService,
-		@IConfigurationService private readonly configurationService: IConfigurationService,
 	) {
 		super();
 		this.load();
@@ -72,21 +67,6 @@ export class AgentPinnedRulesService extends Disposable implements IAgentPinnedR
 
 	rules(chatId: string): readonly IPinnedRule[] {
 		return this.chats.get(chatId)?.rules ?? [];
-	}
-
-	pinFromPrompt(chatId: string, turnId: string, prompt: string): readonly IPinnedRule[] {
-		if (this.configurationService.getValue<boolean>(AGENT_PIN_RULES_SETTING) === false) {
-			return [];
-		}
-		const found = detectRules(prompt);
-		if (!found.length) {
-			return [];
-		}
-		const { rules, added } = addRules(this.rules(chatId), found, { at: Date.now(), turnId, source: 'detected', id: () => generateUuid() });
-		if (added.length) {
-			this.set(chatId, rules);
-		}
-		return added;
 	}
 
 	add(chatId: string, text: string): IPinnedRule | undefined {
@@ -131,8 +111,10 @@ export class AgentPinnedRulesService extends Disposable implements IAgentPinnedR
 		try {
 			const parsed = JSON.parse(raw) as Record<string, { rules?: unknown; at?: unknown }>;
 			for (const [chatId, entry] of Object.entries(parsed)) {
+				// Rules once read from prompts ('detected') are dropped: nothing shows them, so nothing sends them.
 				const rules = (Array.isArray(entry?.rules) ? entry.rules : []).filter((rule): rule is IPinnedRule =>
-					!!rule && typeof rule === 'object' && typeof (rule as IPinnedRule).id === 'string' && typeof (rule as IPinnedRule).text === 'string' && !!(rule as IPinnedRule).text.trim());
+					!!rule && typeof rule === 'object' && typeof (rule as IPinnedRule).id === 'string' && typeof (rule as IPinnedRule).text === 'string' && !!(rule as IPinnedRule).text.trim()
+					&& (rule as IPinnedRule).source !== 'detected');
 				if (rules.length) {
 					this.chats.set(chatId, { rules, at: typeof entry.at === 'number' ? entry.at : 0 });
 				}

@@ -54,6 +54,8 @@ export const workspaceMembers = [
 	'extensions/terminal-suggest',
 	'extensions/tunnel-forwarding',
 	'extensions/typescript-language-features',
+	'extensions/volt-motion',
+	'extensions/volt-office',
 	'extensions/vscode-api-tests',
 	'extensions/vscode-colorize-perf-tests',
 	'extensions/vscode-colorize-tests',

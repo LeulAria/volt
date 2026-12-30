@@ -13,6 +13,9 @@ export const AGENT_RUN_SHOW_IN_VOLT_SETTING = 'volt.agent.run.showInVolt';
 /** Mirror extensions' status bar items (Go Live, the Flutter device) in the chat side toolbar. */
 export const AGENT_RUN_STATUS_ITEMS_SETTING = 'volt.agent.run.extensionStatusItems';
 
+/** Open a terminal when an agent or Run starts it. Off, it runs behind its chip or its row in the Run popup. */
+export const AGENT_TERMINAL_OPEN_ON_START_SETTING = 'volt.agent.terminals.openOnStart';
+
 /** A page on this computer (a dev server), which Volt's browser can show. */
 export function isLocalPageUrl(url: string): boolean {
 	try {

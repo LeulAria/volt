@@ -42,27 +42,6 @@
 	overflow-x: hidden;
 	overflow-y: auto;
 	overscroll-behavior: contain;
-	scrollbar-width: thin;
-	scrollbar-color: var(--vscode-scrollbarSlider-background, rgba(121, 121, 121, 0.4)) transparent;
-}
-
-.volt-agent-slash-list::-webkit-scrollbar {
-	width: 10px;
-}
-
-.volt-agent-slash-list::-webkit-scrollbar-track {
-	background: transparent;
-}
-
-.volt-agent-slash-list::-webkit-scrollbar-thumb {
-	border: 3px solid transparent;
-	border-radius: 5px;
-	background-clip: padding-box;
-	background-color: var(--vscode-scrollbarSlider-background, rgba(121, 121, 121, 0.4));
-}
-
-.volt-agent-slash-list::-webkit-scrollbar-thumb:hover {
-	background-color: var(--vscode-scrollbarSlider-hoverBackground, rgba(100, 100, 100, 0.7));
 }
 
 .volt-slash-row {

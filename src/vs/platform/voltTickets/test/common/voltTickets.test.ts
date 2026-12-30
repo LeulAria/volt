@@ -94,10 +94,12 @@ suite('Volt tickets', () => {
 		const doc = {
 			type: 'doc', content: [
 				{ type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Steps' }] },
-				{ type: 'bulletList', content: [
-					{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Open the app' }] }] },
-					{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Tap ' }, { type: 'mention', attrs: { text: '@ada' } }] }] },
-				] },
+				{
+					type: 'bulletList', content: [
+						{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Open the app' }] }] },
+						{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Tap ' }, { type: 'mention', attrs: { text: '@ada' } }] }] },
+					]
+				},
 				{ type: 'codeBlock', content: [{ type: 'text', text: 'npm test' }] },
 			],
 		};

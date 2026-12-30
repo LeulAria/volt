@@ -1,0 +1,15 @@
+{
+  "title": "Docs",
+  "pages": [
+    "index",
+    "get-started",
+    "providers",
+    "agents",
+    "workspace",
+    "tools",
+    "remote",
+    "customize",
+    "security",
+    "reference"
+  ]
+}

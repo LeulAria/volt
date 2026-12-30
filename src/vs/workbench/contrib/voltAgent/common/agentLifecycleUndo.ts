@@ -7,7 +7,7 @@ import { localize } from '../../../../nls.js';
 import type { IAgentSessionLifecycle } from '../../../services/voltRuntime/common/history/agentHistory.js';
 
 /** What the user did to a chat from the sidebar; each one can be undone for a few seconds. */
-export type AgentLifecycleAction = 'settle' | 'unsettle' | 'snooze' | 'wake' | 'archive' | 'unarchive' | 'pin' | 'unpin';
+export type AgentLifecycleAction = 'settle' | 'unsettle' | 'snooze' | 'wake' | 'archive' | 'unarchive' | 'pin' | 'unpin' | 'read';
 
 /** How long the Undo notice stays after the latest action, as in T3 Code. */
 export const AGENT_LIFECYCLE_UNDO_MS = 5_000;
@@ -79,6 +79,7 @@ export function lifecycleUndoLabel(entry: Pick<IAgentLifecycleUndoEntry, 'action
 		case 'unarchive': return count === 1 ? localize('voltAgent.undo.unarchived', "Unarchived \"{0}\"", title) : localize('voltAgent.undo.unarchivedMany', "Unarchived {0} chats", count);
 		case 'pin': return count === 1 ? localize('voltAgent.undo.pinned', "Pinned \"{0}\"", title) : localize('voltAgent.undo.pinnedMany', "Pinned {0} chats", count);
 		case 'unpin': return count === 1 ? localize('voltAgent.undo.unpinned', "Unpinned \"{0}\"", title) : localize('voltAgent.undo.unpinnedMany', "Unpinned {0} chats", count);
+		case 'read': return count === 1 ? localize('voltAgent.undo.read', "Marked \"{0}\" as read", title) : localize('voltAgent.undo.readMany', "Marked {0} chats as read", count);
 		default: {
 			const unexpected: never = entry.action;
 			return unexpected;

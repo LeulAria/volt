@@ -105,8 +105,8 @@
 			"src/vs/workbench/services/voltRuntime/browser/providers/providerBrands.ts"
 		],
 		"remoteDevices": [
+			"src/vs/workbench/contrib/voltAgent/browser/remote/voltQrCode.ts",
 			"src/vs/workbench/contrib/voltAgent/browser/remote/voltRemoteIntro.ts",
-			"src/vs/workbench/contrib/voltSettings/browser/vendor/qrcode.ts",
 			"src/vs/workbench/services/voltAgentServer/common/agentServerClient.ts"
 		],
 		"skills": [

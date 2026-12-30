@@ -69,7 +69,7 @@ export function modelMarks(item: IRoutingModel, health: ICouncilSeatHealth | und
  * Models that give a second opinion on work done by `authors` (provider ids): another vendor, able
  * to take work now, not a provider's smallest model. One per vendor; those Volt saw finish a run
  * come first, then harnesses (they read the code) before plain models, then the larger model.
- * Judges rate their own vendor's answers higher (VOLT-ORCHESTRATION-RESEARCH.md §9), so a review on
+ * Judges rate their own vendor's answers higher (VOLT-ORCHESTRATION-RESEARCH.md section 9), so a review on
  * the author's model is the weakest one available.
  */
 export function independentReviewers<T extends IRoutingModel>(items: readonly T[], authors: readonly (string | undefined)[], options: IRoutingOptions<T>, max = 2): T[] {

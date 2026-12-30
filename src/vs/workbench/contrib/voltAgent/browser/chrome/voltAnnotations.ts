@@ -16,11 +16,17 @@ import { setAgentTooltip } from './agentTooltip.js';
 /** The "Batch edits" switch (browser prompt and canvas comments), remembered across tabs and restarts. */
 export const BATCH_EDITS_STORAGE_KEY = 'volt.browser.batchEdits';
 
-/** One design annotation waiting in the batch: its number on the page and its words. */
+/** One design annotation waiting in the queue: its number on the page and its words. */
 export interface IVoltAnnotationItem {
 	readonly id: string;
 	readonly number: number;
 	readonly text: string;
+	/** What it points at ("Hero, CTA"), for the row's tooltip. */
+	readonly target?: string;
+	/** Elements beyond the first: the row shows "+N". */
+	readonly extra?: number;
+	/** A picture of what it points at: the row shows it small, beside the number. */
+	readonly image?: { readonly bytes: Uint8Array; readonly mime: string };
 }
 
 export interface IVoltAnnotationsMenuOptions {
@@ -49,19 +55,39 @@ export function annotationCountLabel(count: number): string {
 type AnnotationPick = { readonly kind: 'open' | 'remove'; readonly id: string };
 
 /**
- * The batch as a Volt menu under the Send button's arrow: "2 edits · Clear All", then a row per
- * annotation (number, words, remove). Removing keeps the menu open; the last one closes it.
+ * The queue as a Volt menu under the Send button's arrow: "2 edits · Clear All", then a row per
+ * annotation: its number, a small picture of what it points at, its words on one line, "+N" when it
+ * points at more than one element, and a remove button that shows with the pointer. A click on a
+ * row opens that annotation on the page. Removing keeps the menu open; the last one closes it.
  */
 export function showVoltAnnotationsMenu(contextViewService: IContextViewService, options: IVoltAnnotationsMenuOptions): IVoltMenuHandle {
+	// The rows' pictures, as object URLs: the menu redraws its rows often, so one URL per annotation, freed when it closes.
+	const pictures = new Map<string, string>();
+	const lead = (item: IVoltAnnotationItem): HTMLElement => {
+		const el = $('span.volt-annotation-lead');
+		el.appendChild(createAnnotationNumber(item.number));
+		if (item.image) {
+			let url = pictures.get(item.id);
+			if (!url) {
+				url = URL.createObjectURL(new Blob([item.image.bytes.slice()], { type: item.image.mime }));
+				pictures.set(item.id, url);
+			}
+			const thumb = append(el, $('img.volt-annotation-thumb')) as HTMLImageElement;
+			thumb.alt = '';
+			thumb.draggable = false;
+			thumb.src = url;
+		}
+		return el;
+	};
 	// The pick handler refreshes the menu it belongs to.
 	const handle: IVoltMenuHandle = showVoltMenu<AnnotationPick>(contextViewService, {
 		anchor: options.anchor,
 		position: 'below',
 		align: 'right',
-		gap: 6,
-		width: 300,
+		gap: 8,
+		width: 280,
 		className: 'volt-annotations-menu',
-		ariaLabel: localize('voltAnnotations.menu', "Design Annotations"),
+		ariaLabel: localize('voltAnnotations.menu', "Annotation Queue"),
 		heading: {
 			title: () => (options.countLabel ?? annotationCountLabel)(options.items().length),
 			action: { label: localize('voltAnnotations.clearAll', "Clear All"), run: () => options.onClear() },
@@ -71,10 +97,11 @@ export function showVoltAnnotationsMenu(contextViewService: IContextViewService,
 			items: options.items().map(item => ({
 				id: item.id,
 				label: item.text,
-				tooltip: item.text,
-				icon: () => createAnnotationNumber(item.number),
+				tooltip: item.target && item.target !== item.text ? `${item.text}\n${item.target}` : item.text,
+				icon: () => lead(item),
+				badge: item.extra ? `+${item.extra}` : undefined,
 				data: { kind: 'open', id: item.id },
-				action: { icon: Codicon.close, tooltip: localize('voltAnnotations.remove', "Remove"), data: { kind: 'remove', id: item.id }, keepOpen: true },
+				action: { icon: Codicon.close, tooltip: localize('voltAnnotations.remove', "Remove Annotation"), data: { kind: 'remove', id: item.id }, keepOpen: true },
 			})),
 		}],
 		onPick: picked => {
@@ -89,7 +116,13 @@ export function showVoltAnnotationsMenu(contextViewService: IContextViewService,
 			}
 			options.onOpen?.(picked.data.id);
 		},
-		onHide: options.onHide,
+		onHide: () => {
+			for (const url of pictures.values()) {
+				URL.revokeObjectURL(url);
+			}
+			pictures.clear();
+			options.onHide?.();
+		},
 	});
 	return handle;
 }
@@ -125,6 +158,8 @@ export class VoltAnnotationsSendButton extends Disposable {
 	) {
 		super();
 		this.element = append(parent, $('.volt-annotations-send.hidden'));
+		this.element.setAttribute('role', 'group');
+		this.element.setAttribute('aria-label', localize('voltAnnotations.group', "Send Annotations"));
 		const send = append(this.element, $('button.send')) as HTMLButtonElement;
 		send.type = 'button';
 		this.countEl = append(send, $('span.count'));
@@ -132,8 +167,9 @@ export class VoltAnnotationsSendButton extends Disposable {
 		setAgentTooltip(send, options.sendHint ?? localize('voltAnnotations.sendHint', "Send design annotations to agent"));
 		this.moreButton = append(this.element, $('button.more')) as HTMLButtonElement;
 		this.moreButton.type = 'button';
+		this.moreButton.setAttribute('aria-haspopup', 'menu');
 		this.moreButton.appendChild(renderIcon(Codicon.chevronDown));
-		setAgentTooltip(this.moreButton, options.listHint ?? localize('voltAnnotations.list', "Show Annotations"));
+		setAgentTooltip(this.moreButton, options.listHint ?? localize('voltAnnotations.list', "Show Pending Annotations"));
 		this._register(addDisposableListener(send, 'click', e => {
 			e.preventDefault();
 			e.stopPropagation();

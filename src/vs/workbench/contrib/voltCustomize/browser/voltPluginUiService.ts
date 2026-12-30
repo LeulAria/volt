@@ -31,7 +31,7 @@ import { IVoltMenuItem, showVoltMenu } from '../../voltAgent/browser/ui/menu/vol
 // agentSurfaceHost first: it and agentFilesSidebar import each other, and the cycle must be entered from agentSurfaceHost.
 import { closeAgentToolEditor, revealAgentToolEditor, shownAgentToolEditors, toggleAgentFilesSidebar } from '../../voltAgent/browser/workspace/agentSurfaceHost.js';
 import { AgentFilesSidebar } from '../../voltAgent/browser/workspace/agentFilesSidebar.js';
-import { isAnyVoltSlotId, IVoltSlotService, moveVoltSlotItem, VOLT_SLOTS, VoltSlotId } from '../common/voltSlots.js';
+import { isAnyVoltSlotId, isVoltSlotItemId, IVoltSlotService, moveVoltSlotItem, resetVoltIconColumn, VOLT_SLOTS, VoltSlotId } from '../common/voltSlots.js';
 import { IVoltIconService, renderVoltLayoutGlyph } from './voltIconService.js';
 import { IVoltItemState, IVoltPluginItem, IVoltPluginSettingsPage, IVoltPluginUiService, IVoltPluginView, IVoltSlotItemRenderer, IVoltSlotMountOptions, VOLT_LAYOUT_ICONS_SETTING, VOLT_LAYOUT_SLOTS_SETTING, VOLT_LAYOUT_VIEWS_SETTING, VOLT_SLOT_ITEM_MIME, VoltSlotLook } from './voltPluginUi.js';
 import { IVoltPluginViewInfo, setVoltPluginViewLookup, VoltPluginPopover, voltPluginViewHostFactory, VoltPluginViewInput } from './voltPluginViews.js';
@@ -153,7 +153,6 @@ export class VoltPluginUiService extends Disposable implements IVoltPluginUiServ
 		const items: IVoltPluginItem[] = [];
 		const views = new Map<string, IVoltPluginView>();
 		const pages: IVoltPluginSettingsPage[] = [];
-		const builtinItems = new Set(this.slotService.items.filter(item => !item.extensionId).map(item => item.id));
 		for (const entry of this.pluginService.plugins()) {
 			const contributes = entry.manifest.contributes ?? {};
 			const description = descriptions.get(ExtensionIdentifier.toKey(entry.extensionId));
@@ -173,7 +172,7 @@ export class VoltPluginUiService extends Disposable implements IVoltPluginUiServ
 			}
 			for (const item of contributes.voltSlotItems ?? []) {
 				// Volt's own buttons (the built-in features' manifests list them) are the agent list's.
-				if (builtinItems.has(item.id) || items.some(candidate => candidate.id === item.id)) {
+				if (isVoltSlotItemId(item.id) || items.some(candidate => candidate.id === item.id)) {
 					continue;
 				}
 				const slot = item.slot && isAnyVoltSlotId(item.slot) && item.slot !== 'hidden' ? item.slot : 'sidebar.footer';
@@ -309,6 +308,12 @@ export class VoltPluginUiService extends Disposable implements IVoltPluginUiServ
 		await this.configurationService.updateValue(VOLT_LAYOUT_SLOTS_SETTING, undefined, ConfigurationTarget.USER);
 		await this.configurationService.updateValue(VOLT_LAYOUT_VIEWS_SETTING, undefined, ConfigurationTarget.USER);
 		this.slotService.setUserSlots(undefined);
+	}
+
+	async resetIconColumn(): Promise<void> {
+		const next = resetVoltIconColumn(this.slotService.userSlots);
+		this.slotService.setUserSlots(next);
+		await this.configurationService.updateValue(VOLT_LAYOUT_SLOTS_SETTING, next, ConfigurationTarget.USER);
 	}
 
 	// --- Views ---------------------------------------------------------------------------------

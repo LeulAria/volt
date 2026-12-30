@@ -67,6 +67,28 @@
 	background: var(--vscode-button-hoverBackground);
 }
 
+/* Outline: a border and a leading icon, no fill; for actions among icon buttons in a toolbar. */
+.monaco-workbench .volt-button.volt-button-outline {
+	height: 24px;
+	padding: 0 9px 0 7px;
+	gap: 5px;
+	border-color: color-mix(in srgb, var(--vscode-foreground) 22%, transparent);
+	border-radius: 4px;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font-weight: 400;
+}
+
+.monaco-workbench .volt-button.volt-button-outline:hover {
+	border-color: color-mix(in srgb, var(--vscode-foreground) 32%, transparent);
+	background: var(--vscode-toolbar-hoverBackground);
+}
+
+.monaco-workbench .volt-button.volt-button-outline .codicon {
+	font-size: 14px;
+	color: var(--vscode-icon-foreground);
+}
+
 /* Ghost: text until hovered. */
 .monaco-workbench .volt-button.volt-button-ghost {
 	border-color: transparent;

@@ -94,6 +94,7 @@ import type { IProgressState } from '@xterm/addon-progress';
 import { generateUuid } from '../../../../base/common/uuid.js';
 import { PromptInputState } from '../../../../platform/terminal/common/capabilities/commandDetection/promptInputModel.js';
 import { hasKey, isNumber, isString } from '../../../../base/common/types.js';
+import { VOLT_TERMINAL_HIGHLIGHT_SETTING, VoltTerminalHighlighter } from './voltTerminalHighlighter.js';
 
 const enum Constants {
 	/**
@@ -163,6 +164,8 @@ export class TerminalInstance extends Disposable implements ITerminalInstance {
 	private _isExiting: boolean;
 	private _isDisposing: boolean;
 	private _hadFocusOnExit: boolean;
+	/** Volt: colors plain output on its way to the screen; events and flow control see what the process wrote. */
+	private _voltHighlighter: VoltTerminalHighlighter | undefined;
 	private _exitCode: number | undefined;
 	private _exitReason: TerminalExitReason | undefined;
 	private _shellType: TerminalShellType | undefined;
@@ -431,6 +434,7 @@ export class TerminalInstance extends Disposable implements ITerminalInstance {
 		this._isDisposing = false;
 		this._hadFocusOnExit = false;
 		this._isVisible = false;
+		this._updateVoltHighlighter();
 		this._instanceId = TerminalInstance._instanceIdCounter++;
 		this._fixedRows = _shellLaunchConfig.attachPersistentProcess?.fixedDimensions?.rows;
 		this._fixedCols = _shellLaunchConfig.attachPersistentProcess?.fixedDimensions?.cols;
@@ -628,6 +632,9 @@ export class TerminalInstance extends Disposable implements ITerminalInstance {
 			if (layoutSettings.some(id => e.affectsConfiguration(id))) {
 				this._layoutSettingsChanged = true;
 				await this._resize();
+			}
+			if (e.affectsConfiguration(VOLT_TERMINAL_HIGHLIGHT_SETTING)) {
+				this._updateVoltHighlighter();
 			}
 			if (e.affectsConfiguration(TerminalSettingId.UnicodeVersion)) {
 				this._updateUnicodeVersion();
@@ -1716,10 +1723,14 @@ export class TerminalInstance extends Disposable implements ITerminalInstance {
 		}
 	}
 
+	private _updateVoltHighlighter(): void {
+		this._voltHighlighter = this._configurationService.getValue<boolean>(VOLT_TERMINAL_HIGHLIGHT_SETTING) !== false ? new VoltTerminalHighlighter() : undefined;
+	}
+
 	private _writeProcessData(data: string, cb?: () => void) {
 		this._onWillData.fire(data);
 		const messageId = ++this._latestXtermWriteData;
-		this.xterm?.raw.write(data, () => {
+		this.xterm?.raw.write(this._voltHighlighter?.transform(data) ?? data, () => {
 			this._latestXtermParseData = messageId;
 			this._processManager.acknowledgeDataEvent(data.length);
 			cb?.();

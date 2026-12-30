@@ -422,6 +422,13 @@ export function isAgentChatOnScreen(sessionId: string): boolean {
 	return [...hosts].some(host => host.canOpenTools() && host.showsSession(sessionId));
 }
 
+/** Runs `command` in `sessionId`'s own terminal (in its worktree or project) while that chat is on screen; false when it is not. */
+export function runCommandInChatOnScreen(sessionId: string, command: string): boolean {
+	const host = [...hosts].find(candidate => candidate.canOpenTools() && candidate.showsSession(sessionId));
+	host?.runCommand(command);
+	return !!host;
+}
+
 /**
  * A new side chat in the tools of the chat on screen (preferring `sessionId`'s), bound to that
  * chat's project. Undefined when no chat is on screen (the IDE layout, the home page).

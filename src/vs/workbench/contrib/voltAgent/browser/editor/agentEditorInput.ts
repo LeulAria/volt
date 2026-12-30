@@ -11,6 +11,7 @@ import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { generateUuid } from '../../../../../base/common/uuid.js';
 import { localize } from '../../../../../nls.js';
+import type { ICodeEditorViewState } from '../../../../../editor/common/editorCommon.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { registerIcon } from '../../../../../platform/theme/common/iconRegistry.js';
 import { EditorInputCapabilities, GroupIdentifier, IEditorSerializer, IRevertOptions, IUntypedEditorInput } from '../../../../common/editor.js';
@@ -172,6 +173,8 @@ export class AgentEditorInput extends EditorInput {
 
 	draft = '';
 	draftMentions: IAgentDisplayMention[] = [];
+	/** The composer's scroll, caret and selection when the chat was last left, for the draft it then held. */
+	draftView: { readonly draft: string; readonly state: ICodeEditorViewState } | undefined;
 	composerZoomed = false;
 	composerHeight: number | undefined;
 	messages: IAgentMessage[] = [];

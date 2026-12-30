@@ -18,6 +18,7 @@ import { ILabelService } from '../../../../platform/label/common/label.js';
 import { ILayoutService } from '../../../../platform/layout/browser/layoutService.js';
 import { INotificationService } from '../../../../platform/notification/common/notification.js';
 import { AgentRunOn } from '../../../services/voltRuntime/common/git/agentWorktree.js';
+import { IVoltProjectSpacesService } from '../../../services/voltRuntime/common/projectSpaces.js';
 import { IVoltProjectRecord } from '../../../services/voltRuntime/common/sessionContext.js';
 import { AgentModelPicker } from '../../voltAgent/browser/picker/agentModelPicker.js';
 import { IAgentProjectUsageService } from '../../voltAgent/browser/usage/agentProjectUsage.js';
@@ -25,6 +26,7 @@ import { formatCost, formatDuration, formatTokens } from '../../voltAgent/browse
 import { showVoltModal } from '../../voltProjects/browser/ui/voltModal.js';
 import { CURSOR_WORKTREES_FILE, formatEnvText, parseEnvText, stepsFromText, VOLT_WORKTREES_FILE } from '../common/projectSettings.js';
 import { IVoltProjectSettingsService } from './projectSettingsService.js';
+import { ProjectSpaceSection } from './projectSpaceSection.js';
 import { VoltStorageView } from './storageView.js';
 import { createVoltButton } from '../../voltAgent/browser/chrome/voltButton.js';
 
@@ -55,6 +57,7 @@ export class ProjectSettingsDialog {
 		@ILabelService private readonly labelService: ILabelService,
 		@INotificationService private readonly notificationService: INotificationService,
 		@IAgentProjectUsageService private readonly usage: IAgentProjectUsageService,
+		@IVoltProjectSpacesService private readonly projectSpaces: IVoltProjectSpacesService,
 	) { }
 
 	show(project: IVoltProjectRecord): void {
@@ -131,6 +134,10 @@ export class ProjectSettingsDialog {
 			}
 		});
 
+		// Folders and assets; a scratch folder has none.
+		const space = this.projectSpaces.spaceOfProject(project.id);
+		const spaceSection = space ? store.add(this.instantiationService.createInstance(ProjectSpaceSection, content, space, project.root)) : undefined;
+
 		// Worktree setup
 		this.section(content, localize('voltProjectSettings.setup', "Worktree setup"));
 		const setupHint = append(content, $('.volt-project-settings-hint'));
@@ -184,6 +191,12 @@ export class ProjectSettingsDialog {
 		const save = store.add(createVoltButton(footer, 'primary'));
 		save.label = localize('voltProjectSettings.save', "Save");
 		store.add(save.onDidClick(async () => {
+			try {
+				await spaceSection?.save();
+			} catch {
+				// The section says why; the dialog stays open to fix it.
+				return;
+			}
 			this.settings.set(project.id, { defaultModel, env: parseEnvText(env.value).env });
 			this.settings.setRunOn(project.id, runOn);
 			if (!setup.disabled && setup.value.trim() !== originalSetup.trim()) {

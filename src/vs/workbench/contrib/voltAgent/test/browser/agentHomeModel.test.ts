@@ -18,6 +18,7 @@ import {
 	AgentHomeWorkState,
 	agentPanelTabsMode,
 	buildAgentHomeTree,
+	chatSurfaceNodes,
 	compactSessionAge,
 	IAgentHomeFolder,
 	IAgentHomeNode,
@@ -577,7 +578,7 @@ suite('Agent home list model', () => {
 		assert.ok(blank);
 		assert.strictEqual(blank.turnCount, 0);
 		assert.strictEqual(blank.title, '');
-		assert.deepStrictEqual(sessionMetaParts(blank, { workspace: 'volt' }, view(), 1_000), [], 'the badge says Draft');
+		assert.deepStrictEqual(sessionMetaParts(blank, {}, view(), 1_000), [], 'the badge says Draft');
 		assert.deepStrictEqual(sessionMetaParts(blank, { workspace: 'volt' }, view({ show: ['environment', 'pr'] }), 1_000), ['Draft']);
 
 		// Saved unsent text is already a row. The open editor must not add a second one.
@@ -854,5 +855,24 @@ suite('Agent home list model', () => {
 		assert.deepStrictEqual(children.get('main')?.subagents.map(s => s.id), ['sub-new', 'sub-old']);
 		assert.deepStrictEqual(children.get('main')?.sideChats.map(s => s.id), ['side']);
 		assert.strictEqual(children.get('other'), undefined);
+	});
+
+	test('what a chat made or has open folds under it by group, with a count; an empty group has no fold', () => {
+		const nodes = chatSurfaceNodes('main', 1, [
+			{ group: 'designs', label: 'Designs', rows: [{ id: 'c1', label: 'Landing page' }, { id: 'c2', label: 'Settings' }] },
+			{ group: 'browser', label: 'Browser', rows: [] },
+			{ group: 'tabs', label: 'Open Tabs', rows: [{ id: 't1', label: 'app.ts', resource: 'file:///p/app.ts' }] },
+		]);
+		assert.deepStrictEqual(nodes.map(node => [node.element.type === 'sessionItem' && node.element.kind, node.element.type === 'sessionItem' && node.element.label, node.element.type === 'sessionItem' && node.element.detail, node.collapsed]), [
+			['surfaceRoot', 'Designs', '2', true],
+			['surfaceRoot', 'Open Tabs', '1', true],
+		]);
+		assert.deepStrictEqual(nodes[0].children?.map(node => node.element), [
+			{ type: 'sessionItem', key: 'main:surface:designs:c1', sessionId: 'main', kind: 'surface', surface: { group: 'designs', id: 'c1' }, label: 'Landing page', depth: 1, shift: 2 },
+			{ type: 'sessionItem', key: 'main:surface:designs:c2', sessionId: 'main', kind: 'surface', surface: { group: 'designs', id: 'c2' }, label: 'Settings', depth: 1, shift: 2 },
+		]);
+		assert.deepStrictEqual(nodes[1].children?.map(node => node.element), [
+			{ type: 'sessionItem', key: 'main:surface:tabs:t1', sessionId: 'main', kind: 'surface', surface: { group: 'tabs', id: 't1' }, label: 'app.ts', resource: 'file:///p/app.ts', depth: 1, shift: 2 },
+		]);
 	});
 });

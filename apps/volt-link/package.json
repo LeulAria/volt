@@ -1,0 +1,20 @@
+{
+	"name": "volt-link",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Volt Link sidecar: direct, end-to-end encrypted device-to-device connections with a relay fallback.",
+	"type": "module",
+	"license": "MIT",
+	"bin": {
+		"volt-link": "./bin/volt-link.mjs"
+	},
+	"engines": {
+		"node": ">=20"
+	},
+	"scripts": {
+		"test": "node --test --test-concurrency=1 test/*.test.mjs"
+	},
+	"dependencies": {
+		"@number0/iroh": "2.0.0"
+	}
+}

@@ -6,7 +6,7 @@
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { DEFAULT_MODEL_CAPABILITIES } from '../../common/capabilities.js';
-import { fastModelRank, fastTabSibling, formatPredictionError, resolveRunModelRef, resolveTabModel } from '../../common/models/modelAccess.js';
+import { autoRunModelRef, fastModelRank, fastTabSibling, formatPredictionError, resolveRunModelRef, resolveTabModel } from '../../common/models/modelAccess.js';
 import { IVoltCatalogItem } from '../../common/providers.js';
 
 function model(ref: string, enabled = true): IVoltCatalogItem {
@@ -126,5 +126,30 @@ suite('Volt run model resolution', () => {
 	test('a named model that is gone or disabled is skipped', () => {
 		assert.strictEqual(resolveRunModelRef({ explicit: 'model:p9:gone', chat: gpt.ref }, [local, gpt]), gpt.ref);
 		assert.strictEqual(resolveRunModelRef({ explicit: gpt.ref, lastUsed: grok.ref }, [model(gpt.ref, false), grok]), grok.ref);
+	});
+
+	test('the default model comes after the last pick and before Auto', () => {
+		const catalog = [local, gpt, grok];
+		assert.strictEqual(resolveRunModelRef({ lastUsed: grok.ref, defaultModel: gpt.ref }, catalog), grok.ref);
+		assert.strictEqual(resolveRunModelRef({ defaultModel: gpt.ref, auto: grok.ref }, catalog), gpt.ref);
+		assert.strictEqual(resolveRunModelRef({ defaultModel: gpt.ref, auto: grok.ref }, [local, model(gpt.ref, false), grok]), grok.ref);
+	});
+
+	test('a fresh profile on Auto runs on the agent that is set up, not on the first entry', () => {
+		const catalog = [local, gpt, grok];
+		assert.strictEqual(resolveRunModelRef({ auto: autoRunModelRef('agent', {}, catalog) }, catalog), grok.ref);
+	});
+
+	test('Auto takes the mode\'s task model first, as a typed prompt does', () => {
+		const catalog = [local, gpt, grok];
+		assert.strictEqual(autoRunModelRef('plan', { plan: gpt.ref, agent: local.ref }, catalog), gpt.ref);
+		assert.strictEqual(autoRunModelRef('ask', { ask: gpt.ref, agent: local.ref }, catalog), gpt.ref);
+		assert.strictEqual(autoRunModelRef('ask', { agent: local.ref }, catalog), local.ref);
+		assert.strictEqual(autoRunModelRef('agent', { agent: gpt.ref }, [model(gpt.ref, false), grok]), grok.ref);
+	});
+
+	test('Auto names nothing without a task model or an enabled agent', () => {
+		assert.strictEqual(autoRunModelRef('agent', {}, []), undefined);
+		assert.strictEqual(autoRunModelRef('agent', {}, [local, { ...grok, enabled: false }]), undefined);
 	});
 });

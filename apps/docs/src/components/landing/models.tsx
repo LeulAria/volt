@@ -3,10 +3,12 @@ import { cn } from "@/lib/cn";
 import { gsap, REDUCED, ScrollTrigger, useGSAP } from "@/lib/gsap";
 import { useHydrated } from "@/lib/useHydrated";
 import { COLUMN } from "./geometry";
+import { LINE_ICONS, LineIcon, type LineIconId, TOOL_ICONS } from "./lineIcons";
 import { SectionHeading } from "./primitives";
 import { PROVIDER_ICONS, type ProviderIconId } from "./providerIcons";
 
 type Provider = { id: ProviderIconId; name: string };
+type Tool = { id: LineIconId; tool: LineIconId; name: string; in?: string };
 
 const FRONTIER: Provider[] = [
   { id: "claude", name: "Claude" },
@@ -36,6 +38,12 @@ const SELF_HOSTED: Provider[] = [
   { id: "vertexai", name: "Vertex AI" },
   { id: "azure", name: "Azure OpenAI" },
 ];
+
+/** The apps Volt replaces, each with the part of Volt that does its job. */
+const TOOLS: Tool[] = TOOL_ICONS.map((tool) => {
+  const icon: { label: string; in?: string } = LINE_ICONS[tool];
+  return { id: tool, tool, name: icon.label, in: icon.in };
+});
 
 export function Models() {
   const ref = useRef<HTMLElement>(null);
@@ -104,7 +112,10 @@ export function Models() {
 
   return (
     // opaque so the column guides stop at this section
-    <section ref={ref} className="relative bg-[#0a0d0c] pt-24 md:pt-32">
+    <section
+      ref={ref}
+      className="relative bg-[#0a0d0c] pt-12 pb-20 md:pt-20 md:pb-28"
+    >
       <div className={COLUMN}>
         <SectionHeading
           title={
@@ -121,6 +132,7 @@ export function Models() {
       <div data-tickers className="relative z-10 mt-14 flex flex-col md:mt-20">
         <Ticker items={FRONTIER} speed={70} />
         <Ticker items={SELF_HOSTED} speed={80} reverse />
+        <Ticker items={TOOLS} speed={80} />
       </div>
     </section>
   );
@@ -132,7 +144,7 @@ function Ticker({
   speed,
   reverse,
 }: {
-  items: Provider[];
+  items: (Provider | Tool)[];
   speed: number;
   reverse?: boolean;
 }) {
@@ -155,12 +167,20 @@ function Ticker({
               key={`${p.id}-${i}`}
               hidden={i >= items.length}
             >
-              {hydrated ? (
-                <ProviderIcon id={p.id} className="size-[22px]" />
-              ) : (
+              {!hydrated ? (
                 <span aria-hidden className="block size-[22px] shrink-0" />
+              ) : "tool" in p ? (
+                <LineIcon id={p.tool} className="size-[22px] shrink-0" />
+              ) : (
+                <ProviderIcon id={p.id} className="size-[22px]" />
               )}
               {p.name}
+              {"in" in p && p.in ? (
+                <span className="text-white/40 max-sm:hidden">
+                  <span aria-hidden>→ </span>
+                  {p.in}
+                </span>
+              ) : null}
             </Item>
           ))}
         </ul>

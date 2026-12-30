@@ -11,10 +11,10 @@ import { isSnapshotActivity } from '../preview/browserSnapshot.js';
 import type { ISandboxDenial } from '../../../../../platform/voltSandbox/common/sandboxDenials.js';
 import { AgentBlock, AgentSegment, createPlanBlock, humanTerminalTitle, IAgentActivityItem, IAgentCompaction, IFileChangeBlock, ITerminalBlock, IToolBlock, isExploreTool, isPhantomFileBlock, isPlanTool, IVisualBlock, parsePlanToolInput, splitMarkdownToBlocks, SupervisionKind, terminalCommandLabels } from '../blocks/agentBlocks.js';
 import type { AgentToolDensity } from '../../common/agentAppearanceSettings.js';
-import { computeChangeStats } from '../review/fileChangePreviewModel.js';
+import { computeChangeStats } from '../../common/fileChangePreviewModel.js';
 import { isRetryNotice, isSignInNotice } from '../../../../services/voltRuntime/common/acpNotices.js';
 import { classifySupervisionNotice, fileChangeSource, partitionAssistantText } from './agentTimeline.js';
-import { CANVAS_RENDER_TOOL_NAME, CANVAS_UPDATE_TOOL_NAME, RENDER_CHART_TOOL_NAME, SILENT_VISUAL_TOOL_NAMES, VISUAL_TOOL_NAMES } from '../../../../services/voltRuntime/common/hostTools.js';
+import { CANVAS_RENDER_TOOL_NAME, CANVAS_UPDATE_TOOL_NAME, IMAGE_INSPECT_TOOL_NAME, RENDER_CHART_TOOL_NAME, SILENT_VISUAL_TOOL_NAMES, VISUAL_TOOL_NAMES } from '../../../../services/voltRuntime/common/hostTools.js';
 import { peekCanvasInput } from '../visuals/canvas/canvasModel.js';
 import { chartLoaderShape } from '../visuals/agentDotLoader.js';
 import { friendlyToolTitle, hostToolStepKind } from '../blocks/agentHostToolActivity.js';
@@ -67,7 +67,9 @@ export type TranscriptRow =
 	| { readonly kind: 'subagent'; readonly id: string; readonly tool: IToolBlock; readonly live: boolean }
 	/** Subagents started one after another: one card ("3 subagents · 2 working"). */
 	| { readonly kind: 'subagents'; readonly id: string; readonly items: readonly { readonly id: string; readonly tool: IToolBlock; readonly live: boolean }[]; readonly live: boolean }
-	| { readonly kind: 'notice'; readonly id: string; readonly severity: 'info' | 'warning' | 'error'; readonly title: string; readonly description?: string; readonly supervision?: SupervisionKind; readonly sandbox?: ISandboxDenial; readonly repeats?: number }
+	| { readonly kind: 'notice'; readonly id: string; readonly severity: 'info' | 'warning' | 'error'; readonly title: string; readonly description?: string; readonly supervision?: SupervisionKind; readonly sandbox?: ISandboxDenial; readonly repeats?: number; readonly cloudTask?: string }
+	/** The pictures the media tools gave the agent (a contact sheet of frames, a rendered frame), under the steps that made them. */
+	| { readonly kind: 'media'; readonly id: string; readonly items: readonly IAgentActivityItem[] }
 	/** A message the user sent into the running turn ("Steer"); the agent read it between steps. */
 	| { readonly kind: 'steer'; readonly id: string; readonly text: string; readonly mentions?: readonly IAgentDisplayMention[] }
 	/** "Compacting context" while the agent summarizes the chat, then "Context compacted". */
@@ -109,6 +111,7 @@ export function buildTranscriptRows(segments: readonly AgentSegment[] | undefine
 	const pendingSteers = steers.filter(steer => steer.text.trim()).slice().sort((a, b) => a.at - b.at);
 	let steerIndex = 0;
 	const pendingVisuals: IVisualBlock[] = [];
+	let pendingMedia: IAgentActivityItem[] = [];
 	const flushSteers = (before: number) => {
 		while (pendingSteers.length && pendingSteers[0].at <= before) {
 			const steer = pendingSteers.shift()!;
@@ -129,6 +132,11 @@ export function buildTranscriptRows(segments: readonly AgentSegment[] | undefine
 			rows.push({ kind: 'steps', id: `steps-${groupIndex++}`, steps: pending, live: false, ...(display ? { display } : {}) });
 		}
 		pending = [];
+		if (pendingMedia.length) {
+			// What the agent saw stays in view when the steps fold into one line.
+			rows.push({ kind: 'media', id: `media-${pendingMedia[0].callId ?? groupIndex}`, items: pendingMedia });
+			pendingMedia = [];
+		}
 	};
 
 	const flushReply = () => {
@@ -172,6 +180,9 @@ export function buildTranscriptRows(segments: readonly AgentSegment[] | undefine
 				}
 				flushReply();
 				pending.push(activityStep(nextStepId(), segment.item));
+				if (segment.item.image && isMediaPictureTool(segment.item.browserTool)) {
+					pendingMedia.push(segment.item);
+				}
 				if (streaming) {
 					const placeholder = pendingVisualBlock(segment.item, source, segmentIndex);
 					if (placeholder) {
@@ -197,7 +208,7 @@ export function buildTranscriptRows(segments: readonly AgentSegment[] | undefine
 				}
 				flushReply();
 				flushSteps();
-				rows.push({ kind: 'notice', id: `notice-${textIndex++}`, severity: segment.severity, title: segment.title, ...(segment.description ? { description: segment.description } : {}), ...(segment.supervision ? { supervision: segment.supervision } : {}), ...(segment.sandbox ? { sandbox: segment.sandbox } : {}), ...(segment.repeats && segment.repeats > 1 ? { repeats: segment.repeats } : {}) });
+				rows.push({ kind: 'notice', id: `notice-${textIndex++}`, severity: segment.severity, title: segment.title, ...(segment.description ? { description: segment.description } : {}), ...(segment.supervision ? { supervision: segment.supervision } : {}), ...(segment.sandbox ? { sandbox: segment.sandbox } : {}), ...(segment.repeats && segment.repeats > 1 ? { repeats: segment.repeats } : {}), ...(segment.cloudTask ? { cloudTask: segment.cloudTask } : {}) });
 				break;
 			case 'text':
 				for (const chunk of partitionAssistantText(segment.text)) {
@@ -359,14 +370,21 @@ export function subagentStatus(tool: IToolBlock, live: boolean): { readonly text
 
 /** While streaming, the newest group (or thought) is live: its verbs read "Exploring", "Thinking", "Running". */
 function markLive(rows: TranscriptRow[]): TranscriptRow[] {
-	const last = rows.at(-1);
+	// The pictures of the last steps come after them: the steps are still the live row.
+	const at = rows.at(-1)?.kind === 'media' ? rows.length - 2 : rows.length - 1;
+	const last = rows[at];
 	if (last?.kind === 'steps') {
 		const steps = last.steps.map((step, index) => index === last.steps.length - 1 ? { ...step, live: isStepRunning(step) } : step);
-		rows[rows.length - 1] = { ...last, steps, live: true };
+		rows[at] = { ...last, steps, live: true };
 	} else if (last?.kind === 'thought') {
-		rows[rows.length - 1] = { ...last, live: true, step: { ...last.step, live: true } };
+		rows[at] = { ...last, live: true, step: { ...last.step, live: true } };
 	}
 	return rows;
+}
+
+/** The tools whose result is a picture of media the agent works on: shown under the call, so the user sees what the agent saw. */
+export function isMediaPictureTool(tool: string | undefined): boolean {
+	return !!tool && (tool === 'media_inspect' || tool === IMAGE_INSPECT_TOOL_NAME || tool.startsWith('video_') || tool.startsWith('studio_'));
 }
 
 function isStepRunning(step: ITranscriptStep): boolean {

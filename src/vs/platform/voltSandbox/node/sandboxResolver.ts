@@ -95,6 +95,19 @@ export async function canonicalPath(path: string, realpath: Realpath = p => fs.r
 }
 
 /**
+ * A project space's read roots as the real paths behind them, before a policy is made of them: the
+ * rules about credentials, the home folder and temp go by the path, and a link would pass them
+ * under its own name. One that does not exist keeps its name (the resolver drops it).
+ */
+export async function realReadRoots<T extends { readonly extraReadRoots?: readonly string[] }>(request: T): Promise<T> {
+	if (!request.extraReadRoots?.length) {
+		return request;
+	}
+	const real = await Promise.all(request.extraReadRoots.map(async root => isAbsolute(root) ? (await canonicalPath(root)).path : root));
+	return { ...request, extraReadRoots: unique(real) };
+}
+
+/**
  * {@link canonicalPath} for one resolution: each path's answer is looked up once, and every lookup
  * of the run can be in flight together. A profile names a few hundred paths, most below the same
  * missing parents (`~/.config/…`); one at a time that was 560 `realpath` calls in a row for the
@@ -241,7 +254,19 @@ export async function resolveSandboxPolicy(policy: IVoltSandboxPolicy, context: 
 	const chmodPaths = (policy.filesystem.chmod ?? []).flatMap(expand);
 	const [readAnswers, writeAnswers, denyAnswers, protectAnswers, socketAnswers, listAnswers, chmodAnswers] = await Promise.all([readPaths, writePaths, denyPaths, protectPaths, socketPaths, listPaths, chmodPaths].map(canonicalAll));
 
-	const read: string[] = readAnswers.filter(c => c.exists).map(c => c.path);
+	const read: string[] = [];
+	for (const [i, c] of readAnswers.entries()) {
+		if (!c.exists) {
+			continue;
+		}
+		// A link to the home folder or above it (or another spelling of one) would open every project and
+		// key file below it: only a policy that names the home folder itself reads it.
+		if (isInside(home, c.path) && !isInside(home, readPaths[i])) {
+			notes.push(`read path resolves to the home folder or one of its parents, skipped: ${readPaths[i]}`);
+			continue;
+		}
+		read.push(c.path);
+	}
 	// Listing and mode changes are for folders: on a file, listing would read its contents.
 	const list: string[] = listAnswers.filter(c => c.exists && c.isDirectory).map(c => c.path);
 	const chmod: string[] = chmodAnswers.filter(c => c.exists && c.isDirectory && c.path !== home && !isInside(home, c.path)).map(c => c.path);

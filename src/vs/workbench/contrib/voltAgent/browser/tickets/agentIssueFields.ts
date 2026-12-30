@@ -9,7 +9,6 @@ import { StandardKeyboardEvent } from '../../../../../base/browser/keyboardEvent
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { InputBox, MessageType } from '../../../../../base/browser/ui/inputbox/inputBox.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
-import { isCancellationError } from '../../../../../base/common/errors.js';
 import { Emitter, Event } from '../../../../../base/common/event.js';
 import { KeyCode } from '../../../../../base/common/keyCodes.js';
 import { Disposable, DisposableStore, MutableDisposable } from '../../../../../base/common/lifecycle.js';
@@ -24,6 +23,7 @@ import {
 	VOLT_TRACKER_CAPABILITIES, VOLT_TRACKER_SHAPES, VoltTrackerGroupingKind,
 } from '../../../../../platform/voltTickets/common/voltTrackers.js';
 import { IVoltMenuHandle, IVoltMenuItem, IVoltMenuSection, showVoltMenu } from '../ui/menu/voltMenu.js';
+import { changeIssues } from './agentIssueChangeNotice.js';
 import { ticketStateIcon } from './agentTicketActions.js';
 import { OPEN_TICKET_PAGE_COMMAND_ID } from './agentTicketPageInput.js';
 import { IAgentTrackerService, OPEN_TRACKER_INTEGRATIONS_COMMAND_ID } from './agentTrackers.js';
@@ -445,13 +445,9 @@ export class AgentIssueFields extends Disposable {
 
 	//#region Changes
 
-	/** Sends one change. The service shows it at once and takes it back if the tracker refuses; the refusal is said once. */
+	/** Sends one change. The service shows it at once and takes it back if the tracker refuses; the refusal is said once, with Retry. */
 	private change(ref: IVoltTicketRef, change: IVoltTrackerIssueChange): void {
-		this.trackers.updateIssue(ref, change, 'user').then(undefined, err => {
-			if (!isCancellationError(err)) {
-				this.notifications.error(voltTicketErrorMessage(err));
-			}
-		});
+		void changeIssues(this.trackers, this.notifications, [{ ref, label: this.currentIssue(ref)?.label ?? ref.id, change }]);
 	}
 
 	private currentIssue(ref: IVoltTicketRef): IVoltTrackerIssueDetail | undefined {

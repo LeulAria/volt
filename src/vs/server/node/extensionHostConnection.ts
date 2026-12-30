@@ -5,6 +5,7 @@
 
 import * as cp from 'child_process';
 import * as net from 'net';
+import * as tls from 'tls';
 import { VSBuffer } from '../../base/common/buffer.js';
 import { Emitter, Event } from '../../base/common/event.js';
 import { Disposable, DisposableStore, toDisposable } from '../../base/common/lifecycle.js';
@@ -129,6 +130,12 @@ export async function startSandboxedExtensionHost(sandbox: IVoltExtensionHostSan
 	});
 }
 
+/** Whether the connection's underlying socket is a TLS socket, which cannot be passed to another process. */
+export function isTlsConnection(socket: NodeSocket | WebSocketNodeSocket): boolean {
+	const raw = socket instanceof NodeSocket ? socket.socket : socket.socket.socket;
+	return raw instanceof tls.TLSSocket;
+}
+
 class ConnectionData {
 	constructor(
 		public readonly socket: NodeSocket | WebSocketNodeSocket,
@@ -190,7 +197,10 @@ export class ExtensionHostConnection extends Disposable {
 		@IConfigurationService private readonly _configurationService: IConfigurationService
 	) {
 		super();
-		this._canSendSocket = (!isWindows || !this._environmentService.args['socket-path']);
+		// A TLS connection (a Volt server's network listener) cannot be handed to the extension host:
+		// the child would get the encrypted bytes without the session, and passing a TLS socket's
+		// handle crashes the server process. It goes through a local pipe instead, as on Windows.
+		this._canSendSocket = (!isWindows || !this._environmentService.args['socket-path']) && !isTlsConnection(socket);
 		this._disposed = false;
 		this._remoteAddress = remoteAddress;
 		this._extensionHostProcess = null;

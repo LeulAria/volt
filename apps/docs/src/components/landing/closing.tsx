@@ -11,7 +11,7 @@ import {
   DISCORD_URL,
   DiscordIcon,
   GithubMarkIcon,
-  InstallCommand,
+  InstallTabs,
   REPO_URL,
 } from "./install";
 
@@ -342,13 +342,13 @@ export function ClosingCta() {
           <ClosingDownload />
         </div>
         <div data-c-rest className="mt-10 w-full max-w-[420px]">
-          <div className="mb-2 text-[12.5px] font-medium text-white/45">
+          <div className="mb-3 text-[12.5px] font-medium text-white/45">
             Or install from a terminal
           </div>
-          <InstallCommand />
+          <InstallTabs />
           <Link
             to="/docs/$"
-            params={{ _splat: "install" }}
+            params={{ _splat: "get-started/install" }}
             className="mt-4 inline-block text-[13px] text-white/50 underline underline-offset-4 transition-colors hover:text-white"
           >
             Install guide
@@ -375,7 +375,15 @@ function ClosingDownload() {
 
 export function SiteFooter() {
   return (
-    <footer className={cn(COLUMN, "py-10")}>
+    <footer>
+      <FooterLinks />
+    </footer>
+  );
+}
+
+function FooterLinks() {
+  return (
+    <div className={cn(COLUMN, "py-10")}>
       <div className="flex flex-col gap-6 text-[13px] text-white/40 md:flex-row md:items-center lg:mx-5">
         <span className="font-sans text-[16px] font-semibold tracking-[-0.02em] text-white/80">
           volt
@@ -383,7 +391,14 @@ export function SiteFooter() {
         <nav className="flex flex-wrap gap-x-6 gap-y-2 md:ml-8">
           <Link
             to="/docs/$"
-            params={{ _splat: "install" }}
+            params={{ _splat: "" }}
+            className="transition-colors hover:text-white"
+          >
+            Docs
+          </Link>
+          <Link
+            to="/docs/$"
+            params={{ _splat: "get-started/install" }}
             className="transition-colors hover:text-white"
           >
             Install guide
@@ -406,32 +421,35 @@ export function SiteFooter() {
           <Link to="/donors" className="transition-colors hover:text-white">
             Support
           </Link>
+          <Link to="/login" className="transition-colors hover:text-white">
+            Log in
+          </Link>
           <a href="/llms.txt" className="transition-colors hover:text-white">
             llms.txt
           </a>
-        </nav>
-        <div className="flex items-center gap-4 md:ml-auto">
-          <span>© {new Date().getFullYear()} Volt</span>
           <a
             href={DISCORD_URL}
             target="_blank"
             rel="noreferrer"
-            aria-label="Volt on Discord"
-            className="transition-colors hover:text-white"
+            className="inline-flex items-center gap-1.5 transition-colors hover:text-white"
           >
-            <DiscordIcon className="size-4" />
+            <DiscordIcon className="size-3.5" />
+            Discord
           </a>
           <a
             href={REPO_URL}
             target="_blank"
             rel="noreferrer"
-            aria-label="Volt on GitHub"
-            className="transition-colors hover:text-white"
+            className="inline-flex items-center gap-1.5 transition-colors hover:text-white"
           >
-            <GithubMarkIcon className="size-4" />
+            <GithubMarkIcon className="size-3.5" />
+            GitHub
           </a>
+        </nav>
+        <div className="flex items-center gap-4 md:ml-auto">
+          <span>© {new Date().getFullYear()} Volt</span>
         </div>
       </div>
-    </footer>
+    </div>
   );
 }

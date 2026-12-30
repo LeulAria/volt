@@ -5,13 +5,15 @@
 
 import { errorMessage, formatCode, normalizeBaseUrl, normalizeCode, type PairingTarget, parsePairingLink, pinFingerprint } from '@volt/client-core';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { router, useLocalSearchParams } from 'expo-router';
+import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { pairWith } from '../src/state/environments';
+import { pairingLinkParam } from '../src/state/pairingLink';
+import { takeHeldLink } from '../src/state/voltLink';
 import { useTheme } from '../src/theme/theme';
 import { Button, haptic, Icon, IconButton, T, Tap, VoltMark } from '../src/ui/core';
 
@@ -23,15 +25,40 @@ import { Button, haptic, Icon, IconButton, T, Tap, VoltMark } from '../src/ui/co
 export default function Connect() {
 	const { p, s } = useTheme();
 	const insets = useSafeAreaInsets();
-	const params = useLocalSearchParams<{ manual?: string; link?: string }>();
+	const params = useLocalSearchParams<{ manual?: string; link64?: string; link?: string; '#'?: string }>();
+	const link = pairingLinkParam(params);
 	const [permission, requestPermission] = useCameraPermissions();
 	const [manual, setManual] = useState(params.manual === '1');
 	const [address, setAddress] = useState('');
 	const [code, setCode] = useState('');
-	const [pending, setPending] = useState<PairingTarget | undefined>(() => params.link ? parsePairingLink(params.link) : undefined);
+	const [pending, setPending] = useState<PairingTarget | undefined>(() => link ? parsePairingLink(link) : undefined);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | undefined>();
 	const scanned = useRef(false);
+
+	// A second link can arrive while this screen is already open: it re-uses the screen with new parameters.
+	useEffect(() => {
+		if (!link) {
+			return;
+		}
+		const target = parsePairingLink(link);
+		setPending(target);
+		setBusy(false);
+		setError(target ? undefined : 'That link isn\'t a Volt pairing link. Copy it again from Volt\'s Add Device window.');
+		if (!target) {
+			setManual(true);
+		}
+	}, [link]);
+
+	// Opened by a link on a cold start, nothing is underneath to go back to.
+	const close = () => {
+		takeHeldLink();
+		if (router.canGoBack()) {
+			router.back();
+		} else {
+			router.replace('/');
+		}
+	};
 
 	useEffect(() => {
 		if (!manual && permission && !permission.granted && permission.canAskAgain) {
@@ -49,6 +76,11 @@ export default function Connect() {
 				router.dismissAll();
 			}
 			router.replace('/');
+			// Pairing interrupted a link: on to what it names, with Home underneath.
+			const held = takeHeldLink();
+			if (held) {
+				router.push(held as Href);
+			}
 		} catch (err) {
 			haptic.error();
 			setError(errorMessage(err));
@@ -104,10 +136,10 @@ export default function Connect() {
 			<View style={[StyleSheet.absoluteFill, { backgroundColor: manual || pending || !permission?.granted ? p.canvas : 'rgba(0,0,0,0.35)' }]} />
 
 			<View style={{ flexDirection: 'row', alignItems: 'center', paddingTop: insets.top + 6, paddingHorizontal: 12 }}>
-				<IconButton icon="close" label="Close" color={manual || pending ? p.fg : '#fff'} onPress={() => router.back()} style={{ backgroundColor: manual || pending ? p.fill : 'rgba(255,255,255,0.15)' }} />
+				<IconButton icon="close" label="Close" color={manual || pending ? p.fg : '#fff'} onPress={close} style={{ backgroundColor: manual || pending ? p.fill : 'rgba(255,255,255,0.15)' }} />
 				<View style={{ flex: 1 }} />
 				{!pending ? (
-					<Tap haptics="selection" onPress={() => {
+					<Tap haptics="selection" accessibilityRole="button" accessibilityLabel={manual ? 'Scan instead' : 'Enter code'} onPress={() => {
 						setManual(m => !m);
 						setError(undefined);
 					}} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: manual ? p.fill : 'rgba(255,255,255,0.15)' }}>
@@ -124,6 +156,12 @@ export default function Connect() {
 					</View>
 					<T variant="title1" weight="800" style={{ letterSpacing: -0.6 }}>Pair with this computer?</T>
 					<T variant="callout" color={p.fgTertiary}>A link asked to pair this phone with Volt at <T variant="callout" mono color={p.fg}>{host(pending)}</T>. Only continue if you opened it from your own computer.</T>
+					{pending.kind === 'code' && pending.via === 'link' ? (
+						<View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 20, backgroundColor: s.segment }}>
+							<Icon name="wifi" size={16} color={p.fgSecondary} />
+							<T variant="small" color={p.fgSecondary} style={{ flex: 1 }}><T variant="small" weight="600" color={p.fg}>Volt Link</T> · Works from any network, no account needed.</T>
+						</View>
+					) : null}
 					{pending.kind === 'code' && pending.pin ? (
 						<View style={{ gap: 4, paddingHorizontal: 16, paddingVertical: 14, borderRadius: 20, backgroundColor: s.segment }}>
 							<T variant="footnote" weight="600" color={p.fgTertiary}>Certificate SHA-256, as Volt's Add Device window shows it</T>
@@ -133,10 +171,8 @@ export default function Connect() {
 					{error ? <ErrorLine text={error} /> : null}
 					<View style={{ gap: 10, marginTop: 12 }}>
 						<Button label="Pair" variant="primary" size="lg" busy={busy} onPress={() => void pair(pending)} />
-						<Button label="Cancel" variant="ghost" onPress={() => {
-							setPending(undefined);
-							router.back();
-						}} />
+						{/* The confirmation stays while the screen leaves: clearing it here would start the camera under a screen being dismissed. */}
+						<Button label="Cancel" variant="ghost" disabled={busy} onPress={close} />
 					</View>
 				</Animated.View>
 			) : manual || !permission?.granted ? (

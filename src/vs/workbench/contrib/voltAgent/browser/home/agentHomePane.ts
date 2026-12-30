@@ -3,6 +3,8 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { IAgentCloudMachinesService } from '../cloud/agentCloudMachines.js';
+import { describeMachine, machineLabel } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
 import '../media/agentHomePane.css';
 import '../media/agentPullRequests.css';
 import { $, addDisposableListener, append, EventHelper, getWindow, isHTMLElement, isKeyboardEvent, isMouseEvent, runWhenWindowIdle, scheduleAtNextAnimationFrame } from '../../../../../base/browser/dom.js';
@@ -13,6 +15,12 @@ import { IDragAndDropData } from '../../../../../base/browser/dnd.js';
 import { IIdentityProvider, IListVirtualDelegate, ListDragOverEffectPosition, ListDragOverEffectType } from '../../../../../base/browser/ui/list/list.js';
 import { asCSSUrl } from '../../../../../base/browser/cssValue.js';
 import { agentHomeContainerSection, AgentHomeSection, AgentHomeSections } from './agentHomeSections.js';
+import { IPathService } from '../../../../services/path/common/pathService.js';
+import { IAgentArtifactActions } from '../artifacts/agentArtifactActions.js';
+import { groupArtifacts, versionDescription, versionsNewestFirst } from '../artifacts/agentArtifactModel.js';
+import { IAgentArtifactService } from '../artifacts/agentArtifactService.js';
+import { currentArtifactVersion, IVoltArtifact, versionLabel } from '../../../../../platform/voltArtifacts/common/voltArtifacts.js';
+import { IProjectScript, IProjectScriptGroup, IProjectScriptPackage, readProjectScripts } from './agentProjectScripts.js';
 import { AGENT_SIDEBAR_ICONS_CLASS, setAgentSidebarIconsFolded } from '../sidebar/agentSidebarRail.js';
 import { AGENT_SIDEBAR_ICON_COLUMN_CLASS, AGENT_SIDEBAR_ICON_COLUMN_MIN_WIDTH, AGENT_SIDEBAR_RAIL_CLASS, AGENT_SIDEBAR_RAIL_EVENT } from '../../../../browser/parts/titlebar/layoutModeStartup.js';
 import { IListAccessibilityProvider } from '../../../../../base/browser/ui/list/listWidget.js';
@@ -24,14 +32,15 @@ import { disposableTimeout, RunOnceScheduler } from '../../../../../base/common/
 import { Action, IAction, Separator, SubmenuAction, toAction } from '../../../../../base/common/actions.js';
 import { isMacintosh } from '../../../../../base/common/platform.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
+import { COPY_CHAT_LINK_COMMAND_ID } from '../links/voltLinkActions.js';
 import { Disposable, DisposableMap, DisposableStore, dispose, IDisposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
-import { basename } from '../../../../../base/common/resources.js';
+import { basename, extUriIgnorePathCase } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { localize, localize2 } from '../../../../../nls.js';
 import { KeyCode, KeyMod } from '../../../../../base/common/keyCodes.js';
 import { Action2, registerAction2 } from '../../../../../platform/actions/common/actions.js';
-import { ContextKeyExpr, RawContextKey } from '../../../../../platform/contextkey/common/contextkey.js';
+import { ContextKeyExpr, IContextKeyService, RawContextKey } from '../../../../../platform/contextkey/common/contextkey.js';
 import { InputFocusedContext } from '../../../../../platform/contextkey/common/contextkeys.js';
 import { KeybindingWeight } from '../../../../../platform/keybinding/common/keybindingsRegistry.js';
 import { IVoltMenuItem, showVoltMenu } from '../ui/menu/voltMenu.js';
@@ -41,8 +50,8 @@ import { IVoltProjectsService, VoltProjectCommands } from '../../../voltProjects
 import { CommandsRegistry, ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IContextMenuService, IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
-import { IFileService } from '../../../../../platform/files/common/files.js';
-import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
+import { FileKind, IFileService } from '../../../../../platform/files/common/files.js';
+import { IInstantiationService, ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IKeybindingService } from '../../../../../platform/keybinding/common/keybinding.js';
 import { ILayoutService } from '../../../../../platform/layout/browser/layoutService.js';
 import { ILabelService } from '../../../../../platform/label/common/label.js';
@@ -55,6 +64,9 @@ import { IQuickInputService } from '../../../../../platform/quickinput/common/qu
 import { EditorsOrder } from '../../../../common/editor.js';
 import { GroupsOrder, IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
+import { IWorkbenchLayoutService } from '../../../../services/layout/browser/layoutService.js';
+import { IViewsService } from '../../../../services/views/common/viewsService.js';
+import { revealAgentSidePanel } from '../../../../browser/parts/titlebar/layoutModeSwitch.js';
 import { IAgentHistoryService, IAgentSessionMeta } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { IAgentCloudTasksService } from '../../../../services/voltRuntime/browser/cloud/agentCloudTasksService.js';
 import { cloudTaskStatusText, cloudTaskTone, ICloudTask } from '../../../../services/voltRuntime/common/cloud/cloudTasks.js';
@@ -68,36 +80,54 @@ import { createBrandIcon, providerFamilyLabel } from '../../../../services/voltR
 import { canonicalProjectRoot, IVoltProjectRecord, IVoltSessionContextService, sessionBelongsToProject, uriFromStoredRoot } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { IRecentFolder, IRecentWorkspace, IWorkspacesService, isRecentFolder, isRecentWorkspace } from '../../../../../platform/workspaces/common/workspaces.js';
 import { registerAgentHomeFooter } from './agentHomeFooter.js';
-import { AgentEditorInput, NEW_AGENT_COMMAND_ID, OPEN_AGENT_COMMAND_ID, OPEN_AGENT_CUSTOMIZE_COMMAND_ID, OPEN_AGENT_IN_NEW_WINDOW_COMMAND_ID, OPEN_PROJECT_IN_NEW_WINDOW_COMMAND_ID } from '../editor/agentEditorInput.js';
+import { AGENT_SIDE_PANEL_VIEW_ID, AgentEditorInput, NEW_AGENT_COMMAND_ID, OPEN_AGENT_COMMAND_ID, OPEN_AGENT_CUSTOMIZE_COMMAND_ID, OPEN_AGENT_IN_NEW_WINDOW_COMMAND_ID, OPEN_PROJECT_IN_NEW_WINDOW_COMMAND_ID } from '../editor/agentEditorInput.js';
 import { lastShownAgentChat, onDidChangeShownAgentChat, shownAgentChat } from '../editor/agentShownChat.js';
 import { onDidChangeSendingAgentChats, sendingAgentChats } from '../editor/agentSendingChats.js';
 import { OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.js';
 import { AGENT_USAGE_INPUT_ID, OPEN_AGENT_USAGE_COMMAND_ID } from '../../../voltUsage/common/voltUsage.js';
 import { AGENT_FOOTER_ACTIONS, AgentFooterAction, wireAgentFooterAction } from './agentHomeFooterActions.js';
+import { attachRailBadge } from './agentRailBadges.js';
+import { AgentIconColumn } from './agentIconColumn.js';
+import { IAgentInboxService } from './agentInboxService.js';
+import { IAgentInboxEntry, keepsInboxRow, nextNeedsYouChat } from '../../common/agentInbox.js';
+import { OPEN_FLEET_COMMAND_ID } from '../fleet/agentFleetPageInput.js';
 import { emptyVoltSlotPlacement, IVoltSlotService, VoltSlotPlacement } from '../../../voltCustomize/common/voltSlots.js';
 import { IVoltPluginUiService } from '../../../voltCustomize/browser/voltPluginUi.js';
 import { SEARCH_AGENT_CHATS_COMMAND_ID } from '../search/agentChatSearchService.js';
 import { moveChatGroup, addChatGroup, AGENT_HOME_CHAT_GROUPS_STORAGE_KEY, chatGroupIdOfBucket, chatGroupOf, chatGroupPath, IAgentHomeChatGroup, moveChatToGroup, removeChatGroup, renameChatGroup, reviveChatGroups } from './agentHomeChatGroups.js';
 import { generateUuid } from '../../../../../base/common/uuid.js';
-import { createHomeAutomationsIcon, createHomeCollapseAllIcon, createHomeFilterIcon, createHomeFolderIcon, createHomeFoldersIcon, createHomeNewChatIcon, createHomeOpenWorkspaceIcon, createHomeSearchIcon, createHomeStatusBadgeIcon, createHomeChatsIcon, createHomeMenuIcon } from './agentHomeIcons.js';
-import { OPEN_SCRATCH_BOARD_COMMAND_ID, ScratchBoardEditorInput } from '../scratchBoard/scratchBoardInput.js';
+import { createHomeArtifactFolderIcon, createHomeArtifactsIcon, createHomeScratchIcon, createHomeSideChatsIcon, createHomeAutomationsIcon, createHomeCollapseAllIcon, createHomeFilterIcon, createHomeFolderIcon, createHomeFoldersIcon, createHomeNewChatIcon, createHomeOpenWorkspaceIcon, createHomeSearchIcon, createHomeStatusBadgeIcon, createHomeChatsIcon, createHomeMenuIcon, createHomeInboxIcon, createHomeLibraryIcon } from './agentHomeIcons.js';
+import { OPEN_SCRATCH_BOARD_BESIDE_COMMAND_ID, OPEN_SCRATCH_BOARD_COMMAND_ID, ScratchBoardEditorInput } from '../scratchBoard/scratchBoardInput.js';
+import { IScratchBoardService } from '../scratchBoard/scratchBoardService.js';
+import { boardDisplayTitle } from '../../common/scratchBoard/scratchIndex.js';
+import { OPEN_CANVAS_COMMAND_ID } from '../visuals/canvas/canvasCard.js';
+import { ICanvasDoc } from '../visuals/canvas/canvasModel.js';
+import { IVoltCanvasService } from '../visuals/canvas/canvasService.js';
+import { VoltBrowserEditorInput } from '../preview/browserEditorInput.js';
+import { EditorInput } from '../../../../common/editor/editorInput.js';
+import { Schemas } from '../../../../../base/common/network.js';
+import { TerminalEditorInput } from '../../../terminal/browser/terminalEditorInput.js';
 import { IScratchSessionLinks } from '../scratchBoard/scratchSessionLinks.js';
 import { showAgentSnoozeMenu } from './agentSnoozeMenu.js';
 import { activateAgentProject, findAgentPanelGroup, startAgentChat } from '../workspace/agentPanels.js';
 import { AgentChatStart, attachSessionToProject } from '../workspace/agentShell.js';
-import { agentSideChatParents, onDidChangeAgentToolEditors, toggleAgentFilesSidebar } from '../workspace/agentSurfaceHost.js';
+import { agentSessionToolTabs, agentSideChatParents, isAgentChatOnScreen, onDidChangeAgentToolEditors, revealAgentToolEditor, runCommandInChatOnScreen, toggleAgentFilesSidebar } from '../workspace/agentSurfaceHost.js';
 import { AgentFilesSidebar, AgentFilesSidebarView, filesSidebarViewInfo, registerRelatedChatsPane } from '../workspace/agentFilesSidebar.js';
 import { MarkdownRenderer } from '../blocks/voltMarkdownRenderer.js';
 import { ILanguageService } from '../../../../../editor/common/languages/language.js';
+import { IModelService } from '../../../../../editor/common/services/model.js';
+import { getIconClasses } from '../../../../../editor/common/services/getIconClasses.js';
 import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
 import { renderMarkdownInto } from '../blocks/agentBlockRenderers.js';
 import { IAgentWorkspaceService } from '../workspace/agentWorkspace.js';
 import { AgentTooltip, IAgentTooltipRow, setAgentTooltip, setAgentTruncationTooltip } from '../chrome/agentTooltip.js';
+import { createAwsIcon } from '../cloud/cloudIcons.js';
 import { IAgentTicketService } from '../tickets/agentTicketService.js';
 import { SPIN_OFF_CHAT_COMMAND_ID } from '../tickets/agentTicketActions.js';
 import {
 	AGENT_HOME_VIEW_STORAGE_KEY,
 	AgentHomePrFilter,
+	agentHomeViewStorageKey,
 	anyHomeFilterActive,
 	defaultAgentHomeViewState,
 	IAgentHomeViewState,
@@ -106,17 +136,19 @@ import {
 	reviveManualChatOrder,
 	serializeAgentHomeViewState,
 	sessionFolders,
+	sessionMachineId,
 	sessionPrimaryStatus,
 	sortSessionsForHome,
 	effectiveSubGrouping,
 	withGrouping,
 } from './agentHomeFilter.js';
-import { showAgentHomeFilterMenu } from './agentHomeFilterMenu.js';
+import { IAgentHomeFilterMachine, showAgentHomeFilterMenu } from './agentHomeFilterMenu.js';
 import { showAgentHomeNewChatMenu } from './agentHomeNewChatMenu.js';
 import {
 	AGENT_HOME_GROUP_EXPAND_ALL,
 	AgentHomeActionId,
 	agentHomeLiveWork,
+	sameLiveWork,
 	AgentHomeSummaryTone,
 	AgentHomeWorkState,
 	AgentHomeElement,
@@ -152,6 +184,9 @@ import {
 	sessionsWithSendingChats,
 	AGENT_HOME_NO_GROUP_ID,
 	subGroupIdOf,
+	AgentHomeSurfaceGroup,
+	chatSurfaceNodes,
+	IAgentHomeSurfaceGroup,
 } from './agentHomeModel.js';
 import { AgentRepoResolver, dominantRepoOwner, IAgentRepoInfo, repoDisplayName } from './agentRepoInfo.js';
 import { agentSessionHoverRows, agentSessionStatusNote } from './agentSessionHover.js';
@@ -161,10 +196,9 @@ import { OPEN_PULL_REQUEST_COMMAND_ID } from '../pullRequests/agentPullRequestCo
 import { IAgentPrBadge, prBadge, sessionPrFilterTag, visibleLinks } from '../../common/agentPullRequests.js';
 import { VoltPrState } from '../../../../../platform/voltPullRequests/common/voltPullRequests.js';
 import { prStateIcon } from '../pullRequests/agentPullRequestUi.js';
-import { OPEN_AGENT_CHANGES_COMMAND_ID } from '../review/agentChangesEditor.js';
+import { AgentChangesEditorInput, OPEN_AGENT_CHANGES_COMMAND_ID } from '../review/agentChangesEditor.js';
 import { IAgentEditsService } from '../review/agentEditsService.js';
 import { ISCMRepository, ISCMService } from '../../../scm/common/scm.js';
-import { extUriIgnorePathCase } from '../../../../../base/common/resources.js';
 import { Iterable } from '../../../../../base/common/iterator.js';
 import { orderPullRequestLinks, renderPullRequestList } from '../pullRequests/agentPullRequestList.js';
 import { IAgentRunGroupService } from '../../../../services/voltRuntime/common/runGroups/runGroups.js';
@@ -368,6 +402,10 @@ interface IHomeTemplate {
 	readonly more: HTMLButtonElement;
 	readonly badge: HTMLElement;
 	readonly meta: HTMLElement;
+	/** A chat's project, at the right edge of its row, after the status badge. */
+	readonly project: HTMLElement;
+	/** Machine windows: the AWS mark before the project, where the chat runs. */
+	readonly machine: HTMLElement;
 	/** Under an agent tab's title: what it is doing now, or how its last reply starts. One line. */
 	readonly summary: HTMLElement;
 	/** Prompts waiting behind the running turn, and subagents at work: chips on the details line. */
@@ -410,7 +448,7 @@ const ROW_STATE_CLASSES = [
 	'is-tail', 'is-loose', 'is-user-group', 'is-ticket', 'is-new', 'is-action', 'is-section', 'is-folder', 'is-bucket', 'is-group', 'is-subgroup', 'is-session', 'is-more', 'is-empty',
 	'is-nested', 'is-flat', 'has-lines', 'is-collapsible', 'current', 'unread', 'archived', 'pinned',
 	'status-needsAttention', 'status-working', 'status-draft', 'status-done',
-	'actions-cover-name', 'menu-open', 'renaming', 'active-chat', 'shelf-active', 'shelf-settled', 'shelf-snooze', 'group-working', 'group-settled', 'group-snooze', 'two-line', 'is-ticket-fold', 'has-items', 'is-deep-item', 'is-session-item', 'item-pr', 'item-changes', 'item-subagents', 'item-sideChats', 'is-chat-fold', 'in-fold', 'state-open', 'state-draft', 'state-merged', 'state-closed',
+	'actions-cover-name', 'menu-open', 'renaming', 'active-chat', 'shelf-active', 'shelf-settled', 'shelf-snooze', 'group-working', 'group-settled', 'group-snooze', 'two-line', 'is-ticket-fold', 'has-items', 'is-deep-item', 'is-session-item', 'item-pr', 'item-changes', 'item-subagents', 'item-sideChats', 'item-scriptsRoot', 'item-scripts', 'item-scriptPackage', 'item-script', 'item-artifactsRoot', 'item-artifactFolder', 'item-artifact', 'item-artifactVersion', 'item-surfaceRoot', 'item-surface', 'is-current-version', 'fold-depth-1', 'fold-depth-2', 'fold-depth-3', 'is-extra-script', 'show-file-icons', 'is-chat-fold', 'in-fold', 'state-open', 'state-draft', 'state-merged', 'state-closed',
 	'is-run-group', 'is-run-member', 'run-winner', 'run-discarded', 'no-glyph', 'selecting',
 	'has-summary', 'summary-swap', 'run-ended', 'has-mark',
 ];
@@ -524,6 +562,9 @@ function renderHomeGroupMark(doc: Document, id: string, by?: string): Element {
 	return createHomeStatusMark(doc, id) ?? renderIcon(homeGroupIcon(id, by));
 }
 
+/** How long a project's scripts are kept before the next refresh reads them again. */
+const PROJECT_SCRIPTS_REREAD_MS = 60_000;
+
 /** Settled chats are done with: one line each, their pull request at its end. */
 function isOneLineSession(session: IAgentSessionMeta): boolean {
 	return sessionHomeShelf(session) === 'settled';
@@ -567,6 +608,8 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 		const linePr = append(container, $('span.line-pr'));
 		const meta = append(container, $('span.meta'));
 		const badge = append(container, $('span.status-badge'));
+		const machine = append(container, $('span.row-machine'));
+		const project = append(container, $('span.row-project'));
 		const summary = append(container, $('span.summary'));
 		const sub = append(container, $('span.sub'));
 		const subBranch = append(sub, $('span.sub-branch'));
@@ -602,7 +645,7 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 		const itemsToggle = append(container, $('button.row-items-toggle.hidden')) as HTMLButtonElement;
 		itemsToggle.type = 'button';
 		itemsToggle.tabIndex = -1;
-		return { container, checkbox, icon, twist, glyph, modelMark, name, linePr, actions, snooze, settle, wake, pin, archive, more, badge, meta, summary, sub, subBranch, subGit, subPr, subLoad, subModel, subAge, keybinding, projectMore, settings, add, itemsToggle, elementDisposables: new DisposableStore() };
+		return { container, checkbox, icon, twist, glyph, modelMark, name, linePr, actions, snooze, settle, wake, pin, archive, more, badge, meta, machine, project, summary, sub, subBranch, subGit, subPr, subLoad, subModel, subAge, keybinding, projectMore, settings, add, itemsToggle, elementDisposables: new DisposableStore() };
 	}
 
 	renderElement(node: ITreeNode<AgentHomeElement, void>, _index: number, template: IHomeTemplate): void {
@@ -614,6 +657,9 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 		template.modelMark.classList.remove('avatar-stack');
 		template.name.textContent = '';
 		template.meta.textContent = '';
+		template.project.textContent = '';
+		template.machine.replaceChildren();
+		template.machine.removeAttribute('aria-label');
 		template.badge.replaceChildren();
 		template.badge.className = 'status-badge';
 		template.subBranch.replaceChildren();
@@ -762,7 +808,7 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 				template.meta.textContent = this.host.ticketStateLabel(element.sessionId) ?? '';
 				break;
 			case 'sessionItem':
-				this.renderSessionItem(element, template);
+				this.renderSessionItem(element, template, !!node.collapsed);
 				break;
 			case 'empty':
 				template.container.classList.add('is-empty');
@@ -935,23 +981,32 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 	}
 
 	/** Under a chat: one of its pull requests (state icon, number and title, state) or its changes to review (+/- lines). */
-	private renderSessionItem(element: Extract<AgentHomeElement, { type: 'sessionItem' }>, template: IHomeTemplate): void {
+	private renderSessionItem(element: Extract<AgentHomeElement, { type: 'sessionItem' }>, template: IHomeTemplate, collapsed: boolean): void {
 		template.container.classList.add('is-session-item', `item-${element.kind}`);
 		// Under a chat that sits under a ticket: that chat's chevron and icon are a step further in (agentHomePane.css).
-		template.container.classList.toggle('is-deep-item', (element.shift ?? 0) >= 2);
+		// A script sits in its fold the way a subagent's chat does in Subagents (in-fold); not a ticket's deep item.
+		// Rows inside Scripts sit in their folds the way a subagent's chat sits in Subagents (in-fold), a step
+		// further in per fold (fold-depth-N); not a ticket's deep item.
+		const depth = Math.min(element.depth ?? 0, 3);
+		const inFold = depth > 0;
+		template.container.classList.toggle('is-deep-item', (element.shift ?? 0) >= 2 && !inFold);
+		template.container.classList.toggle('in-fold', inFold);
+		if (inFold) {
+			template.container.classList.add(`fold-depth-${depth}`);
+		}
+		template.container.classList.toggle('is-extra-script', !!element.extra);
 		if (element.state) {
 			template.container.classList.add(`state-${element.state}`);
 		}
 		const mark = template.modelMark;
-		const fold = element.kind === 'subagents' || element.kind === 'sideChats';
-		// Subagents and Side Chats fold like a tree node: the chevron leads (in the row's icon slot, set by
+		const fold = element.kind === 'subagents' || element.kind === 'sideChats' || element.kind === 'scriptsRoot' || element.kind === 'scripts' || element.kind === 'scriptPackage' || element.kind === 'artifactsRoot' || element.kind === 'artifactFolder' || element.kind === 'surfaceRoot' || element.kind === 'artifact';
+		// Subagents, Side Chats and NPM Scripts fold like a tree node: the chevron leads (in the row's icon slot, set by
 		// renderElement), then their chats' models as stacked avatars, the label, and the count as a chip.
 		template.container.classList.toggle('is-chat-fold', fold);
-		mark.classList.toggle('avatar-stack', fold && !!element.providers?.length);
+		mark.classList.toggle('avatar-stack', element.kind === 'subagents' && !!element.providers?.length);
 		switch (element.kind) {
 			case 'pr': mark.appendChild(renderIcon(element.state ? prStateIcon(element.state as VoltPrState) : Codicon.gitPullRequest)); break;
-			case 'subagents':
-			case 'sideChats': {
+			case 'subagents': {
 				const providers = element.providers ?? [];
 				if (providers.length) {
 					for (const provider of providers.slice(0, 3)) {
@@ -959,14 +1014,58 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 					}
 					mark.title = providers.map(providerFamilyLabel).join(', ');
 				} else {
-					mark.appendChild(renderIcon(element.kind === 'subagents' ? Codicon.typeHierarchySub : Codicon.commentDiscussion));
+					mark.appendChild(renderIcon(Codicon.typeHierarchySub));
 				}
 				break;
 			}
+			// Two speech bubbles, as Related Chats has in the side toolbar: not the agents' avatars.
+			case 'sideChats': mark.appendChild(createHomeSideChatsIcon()); break;
+			case 'surfaceRoot':
+			case 'surface': {
+				const group = element.surface?.group;
+				if (group === 'tabs' && element.resource) {
+					// A file's tab: the theme's icon for the file.
+					mark.classList.add('show-file-icons');
+					append(mark, $('span.script-file-icon')).classList.add(...this.host.fileIconClasses(URI.parse(element.resource)));
+				} else if (group === 'scratch') {
+					mark.appendChild(createHomeScratchIcon());
+				} else {
+					mark.appendChild(renderIcon(group === 'designs' ? Codicon.symbolColor : group === 'browser' ? Codicon.globe : group === 'terminals' ? Codicon.console : Codicon.multipleWindows));
+				}
+				break;
+			}
+			case 'scripts':
+			case 'scriptPackage': {
+				// The theme's icon for the file that defines them (package.json, go.mod, Makefile, Cargo.toml).
+				const classes = element.resource ? this.host.fileIconClasses(URI.parse(element.resource)) : [];
+				if (classes.length) {
+					mark.classList.add('show-file-icons');
+					append(mark, $('span.script-file-icon')).classList.add(...classes);
+				} else {
+					mark.appendChild(renderIcon(Codicon.json));
+				}
+				break;
+			}
+			case 'scriptsRoot': mark.appendChild(renderIcon(Codicon.terminal)); break;
+			case 'script': mark.appendChild(renderIcon(Codicon.play)); break;
+			case 'artifactsRoot': mark.appendChild(createHomeArtifactsIcon()); break;
+			case 'artifactFolder': mark.appendChild(createHomeArtifactFolderIcon(!collapsed)); break;
+			case 'artifact': {
+				const classes = this.host.fileIconClasses(URI.file(element.resource ?? element.label));
+				mark.classList.add('show-file-icons');
+				append(mark, $('span.script-file-icon')).classList.add(...classes);
+				break;
+			}
+			case 'artifactVersion': mark.appendChild(renderIcon(element.artifact?.current ? Codicon.circleFilled : Codicon.circle)); break;
 			default: mark.appendChild(renderIcon(Codicon.diffMultiple));
 		}
 		template.name.textContent = element.label;
 		template.container.classList.toggle('has-lines', !!element.lines);
+		template.container.classList.toggle('is-current-version', !!element.artifact?.current);
+		if (element.kind === 'artifact' || element.kind === 'artifactVersion') {
+			this.renderArtifactItem(element, template);
+			return;
+		}
 		if (element.lines) {
 			// Added in git's added color, removed in its deleted color, as the review shows them.
 			const added = template.meta.ownerDocument.createElement('span');
@@ -981,6 +1080,37 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 			template.meta.textContent = element.detail ?? '';
 		}
 		setAgentTruncationTooltip(template.name, element.label);
+	}
+
+	/** An artifact: its version and age at the row's end. One of its versions: `v2`, what changed, and its age. */
+	private renderArtifactItem(element: Extract<AgentHomeElement, { type: 'sessionItem' }>, template: IHomeTemplate): void {
+		const age = compactSessionAge(element.artifact!.at, Date.now());
+		if (element.kind === 'artifactVersion') {
+			const number = template.name.ownerDocument.createElement('span');
+			number.className = 'version-number';
+			number.textContent = element.label;
+			const description = template.name.ownerDocument.createElement('span');
+			description.className = 'version-description';
+			description.textContent = element.detail ?? '';
+			template.name.replaceChildren(number, description);
+			template.meta.textContent = element.artifact!.current ? localize('voltAgent.home.currentVersion', "Current") : age;
+		} else {
+			const version = template.meta.ownerDocument.createElement('span');
+			version.className = 'artifact-version';
+			version.textContent = element.detail ?? '';
+			const time = template.meta.ownerDocument.createElement('span');
+			time.className = 'artifact-age';
+			time.textContent = age;
+			template.meta.replaceChildren(version, time);
+			template.elementDisposables.add(addDisposableListener(template.icon, 'click', e => {
+				// The chevron folds the versions out; the row itself opens the artifact.
+				e.preventDefault();
+				e.stopPropagation();
+				this.host.toggleRow(element);
+			}));
+		}
+		// No hover: the full path covered the rows below. It is in the artifact's menu (Reveal) and its page.
+		setAgentTooltip(template.name, undefined);
 	}
 
 	private renderSession(element: Extract<AgentHomeElement, { type: 'session' }>, template: IHomeTemplate): void {
@@ -1033,7 +1163,24 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 		}
 		// On two lines the branch moves to the second line, beside the pull request and the model.
 		// With a details line the age ends that line: the title keeps the first line to itself and its status.
-		(twoLine ? template.subAge : template.meta).textContent = sessionMetaParts(session, twoLine || oneLine ? { workspace: context.workspace } : context, this.host.view, now).join(' · ');
+		// The project ends the row, except where it would repeat: under its own project's row,
+		// in a list scoped to one project, under a parent chat's fold, and on two lines (the second line names it).
+		// Where the project shows, it stands alone: its plain name (no repository owner) and no branch.
+		const workspace = twoLine || element.nested || element.inFold || this.host.scopedToProject ? undefined : context.project;
+		// It goes in its own slot at the right edge of the row, after the age and the status badge.
+		const showProject = !!workspace && this.host.view.show.has('workspace');
+		const branch = showProject ? undefined : context.branch;
+		(twoLine ? template.subAge : template.meta).textContent = sessionMetaParts(session, twoLine || oneLine ? {} : { branch }, this.host.view, now).join(' · ');
+		// In a machine window every chat runs on that machine: its mark sits before the project name.
+		const machine = this.host.windowMachineLabel();
+		if (machine) {
+			template.machine.appendChild(createAwsIcon(14));
+			template.machine.setAttribute('aria-label', machine);
+		}
+		if (showProject) {
+			template.project.textContent = workspace;
+			setAgentTruncationTooltip(template.project, workspace);
+		}
 		const summary = twoLine ? this.host.rowSummary(session) : undefined;
 		if (summary) {
 			// One summary per chat, replaced in place: the prompt, then the agent's words, then the outcome.
@@ -1504,10 +1651,6 @@ function actionSpec(id: AgentHomeActionId): { readonly label: string; readonly i
 	}
 }
 
-function sameLiveWork(a: ReadonlyMap<string, AgentHomeWorkState>, b: ReadonlyMap<string, AgentHomeWorkState>): boolean {
-	return a.size === b.size && [...a].every(([id, state]) => b.get(id) === state);
-}
-
 function sameRepo(a: IAgentRepoInfo | undefined, b: IAgentRepoInfo | undefined): boolean {
 	return a?.id === b?.id && a?.name === b?.name && a?.owner === b?.owner && a?.branch === b?.branch && a?.root.toString() === b?.root.toString();
 }
@@ -1521,6 +1664,28 @@ const AGENT_HOME_PANES_STORAGE_KEY = 'volt.agent.home.panes';
 /** The same, for Related Chats in the right sidebar: its groups and filters are its own. */
 const RELATED_CHATS_PANES_STORAGE_KEY = 'volt.agent.relatedChats.panes';
 const RELATED_CHATS_VIEW_STORAGE_KEY = 'volt.agent.relatedChats.view';
+/** The same, for the Inbox, and where its groups were scrolled to. */
+const AGENT_INBOX_PANES_STORAGE_KEY = 'volt.agent.inbox.panes';
+const AGENT_INBOX_SCROLL_STORAGE_KEY = 'volt.agent.inbox.scroll';
+
+/** Which place the agent list shows ('inbox', 'chats', 'automations', 'library', ...). */
+export const VOLT_AGENT_PLACE_CONTEXT = new RawContextKey<string>('voltAgentPlace', 'chats', localize('voltAgentPlace', "The place the agent sidebar shows, such as inbox, chats or library."));
+export const OPEN_INBOX_COMMAND_ID = 'volt.inbox.open';
+export const OPEN_LIBRARY_COMMAND_ID = 'volt.library.open';
+
+/** The command an icon runs, for the shortcut in its tooltip; footer actions name their own. */
+const ICON_COLUMN_COMMANDS: Readonly<Record<string, string | undefined>> = {
+	'volt.inbox': OPEN_INBOX_COMMAND_ID,
+	'volt.library': OPEN_LIBRARY_COMMAND_ID,
+};
+
+/** What Tasks and the Inbox each keep for themselves while the other one shows. */
+interface IAgentHomePlaceState {
+	readonly rowFolds: Map<string, boolean>;
+	readonly limits: Map<string, number>;
+	/** How far each group is scrolled, by pane id. */
+	readonly scroll: Map<string, number>;
+}
 
 /** An agent list's rows have the keyboard (set on each group's list): the row shortcuts apply. */
 export const AgentHomeListFocusContext = new RawContextKey<boolean>('voltAgentHomeListFocus', false);
@@ -1937,12 +2102,29 @@ export class AgentHomePane extends Disposable {
 	private readonly slotStore = this._register(new DisposableStore());
 	private readonly treeContainer: HTMLElement;
 	private sections: AgentHomeSections | undefined;
+	/** "...", overflow, arrow keys and the menu of the icon column (the agent list only). */
+	private iconColumn: AgentIconColumn | undefined;
+	/** The list shows only what needs the user or is new: the Inbox, with its own view and folds. */
+	private inbox = false;
+	private readonly inboxService: IAgentInboxService | undefined;
+	/** The chats the Inbox listed at its last build: the one being read keeps its row, where it was. */
+	private inboxShown: ReadonlyMap<string, IAgentInboxEntry> = new Map();
+	/** The chat that is still listed only because it is open. */
+	private inboxHeld: string | undefined;
+	/** "You're all caught up", over the empty Inbox. */
+	private inboxEmpty: { readonly element: HTMLElement; readonly title: HTMLElement; readonly detail: HTMLElement } | undefined;
+	private inboxMarkRead: HTMLButtonElement | undefined;
+	private inboxFilter: HTMLButtonElement | undefined;
+	/** The folds, revealed rows and scroll of the place (Inbox or Tasks) not on screen. */
+	private otherPlace: IAgentHomePlaceState = { rowFolds: new Map(), limits: new Map(), scroll: new Map() };
+	/** Where each group's list is scrolled to once its rows are in. */
+	private scrollAfterBuild: ReadonlyMap<string, number> | undefined;
 	/** The groups, as Source Control's views: folded headers stack, open groups share the height. */
 	private readonly paneView: PaneView;
 	private readonly spacer: AgentHomeSpacerPane;
 	private panes: AgentHomeSectionPane[] = [];
 	/** Groups the user opened or folded, by pane id. */
-	private readonly paneExpanded: Map<string, boolean>;
+	private paneExpanded: Map<string, boolean>;
 	/** What the open groups were last sized for; sizes are set again only when it changes. */
 	private balanceKey = '';
 	private balanceQueued = false;
@@ -1953,7 +2135,7 @@ export class AgentHomePane extends Disposable {
 	/** Repository facts by folder path; filled in the background and applied on the next refresh. */
 	private readonly repos = new Map<string, IAgentRepoInfo>();
 	/** Rows revealed by "More", per group. */
-	private readonly limits = new Map<string, number>();
+	private limits = new Map<string, number>();
 	private readonly repoRefresh = this._register(new RunOnceScheduler(() => void this.refresh(), 50));
 	/** Events that land in the same frame (a chat switch fires several) share one rebuild. */
 	private readonly refreshFrame = this._register(new MutableDisposable());
@@ -2004,11 +2186,24 @@ export class AgentHomePane extends Disposable {
 	private readonly checkedSubagents = new Set<string>();
 	/** Each chat's subagents and side chats, listed under it (see splitChildChats). */
 	private childChats: ReadonlyMap<string, IAgentChildChats> = new Map();
+	/** What each project folder can run (npm, Go, Make, Cargo), read in the background (see projectScriptsOf); none while unread. */
+	private readonly projectScripts = new Map<string, { readonly readAt: number; readonly groups: readonly IProjectScriptGroup[] }>();
+	private readonly projectScriptsReading = new Set<string>();
+	/** Whether each chat's row, and each fold under it, was last folded (see {@link foldKey}). */
+	private rowFolds = new Map<string, boolean>();
+	/** The files each chat produced, with their versions. */
+	private readonly artifacts: IAgentArtifactService;
+	private readonly artifactActions: IAgentArtifactActions;
 	/** Desktop only: pull requests linked to chats. */
 	private readonly pullRequests: IAgentPullRequestService | undefined;
 	/** Desktop only: prompts sent to several models at once. */
 	private readonly runGroups: IAgentRunGroupService | undefined;
 	private readonly scratchLinks: IScratchSessionLinks | undefined;
+	private readonly scratchBoards: IScratchBoardService | undefined;
+	private readonly canvases: IVoltCanvasService | undefined;
+	/** Each chat's design canvases, newest first (the canvas service lists them from disk: read once, then on each change). */
+	private designs = new Map<string, ICanvasDoc[]>();
+	private designsLoad = 0;
 	/** Whether the tree was last built with two-line agent tabs; their height changes with it. */
 	private builtTwoLine: boolean | undefined;
 	/** {@link homeTreeSignature} of the tree last set (undefined: set it again next time). */
@@ -2075,10 +2270,15 @@ export class AgentHomePane extends Disposable {
 		@IAgentThreadLifecycleService private readonly lifecycle: IAgentThreadLifecycleService,
 		@IAgentThreadAttentionService private readonly attention: IAgentThreadAttentionService,
 		@IVoltSlotService private readonly slotService: IVoltSlotService,
+		@IAgentCloudMachinesService private readonly cloudMachines: IAgentCloudMachinesService,
 	) {
 		super();
 		this.scoped = !!options.scoped;
 		this.pluginUi = this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IVoltPluginUiService));
+		this.inboxService = this.scoped ? undefined : this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IAgentInboxService));
+		if (this.inboxService) {
+			this._register(this.inboxService.onDidChange(() => this.inbox && this.scheduleRefresh()));
+		}
 		livePanes.add(this);
 		this._register(toDisposable(() => livePanes.delete(this)));
 		this._register(this.attention.onDidChange(() => this.scheduleRefresh()));
@@ -2107,6 +2307,9 @@ export class AgentHomePane extends Disposable {
 		if (this.pullRequests) {
 			this._register(this.pullRequests.onDidChange(() => this.scheduleRefresh()));
 		}
+		this.artifacts = this.instantiationService.invokeFunction(accessor => accessor.get(IAgentArtifactService));
+		this.artifactActions = this.instantiationService.invokeFunction(accessor => accessor.get(IAgentArtifactActions));
+		this._register(this.artifacts.onDidChange(() => this.scheduleRefresh()));
 		// A chat's changes waiting for review list under its row: the list follows Keep and Undo.
 		const edits = this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IAgentEditsService));
 		if (edits) {
@@ -2129,6 +2332,20 @@ export class AgentHomePane extends Disposable {
 			}));
 		}
 		this.scratchLinks = this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IScratchSessionLinks));
+		// What a chat made or has open lists under its row (Designs, Scratch): the list follows them.
+		this.scratchBoards = this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IScratchBoardService));
+		if (this.scratchLinks) {
+			this._register(this.scratchLinks.onDidChange(() => this.scheduleRefresh()));
+		}
+		this.canvases = this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IVoltCanvasService));
+		if (this.canvases) {
+			this._register(this.canvases.onDidChange(change => {
+				if (change.kind === 'doc') {
+					this.loadDesigns();
+				}
+			}));
+			this.loadDesigns();
+		}
 		this.runGroups = this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IAgentRunGroupService));
 		if (this.runGroups) {
 			this._register(this.runGroups.onDidChange(() => this.scheduleRefresh()));
@@ -2146,10 +2363,7 @@ export class AgentHomePane extends Disposable {
 		}));
 		if (!this.scoped) {
 			this.chatGroups = this.readChatGroups();
-			// Groups made before the list had levels showed above the status groups: keep them in view.
-			if (this.chatGroups.length && !this.storedViewHasLevels()) {
-				this.viewState = withGrouping({ ...this.viewState, subGrouping: 'group' }, 'group');
-			}
+			this.keepGroupsInView();
 			// Another window changed the groups: this one follows.
 			this._register(this.storageService.onDidChangeValue(StorageScope.PROFILE, AGENT_HOME_CHAT_GROUPS_STORAGE_KEY, this._store)(e => {
 				if (!e.external) {
@@ -2177,7 +2391,17 @@ export class AgentHomePane extends Disposable {
 
 		this.nav = append(this.element, $('.volt-agent-home-nav'));
 		this.installNav();
+		if (this.inboxService) {
+			this.installInboxTitle(append(this.element, $('.volt-agent-home-inbox-title')));
+		}
 		this.treeContainer = append(this.element, $('.volt-agent-home-tree'));
+		if (this.inboxService) {
+			const element = append(this.treeContainer, $('.volt-agent-home-inbox-empty'));
+			element.setAttribute('role', 'status');
+			this.inboxEmpty = { element, title: append(element, $('.title')), detail: append(element, $('.detail')) };
+			this.otherPlace = { ...this.otherPlace, scroll: this.readInboxScroll() };
+			this._register(this.storageService.onWillSaveState(() => this.storeInboxScroll()));
+		}
 		// A right-click on the list's empty space or a built-in group's header: New Chat and New Group. Chat rows,
 		// project rows and the user's own groups have shown their menu by now.
 		this._register(addDisposableListener(this.treeContainer, 'contextmenu', e => {
@@ -2193,15 +2417,33 @@ export class AgentHomePane extends Disposable {
 				getActions: () => [
 					toAction({ id: 'volt.home.list.newChat', label: localize('voltAgent.home.newChat', "New Chat"), run: () => this.commandService.executeCommand(NEW_AGENT_COMMAND_ID) }),
 					toAction({ id: 'volt.home.list.newGroup', label: localize('voltAgent.home.chatGroup.new', "New Group"), run: () => this.newChatGroup() }),
-				],
+					...(this.iconColumn?.isOn('volt.fleet') ? [toAction({ id: 'volt.home.list.openFleet', label: localize('voltAgent.home.filter.openFleet', "Open Fleet"), run: () => this.commandService.executeCommand(OPEN_FLEET_COMMAND_ID) })] : []),
+				].filter(action => !this.inbox || action.id !== 'volt.home.list.newGroup'),
 			});
 		}));
 		// Pull Requests and Automations take the chats' place when their icon is picked (agentHomeSections.ts).
 		if (!this.scoped) {
 			this.sections = this._register(this.instantiationService.createInstance(AgentHomeSections, this.element));
+			const place = this.instantiationService.invokeFunction(accessor => VOLT_AGENT_PLACE_CONTEXT.bindTo(accessor.get(IContextKeyService)));
+			place.set(this.sections.section);
+			this._register(toDisposable(() => place.reset()));
 			this._register(this.sections.onDidChange(section => {
-				this.element.classList.toggle('in-section', section !== 'chats');
+				place.set(section);
+				// The Inbox is the chats list with a filter of its own, not a list in its place.
+				this.element.classList.toggle('in-section', section !== 'chats' && section !== 'inbox');
+				if (section === 'chats' || section === 'inbox') {
+					this.setInbox(section === 'inbox');
+				}
 				this.fitSidebarToSection(section);
+			}));
+			this.iconColumn = this._register(this.instantiationService.createInstance(AgentIconColumn, {
+				bar: this.activityBar,
+				topMarker: this.activityTopSlot,
+				bottom: activityBottom,
+				sections: this.sections,
+				pluginUi: this.pluginUi,
+				item: id => this.slotItem(id, true),
+				open: id => this.openSlotItem(id),
 			}));
 			// An extension was installed, removed, or its side bar got its first view: the icon column follows.
 			this._register(this.sections.onDidChangeExtensionContainers(() => this.renderSlots()));
@@ -2214,6 +2456,10 @@ export class AgentHomePane extends Disposable {
 		this._register(addDisposableListener(this.treeContainer, 'mouseleave', e => {
 			if (!(e.relatedTarget instanceof Node && this.hover.domNode.contains(e.relatedTarget))) {
 				this.hover.cool();
+				// A row that stayed only because the pointer was on it can go.
+				if (this.inbox) {
+					this.scheduleRefresh();
+				}
 			}
 		}));
 		// Between the list and the footer, so the footer stays where it is.
@@ -2302,7 +2548,8 @@ export class AgentHomePane extends Disposable {
 				hideTwistiesOfChildlessElements: false,
 				renderIndentGuides: RenderIndentGuides.None,
 				// A run group's row opens its compare view; its chevron folds the runs out.
-				expandOnlyOnTwistieClick: (element: AgentHomeElement) => element.type === 'runGroup',
+				// An artifact's row opens it; its chevron folds its versions out.
+				expandOnlyOnTwistieClick: (element: AgentHomeElement) => element.type === 'runGroup' || (element.type === 'sessionItem' && element.kind === 'artifact'),
 				setRowLineHeight: false,
 				horizontalScrolling: false,
 				transformOptimization: false,
@@ -2372,7 +2619,10 @@ export class AgentHomePane extends Disposable {
 				this.openFromKeyboard(element.session.id);
 				return;
 			}
-			void this.activate(element).finally(() => {
+			// A cloud task's menu opens at its row, not at the corner of the pane.
+			const row = (isHTMLElement(e.browserEvent?.target) ? e.browserEvent.target.closest<HTMLElement>('.monaco-list-row') : null)
+				?? tree.getHTMLElement().querySelector<HTMLElement>('.monaco-list-row.focused') ?? undefined;
+			void this.activate(element, row).finally(() => {
 				if (element.type === 'newChat' || element.type === 'action' || element.type === 'more' || element.type === 'empty') {
 					tree.setSelection([]);
 					tree.setFocus([]);
@@ -2383,6 +2633,10 @@ export class AgentHomePane extends Disposable {
 		// Header chevrons and the row's `collapsed` class are drawn in renderElement; a fold alone does not re-render the row.
 		store.add(tree.onDidChangeCollapseState(e => {
 			const element = e.node.element;
+			const fold = element ? foldKey(element) : undefined;
+			if (fold) {
+				this.rowFolds.set(fold, e.node.collapsed);
+			}
 			if (element && tree.hasElement(element)) {
 				tree.rerender(element);
 			}
@@ -2400,6 +2654,20 @@ export class AgentHomePane extends Disposable {
 					return;
 				}
 				this.showSessionMenu(element.session, anchor);
+				return;
+			}
+			if (element?.type === 'cloud') {
+				e.browserEvent.preventDefault();
+				e.browserEvent.stopPropagation();
+				const target = e.browserEvent.target;
+				const row = isHTMLElement(e.anchor) ? e.anchor : isHTMLElement(target) ? target.closest<HTMLElement>('.monaco-list-row') : undefined;
+				this.cloudMenu.show(element.task, row ?? this.cloudAnchor);
+				return;
+			}
+			if (element?.type === 'sessionItem' && element.kind.startsWith('artifact')) {
+				e.browserEvent.preventDefault();
+				e.browserEvent.stopPropagation();
+				this.showArtifactMenu(element, anchor);
 				return;
 			}
 			// A folder the user made, inside a group: the same items as its … button (New Folder..., Rename, Delete).
@@ -3221,7 +3489,7 @@ export class AgentHomePane extends Disposable {
 			icon: AGENT_FOOTER_ACTIONS[action].icon,
 			footerAction: action,
 			// In the icon column every icon says its name; a feature's hover card (Usage's limits) is for the footer.
-			wire: (button: HTMLButtonElement, store: DisposableStore) => wireAgentFooterAction(button, action, this.commandService, store, plain ? undefined : this.instantiationService),
+			wire: (button: HTMLButtonElement, store: DisposableStore) => wireAgentFooterAction(button, action, this.commandService, store, this.instantiationService, !plain, !!this.inboxService),
 		});
 		const filesView = (view: AgentFilesSidebarView) => this.filesViewSlotItem(view);
 		switch (id) {
@@ -3293,8 +3561,36 @@ export class AgentHomePane extends Disposable {
 					},
 				};
 			}
+			case 'volt.inbox': {
+				const label = localize('voltAgent.home.inbox', "Inbox");
+				const sections = this.sections;
+				if (!sections || !this.inboxService) {
+					return undefined;
+				}
+				return {
+					label, icon: createHomeInboxIcon, wire: (button, store) => {
+						run(button, store, b => { setAgentSidebarIconsFolded(false); sections.show('inbox'); b.blur(); }, label);
+						this.syncSectionButton(button, store, sections, 'inbox');
+						attachRailBadge(button, 'inbox', label, this.instantiationService, store);
+					},
+				};
+			}
+			case 'volt.library': {
+				const label = localize('voltAgent.home.library', "Library");
+				const sections = this.sections;
+				if (!sections) {
+					return undefined;
+				}
+				return {
+					label, icon: createHomeLibraryIcon, wire: (button, store) => {
+						run(button, store, b => { void this.commandService.executeCommand(OPEN_LIBRARY_COMMAND_ID); b.blur(); }, label);
+						this.syncSectionButton(button, store, sections, 'library');
+						attachRailBadge(button, 'library', label, this.instantiationService, store);
+					},
+				};
+			}
 			case 'volt.chats': {
-				const label = localize('voltAgent.home.chats', "Chats");
+				const label = localize('voltAgent.home.tasks', "Tasks");
 				const sections = this.sections;
 				return {
 					label, icon: createHomeNewChatIcon, wire: (button, store) => {
@@ -3329,7 +3625,6 @@ export class AgentHomePane extends Disposable {
 			case 'volt.pullRequestsPage': return this.sectionItem(footer('pullRequests'), 'pullRequests');
 			case 'volt.automations': return this.sectionItem(footer('automations'), 'automations');
 			case 'volt.fleet': return footer('fleet');
-			case 'volt.customize': return this.sectionItem(footer('customize'), 'customize');
 			case 'volt.explorer': return filesView('explorer');
 			case 'volt.search': return filesView('search');
 			case 'volt.sourceControl': return filesView('scm');
@@ -3340,11 +3635,168 @@ export class AgentHomePane extends Disposable {
 		return undefined;
 	}
 
+	/** Does what a click on a slot item's button does, for an item no slot shows ("..." in the icon column). */
+	private openSlotItem(id: string): void {
+		const item = this.slotItem(id, true);
+		if (item) {
+			const store = new DisposableStore();
+			const button = $('button') as HTMLButtonElement;
+			item.wire(button, store);
+			button.click();
+			store.dispose();
+		}
+	}
+
+	/** Shows a place in the sidebar, unfolding the list when only its icons show; false in a list without places. */
+	showSection(section: AgentHomeSection): boolean {
+		if (!this.sections) {
+			return false;
+		}
+		setAgentSidebarIconsFolded(false);
+		this.sections.show(section);
+		return true;
+	}
+
+	// ---- The Inbox: this list, only the chats that need the user or finished -------------------
+
+	private installInboxTitle(row: HTMLElement): void {
+		append(row, $('span.title')).textContent = localize('voltAgent.home.inbox', "Inbox");
+		const filterLabel = localize('voltAgent.inbox.filterAndSort', "Filter and Sort Inbox");
+		const filter = this.inboxFilter = append(row, $('button.volt-agent-home-nav-action.volt-agent-home-filter')) as HTMLButtonElement;
+		filter.type = 'button';
+		filter.setAttribute('aria-label', filterLabel);
+		filter.setAttribute('aria-haspopup', 'menu');
+		setAgentTooltip(filter, filterLabel);
+		filter.appendChild(createHomeFilterIcon());
+		this._register(addDisposableListener(filter, 'click', e => {
+			e.preventDefault();
+			e.stopPropagation();
+			this.openFilterMenu(filter);
+		}));
+		const label = localize('voltAgent.home.filter.markAllRead', "Mark All as Read");
+		const button = this.inboxMarkRead = append(row, $('button.volt-agent-home-nav-action')) as HTMLButtonElement;
+		button.type = 'button';
+		button.setAttribute('aria-label', label);
+		setAgentTooltip(button, label);
+		button.appendChild(renderIcon(Codicon.checkAll));
+		this._register(addDisposableListener(button, 'click', e => {
+			e.preventDefault();
+			e.stopPropagation();
+			this.markAllAsRead();
+			button.blur();
+		}));
+	}
+
+	/** Switches the list between Tasks and the Inbox; each keeps its own view, folds and scroll. */
+	private setInbox(on: boolean): void {
+		if (this.inbox === on) {
+			return;
+		}
+		if (this.selection) {
+			this.stopSelecting();
+		}
+		this.hover.hide();
+		const entering = this.otherPlace;
+		this.otherPlace = { rowFolds: this.rowFolds, limits: this.limits, scroll: this.paneScroll() };
+		this.rowFolds = entering.rowFolds;
+		this.limits = entering.limits;
+		this.scrollAfterBuild = entering.scroll;
+		for (const pane of this.panes) {
+			this.paneView.removePane(pane);
+			pane.dispose();
+		}
+		this.panes = [];
+		this.inbox = on;
+		this.inboxShown = new Map();
+		this.inboxHeld = undefined;
+		this.viewState = this.readViewState();
+		this.keepGroupsInView();
+		this.paneExpanded = this.readPaneState();
+		this.builtSignature = undefined;
+		this.balanceKey = '';
+		this.rowBuiltFor = undefined;
+		this.element.classList.toggle('inbox', on);
+		this.element.classList.remove('inbox-empty');
+		void this.refresh();
+	}
+
+	/**
+	 * The Inbox's chats, with the rows that no longer qualify but stay for now, where they were: the
+	 * open chat's until the user moves to another, and the one under the pointer.
+	 */
+	private inboxEntries(service: IAgentInboxService, sessions: readonly IAgentSessionMeta[]): ReadonlyMap<string, IAgentInboxEntry> {
+		const entries = new Map(service.model.entries);
+		const shown = shownAgentChat();
+		const pointed = this.treeContainer.querySelector<HTMLElement>('.volt-agent-home-row[data-chat-id]:hover')?.dataset.chatId;
+		this.inboxHeld = undefined;
+		for (const id of new Set([shown, pointed])) {
+			const last = id === undefined ? undefined : this.inboxShown.get(id);
+			if (id === undefined || !last || entries.has(id)) {
+				continue;
+			}
+			const session = sessions.find(candidate => candidate.id === id);
+			if (session && keepsInboxRow(session, this.live.has(id))) {
+				entries.set(id, last);
+				if (id === shown) {
+					this.inboxHeld = id;
+				}
+			}
+		}
+		this.inboxShown = entries;
+		return entries;
+	}
+
+	private syncInboxEmpty(empty: boolean): void {
+		this.element.classList.toggle('inbox-empty', this.inbox && empty);
+		if (this.inboxMarkRead) {
+			this.inboxMarkRead.disabled = !this.inboxService?.model.done;
+		}
+		if (this.inbox && empty && this.inboxEmpty) {
+			// Chats are waiting, but the user's own filters hide them: that is not "caught up".
+			const filtered = this.inboxShown.size > 0;
+			this.inboxEmpty.title.textContent = filtered ? localize('voltAgent.home.inbox.filtered', "No chats match your filters") : localize('voltAgent.home.inbox.empty', "You're all caught up");
+			this.inboxEmpty.detail.textContent = filtered ? localize('voltAgent.home.inbox.filteredDetail', "Change them in Filter and sort.") : localize('voltAgent.home.inbox.emptyDetail', "Chats that need you or finish show up here.");
+		}
+	}
+
+	private paneScroll(): Map<string, number> {
+		return new Map(this.panes.flatMap(pane => pane.tree ? [[pane.id, pane.tree.scrollTop] as const] : []));
+	}
+
+	private readInboxScroll(): Map<string, number> {
+		try {
+			const parsed: unknown = JSON.parse(this.storageService.get(AGENT_INBOX_SCROLL_STORAGE_KEY, StorageScope.WORKSPACE, '{}'));
+			return new Map(Object.entries(parsed ?? {}).filter((entry): entry is [string, number] => typeof entry[1] === 'number'));
+		} catch {
+			return new Map();
+		}
+	}
+
+	private storeInboxScroll(): void {
+		const scroll = this.inbox ? this.scrollAfterBuild ?? this.paneScroll() : this.otherPlace.scroll;
+		this.storageService.store(AGENT_INBOX_SCROLL_STORAGE_KEY, JSON.stringify(Object.fromEntries(scroll)), StorageScope.WORKSPACE, StorageTarget.MACHINE);
+	}
+
+	/** The user's groups lead the list until they picked another grouping themselves. */
+	private keepGroupsInView(): void {
+		if (!this.inbox && this.chatGroups.length && !this.storedViewHasLevels()) {
+			this.viewState = withGrouping({ ...this.viewState, subGrouping: 'group' }, 'group');
+		}
+	}
+
+	private get viewStorageKey(): string {
+		return this.scoped ? RELATED_CHATS_VIEW_STORAGE_KEY : agentHomeViewStorageKey(this.inbox ? 'inbox' : undefined);
+	}
+
+	private get panesStorageKey(): string {
+		return this.scoped ? RELATED_CHATS_PANES_STORAGE_KEY : this.inbox ? AGENT_INBOX_PANES_STORAGE_KEY : AGENT_HOME_PANES_STORAGE_KEY;
+	}
+
 	/**
 	 * A footer action that also swaps the chats for its section's list, like Linear's sidebar; picking
 	 * it again brings the chats back. The page itself still opens beside it.
 	 */
-	private sectionItem<T extends { wire(button: HTMLButtonElement, store: DisposableStore): void }>(item: T, section: 'pullRequests' | 'automations' | 'customize'): T {
+	private sectionItem<T extends { wire(button: HTMLButtonElement, store: DisposableStore): void }>(item: T, section: 'pullRequests' | 'automations'): T {
 		const sections = this.sections;
 		if (!sections) {
 			return item;
@@ -3382,7 +3834,12 @@ export class AgentHomePane extends Disposable {
 		const sync = () => {
 			const active = sections.section === section;
 			button.classList.toggle('active', active);
-			button.setAttribute('aria-pressed', String(active));
+			// The place the sidebar is at, not a switch: aria-current alone, never with aria-pressed.
+			if (active) {
+				button.setAttribute('aria-current', 'page');
+			} else {
+				button.removeAttribute('aria-current');
+			}
 		};
 		store.add(sections.onDidChange(sync));
 		sync();
@@ -3483,6 +3940,11 @@ export class AgentHomePane extends Disposable {
 						setAgentTooltip(button, button.getAttribute('aria-label') ?? item.label);
 					}
 					button.setAttribute('data-volt-tooltip-placement', 'end');
+					const command = ICON_COLUMN_COMMANDS[id] ?? (footerAction && AGENT_FOOTER_ACTIONS[footerAction].command);
+					const shortcut = command && this.keybindingService.lookupKeybinding(command)?.getLabel();
+					if (shortcut) {
+						setAgentTooltip(button, item.label, shortcut, undefined, 'end');
+					}
 				}
 				if (pluginUi) {
 					pluginUi.makeDraggable(button, id, slot, this.slotStore);
@@ -3517,6 +3979,9 @@ export class AgentHomePane extends Disposable {
 			}
 		}
 		this.placeUpdateButton(activity);
+		if (activity) {
+			this.iconColumn?.render(this.slotStore);
+		}
 	}
 
 	/**
@@ -3899,7 +4364,7 @@ export class AgentHomePane extends Disposable {
 	}
 
 	private storeView(): void {
-		this.storageService.store(this.scoped ? RELATED_CHATS_VIEW_STORAGE_KEY : AGENT_HOME_VIEW_STORAGE_KEY, JSON.stringify(serializeAgentHomeViewState(this.viewState)), StorageScope.PROFILE, StorageTarget.USER);
+		this.storageService.store(this.viewStorageKey, JSON.stringify(serializeAgentHomeViewState(this.viewState)), StorageScope.PROFILE, StorageTarget.USER);
 	}
 
 
@@ -3922,7 +4387,8 @@ export class AgentHomePane extends Disposable {
 	}
 
 	markAllAsRead(): void {
-		void this.history.markAllRead();
+		// Through the lifecycle service, which keeps an undo and shows its toast.
+		void this.lifecycle.markAllRead();
 	}
 
 	togglePin(session: IAgentSessionMeta): void {
@@ -3930,7 +4396,7 @@ export class AgentHomePane extends Disposable {
 	}
 
 	toggleArchive(session: IAgentSessionMeta): void {
-		// A subagent belongs to its parent chat: it is not archived on its own (Delete/⌘⌫ on its row does nothing).
+		// A subagent belongs to its parent chat: it is not archived on its own (Delete/Cmd+Backspace on its row does nothing).
 		if (!session.archived && this.isSubagentSession(session)) {
 			return;
 		}
@@ -4345,6 +4811,7 @@ export class AgentHomePane extends Disposable {
 						] : []),
 						// A chat not sent yet has no stored title to rename.
 						item('rename', localize('voltAgent.home.rename', "Rename"), () => createHomeMenuIcon('rename'), RENAME_AGENT_CHAT_COMMAND_ID, () => this.startRename(session), !this.history.get(session.id)),
+						item('copyLink', localize('voltAgent.home.copyLink', "Copy Link"), Codicon.link, undefined, () => this.commandService.executeCommand(COPY_CHAT_LINK_COMMAND_ID, session.id), !this.history.get(session.id)),
 					],
 				},
 				// A chat in a group the user made: back out to the list, as Remove from Group on its right-click menu.
@@ -4402,7 +4869,15 @@ export class AgentHomePane extends Disposable {
 		return this.rename?.id;
 	}
 
+	/** "AWS · t4g.medium" when this window is a machine window, else undefined. */
+	windowMachineLabel(): string | undefined {
+		const id = this.cloudMachines.windowMachineId;
+		const machine = id ? this.cloudMachines.machine(id) : undefined;
+		return id ? (machine ? machineLabel(machine) : localize('voltAgent.home.cloudMachine', "Cloud machine")) : undefined;
+	}
+
 	/** The title an agent tab shows: a name just saved from its row, else the stored one. */
+
 	titleOf(session: IAgentSessionMeta): string {
 		return this.savingTitles.get(session.id) ?? session.title;
 	}
@@ -4705,7 +5180,51 @@ export class AgentHomePane extends Disposable {
 			setWorkingSection: on => void pane.configurationService.updateValue(AGENT_HOME_WORKING_SECTION_SETTING, on),
 			collapseAll: () => pane.collapseAll(),
 			markAllAsRead: () => pane.markAllAsRead(),
-			...(pane.scoped ? {} : { newGroup: () => pane.newChatGroup() }),
+			get machines() {
+				return pane.filterMachines();
+			},
+			...(pane.scoped || pane.inbox ? {} : { newGroup: () => pane.newChatGroup() }),
+			...(!pane.inbox && pane.iconColumn?.isOn('volt.fleet') ? { openFleet: () => void pane.commandService.executeCommand(OPEN_FLEET_COMMAND_ID) } : {}),
+		});
+	}
+
+	/** Chat id to the cloud machine it launched. Empty in a machine's own window: every chat there is that machine's. */
+	private chatMachines(): Map<string, string> {
+		const map = new Map<string, string>();
+		if (this.cloudMachines.windowMachineId) {
+			return map;
+		}
+		for (const machine of this.cloudMachines.machines()) {
+			if (machine.chatId && machine.provider !== 'device') {
+				map.set(machine.chatId, machine.id);
+			}
+		}
+		return map;
+	}
+
+	/** The cloud machines that have chats in this list, newest chat first, for the Environment filter. */
+	private filterMachines(): IAgentHomeFilterMachine[] {
+		const chatMachines = this.chatMachines();
+		const found = new Map<string, { label: string; stamp: number }>();
+		for (const session of this.history.list({ includeArchived: this.viewState.archived === 'show', inWindow: true })) {
+			const id = sessionMachineId(session, chatMachines);
+			if (!id) {
+				continue;
+			}
+			const stamp = session.updatedAt || session.createdAt;
+			const known = found.get(id);
+			if (!known) {
+				found.set(id, { label: session.machine?.label ?? id, stamp });
+			} else if (stamp > known.stamp) {
+				known.stamp = stamp;
+			}
+		}
+		return [...found].sort((a, b) => b[1].stamp - a[1].stamp).map(([id, entry]) => {
+			const machine = this.cloudMachines.machine(id);
+			// "AWS · t4g.medium · volt-w9b14fa": two machines of one size are told apart by the name.
+			const name = machine ? machineLabel(machine) : entry.label;
+			const host = machine?.tailnetHost ?? id;
+			return { id, label: name.includes(host) ? name : `${name} · ${host}`, provider: machine?.provider === 'device' ? 'device' : 'aws' };
 		});
 	}
 
@@ -4737,6 +5256,15 @@ export class AgentHomePane extends Disposable {
 			|| this.orchestrator.tasksOf(session.id).some(task => task.source === 'volt' && isLiveTaskState(task.state));
 		// A subagent lives under its parent chat: no Settled shelf, no Auto-settle and no archiving of its own.
 		const subagent = this.isSubagentSession(session);
+		// The cloud machine the chat runs on: open a window on it, or remove it (the save-first dialog).
+		const machine = this.cloudMachines.machineOfChat(session.id);
+		const machineActions: IAction[] = machine ? [
+			new Separator(),
+			...(this.cloudMachines.windowMachineId === machine.id ? [] : [
+				new Action('volt.home.machineOpen', localize('voltAgent.home.machineOpen', "Open Window on {0}", machineLabel(machine)), undefined, true, () => this.cloudMachines.openMachine(machine.id)),
+			]),
+			new Action('volt.home.machineRemove', localize('voltAgent.home.machineRemove', "Remove {0}…", machineLabel(machine)), undefined, true, () => this.cloudMachines.remove(machine.id)),
+		] : [];
 		const actions: IAction[] = [
 			...(working ? [
 				new Action('volt.home.stop', localize('voltAgent.home.stop', "Stop"), undefined, true, () => this.orchestrator.cancel(session.id, { cascade: 'all' })),
@@ -4748,6 +5276,7 @@ export class AgentHomePane extends Disposable {
 				new Action('volt.home.select', localize('voltAgent.home.openMultipleInNewWindow', "Open Multiple Chats in New Window…"), undefined, true, () => this.startSelecting(session)),
 			] : []),
 			this.renameAction(session),
+			new Action('volt.home.copyLink', localize('voltAgent.home.copyLink', "Copy Link"), undefined, !!this.history.get(session.id), () => this.commandService.executeCommand(COPY_CHAT_LINK_COMMAND_ID, session.id)),
 			new Action('volt.home.pin', session.pinned ? localize('voltAgent.home.unpin', "Unpin") : localize('voltAgent.home.pin', "Pin"), undefined, !session.archived, () => this.lifecycle.setPinned(session.id, !session.pinned)),
 			...(session.archived ? [] : this.chatGroupActions(session)),
 			new Separator(),
@@ -4769,6 +5298,7 @@ export class AgentHomePane extends Disposable {
 				new Separator(),
 				new Action('volt.home.archive', session.archived ? localize('voltAgent.home.unarchive', "Unarchive") : localize('voltAgent.home.archive', "Archive"), undefined, true, () => this.lifecycle.setArchived(session.id, !session.archived)),
 			]),
+			...machineActions,
 		];
 		this.contextMenuService.showContextMenu({
 			getAnchor: () => anchor,
@@ -4822,6 +5352,10 @@ export class AgentHomePane extends Disposable {
 	 */
 	private syncShownRows(): void {
 		const shown = shownAgentChat();
+		if (this.inboxHeld !== undefined && this.inboxHeld !== shown) {
+			// The user moved on from a chat they have read: its row leaves the Inbox.
+			this.refreshNextFrame();
+		}
 		for (const row of this.element.querySelectorAll<HTMLElement>('.volt-agent-home-row.active-chat')) {
 			if (row.dataset.chatId !== shown) {
 				row.classList.remove('active-chat');
@@ -5079,6 +5613,20 @@ export class AgentHomePane extends Disposable {
 			folders,
 			session.workspaceLabel,
 		);
+		// In a machine window the chat runs on that machine: its mark and size, then its state, price and time left.
+		const machineId = this.cloudMachines.windowMachineId;
+		if (machineId) {
+			const machine = this.cloudMachines.machine(machineId);
+			rows.push({
+				label: machine ? machineLabel(machine) : localize('voltAgent.home.cloudMachine', "Cloud machine"),
+				detail: machine ? [describeMachine(machine, Date.now()), machine.region].filter(Boolean).join(' · ') : undefined,
+				icon: () => {
+					const mark = $('span.volt-agent-home-hover-machine-mark');
+					mark.appendChild(createAwsIcon(14));
+					return mark;
+				},
+			});
+		}
 		// The row's summary in full view: two lines here, where the row has room for one.
 		const summary = sessionSummary(session, this.live.get(session.id), this.replySeen(session));
 		if (summary) {
@@ -5307,7 +5855,7 @@ export class AgentHomePane extends Disposable {
 				return tree.getNode(element).collapsible;
 			// Subagents and Side Chats fold their chats; a pull request or the changes open.
 			case 'sessionItem':
-				return (element.kind === 'subagents' || element.kind === 'sideChats') && tree.getNode(element).collapsible;
+				return (element.kind === 'subagents' || element.kind === 'sideChats' || element.kind === 'scriptsRoot' || element.kind === 'scripts' || element.kind === 'scriptPackage' || element.kind === 'artifactsRoot' || element.kind === 'artifactFolder' || element.kind === 'surfaceRoot') && tree.getNode(element).collapsible;
 			case 'newChat':
 			case 'action':
 			case 'session':
@@ -5324,7 +5872,7 @@ export class AgentHomePane extends Disposable {
 		}
 	}
 
-	private async activate(element: AgentHomeElement): Promise<void> {
+	private async activate(element: AgentHomeElement, row?: HTMLElement): Promise<void> {
 		switch (element.type) {
 			case 'newChat':
 				await this.startChat({ kind: 'active' });
@@ -5340,7 +5888,12 @@ export class AgentHomePane extends Disposable {
 			case 'cloudHeader':
 				return;
 			case 'cloud':
-				this.cloudMenu.show(element.task, this.cloudAnchor);
+				// A task reads as the chat that sent it; one sent before chats kept them has only its menu.
+				if (element.task.origin.chatId) {
+					await this.openChat(element.task.origin.chatId);
+				} else {
+					this.cloudMenu.show(element.task, row ?? this.cloudAnchor);
+				}
 				return;
 			case 'folder':
 				await this.openProject(element);
@@ -5361,8 +5914,23 @@ export class AgentHomePane extends Disposable {
 				return;
 			case 'sessionItem':
 				// Subagents and Side Chats fold and unfold (Enter on the row as a click does).
-				if (element.kind === 'subagents' || element.kind === 'sideChats') {
+				if (element.kind === 'subagents' || element.kind === 'sideChats' || element.kind === 'scriptsRoot' || element.kind === 'scripts' || element.kind === 'scriptPackage' || element.kind === 'artifactsRoot' || element.kind === 'artifactFolder' || element.kind === 'surfaceRoot') {
 					this.toggleRow(element);
+					return;
+				}
+				if (element.artifact) {
+					await this.openArtifact(element);
+					return;
+				}
+				if (element.kind === 'surface') {
+					await this.openSurface(element);
+					return;
+				}
+				// A script runs in its chat's terminal, in the chat's worktree or project: the chat opens first.
+				if (element.kind === 'script') {
+					if (element.run) {
+						await this.runInChat(element.sessionId, element.run);
+					}
 					return;
 				}
 				// A pull request on its page; the chat's changes in the review.
@@ -5619,7 +6187,13 @@ export class AgentHomePane extends Disposable {
 			.filter(group => !this.scoped || (!!scope && sessionInProject(group.session, scope.root) && matches(group.session)));
 		this.live = agentHomeLiveWork(this.orchestrator.getState());
 		const groupMembers = new Map<string, readonly string[]>();
-		const tree = this.withSessionItems([...(this.scoped ? [] : buildCloudHomeNodes(this.cloud.tasks)), ...buildAgentHomeTree(folders, sessions, this.viewState, { repos: this.repos, limits: this.limits, keep: shownAgentChat(), prTags, runGroups, workingShelf: this.workingSection, live: this.live, manualOrder: this.manualOrder, groupMembers, chatGroups: this.chatGroups })]);
+		const inbox = this.inbox && this.inboxService ? this.inboxEntries(this.inboxService, sessions) : undefined;
+		// The Inbox lists chats one by one: no cloud tasks, run groups, Working shelf or groups of the user's.
+		const lists = inbox
+			? { inbox, runGroups: [], workingShelf: false, chatGroups: [] }
+			: { runGroups, workingShelf: this.workingSection, chatGroups: this.chatGroups };
+		const tree = this.withSessionItems([...(this.scoped || inbox ? [] : buildCloudHomeNodes(this.cloud.tasks)), ...buildAgentHomeTree(folders, sessions, this.viewState, { repos: this.repos, limits: this.limits, keep: shownAgentChat(), prTags, chatMachines: this.chatMachines(), live: this.live, manualOrder: this.manualOrder, groupMembers, ...lists })]);
+		this.syncInboxEmpty(!tree.length);
 		this.groupMembers = groupMembers;
 		const reinsert = this.builtTwoLine !== undefined && this.builtTwoLine !== this.twoLine;
 		this.builtTwoLine = this.twoLine;
@@ -5643,6 +6217,15 @@ export class AgentHomePane extends Disposable {
 		this.revealActiveNewChat();
 		this.syncFilterButton();
 		this.layout();
+		const scroll = this.scrollAfterBuild;
+		if (scroll && this.panes.length) {
+			this.scrollAfterBuild = undefined;
+			for (const pane of this.panes) {
+				if (pane.tree) {
+					pane.tree.scrollTop = scroll.get(pane.id) ?? 0;
+				}
+			}
+		}
 		const reveal = this.revealAfterBuild;
 		this.revealAfterBuild = undefined;
 		if (reveal !== undefined && reveal === shownAgentChat()) {
@@ -5793,6 +6376,9 @@ export class AgentHomePane extends Disposable {
 				} else {
 					this.repos.delete(path);
 				}
+				// Branches and repository names are drawn on the rows but are not part of the tree's signature:
+				// without this the refresh sees the same tree, skips the redraw, and rows keep no branch.
+				this.builtSignature = undefined;
 				this.repoRefresh.schedule();
 			});
 		}
@@ -5845,13 +6431,238 @@ export class AgentHomePane extends Disposable {
 
 	/** The open group whose list holds `element`. */
 	/**
+	 * What a chat's project can run, at its worktree, else its project folder: npm scripts by package.json,
+	 * Go's commands, Make targets, Cargo's commands (agentProjectScripts.ts). Read in the background and
+	 * kept for a while; the list refreshes when a read finds something new.
+	 */
+	private projectScriptsOf(session: IAgentSessionMeta): readonly IProjectScriptGroup[] | undefined {
+		const primary = sessionFolders(session)[0];
+		let folder: URI | undefined;
+		try {
+			folder = session.worktreePath ? URI.file(session.worktreePath) : primary ? uriFromStoredRoot(primary) : undefined;
+		} catch {
+			folder = undefined;
+		}
+		if (!folder || folder.scheme !== 'file') {
+			return undefined;
+		}
+		const key = folder.toString();
+		const known = this.projectScripts.get(key);
+		if ((!known || Date.now() - known.readAt > PROJECT_SCRIPTS_REREAD_MS) && !this.projectScriptsReading.has(key)) {
+			this.projectScriptsReading.add(key);
+			void readProjectScripts(this.instantiationService, folder).then(groups => {
+				this.projectScriptsReading.delete(key);
+				if (this._store.isDisposed) {
+					return;
+				}
+				const before = this.projectScripts.get(key);
+				this.projectScripts.set(key, { groups, readAt: Date.now() });
+				if (JSON.stringify(before?.groups) !== JSON.stringify(groups)) {
+					this.scheduleRefresh();
+				}
+			}, () => this.projectScriptsReading.delete(key));
+		}
+		return known?.groups;
+	}
+
+	/**
+	 * What a chat and its subagents produced (documents, sheets, images, media), in one folded Artifacts row:
+	 * by the folder the files are in (agentArtifactModel.ts), each file folding out into its versions.
+	 */
+	private artifactRows(session: IAgentSessionMeta, subagents: readonly IAgentSessionMeta[], shift: number): IAgentHomeNode | undefined {
+		const all = this.artifacts.ofSessions([session.id, ...subagents.map(chat => chat.id)]);
+		if (!all.length) {
+			return undefined;
+		}
+		const sessionId = session.id;
+		const row = (artifact: IVoltArtifact, depth: number): IAgentHomeNode => ({
+			element: {
+				type: 'sessionItem', key: `${sessionId}:artifact:${artifact.id}`, sessionId, kind: 'artifact', label: artifact.name, resource: artifact.originalPath,
+				detail: artifact.versions.length > 1 ? versionLabel(currentArtifactVersion(artifact)) : undefined, artifact: { id: artifact.id, at: artifact.updatedAt }, depth, shift: shift + depth,
+			},
+			collapsed: true,
+			children: versionsNewestFirst(artifact).map(version => ({
+				element: {
+					type: 'sessionItem', key: `${sessionId}:artifactVersion:${version.id}`, sessionId, kind: 'artifactVersion', label: versionLabel(version), detail: versionDescription(artifact, version),
+					artifact: { id: artifact.id, versionId: version.id, at: version.createdAt, ...(version.id === artifact.currentVersionId ? { current: true } : {}) }, depth: depth + 1, shift: shift + depth + 1,
+				},
+			})),
+		});
+		const home = this.instantiationService.invokeFunction(accessor => accessor.get(IPathService)).resolvedUserHome?.fsPath;
+		return {
+			element: { type: 'sessionItem', key: `${sessionId}:artifactsRoot`, sessionId, kind: 'artifactsRoot', label: localize('voltAgent.home.artifacts', "Artifacts"), detail: String(all.length), shift },
+			collapsed: true,
+			children: groupArtifacts(all, this.artifacts.grouping, this.artifacts.sorting, home).flatMap(group => group.label === undefined ? group.artifacts.map(artifact => row(artifact, 1)) : [{
+				element: { type: 'sessionItem' as const, key: `${sessionId}:artifactFolder:${group.id}`, sessionId, kind: 'artifactFolder' as const, label: group.label, detail: String(group.artifacts.length), depth: 1, shift: shift + 1 },
+				collapsed: false,
+				children: group.artifacts.map(artifact => row(artifact, 2)),
+			}]),
+		};
+	}
+
+	/** Reads every canvas once and files it under its chat; the rows under a chat are built from that. */
+	private loadDesigns(): void {
+		const load = ++this.designsLoad;
+		void this.canvases?.listAll().then(docs => {
+			if (load !== this.designsLoad) {
+				return;
+			}
+			const byChat = new Map<string, ICanvasDoc[]>();
+			for (const doc of docs) {
+				if (doc.chat) {
+					const list = byChat.get(doc.chat);
+					if (list) {
+						list.push(doc);
+					} else {
+						byChat.set(doc.chat, [doc]);
+					}
+				}
+			}
+			const key = (map: Map<string, ICanvasDoc[]>) => [...map].map(([chat, list]) => `${chat}:${list.map(doc => `${doc.id}\u0001${doc.title}`).join(',')}`).sort().join('\n');
+			const changed = key(byChat) !== key(this.designs);
+			this.designs = byChat;
+			if (changed) {
+				this.scheduleRefresh();
+			}
+		}, () => undefined);
+	}
+
+	/**
+	 * The tabs in a chat's right panel that list under its row, by group. Side chats have their own fold,
+	 * Changes its "files to review" row, a canvas and a Scratch board their Designs and Scratch folds.
+	 * Empty while the chat's panel is not alive (a chat not opened since the window started).
+	 */
+	private surfaceTabs(sessionId: string): { readonly group: AgentHomeSurfaceGroup; readonly id: string; readonly input: EditorInput }[] {
+		const tabs: { group: AgentHomeSurfaceGroup; id: string; input: EditorInput }[] = [];
+		const seen = new Map<string, number>();
+		for (const { input } of agentSessionToolTabs(sessionId)?.tabs ?? []) {
+			if (input instanceof AgentEditorInput || input instanceof AgentChangesEditorInput || input instanceof ScratchBoardEditorInput || input.typeId === 'workbench.input.voltCanvas') {
+				continue;
+			}
+			const group: AgentHomeSurfaceGroup = input instanceof VoltBrowserEditorInput ? 'browser' : input instanceof TerminalEditorInput ? 'terminals' : 'tabs';
+			// A browser tab keeps its place as its page changes; two tabs on one file or page stay two rows.
+			const base = input instanceof VoltBrowserEditorInput ? input.typeId : `${input.typeId}:${input.resource?.toString() ?? input.getName()}`;
+			const count = seen.get(`${group}:${base}`) ?? 0;
+			seen.set(`${group}:${base}`, count + 1);
+			tabs.push({ group, id: count ? `${base}#${count}` : base, input });
+		}
+		return tabs;
+	}
+
+	/** What a chat made or has open beside it, for the folds under its row: its designs, its browser tabs, its Scratch board, its terminals and its other tabs. */
+	private surfaceGroups(sessionId: string): IAgentHomeSurfaceGroup[] {
+		const tabs = this.surfaceTabs(sessionId);
+		const rowsOf = (group: AgentHomeSurfaceGroup) => tabs.filter(tab => tab.group === group).map(tab => {
+			const resource = group === 'tabs' && (tab.input.resource?.scheme === Schemas.file || tab.input.resource?.scheme === Schemas.vscodeUserData) ? tab.input.resource.toString() : undefined;
+			return { id: tab.id, label: tab.input.getName(), ...(resource ? { resource } : {}) };
+		});
+		const boardId = this.scratchLinks?.boardFor(sessionId);
+		const board = boardId ? this.scratchBoards?.getBoard(boardId) : undefined;
+		return [
+			{ group: 'designs', label: localize('voltAgent.home.designs', "Designs"), rows: (this.designs.get(sessionId) ?? []).map(doc => ({ id: doc.id, label: doc.title })) },
+			{ group: 'browser', label: localize('voltAgent.home.browser', "Browser"), rows: rowsOf('browser') },
+			{ group: 'scratch', label: localize('voltAgent.home.scratch', "Scratch"), rows: board ? [{ id: board.id, label: boardDisplayTitle(board) }] : [] },
+			{ group: 'terminals', label: localize('voltAgent.home.terminals', "Terminals"), rows: rowsOf('terminals') },
+			{ group: 'tabs', label: localize('voltAgent.home.openTabs', "Open Tabs"), rows: rowsOf('tabs') },
+		];
+	}
+
+	/** A design opens its canvas, a board its Scratch board, a tab comes to the front: beside its own chat. */
+	private async openSurface(element: Extract<AgentHomeElement, { type: 'sessionItem' }>): Promise<void> {
+		const surface = element.surface;
+		if (!surface?.id) {
+			return;
+		}
+		const sessionId = element.sessionId;
+		if (!isAgentChatOnScreen(sessionId)) {
+			await this.openChat(sessionId);
+		}
+		if (surface.group === 'designs') {
+			await this.commandService.executeCommand(OPEN_CANVAS_COMMAND_ID, surface.id);
+		} else if (surface.group === 'scratch') {
+			await this.commandService.executeCommand(OPEN_SCRATCH_BOARD_BESIDE_COMMAND_ID, sessionId, surface.id);
+		} else {
+			const tabs = this.surfaceTabs(sessionId).filter(tab => tab.group === surface.group);
+			const tab = tabs.find(candidate => candidate.id === surface.id) ?? tabs.find(candidate => candidate.input.getName() === element.label);
+			if (tab) {
+				revealAgentToolEditor(tab.input);
+			}
+		}
+	}
+
+	private async openArtifact(element: Extract<AgentHomeElement, { type: 'sessionItem' }>): Promise<void> {
+		const artifact = element.artifact && this.artifacts.get(element.artifact.id);
+		if (!artifact) {
+			return;
+		}
+		// Beside its own chat, as a pull request's page is.
+		if (!isAgentChatOnScreen(element.sessionId)) {
+			await this.openChat(element.sessionId);
+		}
+		await this.artifactActions.open(artifact, element.artifact!.versionId && !element.artifact!.current ? { versionId: element.artifact!.versionId } : {}, element.sessionId, true);
+		// Opening a tab may still take the keyboard: it stays in the list, for the arrows, F2 and Delete.
+		this.treeOf(element)?.domFocus();
+	}
+
+	private showArtifactMenu(element: Extract<AgentHomeElement, { type: 'sessionItem' }>, anchor: HTMLElement | { x: number; y: number }): void {
+		const artifact = element.artifact && this.artifacts.get(element.artifact.id);
+		const version = artifact?.versions.find(candidate => candidate.id === element.artifact?.versionId);
+		this.hover.hide();
+		this.contextMenuService.showContextMenu({
+			getAnchor: () => anchor,
+			getActions: () => artifact ? this.artifactActions.menu(artifact, version, element.sessionId) : this.artifactActions.listMenu(),
+		});
+	}
+
+	/** F2 and Delete on an artifact's row, or a version's; false when the keyboard is elsewhere. */
+	runOnFocusedArtifact(what: 'rename' | 'delete'): boolean {
+		for (const pane of this.panes) {
+			const element = pane.tree?.getFocus()[0];
+			const artifact = element?.type === 'sessionItem' && pane.tree?.isDOMFocused() && element.artifact ? this.artifacts.get(element.artifact.id) : undefined;
+			if (!artifact || element?.type !== 'sessionItem') {
+				continue;
+			}
+			const version = artifact.versions.find(candidate => candidate.id === element.artifact?.versionId);
+			if (what === 'rename') {
+				void this.artifactActions.rename(artifact);
+			} else if (!version) {
+				void this.artifactActions.deleteArtifact(artifact);
+			} else if (version.id !== artifact.currentVersionId) {
+				void this.artifactActions.deleteVersion(artifact, version);
+			}
+			return true;
+		}
+		return false;
+	}
+
+	/** The theme's file icon classes for `resource` (a package.json's green mark). */
+	fileIconClasses(resource: URI): string[] {
+		return this.instantiationService.invokeFunction(accessor => getIconClasses(accessor.get(IModelService), accessor.get(ILanguageService), resource, FileKind.FILE));
+	}
+
+	/** Opens the chat if it is not on screen, then runs `command` in its terminal. */
+	private async runInChat(sessionId: string, command: string): Promise<void> {
+		if (!isAgentChatOnScreen(sessionId)) {
+			await this.openChat(sessionId);
+		}
+		// The chat's view takes a moment to come up after it opens.
+		for (let attempt = 0; attempt < 20; attempt++) {
+			if (runCommandInChatOnScreen(sessionId, command)) {
+				return;
+			}
+			await new Promise<void>(resolve => getWindow(this.element).setTimeout(resolve, 100));
+		}
+	}
+
+	/**
 	 * Under each chat's row, what it has to open: its pull requests (newest first) and its changes waiting for
 	 * review. Folded until opened; a chat with neither stays a plain row.
 	 */
 	private withSessionItems(nodes: readonly IAgentHomeNode[]): IAgentHomeNode[] {
 		const edits = this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IAgentEditsService));
 		const stillChanged = this.uncommittedFilter();
-		const itemsOf = (sessionId: string, shift: number, folderKey: string): IAgentHomeNode[] => {
+		const itemsOf = (session: IAgentSessionMeta, shift: number, folderKey: string): IAgentHomeNode[] => {
+			const sessionId = session.id;
 			const items: IAgentHomeNode[] = [];
 			// Its subagents, then its side chats: one folded row each, opening on the chats themselves.
 			const own = this.childChats.get(sessionId);
@@ -5887,6 +6698,39 @@ export class AgentHomePane extends Disposable {
 			};
 			chatsRow('subagents', own?.subagents ?? []);
 			chatsRow('sideChats', own?.sideChats ?? []);
+			// What its project can run, in one folded Scripts row: in it a folded row per tool (NPM Scripts, Go,
+			// Cargo, …), like the IDE's NPM Scripts; a tool with several files has a row per file, open, its scripts under that.
+			const groups = this.projectScriptsOf(session) ?? [];
+			if (groups.length) {
+				const scriptRow = (group: IProjectScriptGroup, pkg: IProjectScriptPackage, script: IProjectScript, depth: number): IAgentHomeNode => ({
+					element: { type: 'sessionItem', key: `${sessionId}:script:${group.tool}:${pkg.label}:${script.name}`, sessionId, kind: 'script', label: script.name, detail: script.detail, run: script.run, extra: script.extra, depth, shift: shift + depth },
+				});
+				const own = (group: IProjectScriptGroup) => group.packages.reduce((sum, pkg) => sum + pkg.scripts.filter(script => !script.extra).length, 0);
+				const tools: IAgentHomeNode[] = groups.map(group => {
+					const single = group.packages.length === 1 ? group.packages[0] : undefined;
+					return {
+						element: { type: 'sessionItem', key: `${sessionId}:scripts:${group.tool}`, sessionId, kind: 'scripts', label: group.label, detail: String(own(group)), resource: group.packages[0]?.resource.toString(), depth: 1, shift: shift + 1 },
+						collapsed: true,
+						children: single
+							? single.scripts.map(script => scriptRow(group, single, script, 2))
+							: group.packages.map(pkg => ({
+								element: { type: 'sessionItem' as const, key: `${sessionId}:scriptPackage:${group.tool}:${pkg.label}`, sessionId, kind: 'scriptPackage' as const, label: pkg.label, resource: pkg.resource.toString(), depth: 2, shift: shift + 2 },
+								collapsed: false,
+								children: pkg.scripts.map(script => scriptRow(group, pkg, script, 3)),
+							})),
+					};
+				});
+				items.push({
+					element: { type: 'sessionItem', key: `${sessionId}:scriptsRoot`, sessionId, kind: 'scriptsRoot', label: localize('voltAgent.home.scripts', "Scripts"), detail: String(groups.reduce((sum, group) => sum + own(group), 0)), shift },
+					collapsed: true,
+					children: tools,
+				});
+			}
+			const artifacts = this.artifactRows(session, own?.subagents ?? [], shift);
+			if (artifacts) {
+				items.push(artifacts);
+			}
+			items.push(...chatSurfaceNodes(sessionId, shift, this.surfaceGroups(sessionId)));
 			const links = this.pullRequests ? orderPullRequestLinks(visibleLinks(this.pullRequests.links(sessionId))) : [];
 			for (const link of links) {
 				const state = link.snapshot?.state;
@@ -5930,11 +6774,16 @@ export class AgentHomePane extends Disposable {
 		const walk = (list: readonly IAgentHomeNode[]): IAgentHomeNode[] => list.map(node => {
 			const element = node.element;
 			if (element.type === 'session' && !element.runMember && !node.children?.length) {
-				const items = itemsOf(element.session.id, (element.shift ?? 0) + 1, element.folderKey);
-				return items.length ? { ...node, collapsed: true, children: items } : node;
+				const items = itemsOf(element.session, (element.shift ?? 0) + 1, element.folderKey);
+				return items.length ? folded({ ...node, collapsed: true, children: items }) : node;
 			}
 			return node.children?.length ? { ...node, children: walk(node.children) } : node;
 		});
+		// As the user last left them: a chat that ends a turn moves to another group, a list of its own, and stays open.
+		const folded = (node: IAgentHomeNode): IAgentHomeNode => {
+			const key = node.children?.length ? foldKey(node.element) : undefined;
+			return key ? { ...node, collapsed: this.rowFolds.get(key) ?? node.collapsed, children: node.children!.map(folded) } : node;
+		};
 		return walk(nodes);
 	}
 
@@ -6042,7 +6891,7 @@ export class AgentHomePane extends Disposable {
 
 	onPaneExpansion(pane: AgentHomeSectionPane, open: boolean): void {
 		this.paneExpanded.set(pane.id, open);
-		this.storageService.store(this.scoped ? RELATED_CHATS_PANES_STORAGE_KEY : AGENT_HOME_PANES_STORAGE_KEY, JSON.stringify(Object.fromEntries(this.paneExpanded)), StorageScope.PROFILE, StorageTarget.USER);
+		this.storageService.store(this.panesStorageKey, JSON.stringify(Object.fromEntries(this.paneExpanded)), StorageScope.PROFILE, StorageTarget.USER);
 		// After the pane has given the split view its own size for the fold.
 		this.scheduleBalance();
 	}
@@ -6095,7 +6944,7 @@ export class AgentHomePane extends Disposable {
 
 	private readPaneState(): Map<string, boolean> {
 		try {
-			const raw = this.storageService.get(this.scoped ? RELATED_CHATS_PANES_STORAGE_KEY : AGENT_HOME_PANES_STORAGE_KEY, StorageScope.PROFILE);
+			const raw = this.storageService.get(this.panesStorageKey, StorageScope.PROFILE);
 			const parsed: unknown = raw ? JSON.parse(raw) : undefined;
 			if (parsed && typeof parsed === 'object') {
 				return new Map(Object.entries(parsed).filter((entry): entry is [string, boolean] => typeof entry[1] === 'boolean'));
@@ -6107,7 +6956,9 @@ export class AgentHomePane extends Disposable {
 	}
 
 	private syncFilterButton(): void {
-		this.navFilter?.classList.toggle('active', anyHomeFilterActive(this.viewState));
+		const active = anyHomeFilterActive(this.viewState);
+		this.navFilter?.classList.toggle('active', active);
+		this.inboxFilter?.classList.toggle('active', active);
 	}
 
 	private readManualOrder(): string[] {
@@ -6135,7 +6986,7 @@ export class AgentHomePane extends Disposable {
 
 	private readViewState(): IAgentHomeViewState {
 		try {
-			const raw = this.storageService.get(this.scoped ? RELATED_CHATS_VIEW_STORAGE_KEY : AGENT_HOME_VIEW_STORAGE_KEY, StorageScope.PROFILE);
+			const raw = this.storageService.get(this.viewStorageKey, StorageScope.PROFILE);
 			return raw ? reviveAgentHomeViewState(JSON.parse(raw)) : defaultAgentHomeViewState();
 		} catch {
 			return defaultAgentHomeViewState();
@@ -6216,6 +7067,58 @@ function focusedAgentRow(): { readonly pane: AgentHomePane; readonly session: IA
 /** In an agent list's rows, not typing in a field (a row's rename box, the search). */
 const agentRowShortcutWhen = ContextKeyExpr.and(AgentHomeListFocusContext, InputFocusedContext.negate());
 
+/** Opens the agent list on one of its places (Inbox, Library). */
+async function showAgentPlace(accessor: ServicesAccessor, section: AgentHomeSection): Promise<void> {
+	const views = accessor.get(IViewsService);
+	revealAgentSidePanel(accessor.get(IWorkbenchLayoutService));
+	await views.openView(AGENT_SIDE_PANEL_VIEW_ID, false);
+	for (const pane of livePanes) {
+		if (pane.showSection(section)) {
+			return;
+		}
+	}
+}
+
+registerAction2(class OpenInboxAction extends Action2 {
+	constructor() {
+		super({ id: OPEN_INBOX_COMMAND_ID, visibility: 'public', title: localize2('voltAgent.inbox.open', "Show Inbox"), category: localize2('volt', "Volt"), f1: true });
+	}
+
+	override run(accessor: ServicesAccessor): Promise<void> {
+		return showAgentPlace(accessor, 'inbox');
+	}
+});
+
+registerAction2(class OpenLibraryAction extends Action2 {
+	constructor() {
+		super({ id: OPEN_LIBRARY_COMMAND_ID, visibility: 'public', title: localize2('voltAgent.library.open', "Show Library"), category: localize2('volt', "Volt"), f1: true });
+	}
+
+	/** The Library list in the sidebar, with the Skills & Plugins page beside it. */
+	override async run(accessor: ServicesAccessor): Promise<void> {
+		const commandService = accessor.get(ICommandService);
+		await showAgentPlace(accessor, 'library');
+		await commandService.executeCommand(OPEN_AGENT_CUSTOMIZE_COMMAND_ID);
+	}
+});
+
+registerAction2(class NextChatThatNeedsYouAction extends Action2 {
+	constructor() {
+		// No default key: every free Cmd/Ctrl+Alt letter is a macOS shortcut or types a character on Windows and Linux (AltGr).
+		super({ id: 'volt.inbox.nextNeedsYou', visibility: 'public', title: localize2('voltAgent.inbox.next', "Go to Next Chat That Needs You"), category: localize2('volt', "Volt"), f1: true });
+	}
+
+	override async run(accessor: ServicesAccessor): Promise<void> {
+		const inbox = accessor.getIfExists(IAgentInboxService);
+		const next = inbox && nextNeedsYouChat(inbox.model.needsYou, shownAgentChat());
+		if (next) {
+			await accessor.get(ICommandService).executeCommand(OPEN_AGENT_COMMAND_ID, next);
+		} else {
+			accessor.get(INotificationService).status(localize('voltAgent.inbox.noNext', "No other chat needs you."), { hideAfter: 3000 });
+		}
+	}
+});
+
 registerAction2(class RenameAgentChatAction extends Action2 {
 	constructor() {
 		super({
@@ -6235,7 +7138,7 @@ registerAction2(class RenameAgentChatAction extends Action2 {
 		}
 		// A folder's row: its name, as F2 renames a folder in the Explorer.
 		for (const pane of livePanes) {
-			if (pane.renameFocusedFolder()) {
+			if (pane.runOnFocusedArtifact('rename') || pane.renameFocusedFolder()) {
 				return;
 			}
 		}
@@ -6257,6 +7160,12 @@ registerAction2(class ArchiveAgentChatAction extends Action2 {
 		const row = focusedAgentRow();
 		if (row) {
 			row.pane.toggleArchive(row.session);
+			return;
+		}
+		for (const pane of livePanes) {
+			if (pane.runOnFocusedArtifact('delete')) {
+				return;
+			}
 		}
 	}
 });
@@ -6332,6 +7241,11 @@ function prStateLabel(state: VoltPrState): string {
 		case 'merged': return localize('voltAgent.home.prMerged', "Merged");
 		case 'closed': return localize('voltAgent.home.prClosed', "Closed");
 	}
+}
+
+/** What a chat's row, or a fold under it, is remembered by, whichever group lists the chat. */
+function foldKey(element: AgentHomeElement): string | undefined {
+	return element.type === 'session' ? element.session.id : element.type === 'sessionItem' ? element.key : undefined;
 }
 
 /** The tree as text, to tell an unchanged rebuild apart; undefined when it cannot be written out (then it is set again). */

@@ -111,8 +111,10 @@ function Root() {
 					<Stack.Screen name="chat/[id]" options={{ headerShown: false }} />
 					<Stack.Screen name="details/[id]" options={{ headerShown: false, ...sheet }} />
 					<Stack.Screen name="new" options={{ headerShown: false, presentation: 'modal', contentStyle: { backgroundColor: p.canvas } }} />
-					<Stack.Screen name="connect" options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
+					{/* One connect screen: a pairing link that arrives while it is open re-uses it instead of stacking a second modal. */}
+					<Stack.Screen name="connect" dangerouslySingular={() => 'connect'} options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
 					<Stack.Screen name="pair" options={{ headerShown: false }} />
+					<Stack.Screen name="link" options={{ title: '' }} />
 					<Stack.Screen name="settings/index" options={{ title: 'Settings' }} />
 					<Stack.Screen name="settings/devices" options={{ title: 'Devices' }} />
 					<Stack.Screen name="settings/models" options={{ title: 'Models' }} />

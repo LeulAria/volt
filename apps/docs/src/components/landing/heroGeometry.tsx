@@ -1,5 +1,11 @@
 import { useRef } from "react";
 import {
+  DRAWING_START,
+  HeroIcons,
+  hoverHeroIcons,
+  playHeroIcons,
+} from "@/components/landing/heroIcons";
+import {
   BOLT_HOLE,
   BOLT_PATH,
   BOLT_TIP_BOTTOM,
@@ -90,8 +96,20 @@ export function HeroGeometry() {
 
       const mm = gsap.matchMedia();
       mm.add(`not ${REDUCED}`, () => {
+        // The opening: the icons settle on the bolt, and its outline takes them in as it draws.
+        // ...and once it has, hovering the drawing brings them back to where they settled.
+        let stopHover = () => {};
+        const stopIcons = playHeroIcons(
+          svg,
+          map,
+          HOLE,
+          { start: DRAWING_START + 0.3, duration: 2.6 },
+          () => {
+            stopHover = hoverHeroIcons(svg, map);
+          },
+        );
         const tl = gsap.timeline({
-          delay: 1.5,
+          delay: DRAWING_START,
           defaults: { ease: "power3.inOut", duration: 1.8 },
         });
         tl.from(centred, { drawSVG: "50% 50%", stagger: 0.08 })
@@ -136,7 +154,8 @@ export function HeroGeometry() {
           ease: "none",
         });
 
-        // leaving the hero: the drawing turns a few degrees and dissolves, handing off to the spine
+        // leaving the hero: the drawing turns a few degrees and dissolves, handing off to the spine.
+        // It starts at scroll 0, so at rest the axes are exactly level whatever the screen's height.
         gsap.to(svg, {
           rotation: -6,
           scale: 1.08,
@@ -144,11 +163,16 @@ export function HeroGeometry() {
           ease: "none",
           scrollTrigger: {
             trigger: svg,
-            start: "center 40%",
+            start: 0,
             end: "bottom top",
             scrub: true,
           },
         });
+
+        return () => {
+          stopIcons?.();
+          stopHover();
+        };
       });
     },
     { scope: ref, dependencies: [hydrated] },
@@ -412,6 +436,7 @@ export function HeroGeometry() {
           ({BOLT_TIP_BOTTOM.x}, {BOLT_TIP_BOTTOM.y})
         </text>
       </g>
+      <HeroIcons />
       {/* centre mark */}
       <g stroke="#ff8a5a" strokeOpacity={0.9} vectorEffect="non-scaling-stroke">
         <line

@@ -1,0 +1,30 @@
+[
+  {
+    "key": "Cmd+N"
+  },
+  {
+    "wait": 2000
+  },
+  {
+    "eval": "(document.querySelector('.volt-agent-input-box textarea, .volt-agent-input-box [contenteditable=true]')?.focus(), document.activeElement?.tagName)"
+  },
+  {
+    "type": "Use the shop-docs MCP server to list its tools"
+  },
+  {
+    "eval": "(document.querySelector('.volt-agent-input-box .volt-agent-send')?.click(), true)"
+  },
+  {
+    "wait": 4000
+  },
+  {
+    "waitFor": "/shop-docs/.test(document.querySelector('.volt-agent-composer')?.parentElement?.innerText ?? '')",
+    "timeout": 60000
+  },
+  {
+    "move": [1100, 880]
+  },
+  {
+    "shot": "/private/tmp/vd-shots/raw/customize/mcp-servers-2.png"
+  }
+]

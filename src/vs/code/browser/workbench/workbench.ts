@@ -22,6 +22,8 @@ import type { IWorkbenchConstructionOptions, IWorkspace, IWorkspaceProvider } fr
 import { AuthenticationSessionInfo } from '../../../workbench/services/authentication/browser/authenticationService.js';
 import type { IURLCallbackProvider } from '../../../workbench/services/url/browser/urlService.js';
 import { create } from '../../../workbench/workbench.web.main.internal.js';
+import { paintWebWindowSnapshot } from '../../../platform/voltWindowSnapshot/browser/webWindowSnapshot.js';
+import { readWebScope } from '../../../platform/voltWindowScope/common/webTabScope.js';
 
 interface ISecretStorageCrypto {
 	seal(data: string): Promise<string>;
@@ -608,6 +610,9 @@ function readCookie(name: string): string | undefined {
 	// This script running at all means the page scripts were not blocked or rewritten.
 	// eslint-disable-next-line eslint-js/no-restricted-syntax
 	mainWindow.document.getElementById('vscode-startup-fallback')?.remove();
+
+	// Volt: the tab's last screen, until the workbench has drawn the restored chat.
+	paintWebWindowSnapshot(mainWindow, readWebScope(mainWindow));
 
 	// Find config by checking for DOM
 	// eslint-disable-next-line eslint-js/no-restricted-syntax

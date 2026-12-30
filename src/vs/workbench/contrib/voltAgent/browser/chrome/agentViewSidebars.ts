@@ -67,6 +67,7 @@ import { IContextViewService } from '../../../../../platform/contextview/browser
 import { ConfigurationTarget, IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { AgentDockContext, AgentDockSystem } from './agentDockMeters.js';
 import { AgentDockAutomations, DockGroup, DockSectionId, DockSectionPrefs, showDockSectionsMenu } from './agentDockSections.js';
+import { AgentDockMachine } from '../cloud/agentDockMachine.js';
 import { createHomeAutomationsIcon } from '../home/agentHomeIcons.js';
 import { createUsageIcon } from '../usage/agentUsageIcons.js';
 import { USAGE_DOCK_SECTION_ID, USAGE_FEATURE_ID, USAGE_SLOT_ITEM_ID } from '../../../voltUsage/common/voltUsage.js';
@@ -74,7 +75,7 @@ import { IVoltFeatureDockSection, IVoltFeatureModuleService } from '../../../vol
 import { attachFeatureItemHover } from './agentFeatureHover.js';
 import { AgentDockRun } from '../run/agentDockRun.js';
 import { AgentDockActivity, IDockActivitySummary } from '../jobs/agentDockActivity.js';
-import { AGENT_RUN_START_COMMAND_ID } from '../run/agentRunService.js';
+import { AGENT_RUN_PICK_COMMAND_ID } from '../run/agentRunService.js';
 import { setAgentRunToolbarInline } from '../run/agentRunToolbar.js';
 
 /** Chevrons point right. Collapsed state rotates this 180deg. */
@@ -239,6 +240,7 @@ class AgentViewSidebarsContribution extends Disposable {
 	/** Each quick action's row and rail button, by action id; a disabled feature hides its own. */
 	private readonly actionButtons: [string, HTMLElement][] = [];
 	private readonly automations: AgentDockAutomations;
+	private readonly machine: AgentDockMachine;
 	/** The agent's progress and what runs in the background, under the agents at the top. */
 	private readonly activity: AgentDockActivity;
 	private readonly syncActivityRail: (summary: IDockActivitySummary) => void;
@@ -648,6 +650,9 @@ class AgentViewSidebarsContribution extends Disposable {
 		syncPullRequestsCount();
 		// Off until picked in the tune menu: the chat's and its project's automations, then every account's usage.
 		this.automations = this._register(instantiationService.createInstance(AgentDockAutomations, body));
+		// While the chat runs on a cloud machine: the machine, and Open Window, Bring Code, Remove Machine.
+		this.machine = this._register(instantiationService.createInstance(AgentDockMachine, body));
+		this.pullRequestsGroup.body.parentElement!.after(this.machine.section);
 		this.usageAnchor = body.appendChild(body.ownerDocument.createComment('dock usage'));
 		// The chat's context window, then this computer's CPU, memory and disk.
 		this.context = this._register(new AgentDockContext(body));
@@ -689,9 +694,9 @@ class AgentViewSidebarsContribution extends Disposable {
 		}
 		const runRail = this.createRailButton(rail, {
 			id: 'run',
-			label: localize('voltAgent.dock.run', "Run"),
+			label: localize('voltAgent.dock.run', "Run Script"),
 			icon: Codicon.play,
-			command: AGENT_RUN_START_COMMAND_ID,
+			command: AGENT_RUN_PICK_COMMAND_ID,
 			run: () => this.run.runFromRail(),
 		});
 		this.sectionRails.set('run', runRail);
@@ -1272,7 +1277,7 @@ class AgentViewSidebarsContribution extends Disposable {
 		const top = anchor.bottom - bounds.top + 6;
 		this.popup.style.top = `${top}px`;
 		this.popup.style.right = `${Math.max(8, bounds.right - anchor.right)}px`;
-		this.popup.style.maxHeight = `${Math.max(120, bounds.height - top - 8)}px`;
+		this.popup.style.maxHeight = `${this.popupRoom(bounds, top)}px`;
 		this.popup.classList.remove('hidden');
 		const doc = container.ownerDocument;
 		this.popupListeners.add(addDisposableListener(doc, 'mousedown', e => {
@@ -1288,6 +1293,29 @@ class AgentViewSidebarsContribution extends Disposable {
 			}
 		}, true));
 		this.popupListeners.add(this.layoutService.onDidLayoutMainContainer(() => this.setPopupOpen(false)));
+	}
+
+	/**
+	 * How tall the popup may be: down to 8px above the window's bottom edge, or, where it would reach the
+	 * chat's prompt box (a narrow chat, where the box spans the column under the title bar button), down
+	 * to 8px above that. Past it the popup scrolls, so it never sits on the draft or the send button.
+	 */
+	private popupRoom(bounds: DOMRect, top: number): number {
+		let bottom = bounds.height - 8;
+		const chat = this.quickOpenEditor;
+		// A started chat keeps cards (tasks, queue) above the prompt box in its composer; a new chat's composer also holds the landing page.
+		const prompt = chat?.querySelector<HTMLElement>(chat.classList.contains('has-turns') ? '.volt-agent-composer' : '.volt-agent-input-box')
+			?? chat?.querySelector<HTMLElement>('.volt-agent-composer');
+		const rect = prompt?.getBoundingClientRect();
+		if (rect && rect.height > 0) {
+			const right = bounds.right - (parseFloat(this.popup.style.right) || 0);
+			const overlapsAcross = rect.left < right && rect.right > right - 228;
+			const promptTop = rect.top - bounds.top;
+			if (overlapsAcross && promptTop > top) {
+				bottom = Math.min(bottom, promptTop - 8);
+			}
+		}
+		return Math.max(96, bottom - top);
 	}
 
 	private applyDock(collapsed: boolean): void {
@@ -1646,6 +1674,7 @@ class AgentViewSidebarsContribution extends Disposable {
 		this.run.setSession(sessionId);
 		this.activity.setSession(sessionId);
 		this.automations.setSession(sessionId, sessionId ? this.agentResources.folderForSession(sessionId) : undefined);
+		this.machine.setSession(sessionId);
 		if (sessionId !== this.designSession) {
 			this.designSession = sessionId;
 			this.renderDesigns();

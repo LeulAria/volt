@@ -115,6 +115,26 @@ export async function realPathOfNearest(path: string): Promise<string> {
 	return normalize(path);
 }
 
+/**
+ * The folders `path` (a real path) may be opened from by a sandbox's read roots. A root opens exactly
+ * itself: a folder is its own, and a single file is opened from the folder that holds it only when
+ * `path` is that very file, so naming a folder or a file never opens what lies beside it.
+ */
+export async function readRootFolders(roots: readonly string[], path: string, platform: string): Promise<string[]> {
+	const fold = (value: string) => platform === 'darwin' || platform === 'win32' ? normalize(value).toLowerCase() : normalize(value);
+	const real = await Promise.all(roots.filter(root => isAbsolute(root)).map(root => fs.realpath(root).catch(() => undefined)));
+	return real.filter((root): root is string => !!root).map(root => fold(root) === fold(path) ? dirname(path) : root);
+}
+
+/** A chat's settings for judging a write: its read roots under the real path too, so a link into a temp folder stays read only. */
+export async function withRealReadRoots<T extends { readonly extraReadRoots?: readonly string[] }>(chat: T): Promise<T> {
+	if (!chat.extraReadRoots?.length) {
+		return chat;
+	}
+	const real = await Promise.all(chat.extraReadRoots.filter(root => isAbsolute(root)).map(root => fs.realpath(root).catch(() => root)));
+	return { ...chat, extraReadRoots: [...new Set([...chat.extraReadRoots, ...real])] };
+}
+
 function checkFloor(request: ISafeOpenRequest, finalPath: string): void {
 	const why = request.floor?.(finalPath);
 	if (why) {

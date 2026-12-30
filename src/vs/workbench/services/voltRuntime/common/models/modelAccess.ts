@@ -6,6 +6,7 @@
 import { CancellationToken } from '../../../../../base/common/cancellation.js';
 import { Event } from '../../../../../base/common/event.js';
 import { IVoltEvent } from '../events.js';
+import { modePolicy, VoltMode } from '../modes.js';
 import { PredictorTask } from '../prediction/predictorSkill.js';
 import { IVoltModelOptions, MODEL_OPTION_REASONING } from './modelOptions.js';
 import { IModelMessage, IVoltCatalogItem } from '../providers.js';
@@ -144,12 +145,48 @@ export function resolveTabModel(
 
 /**
  * The model a run Volt starts on its own (a schedule, a webhook, a PR review or fix, a notification)
- * gets: the model the run names, else the chat's model, else the last model the user picked. Never
- * the catalog's first entry: on a fresh profile that is a local model that may not serve the run.
- * Undefined means the run must not start.
+ * gets: the model the run names, else the chat's model, else the last model the user picked, else the
+ * default model setting, else what Auto stands for ({@link autoRunModelRef}). Never the catalog's
+ * first entry: on a fresh profile that is a local model that may not serve the run. Undefined means
+ * the run must not start.
  */
-export function resolveRunModelRef(candidates: { readonly explicit?: string; readonly chat?: string; readonly lastUsed?: string }, catalog: readonly IVoltCatalogItem[]): string | undefined {
-	return [candidates.explicit, candidates.chat, candidates.lastUsed].find(ref => !!isEnabledItem(catalog, ref));
+export function resolveRunModelRef(candidates: IRunModelCandidates, catalog: readonly IVoltCatalogItem[]): string | undefined {
+	return [candidates.explicit, candidates.chat, candidates.lastUsed, candidates.defaultModel, candidates.auto].find(ref => !!isEnabledItem(catalog, ref));
+}
+
+export interface IRunModelCandidates {
+	readonly explicit?: string;
+	readonly chat?: string;
+	readonly lastUsed?: string;
+	/** The `volt.agent.defaultModel` setting; empty when unset. */
+	readonly defaultModel?: string;
+	readonly auto?: string;
+}
+
+/** Task-model slots Auto consults. Kept structural to avoid a cycle with runtime.ts. */
+export interface IRunTaskModels {
+	readonly agent?: string;
+	readonly plan?: string;
+	readonly ask?: string;
+}
+
+/** The task model set up for `mode`: the first thing the runtime's Auto looks at. */
+export function modeTaskModelRef(mode: VoltMode, taskModels: IRunTaskModels): string | undefined {
+	const hint = modePolicy(mode).routingHint;
+	return taskModels[hint === 'fast' ? 'ask' : hint === 'reasoning' ? 'plan' : 'agent'] ?? taskModels.agent;
+}
+
+/** The first agent that is set up. The catalog lists an agent's models only once it is installed and signed in. */
+export function connectedAgentRef(catalog: readonly IVoltCatalogItem[]): string | undefined {
+	return catalog.find(item => item.enabled && item.kind === 'agent')?.ref;
+}
+
+/**
+ * What Auto stands for in a run Volt starts on its own: the mode's task model, as for a typed prompt,
+ * else an agent that is set up, where a typed prompt would take the catalog's first entry.
+ */
+export function autoRunModelRef(mode: VoltMode, taskModels: IRunTaskModels, catalog: readonly IVoltCatalogItem[]): string | undefined {
+	return isEnabledItem(catalog, modeTaskModelRef(mode, taskModels))?.ref ?? connectedAgentRef(catalog);
 }
 
 /** Turns a provider throw (often raw OpenAI JSON) into a short status line. */

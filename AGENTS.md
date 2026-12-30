@@ -1,7 +1,5 @@
-# VS Code Agents Instructions
+# Volt agent rules
 
-This file provides instructions for AI coding agents working with the VS Code codebase.
+## Docs with every feature
 
-For detailed project overview, architecture, coding guidelines, and validation steps, see the [Copilot Instructions](.github/copilot-instructions.md).
-
-Prefer `CancellationToken`/`CancellationTokenSource` internally and adapt `AbortSignal` only at native or third-party API boundaries; see the [cancellation guidance](.github/copilot-instructions.md#cancellation).
+When you add, change or remove a user-facing Volt feature (UI, command, setting, shortcut, agent tool), update the website docs in `apps/docs/content/docs` in the same change: a description, a real use-case example and a fresh screenshot from a running Volt. Follow `.agents/skills/volt-docs-sync/SKILL.md` before you call the work done.

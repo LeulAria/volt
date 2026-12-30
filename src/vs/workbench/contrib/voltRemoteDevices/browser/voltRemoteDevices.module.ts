@@ -5,7 +5,8 @@
 
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
 import { IVoltFeatureModule, IVoltFeatureModuleHost } from '../../voltCustomize/browser/voltFeatureModules.js';
-import { IDevicesPage, IDevicesPageHost, IVoltRemoteDevicesModule } from '../common/voltRemoteDevices.js';
+import { IDevicesPage, IDevicesPageHost, IVoltRemoteDevicesModule, VoltConnectionKind } from '../common/voltRemoteDevices.js';
+import { showAddDeviceModal } from './addDeviceModal.js';
 import { DevicesPage } from './devicesPage.js';
 
 /**
@@ -19,6 +20,10 @@ class VoltRemoteDevicesModule implements IVoltFeatureModule, IVoltRemoteDevicesM
 
 	createDevicesPage(instantiationService: IInstantiationService, host: IDevicesPageHost): IDevicesPage {
 		return new DevicesPage(instantiationService, host);
+	}
+
+	showAddDevice(instantiationService: IInstantiationService, container: HTMLElement, kind?: VoltConnectionKind): void {
+		showAddDeviceModal(container, instantiationService, { kind });
 	}
 }
 

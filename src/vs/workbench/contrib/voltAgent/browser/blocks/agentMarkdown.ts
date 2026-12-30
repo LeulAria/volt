@@ -18,6 +18,7 @@ import { IVisualHostContext, mountChart, renderVisualSkeleton } from '../visuals
 import { chartLoaderShape } from '../visuals/agentDotLoader.js';
 import { createLinkBrandIcon, fillBrandLink, linkBrandForHref } from './agentLinkLogos.js';
 import { extractHttpUrl } from '../preview/localPreview.js';
+import { parsePullRequestUrl, prKey } from '../../../../../platform/voltPullRequests/common/voltPullRequestParse.js';
 
 /**
  * Markdown the way Cursor's transcript draws it: KaTeX math, highlighted code cards,
@@ -232,6 +233,9 @@ function decorateLinkFavicons(root: HTMLElement, store: DisposableStore): void {
 			continue;
 		}
 		const href = link.getAttribute('data-href') || link.getAttribute('href') || '';
+		if (decoratePullRequestLink(link, href)) {
+			continue;
+		}
 		const brand = linkBrandForHref(href);
 		if (brand) {
 			const code = link.querySelector('code');
@@ -275,6 +279,36 @@ function decorateLinkFavicons(root: HTMLElement, store: DisposableStore): void {
 		icon.src = `${url.protocol}//${url.host}/favicon.ico`;
 		link.insertBefore(icon, link.firstChild);
 	}
+}
+
+/** The class of a link to a pull request; its card (AgentPullRequestMentionCards) reads the two attributes. */
+export const PR_MENTION_CLASS = 'volt-md-pr';
+export const PR_MENTION_URL_ATTRIBUTE = 'data-pr-url';
+export const PR_MENTION_KEY_ATTRIBUTE = 'data-pr-key';
+
+/**
+ * A link to a pull request leads with the pull request glyph instead of the host's logo, and a bare
+ * URL reads as "PR #12". Hovering it shows the pull request (AgentPullRequestMentionCards).
+ */
+function decoratePullRequestLink(link: HTMLAnchorElement, href: string): boolean {
+	if (!/^https?:\/\//i.test(href) || link.querySelector('img')) {
+		return false;
+	}
+	const target = parsePullRequestUrl(href);
+	if (!target) {
+		return false;
+	}
+	const text = link.textContent?.trim() ?? '';
+	if (!text || extractHttpUrl(text) === text) {
+		link.textContent = `PR #${target.number}`;
+	}
+	link.classList.add('volt-md-link', PR_MENTION_CLASS);
+	link.setAttribute(PR_MENTION_URL_ATTRIBUTE, href);
+	link.setAttribute(PR_MENTION_KEY_ATTRIBUTE, prKey(target.repo, target.number));
+	const icon = $('span.volt-md-pr-icon');
+	icon.appendChild(renderIcon(Codicon.gitPullRequest));
+	link.insertBefore(icon, link.firstChild);
+	return true;
 }
 
 /**

@@ -39,8 +39,6 @@
 	flex: 1;
 	min-height: 0;
 	overflow-y: auto;
-	scrollbar-width: thin;
-	scrollbar-color: color-mix(in srgb, var(--vscode-foreground) 18%, transparent) transparent;
 }
 
 /* List */

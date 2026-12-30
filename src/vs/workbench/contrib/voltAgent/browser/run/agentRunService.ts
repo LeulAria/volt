@@ -11,7 +11,6 @@ import { Disposable, DisposableStore, MutableDisposable } from '../../../../../b
 import { isLinux, isMacintosh, isWindows } from '../../../../../base/common/platform.js';
 import { basename, isEqual, joinPath, relativePath } from '../../../../../base/common/resources.js';
 import { removeAnsiEscapeCodes } from '../../../../../base/common/strings.js';
-import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { localize } from '../../../../../nls.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
@@ -20,7 +19,7 @@ import { IDialogService } from '../../../../../platform/dialogs/common/dialogs.j
 import { IFileService } from '../../../../../platform/files/common/files.js';
 import { InstantiationType, registerSingleton } from '../../../../../platform/instantiation/common/extensions.js';
 import { createDecorator, IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
-import { INotificationService } from '../../../../../platform/notification/common/notification.js';
+import { INotificationService, Severity } from '../../../../../platform/notification/common/notification.js';
 import { IProgressService, ProgressLocation } from '../../../../../platform/progress/common/progress.js';
 import { IQuickInputService, IQuickPickItem, IQuickPickSeparator } from '../../../../../platform/quickinput/common/quickInput.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
@@ -29,31 +28,43 @@ import { IVoltDevice } from '../../../../../platform/voltDevices/common/voltDevi
 import { IVoltStdioService } from '../../../../../platform/voltStdio/common/voltStdio.js';
 import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
 import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
-import { resolveRunModelRef } from '../../../../services/voltRuntime/common/models/modelAccess.js';
+import { connectedAgentRef, resolveRunModelRef } from '../../../../services/voltRuntime/common/models/modelAccess.js';
 import { IAgentOrchestratorService } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
 import { IAgentRuntimeService } from '../../../../services/voltRuntime/common/runtime.js';
 import { IVoltSessionContextService, uriFromStoredRoot } from '../../../../services/voltRuntime/common/sessionContext.js';
-import { IDebugService, ILaunch, State } from '../../../debug/common/debug.js';
+import { IConfigurationManager, IDebugService, ILaunch, State } from '../../../debug/common/debug.js';
 import { ITerminalInstance, ITerminalService } from '../../../terminal/browser/terminal.js';
 import { runWhenShellReady } from '../../../terminal/browser/voltRunWhenShellReady.js';
-import { AGENT_RUN_SHOW_IN_VOLT_SETTING } from '../../common/agentRunSettings.js';
+import { AGENT_DEFAULT_MODEL_SETTING } from '../../common/agentComposerSettings.js';
+import { runModelRef } from '../../common/agentRunModel.js';
+import { AGENT_RUN_SHOW_IN_VOLT_SETTING, AGENT_TERMINAL_OPEN_ON_START_SETTING } from '../../common/agentRunSettings.js';
 import { agentCommandScript, agentRunPrompt, AgentRunDeviceKind, detectRunScripts, findLocalUrl, forgetAgentCommand, IAgentRanCommand, IAgentRunDevice, IAgentRunScript, rememberAgentCommand, RUN_DESCRIPTION_SEPARATOR, runCommandFor, RunDevicePlatform, runOpensBrowser, visibleAgentCommands } from '../../common/agentRunTargets.js';
+import { ICustomRunScript, customRunScript, isWebScript } from '../../common/agentRunScripts.js';
 import { IAgentDevicesService, IDeviceTarget, IHostDevices } from '../devices/agentDevicesService.js';
+import { IProjectScriptGroup, IProjectScriptPackage, IProjectScript, readProjectScripts } from '../home/agentProjectScripts.js';
 import { OPEN_BROWSER_COMMAND_ID } from '../preview/browserEditorInput.js';
 import { IAgentTerminalsService } from '../terminals/agentTerminals.js';
 import { reviewBuildEntries } from '../review/buildEntryReview.js';
 import { IAgentWorkspaceService } from '../workspace/agentWorkspace.js';
 import { OPEN_DEVICE_PREVIEW_COMMAND_ID } from '../workspace/agentSurfaceMenu.js';
+import { AgentRunPopup, IRunPopupEntry } from './agentRunPopup.js';
+import { AgentRunSteps } from './agentRunSteps.js';
 
-/** Run with the chat's picked runner (the side toolbar's Run row). */
+/** Runs what the project ran last, else the first runner found. */
 export const AGENT_RUN_START_COMMAND_ID = 'volt.agent.run.start';
+
+/** Opens the Run popup (the side toolbar's Run Script row). */
+export const AGENT_RUN_PICK_COMMAND_ID = 'volt.agent.run.pick';
 
 /** The runner and device picked per project, by project folder. */
 const CHOICES_KEY = 'volt.agent.run.choices';
 /** The commands agents started with terminal_start, per project folder, to run again from the Run menu. */
 const AGENT_COMMANDS_KEY = 'volt.agent.run.agentCommands';
-/** A runner key for one of those commands. */
+/** The executions the user added from the Run popup, per project folder. */
+const CUSTOM_SCRIPTS_KEY = 'volt.agent.run.customScripts';
+/** A runner key for one of the agent's commands. */
 const AGENT_RUNNER_PREFIX = 'script:agent:';
+const CUSTOM_RUNNER_PREFIX = 'script:custom:';
 /** How often booted devices are read while something may start one. */
 const DEVICE_WATCH_MS = 4000;
 /** A Volt-started simulator or emulator gets this long to boot. */
@@ -113,6 +124,10 @@ export interface IAgentRunView {
 	readonly usesDevice: boolean;
 	readonly device: IAgentRunDeviceChoice | undefined;
 	readonly run: IAgentActiveRun | undefined;
+	/** Everything of the project still running, latest first. */
+	readonly live: readonly IAgentActiveRun[];
+	/** What the user ran last here. */
+	readonly last: IAgentRunner | undefined;
 }
 
 export interface IAgentRunService {
@@ -123,7 +138,7 @@ export interface IAgentRunService {
 	view(target: IAgentRunTarget): Promise<IAgentRunView>;
 	/** Runs the picked runner, asking for a runner or a device first when there is none. */
 	start(target: IAgentRunTarget): Promise<void>;
-	/** VS Code's "Select and Start Debugging", with "Let Agent Debug and Run the App" first. */
+	/** The Run popup: every script of the project by tool, the user's own executions, and adding or generating one. */
 	pickRunner(target: IAgentRunTarget): Promise<void>;
 	/** Flutter's "Select a device to use": booted devices, Volt's browser, the desktop, then offline emulators. */
 	pickDevice(target: IAgentRunTarget): Promise<IAgentRunDeviceChoice | undefined>;
@@ -147,6 +162,8 @@ export interface IAgentRunService {
 
 interface IChoice {
 	runner?: string;
+	/** What the user started last; a script of the project is kept whole, since only some are runners. */
+	ran?: { readonly key: string; readonly script?: IAgentRunScript };
 	device?: string;
 }
 
@@ -163,12 +180,6 @@ interface IRunState {
 	target: IAgentRunTarget;
 	readonly store: DisposableStore;
 }
-
-type LauncherPick = IQuickPickItem & {
-	run: () => Promise<void> | void;
-	/** One of the agent's commands, which its remove button forgets. */
-	runner?: IAgentRunner;
-};
 
 /** A device, or none: "Let the Agent Choose". */
 type ChatDevicePick = IQuickPickItem & {
@@ -187,7 +198,15 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 	private readonly _onDidChange = this._register(new Emitter<void>());
 	readonly onDidChange = this._onDidChange.event;
 
+	/** By project and script (runKey), latest started last. */
 	private readonly runs = new Map<string, IRunState>();
+	/** The scripts of a checkout as last read, shown at once when the popup opens again. */
+	private readonly scriptGroupCache = new Map<string, readonly IProjectScriptGroup[]>();
+	/** The first read of each checkout's scripts. */
+	private readonly scriptGroupReads = new Map<string, Promise<void>>();
+	/** What the debuggers offer, as last read. */
+	private debugProviders: Awaited<ReturnType<IConfigurationManager['getDynamicProviders']>> = [];
+	private popup: AgentRunPopup | undefined;
 	/** Detected scripts per checkout, read again when its project files change. */
 	private readonly scriptCache = new Map<string, Promise<IAgentRunScript[]>>();
 	private readonly devices: IAgentDevicesService | undefined;
@@ -218,7 +237,7 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 		@IAgentWorkspaceService private readonly workspaceService: IAgentWorkspaceService,
 		@IDialogService private readonly dialogService: IDialogService,
 		@IVoltStdioService private readonly stdio: IVoltStdioService,
-		@IInstantiationService instantiationService: IInstantiationService,
+		@IInstantiationService private readonly instantiationService: IInstantiationService,
 	) {
 		super();
 		this.devices = instantiationService.invokeFunction(accessor => accessor.getIfExists(IAgentDevicesService));
@@ -268,6 +287,7 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 		}
 		this._register({
 			dispose: () => {
+				this.popup?.dispose();
 				for (const run of this.runs.values()) {
 					run.store.dispose();
 				}
@@ -298,7 +318,8 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 	async view(target: IAgentRunTarget): Promise<IAgentRunView> {
 		const runners = await this.runners(target);
 		const choice = this.choice(target.project);
-		const runner = runners.find(candidate => candidate.key === choice.runner) ?? runners[0];
+		const last = this.lastRunner(choice, runners);
+		const runner = runners.find(candidate => candidate.key === choice.runner) ?? (last?.key === choice.runner ? last : undefined) ?? runners[0];
 		// Debug configurations pick their device themselves (the Flutter extension's device item).
 		const usesDevice = !!runner?.script && runner.script.devices.some(kind => kind !== 'browser');
 		if (usesDevice) {
@@ -307,13 +328,23 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 			this.mobileProjects.delete(target.project.toString());
 		}
 		const device = usesDevice && runner.script ? this.deviceChoice(choice.device, runner.script) : undefined;
-		return { target, runner, runners, usesDevice, device, run: this.publicRun(this.runs.get(target.project.toString())) };
+		return { target, runner, runners, usesDevice, device, run: this.publicRun(this.currentRun(target.project)), live: this.projectRuns(target.project).filter(run => !run.ended).reverse().map(run => this.publicRun(run)!), last };
+	}
+
+	private lastRunner(choice: IChoice, runners: readonly IAgentRunner[]): IAgentRunner | undefined {
+		const ran = choice.ran;
+		if (!ran) {
+			return undefined;
+		}
+		const known = runners.find(candidate => candidate.key === ran.key);
+		// An execution the user removed is gone; a script of the project runs from what was kept of it.
+		return known ?? (ran.script && !ran.key.startsWith(CUSTOM_RUNNER_PREFIX) ? scriptRunner(ran.script) : undefined);
 	}
 
 	private async runners(target: IAgentRunTarget): Promise<IAgentRunner[]> {
-		// The agent's own commands first: they are what it found works, the latest on top.
-		const scripts = [...this.agentCommands(target.project).map(agentCommandScript), ...await this.scripts(target.cwd)];
-		const runners: IAgentRunner[] = scripts.map(script => ({ key: `script:${script.id}`, label: script.label, description: script.description, script }));
+		// The user's own executions, then the project's; the agent's one-off commands are never the default.
+		const scripts = [...this.customScripts(target.project).map(customRunScript), ...await this.scripts(target.cwd)];
+		const runners: IAgentRunner[] = scripts.map(scriptRunner);
 		const configManager = this.debugService.getConfigurationManager();
 		const configs = configManager.getAllConfigurations();
 		// The chat's project's launch.json; every folder's when none is the project.
@@ -328,6 +359,7 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 		for (const recent of configManager.getRecentDynamicConfigurations()) {
 			runners.push({ key: `dynamic:${recent.type}#${recent.name}`, label: recent.name, description: adapters.getDebuggerLabel(recent.type) ?? recent.type, dynamicType: recent.type });
 		}
+		runners.push(...this.agentCommands(target.project).map(command => scriptRunner(agentCommandScript(command))));
 		return runners;
 	}
 
@@ -421,7 +453,7 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 		if (!await this.reviewed(target) || runner.script?.sandboxed && !await this.confirmOutsideSandbox(runner.script)) {
 			return;
 		}
-		this.setChoice(target.project, { runner: runner.key });
+		this.setChoice(target.project, { runner: runner.key, ran: { key: runner.key, script: runner.script } });
 		if (runner.script) {
 			return this.startScript(target, runner.script, device);
 		}
@@ -470,7 +502,8 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 				return;
 			}
 		}
-		const key = target.project.toString();
+		// The same script again replaces its run; another one runs beside it (a build next to the dev server).
+		const key = runKey(target.project, script.id);
 		const previous = this.runs.get(key);
 		const command = runCommandFor(script, device);
 		const cwd = runFolder(target.cwd, script.cwd);
@@ -479,6 +512,7 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 		if (previous && previous.ended && !previous.terminal.isDisposed && isEqual(previous.cwd, cwd)) {
 			previous.store.dispose();
 			terminal = previous.terminal;
+			this.runs.delete(key);
 		} else {
 			if (previous) {
 				this.stopState(previous);
@@ -492,7 +526,9 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 		this.runs.set(key, state);
 		this.watchRun(state, runOpensBrowser(script, device));
 		this.terminalService.setActiveInstance(terminal);
-		void this.terminalService.revealTerminal(terminal, true);
+		if (this.configurationService.getValue<boolean>(AGENT_TERMINAL_OPEN_ON_START_SETTING) === true) {
+			void this.terminalService.revealTerminal(terminal, true);
+		}
 		// A new terminal's shell may still be running its startup files, which would eat the first keys.
 		void runWhenShellReady(terminal, command, this.configurationService);
 		this._onDidChange.fire();
@@ -502,17 +538,16 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 	private watchRun(state: IRunState, opensBrowser: boolean): void {
 		const { terminal, store } = state;
 		store.add(terminal.onDisposed(() => {
-			if (this.runs.get(state.project.toString()) === state) {
-				this.runs.delete(state.project.toString());
-			}
+			this.deleteRun(state);
 			store.dispose();
 			this._onDidChange.fire();
 			this.syncWatchSoon.schedule();
 		}));
 		// Shell integration says when the command is over; without it the run lasts as long as its terminal.
-		const watchCommands = (detection: ICommandDetectionCapability) => store.add(detection.onCommandFinished(() => {
+		const watchCommands = (detection: ICommandDetectionCapability) => store.add(detection.onCommandFinished(command => {
 			if (!state.ended) {
 				state.ended = true;
+				this.reportEnd(state, command.exitCode);
 				this._onDidChange.fire();
 				this.syncWatchSoon.schedule();
 			}
@@ -545,6 +580,19 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 				this._onDidChange.fire();
 			}
 		}));
+	}
+
+	/** The terminal runs out of sight: say how a script ended, with its output one click away. */
+	private reportEnd(state: IRunState, exitCode: number | undefined): void {
+		// On screen it speaks for itself; Ctrl+C (130) was the user.
+		if (state.terminal.domElement?.getClientRects().length || exitCode === 130) {
+			return;
+		}
+		this.notificationService.prompt(
+			exitCode ? Severity.Error : Severity.Info,
+			exitCode ? localize('agentRun.exited', "{0} exited with code {1}.", state.label, exitCode) : localize('agentRun.finished', "{0} finished.", state.label),
+			[{ label: localize('agentRun.showOutput', "Show Output"), run: () => this.showOutput(this.publicRun(state)!) }],
+		);
 	}
 
 	/** Boots a simulator or emulator inside Volt (its screen comes up in the device panel) and says how the runner names it. */
@@ -590,96 +638,195 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 	//#region Pickers
 
 	async pickRunner(target: IAgentRunTarget): Promise<void> {
+		this.popup?.dispose();
+		const steps = this.instantiationService.createInstance(AgentRunSteps, {
+			name: basename(target.project),
+			scripts: () => (this.scriptGroupCache.get(target.cwd.toString()) ?? []).flatMap(group => group.packages.flatMap(pkg => pkg.scripts.map(script => ({ name: script.name, folder: pkg.dir, command: script.command, detail: script.detail })))),
+			ready: () => this.scriptGroupReads.get(target.cwd.toString()) ?? Promise.resolve(),
+			folderExists: folder => this.fileService.stat(runFolder(target.cwd, folder)).then(stat => stat.isDirectory, () => false),
+			modelRef: () => this.writerModel(target.sessionId),
+			save: script => this.saveCustomScript(target.project, script),
+			run: script => this.startRunner(target, scriptRunner(customRunScript(script)), undefined),
+			back: () => void this.pickRunner(target),
+		});
+		const popup = this.popup = this.instantiationService.createInstance(AgentRunPopup, {
+			target,
+			name: basename(target.project),
+			onDidChange: this.onDidChange,
+			entries: () => this.popupEntries(target),
+			refresh: () => [
+				this.readScriptGroups(target.cwd),
+				// Waits for the extensions at startup, so the rows do not wait for it.
+				this.debugService.getConfigurationManager().getDynamicProviders().then(providers => { this.debugProviders = providers; }),
+			],
+			add: editing => void steps.add(editing),
+			generate: () => void steps.generate(),
+		});
+		popup.show();
+	}
+
+	/** The model that writes a command: the chat's, the last one used, the default one, else an agent that is set up. */
+	private writerModel(sessionId: string | undefined): string | undefined {
+		const catalog = this.runtime.listCatalog();
+		return resolveRunModelRef({
+			chat: sessionId ? this.orchestrator.getThread(sessionId)?.modelRef : undefined,
+			lastUsed: this.runtime.getActiveCatalogRef(),
+			defaultModel: this.configurationService.getValue<string>(AGENT_DEFAULT_MODEL_SETTING) || undefined,
+			auto: connectedAgentRef(catalog),
+		}, catalog);
+	}
+
+	private readScriptGroups(cwd: URI): Promise<void> {
+		const key = cwd.toString();
+		const read = readProjectScripts(this.instantiationService, cwd)
+			.catch(() => this.scriptGroupCache.get(key) ?? [])
+			.then(groups => { this.scriptGroupCache.set(key, groups); });
+		// Known scripts are good enough while they are read again.
+		if (!this.scriptGroupReads.has(key)) {
+			this.scriptGroupReads.set(key, read);
+		}
+		return read;
+	}
+
+	/** The popup's rows: what runs now, the last run, the user's executions, then the project's scripts by tool. */
+	private async popupEntries(target: IAgentRunTarget): Promise<readonly IRunPopupEntry[]> {
 		const view = await this.view(target);
-		const items: Array<LauncherPick | IQuickPickSeparator> = [];
-		items.push({
-			label: `$(${Codicon.robot.id}) ${localize('agentRun.askAgent', "Let Agent Debug and Run the App")}`,
-			description: localize('agentRun.askAgentDesc', "The agent finds how it runs, starts it inside Volt and fixes what stops it"),
-			run: () => this.askAgent(target),
-		});
-		const agentRan = view.runners.filter(runner => runner.key.startsWith(AGENT_RUNNER_PREFIX));
-		const scripts = view.runners.filter(runner => runner.script && !runner.key.startsWith(AGENT_RUNNER_PREFIX));
-		const launches = view.runners.filter(runner => runner.launch);
-		const recent = view.runners.filter(runner => runner.dynamicType);
-		const current = view.runner?.key;
-		const runnerPick = (runner: IAgentRunner, icon: ThemeIcon): LauncherPick => ({
-			label: `$(${icon.id}) ${runner.label}`,
-			description: runner.description,
-			run: () => this.startRunner(target, runner, runner.key === current ? view.device : undefined),
-		});
-		if (agentRan.length) {
-			// On top: what the agent ran, to run the same command again without asking it.
-			items.unshift(
-				{ type: 'separator', label: localize('agentRun.ranByAgent', "Run by the Agent") },
-				...agentRan.map(runner => ({
-					...runnerPick(runner, Codicon.terminal),
-					// The label may be cut short: the whole command is one hover away.
-					tooltip: runner.script?.command,
-					runner,
-					buttons: [{ iconClass: ThemeIcon.asClassName(Codicon.close), tooltip: localize('agentRun.forgetCommand', "Remove from This List") }],
+		const entries: IRunPopupEntry[] = [];
+		const start = (runner: IAgentRunner) => () => this.startRunner(target, runner, runner.key === view.runner?.key ? view.device : undefined);
+		const running = localize('agentRun.runningNow', "Running");
+		for (const run of view.live) {
+			entries.push({
+				id: `live:${run.script.id}`, label: run.label, detail: run.script.command, meta: running, icon: Codicon.debugAlt, tone: 'live',
+				run: () => this.showOutput(run),
+				actions: [
+					{ icon: Codicon.debugRestart, label: localize('agentRun.restart', "Restart"), run: () => void this.restart(run) },
+					{ icon: Codicon.debugStop, label: localize('agentRun.stop', "Stop"), run: () => this.stop(run) },
+				],
+			});
+		}
+		if (this.debugging) {
+			entries.push({ id: 'debugging', label: localize('agentRun.debugConsole', "Show the Debug Console"), meta: localize('agentRun.debugging', "Debugging"), icon: Codicon.debugAlt, tone: 'live', run: () => this.commandService.executeCommand('workbench.debug.action.toggleRepl') });
+		}
+		const last = view.last;
+		if (last && !view.live.some(run => `script:${run.script.id}` === last.key)) {
+			entries.push({ id: 'last', label: last.label, detail: last.script?.command ?? last.description, meta: localize('agentRun.lastRun', "Last run"), icon: Codicon.history, run: start(last), duplicate: true });
+		}
+		const custom = this.customScripts(target.project);
+		if (custom.length) {
+			entries.push({
+				id: 'custom', label: localize('agentRun.myExecutions', "My Executions"), icon: Codicon.account, count: custom.length, open: true,
+				children: custom.map(script => ({
+					id: `custom:${script.id}`, label: script.name, detail: script.command, icon: Codicon.play, tone: 'run' as const,
+					run: start(scriptRunner(customRunScript(script))),
+					actions: [
+						{ icon: Codicon.edit, label: localize('agentRun.editExecution', "Edit"), edit: script },
+						{ icon: Codicon.trash, label: localize('agentRun.removeExecution', "Remove"), run: () => this.removeCustomScript(target.project, script.id) },
+					],
 				})),
-				{ type: 'separator' },
-			);
+			});
 		}
-		if (scripts.length) {
-			items.push({ type: 'separator', label: localize('agentRun.detected', "Detected") });
-			items.push(...scripts.map(runner => runnerPick(runner, Codicon.play)));
-		}
-		if (launches.length) {
-			items.push({ type: 'separator', label: localize('agentRun.launchJson', "launch.json") });
-			items.push(...launches.map(runner => runnerPick(runner, Codicon.debugAlt)));
-		}
-		if (recent.length) {
-			items.push({ type: 'separator', label: localize('agentRun.recent', "Recent") });
-			items.push(...recent.map(runner => runnerPick(runner, Codicon.debugAlt)));
-		}
-		const adapters = this.debugService.getAdapterManager();
-		if (adapters.hasEnabledDebuggers()) {
-			const configManager = this.debugService.getConfigurationManager();
-			const providers = await configManager.getDynamicProviders();
-			if (providers.length) {
-				items.push({ type: 'separator', label: localize('agentRun.debuggers', "Debuggers") });
-				for (const provider of providers) {
-					items.push({
-						label: `$(${Codicon.folder.id}) ${provider.label}`,
-						description: localize('agentRun.moreConfigs', "Pick a configuration"),
-						run: async () => {
-							const pick = await provider.pick();
-							if (!pick || !await this.reviewed(target)) {
-								return;
-							}
-							await configManager.selectConfiguration(pick.launch, pick.config.name, pick.config, { type: provider.type });
-							this.setChoice(target.project, { runner: `dynamic:${provider.type}#${pick.config.name}` });
-							await this.debugService.startDebugging(pick.launch, pick.config, { startedByUser: true });
-						},
-					});
-				}
-			}
-			const launch = configManager.getLaunches().find(candidate => !candidate.hidden && candidate.workspace && isEqual(candidate.workspace.uri, target.project))
-				?? configManager.getLaunches().find(candidate => !candidate.hidden);
-			if (launch) {
-				items.push({ type: 'separator' });
-				items.push({
-					label: `$(${Codicon.add.id}) ${localize('agentRun.addConfiguration', "Add Configuration")}`,
-					description: localize('agentRun.addConfigurationDesc', "Write a launch.json entry"),
-					run: () => this.commandService.executeCommand('debug.addConfiguration', launch.uri.toString()),
-				});
+		// The runners that pick a device (Flutter, Expo) or serve a plain page; package scripts are in their tool's group.
+		for (const runner of view.runners) {
+			if (runner.script && ['flutter', 'expo', 'react-native', 'static'].includes(runner.script.id)) {
+				entries.push({ id: runner.key, label: runner.label, detail: runner.script.command, icon: Codicon.play, tone: 'run', run: start(runner) });
 			}
 		}
-		const activeItem = items.find((item): item is LauncherPick => item.type !== 'separator' && 'run' in item && view.runner !== undefined && item.label.endsWith(` ${view.runner.label}`));
-		const picked = await this.quickInputService.pick(items, {
-			placeHolder: localize('agentRun.pickRunner', "Select how to run {0}", basename(target.project)),
-			matchOnDescription: true,
-			activeItem,
-			onDidTriggerItemButton: context => {
-				const runner = context.item.runner;
-				if (runner?.script) {
-					this.forgetAgentCommand(target.project, runner.script);
-					context.removeItem();
-				}
-			},
+		const groups = this.scriptGroupCache.get(target.cwd.toString());
+		if (!groups) {
+			entries.push({ id: 'loading', label: localize('agentRun.findingScripts', "Finding the project's scripts"), icon: Codicon.loading, tone: 'quiet' });
+		}
+		for (const group of groups ?? []) {
+			const own = (pkg: IProjectScriptPackage) => pkg.scripts.filter(script => !script.extra).length;
+			const leaves = (pkg: IProjectScriptPackage): IRunPopupEntry[] => pkg.scripts.map(script => ({
+				id: `script:${group.tool}:${pkg.label}:${script.name}`, label: script.name, detail: script.detail, source: pkg.label, icon: Codicon.play, tone: script.extra ? 'quiet' as const : 'run' as const,
+				run: start(scriptRunner(projectRunScript(group, pkg, script))),
+			}));
+			entries.push({
+				id: `tool:${group.tool}`, label: group.label, resource: group.packages[0].resource, count: group.packages.reduce((sum, pkg) => sum + own(pkg), 0),
+				children: group.packages.length === 1 ? leaves(group.packages[0]) : group.packages.map((pkg, index) => ({
+					id: `package:${group.tool}:${pkg.label}`, label: pkg.label, resource: pkg.resource, count: own(pkg), open: index === 0, children: leaves(pkg),
+				})),
+			});
+		}
+		const agentRan = view.runners.filter(runner => runner.key.startsWith(AGENT_RUNNER_PREFIX));
+		if (agentRan.length) {
+			entries.push({
+				id: 'agent', label: localize('agentRun.ranByAgent', "Run by the Agent"), icon: Codicon.terminal, count: agentRan.length,
+				children: agentRan.map(runner => ({
+					id: runner.key, label: runner.script!.description || runner.label, detail: runner.script!.command, icon: Codicon.play, tone: 'run' as const, run: start(runner),
+					actions: [{ icon: Codicon.close, label: localize('agentRun.forgetCommand', "Remove from This List"), run: () => this.forgetAgentCommand(target.project, runner.script!) }],
+				})),
+			});
+		}
+		const debug = this.debugEntries(target, view.runners, start);
+		if (debug.length) {
+			entries.push({ id: 'debug', label: localize('agentRun.debuggers', "Debuggers"), icon: Codicon.debugAlt, count: debug.length, children: debug });
+		}
+		entries.push({
+			id: 'ask', label: localize('agentRun.askAgent', "Let Agent Debug and Run the App"), detail: localize('agentRun.askAgentShort', "Finds how it runs, starts it, fixes what stops it"),
+			icon: Codicon.robot, run: () => this.askAgent(target),
 		});
-		await picked?.run();
+		return entries;
+	}
+
+	/** launch.json configurations, recent debugger configurations, and what the debuggers offer. */
+	private debugEntries(target: IAgentRunTarget, runners: readonly IAgentRunner[], start: (runner: IAgentRunner) => () => Promise<void>): IRunPopupEntry[] {
+		const entries: IRunPopupEntry[] = runners.filter(runner => runner.launch || runner.dynamicType)
+			.map(runner => ({ id: runner.key, label: runner.label, detail: runner.description, icon: Codicon.debugAlt, run: start(runner) }));
+		if (!this.debugService.getAdapterManager().hasEnabledDebuggers()) {
+			return entries;
+		}
+		const configManager = this.debugService.getConfigurationManager();
+		for (const provider of this.debugProviders) {
+			entries.push({
+				id: `provider:${provider.type}`, label: provider.label, detail: localize('agentRun.moreConfigs', "Pick a configuration"), icon: Codicon.folder,
+				run: async () => {
+					const pick = await provider.pick();
+					if (!pick || !await this.reviewed(target)) {
+						return;
+					}
+					await configManager.selectConfiguration(pick.launch, pick.config.name, pick.config, { type: provider.type });
+					this.setChoice(target.project, { runner: `dynamic:${provider.type}#${pick.config.name}` });
+					await this.debugService.startDebugging(pick.launch, pick.config, { startedByUser: true });
+				},
+			});
+		}
+		const launch = configManager.getLaunches().find(candidate => !candidate.hidden && candidate.workspace && isEqual(candidate.workspace.uri, target.project))
+			?? configManager.getLaunches().find(candidate => !candidate.hidden);
+		if (launch) {
+			entries.push({
+				id: 'addConfiguration', label: localize('agentRun.addConfiguration', "Add Configuration"), detail: localize('agentRun.addConfigurationDesc', "Write a launch.json entry"), icon: Codicon.add,
+				run: () => this.commandService.executeCommand('debug.addConfiguration', launch.uri.toString()),
+			});
+		}
+		return entries;
+	}
+
+	private customScripts(project: URI): readonly ICustomRunScript[] {
+		return this.readCustomScripts()[project.toString()] ?? [];
+	}
+
+	private readCustomScripts(): Record<string, readonly ICustomRunScript[]> {
+		try {
+			const parsed: unknown = JSON.parse(this.storageService.get(CUSTOM_SCRIPTS_KEY, StorageScope.PROFILE, '{}'));
+			return parsed && typeof parsed === 'object' ? parsed as Record<string, readonly ICustomRunScript[]> : {};
+		} catch {
+			return {};
+		}
+	}
+
+	private storeCustomScripts(project: URI, scripts: readonly ICustomRunScript[]): void {
+		this.storageService.store(CUSTOM_SCRIPTS_KEY, JSON.stringify({ ...this.readCustomScripts(), [project.toString()]: scripts }), StorageScope.PROFILE, StorageTarget.USER);
+		this._onDidChange.fire();
+	}
+
+	private saveCustomScript(project: URI, script: ICustomRunScript): void {
+		const scripts = this.customScripts(project);
+		this.storeCustomScripts(project, scripts.some(other => other.id === script.id) ? scripts.map(other => other.id === script.id ? script : other) : [...scripts, script]);
+	}
+
+	private removeCustomScript(project: URI, id: string): void {
+		this.storeCustomScripts(project, this.customScripts(project).filter(script => script.id !== id));
 	}
 
 	async pickDevice(target: IAgentRunTarget, forScript?: IAgentRunScript): Promise<IAgentRunDeviceChoice | undefined> {
@@ -889,7 +1036,6 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 		} catch {
 			// A chat the runtime no longer knows: its terminals ran as the user.
 		}
-		const before = this.agentCommands(target.project)[0];
 		this.updateAgentCommands(target.project, list => {
 			for (const info of terminals) {
 				const cwd = checkoutRelative(target.cwd, info.cwd);
@@ -898,13 +1044,6 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 			}
 			return list;
 		});
-		// A newer command than the Run row's (another of the agent's, or none picked) becomes the Run row's.
-		const latest = this.agentCommands(target.project)[0];
-		const picked = this.choice(target.project).runner;
-		const isNewer = !!latest && (latest.at !== before?.at || latest.command !== before?.command || latest.cwd !== before?.cwd);
-		if (isNewer && (!picked || picked.startsWith(AGENT_RUNNER_PREFIX))) {
-			this.setChoice(target.project, { runner: `script:${agentCommandScript(latest!).id}` });
-		}
 	}
 
 	private forgetAgentCommand(project: URI, script: IAgentRunScript): void {
@@ -926,10 +1065,7 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 		// The chat shows a chip for the button, not the prompt; its hover has the prompt.
 		const label = localize('agentRun.chip', "Debug and Run the App");
 		const display = { text: label, mentions: [{ kind: 'action', label, value: text }] };
-		const modelRef = resolveRunModelRef({
-			chat: this.orchestrator.getThread(sessionId)?.modelRef,
-			lastUsed: this.runtime.getActiveCatalogRef(),
-		}, this.runtime.listCatalog());
+		const modelRef = runModelRef(this.runtime, this.configurationService, { chat: this.orchestrator.getThread(sessionId)?.modelRef });
 		try {
 			await this.orchestrator.submit(sessionId, { text, display, ...(modelRef ? { modelRef } : {}) }, 'auto');
 		} catch (err) {
@@ -942,7 +1078,7 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 	//#region Runs
 
 	activeRun(project?: URI): IAgentActiveRun | undefined {
-		const own = project ? this.runs.get(project.toString()) : undefined;
+		const own = project ? this.currentRun(project) : undefined;
 		if (own && !own.ended) {
 			return this.publicRun(own);
 		}
@@ -951,14 +1087,14 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 	}
 
 	stop(run: IAgentActiveRun): void {
-		const state = this.runs.get(run.project.toString());
+		const state = this.runs.get(runKey(run.project, run.script.id));
 		if (state) {
 			this.stopState(state);
 		}
 	}
 
 	async restart(run: IAgentActiveRun): Promise<void> {
-		const state = this.runs.get(run.project.toString());
+		const state = this.runs.get(runKey(run.project, run.script.id));
 		if (!state) {
 			return;
 		}
@@ -978,11 +1114,28 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 	}
 
 	private stopState(state: IRunState): void {
-		this.runs.delete(state.project.toString());
+		this.deleteRun(state);
 		state.store.dispose();
 		state.terminal.dispose();
 		this._onDidChange.fire();
 		this.syncWatchSoon.schedule();
+	}
+
+	private deleteRun(state: IRunState): void {
+		const key = runKey(state.project, state.script.id);
+		if (this.runs.get(key) === state) {
+			this.runs.delete(key);
+		}
+	}
+
+	private projectRuns(project: URI): IRunState[] {
+		return [...this.runs.values()].filter(run => isEqual(run.project, project));
+	}
+
+	/** The project's latest live run, else its latest finished one. */
+	private currentRun(project: URI): IRunState | undefined {
+		const runs = this.projectRuns(project);
+		return runs.filter(run => !run.ended).pop() ?? runs.pop();
 	}
 
 	private publicRun(state: IRunState | undefined): IAgentActiveRun | undefined {
@@ -1110,6 +1263,27 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 	}
 
 	//#endregion
+}
+
+function runKey(project: URI, scriptId: string): string {
+	return `${project.toString()}\n${scriptId}`;
+}
+
+function scriptRunner(script: IAgentRunScript): IAgentRunner {
+	return { key: `script:${script.id}`, label: script.label, description: script.description, script };
+}
+
+/** A script from the project's tools as a run: its command, in its manifest's folder. */
+function projectRunScript(group: IProjectScriptGroup, pkg: IProjectScriptPackage, script: IProjectScript): IAgentRunScript {
+	return {
+		id: `project:${group.tool}:${pkg.label}:${script.name}`,
+		label: script.name,
+		description: pkg.label,
+		stack: 'shell',
+		devices: isWebScript(script.name, script.detail) ? ['browser'] : [],
+		command: script.command,
+		...(pkg.dir ? { cwd: pkg.dir } : {}),
+	};
 }
 
 /** What `flutter run -d` and React Native take: the UDID, or the adb serial of a running emulator. */

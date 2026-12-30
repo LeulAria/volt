@@ -27,13 +27,18 @@ import {
 	withGrouping,
 	IAgentHomeViewState,
 	isArchivedFilterActive,
+	isCloudShown,
 	isEnvironmentFilterActive,
+	isMachineShown,
+	toggleCloudFilter,
+	toggleMachineFilter,
 	isFlatGrouping,
 	localEnvironmentLabel,
 	isPrFilterActive,
 	isSourceFilterActive,
 	isStatusFilterActive,
 } from './agentHomeFilter.js';
+import { createAwsIcon } from '../cloud/cloudIcons.js';
 import { createHomeEnvironmentIcon, createHomeFolderIcon, createHomeStatusIcon } from './agentHomeIcons.js';
 import { agentHomeDensityHost } from './agentHomeDensity.js';
 
@@ -47,6 +52,17 @@ export interface IAgentHomeFilterMenuHost {
 	markAllAsRead(): void;
 	/** Makes a group for chats to be dragged into. Absent where the list has no such groups (Related Chats). */
 	newGroup?(): void;
+	/** Every chat side by side. Absent in Related Chats and while Fleet is off. */
+	openFleet?(): void;
+	/** The cloud machines that have chats in the list, each a row of the Environment filter. */
+	readonly machines?: readonly IAgentHomeFilterMachine[];
+}
+
+export interface IAgentHomeFilterMachine {
+	readonly id: string;
+	/** "AWS · t4g.medium · volt-w9b14fa" */
+	readonly label: string;
+	readonly provider: 'aws' | 'device';
 }
 
 type FlyoutKind = 'grouping' | 'thenBy' | 'ordering' | 'show' | 'status' | 'pr' | 'environment' | 'source';
@@ -132,6 +148,9 @@ export function showAgentHomeFilterMenu(
 				}, false, host.newGroup ? () => {
 					close();
 					host.newGroup?.();
+				} : undefined, host.openFleet ? () => {
+					close();
+					host.openFleet?.();
 				} : undefined);
 			};
 
@@ -209,6 +228,9 @@ function showAgentHomeFilterSheet(anchor: HTMLElement, host: IAgentHomeFilterMen
 			}, true, host.newGroup ? () => {
 				close();
 				host.newGroup?.();
+			} : undefined, host.openFleet ? () => {
+				close();
+				host.openFleet?.();
 			} : undefined);
 		}
 		sheet.layout();
@@ -250,6 +272,7 @@ function buildMainMenu(
 	onMarkRead: () => void,
 	touch = false,
 	onNewGroup?: () => void,
+	onOpenFleet?: () => void,
 ): void {
 	const view = host.view;
 	appendRow(menu, {
@@ -379,6 +402,15 @@ function buildMainMenu(
 		appendRow(menu, {
 			label: localize('voltAgent.home.filter.newGroup', "New Group"),
 			onClick: onNewGroup,
+			onHover: () => openFlyout(undefined),
+			store,
+			touch,
+		});
+	}
+	if (onOpenFleet) {
+		appendRow(menu, {
+			label: localize('voltAgent.home.filter.openFleet', "Open Fleet"),
+			onClick: onOpenFleet,
 			onHover: () => openFlyout(undefined),
 			store,
 			touch,
@@ -534,14 +566,9 @@ function renderFlyout(
 				});
 			}
 			return;
-		case 'environment':
-			appendCheckRow(flyout, {
-				label: localize('voltAgent.home.filter.cloud', "Cloud"),
-				icon: Codicon.cloud,
-				checked: view.environment.has('cloud'),
-				onClick: () => setView({ ...view, environment: toggleSet(view.environment, 'cloud') }),
-				store,
-			});
+		case 'environment': {
+			const machines = host.machines ?? [];
+			const listed = machines.map(machine => machine.id);
 			appendCheckRow(flyout, {
 				label: localEnvironmentLabel(),
 				icon: Codicon.deviceDesktop,
@@ -549,7 +576,30 @@ function renderFlyout(
 				onClick: () => setView({ ...view, environment: toggleSet(view.environment, 'local') }),
 				store,
 			});
+			// Every machine at once; with some of them hidden it reads unchecked and turns them all on.
+			appendCheckRow(flyout, {
+				label: machines.length ? localize('voltAgent.home.filter.cloudAll', "Cloud (All)") : localize('voltAgent.home.filter.cloud', "Cloud"),
+				icon: Codicon.cloud,
+				checked: isCloudShown(view, listed),
+				onClick: () => setView(toggleCloudFilter(view, listed)),
+				store,
+			});
+			if (!machines.length) {
+				return;
+			}
+			append(flyout, $('.volt-agent-home-filter-sep'));
+			append(flyout, $('.volt-agent-home-filter-heading')).textContent = localize('voltAgent.home.filter.machines', "Machines");
+			for (const machine of machines) {
+				appendCheckRow(flyout, {
+					label: machine.label,
+					icon: machine.provider === 'aws' ? providerMark() : Codicon.vm,
+					checked: isMachineShown(view, machine.id),
+					onClick: () => setView(toggleMachineFilter(view, machine.id, listed)),
+					store,
+				});
+			}
 			return;
+		}
 		case 'source':
 			appendCheckRow(flyout, {
 				label: localize('voltAgent.home.filter.sourceFolder', "Folder"),
@@ -691,6 +741,13 @@ function placeFlyout(menu: HTMLElement, flyout: HTMLElement, row: HTMLElement | 
 	flyout.style.left = `${Math.round(left - offsetParent)}px`;
 }
 
+/** The AWS mark in a row's icon slot; an element, since the row tells elements from theme icons. */
+function providerMark(): HTMLElement {
+	const mark = $('span.volt-agent-home-filter-provider');
+	mark.appendChild(createAwsIcon(14));
+	return mark;
+}
+
 function toggleSet<T>(set: ReadonlySet<T>, value: T): Set<T> {
 	const next = new Set(set);
 	if (next.has(value)) {
@@ -705,7 +762,7 @@ function groupingOptions(): { readonly id: AgentHomeGrouping; readonly label: st
 	return [
 		{ id: 'group', label: groupingLabel('group'), icon: () => Codicon.listTree },
 		{ id: 'repository', label: localize('voltAgent.home.filter.repository', "Repository"), icon: () => Codicon.folderLibrary },
-		{ id: 'workspace', label: localize('voltAgent.home.filter.workspace', "Workspace"), icon: () => createHomeFolderIcon() },
+		{ id: 'workspace', label: groupingLabel('workspace'), icon: () => createHomeFolderIcon() },
 		{ id: 'updated', label: localize('voltAgent.home.filter.updated', "Updated"), icon: () => Codicon.clock },
 		{ id: 'status', label: localize('voltAgent.home.filter.status', "Status"), icon: () => createHomeStatusIcon() },
 		{ id: 'environment', label: localize('voltAgent.home.filter.environment', "Environment"), icon: () => createHomeEnvironmentIcon() },

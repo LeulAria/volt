@@ -273,8 +273,12 @@ export class AgentServerProtocol extends Disposable {
 		});
 	}
 
-	/** Takes ownership of a new socket; it must say hello first. */
-	accept(socket: IServerSocket): void {
+	/**
+	 * Takes ownership of a new socket; it must say hello first. `session`: who the socket's upgrade
+	 * request was signed in as (a browser's session cookie), for a page that was given no token: its
+	 * hello carries `sessionToken` instead.
+	 */
+	accept(socket: IServerSocket, session?: { readonly auth: IAgentServerAuth; readonly sessionToken: string }): void {
 		const connectionId = this.nextConnectionId++;
 		let client: IClient | undefined;
 		const timer = setTimeout(() => {
@@ -286,7 +290,7 @@ export class AgentServerProtocol extends Disposable {
 		this.socketListeners.set(connectionId, listeners);
 		listeners.push(socket.onMessage(text => {
 			if (!client) {
-				client = this.onHello(connectionId, socket, text);
+				client = this.onHello(connectionId, socket, text, session);
 				if (client) {
 					clearTimeout(timer);
 				}
@@ -336,13 +340,15 @@ export class AgentServerProtocol extends Disposable {
 		}
 	}
 
-	private onHello(connectionId: number, socket: IServerSocket, text: string): IClient | undefined {
+	private onHello(connectionId: number, socket: IServerSocket, text: string, session?: { readonly auth: IAgentServerAuth; readonly sessionToken: string }): IClient | undefined {
 		const frame = parseFrame<AgentServerClientFrame>(text);
 		if (!isValidHello(frame)) {
 			socket.close(AgentServerCloseCode.BadHello, 'expected hello');
 			return undefined;
 		}
-		const auth: IAgentServerAuth | undefined = tokensEqual(frame.token, this.options.token) ? { role: 'owner' } : this.options.authorize?.(frame.token);
+		const auth: IAgentServerAuth | undefined = tokensEqual(frame.token, this.options.token) ? { role: 'owner' }
+			: session && tokensEqual(frame.token, session.sessionToken) ? session.auth
+				: this.options.authorize?.(frame.token);
 		if (!auth) {
 			socket.close(AgentServerCloseCode.Unauthorized, 'bad token');
 			return undefined;

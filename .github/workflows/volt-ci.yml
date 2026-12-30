@@ -463,6 +463,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run test:releases
 
+      - name: Volt link tests
+        if: ${{ !cancelled() }}
+        run: npm run test:links
+
+      - name: Screenshots exist
+        if: ${{ !cancelled() }}
+        run: npm run test:shots && npm run check:shots
+
       - name: Build
         if: ${{ !cancelled() }}
         run: npm run build
@@ -492,6 +500,11 @@ jobs:
       - name: Type check the app
         working-directory: apps/mobile
         run: npm run typecheck
+
+      - name: App tests
+        if: ${{ !cancelled() }}
+        working-directory: apps/mobile
+        run: npm test
 
       # The widgets ship inside the app and install without TypeScript of their own, so the app's
       # TypeScript and @types check them.
@@ -532,6 +545,13 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: apps/relay/package-lock.json
+
+      # The relay's database store needs @libsql/client.
+      - name: Install
+        working-directory: apps/relay
+        run: npm ci --no-audit --no-fund
 
       - name: Test
         working-directory: apps/relay

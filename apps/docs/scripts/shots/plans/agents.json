@@ -1,0 +1,705 @@
+{
+  "section": "agents",
+  "shots": [
+    {
+      "id": "agents/chats-3",
+      "page": "agents/chats.mdx",
+      "alt": "The snooze menu of a chat, with times such as In 1 hour, In 3 hours and Tomorrow",
+      "caption": "Snooze hides a chat until the time you pick.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "after": 2500
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context",
+          "after": 400
+        },
+        {
+          "type": "List the routes in server/index.js in one short table. Do not change anything."
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "wait": 8000
+        },
+        {
+          "waitFor": "/Worked for \\d/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 360000
+        },
+        {
+          "eval": "(() => { const icon = document.querySelector('.volt-agent-home-row .codicon-clock'); (icon.closest('button, a, [role=button]') ?? icon).click(); return true; })()"
+        },
+        {
+          "waitFor": "!!document.querySelector('.volt-agent-snooze-menu')",
+          "timeout": 5000
+        },
+        {
+          "move": [900, 700]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "agents/composer-2",
+      "page": "agents/composer.mdx",
+      "alt": "The mention menu open over the composer, listing files, chats, terminals and more",
+      "caption": "Type @ to add files, chats, terminals and more.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "after": 2500
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context",
+          "after": 400
+        },
+        {
+          "type": "Fix the discount in @"
+        },
+        {
+          "wait": 1500
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "agents/composer-3",
+      "page": "agents/composer.mdx",
+      "alt": "The Add menu open over the composer, with the modes, then Add to Message and Open Beside the Chat",
+      "caption": "The plus button: modes, context and surfaces in one menu.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "after": 2500
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context",
+          "after": 400
+        },
+        {
+          "type": "Fix the SAVE20 bug in src/cart.js and run npm test"
+        },
+        {
+          "click": "Add",
+          "after": 1200
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "agents/context-and-compaction-2",
+      "page": "agents/context-and-compaction.mdx",
+      "alt": "The Context Usage card open over a chat, with a bar split into what fills the window and Compact context below it",
+      "caption": "Click the meter to see what fills the window.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "after": 2500
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context",
+          "after": 400
+        },
+        {
+          "type": "Read src/cart.js, src/format.js, server/index.js and test/cart.test.js, then explain how a cart total is calculated. Do not change anything."
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "wait": 8000
+        },
+        {
+          "waitFor": "/Worked for \\d/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 360000
+        },
+        {
+          "eval": "(() => { document.querySelector('.volt-agent-context-meter').click(); return true; })()"
+        },
+        {
+          "waitFor": "!!document.querySelector('.volt-agent-context-panel')",
+          "timeout": 5000
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "agents/models-and-providers-2",
+      "page": "agents/models-and-providers.mdx",
+      "alt": "The model picker open over the composer",
+      "caption": "The model picker lists every model you left switched on.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "after": 2500
+        },
+        {
+          "clickMatch": "^(Grok|Sonnet|Opus|Haiku|Fable) \\d",
+          "after": 1200
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "agents/models-and-providers-3",
+      "page": "agents/models-and-providers.mdx",
+      "alt": "A model's options open from the model picker, with the Effort levels",
+      "caption": "A model's options: effort, and context or speed where the model offers them.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "after": 2500
+        },
+        {
+          "clickMatch": "^(Grok|Sonnet|Opus|Haiku|Fable) \\d",
+          "after": 1200
+        },
+        {
+          "click": "Claude",
+          "in": ".monaco-workbench",
+          "optional": true,
+          "after": 800
+        },
+        {
+          "eval": "(() => { document.querySelector('[aria-label^=\"Edit \"][aria-label*=\"Opus\"], [aria-label^=\"Edit \"][aria-label*=\"Sonnet\"], [aria-label^=\"Edit \"][aria-label*=\"Grok\"]').click(); return true; })()"
+        },
+        {
+          "wait": 1000
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "agents/modes-and-access-2",
+      "page": "agents/modes-and-access.mdx",
+      "alt": "The access picker open under the composer, with the access modes and the sandbox rows",
+      "caption": "The access picker sets what the agent may do without asking.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "after": 2500
+        },
+        {
+          "click": "Full access",
+          "after": 1200
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "agents/modes-and-access-3",
+      "page": "agents/modes-and-access.mdx",
+      "alt": "The Add menu open in the composer, with the modes at the top",
+      "caption": "The modes are at the top of the Add menu.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "after": 2500
+        },
+        {
+          "click": "Add",
+          "after": 1200
+        },
+        {
+          "hover": "Plan"
+        },
+        {
+          "wait": 600
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "agents/modes-and-access-4",
+      "page": "agents/modes-and-access.mdx",
+      "alt": "A plan card in a chat, with buttons to approve, revise and edit the plan",
+      "caption": "Nothing is built until you approve the plan.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "after": 2500
+        },
+        {
+          "click": "Add",
+          "after": 1200
+        },
+        {
+          "click": "Plan",
+          "after": 800
+        },
+        {
+          "eval": "(() => { document.querySelector('.volt-agent-composer [contenteditable=true], .volt-agent-composer textarea, [contenteditable=true]')?.focus(); return true; })()"
+        },
+        {
+          "type": "Plan how to add a FREESHIP discount code to src/cart.js, with tests. Keep the plan to five short steps."
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "waitFor": "/Approve & implement|Keep planning/.test(document.querySelector('.monaco-workbench')?.innerText || '')",
+          "timeout": 360000
+        },
+        {
+          "wait": 1500
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "agents/modes-and-access-5",
+      "page": "agents/modes-and-access.mdx",
+      "alt": "The Questions tray above the composer, with a question and its choices",
+      "caption": "Pick an answer, or choose Other... to type your own.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "after": 2500
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context",
+          "after": 400
+        },
+        {
+          "type": "Before you change anything, use your question tool to ask me how SAVE20 should round the total, with three choices and one recommended."
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "waitFor": "/Other\\.\\.\\./.test(document.querySelector('.monaco-workbench')?.innerText || '')",
+          "timeout": 240000
+        },
+        {
+          "wait": 1000
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "agents/queue-and-steering",
+      "page": "agents/queue-and-steering.mdx",
+      "alt": "Three queued messages above the composer while the agent works",
+      "caption": "Queued messages wait above the composer until the turn ends.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "after": 2500
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context",
+          "after": 400
+        },
+        {
+          "type": "Read every file in this project one by one, then write a detailed code review of each. Do not change anything."
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "wait": 4000
+        },
+        {
+          "type": "Add a loading state to the checkout button"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "wait": 800
+        },
+        {
+          "type": "Add a link home to the 404 page"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "wait": 800
+        },
+        {
+          "type": "Write a test for an empty cart"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "waitFor": "!!document.querySelector('.volt-agent-queue-head')",
+          "timeout": 10000
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "agents/queue-and-steering-2",
+      "page": "agents/queue-and-steering.mdx",
+      "alt": "The queue after choosing Start Multitasking, with a ticked checkbox on each queued message",
+      "caption": "Ticked messages each go to their own agent when you press Send.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "after": 2500
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context",
+          "after": 400
+        },
+        {
+          "type": "Read every file in this project one by one, then write a detailed code review of each. Do not change anything."
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "wait": 4000
+        },
+        {
+          "type": "Add a loading state to the checkout button"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "wait": 800
+        },
+        {
+          "type": "Add a link home to the 404 page"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "wait": 800
+        },
+        {
+          "type": "Write a test for an empty cart"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "waitFor": "!!document.querySelector('.volt-agent-queue-head')",
+          "timeout": 10000
+        },
+        {
+          "click": "Start Multitasking",
+          "after": 1000
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "agents/side-chats-and-subagents-2",
+      "page": "agents/side-chats-and-subagents.mdx",
+      "alt": "A side chat open in the right panel beside the main chat",
+      "caption": "A side chat, open beside the main one.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "after": 2500
+        },
+        {
+          "click": "Plan, Build, / for skills, @ for context",
+          "after": 400
+        },
+        {
+          "type": "Explain how src/cart.js applies the SAVE20 code. Do not change anything."
+        },
+        {
+          "click": "Send"
+        },
+        {
+          "wait": 8000
+        },
+        {
+          "waitFor": "/Worked for \\d/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 360000
+        },
+        {
+          "key": "Ctrl+Alt+N"
+        },
+        {
+          "wait": 3000
+        },
+        {
+          "type": "Which test covers this code?"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "wait": 8000
+        },
+        {
+          "waitFor": "/Worked for \\d/.test(document.querySelector('.monaco-workbench').innerText)",
+          "timeout": 360000
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "agents/side-chats-and-subagents-3",
+      "page": "agents/side-chats-and-subagents.mdx",
+      "alt": "The Orchestration page of Volt Settings, with how many agents this machine runs at once and the subagent limits",
+      "caption": "Orchestration: how many agents run at once, and what they may spend.",
+      "scene": [
+        {
+          "palette": "Preferences: Volt Settings",
+          "after": 2500
+        },
+        {
+          "click": "Volt",
+          "in": ".volt-settings-nav",
+          "after": 1000
+        },
+        {
+          "click": "Orchestration",
+          "in": ".volt-settings-inspect-list",
+          "after": 1500
+        },
+        {
+          "move": [1400, 860]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "agents/tab-prediction-2",
+      "page": "agents/tab-prediction.mdx",
+      "alt": "The Tab and Prediction page of Volt Settings",
+      "caption": "The Tab & Prediction page of Volt Settings.",
+      "scene": [
+        {
+          "palette": "Preferences: Volt Settings",
+          "after": 2500
+        },
+        {
+          "click": "Volt",
+          "in": ".volt-settings-nav",
+          "after": 1000
+        },
+        {
+          "click": "Tab & Prediction",
+          "in": ".volt-settings-inspect-list",
+          "after": 1500
+        },
+        {
+          "move": [1400, 860]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "agents/voice-2",
+      "page": "agents/voice.mdx",
+      "alt": "A voice chat in progress, with the call tray above the composer",
+      "caption": "A voice chat in progress.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "after": 2500
+        },
+        {
+          "click": "Start voice chat",
+          "after": 2000
+        },
+        {
+          "waitFor": "/\\d:\\d\\d/.test(document.querySelector('.monaco-workbench')?.innerText || '')",
+          "timeout": 30000
+        },
+        {
+          "wait": 4000
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null,
+      "post": [
+        {
+          "click": "Return",
+          "optional": true,
+          "after": 1500
+        },
+        {
+          "click": "Hang up",
+          "optional": true,
+          "after": 1000
+        },
+        {
+          "key": "Escape"
+        }
+      ]
+    },
+    {
+      "id": "agents/voice-3",
+      "page": "agents/voice.mdx",
+      "alt": "The Voice page of Volt Settings, with the voice model and agent voice settings",
+      "caption": "The Voice page: who hears you and who speaks.",
+      "scene": [
+        {
+          "palette": "Preferences: Volt Settings",
+          "after": 2500
+        },
+        {
+          "click": "Volt",
+          "in": ".volt-settings-nav",
+          "after": 1000
+        },
+        {
+          "click": "Voice",
+          "in": ".volt-settings-inspect-list",
+          "after": 1500
+        },
+        {
+          "move": [1400, 860]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "agents/worktrees-and-run-groups-3",
+      "page": "agents/worktrees-and-run-groups.mdx",
+      "alt": "The Run on menu open at the composer of a new chat, with This Mac and New Worktree",
+      "caption": "Choose New Worktree before you send the first message.",
+      "scene": [
+        {
+          "click": "New Chat (\u2318N)",
+          "after": 2500
+        },
+        {
+          "eval": "(() => { const pick = [...document.querySelectorAll('.volt-agent-landing-pick')].find(e => /This Mac|This PC/.test(e.innerText)); pick.click(); return true; })()"
+        },
+        {
+          "waitFor": "/New Worktree/.test(document.querySelector('.monaco-workbench')?.innerText || '')",
+          "timeout": 5000
+        },
+        {
+          "move": [200, 700]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "agents/worktrees-and-run-groups-4",
+      "page": "agents/worktrees-and-run-groups.mdx",
+      "alt": "The Worktrees page of Volt Settings, with Max Worktrees and Max Total Size under Cleanup",
+      "caption": "The Worktrees page sets how many worktrees Volt keeps.",
+      "scene": [
+        {
+          "palette": "Preferences: Volt Settings",
+          "after": 2500
+        },
+        {
+          "click": "Volt",
+          "in": ".volt-settings-nav",
+          "after": 1000
+        },
+        {
+          "click": "Worktrees",
+          "in": ".volt-settings-inspect-list",
+          "after": 1500
+        },
+        {
+          "move": [1400, 860]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+---
+title: Bluesky
+description: >-
+  Connect a Bluesky bot account to Volt with its handle and an app password that may read direct messages, and start
+  chats from Bluesky's direct messages.
+icon: MessagesSquare
+---
+
+Send the bot's account a direct message on Bluesky to start a chat. Volt reads and writes only direct messages, never posts.
+
+Bluesky is in preview. Pairing, projects and approvals work as on [Slack and Telegram](/docs/tools/slack-and-telegram).
+
+## Set it up
+
+<Steps>
+<Step>
+
+### Make an account for the bot
+
+Sign up for a second account. In its chat settings, allow direct messages from the people who will use it.
+
+</Step>
+<Step>
+
+### Make an app password
+
+As the bot, open **Settings > Privacy and security > App passwords** and add one. Tick **Allow access to your direct
+messages**. Copy the password. Bluesky shows it once.
+
+</Step>
+<Step>
+
+### Connect it in Volt
+
+Open **Library > Connected > Connect a Chat App** and pick **Bluesky**.
+
+| Field in Volt | Value |
+| --- | --- |
+| **Handle** | The bot's handle, such as `volt-bot.bsky.social` |
+| **App password** | The app password, not the account's own |
+| **Service address** | Leave `https://bsky.social`, unless the account is on another server |
+
+</Step>
+</Steps>
+
+An app password can't delete the account or change its password. Without the direct message permission it can't read chats at
+all, so Volt needs that box ticked.
+
+## Example: ask from your phone
+
+```text
+#shop is anything in the last three commits risky to deploy today? Answer in two sentences.
+```
+
+A direct message is one running conversation. To start another chat, write `new task: ...`.
+
+## Limits
+
+- Direct messages with one person only.
+- Volt looks for new messages every 3 seconds, and every 10 seconds after 10 quiet minutes.
+- A message holds 1,000 characters.
+- No threads, no buttons and no edited messages. Approvals open with **Review in Volt**.
+- Bluesky's direct messages are not end-to-end encrypted.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| The sign-in is refused | Use an app password, and write the handle without `@`. |
+| It connects but can't read messages | Make a new app password with the direct message box ticked. |
+| You can't write to the bot | Its chat settings must allow messages from you. By default only people it follows may write. |
+
+## Next steps
+
+<Cards>
+  <Card title="Slack and Telegram" href="/docs/tools/slack-and-telegram" description="Threads, pairing, projects and approvals." />
+  <Card title="Chat apps" href="/docs/tools/chat-apps" description="Every app and what it can do." />
+</Cards>

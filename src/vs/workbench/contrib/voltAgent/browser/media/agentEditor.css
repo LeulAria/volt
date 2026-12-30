@@ -471,6 +471,7 @@
 
 .volt-agent-scrollable-content {
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 }
 
 .volt-agent-scrollable-content::-webkit-scrollbar {
@@ -528,16 +529,13 @@
 }
 
 /*
- * Sent cards pin to the top of the scroller with 10px above the bubble.
- * Horizontal margins keep the sticky box aligned with the scroller.
- * No negative top margin: sticky
- * offsets the margin edge, which left a strip above the card where scrolled
- * text showed through.
+ * Sent cards scroll away with their replies (the user asked for no pinned prompt). Not sticky, so
+ * AgentThreadView.syncStuckTurns never sees one displaced: nothing is marked `stuck`, no reply is
+ * faded under it, and sticky headers in replies pin at the very top. 10px above the bubble;
+ * horizontal margins keep the box aligned with the scroller.
  */
 .volt-agent-turn.user {
-	position: sticky;
-	top: 0;
-	z-index: 5;
+	position: relative;
 	width: auto;
 	max-width: none;
 	margin: 0 calc(-1 * var(--volt-look-chat-gutter, 20px)) -8px;
@@ -567,12 +565,48 @@
 	initial-value: 0px;
 }
 
+/* The hidden strip below the pinned card and how far the fade runs after it. A document card (agentMarkdown.css)
+ * crossing them moves both (AgentThreadView.syncStuckTurns): the cut then follows its stuck header. */
+@property --volt-sticky-fade-gap {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 10px;
+}
+
+@property --volt-sticky-fade-length {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 24px;
+}
+
 /* `volt-under-stuck`: a reply under the pinned card, or, of a tall reply, each row in the card's band
  * (AgentThreadView.syncStuckTurns). Never the whole of a long reply: a masked element is a GPU layer and a
  * mask of its own size, redrawn on every scrolled frame. */
 .volt-agent-exchange.has-stuck-turn .volt-under-stuck {
-	-webkit-mask-image: linear-gradient(to bottom, transparent 0px, transparent calc(var(--volt-sticky-fade-end, 0px) + 10px), #000 calc(var(--volt-sticky-fade-end, 0px) + 34px));
-	mask-image: linear-gradient(to bottom, transparent 0px, transparent calc(var(--volt-sticky-fade-end, 0px) + 10px), #000 calc(var(--volt-sticky-fade-end, 0px) + 34px));
+	-webkit-mask-image: linear-gradient(to bottom, transparent 0px, transparent calc(var(--volt-sticky-fade-end) + var(--volt-sticky-fade-gap)), #000 calc(var(--volt-sticky-fade-end) + var(--volt-sticky-fade-gap) + var(--volt-sticky-fade-length)));
+	mask-image: linear-gradient(to bottom, transparent 0px, transparent calc(var(--volt-sticky-fade-end) + var(--volt-sticky-fade-gap)), #000 calc(var(--volt-sticky-fade-end) + var(--volt-sticky-fade-gap) + var(--volt-sticky-fade-length)));
+}
+
+/* The top corner radius of the block whose header is stuck at the cut (read from it by the thread view). */
+@property --volt-sticky-corner {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 8px;
+}
+
+/* `volt-doc-stuck`: the sticky header of a block in this row (agentMarkdown.css `.volt-md-sticky-head`) is stuck
+ * at the cut. The cut takes the header's top corners (everything below them, the strip between them, and a disc
+ * in each), so the body never shows beside them. The calc is repeated, not a shared custom property: that one
+ * would inherit and restyle the whole block. */
+.volt-agent-exchange.has-stuck-turn .volt-under-stuck.volt-doc-stuck {
+	-webkit-mask-image: linear-gradient(to bottom, transparent calc(var(--volt-sticky-fade-end) + var(--volt-sticky-fade-gap) + var(--volt-sticky-corner)), #000 calc(var(--volt-sticky-fade-end) + var(--volt-sticky-fade-gap) + var(--volt-sticky-corner))), linear-gradient(to bottom, transparent calc(var(--volt-sticky-fade-end) + var(--volt-sticky-fade-gap)), #000 calc(var(--volt-sticky-fade-end) + var(--volt-sticky-fade-gap))), radial-gradient(circle var(--volt-sticky-corner) at var(--volt-sticky-corner) calc(var(--volt-sticky-fade-end) + var(--volt-sticky-fade-gap) + var(--volt-sticky-corner)), #000 calc(var(--volt-sticky-corner) - 0.5px), transparent var(--volt-sticky-corner)), radial-gradient(circle var(--volt-sticky-corner) at calc(100% - var(--volt-sticky-corner)) calc(var(--volt-sticky-fade-end) + var(--volt-sticky-fade-gap) + var(--volt-sticky-corner)), #000 calc(var(--volt-sticky-corner) - 0.5px), transparent var(--volt-sticky-corner));
+	mask-image: linear-gradient(to bottom, transparent calc(var(--volt-sticky-fade-end) + var(--volt-sticky-fade-gap) + var(--volt-sticky-corner)), #000 calc(var(--volt-sticky-fade-end) + var(--volt-sticky-fade-gap) + var(--volt-sticky-corner))), linear-gradient(to bottom, transparent calc(var(--volt-sticky-fade-end) + var(--volt-sticky-fade-gap)), #000 calc(var(--volt-sticky-fade-end) + var(--volt-sticky-fade-gap))), radial-gradient(circle var(--volt-sticky-corner) at var(--volt-sticky-corner) calc(var(--volt-sticky-fade-end) + var(--volt-sticky-fade-gap) + var(--volt-sticky-corner)), #000 calc(var(--volt-sticky-corner) - 0.5px), transparent var(--volt-sticky-corner)), radial-gradient(circle var(--volt-sticky-corner) at calc(100% - var(--volt-sticky-corner)) calc(var(--volt-sticky-fade-end) + var(--volt-sticky-fade-gap) + var(--volt-sticky-corner)), #000 calc(var(--volt-sticky-corner) - 0.5px), transparent var(--volt-sticky-corner));
+	-webkit-mask-size: 100% 100%, calc(100% - 2 * var(--volt-sticky-corner)) 100%, 100% 100%, 100% 100%;
+	mask-size: 100% 100%, calc(100% - 2 * var(--volt-sticky-corner)) 100%, 100% 100%, 100% 100%;
+	-webkit-mask-position: 0 0, var(--volt-sticky-corner) 0, 0 0, 0 0;
+	mask-position: 0 0, var(--volt-sticky-corner) 0, 0 0, 0 0;
+	-webkit-mask-repeat: no-repeat;
+	mask-repeat: no-repeat;
 }
 
 .volt-agent-turn.user .volt-agent-user-row {
@@ -587,6 +621,8 @@
 .volt-agent-user-row {
 	display: flex;
 	align-items: center;
+	/* A sent message is a pill at the right edge of the column, as wide as its text. */
+	justify-content: flex-end;
 	gap: 8px;
 	width: 100%;
 	min-width: 0;
@@ -599,19 +635,27 @@
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	flex: 1;
-	width: 100%;
+	flex: 0 1 auto;
+	width: auto;
+	max-width: 80%;
 	min-width: 0;
 	min-height: 0;
-	border: 1px solid rgba(255, 255, 255, 0.1);
+	border: 0;
 	/* Same corners as the edit composer it turns into (.volt-agent-edit-slot .volt-agent-input-box). */
-	border-radius: var(--volt-look-chat-user-bubble-radius, 8px) !important;
+	border-radius: var(--volt-look-chat-user-bubble-radius, 20px) !important;
 	background: var(--volt-user-bubble-bg);
 	padding: var(--volt-look-chat-user-bubble-padding-y, 8px) var(--volt-look-chat-user-bubble-padding-x, 12px);
-	box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
 	box-sizing: border-box;
-	overflow: hidden;
+	/* Rewind sits outside the pill, to its left, so the pill is not clipped. */
+	overflow: visible;
 	isolation: isolate;
+	transition: background-color 120ms ease;
+	transform-origin: top right;
+}
+
+/* Stop holds the right end of the running prompt: the text makes room for it. */
+.volt-agent-turn.user.running .volt-agent-bubble {
+	padding-right: 38px;
 }
 
 .volt-agent-turn.user.stuck .volt-agent-bubble {
@@ -623,8 +667,6 @@
 .monaco-workbench.hc-light .volt-agent-turn.user .volt-agent-bubble {
 	--volt-user-bubble-bg: rgba(236, 236, 236, 0.82);
 	background: var(--volt-user-bubble-bg);
-	border-color: rgba(0, 0, 0, 0.12);
-	box-shadow: none;
 }
 
 .monaco-workbench.vs .volt-agent-turn.user.stuck .volt-agent-bubble,
@@ -651,8 +693,8 @@
  * Centred on the last text line, beside Read more: the bubble's 8px padding less half of (24px - the 22px line). */
 .volt-agent-user-stop {
 	position: absolute;
-	right: 5px;
-	bottom: 7px;
+	right: 8px;
+	bottom: 8px;
 	z-index: 3;
 	width: 24px;
 	height: 24px;
@@ -699,12 +741,11 @@
 }
 
 .volt-agent-turn.user.editable .volt-agent-bubble:hover {
-	border-color: rgba(255, 255, 255, 0.12);
+	background: color-mix(in srgb, var(--vscode-foreground) 4%, var(--volt-user-bubble-bg));
 }
 
-.monaco-workbench.vs .volt-agent-turn.user.editable .volt-agent-bubble:hover,
-.monaco-workbench.hc-light .volt-agent-turn.user.editable .volt-agent-bubble:hover {
-	border-color: rgba(0, 0, 0, 0.12);
+.volt-agent-turn.user.editable.stuck .volt-agent-bubble:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 4%, var(--volt-surface-raised-solid)) !important;
 }
 
 .volt-agent-turn.user.editing {
@@ -715,6 +756,9 @@
 	max-width: 728px;
 	max-height: 200px;
 	margin: 0 auto;
+	/* The edit box opens from the pill, at the right edge, and takes most of the column. */
+	padding-left: 18%;
+	box-sizing: border-box;
 	overflow: hidden;
 }
 
@@ -756,13 +800,14 @@
 	margin: 0 !important;
 	padding: 8px 10px !important;
 	border: 1px solid rgba(255, 255, 255, 0.1) !important;
-	border-radius: var(--volt-look-chat-user-bubble-radius, 8px) !important;
+	border-radius: var(--volt-look-chat-user-bubble-radius, 20px) !important;
 	background: var(--volt-surface-raised) !important;
 	box-shadow: none !important;
 	backdrop-filter: none !important;
 	-webkit-backdrop-filter: none !important;
 	outline: none !important;
 	box-sizing: border-box;
+	transform-origin: top right;
 	overflow: hidden !important;
 }
 
@@ -829,6 +874,8 @@
 .volt-agent-input-box.editing .volt-agent-attach-btn,
 .volt-agent-edit-slot .volt-agent-mic-btn,
 .volt-agent-input-box.editing .volt-agent-mic-btn,
+.volt-agent-edit-slot .volt-agent-notes-btn,
+.volt-agent-input-box.editing .volt-agent-notes-btn,
 .volt-agent-input-box.editing .volt-agent-queue-bar {
 	display: none !important;
 }
@@ -1008,10 +1055,10 @@
 .volt-agent-turn.user .volt-agent-text {
 	white-space: pre-wrap;
 	font-size: 14px;
-	line-height: 22px;
-	font-weight: 300;
+	line-height: 24px;
+	font-weight: 400;
 	display: block;
-	min-height: 22px;
+	min-height: 24px;
 }
 
 .volt-agent-user-clip {
@@ -1049,11 +1096,11 @@
 	line-clamp: 2;
 	overflow: hidden;
 	-webkit-mask:
-		linear-gradient(#000, #000) top / 100% calc(100% - 22px) no-repeat,
-		linear-gradient(to left, transparent 92px, #000 124px) bottom / 100% 22px no-repeat;
+		linear-gradient(#000, #000) top / 100% calc(100% - 24px) no-repeat,
+		linear-gradient(to left, transparent 92px, #000 124px) bottom / 100% 24px no-repeat;
 	mask:
-		linear-gradient(#000, #000) top / 100% calc(100% - 22px) no-repeat,
-		linear-gradient(to left, transparent 92px, #000 124px) bottom / 100% 22px no-repeat;
+		linear-gradient(#000, #000) top / 100% calc(100% - 24px) no-repeat,
+		linear-gradient(to left, transparent 92px, #000 124px) bottom / 100% 24px no-repeat;
 }
 
 .volt-agent-user-read-more {
@@ -1061,7 +1108,7 @@
 	position: absolute;
 	right: 0;
 	bottom: 0;
-	height: 22px;
+	height: 24px;
 	align-items: center;
 	gap: 5px;
 	margin: 0;
@@ -1072,7 +1119,7 @@
 	font: inherit;
 	font-size: 12px;
 	font-weight: 500;
-	line-height: 22px;
+	line-height: 24px;
 	opacity: 0.7;
 	cursor: pointer;
 }
@@ -1097,22 +1144,6 @@
 
 .volt-agent-turn.user .volt-agent-bubble.clamped .volt-agent-user-read-more {
 	display: inline-flex;
-}
-
-/* Stop (while the prompt runs) or Rewind holds the corner, so Read more (and its fade) sits left of it. */
-.volt-agent-turn.user.running .volt-agent-bubble.clamped .volt-agent-user-read-more,
-.volt-agent-turn.user.has-rewind .volt-agent-bubble.clamped .volt-agent-user-read-more {
-	right: 24px;
-}
-
-.volt-agent-turn.user.running .volt-agent-bubble.clamped .volt-agent-text,
-.volt-agent-turn.user.has-rewind .volt-agent-bubble.clamped .volt-agent-text {
-	-webkit-mask:
-		linear-gradient(#000, #000) top / 100% calc(100% - 22px) no-repeat,
-		linear-gradient(to left, transparent 116px, #000 148px) bottom / 100% 22px no-repeat;
-	mask:
-		linear-gradient(#000, #000) top / 100% calc(100% - 22px) no-repeat,
-		linear-gradient(to left, transparent 116px, #000 148px) bottom / 100% 22px no-repeat;
 }
 
 .volt-agent-turn.user .volt-agent-text > .volt-agent-searchable {
@@ -1330,23 +1361,23 @@ pre.volt-agent-searchable {
 	display: flex;
 	align-items: center;
 	justify-content: flex-start;
-	gap: 2px;
+	gap: 6px;
 	width: 100%;
-	margin-top: 4px;
-	min-height: 22px;
+	margin-top: 8px;
+	min-height: 24px;
 }
 
 .volt-agent-ago {
-	font-size: 11px;
-	line-height: 22px;
-	color: var(--vscode-descriptionForeground);
-	margin-left: 6px;
+	font-size: 14px;
+	line-height: 24px;
+	color: var(--volt-md-fg-tertiary, var(--vscode-descriptionForeground));
+	margin-left: 8px;
 	margin-right: 2px;
 }
 
 .volt-agent-footer-btn {
 	width: 20px;
-	height: 22px;
+	height: 24px;
 	padding: 0;
 	border: 0;
 	border-radius: 4px;
@@ -1380,7 +1411,7 @@ pre.volt-agent-searchable {
 }
 
 .volt-agent-footer-btn .codicon {
-	font-size: 14px;
+	font-size: 16px;
 }
 
 .volt-agent-footer-btn .volt-agent-svg-icon,
@@ -2088,6 +2119,32 @@ pre.volt-agent-searchable {
 	min-width: 0;
 	position: relative;
 	background: transparent;
+}
+
+/* A table that fits its column (`fits`, measured by AgentThreadView as it reaches the pinned card) has no
+ * scroller, so its column header can stick below that card (agentMarkdown.css `.volt-md-sticky-head`). Borders
+ * are drawn per cell there: collapsed borders stay behind when a header sticks. */
+.volt-agent-table-wrap.volt-md-sticky-card.fits {
+	overflow: visible;
+}
+
+.volt-agent-table-wrap.fits table {
+	border-collapse: separate;
+	border-spacing: 0;
+}
+
+/* Stuck: rows pass under the header, so it gets the card fill, its own top edge and the frame's corners. */
+.volt-agent-table-wrap.fits.stuck thead th {
+	background: var(--vscode-editor-background);
+	box-shadow: inset 0 1px 0 var(--volt-table-border, color-mix(in srgb, var(--vscode-foreground) 14%, transparent));
+}
+
+.volt-agent-table-wrap.fits.stuck thead th:first-child {
+	border-top-left-radius: 7px;
+}
+
+.volt-agent-table-wrap.fits.stuck thead th:last-child {
+	border-top-right-radius: 7px;
 }
 
 .volt-agent-table-wrap::-webkit-scrollbar,
@@ -2899,6 +2956,7 @@ pre.volt-agent-searchable {
 	min-width: 0;
 	max-width: 100%;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 }
 
 .volt-agent-block.terminal .volt-agent-term-body {
@@ -2972,6 +3030,7 @@ pre.volt-agent-searchable {
 	flex-direction: column;
 	gap: 10px;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 }
 
 .volt-agent-term-output {
@@ -5515,6 +5574,20 @@ pre.volt-agent-searchable {
 	display: block;
 }
 
+/* Notes, before the mic: the same narrow button, its notepad the mic's size. */
+.volt-agent-notes-btn {
+	width: 18px;
+	height: 26px;
+	margin-right: 4px;
+}
+
+.volt-agent-notes-btn .volt-agent-svg-icon,
+.volt-agent-notes-btn .volt-agent-svg-icon svg {
+	width: 16px;
+	height: 16px;
+	display: block;
+}
+
 .volt-agent-toolbar-end .volt-agent-send {
 	margin-left: 6px;
 }
@@ -5941,9 +6014,11 @@ pre.volt-agent-searchable {
 	display: flex;
 	align-items: center;
 	justify-content: flex-start;
-	flex-wrap: wrap;
+	/* One row, always: the long names (project, branch, runner) give way with an ellipsis. */
+	flex-wrap: nowrap;
 	gap: 2px;
 	width: 100%;
+	min-width: 0;
 	max-width: 720px;
 	margin: 0 auto 10px;
 	padding: 0 4px;
@@ -5964,6 +6039,8 @@ pre.volt-agent-searchable {
 	align-items: center;
 	gap: 4px;
 	height: 22px;
+	flex: 0 1 auto;
+	min-width: 0;
 	max-width: 220px;
 	padding: 0 6px;
 	border: 0;
@@ -5979,13 +6056,17 @@ pre.volt-agent-searchable {
 	border-radius: 6px;
 }
 
-/* The permissions picker joins the row in a new chat (agentEditor.ts placeAccess). */
+/* The permissions picker joins the row in a new chat (agentEditor.ts placeAccess). Short: it keeps its width. */
 .volt-agent-landing-chrome .volt-agent-status-access {
+	flex: 0 0 auto;
+	white-space: nowrap;
 	padding: 0 6px;
 	color: color-mix(in srgb, var(--vscode-foreground) 68%, transparent);
 }
 
 .volt-agent-landing-pick .label {
+	flex: 0 1 auto;
+	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -6016,6 +6097,11 @@ pre.volt-agent-searchable {
 
 .volt-agent-landing-pick .trigger-icon .codicon {
 	font-size: 13px;
+}
+
+.volt-agent-landing-pick .trigger-icon .volt-aws-icon {
+	display: block;
+	flex-shrink: 0;
 }
 
 /* This Mac: the same 13px as the access trigger's lock. */
@@ -6724,6 +6810,7 @@ pre.volt-agent-searchable {
 	padding: 2px 0 0 8px;
 	overflow-x: auto;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 }
 
 .volt-agent-provider-tabs::-webkit-scrollbar {
@@ -7796,6 +7883,7 @@ pre.volt-agent-searchable {
 .volt-agent-editor.has-turns:not(.zoomed):not(.resized) .volt-agent-composer > .volt-commit-plan:not(.hidden) ~ .volt-agent-composer-chips.is-visible,
 .volt-agent-editor.has-turns:not(.zoomed):not(.resized) .volt-agent-composer > .volt-agent-clone-banner:not(.hidden) ~ .volt-agent-composer-chips.is-visible,
 .volt-agent-editor.has-turns:not(.zoomed):not(.resized) .volt-agent-composer > .volt-worktree-setup:not(.hidden) ~ .volt-agent-composer-chips.is-visible,
+.volt-agent-editor.has-turns:not(.zoomed):not(.resized) .volt-agent-composer > .volt-mcp-approval:not(.hidden) ~ .volt-agent-composer-chips.is-visible,
 .volt-agent-editor.has-turns:not(.zoomed):not(.resized) .volt-agent-composer > .volt-agent-composer-accessory ~ .volt-agent-composer-chips.is-visible {
 	margin-top: 0;
 }
@@ -7825,6 +7913,7 @@ pre.volt-agent-searchable {
 	overflow: auto;
 	padding: 0 4px 12px;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 }
 
 .volt-agent-context-scroll::-webkit-scrollbar {
@@ -9060,6 +9149,7 @@ pre.volt-agent-searchable {
 :is(.volt-agent-monaco, .volt-agent-inline-mention) .volt-agent-mention-icon.device:not(.file-icon):not(.folder-icon)::before { content: '\eadb'; }
 :is(.volt-agent-monaco, .volt-agent-inline-mention) .volt-agent-mention-icon.machine:not(.file-icon):not(.folder-icon)::before { content: '\eb50'; }
 :is(.volt-agent-monaco, .volt-agent-inline-mention) .volt-agent-mention-icon.agent:not(.file-icon):not(.folder-icon)::before { content: '\eb08'; }
+:is(.volt-agent-monaco, .volt-agent-inline-mention) .volt-agent-mention-icon.tool:not(.file-icon):not(.folder-icon)::before { content: '\eb6d'; }
 /* A part of a video the chat was pointed at: a camera. Of a Studio project: the Studio's layers. */
 :is(.volt-agent-monaco, .volt-agent-inline-mention) .volt-agent-mention-icon.media:not(.file-icon):not(.folder-icon)::before { content: '\ead9'; }
 :is(.volt-agent-monaco, .volt-agent-inline-mention) .volt-agent-mention-icon.media.studio:not(.file-icon):not(.folder-icon)::before { content: '\ebd2'; }
@@ -10424,6 +10514,7 @@ pre.volt-agent-searchable {
 	overflow-x: auto;
 	overflow-y: hidden;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 }
 
 .volt-agent-surface-tab-scroll::-webkit-scrollbar {
@@ -11161,6 +11252,37 @@ pre.volt-agent-searchable {
 	font-variant-numeric: tabular-nums;
 }
 
+/* A web page's Play: on the row's hover or keyboard focus, before the counts. */
+.volt-agent-turn-files-play {
+	display: none;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 20px;
+	height: 20px;
+	margin-left: auto;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--vscode-icon-foreground);
+	cursor: pointer;
+}
+
+.monaco-list-row:hover .volt-agent-turn-files-play:not([hidden]),
+.monaco-list-row.focused .volt-agent-turn-files-play:not([hidden]) {
+	display: inline-flex;
+}
+
+.volt-agent-turn-files-play:hover {
+	color: var(--vscode-foreground);
+	background: var(--vscode-toolbar-hoverBackground);
+}
+
+.volt-agent-turn-files-play .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
 .volt-agent-turn-files-stats .add {
 	color: #5fbb85;
 }
@@ -11230,8 +11352,9 @@ pre.volt-agent-searchable {
 	align-items: center;
 	justify-content: center;
 	position: absolute;
-	right: 5px;
-	bottom: 9px;
+	/* Outside the pill, to its left, centred on the last text line (8px padding plus half of 24px - 20px). */
+	right: calc(100% + 6px);
+	bottom: 10px;
 	z-index: 3;
 	visibility: hidden;
 }

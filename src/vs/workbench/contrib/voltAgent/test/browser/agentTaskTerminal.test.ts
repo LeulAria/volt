@@ -38,7 +38,7 @@ suite('AgentTaskOutputProcess', () => {
 		await process.start();
 		await new Promise(resolve => setTimeout(resolve, 10));
 		const shown = text();
-		assert.ok(shown.startsWith('\x1b[2m$ npm test\x1b[0m\r\n'), shown);
+		assert.ok(shown.startsWith('\x1b[32m$\x1b[39m \x1b[1mnpm test\x1b[0m\r\n'), shown);
 		assert.ok(shown.includes('one\r\ntwo\r\nthree\r\n'), shown);
 		assert.ok(shown.includes('npm test: exited 0'), shown);
 	}));

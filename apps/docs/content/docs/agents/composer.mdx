@@ -1,0 +1,183 @@
+---
+title: The composer
+description: >-
+  Write prompts in Volt: @ mentions for files, folders, terminals, chats and the browser, # for pull
+  requests, / for skills, image and file attachments, pasted text, dictation and prompt history.
+icon: PenLine
+keywords: [prompt box, chat input, at mention, attach file, upload image, paste text, slash commands, add context]
+---
+
+The composer is the prompt box at the bottom of a chat. Type a prompt, add context with `@`, `#`, `/` or attachments, and
+press <kbd>Enter</kbd>.
+
+<Screenshot src="/docs/shots/agents/composer.webp" alt="The composer in a new chat: a prompt typed in, the project, branch, Run on and access pickers above it, and the model picker below" caption="The composer, with its pickers around it." />
+
+## Send a message
+
+| Key | Agent idle | Agent working |
+| --- | --- | --- |
+| <kbd>Enter</kbd> | Sends. | Adds the message to the [queue](/docs/agents/queue-and-steering). |
+| <kbd>⌘</kbd><kbd>Enter</kbd> (<kbd>Ctrl</kbd><kbd>Enter</kbd>) | Sends. | **Steer** when the agent takes messages between steps, otherwise **Send now**, which stops the agent and sends this prompt first. |
+
+A message holds up to 120,000 characters. Larger text goes in as an attachment, see [Pasted text](#pasted-text).
+
+## Mention context with @
+
+Type `@` to open the mention menu, then type to search. <kbd>Enter</kbd> adds the highlighted item and <kbd>Esc</kbd> goes
+back. **Files, Chats and More** opens the full list.
+
+<Screenshot src="/docs/shots/agents/composer-2.webp" alt="The mention menu open over the composer, listing files, chats, terminals and more" caption="Type @ to add files, chats, terminals and more." />
+
+| Section | What you can add |
+| --- | --- |
+| **Files & Folders** | A project file or folder, recent ones first. Also searches this computer (**This Mac** or **This PC**) and your home folder. |
+| **Agents** | Models, a team, a council. |
+| **Machines** | Where the work runs: this computer or [another machine](/docs/remote/cloud-machines). |
+| **Devices** | iOS Simulators, Android Emulators and Connected Devices. See [Devices](/docs/workspace/devices). |
+| **Terminals** | An open terminal and its output. |
+| **Chats** | Another chat in this project. |
+| **Scratch Boards** | A [Scratch](/docs/workspace/scratch) board. |
+| **Canvases** | A design [canvas](/docs/workspace/canvas). |
+| **Branch** | The current branch diff. |
+| **Browser** | The in-app browser. **Enable browser tools** turns its tools on for the chat. |
+| **MCP** | Project and user MCP servers: **Ready**, **Needs sign-in**, **Error** or **Connecting...**. |
+
+### Add a selection or an open file
+
+| Command | macOS | Windows and Linux |
+| --- | --- | --- |
+| **Add to Chat** (editor or terminal selection) | <kbd>⌘</kbd><kbd>L</kbd> | <kbd>Ctrl</kbd><kbd>L</kbd> |
+| **Add File to Volt Chat** | <kbd>⌘</kbd><kbd>⌥</kbd><kbd>⇧</kbd><kbd>A</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>A</kbd> |
+| **Add File to New Volt Chat** | <kbd>⌘</kbd><kbd>⌥</kbd><kbd>⇧</kbd><kbd>N</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>N</kbd> |
+
+Text added from a terminal is marked as copied from that terminal.
+
+## Tag a pull request with #
+
+Type `#` and pick a pull request. The agent gets it as context. See [Pull request review](/docs/workspace/pr-review).
+
+## Skills and commands with /
+
+Type `/` to open **Skills and commands** and pick one to add to the message. Hover a skill to see its card. Press
+<kbd>⌥</kbd><kbd>Enter</kbd> (<kbd>Alt</kbd><kbd>Enter</kbd>) to use it as the chat's mode instead. See
+[Skills and plugins](/docs/customize/skills-and-plugins).
+
+## The Add menu
+
+The plus button, **Add**, lists the [modes](/docs/agents/modes-and-access#modes), what you can add to the message
+(**Add to Message**) and what you can open next to it (**Open Beside the Chat**), with a search box on top.
+
+<Screenshot src="/docs/shots/agents/composer-3.webp" alt="The Add menu open over the composer, with the modes, then Add to Message and Open Beside the Chat" caption="The plus button: modes, context and surfaces in one menu." />
+
+| Item | What it does |
+| --- | --- |
+| **Project Files** | Mention a file or folder. |
+| **Upload from Computer** | Images, videos, PDFs, any file. |
+| **Notes** | Write, plan and draw on a page. See [Notes](/docs/workspace/notes). |
+| **File** | View or edit a file in a tab. |
+| **Terminal**, **Browser** | Open one beside the chat, or add it to the message. |
+| **Model** | Choose the model. |
+| **MCP** | MCP servers for this chat. |
+| **Automate** | Start an [automation](/docs/tools/automations). |
+
+## Attachments
+
+Drop, paste or upload files. **Attach Images to Chat** is also in the command palette.
+
+| Kind | Limit | Beyond it |
+| --- | --- | --- |
+| Images | PNG, JPEG, WebP and GIF are sent as images | Other formats are converted to JPEG when possible, otherwise attached as a file. |
+| Files | 50 MB each | A larger file inside your project is referenced at its location. |
+| Videos | 256 MB to preview and trim | A larger video is referenced at its location. |
+
+Click an attachment to open it. In the image viewer, the pencil lets you comment on the image.
+
+### Pasted text
+
+Pasted text of 32 KB or more becomes a **Pasted text** attachment. Click it to preview it.
+
+- **Paste as Text** puts the text back into the message. <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd> always pastes as text.
+- **Open in Editor** opens it in a tab.
+
+## Example: report a bug with everything the agent needs
+
+The sign-up form shows an error, and your terminal has the stack trace. Attach both instead of describing them.
+
+1. Paste a screenshot of the form. Click it, then the pencil, to comment on the wrong part.
+2. Type `@`, choose **Terminals** and pick the one your server runs in.
+3. Type `@` again and pick the form's file.
+4. Finish the sentence and press <kbd>Enter</kbd>:
+
+   ```text
+   Signing up with a plus sign in the email shows the error in the screenshot. The server's stack trace
+   is in the terminal I mentioned. Fix it in @SignUpForm.tsx or on the server, whichever is wrong, and
+   tell me which it was.
+   ```
+
+The agent starts from the real error and the right file, without searching or asking.
+
+## Example: continue work from another chat
+
+Yesterday's chat designed a caching layer and a new chat should build it. Type `@`, choose **Chats**, pick yesterday's
+chat, and send:
+
+```text
+Build the cache we settled on in that chat. Start with the read path only, and keep the public API the
+same.
+```
+
+## Controls around the composer
+
+| Control | What it does |
+| --- | --- |
+| Mode chip | Shows when the chat is in **Plan**, **Ask**, **Debug** or **Multitask**. Its x goes back to **Agent**. See [Modes](/docs/agents/modes-and-access#modes). |
+| Access picker | **Permissions** and the sandbox level. See [Access modes](/docs/agents/modes-and-access#access-modes). |
+| Model picker | The model, its effort and other options. Pick 2 to 4 models to [compare them](/docs/agents/worktrees-and-run-groups#compare-models). |
+| **Local** / **Worktree** | Whether the chat **Runs in your checkout** or **Runs in a worktree**. |
+| Branch | The chat's branch. Click to copy its name. |
+| Context meter | **Context usage**. See [Context and compaction](/docs/agents/context-and-compaction). |
+| Mic | Starts dictation, and reads **Stop dictation** while it listens. See [Voice](/docs/agents/voice#dictation). |
+| Waveform | **Start voice chat**, in an empty composer. See [Voice](/docs/agents/voice#voice-chat). |
+| **Send** / **Stop** | Sends the message, or stops the agent while it works. |
+
+## Tab prediction
+
+While you type, Volt can show the rest of the sentence as ghost text. Press <kbd>Tab</kbd> to accept. After a reply, a
+suggested next message can appear with a **Tab** chip. See [Tab prediction](/docs/agents/tab-prediction).
+
+## Prompt history
+
+Press <kbd>↑</kbd> in an empty composer to load your previous prompts, newest first. <kbd>↓</kbd> goes back to newer ones,
+then to the text you were typing.
+
+## What the agent reads on its own
+
+You do not need to mention these; every chat in the project gets them.
+
+- **Project instructions:** `AGENTS.md`, `CLAUDE.md`, `.volt/AGENTS.md`, `.cursorrules` and
+  `.github/copilot-instructions.md`.
+- **MCP servers:** `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json` or `.volt/mcp.json`, once you allow them.
+- **Pinned rules:** a rule you state in a prompt, such as "never touch the migrations folder", shows above the composer,
+  and each turn is checked against it.
+
+## Settings
+
+On the **Composer** page of Volt Settings, under **Prompt box**, and in `settings.json`.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `volt.agent.composer.promptHistory` | `true` | Arrow Up in an empty composer loads your previous prompts. |
+| `volt.agent.composer.restoreUnsentDraft` | `false` | **New Agent** opens a chat you left with unsent text, with the text still in the composer. |
+| `volt.agent.composer.largePasteKB` | `32` | Pastes of at least this many KB become a **Pasted text** attachment. `0` keeps pastes inline. |
+| `volt.agent.defaultModel` | `""` | The model new chats start on. Empty uses the model you picked last. A project's own default model wins. |
+
+Dictation has its own [settings](/docs/agents/voice#dictation-settings).
+
+## Next steps
+
+<Cards>
+  <Card title="Queue and steering" href="/docs/agents/queue-and-steering" description="What happens to messages you send while the agent works." />
+  <Card title="Modes and access" href="/docs/agents/modes-and-access" description="What each mode and access mode allows." />
+  <Card title="Tab prediction" href="/docs/agents/tab-prediction" description="Ghost text in the composer and in editors." />
+  <Card title="Voice" href="/docs/agents/voice" description="Dictate a prompt or talk to your agents on a call." />
+</Cards>

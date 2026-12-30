@@ -13,7 +13,7 @@ import {
   Guides,
   SectionRule,
 } from "@/components/landing/geometry";
-import { focusRing, InstallCommand } from "@/components/landing/install";
+import { focusRing, InstallTabs } from "@/components/landing/install";
 import { PagePlace, PLACES } from "@/components/landing/photoPlace";
 import { HEADING_INSET, PageBackdrop } from "@/components/landing/primitives";
 import { SiteHeader } from "@/components/landing/siteHeader";
@@ -94,7 +94,7 @@ function DownloadPage() {
           >
             <div className={HEADING_INSET}>
               <Eyebrow>Download</Eyebrow>
-              <h1 className="mt-6 text-balance text-[40px] font-semibold leading-[1.02] tracking-[-0.035em] text-white sm:text-[56px] md:text-[68px]">
+              <h1 className="mt-6 text-balance text-[40px] font-medium leading-[1.02] tracking-[-0.03em] text-white sm:text-[56px] md:text-[68px]">
                 Get Volt.
               </h1>
               <p className="mt-5 max-w-xl text-pretty text-[15px] leading-[1.65] text-white md:text-[17px]">
@@ -118,6 +118,7 @@ function DownloadPage() {
                 arch={arch}
                 onArch={setArchChoice}
                 overPhoto
+                tryQuickly
                 className="mt-10"
               />
             </div>
@@ -133,7 +134,7 @@ function DownloadPage() {
           <div className={cn(HEADING_INSET, "max-w-2xl")}>
             <h2
               id="channels-title"
-              className="text-[24px] font-semibold tracking-[-0.025em] text-white md:text-[30px]"
+              className="text-[24px] font-medium tracking-[-0.025em] text-white md:text-[30px]"
             >
               Choose a channel.
             </h2>
@@ -170,7 +171,7 @@ function DownloadPage() {
           >
             <h2
               id="all-title"
-              className="text-[24px] font-semibold tracking-[-0.025em] text-white md:text-[30px]"
+              className="text-[24px] font-medium tracking-[-0.025em] text-white md:text-[30px]"
             >
               All downloads
             </h2>
@@ -228,10 +229,10 @@ function DownloadPage() {
             )}
           >
             <div className="w-full max-w-[460px]">
-              <div className="mb-2 text-[12.5px] font-medium text-white/45">
+              <div className="mb-3 text-[12.5px] font-medium text-white/45">
                 Or install from a terminal
               </div>
-              <InstallCommand />
+              <InstallTabs />
             </div>
             <a
               href={GITHUB_RELEASES_URL}

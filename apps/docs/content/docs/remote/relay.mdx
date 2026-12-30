@@ -1,0 +1,197 @@
+---
+title: Volt Relay
+description: >-
+  Self-host Volt Relay with Docker or Node.js, pair Volt with it, and add runners so chats can run on
+  other machines without Tailscale or open ports.
+icon: Radio
+keywords:
+  - self-hosted relay
+  - runner
+  - docker compose
+  - webhooks
+  - pairing link
+  - remote agent
+  - volt-relay
+---
+
+Volt Relay is a small server you host. Machines connect out to it and take chats from Volt, so they need no Tailscale
+and no open port.
+
+<Screenshot src="/docs/shots/remote/relay.webp" alt="The Connect to Volt Relay box asking for the link that volt-relay pair prints" caption="Paste the pairing link to connect to a relay." />
+
+| Job | What the relay does |
+| --- | --- |
+| Machines | Runners and [cloud machines](/docs/remote/cloud-machines) connect out to it and take tasks from Volt. |
+| Cloud tasks | Passes a task to a runner and brings the result back. |
+| Webhooks | Holds incoming webhooks while your Volt is offline, for 7 days by default. |
+
+Some [chat apps](/docs/tools/chat-apps) need the relay's public address for their webhooks: WhatsApp, LINE, Messenger,
+Google Chat and Microsoft Teams. Slack and Telegram don't.
+
+It needs only Node.js. The source is in [`apps/relay`](https://github.com/LeulAria/volt/tree/main/apps/relay).
+
+## Run a relay
+
+<Steps>
+<Step>
+
+### Get the source
+
+```bash
+git clone https://github.com/LeulAria/volt.git
+cd volt/apps/relay
+```
+
+</Step>
+<Step>
+
+### Start it
+
+<Tabs items={["Docker Compose", "Node.js"]}>
+<Tab value="Docker Compose">
+
+Starts a relay and one runner on the same host. `VOLT_RELAY_ENROLL_KEY` is required, and state is kept in the `/data`
+volume.
+
+```bash
+export VOLT_RELAY_PUBLIC_URL=https://relay.example.com
+export VOLT_RELAY_ENROLL_KEY=<a long random secret>
+docker compose up -d
+```
+
+</Tab>
+<Tab value="Node.js">
+
+Runs `node bin/volt-relay.mjs serve`.
+
+```bash
+VOLT_RELAY_PUBLIC_URL=https://relay.example.com npm start
+```
+
+</Tab>
+</Tabs>
+
+</Step>
+<Step>
+
+### Give it a public https address
+
+Put a reverse proxy or tunnel that serves `https` in front of port `8787`, and set `VOLT_RELAY_PUBLIC_URL` to that
+address. The relay uses it in pairing links and hook URLs.
+
+For cloud machines, Volt refuses `localhost` and private addresses, which AWS cannot reach, and plain `http`, which would
+expose the pairing token.
+
+</Step>
+<Step>
+
+### Pair Volt with it
+
+When no Volt is paired yet, the relay prints a link at startup, such as `https://relay.example.com/#pair=...`. In Volt,
+run **Agent: Connect to Volt Relay…** from the Command Palette, or choose **Connect to Volt Relay** in
+**Volt Settings > Cloud Machines**, and paste it.
+
+The link is valid for 15 minutes. To make another:
+
+```bash
+volt-relay pair
+docker compose exec relay volt-relay pair   # in the Docker setup
+```
+
+</Step>
+</Steps>
+
+## Run a chat on a runner
+
+Once Volt is paired, the relay's runners appear in **Run on** under the composer. Pick one and the chat runs there. A
+runner has no window, terminal or port forwarding.
+
+To launch AWS machines that connect this way, see
+[Cloud machines](/docs/remote/cloud-machines#connect-with-volt-relay).
+
+## Reach this computer from your phone
+
+In **Volt Settings > Devices > Add Device**, choose **Volt Relay**. See
+[Remote devices](/docs/remote/remote-devices#volt-relay) for the steps.
+
+## Add a runner
+
+A runner is a machine that takes tasks from the relay and runs the agent. On another machine, start only the runner:
+
+```bash
+VOLT_RELAY_URL=https://relay.example.com \
+VOLT_RELAY_ENROLL_KEY=<the relay's enrollment key> \
+npm run runner
+```
+
+It can join with the enrollment key, a code from `volt-relay pair --runner` (`VOLT_RELAY_PAIRING_CODE`), or a runner
+token (`VOLT_RELAY_TOKEN`).
+
+### Agent credentials on a runner
+
+Credentials stay on the runner. The relay does not hold them.
+
+| Agent | Set on the runner |
+| --- | --- |
+| Claude Code | `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN_FILE` or `ANTHROPIC_API_KEY` |
+| Codex | `OPENAI_API_KEY`, or `~/.codex/auth.json` |
+
+## Example: use an office Linux box as a runner
+
+A Linux machine at the office sits idle. Make it take two chats at a time, without opening a port on it.
+
+1. Where the relay runs, make a code with `volt-relay pair --runner`.
+2. On the Linux box, [get the source](#get-the-source), then start the runner in `apps/relay`:
+
+```bash
+VOLT_RELAY_URL=https://relay.example.com \
+VOLT_RELAY_PAIRING_CODE=<the code> \
+VOLT_RUNNER_NAME=office-linux \
+VOLT_RUNNER_MAX_PARALLEL=2 \
+ANTHROPIC_API_KEY=<your key> \
+npm run runner
+```
+
+3. In Volt, open **Run on**, pick `office-linux` and send:
+
+> Run the full test suite, find the three slowest tests and make them faster without changing what they check.
+
+The agent works on the Linux box, and you follow the chat in Volt.
+
+## Settings
+
+Both read environment variables. `GET /healthz` answers when the relay is up, and the Docker image uses it as its health
+check.
+
+### Relay
+
+| Variable | Default | What it sets |
+| --- | --- | --- |
+| `VOLT_RELAY_PORT` | `8787` | The port it listens on |
+| `VOLT_RELAY_HOST` | `0.0.0.0` | The address it listens on |
+| `VOLT_RELAY_DATA` | `./relay-data` | Where its state is kept (`/data` in Docker) |
+| `VOLT_RELAY_PUBLIC_URL` | The request's Host | The origin in hook URLs and pairing links |
+| `VOLT_RELAY_ENROLL_KEY` | None | A shared secret that lets runners join without a pairing code |
+| `VOLT_RELAY_HOLD_DAYS` | `7` | Days held webhooks wait for Volt before they expire |
+| `VOLT_RELAY_ADMIN_TOKEN` | Generated into `<data>/admin-token` | The admin token |
+
+### Runner
+
+| Variable | Default | What it sets |
+| --- | --- | --- |
+| `VOLT_RELAY_URL` | Required | The relay's address |
+| `VOLT_RUNNER_NAME` | The hostname | The name shown in Volt's machine picker |
+| `VOLT_RUNNER_DATA` | `~/.volt-runner` | Where its token and machine id are kept |
+| `VOLT_RUNNER_WORK` | `<data>/work` | Where checkouts go |
+| `VOLT_RUNNER_MAX_PARALLEL` | `1` | Tasks at once |
+| `VOLT_RUNNER_TIMEOUT_MIN` | `30` | Minutes allowed per task |
+| `VOLT_RUNNER_LABELS` | None | Comma-separated labels shown in Volt |
+| `VOLT_RUNNER_GIT_PUSH` | Off | `1` pushes result branches to the task's Git remote |
+| `VOLT_RUNNER_SANDBOX` | `auto` | `auto` uses Volt's OS sandbox where it loads, `required` refuses to start without it, `off` never uses it |
+
+## Next steps
+
+<Cards>
+  <Card title="Cloud machines" href="/docs/remote/cloud-machines" description="Launch AWS machines that connect through your relay." />
+  <Card title="Remote devices" href="/docs/remote/remote-devices" description="Use the relay to reach this computer from your phone." />
+</Cards>

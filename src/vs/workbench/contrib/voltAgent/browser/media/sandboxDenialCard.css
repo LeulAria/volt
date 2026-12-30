@@ -3,17 +3,103 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-/* The sandbox denial card (sandboxDenialCard.ts): why, the fixes, the typed confirmation. */
+/*
+ * The sandbox denial card (sandboxDenialCard.ts), top to bottom: Volt Guard's name, what was
+ * blocked, one line of why, the answers in a row, then a status line or the typed confirmation.
+ */
+.volt-agent-run-tray.sandbox {
+	gap: 0;
+	padding: 10px 10px 10px 12px;
+}
+
+.volt-agent-run-tray.sandbox .volt-agent-run-tray-icon {
+	color: color-mix(in srgb, var(--vscode-editorWarning-foreground) 85%, var(--vscode-foreground));
+}
+
+.volt-agent-run-tray.sandbox .volt-agent-run-tray-icon svg {
+	display: block;
+}
+
+/* The name is a label over the card, quieter than what was blocked. */
+.volt-agent-run-tray.sandbox .volt-agent-run-tray-title {
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--volt-md-fg-secondary, var(--vscode-descriptionForeground));
+}
+
+.volt-sandbox-denial-title {
+	padding-top: 6px;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 18px;
+	color: var(--volt-md-fg, var(--vscode-foreground));
+}
+
+.volt-sandbox-denial-target {
+	font-family: var(--volt-md-mono, var(--monaco-monospace-font, monospace));
+	font-size: 12px;
+	font-weight: 500;
+}
+
+.volt-sandbox-denial-target.named {
+	font: inherit;
+}
+
+.volt-sandbox-denial-repeats {
+	margin-left: 6px;
+	font-size: 12px;
+	font-weight: 400;
+	color: var(--volt-md-fg-tertiary, var(--vscode-descriptionForeground));
+	white-space: nowrap;
+}
+
 .volt-sandbox-denial-why {
-	color: var(--volt-md-fg-tertiary);
+	padding-top: 2px;
+	font-size: 12px;
+	line-height: 17px;
+	color: var(--volt-md-fg-secondary, var(--vscode-descriptionForeground));
+}
+
+.volt-agent-run-tray-actions.volt-sandbox-denial-actions {
+	flex-wrap: wrap;
+	padding-top: 10px;
 }
 
 .volt-sandbox-denial-actions .monaco-button.volt-gesture-inert {
 	cursor: default;
 }
 
+/*
+ * Run Outside Sandbox is not one of the answers: a quiet link at the row's start, away from them.
+ * Not on a phone, where the card's answers are a grid (voltMobileWorkbench.css).
+ */
+.monaco-workbench:not(.volt-mobile-phone) .volt-sandbox-denial-actions > .volt-sandbox-denial-outside {
+	order: -1;
+	margin-right: auto;
+	padding: 0 2px;
+	border-color: transparent;
+	background: none;
+	font-weight: 400;
+	color: var(--volt-md-fg-tertiary, var(--vscode-descriptionForeground));
+}
+
+.monaco-workbench:not(.volt-mobile-phone) .volt-sandbox-denial-actions > .volt-sandbox-denial-outside:hover {
+	background: none;
+	color: var(--volt-md-fg, var(--vscode-foreground));
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
 .volt-sandbox-denial-note {
-	padding-top: 6px;
+	padding-top: 8px;
+	font-size: 12px;
+	line-height: 17px;
+	color: var(--volt-md-fg-secondary, var(--vscode-descriptionForeground));
+}
+
+.volt-sandbox-denial-confirm .volt-agent-run-tray-detail {
+	font-size: 12px;
+	line-height: 17px;
 }
 
 .volt-sandbox-denial-confirm {

@@ -1,0 +1,50 @@
+{
+  "name": "machine-resolver",
+  "displayName": "Volt: Cloud Machines",
+  "description": "Opens a window on a Volt cloud machine: files, terminals and extensions run there, over Volt's own connection.",
+  "version": "0.0.1",
+  "publisher": "volt",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "vscode": "^1.70.0"
+  },
+  "extensionKind": [
+    "ui"
+  ],
+  "enabledApiProposals": [
+    "resolvers"
+  ],
+  "activationEvents": [
+    "onResolveRemoteAuthority:volt-machine"
+  ],
+  "main": "./out/extension",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "resourceLabelFormatters": [
+      {
+        "scheme": "vscode-remote",
+        "authority": "volt-machine+*",
+        "formatting": {
+          "label": "${path}",
+          "separator": "/",
+          "tildify": true,
+          "workspaceSuffix": "AWS"
+        }
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "gulp compile-extension:volt-machine-resolver",
+    "test": "node ./out/test/upgrade.test.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LeulAria/VOLT.git"
+  }
+}

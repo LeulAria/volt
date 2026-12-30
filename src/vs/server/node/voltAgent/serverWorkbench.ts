@@ -8,7 +8,7 @@ import { randomBytes } from 'crypto';
 import { existsSync, promises as fs, readdirSync } from 'fs';
 import type * as http from 'http';
 import type { Socket } from 'net';
-import { cpus, homedir, hostname, totalmem } from 'os';
+import { cpus, homedir, hostname, tmpdir, totalmem } from 'os';
 import { promisify } from 'util';
 import { CancellationToken } from '../../../base/common/cancellation.js';
 import { Emitter, Event } from '../../../base/common/event.js';
@@ -17,14 +17,19 @@ import { Disposable, DisposableStore, toDisposable } from '../../../base/common/
 import { FileAccess } from '../../../base/common/network.js';
 import { dirname, extname, isAbsolute, join, normalize, sep } from '../../../base/common/path.js';
 import { IServerChannel, ProxyChannel } from '../../../base/parts/ipc/common/ipc.js';
+import { IServerMachine, registerServerMachine } from './serverMachine.js';
 import { IConfigurationService } from '../../../platform/configuration/common/configuration.js';
 import { parseArgs } from '../../../platform/environment/node/argv.js';
+import { VOLT_EXTERNAL_MCP_CHANNEL_NAME } from '../../../platform/voltExternalMcp/common/voltExternalMcp.js';
+import { externalMcpChannel } from '../../../platform/voltExternalMcp/node/voltExternalMcpChannel.js';
+import { EXTERNAL_MCP_FILE_NAME, VoltExternalMcpServer } from '../../../platform/voltExternalMcp/node/voltExternalMcpServer.js';
 import { ILogService } from '../../../platform/log/common/log.js';
 import product from '../../../platform/product/common/product.js';
 import { RemoteAgentConnectionContext } from '../../../platform/remote/common/remoteAgentEnvironment.js';
 import { VOLT_ACCOUNTS_CHANNEL_NAME } from '../../../platform/voltAccounts/common/voltAccounts.js';
 import { VoltAccountsService } from '../../../platform/voltAccounts/node/voltAccountsService.js';
 import { IAgentServerAuth } from '../../../platform/voltAgentServer/common/protocolServer.js';
+import { machineIdOfProxyPath, VOLT_MACHINE_PROXY_PATH, VOLT_MACHINE_PROXY_PREFIX_HEADER, VOLT_SESSION_SOCKET_TOKEN } from '../../../platform/voltCloud/common/voltCloud.js';
 import { IVoltExtensionHostTicket, VOLT_DESKTOP_EXTENSIONS_DIR_ENV, VOLT_EXTHOST_TICKET_QUERY } from '../../../platform/voltAgentServer/common/protocol.js';
 import type { ISandboxWorkloadInfo } from '../../../platform/voltSandbox/common/sandboxWorkloads.js';
 import { IRequestService } from '../../../platform/request/common/request.js';
@@ -33,14 +38,25 @@ import { VOLT_HTTP_LOAD_CHANNEL_NAME } from '../../../platform/voltHttp/common/v
 import { VOLT_HTTP_STREAMS_CHANNEL_NAME } from '../../../platform/voltHttp/common/voltHttpStreams.js';
 import { VOLT_HTTP_TRANSPORT_CHANNEL_NAME } from '../../../platform/voltHttp/common/voltHttpTransport.js';
 import { VoltHttpLoadService } from '../../../platform/voltHttp/node/voltHttpLoadService.js';
+import { VOLT_DIAGNOSTICS_CHANNEL_NAME } from '../../../platform/voltDiagnostics/common/voltDiagnostics.js';
+import { VoltDiagnosticsServerService } from '../../../platform/voltDiagnostics/node/voltDiagnosticsServerService.js';
+import { VoltTabScopes } from '../../../platform/voltWindowScope/common/voltTabScopes.js';
+import { VOLT_WINDOW_SCOPES_CHANNEL_NAME } from '../../../platform/voltWindowScope/common/voltWindowScope.js';
 import { VoltHttpNodeTransport } from '../../../platform/voltHttp/node/voltHttpNodeTransport.js';
 import { VoltHttpStreamsService } from '../../../platform/voltHttp/node/voltHttpStreamsService.js';
 import { VOLT_FS_BROWSE_CHANNEL_NAME } from '../../../platform/voltFsBrowse/common/voltFsBrowse.js';
 import { VoltFsBrowseService } from '../../../platform/voltFsBrowse/node/voltFsBrowseService.js';
 import { IVoltGitService, VOLT_GIT_CHANNEL_NAME } from '../../../platform/voltGit/common/voltGit.js';
 import { IVoltCodeIndexService, VOLT_CODE_INDEX_CHANNEL_NAME } from '../../../platform/voltCodeIndex/common/voltCodeIndex.js';
+import { BrowserEngineHost, ServerVoltBrowserService } from '../../../platform/voltBrowser/node/browserEngineHost.js';
+import { IBrowserEngineViewOptions, VOLT_BROWSER_ENGINE_CHANNEL_NAME } from '../../../platform/voltBrowser/common/browserEngine.js';
+import { VOLT_BROWSER_CHANNEL_NAME } from '../../../platform/voltBrowser/common/voltBrowser.js';
 import { VOLT_EDITOR_IMPORT_CHANNEL_NAME } from '../../../platform/voltEditorImport/common/voltEditorImport.js';
+import { ServerBrowserProxy } from './serverBrowserProxy.js';
 import { VoltEditorImportService } from '../../../platform/voltEditorImport/node/voltEditorImportService.js';
+import { VOLT_LOCAL_VOICE_CHANNEL_NAME } from '../../../platform/voltLocalVoice/common/voltLocalVoice.js';
+import { nodeLocalVoiceHost } from '../../../platform/voltLocalVoice/node/voltLocalVoiceNodeHost.js';
+import { VoltLocalVoiceService } from '../../../platform/voltLocalVoice/node/voltLocalVoiceService.js';
 import { VOLT_SKILLS_DIRECTORY_CHANNEL_NAME } from '../../../platform/voltMarketplace/common/voltMarketplace.js';
 import { VoltSkillsDirectoryService } from '../../../platform/voltMarketplace/node/voltSkillsDirectoryService.js';
 import { VOLT_SOURCE_CONTROL_HOSTS_SETTING } from '../../../platform/voltPullRequests/common/voltPrHosts.js';
@@ -56,10 +72,13 @@ import { IVoltStorageLayout } from '../../../platform/voltStorage/common/voltSto
 import { VoltStorageService } from '../../../platform/voltStorage/node/voltStorageService.js';
 import { VOLT_USAGE_CHANNEL_NAME } from '../../../platform/voltUsage/common/voltUsage.js';
 import { VoltUsageService } from '../../../platform/voltUsage/node/voltUsageService.js';
+import { VOLT_DEVICES_CHANNEL_NAME } from '../../../platform/voltDevices/common/voltDevices.js';
+import { SERVER_DEVICE_STREAM_PATH, ServerVoltDevicesService } from '../../../platform/voltDevices/node/serverDevicesService.js';
 import { VOLT_VOICE_CHAT_CHANNEL_NAME } from '../../../platform/voltVoiceChat/common/voltVoiceChat.js';
 import { VoltVoiceChatService } from '../../../platform/voltVoiceChat/node/voltVoiceChatService.js';
 import type { IServerAPI, IServerEmbedder } from '../remoteExtensionHostAgentServer.js';
 import { ServerExtensionSandbox } from './serverExtensionSandbox.js';
+import { ServerVisuals } from './serverVisuals.js';
 import { COMPRESSIBLE } from './serverCompression.js';
 import { ServerParsedArgs, serverOptions } from '../serverEnvironmentService.js';
 import type { SocketServer } from '../serverServices.js';
@@ -109,6 +128,8 @@ export interface IServerWorkbenchOptions {
 	 * host per plugin on this machine-side process, not one more for the workbench (H.6).
 	 */
 	readonly plugins?: VoltStdioService;
+	/** The agent server's own listeners: ports the Browser tab's proxy never shows. */
+	readonly ownPorts?: () => readonly number[];
 }
 
 /** The stdio channel's T2 plugin calls and event (`IVoltStdioService`). */
@@ -156,8 +177,19 @@ export class ServerWorkbench extends Disposable {
 
 	//#region HTTP
 
+	/** The computer's local ports for the Browser tab (`/proxy/<port>/...`), for paired devices only. */
+	private readonly browserProxy = new ServerBrowserProxy({
+		isOwner: req => !!this.signedInAuth(req),
+		sameOrigin,
+		ownPorts: () => this.options.ownPorts?.() ?? [],
+		ownCookies: [SESSION_COOKIE, CONNECTION_TOKEN_COOKIE],
+	});
+
 	/** Answers the workbench's routes. Resolves false for any other path. */
 	async handleHttp(req: http.IncomingMessage, res: http.ServerResponse): Promise<boolean> {
+		if (this.browserProxy.handleHttp(req, res)) {
+			return true;
+		}
 		const url = new URL(req.url ?? '/', 'http://localhost');
 		if (url.pathname === WORKBENCH_SESSION_PATH) {
 			await this.handleSession(req, res);
@@ -165,6 +197,10 @@ export class ServerWorkbench extends Disposable {
 		}
 		if (url.pathname !== WORKBENCH_BASE_PATH && !url.pathname.startsWith(`${WORKBENCH_BASE_PATH}/`)) {
 			return false;
+		}
+		// An agent's playground page and its files (each request carries the playground's secret in its path).
+		if (await this.visuals.handleHttp(req, res, url.pathname, () => !!this.signedInAuth(req))) {
+			return true;
 		}
 		if (!this.available) {
 			res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('This Volt build does not include the browser workbench.');
@@ -189,6 +225,15 @@ export class ServerWorkbench extends Disposable {
 				res.writeHead(302, { Location: url.pathname + url.search, 'Cache-Control': 'no-store', 'Set-Cookie': sessionCookie(req, next.token) }).end();
 				return true;
 			}
+		}
+		// A device's live stream (video, touches), from the signed-in page only; another site's page cannot write to it.
+		if (url.pathname.startsWith(`${SERVER_DEVICE_STREAM_PATH}/`)) {
+			if (req.method === 'GET' || req.method === 'HEAD' || sameOrigin(req)) {
+				this.devices.forward(req, res);
+			} else {
+				res.writeHead(403).end();
+			}
+			return true;
 		}
 		// The workbench's own files: served here, compressed and (in a release) cached for good.
 		const staticFiles = this.staticFiles(url.pathname) ?? this.builtinExtensionFile(url, req);
@@ -277,6 +322,9 @@ export class ServerWorkbench extends Disposable {
 
 	/** The remote connection's sockets (management, extension host, terminals). False for any other path. */
 	handleUpgrade(req: http.IncomingMessage, socket: Socket): boolean {
+		if (this.browserProxy.handleUpgrade(req, socket)) {
+			return true;
+		}
 		const url = new URL(req.url ?? '/', 'http://localhost');
 		const ticket = url.searchParams.get(VOLT_EXTHOST_TICKET_QUERY);
 		if (ticket !== null && (url.pathname === WORKBENCH_BASE_PATH || url.pathname.startsWith(`${WORKBENCH_BASE_PATH}/`))) {
@@ -309,6 +357,10 @@ export class ServerWorkbench extends Disposable {
 			socket.once('close', () => this.sockets.delete(socket));
 			this._onDidAddDeviceSocket.fire();
 		}
+		if (url.pathname.startsWith(`${SERVER_DEVICE_STREAM_PATH}/`)) {
+			this.devices.forwardUpgrade(req, socket);
+			return true;
+		}
 		this.ensureServer().then(server => server.handleUpgrade(req, socket), err => {
 			this.logService.error('[volt agent server] the workbench server failed to start', err);
 			socket.destroy();
@@ -332,6 +384,11 @@ export class ServerWorkbench extends Disposable {
 	/** Whether the request carries a paired device's session cookie (the sign-in page sends it on). */
 	signedIn(req: http.IncomingMessage): boolean {
 		return !!this.signedInAuth(req);
+	}
+
+	/** Who the request's session cookie signs it in as, while that device is still paired. */
+	sessionAuth(req: http.IncomingMessage): IAgentServerAuth | undefined {
+		return this.signedInAuth(req)?.auth;
 	}
 
 	/** The paired device's token from the session cookie, while that device is still paired. */
@@ -508,6 +565,29 @@ export class ServerWorkbench extends Disposable {
 
 	private _voiceChat: VoltVoiceChatService | undefined;
 
+	private machine: IServerMachine | undefined;
+
+	/** Before the server stops: the computer may sleep again. */
+	async releaseMachine(): Promise<void> {
+		await this.machine?.release();
+	}
+
+	/** Simulators and emulators on this computer: the engines the desktop keeps in its main process. */
+	private get devices(): ServerVoltDevicesService {
+		this._devices ??= new ServerVoltDevicesService(this.options.resolveEnv, this.logService, this.options.userDataDir);
+		return this._devices;
+	}
+
+	private _devices: ServerVoltDevicesService | undefined;
+
+	/** The agents' visual tools for the pages here: drawn pages, PDFs, films, playgrounds (the desktop's main process has them). */
+	private get visuals(): ServerVisuals {
+		this._visuals ??= this._register(new ServerVisuals({ execPath: process.execPath, appRoot: APP_ROOT, userDataDir: this.options.userDataDir, log: message => this.logService.info(message) }));
+		return this._visuals;
+	}
+
+	private _visuals: ServerVisuals | undefined;
+
 	/** Volt's machine-side services, for the workbench windows (the desktop gets them from its main process). */
 	private registerChannels(socketServer: SocketServer<RemoteAgentConnectionContext>): void {
 		const store = this._register(new DisposableStore());
@@ -551,6 +631,9 @@ export class ServerWorkbench extends Disposable {
 		socketServer.registerChannel(VOLT_USAGE_CHANNEL_NAME, ProxyChannel.fromService(usage, store));
 		// Voice chat in the browser: the same keys and call transcripts as the desktop (one folder per machine).
 		socketServer.registerChannel(VOLT_VOICE_CHAT_CHANNEL_NAME, ProxyChannel.fromService(this.voiceChat, store));
+		// Downloaded voices, from the folder the desktop uses (~/.volt/voices): the engine runs here and the page plays what it makes.
+		socketServer.registerChannel(VOLT_LOCAL_VOICE_CHANNEL_NAME, ProxyChannel.fromService(store.add(new VoltLocalVoiceService(nodeLocalVoiceHost(this.logService), this.logService)), store));
+		socketServer.registerChannel(VOLT_DEVICES_CHANNEL_NAME, ProxyChannel.fromService(this.devices, store));
 		// The same saved Claude accounts as the desktop (one store per machine). Automatic switching
 		// stays with the desktop's main process, so two processes never switch at once.
 		const accounts = store.add(new VoltAccountsService({ autoSwitch: false }, this.configurationService, this.logService, usage));
@@ -569,6 +652,48 @@ export class ServerWorkbench extends Disposable {
 		socketServer.registerChannel(VOLT_HTTP_TRANSPORT_CHANNEL_NAME, new RequestChannel(new VoltHttpNodeTransport() as unknown as IRequestService));
 		socketServer.registerChannel(VOLT_HTTP_STREAMS_CHANNEL_NAME, ProxyChannel.fromService(store.add(new VoltHttpStreamsService()), store));
 		socketServer.registerChannel(VOLT_HTTP_LOAD_CHANNEL_NAME, ProxyChannel.fromService(store.add(new VoltHttpLoadService()), store));
+		// Lid-Closed Mode, desktop computer use and the System meters: the desktop main process's work, on this computer.
+		this.machine = registerServerMachine(socketServer, userDataDir, this.logService, store);
+		// Connected agents: Volt's MCP server for outside agents, on loopback as the desktop app hosts it (which may run beside this server).
+		const externalMcp = externalMcpChannel<RemoteAgentConnectionContext>(store.add(new VoltExternalMcpServer(this.logService, { file: join(userDataDir, EXTERNAL_MCP_FILE_NAME), shared: true })), store);
+		store.add(socketServer.onDidRemoveConnection(connection => externalMcp.release(connection.ctx)));
+		socketServer.registerChannel(VOLT_EXTERNAL_MCP_CHANNEL_NAME, externalMcp.channel);
+		// Open in New Window in the browser: each tab's scope, held here as the desktop's main process holds its windows'.
+		const tabScopes = store.add(new VoltTabScopes<RemoteAgentConnectionContext>(this.logService));
+		socketServer.registerChannel(VOLT_WINDOW_SCOPES_CHANNEL_NAME, tabScopes.channel());
+		store.add(socketServer.onDidRemoveConnection(connection => tabScopes.detach(connection.ctx)));
+		// The tabs' spans and stalls: exported and logged as the desktop's main process does for its windows.
+		socketServer.registerChannel(VOLT_DIAGNOSTICS_CHANNEL_NAME, ProxyChannel.fromService(store.add(new VoltDiagnosticsServerService({
+			applicationName: product.applicationName,
+			version: product.version,
+			quality: product.quality,
+			commit: product.commit,
+			log: (level, message) => level === 'warn' ? this.logService.warn(`[volt diagnostics] ${message}`) : this.logService.info(`[volt diagnostics] ${message}`),
+		}, this.configurationService)), store));
+
+		// The in-app browser: a browser tab has no `<webview>`, so its pages run in the browser engine
+		// (Volt's Electron binary with offscreen pages) and the tab draws them. A window's pages close
+		// with its connection.
+		const engine = store.add(new BrowserEngineHost({
+			execPath: process.execPath,
+			execArgs: this.isBuilt ? [] : [APP_ROOT],
+			dataDir: join(this.options.serverDir, 'browser-engine'),
+			log: message => this.logService.info(message),
+		}));
+		socketServer.registerChannel(VOLT_BROWSER_CHANNEL_NAME, ProxyChannel.fromService(store.add(new ServerVoltBrowserService(engine, resolveEnv, message => this.logService.info(message))), store));
+		const viewOwners = new Map<string, RemoteAgentConnectionContext>();
+		store.add(socketServer.onDidRemoveConnection(connection => {
+			for (const [viewId, owner] of [...viewOwners]) {
+				if (owner === connection.ctx) {
+					viewOwners.delete(viewId);
+					void engine.destroyView(viewId);
+				}
+			}
+		}));
+		socketServer.registerChannel(VOLT_BROWSER_ENGINE_CHANNEL_NAME, browserEngineChannel(engine, viewOwners));
+
+		// The agents' visual tools: pages measured, screenshotted and printed, films drawn, playgrounds kept.
+		this.visuals.registerChannels(socketServer, store);
 	}
 
 	/**
@@ -590,6 +715,7 @@ export class ServerWorkbench extends Disposable {
 		// Volt Dark, as on the desktop (VS Code's web default is the light theme).
 		defaults['workbench.colorTheme'] ??= 'Volt Dark';
 		// The desktop's title (a browser's adds the server's address).
+		const proxied = proxyPrefix(req);
 		defaults['window.title'] ??= '${dirty}${activeEditorShort}${separator}${rootName}${separator}${profileName}${separator}${appName}';
 		return {
 			// VS Code's connection token, given to signed-in pages only (a cookie would clash with other servers on this host).
@@ -602,9 +728,14 @@ export class ServerWorkbench extends Disposable {
 			windowIndicator: { label: '$(remote)', tooltip: `Volt on ${this.options.label}` },
 			voltAgentServer: {
 				environmentId: this.options.environmentId(),
-				wsPath: '/ws',
-				deviceToken: this.signedInToken(req),
+				// Behind another Volt's machine proxy the page lives under that Volt's `/machine/<id>`: its
+				// agent socket goes there too, signed in by the session cookie the proxy adds, so the page
+				// is never given this server's device token.
+				wsPath: `${proxied ?? ''}/ws`,
+				deviceToken: proxied ? VOLT_SESSION_SOCKET_TOKEN : this.signedInToken(req),
 				userHome: homedir(),
+				// The machine's temp folder: where the agents' captured screens are saved, as on the desktop.
+				tmpDir: tmpdir(),
 				// The desktop's user data dir: the agent server's log is under it.
 				userDataDir: this.options.userDataDir,
 				// What the desktop reads from its main process: the title bar's machine name, and the
@@ -676,6 +807,55 @@ class WorkbenchStdioService extends VoltStdioService {
  * As the desktop's channel: `spawn` and `exec` record the window, and output goes only to it. T2
  * plugin calls go to `plugins` (the agent server's stdio service) when given.
  */
+/** The engine's pages for the workbench windows: a window reaches only the pages it opened. */
+export function browserEngineChannel(engine: BrowserEngineHost, owners: Map<string, RemoteAgentConnectionContext>): IServerChannel<RemoteAgentConnectionContext> {
+	const own = (ctx: RemoteAgentConnectionContext, viewId: unknown): string => {
+		if (typeof viewId !== 'string' || owners.get(viewId) !== ctx) {
+			throw new Error('That browser page is not this window\'s.');
+		}
+		return viewId;
+	};
+	return {
+		async call<T>(ctx: RemoteAgentConnectionContext, command: string, arg?: unknown): Promise<T> {
+			const args = Array.isArray(arg) ? arg : [];
+			switch (command) {
+				case 'status': return await engine.status() as T;
+				case 'createView': {
+					const viewId = args[0];
+					if (typeof viewId !== 'string' || !/^[\w-]{8,64}$/.test(viewId) || owners.has(viewId)) {
+						throw new Error('Bad browser page id.');
+					}
+					owners.set(viewId, ctx);
+					try {
+						return await engine.createView(viewId, args[1] as IBrowserEngineViewOptions) as T;
+					} catch (err) {
+						owners.delete(viewId);
+						throw err;
+					}
+				}
+				case 'destroyView': {
+					const viewId = own(ctx, args[0]);
+					owners.delete(viewId);
+					return await engine.destroyView(viewId) as T;
+				}
+				case 'callView': return await engine.callView(own(ctx, args[0]), String(args[1]), Array.isArray(args[2]) ? args[2] : []) as T;
+			}
+			throw new Error(`Unknown browser engine call ${command}.`);
+		},
+		listen<T>(ctx: RemoteAgentConnectionContext, event: string, arg?: unknown): Event<T> {
+			if (event !== 'onViewEvent' || typeof arg !== 'string' || !/^[\w-]{8,64}$/.test(arg)) {
+				throw new Error(`Unknown browser engine event ${event}.`);
+			}
+			// Listening comes before creating (so no event is missed): the id is this window's from here on.
+			const owner = owners.get(arg);
+			if (owner && owner !== ctx) {
+				throw new Error('That browser page is not this window\'s.');
+			}
+			return engine.onViewEvent(arg) as Event<unknown> as Event<T>;
+		},
+	};
+}
+
 export function stdioChannel(service: VoltStdioService, ownerOf: (ctx: RemoteAgentConnectionContext) => string, store: DisposableStore, plugins?: VoltStdioService): IServerChannel<RemoteAgentConnectionContext> {
 	const proxied = ProxyChannel.fromService(service, store);
 	const pluginsProxied = plugins ? ProxyChannel.fromService(plugins, store) : undefined;
@@ -773,6 +953,14 @@ function withCookie(header: string | undefined, name: string, value: string): st
 }
 
 /** Over TLS here (the network listener), or behind a tunnel that terminates HTTPS. */
+/** `/machine/<id>` when the request came through another Volt's machine proxy (cloudMachineProxy.ts). */
+function proxyPrefix(req: http.IncomingMessage): string | undefined {
+	const header = req.headers[VOLT_MACHINE_PROXY_PREFIX_HEADER.toLowerCase()];
+	const value = Array.isArray(header) ? header[0] : header;
+	const id = machineIdOfProxyPath(value);
+	return id && value === `${VOLT_MACHINE_PROXY_PATH}/${id}${WORKBENCH_BASE_PATH}` ? `${VOLT_MACHINE_PROXY_PATH}/${id}` : undefined;
+}
+
 function isSecure(req: http.IncomingMessage): boolean {
 	return !!(req.socket as Socket & { encrypted?: boolean }).encrypted || req.headers['x-forwarded-proto'] === 'https';
 }

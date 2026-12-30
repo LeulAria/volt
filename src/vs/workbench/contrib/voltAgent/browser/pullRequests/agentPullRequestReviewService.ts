@@ -19,7 +19,7 @@ import { IVoltPullRequestService } from '../../../../../platform/voltPullRequest
 import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { IAgentWorktreeService } from '../../../../services/voltRuntime/common/git/agentWorktree.js';
 import { IAgentOrchestratorService, IOrchPrompt } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
-import { resolveRunModelRef } from '../../../../services/voltRuntime/common/models/modelAccess.js';
+import { runModelRef } from '../../common/agentRunModel.js';
 import { IAgentRuntimeService } from '../../../../services/voltRuntime/common/runtime.js';
 import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
 import {
@@ -233,12 +233,11 @@ export class AgentPullRequestReviewService extends Disposable implements IAgentP
 		}
 		const previous = this.reviews.get(key);
 		const startedAt = Date.now();
-		// The review model setting, else the chat's own model, else the last one the user picked.
-		const model = resolveRunModelRef({
+		// The review model setting, else the chat's own model, else as for any run Volt starts.
+		const model = runModelRef(this.runtime, this.configurationService, {
 			explicit: this.configurationService.getValue<string>(AGENT_PR_REVIEW_MODEL_SETTING) || undefined,
 			chat: this.orchestrator.getThread(parent)?.modelRef,
-			lastUsed: this.runtime.getActiveCatalogRef(),
-		}, this.runtime.listCatalog());
+		});
 		if (!model) {
 			this.put(key, { key, headSha, state: 'failed', startedAt, endedAt: startedAt, findings: previous?.findings ?? [], error: 'No model is set for the review. Pick one in Volt Settings → Pull requests, or in the chat.' });
 			return;
@@ -397,10 +396,7 @@ export class AgentPullRequestReviewService extends Disposable implements IAgentP
 			throw new Error('Link the pull request to a chat to fix its findings there.');
 		}
 		// The PR chat's model, else the model that reviewed the pull request.
-		const modelRef = resolveRunModelRef({
-			chat: this.orchestrator.getThread(chat)?.modelRef ?? this.record(key)?.model,
-			lastUsed: this.runtime.getActiveCatalogRef(),
-		}, this.runtime.listCatalog());
+		const modelRef = runModelRef(this.runtime, this.configurationService, { chat: this.orchestrator.getThread(chat)?.modelRef ?? this.record(key)?.model });
 		if (!modelRef) {
 			throw new Error('No model is set for this chat. Pick one in the composer, then fix the finding again.');
 		}

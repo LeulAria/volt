@@ -55,7 +55,7 @@ function ChangelogPage() {
           >
             <div className={HEADING_INSET}>
               <Eyebrow>Changelog</Eyebrow>
-              <h1 className="mt-6 text-balance text-[40px] font-semibold leading-[1.02] tracking-[-0.035em] text-white sm:text-[56px] md:text-[68px]">
+              <h1 className="mt-6 text-balance text-[40px] font-medium leading-[1.02] tracking-[-0.03em] text-white sm:text-[56px] md:text-[68px]">
                 What's new in Volt.
               </h1>
               <p className="mt-5 max-w-xl text-pretty text-[15px] leading-[1.65] text-white md:text-[17px]">
@@ -65,7 +65,7 @@ function ChangelogPage() {
               <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 text-[13px]">
                 <Link
                   to="/download"
-                  className="inline-flex h-9 items-center rounded-full bg-white px-4 font-medium text-[#0a0d0c] transition-colors hover:bg-white/85"
+                  className="inline-flex h-9 items-center rounded-[6px] bg-white px-4 text-[13.5px] font-bold text-[#0a0d0c] transition-colors hover:bg-white/85"
                 >
                   Download the latest
                 </Link>
@@ -168,7 +168,7 @@ function ReleaseEntry({
             </div>
             <h2
               id={`${id}-title`}
-              className="mt-4 text-balance text-[24px] font-semibold leading-[1.25] tracking-[-0.02em] text-white md:text-[28px]"
+              className="mt-4 text-balance text-[24px] font-medium leading-[1.25] tracking-[-0.02em] text-white md:text-[28px]"
             >
               {title ?? `Volt ${release.version}`}
             </h2>
@@ -234,7 +234,7 @@ function ReleaseRail() {
     <nav
       aria-label="Releases"
       // level with the first entry's version line: its rule (1px) and top padding (64px)
-      className="pointer-events-auto sticky top-10 mt-[65px] w-fit"
+      className="pointer-events-auto sticky top-24 mt-[65px] w-fit"
     >
       <ol className="flex flex-col gap-0.5">
         {RELEASES.map((release) => {

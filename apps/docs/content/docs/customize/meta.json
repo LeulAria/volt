@@ -1,0 +1,12 @@
+{
+  "title": "Customize",
+  "pages": [
+    "settings",
+    "appearance",
+    "customize-volt",
+    "skills-and-plugins",
+    "mcp-servers",
+    "agent-resources",
+    "plugins"
+  ]
+}

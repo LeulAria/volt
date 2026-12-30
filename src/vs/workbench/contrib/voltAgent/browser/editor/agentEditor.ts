@@ -96,7 +96,7 @@ import { IAgentSubagentChatService } from '../orchestration/agentSubagentChats.j
 import { IAgentTaskMetaService } from '../jobs/agentTaskMeta.js';
 import { IAgentTaskDelegationService } from '../jobs/agentTaskDelegation.js';
 import { layerTasksCard } from '../composer/agentTasksModel.js';
-import { AgentHistoryCodec, resolveActivityImage } from '../history/agentHistoryCodec.js';
+import { AgentHistoryCodec, readActivityImage, resolveActivityImage } from '../history/agentHistoryCodec.js';
 import { agentRow, dockModel, formatElapsed as formatOrchElapsed, isMultitaskTask } from '../../../../services/voltRuntime/common/orchestration/orchestratorViews.js';
 import { orchTasksOf } from '../../../../services/voltRuntime/common/orchestration/orchestratorQueries.js';
 import { jobWakeEnd } from '../../../../services/voltRuntime/common/jobs/jobWatch.js';
@@ -127,7 +127,9 @@ import { AgentModelPicker, type IModelOption } from '../picker/agentModelPicker.
 import { cliLoginForNotice } from '../../../../services/voltRuntime/browser/agents/cliAgents.js';
 import { createBrandIcon, providerFamilyLabel } from '../../../../services/voltRuntime/browser/providers/providerBrands.js';
 import { IAgentCloudTasksService } from '../../../../services/voltRuntime/browser/cloud/agentCloudTasksService.js';
-import { CLOUD_AUTO, cloudAgentForFamily, cloudMachineStorageKey, normalizeCloudMachine } from '../../../../services/voltRuntime/common/cloud/cloudTasks.js';
+import { AgentCloudTaskMenu } from '../cloud/agentCloudTaskMenu.js';
+import { CLOUD_AUTO, cloudAgentForFamily, cloudMachineStorageKey, cloudTaskHasResult, normalizeCloudMachine } from '../../../../services/voltRuntime/common/cloud/cloudTasks.js';
+import { VOLT_CLOUD_RUN_PROMPT_COMMAND_ID } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
 import { splitModelDisplayName } from '../../../../services/voltRuntime/common/models/modelOptions.js';
 import { IAgentCustomizeService, IAgentSlashItem } from '../customize/agentCustomizeService.js';
 import { AgentSkillHoverCard } from '../composer/agentSkillHoverCard.js';
@@ -163,6 +165,7 @@ import { completeStreamingBlocks } from './agentSessionController.js';
 import { AgentSurfaceHost, agentSideChatParents } from '../workspace/agentSurfaceHost.js';
 import { nativeScrollerTakesWheel, prefersReducedMotion, ThreadFollow } from './agentThreadScroll.js';
 import { openAgentPanel } from '../workspace/agentPanels.js';
+import { AgentPhoneChip } from '../composer/agentPhoneChip.js';
 import { AgentComposerChips, shouldOfferScrollToBottom } from '../composer/agentComposerChips.js';
 import { AgentPendingChanges, MINI_FILE_DIFF_VIEWER_ENABLED } from '../composer/agentPendingChanges.js';
 import { FRESH_TEXT_CLASS, FRESH_TEXT_STEP_MS, FreshTextTracker, settleFreshText } from '../chrome/agentFreshText.js';
@@ -183,7 +186,6 @@ import { AgentComposerQueue, IAgentComposerQueueState, IAgentQueueEditContent, I
 import { AgentTasksCard } from '../composer/agentTasksCard.js';
 import { chatsFromDrop, draggedChats, isChatDrag } from '../home/agentChatSelection.js';
 import { IAgentPinnedRulesService } from '../audit/agentPinnedRules.js';
-import { AgentPinnedRulesCard } from '../audit/agentPinnedRulesCard.js';
 import { renderTurnAuditCard } from '../audit/agentTurnAuditCard.js';
 import { auditTurn, isEmptyAudit, ITurnAudit } from '../../../../services/voltRuntime/common/audit/turnAudit.js';
 import { pinnedRulesKey } from '../../../../services/voltRuntime/common/audit/pinnedRules.js';
@@ -231,16 +233,20 @@ import { SHOW_AGENT_COMMANDS_COMMAND_ID } from './agentSessionCommands.js';
 import { IAgentWorkspaceService } from '../workspace/agentWorkspace.js';
 import { ILabelService } from '../../../../../platform/label/common/label.js';
 import { AgentFindWidget, CONTEXT_IN_AGENT_INPUT, IAgentFindHost } from './agentFindWidget.js';
+import { copyVoltLink, voltLinkPath } from '../links/voltLinkActions.js';
 import { IAgentTurnReveal, onDidRequestAgentTurnReveal, takeAgentTurnReveal } from '../search/agentTurnReveal.js';
+import { AgentScrollMemory } from './agentScrollMemory.js';
 import { AgentThreadView } from './agentThreadView.js';
 import { InputFirstGate, STREAM_FRAME_RESERVE_MS, TextFrameClock } from './agentInputFirst.js';
 import { AgentTooltip, setAgentTooltip, setIconButtonTooltip } from '../chrome/agentTooltip.js';
 import { renderHandoffDivider } from '../chrome/agentHandoffDivider.js';
 import { OPEN_PULL_REQUEST_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
+import { AgentPullRequestMentionCards } from '../pullRequests/agentPullRequestHoverCard.js';
+import { IAgentPullRequestService } from '../pullRequests/agentPullRequestService.js';
 import { pullRequestOpenTarget } from '../composer/agentPullRequestMentions.js';
 import { NEW_AUTOMATION_COMMAND_ID, OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.js';
 import { createModeIcon, ModeIconId } from '../chrome/agentModeIcons.js';
-import { showAgentPlusMenu } from '../composer/agentPlusMenu.js';
+import { createNotesIcon, showAgentPlusMenu } from '../composer/agentPlusMenu.js';
 import { OPEN_NOTES_IN_TOOLS_COMMAND_ID, OPEN_PLAN_IN_NOTES_COMMAND_ID } from '../notes/notesInput.js';
 import { IVoltMenuHandle, IVoltMenuItem, IVoltMenuSection, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { AgentMentionController, IAgentDisplayMention, IAgentImagePayload, IAgentMediaReference, IAgentMentionHost, browserMentionColor, cloneDisplayMentions, mentionIconClasses, setComposerClipData, videoDetail } from '../composer/agentMentions.js';
@@ -260,10 +266,13 @@ import { adoptVisualFrames, parkVisualFrames } from '../visuals/agentVisuals.js'
 import { OPEN_CANVAS_COMMAND_ID } from '../visuals/canvas/canvasCard.js';
 import { AgentSegment, IAgentActivityItem, IAgentCompaction, IPlanBlock, isCompactCommand, SupervisionKind } from '../blocks/agentBlocks.js';
 import { composerTasks, createdPlanPrompt, IAgentTodoStep, IRunEndTray, ITasksCard, ITasksCardItem, ITasksUpdatePending, ITurnFileChange, PLANNING_PHRASE, runEndTray, STATUS_ROTATE_MS, STATUS_SWAP_MS, streamingActivityLines, SupervisionAction, supervisionActions, supervisionTitle, TASKS_UPDATE_TIMEOUT_MS, todoChecklist, turnFileChanges } from '../chrome/agentTimeline.js';
-import { AgentTurnFilesTree } from './agentTurnFilesTree.js';
+import { AgentArtifactCard } from '../artifacts/agentArtifactCard.js';
+import { EXPORT_DECK_POWERPOINT_COMMAND_ID, isPagePath, PLAY_PAGE_COMMAND_ID } from '../artifacts/agentPageActions.js';
+import { IAgentArtifactService } from '../artifacts/agentArtifactService.js';
+import { AgentTurnFilesTree, ITurnFilesMenuTarget } from './agentTurnFilesTree.js';
 import { fitImageStripToOneRow } from './agentMessageImageRow.js';
 import { DEFAULT_LABELS_CONTAINER, ResourceLabels } from '../../../../browser/labels.js';
-import { chooseFileChangeDiffStyle } from '../review/fileChangePreviewModel.js';
+import { chooseFileChangeDiffStyle } from '../../common/fileChangePreviewModel.js';
 import type { IAgentRevertPreviewFile } from '../review/agentCheckpointService.js';
 import { showAgentRevertPreview } from '../review/agentRevertPreview.js';
 import { VOLT_FONT_FAMILY } from '../../common/agentTypography.js';
@@ -984,6 +993,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	/** Voice when the send button is not the mic: in follow-ups and while a draft is typed. */
 	private micButton!: HTMLButtonElement;
 	private sendButton!: HTMLButtonElement;
+	/** The machine reason on the disabled Send button's tooltip, so a new state rewrites it. */
+	private sendBlockShown: string | undefined;
 	/** Turns shown on send, watched until the turn host adopts them (see `showPendingTurn`). */
 	private readonly pendingTurnWatches = this._register(new DisposableMap<string, DisposableStore>());
 	private readonly sendingWatches = this._register(new DisposableMap<string, DisposableStore>());
@@ -1014,12 +1025,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	private readonly taskOrders = new Map<string, readonly string[]>();
 	/** Sends the agent the new order once the user stops moving tasks. */
 	private readonly taskOrderNote = this._register(new MutableDisposable());
-	/** The chat's pinned rules, a card of the Tasks card's shape above the composer. */
-	private pinsCard: AgentPinnedRulesCard | undefined;
 	private pinnedRulesService: IAgentPinnedRulesService | undefined;
 	/** Each finished reply's audit, kept until the reply or the chat's rules change. */
-	/** Chats whose prompts have carried pinned rules: an emptied set is sent once more, so the agent's copy is dropped. */
-	private readonly sentPinnedRules = new Set<string>();
 	private readonly turnAudits = new WeakMap<IAgentAssistantMessage, { readonly key: string; readonly audit: ITurnAudit }>();
 	private questionTray!: AgentQuestionTray;
 	/**
@@ -1335,11 +1342,24 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	private landingRecents: AgentLandingRecents | undefined;
 	private restoringChat = false;
 	private chatSaveTimer: number | undefined;
+	/** Where each chat left its inner scrollers (cards, the question tray, long blocks). */
+	private readonly scrollMemory = new AgentScrollMemory();
+	/** Scrollers that moved since the last note of their positions. */
+	private readonly movedScrollers = new Set<HTMLElement>();
+	private readonly scrollNoteTimer = this._register(new MutableDisposable());
+	private readonly scrollRestoreTimer = this._register(new MutableDisposable());
 	/** Files Changed cards folded to their header, by turn: they stay folded when the thread draws again. */
 	private readonly foldedTurnFiles = new Set<string>();
 	private snapshotOverlay: HTMLElement | undefined;
 	/** Redraws each "N Files Changed" card on screen, after the list / tree toggle. */
 	private readonly turnFilesCards = new Set<() => void>();
+	/** The cards' rows, built when a card comes on screen or find-in-chat needs their names. */
+	private readonly turnFilesTrees = new Set<AgentTurnFilesTree>();
+	private artifactService: IAgentArtifactService | undefined;
+	/** Finished turns that have produced nothing yet, as far as is known. */
+	private readonly waitingArtifactCards = new Set<() => void>();
+	/** Artifacts whose versions are folded out in this chat's cards. */
+	private readonly unfoldedArtifacts = new Set<string>();
 	private readonly turnFileLabels: ResourceLabels;
 	private readonly snapshotStore = this._register(new DisposableStore());
 	private readonly _onDidChangeDock = this._register(new Emitter<void>());
@@ -1478,6 +1498,12 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.threadInner = this.threadView.inner;
 		this.threadCards = this._register(this.instantiationService.createInstance(AgentThreadCards, () => this.threadContent, () => this.messages, () => this.scheduleScrollSync()));
 		this._register(settleFreshText(this.threadInner));
+		// Desktop only: a pull request linked in a reply shows what it is on hover.
+		if (this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IAgentPullRequestService))) {
+			this._register(this.instantiationService.createInstance(AgentPullRequestMentionCards, this.threadInner));
+		}
+		// Scroll events do not bubble: caught on the way down, noted a moment later (never per frame).
+		this._register(addDisposableListener(this.container, 'scroll', e => this.onInnerScroll(e.target), { capture: true, passive: true }));
 		// The status line's shimmer (and the to-do card's) is stepped from late frames too.
 		this._register(stepAnimationsLate(getWindow(this.container)));
 		// Live agent pages wait here (still loaded) while the thread is redrawn around them.
@@ -1723,6 +1749,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.pluginViewsSlot = this._register(this.instantiationService.createInstance(AgentComposerTraySlot, 'volt.pluginViews', () => this.layoutInputEditor()));
 		this.composerChips = this._register(this.instantiationService.createInstance(AgentComposerChips, {
 			commitReview: this.commitReviewSlot.chip,
+			phone: this._register(this.instantiationService.createInstance(AgentPhoneChip)),
 			agentRun: { element: subagentChip, get visible() { return !subagentChip.classList.contains('hidden'); }, onDidChange: this.onDidChangeSubagentChip.event },
 			onChangesClick: () => void this.openSessionChanges(),
 			onTerminalClick: () => this.surfaceHost.openTerminal(),
@@ -1758,12 +1785,6 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 				this._onDidChangeDock.fire();
 			}
 		}));
-		// The chat's pinned rules: the same shape of card, shown while the chat has rules.
-		this.pinsCard = this._register(this.instantiationService.createInstance(AgentPinnedRulesCard, {
-			chatId: () => this.input instanceof AgentEditorInput ? this.input.sessionId : undefined,
-			onDidChangeVisibility: () => this.layoutInputEditor(),
-		}));
-		append(this.composerEl, this.pinsCard.element);
 		// A rule pinned or unpinned changes what earlier turns are checked against.
 		this._register(this.pins.onDidChange(chatId => {
 			if (chatId === this.sessionKey && this.messages.length) {
@@ -1787,6 +1808,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			append(this.composerEl, this.pendingChanges.element);
 		}
 		this.landingChrome = this._register(this.instantiationService.createInstance(AgentLandingChrome, (folder: URI) => this.openLandingProject(folder)));
+		this.landingChrome.setDraftContext({ prompt: () => this.inputModel?.getValue() ?? '', chatId: () => this.sessionKey });
 		append(this.composerEl, this.landingChrome.element);
 		const answerFiles = this.instantiationService.createInstance(AgentAttachmentStore);
 		this.questionTray = this._register(new AgentQuestionTray({
@@ -1946,6 +1968,17 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		setIconButtonTooltip(this.attachButton, localize('voltAgent.attach', "Add context"));
 		this.attachButton.appendChild(renderIcon(Codicon.attach));
 
+		// Notes beside the chat, for a longer, more detailed write-up than the composer suits (the + menu's Notes).
+		const notesButton = append(this.toolbarEndEl, $('button.volt-agent-icon-btn.volt-agent-notes-btn')) as HTMLButtonElement;
+		notesButton.type = 'button';
+		setIconButtonTooltip(notesButton, localize('voltAgent.notes', "Notes"));
+		notesButton.appendChild(createNotesIcon());
+		this._register(addDisposableListener(notesButton, 'click', e => {
+			e.preventDefault();
+			e.stopPropagation();
+			void this.commandService.executeCommand(OPEN_NOTES_IN_TOOLS_COMMAND_ID, this.sessionKey);
+		}));
+
 		this.micButton = append(this.toolbarEndEl, $('button.volt-agent-icon-btn.volt-agent-mic-btn')) as HTMLButtonElement;
 		this.micButton.type = 'button';
 		setIconButtonTooltip(this.micButton, localize('voltAgent.voice', "Voice"));
@@ -2038,6 +2071,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		landingObserver.observe(landing.element);
 		this._register(toDisposable(() => landingObserver.disconnect()));
 		this._register(this.landingChrome.onDidChangeBranch(() => this.contextUsageView.refreshBranch()));
+		// Send waits for a Run on machine that is still starting, and comes back when it is up.
+		this._register(this.landingChrome.onDidChangeEnvironment(() => this.updateSendButton()));
 		// The chat's worktree branch was renamed or switched (followWorktreeBranch): the pill follows.
 		let shownBranch: string | undefined;
 		this._register(this.history.onDidChange(() => {
@@ -2630,8 +2665,105 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		input.scheduleDraftSave();
 	}
 
+	/**
+	 * Keeps where the composer of the chat being left was scrolled to, with its caret and selection, so
+	 * coming back to the chat shows the draft where it was left (see {@link restoreComposerView}).
+	 */
+	private saveComposerView(): void {
+		const input = this.stateInput;
+		const state = this.inputEditor?.saveViewState();
+		if (input && state && this.inputModel) {
+			input.draftView = { draft: this.inputModel.getValue(), state };
+		}
+	}
+
+	/** Puts the composer's scroll, caret and selection back for `input`'s draft. Runs after the switch's layout, so the scroll holds. */
+	private restoreComposerView(input: AgentEditorInput): void {
+		const view = input.draftView;
+		if (view && this.inputEditor && this.inputModel?.getValue() === view.draft) {
+			this.inputEditor.restoreViewState(view.state);
+		}
+	}
+
+	private onInnerScroll(target: EventTarget | null): void {
+		if (!isHTMLElement(target) || target === this.threadInner || this.switchingChat) {
+			return;
+		}
+		this.movedScrollers.add(target);
+		this.scrollNoteTimer.value ??= disposableTimeout(() => this.noteInnerScrolls(), 150);
+	}
+
+	/** Records where the scrollers that moved are, for the shown chat. */
+	private noteInnerScrolls(): void {
+		this.scrollNoteTimer.clear();
+		const chat = this.stateInput?.sessionId;
+		const moved = [...this.movedScrollers];
+		this.movedScrollers.clear();
+		if (!chat) {
+			return;
+		}
+		for (const el of moved) {
+			const key = this.innerScrollerKey(el);
+			if (!key) {
+				continue;
+			}
+			if (el.scrollTop > 0) {
+				// Moved by hand (a scroller not drawn yet reports 0): it is not put back over that.
+				this.scrollMemory.settle(key);
+			}
+			this.scrollMemory.record(chat, key, el.scrollTop);
+		}
+	}
+
+	/** The shown chat's scrollers with `className`, in document order: not the composer's editors, not a parked chat's. */
+	private innerScrollers(className: string): HTMLElement[] {
+		const found: HTMLElement[] = [];
+		for (const el of this.container.getElementsByClassName(className)) {
+			if (isHTMLElement(el) && !el.closest('.parked, .monaco-editor')) {
+				found.push(el);
+			}
+		}
+		return found;
+	}
+
+	/** Names a scroller by its own Volt class and its place among the shown chat's elements of that class. */
+	private innerScrollerKey(el: HTMLElement): string | undefined {
+		if (!el.isConnected || el.closest('.parked, .monaco-editor')) {
+			return undefined;
+		}
+		const className = [...el.classList].find(name => name.startsWith('volt-'));
+		const index = className ? this.innerScrollers(className).indexOf(el) : -1;
+		return index < 0 ? undefined : `${className}#${index}`;
+	}
+
+	/**
+	 * Puts the shown chat's inner scrollers back where it left them. A card drawn after the switch
+	 * cannot hold its position yet, so it is tried again a few times, then given up on.
+	 */
+	private restoreInnerScrolls(attempt = 0): void {
+		for (const [key, scrollTop] of [...this.scrollMemory.waiting()]) {
+			const at = key.lastIndexOf('#');
+			const el = this.innerScrollers(key.slice(0, at))[Number(key.slice(at + 1))];
+			if (el && el.scrollHeight - el.clientHeight >= scrollTop - 1) {
+				el.scrollTop = scrollTop;
+				this.scrollMemory.settle(key);
+			}
+		}
+		const delays = [100, 300, 800];
+		if (!this.scrollMemory.waiting().size || attempt >= delays.length) {
+			this.scrollMemory.expire();
+			this.scrollRestoreTimer.clear();
+			return;
+		}
+		this.scrollRestoreTimer.value = disposableTimeout(() => this.restoreInnerScrolls(attempt + 1), delays[attempt]);
+	}
+
 	/** Shows chat `input` in the pane: its thread (from `firstScreen` while its transcript is still read), mode and draft. */
 	private restoreInputState(input: AgentEditorInput, firstScreen?: IAgentMessage[]): void {
+		this.saveComposerView();
+		// Still the chat being left: what moved in it is noted before its cards are redrawn.
+		this.noteInnerScrolls();
+		this.scrollMemory.show(input.sessionId);
 		this.clearFindHighlights();
 		this.resetCompactChip();
 		this.stashThread();
@@ -3079,7 +3211,12 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	}
 
 	private composerCanSend(): boolean {
-		return !this.makingScratchFolder;
+		return !this.makingScratchFolder && !this.machineSendBlock();
+	}
+
+	/** A new chat whose Run on machine is not up (still starting, or gone): the reason Send waits. */
+	private machineSendBlock(): string | undefined {
+		return this.landingChrome && this.promptRunOn() === 'machine' ? this.landingChrome.machineSendBlock() : undefined;
 	}
 
 	/** The composer holds text or attachments. */
@@ -4838,7 +4975,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			},
 			apply: () => {
 				if (message.promptExpanded) {
-					if (height > 28) {
+					if (height > 30) {
 						bubble.classList.add('multiline');
 					}
 					bubble.classList.remove('clamped');
@@ -4852,7 +4989,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 					// measure on the next draw instead of caching "fits" and showing a long brief whole.
 					return;
 				}
-				const measured = { width: this.layoutWidth, text: message.text, multiline: height > 28, clamped: height > 22 * 2 + 1 };
+				const measured = { width: this.layoutWidth, text: message.text, multiline: height > 30, clamped: height > 24 * 2 + 1 };
 				this.promptClamps.set(message, measured);
 				applyClamp(measured.multiline, measured.clamped);
 			},
@@ -5163,6 +5300,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.stickToBottom = false;
 		this.suppressEditDismiss = true;
 		this.captureEditAnchor(turn);
+		const pill = turn.querySelector<HTMLElement>('.volt-agent-bubble')?.getBoundingClientRect();
 		this.editingUserIndex = index;
 		this.editMentionController?.clear();
 		if (this.editModel && !this.editModel.isDisposed()) {
@@ -5179,8 +5317,44 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.syncComposerPlacement();
 		this.layoutEditEditor();
 		this.applyEditAnchor(turn);
+		this.growEditBoxFrom(turn, pill);
 		this.focusEditEditor();
 		this.scheduleThreadPinRelease(turn);
+	}
+
+	/**
+	 * The edit box opens out of the pill it replaces: it starts cut to the pill's shape at its top-right
+	 * corner and grows to its own size. A clip, not a scale, so the text never stretches and the editor
+	 * measures its real size throughout.
+	 */
+	private growEditBoxFrom(turn: HTMLElement, pill: DOMRect | undefined): void {
+		const box = turn.querySelector<HTMLElement>('.volt-agent-edit-slot .volt-agent-input-box');
+		if (!box || !pill?.width || getWindow(box).matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			return;
+		}
+		const to = box.getBoundingClientRect();
+		const left = Math.max(0, to.width - pill.width);
+		const bottom = Math.max(0, to.height - pill.height);
+		if (!to.width || (!left && !bottom)) {
+			return;
+		}
+		const radius = getWindow(box).getComputedStyle(box).borderTopLeftRadius || '20px';
+		box.animate([
+			{ clipPath: `inset(0 0 ${bottom}px ${left}px round ${radius})`, transform: 'scale(0.985)', opacity: 0.6 },
+			{ clipPath: `inset(0 0 0 0 round ${radius})`, transform: 'none', opacity: 1 },
+		], { duration: 220, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+	}
+
+	/** The pill settles back in after an edit is dropped. */
+	private settlePill(turn: HTMLElement): void {
+		const bubble = turn.querySelector<HTMLElement>('.volt-agent-bubble');
+		if (!bubble || getWindow(bubble).matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			return;
+		}
+		bubble.animate([
+			{ transform: 'scale(1.04)', opacity: 0.6 },
+			{ transform: 'none', opacity: 1 },
+		], { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
 	}
 
 	private onEditPointerDown(e: PointerEvent): void {
@@ -5242,6 +5416,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			turn.classList.remove('editing');
 			this.renderUserTurn(turn, message, index);
 			this.applyEditAnchor(turn);
+			this.settlePill(turn);
 		} else {
 			this.renderThread(false);
 		}
@@ -5756,6 +5931,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 				this.renderTurnAudit(turn, message);
 				this.renderAgentFooter(turn, message);
 			}
+			this.renderArtifactCard(turn, message);
 			if (changedFiles.length) {
 				this.renderTurnFilesCard(turn, changedFiles, message);
 			}
@@ -5928,6 +6104,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 					void this.openWorkspaceFile(item.path, item.startLine, item.endLine);
 				}
 			},
+			resolveStepImage: item => this.stepImage(item),
+			openStepImages: (items, index) => void this.showStepImages(items, index),
 			renderStatus: (parent, key, text) => this.renderLiveStatus(parent, message, key, text),
 			renderBlock: (parent, block) => renderAgentBlock(parent, block, ctx),
 			// Trays add their listeners through threadListeners: point it at this host's store meanwhile.
@@ -6047,6 +6225,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}, wait);
 	}
 
+	private cloudTaskMenu: AgentCloudTaskMenu | undefined;
+
 	private renderProviderNotice(parent: HTMLElement, part: Extract<TranscriptRow, { kind: 'notice' }>, message: IAgentAssistantMessage): void {
 		if (part.sandbox && !message.blockState[`tr:dismiss:${part.id}`]?.expanded) {
 			this.renderSandboxTray(parent, part.sandbox, part.id, message, part.repeats);
@@ -6054,6 +6234,10 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}
 		if (part.supervision && !message.blockState[`tr:dismiss:${part.id}`]?.expanded) {
 			this.renderSupervisionTray(parent, part, part.supervision, message);
+			return;
+		}
+		if (part.cloudTask) {
+			this.renderCloudResult(parent, part, part.cloudTask);
 			return;
 		}
 		const notice = append(parent, $(`.volt-agent-provider-notice.severity-${part.severity}`));
@@ -6064,6 +6248,50 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			this.setSearchableText(detail, part.description);
 		}
 		this.renderLoginChip(parent, part);
+	}
+
+	/**
+	 * What a cloud task changed, at the end of its turn: the files with their line counts, and the
+	 * task's own actions while the relay still has it (Open Diff, Apply Locally). The lines come from
+	 * the transcript, so the card reads the same after the task left the list.
+	 */
+	private renderCloudResult(parent: HTMLElement, part: Extract<TranscriptRow, { kind: 'notice' }>, taskId: string): void {
+		const task = this.cloudTasks.tasks.find(candidate => candidate.id === taskId);
+		const tray = append(parent, $('.volt-agent-run-tray.cloud-result'));
+		const head = append(tray, $('.volt-agent-run-tray-head'));
+		append(head, $('span.volt-agent-run-tray-icon')).appendChild(renderIcon(Codicon.cloud));
+		this.setSearchableText(append(head, $('span.volt-agent-run-tray-title')), part.title);
+		const branch = task?.result?.branch;
+		if (branch) {
+			this.setSearchableText(append(head, $('span.volt-agent-cloud-result-branch')), branch);
+		}
+		const files = (part.description ?? '').split('\n').filter(Boolean);
+		if (files.length) {
+			const list = append(tray, $('.volt-agent-cloud-result-files'));
+			for (const line of files) {
+				// allow-any-unicode-next-line
+				const match = /^(.*?)\s{2}(\+\d+) (−\d+)$/.exec(line);
+				const row = append(list, $('.volt-agent-cloud-result-file'));
+				this.setSearchableText(append(row, $('span.volt-agent-cloud-result-path')), match ? match[1] : line);
+				if (match) {
+					append(row, $('span.volt-agent-cloud-result-added')).textContent = match[2];
+					append(row, $('span.volt-agent-cloud-result-removed')).textContent = match[3];
+				}
+			}
+		}
+		if (!task) {
+			return;
+		}
+		const hasResult = cloudTaskHasResult(task);
+		if (!hasResult && !task.result?.patchBlob) {
+			return;
+		}
+		const actions = append(tray, $('.volt-agent-run-tray-actions'));
+		const menu = this.cloudTaskMenu ??= this.instantiationService.createInstance(AgentCloudTaskMenu);
+		if (hasResult) {
+			this.appendTrayButton(actions, localize('voltAgent.cloud.applyLocally', "Apply Locally"), localize('voltAgent.cloud.applyDetail', "A new worktree on {0}", task.result?.branch ?? ''), 'primary', () => void menu.run(task, 'apply'));
+		}
+		this.appendTrayButton(actions, localize('voltAgent.cloud.openDiff', "Open Diff"), localize('voltAgent.cloud.openDiffHint', "The patch the runner made, in an editor"), 'secondary', () => void menu.run(task, 'diff'));
 	}
 
 	/** White pill under a sign-in card. Click opens a terminal and runs that CLI's login. */
@@ -6147,14 +6375,31 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			message.blockState[`tr:dismiss:${partId}`] = { expanded: true };
 			this.rerenderExchangeOf(message);
 		}));
+		// What was blocked: the words plain, the host, path or program in the code font.
+		const what = append(tray, $('.volt-agent-run-tray-detail.volt-sandbox-denial-title'));
+		const TARGET = '\u0000';
+		const [before, after] = this.sandboxDetail(denial, TARGET).split(TARGET);
+		if (before) {
+			this.setSearchableText(what, before);
+		}
+		if (after !== undefined) {
+			// A macOS service goes by its name, in the title's own font.
+			const service = denial.kind === 'launch' ? describeSystemService(denial.target) : undefined;
+			const target = append(what, $(service ? 'span.volt-sandbox-denial-target.named' : 'span.volt-sandbox-denial-target'));
+			target.title = denial.target;
+			this.setSearchableText(target, service?.title ?? denial.target);
+			if (after) {
+				this.setSearchableText(what, after);
+			}
+		}
 		// The same refusal again (an agent retrying) is one card that counts, never a stack of cards.
-		this.setSearchableText(append(tray, $('.volt-agent-run-tray-detail')), repeats > 1
-			? localize('voltAgent.sandbox.repeated', "{0} ({1} times)", this.sandboxDetail(denial), repeats)
-			: this.sandboxDetail(denial));
+		if (repeats > 1) {
+			this.setSearchableText(append(what, $('span.volt-sandbox-denial-repeats')), localize('voltAgent.sandbox.repeats', "{0} times", repeats));
+		}
 		// The card always asks, mid-run included: Allow is for the run that is going, so it matters most then.
 		const settings = this.runtime.getSandboxSettings(this.sessionKey);
 		const folder = denial.target.slice(0, denial.target.lastIndexOf('/')) || '/';
-		// The denial card (P4): Skip / Allow for This Chat / Allow by the broker's record, budget-aware; Off only typed.
+		// The denial card (P4): Skip / Allow for This Chat / Allow Once by the broker's record, budget-aware; Off only typed.
 		renderSandboxDenialCard(tray, {
 			denial,
 			chatId: this.sessionKey,
@@ -6177,17 +6422,18 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}, this.threadListeners);
 	}
 
-	private sandboxDetail(denial: ISandboxDenial): string {
+	/** The card's title for a denial; `target` stands where the host, path or program goes. */
+	private sandboxDetail(denial: ISandboxDenial, target: string): string {
 		switch (denial.kind) {
-			case 'network': return localize('voltAgent.sandbox.network', "Network access to {0} was blocked", denial.target);
-			case 'read': return localize('voltAgent.sandbox.read', "Reading {0} was blocked", denial.target);
+			case 'network': return localize('voltAgent.sandbox.network', "Blocked {0}", target);
+			case 'read': return localize('voltAgent.sandbox.read', "Blocked read of {0}", target);
 			case 'launch': {
 				const service = describeSystemService(denial.target);
 				return service
-					? localize('voltAgent.sandbox.service', "{0} was blocked: the agent tried to {1}.", service.title, service.action)
-					: localize('voltAgent.sandbox.launch', "Opening {0} was blocked", denial.target);
+					? localize('voltAgent.sandbox.service', "Blocked {0}: the agent tried to {1}", target, service.action)
+					: localize('voltAgent.sandbox.launch', "Blocked opening {0}", target);
 			}
-			default: return localize('voltAgent.sandbox.write', "Writing {0} was blocked", denial.target);
+			default: return localize('voltAgent.sandbox.write', "Blocked write to {0}", target);
 		}
 	}
 
@@ -6455,6 +6701,47 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		return image === item.image ? item : { ...item, image };
 	}
 
+	/** Stored pictures read for the transcript's media thumbnails, by reference: a redraw does not read the file again. */
+	private readonly stepImages = new Map<string, Promise<string | undefined>>();
+
+	private stepImage(item: IAgentActivityItem): Promise<string | undefined> {
+		const ref = item.image;
+		if (!ref || ref.startsWith('data:')) {
+			return Promise.resolve(ref);
+		}
+		let read = this.stepImages.get(ref);
+		if (!read) {
+			read = resolveActivityImage(ref, this.history).catch(() => undefined);
+			this.stepImages.set(ref, read);
+			// A handful of sheets stay decoded, not every one a long chat made.
+			if (this.stepImages.size > 24) {
+				this.stepImages.delete(this.stepImages.keys().next().value!);
+			}
+		}
+		return read;
+	}
+
+	/** The pictures of one media row (contact sheets, frames) in the image viewer, opened at `index`. */
+	private async showStepImages(items: readonly IAgentActivityItem[], index: number): Promise<void> {
+		const read = await Promise.all(items.map(item => readActivityImage(item.image, this.history).catch(() => undefined)));
+		if (this._store.isDisposed) {
+			return;
+		}
+		const images = items.flatMap((item, i) => {
+			const image = read[i];
+			if (!image) {
+				return [];
+			}
+			const title = [item.label, item.detail ? basename(item.detail) : undefined].filter(Boolean).join(' ');
+			return [{ at: i, name: `${(item.detail ? basename(item.detail) : item.browserTool) || 'picture'}.${image.mime === 'image/png' ? 'png' : 'jpg'}`, title, bytes: image.bytes, mime: image.mime }];
+		});
+		const at = images.findIndex(image => image.at === index);
+		if (at < 0) {
+			return;
+		}
+		showAgentImageViewer(options => this.instantiationService.createInstance(AgentImageViewer, options), { anchor: this.container, index: at, images });
+	}
+
 	private showSnapshotPreview(item: IAgentActivityItem): void {
 		if (!item.image) {
 			return;
@@ -6565,6 +6852,39 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		});
 	}
 
+	/**
+	 * The documents, images and media the turn produced, with their versions. A turn is looked at
+	 * once it has ended, so its card may come a moment after the reply: its place is kept.
+	 */
+	private renderArtifactCard(parent: HTMLElement, message: IAgentAssistantMessage): void {
+		const turnId = this.userTurnIdBefore(message);
+		if (!turnId) {
+			return;
+		}
+		if (!this.artifactService) {
+			this.artifactService = this.instantiationService.invokeFunction(accessor => accessor.get(IAgentArtifactService));
+			this._register(this.artifactService.onDidChange(() => {
+				for (const draw of [...this.waitingArtifactCards]) {
+					draw();
+				}
+			}));
+		}
+		const service = this.artifactService;
+		const sessionId = this.sessionKey;
+		const host = append(parent, $('.volt-artifact-card'));
+		host.hidden = true;
+		const listeners = this.threadListeners;
+		const draw = () => {
+			if (service.ofTurn(sessionId, turnId).length) {
+				this.waitingArtifactCards.delete(draw);
+				listeners.add(this.instantiationService.createInstance(AgentArtifactCard, host, sessionId, turnId, this.turnFileLabels, this.unfoldedArtifacts));
+			}
+		};
+		this.waitingArtifactCards.add(draw);
+		listeners.add(toDisposable(() => this.waitingArtifactCards.delete(draw)));
+		draw();
+	}
+
 	private renderTurnFilesCard(parent: HTMLElement, files: readonly ITurnFileChange[], message: IAgentAssistantMessage): void {
 		// show-file-icons: the file icon theme only draws inside it.
 		const card = append(parent, $('.volt-agent-turn-files.show-file-icons'));
@@ -6619,6 +6939,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			append(card, $('.volt-agent-turn-files-rows')),
 			this.turnFileLabels,
 			(path: string) => void this.openTurnFileDiff(path, turnId),
+			(target: ITurnFilesMenuTarget, at: { readonly x: number; readonly y: number }) => this.showTurnFileMenu(target, at, card, turnId),
+			(path: string) => void this.playPage(path),
 		));
 		const render = () => {
 			const tree = this.storageService.getBoolean(TURN_FILES_TREE_KEY, StorageScope.APPLICATION, false);
@@ -6668,7 +6990,11 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}
 		// Every card follows the same choice, so a toggle redraws the others too.
 		this.turnFilesCards.add(render);
-		this.threadListeners.add(toDisposable(() => this.turnFilesCards.delete(render)));
+		this.turnFilesTrees.add(rows);
+		this.threadListeners.add(toDisposable(() => {
+			this.turnFilesCards.delete(render);
+			this.turnFilesTrees.delete(rows);
+		}));
 		this.threadListeners.add(addDisposableListener(viewToggle, 'click', e => {
 			e.preventDefault();
 			e.stopPropagation();
@@ -6967,7 +7293,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	 * A file path in the chat: Open (a tab beside the chat, in the file's own viewer), Edit Video for a
 	 * video, Open in Editor (the IDE layout), the OS file manager, and Copy Path.
 	 */
-	private async showPathMenu(anchor: HTMLElement, path: string, startLine?: number, endLine?: number): Promise<void> {
+	private async showPathMenu(anchor: HTMLElement, path: string, startLine?: number, endLine?: number, row?: { readonly openChanges: () => void; readonly onHide: () => void }): Promise<void> {
 		// A page address is no file: it opens in the browser tab as before.
 		if (extractLocalPreviewUrl(path) ?? extractHttpUrl(path)) {
 			await this.openWorkspaceFile(path, startLine, endLine);
@@ -6975,25 +7301,30 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}
 		const resource = await this.resolveWorkspaceFile(path);
 		if (!resource) {
+			row?.onHide();
 			this.notificationService.info(localize('voltAgent.pathMenu.missing', "{0} was not found. It may have been moved or deleted.", path));
 			return;
 		}
 		if (!anchor.isConnected) {
 			return;
 		}
-		type PathAction = 'open' | 'editVideo' | 'editor' | 'reveal' | 'copy';
+		type PathAction = 'play' | 'changes' | 'open' | 'editVideo' | 'editor' | 'pptx' | 'reveal' | 'copy' | 'copyLink';
 		const local = resource.scheme === Schemas.file;
-		const revealLabel = isMacintosh
-			? localize('voltAgent.pathMenu.revealMac', "Reveal in Finder")
-			: isWindows ? localize('voltAgent.pathMenu.revealWindows', "Reveal in File Explorer") : localize('voltAgent.pathMenu.revealLinux', "Open Containing Folder");
+		const linkPath = voltLinkPath(this.surfaceHost.executionRoot(), resource);
+		const page = local && isPagePath(resource.path);
+		const revealLabel = this.revealInOsLabel();
 		const items: IVoltMenuItem<PathAction>[] = [
+			...(page ? [{ id: 'play', label: localize('voltAgent.pathMenu.play', "Play"), icon: Codicon.play, data: 'play' as const }] : []),
+			...(row ? [{ id: 'changes', label: localize('voltAgent.pathMenu.changes', "Open Changes"), icon: Codicon.diffMultiple, data: 'changes' as const }] : []),
 			{ id: 'open', label: localize('voltAgent.pathMenu.open', "Open"), icon: Codicon.goToFile, data: 'open' },
 			...(isVideoEditorResource(resource) ? [{ id: 'editVideo', label: localize('voltAgent.pathMenu.editVideo', "Edit Video"), icon: Codicon.deviceCameraVideo, data: 'editVideo' as const }] : []),
 			{ id: 'editor', label: localize('voltAgent.pathMenu.editor', "Open in Editor"), icon: Codicon.layout, data: 'editor' },
 		];
 		const more: IVoltMenuItem<PathAction>[] = [
+			...(page && !isWeb ? [{ id: 'pptx', label: localize('voltAgent.pathMenu.exportPowerPoint', "Export as PowerPoint"), icon: Codicon.export, data: 'pptx' as const }] : []),
 			...(local && !isWeb ? [{ id: 'reveal', label: revealLabel, icon: Codicon.folderOpened, data: 'reveal' as const }] : []),
 			{ id: 'copy', label: localize('voltAgent.pathMenu.copy', "Copy Path"), icon: Codicon.copy, data: 'copy' },
+			...(linkPath ? [{ id: 'copyLink', label: localize('voltAgent.pathMenu.copyLink', "Copy Link"), icon: Codicon.link, data: 'copyLink' as const }] : []),
 		];
 		const reveal = startLine ? { startLine, endLine } : undefined;
 		showVoltMenu<PathAction>(this.contextViewService, {
@@ -7003,8 +7334,18 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			width: 220,
 			ariaLabel: localize('voltAgent.pathMenu.aria', "Open {0}", basename(resource.path)),
 			sections: [{ id: 'open', items }, { id: 'more', items: more }],
+			...(row ? { onHide: row.onHide } : {}),
 			onPick: async item => {
 				switch (item.data) {
+					case 'play':
+						await this.commandService.executeCommand(PLAY_PAGE_COMMAND_ID, resource, this.sessionKey);
+						break;
+					case 'pptx':
+						await this.commandService.executeCommand(EXPORT_DECK_POWERPOINT_COMMAND_ID, resource);
+						break;
+					case 'changes':
+						row?.openChanges();
+						break;
 					case 'open':
 						this.surfaceHost.openFile(resource, reveal);
 						break;
@@ -7028,6 +7369,62 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 					case 'copy':
 						await this.clipboardService.writeText(local ? resource.fsPath : resource.toString());
 						break;
+					case 'copyLink':
+						if (linkPath) {
+							await this.instantiationService.invokeFunction(copyVoltLink, { kind: 'file', path: linkPath, project: this.sessionContext.bindingFor(this.sessionKey)?.projectId, chat: this.sessionKey, line: startLine, endLine });
+						}
+						break;
+				}
+			},
+		});
+	}
+
+	/** A web page the chat made, running in a browser tab beside it. */
+	private async playPage(path: string): Promise<void> {
+		const resource = await this.resolveWorkspaceFile(path);
+		if (!resource || !await this.commandService.executeCommand<boolean>(PLAY_PAGE_COMMAND_ID, resource, this.sessionKey)) {
+			this.notificationService.info(localize('voltAgent.pathMenu.missing', "{0} was not found. It may have been moved or deleted.", path));
+		}
+	}
+
+	/** The OS file manager's name in "show this file there". */
+	private revealInOsLabel(): string {
+		return isMacintosh
+			? localize('voltAgent.pathMenu.revealMac', "Reveal in Finder")
+			: isWindows ? localize('voltAgent.pathMenu.revealWindows', "Reveal in File Explorer") : localize('voltAgent.pathMenu.revealLinux', "Open Containing Folder");
+	}
+
+	/** Right-click on a row of a turn's "Files Changed" card: the path menu at the pointer, led by the file's diff. */
+	private showTurnFileMenu(target: ITurnFilesMenuTarget, at: { readonly x: number; readonly y: number }, card: HTMLElement, turnId: string | undefined): void {
+		// The menu hangs off an element, so a point gets a 1px one for as long as the menu is up.
+		const anchor = append(card.closest<HTMLElement>('.monaco-workbench') ?? card.ownerDocument.body, $('div'));
+		anchor.style.cssText = `position:fixed;width:1px;height:1px;pointer-events:none;left:${at.x}px;top:${at.y}px`;
+		const onHide = () => anchor.remove();
+		if (target.kind === 'file') {
+			void this.showPathMenu(anchor, target.path, undefined, undefined, { openChanges: () => void this.openTurnFileDiff(target.path, turnId), onHide });
+			return;
+		}
+		const local = target.uri.scheme === Schemas.file;
+		showVoltMenu<'reveal' | 'copy'>(this.contextViewService, {
+			anchor,
+			position: 'below',
+			align: 'left',
+			gap: 2,
+			width: 220,
+			ariaLabel: basename(target.uri.path),
+			sections: [{
+				id: 'folder',
+				items: [
+					...(local && !isWeb ? [{ id: 'reveal', label: this.revealInOsLabel(), icon: Codicon.folderOpened, data: 'reveal' as const }] : []),
+					{ id: 'copy', label: localize('voltAgent.pathMenu.copy', "Copy Path"), icon: Codicon.copy, data: 'copy' as const },
+				],
+			}],
+			onHide,
+			onPick: async item => {
+				if (item.data === 'reveal') {
+					await this.commandService.executeCommand('revealFileInOS', target.uri);
+				} else {
+					await this.clipboardService.writeText(local ? target.uri.fsPath : target.uri.toString());
 				}
 			},
 		});
@@ -8493,12 +8890,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	 * here, twice per send, held Enter's task for a second with a dozen photos.
 	 */
 	private sendRequest(value: string, mode: string): IVoltSendRequest {
-		// A scratch folder is not a git repository, so it has no worktrees.
-		const binding = this.sessionContext.bindingFor(this.sessionKey);
-		const scratch = !!binding && !!this.sessionContext.getProject(binding.projectId)?.scratch;
-		const location = scratch ? 'same-branch' : normalizeAgentRunOn(this.storageService.get(agentRunOnStorageKey(this.sessionContext.activeProject?.id), StorageScope.APPLICATION));
-		// The project's location is where a new chat starts; a follow-up stays on the chat's own checkout.
-		const runOn = runOnForPrompt(location, (this.orchestrator.getThread(this.sessionKey)?.turns ?? 0) > 0);
+		const runOn = this.promptRunOn();
 		return {
 			text: value,
 			mode: normalizeVoltMode(mode) as VoltMode,
@@ -8507,6 +8899,16 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			runOn,
 			worktreeTarget: runOn === 'worktree' ? this.landingChrome?.getWorktreeTarget() : undefined,
 		};
+	}
+
+	/** Where the next prompt runs. */
+	private promptRunOn() {
+		// A scratch folder is not a git repository, so it has no worktrees.
+		const binding = this.sessionContext.bindingFor(this.sessionKey);
+		const scratch = !!binding && !!this.sessionContext.getProject(binding.projectId)?.scratch;
+		const location = scratch ? 'same-branch' : normalizeAgentRunOn(this.storageService.get(agentRunOnStorageKey(this.sessionContext.activeProject?.id), StorageScope.APPLICATION));
+		// The project's location is where a new chat starts; a follow-up stays on the chat's own checkout.
+		return runOnForPrompt(location, (this.orchestrator.getThread(this.sessionKey)?.turns ?? 0) > 0);
 	}
 
 	/**
@@ -8745,6 +9147,10 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		if (request.runOn === 'cloud') {
 			return this.sendToCloud(value);
 		}
+		if (request.runOn === 'machine') {
+			// The chat runs on the cloud machine, in a window connected to it (as a VS Code remote window).
+			return this.commandService.executeCommand<boolean>(VOLT_CLOUD_RUN_PROMPT_COMMAND_ID, { chatId: this.sessionKey, prompt: value, target: this.landingChrome?.getMachineTarget() }).then(sent => !!sent, () => false);
+		}
 		const input = this.input instanceof AgentEditorInput ? this.input : undefined;
 		const threadId = this.sessionKey;
 		input?.recordMode(normalizeVoltMode(this.currentMode));
@@ -8753,22 +9159,15 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		const broughtBack = this.threadLifecycle.bringBack(threadId);
 		const source = this.nextPromptSource;
 		this.nextPromptSource = undefined;
-		// Standing rules the prompt states are pinned as it goes out, and the chat's rules go with it.
-		const typed = display?.text ?? value;
-		if (!source && !typed.trimStart().startsWith('/')) {
-			this.pins.pinFromPrompt(threadId, turnId, typed);
-		}
+		// Only rules the user pinned themselves (the Pin a Rule command) go with the prompt. Sent even
+		// when there are none, so a session that still holds earlier rules drops them.
 		const pinned = this.pins.rules(threadId).map(rule => rule.text);
 		const host: IAgentPromptHostOptions & Partial<IAgentThreadSourceHost> = {
-			...(pinned.length || this.sentPinnedRules.has(threadId) ? { pinnedRules: pinned } : {}),
+			pinnedRules: pinned,
 			...(request.runOn ? { runOn: request.runOn } : {}),
 			...(request.worktreeTarget ? { worktreeTarget: request.worktreeTarget } : {}),
 			...(source ? { fromThread: source } : {}),
 		};
-		if (pinned.length) {
-			// From here on the chat's prompts say so when its last rule is unpinned.
-			this.sentPinnedRules.add(threadId);
-		}
 		const prompt: IOrchPrompt = {
 			text: value,
 			mode,
@@ -10001,15 +10400,17 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.micButton.classList.toggle('disabled', inCall);
 		setIconButtonTooltip(this.micButton, inCall ? localize('voltAgent.voiceHeldByCall', "Voice chat is using the microphone") : this.voiceDictation?.active ? localize('voltAgent.voiceStop', "Stop dictation") : localize('voltAgent.voice', "Voice"));
 		this.sendButton.classList.toggle('voice', kind === 'voice');
-		if (this.sendKind === kind && this.sendButton.childElementCount) {
+		const block = canSend ? undefined : this.machineSendBlock();
+		if (this.sendKind === kind && this.sendBlockShown === block && this.sendButton.childElementCount) {
 			this.sendButton.classList.remove('stop');
 			return;
 		}
 		this.sendKind = kind;
+		this.sendBlockShown = block;
 		this.sendButton.replaceChildren();
 		this.sendButton.classList.remove('stop');
 		setIconButtonTooltip(this.sendButton, !canSend
-			? localize('voltAgent.makingScratchFolder', "Making a folder for this chat...")
+			? block ?? localize('voltAgent.makingScratchFolder', "Making a folder for this chat...")
 			: kind === 'save'
 				? localize('voltAgent.queue.saveEdit', "Save queued message")
 				: kind === 'send'
@@ -10017,7 +10418,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 					: kind === 'voice'
 						? inCall ? localize('voltAgent.voiceChatLive', "Voice chat in progress") : localize('voltAgent.startVoiceChat', "Start voice chat")
 						: localize('voltAgent.voice', "Voice"));
-		this.sendButton.setAttribute('aria-label', kind === 'save' ? localize('voltAgent.queue.saveEdit', "Save queued message") : kind === 'voice' ? (inCall ? localize('voltAgent.voiceChatLive', "Voice chat in progress") : localize('voltAgent.startVoiceChat', "Start voice chat")) : kind === 'send' ? localize('voltAgent.send', "Send") : localize('voltAgent.voice', "Voice"));
+		this.sendButton.setAttribute('aria-label', block ?? (kind === 'save' ? localize('voltAgent.queue.saveEdit', "Save queued message") : kind === 'voice' ? (inCall ? localize('voltAgent.voiceChatLive', "Voice chat in progress") : localize('voltAgent.startVoiceChat', "Start voice chat")) : kind === 'send' ? localize('voltAgent.send', "Send") : localize('voltAgent.voice', "Voice")));
 		this.sendButton.appendChild(kind === 'save' ? createSaveEditIcon() : kind === 'send' ? createSendIcon() : kind === 'voice' ? createWaveformIcon() : createMicIcon());
 		if (motion) {
 			this.playMicMotion(motion);
@@ -10738,7 +11139,6 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}
 		// One pane shows every agent tab: the banner follows the tab's project.
 		this.renderCloneBanner();
-		this.pinsCard?.refresh();
 		this.worktreeSetupCard?.setChat(this.sessionKey);
 		this.refreshMcpApprovals();
 		this.limitChip?.render();
@@ -10785,6 +11185,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 				this.focusingForSwitch = false;
 			}
 		}
+		this.restoreComposerView(input);
+		this.restoreInnerScrolls();
 		// The chat is drawn: its frame goes out now. What follows it (the title bar, the Agents list, the side toolbar, its
 		// changes) reads and writes the window's layout over and over, which kept the picked chat off the screen for
 		// longer than drawing it took. It runs right after that frame, or before a message is sent.
@@ -10999,6 +11401,10 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			}
 		}
 		turn?.scrollIntoView({ block: 'start', inline: 'nearest' });
+		if (turn && reveal.flash) {
+			turn.classList.add('volt-artifact-flash');
+			this.turnRevealTimer.value = disposableTimeout(() => turn.classList.remove('volt-artifact-flash'), 1200);
+		}
 	}
 
 	/**
@@ -11066,6 +11472,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.prewarmTimer?.dispose();
 		this.prewarmTimer = undefined;
 		this.persistInputState();
+		this.saveComposerView();
 		const input = this.input;
 		if (input instanceof AgentEditorInput) {
 			// The chat being left forgets its composer zoom and height, as it always has.
@@ -11196,6 +11603,9 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		const regex = this.buildFindRegex(query);
 		if (!regex) {
 			return false;
+		}
+		for (const tree of this.turnFilesTrees) {
+			tree.drawIn(this.threadContent);
 		}
 
 		const textNodes: Text[] = [];

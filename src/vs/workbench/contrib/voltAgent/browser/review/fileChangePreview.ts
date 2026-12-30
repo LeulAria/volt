@@ -55,7 +55,7 @@ import {
 	resourceFromPreviewSource,
 	type FileChangeDiffStyle,
 	type FileChangeVerb,
-} from './fileChangePreviewModel.js';
+} from '../../common/fileChangePreviewModel.js';
 
 export interface IFileChangePreviewOptions {
 	readonly style?: FileChangeDiffStyle;
@@ -735,4 +735,4 @@ export {
 	type IFileChangePreviewLine,
 	type IFileChangePreviewModel,
 	type IFileChangePreviewSource,
-} from './fileChangePreviewModel.js';
+} from '../../common/fileChangePreviewModel.js';

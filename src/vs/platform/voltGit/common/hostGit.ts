@@ -83,9 +83,71 @@ export interface IBuildEntryChange {
  */
 export type BuildEntryPurpose = 'commit' | 'push' | 'setup' | 'run';
 
-/** The changes `purpose` would run: hooks and git config for a commit or push; everything for setup and Run. */
+/** Git settings (`section.key`, the subsection left out) that only name or describe things: none makes git run a program. */
+const INERT_GIT_SETTINGS = new Set([
+	'branch.merge', 'branch.rebase', 'branch.description', 'branch.vscode-merge-base', 'branch.gh-merge-base', 'branch.github-pr-owner-number',
+	'remote.fetch', 'remote.gh-resolved', 'user.name', 'user.email', 'lfs.access', 'blame.ignorerevsfile', 'init.defaultbranch',
+	'core.bare', 'core.filemode', 'core.ignorecase', 'core.logallrefupdates', 'core.precomposeunicode', 'core.repositoryformatversion', 'core.autocrlf', 'core.symlinks', 'core.longpaths',
+]);
+
+/**
+ * A git config without its inert settings, one `section.key=value` per line. Undefined when a line
+ * is not of the plain form git writes itself (a continued line, a setting beside its header): then
+ * nothing about it is assumed.
+ */
+function activeGitConfig(text: string): string | undefined {
+	const out: string[] = [];
+	let section = '';
+	let header = '';
+	for (const raw of text.split(/\r?\n/)) {
+		const line = raw.trim();
+		if (!line || line.startsWith('#') || line.startsWith(';')) {
+			continue;
+		}
+		if (line.endsWith('\\')) {
+			return undefined;
+		}
+		if (line.startsWith('[')) {
+			const match = /^\[([a-zA-Z0-9-]+)(?:\s+"(?:[^"\\]|\\.)*")?\]$/.exec(line);
+			if (!match) {
+				return undefined;
+			}
+			section = match[1].toLowerCase();
+			header = line;
+			continue;
+		}
+		const setting = /^([a-zA-Z][a-zA-Z0-9-]*)\s*(?:=\s*(.*))?$/.exec(line);
+		if (!setting || !section) {
+			return undefined;
+		}
+		const name = `${section}.${setting[1].toLowerCase()}`;
+		const value = setting[2] ?? '';
+		// A remote is a name, or an address git reaches itself (`ext::` and paths run or read something else).
+		const inert = INERT_GIT_SETTINGS.has(name)
+			|| name === 'branch.remote' && /^(?:\.|\w[\w./-]*)$/.test(value)
+			|| name === 'remote.url' && /^(?:https:\/\/|ssh:\/\/\w|git@)[^\s]*$/.test(value);
+		if (!inert) {
+			out.push(`${header} ${line}`);
+		}
+	}
+	return out.join('\n');
+}
+
+/**
+ * Whether a git config change is only bookkeeping that git, `gh` and Volt write all the time (a new
+ * branch's upstream, a remote's address): no command comes of it, so there is nothing to review.
+ */
+export function isInertGitConfigChange(change: IBuildEntryChange): boolean {
+	if (change.group !== 'git' || change.kind !== 'changed' || !/^config(?:\.worktree)?$/.test(baseOf(change.path)) || change.before === undefined || change.after === undefined) {
+		return false;
+	}
+	const before = activeGitConfig(change.before);
+	return before !== undefined && before === activeGitConfig(change.after);
+}
+
+/** The changes `purpose` would run: hooks and git config for a commit or push; everything for setup and Run. Never inert git config. */
 export function relevantBuildEntryChanges(changes: readonly IBuildEntryChange[], purpose: BuildEntryPurpose): IBuildEntryChange[] {
-	return purpose === 'commit' || purpose === 'push' ? changes.filter(change => change.group === 'git') : [...changes];
+	return changes.filter(change => (change.group === 'git' || purpose === 'setup' || purpose === 'run') && !isInertGitConfigChange(change));
 }
 
 /**

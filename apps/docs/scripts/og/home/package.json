@@ -1,0 +1,5 @@
+{
+  "name": "volt-og-home",
+  "private": true,
+  "main": "render.cjs"
+}

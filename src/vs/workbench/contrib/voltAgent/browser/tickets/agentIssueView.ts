@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import '../media/agentIssueView.css';
-import { $, addDisposableListener, append, clearNode, EventType } from '../../../../../base/browser/dom.js';
+import { $, addDisposableListener, append, clearNode, EventType, isHTMLElement } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { InputBox } from '../../../../../base/browser/ui/inputbox/inputBox.js';
 import { IListRenderer, IListVirtualDelegate } from '../../../../../base/browser/ui/list/list.js';
@@ -35,6 +35,7 @@ import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { createAgentScrollable } from '../editor/agentScrollable.js';
 import { createVoltDropdown } from '../ui/dropdown/voltDropdown.js';
 import { IVoltMenuItem, IVoltMenuSection, showVoltMenu } from '../ui/menu/voltMenu.js';
+import { changeIssues } from './agentIssueChangeNotice.js';
 import { ticketStateIcon } from './agentTicketActions.js';
 import { IAgentTicketService } from './agentTicketService.js';
 import { CREATE_TICKET_BRANCH_COMMAND_ID, IAgentTrackerService, IIssueScope, issueScopeId, ITrackerIssueList, OPEN_TRACKER_INTEGRATIONS_COMMAND_ID, START_TICKET_AGENT_COMMAND_ID } from './agentTrackers.js';
@@ -430,7 +431,7 @@ export class AgentIssueView extends Disposable {
 		this._register(this.tree.onContextMenu(e => {
 			if (e.element?.kind === 'issue') {
 				const selected = this.tree.getSelection().filter((row): row is Extract<Row, { kind: 'issue' }> => row?.kind === 'issue').map(row => row.issue);
-				this.menu(selected.some(issue => issue.key === e.element!.id) ? selected : [e.element.issue], e.anchor instanceof HTMLElement ? e.anchor : this.treeHost);
+				this.menu(selected.some(issue => issue.key === e.element!.id) ? selected : [e.element.issue], isHTMLElement(e.anchor) ? e.anchor : this.treeHost);
 			}
 		}));
 		// The next page is read as the end comes into view.
@@ -819,17 +820,17 @@ export class AgentIssueView extends Disposable {
 		const scope = this.scope!;
 		const provider = this.provider();
 		const groupings = by !== 'none' && by !== 'status' && by !== 'assignee' && by !== 'priority' && scope.container ? this.trackers.knownGroupings(scope.connectionId, scope.container.id, by) : undefined;
-		const leafs = (items: readonly IVoltTrackerIssue[]): ITreeElement<Row>[] => items.map(issue => ({ element: { kind: 'issue', id: issue.key, issue } as Row }));
+		const leaf = (id: string, issue: IVoltTrackerIssue): ITreeElement<Row> => ({ element: { kind: 'issue', id, issue } });
 		const folded = new Set(this.prefs.folded ?? []);
 		const children: ITreeElement<Row>[] = by === 'none'
-			? leafs(issues)
+			? issues.map(issue => leaf(issue.key, issue))
 			: groupIssues(issues, by, { ...(this.meta() ? { statuses: this.meta()!.statuses } : {}), ...(groupings ? { groupings } : {}), ...(provider ? { provider } : {}) })
 				// A group heads its own copy of an issue (several assignees), so ids carry the group.
-				.map(group => ({
-					element: { kind: 'group', id: `group:${group.id}`, group } as Row,
+				.map((group): ITreeElement<Row> => ({
+					element: { kind: 'group', id: `group:${group.id}`, group },
 					collapsible: true,
 					collapsed: folded.has(group.id),
-					children: group.issues.map(issue => ({ element: { kind: 'issue', id: by === 'assignee' ? `${group.id}:${issue.key}` : issue.key, issue } as Row })),
+					children: group.issues.map(issue => leaf(by === 'assignee' ? `${group.id}:${issue.key}` : issue.key, issue)),
 				}));
 		if (this.list?.hasMore) {
 			children.push({ element: { kind: 'more', id: 'more' } });
@@ -881,7 +882,7 @@ export class AgentIssueView extends Disposable {
 			},
 		}));
 		this.boardStore.add(list.onDidOpen(e => e.element && this._onDidOpenIssue.fire({ ref: e.element.ref, issue: e.element })));
-		this.boardStore.add(list.onContextMenu(e => e.element && this.menu([e.element], e.anchor instanceof HTMLElement ? e.anchor : host)));
+		this.boardStore.add(list.onContextMenu(e => e.element && this.menu([e.element], isHTMLElement(e.anchor) ? e.anchor : host)));
 		// Cmd/Ctrl with an arrow moves the focused card one column over.
 		this.boardStore.add(addDisposableListener(host, EventType.KEY_DOWN, e => {
 			const step = (e.metaKey || e.ctrlKey) ? (e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0) : 0;
@@ -931,12 +932,7 @@ export class AgentIssueView extends Disposable {
 
 	/** Applies one change to every issue given; refusals are told once, together. */
 	private change(issues: readonly IVoltTrackerIssue[], change: IVoltTrackerIssueChange | ((issue: IVoltTrackerIssue) => IVoltTrackerIssueChange)): void {
-		void Promise.allSettled(issues.map(issue => this.trackers.updateIssue(issue.ref, typeof change === 'function' ? change(issue) : change, 'user'))).then(results => {
-			const failed = results.flatMap((result, index) => result.status === 'rejected' ? [`${issues[index].label}: ${voltTicketErrorMessage(result.reason)}`] : []);
-			if (failed.length) {
-				this.notificationService.error(failed.length === 1 ? failed[0] : localize('voltIssues.someFailed', "{0} issues were not changed. {1}", failed.length, failed[0]));
-			}
-		});
+		void changeIssues(this.trackers, this.notificationService, issues.map(issue => ({ ref: issue.ref, label: issue.label, change: typeof change === 'function' ? change(issue) : change })));
 	}
 
 	private menu(issues: readonly IVoltTrackerIssue[], anchor: HTMLElement): void {
@@ -953,27 +949,27 @@ export class AgentIssueView extends Disposable {
 		const statuses = (first.container ? this.trackers.knownContainerMeta(connection.id, first.container.id)?.statuses : undefined) ?? this.meta()?.statuses ?? [];
 		const me = connection.account;
 		const sections: IVoltMenuSection<Pick>[] = [
-				...(one ? [{
-					id: 'open', items: [
-						item('agent', localize('voltIssues.startAgent', "Start Agent"), Codicon.play, () => void this.commandService.executeCommand(START_TICKET_AGENT_COMMAND_ID, { ref: first.ref })),
-						item('open', localize('voltIssues.open', "Open"), Codicon.goToFile, () => this._onDidOpenIssue.fire({ ref: first.ref, issue: first })),
-					],
-				}] : []),
-				...(capabilities.supportsStatusUpdates && statuses.length ? [{
-					id: 'status',
-					title: one ? localize('voltIssues.moveTo', "Move to") : localize('voltIssues.moveAllTo', "Move {0} to", issues.length),
-					items: statuses.map(status => ({ ...item(`status:${status.id}`, status.name, ticketStateIcon(status.category), () => this.change(issues, { statusId: status.id })), checked: one && first.status.id === status.id })),
-				}] : []),
-				...(capabilities.supportsAssignees && me ? [{ id: 'assign', items: [item('me', localize('voltIssues.assignMe', "Assign to Me"), Codicon.account, () => this.change(issues, { assigneeIds: [me.id] }))] }] : []),
-				...(one ? [{
-					id: 'copy', items: [
-						item('link', localize('voltIssues.copyLink', "Copy Link"), Codicon.link, () => void this.clipboardService.writeText(first.url)),
-						...(first.branchName ? [item('branchName', localize('voltIssues.copyBranch', "Copy Branch Name"), Codicon.gitBranch, () => void this.clipboardService.writeText(first.branchName!))] : []),
-						item('branch', localize('voltIssues.createBranch', "Create Branch"), Codicon.gitBranch, () => void this.commandService.executeCommand(CREATE_TICKET_BRANCH_COMMAND_ID, { ref: first.ref })),
-						item('external', localize('voltIssues.openIn', "Open in {0}", tracker), Codicon.linkExternal, () => void this.openerService.open(URI.parse(first.url), { openExternal: true })),
-					],
-				}] : []),
-			];
+			...(one ? [{
+				id: 'open', items: [
+					item('agent', localize('voltIssues.startAgent', "Start Agent"), Codicon.play, () => void this.commandService.executeCommand(START_TICKET_AGENT_COMMAND_ID, { ref: first.ref })),
+					item('open', localize('voltIssues.open', "Open"), Codicon.goToFile, () => this._onDidOpenIssue.fire({ ref: first.ref, issue: first })),
+				],
+			}] : []),
+			...(capabilities.supportsStatusUpdates && statuses.length ? [{
+				id: 'status',
+				title: one ? localize('voltIssues.moveTo', "Move to") : localize('voltIssues.moveAllTo', "Move {0} to", issues.length),
+				items: statuses.map(status => ({ ...item(`status:${status.id}`, status.name, ticketStateIcon(status.category), () => this.change(issues, { statusId: status.id })), checked: one && first.status.id === status.id })),
+			}] : []),
+			...(capabilities.supportsAssignees && me ? [{ id: 'assign', items: [item('me', localize('voltIssues.assignMe', "Assign to Me"), Codicon.account, () => this.change(issues, { assigneeIds: [me.id] }))] }] : []),
+			...(one ? [{
+				id: 'copy', items: [
+					item('link', localize('voltIssues.copyLink', "Copy Link"), Codicon.link, () => void this.clipboardService.writeText(first.url)),
+					...(first.branchName ? [item('branchName', localize('voltIssues.copyBranch', "Copy Branch Name"), Codicon.gitBranch, () => void this.clipboardService.writeText(first.branchName!))] : []),
+					item('branch', localize('voltIssues.createBranch', "Create Branch"), Codicon.gitBranch, () => void this.commandService.executeCommand(CREATE_TICKET_BRANCH_COMMAND_ID, { ref: first.ref })),
+					item('external', localize('voltIssues.openIn', "Open in {0}", tracker), Codicon.linkExternal, () => void this.openerService.open(URI.parse(first.url), { openExternal: true })),
+				],
+			}] : []),
+		];
 		showVoltMenu<Pick>(this.contextViewService, {
 			anchor,
 			width: 250,

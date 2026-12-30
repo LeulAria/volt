@@ -79,6 +79,7 @@ import {
 	VoltBrowserEditorInputSerializer,
 } from '../preview/browserEditorInput.js';
 import { CAPTURE_BROWSER_SNAPSHOT_COMMAND_ID } from '../../../../services/voltRuntime/common/hostTools.js';
+import { STEER_FROM_PHONE_SETTING } from '../composer/agentPhoneChip.js';
 import { AGENT_SIDE_PANEL_ID } from '../../../../browser/parts/titlebar/agentLayoutChrome.js';
 import {
 	AGENT_EDITOR_ID,
@@ -130,11 +131,14 @@ import { ATTACH_IMAGES_TO_CHAT_COMMAND_ID } from './agentEditorInput.js';
 import { chatPaneForTab } from '../mediaInspect/mediaTabChat.js';
 
 // Markdown opens as its preview; Open Source (or a line reference) shows the text.
+// The line numbers take room for 3 digits, not VS Code's 5: a file under 1,000 lines has no empty gutter
+// before its numbers (a longer file still widens the column to fit its last line's number).
 Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).registerDefaultConfigurations([{
 	overrides: {
 		// Code is drawn on the GPU (WebGPU); editors fall back to the DOM where there is none or it is lost.
 		'editor.experimentalGpuAcceleration': 'on',
 		'workbench.editorAssociations': { '*.md': 'vscode.markdown.preview.editor', '*.markdown': 'vscode.markdown.preview.editor' },
+		'editor.lineNumbersMinChars': 3,
 	},
 }]);
 
@@ -147,6 +151,11 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
 			type: 'boolean',
 			default: false,
 			description: localize('voltAgent.lineNumbers', "Show line numbers in the agent text area."),
+		},
+		[STEER_FROM_PHONE_SETTING]: {
+			type: 'boolean',
+			default: true,
+			description: localize('voltAgent.steerFromPhone', "Offer \"Steer from your phone\" above the text area of a chat underway, with a QR code that pairs your phone."),
 		},
 	},
 });

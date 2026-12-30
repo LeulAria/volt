@@ -1,0 +1,284 @@
+---
+title: Customize Volt
+description: >-
+  Rearrange the Volt window: switch layouts and looks, move or hide buttons such as Fleet and Usage,
+  edit look.json and layout.json files, and build your own in the Playground.
+icon: LayoutDashboard
+keywords:
+  - layout
+  - hide button
+  - move sidebar
+  - activity bar
+  - focus mode
+  - VS Code layout
+  - playground
+  - custom UI
+---
+
+Change which layout and look the agent window uses, where each button sits, or build your own version by asking an agent.
+For themes, fonts and the chat background, see [Appearance](/docs/customize/appearance).
+
+<Screenshot src="/docs/shots/customize/customize-volt.webp" alt="The Customize Volt page with the layout and look pickers and the Playground section" caption="Settings > Customize Volt." />
+
+## Open Customize Volt
+
+Choose **Settings > Customize Volt**, or run **Volt: Customize Volt** from the Command Palette
+(<kbd>⇧</kbd><kbd>⌘</kbd><kbd>P</kbd>, or <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>P</kbd> on Windows and Linux).
+
+| Section | What it holds |
+| --- | --- |
+| **Layout and look** | The **Layout** and **Look** in use, and **Window arrangement**. |
+| **Playground** | **Open Playground** and your **Playground drafts**. |
+| **Problems** | Files that were not used as written. Shown only when there are any. |
+| **Sizes and spacing** | Every [`volt.look.*` token](/docs/customize/appearance#look-tokens). |
+| **Files** | The **Customize folder**, **Open AGENTS.md**, and **All settings**. |
+
+## Switch the layout
+
+A layout arranges the sidebar, the chat, the files sidebar and the right panel. Pick one under **Layout**, or run
+**Volt: Switch Layout…**. The setting is `volt.customize.layout`.
+
+| Layout | ID | What you get |
+| --- | --- | --- |
+| **Volt** | `volt/default` | The agent sidebar on the left, the chat in the middle, tools on the right when you open them. |
+| **Focus** | `volt/focus` | Only the chat, in a wider column. |
+| **Review** | `volt/review` | The chat beside its changes: Source Control in the files sidebar and the tools panel open. |
+| **VS Code** | `volt/vscode` | VS Code's activity bar at the left edge. Explorer, Search, Source Control, Run and Debug, Pull Requests and Extensions open in the files sidebar. |
+
+## Switch the look
+
+A look sets corner radii, spacing, text sizes and colors over the layout. Pick one under **Look**, or run
+**Volt: Switch Look…**. The setting is `volt.customize.look`.
+
+| Look | ID | What you get |
+| --- | --- | --- |
+| **None** | Empty | The layout's own look. |
+| **Soft** | `volt/soft` | Rounder corners everywhere. |
+| **Compact** | `volt/compact` | Smaller text and tighter spacing. |
+| **Square** | `volt/square` | Square corners, like a terminal. |
+
+## Reapply or reset
+
+| Action | What it does |
+| --- | --- |
+| **Reapply Layout** | Puts the sidebar, files sidebar and right panel back the way the layout says. |
+| **Reset** | Goes back to Volt as it ships. Also **Volt: Reset Customizations**, or <kbd>⌘</kbd><kbd>⌥</kbd><kbd>⇧</kbd><kbd>Esc</kbd>. |
+
+A file that does not parse cannot break the window: Volt keeps its last good version, lists it under **Problems** and
+writes a `.error` file beside it.
+
+## Move and hide buttons
+
+Every button, chip and menu in the agent window can move, Volt's own and a plugin's.
+
+- **Drag** a button to another place.
+- **Right-click** a button for **Move To**, **Open In** and **Hide**.
+- **Settings > Plugin Layout** lists every button and view.
+
+To hide **Fleet** or **Usage** from the sidebar's icon column, right-click it and choose **Hide**. To bring it back, give
+it a place in **Plugin Layout**, or choose **Reset Layout**.
+
+### Plugin Layout
+
+| List | What you choose |
+| --- | --- |
+| **Buttons, chips and menus** | Where each one sits, and its icon from Aria Icons. |
+| **Views** | Where a view opens, such as the right panel, a page or a popover. |
+
+Your choices are saved in three settings. **Reset Layout** clears them.
+
+| Setting | What it stores |
+| --- | --- |
+| `volt.layout.slots` | Slot id to item ids, in order. |
+| `volt.layout.views` | View id to `rightPanel`, `filesSidebar`, `page`, `popover`, `aboveComposer` or `sidebarSection`. |
+| `volt.layout.icons` | Item or view id to `aria:<set>:<name>` or `codicon:<id>`. |
+
+### Slots
+
+| Slot | Where it is |
+| --- | --- |
+| `sidebar.header` | The icon row at the top of the agent list, right of Search |
+| `sidebar.footer` | The icon row at the bottom left |
+| `activityBar.top`, `activityBar.bottom` | The icon column at the left edge |
+| `titlebar.left` | Top left, after VOLT and the back and forward arrows |
+| `titlebar.center` | The chat's title bar |
+| `titlebar.right` | The top right corner, after the files sidebar and right panel toggles |
+| `filesSidebar.header` | The files sidebar's tab row |
+| `chat.toolbar` | The icon column at the chat's right edge |
+| `chat.dock` | That toolbar's menu, under **Plugins** |
+| `composer.chips` | The chips row above the composer |
+| `rightPanel.launcher` | The list the empty right panel shows |
+
+### Volt's own buttons
+
+| Button | Item ID | What it does |
+| --- | --- | --- |
+| **Inbox** | `volt.inbox` | Shows only the chats that need you or have finished. |
+| **Tasks** | `volt.chats` | Shows every chat in the agent sidebar. |
+| **Fleet** | `volt.fleet` | Opens Fleet. Its badge counts background processes that ended and you have not looked at. |
+| **Pull Requests page** | `volt.pullRequestsPage` | Opens the full-page Pull Requests view. |
+| **Automations** | `volt.automations` | Opens Automations. |
+| **Library** | `volt.library` | Shows what is installed, with the Skills & Plugins page beside it. A layout that names the old `volt.customize` places this button. |
+| **Usage** | `volt.usage` | Opens Usage. Hovering it shows every account's limits. |
+| **Extensions (sidebar)** | `volt.extensionsView` | Shows VS Code's Extensions in the agent sidebar. |
+| **Settings** | `volt.settings` | Opens Volt Settings. |
+| **New Chat** | `volt.newChat` | Starts a new chat. |
+| **Open Workspace** | `volt.openWorkspace` | Opens a folder or repository as a project. |
+| **Filter and sort** | `volt.filter` | Filters and sorts the chat list. |
+| **Collapse All** | `volt.collapseAll` | Folds every group and expanded row in the chat list. |
+
+`volt.explorer`, `volt.search`, `volt.sourceControl`, `volt.runAndDebug`, `volt.pullRequests` and `volt.extensions` show
+only where a layout names them. The **VS Code** layout puts them in the activity bar.
+
+## Looks and layouts are files
+
+They are JSON files with comments in `~/.volt/customize`, and apply live as you save.
+
+<Files>
+  <Folder name="~/.volt/customize" defaultOpen>
+    <Folder name="looks" defaultOpen>
+      <File name="mine.json" />
+    </Folder>
+    <Folder name="layouts" defaultOpen>
+      <File name="mine.json" />
+    </Folder>
+    <File name="AGENTS.md" />
+  </Folder>
+</Files>
+
+| File | Its ID | Top-level fields |
+| --- | --- | --- |
+| `looks/mine.json` | `home/mine` | `tokens`, `colors`, `settings` |
+| `layouts/mine.json` | `home/mine` | `sidebar`, `chat`, `filesSidebar`, `rightPanel`, `slots`, and an optional `look` |
+
+Either may name another in `extends` and hold only the differences:
+
+```jsonc
+// ~/.volt/customize/looks/mine.json
+{
+  "extends": "volt/soft",
+  "tokens": {
+    "chat.fontSize": 15,
+    "composer.radius": 12
+  }
+}
+```
+
+`AGENTS.md` in the folder describes the full format. Open it with **Open AGENTS.md** on the page, or
+**Volt: Open Customize Folder Guide (AGENTS.md)**.
+
+### Which value wins
+
+From lowest to highest, key by key:
+
+1. Volt's defaults
+2. Defaults that extensions contribute
+3. The active layout, including the layout it extends and its own look
+4. The active look
+5. Your user `settings.json`
+6. Workspace settings
+7. A Playground draft, in its own window only
+
+The Settings editor shows the look's value as the default.
+
+## Build your own in the Playground
+
+The Playground opens a new window with its own chat. Ask for a change, such as "make the left sidebar blue" or "hide the
+sidebar", and watch it happen there.
+
+<Steps>
+<Step>
+
+### Open the Playground
+
+Choose **Open Playground**, or run **Volt: Open Customize Playground**. A new customization starts from the layout and
+look you use now. **Playground drafts** lists existing ones, each with **Clone**.
+
+</Step>
+<Step>
+
+### Ask for changes, or use the devtools
+
+Each draft is an extension folder with its own Git repository. The **Devtools** tab beside the chat has:
+
+| Tab or tool | What it shows |
+| --- | --- |
+| **Layers** | The window's parts, each slot's items and hidden buttons. Drag a layer into the chat to hand the agent that part. |
+| **Variables** | Every token with its default and current value. |
+| **Capabilities** | Volt's features, VS Code's views and commands, and extensions. |
+| **Inspect element** | Hover to outline a part, click to select its layer. <kbd>Esc</kbd> stops. |
+
+</Step>
+<Step>
+
+### Review, then keep or discard it
+
+Click the flask in the title bar:
+
+| Menu item | What it does |
+| --- | --- |
+| **Develop** / **Preview** | Shows or hides the devtools. |
+| **Pop Out Preview** | Opens the draft in a new window. |
+| **Review Changes** | Shows what changed since the draft started. |
+| **Apply to My Volt** | Applies the draft to every window. |
+| **Install as Extension** | Installs the draft as an extension. |
+| **Discard…** | Throws the draft away. |
+
+</Step>
+</Steps>
+
+## Example: set the window up for reviewing
+
+You want the diff next to the chat with fewer icons around it.
+
+1. Run **Volt: Switch Layout…** and pick **Review**.
+2. Run **Volt: Switch Look…** and pick **Compact**.
+3. Right-click **Usage** in the sidebar's icon column and choose **Hide**.
+
+The same layout and look in `settings.json`:
+
+```jsonc
+{
+  "volt.customize.layout": "volt/review",
+  "volt.customize.look": "volt/compact"
+}
+```
+
+Closed a panel by accident? **Reapply Layout** puts it back.
+
+## Example: design your own look by asking
+
+You want a calmer window without learning the token names.
+
+1. Run **Volt: Open Customize Playground**, choose **New customization…** and name it `Quiet`.
+2. In the Playground's chat, send:
+
+> Make the message box less round, use 15px text in the chat, add more space between turns, and hide Automations from
+> the sidebar.
+
+3. Open the flask menu and choose **Review Changes** to read what it edited.
+4. Choose **Apply to My Volt**. Every window now uses `Quiet`. Edit the draft and apply again to update it.
+
+To go back, run **Volt: Reset Customizations**. Your files stay in `~/.volt/customize`.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| **Volt: Customize Volt** | Opens the Customize Volt page. |
+| **Volt: Switch Layout…** | Picks a layout. |
+| **Volt: Switch Look…** | Picks a look. |
+| **Volt: Reset Customizations** | Returns to the default layout and look. |
+| **Volt: Open Customize Folder Guide (AGENTS.md)** | Opens the format guide. |
+| **Volt: Open Customize Playground** | Opens the Playground. |
+| **Volt: Open Playground Preview in New Window** | Pops out the open draft. |
+| **Volt: Toggle Playground Develop / Preview** | Shows or hides the devtools. |
+
+## Next steps
+
+<Cards>
+  <Card title="Appearance" href="/docs/customize/appearance" description="Themes, fonts, chat background and every look token." />
+  <Card title="Plugins" href="/docs/customize/plugins" description="Add your own buttons, views and settings pages." />
+  <Card title="Window tour" href="/docs/get-started/window-tour" description="The parts of the agent window by name." />
+  <Card title="Settings reference" href="/docs/customize/settings" description="Every Volt setting with its default." />
+</Cards>

@@ -1,0 +1,100 @@
+---
+title: IDE mode
+description: >-
+  Switch between Volt's Agent layout and the full VS Code editor with the IDE button or Toggle
+  Agent / IDE Layout, and see what carries over between the two.
+icon: Code
+keywords: [vs code view, editor layout, switch layout, agent mode, agents side bar, classic editor, chat beside code]
+---
+
+Volt has two layouts of the same window: **Agent**, with the chat in the middle, and **IDE**, the full VS Code workbench
+with your chats beside it. Switching restarts nothing, and a running agent keeps running.
+
+## Switch layouts
+
+- **From the agent layout:** click **IDE** in the chat's title bar (tooltip: **Switch to IDE Layout**).
+- **From either layout:** press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>P</kbd> (Windows, Linux:
+  <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>P</kbd>) and run one of these **View** commands.
+
+| Command | What it does |
+| --- | --- |
+| **Toggle Agent / IDE Layout** | Switches to the other layout. |
+| **Agent Mode** | Switches to the agent layout. |
+| **IDE Mode** | Switches to the IDE layout. |
+
+None has a default key. To add one, open **Keyboard Shortcuts** and search for "Toggle Agent / IDE Layout".
+
+Volt remembers the layout you used last. A window you opened with its own scope keeps its layout to itself.
+
+## Choose a layout
+
+| | Agent layout | IDE layout |
+| --- | --- | --- |
+| Best for | Prompting, reviewing, running several agents | Editing by hand, debugging, following code across files |
+| Centre of the window | The chat and its composer | The editor, as in VS Code |
+| Chats | The chat list and icon column on the left | The **Agents** side bar |
+| Files | The files sidebar on the right, closed until you open it | The Explorer on the left |
+| Tools | Tabs in the right panel | Editor tabs and VS Code's panels |
+
+For a quick manual fix you do not need to switch: the **File** tab of the agent layout's right panel is a full editor.
+
+## Use chats in the IDE layout
+
+The chat list lives in the **Agents** side bar.
+
+| Action | macOS | Windows, Linux |
+| --- | --- | --- |
+| **Toggle Agents Side Bar** | <kbd>⌘</kbd><kbd>L</kbd> (with no text selected) or <kbd>⌥</kbd><kbd>⌘</kbd><kbd>U</kbd> | <kbd>Ctrl</kbd><kbd>L</kbd> or <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>U</kbd> |
+| **New Agent** | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>L</kbd> | <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>L</kbd> |
+| **Add to Chat** (with text selected in an editor) | <kbd>⌘</kbd><kbd>L</kbd> | <kbd>Ctrl</kbd><kbd>L</kbd> |
+| **Maximize Chat** | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>E</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>E</kbd> |
+
+A chat opens as an editor tab, so you can split it beside code. Its tab has **New Agent**, **Show Agent History** and
+**Export Transcript**. With no editor open, the empty area offers **New Agent** and **Maximize Chat**.
+
+<Callout type="info" title="⌘L and ⌘N differ by layout">
+  In the agent layout <kbd>⌘</kbd><kbd>L</kbd> is **Toggle Right Panel** and <kbd>⌘</kbd><kbd>N</kbd> starts a new
+  chat. In the IDE layout <kbd>⌘</kbd><kbd>L</kbd> toggles the Agents side bar and <kbd>⌘</kbd><kbd>N</kbd> is VS
+  Code's New File.
+</Callout>
+
+## What carries over
+
+| Carries over | Notes |
+| --- | --- |
+| Projects and chats | The same list, history and running turns. |
+| Pending edits | Keep and Undo work in the editor in both, with the same shortcuts. |
+| Extensions, themes and keybindings | Nothing is reinstalled. |
+| Source Control, Run and Debug, Search | The same views. In the agent layout they are tabs of the files sidebar. |
+| Terminals | The same terminals. |
+| Volt Settings | <kbd>⌘</kbd><kbd>,</kbd> (<kbd>Ctrl</kbd><kbd>,</kbd>) opens it in both. VS Code's settings editor is there under **All Settings**. |
+
+The arrangement does not carry over. The right panel, its tabs and the side toolbar belong to the agent layout; editor
+groups belong to the IDE layout.
+
+## Example: hand code to the agent while you debug
+
+You are stepping through `parseInvoice.ts` and see a value that should not be `undefined`.
+
+1. Select the lines that read it and press <kbd>⌘</kbd><kbd>L</kbd> (<kbd>Ctrl</kbd><kbd>L</kbd>) for **Add to Chat**.
+   The selection goes into the composer.
+2. Type the question and press <kbd>Enter</kbd>:
+
+   ```text
+   lineItems is undefined here when the invoice has no rows. Find every caller that can pass that and
+   fix it at the source, not with a guard here.
+   ```
+
+3. Keep debugging. The chat runs in its own tab beside the code.
+4. The edits show in the editor. Press <kbd>⌘</kbd><kbd>Y</kbd> (<kbd>Ctrl</kbd><kbd>Y</kbd>) to keep a change or
+   <kbd>⌘</kbd><kbd>N</kbd> (<kbd>Ctrl</kbd><kbd>N</kbd>) to undo it.
+5. If the fix touched many files, run **Agent Mode** and review there. It is the same chat with the same pending edits.
+
+## Next steps
+
+<Cards>
+  <Card title="Window tour" href="/docs/get-started/window-tour" description="The parts of the agent layout." />
+  <Card title="Keyboard shortcuts" href="/docs/get-started/keyboard-shortcuts" description="Volt's keybindings in both layouts." />
+  <Card title="Tab prediction" href="/docs/agents/tab-prediction" description="Completions while you type in the editor." />
+  <Card title="Appearance" href="/docs/customize/appearance" description="Themes and the look of the window." />
+</Cards>

@@ -62,7 +62,7 @@ suite('Volt features', () => {
 		const placement = resolveVoltSlotPlacement({ 'sidebar.header': ['volt.usage'], 'activityBar.top': ['volt.extensions', 'volt.search'] }, id => !off.has(id));
 		assert.ok(!placement['sidebar.header'].includes('volt.usage'));
 		assert.ok(!placement['sidebar.footer'].includes('volt.usage'));
-		assert.deepStrictEqual(placement['activityBar.top'], ['volt.search', 'volt.chats', 'volt.pullRequestsPage', 'volt.fleet', 'volt.automations', 'volt.customize', 'volt.extensionsView']);
+		assert.deepStrictEqual(placement['activityBar.top'], ['volt.search', 'volt.inbox', 'volt.chats', 'volt.fleet', 'volt.pullRequestsPage', 'volt.automations', 'volt.library', 'volt.extensionsView']);
 		assert.ok(!placement['activityBar.top'].includes('volt.usage'));
 		assert.ok(!unplacedVoltSlotItems(placement, id => !off.has(id)).includes('volt.extensions'));
 		// With everything on, nothing changes.
@@ -77,7 +77,7 @@ suite('Volt features', () => {
 
 	test('M1 catalog parity: the catalog generated from the manifests deep-equals the hand-written one', () => {
 		assert.deepStrictEqual(VOLT_FEATURES_SOURCE, { source: 'manifests' });
-		assert.strictEqual(VOLT_FEATURE_MANIFESTS.length, 34);
+		assert.strictEqual(VOLT_FEATURE_MANIFESTS.length, 35);
 		assert.deepStrictEqual(VOLT_FEATURES, VOLT_FEATURES_HAND_WRITTEN);
 	});
 

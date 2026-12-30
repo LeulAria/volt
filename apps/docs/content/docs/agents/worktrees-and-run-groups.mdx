@@ -1,0 +1,220 @@
+---
+title: Worktrees and run groups
+description: >-
+  Give a Volt chat its own Git worktree so parallel agents do not collide, run setup commands, set cleanup
+  limits, and compare 2 to 4 models on one prompt and pick a winner.
+icon: GitBranch
+keywords: [git worktree, isolate agent, parallel branches, compare models, model comparison, best of n, setup script, worktrees.json]
+---
+
+A worktree gives a chat its own folder and branch, so parallel agents never touch each other's files. A run group uses
+worktrees to send one prompt to several models and keep the best result.
+
+<Screenshot src="/docs/shots/agents/worktrees-and-run-groups.webp" alt="A run group: one prompt running on several models, each in its own worktree, with their results side by side" caption="One prompt, several models, each in its own worktree." />
+
+## A worktree for a chat
+
+By default a chat works in your project's checkout, where two chats can edit the same files.
+
+### Start a chat in a worktree
+
+1. Open a new chat in a Git repository with at least one commit. Without one you see
+   **This repository has no commits yet. Make a first commit to use a worktree.**
+2. Open the **Run on** menu at the composer (it reads **This Mac** or **This PC**) and choose **New Worktree**: a new branch
+   from `HEAD`.
+3. Send your first message. The setup card shows **Creating worktree**, then **Setting up 1/3** and so on for each command.
+   If one fails you see **Setup failed** and **Retry**.
+
+<Screenshot src="/docs/shots/agents/worktrees-and-run-groups-3.webp" alt="The Run on menu open at the composer of a new chat, with This Mac and New Worktree" caption="Choose New Worktree before you send the first message." />
+
+The bar under the composer now reads **Worktree**. A chat in your checkout reads **Local**. Click the branch name to copy
+it.
+
+### Move a running chat to a worktree
+
+Run **Move Chat to Worktree…** from the command palette.
+
+| Question | Choices |
+| --- | --- |
+| **Move the chat to…** | **New worktree** (a new branch from `HEAD`), an existing worktree of the project, or **Project checkout**. |
+| **Which uncommitted changes come along?** | **Only this chat's files** (recommended), **All uncommitted changes**, or **Nothing, just the chat**. |
+
+In the middle of a turn, the chat moves when the turn ends.
+
+### Setup commands
+
+A fresh worktree has no installed dependencies. Put the commands that prepare one in `.volt/worktrees.json`. Volt also reads
+`.cursor/worktrees.json`, and uses its own file first.
+
+```json title=".volt/worktrees.json"
+{
+  "setup-worktree": ["npm ci", "npm run build"]
+}
+```
+
+| Key | Used on |
+| --- | --- |
+| `setup-worktree` | Every platform, unless a platform key below is set. |
+| `setup-worktree-unix` | macOS and Linux. |
+| `setup-worktree-windows` | Windows. |
+
+A value is a list of commands, or a string with the path of a script.
+
+## Example: fix a failing test while you keep coding
+
+You have uncommitted changes when CI goes red on `main`.
+
+1. Press <kbd>⌘</kbd><kbd>N</kbd> (<kbd>Ctrl</kbd><kbd>N</kbd>) and pick **New Worktree**. It starts from `HEAD`, without your
+   uncommitted work.
+2. Send:
+
+   ```text
+   The test "retries on 503" in http.test.ts fails on CI. Run it 20 times to reproduce it, find the
+   race, and fix it without raising the timeout.
+   ```
+
+3. The setup card runs `npm ci`, then the agent starts in its own folder. You go on typing in yours.
+4. When the chat reads **Done**, review the change, commit it and open a pull request from its branch.
+
+Your branch, open files and uncommitted work were never touched.
+
+## Merge a worktree back
+
+A worktree's work is on its own branch. Commit in the chat, then merge the branch or open a pull request. See
+[Commits and pull requests](/docs/workspace/commits-and-pull-requests).
+
+[Fleet](/docs/tools/fleet) warns you when two chats change the same file or work in the same checkout.
+
+## Where worktrees live
+
+Volt creates worktrees in `~/.volt/worktrees`, across all projects. They are ordinary Git worktrees: Source Control lists
+them with Branches, Remotes, Tags, Stashes and Commits, and you can open one in a terminal.
+
+## Cleanup and limits
+
+Volt periodically removes the oldest worktrees to free disk space.
+
+- Worktrees with uncommitted changes or a running agent are never removed.
+- A chat gets its worktree back from its branch on the next message.
+
+Set the limits on the **Worktrees** page of Volt Settings, under **Cleanup**.
+
+<Screenshot src="/docs/shots/agents/worktrees-and-run-groups-4.webp" alt="The Worktrees page of Volt Settings, with Max Worktrees and Max Total Size under Cleanup" caption="The Worktrees page sets how many worktrees Volt keeps." />
+
+| Setting | Label | Default | What it does |
+| --- | --- | --- | --- |
+| `volt.worktrees.maxCount` | **Max Worktrees** | `25` | The most Volt-managed worktrees to keep across all projects, from 1 to 500. |
+| `volt.worktrees.maxTotalSizeGB` | **Max Total Size (GB)** | `50` | The most disk space they may take together. `0` disables the size limit. |
+
+**Open Storage** on the same page shows each worktree's size and chat. There, **Agent worktrees** has a clean action that
+removes clean worktrees of archived chats. Worktrees with uncommitted changes stay.
+
+## Compare models
+
+A model comparison sends one prompt to two, three or four models, each in its own worktree.
+
+<Steps>
+<Step>
+
+### Pick the models
+
+In a new chat, open the model picker and Shift-click (or <kbd>⌘</kbd>-click) a model to start picking several. The picker
+reads **Pick 2 to 4 models · each runs in its own worktree**. Choose **Done**.
+
+</Step>
+<Step>
+
+### Send the prompt
+
+Volt creates the worktrees and starts the runs. The comparison opens in its own tab, named **Compare** and your prompt.
+**Open Model Comparison** in the command palette brings it back.
+
+</Step>
+<Step>
+
+### Compare the runs
+
+**Overview** shows each run's state, **Time**, **Tokens**, **Cost**, **Files** and **Lines**. **Open chat** opens a run, and
+you can open its diff against the base branch. Tick two runs to diff them against each other. **Refresh changes** reads the
+diffs again.
+
+</Step>
+<Step>
+
+### Follow up
+
+**Send follow-up** goes to one run, to the selected run, or to all runs.
+
+</Step>
+<Step>
+
+### Pick a winner
+
+Once a run stops working, choose **Pick winner** on it, then what happens to its changes. They are committed on the run's
+branch first.
+
+| Choice | Then |
+| --- | --- |
+| **Check out its branch** | The project checks that branch out. |
+| **Merge into the base branch** | The branch is merged into the base branch. |
+| **Open a pull request** | The pull request form opens. |
+
+The other runs are archived. Tick **Also delete their worktrees and branches** to remove them too.
+
+</Step>
+</Steps>
+
+<Callout type="warn" title="Deleting worktrees loses uncommitted work">
+  Uncommitted changes in a deleted worktree are lost.
+</Callout>
+
+### Example: race three models on a refactor
+
+`useCheckout.ts` has grown to 600 lines and there is more than one good way to split it. Pick three models and send:
+
+```text
+Split useCheckout.ts into smaller hooks. Do not change behavior or the component's props. All existing
+tests must pass without edits.
+```
+
+1. When the runs read **Done**, compare **Files** and **Lines** first. A run that changed far more than the others needs a
+   closer look.
+2. Tick the two best runs and diff them against each other.
+3. One has the better structure but kept a dead helper. Use **Send follow-up** on that run only:
+
+   ```text
+   Remove formatLegacyTotal, nothing calls it now.
+   ```
+
+4. Choose **Pick winner**, then **Open a pull request**. Tick **Also delete their worktrees and branches**.
+
+You pay for every run, so use this when the choice matters.
+
+### Run states
+
+| State | Meaning |
+| --- | --- |
+| **Creating worktree**, **Setting up** | The run's worktree is being prepared. |
+| **Setup failed**, **Setup stopped** | A setup command failed or was stopped. **Retry** runs setup again. |
+| **Starting**, **Working** | The agent is running. |
+| **Needs input** | The agent is waiting for you. |
+| **Paused**, **Interrupted**, **Stopped**, **Failed** | The run is not working. You can pick it as the winner or follow up. |
+| **Done** | The run finished. |
+| **Winner** | The run you picked. |
+
+### Manage a comparison
+
+| Action | Where |
+| --- | --- |
+| Open it again | **Open Model Comparison** in the command palette. |
+| Stop every run | **Stop all** in the tab, or **Stop Every Run in a Model Comparison** in the command palette. |
+| Archive it | **Archive this comparison** in the tab. |
+
+## Next steps
+
+<Cards>
+  <Card title="Side chats and subagents" href="/docs/agents/side-chats-and-subagents" description="Other ways to run several agents." />
+  <Card title="Commits and pull requests" href="/docs/workspace/commits-and-pull-requests" description="Commit a worktree's work and open a pull request." />
+  <Card title="Git graph" href="/docs/workspace/git-graph" description="See worktree branches in the commit graph." />
+  <Card title="Fleet" href="/docs/tools/fleet" description="Spot chats that collide." />
+</Cards>

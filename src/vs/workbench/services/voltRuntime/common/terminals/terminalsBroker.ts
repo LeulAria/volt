@@ -91,6 +91,7 @@ export function narrowerSandbox(a: IVoltSandboxRequest, b: IVoltSandboxRequest):
 		return undefined;
 	}
 	const extra = (a.extraWritableRoots ?? []).filter(root => inBoth(root, b.extraWritableRoots ?? []));
+	const readable = (a.extraReadRoots ?? []).filter(root => inBoth(root, b.extraReadRoots ?? []));
 	const domains = (a.allowedDomains ?? []).filter(domain => (b.allowedDomains ?? []).includes(domain));
 	return {
 		level: a.level === 'read-only' || b.level === 'read-only' ? 'read-only' : 'workspace-write',
@@ -98,6 +99,7 @@ export function narrowerSandbox(a: IVoltSandboxRequest, b: IVoltSandboxRequest):
 		providerId: '',
 		workspaceRoots: roots,
 		...(extra.length ? { extraWritableRoots: extra } : {}),
+		...(readable.length ? { extraReadRoots: readable } : {}),
 		...(domains.length ? { allowedDomains: domains } : {}),
 	};
 }

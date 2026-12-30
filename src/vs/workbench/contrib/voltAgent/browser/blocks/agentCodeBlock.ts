@@ -7,10 +7,13 @@ import { $, addDisposableListener, append, getWindow, isHTMLElement, scheduleAtN
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
-import { DisposableStore, IDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { DisposableStore, IDisposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { generateUuid } from '../../../../../base/common/uuid.js';
 import { posix } from '../../../../../base/common/path.js';
+import { splitLines } from '../../../../../base/common/strings.js';
+import { MarkdownString } from '../../../../../base/common/htmlContent.js';
+import { renderMarkdown } from '../../../../../base/browser/markdownRenderer.js';
 import { localize } from '../../../../../nls.js';
 import { EditorExtensionsRegistry } from '../../../../../editor/browser/editorExtensions.js';
 import { CodeEditorWidget, ICodeEditorWidgetOptions } from '../../../../../editor/browser/widget/codeEditor/codeEditorWidget.js';
@@ -18,8 +21,7 @@ import { EDITOR_FONT_DEFAULTS } from '../../../../../editor/common/config/fontIn
 import { MINIMUM_LINE_HEIGHT } from '../../../../../editor/common/config/fontInfo.js';
 import { ILanguageService } from '../../../../../editor/common/languages/language.js';
 import { PLAINTEXT_LANGUAGE_ID } from '../../../../../editor/common/languages/modesRegistry.js';
-import { tokenizeToString } from '../../../../../editor/common/languages/textToHtmlTokenizer.js';
-import { IState, ITokenizationSupport, TokenizationRegistry } from '../../../../../editor/common/languages.js';
+import { ILanguageIdCodec, IState, ITokenizationSupport, TokenizationRegistry } from '../../../../../editor/common/languages.js';
 import { LineTokens } from '../../../../../editor/common/tokens/lineTokens.js';
 import { IModelService } from '../../../../../editor/common/services/model.js';
 import { ContextMenuController } from '../../../../../editor/contrib/contextmenu/browser/contextmenu.js';
@@ -31,7 +33,6 @@ import { IInstantiationService } from '../../../../../platform/instantiation/com
 import { MenuPreventer } from '../../../codeEditor/browser/menuPreventer.js';
 import { SelectionClipboardContributionID } from '../../../codeEditor/browser/selectionClipboard.js';
 import { getSimpleEditorOptions } from '../../../codeEditor/browser/simpleEditorOptions.js';
-import { markupToFragment } from './agentMarkupDom.js';
 import { AGENT_CODE_WRAP_SETTING } from '../../common/agentAppearanceSettings.js';
 
 export interface ICodeCardOptions {
@@ -146,12 +147,16 @@ export function renderCodeCard(parent: HTMLElement, language: string | undefined
 	if (!citation && (DIFF_LANGS.has(lang) || (!lang && looksLikeUnifiedDiff(text)))) {
 		return renderDiffCard(parent, text, options);
 	}
+	if (!citation && isProseFence(lang, text)) {
+		return renderDocumentCard(parent, lang, text, options);
+	}
 	const command = options.onRunInTerminal ? runnableShellCommand(lang, text) : undefined;
 	const run = options.onRunInTerminal;
 	const actions: ICodeCardAction[] = command && run
 		? [{ label: localize('voltAgent.runInTerminal', "Run in terminal"), icon: Codicon.play, run: () => run(command) }]
 		: [];
-	const shell = createCodeCardShell(parent, options, actions, text);
+	// A cited snippet has its own header (the file); every other card names its language.
+	const shell = createCodeCardShell(parent, options, actions, text, citation ? undefined : codeCardTitle(lang, options));
 	shell.card.dataset.lang = lang || 'text';
 	if (citation) {
 		renderCitationHeader(shell.card, citation, options);
@@ -196,6 +201,143 @@ export function renderCodeCard(parent: HTMLElement, language: string | undefined
 	return shell.card;
 }
 
+const MARKDOWN_LANGS = new Set(['markdown', 'md', 'prompt']);
+const TEXT_LANGS = new Set(['', 'text', 'txt', 'plain', 'plaintext']);
+
+/**
+ * A fence that holds writing, not code: a ```markdown or ```prompt block, or a plain one whose lines
+ * read as prose (headings, bullets, sentences). It is drawn as a document, wrapped and in the UI
+ * font, instead of a monospace card that scrolls sideways.
+ */
+export function isProseFence(language: string | undefined, text: string): boolean {
+	const lang = (language ?? '').trim().toLowerCase();
+	if (MARKDOWN_LANGS.has(lang)) {
+		return !!text.trim();
+	}
+	if (!TEXT_LANGS.has(lang)) {
+		return false;
+	}
+	const lines = text.split('\n').filter(line => line.trim());
+	if (lines.length < 3) {
+		return false;
+	}
+	// Trees, tables and drawings keep their columns; code and logs keep the code card.
+	if (/[\u2500-\u257f]/.test(text) || /^\s*\|.*\|\s*$/m.test(text)) {
+		return false;
+	}
+	let structure = 0;
+	let prose = 0;
+	let code = 0;
+	for (const line of lines) {
+		const trimmed = line.trim();
+		if (/^(#{1,6}\s|[-*+]\s|\d+[.)]\s)/.test(trimmed)) {
+			structure++;
+		}
+		if (/[;{}]$|=>|^\$ |^(import|export|const|let|var|function|def|class|return|if|for|while)\b|^<\/?[a-z][\w-]*[\s>]|^\s*[\]\[{}()]+,?$/.test(trimmed) || /^ {4,}\S/.test(line) && !/^\s+[-*+]\s/.test(line)) {
+			code++;
+		} else if (trimmed.split(/\s+/).length >= 4) {
+			prose++;
+		}
+	}
+	return code <= lines.length * 0.1 && structure >= 2 && (prose + structure) >= lines.length * 0.7;
+}
+
+/**
+ * A prose fence as a document: a sticky header with a bold title and a copy button, and the text
+ * rendered as markdown (headings, real bullets, wrapped lines) in the UI font. The title is the
+ * heading written right above the fence (moved into the card), else the fence's own first heading.
+ */
+function renderDocumentCard(parent: HTMLElement, lang: string, text: string, options: ICodeCardOptions): HTMLElement {
+	return createDocumentCard(parent, lang, text, options).card;
+}
+
+/** The fence's own leading heading (the card's title) and the text after it. */
+function splitDocumentHeading(text: string): { heading: string | undefined; body: string } {
+	const first = /^\s*#{1,3}\s+(.+?)\s*#*\s*(?:\n|$)/.exec(text);
+	return first ? { heading: first[1], body: text.slice(first[0].length) } : { heading: undefined, body: text };
+}
+
+interface IDocumentCard {
+	readonly card: HTMLElement;
+	/** Draws the body again for more text (a fence still streaming); the header stays. */
+	setText(text: string): void;
+}
+
+/** {@link renderDocumentCard}, with a body that can be drawn again as the fence grows. */
+function createDocumentCard(parent: HTMLElement, lang: string, initialText: string, options: ICodeCardOptions): IDocumentCard {
+	const card = append(parent, $('.volt-md-doc-card.volt-md-sticky-card'));
+	card.dataset.lang = lang || 'text';
+	let text = initialText;
+	const { heading } = splitDocumentHeading(text);
+	const fallback = lang === 'prompt' ? localize('voltAgent.docPrompt', "Prompt") : MARKDOWN_LANGS.has(lang) ? localize('voltAgent.docMarkdown', "Markdown") : localize('voltAgent.docText', "Text");
+	// Copy reads the text at click time: a streaming card's text grows after the header is built.
+	const { title } = appendCardHeader(card, heading ?? fallback, options, [], () => text);
+	let adopted = false;
+	if (!heading) {
+		// The card is drawn before it is attached (a hover card attaches frames later): a few tries.
+		const win = getWindow(parent);
+		let tries = 0;
+		const adopt = () => {
+			adopted = adoptHeadingAbove(card, title);
+			if (!adopted && !card.isConnected && ++tries < 6) {
+				options.store.add(scheduleAtNextAnimationFrame(win, adopt));
+			}
+		};
+		options.store.add(scheduleAtNextAnimationFrame(win, adopt));
+	}
+	const content = append(card, $('.volt-md-doc-body.volt-agent-markdown.volt-agent-searchable'));
+	const rendered = options.store.add(new MutableDisposable());
+	const draw = () => {
+		const split = splitDocumentHeading(text);
+		if (split.heading && !adopted) {
+			title.textContent = split.heading;
+		}
+		content.replaceChildren();
+		rendered.value = renderMarkdown(new MarkdownString(split.heading ? split.body : text), {
+			codeBlockRendererSync: (languageId, value) => {
+				const host = $('div.volt-md-code-host');
+				renderCodeCard(host, languageId, value, options);
+				return host;
+			},
+		}, content);
+	};
+	draw();
+	return {
+		card,
+		setText: next => {
+			if (next !== text) {
+				text = next;
+				draw();
+			}
+		},
+	};
+}
+
+/**
+ * The heading written right above the card (nothing between them) becomes its title and is hidden.
+ * In a reply the card is a block of its own and the heading is the last element of the text block
+ * before it, a few wrappers down (reply > markdown > chunk > h2).
+ */
+function adoptHeadingAbove(card: HTMLElement, title: HTMLElement): boolean {
+	if (!card.isConnected) {
+		return false;
+	}
+	let el: Element | null = card;
+	while (el && !el.previousElementSibling && !el.matches('.volt-agent-thread-body, .volt-agent-turn')) {
+		el = el.parentElement;
+	}
+	let previous = el && !el.matches('.volt-agent-thread-body, .volt-agent-turn') ? el.previousElementSibling : null;
+	for (let depth = 0; previous && depth < 6 && previous.tagName === 'DIV' && previous.lastElementChild && !previous.matches('.volt-md-doc-card, .volt-md-code-block, .volt-md-code-host'); depth++) {
+		previous = previous.lastElementChild;
+	}
+	if (previous && /^H[1-6]$/.test(previous.tagName) && previous.textContent?.trim()) {
+		title.textContent = previous.textContent.trim();
+		previous.classList.add('volt-md-doc-adopted-heading');
+		return true;
+	}
+	return false;
+}
+
 /** A fence {@link LiveCodeCard} can grow in place: a plain code or diff card, not a cited snippet, a file or a chart. */
 export function isLiveCodeFence(language: string | undefined, path: string | undefined): boolean {
 	return !path && !parseCodeCitation(language);
@@ -224,6 +366,8 @@ export class LiveCodeCard implements IDisposable {
 	private readonly store = new DisposableStore();
 	private shell: ICodeCardShell | undefined;
 	private body: HTMLElement | undefined;
+	/** Set while the fence is drawn as a document (prose) instead of code lines. */
+	private document: IDocumentCard | undefined;
 	private lang = '';
 	private diff = false;
 	/** The alias the lines are coloured as: the fence's language, or the one guessed from a diff. */
@@ -246,6 +390,25 @@ export class LiveCodeCard implements IDisposable {
 		this.options = options;
 		const text = code.replace(/\n$/, '');
 		const lang = (language ?? '').trim().toLowerCase();
+		// Writing, not code (```markdown, ```prompt, or plain text that reads as prose): the document card
+		// the finished fence becomes, its text growing in place. Once a document, it stays one while it streams.
+		if (this.document && lang === this.lang ? true : !DIFF_LANGS.has(lang) && isProseFence(lang, text)) {
+			if (!this.document || lang !== this.lang) {
+				this.store.clear();
+				this.element.replaceChildren();
+				this.shell = undefined;
+				this.lines = [];
+				this.states = [];
+				this.forgetCache();
+				this.lang = lang;
+				this.text = text;
+				this.document = createDocumentCard(this.element, lang, text, { ...this.options, store: this.store });
+			} else {
+				this.document.setText(text);
+			}
+			return;
+		}
+		this.document = undefined;
 		const diff = DIFF_LANGS.has(lang) || (!lang && looksLikeUnifiedDiff(text));
 		if (!this.shell || lang !== this.lang || diff !== this.diff) {
 			this.rebuild(lang, diff);
@@ -294,7 +457,7 @@ export class LiveCodeCard implements IDisposable {
 		this.lines = [];
 		this.states = [];
 		this.forgetCache();
-		this.shell = createCodeCardShell(this.element, { ...this.options, store: this.store }, [], () => this.text ?? '');
+		this.shell = createCodeCardShell(this.element, { ...this.options, store: this.store }, [], () => this.text ?? '', diff ? localize('voltAgent.diffTitle', "Diff") : codeCardTitle(lang, this.options));
 		this.shell.card.dataset.lang = lang || 'text';
 		if (diff) {
 			this.shell.card.classList.add('diff');
@@ -321,21 +484,9 @@ export class LiveCodeCard implements IDisposable {
 				line.nodes = [];
 				continue;
 			}
-			const result = support.tokenizeEncoded(line.text, true, state);
-			LineTokens.convertToEndOffset(result.tokens, line.text.length);
-			const tokens = new LineTokens(result.tokens, line.text, codec).inflate();
-			const nodes: Node[] = [];
-			let start = 0;
-			for (let token = 0, count = tokens.getCount(); token < count; token++) {
-				const end = tokens.getEndOffset(token);
-				const span = document.createElement('span');
-				span.className = tokens.getClassName(token);
-				span.textContent = line.text.substring(start, end);
-				nodes.push(span);
-				start = end;
-			}
-			this.setLineContent(line, line.text ? compactTokens(nodes) : []);
-			state = result.endState;
+			const result = colourLine(support, codec, line.text, state);
+			this.setLineContent(line, result.nodes);
+			state = result.state;
 			this.states[index] = state;
 		}
 		this.remember();
@@ -464,7 +615,9 @@ function renderCitationHeader(card: HTMLElement, citation: ICodeCitation, option
 	} else {
 		header.disabled = true;
 	}
-	card.classList.add('has-citation');
+	// The file header is this card's sticky header.
+	header.classList.add('volt-md-sticky-head');
+	card.classList.add('has-citation', 'has-head', 'volt-md-sticky-card');
 	card.insertBefore(header, card.firstChild);
 }
 
@@ -475,9 +628,91 @@ export interface ICodeCardShell {
 	readonly overlay: HTMLElement;
 }
 
-/** The card frame shared by code, diff and diagram blocks: border, hover tools and a sideways scroller. */
-export function createCodeCardShell(parent: HTMLElement, options: ICodeCardOptions, actions: readonly ICodeCardAction[], copyText: string | (() => string)): ICodeCardShell {
+/**
+ * The header every block in a reply shares (code, diffs, prose documents): a bold title, the block's
+ * actions and Copy at the far end. It sticks below the pinned sent card while its block scrolls past
+ * (agentMarkdown.css `.volt-md-sticky-head`; AgentThreadView cuts the reply at it).
+ */
+function appendCardHeader(card: HTMLElement, titleText: string, options: ICodeCardOptions, actions: readonly ICodeCardAction[], copyText: string | (() => string)): { header: HTMLElement; title: HTMLElement } {
+	const header = append(card, $('.volt-md-doc-header.volt-md-sticky-head'));
+	const title = append(header, $('span.volt-md-doc-title'));
+	title.textContent = titleText;
+	for (const action of actions) {
+		const button = append(header, $('button.volt-md-doc-copy')) as HTMLButtonElement;
+		button.type = 'button';
+		button.setAttribute('aria-label', action.label);
+		append(button, $('span.volt-md-icon-swap')).appendChild(renderIcon(action.icon));
+		append(button, $('span.volt-md-doc-copy-label')).textContent = action.label;
+		options.store.add(addDisposableListener(button, 'mousedown', e => e.stopPropagation()));
+		options.store.add(addDisposableListener(button, 'click', e => {
+			e.preventDefault();
+			e.stopPropagation();
+			action.run();
+		}));
+	}
+	if (options.onCopyText) {
+		const copy = append(header, $('button.volt-md-doc-copy')) as HTMLButtonElement;
+		copy.type = 'button';
+		copy.setAttribute('aria-label', localize('voltAgent.copyText', "Copy"));
+		const iconSlot = append(copy, $('span.volt-md-icon-swap'));
+		iconSlot.appendChild(createCodeCopyIcon());
+		const label = append(copy, $('span.volt-md-doc-copy-label'));
+		label.textContent = localize('voltAgent.copyText', "Copy");
+		options.store.add(addDisposableListener(copy, 'mousedown', e => e.stopPropagation()));
+		options.store.add(addDisposableListener(copy, 'click', e => {
+			e.preventDefault();
+			e.stopPropagation();
+			options.onCopyText?.(typeof copyText === 'string' ? copyText : copyText());
+			iconSlot.replaceChildren(createCodeCheckIcon());
+			label.textContent = localize('voltAgent.copied', "Copied");
+			copy.classList.add('copied');
+			getWindow(copy).setTimeout(() => {
+				copy.classList.remove('copied');
+				iconSlot.replaceChildren(createCodeCopyIcon());
+				label.textContent = localize('voltAgent.copyText', "Copy");
+			}, 1400);
+		}));
+	}
+	return { header, title };
+}
+
+/** What a code card's header calls its language: the workbench's name for it ("TypeScript"), else the fence's own word. */
+function codeCardTitle(lang: string, options: ICodeCardOptions): string {
+	if (!lang || PLAIN_ALIASES.has(lang)) {
+		return localize('voltAgent.docText', "Text");
+	}
+	const id = options.languageService ? resolveLanguageId(options.languageService, lang) : undefined;
+	return (id && options.languageService?.getLanguageName(id)) || LANGUAGE_TITLES[lang] || lang;
+}
+
+/**
+ * Names for the usual fence words, for when the workbench does not know the language yet: languages
+ * come from extensions, which register after a restored reply is first drawn.
+ */
+const LANGUAGE_TITLES: Record<string, string> = {
+	ts: 'TypeScript', typescript: 'TypeScript', tsx: 'TypeScript JSX', js: 'JavaScript', javascript: 'JavaScript', jsx: 'JavaScript JSX',
+	mjs: 'JavaScript', cjs: 'JavaScript', json: 'JSON', jsonc: 'JSON with Comments', json5: 'JSON5', html: 'HTML', css: 'CSS', scss: 'SCSS', less: 'Less',
+	py: 'Python', python: 'Python', rb: 'Ruby', ruby: 'Ruby', go: 'Go', rs: 'Rust', rust: 'Rust', java: 'Java', kt: 'Kotlin', kotlin: 'Kotlin',
+	swift: 'Swift', dart: 'Dart', c: 'C', h: 'C', cpp: 'C++', 'c++': 'C++', cc: 'C++', cs: 'C#', csharp: 'C#', php: 'PHP', lua: 'Lua', r: 'R',
+	sh: 'Shell', bash: 'Bash', zsh: 'Zsh', fish: 'Fish', shell: 'Shell', shellscript: 'Shell', powershell: 'PowerShell', pwsh: 'PowerShell', bat: 'Batch',
+	sql: 'SQL', graphql: 'GraphQL', gql: 'GraphQL', yaml: 'YAML', yml: 'YAML', toml: 'TOML', ini: 'INI', xml: 'XML', svg: 'SVG',
+	md: 'Markdown', markdown: 'Markdown', dockerfile: 'Dockerfile', docker: 'Dockerfile', makefile: 'Makefile', make: 'Makefile',
+	http: 'HTTP', proto: 'Protocol Buffers', tf: 'Terraform', hcl: 'HCL', vue: 'Vue', svelte: 'Svelte', astro: 'Astro', diff: 'Diff', patch: 'Diff',
+};
+
+/**
+ * The card frame shared by code, diff and diagram blocks: border and a sideways scroller. With a
+ * `title` it has the shared sticky header (title, actions, Copy); without one, tools that show on hover.
+ */
+export function createCodeCardShell(parent: HTMLElement, options: ICodeCardOptions, actions: readonly ICodeCardAction[], copyText: string | (() => string), title?: string): ICodeCardShell {
 	const card = append(parent, $('.volt-md-code-block'));
+	if (title !== undefined) {
+		card.classList.add('has-head', 'volt-md-sticky-card');
+		appendCardHeader(card, title, options, actions, copyText);
+		const body = append(card, $('.volt-md-code-block-content'));
+		const tools = append(body, $('.volt-md-code-block-overlay'));
+		return { card, content: body, scroll: append(body, $('.volt-md-code-scroll')), overlay: tools };
+	}
 	const content = append(card, $('.volt-md-code-block-content'));
 	const overlay = append(content, $('.volt-md-code-block-overlay'));
 	for (const action of actions) {
@@ -773,7 +1008,7 @@ export function highlightCodeLines(languageService: ILanguageService, alias: str
 
 /** Cursor draws a ```diff fence as code lines tinted green/red with a strip at the left edge, without the +/- column. */
 function renderDiffCard(parent: HTMLElement, text: string, options: ICodeCardOptions): HTMLElement {
-	const shell = createCodeCardShell(parent, options, [], text);
+	const shell = createCodeCardShell(parent, options, [], text, localize('voltAgent.diffTitle', "Diff"));
 	shell.card.classList.add('diff');
 	const body = append(shell.scroll, $('code.volt-md-code.volt-md-diff.volt-agent-searchable'));
 	const rows = text.split('\n').map(line => classifyDiffLine(line));
@@ -901,11 +1136,11 @@ export async function highlight(languageService: ILanguageService, alias: string
 		return cached;
 	}
 	const languageId = await languageIdFor(languageService, alias);
-	if (!languageId || !await tokenizerFor(languageService, languageId)) {
+	const support = languageId && await tokenizerFor(languageService, languageId) ? await TokenizationRegistry.getOrCreate(languageId) : undefined;
+	if (!support) {
 		throw new Error(`No tokenizer for ${alias}`);
 	}
-	const html = await tokenizeToString(languageService, text, languageId);
-	const lines = htmlToLines(html);
+	const lines = await colourLines(support, languageService.languageIdCodec, splitLines(text));
 	highlightCache.set(key, lines);
 	lastHighlight.set(alias, { code: text, lines });
 	if (highlightCache.size > HIGHLIGHT_CACHE_MAX) {
@@ -976,19 +1211,59 @@ async function waitForTokenizer(languageService: ILanguageService, languageId: s
 	return false;
 }
 
-/** Splits tokenizer output (`<div><span class="mtkN">…</span><br/>…</div>`) into per-line span lists. */
-function htmlToLines(html: string): Node[][] {
-	const fragment = markupToFragment(document, html, false);
-	const root = fragment.firstElementChild ?? fragment;
-	const lines: Node[][] = [[]];
-	for (const child of [...root.childNodes]) {
-		if (child.nodeName === 'BR') {
-			lines.push([]);
-			continue;
-		}
-		lines[lines.length - 1].push(child);
+/** One line's token spans, and the tokenizer's state after it. */
+function colourLine(support: ITokenizationSupport, codec: ILanguageIdCodec, text: string, state: IState): { nodes: Node[]; state: IState } {
+	const result = support.tokenizeEncoded(text, true, state);
+	if (!text) {
+		return { nodes: [], state: result.endState };
 	}
-	return lines.map(compactTokens);
+	LineTokens.convertToEndOffset(result.tokens, text.length);
+	const tokens = new LineTokens(result.tokens, text, codec).inflate();
+	const nodes: Node[] = [];
+	let start = 0;
+	for (let token = 0, count = tokens.getCount(); token < count; token++) {
+		const end = tokens.getEndOffset(token);
+		const span = document.createElement('span');
+		span.className = tokens.getClassName(token);
+		span.textContent = text.substring(start, end);
+		nodes.push(span);
+		start = end;
+	}
+	return { nodes: compactTokens(nodes), state: result.endState };
+}
+
+/** How long colouring runs before typing, scrolling and painting get their turn. */
+const COLOUR_SLICE_MS = 6;
+/**
+ * When the current slice is spent; undefined between tasks. All blocks share it: opening a chat asks
+ * for every block at once, and a slice each would add up to the same long task.
+ */
+let colourSliceEnd: number | undefined;
+
+/** Resolves at once while the slice lasts, else in a later task. */
+async function nextColourSlice(): Promise<void> {
+	while (colourSliceEnd !== undefined && performance.now() >= colourSliceEnd) {
+		await timeout(0);
+	}
+	if (colourSliceEnd === undefined) {
+		colourSliceEnd = performance.now() + COLOUR_SLICE_MS;
+		setTimeout(() => colourSliceEnd = undefined, 0);
+	}
+}
+
+/** The token spans of every line, coloured a slice at a time so a long block never holds up a frame. */
+export async function colourLines(support: ITokenizationSupport, codec: ILanguageIdCodec, texts: readonly string[]): Promise<Node[][]> {
+	const lines: Node[][] = [];
+	let state = support.getInitialState();
+	for (const text of texts) {
+		if (colourSliceEnd === undefined || performance.now() >= colourSliceEnd) {
+			await nextColourSlice();
+		}
+		const line = colourLine(support, codec, text, state);
+		lines.push(line.nodes);
+		state = line.state;
+	}
+	return lines;
 }
 
 /**

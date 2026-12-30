@@ -1,0 +1,247 @@
+---
+title: Keyboard shortcuts
+description: >-
+  Volt's default keybindings for chats, the composer, review, the right panel, tools and the chat
+  list, for macOS, Windows and Linux, and how to change them.
+icon: Keyboard
+keywords: [hotkeys, key bindings, keymap, cheat sheet, rebind a key, change shortcut, keybindings.json]
+---
+
+The keys Volt adds on top of VS Code, grouped by where they apply. Every VS Code shortcut still works, and you can
+[change any key](#change-a-key).
+
+<Screenshot src="/docs/shots/get-started/keyboard-shortcuts.webp" alt="The Keyboard Shortcuts editor in Volt, listing agent commands and their keys" caption="Every Volt command and its key, in the Keyboard Shortcuts editor." />
+
+On Windows and Linux, read <kbd>⌘</kbd> as <kbd>Ctrl</kbd>, <kbd>⌥</kbd> as <kbd>Alt</kbd> and <kbd>⇧</kbd> as
+<kbd>Shift</kbd> unless the table gives a different key.
+
+
+
+## Essentials
+
+| Action | macOS | Windows, Linux |
+| --- | --- | --- |
+| New chat (**New Agent**) | <kbd>⌘</kbd><kbd>N</kbd> | <kbd>Ctrl</kbd><kbd>N</kbd> |
+| **Send Agent Prompt** | <kbd>Enter</kbd> or <kbd>⌘</kbd><kbd>Enter</kbd> | <kbd>Enter</kbd> or <kbd>Ctrl</kbd><kbd>Enter</kbd> |
+| **Volt Settings** | <kbd>⌘</kbd><kbd>,</kbd> or <kbd>⌥</kbd><kbd>⌘</kbd><kbd>,</kbd> | <kbd>Ctrl</kbd><kbd>,</kbd> or <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>,</kbd> |
+| **Add Project** | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>A</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>A</kbd> |
+| **Toggle Right Panel** | <kbd>⌘</kbd><kbd>L</kbd> or <kbd>⌥</kbd><kbd>⌘</kbd><kbd>B</kbd> | <kbd>Ctrl</kbd><kbd>L</kbd> or <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>B</kbd> |
+| **Open Browser** | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>B</kbd> | <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>B</kbd> |
+| Command palette | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>P</kbd> | <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>P</kbd> |
+
+<Callout type="info" title="⌘N in the agent layout">
+  <kbd>⌘</kbd><kbd>N</kbd> starts a new chat only in the agent layout. In the IDE layout it is VS Code's New File, and
+  **New Agent** is <kbd>⇧</kbd><kbd>⌘</kbd><kbd>L</kbd>.
+</Callout>
+
+## Chats
+
+| Action | macOS | Windows, Linux | Where |
+| --- | --- | --- | --- |
+| **New Agent** | <kbd>⌘</kbd><kbd>N</kbd> | <kbd>Ctrl</kbd><kbd>N</kbd> | Agent layout |
+| **New Agent** | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>L</kbd> | <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>L</kbd> | Both layouts |
+| **New Chat Without Project** | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>N</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>N</kbd> | Agent layout |
+| **Next Agent Tab** | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>↓</kbd> | <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>↓</kbd> | Agent layout |
+| **Previous Agent Tab** | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>↑</kbd> | <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>↑</kbd> | Agent layout |
+| **Go Back** | <kbd>⌘</kbd><kbd>[</kbd> | <kbd>Alt</kbd><kbd>←</kbd> or <kbd>Ctrl</kbd><kbd>[</kbd> | Agent layout |
+| **Go Forward** | <kbd>⌘</kbd><kbd>]</kbd> | <kbd>Alt</kbd><kbd>→</kbd> or <kbd>Ctrl</kbd><kbd>]</kbd> | Agent layout |
+| **Focus Agent List** | <kbd>⌘</kbd><kbd>0</kbd> | <kbd>Ctrl</kbd><kbd>0</kbd> | Agent layout |
+| **Toggle Agents Side Bar** | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>U</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>U</kbd> | Both layouts |
+| **Toggle Agents Side Bar** | <kbd>⌘</kbd><kbd>L</kbd> | <kbd>Ctrl</kbd><kbd>L</kbd> | IDE layout, no text selected |
+| **Maximize Chat** | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>E</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>E</kbd> | Both layouts |
+
+## Chat list
+
+These apply when the chat list has focus (<kbd>⌘</kbd><kbd>0</kbd>).
+
+| Action | macOS | Windows, Linux |
+| --- | --- | --- |
+| **Rename Chat** | <kbd>F2</kbd> | <kbd>F2</kbd> |
+| **Archive Chat** | <kbd>⌘</kbd><kbd>⌫</kbd> | <kbd>Delete</kbd> |
+| **Open Chat in New Window** | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Enter</kbd> | <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Enter</kbd> |
+| **Undo Last Chat Settle, Snooze, Archive or Pin** | <kbd>⌘</kbd><kbd>Z</kbd> | <kbd>Ctrl</kbd><kbd>Z</kbd> |
+
+The undo shortcut works right after one of those actions, while no text box or terminal has focus.
+
+## Composer
+
+| Action | macOS | Windows, Linux |
+| --- | --- | --- |
+| **Send Agent Prompt** | <kbd>Enter</kbd> or <kbd>⌘</kbd><kbd>Enter</kbd> | <kbd>Enter</kbd> or <kbd>Ctrl</kbd><kbd>Enter</kbd> |
+| **Add to Chat** (text selected in an editor) | <kbd>⌘</kbd><kbd>L</kbd> or <kbd>⌥</kbd><kbd>⌘</kbd><kbd>L</kbd> | <kbd>Ctrl</kbd><kbd>L</kbd> or <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>L</kbd> |
+| **Add to Chat** (file selected in the Explorer) | <kbd>⌘</kbd><kbd>L</kbd> | <kbd>Ctrl</kbd><kbd>L</kbd> |
+| **Add File to Volt Chat** | <kbd>⌥</kbd><kbd>⇧</kbd><kbd>⌘</kbd><kbd>A</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>A</kbd> |
+| **Add File to New Volt Chat** | <kbd>⌥</kbd><kbd>⇧</kbd><kbd>⌘</kbd><kbd>N</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>N</kbd> |
+
+In the composer, `@` opens mentions, `#` tags a pull request and `/` opens commands. See
+[Composer](/docs/agents/composer).
+
+## Reading a chat
+
+| Action | macOS | Windows, Linux |
+| --- | --- | --- |
+| **Scroll Chat Up a Page** | <kbd>Page Up</kbd> | <kbd>Page Up</kbd> |
+| **Scroll Chat Down a Page** | <kbd>Page Down</kbd> | <kbd>Page Down</kbd> |
+| **Scroll Chat to Top** | <kbd>Home</kbd> or <kbd>⌘</kbd><kbd>↑</kbd> | <kbd>Home</kbd> |
+| **Scroll Chat to Bottom** | <kbd>End</kbd> or <kbd>⌘</kbd><kbd>↓</kbd> | <kbd>End</kbd> |
+| **Go to Previous Message in Chat** | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>↑</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>↑</kbd> |
+| **Go to Next Message in Chat** | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>↓</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>↓</kbd> |
+
+Scroll to top and bottom apply while you are not typing in the composer.
+
+### Find in a chat
+
+| Action | macOS | Windows, Linux |
+| --- | --- | --- |
+| **Find in Agent** | <kbd>⌘</kbd><kbd>F</kbd> | <kbd>Ctrl</kbd><kbd>F</kbd> |
+| **Find Next in Agent** | <kbd>⌘</kbd><kbd>G</kbd>, <kbd>F3</kbd> or <kbd>Enter</kbd> in the find box | <kbd>F3</kbd> or <kbd>Enter</kbd> in the find box |
+| **Find Previous in Agent** | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>G</kbd>, <kbd>⇧</kbd><kbd>F3</kbd> or <kbd>⇧</kbd><kbd>Enter</kbd> | <kbd>Shift</kbd><kbd>F3</kbd> or <kbd>Shift</kbd><kbd>Enter</kbd> |
+| **Toggle Find Regex in Agent** | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>R</kbd> | <kbd>Alt</kbd><kbd>R</kbd> |
+| **Toggle Find Whole Word in Agent** | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>W</kbd> | <kbd>Alt</kbd><kbd>W</kbd> |
+| **Toggle Find Case Sensitive in Agent** | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>C</kbd> | <kbd>Alt</kbd><kbd>C</kbd> |
+| **Hide Find in Agent** | <kbd>Esc</kbd> | <kbd>Esc</kbd> |
+
+## Review
+
+These apply in an editor that shows pending agent changes.
+
+| Action | macOS | Windows, Linux |
+| --- | --- | --- |
+| **Keep Agent Change** | <kbd>⌘</kbd><kbd>Y</kbd> | <kbd>Ctrl</kbd><kbd>Y</kbd> |
+| **Undo Agent Change** | <kbd>⌘</kbd><kbd>N</kbd> | <kbd>Ctrl</kbd><kbd>N</kbd> |
+| **Keep Agent Changes in File** | <kbd>⌘</kbd><kbd>Enter</kbd> | <kbd>Ctrl</kbd><kbd>Enter</kbd> |
+| **Go to Next Agent Change** | <kbd>⌥</kbd><kbd>F5</kbd> | <kbd>Alt</kbd><kbd>F5</kbd> |
+| **Go to Previous Agent Change** | <kbd>⇧</kbd><kbd>⌥</kbd><kbd>F5</kbd> | <kbd>Shift</kbd><kbd>Alt</kbd><kbd>F5</kbd> |
+
+**Undo Agent Changes in File**, **Keep All Agent Changes** and **Undo All Agent Changes** are commands with no default
+key.
+
+### Inline edits
+
+When an inline comment in the editor shows a proposed edit:
+
+| Action | macOS | Windows, Linux |
+| --- | --- | --- |
+| **Keep Inline Edit** | <kbd>⌘</kbd><kbd>Y</kbd> | <kbd>Ctrl</kbd><kbd>Y</kbd> |
+| **Undo Inline Edit** | <kbd>⌘</kbd><kbd>N</kbd> | <kbd>Ctrl</kbd><kbd>N</kbd> |
+| **Close Inline Comment** | <kbd>Esc</kbd> | <kbd>Esc</kbd> |
+
+## Right panel
+
+All of these apply in the agent layout.
+
+| Action | macOS | Windows, Linux |
+| --- | --- | --- |
+| **Toggle Right Panel** | <kbd>⌘</kbd><kbd>L</kbd> or <kbd>⌥</kbd><kbd>⌘</kbd><kbd>B</kbd> | <kbd>Ctrl</kbd><kbd>L</kbd> or <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>B</kbd> |
+| **Toggle Tools Full Screen** | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>M</kbd> | <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>M</kbd> |
+| **Move Tools to Left** | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>←</kbd> | <kbd>Win</kbd><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>←</kbd> |
+| **Move Tools to Right** | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>→</kbd> | <kbd>Win</kbd><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>→</kbd> |
+| **Move Tools to Top** | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>↑</kbd> | <kbd>Win</kbd><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>↑</kbd> |
+| **Move Tools to Bottom** | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>↓</kbd> | <kbd>Win</kbd><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>↓</kbd> |
+| **Fill Window with Tools** | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>F</kbd> | <kbd>Win</kbd><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>F</kbd> |
+| **Arrange Tools beside Chat** | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>A</kbd> | <kbd>Win</kbd><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>A</kbd> |
+| **Open Tools Tab in New Window** | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>O</kbd> | <kbd>Win</kbd><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>O</kbd> |
+
+On Linux, <kbd>Win</kbd> is the Super (Meta) key.
+
+## Tools
+
+**Open … in Right Panel** opens a tool as a tab. On macOS the keys are <kbd>⌃</kbd><kbd>⌥</kbd> and a letter; on
+Windows and Linux they are <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd> and the same letter.
+
+| Tool | macOS | Windows, Linux |
+| --- | --- | --- |
+| File | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>F</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>F</kbd> |
+| Terminal | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>T</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>T</kbd> |
+| Browser | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>B</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>B</kbd> |
+| Device | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>D</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>D</kbd> |
+| Changes | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>C</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>C</kbd> |
+| Git Graph | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>G</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>G</kbd> |
+| Scratch | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>S</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd> |
+| Notes | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>O</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>O</kbd> |
+| Canvas | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>V</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>V</kbd> |
+| Automations | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>A</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>A</kbd> |
+| Workflows | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>W</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>W</kbd> |
+| Volt Client | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>H</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd> |
+| New Side Chat | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>N</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>N</kbd> |
+
+### Files sidebar tabs
+
+**Show … in Right Sidebar** switches the files sidebar to a tab.
+
+| Tab | macOS | Windows, Linux |
+| --- | --- | --- |
+| Explorer | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>1</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>1</kbd> |
+| Search | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>2</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>2</kbd> |
+| Source Control | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>3</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>3</kbd> |
+| Pull Requests | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>4</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>4</kbd> |
+| Related Chats | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>5</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>5</kbd> |
+
+## Customize
+
+| Action | macOS | Windows, Linux |
+| --- | --- | --- |
+| **Reset Customizations** | <kbd>⌥</kbd><kbd>⇧</kbd><kbd>⌘</kbd><kbd>Esc</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>Esc</kbd> |
+
+Use it when a look or layout you applied leaves the window hard to use. See
+[Customize Volt](/docs/customize/customize-volt).
+
+## Commands without a default key
+
+Run these from the command palette, or [give them a key](#change-a-key).
+
+| Command | Area |
+| --- | --- |
+| **Toggle Agent / IDE Layout**, **Agent Mode**, **IDE Mode** | Layout |
+| **Keep All Agent Changes**, **Undo All Agent Changes**, **Undo Agent Changes in File** | Review |
+| **Go to Next Chat That Needs You**, **Show Inbox** | [Inbox](/docs/agents/inbox) |
+| **Show Library** | [Library](/docs/workspace/library) |
+| **Restart Agent Session**, **Show Agent Commands** | Chats |
+| **Show Agent History**, **Export Transcript** | Chats |
+| **Capture Browser Snapshot** | Browser |
+| **Customize Volt**, **Switch Layout…**, **Switch Look…**, **Open Customize Playground** | Customize |
+| **Shell Command: Install 'volt' command in PATH** | Shell |
+
+## Change a key
+
+1. Open the command palette and run **Preferences: Open Keyboard Shortcuts**.
+2. Search for the command by the name in these tables, for example "Toggle Right Panel".
+3. Double-click the row, press the new keys and press <kbd>Enter</kbd>.
+
+Keybindings you bring from VS Code in `keybindings.json` apply as they are.
+
+## VS Code shortcuts
+
+The command palette (<kbd>⇧</kbd><kbd>⌘</kbd><kbd>P</kbd>), Quick Open (<kbd>⌘</kbd><kbd>P</kbd>), multi-cursor
+editing, the debugger keys and the rest work as in VS Code. Where Volt uses the same key, its binding applies only in
+its own context (for example <kbd>⌘</kbd><kbd>N</kbd> in the agent layout) and VS Code's applies elsewhere.
+
+## Example: three tasks without the mouse
+
+The keys are for macOS; the tables above have the Windows and Linux ones.
+
+**Ask about the code in front of you**
+
+1. Select the code in an editor and press <kbd>⌘</kbd><kbd>L</kbd> to add it to the chat.
+2. Type `Why is this awaited twice?` and press <kbd>Enter</kbd>.
+
+**Review a turn**
+
+1. Press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>C</kbd> to open **Changes** in the right panel, and open a changed file.
+2. Press <kbd>⌥</kbd><kbd>F5</kbd> to go to the next change. Press <kbd>⌘</kbd><kbd>Y</kbd> to keep it or
+   <kbd>⌘</kbd><kbd>N</kbd> to undo it.
+3. Press <kbd>⌘</kbd><kbd>Enter</kbd> to keep everything left in the file.
+
+**Tidy the chat list**
+
+1. Press <kbd>⌘</kbd><kbd>0</kbd> to focus the list and use the arrow keys to reach a chat.
+2. Press <kbd>F2</kbd> to rename it, or <kbd>⌘</kbd><kbd>⌫</kbd> to archive it.
+3. Archived the wrong one? Press <kbd>⌘</kbd><kbd>Z</kbd>.
+
+## Next steps
+
+<Cards>
+  <Card title="Window tour" href="/docs/get-started/window-tour" description="What each shortcut opens." />
+  <Card title="IDE mode" href="/docs/get-started/ide-mode" description="How shortcuts differ between the two layouts." />
+  <Card title="Settings" href="/docs/customize/settings" description="Every Volt setting." />
+</Cards>

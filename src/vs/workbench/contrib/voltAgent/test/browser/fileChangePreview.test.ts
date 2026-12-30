@@ -8,6 +8,7 @@ import { URI } from '../../../../../base/common/uri.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import {
 	computeFileChangePreview,
+	computeLineChanges,
 	fileChangeOpenSelectionRange,
 	FILE_CHANGE_PREVIEW_CONTEXT_EXPANDED,
 	FILE_CHANGE_PREVIEW_EXPANDED_MAX,
@@ -22,7 +23,7 @@ import {
 	parseToolFileChange,
 	lineChangeStats,
 	parseUnifiedDiff,
-} from '../../browser/review/fileChangePreviewModel.js';
+} from '../../common/fileChangePreviewModel.js';
 
 suite('FileChangePreview', () => {
 	ensureNoDisposablesAreLeakedInTestSuite();
@@ -378,5 +379,31 @@ suite('FileChangePreview', () => {
 		lineChangeStats('-- header', big);
 		lineChangeStats(big, big.split('\n').reverse().join('\n'));
 		assert.ok(Date.now() - started < 1500, 'stays cheap on large rewrites');
+	});
+
+	test('line changes rebuild the new text, count as git does, and stay whole-line', () => {
+		const rebuild = (a: string[], b: string[]) => {
+			const out: string[] = [];
+			let at = 1;
+			for (const change of computeLineChanges(a, b)) {
+				out.push(...a.slice(at - 1, change.original.startLineNumber - 1), ...b.slice(change.modified.startLineNumber - 1, change.modified.endLineNumberExclusive - 1));
+				at = change.original.endLineNumberExclusive;
+			}
+			return [...out, ...a.slice(at - 1)];
+		};
+		// Few distinct lines, so shifted and repeated ones are common; the long texts take the other algorithm.
+		let seed = 7;
+		const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+		for (let round = 0; round < 200; round++) {
+			const a = Array.from({ length: random(round % 10 ? 40 : 600) }, () => `  line ${random(6)}`.repeat(random(3)));
+			const b = a.flatMap(line => random(8) ? [line] : random(2) ? [] : [line, `new ${random(4)}`]);
+			assert.deepStrictEqual(rebuild(a, b), b);
+		}
+		const file = Array.from({ length: 6000 }, (_, index) => `const value${index} = ${index};`);
+		const edited = [...file];
+		edited[100] = '	const value100 = 1;';
+		edited.splice(5000, 0, 'added');
+		assert.deepStrictEqual(computeLineChanges(file, edited).map(change => [change.original.toString(), change.modified.toString()]), [['[101,102)', '[101,102)'], ['[5001,5001)', '[5001,5002)']]);
+		assert.deepStrictEqual(computeLineChanges(file, [...file]), []);
 	});
 });

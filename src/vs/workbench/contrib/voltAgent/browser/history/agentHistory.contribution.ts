@@ -45,6 +45,7 @@ import { SKILLS_EDITOR_ID } from '../../../voltSkills/common/voltSkills.js';
 import { findEditorCommandsContext } from '../editor/agentEditorCommandsContext.js';
 import { CONTEXT_IN_AGENT_INPUT } from '../editor/agentFindWidget.js';
 import { AgentSidePanel } from '../chrome/agentSidePanel.js';
+import { COPY_CHAT_LINK_COMMAND_ID, copyVoltLink } from '../links/voltLinkActions.js';
 import { findAgentPanelGroup, openAgentPanel } from '../workspace/agentPanels.js';
 import { agentSideChatParents, liveAgentToolsPart, revealAgentSideChat } from '../workspace/agentSurfaceHost.js';
 import { IAgentWorkspaceService } from '../workspace/agentWorkspace.js';
@@ -367,6 +368,28 @@ MenuRegistry.appendMenuItem(MenuId.EditorTitle, {
 	group: '2z_volt_settings',
 	order: 10,
 	when: agentTitleActions,
+});
+
+registerAction2(class CopyChatLinkAction extends Action2 {
+	constructor() {
+		super({
+			id: COPY_CHAT_LINK_COMMAND_ID,
+			visibility: 'internal',
+			title: localize2('voltAgent.copyChatLink', "Copy Link to Chat"),
+			category: localize2('voltAgent.linkCategory', "Volt"),
+			f1: true,
+			menu: { id: MenuId.EditorTitle, group: '2_volt_transcript', order: 5, when: ActiveEditorContext.isEqualTo(AGENT_EDITOR_ID) },
+		});
+	}
+
+	override async run(accessor: ServicesAccessor, ...args: unknown[]): Promise<void> {
+		const id = typeof args[0] === 'string' ? args[0] : resolveAgentInput(accessor, ...args)?.sessionId;
+		if (!id || !accessor.get(IAgentHistoryService).has(id)) {
+			accessor.get(INotificationService).info(localize('voltAgent.copyLinkEmpty', "Send a message first: an empty chat has no link."));
+			return;
+		}
+		await copyVoltLink(accessor, { kind: 'session', id });
+	}
 });
 
 registerAction2(class ExportAgentTranscriptAction extends Action2 {

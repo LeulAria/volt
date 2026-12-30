@@ -80,7 +80,7 @@ const TOOLS = [
       properties: {
         path: {
           type: "string",
-          description: "The page's path, e.g. '/docs/install'.",
+          description: "The page's path, e.g. '/docs/get-started/install'.",
         },
       },
       required: ["path"],

@@ -41,6 +41,7 @@ export function fileToolSandbox(exec: IChatExec, hostTools: IVoltHostToolService
 		level: request.level,
 		network: request.network,
 		...(request.extraWritableRoots?.length ? { extraWritableRoots: request.extraWritableRoots } : {}),
+		...(request.extraReadRoots?.length ? { extraReadRoots: request.extraReadRoots } : {}),
 		...(request.allowedDomains?.length ? { allowedDomains: request.allowedDomains } : {}),
 		...(request.listenPorts?.length ? { listenPorts: request.listenPorts } : {}),
 	};

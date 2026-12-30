@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { $, addDisposableListener, append, EventHelper, reset } from '../../../../../base/browser/dom.js';
+import { $, addDisposableListener, append, reset } from '../../../../../base/browser/dom.js';
 import { renderIcon, renderLabelWithIcons } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { IListRenderer, IListVirtualDelegate } from '../../../../../base/browser/ui/list/list.js';
 import { RunOnceScheduler } from '../../../../../base/common/async.js';
@@ -24,7 +24,7 @@ import { IStatusbarEntry, ShowTooltipCommand } from '../../../../services/status
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { AgentRunToolbar } from './agentRunToolbar.js';
 import { AGENT_RUN_STATUS_ITEMS_SETTING } from '../../common/agentRunSettings.js';
-import { IAgentRunService, IAgentRunTarget, IAgentRunView } from './agentRunService.js';
+import { IAgentRunService, IAgentRunTarget } from './agentRunService.js';
 
 const STATUS_ROW_HEIGHT = 26;
 /** More than this many extension items scroll inside the group. */
@@ -43,7 +43,7 @@ const LEADING_ICON_RE = /^\$\(([a-z0-9-]+(?:~[a-z]+)?)\)\s*/i;
 
 /**
  * Run in the chat side toolbar, under the project's Explorer, Terminal and Browser: the Run row
- * (what VS Code's Run and Debug would start, its arrow opens the launcher), the device row for
+ * (opens the popup with everything the project can run), the device row for
  * runners that need one ("No Device" until picked, like Flutter's status bar item), the status
  * bar items extensions add (Live Server's Go Live, Dart's device), and the debug toolbar while
  * something runs.
@@ -62,7 +62,6 @@ export class AgentDockRun extends Disposable {
 	private readonly statusList: WorkbenchList<IStatusItem>;
 	private readonly toolbar: AgentRunToolbar;
 	private target: IAgentRunTarget | undefined;
-	private view: IAgentRunView | undefined;
 	private renderGen = 0;
 	private readonly renderSoon = this._register(new RunOnceScheduler(() => void this.render(), 50));
 	private readonly renderStatusSoon = this._register(new RunOnceScheduler(() => this.renderStatus(), 50));
@@ -84,30 +83,7 @@ export class AgentDockRun extends Disposable {
 		this.runIcon = append(this.runRow, $('span.volt-agent-dock-run-icon'));
 		this.runLabel = append(this.runRow, $('span.volt-agent-dock-row-label'));
 		this.runState = append(this.runRow, $('span.volt-agent-dock-run-state'));
-		// A span, not a button: a button cannot sit inside the row's button.
-		const pick = append(this.runRow, $('span.volt-agent-dock-run-pick'));
-		pick.setAttribute('role', 'button');
-		pick.tabIndex = 0;
-		pick.appendChild(renderIcon(Codicon.chevronDown));
-		const pickLabel = localize('agentRun.pickTitle', "Select and Start Debugging");
-		pick.setAttribute('aria-label', pickLabel);
-		setAgentTooltip(pick, pickLabel);
-		// The click goes on up, so the toolbar's popup or overlay closes under the picker; the row ignores it.
-		this._register(addDisposableListener(pick, 'click', e => {
-			e.preventDefault();
-			this.pickRunner();
-		}));
-		this._register(addDisposableListener(pick, 'keydown', e => {
-			if (e.key === 'Enter' || e.key === ' ') {
-				EventHelper.stop(e, true);
-				this.pickRunner();
-			}
-		}));
-		this._register(addDisposableListener(this.runRow, 'click', e => {
-			if (!pick.contains(e.target as Node | null)) {
-				this.onRunClick();
-			}
-		}));
+		this._register(addDisposableListener(this.runRow, 'click', () => this.pickRunner()));
 
 		this.deviceRow = append(this.element, $('button.volt-agent-dock-row.volt-agent-dock-device-row')) as HTMLButtonElement;
 		this.deviceRow.type = 'button';
@@ -162,32 +138,15 @@ export class AgentDockRun extends Disposable {
 		void this.render();
 	}
 
-	/** The collapsed rail's Run button. */
+	/** The collapsed rail's Run button opens the same popup. */
 	runFromRail(): void {
-		this.onRunClick();
+		this.pickRunner();
 	}
 
 	private pickRunner(): void {
 		if (this.target) {
 			void this.runService.pickRunner(this.target);
 		}
-	}
-
-	private onRunClick(): void {
-		const target = this.target;
-		if (!target) {
-			return;
-		}
-		const run = this.view?.run;
-		if (run && !run.ended) {
-			this.runService.showOutput(run);
-			return;
-		}
-		if (this.runService.debugging) {
-			void this.commandService.executeCommand('workbench.debug.action.toggleRepl');
-			return;
-		}
-		void this.runService.start(target);
 	}
 
 	private async render(): Promise<void> {
@@ -201,11 +160,10 @@ export class AgentDockRun extends Disposable {
 		if (gen !== this.renderGen) {
 			return;
 		}
-		this.view = view;
 		this.element.classList.remove('hidden');
 		const running = !!view.run && !view.run.ended;
 		const debugging = this.runService.debugging;
-		const label = running ? view.run!.label : view.runner?.label ?? localize('agentRun.run', "Run");
+		const label = running ? view.run!.label : localize('agentRun.runScript', "Run Script");
 		this.runLabel.textContent = label;
 		reset(this.runIcon, renderIcon(running || debugging ? Codicon.debugAlt : Codicon.play));
 		this.runRow.classList.toggle('running', running || debugging);
@@ -213,12 +171,8 @@ export class AgentDockRun extends Disposable {
 			? localize('agentRun.running', "Running")
 			: debugging ? localize('agentRun.debugging', "Debugging") : '';
 		const tooltip = running
-			? localize('agentRun.showRunOutput', "{0} is running. Show its output", label)
-			: debugging
-				? localize('agentRun.showDebugConsole', "Show the Debug Console")
-				: view.runner
-					? localize('agentRun.startRunner', "Run {0}", view.runner.label)
-					: localize('agentRun.chooseRunner', "Choose how to run this project");
+			? localize('agentRun.runningTip', "{0} is running. Show its output, stop it or run something else", label)
+			: localize('agentRun.runScriptTip', "Run a script, or add one");
 		this.runRow.setAttribute('aria-label', tooltip);
 		setAgentTooltip(this.runRow, tooltip);
 

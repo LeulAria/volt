@@ -1,0 +1,101 @@
+---
+title: Messenger
+description: >-
+  Connect a Facebook Page's Messenger to Volt with a page access token, an app secret and Volt Relay, including the
+  24-hour rule and who can write before App Review.
+icon: MessageCircle
+---
+
+Write to a Facebook Page in Messenger and a Volt chat starts. Meta sends messages to a [Volt Relay](/docs/remote/relay) you
+host.
+
+Messenger is in preview. Pairing, projects and approvals work as on [Slack and Telegram](/docs/tools/slack-and-telegram).
+
+## Set it up
+
+You need a relay with a public `https` address, paired with Volt, and a Facebook Page. The console steps are as of December
+2026.
+
+<Steps>
+<Step>
+
+### Make a Meta app
+
+In the [Meta App Dashboard](https://developers.facebook.com/apps), create an app and add **Messenger**.
+
+</Step>
+<Step>
+
+### Get the Page's token
+
+In **Messenger > Messenger API Settings**, connect your Page. Copy the **Page ID** below its name, and choose **Generate** for
+its token.
+
+</Step>
+<Step>
+
+### Connect it in Volt
+
+Open **Library > Connected > Connect a Chat App** and pick **Messenger**.
+
+| Field in Volt | Value |
+| --- | --- |
+| **Page ID** | The number below the Page's name |
+| **Page access token** | The token you generated |
+| **App secret** | From **App settings > Basic** |
+| **Verify token** | A long word you make up |
+
+</Step>
+<Step>
+
+### Set the webhook
+
+On the same Messenger page, under **Configure webhooks**, paste the relay address Volt shows and the same verify token. Then
+subscribe the Page to `messages` and `messaging_postbacks`.
+
+</Step>
+</Steps>
+
+## Permissions
+
+| Permission | Why |
+| --- | --- |
+| `pages_messaging` | To read and answer messages to the Page |
+| `messages` (webhook field) | To receive what people write |
+| `messaging_postbacks` (webhook field) | To receive button presses |
+
+Until Meta has reviewed the app, only people with a role on it can use the bot. For yourself and a few colleagues that is
+enough: add them under **App roles**.
+
+## Example: answer a question between two meetings
+
+An agent asked in Messenger whether to keep an old column, with two buttons. Press **Keep it**, then write:
+
+```text
+Add a comment with today's date, so we remove it next month.
+```
+
+Both go to the same chat.
+
+## Limits
+
+- **24 hours.** The Page can answer only within 24 hours of the person's last message.
+- A message holds 2,000 characters, with up to three buttons. No threads and no edited messages.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| The webhook can't be verified | The verify token must be the same in both places, and the relay must be reachable from the internet. |
+| Messages do not arrive | Subscribe the **Page**, not only the app, to `messages`. |
+| Buttons do nothing | Subscribe to `messaging_postbacks`. |
+| It answers you, but not a colleague | Give them a role on the app, or send the app to App Review. |
+| The token is refused | Changing your Facebook password can end it. Generate it again. |
+
+## Next steps
+
+<Cards>
+  <Card title="Volt Relay" href="/docs/remote/relay" description="Host the relay this app needs." />
+  <Card title="Slack and Telegram" href="/docs/tools/slack-and-telegram" description="Threads, pairing, projects and approvals." />
+  <Card title="Chat apps" href="/docs/tools/chat-apps" description="Every app and what it can do." />
+</Cards>

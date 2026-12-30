@@ -58,7 +58,7 @@ export class AgentTaskOutputProcess extends Disposable implements ITerminalChild
 
 	async start(): Promise<ITerminalLaunchError | undefined> {
 		this._onProcessReady.fire({ pid: -1, cwd: this.cwd, windowsPty: undefined });
-		this._onProcessData.fire(`\x1b[2m$ ${this.command.replace(/\r?\n/g, '\r\n  ')}\x1b[0m\r\n`);
+		this._onProcessData.fire(`\x1b[32m$\x1b[39m \x1b[1m${this.command.replace(/\r?\n/g, '\r\n  ')}\x1b[0m\r\n`);
 		void this.follow();
 		return undefined;
 	}

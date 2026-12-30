@@ -1,0 +1,95 @@
+---
+title: Privacy
+description: >-
+  What leaves your computer when you use Volt, and when: prompts, tab prediction, update checks and extension
+  requests. Volt has no telemetry. Also where chats, settings and logs are stored.
+icon: ShieldCheck
+keywords: [telemetry, data collection, offline, keep code local, where is my data, chat history location, tracking]
+---
+
+Volt has no telemetry endpoint and no account of its own. What leaves your computer is what you choose to send to a model,
+plus the requests listed here.
+
+## What leaves your computer
+
+| What | Where it goes | When |
+| --- | --- | --- |
+| Prompts, file contents, tool results and browser snapshots | The model provider or agent CLI you selected for that chat | When you send a message |
+| The code around your cursor, imports, diagnostics, recent edits and a truncated clipboard | The model you picked for tab prediction | While you type, with tab prediction on (the default) |
+| A request for a JSON file, with no account or machine identifier | The update feed on GitHub | In release builds, to check for a new version. Development builds never check. |
+| Requests to GitHub's API | GitHub | When you add a project from GitHub |
+| Extension searches and installs | [Open VSX](https://open-vsx.org) | When you browse or install extensions |
+| Usage lookups | The usage endpoints of the agents you signed in to | To show your plan's usage |
+| A request for a public price list | The price list's host | To estimate token costs |
+
+These [remote features](/docs/remote/web-and-phone) send data only after you set them up:
+
+| Feature | What goes where |
+| --- | --- |
+| [Web and phone](/docs/remote/web-and-phone) | Your chats, to the browsers and devices you paired, from the agent server on your computer |
+| [Volt Relay](/docs/remote/relay) | Webhooks and task briefs, through a relay you host yourself |
+| [Cloud machines](/docs/remote/cloud-machines) | The task brief and the code, to machines in your own AWS account |
+| [Chat apps](/docs/tools/chat-apps) | The agent's questions, approvals and results, to the app you connected and everyone in that conversation. That company stores them under its own policy. |
+
+### Links
+
+A [Volt link](/docs/remote/open-in-volt) such as `https://getvolt.dev/open#...` names its chat or file after the `#`. A browser
+never sends that part, so getvolt.dev sees that the page was opened, not what the link points to. The app you paste the link
+in does store all of it. The link holds ids and paths, never a token.
+
+<Callout type="info" title="Agent CLIs have their own behavior">
+  Claude Code, Codex and other CLIs are their vendors' software and may make their own telemetry calls. A sandboxed chat
+  refuses those like any host you have not allowed, and logs them without a prompt. Each vendor's privacy policy covers
+  what its tool and models do with your prompts.
+</Callout>
+
+## Keep everything local
+
+1. Pick a local model for the chat, from [Ollama](/docs/providers/ollama) or [LM Studio](/docs/providers/lm-studio).
+2. Turn off [tab prediction](/docs/agents/tab-prediction) in **Volt Settings**, or point it at a local model.
+
+Tab prediction is off for `.env*` files, lockfiles and `secrets*` files by default.
+
+## Example: code that may not leave your laptop
+
+A client contract says their code stays on your machine. Start Ollama, pick one of its models for the chat, turn tab
+prediction off and send:
+
+> Explain how invoices are calculated in `src/billing`, and list the cases that have no test.
+
+The prompt and the files the model reads go to Ollama on your computer, not to a model provider.
+
+## What is stored on your computer
+
+| Data | Where |
+| --- | --- |
+| Volt's own data: sandbox policy, trust and grant stores, downloaded runtimes | `~/.volt` |
+| Settings, chat history and the agent server's files | The user data folder: `~/Library/Application Support/Volt` on a Mac |
+| Logs, including `agent-server.log` | `logs` in the user data folder |
+| API keys | OS secret storage. See [Credentials](/docs/security/credentials). |
+| Git checkpoints | Hidden refs (`refs/volt/*`) in your repository |
+
+- Each release channel (Stable, Beta, Nightly) is its own app with its own data folder.
+- Checkpoints use a private index. They never alter your index, working tree or branches, and they skip oversized files and dependency folders such as `node_modules`.
+- Agent and shell processes are owned by the window that started them, and end when it reloads or closes.
+
+## Extensions and supply chain
+
+- Extensions come from Open VSX. Third-party ones run in a [sandboxed extension host](/docs/security/access-and-permissions#extensions) by default on macOS and Linux.
+- Dependencies are locked in `package-lock.json`. Built-in extensions are pinned by version and checksum.
+- When an ACP adapter is not installed, Volt launches a pinned version of it through `npx`.
+- `npx volt-run` checks a downloaded build's SHA-256 against the checksums the package was published with.
+
+## Report a security problem
+
+Do not open a public issue. Follow [SECURITY.md](https://github.com/LeulAria/volt/blob/main/SECURITY.md), which also
+describes the trust model in full.
+
+## Next steps
+
+<Cards>
+  <Card title="Sandbox" href="/docs/security/sandbox" description="How Volt confines an agent on macOS and Linux." />
+  <Card title="Access and permissions" href="/docs/security/access-and-permissions" description="Access modes, approvals and rules." />
+  <Card title="Credentials" href="/docs/security/credentials" description="Where keys and sign-ins are kept." />
+  <Card title="Settings" href="/docs/customize/settings" description="Every Volt setting, including tab prediction." />
+</Cards>

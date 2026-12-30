@@ -1,0 +1,177 @@
+---
+title: Tickets and issues
+description: >-
+  Connect Linear, Jira, GitHub, GitLab or Trello to Volt, browse issues, start an agent on an issue, link a ticket to a
+  chat, and split one ticket between several agents.
+icon: Ticket
+keywords: [linear, jira, github issues, gitlab, trello, issue tracker, start agent on issue, spin off chat]
+---
+
+Connect your issue tracker and start agents on tickets. The chat knows the ticket, and the ticket's page shows its
+chats, branches and pull requests.
+
+<Callout type="info" title="New">
+  New in Volt 0.0.8.
+</Callout>
+
+## Connect an issue tracker
+
+Run **Volt: Connect Issue Tracker** from the command palette, or choose **Connect an issue tracker** on the Issues tab.
+
+| Tracker | How you sign in |
+| --- | --- |
+| Linear | **Sign in with browser** (Linear asks you to approve Volt), or a personal **API key** from Linear Settings > Security & access > Personal API keys. |
+| Jira | Your site's address, your Atlassian account's email and an API token from id.atlassian.com > Security > API tokens. On a Jira server, a personal access token from your Jira profile. |
+| GitHub | **Use GitHub CLI login** (the account `gh` is signed in to on this computer; Volt keeps no token), or a personal **Access token**, also for GitHub Enterprise Server. |
+| GitLab | An access token, or the GitLab CLI. |
+| Trello | An API key and token. |
+| Merge | A Merge API key and a linked account's token. |
+
+### Manage connections
+
+| Command | What it does |
+| --- | --- |
+| **Volt: Connect Issue Tracker** | Adds a connection. |
+| **Volt: Issue Tracker Integrations** | Lists your connections. |
+| **Volt: Choose Projects to Show in Issues** | Picks which projects, teams or boards of a tracker show in Issues. |
+| **Volt: Refresh Issues** | Reads the trackers again. |
+| **Volt: Disconnect Issue Tracker** | Removes a connection. |
+
+A connection is **Connected**, **Sign-in expired**, **Rate limited** (with until when), **Unreachable**, **Not working**
+or **Not checked yet**. The **Issue Trackers** status entry shows each account, its last sync and the last change Volt
+made on the tracker.
+
+## Browse issues
+
+[Fleet](/docs/tools/fleet#issues)'s **Issues** tab lists the issues of every connected tracker and where each stands
+with its agent; Fleet describes its filters, board and keys. For one project, team or board, run **Volt: Open Issues**
+and pick it on the left of the Issues page.
+
+| Control | What it does |
+| --- | --- |
+| **Filter issues** | Narrows the list as you type. |
+| **List**, **Board** | Shows issues as a list, or as a board with a column per status. |
+| **Group by** | Groups the list. |
+| **Sort by** | **Updated**, **Created** or **Priority**. |
+| **Filters** | **Anyone**, **Assigned to Me** or **Unassigned**; **Open** or **All, Including Closed**. |
+| New issue | Type a title and press <kbd>Enter</kbd>. With **Start agent** on, a chat opens with the new issue. |
+| **Refresh** | Reads the tracker again. |
+
+A row says "An agent is working on it" or "An agent is waiting on you", and counts its agent sessions. **Ask about your
+issues** opens the [Ask panel](/docs/tools/fleet#ask-about-the-fleet).
+
+## Start an agent on a ticket
+
+Click an issue to open its page, then use one of these:
+
+| Button | What it does |
+| --- | --- |
+| **Start Agent** | Starts a new chat in the ticket's project that already knows the ticket. |
+| **Start Another Agent** | Starts one more chat on the same ticket. |
+| **Open Agent**, **Resume Agent** | Goes to the chat that works on it. |
+| **Link Chat** | Ties chats that already work on this to the ticket. |
+
+## The issue page
+
+| Part | What it shows |
+| --- | --- |
+| Description and comments | The ticket's text, who opened it, and its comments. Earlier comments stay on the tracker. |
+| **Details** | **Status**, **Assignees**, **Priority**, **Labels**, **Due date**, **Type**, **Part of** and **Sub-issues**, with how many are done. |
+| **Chats** | The chats on this ticket, or "No agent works on this ticket yet". |
+| **Pull Requests** | Pull requests of this ticket's chats. |
+| **Branches** | Branches of this ticket's chats, with **Copy branch name** and **Create Branch**. |
+| **Progress** | Where the work stands. |
+
+Click a field to change it: status, assignee (**Assign to me**), priority, labels or due date (`YYYY-MM-DD`; empty
+clears it). A field you cannot change says to connect the tracker first. The page's menu has **Open in** the tracker and
+**Copy Link**.
+
+### Progress
+
+| State | Meaning |
+| --- | --- |
+| **Not started** | No agent works on it. |
+| **In progress** | No pull request yet. |
+| **In review** | A pull request is open. |
+| **Merged** | Close the ticket when it is shipped. |
+
+The page also says when a chat is waiting on you or has a reply you have not read, with **Open Chat**.
+
+## Link a ticket to a chat
+
+1. Run **Volt: Link Ticket to Chat**, or click **Link a ticket** in the chat.
+2. In **Link a Ticket to This Chat**, paste a ticket URL or type its key, such as `#12` or `ENG-12`.
+
+The ticket shows on the chat, and the agent can read it with the `read_ticket` tool. The ticket control has:
+
+| Action | What it does |
+| --- | --- |
+| Open the ticket | Opens the issue page in Volt. |
+| **Open in Tracker** | Opens it in the tracker's own site. |
+| **Read Again** | Reads the ticket again, after it changed. |
+| **Copy Branch Name** | Copies a branch name for the ticket. |
+| **Link Another Ticket** | Links one more ticket to the chat. |
+| **Unlink** | Removes the link. The ticket itself is not changed. |
+
+Related commands: **Volt: Unlink Ticket from Chat**, **Volt: Open Chat's Ticket in Tracker** and **Volt: Go to
+Ticket...**.
+
+## Split a ticket between chats
+
+**Spin off a chat** (**Volt: Spin Off a Linked Chat**) starts a new chat in the same project, linked to the same ticket.
+Use it to work on parts side by side, each on its own branch. The first chat has to be open in a project.
+
+**Chats linked to this chat** shows how they are related:
+
+| Mark | Meaning |
+| --- | --- |
+| **This chat** | The chat you are in |
+| **Started this chat** | The chat this one was spun off from |
+| **Spun off** | A chat spun off from this one |
+| **Same ticket** | Another chat linked to the same ticket |
+
+Each is **Working**, **Needs you**, has a reply to read, or is **Idle**. **Go to Chat** opens it, and **Unlink from
+Ticket** removes it from the ticket.
+
+### Example: split one ticket between two agents
+
+`ENG-42` asks for a CSV export: an API endpoint and a button that calls it.
+
+1. In the first chat, choose **Link a ticket** and type `ENG-42`. Then write:
+
+```text
+Read the ticket. Build only the API endpoint and its tests. Write the response format at
+the top of the pull request, because another agent builds the button against it.
+```
+
+2. Choose **Spin off a chat**. The new chat is already linked to `ENG-42`. Write:
+
+```text
+Build only the export button for this ticket. Expect GET /api/orders/export to return CSV,
+and mock it until the endpoint is merged.
+```
+
+Each chat shows the other with its state. The ticket's page lists both branches and both pull requests.
+
+## Example: from a bug report to a pull request
+
+1. On the **Issues** tab, set **Filters** to **Assigned to Me** and **Sort by** to **Priority**.
+2. Open the top issue, "Dates are one day off for users in Sydney", and choose **Start Agent**.
+3. The chat knows the ticket, so say how to work, not what the bug is:
+
+```text
+Write a failing test that shows the bug from the ticket first. Then fix it. If the same
+mistake exists elsewhere, list the places, but don't change them.
+```
+
+4. Review the changes and choose **Commit, Push & PR**. The issue page moves to **In review** and lists the pull request.
+5. After the merge it reads **Merged**. Set the **Status** to done once the fix is live.
+
+## Next steps
+
+<Cards>
+  <Card title="Fleet" href="/docs/tools/fleet" description="See every agent, and the Issues tab." />
+  <Card title="Commits and pull requests" href="/docs/workspace/commits-and-pull-requests" description="Turn a chat's work into a pull request." />
+  <Card title="Worktrees and run groups" href="/docs/agents/worktrees-and-run-groups" description="Give each chat on a ticket its own branch." />
+  <Card title="Credentials" href="/docs/security/credentials" description="How Volt keeps tokens and keys." />
+</Cards>

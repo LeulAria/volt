@@ -1,0 +1,180 @@
+---
+title: Motion
+description: >-
+  Ask an agent for a promo video, product shot, reveal.js deck, poster, social cards or a Three.js or Babylon.js 3D
+  scene, watch it live beside the chat, and render it to MP4, PNG or PDF.
+icon: Film
+keywords: [make a video, launch video, presentation, slides, animation, social media images, 3d, motion graphics]
+---
+
+With Motion, agents make films, decks, posters, social cards and 3D scenes from code. Ask in a chat, watch the piece
+live beside it, and get an MP4, a PNG or a PDF.
+
+<Screenshot src="/docs/shots/tools/motion.webp" alt="A Motion film open in its player beside the chat, with a timeline under the picture" caption="A film in the Motion player, beside the chat that made it." />
+
+<Callout type="info" title="New">
+  New in Volt 0.0.8.
+</Callout>
+
+A Motion piece is an `.html` file in your project, so you can read it, change it, commit it and ask for another pass. It
+reaches images, recordings, sounds and `.glb` models beside it by relative links.
+
+<Callout type="info" title="Motion or Studio?">
+  Motion makes pictures from code and assets. [Volt Studio](/docs/tools/studio) edits footage you already have. A film
+  rendered by Motion can go into a Studio project as a clip.
+</Callout>
+
+## Ask for a piece
+
+Say what you want in plain words:
+
+- "Make a 15 second launch video for this app, using its real screens."
+- "Turn `docs/roadmap.md` into a deck and export it as a PDF."
+- "Make a set of five LinkedIn cards about the 0.0.7 release."
+- "Render a product shot of a ceramic mug on a walnut table."
+
+The agent starts from a template, a complete working example it then changes:
+
+| Template | What it makes |
+| --- | --- |
+| `film` | A product story in type and UI |
+| `launch` | A 13 second ad |
+| `demo` | A screen walked through by a pointer |
+| `deck` | A presentation on reveal.js with a design system, lit grounds and charts |
+| `product` | Any object photographed with real light, for films, decks and cards |
+| `shot` | The same for a thing that glows |
+| `cards` | A swipeable set for X, LinkedIn or Instagram |
+| `post` | One component on drawn light, for an X post |
+| `brochure` | Printed pages as a PDF |
+| `poster` | One picture with one subject |
+| `hero` | An engraved hero section |
+| `still` | A UI on light |
+| `mechanism` | Parts that move, drawn not traced |
+| `world` | Land and sky |
+| `game` | Something to drive |
+
+## Watch it and leave notes
+
+| Piece | How it opens beside the chat |
+| --- | --- |
+| Film | In a player with a timeline. Scrub it, play it, or open it at a given second. |
+| Scene or game | As the scene itself, to play. |
+| Deck | As its slides. |
+
+Leave a note on a film and it goes to the chat beside it, so the agent knows which moment you mean. With no chat open,
+the note is kept with your comments.
+
+Rendered files are written beside the page with the same name: `promo.html` becomes `promo.mp4` or `promo.png`. Frames
+and contact sheets the agent renders to check its work show in the chat.
+
+## Example: a 15-second launch video from your real app
+
+Your app runs at `localhost:3000`, and you need a video for the launch post.
+
+<Steps>
+<Step>
+Say what it is for, what it must show and where the pictures come from:
+
+```text
+Make a 15 second launch video at promo/launch.html for our invoicing app. Capture the
+real screens from http://localhost:3000: the invoice list, then creating one. End on the
+line "Paid in two clicks" and our logo from public/logo.svg. No voice-over.
+```
+</Step>
+<Step>
+The agent captures your screens, starts from the `launch` template and opens the film beside the chat. Press play.
+</Step>
+<Step>
+At second 6 the text goes by too fast. Leave a note on the film at that moment:
+
+> Hold this line one second longer.
+</Step>
+<Step>
+When it feels right, ask:
+
+```text
+Run a check, fix what it finds, then render the video. Also give me a still of the last
+frame for the thumbnail.
+```
+</Step>
+</Steps>
+
+You get `promo/launch.mp4` and `promo/launch.png`. Next release, change one line in the same file and render it again.
+
+## Example: a deck from a document you already have
+
+```text
+Turn docs/q4-review.md into a 10-slide deck at decks/q4.html. One idea per slide. Draw
+the revenue table as a chart, and don't round the numbers. Then export it as a PDF.
+```
+
+Step through the slides and point at one by its number: "Slide 4 has too many words. Keep the first sentence and drop
+the rest." Then ask for the PDF again. Every slide exports as one PDF or as numbered PNGs.
+
+In a deck, a position counts slides from 0 instead of seconds. For pages you edit by hand, see
+[Canvas](/docs/workspace/canvas).
+
+## 3D with Three.js and Babylon.js
+
+The `world`, `game`, `product`, `shot` and `mechanism` templates are 3D scenes. Pages can import `three`,
+`three/addons/` and Volt's own stage kit under `volt/`. For a real object, the agent first uses `look` to see how it is
+built and what it is made of, then `find` and `get` for a model, a material or studio light.
+
+## The Motion tools
+
+| Tool | What it does |
+| --- | --- |
+| `motion_guide` | Volt's creative standards, one short topic at a time: what makes each kind of work look like a studio made it, and how to produce it. |
+| `motion_assets` | Looks at reference pages, finds and downloads free CC0 models, materials and light, and captures a site or running app. |
+| `motion_open` | Shows a piece beside the chat. With a template and a path that does not exist yet, it first writes a working example there. |
+| `motion_render` | Draws the piece: a sheet of frames, a check, an image, a video, a play test or a site. |
+
+`motion_render` writes a file, so in a read-only mode it asks for approval first. See
+[Modes and access](/docs/agents/modes-and-access).
+
+### Guides
+
+| Group | `motion_guide` topics |
+| --- | --- |
+| First, for any creative job | `direction` |
+| Discipline | `ad`, `brand` (logo, identity), `post` (graphic art for X and feeds), `brochure` (print, PDF), `poster` (art, covers, wallpapers), `infographic` (diagrams), `type`, `color` |
+| Medium | `film` (video, promo, animation), `demo`, `cards`, `product`, `world`, `game` (Three.js, Babylon.js), `still`, `site`, `deck` (reveal.js), `document`, `sheet` |
+| What is accepted and what is redone | `bar` |
+
+### Assets
+
+| Operation | What it does |
+| --- | --- |
+| `look` | Opens up to 8 pages the agent found by web search and shows their largest photos in one picture, to study how a real object is built and lit. To study, never to publish. |
+| `find`, `get` | Searches a free CC0 library of 3D models, scanned materials and photographed light, then downloads one into `assets/`, with textures at 1k, 2k (default) or 4k. |
+| `capture` | Takes a sharp picture of a site or running app, with the places of its parts, for a demo film or a mockup. Light or dark mode, the visible part or the whole page. |
+
+### Render kinds
+
+| Kind | Result |
+| --- | --- |
+| `sheet` | Labelled frames in one picture, at given seconds or spread evenly (9 by default, at most 24). The agent looks at it after every change. |
+| `check` | Measures what eyes miss. See below. |
+| `image` | One moment as a PNG, or pages as a PDF. A card set drawn as one wide picture can be cut into `card-1.png`, `card-2.png` and so on. A deck exports every slide. |
+| `video` | An MP4. Scale 2 makes 4K of 1080p. By default, motion blur blends 8 moments into each frame and the sound is levelled to -14 LUFS. `draft` renders without blur and smaller. |
+| `play` | Runs a scene or game for a few seconds with scripted key presses and clicks, and reports how smoothly it ran. |
+| `site` | Writes the piece out as a site. |
+
+### What a check measures
+
+| Piece | What it flags |
+| --- | --- |
+| Film | Type that cannot be read in time or against its ground, jumps, frozen parts, one speed, broken loops, and sounds that miss their mark. |
+| Deck | Rhythm, titles and pictures, slide by slide and as a whole. |
+| Still, card set or page | Type too small, weak contrast, words on a cut or at the edge, no hierarchy, too many colours or words, and filler. Judged for where it is seen: `feed` (cards, ads, posts), `print` (brochure, poster on paper) or `screen` (slide, site, wallpaper). |
+
+The agent fixes what the check lists, or keeps a thing the design means and says so.
+
+## Next steps
+
+<Cards>
+  <Card title="Volt Studio" href="/docs/tools/studio" description="Edit footage, music and titles on a timeline." />
+  <Card title="Canvas" href="/docs/workspace/canvas" description="Documents, slides and posts as pages." />
+  <Card title="Browser" href="/docs/workspace/browser" description="The in-app browser agents use to capture your app." />
+  <Card title="Host tools" href="/docs/reference/host-tools" description="Every tool Volt gives agents." />
+</Cards>

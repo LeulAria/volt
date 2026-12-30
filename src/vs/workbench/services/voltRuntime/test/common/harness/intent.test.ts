@@ -37,6 +37,12 @@ suite('Volt intent router', () => {
 		assert.strictEqual(classifyIntent('what is 2+2', 'agent').lane, 'chat');
 	});
 
+	test('a workbook, deck or PDF brings the Office tools; code about one does not have to', () => {
+		assert.ok(classifyIntent('add a pivot table to Financial-Model.xlsx', 'agent').signals.includes('office'));
+		assert.ok(classifyIntent('make a 5 slide pitch deck as pptx', 'agent').signals.includes('office'));
+		assert.ok(!classifyIntent('fix the failing login test', 'agent').signals.includes('office'));
+	});
+
 	test('short messages including test and hello are real turns', () => {
 		for (const text of ['testing', 'hello', 'thanks', 'ok', '23432+242']) {
 			const intent = classifyIntent(text, 'agent', { hasWorkspace: true, priorLane: 'agent' });

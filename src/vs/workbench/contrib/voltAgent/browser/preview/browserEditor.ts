@@ -45,7 +45,6 @@ import { IAgentRuntimeService } from '../../../../services/voltRuntime/common/ru
 import { ISandboxBrowserRules, sandboxBrowserPartition } from '../../../../../platform/voltBrowser/common/sandboxBrowser.js';
 import { IVoltSandboxSettings } from '../../../../../platform/voltSandbox/common/sandboxPolicy.js';
 import { BATCH_EDITS_STORAGE_KEY, IVoltAnnotationItem, VoltAnnotationsSendButton } from '../chrome/voltAnnotations.js';
-import { IVoltCommentItem, VoltCommentsPane } from '../chrome/voltCommentsPane.js';
 import { BrowserAgentComposer } from './browserComposer.js';
 import { OPEN_AGENT_SIDE_PANEL_COMMAND_ID } from '../editor/agentEditorInput.js';
 import { formatAgentTooltipShortcut, setAgentTooltip } from '../chrome/agentTooltip.js';
@@ -54,7 +53,7 @@ import { makeBoxDraggable } from '../chrome/voltDraggableBox.js';
 import { BrowserDeviceMode } from './browserDevices.js';
 import { BrowserAgentDock } from './browserDock.js';
 import { BROWSER_PRESENT_EVENT, BROWSER_PRESENTATION_EVENT, BrowserPresentation, DEFAULT_BROWSER_URL, VoltBrowserEditorInput } from './browserEditorInput.js';
-import { createBrowserFrame } from './browserFrame.js';
+import { createBrowserFrame, hasBrowserEngineFrame } from './browserFrame.js';
 import { BrowserAppearance, IBrowserHistoryEntry, isRememberedUrl, IVoltBrowserHistory, shortBrowserUrl } from './browserHistory.js';
 import { BrowserMenuEntry, showBrowserMenu } from './browserMenu.js';
 import { browserMenuExtras } from './browserMenuExtras.js';
@@ -475,6 +474,18 @@ export function displayBrowserUrl(url: string): string {
 	return url;
 }
 
+const LOCAL_URL = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:[/?#]|$)/i;
+
+let browserLocalUrlResolver: ((url: string) => Promise<string>) | undefined;
+
+/**
+ * A machine window (connected to a cloud machine like a VS Code remote window) sets this: the
+ * browser's localhost URLs then reach the machine's ports, each forwarded when first opened.
+ */
+export function setBrowserLocalUrlResolver(resolver: ((url: string) => Promise<string>) | undefined): void {
+	browserLocalUrlResolver = resolver;
+}
+
 export function normalizeBrowserUrl(value: string): string {
 	const sanitized = sanitizeBrowserUrl(value);
 	if (sanitized) {
@@ -526,8 +537,6 @@ const LOCAL_SERVER_RETRIES = 40;
 const LOCAL_SERVER_RETRY_MS = 750;
 /** Docked DevTools: the height the user dragged them to, and the room each side keeps. */
 const DEVTOOLS_HEIGHT_STORAGE_KEY = 'volt.browser.devtools.height';
-/** Whether sent comments keep their numbered pin on the page (off: the comments drawer still lists them). */
-const SHOW_SENT_PINS_STORAGE_KEY = 'volt.browser.showSentPins';
 const DEVTOOLS_DEFAULT_HEIGHT = 260;
 const DEVTOOLS_MIN_HEIGHT = 120;
 const DEVTOOLS_MIN_PAGE_HEIGHT = 120;
@@ -614,13 +623,6 @@ export class VoltBrowserView extends Disposable {
 	/** Area pictures already shown in their composer as an image: the message sends that one, not a second copy. */
 	private readonly picturesInComposer = new WeakSet<IBrowserCommentRef>();
 	private annotationsButton!: VoltAnnotationsSendButton;
-	/** The toolbar's comments button: opens the drawer with every comment of this tab (open, sent, resolved). */
-	private commentsButton!: HTMLButtonElement;
-	private commentsDrawer: VoltCommentsPane | undefined;
-	/** "Sent Pins": sent comments keep their pin on the page (remembered across tabs and restarts). */
-	private showSentPins: boolean;
-	/** A sent comment opened from the drawer while sent pins are hidden: its pin shows until it folds back. */
-	private revealedSentId: string | undefined;
 	private composer: BrowserAgentComposer | undefined;
 	private dock: BrowserAgentDock | undefined;
 	private errorEl!: HTMLElement;
@@ -704,7 +706,6 @@ export class VoltBrowserView extends Disposable {
 	) {
 		super();
 		this.batchEdits = storageService.getBoolean(BATCH_EDITS_STORAGE_KEY, StorageScope.PROFILE, false);
-		this.showSentPins = storageService.getBoolean(SHOW_SENT_PINS_STORAGE_KEY, StorageScope.PROFILE, false);
 		this.element = $('.volt-browser-view.parked');
 		this._register(addDisposableListener(this.element, 'pointerdown', () => this._onDidFocus.fire(), true));
 		this._register(addDisposableListener(this.element, 'focusin', () => this._onDidFocus.fire()));
@@ -961,15 +962,8 @@ export class VoltBrowserView extends Disposable {
 			onSend: () => void this.waitForCaptures().then(() => this.sendComments(this.annotationItems().map(item => item.id))),
 			onOpen: id => this.revealComment(id),
 			onRemove: id => this.commentStore.remove(id),
-			onClear: () => {
-				for (const item of this.annotationItems()) {
-					this.commentStore.remove(item.id);
-				}
-			},
+			onClear: () => this.commentStore.clear({ viewId: this.viewId }),
 		}));
-		this.commentsButton = this.actionButton(actions, 'comments.hidden', localize('voltBrowser.comments', "Comments"), () => this.toggleCommentsDrawer());
-		this.commentsButton.appendChild(createAriaIcon(ARIA_ICONS.messageSquareText));
-		append(this.commentsButton, $('span.volt-browser-comments-count'));
 		this.designButton = this.actionButton(actions, 'design', localize('voltBrowser.design', "Design"), () => this.setDesignMode(!this.designMode));
 		setAgentTooltip(this.designButton, localize('voltBrowser.designMode', "Design Mode"), formatAgentTooltipShortcut({ meta: true, shift: true, key: 'D' }));
 		// Pressing the button must not take focus from the page: its open dropdown or menu would close.
@@ -1437,7 +1431,8 @@ export class VoltBrowserView extends Disposable {
 	 */
 	private profileFor(): { readonly partition: string; readonly rules?: ISandboxBrowserRules } {
 		const owner = this.input.agentOwner ?? this.ownerSession();
-		if (!owner || isWeb) {
+		// A browser tab's iframe has no profiles; the computer's browser engine has the desktop's.
+		if (!owner || (isWeb && !hasBrowserEngineFrame())) {
 			return { partition: VOLT_BROWSER_PARTITION };
 		}
 		let sandbox: IVoltSandboxSettings | undefined;
@@ -1474,7 +1469,7 @@ export class VoltBrowserView extends Disposable {
 	 */
 	async ensureChatProfile(): Promise<void> {
 		const profile = this.profileFor();
-		if (!this.webview || isWeb) {
+		if (!this.webview || (isWeb && !hasBrowserEngineFrame())) {
 			return;
 		}
 		if (profile.partition !== this.partition) {
@@ -1496,7 +1491,7 @@ export class VoltBrowserView extends Disposable {
 		if (this.webview) {
 			return this.webview;
 		}
-		// A browser tab has no `<webview>`: an iframe stands in for showing the page.
+		// A browser tab has no `<webview>`: the computer's browser engine shows the page (or an iframe, without it).
 		const webview = (isWeb ? createBrowserFrame(this.container.ownerDocument) : this.container.ownerDocument.createElement('webview')) as IVoltWebview;
 		webview.className = 'volt-browser-frame';
 		webview.setAttribute('allowpopups', 'true');
@@ -1654,6 +1649,16 @@ export class VoltBrowserView extends Disposable {
 	}
 
 	private loadGuest(url: string): void {
+		const resolver = browserLocalUrlResolver;
+		if (resolver && LOCAL_URL.test(url)) {
+			// A machine window: localhost is the machine's, reached through a forwarded port.
+			void resolver(url).then(resolved => this.loadGuestNow(resolved), () => this.loadGuestNow(url));
+			return;
+		}
+		this.loadGuestNow(url);
+	}
+
+	private loadGuestNow(url: string): void {
 		const webview = this.webview;
 		if (!webview) {
 			return;
@@ -2002,7 +2007,6 @@ export class VoltBrowserView extends Disposable {
 			},
 			{ kind: 'separator' },
 			...extras.agents,
-			{ kind: 'toggle', label: localize('voltBrowser.menu.comments', "Show Comments"), checked: !!this.commentsDrawer, run: show => this.toggleCommentsDrawer(show) },
 			{ kind: 'toggle', label: localize('voltBrowser.menu.bookmarkBar', "Show Bookmark Bar"), checked: this.history.showBookmarkBar, run: show => { this.history.showBookmarkBar = show; } },
 			{ kind: 'separator' },
 			{ kind: 'header', label: localize('voltBrowser.menu.profile', "Profile: Default") },
@@ -3140,90 +3144,20 @@ export class VoltBrowserView extends Disposable {
 	}
 
 	private annotationItems(): IVoltAnnotationItem[] {
-		return this.commentStore.list({ viewId: this.viewId })
-			.filter(comment => comment.status === 'open')
-			.map(comment => ({ id: comment.id, number: comment.number, text: comment.text || comment.refs.map(ref => ref.label).join(', ') }));
+		return this.commentStore.list({ viewId: this.viewId }).map(comment => ({
+			id: comment.id,
+			number: comment.number,
+			text: comment.text || comment.refs.map(ref => ref.label).join(', '),
+			// What it points at, for the row's tooltip; more than one element shows as "+N".
+			target: comment.refs.map(ref => ref.label).join(', '),
+			extra: Math.max(0, comment.refs.length - 1),
+			image: comment.refs.find(ref => ref.image)?.image,
+		}));
 	}
 
 	private renderComments(): void {
 		this.annotationsButton.setCount(this.annotationItems().length);
 		this.syncPins();
-		this.syncCommentsDrawer();
-	}
-
-	private commentItems(): IVoltCommentItem[] {
-		return this.commentStore.list({ viewId: this.viewId }).map(comment => ({
-			id: comment.id,
-			number: comment.number,
-			where: comment.refs.map(ref => ref.label).join(', ') || comment.url,
-			text: comment.text || comment.refs.map(ref => ref.snippet ?? '').filter(Boolean).join(' · '),
-			status: comment.status,
-			picked: comment.picked,
-		}));
-	}
-
-	/** The toolbar button shows while the tab has comments (or the drawer is open); the drawer lists them. */
-	private syncCommentsDrawer(): void {
-		const items = this.commentItems();
-		const live = items.filter(item => item.status !== 'resolved').length;
-		this.commentsButton.classList.toggle('hidden', !items.length && !this.commentsDrawer);
-		this.commentsButton.classList.toggle('active', !!this.commentsDrawer);
-		const count = this.commentsButton.querySelector('.volt-browser-comments-count');
-		if (count) {
-			count.textContent = live ? String(live) : '';
-		}
-		this.commentsDrawer?.setItems(items);
-	}
-
-	private toggleCommentsDrawer(show = !this.commentsDrawer): void {
-		if (!show) {
-			const drawer = this.commentsDrawer;
-			this.commentsDrawer = undefined;
-			drawer?.element.parentElement?.remove();
-			drawer?.dispose();
-			this.syncCommentsDrawer();
-			return;
-		}
-		if (this.commentsDrawer) {
-			return;
-		}
-		const host = append(this.stage, $('.volt-browser-comments-drawer'));
-		// Clicks in the drawer are not picks on the page.
-		this._register(addDisposableListener(host, 'pointerdown', e => e.stopPropagation()));
-		const drawer = this.commentsDrawer = this.instantiationService.createInstance(VoltCommentsPane, host, {
-			listId: 'voltBrowserComments',
-			title: localize('voltBrowser.commentsTitle', "Comments"),
-			onOpen: id => this.revealComment(id),
-			onSend: ids => void this.waitForCaptures().then(() => this.sendComments(ids)),
-			onSetStatus: (id, status) => this.commentStore.update(id, { status }),
-			onDelete: id => this.commentStore.remove(id),
-			onArchiveResolved: () => this.commentStore.archiveResolved({ viewId: this.viewId }),
-			onPick: (id, picked) => this.commentStore.update(id, { picked }),
-			onResolveSent: () => this.commentStore.resolveSent({ viewId: this.viewId }),
-			onClose: () => this.toggleCommentsDrawer(false),
-			sentPins: { shown: () => this.showSentPins, set: show => this.setShowSentPins(show) },
-		});
-		this._register(drawer.onDidChangeHeight(() => this.layoutCommentsDrawer()));
-		this.syncCommentsDrawer();
-		this.layoutCommentsDrawer();
-	}
-
-	private layoutCommentsDrawer(): void {
-		const drawer = this.commentsDrawer;
-		const host = drawer?.element.parentElement;
-		if (drawer && host) {
-			drawer.fill(host.clientHeight, host.clientWidth);
-		}
-	}
-
-	private setShowSentPins(show: boolean): void {
-		if (this.showSentPins === show) {
-			return;
-		}
-		this.showSentPins = show;
-		this.storageService.store(SHOW_SENT_PINS_STORAGE_KEY, show, StorageScope.PROFILE, StorageTarget.USER);
-		this.syncPins();
-		this.syncCommentsDrawer();
 	}
 
 	/** Right-click on a pin: what to do with that comment. */
@@ -3233,24 +3167,19 @@ export class VoltBrowserView extends Disposable {
 			return;
 		}
 		const entries: BrowserMenuEntry[] = [
-			comment.status === 'resolved'
-				? { kind: 'item', label: localize('voltBrowser.pin.reopen', "Reopen"), run: () => this.commentStore.update(comment.id, { status: 'open' }) }
-				: { kind: 'item', label: localize('voltBrowser.pin.resolve', "Resolve"), run: () => this.commentStore.update(comment.id, { status: 'resolved' }) },
-			{ kind: 'item', label: localize('voltBrowser.pin.delete', "Delete"), run: () => this.commentStore.remove(comment.id) },
+			{ kind: 'item', label: localize('voltBrowser.pin.edit', "Edit Annotation"), run: () => this.openComment(pin) },
+			{ kind: 'item', label: localize('voltBrowser.pin.send', "Send to Agent"), run: () => void this.waitForCaptures().then(() => this.sendComments([comment.id])) },
 			{ kind: 'separator' },
-			{ kind: 'toggle', label: localize('voltBrowser.pin.sentPins', "Keep Sent Pins on the Page"), checked: this.showSentPins, run: show => this.setShowSentPins(show) },
-			{ kind: 'item', label: localize('voltBrowser.pin.all', "Show All Comments"), run: () => this.toggleCommentsDrawer(true) },
+			{ kind: 'item', label: localize('voltBrowser.pin.delete', "Delete Annotation"), run: () => this.commentStore.remove(comment.id) },
+			{ kind: 'item', label: localize('voltBrowser.pin.all', "Show Annotation Queue"), run: () => this.annotationsButton.showMenu() },
 		];
 		showBrowserMenu(this.contextViewService, pin.card.element, entries);
 	}
 
-	/** Pins for this page's annotations: batched ones with their outlines, sent ones as the number alone. */
+	/** Pins for this page's queued annotations, each with its outlines. Sent, an annotation leaves the page. */
 	private syncPins(): void {
 		const page = this.commentPage(this.browserInput()?.url);
-		// Sent comments keep a pin only with "Sent Pins" on (or while one is opened from the drawer); the drawer lists them all.
-		const shown = this.commentStore.list({ viewId: this.viewId }).filter(comment => this.commentPage(comment.url) === page
-			&& comment.status !== 'resolved'
-			&& (comment.status !== 'sent' || this.showSentPins || comment.id === this.revealedSentId || this.pins.get(comment.id)?.card.expanded));
+		const shown = this.commentStore.list({ viewId: this.viewId }).filter(comment => this.commentPage(comment.url) === page);
 		for (const [id, pin] of this.pins) {
 			if (!shown.some(comment => comment.id === id)) {
 				this.disposePin(pin);
@@ -3259,7 +3188,6 @@ export class VoltBrowserView extends Disposable {
 		for (const comment of shown) {
 			const pin = this.pins.get(comment.id) ?? this.createPin(comment);
 			pin.card.setIndex(comment.number);
-			pin.card.setStatus(comment.status);
 			if (!pin.card.expanded) {
 				pin.card.setPreview(comment.text || comment.refs.map(ref => ref.label).join(', '));
 			}
@@ -3324,11 +3252,8 @@ export class VoltBrowserView extends Disposable {
 		for (const id of pin.markIds) {
 			this.removeMark(id);
 		}
-		// A sent annotation is marked by its pin only; hovering its chip in the chat flashes the outline.
-		if (comment.status === 'open') {
-			comment.refs.forEach((ref, index) => this.addBoundsMark(ids[index], ref.bounds, comment.number - 1, ref.track));
-		}
-		pin.markIds = comment.status === 'open' ? ids : [];
+		comment.refs.forEach((ref, index) => this.addBoundsMark(ids[index], ref.bounds, comment.number - 1, ref.track));
+		pin.markIds = ids;
 		pin.track = comment.refs[0]?.track;
 		pin.bounds = this.liveBounds(pin.track, comment.refs[0]?.bounds ?? pin.bounds);
 	}
@@ -3352,13 +3277,8 @@ export class VoltBrowserView extends Disposable {
 		this.commentStore.update(pin.commentId, { refs, ...this.annotationContent(composer, refs) });
 	}
 
-	/** A row in the list was clicked: its page's pin opens (other pages' comments just stay listed). */
+	/** A row in the queue was clicked: its page's pin opens (other pages' annotations just stay listed). */
 	private revealComment(id: string): void {
-		if (!this.pins.has(id) && this.commentStore.get(id)?.status === 'sent') {
-			// Sent pins are hidden: this one shows until it folds back.
-			this.revealedSentId = id;
-			this.syncPins();
-		}
 		const pin = this.pins.get(id);
 		if (pin) {
 			this.openComment(pin);
@@ -3381,19 +3301,10 @@ export class VoltBrowserView extends Disposable {
 		const wasOpen = pin.card.expanded;
 		pin.card.collapse();
 		pin.moved = undefined;
-		const revealed = this.revealedSentId === pin.commentId;
-		if (revealed) {
-			this.revealedSentId = undefined;
-		}
 		if (wasOpen) {
 			this.savePin(pin);
 		}
-		if (revealed) {
-			// Opened from the drawer while sent pins are hidden: folded back, it leaves the page again.
-			this.syncPins();
-		} else {
-			this.placeComment(pin);
-		}
+		this.placeComment(pin);
 		this.syncDockBlocked();
 	}
 
@@ -3411,8 +3322,9 @@ export class VoltBrowserView extends Disposable {
 	}
 
 	/**
-	 * Comments `ids` as one message to the chat; they stay pinned, marked sent, until resolved. With
-	 * `model` (another model picked in the design prompt) they go to a new subagent on it instead.
+	 * Comments `ids` as one message to the chat. They leave the queue and the page with it (the message
+	 * is the record; its chips still find their elements); with nowhere to send them they wait again.
+	 * With `model` (another model picked in the design prompt) they go to a new subagent on it instead.
 	 */
 	private async sendComments(ids?: readonly string[], model?: { readonly ref: string; readonly label: string }): Promise<void> {
 		const sessionId = this.ownerSession();
@@ -3425,7 +3337,16 @@ export class VoltBrowserView extends Disposable {
 		if (model && sessionId && await this.spawnSubagent(sessionId, model, message)) {
 			return;
 		}
-		await this.dock?.submitFromBrowser(message.agentText, { text: message.displayText, mentions: [...message.mentions] });
+		if (!this.dock) {
+			this.commentStore.restore(message);
+			return;
+		}
+		try {
+			await this.dock.submitFromBrowser(message.agentText, { text: message.displayText, mentions: [...message.mentions] });
+		} catch (error) {
+			this.commentStore.restore(message);
+			throw error;
+		}
 	}
 
 	/** Starts a subagent of chat `parentId` on `model` with the comments as its brief. False when it was refused. */
@@ -3934,7 +3855,7 @@ export class VoltBrowserView extends Disposable {
 		if ((!this.promptEl.classList.contains('hidden') && this.composer?.hasDraft()) || this.openPin() || this.dock?.hasDraft()) {
 			return 'they are writing a comment on the page';
 		}
-		if (this.commentStore.list({ viewId: this.viewId }).some(comment => comment.status === 'open')) {
+		if (this.commentStore.list({ viewId: this.viewId }).length) {
 			return 'it has their open comments';
 		}
 		if (this.designMode) {
@@ -4005,7 +3926,6 @@ export class VoltBrowserView extends Disposable {
 		for (const pin of this.pins.values()) {
 			this.placeComment(pin);
 		}
-		this.layoutCommentsDrawer();
 		this.dock?.layout();
 	}
 

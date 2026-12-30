@@ -143,10 +143,14 @@ export function frameForDevice(device: IVoltDevice, width: number, height: numbe
 		if (/iPhone[- ](X|XS|XR|11|12|13|14)(?![0-9])(?![- ]Pro)/i.test(model) || /iPhone[- ](X|XS|XR|11|12|13)[- ]Pro/i.test(model)) {
 			return { ...base, shape: 'notch', os: 'ios', finish: '#2c2c2e' };
 		}
-		return { ...base, shape: 'island', os: 'ios', finish: '#3a3f47' };
+		// The radius is the screen's own corner plus the 13px border: 62pt on the 16 Pro and later, 55pt before.
+		const rounder = /iPhone[- ](16[- ]Pro|Air|1[7-9]|[2-9][0-9])/i.test(model);
+		const pro = /Pro/i.test(model);
+		return { ...base, shape: 'island', os: 'ios', radius: rounder ? 75 : 68, finish: pro ? '#8d8a85' : '#7d8288' };
 	}
 	const wide = width / Math.max(1, height) > 0.7;
-	return { ...base, shape: 'punch', os: 'android', radius: wide ? 26 : 40, finish: '#2f3236' };
+	const pixel = /Pixel/i.test(device.model ?? '') || /Pixel/i.test(device.name);
+	return { ...base, shape: 'punch', os: 'android', radius: wide ? 26 : pixel ? 48 : 40, finish: pixel ? '#8b8f92' : '#5b6066' };
 }
 
 /** What the preview shows for one device: its bare screen, or the device in 3D. */

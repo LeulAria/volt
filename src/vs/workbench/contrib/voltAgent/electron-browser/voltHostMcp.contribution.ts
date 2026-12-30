@@ -11,6 +11,7 @@ import { IVoltBrowserService, VOLT_BROWSER_CHANNEL_NAME } from '../../../../plat
 import { IVoltHostMcpService, VOLT_HOST_MCP_CHANNEL_NAME } from '../../../../platform/voltHostMcp/common/voltHostMcp.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 import { agentServerEnabled } from '../../../services/voltAgentServer/common/agentServerClient.js';
+import { ToolEngineConnection } from '../../../services/voltRuntime/browser/toolIntel/toolEngineConnection.js';
 import { VoltHostMcpBridge } from '../common/voltHostMcpBridge.js';
 // The device, window capture and desktop host tools (and their UI) are served on this window's MCP server too.
 import './voltDevices.contribution.js';
@@ -37,6 +38,7 @@ class VoltHostMcpContribution extends Disposable implements IWorkbenchContributi
 	) {
 		super();
 		if (!agentServerEnabled(configurationService)) {
+			this._register(instantiationService.createInstance(ToolEngineConnection));
 			this._register(instantiationService.createInstance(VoltHostMcpBridge));
 		}
 	}

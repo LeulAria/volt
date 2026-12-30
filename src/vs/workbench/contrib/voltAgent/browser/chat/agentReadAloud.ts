@@ -106,6 +106,11 @@ class AgentReadAloud {
 
 	private current: { readonly key: unknown; stop(): void } | undefined;
 
+	/** Something is being read now. */
+	get reading(): boolean {
+		return !!this.current;
+	}
+
 	isReading(key: unknown): boolean {
 		return this.current?.key === key;
 	}

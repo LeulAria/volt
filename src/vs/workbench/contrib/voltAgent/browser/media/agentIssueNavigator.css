@@ -20,6 +20,7 @@
 	box-sizing: border-box;
 	overflow-x: auto;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 	border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-widget-border));
 }
 

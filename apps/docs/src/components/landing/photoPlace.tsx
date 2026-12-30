@@ -65,7 +65,8 @@ export function PhotoPlace({
         {place.name}
       </span>
       {compact ? null : (
-        <span className="mt-1 text-[9.5px] font-medium uppercase leading-none tracking-[0.2em] text-white/60 transition-colors [text-shadow:0_1px_8px_rgba(0,0,0,0.8)] group-hover:text-white/85">
+        // the negative margin drops the tracking after the last letter, so the word centres under the pin
+        <span className="mt-1 -mr-[0.2em] text-[9.5px] font-medium uppercase leading-none tracking-[0.2em] text-white/60 transition-colors [text-shadow:0_1px_8px_rgba(0,0,0,0.8)] group-hover:text-white/85">
           Ethiopia
         </span>
       )}

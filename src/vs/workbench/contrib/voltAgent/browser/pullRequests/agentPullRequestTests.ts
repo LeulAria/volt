@@ -2689,7 +2689,7 @@ export class AgentPullRequestTests extends Disposable {
 				}
 				const counts = append(row, $('span.volt-pr-verify-counts'));
 				append(counts, $('span.add')).textContent = `+${file.additions}`;
-				append(counts, $('span.del')).textContent = `−${file.deletions}`;
+				append(counts, $('span.del')).textContent = `\u2212${file.deletions}`;
 			},
 		}, store);
 

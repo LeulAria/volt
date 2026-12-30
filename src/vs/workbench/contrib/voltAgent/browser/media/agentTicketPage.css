@@ -40,7 +40,6 @@
 	width: 300px;
 	border-left: 1px solid var(--volt-customize-line);
 	overflow-y: auto;
-	scrollbar-width: thin;
 }
 
 .volt-ticket-page-pane-header {

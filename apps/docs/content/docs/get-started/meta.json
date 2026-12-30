@@ -1,0 +1,4 @@
+{
+  "title": "Get Started",
+  "pages": ["install", "quickstart", "concepts", "window-tour", "ide-mode", "keyboard-shortcuts"]
+}

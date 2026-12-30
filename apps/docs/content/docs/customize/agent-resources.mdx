@@ -1,0 +1,98 @@
+---
+title: Agent Resources
+description: >-
+  See every agent's instructions, skills, MCP servers and plugins on one page, by global or workspace
+  scope: AGENTS.md, CLAUDE.md, load order, the Harness and the marketplace.
+icon: Boxes
+keywords:
+  - AGENTS.md
+  - CLAUDE.md
+  - instructions
+  - load order
+  - harness
+  - rules files
+  - marketplace
+---
+
+Claude Code, Codex, Cursor and Volt's own agent keep instructions, skills and MCP servers in their own folders. Agent
+Resources lists them all on one page.
+
+<Screenshot src="/docs/shots/customize/agent-resources.webp" alt="Agent Resources open on Agents, listing the subagents chats can hand work to" caption="Agent Resources, open on Agents." />
+
+## Open Agent Resources
+
+- Run **Open Agent Resources** from the Command Palette, <kbd>⇧</kbd><kbd>⌘</kbd><kbd>P</kbd> (Windows, Linux: <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>P</kbd>).
+- Or use the Agent Resources section in the chat's side toolbar, or **Manage**.
+
+It opens as a tab. **Back** returns to where you were.
+
+## Find a resource
+
+| Group | What it lists |
+| --- | --- |
+| Instructions | The files each agent reads, such as `AGENTS.md` and `CLAUDE.md`. |
+| Skills | [Skills](/docs/customize/skills-and-plugins#skills) from every agent's folder. |
+| MCP servers | [Servers](/docs/customize/mcp-servers) from each agent's configuration. |
+| Plugins | Installed plugins and what each brings. |
+| **Harness** | The settings that shape how Volt's own agent works. Also in [Skills & Plugins](/docs/customize/skills-and-plugins). |
+
+Hover a resource to see its file tree. The files sidebar also has a filter for agent resources.
+
+| Control | What it does |
+| --- | --- |
+| **Scope** | **Global** lists your home folder, for every project. A workspace lists the open folder, for that project. |
+| **Search by name, path or description** | Searches the resources you have. |
+| **Search skills.sh and marketplaces** | Finds skills and plugins to add, including Claude's official plugin marketplace. **Added** shows after an install. |
+
+With no folder open, only global resources are listed.
+
+## Example: find out why an agent ignores your instructions
+
+Your repository has a `CLAUDE.md`. Claude Code follows it, but Codex keeps using npm when the project uses pnpm. Codex,
+Cursor and Copilot share `AGENTS.md`, and this repository has none.
+
+1. Open the project, then run **Open Agent Resources**.
+2. Under **Load order**, choose the agent under **Harness**. It lists the instruction files that agent reads, in order. A missing file reads **Not set**.
+3. Choose **Create** next to `AGENTS.md`, or **New instructions** and then `AGENTS.md`.
+4. Write the rules every agent should follow:
+
+```md
+# Project rules
+
+- Use pnpm, never npm or yarn.
+- Run `pnpm test` before you say a change is done.
+- Do not edit files in `src/generated`.
+```
+
+5. Start a new Codex chat and check it:
+
+> Which package manager does this project use, and which file told you?
+
+Codex should answer pnpm and name `AGENTS.md`.
+
+## Example: reuse a skill in another project
+
+You wrote a skill in one project and want it in the one you have open.
+
+1. Find it with **Search by name, path or description**.
+2. Open its menu and choose **Copy to Workspace**. Commit the copy to share it with your team.
+3. To see how two versions differ later, choose **Compare With** in the same menu.
+
+## Agent Resources or Skills & Plugins
+
+**Skills & Plugins** opens beside the [Library](/docs/workspace/library), from the sidebar's icon column.
+
+| You want to | Use |
+| --- | --- |
+| See every resource for every agent, by where it lives | **Agent Resources** |
+| Create or edit a skill, rule, command or memory | [**Skills & Plugins**](/docs/customize/skills-and-plugins) |
+| Add or fix an MCP server | [**Skills & Plugins > MCPs**](/docs/customize/mcp-servers) |
+| Check hook runs | **Skills & Plugins > Hooks**, **Execution Log** |
+
+## Next steps
+
+<Cards>
+  <Card title="Skills and plugins" href="/docs/customize/skills-and-plugins" description="Create skills, rules, commands, hooks and memories." />
+  <Card title="MCP servers" href="/docs/customize/mcp-servers" description="Add servers and approve a project's own." />
+  <Card title="Models and providers" href="/docs/agents/models-and-providers" description="Connect the agents whose resources are listed here." />
+</Cards>

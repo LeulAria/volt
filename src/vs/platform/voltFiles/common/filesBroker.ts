@@ -167,7 +167,9 @@ export function brokerReadRefusal(settings: IVoltSandboxSettings | undefined, pa
 	if (home && BROKER_CREDENTIAL_HOME_PATHS.some(dir => isPathInside(target, comparable(`${home}/${dir}`, context.platform)))) {
 		return `${path} is in a folder with credentials or private app data`;
 	}
-	const roots = [...context.roots, ...(settings.extraWritableRoots ?? []), '/tmp', '/var/tmp', ...(context.tmpdir ? [context.tmpdir] : [])]
+	// As in the OS policy, a project folder that holds the whole home folder opens nothing.
+	const readable = (settings.extraReadRoots ?? []).filter(root => !home || !isPathInside(home, comparable(root, context.platform)));
+	const roots = [...context.roots, ...(settings.extraWritableRoots ?? []), ...readable, '/tmp', '/var/tmp', ...(context.tmpdir ? [context.tmpdir] : [])]
 		.map(root => comparable(root, context.platform))
 		.filter(root => root.startsWith('/') && root !== '/' && root !== home);
 	return roots.some(root => isPathInside(target, root)) ? undefined : `${path} is outside this chat's workspace`;
@@ -188,6 +190,7 @@ export function brokerWriteRefusal(settings: IVoltSandboxSettings | undefined, p
 		providerId: '',
 		workspaceRoots: [...context.roots],
 		...(settings.extraWritableRoots?.length ? { extraWritableRoots: settings.extraWritableRoots } : {}),
+		...(settings.extraReadRoots?.length ? { extraReadRoots: settings.extraReadRoots } : {}),
 	}, { platform: context.platform, home: context.home, tmpdir: context.tmpdir ?? '/tmp' });
 	const normalized = normalizeSandboxPath(posix.normalize(path.trim())).normalize('NFC');
 	// Where the file system folds case, `.GIT/hooks` is `.git/hooks`: a spelling the plan's protected names miss is refused.

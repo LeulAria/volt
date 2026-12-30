@@ -258,6 +258,7 @@ suite('Agent runtime orchestration', () => {
 			stub({ begin: () => undefined, changed: () => { } }),
 			// No folder is trusted: a project's own MCP servers never start.
 			stub({ getUriTrustInfo: async (uri: URI) => ({ uri, trusted: false }), isWorkspaceTrusted: () => false }),
+			stub({ onDidChange: Event.None, readRootsOfChat: () => [], spaces: [] }),
 		));
 		await service.refreshProviders();
 		const internals = service as unknown as IRuntimeInternals;

@@ -1,0 +1,148 @@
+---
+title: Terminals, background tasks and Run
+description: >-
+  Run your app, scripts and dev server from a Volt chat, open the agent's terminals, keep builds and
+  timers going in the background, and debug with launch configs and a device picker.
+icon: SquareTerminal
+keywords: [dev server, npm run dev, run script, debug, launch.json, long-running command, watch build, timer, kill process]
+---
+
+Agents run commands in terminals that belong to their chat, and you can run your project's scripts from the same place. Builds, dev servers and timers keep going in the background, and Volt wakes the agent when one needs it.
+
+<Screenshot src="/docs/shots/workspace/terminals-and-run.webp" alt="The bottom panel's Terminal running npm run dev beside the chat, with a terminal chip above the composer" caption="A chat's terminal running the dev server." />
+
+## Open a chat's terminals
+
+Each chat has its own terminals. They run in the agent server, so they keep going when a window closes or reloads.
+
+- **From a chip.** A command an agent leaves running shows as a chip above the composer. Click it to open a read-only terminal that follows the output. Its tooltip says where the command came from, such as "started by the agent" or "Run by the agent in the background".
+- **From the Terminals tab.** Pick **Terminal** from the right panel's list, or press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>T</kbd> (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>T</kbd> on Windows and Linux). It lists the chat's terminals and shows the selected one.
+
+| Chip menu | What it does |
+| --- | --- |
+| **Open Terminal** | Opens it in the Terminals tab. |
+| **Move into Its Own Tab** | Gives the terminal its own tab in the right panel. |
+| **Copy Command** | Copies the command line. |
+| **Kill Terminal** | Stops the process. |
+
+- **Closing.** Closing your own terminals asks before it ends running processes. Terminals the agent started keep running.
+- **Opening on their own.** By default new terminals run in the background. Turn on `volt.agent.terminals.openOnStart` to open each one as it starts. The setting is new in Volt 0.0.8; in 0.0.7 the Terminals tab opens by itself once, when an agent starts a terminal.
+- **Sandbox.** In a sandboxed chat, terminals run inside the sandbox. One that cannot be sandboxed is not started, and Volt says why. Volt asks before you run a sandboxed agent's command in your own terminal, because it runs with your full access.
+
+## Run a script
+
+**Run Script** in the chat's side toolbar (under "On &lt;project&gt;") lists everything Volt can run for the project. Type to filter. When nothing matches, add it as an execution or let AI write it.
+
+<Screenshot src="/docs/shots/workspace/terminals-and-run-2.webp" alt="The Run Script popup listing the project's npm scripts and launch configurations, with Add Execution and Generate with AI" caption="Everything Volt can run for a project." />
+
+| Group | What it lists |
+| --- | --- |
+| **Run by the Agent** | The agent's own terminal commands, listed first. |
+| **Scripts** | Detected npm, pnpm and yarn scripts, and Flutter, Expo, React Native, Django, Go and Cargo commands. |
+| **My Executions** | Commands you saved yourself. |
+| **launch.json** | Your launch configurations. |
+| **Debuggers** | Recent debug configurations and extension debuggers. |
+
+The popup with **My Executions** is new in Volt 0.0.8. Run rows for scripts and launch configs are in 0.0.7.
+
+While something runs, its row has **Show Output**, **Stop** and **Restart**, and lets you run something else. Flutter runs add **Hot Reload** and **Hot Restart**. A local address it prints has **Open in Volt's Browser** and **Copy URL**.
+
+**Let Agent Debug and Run the App** hands the job to the chat's agent: it finds how the project runs, starts it, and fixes what stops it.
+
+### Save your own command
+
+<Steps>
+<Step>
+Choose **Add Execution**.
+</Step>
+<Step>
+Type a command or pick a script to start from, select the folder it runs in, and name it. **Generate with AI** writes the command from a description such as "Start the development server".
+</Step>
+<Step>
+Choose what happens with the result: show it, or call the agent back in the chat with the output.
+</Step>
+<Step>
+Press **Save and Run**, or **Run Once** to run it without keeping it.
+</Step>
+</Steps>
+
+<Screenshot src="/docs/shots/workspace/terminals-and-run-4.webp" alt="Add Execution's first step: a box to type a command, with the project's scripts to start from" caption="Add Execution." />
+
+### Example: a one-click database reset
+
+You reset the local database a few times a day, and always forget a step.
+
+1. Open **Run Script** and choose **Generate with AI**.
+2. Describe it:
+
+```text
+Drop the local database, run the migrations, and load the demo data
+```
+
+3. Read the command it wrote, for example `npm run db:drop && npm run db:migrate && npm run db:seed`.
+4. Choose to call the agent back with the output, so a failed migration goes straight to it.
+5. Press **Save and Run**. From now on it sits under **My Executions**.
+
+## Debug in the agent window
+
+- **Launch configurations.** `launch.json` entries are run rows. **Add Configuration** writes a new one.
+- **Debug toolbar.** It sits under Run in the side toolbar, or floats in the title bar when the side toolbar is collapsed. **Show the Debug Console** opens the console.
+- **Extension status items.** Status bar items that extensions add, such as Live Server's Go Live or the Flutter device, show under Run.
+
+### Device picker
+
+Flutter, React Native and Expo projects get a device row. **Select a Device to Run On** lists **Simulators**, **Emulators**, **Offline Emulators** and **Volt Browser**. **Run on Another Device** starts a second run. See [Devices](/docs/workspace/devices).
+
+### Commands
+
+| Command | What it does |
+| --- | --- |
+| **Volt: Run Project** | Starts the project the way it was last run. |
+| **Volt: Select How to Run the Project** | Picks the script or configuration. |
+| **Volt: Select a Device to Run On** | Opens the device picker. |
+| **Volt: Let Agent Debug and Run the App** | Asks the chat's agent to run it. |
+
+## Keep work going in the background
+
+The side toolbar's **Progress** and **Background** sections list what the chat is waiting on.
+
+| Kind | Tool | What happens | Stop it |
+| --- | --- | --- | --- |
+| Watched task | `task_watch` | Runs a long command, such as a build or `docker build`. A live card shows its output and attempts. On a failure Volt wakes the agent, and runs the command again after its fix. | **Stop Watching** |
+| Job wait | `watch_job` | Volt runs a check on a timer for a long build, benchmark or deploy, shows a **Watching job** row, and wakes the agent when the job ends. | **Stop waiting** (the job keeps running; the agent is not told when it ends) |
+| Timer | `timer_set` | Shows a countdown and sends the agent its note when it fires: once, repeating, or after a list of waits. | **Cancel Timer** |
+| Progress | `progress` | Shows how far work with several stages has got. | **Hide This Progress** |
+
+A watched task stops after 3 identical failures ("Stuck on the same error"), 5 attempts or 2 hours. **Run Again** runs it again yourself.
+
+### Example: a Docker build that fixes itself
+
+The image build takes eight minutes and has been failing since yesterday.
+
+```text
+Build the image with `docker build -t shop-api .` as a watched task. When it fails, fix
+the cause and let it run again. Don't change the base image without asking me.
+```
+
+The first attempt stops at a missing system package. Volt wakes the agent with the error, the agent edits the `Dockerfile`, and the build runs again. You can keep talking to the agent meanwhile.
+
+If the card says "Stuck on the same error", read the output, tell the agent what you know, and press **Run Again**.
+
+## Settings
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `volt.agent.terminals.openOnStart` | `false` | Opens a terminal as soon as an agent or Run Script starts it. Off, open it from its chip or from Run Script. |
+| `volt.terminal.highlightOutput` | `true` | Colors errors, warnings, paths, links, text in quotes and numbers in terminal output that has no colors of its own. |
+| `volt.agent.run.showInVolt` | `true` | Shows simulators and emulators that a run, a debug session or an agent starts in Volt's device panel, and opens local pages in Volt's browser. |
+| `volt.agent.run.extensionStatusItems` | `true` | Shows the status bar items extensions add under Run in the side toolbar. |
+| `volt.agent.statusBar.visible` | `false` | Shows the status bar at the bottom of the agent window, as in the IDE layout. |
+
+## Next steps
+
+<Cards>
+  <Card title="Browser" href="/docs/workspace/browser" description="Where local pages from a run open." />
+  <Card title="Devices" href="/docs/workspace/devices" description="Simulators and emulators beside the chat." />
+  <Card title="Sandbox" href="/docs/security/sandbox" description="What a chat's terminals can reach." />
+  <Card title="Automations" href="/docs/tools/automations" description="Run agents on a schedule." />
+</Cards>

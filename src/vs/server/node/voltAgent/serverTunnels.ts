@@ -14,10 +14,11 @@ import { Emitter } from '../../../base/common/event.js';
 import { Disposable, toDisposable } from '../../../base/common/lifecycle.js';
 import { basename, delimiter, join } from '../../../base/common/path.js';
 import { ILogService } from '../../../platform/log/common/log.js';
-import { IVoltConnectStatus, IVoltSshTunnelOptions, IVoltTunnelStatus, VOLT_ENVIRONMENT_PATH, VoltTunnelKind } from '../../../platform/voltAgentServer/common/protocol.js';
+import { IVoltConnectStatus, IVoltLinkTunnelOptions, IVoltSshTunnelOptions, IVoltTunnelStatus, VOLT_ENVIRONMENT_PATH, VoltTunnelKind } from '../../../platform/voltAgentServer/common/protocol.js';
 import { writeFileAtomic } from '../../../platform/voltAgentServer/node/agentServerFiles.js';
 import { parseSshTarget } from '../../../platform/voltDevices/common/deviceCommands.js';
 import { ChildLedger } from '../../../platform/voltStdio/node/childLedger.js';
+import { linkSettings, ServerLink, validLinkOptions } from './serverLink.js';
 import { reachableAddresses } from './serverPairing.js';
 
 /** How long a tunnel may take to come up before it counts as failed. */
@@ -31,6 +32,7 @@ const INSTALL_TIMEOUT_MS = 10 * 60_000;
 interface ITunnelsFile {
 	cloudflare?: boolean;
 	ssh?: IVoltSshTunnelOptions & { on?: boolean };
+	link?: { on?: boolean; relays?: string[]; gateway?: string };
 }
 
 export interface IServerTunnelsOptions {
@@ -45,6 +47,11 @@ export interface IServerTunnelsOptions {
 	readonly network: boolean;
 	readonly childLedger: ChildLedger;
 	readonly logService: ILogService;
+	/** The checkout or the app's folder, where the Volt Link sidecar is looked for. */
+	readonly appRoot?: string;
+	/** The server's own environment (VOLT_LINK_BIN, VOLT_LINK_RELAYS, VOLT_LINK_GATEWAY); `process.env` when left out. */
+	readonly env?: NodeJS.ProcessEnv;
+	readonly linkPeersPollMs?: number;
 }
 
 /** The first of `names` on PATH or at one of `extra`, runnable. */
@@ -351,6 +358,8 @@ export class ServerTunnels extends Disposable {
 	readonly onDidChange = this._onDidChange.event;
 
 	private readonly runners = new Map<VoltTunnelKind, TunnelRunner>();
+	/** Volt Link's sidecar: a tunnel like the others, but one that also takes commands. */
+	private link: ServerLink | undefined;
 	private config: ITunnelsFile = {};
 	private tunnelPort: number | undefined;
 	private probes: { at: number; value: Promise<Pick<IVoltConnectStatus, 'tailscale' | 'cloudflared' | 'remoteLogin' | 'sshHosts'>> } | undefined;
@@ -364,6 +373,8 @@ export class ServerTunnels extends Disposable {
 				runner.dispose();
 			}
 			this.runners.clear();
+			this.link?.dispose();
+			this.link = undefined;
 		}));
 	}
 
@@ -385,20 +396,40 @@ export class ServerTunnels extends Disposable {
 		if (this.config.ssh?.on) {
 			this.run(this.sshSpec(this.config.ssh));
 		}
+		if (this.config.link?.on) {
+			this.runLink();
+		}
 	}
 
 	/** Whether a tunnel is up or coming up (the server stays up for it); a failed one does not count. */
 	get active(): boolean {
-		return [...this.runners.values()].some(runner => runner.current.state !== 'error');
+		return [...this.runners.values()].some(runner => runner.current.state !== 'error') || (!!this.link && this.link.current.state !== 'error');
 	}
 
 	/** Base URLs of the tunnels that are up, for pairing links. */
 	urls(): { via: VoltTunnelKind; url: string }[] {
-		return [...this.runners.values()].map(runner => runner.current).filter(status => status.state === 'on' && !!status.url).map(status => ({ via: status.kind, url: status.url! }));
+		// Volt Link's address first: it is this computer's own, the others are borrowed.
+		return [...(this.link ? [this.link.current] : []), ...[...this.runners.values()].map(runner => runner.current)].filter(status => status.state === 'on' && !!status.url).map(status => ({ via: status.kind, url: status.url! }));
+	}
+
+	/** The state of one tunnel, undefined when it is off. */
+	current(kind: VoltTunnelKind): IVoltTunnelStatus | undefined {
+		return kind === 'link' ? this.link?.current : this.runners.get(kind)?.current;
+	}
+
+	/** A pairing code was made: Volt Link gets an invite that runs out with it (the ticket in its status). */
+	linkInvite(code: string, expiresAt: number): void {
+		this.link?.invite(code, expiresAt);
+	}
+
+	/** Closes a device's Volt Link connections and stops trusting its key. */
+	linkRevoke(id: string): boolean {
+		return this.link?.revoke(id) ?? false;
 	}
 
 	async status(): Promise<IVoltConnectStatus> {
 		const probes = await this.probe();
+		this.link?.watch();
 		const tunnels: IVoltTunnelStatus[] = (['cloudflare', 'ssh'] as const).map(kind => this.runners.get(kind)?.current
 			?? { kind, state: 'off', ...(kind === 'ssh' && this.config.ssh ? { ssh: { target: this.config.ssh.target, remotePort: this.config.ssh.remotePort, ...(this.config.ssh.publicUrl ? { publicUrl: this.config.ssh.publicUrl } : {}) } } : {}) });
 		return {
@@ -410,7 +441,7 @@ export class ServerTunnels extends Disposable {
 			cloudflared: { ...probes.cloudflared, ...(this.installing ? { installing: true } : {}), ...(this.installError ? { installError: this.installError } : {}) },
 			user: userInfo().username,
 			hostname: hostname(),
-			tunnels,
+			tunnels: [...tunnels, this.link?.current ?? { kind: 'link', state: 'off' }],
 		};
 	}
 
@@ -420,9 +451,22 @@ export class ServerTunnels extends Disposable {
 		return this.tunnelPort;
 	}
 
-	async start(kind: VoltTunnelKind, ssh?: IVoltSshTunnelOptions): Promise<IVoltTunnelStatus> {
+	async start(kind: VoltTunnelKind, given?: IVoltSshTunnelOptions | IVoltLinkTunnelOptions): Promise<IVoltTunnelStatus> {
+		if (kind === 'link') {
+			const { relays, gateway } = validLinkOptions(given as IVoltLinkTunnelOptions | undefined);
+			const saved = this.config.link ?? {};
+			this.config.link = {
+				on: true,
+				...(relays ?? saved.relays ? { relays: [...(relays ?? saved.relays)!] } : {}),
+				// An empty gateway clears the saved one.
+				...((given as IVoltLinkTunnelOptions | undefined)?.gateway === '' ? {} : gateway ?? saved.gateway ? { gateway: gateway ?? saved.gateway } : {}),
+			};
+			this.runLink();
+			await this.save();
+			return this.link!.current;
+		}
 		if (kind === 'ssh') {
-			const options = validSshOptions(ssh);
+			const options = validSshOptions(given as IVoltSshTunnelOptions | undefined);
 			this.config.ssh = { ...options, on: true };
 			this.run(this.sshSpec(options));
 		} else {
@@ -434,6 +478,16 @@ export class ServerTunnels extends Disposable {
 	}
 
 	async stop(kind: VoltTunnelKind): Promise<void> {
+		if (kind === 'link') {
+			this.link?.dispose();
+			this.link = undefined;
+			if (this.config.link) {
+				this.config.link.on = false;
+			}
+			await this.save();
+			this._onDidChange.fire();
+			return;
+		}
 		this.runners.get(kind)?.dispose();
 		this.runners.delete(kind);
 		if (kind === 'ssh') {
@@ -478,6 +532,28 @@ export class ServerTunnels extends Disposable {
 		const runner = new TunnelRunner(spec, () => this.ensureListener(), this.options.childLedger, this.options.logService, () => this._onDidChange.fire());
 		this.runners.set(spec.kind, runner);
 		void runner.start();
+		this._onDidChange.fire();
+	}
+
+	private runLink(): void {
+		this.link?.dispose();
+		const env = this.options.env ?? process.env;
+		const link = this.link = new ServerLink({
+			dir: join(this.options.dir, 'link'),
+			appRoot: this.options.appRoot,
+			env,
+			...linkSettings(env, this.config.link),
+			// The tunnel listener, like every tunnel: loopback on the main port is trusted as the owner.
+			port: () => this.ensureListener(),
+			ledger: this.options.childLedger,
+			logService: this.options.logService,
+			changed: () => this._onDidChange.fire(),
+			check: async url => await this.reaches(url, 8, 1_500, true)
+				? { reachable: true }
+				: { reachable: false, note: 'The gateway does not lead to this computer yet. Wait a minute, or stop Volt Link and start it again.' },
+			peersPollMs: this.options.linkPeersPollMs,
+		});
+		void link.start();
 		this._onDidChange.fire();
 	}
 
@@ -529,7 +605,7 @@ export class ServerTunnels extends Disposable {
 				}
 				return last.replace(/^\S+\s+(ERR|WRN|INF)\s+/, '').trim();
 			},
-			check: async url => await this.reaches(url, 8, 3_000, true)
+			check: async url => await this.reaches(url, 16, 1_500, true)
 				? { reachable: true }
 				: { reachable: false, note: 'Cloudflare does not answer at this address yet. Wait a minute, or stop the tunnel and start it again.' },
 		};

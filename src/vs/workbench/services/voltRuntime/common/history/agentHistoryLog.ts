@@ -395,6 +395,7 @@ export function deriveMeta(transcript: IAgentSessionTranscript, previous?: Parti
 		forkOf: transcript.forkOf ?? previous?.forkOf,
 		parentId: transcript.header.parentId ?? previous?.parentId,
 		subagent: transcript.header.subagent || previous?.subagent || undefined,
+		machine: previous?.machine,
 	};
 }
 

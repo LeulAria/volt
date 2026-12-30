@@ -29,6 +29,8 @@ import { IPredictorLaunch, PredictorAgent } from './prediction/predictorAgent.js
 import { normalizeCursorModelId } from '../common/harness/cursorQuota.js';
 import { IVoltSessionContextService } from '../common/sessionContext.js';
 import './sessionContextService.js';
+import { IVoltProjectSpacesService, readRootsNote } from '../common/projectSpaces.js';
+import '../common/projectSpacesService.js';
 import { ISearchService } from '../../search/common/search.js';
 import { evaluateAccess, memoKey } from '../common/access/accessBroker.js';
 import { DEFAULT_ACCESS_MODE, isVoltAccessMode, normalizeVoltAccessMode, VOLT_ACCESS_CHATS_STORAGE_KEY, VOLT_ACCESS_MODE_STORAGE_KEY, VOLT_ACCESS_PROJECT_RULES_STORAGE_KEY, VOLT_ACCESS_SAVED_RULES_STORAGE_KEY, VoltAccessMode } from '../common/access/accessModes.js';
@@ -47,7 +49,7 @@ import { displayProviderLabel, IProviderProfile, IProviderProfileDraft, secretKe
 import { IAgentDetectResult, IAgentMessage, IAgentProvider, IAgentSandboxStart, IAgentSessionHandle, IAgentStartRequest, IDetectResult, IModelImage, IModelInfo, IModelMessage, IModelProvider, IModelRequest, IVoltCatalogItem, IVoltProviderStatus, subagentProfile, VoltProviderState, VoltSubagentProfile } from '../common/providers.js';
 import { DEFAULT_SANDBOX_SETTINGS, IVoltSandboxSettings, newChatSandboxDefaults, normalizeSandboxSettings, sandboxLaunchKey, sandboxWorkspaceRoots } from '../../../../platform/voltSandbox/common/sandboxPolicy.js';
 import { isSandboxUnavailableError, sandboxRefusedMessage } from '../common/access/sandboxRefusal.js';
-import { cheapestReasoningLevel, resolveTabModel } from '../common/models/modelAccess.js';
+import { cheapestReasoningLevel, modeTaskModelRef, resolveTabModel } from '../common/models/modelAccess.js';
 import { IAgentPrewarmOptions, IAgentRuntimeService, IVoltAgentBackgroundTask, IVoltCompactionPlan, IVoltGenerateTextOptions, IVoltMcpApprovalRequest, IVoltMcpServerStatus, IVoltSeedMessage, IVoltSeedOptions, IVoltTaskModels } from '../common/runtime.js';
 import { countUserTurns, IVoltImageAttachment, IVoltSendRequest, IVoltSession } from '../common/session.js';
 import { Schemas } from '../../../../base/common/network.js';
@@ -81,13 +83,14 @@ import { clearClaudeModelCache } from './agents/claudeCatalog.js';
 import { CLI_AGENTS, cliAgentDefinition, detectCliAgent } from './agents/cliAgents.js';
 import { NullVoltStdioService } from './host/nullStdioService.js';
 import { loadProjectCheckFiles, loadWorkspaceRunPlan } from './host/workspaceRunPlan.js';
-import { classifyIntent, IIntent, mergeGrantedGroups } from '../common/harness/intent.js';
+import { classifyIntent, priorWants, IIntent, mergeGrantedGroups } from '../common/harness/intent.js';
 import { buildAcpLead, IContextPackInput, IEnvironmentFacts } from '../common/harness/contextPack.js';
 import { pinnedRulesKey, pinnedRulesNote } from '../common/audit/pinnedRules.js';
 import { CONFIRM_DESTRUCTIVE_SETTING, destructiveReason } from '../common/audit/sideEffects.js';
-import { formatPrimerFiles, IPreflightPlan, IPrimerEntry, preflightPlan, PRIMER_SKIP_DIRS, primerCandidate, rankPrimerFiles, selectPrimerFiles } from '../common/harness/preflight.js';
+import { formatPrimerFiles, IPrimerEntry, preflightPlan, PRIMER_SKIP_DIRS, primerCandidate, rankPrimerFiles, selectPrimerFiles } from '../common/harness/preflight.js';
 import { IWorkspaceSnapshot, WORKSPACE_SNAPSHOT_COMMAND_ID, workspaceContextKey, workspaceLeadText } from '../common/harness/workspaceContext.js';
 import { misroutedProjects, routeNote } from '../common/orchestration/agentFleet.js';
+import { sessionRole } from '../common/orchestration/missionControl.js';
 import { taskModelGuide } from '../common/orchestration/modelRouting.js';
 import { providerFamily } from './providers/providerFamily.js';
 import { INativeLoopMessage } from '../common/harness/nativeLoop.js';
@@ -503,6 +506,8 @@ interface ISessionState extends IVoltSession {
 	pinnedRules?: readonly string[];
 	/** The pinned rule set Volt's own model last read in a message; cleared when its context compacts. */
 	nativePinsKey?: string;
+	/** The project's other folders the native model was told about (readRootsNote). */
+	nativeSpaceKey?: string;
 }
 
 /** Native-model conversation state that outlives a single run. */
@@ -863,8 +868,11 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		@ICommandService private readonly commandService: ICommandService,
 		@IVoltTrajectoryService private readonly trajectory: IVoltTrajectoryService,
 		@IWorkspaceTrustManagementService private readonly workspaceTrust: IWorkspaceTrustManagementService,
+		@IVoltProjectSpacesService private readonly projectSpaces: IVoltProjectSpacesService,
 	) {
 		super();
+		// A folder added to or taken from a project changes its chats' sandboxes: shown at once, and a running agent restarts under it with its next turn.
+		this._register(projectSpaces.onDidChange(() => this._onDidChangeAccess.fire()));
 		this.codeIntel = this._register(createRuntimeCodeIntel(markerService, textModelService, languageFeaturesService, fileService));
 		// A chat's worktree's language servers are opt-in (Settings > Code Intelligence); a project the user opened is not a worktree.
 		this.codeIntel.setLspPolicy(lspPolicy(this.configurationService, uri => this.workspace.isInsideWorkspace(uri)));
@@ -1404,6 +1412,8 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			hasWorkspace: !!root,
 			priorLane: session.lastLane,
 			attachments: attachmentNames(request),
+			// The request itself was pushed above: what it carries on is before it.
+			prior: priorWants(session.messages.slice(0, -1)),
 		});
 		session.lastLane = intent.lane;
 		run.lane = intent.lane;
@@ -1780,7 +1790,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		const settings = this.getSandboxSettings(sessionId);
 		if (!this.sandboxChats[sessionId]) {
 			// Pinned at the chat's first agent start: a later change of the default never moves a chat that ran.
-			this.sandboxChats = { ...this.sandboxChats, [sessionId]: settings };
+			this.sandboxChats = { ...this.sandboxChats, [sessionId]: this.storedSandbox(sessionId) };
 			this.storeSandbox();
 		}
 		if (settings.level === 'off') {
@@ -2655,7 +2665,14 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		return policy;
 	}
 
+	/** The chat's own settings, and what its project space lets it read as of now. */
 	getSandboxSettings(sessionId: string): IVoltSandboxSettings {
+		const settings = this.storedSandbox(sessionId);
+		const readable = settings.level === 'off' ? [] : this.projectSpaces.readRootsOfChat(sessionId);
+		return readable.length ? { ...settings, extraReadRoots: readable.map(root => root.fsPath) } : settings;
+	}
+
+	private storedSandbox(sessionId: string): IVoltSandboxSettings {
 		return this.sandboxChats[sessionId] ?? this.unpinnedSandbox(sessionId);
 	}
 
@@ -2678,7 +2695,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 	}
 
 	async setSandboxSettings(sessionId: string, settings: IVoltSandboxSettings): Promise<void> {
-		const before = this.getSandboxSettings(sessionId);
+		const before = this.storedSandbox(sessionId);
 		const next = normalizeSandboxSettings(settings);
 		this.sandboxChats = { ...this.sandboxChats, [sessionId]: next };
 		this.storeSandbox();
@@ -2694,7 +2711,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			this.mcpHost.releaseChat(sessionId);
 		}
 		const session = this.sessions.get(sessionId) as ISessionState | undefined;
-		if (added.length && session?.agentHandle && session.agentProviderId && session.agentSandboxKey === sandboxLaunchKey(next)) {
+		if (added.length && session?.agentHandle && session.agentProviderId && session.agentSandboxKey === this.sandboxKey(sessionId)) {
 			await this.agentProviders.get(session.agentProviderId)?.allowSandboxDomains?.(session.agentHandle, added).catch(err => this.logService.warn('[volt] could not allow hosts for the running agent', err));
 		}
 	}
@@ -3401,7 +3418,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			...(state ? {
 				ledger: () => state.ledger,
 				documents: this.toolDocuments,
-				readRoots: () => [...(state.instructions?.readRoots ?? []), ...state.logRoots],
+				readRoots: () => [...(state.instructions?.readRoots ?? []), ...state.logRoots, ...this.projectSpaces.readRootsOfChat(session.sessionId)],
 				rulesFor: uri => {
 					const rules = state.instructions?.rules;
 					const root = this.executionRoot(session);
@@ -3553,7 +3570,11 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		const pinsKey = session.pinnedRules?.length ? pinnedRulesKey(session.pinnedRules.map(text => ({ text }))) : undefined;
 		const pinsNote = pinsKey && pinsKey !== session.nativePinsKey ? pinnedRulesNote(session.pinnedRules!.map(text => ({ text }))) : undefined;
 		session.nativePinsKey = pinsKey;
-		const promptText = [request.text, pasted, hookNotes.length ? `<hook_context>\n${hookNotes.join('\n\n')}\n</hook_context>` : undefined, retrieved?.text, laneNote, proofNote, pinsNote ? `[Volt] ${pinsNote}` : undefined].filter(Boolean).join('\n\n');
+		// The project's other folders, the same way.
+		const spaceNote = readRootsNote(this.projectSpaces.readRootsOfChat(session.sessionId));
+		const newSpaceNote = spaceNote && spaceNote.key !== session.nativeSpaceKey ? spaceNote.text : undefined;
+		session.nativeSpaceKey = spaceNote?.key;
+		const promptText = [request.text, pasted, hookNotes.length ? `<hook_context>\n${hookNotes.join('\n\n')}\n</hook_context>` : undefined, retrieved?.text, laneNote, proofNote, pinsNote ? `[Volt] ${pinsNote}` : undefined, newSpaceNote ? `[Volt] ${newSpaceNote}` : undefined].filter(Boolean).join('\n\n');
 		// A chat started from another chat's queued message reads that chat condensed, not mirrored whole.
 		const continued = session.continuedFrom && !state.messages.length ? this.contextHandoff(session, item, false) : undefined;
 		this.syncNativeTranscript(session, state, promptText, images, continued?.text);
@@ -3572,6 +3593,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		}
 		state.instructions = instructions;
 		const facts = this.environmentFacts(root);
+		const role = sessionRole(session.sessionId);
 		const tools = [...this.workspaceTools(session, state), ...mcpTools];
 		// After a move the model reads where it works now before the prompt.
 		const moved = session.moved?.model;
@@ -3586,9 +3608,10 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			projectInstructions,
 			rules: alwaysRules(instructions.rules),
 			skills: instructionsIndex(instructions.skills, instructions.rules),
-			memory: memoryContext,
+			memory: role ? undefined : memoryContext,
 			tools,
 		});
+		const systemPrompt = role ? `${role.text}\n\n${turn.prompt}` : turn.prompt;
 		const selected = tools.filter(tool => turn.toolNames.includes(tool.name));
 		// Hooks run around every call; the schemas sent to the model are the tools' own.
 		const registry = new Map(selected.map(tool => [tool.name, this.hooks.wrapTool(tool, hookContext)]));
@@ -3597,10 +3620,10 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		const schemas = toolSchemas(selected);
 		const contextWindow = item.capabilities.contextWindow || DEFAULT_MODEL_CAPABILITIES.contextWindow;
 		const serverClearsToolResults = profile.providerId === 'anthropic' && (!profile.endpoint?.baseURL || /^https:\/\/api\.anthropic\.com\/?$/.test(profile.endpoint.baseURL));
-		const system: INativeLoopMessage = { role: 'system', content: turn.prompt };
+		const system: INativeLoopMessage = { role: 'system', content: systemPrompt };
 		// Claude signs its reasoning over the system prompt and tools. When either changed since the
 		// last run (mode, date, rules, memory, MCP tools), replaying the old blocks would be rejected.
-		const prefix = promptPrefixKey(turn.prompt, schemas);
+		const prefix = promptPrefixKey(systemPrompt, schemas);
 		if (state.prefix !== prefix) {
 			if (dropBoundReasoning(transcript)) {
 				this.journal.invalidate(session.sessionId);
@@ -3647,7 +3670,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		let compactions = 0;
 		const compact = async (messages: INativeLoopMessage[], aggressive: boolean, prepared?: IPreparedCompaction) => {
 			const shrank = await this.compactNative(session, run, state, messages, {
-				provider, profile, apiKey, item, system: turn.prompt, contextWindow, aggressive, token: cancel, cached, ...(prepared ? { prepared } : {}),
+				provider, profile, apiKey, item, system: systemPrompt, contextWindow, aggressive, token: cancel, cached, ...(prepared ? { prepared } : {}),
 			});
 			if (shrank) {
 				compactions++;
@@ -3667,7 +3690,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 				compactions,
 				cts,
 				done: false,
-				summary: this.inContextSummary(messages.slice(), { files: state.ledger.summary(), todo: state.todo }, { provider, profile, apiKey, item, system: turn.prompt, token: cts.token, cached }),
+				summary: this.inContextSummary(messages.slice(), { files: state.ledger.summary(), todo: state.todo }, { provider, profile, apiKey, item, system: systemPrompt, token: cts.token, cached }),
 			};
 			void job.summary.finally(() => {
 				job.done = true;
@@ -3789,7 +3812,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 					// Old screenshots are pruned in batches, so the cached prompt prefix rarely changes.
 					let edited = pruneImages(messages) > 0;
 					if (step > 1 || messages.length > 2) {
-						let estimate = Math.max(state.promptTokens, estimateTokens(turn.prompt) + totalTokens(messages));
+						let estimate = Math.max(state.promptTokens, estimateTokens(systemPrompt) + totalTokens(messages));
 						// Anthropic's own API clears old tool results server-side; everyone else gets the same here.
 						if (!serverClearsToolResults) {
 							const before = messages.slice();
@@ -3799,7 +3822,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 								// What was cleared stays in storage, where search_history finds it.
 								void this.journal.archive(session.sessionId, before.filter((message, i) => message !== messages[i]
 									&& ((message.role === 'tool' && message.content !== messages[i].content) || (message.role === 'assistant' && message.toolCalls !== messages[i].toolCalls))));
-								estimate = Math.max(state.promptTokens - freed, estimateTokens(turn.prompt) + totalTokens(messages));
+								estimate = Math.max(state.promptTokens - freed, estimateTokens(systemPrompt) + totalTokens(messages));
 								this.logService.info(`[volt] cleared ${freed} tokens of old tool results in ${session.sessionId}`);
 							}
 						}
@@ -4372,6 +4395,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 		state.ledger.invalidateReferences();
 		// The summary may have dropped the pinned rules: the next message carries them again.
 		session.nativePinsKey = undefined;
+		session.nativeSpaceKey = undefined;
 		state.promptTokens = estimateTokens(input.system) + totalTokens(messages);
 		this.emitEngine(session, run, {
 			type: 'context.compaction',
@@ -5105,30 +5129,15 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			return undefined;
 		}
 		const started = Date.now();
-		const browserTools = this.hostTools.getMcpServers().length > 0 && this.hostTools.listTools().some(tool => tool.name === 'browser_run');
 		// The prompt waits for the primer, so it gets PRIMER_WAIT_MS: what is not ready by then the
-		// agent finds itself (a dev server the browser check started keeps starting meanwhile).
-		const [files, browser] = await Promise.all([
-			plan.files ? raceTimeout(this.primerFiles(root, request.text, !!intent.uiWork).catch(() => undefined), PRIMER_WAIT_MS) : undefined,
-			plan.browser && browserTools ? raceTimeout(this.browserPreflight(session, run, request.mode, root, plan).catch(err => {
-				this.logService.warn('[volt] browser preflight failed', err);
-				return undefined;
-			}), PRIMER_WAIT_MS) : undefined,
-		]);
+		// agent finds itself. No browser here: sending a prompt never opens a tab or starts a server;
+		// the agent opens the browser itself when the work needs it.
+		const files = plan.files ? await raceTimeout(this.primerFiles(root, request.text, !!intent.uiWork).catch(() => undefined), PRIMER_WAIT_MS) : undefined;
 		if (!this.isCurrent(session, run)) {
 			return undefined;
 		}
-		this.logService.info(`[volt] primer for run ${run.runId}: ${files ? `${files.length} chars of files` : 'no files'}, ${browser ? `browser ${browser.length} lines` : 'no browser'} in ${Date.now() - started} ms`);
-		return [files, browser?.join('\n')].filter(Boolean).join('\n\n') || undefined;
-	}
-
-	private async browserPreflight(session: ISessionState, run: IRunState, mode: VoltMode, root: URI, plan: IPreflightPlan): Promise<readonly string[] | undefined> {
-		const start = (await this.workspaceRunPlan(root)).start;
-		// Volt starts the dev server outside any sandbox, and a sandboxed agent can edit the script it
-		// runs (package.json): a sandboxed chat's agent starts it itself, inside its sandbox.
-		const allowStart = !!start && modePolicy(mode).allowTerminal && this.policyAllows(session, run, start) && this.getSandboxSettings(session.sessionId).level === 'off';
-		const result = await this.hostTools.preflightBrowser(session.sessionId, { cwd: root.fsPath, start, allowStart, a11y: plan.a11y, widths: plan.widths, perf: plan.perf }, run.cancel.token);
-		return result.lines.length ? result.lines : undefined;
+		this.logService.info(`[volt] primer for run ${run.runId}: ${files ? `${files.length} chars of files` : 'no files'} in ${Date.now() - started} ms`);
+		return files || undefined;
 	}
 
 	/** The project's files an agent most likely needs for `request`, as primer text (see selectPrimerFiles). */
@@ -5197,7 +5206,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 	private askWorkspaceSnapshot(session: ISessionState, request: IVoltSendRequest, intent: IIntent): Promise<IWorkspaceSnapshot | undefined> | undefined {
 		// A subagent reports to another agent, not to the user looking at the window. "hi" or "thanks"
 		// needs no workspace either (~160 tokens): nothing is marked sent, so the next real request carries it.
-		if (session.subagent || intent.smallTalk || isCompactCommand(request.text) || isVoltNote(request.text)) {
+		if (session.subagent || sessionRole(session.sessionId) || intent.smallTalk || isCompactCommand(request.text) || isVoltNote(request.text)) {
 			return undefined;
 		}
 		return this.commandService.executeCommand<IWorkspaceSnapshot | undefined>(WORKSPACE_SNAPSHOT_COMMAND_ID, session.sessionId).catch(() => undefined);
@@ -5213,10 +5222,23 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 	/** What `buildAcpLead` reads, and nothing else: the lead is built on every turn's critical path. */
 	private async contextPackInput(session: ISessionState, mode: VoltMode, intent: IIntent, withMemory: boolean, indexed: Promise<boolean>): Promise<IContextPackInput> {
 		const root = this.executionRoot(session);
+		const role = sessionRole(session.sessionId);
+		if (role) {
+			// It works through Volt's tools and in no project: none of a project chat's notes or memory.
+			return {
+				role,
+				mode,
+				intent: { ...intent, groups: this.effectiveGroups(session, intent), uiWork: false, wantsPreview: false },
+				environment: this.environmentFacts(root),
+				...(session.pinnedRules?.length ? { pinnedRules: session.pinnedRules } : {}),
+			};
+		}
 		// A subagent's agent has only its profile's host tool groups: its notes name only those tools.
 		const groups = session.subagent ? SUBAGENT_HOST_TOOL_GROUPS[session.subagent] : undefined;
 		const has = (group: VoltHostToolGroup) => !groups || groups.includes(group);
+		const projectSpace = readRootsNote(this.projectSpaces.readRootsOfChat(session.sessionId));
 		return {
+			...(projectSpace ? { projectSpace } : {}),
 			...(withMemory ? { memory: await raceTimeout(this.memory.context().catch(() => undefined), MEMORY_WAIT_MS) } : {}),
 			mode,
 			intent: { ...intent, groups: this.effectiveGroups(session, intent) },
@@ -6476,9 +6498,7 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 	}
 
 	private defaultRef(mode: VoltMode): string | undefined {
-		const hint = modePolicy(mode).routingHint;
-		const slot: keyof IVoltTaskModels = hint === 'fast' ? 'ask' : hint === 'reasoning' ? 'plan' : 'agent';
-		return this.taskModels[slot] ?? this.taskModels.agent ?? this.catalog.find(c => c.enabled)?.ref;
+		return modeTaskModelRef(mode, this.taskModels) ?? this.catalog.find(c => c.enabled)?.ref;
 	}
 
 	private registerProviders(): void {

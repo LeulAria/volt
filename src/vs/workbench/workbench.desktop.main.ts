@@ -193,9 +193,13 @@ import './services/voltRuntime/electron-browser/voltStdio.contribution.js';
 import './contrib/voltAgent/electron-browser/voltHostMcp.contribution.js';
 import './contrib/voltAgent/electron-browser/voltExternalMcp.contribution.js';
 import './contrib/voltAgent/electron-browser/agentVisuals.contribution.js';
+import './contrib/voltAgent/electron-browser/agentMotion.contribution.js';
 import './contrib/voltAgent/electron-browser/voltImageClipboard.contribution.js';
 import './contrib/voltAgent/browser/pullRequests/agentPullRequests.contribution.js';
 import './contrib/voltAgent/browser/tickets/agentTickets.contribution.js';
+import './contrib/voltAgent/browser/channels/channels.contribution.js';
+import './contrib/voltAgent/browser/tickets/agentTicketsForAgents.js';
+import './contrib/voltAgent/browser/links/voltLinks.contribution.js';
 import './contrib/voltAgent/browser/fleet/agentFleet.contribution.js';
 import './contrib/voltAgent/browser/trajectory/agentTrajectory.contribution.js';
 import './contrib/voltAgent/browser/runGroups/agentRunGroups.contribution.js';
@@ -217,6 +221,8 @@ import './services/voltWindowScope/electron-browser/voltWindowScopeService.js';
 import './contrib/voltAgent/electron-browser/agentOpenInNewWindow.contribution.js';
 // Volt agent server client (after the agent services it can replace)
 import './contrib/voltAgent/electron-browser/agentServerClient.contribution.js';
+// Cloud machines: launch, Run on, machine windows (after the agent window's null implementation)
+import './contrib/voltAgent/browser/cloud/voltCloud.contribution.js';
 import './contrib/voltAgent/electron-browser/agentComputerName.contribution.js';
 import './contrib/voltAgent/electron-browser/agentMachineCapacity.contribution.js';
 import './contrib/voltAgent/electron-browser/agentSystemStats.contribution.js';

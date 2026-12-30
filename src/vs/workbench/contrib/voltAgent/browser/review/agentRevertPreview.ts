@@ -14,7 +14,7 @@ import { showVoltModal } from '../../../voltProjects/browser/ui/voltModal.js';
 import { createVoltButton } from '../chrome/voltButton.js';
 import type { IAgentRevertPreviewFile } from './agentCheckpointService.js';
 import { FileChangePreview } from './fileChangePreview.js';
-import { FileChangeVerb } from './fileChangePreviewModel.js';
+import { FileChangeVerb } from '../../common/fileChangePreviewModel.js';
 
 /**
  * The message's revert button: shows every change the agent made since that message as diffs, and

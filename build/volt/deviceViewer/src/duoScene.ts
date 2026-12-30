@@ -16,6 +16,7 @@ import {
 } from "three";
 import type { DuoRestFrame } from "./duoSnap.ts";
 import type { DeviceScreenSize } from "./stream.ts";
+import { addScreenGlass } from "./studio.ts";
 
 export type DuoPanelId = 1 | 3;
 export type DuoHingeLeaf = "left" | "right";
@@ -91,6 +92,9 @@ export function createDuoScene(asset: Group, textures: Record<DuoPanelId, Textur
       mesh.material = materials[id];
     }
   }
+  // Added after the uv pass, and sized to the model's own scale. Glass never answers a raycast.
+  const lift = Math.max(boundsByPanel[1]!.size.x, boundsByPanel[1]!.size.y) * 0.0005;
+  const glasses = [cover, innerLeft, innerRight].map((mesh) => addScreenGlass(mesh, lift));
   const ray = new Raycaster();
   let captured: {
     panel: DuoPanelId;
@@ -227,6 +231,7 @@ export function createDuoScene(asset: Group, textures: Record<DuoPanelId, Textur
       return duoRawPoint(panel, hit.uv.x, 1 - hit.uv.y);
     },
     dispose() {
+      for (const glass of glasses) glass.dispose();
       for (const [mesh, material] of originals) mesh.material = material;
       for (const material of Object.values(materials)) {
         material.map = null;

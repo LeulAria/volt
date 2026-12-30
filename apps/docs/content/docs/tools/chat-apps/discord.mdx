@@ -1,0 +1,106 @@
+---
+title: Discord
+description: >-
+  Connect a Discord bot to Volt: create the application, turn on Message Content Intent, invite it with the right
+  permissions, and start chats from a mention or a direct message.
+icon: MessagesSquare
+---
+
+Name the bot in a Discord channel, and it opens a thread and starts a Volt chat there. Direct messages work too. Questions
+and approvals have buttons.
+
+Discord is in beta. Pairing, projects and approvals work as on [Slack and Telegram](/docs/tools/slack-and-telegram).
+
+## Set it up
+
+The console steps are as of December 2026.
+
+<Steps>
+<Step>
+
+### Create the application
+
+Open the [Discord Developer Portal](https://discord.com/developers/applications), choose **New Application** and name it.
+
+</Step>
+<Step>
+
+### Get the token
+
+On the **Bot** page, choose **Reset Token** and copy it. Discord shows it once.
+
+</Step>
+<Step>
+
+### Turn on Message Content Intent
+
+On the same page, under **Privileged Gateway Intents**, turn on **Message Content Intent** and save. Without it Discord
+refuses the connection.
+
+</Step>
+<Step>
+
+### Invite the bot
+
+On the **OAuth2** page, in the URL generator, pick the scope `bot` and the permissions below. Open the address it makes and
+choose your server.
+
+</Step>
+<Step>
+
+### Connect it in Volt
+
+Open **Library > Connected > Connect a Chat App** and pick **Discord**.
+
+| Field in Volt | Value |
+| --- | --- |
+| **Bot token** | The token from the **Bot** page |
+
+</Step>
+</Steps>
+
+## Permissions
+
+| Permission | Why |
+| --- | --- |
+| View Channels | To see the channels you use it in |
+| Send Messages | To answer |
+| Create Public Threads | To open a thread for each chat |
+| Send Messages in Threads | To answer there |
+| Read Message History | To answer to an earlier message |
+
+**Message Content Intent** lets the bot read what you write, also in replies that do not name it.
+
+## Example: start a chat from a bug channel
+
+In `#bugs`, write:
+
+```text
+@Volt #shop the export button does nothing in Firefox. Find out why and fix it.
+```
+
+The bot opens a thread, posts that it is working, and later posts the result there. Reply in the thread to go on. You do not
+have to name it again.
+
+## Limits
+
+- A message holds 2,000 characters. The full answer is in the chat, behind **Open in Volt**.
+- Volt's messages never ping anyone, also when the text holds `@everyone`.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| Discord refuses the token | Choose **Reset Token** on the **Bot** page and connect again with the new one. |
+| Discord says an intent is not allowed | Turn on **Message Content Intent** and save. |
+| The bot is offline | Check that Volt runs, then its state under **Library > Connected**. |
+| It is online but does not answer in a channel | Name it with `@`, and check that it has **View Channels** and **Send Messages** there. |
+| It answers but opens no thread | Give it **Create Public Threads** and **Send Messages in Threads**. |
+| You can't send it a direct message | Allow direct messages from members of a server you share with it. |
+
+## Next steps
+
+<Cards>
+  <Card title="Slack and Telegram" href="/docs/tools/slack-and-telegram" description="Threads, pairing, projects and approvals." />
+  <Card title="Chat apps" href="/docs/tools/chat-apps" description="Every app and what it can do." />
+</Cards>

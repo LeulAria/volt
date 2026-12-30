@@ -44,6 +44,8 @@ const SERVED_TOOLS = new Set<string>([
 	'timer_set', 'timer_list', 'timer_cancel', 'progress', 'tasks_meta',
 	...PROOF_TOOL_NAMES, ...PROOF_TOOLS.map(tool => tool.name),
 	...UI_TOOL_NAMES, ...UI_TOOLS.map(tool => tool.name),
+	'office_help', 'office_read', 'office_edit', 'office_file',
+	'motion_guide', 'motion_assets', 'motion_open', 'motion_render',
 ]);
 
 suite('Volt host tool sandbox classes', () => {
@@ -57,6 +59,13 @@ suite('Volt host tool sandbox classes', () => {
 		assert.deepStrictEqual(unknown, [], 'no stale or misspelled names');
 		assert.strictEqual(hostToolSandboxUse('brand_new_tool', {}), undefined);
 		assert.strictEqual(hostToolSandboxUse('render_html', {}), undefined, 'the gate sees canonical names only');
+	});
+
+	test('the Office tools name the files they read and write, pictures put in with $file included', () => {
+		assert.deepStrictEqual(hostToolSandboxUse('office_read', { path: 'a.xlsx' }), { kind: 'reads', reads: ['a.xlsx'] });
+		const edit = hostToolSandboxUse('office_edit', { path: 'a.pptx', steps: [{ do: 'add_element', args: { type: 'image', imageData: { $file: 'logo.png' } } }] });
+		assert.strictEqual(edit?.kind, 'writes');
+		assert.ok(JSON.stringify(edit).includes('a.pptx') && JSON.stringify(edit).includes('logo.png'));
 	});
 
 	test('attach_proof reads the clip it is given: the path is judged as a read, and a clip outside the chat\'s folders is refused', () => {
@@ -126,6 +135,10 @@ suite('Volt host tool sandbox classes', () => {
 		assert.deepStrictEqual(hostToolSandboxUse('thread_read', { thread_id: 'volt://session/abc' }), { kind: 'reads-other', target: 'abc' });
 		assert.deepStrictEqual(hostToolSandboxUse('thread_read', {}), { kind: 'reads-other', target: undefined });
 		assert.deepStrictEqual(hostToolSandboxUse('thread_search', { query: 'x' }), { kind: 'reads-other', readsAnyChat: true });
+		assert.deepStrictEqual(hostToolSandboxUse('volt_read', { handle: 'volt://session/abc' }), { kind: 'reads-other', target: 'abc' });
+		for (const handle of ['volt://note/n1', 'volt://file/a.ts?project=p', 'nonsense', undefined]) {
+			assert.deepStrictEqual(hostToolSandboxUse('volt_read', { handle }), { kind: 'reads-other', readsAnyChat: true }, String(handle));
+		}
 		for (const name of ['memory_write', 'skill_write', 'memory_delete']) {
 			assert.strictEqual(kind(name), 'persists', name);
 		}

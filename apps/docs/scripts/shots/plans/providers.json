@@ -1,0 +1,605 @@
+{
+  "section": "providers",
+  "shots": [
+    {
+      "id": "providers/index",
+      "page": "providers/index.mdx",
+      "alt": "Volt Settings \u203a Providers & Models: the coding agents and local models on the left, and an overview of which ones need setup",
+      "caption": "Providers & Models lists every provider and what each one needs.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 3000
+        },
+        {
+          "click": "Providers & Models",
+          "after": 2500
+        },
+        {
+          "click": "Overview",
+          "in": ".monaco-workbench",
+          "after": 1800
+        },
+        {
+          "eval": "(() => { for (const el of document.querySelectorAll('.monaco-workbench *')) { if (el.children.length) continue; const t = el.textContent; const n = t.replace(/\\/Users\\/[^/\\s]+/g, '~').replace(/[\\w.+-]+@[\\w-]+\\.[\\w.]+/g, 'you@example.com'); if (n !== t) el.textContent = n; } return 1 })()"
+        },
+        {
+          "move": [700, 880]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": null
+    },
+    {
+      "id": "providers/claude",
+      "page": "providers/claude.mdx",
+      "alt": "Claude's page in Providers & Models: its status, version, command and connection details",
+      "caption": "Claude in Volt Settings \u203a Providers & Models.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 3000
+        },
+        {
+          "click": "Providers & Models",
+          "after": 2500
+        },
+        {
+          "clickMatch": "^Claude$",
+          "after": 2500
+        },
+        {
+          "eval": "(() => { for (const el of document.querySelectorAll('.monaco-workbench *')) { if (el.children.length) continue; const t = el.textContent; const n = t.replace(/\\/Users\\/[^/\\s]+/g, '~').replace(/[\\w.+-]+@[\\w-]+\\.[\\w.]+/g, 'you@example.com'); if (n !== t) el.textContent = n; } return 1 })()"
+        },
+        {
+          "move": [700, 880]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": [612, 44, 720, 420]
+    },
+    {
+      "id": "providers/codex",
+      "page": "providers/codex.mdx",
+      "alt": "Codex's page in Providers & Models: its status, version, command and connection details",
+      "caption": "Codex in Volt Settings \u203a Providers & Models.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 3000
+        },
+        {
+          "click": "Providers & Models",
+          "after": 2500
+        },
+        {
+          "clickMatch": "^Codex$",
+          "after": 2500
+        },
+        {
+          "eval": "(() => { for (const el of document.querySelectorAll('.monaco-workbench *')) { if (el.children.length) continue; const t = el.textContent; const n = t.replace(/\\/Users\\/[^/\\s]+/g, '~').replace(/[\\w.+-]+@[\\w-]+\\.[\\w.]+/g, 'you@example.com'); if (n !== t) el.textContent = n; } return 1 })()"
+        },
+        {
+          "move": [700, 880]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": [612, 44, 720, 420]
+    },
+    {
+      "id": "providers/cursor",
+      "page": "providers/cursor.mdx",
+      "alt": "Cursor's page in Providers & Models: its status, version, command and connection details",
+      "caption": "Cursor in Volt Settings \u203a Providers & Models.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 3000
+        },
+        {
+          "click": "Providers & Models",
+          "after": 2500
+        },
+        {
+          "clickMatch": "^Cursor$",
+          "after": 2500
+        },
+        {
+          "eval": "(() => { for (const el of document.querySelectorAll('.monaco-workbench *')) { if (el.children.length) continue; const t = el.textContent; const n = t.replace(/\\/Users\\/[^/\\s]+/g, '~').replace(/[\\w.+-]+@[\\w-]+\\.[\\w.]+/g, 'you@example.com'); if (n !== t) el.textContent = n; } return 1 })()"
+        },
+        {
+          "move": [700, 880]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": [612, 44, 720, 420]
+    },
+    {
+      "id": "providers/opencode",
+      "page": "providers/opencode.mdx",
+      "alt": "OpenCode's page in Providers & Models: its status, version, command and connection details",
+      "caption": "OpenCode in Volt Settings \u203a Providers & Models.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 3000
+        },
+        {
+          "click": "Providers & Models",
+          "after": 2500
+        },
+        {
+          "clickMatch": "^OpenCode$",
+          "after": 2500
+        },
+        {
+          "eval": "(() => { for (const el of document.querySelectorAll('.monaco-workbench *')) { if (el.children.length) continue; const t = el.textContent; const n = t.replace(/\\/Users\\/[^/\\s]+/g, '~').replace(/[\\w.+-]+@[\\w-]+\\.[\\w.]+/g, 'you@example.com'); if (n !== t) el.textContent = n; } return 1 })()"
+        },
+        {
+          "move": [700, 880]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": [612, 44, 720, 420]
+    },
+    {
+      "id": "providers/antigravity",
+      "page": "providers/antigravity.mdx",
+      "alt": "Antigravity's page in Providers & Models: its status, version, command and connection details",
+      "caption": "Antigravity in Volt Settings \u203a Providers & Models.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 3000
+        },
+        {
+          "click": "Providers & Models",
+          "after": 2500
+        },
+        {
+          "clickMatch": "^Antigravity$",
+          "after": 2500
+        },
+        {
+          "eval": "(() => { for (const el of document.querySelectorAll('.monaco-workbench *')) { if (el.children.length) continue; const t = el.textContent; const n = t.replace(/\\/Users\\/[^/\\s]+/g, '~').replace(/[\\w.+-]+@[\\w-]+\\.[\\w.]+/g, 'you@example.com'); if (n !== t) el.textContent = n; } return 1 })()"
+        },
+        {
+          "move": [700, 880]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": [612, 44, 720, 420]
+    },
+    {
+      "id": "providers/grok",
+      "page": "providers/grok.mdx",
+      "alt": "Grok's page in Providers & Models: its status, version, command and connection details",
+      "caption": "Grok in Volt Settings \u203a Providers & Models.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 3000
+        },
+        {
+          "click": "Providers & Models",
+          "after": 2500
+        },
+        {
+          "clickMatch": "^Grok$",
+          "after": 2500
+        },
+        {
+          "eval": "(() => { for (const el of document.querySelectorAll('.monaco-workbench *')) { if (el.children.length) continue; const t = el.textContent; const n = t.replace(/\\/Users\\/[^/\\s]+/g, '~').replace(/[\\w.+-]+@[\\w-]+\\.[\\w.]+/g, 'you@example.com'); if (n !== t) el.textContent = n; } return 1 })()"
+        },
+        {
+          "move": [700, 880]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": [612, 44, 720, 420]
+    },
+    {
+      "id": "providers/kimi",
+      "page": "providers/kimi.mdx",
+      "alt": "Kimi Code's page in Providers & Models: its status, version, command and connection details",
+      "caption": "Kimi Code in Volt Settings \u203a Providers & Models.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 3000
+        },
+        {
+          "click": "Providers & Models",
+          "after": 2500
+        },
+        {
+          "clickMatch": "^Kimi Code$",
+          "after": 2500
+        },
+        {
+          "eval": "(() => { for (const el of document.querySelectorAll('.monaco-workbench *')) { if (el.children.length) continue; const t = el.textContent; const n = t.replace(/\\/Users\\/[^/\\s]+/g, '~').replace(/[\\w.+-]+@[\\w-]+\\.[\\w.]+/g, 'you@example.com'); if (n !== t) el.textContent = n; } return 1 })()"
+        },
+        {
+          "move": [700, 880]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": [612, 44, 720, 420]
+    },
+    {
+      "id": "providers/muse",
+      "page": "providers/muse.mdx",
+      "alt": "Muse Code's page in Providers & Models: its status, version, command and connection details",
+      "caption": "Muse Code in Volt Settings \u203a Providers & Models.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 3000
+        },
+        {
+          "click": "Providers & Models",
+          "after": 2500
+        },
+        {
+          "clickMatch": "^Muse Code$",
+          "after": 2500
+        },
+        {
+          "eval": "(() => { for (const el of document.querySelectorAll('.monaco-workbench *')) { if (el.children.length) continue; const t = el.textContent; const n = t.replace(/\\/Users\\/[^/\\s]+/g, '~').replace(/[\\w.+-]+@[\\w-]+\\.[\\w.]+/g, 'you@example.com'); if (n !== t) el.textContent = n; } return 1 })()"
+        },
+        {
+          "move": [700, 880]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": [612, 44, 720, 420]
+    },
+    {
+      "id": "providers/pi",
+      "page": "providers/pi.mdx",
+      "alt": "Pi's page in Providers & Models: its status, version, command and connection details",
+      "caption": "Pi in Volt Settings \u203a Providers & Models.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 3000
+        },
+        {
+          "click": "Providers & Models",
+          "after": 2500
+        },
+        {
+          "clickMatch": "^Pi$",
+          "after": 2500
+        },
+        {
+          "eval": "(() => { for (const el of document.querySelectorAll('.monaco-workbench *')) { if (el.children.length) continue; const t = el.textContent; const n = t.replace(/\\/Users\\/[^/\\s]+/g, '~').replace(/[\\w.+-]+@[\\w-]+\\.[\\w.]+/g, 'you@example.com'); if (n !== t) el.textContent = n; } return 1 })()"
+        },
+        {
+          "move": [700, 880]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": [612, 44, 720, 420]
+    },
+    {
+      "id": "providers/fx",
+      "page": "providers/fx.mdx",
+      "alt": "fx's page in Providers & Models: its status, version, command and connection details",
+      "caption": "fx in Volt Settings \u203a Providers & Models.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 3000
+        },
+        {
+          "click": "Providers & Models",
+          "after": 2500
+        },
+        {
+          "clickMatch": "^fx$",
+          "after": 2500
+        },
+        {
+          "eval": "(() => { for (const el of document.querySelectorAll('.monaco-workbench *')) { if (el.children.length) continue; const t = el.textContent; const n = t.replace(/\\/Users\\/[^/\\s]+/g, '~').replace(/[\\w.+-]+@[\\w-]+\\.[\\w.]+/g, 'you@example.com'); if (n !== t) el.textContent = n; } return 1 })()"
+        },
+        {
+          "move": [700, 880]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": [612, 44, 720, 420]
+    },
+    {
+      "id": "providers/ollama",
+      "page": "providers/ollama.mdx",
+      "alt": "Ollama's page in Providers & Models: its status and the Base URL it connects to",
+      "caption": "Ollama in Volt Settings \u203a Providers & Models.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 3000
+        },
+        {
+          "click": "Providers & Models",
+          "after": 2500
+        },
+        {
+          "clickMatch": "^Ollama$",
+          "after": 2500
+        },
+        {
+          "eval": "(() => { for (const el of document.querySelectorAll('.monaco-workbench *')) { if (el.children.length) continue; const t = el.textContent; const n = t.replace(/\\/Users\\/[^/\\s]+/g, '~').replace(/[\\w.+-]+@[\\w-]+\\.[\\w.]+/g, 'you@example.com'); if (n !== t) el.textContent = n; } return 1 })()"
+        },
+        {
+          "move": [700, 880]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": [612, 44, 720, 420]
+    },
+    {
+      "id": "providers/lm-studio",
+      "page": "providers/lm-studio.mdx",
+      "alt": "LM Studio's page in Providers & Models: its status and the Base URL it connects to",
+      "caption": "LM Studio in Volt Settings \u203a Providers & Models.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 3000
+        },
+        {
+          "click": "Providers & Models",
+          "after": 2500
+        },
+        {
+          "clickMatch": "^LM Studio$",
+          "after": 2500
+        },
+        {
+          "eval": "(() => { for (const el of document.querySelectorAll('.monaco-workbench *')) { if (el.children.length) continue; const t = el.textContent; const n = t.replace(/\\/Users\\/[^/\\s]+/g, '~').replace(/[\\w.+-]+@[\\w-]+\\.[\\w.]+/g, 'you@example.com'); if (n !== t) el.textContent = n; } return 1 })()"
+        },
+        {
+          "move": [700, 880]
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": [612, 44, 720, 420]
+    },
+    {
+      "id": "providers/anthropic",
+      "page": "providers/anthropic.mdx",
+      "alt": "The Add API provider form with Anthropic picked: name, API key, base URL and model id",
+      "caption": "Add Anthropic with Add API provider.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 3000
+        },
+        {
+          "click": "Providers & Models",
+          "after": 2500
+        },
+        {
+          "click": "Add API provider",
+          "after": 2000
+        },
+        {
+          "move": [700, 880]
+        },
+        {
+          "move": [300, 860]
+        },
+        {
+          "wait": 1800
+        }
+      ],
+      "clip": [612, 44, 720, 290]
+    },
+    {
+      "id": "providers/openai",
+      "page": "providers/openai.mdx",
+      "alt": "The Add API provider form with OpenAI picked: name, API key, base URL and model id",
+      "caption": "Add OpenAI with Add API provider.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 3000
+        },
+        {
+          "click": "Providers & Models",
+          "after": 2500
+        },
+        {
+          "click": "Add API provider",
+          "after": 2000
+        },
+        {
+          "clickMatch": "^Anthropic$",
+          "after": 900
+        },
+        {
+          "clickMatch": "^OpenAI$",
+          "after": 1200
+        },
+        {
+          "move": [700, 880]
+        },
+        {
+          "move": [300, 860]
+        },
+        {
+          "wait": 1800
+        }
+      ],
+      "clip": [612, 44, 720, 290]
+    },
+    {
+      "id": "providers/openrouter",
+      "page": "providers/openrouter.mdx",
+      "alt": "The Add API provider form with OpenRouter picked: name, API key, base URL and model id",
+      "caption": "Add OpenRouter with Add API provider.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 3000
+        },
+        {
+          "click": "Providers & Models",
+          "after": 2500
+        },
+        {
+          "click": "Add API provider",
+          "after": 2000
+        },
+        {
+          "clickMatch": "^Anthropic$",
+          "after": 900
+        },
+        {
+          "clickMatch": "^OpenRouter$",
+          "after": 1200
+        },
+        {
+          "move": [700, 880]
+        },
+        {
+          "move": [300, 860]
+        },
+        {
+          "wait": 1800
+        }
+      ],
+      "clip": [612, 44, 720, 290]
+    },
+    {
+      "id": "providers/gemini",
+      "page": "providers/gemini.mdx",
+      "alt": "The Add API provider form with Gemini picked: name, API key, base URL and model id",
+      "caption": "Add Gemini with Add API provider.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 3000
+        },
+        {
+          "click": "Providers & Models",
+          "after": 2500
+        },
+        {
+          "click": "Add API provider",
+          "after": 2000
+        },
+        {
+          "clickMatch": "^Anthropic$",
+          "after": 900
+        },
+        {
+          "clickMatch": "^Gemini$",
+          "after": 1200
+        },
+        {
+          "move": [700, 880]
+        },
+        {
+          "move": [300, 860]
+        },
+        {
+          "wait": 1800
+        }
+      ],
+      "clip": [612, 44, 720, 290]
+    },
+    {
+      "id": "providers/openai-compatible",
+      "page": "providers/openai-compatible.mdx",
+      "alt": "The Add API provider form with OpenAI compatible picked: name, API key, base URL and model id",
+      "caption": "Add OpenAI compatible with Add API provider.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 3000
+        },
+        {
+          "click": "Providers & Models",
+          "after": 2500
+        },
+        {
+          "click": "Add API provider",
+          "after": 2000
+        },
+        {
+          "clickMatch": "^Anthropic$",
+          "after": 900
+        },
+        {
+          "clickMatch": "^OpenAI compatible$",
+          "after": 1200
+        },
+        {
+          "move": [700, 880]
+        },
+        {
+          "move": [300, 860]
+        },
+        {
+          "wait": 1800
+        }
+      ],
+      "clip": [612, 44, 720, 290]
+    },
+    {
+      "id": "providers/openai-compatible-2",
+      "page": "providers/openai-compatible.mdx",
+      "alt": "The Add custom agent form: name, command, args and working directory",
+      "caption": "Any agent that speaks the Agent Client Protocol.",
+      "scene": [
+        {
+          "palette": "Volt Settings",
+          "after": 3000
+        },
+        {
+          "click": "Providers & Models",
+          "after": 2500
+        },
+        {
+          "click": "Add custom agent",
+          "after": 2000
+        },
+        {
+          "move": [700, 880]
+        },
+        {
+          "wait": 500
+        }
+      ],
+      "clip": [612, 44, 720, 330]
+    }
+  ]
+}

@@ -13,6 +13,7 @@ import {
   homeMarkdown,
   INFO_PAGES,
   infoPageMarkdown,
+  loginMarkdown,
   SITE_REPO_URL,
 } from "./sitePages";
 import { getLLMText, source } from "./source";
@@ -28,6 +29,7 @@ export const MARKDOWN_PAGES = [
   "/contact",
   "/privacy",
   "/donors",
+  "/login",
 ] as const;
 
 /** Where a page's Markdown lives: /index.md, /download.md, or the docs' content.md. */
@@ -62,6 +64,8 @@ export async function pageMarkdown(
       return changelogMarkdown();
     case "/donors":
       return donorsMarkdown();
+    case "/login":
+      return loginMarkdown();
   }
   const info = INFO_PAGES.find((page) => page.path === path);
   if (info) return infoPageMarkdown(info);

@@ -1371,15 +1371,25 @@ the background paints a solid square) and keep the glyph in the accent. */
 	pointer-events: auto;
 }
 
-/* Solid, as the chips: over the page a see-through card loses its text (white page, light text). */
-.volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-queue-card {
+/*
+ * Solid, as the chips: over the page a see-through card loses its text (white page, light text).
+ * The Tasks and subagents cards too, closed or open: in the chat they have no fill while closed,
+ * which here put the page's text through their rows.
+ */
+.volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-queue-card,
+.volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-tasks-panel,
+.volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-agents-card > .volt-agent-work-section {
 	background: #222222;
 	border-color: rgba(255, 255, 255, 0.12);
 	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
 }
 
 .monaco-workbench.vs .volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-queue-card,
-.monaco-workbench.hc-light .volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-queue-card {
+.monaco-workbench.hc-light .volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-queue-card,
+.monaco-workbench.vs .volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-tasks-panel,
+.monaco-workbench.hc-light .volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-tasks-panel,
+.monaco-workbench.vs .volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-agents-card > .volt-agent-work-section,
+.monaco-workbench.hc-light .volt-browser-dock-hit > .volt-agent-composer-stack .volt-agent-agents-card > .volt-agent-work-section {
 	background: #ececec;
 	border-color: rgba(0, 0, 0, 0.12);
 	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.1);
@@ -1402,8 +1412,8 @@ the background paints a solid square) and keep the glyph in the accent. */
 }
 
 /*
- * See-through glass without `backdrop-filter` (it breaks the see-through window, and the page is a
- * webview in another process, so there is no copy to blur): a 60% fill with a light top sheen and edge.
+ * Solid: the transcript sits over a page (or a board) with its own text and lines, and a see-through
+ * card let them run through the reply. A light top sheen and edge keep it a floating card.
  */
 .volt-browser-dock-float {
 	width: min(var(--volt-dock-max), 90%);
@@ -1413,7 +1423,7 @@ the background paints a solid square) and keep the glyph in the accent. */
 	border-radius: 14px;
 	background:
 		linear-gradient(to bottom, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 120px),
-		rgba(34, 34, 34, 0.6);
+		#222222;
 	border: 1px solid rgba(255, 255, 255, 0.12);
 	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.06);
 	overflow: hidden;
@@ -1446,7 +1456,7 @@ the background paints a solid square) and keep the glyph in the accent. */
 .monaco-workbench.hc-light .volt-browser-dock-float {
 	background:
 		linear-gradient(to bottom, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 120px),
-		rgba(246, 246, 246, 0.6);
+		#f6f6f6;
 	border-color: rgba(0, 0, 0, 0.1);
 	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
@@ -3434,17 +3444,6 @@ webview.volt-browser-devtools-frame {
 	background: #ececec;
 }
 
-/* A sent comment keeps its numbered pin (no outline) to show the element was annotated; a resolved one gets the passed colour. */
-.volt-browser-comment.sent:not(.expanded) .volt-browser-comment-badge {
-	opacity: 0.9;
-}
-
-.volt-browser-comment.resolved:not(.expanded) .volt-browser-comment-badge {
-	border-color: var(--vscode-testing-iconPassed, #3fb950);
-	color: var(--vscode-testing-iconPassed, #3fb950);
-	opacity: 0.75;
-}
-
 .volt-browser-box.mark.settled {
 	border-style: dashed;
 	background: transparent;
@@ -3689,55 +3688,6 @@ webview.volt-browser-devtools-frame {
 /* The design bar has the way out: the toolbar's Design chip steps aside for the batch's Send. */
 .volt-browser-editor.design-mode .volt-browser-actions .volt-browser-action.design {
 	display: none;
-}
-
-/* The toolbar's Comments button: the drawer of this tab's comments, with how many are not resolved. */
-.volt-browser-action.comments {
-	position: relative;
-}
-
-.volt-browser-action.comments svg {
-	stroke-width: 1.5;
-}
-
-.volt-browser-comments-count:empty {
-	display: none;
-}
-
-.volt-browser-comments-count {
-	position: absolute;
-	top: 1px;
-	right: 0;
-	min-width: 12px;
-	height: 12px;
-	padding: 0 3px;
-	box-sizing: border-box;
-	border-radius: 6px;
-	background: var(--vscode-badge-background, #4d4d4d);
-	color: var(--vscode-badge-foreground, #fff);
-	font: 600 9px/12px var(--volt-font);
-	text-align: center;
-	pointer-events: none;
-}
-
-/* The comments drawer: open, sent and resolved comments of this tab, over the page's right edge. Solid, no blur. */
-.volt-browser-comments-drawer {
-	position: absolute;
-	top: 0;
-	right: 0;
-	bottom: 0;
-	z-index: 7;
-	width: 300px;
-	max-width: 85%;
-	display: flex;
-	flex-direction: column;
-	border-left: 1px solid var(--vscode-widget-border, rgba(255, 255, 255, 0.12));
-	background: var(--vscode-editor-background);
-	box-shadow: -8px 0 24px rgba(0, 0, 0, 0.18);
-}
-
-.volt-browser-comments-drawer > .volt-comments-pane {
-	flex: 1;
 }
 
 /* Fn held in design mode: everything drawn over the page steps aside (kept, just not shown) so the page can be used. */

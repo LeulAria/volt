@@ -12,6 +12,7 @@ import {
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { DeviceAssetSource } from "./model.ts";
 import { createDisplayProjection, updateDisplayUv, type PhoneDisplayLayout } from "./phoneScene.ts";
+import { addScreenGlass } from "./studio.ts";
 
 /** GLB resources belong to one viewer; the live framebuffer texture belongs to its stream presentation. */
 export function disposeDeviceModel(root: Object3D) {
@@ -80,6 +81,7 @@ export function createImportedPhoneScene(
   orientation.add(asset);
   root.add(orientation);
   const bounds = new Box3().setFromObject(asset);
+  const glass = addScreenGlass(display, 0.0012);
   let layout = initial;
   const projection = createDisplayProjection(
     display,
@@ -101,6 +103,7 @@ export function createImportedPhoneScene(
     screenPoint: projection,
     dispose() {
       // The model slot owns imported resources. This scene owns only its replacement screen material.
+      glass.dispose();
       display.material = originalMaterial;
       screenMaterial.map = null;
       screenMaterial.dispose();

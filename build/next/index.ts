@@ -119,6 +119,10 @@ const codeEntryPoints = [
 	'vs/code/electron-main/main',
 	// Volt: loaded by the agent server's entry once modules resolve in node_modules.asar (see separateBundles).
 	'vs/server/node/voltAgent/agentServerMain',
+	// Volt: the in-app browser's engine process for the web workbench, loaded by mainImpl instead of the app.
+	'vs/platform/voltBrowser/electron-main/browserEngineMain',
+	// Volt: the agent server's render helper, loaded by mainImpl instead of the app when it is started as one.
+	'vs/platform/voltRenderHelper/electron-main/renderHelperMain',
 	'vs/code/node/cliProcessMain',
 	'vs/code/electron-utility/sharedProcess/sharedProcessMain',
 	'vs/code/electron-browser/workbench/workbench',
@@ -134,7 +138,7 @@ const codeEntryPoints = [
 const separateBundles: { readonly [entryPoint: string]: RegExp } = {
 	'main': /^\.\/vs\/code\/electron-main\/main\.js$/,
 	'volt-agent-server-main': /^\.\/vs\/server\/node\/voltAgent\/agentServerMain\.js$/,
-	'mainImpl': /^\.\/vs\/code\/electron-main\/main\.js$/,
+	'mainImpl': /^\.\/vs\/(code\/electron-main\/main|platform\/voltBrowser\/electron-main\/browserEngineMain|platform\/voltRenderHelper\/electron-main\/renderHelperMain)\.js$/,
 	[desktopWorkbenchEntryPoint]: /\/vendor\/(beautifulMermaid|voltDeviceViewer)\.js$/,
 };
 

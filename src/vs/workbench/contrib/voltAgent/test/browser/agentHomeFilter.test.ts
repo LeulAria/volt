@@ -5,20 +5,31 @@
 
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
+import { InMemoryStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import {
+	AGENT_HOME_VIEW_STORAGE_KEY,
+	agentHomeViewStorageKey,
 	anyHomeFilterActive,
 	defaultAgentHomeViewState,
 	groupingLabel,
+	IAgentHomeViewState,
+	isCloudShown,
+	isEnvironmentFilterActive,
+	isMachineShown,
 	isStatusFilterActive,
 	placeChatInOrder,
 	reviveAgentHomeViewState,
 	reviveManualChatOrder,
 	serializeAgentHomeViewState,
+	sessionEnvironmentTag,
+	sessionMachineId,
 	sessionPassesHomeFilters,
 	sessionPrimaryStatus,
 	sessionSourceTag,
 	sessionStatusTags,
 	sortSessionsForHome,
+	toggleCloudFilter,
+	toggleMachineFilter,
 	updatedBucketId,
 } from '../../browser/home/agentHomeFilter.js';
 import { IAgentSessionMeta } from '../../../../services/voltRuntime/common/history/agentHistory.js';
@@ -40,20 +51,34 @@ function session(extra: Partial<IAgentSessionMeta> = {}): IAgentSessionMeta {
 
 suite('Agent home filter model', () => {
 
-	ensureNoDisposablesAreLeakedInTestSuite();
+	const store = ensureNoDisposablesAreLeakedInTestSuite();
 
 	test('defaults match the screenshot defaults', () => {
 		const state = defaultAgentHomeViewState();
 		assert.strictEqual(state.grouping, 'status', 'the sidebar groups by status by default');
 		assert.strictEqual(state.chatOrder, 'updated');
 		assert.strictEqual(state.groupOrder, 'manual');
-		assert.deepStrictEqual([...state.show], ['status', 'updated', 'environment', 'pr', 'branch', 'model', 'summary']);
+		assert.deepStrictEqual([...state.show], ['status', 'updated', 'environment', 'pr', 'workspace', 'branch', 'model', 'summary']);
 		assert.ok(!state.show.has('details'), 'Show Details starts off: rows are one line until the user asks for more');
 		assert.deepStrictEqual([...state.status].sort(), ['done', 'draft', 'needsAttention', 'working'].sort());
 		assert.ok(state.pr.has('none'));
 		assert.ok(state.environment.has('cloud') && state.environment.has('local'));
 		assert.strictEqual(state.archived, 'hide');
 		assert.strictEqual(groupingLabel(state.grouping), 'Status');
+	});
+
+	test('the Inbox and Tasks keep separate views across a reload', () => {
+		const storage = store.add(new InMemoryStorageService());
+		const write = (section: string, view: IAgentHomeViewState) => storage.store(agentHomeViewStorageKey(section), JSON.stringify(serializeAgentHomeViewState(view)), StorageScope.PROFILE, StorageTarget.USER);
+		const read = (section: string) => reviveAgentHomeViewState(JSON.parse(storage.get(agentHomeViewStorageKey(section), StorageScope.PROFILE, '{}')));
+		write('chats', { ...defaultAgentHomeViewState(), grouping: 'updated' });
+		const tasks = storage.get(AGENT_HOME_VIEW_STORAGE_KEY, StorageScope.PROFILE);
+		write('inbox', { ...defaultAgentHomeViewState(), status: new Set(['done' as const]) });
+		assert.strictEqual(storage.get(AGENT_HOME_VIEW_STORAGE_KEY, StorageScope.PROFILE), tasks, 'the Inbox never writes the Tasks view');
+		assert.strictEqual(read('chats').grouping, 'updated');
+		assert.strictEqual(read('chats').status.size, defaultAgentHomeViewState().status.size);
+		assert.deepStrictEqual([...read('inbox').status], ['done']);
+		assert.strictEqual(read('inbox').grouping, defaultAgentHomeViewState().grouping);
 	});
 
 	test('round-trips through storage json', () => {
@@ -130,14 +155,14 @@ suite('Agent home filter model', () => {
 
 	test('a stored view from before the status line gets it switched on once', () => {
 		const old = reviveAgentHomeViewState({ ...serializeAgentHomeViewState(defaultAgentHomeViewState()), show: ['updated'], showRevision: undefined });
-		assert.deepStrictEqual([...old.show], ['updated', 'status', 'branch', 'model', 'summary']);
+		assert.deepStrictEqual([...old.show], ['updated', 'status', 'branch', 'model', 'summary', 'workspace']);
 		const off = reviveAgentHomeViewState(serializeAgentHomeViewState({ ...defaultAgentHomeViewState(), show: new Set(['updated' as const]) }));
 		assert.deepStrictEqual([...off.show], ['updated'], 'turning it off sticks');
 	});
 
 	test('a stored view from before the second line gets branch and model once, and keeps its grouping', () => {
 		const stored = reviveAgentHomeViewState({ ...serializeAgentHomeViewState(defaultAgentHomeViewState()), grouping: 'workspace', show: ['status', 'updated', 'pr'], showRevision: 2 });
-		assert.deepStrictEqual([...stored.show], ['status', 'updated', 'pr', 'branch', 'model', 'summary']);
+		assert.deepStrictEqual([...stored.show], ['status', 'updated', 'pr', 'branch', 'model', 'summary', 'workspace']);
 		assert.strictEqual(stored.grouping, 'workspace', 'a grouping the user picked is not reset');
 		const off = reviveAgentHomeViewState(serializeAgentHomeViewState({ ...defaultAgentHomeViewState(), show: new Set(['status' as const]) }));
 		assert.deepStrictEqual([...off.show], ['status'], 'turning the second line off sticks');
@@ -148,16 +173,23 @@ suite('Agent home filter model', () => {
 		const before = reviveAgentHomeViewState({ ...serializeAgentHomeViewState(defaultAgentHomeViewState()), show: ['status', 'branch', 'summary'], showRevision: 4 });
 		assert.ok(!before.show.has('details'));
 		const dayOne = reviveAgentHomeViewState({ ...serializeAgentHomeViewState(defaultAgentHomeViewState()), show: ['status', 'branch', 'details'], showRevision: 5 });
-		assert.deepStrictEqual([...dayOne.show], ['status', 'branch'], 'the day it started on, it is turned off once');
+		assert.deepStrictEqual([...dayOne.show], ['status', 'branch', 'workspace'], 'the day it started on, it is turned off once');
 		const on = reviveAgentHomeViewState(serializeAgentHomeViewState({ ...defaultAgentHomeViewState(), show: new Set(['status' as const, 'details' as const]) }));
 		assert.deepStrictEqual([...on.show], ['status', 'details']);
 	});
 
 	test('a stored view from before the summary gets it once', () => {
 		const stored = reviveAgentHomeViewState({ ...serializeAgentHomeViewState(defaultAgentHomeViewState()), show: ['status', 'branch'], showRevision: 3 });
-		assert.deepStrictEqual([...stored.show], ['status', 'branch', 'summary']);
+		assert.deepStrictEqual([...stored.show], ['status', 'branch', 'summary', 'workspace']);
 		const off = reviveAgentHomeViewState(serializeAgentHomeViewState({ ...defaultAgentHomeViewState(), show: new Set(['status' as const, 'branch' as const]) }));
 		assert.deepStrictEqual([...off.show], ['status', 'branch'], 'turning the summary off sticks');
+	});
+
+	test('a stored view from before the project name gets it once', () => {
+		const stored = reviveAgentHomeViewState({ ...serializeAgentHomeViewState(defaultAgentHomeViewState()), show: ['status', 'branch'], showRevision: 6 });
+		assert.deepStrictEqual([...stored.show], ['status', 'branch', 'workspace']);
+		const off = reviveAgentHomeViewState(serializeAgentHomeViewState({ ...defaultAgentHomeViewState(), show: new Set(['status' as const, 'branch' as const]) }));
+		assert.deepStrictEqual([...off.show], ['status', 'branch'], 'turning the project name off sticks');
 	});
 
 	test('a thread back from snooze sorts by when it woke', () => {
@@ -195,5 +227,72 @@ suite('Agent home filter model', () => {
 		assert.deepStrictEqual(reviveManualChatOrder({ a: 1 }), []);
 		const state = reviveAgentHomeViewState(serializeAgentHomeViewState({ ...defaultAgentHomeViewState(), chatOrder: 'manual' }));
 		assert.strictEqual(state.chatOrder, 'manual');
+	});
+
+	test('a chat belongs to the machine it was copied from, or the one it launched', () => {
+		const copied = session({ id: 'copied', machine: { id: 'w111111', label: 'AWS · t4g.medium' } });
+		const launcher = session({ id: 'launcher' });
+		const chatMachines = new Map([['launcher', 'w222222']]);
+		assert.strictEqual(sessionMachineId(copied, chatMachines), 'w111111');
+		assert.strictEqual(sessionMachineId(launcher, chatMachines), 'w222222');
+		assert.strictEqual(sessionMachineId(launcher), undefined);
+		assert.strictEqual(sessionEnvironmentTag(copied), 'cloud');
+		assert.strictEqual(sessionEnvironmentTag(launcher, chatMachines), 'cloud');
+		assert.strictEqual(sessionEnvironmentTag(session()), 'local');
+	});
+
+	test('the Environment filter hides one machine and leaves the rest', () => {
+		const a = session({ id: 'a', machine: { id: 'w111111', label: 'a' } });
+		const b = session({ id: 'b', machine: { id: 'w222222', label: 'b' } });
+		const local = session({ id: 'local' });
+		const listed = ['w111111', 'w222222'];
+		const all = defaultAgentHomeViewState();
+		assert.ok([a, b, local].every(item => sessionPassesHomeFilters(item, all)));
+		assert.ok(isCloudShown(all, listed) && !isEnvironmentFilterActive(all));
+
+		const withoutA = toggleMachineFilter(all, 'w111111', listed);
+		assert.ok(!sessionPassesHomeFilters(a, withoutA));
+		assert.ok(sessionPassesHomeFilters(b, withoutA) && sessionPassesHomeFilters(local, withoutA));
+		assert.ok(!isMachineShown(withoutA, 'w111111') && isMachineShown(withoutA, 'w222222'));
+		assert.ok(!isCloudShown(withoutA, listed), 'Cloud (All) reads unchecked with a machine hidden');
+		assert.ok(isEnvironmentFilterActive(withoutA) && anyHomeFilterActive(withoutA));
+		assert.deepStrictEqual(toggleMachineFilter(withoutA, 'w111111', listed).hiddenMachines.size, 0, 'checking it again shows it');
+
+		// Unchecking the last machine that shows is Cloud off, with nothing left hidden for later.
+		const none = toggleMachineFilter(withoutA, 'w222222', listed);
+		assert.ok(!none.environment.has('cloud') && none.hiddenMachines.size === 0);
+		assert.ok(!sessionPassesHomeFilters(a, none) && !sessionPassesHomeFilters(b, none) && sessionPassesHomeFilters(local, none));
+
+		// From Cloud off, checking one machine shows that machine alone.
+		const onlyB = toggleMachineFilter(none, 'w222222', listed);
+		assert.ok(sessionPassesHomeFilters(b, onlyB) && !sessionPassesHomeFilters(a, onlyB));
+
+		// Cloud (All) turns every machine back on, then cloud chats off.
+		const everything = toggleCloudFilter(onlyB, listed);
+		assert.ok(sessionPassesHomeFilters(a, everything) && sessionPassesHomeFilters(b, everything));
+		const off = toggleCloudFilter(everything, listed);
+		assert.ok(!off.environment.has('cloud') && sessionPassesHomeFilters(local, off) && !sessionPassesHomeFilters(a, off));
+	});
+
+	test('a chat that launched a machine is filtered with that machine', () => {
+		const launcher = session({ id: 'launcher' });
+		const chatMachines = new Map([['launcher', 'w222222']]);
+		const hidden = toggleMachineFilter(defaultAgentHomeViewState(), 'w222222', ['w111111', 'w222222']);
+		assert.ok(!sessionPassesHomeFilters(launcher, hidden, undefined, undefined, chatMachines));
+		assert.ok(sessionPassesHomeFilters(launcher, hidden), 'without the map it is a chat of this computer');
+		const localOff = { ...defaultAgentHomeViewState(), environment: new Set(['cloud' as const]) };
+		assert.ok(sessionPassesHomeFilters(launcher, localOff, undefined, undefined, chatMachines));
+		assert.ok(!sessionPassesHomeFilters(launcher, localOff));
+	});
+
+	test('hidden machines are stored with the view, and an older view hides none', () => {
+		const hidden = toggleMachineFilter(defaultAgentHomeViewState(), 'w111111', ['w111111', 'w222222']);
+		const json = JSON.parse(JSON.stringify(serializeAgentHomeViewState(hidden)));
+		assert.deepStrictEqual(json.hiddenMachines, ['w111111']);
+		assert.deepStrictEqual([...reviveAgentHomeViewState(json).hiddenMachines], ['w111111']);
+		const { hiddenMachines: _dropped, ...older } = json;
+		assert.strictEqual(reviveAgentHomeViewState(older).hiddenMachines.size, 0);
+		assert.deepStrictEqual([...reviveAgentHomeViewState({ ...json, hiddenMachines: ['w1', 7, null] }).hiddenMachines], ['w1']);
+		assert.strictEqual(defaultAgentHomeViewState().hiddenMachines.size, 0);
 	});
 });

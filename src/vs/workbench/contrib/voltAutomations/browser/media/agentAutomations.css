@@ -569,6 +569,10 @@
 	background: var(--volt-auto-hover);
 }
 
+.volt-auto-row.item.selected {
+	background: var(--volt-auto-fill);
+}
+
 .volt-auto-row.run.clickable {
 	cursor: pointer;
 }
@@ -674,6 +678,41 @@
 .volt-auto-empty.small {
 	min-height: 64px;
 	color: var(--volt-auto-muted);
+}
+
+/* The search hides every automation. */
+.volt-auto-no-match {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 12px;
+	min-height: 110px;
+	color: var(--volt-auto-soft);
+}
+
+/* No automations yet: a sentence and a time make the first one. */
+.volt-auto-first {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 16px;
+}
+
+.volt-auto-first-title {
+	color: var(--volt-auto-fg);
+	font-weight: 500;
+}
+
+.volt-auto-first-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	color: var(--volt-auto-soft);
+}
+
+.volt-auto-first-row .volt-auto-spacer {
+	flex: 1;
 }
 
 /* Templates. */

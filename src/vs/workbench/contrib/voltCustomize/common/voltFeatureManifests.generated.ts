@@ -1046,6 +1046,123 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 	},
 	{
 		publisher: 'volt',
+		name: 'motion',
+		engines: {
+			volt: '^1.0.0',
+		},
+		contributes: {
+			voltTools: [
+				{
+					name: 'motion_guide',
+					class: 'safe',
+				},
+				{
+					name: 'motion_assets',
+					class: 'browser',
+				},
+				{
+					name: 'motion_open',
+					class: 'writes',
+				},
+				{
+					name: 'motion_render',
+					class: 'writes',
+				},
+			],
+			voltCapabilities: {
+				required: [
+					{
+						id: 'tools.register',
+						class: 'low',
+					},
+					{
+						id: 'files.read:workspace',
+						class: 'low',
+						reason: 'Opens the pages films and scenes are written in.',
+					},
+					{
+						id: 'net.connect',
+						class: 'medium',
+						reason: 'Downloads free models, materials and photographed light.',
+					},
+					{
+						id: 'browser.drive',
+						class: 'high',
+						reason: 'motion_assets opens the pages an agent looks at for references, and captures sites for demo films.',
+					},
+					{
+						id: 'files.write',
+						class: 'medium',
+						reason: 'Writes the videos and pictures an agent renders.',
+					},
+				],
+			},
+			voltModule: {
+				feature: 'motion',
+				label: 'Motion and 3D',
+				description: 'Lets agents make films, animated graphics, product stills and Three.js scenes from code, rendered in Volt with sound.',
+				category: 'tools',
+				icon: 'play-circle',
+				order: 33,
+			},
+		},
+	},
+	{
+		publisher: 'volt',
+		name: 'office',
+		engines: {
+			volt: '^1.0.0',
+		},
+		contributes: {
+			voltTools: [
+				{
+					name: 'office_help',
+					class: 'safe',
+				},
+				{
+					name: 'office_read',
+					class: 'reads',
+				},
+				{
+					name: 'office_edit',
+					class: 'writes',
+				},
+				{
+					name: 'office_file',
+					class: 'writes',
+				},
+			],
+			voltCapabilities: {
+				required: [
+					{
+						id: 'tools.register',
+						class: 'low',
+					},
+					{
+						id: 'files.read:workspace',
+						class: 'low',
+						reason: 'Opens workbooks, decks and documents.',
+					},
+					{
+						id: 'files.write',
+						class: 'medium',
+						reason: 'Saves the workbooks, decks and documents you or an agent edit.',
+					},
+				],
+			},
+			voltModule: {
+				feature: 'office',
+				label: 'Sheets, slides and documents',
+				description: 'Edits Excel, PowerPoint and Word files in Volt, comments on PDF files, and gives agents tools that change the real workbook or deck.',
+				category: 'tools',
+				icon: 'table',
+				order: 32,
+				settings: ['volt.artifacts.'],
+			},
+		},
+	},
+	{
+		publisher: 'volt',
 		name: 'orchestra',
 		engines: {
 			volt: '^1.0.0',

@@ -459,6 +459,18 @@ export async function resolveActivityImage(image: string | undefined, history: I
 	return attachment ? toDataUrl(attachment.bytes, attachment.mime) : undefined;
 }
 
+/** An activity item's image as bytes (for the image viewer): a data URL decoded, a stored reference read from disk. */
+export async function readActivityImage(image: string | undefined, history: IAgentHistoryService): Promise<{ bytes: Uint8Array; mime: string } | undefined> {
+	if (!image) {
+		return undefined;
+	}
+	if (!image.startsWith(ATTACHMENT_REF_PREFIX)) {
+		return parseDataUrl(image);
+	}
+	const attachment = await history.getAttachment(image);
+	return attachment ? { bytes: attachment.bytes, mime: attachment.mime } : undefined;
+}
+
 function toDataUrl(bytes: Uint8Array, mime: string): string {
 	return `data:${mime};base64,${encodeBase64(VSBuffer.wrap(bytes))}`;
 }

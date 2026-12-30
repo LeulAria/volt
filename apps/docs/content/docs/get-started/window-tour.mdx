@@ -1,0 +1,297 @@
+---
+title: Window tour
+description: >-
+  Every part of the Volt agent window by name: the icon column, chat list, title bar, composer
+  and its pickers, the chat side toolbar, the right panel tabs and the files sidebar.
+icon: PanelsTopLeft
+keywords: [interface, ui layout, what is this button, sidebar, panels, toolbar icons, move buttons, hide buttons]
+---
+
+Each part of the agent window, from left to right, with the labels the window shows.
+
+<Screenshot src="/docs/shots/get-started/window-tour.webp" alt="The whole Volt agent window: icon column, chat list, chat with composer, side toolbar and right panel" caption="The agent window with a chat and the right panel open." />
+
+```text
+┌──────┬────────────────┬──────────────────────────────┬──┬───────────────┬──────────────┐
+│ Icon │ Chat list      │ Title bar                    │  │ Right panel   │ Files        │
+│ col. │                │──────────────────────────────│S │ (tabs: File,  │ sidebar      │
+│      │ Pinned         │                              │i │ Terminal,     │ (Explorer,   │
+│      │ Project A      │ Chat                         │d │ Browser, ...) │ Search,      │
+│      │   chat         │                              │e │               │ Source       │
+│      │   chat         │                              │  │               │ Control ...) │
+│      │ Project B      │──────────────────────────────│t │               │              │
+│      │                │ Chips · Composer · pickers   │b │               │              │
+└──────┴────────────────┴──────────────────────────────┴──┴───────────────┴──────────────┘
+```
+
+The right panel and the files sidebar are closed until you open them. Nearly every button can be
+[moved or hidden](#move-things-around).
+
+## Icon column
+
+At the left edge. Each icon swaps what the chat list area shows, or opens a page.
+
+From the top:
+
+1. **Inbox**: only the chats that need you or have finished. Its badge counts the ones that need you. A grey dot means nothing
+   needs you and there are finished chats to read. See [Inbox](/docs/agents/inbox).
+2. **Tasks**: the chat list, with every chat. See [Tasks and chats](/docs/agents/chats).
+3. **Fleet**: one page for every agent, with its issues and machines. Its badge counts background processes that ended and
+   you have not looked at. See [Fleet](/docs/tools/fleet).
+4. **Pull Requests**: the pull request list, with the full page beside it. See [Review pull requests](/docs/workspace/pr-review).
+5. **Automations**: agents that run on a schedule, with **New Automation**. See [Automations](/docs/tools/automations).
+6. **Library**: what agents made, what they know and what is connected, with the **Skills & Plugins** page beside it. A dot means there is
+   something new, or someone in a chat app waits for your approval. See [Library](/docs/workspace/library).
+7. **Usage**: what you used and how much of each account's limit is left. See [Usage](/docs/agents/usage).
+8. **Extensions**: VS Code's Extensions view, in the sidebar.
+
+The rest of the column:
+
+| Icon | What it opens |
+| --- | --- |
+| Icons of installed extensions | Their own views, below Volt's own. |
+| **Additional Views** (the three dots) | The icons that are hidden or do not fit. It shows only when there are some. A dot means one of them has something new. |
+| **Settings** (the gear, at the bottom) | Volt Settings. See [Settings](/docs/customize/settings). |
+
+Right-click an empty part of the column to pick which icons show, or choose **Reset Icon Column** to get Volt's own order
+back.
+
+For example, you come back from lunch with nine chats open. Click **Inbox**: two chats that ask something are on top,
+the longest wait first, and three finished ones are below. Answer the two, read the three, and the Inbox says
+"You're all caught up".
+
+## Chat list
+
+**Tasks** opens the chat list: your projects and the chats in each. The header has these buttons:
+
+| Button | What it does |
+| --- | --- |
+| **Search** | Finds a chat. |
+| **Filter and sort** | Filters and sorts the list, for example by **Unread**, **Draft**, **Done** or **Archived**. |
+| **Collapse All** | Folds every group and expanded row. |
+| **Open Workspace** | Opens a folder or repository as a project. |
+| **New Chat** | Starts a new chat. |
+
+### Groups
+
+| Group | What is in it |
+| --- | --- |
+| **Pinned** | Chats you pinned. |
+| A project | That project's chats, with **New Chat** and **Project Actions** (including **Project Settings**) on the row. |
+| A group or folder you made | Chats you dragged in. **Group Actions** has **New Group**, **New Folder...**, **Rename Group**, **Move to Top** and **Delete Group**. |
+| **Snoozed** | Chats you snoozed until later. |
+| **Settled** | Chats you are done with. **Auto-settle** can move them for you. |
+| **Cloud** | Cloud machines. |
+
+Within a group, chats can be dated **Today**, **Yesterday** and **Older**.
+
+### A chat row
+
+A row shows the chat's name, its state (such as **Thinking**, **Draft** or **Done**), and how many prompts are queued or
+subagents are at work. Hover it for **Pin**, **Snooze**, **Settle**, **Archive** and **More Actions**.
+
+Expand a row to see what belongs to the chat:
+
+| Fold | What it lists |
+| --- | --- |
+| **Summary** | A summary of the chat and its last message. |
+| **Pull requests** | Pull requests linked to the chat. |
+| **Artifacts** | Files the agent made for you. |
+| **Designs** | Canvas documents. |
+| **Browser** | Browser tabs the chat opened. |
+| **Scratch** | The chat's Scratch board. |
+| **Terminals** | Its terminals. |
+| **Open Tabs** | Tabs open in its right panel. |
+| **Subagents** | Agents it delegated to. |
+| **Side Chats** | Its side chats. |
+| **Scripts** | Scripts it runs. |
+| Files to review | The count of changed files waiting for you. |
+
+### Several chats at once
+
+<kbd>⇧</kbd>-click or <kbd>⌘</kbd>-click (<kbd>Ctrl</kbd>-click) selects several chats. One menu then offers **Reply to N
+Chats**, **Open N Chats in New Window**, **Pin**, **Mark as Read**, **Move to Settled**, **Move to Group** and
+**Archive N Chats**.
+
+With the list focused:
+
+| Action | macOS | Windows, Linux |
+| --- | --- | --- |
+| Rename a chat | <kbd>F2</kbd> | <kbd>F2</kbd> |
+| Archive it | <kbd>⌘</kbd><kbd>⌫</kbd> | <kbd>Delete</kbd> |
+| Open it in a new window | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Enter</kbd> | <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Enter</kbd> |
+
+## Title bar
+
+| Part | What it does |
+| --- | --- |
+| **VOLT** and the arrows | **Go Back** and **Go Forward** through the chats and pages you visited. |
+| The chat's title | The name of the open chat. |
+| **IDE** | **Switch to IDE Layout**. See [IDE mode](/docs/get-started/ide-mode). |
+| Panel toggles | **Show Chat Side Toolbar**, **Open Right Panel**, **Open Bottom Panel** and **Show Explorer Sidebar**. |
+
+## Composer
+
+Where you write. In the text box, `@` mentions a file, folder, terminal, chat or branch, `#` tags a pull request and `/`
+opens commands. **Send** becomes **Stop** while the agent works. See [Composer](/docs/agents/composer).
+
+### Pickers
+
+| Picker | What you choose |
+| --- | --- |
+| Project (**Select project**) | Which project the chat belongs to. |
+| Branch | The branch to work on. A repository with no commits shows its branch with "(no commits)". |
+| **Run on** | Where the chat runs: **This Mac** or **This PC**, **New Worktree** (an isolated copy of the repo; review the changes to apply them), or **Cloud**. |
+| Mode | **Agent**, **Plan**, **Ask**, **Debug** or **Multitask**. |
+| Model | The agent and model. **Auto** lets Volt choose. |
+| Access | **Supervised**, **Auto-accept edits**, **Auto** or **Full access**. |
+
+<Callout type="info" title="New">
+  Under **Run on**, **Cloud** with **Connect to Volt Relay…** and AWS machines is new in Volt 0.0.8. See
+  [Cloud machines](/docs/remote/cloud-machines).
+</Callout>
+
+### Chips above the composer
+
+| Chip | When it shows | What it does |
+| --- | --- | --- |
+| **Worked for** | After a turn | How long the turn took. |
+| **Review**, **Keep All**, **Undo All** | While edits are pending | Decide on the turn's changes. |
+| **Draft Commits** | When there are changes to commit | Groups the changes into commits. |
+| **Push & Create PR** | When there is something to push | Pushes and opens the pull request form. |
+| **Compact first** | When the context is nearly full | Summarizes older turns before your next message is sent. |
+
+Pinned rules and the message queue also show here when a chat has them.
+
+## Side toolbar
+
+The **Chat Side Toolbar** is the icon column at the right edge of the chat. Its icons open a menu with these sections; a
+section shows only when the chat has something for it.
+
+| Section | What it shows |
+| --- | --- |
+| **Progress** | The agent's task list and background work, with a count of what is running. |
+| Workspace | "On" and the project or worktree the chat runs in, with shortcuts to **Explorer**, **Terminal**, **Browser**, **Related Chats**, **Agent Resources** and **Changes**. |
+| **Open Tabs** | The tabs open in the right panel. |
+| **Designs** | Canvas documents, opened beside the chat. |
+| **Scratch** | The chat's Scratch board. |
+| **Ticket** | The [ticket](/docs/tools/tickets) linked to the chat. |
+| **Pull requests** | The chat's pull requests, **All pull requests**, and **Suggest branch names**. |
+| **Run Script** | Your [launch configurations and scripts](/docs/workspace/terminals-and-run). |
+| **Automations** | Automations that target this chat. |
+| **Context** | How much of the model's context window the chat uses. |
+| **System** | **CPU**, **Memory** and **Disk** meters. Only in the desktop app. |
+| **Usage** | The chat's usage. |
+| **Plugins** | Buttons that plugins added. |
+
+To turn sections on and off, hover the toolbar and click **Choose what the side toolbar shows**.
+
+## Right panel
+
+Holds tools as tabs. When it is empty it lists what you can open.
+
+<Screenshot src="/docs/shots/get-started/window-tour-2.webp" alt="The empty right panel listing the tools it can open" caption="The empty right panel lists every tool you can open." />
+
+Open or close it with **Toggle Right Panel**: <kbd>⌘</kbd><kbd>L</kbd> or <kbd>⌥</kbd><kbd>⌘</kbd><kbd>B</kbd>
+(<kbd>Ctrl</kbd><kbd>L</kbd> or <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>B</kbd>).
+
+| Tab | What it is | macOS | Windows, Linux |
+| --- | --- | --- | --- |
+| **File** | An editor | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>F</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>F</kbd> |
+| **Terminal** | A terminal | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>T</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>T</kbd> |
+| **Browser** | The in-app browser | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>B</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>B</kbd> |
+| **Device** | A device preview | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>D</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>D</kbd> |
+| **Changes** | The chat's changes | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>C</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>C</kbd> |
+| **Git Graph** | The commit graph | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>G</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>G</kbd> |
+| **Scratch** | The whiteboard | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>S</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd> |
+| **Notes** | Notes | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>O</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>O</kbd> |
+| **Canvas** | Designs and documents | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>V</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>V</kbd> |
+| **Automations** | Automations | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>A</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>A</kbd> |
+| **Workflows** | The workflow canvas | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>W</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>W</kbd> |
+| **Volt Client** | The HTTP and API client | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>H</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd> |
+| **New Side Chat** | A side chat | <kbd>⌃</kbd><kbd>⌥</kbd><kbd>N</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>N</kbd> |
+
+### Arrange the panel
+
+Use the layout menu on the panel, or a command:
+
+| Command | What it does |
+| --- | --- |
+| **Move Tools to Left**, **Right**, **Top**, **Bottom** | Docks the panel on that edge of the chat. |
+| **Fill Window with Tools** | The tools take the whole window. |
+| **Arrange Tools beside Chat** | Puts the tools back beside the chat. |
+| **Open Tools Tab in New Window** | Moves the current tab to its own window. |
+| **Toggle Tools Full Screen** | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>M</kbd> (<kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>M</kbd>). |
+
+## Files sidebar
+
+VS Code's side bar, at the right edge of the window. Open it with **Show Explorer Sidebar**.
+
+| Tab | What it shows |
+| --- | --- |
+| **Explorer** | The project's files, with a filter for **All Files** or agent resources. |
+| **Search** | Search across the project. |
+| **Source Control** | The chat's changes, plus Branches, Remotes, Tags, Worktrees, Stashes and Commits. |
+| **Pull Requests** | Pull requests for the repository (Source Control when the repository has no origin). |
+| **Related Chats** | Other chats that touch the same work. |
+
+**Run and Debug** and **Extensions** open here too. <kbd>⌃</kbd><kbd>⌥</kbd><kbd>1</kbd> to
+<kbd>⌃</kbd><kbd>⌥</kbd><kbd>5</kbd> show the tabs in order (Windows, Linux:
+<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>1</kbd> to <kbd>5</kbd>).
+
+## Bottom panel
+
+**Open Bottom Panel** shows VS Code's panel under the chat: Terminal, Problems, Output and Debug Console.
+
+## Move things around
+
+Drag any button, including Volt's own, to another place, or hide it. Plugins can add buttons and views to the same
+places.
+
+| Place | Where it is |
+| --- | --- |
+| Sidebar header | The icon row at the top of the agent sidebar, right of Search. |
+| Sidebar footer | The icon row at the bottom-left of the agent sidebar. |
+| Activity bar, Activity bar (bottom) | The icon column at the left edge, from the top and from the bottom. |
+| Title bar (left) | The top-left of the window, after VOLT and its back and forward arrows. |
+| Chat title bar | The chat's title bar, left of IDE and the panel toggles. |
+| Title bar (right) | The top-right corner, beside the files sidebar and right panel toggles. |
+| Files sidebar header | The icon row at the top of the files sidebar. |
+| Chat side toolbar | The icon column at the right edge of the chat. |
+| Chat side toolbar menu | The menu that opens from the side toolbar, under Plugins. |
+| Composer chips | The chips row right above the composer. |
+| Right panel launcher | The list the empty right panel shows. |
+| Hidden | Items listed here are not shown. |
+
+See [Customize Volt](/docs/customize/customize-volt). To go back, run **Reset Customizations**:
+<kbd>⌥</kbd><kbd>⇧</kbd><kbd>⌘</kbd><kbd>Esc</kbd> (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>Esc</kbd>).
+
+## Example: set up the window for front-end work
+
+You want the chat, the running page and the changes in view at the same time.
+
+1. Open a chat in your web project and press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>T</kbd>
+   (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>T</kbd>) for a **Terminal** tab. Start your dev server in it.
+2. Press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>B</kbd> (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>B</kbd>) for a
+   **Browser** tab and go to the dev server's address.
+3. Ask for the change:
+
+   ```text
+   The pricing cards overflow below 400 px. Stack them on small screens and keep the desktop layout.
+   ```
+
+4. Watch the page update. Then press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>C</kbd>
+   (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>C</kbd>) for **Changes** and review the edit.
+5. Need more room? Run **Move Tools to Bottom** for a wide page under the chat, or **Toggle Tools Full Screen** to see
+   the page alone.
+
+The tabs belong to this chat and are listed under **Open Tabs** in the side toolbar.
+
+## Next steps
+
+<Cards>
+  <Card title="IDE mode" href="/docs/get-started/ide-mode" description="Switch to the full VS Code workbench." />
+  <Card title="Keyboard shortcuts" href="/docs/get-started/keyboard-shortcuts" description="Every Volt keybinding in one table." />
+  <Card title="Composer" href="/docs/agents/composer" description="Mentions, attachments, dictation and commands." />
+  <Card title="Customize Volt" href="/docs/customize/customize-volt" description="Looks, layouts and where buttons go." />
+</Cards>

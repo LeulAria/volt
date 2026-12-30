@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import type { IVoltTicket, IVoltTicketSummary } from '../../../../../platform/voltTickets/common/voltTickets.js';
 import { IFleetProjectRef, projectsLine } from '../orchestration/agentFleet.js';
 
 /**
@@ -28,6 +29,19 @@ export const WORKSPACE_DETAIL_COMMAND_ID = 'volt.workspace.contextDetail';
  * listening on this machine, each chat's browser page and the terminals its agent started.
  */
 export const WORKSPACE_FLEET_COMMAND_ID = 'volt.workspace.fleetFacts';
+
+/**
+ * Runs in the window, which holds the tracker logins: `(callerSessionId, { tracker, key }?) =>
+ * IAgentTicketsAnswer`: the open tickets of every project, or the one a `volt://ticket` link names.
+ */
+export const AGENT_TICKETS_COMMAND_ID = 'volt.tickets.forAgents';
+
+export interface IAgentTicketsAnswer {
+	readonly tickets: readonly { readonly ticket: IVoltTicketSummary; readonly project: string }[];
+	readonly ticket?: IVoltTicket;
+	/** What could not be read, one sentence each. */
+	readonly problems: readonly string[];
+}
 
 export interface IWorkspaceAgentTerminal {
 	readonly id: string;

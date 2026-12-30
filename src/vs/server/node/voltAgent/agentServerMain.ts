@@ -49,13 +49,15 @@ import { ISecretStorageService } from '../../../platform/secrets/common/secrets.
 import { getResolvedShellEnv } from '../../../platform/shell/node/shellEnv.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../platform/storage/common/storage.js';
 import { IWorkspaceContextService } from '../../../platform/workspace/common/workspace.js';
-import { AGENT_SERVER_RESTART_EXIT_CODE, AgentServerCloseCode, ICollectionDelta, IAgentServerRuntimeInfo, IVoltSshTunnelOptions, VOLT_EXTHOST_TICKET_PATH, VOLT_LOCAL_LINK_PATH, VOLT_PAIRING_CODE_PATH, VOLT_SANDBOX_WORKLOADS_PATH } from '../../../platform/voltAgentServer/common/protocol.js';
+import { AGENT_SERVER_RESTART_EXIT_CODE, AgentServerCloseCode, ICollectionDelta, IAgentServerRuntimeInfo, IVoltLinkTunnelOptions, IVoltSshTunnelOptions, VOLT_EXTHOST_TICKET_PATH, VOLT_LOCAL_LINK_PATH, VOLT_PAIRING_CODE_PATH, VOLT_SANDBOX_WORKLOADS_PATH } from '../../../platform/voltAgentServer/common/protocol.js';
 import { AgentServerProtocol, IClientCallOptions } from '../../../platform/voltAgentServer/common/protocolServer.js';
 import { SessionTopicData } from '../../../platform/voltAgentServer/common/sessionPatch.js';
 import { agentServerPaths, clearAgentServerRuntime, ensureAgentServerToken, isProcessAlive, preferredAgentServerPort, writeAgentServerRuntime } from '../../../platform/voltAgentServer/node/agentServerFiles.js';
 import { acceptWebSocket } from '../../../platform/voltAgentServer/node/webSocket.js';
 import { bearerToken, createListenerServer, createTlsListenerServer, hostAllowed, IHostRule, ListenerAuth, listenPreferred, loopbackHostNames, secretsEqual } from '../../../platform/voltListeners/node/listenerAuth.js';
 import { loadOrCreateListenerIdentity } from '../../../platform/voltListeners/node/listenerTls.js';
+import { IVoltArtifactStore, VOLT_ARTIFACTS_FOLDER } from '../../../platform/voltArtifacts/common/voltArtifacts.js';
+import { VoltArtifactStore } from '../../../platform/voltArtifacts/node/voltArtifactStore.js';
 import { IVoltGitService } from '../../../platform/voltGit/common/voltGit.js';
 import { VoltGitService } from '../../../platform/voltGit/node/voltGitService.js';
 import { IVoltCodeIndexService } from '../../../platform/voltCodeIndex/common/voltCodeIndex.js';
@@ -65,6 +67,7 @@ import { VoltHostMcpService } from '../../../platform/voltHostMcp/node/voltHostM
 import { IVoltStdioService } from '../../../platform/voltStdio/common/voltStdio.js';
 import { VoltStdioService } from '../../../platform/voltStdio/node/voltStdioService.js';
 import { AgentTurnHostContribution } from '../../../workbench/contrib/voltAgent/browser/orchestration/agentTurnHost.js';
+import { CloudTaskChats } from '../../../workbench/contrib/voltAgent/browser/cloud/cloudTaskChats.js';
 import { HarnessSubagentChats } from '../../../workbench/contrib/voltAgent/browser/orchestration/harnessSubagentChats.js';
 import { AgentThreadToolService } from '../../../workbench/contrib/voltAgent/browser/orchestration/agentThreadToolService.js';
 import { IAgentChatForkService } from '../../../workbench/contrib/voltAgent/browser/orchestration/agentChatFork.js';
@@ -73,7 +76,10 @@ import { IAgentRunGroupService } from '../../../workbench/services/voltRuntime/c
 import { AgentWorkspaceMover } from '../../../workbench/contrib/voltAgent/browser/orchestration/agentWorkspaceMover.js';
 import { CHECKPOINT_BEGIN_TURN_COMMAND_ID, IAgentCheckpointService } from '../../../workbench/contrib/voltAgent/browser/review/agentCheckpointService.js';
 import { IAgentEditsService } from '../../../workbench/contrib/voltAgent/browser/review/agentEditsService.js';
+import { AGENT_SCRATCH_WORKSPACE_ID, scratchProjectLabel } from '../../../workbench/contrib/voltAgent/browser/home/agentHomeWorkspace.js';
+import { attachSessionToProject, bindingFromProject } from '../../../workbench/contrib/voltAgent/browser/workspace/agentShell.js';
 import { IAgentWorkspaceService } from '../../../workbench/contrib/voltAgent/browser/workspace/agentWorkspace.js';
+import { ToolEngineConnection } from '../../../workbench/services/voltRuntime/browser/toolIntel/toolEngineConnection.js';
 import { VoltHostMcpBridge } from '../../../workbench/contrib/voltAgent/common/voltHostMcpBridge.js';
 import { ILifecycleService } from '../../../workbench/services/lifecycle/common/lifecycle.js';
 import { IPathService } from '../../../workbench/services/path/common/pathService.js';
@@ -95,6 +101,8 @@ import { setMcpTrustAttestedByApproval } from '../../../workbench/services/voltR
 import { IAgentWorktreeSetupService } from '../../../workbench/services/voltRuntime/common/git/worktreeSetupPlan.js';
 import { AgentHistoryService, setAgentHistoryAppender } from '../../../workbench/services/voltRuntime/browser/history/agentHistoryService.js';
 import { VoltHostToolService } from '../../../workbench/services/voltRuntime/browser/host/hostToolService.js';
+import { setImageCodecFallback } from '../../../workbench/services/voltRuntime/browser/host/imageCodec.js';
+import { nodeImageCodec } from '../../../workbench/services/voltRuntime/node/imageCodecNode.js';
 import { AgentOrchestratorService } from '../../../workbench/services/voltRuntime/browser/orchestration/agentOrchestratorService.js';
 import { AgentOrchestraService, IAgentOrchestraService } from '../../../workbench/services/voltRuntime/browser/orchestration/agentOrchestraService.js';
 import { AgentCloudTasksService, IAgentCloudTasksService } from '../../../workbench/services/voltRuntime/browser/cloud/agentCloudTasksService.js';
@@ -108,6 +116,8 @@ import { IVoltHostToolService } from '../../../workbench/services/voltRuntime/co
 import { IAgentOrchestratorService } from '../../../workbench/services/voltRuntime/common/orchestration/orchestrator.js';
 import { IAgentRuntimeService } from '../../../workbench/services/voltRuntime/common/runtime.js';
 import { IVoltSessionContextService } from '../../../workbench/services/voltRuntime/common/sessionContext.js';
+import { IVoltProjectSpacesService } from '../../../workbench/services/voltRuntime/common/projectSpaces.js';
+import { VoltProjectSpacesService } from '../../../workbench/services/voltRuntime/common/projectSpacesService.js';
 import { RunModeTracker } from '../../../workbench/services/voltRuntime/common/hostSessionResolver.js';
 import { AgentServerApi, createCollections } from './serverApi.js';
 import { ServerVoice } from './serverVoice.js';
@@ -126,7 +136,12 @@ import { ServerEditsJournal } from './serverEditsJournal.js';
 import { importDesktopStorage, ServerCommandService, ServerConsoleLogger, ServerLifecycleService, ServerNotificationService, ServerPathService, ServerSearchService, ServerSecretStorageService, ServerStorageService, ServerTextModelService, serverTextFileService, ServerWorkspaceContextService, ServerWorkspaceTrustService } from './serverPlatformServices.js';
 import { ServerSessionHost } from './serverSessionHost.js';
 import { ServerTerminals } from './serverTerminals.js';
+import { ServerChannels } from './serverChannels.js';
+import { ServerMissionControl } from './serverMissionControl.js';
 import { ServerRelay } from './serverRelay.js';
+import { ServerRelayAddress } from './serverRelayAddress.js';
+import { ServerCloud } from './serverCloud.js';
+import { VOLT_SESSION_SOCKET_TOKEN } from '../../../platform/voltCloud/common/voltCloud.js';
 import { IVoltRelayService } from '../../../platform/voltRelay/common/voltRelay.js';
 import { VoltRelayService } from '../../../platform/voltRelay/node/voltRelayService.js';
 import { AutomationHookSync, hookedTriggers } from '../../../workbench/contrib/voltAgent/browser/automations/automationHookSync.js';
@@ -258,6 +273,7 @@ export async function main(argv: string[]): Promise<void> {
 	services.set(IVoltStdioService, new ProjectEnvVoltStdioService(stdioService));
 	services.set(IVoltGitService, disposables.add(new VoltGitService(resolveEnv, logService, { shadowRoot: join(args.userDataDir, 'volt-checkpoints') })));
 	services.set(IVoltHostMcpService, disposables.add(new VoltHostMcpService(logService)));
+	services.set(IVoltArtifactStore, disposables.add(new VoltArtifactStore(join(args.userDataDir, 'User', 'globalStorage', VOLT_ARTIFACTS_FOLDER), logService)));
 	// The phone's git and pull request screens (ServerGit), and the browser workbench's own channel, share one.
 	const pullRequests = disposables.add(new VoltPullRequestService(resolveEnv, logService, 'gh', {
 		hostSettings: () => configurationService.getValue(VOLT_SOURCE_CONTROL_HOSTS_SETTING),
@@ -335,9 +351,12 @@ export async function main(argv: string[]): Promise<void> {
 	setMcpTrustAttestedByApproval();
 	services.set(IVoltHooksService, new SyncDescriptor(VoltHooksService));
 	services.set(IVoltHostToolService, new SyncDescriptor(VoltHostToolService));
+	// Node has no canvas: the image tools (image_inspect, compare, screenshot scaling) decode PNG with zlib.
+	setImageCodecFallback(nodeImageCodec);
 	// The server has no windows: it keeps and lists every chat and project.
 	services.set(IVoltWindowScopeService, new SyncDescriptor(VoltWindowScopeService, [undefined, undefined, undefined]));
 	services.set(IVoltSessionContextService, new SyncDescriptor(VoltSessionContextService));
+	services.set(IVoltProjectSpacesService, new SyncDescriptor(VoltProjectSpacesService));
 	// Chat logs are on this machine's disk: a turn appends its records (synced) instead of rewriting the log.
 	setAgentHistoryAppender(appendDurably);
 	services.set(IAgentHistoryService, new SyncDescriptor(AgentHistoryService));
@@ -412,6 +431,8 @@ export async function main(argv: string[]): Promise<void> {
 	disposables.add(instantiationService.createInstance(AgentTurnHostContribution));
 	// Harness subagents' chats are written here, where their parent's run streams and the transcripts live.
 	const subagentChats = disposables.add(instantiationService.createInstance(HarnessSubagentChats));
+	// A cloud task is written into the chat that sent it, from the relay's log of it.
+	disposables.add(instantiationService.createInstance(CloudTaskChats));
 	disposables.add(protocol.registerMethod('subagents.draw', (_ctx, taskId) => subagentChats.draw(String(taskId))));
 	// Moves to another checkout run here: a window's mover does not reach the server's orchestrator.
 	disposables.add(instantiationService.createInstance(AgentWorkspaceMover));
@@ -420,12 +441,13 @@ export async function main(argv: string[]): Promise<void> {
 	// The browser menu's per-chat "Let Agents Use the Browser" lives in a window's storage: it sends its copy.
 	instantiationService.invokeFunction(accessor => {
 		const browserAccess = accessor.get(IVoltBrowserAccessService);
-		disposables.add(protocol.registerMethod('browserAccess.setChoices', (ctx, choices) => {
+		disposables.add(protocol.registerMethod('browserAccess.setChoices', (ctx, choices, merge) => {
 			// A paired phone must not lift a block the user set on this computer.
 			if (ctx.client.role !== 'owner') {
 				throw Object.assign(new Error('Only Volt on this computer can change browser access.'), { code: 'Forbidden' });
 			}
-			const next: Record<string, boolean> = {};
+			// A browser tab keeps its own copy, which knows only the chats changed in it: those are laid over what is here.
+			const next: Record<string, boolean> = merge === true ? { ...browserAccess.chatChoices() } : {};
 			for (const [sessionId, allowed] of Object.entries(choices && typeof choices === 'object' && !Array.isArray(choices) ? choices : {})) {
 				if (typeof allowed === 'boolean') {
 					next[sessionId] = allowed;
@@ -438,6 +460,7 @@ export async function main(argv: string[]): Promise<void> {
 	// Features a window turned off lose their tools here too, before the host MCP server first lists
 	// them; the global choice holds while no window is open (customize.md 6.1d).
 	disposables.add(new ServerFeatureEnablement(protocol, instantiationService.invokeFunction(accessor => accessor.get(IVoltHostToolService)), storageService));
+	disposables.add(instantiationService.createInstance(ToolEngineConnection));
 	disposables.add(instantiationService.createInstance(VoltHostMcpBridge));
 	// Mode and folder per chat for the host tools (a window's browser automation did this).
 	instantiationService.invokeFunction(accessor => accessor.get(IVoltHostToolService).setSessionResolver(disposables.add(new RunModeTracker(accessor.get(IAgentRuntimeService)))));
@@ -466,7 +489,28 @@ export async function main(argv: string[]): Promise<void> {
 	void automations.whenReady.catch(err => logService.warn('[volt agent server] automations did not load', err));
 	// Webhook triggers run here: deliveries the relay held while nothing was connected, and ones posted to the local URL.
 	disposables.add(new ServerRelay(protocol, relay));
-	disposables.add(instantiationService.createInstance(AutomationHookSync));
+	const hookSync = disposables.add(instantiationService.createInstance(AutomationHookSync));
+	// Chat apps (Telegram, Slack, Discord and more): nothing runs until one is connected.
+	const channels = disposables.add(instantiationService.createInstance(ServerChannels, protocol, {
+		dir: paths.dir,
+		environmentId: pairing.environmentId,
+		whenReady: automations.whenReady,
+		attachChat: (chatId, project) => instantiationService.invokeFunction(accessor => attachSessionToProject(accessor.get(IVoltSessionContextService), accessor.get(IAgentWorkspaceService), accessor.get(IAgentHistoryService), chatId, project)),
+		relay,
+	}));
+	hookSync.setDeliveryHandler(delivery => channels.takeDelivery(delivery));
+	// The one chat for all of Volt: here, so it answers with no window open.
+	disposables.add(new ServerMissionControl(protocol, {
+		dir: paths.dir,
+		bindScratch: (sessionId, folder) => instantiationService.invokeFunction(accessor => {
+			const sessionContext = accessor.get(IVoltSessionContextService);
+			const project = sessionContext.registerScratchProject(URI.file(folder), scratchProjectLabel());
+			if (sessionContext.bindSession(sessionId, project.id)) {
+				history.pinSessionWorkspace(sessionId, { id: AGENT_SCRATCH_WORKSPACE_ID, label: project.displayName, folders: [folder] });
+				accessor.get(IAgentWorkspaceService).bindProject(sessionId, bindingFromProject(project));
+			}
+		}),
+	}, history));
 	const ownerOnly = (role: string) => {
 		if (role !== 'owner') {
 			throw Object.assign(new Error('Only Volt on this computer can pair or remove devices.'), { code: 'Forbidden' });
@@ -530,8 +574,17 @@ export async function main(argv: string[]): Promise<void> {
 		voiceChat,
 		pullRequests,
 		plugins: stdioService,
+		ownPorts: () => [httpContext.port, httpContext.tls?.port, tunnelPort].filter((port): port is number => !!port),
 	}));
 	httpContext = { ...httpContext, workbench: workbench.available };
+	// Cloud machines for Volt in a browser: the desktop's service, kept in the server's own folder.
+	const cloud = disposables.add(new ServerCloud(protocol, {
+		dir: join(paths.dir, 'voltCloud'),
+		chatHistoryRoot: join(args.userDataDir, 'User', 'agentSessions'),
+		secrets: secretStorage,
+		appRoot,
+		isOwner: req => workbench.sessionAuth(req)?.role === 'owner',
+	}, logService));
 	// Pages, diagrams and formulas for the phone and browser apps, and KaTeX's files for them.
 	const render = disposables.add(new ServerRender(protocol, history, logService));
 	// The names each listener answers to. Any other Host (a DNS-rebound name pointing a web page at
@@ -540,13 +593,21 @@ export async function main(argv: string[]): Promise<void> {
 	const loopbackHosts = (): IHostRule => ({ names: loopbackHostNames(httpContext.port) });
 	const plainHosts = (): IHostRule => httpContext.network ? { names: [...loopbackHostNames(httpContext.port), ...machineHostNames()], anyIpLiteral: true, suffixes: ['.ts.net'] } : loopbackHosts();
 	const networkHosts = (): IHostRule => ({ names: [...loopbackHostNames(httpContext.tls?.port ?? 0), ...machineHostNames()], anyIpLiteral: true, suffixes: ['.ts.net'] });
-	const tunnelHosts = (): IHostRule => ({ names: [...loopbackHostNames(tunnelPort), ...tunnels.urls().map(tunnel => hostOf(tunnel.url)).filter((host): host is string => !!host)] });
-	const onUpgrade = (hosts: () => IHostRule) => (req: http.IncomingMessage, socket: Socket) => {
+	// A computer paired over Volt Link opens this listener at a loopback port of its own (`volt-link
+	// connect`), so with the link on a loopback Host is accepted on any port. Rebinding cannot forge
+	// that: a page on another site reaches a listener only under its own host name.
+	const linkLoopbackHosts = (): string[] => tunnels.current('link')?.state === 'on' ? ['127.0.0.1', 'localhost'] : [];
+	const tunnelHosts = (): IHostRule => ({ names: [...loopbackHostNames(tunnelPort), ...linkLoopbackHosts(), ...tunnels.urls().map(tunnel => hostOf(tunnel.url)).filter((host): host is string => !!host)] });
+	const onUpgrade = (hosts: () => IHostRule) => (req: http.IncomingMessage, socket: Socket, head: Buffer) => {
 		if (!hostAllowed(req.headers.host, hosts())) {
 			ListenerAuth.rejectUpgrade(socket, { ok: false, status: 403, error: 'host_not_allowed' });
 			return;
 		}
 		const url = new URL(req.url ?? '/', 'http://localhost');
+		// A cloud machine's workbench and sockets, for the owner's browser (the machine's session stays here).
+		if (cloud.handleUpgrade(req, socket, head)) {
+			return;
+		}
 		if (url.pathname !== '/ws' && workbench.handleUpgrade(req, socket)) {
 			return;
 		}
@@ -556,12 +617,18 @@ export async function main(argv: string[]): Promise<void> {
 		}
 		const ws = acceptWebSocket(req, socket);
 		if (ws) {
-			protocol.accept(ws);
+			// A page that was given no token (a machine's page behind another Volt's proxy, and that
+			// page's connection home) is known by the session cookie its own origin sent with the upgrade.
+			const session = req.headers.origin && req.headers.origin !== 'vscode-file://vscode-app' ? workbench.sessionAuth(req) : undefined;
+			protocol.accept(ws, session ? { auth: session, sessionToken: VOLT_SESSION_SOCKET_TOKEN } : undefined);
 		}
 	};
 	const serve = (context: () => IPairingHttpContext, hosts: () => IHostRule) => (req: http.IncomingMessage, res: http.ServerResponse) => {
 		if (!hostAllowed(req.headers.host, hosts())) {
 			ListenerAuth.reject(res, { ok: false, status: 403, error: 'host_not_allowed' });
+			return;
+		}
+		if (cloud.handleHttp(req, res)) {
 			return;
 		}
 		void serveHttp(req, res, token, epoch, pairing, workbench, render, context(), usage, logService);
@@ -579,6 +646,7 @@ export async function main(argv: string[]): Promise<void> {
 		network: httpContext.network,
 		childLedger,
 		logService,
+		appRoot,
 		listen: () => tunnelListener ??= (async () => {
 			const tunnelServer = createListenerServer(serve(() => ({ ...httpContext, viaTunnel: true }), tunnelHosts));
 			tunnelServer.on('upgrade', onUpgrade(tunnelHosts));
@@ -591,29 +659,53 @@ export async function main(argv: string[]): Promise<void> {
 			throw err;
 		}),
 	}));
-	httpContext = { ...httpContext, tunnelUrls: () => tunnels.urls() };
+	const relayAddress = disposables.add(new ServerRelayAddress({
+		dir: paths.dir,
+		environmentId: () => pairing.environmentId,
+		label: machineLabel(),
+		relay,
+		tunnel: { onDidChange: tunnels.onDidChange, current: () => tunnels.current('cloudflare'), link: () => tunnels.current('link'), start: () => tunnels.start('cloudflare'), stop: () => tunnels.stop('cloudflare') },
+		logService,
+	}));
+	httpContext = { ...httpContext, tunnelUrls: () => tunnels.urls(), relayLink: () => relayAddress.url(), onCode: (code, expiresAt) => tunnels.linkInvite(code, expiresAt) };
 	disposables.add(protocol.registerMethods('connect', {
-		status: ctx => {
+		status: async ctx => {
 			ownerOnly(ctx.client.role);
-			return tunnels.status();
+			return { ...await tunnels.status(), relay: relayAddress.status() };
 		},
 		listener: ctx => {
 			ownerOnly(ctx.client.role);
 			return tunnels.ensureListener();
 		},
-		start: (ctx, kind, options) => {
+		start: async (ctx, kind, options) => {
 			ownerOnly(ctx.client.role);
-			if (kind !== 'cloudflare' && kind !== 'ssh') {
+			if (kind === 'relay') {
+				return relayAddress.start();
+			}
+			if (kind !== 'cloudflare' && kind !== 'ssh' && kind !== 'link') {
 				throw new Error(`Unknown tunnel: ${String(kind)}`);
 			}
-			return tunnels.start(kind, options as IVoltSshTunnelOptions | undefined);
+			if (kind === 'cloudflare') {
+				await relayAddress.tunnelTaken(false);
+			}
+			return tunnels.start(kind, options as IVoltSshTunnelOptions | IVoltLinkTunnelOptions | undefined);
 		},
 		stop: async (ctx, kind) => {
 			ownerOnly(ctx.client.role);
-			if (kind === 'cloudflare' || kind === 'ssh') {
+			if (kind === 'relay') {
+				await relayAddress.stop();
+			} else if (kind === 'cloudflare' || kind === 'ssh' || kind === 'link') {
+				if (kind === 'cloudflare') {
+					// Without the tunnel the relay's link leads nowhere.
+					await relayAddress.tunnelTaken(true);
+				}
 				await tunnels.stop(kind);
 			}
 			return true;
+		},
+		linkRevoke: (ctx, options) => {
+			ownerOnly(ctx.client.role);
+			return tunnels.linkRevoke(String((options as { id?: unknown } | undefined)?.id ?? ''));
 		},
 		installCloudflared: ctx => {
 			ownerOnly(ctx.client.role);
@@ -636,7 +728,7 @@ export async function main(argv: string[]): Promise<void> {
 		httpContext = { ...httpContext, tls: { port: tlsPort, fingerprint: identity.fingerprint, fingerprintHex: identity.fingerprintHex } };
 		logService.info(`[volt agent server] devices on the network connect to https://${args.host}:${tlsPort} (certificate SHA-256 ${identity.fingerprintHex})`);
 	}
-	void tunnels.resume().catch(err => logService.warn('[volt agent server] could not start the saved tunnels', err));
+	void tunnels.resume().catch(err => logService.warn('[volt agent server] could not start the saved tunnels', err)).then(() => relayAddress.resume()).catch(err => logService.warn('[volt agent server] could not restore the relay link', err));
 	const info: IAgentServerRuntimeInfo = {
 		version: 1,
 		pid: process.pid,
@@ -675,7 +767,11 @@ export async function main(argv: string[]): Promise<void> {
 		server.close();
 		try {
 			await lifecycleService.shutdown();
+			await workbench.releaseMachine();
 			// Its terminals stop with the server: the next one lists them as stopped, restartable.
+			// First, so no message arrives for chats that are being closed.
+			channels.dispose();
+			await channels.flush();
 			await terminals.saveRecords();
 			await editsJournal.flush();
 			await history.flushAll();
@@ -700,11 +796,13 @@ export async function main(argv: string[]): Promise<void> {
 		? 'an agent terminal is running'
 		: tunnels.active
 			? 'a tunnel is open for other devices'
-			: automations.list().some(automation => automation.enabled && automation.triggers.some(trigger => trigger.provider === 'schedule'))
-				? 'an automation is scheduled'
-				: hookedTriggers(automations.list()).some(({ automation }) => automation.enabled)
-					? 'an automation waits for webhooks'
-					: undefined;
+			: channels.active
+				? 'a chat app is connected'
+				: automations.list().some(automation => automation.enabled && automation.triggers.some(trigger => trigger.provider === 'schedule'))
+					? 'an automation is scheduled'
+					: hookedTriggers(automations.list()).some(({ automation }) => automation.enabled)
+						? 'an automation waits for webhooks'
+						: undefined;
 	disposables.add(stopWhenIdle({ clients: () => protocol.listClients().map(client => client.kind), onDidChangeClients: protocol.onDidChangeClients, runsIdle, orchestrator, network: args.host !== '127.0.0.1' && args.host !== 'localhost', busy, stop: () => void stop(0), logService }));
 	process.on('uncaughtException', err => logService.error('[volt agent server] uncaught exception', err));
 	process.on('unhandledRejection', err => logService.error('[volt agent server] unhandled rejection', err));

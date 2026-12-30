@@ -1,0 +1,109 @@
+---
+title: Muse Code
+description: >-
+  Use Meta's Muse Code in Volt on macOS and Linux: install the muse CLI, sign in with /login, verify, pick a model,
+  update and fix common problems.
+icon: brand:muse
+keywords: [meta ai, muse cli, meta coding agent, muse login, install muse, macos, linux]
+---
+
+**Muse Code** is Meta's coding agent. Volt runs your own `muse` command with its sign-in. It works on macOS and Linux.
+
+## Install
+
+Choose **Install** in Volt, or run the same command yourself.
+
+<Tabs items={["macOS and Linux", "Windows"]}>
+<Tab value="macOS and Linux">
+
+```bash
+curl -fsSL https://dev.meta.ai/install.sh | sh
+```
+
+</Tab>
+<Tab value="Windows">
+
+Volt has no Windows install command for Muse Code. Its row shows **Install Guide**, which opens
+[Meta's page](https://dev.meta.ai/docs/muse-code).
+
+</Tab>
+</Tabs>
+
+## Sign in
+
+Muse Code signs in from its own prompt. Start it:
+
+```bash
+muse
+```
+
+Then type:
+
+```text
+/login
+```
+
+The credential stays with Muse Code.
+
+## Verify
+
+```bash
+muse --version
+```
+
+## Connect in Volt
+
+<Screenshot src="/docs/shots/providers/muse.webp" alt="Muse Code's page in Providers & Models: its status, version, command and connection details" caption="Muse Code in Volt Settings › Providers & Models." />
+
+<Steps>
+<Step>
+
+Open **Volt Settings › Providers & Models** and pick **Muse Code**.
+
+</Step>
+<Step>
+
+Follow the status:
+
+| Status | Do this |
+| --- | --- |
+| **Not installed** | Choose **Install**. |
+| Installed, with a **Sign In** button | Choose **Sign In**. Volt opens `muse` in a terminal; type `/login` there. |
+| **Signed in**, or **Muse Code** as the plan | Nothing. Muse Code is ready. |
+
+</Step>
+<Step>
+
+Start a chat and pick a Muse model under the composer.
+
+</Step>
+</Steps>
+
+<Callout type="info" title="Sign In can stay visible">
+  Muse Code has no command that tells Volt whether you are signed in, so the button can stay after you finish. If a chat
+  answers, you are signed in.
+</Callout>
+
+## Models and options
+
+The picker lists the models Muse Code reports. Options show for the models that offer them. For the rest, Volt may show
+**The agent chooses its own settings for this model.**
+
+## Update
+
+Choose **Update** on Muse Code's page. It runs the install command again, and you can do the same in a terminal.
+
+## Troubleshooting
+
+- **Not installed, but `muse` works in your terminal:** make sure it is on your `PATH`, then restart Volt.
+- **A chat asks you to sign in:** run `muse`, type `/login`, finish, then send the message again.
+- **No models:** the list shows up once Muse Code is installed and signed in. Choose **Check providers now**.
+- **The install did not finish:** choose **Retry Install** to run it in a terminal and read the error.
+
+## Next steps
+
+<Cards>
+  <Card title="Models and providers" href="/docs/agents/models-and-providers" description="Model options and the default model." />
+  <Card title="Troubleshooting" href="/docs/reference/troubleshooting" description="When an agent will not start or sign in." />
+  <Card title="All providers" href="/docs/providers" description="Every agent and model Volt supports." />
+</Cards>

@@ -152,6 +152,20 @@ export class BrowserPlaygrounds {
 		return removed;
 	}
 
+	/**
+	 * Answers a request for playground `id` that came in on another server (the agent server, for
+	 * the browser workbench: no port of its own is reachable from there). `path` is the part after
+	 * the playground's prefix. Resolves false when there is no such playground or the secret is wrong.
+	 */
+	async serveAt(id: string, secret: string, path: string, req: http.IncomingMessage, res: http.ServerResponse): Promise<boolean> {
+		const entry = this.entries.get(id);
+		if (!entry || !secretsEqual(secret, entry.secret)) {
+			return false;
+		}
+		await this.serve(entry, req, res, path.startsWith('/') ? path : `/${path}`);
+		return true;
+	}
+
 	/** Stops every server and removes every folder (app quit). */
 	async dispose(): Promise<void> {
 		await Promise.all([...this.entries.keys()].map(id => this.delete({ id })));
@@ -174,9 +188,9 @@ export class BrowserPlaygrounds {
 		}
 	}
 
-	private async serve(entry: IEntry, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+	private async serve(entry: IEntry, req: http.IncomingMessage, res: http.ServerResponse, at?: string): Promise<void> {
 		entry.requests++;
-		const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+		const url = new URL(at ?? req.url ?? '/', 'http://127.0.0.1');
 		const mock = matchPlaygroundMock(entry.mocks, decodeURIComponent(url.pathname), req.method ?? 'GET');
 		if (mock) {
 			if (mock.delayMs) {
@@ -294,5 +308,21 @@ export async function listLocalServers(ownPids: ReadonlySet<number>): Promise<IV
 			}
 		}
 	}
-	return unique.map(row => ({ port: row.port, pid: row.pid, address: row.address, command: commands.get(row.pid) ?? row.command, cwd: cwds.get(row.pid) })).sort((a, b) => a.port - b.port);
+	return unique.map(row => ({ port: row.port, pid: row.pid, address: row.address, command: commands.get(row.pid) ?? row.command, cwd: cwds.get(row.pid) }))
+		.filter(server => !isDebuggerPort(server.command, server.port))
+		.sort((a, b) => a.port - b.port);
+}
+
+/**
+ * A Node/Chrome debugger port (`--inspect=6902`, `--remote-debugging-port=9222`), not a page: opening
+ * it shows "WebSockets request was expected". Language servers in a dev build listen on these.
+ */
+export function isDebuggerPort(command: string, port: number): boolean {
+	const flags = /--(?:inspect(?:-brk)?|inspect-port|remote-debugging-port)(?:=(?:[\w.\[\]:]*:)?(\d+))?/g;
+	for (const match of command.matchAll(flags)) {
+		if ((match[1] ? Number(match[1]) : 9229) === port) {
+			return true;
+		}
+	}
+	return false;
 }

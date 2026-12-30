@@ -6,7 +6,7 @@
 import { encodeBase64, VSBuffer } from '../../../../../base/common/buffer.js';
 import { CancellationTokenSource } from '../../../../../base/common/cancellation.js';
 import { Emitter } from '../../../../../base/common/event.js';
-import { Disposable } from '../../../../../base/common/lifecycle.js';
+import { Disposable, MutableDisposable } from '../../../../../base/common/lifecycle.js';
 import { generateUuid } from '../../../../../base/common/uuid.js';
 import { localize } from '../../../../../nls.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
@@ -14,6 +14,7 @@ import { ILogService } from '../../../../../platform/log/common/log.js';
 import { IVoltSpeechEndpoint, IVoltSpeechService, pcm16Bytes, rmsLevel, SpeechGate, VOLT_SPEECH_SAMPLE_RATE } from '../../../../../platform/voltSpeech/common/voltSpeech.js';
 import { IVoltPredictionService } from '../../../../services/voltRuntime/common/prediction.js';
 import { dictationNeedsCleanup } from '../../../../services/voltRuntime/common/prediction/dictationCleanup.js';
+import { soundQuiet } from '../../../voltSound/common/soundQuiet.js';
 import { AGENT_VOICE_ENDPOINT_SETTING, AGENT_VOICE_MODEL_SETTING } from '../../common/agentComposerSettings.js';
 
 export type AgentDictationState = 'idle' | 'starting' | 'listening' | 'transcribing';
@@ -78,6 +79,8 @@ export class AgentVoiceDictation extends Disposable {
 	readonly onDidHear = this._onDidHear.event;
 
 	private _state: AgentDictationState = 'idle';
+	/** Volt's music stops while the microphone is open. */
+	private readonly quiet = this._register(new MutableDisposable());
 	private _partial = '';
 	private _level = 0;
 	private _message: string | undefined;
@@ -486,6 +489,10 @@ export class AgentVoiceDictation extends Disposable {
 
 	private setState(state: AgentDictationState, message?: string): void {
 		this._state = state;
+		const listens = state === 'starting' || state === 'listening';
+		if (listens !== !!this.quiet.value) {
+			this.quiet.value = listens ? soundQuiet.hold('away') : undefined;
+		}
 		this._message = message;
 		this._onDidChange.fire();
 	}

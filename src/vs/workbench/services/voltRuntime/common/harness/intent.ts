@@ -58,6 +58,10 @@ export interface IIntent {
 	readonly wantsTimer?: boolean;
 	/** The request is about a video or a PDF (a clip, a reel, an mp4, a render): media_inspect shows the agent what is in it. */
 	readonly wantsMedia?: boolean;
+	/** A spreadsheet, deck, Word file or PDF to make, change or answer about: the office_* tools work on the file itself. */
+	readonly wantsOffice?: boolean;
+	/** A film, animation, rendered image, 3D scene or game made from code: the motion_* tools draw and check it. */
+	readonly wantsMotion?: boolean;
 	/** Work that goes through stages the user would follow: a video edit, a document or deck, a migration, a redesign. */
 	readonly wantsStagedWork?: boolean;
 	/** Something to do repeatedly, later, or each time something happens ("every 10 minutes", "remind me at 5"): manage_automations outlives the turn. */
@@ -79,7 +83,34 @@ export interface IIntentContext {
 	readonly priorLane?: VoltLane;
 	/** Attached files and images, by path or name. */
 	readonly attachments?: readonly string[];
+	/**
+	 * What the chat's last request was for. A turn that only carries it on (Volt's restart after an error,
+	 * "continue", "try again") names nothing itself and would lose the tools and standards the work needs.
+	 */
+	readonly prior?: { readonly wantsMotion?: boolean; readonly wantsOffice?: boolean };
 }
+
+/** A turn that goes on with the last request and says nothing of its own. */
+const CARRIES_ON = /^(?:\[Volt\] (?:Volt restarted while you were working|Your previous run stopped part way)|(?:please )?(?:continue|carry on|go on|keep going|go ahead|proceed|try again|retry|resume|finish it|do it|yes|ok(?:ay)?)\b[^\n]{0,24}$)/i;
+
+/**
+ * What the chat's last real request was for, read from its messages: the request a restart or a "continue"
+ * goes on with. From the messages and not from memory, so it holds after Volt itself restarted.
+ */
+export function priorWants(messages: readonly { readonly role: string; readonly content: string }[]): IIntentContext['prior'] {
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const message = messages[i];
+		if (message.role === 'user' && !CARRIES_ON.test(message.content.trim())) {
+			const wantsMotion = MOTION_INTENT.test(message.content), wantsOffice = OFFICE_INTENT.test(message.content);
+			return wantsMotion || wantsOffice ? { wantsMotion, wantsOffice } : undefined;
+		}
+	}
+	return undefined;
+}
+
+export const OFFICE_INTENT = /\.(?:xlsx|xlsm|xls|csv|pptx|ppt|docx|doc)\b|\b(?:excel|spreadsheets?|workbooks?|google sheets?|pivot tables?|powerpoint|pptx?|slide ?decks?|pitch decks?|google slides|speaker notes|word (?:doc(?:ument)?|file)|financial model)\b|\b(?:merge|split|highlight|annotate|fill|redact|watermark|rotate|edit|sign|change|update|comment on)\b[^.\n]{0,40}\bpdfs?\b|\.pdf\b/i;
+
+export const MOTION_INTENT = /\b(?:carousels?|presentations? (?:for|about|on|of|deck|slides)|(?:make|create|build|design|prepare|write|draft|put together)\b[^.\n]{0,40}\b(?:presentations?|slides)|(?:slide|pitch|investor|sales|keynote|conference) ?decks?|keynote (?:slides|talk)|slides (?:for|about|on)|talk slides|reveal(?:\.| )?js|babylon(?:\.| )?js|(?:graphic|post|feed) (?:art|design)s?|x posts? (?:graphics?|art|images?|visuals?)|(?:continuous|swipeable|seamless|multi-image|(?:\d+|two|three|four|five|six)[- ](?:image|card|slide|picture|panel)s?)\b[^.\n]{0,24}\b(?:posts?|sets?|ads?|series)|(?:brand|ad|ads|advertising|marketing|launch|product|social|x|twitter|linkedin|instagram|facebook|meta|tiktok|email) campaigns?|\d+[- ]cards?\b[^.\n]{0,24}\bcampaigns?|(?:social|twitter|x|linkedin|instagram|facebook|meta) (?:cards?|posts?|ads?|graphics?|images?|banners?|creatives?)|(?:ad|advert|advertising|marketing|brand) (?:cards?|creatives?|graphics?|images?|visuals?|set)|brochures?|flyers?|leaflets?|one[- ]pagers?|posters? (?:for|of|about|series)|billboards?|infographics?|advertisements?|(?:brand|visual) identity|logo (?:for|design|exploration|concepts?|animation|reveal|presentation)|(?:design|draw)\b[^.\n]{0,40}\blogo|(?:design|draw|create|make|produce|generate)\b[^.\n]{0,40}\b(?:posters?|wallpapers?|cover art|album cover|book cover|artwork|ad creative)|(?:digital|generative|concept) art|mockups? of (?:the|our|my)|motion (?:design|graphics?)|kinetic type|(?:launch|promo|product|explainer|demo|teaser|sizzle|brand) (?:video|film|reel|clip)|(?:video|film) ads?|title sequence|animated (?:video|ad|explainer|logo|film|loop)|(?:make|create|build|render|produce|animate|design)\b[^.\n]{0,40}\b(?:video|animation|film|reel|movie|loop)|three\.?js|webgl|3d (?:scene|game|world|render|model|animation|website|product|film|landing|hero)|(?:3d|browser|web|racing|driving|flying|platform) game|(?:product|hero|studio) (?:shot|render|still|photo|picture|image|visual)s?|(?:product|3d|architectural) visuali[sz]ations?|visuali[sz]ations? of (?:a|an|the|our|my)\b|pack ?shots?|key visuals?|(?:\d+|two|three|four|five|six|several|some) (?:product )?(?:stills|renders)|render(?:ed)? (?:image|still|picture)s?)\b/i;
 
 const BROAD_CHANGE = /\b(?:production[- ]ready|prod[- ]ready|harden|robust(?:ness)?|best practices|clean ?up|refactor|moderni[sz]e|overhaul|rearchitect|rewrite)\b/i;
 
@@ -296,6 +327,11 @@ export function classifyIntent(text: string, mode: VoltMode, context: IIntentCon
 	if (wantsScratch) { signals.push('scratch'); }
 	const wantsNote = NOTE_INTENT.test(raw);
 	if (wantsNote) { signals.push('note'); }
+	const carried = CARRIES_ON.test(raw.trim()) ? context.prior : undefined;
+	const wantsOffice = OFFICE_INTENT.test(raw) || !!carried?.wantsOffice;
+	if (wantsOffice) { signals.push('office'); }
+	const wantsMotion = MOTION_INTENT.test(raw) || !!carried?.wantsMotion;
+	if (wantsMotion) { signals.push('motion'); }
 	const wantsDevice = surfaceSkills.has('device') || DEVICE_INTENT.test(raw);
 	if (wantsDevice) { signals.push('device'); }
 
@@ -389,6 +425,8 @@ export function classifyIntent(text: string, mode: VoltMode, context: IIntentCon
 		...(wantsDocument ? { wantsDocument } : {}),
 		...(wantsScratch ? { wantsScratch } : {}),
 		...(wantsNote ? { wantsNote } : {}),
+		...(wantsOffice ? { wantsOffice } : {}),
+		...(wantsMotion ? { wantsMotion } : {}),
 		...(wantsDevice ? { wantsDevice } : {}),
 		...(wantsServices ? { wantsServices } : {}),
 		...(wantsLongJob ? { wantsLongJob } : {}),

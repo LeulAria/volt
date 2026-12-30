@@ -49,7 +49,7 @@ import { openPullRequest } from './agentPullRequestUi.js';
 import { showAgentGitCommitDialog } from './agentGitCommitDialog.js';
 import { IVoltStdioService } from '../../../../../platform/voltStdio/common/voltStdio.js';
 import { reviewBuildEntries } from '../review/buildEntryReview.js';
-import { resolveRunModelRef } from '../../../../services/voltRuntime/common/models/modelAccess.js';
+import { runModelRef } from '../../common/agentRunModel.js';
 
 export const IAgentGitActionsService = createDecorator<IAgentGitActionsService>('agentGitActionsService');
 
@@ -387,10 +387,7 @@ export class AgentGitActionsService extends Disposable implements IAgentGitActio
 			// The review appears at once, generating, instead of only when the agent gets to it.
 			review?.plans.startDrafting(sessionId);
 			// The chat's model: without one the turn falls back to the native agent, not what the chat runs on.
-			const modelRef = resolveRunModelRef({
-				chat: this.orchestrator.getThread(sessionId)?.modelRef,
-				lastUsed: this.runtime.getActiveCatalogRef(),
-			}, this.runtime.listCatalog());
+			const modelRef = runModelRef(this.runtime, this.configurationService, { chat: this.orchestrator.getThread(sessionId)?.modelRef });
 			return this.orchestrator.submit(sessionId, { text, display, ...(modelRef ? { modelRef } : {}) }, 'auto').catch(err => {
 				review?.plans.stopDrafting(sessionId);
 				this.notificationService.error(localize('voltGit.askFailed', "Could not ask the agent: {0}", err instanceof Error ? err.message : String(err)));

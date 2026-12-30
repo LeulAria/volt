@@ -1,43 +1,46 @@
 import {
-  BoxGeometry,
   CircleGeometry,
-  CylinderGeometry,
-  ExtrudeGeometry,
   Float32BufferAttribute,
   Group,
   Mesh,
   MeshBasicMaterial,
-  MeshPhysicalMaterial,
-  MeshStandardMaterial,
   Plane,
   Raycaster,
-  Shape,
   ShapeGeometry,
   Vector2,
   Vector3,
   type Camera,
   type BufferGeometry,
+  type Material,
   type Texture,
 } from "three";
+import {
+  createBottomPorts,
+  createButton,
+  createFlash,
+  createHardwareMaterials,
+  createLens,
+  frameProfile,
+  frameStrip,
+  glassPanel,
+  loft,
+  placeOnEdge,
+  roundedShape,
+  roundOver,
+  type DeviceEdge,
+  type HardwareMaterials,
+} from "./hardware.ts";
 import type { DeviceScreenSize } from "./stream.ts";
 import { IOS_PHONE_SHAPE, type DeviceShapeProfile } from "./shapeProfile.ts";
+import { addScreenGlass } from "./studio.ts";
 
 const SCREEN_HEIGHT = 2.2;
-
-function roundedPath(width: number, height: number, radius: number, path = new Shape()) {
-  const x = -width / 2;
-  const y = -height / 2;
-  path.moveTo(x + radius, y);
-  path.lineTo(x + width - radius, y);
-  path.quadraticCurveTo(x + width, y, x + width, y + radius);
-  path.lineTo(x + width, y + height - radius);
-  path.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
-  path.lineTo(x + radius, y + height);
-  path.quadraticCurveTo(x, y + height, x, y + height - radius);
-  path.lineTo(x, y + radius);
-  path.quadraticCurveTo(x, y, x + radius, y);
-  return path;
-}
+/** The frame's front edge, the black border's surface on it, and the lit display on that. */
+const FRAME_FRONT = 0.0395;
+const BORDER_FRONT = 0.0415;
+const DISPLAY_FRONT = 0.043;
+/** How much metal shows around the glass, front and back. */
+const FRAME_LIP = 0.013;
 
 export function phoneDisplayLayout(
   screen: DeviceScreenSize | null,
@@ -64,6 +67,99 @@ export function phoneDisplayLayout(
   };
 }
 
+/** The cameras on the back, facing +z with the back's surface at zero. */
+function createRearCamera(camera: DeviceShapeProfile["camera"], materials: HardwareMaterials) {
+  const group = new Group();
+  group.name = "rear-camera";
+  const { width, height, radius, rise } = camera;
+  const add = (geometry: BufferGeometry, material: Material, z = 0) => {
+    const mesh = new Mesh(geometry, material);
+    mesh.position.z = z;
+    group.add(mesh);
+    return mesh;
+  };
+  // Where lenses and small windows stand inside the housing's outline.
+  let floor = 0;
+  if (camera.style === "plateau") {
+    // Flares out of the back in one piece, as the glass is milled.
+    add(
+      loft(
+        width,
+        height,
+        radius,
+        [
+          [-0.012, -0.001],
+          [-0.005, 0.001],
+          [-0.001, 0.005],
+          [0, 0.009],
+          ...roundOver(0, rise - 0.009, 0.01, 0.009, 7),
+          [0.012, rise],
+          [0.03, rise],
+        ],
+        true,
+        24,
+      ),
+      materials.plateau,
+    ).name = "camera-plate";
+    floor = rise;
+  } else if (camera.style === "bar") {
+    add(
+      loft(
+        width,
+        height,
+        radius,
+        [
+          [0, -0.002],
+          ...roundOver(0, rise - 0.01, 0.012, 0.01, 8),
+          [0.015, rise],
+          [0.0165, rise - 0.0015],
+          [0.0165, rise - 0.026],
+        ],
+        false,
+        28,
+      ),
+      materials.polish,
+    ).name = "camera-plate";
+    floor = rise - 0.025;
+    const inner = [width - 0.033, height - 0.033, radius - 0.0165] as const;
+    add(loft(...inner, [[0, floor - 0.001], [0, floor]], true, 28), materials.plate);
+    // One pane over every camera.
+    const pane = loft(...inner, [[0, rise - 0.0035], [0.004, rise - 0.0025], [0.012, rise - 0.0025]], true, 28);
+    add(pane, materials.cover).renderOrder = 1;
+  }
+  const shared = camera.style === "bar";
+  for (const [x, y, lensRadius] of camera.lenses) {
+    const lens = createLens(
+      lensRadius ?? camera.lensRadius,
+      shared ? 0.021 : camera.style === "lenses" ? rise : 0.024,
+      !shared,
+      materials,
+    );
+    lens.position.set(x, y, floor);
+    group.add(lens);
+  }
+  const surfaceAt = (x: number, y: number) =>
+    camera.style !== "lenses" && Math.abs(x) < width / 2 && Math.abs(y) < height / 2
+      ? floor + 0.0012
+      : 0.0012;
+  const place = (object: Group | Mesh, [x, y]: readonly [number, number]) => {
+    object.position.set(x, y, surfaceAt(x, y));
+    group.add(object);
+  };
+  if (camera.flash) place(createFlash(shared ? 0.026 : 0.034, materials), camera.flash);
+  if (camera.sensor) {
+    const sensor = new Group();
+    const window = new Mesh(new CircleGeometry(0.027, 32), materials.bezel);
+    const element = new Mesh(new CircleGeometry(0.013, 24), materials.coating);
+    element.position.z = 0.0006;
+    sensor.add(window, element);
+    place(sensor, camera.sensor);
+  }
+  if (camera.microphone)
+    place(new Mesh(new CircleGeometry(0.0085, 16), materials.hole), camera.microphone);
+  return group;
+}
+
 export function createPhoneScene(
   texture: Texture,
   layout: ReturnType<typeof phoneDisplayLayout>,
@@ -77,129 +173,100 @@ export function createPhoneScene(
   const width = screenWidth + profile.bezel * 2;
   const height = SCREEN_HEIGHT + profile.bezel * 2;
   const backZ = 0.01 - profile.depth;
-  const metal = new MeshStandardMaterial({ color: 0xb5bcc7, metalness: 0.88, roughness: 0.27 });
-  const glass = new MeshPhysicalMaterial({
-    color: 0x141820,
-    metalness: 0.15,
-    roughness: 0.2,
-    clearcoat: 1,
-  });
-  const backMaterial = new MeshStandardMaterial({
-    color: profile.backColor,
-    metalness: 0.45,
-    roughness: 0.32,
-  });
-  const lensMaterial = new MeshPhysicalMaterial({
-    color: 0x071326,
-    metalness: 0.6,
-    roughness: 0.12,
-    clearcoat: 1,
-  });
-  const materials = [metal, glass, backMaterial, lensMaterial];
+  const middle = (FRAME_FRONT + backZ) / 2;
+  const materials = createHardwareMaterials(profile.finish);
 
-  const body = new Mesh(
-    new ExtrudeGeometry(roundedPath(width, height, profile.bodyRadius), {
-      depth: profile.depth,
-      bevelEnabled: true,
-      bevelSize: 0.012,
-      bevelThickness: 0.012,
-      bevelSegments: 3,
-      steps: 1,
-      curveSegments: 12,
-    }),
-    metal,
-  );
-  body.position.z = 0.025 - profile.depth;
+  const section = frameProfile(backZ, FRAME_FRONT, profile.edge);
+  const body = new Mesh(loft(width, height, profile.bodyRadius, section, false, 24), materials.metal);
+  body.name = "device-frame";
   orientation.add(body);
+  const paneWidth = width - FRAME_LIP * 2;
+  const paneHeight = height - FRAME_LIP * 2;
+  const paneRadius = profile.bodyRadius - FRAME_LIP;
   const face = new Mesh(
-    new ShapeGeometry(roundedPath(width - 0.014, height - 0.014, profile.bodyRadius - 0.01), 16),
-    glass,
+    glassPanel(paneWidth, paneHeight, paneRadius, BORDER_FRONT),
+    materials.bezel,
   );
-  face.position.z = 0.04;
   orientation.add(face);
-  const back = new Mesh(
-    new ShapeGeometry(roundedPath(width - 0.012, height - 0.012, profile.bodyRadius - 0.01), 16),
-    backMaterial,
-  );
+  const back = new Mesh(glassPanel(paneWidth, paneHeight, paneRadius, 0.002), materials.back);
   back.name = "device-back";
   back.rotation.y = Math.PI;
   back.position.z = backZ;
   orientation.add(back);
 
   const screenGeometry = new ShapeGeometry(
-    roundedPath(screenWidth, SCREEN_HEIGHT, profile.screenRadius),
-    20,
+    roundedShape(screenWidth, SCREEN_HEIGHT, profile.screenRadius, 24),
   );
   updateDisplayUv(screenGeometry, screenWidth, SCREEN_HEIGHT, layout);
   const screenMaterial = new MeshBasicMaterial({ map: texture, toneMapped: false });
   const display = new Mesh(screenGeometry, screenMaterial);
-  display.position.z = 0.043;
+  display.position.z = DISPLAY_FRONT;
   orientation.add(display);
+  const glass = addScreenGlass(display, 0.0012);
 
-  for (const { edge, offset, length } of profile.buttons) {
-    const button = new Mesh(
-      new BoxGeometry(
-        edge === "top" ? length : 0.026,
-        edge === "top" ? 0.026 : length,
-        profile.depth * 0.65,
-      ),
-      metal,
+  if (profile.island) {
+    const island = new Group();
+    const pill = new Mesh(new ShapeGeometry(roundedShape(0.317, 0.095, 0.0475, 20)), materials.island);
+    const camera = new Mesh(new CircleGeometry(0.0165, 32), materials.barrel);
+    const pupil = new Mesh(new CircleGeometry(0.0105, 24), materials.coating);
+    camera.position.set(0.107, 0, 0.0002);
+    pupil.position.set(0.107, 0, 0.0004);
+    island.add(pill, camera, pupil);
+    // Over the lit image and under the cover glass, which reflects across both.
+    island.position.set(0, SCREEN_HEIGHT / 2 - 0.0775, DISPLAY_FRONT + 0.0004);
+    orientation.add(island);
+  }
+
+  if (profile.earpiece) {
+    const slit = new Mesh(
+      loft(0.19, 0.0075, 0.0075, [[0, 0], [0, 0.0005]], true, 6),
+      materials.barrel,
     );
-    button.position.set(
-      edge === "top" ? offset : (edge === "left" ? -1 : 1) * (width / 2 + 0.015),
-      edge === "top" ? height / 2 + 0.015 : offset,
-      (0.025 + backZ) / 2,
+    slit.position.set(
+      0,
+      SCREEN_HEIGHT / 2 + (profile.bezel - FRAME_LIP) / 2,
+      BORDER_FRONT + 0.0002,
     );
+    orientation.add(slit);
+  }
+
+  const bodyDepth = FRAME_FRONT - backZ;
+  for (const { edge, offset, length, flush } of profile.buttons) {
+    const button = createButton(
+      length,
+      Math.min(0.043, bodyDepth * 0.42),
+      flush ?? false,
+      materials,
+    );
+    placeOnEdge(button, edge, offset, width, height, middle);
     orientation.add(button);
   }
-  const rearCamera = new Group();
-  rearCamera.name = "rear-camera";
+  const strip = (edge: DeviceEdge, offset: number) => {
+    const band = new Mesh(frameStrip(section, 0.0135, middle), materials.band);
+    placeOnEdge(band, edge, offset, width, height, middle);
+    orientation.add(band);
+  };
+  const corner = profile.bodyRadius * 1.28 + 0.02;
+  for (const side of [-1, 1]) {
+    strip("left", side * (height / 2 - corner));
+    strip("right", side * (height / 2 - corner));
+    if (profile.id === "android-phone") strip("top", side * (width / 2 - corner));
+  }
+  if (bodyDepth > 0.07) {
+    const ports = createBottomPorts(profile.ports, materials);
+    placeOnEdge(ports, "bottom", 0, width, height, middle);
+    orientation.add(ports);
+  }
+
+  const rearCamera = createRearCamera(profile.camera, materials);
+  // The back's glass stands just over the frame.
   rearCamera.position.set(
     width / 2 - profile.camera.insetX,
     height / 2 - profile.camera.insetY,
-    back.position.z + 0.001,
+    backZ - 0.002,
   );
   rearCamera.rotation.y = Math.PI;
   orientation.add(rearCamera);
-  const plateFront = 0.025 + 0.007;
-  const ringDepth = 0.025;
-  const cameraPlate = new Mesh(
-    new ExtrudeGeometry(
-      roundedPath(
-        profile.camera.width,
-        profile.camera.height,
-        Math.min(profile.camera.width, profile.camera.height) / 4,
-      ),
-      {
-        depth: 0.025,
-        bevelEnabled: true,
-        bevelSize: 0.009,
-        bevelThickness: 0.007,
-        bevelSegments: 2,
-      },
-    ),
-    backMaterial,
-  );
-  cameraPlate.name = "camera-plate";
-  rearCamera.add(cameraPlate);
-  for (const [x, y] of profile.camera.lenses) {
-    const radius = profile.camera.lensRadius;
-    const ring = new Mesh(new CylinderGeometry(radius + 0.014, radius + 0.014, 0.025, 32), metal);
-    ring.rotation.x = Math.PI / 2;
-    ring.name = "camera-ring";
-    ring.position.set(x, y, plateFront + ringDepth / 2 - 0.003);
-    rearCamera.add(ring);
-    const lens = new Mesh(new CircleGeometry(radius, 32), lensMaterial);
-    lens.name = "camera-lens";
-    lens.position.set(x, y, ring.position.z + ringDepth / 2 + 0.0005);
-    rearCamera.add(lens);
-  }
-  const flashMaterial = new MeshBasicMaterial({ color: 0xf2ead6 });
-  if (profile.camera.flash) {
-    const flash = new Mesh(new CircleGeometry(0.022, 20), flashMaterial);
-    flash.position.set(profile.camera.flash[0], profile.camera.flash[1], plateFront + 0.0005);
-    rearCamera.add(flash);
-  }
 
   let activeLayout = layout;
   const screenPoint = createDisplayProjection(
@@ -221,12 +288,12 @@ export function createPhoneScene(
       updateDisplayUv(screenGeometry, screenWidth, SCREEN_HEIGHT, activeLayout);
     },
     dispose() {
+      glass.dispose();
       root.traverse((object) => {
         if (object instanceof Mesh) object.geometry.dispose();
       });
-      for (const material of materials) material.dispose();
+      materials.dispose();
       screenMaterial.dispose();
-      flashMaterial.dispose();
     },
   };
 }

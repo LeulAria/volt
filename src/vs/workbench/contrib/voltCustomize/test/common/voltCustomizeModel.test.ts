@@ -11,7 +11,7 @@ import {
 	VOLT_BUILTIN_LAYOUTS, VOLT_BUILTIN_LOOKS, voltCustomizeOverrides, voltCustomizeSlug, voltLayoutStateKey, voltLayoutWindowState, VoltSettingScopeLookup,
 } from '../../common/voltCustomizeModel.js';
 import { clampVoltLookValue, VOLT_LOOK_TOKENS, voltLookCssVariable, voltLookCssVariables, voltLookTargetSetting, voltLookToken } from '../../common/voltLookTokens.js';
-import { defaultVoltSlotPlacement, IVoltSlotItem, moveVoltSlotItem, resolveVoltSlotPlacement, unplacedVoltSlotItems, VoltSlotService } from '../../common/voltSlots.js';
+import { defaultVoltSlotPlacement, IVoltSlotItem, moveVoltSlotItem, resetVoltIconColumn, resolveVoltSlotPlacement, unplacedVoltSlotItems, VoltSlotService } from '../../common/voltSlots.js';
 import { decodeVoltContextDrag, encodeVoltContextDrag, voltPartContext, voltPartIdFromContext } from '../../common/voltCustomizeContext.js';
 import { allVoltCustomizeParts } from '../../common/voltCustomizeParts.js';
 
@@ -177,7 +177,7 @@ suite('Volt customize: slots', () => {
 	ensureNoDisposablesAreLeakedInTestSuite();
 
 	// Volt's pages start in the sidebar's icon column, Settings at its bottom; the footer starts empty.
-	const pages = ['volt.chats', 'volt.usage', 'volt.pullRequestsPage', 'volt.fleet', 'volt.automations', 'volt.customize', 'volt.extensionsView'];
+	const pages = ['volt.inbox', 'volt.chats', 'volt.fleet', 'volt.pullRequestsPage', 'volt.automations', 'volt.library', 'volt.usage', 'volt.extensionsView'];
 
 	test('every item starts in its own slot', () => {
 		const placement = defaultVoltSlotPlacement();
@@ -217,6 +217,88 @@ suite('Volt customize: slots', () => {
 		assert.deepStrictEqual(placement['activityBar.top'], pages);
 		assert.deepStrictEqual(placement['activityBar.bottom'], ['volt.settings']);
 		assert.deepStrictEqual(unplacedVoltSlotItems(placement), ['volt.explorer', 'volt.search', 'volt.sourceControl', 'volt.runAndDebug', 'volt.pullRequests', 'volt.extensions']);
+	});
+
+	test('Fleet, Pull Requests and Usage can be hidden and moved like any other page', () => {
+		const hidden = moveVoltSlotItem(defaultVoltSlotPlacement(), undefined, 'volt.fleet', 'hidden');
+		const without = resolveVoltSlotPlacement(undefined, () => true, [], hidden);
+		assert.deepStrictEqual(without['activityBar.top'], pages.filter(id => id !== 'volt.fleet'));
+		assert.deepStrictEqual(without.hidden, ['volt.fleet']);
+		const moved = moveVoltSlotItem(without, hidden, 'volt.fleet', 'activityBar.top', 'volt.extensionsView');
+		assert.deepStrictEqual(resolveVoltSlotPlacement(undefined, () => true, [], moved)['activityBar.top'], ['volt.inbox', 'volt.chats', 'volt.pullRequestsPage', 'volt.automations', 'volt.library', 'volt.usage', 'volt.fleet', 'volt.extensionsView']);
+	});
+
+	test('a saved column order from before keeps its order, and the new items join their neighbours', () => {
+		const user = { 'activityBar.top': ['volt.fleet', 'volt.chats'] };
+		const placement = resolveVoltSlotPlacement(undefined, () => true, [], user);
+		assert.deepStrictEqual(placement['activityBar.top'], ['volt.fleet', 'volt.inbox', 'volt.chats', 'volt.pullRequestsPage', 'volt.automations', 'volt.library', 'volt.usage', 'volt.extensionsView']);
+		assert.deepStrictEqual(user, { 'activityBar.top': ['volt.fleet', 'volt.chats'] });
+		// Every page the column had before, in an order of the user's own.
+		const old = resolveVoltSlotPlacement(undefined, () => true, [], { 'activityBar.top': ['volt.extensionsView', 'volt.usage', 'volt.chats', 'volt.automations'] });
+		assert.deepStrictEqual(old['activityBar.top'], ['volt.library', 'volt.extensionsView', 'volt.usage', 'volt.inbox', 'volt.chats', 'volt.fleet', 'volt.pullRequestsPage', 'volt.automations']);
+	});
+
+	test('a saved layout that names Mission Control, which is gone, resolves without it, and what is stored stays as it was', () => {
+		const saved: { user: Record<string, string[]>; top: string[]; hidden: string[] }[] = [
+			{ user: { 'activityBar.top': ['volt.missionControl'] }, top: pages, hidden: [] },
+			{ user: { hidden: ['volt.missionControl', 'volt.usage'] }, top: pages.filter(id => id !== 'volt.usage'), hidden: ['volt.usage'] },
+			{
+				user: { 'activityBar.top': ['volt.missionControl', 'volt.automations', 'volt.chats'] },
+				top: ['volt.fleet', 'volt.pullRequestsPage', 'volt.automations', 'volt.inbox', 'volt.chats', 'volt.library', 'volt.usage', 'volt.extensionsView'],
+				hidden: [],
+			},
+		];
+		for (const { user, top, hidden } of saved) {
+			const before = JSON.stringify(user);
+			for (const placement of [resolveVoltSlotPlacement(undefined, () => true, [], user), resolveVoltSlotPlacement(user)]) {
+				assert.deepStrictEqual(placement['activityBar.top'], top, before);
+				assert.deepStrictEqual(placement.hidden, hidden, before);
+			}
+			assert.strictEqual(JSON.stringify(user), before);
+		}
+	});
+
+	test('a saved Skills & Plugins button is read as Library, and what is stored stays as it was', () => {
+		const user = { 'activityBar.top': ['volt.customize', 'volt.chats'] };
+		assert.deepStrictEqual(resolveVoltSlotPlacement(undefined, () => true, [], user)['activityBar.top'], ['volt.library', 'volt.inbox', 'volt.chats', 'volt.fleet', 'volt.pullRequestsPage', 'volt.automations', 'volt.usage', 'volt.extensionsView']);
+		assert.deepStrictEqual(user, { 'activityBar.top': ['volt.customize', 'volt.chats'] });
+		assert.deepStrictEqual(resolveVoltSlotPlacement({ hidden: ['volt.customize'] }).hidden, ['volt.library']);
+		// Library's own place wins over the old name's, and it shows once.
+		const both = resolveVoltSlotPlacement(undefined, () => true, [], { 'sidebar.header': ['volt.customize'], 'activityBar.bottom': ['volt.library'] });
+		assert.deepStrictEqual(both['activityBar.bottom'], ['volt.library', 'volt.settings']);
+		assert.ok(!Object.values(both).flat().includes('volt.customize'));
+		assert.strictEqual(Object.values(both).flat().filter(id => id === 'volt.library').length, 1);
+		// Moving Library from there leaves the old name without effect.
+		const next = moveVoltSlotItem(resolveVoltSlotPlacement(undefined, () => true, [], user), user, 'volt.library', 'hidden');
+		assert.deepStrictEqual(resolveVoltSlotPlacement(undefined, () => true, [], next).hidden, ['volt.library']);
+		assert.strictEqual(resetVoltIconColumn({ 'sidebar.header': ['volt.customize'] }), undefined);
+		const service = new VoltSlotService();
+		assert.ok(!service.items.some(item => item.id === 'volt.customize'), 'nothing offers it as a button');
+		service.dispose();
+	});
+
+	test('a feature that is turned off leaves the column, and the rest keeps its order', () => {
+		const without = (...off: string[]) => resolveVoltSlotPlacement(undefined, id => !off.includes(id))['activityBar.top'];
+		assert.deepStrictEqual(without('volt.automations'), pages.filter(id => id !== 'volt.automations'));
+		assert.deepStrictEqual(without('volt.library'), ['volt.inbox', 'volt.chats', 'volt.fleet', 'volt.pullRequestsPage', 'volt.automations', 'volt.usage', 'volt.extensionsView']);
+		assert.deepStrictEqual(without('volt.fleet', 'volt.usage'), ['volt.inbox', 'volt.chats', 'volt.pullRequestsPage', 'volt.automations', 'volt.library', 'volt.extensionsView']);
+		// Library's and Usage's neighbour is off: they go last, still after Automations.
+		assert.deepStrictEqual(without('volt.extensionsView'), ['volt.inbox', 'volt.chats', 'volt.fleet', 'volt.pullRequestsPage', 'volt.automations', 'volt.library', 'volt.usage']);
+	});
+
+	test('Reset Icon Column puts the column back and leaves the other slots alone', () => {
+		const next = resetVoltIconColumn({
+			'activityBar.top': ['volt.library', 'volt.fleet', 'acme.button'],
+			'activityBar.bottom': [],
+			'titlebar.right': ['volt.settings', 'volt.usage', 'acme.chip'],
+			hidden: ['volt.inbox', 'volt.newChat'],
+		});
+		assert.deepStrictEqual(next, { 'titlebar.right': ['acme.chip'], hidden: ['volt.newChat'] });
+		const placement = resolveVoltSlotPlacement(undefined, () => true, [], next);
+		assert.deepStrictEqual(placement['activityBar.top'], pages);
+		assert.deepStrictEqual(placement['activityBar.bottom'], ['volt.settings']);
+		assert.strictEqual(resetVoltIconColumn({ 'activityBar.top': ['volt.library'], hidden: ['volt.inbox'] }), undefined);
+		assert.strictEqual(resetVoltIconColumn(undefined), undefined);
 	});
 
 	test('volt/vscode puts VS Code\'s activity bar together above Volt\'s pages, Settings at its bottom', () => {
@@ -269,6 +351,49 @@ suite('Volt customize: slots', () => {
 		const hidden = resolveVoltSlotPlacement(undefined, () => true, pluginItems, moveVoltSlotItem(placed, next, 'acme.chip', 'hidden'));
 		assert.deepStrictEqual(hidden.hidden, ['acme.chip']);
 		assert.deepStrictEqual(hidden['composer.chips'], []);
+	});
+
+	// `before` is read the same way for Volt's own items and extra ones; these stand in for a new built-in page.
+	const newPages: IVoltSlotItem[] = [
+		{ id: 'test.first', label: 'First', description: 'A new page above another new one', defaultSlot: 'activityBar.top', before: 'test.inbox' },
+		{ id: 'test.inbox', label: 'Inbox', description: 'A new page above Chats', defaultSlot: 'activityBar.top', before: 'volt.chats' },
+	];
+
+	test('a new user gets an anchored item right before its anchor', () => {
+		const placement = resolveVoltSlotPlacement(undefined, () => true, newPages);
+		// Inbox shares the anchor and comes first in Volt's order.
+		assert.deepStrictEqual(placement['activityBar.top'], ['volt.inbox', 'test.first', 'test.inbox', ...pages.slice(1)]);
+	});
+
+	test('in a saved layout an unplaced item joins its anchor, and the stored lists are left alone', () => {
+		const user = { 'activityBar.top': ['volt.usage', 'volt.chats', 'volt.fleet'] };
+		const placement = resolveVoltSlotPlacement(undefined, () => true, newPages, user);
+		assert.deepStrictEqual(placement['activityBar.top'], ['volt.usage', 'volt.inbox', 'test.first', 'test.inbox', 'volt.chats', 'volt.fleet', 'volt.pullRequestsPage', 'volt.automations', 'volt.library', 'volt.extensionsView']);
+		assert.deepStrictEqual(user, { 'activityBar.top': ['volt.usage', 'volt.chats', 'volt.fleet'] });
+		// The layout's own place for it wins over the anchor.
+		const placed = resolveVoltSlotPlacement({ 'activityBar.top': ['volt.chats', 'test.inbox'] }, () => true, newPages);
+		assert.deepStrictEqual(placed['activityBar.top'], ['volt.inbox', 'volt.chats', 'test.first', 'test.inbox', 'volt.fleet', 'volt.pullRequestsPage', 'volt.automations', 'volt.library', 'volt.usage', 'volt.extensionsView']);
+	});
+
+	test('without its anchor in the slot, an item goes last as before', () => {
+		const inbox = [newPages[1]];
+		const rest = pages.filter(id => id !== 'volt.chats');
+		const elsewhere: Record<string, string[]>[] = [{ hidden: ['volt.chats'] }, { 'sidebar.header': ['volt.chats'] }];
+		for (const slots of elsewhere) {
+			assert.deepStrictEqual(resolveVoltSlotPlacement(slots, () => true, inbox)['activityBar.top'], [...rest, 'test.inbox']);
+		}
+		assert.deepStrictEqual(resolveVoltSlotPlacement(undefined, id => id !== 'volt.chats', inbox)['activityBar.top'], [...rest, 'test.inbox'], 'the anchor is turned off');
+	});
+
+	test('an anchored item that is turned off goes nowhere; anchors in a circle still place each item once', () => {
+		const off = resolveVoltSlotPlacement(undefined, id => id !== 'test.inbox', newPages);
+		assert.deepStrictEqual(off['activityBar.top'], [...pages, 'test.first']);
+		const circle: IVoltSlotItem[] = [
+			{ id: 'a', label: 'a', description: '', defaultSlot: 'titlebar.left', before: 'b' },
+			{ id: 'b', label: 'b', description: '', defaultSlot: 'titlebar.left', before: 'a' },
+			{ id: 'c', label: 'c', description: '', defaultSlot: 'titlebar.left', before: 'c' },
+		];
+		assert.deepStrictEqual([...resolveVoltSlotPlacement(undefined, () => true, circle)['titlebar.left']].sort(), ['a', 'b', 'c']);
 	});
 
 	test('the slot service adds plugin items and the user\'s moves to the layout\'s slots', () => {

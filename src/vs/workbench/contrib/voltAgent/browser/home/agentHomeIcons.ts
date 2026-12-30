@@ -239,6 +239,35 @@ function createHomeStrokeIcon(extraClass: string, paths: readonly string[], stro
 	return el;
 }
 
+/** Three stacked layers: a chat's Artifacts row. */
+const AGENT_HOME_ARTIFACTS_ICON_PATHS = [
+	'M8.64298 3.14559L6.93816 3.93362C4.31272 5.14719 3 5.75397 3 6.75C3 7.74603 4.31272 8.35281 6.93817 9.56638L8.64298 10.3544C10.2952 11.1181 11.1214 11.5 12 11.5C12.8786 11.5 13.7048 11.1181 15.357 10.3544L17.0618 9.56638C19.6873 8.35281 21 7.74603 21 6.75C21 5.75397 19.6873 5.14719 17.0618 3.93362L15.357 3.14559C13.7048 2.38186 12.8786 2 12 2C11.1214 2 10.2952 2.38186 8.64298 3.14559Z',
+	'M20.788 11.0972C20.9293 11.2959 21 11.5031 21 11.7309C21 12.7127 19.6873 13.3109 17.0618 14.5072L15.357 15.284C13.7048 16.0368 12.8786 16.4133 12 16.4133C11.1214 16.4133 10.2952 16.0368 8.64298 15.284L6.93817 14.5072C4.31272 13.3109 3 12.7127 3 11.7309C3 11.5031 3.07067 11.2959 3.212 11.0972',
+	'M20.3767 16.2661C20.7922 16.5971 21 16.927 21 17.3176C21 18.2995 19.6873 18.8976 17.0618 20.0939L15.357 20.8707C13.7048 21.6236 12.8786 22 12 22C11.1214 22 10.2952 21.6236 8.64298 20.8707L6.93817 20.0939C4.31272 18.8976 3 18.2995 3 17.3176C3 16.927 3.20778 16.5971 3.62334 16.2661',
+] as const;
+/** An artifact folder row, folded. */
+const AGENT_HOME_ARTIFACT_FOLDER_ICON_PATH = 'M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2';
+/** An artifact folder row, open. */
+const AGENT_HOME_ARTIFACT_FOLDER_OPEN_ICON_PATH = 'M3.74999 9.77602C3.86203 9.7589 3.97698 9.75 4.09426 9.75H19.9057C20.023 9.75 20.138 9.7589 20.25 9.77602M3.74999 9.77602C2.55399 9.9588 1.68982 11.0788 1.86688 12.3182L2.72402 18.3182C2.88237 19.4267 3.83169 20.25 4.95141 20.25H19.0486C20.1683 20.25 21.1176 19.4267 21.276 18.3182L22.1331 12.3182C22.3102 11.0788 21.446 9.9588 20.25 9.77602M3.74999 9.77602V6C3.74999 4.75736 4.75735 3.75 5.99999 3.75H9.87867C10.2765 3.75 10.658 3.90804 10.9393 4.18934L13.0607 6.31066C13.342 6.59197 13.7235 6.75 14.1213 6.75H18C19.2426 6.75 20.25 7.75736 20.25 9V9.77602';
+
+/** Lucide messages-square: two speech bubbles, one behind the other (Related Chats in the side toolbar, Side Chats under a chat). */
+export const AGENT_HOME_SIDE_CHATS_ICON_PATHS = [
+	'M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z',
+	'M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1',
+] as const;
+
+export function createHomeSideChatsIcon(): HTMLElement {
+	return createHomeStrokeIcon('side-chats', AGENT_HOME_SIDE_CHATS_ICON_PATHS, '1.2');
+}
+
+export function createHomeArtifactsIcon(): HTMLElement {
+	return createHomeStrokeIcon('artifacts', AGENT_HOME_ARTIFACTS_ICON_PATHS, '1.2');
+}
+
+export function createHomeArtifactFolderIcon(open: boolean): HTMLElement {
+	return createHomeStrokeIcon(open ? 'artifact-folder-open' : 'artifact-folder', [open ? AGENT_HOME_ARTIFACT_FOLDER_OPEN_ICON_PATH : AGENT_HOME_ARTIFACT_FOLDER_ICON_PATH], '1.2');
+}
+
 export function createHomeFoldersIcon(): HTMLElement {
 	return createHomeStrokeIcon('folders', AGENT_HOME_FOLDERS_ICON_PATHS, '1');
 }
@@ -308,10 +337,36 @@ export function createHomePullRequestsIcon(): HTMLElement {
 	return createHomeStrokeIcon('pull-requests', AGENT_HOME_PULL_REQUESTS_ICON_PATHS, '1.5');
 }
 
-/** Lucide inbox for the footer's Fleet: what waits on you lands here. */
-export const AGENT_HOME_FLEET_ICON_PATHS = [
+/** Lucide inbox: what waits on you lands here. */
+export const AGENT_HOME_INBOX_ICON_PATHS = [
 	'M22 12h-6l-2 3h-4l-2-3H2',
 	'M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z',
+] as const;
+
+export function createHomeInboxIcon(): HTMLElement {
+	return createHomeStrokeIcon('inbox', AGENT_HOME_INBOX_ICON_PATHS, '1.5');
+}
+
+/** Lucide library: books on a shelf. */
+export const AGENT_HOME_LIBRARY_ICON_PATHS = [
+	'm16 6 4 14',
+	'M12 6v14',
+	'M8 8v12',
+	'M4 4v16',
+] as const;
+
+export function createHomeLibraryIcon(): HTMLElement {
+	return createHomeStrokeIcon('library', AGENT_HOME_LIBRARY_ICON_PATHS, '1.5');
+}
+
+/** Fleet: three agents, linked. Many of them at work at once. */
+export const AGENT_HOME_FLEET_ICON_PATHS = [
+	'M12 2.5a3 3 0 1 0 0 6a3 3 0 1 0 0-6z',
+	'M5.5 15a3 3 0 1 0 0 6a3 3 0 1 0 0-6z',
+	'M18.5 15a3 3 0 1 0 0 6a3 3 0 1 0 0-6z',
+	'm10.5 8.1-3.5 7.3',
+	'm13.5 8.1 3.5 7.3',
+	'M8.5 18h7',
 ] as const;
 
 export function createHomeFleetIcon(): HTMLElement {

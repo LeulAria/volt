@@ -219,6 +219,32 @@ suite('Agent markdown helpers', () => {
 	});
 });
 
+suite('Agent answers card', () => {
+	const disposables = ensureNoDisposablesAreLeakedInTestSuite();
+
+	test('files sent with an answer are chips in its text: where it names them, else after it', () => {
+		const store = disposables.add(new DisposableStore());
+		const opened: string[] = [];
+		const instantiationService = { invokeFunction: () => [] };
+		const ctx = { store, blockState: {}, onScroll: () => { }, instantiationService, onOpenPath: (path: string) => opened.push(path) } as unknown as IBlockRenderContext;
+		const host = document.createElement('div');
+		renderAgentBlock(host, {
+			id: 'q1', type: 'answers', status: 'complete', requestId: 'r1', outcome: 'answered', items: [
+				{ question: 'Layout?', answer: 'Like spec.pdf but wider', attachments: [{ kind: 'file', name: 'notes.txt', size: 2048, path: '/att/2.txt' }, { kind: 'file', name: 'spec.pdf', size: 10, path: '/att/1.pdf' }] },
+				{ question: 'Logo?', answer: '', attachments: [{ kind: 'file', name: 'logo.ai', size: 5, path: '/att/3.ai' }] },
+			],
+		}, ctx);
+		const answers = [...host.querySelectorAll('.volt-agent-answers-answer')];
+		assert.deepStrictEqual([...answers[0].children].map(child => [child.classList.contains('volt-agent-inline-mention'), child.textContent]), [[false, 'Like '], [true, 'spec.pdf10 B'], [false, ' but wider'], [true, 'notes.txt2 KB']]);
+		assert.deepStrictEqual([...answers[1].children].map(child => child.textContent), ['logo.ai5 B'], 'files alone are the answer');
+		assert.strictEqual(host.querySelector('.volt-agent-answers-files, .volt-agent-answers-file'), null);
+		const chip = answers[0].querySelector<HTMLElement>('.volt-agent-inline-mention')!;
+		assert.deepStrictEqual([...chip.children].map(child => child.className.split(' ')[0]), ['volt-agent-mention-icon', 'volt-agent-mention-pill', 'volt-agent-mention-size']);
+		chip.click();
+		assert.deepStrictEqual(opened, ['/att/1.pdf']);
+	});
+});
+
 suite('Agent approval card', () => {
 	const disposables = ensureNoDisposablesAreLeakedInTestSuite();
 
@@ -460,5 +486,21 @@ suite('Agent transcript run controls', () => {
 		assert.strictEqual(tickElapsed(root, 8000), 1, 'a live counter keeps the chat clock at one second');
 		assert.notStrictEqual(label.firstChild, text);
 		assert.strictEqual(tickElapsed(document.createElement('div'), 8000), 0, 'none: the clock may slow down');
+	});
+	test('a media tool\'s picture is a row under its steps, and the steps stay the live row', () => {
+		const sheet = 'data:image/jpeg;base64,AAAA';
+		const segments: AgentSegment[] = [
+			read('a.ts'),
+			{ kind: 'activity', item: { kind: 'browser', label: 'Inspected media', detail: 'cut.mp4', browserTool: 'media_inspect', callId: 'c1', image: sheet } },
+			{ kind: 'activity', item: { kind: 'browser', label: 'Rendered timeline frame', browserTool: 'studio_render', callId: 'c2', image: 'volt-attachment:abc.jpg' } },
+			{ kind: 'activity', item: { kind: 'browser', label: 'Took screenshot', browserTool: 'browser_screenshot', callId: 'c3', image: sheet } },
+			{ kind: 'text', text: 'Done.' },
+		];
+		const rows = buildTranscriptRows(segments, undefined, false);
+		assert.deepStrictEqual(rows.map(row => row.kind), ['steps', 'media', 'markdown']);
+		const media = rows[1] as Extract<TranscriptRow, { kind: 'media' }>;
+		assert.deepStrictEqual(media.items.map(item => item.callId), ['c1', 'c2'], 'a browser screenshot is not a media picture');
+		const live = buildTranscriptRows(segments.slice(0, 2), undefined, true);
+		assert.deepStrictEqual(live.map(row => [row.kind, row.kind === 'steps' && row.live]), [['steps', true], ['media', false]]);
 	});
 });

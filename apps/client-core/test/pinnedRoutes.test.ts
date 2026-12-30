@@ -101,6 +101,11 @@ suite('B-24: certificate pins on the phone\'s routes', () => {
 		assert.deepEqual(parsePairingLink(`https://192.168.1.20:47823/pair#code=ABCD2345&fp=${PIN}`), { kind: 'code', baseUrl: 'https://192.168.1.20:47823', code: 'ABCD2345', pin: PIN });
 		assert.deepEqual(parsePairingLink(`volt://pair?url=${encodeURIComponent(`https://100.70.1.2:47823/pair#code=ABCD-2345&fp=${PIN}`)}`), { kind: 'code', baseUrl: 'https://100.70.1.2:47823', code: 'ABCD2345', pin: PIN });
 		assert.deepEqual(parsePairingLink(`http://192.168.1.20:47821/pair#code=ABCD2345&fp=${PIN}`), { kind: 'code', baseUrl: 'http://192.168.1.20:47821', code: 'ABCD2345' }, 'a pin means nothing on plain HTTP');
+		// The server's network link: plain HTTP for browsers, plus its TLS port and pin for the app.
+		assert.deepEqual(parsePairingLink(`http://192.168.1.20:47821/pair#code=ABCD2345&tls=47823&fp=${PIN}`), { kind: 'code', baseUrl: 'https://192.168.1.20:47823', code: 'ABCD2345', pin: PIN }, 'the app pairs over the pinned TLS listener');
+		assert.deepEqual(parsePairingLink(`volt://pair?url=${encodeURIComponent(`http://192.168.1.20:47821/pair#code=ABCD2345&tls=47823&fp=${PIN}`)}`), { kind: 'code', baseUrl: 'https://192.168.1.20:47823', code: 'ABCD2345', pin: PIN });
+		assert.deepEqual(parsePairingLink(`http://192.168.1.20:47821/pair#code=ABCD2345&tls=47823`), { kind: 'code', baseUrl: 'http://192.168.1.20:47821', code: 'ABCD2345' }, 'no pin, no upgrade');
+		assert.deepEqual(parsePairingLink(`http://127.0.0.1:47821/pair#code=ABCD2345&tls=47823&fp=${PIN}`), { kind: 'code', baseUrl: 'http://127.0.0.1:47821', code: 'ABCD2345' }, 'this device itself stays on the loopback link');
 		assert.deepEqual(parsePairingLink(`https://192.168.1.20:47823/pair#code=ABCD2345&fp=${PIN.slice(1)}`), { kind: 'code', baseUrl: 'https://192.168.1.20:47823', code: 'ABCD2345' });
 		assert.deepEqual(parsePairingLink(`https://192.168.1.20:47823/pair?fp=${PIN}#code=ABCD2345`), { kind: 'code', baseUrl: 'https://192.168.1.20:47823', code: 'ABCD2345' }, 'the pin comes from the fragment, which no server sees');
 	});

@@ -13,7 +13,7 @@
 
 import { execFileSync } from 'child_process';
 import { createHash } from 'crypto';
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
@@ -77,7 +77,8 @@ try {
 		}
 		mkdirSync(join(out, arch), { recursive: true });
 		rmSync(join(out, arch, 'wxc-exec.exe'), { force: true });
-		renameSync(exe, join(out, arch, 'wxc-exec.exe'));
+		// A copy, not a rename: the temp folder and the output can be on different drives (C: and D: on Windows runners).
+		copyFileSync(exe, join(out, arch, 'wxc-exec.exe'));
 		console.log(`${join(out, arch, 'wxc-exec.exe')} (MXC ${version}, sha256 ${digest})`);
 	}
 } finally {

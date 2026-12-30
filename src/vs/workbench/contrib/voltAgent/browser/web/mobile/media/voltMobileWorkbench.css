@@ -465,9 +465,8 @@
 }
 
 /* The folder trust dialog (voltTrustDialog.ts): one column, the switch on its own line, full-width buttons. */
-.monaco-workbench.volt-mobile-phone .volt-trust-rows {
-	grid-template-columns: minmax(0, 1fr);
-	gap: 10px;
+.monaco-workbench.volt-mobile-phone .volt-trust-row-desc {
+	white-space: normal;
 }
 
 .monaco-workbench.volt-mobile-phone .volt-trust-footer {
@@ -504,8 +503,8 @@
 }
 
 /* ---- Volt Guard's card (sandboxDenialCard.ts): its answers as an even grid -------------------
- * Skip, Allow for This Chat, Allow and Run Outside Sandbox wrapped wherever they fell. On a phone the
- * allows take the first row (Allow, the run's, at the right like a sheet's confirm), Skip and the
+ * Skip, Allow for This Chat, Allow Once and Run Outside Sandbox wrapped wherever they fell. On a phone the
+ * allows take the first row (Allow Once, the run's, at the right like a sheet's confirm), Skip and the
  * critical Run Outside Sandbox the second; each button fills its cell. */
 .monaco-workbench.volt-mobile-phone .volt-sandbox-denial-actions {
 	display: grid;
@@ -596,6 +595,7 @@
 	overflow-y: hidden;
 	padding-bottom: 6px;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 	overscroll-behavior-x: contain;
 }
 
@@ -665,6 +665,7 @@
 .monaco-workbench.volt-mobile-phone .volt-customize-filters {
 	overflow-x: auto;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 }
 
 .monaco-workbench.volt-mobile-phone .volt-customize-filters > * {
@@ -1231,6 +1232,7 @@
 .monaco-workbench.volt-mobile-phone .volt-usage-calendar {
 	overflow-x: auto;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 }
 
 .monaco-workbench.volt-mobile-phone .volt-usage-pager {
@@ -1284,6 +1286,7 @@
 	flex-wrap: nowrap;
 	overflow-x: auto;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 }
 
 .monaco-workbench.volt-mobile-phone .volt-auto-tabs-row > .volt-auto-search {
@@ -1297,12 +1300,14 @@
 	flex-wrap: nowrap;
 	overflow-x: auto;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 }
 
 /* The table keeps its columns and scrolls sideways; its empty line stays the card's width. */
 .monaco-workbench.volt-mobile-phone .volt-auto-card.volt-auto-table {
 	overflow-x: auto;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 }
 
 .monaco-workbench.volt-mobile-phone .volt-auto-card.volt-auto-table > .volt-auto-row {
@@ -1771,6 +1776,7 @@
 	overflow-y: hidden;
 	overscroll-behavior-x: contain;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 	touch-action: pan-x;
 }
 
@@ -1946,9 +1952,7 @@
 	}
 
 	.monaco-list-row.selected .volt-agent-turns-actions,
-	.monaco-list-row.focused .volt-agent-turns-actions,
-	.monaco-list-row.selected .volt-comments-actions,
-	.monaco-list-row.focused .volt-comments-actions {
+	.monaco-list-row.focused .volt-agent-turns-actions {
 		display: block;
 	}
 
@@ -2264,6 +2268,7 @@
 	box-sizing: border-box;
 	overflow-x: auto;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 	border-top: 1px solid var(--volt-wfb-hair);
 }
 

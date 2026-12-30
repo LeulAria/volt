@@ -1,20 +1,16 @@
 // @effect-diagnostics globalTimers:off - Native display handoff has a bounded acknowledgement window.
 import {
-  AmbientLight,
   Box3,
   CanvasTexture,
-  DirectionalLight,
   Euler,
   LinearFilter,
   PerspectiveCamera,
-  PMREMGenerator,
   Quaternion,
   Scene,
   SRGBColorSpace,
   Vector3,
   WebGLRenderer,
 } from "three";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import {
   createDuoScene,
   duoDisplayKey,
@@ -31,6 +27,7 @@ import { createRenderScheduler } from "./renderScheduler.ts";
 import type { DeviceScreenSize } from "./stream.ts";
 import { duoScreenSettled, type DuoPose } from "./duoControl.ts";
 import { createDuoFoldBlur } from "./duoFoldBlur.ts";
+import { createStudio, sharpenModelTextures } from "./studio.ts";
 
 export interface DuoViewer {
   readonly setScreen: (screen: DeviceScreenSize | null) => void;
@@ -91,30 +88,18 @@ export function createDuoViewer(options: {
     antialias: true,
     powerPreference: "low-power",
   });
-  renderer.outputColorSpace = SRGBColorSpace;
   const scene = new Scene();
-  const environment = (() => {
-    const generator = new PMREMGenerator(renderer);
-    const room = new RoomEnvironment();
+  const studio = (() => {
     try {
-      return generator.fromScene(room, 0.04);
+      return createStudio(renderer, scene);
     } catch (cause) {
       for (const surface of surfaces) surface.texture.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       throw cause;
-    } finally {
-      room.dispose();
-      generator.dispose();
     }
   })();
-  scene.environment = environment.texture;
   const camera = new PerspectiveCamera(36, 1, 0.1, 150);
-  const key = new DirectionalLight(0xffffff, 4);
-  key.position.set(-6, 10, 14);
-  const fill = new DirectionalLight(0xc7dcff, 2);
-  fill.position.set(8, -3, -5);
-  scene.add(new AmbientLight(0xffffff, 2.4), key, fill);
   let model: ReturnType<typeof createDuoScene> | null = null;
   let screen: DeviceScreenSize | null = null;
   let readyKey = "";
@@ -245,6 +230,7 @@ export function createDuoViewer(options: {
       performance.now(),
       immediate,
     );
+    studio.updateShadow(model.root);
     updateCamera();
   };
   const moving = () =>
@@ -298,6 +284,7 @@ export function createDuoViewer(options: {
       options.onUnavailable();
     },
     install(loaded) {
+      if (loaded && !disposed) sharpenModelTextures(loaded.asset, renderer);
       const next = loaded
         ? createDuoScene(loaded.asset, { 1: surfaces[0]!.texture, 3: surfaces[1]!.texture })
         : null;
@@ -606,8 +593,7 @@ export function createDuoViewer(options: {
       slot.dispose();
       options.canvas.removeEventListener("webglcontextlost", lost);
       for (const surface of surfaces) surface.texture.dispose();
-      scene.environment = null;
-      environment.dispose();
+      studio.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
     },

@@ -10,9 +10,12 @@ import { planProposalFromArgs, PROPOSE_PLAN_TOOL_NAME } from '../../../../servic
 import type { IVoltRateLimitReading, IVoltToolView } from '../../../../services/voltRuntime/common/events.js';
 import { describeSystemService, type ISandboxDenial } from '../../../../../platform/voltSandbox/common/sandboxDenials.js';
 import { presentOutput, type OutputView } from '../../../../services/voltRuntime/common/harness/adaptiveOutput.js';
+import { isPhantomFileBlock } from '../../common/agentFileChanges.js';
 import { describeHostToolActivity, describeTerminalToolActivity, friendlyToolTitle, hostToolCall, hostToolStepKind } from './agentHostToolActivity.js';
 import type { IWorkCounts, ToolKind } from '../../../../services/voltRuntime/common/harness/workLog.js';
 import type { IRunReceipt } from '../../../../services/voltRuntime/common/harness/proofOfDone.js';
+
+export { isPhantomFileBlock } from '../../common/agentFileChanges.js';
 
 export type AgentBlockStatus = 'streaming' | 'complete' | 'error';
 
@@ -171,8 +174,8 @@ export interface IAnswersBlock extends IAgentBaseBlock {
 	readonly type: 'answers';
 	requestId: string;
 	outcome: 'answered' | 'skipped' | 'cancelled';
-	/** `attachments`: files sent with the answer, shown as chips under it. */
-	items: { question: string; answer: string; attachments?: readonly { name: string; kind: 'image' | 'file'; size: number; path?: string }[] }[];
+	/** `attachments`: files sent with the answer, shown as chips in its text. */
+	items: { question: string; answer: string; attachments?: readonly { name: string; kind: 'image' | 'file'; size: number; path?: string; mime?: string }[] }[];
 	note?: string;
 }
 
@@ -298,7 +301,7 @@ export type AgentSegment =
 	 * Provider or harness status. `supervision` marks a run supervisor's finding (a loop, a stall,
 	 * a budget stop): the transcript draws it as a tray with actions instead of a plain line.
 	 */
-	| { kind: 'notice'; severity: 'info' | 'warning' | 'error'; title: string; description?: string; supervision?: SupervisionKind; sandbox?: ISandboxDenial; /** How often the same refusal came (one card counts them). */ repeats?: number; rateLimit?: IVoltRateLimitReading }
+	| { kind: 'notice'; severity: 'info' | 'warning' | 'error'; title: string; description?: string; supervision?: SupervisionKind; sandbox?: ISandboxDenial; /** How often the same refusal came (one card counts them). */ repeats?: number; rateLimit?: IVoltRateLimitReading; /** The cloud task whose result this is: drawn as its result card (files, Open Diff, Apply Locally). */ cloudTask?: string }
 	/** The agent compacted the conversation here: a divider while it summarizes, then what it kept. */
 	| { kind: 'compaction'; compaction: IAgentCompaction };
 
@@ -1467,14 +1470,6 @@ export function isFileChangeTool(name: string, title?: string, kind?: ToolKind):
 	}
 	const s = `${name} ${title ?? ''}`.toLowerCase().replace(/[_-]+/g, ' ');
 	return MUTATING_TOOL_RE.test(s);
-}
-
-/**
- * A file block that is no file: older chats recorded Volt's own tools as edits (the path was the
- * tool's name, or a stray "}" guessed from its output).
- */
-export function isPhantomFileBlock(block: IFileChangeBlock): boolean {
-	return !/[\p{L}\p{N}]/u.test(block.path) || !!voltHostToolName(block.path);
 }
 
 export function isHiddenExploreToolBlock(block: AgentBlock): boolean {

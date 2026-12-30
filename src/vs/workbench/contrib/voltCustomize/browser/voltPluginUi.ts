@@ -121,6 +121,8 @@ export interface IVoltPluginUiService {
 	setIcon(id: string, icon: string | undefined): Promise<void>;
 	moveItem(itemId: string, slot: VoltSlotId, beforeId?: string): Promise<void>;
 	resetLayout(): Promise<void>;
+	/** Puts the icon column back as Volt ships it; what the user moved elsewhere stays. */
+	resetIconColumn(): Promise<void>;
 
 	/** Opens (or closes, when it is open there) a view in its location. */
 	toggleView(viewId: string, anchor?: HTMLElement): Promise<void>;

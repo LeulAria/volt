@@ -1,0 +1,323 @@
+---
+title: Automations
+description: >-
+  Run an agent on a schedule or when GitHub, Slack, Sentry or another tool sends a webhook: create an automation, set
+  cron schedules, see runs on a calendar, and keep standing orders in a chat.
+icon: CalendarClock
+keywords: [cron job, scheduled agent, recurring task, run every day, webhook trigger, background agent, reminder, standing orders]
+---
+
+An automation is an agent that runs on its own: on a schedule, on an event from your tools, or as a
+[workflow](/docs/tools/workflows). Use one for work you would otherwise have to remember, such as a Monday summary, a
+nightly check or a first look at every new Sentry issue.
+
+<Screenshot src="/docs/shots/tools/automations.webp" alt="The Automations page with its stats, the List, Day, Week and Month views, and starter templates" caption="The Automations page." />
+
+## Open Automations
+
+- Click the **Automations** icon in the sidebar's icon column. The automations list replaces the chat list.
+- Or click **+** in the right panel's tab bar and choose **Automations** to open it beside a chat. Shortcut:
+  <kbd>⌃</kbd><kbd>⌥</kbd><kbd>A</kbd> (Windows and Linux: <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>A</kbd>).
+
+The page shows active automations and runs today, a search box, **Filter**, the views (**List**, **Day**, **Week**,
+**Month**), **Workflows** and **New Automation**.
+
+### Your first automation
+
+While you have no automations, **List** shows a form instead. Say what should run, pick a time under **Every day at**,
+and click **Create**. The automation is switched on and appears selected in the list. For example, type "Summarize
+yesterday's commits and flag anything risky", keep 9:00, and the summary is there each morning. **More Options** takes
+what you typed to the full page, for other triggers and tools. **Start from a template** is right under the form.
+
+The view switch is there from the start. To pick the time on a calendar instead, open **Day**, **Week** or **Month** and
+click an empty time: the new automation opens with that time filled in. The summary, the search box and **All Runs**
+appear once you have an automation.
+
+## Create an automation
+
+<Steps>
+<Step>
+
+### Start
+
+Click **New Automation**, or pick one under **Start from a template** (Docs & Release, Team Updates, Monitoring and
+more).
+
+</Step>
+<Step>
+
+### Name it and pick where it works
+
+Type a **Name**. Choose **Select repository**, or **No Repository** to give each run its own empty folder.
+
+</Step>
+<Step>
+
+### Add a trigger
+
+Under **Triggers**, click **Add Trigger** and choose a [schedule](#schedules) or an [event](#events). Without a trigger
+it runs only when you click **Run Now**.
+
+</Step>
+<Step>
+
+### Write the instructions
+
+Under **Agent Instructions**, describe the job. Pick the **Mode** and the **Model**.
+
+</Step>
+<Step>
+
+### Choose tools
+
+Under **Tools**, add what the run may use.
+
+</Step>
+<Step>
+
+### Save and switch it on
+
+Click **Save** or press <kbd>⌘</kbd><kbd>S</kbd> (<kbd>Ctrl</kbd><kbd>S</kbd>); the button shows **Saved**. Turn the
+**Active** switch on. Until then the calendar shows "Inactive: switch it on to run".
+
+</Step>
+</Steps>
+
+**More actions** has **Duplicate**, **Copy as JSON** and **Delete**.
+
+## Example: a Monday summary of last week's work
+
+| Field | Value |
+| --- | --- |
+| **Name** | Monday summary |
+| **Select repository** | Your app's repository |
+| **Add Trigger** | **Every day** at 08:30, with only Monday picked |
+| **Mode** | **Ask**, so it cannot edit files |
+| **Tools** | **Memories**, **Send to Slack** |
+
+**Agent Instructions**:
+
+```text
+Read the commits merged to main in the last 7 days. Write an update for the whole company:
+at most 6 bullets, what changed for customers first, no file names. Compare it with last
+week's note in your memory and don't repeat an item. Post it to #product-updates.
+```
+
+Click **Save**, then **Run Now**. The run opens as a chat. Adjust the instructions until you like the result, then turn
+**Active** on.
+
+## Example: a first look at every Sentry issue
+
+1. Create an automation on the repository that throws the errors. Click **Add Trigger** and choose the Sentry event.
+2. Paste the trigger's URL and secret into Sentry, as the [table below](#events) says.
+3. Add the **Pull Request** tool and write the instructions. **Insert a webhook field** adds the placeholders:
+
+```text
+A new Sentry issue came in: {{payload.data.issue.title}}
+
+Find the code that throws it and explain the cause in three sentences. If the fix is
+small and you can cover it with a test, open a draft pull request. If not, stop after the
+explanation.
+```
+
+4. Add the snippet **Open a PR only when confident**.
+
+Each new issue starts its own run. **Run History** shows which ones ended with "Opened PR". Field names depend on the
+provider, so check them against a real webhook first.
+
+## Triggers
+
+### Schedules
+
+| Schedule | How to set it |
+| --- | --- |
+| Every few minutes | **Repeat every**, from the **Minutes** and **Hours** lists (1 minute to 12 hours), or **Custom**: `7`, `90 min` or `2h` (minutes by default, 1 minute to 7 days). |
+| Every hour | **Every hour** at a **Minute**. |
+| Every day | **Every day** at a **Time**, on the **Days** you pick. |
+| Cron | A cron expression, or one of the **Cron presets**. |
+| Once | **Once on** a **Date** and **Time**. It does not run again after that. |
+
+A cron expression has five fields: minute, hour, day-of-month, month and day-of-week.
+
+```text
+*/5 * * * *     every 5 minutes
+0 9 * * 1-5     at 09:00, Monday to Friday
+@daily          once a day at midnight
+```
+
+Each schedule has a **Time zone**: **Local**, a **Common** zone, or any from **All Time Zones**. The row previews the
+next run ("Next: ...") or says **Never runs**.
+
+### Events
+
+An event trigger starts a run when a tool sends a webhook. Volt gives the trigger a URL and, for most providers, a
+signing secret.
+
+| Provider | Where to set it up |
+| --- | --- |
+| GitHub | Settings → Webhooks → Add webhook. Paste the URL, content type `application/json`, the secret, and pick the events (or Send me everything). |
+| GitLab | Settings → Webhooks → Add new webhook. Paste the URL and tick Merge request, Comments, Push and Pipeline events. GitLab sends its secret token as is, not a signature; to check it, add `headers.x-gitlab-token = <token>` under **Only when**. |
+| Slack | Slack app: Event Subscriptions → Request URL (Volt answers the challenge), subscribe to `message.channels`, `reaction_added` or `channel_created`. The signing secret is under Basic Information. |
+| Microsoft Teams | Create an Outgoing Webhook with the URL; its security token goes in the secret. Or a Microsoft Graph subscription to channel messages. |
+| Sentry | Settings → Developer Settings → Internal Integration. Set the Webhook URL and enable Issue alerts; the client secret signs requests. |
+| Jira | Settings → System → WebHooks → Create a WebHook. Paste the URL, pick Issue, Comment or Sprint events, and set a secret; Jira signs with it in `X-Hub-Signature`. |
+| Confluence, Bitbucket | Confluence: Settings → Webhooks. Bitbucket: Repository settings → Webhooks, with Pull request and Push events. A secret signs requests in `X-Hub-Signature`. |
+| Linear | Settings → API → Webhooks → New webhook. Resource types Issues and Cycles; copy its signing secret. |
+| PagerDuty | Integrations → Generic Webhooks (v3). Add the URL, choose incident events, and copy the signing secret. |
+| Webhook | POST JSON to the URL from anything. With a secret, sign the body as HMAC-SHA256 in `X-Volt-Signature: sha256=<hex>`. |
+
+Write `{{payload.field}}` in the instructions to use a value from the webhook.
+
+<Callout type="info" title="Webhooks need a public address">
+  A webhook has to reach your computer. Webhook triggers go through [Volt Relay](/docs/remote/relay).
+</Callout>
+
+## The instructions box
+
+It works like the chat composer.
+
+| Control | What it does |
+| --- | --- |
+| `/` | Inserts a skill, an MCP server or a snippet. A `/skill` loads that skill when the run starts. |
+| `@` | Inserts a tool. |
+| **Insert** | The same choices as a menu: **Skill**, **MCP Server**, **Tool**, **Payload Value** and **Snippet**. |
+| **Mode** | **Agent** (plan, build and edit end to end), **Plan** (write an implementation plan, change nothing) or **Ask** (answer questions without making edits). |
+| **Model** | A model, or **Auto**: the model you used last, else your **Default model** setting, else an agent you are signed in to. For example, with only Claude Code connected, a new automation on **Auto** runs on Claude Code. |
+| **Workflow** | **None** sends the instructions to the agent. With a workflow, they become its task input. **Open in Builder** opens it. |
+| **Voice** | Dictate the instructions. |
+
+Snippets add a common sentence:
+
+- **Keep a memory across runs**
+- **End with a short report**
+- **Open a PR only when confident**
+- **Stay quiet when nothing is found**
+- **Insert a webhook field**
+
+## Tools
+
+| Tool | What a run can do with it |
+| --- | --- |
+| **Memories** | Keep notes from one run to the next. |
+| **MCP Server** | Use an MCP server from the project or your home folder. **New Connection** adds one. See [MCP servers](/docs/customize/mcp-servers). |
+| **Pull Request** | Open a pull request, with **Reviewers**. |
+| **PR Comment** | Comment on a pull request. |
+| **Send to Slack** | Post a message to Slack. |
+| **Read Public Slack Channels** | Read public Slack channels. |
+| **Send to Microsoft Teams** | Post a message to Teams. |
+| **Read Microsoft Teams Channels** | Read Teams channels. |
+
+## The calendar
+
+<Screenshot src="/docs/shots/tools/automations-2.webp" alt="The Automations calendar with scheduled and finished runs" caption="Runs on the calendar." />
+
+| View | What it shows |
+| --- | --- |
+| **List** | Every automation with its trigger, tools, status and a Next Run column. |
+| **Day** | A lane per automation, with runs coloured by result. |
+| **Week** | An hour grid. |
+| **Month** | A six-week grid, with weekly and monthly cron schedules on the right days. A busy day shows how many more runs it has. |
+
+- Click an empty time to schedule a new automation, a template, or another time for an existing one.
+- Click a run to open it.
+
+A run is **Scheduled**, **Queued**, **Running**, **Succeeded**, **Failed**, **Stopped**, **Skipped** or **Waiting for a
+usage limit**. "Opened PR" marks a run that opened a pull request.
+
+### Keyboard
+
+| Key | Action |
+| --- | --- |
+| <kbd>←</kbd> <kbd>→</kbd> | Previous or next day, week or month |
+| <kbd>T</kbd> | Today |
+| <kbd>D</kbd> <kbd>W</kbd> <kbd>M</kbd> | Day, Week or Month view |
+| <kbd>+</kbd> <kbd>-</kbd> | Zoom in or out |
+
+### Filter
+
+- **Calendar:** **Filter automations** picks which automations show, with **Show all** and **Include inactive
+  automations**.
+- **List:** **Filter by** narrows by **Status**, **Trigger** and **Tools**. **Clear Filters** resets it.
+
+## Runs
+
+Each run is a chat, so you can read what the agent did and reply to it.
+
+| Control | What it does |
+| --- | --- |
+| **Run Now** | Runs an automation once now. |
+| **Run History** | Lists one automation's runs. |
+| **All Runs** | Lists every run, newest first, with successful and failed totals for the last 24 hours and 7 days. |
+| **Search runs...**, **Filter** | Narrow the list. |
+| **Stop run**, **Stop All Runs** | Stop one run, or all of them. |
+
+The columns are **Automation**, **Trigger**, **Triggered**, **Tools**, **Status** and **Duration**. Click a run to open
+its chat. A failed run also shows in **Needs you** on the [Fleet](/docs/tools/fleet) page.
+
+## Standing orders
+
+A standing order is an automation a chat sets up for itself. Ask for it in a prompt, for example "send a status here
+every 10 minutes". It shows in a strip in that chat:
+
+| Part | Meaning |
+| --- | --- |
+| Schedule and next run | "next in 4m", or "due now" |
+| Last result | "ok 10m ago", "failed 2h ago", "stopped", "running" or "not run yet" |
+| Where it writes | In this chat, in another chat, or "new chat each run" |
+| **Run Now** | Runs it once now. |
+| **Pause**, **Resume** | Keeps it for later without running it. |
+| **Stop** | Removes it from Automations for good. Chats its runs wrote in stay. |
+
+<Callout type="warn" title="Sandboxed chats">
+  A sandboxed chat cannot create standing orders. See [Sandbox](/docs/security/sandbox).
+</Callout>
+
+### Example: watch a rollout from the chat that shipped it
+
+```text
+Every 10 minutes, request https://example.com/health and check the error count in our
+logs. Write one line here. If errors go above 1%, say so clearly and suggest a rollback,
+but don't roll back yourself.
+```
+
+The strip shows "next in 10m", and a short line lands in the chat after each run. When it has been quiet long enough,
+press **Stop**.
+
+## Automations and workflows
+
+An automation sends its instructions to an agent, or runs a workflow. A workflow with a schedule or event trigger is
+carried out by a linked automation, so both share one scheduler and one webhook path. Click **Workflows** on the page to
+open the [workflow library](/docs/tools/workflows).
+
+## Where automations run
+
+Automations run in the agent server, so they keep going when the agent window is closed. See
+[Architecture](/docs/reference/architecture).
+
+## Common questions
+
+<Accordions>
+<Accordion title="Why did my automation not run?">
+  Check that **Active** is on, that it has a trigger, and what the schedule row previews as the next run. A one-time
+  schedule whose time has passed does not run again. A run can also wait for a usage limit.
+</Accordion>
+<Accordion title="What is the shortest schedule?">
+  One minute.
+</Accordion>
+<Accordion title="Can a run open a pull request?">
+  Yes, with the **Pull Request** tool. The snippet **Open a PR only when confident** tells the agent to hold back when
+  it is unsure.
+</Accordion>
+<Accordion title="How do I keep an automation but stop it for now?">
+  Turn **Active** off. For a standing order, choose **Pause**.
+</Accordion>
+</Accordions>
+
+## Next steps
+
+<Cards>
+  <Card title="Workflows" href="/docs/tools/workflows" description="Chain agents, checks and git steps on a canvas." />
+  <Card title="Fleet" href="/docs/tools/fleet" description="See every agent and answer what waits on you." />
+  <Card title="Relay" href="/docs/remote/relay" description="Give webhook triggers a public address." />
+  <Card title="Skills and plugins" href="/docs/customize/skills-and-plugins" description="Skills you can load from an automation's instructions." />
+</Cards>

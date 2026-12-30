@@ -39,6 +39,8 @@ packages:
   - extensions/terminal-suggest
   - extensions/tunnel-forwarding
   - extensions/typescript-language-features
+  - extensions/volt-motion
+  - extensions/volt-office
   - extensions/vscode-api-tests
   - extensions/vscode-colorize-perf-tests
   - extensions/vscode-colorize-tests
@@ -78,6 +80,15 @@ minimumReleaseAgeExclude:
   - playwright*
   - typescript
   - vscode-*-languageservice
+  # Volt: the artifact editors and motion fonts (extensions/volt-office, extensions/volt-motion), pinned exact
+  - '@fontsource-variable/*'
+  - '@fontsource/*'
+  - docx-core
+  - docx-vanilla-viewer
+  - ooxml-core
+  - ooxml-ui
+  - pptx-vanilla-viewer
+  - xlsx-vanilla-viewer
   - vscode-textmate
 strictDepBuilds: true
 sideEffectsCache: false

@@ -160,6 +160,11 @@ function createPlugIcon(): HTMLElement {
 	return createStrokeIcon('plug', ['M9 2v4M15 2v4M7 6h10v5a5 5 0 0 1-10 0V6Z', 'M12 16v6']);
 }
 
+/** The notepad of the + menu's Notes row: the composer's Notes button. */
+export function createNotesIcon(): HTMLElement {
+	return createSurfaceIcon(NOTES_ICON_SHAPES);
+}
+
 /** A + menu row's icon from 24x24 shapes, drawn as the mode icons are. */
 function createSurfaceIcon(shapes: SvgIconShapes): HTMLElement {
 	const el = createStrokeIcon('notes', []);

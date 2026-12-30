@@ -1,0 +1,38 @@
+[
+  {
+    "key": "Cmd+N"
+  },
+  {
+    "wait": 2000
+  },
+  {
+    "key": "Ctrl+Alt+B"
+  },
+  {
+    "wait": 2500
+  },
+  {
+    "type": "localhost:3100"
+  },
+  {
+    "key": "Enter",
+    "after": 3000
+  },
+  {
+    "click": "Design",
+    "after": 1200
+  },
+  {
+    "clickAt": [1000, 265],
+    "after": 1200
+  },
+  {
+    "type": "Make this button green"
+  },
+  {
+    "wait": 600
+  },
+  {
+    "shot": "/private/tmp/vd-shots/raw/workspace/browser-2.png"
+  }
+]

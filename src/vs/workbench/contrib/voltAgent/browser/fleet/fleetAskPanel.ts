@@ -11,54 +11,23 @@ import { Codicon } from '../../../../../base/common/codicons.js';
 import { Emitter, Event } from '../../../../../base/common/event.js';
 import { Disposable, DisposableStore, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
-import { generateUuid } from '../../../../../base/common/uuid.js';
 import { localize } from '../../../../../nls.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { IEditorGroup } from '../../../../services/editor/common/editorGroupsService.js';
-import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
-import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { createVoltButton } from '../chrome/voltButton.js';
 import { AgentEditor } from '../editor/agentEditor.js';
 import { AgentEditorInput } from '../editor/agentEditorInput.js';
-import { IAgentTicketService } from '../tickets/agentTicketService.js';
-import { attachSessionToProject } from '../workspace/agentShell.js';
-import { IAgentWorkspaceService } from '../workspace/agentWorkspace.js';
+import { FleetAskScope, fleetAskSession, forgetFleetAskSession, guideFleetAskSession } from './fleetAskSession.js';
 
 const OPEN_KEY = 'volt.fleet.ask.open';
 const WIDTH_KEY = 'volt.fleet.ask.width';
-const SESSION_KEY = 'volt.fleet.ask.session';
 const DEFAULT_WIDTH = 400;
 const MIN_WIDTH = 320;
 const MAX_WIDTH = 560;
 /** What the page keeps beside the panel, however wide the panel was dragged. */
 const PAGE_MIN_WIDTH = 360;
-
-/** What the Fleet page shows beside the panel: the chat's questions are about it. */
-export type FleetAskScope = 'agents' | 'tickets';
-
-const LISTS = [
-	'Answer every list (chats, subagents, queued messages, background processes, issues) with `ui_render`: one `list` component whose `items` each have an `id`, a `title`, a short `detail` (state, project, what it is doing or waiting for), a `value` (age or count) and an `icon`. Call `ui_components` once for the exact props, and for how a row offers actions such as "Open chat" or "Open issue". Never write such a list as a markdown list or table.',
-	'Keep prose to a sentence or two around the list: what it shows, and what stands out. Say so plainly when there is nothing to list.',
-	'You only report here: start, stop, message or change a chat or an issue only when the user asks for exactly that.',
-].join('\n');
-
-/** The first message's hidden lead: who the chat is, the tools that answer and how answers look. */
-function guidance(scope: FleetAskScope): string {
-	if (scope === 'tickets') {
-		return [
-			'You are the Fleet assistant on Volt\'s Fleet page, Issues tab. The user asks about the issues of their projects\' tracker: which need them, what is in review, what the backlog holds, what an issue\'s chats are doing.',
-			'Read the tracker with the volt MCP ticket tools: `list_tickets` for the issues (filter by state or assignee), `read_ticket` for one issue with its description, comments and the Volt chats linked to it. For what a linked chat is doing use `thread_inspect` and `thread_read`; `fleet_status` gives every chat at once.',
-			LISTS,
-		].join('\n');
-	}
-	return [
-		'You are the Fleet assistant on Volt\'s Fleet page, Agents tab. The user asks about their agents: which chats are active, what waits for them, what failed, what one chat or background process is doing.',
-		'Read the fleet with the volt MCP tools: `fleet_status` (every chat with its state, subagents, queue and background processes), `fleet_find` and `thread_list` to find chats, `thread_inspect` for one chat\'s state, `thread_read` for what it said, `queue_list` for queued messages. For issues use the ticket tools (`list_tickets`, `read_ticket`).',
-		LISTS,
-	].join('\n');
-}
 
 function suggestions(scope: FleetAskScope): { readonly label: string; readonly icon: ThemeIcon }[] {
 	return scope === 'tickets' ? [
@@ -109,14 +78,10 @@ export class FleetAskPanel extends Disposable {
 		private readonly group: IEditorGroup,
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
 		@IStorageService private readonly storage: IStorageService,
-		@IAgentHistoryService private readonly history: IAgentHistoryService,
-		@IVoltSessionContextService private readonly sessionContext: IVoltSessionContextService,
-		@IAgentWorkspaceService private readonly workspace: IAgentWorkspaceService,
 	) {
 		super();
 		this.open = storage.getBoolean(OPEN_KEY, StorageScope.PROFILE, false);
 		this.width = this.clamp(storage.getNumber(WIDTH_KEY, StorageScope.PROFILE, DEFAULT_WIDTH));
-		this.sessionId = storage.get(SESSION_KEY, StorageScope.PROFILE) || undefined;
 
 		this.element = append(root, $('.volt-fleet-ask'));
 		this.element.setAttribute('role', 'complementary');
@@ -243,30 +208,17 @@ export class FleetAskPanel extends Disposable {
 			this.release();
 			return;
 		}
-		if (this.chat && this.boundId && this.boundId === this.sessionId) {
+		// Asked every time: another window shares the stored chat, and may have started a new one.
+		const sessionId = this.sessionId = this.instantiationService.invokeFunction(fleetAskSession);
+		if (this.chat && this.boundId === sessionId) {
 			this.layoutChat();
 			return;
 		}
-		void this.bind();
+		void this.bind(sessionId);
 	}
 
-	/** The panel's chat: the one kept from last time, else a new one in the project the window is on. */
-	private session(): string {
-		if (!this.sessionId) {
-			this.sessionId = `agent-${generateUuid()}`;
-			this.storage.store(SESSION_KEY, this.sessionId, StorageScope.PROFILE, StorageTarget.USER);
-		}
-		const project = this.sessionContext.activeProject;
-		// A chat with no project gets its own folder with its first message (AgentEditor does that).
-		if (project && !this.sessionContext.bindingFor(this.sessionId)) {
-			attachSessionToProject(this.sessionContext, this.workspace, this.history, this.sessionId, project);
-		}
-		return this.sessionId;
-	}
-
-	private async bind(): Promise<void> {
+	private async bind(sessionId: string): Promise<void> {
 		const seq = ++this.binding;
-		const sessionId = this.session();
 		const editor = this.chat ?? this.createChat();
 		this.boundId = undefined;
 		// The chat's own input: never ours to dispose; a panel that opens the chat takes it over, and it comes back here after.
@@ -377,9 +329,7 @@ export class FleetAskPanel extends Disposable {
 	}
 
 	private setGuidance(sessionId: string): void {
-		const tickets = this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IAgentTicketService));
-		// Rides with the chat's first message, and is not said again once a turn heard it.
-		tickets?.setHandoff(sessionId, guidance(this.scope));
+		this.instantiationService.invokeFunction(guideFleetAskSession, sessionId, this.scope);
 	}
 
 	private ask(text: string): void {
@@ -400,7 +350,7 @@ export class FleetAskPanel extends Disposable {
 			return;
 		}
 		this.sessionId = undefined;
-		this.storage.remove(SESSION_KEY, StorageScope.PROFILE);
+		this.instantiationService.invokeFunction(forgetFleetAskSession);
 		this.focusPending = true;
 		this.release();
 		this.sync();

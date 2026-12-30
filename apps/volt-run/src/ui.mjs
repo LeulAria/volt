@@ -131,7 +131,8 @@ export class Status {
  */
 export async function qrLines(text) {
 	const { default: qrcode } = await import('../../../src/vs/workbench/contrib/voltSettings/browser/vendor/qrcode.js');
-	const qr = qrcode(0, 'L');
+	// The same error correction as the QR code Add a Device draws.
+	const qr = qrcode(0, 'M');
 	qr.addData(text);
 	qr.make();
 	const size = qr.getModuleCount();

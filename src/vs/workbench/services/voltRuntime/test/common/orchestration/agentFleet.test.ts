@@ -29,6 +29,12 @@ suite('Volt fleet: projects, servers, groups and routing', () => {
 		assert.deepStrictEqual(matchProject(ALL, 'vol').ambiguous, [VOLT, SERVER]);
 		assert.deepStrictEqual(matchProject(ALL, 'nothing-like-it'), {});
 		assert.deepStrictEqual(matchProject(ALL, '  '), {});
+		// `#handle` is a whole handle and nothing else; without the `#` it comes after the name.
+		const named = [{ ...SHOP, handle: 'volt' }, { ...VOLT, handle: 'editor' }];
+		assert.strictEqual(matchProject(named, '#Volt').project, named[0]);
+		assert.strictEqual(matchProject(named, 'volt').project, named[1]);
+		assert.strictEqual(matchProject(named, 'editor').project, named[1]);
+		assert.deepStrictEqual(matchProject(named, '#edit'), {});
 	});
 
 	/**
@@ -227,6 +233,12 @@ suite('Volt fleet: projects, servers, groups and routing', () => {
 		assert.deepStrictEqual(describeRelations(relationsOf('agent-x', origins, forks), link), ['Chats that build on it: <agent-b>']);
 		assert.deepStrictEqual(describeRelations(relationsOf('agent-f', origins, forks), link), ['Forked from <agent-a>']);
 		assert.deepStrictEqual(describeRelations(relationsOf('agent-z', origins, forks), link), []);
+	});
+
+	test('a chat app thread a chat came from survives a round trip; a malformed one is dropped, not the record', () => {
+		const origins = withThreadOrigin([], { id: 'agent-b', source: { kind: 'channel', channel: 'slack', conversation: 'C1', thread: '17.2', person: 'U7' }, at: 1 });
+		assert.deepStrictEqual(parseThreadOrigins(JSON.stringify(origins)), origins);
+		assert.deepStrictEqual(parseThreadOrigins('[{"id":"a","at":1,"source":{"kind":"channel","channel":"slack"}},{"id":"b","at":2,"source":null}]'), [{ id: 'a', at: 1 }, { id: 'b', at: 2 }]);
 	});
 
 	test('two checkouts changing one file, and two chats working in one checkout, are both named', () => {

@@ -15,6 +15,7 @@ import { readableModelLabel } from '../../../../services/voltRuntime/common/mode
 import { buildTaskPrompt, modeForTaskRole, newTaskId } from '../../../../services/voltRuntime/common/orchestration/agentTasks.js';
 import type { IAgentOrchestratorService } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
 import { formatElapsed, IOrchAgentRow, OrchAgentRowState } from '../../../../services/voltRuntime/common/orchestration/orchestratorViews.js';
+import { friendlyToolTitle } from '../blocks/agentHostToolActivity.js';
 import { AGENT_HOME_NEW_CHAT_ICON_PATH, createHomeStatusBadgeIcon } from '../home/agentHomeIcons.js';
 import { AgentTooltip, IAgentTooltipRow } from './agentTooltip.js';
 
@@ -207,7 +208,8 @@ export function subagentView(row: IOrchAgentRow, providerFor: (modelRef: string 
 		...(kindLabel ? { kindLabel } : {}),
 		state: row.state,
 		stateLabel: row.stateLabel,
-		...(row.detail ? { detail: row.detail } : {}),
+		// The step it is on is often a tool's raw name ("mcp__volt__instant_grep"): shown in words.
+		...(row.detail ? { detail: friendlyToolTitle(row.detail) ?? row.detail } : {}),
 		...(row.startedAt !== undefined ? { startedAt: row.startedAt } : {}),
 		...(row.endedAt !== undefined ? { endedAt: row.endedAt } : {}),
 		openable: row.openable,

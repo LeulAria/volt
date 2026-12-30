@@ -323,7 +323,6 @@
 	overflow-x: hidden;
 	overflow-y: auto;
 	overscroll-behavior: contain;
-	scrollbar-width: thin;
 }
 
 .monaco-workbench.volt-layout-agent .volt-agent-thread > .monaco-scrollable-element > .volt-agent-quick-open-actions.collapsed {
@@ -365,7 +364,6 @@
 	overflow-x: hidden;
 	overflow-y: auto;
 	overscroll-behavior: contain;
-	scrollbar-width: thin;
 	border-color: var(--vscode-menu-border, var(--vscode-widget-border, color-mix(in srgb, var(--vscode-foreground) 10%, transparent)));
 	border-radius: 10px;
 	background: var(--vscode-menu-background, var(--vscode-editorWidget-background));
@@ -396,6 +394,11 @@
 	width: 228px;
 	color: var(--vscode-sideBar-foreground, var(--vscode-foreground));
 	-webkit-app-region: no-drag;
+}
+
+/* Except while the new chat waits on work that reports progress (a cloud machine starting for it). */
+.monaco-workbench.volt-layout-agent .volt-agent-editor-main > .volt-agent-quick-open-actions.has-progress:not(.user-hidden) {
+	display: flex;
 }
 
 .monaco-workbench.volt-layout-agent .volt-agent-editor-main > .volt-agent-quick-open-actions.collapsed {
@@ -519,7 +522,6 @@
 	max-height: 156px;
 	overflow-x: hidden;
 	overflow-y: auto;
-	scrollbar-width: thin;
 }
 
 .volt-agent-dock-tab-list > .volt-agent-dock-row > .volt-agent-dock-row-label {
@@ -960,6 +962,45 @@
 
 .volt-agent-dock-automation-new {
 	color: var(--vscode-descriptionForeground);
+}
+
+/* The chat's cloud machine: the AWS mark, its size, and its state under it. */
+.volt-agent-dock-machine-head {
+	cursor: default;
+	align-items: center;
+}
+
+.volt-agent-dock-machine-head .volt-aws-icon {
+	flex: none;
+	width: 14px;
+	height: 14px;
+}
+
+.volt-agent-dock-machine-text {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	line-height: 15px;
+}
+
+.volt-agent-dock-machine-label,
+.volt-agent-dock-machine-detail {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-agent-dock-machine-detail {
+	font-size: 11px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-dock-machine-remove {
+	color: var(--vscode-errorForeground);
+}
+
+.volt-agent-dock-machine .volt-agent-dock-row.hidden {
+	display: none;
 }
 
 /* System and Context meters have no mark before the name: the bar runs the full width. */

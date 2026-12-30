@@ -3,9 +3,6 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import fs from 'node:fs';
-import crypto from 'node:crypto';
-import { pipeline } from 'node:stream/promises';
 import { SIGNATURE_KINDS, verifySignature } from './signature.mjs';
 import { Store } from './store.mjs';
 import { ineligibleReason, loadScore, pickMachine } from './placement.mjs';
@@ -15,6 +12,8 @@ export const PROTOCOL_VERSION = 1;
 
 /** A machine whose last heartbeat is older than this is offline. */
 export const MACHINE_STALE_MS = 30_000;
+/** A computer whose Volt has been silent this long counts as offline for its fixed link. */
+const ADDRESS_STALE_MS = 90_000;
 /** A claimed delivery that is not acked in this long goes back to `held` (at-least-once). */
 export const DELIVERY_LEASE_MS = 2 * 60_000;
 /** Deliveries kept per hook once handled (held ones are never pruned). */
@@ -50,23 +49,56 @@ export class Relay {
 			maxBlobBytes: 512 * 1024 * 1024,
 			...options,
 		};
-		this.store = new Store(options.dataDir);
-		this.state = this.store.load();
-		if (!this.state.relayId) {
-			this.state.relayId = newId('relay');
+		/** Where the state lives: files under `dataDir`, or any store with the same interface (LibsqlStore). */
+		this.store = options.store ?? new Store(options.dataDir);
+		if (!options.store) {
+			this.store.load();
 		}
 		this.rates = new Map();
 		/** Wrong pairing attempts per source address (times in the last minute). */
 		this.pairFailures = new Map();
 		this.claimWaiters = new Set();
-		this.adminToken = this.loadAdminToken();
+		this.adminToken = undefined;
+		this.sweptAt = 0;
+	}
+
+	/** The store's current state. A transactional store replaces it, so it is never kept. */
+	get state() {
+		return this.store.state;
 	}
 
 	async init() {
-		this.sweep();
-		await this.store.save();
-		this.timer = setInterval(() => this.sweep(), 5_000);
-		this.timer.unref?.();
+		await this.store.open();
+		this.adminToken = await this.store.adminToken();
+		await this.run(async () => {
+			const fresh = !this.state.relayId;
+			if (fresh) {
+				this.state.relayId = newId('relay');
+			}
+			this.sweep();
+			if (fresh || !this.store.transactional) {
+				await this.store.save();
+			}
+		});
+		// With several instances there is no one process to keep time: each request sweeps (sweepIfDue).
+		if (!this.store.transactional) {
+			this.timer = setInterval(() => this.sweep(), 5_000);
+			this.timer.unref?.();
+		}
+	}
+
+	/**
+	 * Runs `fn` as one change of the state. Needed around anything that changes the relay outside
+	 * an HTTP request when the store is transactional; with the file store it is just the call.
+	 */
+	run(fn) {
+		return this.store.transaction(fn);
+	}
+
+	sweepIfDue() {
+		if (Date.now() - this.sweptAt >= 5_000) {
+			this.sweep();
+		}
 	}
 
 	close() {
@@ -74,20 +106,7 @@ export class Relay {
 		for (const waiter of this.claimWaiters) {
 			waiter.resolve(undefined);
 		}
-	}
-
-	loadAdminToken() {
-		const file = this.store.path('admin-token');
-		if (process.env.VOLT_RELAY_ADMIN_TOKEN) {
-			return process.env.VOLT_RELAY_ADMIN_TOKEN;
-		}
-		try {
-			return fs.readFileSync(file, 'utf8').trim();
-		} catch {
-			const token = `vra_${randomToken(24)}`;
-			fs.writeFileSync(file, `${token}\n`, { mode: 0o600 });
-			return token;
-		}
+		this.store.close();
 	}
 
 	info(base) {
@@ -199,6 +218,56 @@ export class Relay {
 
 	//#endregion
 
+	//#region Fixed links to computers
+
+	/**
+	 * Where a paired Volt can be reached now: its tunnel's https address, which changes whenever the
+	 * tunnel restarts. The link it gets back stays the same, so a QR code made from it keeps working.
+	 */
+	async publishAddress(device, body, base) {
+		if (device.kind !== 'client') {
+			throw new HttpError(403, 'Only a paired Volt can publish its address.');
+		}
+		const url = httpsOrigin(body.url);
+		if (!url) {
+			throw new HttpError(400, 'The address must be an https:// origin.');
+		}
+		if (typeof body.environmentId !== 'string' || !/^[\w.-]{4,80}$/.test(body.environmentId)) {
+			throw new HttpError(400, 'environmentId is missing.');
+		}
+		device.address = {
+			// Unguessable and kept for good: the link is only as public as its owner makes it.
+			slug: device.address?.slug ?? randomToken(16),
+			url,
+			environmentId: body.environmentId,
+			name: String(body.name || device.name).slice(0, 80),
+			updatedAt: Date.now(),
+		};
+		await this.store.save();
+		return { link: `${base}/c/${device.address.slug}` };
+	}
+
+	/** The computer stops being reachable through its link; the link itself is kept for the next time. */
+	async clearAddress(device) {
+		if (device.address) {
+			device.address = { ...device.address, url: undefined, updatedAt: Date.now() };
+			await this.store.save();
+		}
+	}
+
+	/** Public: what a link's holder may know. */
+	findAddress(slug) {
+		const device = this.state.devices.find(candidate => candidate.address && !candidate.revokedAt && safeEqual(candidate.address.slug, slug));
+		if (!device) {
+			throw new HttpError(404, 'No computer has this link.');
+		}
+		const { url, name, environmentId, updatedAt } = device.address;
+		const seen = Math.max(updatedAt, this.state.machines.find(machine => machine.id === device.id)?.at ?? 0);
+		return { name, environmentId, url: url ?? null, online: !!url && Date.now() - seen < ADDRESS_STALE_MS };
+	}
+
+	//#endregion
+
 	//#region Machines
 
 	/** A heartbeat from a runner or a Volt client: its load and what it can run. */
@@ -280,6 +349,8 @@ export class Relay {
 			createdAt: hook.createdAt,
 			held: deliveries.filter(delivery => delivery.status === 'held' || delivery.status === 'delivered').length,
 			lastDeliveryAt: deliveries.at(-1)?.receivedAt,
+			// A chat app's hook. Volt also reads from this whether the relay is new enough for them.
+			...(hook.channel ? { channel: { forwardHeaders: hook.channel.forwardHeaders, verifies: !!hook.channel.verifyTokenHash } } : {}),
 		};
 	}
 
@@ -329,6 +400,14 @@ export class Relay {
 				toleranceSec: Number.isFinite(body.signature.toleranceSec) ? body.signature.toleranceSec : undefined,
 			};
 		}
+		if (body.channel && typeof body.channel === 'object') {
+			// A chat app: the owning Volt holds the app's secret and checks each delivery itself.
+			const forward = Array.isArray(body.channel.forwardHeaders) ? body.channel.forwardHeaders : [];
+			hook.channel = {
+				forwardHeaders: forward.filter(name => typeof name === 'string' && /^[a-z0-9-]{1,80}$/.test(name) && name !== 'cookie').slice(0, 5),
+				verifyTokenHash: /^[0-9a-f]{64}$/.test(body.channel.verifyTokenHash ?? '') ? body.channel.verifyTokenHash : undefined,
+			};
+		}
 		await this.store.save();
 		this.store.emit('hook', hook.id, this.hookView(hook));
 		return { ...this.hookView(hook), ...(token ? { url: `${base}/h/${token}` } : {}) };
@@ -350,6 +429,20 @@ export class Relay {
 			throw new HttpError(404, 'No such hook.');
 		}
 		return hook;
+	}
+
+	/** Meta's address check: answers the challenge when the caller knows the verify token. */
+	verifyHookAddress(token, query) {
+		const hash = sha256(token);
+		const hook = this.state.hooks.find(candidate => candidate.tokenHash === hash);
+		if (!hook) {
+			throw new HttpError(404, 'Unknown hook.');
+		}
+		const challenge = query['hub.challenge'] ?? '';
+		if (!hook.enabled || !hook.channel?.verifyTokenHash || !safeEqual(sha256(query['hub.verify_token'] ?? ''), hook.channel.verifyTokenHash) || !/^[\w-]{1,200}$/.test(challenge)) {
+			throw new HttpError(403, 'The verify token does not match.');
+		}
+		return challenge;
 	}
 
 	/**
@@ -424,7 +517,7 @@ export class Relay {
 		}
 		const delivery = { id: newId('dlv'), status: 'held', ...base };
 		await this.store.writeFile(`deliveries/${delivery.id}.json`, JSON.stringify({
-			headers: redactHeaders(headers),
+			headers: redactHeaders(headers, hook.channel?.forwardHeaders),
 			query: request.query,
 			body: request.body.toString('utf8'),
 		}));
@@ -436,6 +529,10 @@ export class Relay {
 		// A Teams outgoing webhook shows the reply in the channel.
 		if (hook.signature?.kind === 'teams') {
 			return { status: 200, body: { type: 'message', text: 'Volt received it; an automation is on it.' } };
+		}
+		// Chat apps show or act on what comes back (Google Chat posts it), and Meta wants a plain 200.
+		if (hook.channel) {
+			return { status: 200, body: {} };
 		}
 		return { status: 202, body: { id: delivery.id, status: 'held' } };
 	}
@@ -462,7 +559,7 @@ export class Relay {
 		}
 		let payload = {};
 		try {
-			payload = JSON.parse(await fs.promises.readFile(this.store.path(`deliveries/${delivery.id}.json`), 'utf8'));
+			payload = JSON.parse(await this.store.readText(`deliveries/${delivery.id}.json`));
 		} catch {
 			// Rejected deliveries keep no body.
 		}
@@ -514,7 +611,7 @@ export class Relay {
 		const original = this.ownDelivery(device, id);
 		let payload;
 		try {
-			payload = await fs.promises.readFile(this.store.path(`deliveries/${original.id}.json`), 'utf8');
+			payload = await this.store.readText(`deliveries/${original.id}.json`);
 		} catch {
 			throw new HttpError(409, 'That delivery kept no body (it was rejected), so it cannot be sent again.');
 		}
@@ -558,19 +655,8 @@ export class Relay {
 
 	async putBlob(device, req, query) {
 		const id = newId('blob');
-		const target = this.store.path(`blobs/${id}`);
-		const hash = crypto.createHash('sha256');
-		let size = 0;
-		const limit = this.options.maxBlobBytes;
-		req.on('data', chunk => {
-			size += chunk.length;
-			hash.update(chunk);
-			if (size > limit) {
-				req.destroy(new HttpError(413, `Blobs are limited to ${limit} bytes.`));
-			}
-		});
-		await pipeline(req, fs.createWriteStream(target, { mode: 0o600 }));
-		const blob = { id, size, sha256: hash.digest('hex'), kind: String(query.kind ?? 'file').slice(0, 40), taskId: query.task ? String(query.task).slice(0, 80) : undefined, ownerId: device.id, createdAt: Date.now() };
+		const { size, sha256: digest } = await this.store.writeStream(`blobs/${id}`, req, this.options.maxBlobBytes);
+		const blob = { id, size, sha256: digest, kind: String(query.kind ?? 'file').slice(0, 40), taskId: query.task ? String(query.task).slice(0, 80) : undefined, ownerId: device.id, createdAt: Date.now() };
 		this.state.blobs.push(blob);
 		await this.store.save();
 		return blob;
@@ -581,7 +667,7 @@ export class Relay {
 		if (!blob) {
 			throw new HttpError(404, 'No such blob.');
 		}
-		return { blob, path: this.store.path(`blobs/${blob.id}`) };
+		return { blob, file: `blobs/${blob.id}` };
 	}
 
 	//#endregion
@@ -684,7 +770,7 @@ export class Relay {
 		this.getTask(id);
 		let text = '';
 		try {
-			text = await fs.promises.readFile(this.store.path(`logs/${id}.jsonl`), 'utf8');
+			text = await this.store.readText(`logs/${id}.jsonl`);
 		} catch {
 			return [];
 		}
@@ -837,7 +923,7 @@ export class Relay {
 		if (lines.length) {
 			const chunk = lines.map(line => JSON.stringify(line)).join('\n') + '\n';
 			task.logBytes += Buffer.byteLength(chunk);
-			await fs.promises.appendFile(this.store.path(`logs/${task.id}.jsonl`), chunk);
+			await this.store.appendText(`logs/${task.id}.jsonl`, chunk);
 		}
 		task.updatedAt = now;
 		await this.store.save();
@@ -890,6 +976,7 @@ export class Relay {
 	/** Periodic upkeep: expired leases, lost runners, old held deliveries. */
 	sweep() {
 		const now = Date.now();
+		this.sweptAt = now;
 		let changed = false;
 		for (const delivery of this.state.deliveries) {
 			if (delivery.status === 'delivered' && (delivery.leaseUntil ?? 0) < now) {
@@ -1012,6 +1099,16 @@ function parseJsonObject(body) {
 	try {
 		const value = JSON.parse(body.toString('utf8'));
 		return value && typeof value === 'object' && !Array.isArray(value) ? value : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** `https://host[:port]`, or undefined for anything else. */
+function httpsOrigin(value) {
+	try {
+		const url = new URL(String(value));
+		return url.protocol === 'https:' && !url.username && !url.password ? url.origin : undefined;
 	} catch {
 		return undefined;
 	}

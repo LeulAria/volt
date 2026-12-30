@@ -196,9 +196,9 @@ export function buildPrTestMapPrompt(meta: IPrTestsMeta, files: readonly IPrTest
 	if (detectedCommands.length) {
 		lines.push('', 'Test commands the repository defines:', ...detectedCommands.map(command => `- ${command}`));
 	}
-	lines.push('', 'Changed files (group, +added −removed):');
+	lines.push('', 'Changed files (group, +added \u2212removed):');
 	for (const file of files) {
-		lines.push(`- [${file.group}] ${file.path} (+${file.additions} −${file.deletions})${file.status ? ` ${file.status}` : ''}`);
+		lines.push(`- [${file.group}] ${file.path} (+${file.additions} \u2212${file.deletions})${file.status ? ` ${file.status}` : ''}`);
 	}
 	// Tests first: they say what is verified. Then the code they should cover.
 	let budget = MAP_PATCH_BUDGET;

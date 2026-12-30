@@ -122,7 +122,6 @@
 	min-height: 0;
 	padding: 4px 20px 16px;
 	overflow-y: auto;
-	scrollbar-width: thin;
 }
 
 /* The footer's hint and buttons line up with the content's 20px edges. */
@@ -788,6 +787,89 @@
 	line-height: 16px;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* ---- Folders and Assets ----------------------------------------------------------------- */
+
+.volt-project-space-input {
+	box-sizing: border-box;
+	width: 240px;
+	height: 28px;
+	padding: 0 8px;
+	border: 1px solid var(--vscode-input-border, color-mix(in srgb, var(--vscode-foreground) 10%, transparent));
+	border-radius: 6px;
+	background: var(--vscode-input-background);
+	color: var(--vscode-input-foreground);
+	font-family: inherit;
+	font-size: 13px;
+	outline: none;
+}
+
+.volt-project-space-input:focus {
+	border-color: var(--vscode-focusBorder);
+}
+
+/* Rows reach the group's border: the room at the sides is inside each row. */
+.volt-project-space-list {
+	border-top: 1px solid color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+}
+
+.volt-project-space-list .monaco-list-row {
+	border-radius: 0;
+}
+
+.volt-project-space-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	box-sizing: border-box;
+	height: 100%;
+	padding: 0 14px;
+}
+
+.volt-project-space-row .copy {
+	flex: 1;
+	min-width: 0;
+	line-height: 17px;
+}
+
+.volt-project-space-row .name,
+.volt-project-space-row .path {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-project-space-row .path,
+.volt-project-space-row .kind {
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+}
+
+.volt-project-space-row .remove {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	color: var(--vscode-descriptionForeground);
+	cursor: pointer;
+}
+
+.volt-project-space-row .remove:hover {
+	color: var(--vscode-foreground);
+}
+
+/* Keeps its room, so the labels of all rows line up. */
+.volt-project-space-row .remove.hidden {
+	visibility: hidden;
+}
+
+.volt-project-space-actions {
+	display: flex;
+	gap: 8px;
+	padding: 10px 14px;
+	border-top: 1px solid color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
 }
 
 /* ---- Storage --------------------------------------------------------------------------- */

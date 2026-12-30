@@ -1,0 +1,40 @@
+<!doctype html>
+<!-- Not shipped. Share images at the size each app shows them: run `npm run og`, then serve apps/docs and open /scripts/og/preview.html. -->
+<meta charset="utf-8" />
+<title>Share image preview</title>
+<style>
+  body { margin: 0; padding: 40px; background: #e9eaec; color: #111; font: 14px/1.4 -apple-system, "Segoe UI", sans-serif; }
+  section { display: grid; grid-template-columns: 506px 552px 360px 300px; gap: 32px; align-items: start; margin-bottom: 48px; }
+  h2 { margin: 0 0 10px; font-size: 12px; font-weight: 600; color: #666; }
+  img { display: block; width: 100%; object-fit: cover; }
+  .x { position: relative; border-radius: 16px; overflow: hidden; }
+  .x img { aspect-ratio: 2; }
+  .x span { position: absolute; left: 12px; bottom: 12px; padding: 1px 6px; border-radius: 4px; background: #000b; color: #fff; font-size: 13px; }
+  .in { background: #fff; border-radius: 8px; overflow: hidden; }
+  .in img { aspect-ratio: 1.91; }
+  .in p, .im p { margin: 0; padding: 10px 14px; font-weight: 600; }
+  small { display: block; color: #777; font-weight: 400; font-size: 12px; }
+  .sl { padding: 14px; background: #fff; border-radius: 8px; }
+  .sl > div { padding-left: 12px; border-left: 4px solid #ddd; }
+  .sl b { display: block; margin-bottom: 8px; color: #1264a3; }
+  .sl img { width: 360px; max-width: 100%; border-radius: 8px; }
+  .im { background: #d9d9de; border-radius: 18px; overflow: hidden; }
+</style>
+<body></body>
+<script>
+  const pages = [
+    ["home", "Volt — Code with AI agents that actually ship"],
+    ["docs/workspace/terminals-and-run", "Terminals, background tasks and Run · Volt Docs"],
+    ["changelog", "Changelog — Volt"],
+    ["login", "Log in — Volt"],
+  ];
+  for (const [slug, title] of pages) {
+    const img = `<img src="../../public/og/${slug}.png" alt="">`;
+    document.body.insertAdjacentHTML("beforeend", `<section>
+      <div><h2>X, 506 × 253</h2><div class="x">${img}<span>${title}</span></div></div>
+      <div><h2>LinkedIn, 552 × 289</h2><div class="in">${img}<p>${title}<small>getvolt.dev</small></p></div></div>
+      <div><h2>Slack, 360 × 189</h2><div class="sl"><div><b>${title}</b>${img}</div></div></div>
+      <div><h2>iMessage, 300 × 157</h2><div class="im">${img}<p>${title}<small>getvolt.dev</small></p></div></div>
+    </section>`);
+  }
+</script>

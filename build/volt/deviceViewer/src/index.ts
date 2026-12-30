@@ -112,6 +112,8 @@ export function mountPhoneViewport(options: {
   label: string;
   /** WebGL is unavailable or the context was lost: show the flat view. */
   onUnavailable: (cause?: unknown) => void;
+  /** Volt: the final body is in the scene (see PhoneViewer's `onReady`). */
+  onReady?: () => void;
 }): PhoneViewport {
   const { host, source, platform, name } = options;
   const win = host.ownerDocument.defaultView ?? window;
@@ -148,6 +150,7 @@ export function mountPhoneViewport(options: {
       onUnavailable: () => options.onUnavailable(),
       // Like T3: a model that fails to load leaves the procedural body in place.
       onModelError: (cause) => console.warn("Device 3D asset could not load", cause),
+      onReady: options.onReady,
       profile,
       model,
       accessory: keyboardAttached ? keyboard : null,

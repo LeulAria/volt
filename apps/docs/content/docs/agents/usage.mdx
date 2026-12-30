@@ -1,0 +1,165 @@
+---
+title: Usage
+description: >-
+  See tokens and cost by model and day, cache hit rate, session and weekly limits and when they reset, Claude
+  accounts and usage from other machines, and how Volt estimates cost.
+icon: ChartColumn
+keywords: [token usage, spend, billing, rate limits, quota, weekly limit, limit reset, how much did it cost]
+---
+
+The **Usage** page shows what your agents used: tokens, cost, and how close each account is to its limits.
+
+<Screenshot src="/docs/shots/agents/usage.webp" alt="Usage charts: tokens per day split by kind, and each model's share of spend" caption="Usage: where the tokens and the spend went." />
+
+## Open the Usage page
+
+Open Volt Settings and choose **Usage**. The **General** view has four sections, and each provider with usage or limits has
+its own page.
+
+| View | What it shows |
+| --- | --- |
+| **Activity** | Spend and tokens over time, and your limits. |
+| **Breakdown** | A table of usage by model, by hour or day, or by agent. |
+| **Insights** | Totals, cache savings and what the cost was made of. |
+| **Accounts** | Claude accounts, limit resets and other machines. |
+| A provider page | The same views for one provider. Choose **Show usage for** a provider. |
+
+Set the **Range** at the top: **Past 24h**, **7 days**, **30 days** or **90 days**. **Refresh** reads the usage again; the
+page shows when it was last updated.
+
+## Activity
+
+The chart shows tokens per hour (past 24 hours) or per day, split by kind.
+
+| Kind | Meaning |
+| --- | --- |
+| **Input** | Fresh input, billed at the full rate. |
+| **Cache write** | Input written to the provider's prompt cache. |
+| **Cache read** | Input read back from the prompt cache, billed at a fraction of the input rate. |
+| **Output** | Generated tokens, reasoning included. |
+
+**Cache hit rate** is the share of input read from the prompt cache. Higher is cheaper. A second chart shows each model's
+share of spend or tokens per hour or day.
+
+### Limits and resets
+
+Sign in to Claude Code, Codex, Cursor, OpenCode Go or Grok to see limits here. The chart then continues past **now**: bars
+are what you spent, and each lane is a limit, burned forward at your pace until it resets. A marker shows where usage would
+be if it were spread evenly.
+
+| Label | Meaning |
+| --- | --- |
+| A percentage **used** | How much of the limit is gone. |
+| **Resets** and a time | When the limit resets. **No reset time reported**: the provider did not say. |
+| **Starts with your next message** | The window has not started yet. |
+| **empty in** a duration | At your pace, the limit runs out before it resets. |
+| **Limit reached** | The limit is used up. |
+| **Every limit is on pace** | No limit runs out before it resets. |
+| **First to run dry** | The limit that runs out first. |
+| **Next reset** | The soonest reset across your limits. |
+
+## Breakdown
+
+Choose the rows: **Model**, **Hour** or **Day**, or **Agent**. The columns are **Share**, **Tokens** and **Cost**. Set
+**Rows per page** and move with **Prev** and **Next**.
+
+Click a model to see its details and set your own prices. Those rows are marked **Priced at the rates you set**. Models
+without a price are counted under **Unpriced**.
+
+## Insights
+
+| Total | Meaning |
+| --- | --- |
+| **Processed tokens** | Every token sent to or produced by a model, cached input included. |
+| **Cached input** | Input read back from the prompt cache, billed at a fraction of the input rate. |
+| **Uncached input** | Fresh input: the part at the full rate and the part written to the prompt cache. |
+| **Output** | Generated tokens, reasoning included. |
+| **Cache savings** | What cached input would have cost at the full input rate, minus what it cost. |
+
+**What it was** splits the cost by **Cost by type** and **Cost by speed**, where faster tiers show as premium.
+**Where it went** names which model handled what share.
+
+## Example: find out why this week cost more
+
+1. Set the **Range** to **7 days**. In **Activity**, find the tall day.
+2. In **Breakdown**, choose **Day** to see its tokens and cost, then **Model** to see which took the largest **Share**.
+3. Check **Cache hit rate**. A low rate means much input was billed in full, often from long chats you came back to after
+   the provider's cache had expired.
+4. Act on what you found:
+
+| Cause | Fix |
+| --- | --- |
+| An expensive model did small jobs | Pick a smaller one for them, or lower its **Effort**. |
+| Old, large chats | Turn on [**Compact old chats before resuming them**](/docs/agents/context-and-compaction#old-chats). |
+| Subagents | Give them a smaller model with [role models](/docs/agents/side-chats-and-subagents#models-by-role). |
+
+## Example: decide if a big task fits before the reset
+
+It is 3 pm and you want to start a large migration. In **Activity**, read the session lane.
+
+- **empty in** 40 minutes and **Resets** in 3 hours: the task will probably stop part way. Wait for the reset, use another
+  provider's model, or [switch accounts](/docs/agents/accounts#switch-by-hand).
+- **Every limit is on pace**: go ahead.
+
+## Accounts
+
+### Claude accounts
+
+Each saved Claude account shows its session and weekly limits, when they reset and when Volt last checked. **Switch** makes
+an account Claude Code's account. The header says whether Volt switches automatically, and at what percentage, or you switch
+by hand. If a saved sign-in expired, sign in again in **Settings > Providers & Models**. See
+[Accounts](/docs/agents/accounts).
+
+### Limit Resets
+
+Some accounts bank limit resets. **Limit Resets** shows how many are available and when the next one expires. Choose
+**Use Reset** on the account and confirm: it spends one banked reset and clears the account's current limits, on every
+machine.
+
+<Callout type="warn" title="A reset cannot be undone">
+  Using a reset spends it for good. If the account has nothing to reset right now, no reset is used.
+</Callout>
+
+### Machines
+
+Usage on your other computers can count here too.
+
+1. On the other computer, open **Usage > Accounts**, choose **Share This Machine** and copy the pairing link.
+2. On this computer, choose **Add Machine** and paste the link, including its `#code=` part.
+
+The machine's usage and limits now count here. Its row shows **Connected** or **Can't be reached**. **Remove** takes it out
+of the list.
+
+## Cost estimates
+
+Cost is an **API estimate**: what these tokens would cost at public API prices. Subscriptions bill differently, so read it
+as how much you used, not what you were charged. Cursor rows use what Cursor charged.
+
+| Fact | Detail |
+| --- | --- |
+| Where usage is read from | Claude Code and Codex transcripts on this computer and on machines you added, and your Cursor account. |
+| How responses are counted | Each model response once, as it is billed. |
+| Why Claude Code's `/stats` reads higher | It adds every transcript line, and a response spans several, so its totals read about twice as high. |
+| Your own prices | Replace the public price for that model. |
+
+## Usage in a chat
+
+- **One chat:** the meter under the composer shows its **Session usage** in tokens and cost.
+- **A model comparison:** **Tokens** and **Cost** per run.
+- **A cap:** a [chat budget](/docs/agents/context-and-compaction#chat-budgets) asks before a chat spends more than an amount.
+
+## When a limit stops a chat
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `volt.agent.autoResumeAfterLimit` | `true` | Continues the chat once the limit resets. Without a reset time, Volt checks again with a growing delay. |
+| `volt.agent.stopAtClaudeLimit` | `true` | When Claude's usage limit stops a chat, stop there. Resume from the chat's banner. |
+
+## Next steps
+
+<Cards>
+  <Card title="Accounts" href="/docs/agents/accounts" description="Add Claude accounts and switch near a limit." />
+  <Card title="Context and compaction" href="/docs/agents/context-and-compaction" description="Budgets and cheaper long chats." />
+  <Card title="Models and providers" href="/docs/agents/models-and-providers" description="Effort, context size and fast mode change the cost." />
+  <Card title="Privacy" href="/docs/security/privacy" description="What Volt reads and what leaves your machine." />
+</Cards>

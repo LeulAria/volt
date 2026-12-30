@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { buildVoltLink, parseVoltLink } from '../../../../../platform/voltLinks/common/voltLinks.js';
 import type { IVoltHostToolInfo, VoltThreadToolName } from '../hostTools.js';
 import type { IVoltCatalogItem } from '../providers.js';
 import type { OrchThreadStatusKind } from './orchestratorViews.js';
@@ -22,6 +23,9 @@ import { IWorkspaceMoveSpec, parseWorkspaceMoveSpec, validateBranchName } from '
  *
  * This module is pure: tool definitions, argument parsing and the text agents read.
  */
+
+/** What fleet_find searches (fleetItems.ts). `chat` is what it always did: chats, the projects named, ports and git. */
+export const FLEET_FIND_KINDS = ['chat', 'ticket', 'artifact', 'note', 'automation', 'projectSpace', 'memory', 'skill'] as const;
 
 /** Long-poll budget per call: agents' MCP clients time a call out at 60 s and do not reset on progress. */
 export const THREAD_WAIT_MS = 45_000;
@@ -84,16 +88,28 @@ export const THREAD_TOOLS: readonly IVoltHostToolInfo[] = [
 		name: 'fleet_find',
 		title: 'Searched Volt for context',
 		group: 'threads',
-		description: 'What Volt already holds that bears on a request, in one call, across every project: the chats that changed matching files or discussed it, ranked, each with the files it changed and the turn to read; the projects the request names; who is listening on a port it names; and, for a file, the checkouts where it is changed and uncommitted. Call it before starting work that may have been done, decided or begun elsewhere ("improve the API performance", "who worked on checkout", "has this been tried"), to find the chat to continue or ask, and to tell which project a request belongs to. query: the request or topic in words. file: a path or file name ("who changed src/cart.ts"). port: a port number ("who is on 3000").',
+		description: 'What Volt already holds that bears on a request, in one call, across every project: the chats that changed matching files or discussed it, ranked, each with the files it changed and the turn to read; the projects the request names; who is listening on a port it names; and, for a file, the checkouts where it is changed and uncommitted. Also the matching tickets, artifacts, notes, automations, projects, memories and skills (at most 10), one line each with its volt:// link, which volt_read opens. Call it before starting work that may have been done, decided or begun elsewhere ("improve the API performance", "who worked on checkout", "has this been tried"), to find the chat to continue or ask, and to tell which project a request belongs to. query: the request or topic in words. file: a path or file name ("who changed src/cart.ts"). port: a port number ("who is on 3000").',
 		inputSchema: {
 			type: 'object',
 			properties: {
 				query: { type: 'string', description: 'The request or topic, in the user\'s words.' },
 				file: { type: 'string', description: 'A file path, its tail, or a file name: the chats that changed it and where it is uncommitted.' },
 				port: { type: 'number', description: 'A port: the server listening on it and the project or chat it belongs to.' },
+				kinds: { type: 'array', items: { type: 'string', enum: [...FLEET_FIND_KINDS] }, description: 'Only these kinds; default all. chat also covers the projects named, ports and git. With kinds and no query: the live and recent ones.' },
 				project: PROJECT_OR_ALL,
 				limit: { type: 'number', description: 'Chats shown, 1-20, default 8.' },
 			},
+		},
+	},
+	{
+		name: 'volt_read',
+		title: 'Read from Volt',
+		group: 'threads',
+		description: 'The detail behind any volt:// link, as fleet_find returns them or the user pastes them: a chat (its state and latest messages, or the turn the link names), a ticket with its comments, a pull request with its checks, an artifact\'s content, a note, an automation with its last runs, a project, a memory, a skill, a file in a project (with #L10-L20 only those lines) or the Inbox. Capped at about 12,000 characters. It only reads.',
+		inputSchema: {
+			type: 'object',
+			properties: { handle: { type: 'string', description: 'A volt:// link, e.g. volt://note/<id>.' } },
+			required: ['handle'],
 		},
 	},
 	{
@@ -450,15 +466,9 @@ export function threadIdArg(value: unknown): string | undefined {
 	if (!raw) {
 		return undefined;
 	}
-	const link = /^volt:\/\/session\/([^/?#\s)]+)/i.exec(raw);
-	if (link) {
-		try {
-			return decodeURIComponent(link[1]);
-		} catch {
-			return link[1];
-		}
-	}
-	return raw;
+	// The link may end in the `)` of the Markdown it was copied from.
+	const link = parseVoltLink(/^[^\s)]*/.exec(raw)?.[0] ?? '');
+	return link?.kind === 'session' ? link.id : raw;
 }
 
 export type ThreadSendMode = 'auto' | 'queue' | 'steer' | 'interrupt';
@@ -626,7 +636,7 @@ export function describeThreadLine(info: IThreadLineInfo, now: number): string {
 
 export function threadLink(id: string, title: string): string {
 	const label = (title || 'Untitled chat').replace(/[[\]\n\r]/g, ' ').replace(/\s+/g, ' ').trim();
-	return `[${label}](volt://session/${encodeURIComponent(id)})`;
+	return `[${label}](${buildVoltLink({ kind: 'session', id })})`;
 }
 
 export function formatAgo(ms: number): string {

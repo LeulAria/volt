@@ -17,7 +17,12 @@ const cacheRoot = process.env.VOLT_MOBILE_CACHE || path.join(os.homedir(), proce
 
 async function fingerprintHash(projectRoot, platform) {
 	const { createFingerprintAsync } = require(require.resolve('@expo/fingerprint', { paths: [projectRoot] }));
-	return (await createFingerprintAsync(projectRoot, { platforms: [platform] })).hash;
+	// The app's own native modules (modules/, e.g. volt-pinned-tls) count too: without them a build
+	// from before a module existed was reused, and the app reported it could not pin certificates.
+	const extraSources = fs.existsSync(path.join(projectRoot, 'modules'))
+		? [{ type: 'dir', filePath: 'modules', reasons: ['localNativeModules'] }]
+		: [];
+	return (await createFingerprintAsync(projectRoot, { platforms: [platform], extraSources })).hash;
 }
 
 // configuration: Debug or Release, in any case (Xcode capitalizes it, Gradle's variants do not).

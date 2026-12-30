@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { MOTION_ASSETS_TOOL_NAME, MOTION_GUIDE_TOOL_NAME, MOTION_OPEN_TOOL_NAME, MOTION_RENDER_TOOL_NAME } from '../motion/motionTools.js';
 import { AUTOMATION_TOOL_NAMES, CANVAS_EXPORT_TOOL_NAME, CANVAS_RENDER_TOOL_NAME, CANVAS_UPDATE_TOOL_NAME, MOCKUPS_TOOL_NAME, RENDER_CHART_TOOL_NAME, RENDER_HTML_TOOL_NAME, SCREENS_TOOL_NAME } from '../hostTools.js';
 import { modePolicy, VoltMode } from '../modes.js';
 import { DOCKER_ENSURE_TOOL_NAME, TERMINAL_OUTPUT_TOOL_NAME, TERMINAL_START_TOOL_NAME, TERMINAL_STOP_TOOL_NAME, TERMINAL_WAIT_TOOL_NAME } from '../terminalTools.js';
@@ -69,6 +70,10 @@ export interface IContextPackInput {
 	readonly sandboxed?: boolean;
 	/** Rules the user pinned on this chat, as written (see audit/pinnedRules). */
 	readonly pinnedRules?: readonly string[];
+	/** The project space the chat belongs to: names and refs only. `key` changes when the text does. */
+	readonly projectSpace?: { readonly key: string; readonly text: string };
+	/** What the chat is (Mission Control), said before everything else. `key` changes when the text does. */
+	readonly role?: { readonly key: string; readonly text: string };
 }
 
 export interface IEnvironmentFacts {
@@ -92,6 +97,9 @@ export function buildContextSections(input: IContextPackInput): IContextSection[
 	const policy = modePolicy(input.mode);
 
 	sections.push({ id: 'identity', cacheable: true, text: identity() });
+	if (input.role) {
+		sections.push({ id: 'role', cacheable: true, text: input.role.text });
+	}
 	sections.push({ id: 'judgement', cacheable: true, text: judgement() });
 	sections.push({
 		id: 'mode', cacheable: true, text: [
@@ -122,6 +130,10 @@ export function buildContextSections(input: IContextPackInput): IContextSection[
 	const pins = pinnedRulesNote((input.pinnedRules ?? []).map(text => ({ text })));
 	if (pins) {
 		sections.push({ id: 'pins', cacheable: false, text: pins });
+	}
+
+	if (input.projectSpace) {
+		sections.push({ id: 'space', cacheable: false, text: input.projectSpace.text });
 	}
 
 	if (input.taskBrief?.trim()) {
@@ -227,11 +239,17 @@ export function buildAcpLead(input: IContextPackInput, heard?: Set<string>): str
 		}
 	};
 	const allowWrites = modePolicy(input.mode).allowWrites;
+	if (input.role) {
+		note(`role:${input.role.key}`, input.role.text);
+	}
 	// The chat's pinned rules come first. Their note id follows the rule set, so a changed set goes
 	// out again, and a compaction (which clears `heard`) sends them again with the other notes.
 	const pins = pinnedRulesNote((input.pinnedRules ?? []).map(text => ({ text })));
 	if (pins) {
 		note(`pins:${pinnedRulesKey((input.pinnedRules ?? []).map(text => ({ text })))}`, pins);
+	}
+	if (input.projectSpace) {
+		note(`space:${input.projectSpace.key}`, input.projectSpace.text);
 	}
 	const shaped = framingForShape(input.shape ?? input.intent.shape, input.intent.wantsWeb, { allowWrites });
 	// "hi", "thanks": nothing to frame, chart or keep inside the workspace (~400 tokens otherwise).
@@ -289,6 +307,12 @@ export function buildAcpLead(input: IContextPackInput, heard?: Set<string>): str
 	}
 	if (input.intent.wantsMedia) {
 		parts.push(`[Volt] ${INSPECT_MEDIA}`);
+	}
+	if (input.intent.wantsOffice) {
+		parts.push(`[Volt] ${OFFICE_FILES}`);
+	}
+	if (input.intent.wantsMotion && input.visuals) {
+		parts.push(`[Volt] ${MOTION_FROM_CODE}`);
 	}
 	if (input.intent.wantsStandingOrder) {
 		parts.push(`[Volt] ${STANDING_ORDERS}`);
@@ -498,6 +522,11 @@ export const SCRATCH_REPLIES = `For a sketch, a diagram, a plan or brainstormed 
 /** The Notes tools are registered in contrib/, which services/ cannot import. */
 const NOTE_WRITE_TOOL_NAME = 'note_write';
 const NOTE_READ_TOOL_NAME = 'note_read';
+/** Agents reached for openpyxl and python-pptx, which drop charts, pivots and themes from the user's file and take several runs. */
+export const OFFICE_FILES = `Excel, PowerPoint, Word and PDF files: Volt has their editors built in, and you work on the real file with them. Use office_edit, office_read and office_file from the volt MCP server, never Python or Node scripts or LibreOffice (if your client lists the volt tools as deferred, load the three by name in one call first). office_edit's description has the steps ready to copy: read the file once if it exists, then make every change in ONE office_edit call, with \`look\` set to the slides or pages you changed so the answer shows them. Charts, pivots, tables and shapes stay native objects the user edits; formulas, never pasted results. Then office_file op "show" opens it at what you changed. For a new document or workbook, or a redesign, read ${MOTION_GUIDE_TOOL_NAME} (topic document or sheet) first. A NEW presentation is not a .pptx: build it on reveal.js with ${MOTION_OPEN_TOOL_NAME} template deck (${MOTION_GUIDE_TOOL_NAME} topic deck), which presents live and exports a PDF. Make a .pptx only when the user names PowerPoint, Keynote, Google Slides or a .pptx as the file they need, or gives one to edit; then it is one \`deck\` step in office_edit. Finish with a line or two: Volt shows the file and its version under your reply.`;
+
+/** Without it agents installed Remotion or Blender, or recorded a browser, and handed over a first draft nobody had looked at. */
+export const MOTION_FROM_CODE = `Creative work (films, demo videos, presentations, ads, posters, brand identities, graphic art for posts, social cards and carousels, brochures, infographics, rendered images, Three.js and Babylon.js scenes and games): Volt has its own renderer and an offline kit (Three.js, light surfaces, type and UI as layers, a product studio with real light, land, sea and sky, synthesized sound), so nothing needs installing. Unless the project already has its own video or 3D setup, use ${MOTION_GUIDE_TOOL_NAME}, ${MOTION_ASSETS_TOOL_NAME}, ${MOTION_OPEN_TOOL_NAME} and ${MOTION_RENDER_TOOL_NAME} from the volt MCP server (if your client lists the volt tools as deferred, load the four by name in one call first). Think as the art director first: who sees it and where, the one idea, the hook that stops the eye in the first second or at thumbnail size, and a system of 3-4 colours, one or two typefaces and one light. A single piece needs that in your head, not on paper; a film, campaign or deck gets it in four lines, never a planning document. Read ${MOTION_GUIDE_TOOL_NAME} once for the topic (direction for how the work goes; ad, brand, post, brochure, poster, infographic, type, color by discipline; film, demo, cards, deck, product, world, game, still by medium). Presentations are built on reveal.js (template deck); 3D in Three.js or Babylon.js, both in the kit. Before you draw or model anything that exists, search the web for photos of it and look at them with ${MOTION_ASSETS_TOOL_NAME} (op look): its build, materials and light are copied from life, never from memory. For someone's product, capture their real screens. Then ${MOTION_OPEN_TOOL_NAME} with the nearest template to start and show it live, and work in rounds: ${MOTION_RENDER_TOOL_NAME} sheet, look at every frame, fix the three weakest things; check (it measures type, contrast, cuts, colours, timing and sound for where the piece is seen), fix what it lists or keep what the design means and say why; then video, image, pdf or site. Stop when a round changes nothing a viewer would notice. The bar is work a studio would publish under its own name: before you hand over, hold the piece to ${MOTION_GUIDE_TOOL_NAME} topic bar, and redo what fails it rather than explaining it. These are strong defaults, not rules: take a better route when you see one. Say honestly what you could not judge (motion and sound are the user's to watch and hear). Footage and several clips on one timeline: the studio_* tools.`;
 
 /** A document asked for in the chat: written in a note beside it, where the user watches it take shape. */
 export const NOTE_REPLIES = `For a document the user will read and keep that is not a file of the project (a spec, PRD, proposal, brief, report, essay, a script for a talk or video, a letter), write it in a note beside the chat with ${NOTE_WRITE_TOOL_NAME} from the volt MCP server instead of in your reply (if your client lists the volt tools as deferred, load it by name first): call it once with \`title\` and \`outline\` (one line per section) so the user sees the plan, then once per section with \`section\` and \`markdown\`, researching each section before you write it; the user watches each section being written. ${NOTE_READ_TOOL_NAME} first when you revise a note the user may have edited. Then reply in a line or two; never repeat the document in the reply. A README, docs or any file that belongs in the repo is still a file.`;
@@ -553,7 +582,7 @@ function modeContract(mode: VoltMode): string | undefined {
 
 /** Used only when the user asked to see something running. */
 export function formatRunPlanSection(plan: IRunPlan): string {
-	const lines = ['The user wants to see this running. Start servers in the background and tell them the URL; Volt opens its in-app browser automatically, so never call open, xdg-open, or start.'];
+	const lines = ['The user wants to see this running. Start servers in the background and tell them the URL. Volt does not open the browser by itself: when a page should be seen, open it in the in-app browser with browser_navigate once the server answers, and never call open, xdg-open, or start.'];
 	if (plan.start) {
 		lines.push(`Detected start command: ${plan.start}${plan.previewUrl ? ` (serves ${plan.previewUrl})` : ''}.`);
 	} else {

@@ -143,6 +143,8 @@ import { createVoltStdioChannel, VoltStdioMainService } from '../../platform/vol
 import { IVoltHostMcpService, VOLT_HOST_MCP_CHANNEL_NAME } from '../../platform/voltHostMcp/common/voltHostMcp.js';
 import { IVoltAgentServerMainService, VOLT_AGENT_SERVER_CHANNEL_NAME, VOLT_AGENT_SERVER_ENABLED_SETTING } from '../../platform/voltAgentServer/common/agentServerService.js';
 import { VoltAgentServerMainService } from '../../platform/voltAgentServer/electron-main/agentServerMainService.js';
+import { IVoltCloudService, VOLT_CLOUD_CHANNEL_NAME } from '../../platform/voltCloud/common/voltCloud.js';
+import { VoltCloudMainService } from '../../platform/voltCloud/electron-main/voltCloudMainService.js';
 import { disposeUnusedEarlyWindow, isEarlyWindowProcess } from '../../platform/windows/electron-main/earlyWindow.js';
 import { CODE_CACHE_PATH_APPLIED_KEY } from '../../platform/windows/common/earlyWindow.js';
 import { VoltHostMcpMainService } from '../../platform/voltHostMcp/electron-main/voltHostMcpMainService.js';
@@ -159,6 +161,8 @@ import { VoltTicketMainService } from '../../platform/voltTickets/electron-main/
 import { IVoltRelayService, VOLT_RELAY_CHANNEL_NAME } from '../../platform/voltRelay/common/voltRelay.js';
 import { VoltRelayMainService } from '../../platform/voltRelay/electron-main/voltRelayMainService.js';
 import { IVoltUsageService, VOLT_USAGE_CHANNEL_NAME } from '../../platform/voltUsage/common/voltUsage.js';
+import { IVoltMotionService, VOLT_MOTION_CHANNEL_NAME } from '../../platform/voltMotion/common/voltMotion.js';
+import { VoltMotionMainService } from '../../platform/voltMotion/electron-main/voltMotionMainService.js';
 import { IVoltVisualPreviewService, VOLT_VISUAL_PREVIEW_CHANNEL_NAME } from '../../platform/voltVisualPreview/common/voltVisualPreview.js';
 import { VoltVisualPreviewMainService } from '../../platform/voltVisualPreview/electron-main/voltVisualPreviewMainService.js';
 import { VoltUsageMainService } from '../../platform/voltUsage/electron-main/voltUsageMainService.js';
@@ -192,6 +196,8 @@ import { VOLT_WINDOW_SNAPSHOT_CHANNEL_NAME } from '../../platform/voltWindowSnap
 import { IVoltWindowSnapshotMainService, VoltWindowSnapshotMainService } from '../../platform/voltWindowSnapshot/electron-main/windowSnapshotMainService.js';
 import { IVoltDiagnosticsService } from '../../platform/voltDiagnostics/common/voltDiagnostics.js';
 import { registerVoltDiagnosticsMain, VoltDiagnosticsMainService } from '../../platform/voltDiagnostics/electron-main/voltDiagnosticsMainService.js';
+import { IVoltArtifactStore, VOLT_ARTIFACTS_CHANNEL_NAME, VOLT_ARTIFACTS_FOLDER } from '../../platform/voltArtifacts/common/voltArtifacts.js';
+import { VoltArtifactStore } from '../../platform/voltArtifacts/node/voltArtifactStore.js';
 import { IVoltStorageService, VOLT_STORAGE_CHANNEL_NAME } from '../../platform/voltStorage/common/voltStorage.js';
 import { VoltStorageMainService } from '../../platform/voltStorage/electron-main/voltStorageMainService.js';
 import { IVoltEditorImportService, VOLT_EDITOR_IMPORT_CHANNEL_NAME } from '../../platform/voltEditorImport/common/voltEditorImport.js';
@@ -208,6 +214,7 @@ import { IVoltLocalVoiceService, VOLT_LOCAL_VOICE_CHANNEL_NAME } from '../../pla
 import { VoltLocalVoiceMainService } from '../../platform/voltLocalVoice/electron-main/voltLocalVoiceMainService.js';
 import { AgentNetworkFilterService, IAgentNetworkFilterService } from '../../platform/networkFilter/common/networkFilterService.js';
 import { ITerminalSandboxService, NullTerminalSandboxService } from '../../platform/sandbox/common/terminalSandboxService.js';
+import { isVoltProjectFileLink } from '../../platform/voltLinks/common/voltLinks.js';
 import ErrorTelemetry from '../../platform/telemetry/electron-main/errorTelemetry.js';
 import { IProtocolMainService } from '../../platform/protocol/electron-main/protocol.js';
 import { createRemoteResourceRequestHandler } from '../../platform/protocol/electron-main/remoteResourceProtocol.js';
@@ -473,7 +480,9 @@ export class CodeApplication extends Disposable {
 
 			// Project sessions (and the window kept for the next New Window) render into views of their own inside a browser window
 			for (const window of withSpareWindow(this.windowsMainService)) {
-				if (!window.webContents.isDestroyed() && frame.processId === window.webContents.mainFrame.processId) {
+				// A view that just closed has no webContents: throwing here would leave the request, and the page, hanging.
+				const webContents: Electron.WebContents | undefined = window.webContents;
+				if (webContents && !webContents.isDestroyed() && frame.processId === webContents.mainFrame.processId) {
 					return true;
 				}
 			}
@@ -493,7 +502,9 @@ export class CodeApplication extends Disposable {
 
 			// Check to see if the request comes from one of the main editor windows.
 			for (const window of withSpareWindow(this.windowsMainService)) {
-				if (!window.webContents.isDestroyed() && frame.processId === window.webContents.mainFrame.processId) {
+				// A view that just closed has no webContents: throwing here would leave the request, and the page, hanging.
+				const webContents: Electron.WebContents | undefined = window.webContents;
+				if (webContents && !webContents.isDestroyed() && frame.processId === webContents.mainFrame.processId) {
 					return true;
 				}
 			}
@@ -1147,6 +1158,11 @@ export class CodeApplication extends Disposable {
 			return undefined;
 		}
 
+		// A file in a Volt project: the window knows the project (contrib/voltAgent/browser/links)
+		if (uri.authority === Schemas.file && isVoltProjectFileLink(uri.toString())) {
+			return undefined;
+		}
+
 		// File path
 		if (uri.authority === Schemas.file) {
 			const fileUri = URI.file(uri.fsPath);
@@ -1383,6 +1399,9 @@ export class CodeApplication extends Disposable {
 		// Volt agent server (keeps the profile's agents running outside the windows)
 		services.set(IVoltAgentServerMainService, new SyncDescriptor(VoltAgentServerMainService, undefined, true));
 
+		// Volt cloud machines (AWS workers reached over the tailnet; nothing runs until a window asks)
+		services.set(IVoltCloudService, new SyncDescriptor(VoltCloudMainService, undefined, true));
+
 		// Volt orchestrator as an OAuth MCP server for outside agents
 		services.set(IVoltExternalMcpService, new SyncDescriptor(VoltExternalMcpMainService, undefined, false /* proxied to other processes */));
 
@@ -1402,6 +1421,7 @@ export class CodeApplication extends Disposable {
 		services.set(IVoltAccountsService, new SyncDescriptor(VoltAccountsMainService, undefined, false));
 		services.set(IVoltSkillsDirectoryService, new SyncDescriptor(VoltSkillsDirectoryMainService, undefined, false /* proxied to other processes */));
 		services.set(IVoltRelayService, new SyncDescriptor(VoltRelayMainService, undefined, true));
+		services.set(IVoltMotionService, new SyncDescriptor(VoltMotionMainService, undefined, true));
 		services.set(IVoltVisualPreviewService, new SyncDescriptor(VoltVisualPreviewMainService, undefined, true));
 
 		// Volt in-app folder picker
@@ -1433,6 +1453,9 @@ export class CodeApplication extends Disposable {
 
 		// Volt diagnostics (tracing export, stall log, heap snapshots)
 		services.set(IVoltDiagnosticsService, new SyncDescriptor(VoltDiagnosticsMainService, undefined, false /* proxied to other processes */));
+
+		// Versions of the files agents produce (windows that run their agents themselves; the agent server has its own)
+		services.set(IVoltArtifactStore, new SyncDescriptor(VoltArtifactStore, [join(this.environmentMainService.userDataPath, 'User', 'globalStorage', VOLT_ARTIFACTS_FOLDER)], true));
 
 		// Volt storage cleanup and first-run import
 		services.set(IVoltStorageService, new SyncDescriptor(VoltStorageMainService, undefined, true));
@@ -1624,6 +1647,9 @@ export class CodeApplication extends Disposable {
 		// Volt agent server
 		mainProcessElectronServer.registerChannel(VOLT_AGENT_SERVER_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltAgentServerMainService), disposables));
 
+		// Volt cloud machines
+		mainProcessElectronServer.registerChannel(VOLT_CLOUD_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltCloudService), disposables));
+
 		// Volt host MCP
 		const voltHostMcpChannel = ProxyChannel.fromService(accessor.get(IVoltHostMcpService), disposables);
 		mainProcessElectronServer.registerChannel(VOLT_HOST_MCP_CHANNEL_NAME, voltHostMcpChannel);
@@ -1650,6 +1676,8 @@ export class CodeApplication extends Disposable {
 		mainProcessElectronServer.registerChannel(VOLT_SKILLS_DIRECTORY_CHANNEL_NAME, voltSkillsDirectoryChannel);
 		const voltRelayChannel = ProxyChannel.fromService(accessor.get(IVoltRelayService), disposables);
 		mainProcessElectronServer.registerChannel(VOLT_RELAY_CHANNEL_NAME, voltRelayChannel);
+		const voltMotionChannel = ProxyChannel.fromService(accessor.get(IVoltMotionService), disposables);
+		mainProcessElectronServer.registerChannel(VOLT_MOTION_CHANNEL_NAME, voltMotionChannel);
 		const voltVisualPreviewChannel = ProxyChannel.fromService(accessor.get(IVoltVisualPreviewService), disposables);
 		mainProcessElectronServer.registerChannel(VOLT_VISUAL_PREVIEW_CHANNEL_NAME, voltVisualPreviewChannel);
 
@@ -1683,6 +1711,8 @@ export class CodeApplication extends Disposable {
 
 		// Volt window snapshots: the screen a window left, painted in its next first frame
 		mainProcessElectronServer.registerChannel(VOLT_WINDOW_SNAPSHOT_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltWindowSnapshotMainService), disposables));
+
+		mainProcessElectronServer.registerChannel(VOLT_ARTIFACTS_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltArtifactStore), disposables));
 
 		// Volt storage cleanup and first-run import
 		mainProcessElectronServer.registerChannel(VOLT_STORAGE_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltStorageService), disposables));

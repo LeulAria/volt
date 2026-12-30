@@ -22,6 +22,8 @@ export interface IFleetProjectRef {
 	readonly name: string;
 	/** Its folder, as a file path. */
 	readonly root: string;
+	/** A project space's tag, without the `#`. */
+	readonly handle?: string;
 }
 
 /** macOS names /tmp and /var by their /private targets in process info. */
@@ -43,7 +45,7 @@ export function isPathInside(inner: string, outer: string): boolean {
 /**
  * The project an agent named: its folder path, its name as the sidebar shows it, its folder's
  * name, else the one project whose name contains the words. `ambiguous` lists the candidates when
- * several match equally well.
+ * several match equally well. `#handle` names a project space and nothing else.
  */
 export function matchProject<T extends IFleetProjectRef>(projects: readonly T[], value: string): { readonly project?: T; readonly ambiguous?: readonly T[] } {
 	const wanted = value.trim();
@@ -52,9 +54,12 @@ export function matchProject<T extends IFleetProjectRef>(projects: readonly T[],
 	}
 	const lower = wanted.toLowerCase();
 	const path = canonicalFsPath(wanted);
-	const tiers: ((project: T) => boolean)[] = [
+	const tiers: ((project: T) => boolean)[] = wanted.startsWith('#') ? [
+		project => project.handle?.toLowerCase() === lower.slice(1),
+	] : [
 		project => canonicalFsPath(project.root) === path || project.id === wanted,
 		project => project.name.toLowerCase() === lower,
+		project => project.handle?.toLowerCase() === lower,
 		project => baseName(project.root).toLowerCase() === lower,
 		project => project.name.toLowerCase().includes(lower) || baseName(project.root).toLowerCase().includes(lower),
 	];
@@ -194,7 +199,7 @@ export function formatFleet(projects: readonly IFleetProject[], strays: readonly
 	const lines: string[] = [];
 	for (const project of projects) {
 		const ports = [...project.servers, ...project.chats.flatMap(chat => chat.servers ?? [])].map(server => server.port);
-		lines.push(`## ${project.name}${project.self ? ' (this chat\'s project)' : ''}`);
+		lines.push(`## ${project.name}${project.handle ? ` (#${project.handle})` : ''}${project.self ? ' (this chat\'s project)' : ''}`);
 		lines.push(`${project.root}${project.chatsHidden && !project.chats.length ? '' : ` · ${tally(project.chats)}`}${ports.length ? ` · listening on ${ports.map(port => `:${port}`).join(', ')}` : ' · no dev server listening'}`);
 		for (const server of project.servers) {
 			lines.push(`- Server in the main checkout: ${describeServer(server)}`);
@@ -500,14 +505,36 @@ export function describeThreadGroup(group: IThreadGroup, line: (id: string) => I
 
 //#region Where a chat came from
 
-/** A chat another chat started (thread_launch), and the chats it was told to build on. */
+/** The chat app thread a chat was started from. */
+export interface IThreadChannelSource {
+	readonly kind: 'channel';
+	/** The app (`VoltChannelKind`: `slack`, `telegram`); a string, as an older build may read a newer app's name. */
+	readonly channel: string;
+	readonly conversation: string;
+	/** Absent when the app has no threads and the conversation is one. */
+	readonly thread?: string;
+	/** Who asked: the app's stable id for them, never the display name. */
+	readonly person: string;
+}
+
+/** A chat another chat started (thread_launch) or a chat app message did, and the chats it was told to build on. */
 export interface IThreadOrigin {
 	readonly id: string;
 	/** The chat that started it. */
 	readonly by?: string;
 	/** Chats it builds on (`context_threads`). */
 	readonly context?: readonly string[];
+	/** Where it came from, when that was outside Volt. */
+	readonly source?: IThreadChannelSource;
 	readonly at: number;
+}
+
+function parseThreadSource(raw: unknown): IThreadChannelSource | undefined {
+	const source = raw as Partial<IThreadChannelSource> | null | undefined;
+	if (source?.kind !== 'channel' || typeof source.channel !== 'string' || typeof source.conversation !== 'string' || typeof source.person !== 'string') {
+		return undefined;
+	}
+	return { kind: 'channel', channel: source.channel, conversation: source.conversation, ...(typeof source.thread === 'string' ? { thread: source.thread } : {}), person: source.person };
 }
 
 export const MAX_THREAD_ORIGINS = 400;
@@ -527,7 +554,8 @@ export function parseThreadOrigins(raw: string | undefined): IThreadOrigin[] {
 				return [];
 			}
 			const context = Array.isArray(record.context) ? record.context.filter((id): id is string => typeof id === 'string') : [];
-			return [{ id: record.id, ...(typeof record.by === 'string' ? { by: record.by } : {}), ...(context.length ? { context } : {}), at: typeof record.at === 'number' ? record.at : 0 }];
+			const source = parseThreadSource(record.source);
+			return [{ id: record.id, ...(typeof record.by === 'string' ? { by: record.by } : {}), ...(context.length ? { context } : {}), ...(source ? { source } : {}), at: typeof record.at === 'number' ? record.at : 0 }];
 		}).slice(-MAX_THREAD_ORIGINS);
 	} catch {
 		return [];

@@ -243,6 +243,19 @@
 	opacity: 0.5;
 }
 
+/* A machine window: the AWS mark and the machine ("AWS · t4g.medium") where the laptop sits. */
+.monaco-workbench.volt-layout-agent .volt-agent-primary-header-laptop.machine {
+	align-items: center;
+	gap: 6px;
+	opacity: 0.8;
+	font-size: 12px;
+	white-space: nowrap;
+}
+
+.monaco-workbench.volt-layout-agent .volt-agent-primary-header-laptop.machine .volt-aws-icon {
+	flex-shrink: 0;
+}
+
 .monaco-workbench.volt-layout-agent .volt-agent-primary-header-crumbs[hidden],
 .monaco-workbench.volt-layout-agent .volt-agent-primary-header-laptop[hidden],
 .monaco-workbench.volt-layout-agent .volt-agent-primary-header-label[hidden],
@@ -377,13 +390,69 @@
 }
 
 .volt-agent-primary-header-hover-title {
-	color: var(--vscode-descriptionForeground);
+	color: var(--vscode-foreground);
 }
 
 .volt-agent-primary-header-hover-subtitle {
 	font-size: 11px;
 	line-height: 15px;
 	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-primary-header-hover-subtitle.mono {
+	font-family: var(--monaco-monospace-font);
+	font-size: 10.5px;
+	opacity: 0.85;
+}
+
+/* The machine the project lives on (machine windows): below a hairline, the mark at full strength. */
+.volt-agent-primary-header-hover-machine {
+	margin: 2px -40px 0 -12px;
+	padding: 10px 40px 0 12px;
+	border-top: 1px solid var(--vscode-widget-border, color-mix(in srgb, var(--vscode-foreground) 10%, transparent));
+}
+
+.volt-agent-primary-header-hover .volt-agent-primary-header-hover-machine .volt-aws-icon {
+	width: 16px;
+	height: 16px;
+	opacity: 1;
+	color: var(--vscode-foreground);
+}
+
+.volt-agent-primary-header-hover-machine-title {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.volt-agent-primary-header-hover-machine-state {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	flex-shrink: 0;
+	font-size: 11px;
+	line-height: 15px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-primary-header-hover-machine-state .dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-primary-header-hover-machine-state.live .dot {
+	background: var(--vscode-testing-iconPassed, #73c991);
+}
+
+.volt-agent-primary-header-hover-machine-state.starting .dot {
+	background: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.volt-agent-primary-header-hover-machine-state.down .dot {
+	background: var(--vscode-errorForeground, #f14c4c);
 }
 
 /* Copy Path shows up while the pointer is on the card, like the reference hover. */

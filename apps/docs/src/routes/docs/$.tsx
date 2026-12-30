@@ -1,4 +1,9 @@
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  Link,
+  notFound,
+  redirect,
+} from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { staticFunctionMiddleware } from "@tanstack/start-static-server-functions";
 import browserCollections from "collections/browser";
@@ -10,11 +15,21 @@ import {
   DocsPage,
   DocsTitle,
   MarkdownCopyButton,
+  PageBreadcrumb,
   ViewOptionsPopover,
 } from "fumadocs-ui/layouts/docs/page";
+import { ArrowDownToLine, MessageSquareWarning, SquarePen } from "lucide-react";
 import { Suspense } from "react";
-import { useMDXComponents } from "@/components/mdx";
-import { baseOptions } from "@/lib/layout.shared";
+import { DocsHomeIntro } from "@/components/docs/home";
+import { DocsPager } from "@/components/docs/pager";
+import {
+  DocsSidebarFooter,
+  docsSidebarComponents,
+} from "@/components/docs/sidebar";
+import { DocsTopBar } from "@/components/docs/topBar";
+import { getMDXComponents } from "@/components/mdx";
+import { DOCS_REDIRECTS } from "@/lib/docsSections";
+import { docsOptions } from "@/lib/layout.shared";
 import { docsPageLinks, docsPageMeta, docsPagePath } from "@/lib/seo";
 import { gitConfig } from "@/lib/shared";
 import { getPageMarkdownUrl, source } from "@/lib/source";
@@ -22,7 +37,17 @@ import { getPageMarkdownUrl, source } from "@/lib/source";
 export const Route = createFileRoute("/docs/$")({
   component: Page,
   loader: async ({ params }) => {
-    const slugs = params._splat?.split("/") ?? [];
+    // Pages that moved into sections (the host also redirects these: vite.config.ts).
+    const moved = DOCS_REDIRECTS[(params._splat ?? "").replace(/\/$/, "")];
+    if (moved) {
+      throw redirect({
+        to: "/docs/$",
+        params: { _splat: moved },
+        statusCode: 308,
+        replace: true,
+      });
+    }
+    const slugs = params._splat?.split("/").filter(Boolean) ?? [];
     const data = await loader({ data: slugs });
     await clientLoader.preload(data.path);
     return data;
@@ -67,23 +92,12 @@ const loader = createServerFn({
     };
   });
 
-function LaunchLoopBadge() {
-  return (
-    <a
-      href="https://www.launchandloop.com/product/volt"
-      target="_blank"
-      rel="dofollow noopener"
-      className="mt-8 inline-block"
-    >
-      <img
-        src="https://www.launchandloop.com/api/badge/volt?theme=dark"
-        alt="Volt on Launch & Loop"
-        width={170}
-        height={46}
-      />
-    </a>
-  );
-}
+/** Where the docs' MDX files live in the repository. */
+const DOCS_CONTENT_DIR = "apps/docs/content/docs";
+/** The docs home, in that folder. */
+const DOCS_HOME_FILE = "index.mdx";
+/** The install page, which has a download button under its description. */
+const DOCS_INSTALL_FILE = "get-started/install.mdx";
 
 const clientLoader = browserCollections.docs.createClientLoader({
   component(
@@ -97,20 +111,77 @@ const clientLoader = browserCollections.docs.createClientLoader({
       path: string;
     },
   ) {
+    const repoUrl = `https://github.com/${gitConfig.user}/${gitConfig.repo}`;
+    const file = `${DOCS_CONTENT_DIR}/${path}`;
+    const githubUrl = `${repoUrl}/blob/${gitConfig.branch}/${file}`;
+    const editUrl = `${repoUrl}/edit/${gitConfig.branch}/${file}`;
+    const feedback = (
+      <div className="docs-feedback">
+        <a href={editUrl} target="_blank" rel="noreferrer noopener">
+          <SquarePen aria-hidden="true" />
+          Edit this page on GitHub
+        </a>
+        <a
+          href={`${repoUrl}/issues/new`}
+          target="_blank"
+          rel="noreferrer noopener"
+        >
+          <MessageSquareWarning aria-hidden="true" />
+          Report a problem with this page
+        </a>
+      </div>
+    );
+
+    // The docs home opens with its own title, search and three ways in, across the full width.
+    if (path === DOCS_HOME_FILE) {
+      return (
+        <DocsPage
+          full
+          className="docs-article docs-home max-w-[1168px]"
+          breadcrumb={{ enabled: false }}
+          tableOfContentPopover={{ enabled: false }}
+          footer={{ enabled: false }}
+        >
+          <DocsHomeIntro />
+          <DocsBody className="docs-body docs-home-body">
+            <MDX components={getMDXComponents()} />
+          </DocsBody>
+          {feedback}
+        </DocsPage>
+      );
+    }
+
     return (
-      <DocsPage toc={toc} footer={{ children: <LaunchLoopBadge /> }}>
-        <DocsTitle>{frontmatter.title}</DocsTitle>
-        <DocsDescription>{frontmatter.description}</DocsDescription>
-        <div className="flex flex-row gap-2 items-center border-b -mt-4 pb-6">
-          <MarkdownCopyButton markdownUrl={markdownUrl} />
-          <ViewOptionsPopover
-            markdownUrl={markdownUrl}
-            githubUrl={`https://github.com/${gitConfig.user}/${gitConfig.repo}/blob/${gitConfig.branch}/content/docs/${path}`}
-          />
-        </div>
-        <DocsBody>
-          <MDX components={useMDXComponents()} />
+      <DocsPage
+        toc={toc}
+        className="docs-article max-w-[752px] xl:max-w-[784px]"
+        breadcrumb={{ enabled: false }}
+        footer={{ component: <DocsPager /> }}
+      >
+        <header className="docs-head">
+          <PageBreadcrumb className="docs-eyebrow" />
+          <DocsTitle>{frontmatter.title}</DocsTitle>
+          <DocsDescription className="docs-lead">
+            {frontmatter.description}
+          </DocsDescription>
+          {path === DOCS_INSTALL_FILE ? (
+            <Link to="/download" className="docs-head-download">
+              <ArrowDownToLine aria-hidden="true" className="size-4" />
+              Download Volt
+            </Link>
+          ) : null}
+          <div className="docs-actions">
+            <MarkdownCopyButton markdownUrl={markdownUrl} />
+            <ViewOptionsPopover
+              markdownUrl={markdownUrl}
+              githubUrl={githubUrl}
+            />
+          </div>
+        </header>
+        <DocsBody className="docs-body">
+          <MDX components={getMDXComponents()} />
         </DocsBody>
+        {feedback}
       </DocsPage>
     );
   },
@@ -124,9 +195,24 @@ function Page() {
   );
 
   return (
-    <DocsLayout {...baseOptions()} tree={pageTree}>
-      <Link to={markdownUrl} hidden />
-      <Suspense>{clientLoader.useContent(path, { markdownUrl, path })}</Suspense>
-    </DocsLayout>
+    <div className="docs-shell">
+      <DocsTopBar />
+      <DocsLayout
+        {...docsOptions()}
+        tree={pageTree}
+        sidebar={{
+          defaultOpenLevel: 1,
+          collapsible: false,
+          className: "docs-sidebar",
+          components: docsSidebarComponents,
+          footer: <DocsSidebarFooter />,
+        }}
+      >
+        <Link to={markdownUrl} hidden />
+        <Suspense>
+          {clientLoader.useContent(path, { markdownUrl, path })}
+        </Suspense>
+      </DocsLayout>
+    </div>
   );
 }

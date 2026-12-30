@@ -1,144 +1,151 @@
 import { Link } from "@tanstack/react-router";
+import { Download } from "lucide-react";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 import { gitConfig } from "@/lib/shared";
+import { useSiteSession } from "@/lib/siteSession";
 import { formatStars, useGithubStars } from "@/lib/useGithubStars";
-import {
-  GITHUB_RELEASES_URL,
-  latestVersion,
-  useReleases,
-} from "@/lib/useReleases";
-import { DISCORD_URL, DiscordIcon, focusRing, GithubMarkIcon } from "./install";
+import { latestVersion, useReleases } from "@/lib/useReleases";
+import { Avatar } from "./accountBits";
+import { focusRing, GithubMarkIcon } from "./install";
 import { SiteMenu } from "./siteMenu";
 
-const PILL =
-  "inline-flex h-6 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] px-2.5 leading-none text-[12px] font-medium text-white/70 backdrop-blur-xl transition-colors duration-150 hover:border-white/25 hover:bg-white/10 hover:text-white";
-const TEXT_LINK =
-  "inline-flex h-6 items-center justify-center rounded-md px-2 leading-none text-[12px] font-medium text-white/65 transition-colors duration-150 hover:text-white";
+const NAV_LINK = `rounded-md text-[13.5px] font-medium text-white/75 transition-colors duration-150 hover:text-white aria-[current=page]:text-white ${focusRing}`;
+/** The filled, square-cornered button: Download on wide screens, Log in on a phone, which cannot run the download. */
+const BUTTON = `inline-flex h-9 items-center rounded-[6px] bg-white px-4 text-[13.5px] font-bold text-[#0a0d0c] transition-colors duration-150 hover:bg-white/85 ${focusRing}`;
 
-/** The Volt bolt, the beta label with the newest GitHub release, Changelog / Download / Support as text links, and the Discord / GitHub pills (GitHub with its live star count). Below md the text links move into the menu sheet. */
-export function SiteHeader({ className }: { className?: string }) {
-  const version = latestVersion(useReleases());
-  const stars = useGithubStars();
-  return (
-    <header
-      className={cn(
-        "relative z-20 mx-auto flex w-full max-w-[1296px] shrink-0 items-center justify-end gap-1.5 px-4 pt-4 sm:px-6 sm:pt-5 md:px-10 lg:px-12",
-        className,
-      )}
-    >
-      <Link
-        to="/"
-        aria-label="Volt home"
-        className={`mr-auto inline-flex items-center gap-2 rounded-md ${focusRing}`}
-      >
-        <img
-          src="/volt-bolt.svg"
-          alt=""
-          width={360}
-          height={552}
-          className="h-7 w-auto"
-        />
-      </Link>
-      <a
-        href={GITHUB_RELEASES_URL}
-        target="_blank"
-        rel="noreferrer"
-        title="Volt releases on GitHub"
-        aria-label={
-          version
-            ? `Public beta, version ${version}: releases on GitHub`
-            : "Public beta: releases on GitHub"
-        }
-        className={`inline-flex h-6 min-w-0 items-center justify-center gap-1.5 rounded-md px-2 text-center text-[12px] font-medium text-white/65 transition-colors duration-150 hover:text-white sm:gap-2 ${focusRing}`}
-      >
-        <span className="inline-flex items-center leading-none">
-          Public beta
-        </span>
-        {version ? (
-          <>
-            <span
-              className="inline-block h-2.5 w-px shrink-0 self-center bg-white/20"
-              aria-hidden
-            />
-            <span className="inline-flex items-center pt-px font-mono text-[10px] font-semibold leading-none tracking-normal text-white/55">
-              v{version}
-            </span>
-          </>
-        ) : null}
-      </a>
-      <Link
-        to="/changelog"
-        className={`${TEXT_LINK} max-md:hidden ${focusRing}`}
-      >
-        Changelog
-      </Link>
-      <Link
-        to="/download"
-        className={`${TEXT_LINK} max-md:hidden ${focusRing}`}
-      >
-        Download
-      </Link>
-      <Link to="/donors" className={`${TEXT_LINK} max-md:hidden ${focusRing}`}>
-        Support
-      </Link>
-      <a
-        href={DISCORD_URL}
-        target="_blank"
-        rel="noreferrer"
-        title="Volt on Discord"
-        aria-label="Volt on Discord"
-        className={`group gap-1.5 ${PILL} ${focusRing}`}
-      >
-        <DiscordIcon className="size-3.5 shrink-0 opacity-80 transition-opacity group-hover:opacity-100" />
-        <span className="max-sm:sr-only">Discord</span>
-      </a>
-      <a
-        href={`https://github.com/${gitConfig.user}/${gitConfig.repo}`}
-        target="_blank"
-        rel="noreferrer"
-        title="Volt on GitHub"
-        aria-label={
-          stars === null
-            ? "Volt on GitHub"
-            : `Volt on GitHub, ${stars.toLocaleString("en-US")} stars`
-        }
-        className={`group gap-1.5 ${PILL} ${focusRing}`}
-      >
-        <GithubMarkIcon className="size-3.5 shrink-0 opacity-80 transition-opacity group-hover:opacity-100" />
-        <span className="max-sm:sr-only">GitHub</span>
-        {stars !== null ? (
-          <>
-            <span
-              className="inline-block h-2.5 w-px shrink-0 self-center bg-white/20"
-              aria-hidden
-            />
-            <span
-              className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold tracking-normal text-white/55"
-              aria-hidden
-            >
-              <StarIcon className="size-2.5" />
-              {formatStars(stars)}
-            </span>
-          </>
-        ) : null}
-      </a>
-      <SiteMenu version={version} stars={stars} />
-    </header>
-  );
+/** True once the page has moved, when the bar needs its own background. */
+function useScrolled() {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const read = () => setScrolled(window.scrollY > 8);
+    read();
+    window.addEventListener("scroll", read, { passive: true });
+    return () => window.removeEventListener("scroll", read);
+  }, []);
+  return scrolled;
 }
 
-function StarIcon({ className }: { className?: string }) {
+/**
+ * The bar across the top of every page: the bolt and the name, then the pages, with GitHub (its star
+ * count is in the tooltip), Log in (your avatar and name once signed in) and Download on the right.
+ * It stays while the page scrolls, clear over the opening photo and dark glass after. Below md the
+ * pages move into the menu sheet. `spacer` keeps its 64px in the flow.
+ */
+export function SiteHeader({ spacer = true }: { spacer?: boolean }) {
+  const version = latestVersion(useReleases());
+  const stars = useGithubStars();
+  const user = useSiteSession();
+  const scrolled = useScrolled();
   return (
-    <svg
-      className={className}
-      viewBox="0 0 16 16"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden
-    >
-      <path
-        fill="currentColor"
-        d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"
-      />
-    </svg>
+    <>
+      <header className="fixed inset-x-0 top-0 z-40">
+        <div
+          aria-hidden
+          className={cn(
+            "absolute inset-0 border-b border-white/[0.08] bg-[#0a0d0c]/75 backdrop-blur-xl transition-opacity duration-200 motion-reduce:transition-none",
+            scrolled ? "opacity-100" : "opacity-0",
+          )}
+        />
+        <div className="relative mx-auto flex h-16 w-full max-w-[1296px] items-center justify-between gap-4 px-4 sm:px-6 md:px-10 lg:px-12">
+          <div className="flex min-w-0 items-center gap-9 lg:gap-12">
+            <Link
+              to="/"
+              aria-label="Volt home"
+              className={`inline-flex shrink-0 items-center gap-2.5 rounded-md text-[19px] font-semibold tracking-[-0.03em] text-white ${focusRing}`}
+            >
+              <img
+                src="/volt-bolt.svg"
+                alt=""
+                width={360}
+                height={552}
+                className="h-6 w-auto"
+              />
+              volt
+            </Link>
+            <nav
+              aria-label="Site"
+              className="flex items-center gap-6 max-md:hidden lg:gap-8"
+            >
+              {/* a section of the home page, so never the current page itself */}
+              <Link
+                to="/"
+                hash="features"
+                activeOptions={{ exact: true, includeHash: true }}
+                className={NAV_LINK}
+              >
+                Features
+              </Link>
+              <Link to="/docs/$" params={{ _splat: "" }} className={NAV_LINK}>
+                Docs
+              </Link>
+              <Link to="/changelog" className={NAV_LINK}>
+                Changelog
+              </Link>
+              <Link to="/donors" className={NAV_LINK}>
+                Support
+              </Link>
+            </nav>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2 md:gap-5">
+            <a
+              href={`https://github.com/${gitConfig.user}/${gitConfig.repo}`}
+              target="_blank"
+              rel="noreferrer"
+              title={
+                stars === null
+                  ? "Volt on GitHub"
+                  : `Volt on GitHub · ${formatStars(stars)} ${stars === 1 ? "star" : "stars"}`
+              }
+              aria-label={
+                stars === null
+                  ? "Volt on GitHub"
+                  : `Volt on GitHub, ${stars.toLocaleString("en-US")} stars`
+              }
+              className={`inline-flex h-9 items-center gap-2 rounded-full text-[13.5px] font-medium text-white/75 transition-colors duration-150 hover:text-white max-md:hidden ${focusRing}`}
+            >
+              <GithubMarkIcon className="size-[19px] shrink-0" />
+              {stars === null ? null : (
+                <span className="tabular-nums" aria-hidden>
+                  {formatStars(stars)}
+                </span>
+              )}
+            </a>
+            {user ? (
+              <Link
+                to="/account"
+                title={`Your account: ${user.email}`}
+                className={`inline-flex max-w-[180px] items-center gap-2 rounded-full text-[13.5px] font-medium text-white/85 transition-colors duration-150 hover:text-white ${focusRing}`}
+              >
+                <Avatar user={user} className="size-7 text-[12px]" />
+                <span className="truncate max-sm:hidden">
+                  {user.name.split(" ")[0] || user.email}
+                </span>
+                <span className="sr-only sm:hidden">Account</span>
+              </Link>
+            ) : (
+              <>
+                <Link to="/login" className={`${NAV_LINK} max-md:hidden`}>
+                  Log in
+                </Link>
+                <Link to="/login" className={`${BUTTON} md:hidden`}>
+                  Log in
+                </Link>
+              </>
+            )}
+            <Link
+              to="/download"
+              className={`${BUTTON} gap-2 pl-3.5 max-md:hidden`}
+            >
+              <Download aria-hidden className="size-4" strokeWidth={2.25} />
+              Download
+            </Link>
+            <SiteMenu version={version} stars={stars} />
+          </div>
+        </div>
+      </header>
+      {spacer ? <div aria-hidden className="h-16" /> : null}
+    </>
   );
 }

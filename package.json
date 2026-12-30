@@ -1,6 +1,6 @@
 {
   "name": "code-oss-dev",
-  "version": "0.0.7",
+  "version": "0.0.8",
   "packageManager": "pnpm@12.16.0",
   "distro": "8e96b2056098bb7c3010b900aca1ddcb614d5029",
   "nativeBuild": {
@@ -23,6 +23,7 @@
     "test-browser-no-install": "node test/unit/browser/index.js",
     "test-node": "mocha test/unit/node/index.ts --delay --ui=tdd --exit",
     "test-volt-bun": "bun build/volt/bun/test.mjs",
+    "volt-web-parity": "node build/volt/webParity/webParity.mjs",
     "volt-run": "node apps/volt-run/src/cli.mjs",
     "volt-run:test": "npm --prefix apps/volt-run test",
     "volt-run:build": "npm --prefix apps/volt-run run build --",

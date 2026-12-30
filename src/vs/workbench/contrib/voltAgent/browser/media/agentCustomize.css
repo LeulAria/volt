@@ -183,6 +183,7 @@
 	gap: 8px;
 	overflow-x: auto;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 	/* The last chip fades out instead of being cut where the row ends. */
 	mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 }
@@ -678,6 +679,7 @@
 	overflow-x: auto;
 	scroll-snap-type: x mandatory;
 	scrollbar-width: none;
+	--volt-scrollbar: none;
 	padding: 1px;
 }
 

@@ -1,0 +1,285 @@
+---
+title: Fleet
+description: >-
+  See every agent on one page: the Issues, Agents and Machines tabs with their views, numbers and quick filters,
+  approvals and questions in Needs you, background processes and dev servers, and Stop All Agents.
+icon: LayoutGrid
+keywords: [agents overview, running agents, dashboard, approvals inbox, background processes, stop all agents, dev servers, monitor agents]
+---
+
+Fleet shows all your agents on one page: which issues they work on, what each is doing, what waits on you, the
+background processes they started, and the machines they run on.
+
+<Screenshot src="/docs/shots/tools/fleet.webp" alt="Fleet's Issues tab: the numbers across the top, quick filters, issues grouped by Needs you and Backlog, and one issue open on the right with its steps and properties" caption="The Issues tab, with one issue open beside the list." />
+
+## Open Fleet
+
+Click **Fleet** in the sidebar's icon column, or run **Volt: Show Fleet** from the command palette. Fleet takes the whole
+window.
+
+The badge on the icon counts background processes that ended and you have not looked at. The chats that wait on you are
+counted on the [Inbox](/docs/agents/inbox), which lists only those, in the sidebar.
+
+## The page
+
+The three tabs, **Issues**, **Agents** and **Machines**, sit in one row at the top with a count beside each. Every
+tab is laid out the same way, top to bottom:
+
+| Part | What it does |
+| --- | --- |
+| Views and tools | The tab's views on the left (for example **List** and **Board**), its search and main buttons on the right |
+| Numbers | One row of counts, each with a short line under it. Clicking a count shows what it counts. |
+| Quick filters | One-click filters. Filters you add from **Filter** show after them with an **×**, then **Clear**, and on the right how many rows show, such as "5 of 12 issues". |
+| The list | Rows grouped into sections that fold. Click a row to open it beside the list. |
+
+<kbd>/</kbd> or <kbd>⌘</kbd><kbd>F</kbd> (<kbd>Ctrl</kbd><kbd>F</kbd>) goes to the tab's search, and
+<kbd>Esc</kbd> clears it.
+
+## Answer what needs you
+
+**Needs you** on the **Agents** tab says what each row waits for and since when, the longest wait first.
+
+| Kind | Meaning |
+| --- | --- |
+| **Approval** | Waiting for your approval |
+| **Question** | Waiting for your answer |
+| **Interrupted** | The last run was interrupted |
+| **Failed** | The last run failed |
+
+Answer in place with **Allow**, **Deny** or a reply, without opening the chat. A question with more than three
+choices shows **Open Chat** instead. **Open Chat** takes you to it.
+
+## Check on agents
+
+The **Agents** tab has one row per agent, with its task, project, model, changed files and state. Chips count its
+subagents at work, queued messages and running background processes.
+
+<Screenshot src="/docs/shots/tools/fleet-3.webp" alt="Fleet's Agents tab: views from All to Background, the numbers Working, Needs you, Background, Finished today and Changed files, quick filters, and three agent rows" caption="The Agents tab." />
+
+| Part | What it has |
+| --- | --- |
+| Views | **All**, **Needs you**, **Working**, **Subagents**, **Queue** and **Background**. A view shows only that group; a count shows beside a view with something in it. |
+| Numbers | **Working** ("of 12 agents"), **Needs you** ("waiting on you" or "all clear"), **Background** ("2 running · 1 finished"), **Finished today** ("none failed" or "1 failed") and **Changed files** ("in 3 checkouts" or "all clean"). Click one to switch to its view. |
+| Quick filters | **This project** (only what works in the open project), **Has changes** (chats with uncommitted changes) and **Failed** |
+| Buttons | **Search agents**, and **Stop All Agents** and **Stop Background** while something runs |
+
+The groups, **Needs you**, **Agents**, **Subagents**, **Queue** and **Background**, fold with the arrow beside their
+name, and Fleet remembers which you folded.
+
+| State | Meaning |
+| --- | --- |
+| **Working** | Running a turn |
+| **Starting**, **Stopping** | Coming up or winding down |
+| **Needs input** | Waiting on you |
+| **Subagents working** | Its subagents are at work |
+| **Queued** | Waiting its turn |
+| **Paused** | Paused |
+| **Getting ready** | Setting up before it can work |
+| **Moving** | Moving to another machine or checkout |
+| **At usage limit** | Waiting for a usage limit to reset |
+| **Failed**, **Interrupted** | The last run failed or was interrupted |
+| **Idle** | Nothing to do |
+
+- Click a row to open the chat, or its details: changed files, queued messages and subagents at work.
+- **Stop This Agent** stops one chat.
+- **Stop All Agents** asks first ("Stop 4 agents?"), then stops every running chat and its subagents. Queued messages
+  stay queued.
+
+### Overlap warnings
+
+Fleet warns you when agents may collide:
+
+- Two chats work in the same checkout, so their edits land in the same files.
+- Two chats changed the same file, so merging them will conflict there.
+
+Give each chat its own [worktree](/docs/agents/worktrees-and-run-groups) to avoid this.
+
+## Manage background processes
+
+**Background processes** lists what agents started that keeps running.
+
+| Kind | What it is |
+| --- | --- |
+| **Terminal** | A terminal an agent started, such as a dev server |
+| **Background command** | A command running in the background |
+| **Watched job** | A job Volt checks every few seconds until it is done |
+| **Watched task** | A delegated task Volt follows |
+| **Timer** | A timer an agent set |
+
+A process is **Starting**, **Running**, **Ready**, **Needs input**, **Agent is fixing it**, **Stopping**,
+**Scheduled**, **Finished**, **Stopped** or **Failed** (with its exit code). "Quiet" with a time means it has printed
+nothing for that long: it may be stuck, or waiting on something.
+
+Click a process for its details: **Chat**, **Kind**, **Running for**, **Started**, **Ended**, **Exit code**,
+**Attempt**, **Schedule**, **Progress**, **Address**, **Folder**, **Status**, **Check**, **Command** and **Output**.
+
+| Action | What it does |
+| --- | --- |
+| **Open Terminal** | Shows the output in a terminal. |
+| **Open** an address | Opens the dev server's URL. |
+| **Ask Agent to Fix** | Hands a failed process back to its agent. |
+| **Restart**, **Run Again** | Starts it again. |
+| **Stop** | Stops one process. |
+| **Stop Watching** | Stops watching a job. The job keeps running. |
+| **Cancel Timer** | Cancels a timer. |
+| **Copy Command** | Copies the command. |
+| **Dismiss** | Removes an ended process from the list. |
+| **Stop Background** | Stops every background process, after you confirm with **Stop All**. Timers keep going. |
+| **Clear Finished** | Removes the ended ones from the list. |
+
+## Issues
+
+<Callout type="info" title="New">
+  Issues, Machines and Ask are new in Volt 0.0.8.
+</Callout>
+
+The **Issues** tab lists the issues of your connected trackers (assigned to you, your projects' open issues, and every
+issue a chat is linked to) and shows where each stands with its agent. Connect trackers in **Settings >
+Integrations**; see [Tickets and issues](/docs/tools/tickets).
+
+| Part | What it has |
+| --- | --- |
+| Views | **List** and **Board** (<kbd>⌘</kbd><kbd>B</kbd> switches) |
+| Numbers | **Open** ("3 with an agent"), **Needs you**, **Agents working** ("across 2 repositories"), **In review** (open pull requests, "checks passing on 1") and **Done, last 7 days** ("4 the week before") |
+| Quick filters | **Mine**, **Needs you**, **Agent working**, **No agent yet**, **Has a pull request** and **Bugs**. A filter with nothing to show is hidden. |
+| **Filter** | **Tracker**, **Repository**, **Label**, **Assignee** and, when a tracker has them, **Priority**. Each choice shows as a filter you can remove, such as "Tracker is Linear". The menu also says when the trackers were last read, with **Sync Now**. |
+| Group | **Progress** (the default), **Status** (the tracker's own statuses) or **Assignee**. Drag issues onto a status or a person to move or assign them. |
+| Buttons | **Search issues**, the keyboard shortcuts, and **New Issue** (**Connect a Tracker** while none is connected) |
+
+### Rows and groups
+
+With **Progress**, issues are grouped as **Needs you**, **Agent working**, **In review**, **Backlog** and **Done this
+week**. Each row has, from left to right:
+
+- the issue's place in that progress, and its priority when the tracker has priorities
+- its key and title, and up to two labels
+- what is happening, only when something is: **Needs you**, **Working**, a pull request, failed checks
+- its repository or team, when the list shows more than one, its assignees, and when it last changed
+
+On a backlog row, **Start agent** shows when you point at it. It opens a new chat with the issue drafted in the
+composer; nothing is sent until you send it.
+
+<Screenshot src="/docs/shots/tools/fleet-2.webp" alt="The Issues tab as a board: columns Backlog, Agent, Agent test, Review and Pull request, with issue cards showing their key, team, labels, assignee and age" caption="The board: one column per step. Drop a backlog card on Agent to start one." />
+
+### The issue beside the list
+
+Click an issue to open it on the right:
+
+- six steps, **Backlog**, **Agent**, **Test**, **Review**, **PR** and **Done**, with the current one marked, and
+  under them where the issue is and what comes next. Click another step to read about it.
+- the one thing the issue waits on as a button: **Start Agent**, **Answer Agent**, **Approve and Open PR**, **Ask
+  Agent to Fix** or **Review and Merge**. **⋯** has every other action, such as **Link Chat** and **Change Status**.
+- its **Status**, **Priority**, **Assignee**, **Labels**, repository or project, **Updated** and **Created**
+- its description, and the chats and pull requests working on it
+
+**Open as Page** (or <kbd>Enter</kbd>) shows the issue on its own page with "3 of 8" and arrows to the previous and
+next issue, its activity and a comment box. <kbd>Esc</kbd> goes back to the list.
+
+### Keyboard
+
+| Key | What it does |
+| --- | --- |
+| <kbd>J</kbd> / <kbd>K</kbd> or arrows | Move between issues |
+| <kbd>Enter</kbd> | Open the issue as a page |
+| <kbd>Space</kbd> | Show or hide the issue beside the list |
+| <kbd>⌘</kbd><kbd>Enter</kbd> | Take the issue's main action, such as **Start Agent** |
+| <kbd>C</kbd> | New issue |
+| <kbd>S</kbd>, <kbd>P</kbd>, <kbd>A</kbd>, <kbd>L</kbd> | Change status, priority, assignee or labels of every selected issue |
+| <kbd>I</kbd> | Assign to yourself |
+| <kbd>⌘</kbd><kbd>.</kbd> | Copy the key |
+| <kbd>?</kbd> | Show the shortcuts |
+
+### Example: hand the morning's bugs to agents
+
+Your trackers hold a dozen issues across a GitHub repository and a Linear team, and you want agents on the bugs
+nobody has started.
+
+1. Open Fleet's **Issues** tab. **Open** says 10, **Needs you** says 3.
+2. Click **Bugs**, then **No agent yet**. The count reads "2 of 12 issues".
+3. Click the first one. The steps say **Backlog**, and the button says **Start Agent**. Press it, read the drafted
+   request, and send:
+
+   ```text
+   Fix #208: the free shipping banner shows on orders under $50. Add a test that covers $49.99 and $50.
+   ```
+
+4. Back on Fleet, the issue moves to **Agent working**. When the agent is done it moves to **Needs you**. Read the
+   chat's changes, then **Approve and Open PR** asks the agent to open the pull request, linked to the issue.
+
+## Machines
+
+The **Machines** tab lists where chats can run besides this computer.
+
+| Part | What it has |
+| --- | --- |
+| Views | **All**, **Running**, **Stopped**, **Terminated** and **Failed**. With machines from more than one place, quick filters pick **AWS** or **Your computers**. |
+| Numbers | **Running**, **Agents on machines**, **Starting**, **Spend today** (an estimate, shown when a machine has a price) and **This computer** (whether it is connected to Volt Relay) |
+| **New Machine** | **New AWS Machine…** or **Connect a Computer…** |
+| **Running** | Machines you launched in AWS, with size, region, state, the chats on each, and what each has cost. **Remove All** removes every machine that is running or stopped. |
+| **Connected Computers** | Computers you own that run Volt, with **CPU** and **Memory** bars when Volt Relay reports them |
+| **History** | Past machines, with hours and an estimated cost |
+
+Click a machine for its details: **State**, **Region**, **Size** (vCPU and GiB), **Price**, **Launched**, **Running
+for**, **Time left**, **Estimated cost**, **Instance ID**, **Host name**, its CPU and memory, and the **Chats** on it.
+**Open Window** opens a window on it, **Launch Again** starts the same size again, and **Remove…** removes it.
+
+Set them up in [Cloud machines](/docs/remote/cloud-machines) and [Remote devices](/docs/remote/remote-devices).
+
+## Ask about the fleet
+
+**Ask** opens a panel where you ask about the fleet in plain words.
+
+| On the Agents tab | On the Issues tab |
+| --- | --- |
+| What needs me? | Which issues need me? |
+| List active chats | Summarize the backlog |
+| What failed today? | What's in review? |
+
+**New Chat** starts over, and **Close** hides the panel.
+
+### Example: find out who is touching what
+
+Before you start on the billing code, open **Ask** and type:
+
+```text
+Is any agent working on billing right now? Which files has it changed, and is it waiting
+on me?
+```
+
+If a chat is already on it, add your request there. If not, start a new one in its own worktree.
+
+## Example: clear the morning queue in five minutes
+
+You left six agents running last night. Open Fleet, choose **Agents**, and read it from the top.
+
+1. The numbers say **Needs you** 2, **Finished today** 3, **Working** 1.
+2. The first row is an **Approval**: an agent wants to run a migration on the local database. The command is right, so
+   press **Allow**.
+3. The second is a **Question**: "Keep the old endpoint for one release?" Reply in place:
+
+   > Yes, keep it, and log a deprecation warning when it is called.
+
+4. Open the three finished chats and review their changes.
+5. Under **Background processes**, yesterday's dev server has **Failed**. Click it, read the output, and choose **Ask
+   Agent to Fix**, or **Dismiss** if you no longer need it.
+
+The badge is gone, and you opened only the chats worth opening.
+
+## Agents can read the fleet too
+
+| Tool | What it does |
+| --- | --- |
+| `fleet_status` | Lists every project with its chats, dev servers, ports, browser pages and running commands. |
+| `fleet_find` | Finds the chats that changed or discussed something, with the tickets, artifacts, notes, automations, memories and skills that match. |
+| `volt_read` | Opens any `volt://` link the other tools return. |
+
+A sandboxed chat cannot search or read other chats.
+
+## Next steps
+
+<Cards>
+  <Card title="Queue and steering" href="/docs/agents/queue-and-steering" description="Queue messages for a busy agent and steer it mid-turn." />
+  <Card title="Side chats and subagents" href="/docs/agents/side-chats-and-subagents" description="How one chat hands work to others." />
+  <Card title="Tickets and issues" href="/docs/tools/tickets" description="Link chats to issues and start agents on them." />
+  <Card title="Cloud machines" href="/docs/remote/cloud-machines" description="Launch AWS machines for your chats." />
+</Cards>

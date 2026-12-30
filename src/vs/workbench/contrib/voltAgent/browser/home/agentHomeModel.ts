@@ -12,6 +12,8 @@ import { isLiveTaskState } from '../../../../services/voltRuntime/common/orchest
 import type { IOrchState } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
 import { canonicalProjectRoot, uriFromStoredRoot } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { isUsageLimitText } from '../../../../services/voltRuntime/common/acpNotices.js';
+import { AGENT_INBOX_GROUPS, AgentInboxGroup, IAgentInboxEntry } from '../../common/agentInbox.js';
+import { AgentHomeSessionShelf, sessionHomeShelf } from '../../common/agentSessionStatus.js';
 import { combineDayAndTime, MINUTES_PER_DAY } from '../ui/dateTime/voltDateTime.js';
 import dayjs from '../ui/vendor/dayjs.js';
 import {
@@ -43,6 +45,9 @@ import { dominantRepoOwner, IAgentRepoInfo, repoDisplayName } from './agentRepoI
 import { isScratchSession, scratchProjectLabel } from './agentHomeWorkspace.js';
 import { chatGroupBucketId, childChatGroups, IAgentHomeChatGroup } from './agentHomeChatGroups.js';
 import { ICloudTask } from '../../../../services/voltRuntime/common/cloud/cloudTasks.js';
+
+export { sessionHomeShelf };
+export type { AgentHomeSessionShelf };
 
 export interface IAgentHomeFolder {
 	readonly uri: URI;
@@ -92,7 +97,7 @@ export type AgentHomeElement =
 	 * Under a chat's row, what it has to open (folded until the user opens the chat's row): each pull request,
 	 * opening its page; its changes waiting for review, opening the review.
 	 */
-	| { readonly type: 'sessionItem'; readonly key: string; readonly sessionId: string; /** `subagents` / `sideChats`: a folded row listing those chats of this one. */ readonly kind: 'pr' | 'changes' | 'subagents' | 'sideChats'; readonly label: string; readonly detail?: string; /** Changes: the line counts, drawn as git colors them. */ readonly lines?: { readonly added: number; readonly removed: number }; readonly state?: string; readonly pr?: { readonly host: string; readonly owner: string; readonly name: string; readonly number: number }; readonly shift?: number; /** `subagents` / `sideChats`: the providers of its chats, newest first, drawn as stacked avatars. */ readonly providers?: readonly string[] }
+	| { readonly type: 'sessionItem'; readonly key: string; readonly sessionId: string; /** `subagents` / `sideChats`: a folded row listing those chats of this one; `scriptsRoot`: Scripts, one row holding a `scripts` row per tool its project can run (npm, Go, Cargo, …), by `scriptPackage` when a tool has several files, each `script` a row. */ readonly kind: 'pr' | 'changes' | 'subagents' | 'sideChats' | 'scriptsRoot' | 'scripts' | 'scriptPackage' | 'script' | 'artifactsRoot' | 'artifactFolder' | 'artifact' | 'artifactVersion' | 'surfaceRoot' | 'surface'; /** `surfaceRoot` / `surface`: a group of what the chat made or has open (Designs, Browser, …) and one row of it; `id` is the canvas, the board or the tab. */ readonly surface?: { readonly group: AgentHomeSurfaceGroup; readonly id?: string }; /** `artifact` / `artifactVersion`: which one; `at` is when it last changed, `current` marks the version the file is at. */ readonly artifact?: { readonly id: string; readonly versionId?: string; readonly at: number; readonly current?: boolean }; /** `script`: the shell command that runs it (`npm run dev`). */ readonly run?: string; /** `scripts` / `scriptPackage`: the file that defines them, for its file icon. */ readonly resource?: string; /** Rows inside Scripts: how many folds in from it (a tool 1, its package.json 2, a script 2 or 3), for the indent and guides. */ readonly depth?: number; /** `script`: not one of the project's own (npm's install). */ readonly extra?: boolean; readonly label: string; readonly detail?: string; /** Changes: the line counts, drawn as git colors them. */ readonly lines?: { readonly added: number; readonly removed: number }; readonly state?: string; readonly pr?: { readonly host: string; readonly owner: string; readonly name: string; readonly number: number }; readonly shift?: number; /** `subagents` / `sideChats`: the providers of its chats, newest first, drawn as stacked avatars. */ readonly providers?: readonly string[] }
 	| { readonly type: 'ticket'; readonly groupId: string; readonly sessionId: string; readonly label: string; /** Indent steps, as its group's chats (a ticket's row among a status group's). */ readonly shift?: number }
 	| { readonly type: 'empty'; readonly key: string; readonly filtered: boolean }
 	/** Cloud tasks this Volt sent: a header with the tasks under it (see {@link buildCloudHomeNodes}). */
@@ -130,6 +135,32 @@ export interface IAgentHomeNode {
 	readonly collapsed?: boolean;
 }
 
+/** What a chat made or has open beside it, each a fold under its row: in this order. */
+export type AgentHomeSurfaceGroup = 'designs' | 'browser' | 'scratch' | 'terminals' | 'tabs';
+
+export interface IAgentHomeSurfaceGroup {
+	readonly group: AgentHomeSurfaceGroup;
+	readonly label: string;
+	readonly rows: readonly { readonly id: string; readonly label: string; readonly detail?: string; /** A file's tab: its resource, for the file icon. */ readonly resource?: string }[];
+}
+
+/**
+ * The folds under a chat for what it made or has open (Designs, Browser, Scratch, Terminals, Open Tabs),
+ * like Artifacts: the group's name and count, folded, its rows one fold in. A group with no rows has no fold.
+ */
+export function chatSurfaceNodes(sessionId: string, shift: number, groups: readonly IAgentHomeSurfaceGroup[]): IAgentHomeNode[] {
+	return groups.filter(group => group.rows.length).map(group => ({
+		element: { type: 'sessionItem', key: `${sessionId}:surfaceRoot:${group.group}`, sessionId, kind: 'surfaceRoot', surface: { group: group.group }, label: group.label, detail: String(group.rows.length), shift },
+		collapsed: true,
+		children: group.rows.map(row => ({
+			element: {
+				type: 'sessionItem' as const, key: `${sessionId}:surface:${group.group}:${row.id}`, sessionId, kind: 'surface' as const, surface: { group: group.group, id: row.id },
+				label: row.label, ...(row.detail ? { detail: row.detail } : {}), ...(row.resource ? { resource: row.resource } : {}), depth: 1, shift: shift + 1,
+			},
+		})),
+	}));
+}
+
 export interface IAgentHomeTreeOptions {
 	readonly now?: number;
 	/** Repository facts by folder path, as sessions store it (see {@link folderPath}). */
@@ -140,6 +171,8 @@ export interface IAgentHomeTreeOptions {
 	readonly keep?: string;
 	/** What each session's linked pull requests add up to, for the PR filter. Absent: "No PR". */
 	readonly prTags?: ReadonlyMap<string, AgentHomePrFilter>;
+	/** Chat id to the cloud machine it launched, for the Environment filter's machines. Chats copied from a machine name theirs. */
+	readonly chatMachines?: ReadonlyMap<string, string>;
 	/** Run groups: each replaces its runs' rows with one row that folds out into them. */
 	readonly runGroups?: readonly IAgentHomeRunGroup[];
 	/** Fold busy chats into a collapsed Working shelf below the active list (`volt.agent.home.workingSection`). */
@@ -155,6 +188,8 @@ export interface IAgentHomeTreeOptions {
 	readonly groupMembers?: Map<string, readonly string[]>;
 	/** Groups the user made: each lists its chats under its own header, out of their status groups. */
 	readonly chatGroups?: readonly IAgentHomeChatGroup[];
+	/** The Inbox: only these chats, before the view's own filters, under Needs You and Done when grouped by status. */
+	readonly inbox?: ReadonlyMap<string, IAgentInboxEntry>;
 }
 
 /** Agent tabs shown in a group before a "Show more" row. */
@@ -163,8 +198,6 @@ export const AGENT_HOME_GROUP_LIMIT = 20;
 export const AGENT_HOME_WEEK_LIMIT = 7;
 /** Sentinel limit after Show more: reveal every remaining tab in that group. */
 export const AGENT_HOME_GROUP_EXPAND_ALL = Number.MAX_SAFE_INTEGER;
-
-export type AgentHomeSessionShelf = 'active' | 'settled' | 'snooze';
 
 /** Parking shelves below the active list (and below Working), in display order. */
 export const AGENT_HOME_SHELVES: readonly Exclude<AgentHomeSessionShelf, 'active'>[] = ['settled', 'snooze'];
@@ -202,6 +235,10 @@ export function agentHomeLiveWork(state: Pick<IOrchState, 'threads' | 'tasks'>):
 	return live;
 }
 
+export function sameLiveWork(a: ReadonlyMap<string, AgentHomeWorkState>, b: ReadonlyMap<string, AgentHomeWorkState>): boolean {
+	return a.size === b.size && [...a].every(([id, state]) => b.get(id) === state);
+}
+
 /**
  * Whether a chat is busy with work that does not need the user, from its history and the
  * orchestrator's view (`live`). Pending approvals and questions, failures and interruptions need the
@@ -232,17 +269,6 @@ export function sessionInWorkingShelf(session: IAgentSessionMeta, live?: AgentHo
 export function sortWorkingSessions(sessions: readonly IAgentSessionMeta[]): IAgentSessionMeta[] {
 	const sent = (session: IAgentSessionMeta) => Math.max(session.createdAt, session.lastUserPromptAt ?? session.lastPromptAt ?? 0);
 	return [...sessions].sort((a, b) => sent(b) - sent(a) || a.id.localeCompare(b.id));
-}
-
-/** Where a session lives in the agent home list. Snooze wins over settled. */
-export function sessionHomeShelf(session: IAgentSessionMeta): AgentHomeSessionShelf {
-	if (session.snoozed) {
-		return 'snooze';
-	}
-	if (session.settled) {
-		return 'settled';
-	}
-	return 'active';
 }
 
 export function compactSessionAge(updatedAt: number, now: number): string {
@@ -619,8 +645,16 @@ function buildHomeTree(
 	}
 	const unique = uniqueHomeFolders(folders);
 	const workspaceFileIds = new Set(unique.flatMap(folder => folder.workspace && folder.workspaceId ? [folder.workspaceId] : []));
-	const visible = sessions.filter(session => sessionPassesHomeFilters(session, view, workspaceFileIds, options.prTags));
-	const active = visible.filter(session => sessionHomeShelf(session) === 'active');
+	const inbox = options.inbox;
+	const visible = sessions.filter(session => (!inbox || inbox.has(session.id)) && sessionPassesHomeFilters(session, view, workspaceFileIds, options.prTags, options.chatMachines));
+	if (inbox && !visible.length) {
+		return [];
+	}
+	if (inbox && view.grouping === 'status') {
+		return inboxGroupNodes(visible, inbox, view, options);
+	}
+	// The Inbox has no shelves: a settled chat in it is asking something.
+	const active = inbox ? visible : visible.filter(session => sessionHomeShelf(session) === 'active');
 	const sort = (list: readonly IAgentSessionMeta[]) => sortSessionsForHome(list, view.chatOrder, options.manualOrder);
 	const chatGroups = options.chatGroups ?? [];
 	const groupOfChat = new Map<string, string>();
@@ -637,7 +671,7 @@ function buildHomeTree(
 	const split: IAgentHomeTreeOptions & AgentHomePaging = { ...options, sub };
 	options = split;
 	// Grouped by the user's groups, a chat stays in its group pinned or busy: it was put there by hand.
-	const pinned = byGroup ? [] : sort(active.filter(session => session.pinned));
+	const pinned = byGroup || inbox ? [] : sort(active.filter(session => session.pinned));
 	// Busy chats fold into Working and come back to the inbox when they finish, fail or need the user.
 	const busy = options.workingShelf && !byGroup
 		? active.filter(session => sessionInWorkingShelf(session, options.live?.get(session.id)))
@@ -649,7 +683,7 @@ function buildHomeTree(
 	const folded = new Set(working);
 	// Group, then Status: each group keeps its settled and snoozed chats, under those headers.
 	const shelvesInGroups = byGroup && subGrouping === 'status';
-	const unpinned = shelvesInGroups ? visible : byGroup ? active : active.filter(session => !session.pinned && !folded.has(session));
+	const unpinned = shelvesInGroups ? visible : byGroup || inbox ? active : active.filter(session => !session.pinned && !folded.has(session));
 	const filtered = anyHomeFilterActive(view);
 
 	const body: IAgentHomeNode[] = [];
@@ -690,7 +724,7 @@ function buildHomeTree(
 		const rest = sort(unpinned.filter(session => !groupOfChat.has(session.id)));
 		body.push(bucketNode(AGENT_HOME_NO_GROUP_ID, localize('voltAgent.home.noGroup', "No Group"), rest, options, { add: true, count: rest.length }));
 	}
-	const shelved = (shelf: Exclude<AgentHomeSessionShelf, 'active'>) => sort(visible.filter(session => sessionHomeShelf(session) === shelf && !ticketHomes.has(session)));
+	const shelved = (shelf: Exclude<AgentHomeSessionShelf, 'active'>) => inbox ? [] : sort(visible.filter(session => sessionHomeShelf(session) === shelf && !ticketHomes.has(session)));
 	// Status grouping lists Settled and Snooze as status headers after Done; elsewhere they fold at the bottom.
 	const shelvesAsBuckets = view.grouping === 'status';
 	if (byGroup) {
@@ -766,6 +800,25 @@ function buildHomeTree(
 	return byGroup ? tree : nestTicketChats(tree, chatGroups);
 }
 
+/** The Inbox by status: Needs You with the longest wait first, then Done with the newest first, unless the view picks another order. */
+function inboxGroupNodes(visible: readonly IAgentSessionMeta[], inbox: ReadonlyMap<string, IAgentInboxEntry>, view: IAgentHomeViewState, options: IAgentHomeTreeOptions): IAgentHomeNode[] {
+	const labels: Record<AgentInboxGroup, string> = {
+		needsYou: localize('voltAgent.home.inbox.needsYou', "Needs You"),
+		done: statusBucketLabel('done'),
+	};
+	const stamp = (session: IAgentSessionMeta) => inbox.get(session.id)?.stamp ?? sessionStamp(session);
+	return AGENT_INBOX_GROUPS.flatMap(group => {
+		const members = visible.filter(session => inbox.get(session.id)?.group === group);
+		if (!members.length) {
+			return [];
+		}
+		const sorted = view.chatOrder === 'updated'
+			? members.sort((a, b) => (group === 'needsYou' ? stamp(a) - stamp(b) : stamp(b) - stamp(a)) || a.id.localeCompare(b.id))
+			: sortSessionsForHome(members, view.chatOrder, options.manualOrder);
+		return [bucketNode(`inbox:${group}`, labels[group], sorted, { limits: options.limits, keep: options.keep }, {})];
+	});
+}
+
 /**
  * Grouped by status, a ticket stands in one place with all its chats: Working while any of them
  * works, Done once none works and one is done, Settled when every one is settled. Returns the chats
@@ -800,7 +853,7 @@ function isTicketChatGroup(group: IAgentHomeChatGroup): boolean {
 }
 
 /**
- * The chats on a ticket list under that ticket wherever they fall (Done › #23 Add GET… › its chats),
+ * The chats on a ticket list under that ticket wherever they fall (Done > #23 Add GET… > its chats),
  * as a folder of the list's tree, at the place of the first of them. Other rows stay as they are.
  */
 function nestTicketChats(nodes: readonly IAgentHomeNode[], chatGroups: readonly IAgentHomeChatGroup[]): IAgentHomeNode[] {

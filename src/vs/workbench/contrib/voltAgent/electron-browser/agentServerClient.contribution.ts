@@ -35,6 +35,9 @@ import { RemoteAgentHistoryService } from '../../../services/voltAgentServer/com
 import { RemoteAgentOrchestratorService } from '../../../services/voltAgentServer/common/remoteAgentOrchestratorService.js';
 import { RemoteAgentRuntimeService } from '../../../services/voltAgentServer/common/remoteAgentRuntimeService.js';
 import { RemoteVoltHostToolService } from '../../../services/voltAgentServer/common/remoteVoltHostToolService.js';
+import { RemoteVoltProjectSpacesService } from '../../../services/voltAgentServer/common/remoteVoltProjectSpacesService.js';
+import { IVoltProjectSpacesService } from '../../../services/voltRuntime/common/projectSpaces.js';
+import { VoltProjectSpacesService } from '../../../services/voltRuntime/common/projectSpacesService.js';
 import { RemoteVoltSessionContextService } from '../../../services/voltAgentServer/common/remoteVoltSessionContextService.js';
 import { RemoteVoltTrajectoryService } from '../../../services/voltAgentServer/common/remoteVoltTrajectoryService.js';
 import { VoltTrajectoryService } from '../../../services/voltRuntime/browser/trajectoryService.js';
@@ -59,16 +62,25 @@ import { RemoteAgentTerminalsService } from '../browser/terminals/remoteAgentTer
 import { IMainProcessService } from '../../../../platform/ipc/common/mainProcessService.js';
 import { ProxyChannel } from '../../../../base/parts/ipc/common/ipc.js';
 import { IVoltRelayService, VOLT_RELAY_CHANNEL_NAME } from '../../../../platform/voltRelay/common/voltRelay.js';
+import { IVoltArtifactStore, VOLT_ARTIFACTS_CHANNEL_NAME } from '../../../../platform/voltArtifacts/common/voltArtifacts.js';
+import { RemoteVoltArtifactStore } from '../../../services/voltAgentServer/common/remoteVoltArtifactStore.js';
+import { IVoltChannelsService } from '../../../../platform/voltChannels/common/voltChannelsService.js';
+import { RemoteVoltChannelsService, UnavailableVoltChannelsService } from '../../../services/voltAgentServer/common/remoteVoltChannelsService.js';
+import { IVoltMissionControlService, RemoteVoltMissionControlService, UnavailableVoltMissionControlService } from '../../../services/voltAgentServer/common/voltMissionControlService.js';
 import { RemoteVoltRelayService } from '../../../services/voltAgentServer/common/remoteVoltRelayService.js';
 import { WindowAgentRunGroupService } from '../browser/runGroups/agentRunGroupWindowService.js';
 import { RemoteAgentRunGroupService } from '../browser/runGroups/remoteAgentRunGroupService.js';
 import { IAgentRunGroupService } from '../../../services/voltRuntime/common/runGroups/runGroups.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
 import { ILayoutService } from '../../../../platform/layout/browser/layoutService.js';
-import { AgentServerWindow, DESKTOP_FILE_NAMES } from '../browser/remote/agentServerWindow.js';
+import { AgentArtifactTracker } from '../browser/artifacts/agentArtifactTracker.js';
+import { AgentServerWindow, DESKTOP_FILE_NAMES, remoteFileNames } from '../browser/remote/agentServerWindow.js';
+import { IWorkbenchEnvironmentService } from '../../../services/environment/common/environmentService.js';
+import { IVoltCloudService, machineIdOfAuthority, VOLT_CLOUD_CHANNEL_NAME } from '../../../../platform/voltCloud/common/voltCloud.js';
 import { showRemoteControlIntro } from '../browser/remote/voltRemoteIntro.js';
 
 registerMainProcessRemoteService(IVoltAgentServerMainService, VOLT_AGENT_SERVER_CHANNEL_NAME);
+registerMainProcessRemoteService(IVoltCloudService, VOLT_CLOUD_CHANNEL_NAME);
 
 Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).registerConfiguration({
 	id: 'volt.agentServer',
@@ -84,20 +96,32 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
 	},
 });
 
-/** This window's connection to the profile's agent server, started by the main process. */
+/**
+ * This window's connection to the profile's agent server, started by the main process. A machine
+ * window (remote authority `volt-machine+<id>`, like VS Code's `ssh-remote+<host>`) connects to that
+ * machine's server instead, through the main process's pinned tunnel, so every chat, terminal and
+ * tool in it runs on the machine.
+ */
 class DesktopAgentServerClient extends AgentServerClient {
 	constructor(
 		@IVoltAgentServerMainService mainService: IVoltAgentServerMainService,
+		@IVoltCloudService cloudService: IVoltCloudService,
+		@IWorkbenchEnvironmentService environmentService: IWorkbenchEnvironmentService,
 		@ILogService logService: ILogService,
 	) {
+		const machineId = machineIdOfAuthority(environmentService.remoteAuthority);
 		super({
-			// Asked before every attempt: a server that died is started again.
+			// Asked before every attempt: a server that died is started again; a machine gives a fresh ticket.
 			endpoint: async () => {
 				try {
+					if (machineId) {
+						const connection = await cloudService.connection(machineId);
+						return connection ? { url: connection.url, token: connection.token } : undefined;
+					}
 					const endpoint = await mainService.ensureRunning();
 					return { url: endpoint.url, token: endpoint.token };
 				} catch (err) {
-					logService.error('[volt agent server] could not start the agent server', err);
+					logService.error(machineId ? `[volt agent server] could not reach the machine ${machineId}` : '[volt agent server] could not start the agent server', err);
 					return undefined;
 				}
 			},
@@ -134,6 +158,7 @@ registerSingleton(IAgentRuntimeService, <never>eitherLocalOrRemote(AgentRuntimeS
 registerSingleton(IAgentOrchestratorService, <never>eitherLocalOrRemote(AgentOrchestratorService, RemoteAgentOrchestratorService), InstantiationType.Delayed);
 registerSingleton(IAgentHistoryService, <never>eitherLocalOrRemote(AgentHistoryService, RemoteAgentHistoryService), InstantiationType.Delayed);
 registerSingleton(IVoltSessionContextService, <never>eitherLocalOrRemote(VoltSessionContextService, RemoteVoltSessionContextService), InstantiationType.Delayed);
+registerSingleton(IVoltProjectSpacesService, <never>eitherLocalOrRemote(VoltProjectSpacesService, RemoteVoltProjectSpacesService), InstantiationType.Delayed);
 registerSingleton(IVoltHostToolService, <never>eitherLocalOrRemote(VoltHostToolService, RemoteVoltHostToolService), InstantiationType.Delayed);
 registerSingleton(IAgentCheckpointService, <never>eitherLocalOrRemote(AgentCheckpointService, RemoteAgentCheckpointService), InstantiationType.Delayed);
 // Agents' terminals run where the agents do: in the server they outlive this window, which shows them attached.
@@ -150,6 +175,18 @@ class MainProcessRelayService {
 
 // The relay lives with the agents: in the server, webhook automations run with no window open.
 registerSingleton(IVoltRelayService, <never>eitherLocalOrRemote(MainProcessRelayService, RemoteVoltRelayService), InstantiationType.Delayed);
+registerSingleton(IVoltChannelsService, <never>eitherLocalOrRemote(UnavailableVoltChannelsService, RemoteVoltChannelsService), InstantiationType.Delayed);
+registerSingleton(IVoltMissionControlService, <never>eitherLocalOrRemote(UnavailableVoltMissionControlService, RemoteVoltMissionControlService), InstantiationType.Delayed);
+
+/** The main process's artifact store, for windows that run their agents themselves. */
+class MainProcessArtifactStore {
+	constructor(@IMainProcessService mainProcessService: IMainProcessService) {
+		return ProxyChannel.toService<IVoltArtifactStore>(mainProcessService.getChannel(VOLT_ARTIFACTS_CHANNEL_NAME));
+	}
+}
+
+// Versions are stored where the agents run, so they are kept with no window open.
+registerSingleton(IVoltArtifactStore, <never>eitherLocalOrRemote(MainProcessArtifactStore, RemoteVoltArtifactStore), InstantiationType.Delayed);
 // Run groups live in the server with the chats they start, so every client sees the same ones.
 registerSingleton(IAgentRunGroupService, <never>eitherLocalOrRemote(WindowAgentRunGroupService, RemoteAgentRunGroupService), InstantiationType.Delayed);
 
@@ -169,14 +206,25 @@ class AgentServerClientContribution extends Disposable implements IWorkbenchCont
 
 	static readonly ID = 'workbench.contrib.voltAgentServerClient';
 
+	/** A machine window's server is another computer's: the Mac's provider keys never go there unasked. */
+	private readonly machineWindow: boolean;
+
 	constructor(
 		@IConfigurationService configurationService: IConfigurationService,
 		@IInstantiationService instantiationService: IInstantiationService,
+		@IWorkbenchEnvironmentService environmentService: IWorkbenchEnvironmentService,
 	) {
 		super();
+		const authority = environmentService.remoteAuthority;
+		this.machineWindow = !!machineIdOfAuthority(authority);
 		if (agentServerEnabled(configurationService)) {
-			this._register(instantiationService.createInstance(AgentServerWindow, { files: DESKTOP_FILE_NAMES, projectSettingsFromServer: false }));
+			// A machine window names the machine's files as VS Code's remote connection does.
+			const files = this.machineWindow && authority ? remoteFileNames(authority) : DESKTOP_FILE_NAMES;
+			this._register(instantiationService.createInstance(AgentServerWindow, { files, projectSettingsFromServer: this.machineWindow }));
 			instantiationService.invokeFunction(accessor => this.start(accessor));
+		} else {
+			// The server looks for what its agents produce; a window that runs its own does it itself.
+			this._register(instantiationService.createInstance(AgentArtifactTracker));
 		}
 	}
 
@@ -214,6 +262,9 @@ class AgentServerClientContribution extends Disposable implements IWorkbenchCont
 
 	/** The desktop keeps provider keys encrypted for this app; the server gets the ones it lacks. */
 	private async handOverKeys(client: IAgentServerClientService, secrets: ISecretStorageService, logService: ILogService): Promise<void> {
+		if (this.machineWindow) {
+			return;
+		}
 		const profiles = client.mirror.get<IProviderProfile[]>('runtime', 'profiles') ?? [];
 		const keys: Record<string, string> = {};
 		for (const profile of profiles) {

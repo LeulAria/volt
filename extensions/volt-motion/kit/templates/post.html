@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Post</title>
+<style>
+	body { margin: 0; background: #000 }
+	/* The component at its true size (15 px type); the layer is made at scale 4 and shown at 2.05. */
+	.pick { width: 420px; border-radius: 22px; background: #fff; color: #17181b; font: 500 15px/1 'Inter', sans-serif; letter-spacing: -.011em; overflow: hidden }
+	.find { display: flex; align-items: center; gap: 12px; height: 58px; padding: 0 20px; border-bottom: 1px solid #0000000f; color: #9a9ca3; font: 400 15px/1 'Geist Mono', monospace; letter-spacing: 0 }
+	.find b { width: 1.5px; height: 20px; background: #2f6bff; margin-right: -8px } .find kbd { margin-left: auto }
+	.rows { padding: 8px }
+	.row { display: flex; align-items: center; gap: 14px; height: 44px; padding: 0 12px; border-radius: 11px; font-family: 'Geist Mono', monospace; font-size: 14.5px; letter-spacing: -.01em }
+	.row.on { background: #f1f2f4 }
+	.row span { flex: 1 } .row time { color: #9a9ca3; font-size: 13.5px }
+	.row svg, .find svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none }
+	.row .g { color: #1f9d55 } .row .v { color: #7a4dff } .row .a { color: #d98a00 }
+	kbd { font: 500 12px/1 'Geist Mono', monospace; color: #8c8f96; border: 1px solid #00000017; border-radius: 6px; padding: 4px 7px }
+	.foot { border-top: 1px solid #0000000f; padding: 8px }
+	.foot .row { font-family: 'Inter', sans-serif; font-size: 15px } .foot time { font: 500 12.5px/1 'Geist Mono', monospace }
+</style>
+</head>
+<body>
+<script type="module">
+// One component on drawn light, for a post: 1080 x 1350 here, 2160 x 2700 with motion_render image at scale 2.
+// A set is this with the same component place and size, another ground and palette, another component:
+// change the Surface (rays, mesh, hills, window, folds, fluted, silk, halftone) and its four colours.
+import { film } from 'volt/motion.js';
+import { Stage } from 'volt/stage.js';
+import { Surface } from 'volt/surface.js';
+import { icon } from 'volt/ui.js';
+
+const stage = new Stage({ width: 1080, height: 1350, finish: { grain: .05, vignette: .08 } });
+const light = new Surface('mesh', { colors: ['#03110e', '#0b4a3d', '#2aa583', '#d2ffe6'], angle: -35, scale: .9, light: .42 });
+
+const row = (glyph, tone, name, right, on = '') => `<div class="row ${on}"><span class="${tone}" style="flex:none;display:flex">${icon(glyph)}</span><span>${name}</span>${right}</div>`;
+const pick = await stage.html(`<div class="pick">
+	<div class="find">${icon('search')}<b></b>Deploy to<kbd>esc</kbd></div>
+	<div class="rows">
+		${row('globe', 'g', 'production', `<kbd>live</kbd>${icon('check')}`)}
+		${row('flask-conical', 'v', 'staging', '<time>12m</time>')}
+		${row('git-pull-request', '', 'preview/swell-forecast', '<time>1h</time>', 'on')}
+		${row('git-pull-request', '', 'preview/azores-detour', '<time>1d</time>')}
+		${row('percent', 'a', 'canary, 5% of traffic', '<time>off</time>')}
+	</div>
+	<div class="foot">
+		${row('plus', '', 'New environment', '<time>&#8984;E</time>')}
+		${row('scroll-text', '', 'View deploy log', '')}
+	</div></div>`, { scale: 4, shadow: { y: 54, blur: 120, opacity: .42, radius: 22 } });
+
+film({ stage, duration: 1, seek() { stage.begin(0); stage.paint(light); pick.at({ scale: 2.05, y: -10 }); return stage.draw(); } });
+</script>
+</body>
+</html>

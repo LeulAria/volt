@@ -6,7 +6,11 @@
 import { isMacintosh, isWindows } from '../../../../../base/common/platform.js';
 import { localize } from '../../../../../nls.js';
 import { IAgentSessionMeta } from '../../../../services/voltRuntime/common/history/agentHistory.js';
+import { AgentHomeSessionStatus, AgentHomeStatusFilter, sessionPrimaryStatus, sessionStamp, sessionStatusTags } from '../../common/agentSessionStatus.js';
 import type { IAgentHomeFolder } from './agentHomeModel.js';
+
+export { sessionPrimaryStatus, sessionStamp, sessionStatusTags };
+export type { AgentHomeSessionStatus, AgentHomeStatusFilter };
 
 /** `group`: the groups the user made, each with its chats, then the chats in none. */
 export type AgentHomeGrouping = 'group' | 'repository' | 'workspace' | 'updated' | 'status' | 'environment';
@@ -18,7 +22,6 @@ export type AgentHomeChatOrder = 'updated' | 'status' | 'manual';
 export type AgentHomeGroupOrder = 'updated' | 'manual';
 /** `details`: each row's second line (project, branch, age; a ticket's chats) at all, whatever else is shown on it. */
 export type AgentHomeShowField = 'status' | 'updated' | 'environment' | 'pr' | 'workspace' | 'branch' | 'machine' | 'model' | 'summary' | 'details';
-export type AgentHomeStatusFilter = 'needsAttention' | 'unread' | 'working' | 'draft' | 'done';
 export type AgentHomePrFilter = 'draft' | 'open' | 'merged' | 'closed' | 'none';
 export type AgentHomeEnvironmentFilter = 'cloud' | 'local';
 export type AgentHomeSourceFilter = 'folder' | 'workspaceFile';
@@ -34,6 +37,11 @@ export interface IAgentHomeViewState {
 	readonly status: ReadonlySet<AgentHomeStatusFilter>;
 	readonly pr: ReadonlySet<AgentHomePrFilter>;
 	readonly environment: ReadonlySet<AgentHomeEnvironmentFilter>;
+	/**
+	 * Cloud machines whose chats are hidden, by machine id. The ones left out, not the ones shown, so a
+	 * machine launched later shows without being asked for. Only read while `environment` has `cloud`.
+	 */
+	readonly hiddenMachines: ReadonlySet<string>;
 	readonly source: ReadonlySet<AgentHomeSourceFilter>;
 	readonly archived: AgentHomeArchivedFilter;
 }
@@ -47,6 +55,8 @@ export interface IAgentHomeViewStateJson {
 	readonly status: readonly AgentHomeStatusFilter[];
 	readonly pr: readonly AgentHomePrFilter[];
 	readonly environment: readonly AgentHomeEnvironmentFilter[];
+	/** Absent in views stored before chats could be filtered by machine. */
+	readonly hiddenMachines?: readonly string[];
 	readonly source: readonly AgentHomeSourceFilter[];
 	readonly archived: AgentHomeArchivedFilter;
 	/** Show fields this state knows about; a field added later starts on for stored states. */
@@ -54,16 +64,26 @@ export interface IAgentHomeViewStateJson {
 }
 
 export const AGENT_HOME_VIEW_STORAGE_KEY = 'volt.agent.home.view';
+/** The Inbox's own grouping, order and filters: changing them leaves Tasks as it was. */
+export const AGENT_INBOX_VIEW_STORAGE_KEY = 'volt.agent.inbox.view';
 
-export const DEFAULT_AGENT_HOME_SHOW: readonly AgentHomeShowField[] = ['status', 'updated', 'environment', 'pr', 'branch', 'model', 'summary'];
+/** Where the agent list keeps its view while it shows `section`. */
+export function agentHomeViewStorageKey(section: string | undefined): string {
+	return section === 'inbox' ? AGENT_INBOX_VIEW_STORAGE_KEY : AGENT_HOME_VIEW_STORAGE_KEY;
+}
+
+export const DEFAULT_AGENT_HOME_SHOW: readonly AgentHomeShowField[] = ['status', 'updated', 'environment', 'pr', 'workspace', 'branch', 'model', 'summary'];
 /**
  * Bumped when a Show field is added. Revision 2 added the status line; 3 the second line (branch, model); 4 the summary;
- * 6 Show Details, off until the user turns it on (5 had it on for a day: those views have it turned off once).
+ * 6 Show Details, off until the user turns it on (5 had it on for a day: those views have it turned off once);
+ * 7 the project name beside the branch.
  */
-const AGENT_HOME_SHOW_REVISION = 6;
+const AGENT_HOME_SHOW_REVISION = 7;
 export const DEFAULT_AGENT_HOME_STATUS: readonly AgentHomeStatusFilter[] = ['needsAttention', 'working', 'draft', 'done'];
 export const DEFAULT_AGENT_HOME_PR: readonly AgentHomePrFilter[] = ['draft', 'open', 'merged', 'closed', 'none'];
 export const DEFAULT_AGENT_HOME_ENVIRONMENT: readonly AgentHomeEnvironmentFilter[] = ['cloud', 'local'];
+/** Most hidden machines a stored view keeps: ids of machines long gone pile up otherwise. */
+const AGENT_HOME_HIDDEN_MACHINES_LIMIT = 200;
 export const DEFAULT_AGENT_HOME_SOURCE: readonly AgentHomeSourceFilter[] = ['folder', 'workspaceFile'];
 
 export function defaultAgentHomeViewState(): IAgentHomeViewState {
@@ -76,6 +96,7 @@ export function defaultAgentHomeViewState(): IAgentHomeViewState {
 		status: new Set(DEFAULT_AGENT_HOME_STATUS),
 		pr: new Set(DEFAULT_AGENT_HOME_PR),
 		environment: new Set(DEFAULT_AGENT_HOME_ENVIRONMENT),
+		hiddenMachines: new Set(),
 		source: new Set(DEFAULT_AGENT_HOME_SOURCE),
 		archived: 'hide',
 	};
@@ -91,6 +112,7 @@ export function serializeAgentHomeViewState(state: IAgentHomeViewState): IAgentH
 		status: [...state.status],
 		pr: [...state.pr],
 		environment: [...state.environment],
+		hiddenMachines: [...state.hiddenMachines],
 		source: [...state.source],
 		archived: state.archived,
 		showRevision: AGENT_HOME_SHOW_REVISION,
@@ -112,6 +134,7 @@ export function reviveAgentHomeViewState(raw: unknown): IAgentHomeViewState {
 		status: reviveSet(value.status, isStatusFilter, defaults.status),
 		pr: reviveSet(value.pr, isPrFilter, defaults.pr),
 		environment: reviveSet(value.environment, isEnvironmentFilter, defaults.environment),
+		hiddenMachines: new Set(Array.isArray(value.hiddenMachines) ? value.hiddenMachines.filter((id): id is string => typeof id === 'string').slice(0, AGENT_HOME_HIDDEN_MACHINES_LIMIT) : []),
 		source: reviveSet(value.source, isSourceFilter, defaults.source),
 		archived: value.archived === 'show' || value.archived === 'hide' ? value.archived : defaults.archived,
 	};
@@ -137,7 +160,7 @@ export function groupingLabel(grouping: AgentHomeGrouping): string {
 	switch (grouping) {
 		case 'group': return localize('voltAgent.home.filter.group', "Group");
 		case 'repository': return 'Repository';
-		case 'workspace': return 'Workspace';
+		case 'workspace': return localize('voltAgent.home.filter.projects', "Projects");
 		case 'updated': return 'Updated';
 		case 'status': return 'Status';
 		case 'environment': return 'Environment';
@@ -157,7 +180,7 @@ export function isPrFilterActive(state: IAgentHomeViewState): boolean {
 }
 
 export function isEnvironmentFilterActive(state: IAgentHomeViewState): boolean {
-	return !sameSet(state.environment, DEFAULT_AGENT_HOME_ENVIRONMENT);
+	return !sameSet(state.environment, DEFAULT_AGENT_HOME_ENVIRONMENT) || (state.environment.has('cloud') && state.hiddenMachines.size > 0);
 }
 
 export function isSourceFilterActive(state: IAgentHomeViewState): boolean {
@@ -176,51 +199,9 @@ export function anyHomeFilterActive(state: IAgentHomeViewState): boolean {
 		|| isArchivedFilterActive(state);
 }
 
-export type AgentHomeSessionStatus = Exclude<AgentHomeStatusFilter, 'unread'>;
-
 /** Groupings that list agent tabs directly under fixed headers instead of under their project. */
 export function isFlatGrouping(grouping: AgentHomeGrouping): boolean {
 	return grouping === 'group' || grouping === 'updated' || grouping === 'status' || grouping === 'environment';
-}
-
-/**
- * Where a session stands, from the harness's point of view. A pending
- * approval or question outranks a live run; a failed or interrupted run needs
- * the user too. A stopped run is finished: the user chose to end it.
- */
-export function sessionPrimaryStatus(session: IAgentSessionMeta): AgentHomeSessionStatus {
-	if (session.attention) {
-		return 'needsAttention';
-	}
-	switch (session.status) {
-		case 'running':
-			return 'working';
-		case 'error':
-		case 'interrupted':
-			return 'needsAttention';
-		case 'done':
-		case 'cancelled':
-			return 'done';
-		case 'idle':
-			return session.turnCount === 0 || session.hasDraft ? 'draft' : 'done';
-		default: {
-			const unexpected: never = session.status;
-			return unexpected;
-		}
-	}
-}
-
-/** Every status filter a session answers to: its primary status, an unsent draft, unread. */
-export function sessionStatusTags(session: IAgentSessionMeta): readonly AgentHomeStatusFilter[] {
-	const primary = sessionPrimaryStatus(session);
-	const tags: AgentHomeStatusFilter[] = [primary];
-	if (session.hasDraft && primary !== 'draft') {
-		tags.push('draft');
-	}
-	if (session.unread) {
-		tags.push('unread');
-	}
-	return tags;
 }
 
 /** What a session's linked pull requests add up to (see agentPullRequests.ts sessionPrFilterTag), or "No PR". */
@@ -229,11 +210,72 @@ export function sessionPrTag(_session: IAgentSessionMeta, tags?: ReadonlyMap<str
 }
 
 /**
- * Every session runs on this machine today. Cloud sessions will report
- * themselves here once they exist.
+ * The cloud machine a chat belongs to: the one it was copied here from, else the one `chatMachines`
+ * (chat id to machine id) names for it, e.g. the machine the chat launched. Undefined for a chat of
+ * this computer.
  */
-export function sessionEnvironmentTag(_session: IAgentSessionMeta): AgentHomeEnvironmentFilter {
-	return 'local';
+export function sessionMachineId(session: IAgentSessionMeta, chatMachines?: ReadonlyMap<string, string>): string | undefined {
+	return session.machine?.id ?? chatMachines?.get(session.id);
+}
+
+/** Cloud for a chat of a cloud machine (see {@link sessionMachineId}), else this computer. */
+export function sessionEnvironmentTag(session: IAgentSessionMeta, chatMachines?: ReadonlyMap<string, string>): AgentHomeEnvironmentFilter {
+	return sessionMachineId(session, chatMachines) ? 'cloud' : 'local';
+}
+
+/** Whether the Environment filter lets a chat through: its environment, then its own machine. */
+export function sessionPassesEnvironmentFilter(session: IAgentSessionMeta, state: Pick<IAgentHomeViewState, 'environment' | 'hiddenMachines'>, chatMachines?: ReadonlyMap<string, string>): boolean {
+	const machine = sessionMachineId(session, chatMachines);
+	if (!machine) {
+		return state.environment.has('local');
+	}
+	return state.environment.has('cloud') && !state.hiddenMachines.has(machine);
+}
+
+/** A machine's row in the Environment filter is checked: Cloud is on and the machine is not hidden. */
+export function isMachineShown(state: Pick<IAgentHomeViewState, 'environment' | 'hiddenMachines'>, machineId: string): boolean {
+	return state.environment.has('cloud') && !state.hiddenMachines.has(machineId);
+}
+
+/** The Cloud row is checked: every machine in `listed` shows. */
+export function isCloudShown(state: Pick<IAgentHomeViewState, 'environment' | 'hiddenMachines'>, listed: readonly string[]): boolean {
+	return state.environment.has('cloud') && listed.every(id => !state.hiddenMachines.has(id));
+}
+
+/** The Cloud row: every machine on, or (when they all show already) cloud chats off. */
+export function toggleCloudFilter(state: IAgentHomeViewState, listed: readonly string[]): IAgentHomeViewState {
+	const environment = new Set(state.environment);
+	if (isCloudShown(state, listed)) {
+		environment.delete('cloud');
+	} else {
+		environment.add('cloud');
+	}
+	return { ...state, environment, hiddenMachines: new Set() };
+}
+
+/**
+ * One machine's row, given every machine the menu lists. Checking one while Cloud is off shows that
+ * machine alone; unchecking the last one that shows turns Cloud off, which is what that means.
+ */
+export function toggleMachineFilter(state: IAgentHomeViewState, machineId: string, listed: readonly string[]): IAgentHomeViewState {
+	const environment = new Set(state.environment);
+	let hidden: Set<string>;
+	if (!environment.has('cloud')) {
+		environment.add('cloud');
+		hidden = new Set(listed.filter(id => id !== machineId));
+	} else {
+		hidden = new Set(state.hiddenMachines);
+		if (hidden.has(machineId)) {
+			hidden.delete(machineId);
+		} else {
+			hidden.add(machineId);
+		}
+		if (listed.length && listed.every(id => hidden.has(id))) {
+			environment.delete('cloud');
+			hidden = new Set();
+		}
+	}
+	return { ...state, environment, hiddenMachines: hidden };
 }
 
 /** Name of this machine in the Environment grouping and filter. */
@@ -275,7 +317,7 @@ export function sessionSourceTag(session: IAgentSessionMeta, workspaceFileIds: R
 	return sessionFolders(session).length > 1 || workspaceFileIds.has(session.workspaceId) ? 'workspaceFile' : 'folder';
 }
 
-export function sessionPassesHomeFilters(session: IAgentSessionMeta, state: IAgentHomeViewState, workspaceFileIds?: ReadonlySet<string>, prTags?: ReadonlyMap<string, AgentHomePrFilter>): boolean {
+export function sessionPassesHomeFilters(session: IAgentSessionMeta, state: IAgentHomeViewState, workspaceFileIds?: ReadonlySet<string>, prTags?: ReadonlyMap<string, AgentHomePrFilter>, chatMachines?: ReadonlyMap<string, string>): boolean {
 	if (session.archived && state.archived !== 'show') {
 		return false;
 	}
@@ -285,7 +327,7 @@ export function sessionPassesHomeFilters(session: IAgentSessionMeta, state: IAge
 	if (!state.pr.has(sessionPrTag(session, prTags))) {
 		return false;
 	}
-	if (!state.environment.has(sessionEnvironmentTag(session))) {
+	if (!sessionPassesEnvironmentFilter(session, state, chatMachines)) {
 		return false;
 	}
 	return state.source.has(sessionSourceTag(session, workspaceFileIds));
@@ -346,13 +388,6 @@ export function placeChatInOrder(order: readonly string[], group: readonly strin
 /** The Manual order as stored: chat ids, or nothing for a damaged entry. */
 export function reviveManualChatOrder(raw: unknown): string[] {
 	return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === 'string').slice(0, AGENT_HOME_MANUAL_ORDER_LIMIT) : [];
-}
-
-/** When the session last came to the user's attention: its last change, or the end of its snooze. */
-export function sessionStamp(session: IAgentSessionMeta): number {
-	// A thread back from snooze returns to the top of the inbox, the way snoozed mail does.
-	const changed = session.updatedAt || session.createdAt;
-	return session.wokeAt === undefined ? changed : Math.max(changed, session.wokeAt);
 }
 
 export const STATUS_BUCKET_ORDER: readonly AgentHomeSessionStatus[] = ['needsAttention', 'working', 'draft', 'done'];
@@ -439,6 +474,9 @@ function reviveShow(value: Partial<IAgentHomeViewStateJson>): Set<AgentHomeShowF
 	}
 	if (revision === 5) {
 		show.delete('details');
+	}
+	if (revision < 7) {
+		show.add('workspace');
 	}
 	return show;
 }

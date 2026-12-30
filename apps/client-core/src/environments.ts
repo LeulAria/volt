@@ -20,6 +20,17 @@ export interface IRoute {
 	 * self-signed one, learned from the pairing QR or link (`fp=`), never from the connection.
 	 */
 	readonly pin?: string;
+	/**
+	 * The computer's fixed link on a Volt Relay (`https://relay/c/<slug>`): `baseUrl` is the tunnel
+	 * it pointed to last, and the link is asked again before each connection, since the tunnel's
+	 * address changes when it restarts.
+	 */
+	readonly relay?: string;
+	/**
+	 * `link`: the address is the computer's Volt Link gateway (`https://<slug>.<domain>`), an
+	 * ordinary https address with a public certificate, like a tunnel's: no pin.
+	 */
+	readonly via?: 'link';
 }
 
 /** A paired machine running Volt: where it is, and this device's key for it. */
@@ -139,7 +150,7 @@ export const EMPTY_CATALOG: IEnvironmentCatalog = { version: 1, environments: []
 
 /** What a scanned QR or typed address means. */
 export type PairingTarget =
-	| { readonly kind: 'code'; readonly baseUrl: string; readonly code: string; readonly pin?: string }
+	| { readonly kind: 'code'; readonly baseUrl: string; readonly code: string; readonly pin?: string; /** A fixed link on a Volt Relay: it says where the computer is now. */ readonly relay?: string; /** The address is a Volt Link gateway. */ readonly via?: 'link' }
 	/** An owner token handed over directly (Volt's own "open in browser" link). */
 	| { readonly kind: 'token'; readonly baseUrl: string; readonly token: string };
 
@@ -177,7 +188,20 @@ export function routeRank(kind: RouteKind): number {
 	return ROUTE_RANK[kind];
 }
 
-export function routeLabel(kind: RouteKind): string {
+/**
+ * Whether `host` is a computer's address on a Volt Link gateway: `<slug>.<domain>`, the slug being
+ * the first 20 characters of the lowercase base32 SHA-256 of the computer's Volt Link id.
+ */
+export function isVoltLinkHost(host: string): boolean {
+	const labels = host.toLowerCase().split('.');
+	return labels.length >= 3 && /^[a-z2-7]{20}$/.test(labels[0]) && classifyHost(host) === 'public';
+}
+
+/** `Volt Link` for a route through a Volt Link gateway, else the name of its kind of network. */
+export function routeLabel(kind: RouteKind, via?: IRoute['via']): string {
+	if (via === 'link') {
+		return 'Volt Link';
+	}
 	switch (kind) {
 		case 'loopback': return 'This computer';
 		case 'lan': return 'Local network';
@@ -229,6 +253,8 @@ export function normalizeBaseUrl(input: string): string | undefined {
  * Reads what a QR code or a pasted link holds:
  * - `http://host:port/pair#code=ABCD2345` (the server's pairing link)
  * - `https://host:port/pair#code=ABCD2345&fp=<pin>` (its network listener, with the certificate's pin)
+ * - `https://relay/c/<slug>#code=ABCD2345` (the computer's fixed link on a Volt Relay)
+ * - `https://<slug>.<gateway>/pair#code=ABCD2345` (the computer's address on a Volt Link gateway)
  * - `volt://pair?url=<pairing link>` (the deep link form)
  * - `http://host:port/#token=<token>` (Volt's own browser link)
  */
@@ -246,11 +272,27 @@ export function parsePairingLink(text: string): PairingTarget | undefined {
 		if (deep.protocol !== 'http:' && deep.protocol !== 'https:') {
 			return undefined;
 		}
-		const baseUrl = `${deep.protocol}//${deep.host}`;
 		const fragment = new URLSearchParams(deep.hash.replace(/^#/, ''));
 		const code = fragment.get('code') ?? deep.searchParams.get('code');
 		const pin = fragment.get('fp');
+		// A network link opens in any browser over plain HTTP, and names the server's TLS listener and
+		// its certificate pin beside the code: the app pairs over that pinned TLS connection instead.
+		const tls = fragment.get('tls');
+		if (deep.protocol === 'http:' && code && isPin(pin) && tls && /^\d{2,5}$/.test(tls) && Number(tls) <= 65535 && classifyHost(deep.hostname) !== 'loopback') {
+			const host = deep.hostname.includes(':') && !deep.hostname.startsWith('[') ? `[${deep.hostname}]` : deep.hostname;
+			if (normalizeCode(code).length >= 6) {
+				return { kind: 'code', baseUrl: `https://${host}:${tls}`, code: normalizeCode(code), pin };
+			}
+		}
+		const baseUrl = `${deep.protocol}//${deep.host}`;
+		if (deep.protocol === 'https:' && RELAY_LINK_PATH.test(deep.pathname) && code && normalizeCode(code).length >= 6) {
+			return { kind: 'code', baseUrl, code: normalizeCode(code), relay: `${baseUrl}${deep.pathname.replace(/\/+$/, '')}` };
+		}
 		if (code && normalizeCode(code).length >= 6) {
+			// A Volt Link gateway has a public certificate, like a tunnel: a pin in its link is not one of this server's.
+			if (deep.protocol === 'https:' && isVoltLinkHost(deep.hostname)) {
+				return { kind: 'code', baseUrl, code: normalizeCode(code), via: 'link' };
+			}
 			return { kind: 'code', baseUrl, code: normalizeCode(code), ...(deep.protocol === 'https:' && isPin(pin) ? { pin } : {}) };
 		}
 		const token = fragment.get('token');
@@ -262,6 +304,9 @@ export function parsePairingLink(text: string): PairingTarget | undefined {
 	}
 	return undefined;
 }
+
+/** The path of a computer's fixed link; a relay behind a path prefix has it in front. */
+const RELAY_LINK_PATH = /\/c\/[A-Za-z0-9_-]{16,64}\/?$/;
 
 export function wsUrl(baseUrl: string): string {
 	return `${baseUrl.replace(/^http/, 'ws')}/ws`;
@@ -323,6 +368,27 @@ async function request<T>(url: string, init: { method?: string; body?: unknown; 
 	}
 }
 
+/**
+ * Where the computer behind a relay's fixed link is now: the https address of its tunnel. The relay
+ * only names an address; whether the right computer answers there is checked by the caller
+ * ({@link probeEnvironment}) before any token is sent.
+ */
+export async function resolveRelayLink(link: string, timeoutMs = 6_000): Promise<{ readonly baseUrl: string; readonly environmentId: string; readonly name: string }> {
+	const found = await request<{ url?: string | null; online?: boolean; environmentId?: string; name?: string }>(`${link}.json`, { timeoutMs }).catch(err => {
+		throw err instanceof RemoteError && err.code === 'http_404'
+			? new RemoteError('RelayLinkGone', 'This link no longer works. Open Add Device in Volt on your computer and scan the new code.')
+			: err;
+	});
+	const name = found?.name || 'Your computer';
+	if (!found?.url || typeof found.environmentId !== 'string') {
+		throw new RemoteError('RelayOffline', `${name} is not connected to Volt Relay right now. Open Volt on it, then try again.`);
+	}
+	if (!/^https:\/\//i.test(found.url)) {
+		throw new RemoteError('InsecureAddress', INSECURE_ADDRESS);
+	}
+	return { baseUrl: found.url.replace(/\/+$/, ''), environmentId: found.environmentId, name };
+}
+
 /** Asks an address which machine it is (no token is sent). A pinned address must present its certificate. */
 export async function probeEnvironment(baseUrl: string, timeoutMs = 4_000, pin?: string): Promise<IEnvironmentDescriptor> {
 	const descriptor = await request<IEnvironmentDescriptor>(`${baseUrl}${VOLT_ENVIRONMENT_PATH}`, { timeoutMs, ...(pin ? { pin } : {}) });
@@ -374,8 +440,13 @@ export async function requestLocalSession(baseUrl: string): Promise<IPairRespons
  */
 export async function pairEnvironment(target: PairingTarget, client: IPairRequest['client'], existing?: readonly ISavedEnvironment[]): Promise<ISavedEnvironment> {
 	const pin = target.kind === 'code' ? target.pin : undefined;
-	const descriptor = await probeEnvironment(target.baseUrl, undefined, pin);
-	const route: IRoute = { baseUrl: target.baseUrl, kind: classifyHost(new URL(target.baseUrl).hostname), lastOkAt: Date.now(), ...(pin ? { pin } : {}) };
+	const relay = target.kind === 'code' ? target.relay : undefined;
+	const baseUrl = relay ? (await resolveRelayLink(relay)).baseUrl : target.baseUrl;
+	// A tunnel on the internet takes longer to answer the first time than an address on this network.
+	const host = new URL(baseUrl).hostname;
+	const link = !relay && baseUrl.startsWith('https:') && ((target.kind === 'code' && target.via === 'link') || isVoltLinkHost(host));
+	const descriptor = await probeEnvironment(baseUrl, relay || link ? 10_000 : undefined, pin);
+	const route: IRoute = { baseUrl, kind: classifyHost(host), lastOkAt: Date.now(), ...(pin ? { pin } : {}), ...(relay ? { relay } : {}), ...(link ? { via: 'link' as const } : {}) };
 	const known = existing?.find(env => env.environmentId === descriptor.environmentId);
 	if (target.kind === 'token') {
 		return {
@@ -389,7 +460,7 @@ export async function pairEnvironment(target: PairingTarget, client: IPairReques
 			platform: descriptor.platform,
 		};
 	}
-	const paired = await exchangePairingCode(target.baseUrl, target.code, client, pin);
+	const paired = await exchangePairingCode(baseUrl, target.code, client, pin);
 	if (paired.environmentId !== descriptor.environmentId) {
 		throw new RemoteError('Mismatch', 'The address changed machines while pairing. Try again.');
 	}
@@ -407,9 +478,11 @@ export async function pairEnvironment(target: PairingTarget, client: IPairReques
 }
 
 export function mergeRoutes(current: readonly IRoute[], added: readonly IRoute[]): IRoute[] {
-	const byUrl = new Map(current.map(route => [route.baseUrl, route]));
+	// A relay's link is one route, whatever address it points to today.
+	const keyOf = (route: IRoute) => route.relay ?? route.baseUrl;
+	const byUrl = new Map(current.map(route => [keyOf(route), route]));
 	for (const route of added) {
-		byUrl.set(route.baseUrl, { ...byUrl.get(route.baseUrl), ...route });
+		byUrl.set(keyOf(route), { ...byUrl.get(keyOf(route)), ...route });
 	}
 	return [...byUrl.values()].sort((a, b) => routeRank(a.kind) - routeRank(b.kind));
 }
@@ -420,12 +493,22 @@ export function mergeRoutes(current: readonly IRoute[], added: readonly IRoute[]
  * first. Throws when none answers.
  */
 export async function chooseRoute(env: ISavedEnvironment, timeoutMs = 2_500): Promise<IRoute> {
-	if (env.routes.length === 1) {
+	if (env.routes.length === 1 && !env.routes[0].relay) {
 		return env.routes[0];
 	}
-	const results = await Promise.all(env.routes.map(async route => {
+	let relayError: RemoteError | undefined;
+	const results = await Promise.all(env.routes.map(async saved => {
 		try {
-			const descriptor = await probeEnvironment(route.baseUrl, timeoutMs, route.pin);
+			let route = saved;
+			if (saved.relay) {
+				try {
+					route = { ...saved, baseUrl: (await resolveRelayLink(saved.relay)).baseUrl };
+				} catch (err) {
+					// The relay is down or says the computer left: its last address may still answer.
+					relayError = err instanceof RemoteError ? err : undefined;
+				}
+			}
+			const descriptor = await probeEnvironment(route.baseUrl, route.relay || route.via === 'link' ? 8_000 : timeoutMs, route.pin);
 			return descriptor.environmentId === env.environmentId ? route : undefined;
 		} catch {
 			return undefined;
@@ -433,6 +516,9 @@ export async function chooseRoute(env: ISavedEnvironment, timeoutMs = 2_500): Pr
 	}));
 	const answering = results.filter((route): route is IRoute => !!route).sort((a, b) => routeRank(a.kind) - routeRank(b.kind));
 	if (!answering.length) {
+		if (relayError && env.routes.length === 1) {
+			throw relayError;
+		}
 		throw new RemoteError('Unreachable', `Can't reach ${env.label}. Make sure Volt is open and this device is on the same network.`);
 	}
 	return answering[0];

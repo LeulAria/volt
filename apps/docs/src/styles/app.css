@@ -20,6 +20,8 @@ html:has(.home-page) body {
 
 html:has(.home-page) {
   scroll-behavior: smooth;
+  /* the fixed header's height, so a #section lands below it */
+  scroll-padding-top: 64px;
 }
 
 html:has(body[data-scroll-locked]) {
@@ -42,6 +44,125 @@ html:has(body[data-scroll-locked]) {
     linear-gradient(90deg, rgba(0, 0, 0, 0.5) 1px, transparent 1px),
     linear-gradient(rgba(0, 0, 0, 0.5) 1px, transparent 1px);
   background-size: 6px 6px;
+}
+
+/* The home hero's ring (behind the lockup): a wide arc that runs burnt orange, olive, then navy,
+   with fine bright streaks along it like a long exposure and a grain over it, glowing on the
+   photo through `screen`. A conic mask shows one arc of it; the ring turns slowly, so that arc
+   drifts round. Only a transform moves. */
+.hero-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(118vw, 1180px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: 0.4;
+  will-change: transform;
+  animation: hero-ring-turn 140s linear infinite;
+  /* the lit arc (70–150deg past `from`) is centred on the right, 90deg, when the page opens */
+  -webkit-mask-image: conic-gradient(
+    from -20deg,
+    transparent 0deg,
+    #000 70deg,
+    #000 150deg,
+    transparent 250deg,
+    transparent 360deg
+  );
+  mask-image: conic-gradient(
+    from -20deg,
+    transparent 0deg,
+    #000 70deg,
+    #000 150deg,
+    transparent 250deg,
+    transparent 360deg
+  );
+}
+
+/* the band: orange on its inside edge, olive through the middle, navy outside, feathered */
+.hero-ring::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    transparent 56%,
+    rgba(206, 108, 66, 0.55) 63%,
+    rgba(232, 150, 104, 0.7) 66%,
+    rgba(150, 140, 96, 0.5) 73%,
+    rgba(90, 96, 70, 0.45) 79%,
+    rgba(32, 44, 92, 0.6) 86%,
+    transparent 96%
+  );
+  filter: blur(6px);
+}
+
+/* the streaks and the grain, kept to the band */
+.hero-ring::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 0.95 0 0 0 0 0.88 0 0 0 1.6 -0.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    repeating-radial-gradient(
+      closest-side,
+      transparent 0 5px,
+      rgba(255, 236, 214, 0.22) 5px 6px,
+      transparent 6px 11px,
+      rgba(255, 236, 214, 0.1) 11px 12px
+    );
+  background-size:
+    160px 160px,
+    auto;
+  -webkit-mask-image: radial-gradient(
+    closest-side,
+    transparent 58%,
+    #000 64%,
+    #000 84%,
+    transparent 94%
+  );
+  mask-image: radial-gradient(
+    closest-side,
+    transparent 58%,
+    #000 64%,
+    #000 84%,
+    transparent 94%
+  );
+}
+
+/* The product tour (productTour.tsx): the pulse around its pointer, and its note settling in. */
+@keyframes tour-ring {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+@keyframes tour-note {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes hero-ring-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-ring {
+    animation: none;
+  }
 }
 
 .home-grain {
@@ -866,9 +987,1553 @@ html:has(body[data-scroll-locked]) {
   }
 }
 
-/* One provider in the Models tickers. A class instead of utilities: the rows repeat it 46 times, so the
+/* One provider in the Models tickers. A class instead of utilities: the rows repeat it 70 times, so the
  * utility list alone made up a large share of the landing page's HTML. */
 .ticker-item {
   @apply flex h-[88px] shrink-0 items-center gap-3 border-r border-white/[0.07] px-10 text-[15px] font-medium whitespace-nowrap text-white/55 transition-colors duration-300 hover:text-white;
 }
 
+
+/* ---------------------------------------------------------------------------------------------
+   Docs (/docs/**): reading styles for the article, in both themes. The layout itself (sidebar,
+   breadcrumb, "On this page", previous/next) is fumadocs'; this sets the type, tables, keycaps and
+   callouts. Colours come from fumadocs' --color-fd-* tokens, so light and dark follow the theme.
+   --------------------------------------------------------------------------------------------- */
+
+:root {
+  --docs-link: #005fb8;
+  --docs-info: #0969da;
+  --docs-tip: #1a7f37;
+  --docs-warning: #9a6700;
+  --docs-error: #cf222e;
+}
+
+.dark {
+  --docs-link: #4daafc;
+  --docs-info: #4daafc;
+  --docs-tip: #4ac26b;
+  --docs-warning: #d8a22a;
+  --docs-error: #ff7b72;
+}
+
+/* Title and lead */
+/* Type scale after alto-os.com: smaller, medium-weight headings with tight tracking, calm 15px text */
+.docs-article h1 {
+  font-size: clamp(1.75rem, 1.45rem + 1.2vw, 2.125rem);
+  line-height: 1.12;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.docs-lead {
+  font-size: 1rem;
+  line-height: 1.55;
+  letter-spacing: -0.005em;
+  margin-bottom: 0;
+  text-wrap: pretty;
+}
+
+/* Body text: 15px, with headings that read as an outline */
+.docs-body {
+  font-size: 15px;
+  line-height: 1.65;
+  color: color-mix(in srgb, var(--color-fd-foreground) 80%, var(--color-fd-background));
+}
+
+.docs-body :where(h2, h3, h4, strong):not(:where(.not-prose, .not-prose *)) {
+  color: var(--color-fd-foreground);
+}
+
+.docs-body :where(h2):not(:where(.not-prose, .not-prose *)) {
+  font-size: 1.375rem;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  margin-top: 2.75rem;
+  margin-bottom: 1rem;
+}
+
+.docs-body :where(h3):not(:where(.not-prose, .not-prose *)) {
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+  margin-top: 2.25rem;
+  margin-bottom: 0.625rem;
+}
+
+.docs-body :where(h4):not(:where(.not-prose, .not-prose *)) {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  margin-top: 1.6em;
+}
+
+.docs-body :where(a):not(:where(.not-prose, .not-prose *, [data-card], h1 a, h2 a, h3 a, h4 a)) {
+  color: var(--docs-link);
+  font-weight: 500;
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, var(--docs-link) 35%, transparent);
+  text-underline-offset: 3px;
+}
+
+.docs-body :where(a):not(:where(.not-prose, .not-prose *, [data-card], h1 a, h2 a, h3 a, h4 a)):hover {
+  text-decoration-color: currentColor;
+}
+
+/* Inline code: a quiet chip, so setting IDs stand out without shouting */
+.docs-body :where(:not(pre) > code):not(:where(.not-prose, .not-prose *)) {
+  font-size: 0.875em;
+  padding: 0.12em 0.36em;
+  border-radius: 5px;
+  border: 1px solid var(--color-fd-border);
+  background: var(--color-fd-muted);
+  overflow-wrap: anywhere;
+}
+
+/* Tables: full width, flush with the text, hairlines between rows, no box and no zebra */
+.docs-body :where(table):not(:where(.not-prose, .not-prose *)) {
+  width: 100%;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  border-collapse: separate;
+  border-spacing: 0;
+  margin: 0;
+}
+
+.docs-body :where(thead th):not(:where(.not-prose, .not-prose *)) {
+  text-align: start;
+  font-weight: 500;
+  font-size: 0.8125rem;
+  color: var(--color-fd-muted-foreground);
+  background: transparent;
+  padding: 0.5rem 1.25rem 0.625rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--color-fd-border);
+  white-space: nowrap;
+}
+
+.docs-body :where(tbody td):not(:where(.not-prose, .not-prose *)) {
+  padding: 0.75rem 1.25rem 0.75rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--color-fd-border);
+  vertical-align: top;
+  background: transparent;
+}
+
+.docs-body :where(tbody tr:last-child td):not(:where(.not-prose, .not-prose *)) {
+  border-bottom: 0;
+}
+
+/* Keycaps: <kbd>⌘</kbd><kbd>K</kbd> */
+.docs-body :where(kbd):not(:where(.not-prose, .not-prose *)),
+.docs-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.6em;
+  height: 1.6em;
+  padding: 0 0.4em;
+  font-family: var(--font-sans);
+  font-size: 0.8125em;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--color-fd-foreground);
+  background: var(--color-fd-background);
+  border: 1px solid var(--color-fd-border);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  box-shadow: none;
+  vertical-align: 0.08em;
+}
+
+.docs-body :where(kbd + kbd):not(:where(.not-prose, .not-prose *)) {
+  margin-inline-start: 0.2em;
+}
+
+/* Callouts: a tinted box with the kind's icon. No accent stripe. */
+.docs-callout {
+  --callout: var(--docs-info);
+  display: flex;
+  gap: 0.75rem;
+  margin: 1.75rem 0;
+  padding: 0.9375rem 1.125rem;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--callout) 16%, var(--color-fd-border));
+  background: color-mix(in srgb, var(--callout) 5%, var(--color-fd-background));
+}
+
+.docs-callout-tip,
+.docs-callout-success {
+  --callout: var(--docs-tip);
+}
+
+.docs-callout-warning {
+  --callout: var(--docs-warning);
+}
+
+.docs-callout-error {
+  --callout: var(--docs-error);
+}
+
+.docs-callout-icon {
+  flex: none;
+  display: inline-flex;
+  height: 1.6em;
+  align-items: center;
+  color: var(--callout);
+}
+
+.docs-callout-icon svg {
+  width: 1.15em;
+  height: 1.15em;
+}
+
+.docs-callout-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.docs-callout-title {
+  margin: 0 0 0.2em !important;
+  font-weight: 600;
+  color: var(--color-fd-foreground);
+}
+
+.docs-callout-text {
+  color: inherit;
+}
+
+.docs-callout-text > :first-child {
+  margin-top: 0;
+}
+
+.docs-callout-text > :last-child {
+  margin-bottom: 0;
+}
+
+/* ---------------------------------------------------------------------------------------------
+   Docs sidebar. fumadocs lays it out (#nd-sidebar on desktop, #nd-sidebar-mobile for the drawer);
+   the rows are ours (components/docs/sidebar.tsx): section labels that fold, 32px page rows, and
+   the open page on a neutral fill. No stripe on the left of the open row.
+   --------------------------------------------------------------------------------------------- */
+
+:is(#nd-sidebar, #nd-sidebar-mobile) {
+  --docs-nav-row: 2rem;
+  --docs-nav-active: var(--color-fd-foreground);
+}
+
+#nd-sidebar-mobile {
+  /* Fingers need taller rows than a pointer does. */
+  --docs-nav-row: 2.5rem;
+}
+
+/* The scrolling list */
+:is(#nd-sidebar, #nd-sidebar-mobile) [data-radix-scroll-area-viewport] {
+  padding: 1.25rem 0.75rem 1.5rem;
+  scroll-padding-block: 3rem;
+}
+
+.docs-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-top: 0.125rem;
+}
+
+.docs-nav-nested {
+  padding-inline-start: 1.5rem;
+}
+
+/* Rows: pages and nested groups */
+.docs-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: var(--docs-nav-row);
+  padding: 0.3125rem 0.625rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  text-align: start;
+  color: color-mix(in srgb, var(--color-fd-foreground) 40%, var(--color-fd-muted-foreground));
+  border-radius: 0.5rem;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+
+#nd-sidebar-mobile .docs-nav-item {
+  font-size: 0.9375rem;
+}
+
+.docs-nav-item:hover {
+  color: var(--color-fd-foreground);
+  background: color-mix(in srgb, var(--color-fd-foreground) 6%, transparent);
+}
+
+.docs-nav-item:active {
+  background: color-mix(in srgb, var(--color-fd-foreground) 9%, transparent);
+}
+
+.docs-nav-item[data-active='true'] {
+  font-weight: 500;
+  color: var(--docs-nav-active);
+  background: color-mix(in srgb, var(--docs-nav-active) 9%, transparent);
+}
+
+.docs-nav-item[data-active='true']:hover {
+  background: color-mix(in srgb, var(--docs-nav-active) 12%, transparent);
+}
+
+:is(.docs-nav-item, .docs-nav-heading, .docs-nav-version):focus-visible {
+  outline: 2px solid var(--docs-link);
+  outline-offset: -2px;
+}
+
+.docs-nav-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The icon column: one width for every row, so labels line up */
+.docs-nav-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1rem;
+  height: 1rem;
+  color: var(--color-fd-muted-foreground);
+  opacity: 0.85;
+  transition:
+    color 0.12s ease,
+    opacity 0.12s ease;
+}
+
+.docs-nav-icon > span {
+  display: contents;
+}
+
+.docs-nav-icon svg {
+  width: 0.9375rem;
+  height: 0.9375rem;
+  stroke-width: 1.75;
+}
+
+.docs-nav-item:hover .docs-nav-icon {
+  color: var(--color-fd-foreground);
+  opacity: 1;
+}
+
+.docs-nav-item[data-active='true'] .docs-nav-icon {
+  color: var(--docs-nav-active);
+  opacity: 1;
+}
+
+/* The arrow of a row or label that folds */
+:is(.docs-nav-item, .docs-nav-heading) > svg[data-icon] {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-inline-start: auto;
+  color: var(--color-fd-muted-foreground);
+  transition:
+    transform 0.2s ease,
+    opacity 0.15s ease;
+}
+
+/* Sections: a label, then its pages */
+.docs-nav-section {
+  margin-top: 1.25rem;
+}
+
+.docs-nav-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 2rem;
+  padding: 0.25rem 0.625rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.125rem;
+  letter-spacing: -0.005em;
+  text-align: start;
+  color: var(--color-fd-foreground);
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+/* A label's arrow shows when it is pointed at, focused, or folded shut */
+.docs-nav-heading > svg[data-icon] {
+  opacity: 0;
+}
+
+.docs-nav-heading:is(:hover, :focus-visible, [data-state='closed']) > svg[data-icon] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .docs-nav-heading > svg[data-icon] {
+    opacity: 1;
+  }
+}
+
+.docs-nav-separator {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin-top: 1.125rem;
+  padding: 0.25rem 0.625rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--color-fd-muted-foreground);
+}
+
+/* Footer: the version, under fumadocs' row of links and the theme switch */
+.docs-nav-version {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.375rem;
+  padding: 0.3125rem 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  color: var(--color-fd-muted-foreground);
+  border-radius: 0.5rem;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.docs-nav-version:hover {
+  color: var(--color-fd-foreground);
+  background: color-mix(in srgb, var(--color-fd-foreground) 6%, transparent);
+}
+
+.docs-nav-version svg {
+  flex: none;
+  width: 0.8125rem;
+  height: 0.8125rem;
+}
+
+.docs-nav-version-hint {
+  margin-inline-start: auto;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.docs-nav-version:is(:hover, :focus-visible) .docs-nav-version-hint {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .docs-nav-item,
+  .docs-nav-icon,
+  .docs-nav-heading,
+  .docs-nav-version,
+  :is(.docs-nav-item, .docs-nav-heading) > svg[data-icon] {
+    transition: none;
+  }
+}
+
+/* Search results: matched words */
+[role='dialog'] mark {
+  color: inherit;
+  background: color-mix(in srgb, var(--docs-info) 22%, transparent);
+  border-radius: 3px;
+  padding: 0 1px;
+}
+
+/* Docs screenshots (components/docs/screenshot.tsx): a real capture of Volt in a hairline frame. */
+.docs-shot {
+  margin: 1.75rem 0 2rem;
+}
+.docs-shot-frame {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #0c0e0d;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.09), 0 24px 48px -28px rgb(0 0 0 / 0.8);
+}
+.docs-shot-frame img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  /* a tall crop (a menu, a panel) stays a readable size instead of filling the column */
+  max-height: 620px;
+  margin: 0;
+}
+.docs-shot figcaption {
+  margin-top: 0.7rem;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--color-fd-muted-foreground);
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* Docs (Synara-inspired) */
+/* The frame around the article: the site's palette, the top bar, the phone bar, the page head, code,
+   steps, cards, "On this page", previous/next, and the docs home. */
+
+/* Set on <html>, so the search dialog and menus, which open outside .docs-shell, match too. */
+html.dark:has(.docs-shell) {
+  --color-fd-background: #0a0d0c;
+  --color-fd-foreground: #eff2f0;
+  --color-fd-muted: #151918;
+  --color-fd-muted-foreground: #939b97;
+  --color-fd-popover: #111514;
+  --color-fd-popover-foreground: #e6eae8;
+  --color-fd-card: #0f1312;
+  --color-fd-card-foreground: #eff2f0;
+  --color-fd-border: rgb(255 255 255 / 0.09);
+  --color-fd-primary: #f6f8f7;
+  --color-fd-primary-foreground: #0a0d0c;
+  --color-fd-secondary: #151918;
+  --color-fd-secondary-foreground: #dfe4e1;
+  --color-fd-accent: rgb(255 255 255 / 0.07);
+  --color-fd-accent-foreground: #f6f8f7;
+  --color-fd-overlay: rgb(0 0 0 / 0.55);
+  --docs-strong-border: rgb(255 255 255 / 0.18);
+  background: #0a0d0c;
+}
+
+html:not(.dark):has(.docs-shell) {
+  --color-fd-background: #fcfdfc;
+  --color-fd-foreground: #161a18;
+  --color-fd-muted: #f2f4f3;
+  --color-fd-muted-foreground: #626966;
+  --color-fd-popover: #fff;
+  --color-fd-card: #f7f8f7;
+  --color-fd-border: rgb(12 18 15 / 0.1);
+  --color-fd-secondary: #f2f4f3;
+  --color-fd-accent: rgb(12 18 15 / 0.05);
+  --docs-strong-border: rgb(12 18 15 / 0.2);
+  background: #fcfdfc;
+}
+
+.docs-shell {
+  width: 100%;
+  min-width: 0;
+}
+
+.docs-shell ::selection {
+  background: color-mix(in srgb, var(--docs-link) 30%, transparent);
+}
+
+/* The bolt and the name */
+.docs-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5625rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--color-fd-foreground);
+}
+
+.docs-brand img {
+  width: auto;
+  height: 1.375rem;
+}
+
+/* the bolt's file is silver, for dark pages */
+html:not(.dark) .docs-brand img {
+  filter: brightness(0.12);
+}
+
+.docs-brand-docs {
+  font-size: 0.9375rem;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: var(--color-fd-muted-foreground);
+}
+
+/* Top bar, from md; below it fumadocs' #nd-subnav shows */
+.docs-bar {
+  display: none;
+}
+
+@media (width >= 48rem) {
+  .docs-shell {
+    /* fumadocs sticks the sidebar and "On this page" under this */
+    --fd-banner-height: 3.75rem;
+  }
+
+  .docs-bar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    height: 3.75rem;
+    padding-inline: 1.5rem;
+    border-bottom: 1px solid var(--color-fd-border);
+    background: color-mix(in srgb, var(--color-fd-background) 82%, transparent);
+    backdrop-filter: blur(20px) saturate(1.4);
+  }
+}
+
+#nd-subnav {
+  gap: 0.125rem;
+  background: color-mix(in srgb, var(--color-fd-background) 86%, transparent);
+  backdrop-filter: blur(20px) saturate(1.4);
+}
+
+.docs-bar-side {
+  display: flex;
+  align-items: center;
+  /* the same gap as between the bolt and the name */
+  gap: 0.5625rem;
+}
+
+.docs-bar-end {
+  gap: 0.375rem;
+}
+
+/* flex, so the bolt and the name don't sit on a text baseline, off the centre of "Docs" */
+.docs-bar-home,
+.docs-bar-link {
+  display: flex;
+  align-items: center;
+  border-radius: 0.375rem;
+}
+
+.docs-bar-link {
+  padding: 0.25rem 0;
+  transition: color 0.15s ease;
+}
+
+.docs-bar-link:hover {
+  color: var(--color-fd-foreground);
+}
+
+.docs-bar-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  height: 2.25rem;
+  padding-inline: 0.5625rem;
+  font-size: 0.8125rem;
+  color: var(--color-fd-muted-foreground);
+  border-radius: 999px;
+  transition: color 0.15s ease;
+}
+
+.docs-bar-icon:hover {
+  color: var(--color-fd-foreground);
+}
+
+/* One button that shows the theme in use, not fumadocs' two-icon pill */
+.docs-bar-theme[data-theme-toggle] {
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+
+.docs-bar-theme[data-theme-toggle] svg {
+  width: 1.0625rem;
+  height: 1.0625rem;
+  padding: 0;
+  background: transparent;
+  fill: none;
+  color: var(--color-fd-muted-foreground);
+  transition: color 0.15s ease;
+}
+
+.docs-bar-theme[data-theme-toggle]:hover svg {
+  color: var(--color-fd-foreground);
+}
+
+html.dark .docs-bar-theme .lucide-sun,
+html:not(.dark) .docs-bar-theme .lucide-moon {
+  display: none;
+}
+
+/* Quick Try: the npm dialog, outlined beside Download */
+.docs-bar-quick {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.25rem;
+  margin-inline-start: 0.375rem;
+  padding-inline: 0.875rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-fd-foreground);
+  border: 1px solid color-mix(in srgb, var(--color-fd-foreground) 18%, transparent);
+  border-radius: 6px;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.docs-bar-quick:hover {
+  border-color: color-mix(in srgb, var(--color-fd-foreground) 32%, transparent);
+  background: color-mix(in srgb, var(--color-fd-foreground) 5%, transparent);
+}
+@media (max-width: 1100px) {
+  .docs-bar-quick {
+    display: none;
+  }
+}
+
+.docs-bar-download {
+  display: inline-flex;
+  align-items: center;
+  height: 2.25rem;
+  margin-inline-start: 0.375rem;
+  padding-inline: 1rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-fd-background);
+  background: var(--color-fd-foreground);
+  /* square-cornered, like the site's other buttons */
+  border-radius: 6px;
+  transition: opacity 0.15s ease;
+}
+
+.docs-bar-download:hover {
+  opacity: 0.86;
+}
+
+/* Search boxes: the bar's pill and the docs home's large one */
+.docs-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: clamp(12rem, 24vw, 17.5rem);
+  height: 2.25rem;
+  margin-inline-end: 0.375rem;
+  padding: 0 0.4375rem 0 0.8125rem;
+  font-size: 0.8125rem;
+  color: var(--color-fd-muted-foreground);
+  background: var(--color-fd-card);
+  border: 1px solid var(--color-fd-border);
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.docs-search:hover {
+  color: var(--color-fd-foreground);
+  border-color: var(--docs-strong-border);
+}
+
+.docs-search svg {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.docs-search-label {
+  flex: 1;
+  text-align: start;
+}
+
+.docs-search kbd {
+  display: inline-flex;
+  gap: 0.0625rem;
+  padding: 0.1875rem 0.4375rem;
+  font-family: inherit;
+  font-size: 0.6875rem;
+  line-height: 1;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 999px;
+}
+
+.docs-search-large {
+  width: 100%;
+  height: 3rem;
+  margin: 0;
+  padding: 0 0.75rem 0 1rem;
+  gap: 0.625rem;
+  font-size: 0.9375rem;
+  border-color: var(--docs-strong-border);
+  border-radius: 14px;
+}
+
+.docs-search-large svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.docs-search-large kbd {
+  border-radius: 6px;
+}
+
+@media (hover: none) {
+  .docs-search kbd {
+    display: none;
+  }
+}
+
+:is(.docs-bar a, .docs-bar button, .docs-search, .docs-home a, .docs-pager-card, .docs-feedback a):focus-visible {
+  outline: 2px solid var(--docs-link);
+  outline-offset: 2px;
+}
+
+/* Sidebar: on the page's own ground. The bar has the name, search, theme and links, so the desktop
+   sidebar leaves out fumadocs' copies; the phone drawer keeps them. */
+#nd-sidebar {
+  background: transparent;
+}
+
+/* fumadocs' dark theme gives the sidebar its own greys; keep the page's */
+html.dark:has(.docs-shell) #nd-sidebar {
+  --color-fd-muted: #151918;
+  --color-fd-secondary: #151918;
+  --color-fd-muted-foreground: #939b97;
+}
+
+#nd-sidebar > div:first-child,
+#nd-sidebar > div:last-child > div:first-child {
+  display: none;
+}
+
+#nd-sidebar > div:last-child {
+  padding: 0.5rem 0.75rem;
+}
+
+#nd-sidebar .docs-nav-version {
+  margin-top: 0;
+  padding: 0.4375rem 0.625rem;
+}
+
+#nd-sidebar-mobile {
+  overscroll-behavior: contain;
+}
+
+/* Page head */
+.docs-head {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 1.75rem;
+  border-bottom: 1px solid var(--color-fd-border);
+}
+
+.docs-eyebrow {
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--color-fd-muted-foreground);
+}
+
+.docs-eyebrow > * {
+  font-weight: 400;
+  color: inherit;
+}
+
+.docs-head h1 {
+  margin-top: 0.75rem;
+}
+
+.docs-head .docs-lead {
+  margin-top: 0.875rem;
+}
+
+/* The install page's way to /download, under its description */
+.docs-head-download {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 0.5rem;
+  height: 2.75rem;
+  margin-top: 1.375rem;
+  padding-inline: 1.25rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--color-fd-background);
+  background: var(--color-fd-foreground);
+  border-radius: 6px;
+  transition: opacity 0.15s ease;
+}
+
+.docs-head-download:hover {
+  opacity: 0.86;
+}
+
+.docs-head-download:focus-visible {
+  outline: 2px solid var(--color-fd-ring);
+  outline-offset: 2px;
+}
+
+.docs-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1.375rem;
+}
+
+.docs-actions > button {
+  height: 2rem;
+  padding-inline: 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--color-fd-muted-foreground);
+  background: transparent;
+  border-color: var(--color-fd-border);
+  border-radius: 999px;
+}
+
+.docs-actions > button:hover {
+  color: var(--color-fd-foreground);
+  background: transparent;
+  border-color: var(--docs-strong-border);
+}
+
+.docs-body > :first-child {
+  margin-top: 1rem;
+}
+
+.docs-body :where(li)::marker {
+  color: var(--color-fd-muted-foreground);
+}
+
+/* the link mark beside a heading shows for the pointer; a phone has none */
+.docs-body :where(h2, h3, h4) > a {
+  font-weight: inherit;
+  color: inherit;
+}
+
+/* Wide tables scroll inside their own box, never the page */
+@media (width < 48rem) {
+  .docs-body table:has(th:nth-child(3)) {
+    min-width: 36rem;
+  }
+}
+
+/* Code */
+.docs-body figure.shiki {
+  margin-block: 1.5rem;
+  background: var(--color-fd-card);
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.docs-body figure.shiki > [role='region'] {
+  padding-block: 0.9375rem;
+  font-size: 0.8125rem;
+  line-height: 1.65;
+}
+
+.docs-body figure.shiki button {
+  border-radius: 7px;
+}
+
+/* Steps: an outlined number on a hairline */
+.docs-body .fd-steps {
+  margin-block: 2rem;
+  margin-inline-start: 0.875rem;
+  padding-inline-start: 2.125rem;
+}
+
+.docs-body .fd-step::before {
+  width: 1.75rem;
+  height: 1.75rem;
+  inset-inline-start: calc(-0.875rem - 0.5px);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-fd-foreground);
+  background: var(--color-fd-background);
+  border: 1px solid var(--docs-strong-border);
+}
+
+.docs-body .fd-step + .fd-step {
+  margin-top: 2.5rem;
+}
+
+.docs-body .fd-step > :first-child {
+  margin-top: 0;
+}
+
+.docs-body .fd-step > :last-child {
+  margin-bottom: 0;
+}
+
+@media (width < 40rem) {
+  .docs-body .fd-steps {
+    padding-inline-start: 1.625rem;
+  }
+}
+
+/* Cards */
+.docs-body a[data-card].block {
+  padding: 1.125rem 1.25rem;
+  background: transparent;
+  border-radius: 14px;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.docs-body a[data-card].block:hover {
+  background: var(--color-fd-card);
+  border-color: var(--docs-strong-border);
+}
+
+.docs-body a[data-card].block h3 {
+  margin: 0 0 0.25rem;
+  font-size: 0.9375rem;
+  color: var(--color-fd-foreground);
+}
+
+.docs-body a[data-card].block p {
+  line-height: 1.55;
+}
+
+/* "On this page" */
+#nd-toc {
+  padding-top: 3.5rem;
+}
+
+#nd-toc #toc-title {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-fd-foreground);
+}
+
+#nd-toc #toc-title svg {
+  display: none;
+}
+
+#nd-toc a {
+  padding-block: 0.3125rem;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+/* Under the article */
+.docs-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem 1.5rem;
+  margin-top: 3rem;
+  padding-top: 1.25rem;
+  font-size: 0.875rem;
+  color: var(--color-fd-muted-foreground);
+  border-top: 1px solid var(--color-fd-border);
+}
+
+.docs-feedback a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  border-radius: 0.25rem;
+  transition: color 0.15s ease;
+}
+
+.docs-feedback a:hover {
+  color: var(--color-fd-foreground);
+}
+
+.docs-feedback svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.docs-pager {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.docs-pager-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 14px;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.docs-pager-card:hover {
+  background: var(--color-fd-card);
+  border-color: var(--docs-strong-border);
+}
+
+.docs-pager-next {
+  grid-column: 2;
+  align-items: flex-end;
+  text-align: end;
+}
+
+.docs-pager-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+  color: var(--color-fd-muted-foreground);
+}
+
+.docs-pager-label svg {
+  width: 0.8125rem;
+  height: 0.8125rem;
+}
+
+.docs-pager-title {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+}
+
+@media (width < 30rem) {
+  .docs-pager {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .docs-pager-next {
+    grid-column: 1;
+  }
+}
+
+/* Docs home */
+.docs-home-hero {
+  display: grid;
+  align-items: center;
+  gap: 2.5rem;
+}
+
+.docs-home-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.docs-home-copy h1 {
+  margin-top: 1rem;
+}
+
+.docs-home-copy h1 > span,
+.docs-home-heading > span {
+  display: block;
+}
+
+.docs-home-muted {
+  color: var(--color-fd-muted-foreground);
+}
+
+.docs-home-lead {
+  margin-top: 1.25rem;
+  line-height: 1.65;
+  color: color-mix(in srgb, var(--color-fd-foreground) 78%, var(--color-fd-background));
+  text-wrap: pretty;
+}
+
+.docs-home-copy .docs-search-large {
+  margin-top: 1.75rem;
+}
+
+.docs-home-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-top: 0.75rem;
+}
+
+.docs-home-chips a {
+  display: block;
+  padding: 0.25rem 0.6875rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  color: color-mix(in srgb, var(--color-fd-foreground) 70%, var(--color-fd-background));
+  border: 1px solid var(--color-fd-border);
+  border-radius: 999px;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.docs-home-chips a:hover {
+  color: var(--color-fd-foreground);
+  border-color: var(--docs-strong-border);
+}
+
+/* Volt's window, set into the stage and running off its right and bottom edges */
+.docs-home-stage {
+  position: relative;
+  aspect-ratio: 21 / 17;
+  overflow: hidden;
+  background: linear-gradient(150deg, #1c3348, #101c1c 55%, #0c1110);
+  border: 1px solid var(--color-fd-border);
+  border-radius: 20px;
+}
+
+.docs-home-stage img {
+  position: absolute;
+  top: 11%;
+  left: 9%;
+  width: auto;
+  max-width: none;
+  height: 104%;
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.12),
+    0 24px 60px -12px rgb(0 0 0 / 0.6);
+}
+
+.docs-home-heading {
+  margin: 3.5rem 0 1.75rem;
+  font-size: clamp(1.5rem, 1.3rem + 0.7vw, 1.75rem);
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.027em;
+  text-wrap: balance;
+}
+
+/* Three ways in: cells on a hairline grid */
+.docs-paths {
+  display: grid;
+  gap: 1px;
+  background: var(--color-fd-border);
+  border-block: 1px solid var(--color-fd-border);
+}
+
+.docs-path {
+  display: flex;
+  flex-direction: column;
+  padding: 1.5rem 0;
+  background: var(--color-fd-background);
+}
+
+.docs-path-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 10rem;
+  margin-bottom: 1.375rem;
+  overflow: hidden;
+  background: var(--color-fd-card);
+  border: 1px solid var(--color-fd-border);
+  border-radius: 12px;
+  transition: border-color 0.2s ease;
+}
+
+.docs-path:hover .docs-path-stage {
+  border-color: var(--docs-strong-border);
+}
+
+.docs-path-title {
+  margin-top: 0.5rem;
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -0.022em;
+}
+
+.docs-path-text {
+  margin-top: 0.5rem;
+  margin-bottom: 1.125rem;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--color-fd-muted-foreground);
+}
+
+.docs-path-link {
+  margin-top: auto;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--docs-link);
+}
+
+.docs-draw-window,
+.docs-draw-rows > span,
+.docs-draw-agents > span {
+  background: var(--color-fd-background);
+  border: 1px solid var(--color-fd-border);
+}
+
+.docs-draw-window {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  width: 13rem;
+  padding: 0.875rem;
+  font-size: 0.75rem;
+  border-radius: 12px;
+}
+
+.docs-draw-dots {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.docs-draw-dots i {
+  width: 0.5rem;
+  height: 0.5rem;
+  background: var(--docs-strong-border);
+  border-radius: 999px;
+}
+
+.docs-draw-file {
+  color: var(--color-fd-muted-foreground);
+}
+
+.docs-draw-progress {
+  height: 0.375rem;
+  background: var(--color-fd-border);
+  border-radius: 999px;
+}
+
+.docs-draw-progress i {
+  display: block;
+  width: 72%;
+  height: 100%;
+  background: var(--docs-link);
+  border-radius: inherit;
+}
+
+.docs-draw-button {
+  padding: 0.375rem;
+  font-weight: 500;
+  line-height: 1rem;
+  text-align: center;
+  color: var(--color-fd-background);
+  background: var(--color-fd-foreground);
+  border-radius: 999px;
+}
+
+.docs-draw-agents {
+  display: flex;
+  align-items: center;
+}
+
+.docs-draw-agents > span {
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  border-radius: 16px;
+}
+
+.docs-draw-agents > span:first-child {
+  margin-inline-end: -0.375rem;
+  rotate: -8deg;
+}
+
+.docs-draw-agents > span:nth-child(2) {
+  z-index: 1;
+  width: 4.75rem;
+  height: 4.75rem;
+}
+
+.docs-draw-agents > span:last-child {
+  margin-inline-start: -0.375rem;
+  rotate: 8deg;
+}
+
+.docs-draw-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  width: 15rem;
+  max-width: 88%;
+}
+
+.docs-draw-rows > span {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.4375rem 0.625rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  border-radius: 8px;
+}
+
+.docs-draw-rows b {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--docs-tip);
+}
+
+.docs-draw-rows .docs-draw-minus {
+  color: var(--docs-error);
+}
+
+/* The home's own text: prose keeps the reading width, tables and cards take the page's */
+.docs-home-body > :is(p, ul, ol, h2, h3, .docs-callout, .fd-steps) {
+  max-width: 45rem;
+}
+
+.docs-home-body > h2:first-child {
+  margin-top: 3rem;
+}
+
+@media (width >= 64rem) {
+  .docs-home-hero {
+    grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
+    gap: 3rem;
+  }
+
+  .docs-home-heading {
+    margin-top: 4.5rem;
+  }
+
+  .docs-paths {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .docs-path {
+    padding: 1.75rem;
+  }
+
+  .docs-path:first-child {
+    padding-inline-start: 0;
+  }
+
+  .docs-path:last-child {
+    padding-inline-end: 0;
+  }
+
+  .docs-home-body > .grid:has(> [data-card]) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .docs-shell :is(a, button, svg, .docs-path-stage) {
+    transition: none;
+  }
+}
+
+/* Landing showcase (agentShowcase.tsx): the feature cards, and the lightbox's entry. Pointing at a
+   card or tabbing to it only brightens its edge and icon and lifts the screenshot a little. */
+.showcase-card {
+  background: #161616;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05);
+  transition: box-shadow 0.3s ease, background-color 0.3s ease;
+}
+.showcase-panel,
+.showcase-stage {
+  background-color: rgb(12 14 13);
+}
+.showcase-title {
+  color: #f9fbfa;
+}
+.showcase-badge {
+  color: rgb(255 255 255 / 0.7);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
+}
+.showcase-icon {
+  color: rgb(255 255 255 / 0.28);
+  transition: color 0.3s ease;
+}
+.showcase-shot {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 16px 32px -16px rgb(0 0 0 / 0.7);
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (hover: hover) {
+  .showcase-card:hover {
+    background-color: #1b1c1c;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+  }
+  .showcase-card:hover .showcase-icon {
+    color: rgb(255 255 255 / 0.85);
+  }
+  .showcase-card:hover .showcase-shot {
+    transform: translateY(-4px);
+  }
+}
+.showcase-card:has(:focus-visible) {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+}
+@media (prefers-reduced-motion: reduce) {
+  .showcase-shot,
+  .showcase-card:hover .showcase-shot {
+    transform: none;
+    transition: none;
+  }
+}
+
+.showcase-dialog[open] {
+  animation: showcase-dialog-in 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.showcase-dialog[open]::backdrop {
+  animation: fadeIn 0.25s ease;
+}
+.showcase-dialog-shot {
+  animation: fadeIn 0.3s ease;
+}
+@keyframes showcase-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.975);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .showcase-dialog[open],
+  .showcase-dialog[open]::backdrop,
+  .showcase-dialog-shot {
+    animation: none;
+  }
+}
+
+/* Provider guides: a grid of marks, like Synara's (components/docs/providerGrid.tsx) */
+.docs-provider-grid {
+  display: grid;
+  /* as many ~150px cells as the column fits: 4 beside the docs nav, 2 on a phone */
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 45%), 1fr));
+  margin: 1.25rem 0 2rem;
+  border-top: 1px solid var(--color-fd-border);
+  border-left: 1px solid var(--color-fd-border);
+}
+.docs-provider-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  padding: 1.35rem 1.25rem 1.25rem;
+  border-right: 1px solid var(--color-fd-border);
+  border-bottom: 1px solid var(--color-fd-border);
+  color: var(--color-fd-foreground);
+  text-decoration: none;
+  transition: background-color 150ms ease;
+}
+.docs-provider-cell:hover {
+  background: color-mix(in srgb, var(--color-fd-foreground) 4%, transparent);
+}
+.docs-provider-cell:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-fd-foreground) 35%, transparent);
+  outline-offset: -2px;
+}
+.docs-provider-name {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.docs-provider-via {
+  font-size: 13px;
+  color: var(--color-fd-muted-foreground);
+}
+
+/* Crisper type everywhere (after alto-os.com): grayscale smoothing, ligatures and optical sizes */
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-optical-sizing: auto;
+}

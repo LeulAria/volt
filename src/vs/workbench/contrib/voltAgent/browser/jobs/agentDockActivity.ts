@@ -13,11 +13,13 @@ import { fromNow } from '../../../../../base/common/date.js';
 import { Emitter, Event } from '../../../../../base/common/event.js';
 import { Disposable, DisposableStore, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { localize } from '../../../../../nls.js';
+import { toAction } from '../../../../../base/common/actions.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
+import { IContextMenuService } from '../../../../../platform/contextview/browser/contextView.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { WorkbenchList } from '../../../../../platform/list/browser/listService.js';
 import { IAutomation, IAutomationService } from '../../../../services/voltRuntime/common/automations/automations.js';
-import { IAgentProgress, isProgressDone, progressFraction, progressStepState, AgentProgressStepState } from '../../../../services/voltRuntime/common/jobs/agentProgress.js';
+import { IAgentProgress, isProgressDone, progressStepState, AgentProgressStepState } from '../../../../services/voltRuntime/common/jobs/agentProgress.js';
 import { formatTimerCountdown } from '../../../../services/voltRuntime/common/jobs/agentTimers.js';
 import { formatJobClock } from '../../../../services/voltRuntime/common/jobs/jobWatch.js';
 import { IAgentOrchestratorService } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
@@ -26,8 +28,6 @@ import { OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.j
 import { DockGroup } from '../chrome/agentDockSections.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 
-/** By code, so the sources stay ASCII. */
-const MIDDLE_DOT = String.fromCharCode(0xb7);
 import { IAgentJobWait, IAgentJobWaitsService } from './agentJobWaits.js';
 import { IAgentProgressService } from './agentProgress.js';
 import { IAgentTimer, IAgentTimersService } from './agentTimers.js';
@@ -89,6 +89,44 @@ class StepDelegate implements IListVirtualDelegate<IStepRow> {
 	}
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+let doneMarkIds = 0;
+
+/**
+ * A finished stage: a solid disc in the passed colour with the check cut out of it, so the check is
+ * whatever sits behind (the see-through window included), crisp at any zoom. A codicon check in a
+ * tinted well read thick and muddy.
+ */
+function createDoneMark(doc: Document): SVGSVGElement {
+	const id = `volt-step-done-${++doneMarkIds}`;
+	const svg = doc.createElementNS(SVG_NS, 'svg');
+	svg.classList.add('volt-agent-dock-step-done');
+	svg.setAttribute('viewBox', '0 0 16 16');
+	svg.setAttribute('aria-hidden', 'true');
+	const mask = doc.createElementNS(SVG_NS, 'mask');
+	mask.setAttribute('id', id);
+	const all = doc.createElementNS(SVG_NS, 'rect');
+	all.setAttribute('width', '16');
+	all.setAttribute('height', '16');
+	all.setAttribute('fill', 'white');
+	const tick = doc.createElementNS(SVG_NS, 'path');
+	tick.setAttribute('d', 'M4.9 8.3 7 10.4l4.1-4.6');
+	tick.setAttribute('fill', 'none');
+	tick.setAttribute('stroke', 'black');
+	tick.setAttribute('stroke-width', '1.6');
+	tick.setAttribute('stroke-linecap', 'round');
+	tick.setAttribute('stroke-linejoin', 'round');
+	mask.append(all, tick);
+	const disc = doc.createElementNS(SVG_NS, 'circle');
+	disc.setAttribute('cx', '8');
+	disc.setAttribute('cy', '8');
+	disc.setAttribute('r', '7');
+	disc.setAttribute('fill', 'currentColor');
+	disc.setAttribute('mask', `url(#${id})`);
+	svg.append(mask, disc);
+	return svg;
+}
+
 /** A stage: its mark on the line that runs down the list (a check, a live dot, a ring), then its name. */
 class StepRenderer implements IListRenderer<IStepRow, IStepTemplate> {
 	static readonly TEMPLATE_ID = 'voltAgentDockStep';
@@ -96,9 +134,10 @@ class StepRenderer implements IListRenderer<IStepRow, IStepTemplate> {
 	private readonly templates = new Set<IStepTemplate>();
 
 	renderTemplate(container: HTMLElement): IStepTemplate {
-		container.classList.add('volt-agent-dock-step');
-		const mark = append(container, $('span.volt-agent-dock-step-mark'));
-		const body = append(container, $('.volt-agent-dock-step-body'));
+		// Its own element: the list owns the row's class and position.
+		const row = append(container, $('.volt-agent-dock-step'));
+		const mark = append(row, $('span.volt-agent-dock-step-mark'));
+		const body = append(row, $('.volt-agent-dock-step-body'));
 		const head = append(body, $('.volt-agent-dock-step-head'));
 		const label = append(head, $('span.volt-agent-dock-step-label'));
 		const clock = append(head, $('span.volt-agent-dock-step-clock'));
@@ -106,7 +145,7 @@ class StepRenderer implements IListRenderer<IStepRow, IStepTemplate> {
 		const note = append(detail, $('span.volt-agent-dock-step-note'));
 		const bar = append(detail, $('span.volt-agent-dock-step-bar'));
 		const fill = append(bar, $('i'));
-		const template: IStepTemplate = { row: container, mark, label, clock, note, fill, element: undefined };
+		const template: IStepTemplate = { row, mark, label, clock, note, fill, element: undefined };
 		this.templates.add(template);
 		return template;
 	}
@@ -116,7 +155,7 @@ class StepRenderer implements IListRenderer<IStepRow, IStepTemplate> {
 		// The current stage of a chat whose agent is not working: stopped there, not in progress.
 		const stopped = row.state === 'current' && !row.live;
 		template.row.className = `volt-agent-dock-step ${row.state}${row.first ? ' first' : ''}${row.last ? ' last' : ''}${isTallStep(row) ? ' tall' : ''}${row.live ? ' live' : ''}${stopped ? ' stopped' : ''}${row.percent !== undefined ? ' has-percent' : ''}`;
-		template.mark.replaceChildren(row.state === 'done' ? renderIcon(Codicon.check) : $('i'));
+		template.mark.replaceChildren(row.state === 'done' ? createDoneMark(template.mark.ownerDocument) : $('i'));
 		template.label.textContent = row.label;
 		template.note.textContent = row.note ?? '';
 		template.fill.style.transform = `scaleX(${row.percent ?? 0})`;
@@ -231,16 +270,18 @@ class BackgroundRenderer implements IListRenderer<BackgroundRow, IBackgroundTemp
 	constructor(private readonly onStop: (row: BackgroundRow) => void) { }
 
 	renderTemplate(container: HTMLElement): IBackgroundTemplate {
-		container.classList.add('volt-agent-dock-bg-row');
-		const mark = append(container, $('span.volt-agent-dock-bg-mark'));
-		const title = append(container, $('span.volt-agent-dock-bg-title'));
-		const when = append(container, $('span.volt-agent-dock-bg-when'));
+		// Its own element: the list owns the row's class and position. Classed on the list's row,
+		// these rows lost `monaco-list-row` and sat at twice their spacing.
+		const row = append(container, $('.volt-agent-dock-bg-row'));
+		const mark = append(row, $('span.volt-agent-dock-bg-mark'));
+		const title = append(row, $('span.volt-agent-dock-bg-title'));
+		const when = append(row, $('span.volt-agent-dock-bg-when'));
 		// A span, not a button: the row is the list's. Shown on hover in place of the clock.
-		const stop = append(container, $('span.volt-agent-dock-bg-stop'));
+		const stop = append(row, $('span.volt-agent-dock-bg-stop'));
 		stop.setAttribute('role', 'button');
 		stop.appendChild(renderIcon(Codicon.close));
-		const fill = append(append(container, $('span.volt-agent-dock-bg-bar')), $('i'));
-		const template: IBackgroundTemplate = { row: container, mark, title, when, stop, fill, store: new DisposableStore(), element: undefined };
+		const fill = append(append(row, $('span.volt-agent-dock-bg-bar')), $('i'));
+		const template: IBackgroundTemplate = { row, mark, title, when, stop, fill, store: new DisposableStore(), element: undefined };
 		this.templates.add(template);
 		return template;
 	}
@@ -332,10 +373,6 @@ export class AgentDockActivity extends Disposable {
 
 	readonly section: HTMLElement;
 	private readonly progressGroup: DockGroup;
-	private readonly progressHead: HTMLElement;
-	private readonly progressTitle: HTMLElement;
-	private readonly progressCount: HTMLElement;
-	private readonly progressFill: HTMLElement;
 	private readonly stepHost: HTMLElement;
 	private readonly stepList: WorkbenchList<IStepRow>;
 	private readonly stepRenderer = new StepRenderer();
@@ -360,6 +397,7 @@ export class AgentDockActivity extends Disposable {
 		@IAgentJobWaitsService private readonly jobs: IAgentJobWaitsService,
 		@IAgentOrchestratorService private readonly orchestrator: IAgentOrchestratorService,
 		@ICommandService private readonly commandService: ICommandService,
+		@IContextMenuService contextMenuService: IContextMenuService,
 	) {
 		super();
 		this.automations = instantiationService.invokeFunction(accessor => accessor.getIfExists(IAutomationService));
@@ -367,24 +405,9 @@ export class AgentDockActivity extends Disposable {
 		this.section.setAttribute('role', 'region');
 		this.section.setAttribute('aria-label', localize('voltAgent.dockActivity.region', "Progress and background work"));
 
-		// Progress: the work's name and "2 of 5" under the header, a thin bar for the whole, then the stages.
+		// Progress: the stages, right under the header. Hide This Progress is on their context menu.
 		const progressPart = append(this.section, $('.volt-agent-dock-activity-part.progress'));
 		this.progressGroup = this._register(new DockGroup(progressPart, localize('voltAgent.dockActivity.progress', "Progress")));
-		this.progressHead = append(this.progressGroup.body, $('.volt-agent-dock-progress-head'));
-		this.progressTitle = append(this.progressHead, $('span.volt-agent-dock-progress-title'));
-		this.progressCount = append(this.progressHead, $('span.volt-agent-dock-progress-count'));
-		const dismiss = append(this.progressHead, $('button.volt-agent-dock-progress-dismiss')) as HTMLButtonElement;
-		dismiss.type = 'button';
-		dismiss.appendChild(renderIcon(Codicon.close));
-		const dismissLabel = localize('voltAgent.dockActivity.dismissProgress', "Hide this progress");
-		dismiss.setAttribute('aria-label', dismissLabel);
-		setAgentTooltip(dismiss, dismissLabel);
-		this._register(addDisposableListener(dismiss, 'click', () => {
-			if (this.sessionId) {
-				this.progress.clear(this.sessionId);
-			}
-		}));
-		this.progressFill = append(append(this.progressGroup.body, $('.volt-agent-dock-progress-bar')), $('i'));
 		this.stepHost = append(this.progressGroup.body, $('.volt-agent-dock-step-list'));
 		this.stepList = this._register(instantiationService.createInstance(WorkbenchList<IStepRow>, 'voltAgentDockSteps', this.stepHost, new StepDelegate(), [this.stepRenderer], {
 			identityProvider: { getId: (row: IStepRow) => String(row.index) },
@@ -398,6 +421,19 @@ export class AgentDockActivity extends Disposable {
 					return `${row.label}, ${state}`;
 				},
 			},
+		}));
+
+		this._register(this.stepList.onContextMenu(e => {
+			e.browserEvent.preventDefault();
+			e.browserEvent.stopPropagation();
+			contextMenuService.showContextMenu({
+				getAnchor: () => e.anchor,
+				getActions: () => [toAction({
+					id: 'volt.dockActivity.hideProgress',
+					label: localize('voltAgent.dockActivity.dismissProgress', "Hide This Progress"),
+					run: () => this.sessionId && this.progress.clear(this.sessionId),
+				})],
+			});
 		}));
 
 		const backgroundPart = append(this.section, $('.volt-agent-dock-activity-part.background'));
@@ -473,21 +509,12 @@ export class AgentDockActivity extends Disposable {
 
 		const progressPart = this.progressGroup.body.parentElement!;
 		progressPart.classList.toggle('hidden', !progress);
+		// A new chat shows no toolbar until its first prompt, except while work it waits on reports
+		// progress (a cloud machine starting for it): then the toolbar shows that.
+		progressPart.closest('.volt-agent-quick-open-actions')?.classList.toggle('has-progress', !!progress);
 		if (progress) {
-			const done = isProgressDone(progress);
+			// A stopped list (unfinished, no turn running) shows on its current row: a grey dot, no band.
 			const steps = stepRows(progress, live);
-			this.progressTitle.textContent = progress.title ?? (done ? localize('voltAgent.dockActivity.allDone', "All done") : progress.steps[progress.current]);
-			const count = localize('voltAgent.dockActivity.count', "{0} of {1}", Math.min(progress.current + (done ? 0 : 1), progress.steps.length), progress.steps.length);
-			// Unfinished, and no turn running: the agent stopped there. Only it can move the list, so it
-			// says so rather than look as if the stage were still being worked on.
-			const stopped = !done && !live;
-			this.progressCount.textContent = stopped ? localize('voltAgent.dockActivity.stoppedCount', "Stopped {0} {1}", MIDDLE_DOT, count) : count;
-			setAgentTooltip(this.progressCount, stopped
-				? localize('voltAgent.dockActivity.stoppedTip', "The agent's turn ended before it finished this list. It moves on when the agent works on it again; hide it if it is out of date.")
-				: undefined);
-			this.progressFill.style.transform = `scaleX(${progressFraction(progress)})`;
-			this.progressHead.classList.toggle('done', done);
-			this.progressHead.classList.toggle('stopped', stopped);
 			// Only the rows it has, up to ROWS_VISIBLE of them; more scroll inside (the current one revealed).
 			const height = Math.min(
 				steps.reduce((sum, row) => sum + (isTallStep(row) ? CURRENT_ROW_HEIGHT : ROW_HEIGHT), 0),

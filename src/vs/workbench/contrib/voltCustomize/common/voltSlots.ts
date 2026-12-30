@@ -42,6 +42,8 @@ export interface IVoltSlotItem {
 	readonly description: string;
 	/** Where Volt puts it; none: off screen until a layout places it. */
 	readonly defaultSlot?: VoltVisibleSlotId;
+	/** The item it goes right before in its default slot, so a new item is not last in a layout the user arranged. */
+	readonly before?: string;
 	/** The extension that contributes it (plugin items only). */
 	readonly extensionId?: string;
 	/** Its icon: `aria:<set>:<name>`, `codicon:<id>` or a path in the extension (plugin items only). */
@@ -53,7 +55,7 @@ export interface IVoltSlotItem {
 export const VOLT_SLOTS: readonly IVoltSlot[] = [
 	{ id: 'sidebar.header', label: 'Sidebar header', description: 'The icon row at the top of the agent sidebar, right of Search.' },
 	{ id: 'sidebar.footer', label: 'Sidebar footer', description: 'The icon row at the bottom-left of the agent sidebar.' },
-	{ id: 'activityBar.top', label: 'Activity bar', description: 'VS Code\'s icon column at the left edge of the agent sidebar, from the top. Empty by default; the bar shows once either activity bar slot holds an item.' },
+	{ id: 'activityBar.top', label: 'Activity bar', description: 'VS Code\'s icon column at the left edge of the agent sidebar, from the top. The bar shows once either activity bar slot holds an item.' },
 	{ id: 'activityBar.bottom', label: 'Activity bar (bottom)', description: 'The bottom of the activity bar, like VS Code\'s Accounts and Manage.' },
 	{ id: 'titlebar.left', label: 'Title bar (left)', description: 'The top-left of the window, after VOLT and its back and forward arrows.' },
 	{ id: 'titlebar.center', label: 'Chat title bar', description: 'The chat\'s title bar, left of IDE and the panel toggles.' },
@@ -74,14 +76,16 @@ export const VOLT_SLOT_ITEMS: readonly IVoltSlotItem[] = [
 	{ id: 'volt.collapseAll', label: 'Collapse All', description: 'Folds every group and expanded row in the chat list.', defaultSlot: 'sidebar.header' },
 	{ id: 'volt.openWorkspace', label: 'Open Workspace', description: 'Opens a folder or repository as a project.', defaultSlot: 'sidebar.header' },
 	{ id: 'volt.newChat', label: 'New Chat', description: 'Starts a new chat.', defaultSlot: 'sidebar.header' },
-	{ id: 'volt.chats', label: 'Chats', description: 'Shows the chat list in the agent sidebar.', defaultSlot: 'activityBar.top' },
-	{ id: 'volt.settings', label: 'Settings', description: 'Opens Volt Settings (the gear).', defaultSlot: 'activityBar.bottom' },
-	{ id: 'volt.usage', label: 'Usage', description: 'Opens Usage; hovering it shows every account\'s limits.', defaultSlot: 'activityBar.top' },
-	{ id: 'volt.pullRequestsPage', label: 'Pull Requests page', description: 'Opens the full-page Pull Requests view.', defaultSlot: 'activityBar.top' },
-	{ id: 'volt.fleet', label: 'Fleet', description: 'Opens Fleet: the chats waiting on you and what every chat is doing. Its badge counts the ones waiting.', defaultSlot: 'activityBar.top' },
+	{ id: 'volt.inbox', label: 'Inbox', description: 'Shows only the chats that need you or have finished. Its badge counts the ones that need you; a dot means only finished ones are there.', defaultSlot: 'activityBar.top', before: 'volt.chats' },
+	{ id: 'volt.chats', label: 'Tasks', description: 'Shows every chat in the agent sidebar.', defaultSlot: 'activityBar.top' },
+	{ id: 'volt.fleet', label: 'Fleet', description: 'Opens Fleet: the chats waiting on you and what every chat is doing. Its badge counts background processes that ended and you have not looked at.', defaultSlot: 'activityBar.top', before: 'volt.automations' },
+	{ id: 'volt.pullRequestsPage', label: 'Pull Requests page', description: 'Opens the full-page Pull Requests view.', defaultSlot: 'activityBar.top', before: 'volt.automations' },
 	{ id: 'volt.automations', label: 'Automations', description: 'Opens Automations.', defaultSlot: 'activityBar.top' },
-	{ id: 'volt.customize', label: 'Skills & Plugins', description: 'Opens Skills & Plugins.', defaultSlot: 'activityBar.top' },
+	{ id: 'volt.library', label: 'Library', description: 'Shows your skills, plugins and other installed items.', defaultSlot: 'activityBar.top', before: 'volt.extensionsView' },
+	{ id: 'volt.usage', label: 'Usage', description: 'Opens Usage; hovering it shows every account\'s limits.', defaultSlot: 'activityBar.top', before: 'volt.extensionsView' },
 	{ id: 'volt.extensionsView', label: 'Extensions (sidebar)', description: 'Shows VS Code\'s Extensions in the agent sidebar.', defaultSlot: 'activityBar.top' },
+	{ id: 'volt.settings', label: 'Settings', description: 'Opens Volt Settings (the gear).', defaultSlot: 'activityBar.bottom' },
+	{ id: 'volt.customize', label: 'Skills & Plugins', description: 'The old name of `volt.library`: a layout that names it places Library.' },
 	// The files sidebar's views, as in VS Code's activity bar: a click opens the view in the files
 	// sidebar at the right edge, and clicking it again closes the sidebar.
 	{ id: 'volt.explorer', label: 'Explorer', description: 'Opens the Explorer in the files sidebar.' },
@@ -91,6 +95,9 @@ export const VOLT_SLOT_ITEMS: readonly IVoltSlotItem[] = [
 	{ id: 'volt.pullRequests', label: 'Pull Requests', description: 'Opens Pull Requests in the files sidebar (Source Control when the repository has no origin).' },
 	{ id: 'volt.extensions', label: 'Extensions', description: 'Opens Extensions in the files sidebar.' },
 ];
+
+/** Items another one took over: saved layouts keep the old id and it is read as the new one. */
+const REPLACED_ITEMS: ReadonlyMap<string, string> = new Map([['volt.customize', 'volt.library']]);
 
 /** The activity bar VS Code ships with, for layouts that want it: views on top, Settings at the bottom. */
 export const VOLT_VSCODE_ACTIVITY_BAR = {
@@ -129,8 +136,10 @@ export function defaultVoltSlotPlacement(): VoltSlotPlacement {
 
 /**
  * Where each item goes: the layout's lists first (unknown ids dropped, each item once, the first
- * mention wins), then every item it doesn't name in its own slot, in Volt's order. An item whose
- * feature is turned off (`isOn` says no) goes nowhere, whatever the layout says.
+ * mention wins), then every item it doesn't name in its own slot, in Volt's order, or right before
+ * its anchor (`before`) when that is in the slot. A replaced item's id stands for the one that took
+ * over, unless the same source names that one too. An item whose feature is turned off (`isOn` says
+ * no) goes nowhere, whatever the layout says.
  */
 export function resolveVoltSlotPlacement(slots: Readonly<Record<string, readonly string[]>> | undefined, isOn: (itemId: string) => boolean = () => true, extraItems: readonly IVoltSlotItem[] = [], userSlots?: Readonly<Record<string, readonly string[]>>): VoltSlotPlacement {
 	const placement = emptyVoltSlotPlacement();
@@ -138,8 +147,14 @@ export function resolveVoltSlotPlacement(slots: Readonly<Record<string, readonly
 	const known = new Set<string>([...ITEM_IDS, ...extraItems.map(item => item.id)]);
 	// The user's own moves (drag and drop, Settings > Layout) first, then the layout's.
 	for (const source of [userSlots, slots]) {
+		const named = new Set(VOLT_SLOTS.flatMap(slot => source?.[slot.id] ?? []));
 		for (const slot of VOLT_SLOTS) {
-			for (const id of source?.[slot.id] ?? []) {
+			for (const saved of source?.[slot.id] ?? []) {
+				const successor = REPLACED_ITEMS.get(saved);
+				if (successor && named.has(successor)) {
+					continue;
+				}
+				const id = successor ?? saved;
 				if (known.has(id) && !placed.has(id)) {
 					placed.add(id);
 					if (isOn(id)) {
@@ -149,10 +164,32 @@ export function resolveVoltSlotPlacement(slots: Readonly<Record<string, readonly
 			}
 		}
 	}
+	const anchored = new Map<string, IVoltSlotItem>();
 	for (const item of [...VOLT_SLOT_ITEMS, ...extraItems]) {
 		if (!placed.has(item.id) && item.defaultSlot && isOn(item.id)) {
 			placement[item.defaultSlot].push(item.id);
 			placed.add(item.id);
+			if (item.before) {
+				anchored.set(item.id, item);
+			}
+		}
+	}
+	// Once every item is in: an anchor may come later in Volt's order, or have an anchor of its own (which moves first).
+	const moveToAnchor = (item: IVoltSlotItem) => {
+		anchored.delete(item.id);
+		const next = anchored.get(item.before!);
+		if (next) {
+			moveToAnchor(next);
+		}
+		const slot = placement[item.defaultSlot!];
+		if (item.before !== item.id && slot.includes(item.before!)) {
+			slot.splice(slot.indexOf(item.id), 1);
+			slot.splice(slot.indexOf(item.before!), 0, item.id);
+		}
+	};
+	for (const item of [...anchored.values()]) {
+		if (anchored.has(item.id)) {
+			moveToAnchor(item);
 		}
 	}
 	return placement;
@@ -164,7 +201,7 @@ export function resolveVoltSlotPlacement(slots: Readonly<Record<string, readonly
  */
 export function unplacedVoltSlotItems(placement: VoltSlotPlacement, isOn: (itemId: string) => boolean = () => true): string[] {
 	const placed = new Set(VOLT_SLOTS.flatMap(slot => placement[slot.id]));
-	return VOLT_SLOT_ITEMS.filter(item => !placed.has(item.id) && isOn(item.id)).map(item => item.id);
+	return VOLT_SLOT_ITEMS.filter(item => !placed.has(item.id) && !REPLACED_ITEMS.has(item.id) && isOn(item.id)).map(item => item.id);
 }
 
 export function sameVoltSlotPlacement(a: VoltSlotPlacement, b: VoltSlotPlacement): boolean {
@@ -194,6 +231,23 @@ export function moveVoltSlotItem(placement: VoltSlotPlacement, userSlots: Readon
 	target.splice(index < 0 ? target.length : index, 0, itemId);
 	next[slot] = target;
 	return next;
+}
+
+/**
+ * The user's slots with the icon column back to Volt's own: its two lists go, and so does every
+ * mention of the items that belong in it (hidden, or moved to another slot). Undefined when no
+ * other move is left.
+ */
+export function resetVoltIconColumn(userSlots: Readonly<Record<string, readonly string[]>> | undefined): Record<string, string[]> | undefined {
+	const own = new Set([...VOLT_SLOT_ITEMS.filter(item => item.defaultSlot === 'activityBar.top' || item.defaultSlot === 'activityBar.bottom').map(item => item.id), ...REPLACED_ITEMS.keys()]);
+	const next: Record<string, string[]> = {};
+	for (const [slot, items] of Object.entries(userSlots ?? {})) {
+		const left = items.filter(item => !own.has(item));
+		if (slot !== 'activityBar.top' && slot !== 'activityBar.bottom' && (left.length || !items.length)) {
+			next[slot] = left;
+		}
+	}
+	return Object.keys(next).length ? next : undefined;
 }
 
 /**
@@ -235,7 +289,7 @@ export class VoltSlotService implements IVoltSlotService {
 	}
 
 	get items(): readonly IVoltSlotItem[] {
-		return [...VOLT_SLOT_ITEMS, ...this.pluginItems];
+		return [...VOLT_SLOT_ITEMS.filter(item => !REPLACED_ITEMS.has(item.id)), ...this.pluginItems];
 	}
 
 	get userSlots(): Readonly<Record<string, readonly string[]>> | undefined {

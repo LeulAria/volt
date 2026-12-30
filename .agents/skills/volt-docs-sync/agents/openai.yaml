@@ -1,0 +1,3 @@
+interface:
+  display_name: "Volt Docs Sync"
+  short_description: "Update the docs and screenshot with every feature change"

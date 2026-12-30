@@ -58,6 +58,7 @@ import { AgentMentionMenu, AgentMentionMenuContent, AgentMentionRow, IAgentMenti
 import { MentionCodePreview } from './mentionCodePreview.js';
 import { AgentAttachmentStore } from './agentAttachmentStore.js';
 import { attachmentRoute, countLines, fileChipDetail, heicJpegName, IAgentFilePayload, isTextAttachment, largePasteBytes, PASTED_TEXT_NAME, shouldFoldPaste, storageMime } from './agentFileAttachments.js';
+import { fileToolBlock, IFileToolGroup } from '../../common/fileTools.js';
 import { formatLineCount, guessPastedLanguage, pastedFileName } from '../../common/agentPastedText.js';
 import { AGENT_LARGE_PASTE_SETTING } from '../../common/agentComposerSettings.js';
 import { PastedTextPreview } from './agentPastedTextPreview.js';
@@ -108,9 +109,10 @@ export type { IAgentMentionPullRequest } from './agentPullRequestMentions.js';
 /**
  * `action`: a prompt Volt sent for a button (Generate Draft Commits); the chip stands for it and `value` holds the prompt.
  * `pullRequest`: a `#123` picked from the `#` menu; `value` holds its URL.
+ * `tool`: something an agent can do to the file a comment is on (see fileTools.ts); `value` holds how.
  * `media`: a part of a video or of a Studio project the user pointed the chat at; `value` holds the reference the agent reads.
  */
-export type AgentMentionKind = 'file' | 'folder' | 'terminal' | 'chat' | 'branch' | 'browser' | 'image' | 'video' | 'mcp' | 'selection' | 'skill' | 'scratch' | 'canvas' | 'action' | 'device' | 'machine' | 'agent' | 'media' | 'pullRequest';
+export type AgentMentionKind = 'file' | 'folder' | 'terminal' | 'chat' | 'branch' | 'browser' | 'image' | 'video' | 'mcp' | 'selection' | 'skill' | 'scratch' | 'canvas' | 'action' | 'device' | 'machine' | 'agent' | 'media' | 'pullRequest' | 'tool';
 
 /**
  * What the video tab or the Studio points a chat at: a clip, a range, a frame, a whole file or
@@ -322,6 +324,8 @@ export interface IAgentMentionHost {
 	sessionId?(): string | undefined;
 	/** Shows a cited quote in its reply. False when the reply or the words are gone. */
 	openCitation?(citation: IAgentCitation, chip: HTMLElement | undefined): void;
+	/** What agents can do to the file this composer comments on: `@` lists it first. */
+	fileTools?(): readonly IFileToolGroup[];
 	/** `/model`: opens the chat's model picker. */
 	openModelPicker?(): void;
 	/** The chat's model as the `/model` row shows it ("Grok 4.7"). */
@@ -329,7 +333,7 @@ export interface IAgentMentionHost {
 }
 
 /** `pullRequests`: what `#` opens, on its own (no Back, no categories). */
-type MentionMenuView = 'root' | 'files' | 'computer' | 'terminals' | 'chats' | 'boards' | 'canvases' | 'devices' | 'machines' | 'agents' | 'pullRequests' | DeviceMenuKind;
+type MentionMenuView = 'root' | 'more' | 'files' | 'computer' | 'terminals' | 'chats' | 'boards' | 'canvases' | 'devices' | 'machines' | 'agents' | 'pullRequests' | DeviceMenuKind;
 
 /** The device kinds `/device` and @ Devices open as submenus. */
 type DeviceMenuKind = 'devices:ios' | 'devices:android' | 'devices:physical';
@@ -482,7 +486,8 @@ export function mentionIconClasses(
 												: mention.kind === 'machine' ? Codicon.server
 													: mention.kind === 'agent' ? Codicon.hubot
 														: mention.kind === 'pullRequest' ? Codicon.gitPullRequest
-															: Codicon.globe;
+															: mention.kind === 'tool' ? Codicon.tools
+																: Codicon.globe;
 	return ['codicon', `codicon-${icon.id}`];
 }
 
@@ -997,10 +1002,16 @@ export class AgentMentionController extends Disposable {
 			return;
 		}
 		this.clear();
-		if (!mentions.length) {
+		this.attachMentions(mentions, 0);
+	}
+
+	/** Chips over the labels of `mentions`, in order, in the text from `offset` on. */
+	attachMentions(mentions: readonly IAgentDisplayMention[], offset: number): void {
+		const model = this.editor.getModel();
+		if (!model || !mentions.length) {
 			return;
 		}
-		let cursor = 0;
+		let cursor = offset;
 		const text = model.getValue();
 		for (const item of mentions) {
 			if (!item.label) {
@@ -2530,14 +2541,23 @@ export class AgentMentionController extends Disposable {
 				run: () => this.pickMention({ id: generateUuid(), kind: 'browser', label: 'Browser' }),
 			},
 		];
-		const shown = query ? filterRows(categories, query) : categories;
+		const tools = this.fileToolRows(query);
+		if (tools.length && !query && view === 'root') {
+			// On a file, what can be done to it comes first; the rest is one step away.
+			return {
+				kind: 'list', rows: [...tools, { kind: 'separator', id: 'tools:sep' }, {
+					kind: 'item', id: 'more', label: localize('voltAgent.mention.more', "Files, Chats and More"), icon: Codicon.ellipsis, submenu: true, run: () => this.setMenuView('more'),
+				}],
+			};
+		}
+		const shown = query ? filterRows(categories, query) : view === 'more' ? [back, ...categories] : categories;
 		// Below the categories: the connected MCP servers, or recent files when there are none.
 		const servers = this.mcpRows(query);
 		// A typed name finds Scratch boards here too, like files, without opening their list.
 		const boards = query && !this.surfaceOff(SCRATCH_ENABLED_SETTING) ? this.boardRows(query, MAX_ROOT_BOARD_ITEMS) : [];
 		const files = servers.length && !query ? [] : this.fileRows(query, searched, query ? MAX_FILE_ITEMS : MAX_RECENT_ITEMS);
 		const rest = [...servers, ...boards, ...files];
-		const rows: AgentMentionRow[] = [...shown];
+		const rows: AgentMentionRow[] = query ? [...tools, ...shown] : [...shown];
 		if (rest.length) {
 			if (rows.length) {
 				rows.push({ kind: 'separator', id: 'sep' });
@@ -2552,6 +2572,27 @@ export class AgentMentionController extends Disposable {
 
 	private message(text: string): AgentMentionRow {
 		return { kind: 'message', id: 'message', text };
+	}
+
+	/** What agents can do to the file under this comment, by group; a query searches names and details. */
+	private fileToolRows(query: string): AgentMentionRow[] {
+		const rows: AgentMentionRow[] = [];
+		for (const group of this.host.fileTools?.() ?? []) {
+			const items = group.tools.flatMap((tool): AgentMentionRow[] => {
+				const labelMatches = query ? matchesFuzzy(query, tool.label, true) : undefined;
+				if (query && !labelMatches && !(tool.detail && matchesFuzzy(query, tool.detail, true))) {
+					return [];
+				}
+				return [{
+					kind: 'item', id: `tool:${tool.id}`, label: tool.label, labelMatches: labelMatches ?? undefined, description: tool.detail, icon: tool.icon,
+					run: () => this.pickMention({ id: generateUuid(), kind: 'tool', label: tool.label, value: tool.how }),
+				}];
+			});
+			if (items.length) {
+				rows.push(...(query ? [] : [{ kind: 'header' as const, id: `tools:${group.title}`, title: group.title }]), ...items);
+			}
+		}
+		return rows;
 	}
 
 	private mcpRows(query: string): AgentMentionRow[] {
@@ -3290,6 +3331,8 @@ export class AgentMentionController extends Disposable {
 				if (mention.value === MENTION_TEAM_VALUE || mention.value === MENTION_COUNCIL_VALUE || !way) {
 					blocks.push(agentMentionBlock(mention, models));
 				}
+			} else if (mention.kind === 'tool' && mention.value) {
+				blocks.push(fileToolBlock(mention.label, mention.value));
 			} else if (mention.kind === 'canvas' && mention.value) {
 				const content = this.surfaceContexts.get(`canvas:${mention.value}`);
 				blocks.push(`<attached_canvas title="${mention.label}" canvasId="${mention.value}">\n${content ? `${content}\n\n` : ''}Work on this canvas: read it with canvas_read and change it with canvas_update (id "${mention.value}") rather than making a new one.\n</attached_canvas>`);
@@ -3763,7 +3806,7 @@ export class AgentMentionController extends Disposable {
 				range,
 				options: {
 					description: 'volt-agent-mention',
-					inlineClassName: `volt-agent-mention-pill ${mention.kind}${accentClass}${hoverClass}`,
+					inlineClassName: `volt-agent-mention-pill ${mention.kind}${accentClass}${hoverClass}${detail ? ' has-detail' : ''}`,
 					inlineClassNameAffectsLetterSpacing: true,
 					before: {
 						content: '\u00a0',
@@ -3947,6 +3990,9 @@ export class AgentMentionController extends Disposable {
 		// Named references; a chat's or terminal's content follows the prompt (see contextBlocks).
 		if (mention.kind === 'chat' || mention.kind === 'terminal' || mention.kind === 'mcp' || mention.kind === 'scratch' || mention.kind === 'canvas' || mention.kind === 'device' || mention.kind === 'machine' || mention.kind === 'agent') {
 			return `@${mention.kind}/${mention.label}`;
+		}
+		if (mention.kind === 'tool') {
+			return mention.label;
 		}
 		if (mention.value) {
 			return mention.value;

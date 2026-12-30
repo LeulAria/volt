@@ -16,7 +16,7 @@ import { createHttpAgentIcon } from './voltHttpIcons.js';
 
 export interface IHttpAiComposerOptions {
 	readonly title: string;
-	/** Shown behind the ⓘ beside the title (an example, what the model is shown). */
+	/** Shown behind the (i) beside the title (an example, what the model is shown). */
 	readonly info?: string;
 	readonly placeholder: string;
 	readonly inputLabel: string;
@@ -45,7 +45,7 @@ export interface IHttpAiComposer {
 
 /**
  * A Volt Client "… with AI" panel drawn as Edit with AI is (voltHttpAiEdit.ts): a head line (fold chevron,
- * robot, title, ⓘ), then the chat composer's shape: the field, the model at the bottom left and a round
+ * robot, title, (i)), then the chat composer's shape: the field, the model at the bottom left and a round
  * send (stop while the model works) at the right. Enter sends; Shift+Enter adds a line.
  */
 export function renderHttpAiComposer(parent: HTMLElement, instantiationService: IInstantiationService, store: DisposableStore, options: IHttpAiComposerOptions): IHttpAiComposer {

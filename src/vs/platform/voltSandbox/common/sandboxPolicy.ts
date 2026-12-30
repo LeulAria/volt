@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { AGENT_OVERLAYS, IAgentStatePlan } from './agentState.js';
-import { AGENT_CONFIG_NAMES, AGENT_ENV_INHERIT, agentSystemReadPaths, CREDENTIAL_HOME_PATHS, credentialDenyEntries, HOME_TOOLCHAIN_PATHS, isSecretEnvName, PROTECTED_GIT_PATTERNS, PROTECTED_ROOT_NAMES, XCRUN_CACHE } from './sandboxProfiles.js';
+import { AGENT_CONFIG_NAMES, AGENT_ENV_INHERIT, agentSystemReadPaths, CREDENTIAL_HOME_PATHS, credentialDenyEntries, HOME_TOOLCHAIN_PATHS, isCredentialPath, isSecretEnvName, PROTECTED_GIT_PATTERNS, PROTECTED_ROOT_NAMES, XCRUN_CACHE } from './sandboxProfiles.js';
 import { IVoltSandboxPolicy, SandboxDimension } from './sandboxSchema.js';
 
 /**
@@ -34,6 +34,11 @@ export interface IVoltSandboxSettings {
 	readonly network: boolean;
 	/** Folders the user allowed from a denial ("Allow this folder"), on top of the workspace. */
 	readonly extraWritableRoots?: readonly string[];
+	/**
+	 * Folders and files of the chat's project space outside its workspace: readable, never writable.
+	 * Derived from the space whenever the settings are asked for, never stored with them.
+	 */
+	readonly extraReadRoots?: readonly string[];
 	/** Hosts the user allowed from a blocked request while network is off. */
 	readonly allowedDomains?: readonly string[];
 	/**
@@ -54,6 +59,8 @@ export interface IVoltSandboxRequest {
 	readonly workspaceRoots: readonly string[];
 	/** Folders the user allowed from a denial. Writable at every level. */
 	readonly extraWritableRoots?: readonly string[];
+	/** Folders and files of the chat's project space outside its workspace. Readable at every level, never writable. */
+	readonly extraReadRoots?: readonly string[];
 	/** Extra hosts allowed while network is off. */
 	readonly allowedDomains?: readonly string[];
 	/** Loopback ports the agent must reach directly (Volt's MCP server). */
@@ -553,6 +560,17 @@ export function isPathInside(path: string, root: string): boolean {
 }
 
 /**
+ * The read-only roots a write rule must be told about: one below a temp folder would be writable
+ * without a deny. One that holds or is held by a folder the chat works in is left to that folder's
+ * own rules, and temp itself stays writable.
+ */
+function readOnlyRootsInTemp(readable: readonly string[], temp: readonly string[], owned: readonly string[]): string[] {
+	const plain = (path: string) => normalizeSandboxPath(path).replace(/^\/private(?=\/(?:tmp|var)(?:\/|$))/, '');
+	const inside = (path: string, root: string) => isPathInside(plain(path), plain(root));
+	return readable.filter(root => temp.some(dir => inside(root, dir)) && !temp.some(dir => inside(dir, root)) && !owned.some(own => inside(root, own) || inside(own, root)));
+}
+
+/**
  * The full plan for one agent process: the workspace (unless read-only), temp, the agent's own
  * state folders, and the denies that keep a sandboxed agent from planting code that runs later
  * outside the sandbox (git hooks, shell rc files, the CLI's own hook and MCP configs).
@@ -591,6 +609,7 @@ export function resolveSandboxPlan(request: IVoltSandboxRequest, host: ISandboxH
 		// Read-only holds even when the workspace sits below a writable folder (a repo in /tmp).
 		denySubpaths.push(...workspace.filter(root => !extra.some(allowed => isPathInside(root, allowed))));
 	}
+	denySubpaths.push(...readOnlyRootsInTemp(usable(request.extraReadRoots), ['/tmp', '/var/tmp', host.tmpdir], [...workspace, ...extra]));
 	for (const root of [...workspace, ...extra]) {
 		if (root.endsWith('/.git')) {
 			// A worktree's git common dir: its hooks and config run later, outside the sandbox, and
@@ -632,10 +651,52 @@ export function strongerSandboxLevel(a: VoltSandboxLevel, b: VoltSandboxLevel): 
 	return LEVEL_STRENGTH[a] >= LEVEL_STRENGTH[b] ? a : b;
 }
 
-/** Config names directly inside each writable state folder, never writable (a CLI that keeps `bin` or `settings.json` there). */
-function agentStateProtections(home: string, footprint: IAgentFootprint): string[] {
-	return footprint.writable.flatMap(dir => AGENT_CONFIG_NAMES.map(name => `${home}/${dir}/${name}`));
+/** Folders kept per list in {@link expanded}: the home folder and the recent workspaces. */
+const MAX_EXPANDED_BASES = 32;
+const expansions = new WeakMap<readonly string[], Map<string, readonly string[]>>();
+
+/**
+ * `names`, a list that never changes, each expanded for the folder `base`. Every launch expands the
+ * same few hundred names for the same home and workspaces, and building and hashing those strings
+ * is most of what a compile costs (budget L.1), so the result is kept. Always pass the same
+ * `expand` for a list, and copy the result before handing it out.
+ */
+function expanded(base: string, names: readonly string[], expand: (name: string) => string | readonly string[]): readonly string[] {
+	let byBase = expansions.get(names);
+	if (!byBase) {
+		expansions.set(names, byBase = new Map());
+	}
+	let paths = byBase.get(base);
+	if (!paths) {
+		if (byBase.size >= MAX_EXPANDED_BASES) {
+			byBase.delete(byBase.keys().next().value!);
+		}
+		byBase.set(base, paths = names.flatMap(expand));
+	}
+	return paths;
 }
+
+/** Each of `names`, a list that never changes, as a path below `base`. See {@link expanded}. */
+function below(base: string, names: readonly string[]): readonly string[] {
+	return expanded(base, names, name => `${base}/${name}`);
+}
+
+const stateProtections = new WeakMap<readonly string[], readonly string[]>();
+
+/** Config names directly inside each writable state folder, never writable (a CLI that keeps `bin` or `settings.json` there). */
+function agentStateProtections(home: string, footprint: IAgentFootprint): readonly string[] {
+	let relative = stateProtections.get(footprint.writable);
+	if (!relative) {
+		stateProtections.set(footprint.writable, relative = footprint.writable.flatMap(dir => AGENT_CONFIG_NAMES.map(name => `${dir}/${name}`)));
+	}
+	return below(home, relative);
+}
+
+/** The credential denies of an agent. Keychain items are guarded by their own access lists; the CLI reads its login from there. */
+const AGENT_DENY_ENTRIES = credentialDenyEntries().filter(entry => entry !== '${home}/Library/Keychains');
+/** With network on, the few files ssh reads are allowed; the rest of `~/.ssh` is simply not readable. */
+const AGENT_DENY_ENTRIES_NETWORK = AGENT_DENY_ENTRIES.filter(entry => entry !== '${home}/.ssh');
+const AGENT_ENV_NAMES = AGENT_ENV_INHERIT.filter(name => !isSecretEnvName(name));
 
 /** Machine facts the agent profile needs; the node side fills them. */
 export interface IAgentSandboxHost {
@@ -701,6 +762,8 @@ export function agentSandboxPolicy(request: IVoltSandboxRequest, host: IAgentSan
 	const usable = (paths: readonly string[] | undefined) => (paths ?? []).map(normalizeSandboxPath).filter(isAbsolute).filter(root => root !== '/' && !isPathInside(home, root));
 	const workspace = usable(request.workspaceRoots);
 	const extra = usable(request.extraWritableRoots);
+	// Never a credential folder: `~/.ssh` is not in the deny list below when the network is on.
+	const readable = usable(request.extraReadRoots).filter(root => !isCredentialPath(root, home));
 	const at = (relative: string) => `${home}/${relative}`;
 
 	const write = unique([
@@ -718,15 +781,16 @@ export function agentSandboxPolicy(request: IVoltSandboxRequest, host: IAgentSan
 		'${system}',
 		'${path}',
 		...agentSystemReadPaths(host.platform),
-		...HOME_TOOLCHAIN_PATHS.map(at),
+		...below(home, HOME_TOOLCHAIN_PATHS),
 		...workspace,
+		...readable,
 		...footprint.readable.map(at),
 		// Its config: the overlay's read-only links, or (no overlay for this launch) the real folder.
 		...(plan ? plan.read : overlay ? [at(overlay.home)] : []),
 		// The login: macOS keychain files are guarded by their own access lists.
 		// CoreFoundation's text encoding id (`0x1F5:0x0:0x0`), read by every program that links it (git,
 		// python), and the preferences xcodebuild reads behind the /usr/bin shims (TOOLCHAIN-MAC-1).
-		...(host.platform === 'darwin' ? [at('Library/Keychains'), ...MAC_HOME_TOOL_FILES.map(at)] : []),
+		...(host.platform === 'darwin' ? [at('Library/Keychains'), ...below(home, MAC_HOME_TOOL_FILES)] : []),
 		// git over SSH: ssh reads its config, known hosts and public keys, and signs through the agent
 		// socket; nothing else in `~/.ssh` (notes, tokens, keys under any name) is readable (SSH-1).
 		...(request.network ? (host.sshReadable ?? []).map(normalizeSandboxPath).filter(path => isAbsolute(path) && path !== home) : []),
@@ -736,15 +800,16 @@ export function agentSandboxPolicy(request: IVoltSandboxRequest, host: IAgentSan
 	for (const root of [...workspace, ...extra]) {
 		if (root.endsWith('/.git')) {
 			// The rest of this folder is an allow list too (the resolver's `gitDirs`).
-			protect.push(...GIT_DIR_DANGEROUS.map(name => `${root}/${name}`));
+			protect.push(...below(root, GIT_DIR_DANGEROUS));
 			continue;
 		}
-		protect.push(...PROTECTED_ROOT_NAMES.map(name => `${root}/${name}`));
+		protect.push(...below(root, PROTECTED_ROOT_NAMES));
 	}
 	if (request.level === 'read-only') {
 		// Read-only holds even when the workspace sits below a writable folder (a repo in /tmp).
 		protect.push(...workspace.filter(root => !extra.some(allowed => isPathInside(root, allowed))));
 	}
+	protect.push(...readOnlyRootsInTemp(readable, host.tempDirs, [...workspace, ...extra]));
 	// The user's own sandbox policy, which may widen: read-only even when the user lets the agent write `~/.volt`.
 	protect.push(at('.volt/sandbox.json'), ...agentStateProtections(home, footprint), ...(plan?.protect ?? []), ...PROTECTED_GIT_PATTERNS);
 	if (host.platform === 'darwin') {
@@ -754,15 +819,10 @@ export function agentSandboxPolicy(request: IVoltSandboxRequest, host: IAgentSan
 
 	const ownCredentials = new Set(footprint.credentials ?? []);
 	const deny = [
-		...credentialDenyEntries()
-			// Keychain items are guarded by their own access lists; the CLI reads its login from there.
-			.filter(entry => entry !== '${home}/Library/Keychains')
-			// With network on, the few files ssh reads are allowed above; the rest of `~/.ssh` is simply not readable.
-			.filter(entry => !(entry === '${home}/.ssh' && request.network))
-			.map(entry => entry.replace(/^\$\{home\}/, home)),
+		...expanded(home, request.network ? AGENT_DENY_ENTRIES_NETWORK : AGENT_DENY_ENTRIES, entry => entry.replace(/^\$\{home\}/, home)),
 		// Also with network off: a key linked into `~/.ssh` from a readable folder is denied at its real path.
 		...(host.sshPrivateKeys ?? []),
-		...ALL_AGENT_CREDENTIALS.filter(path => !ownCredentials.has(path)).map(at),
+		...below(home, ALL_AGENT_CREDENTIALS).filter((_, i) => !ownCredentials.has(ALL_AGENT_CREDENTIALS[i])),
 		...(host.userDataDir ? [normalizeSandboxPath(host.userDataDir)] : []),
 		// The overlay's seed snapshots are Volt's: the merge compares against them.
 		...(plan ? [plan.seedDir] : []),
@@ -794,7 +854,7 @@ export function agentSandboxPolicy(request: IVoltSandboxRequest, host: IAgentSan
 		network,
 		process: { limits: {} },
 		env: {
-			inherit: unique([...AGENT_ENV_INHERIT.filter(name => !isSecretEnvName(name)), ...(footprint.envKeys ?? []), ...(request.network && host.sshAuthSock ? ['SSH_AUTH_SOCK'] : [])]),
+			inherit: unique([...AGENT_ENV_NAMES, ...(footprint.envKeys ?? []), ...(request.network && host.sshAuthSock ? ['SSH_AUTH_SOCK'] : [])]),
 			set: { ...cacheEnv, ...footprint.env, ...plan?.env },
 		},
 		// Seatbelt can allow exactly one socket. bubblewrap would have to allow AF_UNIX altogether,
@@ -955,6 +1015,9 @@ export function sandboxLaunchKey(settings: IVoltSandboxSettings | undefined): st
 	const key: unknown[] = [settings.level, settings.network, [...(settings.extraWritableRoots ?? [])].sort()];
 	if (settings.listenPorts?.length) {
 		key.push([...settings.listenPorts].sort((a, b) => a - b));
+	}
+	if (settings.extraReadRoots?.length) {
+		key.push({ read: [...settings.extraReadRoots].sort() });
 	}
 	return JSON.stringify(key);
 }

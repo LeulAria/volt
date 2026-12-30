@@ -65,8 +65,8 @@
 
 .volt-agent-reply {
 	font-size: 14px;
-	line-height: 22px;
-	font-weight: 300;
+	line-height: 24px;
+	font-weight: 400;
 	color: var(--volt-md-fg);
 }
 
@@ -98,12 +98,12 @@
 }
 
 .volt-agent-markdown p {
-	margin: 4px 0 8px;
+	margin: 0 0 12px;
 }
 
 .volt-agent-markdown strong,
 .volt-agent-markdown b {
-	font-weight: 500;
+	font-weight: 600;
 }
 
 .volt-agent-markdown em {
@@ -136,20 +136,20 @@
 .volt-agent-markdown h5,
 .volt-agent-markdown h6 { font-size: 14px; line-height: 22px; }
 
-/* Lists: 30px indent, 8px between items, disc / circle / square by depth. */
+/* Lists: 24px indent, 6px between items, 12px to the next block, disc / circle / square by depth. */
 
 .volt-agent-markdown ul,
 .volt-agent-markdown ol {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
-	margin: 8px 0 18px;
-	padding: 0 0 0 30px;
+	gap: 6px;
+	margin: 0 0 12px;
+	padding: 0 0 0 24px;
 }
 
 .volt-agent-markdown li ul,
 .volt-agent-markdown li ol {
-	margin: 8px 0 0;
+	margin: 6px 0 0;
 }
 
 .volt-agent-markdown ul { list-style-type: disc; }
@@ -304,11 +304,11 @@
 	text-decoration: none;
 }
 
-/* Links: medium weight in the link colour, with the site's favicon. */
+/* Links: the body's weight in the link colour, with the site's favicon. */
 
 .volt-agent-markdown a {
 	color: var(--volt-md-link);
-	font-weight: 500;
+	font-weight: inherit;
 	text-decoration: none;
 	padding: 2px;
 	margin: 0 -2px;
@@ -332,6 +332,37 @@
 	object-fit: contain;
 }
 
+/* A pull request ("PR #21"): the pull request glyph in its state's colour, then the link (agentPullRequestHoverCard.ts shows it on hover). */
+
+.volt-agent-markdown a.volt-md-pr {
+	white-space: nowrap;
+}
+
+.volt-md-pr-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	margin: 0 4px 0 0;
+	vertical-align: -3px;
+	color: #3fb950;
+}
+
+.volt-md-pr-icon:has(.state-draft) { color: #8b949e; }
+.volt-md-pr-icon:has(.state-merged) { color: #a371f7; }
+.volt-md-pr-icon:has(.state-closed) { color: #f85149; }
+
+.volt-md-pr-icon .volt-pr-icon {
+	display: inline-flex;
+	color: inherit;
+}
+
+.volt-agent-markdown .volt-md-pr-icon .codicon[class*='codicon-'] {
+	font-size: 16px;
+	color: inherit;
+}
+
 /* Footnote references */
 
 .volt-agent-markdown sup {
@@ -344,7 +375,7 @@
 	margin: 0;
 }
 
-/* Tables: a 12px-radius bordered frame, 6/10 cell padding, 600-weight header (Cursor). */
+/* Tables: an 8px-radius bordered frame, 6/10 cell padding, a faintly filled medium-weight header. */
 
 .volt-agent-markdown .volt-agent-table-shell {
 	position: relative;
@@ -354,7 +385,7 @@
 .volt-agent-markdown .volt-agent-table-wrap {
 	margin: 12px 0;
 	border: 1px solid var(--volt-md-stroke);
-	border-radius: var(--volt-look-chat-table-radius, 12px);
+	border-radius: var(--volt-look-chat-table-radius, 8px);
 	overflow-x: auto;
 	overflow-y: hidden;
 }
@@ -388,9 +419,13 @@
 
 .volt-agent-markdown .volt-agent-table-wrap thead th,
 .volt-agent-markdown .volt-agent-table-wrap thead th .volt-agent-searchable {
-	font-weight: 600 !important;
+	font-weight: 500 !important;
 	white-space: nowrap;
 	color: var(--volt-md-fg);
+}
+
+.volt-agent-markdown .volt-agent-table-wrap thead th {
+	background: var(--volt-md-fill);
 }
 
 .volt-agent-markdown .volt-agent-table-wrap th[align='center'],
@@ -476,6 +511,193 @@
 
 .volt-md-code-block-content {
 	position: relative;
+}
+
+/*
+ * The header every block in a reply shares (agentCodeBlock.ts appendCardHeader): code and diff cards,
+ * and prose fences drawn as documents. A bold title, the block's actions and Copy; it sticks right
+ * below the pinned sent card while the block scrolls past (`.volt-md-sticky-head`; the thread view
+ * sets --volt-sticky-head-top and cuts the reply at the stuck header, corners included: agentEditor.css
+ * `.volt-doc-stuck`). The header and the body draw the block's edge between them, so the stuck header
+ * has its own top edge and corners. No overflow: hidden on the block: it would become the header's
+ * sticky container.
+ */
+.volt-md-sticky-head {
+	position: sticky;
+	top: var(--volt-sticky-head-top, 0px);
+	z-index: 3;
+}
+
+/* A block inside a document has that document's header above it: its own stays in place. */
+.volt-md-doc-body .volt-md-sticky-head {
+	position: static;
+}
+
+.volt-md-doc-card,
+.volt-md-code-block.has-head {
+	--volt-md-head-edge: color-mix(in srgb, var(--vscode-foreground) 12%, var(--volt-md-card-bg));
+	--volt-md-head-radius: 8px;
+	position: relative;
+	overflow: visible;
+	border: 0;
+	border-radius: 0;
+	background: none;
+}
+
+.volt-md-doc-card {
+	font-family: var(--vscode-font-family, system-ui);
+}
+
+.volt-md-doc-header {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 40px;
+	padding: 0 7px 0 16px;
+	box-sizing: border-box;
+	background: var(--volt-md-card-bg);
+	/* Mixed into the card colour, not alpha: the body's text passes under this edge. */
+	border: 1px solid var(--volt-md-head-edge);
+	border-radius: var(--volt-md-head-radius) var(--volt-md-head-radius) 0 0;
+	font-family: var(--vscode-font-family, system-ui);
+}
+
+/* Code and diff cards: a slimmer bar, lined up with the code's 10px inset. */
+.volt-md-code-block.has-head > .volt-md-doc-header {
+	height: 36px;
+	padding: 0 5px 0 12px;
+}
+
+.volt-md-code-block.has-head > .volt-md-code-block-content {
+	overflow: hidden;
+	background: var(--volt-md-card-bg);
+	border: 1px solid var(--volt-md-head-edge);
+	border-top: 0;
+	border-radius: 0 0 var(--volt-md-head-radius) var(--volt-md-head-radius);
+}
+
+/* A cited snippet's file header is its sticky header. */
+.volt-md-code-block.has-head > .volt-md-code-citation {
+	height: 36px;
+	background: var(--volt-md-card-bg);
+	border: 1px solid var(--volt-md-head-edge);
+	border-radius: var(--volt-md-head-radius) var(--volt-md-head-radius) 0 0;
+}
+
+.volt-agent-markdown .volt-agent-table-wrap.fits.stuck thead th:first-child {
+	border-top-left-radius: calc(var(--volt-look-chat-table-radius, 8px) - 1px);
+}
+
+.volt-agent-markdown .volt-agent-table-wrap.fits.stuck thead th:last-child {
+	border-top-right-radius: calc(var(--volt-look-chat-table-radius, 8px) - 1px);
+}
+
+/* The column header of a table that fits (agentEditor.css `.volt-agent-table-wrap.fits`). */
+.volt-agent-table-wrap:not(.fits) > table > .volt-md-sticky-head {
+	position: static;
+}
+
+.volt-md-doc-title {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 13px;
+	line-height: 20px;
+	font-weight: 600;
+	color: var(--volt-md-fg);
+}
+
+.volt-md-doc-copy {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 24px;
+	padding: 0 8px;
+	border: 1px solid var(--volt-md-stroke);
+	border-radius: 6px;
+	background: transparent;
+	color: var(--volt-md-fg-secondary, var(--vscode-descriptionForeground));
+	font: inherit;
+	font-size: 12px;
+	line-height: 16px;
+	cursor: pointer;
+}
+
+.volt-md-doc-copy:hover {
+	color: var(--volt-md-fg);
+	background: var(--volt-md-fill);
+}
+
+.volt-md-doc-copy:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 1px;
+}
+
+.volt-md-doc-copy .volt-md-icon-swap,
+.volt-md-doc-copy .volt-agent-svg-icon {
+	display: inline-flex;
+	width: 14px;
+	height: 14px;
+}
+
+.volt-md-doc-copy svg {
+	width: 14px;
+	height: 14px;
+}
+
+.volt-md-doc-copy.copied {
+	color: var(--vscode-testing-iconPassed, #73c991);
+}
+
+/* The body: reply typography, a little roomier, every line wrapped. */
+.volt-md-doc-body {
+	padding: 14px 16px 16px;
+	background: var(--volt-md-card-bg);
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 12%, var(--volt-md-card-bg));
+	border-top: 0;
+	border-radius: 0 0 8px 8px;
+	font-size: 14px;
+	line-height: 22px;
+	font-weight: 400;
+	color: var(--volt-md-fg);
+	overflow-wrap: anywhere;
+	word-break: normal;
+}
+
+.volt-md-doc-body h1,
+.volt-md-doc-body h2,
+.volt-md-doc-body h3,
+.volt-md-doc-body h4 {
+	font-size: 14px;
+	line-height: 22px;
+	font-weight: 600;
+	margin: 18px 0 6px;
+}
+
+.volt-md-doc-body > :first-child {
+	margin-top: 0;
+}
+
+.volt-md-doc-body ul,
+.volt-md-doc-body ol {
+	gap: 4px;
+	margin: 4px 0 12px;
+	padding-left: 22px;
+}
+
+.volt-md-doc-body li::marker {
+	color: var(--volt-md-fg-tertiary, var(--vscode-descriptionForeground));
+}
+
+.volt-md-doc-body p {
+	margin: 0 0 10px;
+}
+
+/* The heading written above the fence is the card's title now. */
+.volt-md-doc-adopted-heading {
+	display: none;
 }
 
 /* Cursor's header on a cited snippet (```12:40:src/app.ts): 31px, 6px 10px, icon + name + "Ln a-b". */
@@ -627,20 +849,6 @@
 .volt-md-code-scroll {
 	overflow-x: auto;
 	overflow-y: hidden;
-	scrollbar-width: thin;
-}
-
-.volt-md-code-scroll::-webkit-scrollbar {
-	height: 6px;
-}
-
-.volt-md-code-scroll::-webkit-scrollbar-thumb {
-	background: transparent;
-	border-radius: 9999px;
-}
-
-.volt-md-code-block:hover .volt-md-code-scroll::-webkit-scrollbar-thumb {
-	background: var(--volt-md-fill);
 }
 
 /* Monaco body: the card paints the fill; the editor is see-through so indent and tokens match the workbench. */

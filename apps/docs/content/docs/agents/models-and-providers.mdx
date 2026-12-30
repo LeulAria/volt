@@ -1,0 +1,147 @@
+---
+title: Models and providers
+description: >-
+  Choose the model for a Volt chat in the model picker, set its reasoning effort, context size, fast mode and
+  sampling, and pick the default model for new chats, titles, commits and tab predictions.
+icon: Cpu
+keywords: [switch model, model picker, reasoning effort, thinking level, temperature, default model, 1M context, local model]
+---
+
+Pick a model for each chat in the model picker under the composer. It lists the models of every provider you set up.
+
+<Screenshot src="/docs/shots/agents/models-and-providers.webp" alt="The model picker open over the composer, with provider tabs and the Claude models, one checked" caption="The model picker, open from the composer." />
+
+## Set up a provider first
+
+Volt has no model of its own. It runs your coding agents (Claude, Codex, Cursor and others) and models you reach with an API
+key or a local server. [Providers](/docs/providers) has a guide for each: install, sign in, update and add keys.
+
+### Coding agents
+
+Claude, Codex, Cursor, Grok, OpenCode, Pi, Antigravity, Kimi Code, Muse Code and fx use their own sign-in and plan. See
+[all coding agents](/docs/providers#coding-agents).
+
+### Add a custom agent
+
+Volt runs any agent that speaks the Agent Client Protocol, and any OpenAI-compatible endpoint. See
+[OpenAI compatible and custom agents](/docs/providers/openai-compatible#add-a-custom-agent).
+
+## Choose a model
+
+1. Click the model's name under the composer.
+2. Choose a provider's tab, or type in **Search models...**.
+3. Pick a model. **Auto** lets Volt pick one.
+
+The star, **Add to favorites**, puts a model in the **Favorites** tab.
+
+<Screenshot src="/docs/shots/agents/models-and-providers-2.webp" alt="The model picker open over the composer" caption="The model picker lists every model you left switched on." />
+
+You can change the model in the middle of a chat. Volt hands the conversation to the new model, with recent turns verbatim
+and older ones condensed. See
+[Moving a chat to another model](/docs/agents/context-and-compaction#moving-a-chat-to-another-model).
+
+To run one prompt on 2 to 4 models at once, see [Compare models](/docs/agents/worktrees-and-run-groups#compare-models).
+
+### Choose which models show in the picker
+
+Open **Settings > Providers & Models**, pick a provider and open its **Models** list.
+
+| Control | What it does |
+| --- | --- |
+| **Show in the model picker** | Shows or hides one model. |
+| **Enable all** / **Disable all** | Changes every model at once. |
+| The provider's own switch | Hides all its models: **Off · hidden from the model picker**. |
+| **Check providers now** | Checks versions, sign-in and model lists again. |
+| **Health check interval** | How often Volt checks on its own: **Manual only**, every few minutes, or **Every hour**. |
+
+## Reasoning effort and model options
+
+Open a model's options from the model picker, or on the model's page in **Providers & Models** under **Request defaults**.
+Both edit the same values.
+
+<Screenshot src="/docs/shots/agents/models-and-providers-3.webp" alt="A model's options open from the model picker, with the Effort levels" caption="A model's options: effort, and context or speed where the model offers them." />
+
+| Option | What it controls |
+| --- | --- |
+| **Effort** | How hard the model thinks before it answers: **Low**, **Medium**, **High**, **Extra High** and, where offered, **Max**. **Auto** lets Volt pick per message. |
+| **Context** | How much of the conversation the model sees at once, for example **200K** or **1M**. Larger windows can cost more. |
+| **Fast mode** | **Standard** or **Fast**: faster output at a higher price, where the provider offers it. |
+| **Reasoning** | Extended thinking before the reply. |
+
+A coding agent's model may show **The agent chooses its own settings for this model.**
+
+### Sampling
+
+API and local models also have **Sampling**. Volt sends these values with every request. Leave a field empty for the
+provider's default.
+
+| Field | Range | Notes |
+| --- | --- | --- |
+| **Temperature** | 0 to 2 | Lower is steadier and more literal, higher is more varied. |
+| **Top P** | 0 to 1 | Samples only from the likeliest tokens that add up to this share. |
+| **Max output tokens** | A whole number | Caps how long one reply can be. The model's own limit still applies. |
+
+<Callout type="info" title="Provider rules">
+  Claude takes one of temperature and top P, up to 1, and neither while extended thinking is on. OpenAI's reasoning models
+  take neither, so Volt leaves them out.
+</Callout>
+
+## The default model and other jobs
+
+A model's page has a **Use for** section: where Volt runs this model besides the chats you start on it.
+
+| Switch | On | Off |
+| --- | --- | --- |
+| **Default for new chats** | New chats start on this model. A project's own default still wins. | New chats use the model you picked last. |
+| **Chat titles and generated text** | This model names chats. | Each chat names itself with its own model. |
+| **Commit messages and pull requests** | This model writes them. | The text generation model writes them. |
+| **Tab predictions** | This model writes the [ghost text](/docs/agents/tab-prediction). | Predictions follow the composer's model. |
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `volt.agent.defaultModel` | `""` | The model new chats start on. Empty uses the model you picked last. A project's own default model wins. |
+
+## Example: plan with one model, build with another
+
+You want a careful model to think and a quicker one to type.
+
+1. Start a chat, pick your strongest model and set **Effort** to **High**. Choose
+   [**Plan** mode](/docs/agents/modes-and-access#plan-mode) and send:
+
+   ```text
+   Plan how to add soft delete to the orders table: schema, queries that must filter, and the admin
+   screen. List the files you would change and what could break.
+   ```
+
+2. When the plan is right, open the model picker and choose a faster model.
+3. Switch the mode to **Agent** and send:
+
+   ```text
+   Build the plan above, schema first. Stop after the queries so I can review.
+   ```
+
+The second model gets the recent turns word for word, so it knows the plan.
+
+## Example: chat with a local model and no key
+
+You want code to stay on your machine.
+
+1. Install and start [Ollama](/docs/providers/ollama), and pull a model that supports tool calls.
+2. In **Providers & Models**, wait until **Ollama** reads **Running**. Its models are now in the picker.
+3. Pick one, choose **Ask** mode and send:
+
+   ```text
+   Explain what src/auth/session.ts does and where it is used.
+   ```
+
+The request goes to `127.0.0.1:11434` and nowhere else. If **Tab predictions** or another job uses a cloud model, that job
+still sends its own requests. See [Privacy](/docs/security/privacy).
+
+## Next steps
+
+<Cards>
+  <Card title="Providers" href="/docs/providers" description="Install agents, sign in, add keys and local servers." />
+  <Card title="Accounts" href="/docs/agents/accounts" description="Several Claude accounts, and subscriptions compared with API keys." />
+  <Card title="Usage" href="/docs/agents/usage" description="What your agents spend and when limits reset." />
+  <Card title="Troubleshooting" href="/docs/reference/troubleshooting" description="When an agent will not start or sign in." />
+</Cards>

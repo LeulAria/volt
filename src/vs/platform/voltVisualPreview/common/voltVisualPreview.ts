@@ -57,6 +57,8 @@ export interface IVoltExportPage {
 export interface IVoltPdfRequest {
 	/** In order; each becomes one PDF page of its own size. */
 	readonly pages: readonly IVoltExportPage[];
+	/** `pages` is one document that breaks into as many sheets of its size as it needs; its `@page` rules set the margins. */
+	readonly flow?: boolean;
 	/** Document title in the PDF's metadata. */
 	readonly title?: string;
 }

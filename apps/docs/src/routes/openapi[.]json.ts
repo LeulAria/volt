@@ -94,7 +94,7 @@ const OPENAPI = {
             name: "slug",
             in: "path",
             required: true,
-            schema: { type: "string", examples: ["install"] },
+            schema: { type: "string", examples: ["get-started/install"] },
           },
         ],
         responses: {

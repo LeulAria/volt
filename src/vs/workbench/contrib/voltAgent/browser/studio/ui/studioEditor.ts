@@ -35,6 +35,7 @@ import { isVideoEditorResource, VIDEO_EDITOR_ID, VideoEditorInput } from '../../
 import { showVoltMenu } from '../../ui/menu/voltMenu.js';
 import { IStudioRenderJob } from '../agentStudio.js';
 import { StudioActions, StudioAgentRequest } from './studioActions.js';
+import { StudioAskBox } from './studioAskBox.js';
 import { STUDIO_EDITOR_ID, StudioEditorInput } from './studioEditorInput.js';
 import { StudioInspector } from './studioInspector.js';
 import { StudioMedia } from './studioMedia.js';
@@ -231,6 +232,8 @@ export class StudioEditor extends EditorPane {
 		const media = store.add(this.instantiationService.createInstance(StudioMedia, window, asset => session.assetUri(asset), file => session.studio.previewProxy(file, actions.chat())));
 		const actions = this.instantiationService.createInstance(StudioActions, session, () => this.group);
 		this.actions = actions;
+		const box = store.add(this.instantiationService.createInstance(StudioAskBox, this.root, session.resource, () => actions.chat()));
+		actions.askBox = reference => box.open(reference);
 		this.preview = store.add(this.instantiationService.createInstance(StudioPreview, this.center, session, media, () => actions.chat()));
 		this.timeline = store.add(this.instantiationService.createInstance(StudioTimeline, this.bottom, session, media, actions));
 		this.inspector = store.add(this.instantiationService.createInstance(StudioInspector, this.right, session, actions, () => this.preview?.toggleCrop()));

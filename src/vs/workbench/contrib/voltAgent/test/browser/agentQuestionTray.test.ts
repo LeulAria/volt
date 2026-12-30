@@ -155,4 +155,32 @@ suite('Agent question tray', () => {
 		assert.deepStrictEqual(submitted[0].response.answers[0].attachments?.map(file => file.name), ['spec.pdf']);
 		assert.deepStrictEqual(submitted[0].media, []);
 	});
+
+	test('the recommended option is listed first, tagged and selected; letters follow the order on screen; answers go back by id', () => {
+		const { tray, submitted } = createTray();
+		tray.setRequest({
+			id: 'r2', sessionId: 's', runId: 'run', questions: [
+				{ id: 'db', prompt: 'Database?', options: [{ id: 'pg', label: 'Postgres' }, { id: 'lite', label: 'SQLite', recommended: true }], multiple: false, allowOther: true },
+				{ id: 'extras', prompt: 'Extras?', options: [{ id: 'auth', label: 'Auth' }, { id: 'logs', label: 'Logs', recommended: true }], multiple: true, allowOther: false },
+			],
+		});
+		const rows = () => [...tray.element.querySelectorAll<HTMLElement>('.volt-question-option:not(.other)')].map(row => [
+			row.querySelector('.volt-question-badge')!.textContent,
+			row.querySelector('.volt-question-label')!.textContent,
+			row.querySelector('.volt-question-tag')?.textContent,
+			row.classList.contains('selected'),
+		]);
+		assert.deepStrictEqual(rows(), [['A', 'SQLite', 'Recommended', true], ['B', 'Postgres', undefined, false]]);
+		assert.ok(!tray.element.querySelector('.volt-question-pill.primary')!.classList.contains('dimmed'), 'the default answers it');
+
+		assert.ok(tray.handleKey(new KeyboardEvent('keydown', { key: 'b' })));
+		assert.deepStrictEqual(rows().map(row => row[3]), [false, true], 'B is the second row on screen');
+		assert.ok(tray.handleKey(new KeyboardEvent('keydown', { key: 'a' })));
+		click(tray, '.volt-question-pill.primary');
+
+		assert.deepStrictEqual(rows(), [['A', 'Logs', 'Recommended', false], ['B', 'Auth', undefined, false]], 'a pick-any question starts empty');
+		click(tray, '.volt-question-option');
+		click(tray, '.volt-question-pill.primary');
+		assert.deepStrictEqual(submitted[0].response, { outcome: 'answered', answers: [{ questionId: 'db', optionIds: ['lite'] }, { questionId: 'extras', optionIds: ['logs'] }] });
+	});
 });

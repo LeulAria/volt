@@ -1,0 +1,134 @@
+---
+title: Git Graph
+description: >-
+  Browse and search commit history in Volt: filter by author, path or date, see which agent wrote a
+  commit, read inline blame, compare or revert commits, and ask an agent to explain one.
+icon: GitBranch
+keywords: [git log, commit history, git blame, file history, line history, revert commit, compare commits, who changed this]
+---
+
+Git Graph shows a repository's history as a table with a graph. Use it to find when something changed, see which agent wrote it, and ask an agent why.
+
+<Screenshot src="/docs/shots/workspace/git-graph.webp" alt="The Git Graph tab with the commit timeline, branches, uncommitted changes and commit rows" caption="The Git Graph tab." />
+
+## Open the graph
+
+- Press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>G</kbd>.
+- Pick **Git Graph** from the right panel's list or the empty editor's list.
+- Run **Open Git Graph** or **Open Git Graph Beside Chat** from the Command Palette.
+
+Without a repository it says "Open a folder with a Git repository to see its graph."
+
+## Read the table
+
+Each row is a commit. **Uncommitted changes** sits at the top when the working tree has changes.
+
+| Column | Shows |
+| --- | --- |
+| **Graph** | The branch lines. |
+| **Branch / Tag** | The refs that point at the commit. |
+| **Commit Message** | The subject line. |
+| **Agent** | The logo of the agent that wrote the commit, read from its `Co-authored-by` trailer. |
+| **Changes** | Files changed, insertions and deletions. |
+| **Author** | Who made the commit. |
+| **Date** | When. |
+| **SHA** | The short id, with **Copy commit SHA**. |
+
+The toolbar has **Fetch**, **Pull**, **Push**, **Refresh** and **Create Branch**.
+
+## Find commits
+
+**By branch.** The scope menu draws **Current Branch** (with its upstream and base) or **All Branches**. Volt remembers the choice.
+
+**By text.** **Search commits** matches the message and SHA, and takes qualifiers:
+
+| Qualifier | Example | Matches |
+| --- | --- | --- |
+| `author:` | `author:name` | Commits by that author. |
+| `path:` | `path:src/app.ts` | Commits that touch that path. |
+| `after:` | `after:2026-10-01` | Commits after that day. |
+| `before:` | `before:2026-11-01` | Commits before that day. |
+
+<Screenshot src="/docs/shots/workspace/git-graph-3.webp" alt="Git Graph with path:src/cart.js in the search box and only the commits that touch that file listed" caption="Only the commits that touch one file." />
+
+**By date.** The date menu offers **Last Hour**, **Last 24 Hours**, **Today**, **Yesterday**, **Last 7 Days**, **Last 30 Days**, **Last 90 Days**, **All Time** and **Custom Range**. Or drag across the **activity strip** above the table; <kbd>Esc</kbd> on it clears the range.
+
+<Screenshot src="/docs/shots/workspace/git-graph-4.webp" alt="Git Graph's date menu open, from Last Hour to Custom Range" caption="Pick a date range." />
+
+## Open a commit
+
+Click a commit to see its message, author, parents, refs and files. If its trailer names an agent, the details say **Written with** and the agent.
+
+<Screenshot src="/docs/shots/workspace/git-graph-2.webp" alt="A commit's details in the Git Graph tab, with its message, author, parents and changed files" caption="A commit's details and files." />
+
+| Action | What it does |
+| --- | --- |
+| **Open Changes** | Opens one file's diff, or all of the commit's diffs together. |
+| **Open Changes Between** | Compares two selected commits. |
+| **Revert Commit** | Reverts the commit. |
+| **Copy commit SHA** | Copies the id. |
+| **Explain with Agent** | A side chat describes the commit like a pull request: files, summary, hunk by hunk. |
+| **Review with Agent** | A side chat reviews it: findings with file and line evidence, and tests to run. |
+| **Ask Agent About Commit** | Starts a chat with the commit attached and your question. |
+
+If a chat cannot be opened, the prompt is copied so you can paste it into one.
+
+## See who changed a line
+
+Inline blame is on by default (`git.blame.editorDecoration.enabled`). Hover it for links to the agent, the branch and the history. From an editor you can also run:
+
+| Command | What it does |
+| --- | --- |
+| **Open File History** | The graph, filtered to the file. |
+| **Open Line History** | The graph, filtered to the selected lines. |
+| **Explain Lines with Agent** | Asks an agent why the selected lines look the way they do. |
+| **Open in Git Graph** | Reveals a commit in the graph. |
+
+## Example: find the commit that broke checkout
+
+Checkout worked on Friday and is slow today. You know the folder, not the commit.
+
+<Steps>
+<Step>
+Open the graph, pick **Last 7 Days** in the date menu, and search:
+
+```text
+path:src/checkout
+```
+</Step>
+<Step>
+Click a commit to read its message and files, and **Open Changes** to see the diff.
+</Step>
+<Step>
+One of them rewrote the price lookup. Choose **Ask Agent About Commit** and write:
+
+```text
+Checkout got slow after this. Does this commit add a request per cart line? Show me the
+lines, and suggest the smallest fix. Don't edit anything yet.
+```
+</Step>
+<Step>
+If the answer is yes and you need checkout fast now, choose **Revert Commit**. Then fix it properly in the chat.
+</Step>
+</Steps>
+
+## Example: ask why a line exists
+
+You are about to delete an odd `setTimeout`. Select the lines and run **Explain Lines with Agent**. The agent answers from their history, for example that the delay was added for a Safari focus bug. To check it yourself, run **Open Line History**: the graph shows only the commits that touched the selection.
+
+## Git views in Source Control
+
+Source Control has Branches, Remotes, Tags, Worktrees, Stashes and Commits, for the chat's own repository only.
+
+- From them you can check out, merge, rebase, rename, delete, publish, fetch, push tags, and open or remove worktrees.
+- Commits have checkout, branch here, tag here and cherry-pick.
+
+Commits Volt writes end with a `Made-with: Volt` trailer when `volt.git.commitAttribution` is on (the default). See [Commits and pull requests](/docs/workspace/commits-and-pull-requests#settings).
+
+## Next steps
+
+<Cards>
+  <Card title="Changes and review" href="/docs/workspace/changes-and-review" description="Review what an agent changed before it becomes a commit." />
+  <Card title="Commits and pull requests" href="/docs/workspace/commits-and-pull-requests" description="Commit, push and open a pull request." />
+  <Card title="Side chats and subagents" href="/docs/agents/side-chats-and-subagents" description="Where Explain and Review answers open." />
+</Cards>

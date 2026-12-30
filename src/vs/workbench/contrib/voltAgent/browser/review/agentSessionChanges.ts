@@ -4,10 +4,11 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { LcsDiff } from '../../../../../base/common/diff/diff.js';
-import { AgentSegment, FileChangeVerb, IFileChangeBlock, isPhantomFileBlock } from '../blocks/agentBlocks.js';
-import { computeChangeStats, netFileEdit } from './fileChangePreviewModel.js';
+import { AgentChangePathFilter, collectFileChangesFromSegments, IAgentSessionFileChange, mergeAgentFileChange, normalizeAgentChangePath } from '../../common/agentFileChanges.js';
+import { AgentSegment } from '../blocks/agentBlocks.js';
 
-export type AgentChangeKind = 'added' | 'modified' | 'deleted';
+export { agentChangeKindFromVerb, collectFileChangesFromSegments, normalizeAgentChangePath } from '../../common/agentFileChanges.js';
+export type { AgentChangeKind, AgentChangePathFilter, IAgentSessionFileChange, IAgentSnapshotSource } from '../../common/agentFileChanges.js';
 
 /** One turn's changes, by the turn id (the user message's id). */
 export type AgentTurnScope = `turn:${string}`;
@@ -40,26 +41,6 @@ export interface IAgentChangesTurn {
 	readonly prompt?: string;
 }
 
-export interface IAgentSessionFileChange {
-	readonly path: string;
-	readonly kind: AgentChangeKind;
-	readonly additions: number;
-	readonly deletions: number;
-	readonly original?: string;
-	readonly modified?: string;
-	readonly unifiedDiff?: string;
-	readonly turnId?: string;
-	/** Known only from the agent's snapshots (a shell command, a rename, a binary): content comes from these blobs. */
-	readonly snapshot?: IAgentSnapshotSource;
-}
-
-export interface IAgentSnapshotSource {
-	readonly repoRoot: string;
-	readonly oldBlob?: string;
-	readonly newBlob?: string;
-	readonly binary: boolean;
-}
-
 /** One file from the snapshot diff of a chat (see IAgentCheckpointService.getChanges). */
 export interface IAgentSnapshotFileChange {
 	/** Repo-relative, forward slashes. */
@@ -82,20 +63,6 @@ export interface IAgentSessionChangeStats {
 	readonly files: number;
 	readonly additions: number;
 	readonly deletions: number;
-}
-
-export function normalizeAgentChangePath(path: string): string {
-	return path.replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '');
-}
-
-export function agentChangeKindFromVerb(verb?: FileChangeVerb | string): AgentChangeKind {
-	if (verb === 'Created') {
-		return 'added';
-	}
-	if (verb === 'Deleted') {
-		return 'deleted';
-	}
-	return 'modified';
 }
 
 export function sumAgentChangeStats(changes: readonly IAgentSessionFileChange[]): IAgentSessionChangeStats {
@@ -175,9 +142,6 @@ export function messageFileChangesSignature(message: IAgentChangeTranscriptMessa
 	return turn;
 }
 
-/** Decides from the path as the agent wrote it (before normalizing) whether a change counts. */
-export type AgentChangePathFilter = (rawPath: string) => boolean;
-
 export function collectSessionFileChanges(messages: readonly IAgentChangeTranscriptMessage[], keep?: AgentChangePathFilter): IAgentSessionFileChange[] {
 	const byPath = new Map<string, IAgentSessionFileChange>();
 	for (const message of messages) {
@@ -203,97 +167,6 @@ export function collectLastTurnFileChanges(messages: readonly IAgentChangeTransc
 		}
 	}
 	return [];
-}
-
-export function collectFileChangesFromSegments(segments: readonly AgentSegment[] | undefined, turnId?: string, keep?: AgentChangePathFilter): IAgentSessionFileChange[] {
-	const byPath = new Map<string, IAgentSessionFileChange>();
-	for (const segment of segments ?? []) {
-		if (segment.kind !== 'block' || segment.block.type !== 'file' || isPhantomFileBlock(segment.block)) {
-			continue;
-		}
-		if (keep && !keep(segment.block.path)) {
-			continue;
-		}
-		const change = fileChangeFromBlock(segment.block, turnId);
-		if (!change) {
-			continue;
-		}
-		byPath.set(change.path, mergeAgentFileChange(byPath.get(change.path), change));
-	}
-	return [...byPath.values()];
-}
-
-function fileChangeFromBlock(block: IFileChangeBlock, turnId?: string): IAgentSessionFileChange | undefined {
-	const path = normalizeAgentChangePath(block.path);
-	if (!path) {
-		return undefined;
-	}
-	const stats = resolveChangeStats(block.original, block.modified, block.additions, block.deletions, block.unifiedDiff, true);
-	return {
-		path,
-		kind: agentChangeKindFromVerb(block.verb),
-		additions: stats.additions,
-		deletions: stats.deletions,
-		original: block.original,
-		modified: block.modified,
-		unifiedDiff: block.unifiedDiff,
-		turnId,
-	};
-}
-
-function mergeAgentFileChange(existing: IAgentSessionFileChange | undefined, incoming: IAgentSessionFileChange): IAgentSessionFileChange {
-	if (!existing) {
-		return incoming;
-	}
-	const original = existing.original ?? incoming.original;
-	const modified = incoming.modified ?? existing.modified;
-	const unifiedDiff = incoming.unifiedDiff ?? existing.unifiedDiff;
-	// The net change when the edits replay into whole files; otherwise each edit's own stats add up.
-	// The last edit's numbers alone undercount: a new 350-line file touched up by 2 lines is not "+2".
-	const net = netFileEdit([
-		{ original: existing.original, modified: existing.modified, created: existing.kind === 'added' },
-		{ original: incoming.original, modified: incoming.modified, created: incoming.kind === 'added' },
-	]);
-	const stats = net
-		? resolveChangeStats(net.original, net.modified, undefined, undefined)
-		: { additions: existing.additions + incoming.additions, deletions: existing.deletions + incoming.deletions };
-	return {
-		path: existing.path,
-		kind: mergeChangeKind(existing.kind, incoming.kind),
-		additions: stats.additions,
-		deletions: stats.deletions,
-		original,
-		modified,
-		unifiedDiff,
-		turnId: incoming.turnId ?? existing.turnId,
-	};
-}
-
-function mergeChangeKind(existing: AgentChangeKind, incoming: AgentChangeKind): AgentChangeKind {
-	if (incoming === 'deleted') {
-		return existing === 'added' ? 'added' : 'deleted';
-	}
-	if (existing === 'added') {
-		return 'added';
-	}
-	return incoming;
-}
-
-function resolveChangeStats(
-	original: string | undefined,
-	modified: string | undefined,
-	additions: number | undefined,
-	deletions: number | undefined,
-	unifiedDiff?: string,
-	preferProvided = false,
-): { additions: number; deletions: number } {
-	if (preferProvided && (additions !== undefined || deletions !== undefined)) {
-		return { additions: additions ?? 0, deletions: deletions ?? 0 };
-	}
-	if (original !== undefined && modified !== undefined) {
-		return computeChangeStats({ original, modified, unifiedDiff, additions, deletions });
-	}
-	return { additions: additions ?? 0, deletions: deletions ?? 0 };
 }
 
 /**

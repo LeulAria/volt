@@ -23,6 +23,35 @@ import { NativeParsedArgs } from './vs/platform/environment/common/argv.js';
 import { openEarlyWindow, planEarlyWindow } from './bootstrap-window.js';
 import { CODE_CACHE_PATH_APPLIED_KEY, EARLY_PAGE_WAIT_MS } from './vs/platform/windows/common/earlyWindow.js';
 
+// Volt: the agent server starts this binary as the in-app browser's engine for workbenches in a
+// browser tab (offscreen pages, nothing on screen). That process is not the app: it gets a profile
+// folder of its own before Electron is ready, and none of the app's own startup below runs in it
+// (Electron waits for this module before it is ready, so the module goes on to its end either way).
+const browserEngineData = process.env['VOLT_BROWSER_ENGINE_PIPE'] ? process.env['VOLT_BROWSER_ENGINE_DATA'] : undefined;
+if (browserEngineData) {
+	app.setPath('userData', browserEngineData);
+	app.disableHardwareAcceleration();
+	void import('./vs/platform/voltBrowser/electron-main/browserEngineMain.js').then(engine => engine.runBrowserEngine(), () => app.exit(4));
+}
+
+// Volt: the agent server starts this binary as its render helper (hidden pages, PDFs and films for the browser
+// workbench; src/vs/platform/voltRenderHelper). It is given its own --user-data-dir, opens no window, and once
+// Electron is ready runs the helper instead of the application.
+const renderHelper = !!process.env['VOLT_RENDER_HELPER'];
+if (renderHelper) {
+	app.dock?.hide();
+	if (process.platform === 'linux') {
+		// A machine with no screen (a cloud worker) still draws offscreen.
+		if (!process.env['DISPLAY'] && !process.env['WAYLAND_DISPLAY']) {
+			app.commandLine.appendSwitch('ozone-platform', 'headless');
+			app.disableHardwareAcceleration();
+		}
+		if (process.getuid?.() === 0) {
+			app.commandLine.appendSwitch('no-sandbox');
+		}
+	}
+}
+
 perf.mark('code/didStartMain');
 
 perf.mark('code/willLoadMainBundle', {
@@ -67,7 +96,9 @@ if (process.platform === 'win32') {
 		addUNCHostToAllowlist(userDataUNCHost); // enables to use UNC paths in userDataPath
 	}
 }
-app.setPath('userData', userDataPath);
+if (!browserEngineData) {
+	app.setPath('userData', userDataPath);
+}
 perf.mark('code/didGetUserDataPath');
 
 if (process.platform === 'linux') {
@@ -82,7 +113,7 @@ if (process.platform === 'linux') {
 
 // Volt: a plain launch opens the window the last session left as soon as Electron is ready, before the main bundle
 // loads; the first code window adopts it (src/bootstrap-window.ts).
-const earlyWindowPlan = planEarlyWindow({
+const earlyWindowPlan = renderHelper || browserEngineData ? undefined : planEarlyWindow({
 	userDataPath,
 	appRoot: path.dirname(import.meta.dirname),
 	commit: product.commit ?? null,
@@ -203,7 +234,7 @@ if (userLocale) {
  * order at ready. Not when the launch window opens: its page gets its files and its picture from this thread, and an
  * import running then delayed the page by about 60 ms (round 6); `startup` imports the bundle once the page has them.
  */
-const mainBundlePromise = nlsConfigurationPromise && !earlyWindowPlan ? importMainBundle(nlsConfigurationPromise) : undefined;
+const mainBundlePromise = nlsConfigurationPromise && !earlyWindowPlan && !browserEngineData && !renderHelper ? importMainBundle(nlsConfigurationPromise) : undefined;
 
 async function importMainBundle(nlsConfiguration: Promise<INLSConfiguration>): Promise<typeof import('./vs/code/electron-main/main.js')> {
 	const nlsConfig = await nlsConfiguration;
@@ -232,6 +263,9 @@ if (process.platform === 'win32' || process.platform === 'linux') {
 perf.mark('code/willWaitForAppReady');
 app.once('ready', function () {
 	perf.mark('code/didWaitForAppReady');
+	if (browserEngineData) {
+		return; // the browser engine, not the app (see the top of this file)
+	}
 	if (args.trace) {
 		let traceOptions: Electron.TraceConfig | Electron.TraceCategoriesAndOptions;
 		if (args['trace-memory-infra']) {
@@ -271,6 +305,19 @@ app.once('ready', function () {
 
 async function onReady() {
 	perf.mark('code/mainAppReady');
+
+	if (renderHelper) {
+		try {
+			process.env['VSCODE_NLS_CONFIG'] = JSON.stringify(await resolveNlsConfiguration());
+			await bootstrapESM();
+			const { runRenderHelper } = await import('./vs/platform/voltRenderHelper/electron-main/renderHelperMain.js');
+			await runRenderHelper();
+		} catch (error) {
+			console.error(error);
+			app.exit(1);
+		}
+		return;
+	}
 
 	// Volt: Chromium's code cache lives under our per-commit folder (CodeApplication does the same). Set before the
 	// launch window's renderer starts: switching the path once it is fetching and producing cache entries leaves every

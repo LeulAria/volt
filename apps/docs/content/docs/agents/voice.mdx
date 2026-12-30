@@ -1,0 +1,204 @@
+---
+title: Voice
+description: >-
+  Dictate prompts, talk to your agents on a live voice chat through xAI, OpenAI or a free local voice, have
+  replies read aloud, and fix microphone permissions.
+icon: Mic
+keywords: [speech to text, dictation, microphone, whisper, text to speech, realtime voice, voice call, read aloud]
+---
+
+Volt listens and speaks in three ways: **dictation** writes your words into the composer, **voice chat** is a live call with
+your agents, and **Read Aloud** reads a reply to you.
+
+<Screenshot src="/docs/shots/agents/voice.webp" alt="A voice call with the chat's agent running in the chat" caption="A voice call with the chat's agent." />
+
+## Dictation
+
+Click the mic in the composer and speak. Your words appear as you talk. Click **Stop dictation** to end; only you end a
+dictation. **Send** while dictating waits for the last words and sends one message.
+
+### Where dictation is transcribed
+
+Choose the engine with **Voice model** on the Voice page.
+
+| Engine | Setting value | What it uses |
+| --- | --- | --- |
+| **Auto** | `auto` | OpenAI when an OpenAI key is set, otherwise the Mac's speech recognizer, otherwise the transcription endpoint. |
+| OpenAI | `openai` | OpenAI realtime transcription, with the realtime model you set. |
+| The Mac | `system` | The Mac's speech recognizer: on device when its model is installed, otherwise Apple's service. |
+| A custom endpoint | `endpoint` | An OpenAI-compatible speech-to-text server, such as a local Whisper server. |
+
+<Callout type="info" title="Keeping dictation on your machine">
+  Without an on-device speech model, macOS sends dictation to Apple's speech service. Set a **Transcription endpoint** to a
+  local server to keep the audio on your computer.
+</Callout>
+
+### Clean up dictation
+
+With **Clean up dictation** on, the [prediction model](/docs/agents/tab-prediction#the-prediction-model) fixes punctuation,
+misheard names and spoken code ("agent editor dot ts" becomes `agentEditor.ts`), and drops filler words. If it takes more
+than a few seconds, the text goes in as heard.
+
+### Example: dictate a prompt with file names in it
+
+Click the mic and say:
+
+> um so in agent editor dot ts the scroll position jumps when a new message comes in, uh, keep it where it is unless I'm
+> already at the bottom
+
+With **Clean up dictation** on, the composer gets something close to this:
+
+```text
+In agentEditor.ts the scroll position jumps when a new message comes in. Keep it where it is unless I'm
+already at the bottom.
+```
+
+Read it, fix anything it misheard, and press **Send**.
+
+### Dictation settings
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `volt.agent.composer.voice.engine` | `auto` | Where dictation is transcribed: `auto`, `openai`, `system` or `endpoint`. |
+| `volt.agent.composer.voice.realtimeModel` | `gpt-4o-transcribe` | The OpenAI realtime transcription model, such as `gpt-4o-transcribe` or `gpt-4o-mini-transcribe`. |
+| `volt.agent.composer.voice.transcriptionEndpoint` | `""` | Base URL of an OpenAI-compatible speech-to-text server, such as `http://localhost:8000/v1`. |
+| `volt.agent.composer.voice.transcriptionModel` | `whisper-1` | The transcription model sent to that endpoint. |
+
+## Voice chat
+
+A voice chat is a live call. The voice sends work to the chat's agent, steers it while it runs, and speaks when a turn
+finishes or needs a decision. It works on desktop, on the web and in the phone app.
+
+### Start a call
+
+1. Open a chat with an empty composer and click the waveform, **Start voice chat**. The call tray shows **Connecting…**, then
+   a clock and a live waveform.
+2. Talk. The voice sends the work to the chat's agent, and can start a chat from an empty composer.
+3. Use the tray to **Mute**, open **Settings**, **View transcript** or **Hang up**.
+
+<Screenshot src="/docs/shots/agents/voice-2.webp" alt="A voice chat in progress, with the call tray above the composer" caption="A voice chat in progress." />
+
+The chat keeps a card for each call, **Ongoing** or **Ended**, with its length. If you move to another chat, **Return** takes
+you back to the call.
+
+### Example: work through a bug away from the keyboard
+
+You are making coffee and want a flaky test looked at. Click **Start voice chat** and say:
+
+> Run the upload tests ten times and tell me how often they fail.
+
+When the turn finishes, the voice tells you the result. You go on:
+
+> Find out why, but don't change anything yet.
+
+You hear the cause and say "go ahead and fix it". Back at your desk, choose **Hang up**. The edits wait for you to keep or
+undo, and **View transcript** shows what was said.
+
+### Voice models
+
+**Voice Model** on the Voice page chooses the speech-to-speech model you talk to.
+
+| Provider | Setting value | Details |
+| --- | --- | --- |
+| **Automatic** | `auto` | xAI when it has a key, then OpenAI, otherwise this computer. |
+| xAI | `xai` | xAI's Grok Voice Agent API (`grok-voice-latest`). Calls cost about $0.08 a minute. |
+| OpenAI | `openai` | OpenAI's Realtime API (`gpt-realtime`). |
+| Custom | `custom` | Any server that speaks the same realtime protocol, at the **Server URL** you set (`ws://` or `wss://`). |
+| **On This Computer** | `local` | Dictation hears you, the chat's agent answers, and the Read Aloud voice speaks. Free and needs no key; you take turns. |
+
+For xAI and OpenAI, choose **Add Key** and paste the API key. The key stays on this computer; each call gets a short-lived
+secret from it. Volt also reads a key set in your shell environment.
+
+### The voice line on this computer
+
+**On This Computer** speaks with your system's voice until you download one. The call offers **Download Natural Voice** and
+switches to it when it is ready. Voice chats and Read Aloud use it from then on.
+
+### Voice chat settings
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `volt.voiceChat.enabled` | `true` | Shows **Start voice chat** (the waveform button) in an empty composer. |
+| `volt.voiceChat.provider` | `auto` | Who hears and speaks: `auto`, `xai`, `openai`, `custom` or `local`. |
+| `volt.voiceChat.voice` | `ara` | Default voice for voice chats. |
+| `volt.voiceChat.speed` | `1` | How quickly the voice speaks. |
+| `volt.voiceChat.language` | `auto` | `auto`, or a code such as `en`, `de` or `pt-BR`. |
+| `volt.voiceChat.customUrl` | `""` | The `ws://` or `wss://` URL of a custom realtime voice server (provider: `custom`). |
+
+## Read Aloud
+
+**Read Aloud** under a reply reads its prose, skips code blocks, and says file names and paths the way a developer does.
+**Stop Reading** ends it.
+
+### Voices on this computer
+
+Read Aloud and calls on this computer use a downloaded voice, or your system's voice when none is downloaded. Download them
+under **Voices on this computer** on the Voice page; they go into `~/.volt/voices`.
+
+| Download | Size | Voices |
+| --- | --- | --- |
+| Fast voices | 85 MB | 10 voices. A sentence is ready in 60 to 220 ms. |
+| Expressive voices | 132 MB | 28 American and British voices. |
+
+**Play Sample** plays a voice. Changing the voice plays a short sample too.
+
+### Read Aloud settings
+
+| Setting | What it does |
+| --- | --- |
+| `volt.agent.readAloud.voice` | The voice for Read Aloud and calls on this computer: a downloaded voice such as `supertonic:f1`, a system voice by name (such as `Samantha`), or `system` for the system default. Empty uses the first downloaded voice, else the system default. |
+| `volt.agent.readAloud.speed` | How fast a reply is read. `1` is the voice's normal pace. |
+
+## The Voice settings page
+
+Open Volt Settings and choose **Voice**.
+
+<Screenshot src="/docs/shots/agents/voice-3.webp" alt="The Voice page of Volt Settings, with the voice model and agent voice settings" caption="The Voice page: who hears you and who speaks." />
+
+| Section | What you set |
+| --- | --- |
+| **Voice Model** | The provider for voice chats, its API key, and the **Server URL** for a custom server. |
+| **Agent Voice** | Who speaks in voice chats and reads replies aloud, with **Speed** and **Language**. |
+| **Start Voice Chat Button** | Show the waveform button in an empty composer. |
+| **Voices on this computer** | The voice downloads. |
+| **Dictation** | **Voice model**, **Clean up dictation**, **Transcription endpoint** and **Endpoint model**. |
+
+## Microphone permission
+
+Dictation and voice chat need the microphone. On macOS, open **System Settings > Privacy & Security > Microphone** and allow
+Volt.
+
+## Troubleshooting
+
+<Accordions>
+<Accordion title="Dictation says no speech was heard">
+
+Check that the right microphone is selected in your system and that Volt is allowed to use it, then try again.
+
+</Accordion>
+<Accordion title="Dictation says the transcript did not arrive">
+
+The transcription service did not answer. Try again, or change **Voice model** to another engine.
+
+</Accordion>
+<Accordion title="The voice chat could not start">
+
+With `xai` or `openai`, check that the provider has an API key on the Voice page. With `custom`, check the **Server URL**.
+**Automatic** falls back to this computer when neither xAI nor OpenAI has a key.
+
+</Accordion>
+<Accordion title="There is no waveform button">
+
+The button shows only in an empty composer, and only while `volt.voiceChat.enabled` is on.
+
+</Accordion>
+</Accordions>
+
+## Next steps
+
+<Cards>
+  <Card title="The composer" href="/docs/agents/composer" description="Where the mic and waveform buttons are." />
+  <Card title="Tab prediction" href="/docs/agents/tab-prediction" description="The model that cleans up dictation." />
+  <Card title="Web and phone" href="/docs/remote/web-and-phone" description="Voice chat from the web and the phone app." />
+  <Card title="Sound" href="/docs/tools/sound" description="Sounds Volt plays when chats need you." />
+</Cards>

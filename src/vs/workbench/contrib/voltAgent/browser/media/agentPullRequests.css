@@ -2111,7 +2111,7 @@
 .volt-pr-body {
 	padding: 14px 16px 72px;
 	/* Opaque and raised, so the sidebar's right border does not show through beside each section
-	   (the sticky section headers covered it, leaving a broken line down the page). */
+	 * (the sticky section headers covered it, leaving a broken line down the page). */
 	position: relative;
 	z-index: 1;
 	background-color: var(--vscode-editor-background);
@@ -3641,6 +3641,78 @@
 		0 4px 16px rgba(0, 0, 0, 0.1);
 }
 
+/* A pull request linked in a reply (agentPullRequestHoverCard.ts): title, number and state, then who and where. */
+.volt-pr-hover-card.mention {
+	gap: 4px;
+	width: max-content;
+	max-width: min(360px, calc(100vw - 16px));
+	padding: 10px 12px;
+	border-radius: 12px;
+	font-size: 13px;
+	line-height: 20px;
+	animation: volt-pr-mention-in 120ms ease-out;
+}
+
+@keyframes volt-pr-mention-in {
+	from { opacity: 0; transform: translateY(-2px); }
+	to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-pr-hover-card.mention {
+		animation: none;
+	}
+}
+
+.volt-pr-mention-title {
+	font-weight: 600;
+	color: var(--vscode-foreground);
+}
+
+.volt-pr-mention-number {
+	color: var(--volt-pr-muted);
+}
+
+/* The state as a chip in its own colour, on the title's last line. */
+.volt-pr-mention-state {
+	--volt-pr-mention-tone: var(--volt-pr-open);
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 20px;
+	padding: 0 6px 0 4px;
+	border-radius: 5px;
+	background: color-mix(in srgb, var(--volt-pr-mention-tone) 14%, transparent);
+	color: var(--volt-pr-mention-tone);
+	font-weight: 500;
+	white-space: nowrap;
+	vertical-align: top;
+}
+
+.volt-pr-mention-state.state-draft { --volt-pr-mention-tone: var(--volt-pr-draft); }
+.volt-pr-mention-state.state-merged { --volt-pr-mention-tone: var(--volt-pr-merged); }
+.volt-pr-mention-state.state-closed { --volt-pr-mention-tone: var(--volt-pr-closed); }
+
+.volt-pr-hover-card.mention .volt-pr-mention-state .volt-pr-icon .codicon[class*='codicon-'] {
+	font-size: 14px;
+	color: inherit;
+}
+
+.volt-pr-mention-meta {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+	color: var(--volt-pr-muted);
+	white-space: nowrap;
+}
+
+.volt-pr-mention-meta > span:last-child {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
 /* Several pull requests: only the list (below), edge to edge on all four sides; the rounded
  * corners clip the first and last row's highlight. */
 .volt-pr-hover-card.list {
@@ -4368,7 +4440,7 @@
 }
 
 /* The model and skill pickers of AI Summary, Visualizer and Tests: borderless toolbar items, a
-   hover background and nothing else, the way the composer's model selector sits. */
+ * hover background and nothing else, the way the composer's model selector sits. */
 .volt-pr-view .volt-dropdown.volt-pr-ai-pick {
 	height: 24px;
 	padding: 0 6px;

@@ -1,0 +1,13 @@
+[
+  { "clickAt": [170, 295], "after": 2500 },
+  {
+    "click": "Changes",
+    "in": ".volt-agent-side-toolbar, [aria-label='Chat Side Toolbar']",
+    "optional": true,
+    "after": 1000
+  },
+  { "clickAt": [872, 221], "after": 4500 },
+  { "move": [1100, 880] },
+  { "wait": 1000 },
+  { "shot": "/private/tmp/vd-shots/raw/workspace/changes-and-review-2.png" }
+]

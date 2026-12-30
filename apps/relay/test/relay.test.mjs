@@ -35,6 +35,45 @@ async function pairClient(relay, name = 'Volt test') {
 	return paired.body.token;
 }
 
+describe('fixed links to computers', () => {
+	test('the link stays the same while the address behind it changes', async () => {
+		const relay = await start();
+		try {
+			const token = await pairClient(relay, 'My Mac');
+			assert.equal((await relay.call('PUT', '/api/address', { url: 'http://1.2.3.4', environmentId: 'env-abc' }, token)).status, 400);
+			assert.equal((await relay.call('PUT', '/api/address', { url: 'https://a.example.com', environmentId: 'env-abc' })).status, 401);
+			const first = await relay.call('PUT', '/api/address', { url: 'https://a.example.com/ignored', environmentId: 'env-abc', name: 'My Mac' }, token);
+			assert.equal(first.status, 200);
+			const path = new URL(first.body.link).pathname;
+			assert.match(path, /^\/c\/[\w-]{22}$/);
+			assert.deepEqual((await relay.call('GET', `${path}.json`)).body, { name: 'My Mac', environmentId: 'env-abc', url: 'https://a.example.com', online: true });
+			const second = await relay.call('PUT', '/api/address', { url: 'https://b.example.com', environmentId: 'env-abc' }, token);
+			assert.equal(second.body.link, first.body.link);
+			assert.equal((await relay.call('GET', `${path}.json`)).body.url, 'https://b.example.com');
+			const page = await fetch(`${relay.base}${path}`);
+			assert.match(page.headers.get('content-type'), /text\/html/);
+			assert.match(page.headers.get('content-security-policy'), /default-src 'none'/);
+			assert.equal((await relay.call('DELETE', '/api/address', undefined, token)).status, 200);
+			assert.deepEqual((await relay.call('GET', `${path}.json`)).body, { name: 'My Mac', environmentId: 'env-abc', url: null, online: false });
+			assert.equal((await relay.call('GET', '/c/nope.json')).status, 404);
+		} finally {
+			await relay.server.close();
+		}
+	});
+	test('a removed Volt takes its link with it', async () => {
+		const relay = await start();
+		try {
+			const token = await pairClient(relay);
+			const { link } = (await relay.call('PUT', '/api/address', { url: 'https://a.example.com', environmentId: 'env-abc' }, token)).body;
+			const { device } = (await relay.call('GET', '/api/me', undefined, token)).body;
+			await relay.call('DELETE', `/api/devices/${device.id}`, undefined, relay.server.relay.adminToken);
+			assert.equal((await relay.call('GET', `${new URL(link).pathname}.json`)).status, 404);
+		} finally {
+			await relay.server.close();
+		}
+	});
+});
+
 describe('signatures', () => {
 	const body = Buffer.from('{"action":"opened"}');
 	test('github round trip and mismatch', () => {
@@ -304,5 +343,30 @@ describe('relay', () => {
 		await new Promise(resolve => setTimeout(resolve, 100));
 		const created = (await relay.call('POST', '/api/tasks', { prompt: 'Wake', source: { repoUrl: 'https://example.com/y.git' } }, token)).body;
 		assert.equal((await waiting).body.task.id, created.id);
+	});
+
+	test('a paired Volt adds a runner with a single-use code, and the relay hands out its runner', async () => {
+		const relay = await start();
+		const token = await pairClient(relay);
+		// A Volt may make a runner code, not a code for another Volt.
+		assert.equal((await relay.call('POST', '/api/pairings', { kind: 'client' }, token)).status, 403);
+		const pairing = await relay.call('POST', '/api/pairings', { kind: 'runner', name: 'volt-w3f9a1c' }, token);
+		assert.equal(pairing.status, 200, JSON.stringify(pairing.body));
+		assert.equal(pairing.body.kind, 'runner');
+		const paired = await relay.call('POST', '/api/pair', { kind: 'runner', name: 'volt-w3f9a1c', machineId: 'volt-w3f9a1c', code: pairing.body.code });
+		assert.equal(paired.status, 200);
+		assert.match(paired.body.token, /^vrr_/);
+		assert.equal((await relay.call('POST', '/api/pair', { kind: 'runner', code: pairing.body.code })).status >= 400, true, 'the code is single-use');
+		// A runner may not make codes at all.
+		assert.equal((await relay.call('POST', '/api/pairings', { kind: 'runner' }, paired.body.token)).status, 403);
+		await relay.call('POST', '/api/heartbeat', { name: 'volt-w3f9a1c', load: {}, caps: { agents: {} } }, paired.body.token);
+		const machines = (await relay.call('GET', '/api/machines', undefined, token)).body.machines;
+		assert.equal(machines.some(machine => machine.kind === 'runner' && machine.name === 'volt-w3f9a1c' && machine.online), true);
+
+		const bundle = await relay.call('GET', '/runner.json');
+		assert.equal(bundle.status, 200);
+		assert.deepEqual(Object.keys(bundle.body.files).sort(), ['bin/volt-runner.mjs', 'src/runner/agents.mjs', 'src/runner/load.mjs', 'src/runner/runner.mjs', 'src/runner/sandbox.mjs']);
+		assert.match(bundle.body.files['bin/volt-runner.mjs'], /VOLT_RELAY_URL/);
+		await relay.server.close();
 	});
 });

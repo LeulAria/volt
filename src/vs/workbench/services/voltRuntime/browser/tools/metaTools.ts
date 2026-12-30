@@ -149,6 +149,7 @@ export function createMetaTools(host: IMetaToolHost): IVoltTool[] {
 				'Ask the user one or more multiple-choice questions and wait for the answers. Use it when a decision only the user can make',
 				'(requirements, preferences, trade-offs) would change the result, instead of writing the options into your reply.',
 				'Keep options short and mutually exclusive. Every question automatically gets a free-text "Other" choice; do not add one.',
+				'Set recommended: true on the option you would pick (at most one per question): it is listed first, tagged "Recommended" and selected to start with.',
 			].join(' '),
 			schema: objectSchema({
 				title: { type: 'string', description: 'Optional short heading for the questions' },
@@ -161,7 +162,7 @@ export function createMetaTools(host: IMetaToolHost): IVoltTool[] {
 							prompt: { type: 'string', description: 'The question' },
 							options: {
 								type: 'array',
-								items: { type: 'object', properties: { id: { type: 'string' }, label: { type: 'string' } }, required: ['id', 'label'] },
+								items: { type: 'object', properties: { id: { type: 'string' }, label: { type: 'string' }, recommended: { type: 'boolean', description: 'True on the option you would pick' } }, required: ['id', 'label'] },
 							},
 							allow_multiple: { type: 'boolean', description: 'True when several options may be picked' },
 						},

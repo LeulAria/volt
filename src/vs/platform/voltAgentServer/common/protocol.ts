@@ -257,13 +257,41 @@ export interface IVoltPairResponse {
 export type VoltRouteKind = 'loopback' | 'lan' | 'tailnet' | 'public';
 
 /** A tunnel the agent server runs so devices off this network can reach it. */
-export type VoltTunnelKind = 'cloudflare' | 'ssh';
+/** `link` is Volt Link: this computer's own encrypted peer-to-peer endpoint (no account, no other program to install). */
+export type VoltTunnelKind = 'cloudflare' | 'ssh' | 'link';
+
+/** One device connected to this computer over Volt Link. */
+export interface IVoltLinkPeer {
+	/** The device's public key (its endpoint id). */
+	readonly id: string;
+	readonly label: string;
+	readonly connected: boolean;
+	/** `direct`: straight between the two devices. `relay`: through the relay, still encrypted end to end. */
+	readonly path?: 'direct' | 'relay';
+	readonly rttMs?: number;
+}
+
+/** Volt Link's side of a tunnel status (`kind: 'link'`). */
+export interface IVoltLinkStatus {
+	/** This computer's public key. */
+	readonly id: string;
+	/** The relay it is reachable through until a direct path exists. */
+	readonly relay?: string;
+	/**
+	 * What another computer passes to `volt-link connect`: this computer's id, relay and a
+	 * single-use invite. Renewed with each pairing code.
+	 */
+	readonly ticket?: string;
+	/** The https address phones and browsers open, when a gateway is configured. Also the tunnel's `url`. */
+	readonly gatewayUrl?: string;
+	readonly peers: readonly IVoltLinkPeer[];
+}
 
 export interface IVoltPairingUrl {
 	readonly kind: VoltRouteKind;
 	readonly url: string;
 	/** Reached through this tunnel rather than one of the machine's own addresses. */
-	readonly via?: VoltTunnelKind;
+	readonly via?: VoltTunnelKind | 'relay';
 }
 
 export interface IVoltPairingCode {
@@ -291,6 +319,14 @@ export interface IVoltSshTunnelOptions {
 	readonly publicUrl?: string;
 }
 
+/** What `connect.start('link', ...)` may set; left out, the saved value (else the server's environment) is used. */
+export interface IVoltLinkTunnelOptions {
+	/** Relay URLs to use instead of the default ones. */
+	readonly relays?: readonly string[];
+	/** A gateway's ticket (`voltlink://<id>?relay=..&gw=..`): phones and browsers then get an https address. */
+	readonly gateway?: string;
+}
+
 export interface IVoltTunnelStatus {
 	readonly kind: VoltTunnelKind;
 	readonly state: 'off' | 'starting' | 'on' | 'error';
@@ -302,6 +338,19 @@ export interface IVoltTunnelStatus {
 	/** A note to show beside it (why it is not reachable, what to change). */
 	readonly note?: string;
 	readonly ssh?: IVoltSshTunnelOptions;
+	readonly link?: IVoltLinkStatus;
+}
+
+/** This computer's fixed link on Volt Relay, which always leads to its current tunnel. */
+export interface IVoltRelayConnectStatus {
+	/** This Volt is connected to a relay. */
+	readonly paired: boolean;
+	readonly host?: string;
+	readonly name?: string;
+	readonly state: 'off' | 'starting' | 'on' | 'error';
+	/** The link while it is on, without a pairing code. */
+	readonly link?: string;
+	readonly error?: string;
 }
 
 /** Everything the Add Device dialog needs to offer each way of connecting. */
@@ -328,6 +377,8 @@ export interface IVoltConnectStatus {
 	/** `Host` entries from ~/.ssh/config, without patterns. */
 	readonly sshHosts: readonly string[];
 	readonly tunnels: readonly IVoltTunnelStatus[];
+	/** Missing from a server older than this. */
+	readonly relay?: IVoltRelayConnectStatus;
 }
 
 export interface IVoltPairedDevice {

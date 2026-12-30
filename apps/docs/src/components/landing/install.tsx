@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { useState } from "react";
 import { DownloadDialog } from "@/components/download/downloadDialog";
+import { TryVoltButton } from "@/components/download/tryVolt";
 import { cn } from "@/lib/cn";
 import {
   defaultArch,
@@ -90,12 +91,19 @@ export function AppleIcon({ className }: { className?: string }) {
   );
 }
 
-export function InstallCommand({ className }: { className?: string }) {
+export function InstallCommand({
+  className,
+  command = INSTALL_CURL,
+}: {
+  className?: string;
+  /** The command shown and copied; the install script by default. */
+  command?: string;
+}) {
   const [copied, setCopied] = useState(false);
 
   async function copyInstall() {
     try {
-      await navigator.clipboard.writeText(INSTALL_CURL);
+      await navigator.clipboard.writeText(command);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -106,14 +114,14 @@ export function InstallCommand({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        "flex h-9 min-h-9 w-full min-w-0 items-center gap-2 rounded-[5px] border border-white/15 bg-transparent py-1 pl-3 pr-1.5 text-[11px] text-white/75 md:text-xs",
+        "flex h-9 min-h-9 w-full min-w-0 items-center gap-2 rounded-[5px] border border-white/15 bg-transparent py-1 pl-3 pr-1.5 text-left text-[11px] text-white/75 md:text-xs",
         className,
       )}
     >
       <span className="shrink-0 font-mono text-emerald-400/90">&gt;_</span>
       <div className="min-w-0 flex-1 overflow-hidden [mask-image:linear-gradient(90deg,#000_72%,transparent)]">
         <code className="block whitespace-nowrap pr-6 font-mono">
-          {INSTALL_CURL}
+          {command}
         </code>
       </div>
       <button
@@ -148,6 +156,58 @@ export function InstallCommand({ className }: { className?: string }) {
   );
 }
 
+/** The two ways in: Volt in a browser through npx, or the desktop app through the install script. */
+const INSTALL_TABS = [
+  { id: "npx", label: "npx", command: "npx volt-run" },
+  { id: "desktop", label: "desktop", command: INSTALL_CURL },
+] as const;
+
+/**
+ * The install box with two tabs above it (hero, closing section and /download): npx runs Volt in a browser (`npx volt-run`),
+ * desktop installs the app (the curl script). npx is picked first.
+ */
+export function InstallTabs({
+  className,
+  boxClassName,
+}: {
+  className?: string;
+  boxClassName?: string;
+}) {
+  const [tab, setTab] = useState<(typeof INSTALL_TABS)[number]["id"]>("npx");
+  const active = INSTALL_TABS.find((t) => t.id === tab) ?? INSTALL_TABS[0];
+  return (
+    <div className={cn("flex w-full min-w-0 flex-col", className)}>
+      <div
+        role="tablist"
+        aria-label="Install"
+        className="mb-2 flex w-fit items-center gap-3"
+      >
+        {INSTALL_TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={t.id === tab}
+            onClick={() => setTab(t.id)}
+            className={cn(
+              "rounded-sm text-[12.5px] font-medium leading-none transition-colors duration-150",
+              t.id === tab ? "text-white" : "text-white/45 hover:text-white/75",
+              focusRing,
+            )}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <InstallCommand
+        key={active.id}
+        command={active.command}
+        className={boxClassName}
+      />
+    </div>
+  );
+}
+
 export function LinuxIcon({ className }: { className?: string }) {
   return (
     <img
@@ -173,7 +233,7 @@ export function OsIcon({ os, className }: { os: Os; className?: string }) {
 }
 
 /**
- * Download for the visitor's OS, plus the other two platforms as icons. The main button asks
+ * Download for the visitor's OS, plus the other two platforms and npm (the Quick Try dialog) as icons. The main button asks
  * first (a dialog with the build it will download) once GitHub Releases answered; until then,
  * and for the icons, it opens /download, which resolves the file itself.
  */
@@ -194,7 +254,7 @@ export function DownloadButtons({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        "flex w-full min-w-0 flex-nowrap items-center gap-2 sm:gap-2.5 md:w-max md:max-w-full",
+        "flex w-full min-w-0 flex-nowrap items-center gap-2.5 md:w-max md:max-w-full",
         className,
       )}
     >
@@ -207,7 +267,7 @@ export function DownloadButtons({ className }: { className?: string }) {
           e.preventDefault();
           setConfirming(true);
         }}
-        className={`inline-flex h-9 min-h-9 min-w-0 flex-1 items-center justify-center gap-2 rounded-[5px] bg-white px-2.5 font-sans text-xs font-semibold text-black transition-opacity duration-150 hover:opacity-90 sm:px-3 ${focusRing}`}
+        className={`inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-[5px] bg-white px-3 font-sans text-[13px] font-bold text-black transition-opacity duration-150 hover:opacity-90 md:h-9 md:text-xs ${focusRing}`}
       >
         <span className="min-w-0 truncate sm:whitespace-nowrap">
           Download for {OS_NAME[primary]}
@@ -239,6 +299,7 @@ export function DownloadButtons({ className }: { className?: string }) {
           />
         </Link>
       ))}
+      <TryVoltButton iconOnly className={platformOutlineBtn} />
       {asset ? (
         <DownloadDialog
           asset={asset}

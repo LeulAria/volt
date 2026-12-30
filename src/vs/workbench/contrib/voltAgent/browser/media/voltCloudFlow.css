@@ -1,0 +1,416 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * Cloud machines: the New Machine popover's icons and loading rows (voltCloudNewMachine.ts), and
+ * the Remove Machine dialog (cloudRemoveDialog.ts). No backdrop-filter: the window is transparent.
+ */
+
+/* Popover: icon tones */
+
+.quick-input-list .quick-input-list-icon.volt-qp-icon {
+	font-size: 16px;
+	color: var(--vscode-icon-foreground);
+}
+
+.quick-input-list .quick-input-list-icon.volt-qp-ok {
+	color: var(--vscode-testing-iconPassed, #3fb950);
+}
+
+.quick-input-list .quick-input-list-icon.volt-qp-error {
+	color: var(--vscode-errorForeground, #f85149);
+}
+
+.quick-input-list .quick-input-list-icon.volt-qp-warn {
+	color: var(--vscode-editorWarning-foreground, #d29922);
+}
+
+.quick-input-list .quick-input-list-icon.volt-qp-accent {
+	color: var(--vscode-textLink-foreground);
+}
+
+.quick-input-list .quick-input-list-icon.volt-qp-muted {
+	color: var(--vscode-descriptionForeground);
+}
+
+/*
+ * Popover: rows shown while a list loads, laid out as the rows that follow (a 16px icon, a name, a
+ * description; the row's own height and padding), so nothing moves when the list arrives. They are
+ * not choices: no hover, no focus fill. The popover's progress bar is the one moving indicator.
+ */
+
+.quick-input-list .monaco-list-row:has(.volt-qp-skeleton) {
+	background: transparent !important;
+	outline: none !important;
+	cursor: default;
+	pointer-events: none;
+}
+
+.quick-input-list .quick-input-list-icon.volt-qp-skeleton-icon::before {
+	content: '';
+	display: block;
+	flex: none;
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+}
+
+.quick-input-list .monaco-icon-label.volt-qp-skeleton {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 22px;
+}
+
+.quick-input-list .monaco-icon-label.volt-qp-skeleton > * {
+	display: none;
+}
+
+.quick-input-list .monaco-icon-label.volt-qp-skeleton::before,
+.quick-input-list .monaco-icon-label.volt-qp-skeleton::after {
+	content: '';
+	display: block;
+	flex: none;
+	box-sizing: border-box;
+	height: 8px;
+	margin: 0;
+	padding: 0;
+	border-radius: 4px;
+	font-size: 0;
+}
+
+.quick-input-list .monaco-icon-label.volt-qp-skeleton::before {
+	width: 148px;
+}
+
+.quick-input-list .monaco-icon-label.volt-qp-skeleton::after {
+	width: 96px;
+}
+
+.quick-input-list .monaco-icon-label.volt-qp-skeleton-1::before { width: 116px; }
+.quick-input-list .monaco-icon-label.volt-qp-skeleton-1::after { width: 132px; }
+.quick-input-list .monaco-icon-label.volt-qp-skeleton-2::before { width: 172px; }
+.quick-input-list .monaco-icon-label.volt-qp-skeleton-2::after { width: 72px; }
+.quick-input-list .monaco-icon-label.volt-qp-skeleton-3::before { width: 132px; }
+.quick-input-list .monaco-icon-label.volt-qp-skeleton-3::after { width: 108px; }
+
+.quick-input-list .quick-input-list-icon.volt-qp-skeleton-icon::before,
+.quick-input-list .monaco-icon-label.volt-qp-skeleton::before {
+	background-color: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+	opacity: 1;
+	animation: volt-cloud-skeleton-pulse 1.6s ease-in-out infinite;
+}
+
+/* The description is quieter than the name, as in a loaded row. */
+.quick-input-list .monaco-icon-label.volt-qp-skeleton::after {
+	background-color: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+	opacity: 1;
+	animation: volt-cloud-skeleton-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes volt-cloud-skeleton-pulse {
+	0%, 100% { opacity: 1; }
+	50% { opacity: 0.5; }
+}
+
+/* Remove Machine dialog */
+
+.monaco-workbench .volt-cloud-remove-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 2600;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 24px;
+	box-sizing: border-box;
+	background: rgba(0, 0, 0, 0.42);
+	-webkit-app-region: no-drag;
+	animation: volt-cloud-remove-fade 120ms ease-out;
+}
+
+.monaco-workbench .volt-cloud-remove {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	max-width: 468px;
+	max-height: 100%;
+	box-sizing: border-box;
+	border: 1px solid var(--vscode-widget-border, color-mix(in srgb, var(--vscode-foreground) 14%, transparent));
+	border-radius: 12px;
+	background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+	color: var(--vscode-foreground);
+	box-shadow: 0 18px 48px rgba(0, 0, 0, 0.36), 0 2px 8px rgba(0, 0, 0, 0.2);
+	font-size: 13px;
+	line-height: 1.45;
+	outline: none;
+	overflow: hidden;
+	animation: volt-cloud-remove-rise 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.monaco-workbench .volt-cloud-remove-head {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 18px 20px 14px;
+}
+
+.monaco-workbench .volt-cloud-remove-mark {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 40px;
+	height: 40px;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
+	color: var(--vscode-foreground);
+}
+
+.monaco-workbench .volt-cloud-remove-mark .codicon {
+	font-size: 20px;
+}
+
+.monaco-workbench .volt-cloud-remove-titles {
+	flex: 1;
+	min-width: 0;
+}
+
+.monaco-workbench .volt-cloud-remove-title {
+	margin: 0;
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 1.3;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.monaco-workbench .volt-cloud-remove-subtitle {
+	margin-top: 2px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.monaco-workbench .volt-cloud-remove-state {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 6px;
+	height: 22px;
+	padding: 0 9px;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+	border-radius: 11px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 11.5px;
+	white-space: nowrap;
+}
+
+.monaco-workbench .volt-cloud-remove-state::before {
+	content: '';
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--vscode-descriptionForeground);
+}
+
+.monaco-workbench .volt-cloud-remove-state.live::before {
+	background: var(--vscode-testing-iconPassed, #3fb950);
+}
+
+.monaco-workbench .volt-cloud-remove-body {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	padding: 0 20px 18px;
+	overflow-y: auto;
+}
+
+.monaco-workbench .volt-cloud-remove-facts {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--vscode-foreground) 3%, transparent);
+}
+
+.monaco-workbench .volt-cloud-remove-fact {
+	min-width: 0;
+	padding: 9px 12px;
+	border-left: 1px solid color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+}
+
+.monaco-workbench .volt-cloud-remove-fact:first-child {
+	border-left: none;
+}
+
+.monaco-workbench .volt-cloud-remove-fact-label {
+	color: var(--vscode-descriptionForeground);
+	font-size: 11px;
+}
+
+.monaco-workbench .volt-cloud-remove-fact-value {
+	margin-top: 2px;
+	font-size: 12.5px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.monaco-workbench .volt-cloud-remove-lines {
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+}
+
+.monaco-workbench .volt-cloud-remove-line {
+	display: flex;
+	align-items: flex-start;
+	gap: 9px;
+	color: var(--vscode-foreground);
+	font-size: 12.5px;
+}
+
+.monaco-workbench .volt-cloud-remove-line > .codicon {
+	flex: none;
+	margin-top: 1px;
+	font-size: 15px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.monaco-workbench .volt-cloud-remove-line code {
+	padding: 1px 4px;
+	border-radius: 4px;
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	font-family: var(--monaco-monospace-font);
+	font-size: 11.5px;
+}
+
+.monaco-workbench .volt-cloud-remove-status {
+	display: flex;
+	align-items: flex-start;
+	gap: 9px;
+	padding: 8px 11px;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	border-radius: 8px;
+	font-size: 12.5px;
+}
+
+.monaco-workbench .volt-cloud-remove-status > .codicon {
+	flex: none;
+	margin-top: 1px;
+	font-size: 15px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.monaco-workbench .volt-cloud-remove-status.ok > .codicon {
+	color: var(--vscode-testing-iconPassed, #3fb950);
+}
+
+.monaco-workbench .volt-cloud-remove-status.warn {
+	border-color: color-mix(in srgb, var(--vscode-editorWarning-foreground, #d29922) 34%, transparent);
+	background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #d29922) 9%, transparent);
+}
+
+.monaco-workbench .volt-cloud-remove-status.warn > .codicon {
+	color: var(--vscode-editorWarning-foreground, #d29922);
+}
+
+.monaco-workbench .volt-cloud-remove-section {
+	color: var(--vscode-descriptionForeground);
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+}
+
+.monaco-workbench .volt-cloud-remove-chats {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin-top: -8px;
+}
+
+.monaco-workbench .volt-cloud-remove-chat {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 24px;
+	font-size: 12.5px;
+}
+
+.monaco-workbench .volt-cloud-remove-chat > .codicon {
+	flex: none;
+	font-size: 14px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.monaco-workbench .volt-cloud-remove-chat-title {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.monaco-workbench .volt-cloud-remove-chat-meta {
+	flex: none;
+	color: var(--vscode-descriptionForeground);
+	font-size: 11.5px;
+}
+
+.monaco-workbench .volt-cloud-remove-chat-home {
+	color: var(--vscode-testing-iconPassed, #3fb950);
+}
+
+.monaco-workbench .volt-cloud-remove-foot {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 12px 20px;
+	border-top: 1px solid color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+	background: color-mix(in srgb, var(--vscode-foreground) 3%, transparent);
+}
+
+.monaco-workbench .volt-cloud-remove-foot-space {
+	flex: 1;
+}
+
+.monaco-workbench .volt-cloud-remove-foot .volt-button {
+	height: 30px;
+}
+
+@keyframes volt-cloud-remove-fade {
+	from { opacity: 0; }
+	to { opacity: 1; }
+}
+
+@keyframes volt-cloud-remove-rise {
+	from { opacity: 0; transform: translateY(6px) scale(0.985); }
+	to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.quick-input-list .quick-input-list-icon.volt-qp-skeleton-icon::before,
+	.quick-input-list .monaco-icon-label.volt-qp-skeleton::before,
+	.quick-input-list .monaco-icon-label.volt-qp-skeleton::after,
+	.monaco-workbench .volt-cloud-remove-backdrop,
+	.monaco-workbench .volt-cloud-remove {
+		animation: none;
+	}
+}
+
+.monaco-workbench.monaco-reduce-motion .volt-cloud-remove-backdrop,
+.monaco-workbench.monaco-reduce-motion .volt-cloud-remove,
+.monaco-reduce-motion .quick-input-list .quick-input-list-icon.volt-qp-skeleton-icon::before,
+.monaco-reduce-motion .quick-input-list .monaco-icon-label.volt-qp-skeleton::before,
+.monaco-reduce-motion .quick-input-list .monaco-icon-label.volt-qp-skeleton::after {
+	animation: none;
+}

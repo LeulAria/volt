@@ -229,11 +229,15 @@ suite('Agent server pairing: local nonce, expiring tokens, per-source limits', (
 		}
 	});
 
-	test('network pairing links use the plain listener every client can reach; the TLS pin comes beside them', () => {
+	test('network pairing links open over the plain listener and name the TLS listener and its pin for the app', () => {
 		const pin = 'P'.repeat(43);
 		const code = pairing.createCode({ port: 4000, network: true, serverVersion: 'test', tls: { port: 4002, fingerprint: pin, fingerprintHex: 'AB:CD' } });
 		for (const link of code.urls.filter(url => url.kind !== 'loopback')) {
-			assert.match(link.url, new RegExp(`^http://[^/]+:4000/pair#code=${code.code}$`));
+			assert.match(link.url, new RegExp(`^http://[^/]+:4000/pair#code=${code.code}&tls=4002&fp=${pin}$`));
+		}
+		const plain = pairing.createCode({ port: 4000, network: true, serverVersion: 'test' });
+		for (const link of plain.urls.filter(url => url.kind !== 'loopback')) {
+			assert.match(link.url, new RegExp(`^http://[^/]+:4000/pair#code=${plain.code}$`), 'no TLS listener, nothing to name');
 		}
 		assert.strictEqual(code.urls.at(-1)?.url, `http://127.0.0.1:4000/pair#code=${code.code}`);
 		assert.strictEqual(code.fingerprint, 'AB:CD');
