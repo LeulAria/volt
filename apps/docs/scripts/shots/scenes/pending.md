@@ -9,7 +9,6 @@ These images exist, but show the sidebar before the new icon column. Keep the ta
 
 | Shot | Page and heading | What it must show |
 | --- | --- | --- |
-| `agents/chats` | `agents/chats.mdx`, introduction | **Tasks** selected, with chats in different states |
 | `customize/skills-and-plugins` | `customize/skills-and-plugins.mdx`, introduction | The Library list with the Skills & Plugins page beside it |
 | `tools/fleet` | `tools/fleet.mdx`, introduction | Fleet opened from its icon in the column |
 
@@ -19,14 +18,6 @@ These images exist, but show the sidebar before the new icon column. Keep the ta
 
 ```mdx
 <Screenshot src="/docs/shots/agents/composer-2.webp" alt="The mention menu open over the composer, listing files, chats, terminals and more" caption="Type @ to add files, chats, terminals and more." />
-```
-
-## agents/side-chats-and-subagents-2
-
-`agents/side-chats-and-subagents.mdx`, under **Side chats**. Scene: `agents/side-chats-and-subagents-2.json`.
-
-```mdx
-<Screenshot src="/docs/shots/agents/side-chats-and-subagents-2.webp" alt="A side chat open in the right panel beside the main chat" caption="A side chat, open beside the main one." />
 ```
 
 ## agents/voice-2
@@ -209,14 +200,6 @@ of them with a finished chat.
 <Screenshot src="/docs/shots/workspace/browser-2.webp" alt="Design Mode on a page, with an element picked and a comment being written for the agent" caption="Design Mode: pick an element, then say what to change." />
 ```
 
-## workspace/canvas-2
-
-`workspace/canvas.mdx`, under **Documents, decks and pages**. Scene: `workspace/canvas-2.json`.
-
-```mdx
-<Screenshot src="/docs/shots/workspace/canvas-2.webp" alt="A document laid out as a spread of pages on a canvas" caption="A document as pages, ready to export." />
-```
-
 ## workspace/changes-and-review-2
 
 `workspace/changes-and-review.mdx`, under **The Changes tab**. Scene: `workspace/changes-and-review-2.json`.
@@ -271,12 +254,4 @@ of them with a finished chat.
 
 ```mdx
 <Screenshot src="/docs/shots/workspace/pr-review-2.webp" alt="A pull request's Tests tab with its recommended checks and verification lanes" caption="The Tests tab: choose what to check, then run it." />
-```
-
-## workspace/scratch-2
-
-`workspace/scratch.mdx`, under **Ask Agent**. Scene: `workspace/scratch-2.json`.
-
-```mdx
-<Screenshot src="/docs/shots/workspace/scratch-2.webp" alt="A diagram an agent drew on a Scratch board, inside a titled frame" caption="A diagram an agent drew back onto the board." />
 ```

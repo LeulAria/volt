@@ -1,7 +1,9 @@
 [
   {
-    "palette": "New Agent",
-    "after": 2000
+    "key": "Cmd+N"
+  },
+  {
+    "wait": 2000
   },
   {
     "eval": "(document.querySelector('.volt-agent-input-box textarea, .volt-agent-input-box [contenteditable=true]')?.focus(), document.activeElement?.tagName)"
@@ -23,7 +25,10 @@
     "wait": 1500
   },
   {
-    "move": [1100, 880]
+    "move": [
+      1100,
+      880
+    ]
   },
   {
     "shot": "/private/tmp/vd-shots/raw/tools/motion.png"

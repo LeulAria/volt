@@ -1,7 +1,7 @@
 [
   {
-    "palette": "View: Toggle Agent / IDE Layout",
-    "after": 4000
+    "click": "Switch to IDE Layout",
+    "after": 3000
   },
   {
     "key": "Cmd+P"
@@ -17,11 +17,16 @@
     "after": 2000
   },
   {
-    "palette": "View: Show Explorer",
-    "after": 1500
+    "key": "Cmd+Shift+E"
   },
   {
-    "move": [1100, 880]
+    "wait": 1500
+  },
+  {
+    "move": [
+      1100,
+      880
+    ]
   },
   {
     "shot": "/private/tmp/vd-shots/raw/get-started/ide-mode.png"
