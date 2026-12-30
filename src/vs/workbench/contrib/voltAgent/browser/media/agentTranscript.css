@@ -1359,8 +1359,9 @@ button.volt-tr-subagent-head:hover .volt-tr-chevron,
 /*
  * Run trays, the chat's notice parts: an error, a supervisor's finding, Volt Guard, a cloud result.
  * A severity icon and the title on one line with icon actions at its end (Copy Request ID,
- * Dismiss), the body indented under the title, then Volt's buttons. The surface stays near-opaque
- * (a chat background must not run through the text) and takes a faint wash of the severity colour.
+ * Dismiss), the body indented under the title, then Volt's buttons. A neutral 1px stroke on a
+ * near-opaque surface (a chat background must not run through the text); only the icon carries the
+ * severity colour, with the barest wash of it behind.
  */
 
 .volt-agent-run-tray {
@@ -1370,21 +1371,19 @@ button.volt-tr-subagent-head:hover .volt-tr-chevron,
 	min-width: 0;
 	padding: 10px 10px 12px 12px;
 	border-radius: 6px;
-	border: 1px solid var(--vscode-chat-requestBorder, var(--vscode-widget-border, color-mix(in srgb, var(--vscode-foreground) 10%, transparent)));
-	background: color-mix(in srgb, var(--vscode-foreground) 2.5%, var(--volt-agent-window-bg-base, var(--vscode-editor-background)));
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+	background: color-mix(in srgb, var(--vscode-foreground) 2%, var(--volt-agent-window-bg-base, var(--vscode-editor-background)));
 	font-size: 13px;
 	line-height: 19px;
 }
 
 .volt-agent-run-tray.failed.severity-error {
-	border-color: color-mix(in srgb, var(--vscode-editorError-foreground) 30%, transparent);
-	background: color-mix(in srgb, var(--vscode-editorError-foreground) 5%, var(--volt-agent-window-bg-base, var(--vscode-editor-background)));
+	background: color-mix(in srgb, var(--vscode-editorError-foreground) 2%, color-mix(in srgb, var(--vscode-foreground) 2%, var(--volt-agent-window-bg-base, var(--vscode-editor-background))));
 }
 
 .volt-agent-run-tray.failed.severity-warning,
 .volt-agent-run-tray.supervision {
-	border-color: color-mix(in srgb, var(--vscode-editorWarning-foreground) 28%, transparent);
-	background: color-mix(in srgb, var(--vscode-editorWarning-foreground) 4%, var(--volt-agent-window-bg-base, var(--vscode-editor-background)));
+	background: color-mix(in srgb, var(--vscode-editorWarning-foreground) 1.5%, color-mix(in srgb, var(--vscode-foreground) 2%, var(--volt-agent-window-bg-base, var(--vscode-editor-background))));
 }
 
 /* Everything under the header lines up with the title, past the icon. */
@@ -1413,8 +1412,17 @@ button.volt-tr-subagent-head:hover .volt-tr-chevron,
 }
 
 .volt-agent-run-tray.failed.severity-error .volt-agent-run-tray-icon .codicon[class*='codicon-'] { color: var(--vscode-editorError-foreground); }
-.volt-agent-run-tray.failed.severity-warning .volt-agent-run-tray-icon .codicon[class*='codicon-'],
 .volt-agent-run-tray.supervision .volt-agent-run-tray-icon .codicon[class*='codicon-'] { color: var(--vscode-editorWarning-foreground); }
+
+/* The line icons (warning, Volt Guard's shield): 16px, in the severity colour. */
+.volt-agent-run-tray-icon .volt-agent-svg-icon,
+.volt-agent-run-tray-icon .volt-agent-svg-icon svg {
+	display: block;
+	width: 16px;
+	height: 16px;
+}
+
+.volt-agent-run-tray.failed.severity-warning .volt-agent-run-tray-icon { color: var(--vscode-editorWarning-foreground); }
 
 .volt-agent-run-tray.sandbox {
 	margin-top: 5px;

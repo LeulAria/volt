@@ -111,7 +111,7 @@ import { parseWorktreeList } from '../../../../services/voltRuntime/common/orche
 import { showAgentMoveMenu } from '../orchestration/agentMoveMenu.js';
 import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { IVoltProject, IVoltProjectsService, VoltProjectCommands } from '../../../voltProjects/common/projects.js';
-import { createAccessIcon, createVoltGuardIcon } from '../chrome/accessIcons.js';
+import { createAccessIcon, createVoltGuardIcon, createWarningIcon } from '../chrome/accessIcons.js';
 import { AgentAccessPicker } from '../context/agentAccessPicker.js';
 import { AgentTerminalChips } from '../terminals/agentTerminalChips.js';
 import { AgentWatchedTaskCard } from '../terminals/agentWatchedTaskCard.js';
@@ -6500,7 +6500,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		const card = append(parent, $(`.volt-agent-run-tray.failed.severity-${severity}`));
 		card.setAttribute('role', 'alert');
 		const head = append(card, $('.volt-agent-run-tray-head'));
-		append(head, $('span.volt-agent-run-tray-icon')).appendChild(renderIcon(severity === 'warning' ? Codicon.warning : Codicon.error));
+		append(head, $('span.volt-agent-run-tray-icon')).appendChild(severity === 'warning' ? createWarningIcon() : renderIcon(Codicon.error));
 		this.setSearchableText(append(head, $('span.volt-agent-run-tray-title')), tray.title);
 		if (tray.requestId) {
 			const requestId = tray.requestId;

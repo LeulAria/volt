@@ -122,31 +122,52 @@ export function createWorktreeIcon(): HTMLElement {
 }
 
 /**
- * Volt Guard's shield, drawn on the card a sandbox refusal shows in the transcript: one outline and
- * a check (lucide:shield-check, on a 16px grid so its 1.5 stroke is 1.5px on screen).
+ * Volt Guard's shield, on the card a sandbox refusal shows in the transcript: one outline that
+ * draws itself once (0.6s) and holds, a 1px line at 16px like a codicon's.
  */
 export function createVoltGuardIcon(): HTMLElement {
-	const el = $('span.volt-agent-svg-icon.volt-guard');
-	const svg = el.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'svg');
-	svg.setAttribute('viewBox', '0 0 16 16');
+	return createLineIcon('volt-guard', [{ d: 'M12 2l-8 3.5v6.5c0 3.5 3.5 8 8 10c4.5 -1 8 -6.5 8 -10v-6.5l-8 -3.5Z', draw: true }]);
+}
+
+/** A warning: a rounded triangle with its mark, the same line weight as Volt Guard's shield. */
+export function createWarningIcon(): HTMLElement {
+	return createLineIcon('volt-warning', [
+		{ d: 'M20.0429 21H3.95705C2.41902 21 1.45658 19.3364 2.22324 18.0031L10.2662 4.01533C11.0352 2.67792 12.9648 2.67791 13.7338 4.01532L21.7768 18.0031C22.5434 19.3364 21.581 21 20.0429 21Z' },
+		{ d: 'M12 9V13' },
+		{ d: 'M12 17.01L12.01 16.9989' },
+	]);
+}
+
+/** A 16px line icon from 24-unit paths in the current colour; `draw` traces a path in once. */
+function createLineIcon(name: string, paths: readonly { readonly d: string; readonly draw?: boolean }[]): HTMLElement {
+	const NS = 'http://www.w3.org/2000/svg';
+	const el = $(`span.volt-agent-svg-icon.${name}`);
+	const doc = el.ownerDocument;
+	const svg = doc.createElementNS(NS, 'svg');
+	svg.setAttribute('viewBox', '0 0 24 24');
 	svg.setAttribute('width', '16');
 	svg.setAttribute('height', '16');
 	svg.setAttribute('aria-hidden', 'true');
-	const group = el.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'g');
-	group.setAttribute('fill', 'none');
-	group.setAttribute('stroke', 'currentColor');
-	group.setAttribute('stroke-linecap', 'round');
-	group.setAttribute('stroke-linejoin', 'round');
-	group.setAttribute('stroke-width', '1.5');
-	for (const d of [
-		'M13.33 8.67c0 3.33-2.33 5-5.11 5.97a.67.67 0 0 1-.45-.01C5 13.67 2.67 12 2.67 8.67V4a.67.67 0 0 1 .67-.67c1.33 0 3-.8 4.16-1.81a.78.78 0 0 1 1.01 0c1.16 1.02 2.82 1.81 4.16 1.81a.67.67 0 0 1 .67.67z',
-		'm6 8.33 1.33 1.34L10 7',
-	]) {
-		const path = el.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'path');
-		path.setAttribute('d', d);
-		group.appendChild(path);
+	svg.setAttribute('fill', 'none');
+	svg.setAttribute('stroke', 'currentColor');
+	svg.setAttribute('stroke-width', '1.5');
+	svg.setAttribute('stroke-linecap', 'round');
+	svg.setAttribute('stroke-linejoin', 'round');
+	for (const spec of paths) {
+		const path = doc.createElementNS(NS, 'path');
+		path.setAttribute('d', spec.d);
+		if (spec.draw) {
+			path.setAttribute('pathLength', '60');
+			path.setAttribute('stroke-dasharray', '60');
+			const animate = doc.createElementNS(NS, 'animate');
+			animate.setAttribute('attributeName', 'stroke-dashoffset');
+			animate.setAttribute('dur', '0.6s');
+			animate.setAttribute('values', '60;0');
+			animate.setAttribute('fill', 'freeze');
+			path.appendChild(animate);
+		}
+		svg.appendChild(path);
 	}
-	svg.appendChild(group);
 	el.appendChild(svg);
 	return el;
 }
