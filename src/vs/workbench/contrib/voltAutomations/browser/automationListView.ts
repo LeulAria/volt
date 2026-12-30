@@ -236,7 +236,7 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 
 		const row = append(card, $('.volt-auto-first-row'));
 		append(row, $('span')).textContent = localize('voltAutomations.firstEveryDay', "Every day at");
-		const time = store.add(new VoltTimeField(append(row, $('span.volt-auto-once-field.time')), { value: 9 * 60, ariaLabel: localize('voltAutomations.firstTime', "Time it runs every day") }));
+		const time = store.add(new VoltTimeField(append(row, $('span.volt-auto-once-field.time')), { value: 9 * 60, wheel: true, ariaLabel: localize('voltAutomations.firstTime', "Time it runs every day") }));
 		if (repository) {
 			append(row, $('span.muted')).textContent = localize('voltAutomations.firstProject', "in {0}", repository.name);
 		}
@@ -487,7 +487,7 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 			// The time sits on the label's line, so a long name keeps the whole value line.
 			append(holder.firstElementChild as HTMLElement, $('span.when')).textContent = formatScheduleWhen(next.at, now);
 			setAgentTooltip(holder, localize('voltAutomations.sumNextHelp', "Open {0}", target.name));
-			const open = () => this.host.navigate({ page: 'detail', id: target.id, tab: 'settings' });
+			const open = () => this.host.navigate({ page: 'detail', id: target.id, tab: 'runs' });
 			this.summaryStore.add(addDisposableListener(holder, 'click', open));
 			this.summaryStore.add(addDisposableListener(holder, 'keydown', e => {
 				if (e.key === 'Enter') {
@@ -524,7 +524,7 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 			state.classList.toggle('on', !!existing?.enabled);
 			setAgentTooltip(card, template.description);
 			this.builtInStore.add(addDisposableListener(card, 'click', () => this.host.navigate(existing
-				? { page: 'detail', id: existing.id, tab: 'settings' }
+				? { page: 'detail', id: existing.id, tab: 'runs' }
 				: { page: 'detail', tab: 'settings', seed: { templateId: id } })));
 		}
 		this.host.relayout();
@@ -564,7 +564,7 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 			row.setAttribute('role', 'row');
 			row.classList.toggle('selected', automation.id === this.selected);
 			row.setAttribute('aria-selected', String(automation.id === this.selected));
-			const open = () => this.host.navigate({ page: 'detail', id: automation.id, tab: 'settings' });
+			const open = () => this.host.navigate({ page: 'detail', id: automation.id, tab: 'runs' });
 			this.tableStore.add(addDisposableListener(row, 'click', open));
 			this.tableStore.add(addDisposableListener(row, 'keydown', e => {
 				// Not from the row's own menu button.
@@ -665,7 +665,7 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 			],
 			onPick: async item => {
 				switch (item.data) {
-					case 'open': this.host.navigate({ page: 'detail', id: automation.id, tab: 'settings' }); return;
+					case 'open': this.host.navigate({ page: 'detail', id: automation.id, tab: 'runs' }); return;
 					case 'run': {
 						const runs = await this.automations.runNow(automation.id);
 						if (runs.some(run => run.status === 'failed')) {

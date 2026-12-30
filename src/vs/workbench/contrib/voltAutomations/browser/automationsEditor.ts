@@ -108,7 +108,7 @@ export class AutomationsEditorInputSerializer implements IEditorSerializer {
 		try {
 			const value = raw ? JSON.parse(raw) as { id?: unknown; tab?: unknown; runs?: unknown; view?: unknown; workflows?: unknown; workflow?: unknown } : {};
 			if (typeof value.id === 'string') {
-				input.route = { page: 'detail', id: value.id, tab: value.tab === 'runs' ? 'runs' : 'settings' };
+				input.route = { page: 'detail', id: value.id, tab: value.tab === 'settings' ? 'settings' : 'runs' };
 			} else if (value.runs === true) {
 				input.route = { page: 'runs' };
 			} else if (typeof value.workflow === 'string') {

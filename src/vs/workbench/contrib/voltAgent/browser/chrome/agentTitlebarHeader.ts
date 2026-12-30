@@ -36,7 +36,9 @@ import { IVoltSessionContextService, projectIdForRoot, uriFromStoredRoot } from 
 import { AGENT_HOME_NEW_CHAT_ICON_PATH } from '../home/agentHomeIcons.js';
 import { scratchProjectLabel } from '../home/agentHomeWorkspace.js';
 import { ISCMService, ISCMViewService } from '../../../scm/common/scm.js';
-import { automationsTrail } from '../../../voltAutomations/common/voltAutomations.js';
+import { automationsTrail, OPEN_AUTOMATIONS_COMMAND_ID } from '../../../voltAutomations/common/voltAutomations.js';
+import { IAutomationService } from '../../../../services/voltRuntime/common/automations/automations.js';
+import { dateTimeFormat } from '../ui/dateTime/voltDateTime.js';
 import { skillsTrail } from '../../../voltSkills/common/voltSkills.js';
 import { ticketsTrail } from '../tickets/agentTicketPageInput.js';
 import { IAgentPageCrumb } from '../customize/agentMarketplaceView.js';
@@ -371,6 +373,8 @@ class AgentTitlebarHeaderContribution extends Disposable {
 	private readonly crumbStore = this._register(new DisposableStore());
 	private crumbs: readonly IAgentPageCrumb[] = [];
 	private titleHome: (() => void) | undefined;
+	/** Chat id → the automation run it holds, for runs that each get a new chat; built when first asked. */
+	private automationRuns: Map<string, { readonly automationId: string; readonly name: string; readonly at: number }> | undefined;
 	private readonly envButton: HTMLButtonElement;
 	private readonly envLabel: HTMLElement;
 	private readonly laptop: HTMLElement;
@@ -410,8 +414,13 @@ class AgentTitlebarHeaderContribution extends Disposable {
 		@IContextViewService private readonly contextViewService: IContextViewService,
 		@IAgentOrchestratorService private readonly orchestrator: IAgentOrchestratorService,
 		@IAgentCloudMachinesService private readonly cloudMachines: IAgentCloudMachinesService,
+		@IAutomationService private readonly automations: IAutomationService,
 	) {
 		super();
+		this._register(this.automations.onDidChange(() => {
+			this.automationRuns = undefined;
+			this.scheduleRender();
+		}));
 		this.machineLabel = machineDisplayName(getComputerName()) ?? usageMachineName(headerProcessEnv(), localEnvironmentLabel());
 		// The desktop reports the computer's name shortly after startup.
 		this._register(onDidChangeComputerName(() => {
@@ -729,10 +738,13 @@ class AgentTitlebarHeaderContribution extends Disposable {
 		this.titleLabel.hidden = usageOpen;
 		const automations = automationsTrail(editor);
 		const tickets = ticketsTrail(editor);
-		const crumbs = usageOpen ? [] : skillsTrail(editor)?.crumbs ?? automations?.crumbs ?? tickets?.crumbs ?? [];
+		const pageCrumbs = usageOpen ? undefined : skillsTrail(editor)?.crumbs ?? automations?.crumbs ?? tickets?.crumbs;
+		// A chat an automation run started: Automations / its automation / when it ran.
+		const run = !usageOpen && !pageCrumbs && editor instanceof AgentEditorInput ? this.automationRunTrail(editor.sessionId) : undefined;
+		const crumbs = pageCrumbs ?? run?.crumbs ?? [];
 		this.renderCrumbs(crumbs);
 		// Automations links back to its list from a page past it; Tickets to Fleet's Tickets tab.
-		this.titleHome = (automations && crumbs.length ? automations.home : undefined) ?? (tickets && crumbs.length ? tickets.home : undefined);
+		this.titleHome = (automations && crumbs.length ? automations.home : undefined) ?? (tickets && crumbs.length ? tickets.home : undefined) ?? run?.home;
 		this.titleLabel.classList.toggle('link', !!this.titleHome);
 		if (this.titleHome) {
 			this.titleLabel.setAttribute('role', 'link');
@@ -757,10 +769,10 @@ class AgentTitlebarHeaderContribution extends Disposable {
 			this.titleCluster.hidden = false;
 			this.titleCluster.setAttribute('aria-label', `${lead} / ${trigger}`);
 		} else {
-			const short = shortTabTitle(full);
+			const short = run ? run.title : shortTabTitle(full);
 			this.titleCluster.hidden = short.length === 0;
 			this.titleLabel.textContent = short;
-			const folder = this.folderUri();
+			const folder = run ? undefined : this.folderUri();
 			const project = folder ? this.projectName(folder) : editor instanceof ScratchBoardEditorInput ? scratchProjectLabel() : '';
 			this.projectLabel.textContent = project;
 			this.projectLabel.hidden = !project;
@@ -778,6 +790,40 @@ class AgentTitlebarHeaderContribution extends Disposable {
 		if (!this.hover.classList.contains('hidden')) {
 			this.showHover();
 		}
+	}
+
+	/**
+	 * The trail of a chat an automation run started (not a chat an automation posts into every
+	 * time): "Automations" links to the list, the automation's name to its Run History, and the
+	 * run's date and time ends it.
+	 */
+	private automationRunTrail(sessionId: string): { readonly title: string; readonly crumbs: readonly IAgentPageCrumb[]; readonly home: () => void } | undefined {
+		if (!this.automationRuns) {
+			this.automationRuns = new Map();
+			for (const automation of this.automations.list()) {
+				if (automation.threadId) {
+					continue;
+				}
+				for (const entry of automation.runs) {
+					if (entry.threadId && !this.automationRuns.has(entry.threadId)) {
+						this.automationRuns.set(entry.threadId, { automationId: automation.id, name: automation.name, at: entry.startedAt ?? entry.at });
+					}
+				}
+			}
+		}
+		const run = this.automationRuns.get(sessionId);
+		if (!run) {
+			return undefined;
+		}
+		const when = dateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(run.at);
+		return {
+			title: localize('voltAgent.header.automations', "Automations"),
+			crumbs: [
+				{ label: run.name, run: () => void this.commandService.executeCommand(OPEN_AUTOMATIONS_COMMAND_ID, run.automationId, 'runs') },
+				{ label: when },
+			],
+			home: () => void this.commandService.executeCommand(OPEN_AUTOMATIONS_COMMAND_ID),
+		};
 	}
 
 	/** "3 subagents running" for the chat in the main editor: live Volt and harness agents it started. */

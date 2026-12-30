@@ -19,6 +19,7 @@ import { isLocalTimeZone, timeZoneLabel, wallClock } from '../../../services/vol
 import { setAgentTooltip } from '../../voltAgent/browser/chrome/agentTooltip.js';
 import { dateTimeFormat, startOfDay } from '../../voltAgent/browser/ui/dateTime/voltDateTime.js';
 import { VoltDateField, VoltTimeField } from '../../voltAgent/browser/ui/dateTime/voltDateTimeFields.js';
+import { formatTime12 } from '../../voltAgent/browser/ui/dateTime/voltTimeWheel.js';
 import { formatNextRun, formatScheduleWhen } from '../../voltAgent/browser/automations/automationFormat.js';
 import { clockIcon } from '../../voltAgent/browser/automations/automationIcons.js';
 import { showCronPresetMenu, showIntervalMenu, showMinuteMenu, showTimeMenu, showTimeZoneMenu, showWeekdayMenu } from '../../voltAgent/browser/automations/automationPickers.js';
@@ -92,7 +93,7 @@ export function renderScheduleRow(card: HTMLElement, trigger: IAutomationTrigger
 		case 'daily':
 			word(localize('voltAutomations.everyDay', "Every day"));
 			word(at, true);
-			chip(line, spec.time, store, anchor => showTimeMenu(context.contextView, anchor, parseTimeOfDay(spec.time) ?? 540, minutes => set({ type: 'daily', time: formatTimeOfDay(minutes) })));
+			chip(line, formatTime12(parseTimeOfDay(spec.time) ?? 540), store, anchor => showTimeMenu(context.contextView, anchor, parseTimeOfDay(spec.time) ?? 540, minutes => set({ type: 'daily', time: formatTimeOfDay(minutes) })));
 			break;
 		case 'weekly': {
 			word(localize('voltAutomations.every', "Every"));
@@ -104,7 +105,7 @@ export function renderScheduleRow(card: HTMLElement, trigger: IAutomationTrigger
 				context.update({ schedule: { type: 'weekly', weekdays: picked, time: spec.time } }, false);
 			}, () => context.rerender()));
 			word(at, true);
-			chip(line, spec.time, store, anchor => showTimeMenu(context.contextView, anchor, parseTimeOfDay(spec.time) ?? 540, minutes => set({ type: 'weekly', weekdays: spec.weekdays, time: formatTimeOfDay(minutes) })));
+			chip(line, formatTime12(parseTimeOfDay(spec.time) ?? 540), store, anchor => showTimeMenu(context.contextView, anchor, parseTimeOfDay(spec.time) ?? 540, minutes => set({ type: 'weekly', weekdays: spec.weekdays, time: formatTimeOfDay(minutes) })));
 			break;
 		}
 		case 'once': {
@@ -175,6 +176,7 @@ function renderOnce(line: HTMLElement, spec: Extract<AutomationSchedule, { type:
 	const timeField = context.store.add(new VoltTimeField(timeHost, {
 		value: parts.hour * 60 + parts.minute,
 		step: 15,
+		wheel: true,
 		ariaLabel: localize('voltAutomations.onceTime', "Time"),
 	}));
 	const today = () => startOfDay(dateField.value) === startOfDay(Date.now());
