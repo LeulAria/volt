@@ -256,6 +256,16 @@
 	white-space: nowrap;
 }
 
+/* The kit's pieces set display; hidden must still hide them. */
+.volt-fleet-kit-chip[hidden],
+.volt-fleet-kit-clear[hidden],
+.volt-fleet-kit-chips-divider[hidden],
+.volt-fleet-kit-view .count[hidden],
+.volt-fleet-kit-stat .sub[hidden],
+.volt-fleet-kit-icon[hidden] {
+	display: none;
+}
+
 .volt-fleet-kit-chip {
 	padding: 0 10px 0 8px;
 	border: 1px solid var(--volt-fleet-kit-line);
@@ -477,7 +487,7 @@
 	font-size: 11px;
 }
 
-button.stop {
+.volt-fleet-kit-stepper button.stop {
 	cursor: pointer;
 }
 
