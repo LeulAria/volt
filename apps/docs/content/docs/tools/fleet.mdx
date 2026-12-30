@@ -140,12 +140,27 @@ Integrations**; see [Tickets and issues](/docs/tools/tickets).
 
 | Part | What it has |
 | --- | --- |
-| Views | **List** and **Board** (<kbd>⌘</kbd><kbd>B</kbd> switches) |
+| Views | **Table** (the default), **List** and **Board** (<kbd>⌘</kbd><kbd>B</kbd> switches between the table and the board) |
 | Numbers | **Open** ("3 with an agent"), **Needs you**, **Agents working** ("across 2 repositories"), **In review** (open pull requests, "checks passing on 1") and **Done, last 7 days** ("4 the week before") |
 | Quick filters | **Mine**, **Needs you**, **Agent working**, **No agent yet**, **Has a pull request** and **Bugs**. A filter with nothing to show is hidden. |
 | **Filter** | **Tracker**, **Repository**, **Label**, **Assignee** and, when a tracker has them, **Priority**. Each choice shows as a filter you can remove, such as "Tracker is Linear". The menu also says when the trackers were last read, with **Sync Now**. |
-| Group | **Progress** (the default), **Status** (the tracker's own statuses) or **Assignee**. Drag issues onto a status or a person to move or assign them. |
+| Group | In the list: **Progress** (the default), **Status** (the tracker's own statuses) or **Assignee**. Drag issues onto a status or a person to move or assign them. |
+| **Columns** | In the table: tick the columns to show. **Show All Columns** brings back the ones you hid. |
 | Buttons | **Search issues**, the keyboard shortcuts, and **New Issue** (**Connect a Tracker** while none is connected) |
+
+### The table
+
+The table has one issue a row and a column per property: **Issue** (its progress mark, title and key), **Status** (the
+tracker's status, coloured as on GitHub), **Priority**, **Repository**, **Assignee**, **Agent** (what the agent is
+doing, such as **Working 12m**, **Needs you** or **Checks failed**, else **No agent yet**) and **Updated**. Drag the edge
+of a header to make a column wider.
+
+Click a header for its menu: **Ascending**, **Descending**, **No Sorting** and **Hide Column**. Without a sort, the
+issues that wait on you come first. The footer counts the rows, "37 of 120" while a filter is on, and says how the table
+is sorted.
+
+Click a row to see the issue on the right. <kbd>Enter</kbd> or a double click opens it as a page, and a right click has
+every action on the issue, or on all the selected ones.
 
 ### Rows and groups
 
@@ -166,6 +181,8 @@ composer; nothing is sent until you send it.
 
 Click an issue to open it on the right:
 
+- the tracker's statuses as pills under the title, such as **Open** and **Closed** on GitHub or **Todo**, **In
+  Progress** and **Done** on Linear. Click one to move the issue there.
 - six steps, **Backlog**, **Agent**, **Test**, **Review**, **PR** and **Done**, with the current one marked, and
   under them where the issue is and what comes next. Click another step to read about it.
 - the one thing the issue waits on as a button: **Start Agent**, **Answer Agent**, **Approve and Open PR**, **Ask
@@ -176,13 +193,39 @@ Click an issue to open it on the right:
 **Open as Page** (or <kbd>Enter</kbd>) shows the issue on its own page with "3 of 8" and arrows to the previous and
 next issue, its activity and a comment box. <kbd>Esc</kbd> goes back to the list.
 
+### New issue
+
+**New Issue** (or <kbd>C</kbd>) opens the create box in two steps, with a preview of the issue on the left that changes
+as you type.
+
+1. **What needs doing?** Type the title in one line. `p1` to `p4` set the priority (`p1` is the most urgent the
+   tracker has), `#label` adds a label and `@person` or `@me` assigns it, by name or login. What Volt read shows under
+   the field. Press <kbd>Enter</kbd> for the details, or <kbd>⌘</kbd><kbd>Enter</kbd> to create it at once.
+2. **Add the details.** **Create in** picks the team, project, repository or board. Then the **Title**, a
+   **Description**, **Assignees** and **Labels** as chips to tick (the rest under **More**), the **Priority** as
+   buttons, and **Start an agent on it**, which opens a chat with the issue drafted once it is created. **Create
+   Issue** (<kbd>⌘</kbd><kbd>Enter</kbd>) makes it. <kbd>Esc</kbd> goes back a step.
+
+Afterwards a note at the bottom right says **Added "…"** with **Open**, and **Undo** when the tracker can delete
+issues (Linear, Jira, GitLab, Trello) and no agent was started. GitHub cannot delete issues, so it has no **Undo**.
+
+#### Example: file a bug and hand it over
+
+1. Press <kbd>C</kbd> and type `Checkout total ignores the SAVE20 code p2 #bug @me`.
+2. Under the field, Volt reads **High**, **bug** and your name; the preview shows them.
+3. Press <kbd>Enter</kbd>, pick **Create in** `acme/shopfront`, add a line to the description and leave **Start an
+   agent on it** on.
+4. Press <kbd>⌘</kbd><kbd>Enter</kbd>. The issue is created, **Added "Checkout total ignores the SAVE20 code"**
+   shows, and a chat opens with the issue drafted, ready to send.
+
 ### Keyboard
 
 | Key | What it does |
 | --- | --- |
 | <kbd>J</kbd> / <kbd>K</kbd> or arrows | Move between issues |
 | <kbd>Enter</kbd> | Open the issue as a page |
-| <kbd>Space</kbd> | Show or hide the issue beside the list |
+| <kbd>Space</kbd> | Show or hide the issue beside the list or table |
+| <kbd>⌘</kbd><kbd>B</kbd> | Switch between the table and the board |
 | <kbd>⌘</kbd><kbd>Enter</kbd> | Take the issue's main action, such as **Start Agent** |
 | <kbd>C</kbd> | New issue |
 | <kbd>S</kbd>, <kbd>P</kbd>, <kbd>A</kbd>, <kbd>L</kbd> | Change status, priority, assignee or labels of every selected issue |
