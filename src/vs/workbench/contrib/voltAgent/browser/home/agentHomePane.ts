@@ -96,7 +96,7 @@ import { IVoltPluginUiService } from '../../../voltCustomize/browser/voltPluginU
 import { SEARCH_AGENT_CHATS_COMMAND_ID } from '../search/agentChatSearchService.js';
 import { moveChatGroup, addChatGroup, AGENT_HOME_CHAT_GROUPS_STORAGE_KEY, chatGroupIdOfBucket, chatGroupOf, chatGroupPath, IAgentHomeChatGroup, moveChatToGroup, removeChatGroup, renameChatGroup, reviveChatGroups } from './agentHomeChatGroups.js';
 import { generateUuid } from '../../../../../base/common/uuid.js';
-import { createHomeArtifactFolderIcon, createHomeArtifactsIcon, createHomeScratchIcon, createHomeSideChatsIcon, createHomeAutomationsIcon, createHomeCollapseAllIcon, createHomeFilterIcon, createHomeFolderIcon, createHomeFoldersIcon, createHomeNewChatIcon, createHomeOpenWorkspaceIcon, createHomeSearchIcon, createHomeStatusBadgeIcon, createHomeChatsIcon, createHomeMenuIcon, createHomeInboxIcon, createHomeLibraryIcon } from './agentHomeIcons.js';
+import { createHomeArtifactFolderIcon, createHomeArtifactsIcon, createHomeScratchIcon, createHomeSideChatsIcon, createHomeAutomationsIcon, createHomeCollapseAllIcon, createHomeFilterIcon, createHomeFolderIcon, createHomeFoldersIcon, createHomeNewChatIcon, createHomeOpenWorkspaceIcon, createHomeSearchIcon, createHomeStatusBadgeIcon, createHomeChatsIcon, createHomeMenuIcon, createHomeLibraryIcon } from './agentHomeIcons.js';
 import { OPEN_SCRATCH_BOARD_BESIDE_COMMAND_ID, OPEN_SCRATCH_BOARD_COMMAND_ID, ScratchBoardEditorInput } from '../scratchBoard/scratchBoardInput.js';
 import { IScratchBoardService } from '../scratchBoard/scratchBoardService.js';
 import { boardDisplayTitle } from '../../common/scratchBoard/scratchIndex.js';
@@ -1675,7 +1675,6 @@ export const OPEN_LIBRARY_COMMAND_ID = 'volt.library.open';
 
 /** The command an icon runs, for the shortcut in its tooltip; footer actions name their own. */
 const ICON_COLUMN_COMMANDS: Readonly<Record<string, string | undefined>> = {
-	'volt.inbox': OPEN_INBOX_COMMAND_ID,
 	'volt.library': OPEN_LIBRARY_COMMAND_ID,
 };
 
@@ -3561,20 +3560,6 @@ export class AgentHomePane extends Disposable {
 					},
 				};
 			}
-			case 'volt.inbox': {
-				const label = localize('voltAgent.home.inbox', "Inbox");
-				const sections = this.sections;
-				if (!sections || !this.inboxService) {
-					return undefined;
-				}
-				return {
-					label, icon: createHomeInboxIcon, wire: (button, store) => {
-						run(button, store, b => { setAgentSidebarIconsFolded(false); sections.show('inbox'); b.blur(); }, label);
-						this.syncSectionButton(button, store, sections, 'inbox');
-						attachRailBadge(button, 'inbox', label, this.instantiationService, store);
-					},
-				};
-			}
 			case 'volt.library': {
 				const label = localize('voltAgent.home.library', "Library");
 				const sections = this.sections;
@@ -4789,7 +4774,7 @@ export class AgentHomePane extends Disposable {
 		this.hover.hide();
 		const shortcut = (commandId: string | undefined) => commandId ? this.keybindingService.lookupKeybinding(commandId)?.getLabel() ?? undefined : undefined;
 		const item = (id: string, label: string, icon: ThemeIcon | (() => HTMLElement), commandId: string | undefined, run: () => void, disabled = false): IVoltMenuItem<() => void> =>
-			({ id, label, icon, keybinding: shortcut(commandId), disabled, data: run });
+		({ id, label, icon, keybinding: shortcut(commandId), disabled, data: run });
 		const grouped = !this.scoped && chatGroupOf(this.chatGroups, session.id) !== undefined;
 		row.classList.add('menu-open');
 		showVoltMenu<() => void>(this.contextViewService, {
