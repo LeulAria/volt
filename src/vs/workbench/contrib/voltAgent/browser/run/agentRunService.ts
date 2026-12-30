@@ -28,7 +28,7 @@ import { IVoltDevice } from '../../../../../platform/voltDevices/common/voltDevi
 import { IVoltStdioService } from '../../../../../platform/voltStdio/common/voltStdio.js';
 import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
 import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
-import { resolveRunModelRef } from '../../../../services/voltRuntime/common/models/modelAccess.js';
+import { connectedAgentRef, resolveRunModelRef } from '../../../../services/voltRuntime/common/models/modelAccess.js';
 import { IAgentOrchestratorService } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
 import { IAgentRuntimeService } from '../../../../services/voltRuntime/common/runtime.js';
 import { IVoltSessionContextService, uriFromStoredRoot } from '../../../../services/voltRuntime/common/sessionContext.js';
@@ -36,6 +36,7 @@ import { IConfigurationManager, IDebugService, ILaunch, State } from '../../../d
 import { ITerminalInstance, ITerminalService } from '../../../terminal/browser/terminal.js';
 import { runWhenShellReady } from '../../../terminal/browser/voltRunWhenShellReady.js';
 import { AGENT_DEFAULT_MODEL_SETTING } from '../../common/agentComposerSettings.js';
+import { runModelRef } from '../../common/agentRunModel.js';
 import { AGENT_RUN_SHOW_IN_VOLT_SETTING, AGENT_TERMINAL_OPEN_ON_START_SETTING } from '../../common/agentRunSettings.js';
 import { agentCommandScript, agentRunPrompt, AgentRunDeviceKind, detectRunScripts, findLocalUrl, forgetAgentCommand, IAgentRanCommand, IAgentRunDevice, IAgentRunScript, rememberAgentCommand, RUN_DESCRIPTION_SEPARATOR, runCommandFor, RunDevicePlatform, runOpensBrowser, visibleAgentCommands } from '../../common/agentRunTargets.js';
 import { ICustomRunScript, customRunScript, isWebScript } from '../../common/agentRunScripts.js';
@@ -670,9 +671,9 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 		return resolveRunModelRef({
 			chat: sessionId ? this.orchestrator.getThread(sessionId)?.modelRef : undefined,
 			lastUsed: this.runtime.getActiveCatalogRef(),
-		}, catalog)
-			?? resolveRunModelRef({ explicit: this.configurationService.getValue<string>(AGENT_DEFAULT_MODEL_SETTING) || undefined }, catalog)
-			?? catalog.find(item => item.enabled && item.kind === 'agent')?.ref;
+			defaultModel: this.configurationService.getValue<string>(AGENT_DEFAULT_MODEL_SETTING) || undefined,
+			auto: connectedAgentRef(catalog),
+		}, catalog);
 	}
 
 	private readScriptGroups(cwd: URI): Promise<void> {
@@ -1064,10 +1065,7 @@ export class AgentRunService extends Disposable implements IAgentRunService {
 		// The chat shows a chip for the button, not the prompt; its hover has the prompt.
 		const label = localize('agentRun.chip', "Debug and Run the App");
 		const display = { text: label, mentions: [{ kind: 'action', label, value: text }] };
-		const modelRef = resolveRunModelRef({
-			chat: this.orchestrator.getThread(sessionId)?.modelRef,
-			lastUsed: this.runtime.getActiveCatalogRef(),
-		}, this.runtime.listCatalog());
+		const modelRef = runModelRef(this.runtime, this.configurationService, { chat: this.orchestrator.getThread(sessionId)?.modelRef });
 		try {
 			await this.orchestrator.submit(sessionId, { text, display, ...(modelRef ? { modelRef } : {}) }, 'auto');
 		} catch (err) {
