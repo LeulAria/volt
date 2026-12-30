@@ -191,6 +191,10 @@
     2000,
     1250
   ],
+  "/docs/shots/workspace/artifacts-2.webp": [
+    2880,
+    1800
+  ],
   "/docs/shots/workspace/artifacts.webp": [
     1440,
     900
@@ -210,6 +214,10 @@
   "/docs/shots/workspace/changes-and-review.webp": [
     2000,
     1250
+  ],
+  "/docs/shots/workspace/commits-and-pull-requests.webp": [
+    2880,
+    1800
   ],
   "/docs/shots/workspace/git-graph-2.webp": [
     1090,

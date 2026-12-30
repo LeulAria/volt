@@ -184,14 +184,6 @@ of them with a finished chat.
 <Screenshot src="/docs/shots/tools/volt-client-2.webp" alt="A response in Volt Client with its test results, one row per test" caption="Test results beside the response." />
 ```
 
-## workspace/artifacts-2
-
-`workspace/artifacts.mdx`, under **Version history**. Scene: `workspace/artifacts-2.json`.
-
-```mdx
-<Screenshot src="/docs/shots/workspace/artifacts-2.webp" alt="An artifact's Version History with several versions, and two of them compared side by side" caption="Version History, with two versions compared." />
-```
-
 ## workspace/browser-2
 
 `workspace/browser.mdx`, under **Comment on a page**. Scene: `workspace/browser-2.json`.
@@ -206,14 +198,6 @@ of them with a finished chat.
 
 ```mdx
 <Screenshot src="/docs/shots/workspace/changes-and-review-2.webp" alt="The Changes tab beside a chat, with a diff, the scope menu and the Keep All and Undo All buttons" caption="The Changes tab beside the chat." />
-```
-
-## workspace/commits-and-pull-requests
-
-`workspace/commits-and-pull-requests.mdx`, in the introduction. Scene: `workspace/commits-and-pull-requests.json`.
-
-```mdx
-<Screenshot src="/docs/shots/workspace/commits-and-pull-requests.webp" alt="The chat's git control with its menu open, listing Commit, Push and pull request actions" caption="Git Action Options in a chat." />
 ```
 
 ## workspace/commits-and-pull-requests-2
