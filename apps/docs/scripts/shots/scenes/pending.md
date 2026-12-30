@@ -54,14 +54,6 @@ finished, unread chat.
 <Screenshot src="/docs/shots/agents/side-chats-and-subagents-2.webp" alt="A side chat open in the right panel beside the main chat" caption="A side chat, open beside the main one." />
 ```
 
-## agents/tab-prediction-2
-
-`agents/tab-prediction.mdx`, under **The prediction model**. Scene: `agents/tab-prediction-2.json`.
-
-```mdx
-<Screenshot src="/docs/shots/agents/tab-prediction-2.webp" alt="The Tab and Prediction page of Volt Settings" caption="The Tab & Prediction page of Volt Settings." />
-```
-
 ## agents/voice-2
 
 `agents/voice.mdx`, under **Start a call**. No scene.
@@ -166,14 +158,6 @@ browser without Volt and wait 2 seconds.
 
 ```mdx
 <Screenshot src="/docs/shots/security/access-and-permissions-2.webp" alt="An approval card in a chat naming a command, with buttons to run or skip it" caption="The agent waits until you answer." />
-```
-
-## security/credentials
-
-`security/credentials.mdx`, in the introduction. Scene: `security/credentials.json`.
-
-```mdx
-<Screenshot src="/docs/shots/security/credentials.webp" alt="The Security page of Volt Settings with project rules, saved approvals and secrets" caption="Volt Settings > Security." />
 ```
 
 ## security/sandbox-2
@@ -312,14 +296,6 @@ of them with a finished chat.
 
 ```mdx
 <Screenshot src="/docs/shots/workspace/devices.webp" alt="A running simulator in Volt's device panel beside a chat, with its controls rail" caption="A simulator beside the chat, with its controls." />
-```
-
-## workspace/git-graph-2
-
-`workspace/git-graph.mdx`, under **Commit details**. Scene: `workspace/git-graph-2.json`.
-
-```mdx
-<Screenshot src="/docs/shots/workspace/git-graph-2.webp" alt="A commit's details in the Git Graph tab, with its message, author, parents and changed files" caption="A commit's details and files." />
 ```
 
 ## workspace/library-2
