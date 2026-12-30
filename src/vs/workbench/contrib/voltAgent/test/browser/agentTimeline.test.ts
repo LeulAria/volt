@@ -6,7 +6,7 @@
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { AgentSegment, createFileChangeBlock, createTerminalBlock } from '../../browser/blocks/agentBlocks.js';
-import { buildThreadParts, carryTodoSteps, classifySupervisionNotice, composerTasks, createdPlanPrompt, failureTitle, fileChangeGroupTitle, formatElapsed, isProcessNarration, looksLikeAnswerForm, partitionAssistantText, rememberedParagraphKinds, runEndTray, STATUS_ROTATE_MS, stampTodoSteps, streamingActivityLines, supervisionActions, tasksCard, TASKS_UPDATE_TIMEOUT_MS, todoChecklist, todoOutcome, visibleReplyParts } from '../../browser/chrome/agentTimeline.js';
+import { buildThreadParts, carryTodoSteps, classifySupervisionNotice, composerTasks, createdPlanPrompt, failureBody, failureSeverity, failureTitle, fileChangeGroupTitle, formatElapsed, isProcessNarration, looksLikeAnswerForm, partitionAssistantText, rememberedParagraphKinds, runEndTray, STATUS_ROTATE_MS, stampTodoSteps, streamingActivityLines, supervisionActions, tasksCard, TASKS_UPDATE_TIMEOUT_MS, todoChecklist, todoOutcome, visibleReplyParts } from '../../browser/chrome/agentTimeline.js';
 
 suite('Agent timeline', () => {
 
@@ -384,6 +384,8 @@ suite('Agent run state', () => {
 		assert.strictEqual(failureTitle('Doom loop: identical tool batch repeated'), 'Agent looping detected');
 		assert.strictEqual(failureTitle('Provider returned 400'), 'Something went wrong');
 		assert.strictEqual(failureTitle('You\'ve hit your session limit \u00b7 resets 12:40am (Asia/Dubai)'), 'Usage limit reached');
+		assert.strictEqual(failureTitle('Rate limited'), 'Rate limited');
+		assert.strictEqual(failureTitle('429 Too Many Requests'), 'Rate limited');
 	});
 
 	test('to-dos read as a checklist, then as Cursor\'s completed summary', () => {
@@ -546,3 +548,22 @@ suite('Agent run state', () => {
 		assert.strictEqual(streamingActivityLines('', 'Waiting', [], 1000, 1000).phrase, 'Waiting');
 	});
 });
+
+suite('agentTimeline run error tray', () => {
+
+	ensureNoDisposablesAreLeakedInTestSuite();
+
+	test('limits and dropped connections are warnings; the rest are errors', () => {
+		assert.strictEqual(failureSeverity('Rate limited'), 'warning');
+		assert.strictEqual(failureSeverity('fetch failed: ECONNRESET'), 'warning');
+		assert.strictEqual(failureSeverity('Provider returned 400'), 'error');
+		assert.strictEqual(failureSeverity(undefined), 'error');
+	});
+
+	test('the body is the exact error, or what it means when it only repeats the title', () => {
+		assert.strictEqual(failureBody('Rate limited', 'Rate limited'), 'The provider is limiting requests right now. Wait a moment, then try again or resume.');
+		assert.strictEqual(failureBody('Something went wrong', 'Provider returned 400: bad tool schema'), 'Provider returned 400: bad tool schema');
+		assert.strictEqual(failureBody('Something went wrong', undefined), undefined);
+	});
+});
+

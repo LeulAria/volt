@@ -1356,146 +1356,157 @@ button.volt-tr-subagent-head:hover .volt-tr-chevron,
 	overflow-wrap: anywhere;
 }
 
-/* Run trays: Cursor's error tray (title, exact error, request id, quiet actions), also used for supervisor findings. */
+/*
+ * Run trays, the chat's notice parts: an error, a supervisor's finding, Volt Guard, a cloud result.
+ * A severity icon and the title on one line with icon actions at its end (Copy Request ID,
+ * Dismiss), the body indented under the title, then Volt's buttons. The surface stays near-opaque
+ * (a chat background must not run through the text) and takes a faint wash of the severity colour.
+ */
 
 .volt-agent-run-tray {
 	display: flex;
 	flex-direction: column;
-	gap: 2px;
+	gap: 4px;
 	min-width: 0;
-	padding: 8px 8px 8px 12px;
-	border-radius: 12px;
-	border: 1px solid var(--volt-md-stroke-faint);
-	background: var(--volt-md-card-bg);
-	box-shadow: 0 0 8px 2px rgba(0, 0, 0, 0.06);
+	padding: 10px 10px 12px 12px;
+	border-radius: 6px;
+	border: 1px solid var(--vscode-chat-requestBorder, var(--vscode-widget-border, color-mix(in srgb, var(--vscode-foreground) 10%, transparent)));
+	background: color-mix(in srgb, var(--vscode-foreground) 2.5%, var(--volt-agent-window-bg-base, var(--vscode-editor-background)));
 	font-size: 13px;
-	line-height: 18px;
-	letter-spacing: -0.08px;
+	line-height: 19px;
+}
+
+.volt-agent-run-tray.failed.severity-error {
+	border-color: color-mix(in srgb, var(--vscode-editorError-foreground) 30%, transparent);
+	background: color-mix(in srgb, var(--vscode-editorError-foreground) 5%, var(--volt-agent-window-bg-base, var(--vscode-editor-background)));
+}
+
+.volt-agent-run-tray.failed.severity-warning,
+.volt-agent-run-tray.supervision {
+	border-color: color-mix(in srgb, var(--vscode-editorWarning-foreground) 28%, transparent);
+	background: color-mix(in srgb, var(--vscode-editorWarning-foreground) 4%, var(--volt-agent-window-bg-base, var(--vscode-editor-background)));
+}
+
+/* Everything under the header lines up with the title, past the icon. */
+.volt-agent-run-tray > :not(.volt-agent-run-tray-head) {
+	margin-left: 24px;
 }
 
 .volt-agent-run-tray-head {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: 8px;
 	min-width: 0;
-	min-height: 20px;
+	min-height: 22px;
 }
 
 .volt-agent-run-tray-icon {
 	flex: none;
 	display: inline-flex;
-	color: var(--vscode-editorWarning-foreground);
+	width: 16px;
+	justify-content: center;
+	color: var(--vscode-icon-foreground);
 }
 
-.volt-agent-run-tray-icon .codicon {
-	font-size: 13px;
+.volt-agent-run-tray .volt-agent-run-tray-icon .codicon[class*='codicon-'] {
+	font-size: 16px;
 }
+
+.volt-agent-run-tray.failed.severity-error .volt-agent-run-tray-icon .codicon[class*='codicon-'] { color: var(--vscode-editorError-foreground); }
+.volt-agent-run-tray.failed.severity-warning .volt-agent-run-tray-icon .codicon[class*='codicon-'],
+.volt-agent-run-tray.supervision .volt-agent-run-tray-icon .codicon[class*='codicon-'] { color: var(--vscode-editorWarning-foreground); }
 
 .volt-agent-run-tray.sandbox {
 	margin-top: 5px;
 }
 
-.volt-agent-run-tray.failed .volt-agent-run-tray-title {
-	color: var(--vscode-errorForeground);
-}
-
 .volt-agent-run-tray-title {
 	flex: 1;
 	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 600;
 	line-height: 20px;
-	color: var(--volt-md-fg);
+	color: var(--vscode-foreground);
 }
 
-.volt-agent-run-tray-dismiss {
+/* Header actions: VS Code's toolbar icons. */
+.volt-agent-run-tray-icon-btn {
 	flex: none;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 20px;
-	height: 20px;
+	width: 22px;
+	height: 22px;
 	padding: 0;
 	border: 0;
-	border-radius: 50%;
+	border-radius: 5px;
 	background: none;
-	color: var(--volt-md-fg-tertiary);
+	color: var(--vscode-icon-foreground);
 	cursor: pointer;
 }
 
-.volt-agent-run-tray-dismiss:hover {
-	background: var(--volt-md-fill);
-	color: var(--volt-md-fg);
+.volt-agent-run-tray-icon-btn:hover {
+	background: var(--vscode-toolbar-hoverBackground);
 }
 
-.volt-agent-run-tray-dismiss .codicon {
-	font-size: 12px;
+.volt-agent-run-tray-icon-btn:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
 }
 
-.volt-agent-run-tray-detail,
-.volt-agent-run-tray-request {
-	color: var(--volt-md-fg-secondary);
+.volt-agent-run-tray .volt-agent-run-tray-icon-btn .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+.volt-agent-run-tray .volt-agent-run-tray-icon-btn.done .codicon[class*='codicon-'] {
+	color: var(--vscode-testing-iconPassed, #73c991);
+}
+
+.volt-agent-run-tray-detail {
+	color: color-mix(in srgb, var(--vscode-foreground) 88%, transparent);
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
-	padding-right: 4px;
 }
 
+/* "Request ID" and the id in the code font, quiet; selectable for a bug report. */
 .volt-agent-run-tray-request {
-	color: var(--volt-md-fg-tertiary);
-	font-variant-numeric: tabular-nums;
+	display: flex;
+	gap: 6px;
+	min-width: 0;
+	font-size: 12px;
+	line-height: 18px;
+	color: var(--vscode-descriptionForeground);
+	user-select: text;
+}
+
+.volt-agent-run-tray-request .value {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: var(--monaco-monospace-font, ui-monospace, monospace);
+	font-size: 11.5px;
 }
 
 .volt-agent-run-tray-actions {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	justify-content: flex-end;
 	gap: 6px;
-	padding-top: 8px;
+	padding-top: 6px;
 }
 
-.volt-agent-run-tray-btn {
-	height: 22px;
-	padding: 0 8px;
-	border: 1px solid transparent;
-	border-radius: 6px;
-	font: inherit;
-	font-size: 13px;
-	line-height: 20px;
-	white-space: nowrap;
-	cursor: pointer;
+/* Volt's buttons, at the size of a chat confirmation's. */
+.monaco-workbench .volt-agent-run-tray .volt-button {
+	height: 24px;
+	padding: 0 10px;
+	font-size: 12.5px;
 }
 
-.volt-agent-run-tray-btn:focus-visible {
-	outline: 1px solid var(--vscode-focusBorder);
-	outline-offset: 1px;
-}
-
-.volt-agent-run-tray-btn.primary {
-	background: oklch(0.681 0.131 252.629);
-	color: oklch(0.226 0.013 264.284);
-}
-
-.volt-agent-run-tray-btn.primary:hover {
-	background: color-mix(in srgb, #f0f0f0 10%, oklch(0.681 0.131 252.629));
-}
-
-.volt-agent-run-tray-btn.secondary {
-	background: var(--volt-md-fill);
-	color: var(--volt-md-fg);
-}
-
-.volt-agent-run-tray-btn.secondary:hover {
-	background: color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
-}
-
-.volt-agent-run-tray-btn.text {
-	padding: 0 4px;
-	background: none;
-	color: var(--volt-md-fg-tertiary);
-}
-
-.volt-agent-run-tray-btn.text:hover {
-	color: var(--volt-md-fg);
-	background: var(--volt-md-fill);
+.monaco-workbench .volt-agent-run-tray .volt-button.volt-button-ghost {
+	padding: 0 6px;
 }
 
 /* "Stopped" / "Interrupted" at the end of a turn that did not finish. */
@@ -1551,6 +1562,13 @@ button.volt-tr-subagent-head:hover .volt-tr-chevron,
 
 .volt-agent-run-marker-label {
 	margin-right: 4px;
+}
+
+/* The marker's Resume and Try again: quiet text buttons, close together. */
+.monaco-workbench .volt-agent-run-marker .volt-button {
+	height: 22px;
+	padding: 0 6px;
+	font-size: 12.5px;
 }
 
 /*

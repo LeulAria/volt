@@ -9,7 +9,12 @@
  */
 .volt-agent-run-tray.sandbox {
 	gap: 0;
-	padding: 10px 10px 10px 12px;
+}
+
+/* Volt Guard's shield in the warning tone, like VS Code's own security prompts. */
+.volt-agent-run-tray.sandbox {
+	border-color: color-mix(in srgb, var(--vscode-editorWarning-foreground) 28%, transparent);
+	background: color-mix(in srgb, var(--vscode-editorWarning-foreground) 4%, var(--volt-agent-window-bg-base, var(--vscode-editor-background)));
 }
 
 .volt-agent-run-tray.sandbox .volt-agent-run-tray-icon {
@@ -24,11 +29,12 @@
 .volt-agent-run-tray.sandbox .volt-agent-run-tray-title {
 	font-size: 12px;
 	font-weight: 500;
-	color: var(--volt-md-fg-secondary, var(--vscode-descriptionForeground));
+	letter-spacing: 0.01em;
+	color: var(--vscode-descriptionForeground);
 }
 
 .volt-sandbox-denial-title {
-	padding-top: 6px;
+	padding-top: 2px;
 	font-size: 13px;
 	font-weight: 600;
 	line-height: 18px;

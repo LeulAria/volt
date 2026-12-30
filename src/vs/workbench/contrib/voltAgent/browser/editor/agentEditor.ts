@@ -142,6 +142,7 @@ import { OPEN_RUN_GROUP_COMMAND_ID } from '../runGroups/agentRunGroupCommands.js
 import { OPEN_VOLT_SETTINGS_COMMAND_ID } from '../../../voltSettings/browser/voltSettingsEditorInput.js';
 import { IVoltTrustService } from '../../../../services/voltTrust/common/voltTrust.js';
 import { renderSandboxDenialCard } from './sandboxDenialCard.js';
+import { voltButtonClasses } from '../chrome/voltButton.js';
 import { DomScrollableElement } from '../../../../../base/browser/ui/scrollbar/scrollableElement.js';
 import { EditorPane } from '../../../../browser/parts/editor/editorPane.js';
 import { IEditorOpenContext } from '../../../../common/editor.js';
@@ -265,7 +266,7 @@ import type { IProofFrameComment } from '../proof/agentProofCard.js';
 import { adoptVisualFrames, parkVisualFrames } from '../visuals/agentVisuals.js';
 import { OPEN_CANVAS_COMMAND_ID } from '../visuals/canvas/canvasCard.js';
 import { AgentSegment, IAgentActivityItem, IAgentCompaction, IPlanBlock, isCompactCommand, SupervisionKind } from '../blocks/agentBlocks.js';
-import { composerTasks, createdPlanPrompt, IAgentTodoStep, IRunEndTray, ITasksCard, ITasksCardItem, ITasksUpdatePending, ITurnFileChange, PLANNING_PHRASE, runEndTray, STATUS_ROTATE_MS, STATUS_SWAP_MS, streamingActivityLines, SupervisionAction, supervisionActions, supervisionTitle, TASKS_UPDATE_TIMEOUT_MS, todoChecklist, turnFileChanges } from '../chrome/agentTimeline.js';
+import { composerTasks, createdPlanPrompt, failureBody, failureSeverity, IAgentTodoStep, IRunEndTray, ITasksCard, ITasksCardItem, ITasksUpdatePending, ITurnFileChange, PLANNING_PHRASE, runEndTray, STATUS_ROTATE_MS, STATUS_SWAP_MS, streamingActivityLines, SupervisionAction, supervisionActions, supervisionTitle, TASKS_UPDATE_TIMEOUT_MS, todoChecklist, turnFileChanges } from '../chrome/agentTimeline.js';
 import { AgentArtifactCard } from '../artifacts/agentArtifactCard.js';
 import { EXPORT_DECK_POWERPOINT_COMMAND_ID, isPagePath, PLAY_PAGE_COMMAND_ID } from '../artifacts/agentPageActions.js';
 import { IAgentArtifactService } from '../artifacts/agentArtifactService.js';
@@ -6331,17 +6332,10 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		icon.appendChild(renderIcon(kind === 'loop' ? Codicon.sync : kind === 'stall' ? Codicon.watch : Codicon.debugPause));
 		const heading = supervisionTitle(kind);
 		this.setSearchableText(append(head, $('span.volt-agent-run-tray-title')), heading);
-		const dismiss = append(head, $('button.volt-agent-run-tray-dismiss')) as HTMLButtonElement;
-		dismiss.type = 'button';
-		dismiss.setAttribute('aria-label', localize('voltAgent.tray.dismiss', "Dismiss"));
-		setAgentTooltip(dismiss, localize('voltAgent.tray.dismiss', "Dismiss"));
-		dismiss.appendChild(renderIcon(Codicon.close));
-		this.threadListeners.add(addDisposableListener(dismiss, 'click', e => {
-			e.preventDefault();
-			e.stopPropagation();
+		this.appendTrayIconButton(head, Codicon.close, localize('voltAgent.tray.dismiss', "Dismiss"), () => {
 			message.blockState[`tr:dismiss:${part.id}`] = { expanded: true };
 			this.rerenderExchangeOf(message);
-		}));
+		});
 		const detail = append(tray, $('.volt-agent-run-tray-detail'));
 		// The runtime's own words; its title is dropped when it only repeats the heading ("Agent looping detected").
 		this.setSearchableText(detail, [part.title.trim() === heading ? undefined : part.title, part.description].filter(Boolean).join('\n'));
@@ -6364,17 +6358,10 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		const icon = append(head, $('span.volt-agent-run-tray-icon'));
 		icon.appendChild(createVoltGuardIcon());
 		this.setSearchableText(append(head, $('span.volt-agent-run-tray-title')), localize('voltAgent.sandbox.title', "Volt Guard"));
-		const dismiss = append(head, $('button.volt-agent-run-tray-dismiss')) as HTMLButtonElement;
-		dismiss.type = 'button';
-		dismiss.setAttribute('aria-label', localize('voltAgent.tray.dismiss', "Dismiss"));
-		setAgentTooltip(dismiss, localize('voltAgent.tray.dismiss', "Dismiss"));
-		dismiss.appendChild(renderIcon(Codicon.close));
-		this.threadListeners.add(addDisposableListener(dismiss, 'click', e => {
-			e.preventDefault();
-			e.stopPropagation();
+		this.appendTrayIconButton(head, Codicon.close, localize('voltAgent.tray.dismiss', "Dismiss"), () => {
 			message.blockState[`tr:dismiss:${partId}`] = { expanded: true };
 			this.rerenderExchangeOf(message);
-		}));
+		});
 		// What was blocked: the words plain, the host, path or program in the code font.
 		const what = append(tray, $('.volt-agent-run-tray-detail.volt-sandbox-denial-title'));
 		const TARGET = '\u0000';
@@ -6494,7 +6481,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		if (tray.kind !== 'failed') {
 			const marker = append(parent, $(`.volt-agent-run-marker.${tray.kind}`));
 			const icon = append(marker, $('span.volt-agent-run-marker-icon'));
-			icon.appendChild(renderIcon(tray.kind === 'stopped' ? Codicon.debugStop : Codicon.debugDisconnect));
+			icon.appendChild(renderIcon(tray.kind === 'stopped' ? Codicon.stopCircle : Codicon.debugDisconnect));
 			this.setSearchableText(append(marker, $('span.volt-agent-run-marker-label')), tray.title);
 			if (tray.canResume) {
 				this.appendTrayButton(marker, localize('voltAgent.resume', "Resume"), localize('voltAgent.resume.hint', "Continue from what this turn already did"), 'text', () => this.continueTurn(this.resumePrompt(message), localize('voltAgent.resume.display', "Resume")));
@@ -6507,30 +6494,39 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			}
 			return;
 		}
-		const card = append(parent, $('.volt-agent-run-tray.failed'));
+		// The chat's error part: a severity icon and the title, the exact error (or what it means when
+		// it only repeats the title), the run id, then what the user can do.
+		const severity = failureSeverity(tray.detail);
+		const card = append(parent, $(`.volt-agent-run-tray.failed.severity-${severity}`));
 		card.setAttribute('role', 'alert');
 		const head = append(card, $('.volt-agent-run-tray-head'));
+		append(head, $('span.volt-agent-run-tray-icon')).appendChild(renderIcon(severity === 'warning' ? Codicon.warning : Codicon.error));
 		this.setSearchableText(append(head, $('span.volt-agent-run-tray-title')), tray.title);
-		const detail = append(card, $('.volt-agent-run-tray-detail'));
-		this.setSearchableText(detail, tray.detail ?? '');
-		if (tray.requestId) {
-			const id = append(card, $('.volt-agent-run-tray-request'));
-			this.setSearchableText(id, localize('voltAgent.requestId', "Request ID: {0}", tray.requestId));
-		}
-		const row = append(card, $('.volt-agent-run-tray-actions'));
 		if (tray.requestId) {
 			const requestId = tray.requestId;
-			const copy = this.appendTrayButton(row, localize('voltAgent.copyRequestId', "Copy Request ID"), localize('voltAgent.copyRequestId.hint', "Copy the run id for a bug report"), 'text', () => {
+			const copy = this.appendTrayIconButton(head, Codicon.copy, localize('voltAgent.copyRequestId', "Copy Request ID"), () => {
 				void this.clipboardService.writeText(requestId).then(() => {
-					copy.textContent = localize('voltAgent.copied', "Copied");
+					copy.replaceChildren(renderIcon(Codicon.check));
+					copy.classList.add('done');
 					this.threadListeners.add(disposableTimeout(() => {
 						if (copy.isConnected) {
-							copy.textContent = localize('voltAgent.copyRequestId', "Copy Request ID");
+							copy.replaceChildren(renderIcon(Codicon.copy));
+							copy.classList.remove('done');
 						}
 					}, 1500));
 				});
 			});
 		}
+		const body = failureBody(tray.title, tray.detail);
+		if (body) {
+			this.setSearchableText(append(card, $('.volt-agent-run-tray-detail')), body);
+		}
+		if (tray.requestId) {
+			const id = append(card, $('.volt-agent-run-tray-request'));
+			append(id, $('span.label')).textContent = localize('voltAgent.requestIdLabel', "Request ID");
+			this.setSearchableText(append(id, $('span.value')), tray.requestId);
+		}
+		const row = append(card, $('.volt-agent-run-tray-actions'));
 		if (tray.canRetry) {
 			this.appendTrayButton(row, localize('voltAgent.tryAgain', "Try again"), localize('voltAgent.tryAgain.hint', "Send this prompt again"), tray.canResume || tray.canContinueDifferently ? 'secondary' : 'primary', () => this.retryLastTurn());
 		}
@@ -6548,6 +6544,9 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			this.appendTrayButton(row, retrySubagent.label, retrySubagent.tooltip, 'primary', retrySubagent.run);
 		}
 		this.appendSandboxRefusedActions(row, message);
+		if (!row.childElementCount) {
+			row.remove();
+		}
 	}
 
 	/**
@@ -6602,11 +6601,28 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		};
 	}
 
+	/** A tray's button: Volt's own (primary, secondary, or ghost for a quiet text action). */
 	private appendTrayButton(parent: HTMLElement, label: string, tooltip: string, variant: 'primary' | 'secondary' | 'text', run: () => void): HTMLButtonElement {
 		const button = append(parent, $(`button.volt-agent-run-tray-btn.${variant}`)) as HTMLButtonElement;
+		button.classList.add(...voltButtonClasses(variant === 'text' ? 'ghost' : variant));
 		button.type = 'button';
 		button.textContent = label;
 		setAgentTooltip(button, tooltip);
+		this.threadListeners.add(addDisposableListener(button, 'click', e => {
+			e.preventDefault();
+			e.stopPropagation();
+			run();
+		}));
+		return button;
+	}
+
+	/** An icon action in a tray's header (Copy Request ID, Dismiss), as VS Code's toolbars draw them. */
+	private appendTrayIconButton(head: HTMLElement, icon: ThemeIcon, label: string, run: () => void): HTMLButtonElement {
+		const button = append(head, $('button.volt-agent-run-tray-icon-btn')) as HTMLButtonElement;
+		button.type = 'button';
+		button.setAttribute('aria-label', label);
+		setAgentTooltip(button, label);
+		button.appendChild(renderIcon(icon));
 		this.threadListeners.add(addDisposableListener(button, 'click', e => {
 			e.preventDefault();
 			e.stopPropagation();

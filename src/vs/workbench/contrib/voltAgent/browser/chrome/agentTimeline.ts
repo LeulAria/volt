@@ -646,6 +646,8 @@ function joinText(left: string, right: string): string {
 const LOOP_RE = /\b(?:doom[\s-]?loop|looping|loop detected|stuck in a (?:loop|repeating)|repeating (?:the same|itself)|same tools? (?:were |was )?called|called the same tools?|identical tool batch|repeated (?:the same|identical) (?:call|calls|edit|edits|error|errors|step|steps|tool|tools))\b/i;
 const STALL_RE = /\b(?:stopped responding|not responding|no (?:response|output|activity|progress|updates?)\b[^.\n]{0,40}?\b(?:for|in|since)|stall(?:ed|ing)?|went quiet|has been quiet|idle for|silent for)\b/i;
 const BUDGET_RE = /\b(?:step limit|tool[- ]call (?:limit|budget)|budget|time limit|token limit|turn limit|wall[- ]clock)\b/i;
+/** A provider throttling requests: "Rate limited", HTTP 429, "Too many requests". */
+const RATE_LIMIT_RE = /\b(?:rate[ -]?limit(?:ed|s)?|too many requests|429)\b/i;
 const CONNECTION_RE = /\b(?:ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|network|fetch failed|connection (?:reset|closed|refused|lost|failed|error)|disconnected)\b/i;
 
 /**
@@ -769,6 +771,9 @@ export function failureTitle(message: string | undefined): string {
 	if (kind === 'budget') {
 		return localize('voltAgent.run.budgetTitle', "Paused at a limit");
 	}
+	if (RATE_LIMIT_RE.test(text)) {
+		return localize('voltAgent.run.rateLimitTitle', "Rate limited");
+	}
 	if (CONNECTION_RE.test(text)) {
 		return localize('voltAgent.run.connectionTitle', "Connection failed");
 	}
@@ -779,6 +784,32 @@ export function failureTitle(message: string | undefined): string {
 		return localize('voltAgent.run.sandboxTitle', "Sandbox unavailable");
 	}
 	return localize('voltAgent.run.errorTitle', "Something went wrong");
+}
+
+/** How a run error is marked: a warning when waiting or retrying fixes it (a limit, a dropped connection), else an error. */
+export function failureSeverity(message: string | undefined): 'error' | 'warning' {
+	const text = message ?? '';
+	const kind = classifySupervisionNotice(text);
+	return kind === 'budget' || kind === 'stall' || RATE_LIMIT_RE.test(text) || CONNECTION_RE.test(text) || isUsageLimitText(text) ? 'warning' : 'error';
+}
+
+/**
+ * The error tray's body. The exact error, unless it only repeats the title ("Rate limited" under
+ * "Rate limited"): then what it means and what to do, in Volt's words.
+ */
+export function failureBody(title: string, detail: string | undefined): string | undefined {
+	const text = detail?.trim();
+	const same = !text || text.replace(/[.!\s]+$/, '').toLowerCase() === title.toLowerCase();
+	if (!same) {
+		return text;
+	}
+	if (RATE_LIMIT_RE.test(title)) {
+		return localize('voltAgent.run.rateLimitBody', "The provider is limiting requests right now. Wait a moment, then try again or resume.");
+	}
+	if (CONNECTION_RE.test(title)) {
+		return localize('voltAgent.run.connectionBody', "The connection to the agent dropped. Check your network, then try again.");
+	}
+	return text;
 }
 
 export type SupervisionAction = 'continueDifferently' | 'resume' | 'continue' | 'stop';
