@@ -1,5 +1,6 @@
 import Link from "fumadocs-core/link";
 import type { ReactNode } from "react";
+import { HomeBook } from "@/components/docs/homeBook";
 import { DocsSearchButton } from "@/components/docs/topBar";
 import { BrandIcon } from "@/components/landing/brandIcons";
 import { appVersion } from "@/lib/shared";
@@ -131,12 +132,7 @@ export function DocsHomeIntro() {
           </ul>
         </div>
         <div className="docs-home-stage" aria-hidden="true">
-          <img
-            src="/showcase/volt-window-sidebar.webp"
-            alt=""
-            width={1500}
-            height={1241}
-          />
+          <HomeBook />
         </div>
       </section>
 

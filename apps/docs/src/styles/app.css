@@ -2174,27 +2174,328 @@ html.dark:has(.docs-shell) #nd-sidebar {
   border-color: var(--docs-strong-border);
 }
 
-/* Volt's window, set into the stage and running off its right and bottom edges */
+/*
+ * A book of Volt screens on a pale table, like a print mock-up: it opens, its pages turn, then it
+ * riffles shut (homeBook.tsx). Each leaf turns on its left edge, the spine. Sizes inside the book
+ * are in cqw so the type scales with it.
+ */
 .docs-home-stage {
   position: relative;
   aspect-ratio: 21 / 17;
   overflow: hidden;
-  background: linear-gradient(150deg, #1c3348, #101c1c 55%, #0c1110);
+  background: #ebebe9;
   border: 1px solid var(--color-fd-border);
   border-radius: 20px;
 }
 
-.docs-home-stage img {
+.book-table {
   position: absolute;
-  top: 11%;
-  left: 9%;
-  width: auto;
-  max-width: none;
-  height: 104%;
-  border-radius: 10px;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.book {
+  position: relative;
+  width: 84%;
+  aspect-ratio: 3 / 2;
+  container-type: inline-size;
+  translate: -25% 0;
+  transition: translate 1100ms cubic-bezier(0.45, 0.05, 0.25, 1);
+}
+
+.book.open {
+  translate: 0 0;
+}
+
+.book-shadow {
+  position: absolute;
+  top: 2%;
+  bottom: -1%;
+  left: 50%;
+  right: 0;
   box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.12),
-    0 24px 60px -12px rgb(0 0 0 / 0.6);
+    0 1.6cqw 3.2cqw -0.6cqw rgb(20 20 20 / 0.35),
+    0 0.3cqw 0.6cqw rgb(20 20 20 / 0.18);
+  transition: left 1100ms cubic-bezier(0.45, 0.05, 0.25, 1);
+}
+
+.book.open .book-shadow {
+  left: 0;
+}
+
+.book-base,
+.book-leaf {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 50%;
+  height: 100%;
+}
+
+.book-leaf {
+  transform-origin: 0 50%;
+  transform-style: preserve-3d;
+  transform: perspective(2600px) rotateY(0deg);
+  transition-property: transform;
+  transition-timing-function: cubic-bezier(0.45, 0.05, 0.25, 1);
+}
+
+.book-leaf.turned {
+  transform: perspective(2600px) rotateY(-180deg);
+}
+
+.book-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  backface-visibility: hidden;
+}
+
+.book-face.back {
+  transform: rotateY(180deg);
+}
+
+/* The light falls off as a page lifts and lands. */
+.book-face::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.22), rgb(0 0 0 / 0.04) 60%, rgb(255 255 255 / 0.08));
+}
+
+.book-face.back::before {
+  background: linear-gradient(270deg, rgb(0 0 0 / 0.22), rgb(0 0 0 / 0.04) 60%, rgb(255 255 255 / 0.08));
+}
+
+.book-leaf.moving .book-face::before {
+  animation: book-lift var(--book-turn, 1100ms) ease-in-out;
+}
+
+@keyframes book-lift {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 1; }
+}
+
+/* The fold: a shadow along the spine on every inside page. */
+.book-face.front::after,
+.book-base::after,
+.book-face.back::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.03) 7%, transparent 14%);
+}
+
+.book-face.back::after {
+  background: linear-gradient(270deg, rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.03) 7%, transparent 14%);
+}
+
+.book-face.front:has(> .book-cover)::after {
+  display: none;
+}
+
+.book-page {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: #141414;
+  font-family: var(--font-sans, system-ui), sans-serif;
+}
+
+.book-page img {
+  display: block;
+  max-width: none;
+}
+
+.book-paper {
+  background: #fbfbfa;
+}
+
+/* The cover: red, the bolt in the corner, the title running down the edge. */
+.book-cover,
+.book-inside {
+  background: #e4321f;
+}
+
+.book-cover-mark {
+  position: absolute;
+  top: 3.4cqw;
+  left: 3.4cqw;
+  width: auto;
+  height: 3cqw;
+  filter: brightness(0);
+}
+
+.book-cover-title {
+  position: absolute;
+  top: 3cqw;
+  right: 2.4cqw;
+  margin: 0;
+  writing-mode: vertical-rl;
+  font-family: Rockwell, "Roboto Slab", "Courier New", Georgia, serif;
+  font-size: 5.2cqw;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: #fff;
+}
+
+.book-cover-title .book-ink {
+  color: #141414;
+}
+
+.book-cover-title .book-sky {
+  color: #8fd3f4;
+}
+
+.book-inside-mark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: auto;
+  height: 2.6cqw;
+  translate: -50% -50%;
+  filter: brightness(0);
+}
+
+/* Contents: a short list, right of the middle, like a print book's. */
+.book-contents ul {
+  position: absolute;
+  top: 38%;
+  left: 46%;
+  right: 8%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 1.05cqw;
+  line-height: 1.9;
+}
+
+.book-contents li {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 0.08cqw solid rgb(0 0 0 / 0.1);
+}
+
+.book-contents li span:last-child {
+  color: #e4321f;
+}
+
+.book-folio {
+  position: absolute;
+  bottom: 2.2cqw;
+  right: 2.6cqw;
+  font-size: 0.85cqw;
+  color: rgb(0 0 0 / 0.45);
+}
+
+.book-bleed img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.book-inset-shot {
+  position: absolute;
+  top: 3.4cqw;
+  left: 3.4cqw;
+  right: 3.4cqw;
+  height: 52%;
+  overflow: hidden;
+  background: #111;
+}
+
+.book-inset-shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 0 0;
+}
+
+.book-label {
+  position: absolute;
+  top: 66%;
+  left: 3.4cqw;
+  margin: 0;
+  font-size: 0.95cqw;
+  color: #e4321f;
+}
+
+.book-title,
+.book-note-title {
+  position: absolute;
+  left: 3.4cqw;
+  right: 3.4cqw;
+  margin: 0;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.book-title {
+  top: 70%;
+  font-size: 2.1cqw;
+}
+
+.book-text {
+  position: absolute;
+  left: 3.4cqw;
+  right: 9cqw;
+  margin: 0;
+  font-size: 1.05cqw;
+  line-height: 1.5;
+  color: rgb(0 0 0 / 0.6);
+}
+
+.book-inset .book-text {
+  top: 76%;
+}
+
+.book-note-number {
+  position: absolute;
+  top: 3.4cqw;
+  left: 3.4cqw;
+  margin: 0;
+  font-size: 1cqw;
+  color: #e4321f;
+}
+
+.book-note-title {
+  top: 40%;
+  font-size: 4.4cqw;
+  line-height: 1;
+}
+
+.book-note .book-text {
+  top: 50%;
+}
+
+/* A screen on a coloured page. */
+.book-color {
+  display: grid;
+  place-items: center;
+}
+
+.book-color img {
+  width: 82%;
+  height: auto;
+  box-shadow: 0 1cqw 2.4cqw -0.6cqw rgb(0 0 0 / 0.45);
+}
+
+.book-tone-blue {
+  background: #2f45ef;
+}
+
+.book-tone-red {
+  background: #e4321f;
+}
+
+.book-tone-ink {
+  background: #141414;
 }
 
 .docs-home-heading {
