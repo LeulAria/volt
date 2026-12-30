@@ -4,145 +4,87 @@ description: >-
   Your first Volt chat from start to finish: add a project, pick an agent and a model, send a
   prompt, watch the steps, review Files Changed, keep or undo edits and commit.
 icon: Zap
+keywords: [getting started, tutorial, first chat, first prompt, open a folder, clone a repository, how to use volt]
 ---
 
-This page takes you from a fresh install to a first committed change. It takes about ten minutes and uses the names
-you see in the window.
+Go from a fresh install to a first committed change in about ten minutes.
 
 <Screenshot src="/docs/shots/get-started/quickstart.webp" alt="A finished first turn: the agent fixed a discount bug, ran the tests, and the Files Changed card lists cart.js" caption="Where this page ends up: a finished turn, ready to review." />
 
-## Before you start
+You need:
 
-- Volt is installed. If not, see [Install Volt](/docs/get-started/install).
-- You have a project folder, ideally a Git repository with at least one commit.
-- You have one way to run an agent: an agent CLI you are signed in to (Claude Code, Codex, Grok and others), an API
-  key, or a local model in Ollama or LM Studio.
+- Volt, [installed](/docs/get-started/install).
+- A project folder, ideally a Git repository with at least one commit.
+- One way to run an agent: an agent CLI you are signed in to, an API key, or a local model.
 
 ## 1. Connect an agent
 
-<Steps>
-<Step>
-
-### Open Volt Settings
-
 Press <kbd>⌘</kbd><kbd>,</kbd> (Windows, Linux: <kbd>Ctrl</kbd><kbd>,</kbd>), or click the gear at the bottom of the
-icon column on the left.
-
-</Step>
-<Step>
-
-### Choose how the agent runs
+icon column, and choose **Providers & Models**.
 
 | You have | Do this |
 | --- | --- |
-| An agent CLI such as Claude Code or Codex | Install it and sign in the way that tool documents. Volt finds it on your `PATH` and does not store its credentials. |
-| An API key | Add the key for OpenAI, Anthropic, Gemini, OpenRouter or an OpenAI-compatible endpoint. Keys go in the editor's secret storage, not in settings files. |
+| An agent CLI such as Claude Code, Codex or Grok | Install it and sign in the way that tool documents. Volt finds it on your `PATH` and does not store its credentials. |
+| An API key | Add it for OpenAI, Anthropic, Gemini, OpenRouter or an OpenAI-compatible endpoint. Keys go in the editor's secret storage, not in settings files. |
 | A local model | Start Ollama (`127.0.0.1:11434` by default) or LM Studio. |
 
-[Models and providers](/docs/agents/models-and-providers) covers each provider.
-
-</Step>
-</Steps>
+[Providers](/docs/providers) has a guide for each one.
 
 ## 2. Open a project
 
-<Steps>
-<Step>
-
-### Add the project
-
-Press <kbd>⌘</kbd><kbd>⌥</kbd><kbd>A</kbd> (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>A</kbd>) for **Add Project**, or click
+Press <kbd>⌥</kbd><kbd>⌘</kbd><kbd>A</kbd> (<kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>A</kbd>) for **Add Project**, or click
 **Open Workspace** at the top of the chat list. Choose a folder on this computer, a Git URL or a GitHub repository.
 
-</Step>
-<Step>
+<Screenshot src="/docs/shots/get-started/quickstart-3.webp" alt="The Open Workspace menu under the chat list header, with Local folders, New project, On This Mac and Git Repo" caption="Open Workspace: a local folder, a new project or a Git repository." />
 
-### Check it appears in the list
-
-The project shows in the chat list on the left. A repository you are cloning shows **Cloning** with a percentage
-until it is ready.
-
-</Step>
-</Steps>
+The project appears in the chat list. A repository you are cloning shows **Cloning** with a percentage until it is ready.
 
 ## 3. Start a chat
 
-<Steps>
-<Step>
+Press <kbd>⌘</kbd><kbd>N</kbd> (<kbd>Ctrl</kbd><kbd>N</kbd>) or click **New Chat**, then check the pickers around the
+composer:
 
-### Create the chat
-
-Press <kbd>⌘</kbd><kbd>N</kbd> (<kbd>Ctrl</kbd><kbd>N</kbd>), or click **New Chat**. The composer opens in the middle
-of the window.
-
-</Step>
-<Step>
-
-### Check the pickers under the composer
-
-| Picker | What to choose for a first chat |
+| Picker | For a first chat |
 | --- | --- |
 | Project (**Select project**) | The project you added. |
-| Branch | The branch to work on. Leave it as it is. |
+| Branch | Leave it as it is. |
 | **Run on** | Your computer (**This Mac** or **This PC**). **New Worktree** gives the chat an isolated copy of the repository instead. |
 | Model | The agent and model that answer. **Auto** lets Volt choose. |
-| Access | **Supervised**, so the agent asks before commands and file changes. The default is **Full access**, which does not ask. |
+| Access | **Supervised**, so the agent asks before commands and file changes. The default, **Full access**, does not ask. |
 
-</Step>
-<Step>
+<Screenshot src="/docs/shots/get-started/quickstart-4.webp" alt="The access menu open under the composer, listing Supervised, Auto-accept edits, Auto and Full access above the sandbox choices" caption="Pick Supervised to approve each command and edit." />
 
-### Send a prompt
-
-Type what you want, for example:
+Type what you want and press <kbd>Enter</kbd>, <kbd>⌘</kbd><kbd>Enter</kbd> (<kbd>Ctrl</kbd><kbd>Enter</kbd>) or
+**Send**:
 
 ```text
 Add a --version flag to the CLI and a test for it.
 ```
 
-Press <kbd>Enter</kbd> to **Send**. <kbd>⌘</kbd><kbd>Enter</kbd> (<kbd>Ctrl</kbd><kbd>Enter</kbd>) sends too.
-
-</Step>
-</Steps>
-
-<Callout type="info" title="Mention files">
-  Type `@` in the composer to attach a file, a folder, a terminal, another chat or a branch. See
-  [Composer](/docs/agents/composer).
-</Callout>
+Type `@` to attach a file, a folder, a terminal, another chat or a branch. See [Composer](/docs/agents/composer).
 
 ## 4. Watch the agent work
 
-The reply streams in as steps. Each step says what the agent is doing: **Thinking**, **Reading**, **Searching**,
-**Editing** or **Running**. Click a step to see the file it read, the diff it made or the command output.
+The reply streams in as steps: **Thinking**, **Reading**, **Searching**, **Editing** or **Running**. Click one to see
+the file it read, the diff it made or the command output.
 
 - **Stop** ends the turn.
-- Send another message while the agent works and it waits in the queue. See
-  [Queue and steering](/docs/agents/queue-and-steering).
-- In **Supervised** access the agent stops and asks before a command or a file change. Answer in the chat.
-- The **Progress** section of the side toolbar, at the right edge of the chat, shows the task list and background
-  work.
+- A message you send while the agent works [waits in the queue](/docs/agents/queue-and-steering).
+- In **Supervised** access the agent asks before a command or a file change. Answer in the chat.
+- **Progress** in the side toolbar, at the right edge of the chat, shows the task list and background work.
 
-When the turn ends, a chip above the composer says **Worked for** and how long it took.
+When the turn ends, **Worked for** shows how long it took.
 
 ## 5. Review the changes
 
 Every agent edit is pending until you decide.
 
+1. Under **Files Changed** in the reply, click a file to open its diff. **View as List** and **View as Tree** switch the
+   view.
+2. Choose **Keep** or **Undo** on each hunk.
+3. Or decide for everything: the bar above the composer has **Review**, **Keep All** and **Undo All**.
+
 <Screenshot src="/docs/shots/get-started/quickstart-2.webp" alt="A diff of an agent's edit with Keep and Undo on the changed lines" caption="Each change waits for Keep or Undo." />
-
-<Steps>
-<Step>
-
-### Open Files Changed
-
-The reply lists the files the turn touched under **Files Changed**. Switch between **View as List** and **View as
-Tree**, and click a file to open its diff.
-
-</Step>
-<Step>
-
-### Keep or undo each change
-
-In the diff, each hunk has **Keep** and **Undo**.
 
 | Action | macOS | Windows, Linux |
 | --- | --- | --- |
@@ -152,16 +94,8 @@ In the diff, each hunk has **Keep** and **Undo**.
 | Go to Next Agent Change | <kbd>⌥</kbd><kbd>F5</kbd> | <kbd>Alt</kbd><kbd>F5</kbd> |
 | Go to Previous Agent Change | <kbd>⇧</kbd><kbd>⌥</kbd><kbd>F5</kbd> | <kbd>Shift</kbd><kbd>Alt</kbd><kbd>F5</kbd> |
 
-</Step>
-<Step>
-
-### Or decide for everything at once
-
-The bar above the composer has **Review**, **Keep All** and **Undo All**. The **Changes** tab in the right panel has
-**Keep All**, **Undo All** and **Find Issues**, which asks an agent to look for problems in the turn.
-
-</Step>
-</Steps>
+The **Changes** tab in the right panel also has **Keep All** and **Undo All**, plus **Find Issues**, which asks an agent
+to look for problems in the turn.
 
 <Callout type="warn" title="What undo does not undo">
   Undo and checkpoints restore files in your project. They do not undo a push, a deploy or a database write. The Turn
@@ -170,39 +104,23 @@ The bar above the composer has **Review**, **Keep All** and **Undo All**. The **
 
 ## 6. Commit
 
-<Steps>
-<Step>
+1. Click the **Draft Commits** chip above the composer. Volt groups the changes into Conventional Commits.
+2. Untick the commits you do not want and edit a message if you like.
+3. Click **Commit**. If a Git hook fails, **Commit Without Hooks** commits again and skips the repository's hooks.
 
-### Open Draft Commits
+<Screenshot src="/docs/shots/get-started/quickstart-5.webp" alt="The commit review above the composer, with a drafted commit, its files and the Commit button" caption="Check the drafted commits before you make them." />
 
-Click the **Draft Commits** chip above the composer. Volt groups the changes into Conventional Commits.
+To share the work, use **Commit & Push** in the Changes header (commits every change and pushes) or
+**Push & Create PR** above the composer (opens the pull request form). See
+[Commits and pull requests](/docs/workspace/commits-and-pull-requests).
 
-</Step>
-<Step>
-
-### Pick and commit
-
-Untick the commits you do not want, edit a commit message if you like, and click **Commit**. **Commit Without Hooks**
-skips the repository's Git hooks.
-
-</Step>
-<Step>
-
-### Push or open a pull request
-
-**Commit & Push** in the Changes header commits every change and pushes. **Push & Create PR** above the composer
-opens the pull request form. See [Commits and pull requests](/docs/workspace/commits-and-pull-requests).
-
-</Step>
-</Steps>
-
-You can also commit from **Source Control** in the files sidebar, as in any VS Code editor.
+You can also commit from **Source Control** in the files sidebar, as in VS Code.
 
 ## Example: fix a failing test
 
-The same six steps on a real problem. `npm test` fails in `date.test.ts` and you do not know why.
+`npm test` fails in `date.test.ts` and you do not know why.
 
-1. Start a chat in the project and choose **Agent** mode.
+1. Start a chat in the project in **Agent** mode.
 2. Type `@`, pick the test file, and send:
 
    ```text
@@ -210,10 +128,10 @@ The same six steps on a real problem. `npm test` fails in `date.test.ts` and you
    code, not the test. Then run the whole suite.
    ```
 
-3. Watch the steps. **Running** shows the failing output, **Reading** and **Editing** show the fix, and a second
+3. Watch the steps: **Running** shows the failing output, **Reading** and **Editing** show the fix, and a second
    **Running** shows the suite. In **Supervised** access, approve the test command when asked.
-4. Open the changed file under **Files Changed** and check the diff. Choose **Keep**.
-5. The fix is right but you want one more case. Send a follow-up in the same chat:
+4. Open the changed file under **Files Changed**, check the diff and choose **Keep**.
+5. Ask for one more case in the same chat:
 
    ```text
    Add a test for February in a leap year.
@@ -221,17 +139,17 @@ The same six steps on a real problem. `npm test` fails in `date.test.ts` and you
 
 6. Choose **Keep All**, click **Draft Commits**, read the message and click **Commit**.
 
-You end with a fix, a new test and a commit. The Turn audit card under the reply shows whether "all tests pass" matches
-what the turn ran.
+You end with a fix, a new test and a commit. The Turn audit card shows whether "all tests pass" matches what the turn
+ran.
 
-## What to try next
+## Try next
 
 | Try | How |
 | --- | --- |
-| Plan before editing | Switch the composer mode to **Plan**. The agent proposes a plan card you approve first. See [Modes and access](/docs/agents/modes-and-access). |
-| Two agents at once | Start a second chat with **Run on** set to **New Worktree**. See [Worktrees and run groups](/docs/agents/worktrees-and-run-groups). |
-| Show the agent a page | Press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>B</kbd> (<kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>B</kbd>) for **Open Browser**. See [Browser](/docs/workspace/browser). |
-| A quick question on the side | Open **New Side Chat**. See [Side chats and subagents](/docs/agents/side-chats-and-subagents). |
+| Plan before editing | Switch the composer mode to [**Plan**](/docs/agents/modes-and-access). The agent proposes a plan card you approve first. |
+| Two agents at once | Start a second chat with **Run on** set to [**New Worktree**](/docs/agents/worktrees-and-run-groups). |
+| Show the agent a page | Press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>B</kbd> (<kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>B</kbd>) for [**Open Browser**](/docs/workspace/browser). |
+| A quick question on the side | Open [**New Side Chat**](/docs/agents/side-chats-and-subagents). |
 
 ## Next steps
 

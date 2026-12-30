@@ -1,0 +1,106 @@
+---
+title: Codex
+description: >-
+  Use OpenAI Codex in Volt with your ChatGPT plan: install the codex CLI with npm, sign in with codex login, verify,
+  pick a model, update and fix common problems.
+icon: brand:codex
+keywords: [openai codex, chatgpt plan, codex cli, codex login, gpt, npm install codex, chatgpt subscription]
+---
+
+**Codex** is OpenAI's coding agent. Volt runs your own `codex` command with its sign-in and plan. To pay per token with
+an API key instead, use [OpenAI](/docs/providers/openai).
+
+## Install
+
+Choose **Install** in Volt, or run the same command yourself. It needs npm.
+
+<Tabs items={["macOS and Linux", "Windows"]}>
+<Tab value="macOS and Linux">
+
+```bash
+npm install -g @openai/codex
+```
+
+</Tab>
+<Tab value="Windows">
+
+```powershell
+npm install -g @openai/codex
+```
+
+</Tab>
+</Tabs>
+
+## Sign in
+
+```bash
+codex login
+```
+
+Finish the sign-in in the browser. The credential stays with Codex.
+
+## Verify
+
+```bash
+codex --version
+codex login status
+```
+
+## Connect in Volt
+
+<Screenshot src="/docs/shots/providers/codex.webp" alt="Codex's page in Providers & Models: its status, version, command and connection details" caption="Codex in Volt Settings › Providers & Models." />
+
+<Steps>
+<Step>
+
+Open **Volt Settings › Providers & Models** and pick **Codex**.
+
+</Step>
+<Step>
+
+Follow the status:
+
+| Status | Do this |
+| --- | --- |
+| **Not installed** | Choose **Install**. |
+| **Installed · not signed in** | Choose **Sign In** and finish in the terminal and browser. |
+| **Signed in**, or your account and plan | Nothing. Codex is ready. |
+
+</Step>
+<Step>
+
+Start a chat and pick a Codex model under the composer.
+
+</Step>
+</Steps>
+
+## Models and options
+
+The picker lists the models Codex reports for your account. Options such as **Effort** show for the models that offer
+them. See
+[Reasoning effort and model options](/docs/agents/models-and-providers#reasoning-effort-and-model-options).
+
+## Update
+
+Choose **Update** on Codex's page, or run:
+
+```bash
+npm install -g @openai/codex@latest
+```
+
+## Troubleshooting
+
+- **The install did not finish:** check that `npm --version` works in a terminal, then choose **Retry Install**.
+- **Not installed, but `codex` works in your terminal:** make sure it is on your `PATH`, then restart Volt.
+- **The first chat does not start:** Volt reaches Codex through an adapter it starts with `npx`. Check that
+  `npx --version` works in a terminal.
+- **The sign-in stopped working:** choose **Sign in again** at the foot of Codex's page.
+- **The chat reads At usage limit:** wait for the reset or change model.
+
+## Next steps
+
+<Cards>
+  <Card title="Models and providers" href="/docs/agents/models-and-providers" description="Effort, model options and the default model." />
+  <Card title="Usage" href="/docs/agents/usage" description="See limits and when they reset." />
+  <Card title="OpenAI" href="/docs/providers/openai" description="Use OpenAI models with an API key." />
+</Cards>

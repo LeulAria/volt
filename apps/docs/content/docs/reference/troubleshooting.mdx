@@ -1,13 +1,14 @@
 ---
 title: Troubleshooting
 description: >-
-  Fixes for common Volt problems: installing and updating, agents and models, the sandbox, the agent
-  server, cloud machines, Volt Relay and volt-run. Where the logs are, and how to get help.
+  Fix common Volt problems by symptom: Volt will not open, an agent is not found, a command is blocked, chats do
+  not load, a phone cannot connect. Also where the logs are and how to report a bug.
 icon: LifeBuoy
+keywords: [error, not working, fix, logs, agent not found, chats not loading, reset profile, bug report]
 ---
 
-This page lists common problems by area with their fixes, then says where Volt keeps its logs and how to report a
-problem.
+Find what you see in the left column and do what the right one says. If nothing matches, read the [logs](#find-the-logs)
+or [get help](#get-help).
 
 ## Installing and updating
 
@@ -20,30 +21,45 @@ problem.
 
 The [install guide](/docs/get-started/install) has the full list.
 
-## Agents and models
+## Providers
 
 | What you see | What to do |
 | --- | --- |
-| No model to pick in a new chat | Connect an agent in **Volt Settings**: an agent CLI you are signed in to, an API key or a local model. See [Models and providers](/docs/agents/models-and-providers). |
-| An agent CLI is not found | Install it and sign in the way that tool documents, and make sure it is on your `PATH`. Then restart Volt. |
-| A chat reads **At usage limit** | Your plan with that provider is used up for now. Switch model, or sign in to a second Claude account and let Volt move to it. See [Accounts](/docs/agents/accounts). |
-| An MCP server shows **Needs sign-in** or an error | Hover it to see why. A server that wants a sign-in says so. |
-| Queued messages are not sent | The queue is paused, or the last run failed. Resume the queue from the queued messages card. See [Queue and steering](/docs/agents/queue-and-steering). |
-| An agent says it is done and you doubt it | Open the Turn audit under the reply. It matches each claim against what the turn ran. |
-| The agent keeps asking before every step | The chat is in Supervised. Pick another [access mode](/docs/security/access-and-permissions) or choose **Always Allow** on the prompt. |
+| No model to pick in a new chat | Connect one in **Volt Settings**: an agent CLI you are signed in to, an API key or a local model. |
+| An agent CLI is not found | Install it, sign in the way that tool documents, and make sure it is on your `PATH`. Then restart Volt. |
+| A chat reads **At usage limit** | Your plan is used up for now. Switch model, or sign in to a second Claude account and let Volt move to it. See [Accounts](/docs/agents/accounts). |
+
+Each provider's guide covers its own setup and sign-in:
+
+| Type | Guides |
+| --- | --- |
+| Agents | [Claude Code](/docs/providers/claude), [Codex](/docs/providers/codex), [Cursor](/docs/providers/cursor), [OpenCode](/docs/providers/opencode), [Antigravity](/docs/providers/antigravity), [Grok](/docs/providers/grok), [Kimi](/docs/providers/kimi), [Muse](/docs/providers/muse), [Pi](/docs/providers/pi), [fx](/docs/providers/fx) |
+| API keys | [Anthropic](/docs/providers/anthropic), [OpenAI](/docs/providers/openai), [OpenRouter](/docs/providers/openrouter), [Gemini](/docs/providers/gemini), [OpenAI-compatible](/docs/providers/openai-compatible) |
+| Local models | [Ollama](/docs/providers/ollama), [LM Studio](/docs/providers/lm-studio) |
+
+## Chats and agents
+
+| What you see | What to do |
+| --- | --- |
+| The agent asks before every step | The chat is in **Supervised**. Pick another [access mode](/docs/security/access-and-permissions) or choose **Always Allow** on the prompt. |
+| Queued messages are not sent | The queue is paused, or the last run failed. Resume it from the queued messages card. See [Queue and steering](/docs/agents/queue-and-steering). |
+| An agent says it is done and you doubt it | Open the **Turn audit** under the reply. It matches each claim against what the turn ran. |
+| An MCP server shows **Needs sign-in** or an error | Hover it to see why. See [MCP servers](/docs/customize/mcp-servers). |
+
+<Screenshot src="/docs/shots/reference/troubleshooting.webp" alt="The access picker open above the composer, with Supervised, Auto-accept edits, Auto and Full access" caption="Change how often a chat asks in the access picker." />
 
 ## Sandbox
 
 | What you see | What to do |
 | --- | --- |
-| A command fails inside a chat that works in your terminal | The chat is sandboxed. Look at the **Volt Guard** card in the chat, which says what was refused, and check the chat's sandbox level and network. |
+| A command fails in a chat but works in your terminal | The chat is sandboxed. The **Volt Guard** card says what was refused. Check the chat's sandbox level and network. |
 | "Blocked write to ..." | Choose **Allow Folder** on the card to let this chat write there. |
 | "Blocked `<host>`" | Choose **Allow Once** or **Allow for This Chat**, or turn the chat's network access on. |
 | A package install fails with the network off | Turn **Network access** on for the chat. Package registries are then reachable without asking. |
-| `git commit` works but hooks or `.git/config` cannot be changed | By design. A sandboxed chat cannot change git config, hooks or editor configs. Make that change yourself. |
+| `git commit` works but hooks or `.git/config` cannot be changed | By design. Make that change yourself. |
 | The agent cannot read `.env` or `~/.ssh` | By design. Credential files are denied in every sandboxed chat. |
 | A card stopped offering to allow something | It was refused twice or asked too often. Review it in **Settings > Access**. |
-| The agent does not start: "`~/.volt/sandbox.json` has an error" | Fix the JSON at the line named. Volt does not start a sandboxed process without rules you asked for. |
+| The agent does not start: "`~/.volt/sandbox.json` has an error" | Fix the JSON at the line named. |
 | The sandbox does not start on Linux | Install bubblewrap 0.12 or newer, plus `socat`. On Ubuntu 24.04 and later, allow unprivileged user namespaces for `bwrap`. |
 | The sandbox does not start in a container | Run the container with `--security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt systempaths=unconfined`. |
 | `pip3` or another `/usr/bin` shim fails on macOS | Some Xcode shims need a system service the sandbox denies. Use the tool from Homebrew or a version manager. |
@@ -58,10 +74,10 @@ The agent server runs your chats outside the window. Most "chat is not loading" 
 
 | What you see | What to do |
 | --- | --- |
-| "The Volt agent server did not start" | Read `agent-server.log` (see [Logs](#logs)). The last lines name the cause. |
+| "The Volt agent server did not start" | Read `agent-server.log` (see [Find the logs](#find-the-logs)). The last lines name the cause. |
 | Chats do not load, or a window stays disconnected | Run `npx volt-run status` to see whether the server is running and from which build. Then `npx volt-run stop` and reopen Volt. |
-| The port is taken | The server prefers one port per profile in the range 47100 to 47899. Stop the other process, or start with `npx volt-run --port <n>`. |
-| You want to watch the server | Run `npx volt-run --verbose`, which prints the server's log as it runs. |
+| The port is taken | The server prefers one port per profile, from 47100 to 47899. Stop the other process, or start with `npx volt-run --port <n>`. |
+| You want to watch the server | Run `npx volt-run --verbose`. |
 
 ### Example: chats do not load after an update
 
@@ -85,9 +101,19 @@ npx volt-run stop
 If the list is still empty, [open an issue](https://github.com/LeulAria/volt/issues/new/choose) with the `status` output
 and the end of the log.
 
-## Cloud machines and Volt Relay
+## Web and phone
 
-[Cloud machines](/docs/remote/cloud-machines) maps every setup check to its fix. The short version:
+| What you see | What to do |
+| --- | --- |
+| A phone cannot reach your computer | Start with `npx volt-run --host 0.0.0.0`, and put both devices on the same network. |
+| A pairing code is refused | Codes are valid for 10 minutes. Make a new one with `npx volt-run pair`. |
+| `volt-run` downloads a build though Volt is installed | The installed Volt is older than 0.0.6 and cannot sign a browser in. Update Volt. |
+| `volt-run` fails to start on a bare Linux server | Install the desktop libraries: `sudo apt install libgtk-3-0 libnss3 libgbm1 libasound2`. |
+| You want the downloaded builds gone | `npx volt-run clean`. |
+
+See [Web and phone](/docs/remote/web-and-phone) and the [command line reference](/docs/reference/cli#volt-run).
+
+## Cloud machines and Volt Relay
 
 | What you see | What to do |
 | --- | --- |
@@ -99,15 +125,7 @@ and the end of the log.
 | A runner does not appear | Check `VOLT_RELAY_URL` and the pairing code. A code is valid for 15 minutes: make another with `volt-relay pair --runner`. |
 | A relay pairing link is refused | It expired. Run `volt-relay pair` and paste the new link into **Connect to Relay…**. |
 
-## Web and phone
-
-| What you see | What to do |
-| --- | --- |
-| A phone cannot reach your computer | Start with `npx volt-run --host 0.0.0.0`, and put both devices on the same network. |
-| A pairing code is refused | Codes are valid for 10 minutes. Make a new one with `npx volt-run pair`. |
-| `volt-run` downloads a build though Volt is installed | The installed Volt is older than 0.0.6 and cannot sign a browser in. Update Volt. |
-| `volt-run` fails to start on a bare Linux server | Install the desktop libraries: `sudo apt install libgtk-3-0 libnss3 libgbm1 libasound2`. |
-| You want the downloaded builds gone | `npx volt-run clean`. |
+[Cloud machines](/docs/remote/cloud-machines) maps every setup check to its fix.
 
 ## Extensions
 
@@ -117,7 +135,7 @@ and the end of the log.
 | An extension stays off | Volt could not sandbox it, or its files changed since install. Choose **Run Without Sandbox** if you trust it, or reinstall it. |
 | An update is held | The publisher changed, its verification got worse, or it added permissions. Review and approve the update. |
 
-## Logs
+## Find the logs
 
 | Log | Where |
 | --- | --- |
@@ -128,20 +146,20 @@ and the end of the log.
 On a Mac the user data folder is `~/Library/Application Support/Volt`. Each release channel has its own.
 `npx volt-run status` prints the log's path for the current profile.
 
+<Screenshot src="/docs/shots/reference/troubleshooting-2.webp" alt="The Command Palette with Developer: Open Logs Folder typed in and selected" caption="Open the logs folder from the Command Palette." />
+
 <Callout type="warn" title="Before you share a log">
-  Logs can hold file paths and command output. Read a log and remove anything private before you attach it to an issue.
+  Logs can hold file paths and command output. Remove anything private before you attach one to an issue.
 </Callout>
 
-## Start again with a clean profile
+## Start with a clean profile
 
-To check whether a problem comes from your settings or data, start Volt with a separate, empty profile. Nothing in
-your real profile is touched.
+To check whether your settings or data cause a problem, start Volt with an empty profile. It has its own settings, chats,
+agent server, port and token, and your real profile is not touched.
 
 ```sh
 volt --user-data-dir /tmp/volt-clean
 ```
-
-A profile has its own settings, chats, agent server, port and token.
 
 ## Get help
 
@@ -153,7 +171,7 @@ A profile has its own settings, chats, agent server, port and token.
 
 <Cards>
   <Card title="FAQ" href="/docs/reference/faq" description="Short answers to common questions." />
-  <Card title="Sandbox" href="/docs/security/sandbox" description="Why a command was blocked, and how to allow it." />
+  <Card title="Providers" href="/docs/providers" description="Set up and sign in to each agent and model." />
   <Card title="Command line" href="/docs/reference/cli" description="volt-run status, stop, pair and clean." />
   <Card title="Install" href="/docs/get-started/install" description="Install and update Volt." />
 </Cards>

@@ -1,0 +1,112 @@
+---
+title: Claude
+description: >-
+  Use Claude Code in Volt with your Claude plan: install the claude CLI on macOS, Linux or Windows, sign in, verify,
+  pick a model, update and fix common problems.
+icon: brand:claude
+keywords: [claude code, anthropic, claude cli, claude subscription, claude auth login, opus, sonnet, install claude]
+---
+
+**Claude** in Volt is Claude Code, run through its own `claude` command, sign-in and plan. To pay per token with an API
+key instead, use [Anthropic](/docs/providers/anthropic).
+
+## Install
+
+Choose **Install** in Volt, or run the same command yourself.
+
+<Tabs items={["macOS and Linux", "Windows"]}>
+<Tab value="macOS and Linux">
+
+```bash
+curl -fsSL https://claude.ai/install.sh | bash
+```
+
+</Tab>
+<Tab value="Windows">
+
+Run it in PowerShell.
+
+```powershell
+irm https://claude.ai/install.ps1 | iex
+```
+
+</Tab>
+</Tabs>
+
+## Sign in
+
+```bash
+claude auth login
+```
+
+Finish the sign-in in the browser. The credential stays with Claude Code.
+
+## Verify
+
+```bash
+claude --version
+claude auth status
+```
+
+## Connect in Volt
+
+<Screenshot src="/docs/shots/providers/claude.webp" alt="Claude's page in Providers & Models: its status, version, command and connection details" caption="Claude in Volt Settings › Providers & Models." />
+
+<Steps>
+<Step>
+
+Open **Volt Settings › Providers & Models** and pick **Claude**.
+
+</Step>
+<Step>
+
+Follow the status:
+
+| Status | Do this |
+| --- | --- |
+| **Not installed** | Choose **Install**. |
+| **Installed · not signed in** | Choose **Sign In** and finish in the terminal and browser. |
+| **Signed in**, or your account and plan | Nothing. Claude is ready. |
+
+</Step>
+<Step>
+
+Start a chat and pick a Claude model under the composer.
+
+</Step>
+</Steps>
+
+## Models and options
+
+The picker lists the models Claude Code reports for your account. Where a model offers them, its menu has **Effort**,
+**Context**, **Fast mode** and **Reasoning**. See
+[Reasoning effort and model options](/docs/agents/models-and-providers#reasoning-effort-and-model-options).
+
+Claude is also the one agent with [several accounts](/docs/agents/accounts#several-claude-accounts): Volt can switch
+between them by hand or near a limit.
+
+## Update
+
+Choose **Update** on Claude's page, or run:
+
+```bash
+claude update
+```
+
+## Troubleshooting
+
+- **Not installed, but `claude` works in your terminal:** make sure it is on your `PATH`, then restart Volt.
+- **The first chat does not start:** Volt reaches Claude Code through an adapter it starts with `npx`. Check that
+  `npx --version` works in a terminal.
+- **The sign-in stopped working:** choose **Sign in again** at the foot of Claude's page.
+- **The chat reads At usage limit:** wait for the reset, change model or
+  [add a second account](/docs/agents/accounts#add-an-account).
+- **No Claude models in the picker:** turn on Claude's switch and the models under **Models**.
+
+## Next steps
+
+<Cards>
+  <Card title="Accounts" href="/docs/agents/accounts" description="Several Claude accounts and automatic switching." />
+  <Card title="Usage" href="/docs/agents/usage" description="Session and weekly limits, and when they reset." />
+  <Card title="Anthropic" href="/docs/providers/anthropic" description="Use Claude models with an API key." />
+</Cards>

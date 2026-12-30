@@ -1,74 +1,70 @@
 ---
 title: Tab prediction
 description: >-
-  Volt Tab shows ghost text in editors and in the agent composer and Tab accepts it. Choose the
-  prediction model, Eager or Subtle mode, partial accepts, auto imports, ignored files and the
-  composer prediction switch.
+  Ghost text in editors and in the agent composer that Tab accepts. Choose the prediction model, Eager or
+  Subtle mode, partial accepts, auto imports and ignored files, or turn it off.
 icon: Keyboard
+keywords: [autocomplete, code completion, ghost text, inline suggestions, volt tab, ai edit, disable suggestions]
 ---
 
-Tab prediction is ghost text wherever you type: code in any editor, and the next words in the agent composer. Press
-<kbd>Tab</kbd> to accept. This page covers both places and every option on the **Tab & Prediction** page of Volt
-Settings.
+Volt predicts what you type next: code in any editor, and words in the agent composer. Press <kbd>Tab</kbd> to accept.
 
 <Screenshot src="/docs/shots/agents/tab-prediction.webp" alt="The composer suggesting the next message as grey ghost text, with a Tab key hint" caption="Press Tab to take the suggested next message." />
 
+Every option is in Volt Settings, on the **Tab & Prediction** page.
+
+<Screenshot src="/docs/shots/agents/tab-prediction-2.webp" alt="The Tab and Prediction page of Volt Settings" caption="The Tab & Prediction page of Volt Settings." />
+
 ## In the agent composer
 
-While you type to the agent, Volt predicts the message in two stages.
+Prediction comes in two stages: at once, the next words from your own prompts; after a short pause, the rest of the sentence
+from the prediction model, which reads the chat and the clipboard. After a reply, Volt can also suggest your next message,
+shown with a **Tab** chip.
 
-1. At once, the rest of the word and the next words, from your own prompts.
-2. After a short pause, the rest of the sentence from the prediction model, which reads the chat and the clipboard.
-
-Press <kbd>Tab</kbd> to accept the ghost text. After a reply, Volt can also suggest your next message, shown with a
-**Tab** chip.
-
-| Option | What it does |
+| Option (under **Agent composer**) | What it does |
 | --- | --- |
 | **Predict the message** | Turns composer prediction on or off. |
-| **Pause before the model** | How long the typing stops, in milliseconds, before the prediction model is asked to finish the sentence. Suggestions from your prompts never wait. |
-
-Both are under **Agent composer** on the **Tab & Prediction** page.
+| **Pause before the model** | How long typing stops, in milliseconds, before the model finishes the sentence. Suggestions from your prompts never wait. |
 
 ## In editors
 
-**Volt Tab** gives context-aware, multi-line suggestions around your cursor based on recent edits.
+**Volt Tab** gives multi-line suggestions around your cursor, based on recent edits.
 
 | Option | What it does |
 | --- | --- |
 | **Volt Tab** | Turns suggestions in editors on or off. |
-| **Partial Accepts** | Accept the next word of a suggestion with a key. Each press takes one more word; <kbd>Tab</kbd> still takes all of it. Off, the key moves the cursor as usual. |
-| **Suggestions While Commenting** | Allow Tab to trigger while in a comment region. |
-| **Whitespace-Only Suggestions** | Suggest edits like new lines and indentation that modify whitespace only. |
-| **Imports** | Automatically import necessary modules for TypeScript. |
-| **Auto Import for Python** | Enable auto import for Python. This is a beta feature. |
-| **Ignored Files** | Glob patterns for files where Volt Tab will not suggest, separated by commas, for example `*.md, **/generated/**`. |
+| **Partial Accepts** | Accept a suggestion one word at a time with a key; <kbd>Tab</kbd> still takes all of it. Off, the key moves the cursor as usual. |
+| **Suggestions While Commenting** | Allow suggestions in comments. |
+| **Whitespace-Only Suggestions** | Suggest edits that change only new lines and indentation. |
+| **Imports** | Import necessary modules automatically for TypeScript. |
+| **Auto Import for Python** | The same for Python. A beta feature. |
+| **Ignored Files** | Glob patterns where Volt Tab will not suggest, separated by commas, for example `*.md, **/generated/**`. |
 
 ### Prediction mode
 
 | Mode | Behavior |
 | --- | --- |
 | **Eager** | Predicts while you type. |
-| **Subtle** | Only predicts on the explicit trigger, <kbd>Alt</kbd><kbd>{"\\"}</kbd>. |
+| **Subtle** | Predicts only when you press <kbd>Alt</kbd><kbd>{"\\"}</kbd>. |
 
-**Debounce** is an extra wait, in milliseconds, before a model request is sent. Lower is snappier; higher saves tokens
-while typing fast.
+**Debounce** is an extra wait, in milliseconds, before a model request is sent. Lower is snappier; higher saves tokens while
+you type fast.
 
 ### AI Edit
 
-**Volt: AI Edit** in the command palette asks what Volt should change, for example "rename getUser to fetchUser
-everywhere", and applies the edits in the open editor. When the prediction confidence is too low for a direct edit, or
-the model does not return a usable edit, the request is handed to the agent instead.
+Run **Volt: AI Edit** from the command palette and say what to change, for example "rename getUser to fetchUser everywhere".
+Volt applies the edits in the open editor. When confidence is too low, or the model returns no usable edit, the request goes
+to the agent instead.
 
 ### Example: add a field in several places
 
 You are adding `currency` to an `Order` type by hand.
 
 1. Add `currency: string;` to the type.
-2. Go to the function that builds an order and put the cursor after the last property. Volt Tab reads your recent edits,
-   so it can suggest the matching `currency` line. Press <kbd>Tab</kbd>.
-3. A longer suggestion is right at the start and wrong at the end. With **Partial Accepts** on, press
-   <kbd>⌘</kbd><kbd>→</kbd> (<kbd>Ctrl</kbd><kbd>→</kbd>) to take it word by word, and type the rest yourself.
+2. In the function that builds an order, put the cursor after the last property. Volt Tab reads your recent edits, so it can
+   suggest the matching line. Press <kbd>Tab</kbd>.
+3. A longer suggestion is right only at the start. With **Partial Accepts** on, press <kbd>⌘</kbd><kbd>→</kbd>
+   (<kbd>Ctrl</kbd><kbd>→</kbd>) to take it word by word.
 4. For the many places left, run **Volt: AI Edit** and type:
 
    ```text
@@ -77,58 +73,41 @@ You are adding `currency` to an `Order` type by hand.
 
 ## The prediction model
 
-<Screenshot src="/docs/shots/agents/tab-prediction-2.webp" alt="The Tab and Prediction page of Volt Settings" caption="The Tab & Prediction page of Volt Settings." />
-
-**Prediction model** chooses the model that writes the ghost text in editors and in the agent composer. It also cleans
-up dictation.
+**Prediction model** writes the ghost text in editors and the composer, and cleans up [dictation](/docs/agents/voice).
 
 | Choice | Meaning |
 | --- | --- |
 | **Auto** | The fastest model of the composer's provider. On a Claude login, a chat on Opus predicts with Haiku. |
 | A model you pick | That model, whatever the chat uses. |
 
-A coding agent answers predictions through one session that starts with Volt. API and local models, such as Ollama,
-answer faster still.
+A coding agent answers predictions through one session that starts with Volt. API and local models, such as Ollama, answer
+faster still.
 
-You can also set the prediction model from a model's own page: in **Settings > Providers & Models**, open the model and
-turn on **Tab predictions** under **Use for**. With it off, predictions follow the composer's model.
+You can also turn on **Tab predictions** under [**Use for**](/docs/agents/models-and-providers#the-default-model-and-other-jobs)
+on a model's own page. With it off, predictions follow the composer's model.
 
 <Callout type="info" title="What prediction sends">
-  Tab prediction is on by default. It sends the code around your cursor to the model you picked for it. To keep
-  predictions on your machine, pick a local model. See [Privacy](/docs/security/privacy).
+  Tab prediction is on by default and sends the code around your cursor to the prediction model. To keep predictions on your
+  machine, pick a local model. See [Privacy](/docs/security/privacy).
 </Callout>
 
 ## Check how predictions do
 
-Run **Volt: Tab Prediction Stats** from the command palette to see how predictions have performed.
+Run **Volt: Tab Prediction Stats** from the command palette.
 
 ## Turn prediction off
 
-<Steps>
-<Step>
+On the **Tab & Prediction** page:
 
-Open Volt Settings and choose **Tab & Prediction**.
-
-</Step>
-<Step>
-
-Turn off **Volt Tab** to stop suggestions in editors.
-
-</Step>
-<Step>
-
-Turn off **Predict the message** under **Agent composer** to stop suggestions in the composer.
-
-</Step>
-</Steps>
-
-To stop predictions only for some files, add glob patterns to **Ignored Files** instead.
+- **Editors:** turn off **Volt Tab**.
+- **Composer:** turn off **Predict the message** under **Agent composer**.
+- **Some files only:** add glob patterns to **Ignored Files**.
 
 ## Next steps
 
 <Cards>
   <Card title="The composer" href="/docs/agents/composer" description="Everything else the prompt box can do." />
-  <Card title="Models and providers" href="/docs/agents/models-and-providers" description="Set up a fast or local model for predictions." />
+  <Card title="Models and providers" href="/docs/agents/models-and-providers" description="Pick a fast or local model for predictions." />
   <Card title="Voice" href="/docs/agents/voice" description="The prediction model also cleans up dictation." />
   <Card title="Keyboard shortcuts" href="/docs/get-started/keyboard-shortcuts" description="Every shortcut in one place." />
 </Cards>

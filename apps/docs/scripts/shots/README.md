@@ -43,6 +43,17 @@ node apps/docs/scripts/shots/capture.mjs scene.json
 - Fill a surface with real content first (ask the agent to draw a board, write a note, run the server) instead of
   shooting an empty state.
 
+## The landing page tour
+
+The home page's "Click through volt." tour is captured the same way, by one script that runs a real agent turn on a
+throwaway clone of this repo and writes `public/tour/*.webp` and `src/lib/tour.json` (screens, step text, hotspots):
+
+```sh
+node apps/docs/scripts/tour/tour.mjs            # --keep leaves the test window open
+```
+
+Re-run it for each release. The step text, the prompt and the pull request it opens are at the top of `tour.mjs`.
+
 ## 3. Publish
 
 ```sh

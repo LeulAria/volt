@@ -1,0 +1,106 @@
+---
+title: Cursor
+description: >-
+  Use Cursor's coding agent in Volt with your Cursor plan: install the cursor-agent CLI, sign in, verify, pick a model,
+  update and fix common problems.
+icon: brand:cursor
+keywords: [cursor cli, cursor-agent, cursor agent, cursor login, cursor subscription, install cursor, early access]
+---
+
+**Cursor** in Volt is Cursor's command-line agent, `cursor-agent`, with its own sign-in and plan. You do not need the
+Cursor editor open. Cursor support is in **Early Access**.
+
+## Install
+
+Choose **Install** in Volt, or run the same command yourself.
+
+<Tabs items={["macOS and Linux", "Windows"]}>
+<Tab value="macOS and Linux">
+
+```bash
+curl https://cursor.com/install -fsS | bash
+```
+
+</Tab>
+<Tab value="Windows">
+
+Run it in PowerShell.
+
+```powershell
+irm 'https://cursor.com/install?win32=true' | iex
+```
+
+</Tab>
+</Tabs>
+
+## Sign in
+
+```bash
+cursor-agent login
+```
+
+Finish the sign-in in the browser. The credential stays with Cursor.
+
+## Verify
+
+```bash
+cursor-agent --version
+cursor-agent status
+```
+
+## Connect in Volt
+
+<Screenshot src="/docs/shots/providers/cursor.webp" alt="Cursor's page in Providers & Models: its status, version, command and connection details" caption="Cursor in Volt Settings › Providers & Models." />
+
+<Steps>
+<Step>
+
+Open **Volt Settings › Providers & Models** and pick **Cursor**.
+
+</Step>
+<Step>
+
+Follow the status:
+
+| Status | Do this |
+| --- | --- |
+| **Not installed** | Choose **Install**. |
+| **Installed · not signed in** | Choose **Sign In** and finish in the terminal and browser. |
+| **Signed in**, or your account | Nothing. Cursor is ready. |
+
+</Step>
+<Step>
+
+Start a chat and pick a Cursor model under the composer.
+
+</Step>
+</Steps>
+
+## Models and options
+
+The picker lists the models Cursor reports for your account. Options show for the models that offer them. For the rest,
+Volt may show **The agent chooses its own settings for this model.**
+
+## Update
+
+Choose **Update** on Cursor's page, or run:
+
+```bash
+cursor-agent update
+```
+
+## Troubleshooting
+
+- **Not installed, but you have the Cursor editor:** the editor is not the agent. Install `cursor-agent`.
+- **Not installed, but `cursor-agent` works in your terminal:** make sure it is on your `PATH`, then restart Volt.
+- **The sign-in stopped working:** choose **Sign in again** at the foot of Cursor's page.
+- **No Cursor models in the picker:** turn on Cursor's switch and the models under **Models**, then choose
+  **Check providers now**.
+
+## Next steps
+
+<Cards>
+  <Card title="Models and providers" href="/docs/agents/models-and-providers" description="Model options and the default model." />
+  <Card title="Usage" href="/docs/agents/usage" description="See what your agents spend." />
+  <Card title="All providers" href="/docs/providers" description="Every agent and model Volt supports." />
+</Cards>

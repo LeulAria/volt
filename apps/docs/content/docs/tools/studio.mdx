@@ -1,57 +1,35 @@
 ---
 title: Volt Studio
 description: >-
-  Volt Studio is a video and audio editor you share with agents: .voltstudio projects with a multitrack timeline, clips,
-  music, titles, effects, keyframes, export to MP4, the Video tab for single files, and the studio, video and
-  media_inspect tools agents use.
+  Edit video and audio with an agent: cut clips on a multitrack timeline, add music, titles, transitions and keyframes,
+  review proposed cuts, remove silences, reframe for phones and export to MP4.
 icon: Clapperboard
+keywords: [video editor, cut video, trim clip, remove silence, voltstudio, timeline, subtitles and titles, vertical video]
 ---
 
-Volt Studio is for editing video with agents: a video and audio editor you share with them. Ask for a rough cut and refine it by hand, or cut it
-yourself and ask the agent to balance the sound. For cutting a single file, there is the simpler Video tab.
+Volt Studio is a video and audio editor you share with agents. Ask for a rough cut and refine it by hand, or cut it
+yourself and ask the agent to balance the sound.
 
 <Screenshot src="/docs/shots/tools/studio.webp" alt="A Volt Studio project with the monitor, the media and inspector tabs, and a multitrack timeline" caption="A project in Volt Studio." />
 
-## Two editors
+## Choose an editor
+
+To only cut one file, start in the [Video tab](#the-video-tab). **Studio** there turns the video into a project.
 
 | | Video tab | Volt Studio |
 | --- | --- | --- |
 | For | One video file | Several clips, music, titles and effects |
 | File | The video file | A `.voltstudio` project |
 | Edits | Cut ranges, crop, mute | A multitrack timeline with trims, keyframes, transitions, colour and audio effects |
-| Agent tools | `video_suggest_cuts`, `video_edit_read`, `video_edit_apply` | `studio_open`, `studio_read`, `studio_capabilities`, `studio_apply`, `studio_history`, `studio_render`, `studio_analyze` |
 | Result | **Export** writes a new file beside the video | **Export** writes `<project>.mp4` beside the project |
 
-Start in the Video tab when you only need to cut. Choose **Studio** there to turn the video into a Studio project.
+## Open or create a project
 
-## Open or create a Studio project
-
-<Steps>
-<Step>
-
-### Open a project
-
-Open a `.voltstudio` file. Volt Studio is its editor, described as "Edits the project on a multitrack timeline". It
-opens beside the chat.
-
-</Step>
-<Step>
-
-### Make one from a video
-
-In the Video tab, choose **Studio** (**Open in Studio: make a multitrack project from this video**).
-
-</Step>
-<Step>
-
-### Ask an agent
-
-Ask for the edit in a chat, for example "make a 30 second promo from the clips in `footage/`". The agent calls
-`studio_open` with the media files. They are laid end to end in a new project, which by default is saved beside the
-first media file.
-
-</Step>
-</Steps>
+| Start from | Do this |
+| --- | --- |
+| A project | Open a `.voltstudio` file. It opens beside the chat. |
+| A video | In the Video tab, choose **Studio** (**Open in Studio: make a multitrack project from this video**). |
+| A request | Ask in a chat, for example "make a 30 second promo from the clips in `footage/`". The agent lays the files end to end in a new project, saved by default beside the first one. |
 
 ## Example: cut a 30-second promo
 
@@ -71,26 +49,25 @@ interview.mov. Add one title at the start: "Meet Harbor". 16:9.
 </Step>
 <Step>
 
-The project opens beside the chat with the clips, the music and the title on their own tracks. Press
-<kbd>Space</kbd> to watch it.
+The project opens with the clips, the music and the title on their own tracks. Press <kbd>Space</kbd> to watch it.
 
 </Step>
 <Step>
 
-The third shot drags. Use **Ripple trim** on its edge, so what follows moves up with it. This is your own edit, and it
-shows in **Activity** beside the agent's.
+The third shot drags. Use **Ripple trim** on its edge, so what follows moves up with it. Your edit shows in **Activity**
+beside the agent's.
 
 </Step>
 <Step>
 
-Click **Checkpoint** before you try something bigger. Then click **Agent** and choose **Reframe for Phones (9:16)**.
-Turn on the **TikTok and Reels Safe Zone** guide to check that the title is not covered.
+Click **Checkpoint**. Then click **Agent** and choose **Reframe for Phones (9:16)**. Turn on the **TikTok and Reels Safe
+Zone** guide to check that the title is not covered.
 
 </Step>
 <Step>
 
-Click **Export**. The video is written beside the project. For the wide version, restore the checkpoint and export
-again: an export gets a new name when the file already exists, so the first one stays.
+Click **Export**. For the wide version, restore the checkpoint and export again: an export gets a new name when the file
+already exists, so the first one stays.
 
 </Step>
 </Steps>
@@ -103,28 +80,28 @@ again: an export gets a new name when the file already exists, so the first one 
 | Timeline | Tracks of clips, with the edit tools, markers and the playhead. |
 | **Media** tab | The project's media library. |
 | **Inspector** tab | Properties of the selection. |
-| **Activity** tab | Who changed what: the project's history, proposals and checkpoints. |
+| **Activity** tab | Who changed what: history, proposals and checkpoints. |
 | Toolbar | **Frame size**, **Undo**, **Redo**, **Checkpoint**, proposals waiting for you, **Agent** and **Export**. |
 | Ask box | **Describe an edit, @ for tools**: a prompt to the chat beside the project. |
 
-### Media
+### Add media
 
 Drop video, audio or images onto the **Media** tab, or choose **Import Media**. Each file shows its kind (**Video**,
-**Audio**, **Image**), where it came from (**Imported**, **Added by you**, **Added by an agent**, **Generated**), and how
-many clips use it.
+**Audio**, **Image**), its origin (**Imported**, **Added by you**, **Added by an agent**, **Generated**) and how many
+clips use it.
 
 - Drag a file onto a track, or double-click it to place it at the playhead.
 - Search, filter by type, sort by **Date added**, **Name**, **Duration** or **Type**, and switch between **Thumbnails**
   and **List**.
-- A moved file shows **File not found**. Select it and choose **Relink**, or **Relink All in Folder**.
+- **File not found** means the file moved. Select it and choose **Relink**, or **Relink All in Folder**.
 - **Remove from Project** takes a file out of the library.
 
-Footage the app cannot play directly, such as ProRes and HEVC, gets a preview copy so it shows in the monitor.
+Footage the app cannot play directly, such as ProRes and HEVC, gets a preview copy for the monitor.
 
-### Timeline
+### Cut on the timeline
 
-Add a track with **Add Track**: **Video Track**, **Overlay Track**, **Text Track** or **Audio Track**. Each track header
-has mute, solo, lock and hide, a volume fader and a pan control. Double-click a track's name to rename it.
+**Add Track** adds a **Video Track**, **Overlay Track**, **Text Track** or **Audio Track**. Each header has mute, solo,
+lock, hide, a volume fader and a pan control. Double-click a track's name to rename it.
 
 | Edit tool | What it does |
 | --- | --- |
@@ -135,20 +112,19 @@ has mute, solo, lock and hide, a volume fader and a pan control. Double-click a 
 | Slip | Drag a clip to change which part of its media it shows. |
 | Slide | Drag a clip between its neighbours. |
 
-Other timeline actions:
+| To | Do this |
+| --- | --- |
+| Split or delete | **Split at Playhead**, **Delete** (hold <kbd>Shift</kbd> to close the gap) or **Ripple Delete**. |
+| Add text or a marker | **Add Text at Playhead**, **Add Marker at Playhead**. Click a marker to go there, double-click to edit it, <kbd>Alt</kbd>-click to remove it. |
+| Mark a range | **Set In at Playhead** and **Set Out at Playhead**. |
+| Snap | **Snap to Edges, Playhead and Markers**. Hold <kbd>Alt</kbd> to turn it off for one drag. |
+| Zoom | **Zoom In**, **Zoom Out** and **Fit the Whole Timeline** (<kbd>Shift</kbd><kbd>Z</kbd>). |
+| Fade a clip | Drag the handles for **Fade in** and **Fade out**. |
+| Change a clip's volume | Drag its volume line (hold <kbd>Shift</kbd> for fine steps). |
+| Change a transition | Drag it to change its length. |
+| Edit keyframes in a lane | Drag a key to move it, <kbd>Alt</kbd>-click to add one, select one and press <kbd>Delete</kbd> to remove it. |
 
-- **Split at Playhead**, **Delete** (hold <kbd>Shift</kbd> to close the gap) and **Ripple Delete**.
-- **Add Text at Playhead** and **Add Marker at Playhead**. Click a marker to go there, double-click to edit it,
-  <kbd>Alt</kbd>-click to remove it.
-- **Set In at Playhead** and **Set Out at Playhead** mark a range.
-- **Snap to Edges, Playhead and Markers**. Hold <kbd>Alt</kbd> to turn it off for one drag.
-- **Zoom In**, **Zoom Out** and **Fit the Whole Timeline** (<kbd>Shift</kbd><kbd>Z</kbd>).
-- On a clip: drag the fade handles for **Fade in** and **Fade out**, drag the volume line up or down (hold
-  <kbd>Shift</kbd> for fine steps), and drag a transition to change its length.
-- In a keyframe lane: drag a key to move it, <kbd>Alt</kbd>-click to add one, select one and press <kbd>Delete</kbd> to
-  remove it.
-
-### Monitor
+### Preview in the monitor
 
 | Control | What it does |
 | --- | --- |
@@ -160,17 +136,15 @@ Other timeline actions:
 | **Monitor Guides** | **Title Safe (80%)**, **Action Safe (90%)**, **TikTok and Reels Safe Zone**, **Rule of Thirds**, **Centre Cross**. |
 | Before and after | Hold to see the selected clip without its effects. |
 | Crop | Crop the selected clip on the canvas. |
-| **Render Frame** | Draws this frame exactly as the export will, and shows it in the monitor. |
+| **Render Frame** | Draws this frame exactly as the export will. |
 | **Full Screen** | The monitor alone. |
 
 <Callout type="info" title="Live preview and exact frames">
-  The monitor composes the frame live and may be approximate. **Render Frame** draws it exactly. Some sound processing
-  (gate, pitch, noise reduction and the loudness target) is heard only in a render or an export, not in the monitor.
+  The monitor may be approximate; **Render Frame** is exact. Gate, pitch, noise reduction and the loudness target are
+  heard only in a render or an export.
 </Callout>
 
-### Inspector
-
-Select a clip to edit it in the **Inspector**.
+### Change a clip in the Inspector
 
 | Section | Properties |
 | --- | --- |
@@ -181,22 +155,25 @@ Select a clip to edit it in the **Inspector**.
 | **Color** | Colour wheels, curves and LUTs. |
 | Effects | A stack of picture and sound effects you can reorder. |
 
-Position, scale, rotation, opacity and volume can be animated with keyframes: **Add or Remove a Keyframe at the
-Playhead**, **Previous Keyframe**, **Next Keyframe**, **Easing from This Keyframe** (**Linear**, **Ease In**, **Ease
-Out**, **Ease In-Out**, **Hold**) and **Clear Animation**.
+Animate position, scale, rotation, opacity and volume with keyframes: **Add or Remove a Keyframe at the Playhead**,
+**Previous Keyframe**, **Next Keyframe**, **Easing from This Keyframe** (**Linear**, **Ease In**, **Ease Out**, **Ease
+In-Out**, **Hold**) and **Clear Animation**.
 
-### Sound
+### Mix the sound
 
-Studio has a live mix with peak, LUFS and spectrum meters; audio effects (EQ, filters, compressor, limiter, gate,
-reverb, delay, noise reduction, pitch); and a master bus with a limiter and a **Loudness target**.
+- **Meters:** peak, LUFS and spectrum, live.
+- **Effects:** EQ, filters, compressor, limiter, gate, reverb, delay, noise reduction and pitch.
+- **Master bus:** a limiter and a **Loudness target**.
 
 ## Work with an agent
 
-Studio is built to be shared. You and the agent edit the same project, and every change is recorded.
+You and the agent edit the same project, and every change is recorded.
 
 ### Ask from Studio
 
-Click **Agent** for ready requests:
+Click **Agent** for a ready request, or type in the Ask box:
+
+<Screenshot src="/docs/shots/tools/studio-3.webp" alt="The Agent menu open in Volt Studio, with ready requests such as Make a Rough Cut and Add Titles" caption="Ready requests in the Agent menu." />
 
 - **Make a Rough Cut**
 - **Remove Silences and Dead Air**
@@ -205,44 +182,39 @@ Click **Agent** for ready requests:
 - **Balance the Sound**
 - **Polish as an Advert**
 - **Review and Propose Changes**
-- **Ask About Selection**
+- **Ask About Selection**: points the chat at the selected clips or range, then you type what you want
 - **Write Your Own Request**
 
-Or type in the Ask box. **Ask About Selection** points the chat at what is selected (clips or the ruler's range), then
-you type what you want done. With no chat open, your request is kept with your comments until you open one.
+With no chat open, your request is kept with your comments until you open one.
 
-### Proposals
+### Review proposals
 
-When you ask for suggestions, the agent leaves its changes on the timeline as proposals. A proposed clip is marked as
-adding, removing or changing something, with the agent's note.
+When you ask for suggestions, the agent leaves proposals on the timeline, each marked as adding, removing or changing
+something, with its note. When you ask for the edit itself, it applies it and marks the clips it touched.
 
 - **Accept** or **Reject** one on the timeline or in **Activity**.
 - **Accept All** or **Reject All** from the proposals button in the toolbar.
 - **Show in Activity** jumps to it in the history.
 
-When you ask for the edit itself, the agent applies it directly, and the clips it touched are marked as made by an agent.
+### Undo and checkpoints
 
-### Activity, undo and checkpoints
-
-The **Activity** tab lists every change with who made it, such as "Added clip", "Ripple trimmed clip", "Changed speed"
-or "Set loudness target". You can revert one entry without losing later ones.
-
-**Checkpoint** names the project as it is now, to come back to. **Undo** and **Redo** work on your own changes.
+- **Activity** lists every change with who made it, such as "Added clip" or "Changed speed". Revert one entry without
+  losing later ones.
+- **Checkpoint** names the project as it is now, to come back to.
+- **Undo** and **Redo** work on your own changes.
 
 ## Export
 
 Click **Export** (**Render the project to a video file**). The toolbar shows "Exporting" with a percentage, and
-**Cancel Render** stops it. The file is written as `<project>.mp4` beside the project. Renders run through ffmpeg.
+**Cancel Render** stops it. The file is `<project>.mp4` beside the project, rendered through ffmpeg.
 
 <Callout type="warn" title="Platform limits">
-  Volt Studio does not render on Windows. Its gate, pitch, noise reduction and loudness target apply on export only,
-  and its meters show sample peak, not true peak.
+  Volt Studio does not render on Windows. Its meters show sample peak, not true peak.
 </Callout>
 
 ## The Video tab
 
-Open a video file to play it. **Edit Video** opens the timeline editor for that file: cut, crop, mute, export, or ask
-the agent.
+Open a video file to play it (H.264, VP9 and AV1). **Edit Video** opens its timeline. The original file is not changed.
 
 <Screenshot src="/docs/shots/tools/studio-2.webp" alt="A video file open in the Video tab with its timeline and cut controls" caption="The Video tab: cut one file." />
 
@@ -256,19 +228,15 @@ the agent.
 | **Undo**, **Redo** | Step through your edits. |
 | **Zoom In**, **Zoom Out**, **Fit the Whole Video** | Zoom the timeline. |
 | **Agent** | Ask the agent to suggest cuts, remove silences, reframe, or answer a question about a frame or a part. |
-| **Studio** | Open in Studio: make a multitrack project from this video. |
-| **Export** | Write the edited video to a new file beside this one. **Cancel Export** stops it. |
-
-The original file is not changed. H.264, VP9 and AV1 play in the tab.
+| **Studio** | Makes a multitrack project from this video. |
+| **Export** | Writes the edited video to a new file beside this one. **Cancel Export** stops it. |
+| **Add Frame to Chat**, **Add Clip to Chat** | Hands the current frame or the selected part to the chat. |
 
 ### Suggested cuts
 
-Ask the agent to "cut the dead air" or "suggest cuts". It calls `video_suggest_cuts` with up to 100 ranges, each with a
-short reason such as "dead air", "repeats the intro" or "mic bump". They show on the timeline as suggested cuts for you
-to accept or reject one by one. **Remove All** and **Dismiss All** act on all of them.
-
-When you ask for the cut itself, the agent calls `video_edit_apply` to remove or restore ranges, and can export the
-result.
+Ask the agent to "cut the dead air" or "suggest cuts". Up to 100 ranges show on the timeline, each with a reason such as
+"dead air", "repeats the intro" or "mic bump". Accept or reject them one by one, or use **Remove All** and **Dismiss
+All**. When you ask for the cut itself, the agent makes it and can export the result.
 
 ### Example: clean up a screen recording
 
@@ -282,18 +250,12 @@ Suggest cuts for this recording: pauses longer than two seconds, and the part wh
 start the export twice. Don't cut anything yet.
 ```
 
-3. The suggestions show on the timeline, each with its reason. Play the ones you doubt. Reject the pause where the
-   audience needs time to read, and accept the rest.
-4. Choose **Export**. The shorter video is a new file beside the original, which is not changed.
-
-### Add a frame or clip to a chat
-
-**Add Frame to Chat** and **Add Clip to Chat** hand the current frame or the selected part to the chat, so you can ask
-about exactly what you are looking at.
+3. Play the suggestions you doubt. Reject the pause where the audience needs time to read, and accept the rest.
+4. Choose **Export**. The shorter video is a new file beside the original.
 
 ## How agents see video
 
-The file itself is never uploaded. The agent reads the parts it needs.
+The file is never uploaded. The agent reads the parts it needs, and the contact sheets it gets show in the chat too.
 
 | Tool | What the agent gets |
 | --- | --- |
@@ -309,8 +271,7 @@ The file itself is never uploaded. The agent reads the parts it needs.
 | `studio_render` | A frame, a sheet of labelled frames, a small preview, or a full-quality export. |
 | `studio_analyze` | Integrated loudness (LUFS), loudness range, true peak, momentary loudness per second, silent stretches and shot changes. |
 
-The contact sheets that `media_inspect` and `studio_render` return show in the chat, so you see what the agent saw. An
-agent's edit is refused when you changed the same things since it last read the project, so it cannot overwrite your
+An agent's edit is refused when you changed the same things since it last read the project, so it cannot overwrite your
 work without noticing.
 
 ## Common questions
@@ -320,12 +281,10 @@ work without noticing.
   No. The file stays on your computer. The agent asks for frames, contact sheets and measurements of the parts it needs.
 </Accordion>
 <Accordion title="How do I undo what an agent did?">
-  Open **Activity** and revert its entry, or restore a checkpoint. Proposals you have not accepted change nothing: reject
-  them.
+  Open **Activity** and revert its entry, or restore a checkpoint. Proposals you have not accepted change nothing.
 </Accordion>
 <Accordion title="Why does the monitor sound different from the export?">
-  Gate, pitch, noise reduction and the loudness target apply on export only. Use **Render Frame** to check the picture,
-  and export a short range to check the sound.
+  Gate, pitch, noise reduction and the loudness target apply on export only. Export a short range to check the sound.
 </Accordion>
 <Accordion title="A video does not play in the Video tab.">
   Its format may not be one the app decodes (H.264, VP9 and AV1 are), or the file was moved. In Studio, such footage

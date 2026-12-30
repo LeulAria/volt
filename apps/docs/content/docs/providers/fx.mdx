@@ -1,0 +1,91 @@
+---
+title: fx
+description: >-
+  Use the fx coding agent in Volt on macOS and Linux: install the fx CLI, sign in with fx login (or a Codex or Grok
+  plan), verify, pick a model, update and fix common problems.
+icon: brand:fx
+keywords: [fx.sh, fx cli, vercel ai gateway, fx login, fx login codex, install fx, early access]
+---
+
+**fx** is a coding agent that reaches models through Vercel AI Gateway, or through a Codex or Grok plan you already
+have. Volt runs your own `fx` command with its sign-in. It works on macOS and Linux and is in **Early Access**.
+
+## Install
+
+Choose **Install** in Volt, or run the same command yourself. fx has no Windows version.
+
+```bash
+curl -fsSL https://fx.sh/setup.sh | bash
+```
+
+## Sign in
+
+| To use | Run |
+| --- | --- |
+| Vercel AI Gateway | `fx login` |
+| Your Codex plan | `fx login codex` |
+| Your Grok plan | `fx login grok` |
+
+The credential stays with fx. **Sign In** in Volt runs `fx login`; run the other two in a terminal.
+
+## Verify
+
+```bash
+fx --version
+fx status
+fx models
+```
+
+`fx status` names the sign-in in use. `fx models` prints the models Volt will list.
+
+## Connect in Volt
+
+<Screenshot src="/docs/shots/providers/fx.webp" alt="fx's page in Providers & Models: its status, version, command and connection details" caption="fx in Volt Settings › Providers & Models." />
+
+<Steps>
+<Step>
+
+Open **Volt Settings › Providers & Models** and pick **fx**.
+
+</Step>
+<Step>
+
+Follow the status:
+
+| Status | Do this |
+| --- | --- |
+| **Not installed** | Choose **Install**. |
+| **Installed · not signed in** | Choose **Sign In**, or run one of the commands above. |
+| **Signed in**, or **Signed in with** your sign-in | Nothing. fx is ready. |
+
+</Step>
+<Step>
+
+Start a chat and pick an fx model under the composer.
+
+</Step>
+</Steps>
+
+## Models and options
+
+The picker lists the models `fx models` reports, with the one fx uses now first. Options show for the models that offer
+them. For the rest, Volt may show **The agent chooses its own settings for this model.**
+
+## Update
+
+Choose **Update** on fx's page. It runs the install command again, and you can do the same in a terminal.
+
+## Troubleshooting
+
+- **Not installed, but `fx` works in your terminal:** make sure it is on your `PATH`, then restart Volt.
+- **No models:** fx lists none while signed out. Run `fx status`, sign in, then choose **Check providers now**.
+- **The wrong plan is used:** run `fx status` to see the sign-in, then sign in with the command for the plan you want.
+- **The install did not finish:** choose **Retry Install** to run it in a terminal and read the error.
+
+## Next steps
+
+<Cards>
+  <Card title="Codex" href="/docs/providers/codex" description="Use your ChatGPT plan with OpenAI's own agent." />
+  <Card title="Grok" href="/docs/providers/grok" description="Use xAI's own agent." />
+  <Card title="Models and providers" href="/docs/agents/models-and-providers" description="Model options and the default model." />
+</Cards>

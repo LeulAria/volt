@@ -1,44 +1,22 @@
 ---
 title: IDE mode
 description: >-
-  Switch between Volt's Agent layout and the full VS Code workbench with the IDE button or Toggle
+  Switch between Volt's Agent layout and the full VS Code editor with the IDE button or Toggle
   Agent / IDE Layout, and see what carries over between the two.
 icon: Code
+keywords: [vs code view, editor layout, switch layout, agent mode, agents side bar, classic editor, chat beside code]
 ---
 
-This page explains Volt's two layouts, how to switch between them, and what stays the same when you do.
+Volt has two layouts of the same window: **Agent**, with the chat in the middle, and **IDE**, the full VS Code workbench
+with your chats beside it. Switching restarts nothing, and a running agent keeps running.
 
 <Screenshot src="/docs/shots/get-started/ide-mode.webp" alt="Volt in the IDE layout, with the Explorer, an open editor and the Agents side bar" caption="The IDE layout: the full VS Code workbench with your chats beside it." />
 
-## Two layouts of one window
-
-| | Agent layout | IDE layout |
-| --- | --- | --- |
-| Centre of the window | The chat and its composer | The editor, as in VS Code |
-| Chats | The chat list and icon column on the left | The **Agents** side bar |
-| Files | The files sidebar on the right, closed until you open it | The Explorer on the left |
-| Tools | Tabs in the right panel | Editor tabs and VS Code's panels |
-| Best for | Directing agents and reviewing their work | Writing and reading code yourself |
-
-Both are the same window with the same project, the same chats and the same extensions. Switching does not restart
-anything, and a running agent keeps running.
-
 ## Switch layouts
 
-<Steps>
-<Step>
-
-### From the agent layout
-
-Click **IDE** in the chat's title bar. Its tooltip is **Switch to IDE Layout**.
-
-</Step>
-<Step>
-
-### From either layout
-
-Open the command palette with <kbd>⇧</kbd><kbd>⌘</kbd><kbd>P</kbd> (Windows, Linux:
-<kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>P</kbd>) and run one of these commands, all in the **View** category:
+- **From the agent layout:** click **IDE** in the chat's title bar (tooltip: **Switch to IDE Layout**).
+- **From either layout:** press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>P</kbd> (Windows, Linux:
+  <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>P</kbd>) and run one of these **View** commands.
 
 | Command | What it does |
 | --- | --- |
@@ -46,18 +24,25 @@ Open the command palette with <kbd>⇧</kbd><kbd>⌘</kbd><kbd>P</kbd> (Windows,
 | **Agent Mode** | Switches to the agent layout. |
 | **IDE Mode** | Switches to the IDE layout. |
 
-</Step>
-</Steps>
+<Screenshot src="/docs/shots/get-started/ide-mode-2.webp" alt="The command palette with Toggle Agent / IDE Layout typed and the View command listed" caption="Switch from the command palette in either layout." />
 
-Volt remembers the layout you used last. A window you opened with its own scope keeps its layout to itself, so
-switching it does not switch your other windows.
+None has a default key. To add one, open **Keyboard Shortcuts** and search for "Toggle Agent / IDE Layout".
 
-<Callout type="info" title="Bind a key">
-  The layout commands have no default keybinding. To add one, open **Keyboard Shortcuts** and search for
-  "Toggle Agent / IDE Layout".
-</Callout>
+Volt remembers the layout you used last. A window you opened with its own scope keeps its layout to itself.
 
-## Chats in the IDE layout
+## Choose a layout
+
+| | Agent layout | IDE layout |
+| --- | --- | --- |
+| Best for | Prompting, reviewing, running several agents | Editing by hand, debugging, following code across files |
+| Centre of the window | The chat and its composer | The editor, as in VS Code |
+| Chats | The chat list and icon column on the left | The **Agents** side bar |
+| Files | The files sidebar on the right, closed until you open it | The Explorer on the left |
+| Tools | Tabs in the right panel | Editor tabs and VS Code's panels |
+
+For a quick manual fix you do not need to switch: the **File** tab of the agent layout's right panel is a full editor.
+
+## Use chats in the IDE layout
 
 The chat list lives in the **Agents** side bar.
 
@@ -69,7 +54,9 @@ The chat list lives in the **Agents** side bar.
 | **Maximize Chat** | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>E</kbd> | <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>E</kbd> |
 
 A chat opens as an editor tab, so you can split it beside code. Its tab has **New Agent**, **Show Agent History** and
-**Export Transcript**. When no editor is open, the empty editor area offers **New Agent** and **Maximize Chat**.
+**Export Transcript**. With no editor open, the empty area offers **New Agent** and **Maximize Chat**.
+
+<Screenshot src="/docs/shots/get-started/ide-mode-3.webp" alt="The IDE layout with cart.js open and a new agent chat open as an editor tab" caption="A chat is an editor tab you can split beside code." />
 
 <Callout type="info" title="⌘L and ⌘N differ by layout">
   In the agent layout <kbd>⌘</kbd><kbd>L</kbd> is **Toggle Right Panel** and <kbd>⌘</kbd><kbd>N</kbd> starts a new
@@ -81,22 +68,22 @@ A chat opens as an editor tab, so you can split it beside code. Its tab has **Ne
 
 | Carries over | Notes |
 | --- | --- |
-| Projects and chats | The same list, the same history, the same running turns. |
-| Pending edits | Keep and Undo work in the editor in both layouts, with the same shortcuts. |
-| Extensions, themes and keybindings | The IDE layout is the VS Code workbench; nothing is reinstalled. |
+| Projects and chats | The same list, history and running turns. |
+| Pending edits | Keep and Undo work in the editor in both, with the same shortcuts. |
+| Extensions, themes and keybindings | Nothing is reinstalled. |
 | Source Control, Run and Debug, Search | The same views. In the agent layout they are tabs of the files sidebar. |
 | Terminals | The same terminals. |
-| Volt Settings | <kbd>⌘</kbd><kbd>,</kbd> (<kbd>Ctrl</kbd><kbd>,</kbd>) opens Volt Settings in both. VS Code's settings editor is listed there under **All Settings**. |
+| Volt Settings | <kbd>⌘</kbd><kbd>,</kbd> (<kbd>Ctrl</kbd><kbd>,</kbd>) opens it in both. VS Code's settings editor is there under **All Settings**. |
 
-What does not carry over is the arrangement: the right panel, its tabs and the chat side toolbar belong to the agent
-layout, and editor groups belong to the IDE layout.
+The arrangement does not carry over. The right panel, its tabs and the side toolbar belong to the agent layout; editor
+groups belong to the IDE layout.
 
-## Example: hand a stack trace to the agent while you debug
+## Example: hand code to the agent while you debug
 
-You are stepping through `parseInvoice.ts` in the IDE layout and see a value that should not be `undefined`.
+You are stepping through `parseInvoice.ts` and see a value that should not be `undefined`.
 
-1. Select the lines that read the value and press <kbd>⌘</kbd><kbd>L</kbd> (<kbd>Ctrl</kbd><kbd>L</kbd>) for **Add to
-   Chat**. The selection goes into the composer.
+1. Select the lines that read it and press <kbd>⌘</kbd><kbd>L</kbd> (<kbd>Ctrl</kbd><kbd>L</kbd>) for **Add to Chat**.
+   The selection goes into the composer.
 2. Type the question and press <kbd>Enter</kbd>:
 
    ```text
@@ -105,19 +92,9 @@ You are stepping through `parseInvoice.ts` in the IDE layout and see a value tha
    ```
 
 3. Keep debugging. The chat runs in its own tab beside the code.
-4. When the edits arrive they show in the editor. Press <kbd>⌘</kbd><kbd>Y</kbd> (<kbd>Ctrl</kbd><kbd>Y</kbd>) to keep a
-   change, or <kbd>⌘</kbd><kbd>N</kbd> (<kbd>Ctrl</kbd><kbd>N</kbd>) to undo it.
-5. If the fix touched many files, run **Agent Mode** from the command palette and review them in the agent layout. It is
-   the same chat, with the same pending edits.
-
-## When to use which
-
-- Use the **Agent** layout when most of your time goes to prompting, watching and reviewing, or when you run several
-  agents at once.
-- Use the **IDE** layout when you are editing by hand, debugging, or following code across many files and want the
-  chat as a side bar.
-- In the agent layout, the **File** tab of the right panel is a full editor, so a quick manual fix does not need a
-  switch.
+4. The edits show in the editor. Press <kbd>⌘</kbd><kbd>Y</kbd> (<kbd>Ctrl</kbd><kbd>Y</kbd>) to keep a change or
+   <kbd>⌘</kbd><kbd>N</kbd> (<kbd>Ctrl</kbd><kbd>N</kbd>) to undo it.
+5. If the fix touched many files, run **Agent Mode** and review there. It is the same chat with the same pending edits.
 
 ## Next steps
 

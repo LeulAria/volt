@@ -1,71 +1,58 @@
 ---
 title: Agent Resources
 description: >-
-  Agent Resources is one page for every agent's instructions, skills, MCP servers and plugins
-  across global and workspace scopes, with Volt's Harness settings and a built-in marketplace.
+  See every agent's instructions, skills, MCP servers and plugins on one page, by global or workspace
+  scope: AGENTS.md, CLAUDE.md, load order, the Harness and the marketplace.
 icon: Boxes
+keywords:
+  - AGENTS.md
+  - CLAUDE.md
+  - instructions
+  - load order
+  - harness
+  - rules files
+  - marketplace
 ---
 
-This page explains the **Agent Resources** page: where to find it, how it groups what your agents load, and how to
-search, scope and extend it.
+Claude Code, Codex, Cursor and Volt's own agent keep instructions, skills and MCP servers in their own folders. Agent
+Resources lists them all on one page.
 
 <Screenshot src="/docs/shots/customize/agent-resources.webp" alt="Agent Resources open on Agents, listing the subagents chats can hand work to" caption="Agent Resources, open on Agents." />
-
-Claude Code, Codex, Cursor and Volt's own agent each keep instructions, skills and MCP servers in their own folders.
-Agent Resources lists them all on one page, so you do not have to search through dot folders.
 
 ## Open Agent Resources
 
 - Run **Open Agent Resources** from the Command Palette, <kbd>⇧</kbd><kbd>⌘</kbd><kbd>P</kbd> (Windows, Linux: <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>P</kbd>).
-- Or use the Agent Resources section in the chat's side toolbar.
-- It is also under **Manage**.
+- Or use the Agent Resources section in the chat's side toolbar, or **Manage**.
 
-The page opens as a tab titled **Agent Resources**. **Back** returns to where you were.
+It opens as a tab. **Back** returns to where you were.
 
-## What it shows
+## Find a resource
 
 | Group | What it lists |
 | --- | --- |
-| Instructions | The instruction files each agent reads, such as `AGENTS.md` and `CLAUDE.md`. |
-| Skills | Skills from every agent's skills folder. See [Skills and plugins](/docs/customize/skills-and-plugins#skills). |
-| MCP servers | Servers from each agent's MCP configuration. See [MCP servers](/docs/customize/mcp-servers). |
+| Instructions | The files each agent reads, such as `AGENTS.md` and `CLAUDE.md`. |
+| Skills | [Skills](/docs/customize/skills-and-plugins#skills) from every agent's folder. |
+| MCP servers | [Servers](/docs/customize/mcp-servers) from each agent's configuration. |
 | Plugins | Installed plugins and what each brings. |
-| **Harness** | The control center for Volt's own agent settings. |
+| **Harness** | The settings that shape how Volt's own agent works. Also in [Skills & Plugins](/docs/customize/skills-and-plugins). |
 
-Resources are found by what they are and where they live, whichever agent they were written for. Hover a resource to
-see its file tree.
+Hover a resource to see its file tree. The files sidebar also has a filter for agent resources.
 
-## Scopes
-
-| Scope | What it holds |
+| Control | What it does |
 | --- | --- |
-| **Global** | Resources in your home folder. They apply to every project. |
-| Workspace | Resources in the open folder. They apply to that project. |
+| **Scope** | **Global** lists your home folder, for every project. A workspace lists the open folder, for that project. |
+| **Search by name, path or description** | Searches the resources you have. |
+| **Search skills.sh and marketplaces** | Finds skills and plugins to add, including Claude's official plugin marketplace. **Added** shows after an install. |
 
-Use **Scope** to choose which scopes are listed. With no folder open, the page reads "Open a folder to see its
-workspace resources", and the global ones are still listed.
-
-## Search and filter
-
-| Box | What it searches |
-| --- | --- |
-| **Search by name, path or description** | The resources you already have. |
-| **Search skills.sh and marketplaces** | Skills and plugins you can add. Claude's official plugin marketplace is built in. Search ranks names first, and **Added** shows right after an install. |
-
-The files sidebar has a filter for agent resources, so you can see the same files in the Explorer.
-
-## The Harness
-
-**Harness** is the control center for Volt's own agent: the settings that shape how it works, in one place. It is also
-a section of [Skills & Plugins](/docs/customize/skills-and-plugins).
+With no folder open, only global resources are listed.
 
 ## Example: find out why an agent ignores your instructions
 
-Your repository has a `CLAUDE.md`. Claude Code follows it, but Codex keeps using npm when the project uses pnpm.
-`AGENTS.md` is the file Codex, Cursor and Copilot share, and this repository has none.
+Your repository has a `CLAUDE.md`. Claude Code follows it, but Codex keeps using npm when the project uses pnpm. Codex,
+Cursor and Copilot share `AGENTS.md`, and this repository has none.
 
 1. Open the project, then run **Open Agent Resources**.
-2. Look at **Load order** and choose the agent under **Harness**. It lists the instruction files that agent reads, in order. A file that does not exist reads **Not set**.
+2. Under **Load order**, choose the agent under **Harness**. It lists the instruction files that agent reads, in order. A missing file reads **Not set**.
 3. Choose **Create** next to `AGENTS.md`, or **New instructions** and then `AGENTS.md`.
 4. Write the rules every agent should follow:
 
@@ -77,7 +64,7 @@ Your repository has a `CLAUDE.md`. Claude Code follows it, but Codex keeps using
 - Do not edit files in `src/generated`.
 ```
 
-Then start a new Codex chat and check it:
+5. Start a new Codex chat and check it:
 
 > Which package manager does this project use, and which file told you?
 
@@ -85,15 +72,13 @@ Codex should answer pnpm and name `AGENTS.md`.
 
 ## Example: reuse a skill in another project
 
-You wrote a skill in one project and want the same one in the project you have open.
+You wrote a skill in one project and want it in the one you have open.
 
 1. Find it with **Search by name, path or description**.
-2. Open its menu and choose **Copy to Workspace**. The copy belongs to the open project, so you can commit it for your team.
+2. Open its menu and choose **Copy to Workspace**. Commit the copy to share it with your team.
 3. To see how two versions differ later, choose **Compare With** in the same menu.
 
-## Agent Resources and Skills & Plugins
-
-Both pages manage what agents load. Use the one that fits the task.
+## Agent Resources or Skills & Plugins
 
 | You want to | Use |
 | --- | --- |

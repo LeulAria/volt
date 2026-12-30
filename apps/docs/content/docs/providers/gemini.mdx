@@ -1,0 +1,85 @@
+---
+title: Gemini
+description: >-
+  Use Google Gemini models in Volt with an API key from Google AI Studio: get a key, add it, set the base URL, choose
+  models, set sampling and fix common problems.
+icon: brand:gemini
+keywords: [google api key, ai studio, gemini api, AIza, google models, pay per token, gemini pro, gemini flash]
+---
+
+**Gemini** calls Google's models directly with an API key. To use Google's coding agent and its own sign-in instead, use
+[Antigravity](/docs/providers/antigravity).
+
+## What you need
+
+| | |
+| --- | --- |
+| Key | A Gemini API key (`AIza…`), from [Google AI Studio](https://aistudio.google.com/apikey) |
+| Default Base URL | `https://generativelanguage.googleapis.com` |
+
+## Add a key
+
+<Screenshot src="/docs/shots/providers/gemini.webp" alt="The Add API provider form with Gemini picked: name, API key, base URL and model id" caption="Add Gemini with Add API provider." />
+
+<Steps>
+<Step>
+
+Open **Volt Settings › Providers & Models** and choose **Add API provider**.
+
+</Step>
+<Step>
+
+Set **Provider** to **Gemini** and paste the key in **API key**. Leave **Base URL** as it is.
+
+</Step>
+<Step>
+
+Choose **Connect**. Volt saves the key in the OS keychain and lists the models.
+
+</Step>
+<Step>
+
+Start a chat and pick one of them under the composer.
+
+</Step>
+</Steps>
+
+To change the key later, choose **Replace Key** on the provider's page.
+
+## Change the Base URL
+
+To go through a proxy or a gateway, set **Base URL** under **Connection** and choose **Save**. The model list reloads.
+Empty uses the default. Do not add `/v1beta`: Volt adds it.
+
+## Models
+
+The picker lists the models your key can use to generate text, with Google's names and context sizes. Turn off the ones
+you do not want under **Models**.
+
+## Sampling
+
+Open a model's page and find **Sampling**. An empty field uses Google's default.
+
+| Field | Range |
+| --- | --- |
+| **Temperature** | 0 to 2 |
+| **Top P** | 0 to 1 |
+| **Max output tokens** | A whole number |
+
+## Troubleshooting
+
+- **API key reads Not set:** choose **Add Key** and paste it.
+- **Models are listed but chats fail:** without a working key Volt still shows a short built-in list. Choose
+  **Replace Key**.
+- **The list looks too short:** Google did not return yours. Check the key, your network and **Base URL**, then choose
+  **Check providers now**.
+- **You wanted to sign in with a Google account:** that is [Antigravity](/docs/providers/antigravity). Gemini here needs
+  a key.
+
+## Next steps
+
+<Cards>
+  <Card title="Antigravity" href="/docs/providers/antigravity" description="Google's coding agent, with its own sign-in." />
+  <Card title="Usage" href="/docs/agents/usage" description="An estimate of what your API models cost." />
+  <Card title="Credentials" href="/docs/security/credentials" description="How keys are stored and sent." />
+</Cards>

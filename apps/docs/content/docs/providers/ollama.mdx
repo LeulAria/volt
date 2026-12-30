@@ -1,0 +1,103 @@
+---
+title: Ollama
+description: >-
+  Run local models in Volt with Ollama and no API key: install and start Ollama, pull a model that supports tools, set
+  the address and context window, and fix common problems.
+icon: brand:ollama
+keywords: [local model, offline, no api key, private, self-hosted, run locally, num_ctx, context window]
+---
+
+**Ollama** runs models on your own machine. Volt finds it without a key, and your prompts go to the local server.
+
+## What you need
+
+| | |
+| --- | --- |
+| App | Ollama, from [ollama.com/download](https://ollama.com/download) |
+| Key | None |
+| Default Base URL | `http://127.0.0.1:11434` |
+
+## Start the server
+
+<Steps>
+<Step>
+
+Install Ollama and open it. In Volt, **Download** on Ollama's page opens the same link.
+
+</Step>
+<Step>
+
+Pull a model that supports tool calls. Replace `<model>` with a name from Ollama's library.
+
+```bash
+ollama pull <model>
+```
+
+</Step>
+<Step>
+
+Check that it is there:
+
+```bash
+ollama list
+```
+
+</Step>
+<Step>
+
+Open **Volt Settings › Providers & Models**, pick **Ollama** and choose **Check providers now**. The status changes from
+**Not running on this machine** to **Running**.
+
+</Step>
+<Step>
+
+Start a chat and pick the model under the composer.
+
+</Step>
+</Steps>
+
+## Change the address
+
+<Screenshot src="/docs/shots/providers/ollama.webp" alt="Ollama's page in Providers & Models: its status and the Base URL it connects to" caption="Ollama in Volt Settings › Providers & Models." />
+
+If Ollama runs on another port or machine, set **Base URL** under **Connection** and choose **Save**. Do not add `/v1`.
+
+## Models
+
+The picker lists every model you have pulled, by its Ollama name. Only models with vision receive images.
+
+Choose a model that supports tool calls. Volt needs them to read and edit files, and a model without them may refuse the
+request.
+
+## Context window
+
+Volt asks Ollama for a 32K context window, or less if the model was trained on less. To use another size, set `num_ctx`
+in the model's Modelfile: that value wins. A larger window needs more memory.
+
+## Sampling
+
+Open a model's page and find **Sampling**. An empty field uses Ollama's default.
+
+| Field | Range |
+| --- | --- |
+| **Temperature** | 0 to 2 |
+| **Top P** | 0 to 1 |
+| **Max output tokens** | A whole number |
+
+## Troubleshooting
+
+- **Not running on this machine:** open Ollama, then choose **Check providers now**. Check **Base URL** if you changed
+  the port.
+- **Running, but no models:** you have not pulled one. Run `ollama pull <model>`.
+- **The request fails, or the model never edits files:** it may not support tool calls. Pick another.
+- **Replies are slow or the machine runs out of memory:** use a smaller model, or set a smaller `num_ctx`.
+- **Volt still sends requests elsewhere:** another job, such as **Tab predictions**, may use a cloud model. See
+  [Privacy](/docs/security/privacy).
+
+## Next steps
+
+<Cards>
+  <Card title="LM Studio" href="/docs/providers/lm-studio" description="Another way to run models on your machine." />
+  <Card title="Privacy" href="/docs/security/privacy" description="What leaves your machine, and when." />
+  <Card title="Models and providers" href="/docs/agents/models-and-providers#example-chat-with-a-local-model-and-no-key" description="An example chat with a local model." />
+</Cards>
