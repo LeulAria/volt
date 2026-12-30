@@ -1,0 +1,2 @@
+# build/.gitattributes makes everything text; the background images are binary.
+*.png binary
