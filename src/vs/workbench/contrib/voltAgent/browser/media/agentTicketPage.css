@@ -931,8 +931,15 @@
 	cursor: pointer;
 }
 
-.volt-ticket-page-link:focus-visible {
+/* A click draws no box (the workbench outlines every focused [tabindex]); the keyboard still gets a ring. */
+.monaco-workbench .volt-ticket-page-link:focus {
+	outline: none;
+}
+
+.monaco-workbench .volt-ticket-page-link:focus-visible {
 	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 2px;
+	border-radius: 3px;
 }
 
 .volt-ticket-page-comment {

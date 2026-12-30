@@ -1028,6 +1028,22 @@
 	padding: 0 12px 0 10px;
 }
 
+/* The More Actions button beside the primary one: the same outline, square. */
+.volt-fleet-issue-actions .monaco-button.volt-button.volt-fleet-issue-more {
+	width: 28px;
+	padding: 0;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-fleet-issue-actions .monaco-button.volt-button.volt-fleet-issue-more:hover,
+.volt-fleet-issue-actions .monaco-button.volt-button.volt-fleet-issue-more[aria-expanded='true'] {
+	color: var(--vscode-foreground);
+}
+
+.volt-fleet-issue-actions .volt-fleet-issue-more .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
 .volt-fleet-issue-actions .volt-agent-svg-icon {
 	display: inline-flex;
 	flex: none;
@@ -1480,6 +1496,16 @@
 
 .volt-fleet-issue-page-action:hover {
 	text-decoration: underline;
+}
+
+.monaco-workbench .volt-fleet-issue-page-action:focus {
+	outline: none;
+}
+
+.monaco-workbench .volt-fleet-issue-page-action:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 2px;
+	border-radius: 3px;
 }
 
 .volt-fleet-issue-page-desc {

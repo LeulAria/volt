@@ -23,6 +23,7 @@ import {
 	VOLT_TRACKER_CAPABILITIES, VOLT_TRACKER_SHAPES, VoltTrackerGroupingKind,
 } from '../../../../../platform/voltTickets/common/voltTrackers.js';
 import { IVoltMenuHandle, IVoltMenuItem, IVoltMenuSection, showVoltMenu } from '../ui/menu/voltMenu.js';
+import { avatarHue, initials } from './agentFleetIssueModel.js';
 import { changeIssues } from './agentIssueChangeNotice.js';
 import { ticketStateIcon } from './agentTicketActions.js';
 import { OPEN_TICKET_PAGE_COMMAND_ID } from './agentTicketPageInput.js';
@@ -70,6 +71,34 @@ function labelDot(color: string | undefined): HTMLElement {
 		dot.style.backgroundColor = safe;
 	}
 	return dot;
+}
+
+/** Where a person's picture is: the tracker's own URL, else GitHub's avatar for a login. */
+function avatarUrl(user: IVoltTrackerUser, ref: IVoltTicketRef): string | undefined {
+	if (user.avatarUrl && /^https:\/\//i.test(user.avatarUrl)) {
+		return user.avatarUrl;
+	}
+	if (ref.provider === 'github' && user.login && /^[A-Za-z0-9-]+$/.test(user.login)) {
+		return `https://${ref.host || 'github.com'}/${encodeURIComponent(user.login)}.png?size=40`;
+	}
+	return undefined;
+}
+
+/** A person's face: their initials on their own colour, swapped for their picture once it loads. */
+function personAvatar(user: IVoltTrackerUser, ref: IVoltTicketRef): HTMLElement {
+	const face = $('span.volt-issue-person');
+	face.setAttribute('aria-hidden', 'true');
+	face.textContent = initials(user.name || user.login || '?');
+	face.style.setProperty('--volt-avatar-hue', String(avatarHue(user.login || user.name)));
+	const url = avatarUrl(user, ref);
+	if (url) {
+		const img = $<HTMLImageElement>('img');
+		img.alt = '';
+		img.referrerPolicy = 'no-referrer';
+		img.addEventListener('load', () => face.replaceChildren(img), { once: true });
+		img.src = url;
+	}
+	return face;
 }
 
 /** A due date is a day, not a moment: it is kept and shown in UTC so it reads the same everywhere. */
@@ -295,9 +324,13 @@ export class AgentIssueFields extends Disposable {
 					if (!issue.assigneeUsers.length) {
 						return muted(value, localize('voltIssueFields.unassigned', "Unassigned"));
 					}
-					const names = issue.assigneeUsers.map(user => user.name).join(', ');
-					append(value, $('span')).textContent = names;
-					return names;
+					// Each person with their face before their name, as the picker shows them.
+					for (const user of issue.assigneeUsers) {
+						const person = append(value, $('span.volt-issue-field-person'));
+						person.appendChild(personAvatar(user, ref));
+						append(person, $('span')).textContent = user.name;
+					}
+					return issue.assigneeUsers.map(user => user.name).join(', ');
 				},
 				edit: editable && connection && containerId ? anchor => this.pickAssignees(anchor, ref, connection, containerId, many) : undefined,
 			});
@@ -538,7 +571,7 @@ export class AgentIssueFields extends Disposable {
 			const top: IVoltMenuItem<Pick>[] = [];
 			if (me) {
 				top.push({
-					id: 'me', label: localize('voltIssueFields.assignMe', "Assign to me"), icon: Codicon.account, alwaysShow: false,
+					id: 'me', label: localize('voltIssueFields.assignMe', "Assign to me"), icon: () => personAvatar(me, ref), alwaysShow: false,
 					checked: many ? chosen.has(me.id) : undefined, keepOpen: many, data: () => toggle(me),
 				});
 			}
@@ -561,6 +594,7 @@ export class AgentIssueFields extends Disposable {
 						label: user.name,
 						detail: user.login && user.login !== user.name ? user.login : undefined,
 						keywords: user.login,
+						icon: () => personAvatar(user, ref),
 						checked: chosen.has(user.id),
 						keepOpen: many,
 						data: () => toggle(user),

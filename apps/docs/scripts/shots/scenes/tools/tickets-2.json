@@ -1,0 +1,12 @@
+[
+  {
+    "click": "Assignees",
+    "after": 600
+  },
+  {
+    "wait": 1200
+  },
+  {
+    "shot": "/private/tmp/vd-shots/raw/tools/tickets-2.png"
+  }
+]

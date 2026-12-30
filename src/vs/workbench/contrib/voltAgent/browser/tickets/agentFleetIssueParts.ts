@@ -25,7 +25,7 @@ import { TicketWorkflowStage } from '../../common/agentTickets.js';
 import { renderMarkdownInto } from '../blocks/agentBlockRenderers.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { createVoltButton } from '../chrome/voltButton.js';
-import { appendFleetProp, appendFleetSection, appendFleetStepper, createFleetIconButton } from '../fleet/fleetKit.js';
+import { appendFleetProp, appendFleetSection, appendFleetStepper } from '../fleet/fleetKit.js';
 import { createHomeNewChatIcon } from '../home/agentHomeIcons.js';
 import { OPEN_PULL_REQUEST_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
 import { AgentFleetIssueActions, BAD_WAITS, chatStateIcon, drawAvatars, drawGlyph, drawPriority, IFleetIssue, issuePlace, modelName, openPullRequests, prLabel, shortDate, shortTime, stageName } from './agentFleetIssueModel.js';
@@ -123,7 +123,13 @@ export function appendIssueActions(parent: HTMLElement, store: DisposableStore, 
 		setAgentTooltip(button.element, primary.id === 'start' ? localize('voltFleetIssues.startTip', "Open a chat with this issue drafted in its composer") : primary.label, isMacintosh ? '⌘↵' : 'Ctrl+Enter');
 		store.add(button.onDidClick(primary.run));
 	}
-	createFleetIconButton(bar, store, Codicon.ellipsis, localize('voltFleetIssues.moreActions', "More Actions"), anchor => actions.menu([issue], anchor));
+	// An outlined square beside the primary button, the same height, border and hover.
+	const more = store.add(createVoltButton(bar, 'secondary', { supportIcons: true, ariaLabel: localize('voltFleetIssues.moreActions', "More Actions") }));
+	more.element.classList.add('volt-fleet-issue-more');
+	more.label = `$(${Codicon.ellipsis.id})`;
+	more.element.setAttribute('aria-haspopup', 'menu');
+	setAgentTooltip(more.element, localize('voltFleetIssues.moreActions', "More Actions"));
+	store.add(more.onDidClick(() => actions.menu([issue], more.element)));
 	return bar;
 }
 

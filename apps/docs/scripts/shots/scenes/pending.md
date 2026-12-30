@@ -526,3 +526,11 @@ of them with a finished chat.
 ```mdx
 <Screenshot src="/docs/shots/workspace/terminals-and-run-3.webp" alt="The Terminals tab beside a chat, with the dev server the agent started and its output" caption="The Terminals tab." />
 ```
+
+## tools/tickets-2
+
+`tools/tickets.mdx`, under **Assignees**. Scene: `tools/tickets-2.json`.
+
+```mdx
+<Screenshot src="/docs/shots/tools/tickets-2.webp" alt="An issue page with the step bar, Start Agent beside its outlined More Actions button, and the Assignees picker open with an avatar on each person" caption="The issue page with the Assignees picker open." />
+```
