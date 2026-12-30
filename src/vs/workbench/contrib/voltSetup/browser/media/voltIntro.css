@@ -4,15 +4,19 @@
  *--------------------------------------------------------------------------------------------*/
 
 /*
- * The first-run intro: a full-window page over the site's hero (Axum at night) under getvolt.dev's
- * pixel grid. It is always dark, whatever the theme, like the site. The layer is opaque (the
- * photo fills it), so the transparent agent window never shows through it. No backdrop-filter.
+ * The first-run intro: a full-window page, always dark whatever the theme, like getvolt.dev.
+ * Everything sits on one centred column: a small label, the title, the line under it, the buttons,
+ * then the step's cards. Buttons are the site's: square 6px corners, weight 500, the primary one
+ * white. The layer is opaque, so the transparent agent window never shows through. No
+ * backdrop-filter, no gradients.
  */
 
 .volt-intro {
-	--intro-pad: clamp(24px, 5vw, 64px);
-	--intro-line: rgba(255, 255, 255, 0.08);
-	--intro-card: rgba(15, 16, 18, 0.9);
+	--intro-bg: #0f0f10;
+	--intro-card: #18181a;
+	--intro-card-hover: #1c1c1f;
+	--intro-ring: rgba(255, 255, 255, 0.08);
+	--intro-line: rgba(255, 255, 255, 0.07);
 	--intro-muted: rgba(255, 255, 255, 0.62);
 	--intro-quiet: rgba(255, 255, 255, 0.42);
 	--intro-blue: #4d8dff;
@@ -23,7 +27,7 @@
 	inset: 0;
 	z-index: 2500;
 	overflow: hidden;
-	background: #07090b;
+	background: var(--intro-bg);
 	color: #f4f4f5;
 	/* The site's font: the system UI font (SF Pro on a Mac). */
 	font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
@@ -47,72 +51,6 @@
 	pointer-events: none;
 }
 
-/* Backdrop: the photo, the pixel grid, then a shade so text reads. */
-
-.volt-intro-photo {
-	position: absolute;
-	inset: 0;
-	width: 100%;
-	height: 100%;
-	object-fit: cover;
-	object-position: 50% 42%;
-	pointer-events: none;
-	transform: scale(1.06);
-	transition: transform 1800ms cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-
-.volt-intro.shown .volt-intro-photo {
-	transform: scale(1);
-}
-
-.volt-intro-pixels {
-	position: absolute;
-	inset: 0;
-	pointer-events: none;
-	background-color: rgba(0, 0, 0, 0.4);
-	background-image:
-		linear-gradient(90deg, rgba(0, 0, 0, 0.5) 1px, transparent 1px),
-		linear-gradient(rgba(0, 0, 0, 0.5) 1px, transparent 1px);
-	background-size: 6px 6px;
-}
-
-.volt-intro-shade {
-	position: absolute;
-	inset: 0;
-	pointer-events: none;
-	background:
-		linear-gradient(90deg, rgba(5, 7, 9, 0.6) 0%, rgba(5, 7, 9, 0.15) 55%, rgba(5, 7, 9, 0.35) 100%),
-		linear-gradient(180deg, rgba(5, 7, 9, 0.35) 0%, rgba(5, 7, 9, 0) 40%, rgba(5, 7, 9, 0.7) 100%);
-	transition: background-color 400ms ease;
-}
-
-/* Steps with lists and cards dim the photo further. */
-.volt-intro:is([data-step="agents"], [data-step="projects"], [data-step="parallel"], [data-step="phone"], [data-step="pair"]) .volt-intro-shade {
-	background-color: rgba(5, 7, 9, 0.45);
-}
-
-.volt-intro-frame {
-	position: absolute;
-	inset: 52px 0 0;
-	pointer-events: none;
-}
-
-.volt-intro-frame .guide {
-	position: absolute;
-	top: 0;
-	bottom: 0;
-	width: 1px;
-	background: var(--intro-line);
-}
-
-.volt-intro-frame .guide.left {
-	left: max(12px, calc(50% - 640px));
-}
-
-.volt-intro-frame .guide.right {
-	right: max(12px, calc(50% - 640px));
-}
-
 /* The bar: the window's drag area, Volt's mark, where you are, Skip. */
 
 .volt-intro-bar {
@@ -126,8 +64,6 @@
 	align-items: center;
 	gap: 16px;
 	padding: 0 150px 0 18px;
-	border-bottom: 1px solid var(--intro-line);
-	background: rgba(6, 8, 10, 0.45);
 	-webkit-app-region: drag;
 }
 
@@ -149,7 +85,7 @@
 }
 
 .volt-intro-counter {
-	font-size: 13.5px;
+	font-size: 13px;
 	color: var(--intro-quiet);
 	font-variant-numeric: tabular-nums;
 	letter-spacing: 0.02em;
@@ -158,18 +94,20 @@
 .volt-intro-skip {
 	-webkit-app-region: no-drag;
 	height: 30px;
-	padding: 0 12px;
+	padding: 0 10px;
 	border: none;
-	border-radius: 8px;
+	border-radius: 6px;
 	background: none;
-	color: rgba(255, 255, 255, 0.88);
+	color: var(--intro-muted);
 	font: inherit;
-	font-size: 14px;
+	font-size: 13.5px;
+	font-weight: 500;
 	cursor: pointer;
 }
 
 .volt-intro-skip:hover {
-	background: rgba(255, 255, 255, 0.08);
+	color: #fff;
+	background: rgba(255, 255, 255, 0.06);
 }
 
 .volt-intro-skip:focus-visible {
@@ -177,7 +115,7 @@
 	outline-offset: 1px;
 }
 
-/* The page. */
+/* The page: one centred column, vertically centred when it fits. */
 
 .volt-intro-stage {
 	position: absolute;
@@ -190,59 +128,58 @@
 
 .volt-intro-step {
 	box-sizing: border-box;
-	max-width: 1280px;
 	min-height: 100%;
 	margin: 0 auto;
-	padding: clamp(28px, 6vh, 72px) var(--intro-pad) 48px;
+	padding: clamp(20px, 5vh, 56px) clamp(20px, 5vw, 56px) clamp(32px, 7vh, 72px);
 	display: flex;
 	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: clamp(28px, 5vh, 48px);
+	text-align: center;
 }
 
 .volt-intro-head {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	align-items: end;
-	gap: 24px 40px;
-	padding-bottom: clamp(24px, 4vh, 40px);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	max-width: 760px;
 }
 
-.volt-intro-text {
-	min-width: 0;
-}
-
-.volt-intro-num {
-	margin-bottom: clamp(14px, 3vh, 28px);
-	font-size: 16px;
+.volt-intro-label {
+	margin-bottom: 18px;
+	font-size: 13px;
+	font-weight: 500;
 	color: var(--intro-quiet);
 	font-variant-numeric: tabular-nums;
 }
 
 .volt-intro-title {
 	margin: 0;
-	font-size: clamp(34px, min(4.6vw, 6.4vh), 66px);
+	font-size: clamp(30px, min(3.6vw, 5.4vh), 46px);
 	font-weight: 600;
-	line-height: 1.04;
-	letter-spacing: -0.035em;
+	line-height: 1.12;
+	letter-spacing: -0.03em;
 	text-wrap: balance;
 }
 
-.volt-intro-title .quiet,
-.volt-intro-title .lead {
-	display: block;
-}
-
+.volt-intro-title .lead,
 .volt-intro-title .quiet {
-	color: var(--intro-quiet);
+	display: block;
 }
 
 .volt-intro-title .lead {
 	color: #fff;
 }
 
+.volt-intro-title .quiet {
+	color: var(--intro-quiet);
+}
+
 .volt-intro-sub {
-	max-width: 660px;
-	margin: clamp(14px, 2.4vh, 22px) 0 0;
-	font-size: 16.5px;
+	max-width: 580px;
+	margin: 16px 0 0;
+	font-size: 15.5px;
 	line-height: 1.55;
 	color: var(--intro-muted);
 	text-wrap: pretty;
@@ -252,108 +189,81 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
+	justify-content: center;
 	gap: 10px;
-}
-
-.volt-intro-text > .volt-intro-actions {
-	margin-top: clamp(20px, 3.4vh, 32px);
-}
-
-.volt-intro-rule {
-	height: 1px;
-	margin: 0 calc(-1 * var(--intro-pad));
-	background: var(--intro-line);
+	margin-top: 26px;
 }
 
 .volt-intro-body {
-	flex: 1;
-	padding-top: clamp(20px, 4vh, 40px);
-	min-height: 0;
+	width: 100%;
+	min-width: 0;
 }
 
-.volt-intro-body.center {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-}
-
-/*
- * The orbit steps fit the window: the page is the stage's height and the orbit takes what the
- * head leaves, never less than a readable size.
- */
-.volt-intro-step:is([data-step="welcome"], [data-step="done"]) {
-	height: 100%;
-	min-height: 620px;
-	padding-bottom: 24px;
-}
-
-.volt-intro-step:is([data-step="welcome"], [data-step="done"]) .volt-intro-body {
-	padding-top: 16px;
+.volt-intro-body.wide {
+	max-width: 1040px;
 }
 
 .volt-intro-body.narrow {
-	width: 100%;
-	max-width: 980px;
-	margin: 0 auto;
+	max-width: 680px;
 }
 
-/* Buttons: pills, the primary one white like the site's. */
+/* Buttons: the site's Download button. Square 6px corners, weight 500, the primary one white. */
 
 .volt-intro .volt-intro-button {
+	-webkit-app-region: no-drag;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	gap: 8px;
-	height: 42px;
-	padding: 0 20px;
-	border-radius: 999px;
+	gap: 7px;
+	height: 36px;
+	min-width: 0;
+	padding: 0 16px;
+	border: 1px solid transparent;
+	border-radius: 6px;
+	box-shadow: none;
 	font: inherit;
-	font-size: 15px;
+	font-size: 13.5px;
 	font-weight: 500;
 	letter-spacing: -0.005em;
 	white-space: nowrap;
 	cursor: pointer;
-	transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease;
-}
-
-.volt-intro .volt-intro-button:active:not(:disabled) {
-	transform: scale(0.98);
+	transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, opacity 150ms ease;
 }
 
 .volt-intro .volt-intro-button.volt-button-primary {
-	border: 1px solid #fff;
 	background: #fff;
-	color: #0a0b0c;
+	border-color: #fff;
+	color: #0a0d0c;
 }
 
 .volt-intro .volt-intro-button.volt-button-primary:hover:not(:disabled) {
-	background: #e8e8ea;
-	border-color: #e8e8ea;
+	background: rgba(255, 255, 255, 0.85);
+	border-color: transparent;
 }
 
 .volt-intro .volt-intro-button.volt-button-secondary {
-	border: 1px solid rgba(255, 255, 255, 0.16);
-	background: rgba(10, 11, 13, 0.55);
+	background: transparent;
+	border-color: rgba(255, 255, 255, 0.25);
 	color: #fff;
 }
 
 .volt-intro .volt-intro-button.volt-button-secondary:hover:not(:disabled) {
-	background: rgba(255, 255, 255, 0.09);
-	border-color: rgba(255, 255, 255, 0.24);
+	background: rgba(255, 255, 255, 0.05);
+	border-color: rgba(255, 255, 255, 0.4);
 }
 
 .volt-intro .volt-intro-button.volt-button-ghost {
-	border: 1px solid transparent;
-	background: none;
+	background: transparent;
 	color: var(--intro-muted);
 }
 
 .volt-intro .volt-intro-button.volt-button-ghost:hover {
 	color: #fff;
+	background: rgba(255, 255, 255, 0.06);
 }
 
 .volt-intro .volt-intro-button:disabled {
-	opacity: 0.45;
+	opacity: 0.4;
 	cursor: default;
 }
 
@@ -362,215 +272,155 @@
 	outline-offset: 2px;
 }
 
+.volt-intro .volt-intro-button .codicon {
+	font-size: 15px;
+	color: inherit;
+}
+
 .volt-intro .volt-intro-button.small {
-	height: 30px;
-	padding: 0 14px;
-	font-size: 13.5px;
+	height: 28px;
+	padding: 0 11px;
+	font-size: 12.5px;
 }
 
-.volt-intro .volt-intro-button.wide {
-	width: 100%;
-	height: 48px;
-}
-
+/* A text button with a chevron: "Learn more", "Set up". */
 .volt-intro .volt-intro-link {
-	height: auto;
-	padding: 2px 0;
-	gap: 5px;
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	height: 28px;
+	padding: 0;
 	border: none;
-	border-radius: 4px;
 	background: none;
-	color: #7aa7ff;
-	font-size: 14.5px;
-	font-weight: 400;
+	color: var(--intro-muted);
+	font: inherit;
+	font-size: 13.5px;
+	font-weight: 500;
+	cursor: pointer;
 }
 
 .volt-intro .volt-intro-link:hover {
-	color: #a3c2ff;
+	color: #fff;
 }
 
-.volt-intro-enter {
-	margin-left: 2px;
+.volt-intro .volt-intro-link:focus-visible {
+	outline: 2px solid rgba(255, 255, 255, 0.6);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
+
+.volt-intro .volt-intro-link .codicon {
 	font-size: 14px;
-	opacity: 0.5;
+	color: inherit;
 }
 
 .volt-intro-spin .codicon {
-	animation: volt-intro-spin 1s linear infinite;
+	animation: volt-intro-spin 900ms linear infinite;
 }
 
-/* The orbit: Volt in the middle, the agents around it, wires to the ones ready here. */
+/* A Volt screen. */
 
-.volt-intro-orbit {
-	position: relative;
-	height: min(560px, 100%);
-	max-width: 92%;
-	min-height: 280px;
-	aspect-ratio: 1;
-	container-type: size;
-}
-
-.volt-intro-orbit .ring {
-	position: absolute;
-	border-radius: 50%;
+.volt-intro-screen {
+	display: block;
 	pointer-events: none;
 }
 
-.volt-intro-orbit .ring.outer {
-	inset: 12%;
-	border: 1px dashed rgba(255, 255, 255, 0.12);
+/* 01 Welcome: the reel, like a run of posters, each a coloured card with a Volt screen and a word. */
+
+.volt-intro-reel-wrap {
+	display: flex;
+	justify-content: center;
+	width: 100%;
 }
 
-.volt-intro-orbit .ring.inner {
-	inset: 31%;
-	border: 1px solid rgba(255, 255, 255, 0.07);
+.volt-intro-reel {
+	position: relative;
+	width: min(560px, 100%);
+	height: clamp(240px, 36vh, 330px);
+	cursor: pointer;
 }
 
-.volt-intro-orbit .center {
+.volt-intro-reel .reel-card {
 	position: absolute;
-	left: 50%;
 	top: 50%;
-	width: 30cqw;
-	height: 30cqw;
-	transform: translate(-50%, -50%);
-	display: grid;
-	place-items: center;
+	left: 50%;
+	translate: -50% -50%;
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 10px;
+	padding: 12px 12px 10px;
+	border-radius: 4px;
+	visibility: hidden;
+	text-align: left;
 }
 
-.volt-intro-orbit .center::before {
-	content: "";
-	position: absolute;
-	inset: -30%;
-	border-radius: 50%;
-	background: radial-gradient(circle, rgba(110, 150, 255, 0.26), rgba(110, 150, 255, 0) 62%);
-	pointer-events: none;
+.volt-intro-reel .reel-card.on {
+	visibility: visible;
 }
 
-.volt-intro-orbit .center .volt-mark {
-	position: relative;
+.volt-intro-reel .reel-card .shot {
+	overflow: hidden;
+	border-radius: 3px;
+	background: #111;
+}
+
+.volt-intro-reel .reel-card .shot .volt-intro-screen {
 	width: 100%;
 	height: 100%;
-	filter: drop-shadow(0 24px 48px rgba(0, 0, 0, 0.65));
+	object-fit: cover;
+	object-position: 0 0;
 }
 
-.volt-intro-orbit .tile {
-	position: absolute;
-	left: var(--intro-x);
-	top: var(--intro-y);
-	width: 15cqw;
-	height: 15cqw;
-	transform: translate(-50%, -50%);
-	display: grid;
-	place-items: center;
-	border-radius: 24%;
-	background: rgba(17, 18, 20, 0.94);
-	border: 1px solid rgba(255, 255, 255, 0.07);
-	box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
-	animation: volt-intro-float 6s ease-in-out var(--intro-float) infinite alternate;
+.volt-intro-reel .reel-card .word {
+	font-size: clamp(30px, 5.4vh, 46px);
+	font-weight: 700;
+	line-height: 0.95;
+	letter-spacing: -0.045em;
+	white-space: nowrap;
 }
 
-.volt-intro-orbit .tile > * {
-	opacity: 0.5;
-	filter: grayscale(0.6);
-	transition: opacity 300ms ease, filter 300ms ease;
-}
+/* Each screen its own size, so the cut from one card to the next jumps like the posters. */
+.volt-intro-reel .reel-card[data-screen="composer"] .shot { width: 340px; height: 126px; }
+.volt-intro-reel .reel-card[data-screen="subagents"] .shot { width: 300px; height: 118px; }
+.volt-intro-reel .reel-card[data-screen="queue"] .shot { width: 320px; height: 99px; }
+.volt-intro-reel .reel-card[data-screen="artifacts"] .shot { width: 210px; height: 205px; }
+.volt-intro-reel .reel-card[data-screen="commits"] .shot { width: 330px; height: 97px; }
+.volt-intro-reel .reel-card[data-screen="graph"] .shot { width: 260px; height: 165px; }
+.volt-intro-reel .reel-card[data-screen="compare"] .shot { width: 330px; height: 154px; }
+.volt-intro-reel .reel-card[data-screen="browser"] .shot { width: 190px; height: 182px; }
+.volt-intro-reel .reel-card[data-screen="client"] .shot { width: 250px; height: 200px; }
+.volt-intro-reel .reel-card[data-screen="fleet"] .shot { width: 340px; height: 150px; }
+.volt-intro-reel .reel-card[data-screen="inbox"] .shot { width: 200px; height: 202px; }
+.volt-intro-reel .reel-card[data-screen="remote"] .shot { width: 190px; height: 236px; }
 
-.volt-intro-orbit .tile.ready {
-	border-color: rgba(255, 255, 255, 0.14);
-}
+.volt-intro-reel .tone-orange { background: #e8501f; color: #0b0b0b; }
+.volt-intro-reel .tone-blue { background: #2f45ef; color: #fff; }
+.volt-intro-reel .tone-lilac { background: #b1a3ff; color: #0b0b0b; }
+.volt-intro-reel .tone-black { background: #000; color: #fff; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.volt-intro-reel .tone-paper { background: #f1efea; color: #0b0b0b; }
+.volt-intro-reel .tone-green { background: #8cc5a8; color: #0b0b0b; }
 
-.volt-intro-orbit .tile.ready > * {
-	opacity: 1;
-	filter: none;
-}
-
-.volt-intro-orbit .wire {
-	position: absolute;
-	left: 50%;
-	top: 50%;
-	width: 15.5cqw;
-	height: 2px;
-	margin-top: -1px;
-	transform-origin: 0 50%;
-	transform: rotate(var(--intro-angle)) translateX(15cqw);
-	background: linear-gradient(90deg, rgba(77, 141, 255, 0.95), rgba(77, 141, 255, 0.55));
-	pointer-events: none;
-}
-
-.volt-intro-orbit .wire::after {
-	content: "";
-	position: absolute;
-	right: -3px;
-	top: -2px;
-	width: 6px;
-	height: 6px;
-	border-radius: 50%;
-	background: var(--intro-blue);
-}
-
-.volt-intro-orbit .wire .pulse {
-	position: absolute;
-	inset: -3px 0;
-	background: radial-gradient(circle at 0 50%, #d6e4ff 0 2px, rgba(214, 228, 255, 0) 4px);
-	animation: volt-intro-pulse 3.6s ease-in-out infinite;
-}
-
-/* Cards in the scenes. */
-
-.volt-intro-card {
-	box-sizing: border-box;
-	border-radius: 16px;
-	background: var(--intro-card);
-	border: 1px solid rgba(255, 255, 255, 0.09);
-	box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
-	overflow: hidden;
-}
-
-.volt-intro-card .card-bar {
-	display: flex;
+.volt-intro-reel .reel-card.final {
 	align-items: center;
-	gap: 12px;
-	padding: 14px 16px;
+	gap: 14px;
+	padding: 0;
+	background: none;
+	text-align: center;
 }
 
-.volt-intro-card .dots {
-	display: inline-flex;
-	gap: 7px;
-	flex-shrink: 0;
+.volt-intro-reel .reel-card.final .word {
+	font-size: 40px;
+	letter-spacing: -0.04em;
 }
 
-.volt-intro-card .dots i {
-	width: 11px;
-	height: 11px;
-	border-radius: 50%;
-	background: #ff5f57;
+.volt-intro-reel .reel-card.final.on .mark {
+	animation: volt-intro-pop 520ms cubic-bezier(0.2, 0.8, 0.2, 1.1) both;
 }
 
-.volt-intro-card .dots i:nth-child(2) {
-	background: #febc2e;
-}
-
-.volt-intro-card .dots i:nth-child(3) {
-	background: #28c840;
-}
-
-.volt-intro-card .fake-button {
-	display: inline-flex;
-	align-items: center;
-	height: 32px;
-	padding: 0 16px;
-	border-radius: 999px;
-	border: 1px solid rgba(255, 255, 255, 0.16);
-	background: rgba(255, 255, 255, 0.04);
-	font-size: 14px;
-	font-weight: 500;
-}
-
-.volt-intro-card .fake-button.primary,
-.volt-intro-card.diff .fake-button {
-	background: #fff;
-	border-color: #fff;
-	color: #0a0b0c;
+.volt-intro-reel .reel-card.final.on .word {
+	animation: volt-intro-rise 520ms cubic-bezier(0.2, 0.7, 0.2, 1) 80ms both;
 }
 
 /* 02 Agents */
@@ -578,43 +428,34 @@
 .volt-intro-status {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	gap: 16px;
-	padding-bottom: 16px;
-	font-size: 15px;
-	color: var(--intro-muted);
-}
-
-.volt-intro .volt-intro-status .volt-intro-link {
-	color: var(--intro-muted);
-}
-
-.volt-intro .volt-intro-status .volt-intro-link:hover {
-	color: #fff;
+	justify-content: center;
+	gap: 14px;
+	padding-bottom: 14px;
+	font-size: 13.5px;
+	color: var(--intro-quiet);
 }
 
 .volt-intro-agents {
 	display: grid;
-	grid-template-columns: repeat(var(--intro-columns, 5), minmax(0, 1fr));
-	margin: 0 calc(-1 * var(--intro-pad));
-	border-top: 1px solid var(--intro-line);
-	border-bottom: 1px solid var(--intro-line);
-	background: rgba(9, 10, 12, 0.78);
+	grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+	gap: 10px;
+	text-align: left;
 }
 
 .volt-intro-agent {
 	box-sizing: border-box;
-	min-height: 176px;
+	min-height: 150px;
 	display: flex;
 	flex-direction: column;
-	padding: 22px 24px;
-	border-right: 1px solid var(--intro-line);
-	border-bottom: 1px solid var(--intro-line);
-	transition: background-color 160ms ease;
+	padding: 16px 18px;
+	border-radius: 10px;
+	background: var(--intro-card);
+	box-shadow: 0 0 0 1px var(--intro-ring);
+	transition: background-color 150ms ease;
 }
 
 .volt-intro-agent:hover {
-	background: rgba(255, 255, 255, 0.025);
+	background: var(--intro-card-hover);
 }
 
 .volt-intro-agent .top {
@@ -627,27 +468,29 @@
 .volt-intro-agent .icon {
 	display: grid;
 	place-items: center;
-	width: 34px;
-	height: 34px;
+	width: 30px;
+	height: 30px;
 }
 
 .volt-intro-agent.missing .icon,
 .volt-intro-agent.checking .icon {
-	opacity: 0.55;
-	filter: grayscale(0.5);
+	opacity: 0.5;
+	filter: grayscale(0.6);
 }
 
 .volt-intro-agent .badge {
-	padding: 2px 8px;
-	border-radius: 999px;
-	border: 1px solid rgba(255, 255, 255, 0.14);
-	font-size: 11.5px;
+	padding: 2px 7px;
+	border-radius: 4px;
+	background: rgba(255, 255, 255, 0.06);
+	font-size: 11px;
+	font-weight: 500;
 	color: var(--intro-muted);
 }
 
 .volt-intro-agent .name {
-	margin-top: 26px;
-	font-size: 17px;
+	margin-top: auto;
+	padding-top: 20px;
+	font-size: 15px;
 	font-weight: 500;
 	letter-spacing: -0.01em;
 }
@@ -659,22 +502,22 @@
 .volt-intro-agent .state {
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	margin-top: 6px;
-	font-size: 14.5px;
+	gap: 7px;
+	margin-top: 4px;
+	font-size: 13px;
 	color: var(--intro-muted);
 }
 
 .volt-intro-agent .dot {
-	width: 7px;
-	height: 7px;
+	width: 6px;
+	height: 6px;
 	border-radius: 50%;
 	background: rgba(255, 255, 255, 0.35);
 	flex-shrink: 0;
 }
 
 .volt-intro-agent .dot.ready {
-	background: var(--intro-blue);
+	background: var(--intro-green);
 }
 
 .volt-intro-agent .dot.warn {
@@ -686,51 +529,58 @@
 }
 
 .volt-intro-agent .actions {
-	margin-top: 12px;
 	display: flex;
 	align-items: center;
 	gap: 10px;
+	min-height: 0;
+}
+
+.volt-intro-agent .actions:not(:empty) {
+	margin-top: 10px;
 }
 
 /* 03 Projects */
 
 .volt-intro-sources {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-	gap: 14px;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 8px;
+	margin-bottom: 12px;
 }
 
 .volt-intro-source {
-	padding: 18px 20px;
-	border-radius: 14px;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 7px 12px;
+	border-radius: 6px;
 	background: var(--intro-card);
-	border: 1px solid rgba(255, 255, 255, 0.09);
+	box-shadow: 0 0 0 1px var(--intro-ring);
+	font-size: 13px;
 }
 
 .volt-intro-source .title {
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	font-size: 14.5px;
-	color: var(--intro-muted);
-}
-
-.volt-intro-source .count {
-	margin-top: 10px;
-	font-size: 18px;
+	gap: 7px;
 	font-weight: 500;
 }
 
+.volt-intro-source .count {
+	color: var(--intro-quiet);
+}
+
 .volt-intro-folders {
-	margin-top: 14px;
-	padding: 8px;
-	border-radius: 14px;
+	overflow: hidden;
+	border-radius: 10px;
 	background: var(--intro-card);
-	border: 1px solid rgba(255, 255, 255, 0.09);
+	box-shadow: 0 0 0 1px var(--intro-ring);
+	text-align: left;
 }
 
 .volt-intro-folders.choosing {
-	max-height: 44vh;
+	max-height: 40vh;
 	overflow-y: auto;
 	scrollbar-width: thin;
 	scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
@@ -738,23 +588,27 @@
 
 .volt-intro-folder {
 	display: grid;
-	grid-template-columns: 22px minmax(120px, 0.36fr) minmax(0, 1fr) auto;
+	grid-template-columns: 18px minmax(110px, 0.36fr) minmax(0, 1fr) auto;
 	align-items: center;
-	gap: 16px;
+	gap: 14px;
 	width: 100%;
-	padding: 12px 14px;
+	padding: 11px 16px;
 	border: none;
-	border-radius: 9px;
+	border-bottom: 1px solid var(--intro-line);
 	background: none;
 	color: inherit;
 	font: inherit;
-	font-size: 15.5px;
+	font-size: 14px;
 	text-align: left;
 	cursor: pointer;
 }
 
+.volt-intro-folder:last-child {
+	border-bottom: none;
+}
+
 .volt-intro-folder:hover:not(:disabled) {
-	background: rgba(255, 255, 255, 0.045);
+	background: rgba(255, 255, 255, 0.03);
 }
 
 .volt-intro-folder:focus-visible {
@@ -770,11 +624,11 @@
 .volt-intro-folder .check {
 	display: grid;
 	place-items: center;
-	width: 20px;
-	height: 20px;
+	width: 16px;
+	height: 16px;
 	box-sizing: border-box;
-	border-radius: 6px;
-	border: 1.5px solid rgba(255, 255, 255, 0.4);
+	border-radius: 4px;
+	border: 1px solid rgba(255, 255, 255, 0.35);
 }
 
 .volt-intro-folder.checked .check {
@@ -784,7 +638,7 @@
 }
 
 .volt-intro-folder .check .codicon {
-	font-size: 14px !important;
+	font-size: 12px !important;
 	color: inherit !important;
 }
 
@@ -799,21 +653,21 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	color: var(--intro-muted);
-	font-size: 14.5px;
+	color: var(--intro-quiet);
+	font-size: 13px;
 }
 
 .volt-intro-folder .tail {
 	display: flex;
 	align-items: center;
 	gap: 5px;
-	font-size: 13.5px;
+	font-size: 12.5px;
 	color: var(--intro-quiet);
 }
 
 .volt-intro-more {
-	padding: 10px 14px 6px 52px;
-	font-size: 14.5px;
+	padding: 10px 16px 10px 48px;
+	font-size: 13px;
 	color: var(--intro-quiet);
 }
 
@@ -821,583 +675,238 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 18px;
-	margin-top: 18px;
-	font-size: 14.5px;
+	justify-content: center;
+	gap: 16px;
+	margin-top: 16px;
+	font-size: 13.5px;
 	color: var(--intro-quiet);
 }
 
 .volt-intro-result {
 	display: flex;
 	align-items: center;
+	justify-content: center;
 	gap: 8px;
-	margin-top: 18px;
-	font-size: 15.5px;
+	margin-top: 16px;
+	font-size: 14px;
 	color: #9be29b;
 }
 
 .volt-intro-note {
-	margin-top: 14px;
-	font-size: 14px;
+	margin-top: 12px;
+	font-size: 12.5px;
 	color: var(--intro-quiet);
 }
 
-/* 04 Parallel */
+/* 04 Parallel: three cards, a Volt screen on top, the title, a line, Learn more. */
 
-.volt-intro-scene {
-	position: relative;
-	width: min(1120px, 100%);
-}
-
-.volt-intro-scene.parallel {
-	height: 460px;
-}
-
-.volt-intro-scene.parallel .chats {
-	position: absolute;
-	left: 0;
-	top: 64px;
-	z-index: 1;
-	width: 36%;
-	padding: 0 12px 12px;
-}
-
-.volt-intro-scene.parallel .chats .card-bar {
-	padding: 14px 6px 4px;
-}
-
-.volt-intro-card .card-caption {
-	padding: 6px 8px 10px;
-	font-size: 14.5px;
-	color: var(--intro-muted);
-}
-
-.volt-intro-card .chat-row {
+.volt-intro-features {
 	display: grid;
-	grid-template-columns: 22px minmax(0, 1fr) auto;
-	align-items: center;
-	gap: 12px;
-	padding: 12px 10px;
-	border-radius: 11px;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 14px;
+	text-align: left;
 }
 
-.volt-intro-card .chat-row.ready {
-	background: rgba(255, 255, 255, 0.055);
-}
-
-.volt-intro-card .chat-row .state-icon {
-	display: grid;
-	place-items: center;
-	color: var(--intro-blue);
-}
-
-.volt-intro-card .chat-row.ready .state-icon {
-	color: var(--intro-green);
-}
-
-.volt-intro-card .chat-row.ask .state-icon {
-	color: var(--intro-amber);
-}
-
-.volt-intro-card .chat-row.running .state-icon .codicon {
-	animation: volt-intro-spin 1.4s linear infinite;
-}
-
-.volt-intro-card .chat-row .title {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 15.5px;
-}
-
-.volt-intro-card .chat-row .meta {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	margin-top: 3px;
-	font-family: var(--intro-mono);
-	font-size: 12.5px;
-	color: var(--intro-muted);
-	white-space: nowrap;
-}
-
-.volt-intro-card .chat-row .when {
-	font-family: var(--intro-mono);
-	font-size: 13px;
-	color: var(--intro-muted);
-}
-
-.volt-intro-card .chat-row.ready .when {
-	color: var(--intro-green);
-}
-
-.volt-intro-card .chat-row.ask .when {
-	color: var(--intro-amber);
-}
-
-.volt-intro-scene.parallel .diff {
-	position: absolute;
-	left: 37.5%;
-	top: 130px;
-	z-index: 2;
-	width: 38%;
-}
-
-.volt-intro-card .card-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	padding: 16px 18px;
-	font-family: var(--intro-mono);
-	font-size: 14px;
-}
-
-.volt-intro-card .card-head .stat {
-	display: flex;
-	gap: 8px;
-	font-size: 13px;
-}
-
-.volt-intro-card .add,
-.volt-intro-card .stat .add {
-	color: var(--intro-green);
-}
-
-.volt-intro-card .stat .del {
-	color: #f85149;
-}
-
-.volt-intro-card .code {
-	padding: 6px 0;
-	border-top: 1px solid var(--intro-line);
-	border-bottom: 1px solid var(--intro-line);
-	font-family: var(--intro-mono);
-	font-size: 13px;
-	line-height: 1.75;
-}
-
-.volt-intro-card .code .line {
-	display: flex;
-	gap: 10px;
-	padding: 0 18px;
-	white-space: pre;
-	overflow: hidden;
-	color: rgba(255, 255, 255, 0.82);
-}
-
-.volt-intro-card .code .line .sign {
-	width: 10px;
-	flex-shrink: 0;
-}
-
-.volt-intro-card .code .line.add {
-	background: rgba(63, 185, 80, 0.13);
-	color: #b4f1bd;
-}
-
-.volt-intro-card .code .line.del {
-	background: rgba(248, 81, 73, 0.13);
-	color: #ffb8b2;
-}
-
-.volt-intro-card .card-foot {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	padding: 14px 18px;
-}
-
-.volt-intro-card .card-foot .tests {
-	display: flex;
-	align-items: center;
-	gap: 7px;
-	font-size: 14.5px;
-	color: var(--intro-muted);
-}
-
-.volt-intro-card .card-foot .tests .codicon {
-	color: var(--intro-green);
-}
-
-.volt-intro-scene.parallel .browser {
-	position: absolute;
-	right: 0;
-	top: 22px;
-	width: 36%;
-	height: 340px;
-}
-
-.volt-intro-card.browser .card-bar {
-	border-bottom: 1px solid var(--intro-line);
-}
-
-.volt-intro-card.browser .url {
-	flex: 1;
-	padding: 6px 12px;
-	border-radius: 8px;
-	background: rgba(255, 255, 255, 0.06);
-	font-family: var(--intro-mono);
-	font-size: 12.5px;
-	color: rgba(255, 255, 255, 0.8);
-}
-
-.volt-intro-card.browser .page {
+.volt-intro-feature {
 	display: flex;
 	flex-direction: column;
-	align-items: center;
-	gap: 12px;
-	padding: 34px 20%;
-}
-
-.volt-intro-card.browser .page-logo {
-	width: 38px;
-	height: 38px;
-	margin-bottom: 8px;
-	border-radius: 11px;
-	background: #fff;
-}
-
-.volt-intro-card.browser .page-field {
-	width: 100%;
-	height: 32px;
-	box-sizing: border-box;
-	border-radius: 8px;
-	border: 1px solid rgba(255, 255, 255, 0.13);
-}
-
-.volt-intro-card.browser .page-submit {
-	width: 100%;
-	height: 34px;
-	border-radius: 8px;
-	background: #fff;
-}
-
-.volt-intro-card.browser .check-pill {
-	position: absolute;
-	right: 20px;
-	bottom: 52px;
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	padding: 7px 14px;
-	border-radius: 999px;
-	background: #2f6df6;
-	color: #fff;
-	font-size: 14px;
-	box-shadow: 0 10px 30px rgba(47, 109, 246, 0.45);
-}
-
-/* 05 Phone */
-
-.volt-intro-scene.phone {
-	display: flex;
-	align-items: center;
-	gap: 0;
-	min-height: 480px;
-}
-
-.volt-intro-card.approval {
-	width: 46%;
-	flex-shrink: 0;
-}
-
-.volt-intro-card.approval .card-bar {
-	padding: 16px 20px;
-	border-bottom: 1px solid var(--intro-line);
-}
-
-.volt-intro-card.approval .card-bar .title {
-	font-size: 15.5px;
-	font-weight: 500;
-}
-
-.volt-intro-card.approval .card-bar .agent {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	font-family: var(--intro-mono);
-	font-size: 12.5px;
-	color: var(--intro-muted);
-}
-
-.volt-intro-card.approval .message {
-	margin: 0;
-	padding: 18px 22px 0;
-	font-size: 16px;
-	line-height: 1.5;
-}
-
-.volt-intro-card .approval-box {
-	margin: 18px 22px 22px;
-	padding: 16px 18px;
+	overflow: hidden;
 	border-radius: 12px;
-	border: 1px solid rgba(245, 181, 68, 0.38);
-	background: rgba(245, 181, 68, 0.07);
+	background: var(--intro-card);
+	box-shadow: 0 0 0 1px var(--intro-ring);
 }
 
-.volt-intro-card .approval-title {
-	font-size: 15px;
-	font-weight: 500;
-	color: var(--intro-amber);
-}
-
-.volt-intro-card .approval-box code {
-	display: block;
-	margin: 10px 0 14px;
-	font-family: var(--intro-mono);
-	font-size: 14px;
-	color: rgba(255, 255, 255, 0.9);
-}
-
-.volt-intro-card .approval-buttons {
-	display: flex;
-	gap: 8px;
-}
-
-.volt-intro-remote {
-	flex: 1;
-	display: flex;
-	align-items: center;
-	min-width: 60px;
-}
-
-.volt-intro-remote .dash {
-	flex: 1;
-	height: 2px;
-	background: repeating-linear-gradient(90deg, rgba(77, 141, 255, 0.75) 0 6px, transparent 6px 12px);
-	background-size: 24px 2px;
-	animation: volt-intro-dash 1.2s linear infinite;
-}
-
-.volt-intro-remote .pill {
-	padding: 4px 12px;
-	border-radius: 999px;
-	border: 1px solid rgba(77, 141, 255, 0.6);
-	background: rgba(77, 141, 255, 0.08);
-	color: #94b7ff;
-	font-family: var(--intro-mono);
-	font-size: 13px;
-}
-
-.volt-intro-phone {
-	flex-shrink: 0;
-	width: 300px;
-	height: 520px;
-	box-sizing: border-box;
-	border-radius: 48px;
-	border: 9px solid #1d1e21;
-	background: #0b0b0d;
-	box-shadow: 0 40px 90px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+.volt-intro-feature .media {
+	height: clamp(150px, 24vh, 210px);
+	margin: 8px 8px 0;
 	overflow: hidden;
+	border-radius: 7px;
+	background: #0b0b0c;
 }
 
-.volt-intro-phone .screen {
-	padding: 12px 14px;
+.volt-intro-feature .media .volt-intro-screen {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: 0 0;
 }
 
-.volt-intro-phone .status {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	padding: 2px 10px 0;
-	font-size: 14.5px;
-	font-weight: 600;
+.volt-intro-feature[data-screen="browser"] .media {
+	background: #fff;
 }
 
-.volt-intro-phone .island {
-	width: 92px;
-	height: 28px;
-	border-radius: 20px;
-	background: #000;
+.volt-intro-feature[data-screen="browser"] .media .volt-intro-screen {
+	object-fit: contain;
+	object-position: 50% 0;
 }
 
-.volt-intro-phone .signal {
-	display: flex;
-	align-items: center;
-	gap: 6px;
+.volt-intro-feature .body {
+	padding: 16px 18px 12px;
 }
 
-.volt-intro-phone .signal .codicon {
-	font-size: 13px !important;
+.volt-intro-feature .title {
+	font-size: 16px;
+	font-weight: 500;
+	letter-spacing: -0.01em;
 }
 
-.volt-intro-phone .battery {
-	width: 22px;
-	height: 11px;
-	box-sizing: border-box;
-	border-radius: 3px;
-	border: 1.5px solid rgba(255, 255, 255, 0.85);
-	box-shadow: inset 0 0 0 1.5px #0b0b0d, inset 14px 0 0 0 #fff;
-}
-
-.volt-intro-phone .notification {
-	display: flex;
-	gap: 10px;
-	margin-top: 14px;
-	padding: 12px;
-	border-radius: 18px;
-	background: rgba(44, 45, 49, 0.96);
-}
-
-.volt-intro-phone .notification .app {
-	flex-shrink: 0;
-}
-
-.volt-intro-phone .notification .text {
-	min-width: 0;
-	flex: 1;
+.volt-intro-feature .text {
+	margin-top: 5px;
 	font-size: 13.5px;
-	line-height: 1.35;
+	line-height: 1.5;
+	color: var(--intro-muted);
 }
 
-.volt-intro-phone .notification .head {
-	display: flex;
-	justify-content: space-between;
-	gap: 6px;
+.volt-intro-feature .actions {
+	margin-top: 8px;
 }
 
-.volt-intro-phone .notification .head span {
-	color: rgba(255, 255, 255, 0.5);
-}
+/* 05 Phone: two tall cards, a bright phrase running into a quiet one, a screen rising from the foot. */
 
-.volt-intro-phone .notification .body {
-	color: rgba(255, 255, 255, 0.85);
-}
-
-.volt-intro-phone .phone-title {
-	margin: 18px 4px 2px;
-	font-size: 28px;
-	font-weight: 700;
-	letter-spacing: -0.02em;
-}
-
-.volt-intro-phone .phone-sub {
-	margin: 0 4px;
-	font-size: 14px;
-	color: rgba(255, 255, 255, 0.55);
-}
-
-.volt-intro-phone .phone-tiles {
+.volt-intro-bentos {
 	display: grid;
-	grid-template-columns: 1fr 1fr;
-	gap: 8px;
-	margin-top: 16px;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 14px;
+	text-align: left;
 }
 
-.volt-intro-phone .phone-tile {
+.volt-intro-bento {
+	position: relative;
 	display: flex;
 	flex-direction: column;
+	height: clamp(300px, 46vh, 420px);
+	overflow: hidden;
+	border-radius: 12px;
+	background: var(--intro-card);
+	box-shadow: 0 0 0 1px var(--intro-ring);
+}
+
+.volt-intro-bento .text {
+	margin: 0;
+	padding: 24px 26px 0;
+	font-size: 17px;
+	line-height: 1.4;
+	letter-spacing: -0.01em;
+	color: var(--intro-quiet);
+	text-wrap: pretty;
+}
+
+.volt-intro-bento .text strong {
+	font-weight: 600;
+	color: #fff;
+}
+
+.volt-intro-bento .media {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	justify-content: center;
 	align-items: flex-start;
-	padding: 12px;
-	border-radius: 15px;
-	background: rgba(255, 255, 255, 0.05);
-	border: 1px solid rgba(255, 255, 255, 0.08);
+	padding-top: 24px;
 }
 
-.volt-intro-phone .phone-tile span {
-	display: block;
-	margin-top: 18px;
-	font-size: 14px;
+.volt-intro-bento[data-screen="phone"] .media .volt-intro-screen {
+	width: 46%;
+	max-width: 230px;
 }
 
-.volt-intro-phone .phone-tile em {
-	font-style: normal;
-	color: rgba(255, 255, 255, 0.55);
-}
-
-.volt-intro-phone .phone-tile.warn {
-	background: rgba(245, 181, 68, 0.1);
-	border-color: rgba(245, 181, 68, 0.38);
-}
-
-.volt-intro-phone .phone-tile.warn .codicon {
-	color: var(--intro-amber);
-}
-
-.volt-intro-phone .phone-tile.ok .codicon {
-	color: var(--intro-green);
+.volt-intro-bento[data-screen="remote"] .media .volt-intro-screen {
+	width: 62%;
+	max-width: 330px;
+	border-radius: 10px;
+	box-shadow: 0 0 0 1px var(--intro-ring);
 }
 
 /* 06 Pair */
 
-.volt-intro-scene.pair {
+.volt-intro-pair {
+	overflow: hidden;
+	border-radius: 12px;
+	background: var(--intro-card);
+	box-shadow: 0 0 0 1px var(--intro-ring);
+	text-align: left;
+}
+
+.volt-intro-pair .pair-top {
 	display: flex;
 	align-items: center;
-	justify-content: center;
-	gap: 22px;
-	flex-wrap: wrap;
+	gap: 16px;
+	padding: 20px 22px;
+	border-bottom: 1px solid var(--intro-line);
 }
 
-.volt-intro-card.side {
-	width: 300px;
-	padding: 22px 24px;
+.volt-intro-pair .pair-mark {
+	display: grid;
+	flex-shrink: 0;
 }
 
-.volt-intro-card.side .side-title {
-	font-size: 14.5px;
-	color: var(--intro-muted);
+.volt-intro-pair .pair-text {
+	flex: 1;
+	min-width: 0;
 }
 
-.volt-intro-card.side .side-line {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	margin-top: 14px;
+.volt-intro-pair .pair-title {
 	font-size: 16px;
-}
-
-.volt-intro-card.side.light {
-	background: #fff;
-	color: #0b0b0c;
-	border-color: #fff;
-}
-
-.volt-intro-card.side.light .side-title {
-	color: rgba(0, 0, 0, 0.5);
-}
-
-.volt-intro-card.side.light .codicon {
-	color: #0b0b0c !important;
-}
-
-.volt-intro-card.pair-card {
-	width: 420px;
-	padding: 26px;
-}
-
-.volt-intro-card .pair-title {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	margin-bottom: 22px;
-	font-size: 18px;
 	font-weight: 500;
 }
 
-.volt-intro-card .pair-hint {
-	margin-top: 14px;
-	font-size: 14px;
+.volt-intro-pair .pair-hint {
+	margin-top: 3px;
+	font-size: 13px;
 	color: var(--intro-muted);
-	text-align: center;
+}
+
+.volt-intro-pair .pair-columns {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.volt-intro-pair .pair-column {
+	padding: 16px 22px 18px;
+}
+
+.volt-intro-pair .pair-column + .pair-column {
+	border-left: 1px solid var(--intro-line);
+}
+
+.volt-intro-pair .pair-column-title {
+	margin-bottom: 8px;
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--intro-quiet);
+}
+
+.volt-intro-pair .pair-line {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 4px 0;
+	font-size: 13.5px;
+	color: var(--intro-muted);
+}
+
+.volt-intro-pair .pair-line .codicon {
+	font-size: 13px;
+	color: var(--intro-quiet);
 }
 
 /* 07 Done */
 
 .volt-intro-summary {
-	align-self: start;
-	width: 380px;
-	border-radius: 14px;
-	background: var(--intro-card);
-	border: 1px solid rgba(255, 255, 255, 0.09);
 	overflow: hidden;
+	max-width: 440px;
+	margin: 0 auto;
+	border-radius: 10px;
+	background: var(--intro-card);
+	box-shadow: 0 0 0 1px var(--intro-ring);
+	text-align: left;
 }
 
 .volt-intro-summary .summary-row {
 	display: flex;
 	align-items: center;
-	gap: 14px;
-	padding: 15px 20px;
+	gap: 12px;
+	padding: 13px 18px;
 	border-top: 1px solid var(--intro-line);
 }
 
@@ -1417,12 +926,12 @@
 
 .volt-intro-summary .label {
 	flex: 1;
-	font-size: 16px;
+	font-size: 14px;
 	font-weight: 500;
 }
 
 .volt-intro-summary .value {
-	font-size: 14.5px;
+	font-size: 13px;
 	color: var(--intro-muted);
 }
 
@@ -1439,10 +948,9 @@
 	inset: auto 16px 16px auto;
 	width: 288px;
 	height: auto;
-	border-radius: 14px;
-	background: #141518;
-	border: 1px solid rgba(255, 255, 255, 0.1);
-	box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+	border-radius: 10px;
+	background: #161618;
+	box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 16px 40px rgba(0, 0, 0, 0.5);
 	user-select: text;
 }
 
@@ -1459,7 +967,7 @@
 	display: flex;
 	align-items: center;
 	gap: 10px;
-	font-size: 15px;
+	font-size: 14px;
 	font-weight: 500;
 }
 
@@ -1467,16 +975,16 @@
 	display: block;
 	margin-top: 12px;
 	padding: 8px 10px;
-	border-radius: 8px;
+	border-radius: 6px;
 	background: rgba(255, 255, 255, 0.06);
 	font-family: var(--intro-mono);
-	font-size: 12.5px;
+	font-size: 12px;
 	word-break: break-all;
 }
 
 .volt-intro-away .away-detail {
 	margin-top: 10px;
-	font-size: 13.5px;
+	font-size: 13px;
 	line-height: 1.45;
 	color: var(--intro-muted);
 }
@@ -1491,124 +999,50 @@
 /* Entrances: only when a step is first shown (`.enter`); redraws in place stay still. */
 
 .volt-intro-step.enter {
-	--intro-from: 22px;
+	--intro-from: 18px;
 }
 
 .volt-intro-step.enter.back {
-	--intro-from: -22px;
+	--intro-from: -18px;
 }
 
-.volt-intro-step.enter .volt-intro-text > *,
-.volt-intro-step.enter .volt-intro-head > .volt-intro-actions,
-.volt-intro-step.enter .volt-intro-summary {
-	animation: volt-intro-rise 620ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+.volt-intro-step.enter .volt-intro-head > * {
+	animation: volt-intro-rise 560ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
-.volt-intro-step.enter .volt-intro-text > :nth-child(2) {
-	animation-delay: 60ms;
+.volt-intro-step.enter .volt-intro-head > :nth-child(2) {
+	animation-delay: 50ms;
 }
 
-.volt-intro-step.enter .volt-intro-text > :nth-child(3) {
-	animation-delay: 120ms;
+.volt-intro-step.enter .volt-intro-head > :nth-child(3) {
+	animation-delay: 100ms;
 }
 
-.volt-intro-step.enter .volt-intro-text > :nth-child(4),
-.volt-intro-step.enter .volt-intro-head > .volt-intro-actions,
-.volt-intro-step.enter .volt-intro-summary {
-	animation-delay: 180ms;
-}
-
-.volt-intro-step.enter .volt-intro-rule {
-	animation: volt-intro-draw 900ms cubic-bezier(0.2, 0.7, 0.2, 1) 120ms both;
-	transform-origin: 0 50%;
+.volt-intro-step.enter .volt-intro-head > :nth-child(4) {
+	animation-delay: 150ms;
 }
 
 .volt-intro-step.enter .volt-intro-body {
-	animation: volt-intro-rise 720ms cubic-bezier(0.2, 0.7, 0.2, 1) 200ms both;
+	animation: volt-intro-rise 640ms cubic-bezier(0.2, 0.7, 0.2, 1) 160ms both;
 }
 
-.volt-intro-step.enter .volt-intro-orbit .tile {
-	animation: volt-intro-pop 640ms cubic-bezier(0.2, 0.8, 0.2, 1.2) var(--intro-delay) both, volt-intro-float 6s ease-in-out var(--intro-float) infinite alternate;
+.volt-intro-step.enter .volt-intro-feature:nth-child(2),
+.volt-intro-step.enter .volt-intro-bento:nth-child(2) {
+	animation: volt-intro-rise 640ms cubic-bezier(0.2, 0.7, 0.2, 1) 80ms both;
 }
 
-.volt-intro-step.enter .volt-intro-orbit .center {
-	animation: volt-intro-pop-center 800ms cubic-bezier(0.2, 0.8, 0.2, 1.1) 100ms both;
-}
-
-.volt-intro-step.enter .volt-intro-orbit .wire {
-	animation: volt-intro-wire 700ms ease-out var(--intro-delay) both;
-}
-
-.volt-intro-step.enter .volt-intro-scene .volt-intro-card {
-	animation: volt-intro-rise 760ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-
-.volt-intro-step.enter .volt-intro-scene .volt-intro-card:nth-child(2),
-.volt-intro-step.enter .volt-intro-scene .volt-intro-phone {
-	animation: volt-intro-rise 760ms cubic-bezier(0.2, 0.7, 0.2, 1) 160ms both;
-}
-
-.volt-intro-step.enter .volt-intro-scene .volt-intro-card:nth-child(3) {
-	animation-delay: 320ms;
-}
-
-.volt-intro-step.enter .volt-intro-card .chat-row {
-	animation: volt-intro-rise 520ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--intro-delay) both;
-}
-
-.volt-intro-step.enter .volt-intro-card.browser .check-pill {
-	animation: volt-intro-pop 520ms cubic-bezier(0.2, 0.8, 0.2, 1.3) 1100ms both;
-}
-
-.volt-intro-step.enter .volt-intro-agent {
-	animation: volt-intro-fade 500ms ease both;
+.volt-intro-step.enter .volt-intro-feature:nth-child(3) {
+	animation: volt-intro-rise 640ms cubic-bezier(0.2, 0.7, 0.2, 1) 160ms both;
 }
 
 @keyframes volt-intro-rise {
-	from { opacity: 0; translate: var(--intro-from, 0) 16px; }
+	from { opacity: 0; translate: var(--intro-from, 0) 14px; }
 	to { opacity: 1; translate: 0 0; }
 }
 
-@keyframes volt-intro-fade {
-	from { opacity: 0; }
-	to { opacity: 1; }
-}
-
-@keyframes volt-intro-draw {
-	from { scale: 0 1; }
-	to { scale: 1 1; }
-}
-
 @keyframes volt-intro-pop {
-	from { opacity: 0; scale: 0.82; }
+	from { opacity: 0; scale: 0.86; }
 	to { opacity: 1; scale: 1; }
-}
-
-@keyframes volt-intro-pop-center {
-	from { opacity: 0; scale: 0.7; }
-	to { opacity: 1; scale: 1; }
-}
-
-@keyframes volt-intro-float {
-	from { translate: 0 0; }
-	to { translate: 0 -6px; }
-}
-
-@keyframes volt-intro-wire {
-	from { clip-path: inset(-4px 100% -4px 0); }
-	to { clip-path: inset(-4px -6px -4px 0); }
-}
-
-@keyframes volt-intro-pulse {
-	0% { transform: translateX(0); opacity: 0; }
-	15% { opacity: 1; }
-	70% { opacity: 1; }
-	100% { transform: translateX(100%); opacity: 0; }
-}
-
-@keyframes volt-intro-dash {
-	from { background-position: 0 0; }
-	to { background-position: 24px 0; }
 }
 
 @keyframes volt-intro-blink {
@@ -1620,55 +1054,18 @@
 	to { transform: rotate(360deg); }
 }
 
-/* Small windows: the scenes stack instead of overlapping. */
+/* Small windows: the cards stack. */
 
-@media (max-width: 1180px) {
-	.volt-intro-agents {
-		--intro-columns: 4;
-	}
-}
-
-@media (max-width: 980px) {
-	.volt-intro-agents {
-		--intro-columns: 3;
-	}
-
-	.volt-intro-head {
+@media (max-width: 900px) {
+	.volt-intro-features,
+	.volt-intro-bentos,
+	.volt-intro-pair .pair-columns {
 		grid-template-columns: minmax(0, 1fr);
 	}
 
-	.volt-intro-summary {
-		width: 100%;
-	}
-
-	.volt-intro-scene.parallel {
-		height: auto;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-	}
-
-	.volt-intro-scene.parallel .volt-intro-card {
-		position: relative;
-		inset: auto;
-		width: 100%;
-	}
-
-	.volt-intro-card.browser .check-pill {
-		bottom: 20px;
-	}
-
-	.volt-intro-scene.phone {
-		flex-direction: column;
-		gap: 24px;
-	}
-
-	.volt-intro-card.approval {
-		width: 100%;
-	}
-
-	.volt-intro-remote {
-		display: none;
+	.volt-intro-pair .pair-column + .pair-column {
+		border-left: none;
+		border-top: 1px solid var(--intro-line);
 	}
 }
 

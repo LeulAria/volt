@@ -7,7 +7,7 @@ import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { IVoltImportedEditor } from '../../../../../platform/voltEditorImport/common/voltEditorImport.js';
 import { IAgentSetupState } from '../../browser/agentSetupService.js';
-import { countAgents, INTRO_STEPS, recentFolders } from '../../browser/voltIntro.js';
+import { countAgents, INTRO_REEL, INTRO_STEPS, recentFolders } from '../../browser/voltIntro.js';
 
 function agent(id: string, installed: boolean, signIn: IAgentSetupState['signIn']['kind']): IAgentSetupState {
 	return { id, label: id, earlyAccess: false, installed, signIn: { kind: signIn }, info: undefined };
@@ -19,6 +19,12 @@ suite('Volt intro', () => {
 
 	test('seven steps, the welcome first and the end last', () => {
 		assert.deepStrictEqual(INTRO_STEPS, ['welcome', 'agents', 'projects', 'parallel', 'phone', 'pair', 'done']);
+	});
+
+	test('the welcome reel shows each Volt screen once', () => {
+		const screens = INTRO_REEL.map(frame => frame.screen);
+		assert.ok(screens.length >= 8);
+		assert.strictEqual(new Set(screens).size, screens.length);
 	});
 
 	test('agents: ready includes installed ones Volt cannot ask, sign-in only those that say signed out', () => {

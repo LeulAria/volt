@@ -28,6 +28,8 @@ const commonResourcePatterns = [
 
 	// Volt: chat background pictures (loaded at runtime by agentChatBackground.ts)
 	'vs/workbench/contrib/voltAgent/browser/media/chatBackgrounds/*.webp',
+	// Volt: the first-run intro's crops of Volt screens (loaded at runtime by voltIntro.ts)
+	'vs/workbench/contrib/voltSetup/browser/media/intro/*.webp',
 ];
 
 // Resources for desktop target

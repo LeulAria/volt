@@ -36,8 +36,51 @@ export type IntroStep = 'welcome' | 'agents' | 'projects' | 'parallel' | 'phone'
 
 export const INTRO_STEPS: readonly IntroStep[] = ['welcome', 'agents', 'projects', 'parallel', 'phone', 'pair', 'done'];
 
-/** The site's hero (getvolt.dev): Axum at night. The same file is the Axum chat background. */
-const BACKDROP = 'vs/workbench/contrib/voltAgent/browser/media/chatBackgrounds/axum.webp';
+/** Crops of real Volt screens (from the docs' screenshots), shown in the welcome reel and the cards. */
+const SCREENS = 'vs/workbench/contrib/voltSetup/browser/media/intro';
+const DOCS = 'https://getvolt.dev/docs/';
+/** How long each screen of the welcome reel stays up. */
+const REEL_FRAME_MS = 190;
+
+export type IntroScreen = 'artifacts' | 'queue' | 'client' | 'commits' | 'subagents' | 'graph' | 'browser' | 'compare' | 'fleet' | 'phone' | 'composer' | 'inbox' | 'remote';
+
+/** The welcome reel: one Volt screen after another on a coloured card, a word for each, then the mark. */
+export const INTRO_REEL: readonly { readonly screen: IntroScreen; readonly tone: string }[] = [
+	{ screen: 'composer', tone: 'orange' },
+	{ screen: 'subagents', tone: 'blue' },
+	{ screen: 'queue', tone: 'lilac' },
+	{ screen: 'artifacts', tone: 'black' },
+	{ screen: 'commits', tone: 'paper' },
+	{ screen: 'graph', tone: 'orange' },
+	{ screen: 'compare', tone: 'blue' },
+	{ screen: 'browser', tone: 'green' },
+	{ screen: 'client', tone: 'lilac' },
+	{ screen: 'fleet', tone: 'black' },
+	{ screen: 'inbox', tone: 'orange' },
+	{ screen: 'remote', tone: 'blue' },
+];
+
+function screenWord(screen: IntroScreen): string {
+	switch (screen) {
+		case 'artifacts': return localize('voltIntro.wordArtifacts', "Artifacts");
+		case 'queue': return localize('voltIntro.wordQueue', "Queue");
+		case 'client': return localize('voltIntro.wordClient', "Client");
+		case 'commits': return localize('voltIntro.wordCommits', "Commits");
+		case 'subagents': return localize('voltIntro.wordSubagents', "Subagents");
+		case 'graph': return localize('voltIntro.wordGraph', "Git Graph");
+		case 'browser': return localize('voltIntro.wordBrowser', "Browser");
+		case 'compare': return localize('voltIntro.wordCompare', "Compare");
+		case 'fleet': return localize('voltIntro.wordFleet', "Fleet");
+		case 'phone': return localize('voltIntro.wordPhone', "Phone");
+		case 'composer': return localize('voltIntro.wordComposer', "Composer");
+		case 'inbox': return localize('voltIntro.wordInbox', "Inbox");
+		case 'remote': return localize('voltIntro.wordRemote', "Remote");
+	}
+}
+
+function screenUri(screen: IntroScreen): string {
+	return FileAccess.asBrowserUri(`${SCREENS}/${screen}.webp` as AppResourcePath).toString(true);
+}
 /** How often a CLI is checked while its install or sign-in runs in the terminal. */
 const WATCH_INTERVAL_MS = 3000;
 /** A forgotten terminal stops being watched after this. */
@@ -195,17 +238,6 @@ export class VoltIntro extends Disposable {
 		container.classList.add('volt-intro-open');
 		this._register(toDisposable(() => container.classList.remove('volt-intro-open')));
 
-		const photo = append(this.root, $('img.volt-intro-photo')) as HTMLImageElement;
-		photo.alt = '';
-		photo.draggable = false;
-		photo.decoding = 'async';
-		photo.src = FileAccess.asBrowserUri(BACKDROP as AppResourcePath).toString(true);
-		append(this.root, $('.volt-intro-pixels'));
-		append(this.root, $('.volt-intro-shade'));
-		const frame = append(this.root, $('.volt-intro-frame'));
-		append(frame, $('.guide.left'));
-		append(frame, $('.guide.right'));
-
 		const bar = append(this.root, $('.volt-intro-bar'));
 		const brand = append(bar, $('.volt-intro-brand'));
 		renderVoltMark(brand, 18);
@@ -335,31 +367,50 @@ export class VoltIntro extends Disposable {
 
 	//#region Building blocks
 
-	/** The step's head: number, a quiet line over a bright one, the line under them, the buttons. */
-	private head(page: HTMLElement, options: { num?: string; quiet: string; lead: string; sub: string; actionsBelow?: boolean }): { head: HTMLElement; actions: HTMLElement } {
+	/**
+	 * The step's head, centred: a small label, the title (a bright part, then a quiet one on the same
+	 * line), the line under it, then the buttons.
+	 */
+	private head(page: HTMLElement, options: { label?: string; lead: string; quiet: string; sub: string }): { head: HTMLElement; actions: HTMLElement } {
 		const head = append(page, $('.volt-intro-head'));
-		head.classList.toggle('actions-below', !!options.actionsBelow);
-		const text = append(head, $('.volt-intro-text'));
-		if (options.num) {
-			append(text, $('.volt-intro-num')).textContent = options.num;
+		if (options.label) {
+			append(head, $('.volt-intro-label')).textContent = options.label;
 		}
-		const title = append(text, $('h1.volt-intro-title'));
-		append(title, $('span.quiet')).textContent = options.quiet;
+		const title = append(head, $('h1.volt-intro-title'));
 		append(title, $('span.lead')).textContent = options.lead;
-		append(text, $('p.volt-intro-sub')).textContent = options.sub;
-		const actions = append(options.actionsBelow ? text : head, $('.volt-intro-actions'));
-		append(page, $('.volt-intro-rule'));
+		title.append(' ');
+		append(title, $('span.quiet')).textContent = options.quiet;
+		append(head, $('p.volt-intro-sub')).textContent = options.sub;
+		const actions = append(head, $('.volt-intro-actions'));
 		return { head, actions };
 	}
 
-	private stepNumber(optional = false): string {
-		const num = String(INTRO_STEPS.indexOf(this.step) + 1).padStart(2, '0');
-		return optional ? localize('voltIntro.optionalNum', "{0} · optional", num) : num;
+	private stepLabel(optional = false): string {
+		const index = INTRO_STEPS.indexOf(this.step) + 1;
+		return optional
+			? localize('voltIntro.stepOptional', "Step {0} of {1} · optional", index, INTRO_STEPS.length)
+			: localize('voltIntro.step', "Step {0} of {1}", index, INTRO_STEPS.length);
+	}
+
+	/** A Volt screen, decoded off the main thread. */
+	private screen(parent: HTMLElement, screen: IntroScreen): HTMLImageElement {
+		const image = append(parent, $('img.volt-intro-screen')) as HTMLImageElement;
+		image.alt = '';
+		image.draggable = false;
+		image.decoding = 'async';
+		image.src = screenUri(screen);
+		return image;
+	}
+
+	/** "Learn more" on a card: opens that page of the docs in the browser. */
+	private learnMore(parent: HTMLElement, page: string, id: string): void {
+		const button = this.button(parent, localize('voltIntro.learnMore', "Learn more"), () => void this.openerService.open(URI.parse(DOCS + page), { openExternal: true }), 'link', { id });
+		button.appendChild(renderIcon(Codicon.chevronRight));
 	}
 
 	/**
-	 * A pill button. The primary one shows the Return glyph and Enter presses it; `notDefault` draws it white
-	 * without that (a card's own action, like Sign in).
+	 * A square-cornered button like the site's Download button. The primary one is white and Enter
+	 * presses it; `notDefault` draws it white without that (a card's own action, like Sign in).
 	 */
 	private button(parent: HTMLElement, label: string, run: () => void, kind: VoltButtonKind | 'link' = 'secondary', options?: { enabled?: boolean; icon?: ThemeIcon; busy?: boolean; id?: string; notDefault?: boolean }): HTMLButtonElement {
 		const isDefault = kind === 'primary' && !options?.notDefault;
@@ -384,9 +435,6 @@ export class VoltIntro extends Disposable {
 			button.appendChild(renderIcon(options.icon));
 		}
 		append(button, $('span.label')).textContent = label;
-		if (isDefault) {
-			append(button, $('span.volt-intro-enter')).textContent = '\u21B5';
-		}
 		button.disabled = options?.enabled === false;
 		this.renderStore.add(addDisposableListener(button, 'click', e => {
 			EventHelper.stop(e, true);
@@ -404,35 +452,26 @@ export class VoltIntro extends Disposable {
 		return this.agentSetup.definitions().map(def => this.states.get(def.id) ?? 'checking');
 	}
 
-	/** The Volt mark with every agent around it; agents ready on this machine are wired to it. */
-	private renderOrbit(parent: HTMLElement): void {
-		const orbit = append(parent, $('.volt-intro-orbit'));
-		append(orbit, $('.ring.outer'));
-		append(orbit, $('.ring.inner'));
-		const defs = this.agentSetup.definitions();
-		const count = defs.length;
-		defs.forEach((def, index) => {
-			// From the top, clockwise.
-			const angle = -Math.PI / 2 + (index / count) * Math.PI * 2;
-			const state = this.states.get(def.id);
-			const ready = !!state && state !== 'checking' && state.installed;
-			if (ready) {
-				const line = append(orbit, $('.wire'));
-				line.style.setProperty('--intro-angle', `${angle}rad`);
-				line.style.setProperty('--intro-delay', `${0.35 + index * 0.06}s`);
-				append(line, $('.pulse')).style.animationDelay = `${1.2 + index * 0.37}s`;
-			}
-			const tile = append(orbit, $('.tile'));
-			tile.classList.toggle('ready', ready);
-			tile.style.setProperty('--intro-x', `${50 + Math.cos(angle) * 38}%`);
-			tile.style.setProperty('--intro-y', `${50 + Math.sin(angle) * 38}%`);
-			tile.style.setProperty('--intro-delay', `${0.15 + index * 0.06}s`);
-			tile.style.setProperty('--intro-float', `${(index % 4) * 1.3}s`);
-			tile.appendChild(createBrandIcon(def.id, 26));
-			setAgentTooltip(tile, def.label);
-		});
-		const center = append(orbit, $('.center'));
-		renderVoltMark(center, 120);
+	/** A card with a Volt screen on top, a title, a line and its actions (the parallel step). */
+	private featureCard(parent: HTMLElement, options: { screen: IntroScreen; title: string; text: string; docs: string }): void {
+		const card = append(parent, $('.volt-intro-feature'));
+		card.dataset.screen = options.screen;
+		this.screen(append(card, $('.media')), options.screen);
+		const body = append(card, $('.body'));
+		append(body, $('.title')).textContent = options.title;
+		append(body, $('.text')).textContent = options.text;
+		this.learnMore(append(body, $('.actions')), options.docs, `docs-${options.screen}`);
+	}
+
+	/** A tall card: a bright phrase running into a quiet one, a Volt screen rising from its foot. */
+	private bentoCard(parent: HTMLElement, options: { screen: IntroScreen; lead: string; quiet: string }): void {
+		const card = append(parent, $('.volt-intro-bento'));
+		card.dataset.screen = options.screen;
+		const text = append(card, $('p.text'));
+		append(text, $('strong')).textContent = options.lead;
+		text.append(' ');
+		append(text, $('span')).textContent = options.quiet;
+		this.screen(append(card, $('.media')), options.screen);
 	}
 
 	//#endregion
@@ -440,14 +479,64 @@ export class VoltIntro extends Disposable {
 	//#region 01 Welcome
 
 	private renderWelcome(page: HTMLElement): void {
+		this.renderReel(append(page, $('.volt-intro-reel-wrap')));
 		const { actions } = this.head(page, {
-			quiet: localize('voltIntro.welcomeQuiet', "Meet Volt,"),
-			lead: localize('voltIntro.welcomeLead', "every agent in one workspace"),
+			lead: localize('voltIntro.welcomeLead', "Meet Volt,"),
+			quiet: localize('voltIntro.welcomeQuiet', "every agent in one workspace."),
 			sub: localize('voltIntro.welcomeSub', "Claude Code, Codex, Cursor and more, side by side on your Mac, on your phone and in the cloud."),
-			actionsBelow: true,
 		});
 		this.button(actions, localize('voltIntro.getStarted', "Get started"), () => this.next(), 'primary');
-		this.renderOrbit(append(page, $('.volt-intro-body.center')));
+	}
+
+	/**
+	 * The reel: Volt's screens flash by on coloured cards, one word each, and it lands on the mark.
+	 * Every card is built up front (the screens decode while hidden), then one shows at a time.
+	 * Clicking it plays it again; with reduced motion it starts on the mark.
+	 */
+	private renderReel(parent: HTMLElement): void {
+		const reel = append(parent, $('.volt-intro-reel'));
+		reel.setAttribute('aria-hidden', 'true');
+		setAgentTooltip(reel, localize('voltIntro.replay', "Play again"));
+		const cards = INTRO_REEL.map(frame => {
+			const card = append(reel, $('.reel-card'));
+			card.classList.add(`tone-${frame.tone}`);
+			card.dataset.screen = frame.screen;
+			this.screen(append(card, $('.shot')), frame.screen);
+			append(card, $('.word')).textContent = screenWord(frame.screen);
+			return card;
+		});
+		const last = append(reel, $('.reel-card.final'));
+		renderVoltMark(append(last, $('.mark')), 76);
+		append(last, $('.word')).textContent = localize('voltIntro.brand', "Volt");
+		cards.push(last);
+
+		const window = getWindow(parent);
+		let handle: number | undefined;
+		const stop = () => {
+			if (handle !== undefined) {
+				window.clearInterval(handle);
+				handle = undefined;
+			}
+		};
+		const show = (index: number) => cards.forEach((card, i) => card.classList.toggle('on', i === index));
+		const play = () => {
+			stop();
+			let index = 0;
+			show(index);
+			handle = window.setInterval(() => {
+				show(++index);
+				if (index >= cards.length - 1) {
+					stop();
+				}
+			}, REEL_FRAME_MS);
+		};
+		this.renderStore.add(toDisposable(stop));
+		this.renderStore.add(addDisposableListener(reel, 'click', play));
+		if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			show(cards.length - 1);
+		} else {
+			play();
+		}
 	}
 
 	//#endregion
@@ -466,28 +555,28 @@ export class VoltIntro extends Disposable {
 		}
 		const state = await this.agentSetup.detect(def);
 		this.states.set(def.id, state);
-		this.rerender('welcome', 'agents', 'done');
+		this.rerender('agents', 'done');
 		return state;
 	}
 
 	private renderAgents(page: HTMLElement): void {
 		const counts = countAgents(this.agentStates());
-		const lead = counts.checking && !counts.ready
-			? localize('voltIntro.agentsChecking', "Looking for them on this machine")
+		const quiet = counts.checking && !counts.ready
+			? localize('voltIntro.agentsChecking', "Looking for them on this machine.")
 			: counts.ready === 0
-				? localize('voltIntro.agentsNone', "Set up the first one here")
+				? localize('voltIntro.agentsNone', "Set up the first one here.")
 				: counts.ready === 1
-					? localize('voltIntro.agentsOne', "One is ready on this machine")
-					: localize('voltIntro.agentsMany', "{0} are ready on this machine", spelled(counts.ready));
+					? localize('voltIntro.agentsOne', "One is ready on this machine.")
+					: localize('voltIntro.agentsMany', "{0} are ready on this machine.", spelled(counts.ready));
 		const { actions } = this.head(page, {
-			num: this.stepNumber(),
-			quiet: localize('voltIntro.agentsQuiet', "Bring your agents."),
-			lead,
+			label: this.stepLabel(),
+			lead: localize('voltIntro.agentsLead', "Bring your agents."),
+			quiet,
 			sub: localize('voltIntro.agentsSub', "Volt runs the agent CLIs installed here, each with its own login, models and limits. Sign in to any that need it, or set up the rest later from Settings."),
 		});
 		this.backAndContinue(actions);
 
-		const body = append(page, $('.volt-intro-body'));
+		const body = append(page, $('.volt-intro-body.wide'));
 		const status = append(body, $('.volt-intro-status'));
 		const parts = [
 			localize('voltIntro.countReady', "{0} ready", counts.ready),
@@ -642,10 +731,10 @@ export class VoltIntro extends Disposable {
 		const found = this.folders.length;
 		const toImport = [...this.selected].filter(path => !this.isAdded(path)).length;
 		const sources = (editors ?? []).filter(editor => editor.folders.some(folder => folder.exists)).map(editor => editor.label);
-		const lead = !editors
-			? localize('voltIntro.projectsReading', "Looking for recent folders")
+		const quiet = !editors
+			? localize('voltIntro.projectsReading', "Looking for recent folders.")
 			: found === 0
-				? localize('voltIntro.projectsNone', "Add the folders you work in")
+				? localize('voltIntro.projectsNone', "Add the folders you work in.")
 				: found === 1
 					? localize('voltIntro.projectsOne', "One project is already on this machine.")
 					: localize('voltIntro.projectsMany', "{0} projects are already on this machine.", found);
@@ -655,11 +744,10 @@ export class VoltIntro extends Disposable {
 				? localize('voltIntro.projectsSub', "Volt found them in {0}. Folders stay where they are; nothing is copied or changed.", sources.join(', '))
 				: localize('voltIntro.projectsSubNone', "Chats start in a project. Pick a folder on this machine, clone a Git URL, or clone from GitHub.");
 		const { actions } = this.head(page, {
-			num: this.stepNumber(),
-			quiet: localize('voltIntro.projectsQuiet', "Bring your work."),
-			lead,
+			label: this.stepLabel(),
+			lead: localize('voltIntro.projectsLead', "Bring your work."),
+			quiet,
 			sub,
-			actionsBelow: true,
 		});
 		this.button(actions, localize('voltIntro.back', "Back"), () => this.back());
 		if (found && this.imported === undefined) {
@@ -791,90 +879,31 @@ export class VoltIntro extends Disposable {
 
 	private renderParallel(page: HTMLElement): void {
 		const { actions } = this.head(page, {
-			num: this.stepNumber(),
-			quiet: localize('voltIntro.parallelQuiet', "Run them all at once."),
-			lead: localize('voltIntro.parallelLead', "Every task gets its own worktree"),
+			label: this.stepLabel(),
+			lead: localize('voltIntro.parallelLead', "Run them all at once."),
+			quiet: localize('voltIntro.parallelQuiet', "Every task gets its own worktree."),
 			sub: localize('voltIntro.parallelSub', "Review the diff, run the tests, check the page and open the pull request without leaving Volt."),
 		});
 		this.backAndContinue(actions);
-		const scene = append(append(page, $('.volt-intro-body.center')), $('.volt-intro-scene.parallel'));
-
-		// The chats, each on its own branch.
-		const chats = append(scene, $('.volt-intro-card.chats'));
-		this.windowDots(append(chats, $('.card-bar')));
-		append(chats, $('.card-caption')).textContent = localize('voltIntro.sceneProject', "shop-web · 4 running");
-		const rows: { title: string; agent: string; branch: string; state: 'ready' | 'running' | 'ask'; meta: string }[] = [
-			{ title: localize('voltIntro.chat1', "Fix the checkout redirect"), agent: 'claude-code', branch: 'fix-checkout', state: 'ready', meta: localize('voltIntro.ready', "Ready") },
-			{ title: localize('voltIntro.chat2', "Retry failed webhooks"), agent: 'codex', branch: 'webhook-retry', state: 'running', meta: '2m' },
-			{ title: localize('voltIntro.chat3', "Move search to Postgres"), agent: 'cursor-acp', branch: 'pg-search', state: 'running', meta: '6m' },
-			{ title: localize('voltIntro.chat4', "Seed the staging data"), agent: 'opencode', branch: 'seed', state: 'ask', meta: localize('voltIntro.ask', "Ask") },
-		];
-		rows.forEach((spec, index) => {
-			const row = append(chats, $('.chat-row'));
-			row.classList.add(spec.state);
-			row.style.setProperty('--intro-delay', `${0.25 + index * 0.08}s`);
-			append(row, $('span.state-icon')).appendChild(renderIcon(spec.state === 'ready' ? Codicon.passFilled : spec.state === 'ask' ? Codicon.warning : Codicon.loading));
-			const text = append(row, $('.text'));
-			append(text, $('.title')).textContent = spec.title;
-			const meta = append(text, $('.meta'));
-			meta.appendChild(createBrandIcon(spec.agent, 12));
-			append(meta, $('span')).textContent = `${this.agentLabel(spec.agent)} · ${spec.branch}`;
-			append(row, $('span.when')).textContent = spec.meta;
+		const grid = append(append(page, $('.volt-intro-body.wide')), $('.volt-intro-features'));
+		this.featureCard(grid, {
+			screen: 'compare',
+			title: localize('voltIntro.featureCompare', "Run groups"),
+			text: localize('voltIntro.featureCompareText', "One prompt on several models, each in its own worktree. Keep the best."),
+			docs: 'agents/worktrees-and-run-groups',
 		});
-
-		// Its diff and test run.
-		const diff = append(scene, $('.volt-intro-card.diff'));
-		const diffHead = append(diff, $('.card-head'));
-		append(diffHead, $('span.file')).textContent = 'src/checkout/redirect.ts';
-		const stat = append(diffHead, $('span.stat'));
-		append(stat, $('span.add')).textContent = '+18';
-		append(stat, $('span.del')).textContent = '\u22127';
-		const code = append(diff, $('.code'));
-		const lines: [' ' | '+' | '-', string][] = [
-			[' ', 'const params = new URL(req.url).searchParams'],
-			['-', 'if (params.get("state") !== session.state) {'],
-			['+', 'const state = decodeURIComponent(params.get("state") ?? "")'],
-			['+', 'if (state !== session.state) {'],
-			[' ', '  return redirect("/cart?error=state")'],
-			[' ', '}'],
-		];
-		for (const [kind, text] of lines) {
-			const line = append(code, $('.line'));
-			line.classList.toggle('add', kind === '+');
-			line.classList.toggle('del', kind === '-');
-			append(line, $('span.sign')).textContent = kind === ' ' ? '' : kind === '-' ? '\u2212' : '+';
-			append(line, $('span')).textContent = text;
-		}
-		const diffFoot = append(diff, $('.card-foot'));
-		const tests = append(diffFoot, $('span.tests'));
-		tests.appendChild(renderIcon(Codicon.passFilled));
-		append(tests, $('span')).textContent = localize('voltIntro.testsPassed', "24 tests passed");
-		append(diffFoot, $('span.fake-button')).textContent = localize('voltIntro.openPr', "Open PR");
-
-		// The page it changed, checked in Volt's browser.
-		const browser = append(scene, $('.volt-intro-card.browser'));
-		const browserBar = append(browser, $('.card-bar'));
-		this.windowDots(browserBar);
-		append(browserBar, $('span.url')).textContent = 'localhost:3000/cart';
-		const pageBody = append(browser, $('.page'));
-		append(pageBody, $('.page-logo'));
-		append(pageBody, $('.page-field'));
-		append(pageBody, $('.page-field'));
-		append(pageBody, $('.page-submit'));
-		const check = append(browser, $('.check-pill'));
-		check.appendChild(renderIcon(Codicon.check));
-		append(check, $('span')).textContent = localize('voltIntro.checkoutWorks', "Checkout works");
-	}
-
-	private windowDots(parent: HTMLElement): void {
-		const dots = append(parent, $('span.dots'));
-		append(dots, $('i'));
-		append(dots, $('i'));
-		append(dots, $('i'));
-	}
-
-	private agentLabel(id: string): string {
-		return this.agentSetup.definitions().find(def => def.id === id)?.label ?? id;
+		this.featureCard(grid, {
+			screen: 'commits',
+			title: localize('voltIntro.featureCommits', "Review and commit"),
+			text: localize('voltIntro.featureCommitsText', "Read the diff, split it into commits and open the pull request."),
+			docs: 'workspace/commits-and-pull-requests',
+		});
+		this.featureCard(grid, {
+			screen: 'browser',
+			title: localize('voltIntro.featureBrowser', "Check the page"),
+			text: localize('voltIntro.featureBrowserText', "Agents open your app in Volt's browser and click through it."),
+			docs: 'workspace/browser',
+		});
 	}
 
 	//#endregion
@@ -883,68 +912,25 @@ export class VoltIntro extends Disposable {
 
 	private renderPhone(page: HTMLElement): void {
 		const { actions } = this.head(page, {
-			num: this.stepNumber(),
-			quiet: isMacintosh ? localize('voltIntro.phoneQuiet', "Your Mac, in your pocket.") : localize('voltIntro.phoneQuietPC', "Your computer, in your pocket."),
-			lead: localize('voltIntro.phoneLead', "Step away, keep going"),
+			label: this.stepLabel(),
+			lead: isMacintosh ? localize('voltIntro.phoneLead', "Your Mac, in your pocket.") : localize('voltIntro.phoneLeadPC', "Your computer, in your pocket."),
+			quiet: localize('voltIntro.phoneQuiet', "Step away, keep going."),
 			sub: localize('voltIntro.phoneSub', "Volt on your phone picks up any chat and answers approvals, wherever you are."),
 		});
 		this.backAndContinue(actions);
-		const scene = append(append(page, $('.volt-intro-body.center')), $('.volt-intro-scene.phone'));
-
-		const ask = append(scene, $('.volt-intro-card.approval'));
-		const askBar = append(ask, $('.card-bar'));
-		this.windowDots(askBar);
-		append(askBar, $('span.title')).textContent = localize('voltIntro.chat4', "Seed the staging data");
-		const agent = append(askBar, $('span.agent'));
-		agent.appendChild(createBrandIcon('opencode', 12));
-		append(agent, $('span')).textContent = this.agentLabel('opencode');
-		append(ask, $('p.message')).textContent = localize('voltIntro.approvalMessage', "The schema is ready. I need to run the migration against staging before seeding.");
-		const box = append(ask, $('.approval-box'));
-		append(box, $('.approval-title')).textContent = localize('voltIntro.approvalNeeded', "Approval needed");
-		append(box, $('code')).textContent = '$ bun run db:migrate --env staging';
-		const buttons = append(box, $('.approval-buttons'));
-		append(buttons, $('span.fake-button.primary')).textContent = localize('voltIntro.approve', "Approve");
-		append(buttons, $('span.fake-button')).textContent = localize('voltIntro.deny', "Deny");
-
-		const link = append(scene, $('.volt-intro-remote'));
-		append(link, $('span.dash'));
-		append(link, $('span.pill')).textContent = localize('voltIntro.remote', "remote");
-		append(link, $('span.dash'));
-
-		const phone = append(scene, $('.volt-intro-phone'));
-		const screen = append(phone, $('.screen'));
-		const status = append(screen, $('.status'));
-		append(status, $('span.time')).textContent = '9:41';
-		append(status, $('span.island'));
-		const signal = append(status, $('span.signal'));
-		signal.appendChild(renderIcon(Codicon.radioTower));
-		append(signal, $('span.battery'));
-		const note = append(screen, $('.notification'));
-		renderVoltMark(append(note, $('.app')), 30);
-		const noteText = append(note, $('.text'));
-		const noteHead = append(noteText, $('.head'));
-		append(noteHead, $('strong')).textContent = localize('voltIntro.noteTitle', "Seed the staging data needs you");
-		append(noteHead, $('span')).textContent = localize('voltIntro.now', "now");
-		append(noteText, $('.body')).textContent = localize('voltIntro.noteBody', "OpenCode wants to run a migration. Approve?");
-		append(screen, $('.phone-title')).textContent = localize('voltIntro.phoneHome', "Chats");
-		append(screen, $('.phone-sub')).textContent = localize('voltIntro.phoneGreeting', "Good evening. 4 running on your Mac.");
-		const tiles = append(screen, $('.phone-tiles'));
-		const tile = (icon: ThemeIcon, label: string, count: string, tone?: string) => {
-			const element = append(tiles, $('.phone-tile'));
-			if (tone) {
-				element.classList.add(tone);
-			}
-			element.appendChild(renderIcon(icon));
-			const text = append(element, $('span'));
-			text.textContent = label;
-			if (count) {
-				append(text, $('em')).textContent = ` ${count}`;
-			}
-		};
-		tile(Codicon.pulse, localize('voltIntro.tileActivity', "Activity"), '');
-		tile(Codicon.bell, localize('voltIntro.tileNeedsYou', "Needs you"), '1', 'warn');
-		tile(Codicon.loading, localize('voltIntro.tileRunning', "Running"), '3');
-		tile(Codicon.passFilled, localize('voltIntro.tileReview', "Ready for review"), '1', 'ok');
+		const grid = append(append(page, $('.volt-intro-body.wide')), $('.volt-intro-bentos'));
+		this.bentoCard(grid, {
+			screen: 'phone',
+			lead: localize('voltIntro.bentoPhone', "Steer from your phone,"),
+			quiet: localize('voltIntro.bentoPhoneQuiet', "answer approvals and reply to any chat while you are away."),
+		});
+		this.bentoCard(grid, {
+			screen: 'remote',
+			lead: localize('voltIntro.bentoRemote', "Private by design,"),
+			quiet: isMacintosh
+				? localize('voltIntro.bentoRemoteQuiet', "only devices you pair can connect. Your code stays on this Mac.")
+				: localize('voltIntro.bentoRemoteQuietPC', "only devices you pair can connect. Your code stays on this computer."),
+		});
 	}
 
 	//#endregion
@@ -953,44 +939,42 @@ export class VoltIntro extends Disposable {
 
 	private renderPair(page: HTMLElement): void {
 		const { actions } = this.head(page, {
-			num: this.stepNumber(true),
-			quiet: localize('voltIntro.pairQuiet', "Pair to go remote."),
-			lead: localize('voltIntro.pairLead', "Only needed for your phone"),
+			label: this.stepLabel(true),
+			lead: localize('voltIntro.pairLead', "Pair to go remote."),
+			quiet: localize('voltIntro.pairQuiet', "Only needed for your phone."),
 			sub: localize('voltIntro.pairSub', "Everything else works without an account. You can pair a device later from Settings > Devices."),
 		});
 		this.button(actions, localize('voltIntro.back', "Back"), () => this.back());
 		this.button(actions, localize('voltIntro.notNow', "Not now"), () => this.next(), 'primary');
 
-		const scene = append(append(page, $('.volt-intro-body.center')), $('.volt-intro-scene.pair'));
-		const left = append(scene, $('.volt-intro-card.side'));
-		append(left, $('.side-title')).textContent = localize('voltIntro.pairing', "Pairing");
-		for (const line of [
+		const card = append(append(page, $('.volt-intro-body.narrow')), $('.volt-intro-pair'));
+		const top = append(card, $('.pair-top'));
+		renderVoltMark(append(top, $('.pair-mark')), 44);
+		const text = append(top, $('.pair-text'));
+		append(text, $('.pair-title')).textContent = localize('voltIntro.pairCardTitle', "Pair a device");
+		append(text, $('.pair-hint')).textContent = localize('voltIntro.pairHint', "Shows a QR code. Scan it with the Volt app on your phone.");
+		this.button(top, localize('voltIntro.addDevice', "Add Device"), () => void this.openAddDevice(), 'primary', { icon: Codicon.deviceMobile, id: 'add-device', notDefault: true });
+
+		const columns = append(card, $('.pair-columns'));
+		const column = (title: string, lines: string[], icon: ThemeIcon) => {
+			const element = append(columns, $('.pair-column'));
+			append(element, $('.pair-column-title')).textContent = title;
+			for (const line of lines) {
+				const row = append(element, $('.pair-line'));
+				row.appendChild(renderIcon(icon));
+				append(row, $('span')).textContent = line;
+			}
+		};
+		column(localize('voltIntro.pairing', "Pairing"), [
 			localize('voltIntro.pairLine1', "Links this computer to your phone"),
 			localize('voltIntro.pairLine2', "Over Wi-Fi, Volt Link, Tailscale or SSH"),
 			localize('voltIntro.pairLine3', "Unpair any device from Settings"),
-		]) {
-			append(left, $('.side-line')).textContent = line;
-		}
-
-		const center = append(scene, $('.volt-intro-card.pair-card'));
-		const title = append(center, $('.pair-title'));
-		renderVoltMark(title, 28);
-		append(title, $('span')).textContent = localize('voltIntro.pairCardTitle', "Pair a device");
-		const pair = this.button(center, localize('voltIntro.addDevice', "Add Device"), () => void this.openAddDevice(), 'primary', { icon: Codicon.deviceMobile, id: 'add-device', notDefault: true });
-		pair.classList.add('wide');
-		append(center, $('.pair-hint')).textContent = localize('voltIntro.pairHint', "Shows a QR code. Scan it with the Volt app on your phone.");
-
-		const right = append(scene, $('.volt-intro-card.side.light'));
-		append(right, $('.side-title')).textContent = isMacintosh ? localize('voltIntro.staysMac', "Stays on this Mac") : localize('voltIntro.staysPC', "Stays on this computer");
-		for (const line of [
+		], Codicon.arrowRight);
+		column(isMacintosh ? localize('voltIntro.staysMac', "Stays on this Mac") : localize('voltIntro.staysPC', "Stays on this computer"), [
 			localize('voltIntro.stays1', "Your agents and their logins"),
 			localize('voltIntro.stays2', "Repositories and worktrees"),
 			localize('voltIntro.stays3', "Every command and tool call"),
-		]) {
-			const row = append(right, $('.side-line'));
-			row.appendChild(renderIcon(Codicon.check));
-			append(row, $('span')).textContent = line;
-		}
+		], Codicon.check);
 	}
 
 	private async openAddDevice(): Promise<void> {
@@ -1006,18 +990,17 @@ export class VoltIntro extends Disposable {
 	//#region 07 Done
 
 	private renderDone(page: HTMLElement): void {
-		const { head, actions } = this.head(page, {
-			quiet: localize('voltIntro.doneQuiet', "You're all set."),
-			lead: localize('voltIntro.doneLead', "Open a project to start"),
+		const { actions } = this.head(page, {
+			lead: localize('voltIntro.doneLead', "You're all set."),
+			quiet: localize('voltIntro.doneQuiet', "Open a project to start."),
 			sub: localize('voltIntro.doneSub', "Point Volt at a folder and start a chat in it. Everything you saw lives in the sidebar."),
-			actionsBelow: true,
 		});
 		const projects = this.projects.list();
-		this.button(actions, localize('voltIntro.openProject', "Open a project"), () => void this.openProject(), 'primary', { id: 'open-project' });
+		this.button(actions, localize('voltIntro.back', "Back"), () => this.back());
 		this.button(actions, localize('voltIntro.explore', "Explore first"), () => this.finish());
-		this.button(actions, localize('voltIntro.back', "Back"), () => this.back(), 'ghost');
+		this.button(actions, localize('voltIntro.openProject', "Open a project"), () => void this.openProject(), 'primary', { id: 'open-project' });
 
-		const summary = append(head, $('.volt-intro-summary'));
+		const summary = append(append(page, $('.volt-intro-body.narrow')), $('.volt-intro-summary'));
 		const counts = countAgents(this.agentStates());
 		const line = (ok: boolean, label: string, value: string) => {
 			const row = append(summary, $('.summary-row'));
@@ -1032,8 +1015,6 @@ export class VoltIntro extends Disposable {
 		].join(' · '));
 		line(projects.length > 0, localize('voltIntro.sumProjects', "Projects"), projects.length === 1 ? localize('voltIntro.sumProjectOne', "1 in Volt") : localize('voltIntro.sumProjectMany', "{0} in Volt", projects.length));
 		line(false, localize('voltIntro.sumPhone', "Phone"), localize('voltIntro.sumPhoneValue', "Pair anytime in Settings"));
-
-		this.renderOrbit(append(page, $('.volt-intro-body.center')));
 	}
 
 	/** Picks a folder, adds it as a project, closes the intro and opens a chat in it. */
