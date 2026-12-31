@@ -90,6 +90,14 @@ export function describeTarget({ link }: OpenTarget): string {
       return `${link.owner}/${link.repo} #${link.number}`;
     case "project":
       return "A project";
+    case "note":
+      return "A note";
+    case "automation":
+      return "An automation";
+    case "memory":
+      return `Memory ${link.name}`;
+    case "skill":
+      return `Skill ${link.name}`;
     case "inbox":
       return "Your inbox";
   }
