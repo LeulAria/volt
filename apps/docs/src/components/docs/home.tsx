@@ -1,8 +1,6 @@
 import Link from "fumadocs-core/link";
-import type { ReactNode } from "react";
 import { HomeBook } from "@/components/docs/homeBook";
 import { DocsSearchButton } from "@/components/docs/topBar";
-import { BrandIcon } from "@/components/landing/brandIcons";
 import { appVersion } from "@/lib/shared";
 
 /** Pages people open most, under the search box. */
@@ -19,62 +17,14 @@ const SHORTCUTS: readonly { label: string; href: string }[] = [
   { label: "Troubleshooting", href: "/docs/reference/troubleshooting" },
 ];
 
-function InstallDrawing() {
-  return (
-    <div className="docs-draw-window">
-      <span className="docs-draw-dots">
-        <i />
-        <i />
-        <i />
-      </span>
-      <span className="docs-draw-file">Volt {appVersion}</span>
-      <span className="docs-draw-progress">
-        <i />
-      </span>
-      <span className="docs-draw-button">Open Volt</span>
-    </div>
-  );
-}
-
-function AgentsDrawing() {
-  return (
-    <div className="docs-draw-agents">
-      <span>
-        <BrandIcon id="codex" size={26} />
-      </span>
-      <span>
-        <BrandIcon id="claude" size={32} />
-      </span>
-      <span>
-        <BrandIcon id="opencode" size={26} />
-      </span>
-    </div>
-  );
-}
-
-function ParallelDrawing() {
-  return (
-    <div className="docs-draw-rows">
-      <span>
-        Fix login redirect<b>+42</b>
-      </span>
-      <span>
-        Add billing webhooks<b>+118</b>
-      </span>
-      <span>
-        Remove the old client<b className="docs-draw-minus">−96</b>
-      </span>
-    </div>
-  );
-}
-
 const PATHS: readonly {
   eyebrow: string;
   title: string;
   text: string;
   link: string;
   href: string;
-  drawing: ReactNode;
+  /** A Volt screen for the top of the card. */
+  image: string;
 }[] = [
   {
     eyebrow: "Path 01",
@@ -82,7 +32,7 @@ const PATHS: readonly {
     text: "Download Volt, open a project, send a prompt and review the diff.",
     link: "Quickstart",
     href: "/docs/get-started/quickstart",
-    drawing: <InstallDrawing />,
+    image: "/showcase/paths/first-chat.webp",
   },
   {
     eyebrow: "Path 02",
@@ -90,7 +40,7 @@ const PATHS: readonly {
     text: "Sign in to Claude Code, Codex or any supported agent with your own account.",
     link: "Models and providers",
     href: "/docs/agents/models-and-providers",
-    drawing: <AgentsDrawing />,
+    image: "/showcase/paths/agents.webp",
   },
   {
     eyebrow: "Path 03",
@@ -98,7 +48,7 @@ const PATHS: readonly {
     text: "Give each chat its own Git worktree, so agents never overwrite each other.",
     link: "Worktrees and run groups",
     href: "/docs/agents/worktrees-and-run-groups",
-    drawing: <ParallelDrawing />,
+    image: "/showcase/paths/parallel.webp",
   },
 ];
 
@@ -147,13 +97,22 @@ export function DocsHomeIntro() {
           {PATHS.map((path) => (
             <Link key={path.href} href={path.href} className="docs-path">
               <span className="docs-path-stage" aria-hidden="true">
-                {path.drawing}
+                <img
+                  src={path.image}
+                  alt=""
+                  width={1200}
+                  height={676}
+                  loading="lazy"
+                  decoding="async"
+                />
               </span>
-              <span className="docs-eyebrow">{path.eyebrow}</span>
-              <span className="docs-path-title">{path.title}</span>
-              <span className="docs-path-text">{path.text}</span>
-              <span className="docs-path-link">
-                {path.link} <span aria-hidden="true">›</span>
+              <span className="docs-path-body">
+                <span className="docs-eyebrow">{path.eyebrow}</span>
+                <span className="docs-path-title">{path.title}</span>
+                <span className="docs-path-text">{path.text}</span>
+                <span className="docs-path-link">
+                  {path.link} <span aria-hidden="true">›</span>
+                </span>
               </span>
             </Link>
           ))}
