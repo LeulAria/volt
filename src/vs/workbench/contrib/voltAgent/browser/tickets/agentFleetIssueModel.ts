@@ -315,6 +315,27 @@ export function issuePlace(issue: IFleetIssue): { readonly id: string; readonly 
 	return issue.projectName ? { id: `project:${issue.projectName}`, label: issue.projectName } : undefined;
 }
 
+/**
+ * Everything the Tracker tab shows of an issue, lower-cased in one string for the Fleet search: key,
+ * title, status and stage, repository or project, tracker, priority, type, labels, people, its
+ * epic/sprint/parent, its agents' chats and their latest lines, and its pull requests.
+ */
+export function fleetIssueSearchText(issue: IFleetIssue, trackerLabel?: string): string {
+	const tracker = issue.tracker;
+	return [
+		issue.label, issue.title, issue.stateName, tracker?.status.name, stageName(issue.workflow.stage),
+		issuePlace(issue)?.label, issue.projectName, trackerLabel,
+		tracker?.priority?.name, tracker?.type,
+		...issue.labels, ...issue.assignees,
+		...(tracker?.assigneeUsers ?? []).flatMap(user => [user.name, user.login]),
+		...(tracker?.groupings ?? []).map(grouping => grouping.name),
+		tracker?.parent?.label, tracker?.parent?.title,
+		...issue.chats.map(chat => chat.title),
+		...issue.tasks.map(task => task.detail),
+		...issue.pullRequests.flatMap(pr => [`#${pr.number}`, pr.snapshot?.title]),
+	].filter(Boolean).join(' ').toLowerCase();
+}
+
 /** A chat's state as an icon: working, waiting on the user, done, stopped. */
 export function chatStateIcon(chat: Pick<IAgentSessionMeta, 'status' | 'attention'>): ThemeIcon {
 	if (chat.attention) {

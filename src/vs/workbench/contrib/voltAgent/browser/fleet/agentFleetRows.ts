@@ -439,8 +439,16 @@ export function createFleetToolButton(parent: HTMLElement, store: DisposableStor
 	return button.element;
 }
 
+/** A search field a tab reads and drives: setting `value` runs its change handler. */
+export interface IFleetSearch {
+	value: string;
+	readonly inputElement: HTMLInputElement;
+	focus(): void;
+	select(): void;
+}
+
 /** The bar's compact search. Escape clears it. */
-export function createFleetSearch(parent: HTMLElement, store: DisposableStore, contextViewService: IContextViewService, options: { readonly placeholder: string; readonly ariaLabel: string; readonly onChange: (query: string) => void }): { focus(): void } {
+export function createFleetSearch(parent: HTMLElement, store: DisposableStore, contextViewService: IContextViewService, options: { readonly placeholder: string; readonly ariaLabel: string; readonly onChange: (query: string) => void }): IFleetSearch {
 	const host = append(parent, $('.volt-fleet-search'));
 	append(host, $('span.volt-fleet-search-icon')).appendChild(renderIcon(Codicon.search));
 	const box = store.add(new InputBox(host, contextViewService, {
@@ -458,10 +466,14 @@ export function createFleetSearch(parent: HTMLElement, store: DisposableStore, c
 		}
 	}));
 	return {
+		get value() { return box.value; },
+		set value(value: string) { box.value = value; },
+		inputElement: box.inputElement,
 		focus: () => {
 			box.focus();
 			box.select();
 		},
+		select: () => box.select(),
 	};
 }
 

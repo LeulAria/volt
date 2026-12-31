@@ -2201,12 +2201,26 @@
 }
 
 .volt-fleet-page .volt-fleet-synced {
+	order: 3;
+}
+
+/* One search for every tab, at the header's right end. */
+.volt-fleet-page .volt-fleet-header-search {
 	order: 2;
+	display: flex;
+	flex: 0 1 240px;
+	min-width: 120px;
 	margin-left: auto;
 }
 
+.volt-fleet-page .volt-fleet-header-search .volt-fleet-search {
+	flex: 1 1 auto;
+	width: auto;
+	min-width: 0;
+}
+
 .volt-fleet-page .volt-fleet-top .volt-customize-icon-button {
-	order: 3;
+	order: 4;
 }
 
 .volt-fleet-page.volt-fleet-tab-tickets .volt-fleet-synced,

@@ -6,7 +6,6 @@
 import '../media/agentFleetIssues.css';
 import { $, addDisposableListener, append, clearNode, EventHelper, EventType, getActiveElement, getWindow, isHTMLElement, isMouseEvent } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
-import { InputBox } from '../../../../../base/browser/ui/inputbox/inputBox.js';
 import { IListRenderer, IListVirtualDelegate } from '../../../../../base/browser/ui/list/list.js';
 import { DomScrollableElement } from '../../../../../base/browser/ui/scrollbar/scrollableElement.js';
 import { Orientation, Sash, SashState } from '../../../../../base/browser/ui/sash/sash.js';
@@ -32,7 +31,6 @@ import { WorkbenchList, WorkbenchObjectTree } from '../../../../../platform/list
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
 import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
-import { defaultInputBoxStyles } from '../../../../../platform/theme/browser/defaultStyles.js';
 import { IVoltTicketSummary, ticketKey, ticketLabel, VOLT_TICKET_PROVIDER_LABELS, voltTicketErrorMessage } from '../../../../../platform/voltTickets/common/voltTickets.js';
 import { IVoltTrackerIssue, IVoltTrackerIssueQuery, IVoltTrackerStatus } from '../../../../../platform/voltTickets/common/voltTrackers.js';
 import { ICloudMachine } from '../../../../../platform/voltCloud/common/voltCloud.js';
@@ -41,7 +39,6 @@ import { IAgentHistoryService, IAgentSessionMeta } from '../../../../services/vo
 import { IIssueOption, issueDropAction, startOfDay } from '../../common/agentIssueChanges.js';
 import { groupRowsByAssignee, groupRowsByStatus, IssueChatIndex } from '../../common/agentIssueRows.js';
 import { TICKET_WAIT_RANK, TICKET_WORKFLOW_GROUPS, TICKET_WORKFLOW_STAGES, TicketWorkflowGroup, TicketWorkflowStage } from '../../common/agentTickets.js';
-import { createHomeSearchIcon } from '../home/agentHomeIcons.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { IAgentCloudMachinesService } from '../cloud/agentCloudMachines.js';
 import { createVoltButton } from '../chrome/voltButton.js';
@@ -49,7 +46,8 @@ import { IAgentPullRequestService } from '../pullRequests/agentPullRequestServic
 import { IVoltMenuHandle, IVoltMenuItem, IVoltMenuSection, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { FleetIssueCommand, FleetIssuesVisibleContext, setShownFleetIssues } from './agentFleetIssueCommands.js';
 import { AgentFleetIssuePage, IFleetIssuePageHost } from './agentFleetIssuePage.js';
-import { AgentFleetIssueActions, drawAvatars, drawGlyph, drawPriority, fleetIssueFor, IFleetIssue, issueMeta, issueNow, issuePlace, rowDate, shortTime, stageName } from './agentFleetIssueModel.js';
+import { AgentFleetIssueActions, drawAvatars, drawGlyph, drawPriority, fleetIssueFor, IFleetIssue, fleetIssueSearchText, issueMeta, issueNow, issuePlace, rowDate, shortTime, stageName } from './agentFleetIssueModel.js';
+import type { IFleetSearch } from '../fleet/agentFleetRows.js';
 import { appendIssueActions, appendIssueProgress, appendIssueProperties, drawLabels, FleetIssueBody, FleetIssueWork, issueLabels } from './agentFleetIssueParts.js';
 import { createFleetBar, createFleetChipBar, createFleetIconButton, createFleetStatStrip, createFleetViewTabs } from '../fleet/fleetKit.js';
 import { FLEET_DONE_WINDOW_MS, FLEET_ISSUE_CHIPS, fleetGroupSummary, FleetIssueChip, fleetIssueStats, IFleetIssueFilters, isBugLabel, isFleetIssueListed, matchesFleetIssueChip, matchesFleetIssueFilters, NO_FLEET_ISSUE_FILTERS } from '../../common/agentFleetIssueStats.js';
@@ -557,7 +555,8 @@ export class AgentFleetIssues extends Disposable {
 	private readonly visibleContext: IContextKey<boolean>;
 	/** Makes the "Volt:" issue commands act on this tab while it shows. */
 	private readonly commandTarget = this._register(new MutableDisposable());
-	private search!: InputBox;
+	/** The Fleet page's search, which every tab shares (attached by the page). */
+	private search: IFleetSearch = { value: '', inputElement: $('input') as HTMLInputElement, focus() { }, select() { } };
 	private keysButton!: HTMLElement;
 	private readonly filterMenu = this._register(new MutableDisposable<IVoltMenuHandle>());
 	private readonly groupMenu = this._register(new MutableDisposable<IVoltMenuHandle>());
@@ -575,6 +574,8 @@ export class AgentFleetIssues extends Disposable {
 	private all: IFleetIssue[] = [];
 	/** What the list and the board show before any filter. */
 	private issues: IFleetIssue[] = [];
+	/** The trackers' issues as last read while the tab showed. */
+	private lastListed: readonly IVoltTrackerIssue[] = [];
 	/** Every chat by its ticket, read once per change of the chats or their links, not once per row. */
 	private readonly chatIndex = new IssueChatIndex<IAgentSessionMeta>(
 		() => this.history.list({ includeArchived: false }).filter(chat => !chat.subagent),
@@ -929,34 +930,6 @@ export class AgentFleetIssues extends Disposable {
 		if (this.view === 'list') {
 			menuButton(Codicon.listTree, this.groupings().find(item => item.id === this.groupBy)?.label ?? '', localize('voltFleetIssues.byAria', "Group by"), anchor => this.showGroupMenu(anchor));
 		}
-		const searchHost = append(end, $('.volt-fleet-issues-search'));
-		// Search, not "Filter": the Filter menu sits right beside it.
-		// The agent sidebar's Search: its own glyph and a borderless field.
-		append(searchHost, $('span.lead')).appendChild(createHomeSearchIcon());
-		this.search = this.toolbarStore.add(new InputBox(searchHost, this.contextViewService, {
-			placeholder: localize('voltFleetIssues.search', "Search issues"),
-			ariaLabel: localize('voltFleetIssues.search', "Search issues"),
-			inputBoxStyles: defaultInputBoxStyles,
-		}));
-		this.search.value = this.filter;
-		this.toolbarStore.add(this.search.onDidChange(value => {
-			this.filter = value;
-			this.paint();
-		}));
-		this.toolbarStore.add(addDisposableListener(this.search.inputElement, EventType.KEY_DOWN, e => {
-			if (e.key === 'Escape') {
-				EventHelper.stop(e, true);
-				if (this.search.value) {
-					this.search.value = '';
-				} else {
-					this.focus();
-				}
-			} else if (e.key === 'ArrowDown' || e.key === 'Enter') {
-				EventHelper.stop(e, true);
-				this.focus();
-			}
-		}));
-
 		this.keysButton = createFleetIconButton(end, store, Codicon.keyboard, localize('voltFleetIssues.keys', "Keyboard shortcuts"), anchor => this.showShortcuts(anchor), '?');
 
 		if (!this.trackers.connections.length) {
@@ -1301,10 +1274,12 @@ export class AgentFleetIssues extends Disposable {
 	private collect(): IFleetIssue[] {
 		interface ISource { summary: IVoltTicketSummary; tracker?: IVoltTrackerIssue; root?: URI; projectName?: string }
 		const sources = new Map<string, ISource>();
-		for (const list of this.lists.values()) {
-			for (const issue of list.issues) {
-				sources.set(issue.key, { summary: issue, tracker: issue });
-			}
+		// Hidden, the tab stops reading its trackers: what they last said still counts (the tab's count, the Fleet search).
+		if (this.lists.size) {
+			this.lastListed = [...this.lists.values()].flatMap(list => list.issues);
+		}
+		for (const issue of this.lastListed) {
+			sources.set(issue.key, { summary: issue, tracker: issue });
 		}
 		for (const project of this.tickets.knownProjectTickets) {
 			for (const ticket of project.tickets) {
@@ -1341,7 +1316,25 @@ export class AgentFleetIssues extends Disposable {
 		if (!q) {
 			return true;
 		}
-		return [issue.label, issue.title, issue.stateName, stageName(issue.workflow.stage), ...issue.labels, ...issue.assignees, ...issue.chats.map(chat => chat.title)].join(' ').toLowerCase().includes(q);
+		return fleetIssueSearchText(issue, connection ? VOLT_TICKET_PROVIDER_LABELS[connection.provider] : undefined).includes(q);
+	}
+
+	/** Takes the Fleet page's search: typing there narrows this tab, and its keys move focus to it. */
+	attachSearch(search: IFleetSearch): void {
+		this.search = search;
+	}
+
+	/** What the Fleet page's search narrows the issues to. */
+	setQuery(query: string): void {
+		if (this.filter !== query) {
+			this.filter = query;
+			this.paint();
+		}
+	}
+
+	/** Issues the search matches (with the tab's filters), for the tab's count while searching. */
+	get matchCount(): number {
+		return this.filter.trim() ? this.issues.filter(issue => this.matches(issue)).length : 0;
 	}
 
 	private sorted(issues: readonly IFleetIssue[]): IFleetIssue[] {
@@ -1434,7 +1427,8 @@ export class AgentFleetIssues extends Disposable {
 		} else if (view === 'list') {
 			this.paintList();
 		}
-		if (this.selectedKey && !this.issues.some(issue => issue.key === this.selectedKey)) {
+		// A search or filter that hides the picked issue moves the panel to the first one shown.
+		if (this.selectedKey && !shown.some(issue => issue.key === this.selectedKey)) {
 			this.selectedKey = undefined;
 		}
 		if (!this.selectedKey) {

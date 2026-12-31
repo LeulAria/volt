@@ -254,6 +254,11 @@
 	font-size: 12px;
 }
 
+/* The wrapper fills the box, so the text sits on its middle line. */
+.volt-fleet-search .monaco-inputbox > .ibwrapper {
+	height: 100%;
+}
+
 .volt-fleet-search .monaco-inputbox > .ibwrapper > .input {
 	height: 100%;
 	padding: 0 8px 0 26px;

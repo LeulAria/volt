@@ -30,7 +30,7 @@ import { IAgentCloudMachinesService } from '../cloud/agentCloudMachines.js';
 import { createAwsIcon } from '../cloud/cloudIcons.js';
 import { cloudMachineOfRunner } from '../home/agentLandingModel.js';
 import { showVoltMenu } from '../ui/menu/voltMenu.js';
-import { appendFleetActions, createFleetGroup, createFleetSearch, createFleetToolButton, FleetLineList, FleetLineTone, IFleetGroup, IFleetLine, IFleetLineAction, IFleetLineClock, IFleetPanelAction } from './agentFleetRows.js';
+import { appendFleetActions, createFleetGroup, createFleetToolButton, FleetLineList, FleetLineTone, IFleetGroup, IFleetLine, IFleetLineAction, IFleetLineClock, IFleetPanelAction } from './agentFleetRows.js';
 import { appendFleetMeter, appendFleetProp, appendFleetSection, createFleetBar, createFleetChipBar, createFleetStatStrip, createFleetViewTabs, IFleetChipBar, IFleetStatStrip, IFleetViewTabs } from './fleetKit.js';
 
 /** Time left, load and cost so far move on while the tab is open. */
@@ -138,7 +138,6 @@ export class AgentFleetMachines extends Disposable {
 	private readonly views: IFleetViewTabs<MachineStatusFilter>;
 	private readonly stats: IFleetStatStrip<MachineStat>;
 	private readonly providerChips: IFleetChipBar<MachineProvider>;
-	readonly search: { focus(): void };
 	private readonly running: IGroup;
 	private readonly computers: IGroup;
 	private readonly ended: IGroup;
@@ -197,14 +196,6 @@ export class AgentFleetMachines extends Disposable {
 			onChange: filter => this.setStatusFilter(filter),
 		});
 		createFleetToolButton(bar.end, this.store, Codicon.add, localize('voltFleet.machines.new', "New Machine"), undefined, anchor => this.showNewMenu(anchor));
-		this.search = createFleetSearch(bar.end, this.store, this.contextViewService, {
-			placeholder: localize('voltFleet.machines.search', "Search machines"),
-			ariaLabel: localize('voltFleet.machines.searchAria', "Search machines"),
-			onChange: query => {
-				this.query = query;
-				this.paint();
-			},
-		});
 
 		const estimate = localize('voltFleet.machines.estimateTip', "Hours × hourly price. An estimate, not your AWS bill.");
 		this.stats = createFleetStatStrip<MachineStat>(parents.top, this.store, {
@@ -256,6 +247,20 @@ export class AgentFleetMachines extends Disposable {
 				this.paint();
 			}
 		}));
+	}
+
+	/** What the Fleet page's search narrows the rows to. */
+	setQuery(query: string): void {
+		if (this.query !== query) {
+			this.query = query;
+			this.paint();
+		}
+	}
+
+	/** Machines the search matches, for the tab's count while searching. */
+	get matchCount(): number {
+		const q = this.query;
+		return q ? this.machines.machines().filter(machine => fleetMatches(q, machineLabel(machine), machine.name, machine.instanceType, machine.region, machineStateLabel(machine.state, machine.via))).length : 0;
 	}
 
 	/** Cloud machines that have not ended, for the tab's count. */

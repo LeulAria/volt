@@ -50,7 +50,7 @@ import { AgentFleetMachines } from './agentFleetMachines.js';
 import { AGENT_FLEET_PAGE_EDITOR_ID } from './agentFleetPageInput.js';
 import { IProcessActions, IProcessRow, processClock, ProcessDetailPanel, processIcon, processKindLabel, processStateLabel, processStopLabel, processTone, urlLabel } from './agentFleetProcessDetail.js';
 import { IAgentFleetProcessesService } from './agentFleetProcesses.js';
-import { createFleetGroup, createFleetSearch, createFleetToolButton, FleetLineList, FleetLineTone, IFleetGroup, IFleetLineAction, IFleetLineButton } from './agentFleetRows.js';
+import { createFleetGroup, createFleetSearch, createFleetToolButton, FleetLineList, FleetLineTone, IFleetGroup, IFleetSearch, IFleetLineAction, IFleetLineButton } from './agentFleetRows.js';
 import { FleetAskPanel } from './fleetAskPanel.js';
 import { createFleetBar, createFleetChipBar, createFleetStatStrip, createFleetViewTabs, IFleetChipBar, IFleetStatStrip, IFleetViewTabs } from './fleetKit.js';
 
@@ -256,7 +256,10 @@ export class AgentFleetPage extends EditorPane {
 	private views!: IFleetViewTabs<FleetAgentsView>;
 	private stats!: IFleetStatStrip<AgentsStat>;
 	private chipBar!: IFleetChipBar<FleetAgentsChip>;
-	private search!: { focus(): void };
+	/** One search in the header for every tab: it narrows whichever tab shows, and the other tabs' counts say what matches there. */
+	private search!: IFleetSearch;
+	/** What the Agents tab's search matched, as last painted. */
+	private agentsMatchCount = 0;
 	private stopAgentsButton!: HTMLElement;
 	private stopBackgroundButton!: HTMLElement;
 	private clearFinished!: HTMLElement;
@@ -369,6 +372,7 @@ export class AgentFleetPage extends EditorPane {
 			const issuesHost = append(page, $('.volt-fleet-issues-host'));
 			this.issues = this._register(this.instantiationService.createInstance(AgentFleetIssues, issuesHost));
 			this._register(this.issues.onDidChangeCounts(() => this.paintTabs()));
+			this.issues.attachSearch(this.search);
 		}
 
 		// The rows scroll; the details of the picked one stay beside them.
@@ -385,14 +389,13 @@ export class AgentFleetPage extends EditorPane {
 			this._register(this.machines.onDidPaint(() => this.scroll.scanDomNode()));
 		}
 
-		// Cmd/Ctrl+F or / anywhere on the page goes to the shown tab's search; the Issues tab has its own keys.
+		// Cmd/Ctrl+F or / anywhere on the page goes to the header's search; the Tracker tab handles its own keys.
 		this._register(addDisposableListener(this.rootEl, EventType.KEY_DOWN, e => {
 			const target = e.target as HTMLElement | null;
 			const typing = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || !!target?.isContentEditable;
-			const search = this.tab === 'agents' ? this.search : this.tab === 'machines' ? this.machines?.search : undefined;
-			if (search && (((e.metaKey || e.ctrlKey) && e.key === 'f') || (e.key === '/' && !typing))) {
+			if (this.tab !== 'tickets' && (((e.metaKey || e.ctrlKey) && e.key === 'f') || (e.key === '/' && !typing))) {
 				EventHelper.stop(e, true);
-				search.focus();
+				this.search.focus();
 			}
 		}));
 
@@ -417,6 +420,18 @@ export class AgentFleetPage extends EditorPane {
 		const top = append(header, $('.volt-customize-top.volt-fleet-top'));
 		append(top, $('h2.volt-fleet-title')).textContent = localize('voltFleet.title', "Fleet");
 		this.syncedEl = append(top, $('span.volt-fleet-synced'));
+		this.search = createFleetSearch(append(top, $('.volt-fleet-header-search')), this.store, this.contextViewService, {
+			placeholder: localize('voltFleet.search', "Search Fleet"),
+			ariaLabel: localize('voltFleet.searchAria', "Search issues, agents and machines"),
+			onChange: query => this.setQuery(query),
+		});
+		// Down or Enter goes to the shown tab's rows.
+		this._register(addDisposableListener(this.search.inputElement, EventType.KEY_DOWN, e => {
+			if ((e.key === 'ArrowDown' || e.key === 'Enter') && this.tab === 'tickets' && this.issues) {
+				EventHelper.stop(e, true);
+				this.issues.focus();
+			}
+		}));
 		this.refreshButton = append(top, $('button.volt-customize-icon-button')) as HTMLButtonElement;
 		this.refreshButton.type = 'button';
 		this.refreshButton.setAttribute('aria-label', localize('voltFleet.refresh', "Refresh"));
@@ -489,14 +504,6 @@ export class AgentFleetPage extends EditorPane {
 			localize('voltFleet.stopAllTip', "Stop every chat that is running a turn"), () => void this.stopAllAgents());
 		this.stopBackgroundButton = createFleetToolButton(bar.end, this.store, Codicon.debugStop, localize('voltFleet.stopBackground', "Stop Background"),
 			localize('voltFleet.stopBackgroundTip', "Stop every process running in the background (timers keep going)"), () => void this.stopAllBackground());
-		this.search = createFleetSearch(bar.end, this.store, this.contextViewService, {
-			placeholder: localize('voltFleet.searchAgents', "Search agents"),
-			ariaLabel: localize('voltFleet.filterAria', "Filter Fleet"),
-			onChange: query => {
-				this.query = query;
-				this.paint();
-			},
-		});
 
 		this.stats = createFleetStatStrip<AgentsStat>(parent, this.store, {
 			ariaLabel: localize('voltFleet.overview', "Overview"),
@@ -958,9 +965,17 @@ export class AgentFleetPage extends EditorPane {
 				el.classList.toggle('needs-you', needs > 0);
 			}
 		};
-		set('tickets', this.issues?.openCount ?? 0, this.issues?.needsYouCount ?? 0);
-		set('agents', this.board.rows().length, this.board.needsYou().length);
-		set('machines', this.machines?.liveCount ?? 0);
+		const searching = !!this.query;
+		if (searching) {
+			// Each tab says how many of its rows match, so a search finds its way to the right tab.
+			set('tickets', this.issues?.matchCount ?? 0);
+			set('agents', this.agentsMatchCount);
+			set('machines', this.machines?.matchCount ?? 0);
+		} else {
+			set('tickets', this.issues?.openCount ?? 0, this.issues?.needsYouCount ?? 0);
+			set('agents', this.board.rows().length, this.board.needsYou().length);
+			set('machines', this.machines?.liveCount ?? 0);
+		}
 		if (!this.tabPicked && this.tab !== this.defaultTab()) {
 			this.showTab(this.defaultTab());
 		}
@@ -1117,6 +1132,13 @@ export class AgentFleetPage extends EditorPane {
 		return this.history.get(chatId)?.title || this.orchestrator.getThread(chatId)?.title || untitled();
 	}
 
+	private setQuery(query: string): void {
+		this.query = query;
+		this.issues?.setQuery(query);
+		this.machines?.setQuery(query);
+		this.paint();
+	}
+
 	private paint(): void {
 		if (!this.rootEl) {
 			return;
@@ -1168,6 +1190,8 @@ export class AgentFleetPage extends EditorPane {
 			.filter(row => (!q || fleetMatches(q, row.title, row.task, row.project, row.branch, row.model, stateLabel(row.state)))
 				&& passes({ repo: row.repo, changed: row.changed, failed: row.state === 'failed' || row.state === 'interrupted' }))
 			.map((row): IAgentRow => ({ row, warning: warnings.get(row.id)?.map(overlapText).join('\n'), processes: counts.get(row.id) ?? 0 }));
+
+		this.agentsMatchCount = q ? agents.length + tasks.length + queue.length + processes.length : 0;
 
 		// What the bulk actions stop does not depend on what is filtered out of view.
 		this.workingIds = working.filter(row => row.state !== 'stopping').map(row => row.id);

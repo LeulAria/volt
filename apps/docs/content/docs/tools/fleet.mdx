@@ -23,18 +23,32 @@ under **Needs you** on the **Agents** tab. To list only those in the sidebar ins
 
 ## The page
 
-The three tabs, **Tracker**, **Agents** and **Machines**, sit in one row at the top with a count beside each. Every
-tab is laid out the same way, top to bottom:
+The three tabs, **Tracker**, **Agents** and **Machines**, sit in one row at the top with a count beside each, and
+**Search Fleet** sits at the right end of that row. Every tab is laid out the same way, top to bottom:
 
 | Part | What it does |
 | --- | --- |
-| Views and tools | The tab's views on the left (for example **List** and **Board**), its search and main buttons on the right |
+| Views and tools | The tab's views on the left (for example **List** and **Board**), its main buttons on the right |
 | Numbers | One row of counts, each with a short line under it. Clicking a count shows what it counts. |
 | Quick filters | One-click filters. Filters you add from **Filter** show after them with an **×**, then **Clear**, and on the right how many rows show, such as "5 of 12 issues". |
 | The list | Rows grouped into sections that fold. Click a row to open it beside the list. |
 
-<kbd>/</kbd> or <kbd>⌘</kbd><kbd>F</kbd> (<kbd>Ctrl</kbd><kbd>F</kbd>) goes to the tab's search, and
-<kbd>Esc</kbd> clears it.
+### Search every tab
+
+**Search Fleet** is one search for all three tabs. It narrows the tab in front, and while you type, each tab's count
+changes to how many of its rows match, so you can see which tab has what you're looking for. It looks at everything a
+row shows:
+
+- **Tracker:** the key, title, status, repository or project, tracker, priority, type, labels, assignees, epic,
+  sprint or parent, the titles and latest lines of its agents' chats, and its pull requests.
+- **Agents:** chat titles, tasks, projects, branches, models and states, plus subagents, queued messages and
+  background processes.
+- **Machines:** the name, size, region and state.
+
+For example, type `acme/web` to see only that repository's issues, then switch to **Agents** to see which chats work
+there. <kbd>/</kbd> or <kbd>⌘</kbd><kbd>F</kbd> (<kbd>Ctrl</kbd><kbd>F</kbd>) goes to the search, <kbd>↓</kbd> or
+<kbd>Enter</kbd> moves to the Tracker rows, and <kbd>Esc</kbd> clears it. If a search hides the issue open beside
+the list, the first issue that matches opens instead.
 
 ## Answer what needs you
 
@@ -62,7 +76,7 @@ subagents at work, queued messages and running background processes.
 | Views | **All**, **Needs you**, **Working**, **Subagents**, **Queue** and **Background**. A view shows only that group; a count shows beside a view with something in it. |
 | Numbers | **Working** ("of 12 agents"), **Needs you** ("waiting on you" or "all clear"), **Background** ("2 running · 1 finished"), **Finished today** ("none failed" or "1 failed") and **Changed files** ("in 3 checkouts" or "all clean"). Click one to switch to its view. |
 | Quick filters | **This project** (only what works in the open project), **Has changes** (chats with uncommitted changes) and **Failed** |
-| Buttons | **Search agents**, and **Stop All Agents** and **Stop Background** while something runs |
+| Buttons | **Stop All Agents** and **Stop Background** while something runs |
 
 The groups, **Needs you**, **Agents**, **Subagents**, **Queue** and **Background**, fold with the arrow beside their
 name, and Fleet remembers which you folded.
@@ -146,7 +160,7 @@ Integrations**; see [Tickets and issues](/docs/tools/tickets).
 | **Filter** | **Tracker**, **Repository**, **Label**, **Assignee** and, when a tracker has them, **Priority**. Each choice shows as a filter you can remove, such as "Tracker is Linear". The menu also says when the trackers were last read, with **Sync Now**. |
 | Group | In the list: **Progress** (the default), **Status** (the tracker's own statuses) or **Assignee**. Drag issues onto a status or a person to move or assign them. |
 | **Columns** | In the table: tick the columns to show. **Show All Columns** brings back the ones you hid. |
-| Buttons | **Search issues**, the keyboard shortcuts, and **New Issue** (**Connect a Tracker** while none is connected) |
+| Buttons | **Filter**, **Columns** (table) or the grouping (list), the keyboard shortcuts, and **New Issue** (**Connect a Tracker** while none is connected) |
 
 ### The table
 

@@ -9,7 +9,7 @@ These images exist, but show the sidebar before the new icon column. Keep the ta
 
 | Shot | Page and heading | What it must show |
 | --- | --- | --- |
-| `tools/fleet`, `tools/fleet-2`, `tools/fleet-3` | `tools/fleet.mdx`, introduction and Tracker | The Fleet header with the tab named Tracker (the captures still say Issues) |
+| `tools/fleet`, `tools/fleet-2`, `tools/fleet-3` | `tools/fleet.mdx`, introduction and Tracker | The Fleet header with the tab named Tracker and **Search Fleet** at its right end (the captures still say Issues and show a search per tab); take them in the seeded test window, never with a real tracker |
 | `customize/skills-and-plugins` | `customize/skills-and-plugins.mdx`, introduction | The Library list with the Skills & Plugins page beside it |
 | `get-started/window-tour` | `get-started/window-tour.mdx`, introduction | The agent window with Fleet first in the icon column (no Inbox icon) and the status bar along the bottom |
 | `get-started/concepts` | `get-started/concepts.mdx`, introduction | The icon column with Fleet, Tasks, Pull Requests, Automations, Library, Usage and Extensions (no Inbox) |
