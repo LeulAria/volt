@@ -16,9 +16,10 @@ import { IVoltTrackerApi } from './voltTrackers.js';
 export const IVoltTicketService = createDecorator<IVoltTicketService>('voltTicketService');
 export const VOLT_TICKET_CHANNEL_NAME = 'voltTickets';
 
-export type VoltTicketProvider = 'github' | 'gitlab' | 'linear' | 'jira' | 'trello' | 'merge';
+export type VoltTicketProvider = 'github' | 'gitlab' | 'linear' | 'jira' | 'trello' | 'sentry' | 'asana' | 'clickup' | 'shortcut' | 'youtrack' | 'merge';
 
-export const VOLT_TICKET_PROVIDERS: readonly VoltTicketProvider[] = ['linear', 'jira', 'github', 'gitlab', 'trello', 'merge'];
+/** In the order lists of trackers show them. */
+export const VOLT_TICKET_PROVIDERS: readonly VoltTicketProvider[] = ['linear', 'jira', 'github', 'gitlab', 'sentry', 'asana', 'clickup', 'shortcut', 'trello', 'youtrack', 'merge'];
 
 export const VOLT_TICKET_PROVIDER_LABELS: Record<VoltTicketProvider, string> = {
 	github: 'GitHub Issues',
@@ -26,7 +27,12 @@ export const VOLT_TICKET_PROVIDER_LABELS: Record<VoltTicketProvider, string> = {
 	linear: 'Linear',
 	jira: 'Jira',
 	trello: 'Trello',
-	merge: 'Merge (Asana, ClickUp, Zendesk and more)',
+	sentry: 'Sentry',
+	asana: 'Asana',
+	clickup: 'ClickUp',
+	shortcut: 'Shortcut',
+	youtrack: 'YouTrack',
+	merge: 'Merge (Zendesk, Azure DevOps and more)',
 };
 
 /** The tracker's name where there is little room (a tab, a chip). */
@@ -39,9 +45,16 @@ export interface IVoltTicketRef {
 	readonly provider: VoltTicketProvider;
 	/** `github.com`, `linear.app`, `acme.atlassian.net`, `trello.com`. */
 	readonly host: string;
-	/** GitHub: `owner/repo`. GitLab: the project's path (`group/sub/project`). Linear: the workspace's URL name, when known. Merge: the linked account's id. Others: unset. */
+	/**
+	 * GitHub: `owner/repo`. GitLab: the project's path (`group/sub/project`). Linear: the workspace's URL name, when known.
+	 * Sentry: the organization's slug. Shortcut: the workspace's URL name. Merge: the linked account's id. Others: unset.
+	 */
 	readonly scope?: string;
-	/** GitHub: the issue number. GitLab: the issue's `iid`. Linear and Jira: the key (`ENG-12`). Trello: the card's short link. Merge: the ticket's id in Merge. */
+	/**
+	 * GitHub: the issue number. GitLab: the issue's `iid`. Linear, Jira and YouTrack: the key (`ENG-12`). Trello: the card's
+	 * short link. Sentry: the issue's numeric id. Asana: the task's gid. ClickUp: the task's id (`86c1x9y2z`). Shortcut: the
+	 * story's number. Merge: the ticket's id in Merge.
+	 */
 	readonly id: string;
 }
 
@@ -154,12 +167,31 @@ export function voltTicketErrorMessage(err: unknown): string {
 
 export function ticketKey(ref: IVoltTicketRef): string {
 	// A Linear key names one issue whatever workspace name the link carried.
-	const scope = ref.provider === 'github' || ref.provider === 'gitlab' || ref.provider === 'merge' ? `/${ref.scope ?? ''}` : '';
+	// A Sentry issue's id is its own on the whole server; a Shortcut story's number only within its workspace.
+	const scope = ref.provider === 'github' || ref.provider === 'gitlab' || ref.provider === 'merge' || ref.provider === 'shortcut' ? `/${ref.scope ?? ''}` : '';
 	return `${ref.provider}:${ref.host}${scope}#${ref.id}`.toLowerCase();
 }
 
+/** What a ticket is called before it was read. The ticket itself may know better (a Sentry issue's `SHOP-3F`). */
 export function ticketLabel(ref: IVoltTicketRef): string {
-	return ref.provider === 'github' || ref.provider === 'gitlab' ? `#${ref.id}` : ref.provider === 'trello' ? 'Card' : ref.provider === 'merge' ? ref.id.slice(0, 8) : ref.id.toUpperCase();
+	switch (ref.provider) {
+		case 'github':
+		case 'gitlab':
+		case 'clickup': return `#${ref.id}`;
+		case 'trello': return 'Card';
+		case 'asana': return 'Task';
+		case 'shortcut': return `sc-${ref.id}`;
+		case 'sentry': return ref.id;
+		case 'merge': return ref.id.slice(0, 8);
+		case 'linear':
+		case 'jira':
+		case 'youtrack': return ref.id.toUpperCase();
+	}
+}
+
+/** A YouTrack on JetBrains' older cloud lives under `/youtrack`. */
+export function youtrackBasePath(host: string): string {
+	return host.toLowerCase().endsWith('.myjetbrains.com') ? '/youtrack' : '';
 }
 
 export function ticketUrl(ref: IVoltTicketRef): string {
@@ -169,6 +201,12 @@ export function ticketUrl(ref: IVoltTicketRef): string {
 		case 'linear': return `https://linear.app/${ref.scope ? `${ref.scope}/` : ''}issue/${ref.id.toUpperCase()}`;
 		case 'jira': return `https://${ref.host}/browse/${ref.id.toUpperCase()}`;
 		case 'trello': return `https://trello.com/c/${ref.id}`;
+		// sentry.io gives each organization its own address; a server of one's own keeps them under /organizations.
+		case 'sentry': return ref.host === 'sentry.io' ? `https://${ref.scope}.sentry.io/issues/${ref.id}/` : `https://${ref.host}/organizations/${ref.scope}/issues/${ref.id}/`;
+		case 'asana': return `https://app.asana.com/0/0/${ref.id}/f`;
+		case 'clickup': return `https://app.clickup.com/t/${ref.id}`;
+		case 'shortcut': return `https://app.shortcut.com/${ref.scope}/story/${ref.id}`;
+		case 'youtrack': return `https://${ref.host}${youtrackBasePath(ref.host)}/issue/${ref.id.toUpperCase()}`;
 		// Merge's tickets live in the tracker behind it: only the ticket itself knows its address (`ticket_url`).
 		case 'merge': return 'https://app.merge.dev';
 	}
@@ -211,6 +249,37 @@ export function parseTicketRef(text: string, context: ITicketRefContext = {}): I
 		if (host === 'trello.com' || host.endsWith('.trello.com')) {
 			// https://trello.com/c/<shortLink>/12-a-title
 			return parts[0] === 'c' && parts[1] ? { provider: 'trello', host: 'trello.com', id: parts[1] } : undefined;
+		}
+		if (host === 'sentry.io' || host.endsWith('.sentry.io')) {
+			// https://acme.sentry.io/issues/4509876/ or https://sentry.io/organizations/acme/issues/4509876/
+			const at = parts.indexOf('issues');
+			const id = at >= 0 ? parts[at + 1] : undefined;
+			const organization = parts[0] === 'organizations' ? parts[1] : host !== 'sentry.io' ? host.slice(0, -'.sentry.io'.length) : undefined;
+			return id && /^\d+$/.test(id) && organization && /^[\w-]+$/.test(organization) ? { provider: 'sentry', host: 'sentry.io', scope: organization.toLowerCase(), id } : undefined;
+		}
+		if (host === 'app.asana.com') {
+			// https://app.asana.com/0/<project>/<task>/f or https://app.asana.com/1/<workspace>/project/<project>/task/<task>
+			const at = parts.indexOf('task');
+			const id = at >= 0 ? parts[at + 1] : parts[0] === '0' ? parts[2] : undefined;
+			return id && /^\d+$/.test(id) ? { provider: 'asana', host, id } : undefined;
+		}
+		if (host === 'app.clickup.com') {
+			// https://app.clickup.com/t/86c1x9y2z (a custom id's link carries the workspace as well and is not read)
+			return parts[0] === 't' && parts.length === 2 && /^[a-z0-9]+$/i.test(parts[1]) ? { provider: 'clickup', host, id: parts[1].toLowerCase() } : undefined;
+		}
+		if (host === 'app.shortcut.com') {
+			// https://app.shortcut.com/<workspace>/story/123/a-title
+			return parts[1] === 'story' && /^\d+$/.test(parts[2] ?? '') ? { provider: 'shortcut', host, scope: parts[0].toLowerCase(), id: parts[2] } : undefined;
+		}
+		// A Sentry server of one's own: /organizations/<organization>/issues/4509876/
+		const organizations = parts.indexOf('organizations');
+		if (organizations >= 0 && parts[organizations + 2] === 'issues' && /^\d+$/.test(parts[organizations + 3] ?? '') && /^[\w-]+$/.test(parts[organizations + 1])) {
+			return { provider: 'sentry', host, scope: parts[organizations + 1].toLowerCase(), id: parts[organizations + 3] };
+		}
+		// YouTrack, cloud or self-hosted: /issue/KEY-1 (under /youtrack on the older cloud).
+		const issue = parts.indexOf('issue');
+		if (issue >= 0 && ISSUE_KEY.test(parts[issue + 1] ?? '')) {
+			return { provider: 'youtrack', host, id: parts[issue + 1].toUpperCase() };
 		}
 		// Jira, cloud or self-hosted: /browse/KEY-1, or a board with ?selectedIssue=KEY-1.
 		const browse = parts.indexOf('browse');
@@ -261,7 +330,7 @@ export function isTicketRef(value: unknown): value is IVoltTicketRef {
 		&& (ref.scope === undefined || typeof ref.scope === 'string')
 		&& (ref.provider !== 'github' || /^[\w.-]+\/[\w.-]+$/.test(ref.scope ?? ''))
 		&& (ref.provider !== 'gitlab' || /^[\w.-]+(\/[\w.-]+)+$/.test(ref.scope ?? ''))
-		&& (ref.provider !== 'merge' || /^[\w-]+$/.test(ref.scope ?? ''));
+		&& (ref.provider !== 'merge' && ref.provider !== 'sentry' && ref.provider !== 'shortcut' || /^[\w-]+$/.test(ref.scope ?? ''));
 }
 
 //#endregion
@@ -283,6 +352,22 @@ function inline(text: string, max: number): string {
 }
 
 /**
+ * The ticket's id as a branch name carries it: `212`, `eng-12`, `sc-123` (which Shortcut matches a
+ * branch to its story by). Empty where the id says nothing to a reader of the branch list: a Trello
+ * short link, an Asana gid, a Sentry or Merge id.
+ */
+export function ticketBranchId(ref: IVoltTicketRef): string {
+	switch (ref.provider) {
+		case 'trello':
+		case 'merge':
+		case 'asana':
+		case 'sentry': return '';
+		case 'shortcut': return `sc-${ref.id}`;
+		default: return ref.id.toLowerCase();
+	}
+}
+
+/**
  * A branch name for work on the ticket: `volt/212-pin-the-header`, `volt/eng-12-fix-login`. The
  * tracker's own suggestion wins (Linear's, which its GitHub integration matches on).
  */
@@ -290,7 +375,7 @@ export function ticketBranchName(ticket: Pick<IVoltTicket, 'ref' | 'title' | 'br
 	if (ticket.branchName && /^[\w./-]+$/.test(ticket.branchName)) {
 		return ticket.branchName;
 	}
-	const id = ticket.ref.provider === 'trello' || ticket.ref.provider === 'merge' ? '' : ticket.ref.id.toLowerCase();
+	const id = ticketBranchId(ticket.ref);
 	const slug = ticket.title.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').split('-').slice(0, 6).join('-').slice(0, 40).replace(/-+$/, '');
 	return `${prefix}${[id, slug].filter(Boolean).join('-') || 'ticket'}`;
 }

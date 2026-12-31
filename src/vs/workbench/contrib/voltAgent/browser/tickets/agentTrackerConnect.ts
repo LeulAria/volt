@@ -27,6 +27,11 @@ export function trackerSignInHint(provider: VoltTicketProvider): string {
 		case 'github': return localize('voltTrackers.hint.github', "GitHub CLI login or access token");
 		case 'gitlab': return localize('voltTrackers.hint.gitlab', "Access token or GitLab CLI");
 		case 'trello': return localize('voltTrackers.hint.trello', "API key and token");
+		case 'sentry': return localize('voltTrackers.hint.sentry', "Personal token");
+		case 'asana': return localize('voltTrackers.hint.asana', "Personal access token");
+		case 'clickup': return localize('voltTrackers.hint.clickup', "Personal API token");
+		case 'shortcut': return localize('voltTrackers.hint.shortcut', "API token");
+		case 'youtrack': return localize('voltTrackers.hint.youtrack', "Site and permanent token");
 		case 'merge': return localize('voltTrackers.hint.merge', "Merge API key and a linked account's token");
 	}
 }
@@ -259,7 +264,18 @@ class ConnectFlow {
 			case 'gitlab': return this.gitlab();
 			case 'trello': return this.trello();
 			case 'merge': return this.merge();
+			default: return this.token();
 		}
+	}
+
+	private token(): Promise<'done' | 'back' | 'cancel'> {
+		const provider = this.provider;
+		return runSteps([() => this.input({
+			...this.frame(1, 1),
+			prompt: localize('voltTrackers.token', "{0} token.", this.name),
+			password: true,
+			submit: token => this.connect({ provider, auth: 'token', token }),
+		}, () => undefined)]);
 	}
 
 	private frame(step: number, totalSteps: number): IStepFrame {

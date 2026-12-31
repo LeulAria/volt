@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import '../media/agentTrackerIcons.css';
 import { $ } from '../../../../../base/browser/dom.js';
 import { VoltTicketProvider } from '../../../../../platform/voltTickets/common/voltTickets.js';
 
@@ -12,12 +13,17 @@ interface ITrackerMark {
 	readonly viewBox: string;
 	/** The brand's own colour, for places that show the logo in colour; undefined keeps the text colour. */
 	readonly brand?: string;
+	/** The colour of the tile under a white logo ({@link trackerLogo}), where the brand's colour is too light for one. */
+	readonly tile?: string;
+	/** What sits on the tile, when the path above is the filled shape itself (Trello's board, YouTrack's square). */
+	readonly onTile?: string;
 }
 
 /**
- * The trackers' logos. Linear, Jira, GitHub, GitLab and Trello are the Simple Icons marks
- * (simpleicons.org, CC0-1.0) on their 24-unit grid. Merge has none there: its mark is our own,
- * two lines joining into one (several trackers behind one API), on a 16-unit grid.
+ * The trackers' logos. Linear, Jira, GitHub, GitLab, Trello, Sentry, Asana, ClickUp and Shortcut
+ * are the Simple Icons marks (simpleicons.org, CC0-1.0) on their 24-unit grid. YouTrack's is the
+ * square of its logo with YT and the underline cut out. Merge has none there: its mark is our
+ * own, two lines joining into one (several trackers behind one API), on a 16-unit grid.
  */
 const MARKS: Record<VoltTicketProvider, ITrackerMark> = {
 	linear: {
@@ -39,7 +45,30 @@ const MARKS: Record<VoltTicketProvider, ITrackerMark> = {
 	},
 	trello: {
 		viewBox: '0 0 24 24', brand: '#0079BF',
+		onTile: 'M10.34 17.287a.953.953 0 0 1-.953.953h-4a.954.954 0 0 1-.954-.953V5.38a.953.953 0 0 1 .954-.953h4a.954.954 0 0 1 .953.953zM19.573 11.82a.944.944 0 0 1-.953.947h-4a.947.947 0 0 1-.953-.947V5.38a.953.953 0 0 1 .953-.953h4a.954.954 0 0 1 .953.953z',
 		d: 'M21.147 0H2.853A2.86 2.86 0 000 2.853v18.294A2.86 2.86 0 002.853 24h18.294A2.86 2.86 0 0024 21.147V2.853A2.86 2.86 0 0021.147 0zM10.34 17.287a.953.953 0 01-.953.953h-4a.954.954 0 01-.954-.953V5.38a.953.953 0 01.954-.953h4a.954.954 0 01.953.953zm9.233-5.467a.944.944 0 01-.953.947h-4a.947.947 0 01-.953-.947V5.38a.953.953 0 01.953-.953h4a.954.954 0 01.953.953z',
+	},
+	sentry: {
+		// Sentry's purple is nearly black: on a dark surface the logo keeps the text colour, and its tile is the purple.
+		viewBox: '0 0 24 24', tile: '#362D59',
+		d: 'M13.91 2.505c-.873-1.448-2.972-1.448-3.844 0L6.904 7.92a15.48 15.48 0 0 1 8.53 12.811h-2.221A13.3 13.3 0 0 0 5.784 9.814l-2.926 5.06a7.65 7.65 0 0 1 4.435 5.848H2.194a.365.365 0 0 1-.298-.534l1.413-2.402a5.2 5.2 0 0 0-1.614-.913L.296 19.275a2.18 2.18 0 0 0 .812 2.999a2.24 2.24 0 0 0 1.086.288h6.983a9.32 9.32 0 0 0-3.845-8.318l1.11-1.922a11.47 11.47 0 0 1 4.95 10.24h5.915a17.24 17.24 0 0 0-7.885-15.28l2.244-3.845a.37.37 0 0 1 .504-.13c.255.14 9.75 16.708 9.928 16.9a.365.365 0 0 1-.327.543h-2.287q.043.918 0 1.831h2.297a2.206 2.206 0 0 0 1.922-3.31z',
+	},
+	asana: {
+		viewBox: '0 0 24 24', brand: '#F06A6A',
+		d: 'M18.78 12.653a5.22 5.22 0 1 0 0 10.44a5.22 5.22 0 0 0 0-10.44m-13.56 0a5.22 5.22 0 1 0 .001 10.439a5.22 5.22 0 0 0-.001-10.439m12-6.525a5.22 5.22 0 1 1-10.44 0a5.22 5.22 0 0 1 10.44 0',
+	},
+	clickup: {
+		viewBox: '0 0 24 24', brand: '#7B68EE',
+		d: 'm2 18.439l3.69-2.828c1.961 2.56 4.044 3.739 6.363 3.739c2.307 0 4.33-1.166 6.203-3.704L22 18.405C19.298 22.065 15.941 24 12.053 24C8.178 24 4.788 22.078 2 18.439M12.04 6.15l-6.568 5.66l-3.036-3.52L12.055 0l9.543 8.296l-3.05 3.509z',
+	},
+	shortcut: {
+		viewBox: '0 0 24 24', brand: '#58B1E4',
+		d: 'M7.665.545H24L16.604 8.44l7.254 7.036l-7.473 7.978L0 23.451l7.427-7.929L.202 8.514Zm1.095 16.27l-4.476 4.78l9.406.002Zm7.19 4.387l5.304-5.663l-5.92-5.742l-5.304 5.663ZM14 8.503L8.11 2.788L2.805 8.452l5.892 5.714Zm1.27-1.356l4.445-4.745h-9.336Z',
+	},
+	youtrack: {
+		viewBox: '96 96 320 320', brand: '#FB43A8',
+		d: 'M96 96h320v320H96ZM171.7 211l-43.9-75H153l27.2 47.9 3.2 6.9 3.2-6.9 26.5-47.8h24.8L194.7 211v45h-23ZM136 352h128v24H136ZM242.3 135.9h96.3V157h-36.4v99h-23.4v-99h-36.5Z',
+		onTile: 'M171.7 211l-43.9-75H153l27.2 47.9 3.2 6.9 3.2-6.9 26.5-47.8h24.8L194.7 211v45h-23ZM136 352h128v24H136ZM242.3 135.9h96.3V157h-36.4v99h-23.4v-99h-36.5Z',
 	},
 	merge: {
 		viewBox: '0 0 16 16', brand: '#A78BFA',
@@ -69,5 +98,28 @@ export function trackerIcon(provider: VoltTicketProvider, options?: ITrackerIcon
 	}
 	const path = $.SVG('path', { 'd': mark.d, 'fill': 'currentColor', 'fill-rule': 'evenodd' });
 	host.appendChild($.SVG('svg', { 'viewBox': mark.viewBox, 'width': String(size), 'height': String(size), 'focusable': 'false' }, path));
+	return host;
+}
+
+/**
+ * A tracker's logo in white on a tile of its own colour, the way an app's icon looks: for the top
+ * of a dialog or a card that is about that one tracker. `size` is the tile's side in pixels.
+ * A tracker without a colour of its own (GitHub) gets a quiet tile and the text colour.
+ */
+export function trackerLogo(provider: VoltTicketProvider, size = 32): HTMLElement {
+	const mark = MARKS[provider];
+	const host = $('span.volt-tracker-logo');
+	host.setAttribute('aria-hidden', 'true');
+	host.style.width = `${size}px`;
+	host.style.height = `${size}px`;
+	host.style.borderRadius = `${Math.round(size * 0.25)}px`;
+	const tile = mark.tile ?? mark.brand;
+	if (tile) {
+		host.classList.add('brand');
+		host.style.backgroundColor = tile;
+	}
+	const glyph = Math.round(size * 0.56);
+	const path = $.SVG('path', { 'd': mark.onTile ?? mark.d, 'fill': 'currentColor', 'fill-rule': 'evenodd' });
+	host.appendChild($.SVG('svg', { 'viewBox': mark.viewBox, 'width': String(glyph), 'height': String(glyph), 'focusable': 'false' }, path));
 	return host;
 }

@@ -27,7 +27,7 @@ import { DEFAULT_TICKET_BRANCH_TEMPLATE, ticketBranchFromTemplate } from '../../
 import { IGitPageKit } from './gitPage.js';
 
 /** Trackers that can be connected more than once: one connection per server or site. */
-const MANY_SERVERS: ReadonlySet<VoltTicketProvider> = new Set<VoltTicketProvider>(['jira', 'gitlab', 'github', 'merge']);
+const MANY_SERVERS: ReadonlySet<VoltTicketProvider> = new Set<VoltTicketProvider>(['jira', 'gitlab', 'github', 'sentry', 'youtrack', 'merge']);
 
 function healthText(connection: IVoltTrackerConnection): string {
 	switch (connection.health) {

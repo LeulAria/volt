@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { IVoltTicketRef, VoltTicketState } from '../../../../platform/voltTickets/common/voltTickets.js';
+import { IVoltTicketRef, ticketBranchId, VoltTicketState } from '../../../../platform/voltTickets/common/voltTickets.js';
 import { IVoltTrackerIssue, IVoltTrackerIssueDetail, IVoltTrackerStatus } from '../../../../platform/voltTickets/common/voltTrackers.js';
 
 /**
@@ -115,8 +115,9 @@ export function ticketBranchFromTemplate(template: string, ticket: Pick<IVoltTra
 	if (ticket.branchName && /^[\w./-]+$/.test(ticket.branchName)) {
 		return ticket.branchName;
 	}
-	// A Trello card's short link says nothing to a reader of the branch list.
-	const id = ticket.ref.provider === 'trello' || ticket.ref.provider === 'merge' ? '' : ticket.ref.id;
+	// A Trello card's short link says nothing to a reader of the branch list. A key is written as its tracker writes it (`ENG-12`).
+	const branchId = ticketBranchId(ticket.ref);
+	const id = !branchId ? '' : ticket.ref.provider === 'shortcut' ? branchId : ticket.ref.id;
 	const title = ticket.title.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').split('-').slice(0, 6).join('-').slice(0, 40);
 	const filled = (template.trim() || DEFAULT_TICKET_BRANCH_TEMPLATE)
 		.replace(/\{type\}/g, isBug(ticket) ? 'fix' : 'feature')

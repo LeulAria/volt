@@ -91,6 +91,7 @@ suite('Volt ticket service', () => {
 		const store = options.store ?? new MemoryStore();
 		const adapters: VoltTrackerAdapters = {
 			github: new FakeAdapter('github'), gitlab: new FakeAdapter('gitlab'), linear: new FakeAdapter('linear'), jira: new FakeAdapter('jira'), trello: new FakeAdapter('trello'), merge: new FakeAdapter('merge'),
+			sentry: new FakeAdapter('sentry'), asana: new FakeAdapter('asana'), clickup: new FakeAdapter('clickup'), shortcut: new FakeAdapter('shortcut'), youtrack: new FakeAdapter('youtrack'),
 		};
 		let status = 200;
 		const service = disposables.add(new VoltTicketService(

@@ -147,6 +147,11 @@ function containerIcon(provider: VoltTicketProvider): ThemeIcon {
 		case 'linear': return Codicon.organization;
 		case 'jira': return Codicon.project;
 		case 'trello': return Codicon.layout;
+		case 'sentry': return Codicon.project;
+		case 'asana': return Codicon.project;
+		case 'clickup': return Codicon.listUnordered;
+		case 'shortcut': return Codicon.organization;
+		case 'youtrack': return Codicon.project;
 		case 'merge': return Codicon.folder;
 	}
 }
