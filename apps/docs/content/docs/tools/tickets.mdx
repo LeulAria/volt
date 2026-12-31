@@ -155,7 +155,8 @@ Click an issue on the **Tracker** tab to open it, then use one of these:
 | --- | --- |
 | Description and comments | The ticket's text, who opened it, and its comments. Earlier comments stay on the tracker. |
 | **Details** | **Status**, **Assignees**, **Priority**, **Labels**, **Due date**, **Type**, **Part of** and **Sub-issues**, with how many are done. |
-| **Chats** | The chats on this ticket, or "No agent works on this ticket yet". |
+| **Agents** | The chats on this ticket, each with its model, when it last moved and what it has spent. The heading has their sum. Without one it says "No agent has worked on this yet". |
+| **Sub-issues** | For a ticket with sub-issues: each sub-issue that has agents, with how many and what they spent, then **Total with sub-issues**. |
 | **Pull Requests** | Pull requests of this ticket's chats. |
 | **Branches** | Branches of this ticket's chats, with **Copy branch name** and **Create Branch**. |
 
@@ -166,6 +167,26 @@ clears it). A field you cannot change says to connect the tracker first. The pag
 Under the title, the steps **Backlog**, **Agent**, **Test**, **Review**, **Pull request** and **Done** show where the issue stands.
 Click a step to read what it means for this issue; click it again to go back to the current one. Beside **Start Agent**,
 the **More Actions** button (**⋯**) has the rest of the issue's actions.
+
+### What a ticket cost
+
+Each agent's row ends with what that chat has spent, in dollars, from the same figures as the
+[Usage](/docs/agents/usage) page. The **Agents** heading shows the sum for the ticket.
+
+A ticket with sub-issues adds them up: **Sub-issues** lists every sub-issue that has agents, with its own total
+(including anything under it), and **Total with sub-issues** is the whole of it. A chat linked to both a ticket and its
+sub-issue is counted once. A figure followed by `+` is a minimum: one of the agents used a model with no known price.
+
+The sum covers the chats linked to the ticket now. A chat you delete or unlink leaves it.
+
+#### Example: see what a feature cost
+
+`WEB-12` "Export orders as CSV" was split into three sub-issues, each worked by its own agents.
+
+1. Open `WEB-12` on the **Tracker** tab.
+2. **Agents** reads "2 · $3.10": the two chats that planned and reviewed the split.
+3. **Sub-issues** lists `WEB-13` with "3 agents $6.10" and `WEB-14` with "1 agent $3.20".
+4. **Total with sub-issues** reads "6 agents $12.40".
 
 ### Assignees
 

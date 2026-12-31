@@ -9,6 +9,7 @@ These images exist, but show the sidebar before the new icon column. Keep the ta
 
 | Shot | Page and heading | What it must show |
 | --- | --- | --- |
+| `tools/fleet`, `tools/fleet-2`, `tools/fleet-3` | `tools/fleet.mdx`, introduction and Tracker | The Fleet header with the tab named Tracker (the captures still say Issues) |
 | `customize/skills-and-plugins` | `customize/skills-and-plugins.mdx`, introduction | The Library list with the Skills & Plugins page beside it |
 | `get-started/window-tour` | `get-started/window-tour.mdx`, introduction | The agent window with Fleet first in the icon column (no Inbox icon) and the status bar along the bottom |
 | `get-started/concepts` | `get-started/concepts.mdx`, introduction | The icon column with Fleet, Tasks, Pull Requests, Automations, Library, Usage and Extensions (no Inbox) |
@@ -595,3 +596,11 @@ account with the demo repository's issues is enough).
 ```mdx
 <Screenshot src="/docs/shots/tools/tickets-4.webp" alt="Settings > Integrations: issue trackers with their logos, status pills and outlined Connect buttons" caption="Issue Trackers in Settings." />
 ```
+
+## Ticket cost
+
+No scene. It needs a connected tracker with a parent issue, sub-issues, and chats that have spent something.
+
+| Tag | Page and heading |
+| --- | --- |
+| `<Screenshot src="/docs/shots/tools/tickets-4.webp" alt="An issue's Agents list with a dollar figure at the end of each row, the sum in the heading, a Sub-issues list with each sub-issue's agents and cost, and Total with sub-issues" caption="What each agent, each sub-issue and the whole ticket cost." />` | `tools/tickets.mdx`, What a ticket cost |
