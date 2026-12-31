@@ -205,7 +205,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Transpile src/
-        run: pnpm run gulptranspile-client-esbuild
+        run: pnpm run transpile-client
 
       - name: Run Node unit tests
         run: pnpm run test-node
@@ -232,7 +232,7 @@ jobs:
           ./build/azure-pipelines/linux/apt-retry.sh sudo apt-get install -y xvfb libgbm1 libxkbfile1
 
       - name: Transpile src/
-        run: pnpm run gulptranspile-client-esbuild
+        run: pnpm run transpile-client
 
       # .build/electron is keyed by the Electron version (`nativeBuild` in package.json), whose
       # checksums change with it.
@@ -331,7 +331,7 @@ jobs:
           /usr/bin/bwrap --version | grep -qx "bubblewrap ${BWRAP_VERSION}"
 
       - name: Transpile src/
-        run: pnpm run gulptranspile-client-esbuild
+        run: pnpm run transpile-client
 
       # The Seatbelt backend spawns through its helper (TCC disclaim, attestation from outside);
       # tests run without VSCODE_DEV, so it goes into out/ and the helper manifest as in a package.
@@ -388,7 +388,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Compile built-in extensions
-        run: pnpm run gulpcompile-extensions
+        run: pnpm run gulp compile-extensions
 
   cli:
     name: Rust CLI
@@ -404,7 +404,7 @@ jobs:
       # The toolchain VS Code's own CLI job uses (pr.yml); newer Clippy releases add lints the CLI predates.
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
-          toolchain: '1.85'
+          toolchain: '1.97.0'
           components: clippy
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
