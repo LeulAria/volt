@@ -33,8 +33,7 @@ suite('Volt Agent - chat apps', () => {
 
 	test('every app opens its own page of the docs', () => {
 		for (const { descriptor } of VOLT_CHANNEL_PROVIDERS) {
-			const page = descriptor.kind === 'slack' || descriptor.kind === 'telegram' ? 'slack-and-telegram' : `chat-apps/${descriptor.kind}`;
-			assert.strictEqual(channelDocsUrl(descriptor), `https://getvolt.dev/docs/tools/${page}`);
+			assert.strictEqual(channelDocsUrl(descriptor), `https://getvolt.dev/docs/tools/chat-apps/${descriptor.kind}`);
 		}
 	});
 

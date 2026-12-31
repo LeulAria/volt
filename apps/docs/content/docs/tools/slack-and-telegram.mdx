@@ -3,7 +3,7 @@ title: Slack and Telegram
 description: >-
   Start and steer Volt chats from Slack or Telegram: connect a bot with Socket Mode or BotFather, pair people,
   choose allowed projects, answer questions, approve what can be undone and open the result in Volt.
-icon: chat:slack
+icon: MessagesSquare
 ---
 
 Connect a bot, and a message in Slack or Telegram starts a chat in Volt. The agent works on your computer, asks in the
@@ -52,135 +52,13 @@ the token and press <kbd>Enter</kbd> again.
 
 ## Connect Slack
 
-Slack needs an app of your own in your workspace. The manifest below fills in its settings, and Socket Mode lets it reach
-Volt without a public address. Volt's connect dialog shows the same manifest with **Copy**, and **Setup Guide** opens this page.
-
-<Steps>
-<Step>
-
-### Create the app
-
-Open [api.slack.com/apps](https://api.slack.com/apps), choose **Create New App**, then **From a manifest**. Pick your
-workspace, choose **JSON** and paste this:
-
-```json
-{
-  "display_information": {
-    "name": "Volt",
-    "description": "Start and steer Volt chats from Slack."
-  },
-  "features": {
-    "app_home": {
-      "home_tab_enabled": false,
-      "messages_tab_enabled": true,
-      "messages_tab_read_only_enabled": false
-    },
-    "bot_user": { "display_name": "Volt", "always_online": false }
-  },
-  "oauth_config": {
-    "scopes": {
-      "bot": [
-        "app_mentions:read",
-        "channels:history",
-        "chat:write",
-        "groups:history",
-        "im:history",
-        "users:read"
-      ]
-    }
-  },
-  "settings": {
-    "event_subscriptions": {
-      "bot_events": ["app_mention", "message.channels", "message.groups", "message.im"]
-    },
-    "interactivity": { "is_enabled": true },
-    "org_deploy_enabled": false,
-    "socket_mode_enabled": true,
-    "token_rotation_enabled": false
-  }
-}
-```
-
-</Step>
-<Step>
-
-### Make the app-level token
-
-Under **Basic Information > App-Level Tokens**, choose **Generate Token and Scopes**. Add the scope `connections:write` and
-generate. The token starts with `xapp-`.
-
-</Step>
-<Step>
-
-### Install it
-
-Under **OAuth & Permissions**, install the app to your workspace. Copy the **Bot User OAuth Token**. It starts with `xoxb-`.
-
-</Step>
-<Step>
-
-### Connect it in Volt
-
-Open **Library > Connected** and choose **Connect a Chat App**. In the dialog, type `slack` in **Search chat apps** and
-press <kbd>Enter</kbd>, or click the **Slack** card. Slack's form opens in the same dialog.
-
-| Field in Volt | Value |
-| --- | --- |
-| **App-level token** | The `xapp-` token |
-| **Bot token** | The `xoxb-` token |
-
-</Step>
-<Step>
-
-### Invite it
-
-In each channel where you want it, type `/invite @Volt`.
-
-</Step>
-</Steps>
-
-### Why these scopes
-
-| Scope | Why Volt needs it |
-| --- | --- |
-| `app_mentions:read` | To see a message that names the bot |
-| `channels:history`, `groups:history` | To see replies in a thread, in public and private channels it was invited to |
-| `im:history` | To see direct messages, also for pairing |
-| `chat:write` | To post and edit its own messages |
-| `users:read` | To show the name of the person who writes |
-| `connections:write` (app-level) | To open the Socket Mode connection |
+Follow **[Slack](/docs/tools/chat-apps/slack)**: create the app from a manifest, make the app-level token, install it,
+connect it in Volt and invite it to a channel.
 
 ## Connect Telegram
 
-<Steps>
-<Step>
-
-### Make a bot
-
-In Telegram, open **@BotFather** and send `/newbot`. Choose a name and a username that ends in `bot`. BotFather answers with
-a token.
-
-</Step>
-<Step>
-
-### Connect it in Volt
-
-Open **Library > Connected**, choose **Connect a Chat App** and click the **Telegram** card. Paste the token in **Bot token**
-and choose **Connect**. If you press **Connect** with the field empty, the dialog says **Enter a value for Bot token.** and
-marks the field.
-
-</Step>
-<Step>
-
-### Say hello
-
-Open your bot in Telegram and send it a message. It answers with a pairing code.
-
-</Step>
-</Steps>
-
-Volt asks Telegram for new messages with long polling. There is no webhook to set up. A bot can be read by one program at a
-time, so do not use a token that another program already uses. In a group with topics, a topic is a thread.
+Follow **[Telegram](/docs/tools/chat-apps/telegram)**: make a bot with BotFather, paste its token in Volt and send it a
+message to get a pairing code.
 
 ## Pair people
 

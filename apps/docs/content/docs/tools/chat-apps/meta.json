@@ -2,6 +2,8 @@
   "title": "Chat Apps",
   "pages": [
     "index",
+    "slack",
+    "telegram",
     "discord",
     "gmail",
     "matrix",

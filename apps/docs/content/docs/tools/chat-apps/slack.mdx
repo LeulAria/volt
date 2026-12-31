@@ -1,0 +1,123 @@
+---
+title: Slack
+description: >-
+  Connect a Slack app to Volt with Socket Mode: create it from a manifest, make the app-level token, install it, connect
+  it in Volt and invite it to a channel.
+icon: chat:slack
+---
+
+Name the bot in a Slack channel, or write to it directly, and a Volt chat starts on your computer. The agent answers in the
+same thread, asks there when it needs you and posts the result. Socket Mode connects outward, so there is no public
+address to open.
+
+Slack is in beta. Threads, pairing, projects and approvals work as on [Slack and Telegram](/docs/tools/slack-and-telegram).
+
+## Connect Slack
+
+Slack needs an app of your own in your workspace. The manifest below fills in its settings, and Socket Mode lets it reach
+Volt without a public address. Volt's connect dialog shows the same manifest with **Copy**, and **Setup Guide** opens this page.
+
+<Steps>
+<Step>
+
+### Create the app
+
+Open [api.slack.com/apps](https://api.slack.com/apps), choose **Create New App**, then **From a manifest**. Pick your
+workspace, choose **JSON** and paste this:
+
+```json
+{
+  "display_information": {
+    "name": "Volt",
+    "description": "Start and steer Volt chats from Slack."
+  },
+  "features": {
+    "app_home": {
+      "home_tab_enabled": false,
+      "messages_tab_enabled": true,
+      "messages_tab_read_only_enabled": false
+    },
+    "bot_user": { "display_name": "Volt", "always_online": false }
+  },
+  "oauth_config": {
+    "scopes": {
+      "bot": [
+        "app_mentions:read",
+        "channels:history",
+        "chat:write",
+        "groups:history",
+        "im:history",
+        "users:read"
+      ]
+    }
+  },
+  "settings": {
+    "event_subscriptions": {
+      "bot_events": ["app_mention", "message.channels", "message.groups", "message.im"]
+    },
+    "interactivity": { "is_enabled": true },
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": true,
+    "token_rotation_enabled": false
+  }
+}
+```
+
+</Step>
+<Step>
+
+### Make the app-level token
+
+Under **Basic Information > App-Level Tokens**, choose **Generate Token and Scopes**. Add the scope `connections:write` and
+generate. The token starts with `xapp-`.
+
+</Step>
+<Step>
+
+### Install it
+
+Under **OAuth & Permissions**, install the app to your workspace. Copy the **Bot User OAuth Token**. It starts with `xoxb-`.
+
+</Step>
+<Step>
+
+### Connect it in Volt
+
+Open **Library > Connected** and choose **Connect a Chat App**. In the dialog, type `slack` in **Search chat apps** and
+press <kbd>Enter</kbd>, or click the **Slack** card. Slack's form opens in the same dialog.
+
+| Field in Volt | Value |
+| --- | --- |
+| **App-level token** | The `xapp-` token |
+| **Bot token** | The `xoxb-` token |
+
+</Step>
+<Step>
+
+### Invite it
+
+In each channel where you want it, type `/invite @Volt`.
+
+</Step>
+</Steps>
+
+## Why these scopes
+
+| Scope | Why Volt needs it |
+| --- | --- |
+| `app_mentions:read` | To see a message that names the bot |
+| `channels:history`, `groups:history` | To see replies in a thread, in public and private channels it was invited to |
+| `im:history` | To see direct messages, also for pairing |
+| `chat:write` | To post and edit its own messages |
+| `users:read` | To show the name of the person who writes |
+| `connections:write` (app-level) | To open the Socket Mode connection |
+
+Next, [pair the people](/docs/tools/slack-and-telegram#pair-people) who may use the bot and
+[choose its projects](/docs/tools/slack-and-telegram#choose-the-project).
+
+## Next steps
+
+<Cards>
+  <Card title="Slack and Telegram" href="/docs/tools/slack-and-telegram" description="Threads, pairing, projects, approvals and troubleshooting." />
+  <Card title="Chat apps" href="/docs/tools/chat-apps" description="Every app and what it can do." />
+</Cards>
